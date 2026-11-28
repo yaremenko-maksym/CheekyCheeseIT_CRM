@@ -335,9 +335,7 @@ export function CreateTransactionDialog({
     (SALARY_ELIGIBLE_ROLES as ReadonlyArray<string>).includes(u.role),
   )
   // ADMIN_TRANSFER parties must BOTH be ADMIN. An ADMIN can only send from
-  // their own account (enforced by the API). Exclude self from the receiver pool.
-  // Stryker disable next-line ConditionalExpression,MethodExpression: the `true` and no-filter mutants are equivalent — adminTargets is read only by the transferReceiverId find below, which already skips the sender (=== user?.id). The `false` variant (empty pool) is NOT equivalent and stays pinned by CreateTransactionDialog.handlers.test.tsx «never offers ADMIN a reverse transfer…» and receipt-mandatory.test.tsx «submits with a receipt…» (verified by hand)
-  const adminTargets = adminUsers.filter((u) => u.id !== user?.id)
+  // their own account (enforced by the API); the receiver pick below skips the sender.
 
   // DIVIDEND receiver pool — any ADMIN partner; defaults to the calling admin.
   // Reuses the shared `receiverId` state; backend defaults to the caller when
@@ -348,7 +346,7 @@ export function CreateTransactionDialog({
   // Stryker disable next-line StringLiteral: equivalent — the fallback is only hit with no session, where no type (so no ADMIN_TRANSFER submit) is offered and no admin id can equal either sentinel
   const effectiveTransferSenderId = user?.id ?? ''
   const transferReceiverId =
-    receiverId || adminTargets.find((u) => u.id !== effectiveTransferSenderId)?.id || ''
+    receiverId || adminUsers.find((u) => u.id !== effectiveTransferSenderId)?.id || ''
   const transferSender = adminUsers.find((u) => u.id === effectiveTransferSenderId)
   const transferReceiver = adminUsers.find((u) => u.id === transferReceiverId)
 
