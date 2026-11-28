@@ -360,9 +360,8 @@ export class NbuCurrencyService {
     // CR-M-7: a re-cooled day moves to the newest position and never evicts another day.
     this.failedDays.delete(day)
     if (this.failedDays.size >= MAX_COOLED_DAYS) {
-      const oldest = this.failedDays.keys().next().value
-      // Stryker disable next-line ConditionalExpression: the map holds MAX_COOLED_DAYS (> 0) keys here, so `oldest` is defined, and `Map.delete(undefined)` would be a no-op anyway
-      if (oldest !== undefined) this.failedDays.delete(oldest)
+      // The map is full, so its first (oldest) key exists.
+      this.failedDays.delete(this.failedDays.keys().next().value as string)
     }
     this.failedDays.set(day, Date.now() + FAILED_DAY_COOLDOWN_MS)
   }
