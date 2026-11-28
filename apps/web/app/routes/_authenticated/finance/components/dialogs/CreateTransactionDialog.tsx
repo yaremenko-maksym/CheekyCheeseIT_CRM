@@ -336,7 +336,7 @@ export function CreateTransactionDialog({
   )
   // ADMIN_TRANSFER parties must BOTH be ADMIN. An ADMIN can only send from
   // their own account (enforced by the API). Exclude self from the receiver pool.
-  // Stryker disable next-line ConditionalExpression,MethodExpression: equivalent — adminTargets is read only by the transferReceiverId find below, which already skips the sender (=== user?.id), so dropping this self-filter cannot change the result
+  // Stryker disable next-line ConditionalExpression,MethodExpression: the `true` and no-filter mutants are equivalent — adminTargets is read only by the transferReceiverId find below, which already skips the sender (=== user?.id). The `false` variant (empty pool) is NOT equivalent and stays pinned by CreateTransactionDialog.handlers.test.tsx «never offers ADMIN a reverse transfer…» and receipt-mandatory.test.tsx «submits with a receipt…» (verified by hand)
   const adminTargets = adminUsers.filter((u) => u.id !== user?.id)
 
   // DIVIDEND receiver pool — any ADMIN partner; defaults to the calling admin.
