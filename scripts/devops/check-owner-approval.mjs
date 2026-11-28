@@ -190,17 +190,19 @@ const decodeCssEscapes = (css) =>
 // skipped, and `.css` is the only resolver extension. `@plugin` and `@config` load a module (`sn`).
 // So every target must be a `.css` path or a bare package name; any other target, or an argument
 // with no literal target, is refused. The target check is the bar, not a whitelist of files.
+// SPEC-H-1 (round 17): Tailwind resolves the raw target string, so `?` and `#` are part of the path
+// (`./evil.css?/../evil.txt` loads `evil.txt`); any `?` or `#` in a target is refused.
 const IMPORT_AT = /@(?:import|reference)\b([^;{}]*)/gi
 const IMPORT_TARGET =
   /"([^"\\\n]*)"|'([^'\\\n]*)'|url\(\s*(?:"([^"\\\n]*)"|'([^'\\\n]*)'|([^)"'\s]*))\s*\)/gi
 const cssImportTargetOk = (raw) => {
-  const path = raw.split(/[?#]/)[0]
-  if (/\.css$/i.test(path)) return !/[\\\n\r\f]/.test(path)
+  if (/[?#]/.test(raw)) return false
+  if (/\.css$/i.test(raw)) return !/[\\\n\r\f]/.test(raw)
   // A bare package: no leading `/`, no `.` / `..` / empty segment, no dotted segment (no extension).
   return (
-    !/[\\:\n\r\f]/.test(path) &&
-    !path.startsWith('/') &&
-    path.split('/').every((s) => s !== '' && s !== '.' && s !== '..' && !s.includes('.'))
+    !/[\\:\n\r\f]/.test(raw) &&
+    !raw.startsWith('/') &&
+    raw.split('/').every((s) => s !== '' && s !== '.' && s !== '..' && !s.includes('.'))
   )
 }
 // The reason an `@import` / `@reference` in one text view is refused, or null.

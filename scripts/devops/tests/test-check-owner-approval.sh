@@ -772,7 +772,18 @@ case_red imp10 apps/web/app/styles/i10.css modified '@import "./evil.txt?x.css";
   "css-loader" "SR-H-1: a ?query ending in .css does not hide a .txt path -> refused"
 case_red imp11 apps/web/app/styles/i11.css modified '@import var(--x);' \
   "css-loader" "SR-H-1: @import with no literal target -> refused (fail closed)"
-src imp_ok $'@import \'tailwindcss\';\n@import "./theme.css";\n@import \'tw-animate-css\';\n@import "tailwindcss/theme.css";\n@import "./_ds_bundle.css";'
+# Round 17 SPEC-H-1: Tailwind resolves the raw target, so a `?` or `#` is part of the path.
+case_red imp12 apps/web/app/styles/i12.css modified '@import "./evil.css?/../evil.txt";' \
+  "css-loader" "SPEC-H-1: ?-suffixed dir + .txt target -> refused"
+case_red imp13 apps/web/app/styles/i13.css modified '@import "./evil.css#/../evil.txt";' \
+  "css-loader" "SPEC-H-1: #-suffixed dir + .txt target -> refused"
+case_red imp14 apps/web/app/styles/i14.css modified '@import "./a.css?x";' \
+  "css-loader" "SPEC-H-1: a .css target with a ?query -> refused (now a finding)"
+case_red imp15 apps/web/app/styles/i15.css modified '@import "./evil.css\3f/../evil.txt";' \
+  "css-loader" "SPEC-H-1: an escaped \\3f (?) in the target -> refused"
+case_red imp16 apps/web/app/styles/i16.css modified '@reference "./evil.css#x";' \
+  "css-loader" "SPEC-H-1: @reference with a #fragment -> refused"
+src imp_ok $'@import \'tailwindcss\';\n@import "./theme.css";\n@import \'tw-animate-css\';\n@import "tailwindcss/theme.css";\n@import "./_ds_bundle.css";\n@import "../theme.css";'
 mk imp_ok apps/web/app/styles/ok.css modified
 assert_green "SR-H-1: main's CSS imports (tailwindcss, tw-animate-css, relative .css) -> pass" --contains "[not-required]" -- run imp_ok
 src cssc $'/* tokens */\n.btn { color: red; }'
