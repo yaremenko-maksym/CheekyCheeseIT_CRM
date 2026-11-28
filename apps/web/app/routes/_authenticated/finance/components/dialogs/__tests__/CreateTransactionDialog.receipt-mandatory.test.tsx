@@ -252,6 +252,25 @@ describe('CreateTransactionDialog — ADMIN_TRANSFER mandatory receipt', () => {
       expect.objectContaining({ senderId: 'admin-1', receiverId: 'admin-2' }),
     )
   })
+
+  it('sends nothing when the sender is the only ADMIN (no receiver to default to)', async () => {
+    const others = ADMIN_USERS.splice(1)
+    try {
+      renderDialog()
+      await screen.findByTestId('create-transaction-type-admin_transfer')
+      clickTypeCard('create-transaction-type-admin_transfer')
+      fireEvent.change(screen.getByPlaceholderText('0.00'), { target: { value: '300' } })
+      fireEvent.click(screen.getByTestId('receipt-input-mode-url'))
+      fireEvent.change(screen.getByTestId('receipt-input-url-field'), {
+        target: { value: 'https://example.com/transfer.png' },
+      })
+      fireEvent.click(screen.getByTestId('create-transaction-submit'))
+      await new Promise((r) => setTimeout(r, 50))
+      expect(createAdminTransferMock).not.toHaveBeenCalled()
+    } finally {
+      ADMIN_USERS.push(...others)
+    }
+  })
 })
 
 describe('CreateTransactionDialog — DIVIDEND mandatory + ALWAYS explorer-only', () => {
