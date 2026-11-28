@@ -710,6 +710,11 @@ describe('fix round 5 — a dated cache beats an undated previous-day rate (SO-H
         stale: true,
         rateDate: '20261118',
       })
+      expect(vi.mocked(Logger.prototype.warn)).toHaveBeenCalledWith(
+        expect.stringContaining(
+          'NBU answered only with a previous day (20261117) not fit to price 20261118; the dated cache (applies-to=20261118) prices it instead',
+        ),
+      )
       expect(store.save).not.toHaveBeenCalled()
     } finally {
       delete PUBLISHED['20261118']
