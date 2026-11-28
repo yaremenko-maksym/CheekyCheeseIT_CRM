@@ -519,6 +519,9 @@ export class NbuCurrencyService {
       // read AFTER the previous-day hit's own caching above, the state `buildFallbackResult` reads.
       const cachedNow = this.lastKnownGood
       if (!datedForRequestedDay && cachedNow && this.noNewRateSince(cachedNow.rateDate, dateStr)) {
+        this.logger.warn(
+          `NBU answered only with an undated previous day for ${dateStr}; the dated cache (applies-to=${cachedNow.rateDate}) prices it instead — stale=true, money paths accept`,
+        )
         return this.buildFallbackResult(dateStr)
       }
       this.logger.warn(
