@@ -287,7 +287,7 @@ export function ProjectOverviewTab({
               <div className="pb-3" data-testid="team-card-drop-row">
                 <ProfileNameLink
                   userId={dropMember.id}
-                  // Stryker disable next-line LogicalOperator: equivalent — this row only renders for ADMIN/HR, never DROP/SENIOR, so the role passed does not change the rendered link
+                  // Stryker disable next-line LogicalOperator,StringLiteral: equivalent — this row only renders for ADMIN/HR, so viewerRole is never nullish here: the `?? 'JUNIOR'` fallback is unreachable and the role passed does not change the rendered link
                   viewerRole={viewerRole ?? 'JUNIOR'}
                   className="flex items-center gap-2.5 hover:opacity-80 transition-opacity min-w-0"
                 >

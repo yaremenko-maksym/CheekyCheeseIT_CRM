@@ -326,3 +326,26 @@ describe('UserDialog — SENIOR role floor (>= 1 technical role)', () => {
     expect('technicalRoles' in postBody()).toBe(false)
   })
 })
+
+describe('UserDialog — DROP create payload wiring', () => {
+  it('DROP create: POST /users/drops carries the selected HR (the only HR is preselected)', async () => {
+    const user = userEvent.setup()
+    render(<UserDialog mode="create" open={true} onClose={vi.fn()} />)
+
+    await user.type(screen.getByTestId('user-dialog-email'), 'drop@example.com')
+    await user.type(screen.getByTestId('user-dialog-name'), 'Drop Person')
+    await selectRole(user, 'Дроп')
+    await user.type(screen.getByTestId('user-dialog-legal-full-name'), 'Drop Legal Person')
+    await user.type(screen.getByTestId('user-dialog-bank-recipient'), 'Drop Person')
+    await user.type(screen.getByTestId('user-dialog-bank-iban'), 'UA123456789012345678901234567')
+    await user.type(screen.getByTestId('user-dialog-bank-rnokpp'), '1234567890')
+    await user.click(screen.getByTestId('wizard-next-btn'))
+
+    await waitFor(() =>
+      expect(mockPost.mock.calls.filter((c) => String(c[0]) === '/users/drops')).toHaveLength(1),
+    )
+    const body = mockPost.mock.calls.find((c) => String(c[0]) === '/users/drops')?.[1]
+    expect(body).toMatchObject({ email: 'drop@example.com', hrIds: [HR_ID] })
+    expect(mockPost.mock.calls.some((c) => String(c[0]) === '/users')).toBe(false)
+  })
+})
