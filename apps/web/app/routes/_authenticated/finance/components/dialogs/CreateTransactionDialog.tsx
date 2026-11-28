@@ -336,6 +336,7 @@ export function CreateTransactionDialog({
   )
   // ADMIN_TRANSFER parties must BOTH be ADMIN. An ADMIN can only send from
   // their own account (enforced by the API). Exclude self from the receiver pool.
+  // Stryker disable next-line ConditionalExpression,MethodExpression: equivalent — adminTargets is read only by the transferReceiverId find below, which already skips the sender (=== user?.id), so dropping this self-filter cannot change the result
   const adminTargets = adminUsers.filter((u) => u.id !== user?.id)
 
   // DIVIDEND receiver pool — any ADMIN partner; defaults to the calling admin.
@@ -344,6 +345,7 @@ export function CreateTransactionDialog({
   const dividendReceiverId = receiverId || user?.id || ''
 
   // The transfer sender is always the calling ADMIN.
+  // Stryker disable next-line StringLiteral: equivalent — the fallback is only hit with no session, where no type (so no ADMIN_TRANSFER submit) is offered and no admin id can equal either sentinel
   const effectiveTransferSenderId = user?.id ?? ''
   const transferReceiverId =
     receiverId || adminTargets.find((u) => u.id !== effectiveTransferSenderId)?.id || ''

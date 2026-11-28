@@ -388,4 +388,20 @@ describe('CreateTransactionDialog — roles outside the create set', () => {
     expect(screen.getByTestId('create-transaction-submit')).toBeInTheDocument()
     expect(screen.queryAllByTestId(/^create-transaction-type-/)).toHaveLength(0)
   })
+
+  it('no session but a warm users cache with ADMINs: the dialog still renders', () => {
+    currentRole = null
+    const empty = { data: [], isLoading: false, isFetching: false, error: null }
+    const admins = [{ id: 'adm-1', role: 'ADMIN', displayName: 'Admin One' }]
+    vi.mocked(useQuery).mockImplementation(((opts: { queryKey: readonly unknown[] }) =>
+      opts.queryKey[0] === 'users-all'
+        ? { ...empty, data: admins }
+        : empty) as unknown as typeof useQuery)
+    try {
+      renderDialog()
+      expect(screen.getByTestId('create-transaction-submit')).toBeInTheDocument()
+    } finally {
+      vi.mocked(useQuery).mockImplementation((() => empty) as unknown as typeof useQuery)
+    }
+  })
 })
