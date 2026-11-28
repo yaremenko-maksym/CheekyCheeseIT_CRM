@@ -35,9 +35,12 @@ function render(ui: ReactElement): RenderResult {
 }
 
 // ── Mutable auth role so each test can pick the persona ─────────────────────
-let currentRole = 'SENIOR'
+// `null` = no session yet (the auth query has not resolved).
+let currentRole: string | null = 'SENIOR'
 vi.mock('@/context/auth', () => ({
-  useAuth: () => ({ user: { id: 'user-1', role: currentRole, displayName: 'Tester' } }),
+  useAuth: () => ({
+    user: currentRole ? { id: 'user-1', role: currentRole, displayName: 'Tester' } : null,
+  }),
 }))
 
 vi.mock('sonner', () => ({
@@ -259,6 +262,12 @@ describe('PayoutDetailDialog — manual-confirm section RBAC (WS2)', () => {
     renderDialog()
     expect(screen.queryByTestId('payout-detail-manual-section')).not.toBeInTheDocument()
     expect(screen.queryByTestId('payout-detail-manual-submit')).not.toBeInTheDocument()
+  })
+
+  it('no session yet: the dialog renders without the manual-confirm section', () => {
+    currentRole = null
+    renderDialog()
+    expect(screen.queryByTestId('payout-detail-manual-section')).not.toBeInTheDocument()
   })
 
   it('COMPANY_ACCOUNT (default) shows the balance-credit hint', () => {

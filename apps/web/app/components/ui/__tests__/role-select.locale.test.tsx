@@ -13,7 +13,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import { render, renderHook, screen } from '@testing-library/react'
 import { loadCatalog, I18nTestProvider } from '@/test/i18n'
-import { useRoleLabel, RoleSelect } from '../role-select'
+import { useRoleLabel, RoleSelect, ROLE_LABEL_MESSAGES } from '../role-select'
 
 describe('useRoleLabel', () => {
   it('translates ADMIN per active locale', async () => {
@@ -38,6 +38,13 @@ describe('useRoleLabel', () => {
       wrapper: I18nTestProvider,
     })
     expect(accountant.current).toBe('ACCOUNTANT')
+  })
+
+  // Lingui renders `message || id`, so the hook above reads the same with either
+  // field blanked. The descriptor itself is the contract: both fields are the raw
+  // role value, so no catalog key is ever extracted or looked up for it.
+  it('the retired role keeps a plain raw-value descriptor', () => {
+    expect(ROLE_LABEL_MESSAGES.ACCOUNTANT).toEqual({ id: 'ACCOUNTANT', message: 'ACCOUNTANT' })
   })
 })
 

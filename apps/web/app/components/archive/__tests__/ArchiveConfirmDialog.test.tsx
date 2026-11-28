@@ -180,6 +180,25 @@ describe('ArchiveConfirmDialog — renderImpactText: team (SENIOR default vs DRO
     // a SEPARATE source line from the pair-cascade one above).
     expect(text).toContain('). 2 HR у команді залишаються активними учасниками')
     expect(text).toContain('архівація їх не стосується')
+    // The closing "equivalent to archiving the senior" sentence repeats the fallback.
+    expect(text).toContain('Це еквівалентно архівації сеньйора —.')
+  })
+
+  it('legacy SENIOR team with a senior name: both sentences name the senior', async () => {
+    mockGet({
+      type: 'team',
+      isPaired: true,
+      teamName: 'Beta Team',
+      seniorName: 'Ihor Senior',
+      projectsCount: 1,
+      membersAffected: 2,
+    })
+    renderDialog({ entityType: 'team', entityId: 't-1', entityName: 'Beta Team' })
+
+    const dialog = await screen.findByRole('dialog')
+    await screen.findByText(/і її сеньйор/)
+    const text = dialog.textContent ?? ''
+    expect(text).toContain('Це еквівалентно архівації сеньйора Ihor Senior.')
   })
 
   it('DROP team: uses dropName (trimmed), NOT the senior word (no cross-read of ROLE_RU.SENIOR)', async () => {

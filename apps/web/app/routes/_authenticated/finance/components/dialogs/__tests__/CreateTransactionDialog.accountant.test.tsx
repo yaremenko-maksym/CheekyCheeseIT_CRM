@@ -13,9 +13,12 @@ import { describe, expect, it, vi, beforeEach } from 'vitest'
 import { loadCatalog, I18nTestProvider } from '@/test/i18n'
 
 // ── Mutable auth role so each test can pick the persona ─────────────────────
-let currentRole = 'ADMIN'
+// `null` = no session yet (the auth query has not resolved).
+let currentRole: string | null = 'ADMIN'
 vi.mock('@/context/auth', () => ({
-  useAuth: () => ({ user: { id: 'user-1', role: currentRole, displayName: 'Tester' } }),
+  useAuth: () => ({
+    user: currentRole ? { id: 'user-1', role: currentRole, displayName: 'Tester' } : null,
+  }),
 }))
 
 vi.mock('@/lib/axios', () => ({
@@ -45,6 +48,7 @@ vi.mock('@tanstack/react-query', async (importOriginal) => {
 })
 
 // ── Component under test (imported AFTER mocks) ─────────────────────────────
+import { useQuery } from '@tanstack/react-query'
 import { CreateTransactionDialog } from '../CreateTransactionDialog'
 
 // The full set an ADMIN can create (DIVIDEND is pinned separately below).
@@ -309,5 +313,79 @@ describe('CreateTransactionDialog — footer copy (i18n-3d-pr3)', () => {
     renderDialog()
     expect(screen.getByTestId('create-transaction-cancel')).toHaveTextContent('Скасувати')
     expect(screen.getByTestId('create-transaction-submit')).toHaveTextContent('Створити транзакцію')
+  })
+})
+
+// PR #1526 (ACCOUNTANT removal): which lookups the dialog fetches, per role.
+// `enabled` is the observable here: a disabled query never hits the API.
+describe('CreateTransactionDialog — per-role lookup queries', () => {
+  beforeEach(async () => {
+    await loadCatalog('uk')
+    vi.mocked(useQuery).mockClear()
+  })
+
+  function enabledFor(key: string): boolean | undefined {
+    const call = vi
+      .mocked(useQuery)
+      .mock.calls.map(([opts]) => opts as { queryKey: unknown[]; enabled?: boolean })
+      .filter((opts) => opts.queryKey[0] === key)
+      .at(-1)
+    if (!call) throw new Error(`no useQuery call for ${key}`)
+    return call.enabled
+  }
+
+  function renderAs(role: string | null, open = true) {
+    currentRole = role
+    return render(<CreateTransactionDialog open={open} onClose={() => {}} />, {
+      wrapper: I18nTestProvider,
+    })
+  }
+
+  it.each(['ADMIN', 'SENIOR', 'DROP'])('%s fetches the project list while open', (role) => {
+    renderAs(role)
+    expect(enabledFor('projects')).toBe(true)
+  })
+
+  it('HR does not fetch the project list', () => {
+    renderAs('HR')
+    expect(enabledFor('projects')).toBe(false)
+  })
+
+  it('ADMIN fetches users and the company account while open', () => {
+    renderAs('ADMIN')
+    expect(enabledFor('users-all')).toBe(true)
+    expect(enabledFor('company-account')).toBe(true)
+  })
+
+  it('SENIOR fetches neither users nor the company account', () => {
+    renderAs('SENIOR')
+    expect(enabledFor('users-all')).toBe(false)
+    expect(enabledFor('company-account')).toBe(false)
+  })
+
+  it('a closed dialog fetches nothing, even for ADMIN', () => {
+    renderAs('ADMIN', false)
+    expect(enabledFor('projects')).toBe(false)
+    expect(enabledFor('users-all')).toBe(false)
+    expect(enabledFor('company-account')).toBe(false)
+  })
+})
+
+describe('CreateTransactionDialog — roles outside the create set', () => {
+  beforeEach(async () => {
+    await loadCatalog('uk')
+  })
+
+  it('HR is offered no transaction type at all', () => {
+    currentRole = 'HR'
+    renderDialog()
+    expect(screen.queryAllByTestId(/^create-transaction-type-/)).toHaveLength(0)
+  })
+
+  it('no session yet: the dialog renders and offers no type', () => {
+    currentRole = null
+    renderDialog()
+    expect(screen.getByTestId('create-transaction-submit')).toBeInTheDocument()
+    expect(screen.queryAllByTestId(/^create-transaction-type-/)).toHaveLength(0)
   })
 })
