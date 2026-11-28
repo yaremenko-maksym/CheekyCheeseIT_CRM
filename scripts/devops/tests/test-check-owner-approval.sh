@@ -748,6 +748,33 @@ case_red css21 apps/web/app/styles/c16.css modified '@plu/*\*/x*/gin "./x.js";' 
   "css-loader" "SR-H-1: an escaped */ inside a comment does not end it -> refused"
 case_red css22 apps/web/app/styles/c17.css modified '@plu/*\*/*/gin "./x.js";' \
   "css-loader" "SR-H-1: `\*/*/` closes at the second */ (Tailwind-verified) -> refused"
+# Round 16 SR-H-1: `@import` / `@reference` load a stylesheet (Tailwind 4.3.3 `dr`), which can carry
+# `@plugin`; a target that is not a .css path or a bare package name is refused (fail closed).
+case_red imp1 apps/web/app/styles/i1.css modified '@import "./evil.txt";' \
+  "css-loader" "SR-H-1: @import of a .txt file -> refused"
+case_red imp2 apps/web/app/styles/i2.css modified '@import "./evil.svg";' \
+  "css-loader" "SR-H-1: @import of a .svg file -> refused"
+case_red imp3 apps/web/app/styles/i3.css modified '@import "./evil.md";' \
+  "css-loader" "SR-H-1: @import of a .md file -> refused"
+case_red imp4 apps/web/app/styles/i4.css modified '@reference "./evil.svg";' \
+  "css-loader" "SR-H-1: @reference of a .svg file -> refused"
+case_red imp5 apps/web/app/styles/i5.css modified '@imp/**/ort "./evil.txt";' \
+  "css-loader" "SR-H-1: a comment-split @imp/**/ort of a .txt -> refused"
+case_red imp6 apps/web/app/styles/i6.css modified '@\69 mport "./evil.txt";' \
+  "css-loader" "SR-H-1: an escaped @\\69 mport of a .txt -> refused"
+case_red imp7 apps/web/app/styles/i7.css modified '@import url("./evil.txt");' \
+  "css-loader" "SR-H-1: @import url() of a .txt -> refused"
+case_red imp8 apps/web/app/styles/i8.css modified '@import "./dir/";' \
+  "css-loader" "SR-H-1: @import of a directory-like path (dot segment) -> refused"
+case_red imp9 apps/web/app/styles/i9.css modified '@import "node_modules/evil.txt";' \
+  "css-loader" "SR-H-1: @import of a dotted bare path -> refused"
+case_red imp10 apps/web/app/styles/i10.css modified '@import "./evil.txt?x.css";' \
+  "css-loader" "SR-H-1: a ?query ending in .css does not hide a .txt path -> refused"
+case_red imp11 apps/web/app/styles/i11.css modified '@import var(--x);' \
+  "css-loader" "SR-H-1: @import with no literal target -> refused (fail closed)"
+src imp_ok $'@import \'tailwindcss\';\n@import "./theme.css";\n@import \'tw-animate-css\';\n@import "tailwindcss/theme.css";\n@import "./_ds_bundle.css";'
+mk imp_ok apps/web/app/styles/ok.css modified
+assert_green "SR-H-1: main's CSS imports (tailwindcss, tw-animate-css, relative .css) -> pass" --contains "[not-required]" -- run imp_ok
 src cssc $'/* tokens */\n.btn { color: red; }'
 mk cssc apps/web/app/styles/c10.css modified
 assert_green "SO-H-3: plain CSS with a comment and no at-rule -> passes" --contains "[not-required]" -- run cssc

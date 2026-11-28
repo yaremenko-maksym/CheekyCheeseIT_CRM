@@ -24,7 +24,8 @@
 // unresolved alias, a non-code non-inert file type, a mock method (vi / jest) whose argument
 // cannot be resolved (dotted, `vi['importActual']`, destructured, or taken as a value) — is itself
 // a trigger. CSS comments are stripped and escapes decoded before the at-rule match (`@/**/plugin`,
-// `@\70 lugin`). Any changed path whose
+// `@\70 lugin`); an `@import` / `@reference` target that is not a `.css` path or a bare package
+// name is a trigger too (SR-H-1). Any changed path whose
 // head-tree mode (pr.json `modes`) is 120000 (`symlink`), 160000 (`gitlink`) or unknown
 // (`uninspectable`) is a trigger whatever its name; pr.json without `modes` is an error. A trigger
 // is not a verdict of malice; it means "the owner looks".
@@ -184,6 +185,37 @@ const decodeCssEscapes = (css) =>
     const cp = parseInt(h, 16)
     return cp > 0 && cp <= 0x10ffff ? String.fromCodePoint(cp) : '�'
   })
+// SR-H-1 (round 16): Tailwind 4.3.3 loads a stylesheet for `@import` and `@reference` (its `dr`):
+// the first argument must be a quoted string, `url(...)` is not loaded, http / https / data are
+// skipped, and `.css` is the only resolver extension. `@plugin` and `@config` load a module (`sn`).
+// So every target must be a `.css` path or a bare package name; any other target, or an argument
+// with no literal target, is refused. The target check is the bar, not a whitelist of files.
+const IMPORT_AT = /@(?:import|reference)\b([^;{}]*)/gi
+const IMPORT_TARGET =
+  /"([^"\\\n]*)"|'([^'\\\n]*)'|url\(\s*(?:"([^"\\\n]*)"|'([^'\\\n]*)'|([^)"'\s]*))\s*\)/gi
+const cssImportTargetOk = (raw) => {
+  const path = raw.split(/[?#]/)[0]
+  if (/\.css$/i.test(path)) return !/[\\\n\r\f]/.test(path)
+  // A bare package: no leading `/`, no `.` / `..` / empty segment, no dotted segment (no extension).
+  return (
+    !/[\\:\n\r\f]/.test(path) &&
+    !path.startsWith('/') &&
+    path.split('/').every((s) => s !== '' && s !== '.' && s !== '..' && !s.includes('.'))
+  )
+}
+// The reason an `@import` / `@reference` in one text view is refused, or null.
+const cssImportHit = (text) => {
+  for (const m of text.matchAll(IMPORT_AT)) {
+    const targets = [...m[1].matchAll(IMPORT_TARGET)]
+    const unparsed = m[1].replace(IMPORT_TARGET, '')
+    const bad =
+      targets.length === 0 ||
+      /["'\\]|url\s*\(/i.test(unparsed) ||
+      targets.some((t) => !cssImportTargetOk(t[1] ?? t[2] ?? t[3] ?? t[4] ?? t[5] ?? ''))
+    if (bad) return m[0].trim().slice(0, 60)
+  }
+  return null
+}
 
 export function classify(filename) {
   if (CODE_EXT.test(filename)) return 'code'
@@ -645,8 +677,8 @@ export function scanCode(filename, content, aliases) {
         push('controller', node, '@Controller(...)')
       }
       // SO-L-2: a mock / requireActual argument loads a module like an import. Matched on the
-      // method name (`const v = vi; v.mock('pg')` too); a non-literal argument is a trigger only
-      // on any receiver (SO-H-4). `vi.mock(import('./x'))` is judged by the import rule.
+      // method name (`const v = vi; v.mock('pg')` too); a non-literal argument triggers on any
+      // receiver (SO-H-4). `vi.mock(import('./x'))` is judged by the import rule.
       // CR-M-1: `vi['importActual'](...)` is the same call; so is a destructured binding.
       const mn = mockName(callee)
       if (mn) {
@@ -762,13 +794,23 @@ export function findingsForFile(file, content, rules, aliases) {
     // Comments included: a commented-out `@plugin` is rare, and reading it costs only a verdict.
     // SR-L (round 13): escapes decoded before the match. Tailwind 4.3.3 does NOT load `@\70 lugin`
     // (it compares the raw name); the decoded match over-matches on purpose, which fails closed.
-    // SO-H-3 (round 14): Tailwind strips comments before it reads at-rules, and the string rules
-    // here are not Tailwind's exactly, so the views are fail-closed: any one hit refuses.
+    // SO-H-3 (round 14): Tailwind strips comments before it reads at-rules. The three views (raw,
+    // every comment stripped, string-aware strip that follows Tailwind 4.3.3's tokenizer) are
+    // fail-closed: any one hit refuses. The raw and all-stripped views over-match on purpose.
+    const views = [content, stripAllCssComments(content), stripCssComments(content)]
     const hit =
-      [content, stripAllCssComments(content), stripCssComments(content)]
-        .map((t) => decodeCssEscapes(t).match(CSS_LOADER))
-        .find(Boolean) ?? atKeywordCommentHit(content)
+      views.map((t) => decodeCssEscapes(t).match(CSS_LOADER)).find(Boolean) ??
+      atKeywordCommentHit(content)
     if (hit) out.push({ kind: 'css-loader', file: name, detail: `CSS \`${hit[0]}\` loads JS` })
+    // SR-H-1 (round 16): `@import` / `@reference` load a stylesheet, which can carry `@plugin`.
+    const importHit = views.map((t) => cssImportHit(decodeCssEscapes(t))).find(Boolean)
+    if (importHit) {
+      out.push({
+        kind: 'css-loader',
+        file: name,
+        detail: `CSS \`${importHit}\` may load a non-CSS file or cannot be read`,
+      })
+    }
     return out
   }
   out.push(...scanCode(name, content, aliases))
