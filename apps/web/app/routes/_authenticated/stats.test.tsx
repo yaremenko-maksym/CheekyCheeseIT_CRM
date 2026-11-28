@@ -970,6 +970,47 @@ describe('StatsPage — Rules of Hooks (backlog #132 regression)', () => {
   })
 })
 
+// PR #1526 (ACCOUNTANT removal): /stats is ADMIN-only, so every other signed-in
+// role is bounced to `/`. The bounce must also fire when auth resolves AFTER
+// the first render (the real page starts with `user: null`).
+describe('StatsPage — non-admin redirect', () => {
+  function mockResolvedQueries() {
+    useQueryMock.mockReturnValue({ data: undefined, isLoading: false })
+  }
+
+  it.each(['JUNIOR', 'SENIOR', 'HR', 'DROP'] as const)('%s is redirected to /', (role) => {
+    useAuthMock.mockReturnValue({ user: makeUser(role), isLoading: false })
+    mockResolvedQueries()
+    render(<StatsPage />)
+    expect(navigateMock).toHaveBeenCalledWith({ to: '/' })
+  })
+
+  it('ADMIN is not redirected', () => {
+    useAuthMock.mockReturnValue({ user: makeUser('ADMIN'), isLoading: false })
+    mockResolvedQueries()
+    render(<StatsPage />)
+    expect(navigateMock).not.toHaveBeenCalled()
+  })
+
+  it('no redirect while there is no user yet', () => {
+    useAuthMock.mockReturnValue({ user: null, isLoading: true })
+    mockResolvedQueries()
+    render(<StatsPage />)
+    expect(navigateMock).not.toHaveBeenCalled()
+  })
+
+  it('redirects once auth resolves to a non-admin on a later render', () => {
+    useAuthMock.mockReturnValue({ user: null, isLoading: true })
+    mockResolvedQueries()
+    const { rerender } = render(<StatsPage />)
+    expect(navigateMock).not.toHaveBeenCalled()
+
+    useAuthMock.mockReturnValue({ user: makeUser('SENIOR'), isLoading: false })
+    rerender(<StatsPage />)
+    expect(navigateMock).toHaveBeenCalledWith({ to: '/' })
+  })
+})
+
 // task-compliance-overview-pending-types (mutation-gate). `receiverStatus`
 // decides the amber-vs-red false-positive-avoidance colour this task exists
 // to fix — pinned directly (pure function), not only through rendered text,

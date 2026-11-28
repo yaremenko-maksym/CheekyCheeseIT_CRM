@@ -188,3 +188,25 @@ describe('/interviews — the job-sourcing entry point is gone (task-sources-07c
     },
   )
 })
+
+// PR #1526 (ACCOUNTANT removal): the page guard admits exactly ADMIN, SENIOR,
+// JUNIOR and HR; DROP (and the retired ACCOUNTANT) are redirected away.
+describe('/interviews — route guard', () => {
+  it.each(['ADMIN', 'SENIOR', 'JUNIOR', 'HR'] as const)('%s is admitted (no redirect)', (role) => {
+    vi.mocked(useAuth).mockReturnValue({
+      user: { id: 'user-uuid-1', role },
+      isLoading: false,
+    } as ReturnType<typeof useAuth>)
+    renderPage()
+    expect(mockNavigate).not.toHaveBeenCalled()
+  })
+
+  it.each(['DROP', 'ACCOUNTANT'] as const)('%s is redirected away', (role) => {
+    vi.mocked(useAuth).mockReturnValue({
+      user: { id: 'user-uuid-1', role },
+      isLoading: false,
+    } as ReturnType<typeof useAuth>)
+    renderPage()
+    expect(mockNavigate).toHaveBeenCalledWith(expect.objectContaining({ replace: true }))
+  })
+})
