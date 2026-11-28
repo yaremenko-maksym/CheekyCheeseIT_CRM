@@ -520,7 +520,7 @@ export class NbuCurrencyService {
       const cachedNow = this.lastKnownGood
       if (!datedForRequestedDay && cachedNow && this.noNewRateSince(cachedNow.rateDate, dateStr)) {
         this.logger.warn(
-          `NBU answered only with an undated previous day for ${dateStr}; the dated cache (applies-to=${cachedNow.rateDate}) prices it instead — stale=true, money paths accept`,
+          `NBU answered only with a previous day (${prev}) not fit to price ${dateStr}; the dated cache (applies-to=${cachedNow.rateDate}) prices it instead — stale=true, money paths accept`,
         )
         return this.buildFallbackResult(dateStr)
       }
