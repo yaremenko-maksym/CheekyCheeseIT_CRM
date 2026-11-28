@@ -16,13 +16,13 @@ import type { ProjectDto, SessionUser } from '@crm/shared'
 import { loadCatalog, I18nTestProvider } from '@/test/i18n'
 
 const { viewer, data } = vi.hoisted(() => ({
-  viewer: { role: 'ADMIN' as string },
+  viewer: { role: 'ADMIN' as string | null },
   data: { users: [] as unknown[] },
 }))
 
 vi.mock('@/context/auth', () => ({
   useAuth: () => ({
-    user: { id: 'viewer-1', role: viewer.role, displayName: 'Viewer' },
+    user: viewer.role ? { id: 'viewer-1', role: viewer.role, displayName: 'Viewer' } : null,
     isLoading: false,
   }),
 }))
@@ -98,7 +98,7 @@ vi.mock('@/lib/axios', () => ({
 
 import { Route } from '../index'
 
-function renderPage(role: SessionUser['role'], users: unknown[] = SENIORS) {
+function renderPage(role: SessionUser['role'] | null, users: unknown[] = SENIORS) {
   viewer.role = role
   data.users = users
   const Page = (Route as unknown as { options: { component: React.ComponentType } }).options
@@ -168,5 +168,13 @@ describe('/projects — «Тип оплати» in the create form', () => {
     renderPage('HR')
     expect(await openCreate()).toBeDisabled()
     expect(screen.getByText('Змінювати може лише адмін.')).toBeInTheDocument()
+  })
+})
+
+describe('/projects — no session yet', () => {
+  it('renders without a create action or an owner filter', () => {
+    renderPage(null)
+    expect(screen.queryByRole('button', { name: /Новий проєкт/ })).not.toBeInTheDocument()
+    expect(screen.queryByTestId('projects-senior-filter')).not.toBeInTheDocument()
   })
 })
