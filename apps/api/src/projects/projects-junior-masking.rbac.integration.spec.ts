@@ -612,7 +612,7 @@ describe.skipIf(!hasDatabaseUrl())(
     // ── MASK-9: effectiveTeam absent from JUNIOR response (MED-1) ────────────
     //
     // effectiveTeam carries the most sensitive identity payload: senior.email,
-    // drop.email, hrs[].email, accountants[].email. A regression where the field
+    // drop.email, hrs[].email. A regression where the field
     // accidentally leaks to JUNIOR must be caught immediately.
     //
     // JSON serialisation drops `undefined` keys entirely — body.effectiveTeam
@@ -666,7 +666,6 @@ describe.skipIf(!hasDatabaseUrl())(
         senior: { email: string; displayName: string } | null
         drop: { email: string; displayName: string } | null
         hrs: Array<{ email: string }>
-        accountants: Array<{ email: string }>
       }
 
       // senior must be set and carry real email (S1)
@@ -685,8 +684,7 @@ describe.skipIf(!hasDatabaseUrl())(
 
       // Entire effectiveTeam must be non-empty (proves positive-control distinction
       // from JUNIOR path which returns no effectiveTeam at all)
-      const hasContent =
-        et.senior !== null || et.drop !== null || et.hrs.length > 0 || et.accountants.length > 0
+      const hasContent = et.senior !== null || et.drop !== null || et.hrs.length > 0
       expect(hasContent, 'effectiveTeam must have at least one non-empty member').toBe(true)
     })
   },

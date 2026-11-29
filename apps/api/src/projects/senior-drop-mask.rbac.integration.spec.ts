@@ -363,7 +363,7 @@ describe.skipIf(!hasDatabaseUrl())('SENIOR drop-identity masking — real DB int
       ])
       .onConflictDoNothing()
 
-    // Team for S1 (needed for effectiveTeam hrs/accountants queries to succeed)
+    // Team for S1 (needed for effectiveTeam hrs query to succeed)
     await db
       .insert(teams)
       .values([{ id: TEAM_ID, name: 'SR Mask Team' }])
