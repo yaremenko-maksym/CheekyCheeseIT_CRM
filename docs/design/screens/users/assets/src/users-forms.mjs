@@ -119,7 +119,8 @@ export function stepIdentity({
     locked ? lockNote : '',
     field({ id: 'un', label: 'Ім’я та прізвище', value: NEW.name, attrs: KB.name }),
     locked ? lockedField(email) : field(email),
-    locked ? lockedField({ ...personal, hint: '' }) : field(personal),
+    // R6-33: a locked empty field shows «Не вказано», never its placeholder as if it were a value
+    locked ? lockedField({ ...personal, ph: '', value: 'Не вказано', hint: '' }) : field(personal),
     lang,
     secTitle('Контакти'),
     field({ id: 'ut', label: 'Telegram', ph: '@username', attrs: KB.email }),
@@ -139,8 +140,9 @@ const channel = (locked) =>
   (locked ? lockedField : field)({
     id: 'udc',
     label: 'Telegram-канал команди',
-    ph: 'https://t.me/…',
-    hint: locked ? '' : 'Необов’язково. Канал для спілкування команди.',
+    ph: '@alpha_team',
+    hint: locked ? '' : 'Необов’язково. Формат: @handle — 5–32 латинські літери, цифри або «_».',
+    attrs: KB.email,
   })
 
 export function stepRole(role = 'SENIOR', { locked = false } = {}) {
@@ -166,6 +168,8 @@ export function stepRole(role = 'SENIOR', { locked = false } = {}) {
   if (role === 'DROP')
     return [
       ...head,
+      // R6-12: createDropSchema takes neither field; the values stay in the form state and return if the role changes back
+      note('Дропу не зберігаються особистий email і мова інтерфейсу з кроку «Особа». Якщо обрати іншу роль, вони повернуться.'),
       secTitle('Команда дропа'),
       hrField,
       channel(locked),
@@ -232,7 +236,7 @@ const method = (i) =>
 const salary = (amount = '48 000', cur = 'UAH', approx = '≈ 1 160 USD') =>
   `<div class="field" style="gap:8px"><label>Місячна зарплата</label><div class="row" style="gap:12px;align-items:flex-start"><div class="grow">${field({ id: 'us', label: 'Сума', value: amount, suffix: unit(cur), attrs: KB.num })}</div><div style="width:38%">${pickerField('uc', 'Валюта', cur)}</div></div>${cur === 'USD' ? '' : `<div class="hint num">${approx}</div>`}</div>`
 /** N1: today's ShareSlider (split bar company | role, range input, number input), then the hint, then (edit only) the pending-share notice. */
-export function shareField(role, value, { pending = null, ro = false } = {}) {
+export function shareField(role, value, { pending = null, ro = false, edit = false } = {}) {
   const drop = role === 'DROP'
   const side = drop ? 'дропа' : 'сеньйора'
   const label = drop ? 'Частка дропа (%)' : 'Частка сеньйора (%)'
@@ -243,11 +247,13 @@ export function shareField(role, value, { pending = null, ro = false } = {}) {
   const bar = `<style>.sbar{container-type:inline-size}@container (max-width:299px){.sd{display:none}}</style><div class="sbar" aria-hidden="true" style="display:flex;height:28px;border-radius:8px;overflow:hidden">${cell(co, `${co}% компанії`, 'var(--yellow-subtle)', 'var(--primary)')}${cell(value, `<span>${value}%<span class="sd"> ${side}</span></span>`, 'oklch(0.24 0.05 150)', 'var(--positive)')}</div>`
   const min = drop ? 0 : 1
   const pos = ((value - min) / (100 - min)) * 100
-  const slider = `<div role="slider" aria-label="Частка ${side} у відсотках" aria-valuemin="${min}" aria-valuemax="100" aria-valuenow="${value}" style="flex:1;min-width:0;height:44px;position:relative${ro ? ';opacity:0.6' : ''}"><i style="position:absolute;left:0;right:0;top:20px;height:4px;border-radius:2px;background:var(--surface);outline:1px solid var(--border);outline-offset:-1px"></i><i style="position:absolute;left:0;width:${pos}%;top:20px;height:4px;border-radius:2px;background:var(--primary)"></i><i style="position:absolute;left:calc(${pos}% - ${(pos * 0.22).toFixed(1)}px);top:11px;width:22px;height:22px;border-radius:11px;background:var(--primary);box-shadow:0 0 0 3px var(--bg)"></i></div>`
+  const slider = `<div role="slider" aria-label="Частка ${side} у відсотках" aria-valuemin="${min}" aria-valuemax="100" aria-valuenow="${value}" style="flex:1;min-width:0;height:44px;position:relative${ro ? ';opacity:0.6' : ''}"><i style="position:absolute;left:0;right:0;top:20px;height:4px;border-radius:2px;background:var(--input-border)" data-track="inactive"></i><i style="position:absolute;left:0;width:${pos}%;top:20px;height:4px;border-radius:2px;background:var(--primary)" data-track="active"></i><i style="position:absolute;left:calc(${pos}% - ${(pos * 0.22).toFixed(1)}px);top:11px;width:22px;height:22px;border-radius:11px;background:var(--primary);box-shadow:0 0 0 3px var(--bg)"></i></div>`
   const num = `<div class="input num" style="width:84px;flex:none;height:44px;padding:0 12px;justify-content:space-between${ro ? ';color:var(--muted-fg);background:var(--bg)' : ''}"><span>${value}</span><span class="muted">%</span></div>`
   const hint = drop
     ? `<div class="hint">Скільки дроп залишає собі з кожної виплати. За замовчуванням 5%</div>`
-    : `<div class="hint">Те, що сеньйор залишає собі. Нове значення набуде чинності після підтвердження сеньйора.</div>`
+    : edit
+      ? `<div class="hint">Те, що сеньйор залишає собі. Нове значення набуде чинності після підтвердження сеньйора.</div>`
+      : `<div class="hint">Те, що сеньйор залишає собі.</div>`
   const notice = pending
     ? note(
         `Запропоновано <b style="font-weight:600;color:var(--fg)">${pending.percent}%</b>. Підтверджує ${pending.approver}. Нове значення замінить пропозицію.`,
@@ -325,8 +331,26 @@ export const conflictAlert = errAlert(
  * sent again; a 409 USER_EMAIL_EXISTS then means the first request most likely created the user. Not an error: a
  * neutral notice (role="status", no destructive tone) and a way to that user in the list.
  */
-export const EXISTS_TITLE = 'Схоже, цього працівника вже створено'
+export const EXISTS_TITLE = 'Схоже, цього користувача вже створено'
 export const existsNotice = `<div role="status" tabindex="-1" id="cf-r" style="padding:12px 14px;border-radius:14px;background:var(--surface);border:1px solid var(--border)"><div class="row" style="gap:10px;align-items:flex-start"><span style="color:var(--muted-fg);margin-top:1px">${icon('info', { size: 18 })}</span><div class="grow"><div style="font-size:15px;font-weight:600">${EXISTS_TITLE}</div><div class="t-foot" style="margin-top:2px;color:var(--fg)">Користувач з email ${NEW.email} уже є в списку. Перевірте його, перш ніж створювати ще раз.</div></div></div></div>`
+/** R6-28: the lookup behind the notice failed (or found no row) — the notice stays, the action re-runs the lookup. */
+export const existsLookupFailed = existsNotice
+  .replace(
+    /Користувач з email [^<]+ уже є в списку\. Перевірте його, перш ніж створювати ще раз\./,
+    `Не вдалося перевірити список. Створити другого користувача з ${NEW.email} не можна, тож дані в безпеці.`,
+  )
+export const existsLookupBar = () =>
+  `<span class="btn primary" role="button" style="width:100%">Перевірити ще раз</span><span class="btn secondary" role="button" style="width:100%;margin-top:8px">Закрити</span>`
+/**
+ * R6-01: a first-submit 409 EMAIL_TAKEN_BY_ANOTHER_USER / EMAIL_ALREADY_IN_USE — nothing was created. The API does not say
+ * which address collided, so the alert names both and offers a way out for each; every value is kept.
+ */
+export const emailConflictAlert = errAlert(
+  'Адреса вже належить іншому користувачу',
+  `Нічого не створено. ${NEW.email} або особистий email ${NEW.other} уже використовує інший користувач — можливо, з іншим регістром літер. Введене залишилося у формі.`,
+).replace('role="alert"', 'role="alert" id="cf-r" tabindex="-1"')
+export const emailConflictBar = () =>
+  `<span class="btn primary" role="button" style="width:100%">Почати з іншим email</span><span class="btn secondary" role="button" style="width:100%;margin-top:8px">Створити без особистого email</span>`
 /** The bar of that state: show the user in the list (closes the form, selects and scrolls to the row), or open the profile. */
 export const existsBar = () =>
   `<span class="btn primary" role="button" style="width:100%">Показати в списку</span><span class="btn secondary" role="button" style="width:100%;margin-top:8px">Відкрити профіль</span>`
@@ -502,7 +526,7 @@ export function editBody({ self = false, loading, role = 'SENIOR', state = '' } 
     F({ id: 'ea', label: 'Адреса реєстрації (ФОП)', value: 'Львів, вул. Зелена, 10' }),
   ]
   const wallet = [
-    F({ id: 'ew', label: 'Гаманець USDT (ERC-20)', value: '0x0000…0a1b' }),
+    F({ id: 'ew', label: 'Гаманець USDT (ERC-20)', value: '0x52908400098527886e0f7030069857d2e4169ee7' }),
     F({ id: 'ewl', label: 'Мітка гаманця (необов’язково)', value: 'Основний' }),
   ]
   let body
@@ -550,6 +574,7 @@ export function editBody({ self = false, loading, role = 'SENIOR', state = '' } 
       ...contract,
       secTitle('Фінанси'),
       shareField('SENIOR', 26, {
+        edit: true,
         pending: { percent: 40, approver: p.name },
         ro: state === 'pending',
       }),
@@ -560,7 +585,7 @@ export function editBody({ self = false, loading, role = 'SENIOR', state = '' } 
       ...wallet,
       secTitle('Команда'),
       hrField,
-      F({ id: 'ech', label: 'Telegram-канал команди', value: 'https://t.me/alpha_team' }),
+      F({ id: 'ech', label: 'Telegram-канал команди', value: '@alpha_team' }),
     ]
   const html = [...top, ...body].join('')
   // P2: a pending save dims every field, the role select included (the shared read-only style of N3)
