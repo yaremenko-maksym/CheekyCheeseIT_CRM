@@ -138,6 +138,7 @@ export const FIXTURE = new Set([
   'Проєкт «Гамма» для клієнта з Нідерландів',
   'Рахунок компанії, USD',
   'iryna.m@gmail.example',
+  'iryna.m@',
 ])
 
 // Specimen captions on the component boards (what a sample shows, its token or its metric): annotation, not UI.

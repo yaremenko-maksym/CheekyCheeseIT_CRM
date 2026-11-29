@@ -96,7 +96,7 @@ function value(v, kind) {
   if (kind === 'receipt' || v === 'receipt') return receiptValue()
   if (v == null) return `<span class="muted">${EMPTY.uk}</span>`
   if (kind === 'link')
-    return `<a href="#" class="row" style="color:var(--fg);text-decoration:none;gap:4px;min-height:24px">${v}<span class="muted">${icon('chevron-right', { size: 16 })}</span></a>`
+    return `<a href="#" class="row" style="color:var(--fg);text-decoration:none;gap:4px;min-height:44px;margin:-10px 0">${v}<span class="muted">${icon('chevron-right', { size: 16 })}</span></a>`
   return `<span class="${kind === 'num' ? 'num' : ''}" style="overflow-wrap:anywhere">${v}</span>`
 }
 
@@ -137,7 +137,7 @@ export function detailHeader({
 } = {}) {
   const actions = junior
     ? `<span class="t-cap muted">Лише перегляд</span>`
-    : `<button type="button" class="btn secondary" style="height:36px;padding:0 12px;font-size:14px">${icon('pencil', { size: 15 })}Редагувати</button><button type="button" class="iconbtn" aria-label="Інші дії" aria-haspopup="menu">${icon('ellipsis', { size: 20 })}</button>`
+    : `<button type="button" class="btn secondary sm" style="font-size:14px">${icon('pencil', { size: 15 })}Редагувати</button><button type="button" class="iconbtn" aria-label="Інші дії" aria-haspopup="menu">${icon('ellipsis', { size: 20 })}</button>`
   return `<div class="row" style="height:56px;padding:0 ${pad - 12}px 0 ${pad}px;gap:8px;border-bottom:1px solid var(--border);flex:none"><div class="grow col" style="min-width:0"><span class="t-cap muted" style="font-weight:600">${type}</span><span class="t-head trunc">${title}</span></div>${actions}</div>`
 }
 
