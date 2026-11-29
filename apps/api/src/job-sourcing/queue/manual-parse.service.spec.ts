@@ -423,12 +423,24 @@ describe('ManualParseService — Jev picks the fields first, hosted only as the 
   })
 
   it('CR-M-3: a whitespace hosted value does not beat Jev', async () => {
-    const h = harness({
-      decide: pickBy(['title', 'company']),
-      extract: async () => reply([record({ company: '   ' })]),
+    // The structurer port directly: the real guard already nulls a blank fact, the merge must too.
+    const structure = async () => ({
+      kind: 'EXTRACTED' as const,
+      records: [{ title: '  ', company: ' \n ', description: 'From hosted.' }],
     })
-    expect(await h.service.parse(HR, `Lead Vue Engineer\nGlobex\n${TEXT}`)).toMatchObject({
-      companyName: 'Globex',
+    const service = new ManualParseService(
+      { db: {} } as unknown as DatabaseService,
+      { resolve: async () => ({ kind: 'TEAM', teamId: 't' }) } as unknown as JobQueueScopeService,
+      {
+        decision: { decide: pickBy(['title', 'company']) } as DecisionPort,
+        structurer: () => ({ structure }) as unknown as ModelStructurer,
+      },
+    )
+    expect(await service.parse(HR, PAGE)).toEqual({
+      isVacancy: true,
+      title: 'Senior React Developer',
+      companyName: 'Acme Corp',
+      descriptionMd: 'From hosted.',
     })
   })
 
