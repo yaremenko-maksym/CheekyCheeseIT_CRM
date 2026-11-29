@@ -170,7 +170,9 @@ export function stepRole(role = 'SENIOR', { locked = false } = {}) {
     return [
       ...head,
       // R6-12: createDropSchema takes neither field; the values stay in the form state and return if the role changes back
-      note('Дропу не зберігаються особистий email і мова інтерфейсу з кроку «Особа». Якщо обрати іншу роль, вони повернуться.'),
+      note(
+        'Дропу не зберігаються особистий email і мова інтерфейсу з кроку «Особа». Якщо обрати іншу роль, вони повернуться.',
+      ),
       secTitle('Команда дропа'),
       hrField,
       channel(false), // R6-25: the PATCH carries teamTelegramChannel, so it stays editable after the POST
@@ -335,11 +337,10 @@ export const conflictAlert = errAlert(
 export const EXISTS_TITLE = 'Схоже, цього користувача вже створено'
 export const existsNotice = `<div role="status" tabindex="-1" id="cf-r" style="padding:12px 14px;border-radius:14px;background:var(--surface);border:1px solid var(--border)"><div class="row" style="gap:10px;align-items:flex-start"><span style="color:var(--muted-fg);margin-top:1px">${icon('info', { size: 18 })}</span><div class="grow"><div style="font-size:15px;font-weight:600">${EXISTS_TITLE}</div><div class="t-foot" style="margin-top:2px;color:var(--fg)">Користувач з email ${NEW.email} уже є в списку. Перевірте його, перш ніж створювати ще раз.</div></div></div></div>`
 /** R6-28: the lookup behind the notice failed (or found no row) — the notice stays, the action re-runs the lookup. */
-export const existsLookupFailed = existsNotice
-  .replace(
-    /Користувач з email [^<]+ уже є в списку\. Перевірте його, перш ніж створювати ще раз\./,
-    `Не вдалося перевірити список. Створити другого користувача з ${NEW.email} не можна, тож дані в безпеці.`,
-  )
+export const existsLookupFailed = existsNotice.replace(
+  /Користувач з email [^<]+ уже є в списку\. Перевірте його, перш ніж створювати ще раз\./,
+  `Не вдалося перевірити список. Створити другого користувача з ${NEW.email} не можна, тож дані в безпеці.`,
+)
 export const existsLookupBar = () =>
   `<span class="btn primary" role="button" style="width:100%">Перевірити ще раз</span><span class="btn secondary" role="button" style="width:100%;margin-top:8px">Закрити</span>`
 /**
@@ -527,7 +528,11 @@ export function editBody({ self = false, loading, role = 'SENIOR', state = '', e
     F({ id: 'ea', label: 'Адреса реєстрації (ФОП)', value: 'Львів, вул. Зелена, 10' }),
   ]
   const wallet = [
-    F({ id: 'ew', label: 'Гаманець USDT (ERC-20)', value: '0x52908400098527886e0f7030069857d2e4169ee7' }),
+    F({
+      id: 'ew',
+      label: 'Гаманець USDT (ERC-20)',
+      value: '0x52908400098527886e0f7030069857d2e4169ee7',
+    }),
     F({ id: 'ewl', label: 'Мітка гаманця (необов’язково)', value: 'Основний' }),
   ]
   let body

@@ -145,7 +145,12 @@ export function tableCols(w, { touch = false, archivedCol = false, panelOpen = f
     return {
       stacked: true,
       avail,
-      cols: [['Користувач', 0], ['Роль', 124], ...opt.filter(([c]) => c === 'Архівовано'), ['', act]],
+      cols: [
+        ['Користувач', 0],
+        ['Роль', 124],
+        ...opt.filter(([c]) => c === 'Архівовано'),
+        ['', act],
+      ],
     }
   return {
     stacked: false,
@@ -961,7 +966,10 @@ export function wideFrames() {
         h: 720,
         active: '/users',
         list: tabList(960, { body: errorBlock(44, 16) }),
-        detail: detailState('Список не завантажився', 'Профіль з’явиться, коли список завантажиться.'),
+        detail: detailState(
+          'Список не завантажився',
+          'Профіль з’явиться, коли список завантажиться.',
+        ),
       }),
     ),
     T(
@@ -978,7 +986,12 @@ export function wideFrames() {
     ),
     // R6-08: offline before the list ever loaded
     tab('offline-cold-768', { listOpts: { body: F.offlineColdBlock() } }),
-    D('offline-cold-1440', 1440, 900, usersDesk(1440, 900, { count: '', inner: F.offlineColdBlock(36, 14) })),
+    D(
+      'offline-cold-1440',
+      1440,
+      900,
+      usersDesk(1440, 900, { count: '', inner: F.offlineColdBlock(36, 14) }),
+    ),
     // R6-16: the tablet sort menu, 44 px options, anchored to the sort control
     tab('sort-menu-768', { overlay: sortMenu(196, 470, { touch: true }) }),
     // R6-15: «Усі» with archived users gets the «Архівовано» column at 1024

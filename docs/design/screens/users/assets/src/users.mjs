@@ -245,10 +245,10 @@ export function userRow(
   const slot = busy
     ? '<span role="status" aria-label="Відновлюємо…" style="width:44px;height:44px;margin-right:4px;display:grid;place-items:center;flex:none"><span style="width:18px;height:18px;border-radius:9px;border:2px solid var(--input-border);border-top-color:var(--primary)"></span></span>'
     : !trigger
-    ? ''
-    : hasActions(x)
-      ? moreBtn(x)
-      : '<span aria-hidden="true" style="width:48px;flex:none"></span>'
+      ? ''
+      : hasActions(x)
+        ? moreBtn(x)
+        : '<span aria-hidden="true" style="width:48px;flex:none"></span>'
   const row = `<div class="lrow two" style="padding:0;gap:0;--inset:68px;background:${bg}${swipe ? ';transform:translateX(-176px)' : ''}">
   <a href="#" aria-label="${label}"${selected ? ' aria-current="true"' : ''} style="flex:1;min-width:0;display:flex;align-items:center;gap:12px;padding:10px ${trigger ? 4 : 16}px 10px 16px;color:inherit;text-decoration:none;min-height:64px">${avatar(x)}
   <div class="grow col" style="gap:2px;min-width:0"><div class="row" style="gap:6px;min-width:0;align-items:flex-start"><span class="t-body" style="font-weight:500;${CLAMP2};${x.archived ? 'color:var(--muted-fg)' : ''}">${x.name}</span>${x.self ? youPill : ''}<span class="grow"></span>${time}</div>
@@ -388,7 +388,11 @@ export const contractFailedBanner = (name = 'Дарина Ярошенко') =>
 /** P3: archive, restore or undo that failed after the dialog closed or the row moved — no form, so the action re-sends. */
 // R6-04: an archive with an impact is never resent blind — «Відкрити» reopens the typed confirm with a refetched impact;
 // only restore and the plain-confirm archive resend directly («Повторити»).
-export const archiveFailedBanner = (name = 'Олег Ткач', restore = false, { impact = !restore } = {}) =>
+export const archiveFailedBanner = (
+  name = 'Олег Ткач',
+  restore = false,
+  { impact = !restore } = {},
+) =>
   writeBanner(
     `Не вдалося ${restore ? 'відновити' : 'архівувати'}: ${name}`,
     impact ? 'Відкрити' : 'Повторити',
@@ -636,7 +640,7 @@ const C = (name, w, h, body) => ({ name, w, h, dpr: 2, full: true, html: page(bo
 const READY = 'Позначити готовим до підписання'
 const DRAFT = 'Зберегти чернетку'
 // Full-height frame heights (measured by measure.mjs: the sheet body must not clip)
-const CREATE_3_H = 1040
+const CREATE_3_H = 1132
 const CREATE_3_JUNIOR_H = 1270
 const CREATE_3_DROP_H = 1150
 const CREATE_3_320_H = 1250
@@ -944,7 +948,12 @@ function mobileFrames() {
     M('edit-save-failed-375', w, h, editSheet(w, h, { state: 'failed' })),
     M('edit-save-unknown-375', w, h, editSheet(w, h, { state: 'unknown' })),
     // R6-27: the field behind the confirm shows the newly typed address
-    M('email-change-375', w, h, editSheet(w, h, { email: 'oleh.tkach@example.org', over: emailConfirm(w) })),
+    M(
+      'email-change-375',
+      w,
+      h,
+      editSheet(w, h, { email: 'oleh.tkach@example.org', over: emailConfirm(w) }),
+    ),
     // N3: the sheet was closed while the save was in flight and it failed — the banner reopens the form
     M(
       'list-write-failed-banner-375',
@@ -1004,7 +1013,10 @@ function mobileFrames() {
       'offline-cold-375',
       w,
       h,
-      usersScreen(w, h, { sub: '', body: `${searchField(SEARCH_PH)}${filterRow(0)}${F.offlineColdBlock()}` }),
+      usersScreen(w, h, {
+        sub: '',
+        body: `${searchField(SEARCH_PH)}${filterRow(0)}${F.offlineColdBlock()}`,
+      }),
     ),
     // R6-09: the 320 overlays
     M(
