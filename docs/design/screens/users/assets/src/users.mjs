@@ -636,7 +636,7 @@ const C = (name, w, h, body) => ({ name, w, h, dpr: 2, full: true, html: page(bo
 const READY = 'Позначити готовим до підписання'
 const DRAFT = 'Зберегти чернетку'
 // Full-height frame heights (measured by measure.mjs: the sheet body must not clip)
-const CREATE_3_H = 1140
+const CREATE_3_H = 1040
 const CREATE_3_JUNIOR_H = 1270
 const CREATE_3_DROP_H = 1150
 const CREATE_3_320_H = 1250
