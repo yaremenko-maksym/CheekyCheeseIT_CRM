@@ -137,7 +137,7 @@ function table(contentW, { skeleton = false, headOnly = false, rows = ROWS, touc
 
 const TABLE_CSS = `th svg{display:block}
 th{position:sticky;top:0;background:var(--card);font-size:12px;font-weight:600;color:var(--muted-fg);height:36px;padding:0 12px;border-bottom:1px solid var(--border);white-space:nowrap}
-td{height:40px;padding:0 12px;border-bottom:1px solid var(--separator);white-space:nowrap;max-width:320px;overflow:hidden;text-overflow:ellipsis}
+td{height:40px;padding:8px 12px;border-bottom:1px solid var(--separator);overflow-wrap:anywhere;line-height:20px}
 tbody tr:last-child td{border-bottom:0}
 tr[aria-selected="true"] td:first-child{box-shadow:inset 2px 0 0 var(--primary)}
 .srow,.shead{flex:none}

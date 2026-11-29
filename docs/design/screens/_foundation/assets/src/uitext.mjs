@@ -100,6 +100,49 @@ function collect() {
   return out
 }
 
+// OD-7 (owner 2026-11-29): no data is cut. `cut` = an element with its own text whose box ends it with an ellipsis
+// (text-overflow) or a line clamp that hides lines, outside `.freetext` (user-authored free text, the one clamp);
+// `cut` also = a hard «…» inside a word or between data («receipt-offi…-nov.jpg»), not the trailing «…» of a
+// pending label or a menu item that opens a dialog («Зберігаємо…», «Видалити…»).
+function od7() {
+  const OS = '.status,.kbd,.kbar,.homebar,[data-note],.board > h2,.board .cap,.label-note'
+  const out = []
+  for (const el of document.querySelectorAll('body *')) {
+    if (el.closest(OS) || el.closest('.freetext')) continue
+    const own = [...el.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim())
+    if (!own) continue
+    const cs = getComputedStyle(el)
+    const t = el.textContent.replace(/\s+/g, ' ').trim()
+    if (cs.textOverflow === 'ellipsis' && el.scrollWidth > el.clientWidth + 1)
+      out.push(['cut', `ellipsis «${t.slice(0, 60)}»`])
+    if (
+      cs.webkitLineClamp &&
+      cs.webkitLineClamp !== 'none' &&
+      el.scrollHeight > el.clientHeight + 1
+    )
+      out.push(['cut', `clamp «${t.slice(0, 60)}»`])
+    for (const n of el.childNodes)
+      if (n.nodeType === 3 && /…(?=[^\s.,:;)»])/.test(n.textContent))
+        out.push(['cut', `hard «…» «${n.textContent.trim().slice(0, 60)}»`])
+  }
+  return out
+}
+// self-test: a planted ellipsis cut and a planted mid-word «…» must be caught.
+{
+  const { chromium: ch } = await import(pathToFileURL(PW).href)
+  const b = await ch.launch({ executablePath: process.env.CHROMIUM_PATH })
+  const pg = await b.newPage({ viewport: { width: 200, height: 100 } })
+  await pg.setContent(
+    '<div style="width:60px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">Інфраструктура компанії</div><span>receipt-offi…-nov.jpg</span><span>Зберігаємо…</span>',
+  )
+  const r = await pg.evaluate(od7)
+  await b.close()
+  if (r.length !== 2) {
+    console.log(`uitext: OD-7 self-test FAILED (${r.length} of 2 planted cuts caught)`)
+    process.exit(1)
+  }
+}
+
 const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH })
 const hits = [] // [frame, kind, where, text]
 let nRead = 0
@@ -111,6 +154,7 @@ for (const f of frames) {
     for (const k of offences(text, { rangeCell: where === 'range' }))
       hits.push([f.name, k, where, text.replace(/\s+/g, ' ').trim()])
   }
+  for (const [k, t] of await page.evaluate(od7)) hits.push([f.name, k, 'od-7', t])
   await page.close()
 }
 await browser.close()
@@ -118,6 +162,6 @@ for (const [fr, k, w, t] of hits) console.log(`${k.padEnd(5)} ${fr}  ${w}  «${t
 const by = (k) => hits.filter((h) => h[1] === k).length
 console.log(
   `uitext ${set}: ${frames.length} frames, ${nRead} text nodes and names read, self-test ${MUST_FAIL.length + MUST_PASS.length + CELL_PASS.length + CELL_FAIL.length} cases ok\n` +
-    `  dot ${by('dot')}, dash ${by('dash')}, empty ${by('empty')}, frames with a hit ${new Set(hits.map((h) => h[0])).size}`,
+    `  dot ${by('dot')}, dash ${by('dash')}, empty ${by('empty')}, OD-7 cut ${by('cut')}, frames with a hit ${new Set(hits.map((h) => h[0])).size}`,
 )
 process.exitCode = hits.length || !nRead ? 1 : 0

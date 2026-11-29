@@ -83,7 +83,7 @@ export const quickAddRows = (role) =>
       const x = ACTIONS[a]
       const hero = i === 0
       return `<div class="lrow two" style="--inset:68px"><div class="lead" style="width:40px;height:40px;border-radius:12px;${hero ? 'background:var(--yellow-subtle);color:var(--primary)' : ''}">${icon(x.icon, { size: 20 })}</div>
-      <div class="grow col" style="gap:2px"><div class="t-body" style="font-weight:600">${x.label}</div><div class="t-foot muted" style="display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere">${x.sub}</div></div>${icon('chevron-right', { size: 18, cls: 'chev' })}</div>`
+      <div class="grow col" style="gap:2px"><div class="t-body" style="font-weight:600">${x.label}</div><div class="t-foot muted" style="overflow-wrap:anywhere">${x.sub}</div></div>${icon('chevron-right', { size: 18, cls: 'chev' })}</div>`
     })
     .join('')
 export function quickAddSheet(role, w, h) {

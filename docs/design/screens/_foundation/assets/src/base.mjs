@@ -78,8 +78,11 @@ html,body{background:var(--bg);color:var(--fg);font-family:Inter,system-ui,sans-
 .row{display:flex;align-items:center}
 .col{display:flex;flex-direction:column}
 .grow{flex:1;min-width:0}
-.trunc{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.clamp2{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}
+/* OD-7 (owner 2026-11-29): data is never cut with «…»; .trunc / .clamp2 keep their names but WRAP inside the track */
+.trunc{min-width:0;overflow-wrap:anywhere}
+.clamp2{min-width:0;overflow-wrap:anywhere}
+/* the only clamp: user-authored free text, at a word boundary, with «Показати повністю» or the detail (OD-7) */
+.freetext{}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 .t-large{font-size:28px;line-height:34px;font-weight:700;letter-spacing:-0.02em}
 .t-title{font-size:20px;line-height:26px;font-weight:600;letter-spacing:-0.01em}
@@ -108,7 +111,7 @@ html,body{background:var(--bg);color:var(--fg);font-family:Inter,system-ui,sans-
 .tabbar{position:absolute;left:0;right:0;bottom:0;z-index:40;background:oklch(0.1 0.002 85);border-top:1px solid var(--border)}
 .tabbar .tabs{display:grid;grid-template-columns:repeat(5,1fr);height:50px}
 .tab{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;color:var(--muted-fg);font-size:10.5px;line-height:13px;font-weight:500;letter-spacing:-0.01em;min-width:0;position:relative}
-.tab span{max-width:100%;padding:0 2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tab span{max-width:100%;padding:0 2px;white-space:nowrap}
 .tab.on{color:var(--fg);font-weight:650} .tab.on .ic{color:var(--primary)}
 .tab .badge{position:absolute;top:3px;left:calc(50% + 6px);min-width:17px;height:17px;padding:0 5px;border-radius:9px;background:var(--primary);color:var(--primary-fg);font-size:11px;font-weight:700;line-height:17px;text-align:center;box-shadow:0 0 0 2px oklch(0.1 0 0)}
 .fab{position:absolute;right:16px;z-index:45;width:56px;height:56px;border-radius:28px;background:var(--primary);color:var(--primary-fg);display:grid;place-items:center;box-shadow:0 6px 20px oklch(0 0 0 / 0.5),0 0 0 1px oklch(0 0 0 / 0.2)}
@@ -161,7 +164,7 @@ html,body{background:var(--bg);color:var(--fg);font-family:Inter,system-ui,sans-
 .sheet{position:absolute;left:0;right:0;bottom:0;z-index:75;background:var(--popover);border-radius:var(--r-sheet) var(--r-sheet) 0 0;border-top:1px solid var(--border);display:flex;flex-direction:column;box-shadow:0 -12px 40px oklch(0 0 0 / 0.5)}
 .grabber{width:36px;height:5px;border-radius:3px;background:oklch(0.4 0 0);margin:6px auto 0;flex:none}
 .sheethead{display:grid;grid-template-columns:minmax(var(--side,max-content),1fr) minmax(0,max-content) minmax(var(--side,max-content),1fr);align-items:center;height:52px;padding:0 8px;flex:none}
-.sheethead .t{text-align:center;font-size:17px;font-weight:600;white-space:nowrap;min-width:0;overflow:hidden;text-overflow:ellipsis}
+.sheethead .t{text-align:center;font-size:17px;line-height:22px;font-weight:600;min-width:0;overflow-wrap:anywhere}
 .sheethead .a{min-width:0;white-space:nowrap;height:44px;display:flex;align-items:center;padding:0 8px;font-size:17px;color:var(--fg)}
 .sheethead .a.r{justify-content:flex-end;color:var(--primary);font-weight:600}
 /* field */
@@ -285,17 +288,10 @@ export const currencyPill = (c = 'USD') =>
 // R4-16: a file name truncates in the MIDDLE: the head ellipsizes, the last 4 characters of the base name and
 // the extension never do («receipt-offi…-nov.jpg»); the full name is the accessible name and the tooltip.
 export function fileName(name, cls = 't-sub', style = 'font-weight:600') {
-  // R5-31 (batch fix): a name wraps to two lines first (any character may break); only a name that would need a
-  // third line truncates, in the MIDDLE, so the last 4 characters and the extension stay. shortcut: the generator
-  // cuts by a character budget (FILE_2LINES); product code measures the two lines instead.
-  const FILE_2LINES = 44
-  const dot = name.lastIndexOf('.')
-  const keep = name.length - Math.max(0, (dot > 0 ? dot : name.length) - 4)
-  const shown =
-    name.length <= FILE_2LINES
-      ? name
-      : `${name.slice(0, FILE_2LINES - keep - 1)}…${name.slice(-keep)}`
-  return `<div class="${cls}" data-file title="${name}" aria-label="${name}" style="min-width:0;overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;${style}"><span aria-hidden="true">${shown}</span></div>`
+  // OD-7 (supersedes R4-16 / R5-31): a file name is never cut. It wraps inside its track at safe points, after
+  // «.», «-», «_», «/», «@» (a <wbr> after each), and the row grows.
+  const safe = name.replace(/([._\-/@])/g, '$1<wbr>')
+  return `<div class="${cls}" data-file style="min-width:0;overflow-wrap:anywhere;${style}">${safe}</div>`
 }
 
 // OD-4: a button keeps one width for all its labels: every label sits in one grid cell, the inactive ones hidden
