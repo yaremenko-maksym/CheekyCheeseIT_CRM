@@ -12,6 +12,7 @@ import {
   type PickBlocksBody,
 } from '../../extraction-worker/link-contract'
 import { decideRetrying } from '../../resumes/verification/model-retry'
+import { escapeMarkdown } from '../html-to-markdown'
 import { assemblePick } from '../queue/block-assembly'
 import { jevPickReply } from '../queue/jev-block-pick'
 import { stripContacts } from './contact-strip'
@@ -123,11 +124,23 @@ export function jevBlockBody(text: string, source: JevSource = {}): JevPage | nu
   let lines: string[]
   let copy: string[]
   if (source.markdown === true) {
-    // Stripped per line, so `lines` and `copy` stay index-aligned with the blocks.
-    copy = linesOf(text)
-    lines = copy.map((l) => stripContacts(plainOf(l)).text.trim())
+    const md = linesOf(text)
+    // Stripped as one text (a label on one line can cover the next), then split back by line.
+    const strip = (ls: readonly string[]) => stripContacts(ls.join('\n')).text.split('\n')
+    const plain = strip(md.map(plainOf))
     // The description keeps the house markdown form the ingest path stores (escaped, safe to render).
-    copy = copy.map((l) => stripContacts(l).text.trim())
+    const stored = strip(md)
+    if (plain.length === md.length && stored.length === md.length) {
+      // A line the strip emptied is dropped from both, so block `i` stays line `i`.
+      const keep = md.flatMap((_l, i) => (plain[i]!.trim().length > 0 ? [i] : []))
+      lines = keep.map((i) => plain[i]!.trim())
+      copy = keep.map((i) => stored[i]!.trim())
+    } else {
+      // A contact spanned lines and the strip joined them: the stored copy is the plain line
+      // escaped again (a link then shows as text), never the unescaped one.
+      lines = linesOf(plain.join('\n'))
+      copy = lines.map(escapeMarkdown)
+    }
   } else {
     lines = linesOf(stripContacts(text).text)
     copy = lines
@@ -233,9 +246,13 @@ export async function jevFill(
   }
   const values: JevValues = {}
   const unresolved: JevField[] = []
-  // "Not stated" settles the field as absent only when Jev read the whole page.
+  // "Not stated" settles the field as absent only when Jev read the whole page: not cut by the
+  // converter, no line past the block cap, every short block offered as a location.
+  const cut = source.truncated === true || page.lines.length > body.blocks.length
+  const locationsCut =
+    body.blocks.filter((b) => b.t.length <= LOCATION_BLOCK_MAX).length > LOCATION_OPTIONS_MAX
   const absent = (id: JevField): void => {
-    if (source.truncated === true) unresolved.push(id)
+    if (cut || (id === 'location' && locationsCut)) unresolved.push(id)
   }
   const questions = questionsFor(missing, body.blocks)
   if (missing.includes('location') && !questions.some((q) => q.id === 'location')) {

@@ -338,9 +338,34 @@ describe('R7: on a truncated text "not stated" is not known', () => {
       unresolved: [],
     })
   })
+  it('a page with more lines than the block cap is cut too', async () => {
+    const long = Array.from({ length: BLOCKS_MAX + 1 }, (_v, i) => `line ${i}`).join('\n')
+    expect(await jevFill(notStated, long, ['employmentType'])).toEqual({
+      kind: 'ANSWERED',
+      values: {},
+      unresolved: ['employmentType'],
+    })
+  })
+  it('a "none" location is unresolved when not every short block was offered', async () => {
+    // 300 short lines, under the block cap: more than the 254 location options
+    const many = Array.from({ length: 300 }, (_v, i) => `line ${i}`).join('\n')
+    expect(await jevFill(notStated, many, ['location', 'employmentType'])).toEqual({
+      kind: 'ANSWERED',
+      values: {},
+      unresolved: ['location'],
+    })
+  })
 })
 
 describe('R6/R8: an htmlToMarkdown text', () => {
+  it('R6: a contact label on one line covers the value on the next, as before', () => {
+    const page = jevBlockBody('Telegram\n@ivan\\_petrenko\n**Kyiv**\\_North', { markdown: true })!
+    expect(JSON.stringify(page)).not.toContain('petrenko')
+    expect(page.lines).toHaveLength(page.copy.length)
+    // the strip joined two lines: the location stays plain, the stored copy is escaped again
+    expect(page.lines.at(-1)).toBe('Kyiv_North')
+    expect(page.copy.at(-1)).toBe('Kyiv\\_North')
+  })
   const MD = [
     '\\# Engineer',
     'Mail ivan\\_petrenko@example.com',
