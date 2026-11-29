@@ -96,4 +96,16 @@ describe('ROLE_BADGE_VARIANT (manager-role plan PR 2)', () => {
   it('MANAGER uses the outline badge until a design task picks his colour', () => {
     expect(ROLE_BADGE_VARIANT.MANAGER).toBe('outline')
   })
+
+  // QA-L-2: the picker shows the same badge per role as the users list and the team card
+  it('maps every role to the badge the users list uses', () => {
+    expect(ROLE_BADGE_VARIANT).toEqual({
+      ADMIN: 'admin',
+      SENIOR: 'senior',
+      JUNIOR: 'junior',
+      HR: 'hr',
+      DROP: 'accountant',
+      MANAGER: 'outline',
+    })
+  })
 })

@@ -310,13 +310,24 @@ describe('_authenticated: the onboarding gate wins over the role-home redirect (
     me = manager
   })
 
-  it('a not-onboarded MANAGER on a forbidden route goes straight to /onboarding', async () => {
-    const at = managerAt('/team')
-    await expectOnboarding(at)
-    expect(visitedProfile).not.toHaveBeenCalled()
-    expect(screen.queryByText('team page')).not.toBeInTheDocument()
-    expect(apiGet).not.toHaveBeenCalledWith('/teams')
-  })
+  // The status answers well after the session, so a guard that does not wait for it would mount
+  // /profile first. Both a missing contract and a pending ToS alone keep him from his home.
+  it.each([
+    ['no contract, no ToS', notOnboarded],
+    ['only the ToS pending', { requiresContract: false, requiresTos: true }],
+  ])(
+    'a not-onboarded MANAGER (%s) on a forbidden route goes straight to /onboarding',
+    async (_, status) => {
+      apiGet.mockImplementation((url: string) =>
+        url === '/onboarding/status' ? answer(status, 300) : answer(url === '/auth/me' ? me : null),
+      )
+      const at = managerAt('/team')
+      await expectOnboarding(at)
+      expect(visitedProfile).not.toHaveBeenCalled()
+      expect(screen.queryByText('team page')).not.toBeInTheDocument()
+      expect(apiGet).not.toHaveBeenCalledWith('/teams')
+    },
+  )
 
   it('an onboarded MANAGER on a forbidden route is sent to his home /profile', async () => {
     apiGet.mockImplementation((url: string) =>

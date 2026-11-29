@@ -75,14 +75,12 @@ function CrmLayout() {
   const { isComplete: onboardingComplete } = useOnboardingGate()
 
   // Onboarding gate: fetch status after user is authenticated
-  const { data: onboardingStatus, isError: onboardingStatusFailed } = useQuery<OnboardingStatusDto>(
-    {
-      queryKey: ['onboarding-status'],
-      queryFn: fetchOnboardingStatus,
-      enabled: !!user,
-      staleTime: 5 * 60 * 1000,
-    },
-  )
+  const { data: onboardingStatus, isError } = useQuery<OnboardingStatusDto>({
+    queryKey: ['onboarding-status'],
+    queryFn: fetchOnboardingStatus,
+    enabled: !!user,
+    staleTime: 5 * 60 * 1000,
+  })
 
   // Redirect to onboarding if contract or ToS not completed
   useEffect(() => {
@@ -108,15 +106,16 @@ function CrmLayout() {
   // Manual QA round 4 QA-L-1: the onboarding gate wins. The guard waits for the onboarding status and
   // leaves a not-onboarded user to the onboarding redirect above, so he never mounts his role home
   // first (its queries would be refused, 403). A failed status still sends him to his role home.
-  const onboardingRequired =
-    !!onboardingStatus && (onboardingStatus.requiresContract || onboardingStatus.requiresTos)
-  const onboardingKnown = !!onboardingStatus || onboardingStatusFailed
+  const onboardingRequired = onboardingStatus?.requiresContract || onboardingStatus?.requiresTos
+  const onboardingKnown = onboardingStatus !== undefined || isError
   useEffect(() => {
     if (isLoading || !user) return
     const path = location.pathname
     if (path.startsWith('/onboarding')) return
-    if (isRouteAllowed(path, user.role) || !onboardingKnown || onboardingRequired) return
-    void navigate({ to: resolveRoleHome(user.role), replace: true })
+    if (!onboardingKnown || onboardingRequired) return
+    if (!isRouteAllowed(path, user.role)) {
+      void navigate({ to: resolveRoleHome(user.role), replace: true })
+    }
   }, [user, isLoading, location.pathname, navigate, onboardingKnown, onboardingRequired])
 
   // Backlog 433: an account switch found on a route change purges at once but refetches only here,
