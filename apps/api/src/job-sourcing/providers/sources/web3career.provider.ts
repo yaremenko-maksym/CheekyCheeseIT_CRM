@@ -25,9 +25,10 @@ import { type MeterOption, requireApiKey, resolveMeter, withSecrets } from './qu
 /**
  * Web3.career (`GET https://web3.career/api/v1`), the Web3 job board's Jobs API.
  *
- * STATUS: KEY-GATED and UNVERIFIED. The shape below is read from the provider's documentation
- * (docs.bondex.app, the Web3.career API pages); no response has been captured. See
- * `WEB3CAREER_SOURCE_STATUS` and `__fixtures__/web3career/doc-example.provenance.json`.
+ * STATUS: KEY-GATED, VERIFIED against the controlled authenticated smoke of 2026-11-29 from the
+ * production server (`__fixtures__/web3career/api-v1-smoke.json`): the mixed root array, a numeric
+ * `id`, and the real field names `date` (RFC 2822) and `is_remote`; the documented `postedAt`,
+ * `remote` and `url` are absent. See `WEB3CAREER_SOURCE_STATUS`.
  *
  * - AUTH is the `token` query parameter. The token is percent-encoded and appended LAST, and the
  *   report states its own `token=[REDACTED]` form, so the reported URL never carries it whoever
@@ -44,10 +45,10 @@ import { type MeterOption, requireApiKey, resolveMeter, withSecrets } from './qu
  */
 
 export const WEB3CAREER_SOURCE_STATUS = {
-  blocked: true,
+  blocked: false,
   permission: 'KEY_REQUIRED',
   reason:
-    'no Web3.career token is provisioned (WEB3CAREER_API_TOKEN) and the adapter is not verified against a response; the fixture is written by hand from the documentation, so it stays blocked until the owner runs a controlled authenticated smoke',
+    'runs only with the Web3.career token (WEB3CAREER_API_TOKEN); the controlled authenticated smoke of 2026-11-29 from the production server verified the field names (date, is_remote) and the date format (status 200); the terms require a followed link back through apply_url',
 } as const
 
 export const WEB3CAREER_ADAPTER_VERSION = 'web3career-2'

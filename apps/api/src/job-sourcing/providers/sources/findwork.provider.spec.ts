@@ -7,14 +7,16 @@ import { createFindworkProvider, FINDWORK_SOURCE_STATUS } from './findwork.provi
 import { SourceNotReadyError } from './quota-provider'
 
 /**
- * Findwork through its public provider. `__fixtures__/findwork/doc-example.json` is a UNIT EXAMPLE
- * written by hand from third-party client code (see its provenance), not a capture. Expected values
- * are hand-read from it and written as literals, never produced by running the mapper.
+ * Findwork through its public provider. `__fixtures__/findwork/jobs-smoke.json` is the CAPTURE of
+ * the controlled authenticated smoke of 2026-11-29 (see its provenance), trimmed to three whole
+ * results. Expected values are hand-read from it and written as literals, never produced by running
+ * the mapper. The edge cases the old hand-written example held are built below.
  *
  * THE TOKEN is an obviously fake string; no real credential appears here.
  */
 
-const NOW = new Date('2026-11-29T04:00:00Z')
+// The capture's fetchedAt.
+const NOW = new Date('2026-11-29T14:37:37Z')
 const TOKEN = '0000fake0000findwork0000token0000'
 const READY = { configured: true, apiKey: TOKEN, secrets: [TOKEN] } as const
 const NOT_CONFIGURED = { configured: false, apiKey: null, secrets: [] } as const
@@ -26,7 +28,7 @@ const provider = (credential: Parameters<typeof createFindworkProvider>[0]['cred
 const cfg = (extra: Record<string, unknown> = {}, p = provider()) =>
   p.parseConfig({ configVersion: 1, ...SEEDED, ...extra })
 
-const fixture = (): FakeResponse => ({ bodyText: sourceFixtureText('findwork', 'doc-example') })
+const capture = (): FakeResponse => ({ bodyText: sourceFixtureText('findwork', 'jobs-smoke') })
 const job = (id: number, over: Record<string, unknown> = {}) => ({
   id,
   role: 'Software Engineer',
@@ -61,7 +63,7 @@ describe('a missing token is a readiness error before the network', () => {
     ['configured with an empty token', { configured: true, apiKey: '', secrets: [] }],
   ])('%s: refuses, reserves nothing, sends nothing', async (_label, credential) => {
     const p = provider(credential)
-    const f = fakeCollectionContext({ now: NOW, responses: [fixture()] })
+    const f = fakeCollectionContext({ now: NOW, responses: [capture()] })
     const m = meteredContext(f)
     await expect(p.collectReport(cfg({}, p), m.ctx)).rejects.toThrow(SourceNotReadyError)
     expect(m.events).toEqual([])
@@ -111,46 +113,61 @@ describe('the request', () => {
   })
 })
 
-describe('mapping the unit example (hand-read from doc-example.json)', () => {
-  it('keeps the two IT roles and skips the NON_IT one', async () => {
-    const { batch } = await run([fixture()], { config: cfg({ maxPages: 1 }) })
-    expect(batch.observations.map((o) => o.identity.nativeId).sort()).toEqual(['51001', '51003'])
-    expect(byId(batch, '51002')).toBeUndefined()
+describe('mapping the smoke capture (hand-read from jobs-smoke.json)', () => {
+  it('keeps the two IT roles of the three and skips the NON_IT marketing one', async () => {
+    const { batch } = await run([capture()])
+    expect(batch.outcome).toBe('SUCCEEDED')
+    expect(batch.counts).toEqual({
+      raw: 2,
+      normalized: 2,
+      invalid: 0,
+      quarantined: 0,
+      discarded: 0,
+    })
+    expect(batch.observations.map((o) => o.identity.nativeId)).toEqual(['Mr2AxEM', 'np25gxM'])
+    expect(byId(batch, 'nY7lwqM')).toBeUndefined()
   })
 
-  it('maps every field of the first job', async () => {
-    const { batch } = await run([fixture()])
-    const o = byId(batch, '51001')
+  it('maps the first result: a string id, null location, remote, keywords as tags', async () => {
+    const { batch } = await run([capture()])
+    const o = byId(batch, 'Mr2AxEM')
     expect(o?.identity).toMatchObject({
       provider: 'FINDWORK_API',
       namespace: 'findwork',
-      nativeId: '51001',
+      nativeId: 'Mr2AxEM',
       identityKind: 'NATIVE_ID',
     })
-    expect(o?.sourcePostingUrl).toBe(
-      'https://findwork.dev/51001/senior-backend-engineer-at-example-analytics',
-    )
-    expect(o?.applicationUrl).toBe(
-      'https://findwork.dev/51001/senior-backend-engineer-at-example-analytics',
-    )
-    expect(o?.normalized.title).toBe('Senior Backend Engineer')
-    expect(o?.normalized.companyName).toBe('Example Analytics')
-    expect(o?.normalized.location).toBe('London')
+    const url =
+      'https://findwork.dev/Mr2AxEM/senior-data-architect-digital-transformation-latam-at-truelogic-software'
+    expect(o?.sourcePostingUrl).toBe(url)
+    expect(o?.applicationUrl).toBe(url)
+    expect(o?.normalized.title).toBe('Senior Data Architect - Digital Transformation - LATAM')
+    expect(o?.normalized.companyName).toBe('Truelogic Software')
+    expect(o?.normalized.location).toBeNull()
     expect(o?.normalized.remote).toBe(true)
-    expect(o?.normalized.tags).toEqual(['python', 'django', 'postgres'])
-    expect(o?.normalized.descriptionMd).toBe(
-      'Build the ingestion pipeline of an example analytics product.',
-    )
+    expect(o?.normalized.tags).toEqual(['snowflake', 'etl', 'sql', 'ai', 'ml', 'python'])
     expect(o?.adapterVersion).toBe('findwork-1')
-    expect(o?.normalized.dates.map((d) => [d.semantics, d.raw, d.status])).toEqual([
-      ['PUBLISHED', '2026-11-20T09:15:00Z', 'OK'],
-    ])
   })
 
-  it('a job without text or employment type still maps, not remote', async () => {
-    const { batch } = await run([fixture()])
-    const o = byId(batch, '51003')
-    expect(o?.normalized.title).toBe('Frontend Developer')
+  it('a date_posted 43 minutes after the capture time is still OK (inside the future tolerance)', async () => {
+    const { batch } = await run([capture()])
+    expect(
+      byId(batch, 'Mr2AxEM')?.normalized.dates.map((d) => [d.semantics, d.raw, d.status]),
+    ).toEqual([['PUBLISHED', '2026-11-29T15:20:45Z', 'OK']])
+  })
+
+  it('a full page with a next URL asks for page 2 on its own endpoint', async () => {
+    const { batch } = await run([capture()])
+    expect(batch.checkpoint?.position).toMatchObject({ kind: 'CURSOR', page: 1 })
+  })
+})
+
+describe('mapping built jobs', () => {
+  it('a job with location, no text and remote false maps, not remote', async () => {
+    const { batch } = await run([
+      body([job(7, { location: 'Lisbon, Portugal', remote: false, employment_type: 'full time' })]),
+    ])
+    const o = byId(batch, '7')
     expect(o?.normalized.location).toBe('Lisbon, Portugal')
     expect(o?.normalized.remote).toBe(false)
     expect(o?.normalized.descriptionMd).toBe('')
@@ -246,18 +263,21 @@ describe('config is refused before any network call', () => {
 })
 
 describe('the key-gated state', () => {
-  it('is blocked until a smoke, needs its token, and the hand-written provenance agrees', () => {
-    expect(FINDWORK_SOURCE_STATUS.blocked).toBe(true)
+  it('is not blocked, needs its token, and the capture provenance agrees', () => {
+    expect(FINDWORK_SOURCE_STATUS.blocked).toBe(false)
     expect(FINDWORK_SOURCE_STATUS.permission).toBe('KEY_REQUIRED')
     expect(FINDWORK_SOURCE_STATUS.reason).toContain('FINDWORK_API_TOKEN')
-    const prov = sourceProvenance('findwork', 'doc-example') as {
+    expect(FINDWORK_SOURCE_STATUS.reason).toContain(
+      'the controlled authenticated smoke of 2026-11-29 from the production server',
+    )
+    const prov = sourceProvenance('findwork', 'jobs-smoke') as {
       permission: string
       httpStatus: number
       notes: string
     }
     expect(prov.permission).toBe(FINDWORK_SOURCE_STATUS.permission)
-    expect(prov.httpStatus).toBe(0)
-    expect(prov.notes).toMatch(/^SENTINEL:/)
+    expect(prov.httpStatus).toBe(200)
+    expect(prov.notes).not.toMatch(/^SENTINEL:/)
   })
 })
 

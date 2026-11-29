@@ -23,25 +23,25 @@ import { type MeterOption, requireApiKey, resolveMeter, withSecrets } from './qu
 /**
  * Findwork (`GET https://findwork.dev/api/jobs/`), a developer job aggregator's API.
  *
- * STATUS: KEY-GATED and UNVERIFIED. The official documentation is behind a sign-in, so the shape
- * below is what three independent open-source clients agree on (named in
- * `__fixtures__/findwork/doc-example.provenance.json`); no response has been captured. See
- * `FINDWORK_SOURCE_STATUS`.
+ * STATUS: KEY-GATED, VERIFIED against the controlled authenticated smoke of 2026-11-29 from the
+ * production server (`__fixtures__/findwork/jobs-smoke.json`): the field names read below, a
+ * string `id`, an ISO-8601 `date_posted` with `Z`, and a `next` that is `?page=2` on the same
+ * endpoint. The official documentation is behind a sign-in. See `FINDWORK_SOURCE_STATUS`.
  *
  * - AUTH is the header `Authorization: Token <token>`. The token never enters the URL.
  * - PAGING: the envelope is `{count, next, previous, results}`. `next` is an absolute URL chosen by
  *   the provider, so it is read ONLY as "there is another page" and never requested: the adapter
  *   builds `?page=<n>` on its own endpoint itself. The walk ends on a null `next`, an empty page, or
- *   `maxPages`. The `page` parameter is an assumption until a smoke confirms it.
+ *   `maxPages`. The smoke's `next` (`?page=2&remote=true&search=developer`) confirms `page`.
  * - METERED like Reed: one request is one REQUEST against `findwork:api-main`, which the seed delta
  *   creates with an A1 default cap; no limit is published where we can read it.
  */
 
 export const FINDWORK_SOURCE_STATUS = {
-  blocked: true,
+  blocked: false,
   permission: 'KEY_REQUIRED',
   reason:
-    'no Findwork token is provisioned (FINDWORK_API_TOKEN) and the adapter is not verified against a response; the shape comes from third-party clients because the official documentation is behind a sign-in, so it stays blocked until the owner runs a controlled authenticated smoke',
+    'runs only with the Findwork token (FINDWORK_API_TOKEN); the controlled authenticated smoke of 2026-11-29 from the production server verified the field names, a string id and the date format (status 200); the developer page is behind a sign-in and states no public terms',
 } as const
 
 export const FINDWORK_ADAPTER_VERSION = 'findwork-1'
@@ -67,7 +67,7 @@ const configSchema = baseSourceConfigSchema
 type Config = z.infer<typeof configSchema>
 
 const itemSchema = z.object({
-  // A number in every client read; a string id is read as is.
+  // A string in the smoke capture (`Mr2AxEM`); the third-party clients read a number, kept too.
   id: z.union([positiveSafeInt(), z.string().min(1).max(NATIVE_ID_MAX_CHARS)]),
   role: boundedString(ORIGINAL_LIMITS.title),
   company_name: boundedString(ORIGINAL_LIMITS.companyName),

@@ -11,9 +11,10 @@ import {
 } from './web3career.provider'
 
 /**
- * Web3.career through its public provider. `__fixtures__/web3career/doc-example.json` is a UNIT
- * EXAMPLE written by hand from the documentation (see its provenance), not a capture. Expected
- * values are hand-read from it and written as literals, never produced by running the mapper.
+ * Web3.career through its public provider. `__fixtures__/web3career/api-v1-smoke.json` is the
+ * CAPTURE of the controlled authenticated smoke of 2026-11-29 (see its provenance), trimmed to three
+ * whole jobs. Expected values are hand-read from it and written as literals, never produced by
+ * running the mapper. The edge cases the old hand-written example held are built below.
  *
  * THE TOKEN is an obviously fake string; no real credential appears here. It carries `+`, `/` and
  * `=` on purpose, so its percent-encoded wire form differs from the raw value.
@@ -32,13 +33,13 @@ const provider = (
 const cfg = (extra: Record<string, unknown> = {}, p = provider()) =>
   p.parseConfig({ configVersion: 1, ...extra })
 
-const fixture = (): FakeResponse => ({ bodyText: sourceFixtureText('web3career', 'doc-example') })
+const capture = (): FakeResponse => ({ bodyText: sourceFixtureText('web3career', 'api-v1-smoke') })
 const job = (id: string, over: Record<string, unknown> = {}) => ({
   id,
   title: 'Smart Contract Engineer',
   company: 'Example Chain',
   apply_url: `https://web3.career/example/${id}?utm_source=api`,
-  postedAt: '2026-11-20T10:00:00Z',
+  date: 'Fri, 20 Nov 2026 10:00:00 +0000',
   ...over,
 })
 const body = (root: unknown): FakeResponse => ({ bodyText: JSON.stringify(root) })
@@ -63,7 +64,7 @@ describe('a missing token is a readiness error before the network', () => {
     ['configured with an empty token', { configured: true, apiKey: '', secrets: [] }],
   ])('%s: refuses, reserves nothing, sends nothing', async (_label, credential) => {
     const p = provider(credential)
-    const f = fakeCollectionContext({ now: NOW, responses: [fixture()] })
+    const f = fakeCollectionContext({ now: NOW, responses: [capture()] })
     const m = meteredContext(f)
     await expect(p.collectReport(cfg({}, p), m.ctx)).rejects.toThrow(SourceNotReadyError)
     expect(m.events).toEqual([])
@@ -135,62 +136,89 @@ describe('the request', () => {
   })
 })
 
-describe('mapping the unit example (hand-read from doc-example.json)', () => {
-  it('reads the nested job array past the metadata strings, skipping the NON_IT title', async () => {
-    const { batch } = await run([fixture()])
+describe('mapping the smoke capture (hand-read from api-v1-smoke.json)', () => {
+  it('reads the nested job array past the two metadata strings, skipping the NON_IT sales title', async () => {
+    const { batch } = await run([capture()])
     expect(batch.outcome).toBe('SUCCEEDED')
-    expect(batch.observations.map((o) => o.identity.nativeId).sort()).toEqual([
-      '1003',
-      'example-1001',
-    ])
-    expect(byId(batch, 'example-1002')).toBeUndefined()
+    expect(batch.counts).toEqual({
+      raw: 2,
+      normalized: 2,
+      invalid: 0,
+      quarantined: 0,
+      discarded: 0,
+    })
+    expect(batch.observations.map((o) => o.identity.nativeId)).toEqual(['156563', '156556'])
+    expect(byId(batch, '156564')).toBeUndefined()
   })
 
-  it('maps every field of the first job', async () => {
-    const { batch } = await run([fixture()])
-    const o = byId(batch, 'example-1001')
+  it('maps the security engineer: numeric id as text, apply_url as posting and application URL', async () => {
+    const { batch } = await run([capture()])
+    const o = byId(batch, '156563')
     expect(o?.identity).toMatchObject({
       provider: 'WEB3CAREER_API',
       namespace: 'web3career',
-      nativeId: 'example-1001',
+      nativeId: '156563',
       identityKind: 'NATIVE_ID',
     })
-    expect(o?.sourcePostingUrl).toBe(
-      'https://web3.career/senior-solidity-engineer-example-protocol-labs/1001',
-    )
-    expect(o?.normalized.title).toBe('Senior Solidity Engineer')
-    expect(o?.normalized.companyName).toBe('Example Protocol Labs')
-    expect(o?.normalized.location).toBe('Berlin, Germany')
-    expect(o?.adapterVersion).toBe('web3career-1')
-    expect(o?.normalized.dates.map((d) => [d.semantics, d.raw, d.status])).toEqual([
-      ['PUBLISHED', '2026-11-20T10:00:00Z', 'OK'],
+    expect(o?.sourcePostingUrl).toBe('https://web3.career/r/zYTN2UTM__StkQct')
+    expect(o?.applicationUrl).toBe('https://web3.career/r/zYTN2UTM__StkQct')
+    expect(o?.normalized.title).toBe('Blockchain Security Engineer (Smart Contract)')
+    expect(o?.normalized.companyName).toBe('Archer')
+    expect(o?.normalized.location).toBe('NY New York US')
+    expect(o?.normalized.remote).toBe(false)
+    expect(o?.adapterVersion).toBe('web3career-2')
+  })
+
+  it('reads the RFC 2822 date field, not the documented postedAt', async () => {
+    const { batch } = await run([capture()])
+    expect(
+      byId(batch, '156563')?.normalized.dates.map((d) => [
+        d.semantics,
+        d.contract,
+        d.raw,
+        d.status,
+      ]),
+    ).toEqual([['PUBLISHED', 'RFC_2822', 'Sat, 28 Nov 2026 05:08:38 +0000', 'OK']])
+  })
+
+  it('carries the tags of the third job', async () => {
+    const { batch } = await run([capture()])
+    expect(byId(batch, '156556')?.normalized.tags).toEqual([
+      'research',
+      'ai',
+      'engineer',
+      'bitcoin',
+      'blockchain',
+      'node',
+      'pytorch',
     ])
   })
+})
 
-  it('the application URL is apply_url exactly as received, query string and all (the terms)', async () => {
-    const { batch } = await run([fixture()])
-    expect(byId(batch, 'example-1001')?.applicationUrl).toBe(
-      'https://web3.career/senior-solidity-engineer-example-protocol-labs/1001?utm_source=api&ref=example',
-    )
+describe('mapping built jobs', () => {
+  it('is_remote true is remote; a job with a url is posted at it, applied to at apply_url', async () => {
+    const { batch } = await run([
+      body([
+        'meta',
+        [
+          job('a', {
+            is_remote: true,
+            url: 'https://web3.career/backend-developer-rust/a',
+            apply_url: 'https://web3.career/r/a?utm_source=api',
+          }),
+        ],
+      ]),
+    ])
+    const o = byId(batch, 'a')
+    expect(o?.normalized.remote).toBe(true)
+    expect(o?.sourcePostingUrl).toBe('https://web3.career/backend-developer-rust/a')
+    expect(o?.applicationUrl).toBe('https://web3.career/r/a?utm_source=api')
   })
 
-  it('a job without url is posted at its apply_url; a numeric id is read as its text', async () => {
-    const { batch } = await run([fixture()])
-    const o = byId(batch, '1003')
-    // The posting URL is normalized (query dropped); the application URL keeps it.
-    expect(o?.sourcePostingUrl).toBe(
-      'https://web3.career/backend-developer-rust-example-wallet/1003',
-    )
-    expect(o?.applicationUrl).toBe(
-      'https://web3.career/backend-developer-rust-example-wallet/1003?utm_source=api',
-    )
-    expect(o?.normalized.title).toBe('Backend Developer (Rust)')
-  })
-
-  it('a non-ISO postedAt is INVALID with its raw text kept, never a crash', async () => {
-    const { batch } = await run([fixture()])
-    expect(byId(batch, '1003')?.normalized.dates?.[0]).toMatchObject({
-      raw: 'Thu, 19 Nov 2026 08:30:00 +0000',
+  it('a date that is not RFC 2822 is INVALID with its raw text kept, never a crash', async () => {
+    const { batch } = await run([body(['meta', [job('a', { date: '2026-11-20T10:00:00Z' })]])])
+    expect(byId(batch, 'a')?.normalized.dates?.[0]).toMatchObject({
+      raw: '2026-11-20T10:00:00Z',
       status: 'INVALID',
     })
   })
@@ -271,18 +299,21 @@ describe('config is refused before any network call', () => {
 })
 
 describe('the key-gated state', () => {
-  it('is blocked until a smoke, needs its token, and the hand-written provenance agrees', () => {
-    expect(WEB3CAREER_SOURCE_STATUS.blocked).toBe(true)
+  it('is not blocked, needs its token, and the capture provenance agrees', () => {
+    expect(WEB3CAREER_SOURCE_STATUS.blocked).toBe(false)
     expect(WEB3CAREER_SOURCE_STATUS.permission).toBe('KEY_REQUIRED')
     expect(WEB3CAREER_SOURCE_STATUS.reason).toContain('WEB3CAREER_API_TOKEN')
-    const prov = sourceProvenance('web3career', 'doc-example') as {
+    expect(WEB3CAREER_SOURCE_STATUS.reason).toContain(
+      'the controlled authenticated smoke of 2026-11-29 from the production server',
+    )
+    const prov = sourceProvenance('web3career', 'api-v1-smoke') as {
       permission: string
       httpStatus: number
       notes: string
     }
     expect(prov.permission).toBe(WEB3CAREER_SOURCE_STATUS.permission)
-    expect(prov.httpStatus).toBe(0)
-    expect(prov.notes).toMatch(/^SENTINEL:/)
+    expect(prov.httpStatus).toBe(200)
+    expect(prov.notes).not.toMatch(/^SENTINEL:/)
     expect(prov.notes).toContain('link back')
   })
 })
@@ -313,7 +344,7 @@ describe('what a reviewer would otherwise have to take on trust', () => {
     const { batch } = await run([
       body([
         'm',
-        [job('a', { remote: true, description: '<p>x</p>', tags: ['rust', 'rust', 'evm'] })],
+        [job('a', { is_remote: true, description: '<p>x</p>', tags: ['rust', 'rust', 'evm'] })],
       ]),
     ])
     const o = byId(batch, 'a')
