@@ -58,7 +58,7 @@ export function formStates(w, h) {
       label: 'Робочий email',
       value: 'iryna@',
       state: 'error',
-      err: 'Введіть повну адресу, наприклад name@company.com',
+      err: 'Неповна адреса, як name@firma.ua',
       attrs: KB.email,
     }),
     pickerField('e', 'Роль', 'Джуніор'),

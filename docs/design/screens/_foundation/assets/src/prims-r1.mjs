@@ -313,7 +313,7 @@ export function sessionExpiredDesktop(w, h) {
 export function formfieldError320(w, h) {
   const inner = `${topBar({ back: true, title: 'Новий користувач', bell: false, search: false })}<div class="content col" style="gap:16px;padding:8px 16px">
   ${field({ label: 'Ім’я та прізвище', value: 'Олена Коваль', id: 'n' })}
-  ${field({ label: 'Email', value: 'olena.koval@', state: 'error', err: 'Введіть повну адресу, наприклад name@company.com', id: 'e' })}
+  ${field({ label: 'Email', value: 'olena.koval@', state: 'error', err: 'Неповна адреса, як name@firma.ua', id: 'e' })}
   ${field({ label: 'Роль', value: 'HR', id: 'r', tag: 'button', suffix: `<span class="muted" style="display:grid">${icon('chevron-down', { size: 18 })}</span>` })}</div>
   <div style="flex:none;padding:10px 16px ${safeBottom(w) + 10}px;border-top:1px solid var(--border);background:var(--bg)"><button type="button" class="btn primary" style="width:100%">Додати</button></div>`
   // R5-19: the form's bottom bar is drawn: «Додати» stays enabled with an error on screen (a press re-validates and focuses the first error).

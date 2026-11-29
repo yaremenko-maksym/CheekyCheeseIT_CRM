@@ -38,6 +38,17 @@ const frames = mods.flatMap((m) => m.frames()).filter((f) => !filter || f.name.i
 // A state group: frames of one screen in different states, and the parts that must not move.
 const GROUPS = [
   {
+    // R9-08: a banner enters and leaves only at its slot under the toolbar; the title and the toolbar stay.
+    name: 'banner-entry',
+    match: /^(tabbar-admin-375|state-offline-375|banner-stack-375)$/,
+    parts: { header: '.largetitle', toolbar: '[role=searchbox]', chips: '[role=button].row' },
+  },
+  {
+    name: 'notifications-sheet',
+    match: /^notifications-(loading|error|empty)-375$|^notifications-375$/,
+    parts: { header: '.sheet .sheethead', footer: '.sheet > div:last-child' },
+  },
+  {
     name: 'form-blur-error',
     match: /^od-form-(idle|error)-375$/,
     parts: { header: '.topbar', f3: '#f3', f4: '#f4' },
@@ -272,8 +283,9 @@ const byName = new Map()
 let nGrids = 0
 let nForms = 0
 for (const f of frames) {
-  const g = GROUPS.find((x) => x.match.test(f.name))
-  const r = await run(f.html, f.w, f.h, g?.parts)
+  // a frame may belong to several groups (a state group and the banner group): measure every part any of them names
+  const parts = Object.assign({}, ...GROUPS.filter((x) => x.match.test(f.name)).map((x) => x.parts))
+  const r = await run(f.html, f.w, f.h, parts)
   if (r.rows.length) nGrids++
   byName.set(f.name, r)
   for (const t of r.tracks) fails.push(['tracks', f.name, t])
@@ -290,7 +302,8 @@ for (const g of GROUPS) {
   nGroups++
   const base = byName.get(names[0])
   for (const n of names.slice(1))
-    for (const [k, b] of Object.entries(byName.get(n).parts)) {
+    for (const k of Object.keys(g.parts)) {
+      const b = byName.get(n).parts[k]
       const a = base.parts[k]
       if (!a || !b) {
         if (k !== 'col1' || !a !== !b)

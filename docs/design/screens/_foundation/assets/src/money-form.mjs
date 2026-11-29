@@ -47,7 +47,7 @@ const linkField = ({ usdt = false, value = '', err = '' } = {}) =>
     attrs: URL_ATTRS,
   })
 
-const USDT_ERR = 'Для USDT потрібне посилання на транзакцію в експлорері'
+const USDT_ERR = 'Для USDT лише посилання з експлорера'
 
 /**
  * Receipt tile. Empty: «Файл» / «Посилання» (44 px segmented) over the picker or the link field.
@@ -149,7 +149,7 @@ export function optionalFields({ focus = '', dateError = false, note = '', proje
       label: 'Дата',
       value: dateError ? '28.10.2026' : '11.11.2026',
       state: dateError ? 'error focus' : '',
-      err: dateError ? 'Жовтень уже закрито. Оберіть дату від 1 листопада.' : '',
+      err: dateError ? 'Жовтень закрито. Дата від 1.11' : '',
       suffix: `<button type="button" class="iconbtn muted" aria-label="Відкрити календар">${icon('calendar', { size: 18 })}</button>`,
     }),
     field({
@@ -1021,7 +1021,10 @@ const RANK = { unknown: 0, failed: 1, inflight: 2, armed: 3 }
 const byRank = (drafts) => [...drafts].sort((a, b) => RANK[a.kind] - RANK[b.kind])
 const chernetok = (n) => (n === 1 ? 'чернетка' : n < 5 ? 'чернетки' : 'чернеток')
 /** The pinned rows block: up to three rows, unresolved first; from four on, two plus «Ще N чернеток · Показати» (N ≥ 2). */
-export const pinnedRows = (drafts) => {
+// R9-08 (r10): only UNRESOLVED drafts (failed, unknown) are pinned rows; an armed or in-flight write lives in the
+// pill only, so the list never moves when a write goes armed > in flight > saved.
+export const pinnedRows = (all) => {
+  const drafts = all.filter((d) => /^(failed|unknown)/.test(d.kind))
   const sorted = byRank(drafts)
   const shown = sorted.length > 3 ? 2 : sorted.length
   const more = sorted.length - shown

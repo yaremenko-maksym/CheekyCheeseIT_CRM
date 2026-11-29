@@ -122,7 +122,9 @@ export function notificationsSheet(w, h, { empty = false, state = '', undo = fal
       : state === 'error'
         ? FAILED()
         : notifList(true, Number(undo))
-  const top = Math.round(h * (empty || state === 'error' ? 0.5 : 0.28))
+  // R9-07 (r10): ONE detent for every state, so the header, the close button and the footer never move when loading
+  // settles to the list, empty or error; only the body swaps.
+  const top = Math.round(h * 0.28)
   const footer =
     // R7-07: the shipped always-available link stays pinned in every state (empty, loading, error too).
     `${!empty && !state && undo ? deleteToast(Number(undo)) : ''}${allLink(safeBottom(w))}`

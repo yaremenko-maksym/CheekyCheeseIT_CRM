@@ -313,7 +313,17 @@ export function tabScreen({
   // R6-04: a scroll offset moves the title and everything under it as ONE scrollport, clipped by .content, so the outgoing
   // large title never paints over the chips. `scrolled` may be a number: the offset in px.
   const off = typeof scrolled === 'number' ? scrolled : 0
-  const inner = `${bar}${banner}<div class="content">${off ? `<div style="transform:translateY(-${off}px)">` : ''}${largeTitle(title, sub)}${body}${off ? '</div>' : ''}<div style="height:${TABBAR_H + safeBottom(w) + (dockOn ? dockH(h) + 16 : 72)}px"></div></div>${tabBar(role, active, { w, moreBadge })}${dock}${showFab && !MONEY_LISTS.has(active) ? fab(role, w, active) : ''}`
+  // R9-08 (r10): ONE banner slot on every class: under the title AND the toolbar, above the list, so the title and the
+  // toolbar never move when a banner enters or leaves; only the list below moves, by the banner's height, in one step.
+  const k = banner ? body.indexOf('<div class="sechead"') : -1
+  const withBanner = !banner
+    ? body
+    : k < 0
+      ? banner + body
+      : body.slice(0, k) +
+        `<div data-banner-slot style="padding:8px 0 0">${banner}</div>` +
+        body.slice(k)
+  const inner = `${bar}<div class="content">${off ? `<div style="transform:translateY(-${off}px)">` : ''}${largeTitle(title, sub)}${withBanner}${off ? '</div>' : ''}<div style="height:${TABBAR_H + safeBottom(w) + (dockOn ? dockH(h) + 16 : 72)}px"></div></div>${tabBar(role, active, { w, moreBadge })}${dock}${showFab && !MONEY_LISTS.has(active) ? fab(role, w, active) : ''}`
   // The pill and the toast stack above the dock and span the width: no FAB slot beside them.
   if (dockOn)
     overlay = overlay.replace(

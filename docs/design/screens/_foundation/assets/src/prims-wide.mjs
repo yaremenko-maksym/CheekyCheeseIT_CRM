@@ -72,7 +72,7 @@ const fieldSet = () => [
     label: 'Робочий email',
     value: 'iryna@',
     state: 'error',
-    err: 'Введіть повну адресу, наприклад name@company.com',
+    err: 'Неповна адреса, як name@firma.ua',
   }),
   field({
     id: 'e',
