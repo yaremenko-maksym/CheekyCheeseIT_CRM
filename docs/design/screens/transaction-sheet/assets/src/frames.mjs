@@ -78,12 +78,12 @@ const OPT_ROW = {
 // Foundation change request: amounts in the pill and the pinned row carry the sign of the kind.
 const signed = (html) => html.replace(/(?<![−+])1 250,50 USD/g, '−1 250,50 USD')
 // Status in --muted-fg (the meta line), never a dimmed row.
-const optimisticRow = (x) =>
-  txnRow({ ...x, tag: 'Зберігаємо…' }).replace(
+const optimisticRow = (x, opt = {}) =>
+  txnRow({ ...x, tag: 'Зберігаємо…' }, opt).replace(
     'class="lrow two"',
     'class="lrow two" aria-busy="true"',
   )
-const savedRow = (x) => txnRow(x)
+const savedRow = (x, opt = {}) => txnRow(x, opt)
 /** Insert before the first «Сьогодні» day header (phone `sechead ` or tablet `sechead`); throws when absent. */
 const TODAY = /<div class="sechead\s*"><span class="t-over">Сьогодні<\/span><\/div>/
 const beforeToday = (html, ins) => {
@@ -132,12 +132,22 @@ const pillFor = (w, step) => {
   return draft(step) ? sentPill(p, step) : p
 }
 /** Desktop: the pinned draft is a 40 px full-width first row of the table (prims-viz draftsDesktop). */
-const pinnedTr = (k) => {
+/**
+ * R5-02: a pinned draft row spans exactly the table's own columns (the `<th>` count, «…» included). A larger
+ * colspan in a `table-layout:fixed` table adds phantom columns and squeezes «Опис» out.
+ */
+const pinTable = (html, k) => {
+  const head = /<thead><tr>([\s\S]*?)<\/tr><\/thead>/.exec(html)
+  if (!head) throw new Error('pinTable: no table header')
+  const cols = (head[1].match(/<th\b/g) || []).length
+  return must(html, '<tbody>', `<tbody>${pinnedTr(k, cols)}`)
+}
+const pinnedTr = (k, cols) => {
   // inflight (keyless create): no tone, the foundation's neutral edge and a spinner, as its phone row.
   const t = TONE[k] ?? 'var(--muted-fg)'
   const mix = (p) => (TONE[k] ? `color-mix(in oklch, ${t} ${p}%, transparent)` : 'transparent')
   const btn = TONE[k] ? `;background:${mix(18)};border-color:${mix(45)}` : ''
-  return `<tr${TONE[k] ? '' : ' aria-busy="true"'}><td colspan="99" style="padding:0;max-width:none;background:${mix(7)};box-shadow:inset 2px 0 0 ${t}"><div class="row" style="gap:10px;height:40px;padding:0 8px 0 12px"><span style="color:${t};display:grid">${icon(TONE[k] ? 'file-pen' : 'loader-circle', { size: 16 })}</span><span class="num" style="font-weight:600;white-space:nowrap">−1 250,50 USD${TONE[k] ? ` <span class="muted" style="font-weight:400">· ${SENT}</span>` : ''}</span><span class="grow muted trunc">${STATE[k]}</span><button type="button" class="btn sm secondary" aria-label="Відкрити чернетку −1 250,50 USD${TONE[k] ? `, надіслано о ${SENT}` : ''}" style="height:28px;font-size:13px;padding:0 12px${btn}">Відкрити</button></div></td></tr>`
+  return `<tr${TONE[k] ? '' : ' aria-busy="true"'}><td colspan="${cols}" style="padding:0;max-width:none;background:${mix(7)};box-shadow:inset 2px 0 0 ${t}"><div class="row" style="gap:10px;height:40px;padding:0 8px 0 12px"><span style="color:${t};display:grid">${icon(TONE[k] ? 'file-pen' : 'loader-circle', { size: 16 })}</span><span class="num" style="font-weight:600;white-space:nowrap">−1 250,50 USD${TONE[k] ? ` <span class="muted" style="font-weight:400">· ${SENT}</span>` : ''}</span><span class="grow muted trunc">${STATE[k]}</span><button type="button" class="btn sm secondary" aria-label="Відкрити чернетку −1 250,50 USD${TONE[k] ? `, надіслано о ${SENT}` : ''}" style="height:28px;font-size:13px;padding:0 12px${btn}">Відкрити</button></div></td></tr>`
 }
 const STEP_PILL = { saving: 'inflight', saved: 'saved', failed: 'failed', unknown: 'unknown' }
 const draft = (step) => step === 'failed' || step === 'unknown'
@@ -160,8 +170,10 @@ function closedState(step, w) {
   }
   if (w < 1024) {
     // Tablet 640–1023: one list pane; the pinned row sits above «Сьогодні», the dot on the rail «+».
+    // R5-10: tablet rows carry the «…» slot (foundation R2-30), the injected one too
+    const M = { menu: true }
     const row =
-      step === 'saving' ? optimisticRow(OPT_ROW) : step === 'saved' ? savedRow(OPT_ROW) : ''
+      step === 'saving' ? optimisticRow(OPT_ROW, M) : step === 'saved' ? savedRow(OPT_ROW, M) : ''
     const pinned = draft(step) ? sentRows(signed(T.pinnedRows([T.DRAFT[step]]))) : ''
     let html = T.tablet({ w, h: 1024, role: 'ADMIN', overlay: toWide(pillFor(375, step)) })
       .replace(TODAY, (m) => pinned + m)
@@ -205,7 +217,7 @@ function closedState(step, w) {
     '<tr aria-selected="true" style="background:var(--raised)">',
     step === 'saving' ? '<tr aria-busy="true">' : '<tr>',
   )
-  if (!opt) html = must(html, '<tbody>', `<tbody>${pinnedTr(step)}`)
+  if (!opt) html = pinTable(html, step)
   if (draft(step))
     html = html
       .replace(
@@ -551,7 +563,8 @@ function editClosed(step, w) {
       body: T.financeBody('ADMIN').replace(txnRow(TXNS[1]), markedRow(step)),
       overlay: editPill(w, step),
     })
-  if (w < 1024)
+  // R5-01: every tablet branch sits inside `w < 1024`; desktop falls through to the sidebar shell below.
+  if (w < 1024) {
     // R4-14: at 900–1023 (two panes) the edited row is the selected one (R2-03: the selected row IS the detail
     // record) and the detail pane shows that income with the same marker; the pill stays in its slot.
     if (w >= 900) {
@@ -568,12 +581,13 @@ function editClosed(step, w) {
         detail: editDetail(x),
       })
     }
-  // tablet rows carry the «…» slot (foundation R2-30)
-  return must(
-    T.tablet({ w, h, role: 'ADMIN', overlay: toWide(editPill(375, step)) }),
-    txnRow(TXNS[1], { menu: true }),
-    markedRow(step, { menu: true }),
-  )
+    // tablet rows carry the «…» slot (foundation R2-30)
+    return must(
+      T.tablet({ w, h, role: 'ADMIN', overlay: toWide(editPill(375, step)) }),
+      txnRow(TXNS[1], { menu: true }),
+      markedRow(step, { menu: true }),
+    )
+  }
   // The same marker as the phone row (MARK), inline after the title.
   const [tag, warn, busy] = MARK[step] ?? []
   const mark = tag
@@ -630,10 +644,18 @@ function keylessSaving(w) {
   // Tablet: the pinned row above «Сьогодні»; desktop: a 40 px first table row (as closedState). No dot:
   // a write in flight needs no attention.
   if (w >= 1024)
-    return T.desktop({ w, h: 900, role: 'ADMIN', overlay: toWide(pill) })
-      .replace('padding:20px 24px 24px;', 'padding:20px 24px 100px;')
-      .replace('<tr aria-selected="true" style="background:var(--raised)">', '<tr>')
-      .replace('<tbody>', `<tbody>${pinnedTr('inflight')}`)
+    return pinTable(
+      must(
+        must(
+          T.desktop({ w, h: 900, role: 'ADMIN', overlay: toWide(pill) }),
+          'padding:20px 24px 24px;',
+          'padding:20px 24px 100px;',
+        ),
+        '<tr aria-selected="true" style="background:var(--raised)">',
+        '<tr>',
+      ),
+      'inflight',
+    )
   if (w >= 640)
     return beforeToday(T.tablet({ w, h: 1024, role: 'ADMIN', overlay: toWide(pill) }), pinned)
   return T.tabScreen({
@@ -1244,6 +1266,50 @@ export function frames() {
     ),
     frame('reload-while-saving', 1440, T.r1.pageKillDesktop(1440, 900)),
   )
+  // R5-01 guard: every desktop frame is the sidebar shell (flex row), never the tablet rail; a closed edit at
+  // ≥ 1024 selects the edited income.
+  const DESK = /class="device[^"]*" style="[^"]*flex-direction:row/
+  const notDesk = f.filter(
+    (x) => x.w >= 1024 && !DESK.test(x.html) && !/^unknown-check-|^reload-while/.test(x.name),
+  )
+  if (notDesk.length)
+    throw new Error(`not the desktop shell: ${notDesk.map((x) => x.name).join(', ')}`)
+  const editDesk = f.filter(
+    (x) =>
+      x.w >= 1024 &&
+      /^(edit-(unknown|unknown-resolved|saving-closed|failed-closed|check|refetch-failed)|attach-saved-closed)-/.test(
+        x.name,
+      ),
+  )
+  const wrongRow = editDesk.filter(
+    (x) => !/<tr aria-selected="true"[^>]*>(?:(?!<\/tr>)[\s\S])*Оплата від клієнта/.test(x.html),
+  )
+  if (editDesk.length !== 7 || wrongRow.length)
+    throw new Error(
+      `desktop edit cells: ${editDesk.length}/7, wrong row: ${wrongRow.map((x) => x.name).join(', ')}`,
+    )
+  // R5-02 guard: every body row of a desktop table spans exactly the header's columns, and a closed-list
+  // 1440 header equals the foundation list's (`desktop()` with no panel).
+  const ths = (h) =>
+    [
+      ...(/<thead><tr>([\s\S]*?)<\/tr><\/thead>/.exec(h)?.[1] ?? '').matchAll(
+        /<th\b[^>]*>([\s\S]*?)<\/th>/g,
+      ),
+    ].map((m) => m[1].replace(/<[^>]*>/g, '').trim())
+  const REF = ths(T.desktop({ w: 1440, h: 900 })).join('|')
+  for (const x of f.filter((y) => y.w >= 1024 && /<thead>/.test(y.html))) {
+    const n = ths(x.html).length
+    const body = /<tbody>([\s\S]*?)<\/tbody>/.exec(x.html)[1]
+    for (const tr of body.split('</tr>').filter((r) => /<td\b/.test(r))) {
+      const span = [...tr.matchAll(/<td\b([^>]*)>/g)].reduce(
+        (a, m) => a + +(/colspan="(\d+)"/.exec(m[1])?.[1] ?? 1),
+        0,
+      )
+      if (span !== n) throw new Error(`${x.name}: a body row spans ${span} of ${n} columns`)
+    }
+    if (x.w === 1440 && !/<aside role="dialog"/.test(x.html) && ths(x.html).join('|') !== REF)
+      throw new Error(`${x.name}: header ${ths(x.html).join('|')} ≠ foundation ${REF}`)
+  }
   // R4-01 guard: an amount is signed exactly once (a second sign reads "minus minus").
   const twice = f.filter((x) => /[−+]\s*[−+]\s*\d/.test(x.html.replace(/<[^>]*>/g, '')))
   if (twice.length) throw new Error(`double sign in: ${twice.map((x) => x.name).join(', ')}`)
