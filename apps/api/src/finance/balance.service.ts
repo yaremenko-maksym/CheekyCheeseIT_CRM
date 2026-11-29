@@ -21,7 +21,7 @@
  * `PAYOUT_ADMIN + ADMIN_INCOME + ADMIN_TRANSFER + PAYOUT_CONFIRMED` map,
  * BalanceService reads only the Phase 4 personal-credit types.
  */
-import { ForbiddenException, HttpStatus, Injectable } from '@nestjs/common'
+import { HttpStatus, Injectable } from '@nestjs/common'
 import { and, eq } from 'drizzle-orm'
 import type { SessionUser } from '@crm/shared'
 // C-4 (mega-audit wave 2, AC9/AC10): scaled-integer accumulation — the SAME
@@ -354,7 +354,8 @@ export class BalanceService {
     const role = target.role as SessionUser['role']
     // Default-deny (manager-role plan PR 2): a role without its own branch below — MANAGER, whose
     // earned figure PR 9 adds, or any later role — is refused, never reported as a silent 0.
-    if (!TOTAL_EARNED_ROLES.has(role)) throw new ForbiddenException()
+    if (!TOTAL_EARNED_ROLES.has(role))
+      throw apiError('FORBIDDEN_INSUFFICIENT_ROLE', HttpStatus.FORBIDDEN)
 
     const rates = await this.nbu.getRates()
     // security-review PR #456 round 2: sourced from the `nonDeletedTransactions`

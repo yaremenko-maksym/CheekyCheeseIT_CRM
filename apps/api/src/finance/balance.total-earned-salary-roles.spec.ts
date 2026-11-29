@@ -4,11 +4,24 @@
  * the code does not know, earns nothing from a SALARY row.
  */
 import { describe, expect, it } from 'vitest'
-import { ForbiddenException } from '@nestjs/common'
+import { HttpException } from '@nestjs/common'
+import { captureRejection } from '../common/testing/capture-rejection'
 import type { Role } from '@crm/shared'
 import { BalanceService } from './balance.service'
 
 const TARGET_ID = 'target-user-1'
+
+/** The refusal is a 403 carrying the `FORBIDDEN_INSUFFICIENT_ROLE` code, never a bare 403. */
+async function expectRoleRefusal(role: string): Promise<void> {
+  const err = await captureRejection(() =>
+    makeSalaryEarnedSvc(role).getTotalEarned(TARGET_ID, 'USD'),
+  )
+  expect(err).toBeInstanceOf(HttpException)
+  expect((err as HttpException).getStatus()).toBe(403)
+  expect((err as HttpException).getResponse()).toMatchObject({
+    code: 'FORBIDDEN_INSUFFICIENT_ROLE',
+  })
+}
 
 function makeSalaryEarnedSvc(role: string): BalanceService {
   const salaryRow = {
@@ -82,14 +95,10 @@ describe('BalanceService.getTotalEarned — exhaustive role outcome (default-den
   })
 
   it.each(entries.filter(([, o]) => o === 'forbidden'))('%s → %s (403)', async (role) => {
-    await expect(makeSalaryEarnedSvc(role).getTotalEarned(TARGET_ID, 'USD')).rejects.toBeInstanceOf(
-      ForbiddenException,
-    )
+    await expectRoleRefusal(role)
   })
 
   it.each(['ACCOUNTANT', 'GUEST'])('%s (not a role) → 403, never a silent 0', async (role) => {
-    await expect(makeSalaryEarnedSvc(role).getTotalEarned(TARGET_ID, 'USD')).rejects.toBeInstanceOf(
-      ForbiddenException,
-    )
+    await expectRoleRefusal(role)
   })
 })

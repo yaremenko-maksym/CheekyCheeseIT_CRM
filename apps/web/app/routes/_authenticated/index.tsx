@@ -3,7 +3,7 @@ import { Briefcase, CalendarClock, Clock, Users } from 'lucide-react'
 import { m } from 'motion/react'
 import { useEffect, useState } from 'react'
 import { Trans, useLingui } from '@lingui/react/macro'
-import type { TransactionDto } from '@crm/shared'
+import type { Role, TransactionDto } from '@crm/shared'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useAuth } from '@/context/auth'
@@ -50,7 +50,7 @@ const item = {
 }
 
 /** Roles that get a dashboard on `/`; every other role is redirected to its role home. */
-const DASHBOARD_ROLES: ReadonlySet<string> = new Set(['ADMIN', 'SENIOR', 'HR', 'DROP'])
+const DASHBOARD_ROLES: ReadonlySet<Role> = new Set<Role>(['ADMIN', 'SENIOR', 'HR', 'DROP'])
 
 function CrmDashboard() {
   const { user } = useAuth()
