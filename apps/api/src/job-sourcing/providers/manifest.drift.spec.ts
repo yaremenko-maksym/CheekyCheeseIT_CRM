@@ -252,16 +252,12 @@ describe('the generated seed delta', () => {
     // step 5 matches on `s.manifest_id = m.manifest_id` and cannot see an unclaimed row at all.
     // Step 5 is what keeps a row that is ALREADY claimed following the manifest on later
     // deploys; it only sees rows whose `manifest_id` still names an entry of the manifest.
-    // Web3.career and Findwork are blocked by their hand-written fixtures (NO_CAPTURE) until the
-    // owner's controlled smoke replaces them with a capture (issue #1535). Adzuna and Careerjet
-    // (issue #1534) carry only a hand-written unit example too, so NO_CAPTURE blocks them the same way.
-    expect(blocked).toEqual([
-      'EUREMOTEJOBS_RSS',
-      'WEB3CAREER_API',
-      'FINDWORK_API',
-      'ADZUNA_API',
-      'CAREERJET_API',
-    ])
+    // Web3.career and Findwork are no longer blocked: the controlled authenticated smoke of
+    // 2026-11-29 from the production server committed a capture for each (issue #1535). Adzuna
+    // has a capture too, but its status constant holds it (STATUS_CONSTANT_BLOCKED) until the
+    // owner decides on its licence terms; Careerjet (issue #1534) still has only a hand-written
+    // unit example, so NO_CAPTURE blocks it.
+    expect(blocked).toEqual(['EUREMOTEJOBS_RSS', 'ADZUNA_API', 'CAREERJET_API'])
   })
 
   it('stores no KEY_REQUIRED: a keyed row and type are not blocked by the key, which the runtime checks', () => {

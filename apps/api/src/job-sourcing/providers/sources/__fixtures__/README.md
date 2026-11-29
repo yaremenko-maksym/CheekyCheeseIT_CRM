@@ -13,12 +13,13 @@ received (it differs from `fileSha256`, because the committed file was trimmed b
 ## A unit example - NOT a capture
 
 Written by hand from documentation, when no key is provisioned. It is for unit tests only and proves
-nothing about a provider's real response. Two are committed today: `adzuna/search-example.json` and
-`careerjet/query-example.json` (issue #1534), so both types stay BLOCKED by `NO_CAPTURE` until the
-owner's controlled smoke replaces them with captures. The other keyed sources (jooble, jsearch,
-theirstack, reed) hold the captures of the owner's controlled smoke of 2026-11-16, trimmed by
-`trim-keyed-captures.mjs`; the manifest specs build a sentinel in a temporary copy when they need
-one.
+nothing about a provider's real response. One is committed today: `careerjet/query-example.json`
+(issue #1534), so that type stays BLOCKED by `NO_CAPTURE` until the owner's controlled smoke replaces
+it with a capture. jooble, jsearch, theirstack and reed hold the captures of the owner's controlled
+smoke of 2026-11-16, trimmed by `trim-keyed-captures.mjs`; web3career, findwork and adzuna hold the
+captures of the controlled authenticated smoke of 2026-11-29 from the production server, trimmed by
+`trim-captures-2026-11-29.mjs` (Adzuna stays BLOCKED by its status constant, not by its fixture).
+The manifest specs build a sentinel in a temporary copy when they need one.
 A manifest reader must treat all of these as the marker, in this order of strength:
 
 1. `fetchedAt` and `termsCheckedAt` are **`1970-01-01T00:00:00.000Z`**: nothing was fetched and no
