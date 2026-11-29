@@ -118,6 +118,12 @@ describe.skipIf(!hasDatabaseUrl())('projects / teams — MANAGER deny over HTTP'
       CREDENTIAL_ID,
       (cred.body as { id: string }).id,
     ])
+    // a legend, so the ADMIN replay of `addEntry` reaches a real row (review round 2: the replay
+    // must get a 2xx, and a project without a legend answers ADMIN with LEGEND_NOT_FOUND)
+    const legend = await app.call(app.admin, 'PUT', `/api/projects/${PROJECT_ID}/legend`, {
+      fullName: 'Admin legend',
+    })
+    if (legend.status !== 200) throw new Error(`ADMIN legend upsert: ${legend.status}`)
   }
 
   /** The MANAGER changed nothing: the approvals are live, the project a draft, one credential. */
