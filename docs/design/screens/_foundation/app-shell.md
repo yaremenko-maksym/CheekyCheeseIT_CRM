@@ -11,7 +11,7 @@
 | ------------------ | ---------------------------------------------------------------------------------------- |
 | Screen             | App-shell (global shell: header + nav-sidebar + content chrome)                          |
 | Route / trigger    | `apps/web/app/routes/_authenticated/route.tsx` (`CrmLayout`) — inherited by EVERY screen |
-| Roles              | All 6 (ADMIN/SENIOR/JUNIOR/HR/ACCOUNTANT/DROP) — sidebar role-filtered                   |
+| Roles              | All 5 (ADMIN/SENIOR/JUNIOR/HR/DROP; ACCOUNTANT retired on main) — sidebar role-filtered  |
 | Claude Design URL  | `https://claude.ai/design/p/cb5277cf-5b56-44ff-9a6a-4404d8c92cea`                        |
 | Status             | `approved` (owner, 2026-06-23)                                                           |
 | Last synced commit | `86d72c32` (base; the redesign = a restyle of the current shell)                         |

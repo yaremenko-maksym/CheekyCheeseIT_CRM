@@ -18,15 +18,43 @@
 
 ---
 
+## 0. Owner decisions OD-1 … OD-5 (2026-11-29)
+
+The owner set five decisions after his first look at the mockups and the live shell. They bind this file,
+the primitives and every screen, and they override any earlier rule that conflicts with them. Source:
+the owner decisions file (out of repo, `BUNDLE/owner-design-decisions-2026-11-29.md`). Best-practice check:
+`docs/design/research/2026-11-29-owner-design-rules.md` (the verdict table and Q3 / Q4 / Q5). The research
+confirms the rules; where it refines them, the refinement is written here. The reasons below are structure,
+grid and hierarchy, not taste.
+
+| Rule                                                     | What it says                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    | Why (research)                                                                                                                                                                                        | Where it is defined                                                      |
+| -------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------ |
+| **OD-1** UI meta uses structure                          | No «·» separator in any UI text: rows, meta lines, headers, pills, toasts, accessible names. Meta facts sit in their own elements on fixed tracks (a time column, a type label, the project as the secondary text) or are left out when the screen already shows them. Accessible names join parts with commas.                                                                                                                                                                                                                                 | The glyph is not wrong in itself (Primer and YouTube use it); a dotted meta line is what hid the missing grid. Data-heavy systems (Carbon, Polaris, GOV.UK) put facts in columns or key / value rows. | primitives-v2 §12.0 Row anatomy; `uirules.mjs`                           |
+| **OD-2** sentences without dashes; empty values in words | No «—» and no «–» used as a dash in any uk or en UI string: a full stop, a colon, a comma or two sentences instead. An empty value is said in words («Не вказано», «Без проєкту»), never «—». The minus U+2212 and a hyphen inside a word stay. **Ranges (owner answer to A2, 2026-11-29):** an unspaced en dash is allowed for a range **inside a data cell only** («1–15 листопада», «10:00–12:00»), drawn through the one `range()` helper; in sentences, banners, confirms, toasts, empty states and labels a range is words («з 1 до 15»). | Microsoft forbids a dash for an empty table cell; Apple, Google and Atlassian say "rewrite if possible"; Microsoft and Polaris use «1–15» in dense cells.                                             | primitives-v2 §12 Strings (F0-27); `uirules.mjs` `range()`; `uitext.mjs` |
+| **OD-3** one grid                                        | One spacing scale (§4). One column template per device class, shared by the header and every row (§4.1). A badge has its own `auto` track. Names clamp at two lines inside their track. Numbers right-aligned, never centred. Payer → receiver is a defined cell.                                                                                                                                                                                                                                                                               | Carbon, Polaris and GOV.UK all align by column type, keep one row size per layout and never centre; Polaris wraps titles that share a prefix.                                                         | §4, §4.1; `od-grid-*` frames; `geometry.mjs` `tracks`                    |
+| **OD-4** nothing jumps                                   | §4.2 Layout stability.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          | CLS ignores shifts within 500 ms of an input, exactly when a tab, filter or label changes, so the mockups and the code are measured by geometry, not by CLS.                                          | §4.2; `od-state-*` frames; `geometry.mjs`                                |
+| **OD-5** detail on the grid                              | One detail pattern (§8.1): header with the actions, the summary line, grouped key / value sections, the history; nothing centred.                                                                                                                                                                                                                                                                                                                                                                                                               | GOV.UK summary list, Linear properties, Stripe timeline, Android list-detail. "Centred = AI-made" has no evidence; the reason is that an operator compares fields along one left line.                | §8.1; primitives-v2 §12.0 Detail; `detail.mjs`                           |
+
+Reading recorded for Master to confirm with the owner (OD-5): his "this looks strange", then "the whole
+thing is not good, and not on the grid either", is read as four defects of the old phone detail, all fixed
+in §8.1: (1) the centred title, amount and pill had no left line shared with the rest of the app; (2) the
+type, title, amount and status had no hierarchy beyond size; (3) the label / value card put labels and
+values on two unrelated edges; (4) two equal large buttons in the flow hid which action is primary. Pill
+buttons are **kept** as house style (the research found no evidence against them); every primary button in
+the foundation is a 12 px radius, not a pill, and the segmented control and filter chips stay rounded
+because they are selection controls, not actions.
+
+---
+
 ## 1. Direction (5 questions)
 
-| Question             | Answer                                                                                                                                                                                                                                                        |
-| -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Purpose**          | Internal CRM of a recruiting / outstaffing company: teams, projects, interviews, finance, documents, contracts. A daily working tool, not marketing.                                                                                                          |
-| **Audience**         | Operators in 6 roles (ADMIN / SENIOR / HR / ACCOUNTANT / JUNIOR / DROP). The owner works mostly from an **iPhone** (installed PWA); the other roles split between phone and desktop. They scan lists, statuses and money, and act often. Money needs clarity. |
-| **Tone**             | **dense · quiet · scannable · professional.** On the phone: App Store-grade native feel (tab bar, sheets, large titles). On the desktop: a keyboard-first operations console (sidebar, Cmd+K, dense tables).                                                  |
-| **Memorable detail** | Warm amber undertone on dark neutrals (chroma ≈ 0.004–0.012, hue 85) with brand yellow as the **only** high-energy accent: a "spotlight" of hierarchy. Money always in `tabular-nums`, sign shown by `+`/`−` and position, never by colour alone.             |
-| **Constraints**      | Tailwind v4 (`@theme inline`) + shadcn/ui + Radix / Base UI Drawer · **product UI in `uk` (default) + `en`** via Lingui · WCAG 2.2 AA · **dark theme only** (owner decision 2026-08-16) · responsive 320–2560 · 3 device classes (§10).                       |
+| Question             | Answer                                                                                                                                                                                                                                                                          |
+| -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Purpose**          | Internal CRM of a recruiting / outstaffing company: teams, projects, interviews, finance, documents, contracts. A daily working tool, not marketing.                                                                                                                            |
+| **Audience**         | Operators in 5 roles (ADMIN / SENIOR / HR / JUNIOR / DROP; ACCOUNTANT is retired on main). The owner works mostly from an **iPhone** (installed PWA); the other roles split between phone and desktop. They scan lists, statuses and money, and act often. Money needs clarity. |
+| **Tone**             | **dense · quiet · scannable · professional.** On the phone: App Store-grade native feel (tab bar, sheets, large titles). On the desktop: a keyboard-first operations console (sidebar, Cmd+K, dense tables).                                                                    |
+| **Memorable detail** | Warm amber undertone on dark neutrals (chroma ≈ 0.004–0.012, hue 85) with brand yellow as the **only** high-energy accent: a "spotlight" of hierarchy. Money always in `tabular-nums`, sign shown by `+`/`−` and position, never by colour alone.                               |
+| **Constraints**      | Tailwind v4 (`@theme inline`) + shadcn/ui + Radix / Base UI Drawer · **product UI in `uk` (default) + `en`** via Lingui · WCAG 2.2 AA · **dark theme only** (owner decision 2026-08-16) · responsive 320–2560 · 3 device classes (§10).                                         |
 
 **Domain fit:** SaaS operations tool, so dense, quiet and scannable. No landing compositions
 (centered hero, blob gradient, oversized CTA) on working screens.
@@ -107,21 +135,99 @@ Rules that hold in every class:
 
 ## 4. Spacing rhythm and density
 
-Base step **4 px** (Tailwind spacing). Rhythm follows hierarchy: dense inside a block, spacious between
-blocks.
+**The scale (OD-3, binding): 4 / 8 / 12 / 16 / 24 / 32 / 48 px.** These are the only values for padding,
+gap, margin and inset. Rhythm follows hierarchy: dense inside a block, spacious between blocks.
 
-| Level                      | Value                                                                                                  | Tailwind                |
-| -------------------------- | ------------------------------------------------------------------------------------------------------ | ----------------------- |
-| Page gutter                | 16 (mobile) / 24 (tablet) / 32 (desktop)                                                               | `px-4 sm:px-6 lg:px-8`  |
-| Inside a control           | 12–14 horizontal, gap 8                                                                                | `px-3` … `px-3.5 gap-2` |
-| Inside a card / sheet      | 16                                                                                                     | `p-4`                   |
-| Between related items      | 8–12                                                                                                   | `gap-2` … `gap-3`       |
-| Between sections           | 24 (mobile) / 32 (desktop)                                                                             | `gap-6 lg:gap-8`        |
-| **List row (mobile)**      | 56 single-line, 64 minimum with a meta line (grows when the meta wraps, primitives-v2 §12.0); inset 16 | `min-h-14` / `min-h-16` |
-| **Table row (desktop)**    | 40; header 36 (coarse pointer: 52; 44)                                                                 | `h-10` / `h-9`          |
-| Sidebar row (desktop)      | 36 (coarse pointer: 44)                                                                                | `h-9`                   |
-| Top bar / tab bar (mobile) | 44 / 50 + safe area                                                                                    | —                       |
-| Touch target               | ≥ 44 × 44 coarse pointer; ≥ 24 × 24 fine                                                               | —                       |
+| Level                     | Value                                                        | Tailwind               |
+| ------------------------- | ------------------------------------------------------------ | ---------------------- |
+| Page gutter               | 16 (phone) / 24 (tablet) / 32 (desktop)                      | `px-4 sm:px-6 lg:px-8` |
+| Inside a control          | 12 horizontal (16 for a full-width or primary button), gap 8 | `px-3` / `px-4 gap-2`  |
+| Inside a card / sheet     | 16                                                           | `p-4`                  |
+| Between related items     | 8 or 12                                                      | `gap-2` / `gap-3`      |
+| Between sections          | 24 (phone) / 32 (desktop)                                    | `gap-6 lg:gap-8`       |
+| **List row (phone)**      | 64 minimum, two lines always (§4.1); inset 16                | `min-h-16`             |
+| **Table row (desktop)**   | 40; header 36 (coarse pointer: 52; 44)                       | `h-10` / `h-9`         |
+| Sidebar row (desktop)     | 36 (coarse pointer: 44)                                      | `h-9`                  |
+| Top bar / tab bar (phone) | 44 / 50 + safe area                                          | none                   |
+| Touch target              | ≥ 44 × 44 coarse pointer; ≥ 24 × 24 fine                     | none                   |
+
+**Where another value is allowed, and only there:** (1) **sizes are not spacing**: control heights
+(32 / 36 / 44 / 48 / 52 / 56), row heights, icon and avatar sizes, radii and type line-heights come from
+their own tables (§3, §5, §6); (2) **optical insets inside a control**: a button's 14 / 18 px side padding
+and a chip's 6 px are kept where the label must sit optically centred in its height, and each is stated in
+primitives-v2 §12.0; (3) **a 1 px hairline** and the 2 px selection bar; (4) **values the platform owns**:
+safe-area insets, the system keyboard, the status bar. Any other value needs a stated reason in the spec
+that uses it, or it is a review finding.
+
+### 4.1 Column tracks per device class (OD-3)
+
+One `grid-template-columns` per list and device class, applied to the header and every row (one shared
+template or CSS subgrid). Every element of a row sits on its track; nothing flows after a name that can
+wrap. Drawn with guides in `od-grid-375`, `od-grid-768`, `od-grid-1000`, `od-grid-1024`, `od-grid-1440`,
+`od-grid-1440-panel`; `geometry.mjs` `tracks` asserts that every track starts (or, for a trailing track,
+ends) on the same x in every row of every list frame.
+
+| Class                                                | Template (money list)                                                                                                                    | Notes                                                                                                                  |
+| ---------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
+| Phone (320 to 767)                                   | `[lead 36] 12 [main 1fr]`; main line 1 `[title 1fr] 12 [amount auto]`; line 2 `[type 72] 8 [project 1fr] 8 [status auto] 12 [time auto]` | Line 2 is reserved in every row. The amount and the time share the row's trailing edge.                                |
+| Tablet list (768) and the two-pane list pane (≥ 900) | the phone template inside the pane, plus `[actions 44]`                                                                                  | The pane is the phone row at a wider `1fr`; nothing new appears.                                                       |
+| Desktop table 1024                                   | `Дата 72 · Опис 1fr (status slot 72 inside) · Тип 96 · Чек 56 · Сума 168 · дії 48`                                                       | `Проєкт` rides in «Опис» as its own element (no glyph).                                                                |
+| Desktop table ≥ 1280 main ≥ 1032                     | adds `Проєкт 150`                                                                                                                        | The project leaves «Опис».                                                                                             |
+| Desktop with a side panel (main < 800)               | `Дата · Опис · Чек · Сума · дії`; «Тип» and «Проєкт» ride in «Опис» as separate muted elements                                           | The column positions of the remaining tracks do not move when the panel opens: the panel takes width from «Опис» only. |
+
+- **Badges and chips** have their own `auto` track (phone: before the time; table: the 72 px status slot at
+  the end of «Опис», reserved on every row). A lozenge never truncates; its label stays short (≤ 200 px,
+  Atlassian).
+- **Long names** clamp at two lines inside their track in lists (Polaris: rows that share a prefix must stay
+  distinguishable); the full text stays in the DOM and the accessible name. A desktop table cell is one line
+  with an ellipsis and the full text in the accessible name and the tooltip (a fixed 40 px row).
+- **Numbers** are right-aligned and tabular, never centred; text is left-aligned; headers align with their
+  data.
+- **Payer → receiver** (finance «Учасник / Проєкт»): tablet, one cell of two lines, the payer on line 1 and
+  the receiver on line 2 behind a fixed 16 px direction slot, so both names start on one x; each line clamps
+  to one line in its track. Desktop: two columns «Платник» and «Отримувач». The project has its own column.
+  It never wraps into a staircase (`od-payer-768`, `od-payer-1024`).
+- **Toolbar and pagination heights follow the row size** of the layout (Carbon): a 40 px table has a 36 px
+  toolbar control and a 40 px footer; a coarse pointer raises all three together.
+- **Side panel width (batch review against OD-3):** the widths stay as primitives-v2 §2 sets them:
+  **400** at 640 to 1023, **420** at 1024 to 1439 (both modal), **480** at ≥ 1440 (non-modal, in the row).
+  They are tracks of the page grid: opening the 480 panel changes only the width of «Опис», never another
+  column's x. Cascade reasons in the 400 / 420 panel wrap because they are sentences in a 352 / 372 px
+  measure (the width minus 2 × 24), the intended measure for prose; they are not data that must hold one
+  line, so the widths are kept (`od-grid-1440-panel`, `detail-panel-1440`).
+
+### 4.2 Layout stability (OD-4)
+
+1. **One screen header** on every screen: the same component, the same height, the title on the same left
+   line. The **primary action** has one fixed place: the phone Фінанси dock or the FAB, the desktop header's
+   trailing slot, the detail's header (pane / panel) or bottom bar (phone). The slot exists even when empty.
+2. **Switching a tab or a filter** does not move the header, the toolbar or any column position.
+3. **A button keeps its width** for all its labels: every label is stacked in one grid cell
+   (`grid-area: 1 / 1`), the inactive ones `visibility: hidden`, so the width is the longest label in the
+   current locale («Зберегти» / «Зберігаємо…»). No hard-coded width (it breaks in `en`); a `min-width` is
+   only the fallback (`od-button-stack`).
+4. **Asynchronous content reserves its space.** The skeleton is the same row component with placeholder
+   bars: the same tracks, the same row height, the same line count. Loading, empty, error and loaded share
+   the header, the toolbar and the column positions; the empty and error message sits in the list's first
+   row slot, on the lead track (`od-state-loaded-375`, `-loading-`, `-empty-`, `-error-`).
+5. **Tabular figures** for every amount, time, date and count. The shipped Inter build must carry the
+   `tnum` OpenType feature (Task 0.15 checks it), or `tabular-nums` does nothing.
+6. **Banners and toasts.** A toast is `position: fixed` in its reserved layer above the tab bar and the safe
+   area, so it never moves content. A banner enters the flow only at the declared slot under the header
+   (primitives-v2 §12 Banner stack), and the spec of that banner states how the content below moves (it is
+   pushed down by the banner's height in one 200 ms step; nothing else moves).
+7. **Stable scrollbar gutter on desktop:** `scrollbar-gutter: stable` on every scroll container. It has no
+   effect with macOS / iOS overlay scrollbars and does no harm there.
+8. **Full-height screens** use `100svh` (`min-height`), never `100vh`, so the iOS toolbar does not resize
+   the layout; fixed bars pad by `env(safe-area-inset-*)`.
+9. **Media** (avatars, receipt thumbnails, logos) have fixed width and height or an `aspect-ratio`.
+
+**How it is checked.** Mockups: `geometry.mjs` (tracks, the state group's header / toolbar / chips /
+primary / first-column boxes, the skeleton-loaded pair, the stacked button, the keyboard constant).
+**Code (Task 0.15 and every screen wave):** a Playwright spec records `boundingBox()` of the screen header,
+the toolbar, the first column's first cell and the primary action in each state (loading, empty, error,
+loaded, each tab, each filter) and asserts equal x / y / width / height, ±0.5 px; CLS from
+`PerformanceObserver('layout-shift')` on load stays the separate load-time gate (target 0, fail above 0.1).
 
 **Principle:** rhythm contrast creates scannability better than one uniform padding.
 
@@ -307,6 +413,37 @@ background, never body text on a yellow background other than `--primary-foregro
 
 ---
 
+### 8.1 Record detail, the one pattern (OD-5)
+
+Redesigned from scratch on the owner's 2026-11-29 answer ("the whole thing is not good, and not on the grid
+either"). Defined once in `detail.mjs`; frames `detail-txn-375`, `detail-txn-scrolled-320`,
+`detail-person-375`, `tablet-two-pane-1000`, `detail-readonly-1000`, `detail-panel-1440`.
+
+1. **Header.** Phone: the shared top bar (back, one trailing utility such as «Поділитися»). Pane and panel:
+   a 56 px header with the type label above the title on the left and the actions on the right
+   («Редагувати» secondary, «…» for the rest). The actions never move between states.
+2. **Identity** (phone; in the pane header on wider classes): the type label, then the title (two lines at
+   most), on the container's left line.
+3. **Summary line:** one grid `[amount minmax(0,1fr)] [status auto]`. The amount is large (32 / 40, tabular,
+   left); the status lozenge has its own trailing slot, so it never moves with the amount's length. The date
+   and time below in muted text.
+4. **Sections as `<dl>`**, in a fixed order: **Сторони** (payer, receiver), **Гроші** (account, receipt,
+   salary parts), **Контекст** (project, period, comment), **Аудит** (created by, created at). Phone: the key
+   above the value, both on one left line, rows on the card surface. Pane / panel: a fixed key track
+   (144 px pane, 128 px panel) so every value starts on one x. A fact the summary already shows (the amount,
+   the type) is not repeated. An empty value is «Не вказано» in muted text, or a link that adds it when the
+   role may.
+5. **History:** a timestamped list (a 96 px tabular time track, the event, the actor), oldest first.
+6. **Actions.** Phone: a sticky bottom bar (the dock geometry: 8 px padding, 48 px controls, hairline top,
+   safe-area padded) with **one** primary and «Інші дії». Never two equal big buttons in the flow. A
+   row-specific edit sits with its section as a row action. Read-only roles get no bar and no header action
+   («Лише перегляд» on wider classes).
+7. **Placement by class:** phone, a pushed page; tablet ≥ 900, the right pane of the two-pane list;
+   desktop, the 480 px panel next to the table at ≥ 1440 (§4.1: it takes width from «Опис» only).
+
+Nothing in the pattern is centred. A screen's person or project detail uses the same pattern (identity on the
+left with a fixed 56 px avatar, sections, history), never a centred hero.
+
 ## 9. Motion
 
 Compositor-only (`transform`, `opacity`). High-signal, never decorative. **No `transition: all`.**
@@ -396,7 +533,7 @@ reference widths below. Mobile-first: the base is mobile, scale up with `sm` / `
     the **check sheet** «Нові записи», which replaces the form sheet (the form stays in memory and returns when it closes; primitives-v2 §12 Dismissal), refetched on open.
     It names what to look for («Шукаємо: −1 250,50 USD · Витрата · без опису · надіслано 14:32»; the line carries the sent description («без опису» when it is empty), the project when one is set and the business date when it is not today, so the user can compare the field a «схожа» tag names. Row titles in the check sheet follow the one row rule, primitives-v2 §12.0 «Title») and lists **only
     the current user's own rows created from `t − 5 хв`, newest created first** (sub-header «Лише ваші
-    записи з 14:27»: ADMIN and ACCOUNTANT see every row, so a
+    записи з 14:27»: ADMIN sees every row, so a
     colleague's equal amount, a salary for example, must never read as «збіг»), without the list's
     filters or date sections; each row shows its business date and its server creation time («нова ·
     14:33»). **The bound tolerates a wrong device clock:** `t` is the device send time and `created_at`
@@ -492,9 +629,14 @@ reference widths below. Mobile-first: the base is mobile, scale up with `sm` / `
     success, a failure, an unknown outcome) is kept **by its write ID** until it is tapped or dismissed; a later
     write never replaces, merges or dismisses an earlier one. The slot shows the draft by precedence and the
     newest saved result above it (two pills at most); every other unacknowledged result is counted by **one
-    persistent 44 px button «Ще {n}»** on the newest saved pill (`upload-pill-saved-queue-375`,
-    `upload-pill-saved-queue-768`). It never times out, survives scroll, tab changes and further writes, and opens
-    the chooser «Результати збереження» (the next rule). Dismissing the shown saved pill
+    persistent control «Ще {n}»**. **r10 (transaction-sheet r5): it is a sibling of the active result pill, of
+    any state** (saved, failed, unknown, drafts), shown whenever unacknowledged results are hidden, so the queue
+    keeps an entry point when only failed or unknown writes remain and no saved pill exists. It is **never inside
+    the pill**. At ≥ 360 it stands beside the pill on the pill's line (the pill narrows by its 72 px plus 8);
+    **below 360 it sits 8 px above the pill's trailing edge (44 px high), so the amount and its code never share a
+    line with it** (`upload-pill-saved-queue-375`, `upload-pill-saved-queue-320`, `upload-pill-saved-queue-768`,
+    `queue-unresolved-375`, `queue-unresolved-320`). It never times out, survives scroll, tab changes and further
+    writes, and opens the chooser «Результати збереження» (the next rule). Dismissing the shown saved pill
     promotes the next queued saved result into it. Draft results (failed, unknown) stay pinned rows and are never
     queued out of the list. The queue lives in memory for the tab; a page kill is the marker's job (Page kill row).
     shell-v2 and primitives-v2 point here and do not restate it.
@@ -528,6 +670,12 @@ reference widths below. Mobile-first: the base is mobile, scale up with `sm` / `
     the user picks «Замінити посиланням» or «Видалити чек». Leaving USDT keeps the explorer link.
   - **The result stays until acknowledged.** A sheet is **never opened automatically** over what the user
     is doing; the pill holds the result. A toast timer **pauses while the page is hidden**.
+  - **Generic success toast (batch, the one duration):** a plain confirmation toast («Збережено», «Посилання
+    скопійовано») stays **4 s**; one with an action («Скасувати», «Відкрити») stays **6 s** (the undo toast keeps
+    its 5 s, §11 Undo, because its window is the undo window). The timer **pauses while the page is hidden**, while
+    the pointer is over the toast and while it holds focus, and restarts in full when the page shows again. Money
+    results are never toasts of this kind: the results queue above never times out, so a success toast is not a
+    money result and must not be read as one (primitives-v2 §5 toast stack points here).
   - **No `visibilitychange` disarm:** backgrounding keeps the save armed. A page kill is **reported, not
     hidden** (the boot rules). **Finance data is persisted client-side in two places only:** a marker
     `{ t: <timestamp>, phase: 'armed' | 'sent' | 'failed', amount, currency }` under a random key (D-5: the signed amount

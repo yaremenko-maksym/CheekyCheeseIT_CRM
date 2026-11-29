@@ -12,7 +12,7 @@
 | Screen         | App shell v2: mobile tab bar + More sheet + quick-add, tablet rail, desktop sidebar + header + Cmd+K + `?` sheet, shell states                      |
 | Routes         | `apps/web/app/routes/__root.tsx`, `apps/web/app/routes/_authenticated/route.tsx` (`CrmLayout`) — inherited by every screen                          |
 | Existing parts | `components/crm/nav-sidebar.tsx`, `components/crm/StickyPageHeader.tsx`, notifications bell, impersonation banner, `ui/command.tsx`, `ui/sheet.tsx` |
-| Roles          | ADMIN · SENIOR · SENIOR without a team · JUNIOR · HR · ACCOUNTANT · DROP                                                                            |
+| Roles          | ADMIN · SENIOR · SENIOR without a team · JUNIOR · HR · DROP (ACCOUNTANT retired on main, OD round)                                                  |
 | design-gate    | **degraded** — Playwright renders of HTML prototypes (`assets/src/`), Claude Design not driven                                                      |
 | Status         | `captured` (council r8 passed 2026-11-28, owner approval pending (PR #1520); the 2026-11-12 owner approval at 9d1a2348f is superseded)              |
 | Sample data    | invented (names, amounts, counts)                                                                                                                   |
@@ -32,7 +32,6 @@ tab bar holds **4 destinations + «Ще»**. «Ще» holds everything else, gro
 | SENIOR (no team) | Дашборд    | Фінанси     | Команда    | Документи | Чекають рішення                                                                                              | Нова транзакція on every tab (one action)                                                           |
 | JUNIOR           | Мій проєкт | Фінанси     | Легенда    | Документи | Чекають рішення                                                                                              | none (no «+»)                                                                                       |
 | HR               | Дашборд    | Співбесіди  | Вакансії   | Команда   | Фінанси · Чекають рішення · Проєкти · Документи · Черга зовнішніх вакансій                                   | Співбесіди → Нова співбесіда · Вакансії → Нова вакансія · elsewhere menu (співбесіда · вакансія)    |
-| ACCOUNTANT       | Фінанси    | Статистика  | Дашборд    | Проєкти   | Чекають рішення · Команда · Документи                                                                        | Нова транзакція on every tab (one action)                                                           |
 | DROP             | Дашборд    | Фінанси     | Документи  | Команда   | Чекають рішення                                                                                              | Нова транзакція on every tab (one action)                                                           |
 
 - **ADMIN tab 4 is «Адмін»** (`/admin`, which redirects to `/admin/contracts`, the contract-template
@@ -422,7 +421,6 @@ What each shipped shell piece becomes in v2. «Keep» = the component stays, res
 | `tabbar-senior-teamless-375.png`             |   375 | SENIOR without a team (Документи in slot 4)                                                                                                                                                                    |
 | `tabbar-junior-375.png`                      |   375 | JUNIOR (no «+»), own salary rows only                                                                                                                                                                          |
 | `tabbar-hr-375.png`                          |   375 | HR                                                                                                                                                                                                             |
-| `tabbar-accountant-375.png`                  |   375 | ACCOUNTANT                                                                                                                                                                                                     |
 | `tabbar-drop-375.png`                        |   375 | DROP, drop income and payout rows only                                                                                                                                                                         |
 | `tabbar-admin-320.png`                       |   320 | ADMIN at the narrowest width (labels fit)                                                                                                                                                                      |
 | `tabbar-hr-320.png`                          |   320 | HR at 320 (longest labels)                                                                                                                                                                                     |

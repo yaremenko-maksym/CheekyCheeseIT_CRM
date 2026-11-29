@@ -122,7 +122,7 @@ function buttonStack() {
 }
 
 // ---- OD-5: the detail panel beside the desktop table --------------------------------------------------------
-const PANEL_W = 420
+const PANEL_W = 480 // primitives-v2 §2: the non-modal panel at ≥ 1440
 const detailPanel = () =>
   `<aside aria-label="Деталі транзакції" class="col" style="width:${PANEL_W}px;flex:none;border-left:1px solid var(--border);background:var(--bg)">${detailPane({ key: KEY.panel, pad: 24 })}</aside>`
 

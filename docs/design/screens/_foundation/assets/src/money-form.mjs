@@ -13,6 +13,7 @@ import {
   currencyPill,
   field,
 } from './base.mjs'
+import { GUIDES } from './base.mjs'
 import { tabScreen, financeBody, topBar, txnRow, TABBAR_H, FLOAT_RIGHT } from './mobile.mjs'
 import { sheet, safeTop, closeBtn, quickAddRows, SCROLL_END } from './mobile-overlays.mjs'
 
@@ -989,8 +990,17 @@ const pinDrafts = (drafts) => {
 
 /** The kept draft, pinned at the top of the Фінанси list when reached another way. */
 // R7-17: the same state as upload-pill-failed-375, so the same pill: a failed draft always has its pill and its row.
+// OD-1 / OD-3 (r10): this frame also draws the track guides, so the pinned draft row is shown on the same tracks
+// as the list rows under it (the dupes check had found it byte-identical to upload-pill-failed-375).
 export const listrowDraft = (w, h) =>
-  draftFab(financeTab(w, h, moneyPill(w, 'failed'), pinDrafts([DRAFT.failed])))
+  draftFab(
+    financeTab(
+      w,
+      h,
+      moneyPill(w, 'failed'),
+      pinDrafts([DRAFT.failed]).replaceAll('class="group"', 'class="group" data-grid'),
+    ),
+  ) + GUIDES
 
 /** One failed + one armed draft: the failed one wins the pill (unknown > failed > in flight > armed > saved); both are pinned. */
 export const draftsTwo = (w, h) => {
