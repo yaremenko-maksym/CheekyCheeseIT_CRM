@@ -48,7 +48,7 @@ Reconciled against a raw `grep` over the same roots (non-test files):
 
 - A tick means the MANAGER deny (or his self grant) has test evidence. The evidence is named on the row. The class
   shown is still the generator's proposal, unless the row says otherwise.
-- Ticked: 447 of 638. By class: ADMIN only 114, ADMIN only (default-deny) 1, ADMIN or MANAGER-in-scope 328, MANAGER-specific 4.
+- Ticked: 455 of 638. By class: ADMIN only 114, ADMIN only (default-deny) 1, ADMIN or MANAGER-in-scope 336, MANAGER-specific 4.
 - HTTP evidence (PR 2 continuation): `<module>.manager-deny.rbac.integration.spec.ts` boots the compiled `AppModule`
   against a scratch database with an ONBOARDED MANAGER and calls every handler of the module's controllers over
   HTTP. A 403 counts only when it is the handler's own (an `ONBOARDING_REQUIRED` body fails the sweep). A row read
@@ -57,7 +57,7 @@ Reconciled against a raw `grep` over the same roots (non-test files):
   classification only, with no test named (auth `me`, the six notifications handlers, onboarding `status`,
   `getPending`, `getMe`, the five recording-media handlers, the two telemetry handlers). They are unticked and
   marked `classified, test pending` until a test names them.
-- Unticked: 191. These rows are justified by reading only, or not yet reviewed. They get a test or a re-class in a
+- Unticked: 183. These rows are justified by reading only, or not yet reviewed. They get a test or a re-class in a
   follow-up.
 - The six `meeting-recorder.controller.ts` rows read `no-roles`, but `MeetingRecorderAdminController` carries a
   class-level `@Roles('ADMIN')`. The generator attributed both classes in the file to one.
@@ -839,11 +839,11 @@ Reconciled against a raw `grep` over the same roots (non-test files):
 #### `apps/api/src/users/role-guards.util.ts`
 
 - [x] `assertAssignableRole` — admin-cmp; role-branch — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER refused as a change target (`role-guards.util.spec.ts`); grant: PR 3
-- [ ] `assertSeniorOnlyRoles` — role-branch — **ADMIN or MANAGER-in-scope**
-- [ ] `assertSeniorRoleFloor` — role-branch — **ADMIN or MANAGER-in-scope**
+- [x] `assertSeniorOnlyRoles` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: target-role rules for every role, MANAGER included, in an exhaustive `Record<Role,…>` table (`role-guards.util.spec.ts`); reached only from user writes the MANAGER is refused (`users.manager-deny.rbac.integration.spec.ts` sweep); grant: PR 3b
+- [x] `assertSeniorRoleFloor` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: target-role rules for every role, MANAGER included, in an exhaustive `Record<Role,…>` table (`role-guards.util.spec.ts`); reached only from user writes the MANAGER is refused (`users.manager-deny.rbac.integration.spec.ts` sweep); grant: PR 3b
 - [x] `currentRole` — admin-cmp; role-branch — **ADMIN or MANAGER-in-scope** — PR 2: no change into or out of MANAGER (`role-guards.util.spec.ts`); grant: PR 3
 - [x] `requestedRole` — admin-cmp — **ADMIN or MANAGER-in-scope** — PR 2: no change into or out of MANAGER (`role-guards.util.spec.ts`); grant: PR 3
-- [ ] `target` — admin-cmp — **ADMIN or MANAGER-in-scope**
+- [x] `target` — admin-cmp — **ADMIN or MANAGER-in-scope** — PR 2: target-role rules for every role, MANAGER included, in an exhaustive `Record<Role,…>` table (`role-guards.util.spec.ts`); reached only from user writes the MANAGER is refused (`users.manager-deny.rbac.integration.spec.ts` sweep); grant: PR 3b
 
 #### `apps/api/src/users/salary.service.ts`
 
@@ -872,7 +872,7 @@ Reconciled against a raw `grep` over the same roots (non-test files):
 
 #### `apps/api/src/users/team-reconcile.service.ts`
 
-- [ ] `activeMembers` — role-branch — **ADMIN or MANAGER-in-scope**
+- [x] `activeMembers` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: reached only from ADMIN user writes refused to the MANAGER over HTTP (`users.manager-deny.rbac.integration.spec.ts` sweep); grant: PR 3b
 
 #### `apps/api/src/users/user-archive.service.ts`
 
@@ -901,8 +901,8 @@ Reconciled against a raw `grep` over the same roots (non-test files):
 
 #### `apps/api/src/users/user-write.util.ts`
 
-- [ ] `predicates` — db-role; role-branch — **ADMIN or MANAGER-in-scope**
-- [ ] `set` — role-branch — **ADMIN or MANAGER-in-scope**
+- [x] `predicates` — db-role; role-branch — **ADMIN or MANAGER-in-scope** — PR 2: reached only from user writes refused to the MANAGER over HTTP (`users.manager-deny.rbac.integration.spec.ts` sweep: users, salary, senior-share approve/reject); grant: PR 3b
+- [x] `set` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: reached only from user writes refused to the MANAGER over HTTP (`users.manager-deny.rbac.integration.spec.ts` sweep: users, salary, senior-share approve/reject); grant: PR 3b
 
 #### `apps/api/src/users/users-access.service.ts`
 
@@ -948,9 +948,9 @@ Reconciled against a raw `grep` over the same roots (non-test files):
 
 #### `apps/api/src/users/users.service.ts`
 
-- [ ] `assertAdminTargetEditableForRoleChange` — role-branch — **ADMIN or MANAGER-in-scope**
+- [x] `assertAdminTargetEditableForRoleChange` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: reached only from `changeRole`, refused to the MANAGER over HTTP (`users.manager-deny.rbac.integration.spec.ts` sweep); per-role rules in `role-guards.util.spec.ts`; grant: PR 3b
 - [x] `findAll` — db-role — **ADMIN or MANAGER-in-scope** — PR 2: reached only by users handlers the sweep shows refusing MANAGER (`users.manager-deny.rbac.integration.spec.ts`); grant: PR 3b
-- [ ] `rolesGuarded` — db-role — **ADMIN or MANAGER-in-scope**
+- [x] `rolesGuarded` — db-role — **ADMIN or MANAGER-in-scope** — PR 2: reached only from ADMIN user writes refused to the MANAGER over HTTP (`users.manager-deny.rbac.integration.spec.ts` sweep); per-role rules in `role-guards.util.spec.ts`; grant: PR 3b
 
 #### `apps/api/src/vacancies/applications.service.ts`
 
