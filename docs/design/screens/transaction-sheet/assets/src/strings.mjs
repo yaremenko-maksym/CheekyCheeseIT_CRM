@@ -176,6 +176,7 @@ const TS_FIXTURE = new Set([
   'Адміністратор 1 (10%)',
   'Адміністратор 2 (5%)',
   'CheekyCheeseIT',
+  'Хостинг',
   'Частка компанії за жовтень',
   'https://tronscan.org/#/transaction/7f3a…c21e',
   'Оренда офісу за листопад, включно з паркуванням, прибиранням і перепустками для двох нових співробітників платформи онлайн-навчання',
@@ -287,9 +288,21 @@ function dangling(TITLES) {
 
 // A diagram of scaled-down screens with motion annotations, not UI at 1:1 (as in measure.mjs).
 const DIAGRAM = new Set(['transition-storyboard'])
+// Self-test (R5-11): STRINGS_SELFTEST=1 plants one uncovered string in the first frame and one screen row
+// no frame draws; the run must report both, or the check itself is broken.
+const SELFTEST = process.env.STRINGS_SELFTEST === '1'
+const PLANT = 'Самоперевірка рядка без запису'
 const frames = mods
   .flatMap((m) => m.frames())
   .filter((f) => (!filter || f.name.includes(filter)) && !DIAGRAM.has(f.name))
+if (SELFTEST && frames.length)
+  frames[0] = {
+    ...frames[0],
+    html: frames[0].html.replace(
+      '</body>',
+      `<div style="position:absolute;left:0;top:0">${PLANT}</div></body>`,
+    ),
+  }
 const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH })
 const missing = new Map()
 const dangles = new Map() // frame -> lines ending on «·»
@@ -367,14 +380,28 @@ const full = set === 'all' && !filter
 const kinds = (k) => new Set((k || '').split(/[\s,]+/).filter(Boolean))
 const interaction = rows.filter((r) => kinds(r[3]).has('interaction'))
 const undrawn = (id, uk, kind) => {
+  // a bare value slot is a value, not copy: never «undrawn» (see catchAll)
+  const slot = (t) => /^[«"]?\{[^}]+\}[»"]?[.…]?$/.test(t)
   const tok = (t) => used.has(`${id}\u0000${norm(t.replace(/\s\((one|few|many|other)\)$/, ''))}`)
   if (!kinds(kind).has('plural'))
-    return (tokensOf.get(id) || []).some((t) => !used.has(`${id}\u0000${t}`))
+    return (tokensOf.get(id) || []).some((t) => !slot(t) && !used.has(`${id}\u0000${t}`))
   return uk.split(/\s·\s/).some((part) => !part.split(/\s\/\s/).some(tok))
 }
+// Screen port (R5-11): with set `frames` and no filter, the screen-owned rows (`ts:`) are checked against
+// this screen's frames. A screen row whose key names a screen-reader name «(SR)» or a rule is interaction.
+const screenFull = set === 'frames' && !filter
+const screenKind = (id, kind) =>
+  /\(SR\)|\(no frame\)|rule/i.test(id) ? `${kind ?? ''} interaction` : kind
 const unused = full
   ? rows.filter(([id, uk, , kind]) => !kinds(kind).has('interaction') && undrawn(id, uk, kind))
-  : []
+  : screenFull
+    ? rows.filter(
+        ([id, uk, , kind]) =>
+          id.startsWith('ts:') &&
+          !kinds(screenKind(id, kind)).has('interaction') &&
+          undrawn(id, uk, screenKind(id, kind)),
+      )
+    : []
 for (const [id, uk] of unused) {
   const miss = tokensOf.get(id).filter((t) => !used.has(`${id}\u0000${t}`))
   console.log(`unused   ${id}  «${miss.join('» «')}»`)
@@ -383,10 +410,15 @@ const nTok = [...tokensOf.values()].reduce((n, v) => n + v.length, 0)
 console.log(
   `strings ${set}: ${frames.length} frames · ${nBlocks} text blocks · ${nTokens} strings read · table ${rows.length} rows, ${nTok} tokens · bare value slots skipped ${catchAll.length}\n` +
     `  frame -> table: missing ${missing.size} · drawn without en ${noEnDrawn.size}\n` +
-    `  table -> frame: ${full ? `rows with an undrawn token ${unused.length} · interaction-only rows ${interaction.length}` : 'n/a (run with set all, no filter)'}\n` +
+    `  table -> frame: ${full || screenFull ? `rows with an undrawn token ${unused.length}${screenFull ? ' (screen rows)' : ''} · interaction-only rows ${interaction.length}` : 'n/a (run with set all, no filter)'}\n` +
     `  uk <-> en: rows without en ${emptyEn.length} · unpaired rows ${unpaired.length} · duplicate ids ${dupId.length}\n` +
     `  drawn: one string two ways ${twoWays.length} · frames with a dangling «·» or «з / о» ${dangles.size}`,
 )
+if (SELFTEST) {
+  const ok = missing.has(PLANT)
+  console.log(`self-test: planted string ${ok ? 'reported' : 'NOT reported'}`)
+  process.exit(ok ? 0 : 1)
+}
 process.exitCode =
   missing.size ||
   noEnDrawn.size ||

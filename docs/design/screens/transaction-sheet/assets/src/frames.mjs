@@ -554,7 +554,9 @@ const setName = (p, name) => {
 }
 const retitle = (w, step) => {
   const [kind, title, status] = EDIT_PILL[step]
-  const sub = step === 'refetch-failed' ? SUB : `${SUB} · 14:32`
+  // R5-06: the send time only on a sent edit whose outcome is open (not saved, check); never while saving.
+  const timed = step === 'failed' || step === 'check'
+  const sub = timed ? `${SUB} · 14:32` : SUB
   let p = setText(
     T.moneyPill(w, kind).replace(/<span role="status" style="[^"]*">[^<]*<\/span>/, ''),
     title,
@@ -563,7 +565,7 @@ const retitle = (w, step) => {
   )
   p = setName(
     p,
-    `${status}: дохід +1 250,50 USD${step === 'refetch-failed' ? '' : ', надіслано о\u00a014:32'}. Відкрити`,
+    `${status}: дохід +1 250,50 USD${timed ? ', надіслано о\u00a014:32' : ''}. Відкрити`,
   )
   // R4-13: the whole pill stays ONE button (foundation pill); «Повторити» is a sibling 44 px control in the same
   // slot, 8 px above the pill, never inside its box. The pill opens the row; «Повторити» reruns the refetch.
@@ -1047,7 +1049,7 @@ export function frames() {
     alert:
       errAlert(
         'Зберегти не можна',
-        'По відмічених рядках суму не перерахувати — потрібне ручне рішення. Поверніть попередню суму, щоб зберегти інші зміни, або спершу вирішіть заявку на виплату.',
+        'Суму в позначених рядках не можна перерахувати. Потрібне ручне рішення. Поверніть попередню суму, щоб зберегти інші зміни, або спершу вирішіть заявку на виплату.',
       ).replace('role="alert"', 'role="alert" id="ab-e"') +
       // Owner decision 2026-11-18 (open point 16): both next steps. «Повернути» first and filled (it
       // resolves the block inside the sheet); «Відкрити заявку» second, ghost, opens a dialog over the sheet.
@@ -1219,6 +1221,14 @@ export function frames() {
     ...at('admin-edit-date-reason', [375, 768, 1440], {
       ...ADMIN_EDIT,
       dateMove: 'far',
+      scroll: 420,
+    }),
+  )
+  // R5-11: a move inside the 31-day window, the reason optional (its label had a Strings row and no frame).
+  f.push(
+    ...at('admin-edit-date-near', [375, 768, 1440], {
+      ...ADMIN_EDIT,
+      dateMove: 'near',
       scroll: 420,
     }),
   )

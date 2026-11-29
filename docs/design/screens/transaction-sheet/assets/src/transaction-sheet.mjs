@@ -453,7 +453,12 @@ export function phoneSheet(c) {
   // Foundation v2 keeps the text lead at every width (change request 8.1 not adopted). r8 follow-up: the title
   // never truncates; it wraps to two lines at most (`.sheethead` grows), see `narrow` below.
   const lead = `<span style="font-size:17px">${c.lead ?? 'Скасувати'}</span>`
-  const body = formBody({ ...c, pad: c.pad ?? '4px 16px 160px' })
+  // R5-08: below 640 every picker trigger opens the foundation picker SHEET (a dialog), so it announces
+  // `dialog`; from 640 the same triggers open a listbox popover and keep `listbox`.
+  const body = formBody({ ...c, pad: c.pad ?? '4px 16px 160px' }).replaceAll(
+    'aria-haspopup="listbox"',
+    'aria-haspopup="dialog"',
+  )
   const bar = c.footer ? submitBar({ w, kbdH, inner: c.footer }) : ''
   const narrow = `<style>.sheethead{--side:${w < 360 ? 96 : 104}px;height:auto;min-height:52px;padding-block:4px}.sheethead .t{white-space:normal;overflow-wrap:break-word;line-height:22px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;text-overflow:clip}</style>`
   const overlay = `${narrow}${sheet({ w, h, top: c.top ?? safeTop(w) + 10, title: c.title, lead, trail: c.trail ?? '', body, footer: bar, scroll: 'data-form-body' })}${c.keyboard ? decimalPad() : ''}${c.over ?? ''}`
