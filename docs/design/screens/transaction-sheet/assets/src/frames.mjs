@@ -181,6 +181,17 @@ function closedState(step, w) {
   return html
 }
 
+/** Failed draft in the slot + the newest saved result above it with its queue count (foundation savedQueuePill). */
+function savedOverUnresolved(w) {
+  if (w < 640) return T.MF.savedQueuePill(w, w < 360 ? 568 : 812)
+  const failed = toWide(pillFor(375, 'failed'))
+  const saved = must(
+    toWide(T.moneyPill(375, 'saved', { amount: T.MF.SAVED_OTHER, more: 1 })),
+    'bottom:24px',
+    'bottom:84px',
+  )
+  return must(closedState('failed', w), failed, failed + saved)
+}
 function listFrames() {
   const W3 = [375, 768, 1440]
   const name = {
@@ -211,8 +222,8 @@ function dirtyClose(w, h) {
     id: 'dc',
     title: 'Вийти без збереження?',
     desc: 'Сума −1 250,50 USD і чек не збережуться.',
-    keep: 'Продовжити редагування',
-    action: 'Вийти без збереження',
+    keep: 'Залишитися',
+    action: 'Вийти',
   }
   // Phone: the foundation action sheet, bottom at the safe-area inset + 8 (under the home indicator).
   if (w < 640)
@@ -228,13 +239,13 @@ const append = (html, over) =>
     ? html.replace('<div class="homebar">', `${over}<div class="homebar">`)
     : html.replace(/<\/div>\s*$/, `${over}</div>`)
 /**
- * Tablet / desktop confirm: a 420 px centred dialog; 44 px buttons under `(pointer: coarse)`, 36 px under a
+ * Tablet / desktop confirm: the foundation's 440 px alert dialog (R3-02, R3-10), `--scrim` over everything; 44 px buttons under `(pointer: coarse)`, 36 px under a
  * fine pointer (foundation.md: density follows the pointer, not the width). The width test below only stands
  * in for the pointer in a static drawing: 768 is drawn as a touch tablet, 1440 as a mouse desktop.
  */
 function dialog(w, { id, title, desc, keep, action }) {
   const bh = w < 1024 ? 44 : 36
-  return `<div style="position:absolute;inset:0;background:oklch(0 0 0 / 0.55);z-index:95"></div><div role="alertdialog" aria-modal="true" aria-labelledby="${id}-t" aria-describedby="${id}-d" style="position:absolute;z-index:96;left:50%;top:50%;transform:translate(-50%,-50%);width:420px;padding:24px;border-radius:var(--r-xl);background:var(--popover);border:1px solid var(--border)"><div id="${id}-t" class="t-head num">${title}</div><div id="${id}-d" class="t-sub muted num" style="margin-top:6px">${desc}</div><div class="row" style="gap:8px;justify-content:flex-end;margin-top:20px;flex-wrap:wrap"><span class="btn sm secondary" role="button" data-initial-focus style="height:${bh}px">${keep}</span><span class="btn sm" role="button" style="height:${bh}px;background:var(--destructive);color:#fff">${action}</span></div></div>`
+  return `<div style="position:absolute;inset:0;background:var(--scrim);z-index:95"></div><div role="alertdialog" aria-modal="true" aria-labelledby="${id}-t" aria-describedby="${id}-d" style="position:absolute;z-index:96;left:50%;top:50%;transform:translate(-50%,-50%);width:440px;padding:24px;border-radius:var(--r-xl);background:var(--popover);border:1px solid var(--border)"><div id="${id}-t" class="t-head num">${title}</div><div id="${id}-d" class="t-sub muted num" style="margin-top:6px">${desc}</div><div class="row" style="gap:8px;justify-content:flex-end;margin-top:20px;flex-wrap:wrap"><span class="btn sm secondary" role="button" data-initial-focus style="height:${bh}px;box-shadow:0 0 0 2px var(--bg),0 0 0 4px var(--primary)">${keep}</span><span class="btn sm" role="button" style="height:${bh}px;background:var(--destructive-solid);color:#fff">${action}</span></div></div>`
 }
 
 // ---------------------------------------------------------------- discard a kept draft (asks first)
@@ -631,9 +642,10 @@ export function frames() {
     }),
   )
   f.push(...listFrames())
-  // 8.12 not adopted: foundation v2 stacks a normal success toast above an unresolved pill in the same corner
-  // (primitives-v2 §12 «A success toast never covers the pill»); drawn as the foundation draws it.
-  f.push(frame('saved-over-unresolved', 375, T.MF.toastPillStack(375, 812)))
+  // R4-03: foundation §11 «Money results queue». A save that completes under a failed draft: the failed pill
+  // keeps the base slot, this save's own result is the saved pill above it, and the earlier unacknowledged
+  // result is counted by the persistent «Ще 1» (opens «Результати збереження»). No toast; nothing is lost.
+  f.push(...[320, 375, 768, 1440].map((w) => frame('saved-over-unresolved', w, savedOverUnresolved(w))))
   // The list scrolled to its end with an unknown draft open: the last row clears the pill and «+».
   f.push(
     frame(
@@ -1090,6 +1102,9 @@ export function frames() {
   // R4-01 guard: an amount is signed exactly once (a second sign reads "minus minus").
   const twice = f.filter((x) => /[−+]\s*[−+]\s*\d/.test(x.html.replace(/<[^>]*>/g, '')))
   if (twice.length) throw new Error(`double sign in: ${twice.map((x) => x.name).join(', ')}`)
+  // R4-06 guard: a white label never sits on --destructive (3.58:1); it takes --destructive-solid (6.12:1).
+  const weak = f.filter((x) => /background:var\(--destructive\);[^"]*color:(#fff|white|var\(--destructive-fg\))/.test(x.html))
+  if (weak.length) throw new Error(`white on --destructive in: ${weak.map((x) => x.name).join(', ')}`)
   return f
 }
 /** The foundation page-kill dialog (phase `sent`), cut from its desktop render; `touch` restores R2-01's touch sizes. */
