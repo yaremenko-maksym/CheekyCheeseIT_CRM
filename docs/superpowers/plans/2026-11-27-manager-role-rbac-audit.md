@@ -51,9 +51,11 @@ Reconciled against a raw `grep` over the same roots (non-test files):
 - Every row ends in `grant: <PR>`, taken from that PR's Scope text in the plan: `none` on an ADMIN only row, `PR 2` on
   his self endpoints (granted here), `PR 3` for users / projects / teams / credentials and the web `/team`,
   `/projects`, `/routing`, `PR 3b` for the product modules of Q-E, and the finance PR (5a / 5b / 5c / 7a / 7b / 9) the
-  plan names for a money row. Review round 1 re-classed 7 rows ADMIN only: no plan PR grants them to the MANAGER (the
-  DROP self endpoints and the project finance-settings setter).
-- Ticked: 638 of 638. By class: ADMIN only 138, ADMIN only (default-deny) 8, ADMIN or MANAGER-in-scope 487, MANAGER-specific 5.
+  plan names for a money row. Review round 1 re-classed 6 rows ADMIN only: no plan PR grants them to the MANAGER (the
+  DROP self endpoints). The project finance settings (`get`, `upsert`) hold the senior share and junior salary
+  overrides; design §5 opens those on his projects and plan PR 3 AC 4 enforces it, so both read `grant: PR 3`. A
+  20-row spot-check of `grant:` against the plan scopes (seeded sample) found no other mismatch.
+- Ticked: 638 of 638. By class: ADMIN only 137, ADMIN only (default-deny) 8, ADMIN or MANAGER-in-scope 488, MANAGER-specific 5.
 - HTTP evidence (PR 2 continuation): `<module>.manager-deny.rbac.integration.spec.ts` boots the compiled `AppModule`
   against a scratch database with an ONBOARDED MANAGER and calls every handler of the module's controllers over
   HTTP. A 403 counts only when it is the handler's own (an `ONBOARDING_REQUIRED` body fails the sweep). A row read
@@ -396,7 +398,7 @@ Reconciled against a raw `grep` over the same roots (non-test files):
 - [x] `declareUsdtProjectIncome` — @Roles('ADMIN') — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER refused by `RolesGuard` (`manager-deny.roles-sweep.unit.spec.ts`); grant: PR 7b
 - [x] `findAll` — no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER list is `[]` while ADMIN sees the seeded row (`finance.manager-deny.rbac.integration.spec.ts`); grant: PR 7a
 - [x] `findOne` — @Roles('ADMIN', 'SENIOR', 'DROP'); no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope** — PR 2: seeded row: ADMIN 200, MANAGER 403 (`finance.manager-deny.rbac.integration.spec.ts`); grant: PR 7a
-- [x] `get` — no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER refused with the handler's 403 over HTTP (`finance.manager-deny.rbac.integration.spec.ts` sweep); grant: PR 5a
+- [x] `get` — no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER refused with the handler's 403 over HTTP (`finance.manager-deny.rbac.integration.spec.ts` sweep); the project finance-settings read (senior share and junior salary overrides) of his project, design §5 in scope, re-checked in review round 1 against plan PR 3 AC 4; grant: PR 3
 - [x] `getAuditLog` — @Roles('ADMIN') — **ADMIN only** — PR 2: MANAGER refused by `RolesGuard` (`manager-deny.roles-sweep.unit.spec.ts`); grant: none
 - [x] `getDropSelfIncomes` — no-roles (guard no-op: service must check) — **ADMIN only** — PR 2: MANAGER refused with the handler's 403 over HTTP (`finance.manager-deny.rbac.integration.spec.ts` sweep); re-classed ADMIN only in review round 1: a DROP self endpoint; the plan gives the MANAGER no DROP self surface; grant: none
 - [x] `getDropSelfPayments` — no-roles (guard no-op: service must check) — **ADMIN only** — PR 2: MANAGER refused with the handler's 403 over HTTP (`finance.manager-deny.rbac.integration.spec.ts` sweep); re-classed ADMIN only in review round 1: a DROP self endpoint; the plan gives the MANAGER no DROP self surface; grant: none
@@ -416,7 +418,7 @@ Reconciled against a raw `grep` over the same roots (non-test files):
 - [x] `restore` — @Roles('ADMIN') — **ADMIN only** — PR 2: MANAGER refused by `RolesGuard` (`manager-deny.roles-sweep.unit.spec.ts`); grant: none
 - [x] `updateDropIncome` — @Roles('DROP') — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER refused by `RolesGuard` (`manager-deny.roles-sweep.unit.spec.ts`); grant: PR 7b
 - [x] `updateSeniorIncome` — no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope** — PR 2: seeded row: MANAGER 403, row unchanged (`finance.manager-deny.rbac.integration.spec.ts`); grant: PR 7b
-- [x] `upsert` — no-roles (guard no-op: service must check) — **ADMIN only** — PR 2: MANAGER refused with the handler's 403 over HTTP (`finance.manager-deny.rbac.integration.spec.ts` sweep); re-classed ADMIN only in review round 1: the project finance-settings setter; plan PR 5a keeps these setters ADMIN only; grant: none
+- [x] `upsert` — no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER refused with the handler's 403 over HTTP (`finance.manager-deny.rbac.integration.spec.ts` sweep); the project finance settings hold the senior share and junior salary overrides, which design §5 ("Senior share / drop share / junior salary change: in scope") opens on his projects and plan PR 3 AC 4 enforces (re-checked in review round 1, not ADMIN only); grant: PR 3
 - [x] `validate` — @Roles('ADMIN') — **ADMIN only** — PR 2: MANAGER refused by `RolesGuard` (`manager-deny.roles-sweep.unit.spec.ts`); grant: none
 
 #### `apps/api/src/finance/transactions.service.ts`
