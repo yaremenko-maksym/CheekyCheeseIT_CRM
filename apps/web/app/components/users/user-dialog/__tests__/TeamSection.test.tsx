@@ -171,7 +171,8 @@ beforeEach(async () => {
 })
 
 describe('TeamSection — role gating', () => {
-  it.each(['ADMIN', 'HR'])('%s renders no team section', (role) => {
+  // manager-role plan PR 2: a MANAGER is created with no team (create dialog treats him generically)
+  it.each(['ADMIN', 'HR', 'MANAGER'])('%s renders no team section', (role) => {
     setup({ role })
     expect(screen.queryByRole('heading')).not.toBeInTheDocument()
     expect(screen.queryByTestId('user-dialog-hr-multiselect')).not.toBeInTheDocument()

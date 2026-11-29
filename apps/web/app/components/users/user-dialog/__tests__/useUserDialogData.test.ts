@@ -126,10 +126,18 @@ describe('useUserDialogData', () => {
         isEdit: true,
         editingUser: user({ id: 'j1', role: 'SENIOR' }),
       })
+      const manager = render({
+        open: true,
+        isCreate: false,
+        isEdit: true,
+        editingUser: user({ id: 'j1', role: 'MANAGER' }),
+      })
       const none = render(base)
       await waitFor(() => expect(senior.result.current.projects).toBeDefined())
       await waitFor(() => expect(none.result.current.projects).toBeDefined())
       expect(senior.result.current.juniorActiveProjects).toEqual([])
+      await waitFor(() => expect(manager.result.current.projects).toBeDefined())
+      expect(manager.result.current.juniorActiveProjects).toEqual([])
       expect(none.result.current.juniorActiveProjects).toEqual([])
     })
   })
@@ -180,13 +188,13 @@ describe('useUserDialogData', () => {
       )
     })
 
-    it('edit non-SENIOR: no /teams request at all', () => {
+    it.each(['JUNIOR', 'MANAGER'] as const)('edit %s: no /teams request at all', (role) => {
       setup({})
       render({
         open: true,
         isCreate: false,
         isEdit: true,
-        editingUser: user({ role: 'JUNIOR' }),
+        editingUser: user({ role }),
       })
       expect(urls()).not.toContain('/teams')
     })

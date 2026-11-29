@@ -1118,6 +1118,9 @@ describe('UsersAccessService.getViewPermissions — every role (manager-role pla
       const self = makeUser({ id: 'self-id', role: role as Role })
       const p = await service.getViewPermissions(self, self)
       expect([...p.tabs].sort()).toEqual([...tabs].sort())
+      // no role has an action on his own card: the web `AdminActionsMenu` renders only for a
+      // non-empty list, so a MANAGER on his own `/profile` never gets the menu or the user dialog
+      expect(p.actions).toEqual([])
     },
   )
 
