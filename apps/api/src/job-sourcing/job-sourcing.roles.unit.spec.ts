@@ -7,11 +7,14 @@
  * role fail typecheck until its row is written.
  */
 import { ForbiddenException } from '@nestjs/common'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import type { Role, SessionUser } from '@crm/shared'
 
 import { JobSourcingService } from './job-sourcing.service'
 import { JobSourceRegistry } from './registry/job-source-registry'
+
+// Inert, like every other spec that loads a dirty producer.
+vi.mock('./dirty-producers')
 
 const GATE = 'Vacancy sourcing is run by ADMIN and HR; a senior sees the result as interview cards'
 
