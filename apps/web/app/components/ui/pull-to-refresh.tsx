@@ -32,10 +32,12 @@ export function PullToRefresh({ onRefresh, children }: PullToRefreshProps) {
   const [distance, setDistance] = useState(0)
   const startY = useRef<number | null>(null)
   const distanceRef = useRef(0)
+  // Stryker disable next-line BooleanLiteral: the effect below sets it true before any touch or refresh can run, so the initial value is never read
   const mounted = useRef(true)
   const doneTimer = useRef<number | undefined>(undefined)
   const inert = device !== 'mobile' || dialogOpen || phase === 'refreshing'
 
+  // Stryker disable ArrayDeclaration: the dependency list is constant, so the effect runs once either way
   useEffect(() => {
     mounted.current = true
     return () => {
@@ -43,6 +45,7 @@ export function PullToRefresh({ onRefresh, children }: PullToRefreshProps) {
       if (doneTimer.current !== undefined) window.clearTimeout(doneTimer.current)
     }
   }, [])
+  // Stryker restore ArrayDeclaration
 
   function reset() {
     startY.current = null
@@ -81,6 +84,7 @@ export function PullToRefresh({ onRefresh, children }: PullToRefreshProps) {
       doneTimer.current = window.setTimeout(() => setPhase('idle'), DONE_VISIBLE_MS)
     } catch {
       // The query layer owns the error state; the list keeps its rows.
+      // Stryker disable next-line ConditionalExpression: React ignores a state update on an unmounted component, so the guard only skips no-op work
       if (mounted.current) setPhase('idle')
     }
   }

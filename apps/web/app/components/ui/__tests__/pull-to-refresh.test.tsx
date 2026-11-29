@@ -377,6 +377,70 @@ describe('PullToRefresh', () => {
     expect(setTimeoutSpy.mock.calls.some(([, delay]) => delay === 1000)).toBe(false)
   })
 
+  it('PullToRefresh does not start a pull that began while the list was scrolled, even if it returns to the top', () => {
+    const onRefresh = vi.fn(() => Promise.resolve())
+    const { scroller } = renderPtr(onRefresh)
+    Object.defineProperty(scroller, 'scrollTop', { configurable: true, value: 40 })
+    dispatch(scroller, 'touchstart', START_Y)
+    Object.defineProperty(scroller, 'scrollTop', { configurable: true, value: 0 })
+
+    dispatch(scroller, 'touchmove', START_Y + 200)
+    dispatch(scroller, 'touchend')
+
+    expect(onRefresh).not.toHaveBeenCalled()
+  })
+
+  it('PullToRefresh does not even arm on tablet and desktop', () => {
+    stubDeviceClass('desktop')
+    const { scroller, status } = renderPtr(vi.fn(() => Promise.resolve()))
+
+    dispatch(scroller, 'touchstart', START_Y)
+    dispatch(scroller, 'touchmove', START_Y + 200)
+
+    expect(status.getAttribute('data-phase')).toBe('idle')
+  })
+
+  it('PullToRefresh ignores touchcancel while a refresh runs', () => {
+    const { scroller, status } = renderPtr(() => new Promise<void>(() => undefined))
+
+    pull(scroller, 200)
+    dispatch(scroller, 'touchcancel')
+
+    expect(status.getAttribute('data-phase')).toBe('refreshing')
+  })
+
+  it('PullToRefresh shows no icon in the done state', async () => {
+    vi.useFakeTimers()
+    const { scroller, status } = renderPtr(vi.fn(() => Promise.resolve()))
+
+    pull(scroller, 200)
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(0)
+    })
+
+    expect(status.getAttribute('data-phase')).toBe('done')
+    // eslint-disable-next-line testing-library/no-node-access
+    expect(status.querySelector('svg')).toBeNull()
+  })
+
+  it('PullToRefresh keeps the pulling arrow muted', () => {
+    const { scroller, status } = renderPtr(vi.fn(() => Promise.resolve()))
+
+    dispatch(scroller, 'touchstart', START_Y)
+    dispatch(scroller, 'touchmove', START_Y + 60)
+
+    expect(iconOf(status).getAttribute('class')).toContain('text-muted-foreground')
+  })
+
+  it('PullToRefresh clears no timer on unmount when no refresh ran', () => {
+    const clearTimeoutSpy = vi.spyOn(window, 'clearTimeout')
+    const { unmount } = renderPtr(vi.fn(() => Promise.resolve()))
+
+    unmount()
+
+    expect(clearTimeoutSpy.mock.calls.some(([id]) => id === undefined)).toBe(false)
+  })
+
   it('PullToRefresh returns to idle without throwing when the refresh fails', async () => {
     const onRefresh = vi.fn(() => Promise.reject(new Error('network')))
     const { scroller, status } = renderPtr(onRefresh)

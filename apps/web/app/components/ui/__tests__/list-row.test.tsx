@@ -52,6 +52,14 @@ describe('ListRow', () => {
     expect(fireEvent.click(link)).toBe(true)
   })
 
+  it('keeps a plain anchor for a relative href that is not an in-app path', async () => {
+    renderWithRouter(<ListRow title="Оренда офісу" href="receipts/42.pdf" />)
+
+    const link = await screen.findByRole('link', { name: 'Оренда офісу' })
+    expect(link.getAttribute('href')).toBe('receipts/42.pdf')
+    expect(fireEvent.click(link)).toBe(true)
+  })
+
   it('shows a visible inset focus ring on a link row', async () => {
     renderWithRouter(<ListRow title="Оренда офісу" href="/transactions/1" />)
 
