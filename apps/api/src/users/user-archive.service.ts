@@ -450,7 +450,8 @@ export class UserArchiveService {
       }
     }
 
-    if (user.role === 'HR') {
+    // A MANAGER's active team rows end on archive (same as HR), so the preview counts them.
+    if (user.role === 'HR' || user.role === 'MANAGER') {
       const memberships = await this.db.db
         .select({ teamId: teamMembers.teamId })
         .from(teamMembers)

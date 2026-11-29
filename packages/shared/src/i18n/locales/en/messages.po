@@ -1480,6 +1480,11 @@ msgstr "The request has been created"
 msgid "Запис прив'язано"
 msgstr "Recording linked"
 
+#. placeholder {0}: impact.teamsCount ?? 0
+#: apps/web/app/components/archive/UserArchiveImpact.tsx
+msgid "В архів піде профіль <0>{entityName}</0>; його буде прибрано з <1>{0, plural, one {# команди} few {# команд} many {# команд} other {# команди}}</1> (роль менеджера). Самі команди залишаться активними. Вхід у CRM для цього акаунта буде закрито."
+msgstr "The profile of <0>{entityName}</0> will be archived; it will be removed from <1>{0, plural, one {# team} other {# teams}}</1> (Manager role). The teams themselves stay active. This account will no longer be able to sign in to the CRM."
+
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/SettleSeniorPayoutDialog.tsx
 msgid "Розрахунок за частку сеньйора"
 msgstr "Settlement of the senior's share"
@@ -11234,6 +11239,7 @@ msgstr "Why it matches"
 msgid "Документи"
 msgstr "Documents"
 
+#: apps/web/app/components/archive/UserArchiveImpact.tsx
 #: apps/web/app/components/archive/UserArchiveImpact.tsx
 #: apps/web/app/components/archive/UserArchiveImpact.tsx
 #: apps/web/app/components/archive/UserArchiveImpact.tsx

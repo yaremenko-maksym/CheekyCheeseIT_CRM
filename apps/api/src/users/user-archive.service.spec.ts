@@ -405,8 +405,8 @@ describe('UserArchiveService.getArchiveImpact', () => {
     })
   })
 
-  it('HR: teamsCount', async () => {
-    for (const role of ['HR']) {
+  it('HR / MANAGER: teamsCount from active team rows, reported under the own role', async () => {
+    for (const role of ['HR', 'MANAGER']) {
       const svc = makeImpact([[user(role)], PENDING, [{ teamId: 't1' }, { teamId: 't2' }]])
       const probe = svc.getArchiveImpact('u1', admin)
       await expect(probe).resolves.toEqual({
@@ -417,6 +417,18 @@ describe('UserArchiveService.getArchiveImpact', () => {
       })
       expect(svc.dbInner.select).toHaveBeenCalledWith({ teamId: teamMembers.teamId })
     }
+  })
+
+  it('MANAGER without team rows: teamsCount 0, never the ADMIN noDependencies shape', async () => {
+    const svc = makeImpact([[user('MANAGER')], PENDING, []])
+    const out = await svc.getArchiveImpact('u1', admin)
+    expect(out).toEqual({
+      type: 'user',
+      role: 'MANAGER',
+      teamsCount: 0,
+      pendingTransactions: PENDING,
+    })
+    expect(out).not.toHaveProperty('noDependencies')
   })
 
   it('JUNIOR: projectsCount', async () => {

@@ -1480,6 +1480,11 @@ msgstr "Заявку створено"
 msgid "Запис прив'язано"
 msgstr "Запис прив'язано"
 
+#. placeholder {0}: impact.teamsCount ?? 0
+#: apps/web/app/components/archive/UserArchiveImpact.tsx
+msgid "В архів піде профіль <0>{entityName}</0>; його буде прибрано з <1>{0, plural, one {# команди} few {# команд} many {# команд} other {# команди}}</1> (роль менеджера). Самі команди залишаться активними. Вхід у CRM для цього акаунта буде закрито."
+msgstr "В архів піде профіль <0>{entityName}</0>; його буде прибрано з <1>{0, plural, one {# команди} few {# команд} many {# команд} other {# команди}}</1> (роль менеджера). Самі команди залишаться активними. Вхід у CRM для цього акаунта буде закрито."
+
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/SettleSeniorPayoutDialog.tsx
 msgid "Розрахунок за частку сеньйора"
 msgstr "Розрахунок за частку сеньйора"
@@ -11234,6 +11239,7 @@ msgstr "Чому збіг"
 msgid "Документи"
 msgstr "Документи"
 
+#: apps/web/app/components/archive/UserArchiveImpact.tsx
 #: apps/web/app/components/archive/UserArchiveImpact.tsx
 #: apps/web/app/components/archive/UserArchiveImpact.tsx
 #: apps/web/app/components/archive/UserArchiveImpact.tsx
