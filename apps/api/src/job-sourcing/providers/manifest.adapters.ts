@@ -36,6 +36,8 @@ import { workingNomadsProvider } from './sources/workingnomads.provider'
 import { germanTechJobsProvider } from './sources/germantechjobs.provider'
 import { fourDayWeekProvider } from './sources/fourdayweek.provider'
 import { jobTechProvider } from './sources/jobtech.provider'
+import { createWeb3CareerProvider } from './sources/web3career.provider'
+import { createFindworkProvider } from './sources/findwork.provider'
 import { wwrProvider } from './sources/wwr.provider'
 import { pythonOrgProvider } from './sources/pythonorg.provider'
 import { solidJobsProvider } from './sources/solidjobs.provider'
@@ -105,6 +107,8 @@ const VALIDATORS = [
   germanTechJobsProvider,
   fourDayWeekProvider,
   jobTechProvider,
+  createWeb3CareerProvider({ credential: NO_KEY }),
+  createFindworkProvider({ credential: NO_KEY }),
 ] as Validator[]
 
 export const MANIFEST_VALIDATION_ADAPTERS: ReadonlyMap<JobSourceType, Validator> = (() => {

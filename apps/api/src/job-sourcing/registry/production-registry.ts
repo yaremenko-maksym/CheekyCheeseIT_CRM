@@ -38,6 +38,8 @@ import { workingNomadsProvider } from '../providers/sources/workingnomads.provid
 import { germanTechJobsProvider } from '../providers/sources/germantechjobs.provider'
 import { fourDayWeekProvider } from '../providers/sources/fourdayweek.provider'
 import { jobTechProvider } from '../providers/sources/jobtech.provider'
+import { createWeb3CareerProvider } from '../providers/sources/web3career.provider'
+import { createFindworkProvider } from '../providers/sources/findwork.provider'
 import { wwrProvider } from '../providers/sources/wwr.provider'
 import { pythonOrgProvider } from '../providers/sources/pythonorg.provider'
 import { solidJobsProvider } from '../providers/sources/solidjobs.provider'
@@ -116,6 +118,8 @@ function reportingProviders(
     berlinStartupJobsProvider,
     helloworldProvider,
     larajobsProvider,
+    createWeb3CareerProvider(credential('web3career')),
+    createFindworkProvider(credential('findwork')),
   ]
 }
 

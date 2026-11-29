@@ -52,6 +52,8 @@ import { WORKINGNOMADS_ADAPTER_VERSION } from '../providers/sources/workingnomad
 import { GERMANTECHJOBS_ADAPTER_VERSION } from '../providers/sources/germantechjobs.provider'
 import { FOURDAYWEEK_ADAPTER_VERSION } from '../providers/sources/fourdayweek.provider'
 import { JOBTECH_ADAPTER_VERSION } from '../providers/sources/jobtech.provider'
+import { WEB3CAREER_ADAPTER_VERSION } from '../providers/sources/web3career.provider'
+import { FINDWORK_ADAPTER_VERSION } from '../providers/sources/findwork.provider'
 import {
   PERSONIO_ADAPTER_VERSION,
   personioAllowedHosts,
@@ -205,6 +207,8 @@ export const REPORTING_WIRING: Readonly<Partial<Record<JobSourceType, ReportingW
       adapterVersion: JOBTECH_ADAPTER_VERSION,
       allowedHosts: ['jobsearch.api.jobtechdev.se'],
     },
+    WEB3CAREER_API: { adapterVersion: WEB3CAREER_ADAPTER_VERSION, allowedHosts: ['web3.career'] },
+    FINDWORK_API: { adapterVersion: FINDWORK_ADAPTER_VERSION, allowedHosts: ['findwork.dev'] },
     WORKINGNOMADS_API: {
       adapterVersion: WORKINGNOMADS_ADAPTER_VERSION,
       allowedHosts: ['www.workingnomads.com'],
