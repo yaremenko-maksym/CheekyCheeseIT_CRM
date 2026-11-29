@@ -278,7 +278,8 @@ export class JobSourcingService {
    * existence oracle over somebody else's exclusion ids.
    */
   private assertNotSenior(user: SessionUser): void {
-    if (user.role === 'SENIOR') {
+    // Allowlist, not a deny-list: a role this gate does not name (MANAGER, JUNIOR, DROP) is refused.
+    if (user.role !== 'ADMIN' && user.role !== 'HR') {
       throw new ForbiddenException(
         'Vacancy sourcing is run by ADMIN and HR; a senior sees the result as interview cards',
       )

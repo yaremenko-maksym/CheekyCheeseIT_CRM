@@ -578,10 +578,11 @@ describe.skipIf(!hasDatabaseUrl())(
           expect(refusals.join(' | ')).not.toContain(SENIOR_REFUSAL)
         })
 
-        // manager-role plan PR 2: MANAGER is not a senior, so `assertNotSenior` lets him on; every
-        // later check (`assertCanAccessSenior`, `assertCanManageGlobal`, `assertCanManageSources`,
-        // the row lookups) still refuses him. Pinned per method, so a widened check shows up here.
-        it('MANAGER: no public method serves him; absent ids answer 404 before the role check', async () => {
+        // manager-role plan PR 2 (review round 1, SPEC-H-2): the first gate is an allow-list
+        // (ADMIN, HR), so a MANAGER is refused on the queue methods before any row is read: no
+        // 404 on an absent id, no existence oracle. Sources and collection keep their own
+        // ADMIN-only refusal. Pinned per method, so a widened check shows up here.
+        it('MANAGER: no public method serves him; refused before any row is read', async () => {
           const outcomes = await Promise.allSettled([
             service.listSuggestions(undefined, MANAGER),
             service.listSuggestions(SENIOR.id, MANAGER),
@@ -599,17 +600,10 @@ describe.skipIf(!hasDatabaseUrl())(
               ? 'RESOLVED'
               : `${(o.reason as { getStatus?: () => number }).getStatus?.() ?? '?'} ${String((o.reason as Error).message)}`,
           )
-          // The 404s answer for absent ids before the role check; over HTTP the controller guard
-          // refuses MANAGER first (the loops above), so the service order is not reachable by him.
           expect(got).toEqual([
-            '400 Выберите синьора, для которого подбираются вакансии — на канбане пока не выбран ни один',
-            '403 Нет доступа к подбору вакансий',
-            '404 Предложение не найдено',
-            '404 External vacancy not found',
-            '400 Выберите синьора, для которого подбираются вакансии — на канбане пока не выбран ни один',
-            '403 Нет доступа к подбору вакансий',
-            '403 Общий список исключений редактируют ADMIN и HR',
-            '404 Исключение не найдено',
+            ...Array<string>(8).fill(
+              `403 ${SENIOR_REFUSAL}; a senior sees the result as interview cards`,
+            ),
             `403 ${SERVICE_REFUSAL}`,
             `403 ${SERVICE_REFUSAL}`,
           ])
