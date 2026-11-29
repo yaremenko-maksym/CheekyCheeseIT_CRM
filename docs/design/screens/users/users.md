@@ -6,7 +6,7 @@
 | Route / trigger    | `apps/web/app/routes/_authenticated/users/index.tsx`; components in `apps/web/app/components/users/` (`UserRow`, `UnarchiveButton`, `UserDialog` + `user-dialog/*`, `ArchiveUserConfirmDialog`) |
 | Roles              | ADMIN only (see "Current → RBAC")                                                                                                                                                               |
 | Claude Design URL  | none — `design-gate: degraded` (no headless Claude Design); HTML prototypes rendered with Playwright                                                                                            |
-| Status             | draft — council round 5 findings closed (§9e); rebased onto foundation v2; ACCOUNTANT removed; open point 12 owner-decided 2026-11-29; ready for council round 6                                |
+| Status             | draft — council round 6 findings worked (§9f: fixed / rule-only / rejected); ready for council round 7 |
 | Plan task          | Wave 2, Task 2.1 (`docs/superpowers/plans/2026-11-11-crm-redesign-v2.md`)                                                                                                                       |
 | Last synced commit | foundation v2 `4b022c31f` (PR #1520); code facts re-read on origin/main `593afb0f4`                                                                                                             |
 
@@ -1028,7 +1028,7 @@ are for the coder.
 
 Every cell is a frame (`assets/users/<name>.png`) or a rule (a sentence that names the component and the
 section that defines it). Phone frames are 375 unless the name says 320; tablet frames are 768 (one pane) or
-960 (two panes); desktop frames are 1024, 1280, 1440 or 1920. Round 2 grew the set from 98 to 128 frames and round 3 to 145 (17 new, listed in §9c) and round 4 to 148 (`create-3-1024`, `create-4-768`, `offroute-dot-375`, §9d); round 6 keeps 148 (`list-banners-stack-768` new, `permission-accountant-375` removed, `create-retry-older-375` renamed `create-retry-exists-375`, §9e); the
+960 (two panes); desktop frames are 1024, 1280, 1440 or 1920. Round 7 grew it to 166 (18 new, §9f). Round 2 grew the set from 98 to 128 frames and round 3 to 145 (17 new, listed in §9c) and round 4 to 148 (`create-3-1024`, `create-4-768`, `offroute-dot-375`, §9d); round 6 keeps 148 (`list-banners-stack-768` new, `permission-accountant-375` removed, `create-retry-older-375` renamed `create-retry-exists-375`, §9e); the
 state × class matrix below is the source for «every state on every class» (N12, R2-13).
 
 | State                                                              | Phone                                                                                                                                                                                                                                                                                                                    | Tablet                                                                                                                                                                                                                 | Desktop                                                                                                                                                                                                                                 |
@@ -1080,10 +1080,10 @@ of another class already shows at the same size, so the coder has one picture fo
 
 ## 4. Self-score
 
-Against `docs/design/rubric-calibration.md` (foundation v2 anchors), mockup gate, after the round 5 fixes (§9e). Data visualisation
+Against `docs/design/rubric-calibration.md` (foundation v2 anchors), mockup gate, re-scored from the rubric after the round 6 fixes (§9f), not carried over. Data visualisation
 (criterion 8) does not apply; weights renormalised over 93. This is the author's own score, per class; the
 council re-scores. Round-1 council scores were 9.3 / 9.3 / 9.4 (sonnet), 9.0 / 9.1 / 9.2 (opus), 9.3 / 9.2 / 9.3
-(fable) on phone / tablet / desktop. Council round 3 scored the round 2 result 9.4 / 9.3 / 9.5 (sonnet), 9.4 / 9.3 / 9.4 (opus) and 9.4 / 9.3 / 9.4 (fable). Council round 4 scored the round 3 result 9.5 / 9.4 / 9.5 (sonnet), 9.5 / 9.5 / 9.5 (opus) and 9.6 / 9.5 / 9.5 (fable); the 23 round-4 findings are closed in §9d. Council round 5 scored the round 4 result 9.5 / 9.5 / 9.5 (sonnet), 9.4 / 9.4 / 9.4 (opus) and 9.6 / 9.5 / 9.6 (fable); the 32 round-5 findings are closed in §9e. The gate is 9.5 on every class from every member. A criterion is scored 9.5 only when every finding of the round that touches
+(fable) on phone / tablet / desktop. Council round 3 scored the round 2 result 9.4 / 9.3 / 9.5 (sonnet), 9.4 / 9.3 / 9.4 (opus) and 9.4 / 9.3 / 9.4 (fable). Council round 4 scored the round 3 result 9.5 / 9.4 / 9.5 (sonnet), 9.5 / 9.5 / 9.5 (opus) and 9.6 / 9.5 / 9.5 (fable); the 23 round-4 findings are closed in §9d. Council round 5 scored the round 4 result 9.5 / 9.5 / 9.5 (sonnet), 9.4 / 9.4 / 9.4 (opus) and 9.6 / 9.5 / 9.6 (fable); the 32 round-5 findings are closed in §9e. Council round 6 scored the round 5 result 9.3 / 9.3 / 9.3 (opus), 9.3 / 9.1 / 9.2 (gpt) and 9.5 / 9.5 / 9.5 (fable); the 38 round-6 findings are in §9f. The gate is 9.5 on every class from every member. A criterion is scored 9.5 only when every finding of the round that touches
 it is closed in a frame or a rule; each cell below 9.5 names what holds it down.
 
 | #   | Criterion (weight)    |    Phone |   Tablet |  Desktop | Why not higher                                                                                                                                                                                                                                                                                                                                    |
@@ -1094,8 +1094,8 @@ it is closed in a frame or a rule; each cell below 9.5 names what holds it down.
 | 4   | Forms and input (10)  |      9.5 |      9.5 |      9.5 | Legal name is not pre-filled from «Ім’я та прізвище» (the «ПІБ отримувача» of a JUNIOR mirrors the entered «Юридичне ПІБ» and is empty while that is empty, R3-18); format checks (email, IBAN, wallet) run on blur and again on step advance (P13)                                                                                               |
 | 5   | Lists and tables (10) |      9.5 |      9.5 |      9.5 | No bulk select (open point 14, rejected as scope in X3); inline edit is not a capability today                                                                                                                                                                                                                                                    |
 | 6   | Sheets, panels (8)    |      9.5 |      9.5 |      9.5 | The short visible title with the long form as `aria-label` and the corrected three-column grid are a deviation from the foundation sheet head (open point 16); `measure.mjs` reports `lead=0`                                                                                                                                                     |
-| 7   | System states (10)    |      9.4 |      9.4 |      9.4 | Closed containers have one outcome model (P3–P5); restore and plain archive roll back (P9). What holds it: archive with an impact keeps a typed confirm and has no undo (N5, open point 7). The unknown create is settled by the natural key (open point 12, owner-decided): no duplicate is possible and a 409 to the resend is a neutral notice |
-| 9   | Platform fit (8)      |      9.4 |      9.4 |      9.5 | Phone and tablet are not measured on a device yet (baseline pending); the soft-keyboard height in the archive frames is the foundation constant plus 11 px, a known mismatch (open point 20)                                                                                                                                                      |
+| 7   | System states (10)    |      9.4 |      9.4 |      9.4 | Closed writes are traceable from pending to acknowledgement (R6-02, `list-closed-writes-375`), every create error has a state (R6-01, R6-28). What holds it: the check results of an unknown edit / PATCH / contract save and the mark-ready unknown are rules without a frame (R6-03), and an archive with an impact has no undo (N5) |
+| 9   | Platform fit (8)      |      9.4 |      9.4 |      9.5 | Coarse desktop now drawn with the keyboard (`create-touch-1024`, R6-18). Phone and tablet are not measured on a real device (baseline pending); the drawn keyboard heights are the foundation constants (open point 20) |
 | 10  | Accessibility (7)     |      9.5 |      9.5 |      9.5 | Stepper is a new pattern without a foundation primitive (open point 1)                                                                                                                                                                                                                                                                            |
 |     | **Overall**           | **9.48** | **9.48** | **9.49** | Weighted over 93                                                                                                                                                                                                                                                                                                                                  |
 
@@ -1491,6 +1491,62 @@ Frames: 148 → 148 (`list-banners-stack-768` new; `permission-accountant-375` r
 `create-retry-exists-375`). Checks (round-6 runs over all 148 frames): `measure.mjs` title=0 lead=0 clip=0 target=0 cell=5 under=12 slack=2
 contrast=0 nontext=0 (cell, under and slack are the listed scroll / long-name cases, unchanged from round 5);
 `strings.mjs` 206 distinct, 0 missing; `stale.mjs` frames=148 stale=0 missing=0 orphan=0.
+
+## 9f. Council round 6 ledger and round 7 change log
+
+Round 6 scores on head `a7cad0ded` (phone / tablet / desktop): opus 9.3 / 9.3 / 9.3, gpt 9.3 / 9.1 / 9.2, fable 9.5 / 9.5 /
+9.5. Consolidated input `mcscr-users-r6-consolidated.md`, R6-01..R6-38. Every id was checked against the frames and
+origin/main `593afb0f4` before the fix; R6-01, R6-05 and R6-13 were verified by Master. «fixed» means the frame is rendered
+(or, for a check or a spec line, that it ran / is written); «rule-only» only where the finding asks for a rule.
+
+| Id | Result | What changed (frames, sections) |
+| -- | ------ | ------------------------------- |
+| R6-01 | fixed | First-submit 409 `EMAIL_TAKEN_BY_ANOTHER_USER` / `EMAIL_ALREADY_IN_USE` names both addresses, keeps every value, offers «Почати з іншим email» and «Створити без особистого email»; a 400 on a locked field opens a new flow with every value kept (§2.5; `create-email-conflict-375`) |
+| R6-02 | fixed | Named pending item after a close, replaced in place by a result that stays until «Гаразд»; wizard PATCH success no longer silent; toast 4 s with hover / focus / hidden-tab pause; undo keeps its 8 s timer (§2.9; `list-closed-writes-375`) |
+| R6-03 | rule-only | Check results (confirmed / unchanged / unavailable) for edit save, wizard PATCH and contract save with a return path to the kept input; mark-ready unknown separated from failure; the Edit save cell routes an email 409 back to the edit form (§2.9) |
+| R6-04 | fixed | An archive with an impact is never resent from a banner: «Відкрити» reopens the typed confirm with a refetched impact; «Повторити» only for restore and the plain confirm (§2.9; `list-archive-failed-banner-375`) |
+| R6-05 | fixed | Team channel placeholder and fixture `@alpha_team`, hint with the API format, 400 text, keyboard row (§2.5, §2.8, §2.10; `create-2-375`, `-768`, `-1440`, `create-2-drop-375`, `edit-loaded-375`) |
+| R6-06 | fixed | «Закрити» from the moment a request is sent (§2.5; `create-pending-*`, `create-error-*`, `create-unknown-*`, `close-unknown-375`, `create-failed-375`, the locked frames, `edit-save-*-375`, `archive-pending-375`, `archive-failed-375`) |
+| R6-07 | rule-only | «Приховати» on a value-holding banner asks first; uk + en (§2.9, §2.8) |
+| R6-08 | fixed | Cold offline on every class and the two-pane detail pane during a list error / no results (`offline-cold-375`, `-768`, `-1440`, `list-960-error`, `list-960-no-results`) |
+| R6-09 | fixed | Role leads the filter row under 360 (`list-320`); new `row-actions-320`, `archive-undo-toast-320`, `list-banners-stack-320` |
+| R6-10 | fixed | `permission-1440` draws the HR shell (foundation `desktop()` `role`); another ADMIN's preview header has no edit / «⋯» (`list-960-other-admin`) |
+| R6-11 | fixed | A selection outside the results is marked and has «Зняти вибір» (`list-960-filtered-out`) |
+| R6-12 | fixed | DROP keeps the step-1 personal email and locale in form state, sends neither, says so, restores them on a role change back (§2.5; `create-2-drop-375`) |
+| R6-13 | rule-only | Role sort by the displayed label with `Intl.Collator`, tie-break name then id; the coder changes the `sortKey === 'role'` branch (§2.4) |
+| R6-14 | fixed | Tablet name clamped to two lines; «Ви» and the badge `flex: none` on line one; trailing slot reserved (§2.3; `long-768`) |
+| R6-15 | fixed | «Архівовано» whenever the results hold an archived row (§2.4; `all-mixed-1024`, `archive-panel-1440`) |
+| R6-16 | fixed | Row menu non-modal, no scrim; trigger `aria-haspopup="menu"`; tablet sort menu 44 px (`row-actions-768`, new `sort-menu-768`) |
+| R6-17 | fixed | Email fallback: under 240 px after the drops the email goes under the name (`tableCols`, §2.4; `archive-panel-1440` and every 1440 panel frame) |
+| R6-18 | fixed | Coarse desktop form with the keyboard up: the 420 panel ends above it, footer and focused field visible; same rule for edit and nested confirms (§2.4; `create-touch-1024`) |
+| R6-19 | fixed | `measure.mjs` decides density by pointer (width < 1024 or the shell's `touch` class) and measures menuitem, option, tab, checkbox, switch, combobox, select, textarea and `.input` (MEASURE_LINE) |
+| R6-20 | fixed | Inactive track `--input-border`; `measure.mjs` checks both tracks: TRACK_LINE |
+| R6-21 | fixed | en catalog values replace «catalog value»; ICU plural forms in the status cells; `strings.mjs` is bidirectional (frame → table, table → frame with shorthand ids) and found three wrong frame references, fixed (STRINGS_LINE) |
+| R6-22 | fixed | §2.10 create prefill 40 = `NEW_SENIOR_SHARE_PERCENT`; 26 only as the edit fallback |
+| R6-23 | rule-only | Focus to the nearest surviving row or the status tab; a dirty row switch goes through the close confirm (§2.9, §2.7) |
+| R6-24 | rejected | The rail «+» and the logo are already under the scrim at `a7cad0ded`: pixel (25,100) «+» and (30,45) logo are rgb(255,191,0) in `list-768`, rgb(127,95,0) in `create-768` (one 50 % scrim) and rgb(63,47,0) in `dirty-close-768` (panel scrim + confirm scrim). Nothing redrawn |
+| R6-25 | fixed | The team channel stays editable after the POST (the PATCH carries `teamTelegramChannel`) (§2.5 M2; `create-2-locked-375`) |
+| R6-26 | fixed | Editable wallet shows the full address (`edit-loaded-375`, `edit-320`, `edit-1440`, `edit-768`) |
+| R6-27 | fixed | The field behind the email-change confirm shows the new address (`email-change-375`, `email-change-1440`) |
+| R6-28 | fixed | Lookup pending / missing row / failed states; fallback text + «Перевірити ще раз» (§2.5; `create-retry-exists-failed-375`) |
+| R6-29 | fixed | One pending style: the desktop pending primary keeps full colour with the spinner (`create-pending-1440`) |
+| R6-30 | rule-only | Back / Esc / outside press: one line per class (§2.5) |
+| R6-31 | fixed | «Схоже, цього користувача вже створено» (`create-retry-exists-375`, `create-retry-exists-failed-375`) |
+| R6-32 | fixed | Create hint «Те, що сеньйор залишає собі.»; the approval sentence in edit only (`create-3-*`, `edit-loaded-375`) |
+| R6-33 | fixed | A locked empty field shows «Не вказано» (`create-1-locked-375`) |
+| R6-34 | fixed | Width overrides recorded (§2.3); undo inherits the foundation mechanics (§2.9); the offline banner sits in the shell slot (`offline-375`) |
+| R6-35 | fixed | `restore-pending-375` |
+| R6-36 | fixed | §2.2 quotes «{name}: профіль піде в архів.» |
+| R6-37 | fixed | One fixture count, 38, in every banner frame (phone and tablet) |
+| R6-38 | fixed | §2.1 names the sheet labels «Архівувати користувача» / «Відновити з архіву» |
+
+Foundation (not this PR, collected by Master for #1520): gpt F22 (invite example, keyboard constant, list under the tab
+bar) and the ACCOUNTANT leftovers named in §9e.
+
+Frames: 148 → 166 (18 new: `create-email-conflict-375`, `create-retry-exists-failed-375`, `list-closed-writes-375`,
+`restore-pending-375`, `offline-cold-375`, `offline-cold-768`, `offline-cold-1440`, `row-actions-320`,
+`archive-undo-toast-320`, `list-banners-stack-320`, `list-960-other-admin`, `list-960-filtered-out`, `list-960-error`,
+`list-960-no-results`, `sort-menu-768`, `all-mixed-1024`, `archive-panel-1440`, `create-touch-1024`; 0 removed).
 
 ## 10. Assumptions
 
