@@ -219,7 +219,7 @@ describe.skipIf(!hasDatabaseUrl())('users — MANAGER deny over HTTP', () => {
   // teammate path (`isHrInTargetTeam`) opens SENIOR / DROP / HR / JUNIOR targets only, so a
   // MANAGER target falls to its `return false`. The SENIOR teammate in the same team is the
   // control: it opens, so the refusal is the target's role, not a missing team.
-  it('an HR teammate of the MANAGER is refused his profile; the SENIOR teammate opens', async () => {
+  it('an HR teammate is refused the MANAGER profile (SENIOR control opens); the team card shows HR / SENIOR his contacts, a JUNIOR the mask', async () => {
     const hr = { id: nsId(NS, 20), email: `${nsId(NS, 20)}@deny.test`, role: 'HR' as const }
     const junior = {
       id: nsId(NS, 22),
