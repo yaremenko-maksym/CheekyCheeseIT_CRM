@@ -19,8 +19,11 @@ export const SEP = { mode: 'gap', gap: 12 }
 export const NAME_SEP = ', '
 export const EMPTY = { uk: 'Не вказано', en: 'Not set' }
 export const NONE = { uk: 'Немає', en: 'None' }
+// A record without a project: the table cell names it (OD-2), the composed tail leaves it out.
+export const NO_PROJECT = { uk: 'Без проєкту', en: 'No project' }
 
-const NAME_ATTRS = /(\s(?:aria-label|aria-description|aria-valuetext|title|alt|placeholder)=")([^"]*)(")/g
+const NAME_ATTRS =
+  /(\s(?:aria-label|aria-description|aria-valuetext|title|alt|placeholder)=")([^"]*)(")/g
 const SPACER = `<span class="ui-gap"> </span>`
 // The spacer's width: the breakable space plus a margin, so the visible gap is SEP.gap at body sizes.
 export const SEP_CSS = `.ui-gap{margin-inline-start:${SEP.gap - 4}px}`

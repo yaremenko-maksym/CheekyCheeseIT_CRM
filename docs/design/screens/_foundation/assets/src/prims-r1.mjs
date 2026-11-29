@@ -268,7 +268,7 @@ const errorBlock = () =>
     tone: 'var(--destructive)',
     role: 'alert',
     title: 'Не вдалося завантажити транзакції',
-    text: 'Сервер не відповів. Нічого не змінено — спробуйте ще раз.',
+    text: 'Сервер не відповів. Нічого не змінено. Спробуйте ще раз.',
     action: `<span class="btn secondary" role="button">${icon('rotate-cw', { size: 18 })}Повторити</span>`,
   })
 const emptyBlock = (cls) =>

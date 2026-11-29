@@ -1,5 +1,6 @@
 // Desktop (≥ 1024): grouped collapsible sidebar, header with ⌘K entry, dense table, Cmd+K, `?` sheet.
 import { icon } from './base.mjs'
+import { NO_PROJECT } from './uirules.mjs'
 import { DEST, GROUPS, allowed, ROLE_LABEL, whoOf } from './nav.mjs'
 import { brandMark } from './tablet.mjs'
 
@@ -8,14 +9,14 @@ export const ROWS = [
   ['11.11', 'Оплата від клієнта', 'Дохід', 'Бета', false, '+4 800,00 USD', true],
   ['11.11', 'Хмарний хостинг', 'Витрата', 'Інфраструктура', true, '−86,40 USD', false, 'Очікує'],
   ['10.11', 'Зарплата, Розробник 4', 'Зарплата', 'Альфа', false, '−2 150,00 USD', false],
-  ['10.11', 'Переказ на рахунок компанії', 'Переказ', '—', false, '−3 000,00 USDT', false],
+  ['10.11', 'Переказ на рахунок компанії', 'Переказ', null, false, '−3 000,00 USDT', false],
   ['10.11', 'Оплата від клієнта', 'Дохід', 'Гамма', false, '+6 250,00 USD', true],
   ['09.11', 'Канцтовари', 'Витрата', 'Офіс', true, '−42,15 USD', false],
   ['09.11', 'Підписка на дизайн-інструмент', 'Витрата', 'Інструменти', false, '−29,00 USD', false],
   ['08.11', 'Зарплата, Розробник 2', 'Зарплата', 'Бета', false, '−1 980,00 USD', false],
   ['08.11', 'Оплата від клієнта', 'Дохід', 'Альфа', false, '+3 400,00 USD', true],
   ['07.11', 'Обладнання · монітор', 'Витрата', 'Офіс', true, '−12 400,00 UAH', false],
-  ['07.11', 'Комісія банку', 'Витрата', '—', false, '−12,50 USD', false],
+  ['07.11', 'Комісія банку', 'Витрата', null, false, '−12,50 USD', false],
   ['06.11', 'Зарплата · Дизайнер 1', 'Зарплата', 'Гамма', false, '−1 640,00 USD', false],
   ['06.11', 'Оплата від клієнта', 'Дохід', 'Бета', false, '+2 900,00 USD', true],
   ['05.11', 'Таксі на зустріч', 'Витрата', 'Альфа', true, '−18,20 USD', false],
@@ -113,20 +114,22 @@ function table(contentW, { skeleton = false, headOnly = false, rows = ROWS, touc
     ).join('')
     return `<table style="width:100%;table-layout:fixed;border-collapse:separate;border-spacing:0;font-size:14px">${colgroup(head)}<thead><tr>${th}</tr></thead><tbody>${rows}</tbody></table>`
   }
+  // OD-3: a status chip («Очікує») has its own 72 px slot at the end of «Опис», reserved on every row, so every
+  // description truncates at the same x and the chip never flows after a title.
   const tr = (headOnly ? [] : rows)
     .map(
       ([d, t, ty, p, att, a, pos, st], i) =>
-        `<tr ${i === 0 ? 'aria-selected="true" style="background:var(--raised)"' : ''}><td class="num muted">${d}</td><td><span class="row" style="gap:8px">${
+        `<tr ${i === 0 ? 'aria-selected="true" style="background:var(--raised)"' : ''}><td class="num muted">${d}</td><td><span class="row" style="gap:8px;width:100%">${
           // R4-28: the project is atomic: drawn whole after the description or not at all. Both sit in one
           // wrapping line of fixed height, so a project that does not fit whole wraps out of sight and the
           // description truncates alone (never «Опис · А…»). The project stays in the row's accessible name.
           (() => {
-            const tail = [...(slim ? [ty] : []), ...(!wide && p !== '—' ? [p] : [])].join(' · ')
+            const tail = [...(slim ? [ty] : []), ...(!wide && p ? [p] : [])].join(' · ')
             return tail
               ? `<span title="${t} · ${tail}" aria-label="${t} · ${tail}" style="display:flex;flex-wrap:wrap;min-width:0;height:20px;overflow:hidden"><span class="trunc" style="flex:0 1 auto;min-width:0">${t}</span><span class="muted" aria-hidden="true" style="flex:none;white-space:pre"> · ${tail}</span></span>`
               : `<span class="trunc" title="${t}">${t}</span>`
           })()
-        }${st ? `<span class="pill warn" style="height:20px;font-size:11px">${st}</span>` : ''}</span></td>${slim ? '' : `<td class="muted">${ty}</td>`}${wide ? `<td class="muted trunc">${p}</td>` : ''}<td style="text-align:center" class="muted">${att ? icon('paperclip', { size: 14 }) : ''}</td><td class="num" style="text-align:right;font-weight:600;${pos ? 'color:var(--positive)' : ''}">${amt(a)}</td><td class="kcell">${kebab(t)}</td></tr>`,
+        }<span class="slot-status" style="flex:none;width:72px;margin-left:auto;display:flex;justify-content:flex-end">${st ? `<span class="pill warn" style="height:20px;font-size:11px">${st}</span>` : ''}</span></span></td>${slim ? '' : `<td class="muted">${ty}</td>`}${wide ? `<td class="muted trunc">${p ?? NO_PROJECT.uk}</td>` : ''}<td style="text-align:center" class="muted">${att ? icon('paperclip', { size: 14 }) : ''}</td><td class="num" style="text-align:right;font-weight:600;${pos ? 'color:var(--positive)' : ''}">${amt(a)}</td><td class="kcell">${kebab(t)}</td></tr>`,
     )
     .join('')
   return `<table style="width:100%;table-layout:fixed;border-collapse:separate;border-spacing:0;font-size:14px">${colgroup(head)}<thead><tr>${th}</tr></thead><tbody>${tr}</tbody></table>`

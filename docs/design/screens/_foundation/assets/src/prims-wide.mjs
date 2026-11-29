@@ -23,13 +23,13 @@ export function listrowTablet() {
     'class="lrow two" style="--inset:64px;background:var(--accent)"',
   )
   const one = `<div style="width:688px">${cap('Одна панель · 640–899 · 688 px')}<div class="group" style="margin:0">${txnRow(TXNS[0], { menu: true })}${pressed}${txnRow(TXNS[2], { menu: true })}</div>
-  <div class="t-cap muted" style="margin-top:8px">натиснутий · очікує; «…» 44 px — меню дій рядка; без обраного рядка</div></div>`
+  <div class="t-cap muted" style="margin-top:8px">натиснутий · очікує; «…» 44 px: меню дій рядка; без обраного рядка</div></div>`
   const two = `<div style="width:688px">${cap('Повна ширина · налаштування')}<div class="group" style="margin:0">${navRow('languages', 'Мова', '<span class="muted t-sub">Українська</span>')}${navRow('bell', 'Сповіщення', toggle(true, 'Сповіщення'))}${navRow('shield', 'Безпека')}</div>
   <div class="t-cap muted" style="margin-top:8px">висоти як на мобільному: 56 / 64, ціль ≥ 44</div></div>`
   return board(
     768,
     'ListRow · 768',
-    'Планшет — дотик: метрики мобільного рядка. 640–899: одна панель (688 px), рядок відкриває деталь окремим екраном, дії — кнопкою «…». Обраний рядок — лише від 900 px.',
+    'Планшет, дотик: метрики мобільного рядка. 640–899: одна панель (688 px), рядок відкриває деталь окремим екраном, дії — кнопкою «…». Обраний рядок — лише від 900 px.',
     `<div class="col" style="gap:8px">${one}${two}</div>`,
   )
 }
@@ -50,7 +50,7 @@ export function listrowDesktop() {
   return board(
     1440,
     'ListRow · 1440',
-    'Десктоп — вказівник: рядок таблиці 40 px, пункт бічної панелі 36 px; є hover; фокус клавіатури — кільце 2 px.',
+    'Десктоп, вказівник: рядок таблиці 40 px, пункт бічної панелі 36 px; є hover; фокус клавіатури — кільце 2 px.',
     `<div class="row" style="gap:32px;align-items:flex-start"><div>${cap('Бічна панель')}${nav}</div><div>${cap('Рядок таблиці')}${table}</div></div>`,
   )
 }
@@ -86,7 +86,7 @@ export function formfieldTablet() {
   return board(
     768,
     'FormField · 768',
-    'Планшет — дотик: поле 48 px, текст 16 px (iOS не масштабує сторінку), дві колонки, коли контейнер форми ≥ 560 px (тут 704); у вужчому — одна.',
+    'Планшет, дотик: поле 48 px, текст 16 px (iOS не масштабує сторінку), дві колонки, коли контейнер форми ≥ 560 px (тут 704); у вужчому — одна.',
     `<div style="display:grid;grid-template-columns:1fr 1fr;gap:18px 20px">${fieldSet().join('')}</div>`,
   )
 }
@@ -96,7 +96,7 @@ export function formfieldDesktop() {
   return board(
     1440,
     'FormField · 1440',
-    'Десктоп — вказівник: поле 36 px, текст 14 px, підпис 13 px; ціль ≥ 24 px (SC 2.5.8); стани ті самі, що на мобільному.',
+    'Десктоп, вказівник: поле 36 px, текст 14 px, підпис 13 px; ціль ≥ 24 px (SC 2.5.8); стани ті самі, що на мобільному.',
     `${css}<div class="dsk" style="display:grid;grid-template-columns:repeat(3,360px);gap:18px 24px">${fieldSet().join('')}</div>`,
   )
 }
@@ -184,6 +184,6 @@ export function listrowEmptyError(w, h) {
   ${sec('Порожньо після фільтра')}<div class="group"><div class="col" style="align-items:center;text-align:center;gap:4px;padding:22px 20px 14px"><span class="muted">${icon('search-x', { size: 22 })}</span><div class="t-body" style="font-weight:600;margin-top:4px">Немає транзакцій за цим фільтром</div><div class="t-foot muted">Змініть період або проєкт.</div><span class="btn sm ghost" style="color:var(--primary);height:44px;font-size:15px;margin-top:4px">Скинути фільтри</span></div></div>
   ${sec('Порожній розділ')}<div class="group"><div class="lrow" style="--inset:16px"><div class="grow t-body muted">Чеків ще немає</div><span class="btn sm ghost" role="button" style="color:var(--primary);height:44px;font-size:15px;padding:0 8px">Додати чек</span></div></div>
   ${sec('Розділ не завантажився')}<div class="group"><div role="alert" class="lrow two" style="--inset:64px"><div class="lead" style="color:var(--destructive)">${icon('circle-alert', { size: 18 })}</div><div class="grow col" style="gap:2px"><div class="t-body" style="font-weight:500">Не вдалося завантажити документи</div><div class="t-foot muted">Решта сторінки працює.</div></div><span class="btn sm secondary" style="height:44px">${icon('rotate-cw', { size: 14 })}Повторити</span></div></div>
-  <div style="padding:14px 16px 0" class="t-foot muted">«Повторити» тут лише перечитує дані (GET) — безпечно. Збереження грошей так не повторюється.</div></div>`
+  <div style="padding:14px 16px 0" class="t-foot muted">«Повторити» тут лише перечитує дані (GET), це безпечно. Збереження грошей так не повторюється.</div></div>`
   return phone({ w, h, inner })
 }

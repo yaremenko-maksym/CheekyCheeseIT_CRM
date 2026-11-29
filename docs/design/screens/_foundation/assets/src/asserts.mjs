@@ -1,11 +1,11 @@
 // Council r6: generator asserts. frames() runs them, so render, measure and strings all refuse a frame that
 // breaks a money-safety rule before anything is drawn (contrast.mjs reads tokens only and never calls frames()).
 //
-// close-weight (R5-01, foundation §11): «Є в списку — закрити чернетку» is the filled primary only when the frame
+// close-weight (R5-01, foundation §11): «Є в списку: закрити чернетку» is the filled primary only when the frame
 // draws a «збіг» row. With «схожа» rows only (or none) both exits of the unknown-outcome chooser stay neutral.
 // r7 (R6-01, the mirror): with a «збіг» or a warning «схожа» row, «Створити ще раз» in the recreate confirm
 // (`cr-t`) is neutral — no `primary` class, no brand-yellow ink — and never takes the initial focus.
-const CLOSE = 'Є в списку — закрити чернетку'
+const CLOSE = 'Є в списку: закрити чернетку'
 const RECREATE = 'Створити ще раз</button>'
 const MATCH = '>збіг</span>'
 const LIKELY = /color:var\(--warning\);font-weight:600">схожа|>збіг<\/span>|У списку є (збіг|схожа)/

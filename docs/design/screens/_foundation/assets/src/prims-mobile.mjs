@@ -353,7 +353,7 @@ export function sectionHeaders(w, h) {
   const inner = `${topBar({ title: 'Заголовки секцій', bell: false, search: false })}<div class="content col" style="gap:14px;padding-top:6px">
   ${card(`${sec('Overline · 12/16')}<div class="lrow"><span class="t-foot muted">Групує рядки списку. Колір muted, не жовтий.</span></div>`)}
   ${card(`${sec('З дією', 'Усі')}<div class="lrow"><span class="t-foot muted">Дія 15 px, ціль ≥ 44 px по висоті.</span></div>`)}
-  ${card(`<div class="sechead"><span class="t-over">З підсумком</span><span class="t-cap muted num" style="text-align:right">${dayTotal(TXNS.filter((x) => x.day === 'Вчора'))}</span></div><div class="lrow"><span class="t-foot muted">Підсумок дня — tabular-nums, окремо за кожною валютою. Різні валюти ніколи не зводяться в одну суму.</span></div>`)}
+  ${card(`<div class="sechead"><span class="t-over">З підсумком</span><span class="t-cap muted num" style="text-align:right">${dayTotal(TXNS.filter((x) => x.day === 'Вчора'))}</span></div><div class="lrow"><span class="t-foot muted">Підсумок дня: tabular-nums, окремо за кожною валютою. Різні валюти ніколи не зводяться в одну суму.</span></div>`)}
   ${card(`<div class="sechead" style="padding-top:16px"><span class="t-title">Цей місяць</span><span class="btn sm secondary">${icon('calendar', { size: 14 })}Листопад</span></div><div class="lrow"><span class="t-foot muted">Заголовок блоку дашборда 20/26.</span></div>`)}
   ${card(`<div class="sechead sticky" style="margin:0"><span class="t-over">Липкий · blur</span></div><div class="lrow"><span class="t-foot muted">Липне під верхньою панеллю, фон 92% + blur.</span></div>`)}</div>`
   return phone({ w, h, inner })

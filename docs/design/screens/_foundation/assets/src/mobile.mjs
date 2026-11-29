@@ -189,38 +189,41 @@ export function dayTotal(rows) {
 // R1-00 / R2-36, the one list-row rule (primitives-v2 §12.0): the title wraps to at most 2 lines (the full text stays in
 // the accessible name), the meta wraps to at most 2 lines, status first, then time, clip, type, project.
 // Amount, percentage and time never truncate.
-const CLAMP2 =
-  'display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere'
 
-// R7-05 (§12.0): the amount floats right on line 1 only; the title's line 2 runs under it at the full row width.
+// OD-1 / OD-3 row anatomy (primitives-v2 §12.0, the one rule), replacing the dotted meta line of R5-28:
+//   [lead 36] 12 [ title (2 lines max) ........................ ] 12 [ amount ]   line 1
+//                [ type 72 ] 8 [ project (truncates) ] 8 [ status chip ] 12 [ clip time ]  line 2
+// The amount and the time share the row's right edge (one trailing line on every row); each line keeps its own
+// trailing width, so a long amount never narrows the project on line 2. The type is a label in a fixed 72 px
+// slot (the longest uk / en type fits), so the project starts on one x on every row. The status (Очікує, збіг,
+// нова, схожа …) is its own chip slot before the time, never after a name that can wrap. The project is the
+// secondary text and the only part that truncates. No glyph separates the parts.
+// The fixture keeps «Тип · Проєкт» in `x.s`; the parts are split here, once.
+export const TYPE_SLOT = 72
 export function txnRow(x, { compact = false, menu = false } = {}) {
-  // match: every sent field equal and created after the send by server time (full highlight + «збіг»);
-  // tag: a muted label that never highlights («схожа», «раніше»); isNew: created after the send («нова» only)
-  // R4-23: every tag leads the meta line, as «збіг» does: «схожа · інший опис · 14:33 · …» (the meta wraps to
-  // two lines at most), never a third line of its own. Otherwise the meta is time first: «14:20 · Витрата · …».
-  const tagLine = false
-  const warn = x.warn ? ';color:var(--warning);font-weight:600' : ''
-  const mark = x.pending
-    ? '<span class="pill warn" style="display:inline-flex;vertical-align:middle;height:18px;font-size:11px;margin-right:6px">Очікує</span>'
+  const [type, ...rest] = x.s.split(' · ')
+  const secondary = rest.join(' · ')
+  const chip = (txt, tone) =>
+    `<span class="pill ${tone}" style="flex:none;height:20px;padding:0 6px;font-size:11px;border-radius:6px">${txt}</span>`
+  const status = x.pending
+    ? chip('Очікує', 'warn')
     : x.match
-      ? '<span style="color:var(--primary);font-weight:600">збіг</span> · '
+      ? chip('збіг', 'y')
       : x.isNew
-        ? 'нова · '
-        : x.tag && !tagLine
-          ? `${warn ? `<span style="${warn.slice(1)}">${x.tag}</span>` : x.tag} · `
+        ? chip('нова', '')
+        : x.tag
+          ? chip(x.tag, x.warn ? 'warn' : '')
           : ''
   const clip = x.att
-    ? `<span style="display:inline-flex;vertical-align:-2px">${icon('paperclip', { size: 13 })}</span> `
-    : ''
-  const meta = `<div class="t-foot muted" style="${CLAMP2}">${mark}<span class="num">${x.time}</span> · ${clip}${x.s}</div>`
-  const tagRow = tagLine
-    ? `<span class="t-cap${x.warn ? '' : ' muted'}" style="white-space:nowrap${warn}">${x.tag}</span>`
+    ? `<span class="muted" aria-label="Є чек" style="display:inline-flex">${icon('paperclip', { size: 13 })}</span>`
     : ''
   const hl = x.match
     ? ';background:oklch(0.84 0.183 85.3 / 0.1);box-shadow:inset 3px 0 0 var(--primary)'
     : ''
-  return `<div class="lrow two" style="--inset:64px${hl}"><div class="lead">${icon(x.ic, { size: 18 })}</div>
-  <div class="grow col" style="gap:2px"><div class="t-body clamp2" style="font-weight:500;min-width:0"><div><span class="amount ${x.neg ? '' : 'pos'}" style="float:right;margin-left:12px">${x.a}</span>${x.t}</div></div>${meta}${tagRow}</div>${menu ? `<button type="button" class="iconbtn" aria-haspopup="menu" aria-label="Дії: ${x.t}" style="margin-right:-8px;flex:none">${icon('ellipsis', { size: 22 })}</button>` : ''}</div>`
+  return `<div class="lrow two" style="--inset:64px${hl}"><div class="lead" style="align-self:flex-start;margin-top:2px">${icon(x.ic, { size: 18 })}</div>
+  <div class="grow col" style="gap:2px;min-width:0">
+  <div class="row" style="gap:12px;align-items:baseline"><div class="t-body clamp2 grow" style="font-weight:500">${x.t}</div><span class="amount ${x.neg ? '' : 'pos'}" style="flex:none;white-space:nowrap">${x.a}</span></div>
+  <div class="t-foot row" style="gap:8px;align-items:center;min-height:20px"><span class="muted" style="flex:none;width:${TYPE_SLOT}px;font-weight:600;white-space:nowrap">${type}</span>${secondary ? `<span class="muted trunc grow">${secondary}</span>` : '<span class="grow"></span>'}${status}<span class="muted row" style="flex:none;gap:6px;margin-left:4px;white-space:nowrap">${clip}<span class="num">${x.time}</span></span></div></div>${menu ? `<button type="button" class="iconbtn" aria-haspopup="menu" aria-label="Дії: ${x.t}" style="margin-right:-8px;flex:none">${icon('ellipsis', { size: 22 })}</button>` : ''}</div>`
 }
 
 export function txnList(rows = TXNS, { stickyFirst = true } = {}) {

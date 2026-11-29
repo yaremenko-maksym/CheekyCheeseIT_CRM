@@ -41,7 +41,7 @@ const linkField = ({ usdt = false, value = '', err = '' } = {}) =>
     ph: usdt ? 'https://tronscan.org/#/transaction/…' : 'https://…',
     state: err ? 'error focus' : '',
     err,
-    hint: usdt && !err ? 'Чек для USDT — лише посилання на транзакцію' : '',
+    hint: usdt && !err ? 'Чек для USDT: лише посилання на транзакцію' : '',
     lead: `<span class="muted">${icon('link', { size: 18 })}</span>`,
     attrs: URL_ATTRS,
   })
@@ -431,7 +431,7 @@ export const MATCH_ROW = {
  * whose every sent field matches and whose created_at >= t + offset − 5 s (offset from the `Date` header)
  * is highlighted («збіг»); the same type, currency and amount with another field different is «схожа» (it
  * names the field); a different type or currency is «нова», whatever the amount.
- * «Немає — створити ще раз» stays aria-disabled until 60 s after the failure arrived; then one automatic
+ * «Немає: створити ще раз» stays aria-disabled until 60 s after the failure arrived; then one automatic
  * refetch runs and the status region announces the unlock once. The countdown is never in a live region.
  * rows: 'none' (new rows, no match), 'match', 'similar' (a warning «схожа» after the send), 'empty', 'failed' (the refetch failed: an alert with
  * «Повторити», never the empty text or «Збігів немає»; the recreate unlocks only after a successful
@@ -472,13 +472,13 @@ export function failureUnknownList(w, h, { ready = false, rows = 'none' } = {}) 
   <div id="rc-h" class="t-foot" style="padding:10px 12px;border-radius:12px;background:var(--surface);border:1px solid var(--border)">${hint}</div></div>${list}`
   const recreate =
     ready && !failed
-      ? `<span class="btn secondary" role="button" style="width:100%">${icon('plus', { size: 18 })}Немає — створити ще раз</span>`
-      : `<span class="btn secondary" role="button" aria-disabled="true" aria-describedby="rc-h" style="width:100%;min-height:52px;height:auto;padding:6px 14px;flex-direction:column;gap:0;color:var(--muted-fg);box-shadow:none;border:1px solid var(--border);background:transparent"><span class="row" style="gap:8px">${icon('plus', { size: 18 })}Немає — створити ще раз</span>${failed ? '' : '<span class="t-cap num" aria-hidden="true">Можна через 0:42</span>'}</span>`
+      ? `<span class="btn secondary" role="button" style="width:100%">${icon('plus', { size: 18 })}Немає: створити ще раз</span>`
+      : `<span class="btn secondary" role="button" aria-disabled="true" aria-describedby="rc-h" style="width:100%;min-height:52px;height:auto;padding:6px 14px;flex-direction:column;gap:0;color:var(--muted-fg);box-shadow:none;border:1px solid var(--border);background:transparent"><span class="row" style="gap:8px">${icon('plus', { size: 18 })}Немає: створити ще раз</span>${failed ? '' : '<span class="t-cap num" aria-hidden="true">Можна через 0:42</span>'}</span>`
   const noMatch =
     rows === 'none'
       ? `<div class="t-foot muted num" style="text-align:center">Збігів немає</div>`
       : ''
-  const footer = `<div style="display:grid;gap:8px;padding:10px 16px ${safeBottom(w) + 8}px;border-top:1px solid var(--border);background:var(--popover)">${noMatch}<span class="btn ${rows === 'match' ? 'primary' : 'secondary'}" role="button"${rows === 'match' ? '' : ' aria-haspopup="dialog"'} style="width:100%">${icon('check', { size: 18 })}Є в списку — закрити чернетку</span>${recreate}</div>`
+  const footer = `<div style="display:grid;gap:8px;padding:10px 16px ${safeBottom(w) + 8}px;border-top:1px solid var(--border);background:var(--popover)">${noMatch}<span class="btn ${rows === 'match' ? 'primary' : 'secondary'}" role="button"${rows === 'match' ? '' : ' aria-haspopup="dialog"'} style="width:100%">${icon('check', { size: 18 })}Є в списку: закрити чернетку</span>${recreate}</div>`
   const sh = sheet({
     w,
     h,
@@ -859,7 +859,7 @@ export const sessionExpired = (w, h) =>
     }),
   )
 
-/** Unknown outcome, «Немає — створити ще раз»: the one money-moving step after an unknown result asks first. */
+/** Unknown outcome, «Немає: створити ще раз»: the one money-moving step after an unknown result asks first. */
 export const confirmRecreate = (w, h) =>
   overHome(
     failureUnknownList(w, h, { ready: true, rows: 'similar' }),
@@ -875,11 +875,11 @@ export const confirmRecreate = (w, h) =>
     }),
   )
 
-/** R5-01: a warning «схожа» and no «збіг»: both exits stay neutral (secondary); «Є в списку — закрити чернетку» keeps its named confirm. */
+/** R5-01: a warning «схожа» and no «збіг»: both exits stay neutral (secondary); «Є в списку: закрити чернетку» keeps its named confirm. */
 export const failureUnknownSimilar = (w, h) =>
   failureUnknownList(w, h, { ready: true, rows: 'similar' })
 
-/** Empty list, «Є в списку — закрити чернетку» without a «збіг»: closing drops the frozen payload, so it asks. */
+/** Empty list, «Є в списку: закрити чернетку» without a «збіг»: closing drops the frozen payload, so it asks. */
 export const failureUnknownEmpty = (w, h) =>
   overHome(
     failureUnknownList(w, h, { ready: true, rows: 'empty' }),
