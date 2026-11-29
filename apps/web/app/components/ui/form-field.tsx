@@ -28,9 +28,10 @@ export interface FormFieldProps {
 }
 
 /**
- * Label above, control, then hint and error under it. Hint and error only ever add height below the
- * control, so the input box never moves; the hint stays above the error, so an error appearing does
- * not move the hint either.
+ * Label above, control, then hint and error under it, so neither ever moves the input box. The
+ * error slot is always rendered with one line reserved (OD-4: a blur error must not push the field
+ * the user is tapping next). shortcut: an error longer than one line still grows the slot; keep
+ * field errors to one line.
  */
 export function FormField({
   label,
@@ -59,8 +60,9 @@ export function FormField({
       {React.cloneElement(children, {
         id,
         'aria-describedby': describedBy,
-        'aria-invalid': error ? true : undefined,
-        'aria-required': required ? true : undefined,
+        // Set only when FormField has a value, so a child's own aria-invalid / aria-required survive.
+        ...(error ? { 'aria-invalid': true } : {}),
+        ...(required ? { 'aria-required': true } : {}),
         className: cn(children.props.className, CONTROL_CLASS),
       } as ControlProps)}
       {hint ? (
@@ -71,12 +73,17 @@ export function FormField({
           {hint}
         </p>
       ) : null}
-      {error ? (
-        <p className="flex gap-2 text-[13px] leading-[18px] text-destructive lg:pointer-fine:text-xs lg:pointer-fine:leading-4">
-          <CircleAlert aria-hidden className="mt-px size-4 shrink-0" />
-          <span id={errorId}>{error}</span>
-        </p>
-      ) : null}
+      <p
+        data-testid="form-field-error-slot"
+        className="flex min-h-[18px] gap-2 text-[13px] leading-[18px] text-destructive lg:pointer-fine:min-h-4 lg:pointer-fine:text-xs lg:pointer-fine:leading-4"
+      >
+        {error ? (
+          <>
+            <CircleAlert aria-hidden className="mt-px size-4 shrink-0" />
+            <span id={errorId}>{error}</span>
+          </>
+        ) : null}
+      </p>
     </div>
   )
 }

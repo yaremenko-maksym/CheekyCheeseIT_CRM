@@ -23,6 +23,10 @@ const LABEL_CELL = '[grid-area:1/1]'
  * in a fixed place, 8 + 44 + 8 above the home indicator, riding on the keyboard while it is open
  * (`useKeyboardInset`). Sticky, so it stays in flow and the last field always scrolls above it.
  * The primary is always enabled; a host form validates on submit and sets `aria-busy` itself.
+ *
+ * Host layout: sticky pins only once the content overflows, so the host lays out a flex column
+ * (`flex min-h-dvh flex-col`, or the panel's full height) with the content `flex-1` and this bar
+ * last. Then a short form keeps the primary at the bottom edge too, in the same place as a long one.
  */
 export function StickyActionBar({
   label,

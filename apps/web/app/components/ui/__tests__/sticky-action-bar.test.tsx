@@ -71,6 +71,21 @@ describe('StickyActionBar', () => {
     expect(bar.style.bottom).toBe('292px')
   })
 
+  it('documented host layout: flex column, content flex-1, the sticky bar last', () => {
+    // jsdom has no layout; this pins the contract the doc comment states for short forms.
+    render(
+      <div data-testid="host" className="flex min-h-dvh flex-col">
+        <form aria-label="Profile" className="flex-1" />
+        <StickyActionBar label="Save" />
+      </div>,
+    )
+    const bar = screen.getByTestId('sticky-action-bar')
+    const form = screen.getByRole('form', { name: 'Profile' })
+    expect(screen.getByTestId('host')).toContainElement(bar)
+    expect(bar.className.split(' ')).toContain('sticky')
+    expect(form.compareDocumentPosition(bar) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  })
+
   it('a tap without onPress does nothing and does not throw', () => {
     // React reports a handler's throw to window `error` instead of rethrowing it.
     const errors: unknown[] = []

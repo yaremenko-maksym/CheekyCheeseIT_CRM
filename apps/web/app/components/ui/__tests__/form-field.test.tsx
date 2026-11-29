@@ -96,4 +96,43 @@ describe('FormField', () => {
       expect(input.compareDocumentPosition(node) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
     }
   })
+
+  it('a one-line error does not move the next field (OD-4): the error slot is reserved', () => {
+    const fields = (error?: string) => (
+      <>
+        <FormField label="Email" {...(error ? { error } : {})}>
+          <Input />
+        </FormField>
+        <FormField label="Phone">
+          <Input />
+        </FormField>
+      </>
+    )
+    const { rerender } = render(fields())
+    const slot = screen.getAllByTestId('form-field-error-slot')[0] as HTMLElement
+    // jsdom has no layout: the reservation is the slot's one-line min height per pointer class.
+    const reserved = slot.className
+    expect(reserved.split(' ')).toEqual(
+      expect.arrayContaining(['min-h-[18px]', 'lg:pointer-fine:min-h-4']),
+    )
+    expect(slot).toBeEmptyDOMElement()
+
+    rerender(fields('Enter a full address'))
+    // Same node, same reserved height: the error fills the slot instead of inserting a line.
+    expect(screen.getAllByTestId('form-field-error-slot')[0]).toBe(slot)
+    expect(slot.className).toBe(reserved)
+    expect(slot).toContainElement(screen.getByText('Enter a full address'))
+    expect(screen.getByLabelText('Phone')).not.toHaveAttribute('aria-describedby')
+  })
+
+  it("keeps the child's own aria-invalid and aria-required when FormField sets none", () => {
+    render(
+      <FormField label="Name">
+        <Input aria-invalid aria-required />
+      </FormField>,
+    )
+    const input = screen.getByLabelText('Name')
+    expect(input).toHaveAttribute('aria-invalid', 'true')
+    expect(input).toHaveAttribute('aria-required', 'true')
+  })
 })
