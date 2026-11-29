@@ -2873,6 +2873,34 @@ docker compose \
   < "$ACCOUNTANT_ROLE_RETIRE_FILE"
 echo "==> accountant role retire applied successfully"
 
+# Source: apps/api/drizzle/manual/2026-11-28_role_type_drop_accountant.sql
+# Manager-role plan PR 1d (owner answer Q-B, recreate): rebuilds the `role` enum type without
+# ACCOUNTANT (role_new from pg_enum minus the label, every role column converted through ::text,
+# old type dropped WITHOUT CASCADE, renamed back, owner and defaults restored). MUST follow the
+# accountant role retire step right above (it leaves no row holding ACCOUNTANT; this file refuses
+# otherwise) and precede the container swap (the new API's shared enum has no ACCOUNTANT). The
+# old API keeps serving meanwhile: it never compares to 'ACCOUNTANT' in SQL and uses no named
+# prepared statements, so the type OID change reaches it only as text. ACCESS EXCLUSIVE on users
+# and contract_templates for the rewrite (small tables), bounded by SET LOCAL lock_timeout, so one
+# transaction. Creates no relation, grants nothing. Idempotent: no-op once the label is gone.
+ROLE_TYPE_DROP_ACCOUNTANT_FILE="/opt/crm/apps/api/drizzle/manual/2026-11-28_role_type_drop_accountant.sql"
+
+if [ ! -f "$ROLE_TYPE_DROP_ACCOUNTANT_FILE" ]; then
+  echo "ERROR: DDL file not found at $ROLE_TYPE_DROP_ACCOUNTANT_FILE — scp-action may have flattened the tree."
+  ls -la /opt/crm/apps/api/drizzle/manual/ 2>/dev/null || true
+  exit 1
+fi
+
+echo "==> Applying role type drop accountant (one transaction, idempotent) — user=${PGUSER} db=${PGDB}"
+docker compose \
+  -f docker-compose.prod.yml \
+  -f docker-compose.ghcr.yml \
+  --env-file .env.production \
+  exec -T postgres \
+  psql -U "$PGUSER" -d "$PGDB" -v ON_ERROR_STOP=1 --single-transaction \
+  < "$ROLE_TYPE_DROP_ACCOUNTANT_FILE"
+echo "==> role type drop accountant applied successfully"
+
 # Source: apps/api/drizzle/manual/2026-11-28_nbu_daily_rates.sql
 # Creates nbu_daily_rates (class A; the official NBU rate of one past day, no personal data).
 # MUST precede the grants file: its grant names the table unconditionally and fails 42P01 on a
