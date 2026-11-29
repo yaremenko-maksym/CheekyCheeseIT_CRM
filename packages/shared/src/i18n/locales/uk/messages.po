@@ -6615,6 +6615,10 @@ msgstr "архів v{0}"
 msgid "<0>{0}</0>: доступ до проєкту буде припинено. Гроші за проєктом більше не йтимуть через ці реквізити."
 msgstr "<0>{0}</0>: доступ до проєкту буде припинено. Гроші за проєктом більше не йтимуть через ці реквізити."
 
+#: apps/web/app/components/ui/pull-to-refresh.tsx
+msgid "Відпустіть, щоб оновити"
+msgstr "Відпустіть, щоб оновити"
+
 #: apps/web/app/routes/_authenticated/projects/ProjectTeamCards.tsx
 msgid "Сеньйор не призначений"
 msgstr "Сеньйор не призначений"
@@ -10265,6 +10269,10 @@ msgstr "Новий відгук на вакансію"
 msgid "Падіння обсягу"
 msgstr "Падіння обсягу"
 
+#: apps/web/app/components/ui/pull-to-refresh.tsx
+msgid "Оновлено щойно"
+msgstr "Оновлено щойно"
+
 #: apps/web/app/components/users/user-dialog/useUserDialogMutations.ts
 msgid "Користувача створено, контракт готовий до підписання"
 msgstr "Користувача створено, контракт готовий до підписання"
@@ -12050,6 +12058,10 @@ msgstr "Зберегти не можна — по відмічених рядк�
 msgid "Опубліковано {0}"
 msgstr "Опубліковано {0}"
 
+#: apps/web/app/components/ui/pull-to-refresh.tsx
+msgid "Оновлення…"
+msgstr "Оновлення…"
+
 #. placeholder {0}: fmtAmount(tx.originalAmount, tx.originalCurrency ?? tx.currency)
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/TransactionDetailDialog.tsx
 msgid "Нараховано: {0}"
@@ -12441,6 +12453,10 @@ msgstr "Чернетки ({0})"
 #: apps/web/app/routes/_authenticated/stats/components/IncomeComplianceSection.tsx
 msgid "Нараховано · очікує розрахунку"
 msgstr "Нараховано · очікує розрахунку"
+
+#: apps/web/app/components/ui/pull-to-refresh.tsx
+msgid "Потягніть, щоб оновити"
+msgstr "Потягніть, щоб оновити"
 
 #: apps/web/app/components/invoices/invoice-detail-dialog.tsx
 msgid "Це посилання відкривається без авторизації — використовується для перевірки PDF сторонніми особами за QR-кодом на роздруківці."
