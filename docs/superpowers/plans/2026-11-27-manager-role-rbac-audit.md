@@ -48,8 +48,7 @@ Reconciled against a raw `grep` over the same roots (non-test files):
 
 - A tick means the MANAGER deny (or his self grant) has test evidence. The evidence is named on the row. The class
   shown is still the generator's proposal, unless the row says otherwise.
-- Ticked: 291 of 638. By class: ADMIN only 96, ADMIN only (default-deny) 1, ADMIN or MANAGER-in-scope 190,
-  MANAGER-specific 4.
+- Ticked: 370 of 638. By class: ADMIN only 101, ADMIN only (default-deny) 1, ADMIN or MANAGER-in-scope 264, MANAGER-specific 4.
 - HTTP evidence (PR 2 continuation): `<module>.manager-deny.rbac.integration.spec.ts` boots the compiled `AppModule`
   against a scratch database with an ONBOARDED MANAGER and calls every handler of the module's controllers over
   HTTP. A 403 counts only when it is the handler's own (an `ONBOARDING_REQUIRED` body fails the sweep). A row read
@@ -58,7 +57,7 @@ Reconciled against a raw `grep` over the same roots (non-test files):
   classification only, with no test named (auth `me`, the six notifications handlers, onboarding `status`,
   `getPending`, `getMe`, the five recording-media handlers, the two telemetry handlers). They are unticked and
   marked `classified, test pending` until a test names them.
-- Unticked: 347. These rows are justified by reading only, or not yet reviewed. They get a test or a re-class in a
+- Unticked: 268. These rows are justified by reading only, or not yet reviewed. They get a test or a re-class in a
   follow-up.
 - The six `meeting-recorder.controller.ts` rows read `no-roles`, but `MeetingRecorderAdminController` carries a
   class-level `@Roles('ADMIN')`. The generator attributed both classes in the file to one.
@@ -145,17 +144,17 @@ Reconciled against a raw `grep` over the same roots (non-test files):
 
 #### `apps/api/src/credentials/credentials.controller.ts`
 
-- [ ] `create` — no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope**
-- [ ] `list` — no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope**
-- [ ] `remove` — no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope**
-- [ ] `reveal` — no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope**
-- [ ] `update` — no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope**
+- [x] `create` — no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER refused on real rows (draft project, DROP team, ADMIN-created credential) with Zod-valid bodies: 403, or the module's hiding 404 where the ADMIN control reaches the same row (`projects.manager-deny.rbac.integration.spec.ts` sweep); grant: PR 3b
+- [x] `list` — no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER refused on real rows (draft project, DROP team, ADMIN-created credential) with Zod-valid bodies: 403, or the module's hiding 404 where the ADMIN control reaches the same row (`projects.manager-deny.rbac.integration.spec.ts` sweep); grant: PR 3b
+- [x] `remove` — no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER refused on real rows (draft project, DROP team, ADMIN-created credential) with Zod-valid bodies: 403, or the module's hiding 404 where the ADMIN control reaches the same row (`projects.manager-deny.rbac.integration.spec.ts` sweep); grant: PR 3b
+- [x] `reveal` — no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER refused on real rows (draft project, DROP team, ADMIN-created credential) with Zod-valid bodies: 403, or the module's hiding 404 where the ADMIN control reaches the same row (`projects.manager-deny.rbac.integration.spec.ts` sweep); grant: PR 3b
+- [x] `update` — no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER refused on real rows (draft project, DROP team, ADMIN-created credential) with Zod-valid bodies: 403, or the module's hiding 404 where the ADMIN control reaches the same row (`projects.manager-deny.rbac.integration.spec.ts` sweep); grant: PR 3b
 
 #### `apps/api/src/credentials/credentials.service.ts`
 
-- [ ] `assertAccess` — admin-cmp — **ADMIN or MANAGER-in-scope**
-- [ ] `canAccess` — admin-cmp; role-branch — **ADMIN or MANAGER-in-scope**
-- [ ] `viewer` — admin-cmp — **ADMIN or MANAGER-in-scope**
+- [x] `assertAccess` — admin-cmp — **ADMIN or MANAGER-in-scope** — PR 2: project and user credentials: every handler refuses MANAGER on a real row, the row unchanged (`projects.manager-deny.rbac.integration.spec.ts`, `users.manager-deny.rbac.integration.spec.ts`); grant: PR 3b
+- [x] `canAccess` — admin-cmp; role-branch — **ADMIN or MANAGER-in-scope** — PR 2: project and user credentials: every handler refuses MANAGER on a real row, the row unchanged (`projects.manager-deny.rbac.integration.spec.ts`, `users.manager-deny.rbac.integration.spec.ts`); grant: PR 3b
+- [x] `viewer` — admin-cmp — **ADMIN or MANAGER-in-scope** — PR 2: project and user credentials: every handler refuses MANAGER on a real row, the row unchanged (`projects.manager-deny.rbac.integration.spec.ts`, `users.manager-deny.rbac.integration.spec.ts`); grant: PR 3b
 
 #### `apps/api/src/credentials/user-credentials.controller.ts`
 
@@ -594,15 +593,15 @@ Reconciled against a raw `grep` over the same roots (non-test files):
 
 #### `apps/api/src/legends/legends.controller.ts`
 
-- [ ] `addEntry` — no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope**
-- [ ] `getLegend` — no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope**
-- [ ] `upsertLegend` — no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope**
+- [x] `addEntry` — no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER refused on real rows (draft project, DROP team, ADMIN-created credential) with Zod-valid bodies: 403, or the module's hiding 404 where the ADMIN control reaches the same row (`projects.manager-deny.rbac.integration.spec.ts` sweep); grant: PR 3b
+- [x] `getLegend` — no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER refused on real rows (draft project, DROP team, ADMIN-created credential) with Zod-valid bodies: 403, or the module's hiding 404 where the ADMIN control reaches the same row (`projects.manager-deny.rbac.integration.spec.ts` sweep); grant: PR 3b
+- [x] `upsertLegend` — no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER refused on real rows (draft project, DROP team, ADMIN-created credential) with Zod-valid bodies: 403, or the module's hiding 404 where the ADMIN control reaches the same row (`projects.manager-deny.rbac.integration.spec.ts` sweep); grant: PR 3b
 
 #### `apps/api/src/legends/legends.service.ts`
 
-- [ ] `canAccess` — admin-cmp; role-branch — **ADMIN or MANAGER-in-scope**
-- [ ] `canReceiveDefaults` — admin-cmp — **ADMIN or MANAGER-in-scope**
-- [ ] `loadProject` — admin-cmp — **ADMIN or MANAGER-in-scope**
+- [x] `canAccess` — admin-cmp; role-branch — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER refused on real rows (draft project, DROP team, ADMIN-created credential) with Zod-valid bodies: 403, or the module's hiding 404 where the ADMIN control reaches the same row (`projects.manager-deny.rbac.integration.spec.ts` sweep); grant: PR 3b
+- [x] `canReceiveDefaults` — admin-cmp — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER refused on real rows (draft project, DROP team, ADMIN-created credential) with Zod-valid bodies: 403, or the module's hiding 404 where the ADMIN control reaches the same row (`projects.manager-deny.rbac.integration.spec.ts` sweep); grant: PR 3b
+- [x] `loadProject` — admin-cmp — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER refused on real rows (draft project, DROP team, ADMIN-created credential) with Zod-valid bodies: 403, or the module's hiding 404 where the ADMIN control reaches the same row (`projects.manager-deny.rbac.integration.spec.ts` sweep); grant: PR 3b
 
 #### `apps/api/src/notifications/notifications.controller.ts`
 
@@ -631,15 +630,15 @@ Reconciled against a raw `grep` over the same roots (non-test files):
 
 #### `apps/api/src/projects/project-access.service.ts`
 
-- [ ] `assertAccess` — admin-cmp; role-branch — **ADMIN or MANAGER-in-scope**
-- [ ] `user` — role-branch — **ADMIN or MANAGER-in-scope**
+- [x] `assertAccess` — admin-cmp; role-branch — **ADMIN or MANAGER-in-scope** — PR 2: reached only through projects / teams handlers the sweep shows refusing MANAGER, and the users handlers that refuse him (user creation / archive) (`projects.manager-deny.rbac.integration.spec.ts`, `users.manager-deny.rbac.integration.spec.ts`); grant: PR 3b
+- [x] `user` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: reached only through projects / teams handlers the sweep shows refusing MANAGER, and the users handlers that refuse him (user creation / archive) (`projects.manager-deny.rbac.integration.spec.ts`, `users.manager-deny.rbac.integration.spec.ts`); grant: PR 3b
 
 #### `apps/api/src/projects/project-archive.service.ts`
 
-- [ ] `archive` — admin-cmp — **ADMIN or MANAGER-in-scope**
-- [ ] `eq` — db-role — **ADMIN or MANAGER-in-scope**
-- [ ] `getArchiveImpact` — admin-cmp — **ADMIN or MANAGER-in-scope**
-- [ ] `unarchive` — admin-cmp — **ADMIN or MANAGER-in-scope**
+- [x] `archive` — admin-cmp — **ADMIN or MANAGER-in-scope** — PR 2: reached only through projects / teams handlers the sweep shows refusing MANAGER, and the users handlers that refuse him (user creation / archive) (`projects.manager-deny.rbac.integration.spec.ts`, `users.manager-deny.rbac.integration.spec.ts`); grant: PR 3b
+- [x] `eq` — db-role — **ADMIN or MANAGER-in-scope** — PR 2: reached only through projects / teams handlers the sweep shows refusing MANAGER, and the users handlers that refuse him (user creation / archive) (`projects.manager-deny.rbac.integration.spec.ts`, `users.manager-deny.rbac.integration.spec.ts`); grant: PR 3b
+- [x] `getArchiveImpact` — admin-cmp — **ADMIN or MANAGER-in-scope** — PR 2: reached only through projects / teams handlers the sweep shows refusing MANAGER, and the users handlers that refuse him (user creation / archive) (`projects.manager-deny.rbac.integration.spec.ts`, `users.manager-deny.rbac.integration.spec.ts`); grant: PR 3b
+- [x] `unarchive` — admin-cmp — **ADMIN or MANAGER-in-scope** — PR 2: reached only through projects / teams handlers the sweep shows refusing MANAGER, and the users handlers that refuse him (user creation / archive) (`projects.manager-deny.rbac.integration.spec.ts`, `users.manager-deny.rbac.integration.spec.ts`); grant: PR 3b
 
 #### `apps/api/src/projects/project-interview-seed.service.ts`
 
@@ -647,77 +646,77 @@ Reconciled against a raw `grep` over the same roots (non-test files):
 
 #### `apps/api/src/projects/project-map.util.ts`
 
-- [ ] `(module scope)` — admin-cmp — **ADMIN or MANAGER-in-scope**
-- [ ] `isJuniorMember` — role-branch — **ADMIN or MANAGER-in-scope**
-- [ ] `pendingApproverIdsByProjectId` — admin-cmp; role-branch — **ADMIN or MANAGER-in-scope**
+- [x] `(module scope)` — admin-cmp — **ADMIN or MANAGER-in-scope** — PR 2: reached only through projects / teams handlers the sweep shows refusing MANAGER, and the users handlers that refuse him (user creation / archive) (`projects.manager-deny.rbac.integration.spec.ts`, `users.manager-deny.rbac.integration.spec.ts`); grant: PR 3b
+- [x] `isJuniorMember` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: reached only through projects / teams handlers the sweep shows refusing MANAGER, and the users handlers that refuse him (user creation / archive) (`projects.manager-deny.rbac.integration.spec.ts`, `users.manager-deny.rbac.integration.spec.ts`); grant: PR 3b
+- [x] `pendingApproverIdsByProjectId` — admin-cmp; role-branch — **ADMIN or MANAGER-in-scope** — PR 2: reached only through projects / teams handlers the sweep shows refusing MANAGER, and the users handlers that refuse him (user creation / archive) (`projects.manager-deny.rbac.integration.spec.ts`, `users.manager-deny.rbac.integration.spec.ts`); grant: PR 3b
 
 #### `apps/api/src/projects/project-members.service.ts`
 
-- [ ] `addMember` — admin-cmp — **ADMIN or MANAGER-in-scope**
-- [ ] `isNull` — role-branch — **ADMIN or MANAGER-in-scope**
-- [ ] `removeMember` — admin-cmp — **ADMIN or MANAGER-in-scope**
+- [x] `addMember` — admin-cmp — **ADMIN or MANAGER-in-scope** — PR 2: reached only through projects / teams handlers the sweep shows refusing MANAGER, and the users handlers that refuse him (user creation / archive) (`projects.manager-deny.rbac.integration.spec.ts`, `users.manager-deny.rbac.integration.spec.ts`); grant: PR 3b
+- [x] `isNull` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: reached only through projects / teams handlers the sweep shows refusing MANAGER, and the users handlers that refuse him (user creation / archive) (`projects.manager-deny.rbac.integration.spec.ts`, `users.manager-deny.rbac.integration.spec.ts`); grant: PR 3b
+- [x] `removeMember` — admin-cmp — **ADMIN or MANAGER-in-scope** — PR 2: reached only through projects / teams handlers the sweep shows refusing MANAGER, and the users handlers that refuse him (user creation / archive) (`projects.manager-deny.rbac.integration.spec.ts`, `users.manager-deny.rbac.integration.spec.ts`); grant: PR 3b
 
 #### `apps/api/src/projects/project-members.util.ts`
 
-- [ ] `assertCanAddMember` — role-branch — **ADMIN or MANAGER-in-scope**
-- [ ] `assertCanRemoveMember` — role-branch — **ADMIN or MANAGER-in-scope**
-- [ ] `assertNoActiveJunior` — role-branch — **ADMIN or MANAGER-in-scope**
+- [x] `assertCanAddMember` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: reached only through projects / teams handlers the sweep shows refusing MANAGER, and the users handlers that refuse him (user creation / archive) (`projects.manager-deny.rbac.integration.spec.ts`, `users.manager-deny.rbac.integration.spec.ts`); grant: PR 3b
+- [x] `assertCanRemoveMember` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: reached only through projects / teams handlers the sweep shows refusing MANAGER, and the users handlers that refuse him (user creation / archive) (`projects.manager-deny.rbac.integration.spec.ts`, `users.manager-deny.rbac.integration.spec.ts`); grant: PR 3b
+- [x] `assertNoActiveJunior` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: reached only through projects / teams handlers the sweep shows refusing MANAGER, and the users handlers that refuse him (user creation / archive) (`projects.manager-deny.rbac.integration.spec.ts`, `users.manager-deny.rbac.integration.spec.ts`); grant: PR 3b
 
 #### `apps/api/src/projects/project-read.service.ts`
 
-- [ ] `project` — role-branch — **ADMIN or MANAGER-in-scope**
+- [x] `project` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: reached only through projects / teams handlers the sweep shows refusing MANAGER, and the users handlers that refuse him (user creation / archive) (`projects.manager-deny.rbac.integration.spec.ts`, `users.manager-deny.rbac.integration.spec.ts`); grant: PR 3b
 
 #### `apps/api/src/projects/project-scoped-read.service.ts`
 
-- [ ] `eq` — db-role — **ADMIN or MANAGER-in-scope**
-- [ ] `findDropOwnProjects` — role-branch — **ADMIN or MANAGER-in-scope**
-- [ ] `project` — admin-cmp; role-branch — **ADMIN or MANAGER-in-scope**
+- [x] `eq` — db-role — **ADMIN or MANAGER-in-scope** — PR 2: reached only through projects / teams handlers the sweep shows refusing MANAGER, and the users handlers that refuse him (user creation / archive) (`projects.manager-deny.rbac.integration.spec.ts`, `users.manager-deny.rbac.integration.spec.ts`); grant: PR 3b
+- [x] `findDropOwnProjects` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: reached only through projects / teams handlers the sweep shows refusing MANAGER, and the users handlers that refuse him (user creation / archive) (`projects.manager-deny.rbac.integration.spec.ts`, `users.manager-deny.rbac.integration.spec.ts`); grant: PR 3b
+- [x] `project` — admin-cmp; role-branch — **ADMIN or MANAGER-in-scope** — PR 2: reached only through projects / teams handlers the sweep shows refusing MANAGER, and the users handlers that refuse him (user creation / archive) (`projects.manager-deny.rbac.integration.spec.ts`, `users.manager-deny.rbac.integration.spec.ts`); grant: PR 3b
 
 #### `apps/api/src/projects/project-share-change.service.ts`
 
-- [ ] `cancelSeniorShareChange` — admin-cmp — **ADMIN only**
+- [x] `cancelSeniorShareChange` — admin-cmp — **ADMIN only** — PR 2: reached only through projects / teams handlers the sweep shows refusing MANAGER, and the users handlers that refuse him (user creation / archive) (`projects.manager-deny.rbac.integration.spec.ts`, `users.manager-deny.rbac.integration.spec.ts`); grant: none
 
 #### `apps/api/src/projects/project-team.util.ts`
 
-- [ ] `drop` — role-branch — **ADMIN or MANAGER-in-scope**
-- [ ] `hrs` — role-branch — **ADMIN or MANAGER-in-scope**
-- [ ] `teamRows` — admin-cmp — **ADMIN or MANAGER-in-scope**
+- [x] `drop` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: reached only through projects / teams handlers the sweep shows refusing MANAGER, and the users handlers that refuse him (user creation / archive) (`projects.manager-deny.rbac.integration.spec.ts`, `users.manager-deny.rbac.integration.spec.ts`); grant: PR 3b
+- [x] `hrs` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: reached only through projects / teams handlers the sweep shows refusing MANAGER, and the users handlers that refuse him (user creation / archive) (`projects.manager-deny.rbac.integration.spec.ts`, `users.manager-deny.rbac.integration.spec.ts`); grant: PR 3b
+- [x] `teamRows` — admin-cmp — **ADMIN or MANAGER-in-scope** — PR 2: reached only through projects / teams handlers the sweep shows refusing MANAGER, and the users handlers that refuse him (user creation / archive) (`projects.manager-deny.rbac.integration.spec.ts`, `users.manager-deny.rbac.integration.spec.ts`); grant: PR 3b
 
 #### `apps/api/src/projects/project-update-data.util.ts`
 
-- [ ] `db` — role-branch — **ADMIN or MANAGER-in-scope**
-- [ ] `role` — admin-cmp — **ADMIN or MANAGER-in-scope**
+- [x] `db` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: reached only through projects / teams handlers the sweep shows refusing MANAGER, and the users handlers that refuse him (user creation / archive) (`projects.manager-deny.rbac.integration.spec.ts`, `users.manager-deny.rbac.integration.spec.ts`); grant: PR 3b
+- [x] `role` — admin-cmp — **ADMIN or MANAGER-in-scope** — PR 2: reached only through projects / teams handlers the sweep shows refusing MANAGER, and the users handlers that refuse him (user creation / archive) (`projects.manager-deny.rbac.integration.spec.ts`, `users.manager-deny.rbac.integration.spec.ts`); grant: PR 3b
 
 #### `apps/api/src/projects/project-visibility.util.ts`
 
-- [ ] `canSeePendingSeniorShare` — admin-cmp — **ADMIN or MANAGER-in-scope**
+- [x] `canSeePendingSeniorShare` — admin-cmp — **ADMIN or MANAGER-in-scope** — PR 2: reached only through projects / teams handlers the sweep shows refusing MANAGER, and the users handlers that refuse him (user creation / archive) (`projects.manager-deny.rbac.integration.spec.ts`, `users.manager-deny.rbac.integration.spec.ts`); grant: PR 3b
 
 #### `apps/api/src/projects/projects.controller.ts`
 
-- [ ] `addMember` — no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope**
-- [ ] `approveDraft` — no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope**
-- [ ] `approveSeniorShareChange` — no-roles (guard no-op: service must check) — **ADMIN only**
+- [x] `addMember` — no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER refused on real rows (draft project, DROP team, ADMIN-created credential) with Zod-valid bodies: 403, or the module's hiding 404 where the ADMIN control reaches the same row (`projects.manager-deny.rbac.integration.spec.ts` sweep); grant: PR 3b
+- [x] `approveDraft` — no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER refused on real rows (draft project, DROP team, ADMIN-created credential) with Zod-valid bodies: 403, or the module's hiding 404 where the ADMIN control reaches the same row (`projects.manager-deny.rbac.integration.spec.ts` sweep); grant: PR 3b
+- [x] `approveSeniorShareChange` — no-roles (guard no-op: service must check) — **ADMIN only** — PR 2: MANAGER refused on real rows (draft project, DROP team, ADMIN-created credential) with Zod-valid bodies: 403, or the module's hiding 404 where the ADMIN control reaches the same row (`projects.manager-deny.rbac.integration.spec.ts` sweep); grant: none
 - [x] `archive` — @Roles('ADMIN') — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER refused by `RolesGuard` (`manager-deny.roles-sweep.unit.spec.ts`); grant: PR 3
 - [x] `archiveImpact` — @Roles('ADMIN') — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER refused by `RolesGuard` (`manager-deny.roles-sweep.unit.spec.ts`); grant: PR 3
 - [x] `auditLog` — @Roles('ADMIN'); admin-cmp — **ADMIN only** — PR 2: MANAGER refused by `RolesGuard` (`manager-deny.roles-sweep.unit.spec.ts`); grant: none
-- [ ] `cancelSeniorShareChange` — no-roles (guard no-op: service must check) — **ADMIN only**
-- [ ] `create` — no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope**
-- [ ] `findAll` — no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope**
-- [ ] `findDropOwnProjects` — no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope**
-- [ ] `findOne` — no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope**
-- [ ] `getHrContact` — no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope**
-- [ ] `rejectDraft` — no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope**
-- [ ] `rejectSeniorShareChange` — no-roles (guard no-op: service must check) — **ADMIN only**
-- [ ] `removeMember` — no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope**
+- [x] `cancelSeniorShareChange` — no-roles (guard no-op: service must check) — **ADMIN only** — PR 2: MANAGER refused on real rows (draft project, DROP team, ADMIN-created credential) with Zod-valid bodies: 403, or the module's hiding 404 where the ADMIN control reaches the same row (`projects.manager-deny.rbac.integration.spec.ts` sweep); grant: none
+- [x] `create` — no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER refused on real rows (draft project, DROP team, ADMIN-created credential) with Zod-valid bodies: 403, or the module's hiding 404 where the ADMIN control reaches the same row (`projects.manager-deny.rbac.integration.spec.ts` sweep); grant: PR 3b
+- [x] `findAll` — no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER list is `[]` while ADMIN sees the seeded project (`projects.manager-deny.rbac.integration.spec.ts`); grant: PR 3b
+- [x] `findDropOwnProjects` — no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER refused on real rows (draft project, DROP team, ADMIN-created credential) with Zod-valid bodies: 403, or the module's hiding 404 where the ADMIN control reaches the same row (`projects.manager-deny.rbac.integration.spec.ts` sweep); grant: PR 3b
+- [x] `findOne` — no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER refused on real rows (draft project, DROP team, ADMIN-created credential) with Zod-valid bodies: 403, or the module's hiding 404 where the ADMIN control reaches the same row (`projects.manager-deny.rbac.integration.spec.ts` sweep); grant: PR 3b
+- [x] `getHrContact` — no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER refused on real rows (draft project, DROP team, ADMIN-created credential) with Zod-valid bodies: 403, or the module's hiding 404 where the ADMIN control reaches the same row (`projects.manager-deny.rbac.integration.spec.ts` sweep); grant: PR 3b
+- [x] `rejectDraft` — no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER refused on real rows (draft project, DROP team, ADMIN-created credential) with Zod-valid bodies: 403, or the module's hiding 404 where the ADMIN control reaches the same row (`projects.manager-deny.rbac.integration.spec.ts` sweep); grant: PR 3b
+- [x] `rejectSeniorShareChange` — no-roles (guard no-op: service must check) — **ADMIN only** — PR 2: MANAGER refused on real rows (draft project, DROP team, ADMIN-created credential) with Zod-valid bodies: 403, or the module's hiding 404 where the ADMIN control reaches the same row (`projects.manager-deny.rbac.integration.spec.ts` sweep); grant: none
+- [x] `removeMember` — no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER refused on real rows (draft project, DROP team, ADMIN-created credential) with Zod-valid bodies: 403, or the module's hiding 404 where the ADMIN control reaches the same row (`projects.manager-deny.rbac.integration.spec.ts` sweep); grant: PR 3b
 - [x] `unarchive` — @Roles('ADMIN') — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER refused by `RolesGuard` (`manager-deny.roles-sweep.unit.spec.ts`); grant: PR 3
-- [ ] `update` — no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope**
+- [x] `update` — no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER refused on real rows (draft project, DROP team, ADMIN-created credential) with Zod-valid bodies: 403, or the module's hiding 404 where the ADMIN control reaches the same row (`projects.manager-deny.rbac.integration.spec.ts` sweep); grant: PR 3b
 
 #### `apps/api/src/projects/projects.service.ts`
 
-- [ ] `assertFinanceFieldsAllowed` — admin-cmp — **ADMIN or MANAGER-in-scope**
-- [ ] `eq` — db-role — **ADMIN or MANAGER-in-scope**
-- [ ] `findAll` — admin-cmp; role-branch — **ADMIN or MANAGER-in-scope**
-- [ ] `isNull` — admin-cmp; role-branch — **ADMIN or MANAGER-in-scope**
+- [x] `assertFinanceFieldsAllowed` — admin-cmp — **ADMIN or MANAGER-in-scope** — PR 2: reached only through projects / teams handlers the sweep shows refusing MANAGER, and the users handlers that refuse him (user creation / archive) (`projects.manager-deny.rbac.integration.spec.ts`, `users.manager-deny.rbac.integration.spec.ts`); grant: PR 3b
+- [x] `eq` — db-role — **ADMIN or MANAGER-in-scope** — PR 2: reached only through projects / teams handlers the sweep shows refusing MANAGER, and the users handlers that refuse him (user creation / archive) (`projects.manager-deny.rbac.integration.spec.ts`, `users.manager-deny.rbac.integration.spec.ts`); grant: PR 3b
+- [x] `findAll` — admin-cmp; role-branch — **ADMIN or MANAGER-in-scope** — PR 2: reached only through projects / teams handlers the sweep shows refusing MANAGER, and the users handlers that refuse him (user creation / archive) (`projects.manager-deny.rbac.integration.spec.ts`, `users.manager-deny.rbac.integration.spec.ts`); grant: PR 3b
+- [x] `isNull` — admin-cmp; role-branch — **ADMIN or MANAGER-in-scope** — PR 2: reached only through projects / teams handlers the sweep shows refusing MANAGER, and the users handlers that refuse him (user creation / archive) (`projects.manager-deny.rbac.integration.spec.ts`, `users.manager-deny.rbac.integration.spec.ts`); grant: PR 3b
 
 #### `apps/api/src/resumes/resume-access.ts`
 
@@ -758,47 +757,47 @@ Reconciled against a raw `grep` over the same roots (non-test files):
 #### `apps/api/src/teams/team-access.util.ts`
 
 - [x] `allProjects` — admin-cmp; role-branch — **ADMIN or MANAGER-in-scope** — PR 2: explicit MANAGER throw before the membership return (`teams.drop.spec.ts`); grant: PR 3
-- [ ] `isHrOfTeam` — role-branch — **ADMIN or MANAGER-in-scope**
+- [x] `isHrOfTeam` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: reached only through projects / teams handlers the sweep shows refusing MANAGER, and the users handlers that refuse him (user creation / archive) (`projects.manager-deny.rbac.integration.spec.ts`, `users.manager-deny.rbac.integration.spec.ts`); grant: PR 3b
 
 #### `apps/api/src/teams/team-archive.util.ts`
 
-- [ ] `and` — db-role; role-branch — **ADMIN or MANAGER-in-scope**
-- [ ] `archiveTeam` — admin-cmp; role-branch — **ADMIN or MANAGER-in-scope**
-- [ ] `currentUser` — admin-cmp — **ADMIN or MANAGER-in-scope**
+- [x] `and` — db-role; role-branch — **ADMIN or MANAGER-in-scope** — PR 2: reached only through projects / teams handlers the sweep shows refusing MANAGER, and the users handlers that refuse him (user creation / archive) (`projects.manager-deny.rbac.integration.spec.ts`, `users.manager-deny.rbac.integration.spec.ts`); grant: PR 3b
+- [x] `archiveTeam` — admin-cmp; role-branch — **ADMIN or MANAGER-in-scope** — PR 2: reached only through projects / teams handlers the sweep shows refusing MANAGER, and the users handlers that refuse him (user creation / archive) (`projects.manager-deny.rbac.integration.spec.ts`, `users.manager-deny.rbac.integration.spec.ts`); grant: PR 3b
+- [x] `currentUser` — admin-cmp — **ADMIN or MANAGER-in-scope** — PR 2: reached only through projects / teams handlers the sweep shows refusing MANAGER, and the users handlers that refuse him (user creation / archive) (`projects.manager-deny.rbac.integration.spec.ts`, `users.manager-deny.rbac.integration.spec.ts`); grant: PR 3b
 
 #### `apps/api/src/teams/team-mapping.util.ts`
 
-- [ ] `currentUser` — role-branch — **ADMIN or MANAGER-in-scope**
-- [ ] `filteredJuniorMembers` — admin-cmp; role-branch — **ADMIN or MANAGER-in-scope**
-- [ ] `juniorMembers` — role-branch — **ADMIN or MANAGER-in-scope**
-- [ ] `mapDropTeam` — admin-cmp; role-branch — **ADMIN or MANAGER-in-scope**
+- [x] `currentUser` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: reached only through projects / teams handlers the sweep shows refusing MANAGER, and the users handlers that refuse him (user creation / archive) (`projects.manager-deny.rbac.integration.spec.ts`, `users.manager-deny.rbac.integration.spec.ts`); grant: PR 3b
+- [x] `filteredJuniorMembers` — admin-cmp; role-branch — **ADMIN or MANAGER-in-scope** — PR 2: reached only through projects / teams handlers the sweep shows refusing MANAGER, and the users handlers that refuse him (user creation / archive) (`projects.manager-deny.rbac.integration.spec.ts`, `users.manager-deny.rbac.integration.spec.ts`); grant: PR 3b
+- [x] `juniorMembers` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: reached only through projects / teams handlers the sweep shows refusing MANAGER, and the users handlers that refuse him (user creation / archive) (`projects.manager-deny.rbac.integration.spec.ts`, `users.manager-deny.rbac.integration.spec.ts`); grant: PR 3b
+- [x] `mapDropTeam` — admin-cmp; role-branch — **ADMIN or MANAGER-in-scope** — PR 2: reached only through projects / teams handlers the sweep shows refusing MANAGER, and the users handlers that refuse him (user creation / archive) (`projects.manager-deny.rbac.integration.spec.ts`, `users.manager-deny.rbac.integration.spec.ts`); grant: PR 3b
 
 #### `apps/api/src/teams/team-membership.util.ts`
 
-- [ ] `currentUser` — admin-cmp; role-branch — **ADMIN or MANAGER-in-scope**
+- [x] `currentUser` — admin-cmp; role-branch — **ADMIN or MANAGER-in-scope** — PR 2: reached only through projects / teams handlers the sweep shows refusing MANAGER, and the users handlers that refuse him (user creation / archive) (`projects.manager-deny.rbac.integration.spec.ts`, `users.manager-deny.rbac.integration.spec.ts`); grant: PR 3b
 
 #### `apps/api/src/teams/team-notifications.util.ts`
 
-- [ ] `title` — role-branch — **ADMIN or MANAGER-in-scope**
+- [x] `title` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: reached only through projects / teams handlers the sweep shows refusing MANAGER, and the users handlers that refuse him (user creation / archive) (`projects.manager-deny.rbac.integration.spec.ts`, `users.manager-deny.rbac.integration.spec.ts`); grant: PR 3b
 
 #### `apps/api/src/teams/teams.controller.ts`
 
-- [ ] `addMember` — no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope**
+- [x] `addMember` — no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER refused on real rows (draft project, DROP team, ADMIN-created credential) with Zod-valid bodies: 403, or the module's hiding 404 where the ADMIN control reaches the same row (`projects.manager-deny.rbac.integration.spec.ts` sweep); grant: PR 3b
 - [x] `archive` — @Roles('ADMIN') — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER refused by `RolesGuard` (`manager-deny.roles-sweep.unit.spec.ts`); grant: PR 3
 - [x] `archiveImpact` — @Roles('ADMIN') — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER refused by `RolesGuard` (`manager-deny.roles-sweep.unit.spec.ts`); grant: PR 3
 - [x] `auditLog` — @Roles('ADMIN'); admin-cmp — **ADMIN only** — PR 2: MANAGER refused by `RolesGuard` (`manager-deny.roles-sweep.unit.spec.ts`); grant: none
-- [ ] `create` — no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope**
+- [x] `create` — no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER refused on real rows (draft project, DROP team, ADMIN-created credential) with Zod-valid bodies: 403, or the module's hiding 404 where the ADMIN control reaches the same row (`projects.manager-deny.rbac.integration.spec.ts` sweep); grant: PR 3b
 - [x] `findAll` — no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope** — PR 2: empty list over real HTTP, MANAGER seeded as an active member (`teams.manager-deny.rbac.integration.spec.ts`); grant: PR 3
 - [x] `findOne` — no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope** — PR 2: 403 over real HTTP, MANAGER seeded as an active member (`teams.manager-deny.rbac.integration.spec.ts`); grant: PR 3
-- [ ] `removeMember` — no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope**
-- [ ] `rotateSenior` — no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope**
+- [x] `removeMember` — no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER refused on real rows (draft project, DROP team, ADMIN-created credential) with Zod-valid bodies: 403, or the module's hiding 404 where the ADMIN control reaches the same row (`projects.manager-deny.rbac.integration.spec.ts` sweep); grant: PR 3b
+- [x] `rotateSenior` — no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER refused on real rows (draft project, DROP team, ADMIN-created credential) with Zod-valid bodies: 403, or the module's hiding 404 where the ADMIN control reaches the same row (`projects.manager-deny.rbac.integration.spec.ts` sweep); grant: PR 3b
 - [x] `unarchive` — @Roles('ADMIN') — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER refused by `RolesGuard` (`manager-deny.roles-sweep.unit.spec.ts`); grant: PR 3
-- [ ] `update` — no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope**
+- [x] `update` — no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER refused on real rows (draft project, DROP team, ADMIN-created credential) with Zod-valid bodies: 403, or the module's hiding 404 where the ADMIN control reaches the same row (`projects.manager-deny.rbac.integration.spec.ts` sweep); grant: PR 3b
 
 #### `apps/api/src/teams/teams.service.ts`
 
-- [ ] `and` — db-role — **ADMIN or MANAGER-in-scope**
-- [ ] `create` — admin-cmp — **ADMIN or MANAGER-in-scope**
+- [x] `and` — db-role — **ADMIN or MANAGER-in-scope** — PR 2: reached only through projects / teams handlers the sweep shows refusing MANAGER, and the users handlers that refuse him (user creation / archive) (`projects.manager-deny.rbac.integration.spec.ts`, `users.manager-deny.rbac.integration.spec.ts`); grant: PR 3b
+- [x] `create` — admin-cmp — **ADMIN or MANAGER-in-scope** — PR 2: reached only through projects / teams handlers the sweep shows refusing MANAGER, and the users handlers that refuse him (user creation / archive) (`projects.manager-deny.rbac.integration.spec.ts`, `users.manager-deny.rbac.integration.spec.ts`); grant: PR 3b
 - [x] `currentUser` — admin-cmp; role-branch — **ADMIN or MANAGER-in-scope** — PR 2: explicit MANAGER deny via `assertAccess` (`teams.drop.spec.ts`); grant: PR 3
 - [x] `findAll` — admin-cmp; role-branch — **ADMIN or MANAGER-in-scope** — PR 2: explicit MANAGER branch `filtered = []` (`teams.drop.spec.ts`, MANAGER seeded as member); grant: PR 3
 
@@ -877,11 +876,11 @@ Reconciled against a raw `grep` over the same roots (non-test files):
 
 #### `apps/api/src/users/user-archive.service.ts`
 
-- [ ] `actor` — admin-cmp; role-branch — **ADMIN or MANAGER-in-scope**
-- [ ] `archive` — admin-cmp; role-branch — **ADMIN or MANAGER-in-scope**
-- [ ] `getArchiveImpact` — admin-cmp; role-branch — **ADMIN or MANAGER-in-scope**
-- [ ] `ne` — role-branch — **ADMIN or MANAGER-in-scope**
-- [ ] `unarchivePairTx` — role-branch — **ADMIN only**
+- [x] `actor` — admin-cmp; role-branch — **ADMIN or MANAGER-in-scope** — PR 2: reached only by archive handlers the users and teams sweeps show refusing MANAGER (`users.manager-deny.rbac.integration.spec.ts`, `projects.manager-deny.rbac.integration.spec.ts`); grant: PR 3b
+- [x] `archive` — admin-cmp; role-branch — **ADMIN or MANAGER-in-scope** — PR 2: reached only by archive handlers the users and teams sweeps show refusing MANAGER (`users.manager-deny.rbac.integration.spec.ts`, `projects.manager-deny.rbac.integration.spec.ts`); grant: PR 3b
+- [x] `getArchiveImpact` — admin-cmp; role-branch — **ADMIN or MANAGER-in-scope** — PR 2: reached only by archive handlers the users and teams sweeps show refusing MANAGER (`users.manager-deny.rbac.integration.spec.ts`, `projects.manager-deny.rbac.integration.spec.ts`); grant: PR 3b
+- [x] `ne` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: reached only by archive handlers the users and teams sweeps show refusing MANAGER (`users.manager-deny.rbac.integration.spec.ts`, `projects.manager-deny.rbac.integration.spec.ts`); grant: PR 3b
+- [x] `unarchivePairTx` — role-branch — **ADMIN only** — PR 2: reached only by archive handlers the users and teams sweeps show refusing MANAGER (`users.manager-deny.rbac.integration.spec.ts`, `projects.manager-deny.rbac.integration.spec.ts`); grant: none
 
 #### `apps/api/src/users/user-creation.service.ts`
 

@@ -167,6 +167,9 @@ async function cleanupSessions(pool: Pool, ids: string[], templateId: string) {
 const isOnboardingBlock = (body: unknown) =>
   JSON.stringify(body ?? '').includes('ONBOARDING_REQUIRED')
 
+const errorCode = (body: unknown): string =>
+  typeof body === 'object' && body !== null && 'code' in body ? String(body.code) : ''
+
 /** 403 from the handler's own gate — never the onboarding block. */
 export function deniedReason(res: HttpResult): string | null {
   if (res.status !== 403) return `expected 403, got ${res.status}: ${JSON.stringify(res.body)}`
@@ -236,6 +239,11 @@ export interface SweepOptions {
   bodies?: Readonly<Record<string, unknown>>
   /** `:param` name -> a seeded id (default `ABSENT_ID`), so a row lookup cannot 404 first. */
   params?: Readonly<Record<string, string>>
+  /**
+   * 404 codes the module answers a caller with no access to an EXISTING row (it hides the row
+   * instead of a 403). The spec must show the ADMIN control reaching the same row.
+   */
+  hidingCodes?: readonly string[]
 }
 
 /**
@@ -247,7 +255,7 @@ export interface SweepOptions {
 export async function sweepManagerDeny(
   app: ManagerDenyApp,
   controllers: readonly string[],
-  { except = {}, bodies = {}, params = {} }: SweepOptions = {},
+  { except = {}, bodies = {}, params = {}, hidingCodes = [] }: SweepOptions = {},
 ): Promise<{ swept: string[]; failures: string[]; unknownKeys: string[] }> {
   const routes = app.routes.filter((r) => controllers.includes(r.controller))
   const keys = new Set(routes.map((r) => `${r.controller}.${r.handler}`))
@@ -260,7 +268,8 @@ export async function sweepManagerDeny(
     const body = r.method === 'GET' ? undefined : key in bodies ? bodies[key] : {}
     const res = await app.call(app.manager, r.method, url, body)
     swept.push(`${r.method} ${r.path}`)
-    const why = deniedReason(res)
+    const hidden = res.status === 404 && hidingCodes.includes(errorCode(res.body))
+    const why = hidden ? null : deniedReason(res)
     if (why) failures.push(`${key} ${r.method} ${r.path}: ${why}`)
   }
   const unknownKeys = [...Object.keys(except), ...Object.keys(bodies)].filter((k) => !keys.has(k))
