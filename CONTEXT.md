@@ -28,9 +28,13 @@ This file is not a spec and not a scratchpad: it is a glossary and nothing more.
 ## People and roles
 
 **Role** (product term: «Роль»; `roleEnum`):
-One of six: `ADMIN`, `SENIOR`, `JUNIOR`, `HR`, `ACCOUNTANT`, `DROP`. A role determines both
+One of six: `ADMIN`, `SENIOR`, `JUNIOR`, `HR`, `DROP`, `MANAGER`. A role determines both
 permissions (RBAC) and a place in the money flows.
 _Avoid_: «пермишен», «уровень доступа», «тип пользователя»
+
+**Manager** (product term: «Менеджер» / Manager; `MANAGER`):
+An almost-admin role with scoped rights. Until the scoped grants land it is default-deny: a manager
+reaches only his own profile, onboarding and pending pages.
 
 **Drop** (product term: «Дроп»; `DROP`):
 A payment-routing role: a person through whose payment details the project's money passes. Not a

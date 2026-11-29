@@ -75,12 +75,14 @@ function CrmLayout() {
   const { isComplete: onboardingComplete } = useOnboardingGate()
 
   // Onboarding gate: fetch status after user is authenticated
-  const { data: onboardingStatus } = useQuery<OnboardingStatusDto>({
-    queryKey: ['onboarding-status'],
-    queryFn: fetchOnboardingStatus,
-    enabled: !!user,
-    staleTime: 5 * 60 * 1000,
-  })
+  const { data: onboardingStatus, isError: onboardingStatusFailed } = useQuery<OnboardingStatusDto>(
+    {
+      queryKey: ['onboarding-status'],
+      queryFn: fetchOnboardingStatus,
+      enabled: !!user,
+      staleTime: 5 * 60 * 1000,
+    },
+  )
 
   // Redirect to onboarding if contract or ToS not completed
   useEffect(() => {
@@ -102,14 +104,20 @@ function CrmLayout() {
   // запрещённый раздел — редиректим на её дом. Источник истины ролей —
   // lib/route-access (та же карта, что NAV_ITEMS). Onboarding-роуты исключены:
   // их гейтит отдельный onboarding-flow выше. Backend RBAC НЕ ослаблен.
+  //
+  // Manual QA round 4 QA-L-1: the onboarding gate wins. The guard waits for the onboarding status and
+  // leaves a not-onboarded user to the onboarding redirect above, so he never mounts his role home
+  // first (its queries would be refused, 403). A failed status still sends him to his role home.
+  const onboardingRequired =
+    !!onboardingStatus && (onboardingStatus.requiresContract || onboardingStatus.requiresTos)
+  const onboardingKnown = !!onboardingStatus || onboardingStatusFailed
   useEffect(() => {
     if (isLoading || !user) return
     const path = location.pathname
     if (path.startsWith('/onboarding')) return
-    if (!isRouteAllowed(path, user.role)) {
-      void navigate({ to: resolveRoleHome(user.role), replace: true })
-    }
-  }, [user, isLoading, location.pathname, navigate])
+    if (isRouteAllowed(path, user.role) || !onboardingKnown || onboardingRequired) return
+    void navigate({ to: resolveRoleHome(user.role), replace: true })
+  }, [user, isLoading, location.pathname, navigate, onboardingKnown, onboardingRequired])
 
   // Backlog 433: an account switch found on a route change purges at once but refetches only here,
   // after the commit that unmounted the page being left, so its queries never ask as the new user.
@@ -340,7 +348,15 @@ function CrmLayout() {
           className="flex min-h-0 flex-1 flex-col overflow-hidden bg-background/40"
           style={{ scrollbarGutter: 'stable' }}
         >
-          <Outlet />
+          {/* a route outside the role's map never mounts (its queries would be refused) while the
+              guard above decides where he goes */}
+          {isRouteAllowed(location.pathname, user.role) ? (
+            <Outlet />
+          ) : (
+            <div data-testid="route-guard-pending" aria-busy="true" className="flex-1 px-6 py-4">
+              <Skeleton className="h-28 w-full rounded-lg" />
+            </div>
+          )}
         </main>
       </div>
     </div>

@@ -2,15 +2,17 @@ import type { TechnicalRole, UserProfileDto } from '@crm/shared'
 
 export const ROLE_VARIANT: Record<
   string,
-  'admin' | 'senior' | 'junior' | 'hr' | 'accountant' | 'drop'
+  'admin' | 'senior' | 'junior' | 'hr' | 'accountant' | 'drop' | 'outline'
 > = {
   ADMIN: 'admin',
   SENIOR: 'senior',
   JUNIOR: 'junior',
   HR: 'hr',
   DROP: 'drop',
-  // No MANAGER badge colour exists yet; the admin variant stands in (manager-role PR 2).
-  MANAGER: 'admin',
+  // Placeholder: no MANAGER badge colour exists yet, so every MANAGER badge (here, the team card,
+  // the profile header, the add-member list, `ROLE_BADGE_VARIANT`) is the outline one until the
+  // redesign picks his colour (manager-role PR 2, manual QA round 4 QA-L-2).
+  MANAGER: 'outline',
 }
 
 export const ROLES = ['ADMIN', 'SENIOR', 'JUNIOR', 'HR', 'DROP', 'MANAGER'] as const

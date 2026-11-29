@@ -93,7 +93,7 @@ describe('RoleSelect', () => {
 })
 
 describe('ROLE_BADGE_VARIANT (manager-role plan PR 2)', () => {
-  it('MANAGER uses the admin badge until a design task picks his colour', () => {
-    expect(ROLE_BADGE_VARIANT.MANAGER).toBe('admin')
+  it('MANAGER uses the outline badge until a design task picks his colour', () => {
+    expect(ROLE_BADGE_VARIANT.MANAGER).toBe('outline')
   })
 })

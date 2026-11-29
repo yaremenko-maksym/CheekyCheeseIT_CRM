@@ -36,17 +36,18 @@ export function useRoleLabel(role: Role): string {
   return i18n._(ROLE_LABEL_MESSAGES[role])
 }
 
-export const ROLE_BADGE_VARIANT: Record<Role, 'admin' | 'senior' | 'junior' | 'hr' | 'accountant'> =
-  {
-    ADMIN: 'admin',
-    SENIOR: 'senior',
-    JUNIOR: 'junior',
-    HR: 'hr',
-    // Placeholder variant until the frontend task picks a dedicated brand color.
-    DROP: 'accountant',
-    // Placeholder variant until a design task picks a dedicated MANAGER color.
-    MANAGER: 'admin',
-  }
+export const ROLE_BADGE_VARIANT: Record<
+  Role,
+  'admin' | 'senior' | 'junior' | 'hr' | 'accountant' | 'outline'
+> = {
+  ADMIN: 'admin',
+  SENIOR: 'senior',
+  JUNIOR: 'junior',
+  HR: 'hr',
+  // Placeholder variant until the frontend task picks a dedicated brand color.
+  DROP: 'accountant',
+  MANAGER: 'outline',
+}
 
 const ALL_ROLES: readonly Role[] = roleSchema.options
 

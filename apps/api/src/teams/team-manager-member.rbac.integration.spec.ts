@@ -24,6 +24,8 @@ const NS = 'b2a10009-0009'
 const TEAM_ID = nsId(NS, 10)
 const SENIOR_ID = nsId(NS, 11)
 const HR_ID = nsId(NS, 12)
+/** A second MANAGER member, archived by its own test (the shared `app.manager` stays active). */
+const ARCHIVED_MANAGER_ID = nsId(NS, 13)
 const MANAGER_SCAN = nsId(NS, 20)
 const MANAGER_RESUME = nsId(NS, 21)
 const SENIOR_SCAN = nsId(NS, 22)
@@ -52,7 +54,9 @@ describe.skipIf(!hasDatabaseUrl())('team — a MANAGER member row grants nothing
     await app.pool.query(`DELETE FROM teams WHERE id = $1`, [TEAM_ID])
     await app.pool.query(`DELETE FROM tos_acceptances WHERE user_id = ANY($1::uuid[])`, [PEERS])
     await app.pool.query(`DELETE FROM employee_contracts WHERE user_id = ANY($1::uuid[])`, [PEERS])
-    await app.pool.query(`DELETE FROM users WHERE id = ANY($1::uuid[])`, [PEERS])
+    await app.pool.query(`DELETE FROM users WHERE id = ANY($1::uuid[])`, [
+      [...PEERS, ARCHIVED_MANAGER_ID],
+    ])
   }
 
   beforeAll(async () => {
@@ -169,6 +173,41 @@ describe.skipIf(!hasDatabaseUrl())('team — a MANAGER member row grants nothing
       expect(ids, who.role).not.toContain(app.manager.id)
       expect(ids, who.role).toContain(HR_ID)
     }
+  })
+
+  // Review round 4 (security LOW): archiving a MANAGER ends his team row in the archive transaction,
+  // the same way it does for an HR, so the roster stops listing him.
+  it('archiving a MANAGER member ends his team row and drops him from the roster', async () => {
+    await app.pool.query(
+      `INSERT INTO users (id, email, display_name, role)
+       VALUES ($1, $2, 'Member spec archived MANAGER', 'MANAGER')`,
+      [ARCHIVED_MANAGER_ID, `${ARCHIVED_MANAGER_ID}@deny.test`],
+    )
+    await app.pool.query(`INSERT INTO team_members (team_id, user_id) VALUES ($1, $2)`, [
+      TEAM_ID,
+      ARCHIVED_MANAGER_ID,
+    ])
+    const rosterIds = async () => {
+      const res = await app.call(app.admin, 'GET', `/api/teams/${TEAM_ID}`)
+      expect(res.status).toBe(200)
+      return (res.body as { members: Array<{ userId: string }> }).members.map((m) => m.userId)
+    }
+    expect(await rosterIds()).toContain(ARCHIVED_MANAGER_ID)
+
+    const archived = await app.call(app.admin, 'DELETE', `/api/users/${ARCHIVED_MANAGER_ID}`)
+    expect(archived.status).toBe(200)
+
+    const rows = (
+      await app.pool.query(`SELECT left_at FROM team_members WHERE team_id = $1 AND user_id = $2`, [
+        TEAM_ID,
+        ARCHIVED_MANAGER_ID,
+      ])
+    ).rows as Array<{ left_at: Date | null }>
+    expect(rows).toHaveLength(1)
+    expect(rows[0]!.left_at).toBeInstanceOf(Date)
+    const roster = await rosterIds()
+    expect(roster).not.toContain(ARCHIVED_MANAGER_ID)
+    expect(roster).toContain(HR_ID)
   })
 
   // Owner decision 2026-11-29 (SR-M-1 / CR3-M-2): removing a MANAGER member is ADMIN-only. Last in

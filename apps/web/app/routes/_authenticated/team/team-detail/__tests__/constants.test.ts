@@ -1,17 +1,8 @@
 import { describe, expect, it } from 'vitest'
-import { ROLE_VARIANT, container, item } from '../constants'
+import { container, item } from '../constants'
 
-describe('ROLE_VARIANT', () => {
-  it('maps each role to its badge variant', () => {
-    expect(ROLE_VARIANT).toEqual({
-      ADMIN: 'admin',
-      SENIOR: 'senior',
-      JUNIOR: 'junior',
-      HR: 'hr',
-      DROP: 'drop',
-    })
-  })
-})
+// The team card's role badge map is `ROLE_VARIANT` of `components/users/constants` (one map for
+// every MANAGER badge, manual QA round 4 QA-L-2); its pin lives in that file's test.
 
 describe('motion variants', () => {
   it('container fades in and staggers children by 0.1s', () => {
