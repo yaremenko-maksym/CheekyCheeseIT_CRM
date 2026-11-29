@@ -1,7 +1,6 @@
 import { msg } from '@lingui/core/macro'
 import type { MessageDescriptor } from '@lingui/core'
 import type { ProjectPaymentType } from '@crm/shared'
-import { ROLE_VARIANT as USER_ROLE_VARIANT } from '@/components/users/constants'
 
 /**
  * task-drop-share-override-and-receiver (Surface C). Single label source for
@@ -202,8 +201,9 @@ export const ROLE_VARIANT: Record<
   SENIOR: 'senior',
   JUNIOR: 'junior',
   HR: 'hr',
-  // the one shared MANAGER badge (QA-L-2), not the `junior` fallback
-  MANAGER: USER_ROLE_VARIANT.MANAGER,
+  // the one shared MANAGER badge (QA-L-2, `components/users/constants`), not the `junior` fallback;
+  // a test pins the two equal
+  MANAGER: 'outline',
 }
 
 /**

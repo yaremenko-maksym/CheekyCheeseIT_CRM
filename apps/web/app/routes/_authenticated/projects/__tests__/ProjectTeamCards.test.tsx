@@ -22,6 +22,7 @@ import type { ProjectDetailDto, ProjectMemberDto } from '@crm/shared'
 import { loadCatalog, I18nTestProvider } from '@/test/i18n'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { ROLE_VARIANT } from '../constants'
+import { ROLE_VARIANT as USER_ROLE_VARIANT } from '@/components/users/constants'
 import { MemberRow, ProjectDropDistribution, ProjectEffectiveTeamCard } from '../ProjectTeamCards'
 
 // Radix <AvatarImage> only mounts its <img> after a successful load, which jsdom never
@@ -166,6 +167,10 @@ describe('ROLE_VARIANT', () => {
       HR: 'hr',
       MANAGER: 'outline',
     })
+  })
+
+  it('MANAGER uses the same badge as the users list (one shared MANAGER badge)', () => {
+    expect(ROLE_VARIANT.MANAGER).toBe(USER_ROLE_VARIANT.MANAGER)
   })
 })
 
