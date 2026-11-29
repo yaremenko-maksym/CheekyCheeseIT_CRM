@@ -48,9 +48,13 @@ Reconciled against a raw `grep` over the same roots (non-test files):
 
 - A tick means the MANAGER deny (or his self grant) has test evidence. The evidence is named on the row. The class
   shown is still the generator's proposal, unless the row says otherwise.
-- Ticked: 178 of 638. By class: ADMIN only 71, ADMIN only (default-deny) 1, ADMIN or MANAGER-in-scope 104,
+- Ticked: 161 of 638. By class: ADMIN only 64, ADMIN only (default-deny) 1, ADMIN or MANAGER-in-scope 94,
   MANAGER-specific 2.
-- Unticked: 460. These rows are justified by reading only, or not yet reviewed. They get a test or a re-class in a
+- Correction (PR 2 continuation): an earlier revision of this note counted 178 ticks. 17 of them rested on
+  classification only, with no test named (auth `me`, the six notifications handlers, onboarding `status`,
+  `getPending`, `getMe`, the five recording-media handlers, the two telemetry handlers). They are unticked and
+  marked `classified, test pending` until a test names them.
+- Unticked: 477. These rows are justified by reading only, or not yet reviewed. They get a test or a re-class in a
   follow-up.
 - The six `meeting-recorder.controller.ts` rows read `no-roles`, but `MeetingRecorderAdminController` carries a
   class-level `@Roles('ADMIN')`. The generator attributed both classes in the file to one.
@@ -68,7 +72,7 @@ Reconciled against a raw `grep` over the same roots (non-test files):
 #### `apps/api/src/auth/auth.controller.ts`
 
 - [x] `impersonate` — @Roles('ADMIN'); admin-cmp — **ADMIN only** — PR 2: MANAGER refused by `RolesGuard` (`manager-deny.roles-sweep.unit.spec.ts`); grant: none
-- [x] `me` — no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope** — PR 2: self endpoint (task scope): his own session; grant: PR 3b
+- [ ] `me` — no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope** — PR 2: self endpoint (task scope): his own session; grant: PR 3b — classified, test pending
 - [ ] `stopImpersonating` — admin-cmp; no-roles (guard no-op: service must check) — **ADMIN only**
 
 #### `apps/api/src/auth/onboarding.guard.ts`
@@ -411,11 +415,11 @@ Reconciled against a raw `grep` over the same roots (non-test files):
 
 #### `apps/api/src/integrations/meeting-recorder/media/recording-media.controller.ts`
 
-- [x] `complete` — no-roles (guard no-op: service must check) — **ADMIN only** — PR 2: no session: bearer token of an ADMIN-created connection; grant: none
-- [x] `create` — no-roles (guard no-op: service must check) — **ADMIN only** — PR 2: no session: bearer token of an ADMIN-created connection; grant: none
-- [x] `part` — no-roles (guard no-op: service must check) — **ADMIN only** — PR 2: no session: bearer token of an ADMIN-created connection; grant: none
-- [x] `playback` — no-roles (guard no-op: service must check) — **ADMIN only** — PR 2: no session: bearer token of an ADMIN-created connection; grant: none
-- [x] `status` — no-roles (guard no-op: service must check) — **ADMIN only** — PR 2: no session: bearer token of an ADMIN-created connection; grant: none
+- [ ] `complete` — no-roles (guard no-op: service must check) — **ADMIN only** — PR 2: no session: bearer token of an ADMIN-created connection; grant: none — classified, test pending
+- [ ] `create` — no-roles (guard no-op: service must check) — **ADMIN only** — PR 2: no session: bearer token of an ADMIN-created connection; grant: none — classified, test pending
+- [ ] `part` — no-roles (guard no-op: service must check) — **ADMIN only** — PR 2: no session: bearer token of an ADMIN-created connection; grant: none — classified, test pending
+- [ ] `playback` — no-roles (guard no-op: service must check) — **ADMIN only** — PR 2: no session: bearer token of an ADMIN-created connection; grant: none — classified, test pending
+- [ ] `status` — no-roles (guard no-op: service must check) — **ADMIN only** — PR 2: no session: bearer token of an ADMIN-created connection; grant: none — classified, test pending
 
 #### `apps/api/src/integrations/meeting-recorder/meeting-recorder.controller.ts`
 
@@ -598,16 +602,16 @@ Reconciled against a raw `grep` over the same roots (non-test files):
 
 #### `apps/api/src/notifications/notifications.controller.ts`
 
-- [x] `delete` — no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope** — PR 2: self endpoint (task scope): his own notifications only; grant: PR 3b
-- [x] `getPreferences` — no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope** — PR 2: self endpoint (task scope): his own notifications only; grant: PR 3b
-- [x] `list` — no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope** — PR 2: self endpoint (task scope): his own notifications only; grant: PR 3b
-- [x] `markAllRead` — no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope** — PR 2: self endpoint (task scope): his own notifications only; grant: PR 3b
-- [x] `markRead` — no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope** — PR 2: self endpoint (task scope): his own notifications only; grant: PR 3b
-- [x] `updatePreferences` — no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope** — PR 2: self endpoint (task scope): his own notifications only; grant: PR 3b
+- [ ] `delete` — no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope** — PR 2: self endpoint (task scope): his own notifications only; grant: PR 3b — classified, test pending
+- [ ] `getPreferences` — no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope** — PR 2: self endpoint (task scope): his own notifications only; grant: PR 3b — classified, test pending
+- [ ] `list` — no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope** — PR 2: self endpoint (task scope): his own notifications only; grant: PR 3b — classified, test pending
+- [ ] `markAllRead` — no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope** — PR 2: self endpoint (task scope): his own notifications only; grant: PR 3b — classified, test pending
+- [ ] `markRead` — no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope** — PR 2: self endpoint (task scope): his own notifications only; grant: PR 3b — classified, test pending
+- [ ] `updatePreferences` — no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope** — PR 2: self endpoint (task scope): his own notifications only; grant: PR 3b — classified, test pending
 
 #### `apps/api/src/onboarding/onboarding.controller.ts`
 
-- [x] `status` — no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope** — PR 2: self endpoint (task scope): his own status; grant: PR 3b
+- [ ] `status` — no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope** — PR 2: self endpoint (task scope): his own status; grant: PR 3b — classified, test pending
 
 #### `apps/api/src/onboarding/onboarding.service.ts`
 
@@ -615,7 +619,7 @@ Reconciled against a raw `grep` over the same roots (non-test files):
 
 #### `apps/api/src/pending/pending.controller.ts`
 
-- [x] `getPending` — no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope** — PR 2: self endpoint (task scope): his own status; grant: PR 3b
+- [ ] `getPending` — no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope** — PR 2: self endpoint (task scope): his own status; grant: PR 3b — classified, test pending
 
 #### `apps/api/src/pending/pending.service.ts`
 
@@ -796,8 +800,8 @@ Reconciled against a raw `grep` over the same roots (non-test files):
 
 #### `apps/api/src/telemetry/telemetry.controller.ts`
 
-- [x] `reportError` — no-roles (guard no-op: service must check) — **ADMIN only** — PR 2: public intake, no data returned; grant: none
-- [x] `reportEvents` — no-roles (guard no-op: service must check) — **ADMIN only** — PR 2: public intake, no data returned; grant: none
+- [ ] `reportError` — no-roles (guard no-op: service must check) — **ADMIN only** — PR 2: public intake, no data returned; grant: none — classified, test pending
+- [ ] `reportEvents` — no-roles (guard no-op: service must check) — **ADMIN only** — PR 2: public intake, no data returned; grant: none — classified, test pending
 
 #### `apps/api/src/test/create-user-harness.ts`
 
@@ -925,7 +929,7 @@ Reconciled against a raw `grep` over the same roots (non-test files):
 - [x] `createUser` — @Roles('ADMIN', 'HR'); admin-cmp; role-branch — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER refused by `RolesGuard` (`manager-deny.roles-sweep.unit.spec.ts`); grant: PR 3
 - [ ] `findAll` — admin-cmp; no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope**
 - [x] `getAuditLog` — @Roles('ADMIN') — **ADMIN only** — PR 2: MANAGER refused by `RolesGuard` (`manager-deny.roles-sweep.unit.spec.ts`); grant: none
-- [x] `getMe` — no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope** — PR 2: self endpoint (task scope, `/profile`): his own row; grant: PR 3
+- [ ] `getMe` — no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope** — PR 2: self endpoint (task scope, `/profile`): his own row; grant: PR 3 — classified, test pending
 - [ ] `getProfile` — no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope**
 - [ ] `getSalaryMeta` — no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope**
 - [ ] `getUserTeam` — no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope**
