@@ -75,8 +75,9 @@ export function searchField(ph = 'Пошук') {
 }
 
 export function chips(list, active = 0) {
-  // A row that does not fit scrolls sideways and fades out at the end (F0-24), so a cut chip reads as "more".
-  return `<div class="row" style="gap:8px;padding:0 16px 6px;overflow:hidden;-webkit-mask-image:linear-gradient(to right,#000 calc(100% - 32px),transparent);mask-image:linear-gradient(to right,#000 calc(100% - 32px),transparent)">${list
+  // R10-14 (r10, research «wrap vs truncate»: a chip group wraps as a group): the filter chips wrap to a second row
+  // when they do not fit, so no chip is ever cut at the edge and no fade is needed (supersedes the F0-24 scroll).
+  return `<div class="row" style="gap:8px;padding:0 16px 6px;flex-wrap:wrap">${list
     .map(
       (c, i) =>
         `<span class="row" role="button" style="gap:4px;height:44px;padding:0 16px;border-radius:22px;font-size:15px;font-weight:500;white-space:nowrap;${i === active ? 'background:var(--fg);color:var(--bg);border:1px solid var(--fg)' : c.endsWith('▾') ? 'background:none;color:var(--muted-fg);border:1px dashed var(--input-border)' : 'background:var(--surface);color:var(--fg);border:1px solid var(--border)'}">${c.endsWith('▾') ? `${icon('plus', { size: 14 })}${c.slice(0, -2)}` : c}</span>`,

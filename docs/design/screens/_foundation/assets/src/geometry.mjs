@@ -37,6 +37,12 @@ const frames = mods.flatMap((m) => m.frames()).filter((f) => !filter || f.name.i
 
 // A state group: frames of one screen in different states, and the parts that must not move.
 const GROUPS = [
+  // R10-13: after a pull settles, the toolbar is where it was before the pull
+  {
+    name: 'ptr-settled',
+    match: /^ptr-(rest|done)-375$/,
+    parts: { header: '.largetitle', toolbar: '[role=searchbox]', chips: '[role=button].row' },
+  },
   {
     name: 'banner-768',
     match: /^banner-(stack|off)-768$/,

@@ -608,20 +608,22 @@ export function chartDesktop({ selected = false } = {}) {
 
 // ---------- Pull-to-refresh ----------
 export function ptr(w, h, stage) {
-  const off = { pulling: 40, armed: 76, refreshing: 56, done: 0 }[stage]
+  const off = { pulling: 40, armed: 76, refreshing: 56, done: 0, rest: 0 }[stage]
   const spinner =
     stage === 'refreshing'
       ? `<svg width="26" height="26" viewBox="0 0 24 24" role="progressbar" aria-label="Оновлення"><g stroke="var(--fg)" stroke-width="2.2" stroke-linecap="round">${Array.from({ length: 8 }, (_, i) => `<line x1="12" y1="3" x2="12" y2="7" opacity="${0.2 + i * 0.1}" transform="rotate(${i * 45} 12 12)"/>`).join('')}</g></svg>`
       : `<span style="display:inline-block;transform:rotate(${stage === 'armed' ? 180 : 0}deg);color:${stage === 'armed' ? 'var(--primary)' : 'var(--muted-fg)'}">${icon('arrow-down', { size: 22, stroke: 2.2 })}</span>`
   const ind =
-    stage === 'done'
+    stage === 'done' || stage === 'rest'
       ? ''
       : `<div style="position:absolute;left:0;right:0;top:${50 + off / 2 - 13}px;display:grid;place-items:center;z-index:2">${spinner}</div>`
   const doneNote =
     stage === 'done'
-      ? `<div role="status" class="t-cap muted" style="text-align:center;margin-top:-4px;margin-bottom:4px">Оновлено щойно</div>`
+      ? // R10-13 (r10): the note overlays the pull area at the title's trailing edge; nothing in the flow moves, so the
+        // settled toolbar sits where it sat before the pull (geometry.mjs group `ptr-settled`).
+        `<div role="status" class="t-cap muted" style="position:absolute;right:16px;top:18px;z-index:2">Оновлено щойно</div>`
       : ''
-  const inner = `${topBar()}<div class="content">${largeTitle('Фінанси')}${ind}<div style="transform:translateY(${off}px)">${doneNote}${searchField('Пошук транзакцій')}${chips(['Усі', 'Витрати', 'Доходи', 'Проєкт ▾', 'Період ▾'])}${txnList(TXNS.slice(0, 3))}</div></div>${tabBar('ADMIN', '/finance', { w })}${createDock('ADMIN', '/finance', w)}`
+  const inner = `${topBar()}<div class="content">${largeTitle('Фінанси')}${ind}${doneNote}<div style="transform:translateY(${off}px)">${searchField('Пошук транзакцій')}${chips(['Усі', 'Витрати', 'Доходи', 'Проєкт ▾', 'Період ▾'])}${txnList(TXNS.slice(0, 3))}</div></div>${tabBar('ADMIN', '/finance', { w })}${createDock('ADMIN', '/finance', w)}`
   return phone({ w, h, inner })
 }
 

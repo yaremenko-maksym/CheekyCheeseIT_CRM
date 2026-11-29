@@ -281,7 +281,7 @@ function allFrames() {
     M('chart-mobile-tapped-320', 320, 568, chartMobile(320, 568, { tapped: true })),
     C('chart-desktop', 1200, 420, chartDesktop()),
     C('chart-desktop-selected', 1200, 420, chartDesktop({ selected: true })),
-    ...['pulling', 'armed', 'refreshing', 'done'].map((s) =>
+    ...['rest', 'pulling', 'armed', 'refreshing', 'done'].map((s) =>
       M(`ptr-${s}-375`, 375, 480, ptr(375, 480, s)),
     ),
     D('transition-storyboard', 900, 1200, transitions(), true),
