@@ -5534,10 +5534,6 @@ msgid "Джерело"
 msgstr "Джерело"
 
 #: apps/web/app/components/job-queue/TailoredResumeControls.tsx
-msgid "Денний ліміт запитів до ШІ вичерпано. Спробуйте завтра."
-msgstr "Денний ліміт запитів до ШІ вичерпано. Спробуйте завтра."
-
-#: apps/web/app/components/job-queue/TailoredResumeControls.tsx
 msgid "Аналізуємо вакансію…"
 msgstr "Аналізуємо вакансію…"
 
@@ -8710,6 +8706,10 @@ msgstr "Навчальний заклад"
 #: apps/web/app/components/ui/tech-autocomplete-input.tsx
 msgid "Видалити {tag}"
 msgstr "Видалити {tag}"
+
+#: apps/web/app/components/job-queue/TailoredResumeControls.tsx
+msgid "Добовий ліміт запитів до AI вичерпано. Спробуйте завтра."
+msgstr "Добовий ліміт запитів до AI вичерпано. Спробуйте завтра."
 
 #: apps/web/app/components/user-profile/admin-actions/AdminActionsMenu.tsx
 #: apps/web/app/components/user-profile/tabs/FinanceTab.tsx

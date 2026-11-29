@@ -5534,10 +5534,6 @@ msgid "Джерело"
 msgstr "Source"
 
 #: apps/web/app/components/job-queue/TailoredResumeControls.tsx
-msgid "Денний ліміт запитів до ШІ вичерпано. Спробуйте завтра."
-msgstr "Today's AI request limit is reached. Try again tomorrow."
-
-#: apps/web/app/components/job-queue/TailoredResumeControls.tsx
 msgid "Аналізуємо вакансію…"
 msgstr "Analysing the job…"
 
@@ -8710,6 +8706,10 @@ msgstr "Institution"
 #: apps/web/app/components/ui/tech-autocomplete-input.tsx
 msgid "Видалити {tag}"
 msgstr "Remove {tag}"
+
+#: apps/web/app/components/job-queue/TailoredResumeControls.tsx
+msgid "Добовий ліміт запитів до AI вичерпано. Спробуйте завтра."
+msgstr "Today's AI request limit is reached. Try again tomorrow."
 
 #: apps/web/app/components/user-profile/admin-actions/AdminActionsMenu.tsx
 #: apps/web/app/components/user-profile/tabs/FinanceTab.tsx
