@@ -226,7 +226,7 @@ export const TXN_CSS = `.txn{display:grid;grid-template-columns:var(--lead,36px)
 @container (min-width:552px){.txn .proj{grid-column:2;grid-row:2;margin-left:${TYPE_SLOT + 8}px}}
 @container (max-width:551px){.txn{--lead:0px;--inset:16px !important}.txn > .lead{display:none}.txn > :is([data-track=title],.typ,.proj,[data-slot=action],.msg){margin-left:-12px}}`
 // The measured trailing track (mockup stand-in for max-content + subgrid): per list, the widest amount, at least 72.
-export const AMT_FIT = `<script>document.fonts.ready.then(()=>{const lists=new Set([...document.querySelectorAll('.txn')].map((r)=>r.closest('.txnlist')||r.parentElement));for(const l of lists){const w=Math.max(72,...[...l.querySelectorAll('.txn [data-track=amount]')].map((a)=>{const s=a.firstElementChild||a;return Math.ceil(s.getBoundingClientRect().width)}));l.style.setProperty('--amt',w+'px')}})</script>`
+export const AMT_FIT = `<script>document.fonts.ready.then(()=>{const lists=new Set([...document.querySelectorAll('.txn')].map((r)=>r.closest('.txnlist')||r.parentElement));for(const l of lists){const w=Math.max(72,...[...l.querySelectorAll('.txn [data-track=amount]')].map((a)=>{const s=a.firstElementChild||a;return Math.ceil(s.offsetWidth)}));l.style.setProperty('--amt',w+'px')}})</script>`
 export function txnRow(
   x,
   { compact = false, menu = false, skeleton = false, i = 0, action = '', tone = '' } = {},
@@ -235,7 +235,7 @@ export function txnRow(
   const [type, ...rest] = skeleton ? ['', ''] : x.s.split(' · ')
   const secondary = rest.join(', ')
   const chip = (txt, tone) =>
-    `<span class="pill ${tone}" data-slot="status" style="flex:none;height:20px;padding:0 6px;font-size:11px;border-radius:6px">${txt}</span>`
+    `<span class="pill ${tone}" data-slot="status" style="flex:none;min-height:18px;height:18px;line-height:16px;padding:0 6px;font-size:11px;border-radius:6px">${txt}</span>` // R10-10: 18 px = the meta line, so a chip never makes its row taller than the skeleton
   const status = skeleton
     ? ''
     : x.pending

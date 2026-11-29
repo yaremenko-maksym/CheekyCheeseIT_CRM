@@ -86,7 +86,7 @@ const GROUPS = [
       toolbar: '[role=searchbox]',
       chips: '[role=button].row',
       primary: '.btn.primary',
-      col1: '[data-grid] [data-track=lead]',
+      col1: '[data-grid] [data-track=title]',
     },
   },
   {
@@ -99,7 +99,7 @@ const GROUPS = [
       toolbar: '[role=searchbox]',
       chips: '[role=button].row',
       primary: 'nav [aria-haspopup]',
-      col1: '[data-grid] [data-track=lead]',
+      col1: '[data-grid] [data-track=title]',
     },
   },
   {
@@ -214,7 +214,7 @@ function measure(parts) {
       }
     })
     if (!out.rows.length)
-      out.rows = rows.slice(0, 3).map((row) => ({
+      out.rows = rows.slice(0, 5).map((row) => ({
         h: box(row).h,
         y: box(row).y,
         th: row.querySelector('[data-track=title]')
@@ -355,6 +355,7 @@ for (const g of GROUPS) {
     }
   const sk = byName.get(g.skeleton)
   const ld = byName.get(g.loaded)
+  let grown = false
   if (sk && ld)
     sk.rows.forEach((row, i) => {
       const L = ld.rows[i]

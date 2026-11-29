@@ -79,18 +79,27 @@ function stateMsg(k, { touch = true, role = 'ADMIN' } = {}) {
 }
 const msgRow = (k, opts = {}) => {
   const [ic, title, body, extra] = stateMsg(k, opts)
-  return `<div class="lrow two txn" data-row style="--inset:64px${opts.menu ? ';--act:44px;padding-right:8px' : ''}"><div class="lead" data-track="lead" data-geo="col1">${icon(ic, { size: 18 })}</div><div class="col" style="grid-column:2 / 5;grid-row:1 / span 3;gap:4px;min-width:0"><div class="t-body" style="font-weight:600">${title}</div><div class="t-foot muted">${body}</div>${extra}</div></div>`
+  return `<div class="lrow two txn" data-row style="--inset:64px${opts.menu ? ';--act:44px;padding-right:8px' : ''}"><div class="lead" data-track="lead">${icon(ic, { size: 18 })}</div><div class="col msg" style="grid-column:2 / 5;grid-row:1 / span 3;gap:4px;min-width:0"><div class="t-body" data-track="title" data-geo="col1" style="font-weight:600">${title}</div><div class="t-foot muted">${body}</div>${extra}</div></div>`
 }
 const SK_HEAD =
   '<div class="sechead"><span class="t-over"><span class="sk skb" style="width:72px;height:12px"></span></span></div>'
 const HEAD = '<div class="sechead"><span class="t-over">Сьогодні</span></div>'
+// R10-10 (r10): the skeleton breaks into sections where the loaded list does (3 rows, a section header, the rest),
+// inside the same .txnlist as the loaded rows. R10-20: a message state keeps the section-header slot (same height)
+// but draws no invented header text above it.
+const BLANK_HEAD =
+  '<div class="sechead" aria-hidden="true"><span class="t-over">\u00a0</span></div>'
 const listBody = (
   k,
   { menu = false, role = 'ADMIN', g = (r) => `<div class="group" data-grid>${r}</div>` } = {},
-) =>
-  k === 'loading'
-    ? `<div role="status" aria-label="Завантаження транзакцій">${SK_HEAD}${g([0, 1, 2, 3, 4].map((i) => txnRow(null, { skeleton: true, i, menu })).join(''))}</div>`
-    : `${HEAD}${g(msgRow(k, { menu, role }))}`
+) => {
+  const wrap = (html) =>
+    `<div class="txnlist" data-list${menu ? ' style="--act:44px"' : ''}>${html}</div>`
+  const sk = (i) => txnRow(null, { skeleton: true, i, menu })
+  return k === 'loading'
+    ? `<div role="status" aria-label="Завантаження транзакцій">${wrap(`${SK_HEAD}${g([0, 1, 2].map(sk).join(''))}${SK_HEAD}${g([3, 4].map(sk).join(''))}`)}</div>`
+    : wrap(`${BLANK_HEAD}${g(msgRow(k, { menu, role }))}`)
+}
 
 /** Phone (375 / 320): the Фінанси tab in a state. */
 export const stateScreen = (k, w = 375, h = 812, role = 'ADMIN') =>
