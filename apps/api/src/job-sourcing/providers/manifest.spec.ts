@@ -135,6 +135,8 @@ const ENTRY_IDS = [
   'fourdayweek.api.engineering',
   'germantechjobs.api.jobs',
   'jobtech.api.data-it',
+  'web3career.api.jobs',
+  'findwork.api.developer-remote',
 ]
 
 const trees: string[] = []
@@ -208,7 +210,7 @@ function refused(code: ManifestErrorCode, tail: string | RegExp) {
 
 // ---------------------------------------------------------------------------
 
-describe('the 43 types: one explicit disposition each', () => {
+describe('the 45 types: one explicit disposition each', () => {
   const REPORTING = [
     'REMOTEOK_API',
     'REMOTIVE_API',
@@ -251,14 +253,16 @@ describe('the 43 types: one explicit disposition each', () => {
     'FOURDAYWEEK_API',
     'GERMANTECHJOBS_API',
     'JOBTECH_API',
+    'WEB3CAREER_API',
+    'FINDWORK_API',
   ]
 
-  it('lists all 43 types, each exactly once, in the schema order', () => {
+  it('lists all 45 types, each exactly once, in the schema order', () => {
     expect(manifest.types.map((t) => t.type)).toEqual([...jobSourceTypeSchema.options])
-    expect(manifest.types).toHaveLength(43)
+    expect(manifest.types).toHaveLength(45)
   })
 
-  it('41 reporting adapters, DOU on the legacy path, 1 blocked with its owner', () => {
+  it('43 reporting adapters, DOU on the legacy path, 1 blocked with its owner', () => {
     const byKind = (pred: (t: (typeof manifest.types)[number]) => boolean) =>
       manifest.types.filter(pred).map((t) => t.type)
     expect(
@@ -347,9 +351,9 @@ describe('unknown providers', () => {
 })
 
 describe('identity and config', () => {
-  it('the manifest holds these 55 entries, in this order, each id once', () => {
+  it('the manifest holds these 57 entries, in this order, each id once', () => {
     expect(manifest.entries.map((e) => e.id)).toEqual(ENTRY_IDS)
-    expect(new Set(ENTRY_IDS).size).toBe(55)
+    expect(new Set(ENTRY_IDS).size).toBe(57)
   })
 
   it('a duplicate id is refused', () => {
@@ -488,7 +492,7 @@ describe('identity and config', () => {
 describe('hashes are verified against the committed bytes', () => {
   it('every fixture record carries the hash of its own bytes, computed here independently', () => {
     const records = manifest.types.flatMap((t) => t.fixtures)
-    expect(records).toHaveLength(104)
+    expect(records).toHaveLength(106)
     for (const r of records) {
       expect(r.fileSha256, r.path).toBe(sha256(readFileSync(join(FIXTURE_ROOT, r.path))))
       expect(r.provenanceSha256, r.path).toBe(
@@ -1208,6 +1212,7 @@ describe('authentication and attribution agree with what the provenance says', (
       ['JOBICY_API', 'CREDIT_REQUIRED'],
       ['ARBEITNOW_API', 'LINK_BACK_REQUIRED'],
       ['WWR_RSS', 'LINK_BACK_REQUIRED'],
+      ['WEB3CAREER_API', 'LINK_BACK_REQUIRED'],
     ])
   })
 
@@ -1239,7 +1244,7 @@ describe("quota accounts: consistent units, and a limit that is the provider's, 
     return m
   }
 
-  it('four accounts, one per keyed provider, each in one unit', () => {
+  it('six accounts, one per keyed provider, each in one unit', () => {
     expect(
       manifest.types
         .filter((t) => t.quota)
@@ -1249,8 +1254,10 @@ describe("quota accounts: consistent units, and a limit that is the provider's, 
       ['jsearch:rapidapi-main', 'REQUEST', 'MONTH', 200],
       ['theirstack:api-main', 'RECORD', null, null],
       ['reed:api-main', 'REQUEST', null, null],
+      ['web3career:api-main', 'REQUEST', null, null],
+      ['findwork:api-main', 'REQUEST', null, null],
     ])
-    expect(accounts().size).toBe(4)
+    expect(accounts().size).toBe(6)
   })
 
   it("JSearch's three queries share ONE account whose limit is 200, not the 180 their rows add up to", () => {
@@ -1808,7 +1815,7 @@ describe('exact behaviour: constants, markers and boundaries', () => {
       const adapters = new Map(MANIFEST_VALIDATION_ADAPTERS)
       adapters.set('WTTJ_HTML', MANIFEST_VALIDATION_ADAPTERS.get('JOOBLE_API')!)
       adapters.set('DOU_RSS', MANIFEST_VALIDATION_ADAPTERS.get('JOOBLE_API')!)
-      expect(buildManifest({ ...real(), adapters }).types).toHaveLength(43)
+      expect(buildManifest({ ...real(), adapters }).types).toHaveLength(45)
     })
 
     it('the legacy and the blocked types carry exactly their own blockers', () => {

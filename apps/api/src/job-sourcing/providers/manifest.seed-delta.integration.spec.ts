@@ -75,7 +75,14 @@ const byManifestId = async (id: string) =>
     Record<string, unknown> | undefined
 
 /** The types whose rows the delta binds to an owner meter (PR #1372, the A1 default caps). */
-const METERED_TYPES: readonly string[] = ['JOOBLE_API', 'JSEARCH_API', 'THEIRSTACK_API', 'REED_API']
+const METERED_TYPES: readonly string[] = [
+  'JOOBLE_API',
+  'JSEARCH_API',
+  'THEIRSTACK_API',
+  'REED_API',
+  'WEB3CAREER_API',
+  'FINDWORK_API',
+]
 
 const applySeedThenDelta = async (sql = delta()) => {
   await client.query(LEGACY_SEED)
@@ -153,12 +160,12 @@ describe.skipIf(!hasDatabaseUrl())('the manifest forward seed delta, against Pos
         metered: METERED_TYPES.includes(e.type),
       })
     }
-    // The seed inserted 15 rows and none was inserted a second time; the other 40 are new. The 15
+    // The seed inserted 15 rows and none was inserted a second time; the other 42 are new. The 15
     // legacy entries claim all 15 of them.
     const after = (await rowsOf()).length
     expect(legacyEntries()).toHaveLength(15)
     expect(after - before).toBe(15 + newEntries().length)
-    expect(newEntries()).toHaveLength(40)
+    expect(newEntries()).toHaveLength(42)
   })
 
   it('Arbeitnow is a CANDIDATE row with no reason, still disabled (its block was lifted, not its off switch)', async () => {
@@ -249,22 +256,26 @@ describe.skipIf(!hasDatabaseUrl())('the manifest forward seed delta, against Pos
           ]
         }),
       ).toEqual([
+        ['findwork:api-main', 'REQUEST', 'DAY', 50, [0, 0, 0], true, true],
         ['jooble:api-main', 'REQUEST', 'DAY', 50, [0, 0, 0], true, true],
         ['jsearch:rapidapi-main', 'REQUEST', 'MONTH', 150, [0, 0, 0], true, true],
         ['reed:api-main', 'REQUEST', 'DAY', 50, [0, 0, 0], true, true],
         ['theirstack:api-main', 'RECORD', 'MONTH', 150, [0, 0, 0], true, true],
+        ['web3career:api-main', 'REQUEST', 'DAY', 50, [0, 0, 0], true, true],
       ])
     })
 
     it('binds each keyed row to its account meter, and no other row', async () => {
       await applySeedThenDelta()
       expect(await bindings()).toEqual([
+        { manifest_id: 'findwork.api.developer-remote', account_key: 'findwork:api-main' },
         { manifest_id: 'jooble.api.senior-developer-remote', account_key: 'jooble:api-main' },
         { manifest_id: 'jsearch.rapidapi.ai-engineer', account_key: 'jsearch:rapidapi-main' },
         { manifest_id: 'jsearch.rapidapi.backend', account_key: 'jsearch:rapidapi-main' },
         { manifest_id: 'jsearch.rapidapi.frontend', account_key: 'jsearch:rapidapi-main' },
         { manifest_id: 'reed.api.senior-developer-remote', account_key: 'reed:api-main' },
         { manifest_id: 'theirstack.api.senior', account_key: 'theirstack:api-main' },
+        { manifest_id: 'web3career.api.jobs', account_key: 'web3career:api-main' },
       ])
       expect(
         await rowsOf(

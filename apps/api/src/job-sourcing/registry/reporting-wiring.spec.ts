@@ -10,6 +10,8 @@ import { createJoobleProvider } from '../providers/sources/jooble.provider'
 import { createReedProvider } from '../providers/sources/reed.provider'
 import { createJSearchProvider } from '../providers/sources/jsearch.provider'
 import { createTheirStackProvider } from '../providers/sources/theirstack.provider'
+import { createWeb3CareerProvider } from '../providers/sources/web3career.provider'
+import { createFindworkProvider } from '../providers/sources/findwork.provider'
 import { readQuotaCredential } from '../quota-credentials'
 import { buildCollectionContext } from '../runtime/collection-context'
 import { ReportingAdapter } from './registered-adapter'
@@ -35,6 +37,8 @@ const ADAPTERS: ReadonlyMap<string, ReportingJobSourceProvider> = new Map(
     createJSearchProvider({ credential: KEY }),
     createReedProvider({ credential: KEY }),
     createTheirStackProvider({ credential: KEY }),
+    createWeb3CareerProvider({ credential: KEY }),
+    createFindworkProvider({ credential: KEY }),
   ].map((p) => [p.type, p as unknown as ReportingJobSourceProvider]),
 )
 
@@ -138,7 +142,7 @@ describe('T6 AC 1: declared hosts and byte caps reach the transport, for every e
     const wired = Object.keys(REPORTING_WIRING).sort()
     expect(reporting.filter((t) => !wired.includes(t))).toEqual([])
     expect(wired.filter((t) => !reporting.includes(t as never))).toEqual([])
-    expect(wired).toHaveLength(41)
+    expect(wired).toHaveLength(43)
   })
 
   it('Arbeitnow is pinned to exactly www.arbeitnow.com', () => {
@@ -170,11 +174,13 @@ describe('T6 AC 1: declared hosts and byte caps reach the transport, for every e
       THEIRSTACK_API: 'api.theirstack.com',
       WORKABLE_ATS: 'apply.workable.com',
       WWR_RSS: 'weworkremotely.com',
+      WEB3CAREER_API: 'web3.career',
+      FINDWORK_API: 'findwork.dev',
     }
     for (const [type, host] of Object.entries(fixed)) {
       const wiring = REPORTING_WIRING[type as keyof typeof REPORTING_WIRING]
       expect(wiring?.allowedHosts, type).toEqual([host])
-      expect(wiring?.adapterVersion, type).toMatch(/^[a-z-]+-\d+$/)
+      expect(wiring?.adapterVersion, type).toMatch(/^[a-z0-9-]+-\d+$/)
     }
     // JustJoin.it: the site and the CDN its sitemaps are read from.
     expect(REPORTING_WIRING.JUSTJOIN_HTML?.allowedHosts).toEqual([
@@ -184,7 +190,7 @@ describe('T6 AC 1: declared hosts and byte caps reach the transport, for every e
     // the three config-dependent ones are functions (covered per entry below)
     for (const type of ['LEVER_ATS', 'PERSONIO_ATS', 'RECRUITEE_ATS'] as const) {
       expect(typeof REPORTING_WIRING[type]?.allowedHosts, type).toBe('function')
-      expect(REPORTING_WIRING[type]?.adapterVersion, type).toMatch(/^[a-z-]+-\d+$/)
+      expect(REPORTING_WIRING[type]?.adapterVersion, type).toMatch(/^[a-z0-9-]+-\d+$/)
     }
   })
 
@@ -197,7 +203,7 @@ describe('T6 AC 1: declared hosts and byte caps reach the transport, for every e
     async (_id, entry) => {
       const { adapter, hosts, seen } = await firstRequestOf(entry)
       expect(adapter.transportWired).toBe(true)
-      expect(adapter.adapterVersion).toMatch(/^[a-z-]+-\d+$/)
+      expect(adapter.adapterVersion).toMatch(/^[a-z0-9-]+-\d+$/)
       expect(hosts.length).toBeGreaterThan(0)
       expect(seen.length).toBeGreaterThan(0)
       for (const s of seen) {
