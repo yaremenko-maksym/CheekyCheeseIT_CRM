@@ -9,7 +9,7 @@ import { cn } from '@/lib/utils'
 const ARM_DISTANCE = 64
 const MAX_PULL = 96
 const DAMPING = 0.5
-const REFRESHING_HOLD = 50
+const HOLD_HEIGHT = 50
 const DONE_VISIBLE_MS = 1000
 
 type Phase = 'idle' | 'pulling' | 'armed' | 'refreshing' | 'done'
@@ -37,15 +37,17 @@ export function PullToRefresh({ onRefresh, children }: PullToRefreshProps) {
   const doneTimer = useRef<number | undefined>(undefined)
   const inert = device !== 'mobile' || dialogOpen || phase === 'refreshing'
 
-  // Stryker disable ArrayDeclaration: the dependency list is constant, so the effect runs once either way
-  useEffect(() => {
-    mounted.current = true
-    return () => {
-      mounted.current = false
-      if (doneTimer.current !== undefined) window.clearTimeout(doneTimer.current)
-    }
-  }, [])
-  // Stryker restore ArrayDeclaration
+  useEffect(
+    () => {
+      mounted.current = true
+      return () => {
+        mounted.current = false
+        if (doneTimer.current !== undefined) window.clearTimeout(doneTimer.current)
+      }
+    },
+    // Stryker disable next-line ArrayDeclaration: the dependency list is constant, so the effect runs once either way
+    [],
+  )
 
   function reset() {
     startY.current = null
@@ -104,7 +106,8 @@ export function PullToRefresh({ onRefresh, children }: PullToRefreshProps) {
           : phase === 'pulling'
             ? t`Потягніть, щоб оновити`
             : ''
-  const indicatorHeight = phase === 'refreshing' ? REFRESHING_HOLD : distance
+  // The indicator stays open through the done label; it collapses when the timer returns to idle.
+  const indicatorHeight = phase === 'refreshing' || phase === 'done' ? HOLD_HEIGHT : distance
 
   return (
     <div

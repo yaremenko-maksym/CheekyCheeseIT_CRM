@@ -409,6 +409,25 @@ describe('PullToRefresh', () => {
     expect(status.getAttribute('data-phase')).toBe('refreshing')
   })
 
+  it('PullToRefresh holds the done label open at 50px, then collapses after one second', async () => {
+    vi.useFakeTimers()
+    const { scroller, status } = renderPtr(vi.fn(() => Promise.resolve()))
+
+    pull(scroller, 200)
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(0)
+    })
+    expect(status.getAttribute('data-phase')).toBe('done')
+    expect(status.style.height).toBe('50px')
+    expect(status.textContent).toBe('Оновлено щойно')
+
+    act(() => {
+      vi.advanceTimersByTime(1000)
+    })
+    expect(status.getAttribute('data-phase')).toBe('idle')
+    expect(status.style.height).toBe('0px')
+  })
+
   it('PullToRefresh shows no icon in the done state', async () => {
     vi.useFakeTimers()
     const { scroller, status } = renderPtr(vi.fn(() => Promise.resolve()))
