@@ -48,7 +48,7 @@ Reconciled against a raw `grep` over the same roots (non-test files):
 
 - A tick means the MANAGER deny (or his self grant) has test evidence. The evidence is named on the row. The class
   shown is still the generator's proposal, unless the row says otherwise.
-- Ticked: 455 of 638. By class: ADMIN only 114, ADMIN only (default-deny) 1, ADMIN or MANAGER-in-scope 336, MANAGER-specific 4.
+- Ticked: 457 of 638. By class: ADMIN only 115, ADMIN only (default-deny) 2, ADMIN or MANAGER-in-scope 336, MANAGER-specific 4.
 - HTTP evidence (PR 2 continuation): `<module>.manager-deny.rbac.integration.spec.ts` boots the compiled `AppModule`
   against a scratch database with an ONBOARDED MANAGER and calls every handler of the module's controllers over
   HTTP. A 403 counts only when it is the handler's own (an `ONBOARDING_REQUIRED` body fails the sweep). A row read
@@ -57,7 +57,7 @@ Reconciled against a raw `grep` over the same roots (non-test files):
   classification only, with no test named (auth `me`, the six notifications handlers, onboarding `status`,
   `getPending`, `getMe`, the five recording-media handlers, the two telemetry handlers). They are unticked and
   marked `classified, test pending` until a test names them.
-- Unticked: 183. These rows are justified by reading only, or not yet reviewed. They get a test or a re-class in a
+- Unticked: 181. These rows are justified by reading only, or not yet reviewed. They get a test or a re-class in a
   follow-up.
 - The six `meeting-recorder.controller.ts` rows read `no-roles`, but `MeetingRecorderAdminController` carries a
   class-level `@Roles('ADMIN')`. The generator attributed both classes in the file to one.
@@ -76,7 +76,7 @@ Reconciled against a raw `grep` over the same roots (non-test files):
 
 - [x] `impersonate` — @Roles('ADMIN'); admin-cmp — **ADMIN only** — PR 2: MANAGER refused by `RolesGuard` (`manager-deny.roles-sweep.unit.spec.ts`); grant: none
 - [x] `me` — no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope** — PR 2: self endpoint: `GET /api/auth/me` answers about himself only (`notifications.manager-deny.rbac.integration.spec.ts`); grant: PR 3b
-- [ ] `stopImpersonating` — admin-cmp; no-roles (guard no-op: service must check) — **ADMIN only**
+- [x] `stopImpersonating` — admin-cmp; no-roles (guard no-op: service must check) — **ADMIN only** — PR 2: MANAGER session with no impersonation: 400 `IMPERSONATION_NOT_ACTIVE`, no ADMIN session issued (`notifications.manager-deny.rbac.integration.spec.ts`); grant: none
 
 #### `apps/api/src/auth/onboarding.guard.ts`
 
@@ -84,7 +84,7 @@ Reconciled against a raw `grep` over the same roots (non-test files):
 
 #### `apps/api/src/common/guards/roles.guard.ts`
 
-- [ ] `canActivate` — role-branch — **ADMIN only (default-deny)**
+- [x] `canActivate` — role-branch — **ADMIN only (default-deny)** — PR 2: every `@Roles` route without MANAGER answers the onboarded MANAGER 403 over HTTP (all `*.manager-deny.rbac.integration.spec.ts` sweeps); grant: none
 
 #### `apps/api/src/common/hr-access.service.ts`
 

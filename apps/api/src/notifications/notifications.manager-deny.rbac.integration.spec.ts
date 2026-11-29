@@ -131,5 +131,12 @@ describe.skipIf(!hasDatabaseUrl())(
       expect(events.status).toBeLessThan(500)
       expect(JSON.stringify(events.body ?? '')).not.toContain(SENIOR_ID)
     })
+
+    it('stop-impersonating: a MANAGER session with no impersonation gets no ADMIN session', async () => {
+      const res = await app.call(app.manager, 'POST', '/api/auth/stop-impersonating')
+      expect(res.status).toBe(400)
+      expect(JSON.stringify(res.body)).toContain('IMPERSONATION_NOT_ACTIVE')
+      expect(JSON.stringify(res.body)).not.toContain(app.admin.id)
+    })
   },
 )
