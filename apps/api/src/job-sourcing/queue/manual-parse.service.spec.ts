@@ -273,6 +273,19 @@ describe('ManualParseService — Jev picks the fields first, hosted only as the 
     expect(h.extract).toHaveBeenCalledTimes(1)
   })
 
+  it('R1: a pasted 5000-char paragraph comes back whole, though Jev read it cut', async () => {
+    const para = 'You will build product features in React. '.repeat(120).trim()
+    expect(para.length).toBeGreaterThan(5000)
+    const h = harness({ decide: picking })
+    expect(await h.service.parse(HR, `Senior React Developer\nAcme Corp\n${para}`)).toEqual({
+      isVacancy: true,
+      title: 'Senior React Developer',
+      companyName: 'Acme Corp',
+      descriptionMd: para,
+    })
+    expect(h.extract).not.toHaveBeenCalled()
+  })
+
   it('AC4: Jev unavailable (the pick fails) -> /extract called once', async () => {
     const h = harness({
       decide: async (req) =>

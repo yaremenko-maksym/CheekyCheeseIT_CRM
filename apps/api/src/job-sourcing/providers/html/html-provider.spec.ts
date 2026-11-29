@@ -2686,8 +2686,13 @@ describe('Stage C asks Jev first; the hosted structurer only gets what Jev left'
     ({ id, kind: 'choice', value, confidence: 0.9, probabilities }) as const
   /** Remote yes, full time, location block 0, every block a description. */
   const answers = (q: Q): DecisionAnswer =>
-    q.id === 'remote'
-      ? { id: q.id, kind: 'noul', value: true, probability: 0.9 }
+    q.id === 'remote' || q.id === 'onsite'
+      ? {
+          id: q.id,
+          kind: 'noul',
+          value: q.id === 'remote',
+          probability: q.id === 'remote' ? 0.9 : 0.1,
+        }
       : q.id === 'employmentType'
         ? choice(q.id, 'FULL_TIME')
         : q.id === 'location'
@@ -2710,7 +2715,10 @@ describe('Stage C asks Jev first; the hosted structurer only gets what Jev left'
     }).p.collectHtml(config(), w.ctx)
     expect(s.calls).toEqual([])
     expect(calls).toHaveLength(1)
-    expect(calls[0]!.questions.map((q) => [q.id, q.kind])).toEqual([['remote', 'noul']])
+    expect(calls[0]!.questions.map((q) => [q.id, q.kind])).toEqual([
+      ['remote', 'noul'],
+      ['onsite', 'noul'],
+    ])
     expect(r.enrichments.find((e) => e.id === 'a')).toMatchObject({
       fields: { ...allButRemote, remote: true },
       methods: { remote: 'MODEL', description: 'DETAIL_HTML' },
@@ -2813,5 +2821,99 @@ describe('Stage C asks Jev first; the hosted structurer only gets what Jev left'
     const w = world({ routes: twoItems(), robots: () => ({ ...allowed(), aiInput: 'no' }) })
     await provider(w, { model: { structurer: s, policy, decision } }).p.collectHtml(config(), w.ctx)
     expect(calls).toEqual([])
+  })
+
+  /** Jev answering `answers`, except an empty pick for a and an outage for any request about b. */
+  const bDown = (bCode: 'NOT_CONFIGURED' | 'INVALID_OUTPUT') => {
+    const calls: DecisionRequest[] = []
+    const decision: DecisionPort = {
+      decide: async (req) => {
+        calls.push(req)
+        if (JSON.stringify(req.state).includes('Berlin')) return { ok: false, code: bCode }
+        return {
+          ok: true,
+          answers: req.questions.map((q) =>
+            /^b\d+$/.test(q.id) ? choice(q.id, 'other', { other: 1, description: 0 }) : answers(q),
+          ),
+        }
+      },
+    }
+    return { decision, calls }
+  }
+  const hostedForA = () =>
+    fakeStructurer({
+      kind: 'EXTRACTED',
+      extractionVersion: 'p1',
+      perRecordIssues: [],
+      records: [modelRecord('a', { description: 'hosted desc' })],
+    })
+  // a misses only a description (Jev's pick is empty); b's page names Berlin
+  const aAndB = () =>
+    twoItems({ location: 'L', employmentType: 'FT', remote: true }, { location: 'Berlin' })
+
+  it('R3: hosted finishes its share but Jev owes b -> PARTIAL, b remaining', async () => {
+    const s = hostedForA()
+    const { decision } = bDown('NOT_CONFIGURED')
+    const w = world({ routes: aAndB() })
+    const r = await provider(w, { model: { structurer: s, policy, decision } }).p.collectHtml(
+      config(),
+      w.ctx,
+    )
+    expect(s.calls.map((c) => c.records.map((x) => x.id))).toEqual([['a']])
+    expect(r.model).toMatchObject({
+      status: 'PARTIAL',
+      reason: 'JEV_UNAVAILABLE',
+      remainingIds: ['b'],
+    })
+  })
+
+  it('R2: a per-record INVALID_OUTPUT is not an outage -> b goes to hosted too, nothing owed', async () => {
+    const s = fakeStructurer({
+      kind: 'EXTRACTED',
+      extractionVersion: 'p1',
+      perRecordIssues: [],
+      records: [
+        modelRecord('a', { description: 'hosted desc' }),
+        modelRecord('b', { description: 'hosted b' }),
+      ],
+    })
+    const { decision, calls } = bDown('INVALID_OUTPUT')
+    const w = world({ routes: aAndB() })
+    const r = await provider(w, { model: { structurer: s, policy, decision } }).p.collectHtml(
+      config(),
+      w.ctx,
+    )
+    // b was asked (its pick too, after the field request failed) and handed to hosted, not owed
+    expect(calls.filter((c) => JSON.stringify(c.state).includes('Berlin')).length).toBeGreaterThan(
+      1,
+    )
+    expect(s.calls.map((c) => c.records.map((x) => x.id))).toEqual([['a', 'b']])
+    expect(r.model).toMatchObject({ status: 'COMPLETE', remainingIds: [] })
+  })
+
+  it('R4: an HTML body reaches Jev as visible text (no markup, no <head>)', async () => {
+    const html =
+      '<!doctype html><html><head><title>Acme careers</title><script>var city="Lviv"</script></head>' +
+      '<body><nav>Home</nav><h1>Engineer</h1><p>Kyiv, Ukraine</p></body></html>'
+    const s = fakeStructurer(new Error('must not be called'))
+    // block 0 "Home", 1 "# Engineer", 2 "Kyiv, Ukraine"
+    const { decision, calls } = jev((q) => (q.id === 'location' ? choice(q.id, 'b2') : answers(q)))
+    const w = world({
+      routes: { [page1]: { bodyText: listing([item('a')]) }, [detailUrl('a')]: { bodyText: html } },
+    })
+    const strategy: HtmlDiscoveryStrategy = {
+      ...jsonStrategy,
+      parseDetail: () => ({ description: 'D', employmentType: 'FT', remote: true }),
+    }
+    const r = await provider(w, {
+      strategy,
+      model: { structurer: s, policy, decision },
+    }).p.collectHtml(config(), w.ctx)
+    const sent = JSON.stringify(calls)
+    expect(sent).toContain('Kyiv, Ukraine')
+    for (const leak of ['<p>', '</h1>', 'Acme careers', 'Lviv', 'doctype']) {
+      expect(sent).not.toContain(leak)
+    }
+    expect(r.enrichments.find((e) => e.id === 'a')?.fields.location).toBe('Kyiv, Ukraine')
   })
 })

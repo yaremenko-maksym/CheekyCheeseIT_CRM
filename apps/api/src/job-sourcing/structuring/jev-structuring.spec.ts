@@ -1,7 +1,8 @@
 /** Jev-first HTML structuring: which fields Jev is asked, and what its answers fill. */
 import type { DecisionAnswer, DecisionPort, DecisionRequest } from '@crm/inference'
+import { BLOCK_TEXT_MAX, BLOCKS_MAX } from '@crm/shared'
 import { describe, expect, it } from 'vitest'
-import { jevFill, textBlocks } from './jev-structuring'
+import { assembleFull, jevBlockBody, jevFill, textBlocks } from './jev-structuring'
 
 const PAGE = [
   'Senior Backend Engineer',
@@ -34,6 +35,7 @@ const choice = (id: string, value: string, probabilities: Record<string, number>
 /** The bookmarklet pick: blocks 3-4 are the description, the rest `other`. */
 const pickAnswer = (q: DecisionRequest['questions'][number]): DecisionAnswer | null => {
   if (q.id === 'remote') return { id: 'remote', kind: 'noul', value: true, probability: 0.8 }
+  if (q.id === 'onsite') return { id: 'onsite', kind: 'noul', value: false, probability: 0.1 }
   if (q.id === 'employmentType') return choice(q.id, 'FULL_TIME')
   if (q.id === 'location') return choice(q.id, 'b2')
   const i = Number(q.id.slice(1))
@@ -55,25 +57,46 @@ describe('textBlocks', () => {
 })
 
 describe('jevFill', () => {
-  it('AC1: only remote missing -> exactly one noul question, remote filled', async () => {
+  it('AC1: only remote missing -> one request (remote + on-site nouls), remote filled', async () => {
     const { decision, calls } = port(pickAnswer)
     const r = await jevFill(decision, PAGE, ['remote'])
     expect(r).toEqual({ kind: 'ANSWERED', values: { remote: true }, unresolved: [] })
     expect(calls).toHaveLength(1)
-    expect(calls[0]!.questions).toEqual([expect.objectContaining({ id: 'remote', kind: 'noul' })])
+    expect(calls[0]!.questions.map((q) => [q.id, q.kind])).toEqual([
+      ['remote', 'noul'],
+      ['onsite', 'noul'],
+    ])
   })
 
-  it('remote below 0.5 resolves to false', async () => {
-    const { decision } = port(() => ({
-      id: 'remote',
-      kind: 'noul',
-      value: false,
-      probability: 0.2,
-    }))
-    expect(await jevFill(decision, PAGE, ['remote'])).toEqual({
-      kind: 'ANSWERED',
-      values: { remote: false },
-      unresolved: [],
+  describe('R5: remote is false only when on-site presence is required', () => {
+    const nouls = (remote: number, onsite: number) =>
+      port((q) => ({
+        id: q.id,
+        kind: 'noul',
+        value: (q.id === 'remote' ? remote : onsite) >= 0.5,
+        probability: q.id === 'remote' ? remote : onsite,
+      })).decision
+    it.each([
+      ['fully remote', 0.9, 0.1, { remote: true }],
+      ['remote at exactly 0.5', 0.5, 0.9, { remote: true }],
+      ['on-site required', 0.2, 0.8, { remote: false }],
+      ['on-site at exactly 0.5', 0.2, 0.5, { remote: false }],
+      // the page says nothing either way: absent, and not sent to the hosted route for it
+      ['silent page', 0.2, 0.2, {}],
+    ])('%s', async (_name, remote, onsite, values) => {
+      expect(await jevFill(nouls(remote, onsite), PAGE, ['remote'])).toEqual({
+        kind: 'ANSWERED',
+        values,
+        unresolved: [],
+      })
+    })
+    it('a missing on-site answer leaves remote unresolved', async () => {
+      const { decision } = port((q) => (q.id === 'remote' ? pickAnswer(q) : null))
+      expect(await jevFill(decision, PAGE, ['remote'])).toEqual({
+        kind: 'ANSWERED',
+        values: {},
+        unresolved: ['remote'],
+      })
     })
   })
 
@@ -194,6 +217,92 @@ describe('jevFill', () => {
       kind: 'ANSWERED',
       values: { remote: true },
       unresolved: ['description'],
+    })
+  })
+})
+
+describe('R1: the answer copies the full lines, not the cut blocks Jev read', () => {
+  const pick = (from: number, to: number) => ({
+    title: 0,
+    company: null,
+    description: [{ from, to }],
+  })
+  const lines = Array.from({ length: 700 }, (_, i) => `line ${i}`)
+
+  it('a 5000-char single line comes back whole (Jev saw it cut at the block cap)', () => {
+    const para = 'Own the ledger service end to end. '.repeat(150).trim()
+    expect(para.length).toBeGreaterThan(5000)
+    const page = jevBlockBody(`Senior Engineer\n${para}`)!
+    expect(page.body.blocks[1]!.t).toHaveLength(BLOCK_TEXT_MAX)
+    expect(assembleFull(page, pick(1, 1))).toEqual({ title: 'Senior Engineer', description: para })
+  })
+
+  it('a 700-line text: a range reaching the last block shown gets the dropped tail', () => {
+    const page = jevBlockBody(lines.join('\n'))!
+    expect(page.body.blocks).toHaveLength(BLOCKS_MAX)
+    expect(assembleFull(page, pick(1, BLOCKS_MAX - 1)).description).toBe(
+      lines.slice(1).join('\n\n'),
+    )
+  })
+
+  it('a range ending before the last block shown gets no tail', () => {
+    const page = jevBlockBody(lines.join('\n'))!
+    expect(assembleFull(page, pick(1, 2)).description).toBe('line 1\n\nline 2')
+  })
+})
+
+describe('R2: only a provider-level failure is an outage', () => {
+  const failing =
+    (code: string, when: (req: DecisionRequest) => boolean): DecisionPort['decide'] =>
+    (req) =>
+      Promise.resolve(
+        when(req)
+          ? { ok: false, code: code as 'INVALID_OUTPUT' }
+          : { ok: true, answers: req.questions.map((q) => pickAnswer(q)!) },
+      )
+  const isFieldRequest = (req: DecisionRequest) => req.questions[0]?.id === 'remote'
+  const isPick = (req: DecisionRequest) => req.questions[0]?.id === 'b0'
+
+  it('INVALID_OUTPUT on the field request leaves those fields unresolved; the pick still runs', async () => {
+    const r = await jevFill(
+      { decide: failing('INVALID_OUTPUT', isFieldRequest) },
+      PAGE,
+      ['remote', 'employmentType', 'description'],
+      () => 0,
+    )
+    expect(r).toEqual({
+      kind: 'ANSWERED',
+      values: {
+        description:
+          'We build payment rails for small shops across Europe.\n\nYou will own the ledger service and its Postgres schema.',
+      },
+      unresolved: ['remote', 'employmentType'],
+    })
+  })
+
+  it('INVALID_OUTPUT on the block pick leaves only the description unresolved', async () => {
+    const r = await jevFill(
+      { decide: failing('INVALID_OUTPUT', isPick) },
+      PAGE,
+      ['remote', 'description'],
+      () => 0,
+    )
+    expect(r).toEqual({ kind: 'ANSWERED', values: { remote: true }, unresolved: ['description'] })
+  })
+
+  it.each(['RATE_LIMITED', 'TIMEOUT', 'PROVIDER_ERROR', 'NOT_CONFIGURED', 'LIMITS_EXHAUSTED'])(
+    '%s on the block pick is UNAVAILABLE',
+    async (code) => {
+      const r = await jevFill({ decide: failing(code, isPick) }, PAGE, ['description'], () => 0)
+      expect(r).toEqual({ kind: 'UNAVAILABLE', cause: code })
+    },
+  )
+
+  it('a thrown port is UNAVAILABLE', async () => {
+    const decide = () => Promise.reject(new TypeError('socket'))
+    expect(await jevFill({ decide }, PAGE, ['remote'], () => 0)).toEqual({
+      kind: 'UNAVAILABLE',
+      cause: 'TypeError',
     })
   })
 })
