@@ -1,12 +1,8 @@
 import 'reflect-metadata'
-import { execFileSync } from 'node:child_process'
-import { createRequire } from 'node:module'
-import { existsSync, readdirSync, statSync } from 'node:fs'
-import { join } from 'node:path'
 import { Module } from '@nestjs/common'
 import { Test } from '@nestjs/testing'
 import { beforeAll, describe, expect, it } from 'vitest'
-import { withBuildLock } from './test/build-lock'
+import { ensureCompiledApi, requireCompiled } from './test/__test-helpers__/compiled-api'
 
 /**
  * Backlog #42 — "нет теста, поднимающего приложение целиком".
@@ -249,58 +245,6 @@ import { withBuildLock } from './test/build-lock'
  * ORDINARY run, not an opt-in one.
  */
 
-const API_ROOT = join(__dirname, '..')
-const req = createRequire(join(API_ROOT, 'package.json'))
-const CACHE_DIR = join(API_ROOT, '.build-cache', 'dist')
-const LOCK_DIR = join(API_ROOT, '.build-cache', '.lock')
-const MARKER = join(CACHE_DIR, 'app.module.js')
-
-/** Every file this compile's OUTPUT depends on — walked fresh each run. */
-function inputFiles(): string[] {
-  const files: string[] = []
-  const walk = (dir: string) => {
-    for (const entry of readdirSync(dir, { withFileTypes: true })) {
-      const full = join(dir, entry.name)
-      if (entry.isDirectory()) walk(full)
-      else files.push(full)
-    }
-  }
-  walk(join(API_ROOT, 'src'))
-  files.push(
-    join(API_ROOT, 'tsconfig.json'),
-    join(API_ROOT, 'tsconfig.build.json'),
-    join(API_ROOT, '..', '..', 'tsconfig.base.json'),
-  )
-  return files
-}
-
-/**
- * Strictly newer than EVERY input, not just one — a single stale/missing
- * input is enough to force a rebuild (see file doc, "WHERE IT BUILDS TO").
- */
-function isCacheFresh(): boolean {
-  if (!existsSync(MARKER)) return false
-  const cacheMtime = statSync(MARKER).mtimeMs
-  return inputFiles().every((f) => statSync(f).mtimeMs < cacheMtime)
-}
-
-function buildContainerTestDist(): void {
-  try {
-    execFileSync('pnpm', ['exec', 'tsc', '-p', 'tsconfig.build.json', '--outDir', CACHE_DIR], {
-      cwd: API_ROOT,
-      stdio: 'pipe',
-    })
-  } catch (err) {
-    const e = err as { stdout?: Buffer; stderr?: Buffer }
-    console.error(
-      '[app.module.container.spec] `tsc -p tsconfig.build.json` failed:\n',
-      e.stdout?.toString(),
-      e.stderr?.toString(),
-    )
-    throw err
-  }
-}
-
 describe('AppModule — the real DI container resolves (backlog #42, #504 regression class)', () => {
   let AppModule: new (...args: unknown[]) => object
   let AdminSummaryService: new (...args: unknown[]) => object
@@ -324,28 +268,20 @@ describe('AppModule — the real DI container resolves (backlog #42, #504 regres
     process.env['JWT_SECRET'] ||= 'x'.repeat(40)
     process.env['SESSION_SECRET'] ||= 'x'.repeat(40)
 
-    await withBuildLock(
-      () => {
-        // Re-check freshness UNDER the lock: another process may have just
-        // finished building while this one was waiting, in which case there
-        // is nothing left to do (see file doc, "WHERE IT BUILDS TO").
-        if (!isCacheFresh()) buildContainerTestDist()
-      },
-      { lockDir: LOCK_DIR },
-    )
-    ;({ AppModule } = req(join(CACHE_DIR, 'app.module.js'))) as { AppModule: typeof AppModule }
-    ;({ AdminSummaryService } = req(join(CACHE_DIR, 'admin/admin-summary.service.js'))) as {
+    await ensureCompiledApi()
+    ;({ AppModule } = requireCompiled<{ AppModule: typeof AppModule }>('app.module'))
+    ;({ AdminSummaryService } = requireCompiled<{
       AdminSummaryService: typeof AdminSummaryService
-    }
-    ;({ AdminController } = req(join(CACHE_DIR, 'admin/admin.controller.js'))) as {
-      AdminController: typeof AdminController
-    }
-    ;({ UsersService } = req(join(CACHE_DIR, 'users/users.service.js'))) as {
-      UsersService: typeof UsersService
-    }
-    ;({ TransactionsService } = req(join(CACHE_DIR, 'finance/transactions.service.js'))) as {
+    }>('admin/admin-summary.service'))
+    ;({ AdminController } = requireCompiled<{ AdminController: typeof AdminController }>(
+      'admin/admin.controller',
+    ))
+    ;({ UsersService } = requireCompiled<{ UsersService: typeof UsersService }>(
+      'users/users.service',
+    ))
+    ;({ TransactionsService } = requireCompiled<{
       TransactionsService: typeof TransactionsService
-    }
+    }>('finance/transactions.service'))
     // Comfortably above withBuildLock's own DEFAULT_DEADLINE_MS (4 min,
     // MED-4) plus a real build (~5-8s) plus margin — otherwise vitest's own
     // hook timeout would fire first with a generic "hook timed out" message,
