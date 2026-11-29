@@ -423,11 +423,12 @@ describe.skipIf(!hasDatabaseUrl())(
      *
      * A removed role is the easiest thing in this file to put back by accident: a
      * widened `@Roles` set in a refactor, a copied decorator, a merge that takes
-     * the wrong side. So both layers are pinned per endpoint, and the two
-     * assertions are deliberately different — the HTTP rows require the GUARD's
-     * api-error code, the service rows require the SERVICE's own sentence. Neither
-     * can cover for the other's absence, which is the MED-1 lesson above applied
-     * to a role rather than to a route.
+     * the wrong side. So both layers are pinned per endpoint. Since review round 2
+     * both refuse with the same coded `FORBIDDEN_INSUFFICIENT_ROLE` 403, so the CALL
+     * PATH tells them apart, not the text: the HTTP rows go through the guard, the
+     * service rows call the service directly, where no guard runs. Neither can
+     * cover for the other's absence, which is the MED-1 lesson above applied to a
+     * role rather than to a route.
      */
     describe('task-sources-07c: SENIOR is refused on all six HR/ADMIN queue endpoints', () => {
       // Review round 2: the service gate throws the coded FORBIDDEN_INSUFFICIENT_ROLE 403.

@@ -76,9 +76,21 @@ Reconciled against a raw `grep` over the same roots (non-test files):
   a throw, an empty result or a pre-gate), data role 103 (the literal tests a target or row role, not the caller's),
   definition 37 (a role set, enum or type), web 41 (the row's route deny or MANAGER render test is the deny), fixed in
   review round 1: 9 rows, 5 fixes (the teams `findAll` / `assertAccess` tails added earlier in this round count as deny tail). The fixes turn a fall-through into an allow-list: `findBySenior` (403),
-  the job-sourcing first gate (ADMIN / HR), `addTeamMember` target roles (`TEAM_ROLE_CANNOT_BE_MEMBER`), the team
-  roster mapper (SENIOR / HR / DROP), the `createUser` actor (ADMIN / HR). Each has an exhaustive `Record<Role, …>`
+  the job-sourcing first gate (ADMIN / HR), `addTeamMember` target roles (`TEAM_ROLE_CANNOT_BE_MEMBER`; review round 2, owner decision 2026-11-29: MANAGER is a
+  valid target, ADMIN-only, `TEAM_ADD_MANAGER_ADMIN_ONLY`), the team
+  roster mapper (SENIOR / HR / DROP; round 2 adds MANAGER, contacts masked for a JUNIOR viewer), the `createUser` actor (ADMIN / HR). Each has an exhaustive `Record<Role, …>`
   test plus a case for a role the code does not name.
+- Review round 2 (owner decision 2026-11-29, SPEC-H-5): ADMIN may add a MANAGER as a team member and the roster shows
+  him; only ADMIN may (`teams/team-membership.util.ts:addTeamMember`, `TEAM_ADD_MANAGER_ADMIN_ONLY` 403). His row grants
+  nothing: `common/hr-access.service.ts:TEAMMATE_ROLES` (every role but MANAGER) filters `getActiveTeamPeers`,
+  `hrSharesActiveTeamWith`, the team-members preview and the team-join notifications. Every other `team_members`
+  consumer was read and is allow-listed by role already: `getHrScope` (SENIOR / DROP), `isHrInTargetTeam`
+  (SENIOR / DROP / HR), interview `getAccessibleSeniorIds` (SENIOR), project-scoped read and `buildEffectiveTeam` (HR),
+  the projects drop team (SENIOR actor), `finance/active-teams.util` (own teams in SENIOR flows), resume
+  `templateForNewResume` (a template name from `senior_resumes`, which a MANAGER has none of), the pending queue
+  (senior ids). Deny spec: `teams/team-manager-member.rbac.integration.spec.ts` (red before the filter: HR and SENIOR
+  teammates listed and downloaded the MANAGER's SCAN / RESUME). Not changed: an HR of the team may still remove a
+  MANAGER member (`removeTeamMember`).
 - The six `meeting-recorder.controller.ts` rows read `no-roles`, but `MeetingRecorderAdminController` carries a
   class-level `@Roles('ADMIN')`. The generator attributed both classes in the file to one.
 
@@ -329,8 +341,8 @@ Reconciled against a raw `grep` over the same roots (non-test files):
 
 #### `apps/api/src/finance/project-finance-settings.service.ts`
 
-- [x] `currentUser` — admin-cmp — **ADMIN or MANAGER-in-scope** — PR 2: reached only by handlers the finance sweep shows refusing MANAGER (`finance.manager-deny.rbac.integration.spec.ts`); grant: PR 5a
-- [x] `getProjectFinanceSettings` — admin-cmp — **ADMIN or MANAGER-in-scope** — PR 2: reached only by handlers the finance sweep shows refusing MANAGER (`finance.manager-deny.rbac.integration.spec.ts`); grant: PR 5a
+- [x] `currentUser` — admin-cmp — **ADMIN or MANAGER-in-scope** — PR 2: reached only by handlers the finance sweep shows refusing MANAGER (`finance.manager-deny.rbac.integration.spec.ts`); the project finance-settings read behind the `get` / `upsert` handlers, so it follows them: plan PR 3 (design §5, AC 4) grants the MANAGER his project's share / salary settings, PR 5a only stores the manager share (review round 2, SPEC-M-2); grant: PR 3
+- [x] `getProjectFinanceSettings` — admin-cmp — **ADMIN or MANAGER-in-scope** — PR 2: reached only by handlers the finance sweep shows refusing MANAGER (`finance.manager-deny.rbac.integration.spec.ts`); the project finance-settings read behind the `get` / `upsert` handlers, so it follows them: plan PR 3 (design §5, AC 4) grants the MANAGER his project's share / salary settings, PR 5a only stores the manager share (review round 2, SPEC-M-2); grant: PR 3
 
 #### `apps/api/src/finance/salary-payment.service.ts`
 
@@ -486,7 +498,7 @@ Reconciled against a raw `grep` over the same roots (non-test files):
 
 #### `apps/api/src/invoices/invoice-creation.service.ts`
 
-- [x] `earliestLinkedIncome` — admin-cmp — **ADMIN or MANAGER-in-scope** — PR 2: a MANAGER counterparty gets no contract number (the linked-income lookup is skipped) (`apps/api/src/finance/invoice-creation.service.spec.ts` "a MANAGER counterparty has no contract number"); grant: PR 3b
+- [x] `earliestLinkedIncome` — admin-cmp — **ADMIN or MANAGER-in-scope** — PR 2: a MANAGER counterparty gets no contract number (the linked-income lookup is skipped) (`apps/api/src/invoices/invoice-creation.service.spec.ts` "a MANAGER counterparty has no contract number"); grant: PR 3b
 
 #### `apps/api/src/invoices/invoice-query.service.ts`
 
@@ -547,7 +559,7 @@ Reconciled against a raw `grep` over the same roots (non-test files):
 
 - [x] `assertCanManageGlobal` — admin-cmp — **ADMIN only** — PR 2: MANAGER is refused the global exclusion list with the ADMIN/HR 403 (`apps/api/src/job-sourcing/job-sourcing-rbac.integration.spec.ts` "MANAGER: no public method serves him"); grant: none
 - [x] `assertCanManageSources` — admin-cmp — **ADMIN only** — PR 2: same test: MANAGER is refused source management with the service refusal 403 (`job-sourcing-rbac.integration.spec.ts`); grant: none
-- [x] `assertNotSenior` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER is not a senior, so `assertNotSenior` lets him on; every later check refuses him (403 or the uniform 404) (`job-sourcing-rbac.integration.spec.ts` MANAGER per-method test); tail: fixed in review round 1: `job-sourcing/job-sourcing.service.ts:assertNotSenior`, allow-list ADMIN/HR (job-sourcing.roles.unit.spec.ts); grant: PR 3b
+- [x] `assertSourcingRole` (was `assertNotSenior`, renamed in review round 2) — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: the first gate of every public method lets only ADMIN and HR on; MANAGER and SENIOR get the coded `FORBIDDEN_INSUFFICIENT_ROLE` 403 (`job-sourcing-rbac.integration.spec.ts` MANAGER per-method test); tail: fixed in review round 1: `job-sourcing/job-sourcing.service.ts:assertSourcingRole`, allow-list ADMIN/HR (job-sourcing.roles.unit.spec.ts); grant: PR 3b
 - [x] `findEligibleSeniorIds` — db-role — **ADMIN or MANAGER-in-scope** — PR 2: an active MANAGER team member is no eligible senior; the SENIOR beside him is (`apps/api/src/job-sourcing/job-sourcing-rbac.integration.spec.ts` "MANAGER: an active team member is no eligible senior", via `findSeniorsForTesting`); tail: data role: `job-sourcing/job-sourcing.service.ts:findEligibleSeniorIds` tests a target or row role, not the caller's; grant: PR 3b
 - [x] `notFound` — admin-cmp; role-branch — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER falls to the uniform `JOB_OPPORTUNITY_NOT_FOUND` 404 on an opportunity a live SENIOR matches; ADMIN opens it (`apps/api/src/job-sourcing/runtime/roster-roles.integration.spec.ts` "MANAGER: openOpportunity ... is the uniform 404"); tail: deny tail: `job-sourcing/job-sourcing.service.ts:notFound`, assertOpportunityVisible ends in throw notFound(); grant: PR 3b
 - [x] `user` — admin-cmp; db-role; role-branch — **ADMIN or MANAGER-in-scope** — PR 2: same test: the live-senior join (`u.role = 'SENIOR'`) and the ADMIN/HR branches leave MANAGER with the 404 (`roster-roles.integration.spec.ts`); tail: deny tail: `job-sourcing/job-sourcing.service.ts:user`, assertCanAccessSenior ends in throw; grant: PR 3b
@@ -798,7 +810,7 @@ Reconciled against a raw `grep` over the same roots (non-test files):
 
 #### `apps/api/src/teams/team-notifications.util.ts`
 
-- [x] `title` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: reached only through projects / teams handlers the sweep shows refusing MANAGER, and the users handlers that refuse him (user creation / archive) (`projects.manager-deny.rbac.integration.spec.ts`, `users.manager-deny.rbac.integration.spec.ts`); tail: data role: `teams/team-notifications.util.ts:title`, member role of recipients; MANAGER cannot become a member (addTeamMember allow-list); grant: PR 3
+- [x] `title` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: reached only through projects / teams handlers the sweep shows refusing MANAGER, and the users handlers that refuse him (user creation / archive) (`projects.manager-deny.rbac.integration.spec.ts`, `users.manager-deny.rbac.integration.spec.ts`); tail: data role: `teams/team-notifications.util.ts:title`, member role of recipients; a MANAGER member is skipped as a recipient (`TEAMMATE_ROLES`, team-notifications.util.spec.ts "an existing MANAGER member is not told who joined"); grant: PR 3
 
 #### `apps/api/src/teams/teams.controller.ts`
 
@@ -884,11 +896,11 @@ Reconciled against a raw `grep` over the same roots (non-test files):
 
 #### `apps/api/src/users/team-members-preview.service.ts`
 
-- [x] `eq` — db-role — **ADMIN or MANAGER-in-scope** — PR 2: reached only by users handlers the sweep shows refusing MANAGER (`users.manager-deny.rbac.integration.spec.ts`); tail: deny tail: `users/team-members-preview.service.ts:eq`, only caller users.controller getUserTeam throws unless getViewPermissions gives the team tab (MANAGER never gets it); a MANAGER target matches no branch: empty seniorIds; grant: PR 3
-- [x] `isNull` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: reached only by users handlers the sweep shows refusing MANAGER (`users.manager-deny.rbac.integration.spec.ts`); tail: deny tail: `users/team-members-preview.service.ts:isNull`, only caller users.controller getUserTeam throws unless getViewPermissions gives the team tab (MANAGER never gets it); a MANAGER target matches no branch: empty seniorIds; grant: PR 3
-- [x] `ne` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: reached only by users handlers the sweep shows refusing MANAGER (`users.manager-deny.rbac.integration.spec.ts`); tail: deny tail: `users/team-members-preview.service.ts:ne`, only caller users.controller getUserTeam throws unless getViewPermissions gives the team tab (MANAGER never gets it); a MANAGER target matches no branch: empty seniorIds; grant: PR 3
-- [x] `rows` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: reached only by users handlers the sweep shows refusing MANAGER (`users.manager-deny.rbac.integration.spec.ts`); tail: deny tail: `users/team-members-preview.service.ts:rows`, only caller users.controller getUserTeam throws unless getViewPermissions gives the team tab (MANAGER never gets it); a MANAGER target matches no branch: empty seniorIds; grant: PR 3
-- [x] `seniorIds` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: reached only by users handlers the sweep shows refusing MANAGER (`users.manager-deny.rbac.integration.spec.ts`); tail: deny tail: `users/team-members-preview.service.ts:seniorIds`, only caller users.controller getUserTeam throws unless getViewPermissions gives the team tab (MANAGER never gets it); a MANAGER target matches no branch: empty seniorIds; grant: PR 3
+- [x] `eq` — db-role — **ADMIN or MANAGER-in-scope** — PR 2: reached only by users handlers the sweep shows refusing MANAGER (`users.manager-deny.rbac.integration.spec.ts`); tail: deny tail: `users/team-members-preview.service.ts:eq`, only caller users.controller getUserTeam throws unless getViewPermissions gives the team tab (MANAGER never gets it); a MANAGER target matches no branch: empty seniorIds; a MANAGER member row is dropped from the roster (`TEAMMATE_ROLES`, `team-manager-member.rbac.integration.spec.ts`); grant: PR 3
+- [x] `isNull` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: reached only by users handlers the sweep shows refusing MANAGER (`users.manager-deny.rbac.integration.spec.ts`); tail: deny tail: `users/team-members-preview.service.ts:isNull`, only caller users.controller getUserTeam throws unless getViewPermissions gives the team tab (MANAGER never gets it); a MANAGER target matches no branch: empty seniorIds; a MANAGER member row is dropped from the roster (`TEAMMATE_ROLES`, `team-manager-member.rbac.integration.spec.ts`); grant: PR 3
+- [x] `ne` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: reached only by users handlers the sweep shows refusing MANAGER (`users.manager-deny.rbac.integration.spec.ts`); tail: deny tail: `users/team-members-preview.service.ts:ne`, only caller users.controller getUserTeam throws unless getViewPermissions gives the team tab (MANAGER never gets it); a MANAGER target matches no branch: empty seniorIds; a MANAGER member row is dropped from the roster (`TEAMMATE_ROLES`, `team-manager-member.rbac.integration.spec.ts`); grant: PR 3
+- [x] `rows` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: reached only by users handlers the sweep shows refusing MANAGER (`users.manager-deny.rbac.integration.spec.ts`); tail: deny tail: `users/team-members-preview.service.ts:rows`, only caller users.controller getUserTeam throws unless getViewPermissions gives the team tab (MANAGER never gets it); a MANAGER target matches no branch: empty seniorIds; a MANAGER member row is dropped from the roster (`TEAMMATE_ROLES`, `team-manager-member.rbac.integration.spec.ts`); grant: PR 3
+- [x] `seniorIds` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: reached only by users handlers the sweep shows refusing MANAGER (`users.manager-deny.rbac.integration.spec.ts`); tail: deny tail: `users/team-members-preview.service.ts:seniorIds`, only caller users.controller getUserTeam throws unless getViewPermissions gives the team tab (MANAGER never gets it); a MANAGER target matches no branch: empty seniorIds; a MANAGER member row is dropped from the roster (`TEAMMATE_ROLES`, `team-manager-member.rbac.integration.spec.ts`); grant: PR 3
 
 #### `apps/api/src/users/team-reconcile.service.ts`
 
