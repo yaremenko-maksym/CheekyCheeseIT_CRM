@@ -411,6 +411,39 @@ describe('removeTeamMember', () => {
     )
   })
 
+  it('403 TEAM_REMOVE_MANAGER_ADMIN_ONLY when the team HR removes a MANAGER: no write (owner 2026-11-29)', async () => {
+    const m = makeDeps({
+      team: team([
+        { userId: 'hr-1', role: 'HR' },
+        { userId: 'mgr', role: 'MANAGER' },
+      ]),
+    })
+    await expect(removeTeamMember(m.deps, 'T1', 'mgr', hr)).rejects.toMatchObject(
+      refusal(403, 'TEAM_REMOVE_MANAGER_ADMIN_ONLY'),
+    )
+    expect(m.transaction).not.toHaveBeenCalled()
+    expect(m.updates).toEqual([])
+    expect(m.record).not.toHaveBeenCalled()
+  })
+
+  it('ADMIN removes a MANAGER member; the team HR still removes a JUNIOR', async () => {
+    const rows: M[] = [
+      { userId: 'hr-1', role: 'HR' },
+      { userId: 'mgr', role: 'MANAGER' },
+      { userId: 'j1', role: 'JUNIOR' },
+    ]
+    const a = makeDeps({ team: team(rows) })
+    await removeTeamMember(a.deps, 'T1', 'mgr', admin)
+    expect(a.updates).toHaveLength(1)
+    expect(render(a.updates[0]!.where).params).toEqual(['T1', 'mgr'])
+    expect(a.record.mock.calls[0]![0]).toMatchObject({
+      changes: { role: { before: 'MANAGER', after: null } },
+    })
+    const h = makeDeps({ team: team(rows) })
+    await removeTeamMember(h.deps, 'T1', 'j1', hr)
+    expect(h.updates).toHaveLength(1)
+  })
+
   it('400 HR_REQUIRED_MINIMUM_ONE when the last ACTIVE HR is removed (other roles / left HRs do not count)', async () => {
     const m = makeDeps({
       team: team([

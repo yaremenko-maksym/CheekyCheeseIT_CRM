@@ -204,6 +204,13 @@ export async function removeTeamMember(
     throw apiError('TEAM_CANNOT_REMOVE_SENIOR', HttpStatus.BAD_REQUEST)
   }
 
+  // Owner decision 2026-11-29 (SR-M-1 / CR3-M-2): who sits on a roster as MANAGER is an ADMIN
+  // call both ways — the mirror of the add gate (`TEAM_ADD_MANAGER_ADMIN_ONLY`), refused before
+  // any write.
+  if (removedRole === 'MANAGER' && currentUser.role !== 'ADMIN') {
+    throw apiError('TEAM_REMOVE_MANAGER_ADMIN_ONLY', HttpStatus.FORBIDDEN)
+  }
+
   if (removedRole === 'HR') {
     const hrCount = activeMembers.filter((m) => m.user?.role === 'HR').length
     if (hrCount <= 1) {
