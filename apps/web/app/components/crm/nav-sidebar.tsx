@@ -13,6 +13,8 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
@@ -89,104 +91,114 @@ export function NavSidebar({
 
       {palette ? <div className="shrink-0 px-2 pb-2">{palette}</div> : null}
 
-      <nav
-        aria-label={t`Основна навігація`}
+      {/* The role testids span the nav and the profile footer: together they are the role's nav set. */}
+      <div
         data-testid={
           user.role === 'JUNIOR' ? 'junior-nav' : user.role === 'DROP' ? 'drop-nav' : undefined
         }
-        className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-2 pb-3"
+        className="flex min-h-0 flex-1 flex-col"
       >
-        {NAV_GROUPS.map((group) => {
-          const items = nav.filter((item) => item.group === group.id)
-          if (items.length === 0) return null
-          const heading = i18n._(group.label)
-          return (
-            <section key={group.id} aria-label={heading} className="mt-3 first:mt-0">
-              <h2
-                className={cn(
-                  'px-2.5 pb-1 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground',
-                  collapsed && 'sr-only',
-                )}
-              >
-                {heading}
-              </h2>
-              <ul className="flex flex-col gap-0.5">
-                {items.map((item) => (
-                  <li key={item.id}>
-                    <SidebarLink
-                      item={item}
-                      badge={badgeOf(item)}
-                      collapsed={collapsed}
-                      dialogOpen={dialogOpen}
-                    />
-                  </li>
-                ))}
-              </ul>
-            </section>
-          )
-        })}
-      </nav>
-
-      <div
-        className={cn(
-          'flex shrink-0 items-center gap-1 border-t border-border p-2 pb-3',
-          collapsed && 'flex-col',
-        )}
-      >
-        {profile ? (
-          <Link
-            to={profile.to}
-            aria-label={collapsed ? `${user.displayName}, ${roleLabel}` : undefined}
-            className="flex min-w-0 flex-1 items-center gap-2.5 rounded-md p-1.5 hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring data-[status=active]:bg-accent"
-          >
-            <UserAvatar
-              avatarDocumentId={avatarEnabled ? (user.avatarDocumentId ?? null) : null}
-              avatarUrl={user.avatarUrl}
-              displayName={user.displayName}
-              className="h-8 w-8 shrink-0"
-            />
-            {!collapsed && (
-              <span className="min-w-0 leading-tight">
-                <span className="block truncate text-sm font-medium">{user.displayName}</span>
-                <span className="block truncate text-xs text-muted-foreground">{roleLabel}</span>
-              </span>
-            )}
-          </Link>
-        ) : null}
-        <DropdownMenu>
-          <DropdownMenuTrigger asChild>
-            <button
-              type="button"
-              aria-label={t`Меню профілю`}
-              data-testid="header-user-menu-trigger"
-              className="inline-flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring pointer-coarse:h-11 pointer-coarse:w-11"
-            >
-              <ChevronsUpDown className="h-4 w-4" />
-            </button>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent side="right" align="end" className="w-56">
-            {profile ? (
-              <DropdownMenuItem asChild>
-                <Link
-                  to={profile.to}
-                  data-testid="header-user-menu-profile"
-                  className="flex items-center gap-2"
+        <nav
+          aria-label={t`Основна навігація`}
+          className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-2 pb-3"
+        >
+          {NAV_GROUPS.map((group) => {
+            const items = nav.filter((item) => item.group === group.id)
+            if (items.length === 0) return null
+            const heading = i18n._(group.label)
+            return (
+              <section key={group.id} aria-label={heading} className="mt-3 first:mt-0">
+                <h2
+                  className={cn(
+                    'px-2.5 pb-1 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground',
+                    collapsed && 'sr-only',
+                  )}
                 >
-                  <UserCircle className="h-4 w-4" />
-                  <Trans>Профіль</Trans>
-                </Link>
-              </DropdownMenuItem>
-            ) : null}
-            <DropdownMenuItem
-              onSelect={handleLogout}
-              data-testid="header-user-menu-logout"
-              className="flex items-center gap-2"
+                  {heading}
+                </h2>
+                <ul className="flex flex-col gap-0.5">
+                  {items.map((item) => (
+                    <li key={item.id}>
+                      <SidebarLink
+                        item={item}
+                        badge={badgeOf(item)}
+                        collapsed={collapsed}
+                        dialogOpen={dialogOpen}
+                      />
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            )
+          })}
+        </nav>
+
+        <div
+          className={cn(
+            'flex shrink-0 items-center gap-1 border-t border-border p-2 pb-3',
+            collapsed && 'flex-col',
+          )}
+        >
+          {profile ? (
+            <Link
+              to={profile.to}
+              aria-label={collapsed ? `${user.displayName}, ${roleLabel}` : undefined}
+              className="flex min-w-0 flex-1 items-center gap-2.5 rounded-md p-1.5 hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring data-[status=active]:bg-accent"
             >
-              <LogOut className="h-4 w-4" />
-              <Trans>Вийти з акаунта</Trans>
-            </DropdownMenuItem>
-          </DropdownMenuContent>
-        </DropdownMenu>
+              <UserAvatar
+                avatarDocumentId={avatarEnabled ? (user.avatarDocumentId ?? null) : null}
+                avatarUrl={user.avatarUrl}
+                displayName={user.displayName}
+                className="h-8 w-8 shrink-0"
+              />
+              {!collapsed && (
+                <span className="min-w-0 leading-tight">
+                  <span className="block truncate text-sm font-medium">{user.displayName}</span>
+                  <span className="block truncate text-xs text-muted-foreground">{roleLabel}</span>
+                </span>
+              )}
+            </Link>
+          ) : null}
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <button
+                type="button"
+                aria-label={t`Меню профілю`}
+                data-testid="header-user-menu-trigger"
+                className="inline-flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring pointer-coarse:h-11 pointer-coarse:w-11"
+              >
+                <ChevronsUpDown className="h-4 w-4" />
+              </button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent side="right" align="end" className="w-56">
+              <DropdownMenuLabel className="font-normal">
+                <span className="block truncate font-medium">{user.displayName}</span>
+                <span className="block break-all text-xs text-muted-foreground">{user.email}</span>
+              </DropdownMenuLabel>
+              <DropdownMenuSeparator />
+              {profile ? (
+                <DropdownMenuItem asChild>
+                  <Link
+                    to={profile.to}
+                    data-testid="header-user-menu-profile"
+                    className="flex items-center gap-2"
+                  >
+                    <UserCircle className="h-4 w-4" />
+                    <Trans>Профіль</Trans>
+                  </Link>
+                </DropdownMenuItem>
+              ) : null}
+              <DropdownMenuItem
+                onSelect={handleLogout}
+                data-testid="header-user-menu-logout"
+                className="flex items-center gap-2"
+              >
+                <LogOut className="h-4 w-4" />
+                <Trans>Вийти з акаунта</Trans>
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
+        </div>
       </div>
     </aside>
   )

@@ -58,6 +58,6 @@ describe('TopBar — standalone back button on a tab root shows only when there 
 
   it('titles the bar with the nav label of the route', async () => {
     renderBar(['/finance'])
-    expect(await screen.findByRole('heading', { name: 'Фінанси' })).toBeInTheDocument()
+    expect(await screen.findByTestId('topbar-title')).toHaveTextContent('Фінанси')
   })
 })

@@ -933,7 +933,8 @@ test.describe('AC3 — JUNIOR sidebar nav', () => {
     await expect(nav.getByText(assertInCatalog(uk, 'Легенда'))).toBeVisible()
     await expect(nav.getByText(assertInCatalog(uk, 'Фінанси'))).toBeVisible()
     await expect(nav.getByText(assertInCatalog(uk, 'Документи'))).toBeVisible()
-    await expect(nav.getByText(assertInCatalog(uk, 'Профіль'))).toBeVisible()
+    // App shell v2: the profile is the footer row (avatar, name, role), not a labelled item.
+    await expect(nav.locator('a[href="/profile"]')).toBeVisible()
   })
 
   test('JUNIOR nav does NOT contain Дашборд, Команда, Проєкти, Співбесіди', async ({

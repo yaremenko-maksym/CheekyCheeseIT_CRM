@@ -136,7 +136,7 @@ async function shoot(page: Page, name: string, dest: Dest, chrome: Locator): Pro
   await expect(chrome).toBeVisible()
   await expectLanded(page, dest)
   await page.waitForLoadState('networkidle')
-  await page.screenshot({ path: `${SHOTS}/${name}.png` })
+  await page.screenshot({ path: `${SHOTS}/${name}-${test.info().project.name}.png` })
 }
 
 function escape(text: string): string {
@@ -173,7 +173,9 @@ test.describe('shell v2 — phone (375)', () => {
       await expect(sheet.getByRole('link')).toHaveCount(role.more.length + 1)
       if (SHOTS && role.name === 'ADMIN') {
         await page.waitForTimeout(400) // the sheet's open transition
-        await page.screenshot({ path: `${SHOTS}/shell-375-more-sheet-ADMIN.png` })
+        await page.screenshot({
+          path: `${SHOTS}/shell-375-more-sheet-ADMIN-${test.info().project.name}.png`,
+        })
       }
       for (const dest of role.more) {
         await expect(sheet.getByRole('link', { name: named(dest.label) })).toBeVisible()

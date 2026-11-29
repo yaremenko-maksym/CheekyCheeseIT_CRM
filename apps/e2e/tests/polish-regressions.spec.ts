@@ -165,10 +165,11 @@ test.describe('AC2 — avatar fallback renders initials', () => {
   // asserted by its rendered initials text inside the avatar root — not by a
   // [data-slot=avatar-fallback] selector. The Radix Fallback is the only text
   // node the avatar emits when no image is present.
-  test('header user menu avatar falls back to the user initials', async ({ asSenior }) => {
+  test('the sidebar profile avatar falls back to the user initials', async ({ asSenior }) => {
     // Seed senior has avatarUrl=null + avatarDocumentId=null → initials path.
     await asSenior.goto('/')
-    const trigger = asSenior.getByTestId('header-user-menu-trigger')
+    // App shell v2 (Task 0.9): the avatar sits in the sidebar footer's profile row.
+    const trigger = asSenior.getByTestId('desktop-sidebar').locator('a[href="/profile"]')
     await expect(trigger).toBeVisible()
 
     // getInitials('Senior Dev') === 'SD' — the Radix Fallback renders this as

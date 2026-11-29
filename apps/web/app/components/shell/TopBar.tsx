@@ -38,6 +38,8 @@ function useIsPushed(): boolean {
  * Top bar (shell-v2 §2 «Top bar», §3 pane header, §4 «Header»): title or breadcrumb, the
  * notifications bell, a back button, the later tasks' slots and the banner stack under it.
  */
+// The title is not a heading: every legacy screen still renders its own <h1>, and two would
+// compete for the page outline. The per-screen waves move the h1 into the bar.
 export function TopBar({ variant, slots = {}, bellEnabled = true, banners }: TopBarProps) {
   const { t, i18n } = useLingui()
   const router = useRouter()
@@ -96,9 +98,12 @@ export function TopBar({ variant, slots = {}, bellEnabled = true, banners }: Top
         {back}
         {variant === 'mobile' ? (
           // Centred on the bar, not on the space left over (iOS): inset by the wider side.
-          <h1 className="pointer-events-none absolute inset-x-14 bottom-0 flex h-11 items-center justify-center truncate text-[17px] leading-[22px] font-semibold">
+          <p
+            data-testid="topbar-title"
+            className="pointer-events-none absolute inset-x-14 bottom-0 flex h-11 items-center justify-center truncate text-[17px] leading-[22px] font-semibold"
+          >
             <span className="truncate">{title}</span>
-          </h1>
+          </p>
         ) : variant === 'desktop' && group ? (
           <nav aria-label={t`Шлях`} className="min-w-0 flex-1">
             <ol className="flex items-center gap-2 text-sm">
@@ -112,7 +117,9 @@ export function TopBar({ variant, slots = {}, bellEnabled = true, banners }: Top
             </ol>
           </nav>
         ) : (
-          <h1 className="min-w-0 flex-1 truncate text-lg font-semibold">{title}</h1>
+          <p data-testid="topbar-title" className="min-w-0 flex-1 truncate text-lg font-semibold">
+            {title}
+          </p>
         )}
         <div className={cn(variant === 'mobile' && 'ml-auto')}>{actions}</div>
       </header>

@@ -13,6 +13,8 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
 import { formatBadge, useShellNav } from './use-shell-nav'
@@ -127,6 +129,11 @@ export function TabletRail({ user, quickAdd, avatarEnabled = true }: TabletRailP
           </button>
         </DropdownMenuTrigger>
         <DropdownMenuContent side="right" align="end" className="w-56">
+          <DropdownMenuLabel className="font-normal">
+            <span className="block truncate font-medium">{user.displayName}</span>
+            <span className="block break-all text-xs text-muted-foreground">{user.email}</span>
+          </DropdownMenuLabel>
+          <DropdownMenuSeparator />
           <DropdownMenuItem asChild>
             <Link
               to={profile.to}
