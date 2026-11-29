@@ -126,7 +126,15 @@ export const formMoney = (w, h) => moneyForm({ w, h, variant: 'page', receipt: '
 
 /** Keyboard open: the focused field scrolls above the keyboard; the bottom bar rides on top of it. */
 export const formKeyboard = (w, h) =>
-  moneyForm({ w, h, receipt: 'done', expanded: true, focus: 'note', keyboard: 'text', scroll: 250 })
+  moneyForm({
+    w,
+    h,
+    receipt: 'done',
+    expanded: true,
+    focus: 'note',
+    keyboard: 'text',
+    scroll: 'auto',
+  })
 
 // ---------- PickerSheet: one medium sheet for project, user, currency and role ----------
 export function pickerSheet(w, h) {

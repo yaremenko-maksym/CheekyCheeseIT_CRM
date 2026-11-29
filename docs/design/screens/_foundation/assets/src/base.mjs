@@ -322,3 +322,16 @@ export function token(v, { cls = 't-sub', style = '', kind = 'text' } = {}) {
   }
   return `<div class="${cls}" data-file style="min-width:0;overflow-wrap:anywhere;${style}">${v.replace(/([._\-/@])/g, '$1<wbr>')}</div>`
 }
+
+// Wallet addresses and transaction hashes (owner 2026-11-29, research «wallet address display»: address poisoning
+// matches the first and last characters, so a middle «…» is the attack surface). Never in a list or table row. In a
+// detail: the FULL value in a monospace face, breaking anywhere, in its stored case (EIP-55 for ERC-20, Base58 for
+// TRC-20), the network label beside it, and a copy button whose label stacks «Копіювати» / «Скопійовано» (one
+// width, OD-4). A money confirm shows the person's full STORED address and network, never a pasted value.
+export function wallet(addr, network, { copied = false } = {}) {
+  return `<div class="col" style="gap:8px;min-width:0"><div class="row" style="gap:8px;align-items:flex-start"><code data-wallet style="font-family:ui-monospace,'SF Mono',Menlo,Consolas,monospace;font-size:14px;line-height:20px;word-break:break-all;min-width:0;flex:1">${addr}</code><span class="pill" style="flex:none;min-height:20px;font-size:11px;padding:0 6px;border-radius:6px">${network}</span></div>${btnStack(['Копіювати адресу', 'Скопійовано'], copied ? 1 : 0, { cls: 'secondary sm', style: 'align-self:flex-start;font-size:13px' })}</div>`
+}
+export const WALLETS = {
+  trc20: ['TJ7m4Qx2VhNcR8sWpKe3LbYdA9fGuZt6Hq', 'TRC-20'],
+  erc20: ['0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAeD', 'ERC-20'],
+}

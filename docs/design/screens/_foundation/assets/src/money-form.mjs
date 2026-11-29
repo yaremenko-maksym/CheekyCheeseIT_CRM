@@ -206,7 +206,11 @@ export const moneyBody = ({
   )
   const fields = `${kindGroup()}${amountBlock({ focus: focus === 'amount', amount, cur, align })}${rc}${details}`
   // data-scrolled: a drawn scroll offset (a transform stands in for scrollTop); measure.mjs reads it.
-  return `<div class="col" data-form${scroll ? ` data-scrolled="${scroll}"` : ''} style="gap:24px;padding:${pad};transform:translateY(-${scroll}px)">${alert}${locked ? lockedFields(fields) : fields}</div>`
+  // R9-13 (r10): scroll 'auto' = the focused field's bottom sits 16 px above the riding bar, measured after the fonts
+  // load (never a hand-typed offset that drifts when the form above changes).
+  const auto = scroll === 'auto'
+  const AUTO = `<script>document.fonts.ready.then(()=>{const f=document.querySelector('[data-autoscroll]');const i=f&&f.querySelector('.input.focus');const b=document.querySelector('[data-submitbar]');if(!i||!b)return;const d=Math.round(i.getBoundingClientRect().bottom-(b.getBoundingClientRect().top-16));if(d>0){f.style.transform='translateY(-'+d+'px)';f.dataset.scrolled=d}})</script>`
+  return `<div class="col" data-form${auto ? ' data-autoscroll' : scroll ? ` data-scrolled="${scroll}"` : ''} style="gap:24px;padding:${pad};${auto ? '' : `transform:translateY(-${scroll}px)`}">${alert}${locked ? lockedFields(fields) : fields}</div>${auto ? AUTO : ''}`
 }
 
 /**
@@ -235,7 +239,7 @@ const sentFields = () =>
 /** Bottom submit bar: sits on the keyboard (tracks visualViewport) or above the home indicator. */
 export function submitBar({ w = 375, kbdH = 0, inner }) {
   const pad = kbdH ? 8 : safeBottom(w) + 8
-  return `<div style="position:absolute;left:0;right:0;bottom:${kbdH}px;z-index:80;padding:8px 16px ${pad}px;background:var(--popover);border-top:1px solid var(--border)">${inner}</div>`
+  return `<div data-submitbar style="position:absolute;left:0;right:0;bottom:${kbdH}px;z-index:80;padding:8px 16px ${pad}px;background:var(--popover);border-top:1px solid var(--border)">${inner}</div>`
 }
 
 export const primaryBtn = (label, ic = '') =>

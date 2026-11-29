@@ -13,7 +13,7 @@ import { topBar } from './mobile.mjs'
 import { tabScreen, txnList, txnRow, txnRowSkeleton, searchField, chips, TXNS } from './mobile.mjs'
 import { tablet, txnPane } from './tablet.mjs'
 import { desktop, amt } from './desktop.mjs'
-import { detailPane, KEY } from './detail.mjs'
+import { detailPane, KEY, personPanel } from './detail.mjs'
 
 const grid = (html) => html.replaceAll('class="group"', 'class="group" data-grid')
 const note = (t, style = '') =>
@@ -240,6 +240,18 @@ export function frames() {
       1440,
       900,
       desktop({ w: 1440, h: 900, panel: detailPanel(), panelW: PANEL_W }) + GUIDES,
+    ),
+    D(
+      'detail-person-panel-1440',
+      1440,
+      900,
+      desktop({
+        w: 1440,
+        h: 900,
+        // the receiver's profile opened from a payout row on Фінанси
+        panel: `<aside aria-label="Профіль отримувача" class="col" style="width:${PANEL_W}px;flex:none;border-left:1px solid var(--border);background:var(--bg)">${personPanel()}</aside>`,
+        panelW: PANEL_W,
+      }),
     ),
     D(
       'detail-panel-1440',

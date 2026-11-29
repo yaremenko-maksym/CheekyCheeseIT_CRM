@@ -14,7 +14,7 @@
 //   6 actions     phone: a sticky bottom bar (the D-8 dock geometry: 64 px + safe area, hairline top): one primary
 //                 button and «Інші дії». Never two equal big buttons in the flow. Pane / panel: in the header.
 // Nothing is centred. Every block starts on the container's one left line (the 16 px phone gutter, 24 px pane).
-import { icon, phone, safeBottom, fileName } from './base.mjs'
+import { icon, phone, safeBottom, fileName, wallet, WALLETS } from './base.mjs'
 import { topBar } from './mobile.mjs'
 import { thumb } from './money-form.mjs'
 import { EMPTY } from './uirules.mjs'
@@ -94,6 +94,7 @@ const receiptValue = () =>
 
 function value(v, kind) {
   if (kind === 'receipt' || v === 'receipt') return receiptValue()
+  if (kind === 'wallet') return wallet(...WALLETS[v], { copied: v === 'erc20' })
   if (v == null) return `<span class="muted">${EMPTY.uk}</span>`
   if (kind === 'link')
     return `<a href="#" class="row" style="color:var(--fg);text-decoration:none;gap:4px;min-height:44px;margin:-10px 0">${v}<span class="muted">${icon('chevron-right', { size: 16 })}</span></a>`
@@ -181,6 +182,7 @@ export function personPhone(w, h) {
   const contact = (ic, v, label, href) =>
     `<a class="lrow" href="${href}" aria-label="${label}" style="--inset:52px;min-height:56px"><span style="color:var(--primary);flex:none">${icon(ic, { size: 20 })}</span><div class="grow t-body trunc">${v}</div>${icon('chevron-right', { size: 18, cls: 'chev' })}</a>`
   const contacts = `<section aria-labelledby="s-c" style="margin-top:24px"><h2 id="s-c" class="t-over" style="margin:0 0 8px">Контакти</h2><div class="group">${contact('phone', '+380 67 000 00 00', 'Подзвонити: +380 67 000 00 00', 'tel:+380670000000')}${contact('mail', 'iryna.melnyk@example.com', 'Написати: iryna.melnyk@example.com', 'mailto:iryna.melnyk@example.com')}${contact('send', '@iryna_m', 'Telegram: @iryna_m', 'https://t.me/iryna_m')}</div></section>`
+  const money = section(['Гроші', [['Гаманець', 'trc20', 'wallet']]], 0, { act: false })
   const work = section(
     [
       'Робота',
@@ -191,6 +193,47 @@ export function personPhone(w, h) {
     ],
     0,
   )
-  const inner = `${topBar({ back: true, title: '', bell: false, search: false, trailing: `<button type="button" class="iconbtn" aria-label="Інші дії" aria-haspopup="menu">${icon('ellipsis', { size: 22 })}</button>` })}<div class="content dtl" style="padding:8px 16px 24px">${head}${contacts}${work}</div>`
+  const inner = `${topBar({ back: true, title: '', bell: false, search: false, trailing: `<button type="button" class="iconbtn" aria-label="Інші дії" aria-haspopup="menu">${icon('ellipsis', { size: 22 })}</button>` })}<div class="content dtl" style="padding:8px 16px 24px">${head}${contacts}${money}${work}</div>`
   return phone({ w, h, inner })
+}
+
+/** Person detail as the ≥ 1440 panel (owner 2026-11-29 wallet rule): the same sections on the panel key track. */
+export function personPanel({ key = KEY.panel, pad = 24 } = {}) {
+  const head = `<div class="row" style="height:56px;padding:0 ${pad - 12}px 0 ${pad}px;gap:8px;border-bottom:1px solid var(--border);flex:none"><div class="grow col" style="min-width:0"><span class="t-cap muted" style="font-weight:600">Джуніор</span><span class="t-head">Ірина Мельник</span></div><button type="button" class="btn secondary sm" style="font-size:14px">${icon('pencil', { size: 15 })}Редагувати</button></div>`
+  const body = [
+    section(
+      [
+        'Контакти',
+        [
+          ['Email', 'iryna.melnyk@example.com'],
+          ['Telegram', '@iryna_m'],
+        ],
+      ],
+      key,
+      { act: false },
+    ),
+    section(
+      [
+        'Гроші',
+        [
+          ['Гаманець', 'trc20', 'wallet'],
+          ['Гаманець', 'erc20', 'wallet'],
+        ],
+      ],
+      key,
+      { act: false },
+    ),
+    section(
+      [
+        'Робота',
+        [
+          ['Команда', 'Команда «Альфа»', 'link'],
+          ['Проєкти', '3', 'link'],
+        ],
+      ],
+      key,
+      { act: false },
+    ),
+  ].join('')
+  return `<section aria-label="Профіль: Ірина Мельник" class="grow col" style="background:var(--bg);min-width:0">${head}<div style="flex:1;min-height:0;overflow:hidden;padding:0 ${pad}px 24px">${body}</div></section>`
 }
