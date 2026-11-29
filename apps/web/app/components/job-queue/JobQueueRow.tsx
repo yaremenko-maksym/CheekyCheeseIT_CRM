@@ -59,6 +59,8 @@ const SOURCE_NAME: Record<JobSourceType, string> = {
   JOBTECH_API: 'Arbetsförmedlingen',
   WEB3CAREER_API: 'Web3.career',
   FINDWORK_API: 'Findwork',
+  ADZUNA_API: 'Adzuna',
+  CAREERJET_API: 'Careerjet',
 }
 
 /** Product name of a source type; an unknown code falls back to the raw value. */

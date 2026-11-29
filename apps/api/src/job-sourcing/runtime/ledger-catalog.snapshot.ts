@@ -525,6 +525,30 @@ export const LEDGER_CATALOG_SNAPSHOT: LedgerCatalogSnapshot = {
       detailMode: 'IN_LIST',
       detailPerRun: null,
     },
+    {
+      type: 'ADZUNA_API',
+      blockerCodes: ['KEY_REQUIRED', 'NO_CAPTURE', 'NO_API_CAPTURE'],
+      deadlines: [],
+      payloadVerified: false,
+      quotaDeclared: true,
+      floorHours: 0,
+      banScope: 'HOST',
+      requestsPerRun: 5,
+      detailMode: 'IN_LIST',
+      detailPerRun: null,
+    },
+    {
+      type: 'CAREERJET_API',
+      blockerCodes: ['KEY_REQUIRED', 'NO_CAPTURE', 'NO_API_CAPTURE'],
+      deadlines: [],
+      payloadVerified: false,
+      quotaDeclared: true,
+      floorHours: 0,
+      banScope: 'HOST',
+      requestsPerRun: 5,
+      detailMode: 'IN_LIST',
+      detailPerRun: null,
+    },
   ],
   entries: [
     {
@@ -1340,10 +1364,83 @@ export const LEDGER_CATALOG_SNAPSHOT: LedgerCatalogSnapshot = {
         window: null,
       },
     },
+    {
+      id: 'adzuna.api.it-jobs-pl',
+      type: 'ADZUNA_API',
+      blockerCodes: ['KEY_REQUIRED', 'NO_CAPTURE', 'NO_API_CAPTURE'],
+      deadlines: [],
+      fetchProfile: {
+        intervalMinutes: 1440,
+        offIntervalMinutes: null,
+        window: null,
+      },
+    },
+    {
+      id: 'adzuna.api.it-jobs-de',
+      type: 'ADZUNA_API',
+      blockerCodes: ['KEY_REQUIRED', 'NO_CAPTURE', 'NO_API_CAPTURE'],
+      deadlines: [],
+      fetchProfile: {
+        intervalMinutes: 1440,
+        offIntervalMinutes: null,
+        window: null,
+      },
+    },
+    {
+      id: 'adzuna.api.it-jobs-gb',
+      type: 'ADZUNA_API',
+      blockerCodes: ['KEY_REQUIRED', 'NO_CAPTURE', 'NO_API_CAPTURE'],
+      deadlines: [],
+      fetchProfile: {
+        intervalMinutes: 1440,
+        offIntervalMinutes: null,
+        window: null,
+      },
+    },
+    {
+      id: 'careerjet.api.developer-gb',
+      type: 'CAREERJET_API',
+      blockerCodes: ['KEY_REQUIRED', 'NO_CAPTURE', 'NO_API_CAPTURE'],
+      deadlines: [],
+      fetchProfile: {
+        intervalMinutes: 1440,
+        offIntervalMinutes: null,
+        window: null,
+      },
+    },
+    {
+      id: 'careerjet.api.developer-de',
+      type: 'CAREERJET_API',
+      blockerCodes: ['KEY_REQUIRED', 'NO_CAPTURE', 'NO_API_CAPTURE'],
+      deadlines: [],
+      fetchProfile: {
+        intervalMinutes: 1440,
+        offIntervalMinutes: null,
+        window: null,
+      },
+    },
+    {
+      id: 'careerjet.api.developer-pl',
+      type: 'CAREERJET_API',
+      blockerCodes: ['KEY_REQUIRED', 'NO_CAPTURE', 'NO_API_CAPTURE'],
+      deadlines: [],
+      fetchProfile: {
+        intervalMinutes: 1440,
+        offIntervalMinutes: null,
+        window: null,
+      },
+    },
   ],
   hosts: [
     {
       hostKey: '4dayweek.io',
+      policy: {
+        rate: null,
+        floorHours: 0,
+      },
+    },
+    {
+      hostKey: 'api.adzuna.com',
       policy: {
         rate: null,
         floorHours: 0,
@@ -1659,6 +1756,13 @@ export const LEDGER_CATALOG_SNAPSHOT: LedgerCatalogSnapshot = {
           perDay: 4,
         },
         floorHours: 6,
+      },
+    },
+    {
+      hostKey: 'search.api.careerjet.net',
+      policy: {
+        rate: null,
+        floorHours: 0,
       },
     },
     {

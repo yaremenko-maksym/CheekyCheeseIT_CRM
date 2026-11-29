@@ -861,6 +861,22 @@ describe('validateEnv — vacancy-sourcing quota provider keys (r5 Task 3.5a)', 
     expect(() => validateEnv({ ...BASE_DEV, [key]: 'Z' })).toThrow()
   })
 
+  describe('CAREERJET_USER_IP is an IP address, not a credential', () => {
+    it.each(['1.1.1.1', '203.0.113.250', '2001:db8::1'])('%s accepted verbatim', (ip) => {
+      expect(validateEnv({ ...BASE_DEV, CAREERJET_USER_IP: ip }).CAREERJET_USER_IP).toBe(ip)
+    })
+
+    it.each(['', '   '])('blank %j -> unset', (blank) => {
+      expect(
+        validateEnv({ ...BASE_DEV, CAREERJET_USER_IP: blank }).CAREERJET_USER_IP,
+      ).toBeUndefined()
+    })
+
+    it.each(['not-an-ip-address', '256.1.1.1', '1.1.1', '2001:db8::zz'])('%s refused', (bad) => {
+      expect(() => validateEnv({ ...BASE_DEV, CAREERJET_USER_IP: bad })).toThrow()
+    })
+  })
+
   it('the floor is exported as 8', () => {
     expect(MIN_API_CREDENTIAL_CHARS).toBe(8)
   })

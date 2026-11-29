@@ -124,6 +124,8 @@ import {
 import { JOBTECH_MAX_PAGES_CEILING, JOBTECH_SOURCE_STATUS } from './sources/jobtech.provider'
 import { WEB3CAREER_SOURCE_STATUS } from './sources/web3career.provider'
 import { FINDWORK_MAX_PAGES_CEILING, FINDWORK_SOURCE_STATUS } from './sources/findwork.provider'
+import { ADZUNA_MAX_PAGES_CEILING, ADZUNA_SOURCE_STATUS } from './sources/adzuna.provider'
+import { CAREERJET_MAX_PAGES_CEILING, CAREERJET_SOURCE_STATUS } from './sources/careerjet.provider'
 
 /**
  * Every multi-board host (`scopeKind: 'BOARD'`) carries the same two U11 figures, inline on each
@@ -226,6 +228,32 @@ const FINDWORK_ACCOUNT: QuotaDeclaration = {
     window: 'DAY',
     limit: 50,
     source: `an A1 default of 2026-11-29 (issue #1535), not an owner figure: no limit is published where we can read it, so 50 requests a day, as Reed`,
+  },
+}
+const ADZUNA_ACCOUNT: QuotaDeclaration = {
+  account: 'adzuna:api-main',
+  unit: 'REQUEST',
+  window: null,
+  limit: null,
+  limitSource:
+    'unpublished in the documentation read on 2026-11-29: the plan allowance comes with the key (adzuna provenance notes)',
+  seedMeter: {
+    window: 'DAY',
+    limit: 50,
+    source: `an A1 default of 2026-11-29 (issue #1534), not an owner figure: no limit was confirmed, so 50 requests a day, as Jooble and Reed`,
+  },
+}
+const CAREERJET_ACCOUNT: QuotaDeclaration = {
+  account: 'careerjet:api-main',
+  unit: 'REQUEST',
+  window: null,
+  limit: null,
+  limitSource:
+    'unpublished: the publisher API page gives no rate limit (careerjet provenance notes)',
+  seedMeter: {
+    window: 'DAY',
+    limit: 50,
+    source: `an A1 default of 2026-11-29 (issue #1534), not an owner figure: the provider publishes no limit, so 50 requests a day, as Jooble and Reed`,
   },
 }
 const THEIRSTACK_ACCOUNT: QuotaDeclaration = {
@@ -1267,5 +1295,49 @@ export const MANIFEST_DEFINITIONS: readonly TypeDefinition[] = [
     requestsPerRun: FINDWORK_MAX_PAGES_CEILING,
     fetchProfile: DAILY,
     entries: [fresh('findwork.api.developer-remote', { search: 'developer', remote: true })],
+  },
+  {
+    type: 'ADZUNA_API',
+    provider: 'Adzuna',
+    disposition: REPORTING,
+    fixtureDir: 'adzuna',
+    status: { symbol: 'ADZUNA_SOURCE_STATUS', value: ADZUNA_SOURCE_STATUS },
+    auth: 'API_KEY',
+    attribution: 'NONE_RECORDED',
+    endpointVariant: 'jobs-search-it',
+    scopeKind: 'SEARCH',
+    hostKey: () => 'api.adzuna.com',
+    quota: ADZUNA_ACCOUNT,
+    // One request a page, declared at the `maxPages` ceiling (default 1), as JobTech's is.
+    requestsPerRun: ADZUNA_MAX_PAGES_CEILING,
+    payloadFixtures: ['search-example.json'],
+    fetchProfile: DAILY,
+    entries: [
+      fresh('adzuna.api.it-jobs-pl', { country: 'pl' }),
+      fresh('adzuna.api.it-jobs-de', { country: 'de' }),
+      fresh('adzuna.api.it-jobs-gb', { country: 'gb' }),
+    ],
+  },
+  {
+    type: 'CAREERJET_API',
+    provider: 'Careerjet',
+    disposition: REPORTING,
+    fixtureDir: 'careerjet',
+    status: { symbol: 'CAREERJET_SOURCE_STATUS', value: CAREERJET_SOURCE_STATUS },
+    auth: 'API_KEY',
+    attribution: 'NONE_RECORDED',
+    endpointVariant: 'v4-query',
+    scopeKind: 'SEARCH',
+    hostKey: () => 'search.api.careerjet.net',
+    quota: CAREERJET_ACCOUNT,
+    // One request a page, declared at the `maxPages` ceiling (default 1), as JobTech's is.
+    requestsPerRun: CAREERJET_MAX_PAGES_CEILING,
+    payloadFixtures: ['query-example.json'],
+    fetchProfile: DAILY,
+    entries: [
+      fresh('careerjet.api.developer-gb', { keywords: 'developer', localeCode: 'en_GB' }),
+      fresh('careerjet.api.developer-de', { keywords: 'developer', localeCode: 'de_DE' }),
+      fresh('careerjet.api.developer-pl', { keywords: 'developer', localeCode: 'pl_PL' }),
+    ],
   },
 ]

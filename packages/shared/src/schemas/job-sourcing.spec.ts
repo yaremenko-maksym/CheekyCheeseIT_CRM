@@ -251,16 +251,18 @@ describe('the source DTO keeps its shape', () => {
 })
 
 describe('vacancy-sourcing contracts', () => {
-  it('knows all 45 source types, DOU_RSS first', () => {
-    expect(jobSourceTypeSchema.options).toHaveLength(45)
+  it('knows all 47 source types, DOU_RSS first', () => {
+    expect(jobSourceTypeSchema.options).toHaveLength(47)
     expect(jobSourceTypeSchema.options[0]).toBe('DOU_RSS')
     expect(jobSourceTypeSchema.options).toContain('WTTJ_HTML')
-    expect(jobSourceTypeSchema.options.slice(-5)).toEqual([
+    expect(jobSourceTypeSchema.options.slice(-7)).toEqual([
       'FOURDAYWEEK_API',
       'GERMANTECHJOBS_API',
       'JOBTECH_API',
       'WEB3CAREER_API',
       'FINDWORK_API',
+      'ADZUNA_API',
+      'CAREERJET_API',
     ])
   })
 
@@ -408,6 +410,8 @@ describe('vacancy-queue contract pins', () => {
       'JOBTECH_API',
       'WEB3CAREER_API',
       'FINDWORK_API',
+      'ADZUNA_API',
+      'CAREERJET_API',
     ])
   })
 

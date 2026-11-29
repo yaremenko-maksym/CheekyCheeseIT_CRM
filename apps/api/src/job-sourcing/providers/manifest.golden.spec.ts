@@ -134,6 +134,8 @@ const TYPES: TypeRow[] = [
     1,
   ],
   ['FINDWORK_API', 'Findwork', 'API_KEY', 'NONE_RECORDED', 'jobs-search', 'SEARCH', 5],
+  ['ADZUNA_API', 'Adzuna', 'API_KEY', 'NONE_RECORDED', 'jobs-search-it', 'SEARCH', 5],
+  ['CAREERJET_API', 'Careerjet', 'API_KEY', 'NONE_RECORDED', 'v4-query', 'SEARCH', 5],
 ]
 
 type EntryRow = [
@@ -415,6 +417,33 @@ const ENTRIES: EntryRow[] = [
     24,
     null,
   ],
+  ['adzuna.api.it-jobs-pl', 'ADZUNA_API', { country: 'pl' }, 'adzuna', 24, null],
+  ['adzuna.api.it-jobs-de', 'ADZUNA_API', { country: 'de' }, 'adzuna', 24, null],
+  ['adzuna.api.it-jobs-gb', 'ADZUNA_API', { country: 'gb' }, 'adzuna', 24, null],
+  [
+    'careerjet.api.developer-gb',
+    'CAREERJET_API',
+    { keywords: 'developer', localeCode: 'en_GB' },
+    'careerjet',
+    24,
+    null,
+  ],
+  [
+    'careerjet.api.developer-de',
+    'CAREERJET_API',
+    { keywords: 'developer', localeCode: 'de_DE' },
+    'careerjet',
+    24,
+    null,
+  ],
+  [
+    'careerjet.api.developer-pl',
+    'CAREERJET_API',
+    { keywords: 'developer', localeCode: 'pl_PL' },
+    'careerjet',
+    24,
+    null,
+  ],
 ]
 
 /** Entries at `configVersion` 2: their stored config was revised after the first seed. */
@@ -459,7 +488,7 @@ describe('the hand-authored half of the manifest, pinned', () => {
     ])
   })
 
-  it('covers the 57 entries and no other', () => {
+  it('covers the 63 entries and no other', () => {
     expect(manifest().entries.map((e) => e.id)).toEqual(ENTRIES.map((r) => r[0]))
   })
 
@@ -489,6 +518,11 @@ describe('the hand-authored half of the manifest, pinned', () => {
         'FINDWORK_API',
         { account: 'findwork:api-main', unit: 'REQUEST', window: null, limit: null },
       ],
+      ['ADZUNA_API', { account: 'adzuna:api-main', unit: 'REQUEST', window: null, limit: null }],
+      [
+        'CAREERJET_API',
+        { account: 'careerjet:api-main', unit: 'REQUEST', window: null, limit: null },
+      ],
     ])
     expect(quotas.map((q) => q[2])).toEqual([
       'unpublished: "usage limits [are] set per key" (jooble provenance notes)',
@@ -497,10 +531,13 @@ describe('the hand-authored half of the manifest, pinned', () => {
       'unpublished: the developer page gives no rate limit (reed provenance notes)',
       'unpublished: the documentation names a 429 answer but no figure (web3career provenance notes)',
       'unpublished: the documentation is behind a sign-in and no client states a limit (findwork provenance notes)',
+      'unpublished in the documentation read on 2026-11-29: the plan allowance comes with the key (adzuna provenance notes)',
+      'unpublished: the publisher API page gives no rate limit (careerjet provenance notes)',
     ])
     // PR #1372: the meter the seed delta creates, an A1 default cap below the provider's allowance.
     const owner = 'an A1 default of 2026-11-17 (PR #1372), not an owner figure'
     const issue1535 = 'an A1 default of 2026-11-29 (issue #1535), not an owner figure'
+    const issue1534 = 'an A1 default of 2026-11-29 (issue #1534), not an owner figure'
     expect(quotas.map((q) => q[3])).toEqual([
       {
         window: 'DAY',
@@ -527,6 +564,16 @@ describe('the hand-authored half of the manifest, pinned', () => {
         window: 'DAY',
         limit: 50,
         source: `${issue1535}: no limit is published where we can read it, so 50 requests a day, as Reed`,
+      },
+      {
+        window: 'DAY',
+        limit: 50,
+        source: `${issue1534}: no limit was confirmed, so 50 requests a day, as Jooble and Reed`,
+      },
+      {
+        window: 'DAY',
+        limit: 50,
+        source: `${issue1534}: the provider publishes no limit, so 50 requests a day, as Jooble and Reed`,
       },
     ])
   })

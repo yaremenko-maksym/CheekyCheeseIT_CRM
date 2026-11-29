@@ -11,6 +11,8 @@ import { JOBGETHER_ADAPTER_VERSION } from '../providers/sources/jobgether.provid
 import { JOBICY_ADAPTER_VERSION } from '../providers/sources/jobicy.provider'
 import { JOOBLE_ADAPTER_VERSION } from '../providers/sources/jooble.provider'
 import { REED_ADAPTER_VERSION } from '../providers/sources/reed.provider'
+import { ADZUNA_ADAPTER_VERSION } from '../providers/sources/adzuna.provider'
+import { CAREERJET_ADAPTER_VERSION } from '../providers/sources/careerjet.provider'
 import { JSEARCH_ADAPTER_VERSION } from '../providers/sources/jsearch.provider'
 import { LEVER_ADAPTER_VERSION, LEVER_HOSTS } from '../providers/sources/lever.provider'
 import {
@@ -184,6 +186,11 @@ export const REPORTING_WIRING: Readonly<Partial<Record<JobSourceType, ReportingW
       allowedHosts: (config) => recruiteeAllowedHosts(board(config)),
     },
     REED_API: { adapterVersion: REED_ADAPTER_VERSION, allowedHosts: ['www.reed.co.uk'] },
+    ADZUNA_API: { adapterVersion: ADZUNA_ADAPTER_VERSION, allowedHosts: ['api.adzuna.com'] },
+    CAREERJET_API: {
+      adapterVersion: CAREERJET_ADAPTER_VERSION,
+      allowedHosts: ['search.api.careerjet.net'],
+    },
     REMOTEOK_API: { adapterVersion: REMOTEOK_ADAPTER_VERSION, allowedHosts: ['remoteok.com'] },
     REMOTIVE_API: { adapterVersion: REMOTIVE_ADAPTER_VERSION, allowedHosts: ['remotive.com'] },
     SMARTRECRUITERS_ATS: {
