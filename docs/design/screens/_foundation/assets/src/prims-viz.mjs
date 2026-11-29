@@ -48,8 +48,9 @@ function sidePanel(width, { touch = false, modal = true, extra = {}, primary = '
   return `${shell}
   <div class="row" style="height:60px;flex:none;padding:0 12px 0 24px;border-bottom:1px solid var(--border)"><div id="sp-t" class="grow t-head">Редагувати транзакцію</div>${touch ? '' : `<span class="kbdkey" style="margin-right:6px">Esc</span>`}<span class="iconbtn" aria-label="Закрити">${icon('x', { size: 18 })}</span></div>
   <div class="grow" style="min-height:0;overflow:hidden">${
-    // R3-03: one money-form shape on every class: the canonical body (receipt, centred amount, currency pill, type segment, fields).
+    // R3-03 + owner 2026-11-29: one money-form shape on every class; in a panel the amount is LEFT-aligned.
     moneyBody({
+      align: 'left',
       amount: '1 200,00',
       receipt: 'done',
       expanded: true,
@@ -208,6 +209,7 @@ function checkPanel(touch, vw = touch ? 768 : 1024) {
   <aside role="dialog" aria-modal="true" aria-labelledby="dp-t" style="position:absolute;top:0;right:0;bottom:0;width:${panelW(vw)}px;z-index:70;background:var(--popover);border-left:1px solid oklch(0.28 0.006 85);display:flex;flex-direction:column">
   <div class="row" style="height:56px;flex:none;padding:0 12px 0 8px;border-bottom:1px solid var(--border)"><button type="button" class="btn ghost" style="height:${touch ? 44 : 36}px;font-size:15px;font-weight:400;padding:0 12px">Згорнути</button><div id="dp-t" class="grow t-head" style="text-align:center">Нова транзакція</div><span style="width:96px"></span></div>
   <div class="grow" style="min-height:0;overflow:hidden">${moneyBody({
+    align: 'left',
     receipt: 'done',
     locked: true,
     pad: '16px 20px 24px',

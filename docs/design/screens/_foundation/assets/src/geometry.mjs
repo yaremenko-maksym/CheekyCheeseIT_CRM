@@ -89,7 +89,42 @@ function measure(parts) {
     const r = el.getBoundingClientRect()
     return { x: r.left, y: r.top, w: r.width, h: r.height, r: r.right }
   }
-  const out = { tracks: [], parts: {}, rows: [], stack: [], covered: [], th: {}, primary: null }
+  const out = {
+    tracks: [],
+    parts: {},
+    rows: [],
+    stack: [],
+    covered: [],
+    th: {},
+    primary: null,
+    prox: [],
+  }
+  // r10 (owner 2026-11-29, OD-3 proximity): in every form ([data-form]) the gap between consecutive groups
+  // ([data-fgroup]) is at least twice the largest gap between consecutive elements inside a group.
+  for (const f of document.querySelectorAll('[data-form]')) {
+    const groups = [...f.children].filter(
+      (c) => c.matches('[data-fgroup]') && c.getBoundingClientRect().height,
+    )
+    if (groups.length < 2) continue
+    let intra = 0
+    for (const g of groups) {
+      const kids = [...g.children].filter((c) => c.getBoundingClientRect().height > 0)
+      for (let i = 1; i < kids.length; i++)
+        intra = Math.max(
+          intra,
+          kids[i].getBoundingClientRect().top - kids[i - 1].getBoundingClientRect().bottom,
+        )
+    }
+    let inter = Infinity
+    for (let i = 1; i < groups.length; i++)
+      inter = Math.min(
+        inter,
+        groups[i].getBoundingClientRect().top - groups[i - 1].getBoundingClientRect().bottom,
+      )
+    if (inter < 2 * intra - 0.5)
+      out.prox.push(`group gap ${inter.toFixed(1)} < 2 × inside gap ${intra.toFixed(1)}`)
+    out.nForms = (out.nForms || 0) + 1
+  }
   // r10 (R9-06): the table's column headers and the page primary, for the panel-open pair
   for (const th of document.querySelectorAll('table[data-grid] thead th')) {
     const t = th.textContent.trim()
@@ -235,6 +270,7 @@ if (!selfOk) {
 const fails = []
 const byName = new Map()
 let nGrids = 0
+let nForms = 0
 for (const f of frames) {
   const g = GROUPS.find((x) => x.match.test(f.name))
   const r = await run(f.html, f.w, f.h, g?.parts)
@@ -243,6 +279,8 @@ for (const f of frames) {
   for (const t of r.tracks) fails.push(['tracks', f.name, t])
   for (const t of r.stack) fails.push(['stack', f.name, t])
   for (const t of r.covered) fails.push(['covered', f.name, t])
+  for (const t of r.prox) fails.push(['proximity', f.name, t])
+  nForms += r.nForms || 0
 }
 await browser.close()
 let nGroups = 0
@@ -326,7 +364,7 @@ for (const [a, b] of PANEL_PAIRS) {
 for (const [k, f, t] of fails) console.log(`${k.padEnd(6)} ${f}  ${t}`)
 const c = (k) => fails.filter((x) => x[0] === k).length
 console.log(
-  `geometry ${set}: ${frames.length} frames, ${nGrids} with a track grid, ${nGroups} state groups, ${nPanel} panel pairs, self-test ok\n` +
-    `  tracks ${c('tracks')}, states ${c('states')}, pair ${c('pair')}, stack ${c('stack')}, covered ${c('covered')}, panel ${c('panel')}`,
+  `geometry ${set}: ${frames.length} frames, ${nGrids} with a track grid, ${nGroups} state groups, ${nPanel} panel pairs, ${nForms} forms, self-test ok\n` +
+    `  tracks ${c('tracks')}, states ${c('states')}, pair ${c('pair')}, stack ${c('stack')}, covered ${c('covered')}, panel ${c('panel')}, proximity ${c('proximity')}`,
 )
 process.exitCode = fails.length || !nGrids || (!filter && !nPanel) ? 1 : 0

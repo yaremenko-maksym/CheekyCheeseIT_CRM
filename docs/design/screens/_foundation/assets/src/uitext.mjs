@@ -127,6 +127,51 @@ function od7() {
   }
   return out
 }
+// OD-7 owner clarification (2026-11-29): CONTROLS never wrap and never truncate. A button, segmented option, tab,
+// tab-bar item, chip, status pill, filter chip or menu item renders its label on ONE line at full text. A row that
+// is a button (a list row, a detail row) is data, not a control, and is skipped (it has tracks or a column inside).
+function controls() {
+  const OS = '.status,.kbd,.kbar,.homebar,[data-note],.board > h2,.board .cap,.label-note'
+  const SEL =
+    'button, a.btn, .btn, [role=button], [role=tab], [role=radio], [role=menuitem], [role=option], .tab, .pill, .chip'
+  const out = []
+  for (const c of document.querySelectorAll(SEL)) {
+    if (
+      c.closest(OS) ||
+      c.matches('.lrow, [data-row], [data-file]') ||
+      c.querySelector('.col, [data-track], .lrow, [data-file]')
+    )
+      continue
+    const r = c.getBoundingClientRect()
+    if (!r.width || !r.height || getComputedStyle(c).visibility === 'hidden') continue
+    const label = (c.textContent || '').replace(/\s+/g, ' ').trim()
+    if (!label) continue
+    // A label wraps when ONE text run breaks over lines (a badge or a deliberate second line is another run).
+    let lines = 1
+    let run = ''
+    const walk = document.createTreeWalker(c, NodeFilter.SHOW_TEXT)
+    for (let n = walk.nextNode(); n; n = walk.nextNode()) {
+      if (!n.textContent.trim() || getComputedStyle(n.parentElement).visibility === 'hidden')
+        continue
+      const rg = document.createRange()
+      rg.selectNodeContents(n)
+      const tops = [...rg.getClientRects()]
+        .filter((q) => q.width > 1)
+        .map((q) => Math.round(q.top + q.height / 2))
+      const k = [...new Set(tops)]
+        .sort((a, b) => a - b)
+        .filter((t, i, a) => !i || t - a[i - 1] > 4).length
+      if (k > lines) {
+        lines = k
+        run = n.textContent.trim()
+      }
+    }
+    if (lines > 1) out.push(['wrap', `«${run.slice(0, 50)}» ${lines} lines`])
+    if (c.scrollWidth > c.clientWidth + 1 && getComputedStyle(c).overflow !== 'visible')
+      out.push(['clip', `«${label.slice(0, 50)}» ${c.scrollWidth} > ${c.clientWidth}`])
+  }
+  return out
+}
 // self-test: a planted ellipsis cut and a planted mid-word «…» must be caught.
 {
   const { chromium: ch } = await import(pathToFileURL(PW).href)
@@ -136,7 +181,15 @@ function od7() {
     '<div style="width:60px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">Інфраструктура компанії</div><span>receipt-offi…-nov.jpg</span><span>Зберігаємо…</span>',
   )
   const r = await pg.evaluate(od7)
+  await pg.setContent(
+    '<button style="width:60px;font:16px Inter">Скинути фільтри</button><button>Так</button>',
+  )
+  const rc = await pg.evaluate(controls)
   await b.close()
+  if (rc.length !== 1) {
+    console.log(`uitext: control self-test FAILED (${rc.length} of 1 planted wrap caught)`)
+    process.exit(1)
+  }
   if (r.length !== 2) {
     console.log(`uitext: OD-7 self-test FAILED (${r.length} of 2 planted cuts caught)`)
     process.exit(1)
@@ -155,6 +208,7 @@ for (const f of frames) {
       hits.push([f.name, k, where, text.replace(/\s+/g, ' ').trim()])
   }
   for (const [k, t] of await page.evaluate(od7)) hits.push([f.name, k, 'od-7', t])
+  for (const [k, t] of await page.evaluate(controls)) hits.push([f.name, k, 'control', t])
   await page.close()
 }
 await browser.close()
@@ -162,6 +216,6 @@ for (const [fr, k, w, t] of hits) console.log(`${k.padEnd(5)} ${fr}  ${w}  «${t
 const by = (k) => hits.filter((h) => h[1] === k).length
 console.log(
   `uitext ${set}: ${frames.length} frames, ${nRead} text nodes and names read, self-test ${MUST_FAIL.length + MUST_PASS.length + CELL_PASS.length + CELL_FAIL.length} cases ok\n` +
-    `  dot ${by('dot')}, dash ${by('dash')}, empty ${by('empty')}, OD-7 cut ${by('cut')}, frames with a hit ${new Set(hits.map((h) => h[0])).size}`,
+    `  dot ${by('dot')}, dash ${by('dash')}, empty ${by('empty')}, OD-7 cut ${by('cut')}, control wrap ${by('wrap')}, control clip ${by('clip')}, frames with a hit ${new Set(hits.map((h) => h[0])).size}`,
 )
 process.exitCode = hits.length || !nRead ? 1 : 0

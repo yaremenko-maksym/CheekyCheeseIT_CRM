@@ -69,11 +69,12 @@ export function receiptCard(state = 'uploading', { narrow = false, cur = 'USD' }
     <div class="row" style="gap:10px">${thumb()}<div class="grow col" style="gap:2px;min-width:0">${fileName('receipt-office-nov.jpg')}<div class="t-foot muted num">Не завантажено · 220 КБ</div></div></div>
     <div class="hint err" id="rf-f">${icon('circle-alert', { size: 15 })}<span>Чек не завантажився: з’єднання перервалося</span></div>
     <div class="row" style="gap:8px;flex-wrap:wrap"><button type="button" class="btn secondary" style="flex:1 1 auto">${icon('rotate-cw', { size: 18 })}Повторити</button><button type="button" class="btn secondary" style="flex:1 1 auto">${icon('refresh-cw', { size: 18 })}Замінити</button></div></div>`
+  // r10 (R9-12 + owner proximity): every normal receipt state is ONE 60 px row, so the slot never changes height:
+  // empty = the picker row with «Посилання» as its trailing switch; link = the URL as an inline field with «Файл».
   if (state === 'empty')
-    return `<div>${receiptModes(0)}<div class="row" role="button" style="gap:12px;height:68px;padding:0 12px;border-radius:var(--r-lg);border:1.5px dashed var(--input-border)">
-    <span style="width:44px;height:44px;border-radius:12px;background:var(--surface);display:grid;place-items:center">${icon('camera', { size: 20 })}</span><span class="grow col" style="gap:2px"><span class="t-sub" style="font-weight:600">Додати чек</span><span class="t-foot muted">Камера, фото або файл · до 10 МБ</span></span></div></div>`
+    return `<div class="row" role="group" aria-label="Чек" style="gap:12px;height:${RECEIPT_H}px;padding:0 4px 0 8px;border-radius:14px;border:1.5px dashed var(--input-border)"><button type="button" class="row grow" style="appearance:none;border:0;background:none;font:inherit;color:inherit;gap:12px;text-align:left;min-width:0;height:100%;padding:0"><span style="width:44px;height:44px;flex:none;border-radius:12px;background:var(--surface);display:grid;place-items:center">${icon('camera', { size: 20 })}</span><span class="col" style="gap:2px;min-width:0"><span class="t-sub" style="font-weight:600">Додати чек</span><span class="t-foot muted">Камера, фото або файл</span></span></button><button type="button" class="btn ghost sm" style="color:var(--primary);flex:none">Посилання</button></div>`
   if (state === 'link')
-    return `<div>${receiptModes(1)}${linkField({ value: 'https://docs.example.com/receipts/office-nov.pdf' })}</div>`
+    return `<div class="row" role="group" aria-label="Чек" style="gap:8px;height:${RECEIPT_H}px;padding:0 4px 0 12px;border-radius:14px;background:var(--surface);border:1px solid var(--input-border)"><span class="muted" style="flex:none">${icon('link', { size: 18 })}</span><label class="col grow" style="gap:0;min-width:0"><span class="t-cap muted">Посилання на чек</span><span class="t-sub" style="overflow-wrap:anywhere">docs.example.com/<wbr>receipts/<wbr>office-nov.pdf</span></label><button type="button" class="btn ghost sm" style="color:var(--primary);flex:none">Файл</button></div>`
   if (state === 'usdt-error')
     return linkField({
       usdt: true,
@@ -91,7 +92,7 @@ export function receiptCard(state = 'uploading', { narrow = false, cur = 'USD' }
   const replace = narrow
     ? `<button type="button" class="iconbtn" aria-label="Замінити чек">${icon('refresh-cw', { size: 18 })}</button>`
     : '<button type="button" class="btn sm secondary">Замінити</button>'
-  return `<div class="row" style="gap:6px;padding:6px 4px 6px 10px;border-radius:14px;background:var(--card);border:1px solid var(--border)">
+  return `<div class="row" style="gap:6px;height:${RECEIPT_H}px;box-sizing:border-box;padding:0 4px 0 8px;border-radius:14px;background:var(--card);border:1px solid var(--border)">
     <div style="position:relative;width:44px;height:44px;flex:none">${thumb()}${over}</div>
     <div class="grow col" style="gap:2px;min-width:0;margin-left:4px">${up ? fileName(title) : `<div class="t-sub trunc" style="font-weight:600">${title}</div>`}<div class="t-foot muted num" aria-hidden="${up}">${status}</div></div>
     ${replace}<button type="button" class="iconbtn" aria-label="Видалити чек" style="color:var(--muted-fg)">${icon('x', { size: 18 })}</button></div>`
@@ -107,7 +108,7 @@ export function receiptCard(state = 'uploading', { narrow = false, cur = 'USD' }
 //              upload finishing never moves the groups below
 //   4 Деталі   Дата, Проєкт, Опис as labelled rows on the detail key track, each one tappable to change
 // and then the «Зберегти» bar, directly under the content (no void).
-export const RECEIPT_H = 152
+export const RECEIPT_H = 60
 const fgroup = (label, html, extra = '') =>
   `<section data-fgroup aria-label="${label}" class="col" style="gap:8px${extra}">${html}</section>`
 export function kindGroup() {
@@ -135,7 +136,7 @@ export function amountBlock({
 /** Group 4, collapsed: the three detail rows as a <dl> on the key track, each a 48 px button that opens its field. */
 export function detailsRows({ project = '', note = '' } = {}) {
   const row = (k, v, empty = false) =>
-    `<div role="button" class="row" style="display:grid;grid-template-columns:96px minmax(0,1fr) 20px;column-gap:12px;align-items:center;min-height:48px;padding:0 12px 0 16px"><dt class="t-foot muted">${k}</dt><dd class="t-body${empty ? ' muted' : ''}" style="margin:0;min-width:0">${v}</dd><span class="chev" style="color:var(--chevron)">${icon('chevron-right', { size: 18 })}</span></div>`
+    `<div role="button" data-row class="row" style="display:grid;grid-template-columns:96px minmax(0,1fr) 20px;column-gap:12px;align-items:center;min-height:48px;padding:0 12px 0 16px"><dt class="t-foot muted">${k}</dt><dd class="t-body${empty ? ' muted' : ''}" style="margin:0;min-width:0">${v}</dd><span class="chev" style="color:var(--chevron)">${icon('chevron-right', { size: 18 })}</span></div>`
   return `<div class="t-over">Деталі</div><dl class="group lrow-sep" style="margin:0">${row('Дата', 'Сьогодні, 11.11.2026')}${row('Проєкт', project ? `Проєкт «${project}»` : 'Без проєкту', !project)}${row('Опис', note || 'Не вказано', !note)}</dl>`
 }
 /** @deprecated r10: the dotted «Сьогодні · без проєкту · змінити» line is replaced by detailsRows(). */
@@ -251,8 +252,10 @@ const progress = (inner, label = 'Завантаження чека') =>
  * focus and its name; a tap only explains the wait. Disarm = «Не зберігати автоматично», any field edit,
  * or replacing / removing the receipt.
  */
+// OD-7 controls (owner 2026-11-29): the label is one line at 320 in uk and en; the amount is already the form's
+// own Сума group, so the button says only what will happen.
 export const armedBtn = ({ amount = AMOUNT, cur = 'USD' } = {}) =>
-  `<span class="btn" role="button" aria-disabled="true" aria-describedby="arm-st" style="width:100%;min-height:56px;height:auto;padding:8px 14px;flex-direction:column;gap:0;position:relative;overflow:hidden;background:oklch(0.84 0.183 85.3 / 0.12);color:var(--fg);box-shadow:inset 0 0 0 1px oklch(0.84 0.183 85.3 / 0.5)"><i aria-hidden="true" style="position:absolute;left:0;top:0;bottom:0;width:62%;background:oklch(0.84 0.183 85.3 / 0.24)"></i><span class="num" style="position:relative;font-size:15px;line-height:20px;white-space:normal;text-align:center">Збережеться <span style="white-space:nowrap">−${amount} ${cur}</span> після завантаження чека</span>${progress(`<span class="num t-cap" style="position:relative;font-weight:500;color:oklch(0.86 0 0)">чек 62%</span>`)}</span><span id="arm-st" role="status" style="${SR}">Збереження заплановано</span>
+  `<span class="btn" role="button" aria-disabled="true" aria-describedby="arm-st" style="width:100%;min-height:56px;height:auto;padding:8px 14px;flex-direction:column;gap:0;position:relative;overflow:hidden;background:oklch(0.84 0.183 85.3 / 0.12);color:var(--fg);box-shadow:inset 0 0 0 1px oklch(0.84 0.183 85.3 / 0.5)"><i aria-hidden="true" style="position:absolute;left:0;top:0;bottom:0;width:62%;background:oklch(0.84 0.183 85.3 / 0.24)"></i><span class="num" style="position:relative;font-size:15px;line-height:20px;white-space:nowrap">Збережеться автоматично</span>${progress(`<span class="num t-cap" style="position:relative;font-weight:500;color:oklch(0.86 0 0)">чек 62%</span>`)}</span><span id="arm-st" role="status" style="${SR}">Збереження заплановано</span>
   <span class="btn ghost" role="button" style="width:100%;height:44px;margin-top:4px;font-size:15px;font-weight:500;color:var(--muted-fg)">Не зберігати автоматично</span>`
 
 export function decimalPad() {
@@ -337,7 +340,10 @@ export function moneyForm({
   // R7-12: equal side slots (each as wide as «Скасувати» / «Згорнути»), so the title stays centred and ellipsizes
   // between them instead of crowding the leading control. Batch fix (quick-add-txn-armed-320): under 360 the slots
   // are only as wide as their own controls, so «Нова транзакція» fits whole instead of «Нова тра…».
-  const overlay = `${sheet({ w, h, top: safeTop(w) + 10, title, lead: `<span style="font-size:17px">${lead}</span>`, body, footer: bar }).replace('<div class="sheethead">', w < 360 ? '<div class="sheethead">' : '<div class="sheethead" style="--side:104px">')}${kbd}${over}`
+  // r10 (owner: no void before «Зберегти»): without a keyboard the sheet is as tall as its content (capped) and the
+  // save bar follows the last group directly; with a keyboard it is full height and the bar rides the keyboard.
+  const flowBar = `<div style="flex:none;padding:8px 16px ${safeBottom(w) + 8}px;background:var(--popover);border-top:1px solid var(--border)">${footer}</div>`
+  const overlay = `${sheet({ w, h, top: kbdH ? safeTop(w) + 10 : null, title, lead: `<span style="font-size:17px">${lead}</span>`, body, footer: kbdH ? bar : flowBar }).replace('<div class="sheethead">', w < 360 ? '<div class="sheethead">' : '<div class="sheethead" style="--side:104px">')}${kbd}${over}`
   return tabScreen({
     w,
     h,
