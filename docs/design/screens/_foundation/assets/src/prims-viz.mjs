@@ -223,10 +223,11 @@ const COUNT = (n) =>
 // `touch`: 400 px panel, 44 px controls, no key hints (tablet); otherwise the 420 px panel and 36 px controls.
 // R6-14: the panel width follows the one rule (§2 Side panel, R4-25): 400 at 640–1023, 420 at 1024–1439, 480 at ≥ 1440.
 const panelW = (vw) => (vw < 1024 ? 400 : vw < 1440 ? 420 : 480)
+// R9-14 (r10): ONE panel header everywhere: the title on the left, the close or collapse control trailing.
 function checkPanel(touch, vw = touch ? 768 : 1024) {
   return `<div style="position:absolute;inset:0;background:var(--scrim);z-index:60"></div>
   <aside role="dialog" aria-modal="true" aria-labelledby="dp-t" style="position:absolute;top:0;right:0;bottom:0;width:${panelW(vw)}px;z-index:70;background:var(--popover);border-left:1px solid oklch(0.28 0.006 85);display:flex;flex-direction:column">
-  <div class="row" style="height:56px;flex:none;padding:0 12px 0 8px;border-bottom:1px solid var(--border)"><button type="button" class="btn ghost" style="height:${touch ? 44 : 36}px;font-size:15px;font-weight:400;padding:0 12px">Згорнути</button><div id="dp-t" class="grow t-head" style="text-align:center">Нова транзакція</div><span style="width:96px"></span></div>
+  <div class="row" style="height:56px;flex:none;padding:0 8px 0 20px;gap:8px;border-bottom:1px solid var(--border)"><div id="dp-t" class="grow t-head">Нова транзакція</div><button type="button" class="btn ghost" style="min-height:${touch ? 44 : 36}px;font-size:15px;font-weight:400;padding:0 12px">Згорнути</button></div>
   <div class="grow" style="min-height:0;overflow:hidden">${moneyBody({
     align: 'left',
     receipt: 'done',
