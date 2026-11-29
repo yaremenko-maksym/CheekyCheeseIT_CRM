@@ -133,6 +133,31 @@ const swipeM = (w, h) =>
 
 // ---------- Desktop row menu: every action of the row; one order at every width, primary first (A-4) ----------
 // Fine pointer: 34 px items. Coarse pointer (any width): 44 px items (P11).
+export const ROW_MENU = [
+  ['wallet', 'Розрахуватися', 'A'],
+  ['plus', 'Додати частину зарплати'],
+  ['eye', 'Відкрити', 'Enter'],
+  ['paperclip', 'Прикріпити чек'],
+  ['pencil', 'Редагувати', 'E'],
+]
+export const rowMenuHtml = ({ coarse = true } = {}) => {
+  const itemH = coarse ? 44 : 34
+  const item = (ic, t, k, extra = '') =>
+    `<div role="menuitem" tabindex="-1" class="row" style="gap:10px;height:${itemH}px;padding:0 12px;border-radius:8px;font-size:${coarse ? 15 : 13}px;${extra}">${icon(ic, { size: 16 })}<span class="grow">${t}</span>${k && !coarse ? `<span class="kbdkey">${k}</span>` : ''}</div>`
+  const place = `<script>(()=>{const t=document.querySelector('[data-menu-trigger]'),m=document.querySelector('[data-anchored-menu]');if(!t||!m)return;const d=m.offsetParent.getBoundingClientRect(),r=t.getBoundingClientRect(),below=r.bottom+4+m.offsetHeight<=d.bottom-8;m.style.right=(d.right-r.right)+'px';m.style.top=(below?r.bottom+4:r.top-4-m.offsetHeight)-d.top+'px'})()</script>`
+  return `<div role="menu" data-anchored-menu aria-label="Дії з транзакцією" style="position:absolute;width:${coarse ? 290 : 260}px;z-index:40;background:var(--popover);border:1px solid var(--border);border-radius:12px;box-shadow:0 20px 50px oklch(0 0 0 / 0.6);padding:4px">${ROW_MENU.map(([ic, t, k], i) => item(ic, t, k, i === 0 ? 'background:var(--raised)' : '')).join('')}<div role="separator" style="height:1px;background:var(--separator);margin:4px 0"></div>${item('trash-2', 'Видалити…', '', 'color:var(--destructive)')}</div>${place}`
+}
+// R2-30, R1-10: the tablet row menu — the anchored dropdown on the row's «…», 44 px items, no scrim
+// (a non-modal popover: focus moves into the menu, Esc / outside press / Back close it and focus
+// returns to the trigger); the source row keeps --raised while it is open.
+const rowMenuT = (w, h) =>
+  tabletFrame({
+    w,
+    h,
+    body: CAP(`${searchAndFilters()}${dayList(ROWS.slice(0, 10))}`),
+    menuFor: title(ROWS[3]),
+    overlay: rowMenuHtml(),
+  })
 export const rowMenuD = (w, h, { coarse = false } = {}) => {
   const items = [
     ['wallet', 'Розрахуватися', 'A'],
@@ -517,6 +542,7 @@ export function roleFrames() {
     M('detail-375', 375, 812, detailM(375, 812)),
     M('swipe-375', 375, 812, swipeM(375, 812)),
     M('swipe-senior-375', 375, 812, swipeSenM(375, 812)),
+    M('row-menu-768', 768, 1024, rowMenuT(768, 1024)),
     D('row-menu-1024', 1024, 768, rowMenuD(1024, 768)),
     D('row-menu-1440', 1440, 900, rowMenuD(1440, 900)),
     ...pair('role-senior', senM, senD),

@@ -345,8 +345,6 @@ export const pill = (st, { small = false, salary = false } = {}) => {
 }
 
 // ---------- Phone / tablet list row ----------
-const CLAMP2 =
-  'display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere'
 
 const SMALL =
   'height:auto;min-height:20px;white-space:normal;line-height:15px;padding:2px 7px;font-size:11px'
@@ -395,18 +393,18 @@ export function row(x, { sel = false } = {}) {
   ].filter(Boolean)
   const meta = `${lead ? `${lead} ·\u00a0` : ''}${parts.join(' ·\u00a0')}`
   // An amount over 14 characters (7+ digits) would squeeze the title to a word: it drops under the title.
-  const amount = `<span class="amount" style="flex:none">${x.a}</span>`
-  const head =
-    x.a.length > 14
-      ? `<div class="t-body" style="font-weight:500;${CLAMP2}">${title(x)}</div><div class="row">${amount}</div>`
-      : `<div class="row" style="align-items:flex-start;gap:12px"><div class="t-body grow" style="font-weight:500;${CLAMP2}">${title(x)}</div>${amount}</div>`
+  // R7-05: the amount sits at the trailing edge of the title's first line and never shrinks; the title
+  // wraps beside it, never inside a word. Screen rule for the 360 px two-pane list: when the title's
+  // longest word cannot share line 1 with the amount, the amount drops to its own line, end-aligned.
+  const amount = `<span class="amount" style="margin-left:auto;white-space:nowrap">${x.a}</span>`
+  const head = `<div class="row" style="flex-wrap:wrap;align-items:baseline;gap:0 12px"><div class="t-body" style="flex:1 1 0;min-width:min-content;font-weight:500;overflow-wrap:normal;max-height:3em;overflow:hidden">${title(x)}</div>${amount}</div>`
   // Line two: the direction, with the original amount right-aligned on the same line (R2-17), so the
   // right column never leaves a blank line under the title. When both do not fit, the original wraps
   // to its own line under the amount's edge rather than cutting the receiver (R3-20, `main-320`).
   const dirLine = `<div class="row" style="gap:0 12px;align-items:baseline;flex-wrap:wrap"><span class="t-foot muted trunc" style="flex:0 1 auto;max-width:100%">${direction(x)}</span>${x.orig ? `<span class="t-cap muted num" style="flex:none;margin-left:auto">${x.orig}</span>` : ''}</div>`
   // Deleted rows: muted text (>= 4.5:1), never opacity (opacity drops contrast below AA).
-  return `${x.deleted ? `<style>${DEL_CSS}</style>` : ''}<div class="lrow two${x.deleted ? ' del' : ''}" role="link" data-tx ${sel ? 'aria-current="true" ' : ''}style="--inset:64px;${sel ? 'background:var(--raised);' : ''}"><div class="lead">${icon(ic, { size: 18 })}</div>
-  <div class="grow col" style="gap:2px;min-width:0">${head}${dirLine}<div class="t-foot muted" style="${CLAMP2};line-height:20px">${meta}</div></div></div>`
+  return `${x.deleted ? `<style>${DEL_CSS}</style>` : ''}<div class="lrow two${x.deleted ? ' del' : ''}" role="link" data-tx data-title="${title(x)}" ${sel ? 'aria-current="true" ' : ''}style="--inset:64px;${sel ? 'background:var(--raised);box-shadow:inset 2px 0 0 var(--primary);' : ''}"><div class="lead">${icon(ic, { size: 18 })}</div>
+  <div class="grow col" style="gap:2px;min-width:0">${head}${dirLine}<div class="t-foot muted" style="line-height:20px;overflow-wrap:break-word">${meta}</div></div></div>`
 }
 
 // The title names the party that is not the viewer (OP-12). For ADMIN the viewer is the
@@ -514,16 +512,29 @@ function rail(role, active, h, { canCreate = true } = {}) {
   <div style="flex:1"></div><div style="width:40px;height:40px;border-radius:20px;display:grid;place-items:center;background:var(--yellow-subtle);color:var(--primary);font-size:14px;font-weight:600">АД</div></nav>`
 }
 // `pane` (≥ 900, shell v2 §3): the list takes 360 px and the detail pane fills the rest.
+// R2-30 (foundation primitives-v2 §12 «Row actions»): at ≥ 640 every list row has the «…» trigger in
+// one trailing slot of fixed width (44 px), the selected row and the rows of a two-pane list included.
+// The tablet pointer is coarse, so the button is always visible. `menuFor`: the title of the row whose
+// anchored menu is open (the trigger takes --surface and the row keeps --raised).
+export const SLOT_CSS = `.lrow[data-tx]{position:relative;padding-right:60px}.rowslot{position:absolute;right:8px;top:50%;transform:translateY(-50%);width:44px;height:44px}`
+export const withSlots = (body, menuFor = '') =>
+  body.replace(
+    /(<div class="lrow two[^"]*" role="link" data-tx data-title="([^"]*)"[^>]*>)/g,
+    (m, open, t) =>
+      `${t === menuFor ? open.replace('style="', 'style="background:var(--raised);') : open}<span class="iconbtn rowslot" role="button" aria-label="Дії: ${t}" aria-haspopup="menu"${t === menuFor ? ' aria-expanded="true" data-menu-trigger style="background:var(--surface)"' : ' aria-expanded="false"'}>${icon('ellipsis', { size: 18 })}</span>`,
+  )
 export function tabletFrame({
   w,
   h,
   role = 'ADMIN',
-  body,
+  body: rawBody,
   title = 'Фінанси',
   canCreate = true,
   pane = '',
   overlay = '',
+  menuFor = '',
 }) {
+  const body = `<style>${SLOT_CSS}</style>${withSlots(rawBody, menuFor)}`
   return `<div class="device touch" style="width:${w}px;height:${h}px;position:relative">
   <div class="row" style="height:24px;padding:0 20px;justify-content:space-between;font-size:13px;font-weight:600;flex:none"><span>9:41 вт 17 лист.</span><span class="row" style="gap:6px">${icon('wifi', { size: 14, stroke: 2.2 })}100%</span></div>
   <div class="row grow" style="align-items:stretch;min-height:0;position:relative">${rail(role, '/finance', h, { canCreate })}
