@@ -11,7 +11,7 @@
 import { icon, page, GUIDES, btnStack, phone, field } from './base.mjs'
 import { topBar } from './mobile.mjs'
 import { tabScreen, txnList, txnRow, txnRowSkeleton, searchField, chips, TXNS } from './mobile.mjs'
-import { tablet } from './tablet.mjs'
+import { tablet, txnPane } from './tablet.mjs'
 import { desktop, amt } from './desktop.mjs'
 import { detailPane, KEY } from './detail.mjs'
 
@@ -21,42 +21,108 @@ const note = (t, style = '') =>
 const M = (name, w, h, body) => ({ name, w, h, dpr: 2, html: page(body, { width: w }) })
 const D = (name, w, h, body) => ({ name, w, h, dpr: 1, html: page(body, { width: w }) })
 
-// ---- OD-4: one phone screen, four states -------------------------------------------------------------------
-const TOOLBAR = `${searchField('Пошук транзакцій')}${chips(['Усі', 'Витрати', 'Доходи', 'Проєкт ▾', 'Період ▾'])}`
-// The message block sits where the list sits: the day header's slot and the row's lead track (16 + 16 px), so
-// nothing above it or at its left line moves between states.
-const message = (ic, title, body, action = '') =>
-  `<div class="sechead"><span class="t-over">Сьогодні</span></div><div class="group" data-grid><div class="lrow two" data-row style="align-items:flex-start;padding-top:16px;padding-bottom:16px"><div class="lead" data-track="lead" data-geo="col1">${icon(ic, { size: 18 })}</div><div class="grow col" style="gap:4px;min-width:0"><div class="t-body" style="font-weight:600">${title}</div><div class="t-foot muted">${body}</div>${action}</div></div></div>`
-const STATES = {
-  loaded: () => grid(txnList(TXNS.slice(0, 5))),
-  loading: () =>
-    `<div role="status" aria-label="Завантаження транзакцій"><div class="sechead"><span class="t-over"><span class="sk skb" style="width:72px;height:12px"></span></span></div><div class="group" data-grid aria-hidden="true">${[0, 1, 2, 3, 4].map(txnRowSkeleton).join('')}</div></div>`,
-  empty: () =>
-    message('receipt', 'Транзакцій поки немає', 'Додайте першу кнопкою «Нова транзакція» внизу.'),
-  error: () =>
-    message(
+// ---- OD-4 (r10, R9-04 / R9-05) + owner 2026-11-29 empty states: ONE state pattern for every list and class ----
+// Loading, empty, filtered, first run, error and loaded share the header, the toolbar, the primary action and the
+// first row's slot. The skeleton is txnRow({ skeleton }). Every other state is ONE message row in the first row's
+// slot: its icon on the lead track (phone, tablet) or in the first column (desktop table), never a centred hero.
+//   empty    (a) typed quick actions, only the kinds the role may create («Додати витрату», «Додати дохід», «Переказ»)
+//   filtered (g) a line naming what is filtered, and «Скинути фільтри»
+//   firstrun (b) the very first run only (no records ever): a 3-step "how it works", then the quick actions
+//   error    what failed, that nothing changed on the server, and «Повторити»
+export const TOOLBAR = `${searchField('Пошук транзакцій')}${chips(['Усі', 'Витрати', 'Доходи', 'Проєкт ▾', 'Період ▾'])}`
+const FILTERED_TOOLBAR = `${searchField('Пошук транзакцій')}${chips(['Усі', 'Витрати', 'Доходи', 'Проєкт «Альфа» ▾', 'Період ▾'], 1)}`
+// The finance create kinds per role (nav.mjs QUICK_ADD: finance canCreate = ADMIN | SENIOR | DROP).
+const KINDS = {
+  ADMIN: ['Додати витрату', 'Додати дохід', 'Переказ'],
+  SENIOR: ['Додати витрату', 'Додати дохід'],
+  DROP: ['Додати витрату'],
+}
+const STEPS = [
+  'Додайте витрату або дохід.',
+  'Прикріпіть фото чека.',
+  'Сума потрапить у підсумок дня.',
+]
+const sbtn = (l, touch, primary = false) =>
+  `<button type="button" class="btn ${primary ? 'primary' : 'secondary'} sm" style="${touch ? 'font-size:15px;padding:0 14px' : 'font-size:13px'}">${l}</button>`
+const actions = (list, touch) =>
+  `<div class="row" style="gap:8px;flex-wrap:wrap;margin-top:12px">${list.map((l) => sbtn(l, touch)).join('')}</div>`
+function stateMsg(k, { touch = true, role = 'ADMIN' } = {}) {
+  const kinds = KINDS[role] || []
+  const M = {
+    empty: [
+      'receipt',
+      'Транзакцій поки немає',
+      kinds.length ? 'Додайте першу:' : 'Нові транзакції з’являться тут.',
+      actions(kinds, touch),
+    ],
+    filtered: [
+      'search-x',
+      'Нічого не знайдено',
+      'Фільтри: витрати, проєкт «Альфа», листопад 2026.',
+      actions(['Скинути фільтри'], touch),
+    ],
+    firstrun: [
+      'sparkles',
+      'Тут будуть ваші транзакції',
+      'Як це працює:',
+      `<ol class="t-foot" style="margin:8px 0 0;padding-left:20px;display:grid;gap:4px">${STEPS.map((x) => `<li>${x}</li>`).join('')}</ol>${actions(kinds, touch)}`,
+    ],
+    error: [
       'circle-alert',
       'Не вдалося завантажити транзакції',
       'Перевірте з’єднання. Дані на сервері не змінено.',
-      `<div style="margin-top:8px">${btnStack(['Повторити', 'Повторюємо…'], 0, { cls: 'secondary', style: 'height:44px;font-size:15px' })}</div>`,
-    ),
+      `<div style="margin-top:12px">${btnStack(['Повторити', 'Повторюємо…'], 0, { cls: 'secondary sm', style: touch ? 'font-size:15px;padding:0 14px' : 'font-size:13px' })}</div>`,
+    ],
+  }
+  return M[k]
 }
-const stateFrames = () =>
-  Object.entries(STATES).map(([k, body]) =>
-    M(
-      `od-state-${k}-375`,
-      375,
-      812,
-      tabScreen({
-        w: 375,
-        h: 812,
-        role: 'ADMIN',
-        active: '/finance',
-        title: 'Фінанси',
-        body: `${TOOLBAR}${body()}`,
+const msgRow = (k, opts = {}) => {
+  const [ic, title, body, extra] = stateMsg(k, opts)
+  return `<div class="lrow two txn" data-row style="--inset:64px${opts.menu ? ';--act:44px;padding-right:8px' : ''}"><div class="lead" data-track="lead" data-geo="col1">${icon(ic, { size: 18 })}</div><div class="col" style="grid-column:2 / 5;grid-row:1 / span 3;gap:4px;min-width:0"><div class="t-body" style="font-weight:600">${title}</div><div class="t-foot muted">${body}</div>${extra}</div></div>`
+}
+const SK_HEAD =
+  '<div class="sechead"><span class="t-over"><span class="sk skb" style="width:72px;height:12px"></span></span></div>'
+const HEAD = '<div class="sechead"><span class="t-over">Сьогодні</span></div>'
+const listBody = (
+  k,
+  { menu = false, role = 'ADMIN', g = (r) => `<div class="group" data-grid>${r}</div>` } = {},
+) =>
+  k === 'loading'
+    ? `<div role="status" aria-label="Завантаження транзакцій">${SK_HEAD}${g([0, 1, 2, 3, 4].map((i) => txnRow(null, { skeleton: true, i, menu })).join(''))}</div>`
+    : `${HEAD}${g(msgRow(k, { menu, role }))}`
+
+/** Phone (375 / 320): the Фінанси tab in a state. */
+export const stateScreen = (k, w = 375, h = 812, role = 'ADMIN') =>
+  tabScreen({
+    w,
+    h,
+    role,
+    active: '/finance',
+    title: 'Фінанси',
+    body: `${k === 'filtered' ? FILTERED_TOOLBAR : TOOLBAR}${k === 'loaded' ? txnList(TXNS) : listBody(k, { role })}`,
+  })
+
+/** Tablet 768 (one pane, touch): the same pattern inside the list pane, rows with the «…» track. */
+export const stateTablet = (k, w = 768, h = 1024) =>
+  tablet({
+    w,
+    h,
+    list: txnPane(
+      listBody(k, {
+        menu: true,
+        g: (r) => `<div class="group" data-grid style="margin:0 12px">${r}</div>`,
       }),
+      k === 'filtered' ? ['Усі', 'Витрати', 'Доходи', 'Проєкт «Альфа» ▾'] : undefined,
     ),
-  )
+  })
+
+/** Desktop 1440: the table keeps its header row and every track; the message is the first body row. */
+export function stateDesktop(k, w = 1440, h = 900) {
+  if (k === 'loading') return desktop({ w, h, skeleton: true })
+  const [ic, title, body, extra] = stateMsg(k, { touch: false })
+  const msg = `<div class="row" style="gap:12px;align-items:flex-start;padding:4px 0;white-space:normal"><span class="muted" data-geo="col1" style="display:grid;place-items:center;width:20px;height:20px;flex:none">${icon(ic, { size: 18 })}</span><div class="col" style="gap:4px;min-width:0"><div style="font-weight:600">${title}</div><div class="t-foot muted">${body}</div>${extra}</div></div>`
+  return desktop({ w, h, message: msg, openFilter: k === 'filtered' ? {} : {} })
+}
 
 // ---- OD-1 / OD-3: the phone row anatomy and its variants ---------------------------------------------------
 function rowVariants() {
@@ -181,7 +247,6 @@ export function frames() {
       900,
       desktop({ w: 1440, h: 900, panel: detailPanel(), panelW: PANEL_W }),
     ),
-    ...stateFrames(),
     D('od-payer-768', 768, 420, payerTablet()),
     D('od-payer-1024', 1024, 300, payerDesktop()),
     D('od-button-stack', 640, 200, buttonStack()),

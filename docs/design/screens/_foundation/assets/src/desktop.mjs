@@ -135,6 +135,17 @@ function table(contentW, { skeleton = false, headOnly = false, rows = ROWS, touc
   return `<table data-grid style="width:100%;table-layout:fixed;border-collapse:separate;border-spacing:0;font-size:14px">${colgroup(head)}<thead><tr>${th}</tr></thead><tbody>${tr}</tbody></table>`
 }
 
+// r10 (R9-04): an empty / filtered / error state keeps the table's header row and every track; its message is the
+// first body row (one colspan cell), so nothing above it or at its left line moves.
+const messageTable = (mainW, message) => {
+  const t = table(mainW, { headOnly: true })
+  const n = (t.match(/<col[ >]/g) || []).length
+  return t.replace(
+    '<tbody></tbody>',
+    `<tbody><tr data-msg><td colspan="${n}" style="height:auto;padding:12px">${message}</td></tr></tbody>`,
+  )
+}
+
 const TABLE_CSS = `th svg{display:block}
 th{position:sticky;top:0;background:var(--card);font-size:12px;font-weight:600;color:var(--muted-fg);height:36px;padding:0 12px;border-bottom:1px solid var(--border);white-space:nowrap}
 td{height:40px;padding:8px 12px;border-bottom:1px solid var(--separator);overflow-wrap:anywhere;line-height:20px}
@@ -203,6 +214,7 @@ export function desktop({
   openFilter = {},
   rows = ROWS,
   count = '312 транзакцій',
+  message = '',
 }) {
   // ≥ 1440 the side panel is non-modal: it sits in the flex row, main gives up its width and the table reflows.
   const mainW = w - (collapsed ? 64 : 248) - panelW
@@ -217,7 +229,7 @@ export function desktop({
       (skeleton
         ? `<div role="status" aria-label="Завантаження транзакцій" class="col grow" style="gap:14px;min-height:0">${deskToolbar({ touch, mainW, count: '<span class="sk" style="display:block;width:96px;height:12px"></span>' })}<div class="grow" aria-hidden="true" style="min-height:0;overflow:hidden;border:1px solid var(--border);border-radius:var(--r-xl);background:var(--card)">${table(mainW, { skeleton: true, touch })}</div></div>`
         : `${deskToolbar({ touch, mainW, count, openFilter })}
-    <div class="grow" style="min-height:0;overflow:hidden;border:1px solid var(--border);border-radius:var(--r-xl);background:var(--card)">${table(mainW, { rows })}</div>`)
+    <div class="grow" style="min-height:0;overflow:hidden;border:1px solid var(--border);border-radius:var(--r-xl);background:var(--card)">${message ? messageTable(mainW, message) : table(mainW, { rows })}</div>`)
     }</div></main>`
   return `<style>${TABLE_CSS}</style><div class="device${touch ? ' touch' : ''}" style="width:${w}px;height:${h}px;flex-direction:row;position:relative">${sidebar(role, active, collapsed)}${main}${panel}${overlay}</div>`
 }

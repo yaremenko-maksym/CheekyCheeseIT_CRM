@@ -1,3 +1,4 @@
+import * as od from './od.mjs'
 // Shell v2 frames: role tab bars, More sheet, quick-add, states, tablet rail, desktop sidebar, Cmd+K, `?`.
 import { page } from './base.mjs'
 import { assertFrames } from './asserts.mjs'
@@ -108,7 +109,7 @@ export function frames() {
         moneyForm({ w: 320, h: 568, lead: 'Згорнути', ...big, footer: armedBtn(big) }),
       ),
     )
-    out.push(M('state-loading-375', 375, 812, loadingScreen('ADMIN', 375, 812)))
+    out.push(M('state-loading-375', 375, 812, od.stateScreen('loading')))
     // Scrolling down: the FAB slides out (transform only), so the amount sitting under its slot is visible.
     out.push(
       M(
@@ -132,8 +133,10 @@ export function frames() {
           .replace('</div><nav class="tabbar"', '</div></div><nav class="tabbar"'),
       ),
     )
-    out.push(M('state-empty-375', 375, 812, emptyScreen(375, 812)))
-    out.push(M('state-error-375', 375, 812, errorScreen(375, 812)))
+    out.push(M('state-empty-375', 375, 812, od.stateScreen('empty')))
+    out.push(M('state-error-375', 375, 812, od.stateScreen('error')))
+    out.push(M('state-filtered-375', 375, 812, od.stateScreen('filtered')))
+    out.push(M('state-firstrun-375', 375, 812, od.stateScreen('firstrun')))
     out.push(
       M(
         'state-offline-375',

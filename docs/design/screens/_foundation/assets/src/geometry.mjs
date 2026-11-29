@@ -42,17 +42,43 @@ const GROUPS = [
     match: /^od-form-(idle|error)-375$/,
     parts: { header: '.topbar', f3: '#f3', f4: '#f4' },
   },
+  // r10 (R9-04 / R9-05): one state group per class, all six states, compared by x, y, width and height (col1: x, y).
   {
     name: 'finance-phone',
-    match: /^od-state-.*-375$/,
-    skeleton: 'od-state-loading-375',
-    loaded: 'od-state-loaded-375',
+    match: /^(tabbar-admin-375|state-(loading|empty|error|filtered|firstrun)-375)$/,
+    skeleton: 'state-loading-375',
+    loaded: 'tabbar-admin-375',
     parts: {
       header: '.largetitle',
       toolbar: '[role=searchbox]',
       chips: '[role=button].row',
       primary: '.btn.primary',
       col1: '[data-grid] [data-track=lead]',
+    },
+  },
+  {
+    name: 'finance-tablet',
+    match: /^(tablet-rail-768|skeleton-768|state-(empty|error|filtered|firstrun)-768)$/,
+    skeleton: 'skeleton-768',
+    loaded: 'tablet-rail-768',
+    parts: {
+      header: 'section .t-title',
+      toolbar: '[role=searchbox]',
+      chips: '[role=button].row',
+      primary: 'nav [aria-haspopup]',
+      col1: '[data-grid] [data-track=lead]',
+    },
+  },
+  {
+    name: 'finance-desktop',
+    match: /^(desktop-sidebar-1440|skeleton-1440|state-(empty|error|filtered|firstrun)-1440)$/,
+    skeleton: 'skeleton-1440',
+    loaded: 'desktop-sidebar-1440',
+    parts: {
+      header: 'main > header',
+      toolbar: '.dsearch',
+      primary: 'header .btn.primary',
+      col1: 'table[data-grid] tbody td:first-child',
     },
   },
 ]
@@ -225,7 +251,7 @@ for (const g of GROUPS) {
           fails.push(['states', n, `${k}: missing in ${!a ? names[0] : n}`])
         continue
       }
-      if (!near(a, b, k === 'col1' ? ['x'] : ['x', 'y', 'w', 'h']))
+      if (!near(a, b, k === 'col1' ? ['x', 'y'] : ['x', 'y', 'w', 'h']))
         fails.push([
           'states',
           n,
