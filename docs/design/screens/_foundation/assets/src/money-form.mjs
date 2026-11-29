@@ -97,17 +97,49 @@ export function receiptCard(state = 'uploading', { narrow = false, cur = 'USD' }
     ${replace}<button type="button" class="iconbtn" aria-label="Видалити чек" style="color:var(--muted-fg)">${icon('x', { size: 18 })}</button></div>`
 }
 
-export function amountBlock({ focus = false, amount = AMOUNT, cur = 'USD' } = {}) {
-  // The amount never truncates: it steps down 44 → 34 px when it would not fit (long UAH sums at 320).
-  const fs = amount.length > 9 ? 34 : 44
-  return `<div style="padding:18px 0 4px;text-align:center"><label class="t-foot muted" for="amt">Сума</label>
-    <div id="amt" class="num" style="font-size:${fs}px;line-height:52px;font-weight:700;letter-spacing:-0.03em;margin-top:2px;white-space:nowrap">${focus ? '1 250,5<span class="caret" style="height:40px"></span>' : amount}</div>
-    <div class="col" style="align-items:center;gap:8px;margin-top:10px">${currencyPill(cur)}${segmented(['Витрата', 'Дохід', 'Переказ'], 0, { fit: true })}</div></div>`
+// r10 (owner 2026-11-29: the phone money form is "unclear: the law of proximity is not respected"). The form is
+// four groups in the order the decision is made, each group tight inside (8 px) and separated from the next by
+// 24 px, at least twice the gap inside (foundation §4 proximity rule; geometry.mjs `proximity` asserts it):
+//   1 Вид      Витрата / Дохід / Переказ, first: it decides what the rest means
+//   2 Сума     the amount and its currency as ONE unit («1 250,50 USD ▾»), the currency trigger on the number's
+//              baseline; centred on the phone sheet only (owner A1 #3), left-aligned in the page / panel
+//   3 Чек      a fixed-height slot (RECEIPT_H) for every normal state (R9-12), so switching Файл / Посилання or an
+//              upload finishing never moves the groups below
+//   4 Деталі   Дата, Проєкт, Опис as labelled rows on the detail key track, each one tappable to change
+// and then the «Зберегти» bar, directly under the content (no void).
+export const RECEIPT_H = 152
+const fgroup = (label, html, extra = '') =>
+  `<section data-fgroup aria-label="${label}" class="col" style="gap:8px${extra}">${html}</section>`
+export function kindGroup() {
+  return fgroup(
+    'Вид',
+    `<div role="radiogroup" aria-label="Вид">${segmented(['Витрата', 'Дохід', 'Переказ'], 0).replace('role="radiogroup"', 'role="presentation"')}</div>`,
+  )
 }
-
-/** Collapsed optional fields: the row shows what will be saved, not what is missing. */
-export const defaultsRow = (project = '') =>
-  `<div role="button" aria-expanded="false" class="row" style="justify-content:center;gap:6px;height:44px;font-size:15px;margin-top:6px"><span class="muted">${icon('calendar', { size: 16 })}</span><span>Сьогодні · ${project ? `Проєкт «${project}»` : 'без проєкту'} ·</span><span style="color:var(--primary);font-weight:600">змінити</span></div>`
+export function amountBlock({
+  focus = false,
+  amount = AMOUNT,
+  cur = 'USD',
+  align = 'center',
+} = {}) {
+  // The amount never truncates (OD-7): it steps down 44 → 34 px when it would not fit (long UAH sums at 320).
+  const fs = amount.length > 9 ? 34 : 44
+  const centre = align === 'center'
+  const curBtn = `<button type="button" aria-haspopup="dialog" aria-label="Валюта: ${cur}" class="row" style="appearance:none;border:0;background:none;font:inherit;color:var(--fg);gap:2px;height:44px;padding:0 4px;font-size:22px;font-weight:600;flex:none">${cur}${icon('chevron-down', { size: 18 })}</button>`
+  return fgroup(
+    'Сума',
+    `<label class="t-foot muted" for="amt" style="${centre ? 'text-align:center' : ''}">Сума</label>
+    <div class="row" style="justify-content:${centre ? 'center' : 'flex-start'};align-items:baseline;gap:6px;min-width:0"><div id="amt" class="num" style="font-size:${fs}px;line-height:52px;font-weight:700;letter-spacing:-0.03em;white-space:nowrap">${focus ? '1 250,5<span class="caret" style="height:40px"></span>' : amount}</div>${curBtn}</div>`,
+  )
+}
+/** Group 4, collapsed: the three detail rows as a <dl> on the key track, each a 48 px button that opens its field. */
+export function detailsRows({ project = '', note = '' } = {}) {
+  const row = (k, v, empty = false) =>
+    `<div role="button" class="row" style="display:grid;grid-template-columns:96px minmax(0,1fr) 20px;column-gap:12px;align-items:center;min-height:48px;padding:0 12px 0 16px"><dt class="t-foot muted">${k}</dt><dd class="t-body${empty ? ' muted' : ''}" style="margin:0;min-width:0">${v}</dd><span class="chev" style="color:var(--chevron)">${icon('chevron-right', { size: 18 })}</span></div>`
+  return `<div class="t-over">Деталі</div><dl class="group lrow-sep" style="margin:0">${row('Дата', 'Сьогодні, 11.11.2026')}${row('Проєкт', project ? `Проєкт «${project}»` : 'Без проєкту', !project)}${row('Опис', note || 'Не вказано', !note)}</dl>`
+}
+/** @deprecated r10: the dotted «Сьогодні · без проєкту · змінити» line is replaced by detailsRows(). */
+export const defaultsRow = (project = '') => detailsRows({ project })
 
 export function optionalFields({ focus = '', dateError = false, note = '', project = '' } = {}) {
   return [
@@ -146,20 +178,33 @@ export const moneyBody = ({
   dateError = false,
   alert = '',
   scroll = 0,
-  pad = '4px 16px 120px',
+  pad = '8px 16px 16px',
   narrow = false,
   locked = false,
   project = '',
   note = '',
+  align = 'center',
 } = {}) => {
-  const rest = locked
-    ? sentFields()
+  const details = locked
+    ? fgroup('Деталі', `<div class="t-over">Деталі</div>${sentFields()}`)
     : expanded
-      ? `<div class="col" style="gap:16px">${optionalFields({ focus, dateError, note, project })}</div>`
-      : defaultsRow(project)
-  const fields = `${receiptCard(receipt, { narrow, cur })}${amountBlock({ focus: focus === 'amount', amount, cur })}${rest}`
+      ? fgroup(
+          'Деталі',
+          `<div class="t-over">Деталі</div><div class="col" style="gap:8px">${optionalFields({ focus, dateError, note, project })}</div>`,
+        )
+      : fgroup('Деталі', detailsRows({ project, note }))
+  // The receipt slot keeps one height for empty / uploading / done / link (R9-12); a receipt ERROR (failed upload,
+  // USDT conflict) is the one state that may grow it, because it is the thing the user must act on next.
+  const err =
+    receipt === 'failed' || receipt === 'usdt-error' || (cur === 'USDT' && receipt !== 'empty')
+  const rc = fgroup(
+    'Чек',
+    receiptCard(receipt, { narrow, cur }),
+    `;${err ? '' : `min-height:${RECEIPT_H}px`}`,
+  )
+  const fields = `${kindGroup()}${amountBlock({ focus: focus === 'amount', amount, cur, align })}${rc}${details}`
   // data-scrolled: a drawn scroll offset (a transform stands in for scrollTop); measure.mjs reads it.
-  return `<div class="col"${scroll ? ` data-scrolled="${scroll}"` : ''} style="gap:14px;padding:${pad};transform:translateY(-${scroll}px)">${alert}${locked ? lockedFields(fields) : fields}</div>`
+  return `<div class="col" data-form${scroll ? ` data-scrolled="${scroll}"` : ''} style="gap:24px;padding:${pad};transform:translateY(-${scroll}px)">${alert}${locked ? lockedFields(fields) : fields}</div>`
 }
 
 /**
@@ -168,7 +213,7 @@ export const moneyBody = ({
  * would hide the values from a screen reader). To change a value the user discards the draft.
  */
 const lockedFields = (html) =>
-  `<style>.locked .btn,.locked .iconbtn,.locked [role=radiogroup],.locked .pill,.locked [aria-expanded]{opacity:.4}</style><div class="t-foot muted row num" style="gap:6px;justify-content:center">${icon('lock', { size: 14 })}Надіслано о\u00a014:32 · змінити не можна</div><div class="locked col" style="gap:14px">${html
+  `<style>.locked .btn,.locked .iconbtn,.locked [role=radiogroup],.locked .pill,.locked [aria-expanded]{opacity:.4}</style><div class="t-foot muted row num" style="gap:6px;justify-content:center">${icon('lock', { size: 14 })}Надіслано о\u00a014:32. Змінити не можна</div><div class="locked col" style="gap:24px">${html
     .replace(/<button type="button"/g, '<button type="button" aria-disabled="true"')
     .replace(/role="(button|radio)"/g, 'role="$1" aria-disabled="true"')}</div>`
 
@@ -561,19 +606,15 @@ const pillText = (a, b) => {
  * inflight: the create has left. drafts: two or more failed / unknown drafts; a tap opens Фінанси at the
  * pinned rows.
  */
-// R6-02 + r10 (transaction-sheet r5, foundation §11 «Money results queue»): earlier unacknowledged results queue by
-// write ID behind one persistent «Ще {n}» control. It is a SIBLING of the active result pill, whatever that pill's
-// state (saved, failed, unknown, drafts …), never inside it, so the queue keeps an entry point when no saved pill
-// is left. ≥ 360: beside the pill on its line, the pill narrows by QUEUE_W + 8. < 360: 8 px above the pill's
-// trailing edge, so the amount and its code never share a line with it.
+// R6-02 + r10 (transaction-sheet r5) + R9-09: earlier unresolved results (failures, unknown outcomes) queue by
+// write ID behind one «Ще {n}» control, a SIBLING of the active pill of any state, never inside it. ONE placement at
+// every width: a reserved QUEUE_W slot right of the pill, so the pill keeps one width whether «Ще {n}» shows or not
+// (✕ and «Відкрити» never move) and the chip never sits over another control.
 export const QUEUE_W = 72
-const queueBtn = (w, n, lift) => {
-  const narrow = w < 360
-  const bottom = PILL_BOTTOM(w, lift) + (narrow ? PILL_H + 8 : 0)
-  return `<button type="button" data-float aria-haspopup="dialog" aria-label="Ще ${n}: усі результати збереження" class="row" style="position:absolute;right:${FLOAT_RIGHT}px;bottom:${bottom}px;z-index:44;width:${QUEUE_W}px;height:${narrow ? 44 : PILL_H}px;justify-content:center;border-radius:${narrow ? 12 : 16}px;border:1px solid oklch(0.34 0.05 85);background:oklch(0.2 0.006 85);box-shadow:0 10px 30px oklch(0 0 0 / 0.5);color:var(--fg);font:inherit;font-size:14px;font-weight:600;white-space:nowrap">Ще ${n}</button>`
-}
+const queueBtn = (w, n, lift) =>
+  `<button type="button" data-float aria-haspopup="dialog" aria-label="Ще ${n}: усі результати збереження" class="row" style="position:absolute;right:${FLOAT_RIGHT}px;bottom:${PILL_BOTTOM(w, lift)}px;z-index:44;width:${QUEUE_W}px;height:${PILL_H}px;justify-content:center;border-radius:16px;border:1px solid oklch(0.34 0.05 85);background:oklch(0.2 0.006 85);box-shadow:0 10px 30px oklch(0 0 0 / 0.5);color:var(--fg);font:inherit;font-size:14px;font-weight:600;white-space:nowrap">Ще ${n}</button>`
 export function moneyPill(w, kind = 'armed', { amount = AMOUNT, more = 0, lift = 0 } = {}) {
-  const pos = { lift, right: more && w >= 360 ? FLOAT_RIGHT + QUEUE_W + 8 : FLOAT_RIGHT }
+  const pos = { lift, right: FLOAT_RIGHT + QUEUE_W + 8 }
   return pillOf(w, kind, amount, pos) + (more ? queueBtn(w, more, lift) : '')
 }
 function pillOf(w, kind, amount, pos) {
@@ -595,15 +636,12 @@ function pillOf(w, kind, amount, pos) {
       false,
       pos,
     )
+  // R9-24, owner 2026-11-29 (snackbar best practice): a SUCCESS is a snackbar, never a queued pill. It dismisses
+  // itself (4 s, 6 s with an action), pauses on hover, keyboard focus and a hidden tab, is a polite live region,
+  // and its action is optional: the saved row is in the list. It floats in the pill slot's layer, so it never covers
+  // the dock or pushes content. Failures and unknown outcomes stay pills in the queue until acknowledged.
   if (kind === 'saved')
-    return pillBox(
-      w,
-      `<span style="color:var(--positive)">${icon('circle-check', { size: 24 })}</span>${pillText(`Збережено −${amount} USD`, 'Відкрити')}<span role="status" style="${SR}">Транзакцію збережено</span>`,
-      `Збережено −${amount} USD. Відкрити`,
-      '0.4 0.08 150',
-      true,
-      pos,
-    )
+    return `<div class="toast" role="status" data-float data-snackbar="6000" style="${PILL_POS(w, pos)};gap:12px;padding:0 8px 0 14px"><span style="color:var(--positive);display:grid">${icon('circle-check', { size: 22 })}</span><span class="grow num" style="font-size:15px;font-weight:600;min-width:0">Збережено −${amount} USD</span><button type="button" class="btn ghost sm" style="color:var(--primary);flex:none">Відкрити</button></div>`
   if (kind === 'multi')
     return pillBox(
       w,
@@ -721,9 +759,21 @@ export function savedOverPill(w, h, under = 'failed') {
   return under === 'armed' ? shell : draftFab(shell)
 }
 export const savedOverFailedPill = (w, h) => savedOverPill(w, h, 'failed')
-/** R6-02: two creates succeeded while a failed draft holds the slot. The newest result (−320,00 USD) sits above the
- * draft pill and carries «Ще 1»: the earlier unacknowledged success (−75,00 USD) is queued, never replaced. */
+/** R6-02 as amended by R9-24 (owner 2026-11-29): only failures and unknown outcomes queue. Two unresolved drafts
+ * (unknown active, failed hidden behind «Ще 1») while a create succeeds: the success is a snackbar 8 px above the
+ * pill, never a queued result; a second success would wait for the first snackbar to leave (one at a time). */
 export const SAVED_EARLIER = '75,00'
+export function savedQueuePill(w, h, extra = '') {
+  const saved = moneyPill(w, 'saved', { amount: SAVED_OTHER, lift: PILL_H + 8 })
+  return draftFab(
+    financeTab(
+      w,
+      h,
+      moneyPill(w, 'unknown', { more: 1 }) + saved + extra,
+      pinDrafts([DRAFT.unknown, DRAFT.failed]),
+    ),
+  )
+}
 /** r10 (transaction-sheet r5): only unresolved writes remain (an unknown and a failed draft, no saved pill). The
  * active pill is the unknown one (precedence unknown > failed) and its sibling «Ще 1» keeps the queue reachable. */
 export const queueUnresolved = (w, h) =>
@@ -735,12 +785,6 @@ export const queueUnresolved = (w, h) =>
       pinDrafts([DRAFT.unknown, DRAFT.failed]),
     ),
   )
-export function savedQueuePill(w, h, extra = '') {
-  const saved = moneyPill(w, 'saved', { amount: SAVED_OTHER, more: 1, lift: PILL_H + 8 })
-  return draftFab(
-    financeTab(w, h, moneyPill(w, 'failed') + saved + extra, pinDrafts([DRAFT.failed])),
-  )
-}
 /** R7-01 (foundation §11 «Results chooser», the one rule): «Ще {n}» opens «Результати збереження», one row per
  * unacknowledged write ID, newest first: the two successes (−320,00 USD the shown pill, −75,00 USD queued) and the
  * failed draft. A saved row: «Відкрити» + a 44 px ✕ that dismisses that result only. A draft row: «Відкрити» only

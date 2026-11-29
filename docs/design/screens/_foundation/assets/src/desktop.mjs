@@ -67,72 +67,103 @@ function sidebar(role, active, collapsed) {
   <button type="button" class="row tgt sprofile" aria-haspopup="menu" aria-label="${who.name}, ${ROLE_LABEL[role]}. Меню профілю" style="background:none;border-width:1px 0 0;flex:none;width:100%;text-align:left;gap:10px;height:52px;padding:8px 6px 0;border-top:1px solid var(--border);margin-top:8px;color:inherit;font:inherit"><span style="width:32px;height:32px;border-radius:16px;background:var(--yellow-subtle);color:var(--primary);font-size:12px;font-weight:600;display:grid;place-items:center">${who.ini}</span><span class="grow"><span style="display:block;font-size:13px;font-weight:600">${who.name}</span><span class="t-cap muted" style="display:block">${ROLE_LABEL[role]}</span></span><span class="muted">${icon('chevrons-up-down', { size: 15 })}</span></button></nav>`
 }
 
-// R2-31: the column widths are fixed (table-layout: fixed), so a skeleton, a footer or a banner frame draws the same grid.
-const COLW = { Дата: 72, Тип: 96, Проєкт: 150, Чек: 56, Сума: 168 }
-const colgroup = (head) =>
-  `<colgroup>${head.map((h) => (h === 'Опис' ? '<col>' : `<col style="width:${COLW[h]}px">`)).join('')}<col style="width:48px"></colgroup>`
+// r10, owner decision on R9-06 (option b, 2026-11-29) + R9-01: ONE column order for every desktop width,
+//   Дата 72 | Опис | Сума 168 | Чек 56 | Тип 96 | Проєкт | дії 48
+// Columns leave from the RIGHT by a fixed priority, «Проєкт» first, then «Тип», then «Чек»; «Дата», «Опис» and
+// «Сума» always stay (nothing rides in «Опис» any more). «Опис» is 320 when «Проєкт» is shown, else it takes the
+// rest. With the 480 side panel open the table keeps the closed-panel tracks and only drops columns from the right
+// until it fits, so every surviving column keeps its x; «дії» leaves too (the selected row's actions are the
+// panel header's). OD-7: what stays wraps, nothing is cut.
+export const COLS = ['Дата', 'Опис', 'Сума', 'Чек', 'Тип', 'Проєкт']
+export const DROP_ORDER = ['Проєкт', 'Тип', 'Чек']
+const COLW = { Дата: 72, Сума: 168, Чек: 56, Тип: 96 }
+const OPIS = 320
+const KEBAB_W = 48
+/** The tracks for a main width; `openFrom`: the main width before the panel opened (panel mode). */
+export function deskTracks(mainW, openFrom = 0) {
+  const cw = (w) => Math.min(w, 1280) - 50
+  const layout = (w) => {
+    const shown = [...COLS]
+    const fixed = () => shown.reduce((n, h) => n + (COLW[h] || 0), 0) + KEBAB_W
+    for (const d of DROP_ORDER) {
+      if (!shown.includes('Проєкт') || w - fixed() - OPIS >= 150) break
+      shown.splice(shown.indexOf(d), 1)
+      if (d === 'Проєкт' && w - fixed() >= 240) break
+    }
+    const widths = Object.fromEntries(shown.map((h) => [h, COLW[h] || 0]))
+    if (shown.includes('Проєкт')) {
+      widths['Опис'] = OPIS
+      widths['Проєкт'] = w - fixed() - OPIS
+    } else widths['Опис'] = w - fixed()
+    return { shown, widths, kebab: true }
+  }
+  if (!openFrom) return layout(cw(mainW))
+  const base = layout(cw(openFrom))
+  const room = cw(mainW)
+  const shown = [...base.shown]
+  const sum = () => shown.reduce((n, h) => n + base.widths[h], 0)
+  for (const d of DROP_ORDER)
+    if (sum() > room && shown.includes(d)) shown.splice(shown.indexOf(d), 1)
+  return { shown, widths: base.widths, kebab: false, fixedW: sum() }
+}
+const colgroup = (tk) =>
+  `<colgroup>${tk.shown.map((h) => `<col style="width:${tk.widths[h]}px">`).join('')}${tk.kebab ? `<col style="width:${KEBAB_W}px">` : ''}</colgroup>`
 const KEBAB_TH =
   '<th style="width:48px"><span style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)">Дії</span></th>'
 const kebab = (t) =>
   `<button type="button" class="iconbtn kb" aria-haspopup="menu" aria-label="Дії: ${t}" style="width:36px;height:36px">${icon('ellipsis', { size: 18 })}</button>`
-// R2-10: the amount and its code sit in two parts: the number is right-aligned against a fixed 44 px code slot, so the
-// commas line up whatever the code length (USD, UAH, USDT).
-// R5-21: exported so a pinned draft row uses the same «Сума» slot (tabular grid, the code in its 38 px column).
+// R2-10: the amount and its code sit in two parts: the number is right-aligned against a fixed 38 px code slot, so the
+// commas line up whatever the code length (USD, UAH, USDT). R5-21: exported for the pinned draft row.
 export const amt = (a) => {
   const i = a.lastIndexOf(' ')
-  return `<span style="display:inline-flex;justify-content:flex-end"><span>${a.slice(0, i)}</span><span style="width:38px;text-align:left;padding-left:6px">${a.slice(i + 1)}</span></span>`
+  return `<span style="display:inline-flex;justify-content:flex-end"><span style="white-space:nowrap">${a.slice(0, i)}</span><span style="width:44px;text-align:left;padding-left:6px;white-space:nowrap">${a.slice(i + 1)}</span></span>`
 }
-function table(contentW, { skeleton = false, headOnly = false, rows = ROWS, touch = false } = {}) {
-  // ≥ 1032 px of main (a 1280 viewport with the 248 sidebar) fits «Проєкт»; below, it rides in «Опис» as muted text.
-  const wide = contentW >= 1032
-  // R7-05: under 800 px of main (a side panel open beside the table) «Тип» leaves the grid and rides in «Опис» as
-  // the first part of the muted tail, so «Опис» keeps room for its distinguishing word.
-  const slim = contentW < 800
-  const head = [
-    'Дата',
-    'Опис',
-    ...(slim ? [] : ['Тип']),
-    ...(wide ? ['Проєкт'] : []),
-    'Чек',
-    'Сума',
-  ]
+function table(
+  contentW,
+  { skeleton = false, headOnly = false, rows = ROWS, touch = false, openFrom = 0 } = {},
+) {
+  const tk = deskTracks(contentW, openFrom)
+  const head = tk.shown
+  const width = tk.kebab ? 'width:100%' : `width:${tk.fixedW}px`
+  const align = (h) => (h === 'Сума' ? 'right' : h === 'Чек' ? 'center' : 'left')
   const th =
     head
       .map(
-        (h, i) =>
-          `<th style="text-align:${i === head.length - 1 ? 'right' : 'left'};${h === 'Чек' ? 'width:56px;text-align:center' : ''}"><span style="display:inline-flex;align-items:center;gap:4px">${h}${h === 'Дата' ? icon('arrow-down', { size: 12 }) : ''}</span></th>`,
+        (h) =>
+          `<th style="text-align:${align(h)}"><span style="display:inline-flex;align-items:center;gap:4px">${h}${h === 'Дата' ? icon('arrow-down', { size: 12 }) : ''}</span></th>`,
       )
-      .join('') + KEBAB_TH
+      .join('') + (tk.kebab ? KEBAB_TH : '')
+  const open = `<table data-grid style="${width};table-layout:fixed;border-collapse:separate;border-spacing:0;font-size:14px">${colgroup(tk)}<thead><tr>${th}</tr></thead>`
   if (skeleton) {
     const wd = { Дата: 36, Опис: 150, Тип: 56, Проєкт: 70, Чек: 14, Сума: 84 }
     const bar = (h, i) =>
       `<td><div class="sk" style="height:12px;width:${h === 'Опис' ? [150, 110, 170, 130][i % 4] : wd[h]}px;${h === 'Сума' ? 'margin-left:auto' : h === 'Чек' ? 'margin:auto' : ''}"></div></td>`
-    const rows = Array.from(
+    const body = Array.from(
       { length: 16 },
       (_, i) =>
-        `<tr data-row>${head.map((h) => bar(h, i)).join('')}<td class="kcell">${touch ? '<div class="sk" style="width:24px;height:24px;border-radius:12px;margin:auto"></div>' : ''}</td></tr>`,
+        `<tr data-row>${head.map((h) => bar(h, i)).join('')}${tk.kebab ? `<td class="kcell">${touch ? '<div class="sk" style="width:24px;height:24px;border-radius:12px;margin:auto"></div>' : ''}</td>` : ''}</tr>`,
     ).join('')
-    return `<table data-grid style="width:100%;table-layout:fixed;border-collapse:separate;border-spacing:0;font-size:14px">${colgroup(head)}<thead><tr>${th}</tr></thead><tbody>${rows}</tbody></table>`
+    return `${open}<tbody>${body}</tbody></table>`
   }
-  // OD-3: a status chip («Очікує») has its own 72 px slot at the end of «Опис», reserved on every row, so every
-  // description truncates at the same x and the chip never flows after a title.
+  // OD-3: a status chip («Очікує») has its own 72 px slot at the end of «Опис», reserved on every row.
+  const cell = {
+    Дата: ([d]) => `<td class="num muted">${d}</td>`,
+    Опис: ([, t, , , , , , st]) =>
+      `<td><span class="row" style="gap:8px;width:100%;align-items:flex-start"><span class="grow" style="overflow-wrap:anywhere">${t}</span><span class="slot-status" style="flex:none;width:72px;display:flex;justify-content:flex-end">${st ? `<span class="pill warn" style="height:20px;font-size:11px">${st}</span>` : ''}</span></span></td>`,
+    Сума: ([, , , , , a, pos]) =>
+      `<td class="num" style="text-align:right;font-weight:600;${pos ? 'color:var(--positive)' : ''}">${amt(a)}</td>`,
+    Чек: ([, , , , att]) =>
+      `<td style="text-align:center" class="muted">${att ? icon('paperclip', { size: 14 }) : ''}</td>`,
+    Тип: ([, , ty]) => `<td class="muted">${ty}</td>`,
+    Проєкт: ([, , , p]) => `<td class="muted">${p ?? NO_PROJECT.uk}</td>`,
+  }
   const tr = (headOnly ? [] : rows)
     .map(
-      ([d, t, ty, p, att, a, pos, st], i) =>
-        `<tr data-row ${i === 0 ? 'aria-selected="true" style="background:var(--raised)"' : ''}><td class="num muted">${d}</td><td><span class="row" style="gap:8px;width:100%">${
-          // R4-28: the project is atomic: drawn whole after the description or not at all. Both sit in one
-          // wrapping line of fixed height, so a project that does not fit whole wraps out of sight and the
-          // description truncates alone (never «Опис · А…»). The project stays in the row's accessible name.
-          (() => {
-            const tail = [...(slim ? [ty] : []), ...(!wide && p ? [p] : [])].join(' · ')
-            return tail
-              ? `<span title="${t} · ${tail}" aria-label="${t} · ${tail}" style="display:flex;flex-wrap:wrap;min-width:0;height:20px;overflow:hidden"><span class="trunc" style="flex:0 1 auto;min-width:0">${t}</span><span class="muted" aria-hidden="true" style="flex:none;white-space:pre"> · ${tail}</span></span>`
-              : `<span class="trunc" title="${t}">${t}</span>`
-          })()
-        }<span class="slot-status" style="flex:none;width:72px;margin-left:auto;display:flex;justify-content:flex-end">${st ? `<span class="pill warn" style="height:20px;font-size:11px">${st}</span>` : ''}</span></span></td>${slim ? '' : `<td class="muted">${ty}</td>`}${wide ? `<td class="muted trunc">${p ?? NO_PROJECT.uk}</td>` : ''}<td style="text-align:center" class="muted">${att ? icon('paperclip', { size: 14 }) : ''}</td><td class="num" style="text-align:right;font-weight:600;${pos ? 'color:var(--positive)' : ''}">${amt(a)}</td><td class="kcell">${kebab(t)}</td></tr>`,
+      (r, i) =>
+        `<tr data-row ${i === 0 ? 'aria-selected="true" style="background:var(--raised)"' : ''}>${head.map((h) => cell[h](r)).join('')}${tk.kebab ? `<td class="kcell">${kebab(r[1])}</td>` : ''}</tr>`,
     )
     .join('')
-  return `<table data-grid style="width:100%;table-layout:fixed;border-collapse:separate;border-spacing:0;font-size:14px">${colgroup(head)}<thead><tr>${th}</tr></thead><tbody>${tr}</tbody></table>`
+  return `${open}<tbody>${tr}</tbody></table>`
 }
 
 // r10 (R9-04): an empty / filtered / error state keeps the table's header row and every track; its message is the
@@ -185,7 +216,7 @@ export const deskToolbar = ({
     )
     .join(
       '',
-    )}<span class="grow"></span>${count ? `<span class="t-foot muted num">${count}</span>` : ''}</div>`
+    )}<span class="grow"></span>${count ? `<span class="t-foot muted num" style="white-space:nowrap">${count}</span>` : ''}</div>`
 
 /** Profile menu from the sidebar / rail avatar (R1-12): identity, profile, sign-out. `rowH`: 44 on touch, 36 on a pointer. */
 export const accountMenu = ({ place, role = 'ADMIN', rowH = 36 }) => {
@@ -216,22 +247,24 @@ export function desktop({
   count = '312 транзакцій',
   message = '',
 }) {
-  // ≥ 1440 the side panel is non-modal: it sits in the flex row, main gives up its width and the table reflows.
+  // ≥ 1440 the side panel is non-modal. r10 (R9-06, owner option b): it opens UNDER the page header, so the header
+  // and its primary action never move; the table keeps its closed-panel tracks and drops columns from the right.
   const mainW = w - (collapsed ? 64 : 248) - panelW
+  const toolW = mainW + panelW // the toolbar keeps its closed-panel geometry too
   const main = `<main class="grow col" style="min-width:0">
   <header class="row" style="height:56px;flex:none;padding:0 20px 0 24px;gap:12px;border-bottom:1px solid var(--border)">
     <div class="grow row" style="gap:8px;font-size:14px"><span class="muted">${crumb[0]}</span><span class="muted">${icon('chevron-right', { size: 14 })}</span><span style="font-weight:600">${crumb[1]}</span></div>
     <span class="iconbtn" style="width:${touch ? 44 : 36}px;height:${touch ? 44 : 36}px" aria-label="Сповіщення, 2 нові">${icon('bell', { size: 18 })}<i class="dot" style="top:7px;right:7px"></i></span>
     <span class="btn primary" style="height:${touch ? 44 : 36}px;font-size:${touch ? 16 : 14}px;padding:0 14px;border-radius:9px">${icon('plus', { size: 16, stroke: 2.4 })}${cta}<span class="kbdkey" style="background:oklch(0 0 0 / 0.12);border-color:oklch(0 0 0 / 0.2);color:var(--primary-fg)">C</span></span></header>
-  <div class="col grow" style="min-height:0;padding:20px 24px 24px;gap:14px;${w >= 1440 ? 'max-width:1280px' : ''}">
+  <div class="row grow" style="min-height:0;align-items:stretch"><div class="col grow" style="min-width:0;min-height:0;padding:20px 24px 24px;gap:14px;${w >= 1440 ? 'max-width:1280px' : ''}">
     ${
       content ||
       (skeleton
-        ? `<div role="status" aria-label="Завантаження транзакцій" class="col grow" style="gap:14px;min-height:0">${deskToolbar({ touch, mainW, count: '<span class="sk" style="display:block;width:96px;height:12px"></span>' })}<div class="grow" aria-hidden="true" style="min-height:0;overflow:hidden;border:1px solid var(--border);border-radius:var(--r-xl);background:var(--card)">${table(mainW, { skeleton: true, touch })}</div></div>`
-        : `${deskToolbar({ touch, mainW, count, openFilter })}
-    <div class="grow" style="min-height:0;overflow:hidden;border:1px solid var(--border);border-radius:var(--r-xl);background:var(--card)">${message ? messageTable(mainW, message) : table(mainW, { rows })}</div>`)
-    }</div></main>`
-  return `<style>${TABLE_CSS}</style><div class="device${touch ? ' touch' : ''}" style="width:${w}px;height:${h}px;flex-direction:row;position:relative">${sidebar(role, active, collapsed)}${main}${panel}${overlay}</div>`
+        ? `<div role="status" aria-label="Завантаження транзакцій" class="col grow" style="gap:14px;min-height:0">${deskToolbar({ touch, mainW: toolW, count: '<span class="sk" style="display:block;width:96px;height:12px"></span>' })}<div class="grow" aria-hidden="true" style="min-height:0;overflow:hidden;border:1px solid var(--border);border-radius:var(--r-xl);background:var(--card)">${table(mainW, { skeleton: true, touch })}</div></div>`
+        : `${deskToolbar({ touch, mainW: toolW, count, openFilter })}
+    <div class="grow" style="min-height:0;overflow:hidden;border:1px solid var(--border);border-radius:var(--r-xl);background:var(--card)">${message ? messageTable(mainW, message) : table(mainW, { rows, openFrom: panelW ? mainW + panelW : 0 })}</div>`)
+    }</div>${panel}</div></main>`
+  return `<style>${TABLE_CSS}</style><div class="device${touch ? ' touch' : ''}" style="width:${w}px;height:${h}px;flex-direction:row;position:relative">${sidebar(role, active, collapsed)}${main}${overlay}</div>`
 }
 
 const SCRIM = '<div style="position:absolute;inset:0;background:var(--scrim);z-index:60"></div>'

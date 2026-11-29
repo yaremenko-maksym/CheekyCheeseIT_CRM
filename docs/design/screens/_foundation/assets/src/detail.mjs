@@ -101,16 +101,24 @@ function value(v, kind) {
 }
 
 /** One <dl> section. `key` = 0 stacks the key above the value (phone); otherwise a fixed key track. */
-function section([title, rows], key) {
+// Owner 2026-11-29: the section header's trailing slot carries one per-section action when the viewer's role can
+// act (Гроші «Замінити чек», Контекст «Змінити» opens the edit form at that group, Аудит «Уся історія» scrolls to
+// the history); otherwise it is empty. A text button on the header's baseline, right-aligned to the card's trailing
+// edge, a 44 px hit area on a coarse pointer drawn by negative margins, so a header with or without an action has
+// one height (OD-4).
+export const SECTION_ACTION = { Гроші: 'Замінити чек', Контекст: 'Змінити', Аудит: 'Уся історія' }
+const sectionHead = (id, title, act) =>
+  `<div class="row" style="justify-content:space-between;align-items:baseline;gap:12px;min-height:16px;margin:0 0 8px"><h2 id="${id}" class="t-over" style="margin:0">${title}</h2>${act ? `<button type="button" class="sact" data-hit="44" aria-label="${act}: ${title.toLowerCase()}" style="appearance:none;border:0;background:none;font:inherit;font-size:13px;line-height:16px;font-weight:600;color:var(--primary);padding:14px 8px;margin:-14px -8px;cursor:pointer">${act}</button>` : ''}</div>`
+function section([title, rows], key, { act = true } = {}) {
   const row = ([k, v, kind]) =>
     key
       ? `<div class="kv" style="display:grid;grid-template-columns:${key}px minmax(0,1fr);column-gap:16px;padding:12px 0;align-items:start"><dt class="t-sub muted" style="padding-top:2px">${k}</dt><dd class="t-sub" style="margin:0;min-width:0">${value(v, kind)}</dd></div>`
       : `<div class="kv" style="display:grid;row-gap:4px;padding:12px 16px"><dt class="t-foot muted">${k}</dt><dd class="t-body" style="margin:0;min-width:0">${value(v, kind)}</dd></div>`
-  return `<section aria-labelledby="s-${title}" style="margin-top:24px"><h2 id="s-${title}" class="t-over" style="margin:0 0 8px;${key ? '' : 'padding:0 0'}">${title}</h2><dl class="${key ? '' : 'group'}" style="margin:0;${key ? 'border-top:1px solid var(--separator)' : 'margin:0'}">${rows.map(row).join(key ? '' : '')}</dl></section>`
+  return `<section aria-labelledby="s-${title}" style="margin-top:24px">${sectionHead(`s-${title}`, title, act && SECTION_ACTION[title])}<dl class="${key ? '' : 'group'}" style="margin:0;${key ? 'border-top:1px solid var(--separator)' : ''}">${rows.map(row).join('')}</dl></section>`
 }
 
 function history(items, key) {
-  return `<section aria-labelledby="s-hist" style="margin-top:24px"><h2 id="s-hist" class="t-over" style="margin:0 0 8px">Історія</h2><ol class="${key ? '' : 'group'}" style="list-style:none;margin:0;padding:0;${key ? 'border-top:1px solid var(--separator)' : ''}">${items
+  return `<section aria-labelledby="s-hist" style="margin-top:24px">${sectionHead('s-hist', 'Історія', '')}<ol class="${key ? '' : 'group'}" style="list-style:none;margin:0;padding:0;${key ? 'border-top:1px solid var(--separator)' : ''}">${items
     .map(
       ([t, ev, who]) =>
         `<li style="display:grid;grid-template-columns:96px minmax(0,1fr);column-gap:16px;padding:12px ${key ? 0 : 16}px;align-items:baseline"><span class="t-foot muted num" style="white-space:nowrap">${t}</span><span class="col" style="gap:2px;min-width:0"><span class="t-sub">${ev}</span><span class="t-foot muted trunc">${who}</span></span></li>`,
@@ -125,7 +133,7 @@ export function detailBody({ junior = false, key = 0, identity = true } = {}) {
     ? `<div class="col" style="gap:4px"><div class="t-foot muted" style="font-weight:600">${r.type}</div><h1 class="t-title clamp2" style="margin:0">${r.title}</h1></div>`
     : ''
   const summary = `<div style="display:grid;grid-template-columns:minmax(0,1fr) auto;column-gap:12px;align-items:center;margin-top:${identity ? 16 : 0}px"><div class="num" style="font-size:32px;line-height:40px;font-weight:700;letter-spacing:-0.02em;white-space:nowrap;${r.pos ? 'color:var(--positive)' : ''}">${r.amount}</div>${lozenge(r.status)}</div><div class="t-foot muted num" style="margin-top:4px">${r.date}</div>`
-  return `${id}${summary}${r.sections.map((s) => section(s, key)).join('')}${history(r.history, key)}`
+  return `${id}${summary}${r.sections.map((s) => section(s, key, { act: !junior })).join('')}${history(r.history, key)}`
 }
 
 /** Pane / panel header: the type + title on the left, the actions on the right (OD-4: one fixed place). */

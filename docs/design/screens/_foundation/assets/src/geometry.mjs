@@ -89,7 +89,14 @@ function measure(parts) {
     const r = el.getBoundingClientRect()
     return { x: r.left, y: r.top, w: r.width, h: r.height, r: r.right }
   }
-  const out = { tracks: [], parts: {}, rows: [], stack: [], covered: [] }
+  const out = { tracks: [], parts: {}, rows: [], stack: [], covered: [], th: {}, primary: null }
+  // r10 (R9-06): the table's column headers and the page primary, for the panel-open pair
+  for (const th of document.querySelectorAll('table[data-grid] thead th')) {
+    const t = th.textContent.trim()
+    if (t && t !== 'Дії') out.th[t] = box(th).x // «Дії» is the sr-only kebab header
+  }
+  const pr = document.querySelector('main > header .btn.primary')
+  if (pr) out.primary = box(pr)
   // r10 (R9-01): one template per LIST, not per card: rows are compared across every section of the same list
   // (the nearest [data-list], else the scroll container), by x AND width for every track that is a cell of the
   // row, and by the right edge for a trailing value ([data-edge=end]).
@@ -194,7 +201,8 @@ const near = (a, b, keys) => keys.every((k) => Math.abs(a[k] - b[k]) <= 0.5)
 const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH })
 async function run(html, w, h, parts) {
   const page = await browser.newPage({ viewport: { width: w, height: h } })
-  await page.setContent(html, { waitUntil: 'load' })
+  await page.setContent(html, { waitUntil: 'networkidle' })
+  await page.evaluate(() => document.fonts.ready) // a box measured before Inter loads is a fallback-font box
   const r = await page.evaluate(measure, parts)
   await page.close()
   return r
@@ -282,10 +290,43 @@ for (const g of GROUPS) {
           ])
     })
 }
+// r10 (R9-06, owner option b): closed vs open side panel. Every column that survives keeps its x, the dropped
+// columns are exactly the right-most ones in DROP_ORDER, and the page primary keeps its box.
+const PANEL_PAIRS = [
+  ['desktop-sidebar-1440', 'detail-panel-1440'],
+  ['desktop-sidebar-1440', 'od-grid-1440-panel'],
+]
+let nPanel = 0
+for (const [a, b] of PANEL_PAIRS) {
+  const A = byName.get(a)
+  const B = byName.get(b)
+  if (!A || !B) continue
+  nPanel++
+  const kept = Object.keys(B.th)
+  if (!kept.length) fails.push(['panel', b, 'no table header read'])
+  for (const k of kept)
+    if (!(k in A.th) || Math.abs(A.th[k] - B.th[k]) > 0.5)
+      fails.push([
+        'panel',
+        b,
+        `column «${k}» at ${B.th[k]?.toFixed(1)} vs ${A.th[k]?.toFixed(1)} closed`,
+      ])
+  const dropped = Object.keys(A.th).filter((k) => !kept.includes(k))
+  const order = ['Проєкт', 'Тип', 'Чек']
+  const want = order.slice(0, dropped.length)
+  if (dropped.length !== want.length || dropped.some((d) => !want.includes(d)))
+    fails.push([
+      'panel',
+      b,
+      `dropped ${dropped.join(', ')} is not a prefix of ${order.join(' > ')}`,
+    ])
+  if (!A.primary || !B.primary || !near(A.primary, B.primary, ['x', 'y', 'w', 'h']))
+    fails.push(['panel', b, 'the page primary moved'])
+}
 for (const [k, f, t] of fails) console.log(`${k.padEnd(6)} ${f}  ${t}`)
 const c = (k) => fails.filter((x) => x[0] === k).length
 console.log(
-  `geometry ${set}: ${frames.length} frames, ${nGrids} with a track grid, ${nGroups} state groups, self-test ok\n` +
-    `  tracks ${c('tracks')}, states ${c('states')}, pair ${c('pair')}, stack ${c('stack')}, covered ${c('covered')}`,
+  `geometry ${set}: ${frames.length} frames, ${nGrids} with a track grid, ${nGroups} state groups, ${nPanel} panel pairs, self-test ok\n` +
+    `  tracks ${c('tracks')}, states ${c('states')}, pair ${c('pair')}, stack ${c('stack')}, covered ${c('covered')}, panel ${c('panel')}`,
 )
-process.exitCode = fails.length || !nGrids ? 1 : 0
+process.exitCode = fails.length || !nGrids || (!filter && !nPanel) ? 1 : 0
