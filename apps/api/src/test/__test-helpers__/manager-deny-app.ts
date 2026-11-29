@@ -2,6 +2,7 @@ import 'reflect-metadata'
 import { Test } from '@nestjs/testing'
 import { FastifyAdapter, type NestFastifyApplication } from '@nestjs/platform-fastify'
 import cookie from '@fastify/cookie'
+import multipart from '@fastify/multipart'
 import { Pool } from 'pg'
 import { assertNotLiveDb } from '../assert-not-live-db'
 import { ensureCompiledApi, requireCompiled, requireFromApi } from './compiled-api'
@@ -35,16 +36,23 @@ export interface HttpResult {
   body: unknown
 }
 
+export type HttpMethod = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE'
+
+export interface RouteInfo {
+  controller: string
+  handler: string
+  method: HttpMethod
+  /** Full path with the `/api` prefix and `:param` placeholders. */
+  path: string
+}
+
 export interface ManagerDenyApp {
   manager: Session
   admin: Session
   pool: Pool
-  call(
-    who: Session,
-    method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE',
-    url: string,
-    body?: unknown,
-  ): Promise<HttpResult>
+  /** Every HTTP route the booted app serves (real controller metadata). */
+  routes: RouteInfo[]
+  call(who: Session, method: HttpMethod, url: string, body?: unknown): Promise<HttpResult>
   close(): Promise<void>
 }
 
@@ -82,16 +90,24 @@ export async function bootManagerDenyApp(ns: string): Promise<ManagerDenyApp> {
     new FastifyAdapter({ logger: false }),
   )
   await app.register(cookie, { secret: process.env['SESSION_SECRET'] })
+  // same limits as main.ts: the upload handlers read the request as multipart
+  await app.register(multipart, { limits: { fileSize: 10 * 1024 * 1024, files: 1 } })
   app.useGlobalFilters(new ZodExceptionFilter() as never)
   app.setGlobalPrefix('api')
   await app.init()
   await app.getHttpAdapter().getInstance().ready()
   const jwt = app.get(JwtService, { strict: false })
 
+  const { ModulesContainer } = requireFromApi<{ ModulesContainer: new () => object }>(
+    '@nestjs/core',
+  )
+  const routes = collectRoutes(app.get(ModulesContainer) as Map<string, ModuleLike>)
+
   return {
     manager,
     admin,
     pool,
+    routes,
     async call(who, method, path, body) {
       const res = await app.inject({
         method,
@@ -164,4 +180,77 @@ export function reachedReason(res: HttpResult): string | null {
     return `ADMIN refused with ${res.status}: ${JSON.stringify(res.body)}`
   if (res.status >= 500) return `ADMIN got ${res.status}: ${JSON.stringify(res.body)}`
   return null
+}
+
+interface ModuleLike {
+  controllers: Map<unknown, { metatype: unknown }>
+}
+
+// @nestjs/common RequestMethod enum order
+const METHODS: Record<number, HttpMethod | undefined> = {
+  0: 'GET',
+  1: 'POST',
+  2: 'PUT',
+  3: 'DELETE',
+  4: 'PATCH',
+}
+
+const joinPath = (...parts: string[]) =>
+  '/' +
+  parts
+    .flatMap((p) => p.split('/'))
+    .filter((p) => p !== '')
+    .join('/')
+
+function collectRoutes(modules: Map<string, ModuleLike>): RouteInfo[] {
+  const out: RouteInfo[] = []
+  const seen = new Set<unknown>()
+  for (const mod of modules.values()) {
+    for (const { metatype } of mod.controllers.values()) {
+      if (typeof metatype !== 'function' || seen.has(metatype)) continue
+      seen.add(metatype)
+      const ctrl = metatype as { name: string; prototype: Record<string, unknown> }
+      const base = Reflect.getMetadata('path', ctrl) as string | string[] | undefined
+      for (const handler of Object.getOwnPropertyNames(ctrl.prototype)) {
+        const fn = ctrl.prototype[handler]
+        if (handler === 'constructor' || typeof fn !== 'function') continue
+        const sub = Reflect.getMetadata('path', fn) as string | string[] | undefined
+        const method = METHODS[Reflect.getMetadata('method', fn) as number]
+        if (sub === undefined || method === undefined) continue
+        for (const b of [base ?? ''].flat())
+          for (const s of [sub].flat())
+            out.push({ controller: ctrl.name, handler, method, path: joinPath('api', b, s) })
+      }
+    }
+  }
+  return out
+}
+
+/** A fixed id no row holds — fills every `:param` in a swept route. */
+export const ABSENT_ID = '00000000-0000-4000-8000-00000000dead'
+
+/**
+ * Calls every route of `controllers` as the MANAGER (absent ids, `{}` body) and expects the
+ * handler's own 403 — except the handlers in `except` (`Controller.handler` -> why), which a
+ * spec proves with seeded rows instead. Returns the swept routes and the failures, so a new
+ * handler on a swept controller is covered (and must pass) without editing the spec.
+ */
+export async function sweepManagerDeny(
+  app: ManagerDenyApp,
+  controllers: readonly string[],
+  except: Readonly<Record<string, string>> = {},
+): Promise<{ swept: string[]; failures: string[]; unknownExcept: string[] }> {
+  const routes = app.routes.filter((r) => controllers.includes(r.controller))
+  const keys = new Set(routes.map((r) => `${r.controller}.${r.handler}`))
+  const swept: string[] = []
+  const failures: string[] = []
+  for (const r of routes) {
+    if (`${r.controller}.${r.handler}` in except) continue
+    const url = r.path.replace(/:[A-Za-z]+/g, ABSENT_ID)
+    const res = await app.call(app.manager, r.method, url, r.method === 'GET' ? undefined : {})
+    swept.push(`${r.method} ${r.path}`)
+    const why = deniedReason(res)
+    if (why) failures.push(`${r.controller}.${r.handler} ${r.method} ${r.path}: ${why}`)
+  }
+  return { swept, failures, unknownExcept: Object.keys(except).filter((k) => !keys.has(k)) }
 }
