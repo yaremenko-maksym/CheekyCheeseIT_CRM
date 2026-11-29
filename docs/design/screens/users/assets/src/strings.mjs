@@ -90,7 +90,10 @@ for (const f of readdirSync(dir).filter((n) => n.endsWith('.html'))) {
       .replace(/^Крок \d з 3/, 'Крок {n} з 3')
       .replace(/^Для ролі «[^»]+»/, 'Для ролі «{role}»')
       .replace(/^\{name\}, (Адміністратор|Сеньйор|Джуніор|HR|Дроп)(, .*)?$/, '{name}, {role}')
-      .replace(/^Сортування: (Ім’я|Роль|Додано|ім’я|роль|додано), .*/, 'Сортування: {key}, {direction}')
+      .replace(
+        /^Сортування: (Ім’я|Роль|Додано|ім’я|роль|додано), .*/,
+        'Сортування: {key}, {direction}',
+      )
       .replace(/^Роль: (Адміністратор|Сеньйор|Джуніор|HR|Дроп)$/, 'Роль: {role}')
       .replace(/^Ваше: .+$/, 'Ваше: {value}')
       .replace(/^≈ [\d  ]+ USD$/, '≈ {usd} USD')
@@ -107,14 +110,15 @@ for (const f of readdirSync(dir).filter((n) => n.endsWith('.html'))) {
         'У команді {h} HR, на проєктах — {j} джуніори',
       )
       .replace(/чекають виплати \(\d+\)/, 'чекають виплати ({n})')
-      .replace(/· \d+ незакриті транзакції залишаться/, '· {m} незакриті транзакції залишаться')
+      .replace(/, а \d+ незакриті транзакції залишаться/, ', а {m} незакриті транзакції залишаться')
       .replace(/^, команда «[^»]+» і \d+ проєкти підуть/, ', команда «{team}» і {n} проєкти підуть')
       .replace(/^[А-ЯІЇЄҐ]{2}$/, '')
       .trim()
     if (foundation.includes(t)) continue
     // offroute-dot-375 shows another screen (Фінанси) behind the dot; its row labels are that screen's strings
     if (f.startsWith('offroute-dot') && t.startsWith('· ')) continue
-    if (t.length < 2 || !/[A-Za-zА-Яа-яІіЇїЄєҐґ]/.test(t) || FIXTURE.test(t) || TEMPLATE.test(t)) continue
+    if (t.length < 2 || !/[A-Za-zА-Яа-яІіЇїЄєҐґ]/.test(t) || FIXTURE.test(t) || TEMPLATE.test(t))
+      continue
     if (!seen.has(t)) seen.set(t, new Set())
     seen.get(t).add(f.replace(/\.html$/, ''))
   }
@@ -128,7 +132,9 @@ const table = readFileSync(join(here, '../../users.md'), 'utf8')
   .map((l) => l.split(' | ').map((c) => c.replace(/^\| ?|\s*\|$/g, '').trim()))
   .filter((c) => c.length >= 3 && c[0] !== 'uk')
 // R7-16: an en cell must be the exact value — a source label instead of a string is a defect
-const enPlaceholders = table.filter(([, en]) => /catalog value|role labels|ICU `select`|source label|^\(.*\)$/.test(en))
+const enPlaceholders = table.filter(([, en]) =>
+  /catalog value|role labels|ICU `select`|source label|^\(.*\)$/.test(en),
+)
 for (const [uk] of enPlaceholders) console.log(`en placeholder: ${JSON.stringify(uk.slice(0, 60))}`)
 const esc = (x) => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 const SLOT = /\{[a-z]+\}/g
@@ -142,7 +148,9 @@ const slashParts = (uk) =>
     .filter((x) => x.length > 1)
 const segmentsOf = (uk) =>
   slashParts(uk).flatMap((x) =>
-    x.includes(' · ') ? [x, ...x.split(/ · /).map((y) => y.trim())].filter((y) => y.length > 1) : [x],
+    x.includes(' · ')
+      ? [x, ...x.split(/ · /).map((y) => y.trim())].filter((y) => y.length > 1)
+      : [x],
   )
 const isBare = (seg) => !/[A-Za-zА-Яа-яІіЇїЄєҐґ]/.test(seg.replace(SLOT, ''))
 const segRegex = (seg) => new RegExp(esc(seg).replace(/\\\{[a-z]+\\\}/g, BOUNDED))
@@ -158,16 +166,20 @@ const inFrame = (seg, text) => segRegex(seg).test(text.replace(/«|»/g, ''))
 {
   const segs = segmentsOf('Не вдалося зберегти зміни: {name} / Відкрити')
   const fails = []
-  if (covered('Цей рядок у таблиці відсутній', segs)) fails.push('frame→table accepted an absent string')
+  if (covered('Цей рядок у таблиці відсутній', segs))
+    fails.push('frame→table accepted an absent string')
   if (covered('Відкр', segs)) fails.push('frame→table accepted a short fragment')
   if (!covered('Відкрити', segs)) fails.push('frame→table rejected an exact segment')
-  if (inFrame('Вигадане речення {name}', 'Не вдалося зберегти зміни: Олег Ткач')) fails.push('table→frame accepted an absent segment')
+  if (inFrame('Вигадане речення {name}', 'Не вдалося зберегти зміни: Олег Ткач'))
+    fails.push('table→frame accepted an absent segment')
   if (!isBare('{name}') || !isBare('{n}: {title}')) fails.push('a bare slot was not recognised')
-  if (inFrame('Ще раз: {email}', 'Ще раз: darina.yaroshenko@example.com.') === false) fails.push('an email slot did not match')
+  if (inFrame('Ще раз: {email}', 'Ще раз: darina.yaroshenko@example.com.') === false)
+    fails.push('an email slot did not match')
   // the old `.+?` slot would accept this: five words and a comma between the fixed parts
   if (inFrame('Зміни {name} збережено', 'Зміни раз два, три чотири п’ять збережено'))
     fails.push('a slot matched an unbounded run of words')
-  if (!inFrame('Зміни збережено: {name}', 'x Зміни збережено: Олег Ткач y')) fails.push('table→frame rejected a real match')
+  if (!inFrame('Зміни збережено: {name}', 'x Зміни збережено: Олег Ткач y'))
+    fails.push('table→frame rejected a real match')
   if (fails.length) throw new Error(`strings.mjs self-test failed: ${fails.join('; ')}`)
 }
 const tableSegs = table.flatMap(([uk]) => segmentsOf(uk))
@@ -189,7 +201,9 @@ for (const [uk, , status] of table) {
     .filter((n) => frameText.has(n))
   if (!named.length) continue
   rowsChecked++
-  for (const seg of slashParts(uk).flatMap((x) => (x.includes(' · ') ? x.split(/ · /).map((y) => y.trim()) : [x]))) {
+  for (const seg of slashParts(uk).flatMap((x) =>
+    x.includes(' · ') ? x.split(/ · /).map((y) => y.trim()) : [x],
+  )) {
     if (isBare(seg)) {
       bare++
       continue

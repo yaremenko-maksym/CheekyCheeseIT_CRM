@@ -180,7 +180,7 @@ function userTable(
   const th = cols
     .map(
       ([c]) =>
-        `<th scope="col" style="text-align:left"${SORTABLE.includes(c) ? ` aria-sort="${c === sortCol ? 'ascending' : 'none'}"` : ''}>${c ? (SORTABLE.includes(c) ? `<button type="button" style="appearance:none;border:0;background:none;font:inherit;color:inherit;padding:0 4px;margin:0 -4px;display:inline-flex;align-items:center;gap:4px;height:${touch ? 44 : 28}px">${c}${c === sortCol ? icon('arrow-up', { size: 12 }) : ''}</button>` : `<span style="display:inline-flex;align-items:center;gap:4px">${c}</span>`) : '<span style="position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)">Дії</span>'}</th>`,
+        `<th scope="col" style="text-align:left"${SORTABLE.includes(c) ? ` aria-sort="${c === sortCol ? 'ascending' : 'none'}"` : ''}>${c ? (SORTABLE.includes(c) ? `<button type="button" style="appearance:none;border:0;background:none;font:inherit;color:inherit;padding:0 4px;margin:0 -4px;display:inline-flex;align-items:center;gap:4px;height:${touch ? 44 : 28}px;min-width:${touch ? 44 : 0}px">${c}${c === sortCol ? icon('arrow-up', { size: 12 }) : ''}</button>` : `<span style="display:inline-flex;align-items:center;gap:4px">${c}</span>`) : '<span style="position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)">Дії</span>'}</th>`,
     )
     .join('')
   // Loading: skeleton rows in the final cell shapes, one per column.
@@ -408,7 +408,13 @@ const tabList = (
 ) =>
   `<section aria-label="Користувачі" class="col" style="${w >= 900 ? 'width:360px;flex:none;border-right:1px solid var(--border)' : 'flex:1;min-width:0'}">
   <div class="row" style="height:56px;padding:0 8px 0 16px"><div class="grow t-title">Користувачі</div><span class="iconbtn" aria-label="Сповіщення, 2 нові">${icon('bell', { size: 22 })}<i class="dot"></i></span></div>
-  <div style="flex:1;min-height:0;overflow:hidden">${banner}${searchField('Ім’я, email, Telegram…')}${w >= 900 ? filterRow(seg, role).replace('overflow-x:auto', 'flex-wrap:wrap;overflow:visible').replace(/-webkit-mask-image:[^;]+;mask-image:[^;"]+/, '') : filterRow(seg, role)}${
+  <div style="flex:1;min-height:0;overflow:hidden">${banner}${searchField('Ім’я, email, Telegram…')}${
+    w >= 900
+      ? filterRow(seg, role)
+          .replace('overflow-x:auto', 'flex-wrap:wrap;overflow:visible')
+          .replace(/-webkit-mask-image:[^;]+;mask-image:[^;"]+/, '')
+      : filterRow(seg, role)
+  }${
     body ||
     `${sortHead(count)}<div class="group" style="margin:0 12px">${rows
       .map((x, i) =>
@@ -919,7 +925,11 @@ export function wideFrames() {
     // R7-02: the check conflict at 1440 — current values in the fields, the person's own value under each changed field
     deskPanelFrame(
       'edit-check-conflict-1440',
-      { title: EDIT, body: F.editBody({ state: 'conflict' }), foot: dFoot({ primary: 'Зберегти' }) },
+      {
+        title: EDIT,
+        body: F.editBody({ state: 'conflict' }),
+        foot: dFoot({ primary: 'Зберегти' }),
+      },
       { selected: OLEH_I },
     ),
     // ---------- desktop archive ----------

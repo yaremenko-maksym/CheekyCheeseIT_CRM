@@ -306,9 +306,7 @@ export function stepPay(role = 'SENIOR', { alert = '', filled = false } = {}) {
     secTitle('Фінанси'),
     shareField('SENIOR', 40),
     secTitle('Реквізити для виплат'),
-    note(
-      'Для ролі «Сеньйор» доступні лише виплати в USDT&nbsp;ERC-20.',
-    ),
+    note('Для ролі «Сеньйор» доступні лише виплати в USDT&nbsp;ERC-20.'),
     ...walletFields(f.wallet),
   ].join('')
 }
@@ -448,7 +446,7 @@ export const editReopenedAlert = errAlert(
 /** R7-02: the check found values different from both the original and the submitted ones — someone edited meanwhile. */
 export const editConflictAlert = errAlert(
   'Профіль змінили, поки зберігалися ваші зміни',
-  'У полях — поточні значення з сервера, під кожним зміненим полем — ваше. Перевірте й збережіть вручну.',
+  'Поля показують поточні значення з сервера. Ваше значення стоїть під кожним зміненим полем. Перевірте й збережіть вручну.',
   85,
 ).replace('role="alert"', 'role="alert" tabindex="-1"')
 /** R6-03: mark ready — a definite failure (the text is saved as a draft) is drawn apart from an unknown outcome. */
@@ -568,9 +566,7 @@ export function editBody({ self = false, loading, role = 'SENIOR', state = '', e
       secTitle('Фінанси'),
       salary('2 400', 'USD'),
       secTitle('Реквізити для виплат'),
-      note(
-        'Для ролі «Адміністратор» доступні лише виплати в USDT&nbsp;ERC-20.',
-      ),
+      note('Для ролі «Адміністратор» доступні лише виплати в USDT&nbsp;ERC-20.'),
       ...wallet,
     ]
   else if (role === 'JUNIOR')
@@ -612,9 +608,7 @@ export function editBody({ self = false, loading, role = 'SENIOR', state = '', e
         ro: state === 'pending',
       }),
       secTitle('Реквізити для виплат'),
-      note(
-        'Для ролі «Сеньйор» доступні лише виплати в USDT&nbsp;ERC-20.',
-      ),
+      note('Для ролі «Сеньйор» доступні лише виплати в USDT&nbsp;ERC-20.'),
       ...wallet,
       secTitle('Команда'),
       hrField,
@@ -647,7 +641,7 @@ export const TX = [
 export const txBlock = (rows = TX) =>
   `<div style="padding:12px;border-radius:12px;background:oklch(0.2 0.04 22);border:1px solid oklch(0.38 0.09 22)"><div style="font-size:15px;font-weight:500;color:var(--destructive)">Незакриті транзакції, що чекають виплати (${rows.length}) — залишаться в системі і підлягатимуть виплаті</div><ul style="list-style:none;margin:8px 0 0;padding:0;display:grid;gap:6px;font-size:14px">${rows.map(([k, v]) => `<li class="row" style="gap:12px;justify-content:space-between;align-items:flex-start"><span class="muted" style="min-width:0">${k}</span><span class="num" style="flex:none;font-weight:500">${v}</span></li>`).join('')}</ul></div>`
 /** N2: with the field focused the impact collapses to this one line. */
-export const impactSummary = `<p style="margin:0"><b style="font-weight:600">Олег Ткач</b>, команда «Альфа» і 2 проєкти підуть в архів · ${TX.length} незакриті транзакції залишаться й підлягатимуть виплаті.</p>`
+export const impactSummary = `<p style="margin:0"><b style="font-weight:600">Олег Ткач</b>, команда «Альфа» і 2 проєкти підуть в архів, а ${TX.length} незакриті транзакції залишаться й підлягатимуть виплаті.</p>`
 /** P6: the impact count failed — one retry inside the block (refetch of ['users-archive-impact', id]); no typed field until it loads. */
 const impactRetry = `<div role="alert" tabindex="-1" class="col" style="gap:10px;align-items:flex-start"><p style="margin:0;color:var(--destructive)">Не вдалося порахувати наслідки архівації</p><span class="btn secondary" role="button" style="height:44px;font-size:15px">${icon('refresh-cw', { size: 18 })}Повторити</span></div>`
 /** N5 + P7: nothing attached → a plain confirm (no typed name) and an undo toast. Drawn with an HR user: a JUNIOR's team memberships are not in the impact answer, so a JUNIOR always types the name. */

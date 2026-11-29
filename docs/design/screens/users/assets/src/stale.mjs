@@ -32,7 +32,12 @@ const DOT = 'Користувачі: є невирішені повідомле�
 const unresolved = all.filter((f) => f.html.includes('data-unresolved'))
 const noDot = unresolved.filter((f) => !f.html.includes(DOT)).map((f) => f.name)
 const strayDot = all
-  .filter((f) => f.html.includes(DOT) && !f.html.includes('data-unresolved') && !f.name.startsWith('offroute-'))
+  .filter(
+    (f) =>
+      f.html.includes(DOT) &&
+      !f.html.includes('data-unresolved') &&
+      !f.name.startsWith('offroute-'),
+  )
   .map((f) => f.name)
 for (const n of noDot) console.log(`unresolved without dot: ${n}`)
 for (const n of strayDot) console.log(`dot without unresolved entry: ${n}`)

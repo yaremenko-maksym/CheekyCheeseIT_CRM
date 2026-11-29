@@ -1047,7 +1047,10 @@ function mobileFrames() {
       w,
       h,
       usersScreen(w, h, {
-        extra: `${sortHead('39 користувачів')}<div class="group">${[...USERS, { ...ARCHIVED[1], archived: undefined, busy: true }]
+        extra: `${sortHead('39 користувачів')}<div class="group">${[
+          ...USERS,
+          { ...ARCHIVED[1], archived: undefined, busy: true },
+        ]
           .sort((a, b) => new Intl.Collator('uk').compare(a.name, b.name))
           .slice(0, 8)
           .map((x) => userRow(x, { busy: Boolean(x.busy) }))
