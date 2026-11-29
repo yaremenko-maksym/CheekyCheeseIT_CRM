@@ -14,7 +14,7 @@ import { JwtAuthGuard } from '../auth/jwt.guard'
 import { RolesGuard } from '../common/guards/roles.guard'
 import { HrAccessService } from '../common/hr-access.service'
 import { DatabaseService } from '../database/database.service'
-import { jobSources, users } from '../database/schema'
+import { jobSources, teamMembers, teams, users } from '../database/schema'
 import * as schema from '../database/schema'
 import { DouRssProvider } from './dou.provider'
 import { JobSourcingController } from './job-sourcing.controller'
@@ -614,6 +614,27 @@ describe.skipIf(!hasDatabaseUrl())(
             `403 ${SERVICE_REFUSAL}`,
           ])
           expect(provider.collectCalls).toBe(0)
+        })
+
+        // manager-role plan PR 2: collection offers postings to `findEligibleSeniorIds`
+        // (role = 'SENIOR'); a MANAGER in the same active team as the SENIOR is never offered one.
+        it('MANAGER: an active team member is no eligible senior; the SENIOR beside him is', async () => {
+          const teamId = '0b5c0de0-0000-4000-8000-0000000000aa'
+          await dbSvcRef.db
+            .insert(teams)
+            .values({ id: teamId, name: 'rbac manager team', type: 'SENIOR' })
+          try {
+            await dbSvcRef.db.insert(teamMembers).values([
+              { teamId, userId: SENIOR.id },
+              { teamId, userId: MANAGER.id },
+            ])
+            const eligible = await service.findSeniorsForTesting()
+            expect(eligible).toContain(SENIOR.id)
+            expect(eligible).not.toContain(MANAGER.id)
+          } finally {
+            await dbSvcRef.db.delete(teamMembers).where(eq(teamMembers.teamId, teamId))
+            await dbSvcRef.db.delete(teams).where(eq(teams.id, teamId))
+          }
         })
       })
     })

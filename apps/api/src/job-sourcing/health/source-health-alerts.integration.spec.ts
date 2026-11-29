@@ -130,6 +130,8 @@ describe.skipIf(!hasDatabaseUrl())('U5a ADMIN alerts on health transitions', () 
   let archivedAdmin: string
   let senior: string
   let hr: string
+  // manager-role plan PR 2: an active MANAGER is not an operational-data recipient (`activeAdminIds`)
+  let manager: string
 
   beforeAll(async () => {
     session = await openCrmAppSession()
@@ -152,6 +154,7 @@ describe.skipIf(!hasDatabaseUrl())('U5a ADMIN alerts on health transitions', () 
     archivedAdmin = await makeUser('ADMIN', true)
     senior = await makeUser('SENIOR')
     hr = await makeUser('HR')
+    manager = await makeUser('MANAGER')
   }, 120_000)
 
   afterAll(async () => {
@@ -196,6 +199,7 @@ describe.skipIf(!hasDatabaseUrl())('U5a ADMIN alerts on health transitions', () 
     expect(recipients).not.toContain(archivedAdmin)
     expect(recipients).not.toContain(senior)
     expect(recipients).not.toContain(hr)
+    expect(recipients).not.toContain(manager)
     expect(rows.every((r) => r.email_rows === 1)).toBe(true)
   })
 
