@@ -7,11 +7,14 @@ import {
   openCrmAppSession,
 } from '../../database/__test-helpers__/crm-app-session'
 import * as schema from '../../database/schema'
+import { HrAccessService } from '../../common/hr-access.service'
 import { hasDatabaseUrl } from '../../test/require-real-db'
+import { DouRssProvider } from '../dou.provider'
 import type { Excluded } from '../funnel/evaluate'
 import { STUDIO_SCOPE } from '../queue/queue-scope'
 import { JobQueueScopeService } from '../queue/queue-scope.service'
 import { assertSeniorEligible } from '../queue/senior-eligibility'
+import { JobSourcingService } from '../job-sourcing.service'
 import { installMatches, loadRoster } from './recompute-inputs'
 
 /**
@@ -214,5 +217,19 @@ describe.skipIf(!hasDatabaseUrl())('roster roles and resume skills: stamp == liv
     await expect(assertSeniorEligible(scopes, db, scope, manager, opp)).rejects.toMatchObject({
       status: 404,
     })
+  })
+
+  it('MANAGER: openOpportunity on an opportunity a live SENIOR matches is the uniform 404; ADMIN opens it', async () => {
+    // A provider that never touches the network: openOpportunity only reads and enqueues rows.
+    const service = new JobSourcingService(
+      session.databaseService,
+      new HrAccessService(session.databaseService),
+      new DouRssProvider(),
+    )
+    const MANAGER_USER = { ...ADMIN_USER, id: manager, role: 'MANAGER' } as SessionUser
+    await expect(service.openOpportunity(opp, ADMIN_USER)).resolves.toMatchObject({
+      opportunityId: opp,
+    })
+    await expect(service.openOpportunity(opp, MANAGER_USER)).rejects.toMatchObject({ status: 404 })
   })
 })
