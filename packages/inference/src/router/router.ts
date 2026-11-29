@@ -101,6 +101,7 @@ export function withinReserve(
   const p = route.provider
   if (ownCapRemaining(snap, p, route.freeLimit, today) <= reservedRequests(route, call)) return true
   const tokensPerDay = route.freeLimit.tokensPerDay
+  // Stryker disable next-line ConditionalExpression: equivalent, an absent token day gives a NaN cap and every NaN comparison is false
   if (!call.background || tokensPerDay === undefined) return false
   const tokenCap = ownCapOf(p, tokensPerDay)
   return tokenCap - ownCapTokensUsed(snap, p, today) <= INTERACTIVE_RESERVE_FRACTION * tokenCap

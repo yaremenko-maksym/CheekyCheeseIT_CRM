@@ -66,15 +66,11 @@ export class TailorWriterClient {
     if (this.post === undefined) return 'NO_ROUTE'
     const res = await this.post('/preflight', { timeoutMs: PREFLIGHT_TIMEOUT_MS })
     if (res.kind !== 'ok') return 'UNREACHABLE'
-    const parsed = readinessReplySchema.safeParse(parseJsonOrUndefined(res.text))
-    return parsed.success ? parsed.data.readiness : 'UNREACHABLE'
-  }
-}
-
-function parseJsonOrUndefined(text: string): unknown {
-  try {
-    return JSON.parse(text) as unknown
-  } catch {
-    return undefined
+    try {
+      const parsed = readinessReplySchema.safeParse(JSON.parse(res.text))
+      return parsed.success ? parsed.data.readiness : 'UNREACHABLE'
+    } catch {
+      return 'UNREACHABLE' // not JSON
+    }
   }
 }

@@ -181,4 +181,29 @@ describe('TailorWriterClient.readiness — the worker preflight, no model reques
     stubFetch(reply, status)
     expect(await new TailorWriterClient().readiness()).toBe('UNREACHABLE')
   })
+
+  it('a failed status is UNREACHABLE even when its body reads as a readiness', async () => {
+    workerEnv()
+    stubFetch({ ...PREFLIGHT, readiness: 'READY' }, 500)
+    expect(await new TailorWriterClient().readiness()).toBe('UNREACHABLE')
+  })
+
+  it('waits for the preflight timeout, not a zero one: a reply after 50 ms is read', async () => {
+    workerEnv()
+    vi.stubGlobal(
+      'fetch',
+      (_url: string, init: { signal?: AbortSignal }) =>
+        new Promise<Response>((resolve, reject) => {
+          const t = setTimeout(
+            () => resolve(new Response(JSON.stringify({ ...PREFLIGHT, readiness: 'READY' }))),
+            50,
+          )
+          init.signal?.addEventListener('abort', () => {
+            clearTimeout(t)
+            reject(Object.assign(new Error('aborted'), { name: 'AbortError' }))
+          })
+        }),
+    )
+    expect(await new TailorWriterClient().readiness()).toBe('READY')
+  })
 })

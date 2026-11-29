@@ -187,13 +187,13 @@ export class TailoredRunner {
   private async failFastOnReadiness(rowId: string, runId: string): Promise<void> {
     const readiness = await this.writer.readiness()
     if (readiness === 'LIMITS_EXHAUSTED') {
-      throw new TailoredRunFailure('LIMITS_EXHAUSTED', [], {
+      throw new TailoredRunFailure('LIMITS_EXHAUSTED', undefined, {
         provider: TAILOR_PROVIDER,
         reason: 'LIMITS_EXHAUSTED',
       })
     }
     if (readiness === 'NO_ROUTE') {
-      throw new TailoredRunFailure('WRITER_UNAVAILABLE', [], {
+      throw new TailoredRunFailure('WRITER_UNAVAILABLE', undefined, {
         provider: TAILOR_PROVIDER,
         reason: 'NOT_CONFIGURED',
       })

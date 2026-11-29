@@ -362,6 +362,8 @@ describe('TailoredRunner.run', () => {
       await p.runner().run('row-1', 'run-1')
       expect(p.order[0]).toBe('readiness')
       expect(publishRun).toHaveBeenCalledTimes(1)
+      // Only an unreachable preflight logs: a READY one writes no readiness line.
+      expect(vi.mocked(Logger.prototype.warn)).not.toHaveBeenCalled()
     })
   })
 
