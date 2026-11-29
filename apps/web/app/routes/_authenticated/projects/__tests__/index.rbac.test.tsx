@@ -1,0 +1,180 @@
+/**
+ * PR #1526 (ACCOUNTANT removal) — /projects list RBAC through the REAL page:
+ *   - only ADMIN gets the owner filter, and only when there is an owner to pick;
+ *   - with the filter on «all», ADMIN sees every project; picking an owner
+ *     narrows the list to that owner's projects;
+ *   - in the create form only ADMIN may change «Тип оплати» (HR can create a
+ *     project but the field stays locked).
+ *
+ * Mocked at the boundaries only (auth, router, axios); react-query is real.
+ */
+import { render, screen, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { describe, expect, it, vi, beforeEach } from 'vitest'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import type { ProjectDto, SessionUser } from '@crm/shared'
+import { loadCatalog, I18nTestProvider } from '@/test/i18n'
+
+const { viewer, data } = vi.hoisted(() => ({
+  viewer: { role: 'ADMIN' as string | null },
+  data: { users: [] as unknown[] },
+}))
+
+vi.mock('@/context/auth', () => ({
+  useAuth: () => ({
+    user: viewer.role ? { id: 'viewer-1', role: viewer.role, displayName: 'Viewer' } : null,
+    isLoading: false,
+  }),
+}))
+
+vi.mock('@tanstack/react-router', async (orig) => {
+  const real = await orig<typeof import('@tanstack/react-router')>()
+  return {
+    ...real,
+    useNavigate: () => vi.fn(),
+    Link: ({ children }: { children?: React.ReactNode }) => <a>{children}</a>,
+    createFileRoute: () => (options: unknown) => ({
+      options,
+      useSearch: () => ({}),
+      useNavigate: () => vi.fn(),
+    }),
+  }
+})
+
+const SENIOR_A = '00000000-0000-4000-8000-0000000000a1'
+const SENIOR_B = '00000000-0000-4000-8000-0000000000b1'
+
+function makeProject(id: string, name: string, seniorId: string, seniorName: string): ProjectDto {
+  return {
+    id,
+    name,
+    companyName: `${name} Corp`,
+    domain: 'SaaS',
+    logoDocumentId: null,
+    logoExternalUrl: null,
+    startDate: '2026-01-01T00:00:00.000Z',
+    seniorId,
+    seniorName,
+    dropId: null,
+    dropName: null,
+    dropSharePercent: null,
+    rate: 4500,
+    currency: 'USD',
+    seniorSharePercentOverride: null,
+    seniorSharePercentDefault: 26,
+    members: [],
+    techStack: null,
+    teamSize: null,
+    benefits: null,
+    paymentType: null,
+    salaryReview: null,
+    corpTech: null,
+    notesGeneral: null,
+    status: 'ACTIVE',
+    archivedAt: null,
+    createdAt: '2026-01-01T00:00:00.000Z',
+    updatedAt: '2026-01-01T00:00:00.000Z',
+  }
+}
+
+const PROJECT_A = makeProject('00000000-0000-4000-8000-0000000000c1', 'Alpha', SENIOR_A, 'Anna')
+const PROJECT_B = makeProject('00000000-0000-4000-8000-0000000000c2', 'Beta', SENIOR_B, 'Bohdan')
+const SENIORS = [
+  { id: SENIOR_A, role: 'SENIOR', displayName: 'Anna', email: 'a@x.io', archivedAt: null },
+  { id: SENIOR_B, role: 'SENIOR', displayName: 'Bohdan', email: 'b@x.io', archivedAt: null },
+]
+
+vi.mock('@/lib/axios', () => ({
+  api: {
+    get: vi.fn((url: string) => {
+      if (url.startsWith('/projects')) return Promise.resolve({ data: [PROJECT_A, PROJECT_B] })
+      if (url === '/users') return Promise.resolve({ data: data.users })
+      return Promise.resolve({ data: [] })
+    }),
+    post: vi.fn().mockResolvedValue({ data: {} }),
+    patch: vi.fn().mockResolvedValue({ data: {} }),
+  },
+}))
+
+import { Route } from '../index'
+
+function renderPage(role: SessionUser['role'] | null, users: unknown[] = SENIORS) {
+  viewer.role = role
+  data.users = users
+  const Page = (Route as unknown as { options: { component: React.ComponentType } }).options
+    .component
+  const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  return render(
+    <QueryClientProvider client={qc}>
+      <Page />
+    </QueryClientProvider>,
+    { wrapper: I18nTestProvider },
+  )
+}
+
+const cardA = `project-card-${PROJECT_A.id}`
+const cardB = `project-card-${PROJECT_B.id}`
+
+beforeEach(async () => {
+  await loadCatalog('uk')
+})
+
+describe('/projects — owner filter', () => {
+  it('ADMIN sees every project and the owner filter', async () => {
+    renderPage('ADMIN')
+    expect(await screen.findByTestId(cardA)).toBeInTheDocument()
+    expect(screen.getByTestId(cardB)).toBeInTheDocument()
+    expect(await screen.findByTestId('projects-senior-filter')).toBeInTheDocument()
+  })
+
+  it('ADMIN picking an owner narrows the list to that owner', async () => {
+    const user = userEvent.setup()
+    renderPage('ADMIN')
+    await user.click(await screen.findByTestId('projects-senior-filter'))
+    const listbox = await screen.findByRole('listbox')
+    await user.click(within(listbox).getByRole('option', { name: 'Anna' }))
+    await waitFor(() => expect(screen.queryByTestId(cardB)).not.toBeInTheDocument())
+    expect(screen.getByTestId(cardA)).toBeInTheDocument()
+  })
+
+  it('ADMIN with no owner to pick gets no filter', async () => {
+    renderPage('ADMIN', [])
+    expect(await screen.findByTestId(cardA)).toBeInTheDocument()
+    expect(screen.queryByTestId('projects-senior-filter')).not.toBeInTheDocument()
+  })
+
+  it('HR (who also loads the user list) gets no owner filter', async () => {
+    renderPage('HR')
+    expect(await screen.findByTestId(cardA)).toBeInTheDocument()
+    expect(screen.queryByTestId('projects-senior-filter')).not.toBeInTheDocument()
+  })
+})
+
+describe('/projects — «Тип оплати» in the create form', () => {
+  async function openCreate() {
+    const user = userEvent.setup()
+    await screen.findByTestId(cardA)
+    await user.click(screen.getAllByRole('button', { name: /Новий проєкт/ })[0]!)
+    return screen.findByTestId('project-payment-type-trigger')
+  }
+
+  it('ADMIN can change it', async () => {
+    renderPage('ADMIN')
+    expect(await openCreate()).toBeEnabled()
+    expect(screen.queryByText('Змінювати може лише адмін.')).not.toBeInTheDocument()
+  })
+
+  it('HR can create a project but the field is locked', async () => {
+    renderPage('HR')
+    expect(await openCreate()).toBeDisabled()
+    expect(screen.getByText('Змінювати може лише адмін.')).toBeInTheDocument()
+  })
+})
+
+describe('/projects — no session yet', () => {
+  it('renders without a create action or an owner filter', () => {
+    renderPage(null)
+    expect(screen.queryByRole('button', { name: /Новий проєкт/ })).not.toBeInTheDocument()
+    expect(screen.queryByTestId('projects-senior-filter')).not.toBeInTheDocument()
+  })
+})

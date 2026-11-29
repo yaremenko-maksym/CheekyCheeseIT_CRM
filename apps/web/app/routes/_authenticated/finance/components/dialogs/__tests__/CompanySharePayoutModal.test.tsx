@@ -28,7 +28,7 @@ vi.mock('sonner', () => ({
   toast: { success: vi.fn(), error: vi.fn() },
 }))
 
-let currentUser: { id: string; role: string; seniorSharePercent: number } = {
+let currentUser: { id: string; role: string; seniorSharePercent: number } | null = {
   id: 'senior-1',
   role: 'SENIOR',
   seniorSharePercent: 26,
@@ -559,6 +559,34 @@ describe('CompanySharePayoutModal — create -> step 2 without closing (AC3/AC4)
     ).toBeInTheDocument()
     // Crucially: onClose was never called — the modal did NOT close itself.
     expect(onClose).not.toHaveBeenCalled()
+  })
+
+  // PR #1526 (ACCOUNTANT removal): the step-2 manual-confirm escape hatch is
+  // ADMIN-only; the paying SENIOR never sees it.
+  async function openStep2() {
+    const payout = makePayout()
+    createPayoutRequestMock.mockResolvedValue(payout)
+    getPayoutRequestMock.mockResolvedValue(payout)
+    renderModal({ onClose: vi.fn(), preselectedTxIds: [TX_A1.id] })
+    fireEvent.click(screen.getByTestId('company-share-create-payout'))
+    await screen.findByTestId('payout-detail-payable')
+  }
+
+  it('ADMIN sees the manual-confirm section on step 2', async () => {
+    currentUser = { id: 'admin-1', role: 'ADMIN', seniorSharePercent: 26 }
+    await openStep2()
+    expect(screen.getByTestId('payout-detail-manual-section')).toBeInTheDocument()
+  })
+
+  it('SENIOR does not see the manual-confirm section on step 2', async () => {
+    await openStep2()
+    expect(screen.queryByTestId('payout-detail-manual-section')).not.toBeInTheDocument()
+  })
+
+  it('no session yet: step 2 renders without the manual-confirm section', async () => {
+    currentUser = null
+    await openStep2()
+    expect(screen.queryByTestId('payout-detail-manual-section')).not.toBeInTheDocument()
   })
 
   describe('step 2 payout-id/project/income summary line — VALUE assertions (fidelity-review regression)', () => {

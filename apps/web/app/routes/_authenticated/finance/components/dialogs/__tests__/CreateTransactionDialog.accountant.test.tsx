@@ -1,11 +1,8 @@
 /**
- * task-accountant-create-transaction — CreateTransactionDialog role-parity test.
- *
- * Pins the frontend AC: an ACCOUNTANT sees the SAME create-transaction type set
- * as an ADMIN (ADMIN_INCOME / EXPENSE / SALARY / ADMIN_TRANSFER), while a role
- * that should not reach the admin set (SENIOR) renders only its own type. This
- * locks the `isAdminSet = isAdmin || isAccountant` widening so a future edit
- * cannot silently drop the accountant back to an empty/foreign type list.
+ * CreateTransactionDialog — the per-role type set, type-card copy, validate()
+ * error copy, expense category chips and footer copy. An ADMIN sees the admin
+ * set (ADMIN_INCOME / EXPENSE / SALARY / ADMIN_TRANSFER, plus DIVIDEND), while a
+ * role that should not reach the admin set (SENIOR) renders only its own type.
  *
  * Strategy mirrors UserDialog.create-wizard.test.tsx: mock auth/axios/router and
  * use the real query/mutation hooks (with a mocked queryClient) so the component
@@ -16,9 +13,12 @@ import { describe, expect, it, vi, beforeEach } from 'vitest'
 import { loadCatalog, I18nTestProvider } from '@/test/i18n'
 
 // ── Mutable auth role so each test can pick the persona ─────────────────────
-let currentRole = 'ADMIN'
+// `null` = no session yet (the auth query has not resolved).
+let currentRole: string | null = 'ADMIN'
 vi.mock('@/context/auth', () => ({
-  useAuth: () => ({ user: { id: 'user-1', role: currentRole, displayName: 'Tester' } }),
+  useAuth: () => ({
+    user: currentRole ? { id: 'user-1', role: currentRole, displayName: 'Tester' } : null,
+  }),
 }))
 
 vi.mock('@/lib/axios', () => ({
@@ -48,9 +48,10 @@ vi.mock('@tanstack/react-query', async (importOriginal) => {
 })
 
 // ── Component under test (imported AFTER mocks) ─────────────────────────────
+import { useQuery } from '@tanstack/react-query'
 import { CreateTransactionDialog } from '../CreateTransactionDialog'
 
-// The full set an ADMIN can create — ACCOUNTANT must match it exactly.
+// The full set an ADMIN can create (DIVIDEND is pinned separately below).
 const ADMIN_SET_TESTIDS = [
   'create-transaction-type-admin_income',
   'create-transaction-type-expense',
@@ -62,21 +63,10 @@ function renderDialog() {
   return render(<CreateTransactionDialog open onClose={() => {}} />, { wrapper: I18nTestProvider })
 }
 
-describe('CreateTransactionDialog — ACCOUNTANT/ADMIN type parity', () => {
+describe('CreateTransactionDialog — admin type set', () => {
   beforeEach(async () => {
     await loadCatalog('uk')
     currentRole = 'ADMIN'
-  })
-
-  it('ACCOUNTANT sees the SAME type set as ADMIN', () => {
-    currentRole = 'ACCOUNTANT'
-    renderDialog()
-    for (const id of ADMIN_SET_TESTIDS) {
-      expect(screen.getByTestId(id)).toBeInTheDocument()
-    }
-    // And NOT the senior/drop income-only cards.
-    expect(screen.queryByTestId('create-transaction-type-senior_income')).not.toBeInTheDocument()
-    expect(screen.queryByTestId('create-transaction-type-drop_income')).not.toBeInTheDocument()
   })
 
   it('ADMIN sees the full admin set (regression baseline)', () => {
@@ -98,8 +88,7 @@ describe('CreateTransactionDialog — ACCOUNTANT/ADMIN type parity', () => {
 })
 
 // task-payout-company-ui WS3 — DIVIDEND option is ADMIN-only. Dividends are
-// withdrawn by an ADMIN partner; the ACCOUNTANT (despite admin-parity on the
-// other types) must NOT see the dividend withdrawal here.
+// withdrawn by an ADMIN partner.
 describe('CreateTransactionDialog — DIVIDEND option (ADMIN-only, WS3)', () => {
   beforeEach(() => {
     currentRole = 'ADMIN'
@@ -109,12 +98,6 @@ describe('CreateTransactionDialog — DIVIDEND option (ADMIN-only, WS3)', () => 
     currentRole = 'ADMIN'
     renderDialog()
     expect(screen.getByTestId('create-transaction-type-dividend')).toBeInTheDocument()
-  })
-
-  it('ACCOUNTANT does NOT see the DIVIDEND type option', () => {
-    currentRole = 'ACCOUNTANT'
-    renderDialog()
-    expect(screen.queryByTestId('create-transaction-type-dividend')).not.toBeInTheDocument()
   })
 
   it('SENIOR does NOT see the DIVIDEND type option', () => {
@@ -330,5 +313,95 @@ describe('CreateTransactionDialog — footer copy (i18n-3d-pr3)', () => {
     renderDialog()
     expect(screen.getByTestId('create-transaction-cancel')).toHaveTextContent('Скасувати')
     expect(screen.getByTestId('create-transaction-submit')).toHaveTextContent('Створити транзакцію')
+  })
+})
+
+// PR #1526 (ACCOUNTANT removal): which lookups the dialog fetches, per role.
+// `enabled` is the observable here: a disabled query never hits the API.
+describe('CreateTransactionDialog — per-role lookup queries', () => {
+  beforeEach(async () => {
+    await loadCatalog('uk')
+    vi.mocked(useQuery).mockClear()
+  })
+
+  function enabledFor(key: string): boolean | undefined {
+    const call = vi
+      .mocked(useQuery)
+      .mock.calls.map(([opts]) => opts as { queryKey: unknown[]; enabled?: boolean })
+      .filter((opts) => opts.queryKey[0] === key)
+      .at(-1)
+    if (!call) throw new Error(`no useQuery call for ${key}`)
+    return call.enabled
+  }
+
+  function renderAs(role: string | null, open = true) {
+    currentRole = role
+    return render(<CreateTransactionDialog open={open} onClose={() => {}} />, {
+      wrapper: I18nTestProvider,
+    })
+  }
+
+  it.each(['ADMIN', 'SENIOR', 'DROP'])('%s fetches the project list while open', (role) => {
+    renderAs(role)
+    expect(enabledFor('projects')).toBe(true)
+  })
+
+  it('HR does not fetch the project list', () => {
+    renderAs('HR')
+    expect(enabledFor('projects')).toBe(false)
+  })
+
+  it('ADMIN fetches users and the company account while open', () => {
+    renderAs('ADMIN')
+    expect(enabledFor('users-all')).toBe(true)
+    expect(enabledFor('company-account')).toBe(true)
+  })
+
+  it('SENIOR fetches neither users nor the company account', () => {
+    renderAs('SENIOR')
+    expect(enabledFor('users-all')).toBe(false)
+    expect(enabledFor('company-account')).toBe(false)
+  })
+
+  it('a closed dialog fetches nothing, even for ADMIN', () => {
+    renderAs('ADMIN', false)
+    expect(enabledFor('projects')).toBe(false)
+    expect(enabledFor('users-all')).toBe(false)
+    expect(enabledFor('company-account')).toBe(false)
+  })
+})
+
+describe('CreateTransactionDialog — roles outside the create set', () => {
+  beforeEach(async () => {
+    await loadCatalog('uk')
+  })
+
+  it('HR is offered no transaction type at all', () => {
+    currentRole = 'HR'
+    renderDialog()
+    expect(screen.queryAllByTestId(/^create-transaction-type-/)).toHaveLength(0)
+  })
+
+  it('no session yet: the dialog renders and offers no type', () => {
+    currentRole = null
+    renderDialog()
+    expect(screen.getByTestId('create-transaction-submit')).toBeInTheDocument()
+    expect(screen.queryAllByTestId(/^create-transaction-type-/)).toHaveLength(0)
+  })
+
+  it('no session but a warm users cache with ADMINs: the dialog still renders', () => {
+    currentRole = null
+    const empty = { data: [], isLoading: false, isFetching: false, error: null }
+    const admins = [{ id: 'adm-1', role: 'ADMIN', displayName: 'Admin One' }]
+    vi.mocked(useQuery).mockImplementation(((opts: { queryKey: readonly unknown[] }) =>
+      opts.queryKey[0] === 'users-all'
+        ? { ...empty, data: admins }
+        : empty) as unknown as typeof useQuery)
+    try {
+      renderDialog()
+      expect(screen.getByTestId('create-transaction-submit')).toBeInTheDocument()
+    } finally {
+      vi.mocked(useQuery).mockImplementation((() => empty) as unknown as typeof useQuery)
+    }
   })
 })

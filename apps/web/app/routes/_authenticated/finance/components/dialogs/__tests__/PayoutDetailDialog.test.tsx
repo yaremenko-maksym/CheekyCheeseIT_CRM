@@ -7,7 +7,7 @@
  *   - The company wallet address (payout.contractAddress) + payable amount are
  *     rendered for the payer (SENIOR/DROP) — this is the "куда / сколько" they
  *     must see to perform the transfer.
- *   - The «Ручное подтверждение» section is visible ONLY to ADMIN / ACCOUNTANT
+ *   - The «Ручное подтверждение» section is visible ONLY to ADMIN
  *     and hidden for SENIOR / DROP / JUNIOR / HR. The backend re-checks RBAC,
  *     but the UI must not even render the escape hatch for unprivileged roles.
  *   - The COMPANY_ACCOUNT method (default) shows the «кредитует баланс счёта
@@ -35,9 +35,12 @@ function render(ui: ReactElement): RenderResult {
 }
 
 // ── Mutable auth role so each test can pick the persona ─────────────────────
-let currentRole = 'SENIOR'
+// `null` = no session yet (the auth query has not resolved).
+let currentRole: string | null = 'SENIOR'
 vi.mock('@/context/auth', () => ({
-  useAuth: () => ({ user: { id: 'user-1', role: currentRole, displayName: 'Tester' } }),
+  useAuth: () => ({
+    user: currentRole ? { id: 'user-1', role: currentRole, displayName: 'Tester' } : null,
+  }),
 }))
 
 vi.mock('sonner', () => ({
@@ -113,7 +116,7 @@ function renderDialog() {
   return render(<PayoutDetailDialog open onClose={() => {}} payoutId={PAYOUT.id} />)
 }
 
-const PRIVILEGED = ['ADMIN', 'ACCOUNTANT'] as const
+const PRIVILEGED = ['ADMIN'] as const
 const UNPRIVILEGED = ['SENIOR', 'DROP', 'JUNIOR', 'HR'] as const
 
 beforeEach(() => {
@@ -259,6 +262,12 @@ describe('PayoutDetailDialog — manual-confirm section RBAC (WS2)', () => {
     renderDialog()
     expect(screen.queryByTestId('payout-detail-manual-section')).not.toBeInTheDocument()
     expect(screen.queryByTestId('payout-detail-manual-submit')).not.toBeInTheDocument()
+  })
+
+  it('no session yet: the dialog renders without the manual-confirm section', () => {
+    currentRole = null
+    renderDialog()
+    expect(screen.queryByTestId('payout-detail-manual-section')).not.toBeInTheDocument()
   })
 
   it('COMPANY_ACCOUNT (default) shows the balance-credit hint', () => {

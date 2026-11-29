@@ -1,0 +1,111 @@
+/**
+ * PR #1526 (ACCOUNTANT removal) — per-page role guards through the REAL pages
+ * and the REAL `useRoleGuard`. Each page admits exactly its role list and
+ * bounces any other role (the retired ACCOUNTANT is the denied case until the
+ * role type itself loses it in PR 1d).
+ *
+ * Data never arrives (`api.get` stays pending), so each page renders its
+ * loading state; only the guard decision is under test here.
+ */
+import { render } from '@testing-library/react'
+import { describe, expect, it, vi, beforeEach } from 'vitest'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import type { SessionUser } from '@crm/shared'
+import { loadCatalog, I18nTestProvider } from '@/test/i18n'
+
+const { navigateMock, viewer } = vi.hoisted(() => ({
+  navigateMock: vi.fn(),
+  viewer: { role: 'ADMIN' as string },
+}))
+
+vi.mock('@/context/auth', () => ({
+  useAuth: () => ({
+    user: { id: 'viewer-1', role: viewer.role, displayName: 'Viewer' },
+    isLoading: false,
+  }),
+}))
+
+vi.mock('@tanstack/react-router', async (orig) => {
+  const real = await orig<typeof import('@tanstack/react-router')>()
+  return {
+    ...real,
+    useNavigate: () => navigateMock,
+    Link: ({ children }: { children?: React.ReactNode }) => <a>{children}</a>,
+    createFileRoute: () => (options: unknown) => ({
+      options,
+      useSearch: () => ({}),
+      useParams: () => ({ projectId: 'project-1', teamId: 'team-1' }),
+      useNavigate: () => navigateMock,
+    }),
+  }
+})
+
+vi.mock('@/lib/axios', () => ({
+  api: {
+    get: vi.fn(() => new Promise(() => {})),
+    post: vi.fn(() => new Promise(() => {})),
+    patch: vi.fn(() => new Promise(() => {})),
+    delete: vi.fn(() => new Promise(() => {})),
+  },
+}))
+
+import { Route as DocumentsRoute } from '../documents'
+import { Route as ProjectDetailRoute } from '../projects/$projectId'
+import { Route as ProjectsRoute } from '../projects/index'
+import { Route as TeamDetailRoute } from '../team/$teamId'
+import { Route as TeamsRoute } from '../team/index'
+import { Route as UsersRoute } from '../users/index'
+
+type Role = SessionUser['role']
+
+function renderPage(route: unknown, role: Role) {
+  viewer.role = role
+  const Page = (route as { options: { component: React.ComponentType } }).options.component
+  const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  return render(
+    <QueryClientProvider client={qc}>
+      <Page />
+    </QueryClientProvider>,
+    { wrapper: I18nTestProvider },
+  )
+}
+
+const PAGES: { name: string; route: unknown; allowed: Role[] }[] = [
+  {
+    name: '/documents',
+    route: DocumentsRoute,
+    allowed: ['ADMIN', 'SENIOR', 'JUNIOR', 'HR', 'DROP'],
+  },
+  {
+    name: '/projects/$projectId',
+    route: ProjectDetailRoute,
+    allowed: ['ADMIN', 'SENIOR', 'HR', 'JUNIOR'],
+  },
+  { name: '/projects', route: ProjectsRoute, allowed: ['ADMIN', 'SENIOR', 'HR', 'JUNIOR'] },
+  {
+    name: '/team/$teamId',
+    route: TeamDetailRoute,
+    allowed: ['ADMIN', 'SENIOR', 'JUNIOR', 'HR', 'DROP'],
+  },
+  { name: '/team', route: TeamsRoute, allowed: ['ADMIN', 'SENIOR', 'JUNIOR', 'HR', 'DROP'] },
+  { name: '/users', route: UsersRoute, allowed: ['ADMIN', 'SENIOR', 'JUNIOR', 'HR'] },
+]
+
+const ALL_ROLES: Role[] = ['ADMIN', 'SENIOR', 'JUNIOR', 'HR', 'DROP', 'ACCOUNTANT']
+
+beforeEach(async () => {
+  await loadCatalog('uk')
+  navigateMock.mockClear()
+})
+
+describe.each(PAGES)('$name — route guard', ({ route, allowed }) => {
+  it.each(allowed)('admits %s', (role) => {
+    renderPage(route, role)
+    expect(navigateMock).not.toHaveBeenCalled()
+  })
+
+  it.each(ALL_ROLES.filter((r) => !allowed.includes(r)))('redirects %s away', (role) => {
+    renderPage(route, role)
+    expect(navigateMock).toHaveBeenCalledWith(expect.objectContaining({ replace: true }))
+  })
+})
