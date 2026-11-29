@@ -689,7 +689,7 @@ reference widths below. Mobile-first: the base is mobile, scale up with `sm` / `
   - **The result stays until acknowledged.** A sheet is **never opened automatically** over what the user
     is doing; the pill holds the result. A toast timer **pauses while the page is hidden**.
   - **Generic success toast:** superseded by the Snackbar rule above (one rule, one duration set: 4 s / 6 s; the undo
-    toast keeps its 5 s undo window, §11 Undo).
+    toast IS an action snackbar, and its undo window is the same 6 s, R10-05: «Скасувати» never outlives the window).
   - **Empty states, every list (owner 2026-11-29).** All on the first-row slot pattern (§4.2, R9-04), never a
     centred hero; one text per state at every class (`state-*-375`, `state-*-768`, `state-*-1440`):
     (a) **empty**: typed quick actions, only the kinds the role may create (Фінанси: «Додати витрату», «Додати
@@ -727,7 +727,7 @@ reference widths below. Mobile-first: the base is mobile, scale up with `sm` / `
 - **Pull-to-refresh** (spec §4.2) is an in-app gesture on the list scroller only: it refetches that
   list's query, **never reloads the page**, and is **off while a sheet is open**. Wave 0 proves on the
   iOS Simulator that a sheet drag at `scrollTop` 0 and a pull on a list never reload the page.
-- **Undo** only where a reversible action already exists (toast with «Скасувати», 5 s).
+- **Undo** only where a reversible action already exists (an action snackbar with «Скасувати», 6 s: the toast lives exactly as long as the undo window, R10-05).
 - **Filters live in the URL.** No saved filter views.
 - **Search covers loaded data only** (and Cmd+K navigation / page actions), except where the list API takes a search parameter (§11 Wave 1 AC). No cross-entity server search.
 - **Uploads** are in-memory and non-blocking with a global progress indicator. Nothing survives an app
@@ -760,7 +760,7 @@ reference widths below. Mobile-first: the base is mobile, scale up with `sm` / `
   **physical key** (`KeyboardEvent.code`: `KeyC`, `KeyG` then `KeyF` …), never to `event.key`, so they work on the
   Ukrainian layout; the hint shows the Latin cap. Text inputs never receive them.
 - **Batch delete of notifications (R9-23).** Each id settles on its own: the rows the server deleted leave, a row
-  that failed comes back in place with its error, and the undo window (5 s) is shared by the batch. At the shared
+  that failed comes back in place with its error, and the undo window (6 s) is shared by the batch. At the shared
   deadline the successful ids commit and the failed ones roll back; the snackbar names the count that left
   («Видалено 2 сповіщення») and a separate inline error names the rest. Never a transient alert for a partial
   failure.

@@ -338,7 +338,12 @@ export function tabScreen({
           ? `right:${Number(r) - FLOAT_RIGHT + 12}px;bottom:${Number(b) + dockH(h)}px`
           : m,
     )
-  return phone({ w, h, inner, overlay })
+  // R9-09 / R10-04 (r10): on every class the scrollport ends 8 px above the floating stack (pills, «Ще {n}», the
+  // snackbar), so nothing actionable is ever painted under a float; the stack is reserved in the scroll geometry.
+  const RESERVE = overlay.includes('data-float')
+    ? `<script>document.fonts.ready.then(()=>{const fs=[...document.querySelectorAll('[data-float]')];if(!fs.length)return;const top=Math.min(...fs.map((f)=>f.getBoundingClientRect().top));const c=document.querySelector('.device .content');if(!c)return;const r=c.getBoundingClientRect();c.style.flex='none';c.style.height=Math.max(0,top-8-r.top)+'px'})</script>`
+    : ''
+  return phone({ w, h, inner, overlay: overlay + RESERVE })
 }
 
 // Role-plausible rows: a SENIOR sees only their own projects' money, a DROP only drop income and

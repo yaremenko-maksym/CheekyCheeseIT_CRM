@@ -103,12 +103,12 @@ const FAILED = () =>
 // D-3: the same undo toast as every other delayed action (primitives-v2 §5), above the sheet; 5 s, paused by focus, hover and a touch.
 // R3-17: the notification undo toast belongs to the panel layer: in flow above the pinned link, inside the
 // sheet's / popover's focus scope, so it never covers that link and pressing it is never an outside press.
-// R5-05: consecutive deletes inside one 5 s window coalesce into one undoable batch: one toast, one timer
+// R5-05: consecutive deletes inside one 6 s window (R10-05) coalesce into one undoable batch: one toast, one timer
 // (restarted by each delete), and «Скасувати» restores every row of the batch.
 const deleteToast = (n = 1) =>
   `<div class="toast" role="status" style="position:relative;left:auto;right:auto;bottom:auto;margin:8px 12px;flex:none;z-index:1;min-height:56px;overflow:hidden"><span style="color:var(--positive)">${icon('trash-2', { size: 18 })}</span><span class="grow">${n > 1 ? `Видалено ${n} сповіщення` : 'Сповіщення видалено'}</span><span class="btn ghost" role="button" style="color:var(--primary);height:44px;padding:0 10px;font-size:15px">Скасувати</span><i style="position:absolute;left:0;bottom:0;height:2px;width:62%;background:var(--primary);opacity:0.7"></i></div>`
 
-/** R4-09: the panel closed inside the 5 s window (Esc, back, outside press): the same Undo hands off to the
+/** R4-09: the panel closed inside the 6 s window (Esc, back, outside press): the same Undo hands off to the
  * shell toast slot with the time left; the bell count already shows the deletion. On a failed delete the row
  * and the unread count come back and one alert announces «Не вдалося видалити сповіщення». */
 export const notificationsUndoClosed = (w, h) =>

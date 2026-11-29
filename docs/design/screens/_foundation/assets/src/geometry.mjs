@@ -239,6 +239,14 @@ function measure(parts) {
     const cx = r.left + r.width / 2
     const cy = r.top + r.height / 2
     if (cx < 0 || cy < 0 || cx > innerWidth || cy > innerHeight) continue
+    // a control clipped out of its scrollport is not on screen, so nothing covers it (as in measure.mjs `hit`)
+    let clipped = false
+    for (let a = c.parentElement; a && a !== document.body; a = a.parentElement) {
+      if (getComputedStyle(a).overflow === 'visible') continue
+      const q = a.getBoundingClientRect()
+      if (cx < q.left || cx > q.right || cy < q.top || cy > q.bottom) clipped = true
+    }
+    if (clipped) continue
     const top = document.elementFromPoint(cx, cy)
     const f = top && top.closest('[data-float], .fab, .toast')
     if (f && !c.contains(top))
@@ -287,7 +295,13 @@ const hA = await run('<h1 class="largetitle" style="margin-top:10px">A</h1>', 20
 const hB = await run('<h1 class="largetitle" style="margin-top:14px">A</h1>', 200, 100, {
   header: '.largetitle',
 })
+const cov = await run(
+  '<div class="content" style="height:200px;overflow:hidden"><button style="margin-top:20px">Відкрити</button></div><div data-float style="position:absolute;left:0;top:10px;width:200px;height:50px;background:#000"></div>',
+  200,
+  220,
+)
 const selfOk =
+  cov.covered.length === 1 &&
   st1.tracks.length === 1 &&
   st2.tracks.length === 0 &&
   !near(hA.parts.header, hB.parts.header, ['x', 'y', 'w', 'h'])

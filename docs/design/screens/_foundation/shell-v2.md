@@ -92,7 +92,7 @@ tab bar holds **4 destinations + «Ще»**. «Ще» holds everything else, gro
   slides** (saved, failed, unknown, the drafts count): it stays in its slot on every tab until acknowledged,
   in its one-line form (`primitives-v2/pill-scrolled-375`). On Фінанси the pill and its own pinned row may
   both be in view at rest: the row is the list entry, the pill is the one global slot (the live region, ✕,
-  the 5 s Undo) and is never hidden by the row's position, so it does not flicker in and out as the list scrolls. Transform only (`translateY`, 200 ms
+  the 6 s Undo) and is never hidden by the row's position, so it does not flicker in and out as the list scrolls. Transform only (`translateY`, 200 ms
   standard easing); under `prefers-reduced-motion` they fade instead. They never hide while one of them
   holds keyboard focus (SC 2.4.11). Mid-scroll the large title has collapsed into the 44 px inline bar («Фінанси» centred, a hairline under the bar, the dock stays) (`state-scrolled-375`, drawn on Фінанси, so no FAB; the dock never slides away).
 - **Floating-layer stacking:** toasts and the upload pill sit left of the FAB slot (inset 12 left, 80 right,
@@ -185,7 +185,7 @@ tab bar holds **4 destinations + «Ще»**. «Ще» holds everything else, gro
   завантажити сповіщення» with «Повторити», which re-reads only; a list loaded before stays visible under
   it (`notifications-error-375`). The tablet popover is the desktop one at touch sizes (`notifications-768`).
 - **Mark read:** opening a row marks it read (optimistic; the dot goes at once). «Позначити все прочитаним» (the shipped label, kept) is a text button in the list header (a 44 px hit area that adds no height); it shows only while N > 0 and marks every unread row read **on the server** (`PATCH /api/notifications/read-all`), loaded or not, so N drops to 0 and the bell dot goes. It asks nothing, because nothing is lost. The existing per-row delete stays. Phone: a trailing swipe, plus a visible 44 px «…» («Дії зі сповіщенням») and a long-press that open the same menu; this is the pattern for a row without a pushed detail (primitives-v2 §3), because the target page carries no delete. At ≥ 640: a trailing delete icon that hover or focus reveals at a fine pointer and that is always visible at 44 px under a coarse pointer (foundation §13; `notifications-768` draws it).
-  **Undo outlives the panel (R4-09):** the delete's undo toast (D-3, 5 s) lives in the panel while it is
+  **Undo outlives the panel (R4-09):** the delete's undo toast (D-3, 6 s, R10-05) lives in the panel while it is
   open; when the panel closes inside the window (Esc, back, an outside press, a navigation), the same
   toast hands off to the shell toast slot with the time that is left, so «Скасувати» stays reachable
   (`notifications-undo-closed-375`). The row and the unread count leave at once (optimistic); if the
@@ -194,11 +194,11 @@ tab bar holds **4 destinations + «Ще»**. «Ще» holds everything else, gro
   **Undo collisions (R5-05, R6-08, R7-04; the one rule for every undo toast).** Every pending Undo stays
   reachable for its full window; nothing replaces it, commits it early or shortens it. (1) **Notification deletes
   merge:** a delete inside a live batch joins it; the batch has one toast («Видалено 2 сповіщення», «Скасувати»), one
-  deadline = the latest delete + 5 s, and **every** row of the batch is sent together at that deadline, never one by
+  deadline = the latest delete + 6 s, and **every** row of the batch is sent together at that deadline, never one by
   one; «Скасувати» restores every row (`notifications-undo-batch-375`). The pending ids form a set that every poll
   merge subtracts until the batch settles (2xx, or a failure that restores the rows with the failed-delete alert), so
   a poll never brings a row back early. (2) **A different undoable action stacks:** a board move or a transaction
-  delete gets its own toast 8 px above the live one (newest on top), with its own 5 s; the older toast keeps its slot,
+  delete gets its own toast 8 px above the live one (newest on top), with its own 6 s; the older toast keeps its slot,
   its «Скасувати» and the time it has left (`notifications-undo-second-375`). Each «Скасувати» undoes only its own
   action; ⌘Z undoes the newest live one. (3) **Above three** live undo toasts the oldest ones fold into the top
   toast's «Ще {n}» (the banner fold pattern, primitives-v2 §12 Banner stack), which expands the stack in place;

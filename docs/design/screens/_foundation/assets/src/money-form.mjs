@@ -657,7 +657,9 @@ function pillOf(w, kind, amount, pos) {
   // and its action is optional: the saved row is in the list. It floats in the pill slot's layer, so it never covers
   // the dock or pushes content. Failures and unknown outcomes stay pills in the queue until acknowledged.
   if (kind === 'saved')
-    return `<div class="toast" role="status" data-float data-snackbar="6000" style="${PILL_POS(w, pos)};gap:12px;padding:0 8px 0 14px"><span style="color:var(--positive);display:grid">${icon('circle-check', { size: 22 })}</span><span class="grow num" style="font-size:15px;font-weight:600;min-width:0">Збережено −${amount} USD</span><button type="button" class="btn ghost sm" style="color:var(--primary);flex:none">Відкрити</button></div>`
+    // R10-04 (r10): the snackbar has its own width (the pill's AND the «Ще {n}» slot's), so «Збережено −320,00 USD»
+    // never breaks; the amount and its code are one unbreakable run.
+    return `<div class="toast" role="status" data-float data-snackbar="6000" style="${PILL_POS(w, { ...pos, right: FLOAT_RIGHT })};gap:12px;padding:0 8px 0 14px"><span style="color:var(--positive);display:grid">${icon('circle-check', { size: 22 })}</span><span class="grow num" style="font-size:15px;font-weight:600;min-width:0">Збережено <span style="white-space:nowrap">−${amount}\u00a0USD</span></span><button type="button" class="btn ghost sm" style="color:var(--primary);flex:none">Відкрити</button></div>`
   if (kind === 'multi')
     return pillBox(
       w,
