@@ -44,6 +44,7 @@ import {
   PENDING_ROWS,
   END,
   draftsUnknownT,
+  PEND_NOV,
 } from './states.mjs'
 import {
   DETAIL,
@@ -353,7 +354,9 @@ const refetchM = (w, h) =>
 // ---------- End of the list (P7): batches come from memory, so the list ends with a line ----------
 // Drawn scrolled to the bottom: the large title has collapsed into the bar, the last rows sit above
 // the end line, and the foundation's end clearance (tab bar + FAB + 16) keeps «+» off every amount.
-const AT_END = `<style>.content{display:flex;flex-direction:column}.content>.largetitle{display:none}.content>*{flex:none}.content>.tail{flex:1;min-height:0;overflow:hidden;display:flex;flex-direction:column;justify-content:flex-start}.tail>*{flex:none}</style>`
+// R4-21: the list is drawn at its real end: the rows are bottom-aligned, so «Більше транзакцій немає»
+// rests above the dock (the shell-v2 §2 bottom padding), never under it.
+const AT_END = `<style>.content{display:flex;flex-direction:column}.content>.largetitle{display:none}.content>*{flex:none}.content>.tail{flex:1;min-height:0;overflow:hidden;display:flex;flex-direction:column;justify-content:flex-end}.tail>*{flex:none}</style>`
 // One scrolled-head rule (R3-25) for footer-375 and scrolled-320: the search stays pinned under the
 // bar (M14); with no filter active the chip row scrolls away with the list; the day header sticks.
 const scrolledHead = `<div style="padding-top:8px;border-bottom:1px solid var(--separator)">${searchAndFilters({ chips: false })}</div>`
@@ -401,10 +404,11 @@ const loading1000 = (w, h) =>
     pane: emptyPane,
     body: `<div role="status" aria-label="Завантаження транзакцій" style="display:contents">${searchAndFilters({ preset: 0 })}${skeletonList(3)}${skeletonList(4)}</div>`,
   })
-// Filter side panel at 640–899: 400 px, modal, so the list keeps at least 240 px visible beside it.
+// Filter side panel at 640–899: 400 px at most and never more than the width minus the rail (80) and
+// 240 px of list (R4-13), modal; its pickers are the foundation anchored popovers (F0-13).
 const filterPanel = (w) =>
   `<div style="position:absolute;inset:0;background:oklch(0 0 0 / 0.5);z-index:60"></div>
-  <aside role="dialog" aria-modal="true" aria-labelledby="fp-t" style="position:absolute;top:0;right:0;bottom:0;width:400px;z-index:70;background:var(--popover);border-left:1px solid oklch(0.28 0.006 85);box-shadow:-24px 0 60px oklch(0 0 0 / 0.5);display:flex;flex-direction:column">
+  <aside role="dialog" aria-modal="true" aria-labelledby="fp-t" style="position:absolute;top:0;right:0;bottom:0;width:${Math.min(400, w - 320)}px;z-index:70;background:var(--popover);border-left:1px solid oklch(0.28 0.006 85);box-shadow:-24px 0 60px oklch(0 0 0 / 0.5);display:flex;flex-direction:column">
   <div class="row" style="height:60px;flex:none;padding:0 8px 0 16px;gap:8px;border-bottom:1px solid var(--border)"><span class="btn ghost" style="height:44px;font-size:17px;padding:0 8px;color:var(--primary)">Скинути</span><h2 id="fp-t" class="grow t-head" style="margin:0;text-align:center">Фільтри</h2>${closeBtn}</div>
   <div class="grow" style="min-height:0;padding:16px 0">${filterBody({ month: 'Листопад 2026' })}</div>
   <div style="padding:14px 16px ${safeBottom(w) + 8}px;border-top:1px solid var(--border)"><span class="btn primary" style="width:100%">${SHOW_N}</span></div></aside>`
@@ -412,7 +416,7 @@ const filters768 = (w, h) =>
   tabletFrame({
     w,
     h,
-    body: `${searchAndFilters({ active: ['Статус: Очікує валідації'], match: PENDING_ROWS.length })}${dayList(PENDING_ROWS)}`,
+    body: `${searchAndFilters({ active: ['Статус: Очікує валідації', 'Листопад 2026'], match: PEND_NOV.length })}${dayList(PEND_NOV)}`,
     overlay: filterPanel(w),
   })
 // R6-08 lesson: the two-pane tablet during a list error and with no results. A load error has no list,

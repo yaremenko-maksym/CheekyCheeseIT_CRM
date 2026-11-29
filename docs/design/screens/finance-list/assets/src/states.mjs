@@ -95,13 +95,13 @@ const loadingD = (w, h) =>
 // ---------- Empty (no transactions at all): no search, no filters; the «+» is the one entry ----------
 const emptyM = (w, h) =>
   phoneTab(w, h, {
-    body: stateBlock({ ...EMPTY, text: 'Натисніть «Нова транзакція», щоб додати першу.' }),
+    body: `${searchAndFilters({ preset: 0 })}${stateBlock({ ...EMPTY, text: 'Натисніть «Нова транзакція», щоб додати першу.' })}`,
   })
 const emptyD = (w, h) =>
   desktopFrame({
     w,
     h,
-    body: dCard(stateBlock({ ...EMPTY, text: 'Створіть першу кнопкою «Нова транзакція».' })),
+    body: `${toolbar({ w, deleted: false, preset: 0, count: '0 транзакцій' })}${dCard(stateBlock({ ...EMPTY, text: 'Створіть першу кнопкою «Нова транзакція».' }))}`,
   })
 
 // ---------- Filtered to nothing ----------
@@ -149,7 +149,8 @@ export const OFFLINE_TEXT =
   'Немає з’єднання. Показано дані станом на 14:32; збереження не пройде, введене залишиться у формі.'
 const offlineM = (w, h) =>
   phoneTab(w, h, {
-    body: `${notice(OFFLINE_TEXT, { ic: 'wifi-off', tone: 'var(--warning)' })}${searchAndFilters()}${dayList(ROWS)}`,
+    banner: notice(OFFLINE_TEXT, { ic: 'wifi-off', tone: 'var(--warning)' }),
+    body: `${searchAndFilters()}${dayList(ROWS)}`,
   })
 const offlineD = (w, h) =>
   desktopFrame({
@@ -221,9 +222,11 @@ const filterSheet = (w, h, { deleted = true, month = '' } = {}) =>
     body: filterBody({ deleted, month }),
     footer: `<div style="padding:12px 16px ${safeBottom(w) + 8}px"><span class="btn primary" style="width:100%">${SHOW_N}</span></div>`,
   })
+// R4-11: status and month both set: two chips, badge 2, the rows of both filters.
+export const PEND_NOV = PENDING_ROWS.filter((r) => /^\d{2}\.11$/.test(r.d))
 const filtersM = (w, h) =>
   phoneTab(w, h, {
-    body: `${searchAndFilters({ active: ['Статус: Очікує валідації'], match: PENDING_ROWS.length })}${dayList(PENDING_ROWS)}`,
+    body: `${searchAndFilters({ active: ['Статус: Очікує валідації', 'Листопад 2026'], match: PEND_NOV.length })}${dayList(PEND_NOV)}`,
     overlay: filterSheet(w, h, { month: 'Листопад 2026' }),
     showFab: false,
   })
