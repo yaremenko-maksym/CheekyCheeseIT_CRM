@@ -42,7 +42,7 @@ export const ROWS = [
     'Бета',
     'PENDING',
     '4 800,00\u00a0USD',
-    { act: 'Валідувати', share: '20 %' },
+    { act: 'Валідувати', share: '20 %' },
   ),
   R(
     'Сьогодні',
@@ -98,7 +98,7 @@ export const ROWS = [
     'Гамма',
     'VALIDATED',
     '2 600,00\u00a0USD',
-    { share: '20 %' },
+    { share: '20 %' },
   ),
   R(
     'Вчора',
@@ -144,7 +144,7 @@ export const ROWS = [
     'Гамма',
     'PENDING',
     '2 900,00\u00a0USD',
-    { act: 'Валідувати', share: '20 %' },
+    { act: 'Валідувати', share: '20 %' },
   ),
   R(
     '14 листопада',
@@ -177,7 +177,7 @@ export const ROWS = [
     'Альфа',
     'REJECTED',
     '1 750,00\u00a0USD',
-    { reason: 'Сума не збігається з рахунком клієнта', share: '20 %' },
+    { reason: 'Сума не збігається з рахунком клієнта', share: '20 %' },
   ),
   R(
     '13 листопада',
@@ -188,7 +188,7 @@ export const ROWS = [
     'Бета',
     'PAID',
     '3 100,00\u00a0USD',
-    { share: '20 %' },
+    { share: '20 %' },
   ),
   R(
     '13 листопада',
@@ -768,15 +768,25 @@ export const pager = (from = 1, to = 50, total = 132) =>
 
 // ---------- Frames ----------
 // `full`: a full-page screenshot (the device is drawn as tall as its content, AC7).
+// R4-16: an off switch track (the foundation sheet toggle, ~1.6:1 against the sheet) gets a
+// --muted-fg outline on every frame; render.mjs measures the rendered switch against its real surface.
+const SWITCH_CSS =
+  '<style>[role=switch][aria-checked=false]>span{box-shadow:inset 0 0 0 1.5px var(--muted-fg)}</style>'
 export const M = (name, w, h, body, full = false) => ({
   name,
   w,
   h,
   dpr: 2,
   full,
-  html: page(body, { width: w }),
+  html: page(`${SWITCH_CSS}${body}`, { width: w }),
 })
-export const D = (name, w, h, body) => ({ name, w, h, dpr: 1, html: page(body, { width: w }) })
+export const D = (name, w, h, body) => ({
+  name,
+  w,
+  h,
+  dpr: 1,
+  html: page(`${SWITCH_CSS}${body}`, { width: w }),
+})
 
 const mobileMain = (w, h) =>
   listScreen({

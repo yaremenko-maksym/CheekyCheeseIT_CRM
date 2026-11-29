@@ -27,6 +27,7 @@ import {
   table,
   pager,
   COMPANY,
+  CAP,
   signed,
   sideSign,
 } from './finance-list.mjs'
@@ -417,9 +418,9 @@ const filters768 = (w, h) =>
 // R6-08 lesson: the two-pane tablet during a list error and with no results. A load error has no list,
 // so no selection: the pane shows its empty placeholder. No results keep the open record in the pane,
 // marked as outside the results, until the user closes it or picks another row.
-const OUTSIDE = `<div role="status" class="row" style="gap:8px;margin:0 0 12px;padding:10px 12px;border-radius:10px;background:var(--surface);font-size:14px;color:var(--muted-fg)">${icon('search-x', { size: 16 })}Не відповідає пошуку та фільтрам</div>`
+const OUTSIDE = `<div role="status" class="row" style="gap:8px;margin:0 0 12px;padding:10px 12px;border-radius:10px;background:var(--surface);font-size:14px;color:var(--muted-fg)">${icon('search-x', { size: 16 })}<span class="grow">Не відповідає пошуку та фільтрам</span><span class="btn sm secondary" role="button" aria-label="Закрити панель транзакції" style="height:44px;padding:0 14px;color:var(--fg)">Закрити</span></div>`
 const error1000 = (w, h) =>
-  tabletFrame({ w, h, pane: emptyPane, body: `${searchAndFilters()}${stateBlock(ERROR)}` })
+  tabletFrame({ w, h, pane: emptyPane, body: `${searchAndFilters({ preset: 0 })}${stateBlock(ERROR)}` })
 const filtered1000 = (w, h) =>
   tabletFrame({
     w,
@@ -427,7 +428,8 @@ const filtered1000 = (w, h) =>
     pane: pane({ x: DETAIL, banner: OUTSIDE }),
     body: `${searchAndFilters({ q: 'оренда', active: ['Статус: Відхилено'], match: 0 })}${stateBlock(FILTERED)}`,
   })
-const error768 = (w, h) => tabletFrame({ w, h, body: `${searchAndFilters()}${stateBlock(ERROR)}` })
+const error768 = (w, h) =>
+  tabletFrame({ w, h, body: CAP(`${searchAndFilters({ preset: 0 })}${stateBlock(ERROR)}`) })
 
 // ---------- Coarse pointer at desktop width (M9): 44 px controls, 52 px rows, «…» always visible ----------
 const touch = (html) =>
@@ -481,7 +483,7 @@ const RES_TONE = {
 }
 const resultPill = ({ tone, l1, l2, name, pos }) => {
   const [ic, ink, border] = RES_TONE[tone]
-  return `<div role="status" aria-label="${name}" style="position:absolute;${pos};z-index:46;display:flex;align-items:center;gap:12px;padding:8px 8px 8px 14px;border-radius:14px;background:var(--popover);border:1px solid ${border};box-shadow:0 12px 32px oklch(0 0 0 / 0.5)"><span style="color:${ink};display:grid;flex:none">${icon(ic, { size: 18 })}</span><span class="col grow" style="min-width:0;gap:2px"><span class="t-body num" style="font-weight:600;white-space:nowrap">${l1}</span><span class="t-foot muted" style="overflow-wrap:break-word">${l2}</span></span><span class="btn sm secondary" style="height:44px;padding:0 14px;flex:none">Відкрити</span></div>`
+  return `<div role="status" aria-label="${name}" style="position:absolute;${pos};z-index:46;display:flex;align-items:center;gap:12px;padding:8px 8px 8px 14px;border-radius:14px;background:var(--popover);border:1px solid ${border};box-shadow:0 12px 32px oklch(0 0 0 / 0.5)"><span style="color:${ink};display:grid;flex:none">${icon(ic, { size: 18 })}</span><span class="col grow" style="min-width:0;gap:2px"><span class="t-body num" data-pill-l1 style="font-weight:600">${l1.replace(/: (.+)$/, ': <span class="amount" style="white-space:nowrap">$1</span>')}</span><span class="t-foot muted" style="overflow-wrap:break-word">${l2}</span></span><span class="btn sm secondary" style="height:44px;padding:0 14px;flex:none">Відкрити</span></div>`
 }
 const phonePos = (w, h) => `left:16px;right:16px;bottom:${TABBAR_H + safeBottom(w) + dockH(h) + 16}px`
 const deskPos = (panel = 0) => `right:${panel + 24}px;bottom:24px;width:380px`

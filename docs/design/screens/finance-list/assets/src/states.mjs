@@ -95,7 +95,7 @@ const loadingD = (w, h) =>
 // ---------- Empty (no transactions at all): no search, no filters; the «+» is the one entry ----------
 const emptyM = (w, h) =>
   phoneTab(w, h, {
-    body: stateBlock({ ...EMPTY, text: 'Натисніть «+», щоб додати першу.' }),
+    body: stateBlock({ ...EMPTY, text: 'Натисніть «Нова транзакція», щоб додати першу.' }),
   })
 const emptyD = (w, h) =>
   desktopFrame({
@@ -272,7 +272,7 @@ export const UNKNOWN_DRAFT_TEXT = 'Результат невідомий: вит
 export const DUPLICATE_WARNING =
   'Може створити дублікат. Перевірте список, перш ніж надсилати знову.'
 export const SENT_AT = 'надіслана о 14:32'
-const unknownCard = `<div style="padding:0 16px 8px"><div class="col" role="group" aria-label="Чернетка ${DRAFT_SIGNED}, результат невідомий" style="gap:6px;padding:10px 8px 8px 14px;border-radius:14px;background:var(--card);border:1px solid ${UNK(40)};box-shadow:inset 2px 0 0 var(--warning)"><span class="row" style="gap:8px"><span class="t-body num" style="font-weight:600;white-space:nowrap">${DRAFT_SIGNED} · Витрата</span><span class="t-foot muted num trunc">${SENT_AT}</span></span><span class="t-foot muted" style="padding-right:6px">${UNKNOWN_DRAFT_TEXT} ${DUPLICATE_WARNING}</span><span class="row" style="gap:8px;justify-content:flex-end"><a class="btn sm secondary" href="#" aria-label="Оновити статус чернетки ${DRAFT_SIGNED}" style="height:44px;padding:0 14px;background:${UNK(18)};border-color:${UNK(45)}">Оновити статус</a><a class="btn sm secondary" href="#" aria-label="Відкрити чернетку ${DRAFT_SIGNED}" style="height:44px;padding:0 14px">Відкрити</a></span></div></div>`
+const unknownCard = `<div style="padding:0 16px 8px"><div class="col" role="group" aria-label="Чернетка ${DRAFT_SIGNED}, результат невідомий" style="gap:6px;padding:10px 8px 8px 14px;border-radius:14px;background:var(--card);border:1px solid ${UNK(40)};box-shadow:inset 2px 0 0 var(--warning)"><span class="row" style="gap:4px 8px;flex-wrap:wrap"><span class="t-body num" style="font-weight:600;white-space:nowrap">${DRAFT_SIGNED} · Витрата</span><span class="t-foot muted num" style="white-space:nowrap">${SENT_AT}</span></span><span class="t-foot muted" style="padding-right:6px">${UNKNOWN_DRAFT_TEXT} ${DUPLICATE_WARNING}</span><span class="row" style="gap:8px;justify-content:flex-end"><a class="btn sm secondary" href="#" aria-label="Оновити список і перевірити чернетку ${DRAFT_SIGNED}" style="height:44px;padding:0 14px;background:${UNK(18)};border-color:${UNK(45)}">Оновити список</a><a class="btn sm secondary" href="#" aria-label="Відкрити чернетку ${DRAFT_SIGNED}" style="height:44px;padding:0 14px">Відкрити</a></span></div></div>`
 const FOUNDATION_UNKNOWN = pinnedRows([DRAFT.unknown]).slice(
   '<div style="padding-bottom:4px">'.length,
   -'</div>'.length,
@@ -314,6 +314,13 @@ const WARN = (p) => `color-mix(in oklch, var(--destructive) ${p}%, transparent)`
 const draftTr = `<tr><td colspan="7" style="padding:0;max-width:none;background:${WARN(7)};box-shadow:inset 2px 0 0 var(--destructive)"><div class="row" style="gap:10px;height:40px;padding:0 8px 0 12px"><span style="color:var(--destructive);display:grid">${icon('file-pen', { size: 16 })}</span><span class="num" style="font-weight:600;white-space:nowrap">${DRAFT_SIGNED}</span><span class="grow muted trunc">Не збережено · Витрата</span><button type="button" class="btn sm secondary" aria-label="Відкрити чернетку ${DRAFT_SIGNED}" style="height:28px;font-size:13px;padding:0 12px;background:${WARN(18)};border-color:${WARN(45)}">Відкрити</button></div></td></tr>`
 const DOT =
   '<i aria-hidden="true" style="position:absolute;top:-3px;right:-3px;width:10px;height:10px;border-radius:50%;background:var(--destructive);box-shadow:0 0 0 2px var(--bg)"></i>'
+const draftTrUnknown = `<tr><td colspan="7" style="padding:0;max-width:none;background:${UNK(8)};box-shadow:inset 2px 0 0 var(--warning)"><div class="row" style="gap:10px;min-height:40px;padding:0 8px 0 12px;flex-wrap:wrap"><span style="color:var(--warning);display:grid">${icon('circle-alert', { size: 16 })}</span><span class="num" style="font-weight:600;white-space:nowrap">${DRAFT_SIGNED}</span><span class="muted">Результат невідомий, витрата</span><span class="muted num" style="white-space:nowrap">${SENT_AT}</span><span class="grow"></span><button type="button" class="btn sm secondary" aria-label="Оновити список і перевірити чернетку ${DRAFT_SIGNED}" style="height:28px;font-size:13px;padding:0 12px">Оновити список</button><button type="button" class="btn sm secondary" aria-label="Відкрити чернетку ${DRAFT_SIGNED}" style="height:28px;font-size:13px;padding:0 12px">Відкрити</button></div></td></tr>`
+const draftsUnknownD = (w, h) =>
+  desktopFrame({
+    w,
+    h,
+    body: `${toolbar({ w, deleted: false })}${table(PAGE, { w, sel: -1 }).replace('<tbody>', `<tbody>${draftTrUnknown}`)}${pager()}`,
+  })
 const draftsD = (w, h) =>
   desktopFrame({
     w,
@@ -429,6 +436,7 @@ export function stateFrames() {
     ...pair('filters', filtersM, filtersD),
     M('filters-320', 320, 568, filtersM(320, 568)),
     ...pair('drafts', draftsM, draftsD),
+    D('drafts-unknown-1440', 1440, 900, draftsUnknownD(1440, 900)),
     M('drafts-unknown-375', 375, 812, draftsUnknownM(375, 812)),
     ...pair('deleted', deletedM, deletedD),
     M('deleted-320', 320, 1462, deletedM(320, 1462), true),

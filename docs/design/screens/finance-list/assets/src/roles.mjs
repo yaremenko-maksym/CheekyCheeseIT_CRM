@@ -127,7 +127,7 @@ const swipeM = (w, h) =>
       1,
       [
         ['Валідувати', 'check', 'primary'],
-        ['Змінити', 'pencil', 'edit'],
+        ['Редагувати', 'pencil', 'edit'],
         ['Видалити', 'trash-2', 'del'],
       ],
       dayList(ROWS.slice(3, 6)),
@@ -222,7 +222,7 @@ export const SEN_SHARE = { pct: 0.2, value: 520, label: '520,00\u00a0USD', proje
 // R3-18: one CTA for the share. «Сплатити компанії» opens today's payout dialog for the VALIDATED
 // incomes; the separate «Оплатити» belongs to the 16.11 payout request, a different amount.
 const strip = (wide = false) =>
-  `<div class="row" style="gap:12px;${wide ? '' : 'margin:0 16px 10px;'}padding:12px 12px 12px 16px;border-radius:14px;background:var(--yellow-subtle);border:1px solid oklch(0.34 0.07 85);flex-wrap:wrap"><div class="grow col" style="gap:3px;min-width:180px"><div class="row" style="gap:8px;flex-wrap:wrap"><span style="font-size:${wide ? 14 : 15}px;font-weight:600">Частка CheekyCheeseIT до сплати</span><span class="pill warn" style="height:20px;font-size:11px">1 проєкт</span></div><span class="num" style="font-size:${wide ? 20 : 22}px;font-weight:700">${SEN_SHARE.label}</span><span class="t-foot muted">За перевіреними доходами, які ще не включено в заявку на виплату</span></div><span class="btn primary" style="height:44px;${wide ? '' : 'width:100%'}">Сплатити компанії</span></div>`
+  `<div class="row" style="gap:12px;${wide ? '' : 'margin:0 16px 10px;'}padding:12px 12px 12px 16px;border-radius:14px;background:var(--yellow-subtle);border:1px solid oklch(0.34 0.07 85);flex-wrap:wrap"><div class="grow col" style="gap:3px;min-width:180px"><div class="row" style="gap:8px;flex-wrap:wrap"><span style="font-size:${wide ? 14 : 15}px;font-weight:600">Частка CheekyCheeseIT до сплати</span><span class="pill warn" style="height:20px;font-size:11px">1 проєкт</span></div><span class="num" style="font-size:${wide ? 20 : 22}px;font-weight:700">${SEN_SHARE.label}</span><span class="t-foot muted">За валідованими доходами, які ще не включено в заявку на виплату</span></div><span class="btn primary" style="height:44px;${wide ? '' : 'width:100%'}">Сплатити компанії</span></div>`
 const senM = (w, h) =>
   screen(w, h, 'SENIOR', `${strip()}${searchAndFilters({ preset: 0 })}${dayList(SEN)}`)
 const senD = (w, h) =>
@@ -413,7 +413,7 @@ export const DROP_BALANCE = {
   balance: { usd: 8400, label: '8 400,00\u00a0USD' },
   obligation: { usd: 1250, label: '1 250,00\u00a0USD', count: 2, unit: 'зобов’язання' },
   inWork: { count: 2, label: '2 доходи' },
-  share: '30%',
+  share: '30 %',
   debt: { usd: 700, label: '700,00\u00a0USD' },
 }
 const MODEL = {
@@ -473,7 +473,7 @@ const dropScreen = (w, h, body) =>
   listScreen({ w, h, role: 'DROP', active: '/finance', title: 'Фінанси', body }).replace(
     /(<div class="fab" role="button" aria-label=")[^"]*"/,
     '$1Зареєструвати дохід"',
-  )
+  ).replace(/(<div class="dock"[\s\S]*?)Нова транзакція([\s\S]*?)Нова транзакція/, '$1Зареєструвати дохід$2Зареєструвати дохід')
 const incomes = `<div class="group" role="list" style="margin-top:6px">${DINC.map(dropIncRow).join('')}</div>`
 const transfers = `<div class="group" role="list">${DPAY.map(dropPayRow).join('')}</div>`
 const dropM = (w, h) =>

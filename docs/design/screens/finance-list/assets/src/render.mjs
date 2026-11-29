@@ -90,6 +90,8 @@ for (const f of all) {
   const m = f.html.match(/data-match="(\d+)"/)
   if (m && Math.min(+m[1], 50) !== n)
     bad.push(`${f.name}: «Показано ${m[1]}», ${n} rows drawn (expected ${Math.min(+m[1], 50)})`)
+  if (/^(error|loading|offline-cold)-/.test(f.name) && f.html.includes('які можна валідувати'))
+    bad.push(`${f.name}: preset count with no data (R4-07)`)
   if (/^(role-junior|role-drop|drop-)/.test(f.name) && f.html.includes('aria-label="Пошук"'))
     bad.push(`${f.name}: search icon on a page without search`)
 }
@@ -164,7 +166,7 @@ const toolbarRule = () =>
 // (WCAG 2.5.8). Returns [controls measured, failures].
 const targetRule = (coarse) => {
   const sel =
-    '[role=button],[role=menuitem],[role=switch],[role=tab],[role=checkbox],[role=searchbox],[role=combobox],button,.iconbtn,.btn'
+    '[role=button],[role=menuitem],[role=switch],[role=tab],[role=checkbox],[role=searchbox],[role=combobox],[role=link],a[href],button,.iconbtn,.btn,input,textarea'
   const bad = []
   let n = 0
   for (const el of document.querySelectorAll(sel)) {
@@ -173,7 +175,10 @@ const targetRule = (coarse) => {
     if (!r.width || r.bottom < 0 || r.top > innerHeight) continue
     n++
     const min = coarse ? 44 : 24
-    if (r.height < min - 0.5 || r.width < (coarse ? 24 : 24) - 0.5)
+    const field = el.matches('input,textarea,[role=searchbox],[role=combobox]')
+    const fs = parseFloat(getComputedStyle(el).fontSize)
+    if (coarse && field && el.matches('input,textarea') && fs < 16) bad.push(`input font ${fs} px`)
+    if (r.height < min - 0.5 || r.width < min - 0.5)
       bad.push(
         `${(el.getAttribute('aria-label') || el.textContent).trim().slice(0, 24)} ${Math.round(r.width)}×${Math.round(r.height)}`,
       )
@@ -204,8 +209,55 @@ const moneyFitRule = () => {
       else if (el.matches('.pill, [role=status]') && w < 48) bad.push(`«${label}» ${Math.round(w)} px`)
     }
   }
+  // a floating result pill's amount is never clipped by the pill or its action (R4-03)
+  for (const el of document.querySelectorAll('[data-pill-l1] .amount')) {
+    n++
+    const p = el.closest('[role=status]').getBoundingClientRect()
+    const r = el.getBoundingClientRect()
+    const btn = el.closest('[role=status]').querySelector('.btn')?.getBoundingClientRect()
+    if (r.right > p.right || (btn && r.right > btn.left && r.bottom > btn.top && r.top < btn.bottom))
+      bad.push(`pill amount cut «${el.textContent.trim()}»`)
+  }
   return [n, bad]
 }
+// R4-16: every rendered off switch — its track outline (or the track when it has none) against the
+// nearest opaque surface under it, resolved by the browser (canvas), not a token guess. ≥ 3:1.
+const switchRule = () => {
+  const cv = document.createElement('canvas').getContext('2d', { willReadFrequently: true })
+  const rgb = (c) => {
+    cv.clearRect(0, 0, 1, 1)
+    cv.fillStyle = '#000'
+    cv.fillStyle = c
+    cv.fillRect(0, 0, 1, 1)
+    const [r, g, b, a] = cv.getImageData(0, 0, 1, 1).data
+    return a ? [r, g, b] : null
+  }
+  const lum = ([r, g, b]) =>
+    [r, g, b]
+      .map((v) => v / 255)
+      .map((v) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4))
+      .reduce((s, v, i) => s + v * [0.2126, 0.7152, 0.0722][i], 0)
+  const out = []
+  for (const sw of document.querySelectorAll('[role=switch][aria-checked=false]')) {
+    if (!sw.offsetParent) continue
+    const track = sw.querySelector('span') ?? sw
+    const shadow = getComputedStyle(track).boxShadow.match(/(rgba?\([^)]*\)|oklch\([^)]*\)|color\([^)]*\))/)
+    const edge = rgb(shadow ? shadow[1] : getComputedStyle(track).backgroundColor)
+    let el = sw.parentElement
+    let surf = null
+    while (el && !surf) {
+      const bg = getComputedStyle(el).backgroundColor
+      if (bg && !/rgba\(0, 0, 0, 0\)|transparent/.test(bg)) surf = rgb(bg)
+      el = el.parentElement
+    }
+    surf ??= [0, 0, 0]
+    if (!edge) continue
+    const [a, b] = [lum(edge), lum(surf)].sort((x, y) => y - x)
+    out.push(Math.round(((a + 0.05) / (b + 0.05)) * 100) / 100)
+  }
+  return out
+}
+const switchRatios = []
 let moneyCells = 0
 let targets = 0
 let measured = 0
@@ -226,6 +278,10 @@ for (const f of list) {
   const [typed, cut] = await page.evaluate(typeRule)
   measured += typed
   if (cut.length) covered.push(`${f.name}: type / project cut: ${cut.slice(0, 3).join(', ')}`)
+  const sw = await page.evaluate(switchRule)
+  switchRatios.push(...sw)
+  const low = sw.filter((x) => x < 3)
+  if (low.length) covered.push(`${f.name}: off switch ${low.join(', ')}:1 (< 3, R4-16)`)
   const [nM, mBad] = await page.evaluate(moneyFitRule)
   moneyCells += nM
   if (mBad.length) covered.push(`${f.name}: money text cut: ${mBad.slice(0, 4).join('; ')}`)
@@ -271,5 +327,5 @@ console.log(`rendered ${list.length} frames${magick ? '' : ' (no magick: unquant
 if (covered.length)
   throw new Error(`layout checks failed (M21, r8 type, R3-09):\n- ${covered.join('\n- ')}`)
 console.log(
-  `FAB / dock clear of every amount in ${list.length} frames; type and project whole in ${measured} table rows; ${toolbars} toolbars in one row; ${targets} targets sized by pointer; ${moneyCells} table money cells whole`,
+  `FAB / dock clear of every amount in ${list.length} frames; type and project whole in ${measured} table rows; ${toolbars} toolbars in one row; ${targets} targets sized by pointer; ${moneyCells} table money cells whole; ${switchRatios.length} rendered off switches, lowest ${switchRatios.length ? Math.min(...switchRatios) : 'n/a'}:1`,
 )
