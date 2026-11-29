@@ -343,7 +343,7 @@ function adminEditFields(c) {
         label: far ? 'Причина зміни дати (обов’язково)' : 'Причина зміни дати (необов’язково)',
         value: '',
         hint:
-          far && moved !== 'far-error' ? 'Дату змінено більш ніж на 31 день — вкажіть причину' : '',
+          far && moved !== 'far-error' ? 'Дату змінено більш ніж на 31 день. Вкажіть причину.' : '',
         state: moved === 'far-error' ? 'error focus' : moved === 'far' ? 'focus' : '',
         err: moved === 'far-error' ? 'Вкажіть причину зміни дати' : '',
         attrs: far ? 'aria-required="true"' : '',

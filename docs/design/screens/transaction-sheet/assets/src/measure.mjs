@@ -277,8 +277,13 @@ function probe(coarse) {
         const rg = document.createRange()
         rg.setStart(n, m.index)
         rg.setEnd(n, m.index + m[0].length)
+        // text clipped away by its own scroll / clip box is not painted, so nothing can cover it
+        const clips = []
+        for (let e = n.parentElement; e && e !== document.body; e = e.parentElement)
+          if (getComputedStyle(e).overflowY !== 'visible') clips.push(e.getBoundingClientRect())
         for (const q of rg.getClientRects()) {
           if (!q.width) continue
+          if (clips.some((c) => q.bottom <= c.top + 1 || q.top >= c.bottom - 1)) continue
           const hit = ctls.find((c) => {
             if (c.contains(n)) return false
             // one layer only: list content scrolling under a floating pill or dock is allowed (R7-13)
