@@ -79,27 +79,26 @@ function morePanel(role, h, end = false) {
 
 // R2-02: the ONE Фінанси list pane of a tablet: header, search, chips, then a body. A loaded list, a skeleton, an
 // empty or error state, a footer and a banner frame all pass through it, so nothing moves between them.
+// R10-07 (r10): search and filters are sticky at the head of the list pane (outside its scrollport), and the
+// scrollport ends 20 px above the bottom edge: the home-indicator strip is outside both panes' scrollports.
 export const txnPane = (body, chipList = ['Усі', 'Витрати', 'Доходи', 'Проєкт ▾']) =>
   `<section aria-label="Транзакції" class="col" style="width:440px;flex:none;border-right:1px solid var(--border)">
   <div class="row" style="height:56px;padding:0 8px 0 16px;flex:none"><div class="grow t-title">Фінанси</div><span class="iconbtn" aria-label="Сповіщення, 2 нові">${icon('bell', { size: 22 })}<i class="dot"></i></span></div>
-  <div style="flex:1;min-height:0;overflow:hidden">${searchField('Пошук транзакцій')}${chips(chipList)}${body}</div></section>`
+  ${searchField('Пошук транзакцій')}${chips(chipList)}<div style="flex:1;min-height:0;overflow:hidden;margin-bottom:20px">${body}</div></section>`
 // Every row at ≥ 640 carries the «…» slot, the selected row of a two-pane list included (R2-30). `selected` is the
 // index of the row the detail pane shows (R2-03: the selected row IS the detail record); -1 = none (one pane).
 export function txnGroups(twoPane = false, { rows = TXNS, selected = 0, marked = -1 } = {}) {
-  const row = (x, i) =>
-    i === selected && twoPane
-      ? txnRow(x, { menu: true }).replace(
-          'class="lrow two"',
-          'class="lrow two" aria-current="true" style="--inset:64px;background:var(--raised);box-shadow:inset 2px 0 0 var(--primary)"',
-        )
-      : i === marked
-        ? txnRow(x, { menu: true }).replace(
-            'class="lrow two"',
-            'class="lrow two" style="--inset:64px;background:var(--raised)"',
-          )
-        : txnRow(x, { menu: true })
+  // r10: the selected / marked row is styled by a class (the r9 txnRow markup made the old string replace miss, so
+  // the two-pane list lost its selection); the list is one .txnlist with the «…» track reserved (--act 44).
+  const row = (x, i) => {
+    const r = txnRow(x, { menu: true })
+    if (i === selected && twoPane)
+      return r.replace('class="lrow two txn"', 'aria-current="true" class="lrow two txn sel"')
+    if (i === marked) return r.replace('class="lrow two txn"', 'class="lrow two txn mark"')
+    return r
+  }
   const days = [...new Set(rows.map((x) => x.day))]
-  return days
+  return `<div class="txnlist" data-list style="--act:44px">${days
     .map(
       (d) =>
         `<div class="sechead"><span class="t-over">${d}</span></div><div class="group" data-grid>${rows
@@ -108,7 +107,7 @@ export function txnGroups(twoPane = false, { rows = TXNS, selected = 0, marked =
           .map(([x, i]) => row(x, i))
           .join('')}</div>`,
     )
-    .join('')
+    .join('')}</div>`
 }
 
 // `list` / `detail` replace the two panes (skeleton / other screens); `active` follows them.

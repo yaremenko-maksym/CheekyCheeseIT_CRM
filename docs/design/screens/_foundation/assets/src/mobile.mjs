@@ -197,23 +197,36 @@ export function dayTotal(rows) {
 //   line 1: title (wraps, OD-7)  | amount (right, tabular; the track fits «−12 400,00 UAH», 128 px at 16 px)
 //   line 2: type label           | [status chip slot] [clip slot 14] [time] (right-aligned, in the fixed track)
 //   line 3: project (phone only, the full width of main + trail, so typical values never wrap; OD-7 re-balance)
-//   a list card ≥ 520 px wide (container query, not the viewport): the project returns to line 2 at x = type + 80;
+//   a list ≥ 552 px wide (a container query on .txnlist; never on a card, containment would break the subgrid):
+//   the project returns to line 2 at x = type + 80;
 //   a narrower card (the two-pane list pane) keeps it on line 3, so the project track is never 113 px (R9-01).
 // Status and receipt slots live in the fixed trailing track, so a chip never moves the project; the clip slot is
 // reserved on every row. A number never wraps (research 2026-11-29): the track is sized to «−12 400,00 UAH». --amt: 128 (≥ 360), 120 at 15 px (< 360); --act: 44 when the list has row menus.
 // The skeleton is this same function (skeleton: true): the same cells, placeholder bars at the same line heights.
 export const TYPE_SLOT = 72
-export const TXN_CSS = `.txn{display:grid;grid-template-columns:36px minmax(0,1fr) var(--amt,128px) var(--act,0px);column-gap:12px;row-gap:2px;align-items:start;min-height:64px;padding:8px 16px}
-.narrow .txn{--amt:120px;padding:8px 12px;column-gap:12px}
+// r10 (R10-06): the trailing track is sized to its CONTENT, the widest amount of the whole list, not a guessed width:
+// in code one `grid-template-columns` with a `max-content` trail on the list and `subgrid` rows; in these mockups the
+// list wrapper (.txnlist, or a lone card) gets `--amt` measured from its widest amount (AMT_FIT below), so every row
+// and section shares one x and width per track (R9-01) and typical titles fit one line. In a list under 552 px (the phone,
+// the two-pane list pane; a container query on .txnlist) the lead tile goes: the type label already names the kind (OD-5: no icons in rounded squares), and the title gets 48 px.
+export const TXN_CSS = `.txn{display:grid;grid-template-columns:var(--lead,36px) minmax(0,1fr) var(--amt,128px) var(--act,0px);column-gap:12px;row-gap:2px;align-items:start;min-height:64px;padding:8px 16px}
+.narrow .txn{padding:8px 12px}
 .narrow .txn .amount{font-size:15px}
 .txn > .lead{grid-row:1 / span 3;margin-top:2px}
 .txn .typ{grid-column:2;grid-row:2;white-space:nowrap}
 .txn .proj{grid-column:2 / 4;grid-row:3}
-.group{container-type:inline-size}
+.txnlist{container-type:inline-size}
 .txn .t2{grid-column:3;grid-row:2;display:flex;justify-content:flex-end;align-items:center;gap:6px;white-space:nowrap}
 .txn .act{grid-column:4;grid-row:1 / span 3;align-self:center;margin-right:-8px}
+.txn.sel{background:var(--raised);box-shadow:inset 2px 0 0 var(--primary)}
+.txn.mark{background:var(--raised)}
+.txn.pressed{background:var(--accent)}
+.txn[data-bg=card]{background:var(--card)}
 .skb{display:inline-block;vertical-align:middle;border-radius:6px}
-@container (min-width:520px){.txn .proj{grid-column:2;grid-row:2;margin-left:${TYPE_SLOT + 8}px}}`
+@container (min-width:552px){.txn .proj{grid-column:2;grid-row:2;margin-left:${TYPE_SLOT + 8}px}}
+@container (max-width:551px){.txn{--lead:0px;--inset:16px !important}.txn > .lead{display:none}.txn > :is([data-track=title],.typ,.proj,[data-slot=action],.msg){margin-left:-12px}}`
+// The measured trailing track (mockup stand-in for max-content + subgrid): per list, the widest amount, at least 72.
+export const AMT_FIT = `<script>document.fonts.ready.then(()=>{const lists=new Set([...document.querySelectorAll('.txn')].map((r)=>r.closest('.txnlist')||r.parentElement));for(const l of lists){const w=Math.max(72,...[...l.querySelectorAll('.txn [data-track=amount]')].map((a)=>{const s=a.firstElementChild||a;return Math.ceil(s.getBoundingClientRect().width)}));l.style.setProperty('--amt',w+'px')}})</script>`
 export function txnRow(
   x,
   { compact = false, menu = false, skeleton = false, i = 0, action = '', tone = '' } = {},
@@ -253,7 +266,7 @@ export const txnRowSkeleton = (i = 0) => txnRow(null, { skeleton: true, i })
 
 export function txnList(rows = TXNS, { stickyFirst = true } = {}) {
   const days = [...new Set(rows.map((r) => r.day))]
-  return days
+  return `<div class="txnlist" data-list>${days
     .map(
       (d, i) =>
         `<div class="sechead"><span class="t-over">${d}</span></div><div class="group" data-grid>${rows
@@ -261,7 +274,7 @@ export function txnList(rows = TXNS, { stickyFirst = true } = {}) {
           .map((r) => txnRow(r))
           .join('')}</div>`,
     )
-    .join('')
+    .join('')}</div>`
 }
 
 // One stage vocabulary everywhere (F0-27): the board's column names; the pill is the next slot (as on the card).

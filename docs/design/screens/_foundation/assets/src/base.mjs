@@ -6,7 +6,7 @@ import { join, dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { createRequire } from 'node:module'
 import { uiText, SEP, SEP_CSS } from './uirules.mjs'
-import { TXN_CSS } from './mobile.mjs'
+import { TXN_CSS, AMT_FIT } from './mobile.mjs'
 
 // The repo root is six levels up (src, assets, _foundation, screens, design, docs); lucide comes from apps/web.
 const REPO = join(dirname(fileURLToPath(import.meta.url)), '../../../../../..')
@@ -211,7 +211,7 @@ export function page(body, { width, extraCss = '' } = {}) {
 <meta name="viewport" content="width=${width}, initial-scale=1, viewport-fit=cover">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:opsz,wght@14..32,400..700&display=swap" rel="stylesheet">
-<style>${CSS}${SEP_CSS}${TXN_CSS}${extraCss}</style></head><body>${uiText(SEP.mode === 'dot' ? sepNbsp(body) : body)}</body></html>`
+<style>${CSS}${SEP_CSS}${TXN_CSS}${extraCss}</style></head><body>${uiText(SEP.mode === 'dot' ? sepNbsp(body) : body)}${AMT_FIT}</body></html>`
 }
 // R5-28 (primitives-v2 §12.0, supersedes R3-14): «·» binds to the item AFTER it — a normal space before, a NBSP
 // after — so a wrapped meta line never ends on a dangling «·»; strings.mjs `dangling` asserts it per frame.

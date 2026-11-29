@@ -159,7 +159,7 @@ export function detailPane({
 } = {}) {
   const r = junior ? JUNIOR_REC : REC
   return `<section aria-label="${label}" class="grow col" style="background:var(--bg);min-width:0">${detailHeader({ junior, title: r.title, type: r.type, pad })}
-  <div style="flex:1;min-height:0;overflow:hidden;padding:20px ${pad}px 24px">${detailBody({ junior, key, identity: false })}</div></section>`
+  <div style="flex:1;min-height:0;overflow:hidden;padding:20px ${pad}px 24px;margin-bottom:20px">${detailBody({ junior, key, identity: false })}</div></section>`
 }
 
 /** Phone: the pushed page, the sticky action bar at the bottom. */

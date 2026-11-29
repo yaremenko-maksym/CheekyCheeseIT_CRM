@@ -274,7 +274,7 @@ export function listSwipe(w, h) {
   const swiped = `<div class="lrow two" style="padding:0;overflow:hidden"><div class="row" style="position:absolute;right:0;top:0;bottom:0">
     <div class="col" style="width:88px;height:100%;background:oklch(0.42 0.02 250);justify-content:center;align-items:center;gap:3px;font-size:12px;font-weight:600">${icon('pencil', { size: 18 })}Редагувати</div>
     <div class="col" style="width:76px;height:100%;background:var(--destructive-solid);color:#fff;justify-content:center;align-items:center;gap:3px;font-size:12px;font-weight:600">${icon('trash-2', { size: 18 })}Видалити</div></div>
-    <div style="width:100%;transform:translateX(-164px);background:var(--card)">${txnRow(TXNS[2]).replace('class="lrow two"', 'class="lrow two" style="background:var(--card)"')}</div></div>`
+    <div style="width:100%;transform:translateX(-164px);background:var(--card)">${txnRow(TXNS[2]).replace('class="lrow two txn"', 'class="lrow two txn" data-bg="card"')}</div></div>`
   const sheetRow = (i, t, ink = '') =>
     `<div role="menuitem" class="row" style="gap:14px;height:56px;padding:0 20px;border-bottom:1px solid var(--separator);font-size:17px;${ink ? `color:${ink}` : ''}">${icon(i, { size: 20 })}${t}</div>`
   const menu = `<div class="scrim" style="z-index:70"></div><div role="menu" aria-label="Дії: Чек · Оренда офісу" style="position:absolute;left:8px;right:8px;bottom:${safeBottom(w) + 8}px;z-index:75;display:grid;gap:8px">

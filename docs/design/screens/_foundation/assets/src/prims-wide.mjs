@@ -20,8 +20,8 @@ export function listrowTablet() {
   // від 640 до 899 is one pane: a row pushes its detail, so there is no selected (aria-current) row here.
   // The pane is 768 − 80 (rail) = 688 px wide; a row carries its 44 px «…» trigger (R1-10) and never truncates the amount.
   const pressed = txnRow(TXNS[1], { menu: true }).replace(
-    'class="lrow two"',
-    'class="lrow two" style="--inset:64px;background:var(--accent)"',
+    'class="lrow two txn"',
+    'class="lrow two txn pressed"',
   )
   const one = `<div style="width:688px">${cap('Одна панель · від 640 до 899 · 688 px')}<div class="group" style="margin:0">${txnRow(TXNS[0], { menu: true })}${pressed}${txnRow(TXNS[2], { menu: true })}</div>
   <div class="t-cap muted" style="margin-top:8px">натиснутий · очікує; «…» 44 px: меню дій рядка; без обраного рядка</div></div>`
