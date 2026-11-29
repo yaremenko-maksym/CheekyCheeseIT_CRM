@@ -98,6 +98,7 @@ const NUM_PART = '[−+]?[\\d .,:%]+(?: ?(?:USD|USDT|UAH|EUR|МБ|с))?'
 const exact = new Map() // token -> row ids
 const wild = [] // [regexp, row id]
 const tokensOf = new Map() // row id -> its uk tokens
+const catchAll = [] // bare value-slot tokens, skipped as patterns
 for (const [id, uk] of rows)
   for (const raw of uk.split(/\s·\s/)) {
     for (const alt of raw.split(/\s\/\s/)) {
@@ -105,6 +106,13 @@ for (const [id, uk] of rows)
       if (!t) continue
       if (!tokensOf.has(id)) tokensOf.set(id, [])
       tokensOf.get(id).push(t)
+      // Screen port (council r4): a bare non-numeric placeholder («{kind}», «{label}») is a value slot; as a pattern
+      // it would be `.+?` and cover every string, so the check would pass without looking. Counted, not matched.
+      const bare = /^[«"]?\{([^}]+)\}[»"]?[.…]?$/.exec(t)
+      if (bare && !NUMERIC.has(bare[1])) {
+        catchAll.push(`${id}: ${t}`)
+        continue
+      }
       if (t.includes('{'))
         wild.push([
           new RegExp(
@@ -159,11 +167,26 @@ const DATE = new RegExp(
   `^((\\d{1,2} )?(${MON})\\.?( \\d{4})?(, \\d{1,2}:\\d{2})?|(${NOM})( \\d{4})?|(${NOM}) – (${MON}|листопад) \\d{4}|I{1,3} кв|IV кв|Пн|Вт|Ср|Чт|Пт|Сб|Нд)$`,
 )
 const KEY = /^(⌘|Ctrl|Esc|Enter|Shift|Tab|[A-Z]|⌘[A-Z↵]|⌘ \/ Ctrl|[↑↓←→↵?/])$/
+// Screen fixtures (record data of this screen, not product copy): invented people and initials, a record
+// title and description, the company name, an explorer URL, and the cascade's per-person share labels.
+const TS_FIXTURE = new Set([
+  'А1',
+  'С1',
+  'Д1',
+  'Адміністратор 1 (10%)',
+  'Адміністратор 2 (5%)',
+  'CheekyCheeseIT',
+  'Частка компанії за жовтень',
+  'https://tronscan.org/#/transaction/7f3a…c21e',
+  'Оренда офісу за листопад, включно з паркуванням, прибиранням і перепустками для двох нових співробітників платформи онлайн-навчання',
+  '«Оренда офісу за листопад, включно з паркуванням, прибиранням і перепустками для двох нових співробітників платформи онлайн-навчання»',
+])
 const isData = (t) =>
   NUM.test(t) ||
   DATE.test(t) ||
   KEY.test(t) ||
   FIXTURE.has(t) ||
+  TS_FIXTURE.has(t) ||
   /^\{\{\w+\}\}/.test(t) || // a document template with {{variables}} is record data, not copy
   NOTE.has(t) ||
   !/[A-Za-zА-Яа-яІіЇїЄєҐґ]/.test(t)
@@ -358,7 +381,7 @@ for (const [id, uk] of unused) {
 }
 const nTok = [...tokensOf.values()].reduce((n, v) => n + v.length, 0)
 console.log(
-  `strings ${set}: ${frames.length} frames · ${nBlocks} text blocks · ${nTokens} strings read · table ${rows.length} rows, ${nTok} tokens\n` +
+  `strings ${set}: ${frames.length} frames · ${nBlocks} text blocks · ${nTokens} strings read · table ${rows.length} rows, ${nTok} tokens · bare value slots skipped ${catchAll.length}\n` +
     `  frame -> table: missing ${missing.size} · drawn without en ${noEnDrawn.size}\n` +
     `  table -> frame: ${full ? `rows with an undrawn token ${unused.length} · interaction-only rows ${interaction.length}` : 'n/a (run with set all, no filter)'}\n` +
     `  uk <-> en: rows without en ${emptyEn.length} · unpaired rows ${unpaired.length} · duplicate ids ${dupId.length}\n` +

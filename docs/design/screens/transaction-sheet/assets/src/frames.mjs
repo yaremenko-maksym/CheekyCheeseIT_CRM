@@ -1012,7 +1012,7 @@ export function frames() {
     receipt: 'done',
     banner: infoCard(
       'circle-x',
-      '<b style="font-weight:600">Дохід відхилено.</b> Після збереження він знову піде на валідацію.<br><span style="color:var(--destructive);font-weight:600">Причина відмови:</span> у чеку інша сума — <span class="num" style="white-space:nowrap">2 040,00 USD</span>.',
+      '<b style="font-weight:600">Дохід відхилено.</b> Після збереження він знову піде на валідацію. <br><span style="color:var(--destructive);font-weight:600">Причина відмови:</span> у чеку інша сума — <span class="num" style="white-space:nowrap">2 040,00 USD</span>.',
       'var(--destructive)',
     ),
     kindFields: `<div class="col" style="gap:4px"><span class="t-foot muted">Проєкт</span><span style="font-size:15px;font-weight:500">Проєкт «Альфа»</span></div>`,
