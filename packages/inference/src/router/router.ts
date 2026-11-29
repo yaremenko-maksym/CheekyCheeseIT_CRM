@@ -18,6 +18,7 @@ import {
   hostedBaseUrl,
   routerConfigSchema,
   type HostedProvider,
+  ownCapOf,
   type HostedRouteConfig,
   type RouterConfig,
   type RouterProvider,
@@ -56,6 +57,32 @@ export const MIN_BUSY_BACKOFF_MS = 3_000
  * read pages, so text calls stop taking it at this many requests left.
  */
 export const VISION_RESERVE_REQUESTS = 10
+/**
+ * The share of every route's own day a background call (`priority: 'background'`, self-heal) leaves
+ * to interactive calls; at least one request.
+ */
+export const INTERACTIVE_RESERVE_FRACTION = 0.3
+
+/**
+ * The requests of a route's own day this call must leave untouched: the vision reserve for a text
+ * call on the sole vision route, the interactive reserve for a background call, the larger of both.
+ * The route is skipped when its remaining requests are at or below it.
+ */
+export function reservedRequests(
+  route: HostedRouteConfig,
+  call: { visionReserve: boolean; background: boolean },
+): number {
+  const interactive = call.background
+    ? Math.max(
+        1,
+        INTERACTIVE_RESERVE_FRACTION * ownCapOf(route.provider, route.freeLimit.requestsPerDay),
+      )
+    : Number.NEGATIVE_INFINITY
+  return Math.max(
+    call.visionReserve ? VISION_RESERVE_REQUESTS : Number.NEGATIVE_INFINITY,
+    interactive,
+  )
+}
 
 /** Why an attempt ended: a leaf code, or a stop decided before any request was sent. */
 export const ATTEMPT_CODES = [...CLASSIFIED_CHAT_CODES, 'CAP', 'BUDGET'] as const
@@ -501,11 +528,12 @@ export function createRouter(rawConfig: unknown, deps: RouterDeps): Router {
         continue
       }
       // The vision reserve: a text call leaves the sole vision route's last requests to image calls.
-      if (
-        images === undefined &&
-        route === visionRoute &&
-        ownCapRemaining(snap, p, route.freeLimit, today) <= VISION_RESERVE_REQUESTS
-      ) {
+      // The interactive reserve: a background call leaves every route's last share to interactive ones.
+      const reserve = reservedRequests(route, {
+        visionReserve: images === undefined && route === visionRoute,
+        background: req.priority === 'background',
+      })
+      if (ownCapRemaining(snap, p, route.freeLimit, today) <= reserve) {
         skip(route, 'CAP', 'LIMIT')
         continue
       }
