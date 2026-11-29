@@ -179,12 +179,37 @@ export class TailoredRunner {
     })
   }
 
+  /**
+   * One worker readiness read before the run's first model call (no model request): a day with no
+   * hosted request left fails at once, not after the writer's retry wait. An unreachable answer
+   * does not block the run (degrade, not break): the writer call still decides it.
+   */
+  private async failFastOnReadiness(rowId: string, runId: string): Promise<void> {
+    const readiness = await this.writer.readiness()
+    if (readiness === 'LIMITS_EXHAUSTED') {
+      throw new TailoredRunFailure('LIMITS_EXHAUSTED', [], {
+        provider: TAILOR_PROVIDER,
+        reason: 'LIMITS_EXHAUSTED',
+      })
+    }
+    if (readiness === 'NO_ROUTE') {
+      throw new TailoredRunFailure('WRITER_UNAVAILABLE', [], {
+        provider: TAILOR_PROVIDER,
+        reason: 'NOT_CONFIGURED',
+      })
+    }
+    if (readiness === 'UNREACHABLE') {
+      this.logger.warn(JSON.stringify({ event: 'TAILORED_READINESS_UNREACHABLE', rowId, runId }))
+    }
+  }
+
   private async execute(rowId: string, runId: string): Promise<void> {
     const db = this.db.db
     const row = await claimRun(db, rowId, runId)
     if (row === null) return
     const runBaseVersion = row.runBaseVersion
     if (runBaseVersion === null) throw new TailoredRunFailure('INTERNAL_ERROR')
+    await this.failFastOnReadiness(rowId, runId)
     const stage = async (s: TailoredRunStage) => {
       if (!(await setStage(db, rowId, runId, s))) throw new RunLost()
     }
