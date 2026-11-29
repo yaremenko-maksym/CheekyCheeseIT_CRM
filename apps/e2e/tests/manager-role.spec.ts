@@ -63,7 +63,7 @@ test.describe('MANAGER role (PR 2)', () => {
   // Manual QA round 4 QA-L-1: the onboarding gate wins before his home redirect, so he never passes
   // through /profile and no page asks the API anything his onboarding block would refuse (403).
   for (const start of ['/', '/team']) {
-    test(`not onboarded: ${start} sends him straight to /onboarding, no /profile, no 403`, async ({
+    test(`not onboarded: ${start} sends him straight to /onboarding, no /profile, no team/project request`, async ({
       page,
     }) => {
       await mockAuthAs(page, MANAGER)
@@ -72,11 +72,9 @@ test.describe('MANAGER role (PR 2)', () => {
       page.on('framenavigated', (f) => {
         if (f === page.mainFrame()) visited.push(new URL(f.url()).pathname)
       })
-      const refused: string[] = []
+      // The API is mocked here and never answers 403; the real refusals are covered by the API
+      // integration deny specs. This test asserts the requests that would be refused are never sent.
       const asked: string[] = []
-      page.on('response', (r) => {
-        if (r.status() === 403) refused.push(r.url())
-      })
       page.on('request', (r) => {
         const path = new URL(r.url()).pathname
         if (/^\/api\/(teams|projects)\b/.test(path)) asked.push(path)
@@ -85,7 +83,6 @@ test.describe('MANAGER role (PR 2)', () => {
       await expect(page).toHaveURL(/\/onboarding/, { timeout: 10_000 })
       await expect(page.getByTestId('onboarding-title')).toBeVisible()
       expect(visited.filter((p) => p.startsWith('/profile'))).toEqual([])
-      expect(refused).toEqual([])
       expect(asked).toEqual([])
     })
   }
