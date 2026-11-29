@@ -1,0 +1,84 @@
+import { render, screen } from '@testing-library/react'
+import { describe, expect, it } from 'vitest'
+import { FormField } from '../form-field'
+import { Input } from '../input'
+
+describe('FormField', () => {
+  it('FormField links label, hint and error', () => {
+    render(
+      <FormField label="Email" hint="Invite goes here" error="Enter a full address" required>
+        <Input />
+      </FormField>,
+    )
+    const input = screen.getByLabelText('Email')
+    const hint = screen.getByText('Invite goes here')
+    const error = screen.getByText('Enter a full address')
+    const describedBy = input.getAttribute('aria-describedby')?.split(' ') ?? []
+    expect(describedBy).toContain(hint.id)
+    expect(describedBy).toContain(error.id)
+    expect(input).toHaveAttribute('aria-invalid', 'true')
+    expect(input).toHaveAttribute('aria-required', 'true')
+  })
+
+  it('without an error the control is not invalid and only the hint describes it', () => {
+    render(
+      <FormField label="Phone" hint="For the team">
+        <Input />
+      </FormField>,
+    )
+    const input = screen.getByLabelText('Phone')
+    expect(input).not.toHaveAttribute('aria-invalid')
+    expect(input.getAttribute('aria-describedby')).toBe(screen.getByText('For the team').id)
+  })
+
+  it('without hint and error the control has no aria-describedby', () => {
+    render(
+      <FormField label="Name">
+        <Input />
+      </FormField>,
+    )
+    expect(screen.getByLabelText('Name')).not.toHaveAttribute('aria-describedby')
+  })
+
+  it("keeps the child's own id and aria-describedby", () => {
+    render(
+      <FormField label="Name" hint="Shown on invoices">
+        <Input id="own-id" aria-describedby="external" />
+      </FormField>,
+    )
+    const input = screen.getByLabelText('Name')
+    expect(input.id).toBe('own-id')
+    expect(input.getAttribute('aria-describedby')?.split(' ')).toEqual([
+      'external',
+      screen.getByText('Shown on invoices').id,
+    ])
+  })
+
+  it('input text is 16 px at every width under a coarse pointer (no iOS zoom)', () => {
+    render(
+      <FormField label="Name">
+        <Input />
+      </FormField>,
+    )
+    const cls = screen.getByLabelText('Name').className.split(' ')
+    // Input's own `md:text-sm` would drop a tablet to 14 px; FormField overrides it.
+    expect(cls).toContain('text-base')
+    expect(cls).toContain('md:text-base')
+    expect(cls).not.toContain('md:text-sm')
+    // 14 px only for a fine pointer on desktop.
+    expect(cls).toContain('lg:pointer-fine:text-sm')
+  })
+
+  it('hint and error sit after the control, so neither moves the input box', () => {
+    render(
+      <FormField label="Email" hint="Hint" error="Error">
+        <Input />
+      </FormField>,
+    )
+    const input = screen.getByLabelText('Email')
+    for (const text of ['Hint', 'Error']) {
+      const node = screen.getByText(text)
+      expect(input.compareDocumentPosition(node) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    }
+  })
+})
