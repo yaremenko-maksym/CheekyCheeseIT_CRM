@@ -6,7 +6,6 @@ import {
   ROLE_AI_BACKOFF,
   ROLE_AI_CRON,
   ROLE_AI_JEV_MAX_ITEM_FAILURES,
-  ROLE_AI_JEV_MAX_PROBES,
   ROLE_AI_JEV_PROBE,
   ROLE_AI_MAX_ATTEMPTS,
   ROLE_AI_MAX_CONSECUTIVE_ERRORS,
@@ -19,7 +18,11 @@ import {
   runRoleAiLoop,
 } from './role-ai-pass'
 import type { Unavailable } from '../../resumes/verification/inference-clients'
-import type { RoleAiReply, RoleClassifierInput } from './role-classifier.client'
+import {
+  classifyRolesRequest,
+  type RoleAiReply,
+  type RoleClassifierInput,
+} from './role-classifier.client'
 
 const MIN = 60_000
 const NOW = new Date('2026-11-17T10:00:00Z')
@@ -366,7 +369,7 @@ describe('runRoleAiLoop', () => {
       failed: 0,
       stoppedBy: 'PROVIDER_ERROR',
     })
-    // Jev is asked twice: the next row probes whether item 1 alone fails (R1), then the pass stops.
+    // Jev is asked twice: item 1, then the canned probe (R6); it fails too, so the pass stops.
     expect(c.calls).toHaveLength(2)
     // No backoff row: an outage must not spend the per-key attempt cap (SR-L-1).
     expect(s.failures).toEqual([])
@@ -764,15 +767,29 @@ describe('runRoleAiLoop — Jev only (no hosted fallback)', () => {
     ])
   })
 
-  it(`at most ${ROLE_AI_JEV_MAX_PROBES} probes per pass; the next provider failure reads as an outage`, async () => {
-    expect(ROLE_AI_JEV_MAX_PROBES).toBe(3)
-    // Every row is poison but the per-row trip is higher than the probe cap here: stale writes.
+  it(`at most ${ROLE_AI_JEV_MAX_ITEM_FAILURES} probes per pass: each answered probe charges a row toward the trip`, async () => {
     const rows = [1, 2, 3, 4, 5].map((n) => candidate(n))
-    const s = fakeStore(rows, { failureStale: rows.map((c) => c.id) })
+    const s = fakeStore(rows)
     const jev = fakeClient((i) => (isProbe(i) ? ok(['QA_ENGINEER'], 0.9) : down('PROVIDER_ERROR')))
-    await run(s, jev, fakeLog())
-    expect(jev.calls.filter(isProbe).length).toBeLessThanOrEqual(ROLE_AI_JEV_MAX_PROBES)
-    expect(s.failures).toEqual([])
+    const l = fakeLog()
+    await expect(run(s, jev, l)).resolves.toMatchObject({ failed: 3, stoppedBy: 'PROVIDER_ERROR' })
+    expect(jev.calls.filter(isProbe)).toHaveLength(3)
+    expect(rowCalls(jev)).toHaveLength(3)
+    expect(passLine(l)).toMatchObject({ deferred: 2 })
+  })
+
+  // The probe is what proves Jev up: it must be a request the client sends, with fixed content.
+  it('the canned probe is a fixed, sendable synthetic vacancy', () => {
+    expect(ROLE_AI_JEV_PROBE).toEqual({
+      title: 'Senior Backend Engineer (Node.js)',
+      description:
+        'We are hiring a senior backend engineer to design and run REST APIs in Node.js and ' +
+        'TypeScript on PostgreSQL. You will own services end to end, write tests and review code.',
+      categories: ['backend'],
+    })
+    // An empty title would make the Jev client refuse it locally (INVALID_INPUT), so the probe
+    // could never prove Jev up.
+    expect(classifyRolesRequest(ROLE_AI_JEV_PROBE)).not.toBeNull()
   })
 
   it('an outage that starts mid-pass writes zero failures', async () => {
