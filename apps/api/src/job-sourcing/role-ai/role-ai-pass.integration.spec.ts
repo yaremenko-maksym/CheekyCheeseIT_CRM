@@ -930,7 +930,8 @@ describe.skipIf(!hasDatabaseUrl())('role AI pass against Postgres (roles PR 3, T
     })
     const log = fakeLog()
     await pass(c.client, rows.length, { log })
-    expect(c.calls).toHaveLength(3)
+    // Three rows plus the canned probe after the TIMEOUT (R6).
+    expect(c.calls).toHaveLength(4)
     const text = JSON.stringify(log.lines)
     expect(text).toContain('ROLE_AI_PASS')
     expect(text).not.toContain(PREFIX)

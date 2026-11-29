@@ -25,6 +25,19 @@ export const ROLE_AI_MAX_ATTEMPTS = 10
 export const ROLE_AI_MAX_CONSECUTIVE_ERRORS = 3
 /** Per-row Jev failures (bad reply, bad input) in one pass that turn Jev off for it (SR-M-1, PR #1469). */
 export const ROLE_AI_JEV_MAX_ITEM_FAILURES = 3
+/** Canned Jev probes one pass may send; past it a provider-level failure reads as an outage (R6). */
+export const ROLE_AI_JEV_MAX_PROBES = 3
+/**
+ * The canned probe (R6): a constant, known-good synthetic vacancy, never row data. Sent after a row's
+ * PROVIDER_ERROR or TIMEOUT: a 2xx Jev reply to it means Jev is up and that row alone fails.
+ */
+export const ROLE_AI_JEV_PROBE: RoleClassifierInput = Object.freeze({
+  title: 'Senior Backend Engineer (Node.js)',
+  description:
+    'We are hiring a senior backend engineer to design and run REST APIs in Node.js and TypeScript ' +
+    'on PostgreSQL. You will own services end to end, write tests and review code.',
+  categories: Object.freeze(['backend']),
+})
 
 const BACKOFF_BASE_MS = 15 * 60_000
 const BACKOFF_CAP_MS = 24 * 60 * 60_000
@@ -126,9 +139,9 @@ const JEV_ABSENT: RoleAiReply = { kind: 'unavailable', reason: 'NOT_CONFIGURED' 
  * then re-checks the row under its lock. A Jev provider state (not configured, down, slow,
  * rate-limited) turns Jev off for the rest of the pass with one warn line and NO write: the rows stay
  * PENDING for the next pass, and an outage spends no per-key attempt (SR-L-1). A PROVIDER_ERROR or
- * TIMEOUT is first checked with a probe: Jev is asked about the last unasked row of the batch. If Jev
- * answers that probe (a 2xx reply), the first row alone fails (poison) and gets a FAILED backoff
- * instead (R1, R3, R5). A rate limit is never charged to a row. A per-row failure
+ * TIMEOUT on a row is first checked with the canned probe ROLE_AI_JEV_PROBE (at most
+ * ROLE_AI_JEV_MAX_PROBES per pass): a 2xx Jev reply to it means the row alone fails (poison), and it
+ * gets a FAILED backoff (R1, R5, R6). A rate limit is never charged to a row. A per-row failure
  * (bad reply, bad input) writes FAILED with backoff; ROLE_AI_JEV_MAX_ITEM_FAILURES of them turn Jev
  * off too (SR-M-1). Cached answers are applied while Jev is off. A thrown candidate gets a FAILED
  * backoff and the pass goes on, until the failure cannot be written or several throw in a row.
@@ -158,16 +171,8 @@ export async function runRoleAiLoop(p: {
   let jevItemFailures = 0
   let deferred = 0
   let thrownInRow = 0
-  const ask = async (c: RoleAiCandidate) =>
-    decideRoleAi(
-      p.jev === undefined
-        ? JEV_ABSENT
-        : await p.jev.classify({
-            title: c.title,
-            description: c.description,
-            categories: c.categories,
-          }),
-    )
+  const ask = async (input: RoleClassifierInput) =>
+    decideRoleAi(p.jev === undefined ? JEV_ABSENT : await p.jev.classify(input))
   const failRow = async (c: RoleAiCandidate, reply: Unavailable) => {
     // A per-row failure: this row's backoff. A row reclassified meanwhile is not counted.
     if (await p.store.recordFailure(c, p.now)) {
@@ -182,35 +187,20 @@ export async function runRoleAiLoop(p: {
     jevOff = true
     r.stoppedBy = reply.reason
   }
-  // Probes are taken from the tail of the batch, each row at most once, so two adjacent poison rows
-  // (or twins of one input) cannot read as an outage (R3). The answer is kept for the row's own turn.
-  const probed = new Map<string, RoleAiDecision>()
-  let tail = candidates.length
-  // With no unasked row left, the last probe stands in. An outage that starts after it costs at most
-  // ROLE_AI_JEV_MAX_ITEM_FAILURES backoff rows before the trip; a pass that starts in one costs none.
-  let lastProof = false
-  // True only when Jev returned a 2xx reply for another row (R5): a well-formed answer, or one the
-  // client could not read (INVALID_OUTPUT). A local INVALID_INPUT refusal never reached Jev.
-  const jevAnswersAnother = async (i: number): Promise<boolean> => {
-    while (--tail > i) {
-      const t = candidates[tail] as RoleAiCandidate
-      try {
-        if ((await p.store.cached(t)) !== null) continue
-        const d = await ask(t)
-        probed.set(t.id, d)
-        lastProof =
-          d.kind === 'terminal' || (d.kind === 'failed' && d.reply.reason === 'INVALID_OUTPUT')
-        return lastProof
-      } catch (err: unknown) {
-        // A thrown probe proves nothing; the row gets its own turn later.
-        logRoleAiError(p.log, err, t.id)
-        lastProof = false
-        return false
-      }
+  let probes = 0
+  // True only on a 2xx Jev reply to the canned probe (R5): a well-formed answer, or one the client
+  // could not read (INVALID_OUTPUT). Any other reply, or a throw, proves nothing.
+  const jevIsUp = async (): Promise<boolean> => {
+    probes += 1
+    try {
+      const d = await ask(ROLE_AI_JEV_PROBE)
+      return d.kind === 'terminal' || (d.kind === 'failed' && d.reply.reason === 'INVALID_OUTPUT')
+    } catch (err: unknown) {
+      logRoleAiError(p.log, err)
+      return false
     }
-    return lastProof
   }
-  for (const [i, c] of candidates.entries()) {
+  for (const c of candidates) {
     try {
       const cached = await p.store.cached(c)
       if (cached !== null) {
@@ -218,13 +208,11 @@ export async function runRoleAiLoop(p: {
         thrownInRow = 0
         continue
       }
-      const early = probed.get(c.id)
-      // A probe answer already paid for is still applied while Jev is off; anything else waits.
-      if (jevOff && early?.kind !== 'terminal') {
+      if (jevOff) {
         deferred += 1
         continue
       }
-      const d = early ?? (await ask(c))
+      const d = await ask({ title: c.title, description: c.description, categories: c.categories })
       thrownInRow = 0
       if (d.kind === 'terminal') {
         if (await p.store.applyTerminal(c, d.terminal, true)) count(d.terminal)
@@ -236,9 +224,9 @@ export async function runRoleAiLoop(p: {
       }
       if (d.kind === 'failed') {
         const poisonable = d.reply.reason === 'PROVIDER_ERROR' || d.reply.reason === 'TIMEOUT'
-        if (poisonable && (await jevAnswersAnother(i))) {
-          // Jev answers other rows, so this row alone fails: it was poison. It is this row's own
-          // write, inside this row's try (R4).
+        if (poisonable && probes < ROLE_AI_JEV_MAX_PROBES && (await jevIsUp())) {
+          // Jev answers the canned probe, so this row alone fails: it was poison. It is this row's
+          // own write, inside this row's try (R4).
           await failRow(c, d.reply)
           continue
         }
