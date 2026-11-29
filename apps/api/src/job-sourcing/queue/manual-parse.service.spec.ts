@@ -251,6 +251,7 @@ describe('ManualParseService — Jev picks the fields first, hosted only as the 
   const picking = pickBy(['title', 'company', 'description'])
 
   it('Jev picks title and description -> zero /extract calls', async () => {
+    const log = vi.spyOn(Logger.prototype, 'log').mockImplementation(() => {})
     const h = harness({ decide: picking })
     expect(await h.service.parse(HR, PAGE)).toEqual({
       isVacancy: true,
@@ -259,6 +260,7 @@ describe('ManualParseService — Jev picks the fields first, hosted only as the 
       descriptionMd: 'You will build product features in React.',
     })
     expect(h.extract).not.toHaveBeenCalled()
+    expect(log).toHaveBeenCalledWith(`manual parse: chars=${PAGE.length} outcome=FILLED_JEV`)
   })
 
   it('R16: Jev picks no description -> /extract once; the hosted fields win over Jev', async () => {
@@ -362,12 +364,72 @@ describe('ManualParseService — Jev picks the fields first, hosted only as the 
   })
 
   it('AC4: Jev unavailable (the pick fails) -> /extract called once', async () => {
+    const warn = vi.spyOn(Logger.prototype, 'warn').mockImplementation(() => {})
     const h = harness({
       decide: async (req) =>
         req.questions[0]?.id === 'vacancy' ? jev(0.9) : { ok: false, code: 'PROVIDER_ERROR' },
     })
     expect(await h.service.parse(HR, TEXT)).toMatchObject({ title: 'Senior React Developer' })
     expect(h.extract).toHaveBeenCalledTimes(1)
+    expect(warn).toHaveBeenCalledWith('manual parse: jev pick failed, hosted fallback')
+  })
+
+  it('a text with no block skips the Jev pick -> /extract called once', async () => {
+    const h = harness({ decide: picking })
+    await h.service.parse(HR, ' \n \n ')
+    expect(h.decide).toHaveBeenCalledTimes(1)
+    expect(h.extract).toHaveBeenCalledTimes(1)
+  })
+
+  it('CR-M-2: Jev down at the vacancy check -> the pick is skipped, no second wait', async () => {
+    const h = harness({
+      decide: async (req) => {
+        if (req.questions[0]?.id === 'vacancy') throw new Error('down')
+        return picking(req)
+      },
+    })
+    await h.service.parse(HR, PAGE)
+    expect(h.decide).toHaveBeenCalledTimes(1)
+    expect(h.extract).toHaveBeenCalledTimes(1)
+  })
+
+  it('CR-M-1: an incomplete pick and the worker down -> Jev partial fields, not 503', async () => {
+    const log = vi.spyOn(Logger.prototype, 'log').mockImplementation(() => {})
+    vi.spyOn(Logger.prototype, 'warn').mockImplementation(() => {})
+    const h = harness({
+      decide: pickBy(['title', 'company']),
+      extract: async () => ({ ok: false, code: 'PROVIDER_ERROR' }) as never,
+    })
+    expect(await h.service.parse(HR, PAGE)).toEqual({
+      isVacancy: true,
+      title: 'Senior React Developer',
+      companyName: 'Acme Corp',
+    })
+    expect(log).toHaveBeenCalledWith(
+      `manual parse: chars=${PAGE.length} outcome=FILLED_JEV_PARTIAL`,
+    )
+  })
+
+  it('CR-M-1: Jev picks nothing and the worker down -> 503', async () => {
+    vi.spyOn(Logger.prototype, 'warn').mockImplementation(() => {})
+    const h = harness({
+      decide: pickBy([]),
+      extract: async () => ({ ok: false, code: 'PROVIDER_ERROR' }) as never,
+    })
+    expect(await code(h.service.parse(HR, PAGE))).toEqual({
+      status: 503,
+      body: expect.objectContaining({ code: 'JOB_QUEUE_PARSE_UNAVAILABLE' }) as unknown,
+    })
+  })
+
+  it('CR-M-3: a whitespace hosted value does not beat Jev', async () => {
+    const h = harness({
+      decide: pickBy(['title', 'company']),
+      extract: async () => reply([record({ company: '   ' })]),
+    })
+    expect(await h.service.parse(HR, `Lead Vue Engineer\nGlobex\n${TEXT}`)).toMatchObject({
+      companyName: 'Globex',
+    })
   })
 
   it('AC4: Jev unset -> /extract called once', async () => {

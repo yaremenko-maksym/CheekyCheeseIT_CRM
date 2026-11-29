@@ -74,8 +74,6 @@ export function createManualParsePorts(
   }
 }
 
-export { field }
-
 /** The guarded record as the wire answer: every field trimmed and capped to the response schema. */
 export function toParseResponse(record: {
   title: string | null
@@ -159,12 +157,17 @@ export class ManualParseService {
       this.logger.log(`manual parse: chars=${text.length} outcome=${outcome}`)
 
     // Never the text: only that Jev could not answer, so an outage shows in the logs.
-    const unavailable = () => this.logger.warn('manual parse: jev unavailable')
+    let jevDown = false
+    const unavailable = () => {
+      jevDown = true
+      this.logger.warn('manual parse: jev unavailable')
+    }
     if (!(await isVacancyText(this.ports.decision, text, unavailable))) {
       done('NOT_VACANCY')
       return { isVacancy: false }
     }
-    const fromJev = await this.jevPick(text)
+    // Jev already failed in this request: do not wait on it a second time.
+    const fromJev = jevDown ? null : await this.jevPick(text)
     if (fromJev?.complete) {
       done('FILLED_JEV')
       return toParseResponse(fromJev.fields)
@@ -172,6 +175,12 @@ export class ManualParseService {
     const outcome = await this.extract(text)
     if (outcome.kind !== 'EXTRACTED') {
       this.logger.warn(`manual parse: chars=${text.length} outcome=UNAVAILABLE:${outcome.kind}`)
+      // Degrade, never break: Jev's partial pick still reaches the HR; 503 only when both gave nothing.
+      const partial = fromJev && toParseResponse(fromJev.fields)
+      if (partial && Object.keys(partial).length > 1) {
+        done('FILLED_JEV_PARTIAL')
+        return partial
+      }
       throw apiError('JOB_QUEUE_PARSE_UNAVAILABLE', HttpStatus.SERVICE_UNAVAILABLE)
     }
     const [record] = outcome.records
@@ -181,11 +190,12 @@ export class ManualParseService {
     }
     done('FILLED')
     // Hosted ran because Jev's pick was missing or incomplete: hosted wins, Jev fills only its gaps.
+    // Trimmed first, so an empty or whitespace hosted value does not beat Jev's.
     const jevFields = fromJev?.fields
     return toParseResponse({
-      title: record.title ?? jevFields?.title ?? null,
-      company: record.company ?? jevFields?.company ?? null,
-      description: record.description ?? jevFields?.description ?? null,
+      title: field(record.title, MANUAL_TITLE_MAX) ?? jevFields?.title ?? null,
+      company: field(record.company, MANUAL_COMPANY_MAX) ?? jevFields?.company ?? null,
+      description: field(record.description, DESCRIPTION_MD_MAX) ?? jevFields?.description ?? null,
     })
   }
 

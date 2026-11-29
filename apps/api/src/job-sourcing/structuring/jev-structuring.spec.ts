@@ -19,6 +19,21 @@ describe('jevBlockBody', () => {
     )
   })
 
+  it('pins the Jev block layout and an empty tab title', () => {
+    const page = jevBlockBody('a\nb')!
+    expect(page.body.tabTitle).toBe('')
+    expect(page.body.blocks[1]).toEqual({
+      t: 'b',
+      k: 'p',
+      fs: 16,
+      fw: 400,
+      x: 0,
+      y: 24,
+      w: 800,
+      r: 'main',
+    })
+  })
+
   it('a blank text has no page', () => {
     expect(jevBlockBody(' \n\n ')).toBeNull()
   })
@@ -110,5 +125,18 @@ describe('R1: the answer copies the full lines, not the cut blocks Jev read', ()
   it('a range ending before the last block shown gets no tail', () => {
     const page = jevBlockBody(lines.join('\n'))!
     expect(assembleFull(page, pick(1, 2)).description).toBe('line 1\n\nline 2')
+  })
+
+  it('two ranges, only one reaching the last block shown, still get the tail', () => {
+    const page = jevBlockBody(lines.join('\n'))!
+    const reply = {
+      title: 0,
+      company: null,
+      description: [
+        { from: 1, to: 1 },
+        { from: 3, to: BLOCKS_MAX - 1 },
+      ],
+    }
+    expect(assembleFull(page, reply).description).toBe(['line 1', ...lines.slice(3)].join('\n\n'))
   })
 })

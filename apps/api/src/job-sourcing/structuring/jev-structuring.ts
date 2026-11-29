@@ -67,12 +67,13 @@ export function assembleFull(
   reply: BlockPickReply,
 ): ReturnType<typeof assemblePick> {
   const shown = page.body.blocks
-  const blocks = page.lines.map((t, i) => ({ ...shown[Math.min(i, shown.length - 1)]!, t }))
-  const tail =
-    page.lines.length > shown.length && reachesEnd(page, reply)
-      ? [{ from: shown.length, to: page.lines.length - 1 }]
-      : []
-  return assemblePick(blocks, { ...reply, description: [...reply.description, ...tail] })
+  // `assemblePick` reads only `t` and `r`, and every block here is in `main`.
+  const blocks = page.lines.map((t) => ({ ...shown[0]!, t }))
+  // `assemblePick` clamps a range to the last line, so with no line past the cap the tail is empty.
+  const description = reachesEnd(page, reply)
+    ? [...reply.description, { from: shown.length, to: page.lines.length }]
+    : reply.description
+  return assemblePick(blocks, { ...reply, description })
 }
 
 /** A description range reaches the last block Jev was shown. */
