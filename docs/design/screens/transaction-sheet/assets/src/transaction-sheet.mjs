@@ -1,8 +1,6 @@
 // Task 1.3 — the receipt-first transaction sheet (design-gate: degraded, HTML prototypes).
 // Built only from the `_foundation` mockup library; nothing here is product code. Sample data is invented.
 // Usage: see render.mjs in this directory.
-import { readFileSync, writeFileSync, mkdtempSync } from 'node:fs'
-import { tmpdir } from 'node:os'
 import { join, dirname } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 
@@ -14,27 +12,14 @@ const { tabScreen, financeBody, txnRow, TXNS, searchField, chips, txnList } =
   await imp('mobile.mjs')
 const { sheet, safeTop, closeBtn } = await imp('mobile-overlays.mjs')
 const MF = await imp('money-form.mjs')
-const { checkDialog } = await imp('prims-viz.mjs')
+const { checkDialog, checkDialogTablet } = await imp('prims-viz.mjs')
+export const r1 = await imp('prims-r1.mjs')
 const { receiptCard, thumb, ring, submitBar, primaryBtn, armedBtn, errAlert, discardBtn } = MF
 const { decimalPad, DECIMAL_H, moneyPill, pinnedRows, DRAFT } = MF
 
-/**
- * The foundation's tablet() / desktop() frames hard-code the ADMIN shell. For the role variants this
- * imports a copy with `role` as a parameter (default unchanged); the foundation files stay untouched.
- */
-async function withRole(file) {
-  const src = readFileSync(join(F, file), 'utf8')
-  const out = src
-    .replace(/from '\.\/([\w-]+\.mjs)'/g, (_, f) => `from '${pathToFileURL(join(F, f)).href}'`)
-    .replace(/\n\}\) \{\n {2}const role = 'ADMIN'\n/, "\n  role = 'ADMIN',\n}) {\n")
-  if (!out.includes("  role = 'ADMIN',\n}) {"))
-    throw new Error(`withRole: pattern not found in ${file}`)
-  const tmp = join(mkdtempSync(join(tmpdir(), 'tsheet-')), file)
-  writeFileSync(tmp, out)
-  return import(pathToFileURL(tmp).href)
-}
-const { tablet } = await withRole('tablet.mjs')
-const { desktop } = await withRole('desktop.mjs')
+// Foundation v2 takes `role` in tablet() / desktop() (change request 8.7 adopted), so no patched copy.
+const { tablet } = await imp('tablet.mjs')
+const { desktop } = await imp('desktop.mjs')
 
 /** A substitution that throws when the pattern is absent, so a foundation change cannot silently skip it. */
 export const must = (html, a, b) => {
@@ -254,13 +239,7 @@ function receiptSection(c) {
   const card = receiptCard(c.receipt ?? 'empty', { narrow: c.w < 360, cur: c.cur })
     .replaceAll('10 МБ', '10\u00a0МБ')
     .replaceAll('220 КБ', '220\u00a0КБ')
-  return card.includes('Завантаження · 62%')
-    ? must(
-        card,
-        'trunc" aria-hidden="true">Завантаження · 62%',
-        '" aria-hidden="true">Завантаження · <span style="white-space:nowrap">62%</span>',
-      )
-    : card
+  return card // foundation v2 draws the narrow «62%» status itself; the screen patch is gone
 }
 
 /** Optional fields, collapsed into one line that states what will be saved. */
@@ -568,4 +547,4 @@ export function txSheet(c) {
 export { page, icon, field, segmented, sheet, closeBtn, safeTop, safeBottom, tabScreen }
 export { financeBody, txnRow, TXNS, searchField, chips, txnList, desktop, tablet }
 export { moneyPill, pinnedRows, DRAFT, errAlert, discardBtn, primaryBtn, thumb, ring, kbd, sk, SR }
-export { infoCard, pick, chev, MF, checkDialog }
+export { infoCard, pick, chev, MF, checkDialog, checkDialogTablet }

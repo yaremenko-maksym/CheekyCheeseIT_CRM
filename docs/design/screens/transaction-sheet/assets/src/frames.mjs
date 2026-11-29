@@ -107,35 +107,11 @@ const STATE = {
   unknown: 'Результат невідомий · Витрата',
   inflight: 'Зберігаємо… · Витрата',
 }
-// M15: a pinned draft and its pill carry the send time, visibly and in the accessible name. On the phone
-// row it sits on the amount line, which never truncates (the state line is trunc and only just fits at 375).
+// M15: the send time in the pinned row and the pill. Foundation v2 has the `{time}` slot in both and in
+// their accessible names (change request 8.8 adopted), so the screen no longer patches them.
 const SENT = '14:32'
-const sentRows = (html) =>
-  must(
-    must(
-      html,
-      '−1 250,50 USD</span><span class="t-foot muted trunc">',
-      `−1 250,50 USD <span class="muted" style="font-weight:400">· ${SENT}</span></span><span class="t-foot muted trunc">`,
-    ),
-    'aria-label="Відкрити чернетку −1 250,50 USD"',
-    `aria-label="Відкрити чернетку −1 250,50 USD, надіслано о ${SENT}"`,
-  )
-const sentPill = (html, step) =>
-  step === 'unknown'
-    ? must(
-        must(html, '−1 250,50 USD · Відкрити', `−1 250,50 USD · ${SENT} · Відкрити`),
-        'Результат невідомий, −1 250,50 USD. Відкрити',
-        `Результат невідомий, −1 250,50 USD, надіслано о ${SENT}. Відкрити`,
-      )
-    : must(
-        must(
-          html,
-          '<span class="t-cap muted">Відкрити</span>',
-          `<span class="t-cap muted num">Витрата · ${SENT} · Відкрити</span>`,
-        ),
-        '−1 250,50 USD. Відкрити',
-        `−1 250,50 USD, витрата, надіслано о ${SENT}. Відкрити`,
-      )
+const sentRows = (html) => html
+const sentPill = (html) => html
 /** The pill of a closed create; a pinned draft (failed / unknown) carries its send time. */
 const pillFor = (w, step) => {
   const p = signed(T.moneyPill(w, STEP_PILL[step]))
@@ -430,17 +406,32 @@ const EDIT_PILL = {
   check: ['unknown', 'Перевірте транзакцію', 'Перевірте транзакцію'],
   'refetch-failed': ['unknown', 'Не вдалося перевірити', 'Не вдалося перевірити зміни'],
 }
-const SUB = 'Дохід +1 250,50 USD · Відкрити'
+const SUB = 'Дохід +1 250,50 USD'
+// Foundation v2 pill anatomy (money-form `pillText`): a bold title, then a caption of muted meta and a tinted
+// «Відкрити». The edit pills keep that anatomy and change only the words; a miss throws.
+const PILL_TEXT =
+  /(<span class="num" style="font-size:13px;font-weight:600;white-space:nowrap">)[^<]*<\/span><span class="t-cap">(?:<span[^>]*>[^<]*<\/span>)*<\/span>/
+const setText = (p, title, meta, status = '') => {
+  if (!PILL_TEXT.test(p)) throw new Error('setText: pill text not found')
+  return p.replace(
+    PILL_TEXT,
+    `$1${title}</span><span class="t-cap"><span class="muted num" style="white-space:nowrap">${meta} · </span><span style="color:var(--primary);font-weight:600">Відкрити</span></span>${status ? `<span role="status" style="${T.SR}">${status}</span>` : ''}`,
+  )
+}
+const setName = (p, name) => {
+  if (!/aria-label="[^"]*"/.test(p)) throw new Error('setName: aria-label not found')
+  return p.replace(/aria-label="[^"]*"/, `aria-label="${name}"`)
+}
 const retitle = (w, step) => {
   const [kind, title, status] = EDIT_PILL[step]
-  const sub = step === 'refetch-failed' ? 'Дохід +1 250,50 USD' : SUB
-  let p = T.moneyPill(w, kind)
-    .replace(/<span role="status" style="[^"]*">[^<]*<\/span>/, '')
-    .replace(
-      /(<span class="num" style="font-size:13px;font-weight:600;white-space:nowrap">)[^<]*(<\/span><span class="t-cap muted)">[^<]*</,
-      `$1${title}$2 num">${sub}</span><span role="status" style="${T.SR}">${status}<`,
-    )
-    .replace(/aria-label="[^"]*"/, `aria-label="${status}, дохід +1 250,50 USD. Відкрити"`)
+  const sub = step === 'refetch-failed' ? SUB : `${SUB} · 14:32`
+  let p = setText(
+    T.moneyPill(w, kind).replace(/<span role="status" style="[^"]*">[^<]*<\/span>/, ''),
+    title,
+    sub,
+    status,
+  )
+  p = setName(p, `${status}: дохід +1 250,50 USD${step === 'refetch-failed' ? '' : ', надіслано о\u00a014:32'}. Відкрити`)
   // Refetch failed: the body still opens the row; «Повторити» is its own 44 px target on a second row
   // (beside the body it truncated the title at 375).
   if (step === 'refetch-failed') {
@@ -460,27 +451,17 @@ const retitle = (w, step) => {
 const editPill = (w, step) => {
   if (EDIT_PILL[step]) return retitle(w, step)
   const p = T.moneyPill(w, step === 'resolved' ? 'saved' : 'unknown')
+  // R3-35: one line each, at 320 too. Below 360 the ✕ leaves ~130 px: the amount alone.
+  const strip = (h) => h.replace(/<span role="status" style="[^"]*">[^<]*<\/span>/, '')
   return step === 'resolved'
-    ? // R3-35: one line each, at 320 too; «Зміни збережено · +1 250,50 USD» on one line overruns the ✕ even at 375.
-      must(
-        must(p, '>Збережено 1 250,50 USD<', '>Зміни збережено<'),
-        '<span class="t-cap muted">Відкрити</span>',
-        // below 360 the ✕ leaves ~130 px: the amount alone; the whole pill still opens the row
-        `<span class="t-cap muted num" style="white-space:nowrap">${w < 360 ? '+1 250,50 USD' : SUB}</span>`,
+    ? setName(
+        setText(strip(p), 'Зміни збережено', w < 360 ? '+1 250,50 USD' : SUB, 'Зміни збережено'),
+        'Зміни збережено: дохід +1 250,50 USD. Відкрити',
       )
-        .replace(
-          'Збережено 1 250,50 USD. Відкрити',
-          'Зміни збережено, дохід +1 250,50 USD. Відкрити',
-        )
-        .replace('>Транзакцію збережено<', '>Зміни збережено<')
-    : p
-        .replace('>Результат невідомий<', '>Невідомо, чи збережено зміни<')
-        .replace('1 250,50 USD · Відкрити', 'Дохід +1 250,50 USD · Відкрити')
-        .replace(
-          'Результат невідомий, 1 250,50 USD. Відкрити',
-          'Невідомо, чи збережено зміни, дохід +1 250,50 USD. Відкрити',
-        )
-        .replace('>Невідомо, чи транзакцію збережено<', '>Невідомо, чи збережено зміни<')
+    : setName(
+        setText(strip(p), 'Невідомо, чи збережено зміни', `${SUB} · 14:32`, 'Невідомо, чи збережено зміни'),
+        'Невідомо, чи збережено зміни: дохід +1 250,50 USD, надіслано о\u00a014:32. Відкрити',
+      )
 }
 function editClosed(step, w) {
   const [, h] = size(w)
@@ -536,15 +517,8 @@ const KEYLESS = {
 /** Keyless create in flight, sheet closed (M24): the in-flight pill and a pinned «Зберігаємо…» row; no list row. */
 function keylessSaving(w) {
   const pinned = sentRows(signed(T.pinnedRows([T.DRAFT.inflight])))
-  const pill = must(
-    must(
-      signed(T.moneyPill(w < 640 ? w : 375, 'inflight')),
-      '<span class="t-cap muted">Відкрити</span>',
-      `<span class="t-cap muted num">Витрата · ${SENT} · Відкрити</span>`,
-    ),
-    '−1 250,50 USD. Відкрити',
-    `−1 250,50 USD, витрата, надіслано о ${SENT}. Відкрити`,
-  )
+  // Foundation v2 in-flight pill as drawn: «Зберігаємо −1 250,50 USD…» · «Відкрити» (no send time while in flight).
+  const pill = T.moneyPill(w < 640 ? w : 375, 'inflight')
   // Tablet: the pinned row above «Сьогодні»; desktop: a 40 px first table row (as closedState). No dot:
   // a write in flight needs no attention.
   if (w >= 1024)
@@ -573,20 +547,14 @@ function keylessSaving(w) {
  * prims-viz checkDialog. Under a coarse pointer (768) its buttons are 44 px and the Esc hint is dropped.
  */
 function checkDialogWide(w) {
-  const html = T.checkDialog(1440, 900)
-  const start =
-    '<div style="position:absolute;inset:0;background:oklch(0 0 0 / 0.55);z-index:80"></div>'
+  // Foundation v2 draws both widths itself (checkDialogTablet: 600 px, 44 px controls, no key hints).
+  const html = w >= 1024 ? T.checkDialog(1440, 900) : T.checkDialogTablet(768, 1024)
+  const start = '<div style="position:absolute;inset:0;background:var(--scrim);z-index:80"></div>'
   const end = 'Є в списку — закрити чернетку</button></div></div>'
   const a = html.indexOf(start)
   const b = html.indexOf(end, a)
   if (a < 0 || b < 0) throw new Error('checkDialogWide: foundation dialog not found')
-  const d = html.slice(a, b + end.length)
-  return w >= 1024
-    ? d
-    : d
-        .replaceAll('height:36px', 'height:44px')
-        .replace('width:32px;height:32px', 'width:44px;height:44px')
-        .replace(/<span class="kbdkey"[^>]*>Esc<\/span>/, '')
+  return html.slice(a, b + end.length)
 }
 /** The foundation check sheet «Нові записи», lifted off its own form and put over this one. */
 function checkSheet(w, h) {
@@ -1094,44 +1062,29 @@ export function frames() {
   )
   // A reload or tab kill while saving: the foundation boot alert, phase `sent`.
   f.push(frame('reload-while-saving', 375, T.MF.pageKillAlert(375, 812, 'sent')))
-  // Tablet / desktop (M21): the same foundation alert, lifted from the phone render, at the top of the list.
-  const alert = killAlert()
+  // Tablet / desktop: foundation v2 R2-01 — at >= 640 the page-kill alert is a centred 440 px alertdialog
+  // (phase `sent`); the tablet takes the touch sizes. Replaces the screen's inline alert (M21).
   f.push(
-    frame(
-      'reload-while-saving',
-      768,
-      must(
-        T.tablet({ w: 768, h: 1024, role: 'ADMIN', overlay: '' }),
-        '<div class="sechead"><span class="t-over">Сьогодні</span></div>',
-        `${alert}<div class="sechead"><span class="t-over">Сьогодні</span></div>`,
-      ),
-    ),
-    frame(
-      'reload-while-saving',
-      1440,
-      must(
-        // a fresh boot has no row selected
-        must(
-          T.desktop({ w: 1440, h: 900, role: 'ADMIN', overlay: '' }),
-          '<tr aria-selected="true" style="background:var(--raised)">',
-          '<tr>',
-        ),
-        'gap:14px;max-width:1280px">',
-        `gap:14px;max-width:1280px">${alert.replace('padding:0 16px 12px', 'padding:0')}`,
-      ),
-    ),
+    frame('reload-while-saving', 768, T.tablet({ w: 768, h: 1024, role: 'ADMIN', overlay: killDialog(true) })),
+    frame('reload-while-saving', 1440, T.r1.pageKillDesktop(1440, 900)),
   )
   return f
 }
-/** The foundation boot alert (phase `sent`), cut out of its phone render so the wording stays the foundation's. */
-function killAlert() {
-  const s = T.MF.pageKillAlert(375, 812, 'sent')
-  const start = s.indexOf('<div style="padding:0 16px 12px"><div role="alert"')
-  if (start < 0) throw new Error('killAlert: alert not found')
+/** The foundation page-kill dialog (phase `sent`), cut from its desktop render; `touch` restores R2-01's touch sizes. */
+function killDialog(touch) {
+  const s = T.r1.pageKillDesktop(1440, 900)
+  const start = s.indexOf('<div class="scrim-layer"')
+  const dlg = s.indexOf('<div role="alertdialog" aria-modal="true" aria-labelledby="pk-t"', start)
+  if (start < 0 || dlg < 0) throw new Error('killDialog: dialog not found')
   let depth = 0
-  for (const m of s.slice(start).matchAll(/<div\b|<\/div>/g)) {
+  for (const m of s.slice(dlg).matchAll(/<div\b|<\/div>/g)) {
     depth += m[0] === '</div>' ? -1 : 1
-    if (depth === 0) return s.slice(start, start + m.index + 6)
+    if (depth === 0) {
+      const d = s.slice(start, dlg + m.index + 6)
+      return touch
+        ? d.replaceAll('height:36px', 'height:44px').replace('font-size:15px;line-height:21px', 'font-size:17px;line-height:24px')
+        : d
+    }
   }
-  throw new Error('killAlert: unbalanced')
+  throw new Error('killDialog: unbalanced')
 }
