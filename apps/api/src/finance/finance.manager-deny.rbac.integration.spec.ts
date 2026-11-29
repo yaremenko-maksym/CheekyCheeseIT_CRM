@@ -15,7 +15,8 @@ import {
  *    the handler's own 403 — RolesGuard for `@Roles` handlers, the service assert for the rest.
  * 2. The handlers the sweep cannot judge on absent ids get a seeded row the ADMIN control sees:
  *    the lists are empty for the MANAGER, the row reads / writes are refused.
- * 3. `getExchangeRate` stays open: a public FX rate, no person or ledger data (A1, PR body).
+ * 3. `getExchangeRate` stays open: a public FX rate, no person or ledger data (owner decision
+ *    2026-11-29, an explicit exception to AC 2; PR body "Owner decisions").
  */
 
 const FINANCE_CONTROLLERS = [
@@ -117,5 +118,23 @@ describe.skipIf(!hasDatabaseUrl())('finance — MANAGER deny over HTTP', () => {
     const mgr = await app.call(app.manager, 'GET', '/api/finance/exchange-rate?date=bad')
     expect(mgr.status).toBe(400)
     expect(JSON.stringify(mgr.body)).toContain('FINANCE_DATE_FORMAT_INVALID')
+  })
+
+  // Owner decision 2026-11-29 (SPEC-H-4): the rate is public data, so the MANAGER gets it too. A
+  // persisted past day is answered from `nbu_daily_rates`, so the 200 needs no live NBU fetch.
+  it('exchange rate: the MANAGER gets 200 and the rate itself (owner exception to AC 2)', async () => {
+    await app.pool.query(
+      `INSERT INTO nbu_daily_rates (rate_date, usd_uah, eur_uah, source_id)
+       VALUES ('2001-02-03', 41.2345, 44.5678, 'manager-deny-spec')
+       ON CONFLICT (rate_date) DO UPDATE SET usd_uah = 41.2345, eur_uah = 44.5678, source_id = 'manager-deny-spec'`,
+    )
+    try {
+      const mgr = await app.call(app.manager, 'GET', '/api/finance/exchange-rate?date=20010203')
+      expect(mgr.status).toBe(200)
+      expect(mgr.body).toMatchObject({ rateDate: '20010203', stale: false })
+      expect(Number((mgr.body as { usdUah: unknown }).usdUah)).toBe(41.2345)
+    } finally {
+      await app.pool.query(`DELETE FROM nbu_daily_rates WHERE rate_date = '2001-02-03'`)
+    }
   })
 })
