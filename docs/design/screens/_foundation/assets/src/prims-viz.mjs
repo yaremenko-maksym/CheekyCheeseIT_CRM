@@ -521,8 +521,12 @@ export const legend = (items, unit = 'тис. USD') =>
 // bands are under 44 px and drag-scrub replaces a tap.
 const STEP = (dir, label) =>
   `<button type="button" class="iconbtn" aria-label="${label}" style="flex:none;width:44px;height:44px;border-radius:12px;background:var(--secondary);color:var(--fg)">${icon(dir, { size: 20 })}</button>`
+// R10-12 (r10): the selected month is the tooltip's key / value grid (keys left, amounts right-aligned, tabular),
+// never a centred or flowed line; the steppers stay on both sides.
+export const monthGrid = (size = 13) =>
+  `<div style="display:grid;grid-template-columns:minmax(0,1fr) auto;column-gap:12px;row-gap:2px;font-size:${size}px;line-height:18px;min-width:0"><span style="font-weight:600">Жовтень 2026</span><span class="num" style="font-weight:600;text-align:right;white-space:nowrap">+${money(OCT.net)} USD</span><span class="muted">Дохід</span><span class="num" style="text-align:right;white-space:nowrap">${money(OCT.income)} USD</span><span class="muted">Витрати</span><span class="num" style="text-align:right;white-space:nowrap">${money(OCT.expenses)} USD</span></div>`
 const monthStepper = () =>
-  `<div class="row" style="gap:8px;color:var(--fg);font-weight:400">${STEP('chevron-left', 'Попередній місяць')}<div class="grow col" style="gap:2px;min-width:0;align-items:center"><div class="row t-foot num" style="gap:0 6px;flex-wrap:wrap;justify-content:center;font-weight:600"><span>Жовтень 2026</span><span style="white-space:nowrap">+${money(OCT.net)} USD</span></div><div class="row num" style="gap:0 12px;flex-wrap:wrap;justify-content:center;font-size:13px"><span class="row" style="gap:6px"><span class="muted">Дохід</span><span style="white-space:nowrap">${money(OCT.income)} USD</span></span><span class="row" style="gap:6px"><span class="muted">Витрати</span><span style="white-space:nowrap">${money(OCT.expenses)} USD</span></span></div></div>${STEP('chevron-right', 'Наступний місяць')}</div>`
+  `<div class="row" style="gap:8px;color:var(--fg);font-weight:400;align-items:center">${STEP('chevron-left', 'Попередній місяць')}<div class="grow" style="min-width:0">${monthGrid()}</div>${STEP('chevron-right', 'Наступний місяць')}</div>`
 // R6-05: the value-line slot is reserved at rest (the period delta + a hint), so selecting a month swaps its
 // content and never moves the plot. The heading keeps the period total either way.
 export const valueSlot = (tapped, h) =>
@@ -570,9 +574,11 @@ export function chartDesktop({ selected = false } = {}) {
   // R7-22: a click or arrow-key focus selects «жовт»: no tooltip, the bar keeps its ring, the others dim, and the
   // value slot under the heading reads the month exactly (the phone slot's content, one line at this width).
   const tooltip = selected ? '' : chartTip('left:321px;top:46px')
+  // R10-12 (r10): the selected month is the key / value grid (amounts right-aligned), 280 px wide; both states keep
+  // one 60 px slot so the plot never moves
   const slot = selected
-    ? `<div role="status" class="row t-foot num" style="gap:0 14px;flex-wrap:wrap;height:42px;align-content:flex-start;margin-top:2px"><span style="font-weight:600">Жовтень 2026</span><span style="font-weight:600;white-space:nowrap">+${money(OCT.net)} USD</span><span class="row" style="gap:6px"><span class="muted">Дохід</span><span style="white-space:nowrap">${money(OCT.income)} USD</span></span><span class="row" style="gap:6px"><span class="muted">Витрати</span><span style="white-space:nowrap">${money(OCT.expenses)} USD</span></span></div>`
-    : `<div class="t-foot" style="color:var(--positive);height:42px;margin-top:2px">${DELTA}</div>`
+    ? `<div role="status" style="height:60px;margin-top:2px;width:280px">${monthGrid()}</div>`
+    : `<div class="t-foot" style="color:var(--positive);height:60px;margin-top:2px">${DELTA}</div>`
   // F0-39: the period control and the active filter sit above the charts they drive; a filter is a removable chip.
   const seg = ['3 міс.', '6 міс.', 'Рік']
     .map(
