@@ -48,13 +48,17 @@ Reconciled against a raw `grep` over the same roots (non-test files):
 
 - A tick means the MANAGER deny (or his self grant) has test evidence. The evidence is named on the row. The class
   shown is still the generator's proposal, unless the row says otherwise.
-- Ticked: 161 of 638. By class: ADMIN only 64, ADMIN only (default-deny) 1, ADMIN or MANAGER-in-scope 94,
-  MANAGER-specific 2.
+- Ticked: 291 of 638. By class: ADMIN only 96, ADMIN only (default-deny) 1, ADMIN or MANAGER-in-scope 190,
+  MANAGER-specific 4.
+- HTTP evidence (PR 2 continuation): `<module>.manager-deny.rbac.integration.spec.ts` boots the compiled `AppModule`
+  against a scratch database with an ONBOARDED MANAGER and calls every handler of the module's controllers over
+  HTTP. A 403 counts only when it is the handler's own (an `ONBOARDING_REQUIRED` body fails the sweep). A row read
+  "reached only by handlers the sweep shows refusing MANAGER" was checked against the importers of its file.
 - Correction (PR 2 continuation): an earlier revision of this note counted 178 ticks. 17 of them rested on
   classification only, with no test named (auth `me`, the six notifications handlers, onboarding `status`,
   `getPending`, `getMe`, the five recording-media handlers, the two telemetry handlers). They are unticked and
   marked `classified, test pending` until a test names them.
-- Unticked: 477. These rows are justified by reading only, or not yet reviewed. They get a test or a re-class in a
+- Unticked: 347. These rows are justified by reading only, or not yet reviewed. They get a test or a re-class in a
   follow-up.
 - The six `meeting-recorder.controller.ts` rows read `no-roles`, but `MeetingRecorderAdminController` carries a
   class-level `@Roles('ADMIN')`. The generator attributed both classes in the file to one.
@@ -155,9 +159,9 @@ Reconciled against a raw `grep` over the same roots (non-test files):
 
 #### `apps/api/src/credentials/user-credentials.controller.ts`
 
-- [ ] `list` — no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope**
-- [ ] `reveal` — no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope**
-- [ ] `update` — no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope**
+- [x] `list` — no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER refused with the handler's 403 over HTTP on a real senior's id, bodies that pass Zod (`users.manager-deny.rbac.integration.spec.ts` sweep); grant: PR 3b
+- [x] `reveal` — no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER refused with the handler's 403 over HTTP on a real senior's id, bodies that pass Zod (`users.manager-deny.rbac.integration.spec.ts` sweep); grant: PR 3b
+- [x] `update` — no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER refused with the handler's 403 over HTTP on a real senior's id, bodies that pass Zod (`users.manager-deny.rbac.integration.spec.ts` sweep); grant: PR 3b
 
 #### `apps/api/src/database/schema/enums.ts`
 
@@ -202,26 +206,26 @@ Reconciled against a raw `grep` over the same roots (non-test files):
 
 #### `apps/api/src/finance/admin-edit.service.ts`
 
-- [ ] `currentUser` — admin-cmp — **ADMIN only**
+- [x] `currentUser` — admin-cmp — **ADMIN only** — PR 2: reached only by handlers the finance sweep shows refusing MANAGER (`finance.manager-deny.rbac.integration.spec.ts`); grant: none
 
 #### `apps/api/src/finance/admin-income.service.ts`
 
-- [ ] `currentUser` — admin-cmp — **ADMIN or MANAGER-in-scope**
-- [ ] `eq` — admin-cmp — **ADMIN or MANAGER-in-scope**
+- [x] `currentUser` — admin-cmp — **ADMIN or MANAGER-in-scope** — PR 2: reached only by handlers the finance sweep shows refusing MANAGER (`finance.manager-deny.rbac.integration.spec.ts`); grant: PR 3b
+- [x] `eq` — admin-cmp — **ADMIN or MANAGER-in-scope** — PR 2: reached only by handlers the finance sweep shows refusing MANAGER (`finance.manager-deny.rbac.integration.spec.ts`); grant: PR 3b
 
 #### `apps/api/src/finance/balance.controller.ts`
 
-- [ ] `getAdmin` — no-roles (guard no-op: service must check) — **ADMIN only**
-- [ ] `getSenior` — no-roles (guard no-op: service must check) — **ADMIN only**
-- [ ] `getTotalEarned` — no-roles (guard no-op: service must check) — **MANAGER-specific**
-- [ ] `list` — no-roles (guard no-op: service must check); role-branch — **ADMIN only**
+- [x] `getAdmin` — no-roles (guard no-op: service must check) — **ADMIN only** — PR 2: MANAGER refused with the handler's 403 over HTTP, ADMIN control 2xx (`balance.manager-deny.rbac.integration.spec.ts`); grant: none
+- [x] `getSenior` — no-roles (guard no-op: service must check) — **ADMIN only** — PR 2: MANAGER refused with the handler's 403 over HTTP, ADMIN control 2xx (`balance.manager-deny.rbac.integration.spec.ts`); grant: none
+- [x] `getTotalEarned` — no-roles (guard no-op: service must check) — **MANAGER-specific** — PR 2: MANAGER refused with the handler's 403 over HTTP, ADMIN control 2xx (`balance.manager-deny.rbac.integration.spec.ts`); grant: PR 6 / 7a / 7b / 9 (per plan)
+- [x] `list` — no-roles (guard no-op: service must check); role-branch — **ADMIN only** — PR 2: MANAGER refused with the handler's 403 over HTTP, ADMIN control 2xx (`balance.manager-deny.rbac.integration.spec.ts`); grant: none
 
 #### `apps/api/src/finance/balance.service.ts`
 
-- [ ] `add` — admin-cmp; role-branch — **ADMIN only**
-- [ ] `assertCanListPendingObligations` — admin-cmp — **ADMIN only**
-- [ ] `assertCanReadAdminBalance` — admin-cmp — **ADMIN only**
-- [ ] `assertCanReadSeniorBalance` — admin-cmp; role-branch — **ADMIN only**
+- [x] `add` — admin-cmp; role-branch — **ADMIN only** — PR 2: reached only by the balance handlers, which refuse MANAGER over HTTP (`balance.manager-deny.rbac.integration.spec.ts`); grant: none
+- [x] `assertCanListPendingObligations` — admin-cmp — **ADMIN only** — PR 2: reached only by the balance handlers, which refuse MANAGER over HTTP (`balance.manager-deny.rbac.integration.spec.ts`); grant: none
+- [x] `assertCanReadAdminBalance` — admin-cmp — **ADMIN only** — PR 2: reached only by the balance handlers, which refuse MANAGER over HTTP (`balance.manager-deny.rbac.integration.spec.ts`); grant: none
+- [x] `assertCanReadSeniorBalance` — admin-cmp; role-branch — **ADMIN only** — PR 2: reached only by the balance handlers, which refuse MANAGER over HTTP (`balance.manager-deny.rbac.integration.spec.ts`); grant: none
 - [x] `assertCanReadTotalEarned` — admin-cmp — **MANAGER-specific** — PR 2: MANAGER branch throws Forbidden (`balance.total-earned-salary-roles.spec.ts`, AC 4); grant: PR 6 / 7a / 7b / 9 (per plan)
 
 #### `apps/api/src/finance/company-account.controller.ts`
@@ -235,61 +239,61 @@ Reconciled against a raw `grep` over the same roots (non-test files):
 
 #### `apps/api/src/finance/company-account.service.ts`
 
-- [ ] `currentUser` — admin-cmp; role-branch — **ADMIN only**
-- [ ] `eq` — admin-cmp — **ADMIN only**
-- [ ] `getAccount` — admin-cmp — **ADMIN only**
-- [ ] `getDepositStatus` — admin-cmp — **ADMIN only**
-- [ ] `updateWallet` — admin-cmp — **ADMIN only**
+- [x] `currentUser` — admin-cmp; role-branch — **ADMIN only** — PR 2: reached only by handlers the finance sweep shows refusing MANAGER (`finance.manager-deny.rbac.integration.spec.ts`); grant: none
+- [x] `eq` — admin-cmp — **ADMIN only** — PR 2: reached only by handlers the finance sweep shows refusing MANAGER (`finance.manager-deny.rbac.integration.spec.ts`); grant: none
+- [x] `getAccount` — admin-cmp — **ADMIN only** — PR 2: reached only by handlers the finance sweep shows refusing MANAGER (`finance.manager-deny.rbac.integration.spec.ts`); grant: none
+- [x] `getDepositStatus` — admin-cmp — **ADMIN only** — PR 2: reached only by handlers the finance sweep shows refusing MANAGER (`finance.manager-deny.rbac.integration.spec.ts`); grant: none
+- [x] `updateWallet` — admin-cmp — **ADMIN only** — PR 2: reached only by handlers the finance sweep shows refusing MANAGER (`finance.manager-deny.rbac.integration.spec.ts`); grant: none
 
 #### `apps/api/src/finance/company-obligations.util.ts`
 
-- [ ] `dbtx` — admin-cmp — **ADMIN or MANAGER-in-scope**
+- [x] `dbtx` — admin-cmp — **ADMIN or MANAGER-in-scope** — PR 2: reached only by handlers the finance sweep shows refusing MANAGER (`finance.manager-deny.rbac.integration.spec.ts`); grant: PR 3b
 
 #### `apps/api/src/finance/drop-self.service.ts`
 
-- [ ] `getDropSelfPayments` — role-branch — **ADMIN or MANAGER-in-scope**
-- [ ] `getDropSelfSummary` — role-branch — **ADMIN or MANAGER-in-scope**
-- [ ] `query` — role-branch — **ADMIN or MANAGER-in-scope**
+- [x] `getDropSelfPayments` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: reached only by the drop-self handlers, which refuse MANAGER over HTTP (`finance.manager-deny.rbac.integration.spec.ts` sweep); grant: PR 3b
+- [x] `getDropSelfSummary` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: reached only by the drop-self handlers, which refuse MANAGER over HTTP (`finance.manager-deny.rbac.integration.spec.ts` sweep); grant: PR 3b
+- [x] `query` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: reached only by the drop-self handlers, which refuse MANAGER over HTTP (`finance.manager-deny.rbac.integration.spec.ts` sweep); grant: PR 3b
 
 #### `apps/api/src/finance/edit-cascade.service.ts`
 
-- [ ] `currentUser` — admin-cmp — **ADMIN only**
+- [x] `currentUser` — admin-cmp — **ADMIN only** — PR 2: reached only by handlers the finance sweep shows refusing MANAGER (`finance.manager-deny.rbac.integration.spec.ts`); grant: none
 
 #### `apps/api/src/finance/finance-predicates.util.ts`
 
-- [ ] `isInternalCompanySide` — admin-cmp — **ADMIN or MANAGER-in-scope**
+- [x] `isInternalCompanySide` — admin-cmp — **ADMIN or MANAGER-in-scope** — PR 2: only caller `mapTx` never maps a row for MANAGER (`finance.manager-deny.rbac.integration.spec.ts`); grant: PR 3b
 
 #### `apps/api/src/finance/income-compliance.util.ts`
 
-- [ ] `currentUser` — admin-cmp — **ADMIN only**
+- [x] `currentUser` — admin-cmp — **ADMIN only** — PR 2: reached only by handlers the finance sweep shows refusing MANAGER (`finance.manager-deny.rbac.integration.spec.ts`); grant: none
 
 #### `apps/api/src/finance/income-receipt.service.ts`
 
-- [ ] `assertTransactionWritable` — admin-cmp — **ADMIN or MANAGER-in-scope**
-- [ ] `currentUser` — role-branch — **ADMIN or MANAGER-in-scope**
+- [x] `assertTransactionWritable` — admin-cmp — **ADMIN or MANAGER-in-scope** — PR 2: senior-income edit and receipt attach on a seeded row: MANAGER 403, row unchanged (`finance.manager-deny.rbac.integration.spec.ts`); grant: PR 3b
+- [x] `currentUser` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: senior-income edit and receipt attach on a seeded row: MANAGER 403, row unchanged (`finance.manager-deny.rbac.integration.spec.ts`); grant: PR 3b
 
 #### `apps/api/src/finance/onchain-claim.service.ts`
 
-- [ ] `currentUser` — admin-cmp — **ADMIN only**
-- [ ] `inspectOnChainHash` — admin-cmp — **ADMIN only**
+- [x] `currentUser` — admin-cmp — **ADMIN only** — PR 2: reached only by handlers the finance sweep shows refusing MANAGER (`finance.manager-deny.rbac.integration.spec.ts`); grant: none
+- [x] `inspectOnChainHash` — admin-cmp — **ADMIN only** — PR 2: reached only by handlers the finance sweep shows refusing MANAGER (`finance.manager-deny.rbac.integration.spec.ts`); grant: none
 
 #### `apps/api/src/finance/payout-confirmation.service.ts`
 
-- [ ] `currentUser` — admin-cmp — **ADMIN or MANAGER-in-scope**
-- [ ] `readBack` — admin-cmp — **ADMIN or MANAGER-in-scope**
+- [x] `currentUser` — admin-cmp — **ADMIN or MANAGER-in-scope** — PR 2: reached only by handlers the finance sweep shows refusing MANAGER (`finance.manager-deny.rbac.integration.spec.ts`); grant: PR 3b
+- [x] `readBack` — admin-cmp — **ADMIN or MANAGER-in-scope** — PR 2: reached only by handlers the finance sweep shows refusing MANAGER (`finance.manager-deny.rbac.integration.spec.ts`); grant: PR 3b
 
 #### `apps/api/src/finance/payout-request-read.service.ts`
 
-- [ ] `findPayoutRequest` — admin-cmp; role-branch — **ADMIN or MANAGER-in-scope**
-- [ ] `findPayoutRequests` — admin-cmp; role-branch — **ADMIN or MANAGER-in-scope**
+- [x] `findPayoutRequest` — admin-cmp; role-branch — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER payout list is `[]` while ADMIN sees the seeded row; detail refused (`finance.manager-deny.rbac.integration.spec.ts`); grant: PR 3b
+- [x] `findPayoutRequests` — admin-cmp; role-branch — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER payout list is `[]` while ADMIN sees the seeded row; detail refused (`finance.manager-deny.rbac.integration.spec.ts`); grant: PR 3b
 
 #### `apps/api/src/finance/payout-request.service.ts`
 
-- [ ] `currentUser` — role-branch — **ADMIN or MANAGER-in-scope**
+- [x] `currentUser` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: reached only by handlers the finance sweep shows refusing MANAGER (`finance.manager-deny.rbac.integration.spec.ts`); grant: PR 3b
 
 #### `apps/api/src/finance/payout-settlement.service.ts`
 
-- [ ] `currentUser` — admin-cmp; role-branch — **ADMIN or MANAGER-in-scope**
+- [x] `currentUser` — admin-cmp; role-branch — **ADMIN or MANAGER-in-scope** — PR 2: reached only by handlers the finance sweep shows refusing MANAGER (`finance.manager-deny.rbac.integration.spec.ts`); grant: PR 3b
 
 #### `apps/api/src/finance/pending-settlement.controller.ts`
 
@@ -299,70 +303,70 @@ Reconciled against a raw `grep` over the same roots (non-test files):
 
 #### `apps/api/src/finance/pending-settlement.service.ts`
 
-- [ ] `actor` — admin-cmp — **ADMIN or MANAGER-in-scope**
-- [ ] `conjuncts` — role-branch — **ADMIN or MANAGER-in-scope**
-- [ ] `listCompanyObligations` — admin-cmp — **ADMIN or MANAGER-in-scope**
-- [ ] `listSeniorObligations` — admin-cmp — **ADMIN or MANAGER-in-scope**
+- [x] `actor` — admin-cmp — **ADMIN or MANAGER-in-scope** — PR 2: reached only by handlers the finance sweep shows refusing MANAGER (`finance.manager-deny.rbac.integration.spec.ts`); grant: PR 3b
+- [x] `conjuncts` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: reached only by handlers the finance sweep shows refusing MANAGER (`finance.manager-deny.rbac.integration.spec.ts`); grant: PR 3b
+- [x] `listCompanyObligations` — admin-cmp — **ADMIN or MANAGER-in-scope** — PR 2: reached only by handlers the finance sweep shows refusing MANAGER (`finance.manager-deny.rbac.integration.spec.ts`); grant: PR 3b
+- [x] `listSeniorObligations` — admin-cmp — **ADMIN or MANAGER-in-scope** — PR 2: reached only by handlers the finance sweep shows refusing MANAGER (`finance.manager-deny.rbac.integration.spec.ts`); grant: PR 3b
 
 #### `apps/api/src/finance/project-finance-settings.service.ts`
 
-- [ ] `currentUser` — admin-cmp — **ADMIN or MANAGER-in-scope**
-- [ ] `getProjectFinanceSettings` — admin-cmp — **ADMIN or MANAGER-in-scope**
+- [x] `currentUser` — admin-cmp — **ADMIN or MANAGER-in-scope** — PR 2: reached only by handlers the finance sweep shows refusing MANAGER (`finance.manager-deny.rbac.integration.spec.ts`); grant: PR 3b
+- [x] `getProjectFinanceSettings` — admin-cmp — **ADMIN or MANAGER-in-scope** — PR 2: reached only by handlers the finance sweep shows refusing MANAGER (`finance.manager-deny.rbac.integration.spec.ts`); grant: PR 3b
 
 #### `apps/api/src/finance/salary-payment.service.ts`
 
-- [ ] `assertTransactionWritable` — admin-cmp — **ADMIN or MANAGER-in-scope**
+- [x] `assertTransactionWritable` — admin-cmp — **ADMIN or MANAGER-in-scope** — PR 2: reached only by handlers the finance sweep shows refusing MANAGER (`finance.manager-deny.rbac.integration.spec.ts`); grant: PR 3b
 - [ ] `createMonthlySalaries` — db-role — **ADMIN or MANAGER-in-scope**
-- [ ] `currentUser` — admin-cmp — **ADMIN or MANAGER-in-scope**
+- [x] `currentUser` — admin-cmp — **ADMIN or MANAGER-in-scope** — PR 2: reached only by handlers the finance sweep shows refusing MANAGER (`finance.manager-deny.rbac.integration.spec.ts`); grant: PR 3b
 
 #### `apps/api/src/finance/salary.service.ts`
 
 - [ ] `Array` — db-role — **ADMIN or MANAGER-in-scope**
-- [ ] `currentUser` — admin-cmp — **ADMIN or MANAGER-in-scope**
+- [x] `currentUser` — admin-cmp — **ADMIN or MANAGER-in-scope** — PR 2: reached only by handlers the finance sweep shows refusing MANAGER (`finance.manager-deny.rbac.integration.spec.ts`); grant: PR 3b
 - [ ] `project` — role-branch — **ADMIN or MANAGER-in-scope**
-- [ ] `query` — admin-cmp — **ADMIN or MANAGER-in-scope**
+- [x] `query` — admin-cmp — **ADMIN or MANAGER-in-scope** — PR 2: reached only by handlers the finance sweep shows refusing MANAGER (`finance.manager-deny.rbac.integration.spec.ts`); grant: PR 3b
 
 #### `apps/api/src/finance/senior-drop-income.service.ts`
 
-- [ ] `currentUser` — role-branch — **ADMIN or MANAGER-in-scope**
+- [x] `currentUser` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: reached only by handlers the finance sweep shows refusing MANAGER (`finance.manager-deny.rbac.integration.spec.ts`); grant: PR 3b
 
 #### `apps/api/src/finance/summary.service.ts`
 
-- [ ] `allTxs` — db-role — **ADMIN only**
-- [ ] `dropBalances` — db-role — **ADMIN only**
-- [ ] `getSeniorSummary` — admin-cmp — **ADMIN only**
-- [ ] `getSummary` — admin-cmp — **MANAGER-specific**
+- [x] `allTxs` — db-role — **ADMIN only** — PR 2: reached only by summary handlers, which refuse MANAGER over HTTP (`finance.manager-deny.rbac.integration.spec.ts` sweep); grant: none
+- [x] `dropBalances` — db-role — **ADMIN only** — PR 2: reached only by summary handlers, which refuse MANAGER over HTTP (`finance.manager-deny.rbac.integration.spec.ts` sweep); grant: none
+- [x] `getSeniorSummary` — admin-cmp — **ADMIN only** — PR 2: reached only by summary handlers, which refuse MANAGER over HTTP (`finance.manager-deny.rbac.integration.spec.ts` sweep); grant: none
+- [x] `getSummary` — admin-cmp — **MANAGER-specific** — PR 2: reached only by summary handlers, which refuse MANAGER over HTTP (`finance.manager-deny.rbac.integration.spec.ts` sweep); grant: PR 6 / 7a / 7b / 9 (per plan)
 
 #### `apps/api/src/finance/transaction-date-policy.ts`
 
-- [ ] `BACKDATE_EXEMPT_ROLES` — role-branch — **ADMIN only**
+- [x] `BACKDATE_EXEMPT_ROLES` — role-branch — **ADMIN only** — PR 2: every write handler that applies it refuses MANAGER over HTTP (`finance.manager-deny.rbac.integration.spec.ts` sweep); grant: none
 
 #### `apps/api/src/finance/transaction-entry.service.ts`
 
-- [ ] `assertSalaryCreationIntent` — admin-cmp; role-branch — **ADMIN or MANAGER-in-scope**
-- [ ] `currentUser` — admin-cmp — **ADMIN or MANAGER-in-scope**
+- [x] `assertSalaryCreationIntent` — admin-cmp; role-branch — **ADMIN or MANAGER-in-scope** — PR 2: reached only by handlers the finance sweep shows refusing MANAGER (`finance.manager-deny.rbac.integration.spec.ts`); grant: PR 3b
+- [x] `currentUser` — admin-cmp — **ADMIN or MANAGER-in-scope** — PR 2: reached only by handlers the finance sweep shows refusing MANAGER (`finance.manager-deny.rbac.integration.spec.ts`); grant: PR 3b
 
 #### `apps/api/src/finance/transaction-mapper.util.ts`
 
-- [ ] `mapTx` — admin-cmp — **ADMIN or MANAGER-in-scope**
-- [ ] `seniorSharePercentSource` — admin-cmp — **ADMIN or MANAGER-in-scope**
+- [x] `mapTx` — admin-cmp — **ADMIN or MANAGER-in-scope** — PR 2: never maps a row for MANAGER: list `[]`, row read refused (`finance.manager-deny.rbac.integration.spec.ts`); grant: PR 3b
+- [x] `seniorSharePercentSource` — admin-cmp — **ADMIN or MANAGER-in-scope** — PR 2: never maps a row for MANAGER: list `[]`, row read refused (`finance.manager-deny.rbac.integration.spec.ts`); grant: PR 3b
 
 #### `apps/api/src/finance/transaction-trash.service.ts`
 
-- [ ] `adminDeleteTransaction` — admin-cmp — **ADMIN only**
-- [ ] `currentUser` — admin-cmp — **ADMIN only**
-- [ ] `restoreTransactionRow` — admin-cmp — **ADMIN only**
+- [x] `adminDeleteTransaction` — admin-cmp — **ADMIN only** — PR 2: reached only by handlers the finance sweep shows refusing MANAGER (`finance.manager-deny.rbac.integration.spec.ts`); grant: none
+- [x] `currentUser` — admin-cmp — **ADMIN only** — PR 2: reached only by handlers the finance sweep shows refusing MANAGER (`finance.manager-deny.rbac.integration.spec.ts`); grant: none
+- [x] `restoreTransactionRow` — admin-cmp — **ADMIN only** — PR 2: reached only by handlers the finance sweep shows refusing MANAGER (`finance.manager-deny.rbac.integration.spec.ts`); grant: none
 
 #### `apps/api/src/finance/transaction-visibility.util.ts`
 
-- [ ] `assertTransactionReadAccess` — admin-cmp; role-branch — **ADMIN or MANAGER-in-scope**
-- [ ] `isPrivilegedViewer` — admin-cmp — **ADMIN only**
+- [x] `assertTransactionReadAccess` — admin-cmp; role-branch — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER row read refused, seeded row (`finance.manager-deny.rbac.integration.spec.ts`); grant: PR 3b
+- [x] `isPrivilegedViewer` — admin-cmp — **ADMIN only** — PR 2: MANAGER row read refused, seeded row (`finance.manager-deny.rbac.integration.spec.ts`); grant: none
 
 #### `apps/api/src/finance/transactions.controller.ts`
 
 - [x] `adminDelete` — @Roles('ADMIN') — **ADMIN only** — PR 2: MANAGER refused by `RolesGuard` (`manager-deny.roles-sweep.unit.spec.ts`); grant: none
 - [x] `adminEdit` — @Roles('ADMIN') — **ADMIN only** — PR 2: MANAGER refused by `RolesGuard` (`manager-deny.roles-sweep.unit.spec.ts`); grant: none
-- [ ] `attachReceipt` — no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope**
+- [x] `attachReceipt` — no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope** — PR 2: seeded row, valid body: MANAGER 403, row unchanged (`finance.manager-deny.rbac.integration.spec.ts`); grant: PR 3b
 - [x] `backfillSalaryMonth` — @Roles('ADMIN') — **ADMIN only** — PR 2: MANAGER refused by `RolesGuard` (`manager-deny.roles-sweep.unit.spec.ts`); grant: none
 - [x] `confirmPayout` — @Roles('ADMIN') — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER refused by `RolesGuard` (`manager-deny.roles-sweep.unit.spec.ts`); grant: PR 3b
 - [x] `create` — @Roles('SENIOR', 'DROP') — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER refused by `RolesGuard` (`manager-deny.roles-sweep.unit.spec.ts`); grant: PR 3b
@@ -373,13 +377,13 @@ Reconciled against a raw `grep` over the same roots (non-test files):
 - [x] `createSalary` — @Roles('ADMIN') — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER refused by `RolesGuard` (`manager-deny.roles-sweep.unit.spec.ts`); grant: PR 3b
 - [x] `createSeniorIncome` — @Roles('SENIOR') — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER refused by `RolesGuard` (`manager-deny.roles-sweep.unit.spec.ts`); grant: PR 3b
 - [x] `declareUsdtProjectIncome` — @Roles('ADMIN') — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER refused by `RolesGuard` (`manager-deny.roles-sweep.unit.spec.ts`); grant: PR 3b
-- [ ] `findAll` — no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope**
-- [ ] `findOne` — @Roles('ADMIN', 'SENIOR', 'DROP'); no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope**
-- [ ] `get` — no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope**
+- [x] `findAll` — no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER list is `[]` while ADMIN sees the seeded row (`finance.manager-deny.rbac.integration.spec.ts`); grant: PR 3b
+- [x] `findOne` — @Roles('ADMIN', 'SENIOR', 'DROP'); no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope** — PR 2: seeded row: ADMIN 200, MANAGER 403 (`finance.manager-deny.rbac.integration.spec.ts`); grant: PR 3b
+- [x] `get` — no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER refused with the handler's 403 over HTTP (`finance.manager-deny.rbac.integration.spec.ts` sweep); grant: PR 3b
 - [x] `getAuditLog` — @Roles('ADMIN') — **ADMIN only** — PR 2: MANAGER refused by `RolesGuard` (`manager-deny.roles-sweep.unit.spec.ts`); grant: none
-- [ ] `getDropSelfIncomes` — no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope**
-- [ ] `getDropSelfPayments` — no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope**
-- [ ] `getDropSelfSummary` — no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope**
+- [x] `getDropSelfIncomes` — no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER refused with the handler's 403 over HTTP (`finance.manager-deny.rbac.integration.spec.ts` sweep); grant: PR 3b
+- [x] `getDropSelfPayments` — no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER refused with the handler's 403 over HTTP (`finance.manager-deny.rbac.integration.spec.ts` sweep); grant: PR 3b
+- [x] `getDropSelfSummary` — no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER refused with the handler's 403 over HTTP (`finance.manager-deny.rbac.integration.spec.ts` sweep); grant: PR 3b
 - [x] `getEditCascadePreview` — @Roles('ADMIN') — **ADMIN only** — PR 2: MANAGER refused by `RolesGuard` (`manager-deny.roles-sweep.unit.spec.ts`); grant: none
 - [ ] `getExchangeRate` — no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope**
 - [x] `getIncomeCompliance` — @Roles('ADMIN') — **ADMIN only** — PR 2: MANAGER refused by `RolesGuard` (`manager-deny.roles-sweep.unit.spec.ts`); grant: none
@@ -394,14 +398,14 @@ Reconciled against a raw `grep` over the same roots (non-test files):
 - [x] `releaseOnChainHash` — @Roles('ADMIN') — **ADMIN only** — PR 2: MANAGER refused by `RolesGuard` (`manager-deny.roles-sweep.unit.spec.ts`); grant: none
 - [x] `restore` — @Roles('ADMIN') — **ADMIN only** — PR 2: MANAGER refused by `RolesGuard` (`manager-deny.roles-sweep.unit.spec.ts`); grant: none
 - [x] `updateDropIncome` — @Roles('DROP') — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER refused by `RolesGuard` (`manager-deny.roles-sweep.unit.spec.ts`); grant: PR 3b
-- [ ] `updateSeniorIncome` — no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope**
-- [ ] `upsert` — no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope**
+- [x] `updateSeniorIncome` — no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope** — PR 2: seeded row: MANAGER 403, row unchanged (`finance.manager-deny.rbac.integration.spec.ts`); grant: PR 3b
+- [x] `upsert` — no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER refused with the handler's 403 over HTTP (`finance.manager-deny.rbac.integration.spec.ts` sweep); grant: PR 3b
 - [x] `validate` — @Roles('ADMIN') — **ADMIN only** — PR 2: MANAGER refused by `RolesGuard` (`manager-deny.roles-sweep.unit.spec.ts`); grant: none
 
 #### `apps/api/src/finance/transactions.service.ts`
 
-- [ ] `allTxs` — admin-cmp; role-branch — **ADMIN or MANAGER-in-scope**
-- [ ] `currentUser` — admin-cmp — **ADMIN or MANAGER-in-scope**
+- [x] `allTxs` — admin-cmp; role-branch — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER list is `[]`, row read refused (`finance.manager-deny.rbac.integration.spec.ts`); grant: PR 3b
+- [x] `currentUser` — admin-cmp — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER list is `[]`, row read refused (`finance.manager-deny.rbac.integration.spec.ts`); grant: PR 3b
 
 #### `apps/api/src/integrations/meeting-recorder/interview-recordings.controller.ts`
 
@@ -717,31 +721,31 @@ Reconciled against a raw `grep` over the same roots (non-test files):
 
 #### `apps/api/src/resumes/resume-access.ts`
 
-- [ ] `(module scope)` — role-branch — **ADMIN or MANAGER-in-scope**
-- [ ] `mode` — role-branch — **ADMIN or MANAGER-in-scope**
+- [x] `(module scope)` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: every resume handler refuses MANAGER on a real senior with a resume row (`users.manager-deny.rbac.integration.spec.ts` sweep); grant: PR 3b
+- [x] `mode` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: every resume handler refuses MANAGER on a real senior with a resume row (`users.manager-deny.rbac.integration.spec.ts` sweep); grant: PR 3b
 
 #### `apps/api/src/resumes/resumes.controller.ts`
 
-- [ ] `confirm` — no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope**
-- [ ] `editStaged` — no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope**
-- [ ] `get` — no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope**
-- [ ] `getPdf` — no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope**
-- [ ] `getSource` — no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope**
-- [ ] `getStagedPdf` — no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope**
-- [ ] `ingestText` — no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope**
-- [ ] `regenerateStaged` — no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope**
-- [ ] `remove` — no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope**
-- [ ] `submit` — no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope**
-- [ ] `update` — no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope**
-- [ ] `updateFacts` — no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope**
-- [ ] `updateHeader` — no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope**
-- [ ] `updateLayout` — no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope**
-- [ ] `updateTemplate` — no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope**
-- [ ] `uploadSource` — no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope**
+- [x] `confirm` — no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER refused with the handler's 403 over HTTP on a real senior's id, bodies that pass Zod (`users.manager-deny.rbac.integration.spec.ts` sweep); grant: PR 3b
+- [x] `editStaged` — no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER refused with the handler's 403 over HTTP on a real senior's id, bodies that pass Zod (`users.manager-deny.rbac.integration.spec.ts` sweep); grant: PR 3b
+- [x] `get` — no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER refused with the handler's 403 over HTTP on a real senior's id, bodies that pass Zod (`users.manager-deny.rbac.integration.spec.ts` sweep); grant: PR 3b
+- [x] `getPdf` — no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER refused with the handler's 403 over HTTP on a real senior's id, bodies that pass Zod (`users.manager-deny.rbac.integration.spec.ts` sweep); grant: PR 3b
+- [x] `getSource` — no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER refused with the handler's 403 over HTTP on a real senior's id, bodies that pass Zod (`users.manager-deny.rbac.integration.spec.ts` sweep); grant: PR 3b
+- [x] `getStagedPdf` — no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope** — PR 2: real staged row: MANAGER gets the hiding 404, ADMIN gets past it (`users.manager-deny.rbac.integration.spec.ts`); grant: PR 3b
+- [x] `ingestText` — no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER refused with the handler's 403 over HTTP on a real senior's id, bodies that pass Zod (`users.manager-deny.rbac.integration.spec.ts` sweep); grant: PR 3b
+- [x] `regenerateStaged` — no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER refused with the handler's 403 over HTTP on a real senior's id, bodies that pass Zod (`users.manager-deny.rbac.integration.spec.ts` sweep); grant: PR 3b
+- [x] `remove` — no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER refused with the handler's 403 over HTTP on a real senior's id, bodies that pass Zod (`users.manager-deny.rbac.integration.spec.ts` sweep); grant: PR 3b
+- [x] `submit` — no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER refused with the handler's 403 over HTTP on a real senior's id, bodies that pass Zod (`users.manager-deny.rbac.integration.spec.ts` sweep); grant: PR 3b
+- [x] `update` — no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER refused with the handler's 403 over HTTP on a real senior's id, bodies that pass Zod (`users.manager-deny.rbac.integration.spec.ts` sweep); grant: PR 3b
+- [x] `updateFacts` — no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER refused with the handler's 403 over HTTP on a real senior's id, bodies that pass Zod (`users.manager-deny.rbac.integration.spec.ts` sweep); grant: PR 3b
+- [x] `updateHeader` — no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER refused with the handler's 403 over HTTP on a real senior's id, bodies that pass Zod (`users.manager-deny.rbac.integration.spec.ts` sweep); grant: PR 3b
+- [x] `updateLayout` — no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER refused with the handler's 403 over HTTP on a real senior's id, bodies that pass Zod (`users.manager-deny.rbac.integration.spec.ts` sweep); grant: PR 3b
+- [x] `updateTemplate` — no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER refused with the handler's 403 over HTTP on a real senior's id, bodies that pass Zod (`users.manager-deny.rbac.integration.spec.ts` sweep); grant: PR 3b
+- [x] `uploadSource` — no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER refused with the handler's 403 over HTTP on a real senior's id, bodies that pass Zod (`users.manager-deny.rbac.integration.spec.ts` sweep); grant: PR 3b
 
 #### `apps/api/src/resumes/resumes.service.ts`
 
-- [ ] `where` — role-branch — **ADMIN or MANAGER-in-scope**
+- [x] `where` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: reached only by users handlers the sweep shows refusing MANAGER (`users.manager-deny.rbac.integration.spec.ts`); grant: PR 3b
 
 #### `apps/api/src/tailored-resumes/tailored-resumes.controller.ts`
 
@@ -817,21 +821,21 @@ Reconciled against a raw `grep` over the same roots (non-test files):
 
 #### `apps/api/src/users/admin-user-update.service.ts`
 
-- [ ] `assertAssignableRoleOnChange` — role-branch — **ADMIN or MANAGER-in-scope**
-- [ ] `assertSeniorOnlyRoles` — role-branch — **ADMIN or MANAGER-in-scope**
-- [ ] `assertSeniorRoleFloor` — role-branch — **ADMIN or MANAGER-in-scope**
+- [x] `assertAssignableRoleOnChange` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: reached only by users handlers the sweep shows refusing MANAGER (`users.manager-deny.rbac.integration.spec.ts`); grant: PR 3b
+- [x] `assertSeniorOnlyRoles` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: reached only by users handlers the sweep shows refusing MANAGER (`users.manager-deny.rbac.integration.spec.ts`); grant: PR 3b
+- [x] `assertSeniorRoleFloor` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: reached only by users handlers the sweep shows refusing MANAGER (`users.manager-deny.rbac.integration.spec.ts`); grant: PR 3b
 
 #### `apps/api/src/users/drop-creation.service.ts`
 
-- [ ] `actor` — admin-cmp — **ADMIN or MANAGER-in-scope**
+- [x] `actor` — admin-cmp — **ADMIN or MANAGER-in-scope** — PR 2: reached only by users handlers the sweep shows refusing MANAGER (`users.manager-deny.rbac.integration.spec.ts`); grant: PR 3b
 
 #### `apps/api/src/users/profile-view.util.ts`
 
-- [ ] `filteredUser` — role-branch — **ADMIN or MANAGER-in-scope**
+- [x] `filteredUser` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: a real senior's profile 403 for MANAGER, own profile 200 (`users.manager-deny.rbac.integration.spec.ts`); grant: PR 3b
 
 #### `apps/api/src/users/rejoin-team.service.ts`
 
-- [ ] `rejoinTeam` — role-branch — **ADMIN only**
+- [x] `rejoinTeam` — role-branch — **ADMIN only** — PR 2: reached only by users handlers the sweep shows refusing MANAGER (`users.manager-deny.rbac.integration.spec.ts`); grant: none
 
 #### `apps/api/src/users/role-guards.util.ts`
 
@@ -844,7 +848,7 @@ Reconciled against a raw `grep` over the same roots (non-test files):
 
 #### `apps/api/src/users/salary.service.ts`
 
-- [ ] `set` — role-branch — **ADMIN or MANAGER-in-scope**
+- [x] `set` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: reached only by users handlers the sweep shows refusing MANAGER (`users.manager-deny.rbac.integration.spec.ts`); grant: PR 3b
 
 #### `apps/api/src/users/senior-availability.controller.ts`
 
@@ -853,19 +857,19 @@ Reconciled against a raw `grep` over the same roots (non-test files):
 
 #### `apps/api/src/users/senior-availability.service.ts`
 
-- [ ] `authorize` — admin-cmp; role-branch — **ADMIN or MANAGER-in-scope**
+- [x] `authorize` — admin-cmp; role-branch — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER refused on a real senior's availability read and write (`users.manager-deny.rbac.integration.spec.ts` sweep); grant: PR 3b
 
 #### `apps/api/src/users/senior-share-change.service.ts`
 
-- [ ] `cancelSeniorShareChange` — admin-cmp — **ADMIN only**
+- [x] `cancelSeniorShareChange` — admin-cmp — **ADMIN only** — PR 2: cancel refused by the sweep; approve / reject refused on a live proposal (`users.manager-deny.rbac.integration.spec.ts`); grant: none
 
 #### `apps/api/src/users/team-members-preview.service.ts`
 
-- [ ] `eq` — db-role — **ADMIN or MANAGER-in-scope**
-- [ ] `isNull` — role-branch — **ADMIN or MANAGER-in-scope**
-- [ ] `ne` — role-branch — **ADMIN or MANAGER-in-scope**
-- [ ] `rows` — role-branch — **ADMIN or MANAGER-in-scope**
-- [ ] `seniorIds` — role-branch — **ADMIN or MANAGER-in-scope**
+- [x] `eq` — db-role — **ADMIN or MANAGER-in-scope** — PR 2: reached only by users handlers the sweep shows refusing MANAGER (`users.manager-deny.rbac.integration.spec.ts`); grant: PR 3b
+- [x] `isNull` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: reached only by users handlers the sweep shows refusing MANAGER (`users.manager-deny.rbac.integration.spec.ts`); grant: PR 3b
+- [x] `ne` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: reached only by users handlers the sweep shows refusing MANAGER (`users.manager-deny.rbac.integration.spec.ts`); grant: PR 3b
+- [x] `rows` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: reached only by users handlers the sweep shows refusing MANAGER (`users.manager-deny.rbac.integration.spec.ts`); grant: PR 3b
+- [x] `seniorIds` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: reached only by users handlers the sweep shows refusing MANAGER (`users.manager-deny.rbac.integration.spec.ts`); grant: PR 3b
 
 #### `apps/api/src/users/team-reconcile.service.ts`
 
@@ -881,20 +885,20 @@ Reconciled against a raw `grep` over the same roots (non-test files):
 
 #### `apps/api/src/users/user-creation.service.ts`
 
-- [ ] `assertSeniorOnlyRoles` — role-branch — **ADMIN or MANAGER-in-scope**
-- [ ] `assertTeamStaff` — role-branch — **ADMIN or MANAGER-in-scope**
-- [ ] `createUser` — admin-cmp; role-branch — **ADMIN or MANAGER-in-scope**
-- [ ] `enrolledHrIds` — role-branch — **ADMIN or MANAGER-in-scope**
-- [ ] `locale` — role-branch — **ADMIN or MANAGER-in-scope**
-- [ ] `memberIds` — role-branch — **ADMIN or MANAGER-in-scope**
+- [x] `assertSeniorOnlyRoles` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: reached only by users handlers the sweep shows refusing MANAGER (`users.manager-deny.rbac.integration.spec.ts`); grant: PR 3b
+- [x] `assertTeamStaff` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: reached only by users handlers the sweep shows refusing MANAGER (`users.manager-deny.rbac.integration.spec.ts`); grant: PR 3b
+- [x] `createUser` — admin-cmp; role-branch — **ADMIN or MANAGER-in-scope** — PR 2: reached only by users handlers the sweep shows refusing MANAGER (`users.manager-deny.rbac.integration.spec.ts`); grant: PR 3b
+- [x] `enrolledHrIds` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: reached only by users handlers the sweep shows refusing MANAGER (`users.manager-deny.rbac.integration.spec.ts`); grant: PR 3b
+- [x] `locale` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: reached only by users handlers the sweep shows refusing MANAGER (`users.manager-deny.rbac.integration.spec.ts`); grant: PR 3b
+- [x] `memberIds` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: reached only by users handlers the sweep shows refusing MANAGER (`users.manager-deny.rbac.integration.spec.ts`); grant: PR 3b
 
 #### `apps/api/src/users/user-profile.service.ts`
 
-- [ ] `data` — admin-cmp — **ADMIN or MANAGER-in-scope**
+- [x] `data` — admin-cmp — **ADMIN or MANAGER-in-scope** — PR 2: a real senior's profile 403 for MANAGER, own profile 200 (`users.manager-deny.rbac.integration.spec.ts`); grant: PR 3b
 
 #### `apps/api/src/users/user-update.util.ts`
 
-- [ ] `set` — role-branch — **ADMIN or MANAGER-in-scope**
+- [x] `set` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: reached only by users handlers the sweep shows refusing MANAGER (`users.manager-deny.rbac.integration.spec.ts`); grant: PR 3b
 
 #### `apps/api/src/users/user-write.util.ts`
 
@@ -903,50 +907,50 @@ Reconciled against a raw `grep` over the same roots (non-test files):
 
 #### `apps/api/src/users/users-access.service.ts`
 
-- [ ] `(module scope)` — role-branch — **ADMIN or MANAGER-in-scope**
+- [x] `(module scope)` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: a real senior's profile 403 for MANAGER, own profile 200 (`users.manager-deny.rbac.integration.spec.ts`); grant: PR 3b
 - [x] `fields` — admin-cmp; role-branch — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER self flags pinned, salary / share flags false (`users-access.service.spec.ts`); grant: PR 3
 - [x] `getViewPermissions` — admin-cmp; role-branch — **ADMIN or MANAGER-in-scope** — PR 2: exhaustive `Record<Role, …>` test; MANAGER self = overview + requisites, any other target = no tabs (`users-access.service.spec.ts`); grant: PR 3
-- [ ] `isHrInTargetTeam` — role-branch — **ADMIN or MANAGER-in-scope**
-- [ ] `isNull` — role-branch — **ADMIN or MANAGER-in-scope**
+- [x] `isHrInTargetTeam` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: a real senior's profile 403 for MANAGER, own profile 200 (`users.manager-deny.rbac.integration.spec.ts`); grant: PR 3b
+- [x] `isNull` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: a real senior's profile 403 for MANAGER, own profile 200 (`users.manager-deny.rbac.integration.spec.ts`); grant: PR 3b
 
 #### `apps/api/src/users/users-list.util.ts`
 
-- [ ] `withActiveProjectFlag` — role-branch — **ADMIN or MANAGER-in-scope**
+- [x] `withActiveProjectFlag` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: reached only by users handlers the sweep shows refusing MANAGER (`users.manager-deny.rbac.integration.spec.ts`); grant: PR 3b
 
 #### `apps/api/src/users/users.controller.ts`
 
-- [ ] `approveSeniorShareChange` — no-roles (guard no-op: service must check) — **ADMIN only**
+- [x] `approveSeniorShareChange` — no-roles (guard no-op: service must check) — **ADMIN only** — PR 2: live proposal: MANAGER 404 `APPROVAL_NOT_FOUND_OR_CLOSED` (non-approver), proposal and share untouched (`users.manager-deny.rbac.integration.spec.ts`); grant: none
 - [x] `archiveDrop` — @Roles('ADMIN') — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER refused by `RolesGuard` (`manager-deny.roles-sweep.unit.spec.ts`); grant: PR 3
 - [x] `archiveImpact` — @Roles('ADMIN') — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER refused by `RolesGuard` (`manager-deny.roles-sweep.unit.spec.ts`); grant: PR 3
 - [x] `archiveUser` — @Roles('ADMIN') — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER refused by `RolesGuard` (`manager-deny.roles-sweep.unit.spec.ts`); grant: PR 3
-- [ ] `cancelSeniorShareChange` — no-roles (guard no-op: service must check) — **ADMIN only**
+- [x] `cancelSeniorShareChange` — no-roles (guard no-op: service must check) — **ADMIN only** — PR 2: MANAGER refused with the handler's 403 over HTTP on a real senior's id, bodies that pass Zod (`users.manager-deny.rbac.integration.spec.ts` sweep); grant: none
 - [x] `changePersonalEmail` — @Roles('ADMIN') — **ADMIN only** — PR 2: MANAGER refused by `RolesGuard` (`manager-deny.roles-sweep.unit.spec.ts`); grant: none
 - [x] `changeRequisites` — @Roles('ADMIN'); admin-cmp — **ADMIN only** — PR 2: MANAGER refused by `RolesGuard` (`manager-deny.roles-sweep.unit.spec.ts`); grant: none
 - [x] `changeRole` — @Roles('ADMIN') — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER refused by `RolesGuard` (`manager-deny.roles-sweep.unit.spec.ts`); grant: PR 3
 - [x] `changeSalary` — @Roles('ADMIN') — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER refused by `RolesGuard` (`manager-deny.roles-sweep.unit.spec.ts`); grant: PR 3
 - [x] `createDrop` — @Roles('ADMIN') — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER refused by `RolesGuard` (`manager-deny.roles-sweep.unit.spec.ts`); grant: PR 3
-- [ ] `createSeniorAsHr` — role-branch — **ADMIN only**
+- [x] `createSeniorAsHr` — role-branch — **ADMIN only** — PR 2: MANAGER refused with the handler's 403 over HTTP on a real senior's id, bodies that pass Zod (`users.manager-deny.rbac.integration.spec.ts` sweep); grant: none
 - [x] `createUser` — @Roles('ADMIN', 'HR'); admin-cmp; role-branch — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER refused by `RolesGuard` (`manager-deny.roles-sweep.unit.spec.ts`); grant: PR 3
-- [ ] `findAll` — admin-cmp; no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope**
+- [x] `findAll` — admin-cmp; no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER refused with the handler's 403 over HTTP on a real senior's id, bodies that pass Zod (`users.manager-deny.rbac.integration.spec.ts` sweep); grant: PR 3b
 - [x] `getAuditLog` — @Roles('ADMIN') — **ADMIN only** — PR 2: MANAGER refused by `RolesGuard` (`manager-deny.roles-sweep.unit.spec.ts`); grant: none
-- [ ] `getMe` — no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope** — PR 2: self endpoint (task scope, `/profile`): his own row; grant: PR 3 — classified, test pending
-- [ ] `getProfile` — no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope**
-- [ ] `getSalaryMeta` — no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope**
-- [ ] `getUserTeam` — no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope**
+- [x] `getMe` — no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope** — PR 2: self endpoint: 200 with his own row only (`users.manager-deny.rbac.integration.spec.ts`); grant: PR 3b
+- [x] `getProfile` — no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope** — PR 2: own profile 200; a real senior's profile 403, no field leaked (`users.manager-deny.rbac.integration.spec.ts`); grant: PR 3b
+- [x] `getSalaryMeta` — no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope** — PR 2: self endpoint: 200, no other user's data (`users.manager-deny.rbac.integration.spec.ts`); grant: PR 3b
+- [x] `getUserTeam` — no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER refused with the handler's 403 over HTTP on a real senior's id, bodies that pass Zod (`users.manager-deny.rbac.integration.spec.ts` sweep); grant: PR 3b
 - [x] `getUserTransactions` — @Roles('ADMIN'); admin-cmp — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER refused by `RolesGuard` (`manager-deny.roles-sweep.unit.spec.ts`); grant: PR 3
-- [ ] `rejectSeniorShareChange` — no-roles (guard no-op: service must check) — **ADMIN only**
-- [ ] `rejoinTeam` — no-roles (guard no-op: service must check); role-branch — **ADMIN only**
+- [x] `rejectSeniorShareChange` — no-roles (guard no-op: service must check) — **ADMIN only** — PR 2: live proposal: MANAGER 404 `APPROVAL_NOT_FOUND_OR_CLOSED` (non-approver), proposal and share untouched (`users.manager-deny.rbac.integration.spec.ts`); grant: none
+- [x] `rejoinTeam` — no-roles (guard no-op: service must check); role-branch — **ADMIN only** — PR 2: MANAGER refused with the handler's 403 over HTTP on a real senior's id, bodies that pass Zod (`users.manager-deny.rbac.integration.spec.ts` sweep); grant: none
 - [x] `resendPersonalEmailInvite` — @Roles('ADMIN') — **ADMIN only** — PR 2: MANAGER refused by `RolesGuard` (`manager-deny.roles-sweep.unit.spec.ts`); grant: none
 - [x] `setNote` — @Roles('ADMIN') — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER refused by `RolesGuard` (`manager-deny.roles-sweep.unit.spec.ts`); grant: PR 3
 - [x] `unarchiveUser` — @Roles('ADMIN') — **ADMIN only** — PR 2: MANAGER refused by `RolesGuard` (`manager-deny.roles-sweep.unit.spec.ts`); grant: none
-- [ ] `updateMe` — no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope**
-- [ ] `updateMeRequisites` — admin-cmp; no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope**
+- [x] `updateMe` — no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope** — PR 2: self endpoint: writes his own row; an injected other id is ignored, the other row untouched (`users.manager-deny.rbac.integration.spec.ts`); grant: PR 3b
+- [x] `updateMeRequisites` — admin-cmp; no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope** — PR 2: self endpoint: writes his own row; an injected other id is ignored, the other row untouched (`users.manager-deny.rbac.integration.spec.ts`); grant: PR 3b
 - [x] `updateUser` — @Roles('ADMIN') — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER refused by `RolesGuard` (`manager-deny.roles-sweep.unit.spec.ts`); grant: PR 3
 
 #### `apps/api/src/users/users.service.ts`
 
 - [ ] `assertAdminTargetEditableForRoleChange` — role-branch — **ADMIN or MANAGER-in-scope**
-- [ ] `findAll` — db-role — **ADMIN or MANAGER-in-scope**
+- [x] `findAll` — db-role — **ADMIN or MANAGER-in-scope** — PR 2: reached only by users handlers the sweep shows refusing MANAGER (`users.manager-deny.rbac.integration.spec.ts`); grant: PR 3b
 - [ ] `rolesGuarded` — db-role — **ADMIN or MANAGER-in-scope**
 
 #### `apps/api/src/vacancies/applications.service.ts`
