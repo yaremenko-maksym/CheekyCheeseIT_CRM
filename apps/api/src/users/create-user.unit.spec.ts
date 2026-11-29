@@ -127,7 +127,9 @@ describe('UsersService.createUser — role gates (before any db access)', () => 
     expect(h.addSeniorToDropTeam).toHaveBeenCalledWith('dt-1', 'user-new')
   })
 
-  it.each(['ADMIN', 'SENIOR'] as const)(
+  // manager-role plan PR 2 (review round 1): ADMIN is the only non-HR actor left; a SENIOR (or
+  // any other) actor is refused first (`create-user.actor-roles.unit.spec.ts`).
+  it.each(['ADMIN'] as const)(
     'non-HR actor %s is exempt from the drop-team membership scope',
     async (actorRole) => {
       const h = makeHarness({ isMember: false, created: { ...CREATED, role: 'SENIOR' } })

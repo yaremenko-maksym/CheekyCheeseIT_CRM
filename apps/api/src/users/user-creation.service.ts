@@ -126,6 +126,11 @@ export class UserCreationService {
     if (data.role === 'DROP') {
       throw apiError('DROP_CREATE_VIA_DEDICATED_ENDPOINT', HttpStatus.BAD_REQUEST)
     }
+    // Allowlist on the ACTOR: the HR branches below narrow an HR, and any other actor would be
+    // treated like ADMIN; a role this check does not name (MANAGER, a retired one) creates nobody.
+    if (data.actorRole !== 'ADMIN' && data.actorRole !== 'HR') {
+      throw apiError('FORBIDDEN_INSUFFICIENT_ROLE', HttpStatus.FORBIDDEN)
+    }
     if (data.teamMode === 'JOIN_DROP_TEAM') {
       if (data.role !== 'SENIOR') {
         throw apiError('JOIN_DROP_TEAM_SENIOR_ONLY', HttpStatus.BAD_REQUEST)
