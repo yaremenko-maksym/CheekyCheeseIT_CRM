@@ -64,7 +64,7 @@ const ENDPOINT = 'https://jsearch.p.rapidapi.com/search-v2'
 export const JSEARCH_HOST = 'jsearch.p.rapidapi.com'
 /**
  * Per-request timeout: the first request aborted at the 15 s transport default on prod (6 of 36 runs, 2026-11-25..29; a metered timeout also leaves the reservation UNCERTAIN) while
- * the same source's clean runs answer in seconds. Twice the default, as for Lever, HN and Jobicy.
+ * the same source's clean runs answer in seconds. Twice the default, as for Lever and HN.
  */
 export const JSEARCH_TIMEOUT_MS = 30_000
 export const JSEARCH_QUERY_MAX_CHARS = 120

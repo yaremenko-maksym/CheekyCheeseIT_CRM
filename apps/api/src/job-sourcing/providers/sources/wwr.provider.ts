@@ -124,7 +124,7 @@ export const WWR_MAX_FEED_BYTES = 4 * 1024 * 1024
 
 /**
  * Per-request timeout: the first request aborted at the 15 s transport default on prod (2026-11-27 and 2026-11-28) while
- * the same source's clean runs answer in seconds. Twice the default, as for Lever, HN and Jobicy.
+ * the same source's clean runs answer in seconds. Twice the default, as for Lever and HN.
  */
 export const WWR_TIMEOUT_MS = 30_000
 

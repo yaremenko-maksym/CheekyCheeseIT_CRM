@@ -64,7 +64,7 @@ export const JOBGETHER_NAMESPACE = 'jobgether'
 const ENDPOINT = 'https://jobgether.com/astroapi/ai/jobs.json'
 /**
  * Per-request timeout: the first request aborted at the 15 s transport default on prod (2026-11-25) while
- * the same source's clean runs answer in seconds. Twice the default, as for Lever, HN and Jobicy.
+ * the same source's clean runs answer in seconds. Twice the default, as for Lever and HN.
  */
 export const JOBGETHER_TIMEOUT_MS = 30_000
 /** Documented maximum for `limit`. */
