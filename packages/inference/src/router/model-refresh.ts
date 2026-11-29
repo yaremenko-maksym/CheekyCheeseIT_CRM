@@ -26,7 +26,7 @@ import {
   withheldPromotions,
 } from './model-picks'
 import { routeChatFields } from './openrouter'
-import { releasesUnit, reservedRequests } from './router'
+import { releasesUnit, withinReserve } from './router'
 import {
   clearByProof,
   clearRetired,
@@ -38,7 +38,6 @@ import {
   markCredit,
   markStartupRefresh,
   needsProofProbe,
-  ownCapRemaining,
   PROBE_CAP,
   providerDay,
   providerRecord,
@@ -127,13 +126,12 @@ function inReserve(
   models: readonly string[],
 ): boolean {
   const p = route.provider
-  const reserve = reservedRequests(route, {
+  const call = {
     // Stryker disable next-line MethodExpression: equivalent, config admits only vision-capable Gemini ids
     visionReserve: models.some((m) => isVisionCapable(p, m)),
     background: true,
-  })
-  const today = providerDay(p, deps.now())
-  return ownCapRemaining(deps.state.snapshot(), p, route.freeLimit, today) <= reserve
+  }
+  return withinReserve(deps.state.snapshot(), route, call, providerDay(p, deps.now()))
 }
 
 /** One fixed-prompt chat through the production builder, under the production unit rules (§5.1). */

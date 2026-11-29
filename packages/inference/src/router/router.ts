@@ -28,9 +28,11 @@ import { pinnedModelsOnly, type ManagedModels } from './managed-models'
 import { routeChatFields } from './openrouter'
 import { allLimitBlocked, type RouteEnd } from './readiness'
 import {
+  isOwnCapReached,
   isRetired,
   isSpent,
   ownCapRemaining,
+  ownCapTokensUsed,
   markAuth,
   markCredit,
   markFlagRejected,
@@ -41,6 +43,7 @@ import {
   providerDay,
   type OwnCapPort,
   type OwnCapUnit,
+  type RouteState,
   type RouteStatePort,
 } from './state'
 import { renderSchema, structuredOutputFor } from './structured-output'
@@ -82,6 +85,25 @@ export function reservedRequests(
     call.visionReserve ? VISION_RESERVE_REQUESTS : Number.NEGATIVE_INFINITY,
     interactive,
   )
+}
+
+/**
+ * Whether this call must leave the route alone today: its remaining requests are at or below
+ * `reservedRequests`, or, for a background call on a route with a token day, its remaining tokens
+ * are at or below the same interactive share of the token cap.
+ */
+export function withinReserve(
+  snap: RouteState,
+  route: HostedRouteConfig,
+  call: { visionReserve: boolean; background: boolean },
+  today: string,
+): boolean {
+  const p = route.provider
+  if (ownCapRemaining(snap, p, route.freeLimit, today) <= reservedRequests(route, call)) return true
+  const tokensPerDay = route.freeLimit.tokensPerDay
+  if (!call.background || tokensPerDay === undefined) return false
+  const tokenCap = ownCapOf(p, tokensPerDay)
+  return tokenCap - ownCapTokensUsed(snap, p, today) <= INTERACTIVE_RESERVE_FRACTION * tokenCap
 }
 
 /** Why an attempt ended: a leaf code, or a stop decided before any request was sent. */
@@ -425,6 +447,23 @@ export function createRouter(rawConfig: unknown, deps: RouterDeps): Router {
       return Promise.all(writes)
     }
 
+    const background = req.priority === 'background'
+    const reserveOf = (route: HostedRouteConfig) => ({
+      visionReserve: images === undefined && route === visionRoute,
+      background,
+    })
+    /** Routes a background call left only for the reserve: each still has own cap for others. */
+    const reserved = new Set<HostedRouteConfig>()
+    /** Whether the reserve holds this call off the route now; read before every unit. */
+    const heldOff = (route: HostedRouteConfig): boolean => {
+      const p = route.provider
+      const snap = state.snapshot()
+      const today = providerDay(p, now())
+      if (!withinReserve(snap, route, reserveOf(route), today)) return false
+      if (background && !isOwnCapReached(snap, p, route.freeLimit, today)) reserved.add(route)
+      return true
+    }
+
     /** One hosted HTTP request (§5.2 item 4): budget, own-cap unit, minimum gap, send, classify. */
     async function sendHosted(
       route: HostedRouteConfig,
@@ -433,6 +472,8 @@ export function createRouter(rawConfig: unknown, deps: RouterDeps): Router {
     ): Promise<Step> {
       const p = route.provider
       if (now() >= hostedDeadline) return { ok: false, code: 'BUDGET' }
+      // A background call can spend several units (models, the correction), so each one is checked.
+      if (background && heldOff(route)) return { ok: false, code: 'CAP' }
       const unit = await withinBudget(ownCap.reserve(p, route.freeLimit))
       if (unit === undefined) return { ok: false, code: 'BUDGET' } // a store slower than the budget
       if (unit === null) return { ok: false, code: 'CAP' }
@@ -529,11 +570,7 @@ export function createRouter(rawConfig: unknown, deps: RouterDeps): Router {
       }
       // The vision reserve: a text call leaves the sole vision route's last requests to image calls.
       // The interactive reserve: a background call leaves every route's last share to interactive ones.
-      const reserve = reservedRequests(route, {
-        visionReserve: images === undefined && route === visionRoute,
-        background: req.priority === 'background',
-      })
-      if (ownCapRemaining(snap, p, route.freeLimit, today) <= reserve) {
+      if (heldOff(route)) {
         skip(route, 'CAP', 'LIMIT')
         continue
       }
@@ -607,7 +644,12 @@ export function createRouter(rawConfig: unknown, deps: RouterDeps): Router {
       return finish({ ok: false, code: 'NOT_CONFIGURED' })
     }
     if (allLimitBlocked([...tallies.values()].map(endOf))) {
-      return finish({ ok: false, code: 'LIMITS_EXHAUSTED' })
+      // A route held back only by the reserve still answers interactive calls (preflight READY):
+      // the background caller defers, and no limit is reported.
+      return finish({
+        ok: false,
+        code: reserved.size > 0 ? 'RESERVED_FOR_INTERACTIVE' : 'LIMITS_EXHAUSTED',
+      })
     }
     return finish({
       ok: false,

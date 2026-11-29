@@ -188,7 +188,7 @@ export function createExtractionWorkerAdapter(
         body: JSON.stringify({
           input: req.input,
           tableVersion: config.tableVersion,
-          ...((config.priority ?? req.priority) && { priority: 'background' }),
+          ...((config.priority ?? req.priority) === 'background' && { priority: 'background' }),
         }),
         timeoutMs: config.timeoutMs,
         signal: req.signal,

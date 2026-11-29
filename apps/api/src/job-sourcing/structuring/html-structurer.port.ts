@@ -70,7 +70,10 @@ export interface RecordIssue {
 
 /** Why a run stopped early. Classified from `InferenceErrorCode` only, never from page text. */
 export type StructurerStop =
-  | { readonly kind: 'BUDGET_EXHAUSTED'; readonly cause: 'CYCLE_LIMIT' | 'RATE_LIMITED' }
+  | {
+      readonly kind: 'BUDGET_EXHAUSTED'
+      readonly cause: 'CYCLE_LIMIT' | 'RATE_LIMITED' | 'RESERVED_FOR_INTERACTIVE'
+    }
   | { readonly kind: 'MODEL_UNAVAILABLE'; readonly code: 'NOT_CONFIGURED' | 'PROVIDER_ERROR' }
   | { readonly kind: 'EXTRACTOR_FAILED'; readonly code: ExtractorFailureCode }
   /**
