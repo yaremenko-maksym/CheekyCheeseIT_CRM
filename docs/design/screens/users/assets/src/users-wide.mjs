@@ -895,7 +895,11 @@ export function wideFrames() {
     // R6-03: the return path at 1440 — the edit panel reopened with the kept input after «unchanged»
     deskPanelFrame(
       'edit-check-reopened-1440',
-      { title: EDIT, body: F.editBody({ state: 'reopened' }), foot: dFoot({ primary: 'Зберегти' }) },
+      {
+        title: EDIT,
+        body: F.editBody({ state: 'reopened' }),
+        foot: dFoot({ primary: 'Зберегти' }),
+      },
       { selected: 6 },
     ),
     // R6-03: mark-ready unknown at 1440 — fields read-only, the primary checks the contract status
