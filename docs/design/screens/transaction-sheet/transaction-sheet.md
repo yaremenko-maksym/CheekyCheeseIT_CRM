@@ -9,10 +9,10 @@
 | ------------------ | -------------------------------------------------------------------------------------------------------------------------- |
 | Screen             | `transaction-sheet` — the receipt-first add / edit transaction sheet                                                       |
 | Route / trigger    | Opens over `/finance` (and the other entry points in "Current"); no route of its own                                       |
-| Roles              | ADMIN, ACCOUNTANT, SENIOR, DROP (create); ADMIN (admin edit); SENIOR (edit of a rejected income)                           |
+| Roles              | ADMIN, SENIOR, DROP (create); ADMIN (admin edit); SENIOR (edit of a rejected income). ACCOUNTANT retired; MANAGER: OP 21   |
 | Claude Design URL  | none — `design-gate: degraded` (Claude Design is not drivable headless; HTML prototypes + Playwright)                      |
-| Status             | `captured`, council round 3 fixes done (HTML mockups rendered to PNG)                                                      |
-| Last synced commit | `11554c089`                                                                                                                |
+| Status             | `captured`, refreshed onto foundation v2 (`4b022c31f`); mockup council r4 next (HTML mockups rendered to PNG)              |
+| Last synced commit | `4b022c31f` (foundation v2, council-passed, PR #1520)                                                                      |
 | Gate               | **Task 1.1** (an idempotency key on every create) gates the keyed create path; the keyless path below holds until it ships |
 
 **In one paragraph.** One sheet replaces the create dialog, both edit dialogs and the attach-receipt sheet.
@@ -26,7 +26,8 @@ only by hand with the same key. **Keyless** (EXPENSE, non-USDT ADMIN_INCOME, ADM
 company deposit until Task 1.1 ships): the sheet waits for the answer, there is no optimistic row, and
 an unknown outcome is never resent: «Перевірити список» opens the foundation check sheet. Edits (admin
 edit, senior edit, attach / replace receipt) are never optimistic, carry no key and keep their outcome
-on the edited row. Outcome classes are the foundation's (`primitives-v2.md` §5). There is no toast. No
+on the edited row. Outcome classes are the foundation's (`primitives-v2.md` §5). The sheet shows no toast of its own; a save that completes under an unresolved pill gets the
+foundation's stacked success toast (`saved-over-unresolved-375`). No
 capability of today's dialogs is removed (see "Field parity").
 
 ## Assumptions
@@ -182,15 +183,15 @@ Today's surfaces are Radix dialogs under the finance route's `components/dialogs
 
 ### Entry points
 
-| Entry                                                | Who                                          | Opens                                          |
-| ---------------------------------------------------- | -------------------------------------------- | ---------------------------------------------- |
-| Finance header «Нова транзакція» (icon-only < sm)    | `canCreate`: ADMIN, SENIOR, DROP, ACCOUNTANT | `CreateTransactionDialog`                      |
-| SALARY row action «Додати частину зарплати»          | ADMIN, ACCOUNTANT (`canAddSalaryPart`)       | `CreateTransactionDialog` with `salaryPrefill` |
-| DROP cabinet (`DropFinancePage`)                     | DROP                                         | `CreateTransactionDialog` (DROP_INCOME only)   |
-| Dashboard «В роботі» panel (`InProgressPanel`)       | roles that can create                        | `CreateTransactionDialog`                      |
-| Row «Редагувати» (`canAdminEdit`)                    | ADMIN                                        | `AdminEditTransactionDialog`                   |
-| Row «Редагувати» (`canEdit`, REJECTED SENIOR_INCOME) | SENIOR (author)                              | `EditSeniorIncomeDialog`                       |
-| Row receipt icon / detail «Додати чек»               | `canAttachReceipt`                           | `AttachReceiptSheet`                           |
+| Entry                                                | Who                              | Opens                                          |
+| ---------------------------------------------------- | -------------------------------- | ---------------------------------------------- |
+| Finance header «Нова транзакція» (icon-only < sm)    | `canCreate`: ADMIN, SENIOR, DROP | `CreateTransactionDialog`                      |
+| SALARY row action «Додати частину зарплати»          | ADMIN (`canAddSalaryPart`)       | `CreateTransactionDialog` with `salaryPrefill` |
+| DROP cabinet (`DropFinancePage`)                     | DROP                             | `CreateTransactionDialog` (DROP_INCOME only)   |
+| Dashboard «В роботі» panel (`InProgressPanel`)       | roles that can create            | `CreateTransactionDialog`                      |
+| Row «Редагувати» (`canAdminEdit`)                    | ADMIN                            | `AdminEditTransactionDialog`                   |
+| Row «Редагувати» (`canEdit`, REJECTED SENIOR_INCOME) | SENIOR (author)                  | `EditSeniorIncomeDialog`                       |
+| Row receipt icon / detail «Додати чек»               | `canAttachReceipt`               | `AttachReceiptSheet`                           |
 
 ### Create (`CreateTransactionDialog`)
 
@@ -202,7 +203,6 @@ Today's surfaces are Radix dialogs under the finance route's `components/dialogs
   | Role       | Kinds                                                   |
   | ---------- | ------------------------------------------------------- |
   | ADMIN      | ADMIN_INCOME, EXPENSE, SALARY, ADMIN_TRANSFER, DIVIDEND |
-  | ACCOUNTANT | ADMIN_INCOME, EXPENSE, SALARY, ADMIN_TRANSFER           |
   | SENIOR     | SENIOR_INCOME                                           |
   | DROP       | DROP_INCOME                                             |
   | JUNIOR, HR | none (no entry point)                                   |
@@ -214,11 +214,10 @@ Today's surfaces are Radix dialogs under the finance route's `components/dialogs
 - Kind-specific blocks:
   - ADMIN_INCOME (ADMIN): «Рахунок отримувача» — an admin or «Рахунок компанії» (shows «Баланс рахунку
     компанії»). With a USDT project: `ObligationPreviewBanner`.
-  - ADMIN_INCOME (ACCOUNTANT): «Рахунок отримувача» toggle — «Власник проєкту» / company account.
   - SALARY: «Співробітник», «Місяць», `ExistingSalaryParts` (parts already paid for that month).
   - EXPENSE: «Джерело коштів» — «Звичайна витрата» / «Списується з рахунку компанії (USDT)»;
     «Категорія» with suggestion chips (`EXPENSE_CATEGORIES`).
-  - ADMIN_TRANSFER (≥ 2 admins): «Напрямок переказу» (надсилає / отримує); swap control for ACCOUNTANT only.
+  - ADMIN_TRANSFER (≥ 2 admins): «Напрямок переказу» (надсилає / отримує); the sender is the ADMIN.
   - DIVIDEND: «Баланс рахунку компанії», «Отримувач (партнер)», «Сума (USDT)».
 - Receipt: every kind except SALARY (SALARY is a reminder; its receipt is attached at pay time in
   `PaySalaryDialog`). Exactly one of a file or a link (`receiptMandatoryError`); USDT accepts an explorer
@@ -257,8 +256,8 @@ Today's surfaces are Radix dialogs under the finance route's `components/dialogs
 - `EditSeniorIncomeDialog` (SENIOR author, SENIOR_INCOME with status REJECTED): amount, currency, receipt
   (sent only if changed), notes through `financeApi.updateSeniorIncome`; invalidates `['transactions']`
   and `['finance-summary']`.
-- `AttachReceiptSheet`: `PATCH /transactions/:id/receipt`, gated by `canAttachReceipt` — ADMIN /
-  ACCOUNTANT on any transaction; the author attaches when there is none and replaces while status ≠ PAID.
+- `AttachReceiptSheet`: `PATCH /transactions/:id/receipt`, gated by `canAttachReceipt` — ADMIN
+  on any transaction; the author attaches when there is none and replaces while status ≠ PAID.
 
 ### Dual-mount pairs
 
@@ -308,10 +307,8 @@ replace-receipt confirm, which is the dialog of `confirm-discard-*`.
 | dirty close                         | `dirty-close-375`                                                                      | `dirty-close-768`                                                                              | `dirty-close-1440`                                                    | Phone: action sheet. Wider: a 420 px dialog; buttons 44 px under a coarse pointer, 36 px under a fine one (M18). «Вийти без збереження?» / «Продовжити редагування» (initial focus) + «Вийти без збереження».                                                                                                                                                                                                                                                                                                                      |
 | kind picker                         | `kind-picker-375`                                                                      | `kind-picker-768`                                                                              | `kind-picker-1440`                                                    | Phone: a picker sheet. ≥ 640: a listbox popover anchored under the kind pill; coarse pointer = 56 px rows with a subtitle and no keys (`kind-picker-768`), fine pointer = 36 px rows with the keys 1–5 (`kind-picker-1440`).                                                                                                                                                                                                                                                                                                       |
 | ADMIN_INCOME, USDT                  | `admin-income-usdt-375`                                                                | `admin-income-usdt-768`                                                                        | `admin-income-usdt-1440`                                              | Explorer link only, USDT locked, «Рахунок отримувача», the obligation preview «буде створено частку …» (M29).                                                                                                                                                                                                                                                                                                                                                                                                                      |
-| ADMIN_INCOME, ACCOUNTANT            | `admin-income-accountant-375`                                                          | `admin-income-accountant-768`                                                                  | `admin-income-accountant-1440`                                        | Segmented control «Власник проєкту» / «Рахунок компанії».                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
-| EXPENSE, company funded             | `expense-company-top-375`, `expense-company-375`                                       | `expense-company-768`                                                                          | `expense-company-1440`                                                | ACCOUNTANT, USDT link, the currency pill locked to USDT, a category chip picked. `expense-company-top-375`: the top of the sheet (amount, locked USDT pill); `expense-company-375`: scrolled to the expanded defaults, «Джерело коштів» = «Рахунок компанії» with the company balance hint on one line.                                                                                                                                                                                                                            |
+| EXPENSE, company funded             | `expense-company-top-375`, `expense-company-375`                                       | `expense-company-768`                                                                          | `expense-company-1440`                                                | ADMIN (was ACCOUNTANT before its retirement), USDT link, the currency pill locked to USDT, a category chip picked. `expense-company-top-375`: the top of the sheet (amount, locked USDT pill); `expense-company-375`: scrolled to the expanded defaults, «Джерело коштів» = «Рахунок компанії» with the company balance hint on one line.                                                                                                                                                                                          |
 | SALARY part                         | `salary-part-375`                                                                      | `salary-part-768`                                                                              | `salary-part-1440`                                                    | Prefilled from a SALARY row: «Співробітник», «Місяць», «Уже внесено за листопад», info «Чек для зарплати додається під час виплати.» No receipt block.                                                                                                                                                                                                                                                                                                                                                                             |
-| ADMIN_TRANSFER, ACCOUNTANT          | `transfer-375`                                                                         | `transfer-768`                                                                                 | `transfer-1440`                                                       | Two stacked picker cards «надсилає» / «отримує» with chevrons, a static ↓ between them, a separate 44 px button «Поміняти напрямок».                                                                                                                                                                                                                                                                                                                                                                                               |
 | ADMIN_TRANSFER, ADMIN               | `transfer-admin-375`                                                                   | `transfer-admin-768`                                                                           | `transfer-admin-1440`                                                 | The sender is fixed «Ви · Адміністратор 1» (no chevron); only «отримує» picks; no swap button.                                                                                                                                                                                                                                                                                                                                                                                                                                     |
 | DIVIDEND                            | `dividend-375`                                                                         | `dividend-768`                                                                                 | `dividend-1440`                                                       | USDT locked, explorer link, «Отримувач (партнер)», the company balance with the limit note.                                                                                                                                                                                                                                                                                                                                                                                                                                        |
 | SENIOR_INCOME                       | `senior-income-375`                                                                    | `senior-income-768` (the SENIOR shell)                                                         | `senior-income-1440`                                                  | SENIOR: no kind pill, title «Новий дохід», project, receipt uploading.                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
@@ -343,23 +340,26 @@ decide between «Повторити збереження» (not sent), «Над�
 
 ### Coverage matrix (every kind and role that creates or edits today)
 
-| Flow                      | ADMIN                                                                                                                                                                                                                                                                                                                                                            | ACCOUNTANT                               | SENIOR                                                                                                                                                           | DROP                                 |
-| ------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------ |
-| EXPENSE                   | `default`, `loading`, `kind-picker`, `long-content(-collapsed)`, `armed`, `inflight`, `optimistic-row`, `saved`, `receipt-uploading`, `error-definite(-keyboard)`, `error-422`, `rollback`, `unknown-resubmit`, `unknown-closed(-long)`, `unknown-keyless`, `unknown-check`, `confirm-discard(-unknown)`, `dirty-close`, `reload-while-saving`, `keyless-saving` | `expense-company(-top)`                  | —                                                                                                                                                                | —                                    |
-| ADMIN_INCOME              | `admin-income-usdt`, `field-error`                                                                                                                                                                                                                                                                                                                               | `admin-income-accountant`                | —                                                                                                                                                                | —                                    |
-| SALARY (new, no prefill)  | spec-only ¹                                                                                                                                                                                                                                                                                                                                                      | spec-only ¹                              | —                                                                                                                                                                | —                                    |
-| SALARY part (row prefill) | spec-only ¹                                                                                                                                                                                                                                                                                                                                                      | `salary-part`                            | —                                                                                                                                                                | —                                    |
-| ADMIN_TRANSFER            | `transfer-admin`                                                                                                                                                                                                                                                                                                                                                 | `transfer`                               | —                                                                                                                                                                | —                                    |
-| DIVIDEND                  | `dividend`                                                                                                                                                                                                                                                                                                                                                       | —                                        | —                                                                                                                                                                | —                                    |
-| SENIOR_INCOME             | —                                                                                                                                                                                                                                                                                                                                                                | —                                        | `senior-income`                                                                                                                                                  | —                                    |
-| DROP_INCOME               | —                                                                                                                                                                                                                                                                                                                                                                | —                                        | —                                                                                                                                                                | `drop-income`                        |
-| Admin edit                | `admin-edit-cascade`, `-date-reason`, `-reason-error`, `-preview-loading`, `-preview-error`, `-stale`, `-blocked`, `-saving`, `-error`, `edit-unknown`, `edit-unknown-resolved`, `edit-saving-closed`, `edit-failed-closed`, `edit-check`, `edit-refetch-failed`                                                                                                 | —                                        | —                                                                                                                                                                | —                                    |
-| Edit of a rejected income | —                                                                                                                                                                                                                                                                                                                                                                | —                                        | `senior-edit-rejected`, `edit-failed`                                                                                                                            | —                                    |
-| Attach / replace receipt  | same sheet (any transaction, any status)                                                                                                                                                                                                                                                                                                                         | same sheet (any transaction, any status) | `attach-receipt`, `attach-replace(-confirm)` (own rows: attach while there is no receipt, any status; replace while the status is not PAID — `canAttachReceipt`) | same sheet (own rows, the same rule) |
-| Non-editable transaction  | `permission-limited`                                                                                                                                                                                                                                                                                                                                             | —                                        | —                                                                                                                                                                | —                                    |
+| Flow                      | ADMIN                                                                                                                                                                                                                                                                                                                                                                                                                                     | SENIOR                                                                                                                                                           | DROP                                 |
+| ------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------ |
+| EXPENSE                   | `default`, `loading`, `kind-picker`, `long-content(-collapsed)`, `armed`, `inflight`, `optimistic-row`, `saved`, `saved-over-unresolved`, `receipt-uploading`, `error-definite(-keyboard)`, `error-422`, `rollback`, `unknown-resubmit`, `unknown-closed(-long)`, `unknown-keyless`, `unknown-check`, `confirm-discard(-unknown)`, `dirty-close`, `reload-while-saving`, `keyless-saving`, `restored(-expanded)`, `expense-company(-top)` | —                                                                                                                                                                | —                                    |
+| ADMIN_INCOME              | `admin-income-usdt`, `field-error`                                                                                                                                                                                                                                                                                                                                                                                                        | —                                                                                                                                                                | —                                    |
+| SALARY (new, no prefill)  | spec-only ¹                                                                                                                                                                                                                                                                                                                                                                                                                               | —                                                                                                                                                                | —                                    |
+| SALARY part (row prefill) | `salary-part`                                                                                                                                                                                                                                                                                                                                                                                                                             | —                                                                                                                                                                | —                                    |
+| ADMIN_TRANSFER            | `transfer-admin`                                                                                                                                                                                                                                                                                                                                                                                                                          | —                                                                                                                                                                | —                                    |
+| DIVIDEND                  | `dividend`                                                                                                                                                                                                                                                                                                                                                                                                                                | —                                                                                                                                                                | —                                    |
+| SENIOR_INCOME             | —                                                                                                                                                                                                                                                                                                                                                                                                                                         | `senior-income`                                                                                                                                                  | —                                    |
+| DROP_INCOME               | —                                                                                                                                                                                                                                                                                                                                                                                                                                         | —                                                                                                                                                                | `drop-income`                        |
+| Admin edit                | `admin-edit-cascade`, `-date-reason`, `-reason-error`, `-preview-loading`, `-preview-error`, `-stale`, `-blocked`, `-saving`, `-error`, `edit-unknown`, `edit-unknown-resolved`, `edit-saving-closed`, `edit-failed-closed`, `edit-check`, `edit-refetch-failed`                                                                                                                                                                          | —                                                                                                                                                                | —                                    |
+| Edit of a rejected income | —                                                                                                                                                                                                                                                                                                                                                                                                                                         | `senior-edit-rejected`, `edit-failed`                                                                                                                            | —                                    |
+| Attach / replace receipt  | same sheet (any transaction, any status)                                                                                                                                                                                                                                                                                                                                                                                                  | `attach-receipt`, `attach-replace(-confirm)` (own rows: attach while there is no receipt, any status; replace while the status is not PAID — `canAttachReceipt`) | same sheet (own rows, the same rule) |
+| Non-editable transaction  | `permission-limited`                                                                                                                                                                                                                                                                                                                                                                                                                      | —                                                                                                                                                                | —                                    |
 
-¹ SALARY without a prefill is the `salary-part` layout with empty «Співробітник» / «Місяць» pickers,
-the same for both roles. The swap control stays ACCOUNTANT-only, as today; ADMIN always sends.
+¹ SALARY without a prefill is the `salary-part` layout with empty «Співробітник» / «Місяць» pickers.
+ACCOUNTANT is retired on main (#1519, #1521, #1526, #1529): its column, the `admin-income-accountant-*`
+and ACCOUNTANT `transfer-*` frames and the receiver toggle / swap control are gone; the company-funded
+expense and the salary part are now drawn for ADMIN, who keeps both (`availableTypes`, `canAddSalaryPart`).
+MANAGER (owner PR #1530) is not drawn: open point 21.
 
 ## Layout per device class
 
@@ -367,13 +367,13 @@ One layout is mounted at a time. The **form body is identical** in every class; 
 the header hints and the initial focus change. There is no `sm:hidden` / `hidden sm:block` pair
 anywhere in the sheet (today's `CascadeImpactPanel` mobile row is replaced by one list, see below).
 
-| Class                       | Container                                                                                                                                                                                                                                                                                                                         | Header                                                                                                                          | Initial focus                                       |
-| --------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------- |
-| < 640 (phone)               | `ResponsiveSheet` bottom sheet at full height over the role's «Фінанси» tab, grabber, safe-area insets, a sticky submit bar above the home indicator; the decimal keyboard pushes the bar up.                                                                                                                                     | Lead «Скасувати» / «Згорнути» / «Закрити». Below 360 the lead is a 44 px icon button with the same name: ✕, or ⌄ for «Згорнути» | The receipt tile; the keyboard does not open itself |
-| 640–899 (tablet portrait)   | Right side panel, 400 px, **modal**: scrim, focus trap, Esc closes. The list behind is dimmed, not reachable.                                                                                                                                                                                                                     | Text lead, title left-aligned and truncated with an ellipsis                                                                    | The receipt tile                                    |
-| 900–1023 (tablet landscape) | The same 400 px modal panel, laid over the detail pane: the list column stays visible (dimmed) on its left, so the user keeps their place. Drawn: `default-1000`, `edit-unknown-1000`.                                                                                                                                            | Same as 640–899                                                                                                                 | The receipt tile                                    |
-| 1024–1439                   | Right side panel, 420 px, modal. Fine pointer: hints «Esc» and «⌘↵», receipt hint «Перетягніть файл сюди або оберіть».                                                                                                                                                                                                            | Lead + `Esc` chip                                                                                                               | The amount field                                    |
-| ≥ 1440                      | Right side panel, 480 px, **non-modal**: no scrim, no `aria-modal`; the list reflows to the left of the panel and stays usable: «Проєкт» goes first, then the title truncates; «Сума», the amount and the currency code are never clipped (M26). Clicking another row while the form is dirty first asks «Вийти без збереження?». | Same as 1024                                                                                                                    | The amount field                                    |
+| Class                       | Container                                                                                                                                                                                                                                                                                                                                                                                                                                         | Header                                                                                                                                                                                      | Initial focus                                       |
+| --------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------- |
+| < 640 (phone)               | `ResponsiveSheet` bottom sheet at full height over the role's «Фінанси» tab, grabber, safe-area insets, a sticky submit bar above the home indicator; the decimal keyboard pushes the bar up.                                                                                                                                                                                                                                                     | Text lead «Скасувати» / «Згорнути» / «Закрити» at every width (foundation v2). The title never truncates: it wraps to two lines at most and the header grows (r8 follow-up; `restored-320`) | The receipt tile; the keyboard does not open itself |
+| 640–899 (tablet portrait)   | Right side panel, 400 px, **modal**: scrim, focus trap, Esc closes. The list behind is dimmed, not reachable.                                                                                                                                                                                                                                                                                                                                     | Text lead, title left-aligned; it wraps to two lines, never an ellipsis                                                                                                                     | The receipt tile                                    |
+| 900–1023 (tablet landscape) | The same 400 px modal panel, laid over the detail pane: the list column stays visible (dimmed) on its left, so the user keeps their place. Drawn: `default-1000`, `edit-unknown-1000`.                                                                                                                                                                                                                                                            | Same as 640–899                                                                                                                                                                             | The receipt tile                                    |
+| 1024–1439                   | Right side panel, 420 px, modal. Fine pointer: hints «Esc» and «⌘↵», receipt hint «Перетягніть файл сюди або оберіть».                                                                                                                                                                                                                                                                                                                            | Lead + `Esc` chip                                                                                                                                                                           | The amount field                                    |
+| ≥ 1440                      | Right side panel, 480 px, **non-modal**: no scrim, no `aria-modal`; the panel sits in the shell's flex row and the foundation table reflows itself: below 1032 px of main «Проєкт» rides in «Опис» as muted text, below 800 px «Тип» does too; «Сума», the amount and the code are never clipped (foundation v2 `table(w)`, R7-05; change request 8.14 adopted). Clicking another row while the form is dirty first asks «Вийти без збереження?». | Same as 1024                                                                                                                                                                                | The amount field                                    |
 
 **Pointer, not width, decides the input hints.** Hints that need a keyboard (`Esc`, `⌘↵`, the keys 1–5
 in the kind popover) and the drop-zone hint show only under `(pointer: fine)`. The kind picker is a
@@ -413,9 +413,9 @@ columns.
      under it («Оплата послуги», «Банківський збір», «Інше» — the `EXPENSE_CATEGORY_MESSAGES` labels) are
      44 px suggestions that fill the field; they are not a closed choice.
    - ADMIN_TRANSFER: two stacked cards «надсилає» / «отримує», each a picker trigger with a chevron
-     (`aria-haspopup="listbox"`), and a static ↓ between them that does nothing. ACCOUNTANT gets a
-     separate 44 px ghost button «Поміняти напрямок» under the cards. ADMIN always sends: the sender card
-     is a fixed «Ви · <ім’я>» with no chevron, and there is no swap button.
+     (`aria-haspopup="listbox"`), and a static ↓ between them that does nothing. Only an ADMIN transfers,
+     and an ADMIN always sends: the sender card is a fixed «Ви · <ім’я>» with no chevron, and there is no
+     swap button (the ACCOUNTANT swap left with the role).
 5. **Defaults row** — «Сьогодні · без опису · змінити». Each item («Сьогодні», a description in «»)
    is a no-wrap unit, so a line breaks only between items, never inside one. When EXPENSE is funded by
    the company account the row names it: «Сьогодні · Рахунок компанії · без опису». «змінити» is a
@@ -642,7 +642,7 @@ side; at 375 and in the 400 px panel at 768 «Відкрити заявку» wr
 «Повернути», left-aligned. DOM and focus order follow the visual order in both cases.
 
 **Who sees «Відкрити заявку».** Only a viewer who may read that request: `GET /payout-requests/:id`
-is `@Roles('ADMIN', 'ACCOUNTANT', 'SENIOR', 'DROP')`, and the service narrows SENIOR and DROP to their
+is `@Roles('ADMIN', 'SENIOR', 'DROP')` (main, after the ACCOUNTANT retirement), and the service narrows SENIOR and DROP to their
 own requests. The admin edit's preview, `GET /transactions/:id/edit-preview`, is `@Roles('ADMIN')`, so
 today the viewer is always an ADMIN and the button shows whenever the block names a request. It shows
 only for the reason `LINKED_TO_PAYOUT_REQUEST`; `PAYOUT_FAMILY` and the ledger-fact reasons offer
@@ -719,10 +719,10 @@ create it moves to the optimistic row.
 | NBU rate                                                                                                                                                                  | The rate line under the amount                                                                                                                                                                                                                                                                                                                                                        |
 | «Рахунок отримувача» + company balance (ADMIN_INCOME, ADMIN)                                                                                                              | Same picker; picking «Рахунок компанії» shows its balance                                                                                                                                                                                                                                                                                                                             |
 | `ObligationPreviewBanner`                                                                                                                                                 | Obligation card under the receiver                                                                                                                                                                                                                                                                                                                                                    |
-| ACCOUNTANT receiver toggle                                                                                                                                                | Segmented «Власник проєкту» / «Рахунок компанії»                                                                                                                                                                                                                                                                                                                                      |
+| ACCOUNTANT receiver toggle                                                                                                                                                | Retired with the ACCOUNTANT role on main (#1519); ADMIN picks «Рахунок отримувача», company included                                                                                                                                                                                                                                                                                  |
 | SALARY «Співробітник», «Місяць», `ExistingSalaryParts`                                                                                                                    | Same fields + the list «Уже внесено за <місяць>» (manual / automatic parts)                                                                                                                                                                                                                                                                                                           |
 | EXPENSE «Джерело коштів», «Категорія» (free text) + suggestion chips                                                                                                      | «Категорія» free-text field + suggestion chips; «Джерело коштів» in the expanded defaults, named in the row                                                                                                                                                                                                                                                                           |
-| ADMIN_TRANSFER direction + ACCOUNTANT swap                                                                                                                                | Stacked picker cards + «Поміняти напрямок» (ACCOUNTANT only); ADMIN's sender fixed                                                                                                                                                                                                                                                                                                    |
+| ADMIN_TRANSFER direction                                                                                                                                                  | Stacked picker cards; the ADMIN's sender is fixed (the ACCOUNTANT swap retired with the role)                                                                                                                                                                                                                                                                                         |
 | DIVIDEND balance, partner, amount ≤ balance                                                                                                                               | Same, with the limit note under the balance                                                                                                                                                                                                                                                                                                                                           |
 | «Примітки (необов’язково)»                                                                                                                                                | «Опис» in the defaults row (the same `notes` field); «Примітки» in admin edit                                                                                                                                                                                                                                                                                                         |
 | Field-error summary «Заповніть виділені поля»                                                                                                                             | Focus moves to the first invalid field; the summary stays for screen readers (`role="alert"`)                                                                                                                                                                                                                                                                                         |
@@ -828,8 +828,8 @@ receipt note), `--scrim`, radii `--r-sheet` / `--r-lg` / `--r-md`.
 
 ## A11y (WCAG 2.2 AA)
 
-- Every interactive target is ≥ 44 × 44 px under a coarse pointer: chips, pills, the icon lead below
-  360, the transfer cards and «Поміняти напрямок», «змінити» in the defaults row (a 44 px hit area
+- Every interactive target is ≥ 44 × 44 px under a coarse pointer: chips, pills,
+  the transfer cards, «змінити» in the defaults row (a 44 px hit area
   around smaller text), the confirm and dialog buttons. Under a fine pointer the dialog buttons are
   36 px (M18; "Layout per device class"). The pointer, not the width, decides; the frames stand in for
   it by width. Inputs use 16 px text so iOS does not zoom.
@@ -984,7 +984,6 @@ string («до 10 МБ», «2,4 МБ», `{percent}%` excepted), so they never wr
 | Transfer cards                          | надсилає / отримує                                                                                                                                            | sends / receives                                                                                                                                                 |
 | Transfer cards (SR)                     | надсилає: {name} / отримує: {name}                                                                                                                            | sends: {name} / receives: {name}                                                                                                                                 |
 | Transfer sender, ADMIN                  | Ви · {name}                                                                                                                                                   | You · {name}                                                                                                                                                     |
-| Transfer swap                           | Поміняти напрямок                                                                                                                                             | Swap direction                                                                                                                                                   |
 | Dividend balance                        | Баланс рахунку компанії: {balance}. Сума не може його перевищувати.                                                                                           | Company account balance: {balance}. The amount can’t exceed it.                                                                                                  |
 | Amount error, empty                     | Вкажіть суму                                                                                                                                                  | Enter an amount                                                                                                                                                  |
 | Amount error, zero or below             | Сума має бути більшою за нуль                                                                                                                                 | The amount must be greater than zero                                                                                                                             |
@@ -998,47 +997,47 @@ string («до 10 МБ», «2,4 МБ», `{percent}%` excepted), so they never wr
 **Unchanged catalog strings the frames show** (kept as today; listed so the frames and the catalog can
 be matched)
 
-| Key idea                    | uk                                                                                                                   | en                                                                                                                              |
-| --------------------------- | -------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
-| Kind labels                 | Витрата / Дохід / Зарплата / Переказ / Дивіденди / Виплата                                                           | Expense / Income / Salary / Transfer / Dividends / Payout                                                                       |
-| Role labels                 | Адміністратор / Бухгалтер / Сеньйор / Дроп                                                                           | Admin / Accountant / Senior / Drop                                                                                              |
-| Lead / close                | Скасувати / Закрити                                                                                                  | Cancel / Close                                                                                                                  |
-| Fine-pointer hints          | Esc / ⌘↵                                                                                                             | Esc / ⌘↵                                                                                                                        |
-| Category placeholder        | Категорія витрати                                                                                                    | Expense category                                                                                                                |
-| Fields                      | Категорія / Проєкт / Дата / Джерело коштів / Отримувач                                                               | Category / Project / Date / Funding source / Recipient                                                                          |
-| Receiver                    | Рахунок отримувача                                                                                                   | Receiving account                                                                                                               |
-| ACCOUNTANT receiver toggle  | Власник проєкту / Рахунок компанії                                                                                   | Project owner / Company account                                                                                                 |
-| NBU rate                    | Курс НБУ на {date}: 1 USD = {rate} UAH · ≈ {usd} USD                                                                 | NBU rate on {date}: 1 USD = {rate} UAH · ≈ {usd} USD                                                                            |
-| USDT link                   | Посилання на транзакцію в блокчейн-експлорері                                                                        | Link to the transaction in a blockchain explorer                                                                                |
-| USDT receipt rule           | Чек для USDT — лише посилання на транзакцію                                                                          | A USDT receipt is a transaction link only                                                                                       |
-| Receipt link field          | Посилання на чек                                                                                                     | Receipt link                                                                                                                    |
-| SALARY fields               | Співробітник / Місяць                                                                                                | Employee / Month                                                                                                                |
-| DIVIDEND receiver           | Отримувач (партнер)                                                                                                  | Recipient (partner)                                                                                                             |
-| Admin edit notes            | Примітки / Додаткова інформація… / Без приміток                                                                      | Notes / Additional information… / No notes                                                                                      |
-| Non-editable banner, payout | Це рядок виплати — сума підтверджена виконаним переказом, вона не редагується, виправляйте сторнувальною транзакцією | This is a payout row — the amount is confirmed by an executed transfer and is not editable, fix it with a reversing transaction |
-| Senior rejection reason     | Причина відмови:                                                                                                     | Rejection reason:                                                                                                               |
-| Attach / replace titles     | Прикріпити чек / Замінити чек                                                                                        | Attach receipt / Replace receipt                                                                                                |
-| Replace confirm             | Замінити наявний чек? / Замінити                                                                                     | Replace the current receipt? / Replace                                                                                          |
-| Definite failure body       | Немає з’єднання. Нічого не збережено; сума й чек залишились у формі.                                                 | No connection. Nothing was saved; the amount and receipt are still in the form.                                                 |
-| Create primary              | Зберегти                                                                                                             | Save                                                                                                                            |
-| Catalog 422 (date)          | Для виконаної операції дата не може бути в майбутньому                                                               | A completed operation can’t be dated in the future                                                                              |
+| Key idea                          | uk                                                                                                                                           | en                                                                                                                              |
+| --------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| Kind labels                       | Витрата / Дохід / Зарплата / Переказ / Дивіденди / Виплата                                                                                   | Expense / Income / Salary / Transfer / Dividends / Payout                                                                       |
+| Role labels                       | Адміністратор / Сеньйор / Дроп                                                                                                               | Admin / Senior / Drop                                                                                                           |
+| Lead / close                      | Скасувати / Закрити                                                                                                                          | Cancel / Close                                                                                                                  |
+| Fine-pointer hints                | Esc / ⌘↵                                                                                                                                     | Esc / ⌘↵                                                                                                                        |
+| Category placeholder              | Категорія витрати                                                                                                                            | Expense category                                                                                                                |
+| Fields                            | Категорія / Проєкт / Дата / Джерело коштів / Отримувач                                                                                       | Category / Project / Date / Funding source / Recipient                                                                          |
+| Receiver                          | Рахунок отримувача                                                                                                                           | Receiving account                                                                                                               |
+| NBU rate                          | Курс НБУ на {date}: 1 USD = {rate} UAH · ≈ {usd} USD                                                                                         | NBU rate on {date}: 1 USD = {rate} UAH · ≈ {usd} USD                                                                            |
+| USDT link                         | Посилання на транзакцію в блокчейн-експлорері                                                                                                | Link to the transaction in a blockchain explorer                                                                                |
+| USDT receipt rule                 | Чек для USDT — лише посилання на транзакцію                                                                                                  | A USDT receipt is a transaction link only                                                                                       |
+| Receipt link field                | Посилання на чек                                                                                                                             | Receipt link                                                                                                                    |
+| SALARY fields                     | Співробітник / Місяць                                                                                                                        | Employee / Month                                                                                                                |
+| DIVIDEND receiver                 | Отримувач (партнер)                                                                                                                          | Recipient (partner)                                                                                                             |
+| Admin edit notes                  | Примітки / Додаткова інформація… / Без приміток                                                                                              | Notes / Additional information… / No notes                                                                                      |
+| Non-editable banner, payout       | Це рядок виплати — сума підтверджена виконаним переказом, вона не редагується, виправляйте сторнувальною транзакцією                         | This is a payout row — the amount is confirmed by an executed transfer and is not editable, fix it with a reversing transaction |
+| Senior rejection reason           | Причина відмови:                                                                                                                             | Rejection reason:                                                                                                               |
+| Attach / replace titles           | Прикріпити чек / Замінити чек                                                                                                                | Attach receipt / Replace receipt                                                                                                |
+| Replace confirm                   | Замінити наявний чек? / Замінити                                                                                                             | Replace the current receipt? / Replace                                                                                          |
+| Definite failure body             | Немає з’єднання. Нічого не збережено; сума й чек залишились у формі.                                                                         | No connection. Nothing was saved; the amount and receipt are still in the form.                                                 |
+| Create primary                    | Зберегти                                                                                                                                     | Save                                                                                                                            |
+| Catalog 422 (date)                | Для виконаної операції дата не може бути в майбутньому                                                                                       | A completed operation can’t be dated in the future                                                                              |
+| Defaults row, restored date (D-1) | {date} («10 листопада»; «Сьогодні» only when the restored date is today)                                                                     | {date} ("10 November"; "Today" only when the restored date is today)                                                            |
+| Rail «+» with drafts (SR), plural | Створити, {n} чернетка потребує уваги (one) / Створити, {n} чернетки потребують уваги (few) / Створити, {n} чернеток потребують уваги (many) | Create, {n} draft needs attention (one) / Create, {n} drafts need attention (other)                                             |
 
 **Foundation strings the sheet uses** (owned by `primitives-v2.md`; the sheet passes the values)
 
-| Key idea                      | uk                                                                                                                                                                                                                                                   | Source                                                       |
-| ----------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------ |
-| Pill, create                  | Зберігаємо {amount}… / Збережено {amount} / Не збережено {amount} / Результат невідомий · {amount}; action Відкрити                                                                                                                                  | §11 money draft                                              |
-| Optimistic row status         | Зберігаємо…                                                                                                                                                                                                                                          | §11                                                          |
-| «+» with a draft (SR)         | {label}, 1 чернетка потребує уваги                                                                                                                                                                                                                   | §11                                                          |
-| Pill (SR) / saved live region | {pill text}. Відкрити / Транзакцію збережено                                                                                                                                                                                                         | §11                                                          |
-| Pinned row (SR)               | Відкрити чернетку {amount}                                                                                                                                                                                                                           | §11; the «, надіслано о {time}» suffix is change request 8.8 |
-| Unknown title                 | Невідомо, чи транзакцію збережено                                                                                                                                                                                                                    | §5                                                           |
-| Unknown, keyless body         | Відповідь не надійшла. Форма й чек залишились. Перевірте список: якщо транзакції там немає, її можна створити ще раз.                                                                                                                                | §5                                                           |
-| Check sheet                   | Нові записи / Шукаємо: {amount} · {kind} · {description} · надіслано {time} / Лише ваші записи з {time} / Оновлено о {time} / Оновити                                                                                                                | §5                                                           |
-| Check sheet rows and exits    | нова / раніше · Збігів немає · Сервер міг зберегти транзакцію із запізненням. Через хвилину після помилки список оновиться сам, і тоді її можна буде створити ще раз. · Є в списку — закрити чернетку / Немає — створити ще раз / Можна через {m:ss} | §5                                                           |
-| Check sheet, a match          | Оновлено о {time}. Знайдено збіг / збіг / схожа · інший опис / Схоже, це ваша транзакція: {amount}, створена о {time}. Перевірте її, перш ніж створювати ще раз.                                                                                     | §5                                                           |
-| Page-kill alert, `sent`       | Результат збереження транзакції о {time} невідомий. Вона могла зберегтися: перевірте нові записи, перш ніж створювати її знову. / Закрити / Оновити список                                                                                           | §5 boot check                                                |
-| Page-kill alert, `armed`      | Транзакцію не збережено: застосунок закрився під час завантаження чека. Створіть її ще раз. / Зрозуміло                                                                                                                                              | §5 boot check                                                |
+Foundation v2 owns, and its §12 Strings table carries in uk and en, every string of the money pill
+(`money-pill.*`, `plural-will-save.1`), the pinned row and its accessible name with the send time
+(`money-save-and-drafts-r4.1`), the check sheet / dialog «Нові записи», the page-kill dialog
+(`page-kill-*`) and the stacked success toast. The sheet draws them as the foundation does and does
+not repeat them here (the earlier rows that only pointed at "§11" / "§5" are removed). Count strings
+follow Lingui `plural`: uk one / few / many, en one / other (`plural-*` rows, and the rail row above).
+
+| Key idea                 | uk                                                                                                                    | Source        |
+| ------------------------ | --------------------------------------------------------------------------------------------------------------------- | ------------- |
+| Optimistic row status    | Зберігаємо…                                                                                                           | §11           |
+| Unknown title            | Невідомо, чи транзакцію збережено                                                                                     | §5            |
+| Unknown, keyless body    | Відповідь не надійшла. Форма й чек залишились. Перевірте список: якщо транзакції там немає, її можна створити ще раз. | §5            |
+| Page-kill alert, `armed` | Транзакцію не збережено: застосунок закрився під час завантаження чека. Створіть її ще раз. / Зрозуміло               | §5 boot check |
 
 The en for the foundation rows is the foundation's own; the sheet adds none.
 
@@ -1102,9 +1101,9 @@ the panel is modal: focus trap, scrim, Esc closes" (`primitives-v2.md` §2, Side
 all-modal proposal was rejected there). The 9.5 anchor of criterion 6 reads "As 10; one detent height
 or panel width is slightly off for its content", and 10 is "Right container for the job (foundation
 §8) … D: side panel for preview, dialog for confirm, Esc closes". The check dialog is now the shell-v2
-560 px dialog over the panel (M25). The 400 px panel at 640–1023 is narrow for the cascade list, and
-on desktop the list beside the panel loses its «Проєкт» column (M26), so tablet and desktop stay
-below 9.5 here.
+560 px dialog over the panel (M25; on a coarse pointer the foundation's 600 px `checkDialogTablet`).
+The 400 / 420 px panel is slightly narrow for the cascade list (foundation R4-25 keeps it), so tablet
+and desktop stay below 9.5 here; the list beside the 1440 panel now keeps the project (8.14 adopted).
 
 | Criterion (weight)  | < 640     | 640–1023  | ≥ 1024    |
 | ------------------- | --------- | --------- | --------- |
@@ -1112,30 +1111,29 @@ below 9.5 here.
 | 2 Never blocks (15) | 9.5       | 9.5       | 9.5       |
 | 3 Navigation (10)   | 9.5       | 9.5       | 9.5       |
 | 4 Forms (10)        | 9.5       | 9.5       | 9.5       |
-| 5 Lists (10)        | 9.5       | 9.5       | 9.3       |
+| 5 Lists (10)        | 9.5       | 9.5       | 9.5       |
 | 6 Sheets (8)        | 9.5       | 9.3       | 9.3       |
 | 7 States (10)       | 9.5       | 9.5       | 9.5       |
-| 9 Platform (8)      | 9.3       | 9.5       | 9.5       |
-| 10 A11y (7)         | 9.3       | 9.3       | 9.3       |
-| **Weighted**        | **9.468** | **9.468** | **9.446** |
+| 9 Platform (8)      | 9.5       | 9.5       | 9.5       |
+| 10 A11y (7)         | 9.5       | 9.5       | 9.5       |
+| **Weighted**        | **9.500** | **9.483** | **9.483** |
 
-Weighted exactly (round 3b): phone 880.5 / 93 = 9.46774; tablet 880.5 / 93 = 9.46774; desktop
-878.5 / 93 = 9.44624. No class reaches 9.5. Every cell still below 9.5 is held by a foundation
-change request (open point 8), not by this screen; the round 3b table lists them.
+Weighted exactly (foundation v2 refresh, r4 prep): phone 883.5 / 93 = 9.50000; tablet and desktop
+881.9 / 93 = 9.48280. Scored against the round-3 council findings that remain, as in round 3b; the
+mockup council r4 has not run.
 
-**Weakest criterion per class, and what holds it.**
+**What moved since round 3b, and what still holds a cell.**
 
-- **Phone — 9 Platform fit (9.3) and 10 A11y (9.3).** The keyboard-up state is now drawn for entry
-  as well as for an error (`default-keyboard-375`, `error-definite-keyboard-375`). What remains is the
-  320 lead: a 44 px icon button (✕ / ⌄) rather than the iOS text lead (`default-320`), held by change
-  request 8.1. Criterion 10 is held by change requests 8.8 (send time in the accessible names) and 8.9
-  (edit pills in `RANK`).
-- **Tablet — 6 Sheets (9.3) and 10 A11y (9.3).** Every States row now has its own 768 frame. The 400
-  px panel is slightly narrow for the cascade list (the reason line wraps, the receipt link
-  truncates): change request 8.13. Criterion 10 as on the phone.
-- **Desktop — 5 Lists, 6 Sheets, 10 A11y (9.3 each).** The closed-sheet edit states and keyless
-  saving are now drawn at 1440 too. The list beside the panel drops «Проєкт» below 1280 (foundation
-  `table(w)`): change request 8.14. The panel width: 8.13. Criterion 10 as on the phone.
+- **Phone — 9 Platform (9.3 → 9.5), 10 A11y (9.3 → 9.5).** The 320 lead is the foundation's text lead
+  (change request 8.1 not adopted) and the title wraps to two lines instead of truncating, so the iOS
+  header reads as the platform's. A11y: the send time is in the pill / row names (8.8 adopted) and edit
+  drafts rank in the one slot (8.9 adopted).
+- **Tablet and desktop — 10 A11y (9.3 → 9.5)** as on the phone; **desktop 5 Lists (9.3 → 9.5)**: the
+  foundation table keeps «Проєкт» as muted text in «Опис» beside the panel (8.14 adopted).
+- **Still below 9.5: 6 Sheets on tablet and desktop (9.3).** The foundation fixes the panel at 400 /
+  420 px (R4-25); the money form's widest content (the blocked-row reason, a long receipt name) wraps
+  there. Change request 8.13 was not adopted, so this cell is held by the foundation width, not by the
+  sheet. Frames: `admin-edit-cascade-768`, `admin-edit-blocked-768`.
 
 ## Open points
 
@@ -1157,54 +1155,38 @@ change request (open point 8), not by this screen; the round 3b table lists them
 7. **Missing foundation primitive: the kind pill + picker** (picker sheet below 640, listbox popover
    from 640 with coarse / fine rows). Recommendation: the orchestrator adds it to the foundation
    primitives when 1.3 is approved. The transfer cards and «Що зміниться» stay screen-local.
-8. **Foundation change requests** (each is a change to `_foundation/`, which this task does not edit):
-   1. Sheet header at 320: `.sheethead` reserves 96 px per side and truncates a 15-character title.
-      Adopt a 44 px icon lead below 360 (✕ for «Скасувати» / «Закрити», ⌄ for «Згорнути») with the
-      text as its accessible name.
-   2. Signed amounts in the money pill and the pinned draft row (`−1 250,50 USD`), matching the list row.
-   3. Armed copy «після чека» → «після завантаження чека».
-   4. Withdrawn: the sheet now uses the foundation's unknown title «Невідомо, чи транзакцію збережено»
-      as is.
-   5. For a create, the optimistic list row replaces the foundation's in-flight pinned draft row; the
-      saving pill stays.
-   6. Defaults row: each item is a no-wrap unit, and «змінити» is a 44 × 44 px button.
-   7. `tablet()` / `desktop()` take a `role` parameter, so the mockup tool can drop the `withRole`
-      patch (it reads the foundation frame's source text and throws if it changes).
-   8. Send time in the pinned draft row and the pill (M15): a `{time}` slot in both, and in their
-      accessible names («Відкрити чернетку −1 250,50 USD, надіслано о 14:32»). The foundation pinned
-      row has no time slot; the sheet draws it on the amount line. Recommendation: adopt.
-   9. Edit pills in the one-slot rank (M24). The foundation ranks drafts only («unknown > failed > in
-      flight > armed > saved», `money-form.mjs`, `RANK`). The screen's order: an unknown or
-      «Перевірте транзакцію» edit ranks with an unknown draft, a failed edit with a failed draft, a
-      saving edit with an in-flight draft, a saved edit with a saved draft; on a tie the newer write
-      shows, and the hidden one keeps its row marker, so it is never lost. Recommendation: the
-      foundation adds the edit states to `RANK`.
-   10. No toast on a rolled-back write: `foundation.md` ("Finance writes") says a keyed form is shown
-       "optimistically, with rollback and a visible error", and the matching frames are toasts
-       (`toast-error-*`); the sheet's visible error is the pill + pinned row + dot (M10, open point
-       10). Recommendation: the foundation names that as the visible error and drops the toast.
-   11. The locked record: the foundation's read-only unknown draft has "every control dimmed and
-       `aria-disabled`" (`primitives-v2.md` §5); the sheet draws the sent values at full contrast as a
-       record (M12, open point 20). Recommendation: the foundation adopts the full-contrast record.
-   12. A second save that completes while another draft's pill is failed or unknown: the foundation
-       shows "a normal success toast stacked above it" (`primitives-v2.md` §5); the sheet shows no
-       toast. The new list row appears in place (the
-       saved row is its own confirmation), the unresolved pill keeps the slot, and the saved write
-       is announced once in the screen's polite live region («Транзакцію збережено»).
-       Recommendation: the foundation replaces the toast with this.
-   13. Money panel width at 640–1439 (round 3b, C6). `primitives-v2.md` §2 fixes the side panel at
-       400 px (tablet) and 420 px (1024–1439). For the money form that is slightly narrow for its
-       widest content: in «Що зміниться» the blocked-row reason «Не перераховується автоматично —
-       потрібна ручна звірка» wraps onto a second line, and the receipt link truncates after about
-       30 characters (`admin-edit-cascade-768`, `admin-edit-blocked-768`, `transfer-768`). Nothing
-       clips or overlaps. Recommendation: the money panel is 440 px at 768–1439 (400 px stays at
-       640–767, where 440 would leave the list under 200 px).
-   14. The project in the narrow table (round 3b, C5). `desktop.mjs` `table(w)` drops the «Проєкт»
-       column whenever the table is narrower than 1280 px; beside the 480 px panel at 1440 that is
-       always the case, so M26's "«Проєкт» goes first" is the foundation rule applied, and the
-       project is reachable only through the «Проєкт» filter and the row. Recommendation: below
-       1280 px the foundation keeps the project as a muted second item in the «Опис» cell
-       («Оренда офісу · Альфа», truncated before the title) instead of dropping it; M26 follows.
+8. **Foundation change requests**, settled against foundation v2 (`4b022c31f`). The foundation wins
+   where it decided otherwise; each line names what the sheet now does.
+   1. **Not adopted → closed by the foundation rule.** Sheet header at 320: foundation v2 keeps the
+      text lead at every width (`quick-add-txn-armed-320`). The sheet draws the text lead and, per the
+      r8 follow-up, lets the title wrap to two lines instead of truncating (`restored-320`,
+      `default-320`). The title-truncation half is a foundation issue (its own frame truncates).
+   2. **Adopted.** Signed amounts in rows, pills and accessible names (`primitives-v2.md` §12 «Drafts
+      and money rows»). The screen's `signed()` patch is now a no-op.
+   3. **Adopted.** «після завантаження чека» is the foundation's armed copy.
+   4. Withdrawn (as before).
+   5. **Adopted in substance.** The keyed create shows the optimistic list row and the pill; the
+      in-flight pill is the foundation's («Зберігаємо −1 250,50 USD…» · «Відкрити», no send time while in
+      flight — `keyless-saving-*` follows it).
+   6. **Kept screen-local** (the foundation has no defaults row): each item a no-wrap unit, «змінити» a
+      44 × 44 px button.
+   7. **Adopted.** `tablet()` / `desktop()` take `role`; the generator's `withRole` patch is deleted.
+   8. **Adopted.** The `{time}` slot in the pinned row, the pill and their accessible names; the
+      screen's send-time patches are deleted.
+   9. **Adopted.** "An edit draft ranks the same as a create draft" (`primitives-v2.md` §12).
+   10. **Adopted.** "The pill + the pinned row are the visible error … no error toast."
+   11. **Adopted.** "An unknown record opened read-only keeps full contrast; only the inputs are
+       read-only."
+   12. **Not adopted → foundation rule applied.** A save that completes under a failed or unknown pill
+       gets a normal success toast stacked above the pill in the same corner ("A success toast never
+       covers the pill"). Drawn as the foundation draws it: `saved-over-unresolved-375`.
+   13. **Not adopted → foundation rule applied.** The side panel stays 400 / 420 / 480 px (R4-25, "the one
+       rule for every width"). At 400 / 420 the blocked-row reason wraps onto a second line and the
+       receipt file name wraps before it middle-ellipsizes (R5-31); nothing clips. Held below 9.5 on C6
+       (tablet, desktop) by the foundation's width, not by this screen.
+   14. **Adopted.** Below 1032 px of main «Проєкт» rides in «Опис» as muted text, below 800 px «Тип» does
+       too (`table(w)`, R7-05). The 1440 panel now sits in the shell's flex row (`panel` / `panelW`) and
+       the foundation table reflows itself; the screen's `reflow()` patch is deleted. M26 follows.
 9. **Closed (M26).** The list beside the 1440 panel reflows: «Проєкт» goes first, then the title
    truncates; «Сума», the amount and the code are never clipped. Drawn in every 1440 open-panel frame.
    Reconciling the list itself with Task 1.2 stays Task 1.2's job.
@@ -1227,8 +1209,7 @@ change request (open point 8), not by this screen; the round 3b table lists them
 16. **Closed (owner, 2026-11-18): both next steps.** «Повернути {amount}» (first, filled; restores
     the old amount and reruns the preview, saves nothing) and «Відкрити заявку» (second, ghost; opens
     the blocking payout request over the sheet, keeps the draft). Specified in "Save behaviour",
-    Cascade block, and drawn in `admin-edit-blocked-375`, `-768`, `-1440`. Remaining work for the coder:
-    the preview response must carry the blocking request's id ("Data").
+    Cascade block, and drawn in `admin-edit-blocked-375`, `-768`, `-1440`. The data half is open point 22.
 17. **Closed (owner, 2026-11-18): option A.** Title «Виправити дохід», primary «Зберегти й надіслати»
     (today «Виправити транзакцію» / «Надіслати повторно»).
 18. **No `--muted` token.** The foundation has no `--muted`, so an unavailable primary uses
@@ -1240,6 +1221,15 @@ change request (open point 8), not by this screen; the round 3b table lists them
 20. **The locked record** (M12). A sent draft reopens as a record, not a disabled form: the sent values
     at full contrast, «Надіслано 11 листопада о 14:32 · змінити не можна», no «змінити», no inputs.
     Recommendation: accept; the foundation half is request 8.11.
+
+21. **MANAGER role (PR #1530) — variant after it merges.** The owner's PR is open; `ROLES` on main is
+    ADMIN, SENIOR, JUNIOR, HR, DROP. Nothing is drawn for MANAGER. Recommendation: once #1530 merges,
+    add its kinds to "Coverage matrix" and draw its variants from the same sheet.
+22. **Data gap: the edit preview has no payout-request id.** «Відкрити заявку» (open point 16) needs the
+    blocking payout request's id in `GET /transactions/:id/edit-preview`; the response does not carry it
+    today. This is an API fact for the implementation task (Task 1.3 coder / API), not a design choice:
+    the sheet does not design around a missing field. Until the field exists the button cannot open
+    anything, so the implementation task adds the field first.
 
 ## Council round 1
 
@@ -1344,3 +1334,31 @@ held by that change request (open point 8) and not counted as fixed. Frames: 127
 | C10 A11y, every class    | the send time in the accessible names and the edit pills in `RANK` are foundation-owned                                                               | held by change requests 8.8 and 8.9                                                                                                                                                             |
 | Open point 16 (owner)    | the blocked admin edit offered one next step                                                                                                          | closed: «Повернути {amount}» first (filled) and «Відкрити заявку» second (ghost, ADMIN, `LINKED_TO_PAYOUT_REQUEST` only); `admin-edit-blocked-375/-768/-1440`; data gap in "Data"               |
 | Open point 17 (owner)    | the title and primary of the rejected senior income edit                                                                                              | closed: option A, «Виправити дохід» / «Зберегти й надіслати»                                                                                                                                    |
+
+## Foundation v2 refresh (r4 prep) — change log
+
+Rebased onto `4b022c31f` (foundation v2, council-passed). Where this spec contradicted the new
+foundation, the foundation won; each change is listed. Owner decisions (OP 16, OP 17, M-decisions)
+stand.
+
+| Change                                                                                                                                                           | Why                                                      | Frames                                                        |
+| ---------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------- | ------------------------------------------------------------- |
+| Generator imports `tablet()` / `desktop()` directly; `withRole` patch removed                                                                                    | 8.7 adopted                                              | all ≥ 640                                                     |
+| Send-time and signed-amount patches on pills and pinned rows removed                                                                                             | 8.2, 8.8 adopted; foundation draws `{time}` and the sign | `rollback-*`, `unknown-closed-*`                              |
+| Edit pills rebuilt on the foundation pill anatomy (bold title, muted meta, tinted «Відкрити»), each with its send time                                           | foundation `pillText`; 8.8                               | `edit-*-closed-*`, `edit-unknown*`                            |
+| Keyless in-flight pill is the foundation's («Зберігаємо −1 250,50 USD…» · «Відкрити», no time)                                                                   | foundation in-flight pill                                | `keyless-saving-*`                                            |
+| ≥ 1440 panel sits in the shell flex row; the foundation table reflows itself («Проєкт» / «Тип» ride in «Опис»)                                                   | 8.14 adopted, R7-05                                      | every `-1440` open-panel frame                                |
+| Desktop edit fixtures use the table's `rows`, the edited income leads and is selected                                                                            | foundation `desktop({ rows })`                           | `admin-edit-*-1440`, `edit-*-1440`                            |
+| Check dialog: foundation `checkDialog` (fine) and `checkDialogTablet` (coarse, 600 px)                                                                           | foundation R1-08                                         | `unknown-check-768`, `-1440`                                  |
+| Page kill at ≥ 640 is the foundation's centred 440 px alertdialog (phase `sent`), not an inline alert (supersedes M21's drawing)                                 | foundation R2-01                                         | `reload-while-saving-768`, `-1440`                            |
+| Success toast stacked above an unresolved pill                                                                                                                   | 8.12 not adopted; foundation rule                        | new `saved-over-unresolved-375`                               |
+| Panel width stays 400 / 420 / 480                                                                                                                                | 8.13 not adopted (R4-25)                                 | —                                                             |
+| Phone header: text lead at every width; the title wraps to two lines, never truncates                                                                            | 8.1 not adopted; r8 follow-up                            | all `< 640` sheet frames                                      |
+| Empty receipt tile: the hint wraps inside the 16 px gutters, two lines at most; the tile grows                                                                   | r8 follow-up                                             | `default-320`, `-375`                                         |
+| D-1 restore: the foundation restore note; the defaults row shows the restored date («10 листопада»), never «Сьогодні» unless it is today                         | r8 follow-up                                             | new `restored-320/375/768/1024/1440`, `restored-expanded-375` |
+| Count strings are Lingui plurals (uk one / few / many, en one / other); foundation-owned pill / check / page-kill strings are no longer repeated                 | r8 follow-up; foundation §12                             | Strings                                                       |
+| ACCOUNTANT removed: column, `admin-income-accountant-*`, ACCOUNTANT `transfer-*`, the receiver toggle, the swap; company expense and salary part drawn for ADMIN | #1519, #1521, #1526, #1529                               | `expense-company*`, `salary-part-*`                           |
+| The sheet body is a real scroller (`data-form-body`), a drawn scroll is `[data-scrolled]`                                                                        | foundation measure `reach`                               | scrolled frames                                               |
+| Ported checks `measure.mjs` and `strings.mjs` into `assets/src/`                                                                                                 | task brief                                               | —                                                             |
+
+Frames: 165 → 166 (−6 ACCOUNTANT, +6 restored, +1 stacked toast).

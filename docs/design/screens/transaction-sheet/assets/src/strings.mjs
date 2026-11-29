@@ -55,9 +55,15 @@ const split = (s) =>
 // ---- the table -------------------------------------------------------------------------------------------
 // Screen port: the foundation table (primitives-v2 §12, it owns the shell and primitive copy behind the sheet)
 // plus every table under this spec's «## Strings (uk / en)» (Key idea | uk | en [| Kind]).
-const cells = (l) => l.split('|').slice(1, -1).map((c) => c.trim())
+const cells = (l) =>
+  l
+    .split('|')
+    .slice(1, -1)
+    .map((c) => c.trim())
 const tableRows = (chunk) =>
-  chunk.split('\n').filter((l) => l.startsWith('|') && !/^\|\s*-/.test(l) && !/^\|\s*(ID|Key idea)\s*\|/.test(l))
+  chunk
+    .split('\n')
+    .filter((l) => l.startsWith('|') && !/^\|\s*-/.test(l) && !/^\|\s*(ID|Key idea)\s*\|/.test(l))
 const md = readFileSync(join(here, '../../../_foundation/primitives-v2.md'), 'utf8')
 const start = md.indexOf('### Strings (F0-27)')
 const end = md.indexOf('\n### ', start + 10)

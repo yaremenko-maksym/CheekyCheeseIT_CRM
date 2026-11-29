@@ -154,8 +154,7 @@ function closedState(step, w) {
     let html = T.tablet({ w, h: 1024, role: 'ADMIN', overlay: toWide(pillFor(375, step)) })
       .replace('<div class="sechead"><span class="t-over">Сьогодні</span></div>', `${pinned}$&`)
       .replace('<div class="group" style="margin:0 12px">', `$&${row}`)
-    if (draft(step))
-    {
+    if (draft(step)) {
       // foundation v2 rail «+» (tablet.mjs createBtn): role="button", label «Створити»
       const re =
         /<div role="button" aria-label="Створити" (aria-haspopup="dialog" )?style="(width:52px;height:52px;border-radius:16px;[^"]*)">([\s\S]*?)<\/div>/
@@ -437,7 +436,10 @@ const retitle = (w, step) => {
     sub,
     status,
   )
-  p = setName(p, `${status}: дохід +1 250,50 USD${step === 'refetch-failed' ? '' : ', надіслано о\u00a014:32'}. Відкрити`)
+  p = setName(
+    p,
+    `${status}: дохід +1 250,50 USD${step === 'refetch-failed' ? '' : ', надіслано о\u00a014:32'}. Відкрити`,
+  )
   // Refetch failed: the body still opens the row; «Повторити» is its own 44 px target on a second row
   // (beside the body it truncated the title at 375).
   if (step === 'refetch-failed') {
@@ -465,7 +467,12 @@ const editPill = (w, step) => {
         'Зміни збережено: дохід +1 250,50 USD. Відкрити',
       )
     : setName(
-        setText(strip(p), 'Невідомо, чи збережено зміни', `${SUB} · 14:32`, 'Невідомо, чи збережено зміни'),
+        setText(
+          strip(p),
+          'Невідомо, чи збережено зміни',
+          `${SUB} · 14:32`,
+          'Невідомо, чи збережено зміни',
+        ),
         'Невідомо, чи збережено зміни: дохід +1 250,50 USD, надіслано о\u00a014:32. Відкрити',
       )
 }
@@ -497,7 +504,15 @@ function editClosed(step, w) {
   const pad = step === 'refetch-failed' ? 148 : 100
   // The edited income leads the foundation table (`rows`; the first row is the selected one).
   const rows = [
-    ['11.11', 'Оплата від клієнта', 'Дохід', 'Альфа', true, step === 'resolved' ? '+1 250,50 USD' : '+1 200,00 USD', true],
+    [
+      '11.11',
+      'Оплата від клієнта',
+      'Дохід',
+      'Альфа',
+      true,
+      step === 'resolved' ? '+1 250,50 USD' : '+1 200,00 USD',
+      true,
+    ],
     ...T.ROWS.filter((r) => r !== T.ROWS[1]),
   ]
   const html = must(
@@ -507,7 +522,10 @@ function editClosed(step, w) {
   )
   const out = html
     .replace(/(<span class="trunc"[^>]*>Оплата від клієнта<\/span>)/, `$1${mark}`)
-    .replace('<tr aria-selected="true" style="background:var(--raised)">', `<tr aria-selected="true"${busy ? ' aria-busy="true"' : ''} style="background:var(--raised)">`)
+    .replace(
+      '<tr aria-selected="true" style="background:var(--raised)">',
+      `<tr aria-selected="true"${busy ? ' aria-busy="true"' : ''} style="background:var(--raised)">`,
+    )
   if (mark && !out.includes(mark)) throw new Error('editClosed: desktop row title not found')
   return out
 }
@@ -621,6 +639,9 @@ export function frames() {
     }),
   )
   f.push(...listFrames())
+  // 8.12 not adopted: foundation v2 stacks a normal success toast above an unresolved pill in the same corner
+  // (primitives-v2 §12 «A success toast never covers the pill»); drawn as the foundation draws it.
+  f.push(frame('saved-over-unresolved', 375, T.MF.toastPillStack(375, 812)))
   // The list scrolled to its end with an unknown draft open: the last row clears the pill and «+».
   f.push(
     frame(
@@ -1078,7 +1099,11 @@ export function frames() {
   // Tablet / desktop: foundation v2 R2-01 — at >= 640 the page-kill alert is a centred 440 px alertdialog
   // (phase `sent`); the tablet takes the touch sizes. Replaces the screen's inline alert (M21).
   f.push(
-    frame('reload-while-saving', 768, T.tablet({ w: 768, h: 1024, role: 'ADMIN', overlay: killDialog(true) })),
+    frame(
+      'reload-while-saving',
+      768,
+      T.tablet({ w: 768, h: 1024, role: 'ADMIN', overlay: killDialog(true) }),
+    ),
     frame('reload-while-saving', 1440, T.r1.pageKillDesktop(1440, 900)),
   )
   return f
@@ -1095,7 +1120,9 @@ function killDialog(touch) {
     if (depth === 0) {
       const d = s.slice(start, dlg + m.index + 6)
       return touch
-        ? d.replaceAll('height:36px', 'height:44px').replace('font-size:15px;line-height:21px', 'font-size:17px;line-height:24px')
+        ? d
+            .replaceAll('height:36px', 'height:44px')
+            .replace('font-size:15px;line-height:21px', 'font-size:17px;line-height:24px')
         : d
     }
   }

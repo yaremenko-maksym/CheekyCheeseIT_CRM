@@ -36,7 +36,10 @@ export function cutBlock(html, marker) {
 export const r3 = await imp('prims-r3.mjs')
 /** Foundation D-1 restore note (`form-restored-375`), lifted so its words stay the foundation's. */
 export const restoreNote = () =>
-  cutBlock(r3.formRestored(375, 812), '<div role="status" style="padding:12px 14px;border-radius:14px;background:var(--surface)')
+  cutBlock(
+    r3.formRestored(375, 812),
+    '<div role="status" style="padding:12px 14px;border-radius:14px;background:var(--surface)',
+  )
 export const must = (html, a, b) => {
   if (!html.includes(a)) throw new Error(`must: not found: ${a.slice(0, 80)}`)
   return html.split(a).join(b)
@@ -243,12 +246,17 @@ function receiptSection(c) {
     return usdtLink('https://tronscan.org/#/transaction/7f3a…c21e')
   const card = receiptCard(c.receipt ?? 'empty', { narrow: c.w < 360, cur: c.cur })
     .replaceAll('10 МБ', '10\u00a0МБ')
+    .replaceAll('до 10', 'до\u00a010') // «до» binds to its value (foundation §12.0)
     .replaceAll('220 КБ', '220\u00a0КБ')
   // foundation v2 draws the narrow «62%» status itself. r8 follow-up: the empty tile's hint wraps inside the
   // 16 px gutters, two lines at most, and the tile grows with it (checked at 320).
   return (c.receipt ?? 'empty') === 'empty'
     ? must(
-        must(card, 'gap:12px;height:68px;padding:0 12px;', 'gap:12px;min-height:68px;padding:10px 12px;'),
+        must(
+          card,
+          'gap:12px;height:68px;padding:0 12px;',
+          'gap:12px;min-height:68px;padding:10px 12px;',
+        ),
         '<span class="grow col" style="gap:2px"><span class="t-sub" style="font-weight:600">Додати чек</span><span class="t-foot muted">',
         '<span class="grow col" style="gap:2px;min-width:0"><span class="t-sub" style="font-weight:600">Додати чек</span><span class="t-foot muted clamp2" style="overflow-wrap:anywhere">',
       )
@@ -275,7 +283,7 @@ function defaults(c) {
   const date = field({
     id: 'dt',
     label: 'Дата',
-    value: c.dateError ? '14 листопада 2026' : c.date ?? 'Сьогодні, 11 листопада',
+    value: c.dateError ? '14 листопада 2026' : (c.date ?? 'Сьогодні, 11 листопада'),
     state: c.dateError ? 'error focus' : '',
     // Today's catalog: api-error.FINANCE_TX_DATE_IN_FUTURE (the foundation's «Жовтень уже закрито» is invented).
     err: c.dateError ? 'Для виконаної операції дата не може бути в майбутньому' : '',
@@ -473,9 +481,17 @@ export function widePanel(c) {
           role: c.role,
           rows: deskRows(c),
           content: c.content ?? '',
-          ...(modal ? { overlay: aside + (c.over ?? '') } : { panel: aside, panelW: pw, overlay: c.over ?? '' }),
+          ...(modal
+            ? { overlay: aside + (c.over ?? '') }
+            : { panel: aside, panelW: pw, overlay: c.over ?? '' }),
         })
-      : tablet({ w, h, role: c.role, overlay: aside + (c.over ?? ''), list: c.list ?? roleList(c.role) })
+      : tablet({
+          w,
+          h,
+          role: c.role,
+          overlay: aside + (c.over ?? ''),
+          list: c.list ?? roleList(c.role),
+        })
   return shellFixtures(c, html)
 }
 
@@ -502,7 +518,12 @@ const roleList = (role) =>
 // M30: on the phone and tablet list the edited income is the 11:05 row, as in the closed-edit frames.
 const editedRow = (c, html) => {
   if (!c.edit || wideRole(c.role)) return html
-  const x = { ...TXNS[1], s: 'Дохід · Проєкт «Альфа»', a: c.rowAmount ?? '+1 200,00 USD', att: true }
+  const x = {
+    ...TXNS[1],
+    s: 'Дохід · Проєкт «Альфа»',
+    a: c.rowAmount ?? '+1 200,00 USD',
+    att: true,
+  }
   return html
     .replace(txnRow(TXNS[1]), txnRow(x))
     .replace(txnRow(TXNS[1], { menu: true }), txnRow(x, { menu: true }))
@@ -514,7 +535,15 @@ const editedRow = (c, html) => {
 function deskRows(c) {
   const base = wideRole(c.role) ? ROWS.filter((r) => r[2] === 'Дохід') : ROWS
   if (!c.edit) return base
-  const edited = ['11.11', 'Оплата від клієнта', 'Дохід', 'Альфа', true, c.rowAmount ?? '+1 200,00 USD', true]
+  const edited = [
+    '11.11',
+    'Оплата від клієнта',
+    'Дохід',
+    'Альфа',
+    true,
+    c.rowAmount ?? '+1 200,00 USD',
+    true,
+  ]
   return [edited, ...base.filter((r) => r !== ROWS[1])]
 }
 function shellFixtures(c, html) {
