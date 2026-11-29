@@ -80,7 +80,8 @@ redact() {
   local v
   for v in "$@"; do
     [ -n "$v" ] || continue
-    out="${out//$v/[REDACTED]}"
+    # Quoted: an unquoted $v is a glob pattern, and a secret holding * [ ? would not match itself.
+    out="${out//"$v"/[REDACTED]}"
   done
   printf '%s' "$out"
 }
@@ -353,17 +354,23 @@ except json.JSONDecodeError:
     sys.exit(0)
 
 if svc == "web3career":
+    # A jobs list is a list of dicts, or empty (a valid zero-result answer).
+    def is_jobs(v):
+        return isinstance(v, list) and all(isinstance(x, dict) for x in v)
+
     jobs = None
     if isinstance(data, list):
-        for el in data:
-            if isinstance(el, list):
-                jobs = el
-                break
-            elif isinstance(el, dict) and el.get("title"):
-                jobs = data
-                break
+        nested = [el for el in data if is_jobs(el)]
+        if nested:
+            # Skip metadata lists (strings); prefer a non-empty jobs list.
+            jobs = next((el for el in nested if el), nested[0])
+        elif not data or any(isinstance(el, dict) and el.get("title") for el in data):
+            jobs = data
     elif isinstance(data, dict):
-        jobs = data.get("jobs") or data.get("data")
+        for key in ("jobs", "data"):
+            if is_jobs(data.get(key)):
+                jobs = data[key]
+                break
 
     if not isinstance(jobs, list):
         base = first_reason(data) if isinstance(data, dict) else None
@@ -536,6 +543,17 @@ run_service() {
     shift
   done
   shift # drop --
+
+  # A secret sent via --data-urlencode (Web3.career token, Careerjet affid /
+  # user_ip) travels percent-encoded, and curl's error text or a response can
+  # echo it back in that form — so the encoded form is redacted too. Passed
+  # to python3 through the environment, never argv (argv is visible in ps).
+  local v enc
+  for v in "${secrets[@]+"${secrets[@]}"}"; do
+    [ -n "$v" ] || continue
+    enc="$(REDACT_VALUE="$v" python3 -c 'import os,sys,urllib.parse;sys.stdout.write(urllib.parse.quote(os.environ["REDACT_VALUE"],safe=""))')"
+    [ "$enc" = "$v" ] || secrets+=("$enc")
+  done
 
   do_curl "${secrets[@]+"${secrets[@]}"}" -- "$@"
 
