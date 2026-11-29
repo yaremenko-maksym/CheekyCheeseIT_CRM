@@ -72,10 +72,10 @@ function CrmLayout() {
   const [mobileOpen, setMobileOpen] = useState(false)
 
   // Onboarding gate completeness — gates post-onboarding queries in header.
-  const { isComplete: onboardingComplete } = useOnboardingGate()
+  const { isComplete: onboardingComplete, isError: onboardingError } = useOnboardingGate()
 
   // Onboarding gate: fetch status after user is authenticated
-  const { data: onboardingStatus, isError } = useQuery<OnboardingStatusDto>({
+  const { data: onboardingStatus } = useQuery<OnboardingStatusDto>({
     queryKey: ['onboarding-status'],
     queryFn: fetchOnboardingStatus,
     enabled: !!user,
@@ -106,17 +106,15 @@ function CrmLayout() {
   // Manual QA round 4 QA-L-1: the onboarding gate wins. The guard waits for the onboarding status and
   // leaves a not-onboarded user to the onboarding redirect above, so he never mounts his role home
   // first (its queries would be refused, 403). A failed status still sends him to his role home.
-  const onboardingRequired = onboardingStatus?.requiresContract || onboardingStatus?.requiresTos
-  const onboardingKnown = onboardingStatus !== undefined || isError
   useEffect(() => {
     if (isLoading || !user) return
     const path = location.pathname
     if (path.startsWith('/onboarding')) return
-    if (!onboardingKnown || onboardingRequired) return
+    if (!onboardingComplete && !onboardingError) return
     if (!isRouteAllowed(path, user.role)) {
       void navigate({ to: resolveRoleHome(user.role), replace: true })
     }
-  }, [user, isLoading, location.pathname, navigate, onboardingKnown, onboardingRequired])
+  }, [user, isLoading, location.pathname, navigate, onboardingComplete, onboardingError])
 
   // Backlog 433: an account switch found on a route change purges at once but refetches only here,
   // after the commit that unmounted the page being left, so its queries never ask as the new user.

@@ -97,8 +97,9 @@ describe('ROLE_BADGE_VARIANT (manager-role plan PR 2)', () => {
     expect(ROLE_BADGE_VARIANT.MANAGER).toBe('outline')
   })
 
-  // QA-L-2: the picker shows the same badge per role as the users list and the team card
-  it('maps every role to the badge the users list uses', () => {
+  // QA-L-2: MANAGER gets the shared `outline` placeholder badge. The picker's DROP badge
+  // (`accountant`) differs from the users list (`drop`); that divergence is pre-existing and kept.
+  it('pins the picker badge per role; MANAGER is the outline placeholder', () => {
     expect(ROLE_BADGE_VARIANT).toEqual({
       ADMIN: 'admin',
       SENIOR: 'senior',

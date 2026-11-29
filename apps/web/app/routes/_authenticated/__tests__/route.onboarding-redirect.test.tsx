@@ -79,6 +79,8 @@ beforeEach(async () => {
 
 afterEach(() => {
   vi.useRealTimers()
+  // every render helper spies on console.error; restore it after each test, also a failed one
+  if (vi.isMockFunction(console.error)) console.error.mockRestore()
 })
 
 function MyProject() {
