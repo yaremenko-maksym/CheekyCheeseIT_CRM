@@ -143,11 +143,10 @@ describe('ManualParseService — the role, re-checked before any model call', ()
 })
 
 describe('ManualParseService — Jev decides whether it is a vacancy', () => {
-  it('asks one noul question about the text', async () => {
+  it('asks one noul question about the text first (the block pick follows it)', async () => {
     const h = harness()
     await h.service.parse(HR, TEXT)
-    expect(h.decide).toHaveBeenCalledTimes(1)
-    expect(h.decide).toHaveBeenCalledWith({
+    expect(h.decide).toHaveBeenNthCalledWith(1, {
       state: { text: TEXT },
       questions: [{ id: 'vacancy', kind: 'noul', instructions: VACANCY_QUESTION }],
     })
@@ -224,6 +223,78 @@ describe('ManualParseService — Jev decides whether it is a vacancy', () => {
     const h = harness({ decide: null })
     await h.service.parse(HR, TEXT)
     expect(warn).not.toHaveBeenCalled()
+  })
+})
+
+describe('ManualParseService — Jev picks the fields first, hosted only as the fallback', () => {
+  const PAGE = 'Senior React Developer\nAcme Corp\nYou will build product features in React.'
+  /** Gate yes; block 0 the title, 1 the company, 2 the description. */
+  const picking: DecisionPort['decide'] = async (req) => {
+    if (req.questions[0]?.id === 'vacancy') return jev(0.9)
+    const role = ['title', 'company', 'description']
+    return {
+      ok: true,
+      answers: req.questions.map((q) => {
+        const k = role[Number(q.id.slice(1))] ?? 'other'
+        return {
+          id: q.id,
+          kind: 'choice' as const,
+          value: k,
+          confidence: 0.9,
+          probabilities: { title: 0, company: 0, description: 0, other: 0, [k]: 0.95 },
+        }
+      }),
+    }
+  }
+
+  it('Jev picks title and description -> zero /extract calls', async () => {
+    const h = harness({ decide: picking })
+    expect(await h.service.parse(HR, PAGE)).toEqual({
+      isVacancy: true,
+      title: 'Senior React Developer',
+      companyName: 'Acme Corp',
+      descriptionMd: 'You will build product features in React.',
+    })
+    expect(h.extract).not.toHaveBeenCalled()
+  })
+
+  it('AC4: Jev unavailable (the pick fails) -> /extract called once', async () => {
+    const h = harness({
+      decide: async (req) =>
+        req.questions[0]?.id === 'vacancy' ? jev(0.9) : { ok: false, code: 'PROVIDER_ERROR' },
+    })
+    expect(await h.service.parse(HR, TEXT)).toMatchObject({ title: 'Senior React Developer' })
+    expect(h.extract).toHaveBeenCalledTimes(1)
+  })
+
+  it('AC4: Jev unset -> /extract called once', async () => {
+    const h = harness({ decide: null })
+    await h.service.parse(HR, TEXT)
+    expect(h.extract).toHaveBeenCalledTimes(1)
+  })
+
+  it('AC4: Jev and the worker both down -> the existing 503', async () => {
+    const h = harness({
+      decide: async () => {
+        throw new Error('down')
+      },
+      extract: async () => ({ ok: false, code: 'PROVIDER_ERROR' }) as never,
+    })
+    expect(await code(h.service.parse(HR, TEXT))).toEqual({
+      status: 503,
+      body: expect.objectContaining({ code: 'JOB_QUEUE_PARSE_UNAVAILABLE' }) as unknown,
+    })
+    expect(h.extract).toHaveBeenCalledTimes(1)
+  })
+
+  it('AC6: contacts are stripped from the Jev block-pick request body', async () => {
+    const h = harness({ decide: picking })
+    await h.service.parse(HR, `${PAGE}\nWrite to jane.doe@example.com or +380 67 123 4567`)
+    expect(h.decide.mock.calls.length).toBeGreaterThan(1)
+    const sent = JSON.stringify(h.decide.mock.calls.slice(1))
+    expect(sent).toContain('Senior React Developer')
+    expect(sent).not.toContain('jane.doe@example.com')
+    expect(sent).not.toContain('123 4567')
   })
 })
 
