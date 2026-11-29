@@ -118,9 +118,15 @@ type WwrConfig = z.output<typeof configSchema>
  * headroom over today's 889 KB feed and ~1.74x headroom over the 2.3 MB peak seen in prod on 2026-11-17.
  * Parse cost is bounded by the count-based pre-scan (`xml/prescan.ts`, ceilings in `xml/xml-limits.ts`),
  * where the 250 ms default wall-clock limit allows up to 25,000 items (far above the ~95 feed items).
- * Network fetch uses the shared transport timeout (DEFAULT_TIMEOUT_MS = 15s in bounded-fetch.ts).
+ * Network fetch uses `WWR_TIMEOUT_MS` (below), not the 15 s transport default.
  */
 export const WWR_MAX_FEED_BYTES = 4 * 1024 * 1024
+
+/**
+ * Per-request timeout: the first request aborted at the 15 s transport default on prod (2026-11-27 and 2026-11-28) while
+ * the same source's clean runs answer in seconds. Twice the default, as for Lever, HN and Jobicy.
+ */
+export const WWR_TIMEOUT_MS = 30_000
 
 export const wwrSpec: RssSourceSpec<WwrConfig> = {
   type: 'WWR_RSS',
@@ -130,6 +136,7 @@ export const wwrSpec: RssSourceSpec<WwrConfig> = {
   limits: { maxBytes: WWR_MAX_FEED_BYTES },
   feedRequest: (config) => ({
     url: config.category === undefined ? ALL_JOBS_URL : categoryUrl(config.category),
+    timeoutMs: WWR_TIMEOUT_MS,
   }),
   mapEntry: (entry, config) => {
     const { companyName, title } = parseWwrTitle(entry.title ?? '')

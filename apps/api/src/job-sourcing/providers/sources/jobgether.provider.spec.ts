@@ -3,7 +3,11 @@ import { fakeCollectionContext } from '../../../test/fake-collection-context'
 import { sourceFixture, sourceProvenance } from '../../../test/source-fixtures'
 import { PG_INT_MAX } from '../api-json.provider'
 import { UnvalidatedConfigError } from '../reporting-provider'
-import { jobgetherProvider, JOBGETHER_SOURCE_STATUS } from './jobgether.provider'
+import {
+  JOBGETHER_SOURCE_STATUS,
+  JOBGETHER_TIMEOUT_MS,
+  jobgetherProvider,
+} from './jobgether.provider'
 
 /**
  * Jobgether through its public provider. Expected values are hand-read from
@@ -163,6 +167,8 @@ describe('pagination: hasMore decides', () => {
       'https://jobgether.com/astroapi/ai/jobs.json?sort=date&limit=25&page=3',
     ])
     expect(f.sent[0]?.headers).toEqual({ accept: 'application/json' })
+    expect(JOBGETHER_TIMEOUT_MS).toBe(30_000)
+    expect(f.sent.map((r) => r.timeoutMs)).toEqual([30_000, 30_000, 30_000])
     expect(batch.observations.map((o) => o.identity.nativeId)).toEqual(['job-1', 'job-2', 'job-3'])
   })
 

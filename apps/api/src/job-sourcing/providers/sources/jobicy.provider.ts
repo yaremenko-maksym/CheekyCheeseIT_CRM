@@ -53,9 +53,10 @@ export const JOBICY_MAX_COUNT = 200
 export const JOBICY_MAX_PAGES_CEILING = 10
 /**
  * Per-request timeout: a ~690 KB page aborted at the 15 s transport default on prod (2026-11-23,
- * 15.8 s). Twice that, half the 60 s transport ceiling; 10 pages x 30 s stays inside the run deadline.
+ * 15.8 s). 30 s still aborted twice (2026-11-25, 31 s; 2026-11-28, 30 s), so the 60 s transport
+ * ceiling; 10 pages x 60 s stays inside the 60 min run deadline.
  */
-export const JOBICY_TIMEOUT_MS = 30_000
+export const JOBICY_TIMEOUT_MS = 60_000
 
 const configSchema = baseSourceConfigSchema
   .extend({
