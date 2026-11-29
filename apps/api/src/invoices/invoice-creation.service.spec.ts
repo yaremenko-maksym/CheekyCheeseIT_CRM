@@ -661,7 +661,7 @@ describe('InvoiceCreationService.autoCreateForPayout', () => {
   // carries no contract number and the lookup is never asked.
   it('a MANAGER counterparty has no contract number (lookup skipped)', async () => {
     const h = makeHarness({
-      selects: [[payout()], [income()]],
+      selects: [[payout()], [income({})]],
       users: [{ ...SENIOR, role: 'MANAGER' }, ADMIN],
     })
     await h.svc.autoCreateForPayout(PAYOUT_ID)

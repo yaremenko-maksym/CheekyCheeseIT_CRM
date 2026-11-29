@@ -639,7 +639,7 @@ describe('UsersController — senior-share approve/reject/cancel delegate to the
       usersService as never,
       { list: vi.fn() } as never,
       {} as never,
-      undefined,
+      undefined as never,
       undefined,
     )
   }

@@ -10,6 +10,7 @@ import { describe, expect, it, vi } from 'vitest'
 import type { Role } from '@crm/shared'
 
 import { CREATED, baseInput, code, inserts, makeHarness } from '../test/create-user-harness'
+import type { UsersService } from './users.service'
 
 // r5 4.6 S5: the roster dirty producers are proven in job-sourcing; here they are inert.
 vi.mock('../job-sourcing/dirty-producers')
@@ -26,18 +27,21 @@ const ACTOR_MAY_CREATE: Record<Role, boolean> = {
 /** true = the actor got past the role check (whatever happened later); false = refused by it. */
 async function passes(actorRole: string): Promise<boolean> {
   const h = makeHarness({ created: { ...CREATED, role: 'JUNIOR' } })
-  return h.service.createUser(baseInput({ actorRole: actorRole as Role, actorId: 'actor-1' })).then(
-    () => true,
-    (e: unknown) => {
-      const refused = JSON.stringify(e).includes('FORBIDDEN_INSUFFICIENT_ROLE')
-      if (refused) {
-        expect(e).toMatchObject(code('FORBIDDEN_INSUFFICIENT_ROLE', 403))
-        expect(h.db.transaction).not.toHaveBeenCalled()
-        expect(inserts(h.log, 'users')).toHaveLength(0)
-      }
-      return !refused
-    },
-  )
+  // the shared harness types `service` as `never` (pre-existing, `create-user.unit.spec.ts` too)
+  return (h.service as unknown as Pick<UsersService, 'createUser'>)
+    .createUser(baseInput({ actorRole: actorRole as Role, actorId: 'actor-1' }))
+    .then(
+      () => true,
+      (e: unknown) => {
+        const refused = JSON.stringify(e).includes('FORBIDDEN_INSUFFICIENT_ROLE')
+        if (refused) {
+          expect(e).toMatchObject(code('FORBIDDEN_INSUFFICIENT_ROLE', 403))
+          expect(h.db.transaction).not.toHaveBeenCalled()
+          expect(inserts(h.log, 'users')).toHaveLength(0)
+        }
+        return !refused
+      },
+    )
 }
 
 describe('createUser — actor role allow-list, every role', () => {
