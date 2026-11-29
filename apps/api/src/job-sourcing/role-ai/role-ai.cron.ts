@@ -14,7 +14,8 @@ import { logRoleAiError, ROLE_AI_CRON, runRoleAiPass } from './role-ai-pass'
  * model (jev-first.md): while Jev is unavailable or unconfigured the rows stay PENDING.
  *
  * FLAG: `JOB_ROLE_AI_ENABLED`, default OFF (see `config/env.ts`): when off, the tick reads nothing
- * and calls nothing. When on, the pass also needs `JEV_API_KEY` to classify anything. A tick while a pass still runs is skipped (`running`). Never rethrows (an
+ * and calls nothing. When on, the pass also needs `JEV_API_KEY` to classify anything. A tick
+ * while a pass still runs is skipped (`running`). Never rethrows (an
  * unhandled rejection in a `@Cron` handler kills the scheduler), and logs no error message: a
  * driver message may quote a query parameter, which here is vacancy text.
  */

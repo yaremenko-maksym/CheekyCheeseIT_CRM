@@ -237,7 +237,7 @@ export async function runRoleAiLoop(p: {
         // A real outage (or a rate limit): this row and the rest wait, unwritten.
         jevOff = true
         deferred += 1
-        r.stoppedBy ??= d.reply.reason
+        r.stoppedBy = d.reply.reason
         p.log.warn({
           event: 'ROLE_AI_JEV_FAILED',
           opportunityId: c.id,

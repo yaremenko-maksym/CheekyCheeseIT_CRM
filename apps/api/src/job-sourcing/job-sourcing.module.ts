@@ -126,7 +126,7 @@ import { VacancyRetentionCronService } from './vacancy-retention.cron'
     JobMatchReconciliationCronService,
     // r5 Task 4.6 S8d: periodic availability reconciliation drain; flag default OFF, ships dark.
     JobAvailabilityReconciliationCronService,
-    // Senior roles PR 3: the bounded AI role pass over the worker's /classify-roles; flag default OFF.
+    // Senior roles PR 3: the bounded AI role pass, Jev only (no hosted fallback); flag default OFF.
     JevRoleClassifierClient,
     JobRoleAiCronService,
     // Queue relevance PR1: the bounded Jev vacancy-senior relevance pass; flag default OFF.

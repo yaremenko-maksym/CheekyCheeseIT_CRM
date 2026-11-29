@@ -450,7 +450,7 @@ describe.skipIf(!hasDatabaseUrl())('role AI pass against Postgres (roles PR 3, T
       failed: 0,
       stoppedBy: 'PROVIDER_ERROR',
     })
-    // Item 1 and the probe row (R1): both fail, so it is an outage and nothing is written.
+    // Item 1, then the canned probe (R6): both fail, so it is an outage and nothing is written.
     expect(c.calls).toHaveLength(2)
     // Newest first: the last inserted row is item 1.
     const [first] = [...rows].reverse() as [Row, ...Row[]]
