@@ -38,7 +38,7 @@ export function MoreSheet({
   const profile = items.find((item) => item.group === null)
 
   return (
-    <ResponsiveSheet open={open} onOpenChange={onOpenChange} title={t`Ще`}>
+    <ResponsiveSheet open={open} onOpenChange={onOpenChange} title={t`Ще`} detents={['full']}>
       <div data-testid="more-sheet" className="flex flex-col gap-5 pb-4">
         {profile ? (
           <Link

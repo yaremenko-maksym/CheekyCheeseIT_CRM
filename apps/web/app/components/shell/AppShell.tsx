@@ -82,7 +82,7 @@ export function AppShell({
         <main
           id={SHELL_CONTENT_ID}
           data-testid="app-content"
-          className="flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain bg-background pr-[var(--safe-right)] pb-[calc(50px+var(--safe-bottom))] sm:pb-[var(--safe-bottom)]"
+          className="flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain bg-background pr-[var(--safe-right)] pl-[var(--safe-left)] sm:pl-0 pb-[calc(50px+16px+var(--safe-bottom))] sm:pb-[var(--safe-bottom)]"
           style={{ scrollbarGutter: 'stable' }}
         >
           {children}

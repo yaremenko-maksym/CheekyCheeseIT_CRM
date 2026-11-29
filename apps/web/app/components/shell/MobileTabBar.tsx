@@ -52,7 +52,7 @@ export function MobileTabBar({ user, quickAdd, uploads, avatarEnabled }: MobileT
         data-testid="mobile-tab-bar"
         className="fixed inset-x-0 bottom-0 z-40 border-t border-border bg-card/95 pb-[var(--safe-bottom)] backdrop-blur-[20px] [@media(prefers-reduced-transparency:reduce)]:bg-card"
       >
-        <ul className="flex h-[50px] items-stretch">
+        <ul className="flex h-[49px] items-stretch">
           {tabs.map((item) => {
             const label = i18n._(item.label)
             const badge = badgeOf(item)
