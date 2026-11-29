@@ -1658,3 +1658,16 @@ sheet only, the detail section actions, the empty states (a / g / b), the wallet
 | R9-32 | rule-only                  | Foundation §11.1: «Оновлено щойно» inside the pull area                                                                                                                                                                                                                                                                                                                                                                                          |
 | R9-33 | fixed                      | Track guides sit under the floating layer (z 30)                                                                                                                                                                                                                                                                                                                                                                                                 |
 | R9-34 | fixed (glossary)           | Foundation §0 roles glossary marks the older specs' ACCOUNTANT as historical; `CONTEXT.md` is outside this zone                                                                                                                                                                                                                                                                                                                                  |
+
+**Checks at the r10 head.** render 58 + 174 frames; dupes 232 PNGs, stale 0, duplicate 0; contrast 28 pairs, 0 under
+floor; mdtext 1270 quoted strings + 972 table tokens, 0 offences; uitext 232 frames, dot 0, dash 0, empty 0, OD-7 cut
+0, control wrap 0, control clip 0 (20 self-test cases plus the OD-7 and control plants); geometry 157 track grids, 6
+state groups, 2 panel pairs, 26 forms: tracks 0, states 0, pair 0, stack 0, covered 0, panel 0, proximity 0; strings
+missing 0, unused 0, unpaired 0, two ways 0, dangling 0; measure shell 0 and primitives 0 on every counter;
+`measure.mjs fixtures` still fails as planted (hit 1).
+
+**Self-score (rubric-calibration, honest):** phone 9.4 / tablet 9.3 / desktop 9.4. Cells under 9.5: Lists and tables
+(R9-03 remainder: `search-paged`, `check-sheet-boot`, `board-undo`, `upload-states` and the confirm `<dl>` not yet
+redrawn on the row anatomy), Data visualisation (R9-19 / R9-20 rule-only), Platform fit (the content-sized sheets and
+the new form not validated on a device), System states and feedback (the board and PTR stability rule-only, R9-18 /
+R9-32).
