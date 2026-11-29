@@ -23,6 +23,23 @@ const MANAGER = {
   role: 'MANAGER',
 } as unknown as MockUser
 
+/** Every sidebar item outside his route map (`nav-sidebar.tsx` items). */
+const HIDDEN_NAV = [
+  '/',
+  '/project',
+  '/legend',
+  '/users',
+  '/admin',
+  '/team',
+  '/projects',
+  '/finance',
+  '/stats',
+  '/interviews',
+  '/documents',
+  '/vacancies',
+  '/job-queue',
+] as const
+
 async function mockNotOnboarded(page: Page): Promise<void> {
   await page.unroute(`${API_GLOB}/onboarding/status`)
   await page.route(`${API_GLOB}/onboarding/status`, (r) =>
@@ -60,6 +77,22 @@ test.describe('MANAGER role (PR 2)', () => {
     await mockAuthAs(page, MANAGER)
     await page.goto('/users')
     await expect(page).toHaveURL(/\/profile(\?|$)/, { timeout: 10_000 })
+  })
+
+  // SPEC-M-1: the nav on his home shows his two self routes and hides every other item.
+  test('onboarded: the nav shows only /pending and /profile, every other item is hidden', async ({
+    page,
+  }) => {
+    await mockAuthAs(page, MANAGER)
+    await page.goto('/profile')
+    const nav = page.locator('aside nav')
+    await expect(nav.locator('a[href="/profile"]')).toBeVisible({ timeout: 10_000 })
+    await expect(nav.locator('a[href="/pending"]')).toBeVisible()
+    for (const href of HIDDEN_NAV) {
+      await expect(page.locator(`nav a[href="${href}"]`), href).toHaveCount(0)
+    }
+    const hrefs = await nav.locator('a').evaluateAll((as) => as.map((a) => a.getAttribute('href')))
+    expect([...new Set(hrefs)].sort()).toEqual(['/pending', '/profile'])
   })
 
   test('onboarded: a foreign profile sends him to his own /profile', async ({ page }) => {
