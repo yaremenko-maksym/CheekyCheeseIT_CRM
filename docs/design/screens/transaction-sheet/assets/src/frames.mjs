@@ -959,13 +959,57 @@ export function frames() {
     receipt: 'done',
     footer: (fine) => FOOT.save(fine, 'Замінити'),
   }
-  f.push(...at('attach-replace', ALL, replace))
+  // R4-11: the current receipt is named «Поточний чек» and cannot be deleted here (no ✕); «Замінити» picks the
+  // new one. After the pick both show: the current one muted «буде замінено», the new one «Новий чек» with a ✕
+  // that drops only the new pick and returns to the current receipt.
+  const cur = (w) =>
+    must(
+      must(
+        T.MF.receiptCard('done', { narrow: w < 360 }),
+        '<div class="t-sub trunc" style="font-weight:600">Чек додано</div><div class="t-foot muted num" aria-hidden="false">220 КБ</div>',
+        '<div class="t-sub trunc" style="font-weight:600">Поточний чек</div><div class="t-foot muted num" aria-hidden="false">220\u00a0КБ · 9 листопада</div>',
+      ),
+      /<button type="button" class="iconbtn" aria-label="Видалити чек"[\s\S]*<\/button><\/div>$/.exec(
+        T.MF.receiptCard('done', { narrow: w < 360 }),
+      )[0],
+      '</div>',
+    )
+  const picked = (w) =>
+    `<div class="col" style="gap:8px">${must(
+      must(
+        cur(w),
+        'Поточний чек</div><div class="t-foot muted num" aria-hidden="false">220\u00a0КБ · 9 листопада',
+        'Поточний чек</div><div class="t-foot muted num" aria-hidden="false">буде замінено',
+      ),
+      /<button type="button" class="(btn sm secondary|iconbtn)"[^>]*>(Замінити|<svg[\s\S]*?<\/svg>)<\/button>/.exec(
+        cur(w),
+      )[0],
+      '',
+    ).replace('background:var(--card)', 'background:var(--card);opacity:.72')}${must(
+      T.MF.receiptCard('done', { narrow: w < 360 }),
+      '<div class="t-sub trunc" style="font-weight:600">Чек додано</div>',
+      '<div class="t-sub trunc" style="font-weight:600">Новий чек</div>',
+    )
+      .replace(
+        /<button type="button" class="(btn sm secondary|iconbtn)"[^>]*>(Замінити|<svg[\s\S]*?<\/svg>)<\/button>(?=<button)/,
+        '',
+      )
+      .replace('aria-label="Видалити чек"', 'aria-label="Скасувати новий чек"')}</div>`
+  f.push(...at('attach-replace', ALL, { ...replace, receiptHtml: cur }))
+  f.push(...at('attach-replace-picked', ALL, { ...replace, receiptHtml: picked }))
   f.push(
     frame(
       'attach-replace-confirm',
       375,
       append(
-        txSheet({ ...replace, cur: 'USD', footer: FOOT.save(false, 'Замінити'), w: 375, h: 812 }),
+        txSheet({
+          ...replace,
+          receiptHtml: picked,
+          cur: 'USD',
+          footer: FOOT.save(false, 'Замінити'),
+          w: 375,
+          h: 812,
+        }),
         T.MF.actionConfirm(375, {
           id: 'rp',
           title: 'Замінити наявний чек?',

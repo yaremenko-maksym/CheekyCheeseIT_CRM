@@ -245,6 +245,7 @@ const usdtLink = (value) =>
 
 /** Receipt first. SALARY has none (it is attached at pay time); USDT takes an explorer link only. */
 function receiptSection(c) {
+  if (c.receiptHtml) return c.receiptHtml(c.w)
   if (c.kind === 'SALARY') return ''
   if (c.cur === 'USDT' && c.receipt === 'usdt-link')
     return usdtLink('https://tronscan.org/#/transaction/7f3a…c21e')
@@ -254,6 +255,16 @@ function receiptSection(c) {
     .replaceAll('220 КБ', '220\u00a0КБ')
   // foundation v2 draws the narrow «62%» status itself. r8 follow-up: the empty tile's hint wraps inside the
   // 16 px gutters, two lines at most, and the tile grows with it (checked at 320).
+  // R4-10 (foundation R5-31): a file name wraps to its second line before it ellipsizes. The foundation's
+  // fileName() is one nowrap line, so the screen swaps it for a two-line clamp with the same name.
+  const named = card.includes('data-file')
+    ? card.replace(
+        cutBlock(card, '<div class="t-sub" data-file'),
+        '<div class="t-sub clamp2" title="receipt-office-nov.jpg" style="font-weight:600;overflow-wrap:anywhere">receipt-office-nov.jpg</div>',
+      )
+    : card
+  if (card.includes('data-file') && !named.includes('clamp2" title="receipt-office-nov.jpg"'))
+    throw new Error('receipt name: fileName block not replaced')
   return (c.receipt ?? 'empty') === 'empty'
     ? must(
         must(
@@ -264,7 +275,7 @@ function receiptSection(c) {
         '<span class="grow col" style="gap:2px"><span class="t-sub" style="font-weight:600">Додати чек</span><span class="t-foot muted">',
         '<span class="grow col" style="gap:2px;min-width:0"><span class="t-sub" style="font-weight:600">Додати чек</span><span class="t-foot muted clamp2" style="overflow-wrap:anywhere">',
       )
-    : card
+    : named
 }
 
 /** Optional fields, collapsed into one line that states what will be saved. */
