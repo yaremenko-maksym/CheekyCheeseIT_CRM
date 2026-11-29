@@ -267,7 +267,7 @@ function defaults(c) {
   const line = items
     .map(
       (x, i) =>
-        `<span style="${x.startsWith('«') ? 'max-width:100%;text-align:center;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden' : 'white-space:nowrap'}">${x}${i < items.length - 1 ? ' ·' : ''}</span>`,
+        `<span style="${x.startsWith('«') ? 'max-width:100%;min-width:0;text-align:center;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere;text-overflow:ellipsis' : 'white-space:nowrap'}">${x}${i < items.length - 1 ? ' ·' : ''}</span>`,
     )
     .join(' ')
   if (!c.expanded)
@@ -379,7 +379,7 @@ export function formBody(c) {
     return `<div class="col" style="gap:14px;padding:${c.pad}">${c.banner ?? ''}${head}${readOnlyList(c.readOnly.rows)}</div>`
   }
   if (c.locked)
-    return `<div class="col" style="gap:14px;padding:${c.pad};transform:translateY(-${c.scroll ?? 0}px)">${c.banner ?? ''}${c.alert ?? ''}${lockedNote(c.lockedText)}${record(c)}${c.extra ?? ''}</div>`
+    return `<div ${c.scroll ? 'data-scrolled ' : ''}class="col" style="gap:14px;padding:${c.pad};transform:translateY(-${c.scroll ?? 0}px)">${c.banner ?? ''}${c.alert ?? ''}${lockedNote(c.lockedText)}${record(c)}${c.extra ?? ''}</div>`
   const sub = c.subtitle
     ? `<div class="t-foot muted num" style="text-align:center;margin-bottom:-4px">${c.subtitle}</div>`
     : ''
@@ -401,7 +401,7 @@ export function formBody(c) {
     c.adminEdit ? adminEditFields(c) : c.hideDefaults ? '' : defaults(c),
     c.after ?? '',
   ].join('')
-  return `<div class="col" style="gap:14px;padding:${c.pad};transform:translateY(-${c.scroll ?? 0}px)">${parts}</div>`
+  return `<div ${c.scroll ? 'data-scrolled ' : ''}class="col" style="gap:14px;padding:${c.pad};transform:translateY(-${c.scroll ?? 0}px)">${parts}</div>`
 }
 
 // ---------------------------------------------------------------- footers
@@ -433,7 +433,7 @@ export function phoneSheet(c) {
   const body = formBody({ ...c, pad: c.pad ?? '4px 16px 160px' })
   const bar = c.footer ? submitBar({ w, kbdH, inner: c.footer }) : ''
   const narrow = `<style>.sheethead{--side:${w < 360 ? 96 : 104}px;height:auto;min-height:52px;padding-block:4px}.sheethead .t{white-space:normal;overflow-wrap:break-word;line-height:22px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;text-overflow:clip}</style>`
-  const overlay = `${narrow}${sheet({ w, h, top: c.top ?? safeTop(w) + 10, title: c.title, lead, trail: c.trail ?? '', body, footer: bar })}${c.keyboard ? decimalPad() : ''}${c.over ?? ''}`
+  const overlay = `${narrow}${sheet({ w, h, top: c.top ?? safeTop(w) + 10, title: c.title, lead, trail: c.trail ?? '', body, footer: bar, scroll: 'data-form-body' })}${c.keyboard ? decimalPad() : ''}${c.over ?? ''}`
   return tabScreen({
     w,
     h,
@@ -486,7 +486,7 @@ export function widePanel(c) {
 export const anon = (html) =>
   html
     .replaceAll('Віктор Кравець', 'Адміністратор 1')
-    .replaceAll('>ВК</div>', '>А1</div>')
+    .replace(/>ВК</g, '>А1<')
     .replace(/(\d) ([МК]Б)/g, '$1\u00a0$2')
 
 const wideRole = (role) => role !== 'ADMIN'
