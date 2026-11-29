@@ -12,7 +12,7 @@ import {
   type PickBlocksBody,
 } from '../../extraction-worker/link-contract'
 import { decideRetrying } from '../../resumes/verification/model-retry'
-import { escapeMarkdown } from '../html-to-markdown'
+import { escapeMarkdown, htmlToMarkdown, MAX_DESCRIPTION_CHARS } from '../html-to-markdown'
 import { assemblePick } from '../queue/block-assembly'
 import { jevPickReply } from '../queue/jev-block-pick'
 import { stripContacts } from './contact-strip'
@@ -110,13 +110,45 @@ export type JevPage = {
 /** How the page text is written: `markdown` = the `htmlToMarkdown` ingest form. */
 export type JevSource = { readonly markdown?: boolean; readonly truncated?: boolean }
 
+const HEAD_END = '</head>'
+/** Any tag but inline formatting (`b`, `a`, `span` …): its text is a separate word. */
+const WORD_BREAK_TAG =
+  /<(?!\/?(?:a|abbr|b|bdi|bdo|cite|code|em|i|kbd|mark|q|s|small|span|strong|sub|sup|u|wbr)\b)/gi
 /**
- * One `htmlToMarkdown` line as plain text: escapes undone, `**` / `_` emphasis markers dropped (a
- * literal `_` is escaped there, so a bare one is a marker). The contact patterns read plain text:
- * `ivan\_p@x.com` or `**+38 050** 123 45 67` would slip past them.
+ * A detail page's visible text for Jev: everything up to `</head>` cut (the `<title>` and meta are
+ * not the posting), then the ingest allow-list converter (`htmlToMarkdown`: tags dropped, script and
+ * style content dropped, block tags as line breaks). Not a new parser. A space goes before every
+ * non-inline tag first: the converter glues `<dt>Telegram</dt><dd>@ivan</dd>` into one word, which
+ * the contact strip misses. `truncated`: the converter cut the text at its cap (it then ends in `…`,
+ * one char over the cap).
+ */
+export function visibleText(html: string): { text: string; truncated: boolean } {
+  const end = html.toLowerCase().indexOf(HEAD_END)
+  const body = end < 0 ? html : html.slice(end + HEAD_END.length)
+  const text = htmlToMarkdown(body.replace(WORD_BREAK_TAG, ' <'))
+  return { text, truncated: text.length > MAX_DESCRIPTION_CHARS }
+}
+
+/** `[text](<url>)` (the converter's only link form), an escape, or an emphasis marker. */
+const MARKDOWN_TOKEN = /\[((?:\\.|[^\\\]])*)\]\(<[^>\n]*>\)|\\([\\`*_[\]<>!])|\*\*|_/g
+/** A heading, bullet or numbered-item prefix the converter writes at a line start. */
+const LINE_PREFIX = /^\s*(?:#{1,6}|-|\d+\.)\s+/
+
+/**
+ * One `htmlToMarkdown` line as plain text: escapes undone, a link reduced to its text (the URL is
+ * never shown), a heading / list prefix dropped, and `**` / `_` emphasis markers (a literal `_` is
+ * escaped there, so a bare one is a marker) turned into a SPACE: deleting them would glue a word to
+ * a contact (`Olena067 123 45 67`). The contact patterns read plain text: `ivan\_p@x.com` or
+ * `**+38 050** 123 45 67` would slip past them.
  */
 function plainOf(line: string): string {
-  return line.replace(/\\([\\`*_[\]<>!])|\*\*|_/g, (_m, c?: string) => c ?? '')
+  return line
+    .replace(LINE_PREFIX, '')
+    .replace(MARKDOWN_TOKEN, (_m, link?: string, c?: string) =>
+      link !== undefined ? ` ${plainOf(link)} ` : (c ?? ' '),
+    )
+    .replace(/\s{2,}/g, ' ')
+    .trim()
 }
 
 /** The Jev-bound page of a text, contact-stripped; null when the text has no block. */
@@ -247,8 +279,10 @@ export async function jevFill(
   const values: JevValues = {}
   const unresolved: JevField[] = []
   // "Not stated" settles the field as absent only when Jev read the whole page: not cut by the
-  // converter, no line past the block cap, every short block offered as a location.
-  const cut = source.truncated === true || page.lines.length > body.blocks.length
+  // converter, no line past the block cap, no block text or input cut in Jev's view, every short
+  // block offered as a location.
+  const view = blockPickWorkerInput(body)
+  const cut = source.truncated === true || page.lines.length > body.blocks.length || view.cut
   const locationsCut =
     body.blocks.filter((b) => b.t.length <= LOCATION_BLOCK_MAX).length > LOCATION_OPTIONS_MAX
   const absent = (id: JevField): void => {
@@ -260,7 +294,7 @@ export async function jevFill(
   }
   if (questions.length > 0) {
     const res = await port.decide({
-      state: blockPickWorkerInput(body).input,
+      state: view.input,
       questions,
       longContext: true,
     })

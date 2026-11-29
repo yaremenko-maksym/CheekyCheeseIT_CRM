@@ -8,7 +8,6 @@ import {
   SourcePayloadTooLargeError,
   SourceRateLimitedError,
 } from '../../http/source-errors'
-import { htmlToMarkdown, MAX_DESCRIPTION_CHARS } from '../../html-to-markdown'
 import { checkStoredLink } from '../../normalize/url-policy'
 import { isRunFenced } from '../../ownership/run-ownership'
 import {
@@ -22,7 +21,7 @@ import {
   type HtmlStructurer,
   type StructurerOutcome,
 } from '../../structuring/html-structurer.port'
-import { jevFill } from '../../structuring/jev-structuring'
+import { jevFill, visibleText } from '../../structuring/jev-structuring'
 import type { RobotsCheck } from '../../structuring/robots-policy'
 import { collectPages, type DecodedEnvelope, type PageTarget } from '../api-json.provider'
 import {
@@ -223,19 +222,6 @@ const listingItemSchema = z.object({
 type ListingItem = z.infer<typeof listingItemSchema>
 
 const sha256 = (text: string): string => createHash('sha256').update(text).digest('hex')
-
-const HEAD_END = '</head>'
-/**
- * A detail page's visible text for Jev: everything up to `</head>` cut (the `<title>` and meta are
- * not the posting), then the ingest allow-list converter (`htmlToMarkdown`: tags dropped, script and
- * style content dropped, block tags as line breaks). Not a new parser. `truncated`: the converter
- * cut the text at its cap (it then ends in `…`, one char over the cap).
- */
-function visibleText(html: string): { text: string; truncated: boolean } {
-  const end = html.toLowerCase().indexOf(HEAD_END)
-  const text = htmlToMarkdown(end < 0 ? html : html.slice(end + HEAD_END.length))
-  return { text, truncated: text.length > MAX_DESCRIPTION_CHARS }
-}
 
 const strictestAiInput = (signals: readonly AiInputSignal[]): AiInputSignal =>
   signals.includes('no') ? 'no' : signals.includes('unspecified') ? 'unspecified' : 'yes'

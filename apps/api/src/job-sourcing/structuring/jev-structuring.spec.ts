@@ -2,7 +2,9 @@
 import type { DecisionAnswer, DecisionPort, DecisionRequest } from '@crm/inference'
 import { BLOCK_TEXT_MAX, BLOCKS_MAX } from '@crm/shared'
 import { describe, expect, it } from 'vitest'
-import { assembleFull, jevBlockBody, jevFill, textBlocks } from './jev-structuring'
+import { blockPickWorkerInput } from '../../extraction-worker/link-contract'
+import { stripContacts } from './contact-strip'
+import { assembleFull, jevBlockBody, jevFill, textBlocks, visibleText } from './jev-structuring'
 
 const PAGE = [
   'Senior Backend Engineer',
@@ -363,8 +365,9 @@ describe('R6/R8: an htmlToMarkdown text', () => {
     expect(JSON.stringify(page)).not.toContain('petrenko')
     expect(page.lines).toHaveLength(page.copy.length)
     // the strip joined two lines: the location stays plain, the stored copy is escaped again
-    expect(page.lines.at(-1)).toBe('Kyiv_North')
-    expect(page.copy.at(-1)).toBe('Kyiv\\_North')
+    // (an emphasis marker becomes a space, R10)
+    expect(page.lines.at(-1)).toBe('Kyiv _North')
+    expect(page.copy.at(-1)).toBe('Kyiv \\_North')
   })
   const MD = [
     '\\# Engineer',
@@ -386,5 +389,68 @@ describe('R6/R8: an htmlToMarkdown text', () => {
     expect(page.copy[4]).toBe('**Build** the \\[ledger\\]')
     const r = assembleFull(page, { title: null, company: null, description: [{ from: 3, to: 4 }] })
     expect(r.description).toContain('Kyiv\\_Office \\*North\\*')
+  })
+})
+
+describe('R10: no contact reaches Jev from an htmlToMarkdown page (invariant)', () => {
+  it.each([
+    '<p><b>Olena</b>067 123 45 67</p>',
+    '<p><b>Write</b><b>@ivan_petrenko</b></p>',
+    '<p><b>Anna</b>linkedin.com/in/anna-k</p>',
+    '<p><i>Mail</i>ivan_petrenko@example.com</p>',
+    '<p>Write to ivan_petrenko@example.com</p>',
+    '<p>Call <b>+38 050</b> 123 45 67</p>',
+    '<dl><dt>Telegram</dt><dd>@ivan_petrenko</dd></dl>',
+    '<p><a href="https://x.example/a_b">ivan_petrenko@example.com</a></p>',
+  ])('%s', (html) => {
+    // the HTML provider's own path: head cut, word breaks, converter
+    const page = jevBlockBody(visibleText(`<h1>Engineer</h1>${html}<p>Kyiv</p>`).text, {
+      markdown: true,
+    })!
+    // every block text Jev reads is a fixed point of the strip: nothing left to remove
+    for (const b of page.body.blocks) expect(stripContacts(b.t).text).toBe(b.t)
+    const sent = blockPickWorkerInput(page.body).input
+    expect(stripContacts(sent).text).toBe(sent)
+    for (const leak of ['petrenko', '067 123', '050', 'anna-k', 'example.com']) {
+      expect(sent).not.toContain(leak)
+    }
+  })
+})
+
+describe("R11: a block cut in Jev's view counts as truncated", () => {
+  const notStated = port((q) =>
+    q.kind === 'noul'
+      ? { id: q.id, kind: 'noul', value: false, probability: 0.1 }
+      : choice(q.id, q.id === 'location' ? 'none' : 'NOT_STATED'),
+  ).decision
+  const ALL = ['remote', 'employmentType', 'location'] as const
+  it('a long single-line paste leaves "not stated" fields unresolved', async () => {
+    const paste = `${'We build payment rails for small shops. '.repeat(10)}Fully remote, contract, Kyiv.`
+    expect(paste.length).toBeGreaterThan(300)
+    expect(await jevFill(notStated, `Engineer\n${paste}`, ALL)).toEqual({
+      kind: 'ANSWERED',
+      values: {},
+      unresolved: [...ALL],
+    })
+  })
+  it('control: short lines settle them as absent', async () => {
+    expect(await jevFill(notStated, PAGE, ALL)).toEqual({
+      kind: 'ANSWERED',
+      values: {},
+      unresolved: [],
+    })
+  })
+})
+
+describe('R12: a picked location is the link / heading text only', () => {
+  it.each([
+    ['<ul><li><a href="https://maps.example/kyiv">Kyiv, Ukraine</a></li></ul>', 'Kyiv, Ukraine'],
+    ['<h3>Kyiv</h3>', 'Kyiv'],
+    ['<ol><li><b>Lviv</b></li></ol>', 'Lviv'],
+  ])('%s', async (html, want) => {
+    const md = visibleText(`<p>Engineer</p>${html}`).text
+    const { decision } = port((q) => (q.id === 'location' ? choice(q.id, 'b1') : null))
+    const r = await jevFill(decision, md, ['location'], undefined, { markdown: true })
+    expect(r).toEqual({ kind: 'ANSWERED', values: { location: want }, unresolved: [] })
   })
 })
