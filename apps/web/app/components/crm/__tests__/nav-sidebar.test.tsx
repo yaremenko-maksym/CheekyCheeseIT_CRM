@@ -23,7 +23,7 @@
  * network at all is pinned where the gate now lives
  * (`use-pending-items.test.ts`).
  */
-import { render, screen } from '@testing-library/react'
+import { render, screen, within } from '@testing-library/react'
 import { describe, expect, it, vi, beforeEach } from 'vitest'
 import { QueryClientProvider, QueryClient } from '@tanstack/react-query'
 import {
@@ -342,6 +342,19 @@ describe('NAV_ITEMS — label + route target, per role (MUT-1)', () => {
     for (const [label, to] of cases) {
       expect(screen.getByRole('link', { name: label })).toHaveAttribute('href', to)
     }
+  })
+
+  // manager-role plan PR 2: MANAGER's route map is /profile, /onboarding and /pending only, so
+  // the menu shows no ADMIN / SENIOR / JUNIOR / DROP item and no role-specific nav testid
+  it('MANAGER sees only his self routes (Чекають рішення, Профіль)', async () => {
+    renderSidebar({ user: { ...seniorUser, role: 'MANAGER' } })
+    const nav = await screen.findByRole('navigation')
+    const hrefs = within(nav)
+      .getAllByRole('link')
+      .map((a) => a.getAttribute('href'))
+      .sort()
+    expect(hrefs).toEqual(['/pending', '/profile'])
+    expect(nav).not.toHaveAttribute('data-testid')
   })
 })
 

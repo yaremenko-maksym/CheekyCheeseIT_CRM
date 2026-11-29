@@ -50,7 +50,9 @@ describe('UserArchiveImpact', () => {
         )
         const block = screen.getByTestId(testId)
         expect(screen.getByTestId('archive-confirm-user-name')).toHaveTextContent('Олена Коваль')
-        expect(block.textContent).not.toMatch(/\b(SENIOR|JUNIOR|DROP|ADMIN)\b|senior\+team|cascade/)
+        expect(block.textContent).not.toMatch(
+          /\b(SENIOR|JUNIOR|DROP|ADMIN|MANAGER)\b|senior\+team|cascade/,
+        )
         unmount()
       }
     },

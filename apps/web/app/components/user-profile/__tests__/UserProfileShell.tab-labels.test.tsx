@@ -73,8 +73,20 @@ vi.mock('../resume/ResumeTab', () => ({
 // synchronously on mount (unconditionally dirty) so a tab switch away from
 // 'contract' opens the guard without pulling in ContractTab's own deep
 // dependency tree (axios queries, CodeMirror, etc.).
+// manager-role plan PR 2: the props the shell hands to ContractTab, read by the MANAGER case below
+const contractProps: { targetRole?: string; canEdit?: boolean } = {}
 vi.mock('../contract/ContractTab', () => ({
-  ContractTab: ({ onDirtyChange }: { onDirtyChange: (dirty: boolean) => void }) => {
+  ContractTab: ({
+    onDirtyChange,
+    targetRole,
+    canEdit,
+  }: {
+    onDirtyChange: (dirty: boolean) => void
+    targetRole: string
+    canEdit: boolean
+  }) => {
+    contractProps.targetRole = targetRole
+    contractProps.canEdit = canEdit
     onDirtyChange(true)
     return <div data-testid="stub-contract" />
   },
@@ -161,6 +173,14 @@ describe('UserProfileShell — TAB_LABELS resolve to the exact uk catalog text',
   })
 
   // Non-JUNIOR still gets the plural — the other half of the same branch.
+  // manager-role plan PR 2: only JUNIOR takes the singular label
+  it('MANAGER profile: the projects tab reads "Проєкти" (plural)', () => {
+    queryData = makeData('MANAGER', ['overview', 'projects'])
+    renderShell('overview')
+    expect(screen.getByRole('button', { name: 'Проєкти' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Проєкт' })).not.toBeInTheDocument()
+  })
+
   it('SENIOR profile: the projects tab reads "Проєкти" (plural)', () => {
     queryData = makeData('SENIOR', ['overview', 'projects'])
     renderShell('overview')
@@ -195,6 +215,21 @@ describe('UserProfileShell — dirty-guard title interpolates the LEAVING tab’
 
     const dialog = await screen.findByTestId('contract-dirty-guard-dialog')
     expect(dialog).toHaveTextContent('Покинути вкладку «Резюме»?')
+    expect(onTabChange).not.toHaveBeenCalled()
+  })
+
+  // manager-role plan PR 2: a MANAGER profile viewed by ADMIN — the contract tab gets the target
+  // role as is and ADMIN may edit; leaving it dirty opens the same guard
+  it('MANAGER profile: ContractTab gets targetRole MANAGER and canEdit for an ADMIN viewer; the guard opens', async () => {
+    const onTabChange = vi.fn()
+    queryData = makeData('MANAGER', ['overview', 'contract'])
+    renderShell('contract', onTabChange)
+    expect(contractProps).toEqual({ targetRole: 'MANAGER', canEdit: true })
+
+    fireEvent.click(screen.getByRole('button', { name: 'Огляд' }))
+
+    const dialog = await screen.findByTestId('contract-dirty-guard-dialog')
+    expect(dialog).toHaveTextContent('Покинути вкладку «Контракт»?')
     expect(onTabChange).not.toHaveBeenCalled()
   })
 })
