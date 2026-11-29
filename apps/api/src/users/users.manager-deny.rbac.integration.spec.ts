@@ -214,4 +214,57 @@ describe.skipIf(!hasDatabaseUrl())('users — MANAGER deny over HTTP', () => {
       ])
     }
   })
+
+  // SR-L-2: an HR who shares an ACTIVE team with the MANAGER is refused his card. The HR
+  // teammate path (`isHrInTargetTeam`) opens SENIOR / DROP / HR / JUNIOR targets only, so a
+  // MANAGER target falls to its `return false`. The SENIOR teammate in the same team is the
+  // control: it opens, so the refusal is the target's role, not a missing team.
+  it('an HR teammate of the MANAGER is refused his profile; the SENIOR teammate opens', async () => {
+    const hr = { id: nsId(NS, 20), email: `${nsId(NS, 20)}@deny.test`, role: 'HR' as const }
+    const teamId = nsId(NS, 21)
+    const ids = [hr.id]
+    const cleanup = async () => {
+      await app.pool.query(`DELETE FROM team_members WHERE team_id = $1`, [teamId])
+      await app.pool.query(`DELETE FROM teams WHERE id = $1`, [teamId])
+      await app.pool.query(`DELETE FROM tos_acceptances WHERE user_id = ANY($1::uuid[])`, [ids])
+      await app.pool.query(`DELETE FROM employee_contracts WHERE user_id = ANY($1::uuid[])`, [ids])
+      await app.pool.query(`DELETE FROM users WHERE id = ANY($1::uuid[])`, [ids])
+    }
+    await cleanup()
+    try {
+      await app.pool.query(
+        `INSERT INTO users (id, email, display_name, role) VALUES ($1, $2, 'Deny spec HR', 'HR')`,
+        [hr.id, hr.email],
+      )
+      // onboarded like the MANAGER: a signed contract and the active ToS
+      await app.pool.query(
+        `INSERT INTO employee_contracts (user_id, source_template_id, body_markdown, status, created_by_user_id)
+         SELECT $1, source_template_id, 'deny spec', 'SIGNED', $2 FROM employee_contracts WHERE user_id = $3`,
+        [hr.id, app.admin.id, app.manager.id],
+      )
+      await app.pool.query(
+        `INSERT INTO tos_acceptances (user_id, tos_version_id)
+         SELECT $1, id FROM tos_versions WHERE is_active ON CONFLICT DO NOTHING`,
+        [hr.id],
+      )
+      await app.pool.query(`INSERT INTO teams (id, name) VALUES ($1, 'Deny spec HR team')`, [
+        teamId,
+      ])
+      await app.pool.query(
+        `INSERT INTO team_members (team_id, user_id) VALUES ($1, $2), ($1, $3), ($1, $4)`,
+        [teamId, hr.id, app.manager.id, SENIOR_ID],
+      )
+
+      const senior = await app.call(hr, 'GET', `/api/users/${SENIOR_ID}`)
+      expect(senior.status).toBe(200)
+      expect((senior.body as { user: { id: string } }).user.id).toBe(SENIOR_ID)
+
+      const mgr = await app.call(hr, 'GET', `/api/users/${app.manager.id}`)
+      expect(mgr.status).toBe(403)
+      expect(JSON.stringify(mgr.body)).not.toContain('ONBOARDING_REQUIRED')
+      expect(JSON.stringify(mgr.body)).not.toContain(app.manager.email)
+    } finally {
+      await cleanup()
+    }
+  })
 })
