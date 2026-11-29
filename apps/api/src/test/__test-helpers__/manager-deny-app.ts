@@ -229,28 +229,40 @@ function collectRoutes(modules: Map<string, ModuleLike>): RouteInfo[] {
 /** A fixed id no row holds — fills every `:param` in a swept route. */
 export const ABSENT_ID = '00000000-0000-4000-8000-00000000dead'
 
+export interface SweepOptions {
+  /** `Controller.handler` -> why the spec proves it separately (seeded rows, self grant). */
+  except?: Readonly<Record<string, string>>
+  /** `Controller.handler` -> a body that passes the handler's Zod parse (default `{}`). */
+  bodies?: Readonly<Record<string, unknown>>
+  /** `:param` name -> a seeded id (default `ABSENT_ID`), so a row lookup cannot 404 first. */
+  params?: Readonly<Record<string, string>>
+}
+
 /**
- * Calls every route of `controllers` as the MANAGER (absent ids, `{}` body) and expects the
- * handler's own 403 — except the handlers in `except` (`Controller.handler` -> why), which a
- * spec proves with seeded rows instead. Returns the swept routes and the failures, so a new
- * handler on a swept controller is covered (and must pass) without editing the spec.
+ * Calls every route of `controllers` as the MANAGER and expects the handler's own 403 —
+ * except the handlers in `except`, which the spec proves with seeded rows instead. Returns the
+ * swept routes and the failures, so a new handler on a swept controller is covered (and must
+ * pass) without editing the spec.
  */
 export async function sweepManagerDeny(
   app: ManagerDenyApp,
   controllers: readonly string[],
-  except: Readonly<Record<string, string>> = {},
-): Promise<{ swept: string[]; failures: string[]; unknownExcept: string[] }> {
+  { except = {}, bodies = {}, params = {} }: SweepOptions = {},
+): Promise<{ swept: string[]; failures: string[]; unknownKeys: string[] }> {
   const routes = app.routes.filter((r) => controllers.includes(r.controller))
   const keys = new Set(routes.map((r) => `${r.controller}.${r.handler}`))
   const swept: string[] = []
   const failures: string[] = []
   for (const r of routes) {
-    if (`${r.controller}.${r.handler}` in except) continue
-    const url = r.path.replace(/:[A-Za-z]+/g, ABSENT_ID)
-    const res = await app.call(app.manager, r.method, url, r.method === 'GET' ? undefined : {})
+    const key = `${r.controller}.${r.handler}`
+    if (key in except) continue
+    const url = r.path.replace(/:([A-Za-z]+)/g, (_, name: string) => params[name] ?? ABSENT_ID)
+    const body = r.method === 'GET' ? undefined : key in bodies ? bodies[key] : {}
+    const res = await app.call(app.manager, r.method, url, body)
     swept.push(`${r.method} ${r.path}`)
     const why = deniedReason(res)
-    if (why) failures.push(`${r.controller}.${r.handler} ${r.method} ${r.path}: ${why}`)
+    if (why) failures.push(`${key} ${r.method} ${r.path}: ${why}`)
   }
-  return { swept, failures, unknownExcept: Object.keys(except).filter((k) => !keys.has(k)) }
+  const unknownKeys = [...Object.keys(except), ...Object.keys(bodies)].filter((k) => !keys.has(k))
+  return { swept, failures, unknownKeys }
 }

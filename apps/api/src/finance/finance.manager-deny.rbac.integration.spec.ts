@@ -65,12 +65,10 @@ describe.skipIf(!hasDatabaseUrl())('finance — MANAGER deny over HTTP', () => {
   })
 
   it('sweep: every other finance handler refuses the MANAGER with its own 403', async () => {
-    const { swept, failures, unknownExcept } = await sweepManagerDeny(
-      app,
-      FINANCE_CONTROLLERS,
-      EXCEPT,
-    )
-    expect(unknownExcept).toEqual([])
+    const { swept, failures, unknownKeys } = await sweepManagerDeny(app, FINANCE_CONTROLLERS, {
+      except: EXCEPT,
+    })
+    expect(unknownKeys).toEqual([])
     expect(swept.length).toBeGreaterThan(40)
     expect(failures).toEqual([])
   })
