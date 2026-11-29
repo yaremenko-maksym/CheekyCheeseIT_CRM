@@ -124,7 +124,7 @@ export const ROWS = [
     'REJECTED',
     '$29,00',
   ),
-  // The two PENDING incomes the ACCOUNTANT queue also shows: one fixture for every role (P3).
+  // The two PENDING incomes the validate queue also shows: one fixture for every role (P3).
   R(
     '15 листопада',
     '15.11',
@@ -291,7 +291,7 @@ export const STATUS = {
   REJECTED: ['Відхилено', 'err'],
   PAID: ['Оплачено', 'ok'],
   LOCKED: ['Заблоковано', ''],
-  PENDING_CASH_CONFIRM: ['Очікує підтвердження бухгалтером (готівка)', 'warn'],
+  PENDING_CASH_CONFIRM: ['Очікує підтвердження адміном (готівка)', 'warn'],
 }
 const FINAL = new Set(['VALIDATED', 'PAID'])
 
@@ -363,7 +363,7 @@ export function row(x, { sel = false } = {}) {
   <div class="grow col" style="gap:2px;min-width:0">${head}${dirLine}<div class="t-foot muted trunc">${meta}</div>${statusSlot(x)}</div></div>`
 }
 
-// The title names the party that is not the viewer (OP-12). For ADMIN / ACCOUNTANT the viewer is the
+// The title names the party that is not the viewer (OP-12). For ADMIN the viewer is the
 // company account; a flow with neither side being the company shows both. `t` overrides it for the
 // person viewers (SENIOR, HR, JUNIOR, DROP), whose own name never appears.
 export const COMPANY = 'Рахунок компанії'
@@ -400,7 +400,7 @@ export function dayList(rows, opts = {}) {
     .join('')
 }
 
-// Search + one chip row (P6). With no filter: the preset «Очікує валідації (n)» for ACCOUNTANT / ADMIN
+// Search + one chip row (P6). With no filter: the preset «Очікує валідації (n)» for ADMIN
 // (P14; n = rows the viewer can validate, M22), then «Фільтри» and sort; with no data (loading, error,
 // cold offline) the preset hides (`preset: 0`), as it does for the other roles. With a filter: the
 // active chips come FIRST in a scroller, and «Фільтри (n)» and sort are 44 px icon buttons pinned
@@ -553,7 +553,7 @@ const dToggle = (on) =>
   `<span class="row" role="switch" aria-checked="${on}" style="gap:8px;height:32px;padding:0 6px;font-size:13px;white-space:nowrap;color:var(--muted-fg)"><span style="width:30px;height:18px;border-radius:9px;position:relative;background:${on ? 'var(--primary)' : 'var(--secondary)'};border:1px solid var(--border)"><i style="position:absolute;top:2px;left:${on ? 14 : 2}px;width:12px;height:12px;border-radius:6px;background:${on ? 'var(--primary-fg)' : 'var(--fg)'}"></i></span>Показати видалені</span>`
 
 // The count reads «132 транзакції», or «18 з 132» while filters narrow the list (A-5).
-// R3-09 / M22: the ADMIN / ACCOUNTANT preset sits after the search, as on phone; it hides while a
+// R3-09 / M22: the ADMIN preset sits after the search, as on phone; it hides while a
 // filter is active and with no data (`count: ''` or a skeleton); other roles pass `preset: 0`.
 export function toolbar({
   w,

@@ -9,7 +9,7 @@
 | ------------------ | --------------------------------------------------------------------------------------------------------- |
 | Screen             | Finance list («Фінанси»): the transaction list and its role variants                                      |
 | Route / trigger    | `/finance` (tab «Фінанси»; sidebar «Гроші → Фінанси»; deep links `?status=PENDING`, `?month=2026-11`)     |
-| Roles              | ADMIN, ACCOUNTANT, SENIOR, HR, JUNIOR, DROP (each a variant below)                                        |
+| Roles              | ADMIN, SENIOR, HR, JUNIOR, DROP (each a variant below)                                        |
 | Claude Design URL  | none — `design-gate: degraded` (Claude Design cannot be driven headless; HTML prototypes, Playwright PNG) |
 | Status             | Draft (Mode A), council rounds 1, 2 and 3 fixes applied (§16, §17, §18 ledgers)                           |
 | Last synced commit | `11554c089` (foundation v2, #1319)                                                                        |
@@ -34,7 +34,7 @@ this round (A-1…). They ride into the PR body unchanged.
 
 - **M1** Month filter `month=YYYY-MM` in the URL, Zod-validated, an invalid value dropped; a client
   filter applied before paging, `page` resets to 1 on change. Match rule = the stats bucket rule
-  (§1.6 a). No picker: it arrives by link and leaves by a removable chip. ADMIN, ACCOUNTANT, SENIOR
+  (§1.6 a). No picker: it arrives by link and leaves by a removable chip. ADMIN, SENIOR
   honour it; HR and JUNIOR ignore it; DROP keeps its server `period`. A month with no rows has its own
   empty state with «Показати всі місяці», which removes only `month` (§6.1, `month-*`).
 - **M2** Row writes (validate, confirm payment, mark paid / settle, delete, restore): `retry: 0`, never
@@ -152,7 +152,7 @@ on `origin/main` contradicts a P line, the code wins and the line says so.
   `detail-partial-375` show the share, the reason, «Сплачено» / «До сплати». The list ends with the
   foundation clearance under «Більше транзакцій немає», so at the end of the list the FAB covers no
   amount; at 320 the error block is start-aligned so «Спробувати ще» clears the FAB (§3.1).
-- **P14** ACCOUNTANT and ADMIN get a preset chip «Очікує валідації (n)» that filters the list in one
+- **P14** ADMIN get a preset chip «Очікує валідації (n)» that filters the list in one
   tap (since round 3 it sets `queue=validate`, not the status filter: M22, A-10). No bulk select (OD-2).
 - **P15** The company has exactly two partners. Fixtures use invented names only.
 - **A-7** «Показати видалені» adds two deleted rows of their own to the first page (total 132 + 2 =
@@ -178,7 +178,7 @@ on `origin/main` contradicts a P line, the code wins and the line says so.
   footprint takes a trailing inset of the FAB width + 16 px. OP-22 is closed as stated wrongly.
 - **M22** The preset chip «Очікує валідації n» counts and filters only the rows the viewer can
   validate (the `validateQueue` types: `SENIOR_INCOME` and `DROP_INCOME` in `PENDING`); a salary row
-  is never in it (changes P14). It is drawn in every default ADMIN and ACCOUNTANT frame; §3.1 states
+  is never in it (changes P14). It is drawn in every default ADMIN frame; §3.1 states
   where it hides.
 - **M23** The DROP card's net-balance label is «Баланс» / "Balance". The rejected-row detail label is
   «Хто перевірив» / "Reviewed by" (changes A-6 and P3 for these two labels).
@@ -215,7 +215,7 @@ each is drawn in one variant only.
 
 | Role              | Body today                                                                                                                                                         |
 | ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| ADMIN, ACCOUNTANT | Header «Фінанси» + «Нова транзакція» → `TransactionsTable` (search, type and status selects, «Показати видалені» switch, date/amount sort, `Pagination`)           |
+| ADMIN | Header «Фінанси» + «Нова транзакція» → `TransactionsTable` (search, type and status selects, «Показати видалені» switch, date/amount sort, `Pagination`)           |
 | SENIOR            | Same as ADMIN, scoped by the API to own projects; plus `CompanySharePayoutStrip` and the outline header button «Виплатити (N)» (Wallet icon)                       |
 | HR                | Own salaries only (`SALARY` where receiver = self): table Сума / Місяць / Дата / Статус; skeleton while loading; empty «Виплат ще немає»; no create; no error path |
 | JUNIOR            | Own salaries: table Сума / Проєкт / Місяць / Дата / Статус / Хеш транзакції (hash `slice(0,14)` + «…» + tooltip); empty «Виплат ще немає»; no create               |
@@ -230,14 +230,14 @@ The "Primary" column is the action a swipe reveals and the desktop row shows inl
 
 | Action (today → drawn)            | Shown when                                                                             | Opens                        | Primary for                 |
 | --------------------------------- | -------------------------------------------------------------------------------------- | ---------------------------- | --------------------------- |
-| «Перевірити» → «Валідувати» (M15) | ADMIN/ACCOUNTANT · `SENIOR_INCOME` · `PENDING`                                         | `ValidateDialog`             | ADMIN, ACCOUNTANT           |
+| «Перевірити» → «Валідувати» (M15) | ADMIN · `SENIOR_INCOME` · `PENDING`                                         | `ValidateDialog`             | ADMIN           |
 | «Виплатити»                       | SENIOR · own `SENIOR_INCOME` · `VALIDATED` · no payout request yet                     | payout initiation            | SENIOR                      |
 | «Оплатити»                        | SENIOR · `PAYOUT` · `PENDING_PAYMENT` · sender = self                                  | `PayoutDetailDialog`         | SENIOR                      |
-| «Підтвердити оплату»              | ADMIN/ACCOUNTANT · `PAYOUT` · `PENDING_PAYMENT`                                        | `ConfirmPayoutDialog`        | ADMIN, ACCOUNTANT           |
+| «Підтвердити оплату»              | ADMIN · `PAYOUT` · `PENDING_PAYMENT`                                        | `ConfirmPayoutDialog`        | ADMIN           |
 | «Виправити»                       | SENIOR · `SENIOR_INCOME` · `REJECTED`                                                  | `EditSeniorIncomeDialog`     | SENIOR                      |
 | «Розрахуватися» (salary)          | ADMIN · `SALARY` · `PENDING`                                                           | `PaySalaryDialog`            | ADMIN                       |
-| «Додати частину зарплати»         | ADMIN/ACCOUNTANT · `SALARY`                                                            | salary-part flow             | ACCOUNTANT (salary rows)    |
-| «Розрахуватися» (settlement)      | ADMIN/ACCOUNTANT · `SENIOR_PENDING_PAYOUT` / `DROP_PENDING_PAYOUT` · `PENDING_PAYMENT` | `SettleSeniorPayoutDialog`   | ADMIN, ACCOUNTANT           |
+| «Додати частину зарплати»         | ADMIN · `SALARY`                                                            | salary-part flow             | ADMIN (salary rows)    |
+| «Розрахуватися» (settlement)      | ADMIN · `SENIOR_PENDING_PAYOUT` / `DROP_PENDING_PAYOUT` · `PENDING_PAYMENT` | `SettleSeniorPayoutDialog`   | ADMIN           |
 | «Редагувати» (icon)               | ADMIN · not `PAYOUT`/`PAYOUT_ADMIN` · (`PENDING_PAYMENT` or no payout request)         | `AdminEditTransactionDialog` | ADMIN, when no other action |
 | «Видалити» (icon)                 | same predicate as «Редагувати»                                                         | `DeleteTransactionDialog`    | — (menu / swipe second)     |
 | «Відновити»                       | ADMIN · deleted row                                                                    | `RestoreTransactionDialog`   | ADMIN (deleted rows)        |
@@ -248,7 +248,7 @@ Row facts shown today (`TransactionRow`): type badge (`TYPE_COLORS`, `TYPE_LABEL
 receiver (`FromTo`, an `ArrowRight` between the parties), the amount (USD conversion first, the
 original amount on a second line for non-USD/USDT, §1.6 c), date (`formatTxOrCreated`), status
 badge, «Сплачено X · до сплати Y» for partially settled rows, senior share «Частка: N%» (ADMIN,
-ACCOUNTANT, own SENIOR) with its source, `salaryMonth`, rejection reason, «Видалено» marker with the
+own SENIOR) with its source, `salaryMonth`, rejection reason, «Видалено» marker with the
 deletion reason in its `title`, receipt clip.
 
 ### 1.3 Modals and dual mounts
@@ -282,8 +282,8 @@ to a capability of today (or is marked **new UI, no new data**).
 | Search                                     | search field (`q`)                                             | same                                       | toolbar search + `/`                                       |
 | Type select (19 types)                     | filter sheet → «Тип»                                           | filter side panel → «Тип» (`filters-768`)  | toolbar «Усі типи» listbox                                 |
 | Status select (7 statuses), `?status`      | filter sheet → «Статус», active chip                           | same as phone, in the side panel           | toolbar «Усі статуси» listbox                              |
-| Validate queue `?queue=validate` (OD-2)    | preset chip «Очікує валідації n» (ADMIN / ACCOUNTANT)          | same as phone                              | toolbar preset button after the search                     |
-| «Показати видалені» (ADMIN/ACCOUNTANT)     | filter sheet toggle, chip «З видаленими»                       | same                                       | toolbar switch                                             |
+| Validate queue `?queue=validate` (OD-2)    | preset chip «Очікує валідації n» (ADMIN)          | same as phone                              | toolbar preset button after the search                     |
+| «Показати видалені» (ADMIN)     | filter sheet toggle, chip «З видаленими»                       | same                                       | toolbar switch                                             |
 | Sort date / amount                         | chip «Дата» → «Сортування» picker                              | same                                       | sortable headers Дата / Сума                               |
 | `Pagination` (50)                          | incremental list footer (same 50-row batches)                  | same                                       | pager «1–50 з 132» (only from 51 rows, A-5)                |
 | Every row action (§1.2)                    | detail page actions + swipe primary (M10)                      | detail page / pane actions + swipe primary | inline primary (≥ 1440) or first «…» item; key `A`         |
@@ -344,8 +344,8 @@ cache); mutations `retry: 0`. The rates query `['exchange-rate', 'today']` has `
 | --------------------- | -------------------------------- | -------------------------------------------------------------------------------------------------------------- |
 | `salaryMonth`         | everyone on `SALARY` rows        | small line in the row party cell; detail «Період» (`formatMonthLabel`)                                         |
 | Rejection reason      | everyone on `REJECTED` rows      | row line `text-destructive`, truncated, full text in `title`; detail «Причина відмови»                         |
-| Deletion reason       | ADMIN, ACCOUNTANT (deleted rows) | **only** the `title` of `DeletedBadge`; not in the detail                                                      |
-| Share source          | ADMIN, ACCOUNTANT, own SENIOR    | `title` + small «· проєкт / команда / за замовчуванням» span                                                   |
+| Deletion reason       | ADMIN (deleted rows) | **only** the `title` of `DeletedBadge`; not in the detail                                                      |
+| Share source          | ADMIN, own SENIOR    | `title` + small «· проєкт / команда / за замовчуванням» span                                                   |
 | HR «Дата»             | HR                               | `formatTxOrCreated(txDate, createdAt)` — the business date, present on unpaid rows too                         |
 | JUNIOR `txHash`       | JUNIOR                           | column «Хеш транзакції», `slice(0,14)` + «…» + tooltip                                                         |
 | DROP payment `txHash` | DROP                             | payments list, truncated at 120 px + tooltip, or «—»                                                           |
@@ -356,10 +356,10 @@ Where each one lives in the redesign: §3.8.
 
 ## 2. Design direction
 
-- **Purpose:** find a transaction and act on it; the list is a work queue for ADMIN/ACCOUNTANT
+- **Purpose:** find a transaction and act on it; the list is a work queue for ADMIN
   (validate, confirm payments) and a ledger for everyone else.
-- **Audience:** repeat daily use; ACCOUNTANT lands from the deep link `?status=PENDING`, ADMIN and
-  ACCOUNTANT also from the stats drill-down `?month=YYYY-MM`.
+- **Audience:** repeat daily use; ADMIN lands from the deep link `?status=PENDING` and
+  from the stats drill-down `?month=YYYY-MM`.
 - **Tone:** dense, quiet, scannable. Amount is the loudest element of a row; status is quiet unless
   it needs work.
 - **Memorable detail:** the phone list reads like a bank statement — day sections, one line of
@@ -383,12 +383,12 @@ the layout; **pointer picks the density** (§3.7).
   in the list head, so a second entry would be a dead control (R1-15).
 - Search field «Пошук транзакцій» (16 px input). With text it has a clear button «Очистити пошук»
   (44 px coarse, 32 px fine; P6). Under it one **horizontally scrolling chip row** (P6):
-  - **no filter, ACCOUNTANT / ADMIN:** the preset chip «Очікує валідації n» first, then «Фільтри» and
+  - **no filter, ADMIN:** the preset chip «Очікує валідації n» first, then «Фільтри» and
     the sort control as 44 px icon buttons — the whole row fits at 320 (`main-320`). One tap sets
     `queue=validate` (A-10), which keeps only the rows the viewer can validate (the `validateQueue`
     types, `SENIOR_INCOME` and `DROP_INCOME` in `PENDING`); n counts the same rows (M22: 3 in the
     fixture; the pending salary is not in it, the `status=PENDING` filter shows 5). The preset is
-    drawn in every default ADMIN / ACCOUNTANT frame. **It hides** while a filter or `queue` is active
+    drawn in every default ADMIN frame. **It hides** while a filter or `queue` is active
     (the active chip takes its place), with no data (loading, error, cold offline: nothing to count),
     and for every other role;
   - **no filter, other roles:** «Фільтри» and the sort chip «↓ Дата» with labels;
@@ -466,7 +466,7 @@ Shell v2 §3 is followed as written (M7, P8):
     slot; the pane footer's primary shows the spinner and is `aria-disabled`, the other footer
     buttons stay enabled; closing the pane or selecting another row does not cancel the write.
   - **A deleted row in the pane:** the pane footer holds «Відновити» (ADMIN) as its only button;
-    for ACCOUNTANT the footer is absent and the body shows the deletion reason.
+    a role without restore sees no footer, and the body shows the deletion reason.
   - **HR, JUNIOR and DROP at ≥ 900:** one pane, never two (they have no row detail worth a pane):
     the list column is capped at 560 px, start-aligned after the rail, and a row opens a pushed page
     of the same width (`role-hr-1000`).
@@ -485,9 +485,9 @@ Shell v2 §3 is followed as written (M7, P8):
   header button; the strip's «Сплатити компанії» is the one CTA, R3-18).
 - Toolbar (one row, 32 px controls with a fine pointer, 44 px with a coarse one; it never wraps — the
   search is 220 px below 1280 and 300 px from 1280): search (`/` focuses, 14 px text, 16 px under a
-  coarse pointer), for ADMIN / ACCOUNTANT the preset button «Очікує валідації n» (M22, OD-2; it hides
+  coarse pointer), for ADMIN the preset button «Очікує валідації n» (M22, OD-2; it hides
   under the same rule as the phone chip, §3.1), «Усі типи», «Усі статуси» listboxes (an active one turns yellow with ✕), the month
-  chip when `month` is set, «Показати видалені» switch (ADMIN/ACCOUNTANT), «Скинути» when anything is
+  chip when `month` is set, «Показати видалені» switch (ADMIN), «Скинути» when anything is
   active, count at the right («132 транзакції», or «4 з 132» when filtered). Below 1280 the gap is 6 px
   (8 px from 1280), and while the preset shows the count is left out so the row fits; the pager «1–50 з 132» still carries the
   total. `render.mjs` refuses a toolbar that wraps or runs past its row (R3-09).
@@ -553,11 +553,11 @@ Shell v2 §3 is followed as written (M7, P8):
 Derived from `TransactionRow` and `FromTo` (§1.6 b), not from a mock. **Today no type, for no viewer,
 gets a sign or an arrow on the amount**, so every frame draws the amount unsigned, in the default
 colour. What does vary per type and viewer is the type word, the direction line and the row title.
-ADMIN and ACCOUNTANT see the company's side; SENIOR, HR, JUNIOR and DROP their own. Direction is
+ADMIN see the company's side; SENIOR, HR, JUNIOR and DROP their own. Direction is
 stated **once, as text** (P2): the direction line `payer → receiver` in every layout; the lead icon is
 a neutral type glyph with no arrow, for every role.
 
-| Type (`TYPE_LABEL_MESSAGES`)                                     | Direction line (`FromTo`)   | ADMIN / ACCOUNTANT: sign · title | Own viewer (who): sign · title · direction line             | Drawn in                               |
+| Type (`TYPE_LABEL_MESSAGES`)                                     | Direction line (`FromTo`)   | ADMIN: sign · title | Own viewer (who): sign · title · direction line             | Drawn in                               |
 | ---------------------------------------------------------------- | --------------------------- | -------------------------------- | ----------------------------------------------------------- | -------------------------------------- |
 | `EXPENSE` «Витрата»                                              | Рахунок компанії → vendor   | none · vendor                    | — (not shown to others)                                     | `main-*`                               |
 | `SENIOR_INCOME` «Дохід сеньйора»                                 | client → senior             | none · senior (the receiver)     | SENIOR: none · client · «client → Ви»                       | `main-*`, `role-senior-*`              |
@@ -566,7 +566,7 @@ a neutral type glyph with no arrow, for every role.
 | `SALARY` «Зарплата»                                              | Рахунок компанії → employee | none · employee                  | HR, JUNIOR: none · month; no line (own salary page)         | `main-*`, `role-hr-*`, `role-junior-*` |
 | `PAYOUT` «Виплата»                                               | senior → Рахунок компанії   | none · senior                    | SENIOR: none · «Рахунок компанії» · «Ви → Рахунок компанії» | `main-*`, `role-senior-*`              |
 | `ADMIN_TRANSFER` «Переказ»                                       | admin → Рахунок компанії    | none · admin                     | —                                                           | `main-*` (the transfer row)            |
-| `SENIOR_PENDING_PAYOUT` / `SENIOR_PAID`                          | Рахунок компанії → senior   | none · senior                    | SENIOR: none · «Рахунок компанії» · «Рахунок компанії → Ви» | `role-accountant-*`                    |
+| `SENIOR_PENDING_PAYOUT` / `SENIOR_PAID`                          | Рахунок компанії → senior   | none · senior                    | SENIOR: none · «Рахунок компанії» · «Рахунок компанії → Ви» | `role-senior-*`                    |
 | other types (`PAYOUT_ADMIN`, `DIVIDEND_*`, `COMPANY_DEPOSIT`, …) | per `FromTo`                | none · the non-company party     | —                                                           | rule only                              |
 
 Direction for a reader who cannot see colour comes from the direction line and the type word; the
@@ -640,9 +640,7 @@ pane keeps «Оберіть транзакцію» unless a row is selected — 
 | Row write unknown                         | `row-write-unknown-375` (same row; detail banner «Оновити» / «Зрозуміло»; money actions, «Редагувати» and «…» `aria-disabled`, M18); the list row marker «Результат невідомий» `row-write-unknown-list-375` | `row-write-unknown-1000` (pane banner, footer disabled)                                                         | `row-write-unknown-1440` (docked panel banner; inline action disabled)         |
 | Refreshing                                | `ptr-375`                                                                                                                                                                                                   | rule: PTR on the list pane (touch)                                                                              | rule: no PTR; refetch after a write or «Повторити»; header spinner only        |
 | Detail                                    | `detail-375`; `detail-rejected-375` (Частка, reason, Перевірив); `detail-partial-375` (Сплачено / До сплати)                                                                                                | push (640–899) / `main-1000` pane                                                                               | `detail-1024` (modal), `detail-1440` (docked)                                  |
-| Swipe                                     | `swipe-375` (ADMIN), `swipe-accountant-375`, `swipe-senior-375` («Видалити» label 5.35:1)                                                                                                                   | rule: same swipe per role on the list pane rows                                                                 | rule: no swipe; `row-menu-1024`, `row-menu-1440`, coarse `row-menu-touch-1180` |
-| ACCOUNTANT view                           | `role-accountant-375`                                                                                                                                                                                       | rule: as ADMIN tablet, ACCOUNTANT tabs                                                                          | `role-accountant-1440`                                                         |
-| ACCOUNTANT with deleted                   | rule: `deleted-375` without «Відновити» (restore is ADMIN only; the row has no swipe)                                                                                                                       | rule: same                                                                                                      | rule: `deleted-1440` without the inline «Відновити»                            |
+| Swipe                                     | `swipe-375` (ADMIN), `swipe-senior-375` («Видалити» label 5.35:1)                                                                                                                   | rule: same swipe per role on the list pane rows                                                                 | rule: no swipe; `row-menu-1024`, `row-menu-1440`, coarse `row-menu-touch-1180` |
 | SENIOR view                               | `role-senior-375`                                                                                                                                                                                           | rule: strip card across the 560 column above the search, full-width «Сплатити компанії» (§3.2)                  | `role-senior-1440`                                                             |
 | HR view                                   | `role-hr-375`                                                                                                                                                                                               | `role-hr-1000` (one pane, 560 cap, start-aligned; §3.2)                                                         | `role-hr-1440`                                                                 |
 | HR / JUNIOR loading                       | rule: skeleton salary rows (as today); no search, no chips                                                                                                                                                  | rule: same                                                                                                      | rule: skeleton table rows                                                      |
@@ -660,13 +658,10 @@ pane keeps «Оберіть транзакцію» unless a row is selected — 
 | Role       | Phone tab / entry                                         | Create entry                       | Filters                                                    | Specifics                                                                                                                                                                                                                                                                                        | Assets                                      |
 | ---------- | --------------------------------------------------------- | ---------------------------------- | ---------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------- |
 | ADMIN      | tab 1 of `['/finance','/users','/stats','/admin']`        | FAB / «Нова транзакція»            | all + deleted + `month`                                    | swipe primary per row (§6.2); all §1.2 actions; restore on deleted rows                                                                                                                                                                                                                          | `main-*`, `swipe-375`                       |
-| ACCOUNTANT | tab 1 of `['/finance','/stats','/','/projects']`          | FAB / «Нова транзакція»            | all + deleted + `month`; deep link sets «Очікує валідації» | swipe / inline «Валідувати» (`SENIOR_INCOME`), «Підтвердити оплату» (`PAYOUT`), «Додати частину зарплати» (`SALARY`); deleted rows read-only (no restore)                                                                                                                                        | `role-accountant-*`, `swipe-accountant-375` |
 | SENIOR     | tab 2 of `['/','/finance','/team','/projects']`           | FAB / «Нова транзакція»            | search, type, status, `month`                              | `CompanySharePayoutStrip` (phone: card above the list; desktop: above the toolbar) with **one CTA «Сплатити компанії»** (R3-18; no header button); per-row «Сплатити компанії» / «Оплатити» / «Виправити»; own income title = client; `VALIDATED` with no request shows its pill; no preset chip | `role-senior-*`, `swipe-senior-375`         |
 | HR         | no finance tab: pushed page from «Ще», back               | none                               | none (`month` ignored)                                     | salary list by month: title = month, meta «Зарплата · {Дата}», pill only when not paid; desktop table Місяць / Дата / Статус / Сума (today's labels)                                                                                                                                             | `role-hr-*`                                 |
 | JUNIOR     | tab 2 of `['/project','/finance','/legend','/documents']` | none                               | none (`month` ignored)                                     | as HR + project; desktop column «Хеш транзакції» with copy; phone shows the hash in the detail (OP-8); no search icon anywhere (R1-15)                                                                                                                                                           | `role-junior-*`                             |
 | DROP       | tab 2 of `['/','/finance','/documents','/team']`          | FAB / header «Зареєструвати дохід» | status + period (server, `['drop','incomes',filters]`)     | `DropBalanceCard` on top; «Мої доходи» (amount kind named per row); «Перекази на рахунок компанії» with `txHash`; full DROP state set (§4)                                                                                                                                                       | `role-drop-*`, `drop-*-375`                 |
-
-![role-accountant-375](assets/finance-list/role-accountant-375.png)
 
 **DROP balance card rule (P3; replaces the R1-11 / M17 row-sum rule for this card).** Every figure
 is a **server value** from `computeDropAggregate` (drop distribution util), returned by the drop
@@ -719,10 +714,10 @@ column total, so the two kinds are never added together.
 | `type`    | a `TYPE_LABEL_MESSAGES` key              | all               |                                                                                                     |
 | `status`  | a `STATUS_LABEL_MESSAGES` key            | all               | keeps today's deep link `?status=PENDING`                                                           |
 | `month`   | `YYYY-MM` (`/^\d{4}-(0[1-9]\|1[0-2])$/`) | all               | M1; match rule §1.6 a; ignored for HR, JUNIOR; DROP uses its own `period`; no picker, chip only     |
-| `deleted` | `1`                                      | off               | ignored for roles other than ADMIN / ACCOUNTANT                                                     |
+| `deleted` | `1`                                      | off               | ignored for roles other than ADMIN                                                     |
 | `sort`    | `date` \| `amount`                       | `date`            | `amount` orders by the displayed USD value (M6); while rates are missing it falls back to `date`    |
 | `dir`     | `desc` \| `asc`                          | `desc`            |                                                                                                     |
-| `queue`   | `validate`                               | off               | the preset (A-10, M22): the `validateQueue` predicate; ADMIN / ACCOUNTANT only, ignored for others  |
+| `queue`   | `validate`                               | off               | the preset (A-10, M22): the `validateQueue` predicate; ADMIN only, ignored for others  |
 | `page`    | integer ≥ 1                              | 1                 | desktop pager only; the phone ignores it; resets to 1 on any filter, search, sort or `month` change |
 
 `validateSearch` parses with Zod and **drops** an invalid value (never throws, never redirects).
@@ -766,8 +761,6 @@ only `q` narrows the list the button reads «Очистити пошук» and c
   - ADMIN: `PENDING` income → «Валідувати»; `PAYOUT` awaiting → «Підтвердити оплату»; `SALARY`
     pending → «Розрахуватися»; editable rows also «Змінити» + «Видалити»; deleted row → «Відновити»
     (`swipe-375`).
-  - ACCOUNTANT: «Валідувати», «Підтвердити оплату», «Розрахуватися» (settlement), «Додати частину
-    зарплати» (`swipe-accountant-375`); deleted rows do not swipe.
   - SENIOR: «Сплатити компанії» on a `VALIDATED` own income (R3-18: the one CTA name, the same as the
     strip), «Оплатити» on an own `PAYOUT` awaiting payment, «Виправити» on a rejected income
     (`swipe-senior-375`).
@@ -885,7 +878,7 @@ are the owner's (OD-1); the rest of the final wording: copy-reviewer (OP-13).
 | Показано {shown} з {total} (phone match line under the search, `data-match`; `shown` = all matches)                         | Showing {shown} of {total}                                                       | new (R3-07: counts matches; the 50-row window is internal)        |
 | Очистити пошук (clear button inside the search field)                                                                       | Clear search                                                                     | new                                                               |
 | Фільтри, активних: {count} (filter button name when filters are on)                                                         | Filters, {count} active                                                          | new (the badge alone is not a name)                               |
-| Очікує валідації + count badge (preset chip, ACCOUNTANT / ADMIN; name «Показати транзакції, які можна валідувати: {count}») | Awaiting validation + badge (name "Show transactions you can validate: {count}") | new (P14, M22; existing status label + the `validateQueue` count) |
+| Очікує валідації + count badge (preset chip, ADMIN; name «Показати транзакції, які можна валідувати: {count}») | Awaiting validation + badge (name "Show transactions you can validate: {count}") | new (P14, M22; existing status label + the `validateQueue` count) |
 | Можна валідувати ✕ (active preset chip; name «Прибрати фільтр: можна валідувати»)                                           | Can validate ✕ (name "Remove filter: can validate")                              | new (A-10)                                                        |
 | Місяць · {month} (filter-sheet row: existing label + value + remove button «Прибрати фільтр: {month}»)                      | Month · {month}                                                                  | existing label; remove name = «Прибрати фільтр: {filter}»         |
 | Більше транзакцій немає (end of the list)                                                                                   | No more transactions                                                             | new (P13)                                                         |
@@ -971,7 +964,7 @@ are the owner's (OD-1); the rest of the final wording: copy-reviewer (OP-13).
 | Очікує валідації / Оплачено / Очікує виплати / Відхилено / Заблоковано                | Awaiting validation / Paid / Awaiting payout / Rejected / Locked   | existing                                                               |
 | Валідовано (`VALIDATED`, every page)                                                  | Validated                                                          | rename — today «Підтверджено» on the main list (OD-1)                  |
 | Очікує оплати (salary in `PENDING`)                                                   | Awaiting payment                                                   | new — today «Очікує валідації» on salary rows (OD-1)                   |
-| Очікує підтвердження бухгалтером (готівка)                                            | Awaiting accountant confirmation (cash)                            | existing (`PENDING_CASH_CONFIRM`)                                      |
+| Очікує підтвердження адміном (готівка)                                            | Awaiting admin confirmation (cash)                            | existing (`PENDING_CASH_CONFIRM`)                                      |
 | Переказ (type word)                                                                   | Transfer                                                           | existing                                                               |
 
 **DROP (`DropFinancePage`, `DropBalanceCard`)**
@@ -1041,7 +1034,7 @@ payment, pay salary / settle, delete, restore (and the SENIOR pay / fix dialogs,
 
 | Write                           | Dialog                                                 | Keys invalidated                                                                                                                                         |
 | ------------------------------- | ------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Validate                        | `ValidateDialog`                                       | `['transactions']`, `['finance-summary']`, `['accountant','summary']`                                                                                    |
+| Validate                        | `ValidateDialog`                                       | `['transactions']`, `['finance-summary']`                                                                                    |
 | Delete / restore                | `DeleteTransactionDialog` / `RestoreTransactionDialog` | `['transactions']`, `['finance-summary']`                                                                                                                |
 | Pay salary                      | `PaySalaryDialog`                                      | `['transactions']`, `['finance-summary']`, + `['company-account']` when company-funded                                                                   |
 | Settle senior / drop settlement | `SettleSeniorPayoutDialog`                             | `['transactions']`, `['profile-transactions']`, `['pending-obligations']`, `['finance-summary']`, `['company-account']` (company-funded), `['invoices']` |
@@ -1203,6 +1196,10 @@ Task 1.2.
   bar and `aria-selected`. The 48 px row fits the two-line Учасник cell; `aria-current` fits a row
   that opens a detail rather than a selectable grid row. _Rec:_ adopt both in the foundation table as
   the "list that opens a detail" variant; copy-reviewer has nothing here.
+- **OP-29 MANAGER role (PR #1530) — finance variant after it merges (new, foundation v2 refresh).**
+  The owner's open PR #1530 adds a MANAGER role; it is not on `main`, so this spec draws no MANAGER
+  frame and states no MANAGER rule. _Rec:_ once #1530 merges, add the MANAGER row to §5, its frames to
+  §15 and its route access from `apps/web/app/lib/route-access.ts`. Does not block Task 1.2.
 
 ## 12. Components (mapping to our stack)
 
@@ -1315,12 +1312,9 @@ parity command in the PR body). Phone frames render at dpr 2, desktop at dpr 1.
 | `detail-375`                 | 375 × 812     | pushed detail with every field home                                                                         |
 | `detail-1440`                | 1440 × 900    | docked desktop side panel; compact table keeps the selected row                                             |
 | `swipe-375`                  | 375 × 812     | ADMIN swipe: «Валідувати» + «Змінити» + «Видалити»                                                          |
-| `swipe-accountant-375`       | 375 × 812     | ACCOUNTANT swipe primaries                                                                                  |
 | `swipe-senior-375`           | 375 × 812     | SENIOR swipe primaries                                                                                      |
 | `row-menu-1024`              | 1024 × 768    | «…» menu with the primary as first item + `A`                                                               |
 | `row-menu-1440`              | 1440 × 900    | «…» menu                                                                                                    |
-| `role-accountant-375`        | 375 × 812     | ACCOUNTANT queue                                                                                            |
-| `role-accountant-1440`       | 1440 × 900    | ACCOUNTANT queue                                                                                            |
 | `role-senior-375`            | 375 × 812     | SENIOR strip, own titles, `VALIDATED` pill                                                                  |
 | `role-senior-1440`           | 1440 × 900    | SENIOR desktop                                                                                              |
 | `role-hr-375`                | 375 × 812     | HR salaries, «Дата»                                                                                         |
@@ -1464,3 +1458,19 @@ Round 3 open points changed or added: OP-10 (updated), OP-22 (closed), OP-26 (cl
 OP-28 (new), and OP-16, OP-18 and OP-25 closed by the owner decisions of 2026-11-18 (OD-1…OD-3):
 salary `PENDING` reads «Очікує оплати» and `VALIDATED` reads «Валідовано» in every frame; the preset
 chip is the validate queue with no bulk select; `PENDING_CASH_CONFIRM` has no confirm action.
+
+## 19. Change log (foundation v2 refresh)
+
+- **ACCOUNTANT role removed.** The role was retired on `main` by #1519, #1521, #1526 and #1529
+  (merged 2026-11-28/29): `ROLES` is now `ADMIN | SENIOR | JUNIOR | HR | DROP`, and `/finance` admits
+  exactly those five (`route-access.ts`). Every ACCOUNTANT variant, fixture and string left this spec
+  and its generator: the frames `role-accountant-375`, `role-accountant-1440` and
+  `swipe-accountant-375` are deleted, the «ADMIN / ACCOUNTANT» gates read «ADMIN» (the validate
+  preset, «Показати видалені», `deleted`, `queue`, the settlement and salary-part actions, which
+  `TransactionRow` gates on `isAdmin`), the `?status=PENDING` deep link is ADMIN's, the
+  `PENDING_CASH_CONFIRM` pill reads «Очікує підтвердження адміном (готівка)» / "Awaiting admin
+  confirmation (cash)" as `constants.ts` does on `main`, and the validate invalidation no longer
+  lists `['accountant','summary']`. The council ledgers (§16–§18) keep their ACCOUNTANT wording as
+  history.
+- **MANAGER not drawn.** It arrives with the open PR #1530; OP-29 holds it.
+

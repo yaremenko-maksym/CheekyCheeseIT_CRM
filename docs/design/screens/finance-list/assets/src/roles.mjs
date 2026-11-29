@@ -164,35 +164,8 @@ export const rowMenuD = (w, h, { coarse = false } = {}) => {
   })
 }
 
-// ---------- ACCOUNTANT: the `?status=PENDING` deep link lands on the validation queue ----------
-// The same PENDING rows the ADMIN list holds (one fixture, P3). ACCOUNTANT cannot settle a salary
-// (`canPaySalary` is ADMIN only) but can add a salary part (`canAddSalaryPart`): that label is longer
-// than the inline cap, so on desktop it lives in «…» (P11).
-export const PEND = PAGE.filter((r) => r.st === 'PENDING').map((r) =>
-  r.type === 'SALARY' ? { ...r, act: 'Додати частину зарплати' } : r,
-)
-const accHead = () => searchAndFilters({ active: ['Статус: Очікує валідації'], match: PEND.length })
-const accM = (w, h) => screen(w, h, 'ACCOUNTANT', `${accHead()}${dayList(PEND)}`)
-const accD = (w, h) =>
-  desktopFrame({
-    w,
-    h,
-    role: 'ACCOUNTANT',
-    body: `${toolbar({ w, status: 'Очікує валідації', deleted: false, count: `${PEND.length} з 132` })}${table(PEND, { w, sel: 0 })}`,
-  })
-const swipeAccM = (w, h) =>
-  screen(
-    w,
-    h,
-    'ACCOUNTANT',
-    swipeList(
-      accHead(),
-      PEND.slice(0, 1),
-      0,
-      [['Валідувати', 'check', 'primary']],
-      dayList(PEND.slice(1)),
-    ),
-  )
+// ---------- The `?status=PENDING` rows: the one PENDING fixture (P3), checked by `round1.mjs` ----------
+export const PEND = PAGE.filter((r) => r.st === 'PENDING')
 
 // ---------- SENIOR: own projects; titles never show the viewer's own name (OP-12) ----------
 // M20: the SENIOR rows are the ADMIN page's rows the senior is party to, with the same status; only
@@ -543,11 +516,9 @@ export function roleFrames() {
     M('ptr-375', 375, 812, ptrM(375, 812)),
     M('detail-375', 375, 812, detailM(375, 812)),
     M('swipe-375', 375, 812, swipeM(375, 812)),
-    M('swipe-accountant-375', 375, 812, swipeAccM(375, 812)),
     M('swipe-senior-375', 375, 812, swipeSenM(375, 812)),
     D('row-menu-1024', 1024, 768, rowMenuD(1024, 768)),
     D('row-menu-1440', 1440, 900, rowMenuD(1440, 900)),
-    ...pair('role-accountant', accM, accD),
     ...pair('role-senior', senM, senD),
     ...pair('role-hr', hrM, hrD),
     M('role-hr-1000', 1000, 760, hrT(1000, 760)),

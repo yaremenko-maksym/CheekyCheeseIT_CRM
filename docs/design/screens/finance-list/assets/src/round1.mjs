@@ -100,7 +100,7 @@ export function assertFixtures() {
     // P12: no action today's code does not have. Cash confirm has none.
     if (r.st === 'PENDING_CASH_CONFIRM') check(!r.act, `cash-confirm row has «${r.act}»`)
   }
-  // One fixture: the status filter `?status=PENDING` (the ACCOUNTANT deep link and the filtered list)
+  // One fixture: the status filter `?status=PENDING` (the filtered list)
   // holds every PENDING row, salaries included.
   check(PEND.length === PENDING_N && PENDING_ROWS.length === PENDING_N, `pending ${PENDING_N}`)
   // M22 / R3-08: the preset chip counts only the rows the viewer can validate (`validateQueue`).
@@ -429,7 +429,7 @@ const rejected = {
     ['Частка компанії', `${REJ.share} · за проєктом · ${fmt(usdOf(REJ.a) * 0.2)}`],
     ['Причина відмови', REJ.reason],
     // M23: neutral for either outcome; the row was rejected, not validated.
-    ['Хто перевірив', 'Бухгалтер Демо'],
+    ['Хто перевірив', 'Адмін Демо'],
   ],
 }
 export const PART = { paid: 1000 }

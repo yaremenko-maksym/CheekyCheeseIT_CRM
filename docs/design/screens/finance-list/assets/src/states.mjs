@@ -313,7 +313,7 @@ const draftsD = (w, h) =>
     )
     .replace('C</span></span></header>', `C</span>${DOT}</span></header>`)
 
-// ---------- Show deleted (ADMIN / ACCOUNTANT only): the «Видалено» pill takes the status slot ----------
+// ---------- Show deleted (ADMIN only): the «Видалено» pill takes the status slot ----------
 // Two deleted rows join the same first page (P7: the page still draws 50 rows; total 132 + 2 = 134).
 // They are their own transactions, so no row changes status between frames (P3 "one fixture").
 const DEL = (r, a) => ({
