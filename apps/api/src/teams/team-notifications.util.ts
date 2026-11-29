@@ -27,7 +27,9 @@ export function buildTeamMemberAddedNotifications(input: {
   const actorId = input.currentUser.impersonatorId ?? input.currentUser.id
   const out: CreateNotificationInput[] = []
 
-  if (input.addedUserId !== actorId) {
+  // CR3-M-1: an added MANAGER is refused the team screen (`findOne` 403, `findAll` omits it), so the
+  // bell must not name or link that team for him. His teammates are still told: the roster lists him.
+  if (input.addedUserId !== actorId && TEAMMATE_ROLES.has(input.addedUserRole)) {
     out.push({
       userId: input.addedUserId,
       type: 'TEAM_MEMBER_ADDED',
