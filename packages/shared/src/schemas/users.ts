@@ -6,7 +6,7 @@ import { pendingSeniorShareSchema } from './pending-share'
 import { localeSchema } from '../i18n/locales'
 import { seniorRolesSchema, technicalRoleSchema } from './technical-roles'
 
-export const roleSchema = z.enum(['ADMIN', 'SENIOR', 'JUNIOR', 'HR', 'DROP'])
+export const roleSchema = z.enum(['ADMIN', 'SENIOR', 'JUNIOR', 'HR', 'DROP', 'MANAGER'])
 
 /**
  * Roles eligible to receive a SALARY transaction.

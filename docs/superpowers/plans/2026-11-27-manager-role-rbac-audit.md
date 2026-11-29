@@ -1,8 +1,8 @@
 # MANAGER role — RBAC audit checklist (design §5)
 
 Tracked checklist for `docs/superpowers/plans/2026-11-27-manager-role-plan.md`. Generated on 2026-11-27 from
-`origin/main` at `17e233a6d` by the script in the appendix; **regenerate at the start of PR 2** (after the ACCOUNTANT
-removal, PR 1b–1d, rows move or disappear) and carry the ticks over by file + symbol.
+`origin/main` at `17e233a6d` by the script in the appendix; **regenerated at the start of PR 2** on `593afb0f4`
+(after the ACCOUNTANT removal, PR 1b–1d); ticks carried over by file + symbol.
 
 ## How to read a row
 
@@ -30,9 +30,9 @@ removal, PR 1b–1d, rows move or disappear) and carry the ticks over by file + 
 
 ## Counts and reconciliation
 
-- Entries (file + symbol): 646 in 233 files.
-- Raw occurrences: admin-cmp 256, roles 139, no-roles 117, role-branch 448, db-role 38.
-- Proposed classes: ADMIN only 133, ADMIN only (default-deny) 9, ADMIN or MANAGER-in-scope 499, MANAGER-specific 5.
+- Entries (file + symbol): 638 in 230 files.
+- Raw occurrences: admin-cmp 251, roles 139, no-roles 116, role-branch 404, db-role 37.
+- Proposed classes: ADMIN only 131, ADMIN only (default-deny) 8, ADMIN or MANAGER-in-scope 494, MANAGER-specific 5.
 
 Reconciled against a raw `grep` over the same roots (non-test files):
 
@@ -191,7 +191,7 @@ Reconciled against a raw `grep` over the same roots (non-test files):
 
 #### `apps/api/src/finance/admin-income.service.ts`
 
-- [ ] `currentUser` — admin-cmp; role-branch — **ADMIN or MANAGER-in-scope**
+- [ ] `currentUser` — admin-cmp — **ADMIN or MANAGER-in-scope**
 - [ ] `eq` — admin-cmp — **ADMIN or MANAGER-in-scope**
 
 #### `apps/api/src/finance/balance.controller.ts`
@@ -205,15 +205,15 @@ Reconciled against a raw `grep` over the same roots (non-test files):
 
 - [ ] `add` — admin-cmp; role-branch — **ADMIN only**
 - [ ] `assertCanListPendingObligations` — admin-cmp — **ADMIN only**
-- [ ] `assertCanReadAdminBalance` — admin-cmp; role-branch — **ADMIN only**
+- [ ] `assertCanReadAdminBalance` — admin-cmp — **ADMIN only**
 - [ ] `assertCanReadSeniorBalance` — admin-cmp; role-branch — **ADMIN only**
 - [ ] `assertCanReadTotalEarned` — admin-cmp — **MANAGER-specific**
 
 #### `apps/api/src/finance/company-account.controller.ts`
 
 - [ ] `createDividend` — @Roles('ADMIN') — **ADMIN only**
-- [ ] `getAccount` — @Roles('ADMIN', 'ACCOUNTANT') — **ADMIN only**
-- [ ] `getDepositStatus` — @Roles('SENIOR', 'DROP', 'ADMIN', 'ACCOUNTANT') — **ADMIN only**
+- [ ] `getAccount` — @Roles('ADMIN') — **ADMIN only**
+- [ ] `getDepositStatus` — @Roles('SENIOR', 'DROP', 'ADMIN') — **ADMIN only**
 - [ ] `submitDeposit` — @Roles('SENIOR', 'DROP') — **ADMIN only**
 - [ ] `updateRequisites` — @Roles('ADMIN') — **ADMIN only**
 - [ ] `updateWallet` — @Roles('ADMIN') — **ADMIN only**
@@ -278,9 +278,9 @@ Reconciled against a raw `grep` over the same roots (non-test files):
 
 #### `apps/api/src/finance/pending-settlement.controller.ts`
 
-- [ ] `listCompany` — @Roles('ADMIN', 'ACCOUNTANT') — **ADMIN or MANAGER-in-scope**
-- [ ] `listSenior` — @Roles('ADMIN', 'ACCOUNTANT', 'SENIOR') — **ADMIN or MANAGER-in-scope**
-- [ ] `settleCompanyBySourceTransaction` — @Roles('ADMIN', 'ACCOUNTANT') — **ADMIN or MANAGER-in-scope**
+- [ ] `listCompany` — @Roles('ADMIN') — **ADMIN or MANAGER-in-scope**
+- [ ] `listSenior` — @Roles('ADMIN', 'SENIOR') — **ADMIN or MANAGER-in-scope**
+- [ ] `settleCompanyBySourceTransaction` — @Roles('ADMIN') — **ADMIN or MANAGER-in-scope**
 
 #### `apps/api/src/finance/pending-settlement.service.ts`
 
@@ -291,8 +291,8 @@ Reconciled against a raw `grep` over the same roots (non-test files):
 
 #### `apps/api/src/finance/project-finance-settings.service.ts`
 
-- [ ] `currentUser` — admin-cmp; role-branch — **ADMIN or MANAGER-in-scope**
-- [ ] `getProjectFinanceSettings` — admin-cmp; role-branch — **ADMIN or MANAGER-in-scope**
+- [ ] `currentUser` — admin-cmp — **ADMIN or MANAGER-in-scope**
+- [ ] `getProjectFinanceSettings` — admin-cmp — **ADMIN or MANAGER-in-scope**
 
 #### `apps/api/src/finance/salary-payment.service.ts`
 
@@ -314,8 +314,7 @@ Reconciled against a raw `grep` over the same roots (non-test files):
 #### `apps/api/src/finance/summary.service.ts`
 
 - [ ] `allTxs` — db-role — **ADMIN only**
-- [ ] `balance` — db-role — **ADMIN only**
-- [ ] `getAccountantSummary` — admin-cmp — **ADMIN only**
+- [ ] `dropBalances` — db-role — **ADMIN only**
 - [ ] `getSeniorSummary` — admin-cmp — **ADMIN only**
 - [ ] `getSummary` — admin-cmp — **MANAGER-specific**
 
@@ -350,32 +349,31 @@ Reconciled against a raw `grep` over the same roots (non-test files):
 - [ ] `adminEdit` — @Roles('ADMIN') — **ADMIN only**
 - [ ] `attachReceipt` — no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope**
 - [ ] `backfillSalaryMonth` — @Roles('ADMIN') — **ADMIN only**
-- [ ] `confirmPayout` — @Roles('ADMIN', 'ACCOUNTANT') — **ADMIN or MANAGER-in-scope**
+- [ ] `confirmPayout` — @Roles('ADMIN') — **ADMIN or MANAGER-in-scope**
 - [ ] `create` — @Roles('SENIOR', 'DROP') — **ADMIN or MANAGER-in-scope**
-- [ ] `createAdminIncome` — @Roles('ADMIN', 'ACCOUNTANT') — **ADMIN or MANAGER-in-scope**
-- [ ] `createAdminTransfer` — @Roles('ADMIN', 'ACCOUNTANT') — **ADMIN or MANAGER-in-scope**
+- [ ] `createAdminIncome` — @Roles('ADMIN') — **ADMIN or MANAGER-in-scope**
+- [ ] `createAdminTransfer` — @Roles('ADMIN') — **ADMIN or MANAGER-in-scope**
 - [ ] `createDropIncome` — @Roles('DROP') — **ADMIN or MANAGER-in-scope**
-- [ ] `createExpense` — @Roles('ADMIN', 'ACCOUNTANT') — **ADMIN or MANAGER-in-scope**
-- [ ] `createSalary` — @Roles('ADMIN', 'ACCOUNTANT') — **ADMIN or MANAGER-in-scope**
+- [ ] `createExpense` — @Roles('ADMIN') — **ADMIN or MANAGER-in-scope**
+- [ ] `createSalary` — @Roles('ADMIN') — **ADMIN or MANAGER-in-scope**
 - [ ] `createSeniorIncome` — @Roles('SENIOR') — **ADMIN or MANAGER-in-scope**
 - [ ] `declareUsdtProjectIncome` — @Roles('ADMIN') — **ADMIN or MANAGER-in-scope**
 - [ ] `findAll` — no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope**
-- [ ] `findOne` — @Roles('ADMIN', 'ACCOUNTANT', 'SENIOR', 'DROP'); no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope**
+- [ ] `findOne` — @Roles('ADMIN', 'SENIOR', 'DROP'); no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope**
 - [ ] `get` — no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope**
-- [ ] `getAccountantSummary` — no-roles (guard no-op: service must check) — **ADMIN only**
 - [ ] `getAuditLog` — @Roles('ADMIN') — **ADMIN only**
 - [ ] `getDropSelfIncomes` — no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope**
 - [ ] `getDropSelfPayments` — no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope**
 - [ ] `getDropSelfSummary` — no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope**
 - [ ] `getEditCascadePreview` — @Roles('ADMIN') — **ADMIN only**
 - [ ] `getExchangeRate` — no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope**
-- [ ] `getIncomeCompliance` — @Roles('ADMIN', 'ACCOUNTANT') — **ADMIN only**
-- [ ] `getSalaryMonthGap` — @Roles('ADMIN', 'ACCOUNTANT') — **ADMIN only**
-- [ ] `getSalaryParts` — @Roles('ADMIN', 'ACCOUNTANT') — **ADMIN only**
+- [ ] `getIncomeCompliance` — @Roles('ADMIN') — **ADMIN only**
+- [ ] `getSalaryMonthGap` — @Roles('ADMIN') — **ADMIN only**
+- [ ] `getSalaryParts` — @Roles('ADMIN') — **ADMIN only**
 - [ ] `getSeniorSummary` — @Roles('SENIOR', 'ADMIN') — **ADMIN only**
-- [ ] `getSummary` — @Roles('ADMIN', 'ACCOUNTANT') — **MANAGER-specific**
-- [ ] `inspectOnChainHash` — @Roles('ADMIN', 'ACCOUNTANT') — **ADMIN only**
-- [ ] `manualConfirm` — @Roles('ADMIN', 'ACCOUNTANT') — **ADMIN only**
+- [ ] `getSummary` — @Roles('ADMIN') — **MANAGER-specific**
+- [ ] `inspectOnChainHash` — @Roles('ADMIN') — **ADMIN only**
+- [ ] `manualConfirm` — @Roles('ADMIN') — **ADMIN only**
 - [ ] `pay` — @Roles('SENIOR', 'DROP') — **ADMIN or MANAGER-in-scope**
 - [ ] `paySalary` — @Roles('ADMIN') — **ADMIN or MANAGER-in-scope**
 - [ ] `releaseOnChainHash` — @Roles('ADMIN') — **ADMIN only**
@@ -383,11 +381,11 @@ Reconciled against a raw `grep` over the same roots (non-test files):
 - [ ] `updateDropIncome` — @Roles('DROP') — **ADMIN or MANAGER-in-scope**
 - [ ] `updateSeniorIncome` — no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope**
 - [ ] `upsert` — no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope**
-- [ ] `validate` — @Roles('ADMIN', 'ACCOUNTANT') — **ADMIN only**
+- [ ] `validate` — @Roles('ADMIN') — **ADMIN only**
 
 #### `apps/api/src/finance/transactions.service.ts`
 
-- [ ] `allTxs` — role-branch — **ADMIN or MANAGER-in-scope**
+- [ ] `allTxs` — admin-cmp; role-branch — **ADMIN or MANAGER-in-scope**
 - [ ] `currentUser` — admin-cmp — **ADMIN or MANAGER-in-scope**
 
 #### `apps/api/src/integrations/meeting-recorder/interview-recordings.controller.ts`
@@ -662,7 +660,6 @@ Reconciled against a raw `grep` over the same roots (non-test files):
 
 #### `apps/api/src/projects/project-team.util.ts`
 
-- [ ] `accountants` — role-branch — **ADMIN or MANAGER-in-scope**
 - [ ] `drop` — role-branch — **ADMIN or MANAGER-in-scope**
 - [ ] `hrs` — role-branch — **ADMIN or MANAGER-in-scope**
 - [ ] `teamRows` — admin-cmp — **ADMIN or MANAGER-in-scope**
@@ -701,8 +698,7 @@ Reconciled against a raw `grep` over the same roots (non-test files):
 - [ ] `assertFinanceFieldsAllowed` — admin-cmp — **ADMIN or MANAGER-in-scope**
 - [ ] `eq` — db-role — **ADMIN or MANAGER-in-scope**
 - [ ] `findAll` — admin-cmp; role-branch — **ADMIN or MANAGER-in-scope**
-- [ ] `isNull` — role-branch — **ADMIN or MANAGER-in-scope**
-- [ ] `project` — role-branch — **ADMIN or MANAGER-in-scope**
+- [ ] `isNull` — admin-cmp; role-branch — **ADMIN or MANAGER-in-scope**
 
 #### `apps/api/src/resumes/resume-access.ts`
 
@@ -750,7 +746,6 @@ Reconciled against a raw `grep` over the same roots (non-test files):
 - [ ] `and` — db-role; role-branch — **ADMIN or MANAGER-in-scope**
 - [ ] `archiveTeam` — admin-cmp; role-branch — **ADMIN or MANAGER-in-scope**
 - [ ] `currentUser` — admin-cmp — **ADMIN or MANAGER-in-scope**
-- [ ] `eq` — db-role; role-branch — **ADMIN or MANAGER-in-scope**
 
 #### `apps/api/src/teams/team-mapping.util.ts`
 
@@ -784,6 +779,7 @@ Reconciled against a raw `grep` over the same roots (non-test files):
 #### `apps/api/src/teams/teams.service.ts`
 
 - [ ] `and` — db-role — **ADMIN or MANAGER-in-scope**
+- [ ] `create` — admin-cmp — **ADMIN or MANAGER-in-scope**
 - [ ] `currentUser` — admin-cmp; role-branch — **ADMIN or MANAGER-in-scope**
 - [ ] `findAll` — admin-cmp; role-branch — **ADMIN or MANAGER-in-scope**
 
@@ -879,7 +875,7 @@ Reconciled against a raw `grep` over the same roots (non-test files):
 
 #### `apps/api/src/users/user-profile.service.ts`
 
-- [ ] `data` — admin-cmp; role-branch — **ADMIN or MANAGER-in-scope**
+- [ ] `data` — admin-cmp — **ADMIN or MANAGER-in-scope**
 
 #### `apps/api/src/users/user-update.util.ts`
 
@@ -892,7 +888,7 @@ Reconciled against a raw `grep` over the same roots (non-test files):
 
 #### `apps/api/src/users/users-access.service.ts`
 
-- [ ] `(module scope)` — admin-cmp; role-branch — **ADMIN or MANAGER-in-scope**
+- [ ] `(module scope)` — role-branch — **ADMIN or MANAGER-in-scope**
 - [ ] `fields` — admin-cmp; role-branch — **ADMIN or MANAGER-in-scope**
 - [ ] `getViewPermissions` — admin-cmp; role-branch — **ADMIN or MANAGER-in-scope**
 - [ ] `isHrInTargetTeam` — role-branch — **ADMIN or MANAGER-in-scope**
@@ -916,13 +912,13 @@ Reconciled against a raw `grep` over the same roots (non-test files):
 - [ ] `createDrop` — @Roles('ADMIN') — **ADMIN or MANAGER-in-scope**
 - [ ] `createSeniorAsHr` — role-branch — **ADMIN only**
 - [ ] `createUser` — @Roles('ADMIN', 'HR'); admin-cmp; role-branch — **ADMIN or MANAGER-in-scope**
-- [ ] `findAll` — admin-cmp; no-roles (guard no-op: service must check); role-branch — **ADMIN or MANAGER-in-scope**
+- [ ] `findAll` — admin-cmp; no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope**
 - [ ] `getAuditLog` — @Roles('ADMIN') — **ADMIN only**
 - [ ] `getMe` — no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope**
 - [ ] `getProfile` — no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope**
 - [ ] `getSalaryMeta` — no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope**
 - [ ] `getUserTeam` — no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope**
-- [ ] `getUserTransactions` — @Roles('ADMIN', 'ACCOUNTANT'); admin-cmp — **ADMIN or MANAGER-in-scope**
+- [ ] `getUserTransactions` — @Roles('ADMIN'); admin-cmp — **ADMIN or MANAGER-in-scope**
 - [ ] `rejectSeniorShareChange` — no-roles (guard no-op: service must check) — **ADMIN only**
 - [ ] `rejoinTeam` — no-roles (guard no-op: service must check); role-branch — **ADMIN only**
 - [ ] `resendPersonalEmailInvite` — @Roles('ADMIN') — **ADMIN only**
@@ -1016,10 +1012,6 @@ Reconciled against a raw `grep` over the same roots (non-test files):
 
 - [ ] `ProjectRow` — role-branch — **ADMIN or MANAGER-in-scope**
 - [ ] `title` — admin-cmp — **ADMIN or MANAGER-in-scope**
-
-#### `apps/web/app/components/ui/role-select.tsx`
-
-- [ ] `ALL_ROLES` — role-branch — **ADMIN or MANAGER-in-scope**
 
 #### `apps/web/app/components/ui/share-slider.tsx`
 
@@ -1341,10 +1333,6 @@ Reconciled against a raw `grep` over the same roots (non-test files):
 
 - [ ] `TeamNotFound` — role-branch — **ADMIN or MANAGER-in-scope**
 
-#### `apps/web/app/routes/_authenticated/team/team-list/components/HrCreateSeniorDialog.tsx`
-
-- [ ] `onClose` — role-branch — **ADMIN or MANAGER-in-scope**
-
 #### `apps/web/app/routes/_authenticated/users/index.tsx`
 
 - [ ] `useRoleGuard` — admin-cmp; role-branch — **ADMIN or MANAGER-in-scope**
@@ -1356,10 +1344,6 @@ Reconciled against a raw `grep` over the same roots (non-test files):
 #### `apps/web/app/routes/_authenticated/vacancies/index.tsx`
 
 - [ ] `VacanciesListPage` — role-branch — **ADMIN or MANAGER-in-scope**
-
-#### `packages/shared/src/schemas/auth.ts`
-
-- [ ] `(module scope)` — role-branch — **ADMIN only (default-deny)**
 
 #### `packages/shared/src/schemas/contracts.ts`
 
@@ -1376,7 +1360,6 @@ Reconciled against a raw `grep` over the same roots (non-test files):
 #### `packages/shared/src/schemas/projects.ts`
 
 - [ ] `(module scope)` — role-branch — **ADMIN or MANAGER-in-scope**
-- [ ] `IT_DOMAINS` — role-branch — **ADMIN or MANAGER-in-scope**
 
 #### `packages/shared/src/schemas/teams.ts`
 
