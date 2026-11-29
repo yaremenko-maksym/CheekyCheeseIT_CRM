@@ -15,7 +15,8 @@ export function isHrOfTeam(team: TeamWithMembers, userId: string) {
   return team.members.some((m) => m.userId === userId && m.user?.role === 'HR' && m.leftAt === null)
 }
 
-const MEMBER_ROLES: ReadonlySet<string> = new Set<Role>(['SENIOR', 'JUNIOR', 'HR', 'DROP'])
+/** Roles a team membership row grants team access to. A MANAGER member row grants nothing (default deny). */
+export const MEMBER_ROLES: ReadonlySet<string> = new Set<Role>(['SENIOR', 'JUNIOR', 'HR', 'DROP'])
 
 export function assertAccess(
   team: TeamWithMembers,

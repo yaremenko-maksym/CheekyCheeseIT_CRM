@@ -5,7 +5,13 @@ import { describe, expect, it, vi } from 'vitest'
 import type { Role, SessionUser } from '@crm/shared'
 import { teamMembers } from '../database/schema'
 import { markSeniorDirty } from '../job-sourcing/dirty-producers'
-import { addTeamMember, removeTeamMember, type TeamMembershipDeps } from './team-membership.util'
+import { MEMBER_ROLES } from './team-access.util'
+import {
+  MEMBER_TARGET_ROLES,
+  addTeamMember,
+  removeTeamMember,
+  type TeamMembershipDeps,
+} from './team-membership.util'
 // r5 4.6 S5: the roster dirty producers are proven in job-sourcing; here they are inert.
 vi.mock('../job-sourcing/dirty-producers')
 
@@ -150,16 +156,16 @@ describe('addTeamMember', () => {
   })
 
   // manager-role plan PR 2 (review round 1, SPEC-H-2 / SR-L-2): the target role is an allow-list.
-  // A team's manager is `teams.managerId`, never a `team_members` row; a MANAGER member would be
-  // listed with his contacts to the team's HR. `Record<Role, …>` makes a new role fail typecheck
-  // until its row is written.
+  // Review round 2 (SPEC-H-5, owner decision 2026-11-29): ADMIN may add a MANAGER as a member; the
+  // row grants him no team access (`assertAccess` / `findAll` deny him). `Record<Role, …>` makes a
+  // new role fail typecheck until its row is written.
   const ADD_BY_ADMIN: Record<Role, string> = {
     SENIOR: 'ADDED',
     JUNIOR: 'ADDED',
     HR: 'ADDED',
     DROP: 'ADDED',
     ADMIN: 'TEAM_ADMIN_CANNOT_BE_MEMBER',
-    MANAGER: 'TEAM_ROLE_CANNOT_BE_MEMBER',
+    MANAGER: 'ADDED',
   }
   async function addAs(role: string): Promise<string> {
     const m = makeDeps({ team: team([]), user: { id: 'u1', role, displayName: 'U' } })
@@ -174,6 +180,11 @@ describe('addTeamMember', () => {
   }
   it.each(Object.entries(ADD_BY_ADMIN))('ADMIN adds a %s target: %s', async (role, want) => {
     expect(await addAs(role)).toBe(want)
+  })
+  // CR2-M-1: the target set is the access set plus MANAGER, exactly; one cannot drift alone.
+  it('member targets = roles membership grants access to, plus MANAGER', () => {
+    expect([...MEMBER_TARGET_ROLES].sort()).toEqual([...MEMBER_ROLES, 'MANAGER'].sort())
+    expect(MEMBER_ROLES.has('MANAGER')).toBe(false)
   })
   it('a target role no branch names is refused before any write', async () => {
     expect(await addAs('ACCOUNTANT')).toBe('TEAM_ROLE_CANNOT_BE_MEMBER')

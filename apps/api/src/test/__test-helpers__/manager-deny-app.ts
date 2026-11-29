@@ -4,6 +4,7 @@ import { FastifyAdapter, type NestFastifyApplication } from '@nestjs/platform-fa
 import cookie from '@fastify/cookie'
 import multipart from '@fastify/multipart'
 import { Pool } from 'pg'
+import type { Role } from '@crm/shared'
 import { assertNotLiveDb } from '../assert-not-live-db'
 import { ensureCompiledApi, requireCompiled, requireFromApi } from './compiled-api'
 
@@ -28,7 +29,8 @@ import { ensureCompiledApi, requireCompiled, requireFromApi } from './compiled-a
 export interface Session {
   id: string
   email: string
-  role: 'MANAGER' | 'ADMIN'
+  /** Any role: specs build extra sessions (an HR teammate) beside the seeded MANAGER and ADMIN. */
+  role: Role
 }
 
 export interface HttpResult {
@@ -177,12 +179,16 @@ export function deniedReason(res: HttpResult): string | null {
   return null
 }
 
-/** The ADMIN control reached the handler: not refused by any gate. */
-export function reachedReason(res: HttpResult): string | null {
-  if (res.status === 401 || res.status === 403)
-    return `ADMIN refused with ${res.status}: ${JSON.stringify(res.body)}`
-  if (res.status >= 500) return `ADMIN got ${res.status}: ${JSON.stringify(res.body)}`
-  return null
+/**
+ * The ADMIN control reached the handler AND the row exists: a 2xx, or exactly `expected` when the
+ * route answers ADMIN with another code on purpose. Accepting any status but 401 / 403 / 5xx proved
+ * nothing: an ADMIN 404 or 400 does not show that the row the MANAGER was refused is there.
+ */
+export function reachedReason(res: HttpResult, expected?: number): string | null {
+  const ok =
+    expected === undefined ? res.status >= 200 && res.status < 300 : res.status === expected
+  if (ok) return null
+  return `ADMIN control expected ${expected ?? '2xx'}, got ${res.status}: ${JSON.stringify(res.body)}`
 }
 
 interface ModuleLike {
@@ -245,6 +251,8 @@ export interface SweepOptions {
    * SAME request (method, url, body), does not get the same 404 and is not refused by a gate.
    */
   hidingCodes?: readonly string[]
+  /** `Controller.handler` -> the status its ADMIN replay must get when it is not a 2xx. */
+  adminExpect?: Readonly<Record<string, number>>
   /**
    * Called once after every MANAGER call and before any ADMIN replay: the spec asserts here that
    * the MANAGER changed nothing (the replays may write, so a later check would prove nothing).
@@ -269,6 +277,7 @@ export async function sweepManagerDeny(
     bodies = {},
     params = {},
     hidingCodes = [],
+    adminExpect = {},
     afterManager,
     reseed,
   }: SweepOptions = {},
@@ -307,11 +316,15 @@ export async function sweepManagerDeny(
       const why =
         res.status === 404 && errorCode(res.body) === h.code
           ? `ADMIN got the same 404 ${h.code}: the row is missing, not hidden`
-          : reachedReason(res)
+          : reachedReason(res, adminExpect[h.key])
       if (why) failures.push(`${h.key} ${h.method} ${h.url} (ADMIN control): ${why}`)
     }
     await reseed()
   }
-  const unknownKeys = [...Object.keys(except), ...Object.keys(bodies)].filter((k) => !keys.has(k))
+  const unknownKeys = [
+    ...Object.keys(except),
+    ...Object.keys(bodies),
+    ...Object.keys(adminExpect),
+  ].filter((k) => !keys.has(k))
   return { swept, failures, unknownKeys, hidden: hidden.map((h) => h.key) }
 }

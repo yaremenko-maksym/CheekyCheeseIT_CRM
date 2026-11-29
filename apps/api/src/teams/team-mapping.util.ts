@@ -23,10 +23,12 @@ export type ProjectWithMembers = typeof projects.$inferSelect & {
 // `currentUser?.role` checks below to "unmasked" instead of failing `tsc`.
 /**
  * Who a team's roster lists (juniors come from projects, below). An allow-list: ADMIN and JUNIOR
- * rows stay off as before, and a role this set does not name (MANAGER: a team's manager is
- * `teams.managerId`, never a member row) is not listed with his contacts.
+ * rows stay off as before, and a role this set does not name is not listed with his contacts.
+ * MANAGER is listed (owner decision 2026-11-29: ADMIN may add him as a member).
  */
-const ROSTER_ROLES: ReadonlySet<string> = new Set<Role>(['SENIOR', 'HR', 'DROP'])
+const ROSTER_ROLES: ReadonlySet<string> = new Set<Role>(['SENIOR', 'HR', 'DROP', 'MANAGER'])
+/** Members whose real contacts a JUNIOR viewer never sees (legend persona; a MANAGER fails closed). */
+const MASKED_FOR_JUNIOR: ReadonlySet<string> = new Set<Role>(['SENIOR', 'DROP', 'MANAGER'])
 
 export function mapTeam(
   team: TeamWithMembers,
@@ -138,7 +140,7 @@ export function mapTeam(
             m.user !== null && ROSTER_ROLES.has(m.user.role) && m.leftAt === null,
         )
         .map((m) => {
-          const memberIsLegendSubject = m.user.role === 'SENIOR' || m.user.role === 'DROP'
+          const memberIsLegendSubject = MASKED_FOR_JUNIOR.has(m.user.role)
           // Mask real contacts when JUNIOR views a SENIOR or DROP team member.
           const maskContacts = isJuniorViewer && memberIsLegendSubject
           return {
@@ -199,7 +201,7 @@ function mapDropTeam(team: TeamWithMembers, currentUser: SessionUser) {
     createdAt: team.createdAt,
     updatedAt: team.updatedAt,
     members: activeMembers.map((m) => {
-      const memberIsLegendSubject = m.user.role === 'SENIOR' || m.user.role === 'DROP'
+      const memberIsLegendSubject = MASKED_FOR_JUNIOR.has(m.user.role)
       const maskContacts = isJuniorViewer && memberIsLegendSubject
       return {
         id: m.id,

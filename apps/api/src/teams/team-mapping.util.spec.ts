@@ -407,7 +407,8 @@ const LISTED_AS_MEMBER_ROW: Record<Role, boolean> = {
   DROP: true,
   ADMIN: false,
   JUNIOR: false,
-  MANAGER: false,
+  // Owner decision 2026-11-29 (review round 2, SPEC-H-5): ADMIN may add a MANAGER as a member.
+  MANAGER: true,
 }
 
 describe('mapTeam — roster allow-list, every role', () => {
@@ -420,6 +421,14 @@ describe('mapTeam — roster allow-list, every role', () => {
         expect(ids.includes('x')).toBe(listed)
       },
     )
+
+    it(`${type} team: a JUNIOR viewer gets a MANAGER member row without his contacts`, () => {
+      const t = team(type, [member('x', user('x', 'MANAGER'))])
+      const row = mapTeam(t, [], viewer('j', 'JUNIOR')).members.find((m) => m.userId === 'x')
+      expect(row).toMatchObject({ email: null, phone: null, telegram: null })
+      const hrRow = mapTeam(t, [], viewer('h', 'HR')).members.find((m) => m.userId === 'x')
+      expect(hrRow?.email).toBe('x@x.test')
+    })
 
     it(`${type} team: a role no branch names is not listed, nor are his contacts`, () => {
       const t = team(type, [member('x', user('x', 'ACCOUNTANT'))])

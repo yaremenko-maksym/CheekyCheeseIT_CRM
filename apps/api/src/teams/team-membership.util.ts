@@ -6,7 +6,7 @@ import { teamMembers, teams, users } from '../database/schema'
 import type { DrizzleTx } from '../database/types'
 import { markSeniorDirty } from '../job-sourcing/dirty-producers'
 import type { NotificationsService } from '../notifications/notifications.service'
-import { isHrOfTeam } from './team-access.util'
+import { MEMBER_ROLES, isHrOfTeam } from './team-access.util'
 import type { TeamAuditLogService } from './team-audit-log.service'
 import type { ProjectWithMembers } from './team-mapping.util'
 import type { TeamsDb } from './team-membership-read.util'
@@ -24,7 +24,15 @@ export interface TeamMembershipDeps {
   fetchAllProjects: () => Promise<ProjectWithMembers[]>
 }
 
-const MEMBER_TARGET_ROLES: ReadonlySet<string> = new Set<Role>(['SENIOR', 'JUNIOR', 'HR', 'DROP'])
+/**
+ * Who may be added as a member: every role membership grants access to, plus MANAGER (owner decision
+ * 2026-11-29: ADMIN may add a MANAGER to a team; his row grants him no access, see `assertAccess`).
+ * Derived, so the two sets cannot drift apart alone.
+ */
+export const MEMBER_TARGET_ROLES: ReadonlySet<string> = new Set<string>([
+  ...MEMBER_ROLES,
+  'MANAGER' satisfies Role,
+])
 
 export async function addTeamMember(
   deps: TeamMembershipDeps,
@@ -49,7 +57,7 @@ export async function addTeamMember(
   const user = await deps.db.query.users.findFirst({ where: eq(users.id, userId) })
   if (!user) throw apiError('USER_NOT_FOUND', HttpStatus.NOT_FOUND)
   if (user.role === 'ADMIN') throw apiError('TEAM_ADMIN_CANNOT_BE_MEMBER', HttpStatus.BAD_REQUEST)
-  // Allowlist: a team's manager is `teams.managerId`, never a member row (manager-role design).
+  // Allowlist: a role no set names (a retired one) is never added.
   if (!MEMBER_TARGET_ROLES.has(user.role))
     throw apiError('TEAM_ROLE_CANNOT_BE_MEMBER', HttpStatus.BAD_REQUEST)
 
