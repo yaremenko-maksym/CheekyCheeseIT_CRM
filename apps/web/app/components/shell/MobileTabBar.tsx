@@ -7,7 +7,7 @@ import { cn } from '@/lib/utils'
 import { navItemForPath, type NavItem } from '@/lib/nav-model'
 import { badgeName, formatBadge, useShellNav } from './use-shell-nav'
 import { MoreSheet } from './MoreSheet'
-import { SHELL_CONTENT_ID } from './shell-ids'
+import { SHELL_CONTENT_ID, TAB_BAR_CLASS, TAB_BAR_ROW_CLASS } from './shell-ids'
 
 interface MobileTabBarProps {
   user: SessionUser
@@ -47,12 +47,8 @@ export function MobileTabBar({ user, quickAdd, uploads, avatarEnabled }: MobileT
           {quickAdd}
         </div>
       ) : null}
-      <nav
-        aria-label={t`Основна навігація`}
-        data-testid="mobile-tab-bar"
-        className="fixed inset-x-0 bottom-0 z-40 border-t border-border bg-card/95 pb-[var(--safe-bottom)] backdrop-blur-[20px] [@media(prefers-reduced-transparency:reduce)]:bg-card"
-      >
-        <ul className="flex h-[49px] items-stretch">
+      <nav aria-label={t`Основна навігація`} data-testid="mobile-tab-bar" className={TAB_BAR_CLASS}>
+        <ul className={TAB_BAR_ROW_CLASS}>
           {tabs.map((item) => {
             const label = i18n._(item.label)
             const badge = badgeOf(item)

@@ -18,6 +18,7 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
 import { badgeName, formatBadge, useShellNav } from './use-shell-nav'
+import { RAIL_CLASS } from './shell-ids'
 
 interface TabletRailProps {
   user: SessionUser
@@ -68,10 +69,7 @@ export function TabletRail({ user, quickAdd, avatarEnabled = true }: TabletRailP
   const profile = { to: '/profile' as const }
 
   return (
-    <aside
-      data-testid="tablet-rail"
-      className="flex h-full w-20 shrink-0 flex-col items-center border-r border-border bg-background pt-[calc(var(--safe-top)+12px)] pb-[calc(var(--safe-bottom)+12px)] pl-[var(--safe-left)]"
-    >
+    <aside data-testid="tablet-rail" className={RAIL_CLASS}>
       <BrandMark className="mb-3 h-8 w-8 shrink-0 text-primary" />
       {quickAdd ? <div className="mb-3 shrink-0">{quickAdd}</div> : null}
       <nav aria-label={t`Основна навігація`} className="flex min-h-0 w-full flex-1 flex-col">

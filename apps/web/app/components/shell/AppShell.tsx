@@ -6,18 +6,8 @@ import { NavSidebar } from '@/components/crm/nav-sidebar'
 import { MobileTabBar } from './MobileTabBar'
 import { TabletRail } from './TabletRail'
 import { TopBar, type TopBarSlots } from './TopBar'
-import { SHELL_CONTENT_ID } from './shell-ids'
+import { SHELL_CONTENT_CLASS, SHELL_CONTENT_ID, readCollapsed, writeCollapsed } from './shell-ids'
 import { useEdgeSwipeBack } from './use-edge-swipe-back'
-
-const COLLAPSED_KEY = 'sidebar-collapsed'
-
-function readCollapsed(): boolean {
-  try {
-    return localStorage.getItem(COLLAPSED_KEY) === 'true'
-  } catch {
-    return false
-  }
-}
 
 interface AppShellProps {
   user: SessionUser
@@ -48,11 +38,7 @@ export function AppShell({
 
   const toggleCollapsed = () =>
     setCollapsed((prev) => {
-      try {
-        localStorage.setItem(COLLAPSED_KEY, String(!prev))
-      } catch {
-        // Storage blocked: the state still toggles for this session.
-      }
+      writeCollapsed(!prev)
       return !prev
     })
 
@@ -82,7 +68,7 @@ export function AppShell({
         <main
           id={SHELL_CONTENT_ID}
           data-testid="app-content"
-          className="flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain bg-background pr-[var(--safe-right)] pl-[var(--safe-left)] sm:pl-0 pb-[calc(50px+16px+var(--safe-bottom))] sm:pb-[var(--safe-bottom)]"
+          className={SHELL_CONTENT_CLASS}
           style={{ scrollbarGutter: 'stable' }}
         >
           {children}

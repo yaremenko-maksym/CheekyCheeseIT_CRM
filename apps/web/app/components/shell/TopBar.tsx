@@ -7,6 +7,7 @@ import { NAV_GROUPS, navItemForPath } from '@/lib/nav-model'
 import { useStandalone } from '@/hooks/use-standalone'
 import type { DeviceClass } from '@/hooks/use-device-class'
 import { NotificationsBell } from '@/components/layout/notifications-bell'
+import { TOP_BAR_CLASS } from './shell-ids'
 
 /** Mount points for later Wave 0 tasks; Task 0.9 renders none of them itself. */
 export interface TopBarSlots {
@@ -87,14 +88,7 @@ export function TopBar({ variant, slots = {}, bellEnabled = true, banners }: Top
 
   return (
     <div className="shrink-0" data-testid="top-bar">
-      <header
-        className={cn(
-          'relative flex items-center gap-2 border-b border-border/60',
-          variant === 'mobile'
-            ? 'h-[calc(44px+var(--safe-top))] bg-card/95 px-1 pt-[var(--safe-top)] backdrop-blur-[20px] [@media(prefers-reduced-transparency:reduce)]:bg-card'
-            : 'h-[calc(56px+var(--safe-top))] px-4 pt-[var(--safe-top)] lg:px-6',
-        )}
-      >
+      <header className={variant === 'mobile' ? TOP_BAR_CLASS.mobile : TOP_BAR_CLASS.wide}>
         {back}
         {variant === 'mobile' ? (
           // Centred on the bar, not on the space left over (iOS): inset by the wider side.

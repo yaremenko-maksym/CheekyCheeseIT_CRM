@@ -44,6 +44,9 @@ export function MoreSheet({
           <Link
             to={profile.to}
             onClick={close}
+            data-testid="more-profile-row"
+            // OD-1: the chevron is what says «profile», so the accessible name carries it.
+            aria-label={[user.displayName, roleLabel, i18n._(profile.label)].join(', ')}
             className={`${ROW} min-h-16 rounded-2xl border border-border bg-card`}
           >
             <UserAvatar
@@ -53,9 +56,11 @@ export function MoreSheet({
               className="h-11 w-11 shrink-0"
             />
             <span className="min-w-0 flex-1 leading-tight">
-              <span className="block truncate font-semibold">{user.displayName}</span>
-              <span className="block truncate text-sm text-muted-foreground">
-                {i18n._(profile.label)} · {roleLabel}
+              <span data-line className="block truncate font-semibold">
+                {user.displayName}
+              </span>
+              <span data-line className="block truncate text-sm text-muted-foreground">
+                {roleLabel}
               </span>
             </span>
             <ChevronRight className="h-5 w-5 shrink-0 text-muted-foreground" aria-hidden />

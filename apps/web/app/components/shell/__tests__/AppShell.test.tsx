@@ -54,7 +54,7 @@ describe('AppShell', () => {
     renderShell(375)
     const input = await screen.findByRole('textbox', { name: 'Нотатка' })
     fireEvent.change(input, { target: { value: 'half-typed' } })
-    expect(screen.getByTestId('mobile-tab-bar')).toBeInTheDocument()
+    expect(screen.getByTestId('mobile-tab-bar')).toHaveAccessibleName('Основна навігація')
 
     act(() => setViewport(1024))
 
@@ -90,6 +90,24 @@ describe('AppShell', () => {
     const more = moreItemsFor('ADMIN', { isTeamless: false })
     expect(within(sheet).getAllByRole('link')).toHaveLength(more.length)
     expect(within(sheet).getByRole('button', { name: 'Вийти з акаунта' })).toBeInTheDocument()
+  })
+
+  // OD-1: name on line 1, role on line 2 (more-sheet-admin-375); no «·» in text or names.
+  it('«Ще» profile row: name, then role, and no middle dot', async () => {
+    renderShell(375)
+    fireEvent.click(await screen.findByTestId('tab-more'))
+    const sheet = await screen.findByTestId('more-sheet')
+    const row = within(sheet).getByTestId('more-profile-row')
+    const lines = within(row).getAllByText(/./, { selector: '[data-line]' })
+    expect(lines.map((l) => l.textContent)).toEqual([testUser.displayName, 'Адміністратор'])
+    expect(row).toHaveAccessibleName(`${testUser.displayName}, Адміністратор, Профіль`)
+    expect(sheet.textContent).not.toContain('·')
+    for (const el of [
+      ...within(sheet).getAllByRole('link'),
+      ...within(sheet).getAllByRole('button'),
+    ]) {
+      expect(el.getAttribute('aria-label') ?? '').not.toContain('·')
+    }
   })
 
   // viewport-fit=cover + a translucent status bar: in an installed PWA the chrome draws under the

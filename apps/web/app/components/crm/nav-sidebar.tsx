@@ -20,6 +20,7 @@ import {
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useAnyDialogOpen } from '@/hooks/use-any-dialog-open'
 import { formatBadge, useShellNav } from '@/components/shell/use-shell-nav'
+import { sidebarClass } from '@/components/shell/shell-ids'
 
 interface NavSidebarProps {
   user: SessionUser
@@ -52,14 +53,7 @@ export function NavSidebar({
   const toggleLabel = collapsed ? t`Розгорнути` : t`Згорнути`
 
   return (
-    <aside
-      data-testid="desktop-sidebar"
-      className={cn(
-        'flex h-full shrink-0 flex-col border-r border-border bg-card pt-[var(--safe-top)]',
-        'transition-[width] duration-200 ease-out motion-reduce:transition-none',
-        collapsed ? 'w-16' : 'w-[248px]',
-      )}
-    >
+    <aside data-testid="desktop-sidebar" className={sidebarClass(collapsed)}>
       <div
         className={cn(
           'flex shrink-0 items-center gap-2 px-3 pt-4 pb-3',
