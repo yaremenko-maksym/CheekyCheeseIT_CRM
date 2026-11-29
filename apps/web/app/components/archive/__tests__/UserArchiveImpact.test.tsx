@@ -33,6 +33,7 @@ const cases: Array<[string, UserImpact]> = [
   ['archive-warning-hr', { ...base, role: 'HR', teamsCount: 5 }],
   ['archive-warning-junior', { ...base, role: 'JUNIOR', projectsCount: 2 }],
   ['archive-warning-admin', { ...base, role: 'ADMIN' }],
+  ['archive-warning-manager', { ...base, role: 'MANAGER' }],
 ]
 
 describe('UserArchiveImpact', () => {

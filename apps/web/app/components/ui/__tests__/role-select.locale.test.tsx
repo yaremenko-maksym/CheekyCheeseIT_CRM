@@ -13,7 +13,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import { render, renderHook, screen } from '@testing-library/react'
 import { loadCatalog, I18nTestProvider } from '@/test/i18n'
-import { useRoleLabel, RoleSelect, ROLE_LABEL_MESSAGES } from '../role-select'
+import { useRoleLabel, RoleSelect, ROLE_LABEL_MESSAGES, ROLE_BADGE_VARIANT } from '../role-select'
 
 describe('useRoleLabel', () => {
   it('translates ADMIN per active locale', async () => {
@@ -89,5 +89,11 @@ describe('RoleSelect', () => {
     await loadCatalog('uk')
     render(<RoleSelect value="JUNIOR" onChange={vi.fn()} />, { wrapper: I18nTestProvider })
     expect(screen.getByText('Джуніор')).toBeInTheDocument()
+  })
+})
+
+describe('ROLE_BADGE_VARIANT (manager-role plan PR 2)', () => {
+  it('MANAGER uses the admin badge until a design task picks his colour', () => {
+    expect(ROLE_BADGE_VARIANT.MANAGER).toBe('admin')
   })
 })

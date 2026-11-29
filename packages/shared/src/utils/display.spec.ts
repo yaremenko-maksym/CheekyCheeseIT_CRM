@@ -34,6 +34,7 @@ describe('formatRole', () => {
     expect(formatRole('JUNIOR')).toBe('Junior')
     expect(formatRole('HR')).toBe('HR')
     expect(formatRole('DROP')).toBe('Drop')
+    expect(formatRole('MANAGER')).toBe('Manager')
   })
 })
 

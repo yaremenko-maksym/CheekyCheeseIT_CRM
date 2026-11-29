@@ -81,7 +81,7 @@ function CrmDashboard() {
   if (leaves) {
     return (
       <div
-        data-testid={user?.role === 'JUNIOR' ? 'junior-hub-pending' : 'role-home-pending'}
+        data-testid={user.role === 'JUNIOR' ? 'junior-hub-pending' : 'role-home-pending'}
         aria-busy="true"
         className="flex-1 px-6 py-4"
       >
