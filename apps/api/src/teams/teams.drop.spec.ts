@@ -795,3 +795,31 @@ describe('TeamsService.mapTeam — DROP branch isolation', () => {
     expect(team.members[0]!.role).toBe('SENIOR')
   })
 })
+
+// manager-role plan PR 2 (AC 2/3): MANAGER has no team access in PR 2. Team membership is not a
+// grant: an ADMIN or HR can still add a MANAGER user as a member (only ADMIN is refused there), so
+// the read gates must refuse him even when he IS an active member.
+describe('TeamsService — MANAGER default deny (manager-role plan PR 2)', () => {
+  const managerViewer: SessionUser = { ...dropViewer, id: 'mgr-A', role: 'MANAGER' }
+  const withManager = () =>
+    dropTeamRow('team-m', [
+      { userId: 'mgr-A', role: 'MANAGER' },
+      { userId: 'hr-1', role: 'HR' },
+    ])
+
+  it('findAll returns no team, even one he is an active member of', async () => {
+    const { svc, db } = service({ users: [], teams: [], teamMembers: [], projects: [] })
+    db.query.teams.findMany = vi.fn().mockResolvedValue([withManager()])
+    db.query.projects.findMany = vi.fn().mockResolvedValue([])
+
+    expect(await svc.findAll(managerViewer)).toEqual([])
+  })
+
+  it('findOne answers 403, even for a team he is an active member of', async () => {
+    const { svc, db } = service({ users: [], teams: [], teamMembers: [], projects: [] })
+    db.query.teams.findFirst = vi.fn().mockResolvedValue(withManager())
+    db.query.projects.findMany = vi.fn().mockResolvedValue([])
+
+    await expect(svc.findOne('team-m', managerViewer)).rejects.toBeInstanceOf(ForbiddenException)
+  })
+})

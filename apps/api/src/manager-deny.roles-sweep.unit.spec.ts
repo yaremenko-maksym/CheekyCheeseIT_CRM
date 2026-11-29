@@ -133,6 +133,73 @@ const UNGUARDED: Record<string, Why> = {
   'TelemetryController.reportEvents': 'PUBLIC',
   // machine token guard (`TelemetryDigestTokenGuard`), no session
   'TelemetryDigestController.getDigest': 'PUBLIC',
+  // documents — owner-only for a MANAGER: his own AVATAR (and own INVOICE rows); any other id is 404
+  'DocumentsController.download': 'SELF',
+  'DocumentsController.list': 'SELF',
+  'DocumentsController.preview': 'SELF',
+  'DocumentsController.softDelete': 'SELF',
+  'DocumentsController.thumbnail': 'SELF',
+  'DocumentsController.upload': 'SELF',
+  // invoices — ADMIN or the transaction counterparty only (`assertCanViewInvoice`)
+  'InvoicesController.detail': 'SELF',
+  'InvoicesController.list': 'SELF',
+  'InvoicesController.sign': 'SELF',
+  // signed contracts by id — ADMIN or the row's own user, else 403
+  'SignedContractsController.downloadPdf': 'SELF',
+  'SignedContractsController.findOne': 'SELF',
+  // legends — `canAccess` is an ADMIN / HR / JUNIOR allow-list, tail `return false`
+  'LegendsController.addEntry': 'SERVICE',
+  'LegendsController.getLegend': 'SERVICE',
+  'LegendsController.upsertLegend': 'SERVICE',
+  // projects — `ProjectAccessService.assertAccess` ends in 403, `findAll` in `[]`; writes are
+  // ADMIN / HR; draft and share decisions are for the named approver only
+  'ProjectsController.addMember': 'SERVICE',
+  'ProjectsController.approveDraft': 'SERVICE',
+  'ProjectsController.approveSeniorShareChange': 'SERVICE',
+  'ProjectsController.cancelSeniorShareChange': 'SERVICE',
+  'ProjectsController.create': 'SERVICE',
+  'ProjectsController.findAll': 'SERVICE',
+  'ProjectsController.findDropOwnProjects': 'SERVICE',
+  'ProjectsController.findOne': 'SERVICE',
+  'ProjectsController.getHrContact': 'SERVICE',
+  'ProjectsController.rejectDraft': 'SERVICE',
+  'ProjectsController.rejectSeniorShareChange': 'SERVICE',
+  'ProjectsController.removeMember': 'SERVICE',
+  'ProjectsController.update': 'SERVICE',
+  // meeting-recorder media — bearer token of an ADMIN-created connection, no session
+  'RecordingMediaController.complete': 'PUBLIC',
+  'RecordingMediaController.create': 'PUBLIC',
+  'RecordingMediaController.part': 'PUBLIC',
+  'RecordingMediaController.playback': 'PUBLIC',
+  'RecordingMediaController.status': 'PUBLIC',
+  // senior resumes — `canAccessResume` (ADMIN / HR, SENIOR self read) at the top of every method
+  'SeniorResumesController.confirm': 'SERVICE',
+  'SeniorResumesController.editStaged': 'SERVICE',
+  'SeniorResumesController.get': 'SERVICE',
+  'SeniorResumesController.getPdf': 'SERVICE',
+  'SeniorResumesController.getSource': 'SERVICE',
+  'SeniorResumesController.getStagedPdf': 'SERVICE',
+  'SeniorResumesController.ingestText': 'SERVICE',
+  'SeniorResumesController.regenerateStaged': 'SERVICE',
+  'SeniorResumesController.remove': 'SERVICE',
+  'SeniorResumesController.submit': 'SERVICE',
+  'SeniorResumesController.update': 'SERVICE',
+  'SeniorResumesController.updateFacts': 'SERVICE',
+  'SeniorResumesController.updateHeader': 'SERVICE',
+  'SeniorResumesController.updateLayout': 'SERVICE',
+  'SeniorResumesController.updateTemplate': 'SERVICE',
+  'SeniorResumesController.uploadSource': 'SERVICE',
+  // teams — explicit MANAGER deny in `findAll` and `assertAccess` (membership is not a grant);
+  // writes are ADMIN / HR
+  'TeamsController.addMember': 'SERVICE',
+  'TeamsController.create': 'SERVICE',
+  'TeamsController.findAll': 'SERVICE',
+  'TeamsController.findOne': 'SERVICE',
+  'TeamsController.removeMember': 'SERVICE',
+  'TeamsController.rotateSenior': 'SERVICE',
+  'TeamsController.update': 'SERVICE',
+  // vacancies — 404 for anyone but ADMIN / HR
+  'VacanciesController.getResumePreviewUrl': 'SERVICE',
 }
 
 function collectControllers(): Ctor[] {
@@ -255,8 +322,8 @@ describe('MANAGER default-deny — app-wide @Roles sweep (plan PR 2)', () => {
     },
   )
 
-  it('the table lists no stale handler: every classified key is a live unguarded handler', () => {
-    const live = new Set(unguarded.map((h) => h.key))
-    expect(Object.keys(UNGUARDED).filter((k) => !live.has(k))).toEqual([])
+  it('every unguarded handler is classified, and the table lists no stale handler', () => {
+    const live = unguarded.map((h) => h.key).sort()
+    expect(live).toEqual(Object.keys(UNGUARDED).sort())
   })
 })
