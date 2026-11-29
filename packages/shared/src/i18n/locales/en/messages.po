@@ -4204,6 +4204,11 @@ msgstr "Only an administrator can add a drop to a team"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/documents-contracts-notifications.ts
+msgid "api-error.TEAM_ADD_MANAGER_ADMIN_ONLY"
+msgstr "Only an administrator can add a manager to a team"
+
+#. js-lingui-explicit-id
+#: packages/shared/src/schemas/api-errors/documents-contracts-notifications.ts
 msgid "api-error.TEAM_ADD_SENIOR_ADMIN_ONLY"
 msgstr "Only an administrator can add a senior to a team"
 

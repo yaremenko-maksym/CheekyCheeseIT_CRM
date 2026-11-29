@@ -77,6 +77,11 @@ export async function addTeamMember(
   if (user.role === 'DROP' && currentUser.role !== 'ADMIN') {
     throw apiError('TEAM_ADD_DROP_ADMIN_ONLY', HttpStatus.FORBIDDEN)
   }
+  // Owner decision 2026-11-29: only ADMIN adds a MANAGER to a team. His row grants him no access,
+  // but who sits on a roster is still an ADMIN call, not an HR one.
+  if (user.role === 'MANAGER' && currentUser.role !== 'ADMIN') {
+    throw apiError('TEAM_ADD_MANAGER_ADMIN_ONLY', HttpStatus.FORBIDDEN)
+  }
 
   // Prevent adding a second SENIOR
   // MED-2 (security-review round 2, informational — consistency, not a

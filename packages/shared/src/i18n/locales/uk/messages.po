@@ -4204,6 +4204,11 @@ msgstr "Додати дропа до команди може лише адмін
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/documents-contracts-notifications.ts
+msgid "api-error.TEAM_ADD_MANAGER_ADMIN_ONLY"
+msgstr "Додати менеджера до команди може лише адміністратор"
+
+#. js-lingui-explicit-id
+#: packages/shared/src/schemas/api-errors/documents-contracts-notifications.ts
 msgid "api-error.TEAM_ADD_SENIOR_ADMIN_ONLY"
 msgstr "Додати сеньйора до команди може лише адміністратор"
 

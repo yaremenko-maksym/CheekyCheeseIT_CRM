@@ -212,6 +212,18 @@ describe('addTeamMember', () => {
     expect(m.transaction).not.toHaveBeenCalled()
   })
 
+  it('403 TEAM_ADD_MANAGER_ADMIN_ONLY when HR adds a MANAGER (owner: only ADMIN adds him)', async () => {
+    const m = makeDeps({
+      team: team([{ userId: 'hr-1', role: 'HR' }]),
+      user: { role: 'MANAGER' },
+      existing: undefined,
+    })
+    await expect(addTeamMember(m.deps, 'T1', 'u1', hr)).rejects.toMatchObject(
+      refusal(403, 'TEAM_ADD_MANAGER_ADMIN_ONLY'),
+    )
+    expect(m.transaction).not.toHaveBeenCalled()
+  })
+
   it('the drop gate lets ADMIN add a DROP and HR add a JUNIOR', async () => {
     const byAdmin = makeDeps({ team: team([]), user: { role: 'DROP' }, existing: undefined })
     await addTeamMember(byAdmin.deps, 'T1', 'u1', admin)
