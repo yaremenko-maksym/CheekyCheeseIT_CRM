@@ -53,6 +53,7 @@ describe('extraction boundary (5.4c-3)', () => {
       )
     expect(imports).toEqual([
       // Bookmarklet block map: the block pick builds the /pick-blocks body and reads its reply type.
+      'job-sourcing/queue/block-assembly.ts -> link-contract',
       'job-sourcing/queue/block-pick.service.ts -> link-contract',
       // Task 6b: Jev's block pick reads the same rendered block list the worker's model reads.
       'job-sourcing/queue/jev-block-pick.ts -> link-contract',
@@ -60,6 +61,8 @@ describe('extraction boundary (5.4c-3)', () => {
       'job-sourcing/role-ai/jev-role-classifier.ts -> link-contract',
       // Senior roles PR 3: the role classifier client reads the /classify-roles wire contract.
       'job-sourcing/role-ai/role-classifier.client.ts -> link-contract',
+      // Jev-first manual parse: the same block body as the bookmarklet pick.
+      'job-sourcing/structuring/jev-structuring.ts -> link-contract',
       'job-sourcing/structuring/model-extraction-wiring.ts -> link-contract',
       'resumes/verification/inference-clients.ts -> link-contract',
       // Tailored resume PR 2: the tailor writer client reads the /resume-tailor wire contract.
