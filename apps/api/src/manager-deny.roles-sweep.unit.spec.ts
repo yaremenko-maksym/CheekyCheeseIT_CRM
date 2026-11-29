@@ -24,9 +24,19 @@ import {
 } from '@nestjs/common/constants'
 import { Reflector } from '@nestjs/core'
 import type { SessionUser } from '@crm/shared'
-import { AppModule } from './app.module'
 import { RolesGuard } from './common/guards/roles.guard'
 import { ROLES_KEY } from './common/decorators/roles.decorator'
+
+// `AppModule` validates env the moment it is evaluated, so the placeholders must exist before a
+// DYNAMIC import (same pattern and `||=` reasoning as `app.module.spec.ts`: the pre-push run
+// carries an empty `DATABASE_URL`). Nothing is instantiated, so nothing connects.
+process.env['DATABASE_URL'] ||= 'postgresql://test:test@localhost:5432/test'
+process.env['GOOGLE_CLIENT_ID'] ||= 'test-google-client-id'
+process.env['GOOGLE_CLIENT_SECRET'] ||= 'test-google-client-secret'
+process.env['GOOGLE_CALLBACK_URL'] ||= 'http://localhost:3001/api/auth/google/callback'
+process.env['JWT_SECRET'] ||= 'x'.repeat(40)
+process.env['SESSION_SECRET'] ||= 'x'.repeat(40)
+const { AppModule } = await import('./app.module')
 
 type Ctor = { prototype: object; name: string }
 
