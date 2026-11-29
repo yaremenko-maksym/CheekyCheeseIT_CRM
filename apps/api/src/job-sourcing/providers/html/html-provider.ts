@@ -1,5 +1,3 @@
-import type { DecisionPort } from '@crm/inference'
-import { Logger } from '@nestjs/common'
 import { createHash } from 'node:crypto'
 import { type ZodType, z } from 'zod'
 import {
@@ -10,18 +8,13 @@ import {
 } from '../../http/source-errors'
 import { checkStoredLink } from '../../normalize/url-policy'
 import { isRunFenced } from '../../ownership/run-ownership'
-import {
-  assertModelAllowed,
-  type AiInputSignal,
-  type ModelInputPolicy,
-} from '../../structuring/ai-input-gate'
+import type { AiInputSignal, ModelInputPolicy } from '../../structuring/ai-input-gate'
 import {
   MODEL_FILLABLE_FIELDS,
   type DiscoveredRecord,
   type HtmlStructurer,
   type StructurerOutcome,
 } from '../../structuring/html-structurer.port'
-import { jevFill, visibleText } from '../../structuring/jev-structuring'
 import type { RobotsCheck } from '../../structuring/robots-policy'
 import { collectPages, type DecodedEnvelope, type PageTarget } from '../api-json.provider'
 import {
@@ -186,16 +179,8 @@ export interface HtmlProviderDeps {
   readonly hostGate: HostGatePort
   readonly enrichment: EnrichmentStatePort
   readonly strategy: HtmlDiscoveryStrategy
-  /**
-   * Optional: absent, Stage C is skipped and A/B complete on their own. With `decision` (Jev), Stage C
-   * asks Jev first and sends a record to the hosted structurer only for the fields Jev left
-   * unresolved; a Jev outage defers the record (model-pending, owed), never the hosted fallback.
-   */
-  readonly model?: {
-    readonly structurer: HtmlStructurer
-    readonly policy: ModelInputPolicy
-    readonly decision?: DecisionPort
-  }
+  /** Optional: absent, Stage C is skipped and A/B complete on their own. */
+  readonly model?: { readonly structurer: HtmlStructurer; readonly policy: ModelInputPolicy }
   readonly limits?: Partial<HtmlLimits>
 }
 
@@ -274,7 +259,6 @@ export abstract class HtmlProvider<
   TConfig extends SourceConfigFields,
 > implements ReportingJobSourceProvider<Validated<TConfig>> {
   abstract readonly type: HtmlSourceType
-  private readonly logger = new Logger('HtmlProvider')
   /** Stamped on observations and checkpoints by the page loop. */
   abstract readonly adapterVersion: string
   /** Bumped when `parseDetail` changes: every cached detail is then refetched and reparsed. */
@@ -947,110 +931,7 @@ export abstract class HtmlProvider<
   // Stage C
   // -------------------------------------------------------------------------
 
-  /**
-   * Stage C, Jev first (rule `jev-first.md`): with a `decision` port and a source the `ai-input`
-   * gate admits, each record's missing fields are asked of Jev; a field Deterministic discovery
-   * filled is never asked. Fully answered records settle CLEARED; a Jev outage settles the record
-   * OWED (model-pending, retried on a later cycle) with no hosted call; only records with a field Jev
-   * left unresolved go on to the hosted structurer. One log line per cycle, counts only.
-   */
   private async runModelStage(
-    enrichments: Map<string, HtmlEnrichment>,
-    candidates: Map<string, ModelCandidate>,
-    ctx: CollectionContext,
-  ): Promise<{
-    report: Omit<HtmlModelReport, 'parkedIds'>
-    settlements: ReadonlyMap<string, ModelSettlement>
-  }> {
-    const model = this.deps.model
-    const decision = model?.decision
-    if (
-      model === undefined ||
-      decision === undefined ||
-      candidates.size === 0 ||
-      assertModelAllowed(
-        strictestAiInput([...candidates.values()].map((c) => c.aiInput)),
-        model.policy,
-      ) !== 'ALLOWED'
-    ) {
-      return this.runHostedStage(enrichments, candidates, ctx)
-    }
-    const jevSettled = new Map<string, ModelSettlement>()
-    const hosted = new Map<string, ModelCandidate>()
-    let viaJev = 0
-    // After one failed Jev request the rest of the cycle is owed without asking: an outage costs
-    // one retried request per cycle, not one per record.
-    let down = false
-    const budgetLeftMs = () => ctx.deadline.getTime() - ctx.now().getTime()
-    for (const [id, c] of candidates) {
-      if (down || ctx.signal.aborted) {
-        jevSettled.set(id, 'OWED')
-        continue
-      }
-      const missing = MODEL_FILLABLE_FIELDS.filter((f) => c.enrichment.fields[f] === undefined)
-      const page = visibleText(c.text)
-      const fill = await jevFill(decision, page.text, missing, budgetLeftMs, {
-        markdown: true,
-        truncated: page.truncated,
-      })
-      if (fill.kind === 'UNAVAILABLE') {
-        down = true
-        jevSettled.set(id, 'OWED')
-        continue
-      }
-      const fields: HtmlDetailFields = { ...c.enrichment.fields }
-      const methods = { ...c.enrichment.methods }
-      for (const f of MODEL_FILLABLE_FIELDS) {
-        const value = fill.values[f]
-        if (fields[f] !== undefined || value === undefined) continue
-        Object.assign(fields, { [f]: value })
-        methods[f] = 'MODEL'
-      }
-      const enrichment: HtmlEnrichment = { ...c.enrichment, fields, methods }
-      enrichments.set(id, enrichment)
-      if (fill.unresolved.length === 0) {
-        viaJev += 1
-        jevSettled.set(id, 'CLEARED')
-      } else hosted.set(id, { ...c, enrichment })
-    }
-    const deferred = [...jevSettled.values()].filter((s) => s === 'OWED').length
-    this.logger.log(
-      JSON.stringify({
-        event: 'html_structuring',
-        viaJev,
-        viaHosted: hosted.size,
-        deferred,
-      }),
-    )
-    if (hosted.size === 0) {
-      return {
-        report: {
-          ...EMPTY_MODEL,
-          status: deferred > 0 ? 'PARTIAL' : 'COMPLETE',
-          reason: deferred > 0 ? 'JEV_UNAVAILABLE' : null,
-          requested: 0,
-          applied: viaJev,
-          remainingIds: [...jevSettled].flatMap(([id, s]) => (s === 'OWED' ? [id] : [])),
-        },
-        settlements: jevSettled,
-      }
-    }
-    const rest = await this.runHostedStage(enrichments, hosted, ctx)
-    const owed = [...jevSettled].flatMap(([id, s]) => (s === 'OWED' ? [id] : []))
-    // A hosted stage that finished its share does not make the run complete while Jev owes records.
-    const jevPartial = owed.length > 0 && rest.report.status === 'COMPLETE'
-    return {
-      report: {
-        ...rest.report,
-        ...(jevPartial && { status: 'PARTIAL' as const, reason: 'JEV_UNAVAILABLE' as const }),
-        applied: rest.report.applied + viaJev,
-        remainingIds: [...owed, ...rest.report.remainingIds],
-      },
-      settlements: new Map([...jevSettled, ...rest.settlements]),
-    }
-  }
-
-  private async runHostedStage(
     enrichments: Map<string, HtmlEnrichment>,
     candidates: Map<string, ModelCandidate>,
     ctx: CollectionContext,

@@ -84,7 +84,7 @@ function decodeHtmlEntities(value: string): string {
  * beacon this module exists to prevent and would rely entirely on the render
  * layer refusing images. Two layers only count if each holds alone.
  */
-export function escapeMarkdown(text: string): string {
+function escapeMarkdown(text: string): string {
   return text.replace(/([\\`*_[\]<>!])/g, '\\$1')
 }
 

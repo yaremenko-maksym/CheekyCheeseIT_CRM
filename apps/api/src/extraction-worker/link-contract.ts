@@ -504,8 +504,7 @@ export type BlockPickReply = z.infer<typeof blockPickReplySchema>
 /** A block's text in the model's view is cut here; the api assembles the full block from the page. */
 const LINE_TEXT_MAX = 300
 
-/** `cut`: some block text or the whole input lost characters, so the model did not see all of it. */
-type Rendered = { input: string; contactsStripped: number; cut: boolean }
+type Rendered = { input: string; contactsStripped: number }
 
 /**
  * The model's user message and the count of contacts stripped from it. Each text is stripped
@@ -541,10 +540,5 @@ export function blockPickWorkerInput(body: PickBlocksBody): Rendered {
     else hi = mid - 1
   }
   // Layout facts alone can pass the cap on a hostile map; the port must never cut silently.
-  const full = render(lo)
-  return {
-    input: full.slice(0, MAX_EXTRACTION_INPUT_CHARS),
-    contactsStripped,
-    cut: full.length > MAX_EXTRACTION_INPUT_CHARS || blocks.some((b) => b.text.length > lo),
-  }
+  return { input: render(lo).slice(0, MAX_EXTRACTION_INPUT_CHARS), contactsStripped }
 }
