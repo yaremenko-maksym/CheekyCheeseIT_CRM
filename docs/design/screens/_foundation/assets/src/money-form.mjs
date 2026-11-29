@@ -536,12 +536,13 @@ export function checkSheetBoot(w, h) {
 }
 
 export const PILL_H = 56
-const PILL_POS = (w) =>
-  `position:absolute;left:12px;right:${FLOAT_RIGHT}px;bottom:${TABBAR_H + safeBottom(w) + 16}px;z-index:44;height:${PILL_H}px;border-radius:16px;background:oklch(0.2 0.006 85);box-shadow:0 10px 30px oklch(0 0 0 / 0.5)`
-const pillBox = (w, inner, label, tone = '0.34 0.05 85', close = false, extra = '') =>
+const PILL_BOTTOM = (w, lift = 0) => TABBAR_H + safeBottom(w) + 16 + lift
+const PILL_POS = (w, { lift = 0, right = FLOAT_RIGHT } = {}) =>
+  `position:absolute;left:12px;right:${right}px;bottom:${PILL_BOTTOM(w, lift)}px;z-index:44;height:${PILL_H}px;border-radius:16px;background:oklch(0.2 0.006 85);box-shadow:0 10px 30px oklch(0 0 0 / 0.5)`
+const pillBox = (w, inner, label, tone = '0.34 0.05 85', close = false, pos = {}) =>
   close
-    ? `<div class="row" style="${PILL_POS(w)};border:1px solid oklch(${tone});padding:0 4px 0 0"><div role="button" aria-label="${label}" class="row grow" style="gap:10px;height:100%;padding:0 4px 0 10px;min-width:0">${inner}</div>${extra}<span class="iconbtn" role="button" aria-label="Закрити" style="color:var(--muted-fg)">${icon('x', { size: 18 })}</span></div>`
-    : `<div role="button" aria-label="${label}" class="row" style="${PILL_POS(w)};gap:10px;padding:0 12px 0 10px;border:1px solid oklch(${tone})">${inner}</div>`
+    ? `<div class="row" style="${PILL_POS(w, pos)};border:1px solid oklch(${tone});padding:0 4px 0 0"><div role="button" aria-label="${label}" class="row grow" style="gap:10px;height:100%;padding:0 4px 0 10px;min-width:0">${inner}</div><span class="iconbtn" role="button" aria-label="Закрити" style="color:var(--muted-fg)">${icon('x', { size: 18 })}</span></div>`
+    : `<div role="button" aria-label="${label}" class="row" style="${PILL_POS(w, pos)};gap:10px;padding:0 12px 0 10px;border:1px solid oklch(${tone})">${inner}</div>`
 // R4-15: the whole pill is ONE button; its trailing «Відкрити…» is the button's label, drawn in accent ink
 // (never muted meta), so the meta before it («62% ·», the time) stays muted and reads as status.
 const pillText = (a, b) => {
@@ -559,17 +560,30 @@ const pillText = (a, b) => {
  * inflight: the create has left. drafts: two or more failed / unknown drafts; a tap opens Фінанси at the
  * pinned rows.
  */
-// R6-02 (foundation §11 «Money results queue»): earlier unacknowledged results queue by write ID behind one
-// persistent 44 px count button on the newest saved pill; it opens the chooser «Результати збереження».
-const queueBtn = (n) =>
-  `<span role="button" aria-haspopup="dialog" aria-label="Ще ${n}: усі результати збереження" class="row" style="height:44px;padding:0 10px;margin-right:2px;border-radius:12px;background:oklch(0.27 0.01 85);font-size:13px;font-weight:600;white-space:nowrap">Ще ${n}</span>`
-export function moneyPill(w, kind = 'armed', { amount = AMOUNT, more = 0 } = {}) {
+// R6-02 + r10 (transaction-sheet r5, foundation §11 «Money results queue»): earlier unacknowledged results queue by
+// write ID behind one persistent «Ще {n}» control. It is a SIBLING of the active result pill, whatever that pill's
+// state (saved, failed, unknown, drafts …), never inside it, so the queue keeps an entry point when no saved pill
+// is left. ≥ 360: beside the pill on its line, the pill narrows by QUEUE_W + 8. < 360: 8 px above the pill's
+// trailing edge, so the amount and its code never share a line with it.
+export const QUEUE_W = 72
+const queueBtn = (w, n, lift) => {
+  const narrow = w < 360
+  const bottom = PILL_BOTTOM(w, lift) + (narrow ? PILL_H + 8 : 0)
+  return `<button type="button" aria-haspopup="dialog" aria-label="Ще ${n}: усі результати збереження" class="row" style="position:absolute;right:${FLOAT_RIGHT}px;bottom:${bottom}px;z-index:44;width:${QUEUE_W}px;height:${narrow ? 44 : PILL_H}px;justify-content:center;border-radius:${narrow ? 12 : 16}px;border:1px solid oklch(0.34 0.05 85);background:oklch(0.2 0.006 85);box-shadow:0 10px 30px oklch(0 0 0 / 0.5);color:var(--fg);font:inherit;font-size:14px;font-weight:600;white-space:nowrap">Ще ${n}</button>`
+}
+export function moneyPill(w, kind = 'armed', { amount = AMOUNT, more = 0, lift = 0 } = {}) {
+  const pos = { lift, right: more && w >= 360 ? FLOAT_RIGHT + QUEUE_W + 8 : FLOAT_RIGHT }
+  return pillOf(w, kind, amount, pos) + (more ? queueBtn(w, more, lift) : '')
+}
+function pillOf(w, kind, amount, pos) {
   if (kind === 'unknown')
     return pillBox(
       w,
       `<span style="color:var(--primary)">${icon('circle-help', { size: 24 })}</span>${pillText('Результат невідомий', `−${AMOUNT} USD · ${SENT_AT} · Відкрити`)}<span role="status" style="${SR}">Невідомо, чи транзакцію збережено</span>`,
       `Результат невідомий: −${AMOUNT} USD, надіслано о\u00a0${SENT_AT}. Відкрити`,
       '0.42 0.09 85',
+      false,
+      pos,
     )
   if (kind === 'drafts')
     return pillBox(
@@ -577,6 +591,8 @@ export function moneyPill(w, kind = 'armed', { amount = AMOUNT, more = 0 } = {})
       `<span style="color:var(--destructive)">${icon('file-pen', { size: 24 })}</span>${pillText('2 потребують перевірки', 'Відкрити')}`,
       '2 чернетки потребують перевірки. Відкрити',
       '0.42 0.12 22',
+      false,
+      pos,
     )
   if (kind === 'saved')
     return pillBox(
@@ -585,19 +601,25 @@ export function moneyPill(w, kind = 'armed', { amount = AMOUNT, more = 0 } = {})
       `Збережено −${amount} USD. Відкрити`,
       '0.4 0.08 150',
       true,
-      more ? queueBtn(more) : '',
+      pos,
     )
   if (kind === 'multi')
     return pillBox(
       w,
       `<span style="color:var(--primary)">${icon('clock', { size: 24 })}</span>${pillText('Збережуться 2 транзакції', 'Після завантаження чеків · Відкрити')}`,
       'Збережуться 2 транзакції після завантаження чеків. Відкрити',
+      undefined,
+      false,
+      pos,
     )
   if (kind === 'inflight')
     return pillBox(
       w,
       `<span style="color:var(--primary);display:grid">${icon('loader-circle', { size: 24 })}</span>${pillText(`Зберігаємо −${AMOUNT} USD…`, 'Відкрити')}`,
       `Зберігаємо −${AMOUNT} USD. Відкрити`,
+      undefined,
+      false,
+      pos,
     )
   if (kind === 'failed')
     return pillBox(
@@ -605,12 +627,17 @@ export function moneyPill(w, kind = 'armed', { amount = AMOUNT, more = 0 } = {})
       `<span style="color:var(--destructive)">${icon('circle-alert', { size: 24 })}</span>${pillText(`Не збережено −${AMOUNT} USD`, `${SENT_AT} · Відкрити`)}<span role="status" style="${SR}">Транзакцію не збережено</span>`,
       `Не збережено −${AMOUNT} USD о\u00a0${SENT_AT}. Відкрити`,
       '0.42 0.12 22',
+      false,
+      pos,
     )
   return pillBox(
     w,
     // The percentage rides the second line, so it is never truncated (F0-32).
     `${progress(ring(62, 28))}${pillText(`Збережеться −${AMOUNT} USD`, '62% · Відкрити чернетку')}`,
     `Збережеться −${AMOUNT} USD після завантаження чека, 62%. Відкрити чернетку`,
+    undefined,
+    false,
+    pos,
   )
 }
 
@@ -687,11 +714,7 @@ export const uploadPillUnknown = (w, h) =>
  * above it. R5-08: the saved result is another transaction, so its amount differs from the draft's. */
 export const SAVED_OTHER = '320,00'
 export function savedOverPill(w, h, under = 'failed') {
-  const base = TABBAR_H + safeBottom(w) + 16
-  const saved = moneyPill(w, 'saved', { amount: SAVED_OTHER }).replace(
-    `bottom:${base}px`,
-    `bottom:${base + PILL_H + 8}px`,
-  )
+  const saved = moneyPill(w, 'saved', { amount: SAVED_OTHER, lift: PILL_H + 8 })
   const draft = under === 'armed' ? DRAFT.armed2 : DRAFT.failed
   const shell = financeTab(w, h, moneyPill(w, under) + saved, pinDrafts([draft]))
   return under === 'armed' ? shell : draftFab(shell)
@@ -700,12 +723,19 @@ export const savedOverFailedPill = (w, h) => savedOverPill(w, h, 'failed')
 /** R6-02: two creates succeeded while a failed draft holds the slot. The newest result (−320,00 USD) sits above the
  * draft pill and carries «Ще 1»: the earlier unacknowledged success (−75,00 USD) is queued, never replaced. */
 export const SAVED_EARLIER = '75,00'
-export function savedQueuePill(w, h, extra = '') {
-  const base = TABBAR_H + safeBottom(w) + 16
-  const saved = moneyPill(w, 'saved', { amount: SAVED_OTHER, more: 1 }).replace(
-    `bottom:${base}px`,
-    `bottom:${base + PILL_H + 8}px`,
+/** r10 (transaction-sheet r5): only unresolved writes remain (an unknown and a failed draft, no saved pill). The
+ * active pill is the unknown one (precedence unknown > failed) and its sibling «Ще 1» keeps the queue reachable. */
+export const queueUnresolved = (w, h) =>
+  draftFab(
+    financeTab(
+      w,
+      h,
+      moneyPill(w, 'unknown', { more: 1 }),
+      pinDrafts([DRAFT.unknown, DRAFT.failed]),
+    ),
   )
+export function savedQueuePill(w, h, extra = '') {
+  const saved = moneyPill(w, 'saved', { amount: SAVED_OTHER, more: 1, lift: PILL_H + 8 })
   return draftFab(
     financeTab(w, h, moneyPill(w, 'failed') + saved + extra, pinDrafts([DRAFT.failed])),
   )

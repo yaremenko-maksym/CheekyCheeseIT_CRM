@@ -309,8 +309,12 @@ export function tabScreen({
   // The pill and the toast stack above the dock and span the width: no FAB slot beside them.
   if (dockOn)
     overlay = overlay.replace(
-      /right:80px;bottom:(\d+)px/g,
-      (_, b) => `right:12px;bottom:${Number(b) + dockH(h)}px`,
+      // r10: any float inset from the FAB slot (80, or 80 + the «Ще {n}» sibling) loses the FAB's 68 px.
+      /right:(\d+)px;bottom:(\d+)px/g,
+      (m, r, b) =>
+        Number(r) >= FLOAT_RIGHT
+          ? `right:${Number(r) - FLOAT_RIGHT + 12}px;bottom:${Number(b) + dockH(h)}px`
+          : m,
     )
   return phone({ w, h, inner, overlay })
 }

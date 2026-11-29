@@ -14,6 +14,7 @@ import {
   savedOverFailedPill,
   savedOverPill,
   savedQueuePill,
+  queueUnresolved,
   resultsChooser,
   searchInPlace,
 } from './money-form.mjs'
@@ -200,6 +201,9 @@ function allFrames() {
     M('upload-pill-saved-over-failed-375', 375, 812, savedOverFailedPill(375, 812)),
     M('upload-pill-saved-over-armed-375', 375, 812, savedOverPill(375, 812, 'armed')),
     M('upload-pill-saved-queue-375', 375, 812, savedQueuePill(375, 812)),
+    M('upload-pill-saved-queue-320', 320, 568, savedQueuePill(320, 568)),
+    M('queue-unresolved-375', 375, 812, queueUnresolved(375, 812)),
+    M('queue-unresolved-320', 320, 568, queueUnresolved(320, 568)),
     M('results-chooser-375', 375, 812, resultsChooser(375, 812)),
     M('drafts-two-375', 375, 812, draftsTwo(375, 812)),
     M('drafts-two-unresolved-375', 375, 812, draftsTwoUnresolved(375, 812)),
