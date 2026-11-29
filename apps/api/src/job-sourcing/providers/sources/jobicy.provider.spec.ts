@@ -3,7 +3,7 @@ import { fakeCollectionContext, type FakeResponse } from '../../../test/fake-col
 import { sourceFixture } from '../../../test/source-fixtures'
 import { PG_INT_MAX } from '../api-json.provider'
 import { UnvalidatedConfigError } from '../reporting-provider'
-import { jobicyProvider, jobicySpec } from './jobicy.provider'
+import { JOBICY_TIMEOUT_MS, jobicyProvider, jobicySpec } from './jobicy.provider'
 
 /**
  * Jobicy through its public provider. Expected values are hand-read from the two authentic
@@ -295,6 +295,12 @@ describe('cursor pagination', () => {
     expect(new URL(second).host).toBe('jobicy.com')
     expect(new URL(second).searchParams.getAll('count')).toEqual(['100'])
     expect(new URL(second).searchParams.get('cursor')).toBe(evil)
+  })
+
+  it('every page request carries the 60 s timeout (the transport ceiling)', async () => {
+    expect(JOBICY_TIMEOUT_MS).toBe(60_000)
+    const { f } = await run([body({ ...page1() }), body({ ...page2() })])
+    expect(f.sent.map((r) => r.timeoutMs)).toEqual([60_000, 60_000])
   })
 
   it('the presence of hasMore:false alone does not stop a walk that still has a cursor (the cursor is authoritative)', async () => {

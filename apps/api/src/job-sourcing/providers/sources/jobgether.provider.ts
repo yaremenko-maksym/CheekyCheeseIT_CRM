@@ -62,6 +62,11 @@ export const JOBGETHER_SOURCE_STATUS = {
 export const JOBGETHER_ADAPTER_VERSION = 'jobgether-1'
 export const JOBGETHER_NAMESPACE = 'jobgether'
 const ENDPOINT = 'https://jobgether.com/astroapi/ai/jobs.json'
+/**
+ * Per-request timeout: the first request aborted at the 15 s transport default on prod (2026-11-25) while
+ * the same source's clean runs answer in seconds. Twice the default, as for Lever and HN.
+ */
+export const JOBGETHER_TIMEOUT_MS = 30_000
 /** Documented maximum for `limit`. */
 export const JOBGETHER_MAX_PAGE_SIZE = 25
 /** Documented ceiling for `page` ("Capped at 10"). */
@@ -161,7 +166,13 @@ export const jobgetherSpecFor = (now: Date): ApiJsonSourceSpec<Config, Envelope,
     url.searchParams.set('sort', 'date')
     url.searchParams.set('limit', String(config.pageSize))
     url.searchParams.set('page', String(at.page))
-    return { request: { url: url.href, headers: { accept: 'application/json' } } }
+    return {
+      request: {
+        url: url.href,
+        headers: { accept: 'application/json' },
+        timeoutMs: JOBGETHER_TIMEOUT_MS,
+      },
+    }
   },
   extractItems: (envelope) =>
     envelope.deprecation?.deprecated === true

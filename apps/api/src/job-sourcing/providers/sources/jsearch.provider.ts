@@ -62,6 +62,11 @@ export const JSEARCH_ADAPTER_VERSION = 'jsearch-2'
 export const JSEARCH_NAMESPACE = 'jsearch'
 const ENDPOINT = 'https://jsearch.p.rapidapi.com/search-v2'
 export const JSEARCH_HOST = 'jsearch.p.rapidapi.com'
+/**
+ * Per-request timeout: the first request aborted at the 15 s transport default on prod (6 of 36 runs, 2026-11-25..29; a metered timeout also leaves the reservation UNCERTAIN) while
+ * the same source's clean runs answer in seconds. Twice the default, as for Lever and HN.
+ */
+export const JSEARCH_TIMEOUT_MS = 30_000
 export const JSEARCH_QUERY_MAX_CHARS = 120
 /** One page per run (see STATUS): the cursor parameter is unverified. */
 export const JSEARCH_MAX_PAGES_CEILING = 1
@@ -141,6 +146,7 @@ function makeSpec(apiKey: string, meter: MeterOption): ApiJsonSourceSpec<Config,
             'x-rapidapi-key': apiKey,
             'x-rapidapi-host': JSEARCH_HOST,
           },
+          timeoutMs: JSEARCH_TIMEOUT_MS,
         },
       }
     },
