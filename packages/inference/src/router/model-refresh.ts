@@ -26,7 +26,7 @@ import {
   withheldPromotions,
 } from './model-picks'
 import { routeChatFields } from './openrouter'
-import { releasesUnit, VISION_RESERVE_REQUESTS } from './router'
+import { releasesUnit, reservedRequests } from './router'
 import {
   clearByProof,
   clearRetired,
@@ -117,21 +117,23 @@ type ProbeOutcome =
   | ({ kind: 'answered'; rejected: boolean } & ProbeAnswer)
 
 /**
- * The router's vision reserve binds self-heal too (finding 4, Master D2): the last requests of a
- * vision provider's day stay with image calls. Checked before the listing (CR-M-1) and per probe.
+ * The router's reserves bind self-heal too: the last requests of a vision provider's day stay with
+ * image calls (finding 4, Master D2), and self-heal is a background call, so the interactive reserve
+ * of every provider stays with interactive calls. Checked before the listing (CR-M-1) and per probe.
  */
-function inVisionReserve(
+function inReserve(
   deps: ModelRefreshDeps,
   route: HostedRouteConfig,
   models: readonly string[],
 ): boolean {
   const p = route.provider
-  // Stryker disable next-line MethodExpression: equivalent, config admits only vision-capable Gemini ids
-  if (!models.some((m) => isVisionCapable(p, m))) return false
+  const reserve = reservedRequests(route, {
+    // Stryker disable next-line MethodExpression: equivalent, config admits only vision-capable Gemini ids
+    visionReserve: models.some((m) => isVisionCapable(p, m)),
+    background: true,
+  })
   const today = providerDay(p, deps.now())
-  return (
-    ownCapRemaining(deps.state.snapshot(), p, route.freeLimit, today) <= VISION_RESERVE_REQUESTS
-  )
+  return ownCapRemaining(deps.state.snapshot(), p, route.freeLimit, today) <= reserve
 }
 
 /** One fixed-prompt chat through the production builder, under the production unit rules (§5.1). */
@@ -143,7 +145,7 @@ async function probeModel(
 ): Promise<ProbeOutcome> {
   const p = route.provider
   // Stopped as `capped`, so an unprobed model is not alive.
-  if (inVisionReserve(deps, route, [model])) return { kind: 'capped' }
+  if (inReserve(deps, route, [model])) return { kind: 'capped' }
   const unit = await deps.ownCap.reserve(p, route.freeLimit)
   if (unit === null) return { kind: 'capped' }
   // A failed state write is a fault, not the cap (R2): reported as STATE, not CAP.
@@ -286,7 +288,7 @@ async function refreshProvider(
 ): Promise<ProviderOutcome> {
   const p = route.provider
   // The listing spends a unit too: inside the reserve neither it nor a probe is sent (CR-M-1).
-  if (inVisionReserve(deps, route, route.models)) return skipped(p, 'CAP')
+  if (inReserve(deps, route, route.models)) return skipped(p, 'CAP')
   const unit = await deps.ownCap.reserve(p, route.freeLimit)
   if (unit === null) return skipped(p, 'CAP')
   if (unit === 'WRITE_FAILED') return skipped(p, 'STATE')
