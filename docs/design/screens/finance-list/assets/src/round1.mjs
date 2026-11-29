@@ -233,11 +233,14 @@ const panelActions = ({ admin = true, blocked = false } = {}) => {
   const dim = blocked ? 'opacity:0.45;' : ''
   return `<span class="btn ghost sm"${off} style="${dim}height:32px;font-size:14px">Редагувати<span class="kbdkey">E</span></span><span class="iconbtn" aria-label="Інші дії" aria-haspopup="menu"${blocked ? ' aria-describedby="blk"' : ''} style="${dim}width:32px;height:32px">${icon('ellipsis', { size: 16 })}</span>`
 }
+// R4-02: the panel body scrolls; its cards keep their height (never squashed) and the last card
+// ends above the footer with the body's own padding.
+const DP_CSS = '<style>.dp-body>*{flex-shrink:0}</style>'
 const detailPanel = (w, { banner = '', blocked = false, x = DETAIL, admin = true } = {}) => {
   const modal = w < 1440
-  return `${modal ? '<div style="position:absolute;inset:0;background:oklch(0 0 0 / 0.5);z-index:60"></div>' : `<style>main{margin-right:${panelW(w)}px}</style>`}<aside ${modal ? 'role="dialog" aria-modal="true" ' : ''}aria-labelledby="dp-t" style="position:absolute;top:0;right:0;bottom:0;width:${panelW(w)}px;z-index:70;background:var(--popover);border-left:1px solid oklch(0.28 0.006 85);${modal ? 'box-shadow:-24px 0 60px oklch(0 0 0 / 0.5);' : ''}display:flex;flex-direction:column">
+  return `${DP_CSS}${modal ? '<div style="position:absolute;inset:0;background:oklch(0 0 0 / 0.5);z-index:60"></div>' : `<style>main{margin-right:${panelW(w)}px}</style>`}<aside ${modal ? 'role="dialog" aria-modal="true" ' : ''}aria-labelledby="dp-t" style="position:absolute;top:0;right:0;bottom:0;width:${panelW(w)}px;z-index:70;background:var(--popover);border-left:1px solid oklch(0.28 0.006 85);${modal ? 'box-shadow:-24px 0 60px oklch(0 0 0 / 0.5);' : ''}display:flex;flex-direction:column">
   <div class="row" style="height:60px;flex:none;padding:0 12px 0 24px;gap:4px;border-bottom:1px solid var(--border)"><h2 id="dp-t" class="grow t-head" style="margin:0">Транзакція</h2>${panelActions({ admin, blocked })}<span class="kbdkey" style="margin:0 4px 0 6px">Esc</span><span class="iconbtn" aria-label="Закрити" style="width:32px;height:32px">${icon('x', { size: 18 })}</span></div>
-  <div class="col grow" style="min-height:0;overflow:hidden;padding:16px 24px">${banner}${detailBody(x).replace('<h1 ', '<p ').replace('</h1>', '</p>')}</div>${detailFooter(x, { blocked, bottom: 16 }).replace('padding:12px 16px', 'padding:12px 24px')}</aside>`
+  <div class="col grow dp-body" style="min-height:0;overflow-y:auto;padding:16px 24px">${banner}${detailBody(x).replace('<h1 ', '<p ').replace('</h1>', '</p>')}</div>${detailFooter(x, { blocked, bottom: 16 }).replace('padding:12px 16px', 'padding:12px 24px')}</aside>`
 }
 // Docked: the compact table without «Тип · проєкт» (the panel shows both), so the party keeps room.
 // The toolbar never wraps (§3.3): while the panel docks, «Показати видалені» folds into the status

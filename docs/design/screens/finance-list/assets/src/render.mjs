@@ -180,6 +180,33 @@ const targetRule = (coarse) => {
   }
   return [n, bad]
 }
+// R4-01: money-safety text in a table row is never cut — the write marker, the status pill (≥ 48 px,
+// whole label, never clipped by its container) and the whole signed amount with its code.
+// Returns [cells measured, failures].
+const moneyFitRule = () => {
+  const bad = []
+  let n = 0
+  const cut = (el) => {
+    const r = el.getBoundingClientRect()
+    const box = el.closest('td').getBoundingClientRect()
+    let clip = el.parentElement
+    while (clip && clip.tagName !== 'TD' && getComputedStyle(clip).overflow === 'visible') clip = clip.parentElement
+    const c = clip ? clip.getBoundingClientRect() : box
+    return el.scrollWidth > el.clientWidth + 1 || r.right > Math.min(box.right, c.right) + 0.5 || r.left < c.left - 0.5
+  }
+  for (const tr of document.querySelectorAll('tbody tr[data-tx]')) {
+    if (!tr.offsetParent) continue
+    for (const el of tr.querySelectorAll('.pill, [role=status], .amount')) {
+      n++
+      const w = el.getBoundingClientRect().width
+      const label = el.textContent.trim().slice(0, 24)
+      if (cut(el)) bad.push(`cut «${label}»`)
+      else if (el.matches('.pill, [role=status]') && w < 48) bad.push(`«${label}» ${Math.round(w)} px`)
+    }
+  }
+  return [n, bad]
+}
+let moneyCells = 0
 let targets = 0
 let measured = 0
 let toolbars = 0
@@ -199,6 +226,9 @@ for (const f of list) {
   const [typed, cut] = await page.evaluate(typeRule)
   measured += typed
   if (cut.length) covered.push(`${f.name}: type / project cut: ${cut.slice(0, 3).join(', ')}`)
+  const [nM, mBad] = await page.evaluate(moneyFitRule)
+  moneyCells += nM
+  if (mBad.length) covered.push(`${f.name}: money text cut: ${mBad.slice(0, 4).join('; ')}`)
   const coarse = f.w < 1024 || /touch/.test(f.name) || f.html.includes('class="device touch"')
   const [nT, small] = await page.evaluate(targetRule, coarse)
   targets += nT
@@ -241,5 +271,5 @@ console.log(`rendered ${list.length} frames${magick ? '' : ' (no magick: unquant
 if (covered.length)
   throw new Error(`layout checks failed (M21, r8 type, R3-09):\n- ${covered.join('\n- ')}`)
 console.log(
-  `FAB / dock clear of every amount in ${list.length} frames; type and project whole in ${measured} table rows; ${toolbars} toolbars in one row; ${targets} targets sized by pointer`,
+  `FAB / dock clear of every amount in ${list.length} frames; type and project whole in ${measured} table rows; ${toolbars} toolbars in one row; ${targets} targets sized by pointer; ${moneyCells} table money cells whole`,
 )

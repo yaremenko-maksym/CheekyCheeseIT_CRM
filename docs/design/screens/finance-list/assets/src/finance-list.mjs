@@ -396,7 +396,7 @@ export function row(x, { sel = false } = {}) {
   // R7-05: the amount sits at the trailing edge of the title's first line and never shrinks; the title
   // wraps beside it, never inside a word. Screen rule for the 360 px two-pane list: when the title's
   // longest word cannot share line 1 with the amount, the amount drops to its own line, end-aligned.
-  const amount = `<span class="amount${sideSign(x) === '+' ? ' pos' : ''}" style="margin-left:auto;white-space:nowrap">${signed(x.a, sideSign(x))}</span>`
+  const amount = `<span class="amount${posInk(x) ? ' pos' : ''}" style="margin-left:auto;white-space:nowrap">${signed(x.a, sideSign(x))}</span>`
   const head = `<div class="row" style="flex-wrap:wrap;align-items:baseline;gap:0 12px"><div class="t-body" style="flex:1 1 0;min-width:min-content;font-weight:500;overflow-wrap:normal;max-height:3em;overflow:hidden">${title(x)}</div>${amount}</div>`
   // Line two: the direction, with the original amount right-aligned on the same line (R2-17), so the
   // right column never leaves a blank line under the title. When both do not fit, the original wraps
@@ -428,6 +428,9 @@ export const sideSign = (x) => {
 }
 // Format the sign once: the fixture amount is always unsigned, and a signed input throws, so no
 // generator can draw «−−» or «+−» (the transaction-sheet council's double-sign defect).
+// R4-09: «+» takes the positive ink only on a live row; a rejected or deleted row keeps its sign in
+// the default ink (it never arrived, or no longer counts).
+export const posInk = (x) => sideSign(x) === '+' && x.st !== 'REJECTED' && !x.deleted
 export const signed = (a, s) => {
   if (/^(≈ )?[\u2212+\-]/.test(a)) throw new Error(`amount already signed: ${a}`)
   return a.startsWith('≈ ') ? `≈ ${s}${a.slice(2)}` : `${s}${a}`
@@ -694,19 +697,28 @@ export function table(
   const typeCol = mainW >= 800
   const head = `<tr>${sortTh('Дата', 'down')}${sortTh('Опис', '')}${typeCol ? '<th>Тип</th>' : ''}${projCol ? '<th>Проєкт</th>' : ''}<th><span class="sr">Чек</span>${icon('paperclip', { size: 13 })}</th>${sortTh('Сума', '', 'r', { disabled: sortOff })}<th><span class="sr">Дії</span></th></tr>`
   const dateW = rows.some((x) => x.d.length > 5) ? 112 : 76
-  const cols = `<colgroup><col style="width:${dateW}px"><col>${typeCol ? '<col style="width:150px">' : ''}${projCol ? '<col style="width:150px">' : ''}<col style="width:44px"><col style="width:${coarse ? 170 : 150}px"><col style="width:48px"></colgroup>`
+  // R4-01: the Сума column is sized for the longest signed amount it holds (8.4 px a tabular digit at
+  // 14 px, the 38 px code slot, the cell padding), so an amount and its code are never cut.
+  const longest = Math.max(...rows.map((x) => signed(x.a, sideSign(x)).split('\u00a0')[0].length))
+  const amtW = Math.max(coarse ? 170 : 150, Math.ceil(24 + longest * 8.4 + 38 + 6))
+  const cols = `<colgroup><col style="width:${dateW}px"><col>${typeCol ? '<col style="width:150px">' : ''}${projCol ? '<col style="width:150px">' : ''}<col style="width:44px"><col style="width:${amtW}px"><col style="width:48px"></colgroup>`
   const btn = coarse ? 44 : 36
-  // With the type in the tail (main < 800, a docked panel), a «Очікує …» pill reads «Очікує», as the
-  // foundation table draws it; the full status stays its tooltip and is in the row's accessible name.
-  const short = (html) => (typeCol ? html : html.replace(/>(Очікує) [^<]*<\/span>$/, '>$1</span>'))
+  // R4-01 priority when «Опис» runs out of width, measured per row by the frame script below: the
+  // write marker and the amount are never cut; first the project leaves the tail (it stays in the
+  // tooltip, the accessible name and the detail), then a «Очікує …» pill collapses to «Очікує» (≥ 48 px,
+  // the full status its tooltip), and only then does the title truncate (to 64 px at least).
+  const short = (html) =>
+    html.replace(/<span title="(Очікує [^"]*)" class="pill/, '<span title="$1" data-short="Очікує" class="pill')
   const tr = rows
     .map((x, i) => {
       const [typeLabel] = TYPE[x.type]
       const proj = x.project && x.project !== '—' ? x.project : ''
-      const tail = [!typeCol ? typeLabel : '', !projCol ? proj : ''].filter(Boolean)
-      const tailHtml = tail.length
-        ? `<span class="muted ttail" style="flex:none;white-space:nowrap;font-size:13px">· ${tail.join(' · ')}</span>`
-        : ''
+      const tType = !typeCol ? typeLabel : ''
+      const tProj = !projCol ? proj : ''
+      const tailHtml =
+        tType || tProj
+          ? `<span class="muted ttail" style="flex:none;white-space:nowrap;font-size:13px">${tType ? `·\u00a0${tType}` : ''}${tProj ? `<span data-drop="project"> ·\u00a0${tProj}</span>` : ''}</span>`
+          : ''
       const pills = [
         !FINAL.has(x.st) || x.showPill
           ? short(tdPill(pill(x.st, { salary: x.type === 'SALARY' })))
@@ -716,19 +728,19 @@ export function table(
         x.mark === 'left' ? MARK.left : '',
       ].filter(Boolean)
       const pillsHtml = pills.length
-        ? `<span class="row" style="gap:6px;flex:0 100 auto;min-width:48px;overflow:hidden">${pills.join('')}</span>`
+        ? `<span class="row" style="gap:6px;flex:none">${pills.join('')}</span>`
         : ''
       const status = x.type === 'SALARY' && x.st === 'PENDING' ? 'Очікує оплати' : STATUS[x.st]?.[0]
       const name = [title(x), signed(x.a, sideSign(x)), direction(x), typeLabel, proj, status]
         .filter(Boolean)
         .join(', ')
-      const opis = `<span class="row" style="gap:8px;min-width:0" aria-label="${name}"><span class="trunc" style="flex:0 1 auto;min-width:88px">${title(x)}</span>${pillsHtml}${tailHtml}</span>`
+      const opis = `<span class="row" data-opis style="gap:8px;min-width:0" aria-label="${name}"><span class="trunc" style="flex:0 1 auto;min-width:64px">${title(x)}</span>${pillsHtml}${tailHtml}</span>`
       const clip = x.att
         ? `<span aria-label="Чек прикріплено" class="muted" style="display:inline-flex">${icon('paperclip', { size: 13 })}</span>`
         : ''
       // R2-10: the digits end on one line; the code sits in a fixed 38 px slot after them.
       const [num, code] = signed(x.a, sideSign(x)).split(' ')
-      const amt = `<span class="amount num${sideSign(x) === '+' ? ' pos' : ''}" style="font-size:14px;white-space:nowrap"${x.orig ? ` title="${x.orig}"` : ''}>${num}<span style="display:inline-block;width:38px;text-align:left;padding-left:5px">${code ?? ''}</span></span>`
+      const amt = `<span class="amount num${posInk(x) ? ' pos' : ''}" style="font-size:14px;white-space:nowrap"${x.orig ? ` title="${x.orig}"` : ''}>${num}<span style="display:inline-block;width:38px;text-align:left;padding-left:5px">${code ?? ''}</span></span>`
       const show = i === menuFor || coarse || i === sel || i === hover
       const more = `<span class="iconbtn rowact" aria-label="Дії: ${title(x)}" aria-haspopup="menu" style="width:${btn}px;height:${btn}px;${show ? 'opacity:1;' : ''}${i === menuFor ? 'background:var(--surface)' : ''}">${icon('ellipsis', { size: 16 })}</span>`
       return `<tr data-tx ${i === sel ? 'aria-selected="true"' : ''} class="${i === hover ? 'hover' : ''}${x.deleted ? ' del' : ''}"><td class="num muted">${x.d}</td><td title="${title(x)} · ${direction(x)}">${opis}</td>${typeCol ? `<td class="muted ttype">${typeLabel}</td>` : ''}${projCol ? `<td class="muted" title="${proj}"><span class="trunc" style="display:block">${proj}</span></td>` : ''}<td>${clip}</td><td class="r">${amt}</td><td style="padding:0 6px;text-align:center">${more}</td></tr>`
@@ -741,7 +753,8 @@ export function table(
     rows.length > 14
       ? `<div aria-hidden="true" style="position:absolute;left:0;right:0;bottom:0;height:48px;background:linear-gradient(to bottom,transparent,var(--card));pointer-events:none"></div><div aria-hidden="true" style="position:absolute;right:3px;top:${coarse ? 48 : 40}px;width:5px;height:${Math.max(8, Math.round((100 * 13) / rows.length))}%;border-radius:3px;background:oklch(1 0 0 / 0.24)"></div>`
       : ''
-  return `<style>td{height:${rowH}px}</style><div class="grow" style="position:relative;min-height:0;overflow:hidden;border:1px solid var(--border);border-radius:var(--r-xl);background:var(--card)"><table style="width:100%;table-layout:fixed;border-collapse:separate;border-spacing:0" aria-label="Транзакції">${cols}<thead>${head}</thead><tbody>${tr}</tbody></table>${cue}</div>`
+  const fit = `<script>document.fonts.ready.then(()=>document.querySelectorAll('[data-opis]').forEach((o)=>{const over=()=>o.scrollWidth>o.clientWidth+1;if(over())o.querySelectorAll('[data-drop]').forEach((e)=>e.remove());if(over())o.querySelectorAll('[data-short]').forEach((p)=>{p.textContent=p.dataset.short})}))</script>`
+  return `${fit}<style>td{height:${rowH}px}</style><div class="grow" style="position:relative;min-height:0;overflow:hidden;border:1px solid var(--border);border-radius:var(--r-xl);background:var(--card)"><table style="width:100%;table-layout:fixed;border-collapse:separate;border-spacing:0" aria-label="Транзакції">${cols}<thead>${head}</thead><tbody>${tr}</tbody></table>${cue}</div>`
 }
 
 // Hidden while every row fits on one page (≤ 50, A-5). `data-pager` lets render.mjs check the range
@@ -791,7 +804,7 @@ export const desktopMain = (w, h, opts = {}) =>
   desktopFrame({
     w,
     h,
-    body: `${toolbar({ w, deleted: false })}${table(PAGE, { w, sel: 1, hover: 3, ...opts })}${pager()}`,
+    body: `${toolbar({ w, deleted: false })}${table(PAGE, { w, sel: -1, hover: 3, ...opts })}${pager()}`,
   })
 
 export function frames() {

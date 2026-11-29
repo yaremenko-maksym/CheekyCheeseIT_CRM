@@ -188,7 +188,7 @@ export const rowMenuD = (w, h, { coarse = false } = {}) => {
     w,
     h,
     coarse,
-    body: `${touch(toolbar({ w, deleted: false }))}${table(PAGE, { w, sel: 3, menuFor: 3, coarse })}${touch(pager())}`,
+    body: `${touch(toolbar({ w, deleted: false }))}${table(PAGE, { w, sel: -1, hover: 3, menuFor: 3, coarse })}${touch(pager())}`,
     overlay: menu,
   })
 }
