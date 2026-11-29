@@ -585,14 +585,6 @@ function checkDialogWide(w) {
   if (a < 0 || b < 0) throw new Error('checkDialogWide: foundation dialog not found')
   return html.slice(a, b + end.length)
 }
-/** The foundation check sheet «Нові записи», lifted off its own form and put over this one. */
-function checkSheet(w, h) {
-  const base = T.MF.failureUnknown(w, h)
-  const full = T.MF.failureUnknownList(w, h, { rows: 'none' })
-  const k = base.indexOf('<div class="homebar">')
-  return full.slice(k, k + full.length - base.length)
-}
-
 export function frames() {
   const f = []
   // ---- main state: open, prefilled, receipt first (all five widths; 320 drawn full length)
@@ -1035,23 +1027,12 @@ export function frames() {
 
   // ---- keyless create: unknown outcome without a resend; the check sheet over the kept draft
   f.push(...at('unknown-keyless', ALL, KEYLESS))
+  // R4-02: on the phone the check sheet «Нові записи» REPLACES the form sheet (foundation §11; shell-v2 §8
+  // «Перевірити список»): the form stays in memory and returns when the check sheet closes, focus back on
+  // «Перевірити список». Drawn as the foundation draws it, at 375 and at 320 × 568.
   f.push(
-    frame(
-      'unknown-check',
-      375,
-      append(
-        txSheet({
-          role: 'ADMIN',
-          kind: 'EXPENSE',
-          cur: 'USD',
-          title: 'Нова транзакція',
-          ...KEYLESS,
-          w: 375,
-          h: 812,
-        }),
-        checkSheet(375, 812),
-      ),
-    ),
+    frame('unknown-check', 375, T.MF.failureUnknownList(375, 812, { rows: 'none' })),
+    frame('unknown-check', 320, T.MF.failureUnknownList(320, 568, { rows: 'none' })),
   )
   // M25: the same check on tablet and desktop is the foundation's 560 px dialog over the kept panel.
   f.push(
@@ -1106,6 +1087,9 @@ export function frames() {
     ),
     frame('reload-while-saving', 1440, T.r1.pageKillDesktop(1440, 900)),
   )
+  // R4-01 guard: an amount is signed exactly once (a second sign reads "minus minus").
+  const twice = f.filter((x) => /[−+]\s*[−+]\s*\d/.test(x.html.replace(/<[^>]*>/g, '')))
+  if (twice.length) throw new Error(`double sign in: ${twice.map((x) => x.name).join(', ')}`)
   return f
 }
 /** The foundation page-kill dialog (phase `sent`), cut from its desktop render; `touch` restores R2-01's touch sizes. */

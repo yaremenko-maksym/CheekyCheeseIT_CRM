@@ -419,10 +419,8 @@ export const FOOT = {
     `<span class="btn primary" role="button" style="width:100%">${label}${fine ? kbd('⌘↵', true) : ''}</span>`,
   inflight: (label = 'Зберігаємо…') =>
     `<span class="btn primary" role="button" aria-disabled="true" aria-describedby="if-st" style="width:100%">${spinner}${label}</span><span id="if-st" role="status" style="${SR}">Зберігаємо</span>`,
-  // Foundation change request: «після завантаження чека» (the council's copy), not «після чека».
-  // The amount is signed (M11): «Збережеться −1 250,50 USD після завантаження чека».
-  armed: (amount = '−1 250,50') =>
-    armedBtn({ amount, cur: 'USD' }).replaceAll('після чека', 'після завантаження чека'),
+  // R4-01: the foundation signs the amount (8.2); the screen passes nothing, so it is signed once.
+  armed: () => armedBtn({ cur: 'USD' }),
   retry: () => primaryBtn('Повторити збереження', 'rotate-cw') + discardBtn,
   resubmit: () => primaryBtn('Надіслати ще раз', 'send') + discardBtn,
   plain: (label) => primaryBtn(label),
