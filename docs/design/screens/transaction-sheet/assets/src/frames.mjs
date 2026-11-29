@@ -84,14 +84,22 @@ const optimisticRow = (x) =>
     'class="lrow two" aria-busy="true"',
   )
 const savedRow = (x) => txnRow(x)
+/** Insert before the first «Сьогодні» day header (phone `sechead ` or tablet `sechead`); throws when absent. */
+const TODAY = /<div class="sechead\s*"><span class="t-over">Сьогодні<\/span><\/div>/
+const beforeToday = (html, ins) => {
+  if (!TODAY.test(html)) throw new Error('beforeToday: «Сьогодні» header not found')
+  return html.replace(TODAY, (m) => ins + m)
+}
 function phoneList(rows, pinned = '') {
-  const today = `<div class="sechead"><span class="t-over">Сьогодні</span></div><div class="group">${rows}${TXNS.filter(
-    (r) => r.day === 'Сьогодні',
-  )
-    .slice(0, 2)
-    .map((r) => txnRow(r))
-    .join('')}</div>`
-  return `${searchField('Пошук транзакцій')}${chips(['Усі', 'Витрати', 'Доходи', 'Проєкт ▾', 'Період ▾'])}${pinned}${today}`
+  // R4-25: the foundation Фінанси body (pinDrafts position): pinned rows right before the first day header,
+  // a new optimistic row first in the first day group.
+  const out = beforeToday(T.financeBody('ADMIN'), pinned)
+  return rows
+    ? out.replace(
+        /(<div class="sechead\s*">[\s\S]*?<\/div>)(<div class="group"[^>]*>)/,
+        `$1$2${rows}`,
+      )
+    : out
 }
 /** The phone pill restyled into the tablet / desktop slot. */
 const toWide = (p) =>
@@ -156,7 +164,7 @@ function closedState(step, w) {
       step === 'saving' ? optimisticRow(OPT_ROW) : step === 'saved' ? savedRow(OPT_ROW) : ''
     const pinned = draft(step) ? sentRows(signed(T.pinnedRows([T.DRAFT[step]]))) : ''
     let html = T.tablet({ w, h: 1024, role: 'ADMIN', overlay: toWide(pillFor(375, step)) })
-      .replace('<div class="sechead"><span class="t-over">Сьогодні</span></div>', `${pinned}$&`)
+      .replace(TODAY, (m) => pinned + m)
       .replace('<div class="group" style="margin:0 12px">', `$&${row}`)
     if (draft(step)) {
       // foundation v2 rail «+» (tablet.mjs createBtn): role="button", label «Створити»
@@ -387,12 +395,13 @@ function cascade({ blocked = false, mode = '' } = {}) {
   ]
   const item = ([t, from, to, tone, why]) => {
     const val = to
-      ? `<span class="muted">${from} →</span> <b>${to}</b>`
+      ? `<span class="muted">${from} →</span> <b${mode === 'stale' ? ' style="font-weight:500"' : ''}>${to}</b>`
       : `<b>${from}</b> <span class="muted">— залишиться без змін</span>`
     const cap = why
       ? `<span class="t-cap" style="color:var(--${tone === 'err' ? 'destructive' : 'warning'})">${why}</span>`
       : ''
-    return `<div class="col" style="gap:2px;padding:10px 14px;border-top:1px solid var(--separator)"><span class="t-foot" style="font-weight:500">${t}</span><span class="num t-foot">${val}</span>${cap}</div>`
+    // R4-23: a stale preview's rows are muted until «Оновити перегляд» refreshes them (they may be wrong)
+    return `<div class="col" style="gap:2px;padding:10px 14px;border-top:1px solid var(--separator)${mode === 'stale' ? ';color:var(--muted-fg)' : ''}"><span class="t-foot" style="font-weight:500">${t}</span><span class="num t-foot">${val}</span>${cap}</div>`
   }
   return `<div class="group" style="margin:0">${head}${stale}${rows.map(item).join('')}</div>`
 }
@@ -441,7 +450,14 @@ const markedRow = (step, opt = {}) => {
   if (step === 'attached') return txnRow(EDIT_ROW, opt)
   const [tag, warn, busy] = MARK[step]
   const row = txnRow({ ...EDIT_ROW, tag, warn }, opt)
-  return busy ? must(row, 'class="lrow two"', 'class="lrow two" aria-busy="true"') : row
+  // R4-24: a busy marker carries the spinner on every class (the desktop one already does)
+  return busy
+    ? must(
+        must(row, 'class="lrow two"', 'class="lrow two" aria-busy="true"'),
+        `>${tag}`,
+        `><span aria-hidden="true" style="display:inline-grid;vertical-align:-2px;margin-right:4px">${icon('loader-circle', { size: 13 })}</span>${tag}`,
+      )
+    : row
 }
 // Edit pills that are not the foundation's two (saved, unknown): the foundation pill, retitled.
 const EDIT_PILL = {
@@ -619,10 +635,7 @@ function keylessSaving(w) {
       .replace('<tr aria-selected="true" style="background:var(--raised)">', '<tr>')
       .replace('<tbody>', `<tbody>${pinnedTr('inflight')}`)
   if (w >= 640)
-    return T.tablet({ w, h: 1024, role: 'ADMIN', overlay: toWide(pill) }).replace(
-      '<div class="sechead"><span class="t-over">Сьогодні</span></div>',
-      `${pinned}$&`,
-    )
+    return beforeToday(T.tablet({ w, h: 1024, role: 'ADMIN', overlay: toWide(pill) }), pinned)
   return T.tabScreen({
     w,
     h: 812,
@@ -727,15 +740,17 @@ export function frames() {
           active: '/finance',
           title: 'Фінанси',
           scrolled: true,
-          body: T.financeBody('ADMIN').replace(
-            '<div class="sechead"><span class="t-over">Сьогодні</span></div>',
-            sentRows(signed(T.pinnedRows([T.DRAFT.unknown]))) + '$&',
+          body: beforeToday(
+            T.financeBody('ADMIN'),
+            sentRows(signed(T.pinnedRows([T.DRAFT.unknown]))),
           ),
           overlay: pillFor(375, 'unknown'),
         }),
       ).replace(
         '<div class="content">',
-        '<div class="content" style="display:flex;flex-direction:column;justify-content:flex-end"><style>.content>*{flex:none}</style>',
+        // R4-20 (foundation R7-13): the list's bottom padding is the dock + the floating stack + 16, so the last
+        // row scrolls clear of the pill.
+        '<div class="content" style="display:flex;flex-direction:column;justify-content:flex-end;padding-bottom:152px"><style>.content>*{flex:none}</style>',
       ),
     ),
   )
