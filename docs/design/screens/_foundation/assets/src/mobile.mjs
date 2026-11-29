@@ -232,10 +232,10 @@ export function txnRow(x, { compact = false, menu = false } = {}) {
  */
 export function txnRowSkeleton(i = 0) {
   const bar = (w, h = 12, track = '', extra = '') =>
-    `<span class="sk" ${track ? `data-track="${track}"` : ''} style="display:block;flex:none;width:${w}px;height:${h}px;${extra}"></span>`
+    `<span class="sk" ${track ? `data-track="${track}"` : ''} ${track === 'amount' || track === 'time' ? 'data-edge="end"' : ''} style="display:block;flex:none;width:${w}px;height:${h}px;${extra}"></span>`
   return `<div class="lrow two" data-row style="--inset:64px"><div class="lead sk" data-track="lead" style="align-self:flex-start;margin-top:2px"></div>
   <div class="grow col" style="gap:2px;min-width:0">
-  <div class="row" style="gap:12px;align-items:center;min-height:22px"><span class="grow" data-track="title" style="display:block"><span class="sk" style="display:block;height:14px;width:${[150, 120, 170][i % 3]}px"></span></span>${bar(96, 14, 'amount', '')}</div>
+  <div class="row" style="gap:12px;align-items:center;min-height:22px"><span class="grow" data-track="title" style="display:block"><span class="sk" style="display:block;height:14px;max-width:100%;width:${[150, 120, 170][i % 3]}px"></span></span>${bar(96, 14, 'amount', '')}</div>
   <div class="row" style="gap:8px;align-items:center;min-height:20px">${bar(TYPE_SLOT - 16, 10, 'type', `margin-right:16px`)}<span class="grow" data-track="project" style="display:block"><span class="sk" style="display:block;height:10px;width:96px"></span></span>${bar(40, 10, 'time', 'margin-left:4px')}</div></div></div>`
 }
 
@@ -244,7 +244,7 @@ export function txnList(rows = TXNS, { stickyFirst = true } = {}) {
   return days
     .map(
       (d, i) =>
-        `<div class="sechead ${i === 0 && stickyFirst ? '' : ''}"><span class="t-over">${d}</span></div><div class="group">${rows
+        `<div class="sechead"><span class="t-over">${d}</span></div><div class="group">${rows
           .filter((r) => r.day === d)
           .map((r) => txnRow(r))
           .join('')}</div>`,

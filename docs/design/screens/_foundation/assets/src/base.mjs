@@ -277,9 +277,17 @@ export const currencyPill = (c = 'USD') =>
 // R4-16: a file name truncates in the MIDDLE: the head ellipsizes, the last 4 characters of the base name and
 // the extension never do («receipt-offi…-nov.jpg»); the full name is the accessible name and the tooltip.
 export function fileName(name, cls = 't-sub', style = 'font-weight:600') {
+  // R5-31 (batch fix): a name wraps to two lines first (any character may break); only a name that would need a
+  // third line truncates, in the MIDDLE, so the last 4 characters and the extension stay. shortcut: the generator
+  // cuts by a character budget (FILE_2LINES); product code measures the two lines instead.
+  const FILE_2LINES = 44
   const dot = name.lastIndexOf('.')
-  const cut = Math.max(0, (dot > 0 ? dot : name.length) - 4)
-  return `<div class="${cls}" data-file title="${name}" aria-label="${name}" style="display:flex;min-width:0;white-space:nowrap;${style}"><span aria-hidden="true" style="overflow:hidden;text-overflow:ellipsis;min-width:0;flex:0 1 auto">${name.slice(0, cut)}</span><span aria-hidden="true" style="flex:none">${name.slice(cut)}</span></div>`
+  const keep = name.length - Math.max(0, (dot > 0 ? dot : name.length) - 4)
+  const shown =
+    name.length <= FILE_2LINES
+      ? name
+      : `${name.slice(0, FILE_2LINES - keep - 1)}…${name.slice(-keep)}`
+  return `<div class="${cls}" data-file title="${name}" aria-label="${name}" style="min-width:0;overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;${style}"><span aria-hidden="true">${shown}</span></div>`
 }
 
 // OD-4: a button keeps one width for all its labels: every label sits in one grid cell, the inactive ones hidden

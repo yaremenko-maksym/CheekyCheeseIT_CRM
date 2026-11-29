@@ -14,7 +14,7 @@
 //   6 actions     phone: a sticky bottom bar (the D-8 dock geometry: 64 px + safe area, hairline top): one primary
 //                 button and «Інші дії». Never two equal big buttons in the flow. Pane / panel: in the header.
 // Nothing is centred. Every block starts on the container's one left line (the 16 px phone gutter, 24 px pane).
-import { icon, phone, safeBottom } from './base.mjs'
+import { icon, phone, safeBottom, fileName } from './base.mjs'
 import { topBar } from './mobile.mjs'
 import { thumb } from './money-form.mjs'
 import { EMPTY } from './uirules.mjs'
@@ -90,7 +90,7 @@ const lozenge = ([t, tone, ic]) =>
   `<span class="pill ${tone}" style="height:24px;padding:0 8px;border-radius:6px;font-size:13px">${icon(ic, { size: 13, stroke: 2.4 })}${t}</span>`
 
 const receiptValue = () =>
-  `<button type="button" class="row" aria-label="Переглянути чек receipt-office-nov.jpg" style="appearance:none;border:0;background:none;font:inherit;color:inherit;padding:0;gap:12px;min-height:44px;text-align:left;cursor:pointer;width:100%">${thumb(40)}<span class="col grow" style="min-width:0;gap:2px"><span class="t-body trunc">receipt-office-nov.jpg</span><span class="t-foot muted">220 КБ</span></span><span class="muted">${icon('maximize-2', { size: 18 })}</span></button>`
+  `<button type="button" class="row" aria-label="Переглянути чек receipt-office-nov.jpg" style="appearance:none;border:0;background:none;font:inherit;color:inherit;padding:0;gap:12px;min-height:44px;text-align:left;cursor:pointer;width:100%">${thumb(40)}<span class="col grow" style="min-width:0;gap:2px">${fileName('receipt-office-nov.jpg', 't-body', '')}<span class="t-foot muted">220 КБ</span></span><span class="muted">${icon('maximize-2', { size: 18 })}</span></button>`
 
 function value(v, kind) {
   if (kind === 'receipt' || v === 'receipt') return receiptValue()

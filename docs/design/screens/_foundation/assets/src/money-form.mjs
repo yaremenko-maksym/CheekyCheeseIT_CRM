@@ -289,8 +289,9 @@ export function moneyForm({
     return phone({ w, h, inner, overlay: over })
   }
   // R7-12: equal side slots (each as wide as «Скасувати» / «Згорнути»), so the title stays centred and ellipsizes
-  // between them instead of crowding the leading control.
-  const overlay = `${sheet({ w, h, top: safeTop(w) + 10, title, lead: `<span style="font-size:17px">${lead}</span>`, body, footer: bar }).replace('<div class="sheethead">', '<div class="sheethead" style="--side:104px">')}${kbd}${over}`
+  // between them instead of crowding the leading control. Batch fix (quick-add-txn-armed-320): under 360 the slots
+  // are only as wide as their own controls, so «Нова транзакція» fits whole instead of «Нова тра…».
+  const overlay = `${sheet({ w, h, top: safeTop(w) + 10, title, lead: `<span style="font-size:17px">${lead}</span>`, body, footer: bar }).replace('<div class="sheethead">', w < 360 ? '<div class="sheethead">' : '<div class="sheethead" style="--side:104px">')}${kbd}${over}`
   return tabScreen({
     w,
     h,
