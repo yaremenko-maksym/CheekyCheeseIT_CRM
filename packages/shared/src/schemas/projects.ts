@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { roleSchema } from './users'
 import { pendingSeniorShareSchema } from './pending-share'
 
 export const IT_DOMAINS = [
@@ -38,7 +39,7 @@ export const projectMemberSchema = z.object({
   avatarUrl: z.string().url().nullable(),
   /** FK → documents.id for AVATAR uploads (null when user uses fallback). */
   avatarDocumentId: z.string().uuid().nullable(),
-  role: z.enum(['ADMIN', 'SENIOR', 'JUNIOR', 'HR', 'DROP']),
+  role: roleSchema,
   joinedAt: z.string().datetime(),
   leftAt: z.string().datetime().nullable(),
 })
@@ -416,7 +417,7 @@ export const archiveImpactSchema = z.union([
   // User impact
   z.object({
     type: z.literal('user'),
-    role: z.enum(['ADMIN', 'SENIOR', 'JUNIOR', 'HR', 'DROP']),
+    role: roleSchema,
     isPaired: z.boolean().optional(),
     teamName: z.string().nullable().optional(),
     teamsCount: z.number().int().nonnegative().optional(),
