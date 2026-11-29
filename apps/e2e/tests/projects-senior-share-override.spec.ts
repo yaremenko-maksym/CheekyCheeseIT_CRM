@@ -226,7 +226,6 @@ function mockProjectDetail(
         role: 'SENIOR' as const,
       },
       hrs: [],
-      accountants: [],
       juniors: [],
       ...(overrides.effectiveTeam as object | undefined),
     },
@@ -557,7 +556,6 @@ test.describe('per-project SENIOR share override', () => {
             role: 'SENIOR' as const,
           },
           hrs: [],
-          accountants: [],
           juniors: [],
         },
       }
@@ -1016,7 +1014,6 @@ function mockProjectWithPending(page: import('@playwright/test').Page) {
         role: 'SENIOR' as const,
       },
       hrs: [],
-      accountants: [],
       juniors: [],
     },
   }

@@ -210,7 +210,6 @@ test.describe('AC2 — avatar fallback renders initials', () => {
               role: 'SENIOR',
             },
             hrs: [],
-            accountants: [],
             juniors: [],
           },
         }),

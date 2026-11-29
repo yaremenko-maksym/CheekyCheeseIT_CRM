@@ -75,7 +75,6 @@ function mockProjectDetail(
       },
       drop: null,
       hrs: [],
-      accountants: [],
       juniors: [],
       ...(overrides.effectiveTeam as object | undefined),
     },

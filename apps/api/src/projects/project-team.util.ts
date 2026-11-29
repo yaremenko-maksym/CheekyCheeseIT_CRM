@@ -64,9 +64,6 @@ export function buildEffectiveTeam(
       avatarDocumentId: r.avatarDocumentId ?? null,
       role: 'HR' as const,
     }))
-  // The accountant role is retired; the shared `accountants` field stays empty until PR 1d drops it.
-  const accountants: EffectiveTeam['accountants'] = []
-
   // RBAC rule #1: SENIOR viewers must not see JUNIOR identity in effective team.
   // When viewerRole === 'SENIOR', return empty array — the slot count is still
   // visible via mapProject.members (redacted), but no personal data is leaked.
@@ -119,5 +116,5 @@ export function buildEffectiveTeam(
           }
         : null
 
-  return { senior, drop, hrs, accountants, juniors }
+  return { senior, drop, hrs, juniors }
 }

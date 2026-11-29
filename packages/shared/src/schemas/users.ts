@@ -6,14 +6,7 @@ import { pendingSeniorShareSchema } from './pending-share'
 import { localeSchema } from '../i18n/locales'
 import { seniorRolesSchema, technicalRoleSchema } from './technical-roles'
 
-export const roleSchema = z.enum(['ADMIN', 'SENIOR', 'JUNIOR', 'HR', 'ACCOUNTANT', 'DROP'])
-
-/**
- * A role a write path may assign. ACCOUNTANT is being retired (manager-role plan PR 1a): reads keep
- * accepting the stored value through `roleSchema` until PR 1d, but no input may set it.
- */
-// Stryker disable next-line StringLiteral: `exclude([''])` throws "Key not found in enum" at module load, so vitest loads no spec and Stryker reports Survived with 0 tests; the mutant cannot ship (users.spec.ts pins the options).
-export const assignableRoleSchema = roleSchema.exclude(['ACCOUNTANT'])
+export const roleSchema = z.enum(['ADMIN', 'SENIOR', 'JUNIOR', 'HR', 'DROP'])
 
 /**
  * Roles eligible to receive a SALARY transaction.
@@ -26,7 +19,6 @@ export const assignableRoleSchema = roleSchema.exclude(['ACCOUNTANT'])
 export const SALARY_ELIGIBLE_ROLES = [
   'JUNIOR',
   'HR',
-  'ACCOUNTANT',
   'SENIOR',
   'DROP',
 ] as const satisfies ReadonlyArray<z.infer<typeof roleSchema>>
@@ -177,7 +169,7 @@ const bankUahRnokppField = z.string().regex(/^\d{10}$/, 'zod.RNOKPP_FORMAT')
  */
 function refineRequisitePresence(
   data: {
-    role?: 'ADMIN' | 'SENIOR' | 'JUNIOR' | 'HR' | 'ACCOUNTANT' | 'DROP' | undefined
+    role?: 'ADMIN' | 'SENIOR' | 'JUNIOR' | 'HR' | 'DROP' | undefined
     paymentMethod?: 'USDT_ERC20' | 'BANK_UAH_FOP' | undefined
     walletUsdtErc20?: string | null | undefined
     bankUahRecipient?: string | null | undefined
@@ -228,7 +220,7 @@ export type TeamMode = z.infer<typeof teamModeSchema>
  * ADMIN is excluded — ADMIN cannot be created via the wizard at all
  * (blocked by CREATE_ALLOWED_ROLES on the frontend + backend guard).
  */
-const CONTRACT_ROLES = new Set<string>(['SENIOR', 'HR', 'JUNIOR', 'ACCOUNTANT', 'DROP'])
+const CONTRACT_ROLES = new Set<string>(['SENIOR', 'HR', 'JUNIOR', 'DROP'])
 
 export const createUserSchema = z
   .object({
@@ -259,7 +251,7 @@ export const createUserSchema = z
       .nullable()
       .optional(),
     displayName: z.string().min(2).max(255),
-    role: assignableRoleSchema,
+    role: roleSchema,
     telegram: telegramSchema.nullable().optional(),
     phone: phoneSchema.nullable().optional(),
     avatarUrl: z.string().url().nullable().optional(),
@@ -514,7 +506,7 @@ export const adminUpdateUserSchema = z
   .object({
     email: z.string().email('zod.EMAIL_INVALID').optional(),
     displayName: z.string().min(2).max(255).optional(),
-    role: assignableRoleSchema.optional(),
+    role: roleSchema.optional(),
     telegram: telegramSchema.nullable().optional(),
     phone: phoneSchema.nullable().optional(),
     avatarUrl: z.string().url().nullable().optional(),

@@ -121,7 +121,7 @@ describe('payout-side read DTOs', () => {
     expect(
       roundTrips(balanceSchema, { balance: 1.5, currency: 'USD', breakdown: { income: 2 } }),
     ).toEqual([])
-    for (const role of ['ADMIN', 'SENIOR', 'JUNIOR', 'HR', 'ACCOUNTANT', 'DROP']) {
+    for (const role of ['ADMIN', 'SENIOR', 'JUNIOR', 'HR', 'DROP']) {
       expect(
         roundTrips(totalEarnedSchema, {
           userId: UUID,

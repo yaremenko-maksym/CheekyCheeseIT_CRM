@@ -306,7 +306,7 @@ const JUN = member({ id: ID(14), userId: ID(24), displayName: 'Julia Nowak', rol
 
 function fullProject(overrides: Record<string, unknown> = {}) {
   return project({
-    effectiveTeam: { senior: SENIOR, drop: DROP, hrs: [HR], accountants: [], juniors: [JUN] },
+    effectiveTeam: { senior: SENIOR, drop: DROP, hrs: [HR], juniors: [JUN] },
     ...overrides,
   })
 }
@@ -380,7 +380,6 @@ describe('ProjectEffectiveTeamCard', () => {
           effectiveTeam: {
             senior: { ...SENIOR, profileNavigable: false },
             hrs: [],
-            accountants: [],
             juniors: [JUN],
           },
         })}
@@ -395,7 +394,7 @@ describe('ProjectEffectiveTeamCard', () => {
     wrap(
       <ProjectEffectiveTeamCard
         project={project({
-          effectiveTeam: { senior: null, hrs: [], accountants: [], juniors: [] },
+          effectiveTeam: { senior: null, hrs: [], juniors: [] },
         })}
         viewerRole="ADMIN"
       />,
@@ -444,7 +443,7 @@ describe('ProjectEffectiveTeamCard', () => {
     wrap(
       <ProjectEffectiveTeamCard
         project={project({
-          effectiveTeam: { senior: bare, hrs: [], accountants: [], juniors: [] },
+          effectiveTeam: { senior: bare, hrs: [], juniors: [] },
         })}
         viewerRole="ADMIN"
       />,
@@ -459,7 +458,6 @@ describe('ProjectEffectiveTeamCard', () => {
           effectiveTeam: {
             senior: { ...SENIOR, avatarUrl: 'https://example.com/s.png' },
             hrs: [HR],
-            accountants: [],
             juniors: [],
           },
         })}
@@ -486,7 +484,6 @@ describe('ProjectEffectiveTeamCard', () => {
         senior: { ...SENIOR, id: ID(1000 + (kind === 'senior' ? suffix : 0)) },
         drop: { ...DROP, id: ID(2000 + (kind === 'drop' ? suffix : 0)) },
         hrs: [{ ...HR, id: ID(3000 + (kind === 'hr' ? suffix : 0)) }],
-        accountants: [],
         juniors: [{ ...JUN, id: ID(5000 + (kind === 'junior' ? suffix : 0)) }],
       })
       const ui = (suffix: number) => (
@@ -512,7 +509,7 @@ describe('ProjectEffectiveTeamCard', () => {
       wrap(
         <ProjectEffectiveTeamCard
           project={project({
-            effectiveTeam: { senior: SENIOR, hrs: [], accountants: [], juniors: [] },
+            effectiveTeam: { senior: SENIOR, hrs: [], juniors: [] },
           })}
           viewerRole="ADMIN"
           canManageDrop
@@ -531,7 +528,7 @@ describe('ProjectEffectiveTeamCard', () => {
       wrap(
         <ProjectEffectiveTeamCard
           project={project({
-            effectiveTeam: { senior: SENIOR, hrs: [], accountants: [], juniors: [] },
+            effectiveTeam: { senior: SENIOR, hrs: [], juniors: [] },
           })}
           viewerRole="ADMIN"
           canManageDrop
@@ -547,7 +544,7 @@ describe('ProjectEffectiveTeamCard', () => {
       wrap(
         <ProjectEffectiveTeamCard
           project={project({
-            effectiveTeam: { senior: SENIOR, hrs: [], accountants: [], juniors: [] },
+            effectiveTeam: { senior: SENIOR, hrs: [], juniors: [] },
           })}
           viewerRole="ADMIN"
           canManageDrop

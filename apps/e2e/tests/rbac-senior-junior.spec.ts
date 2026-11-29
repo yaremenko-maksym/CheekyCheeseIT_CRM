@@ -122,7 +122,6 @@ const PROJECT_WITH_JUNIOR = {
         role: 'HR' as const,
       },
     ],
-    accountants: [],
     // Backend already redacts juniors for SENIOR viewer — empty array
     juniors: [],
   },

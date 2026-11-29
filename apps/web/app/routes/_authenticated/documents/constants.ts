@@ -59,8 +59,6 @@ export const TAB_VISIBILITY: Record<Role, DocumentCategory[]> = {
   SENIOR: ['RESUME', 'SCAN', 'CONTRACT', 'RECEIPT', 'INVOICE'],
   JUNIOR: ['RESUME', 'SCAN', 'CONTRACT', 'INVOICE'],
   HR: ['RESUME', 'SCAN', 'CONTRACT'],
-  // Retired role: kept only because `Role` still lists it until PR 1d.
-  ACCOUNTANT: [],
   // Drop role - phase 1 (backend): documents UX for DROP ships in a later
   // phase. Mirror the SENIOR set so the page renders without runtime crash.
   DROP: ['RESUME', 'SCAN', 'CONTRACT', 'RECEIPT', 'INVOICE'],
@@ -75,8 +73,6 @@ export const UPLOADABLE_PER_ROLE: Record<Role, DocumentCategory[]> = {
   SENIOR: ['RESUME', 'SCAN', 'CONTRACT'],
   JUNIOR: ['RESUME', 'SCAN'],
   HR: ['RESUME', 'SCAN'],
-  // Retired role: kept only because `Role` still lists it until PR 1d.
-  ACCOUNTANT: [],
   // Drop role - phase 1 (backend): drop document UX ships in a later phase.
   DROP: ['RESUME', 'SCAN', 'CONTRACT'],
 }

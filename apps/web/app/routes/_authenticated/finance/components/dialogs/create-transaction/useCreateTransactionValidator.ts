@@ -76,7 +76,7 @@ export function useCreateTransactionValidator({
       if (!receiverId) errors.receiver = t`Виберіть співробітника`
     }
     if (type === 'ADMIN_TRANSFER') {
-      // Stryker disable next-line ConditionalExpression,StringLiteral: ADMIN_TRANSFER's missing-receiver banner is only asserted by testid presence (`create-transaction-field-error-summary`), not this specific string — `transferReceiverId` defaults to the first OTHER admin whenever ≥2 admins exist (see `transferReceiverId`'s own derivation above), so this suite's mocked single-admin fixture already makes the field-error path the only reachable one, leaving the `true`-literal/empty-string mutants unobservable without a ≥2-admin fixture this file does not set up.
+      // Stryker disable next-line StringLiteral: ADMIN_TRANSFER's missing-receiver banner is only asserted by testid presence (`create-transaction-field-error-summary`), not this specific string. The ConditionalExpression mutant is killed by the lone-ADMIN case in CreateTransactionDialog.receipt-mandatory.test.tsx.
       if (!transferReceiverId) errors.receiver = t`Виберіть отримувача`
     }
     if (type === 'DIVIDEND') {

@@ -1,7 +1,7 @@
 import { msg } from '@lingui/core/macro'
 import type { MessageDescriptor } from '@lingui/core'
 import { useLingui } from '@lingui/react/macro'
-import { assignableRoleSchema, type Role } from '@crm/shared'
+import { roleSchema, type Role } from '@crm/shared'
 import { Badge } from '@/components/ui/badge'
 import {
   Select,
@@ -20,16 +20,12 @@ import {
  * task-i18n-stage3b-pr3 (Step 3): the legacy `ROLE_LABELS: Record<Role,
  * string>` export this map replaced has been removed — every consumer in
  * the app's perimeter now reads from here.
- *
- * The retired role keeps a key only because `Role` still lists it until PR 1d: a plain descriptor,
- * not a `msg` macro, so the catalogs carry no label for it and a stored user renders the raw value.
  */
 export const ROLE_LABEL_MESSAGES: Record<Role, MessageDescriptor> = {
   ADMIN: msg`Адміністратор`,
   SENIOR: msg`Сеньйор`,
   JUNIOR: msg`Джуніор`,
   HR: msg`HR`,
-  ACCOUNTANT: { id: 'ACCOUNTANT', message: 'ACCOUNTANT' },
   DROP: msg`Дроп`,
 }
 
@@ -45,12 +41,11 @@ export const ROLE_BADGE_VARIANT: Record<Role, 'admin' | 'senior' | 'junior' | 'h
     SENIOR: 'senior',
     JUNIOR: 'junior',
     HR: 'hr',
-    ACCOUNTANT: 'accountant',
     // Placeholder variant until the frontend task picks a dedicated brand color.
     DROP: 'accountant',
   }
 
-const ALL_ROLES: readonly Role[] = assignableRoleSchema.options
+const ALL_ROLES: readonly Role[] = roleSchema.options
 
 export interface RoleSelectProps {
   value: Role

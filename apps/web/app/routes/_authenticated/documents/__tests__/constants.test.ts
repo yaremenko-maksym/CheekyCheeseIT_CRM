@@ -20,8 +20,6 @@ describe('TAB_VISIBILITY', () => {
       SENIOR: ['RESUME', 'SCAN', 'CONTRACT', 'RECEIPT', 'INVOICE'],
       JUNIOR: ['RESUME', 'SCAN', 'CONTRACT', 'INVOICE'],
       HR: ['RESUME', 'SCAN', 'CONTRACT'],
-      // Forced `Record<Role>` mirror: `Role` lists the retired role until PR 1d.
-      ACCOUNTANT: [],
       DROP: ['RESUME', 'SCAN', 'CONTRACT', 'RECEIPT', 'INVOICE'],
     })
   })
@@ -34,8 +32,6 @@ describe('UPLOADABLE_PER_ROLE', () => {
       SENIOR: ['RESUME', 'SCAN', 'CONTRACT'],
       JUNIOR: ['RESUME', 'SCAN'],
       HR: ['RESUME', 'SCAN'],
-      // Forced `Record<Role>` mirror: `Role` lists the retired role until PR 1d.
-      ACCOUNTANT: [],
       DROP: ['RESUME', 'SCAN', 'CONTRACT'],
     })
   })

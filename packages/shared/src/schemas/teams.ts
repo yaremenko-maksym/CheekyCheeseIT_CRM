@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { roleSchema } from './users'
 import { technicalRoleSchema } from './technical-roles'
 
 export const teamMemberSchema = z.object({
@@ -10,7 +11,7 @@ export const teamMemberSchema = z.object({
   avatarUrl: z.string().url().nullable(),
   /** FK → documents.id for AVATAR uploads (null when user uses fallback). */
   avatarDocumentId: z.string().uuid().nullable(),
-  role: z.enum(['ADMIN', 'SENIOR', 'JUNIOR', 'HR', 'ACCOUNTANT', 'DROP']),
+  role: roleSchema,
   techStack: z.array(z.string()).nullable(),
   /** A SENIOR's technical roles; `[]` for every other role. */
   technicalRoles: z.array(technicalRoleSchema).default([]),

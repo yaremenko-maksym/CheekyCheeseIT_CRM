@@ -27,24 +27,14 @@ describe('useRoleLabel', () => {
 
   // MUT-1 (fix-round 2): only ADMIN was ever exercised — JUNIOR's own
   // `msg\`...\`` entry in `ROLE_LABEL_MESSAGES` could be mutated to empty
-  // with no test noticing. The retired role has no catalog label (raw value).
-  it('translates JUNIOR per active locale; the retired role has no label', async () => {
+  // with no test noticing.
+  it('translates JUNIOR per active locale; the retired ACCOUNTANT role has no entry (PR 1d)', async () => {
     await loadCatalog('uk')
     const { result: junior } = renderHook(() => useRoleLabel('JUNIOR'), {
       wrapper: I18nTestProvider,
     })
     expect(junior.current).toBe('Джуніор')
-    const { result: accountant } = renderHook(() => useRoleLabel('ACCOUNTANT'), {
-      wrapper: I18nTestProvider,
-    })
-    expect(accountant.current).toBe('ACCOUNTANT')
-  })
-
-  // Lingui renders `message || id`, so the hook above reads the same with either
-  // field blanked. The descriptor itself is the contract: both fields are the raw
-  // role value, so no catalog key is ever extracted or looked up for it.
-  it('the retired role keeps a plain raw-value descriptor', () => {
-    expect(ROLE_LABEL_MESSAGES.ACCOUNTANT).toEqual({ id: 'ACCOUNTANT', message: 'ACCOUNTANT' })
+    expect(Object.keys(ROLE_LABEL_MESSAGES)).toEqual(['ADMIN', 'SENIOR', 'JUNIOR', 'HR', 'DROP'])
   })
 })
 

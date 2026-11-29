@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { roleSchema } from './users'
 import { localeSchema } from '../i18n/locales'
 
 export const googleCallbackSchema = z.object({
@@ -22,7 +23,7 @@ export const sessionUserSchema = z.object({
    * download URL via the documents hooks).
    */
   avatarDocumentId: z.string().uuid().nullable().optional(),
-  role: z.enum(['ADMIN', 'SENIOR', 'JUNIOR', 'HR', 'ACCOUNTANT', 'DROP']),
+  role: roleSchema,
   /**
    * Global default SENIOR share % (0-100). Used by the UI to render
    * "default X%" hints in finance widgets without an extra request.
@@ -162,7 +163,7 @@ export const jwtPayloadSchema = z.object({
     .string()
     .regex(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i, 'Invalid UUID'),
   email: z.string().email(),
-  role: z.enum(['ADMIN', 'SENIOR', 'JUNIOR', 'HR', 'ACCOUNTANT', 'DROP']),
+  role: roleSchema,
   /**
    * Present only during impersonation. Holds the original ADMIN's userId
    * so the return-to-self endpoint can restore the admin session.

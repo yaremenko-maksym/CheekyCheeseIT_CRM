@@ -281,8 +281,8 @@ describe('createContractTemplateSchema', () => {
 
   it('accepts empty customVariables array explicitly', () => {
     const result = createContractTemplateSchema.safeParse({
-      targetRole: 'ACCOUNTANT',
-      bodyMarkdown: '# Accountant',
+      targetRole: 'HR',
+      bodyMarkdown: '# HR',
       customVariables: [],
     })
     expect(result.success).toBe(true)
