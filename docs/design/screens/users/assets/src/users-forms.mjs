@@ -173,7 +173,7 @@ export function stepRole(role = 'SENIOR', { locked = false } = {}) {
       note('Дропу не зберігаються особистий email і мова інтерфейсу з кроку «Особа». Якщо обрати іншу роль, вони повернуться.'),
       secTitle('Команда дропа'),
       hrField,
-      channel(locked),
+      channel(false), // R6-25: the PATCH carries teamTelegramChannel, so it stays editable after the POST
       secTitle('Професія'),
       techField(['Python']),
     ].join('')
@@ -185,7 +185,7 @@ export function stepRole(role = 'SENIOR', { locked = false } = {}) {
     secTitle('Команда'),
     type,
     hrField,
-    channel(locked),
+    channel(false), // R6-25: the PATCH carries teamTelegramChannel, so it stays editable after the POST
     secTitle('Професія'),
     techField(),
   ].join('')

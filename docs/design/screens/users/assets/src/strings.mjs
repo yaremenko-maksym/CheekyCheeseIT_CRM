@@ -67,6 +67,7 @@ for (const f of readdirSync(dir).filter((n) => n.endsWith('.html'))) {
       .replace(/^Ще \d+: .*/, 'Ще {n}: {title}') // primitives-v2 banner fold
       .replace(/^.+?, (Адміністратор|Сеньйор|Джуніор|HR|Дроп)\. Меню профілю$/, '{name}, {role}. Меню профілю')
       .replace(/^(Адміністратор|Сеньйор|Джуніор|HR|Дроп) · додано .+$/, '{role} · додано {time}')
+      .replace(/^(Адміністратор|Сеньйор|Джуніор|HR|Дроп) · архівовано \{date\}$/, '{role} · архівовано {date}')
       .replace(/^Крок \d з 3: .*/, 'Крок {n} з 3: {title}')
       .replace(/^Крок \d з 3/, 'Крок {n} з 3')
       .replace(/^Для ролі «[^»]+»/, 'Для ролі «{role}»')
@@ -110,10 +111,10 @@ let rowsChecked = 0
 for (const [uk, , status] of table) {
   // `create-error-375`, `-768` → the shorthand reuses the stem of the full id before it
   let stem = ''
-  const named = [...status.matchAll(/`([a-z0-9-]*-(?:320|375|768|960|1024|1280|1440|1920))`/g)]
+  const named = [...status.matchAll(/`([a-z0-9-]*-(?:320|375|768|960|1024|1280|1440|1920)(?:-[a-z-]+)?)`/g)]
     .map((m) => {
       if (m[1].startsWith('-')) return stem + m[1]
-      stem = m[1].replace(/-\d+$/, '')
+      stem = m[1].replace(/-\d+(?:-[a-z-]+)?$/, '')
       return m[1]
     })
     .filter((n) => frameText.has(n))
