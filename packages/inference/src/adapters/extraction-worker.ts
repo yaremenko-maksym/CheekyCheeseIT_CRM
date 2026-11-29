@@ -76,6 +76,8 @@ export type ExtractionWorkerAdapterConfig = {
   /** Mandatory: the events and health flags are recorded on the DB side (§2.4, §5.3). */
   onReply: (reply: ExtractionWorkerReply) => void
   fetchImpl?: FetchLike
+  /** `background` marks every `/extract` of this adapter (a cron, not a click); absent = per request. */
+  priority?: 'background'
 }
 
 /** The worker's routes (ADR §2.4): the seven its server serves. */
@@ -183,7 +185,11 @@ export function createExtractionWorkerAdapter(
       // `/extract` is text-only: images are never dropped silently, the visual check has its own route.
       if (req.images !== undefined) return { ok: false, code: 'NOT_CONFIGURED' }
       const res = await post('/extract', {
-        body: JSON.stringify({ input: req.input, tableVersion: config.tableVersion }),
+        body: JSON.stringify({
+          input: req.input,
+          tableVersion: config.tableVersion,
+          ...((config.priority ?? req.priority) === 'background' && { priority: 'background' }),
+        }),
         timeoutMs: config.timeoutMs,
         signal: req.signal,
       })

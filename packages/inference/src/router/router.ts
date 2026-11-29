@@ -18,6 +18,7 @@ import {
   hostedBaseUrl,
   routerConfigSchema,
   type HostedProvider,
+  ownCapOf,
   type HostedRouteConfig,
   type RouterConfig,
   type RouterProvider,
@@ -27,9 +28,11 @@ import { pinnedModelsOnly, type ManagedModels } from './managed-models'
 import { routeChatFields } from './openrouter'
 import { allLimitBlocked, type RouteEnd } from './readiness'
 import {
+  isOwnCapReached,
   isRetired,
   isSpent,
   ownCapRemaining,
+  ownCapTokensUsed,
   markAuth,
   markCredit,
   markFlagRejected,
@@ -40,6 +43,7 @@ import {
   providerDay,
   type OwnCapPort,
   type OwnCapUnit,
+  type RouteState,
   type RouteStatePort,
 } from './state'
 import { renderSchema, structuredOutputFor } from './structured-output'
@@ -56,6 +60,52 @@ export const MIN_BUSY_BACKOFF_MS = 3_000
  * read pages, so text calls stop taking it at this many requests left.
  */
 export const VISION_RESERVE_REQUESTS = 10
+/**
+ * The share of every route's own day a background call (`priority: 'background'`, self-heal) leaves
+ * to interactive calls; at least one request.
+ */
+export const INTERACTIVE_RESERVE_FRACTION = 0.3
+
+/**
+ * The requests of a route's own day this call must leave untouched: the vision reserve for a text
+ * call on the sole vision route, the interactive reserve for a background call, the larger of both.
+ * The route is skipped when its remaining requests are at or below it.
+ */
+export function reservedRequests(
+  route: HostedRouteConfig,
+  call: { visionReserve: boolean; background: boolean },
+): number {
+  const interactive = call.background
+    ? Math.max(
+        1,
+        INTERACTIVE_RESERVE_FRACTION * ownCapOf(route.provider, route.freeLimit.requestsPerDay),
+      )
+    : Number.NEGATIVE_INFINITY
+  return Math.max(
+    call.visionReserve ? VISION_RESERVE_REQUESTS : Number.NEGATIVE_INFINITY,
+    interactive,
+  )
+}
+
+/**
+ * Whether this call must leave the route alone today: its remaining requests are at or below
+ * `reservedRequests`, or, for a background call on a route with a token day, its remaining tokens
+ * are at or below the same interactive share of the token cap.
+ */
+export function withinReserve(
+  snap: RouteState,
+  route: HostedRouteConfig,
+  call: { visionReserve: boolean; background: boolean },
+  today: string,
+): boolean {
+  const p = route.provider
+  if (ownCapRemaining(snap, p, route.freeLimit, today) <= reservedRequests(route, call)) return true
+  const tokensPerDay = route.freeLimit.tokensPerDay
+  // Stryker disable next-line ConditionalExpression: equivalent, an absent token day gives a NaN cap and every NaN comparison is false
+  if (!call.background || tokensPerDay === undefined) return false
+  const tokenCap = ownCapOf(p, tokensPerDay)
+  return tokenCap - ownCapTokensUsed(snap, p, today) <= INTERACTIVE_RESERVE_FRACTION * tokenCap
+}
 
 /** Why an attempt ended: a leaf code, or a stop decided before any request was sent. */
 export const ATTEMPT_CODES = [...CLASSIFIED_CHAT_CODES, 'CAP', 'BUDGET'] as const
@@ -398,6 +448,26 @@ export function createRouter(rawConfig: unknown, deps: RouterDeps): Router {
       return Promise.all(writes)
     }
 
+    const background = req.priority === 'background'
+    const reserveOf = (route: HostedRouteConfig) => ({
+      visionReserve: images === undefined && route === visionRoute,
+      background,
+    })
+    /** Routes a background call left only for the interactive reserve: an interactive call would pass. */
+    const reserved = new Set<HostedRouteConfig>()
+    /** Whether the reserve holds this call off the route now; read before every unit. */
+    const heldOff = (route: HostedRouteConfig): boolean => {
+      const snap = state.snapshot()
+      const today = providerDay(route.provider, now())
+      if (!withinReserve(snap, route, reserveOf(route), today)) return false
+      const interactivePasses =
+        !isOwnCapReached(snap, route.provider, route.freeLimit, today) &&
+        !withinReserve(snap, route, { ...reserveOf(route), background: false }, today)
+      // Held off by a spent cap or the vision reserve, the route is plain exhausted, as on main.
+      if (interactivePasses) reserved.add(route)
+      return true
+    }
+
     /** One hosted HTTP request (§5.2 item 4): budget, own-cap unit, minimum gap, send, classify. */
     async function sendHosted(
       route: HostedRouteConfig,
@@ -406,6 +476,8 @@ export function createRouter(rawConfig: unknown, deps: RouterDeps): Router {
     ): Promise<Step> {
       const p = route.provider
       if (now() >= hostedDeadline) return { ok: false, code: 'BUDGET' }
+      // A background call can spend several units (models, the correction), so each one is checked.
+      if (background && heldOff(route)) return { ok: false, code: 'CAP' }
       const unit = await withinBudget(ownCap.reserve(p, route.freeLimit))
       if (unit === undefined) return { ok: false, code: 'BUDGET' } // a store slower than the budget
       if (unit === null) return { ok: false, code: 'CAP' }
@@ -501,11 +573,8 @@ export function createRouter(rawConfig: unknown, deps: RouterDeps): Router {
         continue
       }
       // The vision reserve: a text call leaves the sole vision route's last requests to image calls.
-      if (
-        images === undefined &&
-        route === visionRoute &&
-        ownCapRemaining(snap, p, route.freeLimit, today) <= VISION_RESERVE_REQUESTS
-      ) {
+      // The interactive reserve: a background call leaves every route's last share to interactive ones.
+      if (heldOff(route)) {
         skip(route, 'CAP', 'LIMIT')
         continue
       }
@@ -579,7 +648,12 @@ export function createRouter(rawConfig: unknown, deps: RouterDeps): Router {
       return finish({ ok: false, code: 'NOT_CONFIGURED' })
     }
     if (allLimitBlocked([...tallies.values()].map(endOf))) {
-      return finish({ ok: false, code: 'LIMITS_EXHAUSTED' })
+      // A route held back only by the reserve still answers interactive calls (preflight READY):
+      // the background caller defers, and no limit is reported.
+      return finish({
+        ok: false,
+        code: reserved.size > 0 ? 'RESERVED_FOR_INTERACTIVE' : 'LIMITS_EXHAUSTED',
+      })
     }
     return finish({
       ok: false,

@@ -404,6 +404,11 @@ describe('ModelStructurer — failure classification (by InferenceErrorCode only
     ['PROVIDER_ERROR', { kind: 'MODEL_UNAVAILABLE', code: 'PROVIDER_ERROR' }, 1],
     ['TIMEOUT', { kind: 'EXTRACTOR_FAILED', code: 'TIMEOUT' }, 1],
     ['LIMITS_EXHAUSTED', { kind: 'LIMITS_EXHAUSTED' }, 1],
+    [
+      'RESERVED_FOR_INTERACTIVE',
+      { kind: 'BUDGET_EXHAUSTED', cause: 'RESERVED_FOR_INTERACTIVE' },
+      1,
+    ],
     ['QUOTA_EXCEEDED', { kind: 'EXTRACTOR_FAILED', code: 'UNKNOWN_CODE' }, 1],
     ['toString', { kind: 'EXTRACTOR_FAILED', code: 'UNKNOWN_CODE' }, 1],
   ])('%s stops the run with %j, page text notwithstanding', async (code, stop, committed) => {
