@@ -1,4 +1,4 @@
-import type { SessionUser } from '@crm/shared'
+import type { Role, SessionUser } from '@crm/shared'
 import { describe, expect, it } from 'vitest'
 import { mapTeam } from './team-mapping.util'
 import type { ProjectWithMembers, TeamWithMembers } from './team-mapping.util'
@@ -396,4 +396,36 @@ describe('mapTeam — technical roles are emitted for SENIOR members only', () =
     expect(roles.get('d')).toEqual([])
     expect(roles.get('s')).toEqual(['BACKEND_ENGINEER'])
   })
+})
+
+// manager-role plan PR 2 (review round 1, SPEC-H-2 / SR-L-2): the roster is an allow-list. Every
+// role, on both team types, as a direct member row; `Record<Role, …>` makes a new role fail
+// typecheck until its row is written. Juniors reach a senior team's roster through projects only.
+const LISTED_AS_MEMBER_ROW: Record<Role, boolean> = {
+  SENIOR: true,
+  HR: true,
+  DROP: true,
+  ADMIN: false,
+  JUNIOR: false,
+  MANAGER: false,
+}
+
+describe('mapTeam — roster allow-list, every role', () => {
+  for (const type of ['SENIOR', 'DROP'] as const) {
+    it.each(Object.entries(LISTED_AS_MEMBER_ROW))(
+      `${type} team: a %s member row is listed = %s`,
+      (role, listed) => {
+        const t = team(type, [member('x', user('x', role))])
+        const ids = mapTeam(t, [], viewer('h', 'HR')).members.map((m) => m.userId)
+        expect(ids.includes('x')).toBe(listed)
+      },
+    )
+
+    it(`${type} team: a role no branch names is not listed, nor are his contacts`, () => {
+      const t = team(type, [member('x', user('x', 'ACCOUNTANT'))])
+      const out = mapTeam(t, [], viewer('h', 'HR'))
+      expect(out.members).toEqual([])
+      expect(JSON.stringify(out)).not.toContain('x@x.test')
+    })
+  }
 })

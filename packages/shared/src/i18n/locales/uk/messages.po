@@ -4259,6 +4259,11 @@ msgstr "Команду не знайдено"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/documents-contracts-notifications.ts
+msgid "api-error.TEAM_ROLE_CANNOT_BE_MEMBER"
+msgstr "Користувач із цією роллю не може бути учасником команди"
+
+#. js-lingui-explicit-id
+#: packages/shared/src/schemas/api-errors/documents-contracts-notifications.ts
 msgid "api-error.TEAM_SENIOR_ALREADY_ON_ANOTHER_TEAM"
 msgstr "Сеньйор уже перебуває в іншій активній команді"
 

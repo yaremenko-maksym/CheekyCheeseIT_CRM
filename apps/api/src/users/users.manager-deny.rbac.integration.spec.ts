@@ -263,6 +263,17 @@ describe.skipIf(!hasDatabaseUrl())('users — MANAGER deny over HTTP', () => {
       expect(mgr.status).toBe(403)
       expect(JSON.stringify(mgr.body)).not.toContain('ONBOARDING_REQUIRED')
       expect(JSON.stringify(mgr.body)).not.toContain(app.manager.email)
+
+      // The team card is the other way to his contacts: the roster lists SENIOR / HR / DROP
+      // members only (`team-mapping.util.ts` allow-list), so the MANAGER row is not on it.
+      const card = await app.call(hr, 'GET', `/api/teams/${teamId}`)
+      expect(card.status).toBe(200)
+      const memberIds = (card.body as { members: Array<{ userId: string }> }).members.map(
+        (m) => m.userId,
+      )
+      expect(memberIds).toContain(SENIOR_ID)
+      expect(memberIds).not.toContain(app.manager.id)
+      expect(JSON.stringify(card.body)).not.toContain(app.manager.email)
     } finally {
       await cleanup()
     }

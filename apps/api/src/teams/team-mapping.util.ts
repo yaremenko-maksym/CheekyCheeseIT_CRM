@@ -1,4 +1,4 @@
-import type { SessionUser } from '@crm/shared'
+import type { Role, SessionUser } from '@crm/shared'
 import type { projectMembers, projects, teamMembers, teams, users } from '../database/schema'
 
 export type TeamWithMembers = typeof teams.$inferSelect & {
@@ -21,6 +21,13 @@ export type ProjectWithMembers = typeof projects.$inferSelect & {
 // optional param here is a fail-open-by-omission footgun: a future caller
 // that forgets to pass it would silently fall through the SENIOR/JUNIOR
 // `currentUser?.role` checks below to "unmasked" instead of failing `tsc`.
+/**
+ * Who a team's roster lists (juniors come from projects, below). An allow-list: ADMIN and JUNIOR
+ * rows stay off as before, and a role this set does not name (MANAGER: a team's manager is
+ * `teams.managerId`, never a member row) is not listed with his contacts.
+ */
+const ROSTER_ROLES: ReadonlySet<string> = new Set<Role>(['SENIOR', 'HR', 'DROP'])
+
 export function mapTeam(
   team: TeamWithMembers,
   allProjects: ProjectWithMembers[],
@@ -128,10 +135,7 @@ export function mapTeam(
         // downstream and needs no optional chaining or fallback.
         .filter(
           (m): m is TeamMemberWithUser =>
-            m.user !== null &&
-            m.user.role !== 'ADMIN' &&
-            m.user.role !== 'JUNIOR' &&
-            m.leftAt === null,
+            m.user !== null && ROSTER_ROLES.has(m.user.role) && m.leftAt === null,
         )
         .map((m) => {
           const memberIsLegendSubject = m.user.role === 'SENIOR' || m.user.role === 'DROP'
@@ -175,7 +179,7 @@ function mapDropTeam(team: TeamWithMembers, currentUser: SessionUser) {
   // this filter and default to role 'DROP' below).
   const activeMembers = team.members.filter(
     (m): m is TeamMemberWithUser =>
-      m.leftAt === null && m.user !== null && m.user.role !== 'ADMIN' && m.user.role !== 'JUNIOR',
+      m.leftAt === null && m.user !== null && ROSTER_ROLES.has(m.user.role),
   )
   // RBAC A01 (2026-06-10): JUNIOR viewer must NOT see real contacts of SENIOR/DROP
   // members — same legend-persona boundary as mapTeam (senior-team branch).

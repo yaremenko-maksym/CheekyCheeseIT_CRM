@@ -4259,6 +4259,11 @@ msgstr "Team not found"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/documents-contracts-notifications.ts
+msgid "api-error.TEAM_ROLE_CANNOT_BE_MEMBER"
+msgstr "A user with this role can't be a team member"
+
+#. js-lingui-explicit-id
+#: packages/shared/src/schemas/api-errors/documents-contracts-notifications.ts
 msgid "api-error.TEAM_SENIOR_ALREADY_ON_ANOTHER_TEAM"
 msgstr "The senior is already on another active team"
 

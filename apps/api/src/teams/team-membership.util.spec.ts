@@ -2,7 +2,7 @@ import { ForbiddenException } from '@nestjs/common'
 import { PgDialect } from 'drizzle-orm/pg-core'
 import type { SQL } from 'drizzle-orm'
 import { describe, expect, it, vi } from 'vitest'
-import type { SessionUser } from '@crm/shared'
+import type { Role, SessionUser } from '@crm/shared'
 import { teamMembers } from '../database/schema'
 import { markSeniorDirty } from '../job-sourcing/dirty-producers'
 import { addTeamMember, removeTeamMember, type TeamMembershipDeps } from './team-membership.util'
@@ -147,6 +147,36 @@ describe('addTeamMember', () => {
     await expect(addTeamMember(m.deps, 'T1', 'u1', admin)).rejects.toMatchObject(
       refusal(400, 'TEAM_ADMIN_CANNOT_BE_MEMBER'),
     )
+  })
+
+  // manager-role plan PR 2 (review round 1, SPEC-H-2 / SR-L-2): the target role is an allow-list.
+  // A team's manager is `teams.managerId`, never a `team_members` row; a MANAGER member would be
+  // listed with his contacts to the team's HR. `Record<Role, …>` makes a new role fail typecheck
+  // until its row is written.
+  const ADD_BY_ADMIN: Record<Role, string> = {
+    SENIOR: 'ADDED',
+    JUNIOR: 'ADDED',
+    HR: 'ADDED',
+    DROP: 'ADDED',
+    ADMIN: 'TEAM_ADMIN_CANNOT_BE_MEMBER',
+    MANAGER: 'TEAM_ROLE_CANNOT_BE_MEMBER',
+  }
+  async function addAs(role: string): Promise<string> {
+    const m = makeDeps({ team: team([]), user: { id: 'u1', role, displayName: 'U' } })
+    return addTeamMember(m.deps, 'T1', 'u1', admin).then(
+      () => (m.transaction.mock.calls.length === 1 ? 'ADDED' : 'NOT WRITTEN'),
+      (e: { status?: number; response?: { code?: string } }) => {
+        if (m.transaction.mock.calls.length > 0) return 'WROTE THEN FAILED'
+        expect(e.status).toBe(400)
+        return String(e.response?.code)
+      },
+    )
+  }
+  it.each(Object.entries(ADD_BY_ADMIN))('ADMIN adds a %s target: %s', async (role, want) => {
+    expect(await addAs(role)).toBe(want)
+  })
+  it('a target role no branch names is refused before any write', async () => {
+    expect(await addAs('ACCOUNTANT')).toBe('TEAM_ROLE_CANNOT_BE_MEMBER')
   })
 
   it('403 TEAM_ADD_SENIOR_ADMIN_ONLY when HR adds a SENIOR', async () => {

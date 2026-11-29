@@ -1,6 +1,6 @@
 import { ForbiddenException, HttpStatus } from '@nestjs/common'
 import { and, eq, isNull } from 'drizzle-orm'
-import type { SessionUser } from '@crm/shared'
+import type { Role, SessionUser } from '@crm/shared'
 import { apiError } from '../common/api-error'
 import { teamMembers, teams, users } from '../database/schema'
 import type { DrizzleTx } from '../database/types'
@@ -23,6 +23,8 @@ export interface TeamMembershipDeps {
   notifications: Pick<NotificationsService, 'emitInTx' | 'createManyInTx'>
   fetchAllProjects: () => Promise<ProjectWithMembers[]>
 }
+
+const MEMBER_TARGET_ROLES: ReadonlySet<string> = new Set<Role>(['SENIOR', 'JUNIOR', 'HR', 'DROP'])
 
 export async function addTeamMember(
   deps: TeamMembershipDeps,
@@ -47,6 +49,9 @@ export async function addTeamMember(
   const user = await deps.db.query.users.findFirst({ where: eq(users.id, userId) })
   if (!user) throw apiError('USER_NOT_FOUND', HttpStatus.NOT_FOUND)
   if (user.role === 'ADMIN') throw apiError('TEAM_ADMIN_CANNOT_BE_MEMBER', HttpStatus.BAD_REQUEST)
+  // Allowlist: a team's manager is `teams.managerId`, never a member row (manager-role design).
+  if (!MEMBER_TARGET_ROLES.has(user.role))
+    throw apiError('TEAM_ROLE_CANNOT_BE_MEMBER', HttpStatus.BAD_REQUEST)
 
   // SEC-02 (HIGH) addMember vector: HR adding an arbitrary SENIOR via
   // POST /teams/:id/members is the same BOLA class as the create() vector —
