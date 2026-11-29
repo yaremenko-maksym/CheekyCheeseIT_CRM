@@ -223,7 +223,6 @@ function allFrames() {
     ),
     // R10-17 (r10): quick-add-drafts-three-end-320 removed: the content-sized menu fits whole at 320 × 568
     // (scrollHeight = clientHeight), so there is no scrolled end state to draw.
-    ),
     M('pill-scrolled-375', 375, 812, pillScrolled(375, 812)),
     M('toast-pill-stack-375', 375, 812, toastPillStack(375, 812)),
     M('state-page-kill-375', 375, 812, pageKillAlert(375, 812)),
