@@ -1152,7 +1152,7 @@ const menuDraftHead = (drafts) => {
       ? `<a href="#" class="num" style="padding:14px 8px;margin:-14px -8px;font-size:13px;font-weight:600;color:var(--primary);text-decoration:none;white-space:nowrap">Усі чернетки (${drafts.length})</a>`
       : ''
   // R9-27 (r10): the header is «Чернетки» plus a count chip (its own slot), never one sentence that splits at 320.
-  const chip = `<span class="pill err" aria-label="${open} потребують перевірки" style="min-height:20px;padding:0 6px;font-size:11px;border-radius:6px">${open}</span>`
+  const chip = `<span class="pill err" style="min-height:20px;padding:0 6px;font-size:11px;border-radius:6px">${open} до перевірки</span>` // R10-18: the count says what it counts
   return `<div class="row" style="justify-content:space-between;align-items:center;gap:12px;padding:${all ? '14px' : '0'} 16px 8px"><span class="row" style="gap:8px"><span class="t-over">Чернетки</span>${chip}</span>${all}</div>`
 }
 

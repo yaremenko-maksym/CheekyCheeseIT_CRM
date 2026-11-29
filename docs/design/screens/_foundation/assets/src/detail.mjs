@@ -194,13 +194,16 @@ export function personPhone(w, h) {
     ],
     0,
   )
-  const inner = `${topBar({ back: true, title: '', bell: false, search: false, trailing: `<button type="button" class="iconbtn" aria-label="Інші дії" aria-haspopup="menu">${icon('ellipsis', { size: 22 })}</button>` })}<div class="content dtl" style="padding:8px 16px 24px">${head}${contacts}${money}${work}</div>`
-  return phone({ w, h, inner })
+  // R10-19 (r10): one action slot on every class: «Редагувати» + «…» (the sticky bar here, the panel header on desktop)
+  const sb = safeBottom(w)
+  const bar = `<div class="row" style="position:absolute;left:0;right:0;bottom:0;z-index:40;gap:8px;padding:8px 16px ${8 + sb}px;background:var(--bg);border-top:1px solid var(--border)"><button type="button" class="btn primary grow" style="min-height:48px">${icon('pencil', { size: 18 })}Редагувати</button><button type="button" class="iconbtn" aria-label="Інші дії" aria-haspopup="menu" style="width:48px;height:48px;border-radius:12px;background:var(--secondary);border:1px solid var(--border)">${icon('ellipsis', { size: 22 })}</button></div>`
+  const inner = `${topBar({ back: true, title: '', bell: false, search: false })}<div class="content dtl" style="padding:8px 16px 24px;margin-bottom:${64 + sb}px">${head}${contacts}${money}${work}</div>`
+  return phone({ w, h, inner, overlay: bar })
 }
 
 /** Person detail as the ≥ 1440 panel (owner 2026-11-29 wallet rule): the same sections on the panel key track. */
 export function personPanel({ key = KEY.panel, pad = 24 } = {}) {
-  const head = `<div class="row" style="height:56px;padding:0 ${pad - 12}px 0 ${pad}px;gap:8px;border-bottom:1px solid var(--border);flex:none"><div class="grow col" style="min-width:0"><span class="t-cap muted" style="font-weight:600">Джуніор</span><span class="t-head">Ірина Мельник</span></div><button type="button" class="btn secondary sm" style="font-size:14px">${icon('pencil', { size: 15 })}Редагувати</button></div>`
+  const head = `<div class="row" style="height:56px;padding:0 ${pad - 12}px 0 ${pad}px;gap:8px;border-bottom:1px solid var(--border);flex:none"><div class="grow col" style="min-width:0"><span class="t-cap muted" style="font-weight:600">Джуніор</span><span class="t-head">Ірина Мельник</span></div><button type="button" class="btn secondary sm" style="font-size:14px">${icon('pencil', { size: 15 })}Редагувати</button><button type="button" class="iconbtn" aria-label="Інші дії" aria-haspopup="menu">${icon('ellipsis', { size: 20 })}</button></div>`
   const body = [
     section(
       [

@@ -12,7 +12,7 @@ import { icon, page, GUIDES, btnStack, phone, field } from './base.mjs'
 import { topBar } from './mobile.mjs'
 import { tabScreen, txnList, txnRow, txnRowSkeleton, searchField, chips, TXNS } from './mobile.mjs'
 import { tablet, txnPane } from './tablet.mjs'
-import { desktop, amt } from './desktop.mjs'
+import { desktop, amt, deskToolbar } from './desktop.mjs'
 import { detailPane, KEY, personPanel } from './detail.mjs'
 import { userFields } from './prims-mobile.mjs'
 import { moneyForm } from './money-form.mjs'
@@ -215,6 +215,21 @@ function formPair(error) {
   })
 }
 
+// R10-19: a small users table for the person panel's host page (the users screen spec owns the real one).
+const USERS = [
+  ['Ірина Мельник', 'Джуніор', 'Команда «Альфа»'],
+  ['Олексій Коваленко', 'Сеньйор', 'Команда «Альфа»'],
+  ['Оксана Бойко', 'HR', 'Без команди'],
+  ['Денис Мороз', 'Дроп', 'Команда «Бета»'],
+]
+function usersTable() {
+  const tr = USERS.map(
+    ([n, r, t], i) =>
+      `<tr data-row ${i === 0 ? 'aria-selected="true" style="background:var(--raised)"' : ''}><td>${n}</td><td class="muted">${r}</td><td class="muted">${t}</td></tr>`,
+  ).join('')
+  return `${deskToolbar({ ph: 'Пошук користувачів', count: '4 користувачі', filters: ['Роль', 'Команда'], mainW: 1192 })}<div class="grow" style="min-height:0;overflow:hidden;border:1px solid var(--border);border-radius:var(--r-xl);background:var(--card)"><table data-grid style="width:100%;table-layout:fixed;border-collapse:separate;border-spacing:0;font-size:14px"><colgroup><col><col style="width:160px"><col style="width:220px"></colgroup><thead><tr><th style="text-align:left">Ім’я</th><th style="text-align:left">Роль</th><th style="text-align:left">Команда</th></tr></thead><tbody>${tr}</tbody></table></div>`
+}
+
 // ---- OD-5: the detail panel beside the desktop table --------------------------------------------------------
 const PANEL_W = 480 // primitives-v2 §2: the non-modal panel at ≥ 1440
 const detailPanel = () =>
@@ -250,11 +265,15 @@ export function frames() {
       'detail-person-panel-1440',
       1440,
       900,
+      // R10-19: hosted on Користувачі, the selected user's row is the panel's record
       desktop({
         w: 1440,
         h: 900,
-        // the receiver's profile opened from a payout row on Фінанси
-        panel: `<aside aria-label="Профіль отримувача" class="col" style="width:${PANEL_W}px;flex:none;border-left:1px solid var(--border);background:var(--bg)">${personPanel()}</aside>`,
+        active: '/users',
+        crumb: ['Люди', 'Користувачі'],
+        cta: 'Новий користувач',
+        content: usersTable(),
+        panel: `<aside aria-label="Профіль: Ірина Мельник" class="col" style="width:${PANEL_W}px;flex:none;border-left:1px solid var(--border);background:var(--bg)">${personPanel()}</aside>`,
         panelW: PANEL_W,
       }),
     ),
