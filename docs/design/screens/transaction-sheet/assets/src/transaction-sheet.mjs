@@ -112,7 +112,7 @@ function amountSection(c) {
     ? `<div class="hint err" id="amt-e" style="justify-content:center">${icon('circle-alert', { size: 15 })}<span>${c.amountErr}</span></div>`
     : ''
   return `<div style="padding:14px 0 2px;text-align:center"><label class="t-foot muted" for="amt">Сума</label>
-    <div id="amt" role="textbox" inputmode="decimal" aria-label="Сума" ${c.amountErr ? 'aria-invalid="true" aria-describedby="amt-e"' : ''} class="num" style="font-size:${fs}px;line-height:52px;font-weight:700;letter-spacing:-0.03em;margin-top:2px;white-space:nowrap">${shown}</div>${err}
+    <div id="amt" role="textbox" inputmode="decimal" aria-label="Сума" ${c.amountErr ? 'aria-invalid="true" aria-describedby="amt-e"' : ''} class="num" style="font-size:${fs}px;line-height:52px;font-weight:700;letter-spacing:-0.03em;margin-top:2px;white-space:nowrap${c.amountErr ? FOCUS_ERR : ''}">${shown}</div>${err}
     <div class="row" style="justify-content:center;flex-wrap:wrap;gap:8px;margin-top:10px">${cur}${multi ? kindPill(c.kind, { locked: c.locked }) : ''}</div>${fx}${note}</div>`
 }
 
@@ -167,6 +167,10 @@ const wrapSeg = (html) =>
       'min-height:36px;padding:2px 12px;border-radius:18px;display:grid;place-items:center;font-size:14px;font-weight:600;line-height:16px;text-align:center;',
     )
 
+// R4-08: submit focuses the first invalid field (the amount): the foundation's error-focus ring (`.input.error.focus`);
+// a later invalid field keeps only its error border, never a focus treatment.
+const FOCUS_ERR =
+  ';display:inline-block;padding:0 14px;border-radius:12px;box-shadow:0 0 0 3px oklch(0.65 0.21 22.2 / 0.45)'
 /** Required fields that belong to the kind; they sit right under the amount. */
 function kindBlock(c) {
   const L = c.loading
@@ -478,6 +482,7 @@ export function widePanel(c) {
           h,
           role: c.role,
           rows: deskRows(c),
+          ...(wideRole(c.role) ? { count: txCount(deskRows(c).length) } : {}),
           content: c.content ?? '',
           ...(modal
             ? { overlay: aside + (c.over ?? '') }
@@ -544,8 +549,33 @@ function deskRows(c) {
   ]
   return [edited, ...base.filter((r) => r !== ROWS[1])]
 }
+/** uk plural of «транзакція» (foundation `plural-transactions.1`: one / few / many). */
+const txCount = (n) => {
+  const t =
+    n % 10 === 1 && n % 100 !== 11
+      ? 'транзакція'
+      : [2, 3, 4].includes(n % 10) && ![12, 13, 14].includes(n % 100)
+        ? 'транзакції'
+        : 'транзакцій'
+  return `${n} ${t}`
+}
+/**
+ * R4-07: the foundation `whoOf` has no SENIOR / DROP identity and falls back to the ADMIN user, and its role
+ * labels for them are English. Screen-level fixture: the signed-in identity is the viewer's own role.
+ */
+const WHO = { SENIOR: ['Сеньйор 1', 'С1', 'Сеньйор'], DROP: ['Дроп 1', 'Д1', 'Дроп'] }
+const identity = (role, html) => {
+  const who = WHO[role]
+  if (!who) return html
+  const [name, ini, label] = who
+  if (!html.includes('Віктор Кравець')) throw new Error('identity: shell user not found')
+  return html
+    .replaceAll('Віктор Кравець', name)
+    .replace(/>ВК</g, `>${ini}<`)
+    .replace(role === 'SENIOR' ? /\bSenior\b/g : /\bDrop\b/g, label)
+}
 function shellFixtures(c, html) {
-  const out = editedRow(c, html)
+  const out = editedRow(c, identity(c.role, html))
   if (c.edit || c.w < 1024) return out
   return must(out, '<tr aria-selected="true" style="background:var(--raised)">', '<tr>')
 }

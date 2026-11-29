@@ -13,10 +13,15 @@ if (!pngs.length) {
 }
 const by = new Map()
 for (const f of pngs) {
-  const h = createHash('sha256').update(readFileSync(join(dir, f))).digest('hex').slice(0, 12)
+  const h = createHash('sha256')
+    .update(readFileSync(join(dir, f)))
+    .digest('hex')
+    .slice(0, 12)
   by.set(h, [...(by.get(h) ?? []), f])
 }
 const groups = [...by.values()].filter((g) => g.length > 1)
 for (const g of groups) console.log(`same hash: ${g.join(' = ')}`)
-console.log(`dupes: ${pngs.length} PNGs hashed · ${by.size} distinct · duplicate groups ${groups.length}`)
+console.log(
+  `dupes: ${pngs.length} PNGs hashed · ${by.size} distinct · duplicate groups ${groups.length}`,
+)
 process.exit(groups.length ? 1 : 0)

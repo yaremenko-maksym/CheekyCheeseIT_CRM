@@ -645,7 +645,9 @@ export function frames() {
   // R4-03: foundation §11 «Money results queue». A save that completes under a failed draft: the failed pill
   // keeps the base slot, this save's own result is the saved pill above it, and the earlier unacknowledged
   // result is counted by the persistent «Ще 1» (opens «Результати збереження»). No toast; nothing is lost.
-  f.push(...[320, 375, 768, 1440].map((w) => frame('saved-over-unresolved', w, savedOverUnresolved(w))))
+  f.push(
+    ...[320, 375, 768, 1440].map((w) => frame('saved-over-unresolved', w, savedOverUnresolved(w))),
+  )
   // The list scrolled to its end with an unknown draft open: the last row clears the pill and «+».
   f.push(
     frame(
@@ -684,8 +686,9 @@ export function frames() {
       scroll: 120,
     }),
   )
-  f.push(tall('error-definite', 800, definite()))
-  f.push(...at('error-definite', [375, 768, 1440], definite()))
+  // R4-09: the 320 × 568 initial viewport (what the user sees first), plus the 800 px scroll inventory.
+  f.push(tall('error-definite-inventory', 800, definite()))
+  f.push(...at('error-definite', [320, 375, 768, 1440], definite()))
   // The keyboard is up when the failure arrives: the alert stays above it, the primary stays reachable.
   // R3-05: «Видалити чернетку» is hidden while the keyboard is open; it returns when the keyboard closes.
   f.push(
@@ -1103,8 +1106,11 @@ export function frames() {
   const twice = f.filter((x) => /[−+]\s*[−+]\s*\d/.test(x.html.replace(/<[^>]*>/g, '')))
   if (twice.length) throw new Error(`double sign in: ${twice.map((x) => x.name).join(', ')}`)
   // R4-06 guard: a white label never sits on --destructive (3.58:1); it takes --destructive-solid (6.12:1).
-  const weak = f.filter((x) => /background:var\(--destructive\);[^"]*color:(#fff|white|var\(--destructive-fg\))/.test(x.html))
-  if (weak.length) throw new Error(`white on --destructive in: ${weak.map((x) => x.name).join(', ')}`)
+  const weak = f.filter((x) =>
+    /background:var\(--destructive\);[^"]*color:(#fff|white|var\(--destructive-fg\))/.test(x.html),
+  )
+  if (weak.length)
+    throw new Error(`white on --destructive in: ${weak.map((x) => x.name).join(', ')}`)
   return f
 }
 /** The foundation page-kill dialog (phase `sent`), cut from its desktop render; `touch` restores R2-01's touch sizes. */
