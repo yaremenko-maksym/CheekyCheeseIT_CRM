@@ -91,6 +91,8 @@ export const jobSourceTypeSchema = z.enum([
   'FOURDAYWEEK_API',
   'GERMANTECHJOBS_API',
   'JOBTECH_API',
+  'WEB3CAREER_API',
+  'FINDWORK_API',
 ])
 
 /** Lifecycle of a posting offered to one senior. */
