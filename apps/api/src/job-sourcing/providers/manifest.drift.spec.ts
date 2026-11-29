@@ -260,6 +260,17 @@ describe('the generated seed delta', () => {
     expect(blocked).toEqual(['EUREMOTEJOBS_RSS', 'ADZUNA_API', 'CAREERJET_API'])
   })
 
+  it('the 2026-11-29 captures clear the capture blockers: only Adzuna status constant still holds', () => {
+    const blockersOf = (t: string) =>
+      manifest.types.find((d) => d.type === t)?.blockers.map((b) => b.code)
+    // KEY_REQUIRED is the runtime's check before every run, never stored in the seed.
+    expect(blockersOf('REED_API')).toEqual(['KEY_REQUIRED'])
+    expect(blockersOf('WEB3CAREER_API')).toEqual(['KEY_REQUIRED'])
+    expect(blockersOf('FINDWORK_API')).toEqual(['KEY_REQUIRED'])
+    // The capture is declared, so neither NO_CAPTURE nor NO_API_CAPTURE joins the held status.
+    expect(blockersOf('ADZUNA_API')).toEqual(['KEY_REQUIRED', 'STATUS_CONSTANT_BLOCKED'])
+  })
+
   it('stores no KEY_REQUIRED: a keyed row and type are not blocked by the key, which the runtime checks', () => {
     const { sources, typeBlocks } = seedRowsOf(manifest)
     const keyed = [
