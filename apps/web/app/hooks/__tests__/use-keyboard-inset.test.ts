@@ -1,5 +1,7 @@
 import { act, renderHook } from '@testing-library/react'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { createElement } from 'react'
+import { renderToString } from 'react-dom/server'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { useKeyboardInset } from '../use-keyboard-inset'
 
 class FakeVisualViewport extends EventTarget {
@@ -77,5 +79,21 @@ describe('useKeyboardInset', () => {
     Reflect.deleteProperty(window, 'visualViewport')
     const { result } = renderHook(() => useKeyboardInset())
     expect(result.current).toBe(0)
+  })
+
+  it('stops listening on unmount', () => {
+    const remove = vi.spyOn(vv, 'removeEventListener')
+    const { unmount } = renderHook(() => useKeyboardInset())
+    unmount()
+    const removed = remove.mock.calls.map(([type]) => type)
+    expect(removed).toEqual(expect.arrayContaining(['resize', 'scroll']))
+  })
+
+  it('renders 0 on the server', () => {
+    vv.height = 400
+    function Probe() {
+      return createElement('span', null, useKeyboardInset())
+    }
+    expect(renderToString(createElement(Probe))).toBe('<span>0</span>')
   })
 })

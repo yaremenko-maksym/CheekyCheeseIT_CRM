@@ -6,7 +6,7 @@ import { useSyncExternalStore } from 'react'
  * keyboard, also while iOS pans the page (`offsetTop` > 0). 0 on desktop and without the API.
  */
 function getKeyboardInset(): number {
-  const vv = typeof window === 'undefined' ? undefined : window.visualViewport
+  const vv = window.visualViewport
   if (!vv) return 0
   return Math.max(0, Math.round(window.innerHeight - vv.height - vv.offsetTop))
 }

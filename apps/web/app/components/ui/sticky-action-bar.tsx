@@ -64,11 +64,9 @@ export function StickyActionBar({
         <span className={cn(LABEL_CELL, showPending && 'invisible')} aria-hidden={showPending}>
           {label}
         </span>
-        {pendingLabel !== undefined ? (
-          <span className={cn(LABEL_CELL, !showPending && 'invisible')} aria-hidden={!showPending}>
-            {pendingLabel}
-          </span>
-        ) : null}
+        <span className={cn(LABEL_CELL, !showPending && 'invisible')} aria-hidden={!showPending}>
+          {pendingLabel}
+        </span>
       </Button>
     </div>
   )

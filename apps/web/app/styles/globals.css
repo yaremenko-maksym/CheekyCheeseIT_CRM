@@ -21,6 +21,8 @@
   --color-destructive: var(--destructive);
   --color-border: var(--border);
   --color-input: var(--input);
+  /* Foundation v2 §7.2; defined only for the one (dark) theme, else the old border. */
+  --color-input-border: var(--input-border, var(--border));
   --color-ring: var(--ring);
   /* Extended palette tokens */
   --color-surface: var(--surface);
@@ -129,6 +131,7 @@
   /* ── System ── */
   --destructive: oklch(0.65 0.21 22.2);
   --border: oklch(0.22 0.004 85); /* subtle warm border */
+  --input-border: oklch(0.52 0.006 85); /* input outlines, >= 3:1 on every surface (SC 1.4.11) */
   --input: oklch(0.16 0 0);
   --ring: oklch(0.84 0.183 85.3);
 

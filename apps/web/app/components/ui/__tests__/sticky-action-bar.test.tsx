@@ -58,6 +58,8 @@ describe('StickyActionBar', () => {
     render(<StickyActionBar label="Add" onPress={onPress} />)
     const button = screen.getByRole('button', { name: 'Add' })
     expect(button).not.toHaveAttribute('aria-disabled')
+    // Default type never submits a surrounding form by accident.
+    expect(button).toHaveAttribute('type', 'button')
     fireEvent.click(button)
     expect(onPress).toHaveBeenCalledOnce()
   })
@@ -67,5 +69,30 @@ describe('StickyActionBar', () => {
     render(<StickyActionBar label="Save" />)
     const bar = screen.getByTestId('sticky-action-bar')
     expect(bar.style.bottom).toBe('292px')
+  })
+
+  it('a tap without onPress does nothing and does not throw', () => {
+    // React reports a handler's throw to window `error` instead of rethrowing it.
+    const errors: unknown[] = []
+    const onError = (e: ErrorEvent) => {
+      errors.push(e.error)
+      e.preventDefault()
+    }
+    window.addEventListener('error', onError)
+    render(<StickyActionBar label="Save" />)
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+    window.removeEventListener('error', onError)
+    expect(errors).toEqual([])
+  })
+
+  it('clears the home indicator only while the keyboard is closed', () => {
+    const { unmount } = render(<StickyActionBar label="Save" />)
+    expect(screen.getByTestId('sticky-action-bar').style.paddingBottom).toBe(
+      'calc(8px + var(--safe-bottom, 0px))',
+    )
+    unmount()
+    vv.height = 520
+    render(<StickyActionBar label="Save" />)
+    expect(screen.getByTestId('sticky-action-bar').style.paddingBottom).toBe('8px')
   })
 })

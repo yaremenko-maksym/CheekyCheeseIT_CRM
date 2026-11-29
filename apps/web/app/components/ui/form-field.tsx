@@ -8,7 +8,7 @@ import { cn } from '@/lib/utils'
  * `md:text-base` overrides the shared Input's own `md:text-sm`. `min-h` so a textarea still grows.
  */
 const CONTROL_CLASS =
-  'min-h-12 text-base md:text-base lg:pointer-fine:min-h-9 lg:pointer-fine:text-sm ' +
+  'min-h-12 border-input-border text-base md:text-base lg:pointer-fine:min-h-9 lg:pointer-fine:text-sm ' +
   'focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/30 ' +
   'aria-invalid:border-destructive aria-invalid:ring-[3px] aria-invalid:ring-destructive/25 ' +
   'disabled:border-dashed'

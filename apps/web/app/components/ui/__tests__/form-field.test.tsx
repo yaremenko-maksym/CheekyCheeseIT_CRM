@@ -28,6 +28,7 @@ describe('FormField', () => {
     )
     const input = screen.getByLabelText('Phone')
     expect(input).not.toHaveAttribute('aria-invalid')
+    expect(input).not.toHaveAttribute('aria-required')
     expect(input.getAttribute('aria-describedby')).toBe(screen.getByText('For the team').id)
   })
 
@@ -67,6 +68,20 @@ describe('FormField', () => {
     expect(cls).not.toContain('md:text-sm')
     // 14 px only for a fine pointer on desktop.
     expect(cls).toContain('lg:pointer-fine:text-sm')
+    // The v2 outline token (>= 3:1, SC 1.4.11) replaces Input's own decorative border colour.
+    expect(cls).toContain('border-input-border')
+    expect(cls).not.toContain('border-border')
+    // Focus, error and disabled states (primitives-v2 §4): yellow border + 3 px soft ring, a red
+    // ring, a dashed outline. jsdom has no CSS, so the check is the variant class.
+    expect(cls).toEqual(
+      expect.arrayContaining([
+        'focus-visible:border-ring',
+        'focus-visible:ring-[3px]',
+        'aria-invalid:border-destructive',
+        'aria-invalid:ring-destructive/25',
+        'disabled:border-dashed',
+      ]),
+    )
   })
 
   it('hint and error sit after the control, so neither moves the input box', () => {
