@@ -4,6 +4,7 @@ import type { SessionUser } from '@crm/shared'
 import { UsersController } from './users.controller'
 import { AUDIT_LOG_KEY } from '../common/decorators/audit-log.decorator'
 import type { User } from '../database/schema'
+import { captureRejection } from '../common/testing/capture-rejection'
 
 /**
  * Unit tests focused on the RBAC guard added to GET /users/:id/team
@@ -303,6 +304,49 @@ describe('UsersController — role ACCOUNTANT is refused on every write path (pl
     expect(usersService.changeRole).not.toHaveBeenCalled()
     await controller.changeRole(session(admin), targetId, { role: 'HR' })
     expect(usersService.changeRole).toHaveBeenCalledWith(targetId, 'HR', 'admin-1')
+  })
+})
+
+// ---------------------------------------------------------------------------
+// MANAGER (manager-role plan PR 2, AC 1): ADMIN creates a MANAGER; HR still provisions only SENIOR.
+// ---------------------------------------------------------------------------
+
+describe('UsersController.createUser — role MANAGER (plan PR 2)', () => {
+  function makeController() {
+    const usersService = { createUser: vi.fn().mockResolvedValue({ id: 'new-user' }) }
+    const controller = new UsersController(
+      usersService as never,
+      { list: vi.fn() } as never,
+      {} as never,
+      undefined,
+      undefined,
+    )
+    return { controller, usersService }
+  }
+  const managerBody = {
+    email: 'manager@test.com',
+    displayName: 'Manager Person',
+    role: 'MANAGER',
+    paymentMethod: 'USDT_ERC20',
+    walletUsdtErc20: '0xAbCd1234567890aBcDeF1234567890AbCdEf1234',
+  }
+
+  it('ADMIN actor: a MANAGER is created with role MANAGER', async () => {
+    const { controller, usersService } = makeController()
+    await controller.createUser(session(makeUser({ id: 'admin-1', role: 'ADMIN' })), managerBody)
+    expect(usersService.createUser).toHaveBeenCalledTimes(1)
+    expect(usersService.createUser).toHaveBeenCalledWith(
+      expect.objectContaining({ role: 'MANAGER', email: 'manager@test.com', actorId: 'admin-1' }),
+    )
+  })
+
+  it('HR actor: a body asking for MANAGER is refused with 403 and never reaches the service', async () => {
+    const { controller, usersService } = makeController()
+    const refusal = await captureRejection(async () =>
+      controller.createUser(session(makeUser({ id: 'hr-1', role: 'HR' })), managerBody),
+    )
+    expect(refusal).toMatchObject({ status: 403, response: { code: 'HR_SENIOR_ONLY_CREATION' } })
+    expect(usersService.createUser).not.toHaveBeenCalled()
   })
 })
 

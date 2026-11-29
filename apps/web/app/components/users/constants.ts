@@ -9,9 +9,11 @@ export const ROLE_VARIANT: Record<
   JUNIOR: 'junior',
   HR: 'hr',
   DROP: 'drop',
+  // No MANAGER badge colour exists yet; the admin variant stands in (manager-role PR 2).
+  MANAGER: 'admin',
 }
 
-export const ROLES = ['ADMIN', 'SENIOR', 'JUNIOR', 'HR', 'DROP'] as const
+export const ROLES = ['ADMIN', 'SENIOR', 'JUNIOR', 'HR', 'DROP', 'MANAGER'] as const
 export type Role = (typeof ROLES)[number]
 
 /**
@@ -22,8 +24,11 @@ export type Role = (typeof ROLES)[number]
  * DROP is now allowed — `UserDialog` adapts to expose the drop-share
  * slider + mandatory team section when DROP is picked, and submits to
  * `POST /api/users/drops` which provisions the drop-team atomically.
+ *
+ * MANAGER (manager-role PR 2) takes the generic path: optional salary and contract data, no team.
+ * His own fields (profit share) arrive with the compensation PR.
  */
-export const CREATE_ALLOWED_ROLES = ['SENIOR', 'JUNIOR', 'HR', 'DROP'] as const
+export const CREATE_ALLOWED_ROLES = ['SENIOR', 'JUNIOR', 'HR', 'DROP', 'MANAGER'] as const
 export type CreateAllowedRole = (typeof CREATE_ALLOWED_ROLES)[number]
 
 export type SortKey = 'displayName' | 'role' | 'email' | 'createdAt'
