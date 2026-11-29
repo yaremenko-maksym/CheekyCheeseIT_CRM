@@ -155,10 +155,16 @@ function closedState(step, w) {
       .replace('<div class="sechead"><span class="t-over">Сьогодні</span></div>', `${pinned}$&`)
       .replace('<div class="group" style="margin:0 12px">', `$&${row}`)
     if (draft(step))
+    {
+      // foundation v2 rail «+» (tablet.mjs createBtn): role="button", label «Створити»
+      const re =
+        /<div role="button" aria-label="Створити" (aria-haspopup="dialog" )?style="(width:52px;height:52px;border-radius:16px;[^"]*)">([\s\S]*?)<\/div>/
+      if (!re.test(html)) throw new Error('rail «+» not found')
       html = html.replace(
-        /<div aria-label="Створити" style="(width:52px;height:52px;border-radius:16px;[^"]*)">([\s\S]*?)<\/div>/,
-        `<div aria-label="Створити, 1 чернетка потребує уваги" style="position:relative;$1">$2${DOT}</div>`,
+        re,
+        `<div role="button" aria-label="Створити, 1 чернетка потребує уваги" $1style="position:relative;$2">$3${DOT}</div>`,
       )
+    }
     return html
   }
   const first = step === 'saving' ? tr(true) : step === 'saved' ? tr(false) : pinnedTr(step)
@@ -393,10 +399,10 @@ const MARK = {
   check: ['Перевірте транзакцію', true, false],
   'refetch-failed': ['Перевірте транзакцію', true, false],
 }
-const markedRow = (step) => {
-  if (step === 'resolved') return txnRow({ ...EDIT_ROW, a: '+1 250,50 USD' })
+const markedRow = (step, opt = {}) => {
+  if (step === 'resolved') return txnRow({ ...EDIT_ROW, a: '+1 250,50 USD' }, opt)
   const [tag, warn, busy] = MARK[step]
-  const row = txnRow({ ...EDIT_ROW, tag, warn })
+  const row = txnRow({ ...EDIT_ROW, tag, warn }, opt)
   return busy ? must(row, 'class="lrow two"', 'class="lrow two" aria-busy="true"') : row
 }
 // Edit pills that are not the foundation's two (saved, unknown): the foundation pill, retitled.
@@ -476,9 +482,11 @@ function editClosed(step, w) {
       overlay: editPill(w, step),
     })
   if (w < 1024)
-    return T.tablet({ w, h, role: 'ADMIN', overlay: toWide(editPill(375, step)) }).replace(
-      txnRow(TXNS[1]),
-      markedRow(step),
+    // tablet rows carry the «…» slot (foundation R2-30)
+    return must(
+      T.tablet({ w, h, role: 'ADMIN', overlay: toWide(editPill(375, step)) }),
+      txnRow(TXNS[1], { menu: true }),
+      markedRow(step, { menu: true }),
     )
   // The same marker as the phone row (MARK), inline after the title.
   const [tag, warn, busy] = MARK[step] ?? []
@@ -487,18 +495,21 @@ function editClosed(step, w) {
     : ''
   // the list's end clears the pill; the refetch-failed pill is two rows tall
   const pad = step === 'refetch-failed' ? 148 : 100
-  return T.desktop({ w, h, role: 'ADMIN', overlay: toWide(editPill(375, step)) })
-    .replace('padding:20px 24px 24px;', `padding:20px 24px ${pad}px;`)
-    .replace(
-      '<tr aria-selected="true" style="background:var(--raised)">',
-      `<tr aria-selected="true"${busy ? ' aria-busy="true"' : ''} style="background:var(--raised)">`,
-    )
-    .replace(
-      '<span class="trunc">Оренда офісу</span>',
-      `<span class="trunc">Оплата від клієнта</span>${mark}`,
-    )
-    .replace('<td class="muted">Витрата</td>', '<td class="muted">Дохід</td>')
-    .replace('−1 200,00 USD', step === 'resolved' ? '+1 250,50 USD' : '+1 200,00 USD')
+  // The edited income leads the foundation table (`rows`; the first row is the selected one).
+  const rows = [
+    ['11.11', 'Оплата від клієнта', 'Дохід', 'Альфа', true, step === 'resolved' ? '+1 250,50 USD' : '+1 200,00 USD', true],
+    ...T.ROWS.filter((r) => r !== T.ROWS[1]),
+  ]
+  const html = must(
+    T.desktop({ w, h, role: 'ADMIN', rows, overlay: toWide(editPill(375, step)) }),
+    'padding:20px 24px 24px;',
+    `padding:20px 24px ${pad}px;`,
+  )
+  const out = html
+    .replace(/(<span class="trunc"[^>]*>Оплата від клієнта<\/span>)/, `$1${mark}`)
+    .replace('<tr aria-selected="true" style="background:var(--raised)">', `<tr aria-selected="true"${busy ? ' aria-busy="true"' : ''} style="background:var(--raised)">`)
+  if (mark && !out.includes(mark)) throw new Error('editClosed: desktop row title not found')
+  return out
 }
 
 // ---------------------------------------------------------------- keyless create (before Task 1.1)
@@ -749,17 +760,30 @@ export function frames() {
       receipt: 'done',
     }),
   )
+  // D-1 restore (r8 follow-up): the form comes back after sign-in with the foundation restore note; its resolved
+  // date was 10 November, so the defaults row names it instead of «Сьогодні» (and the expanded field shows it).
   f.push(
-    ...at('admin-income-accountant', [375, 768, 1440], {
-      role: 'ACCOUNTANT',
-      kind: 'ADMIN_INCOME',
-      amount: '4 800,00',
+    ...at('restored', [320, 375, 768, 1024, 1440], {
+      kind: 'EXPENSE',
+      amount: '1 250,50',
       receipt: 'done',
+      category: 0,
+      date: '10 листопада',
+      alert: T.restoreNote(),
+    }),
+    ...at('restored-expanded', [375], {
+      kind: 'EXPENSE',
+      amount: '1 250,50',
+      receipt: 'done',
+      category: 0,
+      date: '10 листопада 2026',
+      expanded: true,
+      alert: T.restoreNote(),
+      scroll: 200,
     }),
   )
   f.push(
     ...at('expense-company', ALL, {
-      role: 'ACCOUNTANT',
       cur: 'USDT',
       amount: '86,40',
       receipt: 'usdt-link',
@@ -772,7 +796,6 @@ export function frames() {
   )
   f.push(
     ...at('expense-company-top', [375], {
-      role: 'ACCOUNTANT',
       cur: 'USDT',
       curLocked: true,
       amount: '86,40',
@@ -784,19 +807,9 @@ export function frames() {
   )
   f.push(
     ...at('salary-part', ALL, {
-      role: 'ACCOUNTANT',
       kind: 'SALARY',
       title: 'Частина зарплати',
       amount: '500,00',
-    }),
-  )
-  // ACCOUNTANT records either direction: both cards pick, a separate «Поміняти напрямок» swaps them.
-  f.push(
-    ...at('transfer', [375, 768, 1440], {
-      role: 'ACCOUNTANT',
-      kind: 'ADMIN_TRANSFER',
-      amount: '3 000,00',
-      receipt: 'link',
     }),
   )
   // ADMIN sends only from their own account (API rule): the sender is fixed, only the receiver picks.

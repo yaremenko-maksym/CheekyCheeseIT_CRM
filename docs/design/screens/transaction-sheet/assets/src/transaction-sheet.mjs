@@ -19,9 +19,24 @@ const { decimalPad, DECIMAL_H, moneyPill, pinnedRows, DRAFT } = MF
 
 // Foundation v2 takes `role` in tablet() / desktop() (change request 8.7 adopted), so no patched copy.
 const { tablet } = await imp('tablet.mjs')
-const { desktop } = await imp('desktop.mjs')
+const { desktop, ROWS } = await imp('desktop.mjs')
 
 /** A substitution that throws when the pattern is absent, so a foundation change cannot silently skip it. */
+/** Cut one balanced `<div>` block, starting at `marker`, out of a foundation render; throws when absent. */
+export function cutBlock(html, marker) {
+  const start = html.indexOf(marker)
+  if (start < 0) throw new Error(`cutBlock: not found: ${marker.slice(0, 60)}`)
+  let depth = 0
+  for (const m of html.slice(start).matchAll(/<div\b|<\/div>/g)) {
+    depth += m[0] === '</div>' ? -1 : 1
+    if (depth === 0) return html.slice(start, start + m.index + 6)
+  }
+  throw new Error('cutBlock: unbalanced')
+}
+export const r3 = await imp('prims-r3.mjs')
+/** Foundation D-1 restore note (`form-restored-375`), lifted so its words stay the foundation's. */
+export const restoreNote = () =>
+  cutBlock(r3.formRestored(375, 812), '<div role="status" style="padding:12px 14px;border-radius:14px;background:var(--surface)')
 export const must = (html, a, b) => {
   if (!html.includes(a)) throw new Error(`must: not found: ${a.slice(0, 80)}`)
   return html.split(a).join(b)
@@ -47,7 +62,6 @@ export const KIND = {
 /** Kinds per role — unchanged from today's `availableTypes`. */
 export const KINDS = {
   ADMIN: ['EXPENSE', 'ADMIN_INCOME', 'SALARY', 'ADMIN_TRANSFER', 'DIVIDEND'],
-  ACCOUNTANT: ['EXPENSE', 'ADMIN_INCOME', 'SALARY', 'ADMIN_TRANSFER'],
   SENIOR: ['SENIOR_INCOME'],
   DROP: ['DROP_INCOME'],
 }
@@ -158,14 +172,10 @@ function kindBlock(c) {
       const project = c.projectErr
         ? pick('pr', 'Проєкт', '', { err: c.projectErr })
         : pick('pr', 'Проєкт', c.project ?? 'Проєкт «Альфа»', { loading: L })
-      const recv =
-        c.role === 'ACCOUNTANT'
-          ? `<div class="field"><label>Рахунок отримувача</label>${segmented(['Власник проєкту', 'Рахунок компанії'], 0)}</div>`
-          : pick('rv', 'Рахунок отримувача', c.receiver ?? 'Адміністратор 1', {
-              loading: L,
-              hint:
-                c.receiver === 'Рахунок компанії' ? 'Баланс рахунку компанії: 18 420,00 USDT' : '',
-            })
+      const recv = pick('rv', 'Рахунок отримувача', c.receiver ?? 'Адміністратор 1', {
+        loading: L,
+        hint: c.receiver === 'Рахунок компанії' ? 'Баланс рахунку компанії: 18 420,00 USDT' : '',
+      })
       const obligation =
         c.cur === 'USDT' && !L
           ? infoCard(
@@ -189,14 +199,9 @@ function kindBlock(c) {
         `<${fixed ? 'div' : 'button type="button" aria-haspopup="listbox"'} aria-label="${verb}: ${who}" class="grow row" style="gap:6px;min-height:64px;padding:10px 10px 10px 12px;border-radius:14px;background:var(--card);border:1px solid var(--border);min-width:0;text-align:left;font:inherit;color:inherit"><span class="grow col" style="gap:2px;min-width:0"><span class="t-foot muted">${verb}</span><span class="t-sub trunc" style="font-weight:600">${who}</span></span>${fixed ? '' : chev}</${fixed ? 'div' : 'button'}>`
       // Stacked at every width (names never truncate); the → is static, it does not swap.
       const arrow = `<span aria-hidden="true" class="muted" style="flex:none;height:20px;display:grid;place-items:center">${icon('arrow-down', { size: 18 })}</span>`
-      const acc = c.role === 'ACCOUNTANT'
-      const swap = acc
-        ? `<button type="button" class="btn ghost" style="height:44px;align-self:flex-start;padding:0 12px;font-size:15px;font-weight:500;gap:8px">${icon('arrow-left-right', { size: 18 })}Поміняти напрямок</button>`
-        : ''
-      const from = acc
-        ? card('Адміністратор 1', 'надсилає')
-        : card('Ви · Адміністратор 1', 'надсилає', true)
-      return `<div class="field"><label>Напрямок переказу</label><div class="col" style="gap:4px;align-items:stretch">${from}${arrow}${card('Адміністратор 2', 'отримує')}</div>${swap}</div>`
+      // ACCOUNTANT is retired (#1519): only an ADMIN transfers, always from their own account.
+      const from = card('Ви · Адміністратор 1', 'надсилає', true)
+      return `<div class="field"><label>Напрямок переказу</label><div class="col" style="gap:4px;align-items:stretch">${from}${arrow}${card('Адміністратор 2', 'отримує')}</div></div>`
     }
     case 'DIVIDEND':
       return (
@@ -239,14 +244,23 @@ function receiptSection(c) {
   const card = receiptCard(c.receipt ?? 'empty', { narrow: c.w < 360, cur: c.cur })
     .replaceAll('10 МБ', '10\u00a0МБ')
     .replaceAll('220 КБ', '220\u00a0КБ')
-  return card // foundation v2 draws the narrow «62%» status itself; the screen patch is gone
+  // foundation v2 draws the narrow «62%» status itself. r8 follow-up: the empty tile's hint wraps inside the
+  // 16 px gutters, two lines at most, and the tile grows with it (checked at 320).
+  return (c.receipt ?? 'empty') === 'empty'
+    ? must(
+        must(card, 'gap:12px;height:68px;padding:0 12px;', 'gap:12px;min-height:68px;padding:10px 12px;'),
+        '<span class="grow col" style="gap:2px"><span class="t-sub" style="font-weight:600">Додати чек</span><span class="t-foot muted">',
+        '<span class="grow col" style="gap:2px;min-width:0"><span class="t-sub" style="font-weight:600">Додати чек</span><span class="t-foot muted clamp2" style="overflow-wrap:anywhere">',
+      )
+    : card
 }
 
 /** Optional fields, collapsed into one line that states what will be saved. */
 function defaults(c) {
   // Collapsed: the line wraps only between items (each item is nowrap); «змінити» is its own 44 × 44 target.
+  // D-1 (r8 follow-up): a restored form keeps its resolved date; when it is not today the row names the date.
   const items = [
-    'Сьогодні',
+    c.date ?? 'Сьогодні',
     c.note ? `«${c.note}»` : 'без опису',
     ...(c.kind === 'EXPENSE' && c.companyFunded ? ['Рахунок компанії'] : []),
   ]
@@ -261,7 +275,7 @@ function defaults(c) {
   const date = field({
     id: 'dt',
     label: 'Дата',
-    value: c.dateError ? '14 листопада 2026' : 'Сьогодні, 11 листопада',
+    value: c.dateError ? '14 листопада 2026' : c.date ?? 'Сьогодні, 11 листопада',
     state: c.dateError ? 'error focus' : '',
     // Today's catalog: api-error.FINANCE_TX_DATE_IN_FUTURE (the foundation's «Жовтень уже закрито» is invented).
     err: c.dateError ? 'Для виконаної операції дата не може бути в майбутньому' : '',
@@ -413,17 +427,12 @@ const panelWidth = (w) => (w >= 1440 ? 480 : w >= 1024 ? 420 : 400)
 export function phoneSheet(c) {
   const { w, h } = c
   const kbdH = c.keyboard ? DECIMAL_H : 0
-  // < 360: a text lead squeezes the title, so it becomes an icon button with the same accessible name.
-  const lead =
-    w < 360
-      ? `<span aria-label="${c.lead ?? 'Скасувати'}" style="display:inline-flex;width:44px;height:44px;align-items:center;justify-content:center">${icon(c.lead === 'Згорнути' ? 'chevron-down' : 'x', { size: 22 })}</span>`
-      : `<span style="font-size:17px">${c.lead ?? 'Скасувати'}</span>`
+  // Foundation v2 keeps the text lead at every width (change request 8.1 not adopted). r8 follow-up: the title
+  // never truncates; it wraps to two lines at most (`.sheethead` grows), see `narrow` below.
+  const lead = `<span style="font-size:17px">${c.lead ?? 'Скасувати'}</span>`
   const body = formBody({ ...c, pad: c.pad ?? '4px 16px 160px' })
   const bar = c.footer ? submitBar({ w, kbdH, inner: c.footer }) : ''
-  const narrow =
-    w < 360
-      ? '<style>.sheethead{grid-template-columns:minmax(52px,1fr) minmax(0,max-content) minmax(52px,1fr)}</style>'
-      : ''
+  const narrow = `<style>.sheethead{--side:${w < 360 ? 96 : 104}px;height:auto;min-height:52px;padding-block:4px}.sheethead .t{white-space:normal;overflow-wrap:break-word;line-height:22px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;text-overflow:clip}</style>`
   const overlay = `${narrow}${sheet({ w, h, top: c.top ?? safeTop(w) + 10, title: c.title, lead, trail: c.trail ?? '', body, footer: bar })}${c.keyboard ? decimalPad() : ''}${c.over ?? ''}`
   return tabScreen({
     w,
@@ -444,32 +453,31 @@ export function widePanel(c) {
   const fine = w >= 1024
   const modal = w < 1440
   // ≥ 1440 is non-modal: no scrim, and the list reflows beside the panel instead of sitting under it.
+  // ≥ 1440 is non-modal: no scrim; the panel sits in the shell's flex row (foundation `panel` / `panelW`), so
+  // the foundation table reflows itself («Проєкт» rides in «Опис» as muted text below 1032 px of main).
   const scrim = modal
-    ? '<div style="position:absolute;inset:0;background:oklch(0 0 0 / 0.5);z-index:60"></div>'
-    : `<style>.device > main{margin-right:${pw}px}</style>`
-  const aside = `${scrim}<aside role="dialog" ${modal ? 'aria-modal="true" ' : ''}aria-labelledby="tp-t" style="position:absolute;top:0;right:0;bottom:0;width:${pw}px;z-index:70;background:var(--popover);border-left:1px solid oklch(0.28 0.006 85);box-shadow:-24px 0 60px oklch(0 0 0 / 0.5);display:flex;flex-direction:column">
-  <div class="row" style="height:60px;flex:none;padding:0 8px;border-bottom:1px solid var(--border)"><button type="button" class="btn ghost" style="height:44px;font-size:16px;font-weight:400;padding:0 12px">${c.lead ?? 'Скасувати'}${fine ? ` ${kbd('Esc')}` : ''}</button><div id="tp-t" class="grow t-head" style="padding:0 12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${c.title}</div></div>
+    ? '<div style="position:absolute;inset:0;background:var(--scrim);z-index:60"></div>'
+    : ''
+  const place = modal
+    ? 'position:absolute;top:0;right:0;bottom:0;z-index:70;box-shadow:-24px 0 60px oklch(0 0 0 / 0.5);'
+    : 'position:relative;flex:none;'
+  const aside = `${scrim}<aside role="dialog" ${modal ? 'aria-modal="true" ' : ''}aria-labelledby="tp-t" style="${place}width:${pw}px;background:var(--popover);border-left:1px solid oklch(0.28 0.006 85);display:flex;flex-direction:column">
+  <div class="row" style="height:60px;flex:none;padding:0 8px;border-bottom:1px solid var(--border)"><button type="button" class="btn ghost" style="height:44px;font-size:16px;font-weight:400;padding:0 12px">${c.lead ?? 'Скасувати'}${fine ? ` ${kbd('Esc')}` : ''}</button><div id="tp-t" class="grow t-head" style="padding:0 12px;overflow-wrap:anywhere">${c.title}</div></div>
   <div class="grow" style="min-height:0;overflow:hidden">${formBody({ ...c, w: pw, pad: '12px 24px 24px' }).replace('Камера, фото або файл', fine ? 'Перетягніть файл сюди або оберіть' : 'Камера, фото або файл')}</div>
-  ${c.footer ? `<div style="padding:12px 24px 20px;border-top:1px solid var(--border)">${typeof c.footer === 'function' ? c.footer(fine) : c.footer}</div>` : ''}</aside>${c.over ?? ''}`
-  const html = shellFixtures(
-    c,
+  ${c.footer ? `<div style="padding:12px 24px 20px;border-top:1px solid var(--border)">${typeof c.footer === 'function' ? c.footer(fine) : c.footer}</div>` : ''}</aside>`
+  const html =
     w >= 1024
-      ? desktop({ w, h, role: c.role, overlay: aside, content: c.content ?? '' })
-      : tablet({ w, h, role: c.role, overlay: aside, list: c.list ?? roleList(c.role) }),
-  )
-  return modal ? html : reflow(html)
+      ? desktop({
+          w,
+          h,
+          role: c.role,
+          rows: deskRows(c),
+          content: c.content ?? '',
+          ...(modal ? { overlay: aside + (c.over ?? '') } : { panel: aside, panelW: pw, overlay: c.over ?? '' }),
+        })
+      : tablet({ w, h, role: c.role, overlay: aside + (c.over ?? ''), list: c.list ?? roleList(c.role) })
+  return shellFixtures(c, html)
 }
-
-/** ≥ 1440 beside the panel: no «Проєкт» column, the title yields, «Сума» and the amount never clip. */
-const reflow = (html) =>
-  must(
-    html.replace(
-      /<th style="[^"]*"><span style="display:inline-flex;align-items:center;gap:4px">Проєкт<\/span><\/th>/,
-      '',
-    ),
-    '</style>',
-    'td:last-child,th:last-child{max-width:none;overflow:visible;text-overflow:clip}</style>',
-  ).replace(/<td class="muted trunc">[^<]*<\/td>/g, '')
 
 /**
  * Fixture pass over the foundation shells: no personal name (the profile card becomes a role label) and a
@@ -481,8 +489,7 @@ export const anon = (html) =>
     .replaceAll('>ВК</div>', '>А1</div>')
     .replace(/(\d) ([МК]Б)/g, '$1\u00a0$2')
 
-const ROLE_UA = { ADMIN: 'Адміністратор', ACCOUNTANT: 'Бухгалтер', SENIOR: 'Сеньйор', DROP: 'Дроп' }
-const wideRole = (role) => !['ADMIN', 'ACCOUNTANT'].includes(role)
+const wideRole = (role) => role !== 'ADMIN'
 /** Tablet list for a role that sees only its own rows (the foundation tablet list is the ADMIN one). */
 const roleList = (role) =>
   wideRole(role)
@@ -493,48 +500,27 @@ const roleList = (role) =>
  * only income rows; behind an edit the highlighted row is the edited income, behind a create none is.
  */
 // M30: on the phone and tablet list the edited income is the 11:05 row, as in the closed-edit frames.
-const editedRow = (c, html) =>
-  c.edit && !wideRole(c.role)
-    ? html.replace(
-        txnRow(TXNS[1]),
-        txnRow({
-          ...TXNS[1],
-          s: 'Дохід · Проєкт «Альфа»',
-          a: c.rowAmount ?? '+1 200,00 USD',
-          att: true,
-        }),
-      )
-    : html
+const editedRow = (c, html) => {
+  if (!c.edit || wideRole(c.role)) return html
+  const x = { ...TXNS[1], s: 'Дохід · Проєкт «Альфа»', a: c.rowAmount ?? '+1 200,00 USD', att: true }
+  return html
+    .replace(txnRow(TXNS[1]), txnRow(x))
+    .replace(txnRow(TXNS[1], { menu: true }), txnRow(x, { menu: true }))
+}
+/**
+ * Desktop table rows (foundation `rows`; the first row is the selected one): SENIOR and DROP see income rows
+ * only; behind an edit the edited income leads and is selected; behind a create no row is selected.
+ */
+function deskRows(c) {
+  const base = wideRole(c.role) ? ROWS.filter((r) => r[2] === 'Дохід') : ROWS
+  if (!c.edit) return base
+  const edited = ['11.11', 'Оплата від клієнта', 'Дохід', 'Альфа', true, c.rowAmount ?? '+1 200,00 USD', true]
+  return [edited, ...base.filter((r) => r !== ROWS[1])]
+}
 function shellFixtures(c, html) {
-  let out = html.replace(
-    '<div class="t-cap muted">Адміністратор</div>',
-    `<div class="t-cap muted">${ROLE_UA[c.role] ?? 'Адміністратор'}</div>`,
-  )
-  if (wideRole(c.role))
-    out = out.replace(
-      /<tr\b[^>]*>(?:(?!<\/tr>)[\s\S])*?<td class="muted">(?!Дохід<)[^<]*<\/td>(?:(?!<\/tr>)[\s\S])*?<\/tr>/g,
-      '',
-    )
-  out = editedRow(c, out)
-  if (c.edit && !wideRole(c.role))
-    out = out
-      .replace(
-        '<span class="trunc">Оренда офісу</span>',
-        '<span class="trunc">Оплата від клієнта</span>',
-      )
-      .replace('<td class="muted">Витрата</td>', '<td class="muted">Дохід</td>')
-      .replace('−1 200,00 USD', c.rowAmount ?? '+1 200,00 USD')
-  else if (c.edit)
-    // The selected row (an expense) was filtered out: select the first income row, the edited one.
-    out = out
-      .replace(
-        '<tr ><td class="num muted">11.11</td>',
-        '<tr aria-selected="true" style="background:var(--raised)"><td class="num muted">11.11</td>',
-      )
-      .replace('<td class="muted trunc">Бета</td>', '<td class="muted trunc">Альфа</td>')
-      .replace('+4 800,00 USD', c.rowAmount ?? '+2 400,00 USD')
-  else out = out.replace('<tr aria-selected="true" style="background:var(--raised)">', '<tr>')
-  return out
+  const out = editedRow(c, html)
+  if (c.edit || c.w < 1024) return out
+  return must(out, '<tr aria-selected="true" style="background:var(--raised)">', '<tr>')
 }
 
 /** One state, drawn for any width: phone sheet below 640, side panel above. */
@@ -545,6 +531,6 @@ export function txSheet(c) {
 }
 
 export { page, icon, field, segmented, sheet, closeBtn, safeTop, safeBottom, tabScreen }
-export { financeBody, txnRow, TXNS, searchField, chips, txnList, desktop, tablet }
+export { financeBody, txnRow, TXNS, searchField, chips, txnList, desktop, tablet, ROWS }
 export { moneyPill, pinnedRows, DRAFT, errAlert, discardBtn, primaryBtn, thumb, ring, kbd, sk, SR }
 export { infoCard, pick, chev, MF, checkDialog, checkDialogTablet }
