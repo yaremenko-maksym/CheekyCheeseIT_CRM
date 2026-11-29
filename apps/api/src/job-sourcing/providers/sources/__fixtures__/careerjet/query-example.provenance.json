@@ -1,0 +1,12 @@
+{
+  "url": "https://search.api.careerjet.net/v4/query",
+  "fetchedAt": "1970-01-01T00:00:00.000Z",
+  "httpStatus": 0,
+  "rawSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+  "fileSha256": "ca727d34c2891e5cd90f37ad1a46f1c73deffb6d64032d3f8fcba02a810c20e0",
+  "trimmedBy": "none: written by hand from the Careerjet publisher API page (careerjet.com/partners/api, read 2026-11-29)",
+  "termsUrl": "https://www.careerjet.com/partners/api",
+  "termsCheckedAt": "1970-01-01T00:00:00.000Z",
+  "permission": "KEY_REQUIRED",
+  "notes": "SENTINEL: UNIT EXAMPLE ONLY, NOT A CAPTURE. No Careerjet key is provisioned and the live API was never called. The envelope (type JOBS, hits, message, pages, response_time, jobs) and the job fields (title, company, date, description, locations, salary*, url) follow the documented response; the page abbreviates the job list, so the values are invented. The date format is the documented example (Wed,15 Nov 2025 19:13:43 GMT). The publisher terms were not read. The second record is a NON_IT title, to pin the adapter's skip. Replace this file with a capture of the owner's controlled authenticated smoke."
+}

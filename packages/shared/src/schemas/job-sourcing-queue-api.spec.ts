@@ -236,17 +236,17 @@ describe('jobQueueListQuerySchema — GET /job-queue', () => {
     }
   })
 
-  it('accepts every source at once and bounds the raw list at 600 characters', () => {
+  it('accepts every source at once and bounds the raw list at 1000 characters', () => {
     const all = jobSourceTypeSchema.options.join(',')
     expect(jobQueueListQuerySchema.parse({ source: all }).source).toHaveLength(
       jobSourceTypeSchema.options.length,
     )
-    // 599 characters of repeated members: accepted and de-duplicated.
+    // 999 characters of repeated members: accepted and de-duplicated.
     expect(
-      jobQueueListQuerySchema.parse({ source: 'DOU_RSS,'.repeat(74) + 'DOU_RSS' }).source,
+      jobQueueListQuerySchema.parse({ source: 'DOU_RSS,'.repeat(124) + 'DOU_RSS' }).source,
     ).toEqual(['DOU_RSS'])
-    // 601 characters: refused on the raw length, before any member is read.
-    const r = jobQueueListQuerySchema.safeParse({ source: 'DOU_RSS,'.repeat(75) + 'S' })
+    // 1001 characters: refused on the raw length, before any member is read.
+    const r = jobQueueListQuerySchema.safeParse({ source: 'DOU_RSS,'.repeat(125) + 'S' })
     expect(r.error?.issues.map((i) => i.code)).toEqual(['too_big'])
   })
 
@@ -825,10 +825,10 @@ describe('field bounds, both sides of each limit (CR-M-2)', () => {
   const no = (schema: Parseable, value: unknown) =>
     expect(schema.safeParse(value).success).toBe(false)
 
-  it('multi-select raw list: 600 accepted, 601 refused', () => {
-    // 599 characters of members + one trailing space (trimmed) = exactly 600.
-    ok(jobQueueListQuerySchema, { source: 'DOU_RSS,'.repeat(74) + 'DOU_RSS ' })
-    no(jobQueueListQuerySchema, { source: 'DOU_RSS,'.repeat(75) + 'S' })
+  it('multi-select raw list: 1000 accepted, 1001 refused', () => {
+    // 999 characters of members + one trailing space (trimmed) = exactly 1000.
+    ok(jobQueueListQuerySchema, { source: 'DOU_RSS,'.repeat(124) + 'DOU_RSS ' })
+    no(jobQueueListQuerySchema, { source: 'DOU_RSS,'.repeat(125) + 'S' })
   })
 
   it('cursor (query) and nextCursor (every page): short and 300 accepted, 301 refused', () => {

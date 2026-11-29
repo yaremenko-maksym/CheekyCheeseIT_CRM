@@ -124,6 +124,18 @@ const TYPES: TypeRow[] = [
     'PAGED_FEED',
     20,
   ],
+  [
+    'WEB3CAREER_API',
+    'Web3.career',
+    'API_KEY',
+    'LINK_BACK_REQUIRED',
+    'api-v1-latest',
+    'LATEST_FEED',
+    1,
+  ],
+  ['FINDWORK_API', 'Findwork', 'API_KEY', 'NONE_RECORDED', 'jobs-search', 'SEARCH', 5],
+  ['ADZUNA_API', 'Adzuna', 'API_KEY', 'NONE_RECORDED', 'jobs-search-it', 'SEARCH', 5],
+  ['CAREERJET_API', 'Careerjet', 'API_KEY', 'NONE_RECORDED', 'v4-query', 'SEARCH', 5],
 ]
 
 type EntryRow = [
@@ -396,6 +408,42 @@ const ENTRIES: EntryRow[] = [
   ['fourdayweek.api.engineering', 'FOURDAYWEEK_API', {}, 'fourdayweek', 24, null],
   ['germantechjobs.api.jobs', 'GERMANTECHJOBS_API', {}, 'germantechjobs', 24, null],
   ['jobtech.api.data-it', 'JOBTECH_API', {}, 'jobtech', 24, null],
+  ['web3career.api.jobs', 'WEB3CAREER_API', {}, 'web3career', 24, null],
+  [
+    'findwork.api.developer-remote',
+    'FINDWORK_API',
+    { search: 'developer', remote: true },
+    'findwork',
+    24,
+    null,
+  ],
+  ['adzuna.api.it-jobs-pl', 'ADZUNA_API', { country: 'pl' }, 'adzuna', 24, null],
+  ['adzuna.api.it-jobs-de', 'ADZUNA_API', { country: 'de' }, 'adzuna', 24, null],
+  ['adzuna.api.it-jobs-gb', 'ADZUNA_API', { country: 'gb' }, 'adzuna', 24, null],
+  [
+    'careerjet.api.developer-gb',
+    'CAREERJET_API',
+    { keywords: 'developer', localeCode: 'en_GB' },
+    'careerjet',
+    24,
+    null,
+  ],
+  [
+    'careerjet.api.developer-de',
+    'CAREERJET_API',
+    { keywords: 'developer', localeCode: 'de_DE' },
+    'careerjet',
+    24,
+    null,
+  ],
+  [
+    'careerjet.api.developer-pl',
+    'CAREERJET_API',
+    { keywords: 'developer', localeCode: 'pl_PL' },
+    'careerjet',
+    24,
+    null,
+  ],
 ]
 
 /** Entries at `configVersion` 2: their stored config was revised after the first seed. */
@@ -420,7 +468,7 @@ describe('the hand-authored half of the manifest, pinned', () => {
     ]).toEqual(row)
   })
 
-  it('covers the 43 types and no other', () => {
+  it('covers the 45 types and no other', () => {
     expect(manifest().types.map((t) => t.type)).toEqual(TYPES.map((r) => r[0]))
   })
 
@@ -440,7 +488,7 @@ describe('the hand-authored half of the manifest, pinned', () => {
     ])
   })
 
-  it('covers the 55 entries and no other', () => {
+  it('covers the 63 entries and no other', () => {
     expect(manifest().entries.map((e) => e.id)).toEqual(ENTRIES.map((r) => r[0]))
   })
 
@@ -462,15 +510,34 @@ describe('the hand-authored half of the manifest, pinned', () => {
         { account: 'theirstack:api-main', unit: 'RECORD', window: null, limit: null },
       ],
       ['REED_API', { account: 'reed:api-main', unit: 'REQUEST', window: null, limit: null }],
+      [
+        'WEB3CAREER_API',
+        { account: 'web3career:api-main', unit: 'REQUEST', window: null, limit: null },
+      ],
+      [
+        'FINDWORK_API',
+        { account: 'findwork:api-main', unit: 'REQUEST', window: null, limit: null },
+      ],
+      ['ADZUNA_API', { account: 'adzuna:api-main', unit: 'REQUEST', window: null, limit: null }],
+      [
+        'CAREERJET_API',
+        { account: 'careerjet:api-main', unit: 'REQUEST', window: null, limit: null },
+      ],
     ])
     expect(quotas.map((q) => q[2])).toEqual([
       'unpublished: "usage limits [are] set per key" (jooble provenance notes)',
       'the plan figure recorded in the vacancy-matching task (JSearch allows 200 requests a MONTH); NOT confirmed against a provider response, because no key is provisioned',
       'unpublished: one API credit per job returned is documented, the plan allowance is not (theirstack provenance notes)',
       'unpublished: the developer page gives no rate limit (reed provenance notes)',
+      'unpublished: the documentation names a 429 answer but no figure (web3career provenance notes)',
+      'unpublished: the documentation is behind a sign-in and no client states a limit (findwork provenance notes)',
+      'unpublished in the documentation read on 2026-11-29: the plan allowance comes with the key (adzuna provenance notes)',
+      'unpublished: the publisher API page gives no rate limit (careerjet provenance notes)',
     ])
     // PR #1372: the meter the seed delta creates, an A1 default cap below the provider's allowance.
     const owner = 'an A1 default of 2026-11-17 (PR #1372), not an owner figure'
+    const issue1535 = 'an A1 default of 2026-11-29 (issue #1535), not an owner figure'
+    const issue1534 = 'an A1 default of 2026-11-29 (issue #1534), not an owner figure'
     expect(quotas.map((q) => q[3])).toEqual([
       {
         window: 'DAY',
@@ -487,6 +554,26 @@ describe('the hand-authored half of the manifest, pinned', () => {
         window: 'DAY',
         limit: 50,
         source: `${owner}: the provider publishes no limit, so 50 requests a day`,
+      },
+      {
+        window: 'DAY',
+        limit: 50,
+        source: `${issue1535}: the provider publishes no limit, so 50 requests a day, as Reed`,
+      },
+      {
+        window: 'DAY',
+        limit: 50,
+        source: `${issue1535}: no limit is published where we can read it, so 50 requests a day, as Reed`,
+      },
+      {
+        window: 'DAY',
+        limit: 50,
+        source: `${issue1534}: no limit was confirmed, so 50 requests a day, as Jooble and Reed`,
+      },
+      {
+        window: 'DAY',
+        limit: 50,
+        source: `${issue1534}: the provider publishes no limit, so 50 requests a day, as Jooble and Reed`,
       },
     ])
   })

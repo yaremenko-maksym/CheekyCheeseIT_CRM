@@ -60,6 +60,37 @@ cat >"$WS/reed-ok.json" <<'EOF'
 {"results":[{"jobId":1,"employerName":"Acme Corp","jobTitle":"Senior Developer","jobUrl":"https://www.reed.co.uk/jobs/1"}],"totalResults":1}
 EOF
 
+cat >"$WS/web3career-ok.json" <<'EOF'
+["web3.career","Example metadata",[{"id":"example-1001","title":"Senior Engineer","company":"Acme Protocol"}]]
+EOF
+
+# Valid zero-result answers: each must be OK with records=0, not "no jobs array".
+cat >"$WS/web3career-empty-dict.json" <<'EOF'
+{"jobs":[]}
+EOF
+
+cat >"$WS/web3career-empty-nested.json" <<'EOF'
+["web3.career","Example metadata",[]]
+EOF
+
+# A metadata list comes BEFORE the jobs list: the jobs list (dict elements)
+# must be picked, not simply the first nested list.
+cat >"$WS/web3career-meta-list-first.json" <<'EOF'
+["web3.career",["tag-a","tag-b"],[{"id":"example-1002","title":"Protocol Engineer","company":"Acme Labs"},{"id":"example-1003","title":"Solidity Dev","company":"Acme Labs"}]]
+EOF
+
+cat >"$WS/web3career-401.json" <<'EOF'
+{"error":"Invalid API token"}
+EOF
+
+cat >"$WS/findwork-ok.json" <<'EOF'
+{"count":1,"next":null,"previous":null,"results":[{"id":51001,"role":"Senior Backend Engineer","company_name":"Acme Ltd"}]}
+EOF
+
+cat >"$WS/findwork-401.json" <<'EOF'
+{"detail":"Invalid token."}
+EOF
+
 cat >"$WS/theirstack-ok.json" <<'EOF'
 {"metadata":{"total_results":null},"data":[{"id":1,"job_title":"Senior Engineer","company":"Acme Corp","url":"https://example.test/1"}]}
 EOF
@@ -249,9 +280,19 @@ url=""
 prev=""
 for a in "$@"; do
   if [ "$prev" = "-o" ]; then out="$a"; fi
+  if [ "$prev" = "--data-urlencode" ]; then
+    # Records what the guard actually sent, so a test can assert on it.
+    [ -n "${SHIM_ARGS_FILE:-}" ] && printf '%s\n' "$a" >>"$SHIM_ARGS_FILE"
+    # Echoes the value the way curl 8.x puts it on the wire: LOWERCASE hex,
+    # '+' for a space (deliberately NOT the guard's own encoder). The
+    # "shim matches real curl" case below pins this to curl's observed output.
+    [ "${SHIM_ECHO_ENCODED:-0}" = "1" ] &&
+      V="$a" python3 -c 'import os,re,sys,urllib.parse;k,_,v=os.environ["V"].partition("=");sys.stderr.write(k+"="+re.sub(r"%[0-9A-F]{2}",lambda m:m.group(0).lower(),urllib.parse.quote_plus(v,safe=""))+"\n")'
+  fi
   case "$a" in http://*|https://*) url="$a" ;; esac
   prev="$a"
 done
+[ "${SHIM_ECHO_ENCODED:-0}" = "1" ] && { echo "curl: (7) Failed to connect to $url" >&2; exit 7; }
 
 if [ "${SHIM_CURL_FAIL:-0}" = "1" ]; then
   # Simulates curl's OWN error text echoing back the request URL — which,
@@ -268,6 +309,8 @@ case "$url" in
   *rapidapi.com*) body="$SHIM_RAPIDAPI_BODY"; code="$SHIM_RAPIDAPI_CODE" ;;
   *reed.co.uk*) body="$SHIM_REED_BODY"; code="$SHIM_REED_CODE" ;;
   *theirstack.com*) body="$SHIM_THEIRSTACK_BODY"; code="$SHIM_THEIRSTACK_CODE" ;;
+  *web3.career*) body="$SHIM_WEB3CAREER_BODY"; code="$SHIM_WEB3CAREER_CODE" ;;
+  *findwork.dev*) body="$SHIM_FINDWORK_BODY"; code="$SHIM_FINDWORK_CODE" ;;
   *) echo "shim: unrecognized url: $url" >&2; exit 3 ;;
 esac
 
@@ -291,8 +334,8 @@ run_adzuna() {
     bash "$GUARD" adzuna
 }
 run_careerjet() {
-  local affid="$1" fixture="$2" code="$3"
-  PATH="$WS/bin:$PATH" CAREERJET_AFFID="$affid" \
+  local affid="$1" fixture="$2" code="$3" user_ip="${4:-}"
+  PATH="$WS/bin:$PATH" CAREERJET_AFFID="$affid" CAREERJET_USER_IP="$user_ip" \
     SHIM_CAREERJET_BODY="$fixture" SHIM_CAREERJET_CODE="$code" \
     bash "$GUARD" careerjet
 }
@@ -314,6 +357,30 @@ run_theirstack() {
   PATH="$WS/bin:$PATH" THEIRSTACK_API_KEY="$key" \
     SHIM_THEIRSTACK_BODY="$fixture" SHIM_THEIRSTACK_CODE="$code" \
     bash "$GUARD" theirstack
+}
+run_web3career() {
+  local token="$1" fixture="$2" code="$3"
+  PATH="$WS/bin:$PATH" WEB3CAREER_API_TOKEN="$token" \
+    SHIM_WEB3CAREER_BODY="$fixture" SHIM_WEB3CAREER_CODE="$code" \
+    bash "$GUARD" web3career
+}
+run_findwork() {
+  local token="$1" fixture="$2" code="$3"
+  PATH="$WS/bin:$PATH" FINDWORK_API_TOKEN="$token" \
+    SHIM_FINDWORK_BODY="$fixture" SHIM_FINDWORK_CODE="$code" \
+    bash "$GUARD" findwork
+}
+# run_careerjet_recording <args-file> <careerjet args...>: the shim appends
+# every --data-urlencode value it receives to <args-file>.
+run_careerjet_recording() {
+  local file="$1"
+  shift
+  (export SHIM_ARGS_FILE="$file"; run_careerjet "$@")
+}
+# run_echo_encoded <run-fn> <args...>: the shim echoes every --data-urlencode
+# value percent-encoded on stderr and fails like curl would.
+run_echo_encoded() {
+  (export SHIM_ECHO_ENCODED=1; "$@")
 }
 # run_jooble_capture <key> <fixture> <capture-dir>: the opt-in raw capture.
 run_jooble_capture() {
@@ -385,6 +452,16 @@ assert_red "THEIRSTACK_API_KEY unset -> SKIP" \
   --contains "THEIRSTACK_API_KEY is not set" \
   -- run_theirstack "" "$WS/theirstack-ok.json" 200
 
+assert_red "WEB3CAREER_API_TOKEN unset -> SKIP" \
+  --contains "result:                 SKIP" \
+  --contains "WEB3CAREER_API_TOKEN is not set" \
+  -- run_web3career "" "$WS/web3career-ok.json" 200
+
+assert_red "FINDWORK_API_TOKEN unset -> SKIP" \
+  --contains "result:                 SKIP" \
+  --contains "FINDWORK_API_TOKEN is not set" \
+  -- run_findwork "" "$WS/findwork-ok.json" 200
+
 # ── positive: a working credential is reported OK with real counts ────────────
 assert_green "Reed valid key -> OK, 1 record, employerName present" \
   --contains "result:                 OK" \
@@ -452,6 +529,92 @@ assert_green "RapidAPI JSearch valid key -> OK, status=OK, company present" \
   --contains "company field present:  yes" \
   -- run_rapidapi "dummy-key" "$WS/rapidapi-ok.json" 200
 
+assert_green "Careerjet valid affid with custom CAREERJET_USER_IP -> OK" \
+  --contains "result:                 OK" \
+  --contains "company field present:  yes" \
+  -- run_careerjet "dummy-affid" "$WS/careerjet-ok.json" 200 "198.51.100.25"
+
+assert_green "Web3career valid token -> OK, 1 record, company present" \
+  --contains "result:                 OK" \
+  --contains "records returned:       1" \
+  --contains "company field present:  yes" \
+  -- run_web3career "dummy-valid-token" "$WS/web3career-ok.json" 200
+
+assert_green "Web3career {\"jobs\": []} -> OK, records=0 (a valid empty result)" \
+  --contains "result:                 OK" \
+  --contains "records returned:       0" \
+  --contains "company field present:  no" \
+  -- run_web3career "dummy-valid-token" "$WS/web3career-empty-dict.json" 200
+
+assert_green "Web3career empty nested jobs list -> OK, records=0" \
+  --contains "result:                 OK" \
+  --contains "records returned:       0" \
+  -- run_web3career "dummy-valid-token" "$WS/web3career-empty-nested.json" 200
+
+printf '[]\n' >"$WS/web3career-bare-empty.json"
+assert_green "Web3career bare top-level [] -> OK, records=0" \
+  --contains "result:                 OK" \
+  --contains "records returned:       0" \
+  -- run_web3career "dummy-valid-token" "$WS/web3career-bare-empty.json" 200
+
+assert_green "Web3career metadata list before the jobs list -> picks the jobs list" \
+  --contains "result:                 OK" \
+  --contains "records returned:       2" \
+  --contains "company field present:  yes" \
+  -- run_web3career "dummy-valid-token" "$WS/web3career-meta-list-first.json" 200
+
+# CAREERJET_USER_IP must actually be sent, not only accepted.
+: >"$WS/careerjet-args.txt"
+assert_green "Careerjet CAREERJET_USER_IP is sent as user_ip=" \
+  --contains "result:                 OK" \
+  -- run_careerjet_recording "$WS/careerjet-args.txt" "dummy-affid" "$WS/careerjet-ok.json" 200 "198.51.100.25"
+assert_green "Careerjet args file records user_ip=198.51.100.25" \
+  -- grep -qx 'user_ip=198.51.100.25' "$WS/careerjet-args.txt"
+
+# SR-M-1: a secret sent via --data-urlencode travels percent-encoded; curl's
+# error text can echo that form. Neither raw nor encoded may reach stdout.
+# Pins the shim to curl's REAL wire form: `curl -G --data-urlencode
+# "x=tok+en/with=chars a"` on curl 8.7.1 emits x=tok%2ben%2fwith%3dchars+a
+# (lowercase hex, '+' for space). If the shim drifts from that, this fails.
+assert_red "curl shim echoes curl's real encoding (lowercase hex, + for space)" \
+  --contains "x=tok%2ben%2fwith%3dchars+a" \
+  -- env PATH="$WS/bin:$PATH" SHIM_ECHO_ENCODED=1 curl -G "https://web3.career/api/v1" --data-urlencode "x=tok+en/with=chars a"
+
+assert_red "Web3career token echoed in curl's wire encoding is redacted" \
+  --contains "result:                 FAIL" \
+  --contains "token=[REDACTED]" \
+  --not-contains "tok+en/with=chars a" \
+  --not-contains "tok%2ben%2fwith%3dchars+a" \
+  --not-contains "tok%2Ben%2Fwith%3Dchars+a" \
+  --not-contains "tok%2ben%2fwith%3dchars%20a" \
+  --not-contains "tok%2Ben%2Fwith%3Dchars%20a" \
+  -- run_echo_encoded run_web3career "tok+en/with=chars a" "$WS/web3career-ok.json" 200
+
+# Glob metacharacters: redact() must match the secret LITERALLY. With an
+# unquoted ${out//$v/...} the value below is a glob pattern that does not
+# match its own text, and the raw key would be printed.
+assert_red "secret with glob metacharacters (* ? [) is redacted literally" \
+  --contains "result:                 FAIL" \
+  --contains "REDACTED" \
+  --not-contains "GLOB*KEY?[x]" \
+  -- run_jooble "GLOB*KEY?[x]" "$WS/jooble-ok.json" 200 1
+
+assert_red "Careerjet affid and CAREERJET_USER_IP echoed back are redacted" \
+  --contains "result:                 FAIL" \
+  --contains "user_ip=[REDACTED]" \
+  --not-contains "198.51.100.25" \
+  --not-contains "aff+id/secret x" \
+  --not-contains "aff%2bid%2fsecret+x" \
+  --not-contains "aff%2Bid%2Fsecret%20x" \
+  -- run_echo_encoded run_careerjet "aff+id/secret x" "$WS/careerjet-ok.json" 200 "198.51.100.25"
+
+assert_green "Findwork valid token -> OK, 1 record, company present" \
+  --contains "result:                 OK" \
+  --contains "records returned:       1" \
+  --contains "company field present:  yes" \
+  --contains "count=1" \
+  -- run_findwork "dummy-valid-token" "$WS/findwork-ok.json" 200
+
 # ── negative: THE CASE THAT MATTERS — a wrong credential must go red ──────────
 # Every fixture below is a verbatim copy of what the real service returned to
 # a deliberately-wrong credential (see this file's header).
@@ -469,6 +632,16 @@ assert_red "Careerjet bad affid (HTTP 401) -> red" \
   --contains "result:                 FAIL" \
   --contains "legacy users" \
   -- run_careerjet "bad-affid" "$WS/careerjet-bad-key.json" 401
+
+assert_red "Web3career bad token (HTTP 401) -> red, labeled CREDENTIAL REJECTED" \
+  --contains "result:                 FAIL" \
+  --contains "CREDENTIAL REJECTED" \
+  -- run_web3career "dummy-bad-token" "$WS/web3career-401.json" 401
+
+assert_red "Findwork bad token (HTTP 401) -> red, labeled CREDENTIAL REJECTED" \
+  --contains "result:                 FAIL" \
+  --contains "CREDENTIAL REJECTED" \
+  -- run_findwork "dummy-bad-token" "$WS/findwork-401.json" 401
 
 assert_red "RapidAPI bad key (HTTP 403, gateway rejects before proxying — no quota spent) -> red, labeled CREDENTIAL REJECTED" \
   --contains "result:                 FAIL" \
