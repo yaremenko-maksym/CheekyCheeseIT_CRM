@@ -22,7 +22,7 @@ import {
 } from './mobile.mjs'
 import { skeletonList, skRow } from './mobile-overlays.mjs'
 import { ACTIONS, QUICK_ADD } from './nav.mjs'
-import { desktop, deskToolbar, amt } from './desktop.mjs'
+import { desktop, deskToolbar, amt, deskTable, TABLE_CSS } from './desktop.mjs'
 import { tablet } from './tablet.mjs'
 import {
   moneyBody,
@@ -109,8 +109,19 @@ const OPEN = `<span class="btn sm" role="button" style="flex:none;height:36px;pa
  */
 function chooserMenu({ drafts, pos, itemH, coarse = false, role = '' }) {
   const tone = { failed: 'var(--destructive)', unknown: 'var(--warning)' }
-  const item = (d) =>
-    `<div role="menuitem" tabindex="-1" class="row" aria-label="Відкрити чернетку −${d.amount} USD, ${d.state.replaceAll(' · ', ', ')}" style="gap:10px;min-height:${itemH}px;padding:0 10px;border-radius:8px"><span style="color:${tone[d.kind] || 'var(--muted-fg)'};display:grid">${icon('file-pen', { size: 18 })}</span><span class="grow col" style="gap:1px;min-width:0"><span class="num" style="font-size:14px;font-weight:600;white-space:nowrap">−${d.amount} USD</span><span class="muted num" style="font-size:${coarse ? 13 : 12}px;line-height:${coarse ? 18 : 16}px;overflow-wrap:anywhere">${d.state}</span></span><span aria-hidden="true" style="flex:none;padding:4px 10px;border-radius:8px;font-size:13px;font-weight:600;color:var(--primary);background:oklch(0.84 0.183 85.3 / 0.14)">Відкрити</span></div>`
+  // R10-09 (r10): a draft menu item is the row anatomy (the state is the title, the amount in the trailing track, the
+  // send time on line 2), not an amount-as-title line; the item itself opens the draft.
+  const item = (d) => {
+    const parts = d.state.split(' · ')
+    const time = parts.find((x) => /^\d{1,2}:\d{2}$/.test(x)) || ''
+    return txnRow(
+      { t: parts[0], s: parts.at(-1), a: `−${d.amount} USD`, time, ic: 'file-pen', neg: true },
+      { tone: tone[d.kind] || '' },
+    ).replace(
+      'class="lrow two txn"',
+      `role="menuitem" tabindex="-1" aria-label="Відкрити чернетку −${d.amount} USD, ${d.state.replaceAll(' · ', ', ')}" class="lrow two txn" data-bg="card"`,
+    )
+  }
   // At most 2 draft rows in any menu; from 3, the header's text button «Усі чернетки (N)» opens Фінанси (no extra row).
   const all =
     drafts.length > 2
@@ -317,31 +328,35 @@ export const confirmDialogTablet = (w, h) => tablet({ w, h, overlay: confirmBox(
  * write pending (F0-37). Columns match the real table below 1032 px of main: Дата · Опис · Тип · Чек · Сума.
  * The state names live in the spec (primitives-v2 §12), never inside the UI.
  */
-// R2-31: the same widths as the full-page table (desktop.mjs COLW) and a reserved 48 px «…» column.
-export const TABLE_COLS = { d: 72, ty: 96, rc: 56, a: 150, k: 48 }
+// R10-09 (r10): the component sheet IS the page table (desktop.mjs table(): one column order, Дата · Опис · Сума ·
+// Чек · Тип · Проєкт · дії, the 72 px status slot in «Опис»), with the row states applied by class.
+const STATE_ROWS = [
+  ['11.11', 'Хмарний хостинг', 'Витрата', 'Інфраструктура', true, '−86,40 USD', false, 'Очікує'],
+  ['11.11', 'Оплата від клієнта', 'Дохід', 'Бета', false, '+4 800,00 USD', true],
+  ['10.11', 'Зарплата, Розробник 4', 'Зарплата', 'Альфа', false, '−2 150,00 USD', false],
+  ['10.11', 'Переказ на рахунок компанії', 'Переказ', null, false, '−3 000,00 USDT', false],
+  ['09.11', 'Оренда офісу', 'Витрата', 'Альфа', true, '−1 250,50 USD', false],
+]
+const STATE_CSS = `<style>${TABLE_CSS}tr.hover td{background:oklch(0.15 0.004 85)}tr.focus{outline:2px solid var(--primary);outline-offset:-2px}tr.pending td{color:var(--muted-fg)}tr.hover .kb,tr.focus .kb{visibility:visible}</style>`
 export function tableRows() {
-  const C = TABLE_COLS
-  const clip = `<span class="muted" style="width:${C.rc}px;display:grid;place-items:center" aria-label="Чек додано">${icon('paperclip', { size: 15 })}</span>`
-  const noClip = `<span style="width:${C.rc}px"></span>`
-  const amt = (a) => {
-    const i = a.lastIndexOf(' ')
-    return `<span style="display:inline-flex;justify-content:flex-end"><span>${a.slice(0, i)}</span><span style="width:38px;text-align:left;padding-left:6px">${a.slice(i + 1)}</span></span>`
-  }
-  const r = (state, d, t, ty, a, { pos = false, extra = '', rc = true } = {}) => {
-    const st = {
-      default: '',
-      hover: 'background:oklch(0.15 0.004 85)',
-      selected: 'background:var(--raised);box-shadow:inset 2px 0 0 var(--primary)',
-      focus: 'outline:2px solid var(--primary);outline-offset:-2px',
-      pending: '',
-    }[state]
-    const ink = state === 'pending' ? 'color:var(--muted-fg);' : ''
-    return `<div class="row" ${state === 'pending' ? 'aria-busy="true"' : ''} ${state === 'selected' ? 'aria-selected="true"' : ''} style="height:40px;padding:0 16px;gap:16px;font-size:14px;border-bottom:1px solid var(--separator);${st}"><span class="num muted" style="width:${C.d}px">${d}</span><span class="grow row" style="gap:8px;min-width:0;${ink}"><span class="trunc" title="${t}">${t}</span>${extra}</span><span class="muted" style="width:${C.ty}px">${ty}</span>${rc ? clip : noClip}<span class="num" style="width:${C.a}px;text-align:right;font-weight:600;${ink}${pos ? 'color:var(--positive)' : ''}">${amt(a)}</span><span style="width:${C.k}px;flex:none;display:grid;place-items:center;margin-right:-16px">${state === 'default' || state === 'pending' ? '' : `<span class="iconbtn" role="button" aria-haspopup="menu" aria-label="Дії: ${t}" style="width:36px;height:36px">${icon('ellipsis', { size: 18 })}</span>`}</span></div>`
-  }
-  const saving = `<span class="row t-cap muted" role="status" style="gap:4px">${icon('loader-circle', { size: 13 })}Зберігаємо…</span>`
-  return `<div style="padding:24px;background:var(--bg);width:960px"><div style="border:1px solid var(--border);border-radius:14px;background:var(--card);overflow:hidden">
-  <div class="row" style="height:36px;padding:0 16px;gap:16px;font-size:12px;font-weight:600;color:var(--muted-fg);border-bottom:1px solid var(--border)"><span aria-sort="descending" style="width:${C.d}px;display:inline-flex;align-items:center;gap:2px;color:var(--fg)">Дата${icon('arrow-down', { size: 14 })}</span><span class="grow">Опис</span><span style="width:${C.ty}px">Тип</span><span style="width:${C.rc}px;text-align:center">Чек</span><span style="width:${C.a}px;text-align:right">Сума</span><span style="width:${C.k}px;margin-right:-16px;flex:none"><span class="sr">Дії</span></span></div>
-  ${r('default', '11.11', 'Хмарний хостинг', 'Витрата', '−86,40 USD', { extra: '<span class="pill warn" style="height:20px;font-size:11px">Очікує</span>' })}${r('hover', '11.11', 'Оплата від клієнта', 'Дохід', '+4 800,00 USD', { pos: true, rc: false })}${r('selected', '10.11', 'Зарплата, Розробник 4', 'Зарплата', '−2 150,00 USD', { rc: false })}${r('focus', '10.11', 'Переказ на рахунок компанії', 'Переказ', '−3 000,00 USDT', { rc: false })}${r('pending', '09.11', 'Оренда офісу', 'Витрата', '−1 250,50 USD', { extra: saving })}</div></div>`
+  const states = ['', 'hover', 'selected', 'focus', 'pending']
+  let i = 0
+  const t = deskTable(962, { rows: STATE_ROWS })
+    .replace('<tr data-row aria-selected="true" style="background:var(--raised)">', '<tr data-row>')
+    .replace(/<tr data-row >|<tr data-row>/g, () => {
+      const st = states[i++]
+      return st === 'selected'
+        ? '<tr data-row aria-selected="true" style="background:var(--raised)">'
+        : st === 'pending'
+          ? '<tr data-row class="pending" aria-busy="true">'
+          : `<tr data-row${st ? ` class="${st}"` : ''}>`
+    })
+  return `${STATE_CSS}<div style="padding:24px;background:var(--bg);width:960px"><div style="border:1px solid var(--border);border-radius:14px;background:var(--card);overflow:hidden">${t}</div></div>`
+}
+
+export function skeletonTable() {
+  // The same table, the same tracks (F0-37): the skeleton is the table's own skeleton rows.
+  return `${STATE_CSS}<div style="padding:24px;background:var(--bg);width:960px" role="status" aria-label="Завантаження транзакцій"><div style="margin-bottom:14px">${deskToolbar({ count: '<span class="sk" style="display:block;width:96px;height:12px"></span>' })}</div><div style="border:1px solid var(--border);border-radius:14px;background:var(--card);overflow:hidden;height:260px">${deskTable(962, { skeleton: true })}</div></div>`
 }
 
 // ---------- Toasts ----------
@@ -422,16 +437,6 @@ export function skeletonMobile(w, h) {
   const body = `<div role="status" aria-label="Завантаження дашборда" style="display:contents"><div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;padding:4px 16px 0">${kpi.repeat(4)}</div>${chart}${skeletonList(2)}</div>`
   // R6-22: Дашборд has no page search (NO_SEARCH), reached through «Ще» or not.
   return tabScreen({ w, h, role: 'ADMIN', active: 'more', title: 'Дашборд', body, search: false })
-}
-
-export function skeletonTable() {
-  // The same columns and widths as tableRows() (F0-37), so the first paint does not reflow. R4-17: the fine-pointer
-  // «…» slot is empty (the loaded row shows «…» only on hover / focus), so the skeleton draws nothing there.
-  const C = TABLE_COLS
-  const row = (i) =>
-    `<div class="row" style="height:40px;padding:0 16px;gap:16px;border-bottom:1px solid var(--separator)"><div style="width:${C.d}px"><div class="sk" style="width:40px;height:11px"></div></div><div class="grow"><div class="sk" style="width:${[56, 40, 66, 46, 52, 34, 60, 44][i % 8]}%;height:12px"></div></div><div style="width:${C.ty}px"><div class="sk" style="width:60px;height:11px"></div></div><div style="width:${C.rc}px;display:grid;place-items:center">${i % 3 ? '' : '<div class="sk" style="width:14px;height:14px;border-radius:4px"></div>'}</div><div style="width:${C.a}px;display:flex;justify-content:flex-end"><div class="sk" style="width:90px;height:12px"></div></div><div style="width:${C.k}px;flex:none;margin-right:-16px"></div></div>`
-  return `<div style="padding:24px;background:var(--bg);width:960px" role="status" aria-label="Завантаження транзакцій"><div style="margin-bottom:14px">${deskToolbar({ mainW: 912, count: '<span class="sk" style="display:block;width:96px;height:12px"></span>' })}</div>
-  <div style="border:1px solid var(--border);border-radius:14px;background:var(--card);overflow:hidden"><div class="row" style="height:36px;padding:0 16px;gap:16px;font-size:12px;font-weight:600;color:var(--muted-fg);border-bottom:1px solid var(--border)"><span style="width:${C.d}px">Дата</span><span class="grow">Опис</span><span style="width:${C.ty}px">Тип</span><span style="width:${C.rc}px;text-align:center">Чек</span><span style="width:${C.a}px;text-align:right">Сума</span><span style="width:${C.k}px;margin-right:-16px;flex:none"><span class="sr">Дії</span></span></div>${Array.from({ length: 8 }, (_, i) => row(i)).join('')}</div></div>`
 }
 
 // ---------- Chart theme ----------

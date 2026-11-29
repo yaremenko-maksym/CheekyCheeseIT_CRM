@@ -10,7 +10,7 @@ import {
   chips,
   peopleList,
 } from './mobile.mjs'
-import { sheet, closeBtn, stateBlock, skRow } from './mobile-overlays.mjs'
+import { sheet, closeBtn, skRow } from './mobile-overlays.mjs'
 import { desktop } from './desktop.mjs'
 import { tablet } from './tablet.mjs'
 import { toastUndo } from './prims-viz.mjs'
@@ -77,12 +77,16 @@ function notifList(more = false, deleted = 0) {
 const allLink = (pb = 0) =>
   `<div style="flex:none;border-top:1px solid var(--border);padding-bottom:${pb}px"><a href="#" class="row" style="justify-content:center;gap:6px;min-height:44px;font-size:15px;color:var(--primary);text-decoration:none">Усе, що чекає рішення${icon('chevron-right', { size: 16 })}</a></div>`
 
+// R10-09 (r10): empty and error are the first-row message (R9-04), never a centred hero; the sheet's detent, header
+// and footer stay (R9-07), only the body swaps.
+const msgRow = (ic, title, text, action = '', tone = '', role = '') =>
+  `<div class="group" style="margin-top:8px"${role ? ` role="${role}"` : ''}><div class="lrow two" style="align-items:flex-start;padding:16px"><div class="lead" style="background:none;${tone ? `color:${tone}` : ''}">${icon(ic, { size: 20 })}</div><div class="grow col" style="gap:4px;min-width:0"><div class="t-body" style="font-weight:600">${title}</div>${text ? `<div class="t-foot muted">${text}</div>` : ''}${action ? `<div style="margin-top:8px">${action}</div>` : ''}</div></div></div>`
 const EMPTY = () =>
-  stateBlock({
-    ic: 'bell',
-    title: 'Сповіщень немає',
-    text: 'Тут з’являться події за вашими проєктами, грошима та документами',
-  }).replace('padding:56px 32px 0', 'padding:40px 32px 0')
+  msgRow(
+    'bell',
+    'Сповіщень немає',
+    'Тут з’являться події за вашими проєктами, грошима та документами',
+  )
 
 /** Phone: a medium sheet over the page the bell was tapped on; the bell's page stays behind the scrim. */
 // F0-34: first load = skeleton rows under the real header; a failed load = an inline alert with retry (the sheet stays).
@@ -92,13 +96,14 @@ const skNotif = () =>
 const LOADING = () =>
   `${sec(`Непрочитаних: ${UNREAD}`, markAll(), '4px 16px 8px')}<div role="status" aria-label="Завантаження сповіщень" style="display:contents"><div class="group" aria-hidden="true">${skNotif().repeat(4)}</div></div>`
 const FAILED = () =>
-  stateBlock({
-    ic: 'cloud-alert',
-    tone: 'var(--destructive)',
-    role: 'alert',
-    title: 'Не вдалося завантажити сповіщення',
-    action: `<span class="btn secondary" role="button">${icon('rotate-cw', { size: 18 })}Повторити</span>`,
-  }).replace('padding:56px 32px 0', 'padding:32px 32px 0')
+  msgRow(
+    'cloud-alert',
+    'Не вдалося завантажити сповіщення',
+    '',
+    `<span class="btn secondary sm" role="button" style="font-size:15px">${icon('rotate-cw', { size: 18 })}Повторити</span>`,
+    'var(--destructive)',
+    'alert',
+  )
 
 // D-3: the same undo toast as every other delayed action (primitives-v2 §5), above the sheet; 5 s, paused by focus, hover and a touch.
 // R3-17: the notification undo toast belongs to the panel layer: in flow above the pinned link, inside the

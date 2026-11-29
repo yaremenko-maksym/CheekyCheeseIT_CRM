@@ -227,7 +227,7 @@ export const accountMenu = ({ place, role = 'ADMIN', rowH = 36 }) => {
 }
 
 // `content` replaces the page body under the header (skeleton / other screens); `active` + `crumb` follow it.
-export { table as deskTable, kebab, KEBAB_TH }
+export { table as deskTable, kebab, KEBAB_TH, TABLE_CSS }
 export function desktop({
   w,
   h,
