@@ -8,6 +8,7 @@ import {
 import {
   blockPickWorkerInput,
   EXTRACTION_TABLE_VERSION,
+  type BlockPickReply,
   type PickBlocksBody,
 } from '../../extraction-worker/link-contract'
 import { decideRetrying } from '../../resumes/verification/model-retry'
@@ -33,17 +34,26 @@ export type JevValues = {
 }
 
 /**
- * `UNAVAILABLE`: a Jev request failed (after `decideRetrying`) or answered off-contract; nothing is
- * kept. `ANSWERED`: `values` holds what Jev filled, `unresolved` the asked fields it could not fill
- * (an empty description pick, an off-kind answer). A `none` / `NOT_STATED` answer resolves the field
- * as absent: the page does not state it, which `/extract` could only confirm.
+ * `UNAVAILABLE`: Jev is down — a request failed (after `decideRetrying`) with a provider-level code
+ * or a throw; nothing is kept. `ANSWERED`: `values` holds what Jev filled, `unresolved` the asked
+ * fields it could not fill (an empty description pick, an off-kind answer, an `INVALID_OUTPUT` for
+ * this record). A `none` / `NOT_STATED` answer resolves the field as absent: the page does not state
+ * it, which `/extract` could only confirm. So does a `remote` that is neither "fully remote" nor
+ * "on-site required".
  */
 export type JevFill =
   | { readonly kind: 'UNAVAILABLE'; readonly cause: string }
   | { readonly kind: 'ANSWERED'; readonly values: JevValues; readonly unresolved: JevField[] }
 
-/** `noul` P(true) at or above this is a remote posting (task A1, tune after prod). */
+/** `noul` P(true) at or above this is a "yes" (task A1, tune after prod). */
 const REMOTE_MIN = 0.5
+const REMOTE_ID = 'remote'
+const ONSITE_ID = 'onsite'
+/**
+ * The one failure that is about this record's answer, not about Jev: it leaves the record's fields
+ * to the hosted route. Every other code (and a thrown port) is an outage that stops the cycle.
+ */
+const PER_RECORD_CODES: ReadonlySet<string> = new Set(['INVALID_OUTPUT'])
 /** A location is a short line; longer blocks are not offered as one. */
 const LOCATION_BLOCK_MAX = 200
 /** `MAX_CHOICE_OPTIONS` (255) less the `none` option. */
@@ -60,30 +70,81 @@ const PREFIX =
  * (`apps/web/app/bookmarklet/blocks.ts`); the server has only text.
  */
 export function textBlocks(text: string): PageBlock[] {
-  return text
-    .split(/\r?\n/)
-    .map((line) => line.trim().slice(0, BLOCK_TEXT_MAX))
-    .filter((line) => line.length > 0)
-    .slice(0, BLOCKS_MAX)
-    .map((t, i) => ({ t, k: 'p', fs: 16, fw: 400, x: 0, y: i * 24, w: 800, r: 'main' }))
+  return blocksOf(linesOf(text))
 }
 
-/** The Jev-bound block body of a page text, contact-stripped; null when the text has no block. */
-export function jevBlockBody(text: string): PickBlocksBody | null {
-  const blocks = textBlocks(stripContacts(text).text)
-  return blocks.length === 0
+/** The non-blank lines of a text, trimmed and uncut. */
+function linesOf(text: string): string[] {
+  return text
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter((line) => line.length > 0)
+}
+
+function blocksOf(lines: readonly string[]): PageBlock[] {
+  return lines.slice(0, BLOCKS_MAX).map((line, i) => ({
+    t: line.slice(0, BLOCK_TEXT_MAX),
+    k: 'p',
+    fs: 16,
+    fw: 400,
+    x: 0,
+    y: i * 24,
+    w: 800,
+    r: 'main',
+  }))
+}
+
+/**
+ * A page text as Jev sees it (`body`: the blocks cut to the block caps) and as the answer copies it
+ * (`lines`: every contact-stripped line, uncut). Block id `i` is line `i`.
+ */
+export type JevPage = { readonly body: PickBlocksBody; readonly lines: readonly string[] }
+
+/** The Jev-bound page of a text, contact-stripped; null when the text has no block. */
+export function jevBlockBody(text: string): JevPage | null {
+  const lines = linesOf(stripContacts(text).text)
+  return lines.length === 0
     ? null
-    : { tableVersion: EXTRACTION_TABLE_VERSION, tabTitle: '', blocks }
+    : {
+        body: { tableVersion: EXTRACTION_TABLE_VERSION, tabTitle: '', blocks: blocksOf(lines) },
+        lines,
+      }
+}
+
+/**
+ * The picked fields copied from the FULL lines, not the cut blocks Jev read: a pasted paragraph
+ * over `BLOCK_TEXT_MAX` comes back whole. Lines past `BLOCKS_MAX` were never shown to Jev; when a
+ * description range reaches the last block shown, they are its tail and are appended.
+ */
+export function assembleFull(
+  page: JevPage,
+  reply: BlockPickReply,
+): ReturnType<typeof assemblePick> {
+  const shown = page.body.blocks
+  const blocks = page.lines.map((t, i) => ({ ...shown[Math.min(i, shown.length - 1)]!, t }))
+  const reachesEnd = reply.description.some((r) => Math.max(r.from, r.to) >= shown.length - 1)
+  const tail =
+    page.lines.length > shown.length && reachesEnd
+      ? [{ from: shown.length, to: page.lines.length - 1 }]
+      : []
+  return assemblePick(blocks, { ...reply, description: [...reply.description, ...tail] })
 }
 
 function questionsFor(missing: readonly JevField[], blocks: readonly PageBlock[]) {
   const qs: DecisionQuestion[] = []
   if (missing.includes('remote')) {
-    qs.push({
-      id: 'remote',
-      kind: 'noul',
-      instructions: `${PREFIX} Does this posting allow working fully remotely (remote / work from home / anywhere)?`,
-    })
+    qs.push(
+      {
+        id: REMOTE_ID,
+        kind: 'noul',
+        instructions: `${PREFIX} Can this job be done fully remotely (remote / work from home / anywhere)?`,
+      },
+      {
+        id: ONSITE_ID,
+        kind: 'noul',
+        instructions: `${PREFIX} Does this posting require on-site or office presence (on-site, hybrid, office days)?`,
+      },
+    )
   }
   if (missing.includes('employmentType')) {
     qs.push({
@@ -124,15 +185,17 @@ export async function jevFill(
   /** What is left before the run's deadline; `decideRetrying` skips a retry it has no room for. */
   budgetLeftMs?: () => number,
 ): Promise<JevFill> {
-  const body = jevBlockBody(text)
+  const page = jevBlockBody(text)
   // A page with no text gives Jev nothing to read and `/extract` nothing to quote.
-  if (body === null) return { kind: 'ANSWERED', values: {}, unresolved: [] }
-  // Every request, the block pick's batches too, is retried once; the first failure is kept.
-  let failed: string | null = null
+  if (page === null) return { kind: 'ANSWERED', values: {}, unresolved: [] }
+  const { body } = page
+  // Every request, the block pick's batches too, is retried once; the first outage is kept. A
+  // per-record bad answer is not an outage: its fields stay unresolved and the cycle goes on.
+  let outage: string | null = null
   const port: DecisionPort = {
     decide: async (req) => {
       const r = await decideRetrying(decision, req, budgetLeftMs)
-      if (!r.ok) failed ??= r.code
+      if (!r.ok && !PER_RECORD_CODES.has(r.code)) outage ??= r.code
       return r as DecisionResult
     },
   }
@@ -148,13 +211,26 @@ export async function jevFill(
       questions,
       longContext: true,
     })
-    if (!res.ok) return { kind: 'UNAVAILABLE', cause: res.code }
-    const byId = new Map(res.answers.map((a) => [a.id, a]))
+    if (outage !== null) return { kind: 'UNAVAILABLE', cause: outage }
+    // A per-record failure answers nothing: every asked field is then unresolved below.
+    const byId = new Map(res.ok ? res.answers.map((a) => [a.id, a]) : [])
+    const yes = (id: string): boolean | undefined => {
+      const a = byId.get(id)
+      return a?.kind === 'noul' ? a.probability >= REMOTE_MIN : undefined
+    }
+    if (missing.includes('remote')) {
+      const remote = yes(REMOTE_ID)
+      const onsite = yes(ONSITE_ID)
+      if (remote === undefined || onsite === undefined) unresolved.push('remote')
+      else if (remote) values.remote = true
+      else if (onsite) values.remote = false
+      // Neither: the page does not say, so remote stays absent (never a hosted call on its own).
+    }
     for (const q of questions) {
+      if (q.kind !== 'choice') continue
       const a = byId.get(q.id)
       const id = q.id as JevField
-      if (a?.kind === 'noul' && q.kind === 'noul') values.remote = a.probability >= REMOTE_MIN
-      else if (a?.kind !== 'choice' || q.kind !== 'choice') unresolved.push(id)
+      if (a?.kind !== 'choice') unresolved.push(id)
       else if (a.value === NONE || a.value === NOT_STATED) continue
       else if (id === 'employmentType') {
         // Model output: only a value of the closed list is kept.
@@ -162,9 +238,7 @@ export async function jevFill(
         if (type.success) values.employmentType = type.data
         else unresolved.push(id)
       } else {
-        const location = /^b\d+$/.test(a.value)
-          ? body.blocks[Number(a.value.slice(1))]?.t
-          : undefined
+        const location = /^b\d+$/.test(a.value) ? page.lines[Number(a.value.slice(1))] : undefined
         if (location === undefined) unresolved.push(id)
         else values.location = location
       }
@@ -172,9 +246,9 @@ export async function jevFill(
   }
   if (missing.includes('description')) {
     const reply = await jevPickReply(port, body)
-    if (reply === null && failed !== null) return { kind: 'UNAVAILABLE', cause: failed }
-    // An off-contract pick (no failed request) leaves the description to the hosted route.
-    const description = reply === null ? undefined : assemblePick(body.blocks, reply).description
+    if (outage !== null) return { kind: 'UNAVAILABLE', cause: outage }
+    // An off-contract pick (no outage) leaves the description to the hosted route.
+    const description = reply === null ? undefined : assembleFull(page, reply).description
     if (description === undefined) unresolved.push('description')
     else values.description = description
   }

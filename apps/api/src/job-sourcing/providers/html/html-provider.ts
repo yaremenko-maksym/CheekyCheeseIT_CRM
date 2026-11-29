@@ -8,6 +8,7 @@ import {
   SourcePayloadTooLargeError,
   SourceRateLimitedError,
 } from '../../http/source-errors'
+import { htmlToMarkdown } from '../../html-to-markdown'
 import { checkStoredLink } from '../../normalize/url-policy'
 import { isRunFenced } from '../../ownership/run-ownership'
 import {
@@ -222,6 +223,17 @@ const listingItemSchema = z.object({
 type ListingItem = z.infer<typeof listingItemSchema>
 
 const sha256 = (text: string): string => createHash('sha256').update(text).digest('hex')
+
+const HEAD_END = '</head>'
+/**
+ * A detail page's visible text for Jev: everything up to `</head>` cut (the `<title>` and meta are
+ * not the posting), then the ingest allow-list converter (`htmlToMarkdown`: tags dropped, script and
+ * style content dropped, block tags as line breaks). Not a new parser.
+ */
+function visibleText(html: string): string {
+  const end = html.toLowerCase().indexOf(HEAD_END)
+  return htmlToMarkdown(end < 0 ? html : html.slice(end + HEAD_END.length))
+}
 
 const strictestAiInput = (signals: readonly AiInputSignal[]): AiInputSignal =>
   signals.includes('no') ? 'no' : signals.includes('unspecified') ? 'unspecified' : 'yes'
@@ -988,7 +1000,7 @@ export abstract class HtmlProvider<
         continue
       }
       const missing = MODEL_FILLABLE_FIELDS.filter((f) => c.enrichment.fields[f] === undefined)
-      const fill = await jevFill(decision, c.text, missing, budgetLeftMs)
+      const fill = await jevFill(decision, visibleText(c.text), missing, budgetLeftMs)
       if (fill.kind === 'UNAVAILABLE') {
         down = true
         jevSettled.set(id, 'OWED')
@@ -1033,9 +1045,12 @@ export abstract class HtmlProvider<
     }
     const rest = await this.runHostedStage(enrichments, hosted, ctx)
     const owed = [...jevSettled].flatMap(([id, s]) => (s === 'OWED' ? [id] : []))
+    // A hosted stage that finished its share does not make the run complete while Jev owes records.
+    const jevPartial = owed.length > 0 && rest.report.status === 'COMPLETE'
     return {
       report: {
         ...rest.report,
+        ...(jevPartial && { status: 'PARTIAL' as const, reason: 'JEV_UNAVAILABLE' as const }),
         applied: rest.report.applied + viaJev,
         remainingIds: [...owed, ...rest.report.remainingIds],
       },

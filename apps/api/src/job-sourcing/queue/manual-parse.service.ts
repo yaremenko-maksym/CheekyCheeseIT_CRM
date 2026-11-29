@@ -13,9 +13,9 @@ import { apiError } from '../../common/api-error'
 import type { Env } from '../../config/env'
 import { DatabaseService } from '../../database/database.service'
 import { stripContacts } from '../structuring/contact-strip'
-import { jevBlockBody } from '../structuring/jev-structuring'
+import { assembleFull, jevBlockBody } from '../structuring/jev-structuring'
 import { buildManualStructurer } from '../structuring/model-extraction-wiring'
-import { assemblePick, field } from './block-assembly'
+import { field } from './block-assembly'
 import { jevPickReply } from './jev-block-pick'
 import type { ModelStructurer } from '../structuring/model-structurer'
 import { JobQueueScopeService } from './queue-scope.service'
@@ -195,14 +195,15 @@ export class ManualParseService {
   private async jevPick(
     text: string,
   ): Promise<{ title: string | null; company: string | null; description: string | null } | null> {
-    const body = jevBlockBody(text)
-    if (this.ports.decision === undefined || body === null) return null
-    const reply = await jevPickReply(this.ports.decision, body)
+    const page = jevBlockBody(text)
+    if (this.ports.decision === undefined || page === null) return null
+    const reply = await jevPickReply(this.ports.decision, page.body)
     if (reply === null) {
       this.logger.warn('manual parse: jev pick failed, hosted fallback')
       return null
     }
-    const { title, company, description } = assemblePick(body.blocks, reply)
+    // From the full lines: Jev reads cut blocks, the HR gets the text whole.
+    const { title, company, description } = assembleFull(page, reply)
     return { title: title ?? null, company: company ?? null, description: description ?? null }
   }
 
