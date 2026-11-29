@@ -28,6 +28,10 @@ const KEYED_ENV = [
   'REED_API_KEY',
   'WEB3CAREER_API_TOKEN',
   'FINDWORK_API_TOKEN',
+  'ADZUNA_APP_KEY',
+  'ADZUNA_APP_ID',
+  'CAREERJET_AFFID',
+  'CAREERJET_USER_IP',
 ] as const
 
 const configWith = (values: Partial<Record<string, string>>) => {

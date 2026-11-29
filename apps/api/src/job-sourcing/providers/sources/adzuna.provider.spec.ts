@@ -3,7 +3,7 @@ import { fakeCollectionContext, type FakeResponse } from '../../../test/fake-col
 import { meteredContext } from '../../../test/quota-harness'
 import { sourceFixtureText, sourceProvenance } from '../../../test/source-fixtures'
 import { UnvalidatedConfigError } from '../reporting-provider'
-import { ADZUNA_SOURCE_STATUS, createAdzunaProvider } from './adzuna.provider'
+import { ADZUNA_SOURCE_STATUS, adzunaLink, createAdzunaProvider } from './adzuna.provider'
 import { SourceNotReadyError } from './quota-provider'
 
 /**
@@ -189,6 +189,60 @@ describe('mapping the unit example (hand-read from search-example.json)', () => 
     expect(batch.counts.normalized).toBe(0)
   })
 
+  // Written out by hand from Adzuna's national sites, not read from the adapter's constant.
+  it.each([
+    'adzuna.at',
+    'adzuna.com.au',
+    'adzuna.be',
+    'adzuna.com.br',
+    'adzuna.ca',
+    'adzuna.ch',
+    'adzuna.de',
+    'adzuna.es',
+    'adzuna.fr',
+    'adzuna.co.uk',
+    'adzuna.in',
+    'adzuna.it',
+    'adzuna.com.mx',
+    'adzuna.nl',
+    'adzuna.co.nz',
+    'adzuna.pl',
+    'adzuna.sg',
+    'adzuna.com',
+    'adzuna.co.za',
+  ])('%s, bare and www., is upgraded from http to https', (domain) => {
+    for (const host of [domain, `www.${domain}`]) {
+      expect(adzunaLink(`http://${host}/land/ad/1?se=x`)).toBe(`https://${host}/land/ad/1?se=x`)
+    }
+  })
+
+  it('an unparseable link and a non-http scheme on an Adzuna host are returned untouched', () => {
+    expect(adzunaLink('not a url')).toBe('not a url')
+    expect(adzunaLink('ftp://www.adzuna.pl/land/ad/1')).toBe('ftp://www.adzuna.pl/land/ad/1')
+  })
+
+  it('a job without a location maps to a null location and is kept', async () => {
+    const { batch } = await run([
+      body([job(5, { location: undefined }), job(6, { location: null })], 2),
+    ])
+    expect(byId(batch, '5')?.normalized.location).toBeNull()
+    expect(byId(batch, '6')?.normalized.location).toBeNull()
+    expect(batch.counts.normalized).toBe(2)
+  })
+
+  it('a null, a string and a title-less object in results are invalid, never a crash', async () => {
+    const { batch } = await run([body([null, 'a string', { id: '5' }, job(1)], 4)])
+    expect(batch.outcome).toBe('SUCCEEDED')
+    expect(batch.observations.map((o) => o.identity.nativeId)).toEqual(['1'])
+    expect(batch.counts).toEqual({
+      raw: 4,
+      normalized: 1,
+      invalid: 3,
+      quarantined: 0,
+      discarded: 0,
+    })
+  })
+
   it('no stored field of a mapped posting carries the app key', async () => {
     const link = `http://www.adzuna.pl/land/ad/79?utm_source=${APP_ID}`
     const { batch } = await run([body([job(79, { redirect_url: link })], 1)])
@@ -271,6 +325,17 @@ describe('paging', () => {
     const { f, batch } = await run([body(jobs(50), 999)])
     expect(f.sent).toHaveLength(1)
     expect(batch.requests.at(-1)?.error?.code).toBe('PAGE_CAP')
+  })
+
+  it('the next page cursor names the next page', async () => {
+    const { batch } = await run([body(jobs(50), 999)])
+    expect(batch.checkpoint?.position).toEqual({ kind: 'CURSOR', page: 1, cursor: 'page:2' })
+  })
+
+  it('a full first page below the count continues (the pages already seen exclude this one)', async () => {
+    const p = provider()
+    const { f } = await run([body(jobs(2), 3), body(jobs(1, 10), 3)], { p, config: per2(p) })
+    expect(f.sent).toHaveLength(2)
   })
 
   it('more results than were asked for exceeds the page bound', async () => {

@@ -3876,6 +3876,20 @@ describe('the JSON binding admits only argued-for request headers (SR-M-4)', () 
     }
   })
 
+  it('the CRM origin as the value of any other header does not let that header through', async () => {
+    const h = harness({ pages: [onePage([job('1')])] })
+    await collectJsonPages(
+      sending({
+        Origin: 'https://app.cheekycheese.tech/',
+        'X-Custom': 'https://app.cheekycheese.tech/',
+        Accept: 'a/b',
+      }),
+      config(),
+      h.ctx,
+    )
+    expect(h.sent[0]?.headers).toEqual({ accept: 'a/b' })
+  })
+
   it('drops `from` (an e-mail header nobody sends) in any letter case', async () => {
     const h = harness({ pages: [onePage([job('1')])] })
     await collectJsonPages(

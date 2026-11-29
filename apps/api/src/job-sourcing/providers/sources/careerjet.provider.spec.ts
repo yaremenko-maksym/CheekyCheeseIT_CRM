@@ -199,6 +199,18 @@ describe('mapping the unit example (hand-read from query-example.json)', () => {
     })
   })
 
+  it('a null, a string and a title-less object in jobs are invalid, never a crash', async () => {
+    const { batch } = await run([body([null, 'a string', { company: 'A' }, job(1)], 1)])
+    expect(batch.outcome).toBe('SUCCEEDED')
+    expect(batch.counts).toEqual({
+      raw: 4,
+      normalized: 1,
+      invalid: 3,
+      quarantined: 0,
+      discarded: 0,
+    })
+  })
+
   it('one malformed job is isolated; the rest are kept', async () => {
     const { batch } = await run([body([job(1), { title: 7 }, job(2)], 1)])
     expect(batch.counts).toEqual({
@@ -259,6 +271,11 @@ describe('paging', () => {
     const { f, batch } = await run([body(jobs(100), 50)])
     expect(f.sent).toHaveLength(1)
     expect(batch.requests.at(-1)?.error?.code).toBe('PAGE_CAP')
+  })
+
+  it('the next page cursor names the next page', async () => {
+    const { batch } = await run([body(jobs(100), 50)])
+    expect(batch.checkpoint?.position).toEqual({ kind: 'CURSOR', page: 1, cursor: 'page:2' })
   })
 
   it('more jobs than were asked for exceeds the page bound', async () => {
