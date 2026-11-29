@@ -170,7 +170,7 @@ const wrapSeg = (html) =>
 // R4-08: submit focuses the first invalid field (the amount): the foundation's error-focus ring (`.input.error.focus`);
 // a later invalid field keeps only its error border, never a focus treatment.
 const FOCUS_ERR =
-  ';display:inline-block;padding:0 14px;border-radius:12px;box-shadow:0 0 0 3px oklch(0.65 0.21 22.2 / 0.45)'
+  ';display:table;margin:2px auto 0;padding:0 14px;border-radius:12px;box-shadow:0 0 0 3px oklch(0.65 0.21 22.2 / 0.45)'
 /** Required fields that belong to the kind; they sit right under the amount. */
 function kindBlock(c) {
   const L = c.loading
