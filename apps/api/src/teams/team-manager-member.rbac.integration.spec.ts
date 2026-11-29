@@ -170,4 +170,29 @@ describe.skipIf(!hasDatabaseUrl())('team — a MANAGER member row grants nothing
       expect(ids, who.role).toContain(HR_ID)
     }
   })
+
+  // Owner decision 2026-11-29 (SR-M-1 / CR3-M-2): removing a MANAGER member is ADMIN-only. Last in
+  // the file: the ADMIN removal ends his membership for the tests above.
+  it('the team HR is refused removing the MANAGER (row stays active); ADMIN removes him', async () => {
+    const url = `/api/teams/${TEAM_ID}/members/${app.manager.id}`
+    const activeRow = async () =>
+      (
+        await app.pool.query(
+          `SELECT left_at FROM team_members WHERE team_id = $1 AND user_id = $2`,
+          [TEAM_ID, app.manager.id],
+        )
+      ).rows as Array<{ left_at: Date | null }>
+
+    const byHr = await app.call(hr, 'DELETE', url)
+    expect(byHr.status).toBe(403)
+    expect(byHr.body).toMatchObject({ code: 'TEAM_REMOVE_MANAGER_ADMIN_ONLY' })
+    expect(await activeRow()).toEqual([{ left_at: null }])
+
+    const byAdmin = await app.call(app.admin, 'DELETE', url)
+    expect(byAdmin.status).toBeGreaterThanOrEqual(200)
+    expect(byAdmin.status).toBeLessThan(300)
+    const after = await activeRow()
+    expect(after).toHaveLength(1)
+    expect(after[0]!.left_at).toBeInstanceOf(Date)
+  })
 })

@@ -221,31 +221,63 @@ describe.skipIf(!hasDatabaseUrl())('users — MANAGER deny over HTTP', () => {
   // control: it opens, so the refusal is the target's role, not a missing team.
   it('an HR teammate of the MANAGER is refused his profile; the SENIOR teammate opens', async () => {
     const hr = { id: nsId(NS, 20), email: `${nsId(NS, 20)}@deny.test`, role: 'HR' as const }
+    const junior = {
+      id: nsId(NS, 22),
+      email: `${nsId(NS, 22)}@deny.test`,
+      role: 'JUNIOR' as const,
+    }
+    const seniorSession = {
+      id: SENIOR_ID,
+      email: `${SENIOR_ID}@deny.test`,
+      role: 'SENIOR' as const,
+    }
     const teamId = nsId(NS, 21)
-    const ids = [hr.id]
+    const projectId = nsId(NS, 23)
+    const created = [hr.id, junior.id]
+    const onboarded = [...created, SENIOR_ID]
     const cleanup = async () => {
+      await app.pool.query(`DELETE FROM project_members WHERE project_id = $1`, [projectId])
+      await app.pool.query(`DELETE FROM projects WHERE id = $1`, [projectId])
       await app.pool.query(`DELETE FROM team_members WHERE team_id = $1`, [teamId])
       await app.pool.query(`DELETE FROM teams WHERE id = $1`, [teamId])
-      await app.pool.query(`DELETE FROM tos_acceptances WHERE user_id = ANY($1::uuid[])`, [ids])
-      await app.pool.query(`DELETE FROM employee_contracts WHERE user_id = ANY($1::uuid[])`, [ids])
-      await app.pool.query(`DELETE FROM users WHERE id = ANY($1::uuid[])`, [ids])
+      await app.pool.query(`DELETE FROM tos_acceptances WHERE user_id = ANY($1::uuid[])`, [
+        onboarded,
+      ])
+      await app.pool.query(`DELETE FROM employee_contracts WHERE user_id = ANY($1::uuid[])`, [
+        onboarded,
+      ])
+      await app.pool.query(`DELETE FROM users WHERE id = ANY($1::uuid[])`, [created])
+      await app.pool.query(
+        `UPDATE users SET phone = NULL, telegram = NULL, tech_stack = NULL WHERE id = $1`,
+        [app.manager.id],
+      )
     }
     await cleanup()
     try {
       await app.pool.query(
-        `INSERT INTO users (id, email, display_name, role) VALUES ($1, $2, 'Deny spec HR', 'HR')`,
-        [hr.id, hr.email],
+        `INSERT INTO users (id, email, display_name, role)
+         VALUES ($1, $2, 'Deny spec HR', 'HR'), ($3, $4, 'Deny spec JUNIOR', 'JUNIOR')`,
+        [hr.id, hr.email, junior.id, junior.email],
+      )
+      // contacts on the MANAGER, so the card shows whether each viewer gets them or the mask
+      await app.pool.query(
+        `UPDATE users SET display_name = 'Deny spec MANAGER card', phone = '+380000000001',
+           telegram = '@deny_mgr', tech_stack = '{}'
+         WHERE id = $1`,
+        [app.manager.id],
       )
       // onboarded like the MANAGER: a signed contract and the active ToS
       await app.pool.query(
         `INSERT INTO employee_contracts (user_id, source_template_id, body_markdown, status, created_by_user_id)
-         SELECT $1, source_template_id, 'deny spec', 'SIGNED', $2 FROM employee_contracts WHERE user_id = $3`,
-        [hr.id, app.admin.id, app.manager.id],
+         SELECT u, source_template_id, 'deny spec', 'SIGNED', $2
+         FROM employee_contracts, unnest($1::uuid[]) AS u WHERE user_id = $3`,
+        [onboarded, app.admin.id, app.manager.id],
       )
       await app.pool.query(
         `INSERT INTO tos_acceptances (user_id, tos_version_id)
-         SELECT $1, id FROM tos_versions WHERE is_active ON CONFLICT DO NOTHING`,
-        [hr.id],
+         SELECT u, id FROM tos_versions, unnest($1::uuid[]) AS u WHERE is_active
+         ON CONFLICT DO NOTHING`,
+        [onboarded],
       )
       await app.pool.query(`INSERT INTO teams (id, name) VALUES ($1, 'Deny spec HR team')`, [
         teamId,
@@ -254,6 +286,16 @@ describe.skipIf(!hasDatabaseUrl())('users — MANAGER deny over HTTP', () => {
         `INSERT INTO team_members (team_id, user_id) VALUES ($1, $2), ($1, $3), ($1, $4)`,
         [teamId, hr.id, app.manager.id, SENIOR_ID],
       )
+      // the JUNIOR reaches the card through an active project of the team's SENIOR
+      await app.pool.query(
+        `INSERT INTO projects (id, name, company_name, domain, start_date, senior_id, rate, status)
+         VALUES ($1, 'Deny spec card project', 'Deny Co', 'Other', now(), $2, 1000, 'DRAFT')`,
+        [projectId, SENIOR_ID],
+      )
+      await app.pool.query(`INSERT INTO project_members (project_id, user_id) VALUES ($1, $2)`, [
+        projectId,
+        junior.id,
+      ])
 
       const senior = await app.call(hr, 'GET', `/api/users/${SENIOR_ID}`)
       expect(senior.status).toBe(200)
@@ -265,14 +307,35 @@ describe.skipIf(!hasDatabaseUrl())('users — MANAGER deny over HTTP', () => {
       expect(JSON.stringify(mgr.body)).not.toContain(app.manager.email)
 
       // Review round 2 (SPEC-H-5, owner decision 2026-11-29): the team card lists a MANAGER member
-      // row like any teammate, so the HR sees him there; his profile stays refused (above).
-      const card = await app.call(hr, 'GET', `/api/teams/${teamId}`)
-      expect(card.status).toBe(200)
-      const memberIds = (card.body as { members: Array<{ userId: string }> }).members.map(
-        (m) => m.userId,
-      )
-      expect(memberIds).toContain(SENIOR_ID)
-      expect(memberIds).toContain(app.manager.id)
+      // row like any teammate; his profile stays refused (above). Round 3: pin exactly which of his
+      // fields each viewer gets on that card — HR and SENIOR the real contacts, JUNIOR the mask.
+      const managerOnCard = async (viewer: typeof hr | typeof junior | typeof seniorSession) => {
+        const card = await app.call(viewer, 'GET', `/api/teams/${teamId}`)
+        expect(card.status, viewer.role).toBe(200)
+        const members = (card.body as { members: Array<Record<string, unknown>> }).members
+        expect(members.map((m) => m.userId)).toContain(SENIOR_ID)
+        return members.filter((m) => m.userId === app.manager.id)
+      }
+      const unmasked = {
+        id: expect.any(String),
+        userId: app.manager.id,
+        displayName: 'Deny spec MANAGER card',
+        email: app.manager.email,
+        avatarUrl: null,
+        avatarDocumentId: null,
+        techStack: [],
+        technicalRoles: [],
+        phone: '+380000000001',
+        telegram: '@deny_mgr',
+        role: 'MANAGER',
+        joinedAt: expect.any(String),
+        leftAt: null,
+      }
+      expect(await managerOnCard(hr)).toEqual([unmasked])
+      expect(await managerOnCard(seniorSession)).toEqual([unmasked])
+      expect(await managerOnCard(junior)).toEqual([
+        { ...unmasked, email: null, phone: null, telegram: null },
+      ])
     } finally {
       await cleanup()
     }
