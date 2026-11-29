@@ -112,6 +112,31 @@ describe('OnboardingGuard', () => {
     expect(payload.missing).toEqual(['contract'])
   })
 
+  // manager-role plan PR 2 (owner 2026-11-29): MANAGER stays behind ONBOARDING_REQUIRED; only
+  // ADMIN skips the status check, so a MANAGER who owes a contract is refused, one who owes nothing passes.
+  it('MANAGER owing a contract: the status is read and ONBOARDING_REQUIRED is thrown', async () => {
+    const svc = makeOnboardingSvc({ requiresContract: true, requiresTos: false })
+    const guard = new OnboardingGuard(svc)
+    const managerUser: SessionUser = { ...seniorUser, id: 'manager-1', role: 'MANAGER' }
+    const e = await captureRejection(() =>
+      guard.canActivate(makeContext({ url: '/api/teams', user: managerUser })),
+    )
+    expect(svc.getStatus).toHaveBeenCalledWith('manager-1', 'MANAGER')
+    expect(e).toBeInstanceOf(ForbiddenException)
+    const payload = (e as ForbiddenException).getResponse() as { error: string; missing: string[] }
+    expect(payload.error).toBe('ONBOARDING_REQUIRED')
+    expect(payload.missing).toEqual(['contract'])
+  })
+
+  it('MANAGER owing nothing passes', async () => {
+    const svc = makeOnboardingSvc({})
+    const guard = new OnboardingGuard(svc)
+    const managerUser: SessionUser = { ...seniorUser, id: 'manager-1', role: 'MANAGER' }
+    await expect(
+      guard.canActivate(makeContext({ url: '/api/teams', user: managerUser })),
+    ).resolves.toBe(true)
+  })
+
   it('non-admin with requiresTos only → missing:[tos]', async () => {
     const svc = makeOnboardingSvc({ requiresContract: false, requiresTos: true })
     const guard = new OnboardingGuard(svc)
