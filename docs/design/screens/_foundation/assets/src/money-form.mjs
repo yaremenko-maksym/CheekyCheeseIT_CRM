@@ -1024,7 +1024,7 @@ const ICON = {
   inflight: 'loader-circle',
   armed: 'clock',
 }
-const draftRow = ({ kind, amount, state }) => {
+const draftRow = ({ kind, amount, state }, { menu = false } = {}) => {
   const t = TONE[kind]
   const parts = state.split(' · ')
   const time = parts.find((x) => /^\d{1,2}:\d{2}$/.test(x)) || ''
@@ -1039,7 +1039,7 @@ const draftRow = ({ kind, amount, state }) => {
       ic: ICON[kind],
       neg: true,
     },
-    { action: open, tone: t },
+    { action: open, tone: t, menu },
   )
 }
 // The slot precedence (unknown > failed > in flight > armed) orders the rows; at most two show.
@@ -1049,7 +1049,8 @@ const chernetok = (n) => (n === 1 ? 'чернетка' : n < 5 ? 'чернетк
 /** The pinned rows block: up to three rows, unresolved first; from four on, two plus «Ще N чернеток · Показати» (N ≥ 2). */
 // R9-08 (r10): only UNRESOLVED drafts (failed, unknown) are pinned rows; an armed or in-flight write lives in the
 // pill only, so the list never moves when a write goes armed > in flight > saved.
-export const pinnedRows = (all) => {
+// `menu`: at ≥ 640 every list row carries the «…» track (R2-30), so the pinned rows reserve it too (R9-01).
+export const pinnedRows = (all, { menu = false } = {}) => {
   const drafts = all.filter((d) => /^(failed|unknown)/.test(d.kind))
   const sorted = byRank(drafts)
   const shown = sorted.length > 3 ? 2 : sorted.length
@@ -1059,7 +1060,10 @@ export const pinnedRows = (all) => {
       ? `<div style="padding:0 16px 8px"><button type="button" class="row" aria-expanded="false" style="width:100%;justify-content:space-between;min-height:44px;padding:0 14px;border-radius:12px;background:var(--surface);border:1px solid var(--border);font:inherit;font-size:15px;color:var(--fg);cursor:pointer"><span class="num">Ще ${more} ${chernetok(more)}</span><span style="color:var(--primary);font-weight:600">Показати</span></button></div>`
       : ''
   return sorted.length
-    ? `<div class="sechead"><span class="t-over">Чернетки</span></div><div class="group" data-grid>${sorted.slice(0, shown).map(draftRow).join('')}</div>${moreRow}`
+    ? `<div class="sechead"><span class="t-over">Чернетки</span></div><div class="group" data-grid>${sorted
+        .slice(0, shown)
+        .map((d) => draftRow(d, { menu }))
+        .join('')}</div>${moreRow}`
     : ''
 }
 const pinDrafts = (drafts) => {

@@ -372,8 +372,22 @@ function probe(coarse) {
       const cy = r.top + r.height / 2
       return { l: cx - w / 2, r: cx + w / 2, t: cy - h / 2, b: cy + h / 2 }
     }
+    // r10: a control clipped out of its scrollport (its centre outside the nearest overflow-hidden ancestor) is not
+    // on screen in the frame as drawn, so it has no hit box to measure; it is measured where it is scrolled into view.
+    const onScreen = (el) => {
+      const r = el.getBoundingClientRect()
+      const cx = r.left + r.width / 2
+      const cy = r.top + r.height / 2
+      for (let a = el.parentElement; a && a !== document.body; a = a.parentElement) {
+        const o = getComputedStyle(a).overflow
+        if (o === 'visible') continue
+        const q = a.getBoundingClientRect()
+        if (cx < q.left || cx > q.right || cy < q.top || cy > q.bottom) return false
+      }
+      return true
+    }
     const ext = [...document.querySelectorAll('[data-hit="44"]')].filter(
-      (el) => !el.closest(OS) && vis(el),
+      (el) => !el.closest(OS) && vis(el) && onScreen(el),
     )
     const all = [...document.querySelectorAll(CTL)].filter((el) => !el.closest(OS) && vis(el))
     for (const el of ext) {

@@ -166,13 +166,14 @@ export function detailPane({
 export function detailPhone(w, h, { scrolled = false } = {}) {
   const sb = safeBottom(w)
   const bar = `<div class="row" style="position:absolute;left:0;right:0;bottom:0;z-index:40;gap:8px;padding:8px 16px ${8 + sb}px;background:var(--bg);border-top:1px solid var(--border)"><button type="button" class="btn primary grow" style="height:48px">${icon('pencil', { size: 18 })}Редагувати</button><button type="button" class="iconbtn" aria-label="Інші дії" aria-haspopup="menu" style="width:48px;height:48px;border-radius:12px;background:var(--secondary);border:1px solid var(--border)">${icon('ellipsis', { size: 22 })}</button></div>`
+  // The scrollport ends above the sticky action bar (OD-4 / R9-09: nothing actionable is painted under a fixed bar).
   // R6-24 kept: once the summary scrolls out, a compact identity line under the bar keeps the record named.
   const idLine = scrolled
     ? `<div class="row t-foot" style="flex:none;height:32px;padding:0 16px;gap:12px;border-bottom:1px solid var(--separator)"><span class="grow trunc muted">${REC.title}</span><span class="num" style="white-space:nowrap;font-weight:600">${REC.amount}</span></div>`
     : ''
   const body = detailBody()
   const shown = scrolled ? body.slice(body.indexOf('<section')) : body
-  const inner = `${topBar({ back: true, title: '', bell: false, search: false, trailing: `<button type="button" class="iconbtn" aria-label="Поділитися">${icon('share', { size: 22 })}</button>` })}${idLine}<div class="content dtl" style="padding:${scrolled ? 0 : 8}px 16px ${64 + sb + 24}px">${shown}</div>`
+  const inner = `${topBar({ back: true, title: '', bell: false, search: false, trailing: `<button type="button" class="iconbtn" aria-label="Поділитися">${icon('share', { size: 22 })}</button>` })}${idLine}<div class="content dtl" style="padding:${scrolled ? 0 : 8}px 16px 24px;margin-bottom:${64 + sb}px">${shown}</div>`
   return phone({ w, h, inner, overlay: bar })
 }
 

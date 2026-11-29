@@ -292,7 +292,7 @@ export function unresolvedDraftTablet(w, h) {
     )
     .replace(
       '<div class="sechead"><span class="t-over">Сьогодні</span></div>',
-      `${pinnedRows([DRAFT.unknown])}<div class="sechead"><span class="t-over">Сьогодні</span></div>`,
+      `${pinnedRows([DRAFT.unknown], { menu: true })}<div class="sechead"><span class="t-over">Сьогодні</span></div>`,
     )
     .replace(/aria-label="Створити"/, 'aria-label="Створити, 1 чернетка потребує уваги"')
     .replace(/style="width:52px;height:52px;/, 'style="position:relative;width:52px;height:52px;')

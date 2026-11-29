@@ -120,7 +120,7 @@ export const signOutConfirmTablet = (w, h) =>
   tablet({ w, h, overlay: widePill('armed', true) + box(true) })
     .replace(
       '<div class="sechead"><span class="t-over">Сьогодні</span></div>',
-      `${pinnedRows([DRAFT.armed2])}<div class="sechead"><span class="t-over">Сьогодні</span></div>`,
+      `${pinnedRows([DRAFT.armed2], { menu: true })}<div class="sechead"><span class="t-over">Сьогодні</span></div>`,
     )
     .replace(/style="width:52px;height:52px;/, 'style="position:relative;width:52px;height:52px;')
     .replace(/(style="position:relative;width:52px[^>]*><svg[\s\S]*?<\/svg>)/, `$1${DOT_I}`)
@@ -141,7 +141,7 @@ export const savedQueueTablet = (w, h, extra = '') =>
       overlay: widePill('failed', true) + widePill('saved', true, 24 + 52 + 8, 1) + extra,
     }).replace(
       '<div class="sechead"><span class="t-over">Сьогодні</span></div>',
-      `${pinnedRows([DRAFT.failed])}<div class="sechead"><span class="t-over">Сьогодні</span></div>`,
+      `${pinnedRows([DRAFT.failed], { menu: true })}<div class="sechead"><span class="t-over">Сьогодні</span></div>`,
     ),
     24 + 52 + 8 + 52 + 24,
   )
@@ -165,7 +165,7 @@ export const savedOverFailedTablet = (w, h) =>
       overlay: widePill('failed', true) + widePill('saved', true, 24 + 52 + 8),
     }).replace(
       '<div class="sechead"><span class="t-over">Сьогодні</span></div>',
-      `${pinnedRows([DRAFT.failed])}<div class="sechead"><span class="t-over">Сьогодні</span></div>`,
+      `${pinnedRows([DRAFT.failed], { menu: true })}<div class="sechead"><span class="t-over">Сьогодні</span></div>`,
     ),
     24 + 52 + 8 + 52 + 24,
   )
