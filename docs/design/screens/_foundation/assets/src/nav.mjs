@@ -102,6 +102,11 @@ export const ACTIONS = {
   vacancy: { label: 'Нова вакансія', sub: 'Чернетка вакансії', icon: 'briefcase' },
 }
 
+// R10-08 (r10, A1): the 80 px rail fits a label on one line (OD-7 controls); a destination whose name does not fit
+// gets a short rail label, and the full name stays the accessible name and the tooltip.
+export const RAIL_LABEL = { '/pending': 'Рішення', '/job-queue': 'Черга' }
+export const railLabel = (d) => RAIL_LABEL[d] || DEST[d].label
+
 export const ROLE_LABEL = {
   ADMIN: 'Адміністратор',
   // Every role renders its own uk identity (the catalog's «Сеньйор», «Джуніор»); «Дроп» is an A1 transliteration.

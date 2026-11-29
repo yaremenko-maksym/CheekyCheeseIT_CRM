@@ -1,6 +1,6 @@
 // Tablet (640–1023): slim rail + one pane with push below 900, list/detail from 900. Touch rules (44 px), desktop-like layout.
 import { icon } from './base.mjs'
-import { DEST, TABS, GROUPS, allowed, QUICK_ADD, ACTIONS, whoOf } from './nav.mjs'
+import { DEST, TABS, GROUPS, allowed, QUICK_ADD, ACTIONS, whoOf, railLabel } from './nav.mjs'
 import { TXNS, txnRow, searchField, chips } from './mobile.mjs'
 import { detailPane as odDetailPane } from './detail.mjs'
 
@@ -36,13 +36,13 @@ const createBtn = (role) => {
 
 function rail(role, active, h, more = false) {
   const { shown, overflow } = railFit(role, h)
-  const item = (d, on, label, ic, badge = 0, open = false) =>
-    `<div ${open ? 'role="button" aria-haspopup="dialog" aria-expanded="true" ' : ''}class="col" style="align-items:center;gap:4px;width:68px;padding:8px 0;border-radius:14px;position:relative;${on ? 'background:var(--raised)' : ''}${open ? 'box-shadow:inset 0 0 0 1px var(--input-border);color:var(--fg)' : ''};color:${on ? 'var(--fg)' : 'var(--muted-fg)'}">
-    <span style="color:${on ? 'var(--primary)' : 'inherit'}">${icon(ic, { size: 24, stroke: on ? 2.1 : 1.75 })}</span><span style="font-size:11px;line-height:13px;font-weight:500;text-align:center;max-width:66px">${label}</span>${badge ? `<b class="num" style="position:absolute;top:4px;right:14px;min-width:17px;height:17px;border-radius:9px;background:var(--primary);color:var(--primary-fg);font-size:11px;line-height:17px;text-align:center;padding:0 4px">${badge}</b>` : ''}</div>`
+  const item = (d, on, label, ic, badge = 0, open = false, full = label) =>
+    `<div ${open ? 'role="button" aria-haspopup="dialog" aria-expanded="true" ' : 'role="link" '}aria-label="${full}${badge ? `, ${badge}` : ''}" title="${full}" class="col" style="align-items:center;gap:4px;width:68px;padding:8px 0;border-radius:14px;position:relative;${on ? 'background:var(--raised)' : ''}${open ? 'box-shadow:inset 0 0 0 1px var(--input-border);color:var(--fg)' : ''};color:${on ? 'var(--fg)' : 'var(--muted-fg)'}">
+    <span style="color:${on ? 'var(--primary)' : 'inherit'}">${icon(ic, { size: 24, stroke: on ? 2.1 : 1.75 })}</span><span aria-hidden="true" style="font-size:11px;line-height:13px;font-weight:500;text-align:center;white-space:nowrap">${label}</span>${badge ? `<b class="num" style="position:absolute;top:4px;right:14px;min-width:17px;height:17px;border-radius:9px;background:var(--primary);color:var(--primary-fg);font-size:11px;line-height:17px;text-align:center;padding:0 4px">${badge}</b>` : ''}</div>`
   return `<nav aria-label="Основна навігація" class="col" style="width:80px;flex:none;align-items:center;gap:2px;padding:12px 0 20px;border-right:1px solid var(--border);background:oklch(0.095 0.002 85)">
   ${brandMark(36)}<div style="height:10px"></div>
   ${createBtn(role)}
-  ${shown.map((d) => item(d, d === active, DEST[d].label, DEST[d].icon, d === '/pending' ? 3 : 0)).join('')}
+  ${shown.map((d) => item(d, d === active, railLabel(d), DEST[d].icon, d === '/pending' ? 3 : 0, false, DEST[d].label)).join('')}
   ${overflow.length ? item('more', active === 'more', 'Ще', 'ellipsis', overflow.includes('/pending') ? 3 : 0, more) : ''}
   <div style="flex:1"></div><button type="button" class="tgt" aria-haspopup="menu" aria-label="${whoOf(role).name}. Меню профілю" style="width:44px;height:44px;border-radius:22px;border:0;display:grid;place-items:center;background:var(--yellow-subtle);color:var(--primary);font:inherit;font-size:14px;font-weight:600">${whoOf(role).ini}</button></nav>`
 }
