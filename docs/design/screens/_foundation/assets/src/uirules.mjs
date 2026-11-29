@@ -56,7 +56,7 @@ function dotText(t) {
 
 /** The frame HTML -> the same HTML with the OD-1 separator applied (text nodes and accessible names). */
 export function uiText(html) {
-  if (SEP.mode === 'dot') return dotText(html)
+  if (SEP.mode === 'dot') return dotText(html) // sepNbsp in base.mjs binds «з» / «о» in this mode
   let inStyle = false
   return html.replace(/(<[^>]*>)|([^<]+)/g, (m, tag, text) => {
     if (tag) {
@@ -64,7 +64,10 @@ export function uiText(html) {
       if (/^<\/style/i.test(tag)) inStyle = false
       return tag.includes('·') ? tag.replace(NAME_ATTRS, (_, a, v, q) => a + nameFix(v) + q) : tag
     }
-    if (inStyle || !text.includes('·')) return text
+    if (inStyle) return text
+    // «з» / «о» bind to the value after them («з 9.11», «о 22:00»), whatever the separator mode.
+    text = text.replace(/(^|[\s(«])([зоЗО]) (?=\d)/g, '$1$2\u00a0')
+    if (!text.includes('·')) return text
     // A part boundary: the glyph and the spaces around it become one spacer. A line that starts or ends on a
     // part boundary (a meta line built from a tag and the rest) keeps the spacer between the two elements.
     return text.replace(/[  ]*·[  ]*/g, SPACER)

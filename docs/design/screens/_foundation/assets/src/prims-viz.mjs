@@ -1,5 +1,6 @@
 // Primitives v2, part 2: ResponsiveSheet on tablet/desktop, toasts, upload indicator, skeletons,
 // chart theme, pull-to-refresh, page-transition storyboard.
+import { NO_PROJECT } from './uirules.mjs'
 import { icon, phone, safeBottom, segmented } from './base.mjs'
 // R5-30: the delta names the comparison in full (wrap allowed) and shows on every class (primitives-v2 §6).
 const DELTA = '▲ 12% до попереднього періоду'
@@ -137,7 +138,7 @@ export function draftsDesktop(w, h, { chooser = false } = {}) {
   // «Відкрити» · «Видалити чернетку»). A click on the row opens the draft too; «…» is the only other way in.
   const cell = (inner, extra = '') => `<td style="background:${WARN(7)};${extra}">${inner}</td>`
   const row = (wide) =>
-    `<tr aria-label="Чернетка −${AMOUNT} USD, результат невідомий, надіслано о\u00a0${SENT_AT}">${cell(`<span class="row num" style="gap:6px;color:var(--warning)">${icon('file-pen', { size: 16 })}<span class="muted">11.11</span></span>`, 'box-shadow:inset 2px 0 0 var(--warning)')}${cell(`<span class="row" style="gap:8px;min-width:0"><span class="trunc muted">Результат невідомий · ${SENT_AT}</span><button type="button" class="btn sm" aria-label="Відкрити чернетку −${AMOUNT} USD" style="flex:none;height:28px;padding:0 10px;font-size:13px;color:var(--primary);background:oklch(0.84 0.183 85.3 / 0.14);border:0">Відкрити</button></span>`)}${cell('<span class="muted">Витрата</span>')}${wide ? cell('<span class="muted">—</span>') : ''}${cell('')}${cell(amt(`−${AMOUNT} USD`), 'text-align:right;font-weight:600')}<td class="kcell" style="background:${WARN(7)}"><button type="button" class="iconbtn" aria-haspopup="menu" aria-label="Дії: чернетка −${AMOUNT} USD" style="width:32px;height:32px;margin:auto">${icon('ellipsis', { size: 18 })}</button></td></tr>`
+    `<tr aria-label="Чернетка −${AMOUNT} USD, результат невідомий, надіслано о\u00a0${SENT_AT}">${cell(`<span class="row num" style="gap:6px;color:var(--warning)">${icon('file-pen', { size: 16 })}<span class="muted">11.11</span></span>`, 'box-shadow:inset 2px 0 0 var(--warning)')}${cell(`<span class="row" style="gap:8px;min-width:0"><span class="trunc muted">Результат невідомий · ${SENT_AT}</span><button type="button" class="btn sm" aria-label="Відкрити чернетку −${AMOUNT} USD" style="flex:none;height:28px;padding:0 10px;font-size:13px;color:var(--primary);background:oklch(0.84 0.183 85.3 / 0.14);border:0">Відкрити</button></span>`)}${cell('<span class="muted">Витрата</span>')}${wide ? cell(`<span class="muted">${NO_PROJECT.uk}</span>`) : ''}${cell('')}${cell(amt(`−${AMOUNT} USD`), 'text-align:right;font-weight:600')}<td class="kcell" style="background:${WARN(7)}"><button type="button" class="iconbtn" aria-haspopup="menu" aria-label="Дії: чернетка −${AMOUNT} USD" style="width:32px;height:32px;margin:auto">${icon('ellipsis', { size: 18 })}</button></td></tr>`
   const menu = chooser
     ? chooserMenu({ drafts: [DRAFT.unknown], pos: 'right:20px;top:52px', itemH: 40 })
     : ''
@@ -670,10 +671,10 @@ export function transitions() {
   ${rowOf('Аркуш', 'scrim 0→60% 200 мс + translateY 100%→0 280 мс · закриття 150 мс · drag-to-dismiss: m.* spring', [sh(100, 0, '0 мс'), sh(35, 0.6, '160 мс'), sh(0, 1, '280 мс · фокус у аркуші')])}
   <h2>Планшет (640–1023)</h2>
   ${rowOf('Дві панелі: вибір рядка', '≥ 900 · деталі: crossfade 150 мс, список і рейка нерухомі · фокус на заголовок деталей', [tab2('list'), tab2('detail')])}
-  ${rowOf('Одна панель: список → деталі', '640–899 · той самий push, що на телефоні (280 мс); рейка нерухома', [tab1(0), tab1(1)])}
+  ${rowOf('Одна панель: список → деталі', 'від 640 до 899 · той самий push, що на телефоні (280 мс); рейка нерухома', [tab1(0), tab1(1)])}
   ${rowOf('Бічна панель', 'translateX 100%→0 280 мс + scrim 0→60% (--scrim) 200 мс · закриття 150 мс, як аркуш · рейка під scrim', [tabPanel(0), tabPanel(1)])}
   <h2>Діалог і поповер (усі класи ≥ 640)</h2>
-  ${rowOf('Бічна панель на комп’ютері', '1024–1439: як на планшеті, модальна, над --scrim · ≥ 1440: немодальна, без scrim, основна колонка звужується · закриття 150 мс', [deskPanel(1, true), deskPanel(1, false)])}
+  ${rowOf('Бічна панель на комп’ютері', 'від 1024 до 1439: як на планшеті, модальна, над --scrim · ≥ 1440: немодальна, без scrim, основна колонка звужується · закриття 150 мс', [deskPanel(1, true), deskPanel(1, false)])}
   ${rowOf('Діалог (alertdialog, «Нові записи»)', 'scrim 0→60% + opacity 0→1, scale 0.96→1 · 200 мс · закриття: opacity 1→0 · 150 мс, scale без змін', [dlgBox(0), dlgBox(1)])}
   ${rowOf('Поповер і меню', 'opacity 0→1 + translateY 4 px→0 від якоря · 200 мс · закриття: opacity · 150 мс, без зсуву', [popBox(0), popBox(1)])}
   <div class="t-foot muted" style="width:100%">prefers-reduced-motion: усі зсуви й масштаб (аркуш, панель, діалог, поповер, push) замінено на crossfade 120 мс; scrim теж лише crossfade; пружини вимкнено. Десктоп: зміна маршруту: crossfade вмісту 150 мс, бічна панель і заголовок нерухомі.</div></div>`

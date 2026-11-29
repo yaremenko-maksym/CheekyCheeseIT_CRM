@@ -9,27 +9,28 @@ import { tablet, txnPane } from './tablet.mjs'
 import { desktop, deskToolbar, kebab, KEBAB_TH } from './desktop.mjs'
 
 const board = (w, title, sub, body) =>
-  `<div style="width:${w}px;padding:28px 32px 32px;background:var(--bg)"><div class="t-head">${title}</div><div class="t-foot muted" style="margin-top:2px">${sub}</div><div style="margin-top:20px">${body}</div></div>`
-const cap = (t) => `<div class="t-over" style="margin:18px 0 8px">${t}</div>`
+  `<div style="width:${w}px;padding:28px 32px 32px;background:var(--bg)"><div class="t-head" data-note>${title}</div><div class="t-foot muted" data-note style="margin-top:2px">${sub}</div><div style="margin-top:20px">${body}</div></div>`
+// OD round: the board title, subtitle and captions are annotation ([data-note]), not UI text.
+const cap = (t) => `<div class="t-over" data-note style="margin:18px 0 8px">${t}</div>`
 const navRow = (ic, label, extra = '') =>
   `<div class="lrow" style="--inset:60px"><div class="lead" style="width:32px;height:32px;border-radius:9px">${icon(ic, { size: 18 })}</div><div class="grow t-body trunc">${label}</div>${extra || icon('chevron-right', { size: 18, cls: 'chev' })}</div>`
 
 // ---------- ListRow ----------
 export function listrowTablet() {
-  // 640–899 is one pane: a row pushes its detail, so there is no selected (aria-current) row here.
+  // від 640 до 899 is one pane: a row pushes its detail, so there is no selected (aria-current) row here.
   // The pane is 768 − 80 (rail) = 688 px wide; a row carries its 44 px «…» trigger (R1-10) and never truncates the amount.
   const pressed = txnRow(TXNS[1], { menu: true }).replace(
     'class="lrow two"',
     'class="lrow two" style="--inset:64px;background:var(--accent)"',
   )
-  const one = `<div style="width:688px">${cap('Одна панель · 640–899 · 688 px')}<div class="group" style="margin:0">${txnRow(TXNS[0], { menu: true })}${pressed}${txnRow(TXNS[2], { menu: true })}</div>
+  const one = `<div style="width:688px">${cap('Одна панель · від 640 до 899 · 688 px')}<div class="group" style="margin:0">${txnRow(TXNS[0], { menu: true })}${pressed}${txnRow(TXNS[2], { menu: true })}</div>
   <div class="t-cap muted" style="margin-top:8px">натиснутий · очікує; «…» 44 px: меню дій рядка; без обраного рядка</div></div>`
   const two = `<div style="width:688px">${cap('Повна ширина · налаштування')}<div class="group" style="margin:0">${navRow('languages', 'Мова', '<span class="muted t-sub">Українська</span>')}${navRow('bell', 'Сповіщення', toggle(true, 'Сповіщення'))}${navRow('shield', 'Безпека')}</div>
   <div class="t-cap muted" style="margin-top:8px">висоти як на мобільному: 56 / 64, ціль ≥ 44</div></div>`
   return board(
     768,
     'ListRow · 768',
-    'Планшет, дотик: метрики мобільного рядка. 640–899: одна панель (688 px), рядок відкриває деталь окремим екраном, дії — кнопкою «…». Обраний рядок — лише від 900 px.',
+    'Планшет, дотик: метрики мобільного рядка. від 640 до 899: одна панель (688 px), рядок відкриває деталь окремим екраном, дії — кнопкою «…». Обраний рядок — лише від 900 px.',
     `<div class="col" style="gap:8px">${one}${two}</div>`,
   )
 }
@@ -60,7 +61,7 @@ const fieldSet = () => [
   field({ id: 'a', label: 'Ім’я та прізвище', ph: 'Наприклад, Ірина Мельник' }),
   field({
     id: 'b',
-    label: 'Email',
+    label: 'Особистий email',
     value: 'iryna.m',
     state: 'focus',
     hint: 'На цю адресу прийде запрошення',
@@ -76,7 +77,7 @@ const fieldSet = () => [
   field({
     id: 'e',
     label: 'Роль',
-    value: 'Junior',
+    value: 'Джуніор',
     state: 'disabled',
     hint: 'Роль змінює адміністратор',
   }),

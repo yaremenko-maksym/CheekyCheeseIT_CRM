@@ -61,7 +61,7 @@ export function formStates(w, h) {
       err: 'Введіть повну адресу, наприклад name@company.com',
       attrs: KB.email,
     }),
-    pickerField('e', 'Роль', 'Junior'),
+    pickerField('e', 'Роль', 'Джуніор'),
     field({
       id: 'g',
       label: 'Email для входу',
@@ -79,15 +79,18 @@ export function formStates(w, h) {
 export function formAddUser(w, h) {
   const f = [
     field({ id: 'un', label: 'Ім’я та прізвище', value: 'Ірина Мельник', attrs: KB.name }),
+    // gpt F22: the invite goes to the PERSONAL address (personal-email-invite-mailer.service.ts), so the hint
+    // sits under «Особистий email», never under the work address.
+    field({ id: 'ue', label: 'Робочий email', value: 'iryna.melnyk@example.com', attrs: KB.email }),
     field({
-      id: 'ue',
-      label: 'Email',
-      value: 'iryna.melnyk@example.com',
+      id: 'up',
+      label: 'Особистий email',
+      value: 'iryna.m@gmail.example',
       state: 'focus',
       hint: 'На цю адресу прийде запрошення',
       attrs: KB.email,
     }),
-    pickerField('ur', 'Роль', 'Junior'),
+    pickerField('ur', 'Роль', 'Джуніор'),
     pickerField('ut', 'Команда', 'Команда «Альфа»'),
   ].join('')
   return formPage(w, h, 'Новий користувач', f, { footer: stickyFooter(w, 'Додати') })

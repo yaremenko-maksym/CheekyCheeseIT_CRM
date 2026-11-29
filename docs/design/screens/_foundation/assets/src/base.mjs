@@ -104,8 +104,8 @@ html,body{background:var(--bg);color:var(--fg);font-family:Inter,system-ui,sans-
 .iconbtn .dot{position:absolute;top:10px;right:10px;width:8px;height:8px;border-radius:4px;background:var(--primary);box-shadow:0 0 0 2px var(--bg)}
 .largetitle{padding:2px 16px 8px}
 .content{flex:1;min-height:0;overflow:hidden;position:relative}
-/* tab bar */
-.tabbar{position:absolute;left:0;right:0;bottom:0;z-index:40;background:oklch(0.1 0.002 85 / 0.94);backdrop-filter:blur(20px) saturate(1.4);border-top:1px solid var(--border)}
+/* tab bar: solid, no blur (gpt F22: list text never shows through it; OD-5: no glass without a reason) */
+.tabbar{position:absolute;left:0;right:0;bottom:0;z-index:40;background:oklch(0.1 0.002 85);border-top:1px solid var(--border)}
 .tabbar .tabs{display:grid;grid-template-columns:repeat(5,1fr);height:50px}
 .tab{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;color:var(--muted-fg);font-size:10.5px;line-height:13px;font-weight:500;letter-spacing:-0.01em;min-width:0;position:relative}
 .tab span{max-width:100%;padding:0 2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}

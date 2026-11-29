@@ -96,6 +96,9 @@ for (const [id, uk] of rows)
       tokensOf.get(id).push(t)
       if (t.includes('{'))
         wild.push([
+          // OD round (the transaction-sheet designer's finding): a BARE slot («{name}», «{name} {n}») has no literal
+          // text of its own, so it would match any drawn string and make the check falsely green. It still marks
+          // its row as drawn when a fixture value fills it (see cover), but it never covers non-data text.
           new RegExp(
             `^${t
               .replace(/[.*+?^$()[\]\\|]/g, '\\$&')
@@ -103,17 +106,18 @@ for (const [id, uk] of rows)
           ),
           id,
           t,
+          t.replace(/\{[^}]+\}/g, '').replace(/[\s.,:;]/g, '') === '',
         ])
       else exact.set(t, [...(exact.get(t) || []), id])
     }
   }
 const used = new Set() // `${id}\u0000${token}` drawn somewhere
 // Returns the covering row ids (empty = not covered) and records which table tokens were drawn.
-const cover = (t) => {
+const cover = (t, data = false) => {
   const ids = [...(exact.get(t) || [])]
   for (const id of ids) used.add(`${id}\u0000${t}`)
-  for (const [re, id, tok] of wild)
-    if (re.test(t)) {
+  for (const [re, id, tok, bare] of wild)
+    if ((data || !bare) && re.test(t)) {
       ids.push(id)
       used.add(`${id}\u0000${tok}`)
     }
@@ -135,6 +139,14 @@ const unpaired = rows.filter(([, uk, en]) => {
   const b = shape(en)
   return a.n !== b.n || a.ph !== b.ph
 })
+
+// Negative self-test: an arbitrary string that no row holds must stay uncovered, or the check cannot fail.
+const PLANTED = 'Довільний рядок, якого немає в таблиці Strings'
+if (cover(PLANTED).length) {
+  console.log(`strings: self-test FAILED, «${PLANTED}» is covered by ${cover(PLANTED).join(', ')}`)
+  process.exit(1)
+}
+used.clear()
 
 // ---- data that is not copy -------------------------------------------------------------------------------
 const NUM =
@@ -184,13 +196,16 @@ function blocks() {
     if (taken.has(b)) continue
     taken.add(b)
     // Child blocks are read on their own: take only this block's inline text.
-    const text = b.matches('[data-file]')
-      ? b.textContent
-      : [...b.childNodes]
-          .map((n) =>
-            n.nodeType === 3 ? n.textContent : n.nodeType === 1 && inline(n) ? n.textContent : '\n',
-          )
-          .join('')
+    // OD-1: a `.ui-gap` spacer (uirules.mjs) is a part boundary, read as « · » so each part is its own string.
+    const flat = (n) =>
+      n.nodeType === 3
+        ? n.textContent
+        : n.nodeType === 1 && n.classList.contains('ui-gap')
+          ? ' · '
+          : n.nodeType === 1 && inline(n)
+            ? [...n.childNodes].map(flat).join('')
+            : '\n'
+    const text = b.matches('[data-file]') ? b.textContent : [...b.childNodes].map(flat).join('')
     out.push(text)
   }
   return out
@@ -295,7 +310,7 @@ for (const f of frames) {
       for (const t of split(line)) {
         nTokens++
         if (isData(t)) {
-          cover(t) // a drawn value («62%») still marks its table token as used
+          cover(t, true) // a drawn value («62%») still marks its table token as used
           continue
         }
         const ids = cover(t)

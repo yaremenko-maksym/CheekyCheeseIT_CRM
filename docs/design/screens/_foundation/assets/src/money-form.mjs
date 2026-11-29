@@ -211,7 +211,7 @@ export const armedBtn = ({ amount = AMOUNT, cur = 'USD' } = {}) =>
 
 export function decimalPad() {
   const k = (t, alt = '') => `<div class="k ${alt}">${t}</div>`
-  return `<div class="kbd" aria-hidden="true">${systemBar('margin:-8px -6px 0')}
+  return `<div class="kbd" data-h="${DECIMAL_H}" aria-hidden="true">${systemBar('margin:-8px -6px 0')}
   <div class="krow">${k('1')}${k('2')}${k('3')}</div><div class="krow">${k('4')}${k('5')}${k('6')}</div>
   <div class="krow">${k('7')}${k('8')}${k('9')}</div><div class="krow">${k(',', 'alt')}${k('0')}${k(icon('delete', { size: 22 }), 'alt')}</div><div style="height:30px"></div></div>`
 }
@@ -232,7 +232,7 @@ export function textKeyboard(hint = 'next') {
     `<div style="display:flex;gap:5px">${keys.split('').map(key).join('')}</div>`
   const mod = (t, wd = 42) =>
     `<span style="width:${wd}px;height:42px;border-radius:6px;background:oklch(0.28 0 0);display:grid;place-items:center;color:#fff;font-size:15px">${t}</span>`
-  return `<div class="kbd" aria-hidden="true" style="padding:0 3px;gap:11px">${systemBar('margin:0 -3px')}
+  return `<div class="kbd" data-h="${TEXT_H}" aria-hidden="true" style="padding:0 3px;gap:11px">${systemBar('margin:0 -3px')}
   ${row('йцукенгшщзх')}${row('фівапролджє')}<div style="display:flex;gap:5px">${mod(icon('arrow-big-up', { size: 20 }))}<div class="grow">${row('ячсмитьбю')}</div>${mod(icon('delete', { size: 20 }))}</div>
   <div style="display:flex;gap:5px">${mod('123', 88)}<span class="grow" style="height:42px;border-radius:6px;background:oklch(0.36 0 0);display:grid;place-items:center;color:#fff;font-size:15px">пробіл</span>${mod(RETURN[hint], 88)}</div><div style="height:34px"></div></div>`
 }

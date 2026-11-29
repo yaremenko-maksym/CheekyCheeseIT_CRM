@@ -123,6 +123,21 @@ export const FIXTURE = new Set([
   // the brand
   'Cheeky Cheese',
   'CRM',
+  // OD round (r10): record data in the OD frames and the dot-free user titles.
+  'Зарплата, Дизайнер 1',
+  'Зарплата, Розробник 2',
+  'Зарплата, Розробник 4',
+  'Обладнання, монітор',
+  'Обладнання, ноутбук',
+  'Вікторія Кравченко-Мельниченко',
+  'Клієнт «Нортвінд Трейдинг Інтернешнл»',
+  'Олег Ткач',
+  'Олексій Коваленко',
+  'Денис Мороз',
+  'Підписка на сервіс для дизайну інтерфейсів і прототипів',
+  'Проєкт «Гамма» для клієнта з Нідерландів',
+  'Рахунок компанії, USD',
+  'iryna.m@gmail.example',
 ])
 
 // Specimen captions on the component boards (what a sample shows, its token or its metric): annotation, not UI.

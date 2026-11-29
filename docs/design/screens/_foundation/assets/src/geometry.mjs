@@ -9,7 +9,8 @@
 //            the first column keep the same box (x, y, width, height; the first column: x only).
 //   pair   — the skeleton frame and the loaded frame of a group draw the first rows at the same height and the
 //            same track positions (OD-4: skeleton geometry = loaded geometry).
-//   stack  — a button built by btnStack() is exactly as wide as its widest label (all labels in one grid cell).
+//   stack  — a button built by btnStack() is exactly as wide as its widest label (all labels in one grid cell);
+//            a drawn keyboard `.kbd[data-h]` is exactly as tall as the constant the layout reserves (gpt F22).
 // Self-test: a planted off-track row and a planted moved header must be caught, or the run exits 1.
 import { dirname, join } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
@@ -99,6 +100,12 @@ function measure(parts) {
   for (const [k, sel] of Object.entries(parts || {})) {
     const el = document.querySelector(sel)
     out.parts[k] = el ? box(el) : null
+  }
+  // gpt F22: a drawn keyboard is exactly as tall as the constant the layout reserves for it.
+  for (const k of document.querySelectorAll('.kbd[data-h]')) {
+    const hh = k.getBoundingClientRect().height
+    if (Math.abs(hh - Number(k.dataset.h)) > T)
+      out.stack.push(`keyboard ${hh.toFixed(1)} vs constant ${k.dataset.h}`)
   }
   for (const s of document.querySelectorAll('.stk')) {
     const w = s.getBoundingClientRect().width
