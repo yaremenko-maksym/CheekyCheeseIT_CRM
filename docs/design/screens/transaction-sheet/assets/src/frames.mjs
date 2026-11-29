@@ -95,10 +95,16 @@ function phoneList(rows, pinned = '') {
 }
 /** The phone pill restyled into the tablet / desktop slot. */
 const toWide = (p) =>
-  p.replace(
-    /position:absolute;left:12px;right:\d+px;bottom:\d+px;z-index:44;height:56px;border-radius:16px/,
-    'position:absolute;right:24px;bottom:24px;z-index:80;width:320px;height:52px;border-radius:14px',
-  )
+  p
+    .replace(
+      /position:absolute;left:12px;right:\d+px;bottom:\d+px;z-index:44;height:56px;border-radius:16px/,
+      'position:absolute;right:24px;bottom:24px;z-index:80;width:320px;height:52px;border-radius:14px',
+    )
+    // R4-13: a sibling «Повторити» rides 8 px above the wide pill
+    .replace(
+      /position:absolute;left:12px;bottom:\d+px;z-index:44;height:44px/,
+      'position:absolute;right:24px;bottom:84px;z-index:80;height:44px',
+    )
 const DOT =
   '<i aria-hidden="true" style="position:absolute;top:-4px;right:-4px;width:10px;height:10px;border-radius:50%;background:var(--destructive);box-shadow:0 0 0 2px var(--bg)"></i>'
 const TONE = { failed: 'var(--destructive)', unknown: 'var(--warning)' }
@@ -451,19 +457,13 @@ const retitle = (w, step) => {
     p,
     `${status}: дохід +1 250,50 USD${step === 'refetch-failed' ? '' : ', надіслано о\u00a014:32'}. Відкрити`,
   )
-  // Refetch failed: the body still opens the row; «Повторити» is its own 44 px target on a second row
-  // (beside the body it truncated the title at 375).
+  // R4-13: the whole pill stays ONE button (foundation pill); «Повторити» is a sibling 44 px control in the same
+  // slot, 8 px above the pill, never inside its box. The pill opens the row; «Повторити» reruns the refetch.
   if (step === 'refetch-failed') {
-    const split = p.replace(
-      /^<div role="button" (aria-label="[^"]*") class="row" style="([^"]*)">/,
-      (m, l, st) =>
-        `<div style="${st};height:auto;display:flex;flex-direction:column;align-items:stretch;padding:0 6px 6px 0;gap:0"><div role="button" ${l} class="row" style="gap:10px;height:56px;padding:0 6px 0 10px;min-width:0">`,
-    )
-    if (split === p) throw new Error('retitle: pill opening not found')
-    p = split.replace(
-      /<\/div>$/,
-      `</div><div class="row" style="padding-left:38px;margin-top:-6px"><span class="btn sm secondary" role="button" style="height:44px;gap:6px">${icon('rotate-cw', { size: 16 })}Повторити</span></div></div>`,
-    )
+    const m = /bottom:(\d+)px/.exec(p)
+    const l = /left:(\d+)px;right:(\d+)px/.exec(p)
+    if (!m || !l) throw new Error('retitle: pill slot not found')
+    p += `<span class="btn sm secondary" role="button" style="position:absolute;left:${l[1]}px;bottom:${+m[1] + 56 + 8}px;z-index:44;height:44px;gap:6px">${icon('rotate-cw', { size: 16 })}Повторити</span>`
   }
   return p
 }
@@ -487,6 +487,9 @@ const editPill = (w, step) => {
         'Невідомо, чи збережено зміни: дохід +1 250,50 USD, надіслано о\u00a014:32. Відкрити',
       )
 }
+/** The detail pane for the edited income (tablet 900–1023), in the foundation pane's anatomy. */
+const editDetail = (x) =>
+  `<section aria-label="Деталі транзакції" class="grow col" style="background:var(--bg);min-width:0"><div class="row" style="height:56px;padding:0 8px 0 20px;border-bottom:1px solid var(--border);flex:none"><div class="grow t-head">Транзакція</div></div><div class="col" style="gap:10px;padding:20px"><div class="t-sub" style="font-weight:600">${x.t}</div><div class="num" style="font-size:28px;font-weight:700">${x.a}</div>${x.tag ? `<span class="pill${x.warn ? ' warn' : ''}" style="align-self:flex-start">${x.tag}</span>` : ''}<div class="t-foot muted">Дохід · Проєкт «Альфа» · 11 листопада · 11:05</div></div></section>`
 function editClosed(step, w) {
   const [, h] = size(w)
   if (w < 640)
@@ -500,12 +503,28 @@ function editClosed(step, w) {
       overlay: editPill(w, step),
     })
   if (w < 1024)
-    // tablet rows carry the «…» slot (foundation R2-30)
-    return must(
-      T.tablet({ w, h, role: 'ADMIN', overlay: toWide(editPill(375, step)) }),
-      txnRow(TXNS[1], { menu: true }),
-      markedRow(step, { menu: true }),
-    )
+    // R4-14: at 900–1023 (two panes) the edited row is the selected one (R2-03: the selected row IS the detail
+    // record) and the detail pane shows that income with the same marker; the pill stays in its slot.
+    if (w >= 900) {
+      const [tag, warn] = MARK[step] ?? []
+      const x =
+        step === 'resolved' ? { ...EDIT_ROW, a: '+1 250,50 USD' } : { ...EDIT_ROW, tag, warn }
+      const rows = T.TXNS.map((r, i) => (i === 1 ? x : r))
+      return T.tablet({
+        w,
+        h,
+        role: 'ADMIN',
+        overlay: toWide(editPill(375, step)),
+        list: T.txnPane(T.txnGroups(true, { rows, selected: 1 })),
+        detail: editDetail(x),
+      })
+    }
+  // tablet rows carry the «…» slot (foundation R2-30)
+  return must(
+    T.tablet({ w, h, role: 'ADMIN', overlay: toWide(editPill(375, step)) }),
+    txnRow(TXNS[1], { menu: true }),
+    markedRow(step, { menu: true }),
+  )
   // The same marker as the phone row (MARK), inline after the title.
   const [tag, warn, busy] = MARK[step] ?? []
   const mark = tag

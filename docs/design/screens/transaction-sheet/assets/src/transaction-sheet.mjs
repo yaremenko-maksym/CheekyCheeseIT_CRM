@@ -18,7 +18,7 @@ const { receiptCard, thumb, ring, submitBar, primaryBtn, armedBtn, errAlert, dis
 const { decimalPad, DECIMAL_H, moneyPill, pinnedRows, DRAFT } = MF
 
 // Foundation v2 takes `role` in tablet() / desktop() (change request 8.7 adopted), so no patched copy.
-const { tablet } = await imp('tablet.mjs')
+const { tablet, txnPane, txnGroups } = await imp('tablet.mjs')
 const { desktop, ROWS } = await imp('desktop.mjs')
 
 /** A substitution that throws when the pattern is absent, so a foundation change cannot silently skip it. */
@@ -334,17 +334,19 @@ function adminEditFields(c) {
     value: moved === 'near' ? '7 листопада 2026' : moved ? '2 жовтня 2026' : '11 листопада 2026',
     lead: `<span class="muted">${icon('calendar', { size: 18 })}</span>`,
   })
+  // R4-12: past the 31-day window the reason is required (label, `aria-required`, hint) and validated on
+  // blur and on submit, client-side; nearer moves keep it optional. The server code stays the backstop.
+  const far = moved === 'far' || moved === 'far-error'
   const reason = moved
     ? field({
         id: 'er',
-        label: 'Причина зміни дати',
+        label: far ? 'Причина зміни дати (обов’язково)' : 'Причина зміни дати (необов’язково)',
         value: '',
-        ph: 'Для дат давніших за 31 день',
+        hint:
+          far && moved !== 'far-error' ? 'Дату змінено більш ніж на 31 день — вкажіть причину' : '',
         state: moved === 'far-error' ? 'error focus' : moved === 'far' ? 'focus' : '',
-        err:
-          moved === 'far-error'
-            ? 'Дата надто далеко в минулому — вкажіть причину в полі «Причина зміни дати»'
-            : '',
+        err: moved === 'far-error' ? 'Вкажіть причину зміни дати' : '',
+        attrs: far ? 'aria-required="true"' : '',
       })
     : ''
   const notes = multiline(
@@ -599,6 +601,18 @@ export function txSheet(c) {
 }
 
 export { page, icon, field, segmented, sheet, closeBtn, safeTop, safeBottom, tabScreen }
-export { financeBody, txnRow, TXNS, searchField, chips, txnList, desktop, tablet, ROWS }
+export {
+  financeBody,
+  txnRow,
+  TXNS,
+  searchField,
+  chips,
+  txnList,
+  desktop,
+  tablet,
+  ROWS,
+  txnPane,
+  txnGroups,
+}
 export { moneyPill, pinnedRows, DRAFT, errAlert, discardBtn, primaryBtn, thumb, ring, kbd, sk, SR }
 export { infoCard, pick, chev, MF, checkDialog, checkDialogTablet }
