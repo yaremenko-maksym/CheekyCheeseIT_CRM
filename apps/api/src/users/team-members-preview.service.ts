@@ -1,6 +1,7 @@
 import { HttpStatus } from '@nestjs/common'
 import { and, eq, inArray, isNull, ne } from 'drizzle-orm'
 import { apiError } from '../common/api-error'
+import { TEAMMATE_ROLES } from '../common/hr-access.service'
 import type { DatabaseService } from '../database/database.service'
 import { projectMembers, projects, teamMembers, users, type User } from '../database/schema'
 import { loadUserById } from './user-read.util'
@@ -318,9 +319,12 @@ export class TeamMembersPreviewService {
     // the same viewer role — there is no per-item boolean here a future
     // refactor could silently drop. This is the SINGLE return statement for
     // every branch above (round 3 hardening — see method docblock).
+    // A MANAGER team row lists him on the team card only (owner decision 2026-11-29), never in a
+    // teammate's profile team tab: the same TEAMMATE_ROLES allow-list as the teammate scope.
+    const teammates = rows.filter((r) => TEAMMATE_ROLES.has(r.role))
     if (viewerRole === 'SENIOR') {
-      return rows.filter((r) => r.role !== 'JUNIOR')
+      return teammates.filter((r) => r.role !== 'JUNIOR')
     }
-    return rows
+    return teammates
   }
 }

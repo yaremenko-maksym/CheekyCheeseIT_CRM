@@ -353,6 +353,25 @@ describe('getTeamMembersForUser — DROP branch is covered by the SAME viewerRol
     )
   })
 
+  it('MANAGER-ROW. a MANAGER team row is no teammate: absent for every viewer, the HR row stays', async () => {
+    const store = standardStore()
+    store.users.push({
+      id: 'manager-member',
+      displayName: 'Manager Member',
+      role: 'MANAGER',
+      avatarUrl: null,
+      avatarDocumentId: null,
+    })
+    store.teamMembers.push({ teamId: TEAM_ID, userId: 'manager-member', leftAt: null })
+    for (const viewer of ['ADMIN', 'SENIOR', 'HR'] as const) {
+      const ids = (await buildService(store).getTeamMembersForUser(DROP_TARGET_ID, viewer)).map(
+        (r) => r.id,
+      )
+      expect(ids, viewer).toContain(HR_ID)
+      expect(ids, viewer).not.toContain('manager-member')
+    }
+  })
+
   it('DROP-BRANCH-MASK-2. ADMIN viewer → both rows stay (reverse-direction control)', async () => {
     const service = buildService(standardStore())
     const rows = await service.getTeamMembersForUser(DROP_TARGET_ID, 'ADMIN')

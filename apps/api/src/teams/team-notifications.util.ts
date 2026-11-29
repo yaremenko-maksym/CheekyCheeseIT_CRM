@@ -1,5 +1,6 @@
 import { NOTIFICATION_TITLES } from '@crm/shared'
 import type { SessionUser } from '@crm/shared'
+import { TEAMMATE_ROLES } from '../common/hr-access.service'
 import type { CreateNotificationInput } from '../notifications/notifications.service'
 import type { TeamWithMembers } from './team-mapping.util'
 
@@ -52,6 +53,9 @@ export function buildTeamMemberAddedNotifications(input: {
     // least»), и производитель обязан повторять их контур: колокольчик не
     // имеет права рассказывать то, что прячет экран.
     const memberRole = member.user?.role ?? 'JUNIOR'
+    // A MANAGER member row lists him on the team card only (owner decision 2026-11-29): he is
+    // refused the team itself, so the bell must not tell him who joined it.
+    if (!TEAMMATE_ROLES.has(memberRole)) continue
     // `mapTeam`: SENIOR не видит джунов, JUNIOR видит среди джунов только себя.
     if (addedIsJunior && (memberRole === 'SENIOR' || memberRole === 'JUNIOR')) continue
     out.push({
