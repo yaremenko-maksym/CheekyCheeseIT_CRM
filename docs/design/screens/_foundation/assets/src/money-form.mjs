@@ -1085,9 +1085,11 @@ export const listrowDraft = (w, h) =>
 
 /** One failed + one armed draft: the failed one wins the pill (unknown > failed > in flight > armed > saved); both are pinned. */
 export const draftsTwo = (w, h) => {
+  // r10 (R9-08): an armed draft is no longer a pinned row; the frame shows one failed draft beside an armed WRITE
+  // that lives in the pill stack only: the failed pill holds the slot, the armed one is counted by «Ще 1».
   const drafts = [DRAFT.armed, DRAFT.failed]
   return draftFab(
-    financeTab(w, h, moneyPill(w, 'failed'), pinDrafts(drafts)),
+    financeTab(w, h, moneyPill(w, 'failed', { more: 1 }), pinDrafts(drafts)),
     needsAttention(drafts),
   )
 }
@@ -1106,7 +1108,8 @@ export const draftsTwoUnresolved = (w, h) => {
 
 /** Four drafts: two rows (unresolved first) and «Ще 2 чернетки · Показати», collapsed. */
 export const draftsFourCollapsed = (w, h) => {
-  const drafts = [DRAFT.armed, DRAFT.failed2, DRAFT.inflight, DRAFT.unknown]
+  // r10 (R9-08): four UNRESOLVED drafts, so two show and the rest collapse into «Ще 2 чернетки»
+  const drafts = [DRAFT.failed, DRAFT.failed2, DRAFT.unknown, { ...DRAFT.unknown, amount: '42,15' }]
   return draftFab(
     financeTab(w, h, moneyPill(w, 'drafts'), pinDrafts(drafts)),
     needsAttention(drafts),
@@ -1117,7 +1120,16 @@ const needsAttention = (drafts) =>
   drafts.filter((d) => d.kind === 'failed' || d.kind === 'unknown').length
 
 /** Any «+» menu shows at most 2 draft rows (unresolved first). */
-const menuDraftRows = (drafts, max = 2) => byRank(drafts).slice(0, max).map(draftRow).join('')
+// In a menu the draft row IS the menu item (it opens the draft): no separate «Відкрити», no project line, two lines.
+const menuDraftRow = ({ kind, amount, state }) => {
+  const parts = state.split(' · ')
+  const time = parts.find((x) => /^\d{1,2}:\d{2}$/.test(x)) || ''
+  return txnRow(
+    { t: parts[0], s: parts.at(-1), a: `−${amount} USD`, time, ic: ICON[kind], neg: true },
+    { tone: TONE[kind] },
+  ).replace('class="lrow two txn"', 'role="menuitem" class="lrow two txn"')
+}
+const menuDraftRows = (drafts, max = 2) => byRank(drafts).slice(0, max).map(menuDraftRow).join('')
 /**
  * The «Чернетки» header; from 3 drafts it gains a trailing text button «Усі чернетки (N)» (opens Фінанси at the
  * pinned rows). Its 44 px hit area comes from padding cancelled by a negative margin, so it adds no height.
@@ -1161,7 +1173,8 @@ export function quickAddDrafts(
   const overlay = sheet({
     w,
     h,
-    top: Math.max(h - listH, safeTop(w) + 10),
+    // r10: content-sized (capped under the status bar), never a hand-summed detent that drifts with the rows
+    top: listH > h - safeTop(w) - 10 ? safeTop(w) + 10 : null,
     title: 'Створити',
     trail: closeBtn,
     body,

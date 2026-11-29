@@ -109,7 +109,7 @@ function value(v, kind) {
 // one height (OD-4).
 export const SECTION_ACTION = { Гроші: 'Замінити чек', Контекст: 'Змінити', Аудит: 'Уся історія' }
 const sectionHead = (id, title, act) =>
-  `<div class="row" style="justify-content:space-between;align-items:baseline;gap:12px;min-height:16px;margin:0 0 8px"><h2 id="${id}" class="t-over" style="margin:0">${title}</h2>${act ? `<button type="button" class="sact" data-hit="44" aria-label="${act}: ${title.toLowerCase()}" style="appearance:none;border:0;background:none;font:inherit;font-size:13px;line-height:16px;font-weight:600;color:var(--primary);padding:14px 8px;margin:-14px -8px;cursor:pointer">${act}</button>` : ''}</div>`
+  `<div class="row" style="justify-content:space-between;align-items:baseline;gap:12px;min-height:16px;margin:0 0 16px"><h2 id="${id}" class="t-over" style="margin:0">${title}</h2>${act ? `<button type="button" class="sact" data-hit="44" aria-label="${act}: ${title.toLowerCase()}" style="appearance:none;border:0;background:none;font:inherit;font-size:13px;line-height:16px;font-weight:600;color:var(--primary);padding:14px 8px;margin:-14px -8px;cursor:pointer">${act}</button>` : ''}</div>`
 function section([title, rows], key, { act = true } = {}) {
   const row = ([k, v, kind]) =>
     key

@@ -102,7 +102,7 @@ export function txnGroups(twoPane = false, { rows = TXNS, selected = 0, marked =
   return days
     .map(
       (d) =>
-        `<div class="sechead"><span class="t-over">${d}</span></div><div class="group" data-grid style="margin:0 12px">${rows
+        `<div class="sechead"><span class="t-over">${d}</span></div><div class="group" data-grid>${rows
           .map((x, i) => [x, i])
           .filter(([x]) => x.day === d)
           .map(([x, i]) => row(x, i))

@@ -110,7 +110,7 @@ export const stateTablet = (k, w = 768, h = 1024) =>
     list: txnPane(
       listBody(k, {
         menu: true,
-        g: (r) => `<div class="group" data-grid style="margin:0 12px">${r}</div>`,
+        g: (r) => `<div class="group" data-grid>${r}</div>`,
       }),
       k === 'filtered' ? ['Усі', 'Витрати', 'Доходи', 'Проєкт «Альфа» ▾'] : undefined,
     ),

@@ -646,8 +646,9 @@ reference widths below. Mobile-first: the base is mobile, scale up with `sm` / `
   - **Money results queue (R6-02, amended by the owner on R9-24, 2026-11-29).** A **success** (a create or a
     confirmed edit) is a **snackbar** (the next rule), never a queued result. A **failure or an unknown outcome** is
     kept **by its write ID** until it is acknowledged; a later write never replaces, merges or dismisses an earlier
-    one. The slot shows the draft by precedence (unknown > failed > in flight > armed); every other unresolved result
-    is counted by **one control «Ще {n}»**, a **sibling** of the active pill, never inside it. **One placement at
+    one. The slot shows the draft by precedence (unknown > failed > in flight > armed); every other hidden write (an
+    unresolved result, or an armed / in-flight draft, which is no longer a pinned row, R9-08) is counted by **one
+    control «Ще {n}»**, a **sibling** of the active pill, never inside it. **One placement at
     every width (R9-09):** a reserved 72 px slot right of the pill, so the pill keeps one width whether «Ще {n}»
     shows or not, its ✕ and «Відкрити» never move, and the chip never covers another control (`queue-unresolved-375`,
     `queue-unresolved-320`, `upload-pill-saved-queue-375`, `upload-pill-saved-queue-320`; `geometry.mjs` `covered`).

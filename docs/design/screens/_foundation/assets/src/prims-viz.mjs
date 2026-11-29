@@ -283,7 +283,13 @@ export const saveFailureTablet = (w, h) => tablet({ w, h, overlay: checkPanel(tr
 /** R1-08: an unresolved draft on a tablet: the pill bottom-right and the pinned row at the top of the list; the rail «+» carries the dot. */
 export function unresolvedDraftTablet(w, h) {
   const pill = `<div data-float role="button" aria-label="Результат невідомий: −${AMOUNT} USD, надіслано о\u00a0${SENT_AT}. Відкрити" class="row" style="position:absolute;right:24px;bottom:24px;z-index:80;width:340px;min-height:52px;gap:10px;padding:0 14px 0 12px;border-radius:14px;background:oklch(0.2 0.006 85);border:1px solid oklch(0.42 0.09 85);box-shadow:0 10px 30px oklch(0 0 0 / 0.5)"><span style="color:var(--primary);display:grid">${icon('circle-help', { size: 20 })}</span><span class="grow col" style="gap:1px;min-width:0"><span style="font-size:13px;font-weight:600">Результат невідомий</span><span class="t-cap num" style="white-space:nowrap"><span class="muted">−${AMOUNT} USD · ${SENT_AT} · </span><span style="color:var(--primary);font-weight:600">Відкрити</span></span></span></div>`
+  // R9-09 (r10): the floating stack is reserved in the scroll geometry: the list pane's scrollport ends 8 px above the
+  // pill (52 + 24 + 8), so no row or «…» is ever painted under it.
   return tablet({ w, h, overlay: pill })
+    .replace(
+      '<div style="flex:1;min-height:0;overflow:hidden">',
+      '<div style="flex:1;min-height:0;overflow:hidden;margin-bottom:84px">',
+    )
     .replace(
       '<div class="sechead"><span class="t-over">Сьогодні</span></div>',
       `${pinnedRows([DRAFT.unknown])}<div class="sechead"><span class="t-over">Сьогодні</span></div>`,
