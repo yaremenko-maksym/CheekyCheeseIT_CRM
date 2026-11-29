@@ -7,12 +7,13 @@
 //   lead    — the title text comes within 8 px of the lead or trail control of its head (P1)
 //   clip    — a scroll container whose content is taller than its box: in a full-height frame this is a defect (the frame
 //             is meant to show the whole form); in a fixed-height frame it is the normal "this scrolls" case and is only listed
-//   target  — an interactive element smaller than 44 px on a touch class (phone, tablet, desktop `touch-*`)
+//   target  — an interactive element smaller than 44 px under a coarse pointer (R6-19: decided by the frame's pointer —
+//             width under 1024, or the shell's `touch` class — not by its name); menu items, options, sort and form controls included
 //   cell    — a table cell whose text is cut (column too narrow)
 //   under   — an interactive or text element whose box overlaps the bottom action bar / keyboard
 //   slack   — empty space above the bar in a full-height frame
 //   contrast — visible text below 4.5:1 (3:1 for large text); disabled controls are exempt (R4-23)
-//   nontext — a control boundary or an icon-only control below 3:1 (R4-23)
+//   nontext — a control boundary, an icon-only control or a slider track (R6-20: active and inactive) below 3:1 (R4-23)
 import { existsSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
@@ -38,7 +39,8 @@ if (!htmlDir)
 const [filter] = process.argv.slice(2)
 
 const frames = mod.frames().filter((f) => !filter || f.name.includes(filter))
-const isTouch = (n) => /-(320|375|768|960)$|touch/.test(n) || /-(320|375|768|960)-/.test(n)
+// R6-19: coarse pointer = phone / tablet width, or a desktop frame whose shell carries the `touch` class
+const isTouch = (f) => f.w < 1024 || /class="[^"]*\btouch\b/.test(f.html)
 
 /** Runs inside the page. Returns plain offenders; no DOM nodes leave the page. */
 function probe({ touch, full }) {
@@ -94,7 +96,7 @@ function probe({ touch, full }) {
   }
   if (touch) {
     for (const el of document.querySelectorAll(
-      'button,a,[role=button],[role=radio],[role=slider],[role=option],.btn,.iconbtn,input',
+      'button,a,[role=button],[role=radio],[role=slider],[role=option],[role=menuitem],[role=menuitemradio],[role=tab],[role=checkbox],[role=switch],[role=combobox],.btn,.iconbtn,input,select,textarea,.input',
     )) {
       if (el.closest('[aria-hidden=true]')) continue
       const r = el.getBoundingClientRect()
@@ -245,6 +247,15 @@ function probe({ touch, full }) {
     const r = ratio(edge, parent)
     if (r < 3) push('nontext', `${label(el)} boundary ${r.toFixed(2)}:1 < 3:1`)
   }
+  // R6-20: slider tracks — the active fill and the inactive track each need 3:1 against what is behind them
+  for (const el of document.querySelectorAll('[data-track]')) {
+    if (!visible(el) || el.closest('[aria-disabled=true]')) continue
+    const fg = rgba(getComputedStyle(el).backgroundColor)
+    fg[3] *= opacityOf(el)
+    const bg = backdrop(el.parentElement)
+    const r = ratio(over(fg, bg), bg)
+    if (r < 3) push('nontext', `slider track ${el.dataset.track} ${r.toFixed(2)}:1 < 3:1`)
+  }
   for (const el of document.querySelectorAll('button,[role=button],.iconbtn')) {
     if (el.closest('[aria-disabled=true]') || el.textContent.trim() || !visible(el)) continue
     const svg = el.querySelector('svg')
@@ -283,7 +294,7 @@ for (const f of frames) {
   })
   await page.goto(pathToFileURL(file).href, { waitUntil: 'networkidle' })
   await page.evaluate(() => document.fonts.ready)
-  const r = await page.evaluate(probe, { touch: isTouch(f.name), full: Boolean(f.full) })
+  const r = await page.evaluate(probe, { touch: isTouch(f), full: Boolean(f.full) })
   await page.close()
   n++
   const lines = []

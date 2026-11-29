@@ -1,5 +1,6 @@
 // Strings check (council R2-14 / N14): every visible string a frame shows must be in users.md §2.8, and the reverse
-// for the strings §2.8 marks as shown in frames. This script does the first direction mechanically.
+// for the strings §2.8 marks as shown in frames. Both directions are mechanical (R6-21): frame → table, and every table row
+// that names a frame → that frame's text (its uk segments, placeholders as wildcards).
 // Usage: HTML_OUT=<dir with the rendered .html files> node strings.mjs [--all]
 // It reads every frame's HTML, takes the visible text nodes and `aria-label`s, drops what is fixture data
 // (names, emails, phones, numbers, handles, dates), and prints each remaining string that the spec text does not
@@ -42,6 +43,7 @@ const PEOPLE = readdirSync(here)
   .sort((a, b) => b.length - a.length)
 const NAME = new RegExp(PEOPLE.map((n) => n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|'), 'g')
 const seen = new Map()
+const frameText = new Map() // frame → its whole visible text, for the table → frame direction
 for (const f of readdirSync(dir).filter((n) => n.endsWith('.html'))) {
   const html = readFileSync(join(dir, f), 'utf8')
     .replace(/<style[\s\S]*?<\/style>/g, '')
@@ -51,6 +53,10 @@ for (const f of readdirSync(dir).filter((n) => n.endsWith('.html'))) {
     ...html.replace(/<[^>]+>/g, '\n').split('\n'),
     ...[...html.matchAll(/(?:aria-label|title|placeholder)="([^"]+)"/g)].map((m) => m[1]),
   ]
+  frameText.set(
+    f.replace(/\.html$/, ''),
+    decode(html.replace(/<[^>]+>/g, ' ') + ' ' + texts.slice(-200).join(' ')).replace(/\s+/g, ' '),
+  )
   for (const raw of texts) {
     const t = decode(raw)
       .replace(/\s+/g, ' ')
@@ -59,6 +65,8 @@ for (const f of readdirSync(dir).filter((n) => n.endsWith('.html'))) {
       .replace(/\d{2}\.\d{2}\.\d{4}/g, '{date}')
       .replace(/\d{2}\.\d{2}\.\d{2}\b/g, '{date}') // the 360 pane's short archived date, DD.MM.YY
       .replace(/^Ще \d+: .*/, 'Ще {n}: {title}') // primitives-v2 banner fold
+      .replace(/^.+?, (Адміністратор|Сеньйор|Джуніор|HR|Дроп)\. Меню профілю$/, '{name}, {role}. Меню профілю')
+      .replace(/^(Адміністратор|Сеньйор|Джуніор|HR|Дроп) · додано .+$/, '{role} · додано {time}')
       .replace(/^Крок \d з 3: .*/, 'Крок {n} з 3: {title}')
       .replace(/^Крок \d з 3/, 'Крок {n} з 3')
       .replace(/^Для ролі «[^»]+»/, 'Для ролі «{role}»')
@@ -88,11 +96,51 @@ for (const f of readdirSync(dir).filter((n) => n.endsWith('.html'))) {
   }
 }
 const missing = [...seen].filter(([t]) => !spec.includes(t))
+// table → frame: §2.8 rows (uk | en | status) whose status names full frame ids; each uk segment must appear there
+const table = readFileSync(join(here, '../../users.md'), 'utf8')
+  .split('### 2.8')[1]
+  .split('### 2.9')[0]
+  .split('\n')
+  .filter((l) => /^\| /.test(l) && !/^\| -/.test(l))
+  .map((l) => l.split(' | ').map((c) => c.replace(/^\| ?|\s*\|$/g, '').trim()))
+  .filter((c) => c.length >= 3 && c[0] !== 'uk')
+const esc = (x) => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+const reverse = []
+let rowsChecked = 0
+for (const [uk, , status] of table) {
+  // `create-error-375`, `-768` → the shorthand reuses the stem of the full id before it
+  let stem = ''
+  const named = [...status.matchAll(/`([a-z0-9-]*-(?:320|375|768|960|1024|1280|1440|1920))`/g)]
+    .map((m) => {
+      if (m[1].startsWith('-')) return stem + m[1]
+      stem = m[1].replace(/-\d+$/, '')
+      return m[1]
+    })
+    .filter((n) => frameText.has(n))
+  if (!named.length) continue
+  rowsChecked++
+  const segs = uk
+    .replace(/«|»/g, '')
+    .split(/ \/ | · /)
+    .map((x) => x.trim())
+    .filter((x) => x.length > 1)
+  for (const seg of segs) {
+    const re = new RegExp(
+      esc(seg.replace(/«|»/g, ''))
+        .replace(/\\\{[a-z]+\\\}/g, '.+?')
+        .replace(/ /g, '\\s*'),
+    )
+    const hit = named.some((n) => re.test(frameText.get(n).replace(/«|»/g, '')))
+    if (!hit) reverse.push(`${JSON.stringify(seg)}  -> not in ${named.slice(0, 3).join(', ')}`)
+  }
+}
+for (const r of reverse) console.log(`table→frame: ${r}`)
 for (const [t, fr] of missing)
   console.log(
     `${JSON.stringify(t)}  <- ${[...fr].slice(0, 3).join(', ')}${fr.size > 3 ? ` +${fr.size - 3}` : ''}`,
   )
 console.log(
-  `checked ${seen.size} distinct strings from the frames; not in users.md: ${missing.length}`,
+  `checked ${seen.size} distinct strings from the frames; not in users.md: ${missing.length}; table rows naming a frame: ${rowsChecked}, segments not in their frame: ${reverse.length}`,
 )
-process.exit(missing.length ? 1 : 0)
+if (!seen.size || !rowsChecked) throw new Error('nothing was read: no frame strings or no table rows naming a frame')
+process.exit(missing.length + reverse.length ? 1 : 0)
