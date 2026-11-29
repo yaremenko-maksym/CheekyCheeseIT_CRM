@@ -163,7 +163,8 @@ export function optionalFields({ focus = '', dateError = false, note = '', proje
       id: 'n',
       label: 'Опис',
       value: focus === 'note' ? 'Оренда офісу за лис' : note,
-      ph: 'Необов’язково',
+      ph: 'Коротко, для себе',
+      optional: true, // R9-29: «(необов’язково)» on the label, never only in the placeholder
       state: focus === 'note' ? 'focus' : '',
     }),
   ].join('')
@@ -1123,9 +1124,9 @@ const menuDraftHead = (drafts) => {
     drafts.length > 2
       ? `<a href="#" class="num" style="padding:14px 8px;margin:-14px -8px;font-size:13px;font-weight:600;color:var(--primary);text-decoration:none;white-space:nowrap">Усі чернетки (${drafts.length})</a>`
       : ''
-  // R7-03: the state count stays beside «Усі чернетки (N)»; at 320 the label wraps, the button never does.
-  const label = `Чернетки · ${open} потребують перевірки`
-  return `<div class="row" style="justify-content:space-between;align-items:flex-start;gap:12px;padding:${all ? '14px' : '0'} 16px 8px"><span class="t-over" style="min-width:0">${label}</span>${all}</div>`
+  // R9-27 (r10): the header is «Чернетки» plus a count chip (its own slot), never one sentence that splits at 320.
+  const chip = `<span class="pill err" aria-label="${open} потребують перевірки" style="min-height:20px;padding:0 6px;font-size:11px;border-radius:6px">${open}</span>`
+  return `<div class="row" style="justify-content:space-between;align-items:center;gap:12px;padding:${all ? '14px' : '0'} 16px 8px"><span class="row" style="gap:8px"><span class="t-over">Чернетки</span>${chip}</span>${all}</div>`
 }
 
 /**

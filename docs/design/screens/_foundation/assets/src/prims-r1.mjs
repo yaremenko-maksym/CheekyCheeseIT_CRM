@@ -338,7 +338,7 @@ export function searchPagedPhone(w, h) {
   const line = (text, btn, { busy = false, status = false } = {}) =>
     `<div class="row" ${status ? 'role="status" ' : ''}style="gap:12px;padding:12px 16px;justify-content:space-between"><span class="t-foot muted num" style="min-width:0">${text}</span>${
       btn
-        ? `<span class="btn sm secondary" role="button"${busy ? ' aria-disabled="true"' : ''} style="height:44px;flex:none">${busy ? `<span class="spin" aria-hidden="true" style="display:grid;animation:none">${icon('loader-circle', { size: 16 })}</span>` : ''}Шукати далі</span>`
+        ? `<span class="btn sm secondary" role="button"${busy ? ' aria-disabled="true"' : ''} style="height:44px;flex:none"><span class="spin" aria-hidden="true" style="display:grid;animation:none;${busy ? '' : 'visibility:hidden'}">${icon('loader-circle', { size: 16 })}</span>Шукати далі</span>` /* R9-17: the spinner slot is reserved in every state, so the button keeps its width */
         : ''
     }</div>`
   const inner = `${topBar({ title: 'Фінанси' })}<div class="content">${searchField('оренда').replace('color:var(--placeholder)', 'color:var(--fg)')}

@@ -111,10 +111,10 @@ Rules that hold in every class:
 
 - **Top bar (mobile):** 44 px plus the safe area. Tab roots use a large title (28/34) that collapses into
   the 44 px bar on scroll. Pushed screens use the inline title (17/22, centred) with back on the left.
-- **Tab bar (mobile):** 50 px plus the bottom safe area (34 px on Face ID iPhones). A 94% opaque
-  near-card fill with a 20 px backdrop blur and a top `border-border` (the iOS bar convention). Blur is
-  allowed only on bars that content scrolls under: the tab bar, sticky section headers (92%) and bottom
-  action bars (94%). Never on cards, sheets or dialogs. Fully opaque under `prefers-reduced-transparency`. Active tab:
+- **Tab bar (mobile):** 50 px plus the bottom safe area (34 px on Face ID iPhones). **A solid near-card fill**
+  (no transparency, no blur, r10 R9-21: list text never shows through it) and a top `border-border`. Blur is
+  allowed only on sticky section headers (92%); never on the tab bar, bottom action bars, cards, sheets or dialogs.
+  Active tab:
   yellow icon + white semibold label (weight is the non-colour cue).
 - **Header (desktop):** `flex-none`, sticky, opaque, `z-20` (the `StickyPageHeader` pattern). Left:
   breadcrumb (group / page). Right: bell, then the page's primary action with its single-key hint.

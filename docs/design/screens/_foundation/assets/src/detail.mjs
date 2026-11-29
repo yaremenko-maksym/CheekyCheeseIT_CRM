@@ -171,7 +171,7 @@ export function detailPhone(w, h, { scrolled = false } = {}) {
     : ''
   const body = detailBody()
   const shown = scrolled ? body.slice(body.indexOf('<section')) : body
-  const inner = `${topBar({ back: true, title: '', bell: false, search: false, trailing: `<button type="button" class="iconbtn" aria-label="Поділитися">${icon('share', { size: 22 })}</button>` })}${idLine}<div class="content" style="padding:${scrolled ? 0 : 8}px 16px ${64 + sb + 24}px">${shown}</div>`
+  const inner = `${topBar({ back: true, title: '', bell: false, search: false, trailing: `<button type="button" class="iconbtn" aria-label="Поділитися">${icon('share', { size: 22 })}</button>` })}${idLine}<div class="content dtl" style="padding:${scrolled ? 0 : 8}px 16px ${64 + sb + 24}px">${shown}</div>`
   return phone({ w, h, inner, overlay: bar })
 }
 
@@ -191,6 +191,6 @@ export function personPhone(w, h) {
     ],
     0,
   )
-  const inner = `${topBar({ back: true, title: '', bell: false, search: false, trailing: `<button type="button" class="iconbtn" aria-label="Інші дії" aria-haspopup="menu">${icon('ellipsis', { size: 22 })}</button>` })}<div class="content" style="padding:8px 16px 24px">${head}${contacts}${work}</div>`
+  const inner = `${topBar({ back: true, title: '', bell: false, search: false, trailing: `<button type="button" class="iconbtn" aria-label="Інші дії" aria-haspopup="menu">${icon('ellipsis', { size: 22 })}</button>` })}<div class="content dtl" style="padding:8px 16px 24px">${head}${contacts}${work}</div>`
   return phone({ w, h, inner })
 }

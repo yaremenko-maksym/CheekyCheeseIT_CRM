@@ -27,7 +27,7 @@ const SCROLL_END = `<script>document.querySelectorAll('[data-scroll-end]').forEa
 const closeBtn = `<span class="iconbtn" aria-label="Закрити" style="width:44px;height:44px;margin-left:auto"><span style="width:30px;height:30px;border-radius:15px;background:var(--secondary);display:grid;place-items:center;color:var(--muted-fg)">${icon('x', { size: 16, stroke: 2.4 })}</span></span>`
 
 function navRow(d, { badge = 0 } = {}) {
-  return `<div class="lrow" data-dest="${d}" style="--inset:60px"><div class="lead" style="width:32px;height:32px;border-radius:9px">${icon(DEST[d].icon, { size: 18 })}</div>
+  return `<div class="lrow" data-dest="${d}" style="--inset:60px"><div class="lead" style="background:none;width:32px;height:32px;border-radius:9px">${icon(DEST[d].icon, { size: 18 })}</div>
   <div class="grow t-body trunc">${DEST[d].label}</div>${badge ? `<span class="pill y num" style="font-weight:700">${badge}</span>` : ''}${icon('chevron-right', { size: 18, cls: 'chev' })}</div>`
 }
 
@@ -52,7 +52,7 @@ export function moreSheet(role, w, h, { end = false } = {}) {
     )
     .join(
       '',
-    )}<div class="group" style="margin:24px 0 16px"><div class="lrow" data-dest="sign-out"><div class="lead" style="width:32px;height:32px;border-radius:9px;color:var(--destructive)">${icon('log-out', { size: 18 })}</div><div class="grow t-body" style="color:var(--destructive)">Вийти з акаунта</div></div></div>`
+    )}<div class="group" style="margin:24px 0 16px"><div class="lrow" data-dest="sign-out"><div class="lead" style="background:none;width:32px;height:32px;border-radius:9px;color:var(--destructive)">${icon('log-out', { size: 18 })}</div><div class="grow t-body" style="color:var(--destructive)">Вийти з акаунта</div></div></div>`
   const want = items.length + 1 // every permitted destination (moreItems) + sign-out, not what the groups kept
   const overlay =
     sheet({
@@ -82,7 +82,7 @@ export const quickAddRows = (role) =>
     .map((a, i) => {
       const x = ACTIONS[a]
       const hero = i === 0
-      return `<div class="lrow two" style="--inset:68px"><div class="lead" style="width:40px;height:40px;border-radius:12px;${hero ? 'background:var(--yellow-subtle);color:var(--primary)' : ''}">${icon(x.icon, { size: 20 })}</div>
+      return `<div class="lrow two" style="--inset:68px"><div class="lead" style="background:none;width:40px;height:40px;border-radius:12px;${hero ? 'background:var(--yellow-subtle);color:var(--primary)' : ''}">${icon(x.icon, { size: 20 })}</div>
       <div class="grow col" style="gap:2px"><div class="t-body" style="font-weight:600">${x.label}</div><div class="t-foot muted" style="overflow-wrap:anywhere">${x.sub}</div></div>${icon('chevron-right', { size: 18, cls: 'chev' })}</div>`
     })
     .join('')
