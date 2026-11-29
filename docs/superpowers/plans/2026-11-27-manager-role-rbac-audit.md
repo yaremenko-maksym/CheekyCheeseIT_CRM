@@ -48,7 +48,7 @@ Reconciled against a raw `grep` over the same roots (non-test files):
 
 - A tick means the MANAGER deny (or his self grant) has test evidence. The evidence is named on the row. The class
   shown is still the generator's proposal, unless the row says otherwise.
-- Ticked: 416 of 638. By class: ADMIN only 109, ADMIN only (default-deny) 1, ADMIN or MANAGER-in-scope 302, MANAGER-specific 4.
+- Ticked: 447 of 638. By class: ADMIN only 114, ADMIN only (default-deny) 1, ADMIN or MANAGER-in-scope 328, MANAGER-specific 4.
 - HTTP evidence (PR 2 continuation): `<module>.manager-deny.rbac.integration.spec.ts` boots the compiled `AppModule`
   against a scratch database with an ONBOARDED MANAGER and calls every handler of the module's controllers over
   HTTP. A 403 counts only when it is the handler's own (an `ONBOARDING_REQUIRED` body fails the sweep). A row read
@@ -57,7 +57,7 @@ Reconciled against a raw `grep` over the same roots (non-test files):
   classification only, with no test named (auth `me`, the six notifications handlers, onboarding `status`,
   `getPending`, `getMe`, the five recording-media handlers, the two telemetry handlers). They are unticked and
   marked `classified, test pending` until a test names them.
-- Unticked: 222. These rows are justified by reading only, or not yet reviewed. They get a test or a re-class in a
+- Unticked: 191. These rows are justified by reading only, or not yet reviewed. They get a test or a re-class in a
   follow-up.
 - The six `meeting-recorder.controller.ts` rows read `no-roles`, but `MeetingRecorderAdminController` carries a
   class-level `@Roles('ADMIN')`. The generator attributed both classes in the file to one.
@@ -66,7 +66,7 @@ Reconciled against a raw `grep` over the same roots (non-test files):
 
 #### `apps/api/src/admin/admin-summary.service.ts`
 
-- [ ] `getSummary` — admin-cmp — **ADMIN only**
+- [x] `getSummary` — admin-cmp — **ADMIN only** — PR 2: reached only through handlers refusing the MANAGER with RolesGuard 403 before the body (`interviews.manager-deny.rbac.integration.spec.ts` sweep); grant: none
 
 #### `apps/api/src/admin/admin.controller.ts`
 
@@ -75,7 +75,7 @@ Reconciled against a raw `grep` over the same roots (non-test files):
 #### `apps/api/src/auth/auth.controller.ts`
 
 - [x] `impersonate` — @Roles('ADMIN'); admin-cmp — **ADMIN only** — PR 2: MANAGER refused by `RolesGuard` (`manager-deny.roles-sweep.unit.spec.ts`); grant: none
-- [ ] `me` — no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope** — PR 2: self endpoint (task scope): his own session; grant: PR 3b — classified, test pending
+- [x] `me` — no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope** — PR 2: self endpoint: `GET /api/auth/me` answers about himself only (`notifications.manager-deny.rbac.integration.spec.ts`); grant: PR 3b
 - [ ] `stopImpersonating` — admin-cmp; no-roles (guard no-op: service must check) — **ADMIN only**
 
 #### `apps/api/src/auth/onboarding.guard.ts`
@@ -436,16 +436,16 @@ Reconciled against a raw `grep` over the same roots (non-test files):
 
 #### `apps/api/src/integrations/meeting-recorder/meeting-recorder.service.ts`
 
-- [ ] `currentUser` — admin-cmp — **ADMIN only**
+- [x] `currentUser` — admin-cmp — **ADMIN only** — PR 2: reached only through handlers refusing the MANAGER with RolesGuard 403 before the body (`interviews.manager-deny.rbac.integration.spec.ts` sweep); grant: none
 
 #### `apps/api/src/interviews/interview-access-policy.service.ts`
 
-- [ ] `currentUser` — admin-cmp; role-branch — **ADMIN or MANAGER-in-scope**
-- [ ] `getAccessibleSeniorIds` — role-branch — **ADMIN or MANAGER-in-scope**
+- [x] `currentUser` — admin-cmp; role-branch — **ADMIN or MANAGER-in-scope** — PR 2: reached only through handlers refusing the MANAGER with RolesGuard 403 before the body (`interviews.manager-deny.rbac.integration.spec.ts` sweep); grant: PR 3b
+- [x] `getAccessibleSeniorIds` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: reached only through handlers refusing the MANAGER with RolesGuard 403 before the body (`interviews.manager-deny.rbac.integration.spec.ts` sweep); grant: PR 3b
 
 #### `apps/api/src/interviews/interviews.controller.ts`
 
-- [ ] `assertNotDrop` — role-branch — **ADMIN or MANAGER-in-scope**
+- [x] `assertNotDrop` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: every handler of the module refuses the onboarded MANAGER over HTTP: RolesGuard 403 before the handler body (`interviews.manager-deny.rbac.integration.spec.ts` sweep); grant: PR 3b
 - [x] `boardSeniors` — @Roles('ADMIN', 'SENIOR', 'HR') — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER refused by `RolesGuard` (`manager-deny.roles-sweep.unit.spec.ts`); grant: PR 3b
 - [x] `create` — @Roles('ADMIN', 'SENIOR', 'HR') — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER refused by `RolesGuard` (`manager-deny.roles-sweep.unit.spec.ts`); grant: PR 3b
 - [x] `findBySenior` — @Roles('ADMIN', 'SENIOR', 'HR') — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER refused by `RolesGuard` (`manager-deny.roles-sweep.unit.spec.ts`); grant: PR 3b
@@ -456,13 +456,13 @@ Reconciled against a raw `grep` over the same roots (non-test files):
 
 #### `apps/api/src/interviews/interviews.service.ts`
 
-- [ ] `accessibleSeniorIds` — admin-cmp; db-role — **ADMIN or MANAGER-in-scope**
-- [ ] `create` — admin-cmp; role-branch — **ADMIN or MANAGER-in-scope**
-- [ ] `currentUser` — role-branch — **ADMIN or MANAGER-in-scope**
-- [ ] `getBoardSeniors` — role-branch — **ADMIN or MANAGER-in-scope**
-- [ ] `getHrSummary` — admin-cmp — **ADMIN or MANAGER-in-scope**
-- [ ] `projectScope` — role-branch — **ADMIN or MANAGER-in-scope**
-- [ ] `remove` — admin-cmp; role-branch — **ADMIN or MANAGER-in-scope**
+- [x] `accessibleSeniorIds` — admin-cmp; db-role — **ADMIN or MANAGER-in-scope** — PR 2: reached only through handlers refusing the MANAGER with RolesGuard 403 before the body (`interviews.manager-deny.rbac.integration.spec.ts` sweep); grant: PR 3b
+- [x] `create` — admin-cmp; role-branch — **ADMIN or MANAGER-in-scope** — PR 2: reached only through handlers refusing the MANAGER with RolesGuard 403 before the body (`interviews.manager-deny.rbac.integration.spec.ts` sweep); grant: PR 3b
+- [x] `currentUser` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: reached only through handlers refusing the MANAGER with RolesGuard 403 before the body (`interviews.manager-deny.rbac.integration.spec.ts` sweep); grant: PR 3b
+- [x] `getBoardSeniors` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: reached only through handlers refusing the MANAGER with RolesGuard 403 before the body (`interviews.manager-deny.rbac.integration.spec.ts` sweep); grant: PR 3b
+- [x] `getHrSummary` — admin-cmp — **ADMIN or MANAGER-in-scope** — PR 2: reached only through handlers refusing the MANAGER with RolesGuard 403 before the body (`interviews.manager-deny.rbac.integration.spec.ts` sweep); grant: PR 3b
+- [x] `projectScope` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: reached only through handlers refusing the MANAGER with RolesGuard 403 before the body (`interviews.manager-deny.rbac.integration.spec.ts` sweep); grant: PR 3b
+- [x] `remove` — admin-cmp; role-branch — **ADMIN or MANAGER-in-scope** — PR 2: reached only through handlers refusing the MANAGER with RolesGuard 403 before the body (`interviews.manager-deny.rbac.integration.spec.ts` sweep); grant: PR 3b
 
 #### `apps/api/src/invoices/invoice-creation.service.ts`
 
@@ -498,7 +498,7 @@ Reconciled against a raw `grep` over the same roots (non-test files):
 
 #### `apps/api/src/job-sourcing/admin/job-source-admin.service.ts`
 
-- [ ] `assertAdmin` — admin-cmp — **ADMIN only**
+- [x] `assertAdmin` — admin-cmp — **ADMIN only** — PR 2: reached only through handlers refusing the MANAGER with RolesGuard 403 before the body (`interviews.manager-deny.rbac.integration.spec.ts` sweep); grant: none
 
 #### `apps/api/src/job-sourcing/dirty-producers.ts`
 
@@ -556,13 +556,13 @@ Reconciled against a raw `grep` over the same roots (non-test files):
 
 #### `apps/api/src/job-sourcing/queue/job-queue.service.ts`
 
-- [ ] `query` — admin-cmp — **ADMIN or MANAGER-in-scope**
+- [x] `query` — admin-cmp — **ADMIN or MANAGER-in-scope** — PR 2: reached only through handlers refusing the MANAGER with RolesGuard 403 before the body (`interviews.manager-deny.rbac.integration.spec.ts` sweep); grant: PR 3b
 
 #### `apps/api/src/job-sourcing/queue/queue-actions.service.ts`
 
-- [ ] `VALUES` — role-branch — **ADMIN or MANAGER-in-scope**
-- [ ] `lockActor` — admin-cmp — **ADMIN or MANAGER-in-scope**
-- [ ] `scopeTeamId` — role-branch — **ADMIN or MANAGER-in-scope**
+- [x] `VALUES` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: reached only through handlers refusing the MANAGER with RolesGuard 403 before the body (`interviews.manager-deny.rbac.integration.spec.ts` sweep); grant: PR 3b
+- [x] `lockActor` — admin-cmp — **ADMIN or MANAGER-in-scope** — PR 2: reached only through handlers refusing the MANAGER with RolesGuard 403 before the body (`interviews.manager-deny.rbac.integration.spec.ts` sweep); grant: PR 3b
+- [x] `scopeTeamId` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: reached only through handlers refusing the MANAGER with RolesGuard 403 before the body (`interviews.manager-deny.rbac.integration.spec.ts` sweep); grant: PR 3b
 
 #### `apps/api/src/job-sourcing/queue/queue-recompute.service.ts`
 
@@ -605,12 +605,12 @@ Reconciled against a raw `grep` over the same roots (non-test files):
 
 #### `apps/api/src/notifications/notifications.controller.ts`
 
-- [ ] `delete` — no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope** — PR 2: self endpoint (task scope): his own notifications only; grant: PR 3b — classified, test pending
-- [ ] `getPreferences` — no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope** — PR 2: self endpoint (task scope): his own notifications only; grant: PR 3b — classified, test pending
-- [ ] `list` — no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope** — PR 2: self endpoint (task scope): his own notifications only; grant: PR 3b — classified, test pending
-- [ ] `markAllRead` — no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope** — PR 2: self endpoint (task scope): his own notifications only; grant: PR 3b — classified, test pending
-- [ ] `markRead` — no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope** — PR 2: self endpoint (task scope): his own notifications only; grant: PR 3b — classified, test pending
-- [ ] `updatePreferences` — no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope** — PR 2: self endpoint (task scope): his own notifications only; grant: PR 3b — classified, test pending
+- [x] `delete` — no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope** — PR 2: self endpoint: answers his own rows only; another user's notification / approval is neither read, changed nor deleted (`notifications.manager-deny.rbac.integration.spec.ts`); grant: PR 3b
+- [x] `getPreferences` — no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope** — PR 2: self endpoint: answers his own rows only; another user's notification / approval is neither read, changed nor deleted (`notifications.manager-deny.rbac.integration.spec.ts`); grant: PR 3b
+- [x] `list` — no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope** — PR 2: self endpoint: answers his own rows only; another user's notification / approval is neither read, changed nor deleted (`notifications.manager-deny.rbac.integration.spec.ts`); grant: PR 3b
+- [x] `markAllRead` — no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope** — PR 2: self endpoint: answers his own rows only; another user's notification / approval is neither read, changed nor deleted (`notifications.manager-deny.rbac.integration.spec.ts`); grant: PR 3b
+- [x] `markRead` — no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope** — PR 2: self endpoint: answers his own rows only; another user's notification / approval is neither read, changed nor deleted (`notifications.manager-deny.rbac.integration.spec.ts`); grant: PR 3b
+- [x] `updatePreferences` — no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope** — PR 2: self endpoint: answers his own rows only; another user's notification / approval is neither read, changed nor deleted (`notifications.manager-deny.rbac.integration.spec.ts`); grant: PR 3b
 
 #### `apps/api/src/onboarding/onboarding.controller.ts`
 
@@ -622,11 +622,11 @@ Reconciled against a raw `grep` over the same roots (non-test files):
 
 #### `apps/api/src/pending/pending.controller.ts`
 
-- [ ] `getPending` — no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope** — PR 2: self endpoint (task scope): his own status; grant: PR 3b — classified, test pending
+- [x] `getPending` — no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope** — PR 2: self endpoint: answers his own rows only; another user's notification / approval is neither read, changed nor deleted (`notifications.manager-deny.rbac.integration.spec.ts`); grant: PR 3b
 
 #### `apps/api/src/pending/pending.service.ts`
 
-- [ ] `proposedByMe` — admin-cmp — **ADMIN or MANAGER-in-scope**
+- [x] `proposedByMe` — admin-cmp — **ADMIN or MANAGER-in-scope** — PR 2: self endpoint: answers his own rows only; another user's notification / approval is neither read, changed nor deleted (`notifications.manager-deny.rbac.integration.spec.ts`); grant: PR 3b
 
 #### `apps/api/src/projects/project-access.service.ts`
 
@@ -803,8 +803,8 @@ Reconciled against a raw `grep` over the same roots (non-test files):
 
 #### `apps/api/src/telemetry/telemetry.controller.ts`
 
-- [ ] `reportError` — no-roles (guard no-op: service must check) — **ADMIN only** — PR 2: public intake, no data returned; grant: none — classified, test pending
-- [ ] `reportEvents` — no-roles (guard no-op: service must check) — **ADMIN only** — PR 2: public intake, no data returned; grant: none — classified, test pending
+- [x] `reportError` — no-roles (guard no-op: service must check) — **ADMIN only** — PR 2: public intake: the MANAGER call is accepted (204) and returns no data (`notifications.manager-deny.rbac.integration.spec.ts`); grant: none
+- [x] `reportEvents` — no-roles (guard no-op: service must check) — **ADMIN only** — PR 2: public intake: the MANAGER call is accepted (204) and returns no data (`notifications.manager-deny.rbac.integration.spec.ts`); grant: none
 
 #### `apps/api/src/test/create-user-harness.ts`
 
@@ -955,13 +955,13 @@ Reconciled against a raw `grep` over the same roots (non-test files):
 #### `apps/api/src/vacancies/applications.service.ts`
 
 - [ ] `actor` — admin-cmp — **ADMIN or MANAGER-in-scope**
-- [ ] `assertAdminOrHr` — admin-cmp — **ADMIN or MANAGER-in-scope**
+- [x] `assertAdminOrHr` — admin-cmp — **ADMIN or MANAGER-in-scope** — PR 2: reached only through handlers refusing the MANAGER with RolesGuard 403 before the body (`interviews.manager-deny.rbac.integration.spec.ts` sweep); resume preview: MANAGER gets the hiding 404 `APPLICATION_NOT_FOUND` on a real application while the ADMIN control gets 200 on the same row (`interviews.manager-deny.rbac.integration.spec.ts`); grant: PR 3b
 - [ ] `notifyAdminsAndHr` — db-role; role-branch — **ADMIN or MANAGER-in-scope**
 
 #### `apps/api/src/vacancies/vacancies.controller.ts`
 
 - [x] `create` — @Roles('ADMIN', 'HR') — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER refused by `RolesGuard` (`manager-deny.roles-sweep.unit.spec.ts`); grant: PR 3b
-- [ ] `getResumePreviewUrl` — no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope**
+- [x] `getResumePreviewUrl` — no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER gets the hiding 404 `APPLICATION_NOT_FOUND` on a real application while the ADMIN control gets 200 on the same row (`interviews.manager-deny.rbac.integration.spec.ts`); grant: PR 3b
 - [x] `getResumeUrl` — @Roles('ADMIN', 'HR') — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER refused by `RolesGuard` (`manager-deny.roles-sweep.unit.spec.ts`); grant: PR 3b
 - [x] `list` — @Roles('ADMIN', 'HR') — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER refused by `RolesGuard` (`manager-deny.roles-sweep.unit.spec.ts`); grant: PR 3b
 - [x] `listApplications` — @Roles('ADMIN', 'HR') — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER refused by `RolesGuard` (`manager-deny.roles-sweep.unit.spec.ts`); grant: PR 3b
@@ -972,7 +972,7 @@ Reconciled against a raw `grep` over the same roots (non-test files):
 
 #### `apps/api/src/vacancies/vacancies.service.ts`
 
-- [ ] `assertAdminOrHr` — admin-cmp — **ADMIN or MANAGER-in-scope**
+- [x] `assertAdminOrHr` — admin-cmp — **ADMIN or MANAGER-in-scope** — PR 2: reached only through handlers refusing the MANAGER with RolesGuard 403 before the body (`interviews.manager-deny.rbac.integration.spec.ts` sweep); grant: PR 3b
 
 #### `apps/api/src/zod-exception.filter.ts`
 
