@@ -776,7 +776,7 @@ Reconciled against a raw `grep` over the same roots (non-test files):
 
 #### `apps/api/src/teams/team-access.util.ts`
 
-- [x] `allProjects` — admin-cmp; role-branch — **ADMIN or MANAGER-in-scope** — PR 2: explicit MANAGER throw before the membership return (`teams.drop.spec.ts`); tail: deny tail: `teams/team-access.util.ts:allProjects`, assertAccess ends in throw (MEMBER_ROLES allow-list); grant: PR 3
+- [x] `allProjects` — admin-cmp; role-branch — **ADMIN or MANAGER-in-scope** — PR 2: membership returns only for `MEMBER_ROLES`, a MANAGER member falls to the final throw (`teams.drop.spec.ts`); tail: deny tail: `teams/team-access.util.ts:allProjects`, assertAccess ends in throw (MEMBER_ROLES allow-list); grant: PR 3
 - [x] `isHrOfTeam` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: reached only through projects / teams handlers the sweep shows refusing MANAGER, and the users handlers that refuse him (user creation / archive) (`projects.manager-deny.rbac.integration.spec.ts`, `users.manager-deny.rbac.integration.spec.ts`); tail: data role: `teams/team-access.util.ts:isHrOfTeam` tests a target or row role, not the caller's; grant: PR 3
 
 #### `apps/api/src/teams/team-archive.util.ts`
@@ -819,7 +819,7 @@ Reconciled against a raw `grep` over the same roots (non-test files):
 - [x] `and` — db-role — **ADMIN or MANAGER-in-scope** — PR 2: reached only through projects / teams handlers the sweep shows refusing MANAGER, and the users handlers that refuse him (user creation / archive) (`projects.manager-deny.rbac.integration.spec.ts`, `users.manager-deny.rbac.integration.spec.ts`); tail: data role: `teams/teams.service.ts:and` tests a target or row role, not the caller's; grant: PR 3
 - [x] `create` — admin-cmp — **ADMIN or MANAGER-in-scope** — PR 2: reached only through projects / teams handlers the sweep shows refusing MANAGER, and the users handlers that refuse him (user creation / archive) (`projects.manager-deny.rbac.integration.spec.ts`, `users.manager-deny.rbac.integration.spec.ts`); grant: PR 3
 - [x] `currentUser` — admin-cmp; role-branch — **ADMIN or MANAGER-in-scope** — PR 2: explicit MANAGER deny via `assertAccess` (`teams.drop.spec.ts`); tail: deny tail: `teams/teams.service.ts:currentUser`, role !== HR throws; grant: PR 3
-- [x] `findAll` — admin-cmp; role-branch — **ADMIN or MANAGER-in-scope** — PR 2: explicit MANAGER branch `filtered = []` (`teams.drop.spec.ts`, MANAGER seeded as member); tail: deny tail: `teams/teams.service.ts:findAll`, deny tail added in round 1 (teams.drop.spec.ts exhaustive); grant: PR 3
+- [x] `findAll` — admin-cmp; role-branch — **ADMIN or MANAGER-in-scope** — PR 2: a MANAGER takes the final `filtered = []` branch (`teams.drop.spec.ts`, MANAGER seeded as member); tail: deny tail: `teams/teams.service.ts:findAll`, deny tail added in round 1 (teams.drop.spec.ts exhaustive); grant: PR 3
 
 #### `apps/api/src/telemetry/telemetry.controller.ts`
 

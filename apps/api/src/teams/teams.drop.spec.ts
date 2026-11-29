@@ -797,8 +797,9 @@ describe('TeamsService.mapTeam — DROP branch isolation', () => {
 })
 
 // manager-role plan PR 2 (AC 2/3): MANAGER has no team access in PR 2. Team membership is not a
-// grant: an ADMIN or HR can still add a MANAGER user as a member (only ADMIN is refused there), so
-// the read gates must refuse him even when he IS an active member.
+// grant: `addTeamMember` now refuses a MANAGER target, but a member row can predate that check, so
+// the read gates must refuse him even when he IS an active member. No explicit MANAGER branch does
+// it: `assertAccess` returns on membership only for MEMBER_ROLES and `findAll` ends in a deny tail.
 describe('TeamsService — MANAGER default deny (manager-role plan PR 2)', () => {
   const managerViewer: SessionUser = { ...dropViewer, id: 'mgr-A', role: 'MANAGER' }
   const withManager = () =>
