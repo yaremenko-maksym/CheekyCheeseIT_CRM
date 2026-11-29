@@ -1,11 +1,16 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
-import { act, fireEvent, screen, within } from '@testing-library/react'
+import { act, fireEvent, renderHook, screen, within } from '@testing-library/react'
 import { msg } from '@lingui/core/macro'
 import { ROLES, type SessionUser } from '@crm/shared'
 import { i18n } from '@/lib/i18n'
 import { loadCatalog } from '@/test/i18n'
 import { navItemsFor } from '@/lib/nav-model'
-import { SINGLE_KEY_STORAGE_KEY, usePageActions } from '@/lib/shortcuts'
+import {
+  IS_APPLE,
+  SINGLE_KEY_STORAGE_KEY,
+  usePageActions,
+  useSingleKeyShortcutsEnabled,
+} from '@/lib/shortcuts'
 import { CommandPalette } from '../CommandPalette'
 import { ShortcutsSheet } from '../ShortcutsSheet'
 import { installMatchMedia, renderInRouter, testUser } from './shell-test-utils'
@@ -41,7 +46,7 @@ function renderPalette(user: SessionUser, page?: (path: string) => React.ReactNo
 }
 
 function pressMod(target: Element, key: string) {
-  fireEvent.keyDown(target, { key, metaKey: true })
+  fireEvent.keyDown(target, { key, ...(IS_APPLE ? { metaKey: true } : { ctrlKey: true }) })
 }
 
 /** Waits for the route to render (the palette mounts with it), then presses Cmd+K. */
@@ -57,6 +62,10 @@ beforeAll(async () => {
 
 beforeEach(() => {
   teamless = false
+  // The switch is module state: reset it, then clear storage.
+  const { result, unmount } = renderHook(() => useSingleKeyShortcutsEnabled())
+  act(() => result.current[1](true))
+  unmount()
   localStorage.removeItem(SINGLE_KEY_STORAGE_KEY)
 })
 
@@ -144,6 +153,27 @@ describe('CommandPalette', () => {
     fireEvent.keyDown(document.body, { key: 'g' })
     fireEvent.keyDown(document.body, { key: 'h' })
     expect(router.state.location.pathname).toBe('/finance')
+  })
+})
+
+describe('L-c: a mod shortcut never stacks a second dialog', () => {
+  it('Cmd+K does not open the palette over the open sheet', async () => {
+    renderPalette(testUser)
+    await screen.findByRole('textbox', { name: 'Нотатка' })
+    pressMod(document.body, '/')
+    await screen.findByRole('dialog', { name: 'Клавіатурні скорочення' })
+    pressMod(document.body, 'k')
+    expect(screen.queryByRole('dialog', { name: 'Палітра команд' })).toBeNull()
+  })
+
+  it('Cmd+/ does not open the sheet over the palette; Cmd+K still closes the palette', async () => {
+    const dialog = await openPalette()
+    pressMod(dialog, '/')
+    expect(screen.queryByRole('dialog', { name: 'Клавіатурні скорочення' })).toBeNull()
+    pressMod(dialog, 'k')
+    await vi.waitFor(() =>
+      expect(screen.queryByRole('dialog', { name: 'Палітра команд' })).toBeNull(),
+    )
   })
 })
 
