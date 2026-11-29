@@ -169,4 +169,34 @@ describe.skipIf(!hasDatabaseUrl())('DDL: role type drop ACCOUNTANT (PR 1d)', () 
     await expect(applyFile()).rejects.toThrow(/unexpected dependent of role/)
     expect(await labels()).toContain('ACCOUNTANT')
   })
+
+  // Each refusal below must leave the very same type in place, ACCOUNTANT included.
+  async function expectRefusal(message: RegExp): Promise<void> {
+    const oid = await typeOid()
+    await expect(applyFile()).rejects.toThrow(message)
+    expect(await typeOid()).toBe(oid)
+    expect(await labels()).toEqual(['ADMIN', 'SENIOR', 'JUNIOR', 'HR', 'ACCOUNTANT', 'DROP'])
+  }
+
+  it('raises when the type carries explicit privileges (typacl not NULL)', async () => {
+    await client.query(`REVOKE USAGE ON TYPE ${SCHEMA}.role FROM PUBLIC`)
+    await expectRefusal(/role carries explicit privileges/)
+  })
+
+  it('raises when an index expression names the role type (::role)', async () => {
+    await client.query(
+      `CREATE INDEX idx_hr_templates ON ${SCHEMA}.contract_templates (target_role) WHERE target_role = 'HR'`,
+    )
+    await expectRefusal(/an index or default names ACCOUNTANT or the role type/)
+  })
+
+  it('raises when a column default names ACCOUNTANT', async () => {
+    await client.query(`ALTER TABLE ${SCHEMA}.users ALTER COLUMN role SET DEFAULT 'ACCOUNTANT'`)
+    await expectRefusal(/an index or default names ACCOUNTANT or the role type/)
+  })
+
+  it('raises on a role[] column', async () => {
+    await client.query(`ALTER TABLE ${SCHEMA}.users ADD COLUMN past_roles ${SCHEMA}.role[]`)
+    await expectRefusal(/a role\[\] column exists/)
+  })
 })
