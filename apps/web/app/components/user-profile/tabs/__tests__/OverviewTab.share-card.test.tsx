@@ -133,4 +133,20 @@ describe('OverviewTab — «Доля» card role-aware display', () => {
 
     expect(screen.queryByText('Частка')).not.toBeInTheDocument()
   })
+
+  // manager-role plan PR 2: a MANAGER has no share; the access layer sends no share field, so
+  // the KPI grid holds no «Частка» card
+  it('MANAGER profile without the share permission shows no «Частка» card', () => {
+    render(
+      <OverviewTab
+        user={makeUser({ role: 'MANAGER', dropSharePercent: null, seniorSharePercent: null })}
+        mode="view"
+        permissions={NO_SHARE_PERMS}
+        data={EMPTY_DATA}
+      />,
+      { wrapper: I18nTestProvider },
+    )
+
+    expect(screen.queryByText('Частка')).not.toBeInTheDocument()
+  })
 })

@@ -85,7 +85,7 @@ describe('OverviewTab — senior availability setter', () => {
     expect(section()).toBeInTheDocument()
   })
 
-  it.each<Role>(['SENIOR', 'HR', 'JUNIOR'])('%s → another senior: absent', (role) => {
+  it.each<Role>(['SENIOR', 'HR', 'JUNIOR', 'MANAGER'])('%s → another senior: absent', (role) => {
     viewer.role = role
     renderTab(SENIOR, 'view')
     expect(section()).toBeNull()
@@ -98,5 +98,25 @@ describe('OverviewTab — senior availability setter', () => {
     unmount()
     renderTab({ ...SENIOR, archivedAt: new Date('2026-10-01T00:00:00Z') }, 'view')
     expect(section()).toBeNull()
+  })
+})
+
+// manager-role plan PR 2: a MANAGER profile takes none of the SENIOR / DROP / JUNIOR branches —
+// no availability setter, no technical roles, no share or pending badge; the stack card stays
+describe('OverviewTab — MANAGER profile', () => {
+  const MANAGER: UserProfileDto = { ...SENIOR, role: 'MANAGER', seniorSharePercent: null }
+
+  it.each<['self' | 'view', Role]>([
+    ['self', 'MANAGER'],
+    ['view', 'ADMIN'],
+  ])('%s (viewer %s): only the shared cards render', (mode, role) => {
+    viewer.role = role
+    renderTab(MANAGER, mode)
+    expect(section()).toBeNull()
+    expect(screen.getByTestId('profile-tech-stack')).toBeInTheDocument()
+    expect(screen.queryByTestId('profile-technical-roles')).toBeNull()
+    expect(screen.queryByTestId('user-senior-share-pending-badge')).toBeNull()
+    expect(screen.queryByTestId('drop-requisites-snippet')).toBeNull()
+    expect(screen.queryByTestId('drop-requisites-missing-banner')).toBeNull()
   })
 })

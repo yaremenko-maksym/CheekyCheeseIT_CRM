@@ -169,8 +169,9 @@ describe('NotificationSettingsTab — AC2 grouping + titles', () => {
     ).toBeInTheDocument()
   })
 
-  it('hides "Ваши предложения" group for a SENIOR viewer', () => {
-    viewerRole = 'SENIOR'
+  // manager-role plan PR 2: MANAGER is outside CAN_SEE_ADMIN_GROUP_ROLES, like SENIOR
+  it.each(['SENIOR', 'MANAGER'])('hides "Ваши предложения" group for a %s viewer', (role) => {
+    viewerRole = role
     render(<NotificationSettingsTab />, { wrapper: I18nTestProvider })
     const scope = within(screen.getByTestId('notification-settings-desktop'))
     expect(scope.queryByTestId('notification-group-admin')).not.toBeInTheDocument()
