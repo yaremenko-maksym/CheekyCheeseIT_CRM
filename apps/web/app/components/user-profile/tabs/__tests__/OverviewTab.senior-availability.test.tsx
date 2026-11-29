@@ -104,7 +104,7 @@ describe('OverviewTab — senior availability setter', () => {
 // manager-role plan PR 2: a MANAGER profile takes none of the SENIOR / DROP / JUNIOR branches —
 // no availability setter, no technical roles, no share or pending badge; the stack card stays
 describe('OverviewTab — MANAGER profile', () => {
-  const MANAGER: UserProfileDto = { ...SENIOR, role: 'MANAGER', seniorSharePercent: null }
+  const MANAGER: UserProfileDto = { ...SENIOR, role: 'MANAGER', seniorSharePercent: 0 }
 
   it.each<['self' | 'view', Role]>([
     ['self', 'MANAGER'],

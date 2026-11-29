@@ -11,7 +11,7 @@
  * 12 is the EXACT boundary where `>=` and `>` first disagree.
  */
 import { render, screen } from '@testing-library/react'
-import { describe, expect, it, vi } from 'vitest'
+import { describe, expect, expectTypeOf, it, vi } from 'vitest'
 import { loadCatalog, I18nTestProvider } from '@/test/i18n'
 import { ShareSlider } from '../share-slider'
 
@@ -81,5 +81,15 @@ describe('ShareSlider — company/role percentage labels (MUT-1)', () => {
     renderSlider({ value: 50, role: 'DROP' })
     const labeled = screen.getAllByLabelText('Частка дропа у відсотках')
     expect(labeled).toHaveLength(2)
+  })
+})
+
+// manager-role plan PR 2: the slider knows only the two share roles. A MANAGER has no share, so
+// the role prop cannot name him (checked by `pnpm typecheck`, which covers test files)
+describe('ShareSlider — role prop', () => {
+  it('accepts only SENIOR or DROP', () => {
+    expectTypeOf<Parameters<typeof ShareSlider>[0]['role']>().toEqualTypeOf<
+      'SENIOR' | 'DROP' | undefined
+    >()
   })
 })

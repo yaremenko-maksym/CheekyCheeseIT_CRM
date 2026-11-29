@@ -139,7 +139,7 @@ describe('OverviewTab — «Доля» card role-aware display', () => {
   it('MANAGER profile without the share permission shows no «Частка» card', () => {
     render(
       <OverviewTab
-        user={makeUser({ role: 'MANAGER', dropSharePercent: null, seniorSharePercent: null })}
+        user={makeUser({ role: 'MANAGER', dropSharePercent: null, seniorSharePercent: 0 })}
         mode="view"
         permissions={NO_SHARE_PERMS}
         data={EMPTY_DATA}
