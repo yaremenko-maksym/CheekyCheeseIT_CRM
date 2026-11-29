@@ -44,6 +44,17 @@ Reconciled against a raw `grep` over the same roots (non-test files):
 - Rows named `(module scope)` are top-level constants (role arrays, enum and Zod definitions); `(class)` is a
   class-level `@Roles`.
 
+## PR 2 progress
+
+- A tick means the MANAGER deny (or his self grant) has test evidence. The evidence is named on the row. The class
+  shown is still the generator's proposal, unless the row says otherwise.
+- Ticked: 178 of 638. By class: ADMIN only 71, ADMIN only (default-deny) 1, ADMIN or MANAGER-in-scope 104,
+  MANAGER-specific 2.
+- Unticked: 460. These rows are justified by reading only, or not yet reviewed. They get a test or a re-class in a
+  follow-up.
+- The six `meeting-recorder.controller.ts` rows read `no-roles`, but `MeetingRecorderAdminController` carries a
+  class-level `@Roles('ADMIN')`. The generator attributed both classes in the file to one.
+
 ## Inventory
 
 #### `apps/api/src/admin/admin-summary.service.ts`
@@ -52,12 +63,12 @@ Reconciled against a raw `grep` over the same roots (non-test files):
 
 #### `apps/api/src/admin/admin.controller.ts`
 
-- [ ] `getSummary` — @Roles('ADMIN') — **ADMIN only**
+- [x] `getSummary` — @Roles('ADMIN') — **ADMIN only** — PR 2: MANAGER refused by `RolesGuard` (`manager-deny.roles-sweep.unit.spec.ts`); grant: none
 
 #### `apps/api/src/auth/auth.controller.ts`
 
-- [ ] `impersonate` — @Roles('ADMIN'); admin-cmp — **ADMIN only**
-- [ ] `me` — no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope**
+- [x] `impersonate` — @Roles('ADMIN'); admin-cmp — **ADMIN only** — PR 2: MANAGER refused by `RolesGuard` (`manager-deny.roles-sweep.unit.spec.ts`); grant: none
+- [x] `me` — no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope** — PR 2: self endpoint (task scope): his own session; grant: PR 3b
 - [ ] `stopImpersonating` — admin-cmp; no-roles (guard no-op: service must check) — **ADMIN only**
 
 #### `apps/api/src/auth/onboarding.guard.ts`
@@ -84,11 +95,11 @@ Reconciled against a raw `grep` over the same roots (non-test files):
 #### `apps/api/src/contracts/contract-templates.controller.ts`
 
 - [ ] `current` — admin-cmp; no-roles (guard no-op: service must check) — **ADMIN only**
-- [ ] `getById` — @Roles('ADMIN') — **ADMIN only**
-- [ ] `list` — @Roles('ADMIN') — **ADMIN only**
-- [ ] `previewPdf` — @Roles('ADMIN') — **ADMIN only**
-- [ ] `previewRendered` — @Roles('ADMIN', 'HR') — **ADMIN only**
-- [ ] `publish` — @Roles('ADMIN') — **ADMIN only**
+- [x] `getById` — @Roles('ADMIN') — **ADMIN only** — PR 2: MANAGER refused by `RolesGuard` (`manager-deny.roles-sweep.unit.spec.ts`); grant: none
+- [x] `list` — @Roles('ADMIN') — **ADMIN only** — PR 2: MANAGER refused by `RolesGuard` (`manager-deny.roles-sweep.unit.spec.ts`); grant: none
+- [x] `previewPdf` — @Roles('ADMIN') — **ADMIN only** — PR 2: MANAGER refused by `RolesGuard` (`manager-deny.roles-sweep.unit.spec.ts`); grant: none
+- [x] `previewRendered` — @Roles('ADMIN', 'HR') — **ADMIN only** — PR 2: MANAGER refused by `RolesGuard` (`manager-deny.roles-sweep.unit.spec.ts`); grant: none
+- [x] `publish` — @Roles('ADMIN') — **ADMIN only** — PR 2: MANAGER refused by `RolesGuard` (`manager-deny.roles-sweep.unit.spec.ts`); grant: none
 
 #### `apps/api/src/contracts/contract-templates.service.ts`
 
@@ -97,7 +108,7 @@ Reconciled against a raw `grep` over the same roots (non-test files):
 
 #### `apps/api/src/contracts/employee-contracts.controller.ts`
 
-- [ ] `(class)` — @Roles('ADMIN') on class — **ADMIN or MANAGER-in-scope**
+- [x] `(class)` — @Roles('ADMIN') on class — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER refused by `RolesGuard` (`manager-deny.roles-sweep.unit.spec.ts`); grant: PR 3b
 - [ ] `get` — @Roles((empty)); admin-cmp — **ADMIN or MANAGER-in-scope**
 - [ ] `getPdf` — @Roles((empty)); admin-cmp — **ADMIN or MANAGER-in-scope**
 
@@ -146,7 +157,7 @@ Reconciled against a raw `grep` over the same roots (non-test files):
 
 #### `apps/api/src/database/schema/enums.ts`
 
-- [ ] `(module scope)` — role-branch — **ADMIN only**
+- [x] `(module scope)` — role-branch — **ADMIN only** — PR 2: enum value added; parity with `roleSchema` (`role-enum-parity.spec.ts`); grant: none
 
 #### `apps/api/src/documents/document-scope.util.ts`
 
@@ -167,11 +178,11 @@ Reconciled against a raw `grep` over the same roots (non-test files):
 #### `apps/api/src/documents/documents.controller.ts`
 
 - [ ] `download` — no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope**
-- [ ] `hardDelete` — @Roles('ADMIN') — **ADMIN only**
+- [x] `hardDelete` — @Roles('ADMIN') — **ADMIN only** — PR 2: MANAGER refused by `RolesGuard` (`manager-deny.roles-sweep.unit.spec.ts`); grant: none
 - [ ] `list` — no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope**
 - [ ] `preview` — no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope**
-- [ ] `reconcileOrphans` — @Roles('ADMIN') — **ADMIN only**
-- [ ] `restore` — @Roles('ADMIN') — **ADMIN only**
+- [x] `reconcileOrphans` — @Roles('ADMIN') — **ADMIN only** — PR 2: MANAGER refused by `RolesGuard` (`manager-deny.roles-sweep.unit.spec.ts`); grant: none
+- [x] `restore` — @Roles('ADMIN') — **ADMIN only** — PR 2: MANAGER refused by `RolesGuard` (`manager-deny.roles-sweep.unit.spec.ts`); grant: none
 - [ ] `softDelete` — no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope**
 - [ ] `thumbnail` — no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope**
 - [ ] `upload` — no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope**
@@ -207,16 +218,16 @@ Reconciled against a raw `grep` over the same roots (non-test files):
 - [ ] `assertCanListPendingObligations` — admin-cmp — **ADMIN only**
 - [ ] `assertCanReadAdminBalance` — admin-cmp — **ADMIN only**
 - [ ] `assertCanReadSeniorBalance` — admin-cmp; role-branch — **ADMIN only**
-- [ ] `assertCanReadTotalEarned` — admin-cmp — **MANAGER-specific**
+- [x] `assertCanReadTotalEarned` — admin-cmp — **MANAGER-specific** — PR 2: MANAGER branch throws Forbidden (`balance.total-earned-salary-roles.spec.ts`, AC 4); grant: PR 6 / 7a / 7b / 9 (per plan)
 
 #### `apps/api/src/finance/company-account.controller.ts`
 
-- [ ] `createDividend` — @Roles('ADMIN') — **ADMIN only**
-- [ ] `getAccount` — @Roles('ADMIN') — **ADMIN only**
-- [ ] `getDepositStatus` — @Roles('SENIOR', 'DROP', 'ADMIN') — **ADMIN only**
-- [ ] `submitDeposit` — @Roles('SENIOR', 'DROP') — **ADMIN only**
-- [ ] `updateRequisites` — @Roles('ADMIN') — **ADMIN only**
-- [ ] `updateWallet` — @Roles('ADMIN') — **ADMIN only**
+- [x] `createDividend` — @Roles('ADMIN') — **ADMIN only** — PR 2: MANAGER refused by `RolesGuard` (`manager-deny.roles-sweep.unit.spec.ts`); grant: none
+- [x] `getAccount` — @Roles('ADMIN') — **ADMIN only** — PR 2: MANAGER refused by `RolesGuard` (`manager-deny.roles-sweep.unit.spec.ts`); grant: none
+- [x] `getDepositStatus` — @Roles('SENIOR', 'DROP', 'ADMIN') — **ADMIN only** — PR 2: MANAGER refused by `RolesGuard` (`manager-deny.roles-sweep.unit.spec.ts`); grant: none
+- [x] `submitDeposit` — @Roles('SENIOR', 'DROP') — **ADMIN only** — PR 2: MANAGER refused by `RolesGuard` (`manager-deny.roles-sweep.unit.spec.ts`); grant: none
+- [x] `updateRequisites` — @Roles('ADMIN') — **ADMIN only** — PR 2: MANAGER refused by `RolesGuard` (`manager-deny.roles-sweep.unit.spec.ts`); grant: none
+- [x] `updateWallet` — @Roles('ADMIN') — **ADMIN only** — PR 2: MANAGER refused by `RolesGuard` (`manager-deny.roles-sweep.unit.spec.ts`); grant: none
 
 #### `apps/api/src/finance/company-account.service.ts`
 
@@ -278,9 +289,9 @@ Reconciled against a raw `grep` over the same roots (non-test files):
 
 #### `apps/api/src/finance/pending-settlement.controller.ts`
 
-- [ ] `listCompany` — @Roles('ADMIN') — **ADMIN or MANAGER-in-scope**
-- [ ] `listSenior` — @Roles('ADMIN', 'SENIOR') — **ADMIN or MANAGER-in-scope**
-- [ ] `settleCompanyBySourceTransaction` — @Roles('ADMIN') — **ADMIN or MANAGER-in-scope**
+- [x] `listCompany` — @Roles('ADMIN') — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER refused by `RolesGuard` (`manager-deny.roles-sweep.unit.spec.ts`); grant: PR 3b
+- [x] `listSenior` — @Roles('ADMIN', 'SENIOR') — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER refused by `RolesGuard` (`manager-deny.roles-sweep.unit.spec.ts`); grant: PR 3b
+- [x] `settleCompanyBySourceTransaction` — @Roles('ADMIN') — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER refused by `RolesGuard` (`manager-deny.roles-sweep.unit.spec.ts`); grant: PR 3b
 
 #### `apps/api/src/finance/pending-settlement.service.ts`
 
@@ -345,43 +356,43 @@ Reconciled against a raw `grep` over the same roots (non-test files):
 
 #### `apps/api/src/finance/transactions.controller.ts`
 
-- [ ] `adminDelete` — @Roles('ADMIN') — **ADMIN only**
-- [ ] `adminEdit` — @Roles('ADMIN') — **ADMIN only**
+- [x] `adminDelete` — @Roles('ADMIN') — **ADMIN only** — PR 2: MANAGER refused by `RolesGuard` (`manager-deny.roles-sweep.unit.spec.ts`); grant: none
+- [x] `adminEdit` — @Roles('ADMIN') — **ADMIN only** — PR 2: MANAGER refused by `RolesGuard` (`manager-deny.roles-sweep.unit.spec.ts`); grant: none
 - [ ] `attachReceipt` — no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope**
-- [ ] `backfillSalaryMonth` — @Roles('ADMIN') — **ADMIN only**
-- [ ] `confirmPayout` — @Roles('ADMIN') — **ADMIN or MANAGER-in-scope**
-- [ ] `create` — @Roles('SENIOR', 'DROP') — **ADMIN or MANAGER-in-scope**
-- [ ] `createAdminIncome` — @Roles('ADMIN') — **ADMIN or MANAGER-in-scope**
-- [ ] `createAdminTransfer` — @Roles('ADMIN') — **ADMIN or MANAGER-in-scope**
-- [ ] `createDropIncome` — @Roles('DROP') — **ADMIN or MANAGER-in-scope**
-- [ ] `createExpense` — @Roles('ADMIN') — **ADMIN or MANAGER-in-scope**
-- [ ] `createSalary` — @Roles('ADMIN') — **ADMIN or MANAGER-in-scope**
-- [ ] `createSeniorIncome` — @Roles('SENIOR') — **ADMIN or MANAGER-in-scope**
-- [ ] `declareUsdtProjectIncome` — @Roles('ADMIN') — **ADMIN or MANAGER-in-scope**
+- [x] `backfillSalaryMonth` — @Roles('ADMIN') — **ADMIN only** — PR 2: MANAGER refused by `RolesGuard` (`manager-deny.roles-sweep.unit.spec.ts`); grant: none
+- [x] `confirmPayout` — @Roles('ADMIN') — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER refused by `RolesGuard` (`manager-deny.roles-sweep.unit.spec.ts`); grant: PR 3b
+- [x] `create` — @Roles('SENIOR', 'DROP') — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER refused by `RolesGuard` (`manager-deny.roles-sweep.unit.spec.ts`); grant: PR 3b
+- [x] `createAdminIncome` — @Roles('ADMIN') — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER refused by `RolesGuard` (`manager-deny.roles-sweep.unit.spec.ts`); grant: PR 3b
+- [x] `createAdminTransfer` — @Roles('ADMIN') — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER refused by `RolesGuard` (`manager-deny.roles-sweep.unit.spec.ts`); grant: PR 3b
+- [x] `createDropIncome` — @Roles('DROP') — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER refused by `RolesGuard` (`manager-deny.roles-sweep.unit.spec.ts`); grant: PR 3b
+- [x] `createExpense` — @Roles('ADMIN') — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER refused by `RolesGuard` (`manager-deny.roles-sweep.unit.spec.ts`); grant: PR 3b
+- [x] `createSalary` — @Roles('ADMIN') — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER refused by `RolesGuard` (`manager-deny.roles-sweep.unit.spec.ts`); grant: PR 3b
+- [x] `createSeniorIncome` — @Roles('SENIOR') — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER refused by `RolesGuard` (`manager-deny.roles-sweep.unit.spec.ts`); grant: PR 3b
+- [x] `declareUsdtProjectIncome` — @Roles('ADMIN') — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER refused by `RolesGuard` (`manager-deny.roles-sweep.unit.spec.ts`); grant: PR 3b
 - [ ] `findAll` — no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope**
 - [ ] `findOne` — @Roles('ADMIN', 'SENIOR', 'DROP'); no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope**
 - [ ] `get` — no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope**
-- [ ] `getAuditLog` — @Roles('ADMIN') — **ADMIN only**
+- [x] `getAuditLog` — @Roles('ADMIN') — **ADMIN only** — PR 2: MANAGER refused by `RolesGuard` (`manager-deny.roles-sweep.unit.spec.ts`); grant: none
 - [ ] `getDropSelfIncomes` — no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope**
 - [ ] `getDropSelfPayments` — no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope**
 - [ ] `getDropSelfSummary` — no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope**
-- [ ] `getEditCascadePreview` — @Roles('ADMIN') — **ADMIN only**
+- [x] `getEditCascadePreview` — @Roles('ADMIN') — **ADMIN only** — PR 2: MANAGER refused by `RolesGuard` (`manager-deny.roles-sweep.unit.spec.ts`); grant: none
 - [ ] `getExchangeRate` — no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope**
-- [ ] `getIncomeCompliance` — @Roles('ADMIN') — **ADMIN only**
-- [ ] `getSalaryMonthGap` — @Roles('ADMIN') — **ADMIN only**
-- [ ] `getSalaryParts` — @Roles('ADMIN') — **ADMIN only**
-- [ ] `getSeniorSummary` — @Roles('SENIOR', 'ADMIN') — **ADMIN only**
-- [ ] `getSummary` — @Roles('ADMIN') — **MANAGER-specific**
-- [ ] `inspectOnChainHash` — @Roles('ADMIN') — **ADMIN only**
-- [ ] `manualConfirm` — @Roles('ADMIN') — **ADMIN only**
-- [ ] `pay` — @Roles('SENIOR', 'DROP') — **ADMIN or MANAGER-in-scope**
-- [ ] `paySalary` — @Roles('ADMIN') — **ADMIN or MANAGER-in-scope**
-- [ ] `releaseOnChainHash` — @Roles('ADMIN') — **ADMIN only**
-- [ ] `restore` — @Roles('ADMIN') — **ADMIN only**
-- [ ] `updateDropIncome` — @Roles('DROP') — **ADMIN or MANAGER-in-scope**
+- [x] `getIncomeCompliance` — @Roles('ADMIN') — **ADMIN only** — PR 2: MANAGER refused by `RolesGuard` (`manager-deny.roles-sweep.unit.spec.ts`); grant: none
+- [x] `getSalaryMonthGap` — @Roles('ADMIN') — **ADMIN only** — PR 2: MANAGER refused by `RolesGuard` (`manager-deny.roles-sweep.unit.spec.ts`); grant: none
+- [x] `getSalaryParts` — @Roles('ADMIN') — **ADMIN only** — PR 2: MANAGER refused by `RolesGuard` (`manager-deny.roles-sweep.unit.spec.ts`); grant: none
+- [x] `getSeniorSummary` — @Roles('SENIOR', 'ADMIN') — **ADMIN only** — PR 2: MANAGER refused by `RolesGuard` (`manager-deny.roles-sweep.unit.spec.ts`); grant: none
+- [x] `getSummary` — @Roles('ADMIN') — **MANAGER-specific** — PR 2: MANAGER refused by `RolesGuard` (`manager-deny.roles-sweep.unit.spec.ts`); grant: PR 6 / 7a / 7b / 9 (per plan)
+- [x] `inspectOnChainHash` — @Roles('ADMIN') — **ADMIN only** — PR 2: MANAGER refused by `RolesGuard` (`manager-deny.roles-sweep.unit.spec.ts`); grant: none
+- [x] `manualConfirm` — @Roles('ADMIN') — **ADMIN only** — PR 2: MANAGER refused by `RolesGuard` (`manager-deny.roles-sweep.unit.spec.ts`); grant: none
+- [x] `pay` — @Roles('SENIOR', 'DROP') — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER refused by `RolesGuard` (`manager-deny.roles-sweep.unit.spec.ts`); grant: PR 3b
+- [x] `paySalary` — @Roles('ADMIN') — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER refused by `RolesGuard` (`manager-deny.roles-sweep.unit.spec.ts`); grant: PR 3b
+- [x] `releaseOnChainHash` — @Roles('ADMIN') — **ADMIN only** — PR 2: MANAGER refused by `RolesGuard` (`manager-deny.roles-sweep.unit.spec.ts`); grant: none
+- [x] `restore` — @Roles('ADMIN') — **ADMIN only** — PR 2: MANAGER refused by `RolesGuard` (`manager-deny.roles-sweep.unit.spec.ts`); grant: none
+- [x] `updateDropIncome` — @Roles('DROP') — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER refused by `RolesGuard` (`manager-deny.roles-sweep.unit.spec.ts`); grant: PR 3b
 - [ ] `updateSeniorIncome` — no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope**
 - [ ] `upsert` — no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope**
-- [ ] `validate` — @Roles('ADMIN') — **ADMIN only**
+- [x] `validate` — @Roles('ADMIN') — **ADMIN only** — PR 2: MANAGER refused by `RolesGuard` (`manager-deny.roles-sweep.unit.spec.ts`); grant: none
 
 #### `apps/api/src/finance/transactions.service.ts`
 
@@ -390,31 +401,31 @@ Reconciled against a raw `grep` over the same roots (non-test files):
 
 #### `apps/api/src/integrations/meeting-recorder/interview-recordings.controller.ts`
 
-- [ ] `detail` — @Roles('ADMIN', 'SENIOR', 'HR') — **ADMIN only**
-- [ ] `link` — @Roles('ADMIN') — **ADMIN only**
-- [ ] `list` — @Roles('ADMIN', 'SENIOR', 'HR') — **ADMIN only**
-- [ ] `listUnmatched` — @Roles('ADMIN') — **ADMIN only**
-- [ ] `mediaList` — @Roles('ADMIN', 'SENIOR', 'HR') — **ADMIN only**
-- [ ] `mediaPlayback` — @Roles('ADMIN', 'SENIOR', 'HR') — **ADMIN only**
-- [ ] `purgeRecording` — @Roles('ADMIN') — **ADMIN only**
+- [x] `detail` — @Roles('ADMIN', 'SENIOR', 'HR') — **ADMIN only** — PR 2: MANAGER refused by `RolesGuard` (`manager-deny.roles-sweep.unit.spec.ts`); grant: none
+- [x] `link` — @Roles('ADMIN') — **ADMIN only** — PR 2: MANAGER refused by `RolesGuard` (`manager-deny.roles-sweep.unit.spec.ts`); grant: none
+- [x] `list` — @Roles('ADMIN', 'SENIOR', 'HR') — **ADMIN only** — PR 2: MANAGER refused by `RolesGuard` (`manager-deny.roles-sweep.unit.spec.ts`); grant: none
+- [x] `listUnmatched` — @Roles('ADMIN') — **ADMIN only** — PR 2: MANAGER refused by `RolesGuard` (`manager-deny.roles-sweep.unit.spec.ts`); grant: none
+- [x] `mediaList` — @Roles('ADMIN', 'SENIOR', 'HR') — **ADMIN only** — PR 2: MANAGER refused by `RolesGuard` (`manager-deny.roles-sweep.unit.spec.ts`); grant: none
+- [x] `mediaPlayback` — @Roles('ADMIN', 'SENIOR', 'HR') — **ADMIN only** — PR 2: MANAGER refused by `RolesGuard` (`manager-deny.roles-sweep.unit.spec.ts`); grant: none
+- [x] `purgeRecording` — @Roles('ADMIN') — **ADMIN only** — PR 2: MANAGER refused by `RolesGuard` (`manager-deny.roles-sweep.unit.spec.ts`); grant: none
 
 #### `apps/api/src/integrations/meeting-recorder/media/recording-media.controller.ts`
 
-- [ ] `complete` — no-roles (guard no-op: service must check) — **ADMIN only**
-- [ ] `create` — no-roles (guard no-op: service must check) — **ADMIN only**
-- [ ] `part` — no-roles (guard no-op: service must check) — **ADMIN only**
-- [ ] `playback` — no-roles (guard no-op: service must check) — **ADMIN only**
-- [ ] `status` — no-roles (guard no-op: service must check) — **ADMIN only**
+- [x] `complete` — no-roles (guard no-op: service must check) — **ADMIN only** — PR 2: no session: bearer token of an ADMIN-created connection; grant: none
+- [x] `create` — no-roles (guard no-op: service must check) — **ADMIN only** — PR 2: no session: bearer token of an ADMIN-created connection; grant: none
+- [x] `part` — no-roles (guard no-op: service must check) — **ADMIN only** — PR 2: no session: bearer token of an ADMIN-created connection; grant: none
+- [x] `playback` — no-roles (guard no-op: service must check) — **ADMIN only** — PR 2: no session: bearer token of an ADMIN-created connection; grant: none
+- [x] `status` — no-roles (guard no-op: service must check) — **ADMIN only** — PR 2: no session: bearer token of an ADMIN-created connection; grant: none
 
 #### `apps/api/src/integrations/meeting-recorder/meeting-recorder.controller.ts`
 
-- [ ] `constructor` — @Roles('ADMIN') — **ADMIN only**
-- [ ] `createConnection` — no-roles (guard no-op: service must check) — **ADMIN only**
-- [ ] `listConnections` — no-roles (guard no-op: service must check) — **ADMIN only**
-- [ ] `replaceMediaToken` — no-roles (guard no-op: service must check) — **ADMIN only**
-- [ ] `resetPairing` — no-roles (guard no-op: service must check) — **ADMIN only**
-- [ ] `setSecret` — no-roles (guard no-op: service must check) — **ADMIN only**
-- [ ] `updateConnection` — no-roles (guard no-op: service must check) — **ADMIN only**
+- [x] `constructor` — @Roles('ADMIN') — **ADMIN only** — PR 2: MANAGER refused by `RolesGuard` (`manager-deny.roles-sweep.unit.spec.ts`); grant: none
+- [x] `createConnection` — no-roles (guard no-op: service must check) — **ADMIN only** — PR 2: MANAGER refused by the class-level `@Roles('ADMIN')` of `MeetingRecorderAdminController`; the generator read it as no-roles (`manager-deny.roles-sweep.unit.spec.ts`); grant: none
+- [x] `listConnections` — no-roles (guard no-op: service must check) — **ADMIN only** — PR 2: MANAGER refused by the class-level `@Roles('ADMIN')` of `MeetingRecorderAdminController`; the generator read it as no-roles (`manager-deny.roles-sweep.unit.spec.ts`); grant: none
+- [x] `replaceMediaToken` — no-roles (guard no-op: service must check) — **ADMIN only** — PR 2: MANAGER refused by the class-level `@Roles('ADMIN')` of `MeetingRecorderAdminController`; the generator read it as no-roles (`manager-deny.roles-sweep.unit.spec.ts`); grant: none
+- [x] `resetPairing` — no-roles (guard no-op: service must check) — **ADMIN only** — PR 2: MANAGER refused by the class-level `@Roles('ADMIN')` of `MeetingRecorderAdminController`; the generator read it as no-roles (`manager-deny.roles-sweep.unit.spec.ts`); grant: none
+- [x] `setSecret` — no-roles (guard no-op: service must check) — **ADMIN only** — PR 2: MANAGER refused by the class-level `@Roles('ADMIN')` of `MeetingRecorderAdminController`; the generator read it as no-roles (`manager-deny.roles-sweep.unit.spec.ts`); grant: none
+- [x] `updateConnection` — no-roles (guard no-op: service must check) — **ADMIN only** — PR 2: MANAGER refused by the class-level `@Roles('ADMIN')` of `MeetingRecorderAdminController`; the generator read it as no-roles (`manager-deny.roles-sweep.unit.spec.ts`); grant: none
 
 #### `apps/api/src/integrations/meeting-recorder/meeting-recorder.service.ts`
 
@@ -428,13 +439,13 @@ Reconciled against a raw `grep` over the same roots (non-test files):
 #### `apps/api/src/interviews/interviews.controller.ts`
 
 - [ ] `assertNotDrop` — role-branch — **ADMIN or MANAGER-in-scope**
-- [ ] `boardSeniors` — @Roles('ADMIN', 'SENIOR', 'HR') — **ADMIN or MANAGER-in-scope**
-- [ ] `create` — @Roles('ADMIN', 'SENIOR', 'HR') — **ADMIN or MANAGER-in-scope**
-- [ ] `findBySenior` — @Roles('ADMIN', 'SENIOR', 'HR') — **ADMIN or MANAGER-in-scope**
-- [ ] `hrSummary` — @Roles('ADMIN', 'HR') — **ADMIN or MANAGER-in-scope**
-- [ ] `move` — @Roles('ADMIN', 'SENIOR', 'HR') — **ADMIN or MANAGER-in-scope**
-- [ ] `remove` — @Roles('ADMIN', 'HR') — **ADMIN or MANAGER-in-scope**
-- [ ] `update` — @Roles('ADMIN', 'SENIOR', 'HR') — **ADMIN or MANAGER-in-scope**
+- [x] `boardSeniors` — @Roles('ADMIN', 'SENIOR', 'HR') — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER refused by `RolesGuard` (`manager-deny.roles-sweep.unit.spec.ts`); grant: PR 3b
+- [x] `create` — @Roles('ADMIN', 'SENIOR', 'HR') — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER refused by `RolesGuard` (`manager-deny.roles-sweep.unit.spec.ts`); grant: PR 3b
+- [x] `findBySenior` — @Roles('ADMIN', 'SENIOR', 'HR') — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER refused by `RolesGuard` (`manager-deny.roles-sweep.unit.spec.ts`); grant: PR 3b
+- [x] `hrSummary` — @Roles('ADMIN', 'HR') — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER refused by `RolesGuard` (`manager-deny.roles-sweep.unit.spec.ts`); grant: PR 3b
+- [x] `move` — @Roles('ADMIN', 'SENIOR', 'HR') — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER refused by `RolesGuard` (`manager-deny.roles-sweep.unit.spec.ts`); grant: PR 3b
+- [x] `remove` — @Roles('ADMIN', 'HR') — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER refused by `RolesGuard` (`manager-deny.roles-sweep.unit.spec.ts`); grant: PR 3b
+- [x] `update` — @Roles('ADMIN', 'SENIOR', 'HR') — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER refused by `RolesGuard` (`manager-deny.roles-sweep.unit.spec.ts`); grant: PR 3b
 
 #### `apps/api/src/interviews/interviews.service.ts`
 
@@ -471,12 +482,12 @@ Reconciled against a raw `grep` over the same roots (non-test files):
 
 #### `apps/api/src/job-sourcing/admin/job-source-admin.controller.ts`
 
-- [ ] `addNote` — @Roles('ADMIN') — **ADMIN only**
-- [ ] `listExcluded` — @Roles('ADMIN') — **ADMIN only**
-- [ ] `listSourceHealth` — @Roles('ADMIN') — **ADMIN only**
-- [ ] `resetFailures` — @Roles('ADMIN') — **ADMIN only**
-- [ ] `setEnabled` — @Roles('ADMIN') — **ADMIN only**
-- [ ] `sourceDetail` — @Roles('ADMIN') — **ADMIN only**
+- [x] `addNote` — @Roles('ADMIN') — **ADMIN only** — PR 2: MANAGER refused by `RolesGuard` (`manager-deny.roles-sweep.unit.spec.ts`); grant: none
+- [x] `listExcluded` — @Roles('ADMIN') — **ADMIN only** — PR 2: MANAGER refused by `RolesGuard` (`manager-deny.roles-sweep.unit.spec.ts`); grant: none
+- [x] `listSourceHealth` — @Roles('ADMIN') — **ADMIN only** — PR 2: MANAGER refused by `RolesGuard` (`manager-deny.roles-sweep.unit.spec.ts`); grant: none
+- [x] `resetFailures` — @Roles('ADMIN') — **ADMIN only** — PR 2: MANAGER refused by `RolesGuard` (`manager-deny.roles-sweep.unit.spec.ts`); grant: none
+- [x] `setEnabled` — @Roles('ADMIN') — **ADMIN only** — PR 2: MANAGER refused by `RolesGuard` (`manager-deny.roles-sweep.unit.spec.ts`); grant: none
+- [x] `sourceDetail` — @Roles('ADMIN') — **ADMIN only** — PR 2: MANAGER refused by `RolesGuard` (`manager-deny.roles-sweep.unit.spec.ts`); grant: none
 
 #### `apps/api/src/job-sourcing/admin/job-source-admin.service.ts`
 
@@ -496,14 +507,14 @@ Reconciled against a raw `grep` over the same roots (non-test files):
 
 #### `apps/api/src/job-sourcing/job-sourcing.controller.ts`
 
-- [ ] `collect` — @Roles('ADMIN') — **ADMIN only**
-- [ ] `createExclusion` — @Roles('ADMIN', 'HR') — **ADMIN or MANAGER-in-scope**
-- [ ] `deleteExclusion` — @Roles('ADMIN', 'HR') — **ADMIN or MANAGER-in-scope**
-- [ ] `listExclusions` — @Roles('ADMIN', 'HR') — **ADMIN or MANAGER-in-scope**
-- [ ] `listSources` — @Roles('ADMIN') — **ADMIN only**
-- [ ] `listSuggestions` — @Roles('ADMIN', 'HR') — **ADMIN or MANAGER-in-scope**
-- [ ] `openOpportunity` — @Roles('ADMIN', 'HR') — **ADMIN or MANAGER-in-scope**
-- [ ] `updateStatus` — @Roles('ADMIN', 'HR') — **ADMIN or MANAGER-in-scope**
+- [x] `collect` — @Roles('ADMIN') — **ADMIN only** — PR 2: MANAGER refused by `RolesGuard` (`manager-deny.roles-sweep.unit.spec.ts`); grant: none
+- [x] `createExclusion` — @Roles('ADMIN', 'HR') — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER refused by `RolesGuard` (`manager-deny.roles-sweep.unit.spec.ts`); grant: PR 3b
+- [x] `deleteExclusion` — @Roles('ADMIN', 'HR') — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER refused by `RolesGuard` (`manager-deny.roles-sweep.unit.spec.ts`); grant: PR 3b
+- [x] `listExclusions` — @Roles('ADMIN', 'HR') — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER refused by `RolesGuard` (`manager-deny.roles-sweep.unit.spec.ts`); grant: PR 3b
+- [x] `listSources` — @Roles('ADMIN') — **ADMIN only** — PR 2: MANAGER refused by `RolesGuard` (`manager-deny.roles-sweep.unit.spec.ts`); grant: none
+- [x] `listSuggestions` — @Roles('ADMIN', 'HR') — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER refused by `RolesGuard` (`manager-deny.roles-sweep.unit.spec.ts`); grant: PR 3b
+- [x] `openOpportunity` — @Roles('ADMIN', 'HR') — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER refused by `RolesGuard` (`manager-deny.roles-sweep.unit.spec.ts`); grant: PR 3b
+- [x] `updateStatus` — @Roles('ADMIN', 'HR') — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER refused by `RolesGuard` (`manager-deny.roles-sweep.unit.spec.ts`); grant: PR 3b
 
 #### `apps/api/src/job-sourcing/job-sourcing.service.ts`
 
@@ -516,25 +527,25 @@ Reconciled against a raw `grep` over the same roots (non-test files):
 
 #### `apps/api/src/job-sourcing/queue/job-queue.controller.ts`
 
-- [ ] `cancel` — @Roles('ADMIN', 'HR') — **ADMIN or MANAGER-in-scope**
-- [ ] `card` — @Roles('ADMIN', 'HR') — **ADMIN or MANAGER-in-scope**
-- [ ] `createManualCard` — @Roles('ADMIN', 'HR') — **ADMIN or MANAGER-in-scope**
-- [ ] `dismiss` — @Roles('ADMIN', 'HR') — **ADMIN or MANAGER-in-scope**
-- [ ] `grantTeamTriage` — @Roles('ADMIN') — **ADMIN only**
-- [ ] `list` — @Roles('ADMIN', 'HR') — **ADMIN or MANAGER-in-scope**
-- [ ] `opened` — @Roles('ADMIN', 'HR') — **ADMIN or MANAGER-in-scope**
-- [ ] `parseManual` — @Roles('ADMIN', 'HR') — **ADMIN or MANAGER-in-scope**
-- [ ] `pickManual` — @Roles('ADMIN', 'HR') — **ADMIN or MANAGER-in-scope**
-- [ ] `recompute` — @Roles('ADMIN') — **ADMIN or MANAGER-in-scope**
-- [ ] `revokeTeamTriage` — @Roles('ADMIN') — **ADMIN or MANAGER-in-scope**
-- [ ] `seniorOptions` — @Roles('ADMIN', 'HR') — **ADMIN or MANAGER-in-scope**
-- [ ] `seniors` — @Roles('ADMIN', 'HR') — **ADMIN or MANAGER-in-scope**
-- [ ] `sources` — @Roles('ADMIN', 'HR') — **ADMIN or MANAGER-in-scope**
-- [ ] `submit` — @Roles('ADMIN', 'HR') — **ADMIN or MANAGER-in-scope**
-- [ ] `subscribeTeamTriage` — @Roles('ADMIN') — **ADMIN or MANAGER-in-scope**
-- [ ] `suppress` — @Roles('ADMIN') — **ADMIN or MANAGER-in-scope**
-- [ ] `undo` — @Roles('ADMIN', 'HR') — **ADMIN or MANAGER-in-scope**
-- [ ] `unsubscribeTeamTriage` — @Roles('ADMIN') — **ADMIN or MANAGER-in-scope**
+- [x] `cancel` — @Roles('ADMIN', 'HR') — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER refused by `RolesGuard` (`manager-deny.roles-sweep.unit.spec.ts`); grant: PR 3b
+- [x] `card` — @Roles('ADMIN', 'HR') — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER refused by `RolesGuard` (`manager-deny.roles-sweep.unit.spec.ts`); grant: PR 3b
+- [x] `createManualCard` — @Roles('ADMIN', 'HR') — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER refused by `RolesGuard` (`manager-deny.roles-sweep.unit.spec.ts`); grant: PR 3b
+- [x] `dismiss` — @Roles('ADMIN', 'HR') — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER refused by `RolesGuard` (`manager-deny.roles-sweep.unit.spec.ts`); grant: PR 3b
+- [x] `grantTeamTriage` — @Roles('ADMIN') — **ADMIN only** — PR 2: MANAGER refused by `RolesGuard` (`manager-deny.roles-sweep.unit.spec.ts`); grant: none
+- [x] `list` — @Roles('ADMIN', 'HR') — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER refused by `RolesGuard` (`manager-deny.roles-sweep.unit.spec.ts`); grant: PR 3b
+- [x] `opened` — @Roles('ADMIN', 'HR') — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER refused by `RolesGuard` (`manager-deny.roles-sweep.unit.spec.ts`); grant: PR 3b
+- [x] `parseManual` — @Roles('ADMIN', 'HR') — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER refused by `RolesGuard` (`manager-deny.roles-sweep.unit.spec.ts`); grant: PR 3b
+- [x] `pickManual` — @Roles('ADMIN', 'HR') — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER refused by `RolesGuard` (`manager-deny.roles-sweep.unit.spec.ts`); grant: PR 3b
+- [x] `recompute` — @Roles('ADMIN') — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER refused by `RolesGuard` (`manager-deny.roles-sweep.unit.spec.ts`); grant: PR 3b
+- [x] `revokeTeamTriage` — @Roles('ADMIN') — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER refused by `RolesGuard` (`manager-deny.roles-sweep.unit.spec.ts`); grant: PR 3b
+- [x] `seniorOptions` — @Roles('ADMIN', 'HR') — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER refused by `RolesGuard` (`manager-deny.roles-sweep.unit.spec.ts`); grant: PR 3b
+- [x] `seniors` — @Roles('ADMIN', 'HR') — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER refused by `RolesGuard` (`manager-deny.roles-sweep.unit.spec.ts`); grant: PR 3b
+- [x] `sources` — @Roles('ADMIN', 'HR') — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER refused by `RolesGuard` (`manager-deny.roles-sweep.unit.spec.ts`); grant: PR 3b
+- [x] `submit` — @Roles('ADMIN', 'HR') — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER refused by `RolesGuard` (`manager-deny.roles-sweep.unit.spec.ts`); grant: PR 3b
+- [x] `subscribeTeamTriage` — @Roles('ADMIN') — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER refused by `RolesGuard` (`manager-deny.roles-sweep.unit.spec.ts`); grant: PR 3b
+- [x] `suppress` — @Roles('ADMIN') — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER refused by `RolesGuard` (`manager-deny.roles-sweep.unit.spec.ts`); grant: PR 3b
+- [x] `undo` — @Roles('ADMIN', 'HR') — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER refused by `RolesGuard` (`manager-deny.roles-sweep.unit.spec.ts`); grant: PR 3b
+- [x] `unsubscribeTeamTriage` — @Roles('ADMIN') — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER refused by `RolesGuard` (`manager-deny.roles-sweep.unit.spec.ts`); grant: PR 3b
 
 #### `apps/api/src/job-sourcing/queue/job-queue.service.ts`
 
@@ -587,16 +598,16 @@ Reconciled against a raw `grep` over the same roots (non-test files):
 
 #### `apps/api/src/notifications/notifications.controller.ts`
 
-- [ ] `delete` — no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope**
-- [ ] `getPreferences` — no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope**
-- [ ] `list` — no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope**
-- [ ] `markAllRead` — no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope**
-- [ ] `markRead` — no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope**
-- [ ] `updatePreferences` — no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope**
+- [x] `delete` — no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope** — PR 2: self endpoint (task scope): his own notifications only; grant: PR 3b
+- [x] `getPreferences` — no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope** — PR 2: self endpoint (task scope): his own notifications only; grant: PR 3b
+- [x] `list` — no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope** — PR 2: self endpoint (task scope): his own notifications only; grant: PR 3b
+- [x] `markAllRead` — no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope** — PR 2: self endpoint (task scope): his own notifications only; grant: PR 3b
+- [x] `markRead` — no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope** — PR 2: self endpoint (task scope): his own notifications only; grant: PR 3b
+- [x] `updatePreferences` — no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope** — PR 2: self endpoint (task scope): his own notifications only; grant: PR 3b
 
 #### `apps/api/src/onboarding/onboarding.controller.ts`
 
-- [ ] `status` — no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope**
+- [x] `status` — no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope** — PR 2: self endpoint (task scope): his own status; grant: PR 3b
 
 #### `apps/api/src/onboarding/onboarding.service.ts`
 
@@ -604,7 +615,7 @@ Reconciled against a raw `grep` over the same roots (non-test files):
 
 #### `apps/api/src/pending/pending.controller.ts`
 
-- [ ] `getPending` — no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope**
+- [x] `getPending` — no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope** — PR 2: self endpoint (task scope): his own status; grant: PR 3b
 
 #### `apps/api/src/pending/pending.service.ts`
 
@@ -678,9 +689,9 @@ Reconciled against a raw `grep` over the same roots (non-test files):
 - [ ] `addMember` — no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope**
 - [ ] `approveDraft` — no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope**
 - [ ] `approveSeniorShareChange` — no-roles (guard no-op: service must check) — **ADMIN only**
-- [ ] `archive` — @Roles('ADMIN') — **ADMIN or MANAGER-in-scope**
-- [ ] `archiveImpact` — @Roles('ADMIN') — **ADMIN or MANAGER-in-scope**
-- [ ] `auditLog` — @Roles('ADMIN'); admin-cmp — **ADMIN only**
+- [x] `archive` — @Roles('ADMIN') — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER refused by `RolesGuard` (`manager-deny.roles-sweep.unit.spec.ts`); grant: PR 3
+- [x] `archiveImpact` — @Roles('ADMIN') — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER refused by `RolesGuard` (`manager-deny.roles-sweep.unit.spec.ts`); grant: PR 3
+- [x] `auditLog` — @Roles('ADMIN'); admin-cmp — **ADMIN only** — PR 2: MANAGER refused by `RolesGuard` (`manager-deny.roles-sweep.unit.spec.ts`); grant: none
 - [ ] `cancelSeniorShareChange` — no-roles (guard no-op: service must check) — **ADMIN only**
 - [ ] `create` — no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope**
 - [ ] `findAll` — no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope**
@@ -690,7 +701,7 @@ Reconciled against a raw `grep` over the same roots (non-test files):
 - [ ] `rejectDraft` — no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope**
 - [ ] `rejectSeniorShareChange` — no-roles (guard no-op: service must check) — **ADMIN only**
 - [ ] `removeMember` — no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope**
-- [ ] `unarchive` — @Roles('ADMIN') — **ADMIN or MANAGER-in-scope**
+- [x] `unarchive` — @Roles('ADMIN') — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER refused by `RolesGuard` (`manager-deny.roles-sweep.unit.spec.ts`); grant: PR 3
 - [ ] `update` — no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope**
 
 #### `apps/api/src/projects/projects.service.ts`
@@ -730,15 +741,15 @@ Reconciled against a raw `grep` over the same roots (non-test files):
 
 #### `apps/api/src/tailored-resumes/tailored-resumes.controller.ts`
 
-- [ ] `detail` — @Roles('ADMIN', 'HR') — **ADMIN or MANAGER-in-scope**
-- [ ] `edit` — @Roles('ADMIN', 'HR') — **ADMIN or MANAGER-in-scope**
-- [ ] `generate` — @Roles('ADMIN', 'HR') — **ADMIN or MANAGER-in-scope**
-- [ ] `list` — @Roles('ADMIN', 'HR') — **ADMIN or MANAGER-in-scope**
-- [ ] `pdf` — @Roles('ADMIN', 'HR') — **ADMIN or MANAGER-in-scope**
+- [x] `detail` — @Roles('ADMIN', 'HR') — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER refused by `RolesGuard` (`manager-deny.roles-sweep.unit.spec.ts`); grant: PR 3b
+- [x] `edit` — @Roles('ADMIN', 'HR') — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER refused by `RolesGuard` (`manager-deny.roles-sweep.unit.spec.ts`); grant: PR 3b
+- [x] `generate` — @Roles('ADMIN', 'HR') — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER refused by `RolesGuard` (`manager-deny.roles-sweep.unit.spec.ts`); grant: PR 3b
+- [x] `list` — @Roles('ADMIN', 'HR') — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER refused by `RolesGuard` (`manager-deny.roles-sweep.unit.spec.ts`); grant: PR 3b
+- [x] `pdf` — @Roles('ADMIN', 'HR') — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER refused by `RolesGuard` (`manager-deny.roles-sweep.unit.spec.ts`); grant: PR 3b
 
 #### `apps/api/src/teams/team-access.util.ts`
 
-- [ ] `allProjects` — admin-cmp; role-branch — **ADMIN or MANAGER-in-scope**
+- [x] `allProjects` — admin-cmp; role-branch — **ADMIN or MANAGER-in-scope** — PR 2: explicit MANAGER throw before the membership return (`teams.drop.spec.ts`); grant: PR 3
 - [ ] `isHrOfTeam` — role-branch — **ADMIN or MANAGER-in-scope**
 
 #### `apps/api/src/teams/team-archive.util.ts`
@@ -765,28 +776,28 @@ Reconciled against a raw `grep` over the same roots (non-test files):
 #### `apps/api/src/teams/teams.controller.ts`
 
 - [ ] `addMember` — no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope**
-- [ ] `archive` — @Roles('ADMIN') — **ADMIN or MANAGER-in-scope**
-- [ ] `archiveImpact` — @Roles('ADMIN') — **ADMIN or MANAGER-in-scope**
-- [ ] `auditLog` — @Roles('ADMIN'); admin-cmp — **ADMIN only**
+- [x] `archive` — @Roles('ADMIN') — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER refused by `RolesGuard` (`manager-deny.roles-sweep.unit.spec.ts`); grant: PR 3
+- [x] `archiveImpact` — @Roles('ADMIN') — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER refused by `RolesGuard` (`manager-deny.roles-sweep.unit.spec.ts`); grant: PR 3
+- [x] `auditLog` — @Roles('ADMIN'); admin-cmp — **ADMIN only** — PR 2: MANAGER refused by `RolesGuard` (`manager-deny.roles-sweep.unit.spec.ts`); grant: none
 - [ ] `create` — no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope**
-- [ ] `findAll` — no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope**
-- [ ] `findOne` — no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope**
+- [x] `findAll` — no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope** — PR 2: empty list over real HTTP, MANAGER seeded as an active member (`teams.manager-deny.rbac.integration.spec.ts`); grant: PR 3
+- [x] `findOne` — no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope** — PR 2: 403 over real HTTP, MANAGER seeded as an active member (`teams.manager-deny.rbac.integration.spec.ts`); grant: PR 3
 - [ ] `removeMember` — no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope**
 - [ ] `rotateSenior` — no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope**
-- [ ] `unarchive` — @Roles('ADMIN') — **ADMIN or MANAGER-in-scope**
+- [x] `unarchive` — @Roles('ADMIN') — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER refused by `RolesGuard` (`manager-deny.roles-sweep.unit.spec.ts`); grant: PR 3
 - [ ] `update` — no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope**
 
 #### `apps/api/src/teams/teams.service.ts`
 
 - [ ] `and` — db-role — **ADMIN or MANAGER-in-scope**
 - [ ] `create` — admin-cmp — **ADMIN or MANAGER-in-scope**
-- [ ] `currentUser` — admin-cmp; role-branch — **ADMIN or MANAGER-in-scope**
-- [ ] `findAll` — admin-cmp; role-branch — **ADMIN or MANAGER-in-scope**
+- [x] `currentUser` — admin-cmp; role-branch — **ADMIN or MANAGER-in-scope** — PR 2: explicit MANAGER deny via `assertAccess` (`teams.drop.spec.ts`); grant: PR 3
+- [x] `findAll` — admin-cmp; role-branch — **ADMIN or MANAGER-in-scope** — PR 2: explicit MANAGER branch `filtered = []` (`teams.drop.spec.ts`, MANAGER seeded as member); grant: PR 3
 
 #### `apps/api/src/telemetry/telemetry.controller.ts`
 
-- [ ] `reportError` — no-roles (guard no-op: service must check) — **ADMIN only**
-- [ ] `reportEvents` — no-roles (guard no-op: service must check) — **ADMIN only**
+- [x] `reportError` — no-roles (guard no-op: service must check) — **ADMIN only** — PR 2: public intake, no data returned; grant: none
+- [x] `reportEvents` — no-roles (guard no-op: service must check) — **ADMIN only** — PR 2: public intake, no data returned; grant: none
 
 #### `apps/api/src/test/create-user-harness.ts`
 
@@ -796,9 +807,9 @@ Reconciled against a raw `grep` over the same roots (non-test files):
 
 - [ ] `accept` — no-roles (guard no-op: service must check) — **ADMIN only**
 - [ ] `current` — no-roles (guard no-op: service must check) — **ADMIN only**
-- [ ] `list` — @Roles('ADMIN') — **ADMIN only**
-- [ ] `previewPdf` — @Roles('ADMIN') — **ADMIN only**
-- [ ] `publish` — @Roles('ADMIN') — **ADMIN only**
+- [x] `list` — @Roles('ADMIN') — **ADMIN only** — PR 2: MANAGER refused by `RolesGuard` (`manager-deny.roles-sweep.unit.spec.ts`); grant: none
+- [x] `previewPdf` — @Roles('ADMIN') — **ADMIN only** — PR 2: MANAGER refused by `RolesGuard` (`manager-deny.roles-sweep.unit.spec.ts`); grant: none
+- [x] `publish` — @Roles('ADMIN') — **ADMIN only** — PR 2: MANAGER refused by `RolesGuard` (`manager-deny.roles-sweep.unit.spec.ts`); grant: none
 
 #### `apps/api/src/users/admin-user-update.service.ts`
 
@@ -820,11 +831,11 @@ Reconciled against a raw `grep` over the same roots (non-test files):
 
 #### `apps/api/src/users/role-guards.util.ts`
 
-- [ ] `assertAssignableRole` — admin-cmp; role-branch — **ADMIN or MANAGER-in-scope**
+- [x] `assertAssignableRole` — admin-cmp; role-branch — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER refused as a change target (`role-guards.util.spec.ts`); grant: PR 3
 - [ ] `assertSeniorOnlyRoles` — role-branch — **ADMIN or MANAGER-in-scope**
 - [ ] `assertSeniorRoleFloor` — role-branch — **ADMIN or MANAGER-in-scope**
-- [ ] `currentRole` — admin-cmp; role-branch — **ADMIN or MANAGER-in-scope**
-- [ ] `requestedRole` — admin-cmp — **ADMIN or MANAGER-in-scope**
+- [x] `currentRole` — admin-cmp; role-branch — **ADMIN or MANAGER-in-scope** — PR 2: no change into or out of MANAGER (`role-guards.util.spec.ts`); grant: PR 3
+- [x] `requestedRole` — admin-cmp — **ADMIN or MANAGER-in-scope** — PR 2: no change into or out of MANAGER (`role-guards.util.spec.ts`); grant: PR 3
 - [ ] `target` — admin-cmp — **ADMIN or MANAGER-in-scope**
 
 #### `apps/api/src/users/salary.service.ts`
@@ -833,8 +844,8 @@ Reconciled against a raw `grep` over the same roots (non-test files):
 
 #### `apps/api/src/users/senior-availability.controller.ts`
 
-- [ ] `get` — @Roles('ADMIN', 'SENIOR') — **ADMIN or MANAGER-in-scope**
-- [ ] `set` — @Roles('ADMIN', 'SENIOR') — **ADMIN or MANAGER-in-scope**
+- [x] `get` — @Roles('ADMIN', 'SENIOR') — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER refused by `RolesGuard` (`manager-deny.roles-sweep.unit.spec.ts`); grant: PR 3
+- [x] `set` — @Roles('ADMIN', 'SENIOR') — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER refused by `RolesGuard` (`manager-deny.roles-sweep.unit.spec.ts`); grant: PR 3
 
 #### `apps/api/src/users/senior-availability.service.ts`
 
@@ -889,8 +900,8 @@ Reconciled against a raw `grep` over the same roots (non-test files):
 #### `apps/api/src/users/users-access.service.ts`
 
 - [ ] `(module scope)` — role-branch — **ADMIN or MANAGER-in-scope**
-- [ ] `fields` — admin-cmp; role-branch — **ADMIN or MANAGER-in-scope**
-- [ ] `getViewPermissions` — admin-cmp; role-branch — **ADMIN or MANAGER-in-scope**
+- [x] `fields` — admin-cmp; role-branch — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER self flags pinned, salary / share flags false (`users-access.service.spec.ts`); grant: PR 3
+- [x] `getViewPermissions` — admin-cmp; role-branch — **ADMIN or MANAGER-in-scope** — PR 2: exhaustive `Record<Role, …>` test; MANAGER self = overview + requisites, any other target = no tabs (`users-access.service.spec.ts`); grant: PR 3
 - [ ] `isHrInTargetTeam` — role-branch — **ADMIN or MANAGER-in-scope**
 - [ ] `isNull` — role-branch — **ADMIN or MANAGER-in-scope**
 
@@ -901,32 +912,32 @@ Reconciled against a raw `grep` over the same roots (non-test files):
 #### `apps/api/src/users/users.controller.ts`
 
 - [ ] `approveSeniorShareChange` — no-roles (guard no-op: service must check) — **ADMIN only**
-- [ ] `archiveDrop` — @Roles('ADMIN') — **ADMIN or MANAGER-in-scope**
-- [ ] `archiveImpact` — @Roles('ADMIN') — **ADMIN or MANAGER-in-scope**
-- [ ] `archiveUser` — @Roles('ADMIN') — **ADMIN or MANAGER-in-scope**
+- [x] `archiveDrop` — @Roles('ADMIN') — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER refused by `RolesGuard` (`manager-deny.roles-sweep.unit.spec.ts`); grant: PR 3
+- [x] `archiveImpact` — @Roles('ADMIN') — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER refused by `RolesGuard` (`manager-deny.roles-sweep.unit.spec.ts`); grant: PR 3
+- [x] `archiveUser` — @Roles('ADMIN') — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER refused by `RolesGuard` (`manager-deny.roles-sweep.unit.spec.ts`); grant: PR 3
 - [ ] `cancelSeniorShareChange` — no-roles (guard no-op: service must check) — **ADMIN only**
-- [ ] `changePersonalEmail` — @Roles('ADMIN') — **ADMIN only**
-- [ ] `changeRequisites` — @Roles('ADMIN'); admin-cmp — **ADMIN only**
-- [ ] `changeRole` — @Roles('ADMIN') — **ADMIN or MANAGER-in-scope**
-- [ ] `changeSalary` — @Roles('ADMIN') — **ADMIN or MANAGER-in-scope**
-- [ ] `createDrop` — @Roles('ADMIN') — **ADMIN or MANAGER-in-scope**
+- [x] `changePersonalEmail` — @Roles('ADMIN') — **ADMIN only** — PR 2: MANAGER refused by `RolesGuard` (`manager-deny.roles-sweep.unit.spec.ts`); grant: none
+- [x] `changeRequisites` — @Roles('ADMIN'); admin-cmp — **ADMIN only** — PR 2: MANAGER refused by `RolesGuard` (`manager-deny.roles-sweep.unit.spec.ts`); grant: none
+- [x] `changeRole` — @Roles('ADMIN') — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER refused by `RolesGuard` (`manager-deny.roles-sweep.unit.spec.ts`); grant: PR 3
+- [x] `changeSalary` — @Roles('ADMIN') — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER refused by `RolesGuard` (`manager-deny.roles-sweep.unit.spec.ts`); grant: PR 3
+- [x] `createDrop` — @Roles('ADMIN') — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER refused by `RolesGuard` (`manager-deny.roles-sweep.unit.spec.ts`); grant: PR 3
 - [ ] `createSeniorAsHr` — role-branch — **ADMIN only**
-- [ ] `createUser` — @Roles('ADMIN', 'HR'); admin-cmp; role-branch — **ADMIN or MANAGER-in-scope**
+- [x] `createUser` — @Roles('ADMIN', 'HR'); admin-cmp; role-branch — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER refused by `RolesGuard` (`manager-deny.roles-sweep.unit.spec.ts`); grant: PR 3
 - [ ] `findAll` — admin-cmp; no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope**
-- [ ] `getAuditLog` — @Roles('ADMIN') — **ADMIN only**
-- [ ] `getMe` — no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope**
+- [x] `getAuditLog` — @Roles('ADMIN') — **ADMIN only** — PR 2: MANAGER refused by `RolesGuard` (`manager-deny.roles-sweep.unit.spec.ts`); grant: none
+- [x] `getMe` — no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope** — PR 2: self endpoint (task scope, `/profile`): his own row; grant: PR 3
 - [ ] `getProfile` — no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope**
 - [ ] `getSalaryMeta` — no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope**
 - [ ] `getUserTeam` — no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope**
-- [ ] `getUserTransactions` — @Roles('ADMIN'); admin-cmp — **ADMIN or MANAGER-in-scope**
+- [x] `getUserTransactions` — @Roles('ADMIN'); admin-cmp — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER refused by `RolesGuard` (`manager-deny.roles-sweep.unit.spec.ts`); grant: PR 3
 - [ ] `rejectSeniorShareChange` — no-roles (guard no-op: service must check) — **ADMIN only**
 - [ ] `rejoinTeam` — no-roles (guard no-op: service must check); role-branch — **ADMIN only**
-- [ ] `resendPersonalEmailInvite` — @Roles('ADMIN') — **ADMIN only**
-- [ ] `setNote` — @Roles('ADMIN') — **ADMIN or MANAGER-in-scope**
-- [ ] `unarchiveUser` — @Roles('ADMIN') — **ADMIN only**
+- [x] `resendPersonalEmailInvite` — @Roles('ADMIN') — **ADMIN only** — PR 2: MANAGER refused by `RolesGuard` (`manager-deny.roles-sweep.unit.spec.ts`); grant: none
+- [x] `setNote` — @Roles('ADMIN') — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER refused by `RolesGuard` (`manager-deny.roles-sweep.unit.spec.ts`); grant: PR 3
+- [x] `unarchiveUser` — @Roles('ADMIN') — **ADMIN only** — PR 2: MANAGER refused by `RolesGuard` (`manager-deny.roles-sweep.unit.spec.ts`); grant: none
 - [ ] `updateMe` — no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope**
 - [ ] `updateMeRequisites` — admin-cmp; no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope**
-- [ ] `updateUser` — @Roles('ADMIN') — **ADMIN or MANAGER-in-scope**
+- [x] `updateUser` — @Roles('ADMIN') — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER refused by `RolesGuard` (`manager-deny.roles-sweep.unit.spec.ts`); grant: PR 3
 
 #### `apps/api/src/users/users.service.ts`
 
@@ -942,15 +953,15 @@ Reconciled against a raw `grep` over the same roots (non-test files):
 
 #### `apps/api/src/vacancies/vacancies.controller.ts`
 
-- [ ] `create` — @Roles('ADMIN', 'HR') — **ADMIN or MANAGER-in-scope**
+- [x] `create` — @Roles('ADMIN', 'HR') — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER refused by `RolesGuard` (`manager-deny.roles-sweep.unit.spec.ts`); grant: PR 3b
 - [ ] `getResumePreviewUrl` — no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope**
-- [ ] `getResumeUrl` — @Roles('ADMIN', 'HR') — **ADMIN or MANAGER-in-scope**
-- [ ] `list` — @Roles('ADMIN', 'HR') — **ADMIN or MANAGER-in-scope**
-- [ ] `listApplications` — @Roles('ADMIN', 'HR') — **ADMIN or MANAGER-in-scope**
-- [ ] `remove` — @Roles('ADMIN', 'HR') — **ADMIN or MANAGER-in-scope**
-- [ ] `removeApplication` — @Roles('ADMIN', 'HR') — **ADMIN or MANAGER-in-scope**
-- [ ] `update` — @Roles('ADMIN', 'HR') — **ADMIN or MANAGER-in-scope**
-- [ ] `updateApplication` — @Roles('ADMIN', 'HR') — **ADMIN or MANAGER-in-scope**
+- [x] `getResumeUrl` — @Roles('ADMIN', 'HR') — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER refused by `RolesGuard` (`manager-deny.roles-sweep.unit.spec.ts`); grant: PR 3b
+- [x] `list` — @Roles('ADMIN', 'HR') — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER refused by `RolesGuard` (`manager-deny.roles-sweep.unit.spec.ts`); grant: PR 3b
+- [x] `listApplications` — @Roles('ADMIN', 'HR') — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER refused by `RolesGuard` (`manager-deny.roles-sweep.unit.spec.ts`); grant: PR 3b
+- [x] `remove` — @Roles('ADMIN', 'HR') — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER refused by `RolesGuard` (`manager-deny.roles-sweep.unit.spec.ts`); grant: PR 3b
+- [x] `removeApplication` — @Roles('ADMIN', 'HR') — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER refused by `RolesGuard` (`manager-deny.roles-sweep.unit.spec.ts`); grant: PR 3b
+- [x] `update` — @Roles('ADMIN', 'HR') — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER refused by `RolesGuard` (`manager-deny.roles-sweep.unit.spec.ts`); grant: PR 3b
+- [x] `updateApplication` — @Roles('ADMIN', 'HR') — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER refused by `RolesGuard` (`manager-deny.roles-sweep.unit.spec.ts`); grant: PR 3b
 
 #### `apps/api/src/vacancies/vacancies.service.ts`
 
@@ -1148,10 +1159,10 @@ Reconciled against a raw `grep` over the same roots (non-test files):
 
 #### `apps/web/app/lib/route-access.ts`
 
-- [ ] `(module scope)` — role-branch — **ADMIN or MANAGER-in-scope**
-- [ ] `ROUTE_ACCESS` — role-branch — **ADMIN or MANAGER-in-scope**
-- [ ] `isRouteAllowed` — role-branch — **ADMIN or MANAGER-in-scope**
-- [ ] `resolveRoleHome` — role-branch — **ADMIN or MANAGER-in-scope**
+- [x] `(module scope)` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: exhaustive role test (`route-access.spec.ts`); grant: PR 3
+- [x] `ROUTE_ACCESS` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER allowed only `/profile`, `/onboarding`, `/pending` (`route-access.spec.ts`); grant: PR 3
+- [x] `isRouteAllowed` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: exhaustive role test (`route-access.spec.ts`); grant: PR 3
+- [x] `resolveRoleHome` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: `resolveRoleHome('MANAGER') === '/profile'`, exhaustive (`route-access.spec.ts`, AC 6); grant: PR 3
 
 #### `apps/web/app/routes/_authenticated/admin/contracts.index.tsx`
 
@@ -1210,7 +1221,7 @@ Reconciled against a raw `grep` over the same roots (non-test files):
 
 #### `apps/web/app/routes/_authenticated/index.tsx`
 
-- [ ] `CrmDashboard` — admin-cmp; role-branch — **ADMIN or MANAGER-in-scope**
+- [x] `CrmDashboard` — admin-cmp; role-branch — **ADMIN or MANAGER-in-scope** — PR 2: AdminDashboard for ADMIN only; MANAGER redirected to `/profile` (`index.role-dispatch.test.tsx`, AC 6); grant: PR 3
 
 #### `apps/web/app/routes/_authenticated/interviews/components/CreateProjectFromHiredDialog.tsx`
 
@@ -1367,12 +1378,12 @@ Reconciled against a raw `grep` over the same roots (non-test files):
 
 #### `packages/shared/src/schemas/users.ts`
 
-- [ ] `(module scope)` — role-branch — **ADMIN or MANAGER-in-scope**
+- [x] `(module scope)` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: `roleSchema` gains MANAGER (`users.spec.ts`); grant: PR 3
 - [ ] `refineRequisitePresence` — admin-cmp; role-branch — **ADMIN or MANAGER-in-scope**
 
 #### `packages/shared/src/types/roles.ts`
 
-- [ ] `ROLES` — role-branch — **ADMIN only (default-deny)**
+- [x] `ROLES` — role-branch — **ADMIN only (default-deny)** — PR 2: literal added; parity test (`role-enum-parity.spec.ts`); grant: none
 
 ## Appendix — generator
 
