@@ -71,7 +71,7 @@ export const detailBody = (x = DETAIL) => {
   ].join('')
   const receipt = x.noReceipt
     ? ''
-    : `<div class="sechead"><span class="t-over">Чек</span></div><div class="group"><div class="lrow" role="button" style="min-height:52px;color:var(--primary)">${icon('paperclip', { size: 18 })}<span class="grow t-body">Прикріпити чек</span></div></div>`
+    : `<div class="sechead"><span class="t-over">Чек</span></div><div class="group">${x.receiptRow ?? `<div class="lrow" role="button" style="min-height:52px;color:var(--primary)">${icon('paperclip', { size: 18 })}<span class="grow t-body">Прикріпити чек</span></div>`}</div>`
   return `${head}<div class="group">${rows}</div>${receipt}`
 }
 // M18: the trailing «Редагувати» and «…» follow the viewer and the state. Only ADMIN edits or deletes

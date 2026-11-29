@@ -2,6 +2,7 @@
 // writes, cached refetch failure, tablet two panes and side panels, coarse pointer, end of list,
 // desktop detail) and `assertFixtures()`, which fails the render when a fixture stops adding up (M17, P3, P7).
 import { icon, safeBottom } from '../../../_foundation/assets/src/base.mjs'
+import { TABBAR_H, dockH } from '../../../_foundation/assets/src/mobile.mjs'
 import {
   sheet,
   closeBtn,
@@ -26,6 +27,8 @@ import {
   table,
   pager,
   COMPANY,
+  signed,
+  sideSign,
 } from './finance-list.mjs'
 import {
   phoneTab,
@@ -250,7 +253,7 @@ const docked = (html) =>
     .replace('<col style="width:120px">', '')
     .replace('<th>Тип · проєкт</th>', '')
     .replace(/<td class="muted">[^<]*<\/td>/g, '')
-const detailD = (w, h, { banner = '', mark, blocked = false } = {}) => {
+const detailD = (w, h, { banner = '', mark, blocked = false, x: xIn } = {}) => {
   const rows = mark ? withMark(W, mark) : PAGE
   const list =
     w >= 1440
@@ -260,7 +263,7 @@ const detailD = (w, h, { banner = '', mark, blocked = false } = {}) => {
     w,
     h,
     body: `${list}${pager()}`,
-    overlay: detailPanel(w, { banner, blocked, x: mark ? { ...DETAIL, mark } : DETAIL }),
+    overlay: detailPanel(w, { banner, blocked, x: xIn ?? (mark ? { ...DETAIL, mark } : DETAIL) }),
   })
 }
 
@@ -463,6 +466,111 @@ const partial = {
   ],
 }
 
+
+// ---------- R4-03 / R4-05: write outcomes after the container closed (foundation §11 results queue) ----------
+// A row write (validate, confirm payment, settle, delete, restore, receipt) keeps its result by write
+// ID until the user acknowledges it, as transaction-sheet r5 binds creates and edits: in flight the row
+// marker «Зберігається…»; saved, a saved pill (the foundation queue replaces the success toast; it
+// never times out); failed, the row marker «Не збережено» and a failed pill whose «Відкрити» reopens
+// the same dialog with the input restored; unknown, the marker and the R6-03 check. Phone pills span
+// the width 16 px above the dock; desktop pills sit at the bottom right of main, beside a docked panel.
+const RES_TONE = {
+  saved: ['circle-check', 'var(--positive)', 'oklch(0.36 0.06 155)'],
+  failed: ['circle-x', 'var(--destructive)', 'oklch(0.42 0.12 25)'],
+  unknown: ['circle-alert', 'var(--warning)', 'oklch(0.4 0.08 75)'],
+}
+const resultPill = ({ tone, l1, l2, name, pos }) => {
+  const [ic, ink, border] = RES_TONE[tone]
+  return `<div role="status" aria-label="${name}" style="position:absolute;${pos};z-index:46;display:flex;align-items:center;gap:12px;padding:8px 8px 8px 14px;border-radius:14px;background:var(--popover);border:1px solid ${border};box-shadow:0 12px 32px oklch(0 0 0 / 0.5)"><span style="color:${ink};display:grid;flex:none">${icon(ic, { size: 18 })}</span><span class="col grow" style="min-width:0;gap:2px"><span class="t-body num" style="font-weight:600;white-space:nowrap">${l1}</span><span class="t-foot muted" style="overflow-wrap:break-word">${l2}</span></span><span class="btn sm secondary" style="height:44px;padding:0 14px;flex:none">Відкрити</span></div>`
+}
+const phonePos = (w, h) => `left:16px;right:16px;bottom:${TABBAR_H + safeBottom(w) + dockH(h) + 16}px`
+const deskPos = (panel = 0) => `right:${panel + 24}px;bottom:24px;width:380px`
+const SETTLE = signed(DETAIL.a, sideSign(DETAIL))
+const failedPill = (pos) =>
+  resultPill({
+    tone: 'failed',
+    pos,
+    l1: `Не збережено: ${SETTLE}`,
+    l2: `Розрахунок, ${DETAIL.to}, о 14:32`,
+    name: `Розрахунок не збережено: ${SETTLE}, ${DETAIL.to}, о 14:32. Відкрити`,
+  })
+const VAL = ROWS[1]
+const VAL_AMT = signed(VAL.a, sideSign(VAL))
+const savedPill = (pos) =>
+  resultPill({
+    tone: 'saved',
+    pos,
+    l1: `Дохід валідовано: ${VAL_AMT}`,
+    l2: VAL.from,
+    name: `Дохід валідовано: ${VAL_AMT}, ${VAL.from}`,
+  })
+const closedList = (mark) => `${searchAndFilters()}${dayList(withMark(W, mark, ROWS).slice(0, 7))}`
+const pendingClosedM = (w, h) => phoneTab(w, h, { body: closedList('pending') })
+const failedClosedM = (w, h) =>
+  phoneTab(w, h, { body: closedList('failed'), overlay: failedPill(phonePos(w, h)) })
+const savedM = (w, h) =>
+  phoneTab(w, h, {
+    body: `${searchAndFilters()}${dayList(ROWS.map((r, k) => (k === 1 ? { ...r, st: 'VALIDATED' } : r)).slice(0, 7))}`,
+    overlay: savedPill(phonePos(w, h)),
+  })
+const tableWith = (w, mark) =>
+  `${toolbar({ w, deleted: false })}${table(withMark(W, mark), { w, sel: -1 })}${pager()}`
+const pendingClosedD = (w, h) => desktopFrame({ w, h, body: tableWith(w, 'pending') })
+const failedClosedD = (w, h) =>
+  desktopFrame({ w, h, body: tableWith(w, 'failed'), overlay: failedPill(deskPos()) })
+// The saved pill beside the docked panel at 1440 (the panel is 480 wide).
+const savedDocked = (w, h) => {
+  const html = detailD(w, h)
+  return html.replace(/<\/div>\s*$/, `${savedPill(deskPos(480))}</div>`)
+}
+// R6-03 check results on the phone detail: unchanged (the write did not land: the marker reads «Не
+// збережено», «Спробувати ще раз» reopens the dialog with the kept input) and unavailable (the check
+// itself failed: the marker stays unknown, «Перевірити ще раз»).
+const checkBanner = (title, text, action, tone) =>
+  `<div role="status" class="col" style="gap:8px;margin:0 0 16px;padding:12px 14px;border-radius:12px;background:var(--surface);border:1px solid ${tone}"><div class="row" style="gap:8px;align-items:flex-start"><span style="color:${tone};display:grid;flex:none;margin-top:1px">${icon('circle-alert', { size: 18 })}</span><div class="col" style="gap:2px"><span class="t-body" style="font-weight:600">${title}</span><span class="t-foot muted">${text}</span></div></div><div class="row" style="gap:8px;justify-content:flex-end"><span class="btn sm secondary" style="height:44px;padding:0 14px">${action}</span></div></div>`
+const unchangedM = (w, h) =>
+  detailM(w, h, {
+    x: { ...DETAIL, mark: 'failed' },
+    banner: checkBanner(
+      'Зміну не збережено.',
+      'Дані залишились. Спробуйте ще раз.',
+      'Спробувати ще раз',
+      'oklch(0.42 0.12 25)',
+    ),
+  })
+const unavailableM = (w, h) =>
+  detailM(w, h, {
+    x: WR,
+    blocked: true,
+    banner: checkBanner(
+      'Не вдалося перевірити.',
+      'Спробуйте пізніше.',
+      'Перевірити ще раз',
+      'oklch(0.4 0.08 75)',
+    ),
+  })
+// Receipt writes (attach / replace): pending, definite failure, unknown — the chosen file is kept
+// on the device until the write settles; a success invalidates ['transactions'] and
+// ['transaction', id] (main `AttachReceiptSheet`).
+const receiptRow = (state) =>
+  ({
+    pending: `<div class="lrow" role="status" style="min-height:52px">${icon('loader-circle', { size: 18 })}<span class="grow t-body">Завантажуємо чек… 62%</span></div>`,
+    failed: `<div class="lrow" role="alert" style="min-height:52px;color:var(--destructive)">${icon('circle-x', { size: 18 })}<span class="grow t-body">Чек не збережено</span><span class="btn sm secondary" style="height:44px;padding:0 14px;color:var(--fg)">Спробувати ще раз</span></div>`,
+    unknown: `<div class="lrow" role="status" style="min-height:52px;color:var(--warning)">${icon('circle-alert', { size: 18 })}<span class="grow t-body">Невідомо, чи чек збережено</span><span class="btn sm secondary" style="height:44px;padding:0 14px;color:var(--fg)">Оновити</span></div>`,
+  })[state]
+const receiptNote = {
+  pending: 'Можна закрити: чек завантажиться, а результат з’явиться тут.',
+  failed: 'Файл залишився на пристрої. Спробуйте ще раз.',
+  unknown: 'Оновіть: якщо чек не з’явиться, прикріпіть його ще раз.',
+}
+const receiptM = (state) => (w, h) =>
+  detailM(w, h, {
+    x: { ...DETAIL, receiptRow: receiptRow(state) },
+    banner: `<p class="t-foot muted" role="status" style="margin:0 0 12px">${receiptNote[state]}</p>`,
+  })
+const receiptD = (w, h) =>
+  detailD(w, h, { x: { ...DETAIL, receiptRow: receiptRow('failed') } })
+
 export function round1Frames() {
   return [
     M('main-1000', 1000, 760, main1000(1000, 760)),
@@ -484,6 +592,18 @@ export function round1Frames() {
     M('row-write-pending-375', 375, 812, pendingM(375, 812)),
     M('row-write-pending-320', 320, 568, pendingM(320, 568)),
     M('row-write-failed-320', 320, 568, failedM(320, 568)),
+    M('row-write-pending-closed-375', 375, 812, pendingClosedM(375, 812)),
+    D('row-write-pending-closed-1440', 1440, 900, pendingClosedD(1440, 900)),
+    M('row-write-failed-closed-375', 375, 812, failedClosedM(375, 812)),
+    D('row-write-failed-closed-1440', 1440, 900, failedClosedD(1440, 900)),
+    M('row-write-unknown-unchanged-375', 375, 812, unchangedM(375, 812)),
+    M('row-write-unknown-unavailable-375', 375, 812, unavailableM(375, 812)),
+    M('saved-result-320', 320, 568, savedM(320, 568)),
+    D('saved-result-1440', 1440, 900, savedDocked(1440, 900)),
+    M('receipt-pending-375', 375, 812, receiptM('pending')(375, 812)),
+    M('receipt-failed-375', 375, 812, receiptM('failed')(375, 812)),
+    M('receipt-unknown-375', 375, 812, receiptM('unknown')(375, 812)),
+    D('receipt-failed-1440', 1440, 900, receiptD(1440, 900)),
     M('row-write-failed-375', 375, 812, failedM(375, 812)),
     M('row-write-unknown-375', 375, 812, unknownM(375, 812)),
     M('row-write-unknown-list-375', 375, 812, unknownListM(375, 812)),
