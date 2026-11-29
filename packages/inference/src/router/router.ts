@@ -453,15 +453,18 @@ export function createRouter(rawConfig: unknown, deps: RouterDeps): Router {
       visionReserve: images === undefined && route === visionRoute,
       background,
     })
-    /** Routes a background call left only for the reserve: each still has own cap for others. */
+    /** Routes a background call left only for the interactive reserve: an interactive call would pass. */
     const reserved = new Set<HostedRouteConfig>()
     /** Whether the reserve holds this call off the route now; read before every unit. */
     const heldOff = (route: HostedRouteConfig): boolean => {
-      const p = route.provider
       const snap = state.snapshot()
-      const today = providerDay(p, now())
+      const today = providerDay(route.provider, now())
       if (!withinReserve(snap, route, reserveOf(route), today)) return false
-      if (background && !isOwnCapReached(snap, p, route.freeLimit, today)) reserved.add(route)
+      const interactivePasses =
+        !isOwnCapReached(snap, route.provider, route.freeLimit, today) &&
+        !withinReserve(snap, route, { ...reserveOf(route), background: false }, today)
+      // Held off by a spent cap or the vision reserve, the route is plain exhausted, as on main.
+      if (interactivePasses) reserved.add(route)
       return true
     }
 

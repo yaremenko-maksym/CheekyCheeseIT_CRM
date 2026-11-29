@@ -22,7 +22,12 @@ import {
   skeletonLines,
   splitPages,
 } from '../test/resume-run-fakes'
-import { TAILOR_PROVIDER, type TailorReply, type TailorWireReply } from './tailor-writer.client'
+import {
+  TAILOR_PROVIDER,
+  type TailorReply,
+  type TailorWireReply,
+  type TailorWriterClient,
+} from './tailor-writer.client'
 import { coverLetterText } from './tailored-draft'
 import { assemblePrepared, prepareTailoring } from './tailored-prepare'
 import { publishRun } from './tailored-publish'
@@ -56,6 +61,8 @@ vi.mock('./tailored-prepare', async (importOriginal) => ({
 }))
 vi.mock('./tailored-publish', () => ({ publishRun: vi.fn() }))
 vi.mock('./tailored-edit', () => ({ renderEdit: vi.fn(async () => undefined) }))
+
+type Readiness = Awaited<ReturnType<TailorWriterClient['readiness']>>
 
 const NOTES = ['Ran 40 deploys a week', 'Wrote Postgres migrations', 'Used React for dashboards']
 const BASE: ResumeContent = {
@@ -123,7 +130,7 @@ type World = {
   pages?: (input: ResumeRenderInput) => number
   vision?: VisualReply[]
   /** The worker preflight answer before the run's first model call; READY by default. */
-  readiness?: string
+  readiness?: Readiness
 }
 
 function ports(w: World = {}) {
@@ -132,7 +139,7 @@ function ports(w: World = {}) {
   const pages = w.pages ?? (() => 1)
   const order: string[] = []
   const writer = {
-    readiness: vi.fn(async (): Promise<string> => w.readiness ?? 'READY'),
+    readiness: vi.fn(async (): Promise<Readiness> => w.readiness ?? 'READY'),
     tailor: vi.fn(async (): Promise<TailorWireReply> => {
       order.push('writer')
       const r = writerQueue.shift()?.() ?? w.reply ?? REPLY

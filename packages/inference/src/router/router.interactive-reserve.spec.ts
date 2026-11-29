@@ -4,6 +4,7 @@ import {
   config,
   deps,
   OPENROUTER,
+  GEMINI,
   GOOD,
   GROQ,
   answer,
@@ -35,7 +36,7 @@ const BACKGROUND = { ...REQ, priority: 'background' as const }
 async function runOn(
   routes: unknown[],
   state: ReturnType<typeof used>,
-  req: typeof REQ | typeof BACKGROUND,
+  req: Parameters<ReturnType<typeof createRouter>['run']>[0],
 ) {
   const f = scriptedFetch(() => GOOD)
   const d = deps(f.fetchImpl, { routeState: state, now: () => NOON })
@@ -131,6 +132,37 @@ describe('router: background calls leave an interactive reserve (30 % of a route
       BACKGROUND,
     )
     expect(r).toEqual({ ok: false, code: 'LIMITS_EXHAUSTED' })
+    expect(hosts).toHaveLength(0)
+  })
+})
+
+// GEMINI at 20 a day: the vision reserve (10) is above the interactive one (30 % = 6).
+describe('router: a route held off only by the vision reserve is plain exhausted, not reserved', () => {
+  const SMALL_GEMINI = { ...GEMINI, freeLimit: { requestsPerDay: 20 } }
+
+  it('a background text call, Gemini with 8 left and Groq spent, ends LIMITS_EXHAUSTED', async () => {
+    const { r, hosts } = await runOn(
+      [GROQ, SMALL_GEMINI],
+      used([
+        ['groq', 1000],
+        ['gemini', 12],
+      ]),
+      BACKGROUND,
+    )
+    expect(r).toEqual({ ok: false, code: 'LIMITS_EXHAUSTED' })
+    expect(hosts).toHaveLength(0)
+  })
+
+  it('a background image call on the same Gemini with 5 left is held for interactive calls', async () => {
+    const { r, hosts } = await runOn(
+      [GROQ, SMALL_GEMINI],
+      used([
+        ['groq', 1000],
+        ['gemini', 15],
+      ]),
+      { ...BACKGROUND, images: ['AAAA'] },
+    )
+    expect(r).toEqual({ ok: false, code: 'RESERVED_FOR_INTERACTIVE' })
     expect(hosts).toHaveLength(0)
   })
 })
