@@ -347,10 +347,14 @@ export function boardUndo(w, h) {
   // so the frame shows its end clearing the toast by the shell-v2 §2 bottom padding (toast stack + 16 above the FAB line).
   const body =
     `${searchField('Пошук співбесід')}${chips(['Усі', 'HR-скринінг', 'Технічна', 'З клієнтом', 'Офер'])}${peopleList({ omit: 'Анна Бондар' })}`
-      .replace('Англійська<span class="nw-only"> · 12.11 · 11:00</span>', '12.11 · 11:00')
+      // R10-22 (r10): one anatomy for every row: line 2 is the stage («Відмова»), the trailing pill the date and time
+      .replace(
+        'Англійська<span class="nw-only"> · 12.11 · 11:00</span>',
+        'Відмова<span class="nw-only"> · 12.11 · 11:00</span>',
+      )
       .replace(
         '<span class="pill wide-only y">12.11 · 11:00</span>',
-        '<span class="pill wide-only ">Відмова</span>',
+        '<span class="pill wide-only ">12.11 · 11:00</span>',
       )
   return toastUndo(w, h, { text: 'Олена Коваль → Відмова', ic: 'arrow-right-left', body })
 }

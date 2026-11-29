@@ -1,6 +1,7 @@
 // Primitives v2, part 2: ResponsiveSheet on tablet/desktop, toasts, upload indicator, skeletons,
 // chart theme, pull-to-refresh, page-transition storyboard.
 import { NO_PROJECT } from './uirules.mjs'
+import { searchedDl } from './money-form.mjs'
 import { icon, phone, safeBottom, segmented } from './base.mjs'
 // R5-30: the delta names the comparison in full (wrap allowed) and shows on every class (primitives-v2 §6).
 const DELTA = '▲ 12% до попереднього періоду'
@@ -259,7 +260,7 @@ function checkBox(touch) {
   <div role="dialog" aria-modal="true" aria-labelledby="ck-t" style="position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:${touch ? 600 : 560}px;z-index:90;background:var(--popover);border:1px solid oklch(0.28 0.006 85);border-radius:16px;box-shadow:0 30px 80px oklch(0 0 0 / 0.7);overflow:hidden">
   <div class="row" style="height:56px;padding:0 ${touch ? 6 : 12}px 0 20px;border-bottom:1px solid var(--border)"><div id="ck-t" class="grow t-head">Нові записи</div>${touch ? '' : '<span class="kbdkey" style="margin-right:6px">Esc</span>'}<button type="button" class="iconbtn" aria-label="Закрити" style="width:${touch ? 44 : 32}px;height:${touch ? 44 : 32}px">${icon('x', { size: 18 })}</button></div>
   <div class="col" style="gap:8px;padding:14px 20px 10px">
-    <div class="t-sub num" style="font-weight:600">Шукаємо: −${AMOUNT} USD · Витрата · без опису · надіслано ${SENT_AT}</div>
+    ${searchedDl()}
     <div class="t-foot muted num">Лише ваші записи з 14:27</div>
     <div class="row" style="gap:8px"><div role="status" class="grow t-foot muted row num" style="gap:6px">${icon('rotate-cw', { size: 14 })}Оновлено о\u00a014:34:01. Знайдено збіг</div><button type="button" class="btn sm secondary" style="height:${touch ? 44 : 32}px;font-size:13px">${icon('refresh-cw', { size: 14 })}Оновити</button></div>
     <div class="t-foot" style="padding:10px 12px;border-radius:12px;background:var(--surface);border:1px solid var(--border)">Схоже, це ваша транзакція: −${AMOUNT} USD, створена о\u00a014:33. Перевірте її, перш ніж створювати ще раз.</div>
@@ -414,15 +415,17 @@ const ring = (pct, size = 36) => {
 }
 export function uploadStates(w, h) {
   const thumb = `<div style="width:44px;height:52px;border-radius:8px;background:linear-gradient(160deg,oklch(0.86 0 0),oklch(0.7 0 0));outline:1px solid oklch(1 0 0 / 0.1);outline-offset:-1px;flex:none"></div>`
+  // R10-22 (r10): one fixed 80 px trailing slot on every row (ring + ✕, or the done check); a failed row's action
+  // («Інший файл», «Повторити») sits on its own line under the reason, so the file name keeps one width on every row.
   const row = (title, sub, trail, subStyle = '') =>
-    `<div class="lrow two" style="--inset:72px">${thumb}<div class="grow col" style="gap:2px;min-width:0">${/\.\w{3,4}$/.test(title) ? `<div class="t-body" data-file title="${title}" style="font-weight:500;overflow-wrap:anywhere;">${title}</div>` /* R5-31: a name wraps to two lines before it middle-ellipsizes */ : `<div class="t-body clamp2" style="font-weight:500">${title}</div>`}<div class="t-foot num" style="overflow-wrap:anywhere;${subStyle || 'color:var(--muted-fg)'}">${sub}</div></div>${trail}</div>`
+    `<div class="lrow two" style="--inset:72px">${thumb}<div class="grow col" style="gap:2px;min-width:0">${/\.\w{3,4}$/.test(title) ? `<div class="t-body" data-file title="${title}" style="font-weight:500;overflow-wrap:anywhere;">${title}</div>` /* R5-31: a name wraps to two lines before it middle-ellipsizes */ : `<div class="t-body clamp2" style="font-weight:500">${title}</div>`}<div class="t-foot num" style="overflow-wrap:anywhere;${subStyle || 'color:var(--muted-fg)'}">${sub}</div></div><span data-slot="trail" style="flex:none;width:80px;display:flex;justify-content:flex-end">${trail}</span></div>`
   const inner = `${topBar({ back: true, title: 'Чеки', bell: false, search: false })}<div class="content">
   <div class="sechead"><span class="t-over">Стани завантаження</span></div><div class="group">
   ${row('receipt-office.jpg', 'Завантаження · 62% · 0,9 з 1,4 МБ', `<span class="row" style="gap:6px">${ring(62)}<span class="iconbtn" aria-label="Скасувати завантаження">${icon('x', { size: 18 })}</span></span>`)}
   ${row('receipt-taxi.jpg', 'Стискаємо фото…', `<span class="row" style="gap:6px">${ring(8)}<span class="iconbtn" aria-label="Скасувати завантаження">${icon('x', { size: 18 })}</span></span>`)}
-  ${row('receipt-hosting.pdf', 'Завантажено · 220 КБ', `<span class="row" style="gap:4px;color:var(--positive);font-size:14px;font-weight:500">${icon('circle-check', { size: 18 })}Готово</span>`)}
-  ${row('receipt-monitor.jpg', 'Не вдалося завантажити: файл більший за 10 МБ', `<span class="btn sm secondary">Інший файл</span>`, 'color:var(--destructive)')}
-  ${row('receipt-stationery.jpg', 'Зв’язок перервано на 45%', `<span class="btn sm secondary">${icon('rotate-cw', { size: 14 })}Повторити</span>`, 'color:var(--destructive)')}</div>
+  ${row('receipt-hosting.pdf', 'Завантажено · 220 КБ', `<span role="img" aria-label="Готово" style="color:var(--positive);display:grid">${icon('circle-check', { size: 22 })}</span>`)}
+  ${row('receipt-monitor.jpg', 'Не вдалося завантажити: файл більший за 10 МБ<br><span class="btn sm secondary" style="margin-top:8px;color:var(--fg)">Інший файл</span>', '', 'color:var(--destructive)')}
+  ${row('receipt-stationery.jpg', `Зв’язок перервано на 45%<br><span class="btn sm secondary" style="margin-top:8px;color:var(--fg)">${icon('rotate-cw', { size: 14 })}Повторити</span>`, '', 'color:var(--destructive)')}</div>
   <div class="sechead"><span class="t-over">Глобальний індикатор</span></div>
   <div style="padding:0 16px"><div class="t-foot muted">Поки є активні завантаження, над панеллю вкладок видно один компактний рядок. Навігація не блокується.</div></div></div>
   <div class="row" style="position:absolute;left:12px;right:${FLOAT_RIGHT}px;bottom:${TABBAR_H + safeBottom(w) + 16}px;z-index:40;gap:10px;height:52px;padding:0 4px 0 12px;border-radius:26px;background:oklch(0.2 0.006 85);border:1px solid oklch(0.28 0.006 85);box-shadow:0 10px 30px oklch(0 0 0 / 0.5);font-size:14px">${ring(40, 26)}<span class="grow num" style="white-space:nowrap" aria-hidden="true">2 чеки · 40%</span><span role="status" style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap">Почалося завантаження 2 чеків</span><span class="iconbtn" aria-label="Показати завантаження">${icon('chevron-up', { size: 18 })}</span></div>
@@ -737,19 +740,24 @@ export function listFooter(w = 375, { menu = false } = {}) {
 export function searchPaged(w, h) {
   // R7-20: results are not grouped by day, so every row leads its meta with its date («сьогодні» included).
   const rows = [
-    { ...TXNS.find((r) => r.t === 'Хмарний хостинг'), time: 'сьогодні · 09:12' },
+    // R10-22 (r10): the date rides in the project track («Інфраструктура, сьогодні»), the time alone in the trail
+    {
+      ...TXNS.find((r) => r.t === 'Хмарний хостинг'),
+      s: 'Витрата · Інфраструктура, сьогодні',
+      time: '09:12',
+    },
     {
       t: 'Хостинг серверів',
-      s: 'Витрата',
+      s: 'Витрата · Без проєкту, 10.11',
       a: '−45,00 USD',
-      time: '10.11 · 09:10',
+      time: '09:10',
       ic: 'receipt',
       neg: true,
     },
   ]
   const search = `<div style="padding:4px 16px 10px"><div class="row" role="searchbox" aria-label="Пошук транзакцій" style="gap:8px;height:44px;border-radius:12px;background:var(--surface);padding:0 4px 0 12px;font-size:16px"><span style="color:var(--placeholder);display:grid">${icon('search', { size: 18 })}</span><span class="grow">хостинг</span><span role="button" aria-label="Очистити пошук" style="width:44px;height:44px;display:grid;place-items:center;color:var(--muted-fg)">${icon('x', { size: 18 })}</span></div></div>`
   const covered = `<div class="row" style="gap:12px;padding:12px 16px;justify-content:space-between"><span class="t-foot muted num" style="min-width:0">Шукали серед завантажених, з 9.11</span><span class="btn sm secondary" role="button" style="height:44px;flex:none">Шукати далі</span></div>`
-  const body = `${search}<div class="t-over" style="padding:6px 20px 8px">Результати</div><div class="group">${rows.map((r) => txnRow(r)).join('')}</div>${covered}`
+  const body = `${search}<div class="t-over" style="padding:6px 20px 8px">Результати</div><div class="txnlist" data-list><div class="group" data-grid>${rows.map((r) => txnRow(r)).join('')}</div></div>${covered}`
   return tabScreen({ w, h, role: 'ADMIN', active: '/finance', title: 'Фінанси', body })
 }
 

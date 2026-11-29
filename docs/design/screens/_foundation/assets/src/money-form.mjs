@@ -467,14 +467,26 @@ export const SIMILAR_ROW = {
 }
 
 /** Equal amount, created after the send, but the payload differs (the server trimmed the description): a warning «схожа». */
+// R10-22 (r10): what the check looks for is a <dl> on the detail key track (Сума, Тип, Опис, Надіслано), never one
+// line joined by gaps; the confirm and the check sheet / dialog share it.
+export const searchedDl = () =>
+  `<div class="t-sub" style="font-weight:600">Шукаємо цю транзакцію</div><dl style="margin:4px 0 0;display:grid;grid-template-columns:96px minmax(0,1fr);column-gap:12px;row-gap:2px" class="t-foot">${[
+    ['Сума', `<span class="num" style="white-space:nowrap">−${AMOUNT}\u00a0USD</span>`],
+    ['Тип', 'Витрата'],
+    ['Опис', '<span class="muted">Не вказано</span>'],
+    ['Надіслано', `<span class="num">${SENT_AT}</span>`],
+  ]
+    .map(([k, v]) => `<dt class="muted">${k}</dt><dd style="margin:0">${v}</dd>`)
+    .join('')}</dl>`
 export const SIMILAR_AFTER = {
   t: 'Обладнання',
-  s: 'Витрата · 11.11.2026',
+  // R10-22: the tag chip is one word; what differs rides in the secondary line
+  s: 'Витрата · Інший опис, 11.11.2026',
   a: `−${AMOUNT} USD`,
   time: '14:33',
   ic: 'receipt',
   neg: true,
-  tag: 'схожа · інший опис',
+  tag: 'схожа',
   warn: true,
 }
 
@@ -523,9 +535,9 @@ export function failureUnknownList(w, h, { ready = false, rows = 'none' } = {}) 
     ? ''
     : rows === 'empty'
       ? `<div class="col" style="align-items:center;gap:6px;padding:28px 24px;text-align:center"><span class="muted">${icon('search', { size: 24 })}</span><div class="t-body num" style="font-weight:600">Нових записів з ${FROM} немає</div></div>`
-      : `<div class="group" style="margin-top:4px">${(rows === 'match' ? [MATCH_ROW, ...NEW_ROWS, SIMILAR_ROW] : rows === 'similar' ? [SIMILAR_AFTER, ...NEW_ROWS] : NEW_ROWS).map((r) => txnRow(r)).join('')}</div>`
+      : `<div class="txnlist" data-list><div class="group" data-grid style="margin-top:4px">${(rows === 'match' ? [MATCH_ROW, ...NEW_ROWS, SIMILAR_ROW] : rows === 'similar' ? [SIMILAR_AFTER, ...NEW_ROWS] : NEW_ROWS).map((r) => txnRow(r)).join('')}</div></div>`
   const body = `<div class="col" style="gap:8px;padding:0 16px 8px">
-  <div class="t-sub num" style="font-weight:600">Шукаємо: −${AMOUNT} USD · Витрата · без опису · надіслано ${SENT_AT}</div>
+  ${searchedDl()}
   <div class="t-foot muted num">Лише ваші записи з ${FROM}</div>
   ${
     failed
@@ -583,7 +595,7 @@ export function checkSheetBoot(w, h) {
   <div class="t-sub num" style="font-weight:600">Транзакція −${AMOUNT} USD о\u00a0${SENT_AT} · результат невідомий</div>
   <div class="t-foot muted num">Лише ваші записи з ${FROM}</div>
   <div class="row" style="gap:8px"><div role="status" class="grow t-foot muted row num" style="gap:6px">${icon('rotate-cw', { size: 14 })}Оновлено о\u00a014:33:40</div><span class="btn sm secondary" role="button" style="height:44px">${icon('refresh-cw', { size: 16 })}Оновити</span></div>
-  <div class="t-foot" style="padding:10px 12px;border-radius:12px;background:var(--surface);border:1px solid var(--border)">Сервер міг зберегти транзакцію із запізненням. Список оновиться о\u00a014:35:12</div></div><div class="group" style="margin-top:4px">${[{ ...SIMILAR_AFTER, tag: 'схожа · та сама сума' }, ...NEW_ROWS, BEFORE_ROW].map((r) => txnRow(r)).join('')}</div>`
+  <div class="t-foot" style="padding:10px 12px;border-radius:12px;background:var(--surface);border:1px solid var(--border)">Сервер міг зберегти транзакцію із запізненням. Список оновиться о\u00a014:35:12</div></div><div class="txnlist" data-list><div class="group" data-grid style="margin-top:4px">${[{ ...SIMILAR_AFTER, tag: 'схожа', s: 'Витрата · Та сама сума, 11.11.2026' }, ...NEW_ROWS, BEFORE_ROW].map((r) => txnRow(r)).join('')}</div></div>`
   const footer = `<div style="padding:10px 16px ${safeBottom(w) + 8}px;border-top:1px solid var(--border);background:var(--popover)"><span class="btn secondary" role="button" style="width:100%">Закрити</span></div>`
   const sh = sheet({
     w,
