@@ -231,7 +231,13 @@ export function phone({ w = 375, h = 812, inner, overlay = '' }) {
   return `<div class="device touch${w < 360 ? ' narrow' : ''}" style="width:${w}px;height:${h}px" data-safe-top="${se ? 20 : 54}" data-safe-bottom="${se ? 0 : 34}">${status}${inner}${overlay}${se ? '' : '<div class="homebar"></div>'}</div>`
 }
 
-/** FormField: label above, 48 px input, hint or inline error below (aria-describedby in product code). */
+/**
+ * FormField: label above, 48 px input, hint or inline error below (aria-describedby in product code).
+ * OD-4 (forms, r10): the line under the input is a reserved one-line slot (18 px) on EVERY field, empty or not;
+ * the error replaces the hint in that slot, so a blur error never pushes the next field down.
+ * Required vs optional (r10, WCAG SC 3.3.2): required is the default and carries `aria-required`; an optional
+ * field says so in its label, «(необов’язково)», muted, so the visual and the accessible label agree.
+ */
 export function field({
   label,
   value = '',
@@ -244,16 +250,18 @@ export function field({
   id = 'f',
   attrs = '',
   tag = 'div',
+  optional = false,
 }) {
   const shown = value || ph
   const caret = state === 'focus' ? '<span class="caret"></span>' : ''
+  const slot = 'min-height:18px;line-height:18px'
   const msg = err
-    ? `<div class="hint err" id="${id}-e">${icon('circle-alert', { size: 15 })}<span>${err}</span></div>`
-    : hint
-      ? `<div class="hint" id="${id}-h">${hint}</div>`
-      : ''
-  return `<div class="field"><label for="${id}">${label}</label>
-  <${tag} ${tag === 'button' ? 'type="button" ' : ''}class="input ${state}" id="${id}" ${attrs} ${state.includes('error') ? 'aria-invalid="true"' : ''} ${state === 'disabled' ? 'aria-disabled="true"' : ''}>${lead}<span class="grow trunc ${value ? '' : 'ph'}">${state === 'focus' && !value ? caret + shown : shown + caret}</span>${suffix}</${tag}>${msg}</div>`
+    ? `<div class="hint err" id="${id}-e" style="${slot}">${icon('circle-alert', { size: 15 })}<span>${err}</span></div>`
+    : `<div class="hint" id="${id}-h" style="${slot}">${hint}</div>`
+  const opt = optional ? ` <span class="muted" style="font-weight:400">(необов’язково)</span>` : ''
+  const req = !optional && tag !== 'button' ? 'aria-required="true"' : ''
+  return `<div class="field" data-field><label for="${id}">${label}${opt}</label>
+  <${tag} ${tag === 'button' ? 'type="button" ' : ''}class="input ${state}" id="${id}" ${attrs} ${req} ${state.includes('error') ? 'aria-invalid="true"' : ''} ${state === 'disabled' ? 'aria-disabled="true"' : ''}>${lead}<span class="grow trunc ${value ? '' : 'ph'}">${state === 'focus' && !value ? caret + shown : shown + caret}</span>${suffix}</${tag}>${msg}</div>`
 }
 
 export const safeBottom = (w) => (w <= 320 ? 0 : 34)

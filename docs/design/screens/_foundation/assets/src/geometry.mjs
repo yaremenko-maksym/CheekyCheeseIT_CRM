@@ -38,6 +38,11 @@ const frames = mods.flatMap((m) => m.frames()).filter((f) => !filter || f.name.i
 // A state group: frames of one screen in different states, and the parts that must not move.
 const GROUPS = [
   {
+    name: 'form-blur-error',
+    match: /^od-form-(idle|error)-375$/,
+    parts: { header: '.topbar', f3: '#f3', f4: '#f4' },
+  },
+  {
     name: 'finance-phone',
     match: /^od-state-.*-375$/,
     skeleton: 'od-state-loading-375',

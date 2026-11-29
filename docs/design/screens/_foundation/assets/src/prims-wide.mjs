@@ -66,7 +66,7 @@ const fieldSet = () => [
     state: 'focus',
     hint: 'На цю адресу прийде запрошення',
   }),
-  field({ id: 'c', label: 'Телефон', value: '+380 67 000 00 00' }),
+  field({ id: 'c', label: 'Телефон', value: '+380 67 000 00 00', optional: true }),
   field({
     id: 'd',
     label: 'Робочий email',

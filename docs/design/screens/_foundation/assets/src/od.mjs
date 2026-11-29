@@ -8,7 +8,8 @@
 //                        on desktop), never a wrapping staircase.
 //   od-button-stack-*    OD-4: a button sized by all its labels.
 //   detail-panel-1440    OD-5: the detail pattern as the desktop panel beside the table.
-import { icon, page, GUIDES, btnStack } from './base.mjs'
+import { icon, page, GUIDES, btnStack, phone, field } from './base.mjs'
+import { topBar } from './mobile.mjs'
 import { tabScreen, txnList, txnRow, txnRowSkeleton, searchField, chips, TXNS } from './mobile.mjs'
 import { tablet } from './tablet.mjs'
 import { desktop, amt } from './desktop.mjs'
@@ -121,6 +122,28 @@ function buttonStack() {
   return `<div class="device" style="width:640px;height:200px;padding:32px;flex-direction:row;gap:48px">${cell(0, 'Готово до збереження')}${cell(1, 'Збереження триває')}</div>`
 }
 
+// ---- OD-4 (forms, r10): a blur error never pushes the next field --------------------------------------------
+// Two frames of one form: idle, and the email field left with an error. geometry.mjs compares the next field's box.
+function formPair(error) {
+  const f = [
+    field({ id: 'f1', label: 'Ім’я та прізвище', value: 'Ірина Мельник' }),
+    field({
+      id: 'f2',
+      label: 'Особистий email',
+      value: 'iryna.m@',
+      state: error ? 'error' : '',
+      err: error ? 'Перевірте адресу: бракує домену' : '',
+    }),
+    field({ id: 'f3', label: 'Телефон', value: '', ph: '+380', optional: true }),
+    field({ id: 'f4', label: 'Нотатка', ph: 'Коротко, для команди', optional: true }),
+  ].join('')
+  return phone({
+    w: 375,
+    h: 812,
+    inner: `${topBar({ back: true, title: 'Новий користувач', bell: false, search: false })}<div class="content col" style="padding:16px;gap:12px">${f}</div>`,
+  })
+}
+
 // ---- OD-5: the detail panel beside the desktop table --------------------------------------------------------
 const PANEL_W = 480 // primitives-v2 §2: the non-modal panel at ≥ 1440
 const detailPanel = () =>
@@ -162,5 +185,7 @@ export function frames() {
     D('od-payer-768', 768, 420, payerTablet()),
     D('od-payer-1024', 1024, 300, payerDesktop()),
     D('od-button-stack', 640, 200, buttonStack()),
+    M('od-form-idle-375', 375, 812, formPair(false)),
+    M('od-form-error-375', 375, 812, formPair(true)),
   ]
 }
