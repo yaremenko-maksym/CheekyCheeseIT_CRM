@@ -110,4 +110,12 @@ describe.skipIf(!hasDatabaseUrl())('finance — MANAGER deny over HTTP', () => {
     const mgr = await app.call(app.manager, 'GET', '/api/payout-requests')
     expect(mgr).toEqual({ status: 200, body: [] })
   })
+
+  // A malformed date is answered by the handler's own check before any NBU call, so the pin
+  // proves the route is open to the MANAGER (no guard or role branch refuses him) offline.
+  it('exchange rate: open to the MANAGER, the handler itself answers a malformed date', async () => {
+    const mgr = await app.call(app.manager, 'GET', '/api/finance/exchange-rate?date=bad')
+    expect(mgr.status).toBe(400)
+    expect(JSON.stringify(mgr.body)).toContain('FINANCE_DATE_FORMAT_INVALID')
+  })
 })

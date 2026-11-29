@@ -116,6 +116,21 @@ describe('createMonthlySalaries — SR-H-1: a JUNIOR on a non-ACTIVE project acc
     })
   })
 
+  // manager-role plan PR 2: the project-membership branch accrues JUNIORs only; a MANAGER member
+  // with a salary on the same ACTIVE project is skipped (MANAGER salary is a later PR's job).
+  it('a MANAGER member of an ACTIVE project accrues nothing; the JUNIOR beside him does', async () => {
+    const manager = {
+      leftAt: null,
+      user: { ...JUNIOR, id: 'mgr-1', role: 'MANAGER' as const },
+      project: { id: 'proj-1', name: 'Acme', status: 'ACTIVE', financeSettings: null },
+    }
+    const { svc, insertedValues } = makeCronService([manager, makeMember('ACTIVE')])
+
+    await svc.createMonthlySalaries('2099-12')
+
+    expect(insertedValues.map((v) => v['receiverId'])).toEqual(['jr-1'])
+  })
+
   it('one DRAFT project and one ACTIVE project in the same run — only the ACTIVE one accrues', async () => {
     const juniorOnActive = { ...JUNIOR, id: 'jr-2' }
     const { svc, insertedValues } = makeCronService([
