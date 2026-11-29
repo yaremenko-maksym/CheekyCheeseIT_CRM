@@ -73,6 +73,20 @@ if (!frames.length) {
   process.exit(1)
 }
 
+// R10-01 (r10): the captions drawn beside the UI ([data-note], board titles and captions, label notes) are read too:
+// they are documentation, so the empty-value rule does not apply, but no «·» or dash may stand in them either.
+function captions() {
+  const out = []
+  for (const el of document.querySelectorAll(
+    '[data-note], .board > h2, .board .cap, .label-note',
+  )) {
+    if (el.closest('.status,.kbd,.kbar,.homebar')) continue
+    const walk = document.createTreeWalker(el, NodeFilter.SHOW_TEXT)
+    for (let n = walk.nextNode(); n; n = walk.nextNode())
+      if (n.textContent.trim()) out.push(n.textContent)
+  }
+  return out
+}
 function collect() {
   const OS = '.status,.kbd,.kbar,.homebar,[data-note],.board > h2,.board .cap,.label-note'
   const out = []
@@ -190,6 +204,7 @@ function controls() {
 const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH })
 const hits = [] // [frame, kind, where, text]
 let nRead = 0
+let nCaps = 0
 for (const f of frames) {
   const page = await browser.newPage({ viewport: { width: f.w, height: f.h } })
   await page.setContent(f.html, { waitUntil: 'load' })
@@ -197,6 +212,11 @@ for (const f of frames) {
     nRead++
     for (const k of offences(text, { rangeCell: where === 'range' }))
       hits.push([f.name, k, where, text.replace(/\s+/g, ' ').trim()])
+  }
+  for (const t of await page.evaluate(captions)) {
+    nCaps++
+    for (const k of offences(t).filter((x) => x !== 'empty'))
+      hits.push([f.name, k, 'caption', t.replace(/\s+/g, ' ').trim()])
   }
   for (const [k, t] of await page.evaluate(od7)) hits.push([f.name, k, 'od-7', t])
   for (const [k, t] of await page.evaluate(controls)) hits.push([f.name, k, 'control', t])
@@ -206,7 +226,7 @@ await browser.close()
 for (const [fr, k, w, t] of hits) console.log(`${k.padEnd(5)} ${fr}  ${w}  «${t.slice(0, 90)}»`)
 const by = (k) => hits.filter((h) => h[1] === k).length
 console.log(
-  `uitext ${set}: ${frames.length} frames, ${nRead} text nodes and names read, self-test ${MUST_FAIL.length + MUST_PASS.length + CELL_PASS.length + CELL_FAIL.length} cases ok\n` +
+  `uitext ${set}: ${frames.length} frames, ${nRead} text nodes and names read, ${nCaps} caption runs, self-test ${MUST_FAIL.length + MUST_PASS.length + CELL_PASS.length + CELL_FAIL.length} cases ok\n` +
     `  dot ${by('dot')}, dash ${by('dash')}, empty ${by('empty')}, OD-7 cut ${by('cut')}, control wrap ${by('wrap')}, control clip ${by('clip')}, frames with a hit ${new Set(hits.map((h) => h[0])).size}`,
 )
 process.exitCode = hits.length || !nRead ? 1 : 0

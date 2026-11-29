@@ -17,6 +17,10 @@ const HISTORY =
 const out = []
 let nQuoted = 0
 let nTokens = 0
+let nMulti = 0
+let depth = 0
+let buf = ''
+let qline = 0
 for (const rel of FILES) {
   const name = rel.split('/').pop()
   const lines = readFileSync(join(here, rel), 'utf8').split('\n')
@@ -36,28 +40,37 @@ for (const rel of FILES) {
           }
       return
     }
-    // nesting-aware «…» extraction
-    let depth = 0
-    let start = -1
+    // nesting-aware «…» extraction; r10 (R10-01): a quote may run across a Markdown line break, so the open quote
+    // and its depth carry over to the next line of the same paragraph (a blank line or a table row ends it)
+    if (!l.trim() || l.startsWith('|')) {
+      depth = 0
+      buf = ''
+    }
     for (let j = 0; j < l.length; j++) {
       if (l[j] === '«') {
-        if (depth === 0) start = j + 1
+        if (depth === 0) {
+          buf = ''
+          qline = i + 1
+        } else buf += l[j]
         depth++
       } else if (l[j] === '»' && depth) {
         depth--
         if (depth === 0) {
-          const q = l.slice(start, j)
+          const q = buf
           // A rule that cites the glyph itself («·», «—») or the allowed A2 cell range («1–15») is notation, not UI.
           if (/^\s*[·—–…-]\s*$/.test(q) || RANGE_RE.test(q)) continue
           nQuoted++
-          for (const k of offences(q)) out.push(`${name}:${i + 1} quoted ${k} «${q.slice(0, 70)}»`)
-        }
-      }
+          if (q.includes('\n')) nMulti++
+          for (const k of offences(q.replace(/\n/g, ' ')))
+            out.push(`${name}:${qline} quoted ${k} «${q.replace(/\n/g, ' ').slice(0, 70)}»`)
+        } else buf += l[j]
+      } else if (depth) buf += l[j]
     }
+    if (depth) buf += '\n'
   })
 }
 for (const o of out) console.log(o)
 console.log(
-  `mdtext: ${FILES.length} files, ${nQuoted} quoted strings, ${nTokens} table tokens, offences ${out.length}`,
+  `mdtext: ${FILES.length} files, ${nQuoted} quoted strings (${nMulti} across a line break), ${nTokens} table tokens, offences ${out.length}`,
 )
 process.exitCode = out.length || !nQuoted || !nTokens ? 1 : 0
