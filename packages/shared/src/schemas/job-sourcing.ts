@@ -1884,8 +1884,8 @@ export const jobQueueActivitySchema = z.enum(['OPENED', 'NOT_OPENED'])
 const csvEnumListSchema = <E extends z.ZodType<string, string>>(member: E) =>
   z
     .string()
-    // Every source type, comma-joined, is 396 characters today.
-    .max(600)
+    // Every source type, comma-joined, is 622 characters at 45 types; 1000 leaves room for more.
+    .max(1000)
     .transform((s) => [...new Set(s.split(',').map((v) => v.trim()))])
     .pipe(z.array(member))
 
