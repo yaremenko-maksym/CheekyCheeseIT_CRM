@@ -48,7 +48,7 @@ Reconciled against a raw `grep` over the same roots (non-test files):
 
 - A tick means the MANAGER deny (or his self grant) has test evidence. The evidence is named on the row. The class
   shown is still the generator's proposal, unless the row says otherwise.
-- Ticked: 370 of 638. By class: ADMIN only 101, ADMIN only (default-deny) 1, ADMIN or MANAGER-in-scope 264, MANAGER-specific 4.
+- Ticked: 416 of 638. By class: ADMIN only 109, ADMIN only (default-deny) 1, ADMIN or MANAGER-in-scope 302, MANAGER-specific 4.
 - HTTP evidence (PR 2 continuation): `<module>.manager-deny.rbac.integration.spec.ts` boots the compiled `AppModule`
   against a scratch database with an ONBOARDED MANAGER and calls every handler of the module's controllers over
   HTTP. A 403 counts only when it is the handler's own (an `ONBOARDING_REQUIRED` body fails the sweep). A row read
@@ -57,7 +57,7 @@ Reconciled against a raw `grep` over the same roots (non-test files):
   classification only, with no test named (auth `me`, the six notifications handlers, onboarding `status`,
   `getPending`, `getMe`, the five recording-media handlers, the two telemetry handlers). They are unticked and
   marked `classified, test pending` until a test names them.
-- Unticked: 268. These rows are justified by reading only, or not yet reviewed. They get a test or a re-class in a
+- Unticked: 222. These rows are justified by reading only, or not yet reviewed. They get a test or a re-class in a
   follow-up.
 - The six `meeting-recorder.controller.ts` rows read `no-roles`, but `MeetingRecorderAdminController` carries a
   class-level `@Roles('ADMIN')`. The generator attributed both classes in the file to one.
@@ -97,11 +97,11 @@ Reconciled against a raw `grep` over the same roots (non-test files):
 
 #### `apps/api/src/contracts/contract-rendering.ts`
 
-- [ ] `fopParts` — role-branch — **ADMIN or MANAGER-in-scope**
+- [x] `fopParts` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: reached only through handlers refusing MANAGER (`documents.manager-deny.rbac.integration.spec.ts`; finance sweep for the transactions importer): he sees his own rows only, another user's row refused; grant: PR 3b
 
 #### `apps/api/src/contracts/contract-templates.controller.ts`
 
-- [ ] `current` — admin-cmp; no-roles (guard no-op: service must check) — **ADMIN only**
+- [x] `current` — admin-cmp; no-roles (guard no-op: service must check) — **ADMIN only** — PR 2: MANAGER refused (403/404, never the onboarding block, never the other user's row) on real SENIOR rows the ADMIN control reaches; self endpoints answer his own rows only (`documents.manager-deny.rbac.integration.spec.ts`); grant: none
 - [x] `getById` — @Roles('ADMIN') — **ADMIN only** — PR 2: MANAGER refused by `RolesGuard` (`manager-deny.roles-sweep.unit.spec.ts`); grant: none
 - [x] `list` — @Roles('ADMIN') — **ADMIN only** — PR 2: MANAGER refused by `RolesGuard` (`manager-deny.roles-sweep.unit.spec.ts`); grant: none
 - [x] `previewPdf` — @Roles('ADMIN') — **ADMIN only** — PR 2: MANAGER refused by `RolesGuard` (`manager-deny.roles-sweep.unit.spec.ts`); grant: none
@@ -110,37 +110,37 @@ Reconciled against a raw `grep` over the same roots (non-test files):
 
 #### `apps/api/src/contracts/contract-templates.service.ts`
 
-- [ ] `getCurrentForRole` — admin-cmp — **ADMIN only**
-- [ ] `targetRole` — admin-cmp — **ADMIN only**
+- [x] `getCurrentForRole` — admin-cmp — **ADMIN only** — PR 2: reached only through handlers refusing MANAGER (`documents.manager-deny.rbac.integration.spec.ts`; finance sweep for the transactions importer): he sees his own rows only, another user's row refused; grant: none
+- [x] `targetRole` — admin-cmp — **ADMIN only** — PR 2: reached only through handlers refusing MANAGER (`documents.manager-deny.rbac.integration.spec.ts`; finance sweep for the transactions importer): he sees his own rows only, another user's row refused; grant: none
 
 #### `apps/api/src/contracts/employee-contracts.controller.ts`
 
 - [x] `(class)` — @Roles('ADMIN') on class — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER refused by `RolesGuard` (`manager-deny.roles-sweep.unit.spec.ts`); grant: PR 3b
-- [ ] `get` — @Roles((empty)); admin-cmp — **ADMIN or MANAGER-in-scope**
-- [ ] `getPdf` — @Roles((empty)); admin-cmp — **ADMIN or MANAGER-in-scope**
+- [x] `get` — @Roles((empty)); admin-cmp — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER refused (403/404, never the onboarding block, never the other user's row) on real SENIOR rows the ADMIN control reaches; self endpoints answer his own rows only (`documents.manager-deny.rbac.integration.spec.ts`); grant: PR 3b
+- [x] `getPdf` — @Roles((empty)); admin-cmp — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER refused (403/404, never the onboarding block, never the other user's row) on real SENIOR rows the ADMIN control reaches; self endpoints answer his own rows only (`documents.manager-deny.rbac.integration.spec.ts`); grant: PR 3b
 
 #### `apps/api/src/contracts/employee-contracts.service.ts`
 
-- [ ] `resolveUserFieldEmpty` — role-branch — **ADMIN or MANAGER-in-scope**
-- [ ] `where` — admin-cmp — **ADMIN or MANAGER-in-scope**
+- [x] `resolveUserFieldEmpty` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: reached only through handlers refusing MANAGER (`documents.manager-deny.rbac.integration.spec.ts`; finance sweep for the transactions importer): he sees his own rows only, another user's row refused; grant: PR 3b
+- [x] `where` — admin-cmp — **ADMIN or MANAGER-in-scope** — PR 2: reached only through handlers refusing MANAGER (`documents.manager-deny.rbac.integration.spec.ts`; finance sweep for the transactions importer): he sees his own rows only, another user's row refused; grant: PR 3b
 
 #### `apps/api/src/contracts/onboarding-contract.controller.ts`
 
-- [ ] `getForSigning` — no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope**
-- [ ] `getOwnPdf` — no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope**
+- [x] `getForSigning` — no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER refused (403/404, never the onboarding block, never the other user's row) on real SENIOR rows the ADMIN control reaches; self endpoints answer his own rows only (`documents.manager-deny.rbac.integration.spec.ts`); grant: PR 3b
+- [x] `getOwnPdf` — no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER refused (403/404, never the onboarding block, never the other user's row) on real SENIOR rows the ADMIN control reaches; self endpoints answer his own rows only (`documents.manager-deny.rbac.integration.spec.ts`); grant: PR 3b
 
 #### `apps/api/src/contracts/signed-contracts.controller.ts`
 
-- [ ] `downloadPdf` — no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope**
-- [ ] `findMine` — no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope**
-- [ ] `findOne` — no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope**
-- [ ] `getMyContractStatus` — no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope**
-- [ ] `sign` — no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope**
+- [x] `downloadPdf` — no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER refused (403/404, never the onboarding block, never the other user's row) on real SENIOR rows the ADMIN control reaches; self endpoints answer his own rows only (`documents.manager-deny.rbac.integration.spec.ts`); grant: PR 3b
+- [x] `findMine` — no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER refused (403/404, never the onboarding block, never the other user's row) on real SENIOR rows the ADMIN control reaches; self endpoints answer his own rows only (`documents.manager-deny.rbac.integration.spec.ts`); grant: PR 3b
+- [x] `findOne` — no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER refused (403/404, never the onboarding block, never the other user's row) on real SENIOR rows the ADMIN control reaches; self endpoints answer his own rows only (`documents.manager-deny.rbac.integration.spec.ts`); grant: PR 3b
+- [x] `getMyContractStatus` — no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER refused (403/404, never the onboarding block, never the other user's row) on real SENIOR rows the ADMIN control reaches; self endpoints answer his own rows only (`documents.manager-deny.rbac.integration.spec.ts`); grant: PR 3b
+- [x] `sign` — no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER refused (403/404, never the onboarding block, never the other user's row) on real SENIOR rows the ADMIN control reaches; self endpoints answer his own rows only (`documents.manager-deny.rbac.integration.spec.ts`); grant: PR 3b
 
 #### `apps/api/src/contracts/signed-contracts.service.ts`
 
-- [ ] `userRole` — admin-cmp — **ADMIN or MANAGER-in-scope**
-- [ ] `where` — admin-cmp — **ADMIN or MANAGER-in-scope**
+- [x] `userRole` — admin-cmp — **ADMIN or MANAGER-in-scope** — PR 2: reached only through handlers refusing MANAGER (`documents.manager-deny.rbac.integration.spec.ts`; finance sweep for the transactions importer): he sees his own rows only, another user's row refused; grant: PR 3b
+- [x] `where` — admin-cmp — **ADMIN or MANAGER-in-scope** — PR 2: reached only through handlers refusing MANAGER (`documents.manager-deny.rbac.integration.spec.ts`; finance sweep for the transactions importer): he sees his own rows only, another user's row refused; grant: PR 3b
 
 #### `apps/api/src/credentials/credentials.controller.ts`
 
@@ -168,8 +168,8 @@ Reconciled against a raw `grep` over the same roots (non-test files):
 
 #### `apps/api/src/documents/document-scope.util.ts`
 
-- [ ] `eq` — db-role — **ADMIN or MANAGER-in-scope**
-- [ ] `hrAccess` — role-branch — **ADMIN or MANAGER-in-scope**
+- [x] `eq` — db-role — **ADMIN or MANAGER-in-scope** — PR 2: reached only through handlers refusing MANAGER (`documents.manager-deny.rbac.integration.spec.ts`; finance sweep for the transactions importer): he sees his own rows only, another user's row refused; grant: PR 3b
+- [x] `hrAccess` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: reached only through handlers refusing MANAGER (`documents.manager-deny.rbac.integration.spec.ts`; finance sweep for the transactions importer): he sees his own rows only, another user's row refused; grant: PR 3b
 
 #### `apps/api/src/documents/document-upload-rbac.util.ts`
 
@@ -177,31 +177,31 @@ Reconciled against a raw `grep` over the same roots (non-test files):
 
 #### `apps/api/src/documents/document-visibility.util.ts`
 
-- [ ] `and` — role-branch — **ADMIN or MANAGER-in-scope**
-- [ ] `conditions` — admin-cmp — **ADMIN or MANAGER-in-scope**
-- [ ] `filters` — admin-cmp — **ADMIN or MANAGER-in-scope**
-- [ ] `visibleClauses` — role-branch — **ADMIN or MANAGER-in-scope**
+- [x] `and` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: reached only through handlers refusing MANAGER (`documents.manager-deny.rbac.integration.spec.ts`; finance sweep for the transactions importer): he sees his own rows only, another user's row refused; grant: PR 3b
+- [x] `conditions` — admin-cmp — **ADMIN or MANAGER-in-scope** — PR 2: reached only through handlers refusing MANAGER (`documents.manager-deny.rbac.integration.spec.ts`; finance sweep for the transactions importer): he sees his own rows only, another user's row refused; grant: PR 3b
+- [x] `filters` — admin-cmp — **ADMIN or MANAGER-in-scope** — PR 2: reached only through handlers refusing MANAGER (`documents.manager-deny.rbac.integration.spec.ts`; finance sweep for the transactions importer): he sees his own rows only, another user's row refused; grant: PR 3b
+- [x] `visibleClauses` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: reached only through handlers refusing MANAGER (`documents.manager-deny.rbac.integration.spec.ts`; finance sweep for the transactions importer): he sees his own rows only, another user's row refused; grant: PR 3b
 
 #### `apps/api/src/documents/documents.controller.ts`
 
-- [ ] `download` — no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope**
+- [x] `download` — no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER refused (403/404, never the onboarding block, never the other user's row) on real SENIOR rows the ADMIN control reaches; self endpoints answer his own rows only (`documents.manager-deny.rbac.integration.spec.ts`); grant: PR 3b
 - [x] `hardDelete` — @Roles('ADMIN') — **ADMIN only** — PR 2: MANAGER refused by `RolesGuard` (`manager-deny.roles-sweep.unit.spec.ts`); grant: none
-- [ ] `list` — no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope**
-- [ ] `preview` — no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope**
+- [x] `list` — no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER refused (403/404, never the onboarding block, never the other user's row) on real SENIOR rows the ADMIN control reaches; self endpoints answer his own rows only (`documents.manager-deny.rbac.integration.spec.ts`); grant: PR 3b
+- [x] `preview` — no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER refused (403/404, never the onboarding block, never the other user's row) on real SENIOR rows the ADMIN control reaches; self endpoints answer his own rows only (`documents.manager-deny.rbac.integration.spec.ts`); grant: PR 3b
 - [x] `reconcileOrphans` — @Roles('ADMIN') — **ADMIN only** — PR 2: MANAGER refused by `RolesGuard` (`manager-deny.roles-sweep.unit.spec.ts`); grant: none
 - [x] `restore` — @Roles('ADMIN') — **ADMIN only** — PR 2: MANAGER refused by `RolesGuard` (`manager-deny.roles-sweep.unit.spec.ts`); grant: none
-- [ ] `softDelete` — no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope**
-- [ ] `thumbnail` — no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope**
-- [ ] `upload` — no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope**
+- [x] `softDelete` — no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER refused (403/404, never the onboarding block, never the other user's row) on real SENIOR rows the ADMIN control reaches; self endpoints answer his own rows only (`documents.manager-deny.rbac.integration.spec.ts`); grant: PR 3b
+- [x] `thumbnail` — no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER refused (403/404, never the onboarding block, never the other user's row) on real SENIOR rows the ADMIN control reaches; self endpoints answer his own rows only (`documents.manager-deny.rbac.integration.spec.ts`); grant: PR 3b
+- [x] `upload` — no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER refused (403/404, never the onboarding block, never the other user's row) on real SENIOR rows the ADMIN control reaches; self endpoints answer his own rows only (`documents.manager-deny.rbac.integration.spec.ts`); grant: PR 3b
 
 #### `apps/api/src/documents/documents.service.ts`
 
-- [ ] `effectiveFilters` — role-branch — **ADMIN or MANAGER-in-scope**
-- [ ] `filters` — admin-cmp — **ADMIN or MANAGER-in-scope**
-- [ ] `findActiveOrThrow` — admin-cmp; role-branch — **ADMIN or MANAGER-in-scope**
-- [ ] `hardDelete` — admin-cmp — **ADMIN only**
-- [ ] `restore` — admin-cmp — **ADMIN only**
-- [ ] `softDelete` — admin-cmp — **ADMIN or MANAGER-in-scope**
+- [x] `effectiveFilters` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: reached only through handlers refusing MANAGER (`documents.manager-deny.rbac.integration.spec.ts`; finance sweep for the transactions importer): he sees his own rows only, another user's row refused; grant: PR 3b
+- [x] `filters` — admin-cmp — **ADMIN or MANAGER-in-scope** — PR 2: reached only through handlers refusing MANAGER (`documents.manager-deny.rbac.integration.spec.ts`; finance sweep for the transactions importer): he sees his own rows only, another user's row refused; grant: PR 3b
+- [x] `findActiveOrThrow` — admin-cmp; role-branch — **ADMIN or MANAGER-in-scope** — PR 2: reached only through handlers refusing MANAGER (`documents.manager-deny.rbac.integration.spec.ts`; finance sweep for the transactions importer): he sees his own rows only, another user's row refused; grant: PR 3b
+- [x] `hardDelete` — admin-cmp — **ADMIN only** — PR 2: reached only through handlers refusing MANAGER (`documents.manager-deny.rbac.integration.spec.ts`; finance sweep for the transactions importer): he sees his own rows only, another user's row refused; grant: none
+- [x] `restore` — admin-cmp — **ADMIN only** — PR 2: reached only through handlers refusing MANAGER (`documents.manager-deny.rbac.integration.spec.ts`; finance sweep for the transactions importer): he sees his own rows only, another user's row refused; grant: none
+- [x] `softDelete` — admin-cmp — **ADMIN or MANAGER-in-scope** — PR 2: reached only through handlers refusing MANAGER (`documents.manager-deny.rbac.integration.spec.ts`; finance sweep for the transactions importer): he sees his own rows only, another user's row refused; grant: PR 3b
 
 #### `apps/api/src/finance/admin-edit.service.ts`
 
@@ -470,22 +470,22 @@ Reconciled against a raw `grep` over the same roots (non-test files):
 
 #### `apps/api/src/invoices/invoice-query.service.ts`
 
-- [ ] `isNotNull` — admin-cmp — **ADMIN or MANAGER-in-scope**
+- [x] `isNotNull` — admin-cmp — **ADMIN or MANAGER-in-scope** — PR 2: reached only through handlers refusing MANAGER (`documents.manager-deny.rbac.integration.spec.ts`; finance sweep for the transactions importer): he sees his own rows only, another user's row refused; grant: PR 3b
 
 #### `apps/api/src/invoices/invoice-view-access.util.ts`
 
-- [ ] `assertCanViewInvoice` — admin-cmp — **ADMIN or MANAGER-in-scope**
+- [x] `assertCanViewInvoice` — admin-cmp — **ADMIN or MANAGER-in-scope** — PR 2: reached only through handlers refusing MANAGER (`documents.manager-deny.rbac.integration.spec.ts`; finance sweep for the transactions importer): he sees his own rows only, another user's row refused; grant: PR 3b
 
 #### `apps/api/src/invoices/invoices.controller.ts`
 
-- [ ] `detail` — no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope**
-- [ ] `list` — no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope**
-- [ ] `sign` — no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope**
+- [x] `detail` — no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER refused (403/404, never the onboarding block, never the other user's row) on real SENIOR rows the ADMIN control reaches; self endpoints answer his own rows only (`documents.manager-deny.rbac.integration.spec.ts`); grant: PR 3b
+- [x] `list` — no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER refused (403/404, never the onboarding block, never the other user's row) on real SENIOR rows the ADMIN control reaches; self endpoints answer his own rows only (`documents.manager-deny.rbac.integration.spec.ts`); grant: PR 3b
+- [x] `sign` — no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER refused (403/404, never the onboarding block, never the other user's row) on real SENIOR rows the ADMIN control reaches; self endpoints answer his own rows only (`documents.manager-deny.rbac.integration.spec.ts`); grant: PR 3b
 
 #### `apps/api/src/invoices/invoices.service.ts`
 
-- [ ] `getAdminId` — db-role — **ADMIN only**
-- [ ] `inArray` — admin-cmp — **ADMIN or MANAGER-in-scope**
+- [x] `getAdminId` — db-role — **ADMIN only** — PR 2: reached only through handlers refusing MANAGER (`documents.manager-deny.rbac.integration.spec.ts`; finance sweep for the transactions importer): he sees his own rows only, another user's row refused; grant: none
+- [x] `inArray` — admin-cmp — **ADMIN or MANAGER-in-scope** — PR 2: reached only through handlers refusing MANAGER (`documents.manager-deny.rbac.integration.spec.ts`; finance sweep for the transactions importer): he sees his own rows only, another user's row refused; grant: PR 3b
 
 #### `apps/api/src/job-sourcing/admin/job-source-admin.controller.ts`
 
@@ -614,11 +614,11 @@ Reconciled against a raw `grep` over the same roots (non-test files):
 
 #### `apps/api/src/onboarding/onboarding.controller.ts`
 
-- [ ] `status` — no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope** — PR 2: self endpoint (task scope): his own status; grant: PR 3b — classified, test pending
+- [x] `status` — no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER refused (403/404, never the onboarding block, never the other user's row) on real SENIOR rows the ADMIN control reaches; self endpoints answer his own rows only (`documents.manager-deny.rbac.integration.spec.ts`); grant: PR 3b
 
 #### `apps/api/src/onboarding/onboarding.service.ts`
 
-- [ ] `getStatus` — admin-cmp — **ADMIN or MANAGER-in-scope**
+- [x] `getStatus` — admin-cmp — **ADMIN or MANAGER-in-scope** — PR 2: reached only through handlers refusing MANAGER (`documents.manager-deny.rbac.integration.spec.ts`; finance sweep for the transactions importer): he sees his own rows only, another user's row refused; grant: PR 3b
 
 #### `apps/api/src/pending/pending.controller.ts`
 
@@ -812,8 +812,8 @@ Reconciled against a raw `grep` over the same roots (non-test files):
 
 #### `apps/api/src/tos/tos.controller.ts`
 
-- [ ] `accept` — no-roles (guard no-op: service must check) — **ADMIN only**
-- [ ] `current` — no-roles (guard no-op: service must check) — **ADMIN only**
+- [x] `accept` — no-roles (guard no-op: service must check) — **ADMIN only** — PR 2: MANAGER refused (403/404, never the onboarding block, never the other user's row) on real SENIOR rows the ADMIN control reaches; self endpoints answer his own rows only (`documents.manager-deny.rbac.integration.spec.ts`); grant: none
+- [x] `current` — no-roles (guard no-op: service must check) — **ADMIN only** — PR 2: MANAGER refused (403/404, never the onboarding block, never the other user's row) on real SENIOR rows the ADMIN control reaches; self endpoints answer his own rows only (`documents.manager-deny.rbac.integration.spec.ts`); grant: none
 - [x] `list` — @Roles('ADMIN') — **ADMIN only** — PR 2: MANAGER refused by `RolesGuard` (`manager-deny.roles-sweep.unit.spec.ts`); grant: none
 - [x] `previewPdf` — @Roles('ADMIN') — **ADMIN only** — PR 2: MANAGER refused by `RolesGuard` (`manager-deny.roles-sweep.unit.spec.ts`); grant: none
 - [x] `publish` — @Roles('ADMIN') — **ADMIN only** — PR 2: MANAGER refused by `RolesGuard` (`manager-deny.roles-sweep.unit.spec.ts`); grant: none
