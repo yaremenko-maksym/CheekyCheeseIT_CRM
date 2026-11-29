@@ -224,8 +224,8 @@ ends) on the same x in every row of every list frame.
 5. **Tabular figures** for every amount, time, date and count. The shipped Inter build must carry the
    `tnum` OpenType feature (Task 0.15 checks it), or `tabular-nums` does nothing.
 6. **Banners and toasts.** A toast is `position: fixed` in its reserved layer above the tab bar and the safe
-   area, so it never moves content. A banner enters the flow only at the declared slot under the header
-   (primitives-v2 §12 Banner stack), and the spec of that banner states how the content below moves (it is
+   area, so it never moves content. A banner enters the flow only at the one slot under the anchored title
+   and toolbar, on every class (primitives-v2 §12 Banner stack, R10-03), and the spec of that banner states how the content below moves (it is
    pushed down by the banner's height in one 200 ms step; nothing else moves).
 7. **Stable scrollbar gutter on desktop:** `scrollbar-gutter: stable` on every scroll container. It has no
    effect with macOS / iOS overlay scrollbars and does no harm there.

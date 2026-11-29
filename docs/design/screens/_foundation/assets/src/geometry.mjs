@@ -38,6 +38,28 @@ const frames = mods.flatMap((m) => m.frames()).filter((f) => !filter || f.name.i
 // A state group: frames of one screen in different states, and the parts that must not move.
 const GROUPS = [
   {
+    name: 'banner-768',
+    match: /^banner-(stack|off)-768$/,
+    parts: { header: 'section .t-title', toolbar: '[role=searchbox]', chips: '[role=button].row' },
+  },
+  {
+    name: 'banner-1440',
+    match: /^banner-(stack|off)-1440$/,
+    parts: { header: 'main > header', toolbar: '.dsearch' },
+  },
+  {
+    // R10-02: a currency switch moves nothing on the money sheet
+    name: 'sheet-currency',
+    match: /^od-sheet-(usd|usdt)-375$/,
+    parts: {
+      header: '.sheet .sheethead',
+      kind: '[data-fgroup][aria-label="Вид"]',
+      amount: '#amt',
+      receipt: '[data-fgroup][aria-label="Чек"]',
+      details: '[data-fgroup][aria-label="Деталі"]',
+    },
+  },
+  {
     // R9-08: a banner enters and leaves only at its slot under the toolbar; the title and the toolbar stay.
     name: 'banner-entry',
     match: /^(tabbar-admin-375|state-offline-375|banner-stack-375)$/,

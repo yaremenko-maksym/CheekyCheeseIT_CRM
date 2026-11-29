@@ -780,9 +780,11 @@ The only text that states how a row wraps, truncates, selects or reserves space.
 
 ### Banner stack (F0-15)
 
-- **Slot:** phone, under the top bar and above the large title (`banner-stack-375`); tablet, at the top
-  of the list pane (`banner-stack-768`); desktop, above the page toolbar inside main
-  (`banner-stack-1440`). The banners push content down; they never float over it.
+- **Slot (R9-08 / R10-03, r10): one slot on every class, under the anchored title and toolbar (search and filter
+  chips), above the list** (`banner-stack-375`, `banner-stack-768`, `banner-stack-1440`). The title, the search and the
+  chips never move when a banner enters or leaves; only the list below moves, by the banner's height, in one step
+  (`geometry.mjs` groups `banner-entry`, `banner-768`, `banner-1440` against `banner-off-768` / `banner-off-1440`).
+  The impersonation bar is session chrome, not a content banner, and stays pinned under the top bar.
 - **Anatomy at ≥ 640 (R5-32, one shape for every banner):** icon, title and text on the left, the
   action buttons on the right on the same line; when the text needs a second line the actions stay
   right, vertically centred, and only the text wraps (`banner-stack-768`, `banner-stack-1440`). On a phone

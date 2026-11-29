@@ -224,7 +224,8 @@ function peopleListBody() {
 const hrPane = (banner = '') =>
   pane(
     'Співбесіди',
-    `${paneHead('Співбесіди')}${banner}${searchField('Пошук співбесід')}${chips(['Усі', 'HR-скринінг', 'Технічна', 'З клієнтом', 'Офер'])}${peopleList({ menu: true })}`,
+    // R10-03 (r10): the banner slot is under the search and the chips (anchored), above the list
+    `${paneHead('Співбесіди')}${searchField('Пошук співбесід')}${chips(['Усі', 'HR-скринінг', 'Технічна', 'З клієнтом', 'Офер'])}${banner ? `<div data-banner-slot>${banner}</div>` : ''}${peopleList({ menu: true })}`,
   )
 export const bannerStackTablet = (w, h) =>
   tablet({
@@ -258,7 +259,7 @@ export const bannerStackDesktop = (w, h) =>
     active: '/interviews',
     crumb: ['Робота', 'Співбесіди'],
     cta: 'Нова співбесіда',
-    content: `<div class="col" style="margin:0 -12px">${stack(true)}</div>${interviewTable({ omit: '' })}`,
+    content: interviewTable({ omit: '', banner: stack(true) }),
   })
 
 // ---------- System states per class (F0-16) ----------
@@ -499,3 +500,17 @@ export function sessionExpiredTablet(w, h) {
     overlay: `${formPanel(400, { modal: true, fine: false, inert: true })}${dlg}`,
   })
 }
+
+/** R10-03: the same two screens with no banner, the entry / exit baseline for geometry.mjs `banner-wide`. */
+export const bannerOffTablet = (w, h) =>
+  tablet({ w, h, role: 'HR', active: '/interviews', list: hrPane('') })
+export const bannerOffDesktop = (w, h) =>
+  desktop({
+    w,
+    h,
+    role: 'HR',
+    active: '/interviews',
+    crumb: ['Робота', 'Співбесіди'],
+    cta: 'Нова співбесіда',
+    content: interviewTable({ omit: '' }),
+  })

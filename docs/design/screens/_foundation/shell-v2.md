@@ -221,7 +221,7 @@ tab bar holds **4 destinations + «Ще»**. «Ще» holds everything else, gro
   `state-empty-1440`, `state-error-768`, `state-error-1440` (the real header, search and chips stay).
 - **Error** (`state-error-375`): `role="alert"` block «Не вдалося завантажити транзакції» + «Нічого не
   змінено» + «Повторити». The retry re-runs the read query only (safe); it is never a money write.
-- **Offline** (`state-offline-375`): a slim `role="status"` banner under the top bar (copy: primitives-v2 §12 Strings
+- **Offline** (`state-offline-375`): a slim `role="status"` banner in the one banner slot under the title and the toolbar (R10-03; copy: primitives-v2 §12 Strings
   `offline-banner.1`), cached content stays visible, the create control (the FAB, or the docked button on a Фінанси phone) stays enabled, writes queue nothing (spec §4.5b: no queued write survives a close; the open form's input survives a session expiry as the D-1 restore copy). A
   save attempt shows the definite inline alert with every value kept (`primitives-v2/save-failure-offline-375`).
 - **Session expired** (`primitives-v2/alert-session-expired-375`): a 401 is its own state, never a save, load

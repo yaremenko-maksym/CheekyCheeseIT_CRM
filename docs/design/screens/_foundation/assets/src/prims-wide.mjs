@@ -123,7 +123,8 @@ export const toastUndoTablet = (w, h) =>
   })
 
 // The archived person (the toast says so) is no longer listed; columns carry what the cell holds (R1-17).
-export const interviewTable = ({ omit = 'Олена Коваль' } = {}) => {
+// R10-03 (r10): `banner` sits in the one banner slot UNDER the toolbar, so the toolbar never moves on entry or exit.
+export const interviewTable = ({ omit = 'Олена Коваль', banner = '' } = {}) => {
   const tr = PEOPLE.filter((r) => r[1] !== omit)
     .map(
       ([i, n, s, p]) =>
@@ -131,7 +132,7 @@ export const interviewTable = ({ omit = 'Олена Коваль' } = {}) => {
     )
     .join('')
   // R3-15: the one loaded table template: the toolbar (search + filter chips) above, the «…» column last.
-  return `${deskToolbar({ ph: 'Пошук співбесід', count: '', filters: ['Етап', 'Дата'] })}<div class="grow" style="min-height:0;overflow:hidden;border:1px solid var(--border);border-radius:var(--r-xl);background:var(--card)"><table style="width:100%;border-collapse:separate;border-spacing:0;font-size:14px"><thead><tr><th style="text-align:left">Ім’я</th><th style="text-align:left">Етап</th><th style="text-align:left">Наступна зустріч</th>${KEBAB_TH}</tr></thead><tbody>${tr}</tbody></table></div>`
+  return `${deskToolbar({ ph: 'Пошук співбесід', count: '', filters: ['Етап', 'Дата'] })}${banner ? `<div data-banner-slot class="col" style="margin:0 -12px">${banner}</div>` : ''}<div class="grow" style="min-height:0;overflow:hidden;border:1px solid var(--border);border-radius:var(--r-xl);background:var(--card)"><table style="width:100%;border-collapse:separate;border-spacing:0;font-size:14px"><thead><tr><th style="text-align:left">Ім’я</th><th style="text-align:left">Етап</th><th style="text-align:left">Наступна зустріч</th>${KEBAB_TH}</tr></thead><tbody>${tr}</tbody></table></div>`
 }
 
 export const toastUndoDesktop = (w, h) =>

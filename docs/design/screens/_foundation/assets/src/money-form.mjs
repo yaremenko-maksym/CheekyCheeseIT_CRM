@@ -57,7 +57,10 @@ const USDT_ERR = 'Для USDT лише посилання з експлорер�
  */
 export function receiptCard(state = 'uploading', { narrow = false, cur = 'USD' } = {}) {
   const usdt = cur === 'USDT'
-  if (usdt && state === 'empty') return linkField({ usdt: true })
+  // R10-02 / R10-21 (r10): USDT empty is the same 60 px row as a link, its label and helper INSIDE the slot, so a
+  // currency switch never changes the slot's height and the sheet never moves; the placeholder is short and whole.
+  if (usdt && state === 'empty')
+    return `<div class="row" role="group" aria-label="Чек" style="gap:8px;height:${RECEIPT_H}px;padding:0 12px;border-radius:14px;background:var(--surface);border:1px solid var(--input-border)"><span class="muted" style="flex:none">${icon('link', { size: 18 })}</span><label class="col grow" style="gap:0;min-width:0"><span class="t-cap muted">Посилання на транзакцію, лише для USDT</span><span class="t-sub ph" style="color:var(--placeholder)">Вставте посилання з tronscan.org</span></label></div>`
   if (usdt && (state === 'uploading' || state === 'done'))
     return `<div role="group" aria-label="Чек" aria-describedby="rf-e" class="col" style="gap:10px;padding:6px 10px 12px;border-radius:14px;background:var(--card);border:1.5px solid var(--destructive)">
     <div class="row" style="gap:10px">${thumb()}<div class="grow col" style="gap:2px;min-width:0">${fileName('receipt-office-nov.jpg')}<div class="t-foot muted num">Файл · 220 КБ</div></div></div>
@@ -126,7 +129,9 @@ export function amountBlock({
   // The amount never truncates (OD-7): it steps down 44 → 34 px when it would not fit (long UAH sums at 320).
   const fs = amount.length > 9 ? 34 : 44
   const centre = align === 'center'
-  const curBtn = `<button type="button" aria-haspopup="dialog" aria-label="Валюта: ${cur}" class="row" style="appearance:none;border:0;background:none;font:inherit;color:var(--fg);gap:2px;height:44px;padding:0 4px;font-size:22px;font-weight:600;flex:none">${cur}${icon('chevron-down', { size: 18 })}</button>`
+  // R10-02: the currency trigger is sized to the longest code («USDT ▾»), so the amount unit keeps one width and
+  // the number one x when the currency changes.
+  const curBtn = `<button type="button" aria-haspopup="dialog" aria-label="Валюта: ${cur}" class="row" style="appearance:none;border:0;background:none;font:inherit;color:var(--fg);gap:2px;height:44px;width:92px;justify-content:flex-start;padding:0 4px;font-size:22px;font-weight:600;flex:none">${cur}${icon('chevron-down', { size: 18 })}</button>`
   return fgroup(
     'Сума',
     `<label class="t-foot muted" for="amt" style="${centre ? 'text-align:center' : ''}">Сума</label>

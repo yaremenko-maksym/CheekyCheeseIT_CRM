@@ -14,6 +14,7 @@ import { tabScreen, txnList, txnRow, txnRowSkeleton, searchField, chips, TXNS } 
 import { tablet, txnPane } from './tablet.mjs'
 import { desktop, amt } from './desktop.mjs'
 import { detailPane, KEY, personPanel } from './detail.mjs'
+import { moneyForm } from './money-form.mjs'
 
 const grid = (html) => html.replaceAll('class="group"', 'class="group" data-grid')
 const note = (t, style = '') =>
@@ -262,6 +263,10 @@ export function frames() {
     D('od-payer-768', 768, 420, payerTablet()),
     D('od-payer-1024', 1024, 300, payerDesktop()),
     D('od-button-stack', 640, 200, buttonStack()),
+    // R10-02: one sheet, USD and USDT, receipt empty: geometry.mjs compares the header, the Вид control, the amount
+    // and the save bar (nothing moves when the currency switches)
+    M('od-sheet-usd-375', 375, 812, moneyForm({ w: 375, h: 812, receipt: 'empty', cur: 'USD' })),
+    M('od-sheet-usdt-375', 375, 812, moneyForm({ w: 375, h: 812, receipt: 'empty', cur: 'USDT' })),
     M('od-form-idle-375', 375, 812, formPair(false)),
     M('od-form-error-375', 375, 812, formPair(true)),
   ]
