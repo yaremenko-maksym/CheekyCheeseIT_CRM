@@ -129,10 +129,8 @@ const pinnedTr = (k) => {
   const t = TONE[k] ?? 'var(--muted-fg)'
   const mix = (p) => (TONE[k] ? `color-mix(in oklch, ${t} ${p}%, transparent)` : 'transparent')
   const btn = TONE[k] ? `;background:${mix(18)};border-color:${mix(45)}` : ''
-  return `<tr${TONE[k] ? '' : ' aria-busy="true"'}><td colspan="6" style="padding:0;max-width:none;background:${mix(7)};box-shadow:inset 2px 0 0 ${t}"><div class="row" style="gap:10px;height:40px;padding:0 8px 0 12px"><span style="color:${t};display:grid">${icon(TONE[k] ? 'file-pen' : 'loader-circle', { size: 16 })}</span><span class="num" style="font-weight:600;white-space:nowrap">−1 250,50 USD <span class="muted" style="font-weight:400">· ${SENT}</span></span><span class="grow muted trunc">${STATE[k]}</span><button type="button" class="btn sm secondary" aria-label="Відкрити чернетку −1 250,50 USD, надіслано о ${SENT}" style="height:28px;font-size:13px;padding:0 12px${btn}">Відкрити</button></div></td></tr>`
+  return `<tr${TONE[k] ? '' : ' aria-busy="true"'}><td colspan="99" style="padding:0;max-width:none;background:${mix(7)};box-shadow:inset 2px 0 0 ${t}"><div class="row" style="gap:10px;height:40px;padding:0 8px 0 12px"><span style="color:${t};display:grid">${icon(TONE[k] ? 'file-pen' : 'loader-circle', { size: 16 })}</span><span class="num" style="font-weight:600;white-space:nowrap">−1 250,50 USD${TONE[k] ? ` <span class="muted" style="font-weight:400">· ${SENT}</span>` : ''}</span><span class="grow muted trunc">${STATE[k]}</span><button type="button" class="btn sm secondary" aria-label="Відкрити чернетку −1 250,50 USD${TONE[k] ? `, надіслано о ${SENT}` : ''}" style="height:28px;font-size:13px;padding:0 12px${btn}">Відкрити</button></div></td></tr>`
 }
-const tr = (status) =>
-  `<tr${status ? ' aria-busy="true"' : ''}><td class="num muted">11.11</td><td><span class="row" style="gap:8px"><span class="trunc">Оплата послуги</span>${status ? `<span class="pill" style="height:20px;font-size:11px;gap:4px;color:var(--muted-fg)">${icon('loader-circle', { size: 11 })}Зберігаємо…</span>` : ''}</span></td><td class="muted">Витрата</td><td class="muted trunc">—</td><td style="text-align:center" class="muted">${icon('paperclip', { size: 14 })}</td><td class="num" style="text-align:right;font-weight:600">−1 250,50 USD</td></tr>`
 const STEP_PILL = { saving: 'inflight', saved: 'saved', failed: 'failed', unknown: 'unknown' }
 const draft = (step) => step === 'failed' || step === 'unknown'
 
@@ -172,11 +170,34 @@ function closedState(step, w) {
     }
     return html
   }
-  const first = step === 'saving' ? tr(true) : step === 'saved' ? tr(false) : pinnedTr(step)
-  let html = T.desktop({ w, h: 900, role: 'ADMIN', overlay: toWide(pillFor(375, step)) })
-    .replace('padding:20px 24px 24px;', 'padding:20px 24px 100px;')
-    .replace('<tr aria-selected="true" style="background:var(--raised)">', '<tr>')
-    .replace('<tbody>', `<tbody>${first}`)
+  // R4-21: the optimistic / saved row is a foundation table row (`rows`), so it has the reserved «…» slot and
+  // its amount lines up with the column; a draft is the full-width pinned row above the table rows.
+  const opt = step === 'saving' || step === 'saved'
+  const rows = opt
+    ? [
+        [
+          '11.11',
+          'Оплата послуги',
+          'Витрата',
+          'Альфа',
+          true,
+          '−1 250,50 USD',
+          false,
+          step === 'saving' ? 'Зберігаємо…' : undefined,
+        ],
+        ...T.ROWS,
+      ]
+    : T.ROWS
+  let html = must(
+    must(
+      T.desktop({ w, h: 900, role: 'ADMIN', rows, overlay: toWide(pillFor(375, step)) }),
+      'padding:20px 24px 24px;',
+      'padding:20px 24px 100px;',
+    ),
+    '<tr aria-selected="true" style="background:var(--raised)">',
+    step === 'saving' ? '<tr aria-busy="true">' : '<tr>',
+  )
+  if (!opt) html = must(html, '<tbody>', `<tbody>${pinnedTr(step)}`)
   if (draft(step))
     html = html
       .replace(
@@ -417,6 +438,7 @@ const MARK = {
 }
 const markedRow = (step, opt = {}) => {
   if (step === 'resolved') return txnRow({ ...EDIT_ROW, a: '+1 250,50 USD' }, opt)
+  if (step === 'attached') return txnRow(EDIT_ROW, opt)
   const [tag, warn, busy] = MARK[step]
   const row = txnRow({ ...EDIT_ROW, tag, warn }, opt)
   return busy ? must(row, 'class="lrow two"', 'class="lrow two" aria-busy="true"') : row
@@ -469,6 +491,17 @@ const retitle = (w, step) => {
 }
 const editPill = (w, step) => {
   if (EDIT_PILL[step]) return retitle(w, step)
+  // R4-16: attach / replace closes on a saved PATCH; its result is the saved pill «Чек прикріплено».
+  if (step === 'attached')
+    return setName(
+      setText(
+        T.moneyPill(w, 'saved').replace(/<span role="status" style="[^"]*">[^<]*<\/span>/, ''),
+        'Чек прикріплено',
+        w < 360 ? '+1 200,00 USD' : 'Дохід +1 200,00 USD',
+        'Чек прикріплено',
+      ),
+      'Чек прикріплено: дохід +1 200,00 USD. Відкрити',
+    )
   const p = T.moneyPill(w, step === 'resolved' ? 'saved' : 'unknown')
   // R3-35: one line each, at 320 too. Below 360 the ✕ leaves ~130 px: the amount alone.
   const strip = (h) => h.replace(/<span role="status" style="[^"]*">[^<]*<\/span>/, '')
@@ -615,6 +648,20 @@ function checkDialogWide(w) {
   if (a < 0 || b < 0) throw new Error('checkDialogWide: foundation dialog not found')
   return html.slice(a, b + end.length)
 }
+/** The blocking payout request, read-only (invented fixture). Phone: sheet; ≥ 640: 560 px dialog, 44 / 36 px. */
+function payoutRequest(w) {
+  const phone = w < 640
+  const bh = w < 1024 ? 44 : 36
+  const row = (k, v) =>
+    `<div class="row" style="justify-content:space-between;gap:12px;min-height:44px;border-bottom:1px solid var(--border)"><span class="muted">${k}</span><span class="num" style="font-weight:600;text-align:right">${v}</span></div>`
+  const body = `${row('Отримувач', 'Адміністратор 1')}${row('Сума', '120,00 USD')}${row('Статус', 'Очікує на виплату')}${row('Створено', '10 листопада')}<div class="t-foot muted" style="margin-top:10px">Поки заявка не виплачена або не скасована, суму цієї транзакції не можна змінити.</div>`
+  const head = `<div class="row" style="height:56px;padding:0 6px 0 20px;border-bottom:1px solid var(--border)"><div id="pr-t" class="grow t-head">Заявка на виплату</div><span class="iconbtn" role="button" aria-label="Закрити" style="width:44px;height:44px">${icon('x', { size: 18 })}</span></div>`
+  const foot = `<div class="row" style="justify-content:flex-end;padding:14px 20px;border-top:1px solid var(--border)"><span class="btn sm secondary" role="button" data-initial-focus style="height:${bh}px;box-shadow:0 0 0 2px var(--bg),0 0 0 4px var(--primary)">Закрити</span></div>`
+  return phone
+    ? `<div style="position:absolute;inset:0;background:var(--scrim);z-index:90"></div><div role="dialog" aria-modal="true" aria-labelledby="pr-t" style="position:absolute;left:0;right:0;bottom:0;z-index:91;background:var(--popover);border-radius:16px 16px 0 0;padding-bottom:34px">${head}<div style="padding:8px 20px 4px">${body}</div>${foot}</div>`
+    : `<div style="position:absolute;inset:0;background:var(--scrim);z-index:90"></div><div role="dialog" aria-modal="true" aria-labelledby="pr-t" style="position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:560px;z-index:91;background:var(--popover);border:1px solid oklch(0.28 0.006 85);border-radius:16px">${head}<div style="padding:8px 20px 4px">${body}</div>${foot}</div>`
+}
+
 export function frames() {
   const f = []
   // ---- main state: open, prefilled, receipt first (all five widths; 320 drawn full length)
@@ -913,6 +960,22 @@ export function frames() {
   }
   f.push(tall('admin-edit-blocked', 1720, blocked, 375))
   f.push(...at('admin-edit-blocked', [768, 1440], blocked))
+  // R4-17: «Відкрити заявку» opens the blocking payout request read-only over the kept edit (phone: a sheet
+  // over the sheet; ≥ 640: the 560 px dialog over the panel). Esc / system back / ✕ / «Закрити» close it and
+  // return focus to «Відкрити заявку»; the edit draft is untouched. Hidden when the preview has no request id (OP 22).
+  f.push(
+    ...[375, 768, 1440].map((w) => {
+      const [fw, fh] = size(w)
+      return frame(
+        'admin-edit-request',
+        w,
+        append(
+          txSheet({ ...blocked, role: 'ADMIN', kind: 'ADMIN_INCOME', cur: 'USD', w: fw, h: fh }),
+          payoutRequest(w),
+        ),
+      )
+    }),
+  )
   // Admin edit always waits for the server (it recomputes the derivatives): locked, lead «Згорнути».
   f.push(
     ...at('admin-edit-saving', [375, 768, 1440], {
@@ -1043,6 +1106,7 @@ export function frames() {
 
   // ---- edit lifecycle, closed sheet: unknown (row marker + pill) and its resolution
   f.push(...[375, 768, 1000, 1440].map((w) => frame('edit-unknown', w, editClosed('unknown', w))))
+  f.push(...ALL.map((w) => frame('attach-saved-closed', w, editClosed('attached', w))))
   f.push(...[320, ...ALL].map((w) => frame('edit-unknown-resolved', w, editClosed('resolved', w))))
   // M24 and round 3b: the other closed-sheet edit outcomes and the keyless create in flight, every class.
   for (const [name, step] of [
