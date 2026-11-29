@@ -30,6 +30,8 @@ import {
   title,
   listScreen,
   txCount,
+  signed,
+  MINUS,
 } from './finance-list.mjs'
 
 // ---------- Shared pieces ----------
@@ -250,6 +252,8 @@ const filtersD = (w, h) =>
 // R2-16 (P10): one money format, the foundation's «1 250,50 USD» (number, NBSP, code), in the list
 // and in the draft cards alike; nothing is rewritten any more.
 const money = (html) => html
+// The draft card's amount goes through the one sign formatter (OP-30), never a hand-typed «−».
+const DRAFT_SIGNED = signed(`${AMOUNT}\u00a0USD`, MINUS)
 // Foundation D-8: the create entry's accessible name with n drafts that need attention, a Lingui
 // `plural` (uk one / few / many; en one / other).
 export const draftsName = (n) => {
@@ -268,7 +272,7 @@ export const UNKNOWN_DRAFT_TEXT = 'Результат невідомий: вит
 export const DUPLICATE_WARNING =
   'Може створити дублікат. Перевірте список, перш ніж надсилати знову.'
 export const SENT_AT = 'надіслана о 14:32'
-const unknownCard = `<div style="padding:0 16px 8px"><div class="col" role="group" aria-label="Чернетка −${AMOUNT}\u00a0USD, результат невідомий" style="gap:6px;padding:10px 8px 8px 14px;border-radius:14px;background:var(--card);border:1px solid ${UNK(40)};box-shadow:inset 2px 0 0 var(--warning)"><span class="row" style="gap:8px"><span class="t-body num" style="font-weight:600;white-space:nowrap">−${AMOUNT}\u00a0USD · Витрата</span><span class="t-foot muted num trunc">${SENT_AT}</span></span><span class="t-foot muted" style="padding-right:6px">${UNKNOWN_DRAFT_TEXT} ${DUPLICATE_WARNING}</span><span class="row" style="gap:8px;justify-content:flex-end"><a class="btn sm secondary" href="#" aria-label="Оновити статус чернетки −${AMOUNT}\u00a0USD" style="height:44px;padding:0 14px;background:${UNK(18)};border-color:${UNK(45)}">Оновити статус</a><a class="btn sm secondary" href="#" aria-label="Відкрити чернетку −${AMOUNT}\u00a0USD" style="height:44px;padding:0 14px">Відкрити</a></span></div></div>`
+const unknownCard = `<div style="padding:0 16px 8px"><div class="col" role="group" aria-label="Чернетка ${DRAFT_SIGNED}, результат невідомий" style="gap:6px;padding:10px 8px 8px 14px;border-radius:14px;background:var(--card);border:1px solid ${UNK(40)};box-shadow:inset 2px 0 0 var(--warning)"><span class="row" style="gap:8px"><span class="t-body num" style="font-weight:600;white-space:nowrap">${DRAFT_SIGNED} · Витрата</span><span class="t-foot muted num trunc">${SENT_AT}</span></span><span class="t-foot muted" style="padding-right:6px">${UNKNOWN_DRAFT_TEXT} ${DUPLICATE_WARNING}</span><span class="row" style="gap:8px;justify-content:flex-end"><a class="btn sm secondary" href="#" aria-label="Оновити статус чернетки ${DRAFT_SIGNED}" style="height:44px;padding:0 14px;background:${UNK(18)};border-color:${UNK(45)}">Оновити статус</a><a class="btn sm secondary" href="#" aria-label="Відкрити чернетку ${DRAFT_SIGNED}" style="height:44px;padding:0 14px">Відкрити</a></span></div></div>`
 const FOUNDATION_UNKNOWN = pinnedRows([DRAFT.unknown]).slice(
   '<div style="padding-bottom:4px">'.length,
   -'</div>'.length,
@@ -307,7 +311,7 @@ export const draftsUnknownT = (w, h, pane) =>
     unresolved(FOUR),
   )
 const WARN = (p) => `color-mix(in oklch, var(--destructive) ${p}%, transparent)`
-const draftTr = `<tr><td colspan="7" style="padding:0;max-width:none;background:${WARN(7)};box-shadow:inset 2px 0 0 var(--destructive)"><div class="row" style="gap:10px;height:40px;padding:0 8px 0 12px"><span style="color:var(--destructive);display:grid">${icon('file-pen', { size: 16 })}</span><span class="num" style="font-weight:600;white-space:nowrap">−${AMOUNT}\u00a0USD</span><span class="grow muted trunc">Не збережено · Витрата</span><button type="button" class="btn sm secondary" aria-label="Відкрити чернетку −${AMOUNT}\u00a0USD" style="height:28px;font-size:13px;padding:0 12px;background:${WARN(18)};border-color:${WARN(45)}">Відкрити</button></div></td></tr>`
+const draftTr = `<tr><td colspan="7" style="padding:0;max-width:none;background:${WARN(7)};box-shadow:inset 2px 0 0 var(--destructive)"><div class="row" style="gap:10px;height:40px;padding:0 8px 0 12px"><span style="color:var(--destructive);display:grid">${icon('file-pen', { size: 16 })}</span><span class="num" style="font-weight:600;white-space:nowrap">${DRAFT_SIGNED}</span><span class="grow muted trunc">Не збережено · Витрата</span><button type="button" class="btn sm secondary" aria-label="Відкрити чернетку ${DRAFT_SIGNED}" style="height:28px;font-size:13px;padding:0 12px;background:${WARN(18)};border-color:${WARN(45)}">Відкрити</button></div></td></tr>`
 const DOT =
   '<i aria-hidden="true" style="position:absolute;top:-3px;right:-3px;width:10px;height:10px;border-radius:50%;background:var(--destructive);box-shadow:0 0 0 2px var(--bg)"></i>'
 const draftsD = (w, h) =>

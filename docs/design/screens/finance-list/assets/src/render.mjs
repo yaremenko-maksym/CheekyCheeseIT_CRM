@@ -2,7 +2,8 @@
 // Usage: node render.mjs [frame-name-filter]
 // Playwright: PLAYWRIGHT_MODULE=<path to playwright(-core)/index.mjs>, else resolved through apps/e2e.
 // Output: ../finance-list/<name>.png. Quantised with ImageMagick when `magick` is on PATH.
-import { mkdirSync, mkdtempSync, writeFileSync, statSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, writeFileSync, statSync, readdirSync, readFileSync } from 'node:fs'
+import { createHash } from 'node:crypto'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
@@ -74,6 +75,8 @@ for (const f of all) {
     [/[ыэъё]/i, 'Russian letter'],
     [/\$\s?\d/, '«$» amount'],
     [/ACCOUNTANT|[Бб]ухгалтер/, 'retired ACCOUNTANT copy'],
+    // OP-30: one sign per amount — «−−», «+−», «−+», a hyphen-minus sign or a sign after «≈» typed twice
+    [/[\u2212+\-]\s?[\u2212+]\d|(^|[\s>(])-\d[\d\u00a0 ]*,\d{2}/, 'double or hyphen-minus sign'],
   ])
     if (re.test(visible) || re.test(attrs)) {
       bad.push(`${f.name}: ${why}`)
@@ -214,6 +217,22 @@ for (const f of list) {
   await page.close()
 }
 await browser.close()
+// Stale and duplicate frames (full runs only): every PNG on disk is a frame the generator draws, and
+// no two PNGs are byte-identical — two ids drawing the same picture means one state is not drawn.
+if (!filter) {
+  const pngs = readdirSync(outDir).filter((n) => n.endsWith('.png'))
+  const ids = new Set(all.map((f) => `${f.name}.png`))
+  const stale = pngs.filter((n) => !ids.has(n))
+  const byHash = new Map()
+  for (const n of pngs) {
+    const h = createHash('sha256').update(readFileSync(join(outDir, n))).digest('hex')
+    byHash.set(h, [...(byHash.get(h) ?? []), n])
+  }
+  const dupes = [...byHash.values()].filter((g) => g.length > 1)
+  console.log(`stale: ${pngs.length} PNGs on disk, ${stale.length} not drawn by the generator; duplicate-hash: ${byHash.size} distinct of ${pngs.length}, ${dupes.length} identical groups`)
+  if (stale.length) covered.push(`stale PNGs: ${stale.join(', ')}`)
+  for (const g of dupes) covered.push(`byte-identical frames: ${g.join(' = ')}`)
+}
 console.log(`rendered ${list.length} frames${magick ? '' : ' (no magick: unquantised)'}`)
 if (covered.length)
   throw new Error(`layout checks failed (M21, r8 type, R3-09):\n- ${covered.join('\n- ')}`)

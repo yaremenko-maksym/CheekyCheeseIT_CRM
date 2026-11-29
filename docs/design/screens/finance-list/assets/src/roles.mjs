@@ -25,6 +25,9 @@ import {
   listScreen,
   txCount,
   usd,
+  signed,
+  sideSign,
+  MINUS,
 } from './finance-list.mjs'
 
 const screen = (w, h, role, body, extra = {}) =>
@@ -54,7 +57,7 @@ export const DETAIL = {
 }
 export const BLOCKED_REASON = 'Недоступно: результат попередньої дії ще невідомий'
 export const detailBody = (x = DETAIL) => {
-  const head = `<div class="col" style="align-items:center;gap:6px;padding:8px 16px 18px;text-align:center"><h1 class="t-sub muted" style="margin:0;font-weight:400">${title(x)}</h1><div class="num" style="font-size:40px;line-height:46px;font-weight:700;letter-spacing:-0.03em;white-space:nowrap">${x.a}</div>${x.orig ? `<div class="t-foot muted num">${x.orig}</div>` : ''}${pill(x.st, { salary: x.type === 'SALARY' }).replace('vertical-align:middle', 'height:28px;padding:0 12px;font-size:13px')}</div>`
+  const head = `<div class="col" style="align-items:center;gap:6px;padding:8px 16px 18px;text-align:center"><h1 class="t-sub muted" style="margin:0;font-weight:400">${title(x)}</h1><div class="num" style="font-size:40px;line-height:46px;font-weight:700;letter-spacing:-0.03em;white-space:nowrap">${signed(x.a, sideSign(x))}</div>${x.orig ? `<div class="t-foot muted num">${x.orig}</div>` : ''}${pill(x.st, { salary: x.type === 'SALARY' }).replace('vertical-align:middle', 'height:28px;padding:0 12px;font-size:13px')}</div>`
   const rows = [
     kv('Тип', TYPE[x.type][0]),
     x.month ? kv('Період', x.month) : '',
@@ -270,7 +273,7 @@ export const SAL = [
 ]
 const shortDate = (d) => (d.endsWith('.2026') ? d.slice(0, 5) : d)
 const salRow = ([m, d, st, a], extra = '') =>
-  `<div class="lrow two" role="link" style="--inset:64px"><div class="lead">${icon('wallet', { size: 18 })}</div><div class="grow col" style="gap:2px;min-width:0"><div class="row" style="gap:12px"><div class="t-body grow" style="font-weight:500">${m}</div><span class="amount">${a}</span></div><div class="t-foot muted trunc">Зарплата · <span class="num">${shortDate(d)}</span>${extra}</div>${st === 'PAID' ? '' : `<div style="margin-top:3px">${pill(st, { small: true, salary: true })}</div>`}</div></div>`
+  `<div class="lrow two" role="link" style="--inset:64px"><div class="lead">${icon('wallet', { size: 18 })}</div><div class="grow col" style="gap:2px;min-width:0"><div class="row" style="gap:12px"><div class="t-body grow" style="font-weight:500">${m}</div><span class="amount">${signed(a, '+')}</span></div><div class="t-foot muted trunc">Зарплата · <span class="num">${shortDate(d)}</span>${extra}</div>${st === 'PAID' ? '' : `<div style="margin-top:3px">${pill(st, { small: true, salary: true })}</div>`}</div></div>`
 const hrM = (w, h) =>
   phone({
     w,
@@ -302,7 +305,7 @@ const hrD = (w, h) =>
       '<th>Місяць</th><th>Дата</th><th>Статус</th><th class="r">Сума</th>',
       SAL.map(
         ([m, d, st, a], i) =>
-          `<tr ${i === 1 ? 'class="hover"' : ''}><td>${m}</td><td class="num muted">${d}</td><td>${pill(st, { salary: true })}</td><td class="r"><span class="amount" style="font-size:14px">${a}</span></td></tr>`,
+          `<tr ${i === 1 ? 'class="hover"' : ''}><td>${m}</td><td class="num muted">${d}</td><td>${pill(st, { salary: true })}</td><td class="r"><span class="amount" style="font-size:14px">${signed(a, '+')}</span></td></tr>`,
       ).join(''),
     ),
   })
@@ -340,7 +343,7 @@ const junD = (w, h) =>
       '<th class="r">Сума</th><th>Проєкт</th><th>Місяць</th><th>Дата</th><th>Статус</th><th>Хеш транзакції</th>',
       JUN.map(
         ([m, d, st, a, p, hash]) =>
-          `<tr><td class="r"><span class="amount" style="font-size:14px">${a}</span></td><td class="muted">${p}</td><td>${m}</td><td class="num muted">${d}</td><td>${pill(st)}</td><td>${hashCell(hash)}</td></tr>`,
+          `<tr><td class="r"><span class="amount" style="font-size:14px">${signed(a, '+')}</span></td><td class="muted">${p}</td><td>${m}</td><td class="num muted">${d}</td><td>${pill(st)}</td><td>${hashCell(hash)}</td></tr>`,
       ).join(''),
     ),
   })
@@ -449,14 +452,14 @@ const balanceError = `<section aria-label="Мій баланс" role="alert" cla
 const dropIncRow = (x) => {
   const [badge, sub] = MODEL[x.type]
   const st = dStatus(x)
-  return `<div class="lrow two" role="link" style="--inset:64px"><div class="lead">${icon(x.type === 'DROP_INCOME' ? 'banknote' : 'handshake', { size: 18 })}</div><div class="grow col" style="gap:2px;min-width:0"><div class="row" style="gap:12px;align-items:flex-start"><div class="t-body grow" style="font-weight:500">${x.c}</div><span class="amount">${x.a}</span></div><div class="row" style="gap:12px"><span class="t-foot muted trunc grow"><span class="num">${x.d}</span> · ${badge}</span><span class="t-cap muted" style="flex:none">${sub}</span></div>${x.bundle ? `<div class="t-foot muted" style="margin-top:3px">${bundleText(x)}</div>` : st === 'paid' ? '' : `<div style="margin-top:3px">${dPill(DST[st])}</div>`}</div></div>`
+  return `<div class="lrow two" role="link" style="--inset:64px"><div class="lead">${icon(x.type === 'DROP_INCOME' ? 'banknote' : 'handshake', { size: 18 })}</div><div class="grow col" style="gap:2px;min-width:0"><div class="row" style="gap:12px;align-items:flex-start"><div class="t-body grow" style="font-weight:500">${x.c}</div><span class="amount">${signed(x.a, '+')}</span></div><div class="row" style="gap:12px"><span class="t-foot muted trunc grow"><span class="num">${x.d}</span> · ${badge}</span><span class="t-cap muted" style="flex:none">${sub}</span></div>${x.bundle ? `<div class="t-foot muted" style="margin-top:3px">${bundleText(x)}</div>` : st === 'paid' ? '' : `<div style="margin-top:3px">${dPill(DST[st])}</div>`}</div></div>`
 }
 export const bundleText = (x) => `У переказі від ${x.bundle}`
 const hashText = (x) =>
   x.hash ? `<span class="num" style="font-family:ui-monospace,monospace">${x.hash}…</span>` : '—'
 const dropPayRow = (x) => {
   const st = mapDropPaymentStatus(x.raw)
-  return `<div class="lrow two" style="--inset:64px"><div class="lead">${icon('hand-coins', { size: 18 })}</div><div class="grow col" style="gap:2px;min-width:0"><div class="row" style="gap:12px"><span class="t-body grow" style="font-weight:500">Переказ на рахунок компанії</span><span class="amount">${x.a}</span></div><div class="t-foot muted trunc"><span class="num">${x.d}</span> · Хеш: ${hashText(x)}</div><div class="row" style="gap:6px;margin-top:3px;flex-wrap:wrap">${dPill(PST[st])}${st === 'failed' ? `<span class="t-foot" style="color:var(--fg)">${FAILED_LINE}</span>` : ''}</div></div></div>`
+  return `<div class="lrow two" style="--inset:64px"><div class="lead">${icon('hand-coins', { size: 18 })}</div><div class="grow col" style="gap:2px;min-width:0"><div class="row" style="gap:12px"><span class="t-body grow" style="font-weight:500">Переказ на рахунок компанії</span><span class="amount">${signed(x.a, MINUS)}</span></div><div class="t-foot muted trunc"><span class="num">${x.d}</span> · Хеш: ${hashText(x)}</div><div class="row" style="gap:6px;margin-top:3px;flex-wrap:wrap">${dPill(PST[st])}${st === 'failed' ? `<span class="t-foot" style="color:var(--fg)">${FAILED_LINE}</span>` : ''}</div></div></div>`
 }
 const sec = (t) =>
   `<div class="sechead" role="heading" aria-level="2"><span class="t-over">${t}</span></div>`
@@ -515,7 +518,7 @@ const dropD = (w, h) =>
       '<th>Дата</th><th>Компанія</th><th>Тип</th><th>Статус</th><th class="r">Сума</th>',
       DINC.map(
         (x) =>
-          `<tr><td class="num muted">${x.d}</td><td>${x.c}</td><td class="muted">${MODEL[x.type][0]}</td><td>${x.bundle ? `<span class="t-foot muted">${bundleText(x)}</span>` : dPill(DST[dStatus(x)], false)}</td><td class="r"><span class="amount" style="font-size:14px">${x.a}</span><div class="t-cap muted" style="line-height:12px">${MODEL[x.type][1]}</div></td></tr>`,
+          `<tr><td class="num muted">${x.d}</td><td>${x.c}</td><td class="muted">${MODEL[x.type][0]}</td><td>${x.bundle ? `<span class="t-foot muted">${bundleText(x)}</span>` : dPill(DST[dStatus(x)], false)}</td><td class="r"><span class="amount" style="font-size:14px">${signed(x.a, '+')}</span><div class="t-cap muted" style="line-height:12px">${MODEL[x.type][1]}</div></td></tr>`,
       ).join(''),
       'Мої доходи',
     ).replace(
@@ -525,7 +528,7 @@ const dropD = (w, h) =>
       '<th>Дата</th><th>Хеш транзакції</th><th>Статус</th><th class="r">Сума</th>',
       DPAY.map(
         (x) =>
-          `<tr><td class="num muted">${x.d}</td><td>${hashCell(x.hash).replace(copyBtn, dCopy)}</td><td class="wrap"><span class="row" style="gap:8px;flex-wrap:wrap">${dPill(PST[mapDropPaymentStatus(x.raw)], false)}${x.raw === 'REJECTED' ? `<span class="t-foot">${FAILED_LINE}</span>` : ''}</span></td><td class="r num">${x.a}</td></tr>`,
+          `<tr><td class="num muted">${x.d}</td><td>${hashCell(x.hash).replace(copyBtn, dCopy)}</td><td class="wrap"><span class="row" style="gap:8px;flex-wrap:wrap">${dPill(PST[mapDropPaymentStatus(x.raw)], false)}${x.raw === 'REJECTED' ? `<span class="t-foot">${FAILED_LINE}</span>` : ''}</span></td><td class="r num">${signed(x.a, MINUS)}</td></tr>`,
       ).join(''),
       'Перекази на рахунок компанії',
     ).replace('class="grow"', 'style="flex:none"')}`,
