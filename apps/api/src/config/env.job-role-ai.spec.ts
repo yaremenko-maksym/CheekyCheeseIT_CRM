@@ -37,28 +37,15 @@ describe('JOB_ROLE_AI_ENABLED (senior roles PR 3)', () => {
   })
 })
 
-const budget = (v?: string) =>
-  validateEnv({ ...BASE_DEV, ...(v === undefined ? {} : { JOB_ROLE_AI_DAILY_BUDGET: v }) })
-    .JOB_ROLE_AI_DAILY_BUDGET
-
-describe('JOB_ROLE_AI_DAILY_BUDGET (SR-M-1)', () => {
-  it('defaults to 72 calls a day and parses an integer', () => {
-    expect(budget()).toBe(72)
-    expect(budget('30')).toBe(30)
-    expect(budget('1')).toBe(1)
-  })
-
-  it('an empty or blank value means unset: the default applies (CR-M-5)', () => {
-    expect(budget('')).toBe(72)
-    expect(budget('   ')).toBe(72)
-  })
-
-  it('refuses zero, a negative, a fraction and a non-number', () => {
-    for (const v of ['0', '-1', '1.5', '2.5', 'abc', 'many']) expect(() => budget(v)).toThrow()
-  })
-
-  it('accepts the ceiling 144 and refuses 145 (SR-L-5)', () => {
-    expect(budget('144')).toBe(144)
-    expect(() => budget('145')).toThrow()
-  })
+// The role pass no longer meters a hosted budget (Jev only, 2026-11-29). The key may still be set
+// on a host's env file: boot ignores it, whatever its value, instead of failing.
+describe('JOB_ROLE_AI_DAILY_BUDGET is retired (AC4)', () => {
+  it.each(['72', '0', '500', 'abc', ''])(
+    'boot accepts and drops JOB_ROLE_AI_DAILY_BUDGET=%j',
+    (v) => {
+      const env = validateEnv({ ...BASE_DEV, JOB_ROLE_AI_DAILY_BUDGET: v })
+      expect(env.JOB_ROLE_AI_ENABLED).toBe(false)
+      expect(Object.keys(env)).not.toContain('JOB_ROLE_AI_DAILY_BUDGET')
+    },
+  )
 })
