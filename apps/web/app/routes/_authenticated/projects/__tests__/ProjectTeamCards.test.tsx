@@ -158,12 +158,13 @@ function member(overrides: Partial<ProjectMemberDto> = {}): ProjectMemberDto {
 }
 
 describe('ROLE_VARIANT', () => {
-  it('maps the four badge roles to their variants (DROP is intentionally absent)', () => {
+  it('maps the badge roles to their variants; MANAGER gets the shared outline badge (DROP is intentionally absent)', () => {
     expect(ROLE_VARIANT).toEqual({
       ADMIN: 'admin',
       SENIOR: 'senior',
       JUNIOR: 'junior',
       HR: 'hr',
+      MANAGER: 'outline',
     })
   })
 })
@@ -186,6 +187,7 @@ describe('MemberRow', () => {
     ['HR', 'HR', 'text-purple-400'],
     ['JUNIOR', 'Джуніор', 'text-green-400'],
     ['DROP', 'Дроп', 'text-green-400'], // no ROLE_VARIANT entry -> junior
+    ['MANAGER', 'Менеджер', 'text-foreground'], // the shared outline badge, not junior green
   ] as const)('role %s -> label and badge colour', (role, label, cls) => {
     wrap(<MemberRow member={member({ role })} canManage={false} onRemove={() => {}} />)
     expect(screen.getByText(label)).toHaveClass(cls)

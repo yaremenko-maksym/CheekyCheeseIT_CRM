@@ -92,8 +92,9 @@ levels in descending priority — project → team → the senior's personal per
 is «индивидуальная доля по проекту».
 A change at the project or personal level (not the team one — that applies immediately) does not take
 effect until the senior themselves confirms it: until confirmation the previous value applies, and the
-proposed one is visible as «Предложено N%» only to ADMIN and to the senior themselves. ACCOUNTANT and
-HR see the effective share (they need it for calculations) but do not learn that a change was proposed at all.
+proposed one is visible as «Предложено N%» only to ADMIN and to the senior themselves
+(`canSeePendingSeniorShare`). HR and every other role that can read the share see only the effective
+share (they need it for calculations) and do not learn that a change was proposed at all.
 _Avoid_: «процент синьора», «ставка синьора», «комиссия синьора», «переопределение», «override»
 
 **Project payment type** (product term: «Тип оплаты проекта»; `projectPaymentTypeEnum`):
