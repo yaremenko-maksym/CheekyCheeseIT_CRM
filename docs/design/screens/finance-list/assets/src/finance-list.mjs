@@ -30,7 +30,7 @@ export const ROWS = [
     'EXPENSE',
     'Альфа',
     'PAID',
-    '$1 200,00',
+    '1 200,00\u00a0USD',
     { att: true },
   ),
   R(
@@ -41,7 +41,7 @@ export const ROWS = [
     'SENIOR_INCOME',
     'Бета',
     'PENDING',
-    '$4 800,00',
+    '4 800,00\u00a0USD',
     { act: 'Валідувати', share: '20 %' },
   ),
   R(
@@ -52,7 +52,7 @@ export const ROWS = [
     'EXPENSE',
     'Інфраструктура',
     'PAID',
-    '$86,40',
+    '86,40\u00a0USD',
     { att: true },
   ),
   R(
@@ -63,7 +63,7 @@ export const ROWS = [
     'SALARY',
     'Альфа',
     'PENDING',
-    '$2 150,00',
+    '2 150,00\u00a0USD',
     { act: 'Розрахуватися', month: 'Листопад 2026' },
   ),
   R(
@@ -74,7 +74,7 @@ export const ROWS = [
     'PAYOUT',
     'Бета',
     'PENDING_PAYMENT',
-    '$3 000,00',
+    '3 000,00\u00a0USD',
     { act: 'Підтвердити оплату' },
   ),
   R(
@@ -85,7 +85,7 @@ export const ROWS = [
     'ADMIN_INCOME',
     'Гамма',
     'VALIDATED',
-    '≈ $6 250,00',
+    '≈ 6 250,00\u00a0USD',
     { orig: '257 812,50 UAH', usd: 6250, uah: 257812.5 },
   ),
   // M20: the SENIOR, HR, JUNIOR and DROP pages draw these same rows (roles.mjs derives them).
@@ -97,10 +97,10 @@ export const ROWS = [
     'SENIOR_INCOME',
     'Гамма',
     'VALIDATED',
-    '$2 600,00',
+    '2 600,00\u00a0USD',
     { share: '20 %' },
   ),
-  R('Вчора', '16.11', 'Рахунок компанії', 'Марта Демо', 'SALARY', '—', 'PENDING', '$1 300,00', {
+  R('Вчора', '16.11', 'Рахунок компанії', 'Марта Демо', 'SALARY', '—', 'PENDING', '1 300,00\u00a0USD', {
     act: 'Розрахуватися',
     month: 'Листопад 2026',
   }),
@@ -112,7 +112,7 @@ export const ROWS = [
     'ADMIN_TRANSFER',
     '—',
     'PAID',
-    '$1 500,00',
+    '1 500,00\u00a0USD',
   ),
   R(
     '15 листопада',
@@ -122,7 +122,7 @@ export const ROWS = [
     'EXPENSE',
     '—',
     'REJECTED',
-    '$29,00',
+    '29,00\u00a0USD',
   ),
   // The two PENDING incomes the validate queue also shows: one fixture for every role (P3).
   R(
@@ -133,7 +133,7 @@ export const ROWS = [
     'SENIOR_INCOME',
     'Гамма',
     'PENDING',
-    '$2 900,00',
+    '2 900,00\u00a0USD',
     { act: 'Валідувати', share: '20 %' },
   ),
   R(
@@ -144,7 +144,7 @@ export const ROWS = [
     'SALARY',
     'Бета',
     'PAID',
-    '$1 980,00',
+    '1 980,00\u00a0USD',
     { month: 'Жовтень 2026' },
   ),
   R(
@@ -155,7 +155,7 @@ export const ROWS = [
     'DROP_INCOME',
     'Альфа',
     'VALIDATED',
-    '$3 400,00',
+    '3 400,00\u00a0USD',
     { share: '30 %' },
   ),
   R(
@@ -166,7 +166,7 @@ export const ROWS = [
     'SENIOR_INCOME',
     'Альфа',
     'REJECTED',
-    '$1 750,00',
+    '1 750,00\u00a0USD',
     { reason: 'Сума не збігається з рахунком клієнта', share: '20 %' },
   ),
   R(
@@ -177,13 +177,13 @@ export const ROWS = [
     'SENIOR_INCOME',
     'Бета',
     'PAID',
-    '$3 100,00',
+    '3 100,00\u00a0USD',
     { share: '20 %' },
   ),
-  R('13 листопада', '13.11', 'Рахунок компанії', 'Обладнання', 'EXPENSE', '—', 'PAID', '$310,00', {
+  R('13 листопада', '13.11', 'Рахунок компанії', 'Обладнання', 'EXPENSE', '—', 'PAID', '310,00\u00a0USD', {
     att: true,
   }),
-  R('13 листопада', '13.11', 'Рахунок компанії', 'Банк', 'EXPENSE', '—', 'PAID', '$12,50'),
+  R('13 листопада', '13.11', 'Рахунок компанії', 'Банк', 'EXPENSE', '—', 'PAID', '12,50\u00a0USD'),
 ]
 // Rows of the drop, the HR and the JUNIOR viewer dated inside the first page (M20); they sort in
 // among the filler rows by date.
@@ -196,7 +196,7 @@ const OLDER = [
     'DROP_INCOME',
     'Бета',
     'PENDING',
-    '$1 800,00',
+    '1 800,00\u00a0USD',
     { act: 'Валідувати', share: '30 %' },
   ),
   R(
@@ -207,7 +207,7 @@ const OLDER = [
     'PAYOUT',
     '—',
     'PENDING_PAYMENT',
-    '$700,00',
+    '700,00\u00a0USD',
     { act: 'Підтвердити оплату' },
   ),
   R(
@@ -218,10 +218,10 @@ const OLDER = [
     'DROP_INCOME',
     'Гамма',
     'PENDING_PAYMENT',
-    '$1 000,00',
+    '1 000,00\u00a0USD',
     { share: '30 %' },
   ),
-  R('5 листопада', '05.11', 'Рахунок компанії', 'Марта Демо', 'SALARY', '—', 'PAID', '$1 300,00', {
+  R('5 листопада', '05.11', 'Рахунок компанії', 'Марта Демо', 'SALARY', '—', 'PAID', '1 300,00\u00a0USD', {
     month: 'Жовтень 2026',
   }),
   R(
@@ -232,23 +232,23 @@ const OLDER = [
     'SALARY',
     'Альфа',
     'PAID',
-    '$2 150,00',
+    '2 150,00\u00a0USD',
     {
       month: 'Жовтень 2026',
     },
   ),
-  R('1 листопада', '01.11', 'Дроп Демо', 'Рахунок компанії', 'PAYOUT', '—', 'PAID', '$640,00'),
+  R('1 листопада', '01.11', 'Дроп Демо', 'Рахунок компанії', 'PAYOUT', '—', 'PAID', '640,00\u00a0USD'),
 ]
 
 // Old paid rows that fill the first page to its 50 rows, so the pager «1–50 з 132» counts rows the
 // table really holds (P7). Days run back from 12 November, two rows a day. «Розробник 4» is the
 // JUNIOR viewer: the filler never pays them, so their page and this one hold the same rows (M20).
 export const usd = (n) =>
-  `$${Math.floor(n)
+  `${Math.floor(n)
     .toString()
     .replace(/\B(?=(\d{3})+(?!\d))/g, ' ')},${Math.round((n % 1) * 100)
     .toString()
-    .padStart(2, '0')}`
+    .padStart(2, '0')}\u00a0USD`
 const SPEND = ['Оренда офісу', 'Хмарний хостинг', 'Дизайн-інструмент', 'Обладнання', 'Банк']
 const GEN = { 10: 'жовтня', 11: 'листопада' }
 export const FILLER = Array.from({ length: 50 - ROWS.length - OLDER.length }, (_, i) => {
@@ -494,7 +494,7 @@ th svg{display:block}
 th{position:sticky;top:0;background:var(--card);font-size:12px;font-weight:600;color:var(--muted-fg);height:36px;padding:0 12px;border-bottom:1px solid var(--border);white-space:nowrap;text-align:left}
 td{height:40px;padding:0 12px;border-bottom:1px solid var(--separator);white-space:nowrap;max-width:300px;overflow:hidden;text-overflow:ellipsis;font-size:14px}
 tbody tr:last-child td{border-bottom:0}
-tr[aria-selected="true"] td{background:var(--accent, var(--raised))}
+tr[aria-selected="true"] td{background:var(--raised)}
 tr[aria-selected="true"] td:first-child{box-shadow:inset 2px 0 0 var(--primary)}
 tr.hover td{background:var(--surface)}
 td.r,th.r{text-align:right}
@@ -590,73 +590,64 @@ const tdPill = (html) => {
       'vertical-align:middle;display:inline-block;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;height:22px;line-height:20px;padding:0 8px',
     )
 }
-// An inline action that the column cannot hold goes into «…» (P11): the cap is 19 characters.
-export const INLINE_MAX = 19
 
-// Columns at ≥ 1440: Дата 76 (112 when a row shows a year) · Учасник flex, never under 220 ·
-// Тип 140 · Проєкт 130, above 1440 its content up to 200 · Статус 170 · Сума 150 · Дії sized to the
-// longest inline action (max 220). Below 1440 (R3-05) type and project share a column (120), Статус
-// 128, Сума 130 and Дії is the «…» only, under a coarse pointer too (its first item is the primary),
-// so Учасник keeps 220 px; render.mjs measures it. The Учасник cell is two lines at every width (P2):
-// line one the party that is not the company, line two the direction. The Сума cell's second line is
-// the original amount, or the share and its source (M11). `coarse`: a touch pointer at desktop
-// width — 52 px rows, «…» always visible at 44 px; the inline primary shows where the wide columns
-// apply (§3.7). `blocked`: the index of a row whose money action is disabled after an unknown outcome
-// (P1); its inline action is drawn `aria-disabled` with the reason.
+// The foundation desktop table (primitives-v2 §12 «Desktop table», F0-37, R3-15): Дата · Опис · Тип ·
+// Проєкт · Чек · Сума · the reserved 48 px «…» column; 40 px rows (52 under a coarse pointer), one line
+// per cell. Columns follow the width of main, not the viewport: below 1032 px of main «Проєкт» leaves
+// the grid, below 800 px «Тип» follows it, and both ride in «Опис» as one muted tail «· Витрата ·
+// Альфа» (R7-05). The tail is atomic and never truncated (R4-28, foundation r8 follow-up): the
+// description truncates alone, so the type and the project are never dropped, and the unsigned amount
+// never has to tell Витрата from Зарплата or Переказ. The status pill sits after the title in «Опис»
+// (the OP-7 rule: only a status that still needs someone); the direction line lives in the detail,
+// the row's accessible name and the «Опис» tooltip. No inline action column: the primary action is the
+// first item of «…» at every width (OP-10). `main`: the width of main when a docked panel narrows it.
+export const SIDEBAR_W = 248
 export function table(
   rows,
-  {
-    w,
-    sel = 0,
-    hover = -1,
-    menuFor = -1,
-    canAct = true,
-    sortOff = false,
-    coarse = false,
-    blocked = -1,
-  } = {},
+  { w, main, sel = 0, hover = -1, menuFor = -1, sortOff = false, coarse = false } = {},
 ) {
-  const wide = w >= 1440
-  const head = `<tr>${sortTh('Дата', 'down')}<th>Учасник</th><th>${wide ? 'Тип' : 'Тип · проєкт'}</th>${wide ? '<th>Проєкт</th>' : ''}<th>Статус</th>${sortTh('Сума', '', 'r', { disabled: sortOff })}<th><span class="sr">Дії</span></th></tr>`
-  const inline = canAct && wide
-  const fits = (x) => x.act && x.act.length <= INLINE_MAX
-  const longest = Math.max(0, ...rows.map((x) => (fits(x) ? x.act.length : 0)))
-  const moreW = coarse ? 44 : 28
-  const actW =
-    inline && longest
-      ? Math.min(coarse ? 260 : 220, 24 + moreW + 6 + Math.ceil(longest * 7.4) + 28)
-      : 24 + moreW
-  const dateW = rows.some((x) => /\.\d{4}$/.test(x.d)) ? 112 : 76
-  const longestProject = Math.max(0, ...rows.map((x) => (x.project ?? '').length))
-  const projW = w > 1440 ? Math.min(200, Math.max(130, 24 + Math.ceil(longestProject * 8.2))) : 130
-  const cols = `<colgroup><col style="width:${dateW}px"><col><col style="width:${wide ? 140 : 120}px">${wide ? `<col style="width:${projW}px">` : ''}<col style="width:${wide ? 170 : 128}px"><col style="width:${wide ? 150 : 130}px"><col style="width:${actW}px"></colgroup>`
+  const mainW = main ?? w - SIDEBAR_W
+  const projCol = mainW >= 1032
+  const typeCol = mainW >= 800
+  const head = `<tr>${sortTh('Дата', 'down')}${sortTh('Опис', '')}${typeCol ? '<th>Тип</th>' : ''}${projCol ? '<th>Проєкт</th>' : ''}<th><span class="sr">Чек</span>${icon('paperclip', { size: 13 })}</th>${sortTh('Сума', '', 'r', { disabled: sortOff })}<th><span class="sr">Дії</span></th></tr>`
+  const dateW = rows.some((x) => x.d.length > 5) ? 112 : 76
+  const cols = `<colgroup><col style="width:${dateW}px"><col>${typeCol ? '<col style="width:150px">' : ''}${projCol ? '<col style="width:150px">' : ''}<col style="width:44px"><col style="width:${coarse ? 170 : 150}px"><col style="width:48px"></colgroup>`
+  const btn = coarse ? 44 : 36
+  // With the type in the tail (main < 800, a docked panel), a «Очікує …» pill reads «Очікує», as the
+  // foundation table draws it; the full status stays its tooltip and is in the row's accessible name.
+  const short = (html) => (typeCol ? html : html.replace(/>(Очікує) [^<]*<\/span>$/, '>$1</span>'))
   const tr = rows
     .map((x, i) => {
       const [typeLabel] = TYPE[x.type]
-      const clip = x.att
-        ? `<span aria-label="Чек прикріплено" class="muted" style="display:inline-flex;flex:none">${icon('paperclip', { size: 13 })}</span>`
+      const proj = x.project && x.project !== '—' ? x.project : ''
+      const tail = [!typeCol ? typeLabel : '', !projCol ? proj : ''].filter(Boolean)
+      const tailHtml = tail.length
+        ? `<span class="muted ttail" style="flex:none;white-space:nowrap;font-size:13px">· ${tail.join(' · ')}</span>`
         : ''
-      const off = i === blocked
-      const act =
-        inline && fits(x)
-          ? `<span class="btn secondary sm rowact" ${off ? 'aria-disabled="true" title="Недоступно: результат попередньої дії ще невідомий" ' : ''}style="opacity:${off ? 0.5 : 1};${coarse ? 'height:44px;padding:0 14px;font-size:14px' : ''}">${x.act}</span>`
-          : ''
-      const show = i === menuFor || coarse || Boolean(x.act)
-      const more = `<span class="iconbtn rowact" aria-label="Інші дії" aria-haspopup="menu" style="width:${moreW}px;height:${moreW}px;${show ? 'opacity:1;' : ''}${i === menuFor ? 'background:var(--surface)' : ''}">${icon('ellipsis', { size: 16 })}</span>`
-      // The full direction is also the tooltip, which opens on focus (§3.3).
-      const party = `<span class="col" style="min-width:0;line-height:17px"><span class="row" style="gap:6px;min-width:0"><span class="trunc">${title(x)}</span>${clip}</span><span class="trunc muted" style="font-size:13px">${direction(x)}</span></span>`
-      const status = [
-        tdPill(pill(x.st, { salary: x.type === 'SALARY' })),
+      const pills = [
+        !FINAL.has(x.st) || x.showPill ? short(tdPill(pill(x.st, { salary: x.type === 'SALARY' }))) : '',
         x.deleted ? tdPill('<span class="pill" style="vertical-align:middle">Видалено</span>') : '',
         x.mark === 'unknown' ? CELL_UNKNOWN : x.mark && x.mark !== 'left' ? MARK[x.mark] : '',
         x.mark === 'left' ? MARK.left : '',
-      ]
-        .filter(Boolean)
-        .join('')
-      return `<tr data-tx ${i === sel ? 'aria-selected="true"' : ''} class="${i === hover ? 'hover' : ''}${x.deleted ? ' del' : ''}"><td class="num muted">${x.d}</td><td title="${direction(x)}" tabindex="-1">${party}</td><td class="muted">${typeLabel}${wide ? '' : x.project !== '—' ? ` · ${x.project}` : ''}</td>${wide ? `<td class="muted">${x.project}</td>` : ''}<td class="wrap" style="padding-top:6px;padding-bottom:6px"><span class="row" style="gap:6px;flex-wrap:wrap;min-width:0">${status}</span></td><td class="r"><span class="amount" style="font-size:14px">${x.a}</span>${x.orig ? `<div class="t-cap muted num" style="line-height:12px">${x.orig}</div>` : x.share ? `<div class="t-cap muted" style="line-height:12px">Частка ${x.share} · проєкт</div>` : ''}</td><td class="r"><span class="row" style="gap:6px;justify-content:flex-end">${act}${more}</span></td></tr>`
+      ].filter(Boolean)
+      const pillsHtml = pills.length
+        ? `<span class="row" style="gap:6px;flex:0 100 auto;min-width:48px;overflow:hidden">${pills.join('')}</span>`
+        : ''
+      const status = x.type === 'SALARY' && x.st === 'PENDING' ? 'Очікує оплати' : STATUS[x.st]?.[0]
+      const name = [title(x), direction(x), typeLabel, proj, status].filter(Boolean).join(', ')
+      const opis = `<span class="row" style="gap:8px;min-width:0" aria-label="${name}"><span class="trunc" style="flex:0 1 auto;min-width:88px">${title(x)}</span>${pillsHtml}${tailHtml}</span>`
+      const clip = x.att
+        ? `<span aria-label="Чек прикріплено" class="muted" style="display:inline-flex">${icon('paperclip', { size: 13 })}</span>`
+        : ''
+      // R2-10: the digits end on one line; the code sits in a fixed 38 px slot after them.
+      const [num, code] = x.a.split(' ')
+      const amt = `<span class="amount num" style="font-size:14px;white-space:nowrap"${x.orig ? ` title="${x.orig}"` : ''}>${num}<span style="display:inline-block;width:38px;text-align:left;padding-left:5px">${code ?? ''}</span></span>`
+      const show = i === menuFor || coarse || i === sel || i === hover
+      const more = `<span class="iconbtn rowact" aria-label="Дії: ${title(x)}" aria-haspopup="menu" style="width:${btn}px;height:${btn}px;${show ? 'opacity:1;' : ''}${i === menuFor ? 'background:var(--surface)' : ''}">${icon('ellipsis', { size: 16 })}</span>`
+      return `<tr data-tx ${i === sel ? 'aria-selected="true"' : ''} class="${i === hover ? 'hover' : ''}${x.deleted ? ' del' : ''}"><td class="num muted">${x.d}</td><td title="${title(x)} · ${direction(x)}">${opis}</td>${typeCol ? `<td class="muted ttype">${typeLabel}</td>` : ''}${projCol ? `<td class="muted" title="${proj}"><span class="trunc" style="display:block">${proj}</span></td>` : ''}<td>${clip}</td><td class="r">${amt}</td><td style="padding:0 6px;text-align:center">${more}</td></tr>`
     })
     .join('')
-  const rowH = coarse ? 52 : 48
+  const rowH = coarse ? 52 : 40
   // R3-24: the table scrolls inside its card, so a long page draws the cue: a bottom fade and a
   // scrollbar thumb sized to the visible share of the rows.
   const cue =

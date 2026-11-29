@@ -189,7 +189,7 @@ export const SEN = PAGE.filter((r) => r.from === SEN_ME || r.to === SEN_ME).map(
   showPill: r.st === 'VALIDATED' || undefined,
 }))
 // Company share 20 % of the VALIDATED incomes not yet in a payout request: 2 600 × 0,2 (one project).
-export const SEN_SHARE = { pct: 0.2, value: 520, label: '$520,00', projects: 1 }
+export const SEN_SHARE = { pct: 0.2, value: 520, label: '520,00\u00a0USD', projects: 1 }
 // R3-18: one CTA for the share. «Сплатити компанії» opens today's payout dialog for the VALIDATED
 // incomes; the separate «Оплатити» belongs to the 16.11 payout request, a different amount.
 const strip = (wide = false) =>
@@ -238,9 +238,9 @@ const salaryOf = (who) =>
   ])
 export const SAL = [
   ...salaryOf(HR_ME).map((s) => s.slice(0, 4)),
-  ['Вересень 2026', '06.10.2026', 'PAID', '$1 300,00'],
+  ['Вересень 2026', '06.10.2026', 'PAID', '1 300,00\u00a0USD'],
   ['Серпень 2026', '05.09.2026', 'PAID', '51 562,50 UAH'],
-  ['Липень 2026', '05.08.2026', 'PAID', '$1 250,00'],
+  ['Липень 2026', '05.08.2026', 'PAID', '1 250,00\u00a0USD'],
 ]
 const shortDate = (d) => (d.endsWith('.2026') ? d.slice(0, 5) : d)
 const salRow = ([m, d, st, a], extra = '') =>
@@ -285,9 +285,9 @@ const hrD = (w, h) =>
 // A hash exists only on a PAID salary.
 export const JUN = [
   ...salaryOf(JUN_ME),
-  ['Вересень 2026', '06.10.2026', 'PAID', '$2 150,00', 'Бета'],
+  ['Вересень 2026', '06.10.2026', 'PAID', '2 150,00\u00a0USD', 'Бета'],
   ['Серпень 2026', '05.09.2026', 'PAID', '88 687,50 UAH', 'Бета'],
-  ['Липень 2026', '05.08.2026', 'PAID', '$2 100,00', 'Бета'],
+  ['Липень 2026', '05.08.2026', 'PAID', '2 100,00\u00a0USD', 'Бета'],
 ].map((s, i) => [...s, s[2] === 'PAID' ? `0x7f3a${i}c9e1b2d48a0e5f`.slice(0, 14) : ''])
 // The JUNIOR page has no search, so no search icon either (P13): `listScreen` strips it.
 const junM = (w, h) =>
@@ -381,11 +381,11 @@ export const mapDropPaymentStatus = (s) =>
 const dStatus = (x) =>
   x.type === 'DROP_INCOME' ? mapDropIncomeStatus(x.raw) : mapDropObligationStatus(x.raw)
 export const DROP_BALANCE = {
-  balance: { usd: 8400, label: '$8 400,00' },
-  obligation: { usd: 1250, label: '$1 250,00', count: 2, unit: 'зобов’язання' },
+  balance: { usd: 8400, label: '8 400,00\u00a0USD' },
+  obligation: { usd: 1250, label: '1 250,00\u00a0USD', count: 2, unit: 'зобов’язання' },
   inWork: { count: 2, label: '2 доходи' },
   share: '30%',
-  debt: { usd: 700, label: '$700,00' },
+  debt: { usd: 700, label: '700,00\u00a0USD' },
 }
 const MODEL = {
   DROP_INCOME: ['Дохід', 'Валовий дохід'],
@@ -415,7 +415,7 @@ const balance = (wide = false, { zero = false } = {}) => {
   const debt = zero
     ? ''
     : `<div class="row" style="gap:10px;margin-top:12px;padding:10px 12px;border-radius:10px;background:var(--surface);border:1px solid var(--border);align-items:flex-start"><span style="color:var(--warning);display:grid;margin-top:2px">${icon('circle-alert', { size: 16 })}</span><div class="grow col" style="gap:2px"><span style="font-size:14px;font-weight:600">${DEBT_TITLE} <span class="num">${b.debt.label}</span></span><span class="t-foot muted">${DEBT_TEXT}</span></div></div>`
-  return `<section aria-label="Мій баланс" style="${wide ? '' : 'margin:0 16px 12px;'}padding:14px 16px;border-radius:14px;background:var(--card);border:1px solid var(--border)"><div class="t-head" style="font-size:15px;margin-bottom:10px">Мій баланс</div><div style="display:grid;grid-template-columns:repeat(${wide ? 4 : 2},minmax(0,1fr));gap:12px 16px">${stat('Баланс', zero ? '$0,00' : b.balance.label)}${stat('Очікує розрахунку', zero ? '$0,00' : b.obligation.label, zero ? '' : `${b.obligation.count} ${b.obligation.unit}`)}${stat('Частка', b.share)}${stat('У роботі', zero ? '0 доходів' : b.inWork.label)}</div>${debt}</section>`
+  return `<section aria-label="Мій баланс" style="${wide ? '' : 'margin:0 16px 12px;'}padding:14px 16px;border-radius:14px;background:var(--card);border:1px solid var(--border)"><div class="t-head" style="font-size:15px;margin-bottom:10px">Мій баланс</div><div style="display:grid;grid-template-columns:repeat(${wide ? 4 : 2},minmax(0,1fr));gap:12px 16px">${stat('Баланс', zero ? '0,00\u00a0USD' : b.balance.label)}${stat('Очікує розрахунку', zero ? '0,00\u00a0USD' : b.obligation.label, zero ? '' : `${b.obligation.count} ${b.obligation.unit}`)}${stat('Частка', b.share)}${stat('У роботі', zero ? '0 доходів' : b.inWork.label)}</div>${debt}</section>`
 }
 const balanceError = `<section aria-label="Мій баланс" role="alert" class="row" style="gap:10px;margin:0 16px 12px;padding:14px 16px;border-radius:14px;background:var(--card);border:1px solid var(--border)"><span style="color:var(--destructive);display:grid">${icon('cloud-alert', { size: 18 })}</span><span class="grow t-body">Помилка завантаження балансу</span><span class="iconbtn" role="button" aria-label="Повторити спробу" style="width:44px;height:44px">${icon('rotate-cw', { size: 18 })}</span></section>`
 // Neutral type glyphs, no arrows (P2); the model word and its quantity sit on the meta line, aligned

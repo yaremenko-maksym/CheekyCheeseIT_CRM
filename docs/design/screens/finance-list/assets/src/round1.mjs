@@ -67,11 +67,11 @@ import {
 const RATE = 41.25 // UAH per USD, the fixture rate
 const usdOf = (a) => Number(a.replace(/[^\d,]/g, '').replace(',', '.'))
 const fmt = (n) =>
-  `$${Math.floor(n)
+  `${Math.floor(n)
     .toString()
     .replace(/\B(?=(\d{3})+(?!\d))/g, ' ')},${Math.round((n % 1) * 100)
     .toString()
-    .padStart(2, '0')}`
+    .padStart(2, '0')}\u00a0USD`
 const NAME_OK = [
   (s) => s === COMPANY,
   (s) => /^[А-ЯІЇЄҐ][а-яіїєґ’]+ Демо$/.test(s),
@@ -85,7 +85,7 @@ export function assertFixtures() {
   const check = (ok, msg) => ok || fail.push(msg)
   const rows = [...PAGE, ...LONG, ...WITH_DELETED, ...PEND, ...SEN]
   for (const r of rows) {
-    check(/^(≈ )?\$\d{1,3}( \d{3})*,\d{2}$/.test(r.a), `amount format: ${r.a}`)
+    check(/^(≈ )?\d{1,3}( \d{3})*,\d{2} USD$/.test(r.a), `amount format: ${r.a}`)
     for (const k of ['from', 'to', 't'])
       if (r[k])
         check(

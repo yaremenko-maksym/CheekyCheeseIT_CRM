@@ -247,9 +247,18 @@ const filtersD = (w, h) =>
   })
 
 // ---------- Drafts: a kept money draft pins above the list; the create entry carries the dot ----------
-// R2-16 (P10): one money format. The foundation card prints «1 250,50 USD»; the list prints «$1 200,00».
-// This screen rewrites the draft amount to the list format (the foundation file is not edited).
-const money = (html) => html.replace(/(\d[\d ,]*) USD/g, '$$$1')
+// R2-16 (P10): one money format, the foundation's «1 250,50 USD» (number, NBSP, code), in the list
+// and in the draft cards alike; nothing is rewritten any more.
+const money = (html) => html
+// Foundation D-8: the create entry's accessible name with n drafts that need attention, a Lingui
+// `plural` (uk one / few / many; en one / other).
+export const draftsName = (n) => {
+  const m10 = n % 10
+  const m100 = n % 100
+  const one = m10 === 1 && m100 !== 11
+  const few = m10 >= 2 && m10 <= 4 && (m100 < 12 || m100 > 14)
+  return `Нова транзакція, ${n} ${one ? 'чернетка потребує' : few ? 'чернетки потребують' : 'чернеток потребують'} уваги`
+}
 const UNK = (p) => `color-mix(in oklch, var(--warning) ${p}%, transparent)`
 // P1, M19: the unknown card carries its sent time (shell v2) and the duplicate warning, and offers
 // «Оновити статус» beside «Відкрити». Until money creates carry an idempotency key (Task 1.1),
@@ -259,7 +268,7 @@ export const UNKNOWN_DRAFT_TEXT = 'Результат невідомий: вит
 export const DUPLICATE_WARNING =
   'Може створити дублікат. Перевірте список, перш ніж надсилати знову.'
 export const SENT_AT = 'надіслана о 14:32'
-const unknownCard = `<div style="padding:0 16px 8px"><div class="col" role="group" aria-label="Чернетка $${AMOUNT}, результат невідомий" style="gap:6px;padding:10px 8px 8px 14px;border-radius:14px;background:var(--card);border:1px solid ${UNK(40)};box-shadow:inset 2px 0 0 var(--warning)"><span class="row" style="gap:8px"><span class="t-body num" style="font-weight:600;white-space:nowrap">$${AMOUNT} · Витрата</span><span class="t-foot muted num trunc">${SENT_AT}</span></span><span class="t-foot muted" style="padding-right:6px">${UNKNOWN_DRAFT_TEXT} ${DUPLICATE_WARNING}</span><span class="row" style="gap:8px;justify-content:flex-end"><a class="btn sm secondary" href="#" aria-label="Оновити статус чернетки $${AMOUNT}" style="height:44px;padding:0 14px;background:${UNK(18)};border-color:${UNK(45)}">Оновити статус</a><a class="btn sm secondary" href="#" aria-label="Відкрити чернетку $${AMOUNT}" style="height:44px;padding:0 14px">Відкрити</a></span></div></div>`
+const unknownCard = `<div style="padding:0 16px 8px"><div class="col" role="group" aria-label="Чернетка −${AMOUNT}\u00a0USD, результат невідомий" style="gap:6px;padding:10px 8px 8px 14px;border-radius:14px;background:var(--card);border:1px solid ${UNK(40)};box-shadow:inset 2px 0 0 var(--warning)"><span class="row" style="gap:8px"><span class="t-body num" style="font-weight:600;white-space:nowrap">−${AMOUNT}\u00a0USD · Витрата</span><span class="t-foot muted num trunc">${SENT_AT}</span></span><span class="t-foot muted" style="padding-right:6px">${UNKNOWN_DRAFT_TEXT} ${DUPLICATE_WARNING}</span><span class="row" style="gap:8px;justify-content:flex-end"><a class="btn sm secondary" href="#" aria-label="Оновити статус чернетки −${AMOUNT}\u00a0USD" style="height:44px;padding:0 14px;background:${UNK(18)};border-color:${UNK(45)}">Оновити статус</a><a class="btn sm secondary" href="#" aria-label="Відкрити чернетку −${AMOUNT}\u00a0USD" style="height:44px;padding:0 14px">Відкрити</a></span></div></div>`
 const FOUNDATION_UNKNOWN = pinnedRows([DRAFT.unknown]).slice(
   '<div style="padding-bottom:4px">'.length,
   -'</div>'.length,
@@ -290,7 +299,7 @@ const draftsUnknownM = (w, h) =>
 const railDrafts = (html, n) =>
   html.replace(
     /<div aria-label="Нова транзакція" role="button" style="(width:52px[^"]*)">/,
-    `<div aria-label="Нова транзакція, чернеток потребують уваги: ${n}" role="button" style="position:relative;$1"><i aria-hidden="true" class="num" style="position:absolute;top:-4px;right:-4px;min-width:18px;height:18px;border-radius:9px;background:var(--destructive);color:#fff;font:700 12px/18px var(--font);font-style:normal;text-align:center;box-shadow:0 0 0 2px var(--bg)">${n}</i>`,
+    `<div aria-label="${draftsName(n)}" role="button" style="position:relative;$1"><i aria-hidden="true" class="num" style="position:absolute;top:-4px;right:-4px;min-width:18px;height:18px;border-radius:9px;background:var(--destructive);color:#fff;font:700 12px/18px var(--font);font-style:normal;text-align:center;box-shadow:0 0 0 2px var(--bg)">${n}</i>`,
   )
 export const draftsUnknownT = (w, h, pane) =>
   railDrafts(
@@ -298,7 +307,7 @@ export const draftsUnknownT = (w, h, pane) =>
     unresolved(FOUR),
   )
 const WARN = (p) => `color-mix(in oklch, var(--destructive) ${p}%, transparent)`
-const draftTr = `<tr><td colspan="7" style="padding:0;max-width:none;background:${WARN(7)};box-shadow:inset 2px 0 0 var(--destructive)"><div class="row" style="gap:10px;height:40px;padding:0 8px 0 12px"><span style="color:var(--destructive);display:grid">${icon('file-pen', { size: 16 })}</span><span class="num" style="font-weight:600;white-space:nowrap">$${AMOUNT}</span><span class="grow muted trunc">Не збережено · Витрата</span><button type="button" class="btn sm secondary" aria-label="Відкрити чернетку $${AMOUNT}" style="height:28px;font-size:13px;padding:0 12px;background:${WARN(18)};border-color:${WARN(45)}">Відкрити</button></div></td></tr>`
+const draftTr = `<tr><td colspan="7" style="padding:0;max-width:none;background:${WARN(7)};box-shadow:inset 2px 0 0 var(--destructive)"><div class="row" style="gap:10px;height:40px;padding:0 8px 0 12px"><span style="color:var(--destructive);display:grid">${icon('file-pen', { size: 16 })}</span><span class="num" style="font-weight:600;white-space:nowrap">−${AMOUNT}\u00a0USD</span><span class="grow muted trunc">Не збережено · Витрата</span><button type="button" class="btn sm secondary" aria-label="Відкрити чернетку −${AMOUNT}\u00a0USD" style="height:28px;font-size:13px;padding:0 12px;background:${WARN(18)};border-color:${WARN(45)}">Відкрити</button></div></td></tr>`
 const DOT =
   '<i aria-hidden="true" style="position:absolute;top:-3px;right:-3px;width:10px;height:10px;border-radius:50%;background:var(--destructive);box-shadow:0 0 0 2px var(--bg)"></i>'
 const draftsD = (w, h) =>
@@ -326,11 +335,11 @@ const DEL = (r, a) => ({
 })
 export const WITH_DELETED = [
   ...PAGE.slice(0, 3),
-  DEL(ROWS[2], '$410,00'),
+  DEL(ROWS[2], '410,00\u00a0USD'),
   ...PAGE.slice(3, 8),
   DEL(
     ROWS.find((r) => r.to === 'Дизайн-інструмент'),
-    '$95,00',
+    '95,00\u00a0USD',
   ),
   ...PAGE.slice(8),
 ].slice(0, 50)
@@ -364,7 +373,7 @@ export const LONG = [
     type: 'ADMIN_INCOME',
     project: 'Платформа онлайн-курсів для корпоративних клієнтів',
     st: 'PENDING_CASH_CONFIRM',
-    a: '≈ $1 234 567,89',
+    a: '≈ 1 234 567,89\u00a0USD',
     orig: '50 925 925,46 UAH',
     usd: 1234567.89,
     uah: 50925925.46,
@@ -373,7 +382,7 @@ export const LONG = [
   {
     ...ROWS[3],
     to: 'Розробник з дуже довгим ім’ям і прізвищем для перевірки переносу',
-    a: '$12 345,67',
+    a: '12 345,67\u00a0USD',
   },
   ...ROWS.slice(4),
   {
@@ -384,7 +393,7 @@ export const LONG = [
     type: 'SALARY',
     project: 'Бета',
     st: 'PAID',
-    a: '$1 980,00',
+    a: '1 980,00\u00a0USD',
     month: 'Грудень 2025',
   },
 ]

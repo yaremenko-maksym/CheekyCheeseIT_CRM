@@ -77,10 +77,12 @@ const list = all.filter((f) => !filter || f.name.includes(filter))
 // in shell v2) never covers a trailing amount. A list row under the FAB's footprint takes a trailing
 // inset of the FAB width + 16 px; then every amount in the frame is measured against the FAB.
 const fabRule = () => {
+  // D-8: on Фінанси the phone create entry is the docked button; nothing it covers may be an amount.
   const fab = [...document.querySelectorAll('.fab')].find((e) => e.offsetParent)
   if (!fab) return []
+  const isFab = fab.classList.contains('fab')
   const r = fab.getBoundingClientRect()
-  for (const row of document.querySelectorAll('.lrow')) {
+  for (const row of isFab ? document.querySelectorAll('.lrow') : []) {
     const b = row.getBoundingClientRect()
     if (b.bottom > r.top - 8 && b.top < r.bottom + 8 && b.right > r.left) {
       const pad = parseFloat(getComputedStyle(row).paddingRight) || 0
@@ -90,16 +92,34 @@ const fabRule = () => {
   const hit = []
   for (const a of document.querySelectorAll('.amount, .lrow .num')) {
     const b = a.getBoundingClientRect()
-    if (b.width && b.bottom > r.top && b.top < r.bottom && b.right > r.left && b.left < r.right)
+    // Under the opaque dock a row is scrolled content (F0-39); an amount the dock edge cuts is not.
+    const cut = isFab
+      ? b.bottom > r.top && b.top < r.bottom && b.right > r.left && b.left < r.right
+      : b.top < r.top && b.bottom > r.top + 1
+    if (b.width && cut)
       hit.push(a.textContent.trim())
   }
   return hit
 }
-// R3-05: the desktop Учасник column never drops under 220 px, at any width or pointer.
-const partyRule = () =>
-  [...document.querySelectorAll('th')]
-    .filter((th) => th.textContent.trim() === 'Учасник' && th.offsetParent)
-    .map((th) => Math.round(th.getBoundingClientRect().width))
+// Foundation r8 follow-up (R4-28, R7-05): every desktop table row shows its type, and its project when
+// it has one, whole: in the «Тип» / «Проєкт» columns, or in the atomic muted tail of «Опис» when the
+// columns have left the grid. A tail cut by its cell, or a type cell that overflows, fails the run.
+// Returns [rows measured, failures].
+const typeRule = () => {
+  const bad = []
+  let n = 0
+  for (const tr of document.querySelectorAll('tbody tr[data-tx]')) {
+    if (!tr.offsetParent) continue
+    n++
+    for (const el of tr.querySelectorAll('.ttype, .tproj, .ttail')) {
+      const cell = el.closest('td').getBoundingClientRect()
+      const r = el.getBoundingClientRect()
+      if (el.scrollWidth > el.clientWidth + 1 || r.right > cell.right + 0.5)
+        bad.push(el.textContent.trim())
+    }
+  }
+  return [n, bad]
+}
 // R3-09: the desktop toolbar never wraps and never runs past its own row (§3.3).
 const toolbarRule = () =>
   [...document.querySelectorAll('[role="searchbox"]')]
@@ -130,10 +150,9 @@ for (const f of list) {
   await page.evaluate(() => document.fonts.ready)
   const hit = await page.evaluate(fabRule)
   if (hit.length) covered.push(`${f.name}: FAB over ${hit.join(', ')}`)
-  const party = await page.evaluate(partyRule)
-  measured += party.length
-  const narrow = party.filter((px) => px < 220)
-  if (narrow.length) covered.push(`${f.name}: Учасник ${narrow.join(', ')} px (< 220, R3-05)`)
+  const [typed, cut] = await page.evaluate(typeRule)
+  measured += typed
+  if (cut.length) covered.push(`${f.name}: type / project cut: ${cut.slice(0, 3).join(', ')}`)
   const rows = await page.evaluate(toolbarRule)
   toolbars += rows.length
   const spill = rows.flat()
@@ -149,7 +168,7 @@ for (const f of list) {
 await browser.close()
 console.log(`rendered ${list.length} frames${magick ? '' : ' (no magick: unquantised)'}`)
 if (covered.length)
-  throw new Error(`layout checks failed (M21, R3-05, R3-09):\n- ${covered.join('\n- ')}`)
+  throw new Error(`layout checks failed (M21, r8 type, R3-09):\n- ${covered.join('\n- ')}`)
 console.log(
-  `FAB clear of every amount in ${list.length} frames; Учасник ≥ 220 px in ${measured} tables; ${toolbars} toolbars in one row`,
+  `FAB / dock clear of every amount in ${list.length} frames; type and project whole in ${measured} table rows; ${toolbars} toolbars in one row`,
 )
