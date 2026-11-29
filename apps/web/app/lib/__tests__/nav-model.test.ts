@@ -82,8 +82,8 @@ describe('nav-model', () => {
   })
 
   it('every item except the profile belongs to a known group', () => {
-    const groups = new Set(NAV_GROUPS.map((g) => g.id))
-    const ungrouped = NAV_ITEMS.filter((item) => !groups.has(item.group ?? ''))
+    const groups = new Set<string | null>(NAV_GROUPS.map((g) => g.id))
+    const ungrouped = NAV_ITEMS.filter((item) => !groups.has(item.group))
     expect(ids(ungrouped)).toEqual(['profile'])
     expect(ungrouped[0]?.group).toBeNull()
   })

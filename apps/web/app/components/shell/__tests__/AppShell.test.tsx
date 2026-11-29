@@ -1,0 +1,94 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { act, fireEvent, screen, within } from '@testing-library/react'
+import { useState } from 'react'
+import { loadCatalog } from '@/test/i18n'
+import { moreItemsFor, tabItemsFor } from '@/lib/nav-model'
+import { AppShell } from '../AppShell'
+import { installMatchMedia, renderInRouter, setViewport, testUser } from './shell-test-utils'
+
+let pendingMine: unknown[] = []
+vi.mock('@/hooks/use-pending-items', async (orig) => ({
+  ...(await orig<typeof import('@/hooks/use-pending-items')>()),
+  usePendingItems: () => ({ mine: pendingMine }),
+}))
+vi.mock('@/hooks/use-active-team', () => ({
+  useActiveTeam: () => ({ team: null, isTeamless: false, isLoading: false }),
+}))
+vi.mock('@/components/layout/notifications-bell', () => ({
+  NotificationsBell: () => <button type="button">bell</button>,
+}))
+
+function TypedPage() {
+  const [value, setValue] = useState('')
+  return (
+    <label>
+      Нотатка
+      <input value={value} onChange={(e) => setValue(e.target.value)} />
+    </label>
+  )
+}
+
+function renderShell(width: number, entry = '/finance') {
+  installMatchMedia(width)
+  return renderInRouter(
+    (outlet) => (
+      <AppShell user={testUser} onboardingComplete={false}>
+        {outlet}
+      </AppShell>
+    ),
+    {
+      paths: ['/', '/finance', '/users', '/stats', '/admin', '/pending', '/profile'],
+      page: () => <TypedPage />,
+      entries: [entry],
+    },
+  )
+}
+
+beforeEach(async () => {
+  pendingMine = []
+  await loadCatalog('uk')
+})
+
+describe('AppShell', () => {
+  it('the route content survives a class change', async () => {
+    renderShell(375)
+    const input = await screen.findByRole('textbox', { name: 'Нотатка' })
+    fireEvent.change(input, { target: { value: 'half-typed' } })
+    expect(screen.getByTestId('mobile-tab-bar')).toBeInTheDocument()
+
+    act(() => setViewport(1024))
+
+    expect(screen.queryByTestId('mobile-tab-bar')).toBeNull()
+    expect(screen.getByTestId('desktop-sidebar')).toBeInTheDocument()
+    // Same element, same state: the Outlet is outside every ByDevice branch.
+    expect(screen.getByRole('textbox', { name: 'Нотатка' })).toBe(input)
+    expect(input).toHaveValue('half-typed')
+  })
+
+  it('mounts one set of chrome per class', async () => {
+    renderShell(768)
+    await screen.findByTestId('tablet-rail')
+    expect(screen.queryByTestId('mobile-tab-bar')).toBeNull()
+    expect(screen.queryByTestId('desktop-sidebar')).toBeNull()
+    expect(screen.getAllByRole('navigation', { name: 'Основна навігація' })).toHaveLength(1)
+  })
+
+  it('the phone tab bar shows the role tabs, and «Ще» carries the badge of what it hides', async () => {
+    pendingMine = [{ id: '1' }, { id: '2' }, { id: '3' }]
+    renderShell(375)
+    const bar = await screen.findByTestId('mobile-tab-bar')
+    const tabs = tabItemsFor('ADMIN', { isTeamless: false })
+    expect(within(bar).getAllByRole('link')).toHaveLength(tabs.length)
+    // /pending sits in «Ще» for ADMIN, so its count moves to «Ще».
+    expect(within(bar).getByRole('button', { name: 'Ще, 3 нових' })).toBeInTheDocument()
+  })
+
+  it('«Ще» lists every destination the tabs do not hold, plus sign-out', async () => {
+    renderShell(375)
+    fireEvent.click(await screen.findByTestId('tab-more'))
+    const sheet = await screen.findByTestId('more-sheet')
+    const more = moreItemsFor('ADMIN', { isTeamless: false })
+    expect(within(sheet).getAllByRole('link')).toHaveLength(more.length)
+    expect(within(sheet).getByRole('button', { name: 'Вийти з акаунта' })).toBeInTheDocument()
+  })
+})

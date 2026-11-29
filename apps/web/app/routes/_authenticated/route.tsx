@@ -1,31 +1,15 @@
-import { createFileRoute, Link, Outlet, useNavigate, useRouterState } from '@tanstack/react-router'
+import { createFileRoute, Outlet, useNavigate, useRouterState } from '@tanstack/react-router'
 import { useQuery } from '@tanstack/react-query'
-import { Trans, useLingui } from '@lingui/react/macro'
 import { AuthProvider, createSessionRevalidator } from '@/context/auth'
 import { queryClient } from '@/lib/query-client'
 import { NotificationsProvider } from '@/context/notifications'
 import { fetchOnboardingStatus, useOnboardingGate } from '@/context/onboarding'
-import { LogOut, Menu, UserCircle } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { useEffect } from 'react'
 import { useAuth } from '@/context/auth'
-import { useLogout } from '@/lib/use-logout'
-import { NavSidebar } from '@/components/crm/nav-sidebar'
 import { isRouteAllowed, resolveRoleHome } from '@/lib/route-access'
-import { BrandMark } from '@/components/brand-mark'
-import { NotificationsBell } from '@/components/layout/notifications-bell'
-import { UserAvatar } from '@/components/users/UserAvatar'
+import { AppShell } from '@/components/shell/AppShell'
 import { TosUpdateBanner } from '@/components/onboarding/TosUpdateBanner'
 import { ImpersonationBanner } from '@/components/layout/ImpersonationBanner'
-import { Badge } from '@/components/ui/badge'
-import { Button } from '@/components/ui/button'
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuLabel,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from '@/components/ui/dropdown-menu'
 import { Skeleton } from '@/components/ui/skeleton'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import type { OnboardingStatusDto } from '@crm/shared'
@@ -59,17 +43,10 @@ function CrmRoot() {
 function CrmLayout() {
   const { user, isLoading } = useAuth()
   const navigate = useNavigate()
-  const handleLogout = useLogout()
-  const { t } = useLingui()
   // The RENDERED location, not the one still loading: `beforeLoad` awaits the session check, and a
   // branch swap (onboarding vs full layout) on a pending path remounts the page still shown, whose
   // own redirect then cancels that load, over and over (PR #1330 QA-HIGH-1, React #185).
   const location = useRouterState({ select: (s) => s.resolvedLocation ?? s.location })
-  const [collapsed, setCollapsed] = useState(() => {
-    if (typeof window === 'undefined') return false
-    return localStorage.getItem('sidebar-collapsed') === 'true'
-  })
-  const [mobileOpen, setMobileOpen] = useState(false)
 
   // Onboarding gate completeness — gates post-onboarding queries in header.
   const { isComplete: onboardingComplete } = useOnboardingGate()
@@ -117,14 +94,6 @@ function CrmLayout() {
   useEffect(() => {
     if (routerIdle) revalidateSession.settled()
   }, [routerIdle, location.href])
-
-  const handleToggle = () => {
-    setCollapsed((prev) => {
-      const next = !prev
-      localStorage.setItem('sidebar-collapsed', String(next))
-      return next
-    })
-  }
 
   if (isLoading) {
     return (
@@ -181,168 +150,20 @@ function CrmLayout() {
   }
 
   return (
-    <div className="relative flex h-screen flex-col bg-background text-foreground">
-      {/* Ambient depth — three faint static blobs provide visual depth without
-          any animation cost. Static divs: zero rAF schedule, zero GPU repaint
-          per frame, zero main-thread blur recomputation. Position/size/colour
-          preserved exactly; only the motion keyframe loops are removed.
-          perf/bundle-animation: replaced motion.div + infinite scale/translate
-          keyframes (caused continuous GPU blur repaints on every screen). */}
-      <div className="pointer-events-none fixed inset-0 -z-10 overflow-hidden">
-        <div className="absolute -left-[10%] top-[10%] h-[520px] w-[520px] rounded-full bg-primary/[0.04] blur-[120px]" />
-        <div className="absolute -right-[8%] bottom-[8%] h-[420px] w-[420px] rounded-full bg-amber-500/[0.03] blur-[110px]" />
-        <div className="absolute left-1/3 top-1/2 h-[340px] w-[340px] rounded-full bg-primary/[0.025] blur-[100px]" />
-      </div>
-
-      <header className="shrink-0 sticky top-0 z-40 border-b border-border/60 bg-background/80 px-4 py-2.5 backdrop-blur-md sm:px-6">
-        <div className="flex items-center justify-between gap-2 sm:gap-3">
-          <div className="flex min-w-0 items-center gap-2 sm:gap-2.5">
-            <Button
-              variant="ghost"
-              size="icon"
-              className="h-11 w-11 shrink-0 cursor-pointer md:hidden"
-              aria-label={t`Відкрити меню`}
-              onClick={() => setMobileOpen(true)}
-            >
-              <Menu />
-            </Button>
-            <Link
-              to="/"
-              className="flex min-w-0 items-center gap-2 rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
-            >
-              <BrandMark className="h-7 w-7 shrink-0 text-primary" />
-              <span className="truncate font-semibold tracking-tight">CheekyCheeseIT</span>
-            </Link>
-            <Badge
-              variant="outline"
-              className="hidden shrink-0 border-border/70 text-[10px] font-medium uppercase tracking-wider text-muted-foreground sm:flex"
-            >
-              CRM
-            </Badge>
-          </div>
-
-          <div className="flex shrink-0 items-center gap-0.5 sm:gap-1">
-            <NotificationsBell enabled={onboardingComplete} />
-
-            {/* Identity block (name + email) — visible only on desktop ≥lg,
-                faithful to design.png (text right-aligned, to the left of the
-                avatar). Hidden on mobile/tablet to keep the header compact;
-                the same displayName + email remain reachable inside the
-                user-menu dropdown below (so identity is never unreachable).
-                NOTE: this renders email a SECOND time in the DOM (the first
-                is the dropdown label) — owner-approved per app-shell.md /
-                design.png. The ui-invariants-pr56 E1 spec asserts a single
-                email node and is expected to be updated by AutoTest. */}
-            <div
-              data-testid="header-user-identity"
-              className="ml-1 hidden min-w-0 flex-col items-end leading-tight lg:flex"
-            >
-              <span className="truncate text-sm font-medium text-foreground">
-                {user.displayName}
-              </span>
-              <span className="truncate text-xs text-muted-foreground">{user.email}</span>
-            </div>
-
-            <DropdownMenu>
-              {/* `asChild` forwards the trigger's ref and onClick into the
-                  child. UserAvatar is a function component without a
-                  forwardRef wrapper, so we can't use it directly here —
-                  Radix would lose the ref and the click would not toggle
-                  the dropdown. A native <button> trivially handles refs +
-                  keyboard a11y, and we render UserAvatar inside it for the
-                  visual. */}
-              <DropdownMenuTrigger asChild>
-                <button
-                  type="button"
-                  aria-label={t`Меню користувача`}
-                  data-testid="header-user-menu-trigger"
-                  className="ml-1 inline-flex h-11 w-11 cursor-pointer items-center justify-center rounded-full transition-opacity hover:opacity-90 focus:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background sm:h-8 sm:w-8"
-                >
-                  {/* Avatar trigger. displayName + email also appear in the
-                      desktop identity block above (≥lg) and always in the
-                      dropdown label (revealed on open). */}
-                  <UserAvatar
-                    // Suppress the thumbnail query while onboarding is
-                    // incomplete: /api/documents/:id/thumbnail is blocked by
-                    // OnboardingGuard for pre-onboarding non-ADMIN users and
-                    // would produce a 403 console error.
-                    avatarDocumentId={onboardingComplete ? (user.avatarDocumentId ?? null) : null}
-                    avatarUrl={user.avatarUrl}
-                    displayName={user.displayName}
-                    className="h-8 w-8 shrink-0 ring-1 ring-border/60 [&_[data-slot=avatar-fallback]]:bg-primary/20 [&_[data-slot=avatar-fallback]]:text-xs [&_[data-slot=avatar-fallback]]:font-medium [&_[data-slot=avatar-fallback]]:text-primary"
-                  />
-                </button>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="end" className="w-64">
-                <DropdownMenuLabel className="font-normal">
-                  <div className="flex flex-col gap-0.5">
-                    <span className="font-medium">{user.displayName}</span>
-                    <span className="text-xs text-muted-foreground break-all">{user.email}</span>
-                  </div>
-                </DropdownMenuLabel>
-                <DropdownMenuSeparator />
-                <DropdownMenuItem asChild>
-                  <div className="pointer-events-none">
-                    <Badge
-                      variant={
-                        user.role.toLowerCase() as
-                          'admin' | 'senior' | 'junior' | 'hr' | 'accountant' | 'drop'
-                      }
-                      data-testid="header-user-menu-role-badge"
-                    >
-                      {user.role}
-                    </Badge>
-                  </div>
-                </DropdownMenuItem>
-                <DropdownMenuSeparator />
-                <DropdownMenuItem asChild>
-                  <Link
-                    to="/profile"
-                    className="flex items-center gap-2 text-muted-foreground"
-                    data-testid="header-user-menu-profile"
-                  >
-                    <UserCircle className="h-4 w-4" />
-                    <Trans>Профіль</Trans>
-                  </Link>
-                </DropdownMenuItem>
-                <DropdownMenuSeparator />
-                <DropdownMenuItem asChild>
-                  <button
-                    className="flex w-full items-center gap-2 text-muted-foreground"
-                    data-testid="header-user-menu-logout"
-                    onClick={handleLogout}
-                  >
-                    <LogOut className="h-4 w-4" />
-                    <Trans>Вийти</Trans>
-                  </button>
-                </DropdownMenuItem>
-              </DropdownMenuContent>
-            </DropdownMenu>
-          </div>
-        </div>
-      </header>
-
-      {/* Soft-notify banner: user accepted an older ToS version, new one available */}
-      {onboardingStatus?.tosUpdateAvailable && !onboardingStatus.requiresTos && <TosUpdateBanner />}
-
-      {/* Impersonation banner: shown when ADMIN is acting as another user */}
-      {user.impersonating && <ImpersonationBanner user={user} onStopped={() => {}} />}
-
-      <div className="flex flex-1 overflow-hidden">
-        <NavSidebar
-          user={user}
-          collapsed={collapsed}
-          onToggle={handleToggle}
-          mobileOpen={mobileOpen}
-          onMobileClose={() => setMobileOpen(false)}
-        />
-        <main
-          className="flex min-h-0 flex-1 flex-col overflow-hidden bg-background/40"
-          style={{ scrollbarGutter: 'stable' }}
-        >
-          <Outlet />
-        </main>
-      </div>
-    </div>
+    <AppShell
+      user={user}
+      onboardingComplete={onboardingComplete}
+      banners={
+        <>
+          {/* Banner stack: impersonation is pinned first (shell-v2 §2 «Shell states»). */}
+          {user.impersonating && <ImpersonationBanner user={user} onStopped={() => {}} />}
+          {onboardingStatus?.tosUpdateAvailable && !onboardingStatus.requiresTos && (
+            <TosUpdateBanner />
+          )}
+        </>
+      }
+    >
+      <Outlet />
+    </AppShell>
   )
 }
