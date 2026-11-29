@@ -33,7 +33,7 @@ interface IdentitySectionProps {
   form: Pick<AnyForm, 'Field'>
   isCreate: boolean
   isEdit: boolean
-  editingUser: Pick<UserProfileDto, 'id'> | null
+  editingUser: Pick<UserProfileDto, 'id' | 'role'> | null
   hrOnly: boolean
   /** RBAC flag (ut-11) computed by the parent — passed through verbatim. */
   isSelfAdminEdit: boolean
@@ -250,9 +250,14 @@ export function IdentitySection({
         {(field) => {
           // ut-12: in Create, ADMIN is intentionally omitted.
           // ut-11: in Edit, self-ADMIN cannot change away from ADMIN.
+          // manager-role PR 2: a role change to or from MANAGER is refused server-side (no defined
+          // transition), so Edit never offers MANAGER and a MANAGER's own role is locked.
+          const managerLocked = isEdit && editingUser?.role === 'MANAGER'
           const optionList: readonly Role[] = isCreate
             ? (CREATE_ALLOWED_ROLES as readonly CreateAllowedRole[])
-            : ROLES
+            : managerLocked
+              ? ['MANAGER']
+              : ROLES.filter((r) => r !== 'MANAGER')
           return (
             <Field
               label={t`Роль`}
@@ -272,7 +277,7 @@ export function IdentitySection({
                 <Select
                   value={field.state.value}
                   onValueChange={(v) => field.handleChange(v as Role)}
-                  disabled={isSelfAdminEdit}
+                  disabled={isSelfAdminEdit || managerLocked}
                 >
                   <SelectTrigger data-testid="user-dialog-role-trigger">
                     <SelectValue />

@@ -11,6 +11,7 @@ import type { ReactElement } from 'react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { loadCatalog, I18nTestProvider } from '@/test/i18n'
 import { IdentitySection } from '../IdentitySection'
+import type { Role } from '../../constants'
 
 function render(ui: ReactElement) {
   return rtlRender(ui, { wrapper: I18nTestProvider })
@@ -48,7 +49,7 @@ function Harness({
         form={form}
         isCreate={isCreate}
         isEdit={isEdit}
-        editingUser={hasEditingUser ? { id: 'u1' } : null}
+        editingUser={hasEditingUser ? { id: 'u1', role: role as Role } : null}
         hrOnly={hrOnly}
         isSelfAdminEdit={isSelfAdminEdit}
         originalEmail={originalEmail}
@@ -86,17 +87,16 @@ describe('IdentitySection — role options (RBAC)', () => {
     expect(within(listbox).queryByRole('option', { name: 'Адміністратор' })).toBeNull()
   })
 
-  it('edit mode lists all six assignable roles including ADMIN', async () => {
+  it('edit mode lists the five roles including ADMIN, never MANAGER (plan PR 2)', async () => {
     render(<Harness role="SENIOR" />)
     const { listbox } = await openRoleOptions()
-    expect(optionNames(listbox)).toEqual([
-      'Адміністратор',
-      'Сеньйор',
-      'Джуніор',
-      'HR',
-      'Дроп',
-      'Менеджер',
-    ])
+    expect(optionNames(listbox)).toEqual(['Адміністратор', 'Сеньйор', 'Джуніор', 'HR', 'Дроп'])
+  })
+
+  it("edit mode locks a MANAGER's role (plan PR 2)", () => {
+    render(<Harness role="MANAGER" />)
+    expect(screen.getByTestId('user-dialog-role-trigger')).toBeDisabled()
+    expect(screen.getByTestId('user-dialog-role-trigger')).toHaveTextContent('Менеджер')
   })
 
   it('selecting an option writes the role into the form', async () => {

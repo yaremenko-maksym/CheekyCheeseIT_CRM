@@ -3728,6 +3728,11 @@ msgid "api-error.LOGO_DOCUMENT_WRONG_PROJECT"
 msgstr "This document belongs to another project"
 
 #. js-lingui-explicit-id
+#: packages/shared/src/schemas/api-errors/auth-users-projects.ts
+msgid "api-error.MANAGER_ROLE_CHANGE_FORBIDDEN"
+msgstr "The manager role can't be given or taken away by a role change"
+
+#. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/meeting-recorder.ts
 msgid "api-error.MEETING_RECORDER_CONNECTION_DISABLED"
 msgstr "Meeting Recorder connection is disabled"

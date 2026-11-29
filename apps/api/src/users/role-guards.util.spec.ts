@@ -31,6 +31,9 @@ describe('assertAssignableRole', () => {
       'DROP_ROLE_CHANGE_VIA_DEDICATED_ENDPOINT',
     )
   })
+  it('forbids MANAGER (plan PR 2)', () => {
+    expect(codeOf(() => assertAssignableRole('MANAGER'))).toBe('MANAGER_ROLE_CHANGE_FORBIDDEN')
+  })
   it.each(['SENIOR', 'JUNIOR', 'HR'] as Role[])('allows %s', (r) => {
     expect(() => assertAssignableRole(r)).not.toThrow()
   })
@@ -58,6 +61,20 @@ describe('assertAssignableRoleOnChange', () => {
   })
   it('allows an ordinary change', () => {
     expect(() => assertAssignableRoleOnChange('SENIOR', 'JUNIOR')).not.toThrow()
+  })
+  it('forbids changing to MANAGER (plan PR 2)', () => {
+    expect(codeOf(() => assertAssignableRoleOnChange('MANAGER', 'JUNIOR'))).toBe(
+      'MANAGER_ROLE_CHANGE_FORBIDDEN',
+    )
+  })
+  it('forbids changing a MANAGER away (plan PR 2)', () => {
+    expect(codeOf(() => assertAssignableRoleOnChange('HR', 'MANAGER'))).toBe(
+      'MANAGER_ROLE_CHANGE_FORBIDDEN',
+    )
+  })
+  it('allows a MANAGER resubmitting MANAGER or omitting the role', () => {
+    expect(() => assertAssignableRoleOnChange('MANAGER', 'MANAGER')).not.toThrow()
+    expect(() => assertAssignableRoleOnChange(undefined, 'MANAGER')).not.toThrow()
   })
 })
 

@@ -3728,6 +3728,11 @@ msgid "api-error.LOGO_DOCUMENT_WRONG_PROJECT"
 msgstr "Цей документ належить іншому проєкту"
 
 #. js-lingui-explicit-id
+#: packages/shared/src/schemas/api-errors/auth-users-projects.ts
+msgid "api-error.MANAGER_ROLE_CHANGE_FORBIDDEN"
+msgstr "Роль менеджера не можна призначити чи зняти зміною ролі"
+
+#. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/meeting-recorder.ts
 msgid "api-error.MEETING_RECORDER_CONNECTION_DISABLED"
 msgstr "Підключення Meeting Recorder вимкнено"
