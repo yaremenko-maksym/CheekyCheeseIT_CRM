@@ -60,6 +60,8 @@ describe('extraction boundary (5.4c-3)', () => {
       'job-sourcing/role-ai/jev-role-classifier.ts -> link-contract',
       // Senior roles PR 3: the role classifier client reads the /classify-roles wire contract.
       'job-sourcing/role-ai/role-classifier.client.ts -> link-contract',
+      // Jev-first HTML structuring: the same block body and rendered list as the bookmarklet pick.
+      'job-sourcing/structuring/jev-structuring.ts -> link-contract',
       'job-sourcing/structuring/model-extraction-wiring.ts -> link-contract',
       'resumes/verification/inference-clients.ts -> link-contract',
       // Tailored resume PR 2: the tailor writer client reads the /resume-tailor wire contract.
