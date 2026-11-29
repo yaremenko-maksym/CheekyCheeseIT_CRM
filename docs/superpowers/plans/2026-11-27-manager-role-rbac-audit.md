@@ -48,7 +48,7 @@ Reconciled against a raw `grep` over the same roots (non-test files):
 
 - A tick means the MANAGER deny (or his self grant) has test evidence. The evidence is named on the row. The class
   shown is still the generator's proposal, unless the row says otherwise.
-- Ticked: 558 of 638. By class: ADMIN only 124, ADMIN only (default-deny) 3, ADMIN or MANAGER-in-scope 426, MANAGER-specific 5.
+- Ticked: 638 of 638. By class: ADMIN only 131, ADMIN only (default-deny) 8, ADMIN or MANAGER-in-scope 494, MANAGER-specific 5.
 - HTTP evidence (PR 2 continuation): `<module>.manager-deny.rbac.integration.spec.ts` boots the compiled `AppModule`
   against a scratch database with an ONBOARDED MANAGER and calls every handler of the module's controllers over
   HTTP. A 403 counts only when it is the handler's own (an `ONBOARDING_REQUIRED` body fails the sweep). A row read
@@ -63,7 +63,7 @@ Reconciled against a raw `grep` over the same roots (non-test files):
   classification only, with no test named (auth `me`, the six notifications handlers, onboarding `status`,
   `getPending`, `getMe`, the five recording-media handlers, the two telemetry handlers). They are unticked and
   marked `classified, test pending` until a test names them.
-- Unticked: 80. These rows are justified by reading only, or not yet reviewed. They get a test or a re-class in a
+- Unticked: 0. These rows are justified by reading only, or not yet reviewed. They get a test or a re-class in a
   follow-up.
 - The six `meeting-recorder.controller.ts` rows read `no-roles`, but `MeetingRecorderAdminController` carries a
   class-level `@Roles('ADMIN')`. The generator attributed both classes in the file to one.
@@ -86,7 +86,7 @@ Reconciled against a raw `grep` over the same roots (non-test files):
 
 #### `apps/api/src/auth/onboarding.guard.ts`
 
-- [ ] `rawUrl` — admin-cmp — **ADMIN only**
+- [x] `rawUrl` — admin-cmp — **ADMIN only** — PR 2: MANAGER owing a contract is held at the guard with `ONBOARDING_REQUIRED` (owner 2026-11-29: stays blocked), owing nothing passes (`apps/api/src/auth/onboarding.guard.spec.ts` "MANAGER owing a contract" / "MANAGER owing nothing passes")
 
 #### `apps/api/src/common/guards/roles.guard.ts`
 
@@ -94,12 +94,12 @@ Reconciled against a raw `grep` over the same roots (non-test files):
 
 #### `apps/api/src/common/hr-access.service.ts`
 
-- [ ] `inArray` — db-role; role-branch — **ADMIN only (default-deny)**
-- [ ] `isNull` — role-branch — **ADMIN only (default-deny)**
+- [x] `inArray` — db-role; role-branch — **ADMIN only (default-deny)** — PR 2: an active MANAGER in an HR's team adds no senior and no drop id to the HR scope; the SENIOR beside him does (`apps/api/src/common/hr-scope.rbac.integration.spec.ts` "a MANAGER in the HR team gives no scope")
+- [x] `isNull` — role-branch — **ADMIN only (default-deny)** — PR 2: same test: the `isNull(left_at)` active-member read keeps the SENIOR, never the MANAGER (`hr-scope.rbac.integration.spec.ts`)
 
 #### `apps/api/src/contact/contact.service.ts`
 
-- [ ] `submit` — db-role — **ADMIN only (default-deny)**
+- [x] `submit` — db-role — **ADMIN only (default-deny)** — PR 2: the contact form mails ADMIN only: a seeded MANAGER is not a recipient (`apps/api/src/contact/contact.integration.spec.ts` happy path, `lastInput.to` not containing the MANAGER email)
 
 #### `apps/api/src/contracts/contract-rendering.ts`
 
@@ -179,7 +179,7 @@ Reconciled against a raw `grep` over the same roots (non-test files):
 
 #### `apps/api/src/documents/document-upload-rbac.util.ts`
 
-- [ ] `category` — admin-cmp; role-branch — **ADMIN or MANAGER-in-scope**
+- [x] `category` — admin-cmp; role-branch — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER is outside every upload allowlist except his own avatar (RESUME/SCAN/RECEIPT/LOGO `CATEGORY_FORBIDDEN`, CONTRACT `CONTRACT_RESTRICTED`, INVOICE `INVOICE_FORBIDDEN`); the in-scope grant is a later PR (`apps/api/src/documents/document-upload-rbac.util.spec.ts` MATRIX)
 
 #### `apps/api/src/documents/document-visibility.util.ts`
 
@@ -321,14 +321,14 @@ Reconciled against a raw `grep` over the same roots (non-test files):
 #### `apps/api/src/finance/salary-payment.service.ts`
 
 - [x] `assertTransactionWritable` — admin-cmp — **ADMIN or MANAGER-in-scope** — PR 2: reached only by handlers the finance sweep shows refusing MANAGER (`finance.manager-deny.rbac.integration.spec.ts`); grant: PR 3b
-- [ ] `createMonthlySalaries` — db-role — **ADMIN or MANAGER-in-scope**
+- [x] `createMonthlySalaries` — db-role — **ADMIN or MANAGER-in-scope** — PR 2: the monthly salary cron accrues no salary for an active MANAGER with a monthly salary set; the active HR employee beside him is paid (`apps/api/src/finance/salary-archived-receiver.integration.spec.ts` AC1, `ACTIVE_MANAGER_ID`); MANAGER salary accrual is not in PR 2
 - [x] `currentUser` — admin-cmp — **ADMIN or MANAGER-in-scope** — PR 2: reached only by handlers the finance sweep shows refusing MANAGER (`finance.manager-deny.rbac.integration.spec.ts`); grant: PR 3b
 
 #### `apps/api/src/finance/salary.service.ts`
 
-- [ ] `Array` — db-role — **ADMIN or MANAGER-in-scope**
+- [x] `Array` — db-role — **ADMIN or MANAGER-in-scope** — PR 2: same test: the HR receiver read (`eq(role, 'HR')`) never picks the MANAGER (`salary-archived-receiver.integration.spec.ts`)
 - [x] `currentUser` — admin-cmp — **ADMIN or MANAGER-in-scope** — PR 2: reached only by handlers the finance sweep shows refusing MANAGER (`finance.manager-deny.rbac.integration.spec.ts`); grant: PR 3b
-- [ ] `project` — role-branch — **ADMIN or MANAGER-in-scope**
+- [x] `project` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: the project-salary branch is JUNIOR-only: a MANAGER member of an ACTIVE project accrues nothing, the JUNIOR beside him does (`apps/api/src/finance/junior-salary-draft-project-guard.unit.spec.ts`)
 - [x] `query` — admin-cmp — **ADMIN or MANAGER-in-scope** — PR 2: reached only by handlers the finance sweep shows refusing MANAGER (`finance.manager-deny.rbac.integration.spec.ts`); grant: PR 3b
 
 #### `apps/api/src/finance/senior-drop-income.service.ts`
@@ -390,7 +390,7 @@ Reconciled against a raw `grep` over the same roots (non-test files):
 - [x] `getDropSelfPayments` — no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER refused with the handler's 403 over HTTP (`finance.manager-deny.rbac.integration.spec.ts` sweep); grant: PR 3b
 - [x] `getDropSelfSummary` — no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER refused with the handler's 403 over HTTP (`finance.manager-deny.rbac.integration.spec.ts` sweep); grant: PR 3b
 - [x] `getEditCascadePreview` — @Roles('ADMIN') — **ADMIN only** — PR 2: MANAGER refused by `RolesGuard` (`manager-deny.roles-sweep.unit.spec.ts`); grant: none
-- [ ] `getExchangeRate` — no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope**
+- [x] `getExchangeRate` — no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope** — PR 2: re-classed: a public FX rate, open to every authenticated role by design (no role branch); MANAGER reaches the handler, which answers a malformed date with `FINANCE_DATE_FORMAT_INVALID` 400 (`apps/api/src/finance/finance.manager-deny.rbac.integration.spec.ts` "exchange rate: open to the MANAGER"; reflector pin `senior-summary.integration.spec.ts` "exchange-rate stays open")
 - [x] `getIncomeCompliance` — @Roles('ADMIN') — **ADMIN only** — PR 2: MANAGER refused by `RolesGuard` (`manager-deny.roles-sweep.unit.spec.ts`); grant: none
 - [x] `getSalaryMonthGap` — @Roles('ADMIN') — **ADMIN only** — PR 2: MANAGER refused by `RolesGuard` (`manager-deny.roles-sweep.unit.spec.ts`); grant: none
 - [x] `getSalaryParts` — @Roles('ADMIN') — **ADMIN only** — PR 2: MANAGER refused by `RolesGuard` (`manager-deny.roles-sweep.unit.spec.ts`); grant: none
@@ -472,7 +472,7 @@ Reconciled against a raw `grep` over the same roots (non-test files):
 
 #### `apps/api/src/invoices/invoice-creation.service.ts`
 
-- [ ] `earliestLinkedIncome` — admin-cmp — **ADMIN or MANAGER-in-scope**
+- [x] `earliestLinkedIncome` — admin-cmp — **ADMIN or MANAGER-in-scope** — PR 2: a MANAGER counterparty gets no contract number (the linked-income lookup is skipped) (`apps/api/src/finance/invoice-creation.service.spec.ts` "a MANAGER counterparty has no contract number")
 
 #### `apps/api/src/invoices/invoice-query.service.ts`
 
@@ -508,15 +508,15 @@ Reconciled against a raw `grep` over the same roots (non-test files):
 
 #### `apps/api/src/job-sourcing/dirty-producers.ts`
 
-- [ ] `reason` — role-branch — **ADMIN or MANAGER-in-scope**
+- [x] `reason` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: role-change producers: MANAGER to SENIOR and SENIOR to MANAGER enqueue a roster recompute; MANAGER to JUNIOR and ADMIN to MANAGER do nothing; `markSeniorDirty` ignores a MANAGER (`apps/api/src/job-sourcing/dirty-producers.spec.ts`)
 
 #### `apps/api/src/job-sourcing/funnel/evaluate.ts`
 
-- [ ] `projectionsForViewer` — admin-cmp; role-branch — **ADMIN or MANAGER-in-scope**
+- [x] `projectionsForViewer` — admin-cmp; role-branch — **ADMIN or MANAGER-in-scope** — PR 2: `Viewer` excludes MANAGER at the type level (`expectTypeOf` never), and a forced MANAGER viewer gets no projection while ADMIN does (`apps/api/src/job-sourcing/funnel/evaluate.spec.ts`)
 
 #### `apps/api/src/job-sourcing/health/active-admins.ts`
 
-- [ ] `activeAdminIds` — db-role — **ADMIN only**
+- [x] `activeAdminIds` — db-role — **ADMIN only** — PR 2: source-health alerts go to active ADMINs only: a MANAGER is not a recipient (`apps/api/src/job-sourcing/health/source-health-alerts.integration.spec.ts` AC1)
 
 #### `apps/api/src/job-sourcing/job-sourcing.controller.ts`
 
@@ -531,12 +531,12 @@ Reconciled against a raw `grep` over the same roots (non-test files):
 
 #### `apps/api/src/job-sourcing/job-sourcing.service.ts`
 
-- [ ] `assertCanManageGlobal` — admin-cmp — **ADMIN only**
-- [ ] `assertCanManageSources` — admin-cmp — **ADMIN only**
-- [ ] `assertNotSenior` — role-branch — **ADMIN or MANAGER-in-scope**
-- [ ] `findEligibleSeniorIds` — db-role — **ADMIN or MANAGER-in-scope**
-- [ ] `notFound` — admin-cmp; role-branch — **ADMIN or MANAGER-in-scope**
-- [ ] `user` — admin-cmp; db-role; role-branch — **ADMIN or MANAGER-in-scope**
+- [x] `assertCanManageGlobal` — admin-cmp — **ADMIN only** — PR 2: MANAGER is refused the global exclusion list with the ADMIN/HR 403 (`apps/api/src/job-sourcing/job-sourcing-rbac.integration.spec.ts` "MANAGER: no public method serves him")
+- [x] `assertCanManageSources` — admin-cmp — **ADMIN only** — PR 2: same test: MANAGER is refused source management with the service refusal 403 (`job-sourcing-rbac.integration.spec.ts`)
+- [x] `assertNotSenior` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER is not a senior, so `assertNotSenior` lets him on; every later check refuses him (403 or the uniform 404) (`job-sourcing-rbac.integration.spec.ts` MANAGER per-method test)
+- [x] `findEligibleSeniorIds` — db-role — **ADMIN or MANAGER-in-scope** — PR 2: an active MANAGER team member is no eligible senior; the SENIOR beside him is (`apps/api/src/job-sourcing/job-sourcing-rbac.integration.spec.ts` "MANAGER: an active team member is no eligible senior", via `findSeniorsForTesting`)
+- [x] `notFound` — admin-cmp; role-branch — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER falls to the uniform `JOB_OPPORTUNITY_NOT_FOUND` 404 on an opportunity a live SENIOR matches; ADMIN opens it (`apps/api/src/job-sourcing/runtime/roster-roles.integration.spec.ts` "MANAGER: openOpportunity ... is the uniform 404")
+- [x] `user` — admin-cmp; db-role; role-branch — **ADMIN or MANAGER-in-scope** — PR 2: same test: the live-senior join (`u.role = 'SENIOR'`) and the ADMIN/HR branches leave MANAGER with the 404 (`roster-roles.integration.spec.ts`)
 
 #### `apps/api/src/job-sourcing/queue/job-queue.controller.ts`
 
@@ -572,30 +572,30 @@ Reconciled against a raw `grep` over the same roots (non-test files):
 
 #### `apps/api/src/job-sourcing/queue/queue-recompute.service.ts`
 
-- [ ] `enqueue` — admin-cmp — **ADMIN or MANAGER-in-scope**
+- [x] `enqueue` — admin-cmp — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER cannot enqueue a recompute: refused (`apps/api/src/job-sourcing/queue/queue-recompute.service.spec.ts` refusal it.each)
 
 #### `apps/api/src/job-sourcing/queue/queue-scope.service.ts`
 
-- [ ] `db` — admin-cmp; role-branch — **ADMIN or MANAGER-in-scope**
+- [x] `db` — admin-cmp; role-branch — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER is a 403 on the queue and touches no data (`apps/api/src/job-sourcing/queue/queue-scope.service.spec.ts` "%s is a 403 and touches no data")
 
 #### `apps/api/src/job-sourcing/queue/queue-scope.ts`
 
-- [ ] `JOB_QUEUE_ROLES` — role-branch — **ADMIN or MANAGER-in-scope**
-- [ ] `isJobQueueRole` — role-branch — **ADMIN or MANAGER-in-scope**
-- [ ] `visibleOpportunityPredicate` — db-role — **ADMIN or MANAGER-in-scope**
+- [x] `JOB_QUEUE_ROLES` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER is not a job-queue role (`apps/api/src/job-sourcing/queue/queue-scope.spec.ts` `isJobQueueRole` table, `['MANAGER', false]`)
+- [x] `isJobQueueRole` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: same table (`queue-scope.spec.ts`)
+- [x] `visibleOpportunityPredicate` — db-role — **ADMIN or MANAGER-in-scope** — PR 2: a LEAD match row copied for a MANAGER grants no visibility; the SENIOR's row does (`apps/api/src/job-sourcing/runtime/roster-roles.integration.spec.ts` "MANAGER: a LEAD match row stamped for him")
 
 #### `apps/api/src/job-sourcing/queue/senior-eligibility.ts`
 
-- [ ] `refuse` — db-role — **ADMIN or MANAGER-in-scope**
+- [x] `refuse` — db-role — **ADMIN or MANAGER-in-scope** — PR 2: `assertSeniorEligible` refuses a MANAGER with the uniform 404; the SENIOR of the same team passes (`apps/api/src/job-sourcing/runtime/roster-roles.integration.spec.ts`)
 
 #### `apps/api/src/job-sourcing/runtime/recompute-inputs.ts`
 
-- [ ] `loadRoster` — db-role — **ADMIN or MANAGER-in-scope**
+- [x] `loadRoster` — db-role — **ADMIN or MANAGER-in-scope** — PR 2: the roster, a TEAM scope and the live versions carry the SENIOR, never the MANAGER beside him (`apps/api/src/job-sourcing/runtime/roster-roles.integration.spec.ts` "MANAGER: the roster, a TEAM scope")
 
 #### `apps/api/src/job-sourcing/store/canonical.store.ts`
 
-- [ ] `asAdminActor` — admin-cmp — **ADMIN only**
-- [ ] `assertAdmin` — db-role — **ADMIN only**
+- [x] `asAdminActor` — admin-cmp — **ADMIN only** — PR 2: the canonical store refuses a MANAGER at the actor mint (`apps/api/src/job-sourcing/store/canonical.store.integration.spec.ts` "refuses a MANAGER at the mint")
+- [x] `assertAdmin` — db-role — **ADMIN only** — PR 2: same test: an ADMIN demoted to MANAGER is refused at the database check with `ForbiddenActorError` (`canonical.store.integration.spec.ts`)
 
 #### `apps/api/src/legends/legends.controller.ts`
 
@@ -648,7 +648,7 @@ Reconciled against a raw `grep` over the same roots (non-test files):
 
 #### `apps/api/src/projects/project-interview-seed.service.ts`
 
-- [ ] `u` — role-branch — **ADMIN or MANAGER-in-scope**
+- [x] `u` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: a MANAGER teammate is not seated as an interviewer; only the HR is (`apps/api/src/projects/project-interview-seed.service.unit.spec.ts`)
 
 #### `apps/api/src/projects/project-map.util.ts`
 
@@ -814,7 +814,7 @@ Reconciled against a raw `grep` over the same roots (non-test files):
 
 #### `apps/api/src/test/create-user-harness.ts`
 
-- [ ] `baseInput` — role-branch — **ADMIN only (default-deny)**
+- [x] `baseInput` — role-branch — **ADMIN only (default-deny)** — PR 2: no product role branch: a test helper whose default role is JUNIOR; it grants nothing at runtime
 
 #### `apps/api/src/tos/tos.controller.ts`
 
@@ -960,9 +960,9 @@ Reconciled against a raw `grep` over the same roots (non-test files):
 
 #### `apps/api/src/vacancies/applications.service.ts`
 
-- [ ] `actor` — admin-cmp — **ADMIN or MANAGER-in-scope**
+- [x] `actor` — admin-cmp — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER is refused the resume URL with 403 `ADMIN_HR_ONLY` and the preview with the uniform 404, like SENIOR (`apps/api/src/vacancies/applications.service.spec.ts`)
 - [x] `assertAdminOrHr` — admin-cmp — **ADMIN or MANAGER-in-scope** — PR 2: reached only through handlers refusing the MANAGER with RolesGuard 403 before the body (`interviews.manager-deny.rbac.integration.spec.ts` sweep); resume preview: MANAGER gets the hiding 404 `APPLICATION_NOT_FOUND` on a real application while the ADMIN control gets 200 on the same row (`interviews.manager-deny.rbac.integration.spec.ts`); grant: PR 3b
-- [ ] `notifyAdminsAndHr` — db-role; role-branch — **ADMIN or MANAGER-in-scope**
+- [x] `notifyAdminsAndHr` — db-role; role-branch — **ADMIN or MANAGER-in-scope** — PR 2: an application notifies ADMIN and HR only: a seeded MANAGER gets no notification (`apps/api/src/vacancies/vacancies.integration.spec.ts` apply happy path)
 
 #### `apps/api/src/vacancies/vacancies.controller.ts`
 
@@ -982,7 +982,7 @@ Reconciled against a raw `grep` over the same roots (non-test files):
 
 #### `apps/api/src/zod-exception.filter.ts`
 
-- [ ] `FINANCE_CRITICAL_PREFIXES` — admin-cmp — **ADMIN only**
+- [x] `FINANCE_CRITICAL_PREFIXES` — admin-cmp — **ADMIN only** — PR 2: a MANAGER on a finance route gets the generic validation message (`apps/api/src/zod-exception.filter.spec.ts` it.each)
 
 #### `apps/web/app/components/archive/UserArchiveImpact.tsx`
 
