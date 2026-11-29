@@ -168,8 +168,8 @@ describe('UserArchiveService.archive cascade', () => {
     expect(teamAudit.record).not.toHaveBeenCalled()
   })
 
-  it('HR: closes team memberships and audits each removed team', async () => {
-    for (const role of ['HR']) {
+  it('HR / MANAGER: closes team memberships and audits each removed team', async () => {
+    for (const role of ['HR', 'MANAGER']) {
       const { svc, updates, teamAudit, tx } = makeService([
         [user(role)],
         [
@@ -193,11 +193,13 @@ describe('UserArchiveService.archive cascade', () => {
     }
   })
 
-  it('HR without memberships: no membership write, no audit', async () => {
-    const { svc, updates, teamAudit } = makeService([[user('HR')], [], [user('HR')]])
-    await svc.archive('u1', 'a1')
-    expect(updates.map((u) => u.table)).toEqual([users])
-    expect(teamAudit.record).not.toHaveBeenCalled()
+  it('HR / MANAGER without memberships: no membership write, no audit', async () => {
+    for (const role of ['HR', 'MANAGER']) {
+      const { svc, updates, teamAudit } = makeService([[user(role)], [], [user(role)]])
+      await svc.archive('u1', 'a1')
+      expect(updates.map((u) => u.table)).toEqual([users])
+      expect(teamAudit.record).not.toHaveBeenCalled()
+    }
   })
 
   it('JUNIOR: closes project memberships and audits each', async () => {

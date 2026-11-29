@@ -380,7 +380,7 @@ export const DOCUMENTS_CONTRACTS_NOTIFICATIONS_ERROR_MESSAGES: Record<
   },
   TEAM_REMOVE_MANAGER_ADMIN_ONLY: /* i18n */ {
     id: 'api-error.TEAM_REMOVE_MANAGER_ADMIN_ONLY',
-    message: 'Вилучити менеджера з команди може лише адміністратор',
+    message: 'Прибрати менеджера з команди може лише адміністратор',
   },
   TEAM_ALREADY_HAS_SENIOR: /* i18n */ {
     id: 'api-error.TEAM_ALREADY_HAS_SENIOR',

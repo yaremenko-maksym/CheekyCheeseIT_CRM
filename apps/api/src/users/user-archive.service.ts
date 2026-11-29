@@ -37,7 +37,7 @@ export class UserArchiveService {
    * Soft-archive a user with role-specific cascade:
    *  - SENIOR: paired with their team — archives team + active projects + sets leftAt
    *    for HR/Acc team_members (but NOT for senior's own team_member row).
-   *  - HR: sets leftAt for their team memberships.
+   *  - HR / MANAGER: sets leftAt for their team memberships.
    *  - JUNIOR: sets leftAt for their project memberships (and any team_members).
    *  - ADMIN: just the user row.
    * Audit log entries written to user_audit_log + team_audit_log + project_audit_log.
@@ -136,8 +136,8 @@ export class UserArchiveService {
             tx,
           )
         }
-      } else if (user.role === 'HR') {
-        // Set leftAt across all team memberships.
+      } else if (user.role === 'HR' || user.role === 'MANAGER') {
+        // Set leftAt across all team memberships (a MANAGER keeps no active row once archived).
         const memberships = await tx
           .select({ id: teamMembers.id, teamId: teamMembers.teamId })
           .from(teamMembers)

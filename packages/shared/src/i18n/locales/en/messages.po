@@ -3730,7 +3730,7 @@ msgstr "This document belongs to another project"
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/auth-users-projects.ts
 msgid "api-error.MANAGER_ROLE_CHANGE_FORBIDDEN"
-msgstr "The manager role can't be given or taken away by a role change"
+msgstr "The manager role is set only when the profile is created and can't be changed"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/meeting-recorder.ts

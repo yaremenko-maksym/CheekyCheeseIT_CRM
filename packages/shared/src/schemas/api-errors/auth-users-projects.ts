@@ -430,7 +430,7 @@ export const AUTH_USERS_PROJECTS_ERROR_MESSAGES: Record<
   },
   MANAGER_ROLE_CHANGE_FORBIDDEN: /* i18n */ {
     id: 'api-error.MANAGER_ROLE_CHANGE_FORBIDDEN',
-    message: 'Роль менеджера не можна призначити чи зняти зміною ролі',
+    message: 'Роль менеджера задають лише під час створення профілю — змінити її не можна',
   },
   METHOD_DROP_ONLY: /* i18n */ {
     id: 'api-error.METHOD_DROP_ONLY',
@@ -634,7 +634,8 @@ export const AUTH_USERS_PROJECTS_ERROR_FALLBACK_EN: Record<AuthUsersProjectsErro
   LOGO_DOCUMENT_NOT_FOUND: 'The logo document was not found',
   LOGO_DOCUMENT_WRONG_CATEGORY: 'This document is not a logo',
   LOGO_DOCUMENT_WRONG_PROJECT: 'This document belongs to another project',
-  MANAGER_ROLE_CHANGE_FORBIDDEN: "The manager role can't be given or taken away by a role change",
+  MANAGER_ROLE_CHANGE_FORBIDDEN:
+    "The manager role is set only when the profile is created and can't be changed",
   METHOD_DROP_ONLY: 'This action is only available for drops',
   NO_HR_CONTACT_ACCESS: 'No access to the HR contact',
   PAYMENT_TYPE_CHANGE_FORBIDDEN: "Only an admin can change the project's payment type",

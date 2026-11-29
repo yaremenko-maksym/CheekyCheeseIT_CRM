@@ -3730,7 +3730,7 @@ msgstr "Цей документ належить іншому проєкту"
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/auth-users-projects.ts
 msgid "api-error.MANAGER_ROLE_CHANGE_FORBIDDEN"
-msgstr "Роль менеджера не можна призначити чи зняти зміною ролі"
+msgstr "Роль менеджера задають лише під час створення профілю — змінити її не можна"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/meeting-recorder.ts
@@ -4265,7 +4265,7 @@ msgstr "Команду не знайдено"
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/documents-contracts-notifications.ts
 msgid "api-error.TEAM_REMOVE_MANAGER_ADMIN_ONLY"
-msgstr "Вилучити менеджера з команди може лише адміністратор"
+msgstr "Прибрати менеджера з команди може лише адміністратор"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/documents-contracts-notifications.ts
