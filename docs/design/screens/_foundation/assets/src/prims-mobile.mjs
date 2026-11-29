@@ -58,7 +58,7 @@ export function formStates(w, h) {
       label: 'Робочий email',
       value: 'iryna@',
       state: 'error',
-      err: 'Неповна адреса, як name@firma.ua',
+      err: 'Введіть email, як name@firma.ua',
       attrs: KB.email,
     }),
     pickerField('e', 'Роль', 'Джуніор'),
@@ -76,24 +76,61 @@ export function formStates(w, h) {
 }
 
 /** New user: name, email, role and team through the PickerSheet, primary «Додати». */
-export function formAddUser(w, h) {
-  const f = [
-    field({ id: 'un', label: 'Ім’я та прізвище', value: 'Ірина Мельник', attrs: KB.name }),
-    // gpt F22: the invite goes to the PERSONAL address (personal-email-invite-mailer.service.ts), so the hint
-    // sits under «Особистий email», never under the work address.
-    field({ id: 'ue', label: 'Робочий email', value: 'iryna.melnyk@example.com', attrs: KB.email }),
+// R10-16 (r10): ONE user-form fixture for every frame that draws it (form-add-user, formfield-768 / -1440, od-form-*):
+// Ім’я та прізвище, Робочий email, Особистий email (the invite goes there, gpt F22), Телефон (optional), Роль and
+// Команда as pickers (Роль is always a select here; a disabled field is shown by Команда before a role is chosen).
+// One email message: «Введіть email, як name@firma.ua».
+export const EMAIL_ERR = 'Введіть email, як name@firma.ua'
+export function userFields({
+  focus = 'up',
+  err = '',
+  name = 'Ірина Мельник',
+  teamDisabled = false,
+  ids = {},
+} = {}) {
+  const id = (k) => ids[k] || k
+  return [
     field({
-      id: 'up',
-      label: 'Особистий email',
-      value: 'iryna.m@gmail.example',
-      state: 'focus',
-      hint: 'На цю адресу прийде запрошення',
+      id: id('un'),
+      label: 'Ім’я та прізвище',
+      value: name,
+      ph: 'Наприклад, Ірина Мельник',
+      attrs: KB.name,
+    }),
+    field({
+      id: id('ue'),
+      label: 'Робочий email',
+      value: err === 'ue' ? 'iryna@' : 'iryna.melnyk@example.com',
+      state: err === 'ue' ? 'error' : focus === 'ue' ? 'focus' : '',
+      err: err === 'ue' ? EMAIL_ERR : '',
       attrs: KB.email,
     }),
-    pickerField('ur', 'Роль', 'Джуніор'),
-    pickerField('ut', 'Команда', 'Команда «Альфа»'),
-  ].join('')
-  return formPage(w, h, 'Новий користувач', f, { footer: stickyFooter(w, 'Додати') })
+    field({
+      id: id('up'),
+      label: 'Особистий email',
+      value: err === 'up' ? 'iryna.m@' : 'iryna.m@gmail.example',
+      state: err === 'up' ? 'error' : focus === 'up' ? 'focus' : '',
+      err: err === 'up' ? EMAIL_ERR : '',
+      hint: err === 'up' ? '' : 'На цю адресу прийде запрошення',
+      attrs: KB.email,
+    }),
+    field({ id: id('ph'), label: 'Телефон', value: '', ph: '+380', optional: true, attrs: KB.tel }),
+    pickerField(id('ur'), 'Роль', 'Джуніор'),
+    teamDisabled
+      ? field({
+          id: id('ut'),
+          label: 'Команда',
+          value: 'Оберіть роль',
+          state: 'disabled',
+          hint: 'Спершу оберіть роль',
+        })
+      : pickerField(id('ut'), 'Команда', 'Команда «Альфа»'),
+  ]
+}
+export function formAddUser(w, h) {
+  return formPage(w, h, 'Новий користувач', userFields().join(''), {
+    footer: stickyFooter(w, 'Додати'),
+  })
 }
 
 // ---------- Pushed detail pages: the rows with a detail carry their actions here (§3) ----------

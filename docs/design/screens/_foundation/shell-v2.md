@@ -247,7 +247,8 @@ tab bar holds **4 destinations + «Ще»**. «Ще» holds everything else, gro
   avatar (profile) at the bottom; the avatar opens the account menu (`primitives-v2/account-menu-768`). The active item is `--raised` with a yellow icon (the nav-active cue; row selection is the §12.0 cue, which also uses `--raised`). At 768 × 1024 all 12
   ADMIN destinations fit (`tablet-rail-768`).
 - «Ще» appears **only on overflow** (a short window: Split View, Stage Manager, landscape) and opens a
-  **popover** from the rail with the destinations that did not fit (`tablet-rail-more-768`, a 768 × 700
+  **modal dialog** anchored to the rail (R10-15: a scrim, focus trapped; it closes on ✕, a scrim tap, Esc and
+  system back, and focus returns to «Ще») with the destinations that did not fit (`tablet-rail-more-768`, a 768 × 700
   window). It lists the overflow destinations only: «Профіль» and «Вийти з акаунта» live in the account menu on the avatar, never here. While it is open «Ще» is pressed (`aria-expanded`, an inset ring), and the current destination keeps its own active cue (R2-35). The fit is a height budget (status 24 + brand and «+» 120 + avatar 64 + home indicator 20);
   Wave 0 measures the real row heights.
 - **Panes:** one pane at 640–899 (the list takes the full width; the detail pushes; no selected-row
@@ -440,7 +441,7 @@ What each shipped shell piece becomes in v2. «Keep» = the component stays, res
 | `state-offline-375.png`                      |   375 | Offline banner, the create control stays enabled                                                                                                                                                               |
 | `state-impersonation-375.png`                |   375 | Impersonation banner                                                                                                                                                                                           |
 | `tablet-rail-768.png`                        |   768 | Rail with every destination, one pane                                                                                                                                                                          |
-| `tablet-rail-more-768.png`                   |   768 | 768 × 700 window: overflow «Ще» popover                                                                                                                                                                        |
+| `tablet-rail-more-768.png`                   |   768 | 768 × 700 window: overflow «Ще» modal dialog                                                                                                                                                                   |
 | `tablet-two-pane-1000.png`                   |  1000 | ≥ 900: rail 80 · list 440 · detail 480 (detail body)                                                                                                                                                           |
 | `desktop-sidebar-1024.png`                   |  1024 | Sidebar + header + dense table                                                                                                                                                                                 |
 | `desktop-sidebar-collapsed-1024.png`         |  1024 | Collapsed rail with tooltip                                                                                                                                                                                    |
@@ -480,7 +481,7 @@ Re-render: `node assets/src/render.mjs shell [filter]`, then `assets/src/contact
 ## 6. A11y critical paths
 
 - Focus order (mobile): top bar → content → FAB → tab bar; on Фінанси the dock button takes the FAB stop. Tablet: rail «+» → rail destinations → avatar → list pane → detail pane (at ≥ 900). Desktop: skip link → sidebar → header → main.
-- **Return focus (R1-13).** Closing the «Ще» popover, the «+» menu, the account menu or a row menu returns focus to its trigger; «Назад» returns it to the row that opened the detail; Esc closes only the top layer.
+- **Return focus (R1-13).** Closing the «Ще» modal dialog, the «+» menu, the account menu or a row menu returns focus to its trigger; «Назад» returns it to the row that opened the detail; Esc closes only the top layer.
 - Tab bar and rail are `nav` landmarks; sidebar is `nav` with group headings as `h2` (visually overlines).
 - More sheet and Cmd+K trap focus, close on Esc and scrim, and return focus to the trigger.
 - The notifications sheet and popover close on Esc and return focus to the bell; a row with a target is a link, an unread notice without one is a button (R5-10, «Open the target» above).
@@ -503,7 +504,7 @@ Re-render: `node assets/src/render.mjs shell [filter]`, then `assets/src/contact
 - Tab labels reuse the existing nav strings («Дашборд» for Home). «Ще» and the six group headings are
   new strings (copy-reviewer gate in the Wave 0 implementation).
 - The FAB sits above the tab bar, not inside it (tab bar = navigation only).
-- Tablet uses a rail listing every destination that fits, with a popover «Ще» only on overflow, not a
+- Tablet uses a rail listing every destination that fits, with a modal «Ще» dialog only on overflow, not a
   bottom sheet.
 - ADMIN tab 4 = «Адмін» (contract editing) and «Дашборд» in «Ще» (council R1 ruling).
 - Sidebar collapse shortcut `[` and the `G <letter>` navigation shortcuts are proposals for the

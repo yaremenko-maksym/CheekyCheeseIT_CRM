@@ -3,7 +3,7 @@
 import { icon, phone } from './base.mjs'
 import { txnRow, TXNS, PEOPLE, searchField, chips, peopleList, topBar } from './mobile.mjs'
 import { skRow } from './mobile-overlays.mjs'
-import { field, toggle } from './prims-mobile.mjs'
+import { field, toggle, userFields } from './prims-mobile.mjs'
 import { tableRows } from './prims-viz.mjs'
 import { tablet, txnPane } from './tablet.mjs'
 import { desktop, deskToolbar, kebab, KEBAB_TH } from './desktop.mjs'
@@ -57,31 +57,14 @@ export function listrowDesktop() {
 }
 
 // ---------- FormField ----------
-const fieldSet = () => [
-  field({ id: 'a', label: 'Ім’я та прізвище', ph: 'Наприклад, Ірина Мельник' }),
-  field({
-    id: 'b',
-    label: 'Особистий email',
-    value: 'iryna.m',
-    state: 'focus',
-    hint: 'На цю адресу прийде запрошення',
-  }),
-  field({ id: 'c', label: 'Телефон', value: '+380 67 000 00 00', optional: true }),
-  field({
-    id: 'd',
-    label: 'Робочий email',
-    value: 'iryna@',
-    state: 'error',
-    err: 'Неповна адреса, як name@firma.ua',
-  }),
-  field({
-    id: 'e',
-    label: 'Роль',
-    value: 'Джуніор',
-    state: 'disabled',
-    hint: 'Роль змінює адміністратор',
-  }),
-]
+// R10-16: the one user-form fixture, its states drawn: focus, a field error, an optional field, a disabled one.
+const fieldSet = () =>
+  userFields({
+    focus: 'up',
+    err: 'ue',
+    teamDisabled: true,
+    ids: { un: 'a', ue: 'd', up: 'b', ph: 'c', ur: 'e', ut: 'f' },
+  })
 
 export function formfieldTablet() {
   return board(

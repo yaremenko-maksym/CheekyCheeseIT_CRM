@@ -73,7 +73,7 @@ const GROUPS = [
   {
     name: 'form-blur-error',
     match: /^od-form-(idle|error)-375$/,
-    parts: { header: '.topbar', f3: '#f3', f4: '#f4' },
+    parts: { header: '.topbar', f4: '#f4', f5: '#f5', f6: '#f6' },
   },
   // r10 (R9-04 / R9-05): one state group per class, all six states, compared by x, y, width and height (col1: x, y).
   {

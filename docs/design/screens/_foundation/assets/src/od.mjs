@@ -14,6 +14,7 @@ import { tabScreen, txnList, txnRow, txnRowSkeleton, searchField, chips, TXNS } 
 import { tablet, txnPane } from './tablet.mjs'
 import { desktop, amt } from './desktop.mjs'
 import { detailPane, KEY, personPanel } from './detail.mjs'
+import { userFields } from './prims-mobile.mjs'
 import { moneyForm } from './money-form.mjs'
 
 const grid = (html) => html.replaceAll('class="group"', 'class="group" data-grid')
@@ -201,22 +202,16 @@ function buttonStack() {
 // ---- OD-4 (forms, r10): a blur error never pushes the next field --------------------------------------------
 // Two frames of one form: idle, and the email field left with an error. geometry.mjs compares the next field's box.
 function formPair(error) {
-  const f = [
-    field({ id: 'f1', label: 'Ім’я та прізвище', value: 'Ірина Мельник' }),
-    field({
-      id: 'f2',
-      label: 'Особистий email',
-      value: 'iryna.m@',
-      state: error ? 'error' : '',
-      err: error ? 'Перевірте адресу: бракує домену' : '',
-    }),
-    field({ id: 'f3', label: 'Телефон', value: '', ph: '+380', optional: true }),
-    field({ id: 'f4', label: 'Нотатка', ph: 'Коротко, для команди', optional: true }),
-  ].join('')
+  // R10-16: the one user-form fixture, with its submit footer; `error` leaves the personal email with the one message
+  const f = userFields({
+    focus: error ? '' : 'up',
+    err: error ? 'up' : '',
+    ids: { un: 'f1', ue: 'f2', up: 'f3', ph: 'f4', ur: 'f5', ut: 'f6' },
+  }).join('')
   return phone({
     w: 375,
     h: 812,
-    inner: `${topBar({ back: true, title: 'Новий користувач', bell: false, search: false })}<div class="content col" style="padding:16px;gap:12px">${f}</div>`,
+    inner: `${topBar({ back: true, title: 'Новий користувач', bell: false, search: false })}<div class="content col" style="padding:16px;gap:12px">${f}</div><div style="position:absolute;left:0;right:0;bottom:0;padding:8px 16px 42px;background:var(--popover);border-top:1px solid var(--border)">${btnStack(['Додати', 'Додаємо…'], 0, { style: 'width:100%;min-height:48px' })}</div>`,
   })
 }
 
