@@ -29,6 +29,8 @@ import {
   permissionBlock,
 } from './users.mjs'
 
+// R7-23: fixtures are sorted by name, so rows are found by name, not by position
+const IDX = (n) => USERS.findIndex((x) => x.name === n)
 const D = (name, w, h, body) => ({ name, w, h, dpr: 1, html: page(body, { width: w }) })
 const T = (name, w, h, body) => ({ name, w, h, dpr: 1, html: page(body, { width: w }) })
 const kbd = (k, onPrimary = false) =>
@@ -178,7 +180,7 @@ function userTable(
   const th = cols
     .map(
       ([c]) =>
-        `<th scope="col" style="text-align:left"${SORTABLE.includes(c) ? ` aria-sort="${c === sortCol ? 'ascending' : 'none'}"` : ''}>${c ? `<span style="display:inline-flex;align-items:center;gap:4px">${c}${c === sortCol ? icon('arrow-up', { size: 12 }) : ''}</span>` : '<span style="position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)">Дії</span>'}</th>`,
+        `<th scope="col" style="text-align:left"${SORTABLE.includes(c) ? ` aria-sort="${c === sortCol ? 'ascending' : 'none'}"` : ''}>${c ? (SORTABLE.includes(c) ? `<button type="button" style="appearance:none;border:0;background:none;font:inherit;color:inherit;padding:0 4px;margin:0 -4px;display:inline-flex;align-items:center;gap:4px;height:${touch ? 44 : 28}px">${c}${c === sortCol ? icon('arrow-up', { size: 12 }) : ''}</button>` : `<span style="display:inline-flex;align-items:center;gap:4px">${c}</span>`) : '<span style="position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)">Дії</span>'}</th>`,
     )
     .join('')
   // Loading: skeleton rows in the final cell shapes, one per column.
@@ -199,7 +201,7 @@ function userTable(
     .map((x, i) => {
       const dim = x.archived ? 'color:var(--muted-fg)' : ''
       const name = stacked
-        ? `<td${tdH}><a href="#" class="row" style="gap:10px;min-width:0;min-height:44px;color:inherit;text-decoration:none">${av(x)}<span class="col" style="gap:1px;min-width:0"><span class="row" style="gap:6px;min-width:0"><span class="trunc" style="font-weight:500;${dim}">${x.name}</span>${x.self ? youPill : ''}</span><span class="muted trunc" style="font-size:13px" title="${x.email}">${x.email}</span></span></a></td>`
+        ? `<td${tdH}><a href="#" class="row" style="gap:10px;min-width:0;min-height:${touch ? 44 : 24}px;color:inherit;text-decoration:none">${av(x)}<span class="col" style="gap:1px;min-width:0"><span class="row" style="gap:6px;min-width:0"><span class="trunc" style="font-weight:500;${dim}">${x.name}</span>${x.self ? youPill : ''}</span></span></a><a href="mailto:${x.email}" class="muted trunc" style="display:block;font-size:13px;color:var(--muted-fg);text-decoration:none;margin-left:38px;min-height:${touch ? 44 : 0}px;line-height:${touch ? 44 : 18}px" title="${x.email}">${x.email}</a></td>`
         : `<td><span class="row" style="gap:10px;min-width:0">${av(x)}<a href="#" class="trunc" style="font-weight:500;color:inherit;text-decoration:none;${dim}">${x.name}</a>${x.self ? youPill : ''}</span></td>`
       const by = {
         Користувач: name,
@@ -243,7 +245,7 @@ function toolbar(
       `<span role="radio" aria-checked="${i === seg}" style="height:${touch ? 44 : hgt - 6}px;min-width:${touch ? 44 : 0}px;padding:0 12px;border-radius:7px;display:grid;place-items:center;font-size:13px;font-weight:600;${i === seg ? 'background:var(--fg);color:var(--bg)' : 'color:var(--muted-fg)'}">${t}</span>`,
   ).join('')}</div>`
   const roleChip = role
-    ? `<span class="row" role="button" aria-haspopup="listbox" style="gap:6px;height:${hgt}px;padding:0 10px;border-radius:8px;background:var(--yellow-subtle);color:var(--primary);border:1px solid oklch(0.32 0.06 85);font-size:13px;font-weight:500">Роль: ${role}<span role="button" aria-label="Скинути роль" style="display:grid;place-items:center;width:${touch ? 44 : 24}px;height:${touch ? 44 : 24}px;margin:0 ${touch ? -12 : -6}px 0 ${touch ? -4 : 0}px">${icon('x', { size: touch ? 16 : 13 })}</span></span>`
+    ? `<span class="row" style="gap:0;height:${hgt}px;border-radius:8px;background:var(--yellow-subtle);color:var(--primary);border:1px solid oklch(0.32 0.06 85);font-size:13px;font-weight:500"><button type="button" aria-haspopup="listbox" style="appearance:none;border:0;background:none;font:inherit;color:inherit;height:${hgt}px;padding:0 4px 0 10px">Роль: ${role}</button><button type="button" aria-label="Скинути роль" style="appearance:none;border:0;background:none;color:inherit;display:grid;place-items:center;width:${touch ? 44 : 24}px;height:${touch ? 44 : 24}px">${icon('x', { size: touch ? 16 : 13 })}</button></span>`
     : `<span class="row" role="button" aria-haspopup="listbox" style="gap:6px;height:${hgt}px;padding:0 10px;border-radius:8px;border:1px dashed var(--input-border);font-size:13px;color:var(--muted-fg)">${icon('plus', { size: 13 })}Роль</span>`
   // P10: «Додано» is not a column here, so its sort lives in a menu beside the filters (same options as the phone sort sheet)
   const sortBtn = sort
@@ -371,7 +373,7 @@ const emailDialog = () =>
 /** N5: the undo toast (placement: R4-09). */
 /** R4-09: foundation placement — bottom-right, 24 px from the edges, 420 px wide (tablet and desktop). */
 const undoToast = ({ touch = false } = {}) =>
-  `<div class="toast" role="status" style="left:auto;right:24px;width:420px;bottom:24px"><span class="grow">${F.PLAIN_NAME}: архівовано</span><span role="button" style="height:${touch ? 44 : 36}px;padding:0 12px;display:flex;align-items:center;font-weight:600;color:var(--primary)">Відновити</span></div>`
+  `<div class="toast" role="status" style="left:auto;right:24px;width:420px;bottom:24px;overflow:hidden"><span class="grow">Архівовано: ${F.PLAIN_NAME}</span><span role="button" style="height:${touch ? 44 : 36}px;padding:0 12px;display:flex;align-items:center;font-weight:600;color:var(--primary)">Відновити</span><i aria-hidden="true" style="position:absolute;left:0;bottom:0;height:2px;width:62%;background:var(--primary)"></i></div>`
 
 /** A banner inside the desktop card column: no side margin; ≥ 640 anatomy (actions right), 36 px buttons. */
 const deskBanner = (html) =>
@@ -406,7 +408,7 @@ const tabList = (
 ) =>
   `<section aria-label="Користувачі" class="col" style="${w >= 900 ? 'width:360px;flex:none;border-right:1px solid var(--border)' : 'flex:1;min-width:0'}">
   <div class="row" style="height:56px;padding:0 8px 0 16px"><div class="grow t-title">Користувачі</div><span class="iconbtn" aria-label="Сповіщення, 2 нові">${icon('bell', { size: 22 })}<i class="dot"></i></span></div>
-  <div style="flex:1;min-height:0;overflow:hidden">${banner}${searchField('Ім’я, email, Telegram…')}${filterRow(seg, role)}${
+  <div style="flex:1;min-height:0;overflow:hidden">${banner}${searchField('Ім’я, email, Telegram…')}${w >= 900 ? filterRow(seg, role).replace('overflow-x:auto', 'flex-wrap:wrap;overflow:visible').replace(/-webkit-mask-image:[^;]+;mask-image:[^;"]+/, '') : filterRow(seg, role)}${
     body ||
     `${sortHead(count)}<div class="group" style="margin:0 12px">${rows
       .map((x, i) =>
@@ -476,6 +478,7 @@ const touchFoot = (o) => F.actions(o)
 const KBD_1024 = 300
 
 export function wideFrames() {
+  const OLEH_I = IDX('Олег Ткач') // resolved at call time: users.mjs and this module import each other
   const CREATE = 'Створити користувача'
   const EDIT = 'Редагувати'
   const READY = 'Позначити готовим до підписання'
@@ -582,7 +585,6 @@ export function wideFrames() {
           // the 360 list pane is under 640 wide, so the banner keeps the phone anatomy (actions under the text)
           banner: unknownBanner(),
           rows: USERS.slice(0, 8),
-          count: '8 користувачів',
         }),
         detail: detailPane(USERS[0]),
       }),
@@ -881,7 +883,7 @@ export function wideFrames() {
           'class="btn sm primary" aria-disabled="true" style="opacity:0.5;',
         ),
       },
-      { selected: 6 },
+      { selected: OLEH_I },
     ),
     deskPanelFrame(
       'email-change-1440',
@@ -890,7 +892,7 @@ export function wideFrames() {
         body: F.editBody({ loading: false, email: 'oleh.tkach@example.org' }),
         foot: dFoot({ primary: 'Зберегти' }),
       },
-      { selected: 6, over: emailDialog() },
+      { selected: OLEH_I, over: emailDialog() },
     ),
     // R6-03: the return path at 1440 — the edit panel reopened with the kept input after «unchanged»
     deskPanelFrame(
@@ -900,7 +902,7 @@ export function wideFrames() {
         body: F.editBody({ state: 'reopened' }),
         foot: dFoot({ primary: 'Зберегти' }),
       },
-      { selected: 6 },
+      { selected: OLEH_I },
     ),
     // R6-03: mark-ready unknown at 1440 — fields read-only, the primary checks the contract status
     deskPanelFrame('create-4-ready-unknown-1440', {
@@ -908,14 +910,26 @@ export function wideFrames() {
       body: F.ro(F.stepContract({ alert: F.readyUnknownAlert })),
       foot: dFoot({ primary: 'Перевірити', cancel: 'Закрити', hint: false }),
     }),
+    // R7-27: the loaded edit panel at 1440 (edit-1440 is the loading state)
+    deskPanelFrame(
+      'edit-loaded-1440',
+      { title: EDIT, body: F.editBody({ loading: false }), foot: dFoot({ primary: 'Зберегти' }) },
+      { selected: OLEH_I },
+    ),
+    // R7-02: the check conflict at 1440 — current values in the fields, the person's own value under each changed field
+    deskPanelFrame(
+      'edit-check-conflict-1440',
+      { title: EDIT, body: F.editBody({ state: 'conflict' }), foot: dFoot({ primary: 'Зберегти' }) },
+      { selected: OLEH_I },
+    ),
     // ---------- desktop archive ----------
-    desk('archive-confirm-1440', { selected: 6, overlay: archiveDialog() }),
+    desk('archive-confirm-1440', { selected: OLEH_I, overlay: archiveDialog() }),
     // P6: the impact count failed — one retry in the block, no typed-name field until it loads
     desk('archive-impact-failed-1440', {
-      selected: 6,
+      selected: OLEH_I,
       overlay: archiveDialog({ impact: 'failed' }),
     }),
-    desk('archive-armed-1440', { selected: 6, overlay: archiveDialog({ armed: true }) }),
+    desk('archive-armed-1440', { selected: OLEH_I, overlay: archiveDialog({ armed: true }) }),
     // P7 + R3-20: an HR user (list index 3) with nothing attached; the selected-row cue is on the row being archived
     desk('archive-plain-confirm-1440', {
       selected: 3,
@@ -927,7 +941,7 @@ export function wideFrames() {
       overlay: undoToast(),
     }),
     desk('archive-unknown-1440', {
-      selected: 6,
+      selected: OLEH_I,
       overlay: archiveDialog({ unknown: true }),
     }),
     // ---------- permission ----------
@@ -955,8 +969,8 @@ export function wideFrames() {
         w: 960,
         h: 720,
         active: '/users',
-        list: tabList(960, { selected: 5 }),
-        detail: detailPane(USERS[5]),
+        list: tabList(960, { selected: IDX('Олена Коваль') }),
+        detail: detailPane(USERS[IDX('Олена Коваль')]),
       }),
     ),
     // R6-11: the selected user fell out of the filter — marked, with «Зняти вибір»
@@ -1017,7 +1031,9 @@ export function wideFrames() {
       768,
       usersDesk(1024, 768, {
         seg: 2,
-        rows: [...USERS.slice(0, 6), ...ARCHIVED],
+        rows: [...USERS.slice(0, 6), ...ARCHIVED].sort((a, b) =>
+          new Intl.Collator('uk').compare(a.name, b.name),
+        ),
         count: '41 користувач',
       }),
     ),
