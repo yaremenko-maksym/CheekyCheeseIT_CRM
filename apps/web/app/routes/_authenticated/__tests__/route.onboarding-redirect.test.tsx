@@ -94,6 +94,7 @@ function MyProject() {
 // registered ones: build and drive it through these loose shapes (as route.preload.test.ts does).
 interface CrmTestRouter {
   navigate(to: { to: string }): Promise<void>
+  subscribe(event: 'onBeforeNavigate', fn: (e: { toLocation: ParsedLocation }) => void): () => void
   latestLocation: ParsedLocation
   state: { location: { pathname: string } }
 }
@@ -267,6 +268,8 @@ describe('_authenticated: the onboarding gate wins over the role-home redirect (
   const visitedProfile = vi.fn()
   function Profile() {
     visitedProfile()
+    // the role home asks for the profile, an endpoint the API refuses a not-onboarded MANAGER
+    useQuery({ queryKey: ['profile', 'me'], queryFn: () => apiGet('/profile/me') })
     return <div>my profile</div>
   }
   function TeamPage() {
@@ -304,8 +307,10 @@ describe('_authenticated: the onboarding gate wins over the role-home redirect (
       history: createMemoryHistory({ initialEntries: [path] }),
       context: navigationContext(() => crm),
     })
+    const navigatedTo: string[] = []
+    crm.subscribe('onBeforeNavigate', (e) => navigatedTo.push(e.toLocation.pathname))
     render(<RouterProvider router={crm as never} />)
-    return { crm, errors }
+    return { crm, errors, navigatedTo }
   }
 
   beforeEach(() => {
@@ -352,5 +357,33 @@ describe('_authenticated: the onboarding gate wins over the role-home redirect (
     expect(await screen.findByText('my profile', {}, { timeout: 6000 })).toBeInTheDocument()
     expect(crm.state.location.pathname).toBe('/profile')
     expect(apiGet).not.toHaveBeenCalledWith('/teams')
+  })
+
+  // Round 6 LOW: TanStack Query keeps the last data when a refetch fails. A cached "onboarding
+  // required" status plus a failed refetch must still hold the guard, so /onboarding wins.
+  it('a MANAGER whose cached status requires onboarding and whose refetch fails is not sent to /profile', async () => {
+    apiGet.mockImplementation((url: string) =>
+      url === '/onboarding/status'
+        ? Promise.reject(new Error('status down'))
+        : answer(url === '/auth/me' ? me : null),
+    )
+    queryClient.setQueryData(['auth', 'me'], manager) // a restored session: the guard sees the user at once
+    queryClient.setQueryData(['onboarding-status'], notOnboarded)
+    await queryClient.prefetchQuery({
+      queryKey: ['onboarding-status'],
+      queryFn: () => Promise.reject(new Error('status down')),
+      retry: false,
+      staleTime: 0, // the cached status is fresh: force the refetch that fails
+    })
+    expect(queryClient.getQueryState(['onboarding-status'])).toMatchObject({
+      status: 'error',
+      data: notOnboarded,
+    })
+    const at = managerAt('/team')
+    await expectOnboarding(at)
+    // the guard never aimed at the role home, so /profile never mounted and never asked for data
+    expect(at.navigatedTo).not.toContain('/profile')
+    expect(visitedProfile).not.toHaveBeenCalled()
+    expect(apiGet).not.toHaveBeenCalledWith('/profile/me')
   })
 })

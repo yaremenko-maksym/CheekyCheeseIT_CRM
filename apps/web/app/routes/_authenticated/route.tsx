@@ -106,15 +106,26 @@ function CrmLayout() {
   // Manual QA round 4 QA-L-1: the onboarding gate wins. The guard waits for the onboarding status and
   // leaves a not-onboarded user to the onboarding redirect above, so he never mounts his role home
   // first (its queries would be refused, 403). A failed status still sends him to his role home.
+  // Round 6: a failed refetch keeps the last data, so a known "onboarding required" still waits.
+  const onboardingRequired = !!onboardingStatus?.requiresContract || !!onboardingStatus?.requiresTos
   useEffect(() => {
     if (isLoading || !user) return
     const path = location.pathname
     if (path.startsWith('/onboarding')) return
+    if (onboardingRequired) return
     if (!onboardingComplete && !onboardingError) return
     if (!isRouteAllowed(path, user.role)) {
       void navigate({ to: resolveRoleHome(user.role), replace: true })
     }
-  }, [user, isLoading, location.pathname, navigate, onboardingComplete, onboardingError])
+  }, [
+    user,
+    isLoading,
+    location.pathname,
+    navigate,
+    onboardingComplete,
+    onboardingError,
+    onboardingRequired,
+  ])
 
   // Backlog 433: an account switch found on a route change purges at once but refetches only here,
   // after the commit that unmounted the page being left, so its queries never ask as the new user.
