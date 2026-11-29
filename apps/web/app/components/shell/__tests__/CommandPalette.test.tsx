@@ -44,6 +44,13 @@ function pressMod(target: Element, key: string) {
   fireEvent.keyDown(target, { key, metaKey: true })
 }
 
+/** Waits for the route to render (the palette mounts with it), then presses Cmd+K. */
+async function openPalette() {
+  await screen.findByRole('textbox', { name: 'Нотатка' })
+  pressMod(document.body, 'k')
+  return screen.findByRole('dialog', { name: 'Палітра команд' })
+}
+
 beforeAll(async () => {
   await loadCatalog('uk')
 })
@@ -84,19 +91,16 @@ describe('CommandPalette', () => {
     }
   }
 
-  it('JUNIOR never sees /users; a teamless SENIOR never sees /projects', async () => {
+  it('JUNIOR never sees /users', async () => {
     renderPalette({ ...testUser, role: 'JUNIOR' })
-    pressMod(document.body, 'k')
-    const dialog = await screen.findByRole('dialog', { name: 'Палітра команд' })
+    const dialog = await openPalette()
     expect(within(dialog).queryByRole('option', { name: /Користувачі/ })).toBeNull()
   })
 
   it('lists the page actions a screen registered under «Дії» and runs one on Enter', async () => {
     const onCreate = vi.fn()
     renderPalette(testUser, () => <PageWithAction onCreate={onCreate} />)
-    await screen.findByRole('textbox', { name: 'Нотатка' })
-    pressMod(document.body, 'k')
-    const dialog = await screen.findByRole('dialog', { name: 'Палітра команд' })
+    const dialog = await openPalette()
     const actions = within(dialog).getByRole('group', { name: 'Дії' })
     fireEvent.click(within(actions).getByRole('option', { name: /Нова транзакція/ }))
     expect(onCreate).toHaveBeenCalledTimes(1)
@@ -105,13 +109,14 @@ describe('CommandPalette', () => {
 
   it('filters to matching rows and shows the way out when nothing matches', async () => {
     renderPalette(testUser)
-    pressMod(document.body, 'k')
-    const dialog = await screen.findByRole('dialog', { name: 'Палітра команд' })
+    const dialog = await openPalette()
     const query = within(dialog).getByRole('combobox')
     fireEvent.change(query, { target: { value: 'фін' } })
-    expect(within(dialog).getAllByRole('option').map((o) => o.getAttribute('data-label'))).toEqual([
-      'Фінанси',
-    ])
+    expect(
+      within(dialog)
+        .getAllByRole('option')
+        .map((o) => o.getAttribute('data-label')),
+    ).toEqual(['Фінанси'])
     fireEvent.change(query, { target: { value: 'квартальний звіт' } })
     expect(within(dialog).queryAllByRole('option')).toEqual([])
     expect(
@@ -124,8 +129,7 @@ describe('CommandPalette', () => {
 
   it('selecting a destination navigates there', async () => {
     const { router } = renderPalette(testUser)
-    pressMod(document.body, 'k')
-    const dialog = await screen.findByRole('dialog', { name: 'Палітра команд' })
+    const dialog = await openPalette()
     fireEvent.click(within(dialog).getByRole('option', { name: /Статистика/ }))
     await vi.waitFor(() => expect(router.state.location.pathname).toBe('/stats'))
   })
@@ -174,7 +178,9 @@ describe('ShortcutsSheet', () => {
     fireEvent.keyDown(document.body, { key: '?', shiftKey: true })
     expect(screen.queryByRole('dialog', { name: 'Клавіатурні скорочення' })).toBeNull()
     pressMod(document.body, '/')
-    expect(await screen.findByRole('dialog', { name: 'Клавіатурні скорочення' })).toBeInTheDocument()
+    expect(
+      await screen.findByRole('dialog', { name: 'Клавіатурні скорочення' }),
+    ).toBeInTheDocument()
   })
 
   it('lists only the chords to destinations the role may open (teamless SENIOR)', async () => {
@@ -192,11 +198,12 @@ describe('ShortcutsSheet', () => {
 
   it('the palette footer opens the sheet', async () => {
     renderPalette(testUser)
-    pressMod(document.body, 'k')
-    const dialog = await screen.findByRole('dialog', { name: 'Палітра команд' })
+    const dialog = await openPalette()
     act(() => {
       fireEvent.click(within(dialog).getByRole('button', { name: /усі скорочення/ }))
     })
-    expect(await screen.findByRole('dialog', { name: 'Клавіатурні скорочення' })).toBeInTheDocument()
+    expect(
+      await screen.findByRole('dialog', { name: 'Клавіатурні скорочення' }),
+    ).toBeInTheDocument()
   })
 })
