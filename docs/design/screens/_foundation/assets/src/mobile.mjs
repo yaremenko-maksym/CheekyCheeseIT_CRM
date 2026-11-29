@@ -190,61 +190,70 @@ export function dayTotal(rows) {
 // the accessible name), the meta wraps to at most 2 lines, status first, then time, clip, type, project.
 // Amount, percentage and time never truncate.
 
-// OD-1 / OD-3 row anatomy (primitives-v2 §12.0, the one rule), replacing the dotted meta line of R5-28:
-//   [lead 36] 12 [ title (2 lines max) ........................ ] 12 [ amount ]   line 1
-//                [ type 72 ] 8 [ project (truncates) ] 8 [ status chip ] 12 [ clip time ]  line 2
-// The amount and the time share the row's right edge (one trailing line on every row); each line keeps its own
-// trailing width, so a long amount never narrows the project on line 2. The type is a label in a fixed 72 px
-// slot (the longest uk / en type fits), so the project starts on one x on every row. The status (Очікує, збіг,
-// нова, схожа …) is its own chip slot before the time, never after a name that can wrap. The project is the
-// secondary text and the only part that truncates. No glyph separates the parts.
-// The fixture keeps «Тип · Проєкт» in `x.s`; the parts are split here, once.
+// OD-1 / OD-3 / OD-7 row anatomy (primitives-v2 §12.0, the one rule; r10 after council r9 R9-01 / R9-02):
+// ONE grid template for every row of every list of a class, so every track has the same x AND width in every row
+// and every section (no content-sized column):
+//   [lead 36] 12 [main minmax(0,1fr)] 12 [trail var(--amt)] [act var(--act)]
+//   line 1: title (wraps, OD-7)  | amount (right, tabular; the track fits «−12 400,00 UAH», 128 px at 16 px)
+//   line 2: type label           | [status chip slot] [clip slot 14] [time] (right-aligned, in the fixed track)
+//   line 3: project (phone only, the full width of main + trail, so typical values never wrap; OD-7 re-balance)
+//   ≥ 600 px of viewport (tablet pane, desktop boards): the project returns to line 2 at x = type + 80.
+// Status and receipt slots live in the fixed trailing track, so a chip never moves the project; the clip slot is
+// reserved on every row. A value wider than the track (≥ 1 000 000) moves only its currency code to a second line
+// inside the track; it is never cut. --amt: 128 (≥ 360), 120 at 15 px (< 360); --act: 44 when the list has row menus.
+// The skeleton is this same function (skeleton: true): the same cells, placeholder bars at the same line heights.
 export const TYPE_SLOT = 72
-export function txnRow(x, { compact = false, menu = false } = {}) {
-  const [type, ...rest] = x.s.split(' · ')
-  const secondary = rest.join(' · ')
+export const TXN_CSS = `.txn{display:grid;grid-template-columns:36px minmax(0,1fr) var(--amt,128px) var(--act,0px);column-gap:12px;row-gap:2px;align-items:start;min-height:64px;padding:8px 16px}
+.narrow .txn{--amt:120px;padding:8px 12px;column-gap:12px}
+.narrow .txn .amount{font-size:15px}
+.txn > .lead{grid-row:1 / span 3;margin-top:2px}
+.txn .typ{grid-column:2;grid-row:2;white-space:nowrap}
+.txn .proj{grid-column:2 / 4;grid-row:3}
+.txn .t2{grid-column:3;grid-row:2;display:flex;justify-content:flex-end;align-items:center;gap:6px;white-space:nowrap}
+.txn .act{grid-column:4;grid-row:1 / span 3;align-self:center;margin-right:-8px}
+.skb{display:inline-block;vertical-align:middle;border-radius:6px}
+@media (min-width:600px){.txn .proj{grid-column:2;grid-row:2;margin-left:${TYPE_SLOT + 8}px}}`
+export function txnRow(x, { compact = false, menu = false, skeleton = false, i = 0 } = {}) {
+  const sk = (w, h) => `<span class="sk skb" style="width:${w}px;height:${h}px"></span>`
+  const [type, ...rest] = skeleton ? ['', ''] : x.s.split(' · ')
+  const secondary = rest.join(', ')
   const chip = (txt, tone) =>
-    `<span class="pill ${tone}" style="flex:none;height:20px;padding:0 6px;font-size:11px;border-radius:6px">${txt}</span>`
-  const status = x.pending
-    ? chip('Очікує', 'warn')
-    : x.match
-      ? chip('збіг', 'y')
-      : x.isNew
-        ? chip('нова', '')
-        : x.tag
-          ? chip(x.tag, x.warn ? 'warn' : '')
-          : ''
-  const clip = x.att
-    ? `<span class="muted" aria-label="Є чек" style="display:inline-flex">${icon('paperclip', { size: 13 })}</span>`
-    : ''
-  const hl = x.match
-    ? ';background:oklch(0.84 0.183 85.3 / 0.1);box-shadow:inset 3px 0 0 var(--primary)'
-    : ''
-  return `<div class="lrow two" data-row style="--inset:64px${hl}"><div class="lead" data-track="lead" style="align-self:flex-start;margin-top:2px">${icon(x.ic, { size: 18 })}</div>
-  <div class="grow col" style="gap:2px;min-width:0">
-  <div class="row" style="gap:12px;align-items:baseline"><div class="t-body clamp2 grow" data-track="title" style="font-weight:500">${x.t}</div><span class="amount ${x.neg ? '' : 'pos'}" data-track="amount" data-edge="end" style="flex:none;white-space:nowrap">${x.a}</span></div>
-  <div class="t-foot row" style="gap:8px;align-items:center;min-height:20px"><span class="muted" data-track="type" style="flex:none;width:${TYPE_SLOT}px;font-weight:600;white-space:nowrap">${type}</span>${secondary ? `<span class="muted trunc grow" data-track="project">${secondary}</span>` : '<span class="grow"></span>'}${status}<span class="muted row" style="flex:none;gap:6px;margin-left:4px;white-space:nowrap">${clip}<span class="num" data-track="time" data-edge="end">${x.time}</span></span></div></div>${menu ? `<button type="button" class="iconbtn" aria-haspopup="menu" aria-label="Дії: ${x.t}" style="margin-right:-8px;flex:none">${icon('ellipsis', { size: 22 })}</button>` : ''}</div>`
+    `<span class="pill ${tone}" data-slot="status" style="flex:none;height:20px;padding:0 6px;font-size:11px;border-radius:6px">${txt}</span>`
+  const status = skeleton
+    ? ''
+    : x.pending
+      ? chip('Очікує', 'warn')
+      : x.match
+        ? chip('збіг', 'y')
+        : x.isNew
+          ? chip('нова', '')
+          : x.tag
+            ? chip(x.tag, x.warn ? 'warn' : '')
+            : ''
+  const clip = `<span class="muted" data-slot="clip" ${!skeleton && x.att ? 'aria-label="Є чек"' : 'aria-hidden="true"'} style="display:inline-flex;width:14px;justify-content:center">${!skeleton && x.att ? icon('paperclip', { size: 13 }) : ''}</span>`
+  const hl =
+    !skeleton && x.match
+      ? ';background:oklch(0.84 0.183 85.3 / 0.1);box-shadow:inset 3px 0 0 var(--primary)'
+      : ''
+  const amt = (a) => {
+    const k = a.lastIndexOf(' ')
+    return `<span style="white-space:nowrap">${a.slice(0, k)}</span> <span style="white-space:nowrap">${a.slice(k + 1)}</span>`
+  }
+  return `<div class="lrow two txn" data-row style="--inset:64px${menu ? ';--act:44px;padding-right:8px' : ''}${hl}"><div class="lead${skeleton ? ' sk' : ''}" data-track="lead">${skeleton ? '' : icon(x.ic, { size: 18 })}</div>
+  <div class="t-body clamp2" data-track="title" style="font-weight:500;grid-column:2;grid-row:1">${skeleton ? sk([110, 90, 120][i % 3], 14) : x.t}</div><span class="amount ${!skeleton && !x.neg ? 'pos' : ''}" data-track="amount" data-edge="end" style="grid-column:3;grid-row:1;text-align:right;line-height:22px">${skeleton ? sk(96, 14) : amt(x.a)}</span>
+  <span class="t-foot muted typ" data-track="type" style="font-weight:600">${skeleton ? sk(TYPE_SLOT - 16, 10) : type}</span><span class="t-foot muted t2" data-track="trail2" data-edge="end">${status}${clip}<span class="num" data-track="time" data-edge="end">${skeleton ? sk(40, 10) : x.time}</span></span>
+  <span class="t-foot muted trunc proj" data-track="project">${skeleton ? sk(120, 10) : secondary}</span>${menu ? (skeleton ? '<span class="act" aria-hidden="true" style="width:44px;height:44px"></span>' : `<button type="button" class="iconbtn act" aria-haspopup="menu" aria-label="Дії: ${x.t}">${icon('ellipsis', { size: 22 })}</button>`) : ''}</div>`
 }
 
-/**
- * OD-4: the loading row IS the row: the same anatomy, the same tracks and min-height, placeholder bars in the text
- * slots (the type bar fills the 72 px type slot, the amount and the time bars sit on the trailing edge).
- */
-export function txnRowSkeleton(i = 0) {
-  const bar = (w, h = 12, track = '', extra = '') =>
-    `<span class="sk" ${track ? `data-track="${track}"` : ''} ${track === 'amount' || track === 'time' ? 'data-edge="end"' : ''} style="display:block;flex:none;width:${w}px;height:${h}px;${extra}"></span>`
-  return `<div class="lrow two" data-row style="--inset:64px"><div class="lead sk" data-track="lead" style="align-self:flex-start;margin-top:2px"></div>
-  <div class="grow col" style="gap:2px;min-width:0">
-  <div class="row" style="gap:12px;align-items:center;min-height:22px"><span class="grow" data-track="title" style="display:block"><span class="sk" style="display:block;height:14px;max-width:100%;width:${[150, 120, 170][i % 3]}px"></span></span>${bar(96, 14, 'amount', '')}</div>
-  <div class="row" style="gap:8px;align-items:center;min-height:20px">${bar(TYPE_SLOT - 16, 10, 'type', `margin-right:16px`)}<span class="grow" data-track="project" style="display:block"><span class="sk" style="display:block;height:10px;width:96px"></span></span>${bar(40, 10, 'time', 'margin-left:4px')}</div></div></div>`
-}
+/** OD-4: the loading row IS the row (txnRow with skeleton: true), kept as a name for its callers. */
+export const txnRowSkeleton = (i = 0) => txnRow(null, { skeleton: true, i })
 
 export function txnList(rows = TXNS, { stickyFirst = true } = {}) {
   const days = [...new Set(rows.map((r) => r.day))]
   return days
     .map(
       (d, i) =>
-        `<div class="sechead"><span class="t-over">${d}</span></div><div class="group">${rows
+        `<div class="sechead"><span class="t-over">${d}</span></div><div class="group" data-grid>${rows
           .filter((r) => r.day === d)
           .map((r) => txnRow(r))
           .join('')}</div>`,

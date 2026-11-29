@@ -63,34 +63,59 @@ function measure(parts) {
     const r = el.getBoundingClientRect()
     return { x: r.left, y: r.top, w: r.width, h: r.height, r: r.right }
   }
-  const out = { tracks: [], parts: {}, rows: [], stack: [] }
+  const out = { tracks: [], parts: {}, rows: [], stack: [], covered: [] }
+  // r10 (R9-01): one template per LIST, not per card: rows are compared across every section of the same list
+  // (the nearest [data-list], else the scroll container), by x AND width for every track that is a cell of the
+  // row, and by the right edge for a trailing value ([data-edge=end]).
+  const lists = new Map()
   for (const g of document.querySelectorAll('[data-grid]')) {
+    const key =
+      g.closest('[data-list]') || g.parentElement.closest('.content, section, main, .device') || g
     const rows = g.matches('table')
-      ? [...g.querySelectorAll('tbody tr')]
+      ? [...g.querySelectorAll('tbody tr')].filter(
+          (r) => ![...r.children].some((c) => c.colSpan > 1),
+        )
       : [...g.querySelectorAll('[data-row]')]
+    if (!lists.has(key)) lists.set(key, [])
+    lists.get(key).push(...rows)
+  }
+  for (const rows of lists.values()) {
     const seen = new Map()
     rows.forEach((row, ri) => {
       const ts = row.matches('tr')
-        ? [...row.children].map((c, i) => [String(i), c, false])
+        ? [...row.children].map((c, i) => [String(i), c, false, true])
         : [...row.querySelectorAll('[data-track]')].map((t) => [
             t.dataset.track,
             t,
             t.dataset.edge === 'end',
+            t.parentElement === row,
           ])
-      for (const [k, t, end] of ts) {
+      for (const [k, t, end, cell] of ts) {
         const b = box(t)
         if (!b.w && !b.h) continue
         const v = end ? b.r : b.x
-        if (!seen.has(k)) seen.set(k, [v, ri])
-        else if (Math.abs(seen.get(k)[0] - v) > T)
+        const key = `${row.className.split(' ').includes('txn') ? 'txn' : 'row'}:${k}`
+        if (!seen.has(key)) seen.set(key, [v, b.w, ri, cell])
+        else {
+          const [v0, w0, r0] = seen.get(key)
+          if (Math.abs(v0 - v) > T)
+            out.tracks.push(`${k}: row ${ri} at ${v.toFixed(1)}, row ${r0} at ${v0.toFixed(1)}`)
+          else if (cell && Math.abs(w0 - b.w) > T)
+            out.tracks.push(
+              `${k}: row ${ri} width ${b.w.toFixed(1)}, row ${r0} width ${w0.toFixed(1)}`,
+            )
+        }
+        // trailing-edge assert: a trailing value never runs past its own box (the amount into the time track)
+        if (end && t.scrollWidth > t.clientWidth + 1 && t.clientWidth)
           out.tracks.push(
-            `${k}: row ${ri} at ${v.toFixed(1)}, row ${seen.get(k)[1]} at ${seen.get(k)[0].toFixed(1)}`,
+            `${k}: row ${ri} overflows its track (${t.scrollWidth} > ${t.clientWidth})`,
           )
       }
     })
     if (!out.rows.length)
       out.rows = rows.slice(0, 3).map((row) => ({
         h: box(row).h,
+        y: box(row).y,
         th: row.querySelector('[data-track=title]')
           ? box(row.querySelector('[data-track=title]')).h
           : 0,
@@ -101,6 +126,24 @@ function measure(parts) {
           ]),
         ),
       }))
+  }
+  // r10 (R9-09): covered actions. No button / link / role=button of the page content has its centre under a
+  // floating layer ([data-float], .fab, .toast) as the frame is drawn.
+  for (const c of document.querySelectorAll(
+    '.content button, .content a, .content [role=button]',
+  )) {
+    if (c.closest('[data-float], .fab, .toast')) continue
+    const r = c.getBoundingClientRect()
+    if (!r.width || !r.height) continue
+    const cx = r.left + r.width / 2
+    const cy = r.top + r.height / 2
+    if (cx < 0 || cy < 0 || cx > innerWidth || cy > innerHeight) continue
+    const top = document.elementFromPoint(cx, cy)
+    const f = top && top.closest('[data-float], .fab, .toast')
+    if (f && !c.contains(top))
+      out.covered.push(
+        `«${(c.getAttribute('aria-label') || c.textContent).trim().slice(0, 40)}» under ${f.className || f.tagName}`,
+      )
   }
   for (const [k, sel] of Object.entries(parts || {})) {
     const el = document.querySelector(sel)
@@ -165,6 +208,7 @@ for (const f of frames) {
   byName.set(f.name, r)
   for (const t of r.tracks) fails.push(['tracks', f.name, t])
   for (const t of r.stack) fails.push(['stack', f.name, t])
+  for (const t of r.covered) fails.push(['covered', f.name, t])
 }
 await browser.close()
 let nGroups = 0
@@ -198,6 +242,11 @@ for (const g of GROUPS) {
       // one-line row, so the height is compared only where the loaded title is one line.
       if (L.th <= 30 && Math.abs(row.h - L.h) > 0.5)
         fails.push(['pair', g.skeleton, `row ${i} height ${row.h} vs loaded ${L.h}`])
+      // r10 (R9-05): the skeleton row starts at the loaded row's y; a loaded row may be taller only by its own
+      // wrapped title (OD-7, the one moment a row may change height), so y is compared for row 0 and the
+      // height wherever the loaded title is one line.
+      if (i === 0 && Math.abs(row.y - L.y) > 0.5)
+        fails.push(['pair', g.skeleton, `row 0 y ${row.y} vs loaded ${L.y}`])
       for (const [k, v] of Object.entries(row.t))
         if (k in L.t && Math.abs(v - L.t[k]) > 0.5)
           fails.push([
@@ -211,6 +260,6 @@ for (const [k, f, t] of fails) console.log(`${k.padEnd(6)} ${f}  ${t}`)
 const c = (k) => fails.filter((x) => x[0] === k).length
 console.log(
   `geometry ${set}: ${frames.length} frames, ${nGrids} with a track grid, ${nGroups} state groups, self-test ok\n` +
-    `  tracks ${c('tracks')}, states ${c('states')}, pair ${c('pair')}, stack ${c('stack')}`,
+    `  tracks ${c('tracks')}, states ${c('states')}, pair ${c('pair')}, stack ${c('stack')}, covered ${c('covered')}`,
 )
 process.exitCode = fails.length || !nGrids ? 1 : 0

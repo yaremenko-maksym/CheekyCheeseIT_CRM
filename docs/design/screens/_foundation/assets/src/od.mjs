@@ -30,7 +30,7 @@ const message = (ic, title, body, action = '') =>
 const STATES = {
   loaded: () => grid(txnList(TXNS.slice(0, 5))),
   loading: () =>
-    `<div role="status" aria-label="Завантаження транзакцій"><div class="sechead"><span class="sk" style="display:block;width:72px;height:12px"></span></div><div class="group" data-grid aria-hidden="true">${[0, 1, 2, 3, 4].map(txnRowSkeleton).join('')}</div></div>`,
+    `<div role="status" aria-label="Завантаження транзакцій"><div class="sechead"><span class="t-over"><span class="sk skb" style="width:72px;height:12px"></span></span></div><div class="group" data-grid aria-hidden="true">${[0, 1, 2, 3, 4].map(txnRowSkeleton).join('')}</div></div>`,
   empty: () =>
     message('receipt', 'Транзакцій поки немає', 'Додайте першу кнопкою «Нова транзакція» внизу.'),
   error: () =>

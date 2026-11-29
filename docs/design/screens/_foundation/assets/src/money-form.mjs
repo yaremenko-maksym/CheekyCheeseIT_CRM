@@ -542,8 +542,8 @@ const PILL_POS = (w, { lift = 0, right = FLOAT_RIGHT } = {}) =>
   `position:absolute;left:12px;right:${right}px;bottom:${PILL_BOTTOM(w, lift)}px;z-index:44;height:${PILL_H}px;border-radius:16px;background:oklch(0.2 0.006 85);box-shadow:0 10px 30px oklch(0 0 0 / 0.5)`
 const pillBox = (w, inner, label, tone = '0.34 0.05 85', close = false, pos = {}) =>
   close
-    ? `<div class="row" style="${PILL_POS(w, pos)};border:1px solid oklch(${tone});padding:0 4px 0 0"><div role="button" aria-label="${label}" class="row grow" style="gap:10px;height:100%;padding:0 4px 0 10px;min-width:0">${inner}</div><span class="iconbtn" role="button" aria-label="Закрити" style="color:var(--muted-fg)">${icon('x', { size: 18 })}</span></div>`
-    : `<div role="button" aria-label="${label}" class="row" style="${PILL_POS(w, pos)};gap:10px;padding:0 12px 0 10px;border:1px solid oklch(${tone})">${inner}</div>`
+    ? `<div class="row" data-float style="${PILL_POS(w, pos)};border:1px solid oklch(${tone});padding:0 4px 0 0"><div role="button" aria-label="${label}" class="row grow" style="gap:10px;height:100%;padding:0 4px 0 10px;min-width:0">${inner}</div><span class="iconbtn" role="button" aria-label="Закрити" style="color:var(--muted-fg)">${icon('x', { size: 18 })}</span></div>`
+    : `<div role="button" aria-label="${label}" class="row" data-float style="${PILL_POS(w, pos)};gap:10px;padding:0 12px 0 10px;border:1px solid oklch(${tone})">${inner}</div>`
 // R4-15: the whole pill is ONE button; its trailing «Відкрити…» is the button's label, drawn in accent ink
 // (never muted meta), so the meta before it («62% ·», the time) stays muted and reads as status.
 const pillText = (a, b) => {
@@ -570,7 +570,7 @@ export const QUEUE_W = 72
 const queueBtn = (w, n, lift) => {
   const narrow = w < 360
   const bottom = PILL_BOTTOM(w, lift) + (narrow ? PILL_H + 8 : 0)
-  return `<button type="button" aria-haspopup="dialog" aria-label="Ще ${n}: усі результати збереження" class="row" style="position:absolute;right:${FLOAT_RIGHT}px;bottom:${bottom}px;z-index:44;width:${QUEUE_W}px;height:${narrow ? 44 : PILL_H}px;justify-content:center;border-radius:${narrow ? 12 : 16}px;border:1px solid oklch(0.34 0.05 85);background:oklch(0.2 0.006 85);box-shadow:0 10px 30px oklch(0 0 0 / 0.5);color:var(--fg);font:inherit;font-size:14px;font-weight:600;white-space:nowrap">Ще ${n}</button>`
+  return `<button type="button" data-float aria-haspopup="dialog" aria-label="Ще ${n}: усі результати збереження" class="row" style="position:absolute;right:${FLOAT_RIGHT}px;bottom:${bottom}px;z-index:44;width:${QUEUE_W}px;height:${narrow ? 44 : PILL_H}px;justify-content:center;border-radius:${narrow ? 12 : 16}px;border:1px solid oklch(0.34 0.05 85);background:oklch(0.2 0.006 85);box-shadow:0 10px 30px oklch(0 0 0 / 0.5);color:var(--fg);font:inherit;font-size:14px;font-weight:600;white-space:nowrap">Ще ${n}</button>`
 }
 export function moneyPill(w, kind = 'armed', { amount = AMOUNT, more = 0, lift = 0 } = {}) {
   const pos = { lift, right: more && w >= 360 ? FLOAT_RIGHT + QUEUE_W + 8 : FLOAT_RIGHT }
