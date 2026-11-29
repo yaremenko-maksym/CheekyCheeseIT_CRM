@@ -388,7 +388,7 @@ export function stepResult({ none = false, role = 'Сеньйор' } = {}) {
  * Two endings: «Зберегти чернетку» (save the text, close) and «Позначити готовим до підписання» (save, then POST /ready).
  * saving: fields read-only, both aria-disabled (N3). failed: alert, text stays in the editor.
  */
-export function stepContract({ saving = false, failed = false } = {}) {
+export function stepContract({ saving = false, failed = false, alert = '' } = {}) {
   const tok = (t) =>
     `<span style="background:var(--yellow-subtle);color:var(--primary);border-radius:4px;padding:0 3px">{{${t}}}</span>`
   const text = `<p style="margin:0 0 10px;font-weight:600">ДОГОВІР ПРО НАДАННЯ ПОСЛУГ № ${tok('number')}</p>
@@ -397,7 +397,7 @@ export function stepContract({ saving = false, failed = false } = {}) {
   <p style="margin:0">1. Предмет договору. Виконавець надає послуги з розробки програмного забезпечення…</p>`
   // R4-23: neutral icon — a green check would read as «signed» while the contract is only a draft
   const head = `<div class="row" style="gap:10px;padding:2px 0 6px"><span style="color:var(--muted-fg)">${icon('file-text', { size: 20 })}</span><div class="t-head">Контракт</div></div>`
-  return `${head}${failed ? contractFailAlert : ''}<div class="field"><label for="ce">Текст контракту</label><div id="ce" role="textbox" aria-multiline="true"${saving ? ' aria-readonly="true"' : ''} style="padding:12px 14px;border-radius:12px;background:${saving ? 'var(--bg)' : 'var(--surface)'};border:1px solid var(--input-border);font-size:15px;line-height:22px;max-height:320px;overflow:hidden${saving ? ';color:var(--muted-fg)' : ''}">${text}</div><div class="hint">Поля в {{дужках}} заповняться з профілю користувача.</div></div>
+  return `${head}${failed ? contractFailAlert : alert}<div class="field"><label for="ce">Текст контракту</label><div id="ce" role="textbox" aria-multiline="true"${saving ? ' aria-readonly="true"' : ''} style="padding:12px 14px;border-radius:12px;background:${saving ? 'var(--bg)' : 'var(--surface)'};border:1px solid var(--input-border);font-size:15px;line-height:22px;max-height:320px;overflow:hidden${saving ? ';color:var(--muted-fg)' : ''}">${text}</div><div class="hint">Поля в {{дужках}} заповняться з профілю користувача.</div></div>
   <div class="t-foot muted">«Готовий до підписання» — контракт піде на підпис. Чернетку можна доробити пізніше в профілі.</div>`
 }
 
@@ -438,6 +438,22 @@ const loadingLine = () =>
 export const editFailAlert = errAlert(
   'Не вдалося зберегти зміни',
   'Дані залишилися у формі, спробуйте ще раз.',
+).replace('role="alert"', 'role="alert" tabindex="-1"')
+/** R6-03: «Відкрити» after a check found the old values — the edit form reopens with the input kept from before the close. */
+export const editReopenedAlert = errAlert(
+  'Схоже, зміни не збережено',
+  'Введене до закриття повернуто у форму. Перевірте й збережіть ще раз.',
+  85,
+).replace('role="alert"', 'role="status" tabindex="-1"')
+/** R6-03: mark ready — a definite failure (the text is saved as a draft) is drawn apart from an unknown outcome. */
+export const readyFailAlert = errAlert(
+  'Не вдалося позначити контракт готовим до підписання',
+  'Текст збережено як чернетку. Спробуйте ще раз.',
+).replace('role="alert"', 'role="alert" tabindex="-1"')
+export const readyUnknownAlert = errAlert(
+  'Невідомо, чи контракт позначено готовим до підписання',
+  'Відповідь не надійшла. «Перевірити» покаже статус контракту — повторно нічого не надішлеться.',
+  85,
 ).replace('role="alert"', 'role="alert" tabindex="-1"')
 export const editUnknownAlert = errAlert(
   'Невідомо, чи зміни збережено',
@@ -493,6 +509,7 @@ export function editBody({ self = false, loading, role = 'SENIOR', state = '', e
     state === 'loading' ? loadingLine() : '',
     state === 'failed' ? editFailAlert : '',
     state === 'unknown' ? editUnknownAlert : '',
+    state === 'reopened' ? editReopenedAlert : '',
     secTitle('Основне', true),
     F({ id: 'en', label: 'Ім’я та прізвище', value: p.name, attrs: KB.name }),
     F({ id: 'ee', label: 'Email', value: email ?? p.email, attrs: KB.email }),

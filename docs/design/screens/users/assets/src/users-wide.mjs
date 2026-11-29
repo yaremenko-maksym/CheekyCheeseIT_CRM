@@ -892,6 +892,18 @@ export function wideFrames() {
       },
       { selected: 6, over: emailDialog() },
     ),
+    // R6-03: the return path at 1440 — the edit panel reopened with the kept input after «unchanged»
+    deskPanelFrame(
+      'edit-check-reopened-1440',
+      { title: EDIT, body: F.editBody({ state: 'reopened' }), foot: dFoot({ primary: 'Зберегти' }) },
+      { selected: 6 },
+    ),
+    // R6-03: mark-ready unknown at 1440 — fields read-only, the primary checks the contract status
+    deskPanelFrame('create-4-ready-unknown-1440', {
+      lead: 'Закрити',
+      body: F.ro(F.stepContract({ alert: F.readyUnknownAlert })),
+      foot: dFoot({ primary: 'Перевірити', cancel: 'Закрити', hint: false }),
+    }),
     // ---------- desktop archive ----------
     desk('archive-confirm-1440', { selected: 6, overlay: archiveDialog() }),
     // P6: the impact count failed — one retry in the block, no typed-name field until it loads

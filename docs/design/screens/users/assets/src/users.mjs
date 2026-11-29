@@ -926,6 +926,17 @@ function mobileFrames() {
         secondaryOff: true,
       }),
     }),
+    // R6-03: mark ready — definite failure (text saved as a draft, retry) apart from the unknown outcome («Перевірити»)
+    create('create-4-ready-failed-375', {
+      leadText: 'Закрити',
+      body: F.stepContract({ alert: F.readyFailAlert }),
+      bar: F.actions({ primary: READY, secondary: DRAFT }),
+    }),
+    create('create-4-ready-unknown-375', {
+      leadText: 'Закрити',
+      body: F.ro(F.stepContract({ alert: F.readyUnknownAlert })),
+      bar: F.actions({ primary: 'Перевірити' }),
+    }),
     create('create-4-save-failed-375', {
       leadText: 'Закрити',
       body: F.stepContract({ failed: true }),
@@ -989,6 +1000,34 @@ function mobileFrames() {
       })
       return M(name, w, h, name === 'list-banners-stack-375' ? withNavDot(screen) : screen)
     }),
+    // R6-03: «Перевірити» on a closed unknown edit — three results, each with its way back to the kept input.
+    // The wizard PATCH and the contract save use the same three banners and the same reopen (§2.9).
+    M(
+      'list-check-saved-375',
+      w,
+      h,
+      usersScreen(w, h, {
+        body: `${savedItem('Зміни збережено: Олег Ткач')}${listBody({ rows: USERS.slice(0, 3) })}`,
+      }),
+    ),
+    M(
+      'list-check-unchanged-375',
+      w,
+      h,
+      usersScreen(w, h, {
+        body: `${failedBanner('Олег Ткач', 'Схоже, зміни не збережено. «Відкрити» поверне введене.')}${listBody({ rows: USERS.slice(0, 3) })}`,
+      }),
+    ),
+    M(
+      'list-check-unavailable-375',
+      w,
+      h,
+      usersScreen(w, h, {
+        body: `${writeBanner('Невідомо, чи зміни збережено: Олег Ткач', 'Перевірити', { note: CHECK_FAILED_NOTE })}${listBody({ rows: USERS.slice(0, 3) })}`,
+      }),
+    ),
+    // the return path of «unchanged»: «Відкрити» reopens the edit form with the input kept from before the close
+    M('edit-check-reopened-375', w, h, editSheet(w, h, { state: 'reopened' })),
     // R6-02: writes closed while in flight — a named pending item, then a result that stays until «Гаразд»
     M(
       'list-closed-writes-375',
