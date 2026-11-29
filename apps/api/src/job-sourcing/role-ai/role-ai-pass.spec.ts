@@ -389,16 +389,28 @@ describe('runRoleAiLoop', () => {
     )
   })
 
-  it.each(['TIMEOUT', 'RATE_LIMITED'] as const)(
-    'Jev %s defers the pass after the probe call, writing nothing',
-    async (reason) => {
-      const s = fakeStore([candidate(1), candidate(2), candidate(3)])
-      const c = fakeClient(() => ({ kind: 'unavailable', reason }))
-      await expect(run(s, c, fakeLog())).resolves.toMatchObject({ failed: 0, stoppedBy: reason })
-      expect(c.calls).toHaveLength(2)
-      expect(s.failures).toEqual([])
-    },
-  )
+  it('Jev TIMEOUT defers the pass after the probe call, writing nothing', async () => {
+    const s = fakeStore([candidate(1), candidate(2), candidate(3)])
+    const c = fakeClient(() => ({ kind: 'unavailable', reason: 'TIMEOUT' }))
+    await expect(run(s, c, fakeLog())).resolves.toMatchObject({ failed: 0, stoppedBy: 'TIMEOUT' })
+    expect(c.calls).toHaveLength(2)
+    expect(s.failures).toEqual([])
+  })
+
+  // R5: a rate limit is the provider's state, never one row's fault, so there is no probe.
+  it('Jev RATE_LIMITED defers the pass at once, with no probe and no write', async () => {
+    const s = fakeStore([candidate(1), candidate(2), candidate(3)])
+    const c = fakeClient((_i, n) =>
+      n === 1 ? { kind: 'unavailable', reason: 'RATE_LIMITED' } : ok(['DATA_ENGINEER'], 0.9),
+    )
+    await expect(run(s, c, fakeLog())).resolves.toMatchObject({
+      failed: 0,
+      classified: 0,
+      stoppedBy: 'RATE_LIMITED',
+    })
+    expect(c.calls).toHaveLength(1)
+    expect(s.failures).toEqual([])
+  })
 
   it('INVALID_OUTPUT -> FAILED with backoff, the pass continues', async () => {
     const s = fakeStore([candidate(1), candidate(2)])
@@ -706,6 +718,97 @@ describe('runRoleAiLoop — Jev only (no hosted fallback)', () => {
       expect.objectContaining({ event: 'ROLE_AI_JEV_FAILED', opportunityId: candidate(1).id }),
     ])
     expect(passLine(l)).toMatchObject({ deferred: 1 })
+  })
+
+  // R3: probes come from the tail, so two adjacent poison rows are both charged, not read as an outage.
+  it('two adjacent poison rows each get a FAILED backoff; the healthy rows are classified', async () => {
+    const rows = [1, 2, 3, 4].map((n) => candidate(n))
+    const poison = new Set([rows[0]?.title, rows[1]?.title])
+    const s = fakeStore(rows)
+    const jev = fakeClient((i) =>
+      poison.has(i.title) ? down('PROVIDER_ERROR') : ok(['DATA_ENGINEER'], 0.9),
+    )
+    const l = fakeLog()
+    await expect(run(s, jev, l)).resolves.toEqual({
+      classified: 2,
+      unclear: 0,
+      failed: 2,
+      stoppedBy: null,
+    })
+    expect(s.failures.map((f) => f.id)).toEqual([candidate(1).id, candidate(2).id])
+    expect(s.applied.map((a) => a.id)).toEqual([candidate(3).id, candidate(4).id])
+    // Each healthy row is asked once: a probe answer is kept for the row's own turn.
+    expect(jev.calls.map((x) => x.title)).toEqual([1, 4, 2, 3].map((n) => candidate(n).title))
+    expect(warns(l).filter((w) => (w as { event: string }).event === 'ROLE_AI_JEV_FAILED')).toEqual(
+      [],
+    )
+  })
+
+  it('twins of one poison input, adjacent at the head, are both charged', async () => {
+    const twin = { title: 'same', description: 'same' }
+    const rows = [candidate(1, twin), candidate(2, twin), candidate(3)]
+    const s = fakeStore(rows)
+    const jev = fakeClient((i) => (i.title === 'same' ? down('TIMEOUT') : ok(['QA_ENGINEER'], 0.9)))
+    await expect(run(s, jev, fakeLog())).resolves.toMatchObject({ classified: 1, failed: 2 })
+    expect(s.failures.map((f) => f.id)).toEqual([candidate(1).id, candidate(2).id])
+  })
+
+  it('a probe answer is still applied when Jev turns off before its row', async () => {
+    const rows = [1, 2, 3, 4, 5].map((n) => candidate(n))
+    const s = fakeStore(rows)
+    // Rows 1-3 fail per row (the trip); the tail probe for row 1 is row 5 and it answered.
+    const jev = fakeClient((i) =>
+      i.title === candidate(1).title
+        ? down('PROVIDER_ERROR')
+        : i.title === candidate(5).title
+          ? ok(['QA_ENGINEER'], 0.9)
+          : down('INVALID_OUTPUT'),
+    )
+    const l = fakeLog()
+    await expect(run(s, jev, l)).resolves.toMatchObject({
+      classified: 1,
+      failed: 3,
+      stoppedBy: 'INVALID_OUTPUT',
+    })
+    expect(s.applied.map((a) => a.id)).toEqual([candidate(5).id])
+    expect(passLine(l)).toMatchObject({ deferred: 1 })
+  })
+
+  // R5: only a 2xx reply from Jev proves the first row poison.
+  it('a probe refused locally (INVALID_INPUT) proves nothing: outage, no write', async () => {
+    const s = fakeStore([candidate(1), candidate(2)])
+    const jev = fakeClient((_i, n) => (n === 1 ? down('PROVIDER_ERROR') : down('INVALID_INPUT')))
+    await expect(run(s, jev, fakeLog())).resolves.toMatchObject({
+      failed: 0,
+      stoppedBy: 'PROVIDER_ERROR',
+    })
+    expect(s.failures).toEqual([])
+  })
+
+  it('a probe that throws proves nothing and is logged against the probe row', async () => {
+    const s = fakeStore([candidate(1), candidate(2)])
+    const jev = fakeClient((_i, n) => (n === 1 ? down('TIMEOUT') : new Error('boom')))
+    const l = fakeLog()
+    await expect(run(s, jev, l)).resolves.toMatchObject({ failed: 0, stoppedBy: 'TIMEOUT' })
+    expect(s.failures).toEqual([])
+    expect(l.lines.filter((x) => x.level === 'error').map((x) => x.line)).toEqual([
+      expect.objectContaining({ event: 'ROLE_AI_ERROR', opportunityId: candidate(2).id }),
+    ])
+  })
+
+  // R4: the poison row's failure write is that row's own: a throw there is never pinned on the probe.
+  it('a throw writing the poison row failure is attributed to the poison row', async () => {
+    const s = fakeStore([candidate(1), candidate(2), candidate(3)], {
+      failureThrows: new Error('db down'),
+    })
+    const jev = fakeClient((_i, n) => (n === 1 ? down('PROVIDER_ERROR') : ok(['QA_ENGINEER'], 0.9)))
+    const l = fakeLog()
+    await expect(run(s, jev, l)).resolves.toMatchObject({ stoppedBy: 'ERROR', failed: 0 })
+    const errorIds = l.lines
+      .filter((x) => x.level === 'error')
+      .map((x) => (x.line as { opportunityId?: string }).opportunityId)
+    // The failed write and its retry in the catch both name row 1; the probe row is never named.
+    expect(errorIds).toEqual([candidate(1).id, candidate(1).id])
   })
 
   it('a long outage burns no per-row failure counters: N passes write zero failures', async () => {
