@@ -108,3 +108,60 @@ describe('the smoke captures of the keyed sources (run 43964860057)', () => {
     }
   })
 })
+
+/** provider, fixture name, the provenance `fetchedAt` (the handed-over file's modification time). */
+const SMOKE_2026_11_29 = [
+  ['adzuna', 'search-smoke', '2026-11-29T13:50:53.000Z'],
+  ['findwork', 'jobs-smoke', '2026-11-29T14:37:37.000Z'],
+  ['web3career', 'api-v1-smoke', '2026-11-29T13:50:52.000Z'],
+] as const
+
+describe('the smoke captures of 2026-11-29 from the production server', () => {
+  it.each(SMOKE_2026_11_29)(
+    '%s/%s: exact shape, hash of the committed bytes, a 200 really received',
+    (provider, name, fetchedAt) => {
+      const p = provenance(provider, name)
+      expect(sha(read(provider, name, '.json'))).toBe(p.fileSha256)
+      expect(p.httpStatus).toBe(200)
+      expect(p.fetchedAt).toBe(fetchedAt)
+      expect(p.rawSha256).not.toBe(p.fileSha256)
+      expect(p.rawSha256).not.toBe(SHA256_OF_NOTHING)
+      expect(p.permission).toBe('KEY_REQUIRED')
+      expect(p.trimmedBy.startsWith('node trim-captures-2026-11-29.mjs ')).toBe(true)
+      expect(p.trimmedBy).toContain('never a byte cut')
+      expect(p.notes.startsWith('SENTINEL: ')).toBe(false)
+      expect(p.notes).toContain(
+        'the controlled authenticated smoke of 2026-11-29 from the production server',
+      )
+      expect(p.termsCheckedAt > p.fetchedAt).toBe(true)
+    },
+  )
+
+  it.each(SMOKE_2026_11_29)(
+    '%s/%s holds no e-mail address and no phone number',
+    (provider, name) => {
+      const text = read(provider, name, '.json').toString('utf8')
+      const emails = text.match(/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g) ?? []
+      expect(emails.filter((e) => e !== 'redacted@example.invalid')).toEqual([])
+      expect(text).not.toMatch(/\+\d{1,3}[ .-]\d{2,4}[ .-]\d{2,4}/)
+    },
+  )
+
+  it.each(SMOKE_2026_11_29)(
+    '%s/%s links no personal profile and carries no credential',
+    (provider, name) => {
+      const text = read(provider, name, '.json').toString('utf8')
+      expect(text).not.toMatch(/linkedin\.com\/in\//i)
+      expect(text).not.toMatch(/[?&](token|app_id|app_key)=/)
+    },
+  )
+
+  it('each capture replaced its hand-written example and sits alone with its provenance', () => {
+    for (const [provider, name] of SMOKE_2026_11_29) {
+      expect(readdirSync(join(ROOT, provider)).sort()).toEqual([
+        `${name}.json`,
+        `${name}.provenance.json`,
+      ])
+    }
+  })
+})

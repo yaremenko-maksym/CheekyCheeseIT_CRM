@@ -7,14 +7,16 @@ import { ADZUNA_SOURCE_STATUS, adzunaLink, createAdzunaProvider } from './adzuna
 import { SourceNotReadyError } from './quota-provider'
 
 /**
- * Adzuna through its public provider. `__fixtures__/adzuna/search-example.json` is a UNIT EXAMPLE
- * written from the documentation (see its provenance), never a capture; expected values are
- * hand-read from it and written as literals, never produced by running the mapper.
+ * Adzuna through its public provider. `__fixtures__/adzuna/search-smoke.json` is the CAPTURE of the
+ * controlled authenticated smoke of 2026-11-29 (see its provenance), trimmed to three whole results;
+ * expected values are hand-read from it and written as literals, never produced by running the
+ * mapper. The edge cases the old hand-written example held are built below.
  *
  * THE CREDENTIALS are obviously fake strings; no real credential appears here.
  */
 
-const NOW = new Date('2026-11-29T04:00:00Z')
+// The capture's fetchedAt.
+const NOW = new Date('2026-11-29T13:50:53Z')
 const APP_ID = 'fakeappid0'
 const APP_KEY = 'fake0000adzuna0000key0000fake0000'
 const READY = {
@@ -31,7 +33,7 @@ const provider = (credential: Parameters<typeof createAdzunaProvider>[0]['creden
 const cfg = (extra: Record<string, unknown> = {}, p = provider()) =>
   p.parseConfig({ configVersion: 1, ...SEEDED, ...extra })
 
-const example = (): FakeResponse => ({ bodyText: sourceFixtureText('adzuna', 'search-example') })
+const capture = (): FakeResponse => ({ bodyText: sourceFixtureText('adzuna', 'search-smoke') })
 const job = (id: number, over: Record<string, unknown> = {}) => ({
   id: String(id),
   title: 'Backend Developer',
@@ -133,30 +135,57 @@ describe('the request', () => {
   })
 })
 
-describe('mapping the unit example (hand-read from search-example.json)', () => {
+describe('mapping the smoke capture (hand-read from search-smoke.json)', () => {
+  it('keeps the two IT jobs of the three and skips the NON_IT sales title', async () => {
+    const { batch } = await run([capture()])
+    expect(batch.outcome).toBe('SUCCEEDED')
+    expect(batch.counts).toEqual({
+      raw: 2,
+      normalized: 2,
+      invalid: 0,
+      quarantined: 0,
+      discarded: 0,
+    })
+    expect(batch.observations.map((o) => o.identity.nativeId)).toEqual(['5982654388', '5982533188'])
+    expect(byId(batch, '5982540539')).toBeUndefined()
+  })
+
   it('maps every field of the first job', async () => {
-    const { batch } = await run([example()])
-    const o = byId(batch, '4390012345')
+    const { batch } = await run([capture()])
+    const o = byId(batch, '5982654388')
     expect(o?.identity).toMatchObject({
       provider: 'ADZUNA_API',
       namespace: 'adzuna',
-      nativeId: '4390012345',
+      nativeId: '5982654388',
       identityKind: 'NATIVE_ID',
     })
     // The posting URL is canonical (tracking query dropped); the application URL is sent as given.
-    expect(o?.sourcePostingUrl).toBe('https://www.adzuna.pl/land/ad/4390012345')
-    expect(o?.applicationUrl).toBe('https://www.adzuna.pl/land/ad/4390012345?se=example&v=example')
-    expect(o?.normalized.title).toBe('Senior Backend Developer (Node.js)')
-    expect(o?.normalized.companyName).toBe('Example Software Sp. z o.o.')
-    expect(o?.normalized.location).toBe('Kraków, Małopolskie')
-    expect(o?.normalized.publishedAt?.toISOString()).toBe('2026-11-20T09:15:00.000Z')
+    expect(o?.sourcePostingUrl).toBe('https://www.adzuna.co.uk/jobs/details/5982654388')
+    expect(o?.applicationUrl).toBe(
+      // The scrubbed placeholder `<ADZUNA_APP_ID>` comes back percent-encoded by URL parsing.
+      'https://www.adzuna.co.uk/jobs/details/5982654388?utm_medium=api&utm_source=%3CADZUNA_APP_ID%3E',
+    )
+    expect(o?.normalized.title).toBe('Principal Engineer')
+    expect(o?.normalized.companyName).toBe('Profile 29')
+    expect(o?.normalized.location).toBe('London, UK')
+    expect(o?.normalized.publishedAt?.toISOString()).toBe('2026-11-29T13:25:59.000Z')
     expect(o?.adapterVersion).toBe('adzuna-1')
   })
 
-  it('skips the NON_IT title before validation; a job without a company is quarantined', async () => {
-    const { batch } = await run([example()])
-    expect(byId(batch, '4390012346')).toBeUndefined()
-    expect(batch.observations.map((o) => o.identity.nativeId)).toEqual(['4390012345'])
+  it('a short page (3 of 50 asked) ends the walk although the count is 60076', async () => {
+    const { batch, f } = await run([capture()])
+    expect(f.sent).toHaveLength(1)
+    expect(batch.checkpoint?.position).toMatchObject({ kind: 'RESTART', page: 1 })
+  })
+})
+
+describe('mapping built jobs', () => {
+  it('skips a NON_IT title before validation; a job without a company is quarantined', async () => {
+    const { batch } = await run([
+      body([job(1), job(2, { title: 'Sales Manager' }), job(3, { company: null })], 3),
+    ])
+    expect(byId(batch, '2')).toBeUndefined()
+    expect(batch.observations.map((o) => o.identity.nativeId)).toEqual(['1'])
     // 3 results: the NON_IT one is not counted, the company-less one is quarantined.
     expect(batch.counts).toEqual({
       raw: 2,
@@ -435,16 +464,18 @@ describe('config is refused before any network call', () => {
 })
 
 describe('the key-gated state', () => {
-  it('is not blocked, needs its key, and the provenance says it is a unit example', () => {
+  it('is held blocked on the licence terms, needs its key, and the capture provenance agrees', () => {
     expect(ADZUNA_SOURCE_STATUS).toEqual({
-      blocked: false,
+      blocked: true,
       permission: 'KEY_REQUIRED',
       reason:
-        'runs only with the Adzuna app id and key (ADZUNA_APP_ID, ADZUNA_APP_KEY); the payload is NOT verified: the fixture is a unit example written from the documentation, no capture exists yet',
+        'the controlled authenticated smoke of 2026-11-29 from the production server verified the field names and the date format (status 200), but the terms read the same day permit a commercial organisation a 14 day trial and then require a licence agreement; held blocked until the owner decides (runs only with ADZUNA_APP_ID, ADZUNA_APP_KEY)',
     })
-    const provenance = sourceProvenance('adzuna', 'search-example') as Record<string, unknown>
+    const provenance = sourceProvenance('adzuna', 'search-smoke') as Record<string, unknown>
     expect(provenance.permission).toBe('KEY_REQUIRED')
-    expect(String(provenance.notes)).toMatch(/^SENTINEL: UNIT EXAMPLE ONLY, NOT A CAPTURE/)
+    expect(provenance.httpStatus).toBe(200)
+    expect(String(provenance.notes)).not.toMatch(/^SENTINEL:/)
+    expect(String(provenance.notes)).toContain('a licence agreement is required')
   })
 
   it('scopes the run by its search', async () => {
