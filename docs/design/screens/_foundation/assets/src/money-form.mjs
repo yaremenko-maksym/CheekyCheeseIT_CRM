@@ -394,7 +394,7 @@ export const NEW_ROWS = [
  * first, so it reads «раніше», never «схожа» and never «збіг» (primitives-v2 §5, the one definition).
  */
 export const SIMILAR_ROW = {
-  t: 'Обладнання · ноутбук',
+  t: 'Обладнання, ноутбук',
   s: 'Витрата · 11.11.2026',
   a: `−${AMOUNT} USD`,
   time: '14:29',
