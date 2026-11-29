@@ -36,7 +36,7 @@ interface Row {
   label: string
   icon: ReactNode
   run: () => void
-  keys?: Pick<Shortcut, 'key' | 'mod'>
+  keys?: Pick<Shortcut, 'key' | 'mod'> | undefined
 }
 
 /** Substring match; cmdk's default fuzzy score keeps rows that merely share letters (F0-26). */
@@ -86,7 +86,9 @@ export function CommandPalette({ user }: { user: SessionUser }) {
         label: item.label,
         group: 'navigate' as const,
         id: `nav:${item.id}`,
-        run: () => void navigate({ to: item.to }),
+        run: () => {
+          void navigate({ to: item.to })
+        },
       },
     ]
   })
@@ -127,7 +129,9 @@ export function CommandPalette({ user }: { user: SessionUser }) {
         id: `nav:${item.id}`,
         label: i18n._(item.label),
         icon: <Icon className="h-4 w-4" aria-hidden />,
-        run: () => void navigate({ to: item.to }),
+        run: () => {
+          void navigate({ to: item.to })
+        },
         keys: keysFor(`nav:${item.id}`),
       }
     }),

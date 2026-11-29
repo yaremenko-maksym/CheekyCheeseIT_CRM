@@ -367,6 +367,10 @@ msgstr "No drops available"
 msgid "Буде приховано для всієї студії"
 msgstr "Will be hidden for the whole studio"
 
+#: apps/web/app/components/shell/CommandPalette.tsx
+msgid "вибір"
+msgstr "select"
+
 #: apps/web/app/components/users/user-dialog/IdentitySection.tsx
 msgid "(HR може створювати лише сеньйорів)"
 msgstr "(HR can only create seniors)"
@@ -386,6 +390,10 @@ msgstr "Details"
 #: apps/web/app/routes/_authenticated/admin/ChangeWalletAddressDialog.tsx
 msgid "Зміна адреси набуде чинності негайно. Повідомте партнерам нову адресу для поповнень."
 msgstr "The new address takes effect immediately. Tell your partners the new address for top-ups."
+
+#: apps/web/app/components/shell/ShortcutsSheet.tsx
+msgid "або"
+msgstr "or"
 
 #: apps/web/app/components/user-profile/AvatarUploadDialog.tsx
 msgid "Масштаб"
@@ -1609,6 +1617,10 @@ msgstr "The file is too large — choose a file under {maxSize}"
 msgid "Прикріпити чек"
 msgstr "Attach receipt"
 
+#: apps/web/app/components/shell/CommandPalette.tsx
+msgid "Перейти"
+msgstr "Go to"
+
 #: apps/web/app/components/user-profile/resume/ResumeConfirmStep.tsx
 msgid "Згенерований текст не пройшов звірку з фактами — тут ваші нотатки як є."
 msgstr "The generated text did not pass the fact check — your notes are shown as they are."
@@ -1853,6 +1865,10 @@ msgstr "The senior was added to the drop team"
 msgid "Вхід не завершився. Натисніть «Увійти через Google» ще раз."
 msgstr "Sign-in didn't finish. Click “Sign in with Google” again."
 
+#: apps/web/app/components/shell/ShortcutsSheet.tsx
+msgid "Перехід"
+msgstr "Navigation"
+
 #: apps/web/app/routes/_authenticated/projects/constants.ts
 msgid "Відхилені"
 msgstr "Rejected"
@@ -1938,6 +1954,10 @@ msgstr "an access key is required"
 #: apps/web/app/hooks/use-archive.ts
 msgid "Команду та сеньйора заархівовано"
 msgstr "Team and senior archived"
+
+#: apps/web/app/components/shell/CommandPalette.tsx
+msgid "Палітра шукає дії та розділи."
+msgstr "The palette searches actions and sections."
 
 #: apps/web/app/routes/_authenticated/routing/components/InProgressPanel.tsx
 msgid "Виплата (USDT)"
@@ -4483,6 +4503,10 @@ msgstr "Vacancy sources"
 msgid "Не вдалося завантажити доступність"
 msgstr "Could not load availability"
 
+#: apps/web/app/components/shell/ShortcutsSheet.tsx
+msgid "потім"
+msgstr "then"
+
 #: apps/web/app/components/user-profile/AvatarUploadDialog.tsx
 msgid "Посилання має починатися з https://"
 msgstr "The link must start with https://"
@@ -4759,6 +4783,11 @@ msgstr "Payment of CheekyCheeseIT's share"
 msgid "Контракт — попередній перегляд.pdf"
 msgstr "Contract — preview.pdf"
 
+#: apps/web/app/components/shell/ShortcutsSheet.tsx
+#: apps/web/app/components/shell/ShortcutsSheet.tsx
+msgid "Односимвольні скорочення"
+msgstr "Single-key shortcuts"
+
 #: apps/web/app/routes/_authenticated/admin/integrations.index.tsx
 msgid "Підключення увімкнено"
 msgstr "Connection enabled"
@@ -4867,6 +4896,10 @@ msgstr "Keep"
 msgid "USDT ERC-20"
 msgstr "USDT ERC-20"
 
+#: apps/web/app/components/shell/CommandPalette.tsx
+msgid "усі скорочення"
+msgstr "all shortcuts"
+
 #: apps/web/app/routes/_authenticated/pending/index.tsx
 msgid "Не вдалося завантажити, що чекає на рішення"
 msgstr "Couldn’t load your pending decisions"
@@ -4881,6 +4914,10 @@ msgstr "Junior"
 #: apps/web/app/components/documents/upload-document-dialog.tsx
 msgid "Завантажити документ"
 msgstr "Upload document"
+
+#: apps/web/app/lib/shortcuts.ts
+msgid "Пошук на сторінці"
+msgstr "Search on this page"
 
 #: apps/web/app/components/projects/project-approval-caption.ts
 #: apps/web/app/components/projects/ProjectApprovalActions.tsx
@@ -4903,6 +4940,10 @@ msgstr "Settlement date"
 #: apps/web/app/components/job-queue/ExternalSubmissionDialog.tsx
 msgid "Відкрити й подати там"
 msgstr "Open and submit there"
+
+#: apps/web/app/components/shell/ShortcutsSheet.tsx
+msgid "Закрити панель або діалог"
+msgstr "Close a panel or dialog"
 
 #. placeholder {0}: p.percent
 #. placeholder {1}: p.sourceLabel
@@ -4998,6 +5039,10 @@ msgstr "No active transactions"
 #: apps/web/app/components/users/UserRow.tsx
 msgid "Відкрити профіль {0}"
 msgstr "Open {0}'s profile"
+
+#: apps/web/app/components/shell/CommandPalette.tsx
+msgid "Пошук дії або розділу"
+msgstr "Search for an action or section"
 
 #: apps/web/app/components/job-queue/JobQueueCard.tsx
 msgid "Цю вакансію не знайдено"
@@ -6616,6 +6661,10 @@ msgstr "archive v{0}"
 msgid "<0>{0}</0>: доступ до проєкту буде припинено. Гроші за проєктом більше не йтимуть через ці реквізити."
 msgstr "<0>{0}</0>: access to the project will be revoked. Project money will no longer go through these payout details."
 
+#: apps/web/app/components/shell/CommandPalette.tsx
+msgid "виконати"
+msgstr "run"
+
 #: apps/web/app/routes/_authenticated/projects/ProjectTeamCards.tsx
 msgid "Сеньйор не призначений"
 msgstr "No senior assigned"
@@ -7511,6 +7560,7 @@ msgstr "This is temporary. Try again in a few minutes."
 #: apps/web/app/components/documents/document-detail-dialog.tsx
 #: apps/web/app/components/invoices/invoice-detail-dialog.tsx
 #: apps/web/app/components/job-queue/JobQueueCard.tsx
+#: apps/web/app/components/shell/CommandPalette.tsx
 #: apps/web/app/components/ui/bottom-sheet.tsx
 #: apps/web/app/components/ui/crm-dialog.tsx
 #: apps/web/app/components/ui/dialog.tsx
@@ -8331,6 +8381,10 @@ msgstr "Team filter"
 msgid "Не вдалося підтвердити"
 msgstr "Could not confirm"
 
+#: apps/web/app/components/shell/ShortcutsSheet.tsx
+msgid "Клавіші без ⌘ або Ctrl. Ніколи не спрацьовують у текстовому полі. Налаштування зберігається на цьому пристрої."
+msgstr "Keys without ⌘ or Ctrl. They never fire in a text field. The setting is saved on this device."
+
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/CascadeImpactPanel.tsx
 msgid "Повернеться в очікування розрахунку"
 msgstr "Will revert to awaiting settlement"
@@ -8711,6 +8765,7 @@ msgstr "Institution"
 msgid "Видалити {tag}"
 msgstr "Remove {tag}"
 
+#: apps/web/app/components/shell/CommandPalette.tsx
 #: apps/web/app/components/user-profile/admin-actions/AdminActionsMenu.tsx
 #: apps/web/app/components/user-profile/tabs/FinanceTab.tsx
 #: apps/web/app/components/user-profile/tabs/FinanceTab.tsx
@@ -9572,6 +9627,10 @@ msgstr "Fill from text"
 msgid "Зарплата"
 msgstr "Salary"
 
+#: apps/web/app/components/shell/CommandPalette.tsx
+msgid "За запитом «{query}» нічого не знайдено"
+msgstr "Nothing found for “{query}”"
+
 #: apps/web/app/components/projects/ProjectCredentialsSection.tsx
 msgid "Додати акаунт"
 msgstr "Add account"
@@ -9592,6 +9651,10 @@ msgstr "Could not join the team — try again"
 #: apps/web/app/components/users/user-dialog/RolesSection.tsx
 msgid "Технічні ролі (обрано: {0})"
 msgstr "Technical roles ({0} selected)"
+
+#: apps/web/app/components/shell/ShortcutsSheet.tsx
+msgid "Загальні"
+msgstr "General"
 
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/receipt-panel.tsx
 msgid "Немає прикріпленого чека"
@@ -10679,6 +10742,10 @@ msgstr "Fully signed"
 #: apps/web/app/routes/_authenticated/admin/wallet.index.tsx
 msgid "Поточна адреса"
 msgstr "Current address"
+
+#: apps/web/app/components/shell/CommandPalette.tsx
+msgid "Очистити запит"
+msgstr "Clear query"
 
 #: apps/web/app/components/job-queue/ExternalSubmissionDialog.tsx
 msgid "У цьому тексті не знайдено вакансії. Заповніть поля вручну."
@@ -12002,6 +12069,12 @@ msgstr "Scan"
 msgid "Створіть сеньйора та сформуйте команду."
 msgstr "Create a senior and form a team."
 
+#: apps/web/app/components/shell/CommandPalette.tsx
+#: apps/web/app/components/shell/CommandPalette.tsx
+#: apps/web/app/components/shell/CommandPalette.tsx
+msgid "Пошук або команда"
+msgstr "Search or command"
+
 #: apps/web/app/components/job-queue/TailoredResumeControls.tsx
 msgid "Завантажуємо опис вакансії…"
 msgstr "Loading the job description…"
@@ -12495,6 +12568,10 @@ msgstr "Note saved"
 msgid "Скасований"
 msgstr "Cancelled"
 
+#: apps/web/app/components/shell/ShortcutsSheet.tsx
+msgid "Списки"
+msgstr "Lists"
+
 #: apps/web/app/components/user-profile/resume/ResumeFactsForm.tsx
 msgid "Додати місце роботи"
 msgstr "Add a job"
@@ -12871,6 +12948,10 @@ msgstr "Tech stack"
 #: apps/web/app/routes/_authenticated/admin/sources.$sourceId.tsx
 msgid "Запусків ще не було."
 msgstr "No runs yet."
+
+#: apps/web/app/components/shell/CommandPalette.tsx
+msgid "закрити"
+msgstr "close"
 
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/create-transaction/ExistingSalaryParts.tsx
 msgid "Внесено автоматично"
@@ -13933,6 +14014,10 @@ msgstr "Could not load income tracking data."
 msgid "текст не знайдено в PDF"
 msgstr "text not found in the PDF"
 
+#: apps/web/app/components/shell/CommandPalette.tsx
+msgid "Палітра команд"
+msgstr "Command palette"
+
 #: apps/web/app/routes/_authenticated/vacancies/$vacancyId.tsx
 msgid "Переглянути на сайті"
 msgstr "View on the site"
@@ -14452,6 +14537,11 @@ msgstr "Move “{label}” down"
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/CompanySharePayoutModal.tsx
 msgid "Заявка на виплату"
 msgstr "Payout request"
+
+#: apps/web/app/components/shell/CommandPalette.tsx
+#: apps/web/app/components/shell/ShortcutsSheet.tsx
+msgid "Клавіатурні скорочення"
+msgstr "Keyboard shortcuts"
 
 #: apps/web/app/routes/_authenticated/vacancies/components/VacancySeoFields.tsx
 msgid "Google for Jobs (необов’язково)"
