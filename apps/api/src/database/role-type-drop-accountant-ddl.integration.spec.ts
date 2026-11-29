@@ -96,7 +96,7 @@ describe.skipIf(!hasDatabaseUrl())('DDL: role type drop ACCOUNTANT (PR 1d)', () 
     const before = await indexDefs()
     expect(before).toHaveLength(3)
     const notices: string[] = []
-    const onNotice = (n: { message?: string }): void => {
+    const onNotice = (n: { message: string | undefined }): void => {
       notices.push(n.message ?? '')
     }
     client.on('notice', onNotice)

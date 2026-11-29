@@ -25,7 +25,8 @@ import { buildEffectiveTeam } from './projects/project-team.util'
 import type { ProjectWithRelations } from './projects/project-map.util'
 
 const dialect = new PgDialect()
-const LEGACY: Role = 'ACCOUNTANT'
+// Not a Role since PR 1d: the value a stale session or row could still carry.
+const LEGACY = 'ACCOUNTANT' as unknown as Role
 
 describe('AC 3 — documents: no read-all, no upload', () => {
   const CAT = '"documents"."category"'
@@ -196,7 +197,7 @@ describe('AC 3 — projects: no seat, no team slot', () => {
     expect(() => assertCanAddMember({ archivedAt: null, role: LEGACY })).toThrow(HttpException)
   })
 
-  it('a legacy ACCOUNTANT team row fills neither hrs nor accountants', () => {
+  it('a legacy ACCOUNTANT team row fills no hrs slot and the team has no accountants key', () => {
     const project = { senior: null, drop: null, members: [] } as unknown as ProjectWithRelations
     const legacyRow = {
       id: 'tm-acc',
@@ -209,6 +210,6 @@ describe('AC 3 — projects: no seat, no team slot', () => {
     }
     const team = buildEffectiveTeam(project, 'ADMIN', [legacyRow])
     expect(team.hrs).toEqual([])
-    expect(team.accountants).toEqual([])
+    expect(team).not.toHaveProperty('accountants')
   })
 })

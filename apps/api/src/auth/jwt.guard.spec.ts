@@ -109,6 +109,15 @@ describe('JwtAuthGuard — AC3: algorithm allowlist + payload schema validation'
     await expect(guard.canActivate(makeCtx({ jwt: token }))).rejects.toThrow(UnauthorizedException)
   })
 
+  it('rejects a cached token whose role is the retired ACCOUNTANT (plan PR 1d) and accepts HR', async () => {
+    const id = '00000000-0000-0000-0000-000000000001'
+    const guard = new JwtAuthGuard(jwtService, makeReflector(false), undefined)
+    const stale = jwtService.sign({ id, email: 'a@b.com', role: 'ACCOUNTANT' })
+    await expect(guard.canActivate(makeCtx({ jwt: stale }))).rejects.toThrow(UnauthorizedException)
+    const valid = jwtService.sign({ id, email: 'a@b.com', role: 'HR' })
+    await expect(guard.canActivate(makeCtx({ jwt: valid }))).resolves.toBe(true)
+  })
+
   it('rejects a payload with invalid UUID id', async () => {
     const badPayload = { id: 'not-a-uuid', email: 'a@b.com', role: 'ADMIN' }
     const token = jwtService.sign(badPayload)

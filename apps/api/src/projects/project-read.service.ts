@@ -136,7 +136,7 @@ export class ProjectReadService {
       project.status === 'DRAFT'
         ? await this.approvals.getPendingApproverIds(PROJECT_APPROVAL_SUBJECT_TYPE, [project.id])
         : new Map<string, Set<string>>()
-    // JUNIOR must not see effectiveTeam — it contains senior/HR/accountant
+    // JUNIOR must not see effectiveTeam — it contains senior/HR
     // identity. We skip the computation entirely (saves DB round-trip) and
     // return undefined so the field is absent from the JUNIOR DTO.
     const effectiveTeam =
@@ -170,7 +170,7 @@ export class ProjectReadService {
   /**
    * Effective team is a computed view (NOT a snapshot at archive time).
    * - senior: project.seniorId resolved to a user row (typed for SENIOR — but we widen to allow ADMIN-owned projects).
-   * - hrs / accountants: active team_members (leftAt IS NULL) of senior's team.
+   * - hrs: active team_members (leftAt IS NULL) of senior's team.
    * - juniors: active project_members of THIS project (leftAt IS NULL).
    *
    * After unarchive, this naturally reflects the current senior's team — if HR changed

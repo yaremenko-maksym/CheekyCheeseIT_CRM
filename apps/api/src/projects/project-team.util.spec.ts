@@ -122,7 +122,7 @@ describe('buildEffectiveTeam — senior', () => {
   })
 })
 
-describe('buildEffectiveTeam — hrs / accountants', () => {
+describe('buildEffectiveTeam — hrs', () => {
   it('splits team rows by role, ignoring other roles', () => {
     const rows = [
       row('h1', 'HR'),
@@ -150,13 +150,13 @@ describe('buildEffectiveTeam — hrs / accountants', () => {
         role: 'HR',
       },
     ])
-    expect(t.accountants).toEqual([])
+    expect(t).not.toHaveProperty('accountants')
   })
 
   it('no rows -> empty arrays', () => {
     const t = buildEffectiveTeam(project(), 'ADMIN', [])
     expect(t.hrs).toEqual([])
-    expect(t.accountants).toEqual([])
+    expect(t).not.toHaveProperty('accountants')
   })
 })
 

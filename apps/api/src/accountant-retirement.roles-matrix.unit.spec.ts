@@ -23,7 +23,8 @@ import { UsersController } from './users/users.controller'
 
 type Ctor = { prototype: object; name: string }
 
-const ALL: Role[] = ['ADMIN', 'SENIOR', 'HR', 'JUNIOR', 'DROP', 'ACCOUNTANT']
+// ACCOUNTANT left the type in PR 1d; a stale session may still carry it, so the matrix keeps it.
+const ALL = ['ADMIN', 'SENIOR', 'HR', 'JUNIOR', 'DROP', 'ACCOUNTANT'] as Role[]
 
 const MATRIX: Array<[string, Ctor, string, Role[]]> = [
   ['GET /company-account', CompanyAccountController, 'getAccount', ['ADMIN']],
