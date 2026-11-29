@@ -273,6 +273,8 @@ export const jobSourceTypeEnum = pgEnum('job_source_type', [
   'FOURDAYWEEK_API',
   'GERMANTECHJOBS_API',
   'JOBTECH_API',
+  'WEB3CAREER_API',
+  'FINDWORK_API',
 ])
 
 // Vacancy queue enums — mirror jobQueueStatusSchema / jobSeniorityLevelSchema /

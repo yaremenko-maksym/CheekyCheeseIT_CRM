@@ -148,6 +148,8 @@ const EXPECTED: Record<string, unknown> = {
   'fourdayweek.api.engineering': daily(1440),
   'germantechjobs.api.jobs': daily(1440),
   'jobtech.api.data-it': daily(1440),
+  'web3career.api.jobs': daily(1440),
+  'findwork.api.developer-remote': daily(1440),
 }
 
 describe('the fetch profile of every manifest entry (ADR section 8)', () => {

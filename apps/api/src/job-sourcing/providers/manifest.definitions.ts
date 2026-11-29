@@ -122,6 +122,8 @@ import {
   FOURDAYWEEK_SOURCE_STATUS,
 } from './sources/fourdayweek.provider'
 import { JOBTECH_MAX_PAGES_CEILING, JOBTECH_SOURCE_STATUS } from './sources/jobtech.provider'
+import { WEB3CAREER_SOURCE_STATUS } from './sources/web3career.provider'
+import { FINDWORK_MAX_PAGES_CEILING, FINDWORK_SOURCE_STATUS } from './sources/findwork.provider'
 
 /**
  * Every multi-board host (`scopeKind: 'BOARD'`) carries the same two U11 figures, inline on each
@@ -198,6 +200,32 @@ const REED_ACCOUNT: QuotaDeclaration = {
     window: 'DAY',
     limit: 50,
     source: `an A1 default of 2026-11-17 (PR #1372), not an owner figure: the provider publishes no limit, so 50 requests a day`,
+  },
+}
+const WEB3CAREER_ACCOUNT: QuotaDeclaration = {
+  account: 'web3career:api-main',
+  unit: 'REQUEST',
+  window: null,
+  limit: null,
+  limitSource:
+    'unpublished: the documentation names a 429 answer but no figure (web3career provenance notes)',
+  seedMeter: {
+    window: 'DAY',
+    limit: 50,
+    source: `an A1 default of 2026-11-29 (issue #1535), not an owner figure: the provider publishes no limit, so 50 requests a day, as Reed`,
+  },
+}
+const FINDWORK_ACCOUNT: QuotaDeclaration = {
+  account: 'findwork:api-main',
+  unit: 'REQUEST',
+  window: null,
+  limit: null,
+  limitSource:
+    'unpublished: the documentation is behind a sign-in and no client states a limit (findwork provenance notes)',
+  seedMeter: {
+    window: 'DAY',
+    limit: 50,
+    source: `an A1 default of 2026-11-29 (issue #1535), not an owner figure: no limit is published where we can read it, so 50 requests a day, as Reed`,
   },
 }
 const THEIRSTACK_ACCOUNT: QuotaDeclaration = {
@@ -1204,5 +1232,40 @@ export const MANIFEST_DEFINITIONS: readonly TypeDefinition[] = [
     // Once a day, as the other paged API feeds are.
     fetchProfile: DAILY,
     entries: [fresh('jobtech.api.data-it', {})],
+  },
+  {
+    type: 'WEB3CAREER_API',
+    provider: 'Web3.career',
+    disposition: REPORTING,
+    fixtureDir: 'web3career',
+    status: { symbol: 'WEB3CAREER_SOURCE_STATUS', value: WEB3CAREER_SOURCE_STATUS },
+    auth: 'API_KEY',
+    // The terms require a followed link back through each job's unmodified `apply_url`.
+    attribution: 'LINK_BACK_REQUIRED',
+    endpointVariant: 'api-v1-latest',
+    scopeKind: 'LATEST_FEED',
+    hostKey: () => 'web3.career',
+    quota: WEB3CAREER_ACCOUNT,
+    // ONE request a run: `limit` is the API's only paging control, so the run reads the latest jobs.
+    requestsPerRun: 1,
+    fetchProfile: DAILY,
+    entries: [fresh('web3career.api.jobs', {})],
+  },
+  {
+    type: 'FINDWORK_API',
+    provider: 'Findwork',
+    disposition: REPORTING,
+    fixtureDir: 'findwork',
+    status: { symbol: 'FINDWORK_SOURCE_STATUS', value: FINDWORK_SOURCE_STATUS },
+    auth: 'API_KEY',
+    attribution: 'NONE_RECORDED',
+    endpointVariant: 'jobs-search',
+    scopeKind: 'SEARCH',
+    hostKey: () => 'findwork.dev',
+    quota: FINDWORK_ACCOUNT,
+    // One request a page, declared at the `maxPages` ceiling so a run never sends more than it declares.
+    requestsPerRun: FINDWORK_MAX_PAGES_CEILING,
+    fetchProfile: DAILY,
+    entries: [fresh('findwork.api.developer-remote', { search: 'developer', remote: true })],
   },
 ]

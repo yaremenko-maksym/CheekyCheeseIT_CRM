@@ -830,7 +830,14 @@ describe('validateEnv — Google Indexing API env (Section G)', () => {
 })
 
 describe('validateEnv — vacancy-sourcing quota provider keys (r5 Task 3.5a)', () => {
-  const KEYS = ['JOOBLE_API_KEY', 'RAPIDAPI_KEY', 'THEIRSTACK_API_KEY', 'REED_API_KEY'] as const
+  const KEYS = [
+    'JOOBLE_API_KEY',
+    'RAPIDAPI_KEY',
+    'THEIRSTACK_API_KEY',
+    'REED_API_KEY',
+    'WEB3CAREER_API_TOKEN',
+    'FINDWORK_API_TOKEN',
+  ] as const
 
   it.each(KEYS)('%s omitted -> unconfigured (undefined), boot succeeds', (key) => {
     expect(validateEnv({ ...BASE_DEV })[key]).toBeUndefined()

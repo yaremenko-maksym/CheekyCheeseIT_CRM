@@ -42,6 +42,8 @@ import { createJoobleProvider } from './sources/jooble.provider'
 import { createJSearchProvider } from './sources/jsearch.provider'
 import { createReedProvider } from './sources/reed.provider'
 import { createTheirStackProvider } from './sources/theirstack.provider'
+import { createWeb3CareerProvider } from './sources/web3career.provider'
+import { createFindworkProvider } from './sources/findwork.provider'
 
 /**
  * DRIFT: the manifest is a statement about the tree, so it must fail when the tree moves without it.
@@ -88,7 +90,9 @@ describe('every adapter in the tree is accounted for', () => {
     // mutation run, so the match allows anything between `type:` and the quoted name.
     const declared = providerFiles
       .flatMap((f) =>
-        [...text(f).matchAll(/\btype: [^\n]*?'([A-Z]+(?:_[A-Z]+)+)'/g)].map((m) => m[1]!),
+        [...text(f).matchAll(/\btype: [^\n]*?'([A-Z][A-Z0-9]*(?:_[A-Z0-9]+)+)'/g)].map(
+          (m) => m[1]!,
+        ),
       )
       .sort()
     const implemented = manifest.types
@@ -96,7 +100,7 @@ describe('every adapter in the tree is accounted for', () => {
       .map((t) => t.type)
       .sort()
     expect(new Set(declared)).toEqual(new Set(implemented))
-    expect(implemented).toHaveLength(41)
+    expect(implemented).toHaveLength(43)
   })
 
   it('the adapter map used for validation holds exactly the IMPLEMENTED REPORTING types and nothing else', () => {
@@ -115,12 +119,12 @@ describe('every readiness constant is reconciled', () => {
   it('each exported *_SOURCE_STATUS in an adapter is the one a definition imports', () => {
     const exported = providerFiles
       .flatMap((f) =>
-        [...text(f).matchAll(/export const ([A-Z]+_SOURCE_STATUS)\b/g)].map((m) => m[1]!),
+        [...text(f).matchAll(/export const ([A-Z][A-Z0-9]*_SOURCE_STATUS)\b/g)].map((m) => m[1]!),
       )
       .sort()
     const reconciled = manifest.types.flatMap((t) => (t.status ? [t.status.symbol] : [])).sort()
     expect(reconciled).toEqual(exported)
-    expect(exported).toHaveLength(24)
+    expect(exported).toHaveLength(26)
   })
 
   it('each exported *_DEADLINE in an adapter is the date a definition reads', () => {
@@ -200,7 +204,7 @@ describe('the generated seed delta', () => {
 
   it('writes every inserted row disabled and no row that is VERIFIED', () => {
     const { sources } = seedRowsOf(manifest)
-    expect(sources).toHaveLength(55)
+    expect(sources).toHaveLength(57)
     expect(new Set(sources.map((s) => s.readiness))).toEqual(new Set(['CANDIDATE', 'BLOCKED']))
     // The reason column's own bound, and its own rule: a blocked row has one.
     for (const s of sources) {
@@ -246,7 +250,9 @@ describe('the generated seed delta', () => {
     // step 5 matches on `s.manifest_id = m.manifest_id` and cannot see an unclaimed row at all.
     // Step 5 is what keeps a row that is ALREADY claimed following the manifest on later
     // deploys; it only sees rows whose `manifest_id` still names an entry of the manifest.
-    expect(blocked).toEqual(['EUREMOTEJOBS_RSS'])
+    // Web3.career and Findwork are blocked by their hand-written fixtures (NO_CAPTURE) until the
+    // owner's controlled smoke replaces them with a capture (issue #1535).
+    expect(blocked).toEqual(['EUREMOTEJOBS_RSS', 'WEB3CAREER_API', 'FINDWORK_API'])
   })
 
   it('stores no KEY_REQUIRED: a keyed row and type are not blocked by the key, which the runtime checks', () => {
@@ -303,6 +309,8 @@ describe('the generated seed delta', () => {
         limit_amount: 150,
       },
       { account_key: 'reed:api-main', unit: 'REQUEST', window_kind: 'DAY', limit_amount: 50 },
+      { account_key: 'web3career:api-main', unit: 'REQUEST', window_kind: 'DAY', limit_amount: 50 },
+      { account_key: 'findwork:api-main', unit: 'REQUEST', window_kind: 'DAY', limit_amount: 50 },
     ])
     const bound = sources
       .filter((s) => s.meter_account_key !== null)
@@ -314,6 +322,8 @@ describe('the generated seed delta', () => {
       ['jsearch.rapidapi.ai-engineer', 'jsearch:rapidapi-main', 'REQUEST', 'MONTH'],
       ['theirstack.api.senior', 'theirstack:api-main', 'RECORD', 'MONTH'],
       ['reed.api.senior-developer-remote', 'reed:api-main', 'REQUEST', 'DAY'],
+      ['web3career.api.jobs', 'web3career:api-main', 'REQUEST', 'DAY'],
+      ['findwork.api.developer-remote', 'findwork:api-main', 'REQUEST', 'DAY'],
     ])
     const sql = generateSeedDelta(manifest)
     const meterStep = sql.slice(sql.indexOf('-- 6. meters'), sql.indexOf('-- 7. bind'))
@@ -401,6 +411,8 @@ const OBSERVERS: ReadonlyMap<string, ReportingJobSourceProvider> = new Map(
     createJSearchProvider({ credential: KEY }),
     createTheirStackProvider({ credential: KEY }),
     createReedProvider({ credential: KEY }),
+    createWeb3CareerProvider({ credential: KEY }),
+    createFindworkProvider({ credential: KEY }),
   ].map((p) => [p.type, p as unknown as ReportingJobSourceProvider]),
 )
 
@@ -469,7 +481,7 @@ describe('every fetch profile names an IANA zone, not an offset', () => {
 
 describe('T8: every reporting source has a host key that scopes what it really requests', () => {
   it('every entry carries a valid, non-empty key (the ADR drift rule)', () => {
-    expect(manifest.entries).toHaveLength(55)
+    expect(manifest.entries).toHaveLength(57)
     for (const e of manifest.entries) expect(isValidHostKey(e.hostKey), e.id).toBe(true)
   })
 
