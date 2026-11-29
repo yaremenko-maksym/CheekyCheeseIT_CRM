@@ -46,6 +46,8 @@ describe('isJobQueueRole', () => {
     ['SENIOR', false],
     ['JUNIOR', false],
     ['DROP', false],
+    // manager-role plan PR 2: MANAGER is not a queue role (JOB_QUEUE_ROLES is ADMIN and HR)
+    ['MANAGER', false],
   ])('%s -> %s', (role, expected) => {
     expect(isJobQueueRole(role)).toBe(expected)
   })

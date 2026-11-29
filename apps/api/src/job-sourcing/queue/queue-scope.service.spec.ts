@@ -191,7 +191,8 @@ afterEach(() => {
 })
 
 describe('JobQueueScopeService.resolve', () => {
-  it.each(['SENIOR', 'JUNIOR', 'DROP'] as const)(
+  // manager-role plan PR 2: MANAGER is refused like every non-queue role
+  it.each(['SENIOR', 'JUNIOR', 'DROP', 'MANAGER'] as const)(
     '%s is a 403 and touches no data',
     async (role) => {
       const { svc, execute } = harness()

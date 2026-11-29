@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto'
+import type { SessionUser } from '@crm/shared'
 import { drizzle } from 'drizzle-orm/node-postgres'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import {
@@ -10,6 +11,7 @@ import { hasDatabaseUrl } from '../../test/require-real-db'
 import type { Excluded } from '../funnel/evaluate'
 import { STUDIO_SCOPE } from '../queue/queue-scope'
 import { JobQueueScopeService } from '../queue/queue-scope.service'
+import { assertSeniorEligible } from '../queue/senior-eligibility'
 import { installMatches, loadRoster } from './recompute-inputs'
 
 /**
@@ -24,6 +26,8 @@ const TAG = randomUUID().slice(0, 8)
 let session: CrmAppSession
 let db: ReturnType<typeof drizzle<typeof schema>>
 let senior: string
+// manager-role plan PR 2: an active MANAGER in the senior's team, never a roster member
+let manager: string
 let team: string
 let opp: string
 
@@ -93,6 +97,13 @@ describe.skipIf(!hasDatabaseUrl())('roster roles and resume skills: stamp == liv
     ])
     team = t.rows[0].id as string
     await q(`INSERT INTO team_members (team_id, user_id) VALUES ($1, $2)`, [team, senior])
+    const m = await q(
+      `INSERT INTO users (email, display_name, role) VALUES ($1, 'roster roles manager', 'MANAGER')
+       RETURNING id`,
+      [`roster-roles-mgr-${TAG}@example.test`],
+    )
+    manager = m.rows[0].id as string
+    await q(`INSERT INTO team_members (team_id, user_id) VALUES ($1, $2)`, [team, manager])
     const o = await q(
       `INSERT INTO job_opportunities (title, title_key, revision) VALUES ($1, $1, 1) RETURNING id`,
       [`roster-roles-${TAG}`],
@@ -106,7 +117,7 @@ describe.skipIf(!hasDatabaseUrl())('roster roles and resume skills: stamp == liv
       await q(`DELETE FROM job_opportunities WHERE id = $1`, [opp])
       await q(`DELETE FROM team_members WHERE team_id = $1`, [team])
       await q(`DELETE FROM teams WHERE id = $1`, [team])
-      await q(`DELETE FROM users WHERE id = $1`, [senior])
+      await q(`DELETE FROM users WHERE id = ANY($1::uuid[])`, [[senior, manager]])
     } finally {
       await session.close()
     }
@@ -145,5 +156,63 @@ describe.skipIf(!hasDatabaseUrl())('roster roles and resume skills: stamp == liv
     expect(await live()).not.toBe(current)
     await recompute()
     expect(await stamped()).toBe(await live())
+  })
+
+  // manager-role plan PR 2: every roster / scope / eligibility predicate filters on role = 'SENIOR',
+  // so a MANAGER who passes every other condition (active member of a live team) stays out.
+  const ADMIN_USER = {
+    id: randomUUID(),
+    role: 'ADMIN',
+    email: 'roster-admin@example.test',
+  } as SessionUser
+
+  it('MANAGER: the roster, a TEAM scope and the live versions carry the SENIOR beside him, never him', async () => {
+    const ids = (await loadRoster(db)).profiles.map((p) => p.seniorId)
+    expect(ids).toContain(senior)
+    expect(ids).not.toContain(manager)
+    const scope = await new JobQueueScopeService().resolve(ADMIN_USER, team, db)
+    if (scope.kind !== 'TEAM') throw new Error('expected a TEAM scope')
+    expect(scope.seniorIds).toContain(senior)
+    expect(scope.seniorIds).not.toContain(manager)
+    const versions = await new JobQueueScopeService().liveVersions(STUDIO_SCOPE, db)
+    expect(versions.map((v) => v.seniorId)).toContain(senior)
+    expect(versions.map((v) => v.seniorId)).not.toContain(manager)
+  })
+
+  it('MANAGER: a LEAD match row stamped for him grants no visibility; the same row for the SENIOR does', async () => {
+    await recompute()
+    await q(
+      `UPDATE job_opportunity_matches SET outcome = 'LEAD' WHERE opportunity_id = $1 AND senior_id = $2`,
+      [opp, senior],
+    )
+    // The MANAGER gets a copy of the SENIOR's row: same opportunity, revision and versions.
+    await q(
+      `INSERT INTO job_opportunity_matches
+       SELECT (jsonb_populate_record(m, jsonb_build_object('senior_id', $3::text, 'id', gen_random_uuid()))).*
+         FROM job_opportunity_matches m WHERE m.opportunity_id = $1 AND m.senior_id = $2`,
+      [opp, senior, manager],
+    )
+    const scopes = new JobQueueScopeService()
+    const scope = await scopes.resolve(ADMIN_USER, team, db)
+    if (scope.kind !== 'TEAM') throw new Error('expected a TEAM scope')
+    expect(await scopes.isVisible(scope, opp, db)).toBe(true)
+    // Even a scope forged to carry the MANAGER's versions does not see his row.
+    const forged = {
+      ...scope,
+      seniorIds: [manager],
+      versions: scope.versions.map((v) => ({ ...v, seniorId: manager })),
+    }
+    expect(forged.versions).toHaveLength(1)
+    expect(await scopes.isVisible(forged, opp, db)).toBe(false)
+  })
+
+  it('MANAGER: assertSeniorEligible refuses him with the uniform 404; the SENIOR of the same team passes', async () => {
+    const scopes = new JobQueueScopeService()
+    const scope = await scopes.resolve(ADMIN_USER, team, db)
+    if (scope.kind !== 'TEAM') throw new Error('expected a TEAM scope')
+    await expect(assertSeniorEligible(scopes, db, scope, senior, opp)).resolves.toBeUndefined()
+    await expect(assertSeniorEligible(scopes, db, scope, manager, opp)).rejects.toMatchObject({
+      status: 404,
+    })
   })
 })

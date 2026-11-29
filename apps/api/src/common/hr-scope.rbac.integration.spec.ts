@@ -32,6 +32,8 @@ const DROP_FOREIGN = ns(5)
 const DROP_LEFT = ns(6)
 const DROP_ARCHIVED = ns(7)
 const SENIOR_ARCHIVED = ns(8)
+// manager-role plan PR 2: an active MANAGER member of the HR team, beside the SENIOR control
+const MANAGER_IN = ns(9)
 
 const HR_TEAM = ns(20)
 const FOREIGN_TEAM = ns(21)
@@ -46,6 +48,7 @@ const allUserIds = [
   DROP_LEFT,
   DROP_ARCHIVED,
   SENIOR_ARCHIVED,
+  MANAGER_IN,
 ]
 const allTeamIds = [HR_TEAM, FOREIGN_TEAM, HR_LEFT_TEAM]
 
@@ -64,7 +67,7 @@ describe.skipIf(!hasDatabaseUrl())(
       hrAccess = new HrAccessService(dbSvc)
       const db = dbSvc.db
 
-      const user = (id: string, role: 'HR' | 'SENIOR' | 'DROP', archived = false) => ({
+      const user = (id: string, role: 'HR' | 'SENIOR' | 'DROP' | 'MANAGER', archived = false) => ({
         id,
         email: `hr-scope-${id}@test.spec`,
         displayName: `HR scope ${role}`,
@@ -83,6 +86,7 @@ describe.skipIf(!hasDatabaseUrl())(
           user(DROP_LEFT, 'DROP'),
           user(DROP_ARCHIVED, 'DROP', true),
           user(SENIOR_ARCHIVED, 'SENIOR', true),
+          user(MANAGER_IN, 'MANAGER'),
         ])
       await db.insert(teams).values([
         { id: HR_TEAM, name: 'HR scope — HR team', type: 'DROP' },
@@ -97,6 +101,7 @@ describe.skipIf(!hasDatabaseUrl())(
         // archiveDropTeam keeps the drop's own membership row active
         { teamId: HR_TEAM, userId: DROP_ARCHIVED },
         { teamId: HR_TEAM, userId: SENIOR_ARCHIVED },
+        { teamId: HR_TEAM, userId: MANAGER_IN },
         { teamId: FOREIGN_TEAM, userId: DROP_FOREIGN },
         { teamId: HR_LEFT_TEAM, userId: HR_LEFT, leftAt: new Date() },
         { teamId: HR_LEFT_TEAM, userId: DROP_IN },
@@ -148,6 +153,15 @@ describe.skipIf(!hasDatabaseUrl())(
       const scope = await getHrScope(dbSvc, HR)
       expect([...scope.seniorIds].sort()).toEqual([SENIOR_IN, SENIOR_ARCHIVED].sort())
       expect(scope.dropIds).toEqual([DROP_IN])
+    })
+
+    it('a MANAGER in the HR team gives no scope; the SENIOR beside him does', async () => {
+      const scope = await getHrScope(dbSvc, HR)
+      expect(scope.seniorIds).toContain(SENIOR_IN)
+      expect(scope.seniorIds).not.toContain(MANAGER_IN)
+      expect(scope.dropIds).not.toContain(MANAGER_IN)
+      expect(await covers(HR, { seniorId: MANAGER_IN, dropId: null })).toBe(false)
+      expect(await covers(HR, { seniorId: null, dropId: MANAGER_IN })).toBe(false)
     })
   },
 )
