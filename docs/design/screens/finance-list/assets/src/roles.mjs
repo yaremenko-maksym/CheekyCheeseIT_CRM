@@ -113,7 +113,7 @@ const tile = ([label, ic, tone]) =>
   `<div class="col" role="button" style="width:84px;height:100%;${TILE[tone]};justify-content:center;align-items:center;gap:3px;font-size:12px;font-weight:600;text-align:center;line-height:14px;padding:0 4px">${icon(ic, { size: 18 })}${label}</div>`
 export const swiped = (x, tiles) =>
   `<div class="lrow two" style="padding:0;overflow:hidden;position:relative"><div class="row" style="position:absolute;right:0;top:0;bottom:0">${tiles.map(tile).join('')}</div>
-    <div style="width:100%;transform:translateX(-${tiles.length * 84}px);background:var(--card)">${row(x).replace('class="lrow two"', 'class="lrow two" style="background:var(--card)"')}</div></div>`
+    <div style="width:100%;transform:translateX(-${tiles.length * 84}px);background:var(--card)"><div aria-hidden="true" style="visibility:hidden">${row(x)}</div></div></div>`
 const swipeList = (head, rows, i, tiles, rest = '') =>
   `${head}<div class="sechead sticky" role="heading" aria-level="2"><span class="t-over">${rows[0].day}</span></div><div class="group" role="list">${rows.map((x, k) => (k === i ? swiped(x, tiles) : row(x))).join('')}</div>${rest}`
 const swipeM = (w, h) =>

@@ -377,6 +377,15 @@ const statusSlot = (x) => {
 }
 // Direction as text, once per row (P2): `payer → receiver`; a person viewer reads «Ви» for themselves.
 export const direction = (x) => x.dir ?? `${x.from} → ${x.to}`
+// R4-06: «→ receiver» is atomic and never cut; only the payer truncates (it is also in the detail and
+// the row's accessible name). In the two-pane tablet list the line is hidden: the pane shows it.
+const dirSpans = (x) => {
+  const [from, to] = direction(x).split(' → ')
+  // a receiver longer than a line takes its own line and wraps; it is never cut
+  if (to.length > 28)
+    return `<span data-dir class="t-foot muted col" style="min-width:0;max-width:100%"><span class="trunc">${from}</span><span style="overflow-wrap:break-word">→ ${to}</span></span>`
+  return `<span data-dir class="t-foot muted row" style="flex:0 1 auto;max-width:100%;min-width:0;gap:0"><span class="trunc" style="min-width:24px">${from}</span><span style="flex:none;white-space:nowrap">\u00a0→ ${to}</span></span>`
+}
 
 export function row(x, { sel = false } = {}) {
   const [typeLabel, ic] = TYPE[x.type]
@@ -391,19 +400,24 @@ export function row(x, { sel = false } = {}) {
   const parts = [
     `${clip ? `${clip}\u00a0` : ''}${nb(typeLabel)}`,
     x.month ? nb(x.month) : '',
-    x.project && x.project !== '—' ? nb(`Проєкт «${x.project}»`) : '',
   ].filter(Boolean)
-  const meta = `${lead ? `${lead} ·\u00a0` : ''}${parts.join(' ·\u00a0')}`
+  // R4-06: the project part is its own span, hidden in the two-pane tablet list (the pane shows it),
+  // so the meta there keeps to two lines.
+  const projPart =
+    x.project && x.project !== '—' ? `<span data-mp> ·\u00a0${nb(`Проєкт «${x.project}»`)}</span>` : ''
+  const meta = `${lead ? `${lead} ·\u00a0` : ''}${parts.join(' ·\u00a0')}${projPart}`
   // An amount over 14 characters (7+ digits) would squeeze the title to a word: it drops under the title.
   // R7-05: the amount sits at the trailing edge of the title's first line and never shrinks; the title
   // wraps beside it, never inside a word. Screen rule for the 360 px two-pane list: when the title's
   // longest word cannot share line 1 with the amount, the amount drops to its own line, end-aligned.
   const amount = `<span class="amount${posInk(x) ? ' pos' : ''}" style="margin-left:auto;white-space:nowrap">${signed(x.a, sideSign(x))}</span>`
-  const head = `<div class="row" style="flex-wrap:wrap;align-items:baseline;gap:0 12px"><div class="t-body" style="flex:1 1 0;min-width:min-content;font-weight:500;overflow-wrap:normal;max-height:3em;overflow:hidden">${title(x)}</div>${amount}</div>`
+  // R4-33: when the title cannot stay on one line beside the amount, the amount takes its own line,
+  // end-aligned, and the title gets the full width (the list script below measures it).
+  const head = `<div class="row" data-head style="flex-wrap:wrap;align-items:baseline;gap:0 12px"><div class="t-body" style="flex:1 1 0;min-width:min-content;font-weight:500;overflow-wrap:normal;max-height:3em;overflow:hidden">${title(x)}</div>${amount}</div>`
   // Line two: the direction, with the original amount right-aligned on the same line (R2-17), so the
   // right column never leaves a blank line under the title. When both do not fit, the original wraps
   // to its own line under the amount's edge rather than cutting the receiver (R3-20, `main-320`).
-  const dirLine = `<div class="row" style="gap:0 12px;align-items:baseline;flex-wrap:wrap"><span class="t-foot muted trunc" style="flex:0 1 auto;max-width:100%">${direction(x)}</span>${x.orig ? `<span class="t-cap muted num" style="flex:none;margin-left:auto">${x.orig}</span>` : ''}</div>`
+  const dirLine = `<div class="row" style="gap:0 12px;align-items:baseline;flex-wrap:wrap">${dirSpans(x)}${x.orig ? `<span class="t-cap muted num" style="flex:none;margin-left:auto">${x.orig}</span>` : ''}</div>`
   // Deleted rows: muted text (>= 4.5:1), never opacity (opacity drops contrast below AA).
   return `${x.deleted ? `<style>${DEL_CSS}</style>` : ''}<div class="lrow two${x.deleted ? ' del' : ''}" role="link" data-tx data-title="${title(x)}" ${sel ? 'aria-current="true" ' : ''}style="--inset:64px;${sel ? 'background:var(--raised);box-shadow:inset 2px 0 0 var(--primary);' : ''}"><div class="lead">${icon(ic, { size: 18 })}</div>
   <div class="grow col" style="gap:2px;min-width:0">${head}${dirLine}<div class="t-foot muted" style="line-height:20px;overflow-wrap:break-word">${meta}</div></div></div>`
@@ -456,9 +470,11 @@ export const txCount = (n) => {
 export const listScreen = (opts) =>
   tabScreen(opts).replace(/<div class="iconbtn" aria-label="Пошук">[\s\S]*?<\/div>/, '')
 
+// R4-33: a title that wraps beside its amount sends the amount to its own line (measured after fonts).
+const HEAD_FIT = `<style>[data-head].stack>.amount{flex-basis:100%;text-align:right}</style><script>document.fonts.ready.then(()=>document.querySelectorAll('[data-head]').forEach((h)=>{const t=h.firstElementChild;if(t.getBoundingClientRect().height>parseFloat(getComputedStyle(t).lineHeight)*1.5)h.classList.add('stack')}))</script>`
 export function dayList(rows, opts = {}) {
   const days = [...new Set(rows.map((r) => r.day))]
-  return days
+  return HEAD_FIT + days
     .map(
       (d, i) =>
         `<div class="sechead${i === 0 ? ' sticky' : ''}" role="heading" aria-level="2"><span class="t-over">${d}</span></div><div class="group" role="list">${rows
@@ -559,7 +575,7 @@ export function tabletFrame({
   overlay = '',
   menuFor = '',
 }) {
-  const body = `<style>${SLOT_CSS}</style>${withSlots(rawBody, menuFor)}`
+  const body = `<style>${SLOT_CSS}${pane ? '[data-dir],[data-mp]{display:none!important}' : ''}</style>${withSlots(rawBody, menuFor)}`
   return `<div class="device touch" style="width:${w}px;height:${h}px;position:relative">
   <div class="row" style="height:24px;padding:0 20px;justify-content:space-between;font-size:13px;font-weight:600;flex:none"><span>9:41 вт 17 лист.</span><span class="row" style="gap:6px">${icon('wifi', { size: 14, stroke: 2.2 })}100%</span></div>
   <div class="row grow" style="align-items:stretch;min-height:0;position:relative">${rail(role, '/finance', h, { canCreate })}
