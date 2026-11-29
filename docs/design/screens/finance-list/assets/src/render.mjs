@@ -225,11 +225,15 @@ if (!filter) {
   const stale = pngs.filter((n) => !ids.has(n))
   const byHash = new Map()
   for (const n of pngs) {
-    const h = createHash('sha256').update(readFileSync(join(outDir, n))).digest('hex')
+    const h = createHash('sha256')
+      .update(readFileSync(join(outDir, n)))
+      .digest('hex')
     byHash.set(h, [...(byHash.get(h) ?? []), n])
   }
   const dupes = [...byHash.values()].filter((g) => g.length > 1)
-  console.log(`stale: ${pngs.length} PNGs on disk, ${stale.length} not drawn by the generator; duplicate-hash: ${byHash.size} distinct of ${pngs.length}, ${dupes.length} identical groups`)
+  console.log(
+    `stale: ${pngs.length} PNGs on disk, ${stale.length} not drawn by the generator; duplicate-hash: ${byHash.size} distinct of ${pngs.length}, ${dupes.length} identical groups`,
+  )
   if (stale.length) covered.push(`stale PNGs: ${stale.join(', ')}`)
   for (const g of dupes) covered.push(`byte-identical frames: ${g.join(' = ')}`)
 }

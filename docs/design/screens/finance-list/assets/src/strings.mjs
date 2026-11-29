@@ -49,11 +49,11 @@ const gen = readdirSync(here)
   .map((n) => readFileSync(join(here, n), 'utf8'))
   .join('\n')
 const PEOPLE = [
-  ...new Set(
-    [...gen.matchAll(/['`]([А-ЯІЇЄҐ][а-яіїєґ’]+ (?:Демо|\d))['`]/g)].map((m) => m[1]),
-  ),
+  ...new Set([...gen.matchAll(/['`]([А-ЯІЇЄҐ][а-яіїєґ’]+ (?:Демо|\d))['`]/g)].map((m) => m[1])),
   // counterparties the fixtures pay (the `SPEND` list), numbered developers, the fixture projects
-  ...[...(gen.match(/const SPEND = \[([^\]]*)\]/)?.[1] ?? '').matchAll(/'([^']+)'/g)].map((m) => m[1]),
+  ...[...(gen.match(/const SPEND = \[([^\]]*)\]/)?.[1] ?? '').matchAll(/'([^']+)'/g)].map(
+    (m) => m[1],
+  ),
   'Розробник з дуже довгим ім’ям і прізвищем для перевірки переносу',
   'Платформа онлайн-курсів для корпоративних клієнтів',
   'Сума не збігається з рахунком клієнта',
@@ -83,8 +83,14 @@ for (const f of readdirSync(dir).filter((n) => n.endsWith('.html'))) {
       .replace(/^Дії: .+/, 'Дії: {title}')
       .replace(/^Прибрати фільтр: .+/, 'Прибрати фільтр: {chip}')
       .replace(/(Статус|Тип|Сортування): [^·,]+$/, '$1: {x}')
-      .replace(/\d{2}\.\d{2}\.\d{4}|\d{1,2} (листопада|жовтня|вересня|серпня|липня) \d{4}/g, '{date}')
-      .replace(/(Січень|Лютий|Березень|Квітень|Травень|Червень|Липень|Серпень|Вересень|Жовтень|Листопад|Грудень) \d{4}/g, '{month}')
+      .replace(
+        /\d{2}\.\d{2}\.\d{4}|\d{1,2} (листопада|жовтня|вересня|серпня|липня) \d{4}/g,
+        '{date}',
+      )
+      .replace(
+        /(Січень|Лютий|Березень|Квітень|Травень|Червень|Липень|Серпень|Вересень|Жовтень|Листопад|Грудень) \d{4}/g,
+        '{month}',
+      )
       .replace(/(Проєкт|Клієнт) «[^»]+»/g, '$1 «{x}»')
       .replace(/Розробник \d+/g, '{name}')
       .replace(/\d+/g, '{n}')
@@ -101,7 +107,10 @@ for (const f of readdirSync(dir).filter((n) => n.endsWith('.html'))) {
 const specLoose = spec.replace(/\{[a-z]+\}/g, '\u0000')
 const inSpec = (t) => {
   if (spec.includes(t)) return true
-  const parts = t.split(/\{[a-z]+\}/).map((x) => x.trim()).filter((x) => x.length > 2)
+  const parts = t
+    .split(/\{[a-z]+\}/)
+    .map((x) => x.trim())
+    .filter((x) => x.length > 2)
   return parts.every((p) => spec.includes(p) || specLoose.includes(p))
 }
 // A composed string (an accessible name, a meta line) passes when each of its parts does; a
@@ -125,7 +134,9 @@ const table = specRaw
 const reverse = []
 let rowsChecked = 0
 for (const [ukCell, , status] of table) {
-  const named = [...status.matchAll(/`([a-z0-9-]+-(?:320|375|768|1000|1024|1180|1440|1920)(?:-[a-z-]+)?)`/g)]
+  const named = [
+    ...status.matchAll(/`([a-z0-9-]+-(?:320|375|768|1000|1024|1180|1440|1920)(?:-[a-z-]+)?)`/g),
+  ]
     .map((m) => m[1])
     .filter((n) => frameText.has(n))
   // a row that names no frame must still show up in at least one frame (or be marked as not drawn)
@@ -133,7 +144,12 @@ for (const [ukCell, , status] of table) {
   rowsChecked++
   if (/interaction|not drawn|announce|toast|live region/i.test(status + ukCell)) continue
   // the uk cell is the string, then an optional parenthesised note about where it shows
-  const uk = norm(ukCell.replace(/\s\([^)]*\)/g, '').replace(/ \+ count badge/, '').replace(/«|»/g, ''))
+  const uk = norm(
+    ukCell
+      .replace(/\s\([^)]*\)/g, '')
+      .replace(/ \+ count badge/, '')
+      .replace(/«|»/g, ''),
+  )
   const segs = uk
     .split(/ \/ | · /)
     .map((x) => x.trim())
@@ -150,9 +166,12 @@ for (const [ukCell, , status] of table) {
 }
 for (const r of reverse) console.log(`table→frame: ${r}`)
 for (const [t, fr] of missing)
-  console.log(`frame→table: ${JSON.stringify(t)} <- ${[...fr].slice(0, 3).join(', ')}${fr.size > 3 ? ` +${fr.size - 3}` : ''}`)
+  console.log(
+    `frame→table: ${JSON.stringify(t)} <- ${[...fr].slice(0, 3).join(', ')}${fr.size > 3 ? ` +${fr.size - 3}` : ''}`,
+  )
 console.log(
   `strings both ways: ${seen.size} distinct frame strings, not in the spec: ${missing.length}; §8 rows naming a frame: ${rowsChecked}, segments not in their frame: ${reverse.length}`,
 )
-if (!seen.size || !rowsChecked) throw new Error('nothing was read: no frame strings or no §8 rows naming a frame')
+if (!seen.size || !rowsChecked)
+  throw new Error('nothing was read: no frame strings or no §8 rows naming a frame')
 process.exit(missing.length + reverse.length ? 1 : 0)

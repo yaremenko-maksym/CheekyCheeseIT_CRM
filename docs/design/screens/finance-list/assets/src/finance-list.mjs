@@ -396,7 +396,7 @@ export function row(x, { sel = false } = {}) {
   // R7-05: the amount sits at the trailing edge of the title's first line and never shrinks; the title
   // wraps beside it, never inside a word. Screen rule for the 360 px two-pane list: when the title's
   // longest word cannot share line 1 with the amount, the amount drops to its own line, end-aligned.
-  const amount = `<span class="amount" style="margin-left:auto;white-space:nowrap">${signed(x.a, sideSign(x))}</span>`
+  const amount = `<span class="amount${sideSign(x) === '+' ? ' pos' : ''}" style="margin-left:auto;white-space:nowrap">${signed(x.a, sideSign(x))}</span>`
   const head = `<div class="row" style="flex-wrap:wrap;align-items:baseline;gap:0 12px"><div class="t-body" style="flex:1 1 0;min-width:min-content;font-weight:500;overflow-wrap:normal;max-height:3em;overflow:hidden">${title(x)}</div>${amount}</div>`
   // Line two: the direction, with the original amount right-aligned on the same line (R2-17), so the
   // right column never leaves a blank line under the title. When both do not fit, the original wraps
@@ -728,7 +728,7 @@ export function table(
         : ''
       // R2-10: the digits end on one line; the code sits in a fixed 38 px slot after them.
       const [num, code] = signed(x.a, sideSign(x)).split(' ')
-      const amt = `<span class="amount num" style="font-size:14px;white-space:nowrap"${x.orig ? ` title="${x.orig}"` : ''}>${num}<span style="display:inline-block;width:38px;text-align:left;padding-left:5px">${code ?? ''}</span></span>`
+      const amt = `<span class="amount num${sideSign(x) === '+' ? ' pos' : ''}" style="font-size:14px;white-space:nowrap"${x.orig ? ` title="${x.orig}"` : ''}>${num}<span style="display:inline-block;width:38px;text-align:left;padding-left:5px">${code ?? ''}</span></span>`
       const show = i === menuFor || coarse || i === sel || i === hover
       const more = `<span class="iconbtn rowact" aria-label="Дії: ${title(x)}" aria-haspopup="menu" style="width:${btn}px;height:${btn}px;${show ? 'opacity:1;' : ''}${i === menuFor ? 'background:var(--surface)' : ''}">${icon('ellipsis', { size: 16 })}</span>`
       return `<tr data-tx ${i === sel ? 'aria-selected="true"' : ''} class="${i === hover ? 'hover' : ''}${x.deleted ? ' del' : ''}"><td class="num muted">${x.d}</td><td title="${title(x)} · ${direction(x)}">${opis}</td>${typeCol ? `<td class="muted ttype">${typeLabel}</td>` : ''}${projCol ? `<td class="muted" title="${proj}"><span class="trunc" style="display:block">${proj}</span></td>` : ''}<td>${clip}</td><td class="r">${amt}</td><td style="padding:0 6px;text-align:center">${more}</td></tr>`

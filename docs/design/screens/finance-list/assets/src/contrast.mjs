@@ -86,12 +86,18 @@ export function textContrast() {
     const bg = r.bg ?? base.bg
     return { what: `pill ${cls || 'default'}`, fg, bg }
   })
+  // OP-30: a «+» amount is the foundation `.pos` ink on every surface a row sits on
+  const positive = ['--card', '--bg', '--raised', '--surface'].map((bg) => ({
+    what: `«+» amount on ${bg}`,
+    fg: 'var(--positive)',
+    bg: `var(${bg})`,
+  }))
   const muted = ['--card', '--bg', '--raised', '--surface'].map((bg) => ({
     what: `muted text on ${bg}`,
     fg: 'var(--muted-fg)',
     bg: `var(${bg})`,
   }))
-  const rows = [...pills, ...muted].map((r) => ({
+  const rows = [...pills, ...muted, ...positive].map((r) => ({
     ...r,
     ratio: Math.round(ratio(r.fg, r.bg) * 100) / 100,
   }))
