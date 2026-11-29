@@ -100,10 +100,20 @@ export const ROWS = [
     '2 600,00\u00a0USD',
     { share: '20 %' },
   ),
-  R('Вчора', '16.11', 'Рахунок компанії', 'Марта Демо', 'SALARY', '—', 'PENDING', '1 300,00\u00a0USD', {
-    act: 'Розрахуватися',
-    month: 'Листопад 2026',
-  }),
+  R(
+    'Вчора',
+    '16.11',
+    'Рахунок компанії',
+    'Марта Демо',
+    'SALARY',
+    '—',
+    'PENDING',
+    '1 300,00\u00a0USD',
+    {
+      act: 'Розрахуватися',
+      month: 'Листопад 2026',
+    },
+  ),
   R(
     '15 листопада',
     '15.11',
@@ -180,9 +190,19 @@ export const ROWS = [
     '3 100,00\u00a0USD',
     { share: '20 %' },
   ),
-  R('13 листопада', '13.11', 'Рахунок компанії', 'Обладнання', 'EXPENSE', '—', 'PAID', '310,00\u00a0USD', {
-    att: true,
-  }),
+  R(
+    '13 листопада',
+    '13.11',
+    'Рахунок компанії',
+    'Обладнання',
+    'EXPENSE',
+    '—',
+    'PAID',
+    '310,00\u00a0USD',
+    {
+      att: true,
+    },
+  ),
   R('13 листопада', '13.11', 'Рахунок компанії', 'Банк', 'EXPENSE', '—', 'PAID', '12,50\u00a0USD'),
 ]
 // Rows of the drop, the HR and the JUNIOR viewer dated inside the first page (M20); they sort in
@@ -221,9 +241,19 @@ const OLDER = [
     '1 000,00\u00a0USD',
     { share: '30 %' },
   ),
-  R('5 листопада', '05.11', 'Рахунок компанії', 'Марта Демо', 'SALARY', '—', 'PAID', '1 300,00\u00a0USD', {
-    month: 'Жовтень 2026',
-  }),
+  R(
+    '5 листопада',
+    '05.11',
+    'Рахунок компанії',
+    'Марта Демо',
+    'SALARY',
+    '—',
+    'PAID',
+    '1 300,00\u00a0USD',
+    {
+      month: 'Жовтень 2026',
+    },
+  ),
   R(
     '5 листопада',
     '05.11',
@@ -237,7 +267,16 @@ const OLDER = [
       month: 'Жовтень 2026',
     },
   ),
-  R('1 листопада', '01.11', 'Дроп Демо', 'Рахунок компанії', 'PAYOUT', '—', 'PAID', '640,00\u00a0USD'),
+  R(
+    '1 листопада',
+    '01.11',
+    'Дроп Демо',
+    'Рахунок компанії',
+    'PAYOUT',
+    '—',
+    'PAID',
+    '640,00\u00a0USD',
+  ),
 ]
 
 // Old paid rows that fill the first page to its 50 rows, so the pager «1–50 з 132» counts rows the
@@ -334,9 +373,7 @@ const statusSlot = (x) => {
     x.deleted ? delPill : '',
     x.mark ? MARK[x.mark] : '',
   ].filter(Boolean)
-  return parts.length
-    ? `<div class="row" style="gap:6px;flex-wrap:wrap;margin-top:3px">${parts.join('')}</div>`
-    : ''
+  return parts.join('\u00a0')
 }
 // Direction as text, once per row (P2): `payer → receiver`; a person viewer reads «Ви» for themselves.
 export const direction = (x) => x.dir ?? `${x.from} → ${x.to}`
@@ -344,10 +381,19 @@ export const direction = (x) => x.dir ?? `${x.from} → ${x.to}`
 export function row(x, { sel = false } = {}) {
   const [typeLabel, ic] = TYPE[x.type]
   const clip = x.att
-    ? ` · <span aria-label="Чек прикріплено" style="display:inline-flex;vertical-align:-2px">${icon('paperclip', { size: 13 })}</span>`
+    ? `<span aria-label="Чек прикріплено" style="display:inline-flex;vertical-align:-2px">${icon('paperclip', { size: 13 })}</span>`
     : ''
-  // No clock time anywhere (M12): type, the salary month, the project, the receipt clip.
-  const meta = `${typeLabel}${x.month ? ` · ${x.month}` : ''}${x.project && x.project !== '—' ? ` · Проєкт «${x.project}»` : ''}${clip}`
+  // §12.0 meta: the status first, then the receipt clip, the type, the salary month, the project (no
+  // clock time, M12). A part never splits from its words; «·» binds to the part after it (normal
+  // space before, NBSP after, R5-28); the line wraps to two lines and is never truncated.
+  const nb = (t) => t.replace(/ /g, '\u00a0')
+  const lead = statusSlot(x)
+  const parts = [
+    `${clip ? `${clip}\u00a0` : ''}${nb(typeLabel)}`,
+    x.month ? nb(x.month) : '',
+    x.project && x.project !== '—' ? nb(`Проєкт «${x.project}»`) : '',
+  ].filter(Boolean)
+  const meta = `${lead ? `${lead} ·\u00a0` : ''}${parts.join(' ·\u00a0')}`
   // An amount over 14 characters (7+ digits) would squeeze the title to a word: it drops under the title.
   const amount = `<span class="amount" style="flex:none">${x.a}</span>`
   const head =
@@ -360,7 +406,7 @@ export function row(x, { sel = false } = {}) {
   const dirLine = `<div class="row" style="gap:0 12px;align-items:baseline;flex-wrap:wrap"><span class="t-foot muted trunc" style="flex:0 1 auto;max-width:100%">${direction(x)}</span>${x.orig ? `<span class="t-cap muted num" style="flex:none;margin-left:auto">${x.orig}</span>` : ''}</div>`
   // Deleted rows: muted text (>= 4.5:1), never opacity (opacity drops contrast below AA).
   return `${x.deleted ? `<style>${DEL_CSS}</style>` : ''}<div class="lrow two${x.deleted ? ' del' : ''}" role="link" data-tx ${sel ? 'aria-current="true" ' : ''}style="--inset:64px;${sel ? 'background:var(--raised);' : ''}"><div class="lead">${icon(ic, { size: 18 })}</div>
-  <div class="grow col" style="gap:2px;min-width:0">${head}${dirLine}<div class="t-foot muted trunc">${meta}</div>${statusSlot(x)}</div></div>`
+  <div class="grow col" style="gap:2px;min-width:0">${head}${dirLine}<div class="t-foot muted" style="${CLAMP2};line-height:20px">${meta}</div></div></div>`
 }
 
 // The title names the party that is not the viewer (OP-12). For ADMIN the viewer is the
@@ -625,7 +671,9 @@ export function table(
         ? `<span class="muted ttail" style="flex:none;white-space:nowrap;font-size:13px">· ${tail.join(' · ')}</span>`
         : ''
       const pills = [
-        !FINAL.has(x.st) || x.showPill ? short(tdPill(pill(x.st, { salary: x.type === 'SALARY' }))) : '',
+        !FINAL.has(x.st) || x.showPill
+          ? short(tdPill(pill(x.st, { salary: x.type === 'SALARY' })))
+          : '',
         x.deleted ? tdPill('<span class="pill" style="vertical-align:middle">Видалено</span>') : '',
         x.mark === 'unknown' ? CELL_UNKNOWN : x.mark && x.mark !== 'left' ? MARK[x.mark] : '',
         x.mark === 'left' ? MARK.left : '',

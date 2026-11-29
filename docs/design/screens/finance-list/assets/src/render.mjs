@@ -57,9 +57,25 @@ const all = [
 // Frame checks (P7, P10, P13), over every frame, before any render: no placeholder text; the pager
 // and the match line equal the rows drawn (`data-tx`); no search icon where the page has no search.
 const bad = []
+let strChecked = 0
+let strBad = 0
 for (const f of all) {
   const text = f.html.replace(/<style>[\s\S]*?<\/style>/g, '')
   if (/\bundefined\b|\bNaN\b/.test(text)) bad.push(`${f.name}: placeholder text`)
+  // Strings (ported from the foundation `strings.mjs` checks this screen needs): no Russian letters,
+  // one money format «1 200,00 USD» (no «$» amount), no retired ACCOUNTANT copy (#1519–#1529).
+  const visible = text.replace(/<[^>]*>/g, ' ')
+  const attrs = [...text.matchAll(/(?:aria-label|title)="([^"]*)"/g)].map((m) => m[1]).join(' ')
+  for (const [re, why] of [
+    [/[ыэъё]/i, 'Russian letter'],
+    [/\$\s?\d/, '«$» amount'],
+    [/ACCOUNTANT|[Бб]ухгалтер/, 'retired ACCOUNTANT copy'],
+  ])
+    if (re.test(visible) || re.test(attrs)) {
+      bad.push(`${f.name}: ${why}`)
+      strBad++
+    }
+  strChecked++
   const n = (f.html.match(/ data-tx[\s>]/g) ?? []).length
   const p = f.html.match(/data-pager="(\d+)-(\d+)"/)
   if (p && +p[2] - +p[1] + 1 !== n) bad.push(`${f.name}: pager ${p[1]}–${p[2]}, ${n} rows drawn`)
@@ -72,6 +88,7 @@ for (const f of all) {
 }
 if (bad.length) throw new Error(`frames do not add up:\n- ${bad.join('\n- ')}`)
 console.log(`frames add up: ${all.length} checked`)
+console.log(`strings: ${strChecked} frames checked, ${strBad} failures`)
 const list = all.filter((f) => !filter || f.name.includes(filter))
 // M21: at rest the phone FAB (56 px, 16 px end inset, 8 px above the tab bar; it hides on scroll-down
 // in shell v2) never covers a trailing amount. A list row under the FAB's footprint takes a trailing
@@ -96,8 +113,7 @@ const fabRule = () => {
     const cut = isFab
       ? b.bottom > r.top && b.top < r.bottom && b.right > r.left && b.left < r.right
       : b.top < r.top && b.bottom > r.top + 1
-    if (b.width && cut)
-      hit.push(a.textContent.trim())
+    if (b.width && cut) hit.push(a.textContent.trim())
   }
   return hit
 }
