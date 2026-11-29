@@ -146,4 +146,54 @@ describe('jevFill', () => {
     expect(sent).not.toContain('jane.doe@example.com')
     expect(sent).not.toContain('123 4567')
   })
+
+  it('location none resolves as absent; an id off the map or not a block id is unresolved', async () => {
+    const ask = (value: string) =>
+      jevFill(port((q) => choice(q.id, value)).decision, PAGE, ['location'])
+    expect(await ask('none')).toEqual({ kind: 'ANSWERED', values: {}, unresolved: [] })
+    expect(await ask('b99')).toEqual({ kind: 'ANSWERED', values: {}, unresolved: ['location'] })
+    expect(await ask('Kyiv')).toEqual({ kind: 'ANSWERED', values: {}, unresolved: ['location'] })
+  })
+
+  it('an employment type off the closed list is unresolved, never stored', async () => {
+    const { decision } = port((q) => choice(q.id, 'Full-time, sometimes'))
+    expect(await jevFill(decision, PAGE, ['employmentType'])).toEqual({
+      kind: 'ANSWERED',
+      values: {},
+      unresolved: ['employmentType'],
+    })
+  })
+
+  it('a failed block-pick request is UNAVAILABLE (retried through decideRetrying first)', async () => {
+    let n = 0
+    const decision: DecisionPort = {
+      decide: (req) => {
+        n += 1
+        return Promise.resolve(
+          req.questions[0]?.id === 'b0'
+            ? { ok: false, code: 'PROVIDER_ERROR' }
+            : { ok: true, answers: req.questions.map((q) => pickAnswer(q)!) },
+        )
+      },
+    }
+    // no budget left: decideRetrying gives up after the first attempt instead of sleeping
+    expect(await jevFill(decision, PAGE, ['description'], () => 0)).toEqual({
+      kind: 'UNAVAILABLE',
+      cause: 'PROVIDER_ERROR',
+    })
+    expect(n).toBe(1)
+  })
+
+  it('an off-contract block pick with no failed request leaves only the description unresolved', async () => {
+    const { decision } = port((q) =>
+      q.id.startsWith('b')
+        ? { id: q.id, kind: 'noul', value: true, probability: 1 }
+        : pickAnswer(q),
+    )
+    expect(await jevFill(decision, PAGE, ['remote', 'description'])).toEqual({
+      kind: 'ANSWERED',
+      values: { remote: true },
+      unresolved: ['description'],
+    })
+  })
 })

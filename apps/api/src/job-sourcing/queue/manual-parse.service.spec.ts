@@ -228,24 +228,27 @@ describe('ManualParseService — Jev decides whether it is a vacancy', () => {
 
 describe('ManualParseService — Jev picks the fields first, hosted only as the fallback', () => {
   const PAGE = 'Senior React Developer\nAcme Corp\nYou will build product features in React.'
-  /** Gate yes; block 0 the title, 1 the company, 2 the description. */
-  const picking: DecisionPort['decide'] = async (req) => {
-    if (req.questions[0]?.id === 'vacancy') return jev(0.9)
-    const role = ['title', 'company', 'description']
-    return {
-      ok: true,
-      answers: req.questions.map((q) => {
-        const k = role[Number(q.id.slice(1))] ?? 'other'
-        return {
-          id: q.id,
-          kind: 'choice' as const,
-          value: k,
-          confidence: 0.9,
-          probabilities: { title: 0, company: 0, description: 0, other: 0, [k]: 0.95 },
-        }
-      }),
+  /** Gate yes; block i gets `role[i]`, a block past the list `other`. */
+  const pickBy =
+    (role: readonly string[]): DecisionPort['decide'] =>
+    async (req) => {
+      if (req.questions[0]?.id === 'vacancy') return jev(0.9)
+      return {
+        ok: true,
+        answers: req.questions.map((q) => {
+          const k = role[Number(q.id.slice(1))] ?? 'other'
+          return {
+            id: q.id,
+            kind: 'choice' as const,
+            value: k,
+            confidence: 0.9,
+            probabilities: { title: 0, company: 0, description: 0, other: 0, [k]: 0.95 },
+          }
+        }),
+      }
     }
-  }
+  /** Block 0 the title, 1 the company, 2 the description. */
+  const picking = pickBy(['title', 'company', 'description'])
 
   it('Jev picks title and description -> zero /extract calls', async () => {
     const h = harness({ decide: picking })
@@ -256,6 +259,18 @@ describe('ManualParseService — Jev picks the fields first, hosted only as the 
       descriptionMd: 'You will build product features in React.',
     })
     expect(h.extract).not.toHaveBeenCalled()
+  })
+
+  it('Jev picks no description -> /extract once fills it; what Jev picked wins', async () => {
+    // block 2 (the text the hosted reply quotes) is rated `other`, so Jev picks no description
+    const h = harness({ decide: pickBy(['title', 'company']) })
+    expect(await h.service.parse(HR, `Lead Vue Engineer\nGlobex\n${TEXT}`)).toEqual({
+      isVacancy: true,
+      title: 'Lead Vue Engineer',
+      companyName: 'Globex',
+      descriptionMd: 'You will build product features in React and TypeScript.',
+    })
+    expect(h.extract).toHaveBeenCalledTimes(1)
   })
 
   it('AC4: Jev unavailable (the pick fails) -> /extract called once', async () => {

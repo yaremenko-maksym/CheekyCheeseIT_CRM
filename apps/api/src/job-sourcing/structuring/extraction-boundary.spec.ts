@@ -53,6 +53,7 @@ describe('extraction boundary (5.4c-3)', () => {
       )
     expect(imports).toEqual([
       // Bookmarklet block map: the block pick builds the /pick-blocks body and reads its reply type.
+      'job-sourcing/queue/block-assembly.ts -> link-contract',
       'job-sourcing/queue/block-pick.service.ts -> link-contract',
       // Task 6b: Jev's block pick reads the same rendered block list the worker's model reads.
       'job-sourcing/queue/jev-block-pick.ts -> link-contract',

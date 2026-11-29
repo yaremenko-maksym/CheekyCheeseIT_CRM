@@ -1,8 +1,7 @@
-import type { DecisionPort, DecisionQuestion } from '@crm/inference'
+import type { DecisionPort, DecisionQuestion, DecisionResult } from '@crm/inference'
 import {
   BLOCK_TEXT_MAX,
   BLOCKS_MAX,
-  DESCRIPTION_MD_MAX,
   vacancyEmploymentTypeSchema,
   type PageBlock,
 } from '@crm/shared'
@@ -12,6 +11,7 @@ import {
   type PickBlocksBody,
 } from '../../extraction-worker/link-contract'
 import { decideRetrying } from '../../resumes/verification/model-retry'
+import { assemblePick } from '../queue/block-assembly'
 import { jevPickReply } from '../queue/jev-block-pick'
 import { stripContacts } from './contact-strip'
 import type { MODEL_FILLABLE_FIELDS } from './html-structurer.port'
@@ -121,15 +121,29 @@ export async function jevFill(
   decision: DecisionPort,
   text: string,
   missing: readonly JevField[],
+  /** What is left before the run's deadline; `decideRetrying` skips a retry it has no room for. */
+  budgetLeftMs?: () => number,
 ): Promise<JevFill> {
   const body = jevBlockBody(text)
   // A page with no text gives Jev nothing to read and `/extract` nothing to quote.
   if (body === null) return { kind: 'ANSWERED', values: {}, unresolved: [] }
+  // Every request, the block pick's batches too, is retried once; the first failure is kept.
+  let failed: string | null = null
+  const port: DecisionPort = {
+    decide: async (req) => {
+      const r = await decideRetrying(decision, req, budgetLeftMs)
+      if (!r.ok) failed ??= r.code
+      return r as DecisionResult
+    },
+  }
   const values: JevValues = {}
   const unresolved: JevField[] = []
   const questions = questionsFor(missing, body.blocks)
+  if (missing.includes('location') && !questions.some((q) => q.id === 'location')) {
+    unresolved.push('location')
+  }
   if (questions.length > 0) {
-    const res = await decideRetrying(decision, {
+    const res = await port.decide({
       state: blockPickWorkerInput(body).input,
       questions,
       longContext: true,
@@ -138,48 +152,31 @@ export async function jevFill(
     const byId = new Map(res.answers.map((a) => [a.id, a]))
     for (const q of questions) {
       const a = byId.get(q.id)
-      if (a?.kind !== q.kind) {
-        unresolved.push(q.id as JevField)
-        continue
-      }
-      if (a.kind === 'noul') values.remote = a.probability >= REMOTE_MIN
-      else if (a.kind === 'choice' && q.id === 'employmentType') {
-        if (a.value !== NOT_STATED) values.employmentType = a.value
-      } else if (a.kind === 'choice' && a.value !== NONE) {
-        const location = body.blocks[Number(a.value.slice(1))]?.t
-        if (location === undefined) unresolved.push('location')
+      const id = q.id as JevField
+      if (a?.kind === 'noul' && q.kind === 'noul') values.remote = a.probability >= REMOTE_MIN
+      else if (a?.kind !== 'choice' || q.kind !== 'choice') unresolved.push(id)
+      else if (a.value === NONE || a.value === NOT_STATED) continue
+      else if (id === 'employmentType') {
+        // Model output: only a value of the closed list is kept.
+        const type = vacancyEmploymentTypeSchema.safeParse(a.value)
+        if (type.success) values.employmentType = type.data
+        else unresolved.push(id)
+      } else {
+        const location = /^b\d+$/.test(a.value)
+          ? body.blocks[Number(a.value.slice(1))]?.t
+          : undefined
+        if (location === undefined) unresolved.push(id)
         else values.location = location
       }
     }
-    if (missing.includes('location') && !questions.some((q) => q.id === 'location')) {
-      unresolved.push('location')
-    }
-  } else if (missing.includes('location')) unresolved.push('location')
+  }
   if (missing.includes('description')) {
-    const reply = await jevPickReply(decision, body)
-    if (reply === null) return { kind: 'UNAVAILABLE', cause: 'BLOCK_PICK_FAILED' }
-    const description = descriptionOf(body.blocks, reply.description)
+    const reply = await jevPickReply(port, body)
+    if (reply === null && failed !== null) return { kind: 'UNAVAILABLE', cause: failed }
+    // An off-contract pick (no failed request) leaves the description to the hosted route.
+    const description = reply === null ? undefined : assemblePick(body.blocks, reply).description
     if (description === undefined) unresolved.push('description')
     else values.description = description
   }
   return { kind: 'ANSWERED', values, unresolved }
-}
-
-/** The picked ranges' blocks, in page order, each once, joined as paragraphs and capped. */
-export function descriptionOf(
-  blocks: readonly PageBlock[],
-  ranges: readonly { from: number; to: number }[],
-): string | undefined {
-  const ids = new Set<number>()
-  for (const { from, to } of ranges) {
-    const hi = Math.min(Math.max(from, to), blocks.length - 1)
-    for (let i = Math.max(Math.min(from, to), 0); i <= hi; i++) ids.add(i)
-  }
-  const text = [...ids]
-    .sort((a, b) => a - b)
-    .map((i) => blocks[i]!.t)
-    .join('\n\n')
-    .slice(0, DESCRIPTION_MD_MAX)
-    .trim()
-  return text.length > 0 ? text : undefined
 }

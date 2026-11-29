@@ -13,8 +13,9 @@ import { apiError } from '../../common/api-error'
 import type { Env } from '../../config/env'
 import { DatabaseService } from '../../database/database.service'
 import { stripContacts } from '../structuring/contact-strip'
-import { descriptionOf, jevBlockBody } from '../structuring/jev-structuring'
+import { jevBlockBody } from '../structuring/jev-structuring'
 import { buildManualStructurer } from '../structuring/model-extraction-wiring'
+import { assemblePick, field } from './block-assembly'
 import { jevPickReply } from './jev-block-pick'
 import type { ModelStructurer } from '../structuring/model-structurer'
 import { JobQueueScopeService } from './queue-scope.service'
@@ -73,11 +74,7 @@ export function createManualParsePorts(
   }
 }
 
-/** Trimmed and cut to `max`; blank is absent. */
-export function field(value: string | null, max: number): string | undefined {
-  const cut = value?.trim().slice(0, max).trim()
-  return cut ? cut : undefined
-}
+export { field }
 
 /** The guarded record as the wire answer: every field trimmed and capped to the response schema. */
 export function toParseResponse(record: {
@@ -205,12 +202,8 @@ export class ManualParseService {
       this.logger.warn('manual parse: jev pick failed, hosted fallback')
       return null
     }
-    const pick = (id: number | null) => (id === null ? null : (body.blocks[id]?.t ?? null))
-    return {
-      title: pick(reply.title),
-      company: pick(reply.company),
-      description: descriptionOf(body.blocks, reply.description) ?? null,
-    }
+    const { title, company, description } = assemblePick(body.blocks, reply)
+    return { title: title ?? null, company: company ?? null, description: description ?? null }
   }
 
   private async extract(text: string) {

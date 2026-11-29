@@ -978,14 +978,19 @@ export abstract class HtmlProvider<
     const jevSettled = new Map<string, ModelSettlement>()
     const hosted = new Map<string, ModelCandidate>()
     let viaJev = 0
+    // After one failed Jev request the rest of the cycle is owed without asking: an outage costs
+    // one retried request per cycle, not one per record.
+    let down = false
+    const budgetLeftMs = () => ctx.deadline.getTime() - ctx.now().getTime()
     for (const [id, c] of candidates) {
-      if (ctx.signal.aborted) {
+      if (down || ctx.signal.aborted) {
         jevSettled.set(id, 'OWED')
         continue
       }
       const missing = MODEL_FILLABLE_FIELDS.filter((f) => c.enrichment.fields[f] === undefined)
-      const fill = await jevFill(decision, c.text, missing)
+      const fill = await jevFill(decision, c.text, missing, budgetLeftMs)
       if (fill.kind === 'UNAVAILABLE') {
+        down = true
         jevSettled.set(id, 'OWED')
         continue
       }

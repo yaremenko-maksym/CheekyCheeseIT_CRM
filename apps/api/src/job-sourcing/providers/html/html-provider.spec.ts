@@ -1,4 +1,5 @@
 import type { DecisionAnswer, DecisionPort, DecisionRequest } from '@crm/inference'
+import { Logger } from '@nestjs/common'
 import { createHash } from 'node:crypto'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
@@ -2744,13 +2745,27 @@ describe('Stage C asks Jev first; the hosted structurer only gets what Jev left'
   it('AC3: Jev unavailable -> zero hosted calls, every record stays model-pending (owed)', async () => {
     const enrichment = new InMemoryEnrichmentState()
     const s = fakeStructurer(new Error('must not be called'))
-    const decision: DecisionPort = { decide: async () => ({ ok: false, code: 'NOT_CONFIGURED' }) }
+    let asked = 0
+    const decision: DecisionPort = {
+      decide: async () => {
+        asked += 1
+        return { ok: false, code: 'NOT_CONFIGURED' }
+      },
+    }
+    const log = vi.spyOn(Logger.prototype, 'log').mockImplementation(() => undefined)
     const w = world({ routes: twoItems() })
     const r = await provider(w, {
       enrichment,
       model: { structurer: s, policy, decision },
     }).p.collectHtml(config(), w.ctx)
     expect(s.calls).toEqual([])
+    // the first failure stops the cycle: the second record is not asked of a Jev that is down
+    expect(asked).toBe(1)
+    // one line per cycle, counts only
+    expect(log.mock.calls.map(([m]) => m)).toContain(
+      JSON.stringify({ event: 'html_structuring', viaJev: 0, viaHosted: 0, deferred: 2 }),
+    )
+    log.mockRestore()
     expect(r.model).toMatchObject({
       status: 'PARTIAL',
       reason: 'JEV_UNAVAILABLE',
@@ -2775,17 +2790,21 @@ describe('Stage C asks Jev first; the hosted structurer only gets what Jev left'
     const { decision } = jev((q) =>
       /^b\d+$/.test(q.id) ? choice(q.id, 'other', { other: 1, description: 0 }) : answers(q),
     )
+    const enrichment = new InMemoryEnrichmentState()
     const w = world({
       routes: twoItems(allButRemote, { location: 'L', employmentType: 'FT', remote: true }),
     })
-    const r = await provider(w, { model: { structurer: s, policy, decision } }).p.collectHtml(
-      config(),
-      w.ctx,
-    )
+    const r = await provider(w, {
+      enrichment,
+      model: { structurer: s, policy, decision },
+    }).p.collectHtml(config(), w.ctx)
     expect(s.calls).toHaveLength(1)
     expect(s.calls[0]!.records.map((x) => x.id)).toEqual(['b'])
     expect(r.enrichments.find((e) => e.id === 'b')?.fields.description).toBe('hosted desc')
     expect(r.enrichments.find((e) => e.id === 'a')?.fields.remote).toBe(true)
+    // a by Jev, b by the hosted route: both counted, nothing left owed
+    expect(r.model).toMatchObject({ status: 'COMPLETE', applied: 2, remainingIds: [] })
+    expect(await enrichment.get(key('a'))).toMatchObject({ modelPending: false })
   })
 
   it('a source whose robots ai-input is no sends nothing to Jev either', async () => {
