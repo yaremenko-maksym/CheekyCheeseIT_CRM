@@ -1,6 +1,12 @@
 // Strings check (council R2-14 / N14): every visible string a frame shows must be in users.md §2.8, and the reverse
 // for the strings §2.8 marks as shown in frames. Both directions are mechanical (R6-21): frame → table, and every table row
-// that names a frame → that frame's text (its uk segments, placeholders as wildcards).
+// that names a frame → that frame's text (its uk segments).
+// Matching is strict (round 8, after the transaction-sheet port was found falsely green):
+// - frame → table checks the §2.8 uk cells only (never prose or ledgers); a frame string must equal one table segment
+//   (a cell split at « / » and « · »), or, when it is a fragment cut by inline markup, be ≥ 12 characters and sit inside one;
+// - table → frame turns a `{slot}` into a bounded value (≤ 3 words, no punctuation), never a match-anything wildcard;
+//   a segment that is only slots and punctuation is skipped and counted, not counted as covered;
+// - a built-in self-test proves both directions report a string that is absent, before the real run.
 // Usage: HTML_OUT=<dir with the rendered .html files> node strings.mjs [--all]
 // It reads every frame's HTML, takes the visible text nodes and `aria-label`s, drops what is fixture data
 // (names, emails, phones, numbers, handles, dates), and prints each remaining string that the spec text does not
@@ -55,7 +61,10 @@ for (const f of readdirSync(dir).filter((n) => n.endsWith('.html'))) {
   ]
   frameText.set(
     f.replace(/\.html$/, ''),
-    decode(html.replace(/<[^>]+>/g, ' ') + ' ' + texts.slice(-200).join(' ')).replace(/\s+/g, ' '),
+    decode(html.replace(/<[^>]+>/g, ' ') + ' ' + texts.slice(-200).join(' '))
+      .replace(/\s+/g, ' ')
+      .replace(/ ([.,:;!?»)…])/g, '$1') // a tag boundary is not a space before punctuation
+      .replace(/([«(]) /g, '$1'),
   )
   for (const raw of texts) {
     const t = decode(raw)
@@ -102,7 +111,6 @@ for (const f of readdirSync(dir).filter((n) => n.endsWith('.html'))) {
     seen.get(t).add(f.replace(/\.html$/, ''))
   }
 }
-const missing = [...seen].filter(([t]) => !spec.includes(t))
 // table → frame: §2.8 rows (uk | en | status) whose status names full frame ids; each uk segment must appear there
 const table = readFileSync(join(here, '../../users.md'), 'utf8')
   .split('### 2.8')[1]
@@ -111,9 +119,47 @@ const table = readFileSync(join(here, '../../users.md'), 'utf8')
   .filter((l) => /^\| /.test(l) && !/^\| -/.test(l))
   .map((l) => l.split(' | ').map((c) => c.replace(/^\| ?|\s*\|$/g, '').trim()))
   .filter((c) => c.length >= 3 && c[0] !== 'uk')
+// R7-16: an en cell must be the exact value — a source label instead of a string is a defect
+const enPlaceholders = table.filter(([, en]) => /catalog value|role labels|ICU `select`|source label|^\(.*\)$/.test(en))
+for (const [uk] of enPlaceholders) console.log(`en placeholder: ${JSON.stringify(uk.slice(0, 60))}`)
 const esc = (x) => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+const SLOT = /\{[a-z]+\}/g
+const BOUNDED = '[^\\s.,:;!?«»()]+(?: [^\\s.,:;!?«»()]+){0,2}' // a slot is a value of at most three words
+const segmentsOf = (uk) =>
+  uk
+    .replace(/«|»/g, '')
+    .split(/ \/ | · /)
+    .map((x) => x.trim())
+    .filter((x) => x.length > 1)
+const isBare = (seg) => !/[A-Za-zА-Яа-яІіЇїЄєҐґ]/.test(seg.replace(SLOT, ''))
+const segRegex = (seg) => new RegExp(esc(seg).replace(/\\\{[a-z]+\\\}/g, BOUNDED))
+// frame → table: exact segment, or a ≥ 12-character fragment inside one (inline markup splits text nodes)
+const covered = (t, segs) => {
+  const u = t.replace(/«|»/g, '')
+  return segs.some((g) => g === u || (u.length >= 12 && g.includes(u)))
+}
+// table → frame: every non-bare segment must occur in the frame text, slots bounded
+const inFrame = (seg, text) => segRegex(seg).test(text.replace(/«|»/g, ''))
+
+// self-test: both directions must report an absent string, and a bare slot must never count as covered
+{
+  const segs = segmentsOf('Не вдалося зберегти зміни: {name} / Відкрити')
+  const fails = []
+  if (covered('Цей рядок у таблиці відсутній', segs)) fails.push('frame→table accepted an absent string')
+  if (covered('Відкр', segs)) fails.push('frame→table accepted a short fragment')
+  if (!covered('Відкрити', segs)) fails.push('frame→table rejected an exact segment')
+  if (inFrame('Вигадане речення {name}', 'Не вдалося зберегти зміни: Олег Ткач')) fails.push('table→frame accepted an absent segment')
+  if (!isBare('{name}') || !isBare('{n}: {title}')) fails.push('a bare slot was not recognised')
+  if (inFrame('Зміни збережено: {name}', 'Зміни збережено: це дуже довгий текст, що іде далі й далі'))
+    fails.push('a slot matched an unbounded run of words')
+  if (!inFrame('Зміни збережено: {name}', 'x Зміни збережено: Олег Ткач y')) fails.push('table→frame rejected a real match')
+  if (fails.length) throw new Error(`strings.mjs self-test failed: ${fails.join('; ')}`)
+}
+const tableSegs = table.flatMap(([uk]) => segmentsOf(uk))
+const missing = [...seen].filter(([t]) => !covered(t, tableSegs))
 const reverse = []
 let rowsChecked = 0
+let bare = 0
 for (const [uk, , status] of table) {
   // `create-error-375`, `-768` → the shorthand reuses the stem of the full id before it
   let stem = ''
@@ -128,18 +174,12 @@ for (const [uk, , status] of table) {
     .filter((n) => frameText.has(n))
   if (!named.length) continue
   rowsChecked++
-  const segs = uk
-    .replace(/«|»/g, '')
-    .split(/ \/ | · /)
-    .map((x) => x.trim())
-    .filter((x) => x.length > 1)
-  for (const seg of segs) {
-    const re = new RegExp(
-      esc(seg.replace(/«|»/g, ''))
-        .replace(/\\\{[a-z]+\\\}/g, '.+?')
-        .replace(/ /g, '\\s*'),
-    )
-    const hit = named.some((n) => re.test(frameText.get(n).replace(/«|»/g, '')))
+  for (const seg of segmentsOf(uk)) {
+    if (isBare(seg)) {
+      bare++
+      continue
+    }
+    const hit = named.some((n) => inFrame(seg, frameText.get(n)))
     if (!hit) reverse.push(`${JSON.stringify(seg)}  -> not in ${named.slice(0, 3).join(', ')}`)
   }
 }
@@ -149,8 +189,8 @@ for (const [t, fr] of missing)
     `${JSON.stringify(t)}  <- ${[...fr].slice(0, 3).join(', ')}${fr.size > 3 ? ` +${fr.size - 3}` : ''}`,
   )
 console.log(
-  `checked ${seen.size} distinct strings from the frames; not in users.md: ${missing.length}; table rows naming a frame: ${rowsChecked}, segments not in their frame: ${reverse.length}`,
+  `checked ${seen.size} distinct strings from the frames; not in users.md: ${missing.length}; table rows naming a frame: ${rowsChecked}, segments not in their frame: ${reverse.length}, bare slots skipped: ${bare}; en placeholders: ${enPlaceholders.length}`,
 )
 if (!seen.size || !rowsChecked)
   throw new Error('nothing was read: no frame strings or no table rows naming a frame')
-process.exit(missing.length + reverse.length ? 1 : 0)
+process.exit(missing.length + reverse.length + enPlaceholders.length ? 1 : 0)
