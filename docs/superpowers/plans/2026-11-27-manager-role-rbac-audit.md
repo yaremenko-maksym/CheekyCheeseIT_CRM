@@ -47,8 +47,13 @@ Reconciled against a raw `grep` over the same roots (non-test files):
 ## PR 2 progress
 
 - A tick means the MANAGER deny (or his self grant) has test evidence. The evidence is named on the row. The class
-  shown is still the generator's proposal, unless the row says otherwise.
-- Ticked: 638 of 638. By class: ADMIN only 131, ADMIN only (default-deny) 8, ADMIN or MANAGER-in-scope 494, MANAGER-specific 5.
+  shown is the confirmed one; a row whose class changed in review says so.
+- Every row ends in `grant: <PR>`, taken from that PR's Scope text in the plan: `none` on an ADMIN only row, `PR 2` on
+  his self endpoints (granted here), `PR 3` for users / projects / teams / credentials and the web `/team`,
+  `/projects`, `/routing`, `PR 3b` for the product modules of Q-E, and the finance PR (5a / 5b / 5c / 7a / 7b / 9) the
+  plan names for a money row. Review round 1 re-classed 7 rows ADMIN only: no plan PR grants them to the MANAGER (the
+  DROP self endpoints and the project finance-settings setter).
+- Ticked: 638 of 638. By class: ADMIN only 138, ADMIN only (default-deny) 8, ADMIN or MANAGER-in-scope 487, MANAGER-specific 5.
 - HTTP evidence (PR 2 continuation): `<module>.manager-deny.rbac.integration.spec.ts` boots the compiled `AppModule`
   against a scratch database with an ONBOARDED MANAGER and calls every handler of the module's controllers over
   HTTP. A 403 counts only when it is the handler's own (an `ONBOARDING_REQUIRED` body fails the sweep). A row read
@@ -58,13 +63,12 @@ Reconciled against a raw `grep` over the same roots (non-test files):
   (`route-access.spec.ts`), the redirect (`apps/e2e/tests/manager-role.spec.ts`) and the backend deny of the page's
   data. A component row additionally needs the import graph: its file is not imported, directly or transitively, by
   `/profile`, `/onboarding`, `/pending`, the layout or the root. Files that are (the profile shell and tabs, the
-  user dialog, the sidebar, onboarding context) stay unticked until a test with role MANAGER names them.
-- Correction (PR 2 continuation): an earlier revision of this note counted 178 ticks. 17 of them rested on
+  user dialog, the sidebar, onboarding context) are ticked only on a test that renders them with role MANAGER, named
+  on the row.
+- History (PR 2 continuation): an earlier revision of this note counted 178 ticks. 17 of them rested on
   classification only, with no test named (auth `me`, the six notifications handlers, onboarding `status`,
-  `getPending`, `getMe`, the five recording-media handlers, the two telemetry handlers). They are unticked and
-  marked `classified, test pending` until a test names them.
-- Unticked: 0. These rows are justified by reading only, or not yet reviewed. They get a test or a re-class in a
-  follow-up.
+  `getPending`, `getMe`, the five recording-media handlers, the two telemetry handlers). Each now names its test.
+- Unticked: 0. No row rests on reading alone: every tick names its test.
 - The six `meeting-recorder.controller.ts` rows read `no-roles`, but `MeetingRecorderAdminController` carries a
   class-level `@Roles('ADMIN')`. The generator attributed both classes in the file to one.
 
@@ -81,12 +85,12 @@ Reconciled against a raw `grep` over the same roots (non-test files):
 #### `apps/api/src/auth/auth.controller.ts`
 
 - [x] `impersonate` — @Roles('ADMIN'); admin-cmp — **ADMIN only** — PR 2: MANAGER refused by `RolesGuard` (`manager-deny.roles-sweep.unit.spec.ts`); grant: none
-- [x] `me` — no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope** — PR 2: self endpoint: `GET /api/auth/me` answers about himself only (`notifications.manager-deny.rbac.integration.spec.ts`); grant: PR 3b
+- [x] `me` — no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope** — PR 2: self endpoint: `GET /api/auth/me` answers about himself only (`notifications.manager-deny.rbac.integration.spec.ts`); grant: PR 2 (self endpoint, granted here)
 - [x] `stopImpersonating` — admin-cmp; no-roles (guard no-op: service must check) — **ADMIN only** — PR 2: MANAGER session with no impersonation: 400 `IMPERSONATION_NOT_ACTIVE`, no ADMIN session issued (`notifications.manager-deny.rbac.integration.spec.ts`); grant: none
 
 #### `apps/api/src/auth/onboarding.guard.ts`
 
-- [x] `rawUrl` — admin-cmp — **ADMIN only** — PR 2: MANAGER owing a contract is held at the guard with `ONBOARDING_REQUIRED` (owner 2026-11-29: stays blocked), owing nothing passes (`apps/api/src/auth/onboarding.guard.spec.ts` "MANAGER owing a contract" / "MANAGER owing nothing passes")
+- [x] `rawUrl` — admin-cmp — **ADMIN only** — PR 2: MANAGER owing a contract is held at the guard with `ONBOARDING_REQUIRED` (owner 2026-11-29: stays blocked), owing nothing passes (`apps/api/src/auth/onboarding.guard.spec.ts` "MANAGER owing a contract" / "MANAGER owing nothing passes"); grant: none
 
 #### `apps/api/src/common/guards/roles.guard.ts`
 
@@ -94,12 +98,12 @@ Reconciled against a raw `grep` over the same roots (non-test files):
 
 #### `apps/api/src/common/hr-access.service.ts`
 
-- [x] `inArray` — db-role; role-branch — **ADMIN only (default-deny)** — PR 2: an active MANAGER in an HR's team adds no senior and no drop id to the HR scope; the SENIOR beside him does (`apps/api/src/common/hr-scope.rbac.integration.spec.ts` "a MANAGER in the HR team gives no scope")
-- [x] `isNull` — role-branch — **ADMIN only (default-deny)** — PR 2: same test: the `isNull(left_at)` active-member read keeps the SENIOR, never the MANAGER (`hr-scope.rbac.integration.spec.ts`)
+- [x] `inArray` — db-role; role-branch — **ADMIN only (default-deny)** — PR 2: an active MANAGER in an HR's team adds no senior and no drop id to the HR scope; the SENIOR beside him does (`apps/api/src/common/hr-scope.rbac.integration.spec.ts` "a MANAGER in the HR team gives no scope"); grant: none
+- [x] `isNull` — role-branch — **ADMIN only (default-deny)** — PR 2: same test: the `isNull(left_at)` active-member read keeps the SENIOR, never the MANAGER (`hr-scope.rbac.integration.spec.ts`); grant: none
 
 #### `apps/api/src/contact/contact.service.ts`
 
-- [x] `submit` — db-role — **ADMIN only (default-deny)** — PR 2: the contact form mails ADMIN only: a seeded MANAGER is not a recipient (`apps/api/src/contact/contact.integration.spec.ts` happy path, `lastInput.to` not containing the MANAGER email)
+- [x] `submit` — db-role — **ADMIN only (default-deny)** — PR 2: the contact form mails ADMIN only: a seeded MANAGER is not a recipient (`apps/api/src/contact/contact.integration.spec.ts` happy path, `lastInput.to` not containing the MANAGER email); grant: none
 
 #### `apps/api/src/contracts/contract-rendering.ts`
 
@@ -150,23 +154,23 @@ Reconciled against a raw `grep` over the same roots (non-test files):
 
 #### `apps/api/src/credentials/credentials.controller.ts`
 
-- [x] `create` — no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER refused on real rows (draft project, DROP team, ADMIN-created credential) with Zod-valid bodies: 403, or the module's hiding 404 where the ADMIN control reaches the same row (`projects.manager-deny.rbac.integration.spec.ts` sweep); grant: PR 3b
-- [x] `list` — no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER refused on real rows (draft project, DROP team, ADMIN-created credential) with Zod-valid bodies: 403, or the module's hiding 404 where the ADMIN control reaches the same row (`projects.manager-deny.rbac.integration.spec.ts` sweep); grant: PR 3b
-- [x] `remove` — no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER refused on real rows (draft project, DROP team, ADMIN-created credential) with Zod-valid bodies: 403, or the module's hiding 404 where the ADMIN control reaches the same row (`projects.manager-deny.rbac.integration.spec.ts` sweep); grant: PR 3b
-- [x] `reveal` — no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER refused on real rows (draft project, DROP team, ADMIN-created credential) with Zod-valid bodies: 403, or the module's hiding 404 where the ADMIN control reaches the same row (`projects.manager-deny.rbac.integration.spec.ts` sweep); grant: PR 3b
-- [x] `update` — no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER refused on real rows (draft project, DROP team, ADMIN-created credential) with Zod-valid bodies: 403, or the module's hiding 404 where the ADMIN control reaches the same row (`projects.manager-deny.rbac.integration.spec.ts` sweep); grant: PR 3b
+- [x] `create` — no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER refused on real rows (draft project, DROP team, ADMIN-created credential) with Zod-valid bodies: 403, or the module's hiding 404 where the ADMIN control reaches the same row (`projects.manager-deny.rbac.integration.spec.ts` sweep); grant: PR 3
+- [x] `list` — no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER refused on real rows (draft project, DROP team, ADMIN-created credential) with Zod-valid bodies: 403, or the module's hiding 404 where the ADMIN control reaches the same row (`projects.manager-deny.rbac.integration.spec.ts` sweep); grant: PR 3
+- [x] `remove` — no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER refused on real rows (draft project, DROP team, ADMIN-created credential) with Zod-valid bodies: 403, or the module's hiding 404 where the ADMIN control reaches the same row (`projects.manager-deny.rbac.integration.spec.ts` sweep); grant: PR 3
+- [x] `reveal` — no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER refused on real rows (draft project, DROP team, ADMIN-created credential) with Zod-valid bodies: 403, or the module's hiding 404 where the ADMIN control reaches the same row (`projects.manager-deny.rbac.integration.spec.ts` sweep); grant: PR 3
+- [x] `update` — no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER refused on real rows (draft project, DROP team, ADMIN-created credential) with Zod-valid bodies: 403, or the module's hiding 404 where the ADMIN control reaches the same row (`projects.manager-deny.rbac.integration.spec.ts` sweep); grant: PR 3
 
 #### `apps/api/src/credentials/credentials.service.ts`
 
-- [x] `assertAccess` — admin-cmp — **ADMIN or MANAGER-in-scope** — PR 2: project and user credentials: every handler refuses MANAGER on a real row, the row unchanged (`projects.manager-deny.rbac.integration.spec.ts`, `users.manager-deny.rbac.integration.spec.ts`); grant: PR 3b
-- [x] `canAccess` — admin-cmp; role-branch — **ADMIN or MANAGER-in-scope** — PR 2: project and user credentials: every handler refuses MANAGER on a real row, the row unchanged (`projects.manager-deny.rbac.integration.spec.ts`, `users.manager-deny.rbac.integration.spec.ts`); grant: PR 3b
-- [x] `viewer` — admin-cmp — **ADMIN or MANAGER-in-scope** — PR 2: project and user credentials: every handler refuses MANAGER on a real row, the row unchanged (`projects.manager-deny.rbac.integration.spec.ts`, `users.manager-deny.rbac.integration.spec.ts`); grant: PR 3b
+- [x] `assertAccess` — admin-cmp — **ADMIN or MANAGER-in-scope** — PR 2: project and user credentials: every handler refuses MANAGER on a real row, the row unchanged (`projects.manager-deny.rbac.integration.spec.ts`, `users.manager-deny.rbac.integration.spec.ts`); grant: PR 3
+- [x] `canAccess` — admin-cmp; role-branch — **ADMIN or MANAGER-in-scope** — PR 2: project and user credentials: every handler refuses MANAGER on a real row, the row unchanged (`projects.manager-deny.rbac.integration.spec.ts`, `users.manager-deny.rbac.integration.spec.ts`); grant: PR 3
+- [x] `viewer` — admin-cmp — **ADMIN or MANAGER-in-scope** — PR 2: project and user credentials: every handler refuses MANAGER on a real row, the row unchanged (`projects.manager-deny.rbac.integration.spec.ts`, `users.manager-deny.rbac.integration.spec.ts`); grant: PR 3
 
 #### `apps/api/src/credentials/user-credentials.controller.ts`
 
-- [x] `list` — no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER refused with the handler's 403 over HTTP on a real senior's id, bodies that pass Zod (`users.manager-deny.rbac.integration.spec.ts` sweep); grant: PR 3b
-- [x] `reveal` — no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER refused with the handler's 403 over HTTP on a real senior's id, bodies that pass Zod (`users.manager-deny.rbac.integration.spec.ts` sweep); grant: PR 3b
-- [x] `update` — no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER refused with the handler's 403 over HTTP on a real senior's id, bodies that pass Zod (`users.manager-deny.rbac.integration.spec.ts` sweep); grant: PR 3b
+- [x] `list` — no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER refused with the handler's 403 over HTTP on a real senior's id, bodies that pass Zod (`users.manager-deny.rbac.integration.spec.ts` sweep); grant: PR 3
+- [x] `reveal` — no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER refused with the handler's 403 over HTTP on a real senior's id, bodies that pass Zod (`users.manager-deny.rbac.integration.spec.ts` sweep); grant: PR 3
+- [x] `update` — no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER refused with the handler's 403 over HTTP on a real senior's id, bodies that pass Zod (`users.manager-deny.rbac.integration.spec.ts` sweep); grant: PR 3
 
 #### `apps/api/src/database/schema/enums.ts`
 
@@ -179,7 +183,7 @@ Reconciled against a raw `grep` over the same roots (non-test files):
 
 #### `apps/api/src/documents/document-upload-rbac.util.ts`
 
-- [x] `category` — admin-cmp; role-branch — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER is outside every upload allowlist except his own avatar (RESUME/SCAN/RECEIPT/LOGO `CATEGORY_FORBIDDEN`, CONTRACT `CONTRACT_RESTRICTED`, INVOICE `INVOICE_FORBIDDEN`); the in-scope grant is a later PR (`apps/api/src/documents/document-upload-rbac.util.spec.ts` MATRIX)
+- [x] `category` — admin-cmp; role-branch — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER is outside every upload allowlist except his own avatar (RESUME/SCAN/RECEIPT/LOGO `CATEGORY_FORBIDDEN`, CONTRACT `CONTRACT_RESTRICTED`, INVOICE `INVOICE_FORBIDDEN`); the in-scope grant is a later PR (`apps/api/src/documents/document-upload-rbac.util.spec.ts` MATRIX); grant: PR 3b
 
 #### `apps/api/src/documents/document-visibility.util.ts`
 
@@ -215,14 +219,14 @@ Reconciled against a raw `grep` over the same roots (non-test files):
 
 #### `apps/api/src/finance/admin-income.service.ts`
 
-- [x] `currentUser` — admin-cmp — **ADMIN or MANAGER-in-scope** — PR 2: reached only by handlers the finance sweep shows refusing MANAGER (`finance.manager-deny.rbac.integration.spec.ts`); grant: PR 3b
-- [x] `eq` — admin-cmp — **ADMIN or MANAGER-in-scope** — PR 2: reached only by handlers the finance sweep shows refusing MANAGER (`finance.manager-deny.rbac.integration.spec.ts`); grant: PR 3b
+- [x] `currentUser` — admin-cmp — **ADMIN or MANAGER-in-scope** — PR 2: reached only by handlers the finance sweep shows refusing MANAGER (`finance.manager-deny.rbac.integration.spec.ts`); grant: PR 7b
+- [x] `eq` — admin-cmp — **ADMIN or MANAGER-in-scope** — PR 2: reached only by handlers the finance sweep shows refusing MANAGER (`finance.manager-deny.rbac.integration.spec.ts`); grant: PR 7b
 
 #### `apps/api/src/finance/balance.controller.ts`
 
 - [x] `getAdmin` — no-roles (guard no-op: service must check) — **ADMIN only** — PR 2: MANAGER refused with the handler's 403 over HTTP, ADMIN control 2xx (`balance.manager-deny.rbac.integration.spec.ts`); grant: none
 - [x] `getSenior` — no-roles (guard no-op: service must check) — **ADMIN only** — PR 2: MANAGER refused with the handler's 403 over HTTP, ADMIN control 2xx (`balance.manager-deny.rbac.integration.spec.ts`); grant: none
-- [x] `getTotalEarned` — no-roles (guard no-op: service must check) — **MANAGER-specific** — PR 2: MANAGER refused with the handler's 403 over HTTP, ADMIN control 2xx (`balance.manager-deny.rbac.integration.spec.ts`); grant: PR 6 / 7a / 7b / 9 (per plan)
+- [x] `getTotalEarned` — no-roles (guard no-op: service must check) — **MANAGER-specific** — PR 2: MANAGER refused with the handler's 403 over HTTP, ADMIN control 2xx (`balance.manager-deny.rbac.integration.spec.ts`); grant: PR 9 (`getTotalEarned` MANAGER branch)
 - [x] `list` — no-roles (guard no-op: service must check); role-branch — **ADMIN only** — PR 2: MANAGER refused with the handler's 403 over HTTP, ADMIN control 2xx (`balance.manager-deny.rbac.integration.spec.ts`); grant: none
 
 #### `apps/api/src/finance/balance.service.ts`
@@ -231,7 +235,7 @@ Reconciled against a raw `grep` over the same roots (non-test files):
 - [x] `assertCanListPendingObligations` — admin-cmp — **ADMIN only** — PR 2: reached only by the balance handlers, which refuse MANAGER over HTTP (`balance.manager-deny.rbac.integration.spec.ts`); grant: none
 - [x] `assertCanReadAdminBalance` — admin-cmp — **ADMIN only** — PR 2: reached only by the balance handlers, which refuse MANAGER over HTTP (`balance.manager-deny.rbac.integration.spec.ts`); grant: none
 - [x] `assertCanReadSeniorBalance` — admin-cmp; role-branch — **ADMIN only** — PR 2: reached only by the balance handlers, which refuse MANAGER over HTTP (`balance.manager-deny.rbac.integration.spec.ts`); grant: none
-- [x] `assertCanReadTotalEarned` — admin-cmp — **MANAGER-specific** — PR 2: MANAGER branch throws Forbidden (`balance.total-earned-salary-roles.spec.ts`, AC 4); grant: PR 6 / 7a / 7b / 9 (per plan)
+- [x] `assertCanReadTotalEarned` — admin-cmp — **MANAGER-specific** — PR 2: MANAGER branch throws Forbidden (`balance.total-earned-salary-roles.spec.ts`, AC 4); grant: PR 9 (`getTotalEarned` MANAGER branch)
 
 #### `apps/api/src/finance/company-account.controller.ts`
 
@@ -252,13 +256,13 @@ Reconciled against a raw `grep` over the same roots (non-test files):
 
 #### `apps/api/src/finance/company-obligations.util.ts`
 
-- [x] `dbtx` — admin-cmp — **ADMIN or MANAGER-in-scope** — PR 2: reached only by handlers the finance sweep shows refusing MANAGER (`finance.manager-deny.rbac.integration.spec.ts`); grant: PR 3b
+- [x] `dbtx` — admin-cmp — **ADMIN or MANAGER-in-scope** — PR 2: reached only by handlers the finance sweep shows refusing MANAGER (`finance.manager-deny.rbac.integration.spec.ts`); grant: PR 7b
 
 #### `apps/api/src/finance/drop-self.service.ts`
 
-- [x] `getDropSelfPayments` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: reached only by the drop-self handlers, which refuse MANAGER over HTTP (`finance.manager-deny.rbac.integration.spec.ts` sweep); grant: PR 3b
-- [x] `getDropSelfSummary` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: reached only by the drop-self handlers, which refuse MANAGER over HTTP (`finance.manager-deny.rbac.integration.spec.ts` sweep); grant: PR 3b
-- [x] `query` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: reached only by the drop-self handlers, which refuse MANAGER over HTTP (`finance.manager-deny.rbac.integration.spec.ts` sweep); grant: PR 3b
+- [x] `getDropSelfPayments` — role-branch — **ADMIN only** — PR 2: reached only by the drop-self handlers, which refuse MANAGER over HTTP (`finance.manager-deny.rbac.integration.spec.ts` sweep); re-classed ADMIN only in review round 1: DROP self-service figures; the plan gives the MANAGER no DROP self surface; grant: none
+- [x] `getDropSelfSummary` — role-branch — **ADMIN only** — PR 2: reached only by the drop-self handlers, which refuse MANAGER over HTTP (`finance.manager-deny.rbac.integration.spec.ts` sweep); re-classed ADMIN only in review round 1: DROP self-service figures; the plan gives the MANAGER no DROP self surface; grant: none
+- [x] `query` — role-branch — **ADMIN only** — PR 2: reached only by the drop-self handlers, which refuse MANAGER over HTTP (`finance.manager-deny.rbac.integration.spec.ts` sweep); re-classed ADMIN only in review round 1: DROP self-service figures; the plan gives the MANAGER no DROP self surface; grant: none
 
 #### `apps/api/src/finance/edit-cascade.service.ts`
 
@@ -266,7 +270,7 @@ Reconciled against a raw `grep` over the same roots (non-test files):
 
 #### `apps/api/src/finance/finance-predicates.util.ts`
 
-- [x] `isInternalCompanySide` — admin-cmp — **ADMIN or MANAGER-in-scope** — PR 2: only caller `mapTx` never maps a row for MANAGER (`finance.manager-deny.rbac.integration.spec.ts`); grant: PR 3b
+- [x] `isInternalCompanySide` — admin-cmp — **ADMIN or MANAGER-in-scope** — PR 2: only caller `mapTx` never maps a row for MANAGER (`finance.manager-deny.rbac.integration.spec.ts`); grant: PR 7b
 
 #### `apps/api/src/finance/income-compliance.util.ts`
 
@@ -274,8 +278,8 @@ Reconciled against a raw `grep` over the same roots (non-test files):
 
 #### `apps/api/src/finance/income-receipt.service.ts`
 
-- [x] `assertTransactionWritable` — admin-cmp — **ADMIN or MANAGER-in-scope** — PR 2: senior-income edit and receipt attach on a seeded row: MANAGER 403, row unchanged (`finance.manager-deny.rbac.integration.spec.ts`); grant: PR 3b
-- [x] `currentUser` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: senior-income edit and receipt attach on a seeded row: MANAGER 403, row unchanged (`finance.manager-deny.rbac.integration.spec.ts`); grant: PR 3b
+- [x] `assertTransactionWritable` — admin-cmp — **ADMIN or MANAGER-in-scope** — PR 2: senior-income edit and receipt attach on a seeded row: MANAGER 403, row unchanged (`finance.manager-deny.rbac.integration.spec.ts`); grant: PR 7b
+- [x] `currentUser` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: senior-income edit and receipt attach on a seeded row: MANAGER 403, row unchanged (`finance.manager-deny.rbac.integration.spec.ts`); grant: PR 7b
 
 #### `apps/api/src/finance/onchain-claim.service.ts`
 
@@ -284,63 +288,63 @@ Reconciled against a raw `grep` over the same roots (non-test files):
 
 #### `apps/api/src/finance/payout-confirmation.service.ts`
 
-- [x] `currentUser` — admin-cmp — **ADMIN or MANAGER-in-scope** — PR 2: reached only by handlers the finance sweep shows refusing MANAGER (`finance.manager-deny.rbac.integration.spec.ts`); grant: PR 3b
-- [x] `readBack` — admin-cmp — **ADMIN or MANAGER-in-scope** — PR 2: reached only by handlers the finance sweep shows refusing MANAGER (`finance.manager-deny.rbac.integration.spec.ts`); grant: PR 3b
+- [x] `currentUser` — admin-cmp — **ADMIN or MANAGER-in-scope** — PR 2: reached only by handlers the finance sweep shows refusing MANAGER (`finance.manager-deny.rbac.integration.spec.ts`); grant: PR 7b
+- [x] `readBack` — admin-cmp — **ADMIN or MANAGER-in-scope** — PR 2: reached only by handlers the finance sweep shows refusing MANAGER (`finance.manager-deny.rbac.integration.spec.ts`); grant: PR 7b
 
 #### `apps/api/src/finance/payout-request-read.service.ts`
 
-- [x] `findPayoutRequest` — admin-cmp; role-branch — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER payout list is `[]` while ADMIN sees the seeded row; detail refused (`finance.manager-deny.rbac.integration.spec.ts`); grant: PR 3b
-- [x] `findPayoutRequests` — admin-cmp; role-branch — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER payout list is `[]` while ADMIN sees the seeded row; detail refused (`finance.manager-deny.rbac.integration.spec.ts`); grant: PR 3b
+- [x] `findPayoutRequest` — admin-cmp; role-branch — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER payout list is `[]` while ADMIN sees the seeded row; detail refused (`finance.manager-deny.rbac.integration.spec.ts`); grant: PR 7a
+- [x] `findPayoutRequests` — admin-cmp; role-branch — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER payout list is `[]` while ADMIN sees the seeded row; detail refused (`finance.manager-deny.rbac.integration.spec.ts`); grant: PR 7a
 
 #### `apps/api/src/finance/payout-request.service.ts`
 
-- [x] `currentUser` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: reached only by handlers the finance sweep shows refusing MANAGER (`finance.manager-deny.rbac.integration.spec.ts`); grant: PR 3b
+- [x] `currentUser` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: reached only by handlers the finance sweep shows refusing MANAGER (`finance.manager-deny.rbac.integration.spec.ts`); grant: PR 7a
 
 #### `apps/api/src/finance/payout-settlement.service.ts`
 
-- [x] `currentUser` — admin-cmp; role-branch — **ADMIN or MANAGER-in-scope** — PR 2: reached only by handlers the finance sweep shows refusing MANAGER (`finance.manager-deny.rbac.integration.spec.ts`); grant: PR 3b
+- [x] `currentUser` — admin-cmp; role-branch — **ADMIN or MANAGER-in-scope** — PR 2: reached only by handlers the finance sweep shows refusing MANAGER (`finance.manager-deny.rbac.integration.spec.ts`); grant: PR 7b
 
 #### `apps/api/src/finance/pending-settlement.controller.ts`
 
-- [x] `listCompany` — @Roles('ADMIN') — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER refused by `RolesGuard` (`manager-deny.roles-sweep.unit.spec.ts`); grant: PR 3b
-- [x] `listSenior` — @Roles('ADMIN', 'SENIOR') — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER refused by `RolesGuard` (`manager-deny.roles-sweep.unit.spec.ts`); grant: PR 3b
-- [x] `settleCompanyBySourceTransaction` — @Roles('ADMIN') — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER refused by `RolesGuard` (`manager-deny.roles-sweep.unit.spec.ts`); grant: PR 3b
+- [x] `listCompany` — @Roles('ADMIN') — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER refused by `RolesGuard` (`manager-deny.roles-sweep.unit.spec.ts`); grant: PR 7b
+- [x] `listSenior` — @Roles('ADMIN', 'SENIOR') — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER refused by `RolesGuard` (`manager-deny.roles-sweep.unit.spec.ts`); grant: PR 7b
+- [x] `settleCompanyBySourceTransaction` — @Roles('ADMIN') — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER refused by `RolesGuard` (`manager-deny.roles-sweep.unit.spec.ts`); grant: PR 7b
 
 #### `apps/api/src/finance/pending-settlement.service.ts`
 
-- [x] `actor` — admin-cmp — **ADMIN or MANAGER-in-scope** — PR 2: reached only by handlers the finance sweep shows refusing MANAGER (`finance.manager-deny.rbac.integration.spec.ts`); grant: PR 3b
-- [x] `conjuncts` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: reached only by handlers the finance sweep shows refusing MANAGER (`finance.manager-deny.rbac.integration.spec.ts`); grant: PR 3b
-- [x] `listCompanyObligations` — admin-cmp — **ADMIN or MANAGER-in-scope** — PR 2: reached only by handlers the finance sweep shows refusing MANAGER (`finance.manager-deny.rbac.integration.spec.ts`); grant: PR 3b
-- [x] `listSeniorObligations` — admin-cmp — **ADMIN or MANAGER-in-scope** — PR 2: reached only by handlers the finance sweep shows refusing MANAGER (`finance.manager-deny.rbac.integration.spec.ts`); grant: PR 3b
+- [x] `actor` — admin-cmp — **ADMIN or MANAGER-in-scope** — PR 2: reached only by handlers the finance sweep shows refusing MANAGER (`finance.manager-deny.rbac.integration.spec.ts`); grant: PR 7b
+- [x] `conjuncts` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: reached only by handlers the finance sweep shows refusing MANAGER (`finance.manager-deny.rbac.integration.spec.ts`); grant: PR 7b
+- [x] `listCompanyObligations` — admin-cmp — **ADMIN or MANAGER-in-scope** — PR 2: reached only by handlers the finance sweep shows refusing MANAGER (`finance.manager-deny.rbac.integration.spec.ts`); grant: PR 7b
+- [x] `listSeniorObligations` — admin-cmp — **ADMIN or MANAGER-in-scope** — PR 2: reached only by handlers the finance sweep shows refusing MANAGER (`finance.manager-deny.rbac.integration.spec.ts`); grant: PR 7b
 
 #### `apps/api/src/finance/project-finance-settings.service.ts`
 
-- [x] `currentUser` — admin-cmp — **ADMIN or MANAGER-in-scope** — PR 2: reached only by handlers the finance sweep shows refusing MANAGER (`finance.manager-deny.rbac.integration.spec.ts`); grant: PR 3b
-- [x] `getProjectFinanceSettings` — admin-cmp — **ADMIN or MANAGER-in-scope** — PR 2: reached only by handlers the finance sweep shows refusing MANAGER (`finance.manager-deny.rbac.integration.spec.ts`); grant: PR 3b
+- [x] `currentUser` — admin-cmp — **ADMIN or MANAGER-in-scope** — PR 2: reached only by handlers the finance sweep shows refusing MANAGER (`finance.manager-deny.rbac.integration.spec.ts`); grant: PR 5a
+- [x] `getProjectFinanceSettings` — admin-cmp — **ADMIN or MANAGER-in-scope** — PR 2: reached only by handlers the finance sweep shows refusing MANAGER (`finance.manager-deny.rbac.integration.spec.ts`); grant: PR 5a
 
 #### `apps/api/src/finance/salary-payment.service.ts`
 
-- [x] `assertTransactionWritable` — admin-cmp — **ADMIN or MANAGER-in-scope** — PR 2: reached only by handlers the finance sweep shows refusing MANAGER (`finance.manager-deny.rbac.integration.spec.ts`); grant: PR 3b
-- [x] `createMonthlySalaries` — db-role — **ADMIN or MANAGER-in-scope** — PR 2: the monthly salary cron accrues no salary for an active MANAGER with a monthly salary set; the active HR employee beside him is paid (`apps/api/src/finance/salary-archived-receiver.integration.spec.ts` AC1, `ACTIVE_MANAGER_ID`); MANAGER salary accrual is not in PR 2
-- [x] `currentUser` — admin-cmp — **ADMIN or MANAGER-in-scope** — PR 2: reached only by handlers the finance sweep shows refusing MANAGER (`finance.manager-deny.rbac.integration.spec.ts`); grant: PR 3b
+- [x] `assertTransactionWritable` — admin-cmp — **ADMIN or MANAGER-in-scope** — PR 2: reached only by handlers the finance sweep shows refusing MANAGER (`finance.manager-deny.rbac.integration.spec.ts`); grant: PR 7b
+- [x] `createMonthlySalaries` — db-role — **ADMIN or MANAGER-in-scope** — PR 2: the monthly salary cron accrues no salary for an active MANAGER with a monthly salary set; the active HR employee beside him is paid (`apps/api/src/finance/salary-archived-receiver.integration.spec.ts` AC1, `ACTIVE_MANAGER_ID`); MANAGER salary accrual is not in PR 2; grant: PR 5c (salary cron)
+- [x] `currentUser` — admin-cmp — **ADMIN or MANAGER-in-scope** — PR 2: reached only by handlers the finance sweep shows refusing MANAGER (`finance.manager-deny.rbac.integration.spec.ts`); grant: PR 7b
 
 #### `apps/api/src/finance/salary.service.ts`
 
-- [x] `Array` — db-role — **ADMIN or MANAGER-in-scope** — PR 2: same test: the HR receiver read (`eq(role, 'HR')`) never picks the MANAGER (`salary-archived-receiver.integration.spec.ts`)
-- [x] `currentUser` — admin-cmp — **ADMIN or MANAGER-in-scope** — PR 2: reached only by handlers the finance sweep shows refusing MANAGER (`finance.manager-deny.rbac.integration.spec.ts`); grant: PR 3b
-- [x] `project` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: the project-salary branch is JUNIOR-only: a MANAGER member of an ACTIVE project accrues nothing, the JUNIOR beside him does (`apps/api/src/finance/junior-salary-draft-project-guard.unit.spec.ts`)
-- [x] `query` — admin-cmp — **ADMIN or MANAGER-in-scope** — PR 2: reached only by handlers the finance sweep shows refusing MANAGER (`finance.manager-deny.rbac.integration.spec.ts`); grant: PR 3b
+- [x] `Array` — db-role — **ADMIN or MANAGER-in-scope** — PR 2: same test: the HR receiver read (`eq(role, 'HR')`) never picks the MANAGER (`salary-archived-receiver.integration.spec.ts`); grant: PR 5c
+- [x] `currentUser` — admin-cmp — **ADMIN or MANAGER-in-scope** — PR 2: reached only by handlers the finance sweep shows refusing MANAGER (`finance.manager-deny.rbac.integration.spec.ts`); grant: PR 5c
+- [x] `project` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: the project-salary branch is JUNIOR-only: a MANAGER member of an ACTIVE project accrues nothing, the JUNIOR beside him does (`apps/api/src/finance/junior-salary-draft-project-guard.unit.spec.ts`); grant: PR 5c
+- [x] `query` — admin-cmp — **ADMIN or MANAGER-in-scope** — PR 2: reached only by handlers the finance sweep shows refusing MANAGER (`finance.manager-deny.rbac.integration.spec.ts`); grant: PR 5c
 
 #### `apps/api/src/finance/senior-drop-income.service.ts`
 
-- [x] `currentUser` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: reached only by handlers the finance sweep shows refusing MANAGER (`finance.manager-deny.rbac.integration.spec.ts`); grant: PR 3b
+- [x] `currentUser` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: reached only by handlers the finance sweep shows refusing MANAGER (`finance.manager-deny.rbac.integration.spec.ts`); grant: PR 5b
 
 #### `apps/api/src/finance/summary.service.ts`
 
 - [x] `allTxs` — db-role — **ADMIN only** — PR 2: reached only by summary handlers, which refuse MANAGER over HTTP (`finance.manager-deny.rbac.integration.spec.ts` sweep); grant: none
 - [x] `dropBalances` — db-role — **ADMIN only** — PR 2: reached only by summary handlers, which refuse MANAGER over HTTP (`finance.manager-deny.rbac.integration.spec.ts` sweep); grant: none
 - [x] `getSeniorSummary` — admin-cmp — **ADMIN only** — PR 2: reached only by summary handlers, which refuse MANAGER over HTTP (`finance.manager-deny.rbac.integration.spec.ts` sweep); grant: none
-- [x] `getSummary` — admin-cmp — **MANAGER-specific** — PR 2: reached only by summary handlers, which refuse MANAGER over HTTP (`finance.manager-deny.rbac.integration.spec.ts` sweep); grant: PR 6 / 7a / 7b / 9 (per plan)
+- [x] `getSummary` — admin-cmp — **MANAGER-specific** — PR 2: reached only by summary handlers, which refuse MANAGER over HTTP (`finance.manager-deny.rbac.integration.spec.ts` sweep); grant: PR 7b (HOLDING by user and period) / PR 9 (stats card)
 
 #### `apps/api/src/finance/transaction-date-policy.ts`
 
@@ -348,13 +352,13 @@ Reconciled against a raw `grep` over the same roots (non-test files):
 
 #### `apps/api/src/finance/transaction-entry.service.ts`
 
-- [x] `assertSalaryCreationIntent` — admin-cmp; role-branch — **ADMIN or MANAGER-in-scope** — PR 2: reached only by handlers the finance sweep shows refusing MANAGER (`finance.manager-deny.rbac.integration.spec.ts`); grant: PR 3b
-- [x] `currentUser` — admin-cmp — **ADMIN or MANAGER-in-scope** — PR 2: reached only by handlers the finance sweep shows refusing MANAGER (`finance.manager-deny.rbac.integration.spec.ts`); grant: PR 3b
+- [x] `assertSalaryCreationIntent` — admin-cmp; role-branch — **ADMIN or MANAGER-in-scope** — PR 2: reached only by handlers the finance sweep shows refusing MANAGER (`finance.manager-deny.rbac.integration.spec.ts`); grant: PR 7b
+- [x] `currentUser` — admin-cmp — **ADMIN or MANAGER-in-scope** — PR 2: reached only by handlers the finance sweep shows refusing MANAGER (`finance.manager-deny.rbac.integration.spec.ts`); grant: PR 7b
 
 #### `apps/api/src/finance/transaction-mapper.util.ts`
 
-- [x] `mapTx` — admin-cmp — **ADMIN or MANAGER-in-scope** — PR 2: never maps a row for MANAGER: list `[]`, row read refused (`finance.manager-deny.rbac.integration.spec.ts`); grant: PR 3b
-- [x] `seniorSharePercentSource` — admin-cmp — **ADMIN or MANAGER-in-scope** — PR 2: never maps a row for MANAGER: list `[]`, row read refused (`finance.manager-deny.rbac.integration.spec.ts`); grant: PR 3b
+- [x] `mapTx` — admin-cmp — **ADMIN or MANAGER-in-scope** — PR 2: never maps a row for MANAGER: list `[]`, row read refused (`finance.manager-deny.rbac.integration.spec.ts`); grant: PR 7a
+- [x] `seniorSharePercentSource` — admin-cmp — **ADMIN or MANAGER-in-scope** — PR 2: never maps a row for MANAGER: list `[]`, row read refused (`finance.manager-deny.rbac.integration.spec.ts`); grant: PR 7a
 
 #### `apps/api/src/finance/transaction-trash.service.ts`
 
@@ -364,53 +368,53 @@ Reconciled against a raw `grep` over the same roots (non-test files):
 
 #### `apps/api/src/finance/transaction-visibility.util.ts`
 
-- [x] `assertTransactionReadAccess` — admin-cmp; role-branch — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER row read refused, seeded row (`finance.manager-deny.rbac.integration.spec.ts`); grant: PR 3b
+- [x] `assertTransactionReadAccess` — admin-cmp; role-branch — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER row read refused, seeded row (`finance.manager-deny.rbac.integration.spec.ts`); grant: PR 7a
 - [x] `isPrivilegedViewer` — admin-cmp — **ADMIN only** — PR 2: MANAGER row read refused, seeded row (`finance.manager-deny.rbac.integration.spec.ts`); grant: none
 
 #### `apps/api/src/finance/transactions.controller.ts`
 
 - [x] `adminDelete` — @Roles('ADMIN') — **ADMIN only** — PR 2: MANAGER refused by `RolesGuard` (`manager-deny.roles-sweep.unit.spec.ts`); grant: none
 - [x] `adminEdit` — @Roles('ADMIN') — **ADMIN only** — PR 2: MANAGER refused by `RolesGuard` (`manager-deny.roles-sweep.unit.spec.ts`); grant: none
-- [x] `attachReceipt` — no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope** — PR 2: seeded row, valid body: MANAGER 403, row unchanged (`finance.manager-deny.rbac.integration.spec.ts`); grant: PR 3b
+- [x] `attachReceipt` — no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope** — PR 2: seeded row, valid body: MANAGER 403, row unchanged (`finance.manager-deny.rbac.integration.spec.ts`); grant: PR 7b
 - [x] `backfillSalaryMonth` — @Roles('ADMIN') — **ADMIN only** — PR 2: MANAGER refused by `RolesGuard` (`manager-deny.roles-sweep.unit.spec.ts`); grant: none
-- [x] `confirmPayout` — @Roles('ADMIN') — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER refused by `RolesGuard` (`manager-deny.roles-sweep.unit.spec.ts`); grant: PR 3b
-- [x] `create` — @Roles('SENIOR', 'DROP') — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER refused by `RolesGuard` (`manager-deny.roles-sweep.unit.spec.ts`); grant: PR 3b
-- [x] `createAdminIncome` — @Roles('ADMIN') — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER refused by `RolesGuard` (`manager-deny.roles-sweep.unit.spec.ts`); grant: PR 3b
-- [x] `createAdminTransfer` — @Roles('ADMIN') — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER refused by `RolesGuard` (`manager-deny.roles-sweep.unit.spec.ts`); grant: PR 3b
-- [x] `createDropIncome` — @Roles('DROP') — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER refused by `RolesGuard` (`manager-deny.roles-sweep.unit.spec.ts`); grant: PR 3b
-- [x] `createExpense` — @Roles('ADMIN') — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER refused by `RolesGuard` (`manager-deny.roles-sweep.unit.spec.ts`); grant: PR 3b
-- [x] `createSalary` — @Roles('ADMIN') — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER refused by `RolesGuard` (`manager-deny.roles-sweep.unit.spec.ts`); grant: PR 3b
-- [x] `createSeniorIncome` — @Roles('SENIOR') — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER refused by `RolesGuard` (`manager-deny.roles-sweep.unit.spec.ts`); grant: PR 3b
-- [x] `declareUsdtProjectIncome` — @Roles('ADMIN') — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER refused by `RolesGuard` (`manager-deny.roles-sweep.unit.spec.ts`); grant: PR 3b
-- [x] `findAll` — no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER list is `[]` while ADMIN sees the seeded row (`finance.manager-deny.rbac.integration.spec.ts`); grant: PR 3b
-- [x] `findOne` — @Roles('ADMIN', 'SENIOR', 'DROP'); no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope** — PR 2: seeded row: ADMIN 200, MANAGER 403 (`finance.manager-deny.rbac.integration.spec.ts`); grant: PR 3b
-- [x] `get` — no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER refused with the handler's 403 over HTTP (`finance.manager-deny.rbac.integration.spec.ts` sweep); grant: PR 3b
+- [x] `confirmPayout` — @Roles('ADMIN') — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER refused by `RolesGuard` (`manager-deny.roles-sweep.unit.spec.ts`); grant: PR 7b
+- [x] `create` — @Roles('SENIOR', 'DROP') — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER refused by `RolesGuard` (`manager-deny.roles-sweep.unit.spec.ts`); grant: PR 7b
+- [x] `createAdminIncome` — @Roles('ADMIN') — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER refused by `RolesGuard` (`manager-deny.roles-sweep.unit.spec.ts`); grant: PR 7b
+- [x] `createAdminTransfer` — @Roles('ADMIN') — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER refused by `RolesGuard` (`manager-deny.roles-sweep.unit.spec.ts`); grant: PR 7b
+- [x] `createDropIncome` — @Roles('DROP') — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER refused by `RolesGuard` (`manager-deny.roles-sweep.unit.spec.ts`); grant: PR 7b
+- [x] `createExpense` — @Roles('ADMIN') — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER refused by `RolesGuard` (`manager-deny.roles-sweep.unit.spec.ts`); grant: PR 7b
+- [x] `createSalary` — @Roles('ADMIN') — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER refused by `RolesGuard` (`manager-deny.roles-sweep.unit.spec.ts`); grant: PR 7b
+- [x] `createSeniorIncome` — @Roles('SENIOR') — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER refused by `RolesGuard` (`manager-deny.roles-sweep.unit.spec.ts`); grant: PR 7b
+- [x] `declareUsdtProjectIncome` — @Roles('ADMIN') — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER refused by `RolesGuard` (`manager-deny.roles-sweep.unit.spec.ts`); grant: PR 7b
+- [x] `findAll` — no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER list is `[]` while ADMIN sees the seeded row (`finance.manager-deny.rbac.integration.spec.ts`); grant: PR 7a
+- [x] `findOne` — @Roles('ADMIN', 'SENIOR', 'DROP'); no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope** — PR 2: seeded row: ADMIN 200, MANAGER 403 (`finance.manager-deny.rbac.integration.spec.ts`); grant: PR 7a
+- [x] `get` — no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER refused with the handler's 403 over HTTP (`finance.manager-deny.rbac.integration.spec.ts` sweep); grant: PR 5a
 - [x] `getAuditLog` — @Roles('ADMIN') — **ADMIN only** — PR 2: MANAGER refused by `RolesGuard` (`manager-deny.roles-sweep.unit.spec.ts`); grant: none
-- [x] `getDropSelfIncomes` — no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER refused with the handler's 403 over HTTP (`finance.manager-deny.rbac.integration.spec.ts` sweep); grant: PR 3b
-- [x] `getDropSelfPayments` — no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER refused with the handler's 403 over HTTP (`finance.manager-deny.rbac.integration.spec.ts` sweep); grant: PR 3b
-- [x] `getDropSelfSummary` — no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER refused with the handler's 403 over HTTP (`finance.manager-deny.rbac.integration.spec.ts` sweep); grant: PR 3b
+- [x] `getDropSelfIncomes` — no-roles (guard no-op: service must check) — **ADMIN only** — PR 2: MANAGER refused with the handler's 403 over HTTP (`finance.manager-deny.rbac.integration.spec.ts` sweep); re-classed ADMIN only in review round 1: a DROP self endpoint; the plan gives the MANAGER no DROP self surface; grant: none
+- [x] `getDropSelfPayments` — no-roles (guard no-op: service must check) — **ADMIN only** — PR 2: MANAGER refused with the handler's 403 over HTTP (`finance.manager-deny.rbac.integration.spec.ts` sweep); re-classed ADMIN only in review round 1: a DROP self endpoint; the plan gives the MANAGER no DROP self surface; grant: none
+- [x] `getDropSelfSummary` — no-roles (guard no-op: service must check) — **ADMIN only** — PR 2: MANAGER refused with the handler's 403 over HTTP (`finance.manager-deny.rbac.integration.spec.ts` sweep); re-classed ADMIN only in review round 1: a DROP self endpoint; the plan gives the MANAGER no DROP self surface; grant: none
 - [x] `getEditCascadePreview` — @Roles('ADMIN') — **ADMIN only** — PR 2: MANAGER refused by `RolesGuard` (`manager-deny.roles-sweep.unit.spec.ts`); grant: none
-- [x] `getExchangeRate` — no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope** — PR 2: re-classed: a public FX rate, open to every authenticated role by design (no role branch); MANAGER reaches the handler, which answers a malformed date with `FINANCE_DATE_FORMAT_INVALID` 400 (`apps/api/src/finance/finance.manager-deny.rbac.integration.spec.ts` "exchange rate: open to the MANAGER"; reflector pin `senior-summary.integration.spec.ts` "exchange-rate stays open")
+- [x] `getExchangeRate` — no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope** — PR 2: owner decision 2026-11-29, an explicit exception to AC 2: the public FX rate stays open to every authenticated role, MANAGER included (no role branch). MANAGER gets 200 with the rate of a persisted day (`apps/api/src/finance/finance.manager-deny.rbac.integration.spec.ts` "exchange rate: the MANAGER gets 200 and the rate itself"), and the handler answers a malformed date with `FINANCE_DATE_FORMAT_INVALID` 400 (same spec); grant: open to every role here (owner decision 2026-11-29: the rate is public data, an explicit exception to AC 2)
 - [x] `getIncomeCompliance` — @Roles('ADMIN') — **ADMIN only** — PR 2: MANAGER refused by `RolesGuard` (`manager-deny.roles-sweep.unit.spec.ts`); grant: none
 - [x] `getSalaryMonthGap` — @Roles('ADMIN') — **ADMIN only** — PR 2: MANAGER refused by `RolesGuard` (`manager-deny.roles-sweep.unit.spec.ts`); grant: none
 - [x] `getSalaryParts` — @Roles('ADMIN') — **ADMIN only** — PR 2: MANAGER refused by `RolesGuard` (`manager-deny.roles-sweep.unit.spec.ts`); grant: none
 - [x] `getSeniorSummary` — @Roles('SENIOR', 'ADMIN') — **ADMIN only** — PR 2: MANAGER refused by `RolesGuard` (`manager-deny.roles-sweep.unit.spec.ts`); grant: none
-- [x] `getSummary` — @Roles('ADMIN') — **MANAGER-specific** — PR 2: MANAGER refused by `RolesGuard` (`manager-deny.roles-sweep.unit.spec.ts`); grant: PR 6 / 7a / 7b / 9 (per plan)
+- [x] `getSummary` — @Roles('ADMIN') — **MANAGER-specific** — PR 2: MANAGER refused by `RolesGuard` (`manager-deny.roles-sweep.unit.spec.ts`); grant: PR 7b (HOLDING by user and period) / PR 9 (stats card)
 - [x] `inspectOnChainHash` — @Roles('ADMIN') — **ADMIN only** — PR 2: MANAGER refused by `RolesGuard` (`manager-deny.roles-sweep.unit.spec.ts`); grant: none
 - [x] `manualConfirm` — @Roles('ADMIN') — **ADMIN only** — PR 2: MANAGER refused by `RolesGuard` (`manager-deny.roles-sweep.unit.spec.ts`); grant: none
-- [x] `pay` — @Roles('SENIOR', 'DROP') — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER refused by `RolesGuard` (`manager-deny.roles-sweep.unit.spec.ts`); grant: PR 3b
-- [x] `paySalary` — @Roles('ADMIN') — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER refused by `RolesGuard` (`manager-deny.roles-sweep.unit.spec.ts`); grant: PR 3b
+- [x] `pay` — @Roles('SENIOR', 'DROP') — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER refused by `RolesGuard` (`manager-deny.roles-sweep.unit.spec.ts`); grant: PR 7b
+- [x] `paySalary` — @Roles('ADMIN') — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER refused by `RolesGuard` (`manager-deny.roles-sweep.unit.spec.ts`); grant: PR 7b
 - [x] `releaseOnChainHash` — @Roles('ADMIN') — **ADMIN only** — PR 2: MANAGER refused by `RolesGuard` (`manager-deny.roles-sweep.unit.spec.ts`); grant: none
 - [x] `restore` — @Roles('ADMIN') — **ADMIN only** — PR 2: MANAGER refused by `RolesGuard` (`manager-deny.roles-sweep.unit.spec.ts`); grant: none
-- [x] `updateDropIncome` — @Roles('DROP') — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER refused by `RolesGuard` (`manager-deny.roles-sweep.unit.spec.ts`); grant: PR 3b
-- [x] `updateSeniorIncome` — no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope** — PR 2: seeded row: MANAGER 403, row unchanged (`finance.manager-deny.rbac.integration.spec.ts`); grant: PR 3b
-- [x] `upsert` — no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER refused with the handler's 403 over HTTP (`finance.manager-deny.rbac.integration.spec.ts` sweep); grant: PR 3b
+- [x] `updateDropIncome` — @Roles('DROP') — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER refused by `RolesGuard` (`manager-deny.roles-sweep.unit.spec.ts`); grant: PR 7b
+- [x] `updateSeniorIncome` — no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope** — PR 2: seeded row: MANAGER 403, row unchanged (`finance.manager-deny.rbac.integration.spec.ts`); grant: PR 7b
+- [x] `upsert` — no-roles (guard no-op: service must check) — **ADMIN only** — PR 2: MANAGER refused with the handler's 403 over HTTP (`finance.manager-deny.rbac.integration.spec.ts` sweep); re-classed ADMIN only in review round 1: the project finance-settings setter; plan PR 5a keeps these setters ADMIN only; grant: none
 - [x] `validate` — @Roles('ADMIN') — **ADMIN only** — PR 2: MANAGER refused by `RolesGuard` (`manager-deny.roles-sweep.unit.spec.ts`); grant: none
 
 #### `apps/api/src/finance/transactions.service.ts`
 
-- [x] `allTxs` — admin-cmp; role-branch — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER list is `[]`, row read refused (`finance.manager-deny.rbac.integration.spec.ts`); grant: PR 3b
-- [x] `currentUser` — admin-cmp — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER list is `[]`, row read refused (`finance.manager-deny.rbac.integration.spec.ts`); grant: PR 3b
+- [x] `allTxs` — admin-cmp; role-branch — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER list is `[]`, row read refused (`finance.manager-deny.rbac.integration.spec.ts`); grant: PR 7a
+- [x] `currentUser` — admin-cmp — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER list is `[]`, row read refused (`finance.manager-deny.rbac.integration.spec.ts`); grant: PR 7a
 
 #### `apps/api/src/integrations/meeting-recorder/interview-recordings.controller.ts`
 
@@ -472,7 +476,7 @@ Reconciled against a raw `grep` over the same roots (non-test files):
 
 #### `apps/api/src/invoices/invoice-creation.service.ts`
 
-- [x] `earliestLinkedIncome` — admin-cmp — **ADMIN or MANAGER-in-scope** — PR 2: a MANAGER counterparty gets no contract number (the linked-income lookup is skipped) (`apps/api/src/finance/invoice-creation.service.spec.ts` "a MANAGER counterparty has no contract number")
+- [x] `earliestLinkedIncome` — admin-cmp — **ADMIN or MANAGER-in-scope** — PR 2: a MANAGER counterparty gets no contract number (the linked-income lookup is skipped) (`apps/api/src/finance/invoice-creation.service.spec.ts` "a MANAGER counterparty has no contract number"); grant: PR 3b
 
 #### `apps/api/src/invoices/invoice-query.service.ts`
 
@@ -508,15 +512,15 @@ Reconciled against a raw `grep` over the same roots (non-test files):
 
 #### `apps/api/src/job-sourcing/dirty-producers.ts`
 
-- [x] `reason` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: role-change producers: MANAGER to SENIOR and SENIOR to MANAGER enqueue a roster recompute; MANAGER to JUNIOR and ADMIN to MANAGER do nothing; `markSeniorDirty` ignores a MANAGER (`apps/api/src/job-sourcing/dirty-producers.spec.ts`)
+- [x] `reason` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: role-change producers: MANAGER to SENIOR and SENIOR to MANAGER enqueue a roster recompute; MANAGER to JUNIOR and ADMIN to MANAGER do nothing; `markSeniorDirty` ignores a MANAGER (`apps/api/src/job-sourcing/dirty-producers.spec.ts`); grant: PR 3b
 
 #### `apps/api/src/job-sourcing/funnel/evaluate.ts`
 
-- [x] `projectionsForViewer` — admin-cmp; role-branch — **ADMIN or MANAGER-in-scope** — PR 2: `Viewer` excludes MANAGER at the type level (`expectTypeOf` never), and a forced MANAGER viewer gets no projection while ADMIN does (`apps/api/src/job-sourcing/funnel/evaluate.spec.ts`)
+- [x] `projectionsForViewer` — admin-cmp; role-branch — **ADMIN or MANAGER-in-scope** — PR 2: `Viewer` excludes MANAGER at the type level (`expectTypeOf` never), and a forced MANAGER viewer gets no projection while ADMIN does (`apps/api/src/job-sourcing/funnel/evaluate.spec.ts`); grant: PR 3b
 
 #### `apps/api/src/job-sourcing/health/active-admins.ts`
 
-- [x] `activeAdminIds` — db-role — **ADMIN only** — PR 2: source-health alerts go to active ADMINs only: a MANAGER is not a recipient (`apps/api/src/job-sourcing/health/source-health-alerts.integration.spec.ts` AC1)
+- [x] `activeAdminIds` — db-role — **ADMIN only** — PR 2: source-health alerts go to active ADMINs only: a MANAGER is not a recipient (`apps/api/src/job-sourcing/health/source-health-alerts.integration.spec.ts` AC1); grant: none
 
 #### `apps/api/src/job-sourcing/job-sourcing.controller.ts`
 
@@ -531,12 +535,12 @@ Reconciled against a raw `grep` over the same roots (non-test files):
 
 #### `apps/api/src/job-sourcing/job-sourcing.service.ts`
 
-- [x] `assertCanManageGlobal` — admin-cmp — **ADMIN only** — PR 2: MANAGER is refused the global exclusion list with the ADMIN/HR 403 (`apps/api/src/job-sourcing/job-sourcing-rbac.integration.spec.ts` "MANAGER: no public method serves him")
-- [x] `assertCanManageSources` — admin-cmp — **ADMIN only** — PR 2: same test: MANAGER is refused source management with the service refusal 403 (`job-sourcing-rbac.integration.spec.ts`)
-- [x] `assertNotSenior` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER is not a senior, so `assertNotSenior` lets him on; every later check refuses him (403 or the uniform 404) (`job-sourcing-rbac.integration.spec.ts` MANAGER per-method test)
-- [x] `findEligibleSeniorIds` — db-role — **ADMIN or MANAGER-in-scope** — PR 2: an active MANAGER team member is no eligible senior; the SENIOR beside him is (`apps/api/src/job-sourcing/job-sourcing-rbac.integration.spec.ts` "MANAGER: an active team member is no eligible senior", via `findSeniorsForTesting`)
-- [x] `notFound` — admin-cmp; role-branch — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER falls to the uniform `JOB_OPPORTUNITY_NOT_FOUND` 404 on an opportunity a live SENIOR matches; ADMIN opens it (`apps/api/src/job-sourcing/runtime/roster-roles.integration.spec.ts` "MANAGER: openOpportunity ... is the uniform 404")
-- [x] `user` — admin-cmp; db-role; role-branch — **ADMIN or MANAGER-in-scope** — PR 2: same test: the live-senior join (`u.role = 'SENIOR'`) and the ADMIN/HR branches leave MANAGER with the 404 (`roster-roles.integration.spec.ts`)
+- [x] `assertCanManageGlobal` — admin-cmp — **ADMIN only** — PR 2: MANAGER is refused the global exclusion list with the ADMIN/HR 403 (`apps/api/src/job-sourcing/job-sourcing-rbac.integration.spec.ts` "MANAGER: no public method serves him"); grant: none
+- [x] `assertCanManageSources` — admin-cmp — **ADMIN only** — PR 2: same test: MANAGER is refused source management with the service refusal 403 (`job-sourcing-rbac.integration.spec.ts`); grant: none
+- [x] `assertNotSenior` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER is not a senior, so `assertNotSenior` lets him on; every later check refuses him (403 or the uniform 404) (`job-sourcing-rbac.integration.spec.ts` MANAGER per-method test); grant: PR 3b
+- [x] `findEligibleSeniorIds` — db-role — **ADMIN or MANAGER-in-scope** — PR 2: an active MANAGER team member is no eligible senior; the SENIOR beside him is (`apps/api/src/job-sourcing/job-sourcing-rbac.integration.spec.ts` "MANAGER: an active team member is no eligible senior", via `findSeniorsForTesting`); grant: PR 3b
+- [x] `notFound` — admin-cmp; role-branch — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER falls to the uniform `JOB_OPPORTUNITY_NOT_FOUND` 404 on an opportunity a live SENIOR matches; ADMIN opens it (`apps/api/src/job-sourcing/runtime/roster-roles.integration.spec.ts` "MANAGER: openOpportunity ... is the uniform 404"); grant: PR 3b
+- [x] `user` — admin-cmp; db-role; role-branch — **ADMIN or MANAGER-in-scope** — PR 2: same test: the live-senior join (`u.role = 'SENIOR'`) and the ADMIN/HR branches leave MANAGER with the 404 (`roster-roles.integration.spec.ts`); grant: PR 3b
 
 #### `apps/api/src/job-sourcing/queue/job-queue.controller.ts`
 
@@ -572,30 +576,30 @@ Reconciled against a raw `grep` over the same roots (non-test files):
 
 #### `apps/api/src/job-sourcing/queue/queue-recompute.service.ts`
 
-- [x] `enqueue` — admin-cmp — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER cannot enqueue a recompute: refused (`apps/api/src/job-sourcing/queue/queue-recompute.service.spec.ts` refusal it.each)
+- [x] `enqueue` — admin-cmp — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER cannot enqueue a recompute: refused (`apps/api/src/job-sourcing/queue/queue-recompute.service.spec.ts` refusal it.each); grant: PR 3b
 
 #### `apps/api/src/job-sourcing/queue/queue-scope.service.ts`
 
-- [x] `db` — admin-cmp; role-branch — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER is a 403 on the queue and touches no data (`apps/api/src/job-sourcing/queue/queue-scope.service.spec.ts` "%s is a 403 and touches no data")
+- [x] `db` — admin-cmp; role-branch — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER is a 403 on the queue and touches no data (`apps/api/src/job-sourcing/queue/queue-scope.service.spec.ts` "%s is a 403 and touches no data"); grant: PR 3b
 
 #### `apps/api/src/job-sourcing/queue/queue-scope.ts`
 
-- [x] `JOB_QUEUE_ROLES` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER is not a job-queue role (`apps/api/src/job-sourcing/queue/queue-scope.spec.ts` `isJobQueueRole` table, `['MANAGER', false]`)
-- [x] `isJobQueueRole` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: same table (`queue-scope.spec.ts`)
-- [x] `visibleOpportunityPredicate` — db-role — **ADMIN or MANAGER-in-scope** — PR 2: a LEAD match row copied for a MANAGER grants no visibility; the SENIOR's row does (`apps/api/src/job-sourcing/runtime/roster-roles.integration.spec.ts` "MANAGER: a LEAD match row stamped for him")
+- [x] `JOB_QUEUE_ROLES` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER is not a job-queue role (`apps/api/src/job-sourcing/queue/queue-scope.spec.ts` `isJobQueueRole` table, `['MANAGER', false]`); grant: PR 3b
+- [x] `isJobQueueRole` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: same table (`queue-scope.spec.ts`); grant: PR 3b
+- [x] `visibleOpportunityPredicate` — db-role — **ADMIN or MANAGER-in-scope** — PR 2: a LEAD match row copied for a MANAGER grants no visibility; the SENIOR's row does (`apps/api/src/job-sourcing/runtime/roster-roles.integration.spec.ts` "MANAGER: a LEAD match row stamped for him"); grant: PR 3b
 
 #### `apps/api/src/job-sourcing/queue/senior-eligibility.ts`
 
-- [x] `refuse` — db-role — **ADMIN or MANAGER-in-scope** — PR 2: `assertSeniorEligible` refuses a MANAGER with the uniform 404; the SENIOR of the same team passes (`apps/api/src/job-sourcing/runtime/roster-roles.integration.spec.ts`)
+- [x] `refuse` — db-role — **ADMIN or MANAGER-in-scope** — PR 2: `assertSeniorEligible` refuses a MANAGER with the uniform 404; the SENIOR of the same team passes (`apps/api/src/job-sourcing/runtime/roster-roles.integration.spec.ts`); grant: PR 3b
 
 #### `apps/api/src/job-sourcing/runtime/recompute-inputs.ts`
 
-- [x] `loadRoster` — db-role — **ADMIN or MANAGER-in-scope** — PR 2: the roster, a TEAM scope and the live versions carry the SENIOR, never the MANAGER beside him (`apps/api/src/job-sourcing/runtime/roster-roles.integration.spec.ts` "MANAGER: the roster, a TEAM scope")
+- [x] `loadRoster` — db-role — **ADMIN or MANAGER-in-scope** — PR 2: the roster, a TEAM scope and the live versions carry the SENIOR, never the MANAGER beside him (`apps/api/src/job-sourcing/runtime/roster-roles.integration.spec.ts` "MANAGER: the roster, a TEAM scope"); grant: PR 3b
 
 #### `apps/api/src/job-sourcing/store/canonical.store.ts`
 
-- [x] `asAdminActor` — admin-cmp — **ADMIN only** — PR 2: the canonical store refuses a MANAGER at the actor mint (`apps/api/src/job-sourcing/store/canonical.store.integration.spec.ts` "refuses a MANAGER at the mint")
-- [x] `assertAdmin` — db-role — **ADMIN only** — PR 2: same test: an ADMIN demoted to MANAGER is refused at the database check with `ForbiddenActorError` (`canonical.store.integration.spec.ts`)
+- [x] `asAdminActor` — admin-cmp — **ADMIN only** — PR 2: the canonical store refuses a MANAGER at the actor mint (`apps/api/src/job-sourcing/store/canonical.store.integration.spec.ts` "refuses a MANAGER at the mint"); grant: none
+- [x] `assertAdmin` — db-role — **ADMIN only** — PR 2: same test: an ADMIN demoted to MANAGER is refused at the database check with `ForbiddenActorError` (`canonical.store.integration.spec.ts`); grant: none
 
 #### `apps/api/src/legends/legends.controller.ts`
 
@@ -611,72 +615,72 @@ Reconciled against a raw `grep` over the same roots (non-test files):
 
 #### `apps/api/src/notifications/notifications.controller.ts`
 
-- [x] `delete` — no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope** — PR 2: self endpoint: answers his own rows only; another user's notification / approval is neither read, changed nor deleted (`notifications.manager-deny.rbac.integration.spec.ts`); grant: PR 3b
-- [x] `getPreferences` — no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope** — PR 2: self endpoint: answers his own rows only; another user's notification / approval is neither read, changed nor deleted (`notifications.manager-deny.rbac.integration.spec.ts`); grant: PR 3b
-- [x] `list` — no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope** — PR 2: self endpoint: answers his own rows only; another user's notification / approval is neither read, changed nor deleted (`notifications.manager-deny.rbac.integration.spec.ts`); grant: PR 3b
-- [x] `markAllRead` — no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope** — PR 2: self endpoint: answers his own rows only; another user's notification / approval is neither read, changed nor deleted (`notifications.manager-deny.rbac.integration.spec.ts`); grant: PR 3b
-- [x] `markRead` — no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope** — PR 2: self endpoint: answers his own rows only; another user's notification / approval is neither read, changed nor deleted (`notifications.manager-deny.rbac.integration.spec.ts`); grant: PR 3b
-- [x] `updatePreferences` — no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope** — PR 2: self endpoint: answers his own rows only; another user's notification / approval is neither read, changed nor deleted (`notifications.manager-deny.rbac.integration.spec.ts`); grant: PR 3b
+- [x] `delete` — no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope** — PR 2: self endpoint: answers his own rows only; another user's notification / approval is neither read, changed nor deleted (`notifications.manager-deny.rbac.integration.spec.ts`); grant: PR 2 (self endpoint, granted here)
+- [x] `getPreferences` — no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope** — PR 2: self endpoint: answers his own rows only; another user's notification / approval is neither read, changed nor deleted (`notifications.manager-deny.rbac.integration.spec.ts`); grant: PR 2 (self endpoint, granted here)
+- [x] `list` — no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope** — PR 2: self endpoint: answers his own rows only; another user's notification / approval is neither read, changed nor deleted (`notifications.manager-deny.rbac.integration.spec.ts`); grant: PR 2 (self endpoint, granted here)
+- [x] `markAllRead` — no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope** — PR 2: self endpoint: answers his own rows only; another user's notification / approval is neither read, changed nor deleted (`notifications.manager-deny.rbac.integration.spec.ts`); grant: PR 2 (self endpoint, granted here)
+- [x] `markRead` — no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope** — PR 2: self endpoint: answers his own rows only; another user's notification / approval is neither read, changed nor deleted (`notifications.manager-deny.rbac.integration.spec.ts`); grant: PR 2 (self endpoint, granted here)
+- [x] `updatePreferences` — no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope** — PR 2: self endpoint: answers his own rows only; another user's notification / approval is neither read, changed nor deleted (`notifications.manager-deny.rbac.integration.spec.ts`); grant: PR 2 (self endpoint, granted here)
 
 #### `apps/api/src/onboarding/onboarding.controller.ts`
 
-- [x] `status` — no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER refused (403/404, never the onboarding block, never the other user's row) on real SENIOR rows the ADMIN control reaches; self endpoints answer his own rows only (`documents.manager-deny.rbac.integration.spec.ts`); grant: PR 3b
+- [x] `status` — no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER refused (403/404, never the onboarding block, never the other user's row) on real SENIOR rows the ADMIN control reaches; self endpoints answer his own rows only (`documents.manager-deny.rbac.integration.spec.ts`); grant: PR 2 (self endpoint, granted here)
 
 #### `apps/api/src/onboarding/onboarding.service.ts`
 
-- [x] `getStatus` — admin-cmp — **ADMIN or MANAGER-in-scope** — PR 2: reached only through handlers refusing MANAGER (`documents.manager-deny.rbac.integration.spec.ts`; finance sweep for the transactions importer): he sees his own rows only, another user's row refused; grant: PR 3b
+- [x] `getStatus` — admin-cmp — **ADMIN or MANAGER-in-scope** — PR 2: reached only through handlers refusing MANAGER (`documents.manager-deny.rbac.integration.spec.ts`; finance sweep for the transactions importer): he sees his own rows only, another user's row refused; grant: PR 2 (self endpoint, granted here)
 
 #### `apps/api/src/pending/pending.controller.ts`
 
-- [x] `getPending` — no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope** — PR 2: self endpoint: answers his own rows only; another user's notification / approval is neither read, changed nor deleted (`notifications.manager-deny.rbac.integration.spec.ts`); grant: PR 3b
+- [x] `getPending` — no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope** — PR 2: self endpoint: answers his own rows only; another user's notification / approval is neither read, changed nor deleted (`notifications.manager-deny.rbac.integration.spec.ts`); grant: PR 2 (self endpoint, granted here)
 
 #### `apps/api/src/pending/pending.service.ts`
 
-- [x] `proposedByMe` — admin-cmp — **ADMIN or MANAGER-in-scope** — PR 2: self endpoint: answers his own rows only; another user's notification / approval is neither read, changed nor deleted (`notifications.manager-deny.rbac.integration.spec.ts`); grant: PR 3b
+- [x] `proposedByMe` — admin-cmp — **ADMIN or MANAGER-in-scope** — PR 2: self endpoint: answers his own rows only; another user's notification / approval is neither read, changed nor deleted (`notifications.manager-deny.rbac.integration.spec.ts`); grant: PR 2 (self endpoint, granted here)
 
 #### `apps/api/src/projects/project-access.service.ts`
 
-- [x] `assertAccess` — admin-cmp; role-branch — **ADMIN or MANAGER-in-scope** — PR 2: reached only through projects / teams handlers the sweep shows refusing MANAGER, and the users handlers that refuse him (user creation / archive) (`projects.manager-deny.rbac.integration.spec.ts`, `users.manager-deny.rbac.integration.spec.ts`); grant: PR 3b
-- [x] `user` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: reached only through projects / teams handlers the sweep shows refusing MANAGER, and the users handlers that refuse him (user creation / archive) (`projects.manager-deny.rbac.integration.spec.ts`, `users.manager-deny.rbac.integration.spec.ts`); grant: PR 3b
+- [x] `assertAccess` — admin-cmp; role-branch — **ADMIN or MANAGER-in-scope** — PR 2: reached only through projects / teams handlers the sweep shows refusing MANAGER, and the users handlers that refuse him (user creation / archive) (`projects.manager-deny.rbac.integration.spec.ts`, `users.manager-deny.rbac.integration.spec.ts`); grant: PR 3
+- [x] `user` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: reached only through projects / teams handlers the sweep shows refusing MANAGER, and the users handlers that refuse him (user creation / archive) (`projects.manager-deny.rbac.integration.spec.ts`, `users.manager-deny.rbac.integration.spec.ts`); grant: PR 3
 
 #### `apps/api/src/projects/project-archive.service.ts`
 
-- [x] `archive` — admin-cmp — **ADMIN or MANAGER-in-scope** — PR 2: reached only through projects / teams handlers the sweep shows refusing MANAGER, and the users handlers that refuse him (user creation / archive) (`projects.manager-deny.rbac.integration.spec.ts`, `users.manager-deny.rbac.integration.spec.ts`); grant: PR 3b
-- [x] `eq` — db-role — **ADMIN or MANAGER-in-scope** — PR 2: reached only through projects / teams handlers the sweep shows refusing MANAGER, and the users handlers that refuse him (user creation / archive) (`projects.manager-deny.rbac.integration.spec.ts`, `users.manager-deny.rbac.integration.spec.ts`); grant: PR 3b
-- [x] `getArchiveImpact` — admin-cmp — **ADMIN or MANAGER-in-scope** — PR 2: reached only through projects / teams handlers the sweep shows refusing MANAGER, and the users handlers that refuse him (user creation / archive) (`projects.manager-deny.rbac.integration.spec.ts`, `users.manager-deny.rbac.integration.spec.ts`); grant: PR 3b
-- [x] `unarchive` — admin-cmp — **ADMIN or MANAGER-in-scope** — PR 2: reached only through projects / teams handlers the sweep shows refusing MANAGER, and the users handlers that refuse him (user creation / archive) (`projects.manager-deny.rbac.integration.spec.ts`, `users.manager-deny.rbac.integration.spec.ts`); grant: PR 3b
+- [x] `archive` — admin-cmp — **ADMIN or MANAGER-in-scope** — PR 2: reached only through projects / teams handlers the sweep shows refusing MANAGER, and the users handlers that refuse him (user creation / archive) (`projects.manager-deny.rbac.integration.spec.ts`, `users.manager-deny.rbac.integration.spec.ts`); grant: PR 3
+- [x] `eq` — db-role — **ADMIN or MANAGER-in-scope** — PR 2: reached only through projects / teams handlers the sweep shows refusing MANAGER, and the users handlers that refuse him (user creation / archive) (`projects.manager-deny.rbac.integration.spec.ts`, `users.manager-deny.rbac.integration.spec.ts`); grant: PR 3
+- [x] `getArchiveImpact` — admin-cmp — **ADMIN or MANAGER-in-scope** — PR 2: reached only through projects / teams handlers the sweep shows refusing MANAGER, and the users handlers that refuse him (user creation / archive) (`projects.manager-deny.rbac.integration.spec.ts`, `users.manager-deny.rbac.integration.spec.ts`); grant: PR 3
+- [x] `unarchive` — admin-cmp — **ADMIN or MANAGER-in-scope** — PR 2: reached only through projects / teams handlers the sweep shows refusing MANAGER, and the users handlers that refuse him (user creation / archive) (`projects.manager-deny.rbac.integration.spec.ts`, `users.manager-deny.rbac.integration.spec.ts`); grant: PR 3
 
 #### `apps/api/src/projects/project-interview-seed.service.ts`
 
-- [x] `u` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: a MANAGER teammate is not seated as an interviewer; only the HR is (`apps/api/src/projects/project-interview-seed.service.unit.spec.ts`)
+- [x] `u` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: a MANAGER teammate is not seated as an interviewer; only the HR is (`apps/api/src/projects/project-interview-seed.service.unit.spec.ts`); grant: PR 3
 
 #### `apps/api/src/projects/project-map.util.ts`
 
-- [x] `(module scope)` — admin-cmp — **ADMIN or MANAGER-in-scope** — PR 2: reached only through projects / teams handlers the sweep shows refusing MANAGER, and the users handlers that refuse him (user creation / archive) (`projects.manager-deny.rbac.integration.spec.ts`, `users.manager-deny.rbac.integration.spec.ts`); grant: PR 3b
-- [x] `isJuniorMember` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: reached only through projects / teams handlers the sweep shows refusing MANAGER, and the users handlers that refuse him (user creation / archive) (`projects.manager-deny.rbac.integration.spec.ts`, `users.manager-deny.rbac.integration.spec.ts`); grant: PR 3b
-- [x] `pendingApproverIdsByProjectId` — admin-cmp; role-branch — **ADMIN or MANAGER-in-scope** — PR 2: reached only through projects / teams handlers the sweep shows refusing MANAGER, and the users handlers that refuse him (user creation / archive) (`projects.manager-deny.rbac.integration.spec.ts`, `users.manager-deny.rbac.integration.spec.ts`); grant: PR 3b
+- [x] `(module scope)` — admin-cmp — **ADMIN or MANAGER-in-scope** — PR 2: reached only through projects / teams handlers the sweep shows refusing MANAGER, and the users handlers that refuse him (user creation / archive) (`projects.manager-deny.rbac.integration.spec.ts`, `users.manager-deny.rbac.integration.spec.ts`); grant: PR 3
+- [x] `isJuniorMember` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: reached only through projects / teams handlers the sweep shows refusing MANAGER, and the users handlers that refuse him (user creation / archive) (`projects.manager-deny.rbac.integration.spec.ts`, `users.manager-deny.rbac.integration.spec.ts`); grant: PR 3
+- [x] `pendingApproverIdsByProjectId` — admin-cmp; role-branch — **ADMIN or MANAGER-in-scope** — PR 2: reached only through projects / teams handlers the sweep shows refusing MANAGER, and the users handlers that refuse him (user creation / archive) (`projects.manager-deny.rbac.integration.spec.ts`, `users.manager-deny.rbac.integration.spec.ts`); grant: PR 3
 
 #### `apps/api/src/projects/project-members.service.ts`
 
-- [x] `addMember` — admin-cmp — **ADMIN or MANAGER-in-scope** — PR 2: reached only through projects / teams handlers the sweep shows refusing MANAGER, and the users handlers that refuse him (user creation / archive) (`projects.manager-deny.rbac.integration.spec.ts`, `users.manager-deny.rbac.integration.spec.ts`); grant: PR 3b
-- [x] `isNull` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: reached only through projects / teams handlers the sweep shows refusing MANAGER, and the users handlers that refuse him (user creation / archive) (`projects.manager-deny.rbac.integration.spec.ts`, `users.manager-deny.rbac.integration.spec.ts`); grant: PR 3b
-- [x] `removeMember` — admin-cmp — **ADMIN or MANAGER-in-scope** — PR 2: reached only through projects / teams handlers the sweep shows refusing MANAGER, and the users handlers that refuse him (user creation / archive) (`projects.manager-deny.rbac.integration.spec.ts`, `users.manager-deny.rbac.integration.spec.ts`); grant: PR 3b
+- [x] `addMember` — admin-cmp — **ADMIN or MANAGER-in-scope** — PR 2: reached only through projects / teams handlers the sweep shows refusing MANAGER, and the users handlers that refuse him (user creation / archive) (`projects.manager-deny.rbac.integration.spec.ts`, `users.manager-deny.rbac.integration.spec.ts`); grant: PR 3
+- [x] `isNull` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: reached only through projects / teams handlers the sweep shows refusing MANAGER, and the users handlers that refuse him (user creation / archive) (`projects.manager-deny.rbac.integration.spec.ts`, `users.manager-deny.rbac.integration.spec.ts`); grant: PR 3
+- [x] `removeMember` — admin-cmp — **ADMIN or MANAGER-in-scope** — PR 2: reached only through projects / teams handlers the sweep shows refusing MANAGER, and the users handlers that refuse him (user creation / archive) (`projects.manager-deny.rbac.integration.spec.ts`, `users.manager-deny.rbac.integration.spec.ts`); grant: PR 3
 
 #### `apps/api/src/projects/project-members.util.ts`
 
-- [x] `assertCanAddMember` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: reached only through projects / teams handlers the sweep shows refusing MANAGER, and the users handlers that refuse him (user creation / archive) (`projects.manager-deny.rbac.integration.spec.ts`, `users.manager-deny.rbac.integration.spec.ts`); grant: PR 3b
-- [x] `assertCanRemoveMember` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: reached only through projects / teams handlers the sweep shows refusing MANAGER, and the users handlers that refuse him (user creation / archive) (`projects.manager-deny.rbac.integration.spec.ts`, `users.manager-deny.rbac.integration.spec.ts`); grant: PR 3b
-- [x] `assertNoActiveJunior` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: reached only through projects / teams handlers the sweep shows refusing MANAGER, and the users handlers that refuse him (user creation / archive) (`projects.manager-deny.rbac.integration.spec.ts`, `users.manager-deny.rbac.integration.spec.ts`); grant: PR 3b
+- [x] `assertCanAddMember` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: reached only through projects / teams handlers the sweep shows refusing MANAGER, and the users handlers that refuse him (user creation / archive) (`projects.manager-deny.rbac.integration.spec.ts`, `users.manager-deny.rbac.integration.spec.ts`); grant: PR 3
+- [x] `assertCanRemoveMember` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: reached only through projects / teams handlers the sweep shows refusing MANAGER, and the users handlers that refuse him (user creation / archive) (`projects.manager-deny.rbac.integration.spec.ts`, `users.manager-deny.rbac.integration.spec.ts`); grant: PR 3
+- [x] `assertNoActiveJunior` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: reached only through projects / teams handlers the sweep shows refusing MANAGER, and the users handlers that refuse him (user creation / archive) (`projects.manager-deny.rbac.integration.spec.ts`, `users.manager-deny.rbac.integration.spec.ts`); grant: PR 3
 
 #### `apps/api/src/projects/project-read.service.ts`
 
-- [x] `project` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: reached only through projects / teams handlers the sweep shows refusing MANAGER, and the users handlers that refuse him (user creation / archive) (`projects.manager-deny.rbac.integration.spec.ts`, `users.manager-deny.rbac.integration.spec.ts`); grant: PR 3b
+- [x] `project` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: reached only through projects / teams handlers the sweep shows refusing MANAGER, and the users handlers that refuse him (user creation / archive) (`projects.manager-deny.rbac.integration.spec.ts`, `users.manager-deny.rbac.integration.spec.ts`); grant: PR 3
 
 #### `apps/api/src/projects/project-scoped-read.service.ts`
 
-- [x] `eq` — db-role — **ADMIN or MANAGER-in-scope** — PR 2: reached only through projects / teams handlers the sweep shows refusing MANAGER, and the users handlers that refuse him (user creation / archive) (`projects.manager-deny.rbac.integration.spec.ts`, `users.manager-deny.rbac.integration.spec.ts`); grant: PR 3b
-- [x] `findDropOwnProjects` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: reached only through projects / teams handlers the sweep shows refusing MANAGER, and the users handlers that refuse him (user creation / archive) (`projects.manager-deny.rbac.integration.spec.ts`, `users.manager-deny.rbac.integration.spec.ts`); grant: PR 3b
-- [x] `project` — admin-cmp; role-branch — **ADMIN or MANAGER-in-scope** — PR 2: reached only through projects / teams handlers the sweep shows refusing MANAGER, and the users handlers that refuse him (user creation / archive) (`projects.manager-deny.rbac.integration.spec.ts`, `users.manager-deny.rbac.integration.spec.ts`); grant: PR 3b
+- [x] `eq` — db-role — **ADMIN or MANAGER-in-scope** — PR 2: reached only through projects / teams handlers the sweep shows refusing MANAGER, and the users handlers that refuse him (user creation / archive) (`projects.manager-deny.rbac.integration.spec.ts`, `users.manager-deny.rbac.integration.spec.ts`); grant: PR 3
+- [x] `findDropOwnProjects` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: reached only through projects / teams handlers the sweep shows refusing MANAGER, and the users handlers that refuse him (user creation / archive) (`projects.manager-deny.rbac.integration.spec.ts`, `users.manager-deny.rbac.integration.spec.ts`); grant: PR 3
+- [x] `project` — admin-cmp; role-branch — **ADMIN or MANAGER-in-scope** — PR 2: reached only through projects / teams handlers the sweep shows refusing MANAGER, and the users handlers that refuse him (user creation / archive) (`projects.manager-deny.rbac.integration.spec.ts`, `users.manager-deny.rbac.integration.spec.ts`); grant: PR 3
 
 #### `apps/api/src/projects/project-share-change.service.ts`
 
@@ -684,45 +688,45 @@ Reconciled against a raw `grep` over the same roots (non-test files):
 
 #### `apps/api/src/projects/project-team.util.ts`
 
-- [x] `drop` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: reached only through projects / teams handlers the sweep shows refusing MANAGER, and the users handlers that refuse him (user creation / archive) (`projects.manager-deny.rbac.integration.spec.ts`, `users.manager-deny.rbac.integration.spec.ts`); grant: PR 3b
-- [x] `hrs` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: reached only through projects / teams handlers the sweep shows refusing MANAGER, and the users handlers that refuse him (user creation / archive) (`projects.manager-deny.rbac.integration.spec.ts`, `users.manager-deny.rbac.integration.spec.ts`); grant: PR 3b
-- [x] `teamRows` — admin-cmp — **ADMIN or MANAGER-in-scope** — PR 2: reached only through projects / teams handlers the sweep shows refusing MANAGER, and the users handlers that refuse him (user creation / archive) (`projects.manager-deny.rbac.integration.spec.ts`, `users.manager-deny.rbac.integration.spec.ts`); grant: PR 3b
+- [x] `drop` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: reached only through projects / teams handlers the sweep shows refusing MANAGER, and the users handlers that refuse him (user creation / archive) (`projects.manager-deny.rbac.integration.spec.ts`, `users.manager-deny.rbac.integration.spec.ts`); grant: PR 3
+- [x] `hrs` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: reached only through projects / teams handlers the sweep shows refusing MANAGER, and the users handlers that refuse him (user creation / archive) (`projects.manager-deny.rbac.integration.spec.ts`, `users.manager-deny.rbac.integration.spec.ts`); grant: PR 3
+- [x] `teamRows` — admin-cmp — **ADMIN or MANAGER-in-scope** — PR 2: reached only through projects / teams handlers the sweep shows refusing MANAGER, and the users handlers that refuse him (user creation / archive) (`projects.manager-deny.rbac.integration.spec.ts`, `users.manager-deny.rbac.integration.spec.ts`); grant: PR 3
 
 #### `apps/api/src/projects/project-update-data.util.ts`
 
-- [x] `db` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: reached only through projects / teams handlers the sweep shows refusing MANAGER, and the users handlers that refuse him (user creation / archive) (`projects.manager-deny.rbac.integration.spec.ts`, `users.manager-deny.rbac.integration.spec.ts`); grant: PR 3b
-- [x] `role` — admin-cmp — **ADMIN or MANAGER-in-scope** — PR 2: reached only through projects / teams handlers the sweep shows refusing MANAGER, and the users handlers that refuse him (user creation / archive) (`projects.manager-deny.rbac.integration.spec.ts`, `users.manager-deny.rbac.integration.spec.ts`); grant: PR 3b
+- [x] `db` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: reached only through projects / teams handlers the sweep shows refusing MANAGER, and the users handlers that refuse him (user creation / archive) (`projects.manager-deny.rbac.integration.spec.ts`, `users.manager-deny.rbac.integration.spec.ts`); grant: PR 3
+- [x] `role` — admin-cmp — **ADMIN or MANAGER-in-scope** — PR 2: reached only through projects / teams handlers the sweep shows refusing MANAGER, and the users handlers that refuse him (user creation / archive) (`projects.manager-deny.rbac.integration.spec.ts`, `users.manager-deny.rbac.integration.spec.ts`); grant: PR 3
 
 #### `apps/api/src/projects/project-visibility.util.ts`
 
-- [x] `canSeePendingSeniorShare` — admin-cmp — **ADMIN or MANAGER-in-scope** — PR 2: reached only through projects / teams handlers the sweep shows refusing MANAGER, and the users handlers that refuse him (user creation / archive) (`projects.manager-deny.rbac.integration.spec.ts`, `users.manager-deny.rbac.integration.spec.ts`); grant: PR 3b
+- [x] `canSeePendingSeniorShare` — admin-cmp — **ADMIN or MANAGER-in-scope** — PR 2: reached only through projects / teams handlers the sweep shows refusing MANAGER, and the users handlers that refuse him (user creation / archive) (`projects.manager-deny.rbac.integration.spec.ts`, `users.manager-deny.rbac.integration.spec.ts`); grant: PR 3
 
 #### `apps/api/src/projects/projects.controller.ts`
 
-- [x] `addMember` — no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER refused on real rows (draft project, DROP team, ADMIN-created credential) with Zod-valid bodies: 403, or the module's hiding 404 where the ADMIN control reaches the same row (`projects.manager-deny.rbac.integration.spec.ts` sweep); grant: PR 3b
-- [x] `approveDraft` — no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER refused on real rows (draft project, DROP team, ADMIN-created credential) with Zod-valid bodies: 403, or the module's hiding 404 where the ADMIN control reaches the same row (`projects.manager-deny.rbac.integration.spec.ts` sweep); grant: PR 3b
+- [x] `addMember` — no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER refused on real rows (draft project, DROP team, ADMIN-created credential) with Zod-valid bodies: 403, or the module's hiding 404 where the ADMIN control reaches the same row (`projects.manager-deny.rbac.integration.spec.ts` sweep); grant: PR 3
+- [x] `approveDraft` — no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER refused on real rows (draft project, DROP team, ADMIN-created credential) with Zod-valid bodies: 403, or the module's hiding 404 where the ADMIN control reaches the same row (`projects.manager-deny.rbac.integration.spec.ts` sweep); grant: PR 3
 - [x] `approveSeniorShareChange` — no-roles (guard no-op: service must check) — **ADMIN only** — PR 2: MANAGER refused on real rows (draft project, DROP team, ADMIN-created credential) with Zod-valid bodies: 403, or the module's hiding 404 where the ADMIN control reaches the same row (`projects.manager-deny.rbac.integration.spec.ts` sweep); grant: none
 - [x] `archive` — @Roles('ADMIN') — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER refused by `RolesGuard` (`manager-deny.roles-sweep.unit.spec.ts`); grant: PR 3
 - [x] `archiveImpact` — @Roles('ADMIN') — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER refused by `RolesGuard` (`manager-deny.roles-sweep.unit.spec.ts`); grant: PR 3
 - [x] `auditLog` — @Roles('ADMIN'); admin-cmp — **ADMIN only** — PR 2: MANAGER refused by `RolesGuard` (`manager-deny.roles-sweep.unit.spec.ts`); grant: none
 - [x] `cancelSeniorShareChange` — no-roles (guard no-op: service must check) — **ADMIN only** — PR 2: MANAGER refused on real rows (draft project, DROP team, ADMIN-created credential) with Zod-valid bodies: 403, or the module's hiding 404 where the ADMIN control reaches the same row (`projects.manager-deny.rbac.integration.spec.ts` sweep); grant: none
-- [x] `create` — no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER refused on real rows (draft project, DROP team, ADMIN-created credential) with Zod-valid bodies: 403, or the module's hiding 404 where the ADMIN control reaches the same row (`projects.manager-deny.rbac.integration.spec.ts` sweep); grant: PR 3b
-- [x] `findAll` — no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER list is `[]` while ADMIN sees the seeded project (`projects.manager-deny.rbac.integration.spec.ts`); grant: PR 3b
-- [x] `findDropOwnProjects` — no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER refused on real rows (draft project, DROP team, ADMIN-created credential) with Zod-valid bodies: 403, or the module's hiding 404 where the ADMIN control reaches the same row (`projects.manager-deny.rbac.integration.spec.ts` sweep); grant: PR 3b
-- [x] `findOne` — no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER refused on real rows (draft project, DROP team, ADMIN-created credential) with Zod-valid bodies: 403, or the module's hiding 404 where the ADMIN control reaches the same row (`projects.manager-deny.rbac.integration.spec.ts` sweep); grant: PR 3b
-- [x] `getHrContact` — no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER refused on real rows (draft project, DROP team, ADMIN-created credential) with Zod-valid bodies: 403, or the module's hiding 404 where the ADMIN control reaches the same row (`projects.manager-deny.rbac.integration.spec.ts` sweep); grant: PR 3b
-- [x] `rejectDraft` — no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER refused on real rows (draft project, DROP team, ADMIN-created credential) with Zod-valid bodies: 403, or the module's hiding 404 where the ADMIN control reaches the same row (`projects.manager-deny.rbac.integration.spec.ts` sweep); grant: PR 3b
+- [x] `create` — no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER refused on real rows (draft project, DROP team, ADMIN-created credential) with Zod-valid bodies: 403, or the module's hiding 404 where the ADMIN control reaches the same row (`projects.manager-deny.rbac.integration.spec.ts` sweep); grant: PR 3
+- [x] `findAll` — no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER list is `[]` while ADMIN sees the seeded project (`projects.manager-deny.rbac.integration.spec.ts`); grant: PR 3
+- [x] `findDropOwnProjects` — no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER refused on real rows (draft project, DROP team, ADMIN-created credential) with Zod-valid bodies: 403, or the module's hiding 404 where the ADMIN control reaches the same row (`projects.manager-deny.rbac.integration.spec.ts` sweep); grant: PR 3
+- [x] `findOne` — no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER refused on real rows (draft project, DROP team, ADMIN-created credential) with Zod-valid bodies: 403, or the module's hiding 404 where the ADMIN control reaches the same row (`projects.manager-deny.rbac.integration.spec.ts` sweep); grant: PR 3
+- [x] `getHrContact` — no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER refused on real rows (draft project, DROP team, ADMIN-created credential) with Zod-valid bodies: 403, or the module's hiding 404 where the ADMIN control reaches the same row (`projects.manager-deny.rbac.integration.spec.ts` sweep); grant: PR 3
+- [x] `rejectDraft` — no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER refused on real rows (draft project, DROP team, ADMIN-created credential) with Zod-valid bodies: 403, or the module's hiding 404 where the ADMIN control reaches the same row (`projects.manager-deny.rbac.integration.spec.ts` sweep); grant: PR 3
 - [x] `rejectSeniorShareChange` — no-roles (guard no-op: service must check) — **ADMIN only** — PR 2: MANAGER refused on real rows (draft project, DROP team, ADMIN-created credential) with Zod-valid bodies: 403, or the module's hiding 404 where the ADMIN control reaches the same row (`projects.manager-deny.rbac.integration.spec.ts` sweep); grant: none
-- [x] `removeMember` — no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER refused on real rows (draft project, DROP team, ADMIN-created credential) with Zod-valid bodies: 403, or the module's hiding 404 where the ADMIN control reaches the same row (`projects.manager-deny.rbac.integration.spec.ts` sweep); grant: PR 3b
+- [x] `removeMember` — no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER refused on real rows (draft project, DROP team, ADMIN-created credential) with Zod-valid bodies: 403, or the module's hiding 404 where the ADMIN control reaches the same row (`projects.manager-deny.rbac.integration.spec.ts` sweep); grant: PR 3
 - [x] `unarchive` — @Roles('ADMIN') — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER refused by `RolesGuard` (`manager-deny.roles-sweep.unit.spec.ts`); grant: PR 3
-- [x] `update` — no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER refused on real rows (draft project, DROP team, ADMIN-created credential) with Zod-valid bodies: 403, or the module's hiding 404 where the ADMIN control reaches the same row (`projects.manager-deny.rbac.integration.spec.ts` sweep); grant: PR 3b
+- [x] `update` — no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER refused on real rows (draft project, DROP team, ADMIN-created credential) with Zod-valid bodies: 403, or the module's hiding 404 where the ADMIN control reaches the same row (`projects.manager-deny.rbac.integration.spec.ts` sweep); grant: PR 3
 
 #### `apps/api/src/projects/projects.service.ts`
 
-- [x] `assertFinanceFieldsAllowed` — admin-cmp — **ADMIN or MANAGER-in-scope** — PR 2: reached only through projects / teams handlers the sweep shows refusing MANAGER, and the users handlers that refuse him (user creation / archive) (`projects.manager-deny.rbac.integration.spec.ts`, `users.manager-deny.rbac.integration.spec.ts`); grant: PR 3b
-- [x] `eq` — db-role — **ADMIN or MANAGER-in-scope** — PR 2: reached only through projects / teams handlers the sweep shows refusing MANAGER, and the users handlers that refuse him (user creation / archive) (`projects.manager-deny.rbac.integration.spec.ts`, `users.manager-deny.rbac.integration.spec.ts`); grant: PR 3b
-- [x] `findAll` — admin-cmp; role-branch — **ADMIN or MANAGER-in-scope** — PR 2: reached only through projects / teams handlers the sweep shows refusing MANAGER, and the users handlers that refuse him (user creation / archive) (`projects.manager-deny.rbac.integration.spec.ts`, `users.manager-deny.rbac.integration.spec.ts`); grant: PR 3b
-- [x] `isNull` — admin-cmp; role-branch — **ADMIN or MANAGER-in-scope** — PR 2: reached only through projects / teams handlers the sweep shows refusing MANAGER, and the users handlers that refuse him (user creation / archive) (`projects.manager-deny.rbac.integration.spec.ts`, `users.manager-deny.rbac.integration.spec.ts`); grant: PR 3b
+- [x] `assertFinanceFieldsAllowed` — admin-cmp — **ADMIN or MANAGER-in-scope** — PR 2: reached only through projects / teams handlers the sweep shows refusing MANAGER, and the users handlers that refuse him (user creation / archive) (`projects.manager-deny.rbac.integration.spec.ts`, `users.manager-deny.rbac.integration.spec.ts`); grant: PR 3
+- [x] `eq` — db-role — **ADMIN or MANAGER-in-scope** — PR 2: reached only through projects / teams handlers the sweep shows refusing MANAGER, and the users handlers that refuse him (user creation / archive) (`projects.manager-deny.rbac.integration.spec.ts`, `users.manager-deny.rbac.integration.spec.ts`); grant: PR 3
+- [x] `findAll` — admin-cmp; role-branch — **ADMIN or MANAGER-in-scope** — PR 2: reached only through projects / teams handlers the sweep shows refusing MANAGER, and the users handlers that refuse him (user creation / archive) (`projects.manager-deny.rbac.integration.spec.ts`, `users.manager-deny.rbac.integration.spec.ts`); grant: PR 3
+- [x] `isNull` — admin-cmp; role-branch — **ADMIN or MANAGER-in-scope** — PR 2: reached only through projects / teams handlers the sweep shows refusing MANAGER, and the users handlers that refuse him (user creation / archive) (`projects.manager-deny.rbac.integration.spec.ts`, `users.manager-deny.rbac.integration.spec.ts`); grant: PR 3
 
 #### `apps/api/src/resumes/resume-access.ts`
 
@@ -754,56 +758,56 @@ Reconciled against a raw `grep` over the same roots (non-test files):
 
 #### `apps/api/src/tailored-resumes/tailored-resumes.controller.ts`
 
-- [x] `detail` — @Roles('ADMIN', 'HR') — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER refused by `RolesGuard` (`manager-deny.roles-sweep.unit.spec.ts`); grant: PR 3b
-- [x] `edit` — @Roles('ADMIN', 'HR') — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER refused by `RolesGuard` (`manager-deny.roles-sweep.unit.spec.ts`); grant: PR 3b
-- [x] `generate` — @Roles('ADMIN', 'HR') — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER refused by `RolesGuard` (`manager-deny.roles-sweep.unit.spec.ts`); grant: PR 3b
-- [x] `list` — @Roles('ADMIN', 'HR') — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER refused by `RolesGuard` (`manager-deny.roles-sweep.unit.spec.ts`); grant: PR 3b
-- [x] `pdf` — @Roles('ADMIN', 'HR') — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER refused by `RolesGuard` (`manager-deny.roles-sweep.unit.spec.ts`); grant: PR 3b
+- [x] `detail` — @Roles('ADMIN', 'HR') — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER refused by `RolesGuard` (`manager-deny.roles-sweep.unit.spec.ts`); grant: PR 3b (plan Q-E: tailored resumes)
+- [x] `edit` — @Roles('ADMIN', 'HR') — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER refused by `RolesGuard` (`manager-deny.roles-sweep.unit.spec.ts`); grant: PR 3b (plan Q-E: tailored resumes)
+- [x] `generate` — @Roles('ADMIN', 'HR') — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER refused by `RolesGuard` (`manager-deny.roles-sweep.unit.spec.ts`); grant: PR 3b (plan Q-E: tailored resumes)
+- [x] `list` — @Roles('ADMIN', 'HR') — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER refused by `RolesGuard` (`manager-deny.roles-sweep.unit.spec.ts`); grant: PR 3b (plan Q-E: tailored resumes)
+- [x] `pdf` — @Roles('ADMIN', 'HR') — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER refused by `RolesGuard` (`manager-deny.roles-sweep.unit.spec.ts`); grant: PR 3b (plan Q-E: tailored resumes)
 
 #### `apps/api/src/teams/team-access.util.ts`
 
 - [x] `allProjects` — admin-cmp; role-branch — **ADMIN or MANAGER-in-scope** — PR 2: explicit MANAGER throw before the membership return (`teams.drop.spec.ts`); grant: PR 3
-- [x] `isHrOfTeam` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: reached only through projects / teams handlers the sweep shows refusing MANAGER, and the users handlers that refuse him (user creation / archive) (`projects.manager-deny.rbac.integration.spec.ts`, `users.manager-deny.rbac.integration.spec.ts`); grant: PR 3b
+- [x] `isHrOfTeam` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: reached only through projects / teams handlers the sweep shows refusing MANAGER, and the users handlers that refuse him (user creation / archive) (`projects.manager-deny.rbac.integration.spec.ts`, `users.manager-deny.rbac.integration.spec.ts`); grant: PR 3
 
 #### `apps/api/src/teams/team-archive.util.ts`
 
-- [x] `and` — db-role; role-branch — **ADMIN or MANAGER-in-scope** — PR 2: reached only through projects / teams handlers the sweep shows refusing MANAGER, and the users handlers that refuse him (user creation / archive) (`projects.manager-deny.rbac.integration.spec.ts`, `users.manager-deny.rbac.integration.spec.ts`); grant: PR 3b
-- [x] `archiveTeam` — admin-cmp; role-branch — **ADMIN or MANAGER-in-scope** — PR 2: reached only through projects / teams handlers the sweep shows refusing MANAGER, and the users handlers that refuse him (user creation / archive) (`projects.manager-deny.rbac.integration.spec.ts`, `users.manager-deny.rbac.integration.spec.ts`); grant: PR 3b
-- [x] `currentUser` — admin-cmp — **ADMIN or MANAGER-in-scope** — PR 2: reached only through projects / teams handlers the sweep shows refusing MANAGER, and the users handlers that refuse him (user creation / archive) (`projects.manager-deny.rbac.integration.spec.ts`, `users.manager-deny.rbac.integration.spec.ts`); grant: PR 3b
+- [x] `and` — db-role; role-branch — **ADMIN or MANAGER-in-scope** — PR 2: reached only through projects / teams handlers the sweep shows refusing MANAGER, and the users handlers that refuse him (user creation / archive) (`projects.manager-deny.rbac.integration.spec.ts`, `users.manager-deny.rbac.integration.spec.ts`); grant: PR 3
+- [x] `archiveTeam` — admin-cmp; role-branch — **ADMIN or MANAGER-in-scope** — PR 2: reached only through projects / teams handlers the sweep shows refusing MANAGER, and the users handlers that refuse him (user creation / archive) (`projects.manager-deny.rbac.integration.spec.ts`, `users.manager-deny.rbac.integration.spec.ts`); grant: PR 3
+- [x] `currentUser` — admin-cmp — **ADMIN or MANAGER-in-scope** — PR 2: reached only through projects / teams handlers the sweep shows refusing MANAGER, and the users handlers that refuse him (user creation / archive) (`projects.manager-deny.rbac.integration.spec.ts`, `users.manager-deny.rbac.integration.spec.ts`); grant: PR 3
 
 #### `apps/api/src/teams/team-mapping.util.ts`
 
-- [x] `currentUser` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: reached only through projects / teams handlers the sweep shows refusing MANAGER, and the users handlers that refuse him (user creation / archive) (`projects.manager-deny.rbac.integration.spec.ts`, `users.manager-deny.rbac.integration.spec.ts`); grant: PR 3b
-- [x] `filteredJuniorMembers` — admin-cmp; role-branch — **ADMIN or MANAGER-in-scope** — PR 2: reached only through projects / teams handlers the sweep shows refusing MANAGER, and the users handlers that refuse him (user creation / archive) (`projects.manager-deny.rbac.integration.spec.ts`, `users.manager-deny.rbac.integration.spec.ts`); grant: PR 3b
-- [x] `juniorMembers` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: reached only through projects / teams handlers the sweep shows refusing MANAGER, and the users handlers that refuse him (user creation / archive) (`projects.manager-deny.rbac.integration.spec.ts`, `users.manager-deny.rbac.integration.spec.ts`); grant: PR 3b
-- [x] `mapDropTeam` — admin-cmp; role-branch — **ADMIN or MANAGER-in-scope** — PR 2: reached only through projects / teams handlers the sweep shows refusing MANAGER, and the users handlers that refuse him (user creation / archive) (`projects.manager-deny.rbac.integration.spec.ts`, `users.manager-deny.rbac.integration.spec.ts`); grant: PR 3b
+- [x] `currentUser` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: reached only through projects / teams handlers the sweep shows refusing MANAGER, and the users handlers that refuse him (user creation / archive) (`projects.manager-deny.rbac.integration.spec.ts`, `users.manager-deny.rbac.integration.spec.ts`); grant: PR 3
+- [x] `filteredJuniorMembers` — admin-cmp; role-branch — **ADMIN or MANAGER-in-scope** — PR 2: reached only through projects / teams handlers the sweep shows refusing MANAGER, and the users handlers that refuse him (user creation / archive) (`projects.manager-deny.rbac.integration.spec.ts`, `users.manager-deny.rbac.integration.spec.ts`); grant: PR 3
+- [x] `juniorMembers` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: reached only through projects / teams handlers the sweep shows refusing MANAGER, and the users handlers that refuse him (user creation / archive) (`projects.manager-deny.rbac.integration.spec.ts`, `users.manager-deny.rbac.integration.spec.ts`); grant: PR 3
+- [x] `mapDropTeam` — admin-cmp; role-branch — **ADMIN or MANAGER-in-scope** — PR 2: reached only through projects / teams handlers the sweep shows refusing MANAGER, and the users handlers that refuse him (user creation / archive) (`projects.manager-deny.rbac.integration.spec.ts`, `users.manager-deny.rbac.integration.spec.ts`); grant: PR 3
 
 #### `apps/api/src/teams/team-membership.util.ts`
 
-- [x] `currentUser` — admin-cmp; role-branch — **ADMIN or MANAGER-in-scope** — PR 2: reached only through projects / teams handlers the sweep shows refusing MANAGER, and the users handlers that refuse him (user creation / archive) (`projects.manager-deny.rbac.integration.spec.ts`, `users.manager-deny.rbac.integration.spec.ts`); grant: PR 3b
+- [x] `currentUser` — admin-cmp; role-branch — **ADMIN or MANAGER-in-scope** — PR 2: reached only through projects / teams handlers the sweep shows refusing MANAGER, and the users handlers that refuse him (user creation / archive) (`projects.manager-deny.rbac.integration.spec.ts`, `users.manager-deny.rbac.integration.spec.ts`); grant: PR 3
 
 #### `apps/api/src/teams/team-notifications.util.ts`
 
-- [x] `title` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: reached only through projects / teams handlers the sweep shows refusing MANAGER, and the users handlers that refuse him (user creation / archive) (`projects.manager-deny.rbac.integration.spec.ts`, `users.manager-deny.rbac.integration.spec.ts`); grant: PR 3b
+- [x] `title` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: reached only through projects / teams handlers the sweep shows refusing MANAGER, and the users handlers that refuse him (user creation / archive) (`projects.manager-deny.rbac.integration.spec.ts`, `users.manager-deny.rbac.integration.spec.ts`); grant: PR 3
 
 #### `apps/api/src/teams/teams.controller.ts`
 
-- [x] `addMember` — no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER refused on real rows (draft project, DROP team, ADMIN-created credential) with Zod-valid bodies: 403, or the module's hiding 404 where the ADMIN control reaches the same row (`projects.manager-deny.rbac.integration.spec.ts` sweep); grant: PR 3b
+- [x] `addMember` — no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER refused on real rows (draft project, DROP team, ADMIN-created credential) with Zod-valid bodies: 403, or the module's hiding 404 where the ADMIN control reaches the same row (`projects.manager-deny.rbac.integration.spec.ts` sweep); grant: PR 3
 - [x] `archive` — @Roles('ADMIN') — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER refused by `RolesGuard` (`manager-deny.roles-sweep.unit.spec.ts`); grant: PR 3
 - [x] `archiveImpact` — @Roles('ADMIN') — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER refused by `RolesGuard` (`manager-deny.roles-sweep.unit.spec.ts`); grant: PR 3
 - [x] `auditLog` — @Roles('ADMIN'); admin-cmp — **ADMIN only** — PR 2: MANAGER refused by `RolesGuard` (`manager-deny.roles-sweep.unit.spec.ts`); grant: none
-- [x] `create` — no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER refused on real rows (draft project, DROP team, ADMIN-created credential) with Zod-valid bodies: 403, or the module's hiding 404 where the ADMIN control reaches the same row (`projects.manager-deny.rbac.integration.spec.ts` sweep); grant: PR 3b
+- [x] `create` — no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER refused on real rows (draft project, DROP team, ADMIN-created credential) with Zod-valid bodies: 403, or the module's hiding 404 where the ADMIN control reaches the same row (`projects.manager-deny.rbac.integration.spec.ts` sweep); grant: PR 3
 - [x] `findAll` — no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope** — PR 2: empty list over real HTTP, MANAGER seeded as an active member (`teams.manager-deny.rbac.integration.spec.ts`); grant: PR 3
 - [x] `findOne` — no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope** — PR 2: 403 over real HTTP, MANAGER seeded as an active member (`teams.manager-deny.rbac.integration.spec.ts`); grant: PR 3
-- [x] `removeMember` — no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER refused on real rows (draft project, DROP team, ADMIN-created credential) with Zod-valid bodies: 403, or the module's hiding 404 where the ADMIN control reaches the same row (`projects.manager-deny.rbac.integration.spec.ts` sweep); grant: PR 3b
-- [x] `rotateSenior` — no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER refused on real rows (draft project, DROP team, ADMIN-created credential) with Zod-valid bodies: 403, or the module's hiding 404 where the ADMIN control reaches the same row (`projects.manager-deny.rbac.integration.spec.ts` sweep); grant: PR 3b
+- [x] `removeMember` — no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER refused on real rows (draft project, DROP team, ADMIN-created credential) with Zod-valid bodies: 403, or the module's hiding 404 where the ADMIN control reaches the same row (`projects.manager-deny.rbac.integration.spec.ts` sweep); grant: PR 3
+- [x] `rotateSenior` — no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER refused on real rows (draft project, DROP team, ADMIN-created credential) with Zod-valid bodies: 403, or the module's hiding 404 where the ADMIN control reaches the same row (`projects.manager-deny.rbac.integration.spec.ts` sweep); grant: PR 3
 - [x] `unarchive` — @Roles('ADMIN') — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER refused by `RolesGuard` (`manager-deny.roles-sweep.unit.spec.ts`); grant: PR 3
-- [x] `update` — no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER refused on real rows (draft project, DROP team, ADMIN-created credential) with Zod-valid bodies: 403, or the module's hiding 404 where the ADMIN control reaches the same row (`projects.manager-deny.rbac.integration.spec.ts` sweep); grant: PR 3b
+- [x] `update` — no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER refused on real rows (draft project, DROP team, ADMIN-created credential) with Zod-valid bodies: 403, or the module's hiding 404 where the ADMIN control reaches the same row (`projects.manager-deny.rbac.integration.spec.ts` sweep); grant: PR 3
 
 #### `apps/api/src/teams/teams.service.ts`
 
-- [x] `and` — db-role — **ADMIN or MANAGER-in-scope** — PR 2: reached only through projects / teams handlers the sweep shows refusing MANAGER, and the users handlers that refuse him (user creation / archive) (`projects.manager-deny.rbac.integration.spec.ts`, `users.manager-deny.rbac.integration.spec.ts`); grant: PR 3b
-- [x] `create` — admin-cmp — **ADMIN or MANAGER-in-scope** — PR 2: reached only through projects / teams handlers the sweep shows refusing MANAGER, and the users handlers that refuse him (user creation / archive) (`projects.manager-deny.rbac.integration.spec.ts`, `users.manager-deny.rbac.integration.spec.ts`); grant: PR 3b
+- [x] `and` — db-role — **ADMIN or MANAGER-in-scope** — PR 2: reached only through projects / teams handlers the sweep shows refusing MANAGER, and the users handlers that refuse him (user creation / archive) (`projects.manager-deny.rbac.integration.spec.ts`, `users.manager-deny.rbac.integration.spec.ts`); grant: PR 3
+- [x] `create` — admin-cmp — **ADMIN or MANAGER-in-scope** — PR 2: reached only through projects / teams handlers the sweep shows refusing MANAGER, and the users handlers that refuse him (user creation / archive) (`projects.manager-deny.rbac.integration.spec.ts`, `users.manager-deny.rbac.integration.spec.ts`); grant: PR 3
 - [x] `currentUser` — admin-cmp; role-branch — **ADMIN or MANAGER-in-scope** — PR 2: explicit MANAGER deny via `assertAccess` (`teams.drop.spec.ts`); grant: PR 3
 - [x] `findAll` — admin-cmp; role-branch — **ADMIN or MANAGER-in-scope** — PR 2: explicit MANAGER branch `filtered = []` (`teams.drop.spec.ts`, MANAGER seeded as member); grant: PR 3
 
@@ -814,7 +818,7 @@ Reconciled against a raw `grep` over the same roots (non-test files):
 
 #### `apps/api/src/test/create-user-harness.ts`
 
-- [x] `baseInput` — role-branch — **ADMIN only (default-deny)** — PR 2: no product role branch: a test helper whose default role is JUNIOR; it grants nothing at runtime
+- [x] `baseInput` — role-branch — **ADMIN only (default-deny)** — PR 2: no product role branch: a test helper whose default role is JUNIOR; it grants nothing at runtime; grant: none
 
 #### `apps/api/src/tos/tos.controller.ts`
 
@@ -826,17 +830,17 @@ Reconciled against a raw `grep` over the same roots (non-test files):
 
 #### `apps/api/src/users/admin-user-update.service.ts`
 
-- [x] `assertAssignableRoleOnChange` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: reached only by users handlers the sweep shows refusing MANAGER (`users.manager-deny.rbac.integration.spec.ts`); grant: PR 3b
-- [x] `assertSeniorOnlyRoles` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: reached only by users handlers the sweep shows refusing MANAGER (`users.manager-deny.rbac.integration.spec.ts`); grant: PR 3b
-- [x] `assertSeniorRoleFloor` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: reached only by users handlers the sweep shows refusing MANAGER (`users.manager-deny.rbac.integration.spec.ts`); grant: PR 3b
+- [x] `assertAssignableRoleOnChange` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: reached only by users handlers the sweep shows refusing MANAGER (`users.manager-deny.rbac.integration.spec.ts`); grant: PR 3
+- [x] `assertSeniorOnlyRoles` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: reached only by users handlers the sweep shows refusing MANAGER (`users.manager-deny.rbac.integration.spec.ts`); grant: PR 3
+- [x] `assertSeniorRoleFloor` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: reached only by users handlers the sweep shows refusing MANAGER (`users.manager-deny.rbac.integration.spec.ts`); grant: PR 3
 
 #### `apps/api/src/users/drop-creation.service.ts`
 
-- [x] `actor` — admin-cmp — **ADMIN or MANAGER-in-scope** — PR 2: reached only by users handlers the sweep shows refusing MANAGER (`users.manager-deny.rbac.integration.spec.ts`); grant: PR 3b
+- [x] `actor` — admin-cmp — **ADMIN or MANAGER-in-scope** — PR 2: reached only by users handlers the sweep shows refusing MANAGER (`users.manager-deny.rbac.integration.spec.ts`); grant: PR 3
 
 #### `apps/api/src/users/profile-view.util.ts`
 
-- [x] `filteredUser` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: a real senior's profile 403 for MANAGER, own profile 200 (`users.manager-deny.rbac.integration.spec.ts`); grant: PR 3b
+- [x] `filteredUser` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: a real senior's profile 403 for MANAGER, own profile 200 (`users.manager-deny.rbac.integration.spec.ts`); grant: PR 3
 
 #### `apps/api/src/users/rejoin-team.service.ts`
 
@@ -845,15 +849,15 @@ Reconciled against a raw `grep` over the same roots (non-test files):
 #### `apps/api/src/users/role-guards.util.ts`
 
 - [x] `assertAssignableRole` — admin-cmp; role-branch — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER refused as a change target (`role-guards.util.spec.ts`); grant: PR 3
-- [x] `assertSeniorOnlyRoles` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: target-role rules for every role, MANAGER included, in an exhaustive `Record<Role,…>` table (`role-guards.util.spec.ts`); reached only from user writes the MANAGER is refused (`users.manager-deny.rbac.integration.spec.ts` sweep); grant: PR 3b
-- [x] `assertSeniorRoleFloor` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: target-role rules for every role, MANAGER included, in an exhaustive `Record<Role,…>` table (`role-guards.util.spec.ts`); reached only from user writes the MANAGER is refused (`users.manager-deny.rbac.integration.spec.ts` sweep); grant: PR 3b
+- [x] `assertSeniorOnlyRoles` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: target-role rules for every role, MANAGER included, in an exhaustive `Record<Role,…>` table (`role-guards.util.spec.ts`); reached only from user writes the MANAGER is refused (`users.manager-deny.rbac.integration.spec.ts` sweep); grant: PR 3
+- [x] `assertSeniorRoleFloor` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: target-role rules for every role, MANAGER included, in an exhaustive `Record<Role,…>` table (`role-guards.util.spec.ts`); reached only from user writes the MANAGER is refused (`users.manager-deny.rbac.integration.spec.ts` sweep); grant: PR 3
 - [x] `currentRole` — admin-cmp; role-branch — **ADMIN or MANAGER-in-scope** — PR 2: no change into or out of MANAGER (`role-guards.util.spec.ts`); grant: PR 3
 - [x] `requestedRole` — admin-cmp — **ADMIN or MANAGER-in-scope** — PR 2: no change into or out of MANAGER (`role-guards.util.spec.ts`); grant: PR 3
-- [x] `target` — admin-cmp — **ADMIN or MANAGER-in-scope** — PR 2: target-role rules for every role, MANAGER included, in an exhaustive `Record<Role,…>` table (`role-guards.util.spec.ts`); reached only from user writes the MANAGER is refused (`users.manager-deny.rbac.integration.spec.ts` sweep); grant: PR 3b
+- [x] `target` — admin-cmp — **ADMIN or MANAGER-in-scope** — PR 2: target-role rules for every role, MANAGER included, in an exhaustive `Record<Role,…>` table (`role-guards.util.spec.ts`); reached only from user writes the MANAGER is refused (`users.manager-deny.rbac.integration.spec.ts` sweep); grant: PR 3
 
 #### `apps/api/src/users/salary.service.ts`
 
-- [x] `set` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: reached only by users handlers the sweep shows refusing MANAGER (`users.manager-deny.rbac.integration.spec.ts`); grant: PR 3b
+- [x] `set` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: reached only by users handlers the sweep shows refusing MANAGER (`users.manager-deny.rbac.integration.spec.ts`); grant: PR 3
 
 #### `apps/api/src/users/senior-availability.controller.ts`
 
@@ -862,7 +866,7 @@ Reconciled against a raw `grep` over the same roots (non-test files):
 
 #### `apps/api/src/users/senior-availability.service.ts`
 
-- [x] `authorize` — admin-cmp; role-branch — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER refused on a real senior's availability read and write (`users.manager-deny.rbac.integration.spec.ts` sweep); grant: PR 3b
+- [x] `authorize` — admin-cmp; role-branch — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER refused on a real senior's availability read and write (`users.manager-deny.rbac.integration.spec.ts` sweep); grant: PR 3
 
 #### `apps/api/src/users/senior-share-change.service.ts`
 
@@ -870,57 +874,57 @@ Reconciled against a raw `grep` over the same roots (non-test files):
 
 #### `apps/api/src/users/team-members-preview.service.ts`
 
-- [x] `eq` — db-role — **ADMIN or MANAGER-in-scope** — PR 2: reached only by users handlers the sweep shows refusing MANAGER (`users.manager-deny.rbac.integration.spec.ts`); grant: PR 3b
-- [x] `isNull` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: reached only by users handlers the sweep shows refusing MANAGER (`users.manager-deny.rbac.integration.spec.ts`); grant: PR 3b
-- [x] `ne` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: reached only by users handlers the sweep shows refusing MANAGER (`users.manager-deny.rbac.integration.spec.ts`); grant: PR 3b
-- [x] `rows` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: reached only by users handlers the sweep shows refusing MANAGER (`users.manager-deny.rbac.integration.spec.ts`); grant: PR 3b
-- [x] `seniorIds` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: reached only by users handlers the sweep shows refusing MANAGER (`users.manager-deny.rbac.integration.spec.ts`); grant: PR 3b
+- [x] `eq` — db-role — **ADMIN or MANAGER-in-scope** — PR 2: reached only by users handlers the sweep shows refusing MANAGER (`users.manager-deny.rbac.integration.spec.ts`); grant: PR 3
+- [x] `isNull` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: reached only by users handlers the sweep shows refusing MANAGER (`users.manager-deny.rbac.integration.spec.ts`); grant: PR 3
+- [x] `ne` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: reached only by users handlers the sweep shows refusing MANAGER (`users.manager-deny.rbac.integration.spec.ts`); grant: PR 3
+- [x] `rows` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: reached only by users handlers the sweep shows refusing MANAGER (`users.manager-deny.rbac.integration.spec.ts`); grant: PR 3
+- [x] `seniorIds` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: reached only by users handlers the sweep shows refusing MANAGER (`users.manager-deny.rbac.integration.spec.ts`); grant: PR 3
 
 #### `apps/api/src/users/team-reconcile.service.ts`
 
-- [x] `activeMembers` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: reached only from ADMIN user writes refused to the MANAGER over HTTP (`users.manager-deny.rbac.integration.spec.ts` sweep); grant: PR 3b
+- [x] `activeMembers` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: reached only from ADMIN user writes refused to the MANAGER over HTTP (`users.manager-deny.rbac.integration.spec.ts` sweep); grant: PR 3
 
 #### `apps/api/src/users/user-archive.service.ts`
 
-- [x] `actor` — admin-cmp; role-branch — **ADMIN or MANAGER-in-scope** — PR 2: reached only by archive handlers the users and teams sweeps show refusing MANAGER (`users.manager-deny.rbac.integration.spec.ts`, `projects.manager-deny.rbac.integration.spec.ts`); grant: PR 3b
-- [x] `archive` — admin-cmp; role-branch — **ADMIN or MANAGER-in-scope** — PR 2: reached only by archive handlers the users and teams sweeps show refusing MANAGER (`users.manager-deny.rbac.integration.spec.ts`, `projects.manager-deny.rbac.integration.spec.ts`); grant: PR 3b
-- [x] `getArchiveImpact` — admin-cmp; role-branch — **ADMIN or MANAGER-in-scope** — PR 2: reached only by archive handlers the users and teams sweeps show refusing MANAGER (`users.manager-deny.rbac.integration.spec.ts`, `projects.manager-deny.rbac.integration.spec.ts`); grant: PR 3b
-- [x] `ne` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: reached only by archive handlers the users and teams sweeps show refusing MANAGER (`users.manager-deny.rbac.integration.spec.ts`, `projects.manager-deny.rbac.integration.spec.ts`); grant: PR 3b
+- [x] `actor` — admin-cmp; role-branch — **ADMIN or MANAGER-in-scope** — PR 2: reached only by archive handlers the users and teams sweeps show refusing MANAGER (`users.manager-deny.rbac.integration.spec.ts`, `projects.manager-deny.rbac.integration.spec.ts`); grant: PR 3
+- [x] `archive` — admin-cmp; role-branch — **ADMIN or MANAGER-in-scope** — PR 2: reached only by archive handlers the users and teams sweeps show refusing MANAGER (`users.manager-deny.rbac.integration.spec.ts`, `projects.manager-deny.rbac.integration.spec.ts`); grant: PR 3
+- [x] `getArchiveImpact` — admin-cmp; role-branch — **ADMIN or MANAGER-in-scope** — PR 2: reached only by archive handlers the users and teams sweeps show refusing MANAGER (`users.manager-deny.rbac.integration.spec.ts`, `projects.manager-deny.rbac.integration.spec.ts`); grant: PR 3
+- [x] `ne` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: reached only by archive handlers the users and teams sweeps show refusing MANAGER (`users.manager-deny.rbac.integration.spec.ts`, `projects.manager-deny.rbac.integration.spec.ts`); grant: PR 3
 - [x] `unarchivePairTx` — role-branch — **ADMIN only** — PR 2: reached only by archive handlers the users and teams sweeps show refusing MANAGER (`users.manager-deny.rbac.integration.spec.ts`, `projects.manager-deny.rbac.integration.spec.ts`); grant: none
 
 #### `apps/api/src/users/user-creation.service.ts`
 
-- [x] `assertSeniorOnlyRoles` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: reached only by users handlers the sweep shows refusing MANAGER (`users.manager-deny.rbac.integration.spec.ts`); grant: PR 3b
-- [x] `assertTeamStaff` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: reached only by users handlers the sweep shows refusing MANAGER (`users.manager-deny.rbac.integration.spec.ts`); grant: PR 3b
-- [x] `createUser` — admin-cmp; role-branch — **ADMIN or MANAGER-in-scope** — PR 2: reached only by users handlers the sweep shows refusing MANAGER (`users.manager-deny.rbac.integration.spec.ts`); grant: PR 3b
-- [x] `enrolledHrIds` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: reached only by users handlers the sweep shows refusing MANAGER (`users.manager-deny.rbac.integration.spec.ts`); grant: PR 3b
-- [x] `locale` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: reached only by users handlers the sweep shows refusing MANAGER (`users.manager-deny.rbac.integration.spec.ts`); grant: PR 3b
-- [x] `memberIds` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: reached only by users handlers the sweep shows refusing MANAGER (`users.manager-deny.rbac.integration.spec.ts`); grant: PR 3b
+- [x] `assertSeniorOnlyRoles` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: reached only by users handlers the sweep shows refusing MANAGER (`users.manager-deny.rbac.integration.spec.ts`); grant: PR 3
+- [x] `assertTeamStaff` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: reached only by users handlers the sweep shows refusing MANAGER (`users.manager-deny.rbac.integration.spec.ts`); grant: PR 3
+- [x] `createUser` — admin-cmp; role-branch — **ADMIN or MANAGER-in-scope** — PR 2: reached only by users handlers the sweep shows refusing MANAGER (`users.manager-deny.rbac.integration.spec.ts`); grant: PR 3
+- [x] `enrolledHrIds` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: reached only by users handlers the sweep shows refusing MANAGER (`users.manager-deny.rbac.integration.spec.ts`); grant: PR 3
+- [x] `locale` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: reached only by users handlers the sweep shows refusing MANAGER (`users.manager-deny.rbac.integration.spec.ts`); grant: PR 3
+- [x] `memberIds` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: reached only by users handlers the sweep shows refusing MANAGER (`users.manager-deny.rbac.integration.spec.ts`); grant: PR 3
 
 #### `apps/api/src/users/user-profile.service.ts`
 
-- [x] `data` — admin-cmp — **ADMIN or MANAGER-in-scope** — PR 2: a real senior's profile 403 for MANAGER, own profile 200 (`users.manager-deny.rbac.integration.spec.ts`); grant: PR 3b
+- [x] `data` — admin-cmp — **ADMIN or MANAGER-in-scope** — PR 2: a real senior's profile 403 for MANAGER, own profile 200 (`users.manager-deny.rbac.integration.spec.ts`); grant: PR 3
 
 #### `apps/api/src/users/user-update.util.ts`
 
-- [x] `set` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: reached only by users handlers the sweep shows refusing MANAGER (`users.manager-deny.rbac.integration.spec.ts`); grant: PR 3b
+- [x] `set` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: reached only by users handlers the sweep shows refusing MANAGER (`users.manager-deny.rbac.integration.spec.ts`); grant: PR 3
 
 #### `apps/api/src/users/user-write.util.ts`
 
-- [x] `predicates` — db-role; role-branch — **ADMIN or MANAGER-in-scope** — PR 2: reached only from user writes refused to the MANAGER over HTTP (`users.manager-deny.rbac.integration.spec.ts` sweep: users, salary, senior-share approve/reject); grant: PR 3b
-- [x] `set` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: reached only from user writes refused to the MANAGER over HTTP (`users.manager-deny.rbac.integration.spec.ts` sweep: users, salary, senior-share approve/reject); grant: PR 3b
+- [x] `predicates` — db-role; role-branch — **ADMIN or MANAGER-in-scope** — PR 2: reached only from user writes refused to the MANAGER over HTTP (`users.manager-deny.rbac.integration.spec.ts` sweep: users, salary, senior-share approve/reject); grant: PR 3
+- [x] `set` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: reached only from user writes refused to the MANAGER over HTTP (`users.manager-deny.rbac.integration.spec.ts` sweep: users, salary, senior-share approve/reject); grant: PR 3
 
 #### `apps/api/src/users/users-access.service.ts`
 
-- [x] `(module scope)` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: a real senior's profile 403 for MANAGER, own profile 200 (`users.manager-deny.rbac.integration.spec.ts`); grant: PR 3b
+- [x] `(module scope)` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: a real senior's profile 403 for MANAGER, own profile 200 (`users.manager-deny.rbac.integration.spec.ts`); grant: PR 3
 - [x] `fields` — admin-cmp; role-branch — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER self flags pinned, salary / share flags false (`users-access.service.spec.ts`); grant: PR 3
 - [x] `getViewPermissions` — admin-cmp; role-branch — **ADMIN or MANAGER-in-scope** — PR 2: exhaustive `Record<Role, …>` test; MANAGER self = overview + requisites, any other target = no tabs (`users-access.service.spec.ts`); grant: PR 3
-- [x] `isHrInTargetTeam` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: a real senior's profile 403 for MANAGER, own profile 200 (`users.manager-deny.rbac.integration.spec.ts`); grant: PR 3b
-- [x] `isNull` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: a real senior's profile 403 for MANAGER, own profile 200 (`users.manager-deny.rbac.integration.spec.ts`); grant: PR 3b
+- [x] `isHrInTargetTeam` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: opens only SENIOR / DROP / HR / JUNIOR targets; any other target role (MANAGER) reaches its `return false` (deny tail, `UsersAccessService.isHrInTargetTeam`). An HR who shares an active team with the MANAGER is refused his profile with 403 while the SENIOR teammate in the same team opens (`users.manager-deny.rbac.integration.spec.ts` "an HR teammate of the MANAGER is refused his profile"); a real senior's profile 403 for MANAGER, own profile 200 (same spec); grant: PR 3
+- [x] `isNull` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: a real senior's profile 403 for MANAGER, own profile 200 (`users.manager-deny.rbac.integration.spec.ts`); grant: PR 3
 
 #### `apps/api/src/users/users-list.util.ts`
 
-- [x] `withActiveProjectFlag` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: reached only by users handlers the sweep shows refusing MANAGER (`users.manager-deny.rbac.integration.spec.ts`); grant: PR 3b
+- [x] `withActiveProjectFlag` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: reached only by users handlers the sweep shows refusing MANAGER (`users.manager-deny.rbac.integration.spec.ts`); grant: PR 3
 
 #### `apps/api/src/users/users.controller.ts`
 
@@ -936,33 +940,33 @@ Reconciled against a raw `grep` over the same roots (non-test files):
 - [x] `createDrop` — @Roles('ADMIN') — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER refused by `RolesGuard` (`manager-deny.roles-sweep.unit.spec.ts`); grant: PR 3
 - [x] `createSeniorAsHr` — role-branch — **ADMIN only** — PR 2: MANAGER refused with the handler's 403 over HTTP on a real senior's id, bodies that pass Zod (`users.manager-deny.rbac.integration.spec.ts` sweep); grant: none
 - [x] `createUser` — @Roles('ADMIN', 'HR'); admin-cmp; role-branch — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER refused by `RolesGuard` (`manager-deny.roles-sweep.unit.spec.ts`); grant: PR 3
-- [x] `findAll` — admin-cmp; no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER refused with the handler's 403 over HTTP on a real senior's id, bodies that pass Zod (`users.manager-deny.rbac.integration.spec.ts` sweep); grant: PR 3b
+- [x] `findAll` — admin-cmp; no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER refused with the handler's 403 over HTTP on a real senior's id, bodies that pass Zod (`users.manager-deny.rbac.integration.spec.ts` sweep); grant: PR 3
 - [x] `getAuditLog` — @Roles('ADMIN') — **ADMIN only** — PR 2: MANAGER refused by `RolesGuard` (`manager-deny.roles-sweep.unit.spec.ts`); grant: none
-- [x] `getMe` — no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope** — PR 2: self endpoint: 200 with his own row only (`users.manager-deny.rbac.integration.spec.ts`); grant: PR 3b
-- [x] `getProfile` — no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope** — PR 2: own profile 200; a real senior's profile 403, no field leaked (`users.manager-deny.rbac.integration.spec.ts`); grant: PR 3b
-- [x] `getSalaryMeta` — no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope** — PR 2: self endpoint: 200, no other user's data (`users.manager-deny.rbac.integration.spec.ts`); grant: PR 3b
-- [x] `getUserTeam` — no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER refused with the handler's 403 over HTTP on a real senior's id, bodies that pass Zod (`users.manager-deny.rbac.integration.spec.ts` sweep); grant: PR 3b
-- [x] `getUserTransactions` — @Roles('ADMIN'); admin-cmp — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER refused by `RolesGuard` (`manager-deny.roles-sweep.unit.spec.ts`); grant: PR 3
+- [x] `getMe` — no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope** — PR 2: self endpoint: 200 with his own row only (`users.manager-deny.rbac.integration.spec.ts`); grant: PR 2 (self endpoint, granted here)
+- [x] `getProfile` — no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope** — PR 2: own profile 200; a real senior's profile 403, no field leaked (`users.manager-deny.rbac.integration.spec.ts`); grant: PR 2 (own profile, granted here), another user's profile PR 3
+- [x] `getSalaryMeta` — no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope** — PR 2: self endpoint: 200, no other user's data (`users.manager-deny.rbac.integration.spec.ts`); grant: PR 2 (self endpoint, granted here)
+- [x] `getUserTeam` — no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER refused with the handler's 403 over HTTP on a real senior's id, bodies that pass Zod (`users.manager-deny.rbac.integration.spec.ts` sweep); grant: PR 3
+- [x] `getUserTransactions` — @Roles('ADMIN'); admin-cmp — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER refused by `RolesGuard` (`manager-deny.roles-sweep.unit.spec.ts`); grant: PR 7a (money read scope)
 - [x] `rejectSeniorShareChange` — no-roles (guard no-op: service must check) — **ADMIN only** — PR 2: live proposal: MANAGER 404 `APPROVAL_NOT_FOUND_OR_CLOSED` (non-approver), proposal and share untouched (`users.manager-deny.rbac.integration.spec.ts`); grant: none
 - [x] `rejoinTeam` — no-roles (guard no-op: service must check); role-branch — **ADMIN only** — PR 2: MANAGER refused with the handler's 403 over HTTP on a real senior's id, bodies that pass Zod (`users.manager-deny.rbac.integration.spec.ts` sweep); grant: none
 - [x] `resendPersonalEmailInvite` — @Roles('ADMIN') — **ADMIN only** — PR 2: MANAGER refused by `RolesGuard` (`manager-deny.roles-sweep.unit.spec.ts`); grant: none
 - [x] `setNote` — @Roles('ADMIN') — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER refused by `RolesGuard` (`manager-deny.roles-sweep.unit.spec.ts`); grant: PR 3
 - [x] `unarchiveUser` — @Roles('ADMIN') — **ADMIN only** — PR 2: MANAGER refused by `RolesGuard` (`manager-deny.roles-sweep.unit.spec.ts`); grant: none
-- [x] `updateMe` — no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope** — PR 2: self endpoint: writes his own row; an injected other id is ignored, the other row untouched (`users.manager-deny.rbac.integration.spec.ts`); grant: PR 3b
-- [x] `updateMeRequisites` — admin-cmp; no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope** — PR 2: self endpoint: writes his own row; an injected other id is ignored, the other row untouched (`users.manager-deny.rbac.integration.spec.ts`); grant: PR 3b
+- [x] `updateMe` — no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope** — PR 2: self endpoint: writes his own row; an injected other id is ignored, the other row untouched (`users.manager-deny.rbac.integration.spec.ts`); grant: PR 2 (self endpoint, granted here)
+- [x] `updateMeRequisites` — admin-cmp; no-roles (guard no-op: service must check) — **ADMIN or MANAGER-in-scope** — PR 2: self endpoint: writes his own row; an injected other id is ignored, the other row untouched (`users.manager-deny.rbac.integration.spec.ts`); grant: PR 2 (self endpoint, granted here)
 - [x] `updateUser` — @Roles('ADMIN') — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER refused by `RolesGuard` (`manager-deny.roles-sweep.unit.spec.ts`); grant: PR 3
 
 #### `apps/api/src/users/users.service.ts`
 
-- [x] `assertAdminTargetEditableForRoleChange` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: reached only from `changeRole`, refused to the MANAGER over HTTP (`users.manager-deny.rbac.integration.spec.ts` sweep); per-role rules in `role-guards.util.spec.ts`; grant: PR 3b
-- [x] `findAll` — db-role — **ADMIN or MANAGER-in-scope** — PR 2: reached only by users handlers the sweep shows refusing MANAGER (`users.manager-deny.rbac.integration.spec.ts`); grant: PR 3b
-- [x] `rolesGuarded` — db-role — **ADMIN or MANAGER-in-scope** — PR 2: reached only from ADMIN user writes refused to the MANAGER over HTTP (`users.manager-deny.rbac.integration.spec.ts` sweep); per-role rules in `role-guards.util.spec.ts`; grant: PR 3b
+- [x] `assertAdminTargetEditableForRoleChange` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: reached only from `changeRole`, refused to the MANAGER over HTTP (`users.manager-deny.rbac.integration.spec.ts` sweep); per-role rules in `role-guards.util.spec.ts`; grant: PR 3
+- [x] `findAll` — db-role — **ADMIN or MANAGER-in-scope** — PR 2: reached only by users handlers the sweep shows refusing MANAGER (`users.manager-deny.rbac.integration.spec.ts`); grant: PR 3
+- [x] `rolesGuarded` — db-role — **ADMIN or MANAGER-in-scope** — PR 2: reached only from ADMIN user writes refused to the MANAGER over HTTP (`users.manager-deny.rbac.integration.spec.ts` sweep); per-role rules in `role-guards.util.spec.ts`; grant: PR 3
 
 #### `apps/api/src/vacancies/applications.service.ts`
 
-- [x] `actor` — admin-cmp — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER is refused the resume URL with 403 `ADMIN_HR_ONLY` and the preview with the uniform 404, like SENIOR (`apps/api/src/vacancies/applications.service.spec.ts`)
+- [x] `actor` — admin-cmp — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER is refused the resume URL with 403 `ADMIN_HR_ONLY` and the preview with the uniform 404, like SENIOR (`apps/api/src/vacancies/applications.service.spec.ts`); grant: PR 3b
 - [x] `assertAdminOrHr` — admin-cmp — **ADMIN or MANAGER-in-scope** — PR 2: reached only through handlers refusing the MANAGER with RolesGuard 403 before the body (`interviews.manager-deny.rbac.integration.spec.ts` sweep); resume preview: MANAGER gets the hiding 404 `APPLICATION_NOT_FOUND` on a real application while the ADMIN control gets 200 on the same row (`interviews.manager-deny.rbac.integration.spec.ts`); grant: PR 3b
-- [x] `notifyAdminsAndHr` — db-role; role-branch — **ADMIN or MANAGER-in-scope** — PR 2: an application notifies ADMIN and HR only: a seeded MANAGER gets no notification (`apps/api/src/vacancies/vacancies.integration.spec.ts` apply happy path)
+- [x] `notifyAdminsAndHr` — db-role; role-branch — **ADMIN or MANAGER-in-scope** — PR 2: an application notifies ADMIN and HR only: a seeded MANAGER gets no notification (`apps/api/src/vacancies/vacancies.integration.spec.ts` apply happy path); grant: PR 3b
 
 #### `apps/api/src/vacancies/vacancies.controller.ts`
 
@@ -982,417 +986,417 @@ Reconciled against a raw `grep` over the same roots (non-test files):
 
 #### `apps/api/src/zod-exception.filter.ts`
 
-- [x] `FINANCE_CRITICAL_PREFIXES` — admin-cmp — **ADMIN only** — PR 2: a MANAGER on a finance route gets the generic validation message (`apps/api/src/zod-exception.filter.spec.ts` it.each)
+- [x] `FINANCE_CRITICAL_PREFIXES` — admin-cmp — **ADMIN only** — PR 2: a MANAGER on a finance route gets the generic validation message (`apps/api/src/zod-exception.filter.spec.ts` it.each); grant: none
 
 #### `apps/web/app/components/archive/UserArchiveImpact.tsx`
 
-- [x] `renderBody` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER gets his own warning, no cascade text (`apps/web/app/components/archive/__tests__/UserArchiveImpact.test.tsx` `archive-warning-manager`)
-- [x] `value` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: same test: the MANAGER body names no SENIOR / JUNIOR / DROP / ADMIN / MANAGER cascade (`UserArchiveImpact.test.tsx`)
+- [x] `renderBody` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER gets his own warning, no cascade text (`apps/web/app/components/archive/__tests__/UserArchiveImpact.test.tsx` `archive-warning-manager`); grant: PR 3
+- [x] `value` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: same test: the MANAGER body names no SENIOR / JUNIOR / DROP / ADMIN / MANAGER cascade (`UserArchiveImpact.test.tsx`); grant: PR 3
 
 #### `apps/web/app/components/crm/nav-sidebar.tsx`
 
-- [x] `NavSidebar` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER sees only /pending and /profile (`apps/web/app/components/crm/__tests__/nav-sidebar.test.tsx` "MANAGER sees only his self routes")
-- [x] `className` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: same test: no team / drop / junior items render their class branches for MANAGER (`nav-sidebar.test.tsx`)
+- [x] `NavSidebar` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER sees only /pending and /profile (`apps/web/app/components/crm/__tests__/nav-sidebar.test.tsx` "MANAGER sees only his self routes"); grant: per item: PR 3 (/team, /projects, /routing), PR 3b (product modules), PR 7a (/finance)
+- [x] `className` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: same test: no team / drop / junior items render their class branches for MANAGER (`nav-sidebar.test.tsx`); grant: per item: PR 3 (/team, /projects, /routing), PR 3b (product modules), PR 7a (/finance)
 
 #### `apps/web/app/components/documents/document-card.tsx`
 
-- [x] `DocumentCard` — admin-cmp — **ADMIN or MANAGER-in-scope** — PR 2: imported only by pages outside MANAGER's route map (import graph from `/profile`, `/onboarding`, `/pending`, the layout and the root; `/` renders him only a placeholder, `index.role-dispatch.test.tsx`). Route map: `route-access.spec.ts` "MANAGER reaches only his self routes"; a direct URL sends him to /profile (`apps/e2e/tests/manager-role.spec.ts`); the data endpoints refuse him (`manager-deny.roles-sweep.unit.spec.ts` + the module `*.manager-deny.rbac.integration.spec.ts`)
+- [x] `DocumentCard` — admin-cmp — **ADMIN or MANAGER-in-scope** — PR 2: imported only by pages outside MANAGER's route map (import graph from `/profile`, `/onboarding`, `/pending`, the layout and the root; `/` renders him only a placeholder, `index.role-dispatch.test.tsx`). Route map: `route-access.spec.ts` "MANAGER reaches only his self routes"; a direct URL sends him to /profile (`apps/e2e/tests/manager-role.spec.ts`); the data endpoints refuse him (`manager-deny.roles-sweep.unit.spec.ts` + the module `*.manager-deny.rbac.integration.spec.ts`); grant: PR 3b
 
 #### `apps/web/app/components/documents/document-detail-dialog.tsx`
 
-- [x] `DocumentDetailDialog` — admin-cmp — **ADMIN or MANAGER-in-scope** — PR 2: imported only by pages outside MANAGER's route map (import graph from `/profile`, `/onboarding`, `/pending`, the layout and the root; `/` renders him only a placeholder, `index.role-dispatch.test.tsx`). Route map: `route-access.spec.ts` "MANAGER reaches only his self routes"; a direct URL sends him to /profile (`apps/e2e/tests/manager-role.spec.ts`); the data endpoints refuse him (`manager-deny.roles-sweep.unit.spec.ts` + the module `*.manager-deny.rbac.integration.spec.ts`)
+- [x] `DocumentDetailDialog` — admin-cmp — **ADMIN or MANAGER-in-scope** — PR 2: imported only by pages outside MANAGER's route map (import graph from `/profile`, `/onboarding`, `/pending`, the layout and the root; `/` renders him only a placeholder, `index.role-dispatch.test.tsx`). Route map: `route-access.spec.ts` "MANAGER reaches only his self routes"; a direct URL sends him to /profile (`apps/e2e/tests/manager-role.spec.ts`); the data endpoints refuse him (`manager-deny.roles-sweep.unit.spec.ts` + the module `*.manager-deny.rbac.integration.spec.ts`); grant: PR 3b
 
 #### `apps/web/app/components/documents/document-row.tsx`
 
-- [x] `DocumentRow` — admin-cmp — **ADMIN or MANAGER-in-scope** — PR 2: imported only by pages outside MANAGER's route map (import graph from `/profile`, `/onboarding`, `/pending`, the layout and the root; `/` renders him only a placeholder, `index.role-dispatch.test.tsx`). Route map: `route-access.spec.ts` "MANAGER reaches only his self routes"; a direct URL sends him to /profile (`apps/e2e/tests/manager-role.spec.ts`); the data endpoints refuse him (`manager-deny.roles-sweep.unit.spec.ts` + the module `*.manager-deny.rbac.integration.spec.ts`)
+- [x] `DocumentRow` — admin-cmp — **ADMIN or MANAGER-in-scope** — PR 2: imported only by pages outside MANAGER's route map (import graph from `/profile`, `/onboarding`, `/pending`, the layout and the root; `/` renders him only a placeholder, `index.role-dispatch.test.tsx`). Route map: `route-access.spec.ts` "MANAGER reaches only his self routes"; a direct URL sends him to /profile (`apps/e2e/tests/manager-role.spec.ts`); the data endpoints refuse him (`manager-deny.roles-sweep.unit.spec.ts` + the module `*.manager-deny.rbac.integration.spec.ts`); grant: PR 3b
 
 #### `apps/web/app/components/job-queue/DismissMenu.tsx`
 
-- [x] `onClose` — admin-cmp — **ADMIN or MANAGER-in-scope** — PR 2: imported only by pages outside MANAGER's route map (import graph from `/profile`, `/onboarding`, `/pending`, the layout and the root; `/` renders him only a placeholder, `index.role-dispatch.test.tsx`). Route map: `route-access.spec.ts` "MANAGER reaches only his self routes"; a direct URL sends him to /profile (`apps/e2e/tests/manager-role.spec.ts`); the data endpoints refuse him (`manager-deny.roles-sweep.unit.spec.ts` + the module `*.manager-deny.rbac.integration.spec.ts`)
+- [x] `onClose` — admin-cmp — **ADMIN or MANAGER-in-scope** — PR 2: imported only by pages outside MANAGER's route map (import graph from `/profile`, `/onboarding`, `/pending`, the layout and the root; `/` renders him only a placeholder, `index.role-dispatch.test.tsx`). Route map: `route-access.spec.ts` "MANAGER reaches only his self routes"; a direct URL sends him to /profile (`apps/e2e/tests/manager-role.spec.ts`); the data endpoints refuse him (`manager-deny.roles-sweep.unit.spec.ts` + the module `*.manager-deny.rbac.integration.spec.ts`); grant: PR 3b
 
 #### `apps/web/app/components/job-queue/ExternalSubmissionDialog.tsx`
 
-- [x] `activeSeniors` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: imported only by pages outside MANAGER's route map (import graph from `/profile`, `/onboarding`, `/pending`, the layout and the root; `/` renders him only a placeholder, `index.role-dispatch.test.tsx`). Route map: `route-access.spec.ts` "MANAGER reaches only his self routes"; a direct URL sends him to /profile (`apps/e2e/tests/manager-role.spec.ts`); the data endpoints refuse him (`manager-deny.roles-sweep.unit.spec.ts` + the module `*.manager-deny.rbac.integration.spec.ts`)
+- [x] `activeSeniors` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: imported only by pages outside MANAGER's route map (import graph from `/profile`, `/onboarding`, `/pending`, the layout and the root; `/` renders him only a placeholder, `index.role-dispatch.test.tsx`). Route map: `route-access.spec.ts` "MANAGER reaches only his self routes"; a direct URL sends him to /profile (`apps/e2e/tests/manager-role.spec.ts`); the data endpoints refuse him (`manager-deny.roles-sweep.unit.spec.ts` + the module `*.manager-deny.rbac.integration.spec.ts`); grant: PR 3b
 
 #### `apps/web/app/components/job-queue/JobQueueActions.tsx`
 
-- [x] `Boolean` — admin-cmp — **ADMIN or MANAGER-in-scope** — PR 2: imported only by pages outside MANAGER's route map (import graph from `/profile`, `/onboarding`, `/pending`, the layout and the root; `/` renders him only a placeholder, `index.role-dispatch.test.tsx`). Route map: `route-access.spec.ts` "MANAGER reaches only his self routes"; a direct URL sends him to /profile (`apps/e2e/tests/manager-role.spec.ts`); the data endpoints refuse him (`manager-deny.roles-sweep.unit.spec.ts` + the module `*.manager-deny.rbac.integration.spec.ts`)
-- [x] `onRefused` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: imported only by pages outside MANAGER's route map (import graph from `/profile`, `/onboarding`, `/pending`, the layout and the root; `/` renders him only a placeholder, `index.role-dispatch.test.tsx`). Route map: `route-access.spec.ts` "MANAGER reaches only his self routes"; a direct URL sends him to /profile (`apps/e2e/tests/manager-role.spec.ts`); the data endpoints refuse him (`manager-deny.roles-sweep.unit.spec.ts` + the module `*.manager-deny.rbac.integration.spec.ts`)
+- [x] `Boolean` — admin-cmp — **ADMIN or MANAGER-in-scope** — PR 2: imported only by pages outside MANAGER's route map (import graph from `/profile`, `/onboarding`, `/pending`, the layout and the root; `/` renders him only a placeholder, `index.role-dispatch.test.tsx`). Route map: `route-access.spec.ts` "MANAGER reaches only his self routes"; a direct URL sends him to /profile (`apps/e2e/tests/manager-role.spec.ts`); the data endpoints refuse him (`manager-deny.roles-sweep.unit.spec.ts` + the module `*.manager-deny.rbac.integration.spec.ts`); grant: PR 3b
+- [x] `onRefused` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: imported only by pages outside MANAGER's route map (import graph from `/profile`, `/onboarding`, `/pending`, the layout and the root; `/` renders him only a placeholder, `index.role-dispatch.test.tsx`). Route map: `route-access.spec.ts` "MANAGER reaches only his self routes"; a direct URL sends him to /profile (`apps/e2e/tests/manager-role.spec.ts`); the data endpoints refuse him (`manager-deny.roles-sweep.unit.spec.ts` + the module `*.manager-deny.rbac.integration.spec.ts`); grant: PR 3b
 
 #### `apps/web/app/components/job-queue/JobQueueCard.tsx`
 
-- [x] `onClose` — admin-cmp — **ADMIN or MANAGER-in-scope** — PR 2: imported only by pages outside MANAGER's route map (import graph from `/profile`, `/onboarding`, `/pending`, the layout and the root; `/` renders him only a placeholder, `index.role-dispatch.test.tsx`). Route map: `route-access.spec.ts` "MANAGER reaches only his self routes"; a direct URL sends him to /profile (`apps/e2e/tests/manager-role.spec.ts`); the data endpoints refuse him (`manager-deny.roles-sweep.unit.spec.ts` + the module `*.manager-deny.rbac.integration.spec.ts`)
+- [x] `onClose` — admin-cmp — **ADMIN or MANAGER-in-scope** — PR 2: imported only by pages outside MANAGER's route map (import graph from `/profile`, `/onboarding`, `/pending`, the layout and the root; `/` renders him only a placeholder, `index.role-dispatch.test.tsx`). Route map: `route-access.spec.ts` "MANAGER reaches only his self routes"; a direct URL sends him to /profile (`apps/e2e/tests/manager-role.spec.ts`); the data endpoints refuse him (`manager-deny.roles-sweep.unit.spec.ts` + the module `*.manager-deny.rbac.integration.spec.ts`); grant: PR 3b
 
 #### `apps/web/app/components/job-queue/JobQueueRow.tsx`
 
-- [x] `className` — admin-cmp — **ADMIN or MANAGER-in-scope** — PR 2: imported only by pages outside MANAGER's route map (import graph from `/profile`, `/onboarding`, `/pending`, the layout and the root; `/` renders him only a placeholder, `index.role-dispatch.test.tsx`). Route map: `route-access.spec.ts` "MANAGER reaches only his self routes"; a direct URL sends him to /profile (`apps/e2e/tests/manager-role.spec.ts`); the data endpoints refuse him (`manager-deny.roles-sweep.unit.spec.ts` + the module `*.manager-deny.rbac.integration.spec.ts`)
-- [x] `onOpen` — admin-cmp — **ADMIN or MANAGER-in-scope** — PR 2: imported only by pages outside MANAGER's route map (import graph from `/profile`, `/onboarding`, `/pending`, the layout and the root; `/` renders him only a placeholder, `index.role-dispatch.test.tsx`). Route map: `route-access.spec.ts` "MANAGER reaches only his self routes"; a direct URL sends him to /profile (`apps/e2e/tests/manager-role.spec.ts`); the data endpoints refuse him (`manager-deny.roles-sweep.unit.spec.ts` + the module `*.manager-deny.rbac.integration.spec.ts`)
+- [x] `className` — admin-cmp — **ADMIN or MANAGER-in-scope** — PR 2: imported only by pages outside MANAGER's route map (import graph from `/profile`, `/onboarding`, `/pending`, the layout and the root; `/` renders him only a placeholder, `index.role-dispatch.test.tsx`). Route map: `route-access.spec.ts` "MANAGER reaches only his self routes"; a direct URL sends him to /profile (`apps/e2e/tests/manager-role.spec.ts`); the data endpoints refuse him (`manager-deny.roles-sweep.unit.spec.ts` + the module `*.manager-deny.rbac.integration.spec.ts`); grant: PR 3b
+- [x] `onOpen` — admin-cmp — **ADMIN or MANAGER-in-scope** — PR 2: imported only by pages outside MANAGER's route map (import graph from `/profile`, `/onboarding`, `/pending`, the layout and the root; `/` renders him only a placeholder, `index.role-dispatch.test.tsx`). Route map: `route-access.spec.ts` "MANAGER reaches only his self routes"; a direct URL sends him to /profile (`apps/e2e/tests/manager-role.spec.ts`); the data endpoints refuse him (`manager-deny.roles-sweep.unit.spec.ts` + the module `*.manager-deny.rbac.integration.spec.ts`); grant: PR 3b
 
 #### `apps/web/app/components/job-queue/MatchedSeniors.tsx`
 
-- [x] `onAccessLost` — admin-cmp — **ADMIN or MANAGER-in-scope** — PR 2: imported only by pages outside MANAGER's route map (import graph from `/profile`, `/onboarding`, `/pending`, the layout and the root; `/` renders him only a placeholder, `index.role-dispatch.test.tsx`). Route map: `route-access.spec.ts` "MANAGER reaches only his self routes"; a direct URL sends him to /profile (`apps/e2e/tests/manager-role.spec.ts`); the data endpoints refuse him (`manager-deny.roles-sweep.unit.spec.ts` + the module `*.manager-deny.rbac.integration.spec.ts`)
+- [x] `onAccessLost` — admin-cmp — **ADMIN or MANAGER-in-scope** — PR 2: imported only by pages outside MANAGER's route map (import graph from `/profile`, `/onboarding`, `/pending`, the layout and the root; `/` renders him only a placeholder, `index.role-dispatch.test.tsx`). Route map: `route-access.spec.ts` "MANAGER reaches only his self routes"; a direct URL sends him to /profile (`apps/e2e/tests/manager-role.spec.ts`); the data endpoints refuse him (`manager-deny.roles-sweep.unit.spec.ts` + the module `*.manager-deny.rbac.integration.spec.ts`); grant: PR 3b
 
 #### `apps/web/app/components/projects/ProjectRow.tsx`
 
-- [x] `ProjectRow` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: imported only by pages outside MANAGER's route map (import graph from `/profile`, `/onboarding`, `/pending`, the layout and the root; `/` renders him only a placeholder, `index.role-dispatch.test.tsx`). Route map: `route-access.spec.ts` "MANAGER reaches only his self routes"; a direct URL sends him to /profile (`apps/e2e/tests/manager-role.spec.ts`); the data endpoints refuse him (`manager-deny.roles-sweep.unit.spec.ts` + the module `*.manager-deny.rbac.integration.spec.ts`)
-- [x] `title` — admin-cmp — **ADMIN or MANAGER-in-scope** — PR 2: imported only by pages outside MANAGER's route map (import graph from `/profile`, `/onboarding`, `/pending`, the layout and the root; `/` renders him only a placeholder, `index.role-dispatch.test.tsx`). Route map: `route-access.spec.ts` "MANAGER reaches only his self routes"; a direct URL sends him to /profile (`apps/e2e/tests/manager-role.spec.ts`); the data endpoints refuse him (`manager-deny.roles-sweep.unit.spec.ts` + the module `*.manager-deny.rbac.integration.spec.ts`)
+- [x] `ProjectRow` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: imported only by pages outside MANAGER's route map (import graph from `/profile`, `/onboarding`, `/pending`, the layout and the root; `/` renders him only a placeholder, `index.role-dispatch.test.tsx`). Route map: `route-access.spec.ts` "MANAGER reaches only his self routes"; a direct URL sends him to /profile (`apps/e2e/tests/manager-role.spec.ts`); the data endpoints refuse him (`manager-deny.roles-sweep.unit.spec.ts` + the module `*.manager-deny.rbac.integration.spec.ts`); grant: PR 3
+- [x] `title` — admin-cmp — **ADMIN or MANAGER-in-scope** — PR 2: imported only by pages outside MANAGER's route map (import graph from `/profile`, `/onboarding`, `/pending`, the layout and the root; `/` renders him only a placeholder, `index.role-dispatch.test.tsx`). Route map: `route-access.spec.ts` "MANAGER reaches only his self routes"; a direct URL sends him to /profile (`apps/e2e/tests/manager-role.spec.ts`); the data endpoints refuse him (`manager-deny.roles-sweep.unit.spec.ts` + the module `*.manager-deny.rbac.integration.spec.ts`); grant: PR 3
 
 #### `apps/web/app/components/ui/share-slider.tsx`
 
-- [x] `ShareSlider` — db-role — **ADMIN only (default-deny)** — PR 2: the role prop type is `'SENIOR' | 'DROP'`, MANAGER cannot be passed (`apps/web/app/components/ui/__tests__/share-slider.test.tsx` `expectTypeOf`, enforced by `pnpm typecheck`)
+- [x] `ShareSlider` — db-role — **ADMIN only (default-deny)** — PR 2: the role prop type is `'SENIOR' | 'DROP'`, MANAGER cannot be passed (`apps/web/app/components/ui/__tests__/share-slider.test.tsx` `expectTypeOf`, enforced by `pnpm typecheck`); grant: none
 
 #### `apps/web/app/components/user-profile/UserProfileShell.tsx`
 
-- [x] `avatarUrl` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: the teamless banner is SENIOR-only: a teamless MANAGER on his own profile gets none, a teamless SENIOR does (`apps/web/app/components/user-profile/__tests__/UserProfileShell.tab-labels.test.tsx` "self, teamless")
-- [x] `canEdit` — admin-cmp — **ADMIN or MANAGER-in-scope** — PR 2: ADMIN viewer on a MANAGER profile: ContractTab gets `canEdit: true`, `targetRole: 'MANAGER'` (`UserProfileShell.tab-labels.test.tsx`)
-- [x] `setDirtyGuardOpen` — admin-cmp; role-branch — **ADMIN or MANAGER-in-scope** — PR 2: a dirty contract tab on a MANAGER profile opens the same guard (`UserProfileShell.tab-labels.test.tsx`)
-- [x] `tabLabel` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER keeps the plural projects label, only JUNIOR gets the singular (`UserProfileShell.tab-labels.test.tsx`)
+- [x] `avatarUrl` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: the teamless banner is SENIOR-only: a teamless MANAGER on his own profile gets none, a teamless SENIOR does (`apps/web/app/components/user-profile/__tests__/UserProfileShell.tab-labels.test.tsx` "self, teamless"); grant: PR 3
+- [x] `canEdit` — admin-cmp — **ADMIN or MANAGER-in-scope** — PR 2: ADMIN viewer on a MANAGER profile: ContractTab gets `canEdit: true`, `targetRole: 'MANAGER'` (`UserProfileShell.tab-labels.test.tsx`); grant: PR 3
+- [x] `setDirtyGuardOpen` — admin-cmp; role-branch — **ADMIN or MANAGER-in-scope** — PR 2: a dirty contract tab on a MANAGER profile opens the same guard (`UserProfileShell.tab-labels.test.tsx`); grant: PR 3
+- [x] `tabLabel` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER keeps the plural projects label, only JUNIOR gets the singular (`UserProfileShell.tab-labels.test.tsx`); grant: PR 3
 
 #### `apps/web/app/components/user-profile/admin-actions/AdminActionsMenu.tsx`
 
-- [x] `close` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER passes `isSenior: false` to `useUnarchiveUser` (`apps/web/app/components/user-profile/admin-actions/__tests__/AdminActionsMenu.unarchive-role.test.tsx`); MANAGER self gets no actions (`users-access.service.spec.ts` SELF_TABS `actions: []`)
+- [x] `close` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER passes `isSenior: false` to `useUnarchiveUser` (`apps/web/app/components/user-profile/admin-actions/__tests__/AdminActionsMenu.unarchive-role.test.tsx`); MANAGER self gets no actions (`users-access.service.spec.ts` SELF_TABS `actions: []`); grant: PR 3
 
 #### `apps/web/app/components/user-profile/self-edit/ProfileEditFields.tsx`
 
-- [x] `scheduleSave` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER keeps the stack, a 1-item stack saves with no roles error (`apps/web/app/components/user-profile/self-edit/__tests__/ProfileEditFields.senior-roles.test.tsx`)
+- [x] `scheduleSave` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER keeps the stack, a 1-item stack saves with no roles error (`apps/web/app/components/user-profile/self-edit/__tests__/ProfileEditFields.senior-roles.test.tsx`); grant: PR 2 (self endpoint, granted here)
 
 #### `apps/web/app/components/user-profile/self-edit/RequisitesEditForm.tsx`
 
-- [x] `RequisitesEditForm` — admin-cmp — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER: the Bank UAH tab is enabled, no USDT-only title (`apps/web/app/components/user-profile/self-edit/__tests__/RequisitesEditForm.usdt-only-hint.test.tsx`)
+- [x] `RequisitesEditForm` — admin-cmp — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER: the Bank UAH tab is enabled, no USDT-only title (`apps/web/app/components/user-profile/self-edit/__tests__/RequisitesEditForm.usdt-only-hint.test.tsx`); grant: PR 2 (self endpoint, granted here)
 
 #### `apps/web/app/components/user-profile/tabs/FinanceTab.tsx`
 
-- [x] `EARNED_TARGET_ROLES` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER is not an earned-target role: ADMIN on a MANAGER profile sees no card and calls no total-earned endpoint (`apps/web/app/components/user-profile/tabs/__tests__/FinanceTab.total-earned.test.tsx`)
-- [x] `FinanceTab` — admin-cmp — **ADMIN or MANAGER-in-scope** — PR 2: a MANAGER viewer is not privileged: no card, no call (`FinanceTab.total-earned.test.tsx`); MANAGER never gets the finance tab (`users-access.service.spec.ts`)
+- [x] `EARNED_TARGET_ROLES` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER is not an earned-target role: ADMIN on a MANAGER profile sees no card and calls no total-earned endpoint (`apps/web/app/components/user-profile/tabs/__tests__/FinanceTab.total-earned.test.tsx`); grant: PR 9 (`getTotalEarned` MANAGER branch)
+- [x] `FinanceTab` — admin-cmp — **ADMIN or MANAGER-in-scope** — PR 2: a MANAGER viewer is not privileged: no card, no call (`FinanceTab.total-earned.test.tsx`); MANAGER never gets the finance tab (`users-access.service.spec.ts`); grant: PR 9 (`getTotalEarned` MANAGER branch)
 
 #### `apps/web/app/components/user-profile/tabs/NotificationSettingsTab.tsx`
 
-- [x] `ErrorState` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER is outside `CAN_SEE_ADMIN_GROUP_ROLES`: no admin group (`apps/web/app/components/user-profile/tabs/__tests__/NotificationSettingsTab.test.tsx`)
+- [x] `ErrorState` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER is outside `CAN_SEE_ADMIN_GROUP_ROLES`: no admin group (`apps/web/app/components/user-profile/tabs/__tests__/NotificationSettingsTab.test.tsx`); grant: PR 2 (self endpoint, granted here)
 
 #### `apps/web/app/components/user-profile/tabs/OverviewTab.tsx`
 
-- [x] `className` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER profile, self and ADMIN view: no DROP requisites snippet / banner, no availability, no credentials even with `projectCredentials` (`apps/web/app/components/user-profile/tabs/__tests__/OverviewTab.senior-availability.test.tsx` "OverviewTab — MANAGER profile", JUNIOR control)
-- [x] `kpiCards` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: no role branch reaches MANAGER here: the KPI share card is driven by `permissions.fields.share`, which a MANAGER target never gets, ADMIN or self viewing (`apps/api/src/users/users-access.service.spec.ts` "looking at a MANAGER: no share and no sharePending field"); without it no «Частка» card (`apps/web/app/components/user-profile/tabs/__tests__/OverviewTab.share-card.test.tsx`)
-- [x] `onClick` — admin-cmp; role-branch — **ADMIN or MANAGER-in-scope** — PR 2: the admin-cmp is the senior-availability line (`me?.role === 'ADMIN'`): MANAGER viewer on a senior and a MANAGER profile get no setter (`OverviewTab.senior-availability.test.tsx`)
-- [x] `pendingPercent` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER takes the stack card, not technical roles, and no JUNIOR credentials section (`OverviewTab.senior-availability.test.tsx` MANAGER block + JUNIOR control); the pending share badge is driven by `fields.sharePending`, never set for a MANAGER target (`users-access.service.spec.ts`)
+- [x] `className` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER profile, self and ADMIN view: no DROP requisites snippet / banner, no availability, no credentials even with `projectCredentials` (`apps/web/app/components/user-profile/tabs/__tests__/OverviewTab.senior-availability.test.tsx` "OverviewTab — MANAGER profile", JUNIOR control); grant: PR 3
+- [x] `kpiCards` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: no role branch reaches MANAGER here: the KPI share card is driven by `permissions.fields.share`, which a MANAGER target never gets, ADMIN or self viewing (`apps/api/src/users/users-access.service.spec.ts` "looking at a MANAGER: no share and no sharePending field"); without it no «Частка» card (`apps/web/app/components/user-profile/tabs/__tests__/OverviewTab.share-card.test.tsx`); grant: PR 3
+- [x] `onClick` — admin-cmp; role-branch — **ADMIN or MANAGER-in-scope** — PR 2: the admin-cmp is the senior-availability line (`me?.role === 'ADMIN'`): MANAGER viewer on a senior and a MANAGER profile get no setter (`OverviewTab.senior-availability.test.tsx`); grant: PR 3
+- [x] `pendingPercent` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER takes the stack card, not technical roles, and no JUNIOR credentials section (`OverviewTab.senior-availability.test.tsx` MANAGER block + JUNIOR control); the pending share badge is driven by `fields.sharePending`, never set for a MANAGER target (`users-access.service.spec.ts`); grant: PR 3
 
 #### `apps/web/app/components/user-profile/tabs/ProjectsTab.tsx`
 
-- [x] `queryFn` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER gets the active / archived lists, asked by his own id (`apps/web/app/components/user-profile/tabs/__tests__/ProjectsTab.roles.test.tsx`)
+- [x] `queryFn` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER gets the active / archived lists, asked by his own id (`apps/web/app/components/user-profile/tabs/__tests__/ProjectsTab.roles.test.tsx`); grant: PR 3
 
 #### `apps/web/app/components/users/ArchiveUserConfirmDialog.tsx`
 
-- [x] `onSuccess` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: imported only by pages outside MANAGER's route map (import graph from `/profile`, `/onboarding`, `/pending`, the layout and the root; `/` renders him only a placeholder, `index.role-dispatch.test.tsx`). Route map: `route-access.spec.ts` "MANAGER reaches only his self routes"; a direct URL sends him to /profile (`apps/e2e/tests/manager-role.spec.ts`); the data endpoints refuse him (`manager-deny.roles-sweep.unit.spec.ts` + the module `*.manager-deny.rbac.integration.spec.ts`)
+- [x] `onSuccess` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: imported only by pages outside MANAGER's route map (import graph from `/profile`, `/onboarding`, `/pending`, the layout and the root; `/` renders him only a placeholder, `index.role-dispatch.test.tsx`). Route map: `route-access.spec.ts` "MANAGER reaches only his self routes"; a direct URL sends him to /profile (`apps/e2e/tests/manager-role.spec.ts`); the data endpoints refuse him (`manager-deny.roles-sweep.unit.spec.ts` + the module `*.manager-deny.rbac.integration.spec.ts`); grant: PR 3
 
 #### `apps/web/app/components/users/ProfileNameLink.tsx`
 
-- [x] `ProfileNameLink` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: imported only by pages outside MANAGER's route map (import graph from `/profile`, `/onboarding`, `/pending`, the layout and the root; `/` renders him only a placeholder, `index.role-dispatch.test.tsx`). Route map: `route-access.spec.ts` "MANAGER reaches only his self routes"; a direct URL sends him to /profile (`apps/e2e/tests/manager-role.spec.ts`); the data endpoints refuse him (`manager-deny.roles-sweep.unit.spec.ts` + the module `*.manager-deny.rbac.integration.spec.ts`)
+- [x] `ProfileNameLink` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: imported only by pages outside MANAGER's route map (import graph from `/profile`, `/onboarding`, `/pending`, the layout and the root; `/` renders him only a placeholder, `index.role-dispatch.test.tsx`). Route map: `route-access.spec.ts` "MANAGER reaches only his self routes"; a direct URL sends him to /profile (`apps/e2e/tests/manager-role.spec.ts`); the data endpoints refuse him (`manager-deny.roles-sweep.unit.spec.ts` + the module `*.manager-deny.rbac.integration.spec.ts`); grant: PR 3
 
 #### `apps/web/app/components/users/RejoinTeamDialog.tsx`
 
-- [x] `onValueChange` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: an active MANAGER is not listed as HR and not posted in `hrIds` (`apps/web/app/components/users/__tests__/RejoinTeamDialog.submit.test.tsx`)
-- [x] `queryFn` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: same test: the HR filter over `/users` drops the MANAGER row (`RejoinTeamDialog.submit.test.tsx`)
+- [x] `onValueChange` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: an active MANAGER is not listed as HR and not posted in `hrIds` (`apps/web/app/components/users/__tests__/RejoinTeamDialog.submit.test.tsx`); grant: PR 3
+- [x] `queryFn` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: same test: the HR filter over `/users` drops the MANAGER row (`RejoinTeamDialog.submit.test.tsx`); grant: PR 3
 
 #### `apps/web/app/components/users/UnarchiveButton.tsx`
 
-- [x] `UnarchiveButton` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: imported only by pages outside MANAGER's route map (import graph from `/profile`, `/onboarding`, `/pending`, the layout and the root; `/` renders him only a placeholder, `index.role-dispatch.test.tsx`). Route map: `route-access.spec.ts` "MANAGER reaches only his self routes"; a direct URL sends him to /profile (`apps/e2e/tests/manager-role.spec.ts`); the data endpoints refuse him (`manager-deny.roles-sweep.unit.spec.ts` + the module `*.manager-deny.rbac.integration.spec.ts`)
+- [x] `UnarchiveButton` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: imported only by pages outside MANAGER's route map (import graph from `/profile`, `/onboarding`, `/pending`, the layout and the root; `/` renders him only a placeholder, `index.role-dispatch.test.tsx`). Route map: `route-access.spec.ts` "MANAGER reaches only his self routes"; a direct URL sends him to /profile (`apps/e2e/tests/manager-role.spec.ts`); the data endpoints refuse him (`manager-deny.roles-sweep.unit.spec.ts` + the module `*.manager-deny.rbac.integration.spec.ts`); grant: PR 3
 
 #### `apps/web/app/components/users/UserDialog.tsx`
 
-- [x] `UserDialog` — admin-cmp — **ADMIN or MANAGER-in-scope** — PR 2: a MANAGER edited by ADMIN: role select locked, no self-ADMIN hint; own ADMIN row shows it (`apps/web/app/components/users/__tests__/UserDialog.edit-prefill.test.tsx`)
-- [x] `onSubmit` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER create: one POST /users with salary + bank method, no HR / team / roles / share, no /users/drops (`apps/web/app/components/users/__tests__/UserDialog.create-payload-wiring.test.tsx`)
+- [x] `UserDialog` — admin-cmp — **ADMIN or MANAGER-in-scope** — PR 2: a MANAGER edited by ADMIN: role select locked, no self-ADMIN hint; own ADMIN row shows it (`apps/web/app/components/users/__tests__/UserDialog.edit-prefill.test.tsx`); grant: PR 3
+- [x] `onSubmit` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER create: one POST /users with salary + bank method, no HR / team / roles / share, no /users/drops (`apps/web/app/components/users/__tests__/UserDialog.create-payload-wiring.test.tsx`); grant: PR 3
 
 #### `apps/web/app/components/users/UserRow.tsx`
 
-- [x] `UserRow` — admin-cmp — **ADMIN or MANAGER-in-scope** — PR 2: imported only by pages outside MANAGER's route map (import graph from `/profile`, `/onboarding`, `/pending`, the layout and the root; `/` renders him only a placeholder, `index.role-dispatch.test.tsx`). Route map: `route-access.spec.ts` "MANAGER reaches only his self routes"; a direct URL sends him to /profile (`apps/e2e/tests/manager-role.spec.ts`); the data endpoints refuse him (`manager-deny.roles-sweep.unit.spec.ts` + the module `*.manager-deny.rbac.integration.spec.ts`)
-- [x] `onClick` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: imported only by pages outside MANAGER's route map (import graph from `/profile`, `/onboarding`, `/pending`, the layout and the root; `/` renders him only a placeholder, `index.role-dispatch.test.tsx`). Route map: `route-access.spec.ts` "MANAGER reaches only his self routes"; a direct URL sends him to /profile (`apps/e2e/tests/manager-role.spec.ts`); the data endpoints refuse him (`manager-deny.roles-sweep.unit.spec.ts` + the module `*.manager-deny.rbac.integration.spec.ts`)
+- [x] `UserRow` — admin-cmp — **ADMIN or MANAGER-in-scope** — PR 2: imported only by pages outside MANAGER's route map (import graph from `/profile`, `/onboarding`, `/pending`, the layout and the root; `/` renders him only a placeholder, `index.role-dispatch.test.tsx`). Route map: `route-access.spec.ts` "MANAGER reaches only his self routes"; a direct URL sends him to /profile (`apps/e2e/tests/manager-role.spec.ts`); the data endpoints refuse him (`manager-deny.roles-sweep.unit.spec.ts` + the module `*.manager-deny.rbac.integration.spec.ts`); grant: PR 3
+- [x] `onClick` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: imported only by pages outside MANAGER's route map (import graph from `/profile`, `/onboarding`, `/pending`, the layout and the root; `/` renders him only a placeholder, `index.role-dispatch.test.tsx`). Route map: `route-access.spec.ts` "MANAGER reaches only his self routes"; a direct URL sends him to /profile (`apps/e2e/tests/manager-role.spec.ts`); the data endpoints refuse him (`manager-deny.roles-sweep.unit.spec.ts` + the module `*.manager-deny.rbac.integration.spec.ts`); grant: PR 3
 
 #### `apps/web/app/components/users/constants.ts`
 
-- [x] `CREATE_ALLOWED_ROLES` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: create list is every role but ADMIN, MANAGER included (`apps/web/app/components/users/__tests__/constants.roles.test.ts`)
-- [x] `ROLES` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: ROLES equals the shared enum, MANAGER included (`constants.roles.test.ts`)
+- [x] `CREATE_ALLOWED_ROLES` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: create list is every role but ADMIN, MANAGER included (`apps/web/app/components/users/__tests__/constants.roles.test.ts`); grant: PR 3
+- [x] `ROLES` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: ROLES equals the shared enum, MANAGER included (`constants.roles.test.ts`); grant: PR 3
 
 #### `apps/web/app/components/users/user-dialog/ContractDataSection.tsx`
 
-- [x] `ContractDataSection` — admin-cmp — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER create shows the section (`apps/web/app/components/users/user-dialog/__tests__/ContractDataSection.test.tsx`)
-- [x] `onSubmit` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER create with an empty legal name is not refused (`ContractDataSection.test.tsx`)
+- [x] `ContractDataSection` — admin-cmp — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER create shows the section (`apps/web/app/components/users/user-dialog/__tests__/ContractDataSection.test.tsx`); grant: PR 3
+- [x] `onSubmit` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER create with an empty legal name is not refused (`ContractDataSection.test.tsx`); grant: PR 3
 
 #### `apps/web/app/components/users/user-dialog/FinanceSection.tsx`
 
-- [x] `FinanceSection` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER gets the salary field (`apps/web/app/components/users/user-dialog/__tests__/FinanceSection.test.tsx`)
-- [x] `approverName` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: no pending share proposal renders for MANAGER (`FinanceSection.test.tsx`)
+- [x] `FinanceSection` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER gets the salary field (`apps/web/app/components/users/user-dialog/__tests__/FinanceSection.test.tsx`); grant: PR 3
+- [x] `approverName` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: no pending share proposal renders for MANAGER (`FinanceSection.test.tsx`); grant: PR 3
 
 #### `apps/web/app/components/users/user-dialog/PaymentRequisitesSection.tsx`
 
-- [x] `PaymentRequisitesSection` — admin-cmp — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER with the bank method sees the toggle and IBAN, no USDT-only note (`apps/web/app/components/users/user-dialog/__tests__/PaymentRequisitesSection.test.tsx`)
+- [x] `PaymentRequisitesSection` — admin-cmp — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER with the bank method sees the toggle and IBAN, no USDT-only note (`apps/web/app/components/users/user-dialog/__tests__/PaymentRequisitesSection.test.tsx`); grant: PR 3
 
 #### `apps/web/app/components/users/user-dialog/TeamSection.tsx`
 
-- [x] `TeamSection` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER renders no team section (`apps/web/app/components/users/user-dialog/__tests__/TeamSection.test.tsx`)
-- [x] `onBlur` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: same test: no team fields mount for MANAGER (`TeamSection.test.tsx`)
-- [x] `onValueChange` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: same test: no team pickers mount for MANAGER (`TeamSection.test.tsx`)
+- [x] `TeamSection` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER renders no team section (`apps/web/app/components/users/user-dialog/__tests__/TeamSection.test.tsx`); grant: PR 3
+- [x] `onBlur` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: same test: no team fields mount for MANAGER (`TeamSection.test.tsx`); grant: PR 3
+- [x] `onValueChange` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: same test: no team pickers mount for MANAGER (`TeamSection.test.tsx`); grant: PR 3
 
 #### `apps/web/app/components/users/user-dialog/TechStackSection.tsx`
 
-- [x] `TechStackSection` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER submit with no technology shows no error (`apps/web/app/components/users/user-dialog/__tests__/TechStackSection.test.tsx`)
+- [x] `TechStackSection` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER submit with no technology shows no error (`apps/web/app/components/users/user-dialog/__tests__/TechStackSection.test.tsx`); grant: PR 3
 
 #### `apps/web/app/components/users/user-dialog/payloads.ts`
 
-- [x] `String` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER create payload: 4100 UAH becomes 100 USD (`apps/web/app/components/users/user-dialog/__tests__/payloads.test.ts` `describe('MANAGER')`)
-- [x] `emptyStack` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER payload carries no technical roles (`payloads.test.ts`)
-- [x] `payload` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER payload: no team / share / project fields, projectId omitted (`payloads.test.ts`)
-- [x] `paymentMethod` — admin-cmp — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER keeps the bank method (`payloads.test.ts`)
-- [x] `paymentMethodUpdate` — admin-cmp — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER edit: null server method defaults to bank, USDT counts as changed (`payloads.test.ts`)
-- [x] `value` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER edit payload has no `hrIds` (`payloads.test.ts`)
+- [x] `String` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER create payload: 4100 UAH becomes 100 USD (`apps/web/app/components/users/user-dialog/__tests__/payloads.test.ts` `describe('MANAGER')`); grant: PR 3
+- [x] `emptyStack` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER payload carries no technical roles (`payloads.test.ts`); grant: PR 3
+- [x] `payload` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER payload: no team / share / project fields, projectId omitted (`payloads.test.ts`); grant: PR 3
+- [x] `paymentMethod` — admin-cmp — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER keeps the bank method (`payloads.test.ts`); grant: PR 3
+- [x] `paymentMethodUpdate` — admin-cmp — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER edit: null server method defaults to bank, USDT counts as changed (`payloads.test.ts`); grant: PR 3
+- [x] `value` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER edit payload has no `hrIds` (`payloads.test.ts`); grant: PR 3
 
 #### `apps/web/app/components/users/user-dialog/useTeamSelection.ts`
 
-- [x] `setSelectedHrIds` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: a MANAGER edit seeds no HRs (`apps/web/app/components/users/user-dialog/__tests__/useTeamSelection.test.ts`)
+- [x] `setSelectedHrIds` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: a MANAGER edit seeds no HRs (`apps/web/app/components/users/user-dialog/__tests__/useTeamSelection.test.ts`); grant: PR 3
 
 #### `apps/web/app/components/users/user-dialog/useUserDialogData.ts`
 
-- [x] `queryFn` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: editing a MANAGER makes no `/teams` request; `juniorActiveProjects` is `[]` (`apps/web/app/components/users/user-dialog/__tests__/useUserDialogData.test.ts`)
+- [x] `queryFn` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: editing a MANAGER makes no `/teams` request; `juniorActiveProjects` is `[]` (`apps/web/app/components/users/user-dialog/__tests__/useUserDialogData.test.ts`); grant: PR 3
 
 #### `apps/web/app/components/users/user-dialog/useUserDialogMutations.ts`
 
-- [x] `setCurrentStep` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER create advances with no join-drop toast (`apps/web/app/components/users/user-dialog/__tests__/useUserDialogMutations.test.ts`)
+- [x] `setCurrentStep` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER create advances with no join-drop toast (`apps/web/app/components/users/user-dialog/__tests__/useUserDialogMutations.test.ts`); grant: PR 3
 
 #### `apps/web/app/components/users/user-dialog/validation.ts`
 
-- [x] `defaultPaymentMethod` — admin-cmp — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER defaults to `BANK_UAH_FOP`, exhaustive `Record<Role, string>` (`apps/web/app/components/users/user-dialog/__tests__/validation.test.ts`)
-- [x] `seniorRolesError` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: `seniorRolesError('MANAGER', [])` is undefined (`validation.test.ts`)
+- [x] `defaultPaymentMethod` — admin-cmp — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER defaults to `BANK_UAH_FOP`, exhaustive `Record<Role, string>` (`apps/web/app/components/users/user-dialog/__tests__/validation.test.ts`); grant: PR 3
+- [x] `seniorRolesError` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: `seniorRolesError('MANAGER', [])` is undefined (`validation.test.ts`); grant: PR 3
 
 #### `apps/web/app/context/onboarding.tsx`
 
-- [x] `useOnboardingGate` — admin-cmp — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER is not short-circuited: status is asked, an owed contract keeps him gated (`apps/web/app/context/__tests__/onboarding.test.tsx`)
+- [x] `useOnboardingGate` — admin-cmp — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER is not short-circuited: status is asked, an owed contract keeps him gated (`apps/web/app/context/__tests__/onboarding.test.tsx`); grant: PR 2 (self endpoint, granted here)
 
 #### `apps/web/app/hooks/use-role-guard.ts`
 
-- [x] `useRoleGuard` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: imported only by pages outside MANAGER's route map (import graph from `/profile`, `/onboarding`, `/pending`, the layout and the root; `/` renders him only a placeholder, `index.role-dispatch.test.tsx`). Route map: `route-access.spec.ts` "MANAGER reaches only his self routes"; a direct URL sends him to /profile (`apps/e2e/tests/manager-role.spec.ts`); the data endpoints refuse him (`manager-deny.roles-sweep.unit.spec.ts` + the module `*.manager-deny.rbac.integration.spec.ts`)
+- [x] `useRoleGuard` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: imported only by pages outside MANAGER's route map (import graph from `/profile`, `/onboarding`, `/pending`, the layout and the root; `/` renders him only a placeholder, `index.role-dispatch.test.tsx`). Route map: `route-access.spec.ts` "MANAGER reaches only his self routes"; a direct URL sends him to /profile (`apps/e2e/tests/manager-role.spec.ts`); the data endpoints refuse him (`manager-deny.roles-sweep.unit.spec.ts` + the module `*.manager-deny.rbac.integration.spec.ts`); grant: PR 3 / PR 3b (with the page that imports it)
 
 #### `apps/web/app/lib/route-access.ts`
 
-- [x] `(module scope)` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: exhaustive role test (`route-access.spec.ts`); grant: PR 3
-- [x] `ROUTE_ACCESS` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER allowed only `/profile`, `/onboarding`, `/pending` (`route-access.spec.ts`); grant: PR 3
-- [x] `isRouteAllowed` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: exhaustive role test (`route-access.spec.ts`); grant: PR 3
-- [x] `resolveRoleHome` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: `resolveRoleHome('MANAGER') === '/profile'`, exhaustive (`route-access.spec.ts`, AC 6); grant: PR 3
+- [x] `(module scope)` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: exhaustive role test (`route-access.spec.ts`); grant: PR 3 (/team, /projects, /routing)
+- [x] `ROUTE_ACCESS` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER allowed only `/profile`, `/onboarding`, `/pending` (`route-access.spec.ts`); grant: PR 3 (/team, /projects, /routing)
+- [x] `isRouteAllowed` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: exhaustive role test (`route-access.spec.ts`); grant: PR 3 (/team, /projects, /routing)
+- [x] `resolveRoleHome` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: `resolveRoleHome('MANAGER') === '/profile'`, exhaustive (`route-access.spec.ts`, AC 6); grant: PR 3 (/team, /projects, /routing)
 
 #### `apps/web/app/routes/_authenticated/admin/contracts.index.tsx`
 
-- [x] `ALL_ROLES` — role-branch — **ADMIN only** — PR 2: the route is not in MANAGER's route map (`route-access.spec.ts` "MANAGER reaches only his self routes"); a direct URL sends him to /profile (`apps/e2e/tests/manager-role.spec.ts`); its data endpoints refuse him (`manager-deny.roles-sweep.unit.spec.ts` + the module `*.manager-deny.rbac.integration.spec.ts`)
+- [x] `ALL_ROLES` — role-branch — **ADMIN only** — PR 2: the route is not in MANAGER's route map (`route-access.spec.ts` "MANAGER reaches only his self routes"); a direct URL sends him to /profile (`apps/e2e/tests/manager-role.spec.ts`); its data endpoints refuse him (`manager-deny.roles-sweep.unit.spec.ts` + the module `*.manager-deny.rbac.integration.spec.ts`); grant: none
 
 #### `apps/web/app/routes/_authenticated/admin/login-as.tsx`
 
-- [x] `LoginAsPage` — admin-cmp — **ADMIN only** — PR 2: the route is not in MANAGER's route map (`route-access.spec.ts` "MANAGER reaches only his self routes"); a direct URL sends him to /profile (`apps/e2e/tests/manager-role.spec.ts`); its data endpoints refuse him (`manager-deny.roles-sweep.unit.spec.ts` + the module `*.manager-deny.rbac.integration.spec.ts`)
-- [x] `fetchNonAdminUsers` — admin-cmp — **ADMIN only** — PR 2: the route is not in MANAGER's route map (`route-access.spec.ts` "MANAGER reaches only his self routes"); a direct URL sends him to /profile (`apps/e2e/tests/manager-role.spec.ts`); its data endpoints refuse him (`manager-deny.roles-sweep.unit.spec.ts` + the module `*.manager-deny.rbac.integration.spec.ts`)
+- [x] `LoginAsPage` — admin-cmp — **ADMIN only** — PR 2: the route is not in MANAGER's route map (`route-access.spec.ts` "MANAGER reaches only his self routes"); a direct URL sends him to /profile (`apps/e2e/tests/manager-role.spec.ts`); its data endpoints refuse him (`manager-deny.roles-sweep.unit.spec.ts` + the module `*.manager-deny.rbac.integration.spec.ts`); grant: none
+- [x] `fetchNonAdminUsers` — admin-cmp — **ADMIN only** — PR 2: the route is not in MANAGER's route map (`route-access.spec.ts` "MANAGER reaches only his self routes"); a direct URL sends him to /profile (`apps/e2e/tests/manager-role.spec.ts`); its data endpoints refuse him (`manager-deny.roles-sweep.unit.spec.ts` + the module `*.manager-deny.rbac.integration.spec.ts`); grant: none
 
 #### `apps/web/app/routes/_authenticated/admin/route.tsx`
 
-- [x] `ADMIN_TABS` — admin-cmp — **ADMIN only** — PR 2: the route is not in MANAGER's route map (`route-access.spec.ts` "MANAGER reaches only his self routes"); a direct URL sends him to /profile (`apps/e2e/tests/manager-role.spec.ts`); its data endpoints refuse him (`manager-deny.roles-sweep.unit.spec.ts` + the module `*.manager-deny.rbac.integration.spec.ts`)
+- [x] `ADMIN_TABS` — admin-cmp — **ADMIN only** — PR 2: the route is not in MANAGER's route map (`route-access.spec.ts` "MANAGER reaches only his self routes"); a direct URL sends him to /profile (`apps/e2e/tests/manager-role.spec.ts`); its data endpoints refuse him (`manager-deny.roles-sweep.unit.spec.ts` + the module `*.manager-deny.rbac.integration.spec.ts`); grant: none
 
 #### `apps/web/app/routes/_authenticated/documents.tsx`
 
-- [x] `DocumentsPageContent` — admin-cmp — **ADMIN or MANAGER-in-scope** — PR 2: the route is not in MANAGER's route map (`route-access.spec.ts` "MANAGER reaches only his self routes"); a direct URL sends him to /profile (`apps/e2e/tests/manager-role.spec.ts`); its data endpoints refuse him (`manager-deny.roles-sweep.unit.spec.ts` + the module `*.manager-deny.rbac.integration.spec.ts`)
-- [x] `useRoleGuard` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: the route is not in MANAGER's route map (`route-access.spec.ts` "MANAGER reaches only his self routes"); a direct URL sends him to /profile (`apps/e2e/tests/manager-role.spec.ts`); its data endpoints refuse him (`manager-deny.roles-sweep.unit.spec.ts` + the module `*.manager-deny.rbac.integration.spec.ts`)
+- [x] `DocumentsPageContent` — admin-cmp — **ADMIN or MANAGER-in-scope** — PR 2: the route is not in MANAGER's route map (`route-access.spec.ts` "MANAGER reaches only his self routes"); a direct URL sends him to /profile (`apps/e2e/tests/manager-role.spec.ts`); its data endpoints refuse him (`manager-deny.roles-sweep.unit.spec.ts` + the module `*.manager-deny.rbac.integration.spec.ts`); grant: PR 3b
+- [x] `useRoleGuard` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: the route is not in MANAGER's route map (`route-access.spec.ts` "MANAGER reaches only his self routes"); a direct URL sends him to /profile (`apps/e2e/tests/manager-role.spec.ts`); its data endpoints refuse him (`manager-deny.roles-sweep.unit.spec.ts` + the module `*.manager-deny.rbac.integration.spec.ts`); grant: PR 3b
 
 #### `apps/web/app/routes/_authenticated/documents/constants.ts`
 
-- [x] `canSeeOwnerFilter` — admin-cmp — **ADMIN or MANAGER-in-scope** — PR 2: allow-list, MANAGER false (`documents/__tests__/constants.test.ts`, exhaustive `Record<Role, boolean>`)
+- [x] `canSeeOwnerFilter` — admin-cmp — **ADMIN or MANAGER-in-scope** — PR 2: allow-list, MANAGER false (`documents/__tests__/constants.test.ts`, exhaustive `Record<Role, boolean>`); grant: PR 3b
 
 #### `apps/web/app/routes/_authenticated/finance/components/TransactionRow.tsx`
 
-- [x] `TransactionRow` — admin-cmp; role-branch — **ADMIN or MANAGER-in-scope** — PR 2: the route is not in MANAGER's route map (`route-access.spec.ts` "MANAGER reaches only his self routes"); a direct URL sends him to /profile (`apps/e2e/tests/manager-role.spec.ts`); its data endpoints refuse him (`manager-deny.roles-sweep.unit.spec.ts` + the module `*.manager-deny.rbac.integration.spec.ts`) Also mounted by the profile `FinanceTab`, which MANAGER never gets (`users-access.service.spec.ts`: MANAGER tabs overview + requisites only).
+- [x] `TransactionRow` — admin-cmp; role-branch — **ADMIN or MANAGER-in-scope** — PR 2: the route is not in MANAGER's route map (`route-access.spec.ts` "MANAGER reaches only his self routes"); a direct URL sends him to /profile (`apps/e2e/tests/manager-role.spec.ts`); its data endpoints refuse him (`manager-deny.roles-sweep.unit.spec.ts` + the module `*.manager-deny.rbac.integration.spec.ts`) Also mounted by the profile `FinanceTab`, which MANAGER never gets (`users-access.service.spec.ts`: MANAGER tabs overview + requisites only).; grant: PR 7a (web `/finance` read scope)
 
 #### `apps/web/app/routes/_authenticated/finance/components/dialogs/CompanySharePayoutModal.tsx`
 
-- [x] `validatedTxs` — admin-cmp — **ADMIN or MANAGER-in-scope** — PR 2: the route is not in MANAGER's route map (`route-access.spec.ts` "MANAGER reaches only his self routes"); a direct URL sends him to /profile (`apps/e2e/tests/manager-role.spec.ts`); its data endpoints refuse him (`manager-deny.roles-sweep.unit.spec.ts` + the module `*.manager-deny.rbac.integration.spec.ts`)
+- [x] `validatedTxs` — admin-cmp — **ADMIN or MANAGER-in-scope** — PR 2: the route is not in MANAGER's route map (`route-access.spec.ts` "MANAGER reaches only his self routes"); a direct URL sends him to /profile (`apps/e2e/tests/manager-role.spec.ts`); its data endpoints refuse him (`manager-deny.roles-sweep.unit.spec.ts` + the module `*.manager-deny.rbac.integration.spec.ts`); grant: PR 7b (`confirmPayout`)
 
 #### `apps/web/app/routes/_authenticated/finance/components/dialogs/CreateTransactionDialog.tsx`
 
-- [x] `formatNumber` — admin-cmp; role-branch — **ADMIN or MANAGER-in-scope** — PR 2: the route is not in MANAGER's route map (`route-access.spec.ts` "MANAGER reaches only his self routes"); a direct URL sends him to /profile (`apps/e2e/tests/manager-role.spec.ts`); its data endpoints refuse him (`manager-deny.roles-sweep.unit.spec.ts` + the module `*.manager-deny.rbac.integration.spec.ts`)
-- [x] `queryFn` — admin-cmp; role-branch — **ADMIN or MANAGER-in-scope** — PR 2: the route is not in MANAGER's route map (`route-access.spec.ts` "MANAGER reaches only his self routes"); a direct URL sends him to /profile (`apps/e2e/tests/manager-role.spec.ts`); its data endpoints refuse him (`manager-deny.roles-sweep.unit.spec.ts` + the module `*.manager-deny.rbac.integration.spec.ts`)
+- [x] `formatNumber` — admin-cmp; role-branch — **ADMIN or MANAGER-in-scope** — PR 2: the route is not in MANAGER's route map (`route-access.spec.ts` "MANAGER reaches only his self routes"); a direct URL sends him to /profile (`apps/e2e/tests/manager-role.spec.ts`); its data endpoints refuse him (`manager-deny.roles-sweep.unit.spec.ts` + the module `*.manager-deny.rbac.integration.spec.ts`); grant: PR 7b
+- [x] `queryFn` — admin-cmp; role-branch — **ADMIN or MANAGER-in-scope** — PR 2: the route is not in MANAGER's route map (`route-access.spec.ts` "MANAGER reaches only his self routes"); a direct URL sends him to /profile (`apps/e2e/tests/manager-role.spec.ts`); its data endpoints refuse him (`manager-deny.roles-sweep.unit.spec.ts` + the module `*.manager-deny.rbac.integration.spec.ts`); grant: PR 7b
 
 #### `apps/web/app/routes/_authenticated/finance/components/dialogs/FundingSourceFields.tsx`
 
-- [x] `queryFn` — admin-cmp — **ADMIN or MANAGER-in-scope** — PR 2: the route is not in MANAGER's route map (`route-access.spec.ts` "MANAGER reaches only his self routes"); a direct URL sends him to /profile (`apps/e2e/tests/manager-role.spec.ts`); its data endpoints refuse him (`manager-deny.roles-sweep.unit.spec.ts` + the module `*.manager-deny.rbac.integration.spec.ts`)
+- [x] `queryFn` — admin-cmp — **ADMIN or MANAGER-in-scope** — PR 2: the route is not in MANAGER's route map (`route-access.spec.ts` "MANAGER reaches only his self routes"); a direct URL sends him to /profile (`apps/e2e/tests/manager-role.spec.ts`); its data endpoints refuse him (`manager-deny.roles-sweep.unit.spec.ts` + the module `*.manager-deny.rbac.integration.spec.ts`); grant: PR 7b
 
 #### `apps/web/app/routes/_authenticated/finance/components/dialogs/PayoutDetailDialog.tsx`
 
-- [x] `onClose` — admin-cmp — **ADMIN or MANAGER-in-scope** — PR 2: the route is not in MANAGER's route map (`route-access.spec.ts` "MANAGER reaches only his self routes"); a direct URL sends him to /profile (`apps/e2e/tests/manager-role.spec.ts`); its data endpoints refuse him (`manager-deny.roles-sweep.unit.spec.ts` + the module `*.manager-deny.rbac.integration.spec.ts`)
+- [x] `onClose` — admin-cmp — **ADMIN or MANAGER-in-scope** — PR 2: the route is not in MANAGER's route map (`route-access.spec.ts` "MANAGER reaches only his self routes"); a direct URL sends him to /profile (`apps/e2e/tests/manager-role.spec.ts`); its data endpoints refuse him (`manager-deny.roles-sweep.unit.spec.ts` + the module `*.manager-deny.rbac.integration.spec.ts`); grant: PR 7a (web `/finance` read scope)
 
 #### `apps/web/app/routes/_authenticated/finance/components/dialogs/TransactionDetailDialog.tsx`
 
-- [x] `queryFn` — admin-cmp — **ADMIN or MANAGER-in-scope** — PR 2: the route is not in MANAGER's route map (`route-access.spec.ts` "MANAGER reaches only his self routes"); a direct URL sends him to /profile (`apps/e2e/tests/manager-role.spec.ts`); its data endpoints refuse him (`manager-deny.roles-sweep.unit.spec.ts` + the module `*.manager-deny.rbac.integration.spec.ts`) Also mounted by the profile `FinanceTab`, which MANAGER never gets (`users-access.service.spec.ts`: MANAGER tabs overview + requisites only).
+- [x] `queryFn` — admin-cmp — **ADMIN or MANAGER-in-scope** — PR 2: the route is not in MANAGER's route map (`route-access.spec.ts` "MANAGER reaches only his self routes"); a direct URL sends him to /profile (`apps/e2e/tests/manager-role.spec.ts`); its data endpoints refuse him (`manager-deny.roles-sweep.unit.spec.ts` + the module `*.manager-deny.rbac.integration.spec.ts`) Also mounted by the profile `FinanceTab`, which MANAGER never gets (`users-access.service.spec.ts`: MANAGER tabs overview + requisites only).; grant: PR 7a (web `/finance` read scope)
 
 #### `apps/web/app/routes/_authenticated/finance/components/receipt-permissions.ts`
 
-- [x] `tx` — admin-cmp — **ADMIN or MANAGER-in-scope** — PR 2: the route is not in MANAGER's route map (`route-access.spec.ts` "MANAGER reaches only his self routes"); a direct URL sends him to /profile (`apps/e2e/tests/manager-role.spec.ts`); its data endpoints refuse him (`manager-deny.roles-sweep.unit.spec.ts` + the module `*.manager-deny.rbac.integration.spec.ts`)
+- [x] `tx` — admin-cmp — **ADMIN or MANAGER-in-scope** — PR 2: the route is not in MANAGER's route map (`route-access.spec.ts` "MANAGER reaches only his self routes"); a direct URL sends him to /profile (`apps/e2e/tests/manager-role.spec.ts`); its data endpoints refuse him (`manager-deny.roles-sweep.unit.spec.ts` + the module `*.manager-deny.rbac.integration.spec.ts`); grant: PR 7b
 
 #### `apps/web/app/routes/_authenticated/finance/index.tsx`
 
-- [x] `FinancePage` — admin-cmp; role-branch — **ADMIN or MANAGER-in-scope** — PR 2: the route is not in MANAGER's route map (`route-access.spec.ts` "MANAGER reaches only his self routes"); a direct URL sends him to /profile (`apps/e2e/tests/manager-role.spec.ts`); its data endpoints refuse him (`manager-deny.roles-sweep.unit.spec.ts` + the module `*.manager-deny.rbac.integration.spec.ts`)
+- [x] `FinancePage` — admin-cmp; role-branch — **ADMIN or MANAGER-in-scope** — PR 2: the route is not in MANAGER's route map (`route-access.spec.ts` "MANAGER reaches only his self routes"); a direct URL sends him to /profile (`apps/e2e/tests/manager-role.spec.ts`); its data endpoints refuse him (`manager-deny.roles-sweep.unit.spec.ts` + the module `*.manager-deny.rbac.integration.spec.ts`); grant: PR 7a (web `/finance` read scope)
 
 #### `apps/web/app/routes/_authenticated/index.tsx`
 
-- [x] `CrmDashboard` — admin-cmp; role-branch — **ADMIN or MANAGER-in-scope** — PR 2: AdminDashboard for ADMIN only; MANAGER redirected to `/profile` (`index.role-dispatch.test.tsx`, AC 6); grant: PR 3
+- [x] `CrmDashboard` — admin-cmp; role-branch — **ADMIN or MANAGER-in-scope** — PR 2: AdminDashboard for ADMIN only; MANAGER redirected to `/profile` (`index.role-dispatch.test.tsx`, AC 6); grant: PR 2 (role home, done here)
 
 #### `apps/web/app/routes/_authenticated/interviews/components/CreateProjectFromHiredDialog.tsx`
 
-- [x] `onRemove` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: the route is not in MANAGER's route map (`route-access.spec.ts` "MANAGER reaches only his self routes"); a direct URL sends him to /profile (`apps/e2e/tests/manager-role.spec.ts`); its data endpoints refuse him (`manager-deny.roles-sweep.unit.spec.ts` + the module `*.manager-deny.rbac.integration.spec.ts`)
-- [x] `roles` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: the route is not in MANAGER's route map (`route-access.spec.ts` "MANAGER reaches only his self routes"); a direct URL sends him to /profile (`apps/e2e/tests/manager-role.spec.ts`); its data endpoints refuse him (`manager-deny.roles-sweep.unit.spec.ts` + the module `*.manager-deny.rbac.integration.spec.ts`)
+- [x] `onRemove` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: the route is not in MANAGER's route map (`route-access.spec.ts` "MANAGER reaches only his self routes"); a direct URL sends him to /profile (`apps/e2e/tests/manager-role.spec.ts`); its data endpoints refuse him (`manager-deny.roles-sweep.unit.spec.ts` + the module `*.manager-deny.rbac.integration.spec.ts`); grant: PR 3b
+- [x] `roles` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: the route is not in MANAGER's route map (`route-access.spec.ts` "MANAGER reaches only his self routes"); a direct URL sends him to /profile (`apps/e2e/tests/manager-role.spec.ts`); its data endpoints refuse him (`manager-deny.roles-sweep.unit.spec.ts` + the module `*.manager-deny.rbac.integration.spec.ts`); grant: PR 3b
 
 #### `apps/web/app/routes/_authenticated/interviews/components/RecordingDetailDialog.tsx`
 
-- [x] `key` — admin-cmp — **ADMIN or MANAGER-in-scope** — PR 2: the route is not in MANAGER's route map (`route-access.spec.ts` "MANAGER reaches only his self routes"); a direct URL sends him to /profile (`apps/e2e/tests/manager-role.spec.ts`); its data endpoints refuse him (`manager-deny.roles-sweep.unit.spec.ts` + the module `*.manager-deny.rbac.integration.spec.ts`)
+- [x] `key` — admin-cmp — **ADMIN or MANAGER-in-scope** — PR 2: the route is not in MANAGER's route map (`route-access.spec.ts` "MANAGER reaches only his self routes"); a direct URL sends him to /profile (`apps/e2e/tests/manager-role.spec.ts`); its data endpoints refuse him (`manager-deny.roles-sweep.unit.spec.ts` + the module `*.manager-deny.rbac.integration.spec.ts`); grant: PR 3b
 
 #### `apps/web/app/routes/_authenticated/interviews/index.tsx`
 
-- [x] `useRoleGuard` — admin-cmp; role-branch — **ADMIN or MANAGER-in-scope** — PR 2: the route is not in MANAGER's route map (`route-access.spec.ts` "MANAGER reaches only his self routes"); a direct URL sends him to /profile (`apps/e2e/tests/manager-role.spec.ts`); its data endpoints refuse him (`manager-deny.roles-sweep.unit.spec.ts` + the module `*.manager-deny.rbac.integration.spec.ts`)
+- [x] `useRoleGuard` — admin-cmp; role-branch — **ADMIN or MANAGER-in-scope** — PR 2: the route is not in MANAGER's route map (`route-access.spec.ts` "MANAGER reaches only his self routes"); a direct URL sends him to /profile (`apps/e2e/tests/manager-role.spec.ts`); its data endpoints refuse him (`manager-deny.roles-sweep.unit.spec.ts` + the module `*.manager-deny.rbac.integration.spec.ts`); grant: PR 3b
 
 #### `apps/web/app/routes/_authenticated/interviews/unmatched.tsx`
 
-- [x] `UnmatchedInterviewRecordingsPage` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: the route is not in MANAGER's route map (`route-access.spec.ts` "MANAGER reaches only his self routes"); a direct URL sends him to /profile (`apps/e2e/tests/manager-role.spec.ts`); its data endpoints refuse him (`manager-deny.roles-sweep.unit.spec.ts` + the module `*.manager-deny.rbac.integration.spec.ts`)
+- [x] `UnmatchedInterviewRecordingsPage` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: the route is not in MANAGER's route map (`route-access.spec.ts` "MANAGER reaches only his self routes"); a direct URL sends him to /profile (`apps/e2e/tests/manager-role.spec.ts`); its data endpoints refuse him (`manager-deny.roles-sweep.unit.spec.ts` + the module `*.manager-deny.rbac.integration.spec.ts`); grant: PR 3b
 
 #### `apps/web/app/routes/_authenticated/job-queue/index.tsx`
 
-- [x] `JobQueuePage` — admin-cmp; role-branch — **ADMIN or MANAGER-in-scope** — PR 2: the route is not in MANAGER's route map (`route-access.spec.ts` "MANAGER reaches only his self routes"); a direct URL sends him to /profile (`apps/e2e/tests/manager-role.spec.ts`); its data endpoints refuse him (`manager-deny.roles-sweep.unit.spec.ts` + the module `*.manager-deny.rbac.integration.spec.ts`)
-- [x] `notice` — admin-cmp — **ADMIN or MANAGER-in-scope** — PR 2: the route is not in MANAGER's route map (`route-access.spec.ts` "MANAGER reaches only his self routes"); a direct URL sends him to /profile (`apps/e2e/tests/manager-role.spec.ts`); its data endpoints refuse him (`manager-deny.roles-sweep.unit.spec.ts` + the module `*.manager-deny.rbac.integration.spec.ts`)
-- [x] `prefill` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: the route is not in MANAGER's route map (`route-access.spec.ts` "MANAGER reaches only his self routes"); a direct URL sends him to /profile (`apps/e2e/tests/manager-role.spec.ts`); its data endpoints refuse him (`manager-deny.roles-sweep.unit.spec.ts` + the module `*.manager-deny.rbac.integration.spec.ts`)
-- [x] `returnToTop` — admin-cmp — **ADMIN or MANAGER-in-scope** — PR 2: the route is not in MANAGER's route map (`route-access.spec.ts` "MANAGER reaches only his self routes"); a direct URL sends him to /profile (`apps/e2e/tests/manager-role.spec.ts`); its data endpoints refuse him (`manager-deny.roles-sweep.unit.spec.ts` + the module `*.manager-deny.rbac.integration.spec.ts`)
-- [x] `sort` — admin-cmp — **ADMIN or MANAGER-in-scope** — PR 2: the route is not in MANAGER's route map (`route-access.spec.ts` "MANAGER reaches only his self routes"); a direct URL sends him to /profile (`apps/e2e/tests/manager-role.spec.ts`); its data endpoints refuse him (`manager-deny.roles-sweep.unit.spec.ts` + the module `*.manager-deny.rbac.integration.spec.ts`)
-- [x] `submissionTeams` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: the route is not in MANAGER's route map (`route-access.spec.ts` "MANAGER reaches only his self routes"); a direct URL sends him to /profile (`apps/e2e/tests/manager-role.spec.ts`); its data endpoints refuse him (`manager-deny.roles-sweep.unit.spec.ts` + the module `*.manager-deny.rbac.integration.spec.ts`)
+- [x] `JobQueuePage` — admin-cmp; role-branch — **ADMIN or MANAGER-in-scope** — PR 2: the route is not in MANAGER's route map (`route-access.spec.ts` "MANAGER reaches only his self routes"); a direct URL sends him to /profile (`apps/e2e/tests/manager-role.spec.ts`); its data endpoints refuse him (`manager-deny.roles-sweep.unit.spec.ts` + the module `*.manager-deny.rbac.integration.spec.ts`); grant: PR 3b
+- [x] `notice` — admin-cmp — **ADMIN or MANAGER-in-scope** — PR 2: the route is not in MANAGER's route map (`route-access.spec.ts` "MANAGER reaches only his self routes"); a direct URL sends him to /profile (`apps/e2e/tests/manager-role.spec.ts`); its data endpoints refuse him (`manager-deny.roles-sweep.unit.spec.ts` + the module `*.manager-deny.rbac.integration.spec.ts`); grant: PR 3b
+- [x] `prefill` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: the route is not in MANAGER's route map (`route-access.spec.ts` "MANAGER reaches only his self routes"); a direct URL sends him to /profile (`apps/e2e/tests/manager-role.spec.ts`); its data endpoints refuse him (`manager-deny.roles-sweep.unit.spec.ts` + the module `*.manager-deny.rbac.integration.spec.ts`); grant: PR 3b
+- [x] `returnToTop` — admin-cmp — **ADMIN or MANAGER-in-scope** — PR 2: the route is not in MANAGER's route map (`route-access.spec.ts` "MANAGER reaches only his self routes"); a direct URL sends him to /profile (`apps/e2e/tests/manager-role.spec.ts`); its data endpoints refuse him (`manager-deny.roles-sweep.unit.spec.ts` + the module `*.manager-deny.rbac.integration.spec.ts`); grant: PR 3b
+- [x] `sort` — admin-cmp — **ADMIN or MANAGER-in-scope** — PR 2: the route is not in MANAGER's route map (`route-access.spec.ts` "MANAGER reaches only his self routes"); a direct URL sends him to /profile (`apps/e2e/tests/manager-role.spec.ts`); its data endpoints refuse him (`manager-deny.roles-sweep.unit.spec.ts` + the module `*.manager-deny.rbac.integration.spec.ts`); grant: PR 3b
+- [x] `submissionTeams` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: the route is not in MANAGER's route map (`route-access.spec.ts` "MANAGER reaches only his self routes"); a direct URL sends him to /profile (`apps/e2e/tests/manager-role.spec.ts`); its data endpoints refuse him (`manager-deny.roles-sweep.unit.spec.ts` + the module `*.manager-deny.rbac.integration.spec.ts`); grant: PR 3b
 
 #### `apps/web/app/routes/_authenticated/legend.tsx`
 
-- [x] `LegendPage` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: the route is not in MANAGER's route map (`route-access.spec.ts` "MANAGER reaches only his self routes"); a direct URL sends him to /profile (`apps/e2e/tests/manager-role.spec.ts`); its data endpoints refuse him (`manager-deny.roles-sweep.unit.spec.ts` + the module `*.manager-deny.rbac.integration.spec.ts`)
+- [x] `LegendPage` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: the route is not in MANAGER's route map (`route-access.spec.ts` "MANAGER reaches only his self routes"); a direct URL sends him to /profile (`apps/e2e/tests/manager-role.spec.ts`); its data endpoints refuse him (`manager-deny.roles-sweep.unit.spec.ts` + the module `*.manager-deny.rbac.integration.spec.ts`); grant: PR 3b
 
 #### `apps/web/app/routes/_authenticated/profile/$userId.tsx`
 
-- [x] `UserDetailPage` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER is self-only like JUNIOR, a foreign id sends him to /profile (`profile/__tests__/userId.self-only.test.tsx`, exhaustive `Record<Role, boolean>`; `manager-role.spec.ts` E2E)
+- [x] `UserDetailPage` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER is self-only like JUNIOR, a foreign id sends him to /profile (`profile/__tests__/userId.self-only.test.tsx`, exhaustive `Record<Role, boolean>`; `manager-role.spec.ts` E2E); grant: PR 3
 
 #### `apps/web/app/routes/_authenticated/project.tsx`
 
-- [x] `JuniorProjectHub` — role-branch — **ADMIN only (default-deny)** — PR 2: the route is not in MANAGER's route map (`route-access.spec.ts` "MANAGER reaches only his self routes"); a direct URL sends him to /profile (`apps/e2e/tests/manager-role.spec.ts`); its data endpoints refuse him (`manager-deny.roles-sweep.unit.spec.ts` + the module `*.manager-deny.rbac.integration.spec.ts`)
+- [x] `JuniorProjectHub` — role-branch — **ADMIN only (default-deny)** — PR 2: the route is not in MANAGER's route map (`route-access.spec.ts` "MANAGER reaches only his self routes"); a direct URL sends him to /profile (`apps/e2e/tests/manager-role.spec.ts`); its data endpoints refuse him (`manager-deny.roles-sweep.unit.spec.ts` + the module `*.manager-deny.rbac.integration.spec.ts`); grant: none
 
 #### `apps/web/app/routes/_authenticated/projects/$projectId.tsx`
 
-- [x] `ProjectDetailPage` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: the route is not in MANAGER's route map (`route-access.spec.ts` "MANAGER reaches only his self routes"); a direct URL sends him to /profile (`apps/e2e/tests/manager-role.spec.ts`); its data endpoints refuse him (`manager-deny.roles-sweep.unit.spec.ts` + the module `*.manager-deny.rbac.integration.spec.ts`)
-- [x] `availableToAdd` — admin-cmp; role-branch — **ADMIN or MANAGER-in-scope** — PR 2: the route is not in MANAGER's route map (`route-access.spec.ts` "MANAGER reaches only his self routes"); a direct URL sends him to /profile (`apps/e2e/tests/manager-role.spec.ts`); its data endpoints refuse him (`manager-deny.roles-sweep.unit.spec.ts` + the module `*.manager-deny.rbac.integration.spec.ts`)
-- [x] `queryFn` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: the route is not in MANAGER's route map (`route-access.spec.ts` "MANAGER reaches only his self routes"); a direct URL sends him to /profile (`apps/e2e/tests/manager-role.spec.ts`); its data endpoints refuse him (`manager-deny.roles-sweep.unit.spec.ts` + the module `*.manager-deny.rbac.integration.spec.ts`)
+- [x] `ProjectDetailPage` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: the route is not in MANAGER's route map (`route-access.spec.ts` "MANAGER reaches only his self routes"); a direct URL sends him to /profile (`apps/e2e/tests/manager-role.spec.ts`); its data endpoints refuse him (`manager-deny.roles-sweep.unit.spec.ts` + the module `*.manager-deny.rbac.integration.spec.ts`); grant: PR 3
+- [x] `availableToAdd` — admin-cmp; role-branch — **ADMIN or MANAGER-in-scope** — PR 2: the route is not in MANAGER's route map (`route-access.spec.ts` "MANAGER reaches only his self routes"); a direct URL sends him to /profile (`apps/e2e/tests/manager-role.spec.ts`); its data endpoints refuse him (`manager-deny.roles-sweep.unit.spec.ts` + the module `*.manager-deny.rbac.integration.spec.ts`); grant: PR 3
+- [x] `queryFn` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: the route is not in MANAGER's route map (`route-access.spec.ts` "MANAGER reaches only his self routes"); a direct URL sends him to /profile (`apps/e2e/tests/manager-role.spec.ts`); its data endpoints refuse him (`manager-deny.roles-sweep.unit.spec.ts` + the module `*.manager-deny.rbac.integration.spec.ts`); grant: PR 3
 
 #### `apps/web/app/routes/_authenticated/projects/ProjectEditFields.tsx`
 
-- [x] `RBAC` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: the route is not in MANAGER's route map (`route-access.spec.ts` "MANAGER reaches only his self routes"); a direct URL sends him to /profile (`apps/e2e/tests/manager-role.spec.ts`); its data endpoints refuse him (`manager-deny.roles-sweep.unit.spec.ts` + the module `*.manager-deny.rbac.integration.spec.ts`)
-- [x] `approverName` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: the route is not in MANAGER's route map (`route-access.spec.ts` "MANAGER reaches only his self routes"); a direct URL sends him to /profile (`apps/e2e/tests/manager-role.spec.ts`); its data endpoints refuse him (`manager-deny.roles-sweep.unit.spec.ts` + the module `*.manager-deny.rbac.integration.spec.ts`)
+- [x] `RBAC` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: the route is not in MANAGER's route map (`route-access.spec.ts` "MANAGER reaches only his self routes"); a direct URL sends him to /profile (`apps/e2e/tests/manager-role.spec.ts`); its data endpoints refuse him (`manager-deny.roles-sweep.unit.spec.ts` + the module `*.manager-deny.rbac.integration.spec.ts`); grant: PR 3
+- [x] `approverName` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: the route is not in MANAGER's route map (`route-access.spec.ts` "MANAGER reaches only his self routes"); a direct URL sends him to /profile (`apps/e2e/tests/manager-role.spec.ts`); its data endpoints refuse him (`manager-deny.roles-sweep.unit.spec.ts` + the module `*.manager-deny.rbac.integration.spec.ts`); grant: PR 3
 
 #### `apps/web/app/routes/_authenticated/projects/ProjectHero.tsx`
 
-- [x] `fallback` — admin-cmp — **ADMIN or MANAGER-in-scope** — PR 2: the route is not in MANAGER's route map (`route-access.spec.ts` "MANAGER reaches only his self routes"); a direct URL sends him to /profile (`apps/e2e/tests/manager-role.spec.ts`); its data endpoints refuse him (`manager-deny.roles-sweep.unit.spec.ts` + the module `*.manager-deny.rbac.integration.spec.ts`)
+- [x] `fallback` — admin-cmp — **ADMIN or MANAGER-in-scope** — PR 2: the route is not in MANAGER's route map (`route-access.spec.ts` "MANAGER reaches only his self routes"); a direct URL sends him to /profile (`apps/e2e/tests/manager-role.spec.ts`); its data endpoints refuse him (`manager-deny.roles-sweep.unit.spec.ts` + the module `*.manager-deny.rbac.integration.spec.ts`); grant: PR 3
 
 #### `apps/web/app/routes/_authenticated/projects/ProjectOverviewTab.tsx`
 
-- [x] `ProjectOverviewTab` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: the route is not in MANAGER's route map (`route-access.spec.ts` "MANAGER reaches only his self routes"); a direct URL sends him to /profile (`apps/e2e/tests/manager-role.spec.ts`); its data endpoints refuse him (`manager-deny.roles-sweep.unit.spec.ts` + the module `*.manager-deny.rbac.integration.spec.ts`)
-- [x] `RBAC` — admin-cmp — **ADMIN or MANAGER-in-scope** — PR 2: the route is not in MANAGER's route map (`route-access.spec.ts` "MANAGER reaches only his self routes"); a direct URL sends him to /profile (`apps/e2e/tests/manager-role.spec.ts`); its data endpoints refuse him (`manager-deny.roles-sweep.unit.spec.ts` + the module `*.manager-deny.rbac.integration.spec.ts`)
-- [x] `label` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: the route is not in MANAGER's route map (`route-access.spec.ts` "MANAGER reaches only his self routes"); a direct URL sends him to /profile (`apps/e2e/tests/manager-role.spec.ts`); its data endpoints refuse him (`manager-deny.roles-sweep.unit.spec.ts` + the module `*.manager-deny.rbac.integration.spec.ts`)
+- [x] `ProjectOverviewTab` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: the route is not in MANAGER's route map (`route-access.spec.ts` "MANAGER reaches only his self routes"); a direct URL sends him to /profile (`apps/e2e/tests/manager-role.spec.ts`); its data endpoints refuse him (`manager-deny.roles-sweep.unit.spec.ts` + the module `*.manager-deny.rbac.integration.spec.ts`); grant: PR 3
+- [x] `RBAC` — admin-cmp — **ADMIN or MANAGER-in-scope** — PR 2: the route is not in MANAGER's route map (`route-access.spec.ts` "MANAGER reaches only his self routes"); a direct URL sends him to /profile (`apps/e2e/tests/manager-role.spec.ts`); its data endpoints refuse him (`manager-deny.roles-sweep.unit.spec.ts` + the module `*.manager-deny.rbac.integration.spec.ts`); grant: PR 3
+- [x] `label` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: the route is not in MANAGER's route map (`route-access.spec.ts` "MANAGER reaches only his self routes"); a direct URL sends him to /profile (`apps/e2e/tests/manager-role.spec.ts`); its data endpoints refuse him (`manager-deny.roles-sweep.unit.spec.ts` + the module `*.manager-deny.rbac.integration.spec.ts`); grant: PR 3
 
 #### `apps/web/app/routes/_authenticated/projects/ProjectTeamCards.tsx`
 
-- [x] `className` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: the route is not in MANAGER's route map (`route-access.spec.ts` "MANAGER reaches only his self routes"); a direct URL sends him to /profile (`apps/e2e/tests/manager-role.spec.ts`); its data endpoints refuse him (`manager-deny.roles-sweep.unit.spec.ts` + the module `*.manager-deny.rbac.integration.spec.ts`)
-- [x] `disabled` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: the route is not in MANAGER's route map (`route-access.spec.ts` "MANAGER reaches only his self routes"); a direct URL sends him to /profile (`apps/e2e/tests/manager-role.spec.ts`); its data endpoints refuse him (`manager-deny.roles-sweep.unit.spec.ts` + the module `*.manager-deny.rbac.integration.spec.ts`)
-- [x] `project` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: the route is not in MANAGER's route map (`route-access.spec.ts` "MANAGER reaches only his self routes"); a direct URL sends him to /profile (`apps/e2e/tests/manager-role.spec.ts`); its data endpoints refuse him (`manager-deny.roles-sweep.unit.spec.ts` + the module `*.manager-deny.rbac.integration.spec.ts`)
-- [x] `variant` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: the route is not in MANAGER's route map (`route-access.spec.ts` "MANAGER reaches only his self routes"); a direct URL sends him to /profile (`apps/e2e/tests/manager-role.spec.ts`); its data endpoints refuse him (`manager-deny.roles-sweep.unit.spec.ts` + the module `*.manager-deny.rbac.integration.spec.ts`)
+- [x] `className` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: the route is not in MANAGER's route map (`route-access.spec.ts` "MANAGER reaches only his self routes"); a direct URL sends him to /profile (`apps/e2e/tests/manager-role.spec.ts`); its data endpoints refuse him (`manager-deny.roles-sweep.unit.spec.ts` + the module `*.manager-deny.rbac.integration.spec.ts`); grant: PR 3
+- [x] `disabled` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: the route is not in MANAGER's route map (`route-access.spec.ts` "MANAGER reaches only his self routes"); a direct URL sends him to /profile (`apps/e2e/tests/manager-role.spec.ts`); its data endpoints refuse him (`manager-deny.roles-sweep.unit.spec.ts` + the module `*.manager-deny.rbac.integration.spec.ts`); grant: PR 3
+- [x] `project` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: the route is not in MANAGER's route map (`route-access.spec.ts` "MANAGER reaches only his self routes"); a direct URL sends him to /profile (`apps/e2e/tests/manager-role.spec.ts`); its data endpoints refuse him (`manager-deny.roles-sweep.unit.spec.ts` + the module `*.manager-deny.rbac.integration.spec.ts`); grant: PR 3
+- [x] `variant` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: the route is not in MANAGER's route map (`route-access.spec.ts` "MANAGER reaches only his self routes"); a direct URL sends him to /profile (`apps/e2e/tests/manager-role.spec.ts`); its data endpoints refuse him (`manager-deny.roles-sweep.unit.spec.ts` + the module `*.manager-deny.rbac.integration.spec.ts`); grant: PR 3
 
 #### `apps/web/app/routes/_authenticated/projects/ProjectTransactions.tsx`
 
-- [x] `project` — admin-cmp — **ADMIN or MANAGER-in-scope** — PR 2: the route is not in MANAGER's route map (`route-access.spec.ts` "MANAGER reaches only his self routes"); a direct URL sends him to /profile (`apps/e2e/tests/manager-role.spec.ts`); its data endpoints refuse him (`manager-deny.roles-sweep.unit.spec.ts` + the module `*.manager-deny.rbac.integration.spec.ts`)
-- [x] `queryFn` — admin-cmp; role-branch — **ADMIN or MANAGER-in-scope** — PR 2: the route is not in MANAGER's route map (`route-access.spec.ts` "MANAGER reaches only his self routes"); a direct URL sends him to /profile (`apps/e2e/tests/manager-role.spec.ts`); its data endpoints refuse him (`manager-deny.roles-sweep.unit.spec.ts` + the module `*.manager-deny.rbac.integration.spec.ts`)
+- [x] `project` — admin-cmp — **ADMIN or MANAGER-in-scope** — PR 2: the route is not in MANAGER's route map (`route-access.spec.ts` "MANAGER reaches only his self routes"); a direct URL sends him to /profile (`apps/e2e/tests/manager-role.spec.ts`); its data endpoints refuse him (`manager-deny.roles-sweep.unit.spec.ts` + the module `*.manager-deny.rbac.integration.spec.ts`); grant: PR 7a (money read scope)
+- [x] `queryFn` — admin-cmp; role-branch — **ADMIN or MANAGER-in-scope** — PR 2: the route is not in MANAGER's route map (`route-access.spec.ts` "MANAGER reaches only his self routes"); a direct URL sends him to /profile (`apps/e2e/tests/manager-role.spec.ts`); its data endpoints refuse him (`manager-deny.roles-sweep.unit.spec.ts` + the module `*.manager-deny.rbac.integration.spec.ts`); grant: PR 7a (money read scope)
 
 #### `apps/web/app/routes/_authenticated/projects/index.tsx`
 
-- [x] `ProjectsPage` — admin-cmp; role-branch — **ADMIN or MANAGER-in-scope** — PR 2: the route is not in MANAGER's route map (`route-access.spec.ts` "MANAGER reaches only his self routes"); a direct URL sends him to /profile (`apps/e2e/tests/manager-role.spec.ts`); its data endpoints refuse him (`manager-deny.roles-sweep.unit.spec.ts` + the module `*.manager-deny.rbac.integration.spec.ts`)
-- [x] `list` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: the route is not in MANAGER's route map (`route-access.spec.ts` "MANAGER reaches only his self routes"); a direct URL sends him to /profile (`apps/e2e/tests/manager-role.spec.ts`); its data endpoints refuse him (`manager-deny.roles-sweep.unit.spec.ts` + the module `*.manager-deny.rbac.integration.spec.ts`)
-- [x] `onChange` — admin-cmp — **ADMIN or MANAGER-in-scope** — PR 2: the route is not in MANAGER's route map (`route-access.spec.ts` "MANAGER reaches only his self routes"); a direct URL sends him to /profile (`apps/e2e/tests/manager-role.spec.ts`); its data endpoints refuse him (`manager-deny.roles-sweep.unit.spec.ts` + the module `*.manager-deny.rbac.integration.spec.ts`)
-- [x] `queryFn` — admin-cmp; role-branch — **ADMIN or MANAGER-in-scope** — PR 2: the route is not in MANAGER's route map (`route-access.spec.ts` "MANAGER reaches only his self routes"); a direct URL sends him to /profile (`apps/e2e/tests/manager-role.spec.ts`); its data endpoints refuse him (`manager-deny.roles-sweep.unit.spec.ts` + the module `*.manager-deny.rbac.integration.spec.ts`)
+- [x] `ProjectsPage` — admin-cmp; role-branch — **ADMIN or MANAGER-in-scope** — PR 2: the route is not in MANAGER's route map (`route-access.spec.ts` "MANAGER reaches only his self routes"); a direct URL sends him to /profile (`apps/e2e/tests/manager-role.spec.ts`); its data endpoints refuse him (`manager-deny.roles-sweep.unit.spec.ts` + the module `*.manager-deny.rbac.integration.spec.ts`); grant: PR 3
+- [x] `list` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: the route is not in MANAGER's route map (`route-access.spec.ts` "MANAGER reaches only his self routes"); a direct URL sends him to /profile (`apps/e2e/tests/manager-role.spec.ts`); its data endpoints refuse him (`manager-deny.roles-sweep.unit.spec.ts` + the module `*.manager-deny.rbac.integration.spec.ts`); grant: PR 3
+- [x] `onChange` — admin-cmp — **ADMIN or MANAGER-in-scope** — PR 2: the route is not in MANAGER's route map (`route-access.spec.ts` "MANAGER reaches only his self routes"); a direct URL sends him to /profile (`apps/e2e/tests/manager-role.spec.ts`); its data endpoints refuse him (`manager-deny.roles-sweep.unit.spec.ts` + the module `*.manager-deny.rbac.integration.spec.ts`); grant: PR 3
+- [x] `queryFn` — admin-cmp; role-branch — **ADMIN or MANAGER-in-scope** — PR 2: the route is not in MANAGER's route map (`route-access.spec.ts` "MANAGER reaches only his self routes"); a direct URL sends him to /profile (`apps/e2e/tests/manager-role.spec.ts`); its data endpoints refuse him (`manager-deny.roles-sweep.unit.spec.ts` + the module `*.manager-deny.rbac.integration.spec.ts`); grant: PR 3
 
 #### `apps/web/app/routes/_authenticated/projects/use-project-permissions.ts`
 
-- [x] `project` — admin-cmp; role-branch — **ADMIN or MANAGER-in-scope** — PR 2: the route is not in MANAGER's route map (`route-access.spec.ts` "MANAGER reaches only his self routes"); a direct URL sends him to /profile (`apps/e2e/tests/manager-role.spec.ts`); its data endpoints refuse him (`manager-deny.roles-sweep.unit.spec.ts` + the module `*.manager-deny.rbac.integration.spec.ts`)
+- [x] `project` — admin-cmp; role-branch — **ADMIN or MANAGER-in-scope** — PR 2: the route is not in MANAGER's route map (`route-access.spec.ts` "MANAGER reaches only his self routes"); a direct URL sends him to /profile (`apps/e2e/tests/manager-role.spec.ts`); its data endpoints refuse him (`manager-deny.roles-sweep.unit.spec.ts` + the module `*.manager-deny.rbac.integration.spec.ts`); grant: PR 3
 
 #### `apps/web/app/routes/_authenticated/stats.tsx`
 
-- [x] `StatsPage` — admin-cmp — **MANAGER-specific** — PR 2: the route is not in MANAGER's route map (`route-access.spec.ts` "MANAGER reaches only his self routes"); a direct URL sends him to /profile (`apps/e2e/tests/manager-role.spec.ts`); its data endpoints refuse him (`manager-deny.roles-sweep.unit.spec.ts` + the module `*.manager-deny.rbac.integration.spec.ts`)
+- [x] `StatsPage` — admin-cmp — **MANAGER-specific** — PR 2: the route is not in MANAGER's route map (`route-access.spec.ts` "MANAGER reaches only his self routes"); a direct URL sends him to /profile (`apps/e2e/tests/manager-role.spec.ts`); its data endpoints refuse him (`manager-deny.roles-sweep.unit.spec.ts` + the module `*.manager-deny.rbac.integration.spec.ts`); grant: PR 9 (stats card)
 
 #### `apps/web/app/routes/_authenticated/team/$teamId.tsx`
 
-- [x] `TeamDetailPage` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: the route is not in MANAGER's route map (`route-access.spec.ts` "MANAGER reaches only his self routes"); a direct URL sends him to /profile (`apps/e2e/tests/manager-role.spec.ts`); its data endpoints refuse him (`manager-deny.roles-sweep.unit.spec.ts` + the module `*.manager-deny.rbac.integration.spec.ts`)
-- [x] `candidateUsers` — admin-cmp; role-branch — **ADMIN or MANAGER-in-scope** — PR 2: the route is not in MANAGER's route map (`route-access.spec.ts` "MANAGER reaches only his self routes"); a direct URL sends him to /profile (`apps/e2e/tests/manager-role.spec.ts`); its data endpoints refuse him (`manager-deny.roles-sweep.unit.spec.ts` + the module `*.manager-deny.rbac.integration.spec.ts`)
-- [x] `onError` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: the route is not in MANAGER's route map (`route-access.spec.ts` "MANAGER reaches only his self routes"); a direct URL sends him to /profile (`apps/e2e/tests/manager-role.spec.ts`); its data endpoints refuse him (`manager-deny.roles-sweep.unit.spec.ts` + the module `*.manager-deny.rbac.integration.spec.ts`)
-- [x] `onRemove` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: the route is not in MANAGER's route map (`route-access.spec.ts` "MANAGER reaches only his self routes"); a direct URL sends him to /profile (`apps/e2e/tests/manager-role.spec.ts`); its data endpoints refuse him (`manager-deny.roles-sweep.unit.spec.ts` + the module `*.manager-deny.rbac.integration.spec.ts`)
-- [x] `queryFn` — admin-cmp; role-branch — **ADMIN or MANAGER-in-scope** — PR 2: the route is not in MANAGER's route map (`route-access.spec.ts` "MANAGER reaches only his self routes"); a direct URL sends him to /profile (`apps/e2e/tests/manager-role.spec.ts`); its data endpoints refuse him (`manager-deny.roles-sweep.unit.spec.ts` + the module `*.manager-deny.rbac.integration.spec.ts`)
+- [x] `TeamDetailPage` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: the route is not in MANAGER's route map (`route-access.spec.ts` "MANAGER reaches only his self routes"); a direct URL sends him to /profile (`apps/e2e/tests/manager-role.spec.ts`); its data endpoints refuse him (`manager-deny.roles-sweep.unit.spec.ts` + the module `*.manager-deny.rbac.integration.spec.ts`); grant: PR 3
+- [x] `candidateUsers` — admin-cmp; role-branch — **ADMIN or MANAGER-in-scope** — PR 2: the route is not in MANAGER's route map (`route-access.spec.ts` "MANAGER reaches only his self routes"); a direct URL sends him to /profile (`apps/e2e/tests/manager-role.spec.ts`); its data endpoints refuse him (`manager-deny.roles-sweep.unit.spec.ts` + the module `*.manager-deny.rbac.integration.spec.ts`); grant: PR 3
+- [x] `onError` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: the route is not in MANAGER's route map (`route-access.spec.ts` "MANAGER reaches only his self routes"); a direct URL sends him to /profile (`apps/e2e/tests/manager-role.spec.ts`); its data endpoints refuse him (`manager-deny.roles-sweep.unit.spec.ts` + the module `*.manager-deny.rbac.integration.spec.ts`); grant: PR 3
+- [x] `onRemove` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: the route is not in MANAGER's route map (`route-access.spec.ts` "MANAGER reaches only his self routes"); a direct URL sends him to /profile (`apps/e2e/tests/manager-role.spec.ts`); its data endpoints refuse him (`manager-deny.roles-sweep.unit.spec.ts` + the module `*.manager-deny.rbac.integration.spec.ts`); grant: PR 3
+- [x] `queryFn` — admin-cmp; role-branch — **ADMIN or MANAGER-in-scope** — PR 2: the route is not in MANAGER's route map (`route-access.spec.ts` "MANAGER reaches only his self routes"); a direct URL sends him to /profile (`apps/e2e/tests/manager-role.spec.ts`); its data endpoints refuse him (`manager-deny.roles-sweep.unit.spec.ts` + the module `*.manager-deny.rbac.integration.spec.ts`); grant: PR 3
 
 #### `apps/web/app/routes/_authenticated/team/index.tsx`
 
-- [x] `TeamPage` — admin-cmp; role-branch — **ADMIN or MANAGER-in-scope** — PR 2: the route is not in MANAGER's route map (`route-access.spec.ts` "MANAGER reaches only his self routes"); a direct URL sends him to /profile (`apps/e2e/tests/manager-role.spec.ts`); its data endpoints refuse him (`manager-deny.roles-sweep.unit.spec.ts` + the module `*.manager-deny.rbac.integration.spec.ts`)
-- [x] `queryFn` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: the route is not in MANAGER's route map (`route-access.spec.ts` "MANAGER reaches only his self routes"); a direct URL sends him to /profile (`apps/e2e/tests/manager-role.spec.ts`); its data endpoints refuse him (`manager-deny.roles-sweep.unit.spec.ts` + the module `*.manager-deny.rbac.integration.spec.ts`)
-- [x] `result` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: the route is not in MANAGER's route map (`route-access.spec.ts` "MANAGER reaches only his self routes"); a direct URL sends him to /profile (`apps/e2e/tests/manager-role.spec.ts`); its data endpoints refuse him (`manager-deny.roles-sweep.unit.spec.ts` + the module `*.manager-deny.rbac.integration.spec.ts`)
-- [x] `variants` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: the route is not in MANAGER's route map (`route-access.spec.ts` "MANAGER reaches only his self routes"); a direct URL sends him to /profile (`apps/e2e/tests/manager-role.spec.ts`); its data endpoints refuse him (`manager-deny.roles-sweep.unit.spec.ts` + the module `*.manager-deny.rbac.integration.spec.ts`)
+- [x] `TeamPage` — admin-cmp; role-branch — **ADMIN or MANAGER-in-scope** — PR 2: the route is not in MANAGER's route map (`route-access.spec.ts` "MANAGER reaches only his self routes"); a direct URL sends him to /profile (`apps/e2e/tests/manager-role.spec.ts`); its data endpoints refuse him (`manager-deny.roles-sweep.unit.spec.ts` + the module `*.manager-deny.rbac.integration.spec.ts`); grant: PR 3
+- [x] `queryFn` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: the route is not in MANAGER's route map (`route-access.spec.ts` "MANAGER reaches only his self routes"); a direct URL sends him to /profile (`apps/e2e/tests/manager-role.spec.ts`); its data endpoints refuse him (`manager-deny.roles-sweep.unit.spec.ts` + the module `*.manager-deny.rbac.integration.spec.ts`); grant: PR 3
+- [x] `result` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: the route is not in MANAGER's route map (`route-access.spec.ts` "MANAGER reaches only his self routes"); a direct URL sends him to /profile (`apps/e2e/tests/manager-role.spec.ts`); its data endpoints refuse him (`manager-deny.roles-sweep.unit.spec.ts` + the module `*.manager-deny.rbac.integration.spec.ts`); grant: PR 3
+- [x] `variants` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: the route is not in MANAGER's route map (`route-access.spec.ts` "MANAGER reaches only his self routes"); a direct URL sends him to /profile (`apps/e2e/tests/manager-role.spec.ts`); its data endpoints refuse him (`manager-deny.roles-sweep.unit.spec.ts` + the module `*.manager-deny.rbac.integration.spec.ts`); grant: PR 3
 
 #### `apps/web/app/routes/_authenticated/team/team-detail/components/ActiveProjectsCard.tsx`
 
-- [x] `members` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: the route is not in MANAGER's route map (`route-access.spec.ts` "MANAGER reaches only his self routes"); a direct URL sends him to /profile (`apps/e2e/tests/manager-role.spec.ts`); its data endpoints refuse him (`manager-deny.roles-sweep.unit.spec.ts` + the module `*.manager-deny.rbac.integration.spec.ts`)
+- [x] `members` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: the route is not in MANAGER's route map (`route-access.spec.ts` "MANAGER reaches only his self routes"); a direct URL sends him to /profile (`apps/e2e/tests/manager-role.spec.ts`); its data endpoints refuse him (`manager-deny.roles-sweep.unit.spec.ts` + the module `*.manager-deny.rbac.integration.spec.ts`); grant: PR 3
 
 #### `apps/web/app/routes/_authenticated/team/team-detail/components/MembersCard.tsx`
 
-- [x] `href` — admin-cmp; role-branch — **ADMIN or MANAGER-in-scope** — PR 2: the route is not in MANAGER's route map (`route-access.spec.ts` "MANAGER reaches only his self routes"); a direct URL sends him to /profile (`apps/e2e/tests/manager-role.spec.ts`); its data endpoints refuse him (`manager-deny.roles-sweep.unit.spec.ts` + the module `*.manager-deny.rbac.integration.spec.ts`)
-- [x] `onRemove` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: the route is not in MANAGER's route map (`route-access.spec.ts` "MANAGER reaches only his self routes"); a direct URL sends him to /profile (`apps/e2e/tests/manager-role.spec.ts`); its data endpoints refuse him (`manager-deny.roles-sweep.unit.spec.ts` + the module `*.manager-deny.rbac.integration.spec.ts`)
-- [x] `variant` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: the route is not in MANAGER's route map (`route-access.spec.ts` "MANAGER reaches only his self routes"); a direct URL sends him to /profile (`apps/e2e/tests/manager-role.spec.ts`); its data endpoints refuse him (`manager-deny.roles-sweep.unit.spec.ts` + the module `*.manager-deny.rbac.integration.spec.ts`)
+- [x] `href` — admin-cmp; role-branch — **ADMIN or MANAGER-in-scope** — PR 2: the route is not in MANAGER's route map (`route-access.spec.ts` "MANAGER reaches only his self routes"); a direct URL sends him to /profile (`apps/e2e/tests/manager-role.spec.ts`); its data endpoints refuse him (`manager-deny.roles-sweep.unit.spec.ts` + the module `*.manager-deny.rbac.integration.spec.ts`); grant: PR 3
+- [x] `onRemove` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: the route is not in MANAGER's route map (`route-access.spec.ts` "MANAGER reaches only his self routes"); a direct URL sends him to /profile (`apps/e2e/tests/manager-role.spec.ts`); its data endpoints refuse him (`manager-deny.roles-sweep.unit.spec.ts` + the module `*.manager-deny.rbac.integration.spec.ts`); grant: PR 3
+- [x] `variant` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: the route is not in MANAGER's route map (`route-access.spec.ts` "MANAGER reaches only his self routes"); a direct URL sends him to /profile (`apps/e2e/tests/manager-role.spec.ts`); its data endpoints refuse him (`manager-deny.roles-sweep.unit.spec.ts` + the module `*.manager-deny.rbac.integration.spec.ts`); grant: PR 3
 
 #### `apps/web/app/routes/_authenticated/team/team-detail/components/TeamDetailHeader.tsx`
 
-- [x] `onArchive` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: the route is not in MANAGER's route map (`route-access.spec.ts` "MANAGER reaches only his self routes"); a direct URL sends him to /profile (`apps/e2e/tests/manager-role.spec.ts`); its data endpoints refuse him (`manager-deny.roles-sweep.unit.spec.ts` + the module `*.manager-deny.rbac.integration.spec.ts`)
-- [x] `onClick` — admin-cmp — **ADMIN or MANAGER-in-scope** — PR 2: the route is not in MANAGER's route map (`route-access.spec.ts` "MANAGER reaches only his self routes"); a direct URL sends him to /profile (`apps/e2e/tests/manager-role.spec.ts`); its data endpoints refuse him (`manager-deny.roles-sweep.unit.spec.ts` + the module `*.manager-deny.rbac.integration.spec.ts`)
-- [x] `viewerRole` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: the route is not in MANAGER's route map (`route-access.spec.ts` "MANAGER reaches only his self routes"); a direct URL sends him to /profile (`apps/e2e/tests/manager-role.spec.ts`); its data endpoints refuse him (`manager-deny.roles-sweep.unit.spec.ts` + the module `*.manager-deny.rbac.integration.spec.ts`)
+- [x] `onArchive` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: the route is not in MANAGER's route map (`route-access.spec.ts` "MANAGER reaches only his self routes"); a direct URL sends him to /profile (`apps/e2e/tests/manager-role.spec.ts`); its data endpoints refuse him (`manager-deny.roles-sweep.unit.spec.ts` + the module `*.manager-deny.rbac.integration.spec.ts`); grant: PR 3
+- [x] `onClick` — admin-cmp — **ADMIN or MANAGER-in-scope** — PR 2: the route is not in MANAGER's route map (`route-access.spec.ts` "MANAGER reaches only his self routes"); a direct URL sends him to /profile (`apps/e2e/tests/manager-role.spec.ts`); its data endpoints refuse him (`manager-deny.roles-sweep.unit.spec.ts` + the module `*.manager-deny.rbac.integration.spec.ts`); grant: PR 3
+- [x] `viewerRole` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: the route is not in MANAGER's route map (`route-access.spec.ts` "MANAGER reaches only his self routes"); a direct URL sends him to /profile (`apps/e2e/tests/manager-role.spec.ts`); its data endpoints refuse him (`manager-deny.roles-sweep.unit.spec.ts` + the module `*.manager-deny.rbac.integration.spec.ts`); grant: PR 3
 
 #### `apps/web/app/routes/_authenticated/team/team-detail/components/TeamNotFound.tsx`
 
-- [x] `TeamNotFound` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: the route is not in MANAGER's route map (`route-access.spec.ts` "MANAGER reaches only his self routes"); a direct URL sends him to /profile (`apps/e2e/tests/manager-role.spec.ts`); its data endpoints refuse him (`manager-deny.roles-sweep.unit.spec.ts` + the module `*.manager-deny.rbac.integration.spec.ts`)
+- [x] `TeamNotFound` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: the route is not in MANAGER's route map (`route-access.spec.ts` "MANAGER reaches only his self routes"); a direct URL sends him to /profile (`apps/e2e/tests/manager-role.spec.ts`); its data endpoints refuse him (`manager-deny.roles-sweep.unit.spec.ts` + the module `*.manager-deny.rbac.integration.spec.ts`); grant: PR 3
 
 #### `apps/web/app/routes/_authenticated/users/index.tsx`
 
-- [x] `useRoleGuard` — admin-cmp; role-branch — **ADMIN or MANAGER-in-scope** — PR 2: the route is not in MANAGER's route map (`route-access.spec.ts` "MANAGER reaches only his self routes"); a direct URL sends him to /profile (`apps/e2e/tests/manager-role.spec.ts`); its data endpoints refuse him (`manager-deny.roles-sweep.unit.spec.ts` + the module `*.manager-deny.rbac.integration.spec.ts`)
+- [x] `useRoleGuard` — admin-cmp; role-branch — **ADMIN or MANAGER-in-scope** — PR 2: the route is not in MANAGER's route map (`route-access.spec.ts` "MANAGER reaches only his self routes"); a direct URL sends him to /profile (`apps/e2e/tests/manager-role.spec.ts`); its data endpoints refuse him (`manager-deny.roles-sweep.unit.spec.ts` + the module `*.manager-deny.rbac.integration.spec.ts`); grant: PR 3
 
 #### `apps/web/app/routes/_authenticated/vacancies/$vacancyId.tsx`
 
-- [x] `VacancyDetailPage` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: the route is not in MANAGER's route map (`route-access.spec.ts` "MANAGER reaches only his self routes"); a direct URL sends him to /profile (`apps/e2e/tests/manager-role.spec.ts`); its data endpoints refuse him (`manager-deny.roles-sweep.unit.spec.ts` + the module `*.manager-deny.rbac.integration.spec.ts`)
+- [x] `VacancyDetailPage` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: the route is not in MANAGER's route map (`route-access.spec.ts` "MANAGER reaches only his self routes"); a direct URL sends him to /profile (`apps/e2e/tests/manager-role.spec.ts`); its data endpoints refuse him (`manager-deny.roles-sweep.unit.spec.ts` + the module `*.manager-deny.rbac.integration.spec.ts`); grant: PR 3b
 
 #### `apps/web/app/routes/_authenticated/vacancies/index.tsx`
 
-- [x] `VacanciesListPage` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: the route is not in MANAGER's route map (`route-access.spec.ts` "MANAGER reaches only his self routes"); a direct URL sends him to /profile (`apps/e2e/tests/manager-role.spec.ts`); its data endpoints refuse him (`manager-deny.roles-sweep.unit.spec.ts` + the module `*.manager-deny.rbac.integration.spec.ts`)
+- [x] `VacanciesListPage` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: the route is not in MANAGER's route map (`route-access.spec.ts` "MANAGER reaches only his self routes"); a direct URL sends him to /profile (`apps/e2e/tests/manager-role.spec.ts`); its data endpoints refuse him (`manager-deny.roles-sweep.unit.spec.ts` + the module `*.manager-deny.rbac.integration.spec.ts`); grant: PR 3b
 
 #### `packages/shared/src/schemas/contracts.ts`
 
-- [x] `(module scope)` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: the route is not in MANAGER's route map (`route-access.spec.ts` "MANAGER reaches only his self routes"); a direct URL sends him to /profile (`apps/e2e/tests/manager-role.spec.ts`); its data endpoints refuse him (`manager-deny.roles-sweep.unit.spec.ts` + the module `*.manager-deny.rbac.integration.spec.ts`)
+- [x] `(module scope)` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: the route is not in MANAGER's route map (`route-access.spec.ts` "MANAGER reaches only his self routes"); a direct URL sends him to /profile (`apps/e2e/tests/manager-role.spec.ts`); its data endpoints refuse him (`manager-deny.roles-sweep.unit.spec.ts` + the module `*.manager-deny.rbac.integration.spec.ts`); grant: PR 3b
 
 #### `packages/shared/src/schemas/finance/income.ts`
 
-- [x] `mandatoryReceiptRefine` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: the route is not in MANAGER's route map (`route-access.spec.ts` "MANAGER reaches only his self routes"); a direct URL sends him to /profile (`apps/e2e/tests/manager-role.spec.ts`); its data endpoints refuse him (`manager-deny.roles-sweep.unit.spec.ts` + the module `*.manager-deny.rbac.integration.spec.ts`)
+- [x] `mandatoryReceiptRefine` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: the route is not in MANAGER's route map (`route-access.spec.ts` "MANAGER reaches only his self routes"); a direct URL sends him to /profile (`apps/e2e/tests/manager-role.spec.ts`); its data endpoints refuse him (`manager-deny.roles-sweep.unit.spec.ts` + the module `*.manager-deny.rbac.integration.spec.ts`); grant: PR 7b
 
 #### `packages/shared/src/schemas/finance/payout.ts`
 
-- [x] `(module scope)` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: the route is not in MANAGER's route map (`route-access.spec.ts` "MANAGER reaches only his self routes"); a direct URL sends him to /profile (`apps/e2e/tests/manager-role.spec.ts`); its data endpoints refuse him (`manager-deny.roles-sweep.unit.spec.ts` + the module `*.manager-deny.rbac.integration.spec.ts`)
+- [x] `(module scope)` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: the route is not in MANAGER's route map (`route-access.spec.ts` "MANAGER reaches only his self routes"); a direct URL sends him to /profile (`apps/e2e/tests/manager-role.spec.ts`); its data endpoints refuse him (`manager-deny.roles-sweep.unit.spec.ts` + the module `*.manager-deny.rbac.integration.spec.ts`); grant: PR 7a / PR 7b
 
 #### `packages/shared/src/schemas/projects.ts`
 
-- [x] `(module scope)` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: the route is not in MANAGER's route map (`route-access.spec.ts` "MANAGER reaches only his self routes"); a direct URL sends him to /profile (`apps/e2e/tests/manager-role.spec.ts`); its data endpoints refuse him (`manager-deny.roles-sweep.unit.spec.ts` + the module `*.manager-deny.rbac.integration.spec.ts`)
+- [x] `(module scope)` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: the route is not in MANAGER's route map (`route-access.spec.ts` "MANAGER reaches only his self routes"); a direct URL sends him to /profile (`apps/e2e/tests/manager-role.spec.ts`); its data endpoints refuse him (`manager-deny.roles-sweep.unit.spec.ts` + the module `*.manager-deny.rbac.integration.spec.ts`); grant: PR 3
 
 #### `packages/shared/src/schemas/teams.ts`
 
-- [x] `(module scope)` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: the route is not in MANAGER's route map (`route-access.spec.ts` "MANAGER reaches only his self routes"); a direct URL sends him to /profile (`apps/e2e/tests/manager-role.spec.ts`); its data endpoints refuse him (`manager-deny.roles-sweep.unit.spec.ts` + the module `*.manager-deny.rbac.integration.spec.ts`)
+- [x] `(module scope)` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: the route is not in MANAGER's route map (`route-access.spec.ts` "MANAGER reaches only his self routes"); a direct URL sends him to /profile (`apps/e2e/tests/manager-role.spec.ts`); its data endpoints refuse him (`manager-deny.roles-sweep.unit.spec.ts` + the module `*.manager-deny.rbac.integration.spec.ts`); grant: PR 3
 
 #### `packages/shared/src/schemas/users.ts`
 
 - [x] `(module scope)` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: `roleSchema` gains MANAGER (`users.spec.ts`); grant: PR 3
-- [x] `refineRequisitePresence` — admin-cmp; role-branch — **ADMIN or MANAGER-in-scope** — PR 2: the route is not in MANAGER's route map (`route-access.spec.ts` "MANAGER reaches only his self routes"); a direct URL sends him to /profile (`apps/e2e/tests/manager-role.spec.ts`); its data endpoints refuse him (`manager-deny.roles-sweep.unit.spec.ts` + the module `*.manager-deny.rbac.integration.spec.ts`)
+- [x] `refineRequisitePresence` — admin-cmp; role-branch — **ADMIN or MANAGER-in-scope** — PR 2: the route is not in MANAGER's route map (`route-access.spec.ts` "MANAGER reaches only his self routes"); a direct URL sends him to /profile (`apps/e2e/tests/manager-role.spec.ts`); its data endpoints refuse him (`manager-deny.roles-sweep.unit.spec.ts` + the module `*.manager-deny.rbac.integration.spec.ts`); grant: PR 3
 
 #### `packages/shared/src/types/roles.ts`
 
