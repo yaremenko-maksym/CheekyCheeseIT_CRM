@@ -307,7 +307,7 @@ export function stepPay(role = 'SENIOR', { alert = '', filled = false } = {}) {
     shareField('SENIOR', 40),
     secTitle('Реквізити для виплат'),
     note(
-      'Для ролі «Сеньйор» доступні лише виплати в USDT <span style="white-space:nowrap">ERC-20</span>.',
+      'Для ролі «Сеньйор» доступні лише виплати в USDT&nbsp;ERC-20.',
     ),
     ...walletFields(f.wallet),
   ].join('')
@@ -569,7 +569,7 @@ export function editBody({ self = false, loading, role = 'SENIOR', state = '', e
       salary('2 400', 'USD'),
       secTitle('Реквізити для виплат'),
       note(
-        'Для ролі «Адміністратор» доступні лише виплати в USDT <span style="white-space:nowrap">ERC-20</span>.',
+        'Для ролі «Адміністратор» доступні лише виплати в USDT&nbsp;ERC-20.',
       ),
       ...wallet,
     ]
@@ -613,7 +613,7 @@ export function editBody({ self = false, loading, role = 'SENIOR', state = '', e
       }),
       secTitle('Реквізити для виплат'),
       note(
-        'Для ролі «Сеньйор» доступні лише виплати в USDT <span style="white-space:nowrap">ERC-20</span>.',
+        'Для ролі «Сеньйор» доступні лише виплати в USDT&nbsp;ERC-20.',
       ),
       ...wallet,
       secTitle('Команда'),

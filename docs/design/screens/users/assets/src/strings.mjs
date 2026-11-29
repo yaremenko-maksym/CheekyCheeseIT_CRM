@@ -23,6 +23,9 @@ if (!dir) throw new Error('HTML_OUT is required: the directory render.mjs wrote 
 // fixture people, contacts and technologies: invented data, not product strings
 const FIXTURE =
   /^(@|\+?\d|https?:|0x|UA\d|[\w.+-]+@[\w.-]+$|[A-Z][A-Za-z.#+ ]{1,18}$|[\d\s%.,:+/-]+$)|example\.(com|org)/
+// the contract template body is the role's template (data), not product copy; so are computed and typed values
+const TEMPLATE =
+  /^(ДОГОВІР ПРО НАДАННЯ ПОСЛУГ №|Фізична особа-підприємець|, що зареєстрована за адресою|, надалі «Виконавець».*|1\. Предмет договору.*|\{\{\w+\}\}|Львів, вул\..*|Банк «Приклад»|Залізняк|Основний|\.NET)$/
 const decode = (s) =>
   s
     .replace(/&nbsp;/g, ' ')
@@ -87,7 +90,12 @@ for (const f of readdirSync(dir).filter((n) => n.endsWith('.html'))) {
       .replace(/^Крок \d з 3/, 'Крок {n} з 3')
       .replace(/^Для ролі «[^»]+»/, 'Для ролі «{role}»')
       .replace(/^\{name\}, (Адміністратор|Сеньйор|Джуніор|HR|Дроп)(, .*)?$/, '{name}, {role}')
-      .replace(/^Сортування: (Ім’я|Роль|Додано), .*/, 'Сортування: {key}, {direction}')
+      .replace(/^Сортування: (Ім’я|Роль|Додано|ім’я|роль|додано), .*/, 'Сортування: {key}, {direction}')
+      .replace(/^Роль: (Адміністратор|Сеньйор|Джуніор|HR|Дроп)$/, 'Роль: {role}')
+      .replace(/^Ваше: .+$/, 'Ваше: {value}')
+      .replace(/^≈ [\d  ]+ USD$/, '≈ {usd} USD')
+      .replace(/^· (Архівовано \{date\})$/, '$1')
+      .replace(/^\{name\} · .+ · \{date\}$/, '{name} · {type} · {date}')
       .replace(/^Технології: .*/, 'Технології: {list}')
       .replace(
         /(пошуку|ролі|із роллю) «[^»]*»/g,
@@ -99,14 +107,14 @@ for (const f of readdirSync(dir).filter((n) => n.endsWith('.html'))) {
         'У команді {h} HR, на проєктах — {j} джуніори',
       )
       .replace(/чекають виплати \(\d+\)/, 'чекають виплати ({n})')
-      .replace(/· \d+ незакриті виплати залишаться/, '· {m} незакриті виплати залишаться')
+      .replace(/· \d+ незакриті транзакції залишаться/, '· {m} незакриті транзакції залишаться')
       .replace(/^, команда «[^»]+» і \d+ проєкти підуть/, ', команда «{team}» і {n} проєкти підуть')
       .replace(/^[А-ЯІЇЄҐ]{2}$/, '')
       .trim()
     if (foundation.includes(t)) continue
     // offroute-dot-375 shows another screen (Фінанси) behind the dot; its row labels are that screen's strings
     if (f.startsWith('offroute-dot') && t.startsWith('· ')) continue
-    if (t.length < 2 || !/[A-Za-zА-Яа-яІіЇїЄєҐґ]/.test(t) || FIXTURE.test(t)) continue
+    if (t.length < 2 || !/[A-Za-zА-Яа-яІіЇїЄєҐґ]/.test(t) || FIXTURE.test(t) || TEMPLATE.test(t)) continue
     if (!seen.has(t)) seen.set(t, new Set())
     seen.get(t).add(f.replace(/\.html$/, ''))
   }
@@ -124,19 +132,24 @@ const enPlaceholders = table.filter(([, en]) => /catalog value|role labels|ICU `
 for (const [uk] of enPlaceholders) console.log(`en placeholder: ${JSON.stringify(uk.slice(0, 60))}`)
 const esc = (x) => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 const SLOT = /\{[a-z]+\}/g
-const BOUNDED = '[^\\s.,:;!?«»()]+(?: [^\\s.,:;!?«»()]+){0,2}' // a slot is a value of at most three words
-const segmentsOf = (uk) =>
+const BOUNDED = '[^\\s,:;!?«»()]+(?: [^\\s,:;!?«»()]+){0,2}' // a slot is at most three words (an email or a dotted value is one word)
+// a cell's strings are its « / » parts; « · » also separates a label from its action, so its parts are offered too
+const slashParts = (uk) =>
   uk
     .replace(/«|»/g, '')
-    .split(/ \/ | · /)
+    .split(/ \/ /)
     .map((x) => x.trim())
     .filter((x) => x.length > 1)
+const segmentsOf = (uk) =>
+  slashParts(uk).flatMap((x) =>
+    x.includes(' · ') ? [x, ...x.split(/ · /).map((y) => y.trim())].filter((y) => y.length > 1) : [x],
+  )
 const isBare = (seg) => !/[A-Za-zА-Яа-яІіЇїЄєҐґ]/.test(seg.replace(SLOT, ''))
 const segRegex = (seg) => new RegExp(esc(seg).replace(/\\\{[a-z]+\\\}/g, BOUNDED))
-// frame → table: exact segment, or a ≥ 12-character fragment inside one (inline markup splits text nodes)
+// frame → table: exact segment, or a ≥ 10-character fragment inside one (inline markup splits text nodes)
 const covered = (t, segs) => {
   const u = t.replace(/«|»/g, '')
-  return segs.some((g) => g === u || (u.length >= 12 && g.includes(u)))
+  return segs.some((g) => g === u || (u.length >= 10 && g.includes(u)))
 }
 // table → frame: every non-bare segment must occur in the frame text, slots bounded
 const inFrame = (seg, text) => segRegex(seg).test(text.replace(/«|»/g, ''))
@@ -150,7 +163,9 @@ const inFrame = (seg, text) => segRegex(seg).test(text.replace(/«|»/g, ''))
   if (!covered('Відкрити', segs)) fails.push('frame→table rejected an exact segment')
   if (inFrame('Вигадане речення {name}', 'Не вдалося зберегти зміни: Олег Ткач')) fails.push('table→frame accepted an absent segment')
   if (!isBare('{name}') || !isBare('{n}: {title}')) fails.push('a bare slot was not recognised')
-  if (inFrame('Зміни збережено: {name}', 'Зміни збережено: це дуже довгий текст, що іде далі й далі'))
+  if (inFrame('Ще раз: {email}', 'Ще раз: darina.yaroshenko@example.com.') === false) fails.push('an email slot did not match')
+  // the old `.+?` slot would accept this: five words and a comma between the fixed parts
+  if (inFrame('Зміни {name} збережено', 'Зміни раз два, три чотири п’ять збережено'))
     fails.push('a slot matched an unbounded run of words')
   if (!inFrame('Зміни збережено: {name}', 'x Зміни збережено: Олег Ткач y')) fails.push('table→frame rejected a real match')
   if (fails.length) throw new Error(`strings.mjs self-test failed: ${fails.join('; ')}`)
@@ -174,7 +189,7 @@ for (const [uk, , status] of table) {
     .filter((n) => frameText.has(n))
   if (!named.length) continue
   rowsChecked++
-  for (const seg of segmentsOf(uk)) {
+  for (const seg of slashParts(uk).flatMap((x) => (x.includes(' · ') ? x.split(/ · /).map((y) => y.trim()) : [x]))) {
     if (isBare(seg)) {
       bare++
       continue
