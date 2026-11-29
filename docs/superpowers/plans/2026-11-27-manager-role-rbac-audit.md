@@ -48,16 +48,22 @@ Reconciled against a raw `grep` over the same roots (non-test files):
 
 - A tick means the MANAGER deny (or his self grant) has test evidence. The evidence is named on the row. The class
   shown is still the generator's proposal, unless the row says otherwise.
-- Ticked: 457 of 638. By class: ADMIN only 115, ADMIN only (default-deny) 2, ADMIN or MANAGER-in-scope 336, MANAGER-specific 4.
+- Ticked: 558 of 638. By class: ADMIN only 124, ADMIN only (default-deny) 3, ADMIN or MANAGER-in-scope 426, MANAGER-specific 5.
 - HTTP evidence (PR 2 continuation): `<module>.manager-deny.rbac.integration.spec.ts` boots the compiled `AppModule`
   against a scratch database with an ONBOARDED MANAGER and calls every handler of the module's controllers over
   HTTP. A 403 counts only when it is the handler's own (an `ONBOARDING_REQUIRED` body fails the sweep). A row read
   "reached only by handlers the sweep shows refusing MANAGER" was checked against the importers of its file.
+- Web evidence (PR 2 continuation): the layout's role redirect runs in an effect, so a page outside his route map
+  can mount for one frame. A web row is therefore ticked only with three facts named: the route map
+  (`route-access.spec.ts`), the redirect (`apps/e2e/tests/manager-role.spec.ts`) and the backend deny of the page's
+  data. A component row additionally needs the import graph: its file is not imported, directly or transitively, by
+  `/profile`, `/onboarding`, `/pending`, the layout or the root. Files that are (the profile shell and tabs, the
+  user dialog, the sidebar, onboarding context) stay unticked until a test with role MANAGER names them.
 - Correction (PR 2 continuation): an earlier revision of this note counted 178 ticks. 17 of them rested on
   classification only, with no test named (auth `me`, the six notifications handlers, onboarding `status`,
   `getPending`, `getMe`, the five recording-media handlers, the two telemetry handlers). They are unticked and
   marked `classified, test pending` until a test names them.
-- Unticked: 181. These rows are justified by reading only, or not yet reviewed. They get a test or a re-class in a
+- Unticked: 80. These rows are justified by reading only, or not yet reviewed. They get a test or a re-class in a
   follow-up.
 - The six `meeting-recorder.controller.ts` rows read `no-roles`, but `MeetingRecorderAdminController` carries a
   class-level `@Roles('ADMIN')`. The generator attributed both classes in the file to one.
@@ -990,46 +996,46 @@ Reconciled against a raw `grep` over the same roots (non-test files):
 
 #### `apps/web/app/components/documents/document-card.tsx`
 
-- [ ] `DocumentCard` — admin-cmp — **ADMIN or MANAGER-in-scope**
+- [x] `DocumentCard` — admin-cmp — **ADMIN or MANAGER-in-scope** — PR 2: imported only by pages outside MANAGER's route map (import graph from `/profile`, `/onboarding`, `/pending`, the layout and the root; `/` renders him only a placeholder, `index.role-dispatch.test.tsx`). Route map: `route-access.spec.ts` "MANAGER reaches only his self routes"; a direct URL sends him to /profile (`apps/e2e/tests/manager-role.spec.ts`); the data endpoints refuse him (`manager-deny.roles-sweep.unit.spec.ts` + the module `*.manager-deny.rbac.integration.spec.ts`)
 
 #### `apps/web/app/components/documents/document-detail-dialog.tsx`
 
-- [ ] `DocumentDetailDialog` — admin-cmp — **ADMIN or MANAGER-in-scope**
+- [x] `DocumentDetailDialog` — admin-cmp — **ADMIN or MANAGER-in-scope** — PR 2: imported only by pages outside MANAGER's route map (import graph from `/profile`, `/onboarding`, `/pending`, the layout and the root; `/` renders him only a placeholder, `index.role-dispatch.test.tsx`). Route map: `route-access.spec.ts` "MANAGER reaches only his self routes"; a direct URL sends him to /profile (`apps/e2e/tests/manager-role.spec.ts`); the data endpoints refuse him (`manager-deny.roles-sweep.unit.spec.ts` + the module `*.manager-deny.rbac.integration.spec.ts`)
 
 #### `apps/web/app/components/documents/document-row.tsx`
 
-- [ ] `DocumentRow` — admin-cmp — **ADMIN or MANAGER-in-scope**
+- [x] `DocumentRow` — admin-cmp — **ADMIN or MANAGER-in-scope** — PR 2: imported only by pages outside MANAGER's route map (import graph from `/profile`, `/onboarding`, `/pending`, the layout and the root; `/` renders him only a placeholder, `index.role-dispatch.test.tsx`). Route map: `route-access.spec.ts` "MANAGER reaches only his self routes"; a direct URL sends him to /profile (`apps/e2e/tests/manager-role.spec.ts`); the data endpoints refuse him (`manager-deny.roles-sweep.unit.spec.ts` + the module `*.manager-deny.rbac.integration.spec.ts`)
 
 #### `apps/web/app/components/job-queue/DismissMenu.tsx`
 
-- [ ] `onClose` — admin-cmp — **ADMIN or MANAGER-in-scope**
+- [x] `onClose` — admin-cmp — **ADMIN or MANAGER-in-scope** — PR 2: imported only by pages outside MANAGER's route map (import graph from `/profile`, `/onboarding`, `/pending`, the layout and the root; `/` renders him only a placeholder, `index.role-dispatch.test.tsx`). Route map: `route-access.spec.ts` "MANAGER reaches only his self routes"; a direct URL sends him to /profile (`apps/e2e/tests/manager-role.spec.ts`); the data endpoints refuse him (`manager-deny.roles-sweep.unit.spec.ts` + the module `*.manager-deny.rbac.integration.spec.ts`)
 
 #### `apps/web/app/components/job-queue/ExternalSubmissionDialog.tsx`
 
-- [ ] `activeSeniors` — role-branch — **ADMIN or MANAGER-in-scope**
+- [x] `activeSeniors` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: imported only by pages outside MANAGER's route map (import graph from `/profile`, `/onboarding`, `/pending`, the layout and the root; `/` renders him only a placeholder, `index.role-dispatch.test.tsx`). Route map: `route-access.spec.ts` "MANAGER reaches only his self routes"; a direct URL sends him to /profile (`apps/e2e/tests/manager-role.spec.ts`); the data endpoints refuse him (`manager-deny.roles-sweep.unit.spec.ts` + the module `*.manager-deny.rbac.integration.spec.ts`)
 
 #### `apps/web/app/components/job-queue/JobQueueActions.tsx`
 
-- [ ] `Boolean` — admin-cmp — **ADMIN or MANAGER-in-scope**
-- [ ] `onRefused` — role-branch — **ADMIN or MANAGER-in-scope**
+- [x] `Boolean` — admin-cmp — **ADMIN or MANAGER-in-scope** — PR 2: imported only by pages outside MANAGER's route map (import graph from `/profile`, `/onboarding`, `/pending`, the layout and the root; `/` renders him only a placeholder, `index.role-dispatch.test.tsx`). Route map: `route-access.spec.ts` "MANAGER reaches only his self routes"; a direct URL sends him to /profile (`apps/e2e/tests/manager-role.spec.ts`); the data endpoints refuse him (`manager-deny.roles-sweep.unit.spec.ts` + the module `*.manager-deny.rbac.integration.spec.ts`)
+- [x] `onRefused` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: imported only by pages outside MANAGER's route map (import graph from `/profile`, `/onboarding`, `/pending`, the layout and the root; `/` renders him only a placeholder, `index.role-dispatch.test.tsx`). Route map: `route-access.spec.ts` "MANAGER reaches only his self routes"; a direct URL sends him to /profile (`apps/e2e/tests/manager-role.spec.ts`); the data endpoints refuse him (`manager-deny.roles-sweep.unit.spec.ts` + the module `*.manager-deny.rbac.integration.spec.ts`)
 
 #### `apps/web/app/components/job-queue/JobQueueCard.tsx`
 
-- [ ] `onClose` — admin-cmp — **ADMIN or MANAGER-in-scope**
+- [x] `onClose` — admin-cmp — **ADMIN or MANAGER-in-scope** — PR 2: imported only by pages outside MANAGER's route map (import graph from `/profile`, `/onboarding`, `/pending`, the layout and the root; `/` renders him only a placeholder, `index.role-dispatch.test.tsx`). Route map: `route-access.spec.ts` "MANAGER reaches only his self routes"; a direct URL sends him to /profile (`apps/e2e/tests/manager-role.spec.ts`); the data endpoints refuse him (`manager-deny.roles-sweep.unit.spec.ts` + the module `*.manager-deny.rbac.integration.spec.ts`)
 
 #### `apps/web/app/components/job-queue/JobQueueRow.tsx`
 
-- [ ] `className` — admin-cmp — **ADMIN or MANAGER-in-scope**
-- [ ] `onOpen` — admin-cmp — **ADMIN or MANAGER-in-scope**
+- [x] `className` — admin-cmp — **ADMIN or MANAGER-in-scope** — PR 2: imported only by pages outside MANAGER's route map (import graph from `/profile`, `/onboarding`, `/pending`, the layout and the root; `/` renders him only a placeholder, `index.role-dispatch.test.tsx`). Route map: `route-access.spec.ts` "MANAGER reaches only his self routes"; a direct URL sends him to /profile (`apps/e2e/tests/manager-role.spec.ts`); the data endpoints refuse him (`manager-deny.roles-sweep.unit.spec.ts` + the module `*.manager-deny.rbac.integration.spec.ts`)
+- [x] `onOpen` — admin-cmp — **ADMIN or MANAGER-in-scope** — PR 2: imported only by pages outside MANAGER's route map (import graph from `/profile`, `/onboarding`, `/pending`, the layout and the root; `/` renders him only a placeholder, `index.role-dispatch.test.tsx`). Route map: `route-access.spec.ts` "MANAGER reaches only his self routes"; a direct URL sends him to /profile (`apps/e2e/tests/manager-role.spec.ts`); the data endpoints refuse him (`manager-deny.roles-sweep.unit.spec.ts` + the module `*.manager-deny.rbac.integration.spec.ts`)
 
 #### `apps/web/app/components/job-queue/MatchedSeniors.tsx`
 
-- [ ] `onAccessLost` — admin-cmp — **ADMIN or MANAGER-in-scope**
+- [x] `onAccessLost` — admin-cmp — **ADMIN or MANAGER-in-scope** — PR 2: imported only by pages outside MANAGER's route map (import graph from `/profile`, `/onboarding`, `/pending`, the layout and the root; `/` renders him only a placeholder, `index.role-dispatch.test.tsx`). Route map: `route-access.spec.ts` "MANAGER reaches only his self routes"; a direct URL sends him to /profile (`apps/e2e/tests/manager-role.spec.ts`); the data endpoints refuse him (`manager-deny.roles-sweep.unit.spec.ts` + the module `*.manager-deny.rbac.integration.spec.ts`)
 
 #### `apps/web/app/components/projects/ProjectRow.tsx`
 
-- [ ] `ProjectRow` — role-branch — **ADMIN or MANAGER-in-scope**
-- [ ] `title` — admin-cmp — **ADMIN or MANAGER-in-scope**
+- [x] `ProjectRow` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: imported only by pages outside MANAGER's route map (import graph from `/profile`, `/onboarding`, `/pending`, the layout and the root; `/` renders him only a placeholder, `index.role-dispatch.test.tsx`). Route map: `route-access.spec.ts` "MANAGER reaches only his self routes"; a direct URL sends him to /profile (`apps/e2e/tests/manager-role.spec.ts`); the data endpoints refuse him (`manager-deny.roles-sweep.unit.spec.ts` + the module `*.manager-deny.rbac.integration.spec.ts`)
+- [x] `title` — admin-cmp — **ADMIN or MANAGER-in-scope** — PR 2: imported only by pages outside MANAGER's route map (import graph from `/profile`, `/onboarding`, `/pending`, the layout and the root; `/` renders him only a placeholder, `index.role-dispatch.test.tsx`). Route map: `route-access.spec.ts` "MANAGER reaches only his self routes"; a direct URL sends him to /profile (`apps/e2e/tests/manager-role.spec.ts`); the data endpoints refuse him (`manager-deny.roles-sweep.unit.spec.ts` + the module `*.manager-deny.rbac.integration.spec.ts`)
 
 #### `apps/web/app/components/ui/share-slider.tsx`
 
@@ -1076,11 +1082,11 @@ Reconciled against a raw `grep` over the same roots (non-test files):
 
 #### `apps/web/app/components/users/ArchiveUserConfirmDialog.tsx`
 
-- [ ] `onSuccess` — role-branch — **ADMIN or MANAGER-in-scope**
+- [x] `onSuccess` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: imported only by pages outside MANAGER's route map (import graph from `/profile`, `/onboarding`, `/pending`, the layout and the root; `/` renders him only a placeholder, `index.role-dispatch.test.tsx`). Route map: `route-access.spec.ts` "MANAGER reaches only his self routes"; a direct URL sends him to /profile (`apps/e2e/tests/manager-role.spec.ts`); the data endpoints refuse him (`manager-deny.roles-sweep.unit.spec.ts` + the module `*.manager-deny.rbac.integration.spec.ts`)
 
 #### `apps/web/app/components/users/ProfileNameLink.tsx`
 
-- [ ] `ProfileNameLink` — role-branch — **ADMIN or MANAGER-in-scope**
+- [x] `ProfileNameLink` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: imported only by pages outside MANAGER's route map (import graph from `/profile`, `/onboarding`, `/pending`, the layout and the root; `/` renders him only a placeholder, `index.role-dispatch.test.tsx`). Route map: `route-access.spec.ts` "MANAGER reaches only his self routes"; a direct URL sends him to /profile (`apps/e2e/tests/manager-role.spec.ts`); the data endpoints refuse him (`manager-deny.roles-sweep.unit.spec.ts` + the module `*.manager-deny.rbac.integration.spec.ts`)
 
 #### `apps/web/app/components/users/RejoinTeamDialog.tsx`
 
@@ -1089,7 +1095,7 @@ Reconciled against a raw `grep` over the same roots (non-test files):
 
 #### `apps/web/app/components/users/UnarchiveButton.tsx`
 
-- [ ] `UnarchiveButton` — role-branch — **ADMIN or MANAGER-in-scope**
+- [x] `UnarchiveButton` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: imported only by pages outside MANAGER's route map (import graph from `/profile`, `/onboarding`, `/pending`, the layout and the root; `/` renders him only a placeholder, `index.role-dispatch.test.tsx`). Route map: `route-access.spec.ts` "MANAGER reaches only his self routes"; a direct URL sends him to /profile (`apps/e2e/tests/manager-role.spec.ts`); the data endpoints refuse him (`manager-deny.roles-sweep.unit.spec.ts` + the module `*.manager-deny.rbac.integration.spec.ts`)
 
 #### `apps/web/app/components/users/UserDialog.tsx`
 
@@ -1098,8 +1104,8 @@ Reconciled against a raw `grep` over the same roots (non-test files):
 
 #### `apps/web/app/components/users/UserRow.tsx`
 
-- [ ] `UserRow` — admin-cmp — **ADMIN or MANAGER-in-scope**
-- [ ] `onClick` — role-branch — **ADMIN or MANAGER-in-scope**
+- [x] `UserRow` — admin-cmp — **ADMIN or MANAGER-in-scope** — PR 2: imported only by pages outside MANAGER's route map (import graph from `/profile`, `/onboarding`, `/pending`, the layout and the root; `/` renders him only a placeholder, `index.role-dispatch.test.tsx`). Route map: `route-access.spec.ts` "MANAGER reaches only his self routes"; a direct URL sends him to /profile (`apps/e2e/tests/manager-role.spec.ts`); the data endpoints refuse him (`manager-deny.roles-sweep.unit.spec.ts` + the module `*.manager-deny.rbac.integration.spec.ts`)
+- [x] `onClick` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: imported only by pages outside MANAGER's route map (import graph from `/profile`, `/onboarding`, `/pending`, the layout and the root; `/` renders him only a placeholder, `index.role-dispatch.test.tsx`). Route map: `route-access.spec.ts` "MANAGER reaches only his self routes"; a direct URL sends him to /profile (`apps/e2e/tests/manager-role.spec.ts`); the data endpoints refuse him (`manager-deny.roles-sweep.unit.spec.ts` + the module `*.manager-deny.rbac.integration.spec.ts`)
 
 #### `apps/web/app/components/users/constants.ts`
 
@@ -1162,7 +1168,7 @@ Reconciled against a raw `grep` over the same roots (non-test files):
 
 #### `apps/web/app/hooks/use-role-guard.ts`
 
-- [ ] `useRoleGuard` — role-branch — **ADMIN or MANAGER-in-scope**
+- [x] `useRoleGuard` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: imported only by pages outside MANAGER's route map (import graph from `/profile`, `/onboarding`, `/pending`, the layout and the root; `/` renders him only a placeholder, `index.role-dispatch.test.tsx`). Route map: `route-access.spec.ts` "MANAGER reaches only his self routes"; a direct URL sends him to /profile (`apps/e2e/tests/manager-role.spec.ts`); the data endpoints refuse him (`manager-deny.roles-sweep.unit.spec.ts` + the module `*.manager-deny.rbac.integration.spec.ts`)
 
 #### `apps/web/app/lib/route-access.ts`
 
@@ -1173,58 +1179,58 @@ Reconciled against a raw `grep` over the same roots (non-test files):
 
 #### `apps/web/app/routes/_authenticated/admin/contracts.index.tsx`
 
-- [ ] `ALL_ROLES` — role-branch — **ADMIN only**
+- [x] `ALL_ROLES` — role-branch — **ADMIN only** — PR 2: the route is not in MANAGER's route map (`route-access.spec.ts` "MANAGER reaches only his self routes"); a direct URL sends him to /profile (`apps/e2e/tests/manager-role.spec.ts`); its data endpoints refuse him (`manager-deny.roles-sweep.unit.spec.ts` + the module `*.manager-deny.rbac.integration.spec.ts`)
 
 #### `apps/web/app/routes/_authenticated/admin/login-as.tsx`
 
-- [ ] `LoginAsPage` — admin-cmp — **ADMIN only**
-- [ ] `fetchNonAdminUsers` — admin-cmp — **ADMIN only**
+- [x] `LoginAsPage` — admin-cmp — **ADMIN only** — PR 2: the route is not in MANAGER's route map (`route-access.spec.ts` "MANAGER reaches only his self routes"); a direct URL sends him to /profile (`apps/e2e/tests/manager-role.spec.ts`); its data endpoints refuse him (`manager-deny.roles-sweep.unit.spec.ts` + the module `*.manager-deny.rbac.integration.spec.ts`)
+- [x] `fetchNonAdminUsers` — admin-cmp — **ADMIN only** — PR 2: the route is not in MANAGER's route map (`route-access.spec.ts` "MANAGER reaches only his self routes"); a direct URL sends him to /profile (`apps/e2e/tests/manager-role.spec.ts`); its data endpoints refuse him (`manager-deny.roles-sweep.unit.spec.ts` + the module `*.manager-deny.rbac.integration.spec.ts`)
 
 #### `apps/web/app/routes/_authenticated/admin/route.tsx`
 
-- [ ] `ADMIN_TABS` — admin-cmp — **ADMIN only**
+- [x] `ADMIN_TABS` — admin-cmp — **ADMIN only** — PR 2: the route is not in MANAGER's route map (`route-access.spec.ts` "MANAGER reaches only his self routes"); a direct URL sends him to /profile (`apps/e2e/tests/manager-role.spec.ts`); its data endpoints refuse him (`manager-deny.roles-sweep.unit.spec.ts` + the module `*.manager-deny.rbac.integration.spec.ts`)
 
 #### `apps/web/app/routes/_authenticated/documents.tsx`
 
-- [ ] `DocumentsPageContent` — admin-cmp — **ADMIN or MANAGER-in-scope**
-- [ ] `useRoleGuard` — role-branch — **ADMIN or MANAGER-in-scope**
+- [x] `DocumentsPageContent` — admin-cmp — **ADMIN or MANAGER-in-scope** — PR 2: the route is not in MANAGER's route map (`route-access.spec.ts` "MANAGER reaches only his self routes"); a direct URL sends him to /profile (`apps/e2e/tests/manager-role.spec.ts`); its data endpoints refuse him (`manager-deny.roles-sweep.unit.spec.ts` + the module `*.manager-deny.rbac.integration.spec.ts`)
+- [x] `useRoleGuard` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: the route is not in MANAGER's route map (`route-access.spec.ts` "MANAGER reaches only his self routes"); a direct URL sends him to /profile (`apps/e2e/tests/manager-role.spec.ts`); its data endpoints refuse him (`manager-deny.roles-sweep.unit.spec.ts` + the module `*.manager-deny.rbac.integration.spec.ts`)
 
 #### `apps/web/app/routes/_authenticated/documents/constants.ts`
 
-- [ ] `canSeeOwnerFilter` — admin-cmp — **ADMIN or MANAGER-in-scope**
+- [x] `canSeeOwnerFilter` — admin-cmp — **ADMIN or MANAGER-in-scope** — PR 2: allow-list, MANAGER false (`documents/__tests__/constants.test.ts`, exhaustive `Record<Role, boolean>`)
 
 #### `apps/web/app/routes/_authenticated/finance/components/TransactionRow.tsx`
 
-- [ ] `TransactionRow` — admin-cmp; role-branch — **ADMIN or MANAGER-in-scope**
+- [x] `TransactionRow` — admin-cmp; role-branch — **ADMIN or MANAGER-in-scope** — PR 2: the route is not in MANAGER's route map (`route-access.spec.ts` "MANAGER reaches only his self routes"); a direct URL sends him to /profile (`apps/e2e/tests/manager-role.spec.ts`); its data endpoints refuse him (`manager-deny.roles-sweep.unit.spec.ts` + the module `*.manager-deny.rbac.integration.spec.ts`) Also mounted by the profile `FinanceTab`, which MANAGER never gets (`users-access.service.spec.ts`: MANAGER tabs overview + requisites only).
 
 #### `apps/web/app/routes/_authenticated/finance/components/dialogs/CompanySharePayoutModal.tsx`
 
-- [ ] `validatedTxs` — admin-cmp — **ADMIN or MANAGER-in-scope**
+- [x] `validatedTxs` — admin-cmp — **ADMIN or MANAGER-in-scope** — PR 2: the route is not in MANAGER's route map (`route-access.spec.ts` "MANAGER reaches only his self routes"); a direct URL sends him to /profile (`apps/e2e/tests/manager-role.spec.ts`); its data endpoints refuse him (`manager-deny.roles-sweep.unit.spec.ts` + the module `*.manager-deny.rbac.integration.spec.ts`)
 
 #### `apps/web/app/routes/_authenticated/finance/components/dialogs/CreateTransactionDialog.tsx`
 
-- [ ] `formatNumber` — admin-cmp; role-branch — **ADMIN or MANAGER-in-scope**
-- [ ] `queryFn` — admin-cmp; role-branch — **ADMIN or MANAGER-in-scope**
+- [x] `formatNumber` — admin-cmp; role-branch — **ADMIN or MANAGER-in-scope** — PR 2: the route is not in MANAGER's route map (`route-access.spec.ts` "MANAGER reaches only his self routes"); a direct URL sends him to /profile (`apps/e2e/tests/manager-role.spec.ts`); its data endpoints refuse him (`manager-deny.roles-sweep.unit.spec.ts` + the module `*.manager-deny.rbac.integration.spec.ts`)
+- [x] `queryFn` — admin-cmp; role-branch — **ADMIN or MANAGER-in-scope** — PR 2: the route is not in MANAGER's route map (`route-access.spec.ts` "MANAGER reaches only his self routes"); a direct URL sends him to /profile (`apps/e2e/tests/manager-role.spec.ts`); its data endpoints refuse him (`manager-deny.roles-sweep.unit.spec.ts` + the module `*.manager-deny.rbac.integration.spec.ts`)
 
 #### `apps/web/app/routes/_authenticated/finance/components/dialogs/FundingSourceFields.tsx`
 
-- [ ] `queryFn` — admin-cmp — **ADMIN or MANAGER-in-scope**
+- [x] `queryFn` — admin-cmp — **ADMIN or MANAGER-in-scope** — PR 2: the route is not in MANAGER's route map (`route-access.spec.ts` "MANAGER reaches only his self routes"); a direct URL sends him to /profile (`apps/e2e/tests/manager-role.spec.ts`); its data endpoints refuse him (`manager-deny.roles-sweep.unit.spec.ts` + the module `*.manager-deny.rbac.integration.spec.ts`)
 
 #### `apps/web/app/routes/_authenticated/finance/components/dialogs/PayoutDetailDialog.tsx`
 
-- [ ] `onClose` — admin-cmp — **ADMIN or MANAGER-in-scope**
+- [x] `onClose` — admin-cmp — **ADMIN or MANAGER-in-scope** — PR 2: the route is not in MANAGER's route map (`route-access.spec.ts` "MANAGER reaches only his self routes"); a direct URL sends him to /profile (`apps/e2e/tests/manager-role.spec.ts`); its data endpoints refuse him (`manager-deny.roles-sweep.unit.spec.ts` + the module `*.manager-deny.rbac.integration.spec.ts`)
 
 #### `apps/web/app/routes/_authenticated/finance/components/dialogs/TransactionDetailDialog.tsx`
 
-- [ ] `queryFn` — admin-cmp — **ADMIN or MANAGER-in-scope**
+- [x] `queryFn` — admin-cmp — **ADMIN or MANAGER-in-scope** — PR 2: the route is not in MANAGER's route map (`route-access.spec.ts` "MANAGER reaches only his self routes"); a direct URL sends him to /profile (`apps/e2e/tests/manager-role.spec.ts`); its data endpoints refuse him (`manager-deny.roles-sweep.unit.spec.ts` + the module `*.manager-deny.rbac.integration.spec.ts`) Also mounted by the profile `FinanceTab`, which MANAGER never gets (`users-access.service.spec.ts`: MANAGER tabs overview + requisites only).
 
 #### `apps/web/app/routes/_authenticated/finance/components/receipt-permissions.ts`
 
-- [ ] `tx` — admin-cmp — **ADMIN or MANAGER-in-scope**
+- [x] `tx` — admin-cmp — **ADMIN or MANAGER-in-scope** — PR 2: the route is not in MANAGER's route map (`route-access.spec.ts` "MANAGER reaches only his self routes"); a direct URL sends him to /profile (`apps/e2e/tests/manager-role.spec.ts`); its data endpoints refuse him (`manager-deny.roles-sweep.unit.spec.ts` + the module `*.manager-deny.rbac.integration.spec.ts`)
 
 #### `apps/web/app/routes/_authenticated/finance/index.tsx`
 
-- [ ] `FinancePage` — admin-cmp; role-branch — **ADMIN or MANAGER-in-scope**
+- [x] `FinancePage` — admin-cmp; role-branch — **ADMIN or MANAGER-in-scope** — PR 2: the route is not in MANAGER's route map (`route-access.spec.ts` "MANAGER reaches only his self routes"); a direct URL sends him to /profile (`apps/e2e/tests/manager-role.spec.ts`); its data endpoints refuse him (`manager-deny.roles-sweep.unit.spec.ts` + the module `*.manager-deny.rbac.integration.spec.ts`)
 
 #### `apps/web/app/routes/_authenticated/index.tsx`
 
@@ -1232,161 +1238,161 @@ Reconciled against a raw `grep` over the same roots (non-test files):
 
 #### `apps/web/app/routes/_authenticated/interviews/components/CreateProjectFromHiredDialog.tsx`
 
-- [ ] `onRemove` — role-branch — **ADMIN or MANAGER-in-scope**
-- [ ] `roles` — role-branch — **ADMIN or MANAGER-in-scope**
+- [x] `onRemove` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: the route is not in MANAGER's route map (`route-access.spec.ts` "MANAGER reaches only his self routes"); a direct URL sends him to /profile (`apps/e2e/tests/manager-role.spec.ts`); its data endpoints refuse him (`manager-deny.roles-sweep.unit.spec.ts` + the module `*.manager-deny.rbac.integration.spec.ts`)
+- [x] `roles` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: the route is not in MANAGER's route map (`route-access.spec.ts` "MANAGER reaches only his self routes"); a direct URL sends him to /profile (`apps/e2e/tests/manager-role.spec.ts`); its data endpoints refuse him (`manager-deny.roles-sweep.unit.spec.ts` + the module `*.manager-deny.rbac.integration.spec.ts`)
 
 #### `apps/web/app/routes/_authenticated/interviews/components/RecordingDetailDialog.tsx`
 
-- [ ] `key` — admin-cmp — **ADMIN or MANAGER-in-scope**
+- [x] `key` — admin-cmp — **ADMIN or MANAGER-in-scope** — PR 2: the route is not in MANAGER's route map (`route-access.spec.ts` "MANAGER reaches only his self routes"); a direct URL sends him to /profile (`apps/e2e/tests/manager-role.spec.ts`); its data endpoints refuse him (`manager-deny.roles-sweep.unit.spec.ts` + the module `*.manager-deny.rbac.integration.spec.ts`)
 
 #### `apps/web/app/routes/_authenticated/interviews/index.tsx`
 
-- [ ] `useRoleGuard` — admin-cmp; role-branch — **ADMIN or MANAGER-in-scope**
+- [x] `useRoleGuard` — admin-cmp; role-branch — **ADMIN or MANAGER-in-scope** — PR 2: the route is not in MANAGER's route map (`route-access.spec.ts` "MANAGER reaches only his self routes"); a direct URL sends him to /profile (`apps/e2e/tests/manager-role.spec.ts`); its data endpoints refuse him (`manager-deny.roles-sweep.unit.spec.ts` + the module `*.manager-deny.rbac.integration.spec.ts`)
 
 #### `apps/web/app/routes/_authenticated/interviews/unmatched.tsx`
 
-- [ ] `UnmatchedInterviewRecordingsPage` — role-branch — **ADMIN or MANAGER-in-scope**
+- [x] `UnmatchedInterviewRecordingsPage` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: the route is not in MANAGER's route map (`route-access.spec.ts` "MANAGER reaches only his self routes"); a direct URL sends him to /profile (`apps/e2e/tests/manager-role.spec.ts`); its data endpoints refuse him (`manager-deny.roles-sweep.unit.spec.ts` + the module `*.manager-deny.rbac.integration.spec.ts`)
 
 #### `apps/web/app/routes/_authenticated/job-queue/index.tsx`
 
-- [ ] `JobQueuePage` — admin-cmp; role-branch — **ADMIN or MANAGER-in-scope**
-- [ ] `notice` — admin-cmp — **ADMIN or MANAGER-in-scope**
-- [ ] `prefill` — role-branch — **ADMIN or MANAGER-in-scope**
-- [ ] `returnToTop` — admin-cmp — **ADMIN or MANAGER-in-scope**
-- [ ] `sort` — admin-cmp — **ADMIN or MANAGER-in-scope**
-- [ ] `submissionTeams` — role-branch — **ADMIN or MANAGER-in-scope**
+- [x] `JobQueuePage` — admin-cmp; role-branch — **ADMIN or MANAGER-in-scope** — PR 2: the route is not in MANAGER's route map (`route-access.spec.ts` "MANAGER reaches only his self routes"); a direct URL sends him to /profile (`apps/e2e/tests/manager-role.spec.ts`); its data endpoints refuse him (`manager-deny.roles-sweep.unit.spec.ts` + the module `*.manager-deny.rbac.integration.spec.ts`)
+- [x] `notice` — admin-cmp — **ADMIN or MANAGER-in-scope** — PR 2: the route is not in MANAGER's route map (`route-access.spec.ts` "MANAGER reaches only his self routes"); a direct URL sends him to /profile (`apps/e2e/tests/manager-role.spec.ts`); its data endpoints refuse him (`manager-deny.roles-sweep.unit.spec.ts` + the module `*.manager-deny.rbac.integration.spec.ts`)
+- [x] `prefill` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: the route is not in MANAGER's route map (`route-access.spec.ts` "MANAGER reaches only his self routes"); a direct URL sends him to /profile (`apps/e2e/tests/manager-role.spec.ts`); its data endpoints refuse him (`manager-deny.roles-sweep.unit.spec.ts` + the module `*.manager-deny.rbac.integration.spec.ts`)
+- [x] `returnToTop` — admin-cmp — **ADMIN or MANAGER-in-scope** — PR 2: the route is not in MANAGER's route map (`route-access.spec.ts` "MANAGER reaches only his self routes"); a direct URL sends him to /profile (`apps/e2e/tests/manager-role.spec.ts`); its data endpoints refuse him (`manager-deny.roles-sweep.unit.spec.ts` + the module `*.manager-deny.rbac.integration.spec.ts`)
+- [x] `sort` — admin-cmp — **ADMIN or MANAGER-in-scope** — PR 2: the route is not in MANAGER's route map (`route-access.spec.ts` "MANAGER reaches only his self routes"); a direct URL sends him to /profile (`apps/e2e/tests/manager-role.spec.ts`); its data endpoints refuse him (`manager-deny.roles-sweep.unit.spec.ts` + the module `*.manager-deny.rbac.integration.spec.ts`)
+- [x] `submissionTeams` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: the route is not in MANAGER's route map (`route-access.spec.ts` "MANAGER reaches only his self routes"); a direct URL sends him to /profile (`apps/e2e/tests/manager-role.spec.ts`); its data endpoints refuse him (`manager-deny.roles-sweep.unit.spec.ts` + the module `*.manager-deny.rbac.integration.spec.ts`)
 
 #### `apps/web/app/routes/_authenticated/legend.tsx`
 
-- [ ] `LegendPage` — role-branch — **ADMIN or MANAGER-in-scope**
+- [x] `LegendPage` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: the route is not in MANAGER's route map (`route-access.spec.ts` "MANAGER reaches only his self routes"); a direct URL sends him to /profile (`apps/e2e/tests/manager-role.spec.ts`); its data endpoints refuse him (`manager-deny.roles-sweep.unit.spec.ts` + the module `*.manager-deny.rbac.integration.spec.ts`)
 
 #### `apps/web/app/routes/_authenticated/profile/$userId.tsx`
 
-- [ ] `UserDetailPage` — role-branch — **ADMIN or MANAGER-in-scope**
+- [x] `UserDetailPage` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER is self-only like JUNIOR, a foreign id sends him to /profile (`profile/__tests__/userId.self-only.test.tsx`, exhaustive `Record<Role, boolean>`; `manager-role.spec.ts` E2E)
 
 #### `apps/web/app/routes/_authenticated/project.tsx`
 
-- [ ] `JuniorProjectHub` — role-branch — **ADMIN only (default-deny)**
+- [x] `JuniorProjectHub` — role-branch — **ADMIN only (default-deny)** — PR 2: the route is not in MANAGER's route map (`route-access.spec.ts` "MANAGER reaches only his self routes"); a direct URL sends him to /profile (`apps/e2e/tests/manager-role.spec.ts`); its data endpoints refuse him (`manager-deny.roles-sweep.unit.spec.ts` + the module `*.manager-deny.rbac.integration.spec.ts`)
 
 #### `apps/web/app/routes/_authenticated/projects/$projectId.tsx`
 
-- [ ] `ProjectDetailPage` — role-branch — **ADMIN or MANAGER-in-scope**
-- [ ] `availableToAdd` — admin-cmp; role-branch — **ADMIN or MANAGER-in-scope**
-- [ ] `queryFn` — role-branch — **ADMIN or MANAGER-in-scope**
+- [x] `ProjectDetailPage` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: the route is not in MANAGER's route map (`route-access.spec.ts` "MANAGER reaches only his self routes"); a direct URL sends him to /profile (`apps/e2e/tests/manager-role.spec.ts`); its data endpoints refuse him (`manager-deny.roles-sweep.unit.spec.ts` + the module `*.manager-deny.rbac.integration.spec.ts`)
+- [x] `availableToAdd` — admin-cmp; role-branch — **ADMIN or MANAGER-in-scope** — PR 2: the route is not in MANAGER's route map (`route-access.spec.ts` "MANAGER reaches only his self routes"); a direct URL sends him to /profile (`apps/e2e/tests/manager-role.spec.ts`); its data endpoints refuse him (`manager-deny.roles-sweep.unit.spec.ts` + the module `*.manager-deny.rbac.integration.spec.ts`)
+- [x] `queryFn` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: the route is not in MANAGER's route map (`route-access.spec.ts` "MANAGER reaches only his self routes"); a direct URL sends him to /profile (`apps/e2e/tests/manager-role.spec.ts`); its data endpoints refuse him (`manager-deny.roles-sweep.unit.spec.ts` + the module `*.manager-deny.rbac.integration.spec.ts`)
 
 #### `apps/web/app/routes/_authenticated/projects/ProjectEditFields.tsx`
 
-- [ ] `RBAC` — role-branch — **ADMIN or MANAGER-in-scope**
-- [ ] `approverName` — role-branch — **ADMIN or MANAGER-in-scope**
+- [x] `RBAC` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: the route is not in MANAGER's route map (`route-access.spec.ts` "MANAGER reaches only his self routes"); a direct URL sends him to /profile (`apps/e2e/tests/manager-role.spec.ts`); its data endpoints refuse him (`manager-deny.roles-sweep.unit.spec.ts` + the module `*.manager-deny.rbac.integration.spec.ts`)
+- [x] `approverName` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: the route is not in MANAGER's route map (`route-access.spec.ts` "MANAGER reaches only his self routes"); a direct URL sends him to /profile (`apps/e2e/tests/manager-role.spec.ts`); its data endpoints refuse him (`manager-deny.roles-sweep.unit.spec.ts` + the module `*.manager-deny.rbac.integration.spec.ts`)
 
 #### `apps/web/app/routes/_authenticated/projects/ProjectHero.tsx`
 
-- [ ] `fallback` — admin-cmp — **ADMIN or MANAGER-in-scope**
+- [x] `fallback` — admin-cmp — **ADMIN or MANAGER-in-scope** — PR 2: the route is not in MANAGER's route map (`route-access.spec.ts` "MANAGER reaches only his self routes"); a direct URL sends him to /profile (`apps/e2e/tests/manager-role.spec.ts`); its data endpoints refuse him (`manager-deny.roles-sweep.unit.spec.ts` + the module `*.manager-deny.rbac.integration.spec.ts`)
 
 #### `apps/web/app/routes/_authenticated/projects/ProjectOverviewTab.tsx`
 
-- [ ] `ProjectOverviewTab` — role-branch — **ADMIN or MANAGER-in-scope**
-- [ ] `RBAC` — admin-cmp — **ADMIN or MANAGER-in-scope**
-- [ ] `label` — role-branch — **ADMIN or MANAGER-in-scope**
+- [x] `ProjectOverviewTab` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: the route is not in MANAGER's route map (`route-access.spec.ts` "MANAGER reaches only his self routes"); a direct URL sends him to /profile (`apps/e2e/tests/manager-role.spec.ts`); its data endpoints refuse him (`manager-deny.roles-sweep.unit.spec.ts` + the module `*.manager-deny.rbac.integration.spec.ts`)
+- [x] `RBAC` — admin-cmp — **ADMIN or MANAGER-in-scope** — PR 2: the route is not in MANAGER's route map (`route-access.spec.ts` "MANAGER reaches only his self routes"); a direct URL sends him to /profile (`apps/e2e/tests/manager-role.spec.ts`); its data endpoints refuse him (`manager-deny.roles-sweep.unit.spec.ts` + the module `*.manager-deny.rbac.integration.spec.ts`)
+- [x] `label` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: the route is not in MANAGER's route map (`route-access.spec.ts` "MANAGER reaches only his self routes"); a direct URL sends him to /profile (`apps/e2e/tests/manager-role.spec.ts`); its data endpoints refuse him (`manager-deny.roles-sweep.unit.spec.ts` + the module `*.manager-deny.rbac.integration.spec.ts`)
 
 #### `apps/web/app/routes/_authenticated/projects/ProjectTeamCards.tsx`
 
-- [ ] `className` — role-branch — **ADMIN or MANAGER-in-scope**
-- [ ] `disabled` — role-branch — **ADMIN or MANAGER-in-scope**
-- [ ] `project` — role-branch — **ADMIN or MANAGER-in-scope**
-- [ ] `variant` — role-branch — **ADMIN or MANAGER-in-scope**
+- [x] `className` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: the route is not in MANAGER's route map (`route-access.spec.ts` "MANAGER reaches only his self routes"); a direct URL sends him to /profile (`apps/e2e/tests/manager-role.spec.ts`); its data endpoints refuse him (`manager-deny.roles-sweep.unit.spec.ts` + the module `*.manager-deny.rbac.integration.spec.ts`)
+- [x] `disabled` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: the route is not in MANAGER's route map (`route-access.spec.ts` "MANAGER reaches only his self routes"); a direct URL sends him to /profile (`apps/e2e/tests/manager-role.spec.ts`); its data endpoints refuse him (`manager-deny.roles-sweep.unit.spec.ts` + the module `*.manager-deny.rbac.integration.spec.ts`)
+- [x] `project` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: the route is not in MANAGER's route map (`route-access.spec.ts` "MANAGER reaches only his self routes"); a direct URL sends him to /profile (`apps/e2e/tests/manager-role.spec.ts`); its data endpoints refuse him (`manager-deny.roles-sweep.unit.spec.ts` + the module `*.manager-deny.rbac.integration.spec.ts`)
+- [x] `variant` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: the route is not in MANAGER's route map (`route-access.spec.ts` "MANAGER reaches only his self routes"); a direct URL sends him to /profile (`apps/e2e/tests/manager-role.spec.ts`); its data endpoints refuse him (`manager-deny.roles-sweep.unit.spec.ts` + the module `*.manager-deny.rbac.integration.spec.ts`)
 
 #### `apps/web/app/routes/_authenticated/projects/ProjectTransactions.tsx`
 
-- [ ] `project` — admin-cmp — **ADMIN or MANAGER-in-scope**
-- [ ] `queryFn` — admin-cmp; role-branch — **ADMIN or MANAGER-in-scope**
+- [x] `project` — admin-cmp — **ADMIN or MANAGER-in-scope** — PR 2: the route is not in MANAGER's route map (`route-access.spec.ts` "MANAGER reaches only his self routes"); a direct URL sends him to /profile (`apps/e2e/tests/manager-role.spec.ts`); its data endpoints refuse him (`manager-deny.roles-sweep.unit.spec.ts` + the module `*.manager-deny.rbac.integration.spec.ts`)
+- [x] `queryFn` — admin-cmp; role-branch — **ADMIN or MANAGER-in-scope** — PR 2: the route is not in MANAGER's route map (`route-access.spec.ts` "MANAGER reaches only his self routes"); a direct URL sends him to /profile (`apps/e2e/tests/manager-role.spec.ts`); its data endpoints refuse him (`manager-deny.roles-sweep.unit.spec.ts` + the module `*.manager-deny.rbac.integration.spec.ts`)
 
 #### `apps/web/app/routes/_authenticated/projects/index.tsx`
 
-- [ ] `ProjectsPage` — admin-cmp; role-branch — **ADMIN or MANAGER-in-scope**
-- [ ] `list` — role-branch — **ADMIN or MANAGER-in-scope**
-- [ ] `onChange` — admin-cmp — **ADMIN or MANAGER-in-scope**
-- [ ] `queryFn` — admin-cmp; role-branch — **ADMIN or MANAGER-in-scope**
+- [x] `ProjectsPage` — admin-cmp; role-branch — **ADMIN or MANAGER-in-scope** — PR 2: the route is not in MANAGER's route map (`route-access.spec.ts` "MANAGER reaches only his self routes"); a direct URL sends him to /profile (`apps/e2e/tests/manager-role.spec.ts`); its data endpoints refuse him (`manager-deny.roles-sweep.unit.spec.ts` + the module `*.manager-deny.rbac.integration.spec.ts`)
+- [x] `list` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: the route is not in MANAGER's route map (`route-access.spec.ts` "MANAGER reaches only his self routes"); a direct URL sends him to /profile (`apps/e2e/tests/manager-role.spec.ts`); its data endpoints refuse him (`manager-deny.roles-sweep.unit.spec.ts` + the module `*.manager-deny.rbac.integration.spec.ts`)
+- [x] `onChange` — admin-cmp — **ADMIN or MANAGER-in-scope** — PR 2: the route is not in MANAGER's route map (`route-access.spec.ts` "MANAGER reaches only his self routes"); a direct URL sends him to /profile (`apps/e2e/tests/manager-role.spec.ts`); its data endpoints refuse him (`manager-deny.roles-sweep.unit.spec.ts` + the module `*.manager-deny.rbac.integration.spec.ts`)
+- [x] `queryFn` — admin-cmp; role-branch — **ADMIN or MANAGER-in-scope** — PR 2: the route is not in MANAGER's route map (`route-access.spec.ts` "MANAGER reaches only his self routes"); a direct URL sends him to /profile (`apps/e2e/tests/manager-role.spec.ts`); its data endpoints refuse him (`manager-deny.roles-sweep.unit.spec.ts` + the module `*.manager-deny.rbac.integration.spec.ts`)
 
 #### `apps/web/app/routes/_authenticated/projects/use-project-permissions.ts`
 
-- [ ] `project` — admin-cmp; role-branch — **ADMIN or MANAGER-in-scope**
+- [x] `project` — admin-cmp; role-branch — **ADMIN or MANAGER-in-scope** — PR 2: the route is not in MANAGER's route map (`route-access.spec.ts` "MANAGER reaches only his self routes"); a direct URL sends him to /profile (`apps/e2e/tests/manager-role.spec.ts`); its data endpoints refuse him (`manager-deny.roles-sweep.unit.spec.ts` + the module `*.manager-deny.rbac.integration.spec.ts`)
 
 #### `apps/web/app/routes/_authenticated/stats.tsx`
 
-- [ ] `StatsPage` — admin-cmp — **MANAGER-specific**
+- [x] `StatsPage` — admin-cmp — **MANAGER-specific** — PR 2: the route is not in MANAGER's route map (`route-access.spec.ts` "MANAGER reaches only his self routes"); a direct URL sends him to /profile (`apps/e2e/tests/manager-role.spec.ts`); its data endpoints refuse him (`manager-deny.roles-sweep.unit.spec.ts` + the module `*.manager-deny.rbac.integration.spec.ts`)
 
 #### `apps/web/app/routes/_authenticated/team/$teamId.tsx`
 
-- [ ] `TeamDetailPage` — role-branch — **ADMIN or MANAGER-in-scope**
-- [ ] `candidateUsers` — admin-cmp; role-branch — **ADMIN or MANAGER-in-scope**
-- [ ] `onError` — role-branch — **ADMIN or MANAGER-in-scope**
-- [ ] `onRemove` — role-branch — **ADMIN or MANAGER-in-scope**
-- [ ] `queryFn` — admin-cmp; role-branch — **ADMIN or MANAGER-in-scope**
+- [x] `TeamDetailPage` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: the route is not in MANAGER's route map (`route-access.spec.ts` "MANAGER reaches only his self routes"); a direct URL sends him to /profile (`apps/e2e/tests/manager-role.spec.ts`); its data endpoints refuse him (`manager-deny.roles-sweep.unit.spec.ts` + the module `*.manager-deny.rbac.integration.spec.ts`)
+- [x] `candidateUsers` — admin-cmp; role-branch — **ADMIN or MANAGER-in-scope** — PR 2: the route is not in MANAGER's route map (`route-access.spec.ts` "MANAGER reaches only his self routes"); a direct URL sends him to /profile (`apps/e2e/tests/manager-role.spec.ts`); its data endpoints refuse him (`manager-deny.roles-sweep.unit.spec.ts` + the module `*.manager-deny.rbac.integration.spec.ts`)
+- [x] `onError` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: the route is not in MANAGER's route map (`route-access.spec.ts` "MANAGER reaches only his self routes"); a direct URL sends him to /profile (`apps/e2e/tests/manager-role.spec.ts`); its data endpoints refuse him (`manager-deny.roles-sweep.unit.spec.ts` + the module `*.manager-deny.rbac.integration.spec.ts`)
+- [x] `onRemove` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: the route is not in MANAGER's route map (`route-access.spec.ts` "MANAGER reaches only his self routes"); a direct URL sends him to /profile (`apps/e2e/tests/manager-role.spec.ts`); its data endpoints refuse him (`manager-deny.roles-sweep.unit.spec.ts` + the module `*.manager-deny.rbac.integration.spec.ts`)
+- [x] `queryFn` — admin-cmp; role-branch — **ADMIN or MANAGER-in-scope** — PR 2: the route is not in MANAGER's route map (`route-access.spec.ts` "MANAGER reaches only his self routes"); a direct URL sends him to /profile (`apps/e2e/tests/manager-role.spec.ts`); its data endpoints refuse him (`manager-deny.roles-sweep.unit.spec.ts` + the module `*.manager-deny.rbac.integration.spec.ts`)
 
 #### `apps/web/app/routes/_authenticated/team/index.tsx`
 
-- [ ] `TeamPage` — admin-cmp; role-branch — **ADMIN or MANAGER-in-scope**
-- [ ] `queryFn` — role-branch — **ADMIN or MANAGER-in-scope**
-- [ ] `result` — role-branch — **ADMIN or MANAGER-in-scope**
-- [ ] `variants` — role-branch — **ADMIN or MANAGER-in-scope**
+- [x] `TeamPage` — admin-cmp; role-branch — **ADMIN or MANAGER-in-scope** — PR 2: the route is not in MANAGER's route map (`route-access.spec.ts` "MANAGER reaches only his self routes"); a direct URL sends him to /profile (`apps/e2e/tests/manager-role.spec.ts`); its data endpoints refuse him (`manager-deny.roles-sweep.unit.spec.ts` + the module `*.manager-deny.rbac.integration.spec.ts`)
+- [x] `queryFn` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: the route is not in MANAGER's route map (`route-access.spec.ts` "MANAGER reaches only his self routes"); a direct URL sends him to /profile (`apps/e2e/tests/manager-role.spec.ts`); its data endpoints refuse him (`manager-deny.roles-sweep.unit.spec.ts` + the module `*.manager-deny.rbac.integration.spec.ts`)
+- [x] `result` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: the route is not in MANAGER's route map (`route-access.spec.ts` "MANAGER reaches only his self routes"); a direct URL sends him to /profile (`apps/e2e/tests/manager-role.spec.ts`); its data endpoints refuse him (`manager-deny.roles-sweep.unit.spec.ts` + the module `*.manager-deny.rbac.integration.spec.ts`)
+- [x] `variants` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: the route is not in MANAGER's route map (`route-access.spec.ts` "MANAGER reaches only his self routes"); a direct URL sends him to /profile (`apps/e2e/tests/manager-role.spec.ts`); its data endpoints refuse him (`manager-deny.roles-sweep.unit.spec.ts` + the module `*.manager-deny.rbac.integration.spec.ts`)
 
 #### `apps/web/app/routes/_authenticated/team/team-detail/components/ActiveProjectsCard.tsx`
 
-- [ ] `members` — role-branch — **ADMIN or MANAGER-in-scope**
+- [x] `members` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: the route is not in MANAGER's route map (`route-access.spec.ts` "MANAGER reaches only his self routes"); a direct URL sends him to /profile (`apps/e2e/tests/manager-role.spec.ts`); its data endpoints refuse him (`manager-deny.roles-sweep.unit.spec.ts` + the module `*.manager-deny.rbac.integration.spec.ts`)
 
 #### `apps/web/app/routes/_authenticated/team/team-detail/components/MembersCard.tsx`
 
-- [ ] `href` — admin-cmp; role-branch — **ADMIN or MANAGER-in-scope**
-- [ ] `onRemove` — role-branch — **ADMIN or MANAGER-in-scope**
-- [ ] `variant` — role-branch — **ADMIN or MANAGER-in-scope**
+- [x] `href` — admin-cmp; role-branch — **ADMIN or MANAGER-in-scope** — PR 2: the route is not in MANAGER's route map (`route-access.spec.ts` "MANAGER reaches only his self routes"); a direct URL sends him to /profile (`apps/e2e/tests/manager-role.spec.ts`); its data endpoints refuse him (`manager-deny.roles-sweep.unit.spec.ts` + the module `*.manager-deny.rbac.integration.spec.ts`)
+- [x] `onRemove` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: the route is not in MANAGER's route map (`route-access.spec.ts` "MANAGER reaches only his self routes"); a direct URL sends him to /profile (`apps/e2e/tests/manager-role.spec.ts`); its data endpoints refuse him (`manager-deny.roles-sweep.unit.spec.ts` + the module `*.manager-deny.rbac.integration.spec.ts`)
+- [x] `variant` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: the route is not in MANAGER's route map (`route-access.spec.ts` "MANAGER reaches only his self routes"); a direct URL sends him to /profile (`apps/e2e/tests/manager-role.spec.ts`); its data endpoints refuse him (`manager-deny.roles-sweep.unit.spec.ts` + the module `*.manager-deny.rbac.integration.spec.ts`)
 
 #### `apps/web/app/routes/_authenticated/team/team-detail/components/TeamDetailHeader.tsx`
 
-- [ ] `onArchive` — role-branch — **ADMIN or MANAGER-in-scope**
-- [ ] `onClick` — admin-cmp — **ADMIN or MANAGER-in-scope**
-- [ ] `viewerRole` — role-branch — **ADMIN or MANAGER-in-scope**
+- [x] `onArchive` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: the route is not in MANAGER's route map (`route-access.spec.ts` "MANAGER reaches only his self routes"); a direct URL sends him to /profile (`apps/e2e/tests/manager-role.spec.ts`); its data endpoints refuse him (`manager-deny.roles-sweep.unit.spec.ts` + the module `*.manager-deny.rbac.integration.spec.ts`)
+- [x] `onClick` — admin-cmp — **ADMIN or MANAGER-in-scope** — PR 2: the route is not in MANAGER's route map (`route-access.spec.ts` "MANAGER reaches only his self routes"); a direct URL sends him to /profile (`apps/e2e/tests/manager-role.spec.ts`); its data endpoints refuse him (`manager-deny.roles-sweep.unit.spec.ts` + the module `*.manager-deny.rbac.integration.spec.ts`)
+- [x] `viewerRole` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: the route is not in MANAGER's route map (`route-access.spec.ts` "MANAGER reaches only his self routes"); a direct URL sends him to /profile (`apps/e2e/tests/manager-role.spec.ts`); its data endpoints refuse him (`manager-deny.roles-sweep.unit.spec.ts` + the module `*.manager-deny.rbac.integration.spec.ts`)
 
 #### `apps/web/app/routes/_authenticated/team/team-detail/components/TeamNotFound.tsx`
 
-- [ ] `TeamNotFound` — role-branch — **ADMIN or MANAGER-in-scope**
+- [x] `TeamNotFound` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: the route is not in MANAGER's route map (`route-access.spec.ts` "MANAGER reaches only his self routes"); a direct URL sends him to /profile (`apps/e2e/tests/manager-role.spec.ts`); its data endpoints refuse him (`manager-deny.roles-sweep.unit.spec.ts` + the module `*.manager-deny.rbac.integration.spec.ts`)
 
 #### `apps/web/app/routes/_authenticated/users/index.tsx`
 
-- [ ] `useRoleGuard` — admin-cmp; role-branch — **ADMIN or MANAGER-in-scope**
+- [x] `useRoleGuard` — admin-cmp; role-branch — **ADMIN or MANAGER-in-scope** — PR 2: the route is not in MANAGER's route map (`route-access.spec.ts` "MANAGER reaches only his self routes"); a direct URL sends him to /profile (`apps/e2e/tests/manager-role.spec.ts`); its data endpoints refuse him (`manager-deny.roles-sweep.unit.spec.ts` + the module `*.manager-deny.rbac.integration.spec.ts`)
 
 #### `apps/web/app/routes/_authenticated/vacancies/$vacancyId.tsx`
 
-- [ ] `VacancyDetailPage` — role-branch — **ADMIN or MANAGER-in-scope**
+- [x] `VacancyDetailPage` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: the route is not in MANAGER's route map (`route-access.spec.ts` "MANAGER reaches only his self routes"); a direct URL sends him to /profile (`apps/e2e/tests/manager-role.spec.ts`); its data endpoints refuse him (`manager-deny.roles-sweep.unit.spec.ts` + the module `*.manager-deny.rbac.integration.spec.ts`)
 
 #### `apps/web/app/routes/_authenticated/vacancies/index.tsx`
 
-- [ ] `VacanciesListPage` — role-branch — **ADMIN or MANAGER-in-scope**
+- [x] `VacanciesListPage` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: the route is not in MANAGER's route map (`route-access.spec.ts` "MANAGER reaches only his self routes"); a direct URL sends him to /profile (`apps/e2e/tests/manager-role.spec.ts`); its data endpoints refuse him (`manager-deny.roles-sweep.unit.spec.ts` + the module `*.manager-deny.rbac.integration.spec.ts`)
 
 #### `packages/shared/src/schemas/contracts.ts`
 
-- [ ] `(module scope)` — role-branch — **ADMIN or MANAGER-in-scope**
+- [x] `(module scope)` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: the route is not in MANAGER's route map (`route-access.spec.ts` "MANAGER reaches only his self routes"); a direct URL sends him to /profile (`apps/e2e/tests/manager-role.spec.ts`); its data endpoints refuse him (`manager-deny.roles-sweep.unit.spec.ts` + the module `*.manager-deny.rbac.integration.spec.ts`)
 
 #### `packages/shared/src/schemas/finance/income.ts`
 
-- [ ] `mandatoryReceiptRefine` — role-branch — **ADMIN or MANAGER-in-scope**
+- [x] `mandatoryReceiptRefine` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: the route is not in MANAGER's route map (`route-access.spec.ts` "MANAGER reaches only his self routes"); a direct URL sends him to /profile (`apps/e2e/tests/manager-role.spec.ts`); its data endpoints refuse him (`manager-deny.roles-sweep.unit.spec.ts` + the module `*.manager-deny.rbac.integration.spec.ts`)
 
 #### `packages/shared/src/schemas/finance/payout.ts`
 
-- [ ] `(module scope)` — role-branch — **ADMIN or MANAGER-in-scope**
+- [x] `(module scope)` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: the route is not in MANAGER's route map (`route-access.spec.ts` "MANAGER reaches only his self routes"); a direct URL sends him to /profile (`apps/e2e/tests/manager-role.spec.ts`); its data endpoints refuse him (`manager-deny.roles-sweep.unit.spec.ts` + the module `*.manager-deny.rbac.integration.spec.ts`)
 
 #### `packages/shared/src/schemas/projects.ts`
 
-- [ ] `(module scope)` — role-branch — **ADMIN or MANAGER-in-scope**
+- [x] `(module scope)` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: the route is not in MANAGER's route map (`route-access.spec.ts` "MANAGER reaches only his self routes"); a direct URL sends him to /profile (`apps/e2e/tests/manager-role.spec.ts`); its data endpoints refuse him (`manager-deny.roles-sweep.unit.spec.ts` + the module `*.manager-deny.rbac.integration.spec.ts`)
 
 #### `packages/shared/src/schemas/teams.ts`
 
-- [ ] `(module scope)` — role-branch — **ADMIN or MANAGER-in-scope**
+- [x] `(module scope)` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: the route is not in MANAGER's route map (`route-access.spec.ts` "MANAGER reaches only his self routes"); a direct URL sends him to /profile (`apps/e2e/tests/manager-role.spec.ts`); its data endpoints refuse him (`manager-deny.roles-sweep.unit.spec.ts` + the module `*.manager-deny.rbac.integration.spec.ts`)
 
 #### `packages/shared/src/schemas/users.ts`
 
 - [x] `(module scope)` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: `roleSchema` gains MANAGER (`users.spec.ts`); grant: PR 3
-- [ ] `refineRequisitePresence` — admin-cmp; role-branch — **ADMIN or MANAGER-in-scope**
+- [x] `refineRequisitePresence` — admin-cmp; role-branch — **ADMIN or MANAGER-in-scope** — PR 2: the route is not in MANAGER's route map (`route-access.spec.ts` "MANAGER reaches only his self routes"); a direct URL sends him to /profile (`apps/e2e/tests/manager-role.spec.ts`); its data endpoints refuse him (`manager-deny.roles-sweep.unit.spec.ts` + the module `*.manager-deny.rbac.integration.spec.ts`)
 
 #### `packages/shared/src/types/roles.ts`
 

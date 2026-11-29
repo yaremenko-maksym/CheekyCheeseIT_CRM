@@ -11,11 +11,13 @@ type Role = SessionUser['role']
 
 const { navigateMock, state } = vi.hoisted(() => ({
   navigateMock: vi.fn(),
-  state: { role: 'ADMIN' as string, userId: 'other-1' },
+  state: { role: 'ADMIN' as string, userId: 'other-1', signedIn: true },
 }))
 
 vi.mock('@/context/auth', () => ({
-  useAuth: () => ({ user: { id: 'viewer-1', role: state.role, displayName: 'Viewer' } }),
+  useAuth: () => ({
+    user: state.signedIn ? { id: 'viewer-1', role: state.role, displayName: 'Viewer' } : undefined,
+  }),
 }))
 
 vi.mock('@tanstack/react-router', async (orig) => {
@@ -57,7 +59,10 @@ function renderPage(role: Role, userId: string) {
 }
 
 describe('/profile/$userId — self-only viewers', () => {
-  beforeEach(() => navigateMock.mockClear())
+  beforeEach(() => {
+    navigateMock.mockClear()
+    state.signedIn = true
+  })
 
   it.each(Object.entries(SELF_ONLY) as [Role, boolean][])(
     '%s on a foreign profile: bounced = %s',
@@ -74,5 +79,22 @@ describe('/profile/$userId — self-only viewers', () => {
     renderPage(role, 'viewer-1')
     expect(screen.getByTestId('profile-shell').textContent).toBe('viewer-1')
     expect(navigateMock).not.toHaveBeenCalled()
+  })
+
+  it('no session yet: renders the shell and does not redirect', () => {
+    state.signedIn = false
+    renderPage('MANAGER', 'other-1')
+    expect(screen.getByTestId('profile-shell').textContent).toBe('other-1')
+    expect(navigateMock).not.toHaveBeenCalled()
+  })
+
+  it('MANAGER moved from his own profile to a foreign one is bounced on that change', () => {
+    const { rerender } = renderPage('MANAGER', 'viewer-1')
+    expect(navigateMock).not.toHaveBeenCalled()
+    state.userId = 'other-1'
+    const Page = (Route as unknown as { options: { component: React.ComponentType } }).options
+      .component
+    rerender(<Page />)
+    expect(navigateMock.mock.calls).toEqual([[{ to: '/profile', replace: true }]])
   })
 })
