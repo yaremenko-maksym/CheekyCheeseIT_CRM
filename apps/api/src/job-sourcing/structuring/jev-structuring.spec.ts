@@ -78,7 +78,7 @@ describe('jevFill', () => {
       })).decision
     it.each([
       ['fully remote', 0.9, 0.1, { remote: true }],
-      ['remote at exactly 0.5', 0.5, 0.9, { remote: true }],
+      ['remote at exactly 0.5', 0.5, 0.1, { remote: true }],
       ['on-site required', 0.2, 0.8, { remote: false }],
       ['on-site at exactly 0.5', 0.2, 0.5, { remote: false }],
       // the page says nothing either way: absent, and not sent to the hosted route for it
@@ -89,6 +89,21 @@ describe('jevFill', () => {
         values,
         unresolved: [],
       })
+    })
+    it.each([
+      ['both clear yes', 0.9, 0.9],
+      ['both at exactly 0.5', 0.5, 0.5],
+    ])('R9: %s (hybrid-like) leaves remote unresolved', async (_name, remote, onsite) => {
+      expect(await jevFill(nouls(remote, onsite), PAGE, ['remote'])).toEqual({
+        kind: 'ANSWERED',
+        values: {},
+        unresolved: ['remote'],
+      })
+    })
+    it('R7: a silent truncated page leaves remote unresolved, not absent', async () => {
+      expect(
+        await jevFill(nouls(0.2, 0.2), PAGE, ['remote'], undefined, { truncated: true }),
+      ).toEqual({ kind: 'ANSWERED', values: {}, unresolved: ['remote'] })
     })
     it('a missing on-site answer leaves remote unresolved', async () => {
       const { decision } = port((q) => (q.id === 'remote' ? pickAnswer(q) : null))
@@ -304,5 +319,47 @@ describe('R2: only a provider-level failure is an outage', () => {
       kind: 'UNAVAILABLE',
       cause: 'TypeError',
     })
+  })
+})
+
+describe('R7: on a truncated text "not stated" is not known', () => {
+  const notStated = port((q) => choice(q.id, q.id === 'location' ? 'none' : 'NOT_STATED')).decision
+  it('none / NOT_STATED leave the fields unresolved', async () => {
+    expect(
+      await jevFill(notStated, PAGE, ['location', 'employmentType'], undefined, {
+        truncated: true,
+      }),
+    ).toEqual({ kind: 'ANSWERED', values: {}, unresolved: ['employmentType', 'location'] })
+  })
+  it('control: on a whole text they settle as absent', async () => {
+    expect(await jevFill(notStated, PAGE, ['location', 'employmentType'])).toEqual({
+      kind: 'ANSWERED',
+      values: {},
+      unresolved: [],
+    })
+  })
+})
+
+describe('R6/R8: an htmlToMarkdown text', () => {
+  const MD = [
+    '\\# Engineer',
+    'Mail ivan\\_petrenko@example.com',
+    '**+38 050** 123 45 67',
+    'Kyiv\\_Office \\*North\\*',
+    '**Build** the \\[ledger\\]',
+  ].join('\n')
+  it('R6: Jev reads it unescaped, with contacts stripped', () => {
+    const sent = JSON.stringify(jevBlockBody(MD, { markdown: true })!.body)
+    for (const leak of ['petrenko', 'example.com', '050', '123 45 67']) {
+      expect(sent).not.toContain(leak)
+    }
+  })
+  it('R8: a picked location is plain; the description keeps the stored markdown form', () => {
+    const page = jevBlockBody(MD, { markdown: true })!
+    expect(page.lines[3]).toBe('Kyiv_Office *North*')
+    expect(page.copy[3]).toBe('Kyiv\\_Office \\*North\\*')
+    expect(page.copy[4]).toBe('**Build** the \\[ledger\\]')
+    const r = assembleFull(page, { title: null, company: null, description: [{ from: 3, to: 4 }] })
+    expect(r.description).toContain('Kyiv\\_Office \\*North\\*')
   })
 })

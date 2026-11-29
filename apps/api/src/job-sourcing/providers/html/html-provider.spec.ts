@@ -2916,4 +2916,65 @@ describe('Stage C asks Jev first; the hosted structurer only gets what Jev left'
     }
     expect(r.enrichments.find((e) => e.id === 'a')?.fields.location).toBe('Kyiv, Ukraine')
   })
+
+  const oneDetail = (html: string) =>
+    world({
+      routes: { [page1]: { bodyText: listing([item('a')]) }, [detailUrl('a')]: { bodyText: html } },
+    })
+  const describedStrategy: HtmlDiscoveryStrategy = {
+    ...jsonStrategy,
+    parseDetail: () => ({ description: 'D', employmentType: 'FT', remote: true }),
+  }
+
+  it('R6: an underscore email and a bold-split phone never reach Jev', async () => {
+    const html =
+      '<html><body><h1>Engineer</h1><p>Write to ivan_petrenko@example.com</p>' +
+      '<p>Call <b>+38 050</b> 123 45 67</p><p>Kyiv</p></body></html>'
+    const { decision, calls } = jev((q) => (q.id === 'location' ? choice(q.id, 'b3') : answers(q)))
+    const w = oneDetail(html)
+    await provider(w, {
+      strategy: describedStrategy,
+      model: { structurer: fakeStructurer(new Error('must not be called')), policy, decision },
+    }).p.collectHtml(config(), w.ctx)
+    const sent = JSON.stringify(calls)
+    expect(sent).toContain('Kyiv')
+    for (const leak of ['petrenko', 'example.com', '050', '123 45 67']) {
+      expect(sent).not.toContain(leak)
+    }
+  })
+
+  it('R7: on a page cut at the converter cap, a "none" location goes to the hosted route', async () => {
+    const nav = '<p>menu item</p>'.repeat(2000) // ~20k of visible text before the posting
+    const html = `<html><body><nav>${nav}</nav><h1>Engineer</h1><p>Kyiv</p></body></html>`
+    const s = fakeStructurer({ kind: 'SKIPPED_AI_INPUT_NO' })
+    const { decision } = jev((q) => (q.id === 'location' ? choice(q.id, 'none') : answers(q)))
+    const w = oneDetail(html)
+    await provider(w, {
+      strategy: describedStrategy,
+      model: { structurer: s, policy, decision },
+    }).p.collectHtml(config(), w.ctx)
+    expect(s.calls).toHaveLength(1)
+  })
+
+  it('R7 control: on a whole page, a "none" location settles without the hosted route', async () => {
+    const s = fakeStructurer(new Error('must not be called'))
+    const { decision } = jev((q) => (q.id === 'location' ? choice(q.id, 'none') : answers(q)))
+    const w = oneDetail('<html><body><h1>Engineer</h1><p>Kyiv</p></body></html>')
+    await provider(w, {
+      strategy: describedStrategy,
+      model: { structurer: s, policy, decision },
+    }).p.collectHtml(config(), w.ctx)
+    expect(s.calls).toHaveLength(0)
+  })
+
+  it('R8: a location picked from markdown carries no escape artifact', async () => {
+    const html = '<html><body><h1>Engineer</h1><p>Kyiv_Office *North*</p></body></html>'
+    const { decision } = jev((q) => (q.id === 'location' ? choice(q.id, 'b1') : answers(q)))
+    const w = oneDetail(html)
+    const r = await provider(w, {
+      strategy: describedStrategy,
+      model: { structurer: fakeStructurer(new Error('must not be called')), policy, decision },
+    }).p.collectHtml(config(), w.ctx)
+    expect(r.enrichments.find((e) => e.id === 'a')?.fields.location).toBe('Kyiv_Office *North*')
+  })
 })

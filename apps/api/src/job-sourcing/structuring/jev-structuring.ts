@@ -39,7 +39,8 @@ export type JevValues = {
  * fields it could not fill (an empty description pick, an off-kind answer, an `INVALID_OUTPUT` for
  * this record). A `none` / `NOT_STATED` answer resolves the field as absent: the page does not state
  * it, which `/extract` could only confirm. So does a `remote` that is neither "fully remote" nor
- * "on-site required".
+ * "on-site required"; one that is both is unresolved. On a truncated text "not stated" is not
+ * known, so those fields are unresolved too.
  */
 export type JevFill =
   | { readonly kind: 'UNAVAILABLE'; readonly cause: string }
@@ -95,19 +96,48 @@ function blocksOf(lines: readonly string[]): PageBlock[] {
 }
 
 /**
- * A page text as Jev sees it (`body`: the blocks cut to the block caps) and as the answer copies it
- * (`lines`: every contact-stripped line, uncut). Block id `i` is line `i`.
+ * A page text as Jev sees it (`body`: the blocks cut to the block caps), as a picked line is copied
+ * into a plain field (`lines`: every contact-stripped line, uncut) and as the description is copied
+ * (`copy`: the same lines in the stored form). Block id `i` is line `i` of all three.
  */
-export type JevPage = { readonly body: PickBlocksBody; readonly lines: readonly string[] }
+export type JevPage = {
+  readonly body: PickBlocksBody
+  readonly lines: readonly string[]
+  readonly copy: readonly string[]
+}
+
+/** How the page text is written: `markdown` = the `htmlToMarkdown` ingest form. */
+export type JevSource = { readonly markdown?: boolean; readonly truncated?: boolean }
+
+/**
+ * One `htmlToMarkdown` line as plain text: escapes undone, `**` / `_` emphasis markers dropped (a
+ * literal `_` is escaped there, so a bare one is a marker). The contact patterns read plain text:
+ * `ivan\_p@x.com` or `**+38 050** 123 45 67` would slip past them.
+ */
+function plainOf(line: string): string {
+  return line.replace(/\\([\\`*_[\]<>!])|\*\*|_/g, (_m, c?: string) => c ?? '')
+}
 
 /** The Jev-bound page of a text, contact-stripped; null when the text has no block. */
-export function jevBlockBody(text: string): JevPage | null {
-  const lines = linesOf(stripContacts(text).text)
+export function jevBlockBody(text: string, source: JevSource = {}): JevPage | null {
+  let lines: string[]
+  let copy: string[]
+  if (source.markdown === true) {
+    // Stripped per line, so `lines` and `copy` stay index-aligned with the blocks.
+    copy = linesOf(text)
+    lines = copy.map((l) => stripContacts(plainOf(l)).text.trim())
+    // The description keeps the house markdown form the ingest path stores (escaped, safe to render).
+    copy = copy.map((l) => stripContacts(l).text.trim())
+  } else {
+    lines = linesOf(stripContacts(text).text)
+    copy = lines
+  }
   return lines.length === 0
     ? null
     : {
         body: { tableVersion: EXTRACTION_TABLE_VERSION, tabTitle: '', blocks: blocksOf(lines) },
         lines,
+        copy,
       }
 }
 
@@ -121,7 +151,7 @@ export function assembleFull(
   reply: BlockPickReply,
 ): ReturnType<typeof assemblePick> {
   const shown = page.body.blocks
-  const blocks = page.lines.map((t, i) => ({ ...shown[Math.min(i, shown.length - 1)]!, t }))
+  const blocks = page.copy.map((t, i) => ({ ...shown[Math.min(i, shown.length - 1)]!, t }))
   const reachesEnd = reply.description.some((r) => Math.max(r.from, r.to) >= shown.length - 1)
   const tail =
     page.lines.length > shown.length && reachesEnd
@@ -184,8 +214,10 @@ export async function jevFill(
   missing: readonly JevField[],
   /** What is left before the run's deadline; `decideRetrying` skips a retry it has no room for. */
   budgetLeftMs?: () => number,
+  /** `truncated`: the text was cut, so "the page does not state it" is not known; it stays unresolved. */
+  source: JevSource = {},
 ): Promise<JevFill> {
-  const page = jevBlockBody(text)
+  const page = jevBlockBody(text, source)
   // A page with no text gives Jev nothing to read and `/extract` nothing to quote.
   if (page === null) return { kind: 'ANSWERED', values: {}, unresolved: [] }
   const { body } = page
@@ -201,6 +233,10 @@ export async function jevFill(
   }
   const values: JevValues = {}
   const unresolved: JevField[] = []
+  // "Not stated" settles the field as absent only when Jev read the whole page.
+  const absent = (id: JevField): void => {
+    if (source.truncated === true) unresolved.push(id)
+  }
   const questions = questionsFor(missing, body.blocks)
   if (missing.includes('location') && !questions.some((q) => q.id === 'location')) {
     unresolved.push('location')
@@ -221,17 +257,20 @@ export async function jevFill(
     if (missing.includes('remote')) {
       const remote = yes(REMOTE_ID)
       const onsite = yes(ONSITE_ID)
-      if (remote === undefined || onsite === undefined) unresolved.push('remote')
-      else if (remote) values.remote = true
+      // Both: a contradictory (hybrid-like) answer is no answer.
+      if (remote === undefined || onsite === undefined || (remote && onsite)) {
+        unresolved.push('remote')
+      } else if (remote) values.remote = true
       else if (onsite) values.remote = false
       // Neither: the page does not say, so remote stays absent (never a hosted call on its own).
+      else absent('remote')
     }
     for (const q of questions) {
       if (q.kind !== 'choice') continue
       const a = byId.get(q.id)
       const id = q.id as JevField
       if (a?.kind !== 'choice') unresolved.push(id)
-      else if (a.value === NONE || a.value === NOT_STATED) continue
+      else if (a.value === NONE || a.value === NOT_STATED) absent(id)
       else if (id === 'employmentType') {
         // Model output: only a value of the closed list is kept.
         const type = vacancyEmploymentTypeSchema.safeParse(a.value)
