@@ -16,6 +16,8 @@ import {
   type ReportingJobSourceProvider,
   buildCollectionBatch,
 } from '../providers/reporting-provider'
+import { createAdzunaProvider } from '../providers/sources/adzuna.provider'
+import { createCareerjetProvider } from '../providers/sources/careerjet.provider'
 import { createJoobleProvider } from '../providers/sources/jooble.provider'
 import { createJSearchProvider } from '../providers/sources/jsearch.provider'
 import { createReedProvider } from '../providers/sources/reed.provider'
@@ -49,6 +51,9 @@ import { LEDGER_CATALOG_SNAPSHOT } from './ledger-catalog.snapshot'
 const TAG = randomUUID().slice(0, 8)
 const KEY = 'fake0000t7spec0000key0000fake0000t7spec0000key0000xyz'
 const credential = { configured: true, apiKey: KEY, secrets: [KEY] } as const
+// Adzuna (app id) and Careerjet (user IP) need a second value; 192.0.2.0/24 is a documentation range.
+const COMPANION = '192.0.2.17'
+const pairCredential = { ...credential, secrets: [KEY, COMPANION], companion: COMPANION } as const
 
 let session: CrmAppSession
 let w: World
@@ -109,6 +114,22 @@ const METERED: {
     unit: 'REQUEST',
     limit: 100,
     body: sourceFixture('reed', 'search-smoke'),
+  },
+  {
+    type: 'ADZUNA_API',
+    provider: createAdzunaProvider({ credential: pairCredential }),
+    config: { country: 'gb', what: `t7 ${TAG}` },
+    unit: 'REQUEST',
+    limit: 100,
+    body: sourceFixture('adzuna', 'search-example'),
+  },
+  {
+    type: 'CAREERJET_API',
+    provider: createCareerjetProvider({ credential: pairCredential }),
+    config: { keywords: `t7 ${TAG}`, localeCode: 'en_GB' },
+    unit: 'REQUEST',
+    limit: 100,
+    body: sourceFixture('careerjet', 'query-example'),
   },
   {
     type: 'SMARTRECRUITERS_ATS',

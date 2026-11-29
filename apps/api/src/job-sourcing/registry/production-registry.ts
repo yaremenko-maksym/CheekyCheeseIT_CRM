@@ -15,6 +15,8 @@ import { jobicyProvider } from '../providers/sources/jobicy.provider'
 import { createJoobleProvider } from '../providers/sources/jooble.provider'
 import { createJSearchProvider } from '../providers/sources/jsearch.provider'
 import { createReedProvider } from '../providers/sources/reed.provider'
+import { createAdzunaProvider } from '../providers/sources/adzuna.provider'
+import { createCareerjetProvider } from '../providers/sources/careerjet.provider'
 import { leverProvider } from '../providers/sources/lever.provider'
 import { nextLevelJobsProvider } from '../providers/sources/nextleveljobs.provider'
 import { landingJobsProvider } from '../providers/sources/landingjobs.provider'
@@ -89,6 +91,8 @@ function reportingProviders(
     createJoobleProvider(credential('jooble')),
     createJSearchProvider(credential('jsearch')),
     createReedProvider(credential('reed')),
+    createAdzunaProvider(credential('adzuna')),
+    createCareerjetProvider(credential('careerjet')),
     leverProvider,
     nextLevelJobsProvider,
     theHubProvider,

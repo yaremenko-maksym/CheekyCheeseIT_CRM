@@ -28,6 +28,7 @@ import {
   DEFAULT_OVERLAP_MS,
   defineApiJsonProvider,
   OBSERVE_TURN_BUDGET_MS,
+  OWN_REFERER,
   UNBUILT_REQUEST_URL,
 } from './api-json.provider'
 import { DEFAULT_API_JSON_LIMITS } from './api-json.limits'
@@ -3853,6 +3854,26 @@ describe('the JSON binding admits only argued-for request headers (SR-M-4)', () 
       h.ctx,
     )
     expect(h.sent[0]?.headers).toEqual({ accept: 'application/json' })
+  })
+
+  it('keeps a referer only when it is exactly the CRM origin (Careerjet v4)', async () => {
+    const sentWith = async (referer: string) => {
+      const h = harness({ pages: [onePage([job('1')])] })
+      await collectJsonPages(sending({ Referer: referer, Accept: 'a/b' }), config(), h.ctx)
+      return h.sent[0]?.headers
+    }
+    expect(OWN_REFERER).toBe('https://app.cheekycheese.tech/')
+    expect(await sentWith('https://app.cheekycheese.tech/')).toEqual({
+      accept: 'a/b',
+      referer: 'https://app.cheekycheese.tech/',
+    })
+    for (const other of [
+      'https://app.cheekycheese.tech',
+      'https://app.cheekycheese.tech/x',
+      'https://www.google.com/',
+    ]) {
+      expect(await sentWith(other)).toEqual({ accept: 'a/b' })
+    }
   })
 
   it('drops `from` (an e-mail header nobody sends) in any letter case', async () => {

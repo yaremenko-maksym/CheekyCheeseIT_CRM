@@ -16,6 +16,8 @@ import { leverProvider } from './sources/lever.provider'
 import { personioProvider } from './sources/personio.provider'
 import { recruiteeProvider } from './sources/recruitee.provider'
 import { createReedProvider } from './sources/reed.provider'
+import { createAdzunaProvider } from './sources/adzuna.provider'
+import { createCareerjetProvider } from './sources/careerjet.provider'
 import { nextLevelJobsProvider } from './sources/nextleveljobs.provider'
 import { landingJobsProvider } from './sources/landingjobs.provider'
 import { justJoinProvider } from './sources/justjoin.provider'
@@ -85,6 +87,8 @@ const VALIDATORS = [
   createJSearchProvider({ credential: NO_KEY }),
   createTheirStackProvider({ credential: NO_KEY }),
   createReedProvider({ credential: NO_KEY }),
+  createAdzunaProvider({ credential: NO_KEY }),
+  createCareerjetProvider({ credential: NO_KEY }),
   djinniProvider,
   wwrProvider,
   pythonOrgProvider,

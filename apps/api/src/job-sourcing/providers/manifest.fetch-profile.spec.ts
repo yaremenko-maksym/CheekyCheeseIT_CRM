@@ -150,6 +150,12 @@ const EXPECTED: Record<string, unknown> = {
   'jobtech.api.data-it': daily(1440),
   'web3career.api.jobs': daily(1440),
   'findwork.api.developer-remote': daily(1440),
+  'adzuna.api.it-jobs-pl': daily(1440),
+  'adzuna.api.it-jobs-de': daily(1440),
+  'adzuna.api.it-jobs-gb': daily(1440),
+  'careerjet.api.developer-gb': daily(1440),
+  'careerjet.api.developer-de': daily(1440),
+  'careerjet.api.developer-pl': daily(1440),
 }
 
 describe('the fetch profile of every manifest entry (ADR section 8)', () => {
