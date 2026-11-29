@@ -24,6 +24,8 @@ const TEAM_ID = nsId(NS, 11)
 const PROJECT_ID = nsId(NS, 12)
 const DRAFT_APPROVAL_ID = nsId(NS, 13)
 const SHARE_APPROVAL_ID = nsId(NS, 14)
+// the ADMIN-created credential is pinned to this id, so a reseed keeps every swept url valid
+const CREDENTIAL_ID = nsId(NS, 15)
 // the projects module hides a project from a caller with no access (404, not 403)
 const HIDING = ['PROJECT_NOT_FOUND', 'APPROVAL_NOT_FOUND_OR_CLOSED']
 
@@ -66,7 +68,7 @@ const LISTS = {
 
 describe.skipIf(!hasDatabaseUrl())('projects / teams — MANAGER deny over HTTP', () => {
   let app: ManagerDenyApp
-  let credentialId = ''
+  const credentialId = CREDENTIAL_ID
 
   async function cleanup(): Promise<void> {
     await app.pool.query(`DELETE FROM approvals WHERE id = ANY($1::uuid[])`, [
@@ -80,8 +82,8 @@ describe.skipIf(!hasDatabaseUrl())('projects / teams — MANAGER deny over HTTP'
     await app.pool.query(`DELETE FROM users WHERE id = $1`, [SENIOR_ID])
   }
 
-  beforeAll(async () => {
-    app = await bootManagerDenyApp(NS)
+  /** The rows every sweep runs on; also the reseed before each ADMIN replay. */
+  async function seed(): Promise<void> {
     await cleanup()
     await app.pool.query(
       `INSERT INTO users (id, email, display_name, role) VALUES ($1, $2, 'Deny spec SENIOR', 'SENIOR')`,
@@ -100,10 +102,11 @@ describe.skipIf(!hasDatabaseUrl())('projects / teams — MANAGER deny over HTTP'
        VALUES ($1, 'Deny spec project', 'Deny Co', 'Other', now(), $2, 1000, 'DRAFT')`,
       [PROJECT_ID, SENIOR_ID],
     )
-    // live approvals the MANAGER is not the approver of: the draft (ADMIN) and a share change (SENIOR)
+    // live approvals the MANAGER is not the approver of, both with the ADMIN as approver (a draft,
+    // and a share change the SENIOR proposed), so the ADMIN replay of each hiding 404 reaches the row
     await app.pool.query(
       `INSERT INTO approvals (id, subject_type, subject_id, approver_user_id, proposed_by_user_id)
-       VALUES ($1, 'PROJECT', $3, $4, $5), ($2, 'PROJECT_SENIOR_SHARE', $3, $5, $4)`,
+       VALUES ($1, 'PROJECT', $3, $4, $5), ($2, 'PROJECT_SENIOR_SHARE', $3, $4, $5)`,
       [DRAFT_APPROVAL_ID, SHARE_APPROVAL_ID, PROJECT_ID, app.admin.id, SENIOR_ID],
     )
     const cred = await app.call(app.admin, 'POST', `/api/projects/${PROJECT_ID}/credentials`, {
@@ -111,7 +114,34 @@ describe.skipIf(!hasDatabaseUrl())('projects / teams — MANAGER deny over HTTP'
       password: 'admin-secret',
     })
     if (cred.status !== 201) throw new Error(`ADMIN credential create: ${cred.status}`)
-    credentialId = (cred.body as { id: string }).id
+    await app.pool.query(`UPDATE project_credentials SET id = $1 WHERE id = $2`, [
+      CREDENTIAL_ID,
+      (cred.body as { id: string }).id,
+    ])
+  }
+
+  /** The MANAGER changed nothing: the approvals are live, the project a draft, one credential. */
+  async function assertUntouched(): Promise<void> {
+    const { rows } = await app.pool.query(
+      `SELECT status::text AS status FROM approvals WHERE id = ANY($1::uuid[]) ORDER BY subject_type`,
+      [[DRAFT_APPROVAL_ID, SHARE_APPROVAL_ID]],
+    )
+    expect(rows).toEqual([{ status: 'PENDING' }, { status: 'PENDING' }])
+    const project = await app.pool.query(
+      `SELECT name, status::text AS status FROM projects WHERE id = $1`,
+      [PROJECT_ID],
+    )
+    expect(project.rows).toEqual([{ name: 'Deny spec project', status: 'DRAFT' }])
+    const creds = await app.pool.query(
+      `SELECT label FROM project_credentials WHERE project_id = $1`,
+      [PROJECT_ID],
+    )
+    expect(creds.rows).toEqual([{ label: 'Admin' }])
+  }
+
+  beforeAll(async () => {
+    app = await bootManagerDenyApp(NS)
+    await seed()
   }, 300_000)
 
   afterAll(async () => {
@@ -128,10 +158,20 @@ describe.skipIf(!hasDatabaseUrl())('projects / teams — MANAGER deny over HTTP'
       },
       params: { id: PROJECT_ID, userId: SENIOR_ID },
       hidingCodes: HIDING,
+      afterManager: assertUntouched,
+      reseed: seed,
     })
     expect(r.unknownKeys).toEqual([])
     expect(r.failures).toEqual([])
     expect(r.swept.length).toBeGreaterThan(12)
+    // each hiding 404 was replayed as ADMIN on the same row and did not hide it from him
+    expect(r.hidden.sort()).toEqual([
+      'ProjectsController.approveDraft',
+      'ProjectsController.approveSeniorShareChange',
+      'ProjectsController.findOne',
+      'ProjectsController.rejectDraft',
+      'ProjectsController.rejectSeniorShareChange',
+    ])
   })
 
   it('sweep: every teams handler refuses the MANAGER on a real team', async () => {
@@ -139,7 +179,9 @@ describe.skipIf(!hasDatabaseUrl())('projects / teams — MANAGER deny over HTTP'
       except: { 'TeamsController.findAll': LISTS['TeamsController.findAll'] },
       bodies: TEAM_BODIES,
       params: { id: TEAM_ID, userId: SENIOR_ID },
+      afterManager: assertUntouched,
     })
+    expect(r.hidden).toEqual([])
     expect(r.unknownKeys).toEqual([])
     expect(r.failures).toEqual([])
     expect(r.swept.length).toBeGreaterThan(8)
@@ -150,15 +192,13 @@ describe.skipIf(!hasDatabaseUrl())('projects / teams — MANAGER deny over HTTP'
       bodies: PROJECT_DATA_BODIES,
       params: { projectId: PROJECT_ID, id: credentialId },
       hidingCodes: HIDING,
+      afterManager: assertUntouched,
+      reseed: seed,
     })
     expect(r.unknownKeys).toEqual([])
     expect(r.failures).toEqual([])
     expect(r.swept.length).toBe(8)
-    const { rows } = await app.pool.query(
-      `SELECT label FROM project_credentials WHERE project_id = $1`,
-      [PROJECT_ID],
-    )
-    expect(rows).toEqual([{ label: 'Admin' }])
+    expect(r.hidden).toHaveLength(8)
   })
 
   it('lists: ADMIN sees the seeded project and team, MANAGER gets []', async () => {
@@ -169,19 +209,6 @@ describe.skipIf(!hasDatabaseUrl())('projects / teams — MANAGER deny over HTTP'
       const mgr = await app.call(app.manager, 'GET', url)
       expect(mgr).toEqual({ status: 200, body: [] })
     }
-  })
-
-  it('after the sweep: the live approvals and the project are untouched', async () => {
-    const { rows } = await app.pool.query(
-      `SELECT status::text AS status FROM approvals WHERE id = ANY($1::uuid[]) ORDER BY subject_type`,
-      [[DRAFT_APPROVAL_ID, SHARE_APPROVAL_ID]],
-    )
-    expect(rows).toEqual([{ status: 'PENDING' }, { status: 'PENDING' }])
-    const project = await app.pool.query(
-      `SELECT name, status::text AS status FROM projects WHERE id = $1`,
-      [PROJECT_ID],
-    )
-    expect(project.rows).toEqual([{ name: 'Deny spec project', status: 'DRAFT' }])
   })
 
   it('the hiding 404 is a refusal: the ADMIN control reaches the same project, legend and credentials', async () => {

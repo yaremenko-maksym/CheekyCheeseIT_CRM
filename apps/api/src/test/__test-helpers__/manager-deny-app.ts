@@ -241,9 +241,18 @@ export interface SweepOptions {
   params?: Readonly<Record<string, string>>
   /**
    * 404 codes the module answers a caller with no access to an EXISTING row (it hides the row
-   * instead of a 403). The spec must show the ADMIN control reaching the same row.
+   * instead of a 403). Such a 404 counts as a refusal only if the ADMIN control, replaying the
+   * SAME request (method, url, body), does not get the same 404 and is not refused by a gate.
    */
   hidingCodes?: readonly string[]
+  /**
+   * Called once after every MANAGER call and before any ADMIN replay: the spec asserts here that
+   * the MANAGER changed nothing (the replays may write, so a later check would prove nothing).
+   */
+  afterManager?: () => Promise<void>
+  /** Restores the seeded rows before each ADMIN replay and once after the last. Required when a
+   * hiding 404 is seen. */
+  reseed?: () => Promise<void>
 }
 
 /**
@@ -255,12 +264,26 @@ export interface SweepOptions {
 export async function sweepManagerDeny(
   app: ManagerDenyApp,
   controllers: readonly string[],
-  { except = {}, bodies = {}, params = {}, hidingCodes = [] }: SweepOptions = {},
-): Promise<{ swept: string[]; failures: string[]; unknownKeys: string[] }> {
+  {
+    except = {},
+    bodies = {},
+    params = {},
+    hidingCodes = [],
+    afterManager,
+    reseed,
+  }: SweepOptions = {},
+): Promise<{ swept: string[]; failures: string[]; unknownKeys: string[]; hidden: string[] }> {
   const routes = app.routes.filter((r) => controllers.includes(r.controller))
   const keys = new Set(routes.map((r) => `${r.controller}.${r.handler}`))
   const swept: string[] = []
   const failures: string[] = []
+  const hidden: Array<{
+    key: string
+    method: HttpMethod
+    url: string
+    body: unknown
+    code: string
+  }> = []
   for (const r of routes) {
     const key = `${r.controller}.${r.handler}`
     if (key in except) continue
@@ -268,10 +291,27 @@ export async function sweepManagerDeny(
     const body = r.method === 'GET' ? undefined : key in bodies ? bodies[key] : {}
     const res = await app.call(app.manager, r.method, url, body)
     swept.push(`${r.method} ${r.path}`)
-    const hidden = res.status === 404 && hidingCodes.includes(errorCode(res.body))
-    const why = hidden ? null : deniedReason(res)
+    const code = errorCode(res.body)
+    const isHidden = res.status === 404 && hidingCodes.includes(code)
+    if (isHidden) hidden.push({ key, method: r.method, url, body, code })
+    const why = isHidden ? null : deniedReason(res)
     if (why) failures.push(`${key} ${r.method} ${r.path}: ${why}`)
   }
+  await afterManager?.()
+  if (hidden.length > 0 && reseed === undefined)
+    failures.push(`hiding 404 on ${hidden.length} route(s) but no reseed for the ADMIN control`)
+  if (reseed !== undefined && hidden.length > 0) {
+    for (const h of hidden) {
+      await reseed()
+      const res = await app.call(app.admin, h.method, h.url, h.body)
+      const why =
+        res.status === 404 && errorCode(res.body) === h.code
+          ? `ADMIN got the same 404 ${h.code}: the row is missing, not hidden`
+          : reachedReason(res)
+      if (why) failures.push(`${h.key} ${h.method} ${h.url} (ADMIN control): ${why}`)
+    }
+    await reseed()
+  }
   const unknownKeys = [...Object.keys(except), ...Object.keys(bodies)].filter((k) => !keys.has(k))
-  return { swept, failures, unknownKeys }
+  return { swept, failures, unknownKeys, hidden: hidden.map((h) => h.key) }
 }
