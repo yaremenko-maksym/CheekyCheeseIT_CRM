@@ -78,7 +78,15 @@ FROM jsonb_to_recordset($hostkeys$[
   {"manifest_id":"jobspresso.sitemap.jobs","host_key":"jobspresso.co"},
   {"manifest_id":"fourdayweek.api.engineering","host_key":"4dayweek.io"},
   {"manifest_id":"germantechjobs.api.jobs","host_key":"germantechjobs.de"},
-  {"manifest_id":"jobtech.api.data-it","host_key":"jobsearch.api.jobtechdev.se"}
+  {"manifest_id":"jobtech.api.data-it","host_key":"jobsearch.api.jobtechdev.se"},
+  {"manifest_id":"web3career.api.jobs","host_key":"web3.career"},
+  {"manifest_id":"findwork.api.developer-remote","host_key":"findwork.dev"},
+  {"manifest_id":"adzuna.api.it-jobs-pl","host_key":"api.adzuna.com"},
+  {"manifest_id":"adzuna.api.it-jobs-de","host_key":"api.adzuna.com"},
+  {"manifest_id":"adzuna.api.it-jobs-gb","host_key":"api.adzuna.com"},
+  {"manifest_id":"careerjet.api.developer-gb","host_key":"search.api.careerjet.net"},
+  {"manifest_id":"careerjet.api.developer-de","host_key":"search.api.careerjet.net"},
+  {"manifest_id":"careerjet.api.developer-pl","host_key":"search.api.careerjet.net"}
 ]$hostkeys$::jsonb) AS x(manifest_id text, host_key text);
 
 UPDATE job_sources s

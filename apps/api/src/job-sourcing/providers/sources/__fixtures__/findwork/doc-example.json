@@ -1,0 +1,52 @@
+{
+  "count": 3,
+  "next": "https://findwork.dev/api/jobs/?page=2",
+  "previous": null,
+  "results": [
+    {
+      "id": 51001,
+      "role": "Senior Backend Engineer",
+      "company_name": "Example Analytics",
+      "company_num_employees": "11-50",
+      "employment_type": "full time",
+      "location": "London",
+      "remote": true,
+      "logo": null,
+      "url": "https://findwork.dev/51001/senior-backend-engineer-at-example-analytics",
+      "text": "<p>Build the ingestion pipeline of an example analytics product.</p>",
+      "date_posted": "2026-11-20T09:15:00Z",
+      "keywords": ["python", "django", "postgres"],
+      "source": "Example Board"
+    },
+    {
+      "id": 51002,
+      "role": "Recruiter",
+      "company_name": "Example Talent",
+      "company_num_employees": null,
+      "employment_type": "contract",
+      "location": null,
+      "remote": true,
+      "logo": null,
+      "url": "https://findwork.dev/51002/recruiter-at-example-talent",
+      "text": "<p>Hire engineers for example clients.</p>",
+      "date_posted": "2026-11-19T12:00:00Z",
+      "keywords": [],
+      "source": "Example Board"
+    },
+    {
+      "id": 51003,
+      "role": "Frontend Developer",
+      "company_name": "Example Studio",
+      "company_num_employees": "1-10",
+      "employment_type": null,
+      "location": "Lisbon, Portugal",
+      "remote": false,
+      "logo": null,
+      "url": "https://findwork.dev/51003/frontend-developer-at-example-studio",
+      "text": null,
+      "date_posted": "2026-11-18T07:45:00Z",
+      "keywords": ["react", "typescript"],
+      "source": "Example Board"
+    }
+  ]
+}
