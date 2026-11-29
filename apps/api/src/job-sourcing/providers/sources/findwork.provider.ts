@@ -134,6 +134,7 @@ function makeSpec(token: string, meter: MeterOption): ApiJsonSourceSpec<Config, 
       companyName: item.company_name,
       location: item.location,
       description: item.text,
+      // Stryker disable next-line StringLiteral: equivalent - the normalizer reads every kind other than 'text' as HTML (normalize/observation.ts).
       descriptionKind: 'html',
       remote: item.remote,
       employmentType: item.employment_type,

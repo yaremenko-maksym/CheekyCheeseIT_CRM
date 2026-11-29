@@ -320,4 +320,44 @@ describe('what a reviewer would otherwise have to take on trust', () => {
     expect(o?.normalized).toMatchObject({ remote: true, tags: ['rust', 'evm'] })
     expect(o?.normalized.descriptionMd).toBe('x')
   })
+
+  it('refusal reasons are the intended ones', () => {
+    const reason = (extra: Record<string, unknown>) => {
+      try {
+        cfg(extra)
+      } catch (e) {
+        return e instanceof Error ? e.message : String(e)
+      }
+      return ''
+    }
+    expect(reason({ query: 'x' })).toContain('Web3.career filters live in tag / country / remote')
+    expect(reason({ window: { from: '2026-10-01', to: '2026-10-02' } })).toContain(
+      'Web3.career has no date window',
+    )
+  })
+
+  it('a drifted root reports why it was refused', async () => {
+    const { batch } = await run([body(['web3.career', 'example'])])
+    expect(batch.requests.at(-1)?.error?.message).toContain(
+      'the Web3.career root holds neither a job array nor job objects',
+    )
+  })
+
+  it('a null in the root is not a job object', () => {
+    expect(web3CareerJobs(['meta', null])).toBeNull()
+  })
+
+  it('a non-object job is never read as a title: it reaches validation and is invalid', async () => {
+    const { batch } = await run([
+      body(['m', [null, 'x', 7, { title: 7 }, { id: 'no-title' }, job('a')]]),
+    ])
+    expect(batch.outcome).toBe('SUCCEEDED')
+    expect(batch.counts).toEqual({
+      raw: 6,
+      normalized: 1,
+      invalid: 5,
+      quarantined: 0,
+      discarded: 0,
+    })
+  })
 })

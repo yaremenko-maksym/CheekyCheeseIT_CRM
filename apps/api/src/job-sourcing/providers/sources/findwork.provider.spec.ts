@@ -298,4 +298,36 @@ describe('what a reviewer would otherwise have to take on trust', () => {
     expect(o?.normalized.tags).toEqual(['go', 'k8s'])
     expect(o?.normalized.employmentType).toBe('contract')
   })
+
+  it('refusal reasons are the intended ones', () => {
+    const reason = (extra: Record<string, unknown>) => {
+      try {
+        cfg(extra)
+      } catch (e) {
+        return e instanceof Error ? e.message : String(e)
+      }
+      return ''
+    }
+    expect(reason({ query: 'x' })).toContain('Findwork search text lives in search / location')
+    expect(reason({ window: { from: '2026-10-01', to: '2026-10-02' } })).toContain(
+      'Findwork has no date window',
+    )
+  })
+
+  it('an error that quotes the bare token is redacted', async () => {
+    const { batch } = await run([{ throws: new Error(`invalid ${TOKEN} for account`) }])
+    expect(batch.requests[0]?.error?.message).toBe('invalid [REDACTED] for account')
+  })
+
+  it('a non-object result is never read as a title: it reaches validation and is invalid', async () => {
+    const { batch } = await run([body([null, 'x', 7, { role: 7 }, { id: 9 }, job(1)])])
+    expect(batch.outcome).toBe('SUCCEEDED')
+    expect(batch.counts).toEqual({
+      raw: 6,
+      normalized: 1,
+      invalid: 5,
+      quarantined: 0,
+      discarded: 0,
+    })
+  })
 })

@@ -119,6 +119,11 @@ describe('hasKeyedCredential / keyProvisioned (task key-sources-smoke)', () => {
     expect(keyProvisioned('JSEARCH_API', only('RAPIDAPI_KEY', 'k'))).toBe(true)
     expect(keyProvisioned('JSEARCH_API', only('RAPIDAPI_KEY', ''))).toBe(false)
     expect(keyProvisioned('JOOBLE_API', only('RAPIDAPI_KEY', 'k'))).toBe(false)
+    // Each type reads its OWN key: the type-to-provider map is what routes it there.
+    expect(keyProvisioned('WEB3CAREER_API', only('WEB3CAREER_API_TOKEN', 'k'))).toBe(true)
+    expect(keyProvisioned('WEB3CAREER_API', only('FINDWORK_API_TOKEN', 'k'))).toBe(false)
+    expect(keyProvisioned('FINDWORK_API', only('FINDWORK_API_TOKEN', 'k'))).toBe(true)
+    expect(keyProvisioned('FINDWORK_API', only('WEB3CAREER_API_TOKEN', 'k'))).toBe(false)
   })
 
   it('a keyless type is never provisioned, whatever the env holds', () => {

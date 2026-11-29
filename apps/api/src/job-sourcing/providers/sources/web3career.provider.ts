@@ -144,6 +144,7 @@ function makeSpec(token: string, meter: MeterOption): ApiJsonSourceSpec<Config, 
         },
       }
     },
+    // Stryker disable next-line ArrayDeclaration: unreachable - the envelope refine already refused every root for which web3CareerJobs is null.
     extractItems: (envelope) => web3CareerJobs(envelope) ?? [],
     // A NON_IT title (the funnel's verdict) is not a software role: skipped before validation.
     skipItem: (element) =>
@@ -161,6 +162,7 @@ function makeSpec(token: string, meter: MeterOption): ApiJsonSourceSpec<Config, 
       companyName: item.company,
       location: item.location,
       description: item.description,
+      // Stryker disable next-line StringLiteral: equivalent - the normalizer reads every kind other than 'text' as HTML (normalize/observation.ts).
       descriptionKind: 'html',
       remote: item.remote,
       tags: [...new Set(item.tags)],
@@ -194,15 +196,14 @@ export function createWeb3CareerProvider(
       QUOTA_PROVIDER_ENV_KEY.web3career,
       options.credential,
     )
-    const encoded = encodeURIComponent(token)
     return collectJsonPages(
       {
         ...makeSpec(token, meter),
         limits: { maxPages: WEB3CAREER_MAX_PAGES_CEILING, maxItemsPerPage: config.limit },
       },
       config,
-      // The token AND its percent-encoded wire form, when the two differ.
-      withSecrets(ctx, encoded === token ? [token] : [token, encoded]),
+      // The raw token only: the redactor derives the percent-encoded wire form itself.
+      withSecrets(ctx, [token]),
     )
   })
 }

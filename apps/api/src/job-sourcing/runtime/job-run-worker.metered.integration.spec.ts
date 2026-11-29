@@ -24,6 +24,8 @@ import {
   createSmartRecruitersProvider,
 } from '../providers/sources/smartrecruiters.provider'
 import { createTheirStackProvider } from '../providers/sources/theirstack.provider'
+import { createWeb3CareerProvider } from '../providers/sources/web3career.provider'
+import { createFindworkProvider } from '../providers/sources/findwork.provider'
 import {
   type FixtureServer,
   type World,
@@ -115,6 +117,22 @@ const METERED: {
     unit: 'REQUEST',
     limit: 100,
     body: { limit: 100, offset: 0, totalFound: 0, content: [] },
+  },
+  {
+    type: 'WEB3CAREER_API',
+    provider: createWeb3CareerProvider({ credential }),
+    config: {},
+    unit: 'REQUEST',
+    limit: 100,
+    body: sourceFixture('web3career', 'doc-example'),
+  },
+  {
+    type: 'FINDWORK_API',
+    provider: createFindworkProvider({ credential }),
+    config: { search: `t7 ${TAG}`, remote: true },
+    unit: 'REQUEST',
+    limit: 100,
+    body: sourceFixture('findwork', 'doc-example'),
   },
 ]
 
