@@ -197,10 +197,10 @@ export function dayTotal(rows) {
 //   line 1: title (wraps, OD-7)  | amount (right, tabular; the track fits «−12 400,00 UAH», 128 px at 16 px)
 //   line 2: type label           | [status chip slot] [clip slot 14] [time] (right-aligned, in the fixed track)
 //   line 3: project (phone only, the full width of main + trail, so typical values never wrap; OD-7 re-balance)
-//   ≥ 600 px of viewport (tablet pane, desktop boards): the project returns to line 2 at x = type + 80.
+//   a list card ≥ 520 px wide (container query, not the viewport): the project returns to line 2 at x = type + 80;
+//   a narrower card (the two-pane list pane) keeps it on line 3, so the project track is never 113 px (R9-01).
 // Status and receipt slots live in the fixed trailing track, so a chip never moves the project; the clip slot is
-// reserved on every row. A value wider than the track (≥ 1 000 000) moves only its currency code to a second line
-// inside the track; it is never cut. --amt: 128 (≥ 360), 120 at 15 px (< 360); --act: 44 when the list has row menus.
+// reserved on every row. A number never wraps (research 2026-11-29): the track is sized to «−12 400,00 UAH». --amt: 128 (≥ 360), 120 at 15 px (< 360); --act: 44 when the list has row menus.
 // The skeleton is this same function (skeleton: true): the same cells, placeholder bars at the same line heights.
 export const TYPE_SLOT = 72
 export const TXN_CSS = `.txn{display:grid;grid-template-columns:36px minmax(0,1fr) var(--amt,128px) var(--act,0px);column-gap:12px;row-gap:2px;align-items:start;min-height:64px;padding:8px 16px}
@@ -209,10 +209,11 @@ export const TXN_CSS = `.txn{display:grid;grid-template-columns:36px minmax(0,1f
 .txn > .lead{grid-row:1 / span 3;margin-top:2px}
 .txn .typ{grid-column:2;grid-row:2;white-space:nowrap}
 .txn .proj{grid-column:2 / 4;grid-row:3}
+.group{container-type:inline-size}
 .txn .t2{grid-column:3;grid-row:2;display:flex;justify-content:flex-end;align-items:center;gap:6px;white-space:nowrap}
 .txn .act{grid-column:4;grid-row:1 / span 3;align-self:center;margin-right:-8px}
 .skb{display:inline-block;vertical-align:middle;border-radius:6px}
-@media (min-width:600px){.txn .proj{grid-column:2;grid-row:2;margin-left:${TYPE_SLOT + 8}px}}`
+@container (min-width:520px){.txn .proj{grid-column:2;grid-row:2;margin-left:${TYPE_SLOT + 8}px}}`
 export function txnRow(x, { compact = false, menu = false, skeleton = false, i = 0 } = {}) {
   const sk = (w, h) => `<span class="sk skb" style="width:${w}px;height:${h}px"></span>`
   const [type, ...rest] = skeleton ? ['', ''] : x.s.split(' · ')
@@ -235,10 +236,8 @@ export function txnRow(x, { compact = false, menu = false, skeleton = false, i =
     !skeleton && x.match
       ? ';background:oklch(0.84 0.183 85.3 / 0.1);box-shadow:inset 3px 0 0 var(--primary)'
       : ''
-  const amt = (a) => {
-    const k = a.lastIndexOf(' ')
-    return `<span style="white-space:nowrap">${a.slice(0, k)}</span> <span style="white-space:nowrap">${a.slice(k + 1)}</span>`
-  }
+  // research 2026-11-29: a number never wraps and is never cut; the trailing track fits the widest realistic value.
+  const amt = (a) => `<span style="white-space:nowrap">${a}</span>`
   return `<div class="lrow two txn" data-row style="--inset:64px${menu ? ';--act:44px;padding-right:8px' : ''}${hl}"><div class="lead${skeleton ? ' sk' : ''}" data-track="lead">${skeleton ? '' : icon(x.ic, { size: 18 })}</div>
   <div class="t-body clamp2" data-track="title" style="font-weight:500;grid-column:2;grid-row:1">${skeleton ? sk([110, 90, 120][i % 3], 14) : x.t}</div><span class="amount ${!skeleton && !x.neg ? 'pos' : ''}" data-track="amount" data-edge="end" style="grid-column:3;grid-row:1;text-align:right;line-height:22px">${skeleton ? sk(96, 14) : amt(x.a)}</span>
   <span class="t-foot muted typ" data-track="type" style="font-weight:600">${skeleton ? sk(TYPE_SLOT - 16, 10) : type}</span><span class="t-foot muted t2" data-track="trail2" data-edge="end">${status}${clip}<span class="num" data-track="time" data-edge="end">${skeleton ? sk(40, 10) : x.time}</span></span>

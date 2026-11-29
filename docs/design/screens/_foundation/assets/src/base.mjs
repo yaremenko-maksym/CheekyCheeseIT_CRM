@@ -79,6 +79,8 @@ html,body{background:var(--bg);color:var(--fg);font-family:Inter,system-ui,sans-
 .row{display:flex;align-items:center}
 .col{display:flex;flex-direction:column}
 .grow{flex:1;min-width:0}
+/* OD-7 + research 2026-11-29 (wrap vs truncate): controls and rows use min-height, never a fixed height, so a label
+   may grow at 200 % text (WCAG 1.4.4); at the default size a control label fits one line (uitext.mjs checks). */
 /* OD-7 (owner 2026-11-29): data is never cut with «…»; .trunc / .clamp2 keep their names but WRAP inside the track */
 .trunc{min-width:0;overflow-wrap:anywhere}
 .clamp2{min-width:0;overflow-wrap:anywhere}
@@ -144,19 +146,19 @@ html,body{background:var(--bg);color:var(--fg);font-family:Inter,system-ui,sans-
 .group > li{position:relative}
 .group > li + li::before{content:'';position:absolute;top:0;right:0;height:1px;background:var(--separator)}
 .amount{font-size:16px;font-weight:600;font-variant-numeric:tabular-nums;letter-spacing:-0.01em}
-.pill{display:inline-flex;align-items:center;gap:4px;height:22px;padding:0 8px;border-radius:11px;font-size:12px;font-weight:500;background:var(--surface);color:var(--fg);border:1px solid var(--border);white-space:nowrap}
+.pill{display:inline-flex;align-items:center;gap:4px;min-height:22px;padding:0 8px;border-radius:11px;font-size:12px;font-weight:500;background:var(--surface);color:var(--fg);border:1px solid var(--border);white-space:nowrap}
 .pill.y{background:var(--yellow-subtle);color:var(--primary);border-color:oklch(0.32 0.06 85)}
 .pill.ok{color:var(--positive);border-color:oklch(0.35 0.06 160);background:oklch(0.2 0.03 160)}
 .pill.warn{color:var(--warning);border-color:oklch(0.38 0.07 55);background:oklch(0.21 0.035 55)}
 .pill.err{color:var(--destructive);border-color:oklch(0.38 0.09 22);background:oklch(0.2 0.04 22)}
-.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;height:44px;padding:0 18px;border-radius:12px;font-size:16px;font-weight:600;white-space:nowrap}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:44px;line-height:20px;padding:0 18px;border-radius:12px;font-size:16px;font-weight:600;white-space:nowrap}
 .btn.primary{background:var(--primary);color:var(--primary-fg)}
 .btn.secondary{background:var(--secondary);color:var(--fg);border:1px solid var(--border)}
 .btn.ghost{color:var(--fg)}
-.btn.sm{height:32px;padding:0 12px;font-size:13px;border-radius:8px}
+.btn.sm{min-height:32px;padding:0 12px;font-size:13px;border-radius:8px}
 .btn.dis{opacity:0.45}
 /* coarse pointer (phone, tablet, touch laptop): every control is a real 44 px target */
-.touch .btn.sm{height:44px}
+.touch .btn.sm{min-height:44px}
 /* Key hints only under a fine pointer (F0-04): a touch device has no Esc, ⌘K or C to show. */
 .touch .kbdkey{display:none}
 .touch .kbdkey.keep{display:inline-grid}
@@ -289,10 +291,7 @@ export const currencyPill = (c = 'USD') =>
 // R4-16: a file name truncates in the MIDDLE: the head ellipsizes, the last 4 characters of the base name and
 // the extension never do («receipt-offi…-nov.jpg»); the full name is the accessible name and the tooltip.
 export function fileName(name, cls = 't-sub', style = 'font-weight:600') {
-  // OD-7 (supersedes R4-16 / R5-31): a file name is never cut. It wraps inside its track at safe points, after
-  // «.», «-», «_», «/», «@» (a <wbr> after each), and the row grows.
-  const safe = name.replace(/([._\-/@])/g, '$1<wbr>')
-  return `<div class="${cls}" data-file style="min-width:0;overflow-wrap:anywhere;${style}">${safe}</div>`
+  return token(name, { cls, style, kind: 'file' })
 }
 
 // OD-4: a button keeps one width for all its labels: every label sits in one grid cell, the inactive ones hidden
@@ -308,3 +307,17 @@ export const btnStack = (labels, on = 0, { cls = 'primary', style = '' } = {}) =
 // OD-3: the track guides drawn over a frame (documentation, [data-note]): for every [data-grid] container, the
 // tracks of its first [data-row] as tinted columns with their names. The layout under them is untouched.
 export const GUIDES = `<script>addEventListener('load',()=>{for(const g of document.querySelectorAll('[data-grid]')){const row=g.querySelector('[data-row]');if(!row)continue;const gb=g.getBoundingClientRect();const hs=[...g.querySelectorAll('thead th')].map(h=>h.textContent.trim()||'дії');const ts=row.matches('tr')?[...row.children].map((c,i)=>(c.dataset.track=c.dataset.track||hs[i],c)):[...row.querySelectorAll('[data-track]')];for(const t of ts){const r=t.getBoundingClientRect();const d=document.createElement('div');d.setAttribute('data-note','');d.setAttribute('aria-hidden','true');d.style.cssText='position:fixed;pointer-events:none;z-index:200;left:'+r.left+'px;width:'+Math.max(r.width,2)+'px;top:'+gb.top+'px;height:'+gb.height+'px;background:oklch(0.84 0.183 85.3 / 0.10);border-left:1px solid oklch(0.84 0.183 85.3 / 0.7);border-right:1px dashed oklch(0.84 0.183 85.3 / 0.4)';const l=document.createElement('span');l.textContent=t.dataset.track+' '+Math.round(r.width);l.style.cssText='position:absolute;top:2px;left:2px;font:600 10px/12px Inter;color:var(--primary-fg);background:var(--primary);padding:1px 4px;border-radius:3px;white-space:nowrap';d.append(l);document.body.append(d)}}})</script>`
+
+// Long tokens (research 2026-11-29 §6; owner question open): emails, wallet addresses, hashes, file names, URLs.
+// TOKEN_MODE 'full' (current): the whole value, breaking at safe points (after . - _ / @) and anywhere for hashes;
+// 'middle': the start and the last 4 characters + extension with a middle «…» and the full value as the name.
+// Switching costs one line here. A detail shows the full value with a copy button (detail.mjs).
+export const TOKEN_MODE = 'full'
+export function token(v, { cls = 't-sub', style = '', kind = 'text' } = {}) {
+  if (TOKEN_MODE === 'middle') {
+    const dot = kind === 'file' ? v.lastIndexOf('.') : -1
+    const cut = Math.max(0, (dot > 0 ? dot : v.length) - 4)
+    return `<div class="${cls}" data-file aria-label="${v}" style="display:flex;min-width:0;white-space:nowrap;${style}"><span aria-hidden="true" style="overflow:hidden;text-overflow:ellipsis;min-width:0">${v.slice(0, cut)}</span><span aria-hidden="true" style="flex:none">${v.slice(cut)}</span></div>`
+  }
+  return `<div class="${cls}" data-file style="min-width:0;overflow-wrap:anywhere;${style}">${v.replace(/([._\-/@])/g, '$1<wbr>')}</div>`
+}
