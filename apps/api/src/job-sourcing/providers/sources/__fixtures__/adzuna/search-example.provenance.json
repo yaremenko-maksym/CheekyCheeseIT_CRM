@@ -1,0 +1,12 @@
+{
+  "url": "https://api.adzuna.com/v1/api/jobs/pl/search/1",
+  "fetchedAt": "1970-01-01T00:00:00.000Z",
+  "httpStatus": 0,
+  "rawSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+  "fileSha256": "8deeec9efe06bc0979a7f9a6e44b955034491cef97ad8e8de13ee32b1d584304",
+  "trimmedBy": "none: written by hand from the Adzuna search documentation (developer.adzuna.com/docs/search and /overview, read 2026-11-29)",
+  "termsUrl": "https://developer.adzuna.com/docs/terms_of_service",
+  "termsCheckedAt": "1970-01-01T00:00:00.000Z",
+  "permission": "KEY_REQUIRED",
+  "notes": "SENTINEL: UNIT EXAMPLE ONLY, NOT A CAPTURE. No Adzuna key is provisioned and the live API was never called. The field names (results[].id, title, description, created, redirect_url, company.display_name, location.display_name/area, category.tag it-jobs) follow the documented example response; count is assumed from the API's search results class and is optional in the adapter. The terms page was not read (it answers 403 to bots, research 2026-11-24). The second record is a NON_IT title and the third has no company and a zoneless date, to pin the adapter's handling. Replace this file with a capture of the owner's controlled authenticated smoke."
+}

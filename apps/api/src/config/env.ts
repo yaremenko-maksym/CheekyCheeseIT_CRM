@@ -475,6 +475,21 @@ const envSchema = z
     RAPIDAPI_KEY: optionalCredential(),
     THEIRSTACK_API_KEY: optionalCredential(),
     REED_API_KEY: optionalCredential(),
+    /** Web3.career API token; the API takes it as the `token` query parameter. */
+    WEB3CAREER_API_TOKEN: optionalCredential(),
+    /** Findwork API token; sent as `Authorization: Token <token>`. */
+    FINDWORK_API_TOKEN: optionalCredential(),
+    ADZUNA_APP_ID: optionalCredential(),
+    ADZUNA_APP_KEY: optionalCredential(),
+    CAREERJET_AFFID: optionalCredential(),
+    /**
+     * The server's own public egress IP, sent as Careerjet's required `user_ip`. An IPv4 or IPv6
+     * address, blank = unset; not the credential floor (`1.1.1.1` is 7 characters and still redactable).
+     */
+    CAREERJET_USER_IP: z.preprocess(
+      (v) => (typeof v === 'string' && v.trim() === '' ? undefined : v),
+      z.union([z.ipv4(), z.ipv6()]).optional(),
+    ),
 
     // r5 Task 2.5 T5 — how long one daily handler (02:30 HTML, 05:00 API) keeps claiming sources.
     // Ceiling 2 h so the 02:30 window is over before the 05:00 one starts; blank = default.
