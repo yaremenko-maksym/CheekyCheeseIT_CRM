@@ -3,8 +3,9 @@ import { cleanup, render, screen } from '@testing-library/react'
 import { useEdgeSwipeBack } from '../use-edge-swipe-back'
 
 const back = vi.fn()
+let canGoBack = true
 vi.mock('@tanstack/react-router', () => ({
-  useRouter: () => ({ history: { back } }),
+  useRouter: () => ({ history: { back, canGoBack: () => canGoBack } }),
 }))
 
 let dialogOpen = false
@@ -40,6 +41,7 @@ function swipe(target: Element, fromX: number, toX: number) {
 beforeEach(() => {
   back.mockClear()
   dialogOpen = false
+  canGoBack = true
 })
 afterEach(cleanup)
 
@@ -74,6 +76,13 @@ describe('useEdgeSwipeBack', () => {
 
   it('ignores a swipe while a dialog or sheet is open', () => {
     dialogOpen = true
+    render(<Harness />)
+    swipe(screen.getByTestId('plain'), 10, 120)
+    expect(back).not.toHaveBeenCalled()
+  })
+
+  it('does nothing without history to go back to', () => {
+    canGoBack = false
     render(<Harness />)
     swipe(screen.getByTestId('plain'), 10, 120)
     expect(back).not.toHaveBeenCalled()

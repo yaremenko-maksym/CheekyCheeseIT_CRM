@@ -80,7 +80,7 @@ describe('AppShell', () => {
     const tabs = tabItemsFor('ADMIN', { isTeamless: false })
     expect(within(bar).getAllByRole('link')).toHaveLength(tabs.length)
     // /pending sits in «Ще» for ADMIN, so its count moves to «Ще».
-    expect(within(bar).getByRole('button', { name: 'Ще, 3 нових' })).toBeInTheDocument()
+    expect(within(bar).getByRole('button', { name: 'Ще, 3 нові' })).toBeInTheDocument()
   })
 
   it('«Ще» lists every destination the tabs do not hold, plus sign-out', async () => {
@@ -90,5 +90,17 @@ describe('AppShell', () => {
     const more = moreItemsFor('ADMIN', { isTeamless: false })
     expect(within(sheet).getAllByRole('link')).toHaveLength(more.length)
     expect(within(sheet).getByRole('button', { name: 'Вийти з акаунта' })).toBeInTheDocument()
+  })
+
+  // viewport-fit=cover + a translucent status bar: in an installed PWA the chrome draws under the
+  // status bar, so the tablet and desktop chrome pad by --safe-top like the rail and the phone bar.
+  it('tablet and desktop chrome inset by the top safe area', async () => {
+    renderShell(768)
+    await screen.findByTestId('tablet-rail')
+    expect(screen.getByRole('banner')).toHaveClass('pt-[var(--safe-top)]')
+
+    act(() => setViewport(1440))
+    expect(screen.getByTestId('desktop-sidebar')).toHaveClass('pt-[var(--safe-top)]')
+    expect(screen.getByRole('banner')).toHaveClass('pt-[var(--safe-top)]')
   })
 })

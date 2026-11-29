@@ -43,7 +43,8 @@ export function useEdgeSwipeBack(enabled: boolean): void {
       const dx = point.clientX - start.x
       const dy = Math.abs(point.clientY - start.y)
       start = null
-      if (dx > MIN_DISTANCE_PX && dx > dy * 2) router.history.back()
+      // No history (a cold launch onto this screen): back would leave the app.
+      if (dx > MIN_DISTANCE_PX && dx > dy * 2 && router.history.canGoBack()) router.history.back()
     }
 
     document.addEventListener('touchstart', onStart, { passive: true })

@@ -7,7 +7,7 @@ import { useLogout } from '@/lib/use-logout'
 import { ResponsiveSheet } from '@/components/ui/responsive-sheet'
 import { useRoleLabel } from '@/components/ui/role-select'
 import { UserAvatar } from '@/components/users/UserAvatar'
-import { formatBadge } from './use-shell-nav'
+import { badgeName, formatBadge } from './use-shell-nav'
 
 interface MoreSheetProps {
   open: boolean
@@ -81,7 +81,7 @@ export function MoreSheet({
                         to={item.to}
                         {...(item.activeOptions ? { activeOptions: item.activeOptions } : {})}
                         onClick={close}
-                        aria-label={badge ? t`${label}, ${badge} нових` : undefined}
+                        aria-label={badge ? badgeName(i18n, label, badge) : undefined}
                         className={`${ROW} data-[status=active]:font-semibold`}
                       >
                         <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-accent">

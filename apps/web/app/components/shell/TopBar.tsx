@@ -92,7 +92,7 @@ export function TopBar({ variant, slots = {}, bellEnabled = true, banners }: Top
           'relative flex items-center gap-2 border-b border-border/60',
           variant === 'mobile'
             ? 'h-[calc(44px+var(--safe-top))] bg-card/95 px-1 pt-[var(--safe-top)] backdrop-blur-[20px] [@media(prefers-reduced-transparency:reduce)]:bg-card'
-            : 'h-14 px-4 lg:px-6',
+            : 'h-[calc(56px+var(--safe-top))] px-4 pt-[var(--safe-top)] lg:px-6',
         )}
       >
         {back}

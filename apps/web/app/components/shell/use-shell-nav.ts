@@ -1,3 +1,5 @@
+import { msg } from '@lingui/core/macro'
+import type { I18n } from '@lingui/core'
 import type { SessionUser } from '@crm/shared'
 import { useActiveTeam } from '@/hooks/use-active-team'
 import { usePendingItems } from '@/hooks/use-pending-items'
@@ -30,4 +32,12 @@ export function useShellNav(user: SessionUser): ShellNav {
 /** «99+» above 99, the exact number otherwise. */
 export function formatBadge(count: number): string {
   return count > 99 ? '99+' : String(count)
+}
+
+// Module-level `msg` plural, not the `plural()` macro (breaks under Stryker, see TxDateField).
+const BADGE_NAME = msg`{label}, {n, plural, one {# нове} few {# нові} many {# нових} other {# нового}}`
+
+/** The accessible name of a badged destination: «Ще, 3 нові» (the count is in the name). */
+export function badgeName(i18n: I18n, label: string, n: number): string {
+  return i18n._(BADGE_NAME.id, { label, n })
 }

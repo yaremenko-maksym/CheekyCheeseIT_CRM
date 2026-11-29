@@ -5,7 +5,7 @@ import { useLingui } from '@lingui/react/macro'
 import type { SessionUser } from '@crm/shared'
 import { cn } from '@/lib/utils'
 import { navItemForPath, type NavItem } from '@/lib/nav-model'
-import { formatBadge, useShellNav } from './use-shell-nav'
+import { badgeName, formatBadge, useShellNav } from './use-shell-nav'
 import { MoreSheet } from './MoreSheet'
 import { SHELL_CONTENT_ID } from './shell-ids'
 
@@ -62,7 +62,7 @@ export function MobileTabBar({ user, quickAdd, uploads, avatarEnabled }: MobileT
                   to={item.to}
                   {...(item.activeOptions ? { activeOptions: item.activeOptions } : {})}
                   onClick={() => onTabClick(item)}
-                  aria-label={badge ? t`${label}, ${badge} нових` : undefined}
+                  aria-label={badge ? badgeName(i18n, label, badge) : undefined}
                   className={cn(
                     TAB_CELL,
                     'group data-[status=active]:font-[650] data-[status=active]:text-foreground',
@@ -84,7 +84,7 @@ export function MobileTabBar({ user, quickAdd, uploads, avatarEnabled }: MobileT
               aria-haspopup="dialog"
               aria-expanded={moreOpen}
               aria-current={moreActive ? 'page' : undefined}
-              aria-label={moreBadge ? t`Ще, ${moreBadge} нових` : t`Ще`}
+              aria-label={moreBadge ? badgeName(i18n, t`Ще`, moreBadge) : t`Ще`}
               data-testid="tab-more"
               className={cn(TAB_CELL, 'cursor-pointer', moreActive && 'font-[650] text-foreground')}
             >

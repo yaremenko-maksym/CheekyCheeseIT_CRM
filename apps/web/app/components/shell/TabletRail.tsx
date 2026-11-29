@@ -17,7 +17,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
-import { formatBadge, useShellNav } from './use-shell-nav'
+import { badgeName, formatBadge, useShellNav } from './use-shell-nav'
 
 interface TabletRailProps {
   user: SessionUser
@@ -37,7 +37,7 @@ const RAIL_ITEM =
  * (the tab set first), «Ще» only on overflow, the avatar (account menu) at the bottom.
  */
 export function TabletRail({ user, quickAdd, avatarEnabled = true }: TabletRailProps) {
-  const { t } = useLingui()
+  const { t, i18n } = useLingui()
   const { rail, badgeOf } = useShellNav(user)
   const handleLogout = useLogout()
   const listRef = useRef<HTMLUListElement>(null)
@@ -88,7 +88,7 @@ export function TabletRail({ user, quickAdd, avatarEnabled = true }: TabletRailP
                 onClick={() => setMoreOpen(true)}
                 aria-haspopup="dialog"
                 aria-expanded={moreOpen}
-                aria-label={moreBadge ? t`Ще, ${moreBadge} нових` : t`Ще`}
+                aria-label={moreBadge ? badgeName(i18n, t`Ще`, moreBadge) : t`Ще`}
                 data-testid="rail-more"
                 className={cn(
                   RAIL_ITEM,
@@ -179,13 +179,13 @@ export function TabletRail({ user, quickAdd, avatarEnabled = true }: TabletRailP
 }
 
 function RailLink({ item, badge }: { item: NavItem; badge: number }) {
-  const { t, i18n } = useLingui()
+  const { i18n } = useLingui()
   const label = i18n._(item.label)
   return (
     <Link
       to={item.to}
       {...(item.activeOptions ? { activeOptions: item.activeOptions } : {})}
-      aria-label={badge ? t`${label}, ${badge} нових` : undefined}
+      aria-label={badge ? badgeName(i18n, label, badge) : undefined}
       className={cn(RAIL_ITEM, 'data-[status=active]:text-foreground')}
       style={{ height: ROW_PX }}
     >

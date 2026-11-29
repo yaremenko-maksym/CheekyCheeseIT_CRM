@@ -302,12 +302,6 @@ msgstr "Name it “To CRM” and paste the copied script into the address field.
 msgid "Усі отримано"
 msgstr "All received"
 
-#: apps/web/app/components/shell/MobileTabBar.tsx
-#: apps/web/app/components/shell/MoreSheet.tsx
-#: apps/web/app/components/shell/TabletRail.tsx
-msgid "{label}, {badge} нових"
-msgstr "{label}, {badge} new"
-
 #: apps/web/app/components/user-profile/self-edit/ProfileEditFields.tsx
 msgid "Email прив’язано до облікового запису Google і не можна змінити"
 msgstr "Email is linked to the Google account and cannot be changed"
@@ -2261,11 +2255,6 @@ msgstr "You have unsaved changes — leaving now will lose them"
 #: apps/web/app/routes/_authenticated/vacancies/components/VacancySheet.tsx
 msgid "Редагування вакансії"
 msgstr "Editing the vacancy"
-
-#: apps/web/app/components/shell/MobileTabBar.tsx
-#: apps/web/app/components/shell/TabletRail.tsx
-msgid "Ще, {moreBadge} нових"
-msgstr "More, {moreBadge} new"
 
 #: apps/web/app/components/user-profile/AvatarUploadDialog.tsx
 msgid "Введіть посилання на зображення"
@@ -11075,7 +11064,9 @@ msgstr "Copy the script"
 
 #: apps/web/app/components/shell/MobileTabBar.tsx
 #: apps/web/app/components/shell/MobileTabBar.tsx
+#: apps/web/app/components/shell/MobileTabBar.tsx
 #: apps/web/app/components/shell/MoreSheet.tsx
+#: apps/web/app/components/shell/TabletRail.tsx
 #: apps/web/app/components/shell/TabletRail.tsx
 #: apps/web/app/components/shell/TabletRail.tsx
 #: apps/web/app/components/shell/TabletRail.tsx
@@ -13086,6 +13077,10 @@ msgstr "Year"
 #: apps/web/app/components/job-queue/TailoredResumeControls.tsx
 msgid "Перевіряємо факти…"
 msgstr "Checking the facts…"
+
+#: apps/web/app/components/shell/use-shell-nav.ts
+msgid "{label}, {n, plural, one {# нове} few {# нові} many {# нових} other {# нового}}"
+msgstr "{label}, {n, plural, one {# new} other {# new}}"
 
 #: apps/web/app/components/job-queue/JobQueueList.tsx
 msgid "У черзі немає нових вакансій"

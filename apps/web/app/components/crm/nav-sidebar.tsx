@@ -55,7 +55,7 @@ export function NavSidebar({
     <aside
       data-testid="desktop-sidebar"
       className={cn(
-        'flex h-full shrink-0 flex-col border-r border-border bg-card',
+        'flex h-full shrink-0 flex-col border-r border-border bg-card pt-[var(--safe-top)]',
         'transition-[width] duration-200 ease-out motion-reduce:transition-none',
         collapsed ? 'w-16' : 'w-[248px]',
       )}
