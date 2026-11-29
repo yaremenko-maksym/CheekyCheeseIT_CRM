@@ -450,7 +450,8 @@ describe.skipIf(!hasDatabaseUrl())('role AI pass against Postgres (roles PR 3, T
       failed: 0,
       stoppedBy: 'PROVIDER_ERROR',
     })
-    expect(c.calls).toHaveLength(1)
+    // Item 1 and the probe row (R1): both fail, so it is an outage and nothing is written.
+    expect(c.calls).toHaveLength(2)
     // Newest first: the last inserted row is item 1.
     const [first] = [...rows].reverse() as [Row, ...Row[]]
     // An outage writes no backoff row: it must not spend the per-key attempt cap (SR-L-1).
@@ -908,8 +909,8 @@ describe.skipIf(!hasDatabaseUrl())('role AI pass against Postgres (roles PR 3, T
     }))
     for (let n = 0; n < 3; n += 1)
       await pass(down.client, 2, { now: new Date(NOW.getTime() + n * 10 * MIN) })
-    // One call per pass: Jev is off for the rest of each pass, and no row got a backoff.
-    expect(down.calls).toHaveLength(3)
+    // One call and one probe per pass: Jev is off for the rest of each pass, and no row got a backoff.
+    expect(down.calls).toHaveLength(6)
     for (const r of rows) await expect(cacheOf(r)).resolves.toBeUndefined()
     const back = fakeClient(() => ok(['QA_ENGINEER'], 0.9))
     await expect(

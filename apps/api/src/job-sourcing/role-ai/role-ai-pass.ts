@@ -125,7 +125,9 @@ const JEV_ABSENT: RoleAiReply = { kind: 'unavailable', reason: 'NOT_CONFIGURED' 
  * candidate is answered from the cache or by one Jev call made OUTSIDE any transaction; the store
  * then re-checks the row under its lock. A Jev provider state (not configured, down, slow,
  * rate-limited) turns Jev off for the rest of the pass with one warn line and NO write: the rows stay
- * PENDING for the next pass, and an outage spends no per-key attempt (SR-L-1). A per-row failure
+ * PENDING for the next pass, and an outage spends no per-key attempt (SR-L-1). A down/slow/rate-
+ * limited reply is first checked against the next row Jev is asked about: if that one is answered,
+ * the first row alone fails (poison) and gets a FAILED backoff instead (R1). A per-row failure
  * (bad reply, bad input) writes FAILED with backoff; ROLE_AI_JEV_MAX_ITEM_FAILURES of them turn Jev
  * off too (SR-M-1). Cached answers are applied while Jev is off. A thrown candidate gets a FAILED
  * backoff and the pass goes on, until the failure cannot be written or several throw in a row.
@@ -155,6 +157,34 @@ export async function runRoleAiLoop(p: {
   let jevItemFailures = 0
   let deferred = 0
   let thrownInRow = 0
+  // A provider-level failure is first checked against the next row Jev is asked about: with no
+  // hosted fallback, a row whose own input makes Jev fail must not head every pass (R1, PR #1537).
+  let suspect: { c: RoleAiCandidate; reply: Unavailable } | null = null
+  const failRow = async (c: RoleAiCandidate, reply: Unavailable) => {
+    // A per-row failure: this row's backoff. A row reclassified meanwhile is not counted.
+    if (await p.store.recordFailure(c, p.now)) {
+      r.failed += 1
+      p.log.warn({
+        event: 'ROLE_AI_FAILED',
+        opportunityId: c.id,
+        ...unavailableOrigin(JEV_ROLE_PROVIDER, reply),
+      })
+    }
+    if (++jevItemFailures < ROLE_AI_JEV_MAX_ITEM_FAILURES) return
+    jevOff = true
+    r.stoppedBy = reply.reason
+  }
+  // A real outage holds for the rest of the pass: the rows wait unwritten, so it spends no attempts.
+  const outage = (s: { c: RoleAiCandidate; reply: Unavailable }) => {
+    jevOff = true
+    r.stoppedBy ??= s.reply.reason
+    p.log.warn({
+      event: 'ROLE_AI_JEV_FAILED',
+      opportunityId: s.c.id,
+      ...unavailableOrigin(JEV_ROLE_PROVIDER, s.reply),
+      outcome: 'DEFERRED',
+    })
+  }
   for (const c of candidates) {
     try {
       const cached = await p.store.cached(c)
@@ -170,44 +200,39 @@ export async function runRoleAiLoop(p: {
       const input = { title: c.title, description: c.description, categories: c.categories }
       const d = decideRoleAi(p.jev === undefined ? JEV_ABSENT : await p.jev.classify(input))
       thrownInRow = 0
+      if (suspect !== null && (d.kind === 'terminal' || (d.kind === 'failed' && !d.stop))) {
+        // Jev answered this row, so the suspect row alone fails: it was poison.
+        const poison = suspect
+        suspect = null
+        await failRow(poison.c, poison.reply)
+      }
       if (d.kind === 'terminal') {
         if (await p.store.applyTerminal(c, d.terminal, true)) count(d.terminal)
         continue
       }
       if (d.kind === 'failed' && !d.stop) {
-        // A per-row failure: this row's backoff. A row reclassified meanwhile is not counted.
-        if (await p.store.recordFailure(c, p.now)) {
-          r.failed += 1
-          p.log.warn({
-            event: 'ROLE_AI_FAILED',
-            opportunityId: c.id,
-            ...unavailableOrigin(JEV_ROLE_PROVIDER, d.reply),
-          })
-        }
-        if (++jevItemFailures < ROLE_AI_JEV_MAX_ITEM_FAILURES) continue
-        jevOff = true
-        r.stoppedBy = d.reply.reason
+        await failRow(c, d.reply)
         continue
       }
-      // A provider state holds for the rest of the pass: this row and the rest wait, unwritten.
+      if (d.kind === 'failed') {
+        if (suspect === null) {
+          suspect = { c, reply: d.reply }
+          continue
+        }
+        // The probe failed at the provider level too: a real outage. Both rows wait, unwritten.
+        outage(suspect)
+        suspect = null
+        deferred += 2
+        continue
+      }
       jevOff = true
       deferred += 1
-      if (d.kind === 'not-configured') {
-        r.stoppedBy = 'NOT_CONFIGURED'
-        p.log.warn({
-          event: 'role_ai_jev_unconfigured',
-          provider: JEV_ROLE_PROVIDER,
-          outcome: 'DEFERRED',
-        })
-      } else {
-        r.stoppedBy = d.reply.reason
-        p.log.warn({
-          event: 'ROLE_AI_JEV_FAILED',
-          opportunityId: c.id,
-          ...unavailableOrigin(JEV_ROLE_PROVIDER, d.reply),
-          outcome: 'DEFERRED',
-        })
-      }
+      r.stoppedBy = 'NOT_CONFIGURED'
+      p.log.warn({
+        event: 'role_ai_jev_unconfigured',
+        provider: JEV_ROLE_PROVIDER,
+        outcome: 'DEFERRED',
+      })
     } catch (err: unknown) {
       logRoleAiError(p.log, err, c.id)
       thrownInRow += 1
@@ -219,6 +244,11 @@ export async function runRoleAiLoop(p: {
         break
       }
     }
+  }
+  if (suspect !== null) {
+    // No row was left to probe with: the failed row waits for the next pass, unwritten.
+    outage(suspect)
+    deferred += 1
   }
   p.log.log({ event: 'ROLE_AI_PASS', candidates: candidates.length, ...r, deferred })
   return r
