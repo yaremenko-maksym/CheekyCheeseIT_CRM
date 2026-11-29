@@ -2,7 +2,15 @@
 // Usage: node render.mjs [frame-name-filter]
 // Same pipeline as _foundation/assets/src/render.mjs, but writes to ../users/ and quantises with sharp
 // (ImageMagick is not required). Each frame = { name, w, h, dpr, full?, html }.
-import { existsSync, mkdirSync, mkdtempSync, writeFileSync, readFileSync, readdirSync, statSync } from 'node:fs'
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  writeFileSync,
+  readFileSync,
+  readdirSync,
+  statSync,
+} from 'node:fs'
 import { createHash } from 'node:crypto'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'

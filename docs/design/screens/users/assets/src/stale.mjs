@@ -14,7 +14,11 @@ const { frames } = await import(pathToFileURL(join(here, 'users.mjs')).href)
 const all = frames()
 if (!all.length) throw new Error('users.mjs returned no frames')
 const pngDir = join(here, '..', 'users')
-const pngs = new Set(readdirSync(pngDir).filter((n) => n.endsWith('.png')).map((n) => n.slice(0, -4)))
+const pngs = new Set(
+  readdirSync(pngDir)
+    .filter((n) => n.endsWith('.png'))
+    .map((n) => n.slice(0, -4)),
+)
 const stale = []
 const missing = []
 for (const f of all) {
@@ -25,5 +29,7 @@ const orphan = [...pngs].filter((n) => !all.some((f) => f.name === n))
 for (const n of stale) console.log(`stale: ${n}`)
 for (const n of missing) console.log(`missing png: ${n}`)
 for (const n of orphan) console.log(`orphan png: ${n}`)
-console.log(`frames=${all.length} stale=${stale.length} missing=${missing.length} orphan=${orphan.length}`)
+console.log(
+  `frames=${all.length} stale=${stale.length} missing=${missing.length} orphan=${orphan.length}`,
+)
 process.exit(stale.length + missing.length + orphan.length ? 1 : 0)

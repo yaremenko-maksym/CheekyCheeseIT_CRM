@@ -62,10 +62,7 @@ for (const f of readdirSync(dir).filter((n) => n.endsWith('.html'))) {
       .replace(/^Крок \d з 3: .*/, 'Крок {n} з 3: {title}')
       .replace(/^Крок \d з 3/, 'Крок {n} з 3')
       .replace(/^Для ролі «[^»]+»/, 'Для ролі «{role}»')
-      .replace(
-        /^\{name\}, (Адміністратор|Сеньйор|Джуніор|HR|Дроп)(, .*)?$/,
-        '{name}, {role}',
-      )
+      .replace(/^\{name\}, (Адміністратор|Сеньйор|Джуніор|HR|Дроп)(, .*)?$/, '{name}, {role}')
       .replace(/^Сортування: (Ім’я|Роль|Додано), .*/, 'Сортування: {key}, {direction}')
       .replace(/^Технології: .*/, 'Технології: {list}')
       .replace(

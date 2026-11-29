@@ -395,7 +395,9 @@ const tabList = (
     body ||
     `${sortHead(count)}<div class="group" style="margin:0 12px">${rows
       .map((x, i) =>
-        w >= 900 ? userRow(x, { selected: i === selected, compact: true, trigger: true }) : tabletRow(x),
+        w >= 900
+          ? userRow(x, { selected: i === selected, compact: true, trigger: true })
+          : tabletRow(x),
       )
       .join('')}</div>`
   }</div></section>`
@@ -637,11 +639,19 @@ export function wideFrames() {
       overlay: undoToast({ touch: true }),
     }),
     tab('list-write-failed-banner-768', {
-      listOpts: { banner: wideBanners(failedBanner()), rows: USERS.slice(0, 8), count: '8 користувачів' },
+      listOpts: {
+        banner: wideBanners(failedBanner()),
+        rows: USERS.slice(0, 8),
+        count: '8 користувачів',
+      },
     }),
     // P12: the remaining closed-container outcomes and the dialogs that were rules at 768
     tab('list-unknown-banner-768', {
-      listOpts: { banner: wideBanners(unknownBanner()), rows: USERS.slice(0, 8), count: '8 користувачів' },
+      listOpts: {
+        banner: wideBanners(unknownBanner()),
+        rows: USERS.slice(0, 8),
+        count: '8 користувачів',
+      },
     }),
     tab('list-archive-unknown-banner-768', {
       listOpts: {
