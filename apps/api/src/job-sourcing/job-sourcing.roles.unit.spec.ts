@@ -6,7 +6,7 @@
  * and HR pass, every other role (including one no branch names) is refused before any row is read. `Record<Role, …>` makes a new
  * role fail typecheck until its row is written.
  */
-import { ForbiddenException } from '@nestjs/common'
+import { HttpException } from '@nestjs/common'
 import { describe, expect, it, vi } from 'vitest'
 import type { Role, SessionUser } from '@crm/shared'
 
@@ -16,7 +16,8 @@ import { JobSourceRegistry } from './registry/job-source-registry'
 // Inert, like every other spec that loads a dirty producer.
 vi.mock('./dirty-producers')
 
-const GATE = 'Vacancy sourcing is run by ADMIN and HR; a senior sees the result as interview cards'
+/** `assertSourcingRole` refuses with the coded 403 (review round 2). */
+const GATE_CODE = 'FORBIDDEN_INSUFFICIENT_ROLE'
 
 const PASSES_GATE: Record<Role, boolean> = {
   ADMIN: true,
@@ -65,7 +66,12 @@ async function passes(call: (typeof CALLS)[string], role: string): Promise<boole
     .then(() => call(service(), viewer(role)))
     .then(
       () => true,
-      (e: unknown) => !(e instanceof ForbiddenException && e.message === GATE),
+      (e: unknown) =>
+        !(
+          e instanceof HttpException &&
+          e.getStatus() === 403 &&
+          (e.getResponse() as { code?: string }).code === GATE_CODE
+        ),
     )
 }
 

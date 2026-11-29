@@ -6,7 +6,7 @@
  * chain does not name gets 403. `Record<Role, …>` makes a new role fail typecheck until its row is
  * written.
  */
-import { ForbiddenException, HttpException } from '@nestjs/common'
+import { HttpException } from '@nestjs/common'
 import { describe, expect, it, vi } from 'vitest'
 import type { Role, SessionUser } from '@crm/shared'
 
@@ -79,16 +79,20 @@ describe('InterviewsService.findBySenior — every role (exhaustive, deny tail)'
 
   it('a role the chain does not name is refused (403), the board is never queried', async () => {
     const { svc, findMany } = service()
-    await expect(svc.findBySenior(SENIOR_ID, viewer('ACCOUNTANT'))).rejects.toBeInstanceOf(
-      ForbiddenException,
-    )
+    await expect(svc.findBySenior(SENIOR_ID, viewer('ACCOUNTANT'))).rejects.toMatchObject({
+      status: 403,
+      response: { code: 'FORBIDDEN_INSUFFICIENT_ROLE' },
+    })
     expect(findMany).not.toHaveBeenCalled()
   })
 
   it('a MANAGER is refused before any query, with or without a senior id', async () => {
     for (const id of [SENIOR_ID, undefined]) {
       const { svc, findMany } = service()
-      await expect(svc.findBySenior(id, viewer('MANAGER'))).rejects.toBeInstanceOf(HttpException)
+      await expect(svc.findBySenior(id, viewer('MANAGER'))).rejects.toMatchObject({
+        status: 403,
+        response: { code: 'FORBIDDEN_INSUFFICIENT_ROLE' },
+      })
       expect(findMany).not.toHaveBeenCalled()
     }
   })

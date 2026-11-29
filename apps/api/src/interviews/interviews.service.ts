@@ -109,7 +109,7 @@ export class InterviewsService {
       throw apiError('INTERVIEW_JUNIOR_FORBIDDEN', HttpStatus.FORBIDDEN)
     } else if (currentUser.role !== 'ADMIN') {
       // Allowlist, not fall-through: a role the chain does not name (MANAGER, DROP) reads no board.
-      throw new ForbiddenException()
+      throw apiError('FORBIDDEN_INSUFFICIENT_ROLE', HttpStatus.FORBIDDEN)
     } else if (!seniorId) {
       throw apiError('INTERVIEW_SENIOR_ID_REQUIRED', HttpStatus.FORBIDDEN)
     }

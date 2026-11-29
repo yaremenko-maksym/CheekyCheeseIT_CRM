@@ -430,7 +430,8 @@ describe.skipIf(!hasDatabaseUrl())(
      * to a role rather than to a route.
      */
     describe('task-sources-07c: SENIOR is refused on all six HR/ADMIN queue endpoints', () => {
-      const SENIOR_REFUSAL = 'Vacancy sourcing is run by ADMIN and HR'
+      // Review round 2: the service gate throws the coded FORBIDDEN_INSUFFICIENT_ROLE 403.
+      const SENIOR_REFUSAL = "You don't have permission to do this"
       const SUGGESTION_ID = 'e7f8a9b0-1c2d-4e3f-cc00-0000000000a1'
       const EXCLUSION_ID = 'e7f8a9b0-1c2d-4e3f-cc00-0000000000a2'
       const ABSENT_ID = 'e7f8a9b0-1c2d-4e3f-cc00-0000000000ff'
@@ -601,9 +602,7 @@ describe.skipIf(!hasDatabaseUrl())(
               : `${(o.reason as { getStatus?: () => number }).getStatus?.() ?? '?'} ${String((o.reason as Error).message)}`,
           )
           expect(got).toEqual([
-            ...Array<string>(8).fill(
-              `403 ${SENIOR_REFUSAL}; a senior sees the result as interview cards`,
-            ),
+            ...Array<string>(8).fill(`403 ${SENIOR_REFUSAL}`),
             `403 ${SERVICE_REFUSAL}`,
             `403 ${SERVICE_REFUSAL}`,
           ])

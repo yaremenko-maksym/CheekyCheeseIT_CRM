@@ -277,12 +277,11 @@ export class JobSourcingService {
    * Refused BEFORE any row is read, so a SENIOR cannot use the 403-vs-404 difference as an
    * existence oracle over somebody else's exclusion ids.
    */
-  private assertNotSenior(user: SessionUser): void {
-    // Allowlist, not a deny-list: a role this gate does not name (MANAGER, JUNIOR, DROP) is refused.
+  private assertSourcingRole(user: SessionUser): void {
+    // Allowlist, not a deny-list: only ADMIN and HR run sourcing; any other role (SENIOR, who sees
+    // the result as interview cards, MANAGER, JUNIOR, DROP) is refused with the coded 403.
     if (user.role !== 'ADMIN' && user.role !== 'HR') {
-      throw new ForbiddenException(
-        'Vacancy sourcing is run by ADMIN and HR; a senior sees the result as interview cards',
-      )
+      throw apiError('FORBIDDEN_INSUFFICIENT_ROLE', HttpStatus.FORBIDDEN)
     }
   }
 
@@ -300,9 +299,9 @@ export class JobSourcingService {
     requestedSeniorId: string | undefined,
   ): Promise<string> {
     // task-sources-07c: this used to return `user.id` — a SENIOR reading their own queue. The
-    // queue is now closed to them (`assertNotSenior`, called first by every public method), so
+    // queue is now closed to them (`assertSourcingRole`, called first by every public method), so
     // reaching here as a SENIOR means a caller skipped that guard. Refuse rather than serve.
-    this.assertNotSenior(user)
+    this.assertSourcingRole(user)
 
     if (!requestedSeniorId) {
       // Code review round 3: this used to read "seniorId обязателен", which is
@@ -383,13 +382,13 @@ export class JobSourcingService {
     requestedSeniorId: string | undefined,
     user: SessionUser,
   ): Promise<{ items: JobExclusionDto[] }> {
-    this.assertNotSenior(user)
+    this.assertSourcingRole(user)
     const seniorId = await this.assertCanAccessSenior(user, requestedSeniorId)
     return { items: await this.buildExclusionSet(seniorId) }
   }
 
   async createExclusion(dto: CreateJobExclusionDto, user: SessionUser): Promise<JobExclusionDto> {
-    this.assertNotSenior(user)
+    this.assertSourcingRole(user)
     const normalizedValue = normalizeCompanyName(dto.value)
     if (normalizedValue.length === 0) {
       throw new BadRequestException('Значение исключения не содержит букв или цифр')
@@ -465,7 +464,7 @@ export class JobSourcingService {
   }
 
   async deleteExclusion(id: string, user: SessionUser): Promise<void> {
-    this.assertNotSenior(user)
+    this.assertSourcingRole(user)
     const row = await this.db.db
       .select()
       .from(jobExclusionFilters)
@@ -479,7 +478,7 @@ export class JobSourcingService {
     } else {
       // IDOR guard — security-review round 2, HIGH-2; rewritten in code review round 1 (CR-L-3).
       //
-      // WHAT THIS CALL IS FOR NOW. Only ADMIN and HR reach here (`assertNotSenior` is the first
+      // WHAT THIS CALL IS FOR NOW. Only ADMIN and HR reach here (`assertSourcingRole` is the first
       // statement of this method), and the guard that matters is the HR one inside
       // `assertCanAccessSenior`: `hrSharesActiveTeamWith(user.id, row.seniorId)`. Without it an HR
       // could delete the exclusion of a senior in somebody else's team by id, silently re-opening a
@@ -597,7 +596,7 @@ export class JobSourcingService {
     requestedSeniorId: string | undefined,
     user: SessionUser,
   ): Promise<JobSuggestionListDto> {
-    this.assertNotSenior(user)
+    this.assertSourcingRole(user)
     const seniorId = await this.assertCanAccessSenior(user, requestedSeniorId)
     const [exclusions, stackKeywords] = await Promise.all([
       this.buildExclusionSet(seniorId),
@@ -711,7 +710,7 @@ export class JobSourcingService {
     dto: UpdateJobSuggestionStatusDto,
     user: SessionUser,
   ): Promise<JobSuggestionDto> {
-    this.assertNotSenior(user)
+    this.assertSourcingRole(user)
     const existing = await this.db.db
       .select({ id: jobSuggestions.id, seniorId: jobSuggestions.seniorId })
       .from(jobSuggestions)
@@ -721,7 +720,7 @@ export class JobSourcingService {
     if (!existing) throw new NotFoundException('Предложение не найдено')
 
     // IDOR guard: `assertCanAccessSenior` refuses an HR outside the senior's teams; a SENIOR
-    // never gets here (`assertNotSenior` above). It returns the requested senior on every
+    // never gets here (`assertSourcingRole` above). It returns the requested senior on every
     // allowed path, so the mismatch below is unreachable today; kept as defence in depth.
     const seniorId = await this.assertCanAccessSenior(user, existing.seniorId)
     if (seniorId !== existing.seniorId) {
@@ -760,7 +759,7 @@ export class JobSourcingService {
    * database write only, NEVER an external call; the dirty-work unique key makes a second open a
    * no-op (fetch once). RBAC lives HERE, not only on the controller decorator (the #157/#158
    * lesson): open is restricted to ADMIN and HR only, and a SENIOR is refused (403) before any
-   * read (`assertNotSenior`). The viewer must be allowed to see the opportunity — an HR only when
+   * read (`assertSourcingRole`). The viewer must be allowed to see the opportunity — an HR only when
    * it is for a senior in one of their active teams, an ADMIN always. The 403 is pinned by
    * job-sourcing-rbac.integration.spec against a real database, because a mocked E2E cannot prove
    * a backend guard.
@@ -769,7 +768,7 @@ export class JobSourcingService {
     opportunityId: string,
     user: SessionUser,
   ): Promise<OpenJobOpportunityResult> {
-    this.assertNotSenior(user)
+    this.assertSourcingRole(user)
     // SR-M-1 (open-scope): authorize against the LIVE roster, never a historical match. A
     // `job_opportunity_matches` row persists past the evaluation that wrote it, so a senior who has
     // since been archived or left every team, or a match left at a now-superseded opportunity
@@ -849,7 +848,7 @@ export class JobSourcingService {
       throw notFound()
     }
     // Everyone else, SENIOR included (task-sources-07c removed the role from this surface
-    // entirely; `assertNotSenior` refuses it with a 403 before execution ever arrives here).
+    // entirely; `assertSourcingRole` refuses it with a 403 before execution ever arrives here).
     throw notFound()
   }
 

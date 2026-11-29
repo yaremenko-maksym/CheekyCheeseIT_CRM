@@ -89,10 +89,12 @@ const HR_A: SessionUser = {
 
 /**
  * The one refusal every closed queue entry point now raises for a SENIOR
- * (`JobSourcingService.assertNotSenior`). Asserted by text, not by class, so a reworded
+ * (`JobSourcingService.assertSourcingRole`). Asserted by text, not by class, so a reworded
  * message is a visible failure rather than a silently weaker test.
  */
-const SENIOR_REFUSAL = /ADMIN and HR; a senior sees the result as interview cards/
+// Review round 2: `assertSourcingRole` throws the coded `FORBIDDEN_INSUFFICIENT_ROLE` 403; this
+// is its English fallback message.
+const SENIOR_REFUSAL = /You don't have permission to do this/
 
 const TEAM_A_ID = 'd5e6f7a8-1b2c-4d3e-bb00-000000000001'
 const TEAM_B_ID = 'd5e6f7a8-1b2c-4d3e-bb00-000000000002'
