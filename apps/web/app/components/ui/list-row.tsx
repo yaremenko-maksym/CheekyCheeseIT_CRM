@@ -1,4 +1,5 @@
 import type { MessageDescriptor } from '@lingui/core'
+import { Link } from '@tanstack/react-router'
 import type { ReactNode } from 'react'
 import { cn } from '@/lib/utils'
 
@@ -22,7 +23,7 @@ export interface ListRowProps {
 }
 
 const ROW_CLASS =
-  'flex min-h-11 w-full items-center gap-3 px-4 py-[17px] text-left text-foreground transition-colors [-webkit-touch-callout:none] hover:bg-accent/50 active:bg-accent'
+  'flex min-h-11 w-full items-center gap-3 px-4 py-[17px] text-left text-foreground transition-colors [-webkit-touch-callout:none] hover:bg-accent/50 active:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset'
 
 export function ListRow({ title, subtitle, meta, leading, onPress, href }: ListRowProps) {
   const content = (
@@ -44,6 +45,14 @@ export function ListRow({ title, subtitle, meta, leading, onPress, href }: ListR
     </>
   )
 
+  if (href?.startsWith('/')) {
+    // In-app path: the router navigates, so the SPA does not reload the document.
+    return (
+      <Link data-slot="list-row" to={href} className={cn(ROW_CLASS)}>
+        {content}
+      </Link>
+    )
+  }
   if (href) {
     return (
       <a data-slot="list-row" href={href} className={cn(ROW_CLASS)}>

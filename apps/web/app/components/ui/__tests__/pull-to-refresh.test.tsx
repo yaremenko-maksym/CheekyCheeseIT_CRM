@@ -42,7 +42,7 @@ function pull(scroller: HTMLElement, distance: number) {
 }
 
 function renderPtr(onRefresh: () => Promise<unknown>) {
-  render(
+  const { unmount } = render(
     <PullToRefresh onRefresh={onRefresh}>
       <div>Рядки</div>
     </PullToRefresh>,
@@ -52,7 +52,16 @@ function renderPtr(onRefresh: () => Promise<unknown>) {
   // The list scroller is the status line's parent; the gesture lives on it, not on a role.
   // eslint-disable-next-line testing-library/no-node-access
   const scroller = status.parentElement as HTMLElement
-  return { scroller, status }
+  return { scroller, status, unmount }
+}
+
+/** The lucide icon inside the status line (the only svg it renders). */
+function iconOf(status: HTMLElement): Element {
+  // The icon has no role or label; it is identified by being the status line's svg.
+  // eslint-disable-next-line testing-library/no-node-access
+  const icon = status.querySelector('svg')
+  if (!icon) throw new Error('no icon in the status line')
+  return icon
 }
 
 describe('PullToRefresh', () => {
@@ -271,6 +280,101 @@ describe('PullToRefresh', () => {
       vi.advanceTimersByTime(1)
     })
     expect(status.getAttribute('data-phase')).toBe('idle')
+  })
+
+  it('PullToRefresh turns the arrow yellow and rotates it 180° when armed, still under reduced motion', () => {
+    const { scroller, status } = renderPtr(vi.fn(() => Promise.resolve()))
+
+    dispatch(scroller, 'touchstart', START_Y)
+    dispatch(scroller, 'touchmove', START_Y + 128)
+
+    const icon = iconOf(status)
+    expect(icon.getAttribute('class')).toContain('rotate-180')
+    expect(icon.getAttribute('class')).toContain('text-primary')
+    expect(icon.getAttribute('class')).toContain('motion-reduce:rotate-0')
+  })
+
+  it('PullToRefresh keeps the arrow upright and grey while pulling', () => {
+    const { scroller, status } = renderPtr(vi.fn(() => Promise.resolve()))
+
+    dispatch(scroller, 'touchstart', START_Y)
+    dispatch(scroller, 'touchmove', START_Y + 60)
+
+    const icon = iconOf(status)
+    expect(icon.getAttribute('class')).not.toContain('rotate-180')
+    expect(icon.getAttribute('class')).not.toContain('text-primary')
+  })
+
+  it('PullToRefresh shows a spinner while refreshing, stopped under reduced motion', () => {
+    const { scroller, status } = renderPtr(() => new Promise<void>(() => undefined))
+
+    pull(scroller, 200)
+
+    const icon = iconOf(status)
+    expect(icon.getAttribute('class')).toContain('animate-spin')
+    expect(icon.getAttribute('class')).toContain('motion-reduce:animate-none')
+  })
+
+  it('PullToRefresh does not arm when the list scrolled during the gesture', () => {
+    const onRefresh = vi.fn(() => Promise.resolve())
+    const { scroller, status } = renderPtr(onRefresh)
+
+    dispatch(scroller, 'touchstart', START_Y)
+    Object.defineProperty(scroller, 'scrollTop', { configurable: true, value: 40 })
+    dispatch(scroller, 'touchmove', START_Y + 200)
+    expect(status.getAttribute('data-phase')).toBe('idle')
+
+    dispatch(scroller, 'touchend')
+    expect(onRefresh).not.toHaveBeenCalled()
+  })
+
+  it('PullToRefresh resets the pull on touchcancel', () => {
+    const { scroller, status } = renderPtr(vi.fn(() => Promise.resolve()))
+
+    dispatch(scroller, 'touchstart', START_Y)
+    dispatch(scroller, 'touchmove', START_Y + 60)
+    expect(status.getAttribute('data-phase')).toBe('pulling')
+
+    dispatch(scroller, 'touchcancel')
+
+    expect(status.getAttribute('data-phase')).toBe('idle')
+    expect(status.style.height).toBe('0px')
+  })
+
+  it('PullToRefresh clears the done timer on unmount', async () => {
+    vi.useFakeTimers()
+    const clearTimeoutSpy = vi.spyOn(window, 'clearTimeout')
+    const { scroller, status, unmount } = renderPtr(vi.fn(() => Promise.resolve()))
+
+    pull(scroller, 200)
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(0)
+    })
+    expect(status.getAttribute('data-phase')).toBe('done')
+
+    unmount()
+
+    expect(clearTimeoutSpy).toHaveBeenCalled()
+  })
+
+  it('PullToRefresh schedules no done timer when the refresh settles after unmount', async () => {
+    let finish: () => void = () => undefined
+    const onRefresh = vi.fn(
+      () =>
+        new Promise<void>((resolve) => {
+          finish = resolve
+        }),
+    )
+    const setTimeoutSpy = vi.spyOn(window, 'setTimeout')
+    const { scroller, unmount } = renderPtr(onRefresh)
+
+    pull(scroller, 200)
+    unmount()
+    await act(async () => {
+      finish()
+    })
+
+    expect(setTimeoutSpy.mock.calls.some(([, delay]) => delay === 1000)).toBe(false)
   })
 
   it('PullToRefresh returns to idle without throwing when the refresh fails', async () => {

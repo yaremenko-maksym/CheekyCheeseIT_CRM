@@ -1,19 +1,71 @@
-import { fireEvent, render, screen } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import {
+  RouterProvider,
+  createMemoryHistory,
+  createRootRoute,
+  createRouter,
+} from '@tanstack/react-router'
+import type { ReactNode } from 'react'
 import { describe, expect, it, vi } from 'vitest'
 import { ListRow } from '../list-row'
 
-describe('ListRow', () => {
-  it('ListRow min height is 44px', () => {
-    render(<ListRow title="Оренда офісу" href="/transactions/1" />)
+/** Renders a row inside a minimal in-memory router, so `Link` has the context it needs. */
+function renderWithRouter(ui: ReactNode) {
+  const rootRoute = createRootRoute({ component: () => ui })
+  const router = createRouter({
+    routeTree: rootRoute,
+    history: createMemoryHistory({ initialEntries: ['/'] }),
+  })
+  render(<RouterProvider router={router} />)
+  return router
+}
 
-    expect(screen.getByRole('link', { name: 'Оренда офісу' }).className).toContain('min-h-11')
+describe('ListRow', () => {
+  it('ListRow min height is 44px', async () => {
+    renderWithRouter(<ListRow title="Оренда офісу" href="/transactions/1" />)
+
+    const link = await screen.findByRole('link', { name: 'Оренда офісу' })
+    expect(link.className).toContain('min-h-11')
   })
 
-  it('renders a link when given an href', () => {
-    render(<ListRow title="Оренда офісу" href="/transactions/1" />)
+  it('renders a router link for an internal href', async () => {
+    renderWithRouter(<ListRow title="Оренда офісу" href="/transactions/1" />)
 
-    expect(screen.getByRole('link', { name: 'Оренда офісу' }).getAttribute('href')).toBe(
-      '/transactions/1',
+    const link = await screen.findByRole('link', { name: 'Оренда офісу' })
+    expect(link.getAttribute('href')).toBe('/transactions/1')
+  })
+
+  it('navigates in the router on activation without a document load', async () => {
+    const router = renderWithRouter(<ListRow title="Оренда офісу" href="/transactions/1" />)
+
+    const link = await screen.findByRole('link', { name: 'Оренда офісу' })
+    // The router prevents the browser's default (a document load) and navigates itself.
+    expect(fireEvent.click(link)).toBe(false)
+    await waitFor(() => expect(router.state.location.pathname).toBe('/transactions/1'))
+  })
+
+  it('keeps a plain anchor for an external href', async () => {
+    renderWithRouter(<ListRow title="Оренда офісу" href="https://example.com/receipt" />)
+
+    const link = await screen.findByRole('link', { name: 'Оренда офісу' })
+    expect(link.getAttribute('href')).toBe('https://example.com/receipt')
+    expect(fireEvent.click(link)).toBe(true)
+  })
+
+  it('shows a visible inset focus ring on a link row', async () => {
+    renderWithRouter(<ListRow title="Оренда офісу" href="/transactions/1" />)
+
+    const link = await screen.findByRole('link', { name: 'Оренда офісу' })
+    expect(link.className).toContain('focus-visible:ring-2')
+    expect(link.className).toContain('focus-visible:ring-ring')
+    expect(link.className).toContain('focus-visible:ring-inset')
+  })
+
+  it('shows the same focus ring on a button row', () => {
+    render(<ListRow title="Оренда офісу" onPress={vi.fn()} />)
+
+    expect(screen.getByRole('button', { name: 'Оренда офісу' }).className).toContain(
+      'focus-visible:ring-inset',
     )
   })
 

@@ -1,12 +1,15 @@
 import { useLingui } from '@lingui/react/macro'
-import { useRef, useState, type ReactNode, type TouchEvent } from 'react'
+import { ArrowDown, LoaderCircle } from 'lucide-react'
+import { useEffect, useRef, useState, type ReactNode, type TouchEvent } from 'react'
 import { useDeviceClass } from '@/hooks/use-device-class'
 import { useAnyDialogOpen } from '@/hooks/use-any-dialog-open'
+import { cn } from '@/lib/utils'
 
 // Pull distance (after damping) that arms a refresh, and the cap on the drawn indicator.
 const ARM_DISTANCE = 64
 const MAX_PULL = 96
 const DAMPING = 0.5
+const REFRESHING_HOLD = 50
 const DONE_VISIBLE_MS = 1000
 
 type Phase = 'idle' | 'pulling' | 'armed' | 'refreshing' | 'done'
@@ -29,7 +32,24 @@ export function PullToRefresh({ onRefresh, children }: PullToRefreshProps) {
   const [distance, setDistance] = useState(0)
   const startY = useRef<number | null>(null)
   const distanceRef = useRef(0)
+  const mounted = useRef(true)
+  const doneTimer = useRef<number | undefined>(undefined)
   const inert = device !== 'mobile' || dialogOpen || phase === 'refreshing'
+
+  useEffect(() => {
+    mounted.current = true
+    return () => {
+      mounted.current = false
+      if (doneTimer.current !== undefined) window.clearTimeout(doneTimer.current)
+    }
+  }, [])
+
+  function reset() {
+    startY.current = null
+    distanceRef.current = 0
+    setDistance(0)
+    setPhase('idle')
+  }
 
   function onTouchStart(event: TouchEvent<HTMLDivElement>) {
     if (inert || event.currentTarget.scrollTop > 0) return
@@ -38,6 +58,8 @@ export function PullToRefresh({ onRefresh, children }: PullToRefreshProps) {
 
   function onTouchMove(event: TouchEvent<HTMLDivElement>) {
     if (startY.current === null) return
+    // The list scrolled under the finger: this gesture is a scroll, not a pull.
+    if (event.currentTarget.scrollTop > 0) return reset()
     const dy = (event.touches[0]?.clientY ?? startY.current) - startY.current
     const next = Math.max(0, Math.min(dy * DAMPING, MAX_PULL))
     distanceRef.current = next
@@ -49,22 +71,23 @@ export function PullToRefresh({ onRefresh, children }: PullToRefreshProps) {
     // No pull is in progress (inert start, or a refresh already running): leave the phase alone.
     if (startY.current === null) return
     const armed = distanceRef.current >= ARM_DISTANCE
-    startY.current = null
-    distanceRef.current = 0
-    setDistance(0)
-    if (!armed) {
-      setPhase('idle')
-      return
-    }
+    reset()
+    if (!armed) return
     setPhase('refreshing')
     try {
       await onRefresh()
+      if (!mounted.current) return
       setPhase('done')
-      window.setTimeout(() => setPhase('idle'), DONE_VISIBLE_MS)
+      doneTimer.current = window.setTimeout(() => setPhase('idle'), DONE_VISIBLE_MS)
     } catch {
       // The query layer owns the error state; the list keeps its rows.
-      setPhase('idle')
+      if (mounted.current) setPhase('idle')
     }
+  }
+
+  function onTouchCancel() {
+    // A system interruption ends the pull; a running refresh (no start recorded) is left alone.
+    if (startY.current !== null) reset()
   }
 
   const label =
@@ -77,7 +100,7 @@ export function PullToRefresh({ onRefresh, children }: PullToRefreshProps) {
           : phase === 'pulling'
             ? t`Потягніть, щоб оновити`
             : ''
-  const indicatorHeight = phase === 'refreshing' ? 50 : distance
+  const indicatorHeight = phase === 'refreshing' ? REFRESHING_HOLD : distance
 
   return (
     <div
@@ -86,15 +109,30 @@ export function PullToRefresh({ onRefresh, children }: PullToRefreshProps) {
       onTouchStart={onTouchStart}
       onTouchMove={onTouchMove}
       onTouchEnd={onTouchEnd}
+      onTouchCancel={onTouchCancel}
     >
       <div
         role="status"
         aria-live="polite"
         data-phase={phase}
-        className="flex items-center justify-center overflow-hidden text-xs text-muted-foreground transition-[height] duration-150 motion-reduce:transition-none"
+        className="flex items-center justify-center gap-2 overflow-hidden text-xs text-muted-foreground transition-[height] duration-150 motion-reduce:transition-none"
         style={{ height: indicatorHeight }}
       >
-        {label}
+        {phase === 'refreshing' ? (
+          <LoaderCircle
+            aria-hidden="true"
+            className="size-5 animate-spin motion-reduce:animate-none"
+          />
+        ) : phase === 'done' ? null : (
+          <ArrowDown
+            aria-hidden="true"
+            className={cn(
+              'size-5 transition-transform duration-150 motion-reduce:rotate-0 motion-reduce:transition-none',
+              phase === 'armed' ? 'rotate-180 text-primary' : 'text-muted-foreground',
+            )}
+          />
+        )}
+        <span>{label}</span>
       </div>
       {children}
     </div>
