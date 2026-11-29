@@ -3,6 +3,7 @@
 // The person created in the wizard (Дарина Ярошенко) is deliberately not in the list fixtures (M15).
 import { icon, field, segmented, safeBottom } from '../../../_foundation/assets/src/base.mjs'
 import { errAlert } from '../../../_foundation/assets/src/money-form.mjs'
+import { stateBlock } from '../../../_foundation/assets/src/mobile-overlays.mjs'
 
 // ---------- small pieces ----------
 const chevDown = `<span class="muted">${icon('chevron-down', { size: 18 })}</span>`
@@ -663,3 +664,14 @@ export function archiveBody({
 export const DESTRUCTIVE_FILL = 'var(--destructive-solid)'
 export const archiveBtn = (armed = false, pending = false, label = 'Архівувати') =>
   `<span class="btn${pending ? ' pend' : ''}" role="button"${armed && !pending ? '' : ' aria-disabled="true"'} style="width:100%;background:${DESTRUCTIVE_FILL};color:#fff;${armed ? '' : 'opacity:0.45'}">${pending ? spin.replace('var(--primary-fg)', '#fff') : icon('archive', { size: 18 })}${pending ? 'Архівуємо…' : label}</span>${pending ? '<span role="status" style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)">Архівуємо…</span>' : ''}`
+
+/** R6-08: offline before the list ever loaded — nothing cached, so no stale list; shared by phone, tablet and desktop. */
+export const offlineColdBlock = (h = 44, fs = 16) =>
+  stateBlock({
+    ic: 'wifi-off',
+    tone: 'var(--warning)',
+    role: 'status',
+    title: 'Немає з’єднання',
+    text: 'Список ще не завантажувався. Щойно з’єднання повернеться, він завантажиться сам.',
+    action: `<span class="btn secondary" role="button" style="height:${h}px;font-size:${fs}px">${icon('rotate-cw', { size: 16 })}Спробувати ще раз</span>`,
+  })

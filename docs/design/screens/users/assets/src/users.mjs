@@ -331,7 +331,7 @@ const skRow = (wide = 60) =>
   `<div class="lrow two" style="--inset:68px"><div class="sk" style="width:40px;height:40px;border-radius:20px;flex:none"></div><div class="grow col" style="gap:8px"><div class="sk" style="height:14px;width:${wide}%;border-radius:7px"></div><div class="sk" style="height:12px;width:${wide + 22}%;border-radius:6px"></div></div><div class="sk" style="width:24px;height:24px;border-radius:12px;margin-right:10px;flex:none"></div></div>`
 const loadingBody = () =>
   `${searchField(SEARCH_PH)}${filterRow(0)}<div class="sechead" style="padding-top:12px;height:44px"></div><div role="status" aria-label="Завантаження користувачів"><div class="group">${[58, 44, 62, 50, 40, 56, 48].map(skRow).join('')}</div></div>`
-const noResults = () =>
+export const noResults = () =>
   stateBlock({
     ic: 'search-x',
     title: 'Нічого не знайдено — скиньте фільтри',
@@ -344,16 +344,6 @@ const archiveEmpty = () =>
     title: 'В архіві нікого немає',
     text: 'Тут з’являться архівовані користувачі. Будь-кого з них можна відновити.',
     action: `<span class="btn secondary" role="button">Показати активних</span>`,
-  })
-/** R6-08: offline with nothing cached — the list never loaded, so there is no stale data to show. */
-const offlineCold = () =>
-  stateBlock({
-    ic: 'wifi-off',
-    tone: 'var(--warning)',
-    role: 'status',
-    title: 'Немає з’єднання',
-    text: 'Список ще не завантажувався. Щойно з’єднання повернеться, він завантажиться сам.',
-    action: `<span class="btn secondary" role="button">${icon('rotate-cw', { size: 18 })}Спробувати ще раз</span>`,
   })
 const loadError = () =>
   stateBlock({
@@ -1014,7 +1004,7 @@ function mobileFrames() {
       'offline-cold-375',
       w,
       h,
-      usersScreen(w, h, { sub: '', body: `${searchField(SEARCH_PH)}${filterRow(0)}${offlineCold()}` }),
+      usersScreen(w, h, { sub: '', body: `${searchField(SEARCH_PH)}${filterRow(0)}${F.offlineColdBlock()}` }),
     ),
     // R6-09: the 320 overlays
     M(

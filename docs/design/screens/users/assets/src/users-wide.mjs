@@ -23,6 +23,7 @@ import {
   archiveFailedBanner,
   foldBanner,
   wideBanners,
+  noResults,
   withNavDot,
   CHECK_FAILED_NOTE,
   permissionBlock,
@@ -139,6 +140,13 @@ export function tableCols(w, { touch = false, archivedCol = false, panelOpen = f
   const fixed = () => 220 + 124 + act + opt.reduce((a, [, cw]) => a + cw, 0)
   for (const drop of ['Telegram', 'Технології', 'Додано'])
     if (avail - fixed() < MIN_EMAIL) opt = opt.filter(([c]) => c !== drop)
+  // R6-17: still under MIN_EMAIL (1440 + the 480 panel: 234 px; 110 with «Архівовано») → the email moves under the name
+  if (avail - fixed() < MIN_EMAIL)
+    return {
+      stacked: true,
+      avail,
+      cols: [['Користувач', 0], ['Роль', 124], ...opt.filter(([c]) => c === 'Архівовано'), ['', act]],
+    }
   return {
     stacked: false,
     avail,
@@ -160,7 +168,7 @@ function userTable(
   } = {},
 ) {
   const { stacked, cols } = tableCols(w, { touch, archivedCol, panelOpen })
-  const rowH = stacked ? 60 : 0
+  const rowH = stacked ? (touch ? 60 : 52) : 0
   const colgroup = `<colgroup>${cols.map(([, cw]) => `<col${cw ? ` style="width:${cw}px"` : ''}>`).join('')}</colgroup>`
   const th = cols
     .map(
@@ -245,7 +253,8 @@ const card = (inner) =>
 
 function usersDesk(w, h, o = {}) {
   const rows = o.rows ?? USERS
-  const archivedCol = o.seg === 1
+  // R6-15: «Архівовано» shows whenever the results hold an archived row (the «Архів» tab, or «Усі» with archived users)
+  const archivedCol = o.seg === 1 || rows.some((x) => x.archived)
   const { cols } = tableCols(w, { touch: o.touch, archivedCol, panelOpen: o.panelOpen })
   const sort = !cols.some(([c]) => c === 'Додано')
   const inner =
@@ -280,6 +289,7 @@ function panel(
     foot,
     z = 70,
     lead = 'Скасувати',
+    kbdH = 0, // R6-18: a coarse desktop with the on-screen keyboard up — the panel ends above it
   },
 ) {
   // P1: the visible title is the short one; the long catalog title is the accessible name only.
@@ -288,7 +298,7 @@ function panel(
     ? `<div style="display:grid;grid-template-columns:minmax(max-content,1fr) max-content minmax(max-content,1fr);column-gap:8px;align-items:center;height:60px;flex:none;padding:0 8px;border-bottom:1px solid var(--border)"><button type="button" class="btn ghost" style="justify-self:start;height:44px;font-size:17px;font-weight:400;padding:0 8px">${lead}</button><div id="pn-t" class="t-head" style="text-align:center;white-space:nowrap">${title}</div><span></span></div>`
     : `<div class="row" style="height:56px;flex:none;padding:0 12px 0 24px;border-bottom:1px solid var(--border)"><div id="pn-t" class="grow t-head">${title}</div>${kbd('Esc')}<button type="button" class="iconbtn" aria-label="Закрити" style="width:32px;height:32px;margin-left:6px">${icon('x', { size: 18 })}</button></div>`
   const pad = touch ? 24 : 24
-  return `${modal ? SCRIM(z - 10) : ''}${touch ? '' : PANEL_CSS}<aside role="dialog"${modal ? ' aria-modal="true"' : ''} aria-label="${LONG[title] || title}" class="${touch ? '' : 'dpanel'}" style="position:absolute;top:0;right:0;bottom:0;width:${width}px;z-index:${z};background:var(--popover);border-left:1px solid oklch(0.28 0.006 85);box-shadow:-24px 0 60px oklch(0 0 0 / ${modal ? 0.5 : 0.35});display:flex;flex-direction:column">
+  return `${modal ? SCRIM(z - 10) : ''}${touch ? '' : PANEL_CSS}<aside role="dialog"${modal ? ' aria-modal="true"' : ''} aria-label="${LONG[title] || title}" class="${touch ? '' : 'dpanel'}" style="position:absolute;top:0;right:0;bottom:${kbdH}px;width:${width}px;z-index:${z};background:var(--popover);border-left:1px solid oklch(0.28 0.006 85);box-shadow:-24px 0 60px oklch(0 0 0 / ${modal ? 0.5 : 0.35});display:flex;flex-direction:column">
   ${head}<div class="grow" style="min-height:0;overflow:hidden"><div class="col" style="gap:${touch ? 16 : 14}px;padding:16px ${pad}px 24px">${step ? F.stepper(step, steps) : ''}${body}</div></div>
   <div style="padding:12px ${pad}px ${touch ? 20 : 14}px;border-top:1px solid var(--border)">${foot}</div></aside>`
 }
@@ -302,7 +312,7 @@ const dFoot = ({
   cancel = 'Скасувати',
   hint = true, // the ⌘↵ hint is dropped when the primary label is long (still works)
 } = {}) =>
-  `<div class="row" style="gap:8px;justify-content:flex-end">${back ? '<span class="btn sm secondary" style="height:36px;font-size:14px">Назад</span><span class="grow"></span>' : ''}${secondary ? `<span class="btn sm secondary" style="height:36px;font-size:14px;padding:0 14px">${secondary}</span>` : cancel ? `<span class="btn sm ghost" style="height:36px;font-size:14px">${cancel}</span>` : ''}<span class="btn sm primary" style="height:36px;font-size:14px;padding:0 14px"${pending ? ' aria-disabled="true"' : ''}>${pending ? '<span aria-hidden="true" style="width:14px;height:14px;border-radius:7px;border:2px solid oklch(0 0 0 / 0.25);border-top-color:var(--primary-fg)"></span>' : ''}${primary}${pending || !hint ? '' : kbd('⌘↵', true)}</span></div>`
+  `<div class="row" style="gap:8px;justify-content:flex-end">${back ? '<span class="btn sm secondary" style="height:36px;font-size:14px">Назад</span><span class="grow"></span>' : ''}${secondary ? `<span class="btn sm secondary" style="height:36px;font-size:14px;padding:0 14px">${secondary}</span>` : cancel ? `<span class="btn sm ghost" style="height:36px;font-size:14px">${cancel}</span>` : ''}<span class="btn sm primary${pending ? ' pend' : ''}" style="height:36px;font-size:14px;padding:0 14px"${pending ? ' aria-disabled="true"' : ''}>${pending ? '<span aria-hidden="true" style="width:14px;height:14px;border-radius:7px;border:2px solid oklch(0 0 0 / 0.25);border-top-color:var(--primary-fg)"></span>' : ''}${primary}${pending || !hint ? '' : kbd('⌘↵', true)}</span></div>`
 
 const deskPanel = (w, o) => panel(w >= 1440 ? 480 : 420, { modal: w < 1440, ...o })
 
@@ -410,28 +420,31 @@ function tabletRow(x) {
   const acts = x.self || x.role !== 'ADMIN'
   const badge = `<span class="pill" style="height:20px;font-size:12px;padding:0 8px;flex:none">${R[x.role]}</span>`
   return `<div class="lrow two" style="padding:0;gap:0;--inset:68px"><a href="#" aria-label="${x.name}, ${R[x.role]}${x.self ? ', це ви' : ''}" style="flex:1;min-width:0;display:grid;grid-template-columns:minmax(0,1.9fr) minmax(0,1fr) 100px;gap:16px;align-items:center;padding:10px 4px 10px 16px;color:inherit;text-decoration:none;min-height:64px">
-  <span class="row" style="gap:12px;min-width:0">${av(x, 40).replace('font-size:11px', 'font-size:13px')}<span class="col" style="gap:3px;min-width:0"><span class="row" style="gap:2px 6px;min-width:0;flex-wrap:wrap"><span class="t-body trunc" style="font-weight:500;min-width:0;max-width:100%">${x.name}</span>${x.self ? youPill : ''}${badge}</span><span class="t-foot muted trunc">${x.email}</span></span></span>
+  <span class="row" style="gap:12px;min-width:0">${av(x, 40).replace('font-size:11px', 'font-size:13px')}<span class="col" style="gap:3px;min-width:0"><span class="row" style="gap:6px;min-width:0;align-items:flex-start"><span class="t-body" style="font-weight:500;min-width:0;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden">${x.name}</span>${x.self ? youPill.replace('class="pill y" style="', 'class="pill y" style="flex:none;') : ''}${badge}</span><span class="t-foot muted trunc">${x.email}</span></span></span>
   <span class="col" style="gap:4px;min-width:0"><span class="t-foot muted trunc">${x.tg || ' '}</span>${x.tech.length ? techCell(x.tech, 2) : ''}</span>
   <span class="t-cap muted num" style="text-align:right;white-space:nowrap">${x.added}</span></a>${acts ? moreBtn(x) : '<span aria-hidden="true" style="width:48px;flex:none"></span>'}</div>`
 }
 
 /** ≥ 900 detail pane: built only from the list row (0 extra requests) + «Відкрити профіль». */
-function detailPane(x, { archived = false } = {}) {
+function detailPane(x, { archived = false, outside = false } = {}) {
   // An empty contact is omitted, not shown as a bare label.
   const line = (ic, label, v, href = true) =>
     !v
       ? ''
       : `<div class="lrow" style="--inset:52px;min-height:52px"><span class="muted" style="width:24px;display:grid;place-items:center">${icon(ic, { size: 18 })}</span><div class="grow col" style="gap:1px;min-width:0"><div class="t-cap muted">${label}</div><div class="t-body trunc" style="${href ? 'color:var(--primary)' : ''}">${v}</div></div></div>`
   return `<section aria-label="Користувач" class="grow col" style="background:var(--bg);min-width:0">
-  <div class="row" style="height:56px;padding:0 8px 0 20px;gap:4px;border-bottom:1px solid var(--border);flex:none"><div class="grow"></div><button type="button" class="btn ghost" style="height:44px;padding:0 10px;font-size:17px;font-weight:500;color:var(--primary)">${archived ? `${icon('archive-restore', { size: 18 })}Відновити з архіву` : 'Редагувати'}</button><button type="button" class="iconbtn" aria-label="Дії з користувачем" aria-haspopup="menu">${icon('ellipsis', { size: 22 })}</button></div>
+  <div class="row" style="height:56px;padding:0 8px 0 20px;gap:4px;border-bottom:1px solid var(--border);flex:none"><div class="grow"></div>${x.otherAdmin ? '' : `<button type="button" class="btn ghost" style="height:44px;padding:0 10px;font-size:17px;font-weight:500;color:var(--primary)">${archived ? `${icon('archive-restore', { size: 18 })}Відновити з архіву` : 'Редагувати'}</button><button type="button" class="iconbtn" aria-label="Дії з користувачем" aria-haspopup="menu">${icon('ellipsis', { size: 22 })}</button>`}</div>${outside ? `<div role="status" class="row" style="gap:10px;margin:12px 16px 0;padding:8px 8px 8px 12px;border-radius:12px;background:var(--surface);border:1px solid var(--border);flex:none"><span class="grow t-foot">Цього користувача немає в поточних результатах.</span><button type="button" class="btn ghost" style="height:44px;padding:0 10px;font-size:15px;font-weight:600;color:var(--primary)">Зняти вибір</button></div>` : ''}
   <div style="flex:1;min-height:0;overflow:hidden;padding:20px 16px 24px" class="col">
   <div class="row" style="gap:14px;padding:0 4px 18px">${av(x, 64).replace('font-size:11px', 'font-size:20px')}<div class="col" style="gap:4px;min-width:0"><div class="t-title trunc">${x.name}</div><div class="t-sub muted">${R[x.role]} · ${x.archived ? `архівовано ${x.archived}` : `додано ${x.added}`}</div></div></div>
   <div class="group" style="margin:0">${line('mail', 'Email', x.email)}${line('send', 'Telegram', x.tg)}${line('phone', 'Телефон', x.phone)}</div>
-  <div class="t-over" style="padding:18px 4px 8px">Технології</div><div class="row" style="gap:6px;flex-wrap:wrap;padding:0 4px">${x.tech.map((t) => `<span class="pill" style="height:28px;font-size:14px">${t}</span>`).join('')}</div>
+  ${x.tech.length ? `<div class="t-over" style="padding:18px 4px 8px">Технології</div><div class="row" style="gap:6px;flex-wrap:wrap;padding:0 4px">${x.tech.map((t) => `<span class="pill" style="height:28px;font-size:14px">${t}</span>`).join('')}</div>` : ''}
   <div style="padding:22px 4px 0"><span class="btn secondary" role="link" style="width:100%">${icon('user-round', { size: 18 })}Відкрити профіль</span></div>
   <div class="t-foot muted" style="padding:10px 4px 0">Фінанси, контракти й документи — у профілі.</div></div></section>`
 }
 
+/** R6-08: the detail pane while the list pane shows an error or no results — no selection, the reason in one line. */
+const detailState = (title, text) =>
+  `<section aria-label="Користувач" class="grow col" style="background:var(--bg);min-width:0">${stateBlock({ ic: 'user-round', title, text })}</section>`
 /** P12: two-pane with no selection — the detail pane says what to do, the list pane keeps working. */
 const detailEmpty = `<section aria-label="Користувач" class="grow col" style="background:var(--bg);min-width:0">${stateBlock({ ic: 'user-round', title: 'Оберіть користувача', text: 'Профіль і контакти з’являться тут.' })}</section>`
 /** P12: loading in the list pane — rows in the final shape, announced once. */
@@ -441,7 +454,7 @@ const listSkeleton = `<div role="status" aria-label="Завантаження к
     `<div class="lrow" style="min-height:64px;gap:12px"><span class="sk" style="width:40px;height:40px;border-radius:20px;flex:none"></span><span class="grow col" style="gap:8px"><span class="sk" style="height:12px;width:50%"></span><span class="sk" style="height:10px;width:72%"></span></span></div>`,
 ).join('')}</div>`
 /** P10: the sort menu (same options as the phone sort sheet) for a layout where «Додано» is not a column. */
-const sortMenu = (top, left) => {
+const sortMenu = (top, left, { touch = false } = {}) => {
   const opts = [
     ['За ім’ям', 'А → Я', true],
     ['За ім’ям', 'Я → А'],
@@ -450,10 +463,12 @@ const sortMenu = (top, left) => {
     ['Спочатку нові', 'Додано'],
     ['Спочатку старі', 'Додано'],
   ]
-  return `<div role="listbox" aria-label="Сортування" style="position:absolute;top:${top}px;left:${left}px;width:260px;z-index:40;background:var(--popover);border:1px solid var(--border);border-radius:12px;box-shadow:0 20px 50px oklch(0 0 0 / 0.6);padding:4px 0">${opts.map(([t, s, cur]) => `<div role="option" aria-selected="${Boolean(cur)}" class="row" style="gap:10px;height:40px;padding:0 12px;font-size:14px"><span class="grow row" style="gap:8px"><span style="${cur ? 'font-weight:600' : ''}">${t}</span><span class="muted">${s}</span></span>${cur ? `<span style="color:var(--primary)">${icon('check', { size: 16, stroke: 2.6 })}</span>` : ''}</div>`).join('')}</div>`
+  return `<div role="listbox" aria-label="Сортування" style="position:absolute;top:${top}px;left:${left}px;width:260px;z-index:40;background:var(--popover);border:1px solid var(--border);border-radius:12px;box-shadow:0 20px 50px oklch(0 0 0 / 0.6);padding:4px 0">${opts.map(([t, s, cur]) => `<div role="option" aria-selected="${Boolean(cur)}" class="row" style="gap:10px;height:${touch ? 44 : 40}px;padding:0 12px;font-size:${touch ? 16 : 14}px"><span class="grow row" style="gap:8px"><span style="${cur ? 'font-weight:600' : ''}">${t}</span><span class="muted">${s}</span></span>${cur ? `<span style="color:var(--primary)">${icon('check', { size: 16, stroke: 2.6 })}</span>` : ''}</div>`).join('')}</div>`
 }
 
 const touchFoot = (o) => F.actions(o)
+// shortcut: the foundation keyboard's height at 1024 is read off the render, not a foundation constant; re-measure if textKeyboard() changes
+const KBD_1024 = 300
 
 export function wideFrames() {
   const CREATE = 'Створити користувача'
@@ -497,7 +512,8 @@ export function wideFrames() {
       listOpts: { role: 'Сеньйор', rows: SENIORS, count: `${SENIORS.length} з 38` },
     }),
     tab('row-actions-768', {
-      overlay: `${SCRIM(30)}${rowMenu(404, 24, { touch: true })}`,
+      // R6-16: the anchored row menu is a non-modal popover (primitives-v2 §12): no scrim
+      overlay: rowMenu(404, 24, { touch: true }),
     }),
     T(
       'list-960',
@@ -595,6 +611,7 @@ export function wideFrames() {
     }),
     tab('create-pending-768', {
       overlay: touchPanel({
+        lead: 'Закрити',
         step: 3,
         body: F.ro(F.stepPay('SENIOR', { filled: true })),
         foot: touchFoot({ back: true, primary: 'Створюємо…', pending: true }),
@@ -602,6 +619,7 @@ export function wideFrames() {
     }),
     tab('create-error-768', {
       overlay: touchPanel({
+        lead: 'Закрити',
         step: 3,
         body: F.stepPay('SENIOR', { alert: F.conflictAlert, filled: true }),
         foot: F.conflictBar(),
@@ -642,7 +660,6 @@ export function wideFrames() {
       listOpts: {
         banner: wideBanners(failedBanner()),
         rows: USERS.slice(0, 8),
-        count: '8 користувачів',
       },
     }),
     // P12: the remaining closed-container outcomes and the dialogs that were rules at 768
@@ -650,14 +667,12 @@ export function wideFrames() {
       listOpts: {
         banner: wideBanners(unknownBanner()),
         rows: USERS.slice(0, 8),
-        count: '8 користувачів',
       },
     }),
     tab('list-archive-unknown-banner-768', {
       listOpts: {
         banner: wideBanners(archiveUnknownBanner()),
         rows: USERS.slice(0, 8),
-        count: '8 користувачів',
       },
     }),
     // r5 (sonnet 2, fable 2-3): the tablet banner stack — two shown, the rest folded, the rail item carries the dot
@@ -667,7 +682,6 @@ export function wideFrames() {
           `${archiveFailedBanner('Тарас Савчук', true)}${unknownBanner()}${foldBanner(2, 'Невідомо, чи користувача Олег Ткач архівовано')}`,
         ),
         rows: USERS.slice(0, 8),
-        count: '8 користувачів',
       },
     }),
     tab('dirty-close-768', {
@@ -807,7 +821,7 @@ export function wideFrames() {
     deskPanelFrame('create-pending-1440', {
       step: 3,
       body: `${F.ro(F.stepPay('SENIOR', { filled: true }))}<span class="sr-only" role="status">Створюємо користувача…</span>`,
-      foot: dFoot({ back: true, primary: 'Створюємо…', pending: true }).replace(
+      foot: dFoot({ back: true, primary: 'Створюємо…', pending: true, cancel: 'Закрити' }).replace(
         '<span class="btn sm secondary" style="height:36px;font-size:14px">Назад',
         '<span class="btn sm secondary" aria-disabled="true" style="height:36px;font-size:14px;opacity:0.45">Назад',
       ),
@@ -820,7 +834,7 @@ export function wideFrames() {
     deskPanelFrame('create-unknown-1440', {
       step: 3,
       body: F.ro(F.stepPay('SENIOR', { alert: F.unknownAlert, filled: true })),
-      foot: dFoot({ back: true, primary: 'Спробувати ще раз' }),
+      foot: dFoot({ back: true, primary: 'Спробувати ще раз', cancel: 'Закрити' }),
     }),
     // N4: result screen after the POST, then the contract
     deskPanelFrame('create-result-1440', {
@@ -866,7 +880,11 @@ export function wideFrames() {
     ),
     deskPanelFrame(
       'email-change-1440',
-      { title: EDIT, body: F.editBody({ loading: false }), foot: dFoot({ primary: 'Зберегти' }) },
+      {
+        title: EDIT,
+        body: F.editBody({ loading: false, email: 'oleh.tkach@example.org' }),
+        foot: dFoot({ primary: 'Зберегти' }),
+      },
       { selected: 6, over: emailDialog() },
     ),
     // ---------- desktop archive ----------
@@ -892,22 +910,111 @@ export function wideFrames() {
       overlay: archiveDialog({ unknown: true }),
     }),
     // ---------- permission ----------
+    // R6-10: the refused role's own shell (foundation desktop() role) — no «Користувачі» destination, no CTA
     D(
       'permission-1440',
       1440,
       900,
-      // A non-admin has no «Додати користувача» CTA and no active «Користувачі» item: both removed.
-      asRole(
-        desktop({
-          w: 1440,
-          h: 900,
-          active: '',
-          crumb: ['Люди', 'Користувачі'],
-          content: permissionBlock(),
-        }).replace(/<span class="btn primary"[\s\S]*?<\/span><\/span><\/header>/, '</header>'),
-        'HR',
-        { ini: 'ІМ', name: 'Ірина Мельник', label: 'HR' },
-      ),
+      desktop({
+        w: 1440,
+        h: 900,
+        role: 'HR',
+        active: '',
+        crumb: ['Люди', 'Користувачі'],
+        content: permissionBlock(),
+      }).replace(/<span class="btn primary"[\s\S]*?<\/span><\/span><\/header>/, '</header>'),
+    ),
+    // ---------- round 7 frames (council r6) ----------
+    // R6-10: another ADMIN selected — the preview header has no edit and no «⋯»
+    T(
+      'list-960-other-admin',
+      960,
+      720,
+      tablet({
+        w: 960,
+        h: 720,
+        active: '/users',
+        list: tabList(960, { selected: 5 }),
+        detail: detailPane(USERS[5]),
+      }),
+    ),
+    // R6-11: the selected user fell out of the filter — marked, with «Зняти вибір»
+    T(
+      'list-960-filtered-out',
+      960,
+      720,
+      tablet({
+        w: 960,
+        h: 720,
+        active: '/users',
+        list: tabList(960, { role: 'Сеньйор', rows: SENIORS, count: `${SENIORS.length} з 38` }),
+        detail: detailPane(USERS[3], { outside: true }),
+      }),
+    ),
+    // R6-08: the detail pane during a list error and with no results
+    T(
+      'list-960-error',
+      960,
+      720,
+      tablet({
+        w: 960,
+        h: 720,
+        active: '/users',
+        list: tabList(960, { body: errorBlock(44, 16) }),
+        detail: detailState('Список не завантажився', 'Профіль з’явиться, коли список завантажиться.'),
+      }),
+    ),
+    T(
+      'list-960-no-results',
+      960,
+      720,
+      tablet({
+        w: 960,
+        h: 720,
+        active: '/users',
+        list: tabList(960, { role: 'Сеньйор', body: noResults() }),
+        detail: detailState('Нікого не обрано', 'Скиньте фільтри, щоб обрати користувача.'),
+      }),
+    ),
+    // R6-08: offline before the list ever loaded
+    tab('offline-cold-768', { listOpts: { body: F.offlineColdBlock() } }),
+    D('offline-cold-1440', 1440, 900, usersDesk(1440, 900, { count: '', inner: F.offlineColdBlock(36, 14) })),
+    // R6-16: the tablet sort menu, 44 px options, anchored to the sort control
+    tab('sort-menu-768', { overlay: sortMenu(196, 470, { touch: true }) }),
+    // R6-15: «Усі» with archived users gets the «Архівовано» column at 1024
+    D(
+      'all-mixed-1024',
+      1024,
+      768,
+      usersDesk(1024, 768, {
+        seg: 2,
+        rows: [...USERS.slice(0, 6), ...ARCHIVED],
+        count: '41 користувач',
+      }),
+    ),
+    // R6-17: the «Архів» tab with the 480 create panel open — email under the name (MIN_EMAIL fallback)
+    deskPanelFrame(
+      'archive-panel-1440',
+      { step: 1, body: F.stepIdentity(), foot: dFoot() },
+      { seg: 1, rows: ARCHIVED, count: '3 в архіві' },
+    ),
+    // R6-18: coarse pointer at desktop width, on-screen keyboard up — the 420 panel ends above it, focused field visible
+    D(
+      'create-touch-1024',
+      1024,
+      768,
+      usersDesk(1024, 768, {
+        touch: true,
+        overlay:
+          panel(420, {
+            modal: true,
+            touch: true,
+            step: 1,
+            body: F.stepIdentity(),
+            foot: touchFoot({}),
+            kbdH: KBD_1024,
+          }) + textKeyboard('next'),
+      }),
     ),
   ]
 }
