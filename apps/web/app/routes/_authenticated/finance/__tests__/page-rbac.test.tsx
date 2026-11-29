@@ -76,11 +76,6 @@ describe('/finance — route guard', () => {
       expect(navigateMock).not.toHaveBeenCalled()
     },
   )
-
-  it('the retired ACCOUNTANT role is redirected away', () => {
-    renderPage('ACCOUNTANT')
-    expect(navigateMock).toHaveBeenCalledWith(expect.objectContaining({ replace: true }))
-  })
 })
 
 describe('/finance — «Нова транзакція» visibility', () => {

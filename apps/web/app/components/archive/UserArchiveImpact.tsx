@@ -8,7 +8,6 @@ const TESTID_BY_ROLE: Record<UserImpact['role'], string> = {
   SENIOR: 'archive-warning-senior',
   DROP: 'archive-warning-senior',
   HR: 'archive-warning-hr',
-  ACCOUNTANT: 'archive-warning-accountant',
   JUNIOR: 'archive-warning-junior',
   ADMIN: 'archive-warning-admin',
 }

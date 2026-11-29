@@ -120,14 +120,6 @@ describe('route-access · isRouteAllowed (other roles not broken)', () => {
     expect(isRouteAllowed('/stats', 'HR')).toBe(false)
     expect(isRouteAllowed('/project', 'HR')).toBe(false)
   })
-
-  // The retired role stays in `Role` until the enum is dropped (PR 1d); a stale session must open no section.
-  it('retired ACCOUNTANT role is denied every mapped section', () => {
-    for (const { prefix } of EXPECTED_TABLE) {
-      expect(isRouteAllowed(prefix, 'ACCOUNTANT')).toBe(false)
-    }
-    expect(DASHBOARD_NAV_ROLES).not.toContain('ACCOUNTANT')
-  })
 })
 
 // Full ROUTE_ACCESS table, written out by hand. Retiring the accountant role (PR 1c) dropped it from

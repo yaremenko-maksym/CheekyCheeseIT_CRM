@@ -43,7 +43,6 @@ const projectWithEffectiveTeam = {
         role: 'HR',
       },
     ],
-    accountants: [],
     juniors: [],
   },
 }
@@ -324,7 +323,6 @@ test.describe('Project detail page — header actions + tabs', () => {
             role: 'HR',
           },
         ],
-        accountants: [],
         juniors: [],
       },
     }

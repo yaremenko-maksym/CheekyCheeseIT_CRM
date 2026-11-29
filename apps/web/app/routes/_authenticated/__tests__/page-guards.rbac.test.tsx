@@ -91,7 +91,7 @@ const PAGES: { name: string; route: unknown; allowed: Role[] }[] = [
   { name: '/users', route: UsersRoute, allowed: ['ADMIN', 'SENIOR', 'JUNIOR', 'HR'] },
 ]
 
-const ALL_ROLES: Role[] = ['ADMIN', 'SENIOR', 'JUNIOR', 'HR', 'DROP', 'ACCOUNTANT']
+const ALL_ROLES: Role[] = ['ADMIN', 'SENIOR', 'JUNIOR', 'HR', 'DROP']
 
 beforeEach(async () => {
   await loadCatalog('uk')
