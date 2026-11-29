@@ -283,10 +283,11 @@ for a in "$@"; do
   if [ "$prev" = "--data-urlencode" ]; then
     # Records what the guard actually sent, so a test can assert on it.
     [ -n "${SHIM_ARGS_FILE:-}" ] && printf '%s\n' "$a" >>"$SHIM_ARGS_FILE"
-    # Echoes the value the way curl puts it on the wire (percent-encoded),
-    # the form a curl error text would carry.
+    # Echoes the value the way curl 8.x puts it on the wire: LOWERCASE hex,
+    # '+' for a space (deliberately NOT the guard's own encoder). The
+    # "shim matches real curl" case below pins this to curl's observed output.
     [ "${SHIM_ECHO_ENCODED:-0}" = "1" ] &&
-      V="$a" python3 -c 'import os,sys,urllib.parse;k,_,v=os.environ["V"].partition("=");sys.stderr.write(k+"="+urllib.parse.quote(v,safe="")+"\n")'
+      V="$a" python3 -c 'import os,re,sys,urllib.parse;k,_,v=os.environ["V"].partition("=");sys.stderr.write(k+"="+re.sub(r"%[0-9A-F]{2}",lambda m:m.group(0).lower(),urllib.parse.quote_plus(v,safe=""))+"\n")'
   fi
   case "$a" in http://*|https://*) url="$a" ;; esac
   prev="$a"
@@ -572,20 +573,40 @@ assert_green "Careerjet args file records user_ip=198.51.100.25" \
 
 # SR-M-1: a secret sent via --data-urlencode travels percent-encoded; curl's
 # error text can echo that form. Neither raw nor encoded may reach stdout.
-assert_red "Web3career token echoed PERCENT-ENCODED is redacted" \
+# Pins the shim to curl's REAL wire form: `curl -G --data-urlencode
+# "x=tok+en/with=chars a"` on curl 8.7.1 emits x=tok%2ben%2fwith%3dchars+a
+# (lowercase hex, '+' for space). If the shim drifts from that, this fails.
+assert_red "curl shim echoes curl's real encoding (lowercase hex, + for space)" \
+  --contains "x=tok%2ben%2fwith%3dchars+a" \
+  -- env PATH="$WS/bin:$PATH" SHIM_ECHO_ENCODED=1 curl -G "https://web3.career/api/v1" --data-urlencode "x=tok+en/with=chars a"
+
+assert_red "Web3career token echoed in curl's wire encoding is redacted" \
   --contains "result:                 FAIL" \
   --contains "token=[REDACTED]" \
-  --not-contains "tok+en/with=chars" \
-  --not-contains "tok%2Ben%2Fwith%3Dchars" \
-  -- run_echo_encoded run_web3career "tok+en/with=chars" "$WS/web3career-ok.json" 200
+  --not-contains "tok+en/with=chars a" \
+  --not-contains "tok%2ben%2fwith%3dchars+a" \
+  --not-contains "tok%2Ben%2Fwith%3Dchars+a" \
+  --not-contains "tok%2ben%2fwith%3dchars%20a" \
+  --not-contains "tok%2Ben%2Fwith%3Dchars%20a" \
+  -- run_echo_encoded run_web3career "tok+en/with=chars a" "$WS/web3career-ok.json" 200
+
+# Glob metacharacters: redact() must match the secret LITERALLY. With an
+# unquoted ${out//$v/...} the value below is a glob pattern that does not
+# match its own text, and the raw key would be printed.
+assert_red "secret with glob metacharacters (* ? [) is redacted literally" \
+  --contains "result:                 FAIL" \
+  --contains "REDACTED" \
+  --not-contains "GLOB*KEY?[x]" \
+  -- run_jooble "GLOB*KEY?[x]" "$WS/jooble-ok.json" 200 1
 
 assert_red "Careerjet affid and CAREERJET_USER_IP echoed back are redacted" \
   --contains "result:                 FAIL" \
   --contains "user_ip=[REDACTED]" \
   --not-contains "198.51.100.25" \
-  --not-contains "aff+id/secret" \
-  --not-contains "aff%2Bid%2Fsecret" \
-  -- run_echo_encoded run_careerjet "aff+id/secret" "$WS/careerjet-ok.json" 200 "198.51.100.25"
+  --not-contains "aff+id/secret x" \
+  --not-contains "aff%2bid%2fsecret+x" \
+  --not-contains "aff%2Bid%2Fsecret%20x" \
+  -- run_echo_encoded run_careerjet "aff+id/secret x" "$WS/careerjet-ok.json" 200 "198.51.100.25"
 
 assert_green "Findwork valid token -> OK, 1 record, company present" \
   --contains "result:                 OK" \

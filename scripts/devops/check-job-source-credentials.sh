@@ -546,13 +546,26 @@ run_service() {
 
   # A secret sent via --data-urlencode (Web3.career token, Careerjet affid /
   # user_ip) travels percent-encoded, and curl's error text or a response can
-  # echo it back in that form — so the encoded form is redacted too. Passed
-  # to python3 through the environment, never argv (argv is visible in ps).
-  local v enc
+  # echo it back in that form — so every encoded form is redacted too. curl
+  # 8.x itself writes LOWERCASE hex and '+' for a space (verified: curl 8.7.1
+  # sends "tok+en a" as "tok%2ben+a"), other encoders write uppercase / %20,
+  # so all four variants are covered. Passed to python3 through the
+  # environment, never argv (argv is visible in ps).
+  local v enc forms
   for v in "${secrets[@]+"${secrets[@]}"}"; do
     [ -n "$v" ] || continue
-    enc="$(REDACT_VALUE="$v" python3 -c 'import os,sys,urllib.parse;sys.stdout.write(urllib.parse.quote(os.environ["REDACT_VALUE"],safe=""))')"
-    [ "$enc" = "$v" ] || secrets+=("$enc")
+    forms="$(REDACT_VALUE="$v" python3 -c '
+import os, re, urllib.parse
+v = os.environ["REDACT_VALUE"]
+low = lambda s: re.sub(r"%[0-9A-F]{2}", lambda m: m.group(0).lower(), s)
+q, qp = urllib.parse.quote(v, safe=""), urllib.parse.quote_plus(v, safe="")
+for f in dict.fromkeys((q, low(q), qp, low(qp))):
+    if f != v:
+        print(f)
+')"
+    while IFS= read -r enc; do
+      [ -n "$enc" ] && secrets+=("$enc")
+    done <<<"$forms"
   done
 
   do_curl "${secrets[@]+"${secrets[@]}"}" -- "$@"
