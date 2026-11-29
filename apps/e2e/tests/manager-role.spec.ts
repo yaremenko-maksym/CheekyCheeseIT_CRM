@@ -61,4 +61,10 @@ test.describe('MANAGER role (PR 2)', () => {
     await page.goto('/users')
     await expect(page).toHaveURL(/\/profile(\?|$)/, { timeout: 10_000 })
   })
+
+  test('onboarded: a foreign profile sends him to his own /profile', async ({ page }) => {
+    await mockAuthAs(page, MANAGER)
+    await page.goto(`/profile/${USERS.senior.id}`)
+    await expect(page).toHaveURL(/\/profile(\?|$)/, { timeout: 10_000 })
+  })
 })

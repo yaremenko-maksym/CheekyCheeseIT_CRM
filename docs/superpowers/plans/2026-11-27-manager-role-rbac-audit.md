@@ -418,11 +418,11 @@ Reconciled against a raw `grep` over the same roots (non-test files):
 
 #### `apps/api/src/integrations/meeting-recorder/media/recording-media.controller.ts`
 
-- [ ] `complete` — no-roles (guard no-op: service must check) — **ADMIN only** — PR 2: no session: bearer token of an ADMIN-created connection; grant: none — classified, test pending
-- [ ] `create` — no-roles (guard no-op: service must check) — **ADMIN only** — PR 2: no session: bearer token of an ADMIN-created connection; grant: none — classified, test pending
-- [ ] `part` — no-roles (guard no-op: service must check) — **ADMIN only** — PR 2: no session: bearer token of an ADMIN-created connection; grant: none — classified, test pending
-- [ ] `playback` — no-roles (guard no-op: service must check) — **ADMIN only** — PR 2: no session: bearer token of an ADMIN-created connection; grant: none — classified, test pending
-- [ ] `status` — no-roles (guard no-op: service must check) — **ADMIN only** — PR 2: no session: bearer token of an ADMIN-created connection; grant: none — classified, test pending
+- [x] `complete` — no-roles (guard no-op: service must check) — **ADMIN only** — PR 2: no session: bearer token of an ADMIN-created connection; a MANAGER or ADMIN session without the bearer gets 401 (`recording-media.manager-deny.rbac.integration.spec.ts`; bearer control `recording-media-guards.spec.ts`); grant: none
+- [x] `create` — no-roles (guard no-op: service must check) — **ADMIN only** — PR 2: no session: bearer token of an ADMIN-created connection; a MANAGER or ADMIN session without the bearer gets 401 (`recording-media.manager-deny.rbac.integration.spec.ts`; bearer control `recording-media-guards.spec.ts`); grant: none
+- [x] `part` — no-roles (guard no-op: service must check) — **ADMIN only** — PR 2: no session: bearer token of an ADMIN-created connection; a MANAGER or ADMIN session without the bearer gets 401 (`recording-media.manager-deny.rbac.integration.spec.ts`; bearer control `recording-media-guards.spec.ts`); grant: none
+- [x] `playback` — no-roles (guard no-op: service must check) — **ADMIN only** — PR 2: no session: bearer token of an ADMIN-created connection; a MANAGER or ADMIN session without the bearer gets 401 (`recording-media.manager-deny.rbac.integration.spec.ts`; bearer control `recording-media-guards.spec.ts`); grant: none
+- [x] `status` — no-roles (guard no-op: service must check) — **ADMIN only** — PR 2: no session: bearer token of an ADMIN-created connection; a MANAGER or ADMIN session without the bearer gets 401 (`recording-media.manager-deny.rbac.integration.spec.ts`; bearer control `recording-media-guards.spec.ts`); grant: none
 
 #### `apps/api/src/integrations/meeting-recorder/meeting-recorder.controller.ts`
 

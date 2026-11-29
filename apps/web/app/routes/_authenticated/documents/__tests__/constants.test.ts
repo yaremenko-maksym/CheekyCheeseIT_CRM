@@ -4,6 +4,7 @@
  * «Видимость табов по ролям»), not derived from the code under test.
  */
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import type { Role } from '@crm/shared'
 import {
   TAB_VISIBILITY,
   UPLOADABLE_PER_ROLE,
@@ -40,13 +41,16 @@ describe('UPLOADABLE_PER_ROLE', () => {
 })
 
 describe('canSeeOwnerFilter', () => {
-  it.each([
-    ['ADMIN', true],
-    ['HR', true],
-    ['SENIOR', false],
-    ['JUNIOR', false],
-    ['DROP', false],
-  ] as const)('%s -> %s', (role, expected) => {
+  // Exhaustive over Role: a new role fails to compile here until it is placed (MANAGER: default deny).
+  const EXPECTED: Record<Role, boolean> = {
+    ADMIN: true,
+    HR: true,
+    SENIOR: false,
+    JUNIOR: false,
+    DROP: false,
+    MANAGER: false,
+  }
+  it.each(Object.entries(EXPECTED) as [Role, boolean][])('%s -> %s', (role, expected) => {
     expect(canSeeOwnerFilter(role)).toBe(expected)
   })
 })
