@@ -61,7 +61,9 @@ const HR = persona('02', 'HR')
 const SENIOR = persona('03', 'SENIOR')
 const JUNIOR = persona('04', 'JUNIOR')
 const DROP = persona('06', 'DROP')
-const ALL = [ADMIN, HR, SENIOR, JUNIOR, DROP]
+// manager-role plan PR 2: MANAGER is seeded too, so the service checks below run on a real row
+const MANAGER = persona('07', 'MANAGER')
+const ALL = [ADMIN, HR, SENIOR, JUNIOR, DROP, MANAGER]
 
 const SOURCE_ID = 'e7f8a9b0-1c2d-4e3f-cc00-0000000000f1'
 
@@ -244,7 +246,7 @@ describe.skipIf(!hasDatabaseUrl())(
     })
 
     describe('GET /api/job-sourcing/sources — budget state is ADMIN-only', () => {
-      for (const p of [HR, SENIOR, JUNIOR, DROP]) {
+      for (const p of [HR, SENIOR, JUNIOR, DROP, MANAGER]) {
         it(`${p.role} → 403, refused by the controller guard`, async () => {
           const { status, code } = await request('GET', '/api/job-sourcing/sources', p)
           expect(status).toBe(403)
@@ -265,7 +267,7 @@ describe.skipIf(!hasDatabaseUrl())(
     })
 
     describe('POST /api/job-sourcing/collect — spending the quota is ADMIN-only', () => {
-      for (const p of [HR, SENIOR, JUNIOR, DROP]) {
+      for (const p of [HR, SENIOR, JUNIOR, DROP, MANAGER]) {
         it(`${p.role} → 403 (controller guard) AND nothing is collected`, async () => {
           const { status, code } = await request('POST', '/api/job-sourcing/collect', p)
           expect(status).toBe(403)
@@ -450,8 +452,8 @@ describe.skipIf(!hasDatabaseUrl())(
           expect(code).toBe(GUARD_REFUSAL_CODE)
         })
 
-        it(`${verb} ${url} — JUNIOR / DROP stay refused too`, async () => {
-          for (const p of [JUNIOR, DROP]) {
+        it(`${verb} ${url} — JUNIOR / DROP / MANAGER stay refused too`, async () => {
+          for (const p of [JUNIOR, DROP, MANAGER]) {
             const { status, code } = await request(verb, url, p)
             expect(status, `${p.role} on ${verb} ${url}`).toBe(403)
             expect(code, `${p.role} on ${verb} ${url}`).toBe(GUARD_REFUSAL_CODE)
@@ -574,6 +576,44 @@ describe.skipIf(!hasDatabaseUrl())(
             .filter((o): o is PromiseRejectedResult => o.status === 'rejected')
             .map((o) => String((o.reason as Error).message))
           expect(refusals.join(' | ')).not.toContain(SENIOR_REFUSAL)
+        })
+
+        // manager-role plan PR 2: MANAGER is not a senior, so `assertNotSenior` lets him on; every
+        // later check (`assertCanAccessSenior`, `assertCanManageGlobal`, `assertCanManageSources`,
+        // the row lookups) still refuses him. Pinned per method, so a widened check shows up here.
+        it('MANAGER: no public method serves him; absent ids answer 404 before the role check', async () => {
+          const outcomes = await Promise.allSettled([
+            service.listSuggestions(undefined, MANAGER),
+            service.listSuggestions(SENIOR.id, MANAGER),
+            service.updateStatus(SUGGESTION_ID, { status: 'REJECTED' }, MANAGER),
+            service.openOpportunity(SUGGESTION_ID, MANAGER),
+            service.listExclusions(undefined, MANAGER),
+            service.listExclusions(SENIOR.id, MANAGER),
+            service.createExclusion({ scope: 'GLOBAL', kind: 'COMPANY', value: 'Acme' }, MANAGER),
+            service.deleteExclusion(EXCLUSION_ID, MANAGER),
+            service.listSources(MANAGER),
+            service.collectAllAsActor(MANAGER),
+          ])
+          const got = outcomes.map((o) =>
+            o.status === 'fulfilled'
+              ? 'RESOLVED'
+              : `${(o.reason as { getStatus?: () => number }).getStatus?.() ?? '?'} ${String((o.reason as Error).message)}`,
+          )
+          // The 404s answer for absent ids before the role check; over HTTP the controller guard
+          // refuses MANAGER first (the loops above), so the service order is not reachable by him.
+          expect(got).toEqual([
+            '400 Выберите синьора, для которого подбираются вакансии — на канбане пока не выбран ни один',
+            '403 Нет доступа к подбору вакансий',
+            '404 Предложение не найдено',
+            '404 External vacancy not found',
+            '400 Выберите синьора, для которого подбираются вакансии — на канбане пока не выбран ни один',
+            '403 Нет доступа к подбору вакансий',
+            '403 Общий список исключений редактируют ADMIN и HR',
+            '404 Исключение не найдено',
+            `403 ${SERVICE_REFUSAL}`,
+            `403 ${SERVICE_REFUSAL}`,
+          ])
+          expect(provider.collectCalls).toBe(0)
         })
       })
     })

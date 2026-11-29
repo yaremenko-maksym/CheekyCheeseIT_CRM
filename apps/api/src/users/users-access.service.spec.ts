@@ -1134,4 +1134,17 @@ describe('UsersAccessService.getViewPermissions — every role (manager-role pla
       expect(p.actions).toEqual([])
     },
   )
+
+  // manager-role plan PR 2: a MANAGER has no share, so the profile KPI grid gets no share card
+  // and no pending share badge for him — whoever looks, himself included
+  it.each([
+    ['ADMIN', 'admin-id'],
+    ['MANAGER', 'mgr-id'],
+  ] as const)('%s looking at a MANAGER: no share and no sharePending field', async (role, id) => {
+    const viewer = makeUser({ id, role })
+    const target = makeUser({ id: 'mgr-id', role: 'MANAGER' })
+    const p = await service.getViewPermissions(viewer, target)
+    expect(p.fields.share).toBeFalsy()
+    expect(p.fields.sharePending).toBeFalsy()
+  })
 })

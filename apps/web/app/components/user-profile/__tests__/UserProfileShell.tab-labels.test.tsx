@@ -27,8 +27,10 @@ vi.mock('@/context/auth', () => ({
   useAuth: () => ({ user: { id: 'viewer-1', role: 'ADMIN' } }),
 }))
 
+// manager-role plan PR 2: flipped by the teamless-banner case below
+let teamless = false
 vi.mock('@/hooks/use-active-team', () => ({
-  useActiveTeam: () => ({ isTeamless: false }),
+  useActiveTeam: () => ({ isTeamless: teamless }),
 }))
 
 vi.mock('@/lib/axios', () => ({
@@ -132,6 +134,7 @@ function renderShell(tab: string, onTabChange = vi.fn()) {
 
 beforeEach(async () => {
   queryData = undefined
+  teamless = false
   await loadCatalog('uk')
 })
 
@@ -231,5 +234,22 @@ describe('UserProfileShell — dirty-guard title interpolates the LEAVING tab’
     const dialog = await screen.findByTestId('contract-dirty-guard-dialog')
     expect(dialog).toHaveTextContent('Покинути вкладку «Контракт»?')
     expect(onTabChange).not.toHaveBeenCalled()
+  })
+
+  // manager-role plan PR 2: the teamless banner is a SENIOR-only branch of the self profile
+  it.each([
+    ['MANAGER', false],
+    ['SENIOR', true],
+  ] as const)('self, teamless: the teamless banner for a %s is %s', (role, shown) => {
+    teamless = true
+    queryData = makeData(role, ['overview'])
+    const qc = new QueryClient()
+    render(
+      <QueryClientProvider client={qc}>
+        <UserProfileShell mode="self" userId="target-1" tab="overview" onTabChange={vi.fn()} />
+      </QueryClientProvider>,
+      { wrapper: I18nTestProvider },
+    )
+    expect(screen.queryByTestId('profile-teamless-banner') !== null).toBe(shown)
   })
 })

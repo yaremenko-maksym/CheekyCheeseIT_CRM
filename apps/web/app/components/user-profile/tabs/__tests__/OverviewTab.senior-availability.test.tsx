@@ -25,6 +25,11 @@ vi.mock('@/components/senior-availability/SeniorAvailabilitySection', () => ({
   ),
 }))
 
+// manager-role plan PR 2: the credentials section is a JUNIOR-only branch, read by the MANAGER block
+vi.mock('../../ProfileCredentialsSection', () => ({
+  ProfileCredentialsSection: () => <div data-testid="profile-credentials-section" />,
+}))
+
 i18n.load('uk', {})
 i18n.activate('uk')
 
@@ -111,12 +116,44 @@ describe('OverviewTab — MANAGER profile', () => {
     ['view', 'ADMIN'],
   ])('%s (viewer %s): only the shared cards render', (mode, role) => {
     viewer.role = role
-    renderTab(MANAGER, mode)
+    // the flags the backend could set do not unlock a role branch for him
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    render(
+      <I18nProvider i18n={i18n}>
+        <QueryClientProvider client={qc}>
+          <OverviewTab
+            user={MANAGER}
+            mode={mode}
+            permissions={{ ...PERMS, fields: { projectCredentials: true } }}
+            data={{}}
+          />
+        </QueryClientProvider>
+      </I18nProvider>,
+    )
     expect(section()).toBeNull()
+    expect(screen.queryByTestId('profile-credentials-section')).toBeNull()
     expect(screen.getByTestId('profile-tech-stack')).toBeInTheDocument()
     expect(screen.queryByTestId('profile-technical-roles')).toBeNull()
     expect(screen.queryByTestId('user-senior-share-pending-badge')).toBeNull()
     expect(screen.queryByTestId('drop-requisites-snippet')).toBeNull()
     expect(screen.queryByTestId('drop-requisites-missing-banner')).toBeNull()
+  })
+
+  it('CONTROL: a JUNIOR with the same flag does get the credentials section', () => {
+    viewer.role = 'ADMIN'
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    render(
+      <I18nProvider i18n={i18n}>
+        <QueryClientProvider client={qc}>
+          <OverviewTab
+            user={{ ...MANAGER, role: 'JUNIOR' }}
+            mode="view"
+            permissions={{ ...PERMS, fields: { projectCredentials: true } }}
+            data={{}}
+          />
+        </QueryClientProvider>
+      </I18nProvider>,
+    )
+    expect(screen.getByTestId('profile-credentials-section')).toBeInTheDocument()
   })
 })

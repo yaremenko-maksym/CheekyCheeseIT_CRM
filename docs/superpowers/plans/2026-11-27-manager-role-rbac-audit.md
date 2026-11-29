@@ -986,13 +986,13 @@ Reconciled against a raw `grep` over the same roots (non-test files):
 
 #### `apps/web/app/components/archive/UserArchiveImpact.tsx`
 
-- [ ] `renderBody` — role-branch — **ADMIN or MANAGER-in-scope**
-- [ ] `value` — role-branch — **ADMIN or MANAGER-in-scope**
+- [x] `renderBody` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER gets his own warning, no cascade text (`apps/web/app/components/archive/__tests__/UserArchiveImpact.test.tsx` `archive-warning-manager`)
+- [x] `value` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: same test: the MANAGER body names no SENIOR / JUNIOR / DROP / ADMIN / MANAGER cascade (`UserArchiveImpact.test.tsx`)
 
 #### `apps/web/app/components/crm/nav-sidebar.tsx`
 
-- [ ] `NavSidebar` — role-branch — **ADMIN or MANAGER-in-scope**
-- [ ] `className` — role-branch — **ADMIN or MANAGER-in-scope**
+- [x] `NavSidebar` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER sees only /pending and /profile (`apps/web/app/components/crm/__tests__/nav-sidebar.test.tsx` "MANAGER sees only his self routes")
+- [x] `className` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: same test: no team / drop / junior items render their class branches for MANAGER (`nav-sidebar.test.tsx`)
 
 #### `apps/web/app/components/documents/document-card.tsx`
 
@@ -1039,46 +1039,46 @@ Reconciled against a raw `grep` over the same roots (non-test files):
 
 #### `apps/web/app/components/ui/share-slider.tsx`
 
-- [ ] `ShareSlider` — db-role — **ADMIN only (default-deny)**
+- [x] `ShareSlider` — db-role — **ADMIN only (default-deny)** — PR 2: the role prop type is `'SENIOR' | 'DROP'`, MANAGER cannot be passed (`apps/web/app/components/ui/__tests__/share-slider.test.tsx` `expectTypeOf`, enforced by `pnpm typecheck`)
 
 #### `apps/web/app/components/user-profile/UserProfileShell.tsx`
 
-- [ ] `avatarUrl` — role-branch — **ADMIN or MANAGER-in-scope**
-- [ ] `canEdit` — admin-cmp — **ADMIN or MANAGER-in-scope**
-- [ ] `setDirtyGuardOpen` — admin-cmp; role-branch — **ADMIN or MANAGER-in-scope**
-- [ ] `tabLabel` — role-branch — **ADMIN or MANAGER-in-scope**
+- [x] `avatarUrl` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: the teamless banner is SENIOR-only: a teamless MANAGER on his own profile gets none, a teamless SENIOR does (`apps/web/app/components/user-profile/__tests__/UserProfileShell.tab-labels.test.tsx` "self, teamless")
+- [x] `canEdit` — admin-cmp — **ADMIN or MANAGER-in-scope** — PR 2: ADMIN viewer on a MANAGER profile: ContractTab gets `canEdit: true`, `targetRole: 'MANAGER'` (`UserProfileShell.tab-labels.test.tsx`)
+- [x] `setDirtyGuardOpen` — admin-cmp; role-branch — **ADMIN or MANAGER-in-scope** — PR 2: a dirty contract tab on a MANAGER profile opens the same guard (`UserProfileShell.tab-labels.test.tsx`)
+- [x] `tabLabel` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER keeps the plural projects label, only JUNIOR gets the singular (`UserProfileShell.tab-labels.test.tsx`)
 
 #### `apps/web/app/components/user-profile/admin-actions/AdminActionsMenu.tsx`
 
-- [ ] `close` — role-branch — **ADMIN or MANAGER-in-scope**
+- [x] `close` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER passes `isSenior: false` to `useUnarchiveUser` (`apps/web/app/components/user-profile/admin-actions/__tests__/AdminActionsMenu.unarchive-role.test.tsx`); MANAGER self gets no actions (`users-access.service.spec.ts` SELF_TABS `actions: []`)
 
 #### `apps/web/app/components/user-profile/self-edit/ProfileEditFields.tsx`
 
-- [ ] `scheduleSave` — role-branch — **ADMIN or MANAGER-in-scope**
+- [x] `scheduleSave` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER keeps the stack, a 1-item stack saves with no roles error (`apps/web/app/components/user-profile/self-edit/__tests__/ProfileEditFields.senior-roles.test.tsx`)
 
 #### `apps/web/app/components/user-profile/self-edit/RequisitesEditForm.tsx`
 
-- [ ] `RequisitesEditForm` — admin-cmp — **ADMIN or MANAGER-in-scope**
+- [x] `RequisitesEditForm` — admin-cmp — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER: the Bank UAH tab is enabled, no USDT-only title (`apps/web/app/components/user-profile/self-edit/__tests__/RequisitesEditForm.usdt-only-hint.test.tsx`)
 
 #### `apps/web/app/components/user-profile/tabs/FinanceTab.tsx`
 
-- [ ] `EARNED_TARGET_ROLES` — role-branch — **ADMIN or MANAGER-in-scope**
-- [ ] `FinanceTab` — admin-cmp — **ADMIN or MANAGER-in-scope**
+- [x] `EARNED_TARGET_ROLES` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER is not an earned-target role: ADMIN on a MANAGER profile sees no card and calls no total-earned endpoint (`apps/web/app/components/user-profile/tabs/__tests__/FinanceTab.total-earned.test.tsx`)
+- [x] `FinanceTab` — admin-cmp — **ADMIN or MANAGER-in-scope** — PR 2: a MANAGER viewer is not privileged: no card, no call (`FinanceTab.total-earned.test.tsx`); MANAGER never gets the finance tab (`users-access.service.spec.ts`)
 
 #### `apps/web/app/components/user-profile/tabs/NotificationSettingsTab.tsx`
 
-- [ ] `ErrorState` — role-branch — **ADMIN or MANAGER-in-scope**
+- [x] `ErrorState` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER is outside `CAN_SEE_ADMIN_GROUP_ROLES`: no admin group (`apps/web/app/components/user-profile/tabs/__tests__/NotificationSettingsTab.test.tsx`)
 
 #### `apps/web/app/components/user-profile/tabs/OverviewTab.tsx`
 
-- [ ] `className` — role-branch — **ADMIN or MANAGER-in-scope**
-- [ ] `kpiCards` — role-branch — **ADMIN or MANAGER-in-scope**
-- [ ] `onClick` — admin-cmp; role-branch — **ADMIN or MANAGER-in-scope**
-- [ ] `pendingPercent` — role-branch — **ADMIN or MANAGER-in-scope**
+- [x] `className` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER profile, self and ADMIN view: no DROP requisites snippet / banner, no availability, no credentials even with `projectCredentials` (`apps/web/app/components/user-profile/tabs/__tests__/OverviewTab.senior-availability.test.tsx` "OverviewTab — MANAGER profile", JUNIOR control)
+- [x] `kpiCards` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: no role branch reaches MANAGER here: the KPI share card is driven by `permissions.fields.share`, which a MANAGER target never gets, ADMIN or self viewing (`apps/api/src/users/users-access.service.spec.ts` "looking at a MANAGER: no share and no sharePending field"); without it no «Частка» card (`apps/web/app/components/user-profile/tabs/__tests__/OverviewTab.share-card.test.tsx`)
+- [x] `onClick` — admin-cmp; role-branch — **ADMIN or MANAGER-in-scope** — PR 2: the admin-cmp is the senior-availability line (`me?.role === 'ADMIN'`): MANAGER viewer on a senior and a MANAGER profile get no setter (`OverviewTab.senior-availability.test.tsx`)
+- [x] `pendingPercent` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER takes the stack card, not technical roles, and no JUNIOR credentials section (`OverviewTab.senior-availability.test.tsx` MANAGER block + JUNIOR control); the pending share badge is driven by `fields.sharePending`, never set for a MANAGER target (`users-access.service.spec.ts`)
 
 #### `apps/web/app/components/user-profile/tabs/ProjectsTab.tsx`
 
-- [ ] `queryFn` — role-branch — **ADMIN or MANAGER-in-scope**
+- [x] `queryFn` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER gets the active / archived lists, asked by his own id (`apps/web/app/components/user-profile/tabs/__tests__/ProjectsTab.roles.test.tsx`)
 
 #### `apps/web/app/components/users/ArchiveUserConfirmDialog.tsx`
 
@@ -1090,8 +1090,8 @@ Reconciled against a raw `grep` over the same roots (non-test files):
 
 #### `apps/web/app/components/users/RejoinTeamDialog.tsx`
 
-- [ ] `onValueChange` — role-branch — **ADMIN or MANAGER-in-scope**
-- [ ] `queryFn` — role-branch — **ADMIN or MANAGER-in-scope**
+- [x] `onValueChange` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: an active MANAGER is not listed as HR and not posted in `hrIds` (`apps/web/app/components/users/__tests__/RejoinTeamDialog.submit.test.tsx`)
+- [x] `queryFn` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: same test: the HR filter over `/users` drops the MANAGER row (`RejoinTeamDialog.submit.test.tsx`)
 
 #### `apps/web/app/components/users/UnarchiveButton.tsx`
 
@@ -1099,8 +1099,8 @@ Reconciled against a raw `grep` over the same roots (non-test files):
 
 #### `apps/web/app/components/users/UserDialog.tsx`
 
-- [ ] `UserDialog` — admin-cmp — **ADMIN or MANAGER-in-scope**
-- [ ] `onSubmit` — role-branch — **ADMIN or MANAGER-in-scope**
+- [x] `UserDialog` — admin-cmp — **ADMIN or MANAGER-in-scope** — PR 2: a MANAGER edited by ADMIN: role select locked, no self-ADMIN hint; own ADMIN row shows it (`apps/web/app/components/users/__tests__/UserDialog.edit-prefill.test.tsx`)
+- [x] `onSubmit` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER create: one POST /users with salary + bank method, no HR / team / roles / share, no /users/drops (`apps/web/app/components/users/__tests__/UserDialog.create-payload-wiring.test.tsx`)
 
 #### `apps/web/app/components/users/UserRow.tsx`
 
@@ -1109,62 +1109,62 @@ Reconciled against a raw `grep` over the same roots (non-test files):
 
 #### `apps/web/app/components/users/constants.ts`
 
-- [ ] `CREATE_ALLOWED_ROLES` — role-branch — **ADMIN or MANAGER-in-scope**
-- [ ] `ROLES` — role-branch — **ADMIN or MANAGER-in-scope**
+- [x] `CREATE_ALLOWED_ROLES` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: create list is every role but ADMIN, MANAGER included (`apps/web/app/components/users/__tests__/constants.roles.test.ts`)
+- [x] `ROLES` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: ROLES equals the shared enum, MANAGER included (`constants.roles.test.ts`)
 
 #### `apps/web/app/components/users/user-dialog/ContractDataSection.tsx`
 
-- [ ] `ContractDataSection` — admin-cmp — **ADMIN or MANAGER-in-scope**
-- [ ] `onSubmit` — role-branch — **ADMIN or MANAGER-in-scope**
+- [x] `ContractDataSection` — admin-cmp — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER create shows the section (`apps/web/app/components/users/user-dialog/__tests__/ContractDataSection.test.tsx`)
+- [x] `onSubmit` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER create with an empty legal name is not refused (`ContractDataSection.test.tsx`)
 
 #### `apps/web/app/components/users/user-dialog/FinanceSection.tsx`
 
-- [ ] `FinanceSection` — role-branch — **ADMIN or MANAGER-in-scope**
-- [ ] `approverName` — role-branch — **ADMIN or MANAGER-in-scope**
+- [x] `FinanceSection` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER gets the salary field (`apps/web/app/components/users/user-dialog/__tests__/FinanceSection.test.tsx`)
+- [x] `approverName` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: no pending share proposal renders for MANAGER (`FinanceSection.test.tsx`)
 
 #### `apps/web/app/components/users/user-dialog/PaymentRequisitesSection.tsx`
 
-- [ ] `PaymentRequisitesSection` — admin-cmp — **ADMIN or MANAGER-in-scope**
+- [x] `PaymentRequisitesSection` — admin-cmp — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER with the bank method sees the toggle and IBAN, no USDT-only note (`apps/web/app/components/users/user-dialog/__tests__/PaymentRequisitesSection.test.tsx`)
 
 #### `apps/web/app/components/users/user-dialog/TeamSection.tsx`
 
-- [ ] `TeamSection` — role-branch — **ADMIN or MANAGER-in-scope**
-- [ ] `onBlur` — role-branch — **ADMIN or MANAGER-in-scope**
-- [ ] `onValueChange` — role-branch — **ADMIN or MANAGER-in-scope**
+- [x] `TeamSection` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER renders no team section (`apps/web/app/components/users/user-dialog/__tests__/TeamSection.test.tsx`)
+- [x] `onBlur` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: same test: no team fields mount for MANAGER (`TeamSection.test.tsx`)
+- [x] `onValueChange` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: same test: no team pickers mount for MANAGER (`TeamSection.test.tsx`)
 
 #### `apps/web/app/components/users/user-dialog/TechStackSection.tsx`
 
-- [ ] `TechStackSection` — role-branch — **ADMIN or MANAGER-in-scope**
+- [x] `TechStackSection` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER submit with no technology shows no error (`apps/web/app/components/users/user-dialog/__tests__/TechStackSection.test.tsx`)
 
 #### `apps/web/app/components/users/user-dialog/payloads.ts`
 
-- [ ] `String` — role-branch — **ADMIN or MANAGER-in-scope**
-- [ ] `emptyStack` — role-branch — **ADMIN or MANAGER-in-scope**
-- [ ] `payload` — role-branch — **ADMIN or MANAGER-in-scope**
-- [ ] `paymentMethod` — admin-cmp — **ADMIN or MANAGER-in-scope**
-- [ ] `paymentMethodUpdate` — admin-cmp — **ADMIN or MANAGER-in-scope**
-- [ ] `value` — role-branch — **ADMIN or MANAGER-in-scope**
+- [x] `String` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER create payload: 4100 UAH becomes 100 USD (`apps/web/app/components/users/user-dialog/__tests__/payloads.test.ts` `describe('MANAGER')`)
+- [x] `emptyStack` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER payload carries no technical roles (`payloads.test.ts`)
+- [x] `payload` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER payload: no team / share / project fields, projectId omitted (`payloads.test.ts`)
+- [x] `paymentMethod` — admin-cmp — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER keeps the bank method (`payloads.test.ts`)
+- [x] `paymentMethodUpdate` — admin-cmp — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER edit: null server method defaults to bank, USDT counts as changed (`payloads.test.ts`)
+- [x] `value` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER edit payload has no `hrIds` (`payloads.test.ts`)
 
 #### `apps/web/app/components/users/user-dialog/useTeamSelection.ts`
 
-- [ ] `setSelectedHrIds` — role-branch — **ADMIN or MANAGER-in-scope**
+- [x] `setSelectedHrIds` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: a MANAGER edit seeds no HRs (`apps/web/app/components/users/user-dialog/__tests__/useTeamSelection.test.ts`)
 
 #### `apps/web/app/components/users/user-dialog/useUserDialogData.ts`
 
-- [ ] `queryFn` — role-branch — **ADMIN or MANAGER-in-scope**
+- [x] `queryFn` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: editing a MANAGER makes no `/teams` request; `juniorActiveProjects` is `[]` (`apps/web/app/components/users/user-dialog/__tests__/useUserDialogData.test.ts`)
 
 #### `apps/web/app/components/users/user-dialog/useUserDialogMutations.ts`
 
-- [ ] `setCurrentStep` — role-branch — **ADMIN or MANAGER-in-scope**
+- [x] `setCurrentStep` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER create advances with no join-drop toast (`apps/web/app/components/users/user-dialog/__tests__/useUserDialogMutations.test.ts`)
 
 #### `apps/web/app/components/users/user-dialog/validation.ts`
 
-- [ ] `defaultPaymentMethod` — admin-cmp — **ADMIN or MANAGER-in-scope**
-- [ ] `seniorRolesError` — role-branch — **ADMIN or MANAGER-in-scope**
+- [x] `defaultPaymentMethod` — admin-cmp — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER defaults to `BANK_UAH_FOP`, exhaustive `Record<Role, string>` (`apps/web/app/components/users/user-dialog/__tests__/validation.test.ts`)
+- [x] `seniorRolesError` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: `seniorRolesError('MANAGER', [])` is undefined (`validation.test.ts`)
 
 #### `apps/web/app/context/onboarding.tsx`
 
-- [ ] `useOnboardingGate` — admin-cmp — **ADMIN or MANAGER-in-scope**
+- [x] `useOnboardingGate` — admin-cmp — **ADMIN or MANAGER-in-scope** — PR 2: MANAGER is not short-circuited: status is asked, an owed contract keeps him gated (`apps/web/app/context/__tests__/onboarding.test.tsx`)
 
 #### `apps/web/app/hooks/use-role-guard.ts`
 
