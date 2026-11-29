@@ -96,6 +96,13 @@ describe('extraction-worker adapter — what crosses', () => {
     expect(JSON.parse(f.sent[0]?.init?.body ?? '')).toMatchObject({ priority: 'background' })
   })
 
+  it('a priority other than background (an untyped caller) is not sent', async () => {
+    const f = fakeFetch(async () => reply({ ok: true, data: { title: 't' } }))
+    const odd = { priority: 'urgent' } as unknown as { priority: 'background' }
+    await setup(f, odd).port.extract(request(odd))
+    expect(JSON.parse(f.sent[0]?.init?.body ?? '')).not.toHaveProperty('priority')
+  })
+
   it('an answer without usage passes through without usage', async () => {
     const { port } = setup(fakeFetch(async () => reply({ ok: true, data: { title: 't' } })))
     expect(await port.extract(request())).toEqual({ ok: true, data: { title: 't' } })
