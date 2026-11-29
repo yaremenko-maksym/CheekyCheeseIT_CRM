@@ -1,0 +1,149 @@
+/** Jev-first HTML structuring: which fields Jev is asked, and what its answers fill. */
+import type { DecisionAnswer, DecisionPort, DecisionRequest } from '@crm/inference'
+import { describe, expect, it } from 'vitest'
+import { jevFill, textBlocks } from './jev-structuring'
+
+const PAGE = [
+  'Senior Backend Engineer',
+  'Acme Corp',
+  'Kyiv, Ukraine',
+  'We build payment rails for small shops across Europe.',
+  'You will own the ledger service and its Postgres schema.',
+  'Apply now',
+].join('\n')
+
+/** A port that answers each question by a rule and records every request. */
+function port(answer: (q: DecisionRequest['questions'][number]) => DecisionAnswer | null) {
+  const calls: DecisionRequest[] = []
+  const decision: DecisionPort = {
+    decide: (req) => {
+      calls.push(req)
+      const answers = req.questions.flatMap((q) => {
+        const a = answer(q)
+        return a ? [a] : []
+      })
+      return Promise.resolve({ ok: true, answers })
+    },
+  }
+  return { decision, calls }
+}
+
+const choice = (id: string, value: string, probabilities: Record<string, number> = {}) =>
+  ({ id, kind: 'choice', value, confidence: 0.9, probabilities }) as const
+
+/** The bookmarklet pick: blocks 3-4 are the description, the rest `other`. */
+const pickAnswer = (q: DecisionRequest['questions'][number]): DecisionAnswer | null => {
+  if (q.id === 'remote') return { id: 'remote', kind: 'noul', value: true, probability: 0.8 }
+  if (q.id === 'employmentType') return choice(q.id, 'FULL_TIME')
+  if (q.id === 'location') return choice(q.id, 'b2')
+  const i = Number(q.id.slice(1))
+  const desc = i === 3 || i === 4
+  return choice(q.id, desc ? 'description' : 'other', {
+    title: i === 0 ? 0.9 : 0,
+    company: 0,
+    description: desc ? 0.9 : 0.05,
+    other: desc ? 0.05 : 0.9,
+  })
+}
+
+describe('textBlocks', () => {
+  it('one block per non-blank line, in order, single column in main', () => {
+    const blocks = textBlocks('a\n\n  b  \r\nc')
+    expect(blocks.map((b) => b.t)).toEqual(['a', 'b', 'c'])
+    expect(new Set(blocks.map((b) => `${b.x}/${b.w}/${b.r}`))).toEqual(new Set(['0/800/main']))
+  })
+})
+
+describe('jevFill', () => {
+  it('AC1: only remote missing -> exactly one noul question, remote filled', async () => {
+    const { decision, calls } = port(pickAnswer)
+    const r = await jevFill(decision, PAGE, ['remote'])
+    expect(r).toEqual({ kind: 'ANSWERED', values: { remote: true }, unresolved: [] })
+    expect(calls).toHaveLength(1)
+    expect(calls[0]!.questions).toEqual([expect.objectContaining({ id: 'remote', kind: 'noul' })])
+  })
+
+  it('remote below 0.5 resolves to false', async () => {
+    const { decision } = port(() => ({
+      id: 'remote',
+      kind: 'noul',
+      value: false,
+      probability: 0.2,
+    }))
+    expect(await jevFill(decision, PAGE, ['remote'])).toEqual({
+      kind: 'ANSWERED',
+      values: { remote: false },
+      unresolved: [],
+    })
+  })
+
+  it('AC2: description + location -> both filled from the blocks', async () => {
+    const { decision } = port(pickAnswer)
+    const r = await jevFill(decision, PAGE, ['description', 'location'])
+    expect(r).toEqual({
+      kind: 'ANSWERED',
+      values: {
+        location: 'Kyiv, Ukraine',
+        description:
+          'We build payment rails for small shops across Europe.\n\nYou will own the ledger service and its Postgres schema.',
+      },
+      unresolved: [],
+    })
+  })
+
+  it('employmentType is one choice over the enum plus NOT_STATED; NOT_STATED resolves as absent', async () => {
+    const { decision, calls } = port((q) => choice(q.id, 'NOT_STATED'))
+    const r = await jevFill(decision, PAGE, ['employmentType'])
+    expect(r).toEqual({ kind: 'ANSWERED', values: {}, unresolved: [] })
+    const q = calls[0]!.questions[0]!
+    expect(q.kind === 'choice' && q.options.map((o) => o.value)).toEqual([
+      'FULL_TIME',
+      'PART_TIME',
+      'CONTRACT',
+      'NOT_STATED',
+    ])
+  })
+
+  it('a field not missing is never asked', async () => {
+    const { decision, calls } = port(pickAnswer)
+    await jevFill(decision, PAGE, ['employmentType'])
+    expect(calls.flatMap((c) => c.questions.map((q) => q.id))).toEqual(['employmentType'])
+  })
+
+  it('AC5: an empty description pick leaves description unresolved, the rest filled', async () => {
+    const { decision } = port((q) =>
+      q.id.startsWith('b') ? choice(q.id, 'other', { other: 1 }) : pickAnswer(q),
+    )
+    const r = await jevFill(decision, PAGE, ['remote', 'description'])
+    expect(r).toEqual({ kind: 'ANSWERED', values: { remote: true }, unresolved: ['description'] })
+  })
+
+  it('an off-kind answer leaves its field unresolved', async () => {
+    const { decision } = port((q) => choice(q.id, 'x'))
+    expect(await jevFill(decision, PAGE, ['remote'])).toEqual({
+      kind: 'ANSWERED',
+      values: {},
+      unresolved: ['remote'],
+    })
+  })
+
+  it('a failed request is UNAVAILABLE and keeps nothing', async () => {
+    const decision: DecisionPort = {
+      decide: () => Promise.resolve({ ok: false, code: 'NOT_CONFIGURED' }),
+    }
+    expect(await jevFill(decision, PAGE, ['remote', 'location'])).toEqual({
+      kind: 'UNAVAILABLE',
+      cause: 'NOT_CONFIGURED',
+    })
+  })
+
+  it('AC6: contacts never reach Jev (request body)', async () => {
+    const { decision, calls } = port(pickAnswer)
+    const page = `${PAGE}\nWrite to jane.doe@example.com or +380 67 123 4567`
+    await jevFill(decision, page, ['remote', 'location', 'description'])
+    expect(calls.length).toBeGreaterThan(1)
+    const sent = JSON.stringify(calls)
+    expect(sent).not.toContain('jane.doe@example.com')
+    expect(sent).not.toContain('123 4567')
+  })
+})

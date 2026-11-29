@@ -1,3 +1,4 @@
+import type { DecisionAnswer, DecisionPort, DecisionRequest } from '@crm/inference'
 import { createHash } from 'node:crypto'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
@@ -2659,5 +2660,139 @@ describe('the model stage owes a pass until it reaches an item (CR-M-1)', () => 
     }).p.collectHtml(config(), w.ctx)
     expect(r.detail.stop).toBe('DETAIL_QUOTA')
     expect(s.calls).toHaveLength(1)
+  })
+})
+
+// ---------------------------------------------------------------------------
+// Jev first: Stage C asks Jev before the hosted structurer (rule `jev-first.md`)
+// ---------------------------------------------------------------------------
+
+describe('Stage C asks Jev first; the hosted structurer only gets what Jev left', () => {
+  const key = (id: string) => JSON.stringify(['THEHUB_HTML', 'board', id])
+  type Q = DecisionRequest['questions'][number]
+  /** A Jev double answering each question by `answer`, recording every request. */
+  const jev = (answer: (q: Q) => DecisionAnswer) => {
+    const calls: DecisionRequest[] = []
+    const decision: DecisionPort = {
+      decide: async (req) => {
+        calls.push(req)
+        return { ok: true, answers: req.questions.map(answer) }
+      },
+    }
+    return { decision, calls }
+  }
+  const choice = (id: string, value: string, probabilities: Record<string, number> = {}) =>
+    ({ id, kind: 'choice', value, confidence: 0.9, probabilities }) as const
+  /** Remote yes, full time, location block 0, every block a description. */
+  const answers = (q: Q): DecisionAnswer =>
+    q.id === 'remote'
+      ? { id: q.id, kind: 'noul', value: true, probability: 0.9 }
+      : q.id === 'employmentType'
+        ? choice(q.id, 'FULL_TIME')
+        : q.id === 'location'
+          ? choice(q.id, 'b0')
+          : choice(q.id, 'description', { description: 0.9, other: 0.1, title: 0, company: 0 })
+  const allButRemote = { description: 'D', location: 'L', employmentType: 'FT' }
+  const oneItem = (fields: HtmlDetailFields) => ({
+    [page1]: { bodyText: listing([item('a')]) },
+    [detailUrl('a')]: { bodyText: detail(fields) },
+  })
+
+  it('AC1: a record missing only remote -> one Jev noul, zero hosted calls, cleared', async () => {
+    const enrichment = new InMemoryEnrichmentState()
+    const s = fakeStructurer(new Error('must not be called'))
+    const { decision, calls } = jev(answers)
+    const w = world({ routes: oneItem(allButRemote) })
+    const r = await provider(w, {
+      enrichment,
+      model: { structurer: s, policy, decision },
+    }).p.collectHtml(config(), w.ctx)
+    expect(s.calls).toEqual([])
+    expect(calls).toHaveLength(1)
+    expect(calls[0]!.questions.map((q) => [q.id, q.kind])).toEqual([['remote', 'noul']])
+    expect(r.enrichments.find((e) => e.id === 'a')).toMatchObject({
+      fields: { ...allButRemote, remote: true },
+      methods: { remote: 'MODEL', description: 'DETAIL_HTML' },
+    })
+    expect(r.model).toMatchObject({ status: 'COMPLETE', requested: 0, applied: 1 })
+    expect(await enrichment.get(key('a'))).toMatchObject({ modelPending: false })
+  })
+
+  it('AC2: a record missing description + location -> Jev fills both, zero hosted calls', async () => {
+    const s = fakeStructurer(new Error('must not be called'))
+    const { decision, calls } = jev(answers)
+    const page = { employmentType: 'FT', remote: false }
+    const w = world({ routes: oneItem(page) })
+    const r = await provider(w, { model: { structurer: s, policy, decision } }).p.collectHtml(
+      config(),
+      w.ctx,
+    )
+    expect(s.calls).toEqual([])
+    // the fake detail page is one line, so it is the one block both picks name
+    const text = detail(page)
+    expect(r.enrichments.find((e) => e.id === 'a')?.fields).toEqual({
+      ...page,
+      location: text,
+      description: text,
+    })
+    // a field B recovered is never asked
+    const asked = calls.flatMap((c) => c.questions.map((q) => q.id))
+    expect(asked).not.toContain('remote')
+    expect(asked).not.toContain('employmentType')
+  })
+
+  it('AC3: Jev unavailable -> zero hosted calls, every record stays model-pending (owed)', async () => {
+    const enrichment = new InMemoryEnrichmentState()
+    const s = fakeStructurer(new Error('must not be called'))
+    const decision: DecisionPort = { decide: async () => ({ ok: false, code: 'NOT_CONFIGURED' }) }
+    const w = world({ routes: twoItems() })
+    const r = await provider(w, {
+      enrichment,
+      model: { structurer: s, policy, decision },
+    }).p.collectHtml(config(), w.ctx)
+    expect(s.calls).toEqual([])
+    expect(r.model).toMatchObject({
+      status: 'PARTIAL',
+      reason: 'JEV_UNAVAILABLE',
+      remainingIds: ['a', 'b'],
+    })
+    for (const id of ['a', 'b']) {
+      expect(await enrichment.get(key(id))).toMatchObject({
+        modelPending: true,
+        nextDueAt: new Date(NOW.getTime() + 24 * 60 * 60 * 1000),
+      })
+    }
+  })
+
+  it('AC5: Jev leaves one record a field unresolved -> hosted is called for that record only', async () => {
+    const s = fakeStructurer({
+      kind: 'EXTRACTED',
+      extractionVersion: 'p1',
+      perRecordIssues: [],
+      records: [modelRecord('b', { description: 'hosted desc' })],
+    })
+    // Only b misses a description; Jev rates its every block `other`, so its pick is empty.
+    const { decision } = jev((q) =>
+      /^b\d+$/.test(q.id) ? choice(q.id, 'other', { other: 1, description: 0 }) : answers(q),
+    )
+    const w = world({
+      routes: twoItems(allButRemote, { location: 'L', employmentType: 'FT', remote: true }),
+    })
+    const r = await provider(w, { model: { structurer: s, policy, decision } }).p.collectHtml(
+      config(),
+      w.ctx,
+    )
+    expect(s.calls).toHaveLength(1)
+    expect(s.calls[0]!.records.map((x) => x.id)).toEqual(['b'])
+    expect(r.enrichments.find((e) => e.id === 'b')?.fields.description).toBe('hosted desc')
+    expect(r.enrichments.find((e) => e.id === 'a')?.fields.remote).toBe(true)
+  })
+
+  it('a source whose robots ai-input is no sends nothing to Jev either', async () => {
+    const s = fakeStructurer({ kind: 'SKIPPED_AI_INPUT_NO' })
+    const { decision, calls } = jev(answers)
+    const w = world({ routes: twoItems(), robots: () => ({ ...allowed(), aiInput: 'no' }) })
+    await provider(w, { model: { structurer: s, policy, decision } }).p.collectHtml(config(), w.ctx)
+    expect(calls).toEqual([])
   })
 })
