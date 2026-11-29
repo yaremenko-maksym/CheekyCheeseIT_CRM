@@ -4,6 +4,8 @@
  * the code does not know, earns nothing from a SALARY row.
  */
 import { describe, expect, it } from 'vitest'
+import { ForbiddenException } from '@nestjs/common'
+import type { Role } from '@crm/shared'
 import { BalanceService } from './balance.service'
 
 const TARGET_ID = 'target-user-1'
@@ -49,12 +51,45 @@ describe('BalanceService.getTotalEarned — SALARY counts only for JUNIOR and HR
     expect(result.breakdown.salary).toBe(500)
   })
 
-  it.each(['SENIOR', 'DROP', 'ADMIN', 'ACCOUNTANT', 'GUEST'])(
-    '%s: a SALARY row to them is not earned',
-    async (role) => {
-      const result = await makeSalaryEarnedSvc(role).getTotalEarned(TARGET_ID, 'USD')
-      expect(result.totalEarned).toBe(0)
-      expect(result.breakdown.salary).toBeUndefined()
-    },
-  )
+  it.each(['SENIOR', 'DROP', 'ADMIN'])('%s: a SALARY row to them is not earned', async (role) => {
+    const result = await makeSalaryEarnedSvc(role).getTotalEarned(TARGET_ID, 'USD')
+    expect(result.totalEarned).toBe(0)
+    expect(result.breakdown.salary).toBeUndefined()
+  })
+})
+
+/**
+ * Manager-role plan PR 2 (AC 3, AC 4): a role without its own branch is refused with 403 instead
+ * of a silent 0. MANAGER is refused until PR 9 adds his earned figure. `Record<Role, …>` makes a
+ * new role fail typecheck here until its outcome is decided.
+ */
+describe('BalanceService.getTotalEarned — exhaustive role outcome (default-deny)', () => {
+  const OUTCOME: Record<Role, 'salary' | 'zero' | 'forbidden'> = {
+    ADMIN: 'zero',
+    SENIOR: 'zero',
+    JUNIOR: 'salary',
+    HR: 'salary',
+    DROP: 'zero',
+    MANAGER: 'forbidden',
+  }
+
+  const entries = Object.entries(OUTCOME)
+
+  it.each(entries.filter(([, o]) => o !== 'forbidden'))('%s → %s', async (role, outcome) => {
+    const result = await makeSalaryEarnedSvc(role).getTotalEarned(TARGET_ID, 'USD')
+    expect(result.role).toBe(role)
+    expect(result.totalEarned).toBe(outcome === 'salary' ? 500 : 0)
+  })
+
+  it.each(entries.filter(([, o]) => o === 'forbidden'))('%s → %s (403)', async (role) => {
+    await expect(makeSalaryEarnedSvc(role).getTotalEarned(TARGET_ID, 'USD')).rejects.toBeInstanceOf(
+      ForbiddenException,
+    )
+  })
+
+  it.each(['ACCOUNTANT', 'GUEST'])('%s (not a role) → 403, never a silent 0', async (role) => {
+    await expect(makeSalaryEarnedSvc(role).getTotalEarned(TARGET_ID, 'USD')).rejects.toBeInstanceOf(
+      ForbiddenException,
+    )
+  })
 })

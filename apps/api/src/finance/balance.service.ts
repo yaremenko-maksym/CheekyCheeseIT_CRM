@@ -21,7 +21,7 @@
  * `PAYOUT_ADMIN + ADMIN_INCOME + ADMIN_TRANSFER + PAYOUT_CONFIRMED` map,
  * BalanceService reads only the Phase 4 personal-credit types.
  */
-import { HttpStatus, Injectable } from '@nestjs/common'
+import { ForbiddenException, HttpStatus, Injectable } from '@nestjs/common'
 import { and, eq } from 'drizzle-orm'
 import type { SessionUser } from '@crm/shared'
 // C-4 (mega-audit wave 2, AC9/AC10): scaled-integer accumulation — the SAME
@@ -108,6 +108,15 @@ export function convertToBase(
   if (toCurrency === 'EUR') return inUah / eurUah
   return inUah
 }
+
+/** Roles `getTotalEarned` has a branch for; every other role is refused. */
+const TOTAL_EARNED_ROLES: ReadonlySet<SessionUser['role']> = new Set([
+  'JUNIOR',
+  'HR',
+  'SENIOR',
+  'DROP',
+  'ADMIN',
+])
 
 @Injectable()
 export class BalanceService {
@@ -342,6 +351,10 @@ export class BalanceService {
       where: eq(users.id, targetUserId),
     })
     if (!target) throw apiError('USER_NOT_FOUND', HttpStatus.NOT_FOUND)
+    const role = target.role as SessionUser['role']
+    // Default-deny (manager-role plan PR 2): a role without its own branch below — MANAGER, whose
+    // earned figure PR 9 adds, or any later role — is refused, never reported as a silent 0.
+    if (!TOTAL_EARNED_ROLES.has(role)) throw new ForbiddenException()
 
     const rates = await this.nbu.getRates()
     // security-review PR #456 round 2: sourced from the `nonDeletedTransactions`
@@ -353,7 +366,6 @@ export class BalanceService {
     // Only money that has actually moved counts — PAID is the single gate.
     const paidTxs = allTxs.filter((tx) => tx.status === 'PAID')
 
-    const role = target.role as SessionUser['role']
     // C-4 (AC9/AC10): accumulate in scaled integers (breakdownScaled), convert
     // to float only once at read time — same technique as every other reader
     // in this file after the C-4 fix, and as getSummary/computeDropAggregate
