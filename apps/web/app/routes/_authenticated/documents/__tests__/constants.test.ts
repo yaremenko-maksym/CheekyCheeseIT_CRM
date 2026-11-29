@@ -21,6 +21,7 @@ describe('TAB_VISIBILITY', () => {
       JUNIOR: ['RESUME', 'SCAN', 'CONTRACT', 'INVOICE'],
       HR: ['RESUME', 'SCAN', 'CONTRACT'],
       DROP: ['RESUME', 'SCAN', 'CONTRACT', 'RECEIPT', 'INVOICE'],
+      MANAGER: [],
     })
   })
 })
@@ -33,6 +34,7 @@ describe('UPLOADABLE_PER_ROLE', () => {
       JUNIOR: ['RESUME', 'SCAN'],
       HR: ['RESUME', 'SCAN'],
       DROP: ['RESUME', 'SCAN', 'CONTRACT'],
+      MANAGER: [],
     })
   })
 })

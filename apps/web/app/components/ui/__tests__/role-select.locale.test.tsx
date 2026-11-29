@@ -34,7 +34,23 @@ describe('useRoleLabel', () => {
       wrapper: I18nTestProvider,
     })
     expect(junior.current).toBe('Джуніор')
-    expect(Object.keys(ROLE_LABEL_MESSAGES)).toEqual(['ADMIN', 'SENIOR', 'JUNIOR', 'HR', 'DROP'])
+    expect(Object.keys(ROLE_LABEL_MESSAGES)).toEqual([
+      'ADMIN',
+      'SENIOR',
+      'JUNIOR',
+      'HR',
+      'DROP',
+      'MANAGER',
+    ])
+  })
+
+  it('translates MANAGER per active locale (manager-role plan PR 2)', async () => {
+    await loadCatalog('uk')
+    const { result: uk } = renderHook(() => useRoleLabel('MANAGER'), { wrapper: I18nTestProvider })
+    expect(uk.current).toBe('Менеджер')
+    await loadCatalog('en')
+    const { result: en } = renderHook(() => useRoleLabel('MANAGER'), { wrapper: I18nTestProvider })
+    expect(en.current).toBe('Manager')
   })
 })
 
