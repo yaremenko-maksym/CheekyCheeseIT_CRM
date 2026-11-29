@@ -68,10 +68,43 @@ export function assembleFull(
 ): ReturnType<typeof assemblePick> {
   const shown = page.body.blocks
   const blocks = page.lines.map((t, i) => ({ ...shown[Math.min(i, shown.length - 1)]!, t }))
-  const reachesEnd = reply.description.some((r) => Math.max(r.from, r.to) >= shown.length - 1)
   const tail =
-    page.lines.length > shown.length && reachesEnd
+    page.lines.length > shown.length && reachesEnd(page, reply)
       ? [{ from: shown.length, to: page.lines.length - 1 }]
       : []
   return assemblePick(blocks, { ...reply, description: [...reply.description, ...tail] })
+}
+
+/** A description range reaches the last block Jev was shown. */
+function reachesEnd(page: JevPage, reply: BlockPickReply): boolean {
+  const last = page.body.blocks.length - 1
+  return reply.description.some((r) => Math.max(r.from, r.to) >= last)
+}
+
+/** A Jev description shorter than this, in a text longer than `JEV_LONG_TEXT`, is a fragment. */
+export const JEV_DESCRIPTION_MIN = 200
+/** A text over this many characters is "much longer" than a `JEV_DESCRIPTION_MIN` description. */
+export const JEV_LONG_TEXT = 1_000
+/** A Jev title longer than this is a sentence, not a title. */
+export const JEV_TITLE_MAX = 150
+
+/**
+ * Whether a Jev pick answers alone (no hosted call). Incomplete when the title or the description
+ * is missing; when the title is over `JEV_TITLE_MAX`; when the description is under
+ * `JEV_DESCRIPTION_MIN` in a text over `JEV_LONG_TEXT`; or when lines past `BLOCKS_MAX` exist and no
+ * description range reaches the last block shown (lines Jev never saw would be dropped).
+ */
+export function pickComplete(
+  page: JevPage,
+  reply: BlockPickReply,
+  picked: {
+    readonly title?: string | null | undefined
+    readonly description?: string | null | undefined
+  },
+): boolean {
+  const { title, description } = picked
+  if (!title || !description || title.length > JEV_TITLE_MAX) return false
+  const textChars = page.lines.join('\n').length
+  if (description.length < JEV_DESCRIPTION_MIN && textChars > JEV_LONG_TEXT) return false
+  return page.lines.length <= page.body.blocks.length || reachesEnd(page, reply)
 }

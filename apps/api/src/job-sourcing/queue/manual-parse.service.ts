@@ -13,7 +13,7 @@ import { apiError } from '../../common/api-error'
 import type { Env } from '../../config/env'
 import { DatabaseService } from '../../database/database.service'
 import { stripContacts } from '../structuring/contact-strip'
-import { assembleFull, jevBlockBody } from '../structuring/jev-structuring'
+import { assembleFull, jevBlockBody, pickComplete } from '../structuring/jev-structuring'
 import { buildManualStructurer } from '../structuring/model-extraction-wiring'
 import { field } from './block-assembly'
 import { jevPickReply } from './jev-block-pick'
@@ -130,9 +130,10 @@ export async function isVacancyText(
  *    no hosted call is made. Jev down, unset or answering off-contract counts as "yes": the HR
  *    still gets the fields (degrade, never break).
  * 3. Jev first (rule `jev-first.md`): the bookmarklet's block pick (`jevPickReply`) over the
- *    contact-stripped text, one block per line. A pick with a title and a description answers
- *    without a hosted call; otherwise (Jev unset, failed, or a field left) the hosted extraction
- *    runs and fills only what Jev left.
+ *    contact-stripped text, one block per line. A complete pick (`pickComplete`: a title and a
+ *    description, neither a fragment nor cut short) answers without a hosted call; otherwise (Jev
+ *    unset, failed, or the pick incomplete) the hosted extraction runs, its fields win, and Jev
+ *    fills only the fields hosted left empty.
  * 4. The hosted extraction is the collector's `ModelStructurer` over the worker's `/extract`, with
  *    its own one-call budget per request (never the collector's per-cycle budget) and a 30 s
  *    timeout; the reply passes `guardExtractionResult` inside it. Any outcome but EXTRACTED is
@@ -164,9 +165,9 @@ export class ManualParseService {
       return { isVacancy: false }
     }
     const fromJev = await this.jevPick(text)
-    if (fromJev?.title && fromJev.description) {
+    if (fromJev?.complete) {
       done('FILLED_JEV')
-      return toParseResponse(fromJev)
+      return toParseResponse(fromJev.fields)
     }
     const outcome = await this.extract(text)
     if (outcome.kind !== 'EXTRACTED') {
@@ -179,22 +180,25 @@ export class ManualParseService {
       return { isVacancy: false }
     }
     done('FILLED')
-    // What Jev picked wins; the hosted reply fills only what Jev left.
+    // Hosted ran because Jev's pick was missing or incomplete: hosted wins, Jev fills only its gaps.
+    const jevFields = fromJev?.fields
     return toParseResponse({
-      title: fromJev?.title ?? record.title,
-      company: fromJev?.company ?? record.company,
-      description: fromJev?.description ?? record.description,
+      title: record.title ?? jevFields?.title ?? null,
+      company: record.company ?? jevFields?.company ?? null,
+      description: record.description ?? jevFields?.description ?? null,
     })
   }
 
   /**
    * Jev's block pick over the contact-stripped text as one-line blocks (`jevPickReply`, the
-   * bookmarklet's chain); null with no Jev, on any Jev failure, or for a text with no block, so the
-   * hosted extraction answers instead (interactive: the HR is waiting, so the fallback stays).
+   * bookmarklet's chain), with whether it answers alone (`pickComplete`); null with no Jev, on any
+   * Jev failure, or for a text with no block, so the hosted extraction answers instead
+   * (interactive: the HR is waiting, so the fallback stays).
    */
-  private async jevPick(
-    text: string,
-  ): Promise<{ title: string | null; company: string | null; description: string | null } | null> {
+  private async jevPick(text: string): Promise<{
+    fields: { title: string | null; company: string | null; description: string | null }
+    complete: boolean
+  } | null> {
     const page = jevBlockBody(text)
     if (this.ports.decision === undefined || page === null) return null
     const reply = await jevPickReply(this.ports.decision, page.body)
@@ -204,7 +208,10 @@ export class ManualParseService {
     }
     // From the full lines: Jev reads cut blocks, the HR gets the text whole.
     const { title, company, description } = assembleFull(page, reply)
-    return { title: title ?? null, company: company ?? null, description: description ?? null }
+    return {
+      fields: { title: title ?? null, company: company ?? null, description: description ?? null },
+      complete: pickComplete(page, reply, { title, description }),
+    }
   }
 
   private async extract(text: string) {

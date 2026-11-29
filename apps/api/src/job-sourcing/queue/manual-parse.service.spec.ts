@@ -261,16 +261,91 @@ describe('ManualParseService — Jev picks the fields first, hosted only as the 
     expect(h.extract).not.toHaveBeenCalled()
   })
 
-  it('Jev picks no description -> /extract once fills it; what Jev picked wins', async () => {
+  it('R16: Jev picks no description -> /extract once; the hosted fields win over Jev', async () => {
     // block 2 (the text the hosted reply quotes) is rated `other`, so Jev picks no description
     const h = harness({ decide: pickBy(['title', 'company']) })
     expect(await h.service.parse(HR, `Lead Vue Engineer\nGlobex\n${TEXT}`)).toEqual({
       isVacancy: true,
-      title: 'Lead Vue Engineer',
-      companyName: 'Globex',
+      title: 'Senior React Developer',
+      companyName: 'Acme Corp',
       descriptionMd: 'You will build product features in React and TypeScript.',
     })
     expect(h.extract).toHaveBeenCalledTimes(1)
+  })
+
+  it('R16: Jev fills only the fields the hosted reply left empty', async () => {
+    const h = harness({
+      decide: pickBy(['title', 'company']),
+      extract: async () =>
+        reply([
+          record({
+            company: null,
+            evidence: record().evidence.filter((e) => e.field !== 'company'),
+          }),
+        ]),
+    })
+    expect(await h.service.parse(HR, `Lead Vue Engineer\nGlobex\n${TEXT}`)).toEqual({
+      isVacancy: true,
+      title: 'Senior React Developer',
+      companyName: 'Globex',
+      descriptionMd: 'You will build product features in React and TypeScript.',
+    })
+  })
+
+  it('R17: Jev picks a description but no title -> /extract called once', async () => {
+    const h = harness({ decide: pickBy(['other', 'company', 'description']) })
+    await h.service.parse(HR, PAGE)
+    expect(h.extract).toHaveBeenCalledTimes(1)
+  })
+
+  describe('R15: an incomplete Jev pick goes to hosted', () => {
+    const DESC = 'You will build product features in React and own them end to end. '
+      .repeat(4)
+      .trim()
+    const filler = Array.from(
+      { length: 20 },
+      (_, i) => `Benefit ${i}: a long line of perks, paid leave and a laptop.`,
+    )
+
+    it('control: a normal pick in a long text stays Jev-only', async () => {
+      const h = harness({ decide: picking })
+      await h.service.parse(HR, ['Senior React Developer', 'Acme Corp', DESC, ...filler].join('\n'))
+      expect(h.extract).not.toHaveBeenCalled()
+    })
+
+    it('a short description in a much longer text -> /extract called once', async () => {
+      const h = harness({ decide: picking })
+      const text = ['Senior React Developer', 'Acme Corp', 'Build React.', ...filler].join('\n')
+      expect(text.length).toBeGreaterThan(1_000)
+      await h.service.parse(HR, text)
+      expect(h.extract).toHaveBeenCalledTimes(1)
+    })
+
+    it('a title that is a sentence -> /extract called once', async () => {
+      const h = harness({ decide: picking })
+      const title = 'We are looking for a senior React developer '.repeat(4).trim()
+      expect(title.length).toBeGreaterThan(150)
+      await h.service.parse(HR, `${title}\nAcme Corp\n${DESC}`)
+      expect(h.extract).toHaveBeenCalledTimes(1)
+    })
+
+    const long = [
+      'Senior React Developer',
+      'Acme Corp',
+      ...Array.from({ length: 698 }, (_, i) => `Line ${i}: ${DESC}`),
+    ]
+
+    it('lines past the block cap and a range ending early -> /extract called once', async () => {
+      const h = harness({ decide: picking })
+      await h.service.parse(HR, long.join('\n'))
+      expect(h.extract).toHaveBeenCalledTimes(1)
+    })
+
+    it('control: lines past the block cap and a range to the last block -> Jev-only', async () => {
+      const h = harness({ decide: pickBy(['title', 'company', ...Array(598).fill('description')]) })
+      await h.service.parse(HR, long.join('\n'))
+      expect(h.extract).not.toHaveBeenCalled()
+    })
   })
 
   it('R1: a pasted 5000-char paragraph comes back whole, though Jev read it cut', async () => {
