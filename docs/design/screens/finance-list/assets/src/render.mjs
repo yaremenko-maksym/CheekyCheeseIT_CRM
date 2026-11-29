@@ -49,7 +49,9 @@ console.log(
   `pills and muted text: lowest ${Math.min(...tc.map((r) => r.ratio))}:1 over ${tc.length} pairs`,
 )
 const nt = nonTextContrast()
-console.log(`non-text (switch tracks, knobs): lowest ${Math.min(...nt.map((r) => r.ratio))}:1 over ${nt.length} pairs`)
+console.log(
+  `non-text (switch tracks, knobs): lowest ${Math.min(...nt.map((r) => r.ratio))}:1 over ${nt.length} pairs`,
+)
 // A later module may redraw a frame by name; the last one wins.
 const all = [
   ...new Map(
@@ -169,7 +171,9 @@ const targetRule = (coarse) => {
     n++
     const min = coarse ? 44 : 24
     if (r.height < min - 0.5 || r.width < (coarse ? 24 : 24) - 0.5)
-      bad.push(`${(el.getAttribute('aria-label') || el.textContent).trim().slice(0, 24)} ${Math.round(r.width)}×${Math.round(r.height)}`)
+      bad.push(
+        `${(el.getAttribute('aria-label') || el.textContent).trim().slice(0, 24)} ${Math.round(r.width)}×${Math.round(r.height)}`,
+      )
   }
   return [n, bad]
 }
@@ -195,7 +199,8 @@ for (const f of list) {
   const coarse = f.w < 1024 || /touch/.test(f.name) || f.html.includes('class="device touch"')
   const [nT, small] = await page.evaluate(targetRule, coarse)
   targets += nT
-  if (small.length) covered.push(`${f.name}: targets under ${coarse ? 44 : 24} px: ${small.slice(0, 4).join('; ')}`)
+  if (small.length)
+    covered.push(`${f.name}: targets under ${coarse ? 44 : 24} px: ${small.slice(0, 4).join('; ')}`)
   const rows = await page.evaluate(toolbarRule)
   toolbars += rows.length
   const spill = rows.flat()

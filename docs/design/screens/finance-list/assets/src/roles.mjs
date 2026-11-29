@@ -542,6 +542,7 @@ export function roleFrames() {
     M('ptr-375', 375, 812, ptrM(375, 812)),
     M('detail-375', 375, 812, detailM(375, 812)),
     M('swipe-375', 375, 812, swipeM(375, 812)),
+    M('swipe-320', 320, 568, swipeM(320, 568)),
     M('swipe-senior-375', 375, 812, swipeSenM(375, 812)),
     M('row-menu-768', 768, 1024, rowMenuT(768, 1024)),
     D('row-menu-1024', 1024, 768, rowMenuD(1024, 768)),

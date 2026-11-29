@@ -292,7 +292,9 @@ const kv = (k, v) =>
 const payBody = `<div class="group">${kv('Сума', `<span class="num">${DETAIL.a}</span>`)}${kv('Отримувач', DETAIL.to)}${kv('Період', DETAIL.month ?? '—')}${kv('Списати з', COMPANY)}</div>`
 export const PENDING_NOTE =
   'Можна закрити: збереження триватиме, а результат з’явиться в рядку транзакції.'
-const paySheet = (w, h, { body, primary }) =>
+// The alert / note sits in the footer right above the primary, so the sheet body may scroll under it
+// and it is never covered at 320 × 568 (R6-09 lesson).
+const paySheet = (w, h, { body, primary, above = '' }) =>
   sheet({
     w,
     h,
@@ -301,14 +303,15 @@ const paySheet = (w, h, { body, primary }) =>
     lead: '',
     trail: closeBtn,
     body,
-    footer: `<div style="padding:12px 16px ${safeBottom(w) + 8}px">${primary}</div>`,
+    footer: `${above}<div style="padding:12px 16px ${safeBottom(w) + 8}px">${primary}</div>`,
   })
 const pendingM = (w, h) =>
   phoneTab(w, h, {
     body: `${searchAndFilters()}${dayList(withMark(W, 'pending', ROWS).slice(0, 7))}`,
     showFab: false,
     overlay: paySheet(w, h, {
-      body: `${payBody}<p class="t-foot muted" role="status" style="margin:12px 16px 0">${PENDING_NOTE}</p>`,
+      body: payBody,
+      above: `<p class="t-foot muted" role="status" style="margin:12px 16px 0">${PENDING_NOTE}</p>`,
       primary: `<span class="btn primary" aria-disabled="true" style="width:100%;opacity:0.7">${icon('loader-circle', { size: 18 })}Зберігаємо…</span>`,
     }),
   })
@@ -320,7 +323,8 @@ const failedM = (w, h) =>
     body: `${searchAndFilters()}${dayList(ROWS.slice(0, 6))}`,
     showFab: false,
     overlay: paySheet(w, h, {
-      body: `${payBody}${failedAlert}`,
+      body: payBody,
+      above: failedAlert,
       primary: '<span class="btn primary" style="width:100%">Розрахуватися</span>',
     }),
   })
@@ -475,6 +479,8 @@ export function round1Frames() {
     M('footer-375', 375, 812, footerM(375, 812)),
     M('scrolled-320', 320, 568, scrolled320(320, 568)),
     M('row-write-pending-375', 375, 812, pendingM(375, 812)),
+    M('row-write-pending-320', 320, 568, pendingM(320, 568)),
+    M('row-write-failed-320', 320, 568, failedM(320, 568)),
     M('row-write-failed-375', 375, 812, failedM(375, 812)),
     M('row-write-unknown-375', 375, 812, unknownM(375, 812)),
     M('row-write-unknown-list-375', 375, 812, unknownListM(375, 812)),

@@ -969,34 +969,42 @@ are the owner's (OD-1); the rest of the final wording: copy-reviewer (OP-13).
 
 **DROP (`DropFinancePage`, `DropBalanceCard`)**
 
-| uk (drawn)                                                                                                                                                               | en                                                                                                                                                                    | Status / today's string                                      |
-| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------ |
-| Мій баланс                                                                                                                                                               | My balance                                                                                                                                                            | existing                                                     |
-| Баланс                                                                                                                                                                   | Balance                                                                                                                                                               | rename — today «Виплачено» (`_Avoid_` «выплата»; M23, R3-13) |
-| У переказі від {date} (meta of an income bundled into a pending transfer)                                                                                                | In the transfer of {date}                                                                                                                                             | new (R3-15)                                                  |
-| Очікує розрахунку · {count, plural, one {# зобов’язання} few {# зобов’язання} many {# зобов’язань} other {# зобов’язання}}                                               | Awaiting settlement · {count, plural, one {# obligation} other {# obligations}}                                                                                       | rename — today «Очікує виплати»                              |
-| Частка / У роботі · {count, plural, one {# дохід} few {# доходи} many {# доходів} other {# доходу}}                                                                      | Share / In progress · {count, plural, one {# income} other {# incomes}}                                                                                               | existing                                                     |
-| Ви маєте сплатити компанії {amount}                                                                                                                                      | You owe the company {amount}                                                                                                                                          | existing                                                     |
-| Це переказ від {date} у списку нижче. Не сплачуйте двічі: якщо кошти вже надіслано поза платформою, дочекайтеся, доки компанія підтвердить оплату. (under the debt line) | This is the transfer from {date} in the list below. Don’t pay twice: if you already sent the money outside the platform, wait until the company confirms the payment. | new (P3, R2-04)                                              |
-| Тут з’являться доходи, які ви зареєструєте. (under «Доходів ще немає»)                                                                                                   | Income you register will appear here.                                                                                                                                 | new                                                          |
-| Підтверджені доходи, які ви ще не перерахували                                                                                                                           | Validated income you haven’t transferred yet                                                                                                                          | existing                                                     |
-| Мої доходи                                                                                                                                                               | My income                                                                                                                                                             | existing (sentence case of «МОЇ ДОХОДИ»)                     |
-| Перекази на рахунок компанії                                                                                                                                             | Transfers to the company account                                                                                                                                      | rename — today «ПЛАТЕЖІ НА КОМПАНІЮ» (`_Avoid_` «платёж»)    |
-| Переказ на рахунок компанії (transfer row title)                                                                                                                         | Transfer to the company account                                                                                                                                       | new (OP-16)                                                  |
-| Частка CheekyCheeseIT до сплати (SENIOR strip)                                                                                                                           | CheekyCheeseIT’s share due                                                                                                                                            | existing (`CompanySharePayoutStrip`)                         |
-| За перевіреними доходами, які ще не включено в заявку на виплату                                                                                                         | From validated income not yet included in a payout request                                                                                                            | existing (`CompanySharePayoutStrip`)                         |
-| Дохід / Зобов’язання (income model badge)                                                                                                                                | Income / Obligation                                                                                                                                                   | rename of «Нарахування» (`_Avoid_` «начисление»)             |
-| Валовий дохід / Ваша частка                                                                                                                                              | Gross income / Your share                                                                                                                                             | existing                                                     |
-| Очікує / Валідовано / Оплачено / Відхилено (income status)                                                                                                               | Pending / Validated / Paid / Rejected                                                                                                                                 | existing                                                     |
-| Очікує / Підтверджено / Не пройшов (transfer status)                                                                                                                     | Pending / Confirmed / Failed                                                                                                                                          | existing                                                     |
-| Переказ не пройшов — зверніться до адміністратора                                                                                                                        | The transfer didn’t go through — contact an administrator                                                                                                             | existing (now a visible line, not a tooltip only)            |
-| Усі періоди / Поточний місяць / Минулий місяць / Останні 3 міс.                                                                                                          | All periods / This month / Last month / Last 3 months                                                                                                                 | existing                                                     |
-| Доходів ще немає / Немає доходів за обраними фільтрами / Переказів ще не було                                                                                            | No income yet / No income for these filters / No transfers yet                                                                                                        | existing                                                     |
-| Помилка завантаження балансу / Повторити спробу (aria)                                                                                                                   | Couldn’t load the balance / Try again                                                                                                                                 | existing                                                     |
-| Не вдалося завантажити доходи                                                                                                                                            | Couldn’t load your income                                                                                                                                             | new (incomes error)                                          |
-| Не вдалося завантажити перекази                                                                                                                                          | Couldn’t load transfers                                                                                                                                               | new (today the section silently disappears)                  |
-| Попередня / Наступна                                                                                                                                                     | Previous / Next                                                                                                                                                       | existing                                                     |
-| Зареєструвати дохід                                                                                                                                                      | Register income                                                                                                                                                       | existing                                                     |
+| uk (drawn)                                                                                                                                                               | en                                                                                                                                                                    | Status / today's string                                                  |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------ |
+| Мій баланс                                                                                                                                                               | My balance                                                                                                                                                            | existing                                                                 |
+| Баланс                                                                                                                                                                   | Balance                                                                                                                                                               | rename — today «Виплачено» (`_Avoid_` «выплата»; M23, R3-13)             |
+| У переказі від {date} (meta of an income bundled into a pending transfer)                                                                                                | In the transfer of {date}                                                                                                                                             | new (R3-15)                                                              |
+| Очікує розрахунку · {count, plural, one {# зобов’язання} few {# зобов’язання} many {# зобов’язань} other {# зобов’язання}}                                               | Awaiting settlement · {count, plural, one {# obligation} other {# obligations}}                                                                                       | rename — today «Очікує виплати»                                          |
+| Частка / У роботі · {count, plural, one {# дохід} few {# доходи} many {# доходів} other {# доходу}}                                                                      | Share / In progress · {count, plural, one {# income} other {# incomes}}                                                                                               | existing                                                                 |
+| Ви маєте сплатити компанії {amount}                                                                                                                                      | You owe the company {amount}                                                                                                                                          | existing                                                                 |
+| Це переказ від {date} у списку нижче. Не сплачуйте двічі: якщо кошти вже надіслано поза платформою, дочекайтеся, доки компанія підтвердить оплату. (under the debt line) | This is the transfer from {date} in the list below. Don’t pay twice: if you already sent the money outside the platform, wait until the company confirms the payment. | new (P3, R2-04)                                                          |
+| Тут з’являться доходи, які ви зареєструєте. (under «Доходів ще немає»)                                                                                                   | Income you register will appear here.                                                                                                                                 | new                                                                      |
+| Підтверджені доходи, які ви ще не перерахували                                                                                                                           | Validated income you haven’t transferred yet                                                                                                                          | existing                                                                 |
+| Мої доходи                                                                                                                                                               | My income                                                                                                                                                             | existing (sentence case of «МОЇ ДОХОДИ»)                                 |
+| Перекази на рахунок компанії                                                                                                                                             | Transfers to the company account                                                                                                                                      | rename — today «ПЛАТЕЖІ НА КОМПАНІЮ» (`_Avoid_` «платёж»)                |
+| Переказ на рахунок компанії (transfer row title)                                                                                                                         | Transfer to the company account                                                                                                                                       | new (OP-16)                                                              |
+| Частка CheekyCheeseIT до сплати (SENIOR strip)                                                                                                                           | CheekyCheeseIT’s share due                                                                                                                                            | existing (`CompanySharePayoutStrip`)                                     |
+| За перевіреними доходами, які ще не включено в заявку на виплату                                                                                                         | From validated income not yet included in a payout request                                                                                                            | existing (`CompanySharePayoutStrip`)                                     |
+| Дохід / Зобов’язання (income model badge)                                                                                                                                | Income / Obligation                                                                                                                                                   | rename of «Нарахування» (`_Avoid_` «начисление»)                         |
+| Валовий дохід / Ваша частка                                                                                                                                              | Gross income / Your share                                                                                                                                             | existing                                                                 |
+| Очікує / Валідовано / Оплачено / Відхилено (income status)                                                                                                               | Pending / Validated / Paid / Rejected                                                                                                                                 | existing                                                                 |
+| Очікує / Підтверджено / Не пройшов (transfer status)                                                                                                                     | Pending / Confirmed / Failed                                                                                                                                          | existing                                                                 |
+| Переказ не пройшов — зверніться до адміністратора                                                                                                                        | The transfer didn’t go through — contact an administrator                                                                                                             | existing (now a visible line, not a tooltip only)                        |
+| Усі періоди / Поточний місяць / Минулий місяць / Останні 3 міс.                                                                                                          | All periods / This month / Last month / Last 3 months                                                                                                                 | existing                                                                 |
+| Доходів ще немає / Немає доходів за обраними фільтрами / Переказів ще не було                                                                                            | No income yet / No income for these filters / No transfers yet                                                                                                        | existing                                                                 |
+| Помилка завантаження балансу / Повторити спробу (aria)                                                                                                                   | Couldn’t load the balance / Try again                                                                                                                                 | existing                                                                 |
+| Не вдалося завантажити доходи                                                                                                                                            | Couldn’t load your income                                                                                                                                             | new (incomes error)                                                      |
+| Не вдалося завантажити перекази                                                                                                                                          | Couldn’t load transfers                                                                                                                                               | new (today the section silently disappears)                              |
+| Попередня / Наступна                                                                                                                                                     | Previous / Next                                                                                                                                                       | existing                                                                 |
+| Зареєструвати дохід                                                                                                                                                      | Register income                                                                                                                                                       | existing                                                                 |
+| Дії: {title} (tablet and desktop row «…» name, `aria-haspopup="menu"`)                                                                                                   | Actions: {title}                                                                                                                                                      | changed (R2-30: every tablet and desktop row; was «Інші дії» on desktop) |
+| Не відповідає пошуку та фільтрам (tablet pane note, the open record is outside the results)                                                                              | Not in the current search and filters                                                                                                                                 | new (`filtered-1000`, R6-08 lesson)                                      |
+| Зміну збережено. (unknown-outcome check: confirmed; then the write's own success toast)                                                                                  | Change saved.                                                                                                                                                         | new (§21, R6-03 lesson)                                                  |
+| Зміну не збережено. Дані залишились — спробуйте ще раз. (check: unchanged; marker «Не збережено»)                                                                        | Change not saved. Your input is kept — try again.                                                                                                                     | new (§21)                                                                |
+| Спробувати ще раз (check unchanged: reopens the same dialog with the kept input and a refetched row)                                                                     | Try again                                                                                                                                                             | new (§21)                                                                |
+| Не вдалося перевірити. Спробуйте пізніше. (check: unavailable; the marker stays)                                                                                         | Couldn’t check. Try again later.                                                                                                                                      | new (§21)                                                                |
+| Перевірити ще раз                                                                                                                                                        | Check again                                                                                                                                                           | new (§21)                                                                |
+| Не збережено (row marker after an unchanged check)                                                                                                                       | Not saved                                                                                                                                                             | new (§21)                                                                |
 
 ## 9. Data and network
 
@@ -1100,6 +1108,14 @@ format, meta that never truncates (5), the docked create entry (1, 6). Held belo
 amounts wait on the owner (OP-30; criteria 5 and 10 on every class); the tablet list-pane «…» slot of
 foundation R2-30 is not yet drawn on every tablet row (criterion 5 and 9, tablet only); time-to-task
 and forms keep their round-3 reasons (OP-23, the money form is out of this screen).
+
+**Fix round before r4:** phone **9.4**, tablet **9.4**, desktop **9.4**. The tablet gains the R2-30
+slot and menu (5, 6, 9), the two-pane error / no-results states (7) and a two-pane row that never
+breaks a word or truncates its meta (5). Cells still under 9.5, every class: 1 time-to-task 9 (swipe
+discoverability; Cmd+K is the shell's, OP-23); 4 forms 9 (the money form is out of this screen); 5
+lists 9 (unsigned list amounts, OP-30); 10 accessibility 9 (OP-30: no sign in the accessible names;
+OP-19: the foundation swipe tile is 3.58:1); 7 system states 9 (no bidirectional strings check,
+§21). Weighted: phone 871 / 93, tablet 872 / 93, desktop 871 / 93, each 9.4.
 
 ## 11. Open points
 
@@ -1320,6 +1336,8 @@ parity command in the PR body). Phone frames render at dpr 2, desktop at dpr 1.
 | `long-1440`                  | 1440 × 900    | long content desktop                                                                                        |
 | `footer-375`                 | 375 × 812     | end of the list: «Більше транзакцій немає», only the search pinned (R3-25), clearance below the last row    |
 | `row-write-pending-375`      | 375 × 812     | row marker «Зберігається…»                                                                                  |
+| `row-write-pending-320`      | 320 × 568     | in-flight sheet at 320: the «Можна закрити…» note in the footer above the primary                           |
+| `row-write-failed-320`       | 320 × 568     | definite failure at 320: the alert in the footer, never under the primary                                   |
 | `row-write-failed-375`       | 375 × 812     | action sheet kept with values + inline alert                                                                |
 | `row-write-unknown-375`      | 375 × 812     | detail of the unknown row: banner, money action, «Редагувати» and «…» `aria-disabled` with the reason (M18) |
 | `row-write-unknown-1440`     | 1440 × 900    | unknown marker in the table + side panel banner                                                             |
@@ -1327,8 +1345,10 @@ parity command in the PR body). Phone frames render at dpr 2, desktop at dpr 1.
 | `detail-375`                 | 375 × 812     | pushed detail with every field home                                                                         |
 | `detail-1440`                | 1440 × 900    | docked desktop side panel; compact table keeps the selected row                                             |
 | `swipe-375`                  | 375 × 812     | ADMIN swipe: «Валідувати» + «Змінити» + «Видалити»                                                          |
+| `swipe-320`                  | 320 × 568     | ADMIN swipe at 320 (R6-09 lesson)                                                                           |
 | `swipe-senior-375`           | 375 × 812     | SENIOR swipe primaries                                                                                      |
 | `row-menu-1024`              | 1024 × 768    | «…» menu with the primary as first item + `A`                                                               |
+| `row-menu-768`               | 768 × 1024    | tablet anchored row menu (R2-30): non-modal, 44 px items, source row `--raised`                             |
 | `row-menu-1440`              | 1440 × 900    | «…» menu                                                                                                    |
 | `role-senior-375`            | 375 × 812     | SENIOR strip, own titles, `VALIDATED` pill                                                                  |
 | `role-senior-1440`           | 1440 × 900    | SENIOR desktop                                                                                              |
@@ -1347,6 +1367,8 @@ parity command in the PR body). Phone frames render at dpr 2, desktop at dpr 1.
 | `detail-partial-375`         | 375 × 812     | round 2: partly paid row: Частка, Сплачено / До сплати, «Валюта» (P13)                                      |
 | `detail-rejected-375`        | 375 × 812     | round 2: rejected row with Частка компанії, the reason and «Хто перевірив» (P13, M23)                       |
 | `main-1000-empty-pane`       | 1000 × 760    | round 2: two-pane tablet, nothing selected, «Оберіть транзакцію» (P8)                                       |
+| `error-1000`                 | 1000 × 760    | two-pane list load error: the pane shows its empty placeholder (R6-08)                                      |
+| `filtered-1000`              | 1000 × 760    | two-pane no results: the open record stays, marked outside the results (R6-08)                              |
 | `loading-1000`               | 1000 × 760    | round 2: two-pane tablet loading state (P8)                                                                 |
 | `row-write-unknown-1000`     | 1000 × 760    | round 2: unknown outcome in the tablet pane, banner and blocked duplicates (P1)                             |
 | `row-menu-touch-1180`        | 1180 × 820    | round 2: «…» menu under a coarse pointer, 44 px items, primary first (P11)                                  |
@@ -1491,6 +1513,9 @@ chip is the validate queue with no bulk select; `PENDING_CASH_CONFIRM` has no co
 - **Foundation v2 refresh (r4 prep).** Rebased onto the foundation head `4b022c31f`; §20 states every
   rule this screen now takes from it, and the generator draws them.
 
+- **Fix round before r4.** Tablet R2-30 slot and menu; the users-screen council lessons (#1392 r6)
+  checked against this screen and applied, item by item, in §21.
+
 ## 20. Foundation v2 refresh (r4 prep)
 
 Where this section and an older passage of this spec disagree, this section wins (the foundation
@@ -1533,3 +1558,81 @@ wins over the screen). Frames are re-rendered from `assets/src/` (76 frames).
   padding plus the dock, so no total rests under the tab bar.
 - **Strings check.** `render.mjs` now also fails a frame with a Russian letter, a «$» amount or
   retired ACCOUNTANT copy in its visible text or accessible names (76 frames, 0 failures).
+
+## 21. Lessons from the users-screen council (#1392 r6), applied
+
+Each lesson was checked against this screen; «n/a» names why it does not apply. Where this section
+and an older passage disagree, this section wins.
+
+- **R2-30, tablet row action slot (Master item 1).** Every tablet list-pane row, the selected row
+  and the two-pane rows included, reserves a trailing 44 px «…» slot, always visible (the tablet
+  pointer is coarse); the title and the amount never run under it. Its name is «Дії: {title}» with
+  `aria-haspopup="menu"` and `aria-expanded`. The menu (`row-menu-768`) is the anchored dropdown of
+  primitives-v2 §12: under the trigger, right edges aligned, flipped above only without room below,
+  44 px items, no scrim; the source row keeps `--raised`. Checked frames: `main-768`, `main-1000`,
+  `main-1000-empty-pane`, `loading-1000` (no rows), `filters-768`, `error-768`, `drafts-unknown-1000`,
+  `role-hr-1000`, `row-write-unknown-1000`, `error-1000`, `filtered-1000`, `row-menu-768`. A read-only
+  row (HR) keeps the trigger with the read actions «Відкрити чек» and «Копіювати суму» (R3-09).
+- **Two-pane row fit.** In the 360 px list a title never breaks inside a word, and the meta wraps
+  without an ellipsis; the amount stays on line 1 unless the title's longest word cannot share it,
+  then it takes its own line, end-aligned.
+- **R6-02, a write closed in flight.** n/a as a gap: the row marker «Зберігається…» shows from the
+  send until the server answers, whether the sheet is open or closed (§9.2). The acknowledgement is the
+  row's new status, which stays; the success toast (screen rule: 6 s, the timer paused while the tab
+  is hidden and while the toast has hover or focus) is never the only trace.
+- **R6-03, every unknown outcome gets a check with three results.** «Оновити» on the unknown banner
+  refetches the row: **confirmed** (the status changed as asked) — the marker ends and «Зміну
+  збережено.» is announced, then the write's own success toast; **unchanged** (the status is the
+  pre-write one) — the marker becomes «Не збережено» and the banner reads «Зміну не збережено. Дані
+  залишились — спробуйте ще раз.» with «Спробувати ще раз», which reopens the same dialog with the
+  kept input (stored with the marker by row id) over the refetched row; **unavailable** (the refetch
+  fails) — the marker stays, the banner reads «Не вдалося перевірити. Спробуйте пізніше.» with
+  «Перевірити ще раз». The unknown draft keeps A-8 / OP-27.
+- **R6-04, no retry bypasses a confirm.** No banner, marker or toast resends a write. «Оновити» and
+  «Перевірити ще раз» only read; «Спробувати ще раз» reopens the write's confirm dialog with a refetched
+  row, and only its primary sends. A delete or a settlement is never resent from outside its dialog.
+- **R6-06, «Закрити» after send.** Already true: the row-write sheets have no «Скасувати»; their only
+  dismiss control is «Закрити» (foundation sheet), and the note says closing does not cancel.
+- **R6-07, «Приховати» on a banner holding values.** n/a: no banner here holds input. «Зрозуміло» on the
+  unknown banner drops only the marker (A-3); the kept input of R6-03 is dropped with it, and the
+  banner says so in its accessible description.
+- **R6-08, cold offline and the tablet pane.** Cold offline with no cache: `offline-cold-375`,
+  `offline-cold-1440`; tablet by the same block in the list pane with the empty pane. A list load error
+  has no selection, so the pane shows its placeholder (`error-1000`); with no results the open record
+  stays in the pane, marked «Не відповідає пошуку та фільтрам» (`filtered-1000`), until it is closed or
+  another row is picked.
+- **R6-09, coverage at 320.** Added `swipe-320`, `row-write-pending-320`, `row-write-failed-320`. The
+  320 × 568 failed sheet showed the alert under the primary; the alert and the pending note now sit in
+  the sheet footer above the primary, and the body scrolls under them.
+- **R6-16, menus.** Every row menu (tablet and desktop) is a non-modal popover: no scrim, the trigger
+  has `aria-haspopup="menu"`, focus moves into the menu, Esc / outside press / Back close it and focus
+  returns to the trigger. Tablet menu items are 44 px.
+- **R6-17, desktop column budget with the panel open.** Stated in §20: below 800 px of main «Тип» and
+  «Проєкт» ride in «Опис»; the title keeps 88 px, the pill 48 px, the tail is never cut;
+  `render.mjs` measures it (774 table rows).
+- **R6-18, coarse desktop with the keyboard open.** The only fields on this screen are the search
+  and the filter panel. Under a coarse pointer at desktop width the whole shell is 44 px
+  (`main-touch-1180`, `row-menu-touch-1180`); with an on-screen keyboard the toolbar stays at the top
+  of main, so the focused search is never under it, and the filter panel's footer rides above the
+  keyboard (foundation sheet rule).
+- **R6-19, measured by pointer.** `render.mjs` now sizes targets by pointer, not by frame name: every
+  frame under 1024 px and every touch desktop is coarse (≥ 44 px), the rest fine (≥ 24 × 24); the
+  selector covers buttons, menu items, switches, tabs, search and combobox controls (1050+ targets).
+  It caught the touch desktop header and pager at 36 / 32 px; both are 44 px now.
+- **R6-20, non-text contrast.** The «Показати видалені» off track measured 1.15:1 against the
+  toolbar; it now has a `--muted-fg` outline (6.18:1). `contrast.mjs` measures the off outline, the on
+  track and both knobs (lowest 6.18:1, threshold 3:1).
+- **R6-21, strings.** Every count is an ICU plural (uk one / few / many + other, en one / other);
+  «X з Y» and «…: {count}» forms are count-agnostic. **Open:** the strings check runs frame → rules
+  (Russian letters, money format, retired copy) but not frame ↔ §8 both ways; porting the foundation
+  `strings.mjs` id check is left for the coder task's catalog, and holds criterion 7 at 9.
+- **R6-23, focus when the trigger row disappears.** After a delete with «Показати видалені» off, or a
+  write that moves the row out of the filter and the user refreshes, focus moves to the next row, else
+  the previous one, else the search field; in the two-pane tablet the pane falls back to its
+  placeholder. A row switch from a dirty side panel goes through the panel's close confirm.
+- **R6-30, Back and outside press.** Back closes the top layer only (menu, sheet, panel, dialog), as
+  the foundation dismissal table (primitives-v2 §12 «Dismissal») states; an in-flight sheet closes
+  without cancelling; the page-kill dialog keeps its own rule. Outside press closes a menu and a
+  non-modal popover, never a confirm dialog.
+- **Not applicable to this screen:** R6-01, R6-05, R6-10 to R6-15, R6-22, R6-24 to R6-29, R6-31 to
+  R6-38 (users forms, wizard, archive and role data that this screen does not have).
