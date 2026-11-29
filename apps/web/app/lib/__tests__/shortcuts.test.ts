@@ -231,6 +231,34 @@ describe('review fixes (CR #1547)', () => {
     expect(help).toHaveBeenCalledTimes(1)
   })
 
+  it('CR-M-2: a printable e.key wins over e.code (Dvorak, Caps Lock); only a non-ASCII or named key reads e.code', () => {
+    const k = vi.fn()
+    const c = vi.fn()
+    const yo = vi.fn()
+    renderHook(() => useShortcut({ key: 'k', mod: true, label: msg`Палітра команд`, run: k }))
+    renderHook(() => useShortcut({ key: 'c', label: msg`Створити`, run: c }))
+    renderHook(() => useShortcut({ key: 'ё', label: msg`Створити`, run: yo }))
+
+    // Dvorak: the `k` character sits on the physical T key; the character is what counts.
+    press(document.body, 'k', { code: 'KeyT', ...MOD })
+    // Caps Lock: `C` is still the `c` shortcut.
+    press(document.body, 'C', { code: 'KeyC' })
+    // A multi-character key name (a dead or unidentified key) reads the physical letter.
+    press(document.body, 'Unidentified', { code: 'KeyK', ...MOD })
+    // A non-ASCII character on a non-letter key falls back to e.key, and does not throw.
+    press(document.body, 'ё', { code: 'Backquote' })
+    expect(k).toHaveBeenCalledTimes(2)
+    expect(c).toHaveBeenCalledTimes(1)
+    expect(yo).toHaveBeenCalledTimes(1)
+  })
+
+  it('a keydown dispatched on the document itself (no element target) still runs', () => {
+    const run = vi.fn()
+    renderHook(() => useShortcut({ key: 'c', label: msg`Створити`, run }))
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'c', bubbles: true }))
+    expect(run).toHaveBeenCalledTimes(1)
+  })
+
   it('CR-M-3: single keys never fire from an open listbox, menu, combobox, grid or tree', () => {
     const run = vi.fn()
     renderHook(() => useShortcut({ key: 'c', label: msg`Створити`, run }))
@@ -262,6 +290,7 @@ describe('review fixes (CR #1547)', () => {
     renderHook(() => mac.useShortcut({ key: 'k', mod: true, label: msg`Палітра команд`, run }))
     const input = mount(document.createElement('input'))
     press(input, 'k', { ctrlKey: true })
+    press(input, 'k', { ctrlKey: true, metaKey: true })
     expect(run).not.toHaveBeenCalled()
     press(input, 'k', { metaKey: true })
     expect(run).toHaveBeenCalledTimes(1)
@@ -273,6 +302,7 @@ describe('review fixes (CR #1547)', () => {
     const run = vi.fn()
     renderHook(() => win.useShortcut({ key: 'k', mod: true, label: msg`Палітра команд`, run }))
     press(document.body, 'k', { metaKey: true })
+    press(document.body, 'k', { ctrlKey: true, metaKey: true })
     expect(run).not.toHaveBeenCalled()
     press(document.body, 'k', { ctrlKey: true })
     expect(run).toHaveBeenCalledTimes(1)

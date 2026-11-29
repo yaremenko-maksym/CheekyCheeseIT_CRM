@@ -136,6 +136,7 @@ const TYPEAHEAD_WIDGETS =
 function keyOf(e: KeyboardEvent): string {
   if (e.code === 'Slash' && !e.shiftKey) return '/'
   if (/^[\x21-\x7e]$/.test(e.key)) return e.key.toLowerCase()
+  // Stryker disable next-line Regex: dropping ^ or $ changes nothing observable, as no KeyboardEvent.code value has text before `Key` or after its letter (UI Events code spec).
   const letter = /^Key([A-Z])$/.exec(e.code)?.[1]
   return letter ? letter.toLowerCase() : e.key
 }
