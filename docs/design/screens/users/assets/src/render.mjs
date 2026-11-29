@@ -2,7 +2,8 @@
 // Usage: node render.mjs [frame-name-filter]
 // Same pipeline as _foundation/assets/src/render.mjs, but writes to ../users/ and quantises with sharp
 // (ImageMagick is not required). Each frame = { name, w, h, dpr, full?, html }.
-import { existsSync, mkdirSync, mkdtempSync, writeFileSync, readdirSync, statSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, writeFileSync, readFileSync, readdirSync, statSync } from 'node:fs'
+import { createHash } from 'node:crypto'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
@@ -46,6 +47,10 @@ mkdirSync(htmlDir, { recursive: true })
 
 const frames = mod.frames().filter((f) => !filter || f.name.includes(filter))
 const browser = await chromium.launch()
+// r5 (opus 3): frames.lock.json maps each frame to the sha256 of the HTML its PNG was rendered from; stale.mjs
+// fails when a generator changed and the committed PNG was not re-rendered.
+const lockPath = join(here, 'frames.lock.json')
+const lock = existsSync(lockPath) ? JSON.parse(readFileSync(lockPath, 'utf8')) : {}
 let n = 0
 for (const f of frames) {
   const page = await browser.newPage({
@@ -65,9 +70,18 @@ for (const f of frames) {
         .toBuffer()
     : buf
   writeFileSync(png, out)
+  lock[f.name] = createHash('sha256').update(f.html).digest('hex')
   console.log(`${f.name}.png ${Math.round(statSync(png).size / 1024)} KB`)
   await page.close()
   n++
 }
 await browser.close()
+const names = new Set(mod.frames().map((f) => f.name))
+const sorted = Object.fromEntries(
+  Object.keys(lock)
+    .filter((k) => names.has(k))
+    .sort()
+    .map((k) => [k, lock[k]]),
+)
+writeFileSync(lockPath, `${JSON.stringify(sorted, null, 2)}\n`)
 console.log(`rendered ${n} of ${frames.length} frames`)

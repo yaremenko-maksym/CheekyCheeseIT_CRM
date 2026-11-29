@@ -360,7 +360,12 @@ const undoToast = ({ touch = false } = {}) =>
 
 /** A banner inside the desktop card column: no side margin; ≥ 640 anatomy (actions right), 36 px buttons. */
 const deskBanner = (html) =>
-  wideBanners(html.replaceAll('margin:0 12px 6px', 'margin:0 0 6px'), { touch: false })
+  wideBanners(
+    html
+      .replaceAll('margin:0 12px 6px', 'margin:0 0 6px')
+      .replaceAll('width:calc(100% - 24px)', 'width:100%'),
+    { touch: false },
+  )
 
 /** Row «⋯» menu (anchored to the hovered row). Self: archive disabled with its reason. touch: 44 px rows. */
 function rowMenu(top, right, { self = false, touch = false } = {}) {
@@ -625,7 +630,7 @@ export function wideFrames() {
     tab('archive-confirm-768', { overlay: archiveDialog({ touch: true }) }),
     // N2: soft keyboard up → dialog pinned to the top, impact collapsed, field and buttons above the keyboard
     tab('archive-confirm-keyboard-768', {
-      overlay: archiveDialog({ touch: true, impact: 'summary', top: 16 }) + textKeyboard(),
+      overlay: archiveDialog({ touch: true, impact: 'summary', top: 16 }) + textKeyboard('done'),
     }),
     tab('archive-undo-toast-768', {
       listOpts: { rows: WITHOUT_YULIIA, count: '37 користувачів' },

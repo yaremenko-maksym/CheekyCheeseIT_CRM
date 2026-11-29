@@ -307,7 +307,7 @@ export function stepPay(role = 'SENIOR', { alert = '', filled = false } = {}) {
 // ---------- create alerts (§2.5) ----------
 export const unknownAlert = errAlert(
   'Невідомо, чи користувача створено',
-  'Відповідь не надійшла. Введене залишилось у формі. «Спробувати ще раз» спершу перевірить, чи користувача вже створено.',
+  'Відповідь не надійшла. Введене залишилось у формі. Другого користувача з цим email створити не можна: якщо його вже створено, «Спробувати ще раз» це покаже.',
   85,
 ).replace('role="alert"', 'role="alert" tabindex="-1"')
 export const failAlert = errAlert(
@@ -320,17 +320,16 @@ export const conflictAlert = errAlert(
   `${NEW.email}: запит на створення вже надіслано, тому тут email не змінити. Єдиний вихід — «Почати з іншим email».`,
 ).replace('role="alert"', 'role="alert" id="cf-r" tabindex="-1"')
 /** M3: a refetched row with this email but createdAt before the first submit is not ours → the same 409 state. */
-// r5 (opus 10): the check already fetched the holder's row, so the alert names them and offers the profile (R4-10 pattern).
-export const OLDER_HOLDER = 'Олеся Гуменюк'
-export const olderAlert = errAlert(
-  'Цей email уже зайнятий',
-  `Його має ${OLDER_HOLDER}: профіль створено раніше. Новому користувачу потрібен інший email — «Почати з іншим email».`,
-)
-  .replace('role="alert"', 'role="alert" id="cf-r" tabindex="-1"')
-  .replace(
-    /<\/div><\/div><\/div><\/div>$/,
-    `</div><span class="btn secondary" role="button" style="height:44px;font-size:15px;margin-top:10px">Відкрити профіль</span></div></div></div>`,
-  )
+/**
+ * Open point 12, owner decision 2026-11-29 (natural key, no idempotencyKey): after an unknown outcome the same form is
+ * sent again; a 409 USER_EMAIL_EXISTS then means the first request most likely created the user. Not an error: a
+ * neutral notice (role="status", no destructive tone) and a way to that user in the list.
+ */
+export const EXISTS_TITLE = 'Схоже, цього працівника вже створено'
+export const existsNotice = `<div role="status" tabindex="-1" id="cf-r" style="padding:12px 14px;border-radius:14px;background:var(--surface);border:1px solid var(--border)"><div class="row" style="gap:10px;align-items:flex-start"><span style="color:var(--muted-fg);margin-top:1px">${icon('info', { size: 18 })}</span><div class="grow"><div style="font-size:15px;font-weight:600">${EXISTS_TITLE}</div><div class="t-foot" style="margin-top:2px;color:var(--fg)">Користувач з email ${NEW.email} уже є в списку. Перевірте його, перш ніж створювати ще раз.</div></div></div></div>`
+/** The bar of that state: show the user in the list (closes the form, selects and scrolls to the row), or open the profile. */
+export const existsBar = () =>
+  `<span class="btn primary" role="button" style="width:100%">Показати в списку</span><span class="btn secondary" role="button" style="width:100%;margin-top:8px">Відкрити профіль</span>`
 /** N7 bar: primary «Почати з іншим email», then the disabled «Створити користувача» with its reason. */
 export const conflictBar = (create = 'Створити користувача') =>
   `<span class="btn primary" role="button" style="width:100%">Почати з іншим email</span><span class="btn secondary" role="button" aria-disabled="true" aria-describedby="cf-r" style="width:100%;margin-top:8px;opacity:0.45">${create}</span>`

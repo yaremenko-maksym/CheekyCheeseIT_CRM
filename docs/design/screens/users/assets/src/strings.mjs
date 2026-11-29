@@ -58,11 +58,12 @@ for (const f of readdirSync(dir).filter((n) => n.endsWith('.html'))) {
       // argument values of ICU patterns that §2.8 writes once, with placeholders
       .replace(/\d{2}\.\d{2}\.\d{4}/g, '{date}')
       .replace(/\d{2}\.\d{2}\.\d{2}\b/g, '{date}') // the 360 pane's short archived date, DD.MM.YY
+      .replace(/^Ще \d+: .*/, 'Ще {n}: {title}') // primitives-v2 banner fold
       .replace(/^Крок \d з 3: .*/, 'Крок {n} з 3: {title}')
       .replace(/^Крок \d з 3/, 'Крок {n} з 3')
       .replace(/^Для ролі «[^»]+»/, 'Для ролі «{role}»')
       .replace(
-        /^\{name\}, (Адміністратор|Сеньйор|Джуніор|HR|Бухгалтер|Дроп)(, .*)?$/,
+        /^\{name\}, (Адміністратор|Сеньйор|Джуніор|HR|Дроп)(, .*)?$/,
         '{name}, {role}',
       )
       .replace(/^Сортування: (Ім’я|Роль|Додано), .*/, 'Сортування: {key}, {direction}')
@@ -73,8 +74,8 @@ for (const f of readdirSync(dir).filter((n) => n.endsWith('.html'))) {
       )
       .replace(/\(\d+ проєкти: [^)]*\)/, '({n} проєкти: {list})')
       .replace(
-        /^У команді \d+ HR\/бухгалтери, на її проєктах — \d+ джуніори/,
-        'У команді {h} HR/бухгалтери, на її проєктах — {j} джуніори',
+        /^У команді \d+ HR, на проєктах — \d+ джуніори/,
+        'У команді {h} HR, на проєктах — {j} джуніори',
       )
       .replace(/чекають виплати \(\d+\)/, 'чекають виплати ({n})')
       .replace(/· \d+ незакриті виплати залишаться/, '· {m} незакриті виплати залишаться')

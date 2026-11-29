@@ -365,7 +365,7 @@ export const writeBanner = (title, action = 'Перевірити', { failed = f
  * centred; only the text wraps. touch keeps 44 px buttons (tablet, coarse desktop); fine pointer 36 px.
  */
 export const wideBanners = (html, { touch = true } = {}) =>
-  `<style>.wbs .wb-main{display:flex;align-items:center;gap:16px}.wbs .wb-text{flex:1}.wbs .wb-acts{margin-top:0;flex:none}.wbs .wb-acts .btn{flex:none;padding:0 14px${touch ? '' : ';height:36px;font-size:14px'}}.wbs .wb-row{align-items:center}</style><div class="wbs">${html}</div>`
+  `<style>.wbs .wb-main{display:flex;align-items:center;gap:16px}.wbs .wb-text{flex:1}.wbs .wb-acts{margin-top:0;flex:none}.wbs .wb-acts .btn{flex:none;padding:0 14px${touch ? '' : ';height:36px;font-size:14px'}}.wbs .wb-row{align-items:center!important}.wbs .wb-row>span{margin-top:0!important}</style><div class="wbs">${html}</div>`
 // P3: one banner per unresolved write whose container was closed. Newest first; the action is the only way forward.
 export const unknownBanner = (email = F.NEW.email, note = '') =>
   writeBanner(`Невідомо, чи створено ${email}`, 'Перевірити', { note })
@@ -835,10 +835,11 @@ function mobileFrames() {
         bar: F.conflictBar(),
       }),
     ),
-    create('create-retry-older-375', {
+    // open point 12 (decided 2026-11-29): the resend after an unknown outcome was answered 409 → neutral notice
+    create('create-retry-exists-375', {
       step: 3,
-      body: F.stepPay('SENIOR', { alert: F.olderAlert, filled: true }),
-      bar: F.conflictBar(),
+      body: F.stepPay('SENIOR', { alert: F.existsNotice, filled: true }),
+      bar: F.existsBar(),
     }),
     create('create-failed-375', {
       step: 3,
