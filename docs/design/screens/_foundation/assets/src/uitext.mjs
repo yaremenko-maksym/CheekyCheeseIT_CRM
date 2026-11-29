@@ -29,17 +29,8 @@ const PW =
     'index.mjs',
   )
 
-/** One string -> the list of offences in it (pure, shared by the self-test and the page walk). */
-export function offences(s, { rangeCell = false } = {}) {
-  const t = s.replace(/[  ]/g, ' ')
-  const out = []
-  if (t.includes('·')) out.push('dot')
-  if (t.includes('—')) out.push('dash')
-  // «–» is a dash everywhere except the whole text of a range() data cell (`[data-range]`, owner A2 2026-11-29).
-  if (/–/.test(t) && !(rangeCell && RANGE_RE.test(t.trim()))) out.push('dash')
-  if (/^\s*[—–-]\s*$/.test(t)) out.push('empty')
-  return [...new Set(out)]
-}
+import { offences } from './uitext-rules.mjs'
+export { offences }
 
 // ---- self-test (negative and positive cases) --------------------------------------------------------------
 const MUST_FAIL = [
