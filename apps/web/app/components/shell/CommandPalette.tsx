@@ -177,16 +177,13 @@ export function CommandPalette({ user }: { user: SessionUser }) {
           aria-label={t`Пошук або команда`}
           aria-keyshortcuts={IS_APPLE ? 'Meta+K' : 'Control+K'}
           data-testid="palette-trigger"
-          className="flex h-10 w-full cursor-pointer items-center gap-2 rounded-md border border-border bg-muted/40 px-3 text-sm text-muted-foreground hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring @max-[120px]:justify-center @max-[120px]:px-0 pointer-coarse:h-11"
+          className="flex h-10 w-full cursor-pointer items-center gap-2 rounded-md border border-border bg-muted/40 px-3 text-[13px] text-muted-foreground hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring @max-[120px]:justify-center @max-[120px]:px-0 pointer-coarse:h-11"
         >
           <Search className="h-4 w-4 shrink-0" aria-hidden />
           <span className="min-w-0 flex-1 truncate text-left @max-[120px]:hidden">
             <Trans>Пошук або команда</Trans>
           </span>
-          <span className="inline-flex gap-1 @max-[120px]:hidden pointer-coarse:hidden">
-            <Kbd>{modCap}</Kbd>
-            <Kbd>K</Kbd>
-          </span>
+          <Kbd className="shrink-0 @max-[120px]:hidden pointer-coarse:hidden">{`${modCap}K`}</Kbd>
         </button>
       </div>
     ) : (
