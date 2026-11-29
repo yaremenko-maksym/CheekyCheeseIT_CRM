@@ -221,18 +221,8 @@ function allFrames() {
       568,
       quickAddDrafts(320, 568, chartMobile(320, 568), [DRAFT.failed2, DRAFT.unknown, DRAFT.armed]),
     ),
-    M(
-      'quick-add-drafts-three-end-320',
-      320,
-      568,
-      // r10: four drafts, so the 320 body really scrolls and the end frame differs from the top one (dupes check).
-      quickAddDrafts(
-        320,
-        568,
-        chartMobile(320, 568),
-        [DRAFT.failed2, DRAFT.unknown, DRAFT.armed, DRAFT.inflight],
-        { end: true },
-      ),
+    // R10-17 (r10): quick-add-drafts-three-end-320 removed: the content-sized menu fits whole at 320 × 568
+    // (scrollHeight = clientHeight), so there is no scrolled end state to draw.
     ),
     M('pill-scrolled-375', 375, 812, pillScrolled(375, 812)),
     M('toast-pill-stack-375', 375, 812, toastPillStack(375, 812)),

@@ -167,7 +167,7 @@ tab bar holds **4 destinations + «Ще»**. «Ще» holds everything else, gro
   scroll position, the initial one included (`more-sheet-admin-375`). The last group keeps 16 px below it
   (`scroll-padding-bottom` the same). Every permitted destination and «Вийти з акаунта» scroll fully into
   view on every phone, 320 × 568 included (`more-sheet-admin-end-320`, `more-sheet-admin-end-375`; the
-  quick-add drafts menu: `quick-add-drafts-three-320`, `quick-add-drafts-three-end-320`). A sheet whose
+  quick-add drafts menu: `quick-add-drafts-three-320`, the menu fits whole at 320 × 568 (R10-17)). A sheet whose
   content fits does not scroll. `measure.mjs` asserts it per frame: `reach` (the drawn rows equal
   `moreItems(role)` + sign-out, and every control of every sheet scrolls inside its scroller and above the
   safe area) and `home` (nothing interactive is painted in the home-indicator band as drawn).
