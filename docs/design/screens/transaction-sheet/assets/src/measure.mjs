@@ -108,6 +108,7 @@ function probe(coarse) {
     chart: [],
     panel: [],
     float: [],
+    sib: [],
   }
   for (const sc of document.querySelectorAll('[data-reach]')) {
     const rows = [...sc.querySelectorAll('[data-dest]')]
@@ -251,6 +252,52 @@ function probe(coarse) {
           const q = rg.getBoundingClientRect()
           if (q.width && (q.right > box.right + 1 || q.bottom > box.bottom + 1))
             out.never.push(`${name(el)} cut «${m[0].trim()}»`)
+        }
+      }
+    }
+  }
+  // Screen port, council r5 (R5-04): `sib` — a signed amount, a percentage or a time painted under a
+  // control that is not its own ancestor (a sibling button such as «Ще 1» or ✕ covering «−320,00 USD»).
+  {
+    const TOK = /[+−-]?\d[\d\s\u00a0\u202f]*,\d\d[\s\u00a0][A-Z]{3,4}|\d{1,3}\s?%|\d{1,2}:\d{2}/g
+    const ctls = [...document.querySelectorAll('button,[role="button"]')].filter((c) => {
+      const r = c.getBoundingClientRect()
+      return r.width && r.height && getComputedStyle(c).visibility !== 'hidden'
+    })
+    const layer = (el) => {
+      for (let e = el; e && e !== document.body; e = e.parentElement)
+        if (/absolute|fixed/.test(getComputedStyle(e).position)) return e
+      return null
+    }
+    const tw = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT)
+    for (let n = tw.nextNode(); n; n = tw.nextNode()) {
+      if (!n.parentElement || n.parentElement.closest('[aria-hidden="true"],.status,.kbd,.homebar'))
+        continue
+      for (const m of n.textContent.matchAll(TOK)) {
+        const rg = document.createRange()
+        rg.setStart(n, m.index)
+        rg.setEnd(n, m.index + m[0].length)
+        for (const q of rg.getClientRects()) {
+          if (!q.width) continue
+          const hit = ctls.find((c) => {
+            if (c.contains(n)) return false
+            // one layer only: list content scrolling under a floating pill or dock is allowed (R7-13)
+            if (layer(c) !== layer(n.parentElement)) return false
+            const b = c.getBoundingClientRect()
+            const inter = Math.min(q.right, b.right) - Math.max(q.left, b.left)
+            const v = Math.min(q.bottom, b.bottom) - Math.max(q.top, b.top)
+            if (inter <= 1 || v <= 1) return false
+            // painted above the text: a later or higher layer (the control is not under the text's own box)
+            const top = document.elementFromPoint(
+              Math.max(b.left, q.left) + 1,
+              Math.max(b.top, q.top) + 1,
+            )
+            return top && c.contains(top)
+          })
+          if (hit) {
+            out.sib.push(`«${m[0].trim()}» under ${name(hit)}`)
+            break
+          }
         }
       }
     }
@@ -483,6 +530,7 @@ const totals = {
   chart: 0,
   panel: 0,
   float: 0,
+  sib: 0,
 }
 let examinedAll = 0
 for (const f of frames) {

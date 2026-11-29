@@ -152,14 +152,21 @@ const pinnedTr = (k, cols) => {
 const STEP_PILL = { saving: 'inflight', saved: 'saved', failed: 'failed', unknown: 'unknown' }
 const draft = (step) => step === 'failed' || step === 'unknown'
 
-function closedState(step, w) {
+function closedState(step, w, extra = null) {
+  // `extra`: another write's saved row (R5-03), first in its day group; never selected.
   if (w < 640) {
     const row =
-      step === 'saving' ? optimisticRow(OPT_ROW) : step === 'saved' ? savedRow(OPT_ROW) : ''
+      step === 'saving'
+        ? optimisticRow(OPT_ROW)
+        : step === 'saved'
+          ? savedRow(OPT_ROW)
+          : extra
+            ? savedRow(extra)
+            : ''
     const pinned = draft(step) ? sentRows(signed(T.pinnedRows([T.DRAFT[step]]))) : ''
     const html = T.tabScreen({
       w,
-      h: 812,
+      h: size(w)[1], // 320 × 568, not 812 (R5-04)
       role: 'ADMIN',
       active: '/finance',
       title: 'Фінанси',
@@ -173,7 +180,13 @@ function closedState(step, w) {
     // R5-10: tablet rows carry the «…» slot (foundation R2-30), the injected one too
     const M = { menu: true }
     const row =
-      step === 'saving' ? optimisticRow(OPT_ROW, M) : step === 'saved' ? savedRow(OPT_ROW, M) : ''
+      step === 'saving'
+        ? optimisticRow(OPT_ROW, M)
+        : step === 'saved'
+          ? savedRow(OPT_ROW, M)
+          : extra
+            ? savedRow(extra, M)
+            : ''
     const pinned = draft(step) ? sentRows(signed(T.pinnedRows([T.DRAFT[step]]))) : ''
     let html = T.tablet({ w, h: 1024, role: 'ADMIN', overlay: toWide(pillFor(375, step)) })
       .replace(TODAY, (m) => pinned + m)
@@ -207,7 +220,9 @@ function closedState(step, w) {
         ],
         ...T.ROWS,
       ]
-    : T.ROWS
+    : extra
+      ? [['11.11', extra.t, 'Витрата', 'Альфа', true, extra.a, false], ...T.ROWS]
+      : T.ROWS
   let html = must(
     must(
       T.desktop({ w, h: 900, role: 'ADMIN', rows, overlay: toWide(pillFor(375, step)) }),
@@ -228,16 +243,59 @@ function closedState(step, w) {
   return html
 }
 
-/** Failed draft in the slot + the newest saved result above it with its queue count (foundation savedQueuePill). */
+/** Another write's saved create (R5-03): −320,00 USD «Хостинг», in today's group. */
+const SAVED_320 = { ...OPT_ROW, t: 'Хостинг', a: '−320,00 USD', time: '14:35' }
+/** Lift the queue's «Ще {n}» button from a foundation saved pill (foundation money-form `queueBtn`). */
+const queueBtn = () => {
+  const m =
+    /<span role="button" aria-haspopup="dialog" aria-label="Ще 1[^"]*"[^>]*>[\s\S]*?<\/span>/.exec(
+      T.moneyPill(375, 'saved', { more: 1 }),
+    )
+  if (!m) throw new Error('queueBtn: «Ще 1» not found in the foundation saved pill')
+  return m[0]
+}
+/**
+ * R5-03: a save that completes under a failed draft. Two results, both visible: the failed pill keeps the base
+ * slot and this save's saved pill sits above it; nothing is hidden, so no «Ще». The saved create is a row in
+ * its day group. Phone: the dock list (pinned draft before the first day header, R5-05).
+ */
 function savedOverUnresolved(w) {
-  if (w < 640) return T.MF.savedQueuePill(w, w < 360 ? 568 : 812)
-  const failed = toWide(pillFor(375, 'failed'))
-  const saved = must(
-    toWide(T.moneyPill(375, 'saved', { amount: T.MF.SAVED_OTHER, more: 1 })),
-    'bottom:24px',
-    'bottom:84px',
-  )
-  return must(closedState('failed', w), failed, failed + saved)
+  const html = closedState('failed', w, SAVED_320)
+  const failed = T.cutBlock(html, '<div role="button" aria-label="Не збережено')
+  // The saved pill takes the failed pill's own slot geometry (on Фінанси: full width above the dock) and sits
+  // one pill + 8 px above it.
+  const pos = /left:(\d+)px;right:(\d+)px;bottom:(\d+)px/.exec(failed)
+  const wpos = /right:(\d+)px;bottom:(\d+)px/.exec(failed)
+  if (!pos && !wpos) throw new Error('savedOverUnresolved: failed pill slot not found')
+  const raw =
+    w < 640
+      ? T.moneyPill(w, 'saved', { amount: '320,00' })
+      : toWide(T.moneyPill(375, 'saved', { amount: '320,00' }))
+  const saved = pos
+    ? raw.replace(
+        /left:\d+px;right:\d+px;bottom:\d+px/,
+        `left:${pos[1]}px;right:${pos[2]}px;bottom:${+pos[3] + 56 + 8}px`,
+      )
+    : raw.replace(/right:\d+px;bottom:\d+px/, `right:${wpos[1]}px;bottom:${+wpos[2] + 52 + 8}px`)
+  if (saved === raw) throw new Error('savedOverUnresolved: saved pill slot not set')
+  return must(html, failed, failed + saved)
+}
+/**
+ * R5-03: only unresolved writes remain (a failed create; an unknown edit hidden by the one-slot rank). The
+ * active pill carries «Ще {n}» for the hidden result, so every unacknowledged write keeps an entry.
+ */
+function queueUnresolved(w) {
+  const html = closedState('failed', w)
+  const failed = T.cutBlock(html, '<div role="button" aria-label="Не збережено')
+  // «Ще {n}» is a sibling 44 px control, never inside the pill button: the pill box becomes the foundation's
+  // two-control box (pillBox `close` anatomy): the pill button, then «Ще {n}».
+  const m =
+    /^<div role="button" (aria-label="[^"]*") class="row" style="([^"]*?);gap:10px;padding:0 12px 0 10px;(border:[^"]*)">([\s\S]*)<\/div>$/.exec(
+      failed,
+    )
+  if (!m) throw new Error('queueUnresolved: failed pill anatomy changed')
+  const withQ = `<div class="row" style="${m[2]};${m[3]};padding:0 4px 0 0"><div role="button" ${m[1]} class="row grow" style="gap:10px;height:100%;padding:0 4px 0 10px;min-width:0">${m[4]}</div>${queueBtn()}</div>`
+  return must(html, failed, withQ)
 }
 function listFrames() {
   const W3 = [375, 768, 1440]
@@ -748,6 +806,7 @@ export function frames() {
   // result is counted by the persistent «Ще 1» (opens «Результати збереження»). No toast; nothing is lost.
   f.push(
     ...[320, 375, 768, 1440].map((w) => frame('saved-over-unresolved', w, savedOverUnresolved(w))),
+    ...[320, 375, 768, 1440].map((w) => frame('queue-unresolved', w, queueUnresolved(w))),
   )
   // The list scrolled to its end with an unknown draft open: the last row clears the pill and «+».
   f.push(
