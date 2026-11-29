@@ -479,7 +479,7 @@ const PEOPLE = {
  * Edit body. role: SENIOR | JUNIOR | DROP; self = the admin's own row (role locked, salary + wallet).
  * state: '' | 'loading' | 'loadFailed' | 'pending' | 'failed' | 'unknown'.
  */
-export function editBody({ self = false, loading, role = 'SENIOR', state = '' } = {}) {
+export function editBody({ self = false, loading, role = 'SENIOR', state = '', email } = {}) {
   if (loading === true) state = 'loading'
   const p = self ? PEOPLE.SELF : PEOPLE[role]
   const roAttr = state === 'pending' ? ' readonly style="color:var(--muted-fg)"' : ''
@@ -493,7 +493,7 @@ export function editBody({ self = false, loading, role = 'SENIOR', state = '' } 
     state === 'unknown' ? editUnknownAlert : '',
     secTitle('Основне', true),
     F({ id: 'en', label: 'Ім’я та прізвище', value: p.name, attrs: KB.name }),
-    F({ id: 'ee', label: 'Email', value: p.email, attrs: KB.email }),
+    F({ id: 'ee', label: 'Email', value: email ?? p.email, attrs: KB.email }),
     self
       ? pickerField('er', 'Роль', roleLabel, {
           locked: true,

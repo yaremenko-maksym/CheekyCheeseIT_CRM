@@ -221,6 +221,7 @@ export function userRow(
     pressed = false,
     compact = false,
     trigger = false,
+    busy = false,
   } = {},
 ) {
   // R3-15: in the 360 px list pane of the two-pane layout the archive date is DD.MM.YY, so it is never cut
@@ -240,7 +241,10 @@ export function userRow(
     : pressed
       ? 'var(--accent)'
       : 'var(--card)'
-  const slot = !trigger
+  // R6-35 / R4-11: an optimistic restore shows a spinner in the trailing slot until the server answers
+  const slot = busy
+    ? '<span role="status" aria-label="Відновлюємо…" style="width:44px;height:44px;margin-right:4px;display:grid;place-items:center;flex:none"><span style="width:18px;height:18px;border-radius:9px;border:2px solid var(--input-border);border-top-color:var(--primary)"></span></span>'
+    : !trigger
     ? ''
     : hasActions(x)
       ? moreBtn(x)
@@ -259,19 +263,22 @@ export const sortHead = (count, sort = 'Ім’я', dir = '↑') =>
 
 const STATUS = ['Активні', 'Архів', 'Усі']
 /** Status (single choice, URL) + role chip; the row scrolls with a 16 px edge fade when it does not fit. */
-export function filterRow(seg = 0, role = '') {
+export function filterRow(seg = 0, role = '', w = 375) {
+  // R6-09: under 360 the Role chip leads the row and the status pills tighten, so «Роль» is never cropped at 320
+  const narrow = w < 360
   const c = STATUS.map(
     (t, i) =>
-      `<span class="row" role="radio" aria-checked="${i === seg}" style="flex:none;height:44px;padding:0 16px;border-radius:22px;font-size:15px;font-weight:500;white-space:nowrap;${i === seg ? 'background:var(--fg);color:var(--bg)' : 'background:var(--surface);color:var(--fg);border:1px solid var(--border)'}">${t}</span>`,
+      `<span class="row" role="radio" aria-checked="${i === seg}" style="flex:none;height:44px;padding:0 ${narrow ? 12 : 16}px;border-radius:22px;font-size:15px;font-weight:500;white-space:nowrap;${i === seg ? 'background:var(--fg);color:var(--bg)' : 'background:var(--surface);color:var(--fg);border:1px solid var(--border)'}">${t}</span>`,
   ).join('')
   const r = role
     ? `<span class="row" style="flex:none;gap:0;height:44px;padding:0 0 0 16px;border-radius:22px;font-size:15px;font-weight:500;white-space:nowrap;background:var(--yellow-subtle);color:var(--primary);border:1px solid oklch(0.32 0.06 85)"><span role="button" aria-haspopup="dialog" aria-label="Роль: ${role}" style="display:flex;align-items:center;height:44px">${role}</span><span role="button" aria-label="Скинути роль" style="width:44px;height:44px;display:grid;place-items:center">${icon('x', { size: 16 })}</span></span>`
     : `<span class="row" role="button" aria-haspopup="dialog" style="flex:none;gap:4px;height:44px;padding:0 12px 0 16px;border-radius:22px;font-size:15px;font-weight:500;white-space:nowrap;background:var(--surface);color:var(--fg);border:1px dashed var(--input-border)">Роль${icon('chevron-down', { size: 15 })}</span>`
   const grp = `<span role="radiogroup" aria-label="Статус" class="row" style="gap:8px;flex:none">${c}</span>`
-  return `<div class="row" style="gap:8px;padding:0 16px 6px;overflow-x:auto;scrollbar-width:none;-webkit-mask-image:linear-gradient(90deg,#000 calc(100% - 16px),transparent);mask-image:linear-gradient(90deg,#000 calc(100% - 16px),transparent)">${role ? r + grp : grp + r}<span style="flex:none;width:8px"></span></div>`
+  return `<div class="row" style="gap:8px;padding:0 16px 6px;overflow-x:auto;scrollbar-width:none;-webkit-mask-image:linear-gradient(90deg,#000 calc(100% - 16px),transparent);mask-image:linear-gradient(90deg,#000 calc(100% - 16px),transparent)">${role || narrow ? r + grp : grp + r}<span style="flex:none;width:8px"></span></div>`
 }
 
 function listBody({
+  w = 375,
   seg = 0,
   rows = USERS,
   count = '38 користувачів',
@@ -283,7 +290,7 @@ function listBody({
   match = {},
 } = {}) {
   const s = q ? searchWith(q) : searchField(SEARCH_PH)
-  return `${s}${filterRow(seg, role)}${extra || `${sortHead(count, sort, dir)}<div class="group">${rows.map((x) => userRow(x, { added: sort === 'Додано', match: match[x.name] ?? '' })).join('')}</div>`}`
+  return `${s}${filterRow(seg, role, w)}${extra || `${sortHead(count, sort, dir)}<div class="group">${rows.map((x) => userRow(x, { added: sort === 'Додано', match: match[x.name] ?? '' })).join('')}</div>`}`
 }
 
 /** FAB clearance: the foundation tab-root spacer is tab bar + safe area + 80 (FAB 56 + 16 + 8). */
@@ -295,7 +302,7 @@ const usersScreen = (w, h, o = {}) =>
     active: o.active ?? '/users',
     title: 'Користувачі',
     sub: o.sub ?? '38 активних',
-    body: o.body ?? listBody(o),
+    body: o.body ?? listBody({ w, ...o }),
     banner: o.banner ?? '',
     overlay: `${SHEET_CSS}${o.overlay ?? ''}`,
     showFab: o.showFab ?? true,
@@ -338,6 +345,16 @@ const archiveEmpty = () =>
     text: 'Тут з’являться архівовані користувачі. Будь-кого з них можна відновити.',
     action: `<span class="btn secondary" role="button">Показати активних</span>`,
   })
+/** R6-08: offline with nothing cached — the list never loaded, so there is no stale data to show. */
+const offlineCold = () =>
+  stateBlock({
+    ic: 'wifi-off',
+    tone: 'var(--warning)',
+    role: 'status',
+    title: 'Немає з’єднання',
+    text: 'Список ще не завантажувався. Щойно з’єднання повернеться, він завантажиться сам.',
+    action: `<span class="btn secondary" role="button">${icon('rotate-cw', { size: 18 })}Спробувати ще раз</span>`,
+  })
 const loadError = () =>
   stateBlock({
     ic: 'cloud-alert',
@@ -379,10 +396,14 @@ export const failedBanner = (name = 'Олег Ткач', note = '') =>
 export const contractFailedBanner = (name = 'Дарина Ярошенко') =>
   writeBanner(`Не вдалося зберегти контракт: ${name}`, 'Відкрити', { failed: true })
 /** P3: archive, restore or undo that failed after the dialog closed or the row moved — no form, so the action re-sends. */
-export const archiveFailedBanner = (name = 'Олег Ткач', restore = false) =>
-  writeBanner(`Не вдалося ${restore ? 'відновити' : 'архівувати'}: ${name}`, 'Повторити', {
-    failed: true,
-  })
+// R6-04: an archive with an impact is never resent blind — «Відкрити» reopens the typed confirm with a refetched impact;
+// only restore and the plain-confirm archive resend directly («Повторити»).
+export const archiveFailedBanner = (name = 'Олег Ткач', restore = false, { impact = !restore } = {}) =>
+  writeBanner(
+    `Не вдалося ${restore ? 'відновити' : 'архівувати'}: ${name}`,
+    impact ? 'Відкрити' : 'Повторити',
+    { failed: true },
+  )
 /** N6: archive / restore with no answer — nothing is claimed until «Перевірити» refetches. */
 export const archiveUnknownBanner = (name = 'Олег Ткач', restore = false, note = '') =>
   writeBanner(
@@ -419,6 +440,11 @@ export const withNavDot = (html) => {
     out = `${out.slice(0, ic)}<span style="color:var(--primary);position:relative">${navDot('position:absolute;top:-2px;right:-6px;box-shadow:0 0 0 2px var(--card)')}${out.slice(ic + '<span style="color:var(--primary)">'.length)}`
   return out
 }
+/** R6-02: a write closed while in flight stays visible as a named pending item, then as its result until acknowledged. */
+export const pendingItem = (title) =>
+  `<div role="status" class="row" style="gap:10px;margin:0 12px 6px;padding:10px 12px;min-height:44px;border-radius:12px;background:var(--surface);border:1px solid var(--border)"><span aria-hidden="true" style="width:16px;height:16px;border-radius:8px;border:2px solid var(--input-border);border-top-color:var(--primary);flex:none"></span><span class="grow" style="font-size:15px;font-weight:500;min-width:0;overflow-wrap:anywhere">${title}</span></div>`
+export const savedItem = (title, action = 'Відкрити профіль') =>
+  `<div role="status" class="row" style="gap:10px;margin:0 12px 6px;padding:10px 12px;border-radius:12px;background:oklch(0.2 0.04 150);border:1px solid oklch(0.38 0.08 150);align-items:flex-start"><span style="color:var(--positive);margin-top:1px">${icon('circle-check', { size: 18 })}</span><div class="grow" style="min-width:0"><div style="font-size:15px;font-weight:600;overflow-wrap:anywhere">${title}</div><div class="row" style="gap:8px;margin-top:8px"><span class="btn secondary" role="button" style="height:44px;font-size:15px;flex:1">${action}</span><span class="btn ghost" role="button" style="height:44px;font-size:15px;flex:1">Гаразд</span></div></div></div>`
 /** P4: the check itself failed — the unknown banner stays and says so. */
 export const CHECK_FAILED_NOTE = 'Перевірка не вдалася. Спробуйте ще раз.'
 /** P5: a banner restored from sessionStorage cannot reopen unsaved values. */
@@ -527,7 +553,8 @@ function editSheet(w, h, o = {}) {
   const bar = `<span class="btn primary${pending ? ' pend' : ''}" role="button"${blocked || pending ? ' aria-disabled="true"' : ''} style="width:100%${blocked ? ';opacity:0.5' : ''}">${pending ? F.spin : ''}${primary}</span>${pending ? '<span role="status" style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)">Зберігаємо…</span>' : ''}`
   return formSheet(w, h, {
     title: 'Редагувати',
-    leadText: 'Скасувати',
+    // R6-06: once the save is sent closing does not cancel it, so the lead says «Закрити»
+    leadText: ['pending', 'unknown', 'failed'].includes(state) ? 'Закрити' : 'Скасувати',
     body: F.editBody({ ...o, state }),
     bar,
     over: o.over ?? '',
@@ -568,7 +595,7 @@ function archiveSheet(
           ? Math.round(h * 0.28)
           : safeTop(w) + 10,
     title: 'Архівувати',
-    lead: lead(unknown ? 'Закрити' : 'Скасувати'),
+    lead: lead(unknown || pending || failed ? 'Закрити' : 'Скасувати'),
     body: `<div style="padding:4px 16px ${60 + (kbdH || safeBottom(w)) + 24}px">${F.archiveBody({ typed, impact: imp, pending, failed, unknown })}</div>`,
     footer: submitBar({ w, kbdH, inner: bar }),
   })
@@ -726,8 +753,7 @@ function mobileFrames() {
       w,
       h,
       usersScreen(w, h, {
-        body: `${OFFLINE_SLIM}${listBody({ rows: USERS.slice(0, 3), count: '3 користувачі' })}`,
-        sub: '3 активні',
+        banner: OFFLINE_SLIM,
       }),
     ),
     M(
@@ -735,8 +761,7 @@ function mobileFrames() {
       w,
       h,
       usersScreen(w, h, {
-        body: `${unknownBanner()}${listBody({ rows: USERS.slice(0, 3), count: '3 користувачі' })}`,
-        sub: '3 активні',
+        body: `${unknownBanner()}${listBody({ rows: USERS.slice(0, 3) })}`,
       }),
     ),
     C('long-320', 320, 940, usersScreen(320, 940, { rows: [LONG, ...USERS.slice(0, 5)] })),
@@ -755,12 +780,14 @@ function mobileFrames() {
     // create — three steps, then the result screen and the contract (N4)
     create('create-1-375', { step: 1, body: F.stepIdentity(), bar: F.actions() }),
     create('create-1-locked-375', {
+      leadText: 'Закрити',
       step: 1,
       body: F.stepIdentity({ locked: true, focus: '' }),
       bar: F.actions(),
     }),
     create('create-2-375', { step: 2, body: F.stepRole('SENIOR'), bar: F.actions(back) }),
     create('create-2-locked-375', {
+      leadText: 'Закрити',
       step: 2,
       body: F.stepRole('SENIOR', { locked: true }),
       bar: F.actions(back),
@@ -815,11 +842,13 @@ function mobileFrames() {
     ),
     // N3: while the POST is in flight the fields are read-only, the primary and «Назад» are aria-disabled, «Скасувати» stays
     create('create-pending-375', {
+      leadText: 'Закрити',
       step: 3,
       body: F.ro(F.stepPay('SENIOR', { filled: true })),
       bar: F.actions({ ...back, primary: 'Створюємо…', pending: true }),
     }),
     create('create-error-375', {
+      leadText: 'Закрити',
       step: 3,
       body: F.stepPay('SENIOR', { alert: F.conflictAlert, filled: true }),
       bar: F.conflictBar(),
@@ -830,6 +859,7 @@ function mobileFrames() {
       320,
       CREATE_ERR_320_H,
       formSheet(320, CREATE_ERR_320_H, {
+        leadText: 'Закрити',
         step: 3,
         body: F.stepPay('SENIOR', { alert: F.conflictAlert, filled: true }),
         bar: F.conflictBar(),
@@ -837,22 +867,40 @@ function mobileFrames() {
     ),
     // open point 12 (decided 2026-11-29): the resend after an unknown outcome was answered 409 → neutral notice
     create('create-retry-exists-375', {
+      leadText: 'Закрити',
       step: 3,
       body: F.stepPay('SENIOR', { alert: F.existsNotice, filled: true }),
       bar: F.existsBar(),
     }),
+    // R6-28: the lookup behind the notice failed — notice text stays, «Перевірити ще раз»
+    create('create-retry-exists-failed-375', {
+      leadText: 'Закрити',
+      step: 3,
+      body: F.stepPay('SENIOR', { alert: F.existsLookupFailed, filled: true }),
+      bar: F.existsLookupBar(),
+    }),
+    // R6-01: a first-submit 409 EMAIL_TAKEN_BY_ANOTHER_USER / EMAIL_ALREADY_IN_USE — nothing created, every value kept
+    create('create-email-conflict-375', {
+      leadText: 'Закрити',
+      step: 3,
+      body: F.stepPay('SENIOR', { alert: F.emailConflictAlert, filled: true }),
+      bar: F.emailConflictBar(),
+    }),
     create('create-failed-375', {
+      leadText: 'Закрити',
       step: 3,
       body: F.stepPay('SENIOR', { alert: F.failAlert, filled: true }),
       bar: F.actions({ ...back, primary: CREATE }),
     }),
     // P8: while the outcome is unknown the fields are read-only (what is shown is what was sent)
     create('create-unknown-375', {
+      leadText: 'Закрити',
       step: 3,
       body: F.ro(F.stepPay('SENIOR', { alert: F.unknownAlert, filled: true })),
       bar: F.actions({ ...back, primary: 'Спробувати ще раз' }),
     }),
     create('close-unknown-375', {
+      leadText: 'Закрити',
       step: 3,
       body: F.ro(F.stepPay('SENIOR', { alert: F.unknownAlert, filled: true })),
       bar: F.actions({ ...back, primary: 'Спробувати ще раз' }),
@@ -905,15 +953,15 @@ function mobileFrames() {
     M('edit-save-pending-375', w, h, editSheet(w, h, { state: 'pending' })),
     M('edit-save-failed-375', w, h, editSheet(w, h, { state: 'failed' })),
     M('edit-save-unknown-375', w, h, editSheet(w, h, { state: 'unknown' })),
-    M('email-change-375', w, h, editSheet(w, h, { over: emailConfirm(w) })),
+    // R6-27: the field behind the confirm shows the newly typed address
+    M('email-change-375', w, h, editSheet(w, h, { email: 'oleh.tkach@example.org', over: emailConfirm(w) })),
     // N3: the sheet was closed while the save was in flight and it failed — the banner reopens the form
     M(
       'list-write-failed-banner-375',
       w,
       h,
       usersScreen(w, h, {
-        body: `${failedBanner()}${listBody({ rows: USERS.slice(0, 3), count: '3 користувачі' })}`,
-        sub: '3 активні',
+        body: `${failedBanner()}${listBody({ rows: USERS.slice(0, 3) })}`,
       }),
     ),
     // N6: archive / restore that got no answer — the sheet closed, the banner keeps the doubt visible until «Перевірити»
@@ -922,8 +970,7 @@ function mobileFrames() {
       w,
       h,
       usersScreen(w, h, {
-        body: `${archiveUnknownBanner()}${listBody({ rows: USERS.slice(0, 3), count: '3 користувачі' })}`,
-        sub: '3 активні',
+        body: `${archiveUnknownBanner()}${listBody({ rows: USERS.slice(0, 3) })}`,
       }),
     ),
     // P3 / P4 / P5: every closed-container outcome is a banner; stack, check failure and reload are drawn
@@ -939,11 +986,65 @@ function mobileFrames() {
       ['list-banner-reload-375', failedBanner('Олег Ткач', RELOAD_NOTE)],
     ].map(([name, banner]) => {
       const screen = usersScreen(w, h, {
-        body: `${banner}${listBody({ rows: USERS.slice(0, 3), count: '3 користувачі' })}`,
-        sub: '3 активні',
+        body: `${banner}${listBody({ rows: USERS.slice(0, 3) })}`,
       })
       return M(name, w, h, name === 'list-banners-stack-375' ? withNavDot(screen) : screen)
     }),
+    // R6-02: writes closed while in flight — a named pending item, then a result that stays until «Гаразд»
+    M(
+      'list-closed-writes-375',
+      w,
+      h,
+      usersScreen(w, h, {
+        body: `${pendingItem('Зберігаємо зміни: Олег Ткач…')}${savedItem(`Користувача ${F.NEW.email} створено`)}${listBody({ rows: USERS.slice(0, 3) })}`,
+      }),
+    ),
+    // R6-35: optimistic restore — the row is back in «Активні» with its spinner until the answer
+    M(
+      'restore-pending-375',
+      w,
+      h,
+      usersScreen(w, h, {
+        extra: `${sortHead('39 користувачів')}<div class="group">${[ARCHIVED[1], ...USERS.slice(0, 6)].map((x, i) => userRow(i ? x : { ...x, archived: undefined }, { busy: i === 0 })).join('')}</div>`,
+        sub: '39 активних',
+      }),
+    ),
+    // R6-08: offline before the list ever loaded
+    M(
+      'offline-cold-375',
+      w,
+      h,
+      usersScreen(w, h, { sub: '', body: `${searchField(SEARCH_PH)}${filterRow(0)}${offlineCold()}` }),
+    ),
+    // R6-09: the 320 overlays
+    M(
+      'row-actions-320',
+      320,
+      h,
+      usersScreen(320, h, {
+        extra: `${sortHead('38 користувачів')}<div class="group">${USERS.map((x) => userRow(x, { pressed: x === OLEH })).join('')}</div>`,
+        overlay: rowActionsSheet(320, OLEH),
+      }),
+    ),
+    M(
+      'archive-undo-toast-320',
+      320,
+      h,
+      usersScreen(320, h, {
+        rows: USERS.filter((x) => x.name !== F.PLAIN_NAME),
+        count: '37 користувачів',
+        sub: '37 активних',
+        overlay: undoToast(320),
+      }),
+    ),
+    M(
+      'list-banners-stack-320',
+      320,
+      h,
+      usersScreen(320, h, {
+        body: `${archiveFailedBanner('Тарас Савчук', true)}${unknownBanner()}${foldBanner(2, 'Невідомо, чи користувача Олег Ткач архівовано')}${listBody({ w: 320, rows: USERS.slice(0, 3) })}`,
+      }),
+    ),
     // R4-02: off-route — the person is on Фінанси and the unresolved banner shows as a dot on the «Користувачі» tab
     M(
       'offroute-dot-375',
