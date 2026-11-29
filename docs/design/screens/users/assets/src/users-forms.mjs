@@ -61,7 +61,7 @@ export const okNote = (text) =>
 
 /** M2 reason line, shown once on the step that holds locked fields. */
 export const lockNote = note(
-  'Запит на створення вже надіслано, тому email, роль і команду тут не змінити. Потрібен інший email — закрийте форму й створіть нового користувача.',
+  'Запит на створення вже надіслано, тому email, роль і команду тут не змінити.',
   'lock',
   'lock-r',
 )
@@ -250,7 +250,7 @@ export function shareField(role, value, { pending = null, ro = false, edit = fal
   const bar = `<style>.sbar{container-type:inline-size}@container (max-width:299px){.sd{display:none}}</style><div class="sbar" aria-hidden="true" style="display:flex;height:28px;border-radius:8px;overflow:hidden">${cell(co, `${co}% компанії`, 'var(--yellow-subtle)', 'var(--primary)')}${cell(value, `<span>${value}%<span class="sd"> ${side}</span></span>`, 'oklch(0.24 0.05 150)', 'var(--positive)')}</div>`
   const min = drop ? 0 : 1
   const pos = ((value - min) / (100 - min)) * 100
-  const slider = `<div role="slider" aria-label="Частка ${side} у відсотках" aria-valuemin="${min}" aria-valuemax="100" aria-valuenow="${value}" style="flex:1;min-width:0;height:44px;position:relative"><i style="position:absolute;left:0;right:0;top:20px;height:4px;border-radius:2px;background:var(--input-border)" data-track="inactive"></i><i style="position:absolute;left:0;width:${pos}%;top:20px;height:4px;border-radius:2px;background:${ro ? 'var(--muted-fg)' : 'var(--primary)'}" data-track="active"></i><i style="position:absolute;left:calc(${pos}% - ${(pos * 0.22).toFixed(1)}px);top:11px;width:22px;height:22px;border-radius:11px;background:${ro ? 'var(--muted-fg)' : 'var(--primary)'};box-shadow:0 0 0 3px var(--bg)"></i></div>`
+  const slider = `<div role="slider" aria-label="Частка ${side} у відсотках" aria-valuemin="${min}" aria-valuemax="100" aria-valuenow="${value}" style="flex:1;min-width:0;height:44px;position:relative"><i style="position:absolute;left:0;right:0;top:20px;height:4px;border-radius:2px;background:var(--input-border)" data-track="inactive"></i><i style="position:absolute;left:0;width:${pos}%;top:20px;height:4px;border-radius:2px;background:${ro ? 'var(--muted-fg)' : 'var(--primary)'}" data-track="active"></i><i data-thumb style="position:absolute;left:calc(${pos}% - ${(pos * 0.22).toFixed(1)}px);top:11px;width:22px;height:22px;border-radius:11px;background:${ro ? 'var(--muted-fg)' : 'var(--primary)'};box-shadow:0 0 0 3px var(--bg)"></i></div>`
   const num = `<div class="input num" style="width:84px;flex:none;height:44px;padding:0 12px;justify-content:space-between${ro ? ';color:var(--muted-fg);background:var(--bg)' : ''}"><span>${value}</span><span class="muted">%</span></div>`
   const hint = drop
     ? `<div class="hint">Скільки дроп залишає собі з кожної виплати. За замовчуванням 5%</div>`
@@ -270,7 +270,7 @@ export function shareField(role, value, { pending = null, ro = false, edit = fal
 /** N8: values of the post-submit frames — every required field of the role is filled. */
 const FILLED = {
   address: 'Львів, вул. Зелена, 10',
-  wallet: '0x71C7…9a3F',
+  wallet: '0x71C7656EC7ab88b098defB751B7401B5f6d8976F',
   iban: 'UA21 3223 1300 0002 6007 2335 6600 1',
   tin: '3012345678',
 }
@@ -404,7 +404,7 @@ export function stepContract({ saving = false, failed = false, alert = '' } = {}
 // ---------- action bars ----------
 /** N3: while a request is in flight every field is read-only: what is shown is what was sent. */
 export const ro = (html) =>
-  `<style>.rodim .input{background:var(--bg)!important;color:var(--muted-fg)}.rodim .caret{display:none}</style><div class="rodim col" style="gap:16px" aria-busy="true">${html}</div>`
+  `<style>.rodim .input{background:var(--bg)!important;color:var(--muted-fg)}.rodim .caret{display:none}.rodim [data-track=active],.rodim [data-thumb]{background:var(--muted-fg)!important}</style><div class="rodim col" style="gap:16px" aria-busy="true">${html}</div>`
 export const spin = `<span aria-hidden="true" style="width:18px;height:18px;border-radius:9px;border:2px solid oklch(0 0 0 / 0.25);border-top-color:var(--primary-fg)"></span>`
 export function actions({
   back = false,
@@ -445,6 +445,12 @@ export const editReopenedAlert = errAlert(
   'Введене до закриття повернуто у форму. Перевірте й збережіть ще раз.',
   85,
 ).replace('role="alert"', 'role="status" tabindex="-1"')
+/** R7-02: the check found values different from both the original and the submitted ones — someone edited meanwhile. */
+export const editConflictAlert = errAlert(
+  'Профіль змінили, поки зберігалися ваші зміни',
+  'У полях — поточні значення з сервера, під кожним зміненим полем — ваше. Перевірте й збережіть вручну.',
+  85,
+).replace('role="alert"', 'role="alert" tabindex="-1"')
 /** R6-03: mark ready — a definite failure (the text is saved as a draft) is drawn apart from an unknown outcome. */
 export const readyFailAlert = errAlert(
   'Не вдалося позначити контракт готовим до підписання',
@@ -510,6 +516,7 @@ export function editBody({ self = false, loading, role = 'SENIOR', state = '', e
     state === 'failed' ? editFailAlert : '',
     state === 'unknown' ? editUnknownAlert : '',
     state === 'reopened' ? editReopenedAlert : '',
+    state === 'conflict' ? editConflictAlert : '',
     secTitle('Основне', true),
     F({ id: 'en', label: 'Ім’я та прізвище', value: p.name, attrs: KB.name }),
     F({ id: 'ee', label: 'Email', value: email ?? p.email, attrs: KB.email }),
@@ -521,7 +528,10 @@ export function editBody({ self = false, loading, role = 'SENIOR', state = '', e
         })
       : pickerField('er', 'Роль', roleLabel),
     secTitle('Контакти'),
-    F({ id: 'et', label: 'Telegram', value: p.tg }),
+    // R7-02: in the conflict state the field holds the server value and the hint names the person's own one
+    state === 'conflict'
+      ? F({ id: 'et', label: 'Telegram', value: '@oleh_tkach_dev', hint: `Ваше: ${p.tg}` })
+      : F({ id: 'et', label: 'Telegram', value: p.tg }),
     F({ id: 'ep', label: 'Телефон', value: '+380 67 000 07 07', attrs: KB.tel }),
   ]
   // R2-20: the failure block opens the body (it was under the fold). R2-21: Технології comes from the list row.
@@ -637,7 +647,7 @@ export const TX = [
 export const txBlock = (rows = TX) =>
   `<div style="padding:12px;border-radius:12px;background:oklch(0.2 0.04 22);border:1px solid oklch(0.38 0.09 22)"><div style="font-size:15px;font-weight:500;color:var(--destructive)">Незакриті транзакції, що чекають виплати (${rows.length}) — залишаться в системі і підлягатимуть виплаті</div><ul style="list-style:none;margin:8px 0 0;padding:0;display:grid;gap:6px;font-size:14px">${rows.map(([k, v]) => `<li class="row" style="gap:12px;justify-content:space-between;align-items:flex-start"><span class="muted" style="min-width:0">${k}</span><span class="num" style="flex:none;font-weight:500">${v}</span></li>`).join('')}</ul></div>`
 /** N2: with the field focused the impact collapses to this one line. */
-export const impactSummary = `<p style="margin:0"><b style="font-weight:600">Олег Ткач</b>, команда «Альфа» і 2 проєкти підуть в архів · ${TX.length} незакриті виплати залишаться.</p>`
+export const impactSummary = `<p style="margin:0"><b style="font-weight:600">Олег Ткач</b>, команда «Альфа» і 2 проєкти підуть в архів · ${TX.length} незакриті транзакції залишаться й підлягатимуть виплаті.</p>`
 /** P6: the impact count failed — one retry inside the block (refetch of ['users-archive-impact', id]); no typed field until it loads. */
 const impactRetry = `<div role="alert" tabindex="-1" class="col" style="gap:10px;align-items:flex-start"><p style="margin:0;color:var(--destructive)">Не вдалося порахувати наслідки архівації</p><span class="btn secondary" role="button" style="height:44px;font-size:15px">${icon('refresh-cw', { size: 18 })}Повторити</span></div>`
 /** N5 + P7: nothing attached → a plain confirm (no typed name) and an undo toast. Drawn with an HR user: a JUNIOR's team memberships are not in the impact answer, so a JUNIOR always types the name. */

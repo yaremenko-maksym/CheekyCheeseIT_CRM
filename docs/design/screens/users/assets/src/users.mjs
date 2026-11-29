@@ -154,6 +154,7 @@ export const USERS = [
     '3 місяці тому',
   ),
 ]
+USERS.sort((a, b) => new Intl.Collator('uk').compare(a.name, b.name)) // R7-23: the list's own «↑ Ім’я» order
 export const ARCHIVED = [
   u(
     'ПЗ',
@@ -263,12 +264,12 @@ export const sortHead = (count, sort = 'Ім’я', dir = '↑') =>
 
 const STATUS = ['Активні', 'Архів', 'Усі']
 /** Status (single choice, URL) + role chip; the row scrolls with a 16 px edge fade when it does not fit. */
-export function filterRow(seg = 0, role = '', w = 375) {
+export function filterRow(seg = 0, role = '', w = 375, busySeg = -1) {
   // R6-09: under 360 the Role chip leads the row and the status pills tighten, so «Роль» is never cropped at 320
   const narrow = w < 360
   const c = STATUS.map(
     (t, i) =>
-      `<span class="row" role="radio" aria-checked="${i === seg}" style="flex:none;height:44px;padding:0 ${narrow ? 12 : 16}px;border-radius:22px;font-size:15px;font-weight:500;white-space:nowrap;${i === seg ? 'background:var(--fg);color:var(--bg)' : 'background:var(--surface);color:var(--fg);border:1px solid var(--border)'}">${t}</span>`,
+      `<span class="row" role="radio" aria-checked="${i === seg}"${i === busySeg ? ' aria-busy="true"' : ''} style="flex:none;gap:8px;height:44px;padding:0 ${narrow ? 12 : 16}px;border-radius:22px;font-size:15px;font-weight:500;white-space:nowrap;${i === seg ? 'background:var(--fg);color:var(--bg)' : 'background:var(--surface);color:var(--fg);border:1px solid var(--border)'}">${t}${i === busySeg ? '<span aria-hidden="true" style="width:14px;height:14px;border-radius:7px;border:2px solid var(--input-border);border-top-color:var(--primary)"></span>' : ''}</span>`,
   ).join('')
   const r = role
     ? `<span class="row" style="flex:none;gap:0;height:44px;padding:0 0 0 16px;border-radius:22px;font-size:15px;font-weight:500;white-space:nowrap;background:var(--yellow-subtle);color:var(--primary);border:1px solid oklch(0.32 0.06 85)"><span role="button" aria-haspopup="dialog" aria-label="Роль: ${role}" style="display:flex;align-items:center;height:44px">${role}</span><span role="button" aria-label="Скинути роль" style="width:44px;height:44px;display:grid;place-items:center">${icon('x', { size: 16 })}</span></span>`
@@ -279,6 +280,7 @@ export function filterRow(seg = 0, role = '', w = 375) {
 
 function listBody({
   w = 375,
+  busySeg = -1,
   seg = 0,
   rows = USERS,
   count = '38 користувачів',
@@ -290,7 +292,7 @@ function listBody({
   match = {},
 } = {}) {
   const s = q ? searchWith(q) : searchField(SEARCH_PH)
-  return `${s}${filterRow(seg, role, w)}${extra || `${sortHead(count, sort, dir)}<div class="group">${rows.map((x) => userRow(x, { added: sort === 'Додано', match: match[x.name] ?? '' })).join('')}</div>`}`
+  return `${s}${filterRow(seg, role, w, busySeg)}${extra || `${sortHead(count, sort, dir)}<div class="group">${rows.map((x) => userRow(x, { added: sort === 'Додано', match: match[x.name] ?? '' })).join('')}</div>`}`
 }
 
 /** FAB clearance: the foundation tab-root spacer is tab bar + safe area + 80 (FAB 56 + 16 + 8). */
@@ -365,7 +367,7 @@ function searchWith(q) {
 export const writeBanner = (title, action = 'Перевірити', { failed = false, note = '' } = {}) => {
   const tone = failed ? 22 : 85
   // Classes wb-* let the ≥ 640 wrapper (wideBanners) put the actions right of the text on one line (primitives-v2 §12, R5-32).
-  return `<div role="status" class="wb" style="margin:0 12px 6px;padding:10px 12px;border-radius:12px;background:oklch(0.2 0.04 ${tone});border:1px solid oklch(0.38 0.09 ${tone})"><div class="row wb-row" style="gap:10px;align-items:flex-start"><span style="color:${failed ? 'var(--destructive)' : 'var(--warning)'};margin-top:1px">${icon(failed ? 'circle-alert' : 'circle-help', { size: 18 })}</span><div class="grow wb-main" style="min-width:0"><div class="wb-text" style="min-width:0"><div style="font-size:15px;font-weight:600;overflow-wrap:anywhere">${title}</div>${note ? `<div class="t-foot muted" style="margin-top:4px;font-size:14px;line-height:20px">${note}</div>` : ''}</div><div class="row wb-acts" style="gap:8px;margin-top:8px"><span class="btn secondary" role="button" style="height:44px;font-size:15px;flex:1">${action}</span><span class="btn ghost" role="button" style="height:44px;font-size:15px;flex:1">Приховати</span></div></div></div></div>`
+  return `<div role="status" class="wb" data-unresolved style="margin:0 12px 6px;padding:10px 12px;border-radius:12px;background:oklch(0.2 0.04 ${tone});border:1px solid oklch(0.38 0.09 ${tone})"><div class="row wb-row" style="gap:10px;align-items:flex-start"><span style="color:${failed ? 'var(--destructive)' : 'var(--warning)'};margin-top:1px">${icon(failed ? 'circle-alert' : 'circle-help', { size: 18 })}</span><div class="grow wb-main" style="min-width:0"><div class="wb-text" style="min-width:0"><div style="font-size:15px;font-weight:600;overflow-wrap:normal">${title.replace(/([\w.+-]+)@([\w.-]+)/g, (m, a, d) => `${a}<wbr>@${d.replace(/\./g, '.<wbr>')}`)}</div>${note ? `<div class="t-foot muted" style="margin-top:4px;font-size:14px;line-height:20px">${note}</div>` : ''}</div><div class="row wb-acts" style="gap:8px;margin-top:8px"><span class="btn secondary" role="button" style="height:44px;font-size:15px;flex:1">${action}</span><span class="btn ghost" role="button" style="height:44px;font-size:15px;flex:1">Приховати</span></div></div></div></div>`
 }
 /**
  * ≥ 640 banner anatomy (primitives-v2 §12 Banner stack, R5-32): text left, actions right on the same line, vertically
@@ -436,7 +438,7 @@ export const withNavDot = (html) => {
 }
 /** R6-02: a write closed while in flight stays visible as a named pending item, then as its result until acknowledged. */
 export const pendingItem = (title) =>
-  `<div role="status" class="row" style="gap:10px;margin:0 12px 6px;padding:10px 12px;min-height:44px;border-radius:12px;background:var(--surface);border:1px solid var(--border)"><span aria-hidden="true" style="width:16px;height:16px;border-radius:8px;border:2px solid var(--input-border);border-top-color:var(--primary);flex:none"></span><span class="grow" style="font-size:15px;font-weight:500;min-width:0;overflow-wrap:anywhere">${title}</span></div>`
+  `<div role="status" data-unresolved class="row" style="gap:10px;margin:0 12px 6px;padding:10px 12px;min-height:44px;border-radius:12px;background:var(--surface);border:1px solid var(--border)"><span aria-hidden="true" style="width:16px;height:16px;border-radius:8px;border:2px solid var(--input-border);border-top-color:var(--primary);flex:none"></span><span class="grow" style="font-size:15px;font-weight:500;min-width:0;overflow-wrap:anywhere">${title}</span></div>`
 export const savedItem = (title, action = 'Відкрити профіль') =>
   `<div role="status" class="row" style="gap:10px;margin:0 12px 6px;padding:10px 12px;border-radius:12px;background:oklch(0.2 0.04 150);border:1px solid oklch(0.38 0.08 150);align-items:flex-start"><span style="color:var(--positive);margin-top:1px">${icon('circle-check', { size: 18 })}</span><div class="grow" style="min-width:0"><div style="font-size:15px;font-weight:600;overflow-wrap:anywhere">${title}</div><div class="row" style="gap:8px;margin-top:8px"><span class="btn secondary" role="button" style="height:44px;font-size:15px;flex:1">${action}</span><span class="btn ghost" role="button" style="height:44px;font-size:15px;flex:1">Гаразд</span></div></div></div>`
 /** P4: the check itself failed — the unknown banner stays and says so. */
@@ -445,8 +447,10 @@ export const CHECK_FAILED_NOTE = 'Перевірка не вдалася. Спр
 export const RELOAD_NOTE =
   'Сторінку перезавантажено: зміни не збережено. «Відкрити» покаже дані з сервера.'
 /** N5: the undo toast (left of the FAB, above the tab bar). */
+// R7-08 / R7-09: the foundation undo toast — subject «Архівовано: {name}», 5 s with the progress line; left of the FAB,
+// and below 360 full width (12 px insets) above the FAB. The action stays «Відновити» (open point 24).
 export const undoToast = (w) =>
-  `<div class="toast" role="status" style="left:12px;right:80px;bottom:${TABBAR_H + safeBottom(w) + 16}px;padding-left:16px"><span class="grow">${F.PLAIN_NAME}: архівовано</span><span role="button" style="height:44px;padding:0 12px;display:flex;align-items:center;font-weight:600;color:var(--primary)">Відновити</span></div>`
+  `<div class="toast" role="status" style="left:12px;right:${w < 360 ? 12 : 80}px;bottom:${TABBAR_H + safeBottom(w) + 16 + (w < 360 ? 64 : 0)}px;padding-left:16px;overflow:hidden"><span class="grow">Архівовано: ${F.PLAIN_NAME}</span><span role="button" style="height:44px;min-width:44px;padding:0 12px;display:flex;align-items:center;font-weight:600;color:var(--primary)">Відновити</span><i aria-hidden="true" style="position:absolute;left:0;bottom:0;height:2px;width:62%;background:var(--primary)"></i></div>`
 
 const swipeCell = (bg, ic, t, extra = '') =>
   `<div class="col" style="width:88px;height:100%;background:${bg};justify-content:center;align-items:center;gap:3px;font-size:12px;font-weight:600;text-align:center;${extra}">${ic ? icon(ic, { size: 18 }) : ''}${t}</div>`
@@ -574,7 +578,7 @@ function archiveSheet(
   const typed = armed || pending || failed || unknown ? 'Олег Ткач' : 'Олег Тк'
   // N2: with the keyboard up the impact collapses to one line, so the label and the field stay above the bar.
   const imp = keyboard ? 'summary' : impact
-  const short = ['plain', 'loading', 'failed'].includes(imp) || unknown
+  const short = ['plain', 'loading', 'failed'].includes(imp) // R7-31: unknown uses the full-height sheet, as failed
   const bar = unknown
     ? `<span class="btn primary" role="button" style="width:100%">Перевірити</span>`
     : F.archiveBtn(armed || pending || failed, pending)
@@ -704,7 +708,7 @@ function mobileFrames() {
         sub: '1 з 38 активних',
         match: {
           'Олег Ткач':
-            'Технології: Djan<mark style="background:var(--yellow-subtle);color:var(--primary)">go</mark>, <mark style="background:var(--yellow-subtle);color:var(--primary)">Go</mark>',
+            'Технології: Djan<mark style="background:none;color:var(--fg);font-weight:600">go</mark>, <mark style="background:none;color:var(--fg);font-weight:600">Go</mark>',
         },
       }),
     ),
@@ -990,7 +994,7 @@ function mobileFrames() {
       [
         'list-banners-stack-375',
         // primitives-v2 §12: two banners show on every class, the rest fold into «Ще {n}: {title} · Показати»
-        `${archiveFailedBanner('Тарас Савчук', true)}${unknownBanner()}${foldBanner(2, 'Невідомо, чи користувача Олег Ткач архівовано')}`,
+        `${archiveFailedBanner('Наталія Руденко', true)}${unknownBanner()}${foldBanner(2, 'Невідомо, чи користувача Олег Ткач архівовано')}`,
       ],
       ['list-banner-check-failed-375', archiveUnknownBanner('Олег Ткач', false, CHECK_FAILED_NOTE)],
       ['list-banner-reload-375', failedBanner('Олег Ткач', RELOAD_NOTE)],
@@ -1037,16 +1041,52 @@ function mobileFrames() {
         body: `${pendingItem('Зберігаємо зміни: Олег Ткач…')}${savedItem(`Користувача ${F.NEW.email} створено`)}${listBody({ rows: USERS.slice(0, 3) })}`,
       }),
     ),
-    // R6-35: optimistic restore — the row is back in «Активні» with its spinner until the answer
+    // R6-35 / R7-07: optimistic restore — the row lands in its «↑ Ім’я» place in «Активні», with its spinner until the answer
     M(
       'restore-pending-375',
       w,
       h,
       usersScreen(w, h, {
-        extra: `${sortHead('39 користувачів')}<div class="group">${[ARCHIVED[1], ...USERS.slice(0, 6)].map((x, i) => userRow(i ? x : { ...x, archived: undefined }, { busy: i === 0 })).join('')}</div>`,
+        extra: `${sortHead('39 користувачів')}<div class="group">${[...USERS, { ...ARCHIVED[1], archived: undefined, busy: true }]
+          .sort((a, b) => new Intl.Collator('uk').compare(a.name, b.name))
+          .slice(0, 8)
+          .map((x) => userRow(x, { busy: Boolean(x.busy) }))
+          .join('')}</div>`,
         sub: '39 активних',
       }),
     ),
+    // R7-07: the «Архів» view right after «Відновити»: the row has left, the «Активні» pill carries the pending cue
+    M(
+      'restore-pending-archive-375',
+      w,
+      h,
+      usersScreen(w, h, {
+        seg: 1,
+        busySeg: 0,
+        rows: ARCHIVED.filter((_, i) => i !== 1),
+        count: '2 в архіві',
+        sub: '2 в архіві',
+      }),
+    ),
+    // R7-28: «Приховати» on a banner that holds form values asks first (the foundation action confirm)
+    M(
+      'list-dismiss-confirm-375',
+      w,
+      h,
+      usersScreen(w, h, {
+        body: `${failedBanner()}${listBody({ rows: USERS.slice(0, 3) })}`,
+        overlay: actionConfirm(w, {
+          id: 'dc',
+          title: 'Приховати й забути введене?',
+          desc: 'Значення з форми не збережено, після «Приховати» їх не повернути.',
+          action: 'Приховати',
+          cancel: 'Залишити',
+          focusCancel: true,
+        }),
+      }),
+    ),
+    // R7-02: the check found values different from both the original and the submitted ones — compare, then save by hand
+    M('edit-check-conflict-375', w, h, editSheet(w, h, { state: 'conflict' })),
     // R6-08: offline before the list ever loaded
     M(
       'offline-cold-375',
@@ -1083,7 +1123,7 @@ function mobileFrames() {
       320,
       h,
       usersScreen(320, h, {
-        body: `${archiveFailedBanner('Тарас Савчук', true)}${unknownBanner()}${foldBanner(2, 'Невідомо, чи користувача Олег Ткач архівовано')}${listBody({ w: 320, rows: USERS.slice(0, 3) })}`,
+        body: `${archiveFailedBanner('Наталія Руденко', true)}${unknownBanner()}${foldBanner(2, 'Невідомо, чи користувача Олег Ткач архівовано')}${listBody({ w: 320, rows: USERS.slice(0, 3) })}`,
       }),
     ),
     // R4-02: off-route — the person is on Фінанси and the unresolved banner shows as a dot on the «Користувачі» tab
@@ -1162,7 +1202,8 @@ const DISABLED_CSS = `<style>[aria-disabled="true"].btn:not(.pend),[aria-disable
 export function frames() {
   return [...mobileFrames(), ...wideFrames()].map((f) => {
     // fable r5-4: every frame that shows an unresolved write banner also shows the nav dot (R4-02)
-    const html = /^list-.*banner/.test(f.name) ? withNavDot(f.html) : f.html
+    // R7-05: any frame that draws an unresolved entry (write banner or pending item) also draws the nav dot
+    const html = f.html.includes('data-unresolved') ? withNavDot(f.html) : f.html
     return {
       ...f,
       html: html.includes('</head>')
