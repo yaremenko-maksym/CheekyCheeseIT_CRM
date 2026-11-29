@@ -220,10 +220,23 @@ export function txnRow(x, { compact = false, menu = false } = {}) {
   const hl = x.match
     ? ';background:oklch(0.84 0.183 85.3 / 0.1);box-shadow:inset 3px 0 0 var(--primary)'
     : ''
-  return `<div class="lrow two" style="--inset:64px${hl}"><div class="lead" style="align-self:flex-start;margin-top:2px">${icon(x.ic, { size: 18 })}</div>
+  return `<div class="lrow two" data-row style="--inset:64px${hl}"><div class="lead" data-track="lead" style="align-self:flex-start;margin-top:2px">${icon(x.ic, { size: 18 })}</div>
   <div class="grow col" style="gap:2px;min-width:0">
-  <div class="row" style="gap:12px;align-items:baseline"><div class="t-body clamp2 grow" style="font-weight:500">${x.t}</div><span class="amount ${x.neg ? '' : 'pos'}" style="flex:none;white-space:nowrap">${x.a}</span></div>
-  <div class="t-foot row" style="gap:8px;align-items:center;min-height:20px"><span class="muted" style="flex:none;width:${TYPE_SLOT}px;font-weight:600;white-space:nowrap">${type}</span>${secondary ? `<span class="muted trunc grow">${secondary}</span>` : '<span class="grow"></span>'}${status}<span class="muted row" style="flex:none;gap:6px;margin-left:4px;white-space:nowrap">${clip}<span class="num">${x.time}</span></span></div></div>${menu ? `<button type="button" class="iconbtn" aria-haspopup="menu" aria-label="Дії: ${x.t}" style="margin-right:-8px;flex:none">${icon('ellipsis', { size: 22 })}</button>` : ''}</div>`
+  <div class="row" style="gap:12px;align-items:baseline"><div class="t-body clamp2 grow" data-track="title" style="font-weight:500">${x.t}</div><span class="amount ${x.neg ? '' : 'pos'}" data-track="amount" data-edge="end" style="flex:none;white-space:nowrap">${x.a}</span></div>
+  <div class="t-foot row" style="gap:8px;align-items:center;min-height:20px"><span class="muted" data-track="type" style="flex:none;width:${TYPE_SLOT}px;font-weight:600;white-space:nowrap">${type}</span>${secondary ? `<span class="muted trunc grow" data-track="project">${secondary}</span>` : '<span class="grow"></span>'}${status}<span class="muted row" style="flex:none;gap:6px;margin-left:4px;white-space:nowrap">${clip}<span class="num" data-track="time" data-edge="end">${x.time}</span></span></div></div>${menu ? `<button type="button" class="iconbtn" aria-haspopup="menu" aria-label="Дії: ${x.t}" style="margin-right:-8px;flex:none">${icon('ellipsis', { size: 22 })}</button>` : ''}</div>`
+}
+
+/**
+ * OD-4: the loading row IS the row: the same anatomy, the same tracks and min-height, placeholder bars in the text
+ * slots (the type bar fills the 72 px type slot, the amount and the time bars sit on the trailing edge).
+ */
+export function txnRowSkeleton(i = 0) {
+  const bar = (w, h = 12, track = '', extra = '') =>
+    `<span class="sk" ${track ? `data-track="${track}"` : ''} style="display:block;flex:none;width:${w}px;height:${h}px;${extra}"></span>`
+  return `<div class="lrow two" data-row style="--inset:64px"><div class="lead sk" data-track="lead" style="align-self:flex-start;margin-top:2px"></div>
+  <div class="grow col" style="gap:2px;min-width:0">
+  <div class="row" style="gap:12px;align-items:center;min-height:22px"><span class="grow" data-track="title" style="display:block"><span class="sk" style="display:block;height:14px;width:${[150, 120, 170][i % 3]}px"></span></span>${bar(96, 14, 'amount', '')}</div>
+  <div class="row" style="gap:8px;align-items:center;min-height:20px">${bar(TYPE_SLOT - 16, 10, 'type', `margin-right:16px`)}<span class="grow" data-track="project" style="display:block"><span class="sk" style="display:block;height:10px;width:96px"></span></span>${bar(40, 10, 'time', 'margin-left:4px')}</div></div></div>`
 }
 
 export function txnList(rows = TXNS, { stickyFirst = true } = {}) {
@@ -303,7 +316,7 @@ export function tabScreen({
 }
 
 // Role-plausible rows: a SENIOR sees only their own projects' money, a DROP only drop income and
-// payouts, a JUNIOR only their own salary. ADMIN and ACCOUNTANT see the company-wide TXNS above.
+// payouts, a JUNIOR only their own salary. ADMIN sees the company-wide TXNS above.
 const r = (day, t, s, a, time, ic, neg = false, att = false) => ({
   day,
   t,

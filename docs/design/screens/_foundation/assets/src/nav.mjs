@@ -69,16 +69,6 @@ const ALLOWED = {
     '/job-queue',
     '/profile',
   ],
-  ACCOUNTANT: [
-    '/',
-    '/pending',
-    '/team',
-    '/projects',
-    '/finance',
-    '/stats',
-    '/documents',
-    '/profile',
-  ],
   DROP: ['/', '/pending', '/team', '/finance', '/documents', '/profile'],
 }
 
@@ -91,12 +81,11 @@ export const TABS = {
   SENIOR_TEAMLESS: ['/', '/finance', '/team', '/documents'],
   JUNIOR: ['/project', '/finance', '/legend', '/documents'],
   HR: ['/', '/interviews', '/vacancies', '/team'],
-  ACCOUNTANT: ['/finance', '/stats', '/', '/projects'],
   DROP: ['/', '/finance', '/documents', '/team'],
 }
 
 // Quick-add actions per role (existing create actions + their existing labels; verified 2026-11-11:
-// finance canCreate = ADMIN|SENIOR|DROP|ACCOUNTANT, interviews canCreate = ADMIN|HR|SENIOR,
+// finance canCreate = ADMIN|SENIOR|DROP (ACCOUNTANT retired on main), interviews canCreate = ADMIN|HR|SENIOR,
 // /users = ADMIN, /vacancies = ADMIN|HR). One action → «+» opens it directly; none → no «+».
 export const QUICK_ADD = {
   ADMIN: ['txn', 'user', 'interview', 'vacancy'],
@@ -104,7 +93,6 @@ export const QUICK_ADD = {
   SENIOR_TEAMLESS: ['txn'],
   JUNIOR: [],
   HR: ['interview', 'vacancy'],
-  ACCOUNTANT: ['txn'],
   DROP: ['txn'],
 }
 export const ACTIONS = {
@@ -116,12 +104,12 @@ export const ACTIONS = {
 
 export const ROLE_LABEL = {
   ADMIN: 'Адміністратор',
-  SENIOR: 'Senior',
-  SENIOR_TEAMLESS: 'Senior · без команди',
-  JUNIOR: 'Junior',
+  // Every role renders its own uk identity (the catalog's «Сеньйор», «Джуніор»); «Дроп» is an A1 transliteration.
+  SENIOR: 'Сеньйор',
+  SENIOR_TEAMLESS: 'Сеньйор без команди',
+  JUNIOR: 'Джуніор',
   HR: 'HR',
-  ACCOUNTANT: 'Бухгалтер',
-  DROP: 'Drop',
+  DROP: 'Дроп',
 }
 
 export function moreItems(role) {
@@ -135,5 +123,12 @@ export const WHO = {
   ADMIN: { ini: 'ВК', name: 'Віктор Кравець' },
   HR: { ini: 'ОБ', name: 'Оксана Бойко' },
   JUNIOR: { ini: 'ІС', name: 'Ігор Сидоренко' },
+  SENIOR: { ini: 'ОК', name: 'Олексій Коваленко' },
+  SENIOR_TEAMLESS: { ini: 'ОК', name: 'Олексій Коваленко' },
+  DROP: { ini: 'ДМ', name: 'Денис Мороз' },
 }
-export const whoOf = (role) => WHO[role] || WHO.ADMIN
+// No fallback: a role without its own identity is a generator error, never a silent ADMIN (batch, whoOf).
+export const whoOf = (role) => {
+  if (!WHO[role]) throw new Error(`whoOf: no identity for ${role}`)
+  return WHO[role]
+}

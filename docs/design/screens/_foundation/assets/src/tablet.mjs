@@ -2,7 +2,7 @@
 import { icon } from './base.mjs'
 import { DEST, TABS, GROUPS, allowed, QUICK_ADD, ACTIONS, whoOf } from './nav.mjs'
 import { TXNS, txnRow, searchField, chips } from './mobile.mjs'
-import { detailTxnBody, detailActions } from './prims-mobile.mjs'
+import { detailPane as odDetailPane } from './detail.mjs'
 
 export const brandMark = (s = 32) =>
   `<div aria-label="Cheeky Cheese CRM" style="width:${s}px;height:${s}px;border-radius:${Math.round(s * 0.28)}px;background:var(--primary);display:grid;place-items:center;flex:none"><svg width="${s * 0.56}" height="${s * 0.56}" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 6l9 6-9 6z" fill="oklch(0.08 0 0)"/><rect x="15" y="15" width="5" height="3" rx="1" fill="oklch(0.08 0 0)"/></svg></div>`
@@ -47,12 +47,9 @@ function rail(role, active, h, more = false) {
   <div style="flex:1"></div><button type="button" class="tgt" aria-haspopup="menu" aria-label="${whoOf(role).name}. Меню профілю" style="width:44px;height:44px;border-radius:22px;border:0;display:grid;place-items:center;background:var(--yellow-subtle);color:var(--primary);font:inherit;font-size:14px;font-weight:600">${whoOf(role).ini}</button></nav>`
 }
 
-// ≥ 900 the detail pane IS the pushed detail page body (one anatomy): the phone top bar without back.
-function detailPane() {
-  return `<section aria-label="Деталі транзакції" class="grow col" style="background:var(--bg);min-width:0">
-  <div class="row" style="height:56px;padding:0 8px 0 20px;gap:4px;border-bottom:1px solid var(--border);flex:none"><div class="grow t-head">Транзакція</div>${detailActions}</div>
-  <div style="flex:1;min-height:0;overflow:hidden;padding:12px 8px 24px">${detailTxnBody()}</div></section>`
-}
+// ≥ 900 the detail pane is the OD-5 detail pattern (detail.mjs): header with the actions on the right, the
+// summary, the <dl> sections on a fixed key track, the history.
+const detailPane = () => odDetailPane()
 
 // R4-04: bounded to the safe viewport (24 px top and bottom); the list scrolls inside, the header stays.
 // It closes by its own controls only: ✕, a scrim tap (the dimmed «Ще» trigger is under the scrim, so a tap there

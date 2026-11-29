@@ -104,6 +104,7 @@ import {
 import * as r1 from './prims-r1.mjs'
 import * as r3 from './prims-r3.mjs'
 import { emptyScreen } from './mobile-overlays.mjs'
+import * as od from './od.mjs'
 
 const M = (name, w, h, body) => ({ name, w, h, dpr: 2, html: page(body, { width: w }) })
 const D = (name, w, h, body, full = false) => ({
@@ -315,5 +316,7 @@ function allFrames() {
     D('confirm-recreate-1440', 1440, 900, confirmRecreateDesktop(1440, 900)),
     M('timefield-375', 375, 812, r1.timefieldPhone(375, 812)),
     M('search-paged-states-375', 375, 812, r1.searchPagedPhone(375, 812)),
+    // Owner decisions OD-1 … OD-5 (2026-11-29): the replacement patterns, defined once.
+    ...od.frames(),
   ]
 }

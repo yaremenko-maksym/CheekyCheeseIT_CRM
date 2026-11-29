@@ -12,6 +12,7 @@ import {
 export { field, segmented }
 import { tabScreen, financeBody, txnRow, TXNS, topBar, PEOPLE, dayTotal } from './mobile.mjs'
 import { sheet, closeBtn, safeTop } from './mobile-overlays.mjs'
+import { detailPhone, personPhone } from './detail.mjs'
 
 const chevDown = `<span class="muted">${icon('chevron-down', { size: 18 })}</span>`
 
@@ -93,55 +94,14 @@ export function formAddUser(w, h) {
 }
 
 // ---------- Pushed detail pages: the rows with a detail carry their actions here (§3) ----------
-const detailTop = () =>
-  topBar({
-    back: true,
-    title: '',
-    bell: false,
-    search: false,
-    trailing: detailActions,
-    side: 168,
-  })
-// The detail page's trailing actions: the same pair on the phone top bar and the ≥ 900 detail pane.
-export const detailActions = `<button type="button" class="btn ghost" style="height:44px;padding:0 8px;font-size:17px;font-weight:500;color:var(--primary)">Редагувати</button><button type="button" class="iconbtn" aria-label="Інші дії" aria-haspopup="menu">${icon('ellipsis', { size: 22 })}</button>`
-const kv = (k, v, { link = false } = {}) =>
-  `<${link ? 'a href="#"' : 'div'} class="lrow" style="--inset:16px;min-height:52px"><div class="t-body muted" style="flex:none">${k}</div><div class="grow t-body" style="text-align:right;overflow-wrap:anywhere">${v}</div>${link ? icon('chevron-right', { size: 18, cls: 'chev' }) : ''}</${link ? 'a' : 'div'}>`
+/** Transaction detail page (phone): OD-5, the one detail pattern of detail.mjs. */
+export const detailTxn = (w, h) => detailPhone(w, h)
 
 /**
- * The one transaction-detail body: the pushed page on a phone and the detail pane from 900 px both use
- * it. Title, amount, one status-pill slot under the amount, one field set, the receipt.
+ * R5-04 / R6-24 kept: scrolled, the top bar stays title-less and a compact identity line keeps the record named;
+ * OD-5: the actions live in the sticky bottom bar, so the top bar holds only back and «Поділитися».
  */
-export function detailTxnBody({ junior = false } = {}) {
-  // JUNIOR sees only a payment it received (nav.mjs / RBAC): its own salary, no payer-side fields, no project link.
-  if (junior) {
-    const jh = `<div class="col" style="align-items:center;gap:6px;padding:8px 16px 18px;text-align:center"><h1 class="t-sub muted" style="margin:0;font-weight:400">Зарплата за вересень</h1><div class="num" style="font-size:40px;line-height:46px;font-weight:700;letter-spacing:-0.03em;white-space:nowrap;color:var(--positive)">+1 200,00 USD</div><span class="pill ok" style="height:28px;padding:0 12px;font-size:13px">${icon('check', { size: 14, stroke: 2.4 })}Виплачено</span></div>`
-    return `${jh}<div class="group">${kv('Тип', 'Зарплата')}${kv('Від кого', 'Компанія')}${kv('Отримувач', 'Ви')}${kv('Дата', '10 жовтня 2026, 12:00')}</div>`
-  }
-  const head = `<div class="col" style="align-items:center;gap:6px;padding:8px 16px 18px;text-align:center"><h1 class="t-sub muted" style="margin:0;font-weight:400">Оренда офісу</h1><div class="num" style="font-size:40px;line-height:46px;font-weight:700;letter-spacing:-0.03em;white-space:nowrap">−1 200,00 USD</div><span class="pill ok" style="height:28px;padding:0 12px;font-size:13px">${icon('check', { size: 14, stroke: 2.4 })}Оплачено</span></div>`
-  const parts = `<div class="group">${kv('Тип', 'Витрата')}${kv('Платник', 'Компанія')}${kv('Отримувач', 'ТОВ «Бізнес-центр Поділ»')}${kv('Дата', '11 листопада 2026, 14:20')}${kv('Проєкт', 'Проєкт «Альфа»', { link: true })}${kv('Створив', 'Віктор Кравець')}</div>`
-  const receipt = `<div class="sechead"><span class="t-over">Чек</span></div><div class="group"><button type="button" class="lrow" aria-label="Переглянути чек на весь екран" style="min-height:76px">${thumb(56)}<div class="grow col" style="gap:2px;min-width:0"><div class="t-body trunc">receipt-office-nov.jpg</div><div class="t-foot muted">220 КБ · торкніться, щоб збільшити</div></div><span class="muted">${icon('maximize-2', { size: 18 })}</span></button></div>`
-  return `${head}${parts}${receipt}`
-}
-
-/** Transaction detail page (phone): the top bar plus the shared body. */
-export function detailTxn(w, h) {
-  const inner = `${detailTop()}<div class="content" style="padding:0 16px 24px">${detailTxnBody()}</div>`
-  return phone({ w, h, inner })
-}
-
-/**
- * R5-04: the pushed header scrolled, at 320 with «Редагувати» + «Інші дії». The inline title needs at least
- * 120 px between the two 168 px insets; a phone leaves less (320: −16 px, 375: 39 px), so the bar stays
- * title-less on scroll and keeps both actions (iOS Contacts). Actions never move between the bar and a menu.
- */
-export function detailTxnScrolled(w, h) {
-  const body = detailTxnBody()
-  // R6-24: once the amount and summary scroll out, a compact identity line under the bar keeps the record named
-  // (title ellipsised, the signed amount never), so both actions stay in the bar.
-  const id = `<div class="row t-foot" style="flex:none;height:32px;padding:0 16px;gap:8px;border-bottom:1px solid var(--separator)"><span class="grow trunc muted">Оренда офісу</span><span class="num" style="white-space:nowrap;font-weight:600">−1 200,00 USD</span></div>`
-  const inner = `${detailTop()}${id}<div class="content" style="padding:0 16px 24px">${body.slice(body.indexOf('<div class="group">'))}</div>`
-  return phone({ w, h, inner })
-}
+export const detailTxnScrolled = (w, h) => detailPhone(w, h, { scrolled: true })
 
 /** Full-screen receipt viewer: pinch to zoom, 44 px close, the file name. */
 export function receiptViewer(w, h) {
@@ -155,16 +115,8 @@ export function receiptViewer(w, h) {
   })
 }
 
-/** Person detail: avatar, name, role, team, contacts as tappable rows, the edit entry. */
-export function detailPerson(w, h) {
-  const head = `<div class="col" style="align-items:center;gap:6px;padding:8px 16px 18px;text-align:center"><span style="width:72px;height:72px;border-radius:36px;background:var(--yellow-subtle);color:var(--primary);display:grid;place-items:center;font-size:26px;font-weight:700">ІМ</span><h1 class="t-title" style="margin:0;font-weight:700">Ірина Мельник</h1><div class="t-foot muted">Junior · Команда «Альфа»</div></div>`
-  const contact = (ic, v, label, href) =>
-    `<a class="lrow" href="${href}" aria-label="${label}" style="--inset:52px;min-height:56px"><span style="color:var(--primary);flex:none">${icon(ic, { size: 20 })}</span><div class="grow t-body trunc">${v}</div>${icon('chevron-right', { size: 18, cls: 'chev' })}</a>`
-  const contacts = `<div class="sechead"><span class="t-over">Контакти</span></div><div class="group">${contact('phone', '+380 67 000 00 00', 'Подзвонити: +380 67 000 00 00', 'tel:+380670000000')}${contact('mail', 'iryna.melnyk@example.com', 'Написати: iryna.melnyk@example.com', 'mailto:iryna.melnyk@example.com')}${contact('send', '@iryna_m', 'Telegram: @iryna_m', 'https://t.me/iryna_m')}</div>`
-  const work = `<div class="sechead"><span class="t-over">Робота</span></div><div class="group">${kv('Роль', 'Junior')}${kv('Команда', '«Альфа»', { link: true })}${kv('Проєкти', '3', { link: true })}</div>`
-  const inner = `${detailTop()}<div class="content" style="padding:0 16px 24px">${head}${contacts}${work}</div>`
-  return phone({ w, h, inner })
-}
+/** Person detail: OD-5, the detail pattern of detail.mjs (left identity, sections, no centred hero). */
+export const detailPerson = (w, h) => personPhone(w, h)
 
 /** Pushed-screen variant of the canonical money form: no keyboard, empty receipt, the same defaults row as the sheet. */
 export const formMoney = (w, h) => moneyForm({ w, h, variant: 'page', receipt: 'empty' })

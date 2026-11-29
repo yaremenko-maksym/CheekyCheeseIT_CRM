@@ -34,7 +34,6 @@ const ROLE_FRAMES = [
   ['senior-teamless', 'SENIOR_TEAMLESS', '/finance', 'Фінанси'],
   ['junior', 'JUNIOR', '/finance', 'Фінанси'],
   ['hr', 'HR', '/interviews', 'Співбесіди'],
-  ['accountant', 'ACCOUNTANT', '/finance', 'Фінанси'],
   ['drop', 'DROP', '/finance', 'Фінанси'],
 ]
 

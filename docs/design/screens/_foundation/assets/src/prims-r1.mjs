@@ -33,7 +33,7 @@ import {
   partnerBars,
   valueSlot,
 } from './prims-viz.mjs'
-import { detailTxnBody } from './prims-mobile.mjs'
+import { detailPane } from './detail.mjs'
 import { actionConfirm, KILL } from './money-form.mjs'
 import { interviewTable } from './prims-wide.mjs'
 
@@ -396,9 +396,7 @@ export function rowMenuTablet(w, h) {
 
 /** F0-24: the action slot holds only what the role may do; JUNIOR reads the record with no actions at all. */
 export function detailReadonlyTablet(w, h) {
-  const detail = `<section aria-label="Деталі транзакції" class="grow col" style="background:var(--bg);min-width:0">
-  <div class="row" style="height:56px;padding:0 20px;border-bottom:1px solid var(--border);flex:none"><div class="grow t-head">Транзакція</div><span class="t-cap muted">Лише перегляд</span></div>
-  <div style="flex:1;min-height:0;overflow:hidden;padding:12px 8px 24px">${detailTxnBody({ junior: true })}</div></section>`
+  const detail = detailPane({ junior: true })
   // R2-03: a JUNIOR sees its own payments only; the selected row is the record the detail pane shows.
   const list = txnPane(txnGroups(true, { rows: JUNIOR_TXNS, selected: 1 }), ['Усі', 'Період ▾'])
   return tablet({ w, h, role: 'JUNIOR', active: '/finance', list, detail })

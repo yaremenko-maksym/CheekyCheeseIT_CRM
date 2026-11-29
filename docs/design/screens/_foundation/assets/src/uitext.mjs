@@ -3,7 +3,7 @@
 // Fails on, in any rendered UI text node or accessible name (aria-label, aria-description, aria-valuetext,
 // title, alt, placeholder) of any frame:
 //   dot    — the middle dot «·» (U+00B7) used anywhere (OD-1: no dot separators in product UI text);
-//   dash   — «—» (U+2014) anywhere, or «–» (U+2013) anywhere except between two digits («9–17», a range);
+//   dash   — «—» (U+2014) or «–» (U+2013) anywhere; «–» passes only as the whole text of a range() data cell (owner A2 2026-11-29);
 //   empty  — a text node or a table / value cell that is only «—», «–» or «-» (an empty value is said in words).
 // Allowed (OD-2): the minus U+2212 («−1 200,00 USD») and a hyphen inside a word («HR-скринінг»).
 // Exempt, as in strings.mjs: drawn OS chrome (.status, .kbd, .kbar, .homebar) and [data-note] annotations,
@@ -13,6 +13,7 @@
 import { dirname, join } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { createRequire } from 'node:module'
+import { RANGE_RE } from './uirules.mjs'
 
 const here = dirname(fileURLToPath(import.meta.url))
 const PW =
@@ -29,12 +30,13 @@ const PW =
   )
 
 /** One string -> the list of offences in it (pure, shared by the self-test and the page walk). */
-export function offences(s) {
+export function offences(s, { rangeCell = false } = {}) {
   const t = s.replace(/[  ]/g, ' ')
   const out = []
   if (t.includes('·')) out.push('dot')
   if (t.includes('—')) out.push('dash')
-  if (/–/.test(t.replace(/(\d)–(?=\d)/g, '$1'))) out.push('dash')
+  // «–» is a dash everywhere except the whole text of a range() data cell (`[data-range]`, owner A2 2026-11-29).
+  if (/–/.test(t) && !(rangeCell && RANGE_RE.test(t.trim()))) out.push('dash')
   if (/^\s*[—–-]\s*$/.test(t)) out.push('empty')
   return [...new Set(out)]
 }
@@ -48,10 +50,20 @@ const MUST_FAIL = [
   '—',
   '-',
 ]
-const MUST_PASS = ['−1 200,00 USD', 'HR-скринінг', '9–17', 'Не вказано', 'Профіль']
+const MUST_PASS = ['−1 200,00 USD', 'HR-скринінг', 'з 9 до 17', 'Не вказано', 'Профіль']
+// The range exception holds only inside a range cell, and only for number–number / date–date.
+MUST_FAIL.push('9–17', 'Червень – листопад')
+const CELL_PASS = ['1–15 листопада', '10:00–12:00', '01.11–15.11']
+const CELL_FAIL = ['1 – 15', 'пн–пт', 'Сума — 15', '1–15 · USD']
 const selfFail = [
   ...MUST_FAIL.filter((s) => !offences(s).length).map((s) => `not caught «${s}»`),
   ...MUST_PASS.filter((s) => offences(s).length).map((s) => `false hit «${s}»`),
+  ...CELL_PASS.filter((s) => offences(s, { rangeCell: true }).length).map(
+    (s) => `false hit in cell «${s}»`,
+  ),
+  ...CELL_FAIL.filter((s) => !offences(s, { rangeCell: true }).length).map(
+    (s) => `not caught in cell «${s}»`,
+  ),
 ]
 if (selfFail.length) {
   for (const l of selfFail) console.log(`self-test ${l}`)
@@ -77,7 +89,8 @@ function collect() {
   for (let n = walk.nextNode(); n; n = walk.nextNode()) {
     const el = n.parentElement
     if (!el || el.closest(OS) || /^(STYLE|SCRIPT)$/i.test(el.tagName)) continue
-    if (n.textContent.trim()) out.push(['text', n.textContent])
+    if (n.textContent.trim())
+      out.push([el.closest('[data-range]') ? 'range' : 'text', n.textContent])
   }
   const ATTR = ['aria-label', 'aria-description', 'aria-valuetext', 'title', 'alt', 'placeholder']
   for (const el of document.querySelectorAll(ATTR.map((a) => `[${a}]`).join(','))) {
@@ -95,7 +108,8 @@ for (const f of frames) {
   await page.setContent(f.html, { waitUntil: 'load' })
   for (const [where, text] of await page.evaluate(collect)) {
     nRead++
-    for (const k of offences(text)) hits.push([f.name, k, where, text.replace(/\s+/g, ' ').trim()])
+    for (const k of offences(text, { rangeCell: where === 'range' }))
+      hits.push([f.name, k, where, text.replace(/\s+/g, ' ').trim()])
   }
   await page.close()
 }
@@ -103,7 +117,7 @@ await browser.close()
 for (const [fr, k, w, t] of hits) console.log(`${k.padEnd(5)} ${fr}  ${w}  «${t.slice(0, 90)}»`)
 const by = (k) => hits.filter((h) => h[1] === k).length
 console.log(
-  `uitext ${set}: ${frames.length} frames, ${nRead} text nodes and names read, self-test ${MUST_FAIL.length + MUST_PASS.length} cases ok\n` +
+  `uitext ${set}: ${frames.length} frames, ${nRead} text nodes and names read, self-test ${MUST_FAIL.length + MUST_PASS.length + CELL_PASS.length + CELL_FAIL.length} cases ok\n` +
     `  dot ${by('dot')}, dash ${by('dash')}, empty ${by('empty')}, frames with a hit ${new Set(hits.map((h) => h[0])).size}`,
 )
 process.exitCode = hits.length || !nRead ? 1 : 0

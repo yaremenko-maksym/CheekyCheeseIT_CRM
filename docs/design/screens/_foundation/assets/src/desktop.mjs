@@ -110,16 +110,16 @@ function table(contentW, { skeleton = false, headOnly = false, rows = ROWS, touc
     const rows = Array.from(
       { length: 16 },
       (_, i) =>
-        `<tr>${head.map((h) => bar(h, i)).join('')}<td class="kcell">${touch ? '<div class="sk" style="width:24px;height:24px;border-radius:12px;margin:auto"></div>' : ''}</td></tr>`,
+        `<tr data-row>${head.map((h) => bar(h, i)).join('')}<td class="kcell">${touch ? '<div class="sk" style="width:24px;height:24px;border-radius:12px;margin:auto"></div>' : ''}</td></tr>`,
     ).join('')
-    return `<table style="width:100%;table-layout:fixed;border-collapse:separate;border-spacing:0;font-size:14px">${colgroup(head)}<thead><tr>${th}</tr></thead><tbody>${rows}</tbody></table>`
+    return `<table data-grid style="width:100%;table-layout:fixed;border-collapse:separate;border-spacing:0;font-size:14px">${colgroup(head)}<thead><tr>${th}</tr></thead><tbody>${rows}</tbody></table>`
   }
   // OD-3: a status chip («Очікує») has its own 72 px slot at the end of «Опис», reserved on every row, so every
   // description truncates at the same x and the chip never flows after a title.
   const tr = (headOnly ? [] : rows)
     .map(
       ([d, t, ty, p, att, a, pos, st], i) =>
-        `<tr ${i === 0 ? 'aria-selected="true" style="background:var(--raised)"' : ''}><td class="num muted">${d}</td><td><span class="row" style="gap:8px;width:100%">${
+        `<tr data-row ${i === 0 ? 'aria-selected="true" style="background:var(--raised)"' : ''}><td class="num muted">${d}</td><td><span class="row" style="gap:8px;width:100%">${
           // R4-28: the project is atomic: drawn whole after the description or not at all. Both sit in one
           // wrapping line of fixed height, so a project that does not fit whole wraps out of sight and the
           // description truncates alone (never «Опис · А…»). The project stays in the row's accessible name.
@@ -132,7 +132,7 @@ function table(contentW, { skeleton = false, headOnly = false, rows = ROWS, touc
         }<span class="slot-status" style="flex:none;width:72px;margin-left:auto;display:flex;justify-content:flex-end">${st ? `<span class="pill warn" style="height:20px;font-size:11px">${st}</span>` : ''}</span></span></td>${slim ? '' : `<td class="muted">${ty}</td>`}${wide ? `<td class="muted trunc">${p ?? NO_PROJECT.uk}</td>` : ''}<td style="text-align:center" class="muted">${att ? icon('paperclip', { size: 14 }) : ''}</td><td class="num" style="text-align:right;font-weight:600;${pos ? 'color:var(--positive)' : ''}">${amt(a)}</td><td class="kcell">${kebab(t)}</td></tr>`,
     )
     .join('')
-  return `<table style="width:100%;table-layout:fixed;border-collapse:separate;border-spacing:0;font-size:14px">${colgroup(head)}<thead><tr>${th}</tr></thead><tbody>${tr}</tbody></table>`
+  return `<table data-grid style="width:100%;table-layout:fixed;border-collapse:separate;border-spacing:0;font-size:14px">${colgroup(head)}<thead><tr>${th}</tr></thead><tbody>${tr}</tbody></table>`
 }
 
 const TABLE_CSS = `th svg{display:block}

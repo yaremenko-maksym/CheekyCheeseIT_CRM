@@ -40,8 +40,11 @@ export function moreSheet(role, w, h, { end = false } = {}) {
     ...g,
     items: g.items.filter((d) => items.includes(d)),
   })).filter((g) => g.items.length)
-  const user = `<div class="group" style="margin-top:4px"><div class="lrow two"><div class="lead av" style="width:44px;height:44px;border-radius:22px;font-size:15px">${whoOf(role).ini}</div>
-    <div class="grow col" style="gap:2px"><div class="t-head trunc">${whoOf(role).name}</div><div class="t-foot muted" style="display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere">${DEST['/profile'].label} · ${ROLE_LABEL[role]}</div></div>${icon('chevron-right', { size: 18, cls: 'chev' })}</div></div>`
+  // OD-1: the profile row is two lines, no separator: the name (line 1) and the role (line 2); the chevron says
+  // «profile» and the accessible name carries the destination («Профіль: Віктор Кравець, Адміністратор»).
+  const who = whoOf(role)
+  const user = `<div class="group" style="margin-top:4px"><a href="#" class="lrow two" aria-label="${DEST['/profile'].label}: ${who.name}, ${ROLE_LABEL[role]}"><div class="lead av" style="width:44px;height:44px;border-radius:22px;font-size:15px">${who.ini}</div>
+    <div class="grow col" style="gap:2px;min-width:0"><div class="t-head trunc">${who.name}</div><div class="t-foot muted trunc">${ROLE_LABEL[role]}</div></div>${icon('chevron-right', { size: 18, cls: 'chev' })}</a></div>`
   const body = `${user}${groups
     .map(
       (g) =>
@@ -105,7 +108,7 @@ export function quickAddSheet(role, w, h) {
     `<div class="lrow"><div class="grow t-body">${k}</div><span class="amount ${c}">${v}</span></div>`
   const hub = (k, v) =>
     `<div class="lrow"><div class="grow t-body">${k}</div><span class="num t-body" style="font-weight:600">${v}</span></div>`
-  // HR's `/` is the recruiting hub (route-access.ts: HR is not in /stats); company money is ADMIN + ACCOUNTANT.
+  // HR's `/` is the recruiting hub (route-access.ts: HR is not in /stats); company money is ADMIN only (ACCOUNTANT retired).
   const hrContent = `<div class="sechead"><span class="t-over">Цього тижня</span></div><div class="group">${hub('Співбесіди', '5')}${hub('Відкриті вакансії', '3')}${hub('Нові у черзі зовнішніх вакансій', '7')}</div>`
   const content =
     role === 'HR'

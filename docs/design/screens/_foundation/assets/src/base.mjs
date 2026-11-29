@@ -133,6 +133,12 @@ html,body{background:var(--bg);color:var(--fg);font-family:Inter,system-ui,sans-
 .lrow .lead.av{border-radius:18px;background:var(--yellow-subtle);color:var(--primary);font-size:13px;font-weight:600}
 .lrow .trail{display:flex;flex-direction:column;align-items:flex-end;gap:2px;flex:none}
 .lrow .chev{color:var(--chevron);flex:none}
+/* OD-5 detail: key / value rows; the separator between rows starts at the row's own left line */
+.kv{position:relative}
+.kv + .kv::before{content:'';position:absolute;top:0;left:var(--inset,0);right:0;height:1px;background:var(--separator)}
+.group > .kv + .kv::before,.group > li + li::before{left:16px}
+.group > li{position:relative}
+.group > li + li::before{content:'';position:absolute;top:0;right:0;height:1px;background:var(--separator)}
 .amount{font-size:16px;font-weight:600;font-variant-numeric:tabular-nums;letter-spacing:-0.01em}
 .pill{display:inline-flex;align-items:center;gap:4px;height:22px;padding:0 8px;border-radius:11px;font-size:12px;font-weight:500;background:var(--surface);color:var(--fg);border:1px solid var(--border);white-space:nowrap}
 .pill.y{background:var(--yellow-subtle);color:var(--primary);border-color:oklch(0.32 0.06 85)}
@@ -275,3 +281,17 @@ export function fileName(name, cls = 't-sub', style = 'font-weight:600') {
   const cut = Math.max(0, (dot > 0 ? dot : name.length) - 4)
   return `<div class="${cls}" data-file title="${name}" aria-label="${name}" style="display:flex;min-width:0;white-space:nowrap;${style}"><span aria-hidden="true" style="overflow:hidden;text-overflow:ellipsis;min-width:0;flex:0 1 auto">${name.slice(0, cut)}</span><span aria-hidden="true" style="flex:none">${name.slice(cut)}</span></div>`
 }
+
+// OD-4: a button keeps one width for all its labels: every label sits in one grid cell, the inactive ones hidden
+// (research Q4). Width = the longest label in the current locale; no hard-coded width.
+export const btnStack = (labels, on = 0, { cls = 'primary', style = '' } = {}) =>
+  `<button type="button" class="btn ${cls}" style="${style}"><span class="stk" style="display:grid">${labels
+    .map(
+      (l, i) =>
+        `<span style="grid-area:1/1;text-align:center;${i === on ? '' : 'visibility:hidden'}" ${i === on ? '' : 'aria-hidden="true"'}>${l}</span>`,
+    )
+    .join('')}</span></button>`
+
+// OD-3: the track guides drawn over a frame (documentation, [data-note]): for every [data-grid] container, the
+// tracks of its first [data-row] as tinted columns with their names. The layout under them is untouched.
+export const GUIDES = `<script>addEventListener('load',()=>{for(const g of document.querySelectorAll('[data-grid]')){const row=g.querySelector('[data-row]');if(!row)continue;const gb=g.getBoundingClientRect();const hs=[...g.querySelectorAll('thead th')].map(h=>h.textContent.trim()||'дії');const ts=row.matches('tr')?[...row.children].map((c,i)=>(c.dataset.track=c.dataset.track||hs[i],c)):[...row.querySelectorAll('[data-track]')];for(const t of ts){const r=t.getBoundingClientRect();const d=document.createElement('div');d.setAttribute('data-note','');d.setAttribute('aria-hidden','true');d.style.cssText='position:fixed;pointer-events:none;z-index:200;left:'+r.left+'px;width:'+Math.max(r.width,2)+'px;top:'+gb.top+'px;height:'+gb.height+'px;background:oklch(0.84 0.183 85.3 / 0.10);border-left:1px solid oklch(0.84 0.183 85.3 / 0.7);border-right:1px dashed oklch(0.84 0.183 85.3 / 0.4)';const l=document.createElement('span');l.textContent=t.dataset.track+' '+Math.round(r.width);l.style.cssText='position:absolute;top:2px;left:2px;font:600 10px/12px Inter;color:var(--primary-fg);background:var(--primary);padding:1px 4px;border-radius:3px;white-space:nowrap';d.append(l);document.body.append(d)}}})</script>`
