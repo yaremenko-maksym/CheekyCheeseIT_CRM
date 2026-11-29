@@ -90,10 +90,10 @@ export class HrAccessService {
    * Returns true if `hrId` and `userId` are both active members of at least one
    * common team. Both memberships must have leftAt IS NULL.
    *
-   * Note: this is intentionally role-agnostic on the target. Callers that need
-   * the target to be a SENIOR specifically already know that from context
-   * (e.g. project.seniorId). Keeping it relationship-only matches the legend
-   * semantics exactly and avoids a redundant join.
+   * The target must hold a role in `TEAMMATE_ROLES`: a MANAGER member row is no
+   * shared team, so the target side joins `users` for the role. Beyond that it does
+   * not narrow the target role — callers that need a SENIOR specifically already
+   * know that from context (e.g. project.seniorId).
    */
   async hrSharesActiveTeamWith(hrId: string, userId: string): Promise<boolean> {
     const hrTeams = await this.db.db
@@ -143,9 +143,10 @@ export class HrAccessService {
   /**
    * Returns every OTHER user (id + role) that is an active (leftAt IS NULL)
    * member of at least one team `actorId` is also an active member of.
-   * Role-agnostic on BOTH sides — a SENIOR calling this gets their own team
+   * The actor role is not checked — a SENIOR calling this gets their own team
    * peers, not just the HR case `hrSharesActiveTeamWith` was originally
-   * written for. `actorId` itself is never included.
+   * written for. A peer is returned only when his role is in `TEAMMATE_ROLES`
+   * (a MANAGER member row is no teammate). `actorId` itself is never included.
    *
    * task-file-storage-hardening (security-review round 1, LOW-1 + HIGH-1):
    * bulk/list-returning sibling of `hrSharesActiveTeamWith` (which only

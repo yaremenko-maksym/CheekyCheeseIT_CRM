@@ -1,3 +1,4 @@
+import { ROLES } from '@crm/shared'
 import type { Role, SessionUser } from '@crm/shared'
 import { describe, expect, it } from 'vitest'
 import { mapTeam } from './team-mapping.util'
@@ -249,6 +250,37 @@ describe('mapTeam — senior-team edge cases', () => {
     const [d] = mapTeam(t, [], viewer('me', 'JUNIOR')).members
     expect(d).toMatchObject({ userId: 'd', email: null, phone: null, telegram: null })
   })
+
+  // Round-3 invariant: the roster allow-list and the JUNIOR mask set are kept by hand. Every role
+  // a JUNIOR sees on a roster must be masked, except HR (the only unmasked contact for a JUNIOR).
+  // Iterates ROLES, so a role added to the roster (or to the enum) without masking fails here.
+  it.each(['SENIOR', 'DROP'] as const)(
+    'every roster role a JUNIOR sees on a %s team is masked, except HR',
+    (type) => {
+      const t = team(
+        type,
+        ROLES.map((r) => member(`m-${r}`, user(`m-${r}`, r))),
+      )
+      const listed = mapTeam(t, [], viewer('me', 'JUNIOR')).members.filter((m) =>
+        m.userId.startsWith('m-'),
+      )
+      expect(listed.map((m) => m.userId).sort()).toEqual([
+        'm-DROP',
+        'm-HR',
+        'm-MANAGER',
+        'm-SENIOR',
+      ])
+      const contacts = Object.fromEntries(
+        listed.map((m) => [m.userId, [m.email, m.phone, m.telegram]]),
+      )
+      expect(contacts).toEqual({
+        'm-DROP': [null, null, null],
+        'm-HR': ['m-HR@x.test', '+1m-HR', '@m-HR'],
+        'm-MANAGER': [null, null, null],
+        'm-SENIOR': [null, null, null],
+      })
+    },
+  )
 })
 
 describe('mapTeam — DROP branch', () => {

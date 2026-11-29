@@ -111,9 +111,10 @@ export class TeamMembersPreviewService {
     if (user.role === 'DROP') {
       // Drop role - phase 1: drop's "team members" are the drop-team itself
       // (HR + optional active senior). JUNIORs are not surfaced (no JUNIOR
-      // row can exist in `team_members` — new rows are only ever SENIOR/HR/DROP;
-      // a pre-retirement accountant row is returned as stored). The viewerRole filter below
-      // still applies to whatever this branch produces regardless.
+      // row can exist in `team_members` — new rows are SENIOR/HR/DROP, or a
+      // MANAGER only ADMIN adds). A MANAGER row or a pre-retirement accountant
+      // row this branch reads is dropped by the final `TEAMMATE_ROLES` filter,
+      // and the viewerRole filter below still applies to whatever it produces.
       //
       // security-review PR #541 round 5 (mutation-gate suppression rework):
       // no `if (dropMemberships.length > 0)` guard here on purpose — it used
