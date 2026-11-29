@@ -60,7 +60,7 @@ const ERRORS: Record<TailoredResumeErrorCode, MessageDescriptor> = {
   DECISION_UNAVAILABLE: UNAVAILABLE,
   ENTAILMENT_UNAVAILABLE: UNAVAILABLE,
   VISUAL_CHECK_UNAVAILABLE: UNAVAILABLE,
-  LIMITS_EXHAUSTED: msg`Вичерпано ліміт запитів до моделей. Спробуйте пізніше.`,
+  LIMITS_EXHAUSTED: msg`Денний ліміт запитів до ШІ вичерпано. Спробуйте завтра.`,
   COVER_LETTER_UNGROUNDED: msg`Супровідний лист не пройшов перевірку фактів.`,
   RENDER_FAILED: msg`Не вдалося створити PDF. Спробуйте ще раз.`,
   ATS_CHECK_FAILED: msg`PDF не пройшов перевірку читабельності для ATS.`,

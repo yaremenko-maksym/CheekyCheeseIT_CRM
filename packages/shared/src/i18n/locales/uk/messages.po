@@ -5534,6 +5534,10 @@ msgid "Джерело"
 msgstr "Джерело"
 
 #: apps/web/app/components/job-queue/TailoredResumeControls.tsx
+msgid "Денний ліміт запитів до ШІ вичерпано. Спробуйте завтра."
+msgstr "Денний ліміт запитів до ШІ вичерпано. Спробуйте завтра."
+
+#: apps/web/app/components/job-queue/TailoredResumeControls.tsx
 msgid "Аналізуємо вакансію…"
 msgstr "Аналізуємо вакансію…"
 
@@ -13735,10 +13739,6 @@ msgstr "Виплата"
 #: apps/web/app/routes/_authenticated/projects/components/ProjectCreateDialog.tsx
 msgid "Якщо обрано — надходження за проєктом підуть через дропа (частка 5% за замовчуванням)."
 msgstr "Якщо обрано — надходження за проєктом підуть через дропа (частка 5% за замовчуванням)."
-
-#: apps/web/app/components/job-queue/TailoredResumeControls.tsx
-msgid "Вичерпано ліміт запитів до моделей. Спробуйте пізніше."
-msgstr "Вичерпано ліміт запитів до моделей. Спробуйте пізніше."
 
 #: apps/web/app/components/user-profile/contract/ContractFillForm.tsx
 msgid "обов’язково"
