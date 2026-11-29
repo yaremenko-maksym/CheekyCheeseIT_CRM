@@ -168,7 +168,6 @@ export function stepRole(role = 'SENIOR', { locked = false } = {}) {
       ...head,
       secTitle('Команда дропа'),
       hrField,
-      pickerField('uda', 'Бухгалтер (необов’язково)', '', { ph: 'Не обрано' }),
       channel(locked),
       secTitle('Професія'),
       techField(['Python']),
@@ -181,7 +180,6 @@ export function stepRole(role = 'SENIOR', { locked = false } = {}) {
     secTitle('Команда'),
     type,
     hrField,
-    pickerField('usa', 'Бухгалтер', 'Марія Петренко'),
     channel(locked),
     secTitle('Професія'),
     techField(),
@@ -217,7 +215,7 @@ const walletFields = (wallet = '') => [
   field({ id: 'uwl', label: 'Мітка гаманця (необов’язково)', ph: 'Наприклад, основний' }),
 ]
 const fopFields = (name = NEW.legal, iban = '', tin = '') => [
-  field({ id: 'uf', label: 'ПІБ отримувача (ФОП)', value: name }),
+  field({ id: 'uf', label: 'ПІБ отримувача (ФОП)', value: name, ph: 'Як у «Юридичне ПІБ»' }),
   field({
     id: 'uib',
     label: 'IBAN',
@@ -297,7 +295,7 @@ export function stepPay(role = 'SENIOR', { alert = '', filled = false } = {}) {
     alert,
     ...contractFields(f.legal, f.address),
     secTitle('Фінанси'),
-    shareField('SENIOR', 26),
+    shareField('SENIOR', 40),
     secTitle('Реквізити для виплат'),
     note(
       'Для ролі «Сеньйор» доступні лише виплати в USDT <span style="white-space:nowrap">ERC-20</span>.',
@@ -322,10 +320,17 @@ export const conflictAlert = errAlert(
   `${NEW.email}: запит на створення вже надіслано, тому тут email не змінити. Єдиний вихід — «Почати з іншим email».`,
 ).replace('role="alert"', 'role="alert" id="cf-r" tabindex="-1"')
 /** M3: a refetched row with this email but createdAt before the first submit is not ours → the same 409 state. */
+// r5 (opus 10): the check already fetched the holder's row, so the alert names them and offers the profile (R4-10 pattern).
+export const OLDER_HOLDER = 'Олеся Гуменюк'
 export const olderAlert = errAlert(
   'Цей email уже зайнятий',
-  'Його має користувач, створений раніше. Єдиний вихід — «Почати з іншим email».',
-).replace('role="alert"', 'role="alert" id="cf-r" tabindex="-1"')
+  `Його має ${OLDER_HOLDER}: профіль створено раніше. Новому користувачу потрібен інший email — «Почати з іншим email».`,
+)
+  .replace('role="alert"', 'role="alert" id="cf-r" tabindex="-1"')
+  .replace(
+    /<\/div><\/div><\/div><\/div>$/,
+    `</div><span class="btn secondary" role="button" style="height:44px;font-size:15px;margin-top:10px">Відкрити профіль</span></div></div></div>`,
+  )
 /** N7 bar: primary «Почати з іншим email», then the disabled «Створити користувача» with its reason. */
 export const conflictBar = (create = 'Створити користувача') =>
   `<span class="btn primary" role="button" style="width:100%">Почати з іншим email</span><span class="btn secondary" role="button" aria-disabled="true" aria-describedby="cf-r" style="width:100%;margin-top:8px;opacity:0.45">${create}</span>`
@@ -350,7 +355,7 @@ export function stepResult({ none = false, role = 'Сеньйор' } = {}) {
         'file-x',
       )
     : `<div class="t-foot muted">${DRAFT_NOTE}</div>`
-  return `${head}<div class="group" style="margin:0">${row('Ім’я', NEW.name)}${row('Роль', role)}${row('Email', NEW.email.replace('@', '<wbr>@'), true)}${row('Частка', '26%')}${row('Контракт', 'Не додано')}</div>${tail}`
+  return `${head}<div class="group" style="margin:0">${row('Ім’я', NEW.name)}${row('Роль', role)}${row('Email', NEW.email.replace('@', '<wbr>@'), true)}${row('Частка', '40%')}${row('Контракт', 'Не додано')}</div>${tail}`
 }
 
 /**
@@ -556,7 +561,6 @@ export function editBody({ self = false, loading, role = 'SENIOR', state = '' } 
       ...wallet,
       secTitle('Команда'),
       hrField,
-      pickerField('eac', 'Бухгалтер', 'Марія Петренко'),
       F({ id: 'ech', label: 'Telegram-канал команди', value: 'https://t.me/alpha_team' }),
     ]
   const html = [...top, ...body].join('')
@@ -576,11 +580,11 @@ export const archiveUnknownAlert = errAlert(
   85,
 ).replace('role="alert"', 'role="alert" tabindex="-1"')
 const IMPACT = `<p style="margin:0"><b style="font-weight:600">Олег Ткач</b> та команда «<b style="font-weight:600">Альфа</b>» — пов’язана пара, архівувати окремо не можна. В архів підуть: профіль сеньйора, команда і всі її проєкти (2 проєкти: Проєкт «Альфа», Проєкт «Бета»). Вхід у CRM для цього акаунта буде закрито.</p>
-  <p style="margin:8px 0 0">У команді 2 HR/бухгалтери, на її проєктах — 3 джуніори: їхні профілі залишаються активними, оплату вони отримують як і раніше. Після відновлення HR/бухгалтерів доведеться додати в команду заново.</p>
+  <p style="margin:8px 0 0">У команді 2 HR, на проєктах — 3 джуніори: їхні профілі залишаються активними, оплату вони отримують як і раніше. Після відновлення HR доведеться додати в команду заново.</p>
   <p style="margin:8px 0 0" class="muted">Відновлення можливе — пара «сеньйор+команда» повернеться, але проєкти відновлювати окремо.</p>`
 /** N9: today's ArchivePendingTransactionsList — it renders nothing when the list is empty. */
 export const TX = [
-  ['Олег Ткач · Зарплата · Жовтень 2026', '48 000 UAH'],
+  ['Олег Ткач · Дохід сеньйора (неоплачена частка) · 28.10.2026', '980 USD'],
   ['Олег Ткач · Дохід сеньйора (неоплачена частка) · 14.10.2026', '1 250 USD'],
 ]
 export const txBlock = (rows = TX) =>
@@ -591,7 +595,7 @@ export const impactSummary = `<p style="margin:0"><b style="font-weight:600">О�
 const impactRetry = `<div role="alert" tabindex="-1" class="col" style="gap:10px;align-items:flex-start"><p style="margin:0;color:var(--destructive)">Не вдалося порахувати наслідки архівації</p><span class="btn secondary" role="button" style="height:44px;font-size:15px">${icon('refresh-cw', { size: 18 })}Повторити</span></div>`
 /** N5 + P7: nothing attached → a plain confirm (no typed name) and an undo toast. Drawn with an HR user: a JUNIOR's team memberships are not in the impact answer, so a JUNIOR always types the name. */
 export const PLAIN_NAME = 'Ірина Мельник'
-const PLAIN = `<p style="margin:0">В архів піде профіль <b style="font-weight:600">${PLAIN_NAME}</b>. Вхід у CRM для цього акаунта буде закрито.</p><p style="margin:8px 0 0" class="muted">Профіль можна відновити з архіву.</p>`
+const PLAIN = `<p style="margin:0"><b style="font-weight:600">${PLAIN_NAME}</b>: профіль піде в архів. Вхід у&nbsp;CRM для цього акаунта буде закрито.</p><p style="margin:8px 0 0" class="muted">Профіль можна відновити з архіву.</p>`
 /**
  * impact: 'shown' | 'loading' | 'failed' | 'plain' | 'summary' (keyboard open); pending makes the typed field read-only.
  */
@@ -632,6 +636,6 @@ export function archiveBody({
   ${typedField}</div>`
 }
 /** R4-23: white label on the filled destructive button needs 4.5:1; the text token --destructive gives 3.57:1, so the fill is a darker red. */
-export const DESTRUCTIVE_FILL = 'oklch(0.52 0.2 24)'
+export const DESTRUCTIVE_FILL = 'var(--destructive-solid)'
 export const archiveBtn = (armed = false, pending = false, label = 'Архівувати') =>
   `<span class="btn${pending ? ' pend' : ''}" role="button"${armed && !pending ? '' : ' aria-disabled="true"'} style="width:100%;background:${DESTRUCTIVE_FILL};color:#fff;${armed ? '' : 'opacity:0.45'}">${pending ? spin.replace('var(--primary-fg)', '#fff') : icon('archive', { size: 18 })}${pending ? 'Архівуємо…' : label}</span>${pending ? '<span role="status" style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)">Архівуємо…</span>' : ''}`

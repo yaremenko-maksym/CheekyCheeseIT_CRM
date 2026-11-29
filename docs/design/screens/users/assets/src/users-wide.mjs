@@ -22,6 +22,7 @@ import {
   archiveUnknownBanner,
   archiveFailedBanner,
   foldBanner,
+  wideBanners,
   withNavDot,
   CHECK_FAILED_NOTE,
   permissionBlock,
@@ -206,7 +207,8 @@ function userTable(
       return `<tr${st}>${cols.map(([c]) => by[c]).join('')}</tr>`
     })
     .join('')
-  return `<table style="width:100%;table-layout:fixed;border-collapse:separate;border-spacing:0;font-size:14px">${colgroup}<thead><tr>${th}</tr></thead><tbody>${skRows}${tr}</tbody></table>`
+  // primitives-v2 §12.0: the selected table row also carries the 2 px `--primary` leading bar
+  return `<style>tr[aria-selected="true"]>td:first-child{box-shadow:inset 2px 0 0 var(--primary)}</style><table style="width:100%;table-layout:fixed;border-collapse:separate;border-spacing:0;font-size:14px">${colgroup}<thead><tr>${th}</tr></thead><tbody>${skRows}${tr}</tbody></table>`
 }
 
 const STATUS = ['Активні', 'Архів', 'Усі']
@@ -356,14 +358,9 @@ const emailDialog = () =>
 const undoToast = ({ touch = false } = {}) =>
   `<div class="toast" role="status" style="left:auto;right:24px;width:420px;bottom:24px"><span class="grow">${F.PLAIN_NAME}: архівовано</span><span role="button" style="height:${touch ? 44 : 36}px;padding:0 12px;display:flex;align-items:center;font-weight:600;color:var(--primary)">Відновити</span></div>`
 
-/** A banner inside the desktop card column: no side margin, 36 px buttons. */
+/** A banner inside the desktop card column: no side margin; ≥ 640 anatomy (actions right), 36 px buttons. */
 const deskBanner = (html) =>
-  html
-    .replaceAll('margin:0 12px 6px', 'margin:0 0 6px')
-    .replace(
-      /height:44px;font-size:15px;flex:1/g,
-      'height:36px;font-size:14px;flex:none;padding:0 14px',
-    )
+  wideBanners(html.replaceAll('margin:0 12px 6px', 'margin:0 0 6px'), { touch: false })
 
 /** Row «⋯» menu (anchored to the hovered row). Self: archive disabled with its reason. touch: 44 px rows. */
 function rowMenu(top, right, { self = false, touch = false } = {}) {
@@ -393,7 +390,7 @@ const tabList = (
     body ||
     `${sortHead(count)}<div class="group" style="margin:0 12px">${rows
       .map((x, i) =>
-        w >= 900 ? userRow(x, { selected: i === selected, compact: true }) : tabletRow(x),
+        w >= 900 ? userRow(x, { selected: i === selected, compact: true, trigger: true }) : tabletRow(x),
       )
       .join('')}</div>`
   }</div></section>`
@@ -554,6 +551,7 @@ export function wideFrames() {
         active: '/users',
         list: tabList(960, {
           selected: 0,
+          // the 360 list pane is under 640 wide, so the banner keeps the phone anatomy (actions under the text)
           banner: unknownBanner(),
           rows: USERS.slice(0, 8),
           count: '8 користувачів',
@@ -634,15 +632,25 @@ export function wideFrames() {
       overlay: undoToast({ touch: true }),
     }),
     tab('list-write-failed-banner-768', {
-      listOpts: { banner: failedBanner(), rows: USERS.slice(0, 8), count: '8 користувачів' },
+      listOpts: { banner: wideBanners(failedBanner()), rows: USERS.slice(0, 8), count: '8 користувачів' },
     }),
     // P12: the remaining closed-container outcomes and the dialogs that were rules at 768
     tab('list-unknown-banner-768', {
-      listOpts: { banner: unknownBanner(), rows: USERS.slice(0, 8), count: '8 користувачів' },
+      listOpts: { banner: wideBanners(unknownBanner()), rows: USERS.slice(0, 8), count: '8 користувачів' },
     }),
     tab('list-archive-unknown-banner-768', {
       listOpts: {
-        banner: archiveUnknownBanner(),
+        banner: wideBanners(archiveUnknownBanner()),
+        rows: USERS.slice(0, 8),
+        count: '8 користувачів',
+      },
+    }),
+    // r5 (sonnet 2, fable 2-3): the tablet banner stack — two shown, the rest folded, the rail item carries the dot
+    tab('list-banners-stack-768', {
+      listOpts: {
+        banner: wideBanners(
+          `${archiveFailedBanner('Тарас Савчук', true)}${unknownBanner()}${foldBanner(2, 'Невідомо, чи користувача Олег Ткач архівовано')}`,
+        ),
         rows: USERS.slice(0, 8),
         count: '8 користувачів',
       },
@@ -689,7 +697,7 @@ export function wideFrames() {
       withNavDot(
         usersDesk(1440, 900, {
           banner: deskBanner(
-            `${unknownBanner()}${archiveFailedBanner('Тарас Савчук', true)}${foldBanner(2)}`,
+            `${archiveFailedBanner('Тарас Савчук', true)}${unknownBanner()}${foldBanner(2, 'Невідомо, чи користувача Олег Ткач архівовано')}`,
           ),
         }),
       ),

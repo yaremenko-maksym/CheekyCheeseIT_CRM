@@ -45,7 +45,6 @@ export const R = {
   SENIOR: 'Сеньйор',
   JUNIOR: 'Джуніор',
   HR: 'HR',
-  ACCOUNTANT: 'Бухгалтер',
   DROP: 'Дроп',
 }
 const u = (i, name, email, role, tg, phone, tech, added, extra = {}) => ({
@@ -105,7 +104,7 @@ export const USERS = [
     'МП',
     'Марія Петренко',
     'mariia.petrenko@example.com',
-    'ACCOUNTANT',
+    'HR',
     '',
     '+380 63 000 03 03',
     [],
@@ -207,8 +206,10 @@ export const moreBtn = (x, focus = false) =>
   `<button type="button" aria-label="Дії: ${x.name}" aria-haspopup="dialog" style="appearance:none;border:0;background:none;color:var(--muted-fg);width:44px;height:44px;margin-right:4px;border-radius:22px;display:grid;place-items:center;flex:none${focus ? ';box-shadow:0 0 0 2px var(--bg),0 0 0 4px var(--primary)' : ''}">${icon('ellipsis', { size: 20 })}</button>`
 
 /**
- * Row: a link (avatar, name wrapping to two lines, «Роль · email» or «Архівовано {date}», optional match
- * line) + a sibling 44 px «⋯». The link and «⋯» are never nested. Swipe is a shortcut layer (aria-hidden).
+ * Row: a link (avatar, name wrapping to two lines, «Роль · email» or «Архівовано {date}», optional match line).
+ * primitives-v2 «Row actions» (R2-30): a phone row pushes the profile, so it has no «⋯» — swipe, long-press
+ * (`row-actions-375`) and the profile carry its actions. `trigger` (the ≥ 640 list pane) adds the 44 px «⋯» in a
+ * reserved trailing slot; a row with no actions keeps the empty slot. The link and «⋯» are never nested.
  */
 export function userRow(
   x,
@@ -217,8 +218,9 @@ export function userRow(
     swipe = '',
     added = false,
     match = '',
-    focusMore = false,
+    pressed = false,
     compact = false,
+    trigger = false,
   } = {},
 ) {
   // R3-15: in the 360 px list pane of the two-pane layout the archive date is DD.MM.YY, so it is never cut
@@ -232,10 +234,21 @@ export function userRow(
     added && !x.archived ? `<span class="t-cap muted num" style="flex:none">${x.added}</span>` : ''
   const m = match ? `<div class="t-foot trunc" style="color:var(--fg)">${match}</div>` : ''
   const label = `${x.name}, ${R[x.role]}${x.archived ? `, архівовано ${x.archived}` : ''}${x.self ? ', це ви' : ''}${match ? `, ${match.replace(/<[^>]+>/g, '')}` : ''}`
-  const row = `<div class="lrow two" style="padding:0;gap:0;--inset:68px;background:${selected ? 'var(--raised)' : 'var(--card)'}${swipe ? ';transform:translateX(-176px)' : ''}">
-  <a href="#" aria-label="${label}"${selected ? ' aria-current="true"' : ''} style="flex:1;min-width:0;display:flex;align-items:center;gap:12px;padding:10px ${hasActions(x) ? 4 : 16}px 10px 16px;color:inherit;text-decoration:none;min-height:64px">${avatar(x)}
+  // primitives-v2 §12.0: one selection cue — `--raised`, a 2 px `--primary` leading bar, `aria-current`; pressed is `--accent`
+  const bg = selected
+    ? 'var(--raised);box-shadow:inset 2px 0 0 var(--primary)'
+    : pressed
+      ? 'var(--accent)'
+      : 'var(--card)'
+  const slot = !trigger
+    ? ''
+    : hasActions(x)
+      ? moreBtn(x)
+      : '<span aria-hidden="true" style="width:48px;flex:none"></span>'
+  const row = `<div class="lrow two" style="padding:0;gap:0;--inset:68px;background:${bg}${swipe ? ';transform:translateX(-176px)' : ''}">
+  <a href="#" aria-label="${label}"${selected ? ' aria-current="true"' : ''} style="flex:1;min-width:0;display:flex;align-items:center;gap:12px;padding:10px ${trigger ? 4 : 16}px 10px 16px;color:inherit;text-decoration:none;min-height:64px">${avatar(x)}
   <div class="grow col" style="gap:2px;min-width:0"><div class="row" style="gap:6px;min-width:0;align-items:flex-start"><span class="t-body" style="font-weight:500;${CLAMP2};${x.archived ? 'color:var(--muted-fg)' : ''}">${x.name}</span>${x.self ? youPill : ''}<span class="grow"></span>${time}</div>
-  <div class="t-foot muted trunc">${second}</div>${m}</div></a>${hasActions(x) ? moreBtn(x, focusMore) : ''}</div>`
+  <div class="t-foot muted trunc">${second}</div>${m}</div></a>${slot}</div>`
   return swipe ? `<div style="position:relative;overflow:hidden">${swipe}${row}</div>` : row
 }
 const list = (rows, opts) =>
@@ -344,8 +357,15 @@ function searchWith(q) {
 /** M4 banner: an unresolved create stays visible above the list after the wizard closed. */
 export const writeBanner = (title, action = 'Перевірити', { failed = false, note = '' } = {}) => {
   const tone = failed ? 22 : 85
-  return `<div role="status" style="margin:0 12px 6px;padding:10px 12px;border-radius:12px;background:oklch(0.2 0.04 ${tone});border:1px solid oklch(0.38 0.09 ${tone})"><div class="row" style="gap:10px;align-items:flex-start"><span style="color:${failed ? 'var(--destructive)' : 'var(--warning)'};margin-top:1px">${icon(failed ? 'circle-alert' : 'circle-help', { size: 18 })}</span><div class="grow" style="min-width:0"><div style="font-size:15px;font-weight:600;overflow-wrap:anywhere">${title}</div>${note ? `<div class="t-foot muted" style="margin-top:4px;font-size:14px;line-height:20px">${note}</div>` : ''}<div class="row" style="gap:8px;margin-top:8px"><span class="btn secondary" role="button" style="height:44px;font-size:15px;flex:1">${action}</span><span class="btn ghost" role="button" style="height:44px;font-size:15px;flex:1">Приховати</span></div></div></div></div>`
+  // Classes wb-* let the ≥ 640 wrapper (wideBanners) put the actions right of the text on one line (primitives-v2 §12, R5-32).
+  return `<div role="status" class="wb" style="margin:0 12px 6px;padding:10px 12px;border-radius:12px;background:oklch(0.2 0.04 ${tone});border:1px solid oklch(0.38 0.09 ${tone})"><div class="row wb-row" style="gap:10px;align-items:flex-start"><span style="color:${failed ? 'var(--destructive)' : 'var(--warning)'};margin-top:1px">${icon(failed ? 'circle-alert' : 'circle-help', { size: 18 })}</span><div class="grow wb-main" style="min-width:0"><div class="wb-text" style="min-width:0"><div style="font-size:15px;font-weight:600;overflow-wrap:anywhere">${title}</div>${note ? `<div class="t-foot muted" style="margin-top:4px;font-size:14px;line-height:20px">${note}</div>` : ''}</div><div class="row wb-acts" style="gap:8px;margin-top:8px"><span class="btn secondary" role="button" style="height:44px;font-size:15px;flex:1">${action}</span><span class="btn ghost" role="button" style="height:44px;font-size:15px;flex:1">Приховати</span></div></div></div></div>`
 }
+/**
+ * ≥ 640 banner anatomy (primitives-v2 §12 Banner stack, R5-32): text left, actions right on the same line, vertically
+ * centred; only the text wraps. touch keeps 44 px buttons (tablet, coarse desktop); fine pointer 36 px.
+ */
+export const wideBanners = (html, { touch = true } = {}) =>
+  `<style>.wbs .wb-main{display:flex;align-items:center;gap:16px}.wbs .wb-text{flex:1}.wbs .wb-acts{margin-top:0;flex:none}.wbs .wb-acts .btn{flex:none;padding:0 14px${touch ? '' : ';height:36px;font-size:14px'}}.wbs .wb-row{align-items:center}</style><div class="wbs">${html}</div>`
 // P3: one banner per unresolved write whose container was closed. Newest first; the action is the only way forward.
 export const unknownBanner = (email = F.NEW.email, note = '') =>
   writeBanner(`Невідомо, чи створено ${email}`, 'Перевірити', { note })
@@ -370,9 +390,9 @@ export const archiveUnknownBanner = (name = 'Олег Ткач', restore = false
     'Перевірити',
     { note },
   )
-/** P3 stacking: the newest two banners show, the rest fold under one «Ще {n}» line. */
-export const foldBanner = (n) =>
-  `<div role="button" aria-expanded="false" style="margin:0 12px 6px;height:44px;border-radius:12px;border:1px solid var(--border);background:var(--surface);display:flex;align-items:center;justify-content:center;gap:6px;font-size:15px;font-weight:600">${icon('chevron-down', { size: 18 })}Ще ${n}</div>`
+/** Banner fold (primitives-v2 §12, `banner-fold.1`): two banners show, the rest fold into «Ще {n}: {title} · Показати». */
+export const foldBanner = (n, title) =>
+  `<button type="button" aria-expanded="false" class="row" style="width:calc(100% - 24px);margin:0 12px 6px;justify-content:space-between;gap:12px;min-height:44px;padding:0 12px;border-radius:12px;background:var(--surface);border:1px solid var(--border);font:inherit;font-size:14px;color:var(--fg)"><span class="num trunc" style="min-width:0">Ще ${n}: ${title}</span><span style="color:var(--primary);font-weight:600;flex:none">Показати</span></button>`
 /**
  * R4-02: while a failed or unknown banner is unresolved the «Користувачі» nav item carries an 8 px dot, so the outcome
  * is not lost off-route. The foundation shell is not edited: the dot is injected into the rendered markup (phone tab,
@@ -380,9 +400,10 @@ export const foldBanner = (n) =>
  */
 export const NAV_DOT_LABEL = 'Користувачі: є невирішені повідомлення'
 const navDot = (style) =>
-  `<i role="img" aria-label="${NAV_DOT_LABEL}" style="width:8px;height:8px;border-radius:4px;background:var(--primary);flex:none;${style}"></i>`
-export const withNavDot = (html) =>
-  html
+  `<i role="img" aria-label="${NAV_DOT_LABEL}" style="width:8px;height:8px;border-radius:4px;background:var(--destructive);flex:none;${style}"></i>`
+export const withNavDot = (html) => {
+  if (html.includes(NAV_DOT_LABEL)) return html
+  let out = html
     .replace(
       '<span>Користувачі</span></div>',
       `<span>Користувачі</span>${navDot('position:absolute;top:4px;left:calc(50% + 6px);box-shadow:0 0 0 2px var(--bg)')}</div>`,
@@ -391,6 +412,13 @@ export const withNavDot = (html) =>
       '<span class="grow trunc">Користувачі</span>',
       `<span class="grow trunc">Користувачі</span>${navDot('')}`,
     )
+  // tablet rail item (r5 fable 3): the dot sits on the item's icon
+  const at = out.indexOf('max-width:66px">Користувачі')
+  const ic = at < 0 ? -1 : out.lastIndexOf('<span style="color:var(--primary)">', at)
+  if (ic >= 0)
+    out = `${out.slice(0, ic)}<span style="color:var(--primary);position:relative">${navDot('position:absolute;top:-2px;right:-6px;box-shadow:0 0 0 2px var(--card)')}${out.slice(ic + '<span style="color:var(--primary)">'.length)}`
+  return out
+}
 /** P4: the check itself failed — the unknown banner stays and says so. */
 export const CHECK_FAILED_NOTE = 'Перевірка не вдалася. Спробуйте ще раз.'
 /** P5: a banner restored from sessionStorage cannot reopen unsaved values. */
@@ -456,7 +484,7 @@ const roleOpt = (label, cur = false) =>
 
 /** List filter «Роль»: «Усі ролі» + every role incl. Адміністратор (as today's select). */
 function roleFilter(w, h) {
-  const body = `<div role="listbox" aria-label="Фільтр за роллю"><div class="group">${['Усі ролі', 'Адміністратор', 'Сеньйор', 'Джуніор', 'HR', 'Бухгалтер', 'Дроп'].map((r) => roleOpt(r, r === 'Усі ролі')).join('')}</div></div>`
+  const body = `<div role="listbox" aria-label="Фільтр за роллю"><div class="group">${['Усі ролі', 'Адміністратор', 'Сеньйор', 'Джуніор', 'HR', 'Дроп'].map((r) => roleOpt(r, r === 'Усі ролі')).join('')}</div></div>`
   return sheet({ w, h, top: Math.round(h * 0.36), title: 'Роль', trail: closeBtn, body })
 }
 
@@ -486,7 +514,7 @@ function rowActionsSheet(w, x) {
 
 /** Create picker: every role except ADMIN (the create role list today). */
 function rolePicker(w, h) {
-  const body = `<div role="listbox" aria-label="Роль"><div class="group">${['Сеньйор', 'Джуніор', 'HR', 'Бухгалтер', 'Дроп'].map((r) => roleOpt(r, r === 'Сеньйор')).join('')}</div></div>`
+  const body = `<div role="listbox" aria-label="Роль"><div class="group">${['Сеньйор', 'Джуніор', 'HR', 'Дроп'].map((r) => roleOpt(r, r === 'Сеньйор')).join('')}</div></div>`
   return stacked(sheet({ w, h, top: Math.round(h * 0.48), title: 'Роль', trail: closeBtn, body }))
 }
 
@@ -507,7 +535,7 @@ function editSheet(w, h, o = {}) {
 }
 
 /** Sheet height in px for the short archive states (header + body + the pinned bar). */
-const SHORT_DETENT = { plain: 320, failed: 360, loading: 360 }
+const SHORT_DETENT = { plain: 262, failed: 360, loading: 360 }
 function archiveSheet(
   w,
   h,
@@ -546,7 +574,7 @@ function archiveSheet(
   })
     .replace('role="dialog"', 'role="alertdialog" aria-describedby="ar-d"')
     .replace('aria-label="Архівувати"', 'aria-label="Архівувати користувача"')
-  return usersScreen(w, h, { overlay: s + (keyboard ? textKeyboard() : ''), showFab: false })
+  return usersScreen(w, h, { overlay: s + (keyboard ? textKeyboard('done') : ''), showFab: false })
 }
 
 const dirtyConfirm = (w, created = false) =>
@@ -720,7 +748,7 @@ function mobileFrames() {
       w,
       h,
       usersScreen(w, h, {
-        extra: `${sortHead('38 користувачів')}<div class="group">${USERS.map((x) => userRow(x, { focusMore: x === OLEH })).join('')}</div>`,
+        extra: `${sortHead('38 користувачів')}<div class="group">${USERS.map((x) => userRow(x, { pressed: x === OLEH })).join('')}</div>`,
         overlay: rowActionsSheet(w, OLEH),
       }),
     ),
@@ -903,8 +931,8 @@ function mobileFrames() {
       ['list-archive-failed-banner-375', archiveFailedBanner()],
       [
         'list-banners-stack-375',
-        // R4-08: under 640 only the newest banner shows, the rest fold under «Ще {n}»; R4-02: the nav dot
-        `${archiveFailedBanner('Тарас Савчук', true)}${foldBanner(2)}`,
+        // primitives-v2 §12: two banners show on every class, the rest fold into «Ще {n}: {title} · Показати»
+        `${archiveFailedBanner('Тарас Савчук', true)}${unknownBanner()}${foldBanner(2, 'Невідомо, чи користувача Олег Ткач архівовано')}`,
       ],
       ['list-banner-check-failed-375', archiveUnknownBanner('Олег Ткач', false, CHECK_FAILED_NOTE)],
       ['list-banner-reload-375', failedBanner('Олег Ткач', RELOAD_NOTE)],
@@ -965,7 +993,7 @@ function mobileFrames() {
         body: permissionBlock(),
       }),
     ),
-    // N13: HR and ACCOUNTANT get the same panel with their own navigation (no «Користувачі» entry)
+    // N13: HR gets the same panel with their own navigation (no «Користувачі» entry)
     M(
       'permission-hr-375',
       w,
@@ -974,18 +1002,6 @@ function mobileFrames() {
         sub: '',
         showFab: false,
         navRole: 'HR',
-        active: '',
-        body: permissionBlock(),
-      }),
-    ),
-    M(
-      'permission-accountant-375',
-      w,
-      h,
-      usersScreen(w, h, {
-        sub: '',
-        showFab: false,
-        navRole: 'ACCOUNTANT',
         active: '',
         body: permissionBlock(),
       }),
@@ -1001,10 +1017,14 @@ function mobileFrames() {
  */
 const DISABLED_CSS = `<style>[aria-disabled="true"].btn:not(.pend),[aria-disabled="true"][role="button"]:not(.pend){opacity:.45}</style>`
 export function frames() {
-  return [...mobileFrames(), ...wideFrames()].map((f) => ({
-    ...f,
-    html: f.html.includes('</head>')
-      ? f.html.replace('</head>', `${DISABLED_CSS}</head>`)
-      : DISABLED_CSS + f.html,
-  }))
+  return [...mobileFrames(), ...wideFrames()].map((f) => {
+    // fable r5-4: every frame that shows an unresolved write banner also shows the nav dot (R4-02)
+    const html = /^list-.*banner/.test(f.name) ? withNavDot(f.html) : f.html
+    return {
+      ...f,
+      html: html.includes('</head>')
+        ? html.replace('</head>', `${DISABLED_CSS}</head>`)
+        : DISABLED_CSS + html,
+    }
+  })
 }
