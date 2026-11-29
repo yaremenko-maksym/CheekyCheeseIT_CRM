@@ -133,10 +133,6 @@ export class TeamsService {
       filtered = allTeams.filter((t) =>
         t.members.some((m) => m.userId === currentUser.id && m.leftAt === null),
       )
-    } else if (currentUser.role === 'MANAGER') {
-      // manager-role plan PR 2: default deny. Membership is not a grant (ADMIN/HR may add
-      // a MANAGER user to a team); his scoped team access comes with a later PR.
-      filtered = []
     } else if (currentUser.role === 'SENIOR' || currentUser.role === 'JUNIOR') {
       // SENIOR/JUNIOR: show teams where they are a static member
       // For JUNIORs derived from projects, also include teams where their senior is

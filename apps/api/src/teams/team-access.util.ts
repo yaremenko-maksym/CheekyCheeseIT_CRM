@@ -23,8 +23,6 @@ export function assertAccess(
   allProjects: ProjectWithMembers[],
 ) {
   if (currentUser.role === 'ADMIN') return
-  // manager-role plan PR 2: default deny, even for a MANAGER who is a member.
-  if (currentUser.role === 'MANAGER') throw new ForbiddenException()
 
   // HIGH-1: `leftAt === null` — a soft-deleted (removed) static membership
   // must not keep granting access. This also covers the DROP role (fail-closed):
