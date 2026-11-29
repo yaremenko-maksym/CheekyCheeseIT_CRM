@@ -89,8 +89,12 @@ Reconciled against a raw `grep` over the same roots (non-test files):
   the projects drop team (SENIOR actor), `finance/active-teams.util` (own teams in SENIOR flows), resume
   `templateForNewResume` (a template name from `senior_resumes`, which a MANAGER has none of), the pending queue
   (senior ids). Deny spec: `teams/team-manager-member.rbac.integration.spec.ts` (red before the filter: HR and SENIOR
-  teammates listed and downloaded the MANAGER's SCAN / RESUME). Not changed: an HR of the team may still remove a
-  MANAGER member (`removeTeamMember`).
+  teammates listed and downloaded the MANAGER's SCAN / RESUME).
+- Review round 3 (owner decision 2026-11-29, SR-M-1 / CR3-M-2): removing a MANAGER member is ADMIN-only too
+  (`teams/team-membership.util.ts:removeTeamMember`, `TEAM_REMOVE_MANAGER_ADMIN_ONLY` 403 before any write; unit test
+  in `team-membership.util.spec.ts`, HTTP test in `team-manager-member.rbac.integration.spec.ts`: the team HR is
+  refused and the row stays active, ADMIN removes him). CR3-M-1: an added MANAGER gets no `TEAM_MEMBER_ADDED`
+  notification (he is refused that team); his teammates are still told he joined.
 - The six `meeting-recorder.controller.ts` rows read `no-roles`, but `MeetingRecorderAdminController` carries a
   class-level `@Roles('ADMIN')`. The generator attributed both classes in the file to one.
 
@@ -806,11 +810,11 @@ Reconciled against a raw `grep` over the same roots (non-test files):
 
 #### `apps/api/src/teams/team-membership.util.ts`
 
-- [x] `currentUser` — admin-cmp; role-branch — **ADMIN or MANAGER-in-scope** — PR 2: reached only through projects / teams handlers the sweep shows refusing MANAGER, and the users handlers that refuse him (user creation / archive) (`projects.manager-deny.rbac.integration.spec.ts`, `users.manager-deny.rbac.integration.spec.ts`); tail: data role: `teams/team-membership.util.ts:currentUser`, removed member role HR; grant: PR 3
+- [x] `currentUser` — admin-cmp; role-branch — **ADMIN or MANAGER-in-scope** — PR 2: reached only through projects / teams handlers the sweep shows refusing MANAGER, and the users handlers that refuse him (user creation / archive) (`projects.manager-deny.rbac.integration.spec.ts`, `users.manager-deny.rbac.integration.spec.ts`); tail: data role: `teams/team-membership.util.ts:currentUser`, removed member role HR; a MANAGER member is removed by ADMIN only (`TEAM_REMOVE_MANAGER_ADMIN_ONLY`, owner 2026-11-29, team-membership.util.spec.ts + team-manager-member.rbac.integration.spec.ts); grant: PR 3
 
 #### `apps/api/src/teams/team-notifications.util.ts`
 
-- [x] `title` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: reached only through projects / teams handlers the sweep shows refusing MANAGER, and the users handlers that refuse him (user creation / archive) (`projects.manager-deny.rbac.integration.spec.ts`, `users.manager-deny.rbac.integration.spec.ts`); tail: data role: `teams/team-notifications.util.ts:title`, member role of recipients; a MANAGER member is skipped as a recipient (`TEAMMATE_ROLES`, team-notifications.util.spec.ts "an existing MANAGER member is not told who joined"); grant: PR 3
+- [x] `title` — role-branch — **ADMIN or MANAGER-in-scope** — PR 2: reached only through projects / teams handlers the sweep shows refusing MANAGER, and the users handlers that refuse him (user creation / archive) (`projects.manager-deny.rbac.integration.spec.ts`, `users.manager-deny.rbac.integration.spec.ts`); tail: data role: `teams/team-notifications.util.ts:title`, member role of recipients; a MANAGER member is skipped as a recipient (`TEAMMATE_ROLES`, team-notifications.util.spec.ts "an existing MANAGER member is not told who joined"), and an added MANAGER gets no `TEAM_MEMBER_ADDED` (CR3-M-1, "an added MANAGER is not told about the team he is refused"); grant: PR 3
 
 #### `apps/api/src/teams/teams.controller.ts`
 
