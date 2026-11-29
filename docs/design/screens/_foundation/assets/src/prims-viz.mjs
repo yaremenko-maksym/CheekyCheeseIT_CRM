@@ -138,8 +138,27 @@ export function draftsDesktop(w, h, { chooser = false } = {}) {
   // button, the type in «Тип», the amount in «Сума», and the fine-pointer «…» in the action slot (its menu:
   // «Відкрити» · «Видалити чернетку»). A click on the row opens the draft too; «…» is the only other way in.
   const cell = (inner, extra = '') => `<td style="background:${WARN(7)};${extra}">${inner}</td>`
-  const row = (wide) =>
-    `<tr aria-label="Чернетка −${AMOUNT} USD, результат невідомий, надіслано о\u00a0${SENT_AT}">${cell(`<span class="row num" style="gap:6px;color:var(--warning)">${icon('file-pen', { size: 16 })}<span class="muted">11.11</span></span>`, 'box-shadow:inset 2px 0 0 var(--warning)')}${cell(`<span class="row" style="gap:8px;min-width:0"><span class="trunc muted">Результат невідомий · ${SENT_AT}</span><button type="button" class="btn sm" aria-label="Відкрити чернетку −${AMOUNT} USD" style="flex:none;height:28px;padding:0 10px;font-size:13px;color:var(--primary);background:oklch(0.84 0.183 85.3 / 0.14);border:0">Відкрити</button></span>`)}${cell('<span class="muted">Витрата</span>')}${wide ? cell(`<span class="muted">${NO_PROJECT.uk}</span>`) : ''}${cell('')}${cell(amt(`−${AMOUNT} USD`), 'text-align:right;font-weight:600')}<td class="kcell" style="background:${WARN(7)}"><button type="button" class="iconbtn" aria-haspopup="menu" aria-label="Дії: чернетка −${AMOUNT} USD" style="width:32px;height:32px;margin:auto">${icon('ellipsis', { size: 18 })}</button></td></tr>`
+  // R9-03 (r10): the pinned draft row is built from the table's own column list (desktop.mjs COLS), so every cell
+  // sits in its column: the date alone in «Дата», the state and the send time in «Опис» with the tonal «Відкрити»
+  // in the 72 px status slot, the type in «Тип», the amount in «Сума», the «…» in the action column.
+  const row = (html) => {
+    const head = [...html.matchAll(/<th[^>]*>(?:<span[^>]*>)?([^<]+)/g)].map((m) => m[1].trim())
+    const C = {
+      Дата: () =>
+        cell(`<span class="num muted">11.11</span>`, 'box-shadow:inset 2px 0 0 var(--warning)'),
+      Опис: () =>
+        cell(
+          `<span class="row" style="gap:8px;width:100%;align-items:flex-start"><span class="grow col" style="gap:2px;min-width:0"><span style="color:var(--warning);font-weight:600">Результат невідомий</span><span class="t-foot muted num">Надіслано о\u00a0${SENT_AT}</span></span><span class="slot-status" style="flex:none;width:72px;display:flex;justify-content:flex-end"><button type="button" class="btn sm" aria-label="Відкрити чернетку −${AMOUNT} USD" style="min-height:28px;padding:0 8px;font-size:13px;color:var(--primary);background:oklch(0.84 0.183 85.3 / 0.14);border:0">Відкрити</button></span></span>`,
+        ),
+      Сума: () => cell(amt(`−${AMOUNT} USD`), 'text-align:right;font-weight:600'),
+      Чек: () => cell(''),
+      Тип: () => cell('<span class="muted">Витрата</span>'),
+      Проєкт: () => cell(`<span class="muted">${NO_PROJECT.uk}</span>`),
+      Дії: () =>
+        `<td class="kcell" style="background:${WARN(7)}"><button type="button" class="iconbtn" aria-haspopup="menu" aria-label="Дії: чернетка −${AMOUNT} USD" style="width:32px;height:32px;margin:auto">${icon('ellipsis', { size: 18 })}</button></td>`,
+    }
+    return `<tr data-row aria-label="Чернетка −${AMOUNT} USD, результат невідомий, надіслано о\u00a0${SENT_AT}">${head.map((h) => (C[h] || (() => cell('')))()).join('')}</tr>`
+  }
   const menu = chooser
     ? chooserMenu({ drafts: [DRAFT.unknown], pos: 'right:20px;top:52px', itemH: 40 })
     : ''
@@ -162,7 +181,7 @@ export function draftsDesktop(w, h, { chooser = false } = {}) {
       // The scroller pads by the stack height + 24 (52 + 24 + 24), so the pill never covers the last row.
       .replace('padding:20px 24px 24px;', 'padding:20px 24px 100px;')
       .replace('<tr aria-selected="true" style="background:var(--raised)">', '<tr>')
-      .replace('<tbody>', `<tbody>${row(/>Проєкт</.test(html))}`)
+      .replace('<tbody>', `<tbody>${row(html)}`)
       .replace(
         '<span class="btn primary" style="height:36px',
         `<span class="btn primary" aria-label="Нова транзакція, 1 чернетка потребує уваги"${chooser ? ' aria-haspopup="menu" aria-expanded="true" aria-controls="ch-menu"' : ''} style="position:relative;height:36px`,

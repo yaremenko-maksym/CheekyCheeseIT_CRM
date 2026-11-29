@@ -214,7 +214,10 @@ export const TXN_CSS = `.txn{display:grid;grid-template-columns:36px minmax(0,1f
 .txn .act{grid-column:4;grid-row:1 / span 3;align-self:center;margin-right:-8px}
 .skb{display:inline-block;vertical-align:middle;border-radius:6px}
 @container (min-width:520px){.txn .proj{grid-column:2;grid-row:2;margin-left:${TYPE_SLOT + 8}px}}`
-export function txnRow(x, { compact = false, menu = false, skeleton = false, i = 0 } = {}) {
+export function txnRow(
+  x,
+  { compact = false, menu = false, skeleton = false, i = 0, action = '', tone = '' } = {},
+) {
   const sk = (w, h) => `<span class="sk skb" style="width:${w}px;height:${h}px"></span>`
   const [type, ...rest] = skeleton ? ['', ''] : x.s.split(' · ')
   const secondary = rest.join(', ')
@@ -232,8 +235,9 @@ export function txnRow(x, { compact = false, menu = false, skeleton = false, i =
             ? chip(x.tag, x.warn ? 'warn' : '')
             : ''
   const clip = `<span class="muted" data-slot="clip" ${!skeleton && x.att ? 'aria-label="Є чек"' : 'aria-hidden="true"'} style="display:inline-flex;width:14px;justify-content:center">${!skeleton && x.att ? icon('paperclip', { size: 13 }) : ''}</span>`
-  const hl =
-    !skeleton && x.match
+  const hl = tone
+    ? `;box-shadow:inset 2px 0 0 ${tone};background:color-mix(in oklch, ${tone} 6%, transparent)`
+    : !skeleton && x.match
       ? ';background:oklch(0.84 0.183 85.3 / 0.1);box-shadow:inset 3px 0 0 var(--primary)'
       : ''
   // research 2026-11-29: a number never wraps and is never cut; the trailing track fits the widest realistic value.
@@ -241,7 +245,7 @@ export function txnRow(x, { compact = false, menu = false, skeleton = false, i =
   return `<div class="lrow two txn" data-row style="--inset:64px${menu ? ';--act:44px;padding-right:8px' : ''}${hl}"><div class="lead${skeleton ? ' sk' : ''}" data-track="lead">${skeleton ? '' : icon(x.ic, { size: 18 })}</div>
   <div class="t-body clamp2" data-track="title" style="font-weight:500;grid-column:2;grid-row:1">${skeleton ? sk([110, 90, 120][i % 3], 14) : x.t}</div><span class="amount ${!skeleton && !x.neg ? 'pos' : ''}" data-track="amount" data-edge="end" style="grid-column:3;grid-row:1;text-align:right;line-height:22px">${skeleton ? sk(96, 14) : amt(x.a)}</span>
   <span class="t-foot muted typ" data-track="type" style="font-weight:600">${skeleton ? sk(TYPE_SLOT - 16, 10) : type}</span><span class="t-foot muted t2" data-track="trail2" data-edge="end">${status}${clip}<span class="num" data-track="time" data-edge="end">${skeleton ? sk(40, 10) : x.time}</span></span>
-  <span class="t-foot muted trunc proj" data-track="project">${skeleton ? sk(120, 10) : secondary}</span>${menu ? (skeleton ? '<span class="act" aria-hidden="true" style="width:44px;height:44px"></span>' : `<button type="button" class="iconbtn act" aria-haspopup="menu" aria-label="Дії: ${x.t}">${icon('ellipsis', { size: 22 })}</button>`) : ''}</div>`
+  <span class="t-foot muted trunc proj" data-track="project"${action ? ' style="grid-column:2"' : ''}>${skeleton ? sk(120, 10) : secondary}</span>${action ? `<span data-slot="action" style="grid-column:3;grid-row:3;justify-self:end">${action}</span>` : ''}${menu ? (skeleton ? '<span class="act" aria-hidden="true" style="width:44px;height:44px"></span>' : `<button type="button" class="iconbtn act" aria-haspopup="menu" aria-label="Дії: ${x.t}">${icon('ellipsis', { size: 22 })}</button>`) : ''}</div>`
 }
 
 /** OD-4: the loading row IS the row (txnRow with skeleton: true), kept as a name for its callers. */

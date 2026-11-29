@@ -1010,11 +1010,32 @@ export const DRAFT = {
 }
 // A pinned row is never a primary (foundation §7.5): a tonal «Відкрити»; the tone marks failed / unknown.
 const TONE = { failed: 'var(--destructive)', unknown: 'var(--warning)' }
-// No icon tile on the phone row: «Результат невідомий · Витрата» must fit one line at 375 beside «Відкрити».
+// R9-03 (r10): a pinned draft row IS a txnRow: the state is the title, the signed amount sits in the trailing
+// track, line 2 is the type and the send time, and the tonal «Відкрити» takes line 3 of the trailing track, so the
+// pinned block and the list below share every track.
+const ICON = {
+  failed: 'circle-alert',
+  unknown: 'circle-help',
+  inflight: 'loader-circle',
+  armed: 'clock',
+}
 const draftRow = ({ kind, amount, state }) => {
   const t = TONE[kind]
-  const mix = (p) => (t ? `color-mix(in oklch, ${t} ${p}%, transparent)` : '')
-  return `<div style="padding:0 16px 8px"><div class="row" style="gap:10px;min-height:64px;padding:8px 8px 8px 14px;border-radius:14px;background:var(--card);border:1px solid ${t ? mix(40) : 'var(--border)'};box-shadow:inset 2px 0 0 ${t || 'var(--muted-fg)'}"><span class="grow col" style="gap:2px;min-width:0"><span class="t-body num" style="font-weight:600;white-space:nowrap">−${amount} USD</span><span class="t-foot muted num" style="overflow-wrap:anywhere">${state}</span></span><a class="btn sm secondary" href="#" aria-label="Відкрити чернетку: −${amount} USD, ${state.replaceAll(' · ', ', ')}" style="height:44px;padding:0 12px;${t ? `background:${mix(18)};border-color:${mix(45)}` : ''}">Відкрити</a></div></div>`
+  const parts = state.split(' · ')
+  const time = parts.find((x) => /^\d{1,2}:\d{2}$/.test(x)) || ''
+  const type = parts.at(-1)
+  const open = `<button type="button" class="btn sm" style="font-size:14px;padding:0 12px;background:${t ? `color-mix(in oklch, ${t} 16%, transparent)` : 'var(--surface)'};color:${t || 'var(--fg)'}">Відкрити</button>`
+  return txnRow(
+    {
+      t: parts[0],
+      s: `${type} · Без проєкту`,
+      a: `−${amount} USD`,
+      time,
+      ic: ICON[kind],
+      neg: true,
+    },
+    { action: open, tone: t },
+  )
 }
 // The slot precedence (unknown > failed > in flight > armed) orders the rows; at most two show.
 const RANK = { unknown: 0, failed: 1, inflight: 2, armed: 3 }
@@ -1032,7 +1053,9 @@ export const pinnedRows = (all) => {
     more > 0
       ? `<div style="padding:0 16px 8px"><button type="button" class="row" aria-expanded="false" style="width:100%;justify-content:space-between;min-height:44px;padding:0 14px;border-radius:12px;background:var(--surface);border:1px solid var(--border);font:inherit;font-size:15px;color:var(--fg);cursor:pointer"><span class="num">Ще ${more} ${chernetok(more)}</span><span style="color:var(--primary);font-weight:600">Показати</span></button></div>`
       : ''
-  return `<div style="padding-bottom:4px">${sorted.slice(0, shown).map(draftRow).join('')}${moreRow}</div>`
+  return sorted.length
+    ? `<div class="sechead"><span class="t-over">Чернетки</span></div><div class="group" data-grid>${sorted.slice(0, shown).map(draftRow).join('')}</div>${moreRow}`
+    : ''
 }
 const pinDrafts = (drafts) => {
   const body = financeBody()
