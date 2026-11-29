@@ -12,7 +12,7 @@ import { frames } from './finance-list.mjs'
 import { stateFrames } from './states.mjs'
 import { roleFrames } from './roles.mjs'
 import { round1Frames, assertFixtures } from './round1.mjs'
-import { swipeContrast, textContrast } from './contrast.mjs'
+import { swipeContrast, textContrast, nonTextContrast } from './contrast.mjs'
 
 const here = dirname(fileURLToPath(import.meta.url))
 const PW =
@@ -48,6 +48,8 @@ const tc = textContrast()
 console.log(
   `pills and muted text: lowest ${Math.min(...tc.map((r) => r.ratio))}:1 over ${tc.length} pairs`,
 )
+const nt = nonTextContrast()
+console.log(`non-text (switch tracks, knobs): lowest ${Math.min(...nt.map((r) => r.ratio))}:1 over ${nt.length} pairs`)
 // A later module may redraw a frame by name; the last one wins.
 const all = [
   ...new Map(
@@ -151,6 +153,27 @@ const toolbarRule = () =>
         .map(([c]) => c)
         .map((c) => c.textContent.trim().slice(0, 24) || c.tagName)
     })
+// R6-19 lesson: density follows the pointer, not the frame name. A frame is coarse when it is a phone
+// or tablet (< 1024) or a touch desktop (`.device.touch`, `-touch-` names); every interactive control,
+// menu items included, is then ≥ 44 px high (the foundation coarse target); at a fine pointer ≥ 24 × 24
+// (WCAG 2.5.8). Returns [controls measured, failures].
+const targetRule = (coarse) => {
+  const sel =
+    '[role=button],[role=menuitem],[role=switch],[role=tab],[role=checkbox],[role=searchbox],[role=combobox],button,.iconbtn,.btn'
+  const bad = []
+  let n = 0
+  for (const el of document.querySelectorAll(sel)) {
+    if (!el.offsetParent || el.closest('[aria-hidden="true"]')) continue
+    const r = el.getBoundingClientRect()
+    if (!r.width || r.bottom < 0 || r.top > innerHeight) continue
+    n++
+    const min = coarse ? 44 : 24
+    if (r.height < min - 0.5 || r.width < (coarse ? 24 : 24) - 0.5)
+      bad.push(`${(el.getAttribute('aria-label') || el.textContent).trim().slice(0, 24)} ${Math.round(r.width)}×${Math.round(r.height)}`)
+  }
+  return [n, bad]
+}
+let targets = 0
 let measured = 0
 let toolbars = 0
 const covered = []
@@ -169,6 +192,10 @@ for (const f of list) {
   const [typed, cut] = await page.evaluate(typeRule)
   measured += typed
   if (cut.length) covered.push(`${f.name}: type / project cut: ${cut.slice(0, 3).join(', ')}`)
+  const coarse = f.w < 1024 || /touch/.test(f.name) || f.html.includes('class="device touch"')
+  const [nT, small] = await page.evaluate(targetRule, coarse)
+  targets += nT
+  if (small.length) covered.push(`${f.name}: targets under ${coarse ? 44 : 24} px: ${small.slice(0, 4).join('; ')}`)
   const rows = await page.evaluate(toolbarRule)
   toolbars += rows.length
   const spill = rows.flat()
@@ -186,5 +213,5 @@ console.log(`rendered ${list.length} frames${magick ? '' : ' (no magick: unquant
 if (covered.length)
   throw new Error(`layout checks failed (M21, r8 type, R3-09):\n- ${covered.join('\n- ')}`)
 console.log(
-  `FAB / dock clear of every amount in ${list.length} frames; type and project whole in ${measured} table rows; ${toolbars} toolbars in one row`,
+  `FAB / dock clear of every amount in ${list.length} frames; type and project whole in ${measured} table rows; ${toolbars} toolbars in one row; ${targets} targets sized by pointer`,
 )

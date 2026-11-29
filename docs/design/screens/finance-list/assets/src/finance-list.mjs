@@ -590,11 +590,17 @@ export function desktopFrame({
   actions,
   crumb = 'Фінанси',
   overlay = '',
+  coarse = false,
 }) {
   const cta =
     actions ??
     `<span class="btn primary" style="height:36px;font-size:14px;padding:0 14px;border-radius:9px">${icon('plus', { size: 16, stroke: 2.4 })}Нова транзакція<span class="kbdkey" style="background:oklch(0 0 0 / 0.12);border-color:oklch(0 0 0 / 0.2);color:var(--primary-fg)">C</span></span>`
-  return `<style>${TABLE_CSS}</style><div class="device" style="width:${w}px;height:${h}px;flex-direction:row;position:relative">${sidebar(role)}
+  // M9, R6-19 lesson: a coarse pointer at desktop width sizes every control of the shell, the header and
+  // the pager to 44 px, not only the table.
+  const touchCss = coarse
+    ? '.device.touch :is(.iconbtn,.btn,[role=button]){min-height:44px!important}.device.touch .iconbtn{min-width:44px!important}'
+    : ''
+  return `<style>${TABLE_CSS}${touchCss}</style><div class="device${coarse ? ' touch' : ''}" style="width:${w}px;height:${h}px;flex-direction:row;position:relative">${sidebar(role)}
   <main class="grow col" style="min-width:0">
   <header class="row" style="height:56px;flex:none;padding:0 20px 0 24px;gap:12px;border-bottom:1px solid var(--border)">
     <div class="grow row" style="gap:8px;font-size:14px"><span class="muted">Гроші</span><span class="muted">${icon('chevron-right', { size: 14 })}</span><h1 style="font-size:14px;font-weight:600;margin:0">${crumb}</h1></div>
@@ -607,7 +613,7 @@ export function desktopFrame({
 const dBtn = (label, { on = false, x = false, whole = false } = {}) =>
   `<span class="row" role="button" ${whole ? `aria-label="Прибрати фільтр: ${label}"` : 'aria-haspopup="listbox"'} style="gap:4px;height:32px;padding:0 ${x ? 4 : 10}px 0 10px;border-radius:8px;font-size:13px;white-space:nowrap;${on ? 'background:var(--yellow-subtle);color:var(--fg);border:1px solid oklch(0.32 0.06 85)' : 'border:1px solid var(--input-border);color:var(--muted-fg)'}">${whole ? icon('calendar', { size: 13 }) : ''}${label}${x ? `<span ${whole ? 'aria-hidden="true"' : `role="button" aria-label="Прибрати фільтр: ${label}"`} style="display:grid;place-items:center;width:24px;height:24px">${icon('x', { size: 13 })}</span>` : icon('chevron-down', { size: 13 })}</span>`
 const dToggle = (on) =>
-  `<span class="row" role="switch" aria-checked="${on}" style="gap:8px;height:32px;padding:0 6px;font-size:13px;white-space:nowrap;color:var(--muted-fg)"><span style="width:30px;height:18px;border-radius:9px;position:relative;background:${on ? 'var(--primary)' : 'var(--secondary)'};border:1px solid var(--border)"><i style="position:absolute;top:2px;left:${on ? 14 : 2}px;width:12px;height:12px;border-radius:6px;background:${on ? 'var(--primary-fg)' : 'var(--fg)'}"></i></span>Показати видалені</span>`
+  `<span class="row" role="switch" aria-checked="${on}" style="gap:8px;height:32px;padding:0 6px;font-size:13px;white-space:nowrap;color:var(--muted-fg)"><span style="width:30px;height:18px;border-radius:9px;position:relative;background:${on ? 'var(--primary)' : 'var(--secondary);box-shadow:inset 0 0 0 1.5px var(--muted-fg)'};border:1px solid var(--border)"><i style="position:absolute;top:2px;left:${on ? 14 : 2}px;width:12px;height:12px;border-radius:6px;background:${on ? 'var(--primary-fg)' : 'var(--fg)'}"></i></span>Показати видалені</span>`
 
 // The count reads «132 транзакції», or «18 з 132» while filters narrow the list (A-5).
 // R3-09 / M22: the ADMIN preset sits after the search, as on phone; it hides while a

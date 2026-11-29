@@ -184,6 +184,7 @@ export const rowMenuD = (w, h, { coarse = false } = {}) => {
   return desktopFrame({
     w,
     h,
+    coarse,
     body: `${touch(toolbar({ w, deleted: false }))}${table(PAGE, { w, sel: 3, menuFor: 3, coarse })}${touch(pager())}`,
     overlay: menu,
   })

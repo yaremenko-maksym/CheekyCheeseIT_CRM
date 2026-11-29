@@ -31,6 +31,7 @@ import {
   phoneTab,
   notice,
   ERROR,
+  FILTERED,
   retry,
   filterBody,
   SHOW_N,
@@ -403,6 +404,19 @@ const filters768 = (w, h) =>
     body: `${searchAndFilters({ active: ['Статус: Очікує валідації'], match: PENDING_ROWS.length })}${dayList(PENDING_ROWS)}`,
     overlay: filterPanel(w),
   })
+// R6-08 lesson: the two-pane tablet during a list error and with no results. A load error has no list,
+// so no selection: the pane shows its empty placeholder. No results keep the open record in the pane,
+// marked as outside the results, until the user closes it or picks another row.
+const OUTSIDE = `<div role="status" class="row" style="gap:8px;margin:0 0 12px;padding:10px 12px;border-radius:10px;background:var(--surface);font-size:14px;color:var(--muted-fg)">${icon('search-x', { size: 16 })}Не відповідає пошуку та фільтрам</div>`
+const error1000 = (w, h) =>
+  tabletFrame({ w, h, pane: emptyPane, body: `${searchAndFilters()}${stateBlock(ERROR)}` })
+const filtered1000 = (w, h) =>
+  tabletFrame({
+    w,
+    h,
+    pane: pane({ x: DETAIL, banner: OUTSIDE }),
+    body: `${searchAndFilters({ q: 'оренда', active: ['Статус: Відхилено'], match: 0 })}${stateBlock(FILTERED)}`,
+  })
 const error768 = (w, h) => tabletFrame({ w, h, body: `${searchAndFilters()}${stateBlock(ERROR)}` })
 
 // ---------- Coarse pointer at desktop width (M9): 44 px controls, 52 px rows, «…» always visible ----------
@@ -412,6 +426,7 @@ const touchD = (w, h) =>
   desktopFrame({
     w,
     h,
+    coarse: true,
     body: `${touch(toolbar({ w, deleted: false }))}${table(PAGE, { w, sel: 1, coarse: true })}${touch(pager())}`,
   })
 
@@ -445,6 +460,8 @@ export function round1Frames() {
   return [
     M('main-1000', 1000, 760, main1000(1000, 760)),
     M('main-1000-empty-pane', 1000, 760, main1000Empty(1000, 760)),
+    M('error-1000', 1000, 760, error1000(1000, 760)),
+    M('filtered-1000', 1000, 760, filtered1000(1000, 760)),
     M('drafts-unknown-1000', 1000, 760, draftsUnknownT(1000, 760, emptyPane)),
     M('loading-1000', 1000, 760, loading1000(1000, 760)),
     D('main-touch-1180', 1180, 820, touchD(1180, 820)),

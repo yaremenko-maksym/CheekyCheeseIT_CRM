@@ -100,6 +100,20 @@ export function textContrast() {
   return rows
 }
 
+/** WCAG 1.4.11 (R6-20 lesson): the «Показати видалені» switch — the off track's outline and the on track
+ * against the toolbar, the knob against its track in both states. Each must reach 3:1. */
+export function nonTextContrast() {
+  const rows = [
+    { what: 'switch off: track outline on --bg', fg: 'var(--muted-fg)', bg: 'var(--bg)' },
+    { what: 'switch off: knob on track', fg: 'var(--fg)', bg: 'var(--secondary)' },
+    { what: 'switch on: track on --bg', fg: 'var(--primary)', bg: 'var(--bg)' },
+    { what: 'switch on: knob on track', fg: 'var(--primary-fg)', bg: 'var(--primary)' },
+  ].map((r) => ({ ...r, ratio: Math.round(ratio(r.fg, r.bg) * 100) / 100 }))
+  const low = rows.filter((r) => r.ratio < 3)
+  if (low.length) throw new Error(`non-text below 3:1: ${JSON.stringify(low)}`)
+  return rows
+}
+
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
   const { before, rows } = swipeContrast()
   console.log(`«Видалити» tile, foundation --destructive on #fff: ${before}:1 (before)`)

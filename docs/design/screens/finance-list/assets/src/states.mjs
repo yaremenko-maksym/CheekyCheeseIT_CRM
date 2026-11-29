@@ -55,7 +55,7 @@ const EMPTY = {
   ic: 'receipt',
   title: 'Транзакцій ще немає',
 }
-const FILTERED = {
+export const FILTERED = {
   ic: 'search-x',
   title: 'Нічого не знайдено',
   text: 'Змініть пошук або скиньте фільтри.',
