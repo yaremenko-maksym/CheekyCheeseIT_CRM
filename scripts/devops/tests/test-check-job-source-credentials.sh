@@ -60,6 +60,22 @@ cat >"$WS/reed-ok.json" <<'EOF'
 {"results":[{"jobId":1,"employerName":"Acme Corp","jobTitle":"Senior Developer","jobUrl":"https://www.reed.co.uk/jobs/1"}],"totalResults":1}
 EOF
 
+cat >"$WS/web3career-ok.json" <<'EOF'
+["web3.career","Example metadata",[{"id":"example-1001","title":"Senior Engineer","company":"Acme Protocol"}]]
+EOF
+
+cat >"$WS/web3career-401.json" <<'EOF'
+{"error":"Invalid API token"}
+EOF
+
+cat >"$WS/findwork-ok.json" <<'EOF'
+{"count":1,"next":null,"previous":null,"results":[{"id":51001,"role":"Senior Backend Engineer","company_name":"Acme Ltd"}]}
+EOF
+
+cat >"$WS/findwork-401.json" <<'EOF'
+{"detail":"Invalid token."}
+EOF
+
 cat >"$WS/theirstack-ok.json" <<'EOF'
 {"metadata":{"total_results":null},"data":[{"id":1,"job_title":"Senior Engineer","company":"Acme Corp","url":"https://example.test/1"}]}
 EOF
@@ -268,6 +284,8 @@ case "$url" in
   *rapidapi.com*) body="$SHIM_RAPIDAPI_BODY"; code="$SHIM_RAPIDAPI_CODE" ;;
   *reed.co.uk*) body="$SHIM_REED_BODY"; code="$SHIM_REED_CODE" ;;
   *theirstack.com*) body="$SHIM_THEIRSTACK_BODY"; code="$SHIM_THEIRSTACK_CODE" ;;
+  *web3.career*) body="$SHIM_WEB3CAREER_BODY"; code="$SHIM_WEB3CAREER_CODE" ;;
+  *findwork.dev*) body="$SHIM_FINDWORK_BODY"; code="$SHIM_FINDWORK_CODE" ;;
   *) echo "shim: unrecognized url: $url" >&2; exit 3 ;;
 esac
 
@@ -291,8 +309,8 @@ run_adzuna() {
     bash "$GUARD" adzuna
 }
 run_careerjet() {
-  local affid="$1" fixture="$2" code="$3"
-  PATH="$WS/bin:$PATH" CAREERJET_AFFID="$affid" \
+  local affid="$1" fixture="$2" code="$3" user_ip="${4:-}"
+  PATH="$WS/bin:$PATH" CAREERJET_AFFID="$affid" CAREERJET_USER_IP="$user_ip" \
     SHIM_CAREERJET_BODY="$fixture" SHIM_CAREERJET_CODE="$code" \
     bash "$GUARD" careerjet
 }
@@ -314,6 +332,18 @@ run_theirstack() {
   PATH="$WS/bin:$PATH" THEIRSTACK_API_KEY="$key" \
     SHIM_THEIRSTACK_BODY="$fixture" SHIM_THEIRSTACK_CODE="$code" \
     bash "$GUARD" theirstack
+}
+run_web3career() {
+  local token="$1" fixture="$2" code="$3"
+  PATH="$WS/bin:$PATH" WEB3CAREER_API_TOKEN="$token" \
+    SHIM_WEB3CAREER_BODY="$fixture" SHIM_WEB3CAREER_CODE="$code" \
+    bash "$GUARD" web3career
+}
+run_findwork() {
+  local token="$1" fixture="$2" code="$3"
+  PATH="$WS/bin:$PATH" FINDWORK_API_TOKEN="$token" \
+    SHIM_FINDWORK_BODY="$fixture" SHIM_FINDWORK_CODE="$code" \
+    bash "$GUARD" findwork
 }
 # run_jooble_capture <key> <fixture> <capture-dir>: the opt-in raw capture.
 run_jooble_capture() {
@@ -385,6 +415,16 @@ assert_red "THEIRSTACK_API_KEY unset -> SKIP" \
   --contains "THEIRSTACK_API_KEY is not set" \
   -- run_theirstack "" "$WS/theirstack-ok.json" 200
 
+assert_red "WEB3CAREER_API_TOKEN unset -> SKIP" \
+  --contains "result:                 SKIP" \
+  --contains "WEB3CAREER_API_TOKEN is not set" \
+  -- run_web3career "" "$WS/web3career-ok.json" 200
+
+assert_red "FINDWORK_API_TOKEN unset -> SKIP" \
+  --contains "result:                 SKIP" \
+  --contains "FINDWORK_API_TOKEN is not set" \
+  -- run_findwork "" "$WS/findwork-ok.json" 200
+
 # ── positive: a working credential is reported OK with real counts ────────────
 assert_green "Reed valid key -> OK, 1 record, employerName present" \
   --contains "result:                 OK" \
@@ -452,6 +492,24 @@ assert_green "RapidAPI JSearch valid key -> OK, status=OK, company present" \
   --contains "company field present:  yes" \
   -- run_rapidapi "dummy-key" "$WS/rapidapi-ok.json" 200
 
+assert_green "Careerjet valid affid with custom CAREERJET_USER_IP -> OK" \
+  --contains "result:                 OK" \
+  --contains "company field present:  yes" \
+  -- run_careerjet "dummy-affid" "$WS/careerjet-ok.json" 200 "198.51.100.25"
+
+assert_green "Web3career valid token -> OK, 1 record, company present" \
+  --contains "result:                 OK" \
+  --contains "records returned:       1" \
+  --contains "company field present:  yes" \
+  -- run_web3career "dummy-valid-token" "$WS/web3career-ok.json" 200
+
+assert_green "Findwork valid token -> OK, 1 record, company present" \
+  --contains "result:                 OK" \
+  --contains "records returned:       1" \
+  --contains "company field present:  yes" \
+  --contains "count=1" \
+  -- run_findwork "dummy-valid-token" "$WS/findwork-ok.json" 200
+
 # ── negative: THE CASE THAT MATTERS — a wrong credential must go red ──────────
 # Every fixture below is a verbatim copy of what the real service returned to
 # a deliberately-wrong credential (see this file's header).
@@ -469,6 +527,16 @@ assert_red "Careerjet bad affid (HTTP 401) -> red" \
   --contains "result:                 FAIL" \
   --contains "legacy users" \
   -- run_careerjet "bad-affid" "$WS/careerjet-bad-key.json" 401
+
+assert_red "Web3career bad token (HTTP 401) -> red, labeled CREDENTIAL REJECTED" \
+  --contains "result:                 FAIL" \
+  --contains "CREDENTIAL REJECTED" \
+  -- run_web3career "dummy-bad-token" "$WS/web3career-401.json" 401
+
+assert_red "Findwork bad token (HTTP 401) -> red, labeled CREDENTIAL REJECTED" \
+  --contains "result:                 FAIL" \
+  --contains "CREDENTIAL REJECTED" \
+  -- run_findwork "dummy-bad-token" "$WS/findwork-401.json" 401
 
 assert_red "RapidAPI bad key (HTTP 403, gateway rejects before proxying — no quota spent) -> red, labeled CREDENTIAL REJECTED" \
   --contains "result:                 FAIL" \
