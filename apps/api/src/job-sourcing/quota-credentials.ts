@@ -2,7 +2,7 @@ import type { JobSourceType } from '@crm/shared'
 import type { Env } from '../config/env'
 
 /**
- * Credentials of the five vacancy-sourcing quota providers (r5 Task 3.5).
+ * Credentials of the keyed vacancy-sourcing quota providers (r5 Task 3.5).
  *
  * The ONE place these env keys are read. A worker asks for exactly the provider it is about to
  * run, receives the key AND the list to append to `CollectionContext.secrets`, so the key is
@@ -16,6 +16,8 @@ export const QUOTA_PROVIDER_ENV_KEY = {
   jsearch: 'RAPIDAPI_KEY',
   theirstack: 'THEIRSTACK_API_KEY',
   reed: 'REED_API_KEY',
+  web3career: 'WEB3CAREER_API_TOKEN',
+  findwork: 'FINDWORK_API_TOKEN',
 } as const satisfies Record<string, keyof Env | null>
 
 export type QuotaProvider = keyof typeof QUOTA_PROVIDER_ENV_KEY
@@ -35,6 +37,8 @@ export const QUOTA_PROVIDER_OF_TYPE: Partial<Record<JobSourceType, QuotaProvider
   JSEARCH_API: 'jsearch',
   THEIRSTACK_API: 'theirstack',
   REED_API: 'reed',
+  WEB3CAREER_API: 'web3career',
+  FINDWORK_API: 'findwork',
 })
 
 /** True for a type whose provider needs its own key, i.e. one the runtime can find provisioned. */

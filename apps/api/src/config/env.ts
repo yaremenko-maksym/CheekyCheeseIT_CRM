@@ -475,6 +475,10 @@ const envSchema = z
     RAPIDAPI_KEY: optionalCredential(),
     THEIRSTACK_API_KEY: optionalCredential(),
     REED_API_KEY: optionalCredential(),
+    /** Web3.career API token; the API takes it as the `token` query parameter. */
+    WEB3CAREER_API_TOKEN: optionalCredential(),
+    /** Findwork API token; sent as `Authorization: Token <token>`. */
+    FINDWORK_API_TOKEN: optionalCredential(),
 
     // r5 Task 2.5 T5 — how long one daily handler (02:30 HTML, 05:00 API) keeps claiming sources.
     // Ceiling 2 h so the 02:30 window is over before the 05:00 one starts; blank = default.

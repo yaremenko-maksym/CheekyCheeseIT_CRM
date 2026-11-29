@@ -29,6 +29,8 @@ describe('readQuotaCredential', () => {
       jsearch: 'RAPIDAPI_KEY',
       theirstack: 'THEIRSTACK_API_KEY',
       reed: 'REED_API_KEY',
+      web3career: 'WEB3CAREER_API_TOKEN',
+      findwork: 'FINDWORK_API_TOKEN',
     })
   })
 
@@ -57,6 +59,8 @@ describe('readQuotaCredential', () => {
     ['jsearch', 'RAPIDAPI_KEY'],
     ['theirstack', 'THEIRSTACK_API_KEY'],
     ['reed', 'REED_API_KEY'],
+    ['web3career', 'WEB3CAREER_API_TOKEN'],
+    ['findwork', 'FINDWORK_API_TOKEN'],
   ] as const)(
     '%s configured: the key is returned AND registered as a secret',
     (provider, envKey) => {
@@ -70,7 +74,7 @@ describe('readQuotaCredential', () => {
     },
   )
 
-  it.each(['jooble', 'jsearch', 'theirstack', 'reed'] as const)(
+  it.each(['jooble', 'jsearch', 'theirstack', 'reed', 'web3career', 'findwork'] as const)(
     '%s unconfigured (absent) even with Cloudflare credentials present: nothing borrowed',
     (provider) => {
       const env = recordingEnv({ ...CLOUDFLARE })
@@ -100,6 +104,8 @@ describe('hasKeyedCredential / keyProvisioned (task key-sources-smoke)', () => {
     ['JSEARCH_API', true],
     ['THEIRSTACK_API', true],
     ['REED_API', true],
+    ['WEB3CAREER_API', true],
+    ['FINDWORK_API', true],
     // A type without a quota provider (WTTJ has no adapter yet) has no key to provision.
     ['WTTJ_HTML', false],
     ['REMOTEOK_API', false],
