@@ -19,7 +19,7 @@ import { assertSeniorOnlyRoles, assertSeniorRoleFloor } from './role-guards.util
 import { assertTeamStaffRoles } from './team-staff.util'
 import { buildCreateUserInsertValues } from './user-insert.util'
 
-type AppRole = 'ADMIN' | 'SENIOR' | 'JUNIOR' | 'HR' | 'DROP'
+type AppRole = 'ADMIN' | 'SENIOR' | 'JUNIOR' | 'HR' | 'DROP' | 'MANAGER'
 
 export interface CreateUserInput {
   email: string

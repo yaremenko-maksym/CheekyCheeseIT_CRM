@@ -209,6 +209,10 @@ msgstr "Профіль не знайдено"
 msgid "Чек замінено"
 msgstr "Чек замінено"
 
+#: apps/web/app/components/ui/role-select.tsx
+msgid "Менеджер"
+msgstr "Менеджер"
+
 #: apps/web/app/hooks/use-credentials.ts
 msgid "Пароль видалено"
 msgstr "Пароль видалено"

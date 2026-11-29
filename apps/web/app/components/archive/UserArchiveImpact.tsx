@@ -10,6 +10,7 @@ const TESTID_BY_ROLE: Record<UserImpact['role'], string> = {
   HR: 'archive-warning-hr',
   JUNIOR: 'archive-warning-junior',
   ADMIN: 'archive-warning-admin',
+  MANAGER: 'archive-warning-manager',
 }
 
 /** Single source of the "what archiving this person changes" copy — rendered by

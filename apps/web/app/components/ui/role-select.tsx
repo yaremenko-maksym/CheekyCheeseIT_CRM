@@ -27,6 +27,7 @@ export const ROLE_LABEL_MESSAGES: Record<Role, MessageDescriptor> = {
   JUNIOR: msg`Джуніор`,
   HR: msg`HR`,
   DROP: msg`Дроп`,
+  MANAGER: msg`Менеджер`,
 }
 
 /** Resolves `ROLE_LABEL_MESSAGES[role]` against the active locale — re-renders on locale switch. */
@@ -43,6 +44,8 @@ export const ROLE_BADGE_VARIANT: Record<Role, 'admin' | 'senior' | 'junior' | 'h
     HR: 'hr',
     // Placeholder variant until the frontend task picks a dedicated brand color.
     DROP: 'accountant',
+    // Placeholder variant until a design task picks a dedicated MANAGER color.
+    MANAGER: 'admin',
   }
 
 const ALL_ROLES: readonly Role[] = roleSchema.options
