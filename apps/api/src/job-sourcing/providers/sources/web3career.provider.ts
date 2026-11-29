@@ -50,7 +50,7 @@ export const WEB3CAREER_SOURCE_STATUS = {
     'no Web3.career token is provisioned (WEB3CAREER_API_TOKEN) and the adapter is not verified against a response; the fixture is written by hand from the documentation, so it stays blocked until the owner runs a controlled authenticated smoke',
 } as const
 
-export const WEB3CAREER_ADAPTER_VERSION = 'web3career-1'
+export const WEB3CAREER_ADAPTER_VERSION = 'web3career-2'
 export const WEB3CAREER_NAMESPACE = 'web3career'
 const ENDPOINT = 'https://web3.career/api/v1'
 /** The documented range of `limit`. */
@@ -81,7 +81,7 @@ const itemSchema = z.object({
   title: boundedString(ORIGINAL_LIMITS.title),
   company: boundedString(ORIGINAL_LIMITS.companyName),
   location: optionalString(ORIGINAL_LIMITS.location),
-  remote: z
+  is_remote: z
     .boolean()
     .nullish()
     .transform((v) => v ?? null),
@@ -89,7 +89,8 @@ const itemSchema = z.object({
   tags: optionalStringArray(ORIGINAL_LIMITS.tags, ORIGINAL_LIMITS.tag),
   apply_url: urlString(),
   url: optionalUrlString(),
-  postedAt: dateRaw(),
+  // RFC 2822 in the capture (`Sat, 28 Nov 2026 08:30:42 +0000`); `date_epoch` repeats it in seconds.
+  date: dateRaw(),
 })
 type Item = z.infer<typeof itemSchema>
 
@@ -164,11 +165,11 @@ function makeSpec(token: string, meter: MeterOption): ApiJsonSourceSpec<Config, 
       description: item.description,
       // Stryker disable next-line StringLiteral: equivalent - the normalizer reads every kind other than 'text' as HTML (normalize/observation.ts).
       descriptionKind: 'html',
-      remote: item.remote,
+      remote: item.is_remote,
       tags: [...new Set(item.tags)],
       // The terms: link back through `apply_url`, never modified.
       applicationUrl: item.apply_url,
-      dates: [{ raw: item.postedAt, contract: 'ISO_ZONED', semantics: 'PUBLISHED' }],
+      dates: [{ raw: item.date, contract: 'RFC_2822', semantics: 'PUBLISHED' }],
     }),
     scopeOf: (c) => ({
       namespace: c.namespace,
