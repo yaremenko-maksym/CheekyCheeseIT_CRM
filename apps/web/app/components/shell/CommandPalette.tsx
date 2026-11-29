@@ -6,6 +6,7 @@ import { msg } from '@lingui/core/macro'
 import { Trans, useLingui } from '@lingui/react/macro'
 import type { SessionUser } from '@crm/shared'
 import { Dialog, DialogClose, DialogContent, DialogTitle } from '@/components/ui/dialog'
+import { aDialogIsOpen } from '@/hooks/use-any-dialog-open'
 import { useDeviceClass } from '@/hooks/use-device-class'
 import { navItemForPath } from '@/lib/nav-model'
 import {
@@ -99,7 +100,11 @@ export function CommandPalette({ user }: { user: SessionUser }) {
       label: PALETTE_LABEL,
       group: 'general',
       id: 'palette',
-      run: () => setOpen((o) => !o),
+      // Toggles the palette, but never stacks it over another open dialog (L-c).
+      run: () => {
+        if (open) setOpenAndReset(false)
+        else if (!aDialogIsOpen()) setOpen(true)
+      },
     },
     ...chords,
   ])

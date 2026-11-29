@@ -167,6 +167,7 @@ describe('L-c: a mod shortcut never stacks a second dialog', () => {
   })
 
   it('Cmd+/ does not open the sheet over the palette; Cmd+K still closes the palette', async () => {
+    renderPalette(testUser)
     const dialog = await openPalette()
     pressMod(dialog, '/')
     expect(screen.queryByRole('dialog', { name: 'Клавіатурні скорочення' })).toBeNull()

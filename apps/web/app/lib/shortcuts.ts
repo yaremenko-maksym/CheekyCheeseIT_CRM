@@ -94,21 +94,23 @@ function readSingleKey(): boolean {
   }
 }
 
-// The store only notifies; storage stays the one source the handler and the switch both read.
+// The value lives here, so the switch holds for the session even when storage throws (CR-M-1).
+let singleKeyOn = readSingleKey()
 const singleKey = createStore(0)
 
 function setSingleKey(v: boolean): void {
+  singleKeyOn = v
   try {
     localStorage.setItem(SINGLE_KEY_STORAGE_KEY, String(v))
   } catch {
-    // Storage blocked: the switch still holds for this session.
+    // Storage blocked: `singleKeyOn` still holds for this session.
   }
   singleKey.set(singleKey.get() + 1)
 }
 
 /** `localStorage 'crm.shortcuts.singleKey'`, default on. */
 export function useSingleKeyShortcutsEnabled(): [boolean, (v: boolean) => void] {
-  const on = useSyncExternalStore(singleKey.subscribe, readSingleKey)
+  const on = useSyncExternalStore(singleKey.subscribe, () => singleKeyOn)
   return [on, setSingleKey]
 }
 
@@ -122,13 +124,34 @@ function endChord(): void {
   clearTimeout(chordTimer)
 }
 
+/** Open composite widgets type ahead on letter keys without `preventDefault` (CR-M-3). */
+const TYPEAHEAD_WIDGETS =
+  '[role="listbox"], [role="menu"], [role="menubar"], [role="combobox"], [role="grid"], [role="tree"]'
+
+/**
+ * The layout-independent key (CR-M-2): on a Cyrillic layout physical K reports `л` and `/`
+ * reports `.`, so letters outside printable ASCII and the unshifted Slash key read `e.code`.
+ * Shift+Slash keeps `e.key` (`?` on a US layout).
+ */
+function keyOf(e: KeyboardEvent): string {
+  if (e.code === 'Slash' && !e.shiftKey) return '/'
+  if (/^[\x21-\x7e]$/.test(e.key)) return e.key.toLowerCase()
+  const letter = /^Key([A-Z])$/.exec(e.code)?.[1]
+  return letter ? letter.toLowerCase() : e.key
+}
+
+/** ⌘ on Apple, Ctrl elsewhere; the other key is left alone (Ctrl+K is kill-line on macOS). */
+function isModPressed(e: KeyboardEvent): boolean {
+  return IS_APPLE ? e.metaKey && !e.ctrlKey : e.ctrlKey && !e.metaKey
+}
+
 function onKeyDown(e: KeyboardEvent): void {
   if (e.defaultPrevented || e.isComposing) return
-  const key = e.key.length === 1 ? e.key.toLowerCase() : e.key
+  const key = keyOf(e)
   const list = shortcuts.get()
 
   if (e.metaKey || e.ctrlKey) {
-    if (e.altKey) return
+    if (e.altKey || !isModPressed(e)) return
     const hit = list.find((s) => s.mod && s.key === key)
     if (hit) {
       e.preventDefault()
@@ -137,7 +160,14 @@ function onKeyDown(e: KeyboardEvent): void {
     }
     return
   }
-  if (e.altKey || !readSingleKey() || isEditableTarget(e.target) || aDialogIsOpen()) {
+  const target = e.target instanceof Element ? e.target : null
+  if (
+    e.altKey ||
+    !singleKeyOn ||
+    isEditableTarget(target) ||
+    target?.closest(TYPEAHEAD_WIDGETS) ||
+    aDialogIsOpen()
+  ) {
     endChord()
     return
   }
@@ -153,7 +183,8 @@ function onKeyDown(e: KeyboardEvent): void {
     }
     return
   }
-  if (singles.some((s) => s.key.startsWith(`${key} `))) {
+  // A chord starts on the bare key only: Shift+G is not G (L-b).
+  if (!e.shiftKey && singles.some((s) => s.key.startsWith(`${key} `))) {
     e.preventDefault()
     chordPrefix = key
     chordTimer = setTimeout(endChord, CHORD_WINDOW_MS)

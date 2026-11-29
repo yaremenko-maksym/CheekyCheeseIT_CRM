@@ -26,6 +26,17 @@ function mount<T extends HTMLElement>(el: T): T {
   return el
 }
 
+/** A fresh module (the platform and the stored switch are read once, at import). */
+async function importFor(platform: string) {
+  vi.resetModules()
+  vi.stubGlobal('navigator', { platform, userAgent: '' })
+  try {
+    return await import('@/lib/shortcuts')
+  } finally {
+    vi.unstubAllGlobals()
+  }
+}
+
 beforeEach(() => {
   // The switch is module state; a test that turned it off must not leak into the next one.
   const { result, unmount } = renderHook(() => useSingleKeyShortcutsEnabled())
@@ -124,9 +135,10 @@ describe('useShortcut', () => {
     expect(single).toHaveBeenCalledTimes(1)
   })
 
-  it('reads the switch from storage on load', () => {
+  it('reads the switch from storage on load', async () => {
     localStorage.setItem(SINGLE_KEY_STORAGE_KEY, 'false')
-    const { result } = renderHook(() => useSingleKeyShortcutsEnabled())
+    const fresh = await importFor(navigator.platform)
+    const { result } = renderHook(() => fresh.useSingleKeyShortcutsEnabled())
     expect(result.current[0]).toBe(false)
   })
 
@@ -242,16 +254,6 @@ describe('review fixes (CR #1547)', () => {
     expect(go).not.toHaveBeenCalled()
     expect(filter).toHaveBeenCalledTimes(1)
   })
-
-  async function importFor(platform: string) {
-    vi.resetModules()
-    vi.stubGlobal('navigator', { platform, userAgent: '' })
-    try {
-      return await import('@/lib/shortcuts')
-    } finally {
-      vi.unstubAllGlobals()
-    }
-  }
 
   it('L-a: on macOS only Cmd is the mod key, so Ctrl+K stays kill-line', async () => {
     const mac = await importFor('MacIntel')

@@ -5,6 +5,7 @@ import type { MessageDescriptor } from '@lingui/core'
 import type { SessionUser } from '@crm/shared'
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog'
 import { Switch } from '@/components/ui/switch'
+import { aDialogIsOpen } from '@/hooks/use-any-dialog-open'
 import { cn } from '@/lib/utils'
 import {
   createStore,
@@ -105,7 +106,10 @@ export function ShortcutsSheet({ user }: { user: SessionUser }) {
       label: SHEET_LABEL,
       group: 'general',
       id: 'sheet',
-      run: openShortcutsSheet,
+      // Never stacked over another open dialog (L-c); `?` is already off under a dialog.
+      run: () => {
+        if (!aDialogIsOpen()) openShortcutsSheet()
+      },
     },
     { key: '?', label: SHEET_LABEL, group: 'general', id: 'sheet', run: openShortcutsSheet },
   ])
