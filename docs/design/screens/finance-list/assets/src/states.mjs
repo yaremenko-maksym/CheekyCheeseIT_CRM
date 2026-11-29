@@ -206,7 +206,7 @@ const pickRow = (k, v) =>
 const monthRow = (m) =>
   `<div class="lrow" style="min-height:52px"><div class="grow t-body">Місяць</div><span class="t-sub">${m}</span><span class="iconbtn" role="button" aria-label="Прибрати фільтр: ${m}" style="width:44px;height:44px;margin-right:-10px;color:var(--muted-fg)">${icon('circle-x', { size: 18 })}</span></div>`
 export const filterBody = ({ deleted = true, month = '' } = {}) =>
-  `<div class="group">${pickRow('Тип', 'Усі типи')}${pickRow('Статус', 'Очікує валідації')}${month ? monthRow(month) : ''}${pickRow('Сортування', 'Спочатку нові')}</div>
+  `<div class="group">${pickRow('Тип', 'Усі типи')}${pickRow('Статус', FILTER_PENDING)}${month ? monthRow(month) : ''}${pickRow('Сортування', 'Спочатку нові')}</div>
   ${deleted ? `<div class="group" style="margin-top:14px"><div class="lrow" style="min-height:52px"><div class="grow t-body">Показати видалені</div>${toggle(false, 'Показати видалені')}</div></div>` : ''}`
 export const PENDING_ROWS = PAGE.filter((r) => r.st === 'PENDING')
 export const SHOW_N = `Показати ${txCount(PENDING_ROWS.length)}`
@@ -226,14 +226,21 @@ const filterSheet = (w, h, { deleted = true, month = '' } = {}) =>
 export const PEND_NOV = PENDING_ROWS.filter((r) => /^\d{2}\.11$/.test(r.d))
 const filtersM = (w, h) =>
   phoneTab(w, h, {
-    body: `${searchAndFilters({ active: ['Статус: Очікує валідації', 'Листопад 2026'], match: PEND_NOV.length })}${dayList(PEND_NOV)}`,
+    body: `${searchAndFilters({ active: [`Статус: ${FILTER_PENDING}`, 'Листопад 2026'], match: PEND_NOV.length })}${dayList(PEND_NOV)}`,
     overlay: filterSheet(w, h, { month: 'Листопад 2026' }),
     showFab: false,
   })
+// R4-10 (A1, main behaviour kept): the status filter's PENDING option returns every PENDING row
+// (salaries included), so its label says both; «Очікує валідації» names only the preset, which is
+// main's `validateQueue` (SENIOR_INCOME and DROP_INCOME in PENDING).
+export const FILTER_PENDING = 'Очікує (валідації або оплати)'
 const statusMenu = (left) =>
   `<div role="listbox" aria-label="Статус" style="position:absolute;left:${left}px;top:${56 + 20 + 38}px;width:300px;z-index:40;background:var(--popover);border:1px solid var(--border);border-radius:12px;box-shadow:0 20px 50px oklch(0 0 0 / 0.6);padding:4px">${[
     ['Усі статуси', false],
-    ...Object.entries(STATUS).map(([k, [l]]) => [l, k === 'PENDING']),
+    ...Object.entries(STATUS).map(([k, [l]]) => [
+      k === 'PENDING' ? FILTER_PENDING : l,
+      k === 'PENDING',
+    ]),
   ]
     .map(
       ([l, on], i) =>
@@ -244,7 +251,7 @@ const filtersD = (w, h) =>
   desktopFrame({
     w,
     h,
-    body: `${toolbar({ w, status: 'Очікує валідації', deleted: false, count: `${PENDING_ROWS.length} з 132` })}${table(
+    body: `${toolbar({ w, status: FILTER_PENDING, deleted: false, count: `${PENDING_ROWS.length} з 132` })}${table(
       PENDING_ROWS,
       { w, sel: -1 },
     )}`,

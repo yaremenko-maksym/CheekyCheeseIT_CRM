@@ -45,6 +45,7 @@ import {
   END,
   draftsUnknownT,
   PEND_NOV,
+  FILTER_PENDING,
 } from './states.mjs'
 import {
   DETAIL,
@@ -416,7 +417,7 @@ const filters768 = (w, h) =>
   tabletFrame({
     w,
     h,
-    body: `${searchAndFilters({ active: ['Статус: Очікує валідації', 'Листопад 2026'], match: PEND_NOV.length })}${dayList(PEND_NOV)}`,
+    body: `${searchAndFilters({ active: [`Статус: ${FILTER_PENDING}`, 'Листопад 2026'], match: PEND_NOV.length })}${dayList(PEND_NOV)}`,
     overlay: filterPanel(w),
   })
 // R6-08 lesson: the two-pane tablet during a list error and with no results. A load error has no list,
@@ -424,7 +425,12 @@ const filters768 = (w, h) =>
 // marked as outside the results, until the user closes it or picks another row.
 const OUTSIDE = `<div role="status" class="row" style="gap:8px;margin:0 0 12px;padding:10px 12px;border-radius:10px;background:var(--surface);font-size:14px;color:var(--muted-fg)">${icon('search-x', { size: 16 })}<span class="grow">Не відповідає пошуку та фільтрам</span><span class="btn sm secondary" role="button" aria-label="Закрити панель транзакції" style="height:44px;padding:0 14px;color:var(--fg)">Закрити</span></div>`
 const error1000 = (w, h) =>
-  tabletFrame({ w, h, pane: emptyPane, body: `${searchAndFilters({ preset: 0 })}${stateBlock(ERROR)}` })
+  tabletFrame({
+    w,
+    h,
+    pane: emptyPane,
+    body: `${searchAndFilters({ preset: 0 })}${stateBlock(ERROR)}`,
+  })
 const filtered1000 = (w, h) =>
   tabletFrame({
     w,
@@ -472,7 +478,6 @@ const partial = {
   ],
 }
 
-
 // ---------- R4-03 / R4-05: write outcomes after the container closed (foundation §11 results queue) ----------
 // A row write (validate, confirm payment, settle, delete, restore, receipt) keeps its result by write
 // ID until the user acknowledges it, as transaction-sheet r5 binds creates and edits: in flight the row
@@ -489,7 +494,8 @@ const resultPill = ({ tone, l1, l2, name, pos }) => {
   const [ic, ink, border] = RES_TONE[tone]
   return `<div role="status" aria-label="${name}" style="position:absolute;${pos};z-index:46;display:flex;align-items:center;gap:12px;padding:8px 8px 8px 14px;border-radius:14px;background:var(--popover);border:1px solid ${border};box-shadow:0 12px 32px oklch(0 0 0 / 0.5)"><span style="color:${ink};display:grid;flex:none">${icon(ic, { size: 18 })}</span><span class="col grow" style="min-width:0;gap:2px"><span class="t-body num" data-pill-l1 style="font-weight:600">${l1.replace(/: (.+)$/, ': <span class="amount" style="white-space:nowrap">$1</span>')}</span><span class="t-foot muted" style="overflow-wrap:break-word">${l2}</span></span><span class="btn sm secondary" style="height:44px;padding:0 14px;flex:none">Відкрити</span></div>`
 }
-const phonePos = (w, h) => `left:16px;right:16px;bottom:${TABBAR_H + safeBottom(w) + dockH(h) + 16}px`
+const phonePos = (w, h) =>
+  `left:16px;right:16px;bottom:${TABBAR_H + safeBottom(w) + dockH(h) + 16}px`
 const deskPos = (panel = 0) => `right:${panel + 24}px;bottom:24px;width:380px`
 const SETTLE = signed(DETAIL.a, sideSign(DETAIL))
 const failedPill = (pos) =>
@@ -574,8 +580,7 @@ const receiptM = (state) => (w, h) =>
     x: { ...DETAIL, receiptRow: receiptRow(state) },
     banner: `<p class="t-foot muted" role="status" style="margin:0 0 12px">${receiptNote[state]}</p>`,
   })
-const receiptD = (w, h) =>
-  detailD(w, h, { x: { ...DETAIL, receiptRow: receiptRow('failed') } })
+const receiptD = (w, h) => detailD(w, h, { x: { ...DETAIL, receiptRow: receiptRow('failed') } })
 
 export function round1Frames() {
   return [

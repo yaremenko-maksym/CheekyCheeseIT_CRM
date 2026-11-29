@@ -47,8 +47,12 @@ const ptrM = (w, h) =>
 // The body scrolls; the actions sit in a sticky footer above the safe area (P8). After an unknown
 // outcome the money actions are `aria-disabled` with the reason until «Оновити» settles the state or
 // the user presses «Зрозуміло» (P1).
+// R4-28: a value longer than one line stacks under its label at full width, left-aligned, instead of
+// wrapping in a half-width right column.
 const kv = (k, v, { link = false } = {}) =>
-  `<${link ? 'a href="#"' : 'div'} class="lrow" style="--inset:16px;min-height:52px"><div class="t-body muted" style="flex:none">${k}</div><div class="grow t-body" style="text-align:right;overflow-wrap:anywhere">${v}</div>${link ? icon('chevron-right', { size: 18, cls: 'chev' }) : ''}</${link ? 'a' : 'div'}>`
+  String(v).replace(/<[^>]+>/g, '').length > 28
+    ? `<${link ? 'a href="#"' : 'div'} class="lrow" style="--inset:16px;min-height:52px;flex-direction:column;align-items:stretch;gap:2px;padding-top:10px;padding-bottom:10px"><div class="t-foot muted">${k}</div><div class="t-body" style="overflow-wrap:break-word">${v}</div></${link ? 'a' : 'div'}>`
+    : `<${link ? 'a href="#"' : 'div'} class="lrow" style="--inset:16px;min-height:52px"><div class="t-body muted" style="flex:none">${k}</div><div class="grow t-body" style="text-align:right;overflow-wrap:anywhere">${v}</div>${link ? icon('chevron-right', { size: 18, cls: 'chev' }) : ''}</${link ? 'a' : 'div'}>`
 export const DETAIL = {
   ...ROWS[3],
   acts: ['Розрахуватися', 'Додати частину зарплати'],
@@ -452,7 +456,7 @@ const balanceError = `<section aria-label="Мій баланс" role="alert" cla
 const dropIncRow = (x) => {
   const [badge, sub] = MODEL[x.type]
   const st = dStatus(x)
-  return `<div class="lrow two" role="link" style="--inset:64px"><div class="lead">${icon(x.type === 'DROP_INCOME' ? 'banknote' : 'handshake', { size: 18 })}</div><div class="grow col" style="gap:2px;min-width:0"><div class="row" style="gap:12px;align-items:flex-start"><div class="t-body grow" style="font-weight:500">${x.c}</div><span class="amount pos">${signed(x.a, '+')}</span></div><div class="row" style="gap:12px"><span class="t-foot muted trunc grow"><span class="num">${x.d}</span> · ${badge}</span><span class="t-cap muted" style="flex:none">${sub}</span></div>${x.bundle ? `<div class="t-foot muted" style="margin-top:3px">${bundleText(x)}</div>` : st === 'paid' ? '' : `<div style="margin-top:3px">${dPill(DST[st])}</div>`}</div></div>`
+  return `<div class="lrow two" role="link" style="--inset:64px"><div class="lead">${icon(x.type === 'DROP_INCOME' ? 'banknote' : 'handshake', { size: 18 })}</div><div class="grow col" style="gap:2px;min-width:0"><div class="row" style="gap:12px;align-items:flex-start"><div class="t-body grow" style="font-weight:500">${x.c}</div><span class="amount${x.raw === 'REJECTED' ? '' : ' pos'}">${signed(x.a, '+')}</span></div><div class="row" style="gap:12px"><span class="t-foot muted trunc grow"><span class="num">${x.d}</span> · ${badge}</span><span class="t-cap muted" style="flex:none">${sub}</span></div>${x.bundle ? `<div class="t-foot muted" style="margin-top:3px">${bundleText(x)}</div>` : st === 'paid' ? '' : `<div style="margin-top:3px">${dPill(DST[st])}</div>`}</div></div>`
 }
 export const bundleText = (x) => `У переказі від ${x.bundle}`
 const hashText = (x) =>
@@ -470,10 +474,12 @@ const inlineError = (title) =>
   `<div role="alert" class="col" style="align-items:center;gap:8px;margin:0 16px;padding:20px 16px;border-radius:14px;background:var(--card);border:1px solid var(--border);text-align:center"><span style="color:var(--destructive);display:grid">${icon('cloud-alert', { size: 22 })}</span><span class="t-body" style="font-weight:500">${title}</span><span class="btn secondary" style="height:44px">${icon('rotate-cw', { size: 18 })}Повторити</span></div>`
 // The DROP page has no search, so no search icon (P13).
 const dropScreen = (w, h, body) =>
-  listScreen({ w, h, role: 'DROP', active: '/finance', title: 'Фінанси', body }).replace(
-    /(<div class="fab" role="button" aria-label=")[^"]*"/,
-    '$1Зареєструвати дохід"',
-  ).replace(/(<div class="dock"[\s\S]*?)Нова транзакція([\s\S]*?)Нова транзакція/, '$1Зареєструвати дохід$2Зареєструвати дохід')
+  listScreen({ w, h, role: 'DROP', active: '/finance', title: 'Фінанси', body })
+    .replace(/(<div class="fab" role="button" aria-label=")[^"]*"/, '$1Зареєструвати дохід"')
+    .replace(
+      /(<div class="dock"[\s\S]*?)Нова транзакція([\s\S]*?)Нова транзакція/,
+      '$1Зареєструвати дохід$2Зареєструвати дохід',
+    )
 const incomes = `<div class="group" role="list" style="margin-top:6px">${DINC.map(dropIncRow).join('')}</div>`
 const transfers = `<div class="group" role="list">${DPAY.map(dropPayRow).join('')}</div>`
 const dropM = (w, h) =>
@@ -518,7 +524,7 @@ const dropD = (w, h) =>
       '<th>Дата</th><th>Компанія</th><th>Тип</th><th>Статус</th><th class="r">Сума</th>',
       DINC.map(
         (x) =>
-          `<tr><td class="num muted">${x.d}</td><td>${x.c}</td><td class="muted">${MODEL[x.type][0]}</td><td>${x.bundle ? `<span class="t-foot muted">${bundleText(x)}</span>` : dPill(DST[dStatus(x)], false)}</td><td class="r"><span class="amount pos" style="font-size:14px">${signed(x.a, '+')}</span><div class="t-cap muted" style="line-height:12px">${MODEL[x.type][1]}</div></td></tr>`,
+          `<tr><td class="num muted">${x.d}</td><td>${x.c}</td><td class="muted">${MODEL[x.type][0]}</td><td>${x.bundle ? `<span class="t-foot muted">${bundleText(x)}</span>` : dPill(DST[dStatus(x)], false)}</td><td class="r"><span class="amount${x.raw === 'REJECTED' ? '' : ' pos'}" style="font-size:14px">${signed(x.a, '+')}</span><div class="t-cap muted" style="line-height:12px">${MODEL[x.type][1]}</div></td></tr>`,
       ).join(''),
       'Мої доходи',
     ).replace(

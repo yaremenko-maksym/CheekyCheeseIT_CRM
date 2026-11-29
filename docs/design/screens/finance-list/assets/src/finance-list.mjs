@@ -404,7 +404,9 @@ export function row(x, { sel = false } = {}) {
   // R4-06: the project part is its own span, hidden in the two-pane tablet list (the pane shows it),
   // so the meta there keeps to two lines.
   const projPart =
-    x.project && x.project !== '—' ? `<span data-mp> ·\u00a0${nb(`Проєкт «${x.project}»`)}</span>` : ''
+    x.project && x.project !== '—'
+      ? `<span data-mp> ·\u00a0${nb(`Проєкт «${x.project}»`)}</span>`
+      : ''
   const meta = `${lead ? `${lead} ·\u00a0` : ''}${parts.join(' ·\u00a0')}${projPart}`
   // An amount over 14 characters (7+ digits) would squeeze the title to a word: it drops under the title.
   // R7-05: the amount sits at the trailing edge of the title's first line and never shrinks; the title
@@ -474,15 +476,18 @@ export const listScreen = (opts) =>
 const HEAD_FIT = `<style>[data-head].stack>.amount{flex-basis:100%;text-align:right}</style><script>document.fonts.ready.then(()=>document.querySelectorAll('[data-head]').forEach((h)=>{const t=h.firstElementChild;if(t.getBoundingClientRect().height>parseFloat(getComputedStyle(t).lineHeight)*1.5)h.classList.add('stack')}))</script>`
 export function dayList(rows, opts = {}) {
   const days = [...new Set(rows.map((r) => r.day))]
-  return HEAD_FIT + days
-    .map(
-      (d, i) =>
-        `<div class="sechead${i === 0 ? ' sticky' : ''}" role="heading" aria-level="2"><span class="t-over">${d}</span></div><div class="group" role="list">${rows
-          .filter((r) => r.day === d)
-          .map((r) => row(r, opts))
-          .join('')}</div>`,
-    )
-    .join('')
+  return (
+    HEAD_FIT +
+    days
+      .map(
+        (d, i) =>
+          `<div class="sechead${i === 0 ? ' sticky' : ''}" role="heading" aria-level="2"><span class="t-over">${d}</span></div><div class="group" role="list">${rows
+            .filter((r) => r.day === d)
+            .map((r) => row(r, opts))
+            .join('')}</div>`,
+      )
+      .join('')
+  )
 }
 
 // Search + one chip row (P6). With no filter: the preset «Очікує валідації (n)» for ADMIN
@@ -726,7 +731,10 @@ export function table(
   // tooltip, the accessible name and the detail), then a «Очікує …» pill collapses to «Очікує» (≥ 48 px,
   // the full status its tooltip), and only then does the title truncate (to 64 px at least).
   const short = (html) =>
-    html.replace(/<span title="(Очікує [^"]*)" class="pill/, '<span title="$1" data-short="Очікує" class="pill')
+    html.replace(
+      /<span title="(Очікує [^"]*)" class="pill/,
+      '<span title="$1" data-short="Очікує" class="pill',
+    )
   const tr = rows
     .map((x, i) => {
       const [typeLabel] = TYPE[x.type]
@@ -749,7 +757,17 @@ export function table(
         ? `<span class="row" style="gap:6px;flex:none">${pills.join('')}</span>`
         : ''
       const status = x.type === 'SALARY' && x.st === 'PENDING' ? 'Очікує оплати' : STATUS[x.st]?.[0]
-      const name = [title(x), signed(x.a, sideSign(x)), direction(x), typeLabel, proj, status]
+      // R4-20: the original amount and the share are in the row's accessible name too, not only `title`
+      const name = [
+        title(x),
+        signed(x.a, sideSign(x)),
+        x.orig,
+        direction(x),
+        typeLabel,
+        proj,
+        status,
+        x.share && `Частка ${x.share}`,
+      ]
         .filter(Boolean)
         .join(', ')
       const opis = `<span class="row" data-opis style="gap:8px;min-width:0" aria-label="${name}"><span class="trunc" style="flex:0 1 auto;min-width:64px">${title(x)}</span>${pillsHtml}${tailHtml}</span>`

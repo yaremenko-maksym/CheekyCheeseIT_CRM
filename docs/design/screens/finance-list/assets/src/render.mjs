@@ -195,9 +195,14 @@ const moneyFitRule = () => {
     const r = el.getBoundingClientRect()
     const box = el.closest('td').getBoundingClientRect()
     let clip = el.parentElement
-    while (clip && clip.tagName !== 'TD' && getComputedStyle(clip).overflow === 'visible') clip = clip.parentElement
+    while (clip && clip.tagName !== 'TD' && getComputedStyle(clip).overflow === 'visible')
+      clip = clip.parentElement
     const c = clip ? clip.getBoundingClientRect() : box
-    return el.scrollWidth > el.clientWidth + 1 || r.right > Math.min(box.right, c.right) + 0.5 || r.left < c.left - 0.5
+    return (
+      el.scrollWidth > el.clientWidth + 1 ||
+      r.right > Math.min(box.right, c.right) + 0.5 ||
+      r.left < c.left - 0.5
+    )
   }
   for (const tr of document.querySelectorAll('tbody tr[data-tx]')) {
     if (!tr.offsetParent) continue
@@ -206,7 +211,8 @@ const moneyFitRule = () => {
       const w = el.getBoundingClientRect().width
       const label = el.textContent.trim().slice(0, 24)
       if (cut(el)) bad.push(`cut «${label}»`)
-      else if (el.matches('.pill, [role=status]') && w < 48) bad.push(`«${label}» ${Math.round(w)} px`)
+      else if (el.matches('.pill, [role=status]') && w < 48)
+        bad.push(`«${label}» ${Math.round(w)} px`)
     }
   }
   // a floating result pill's amount is never clipped by the pill or its action (R4-03)
@@ -215,7 +221,10 @@ const moneyFitRule = () => {
     const p = el.closest('[role=status]').getBoundingClientRect()
     const r = el.getBoundingClientRect()
     const btn = el.closest('[role=status]').querySelector('.btn')?.getBoundingClientRect()
-    if (r.right > p.right || (btn && r.right > btn.left && r.bottom > btn.top && r.top < btn.bottom))
+    if (
+      r.right > p.right ||
+      (btn && r.right > btn.left && r.bottom > btn.top && r.top < btn.bottom)
+    )
       bad.push(`pill amount cut «${el.textContent.trim()}»`)
   }
   return [n, bad]
@@ -241,7 +250,9 @@ const switchRule = () => {
   for (const sw of document.querySelectorAll('[role=switch][aria-checked=false]')) {
     if (!sw.offsetParent) continue
     const track = sw.querySelector('span') ?? sw
-    const shadow = getComputedStyle(track).boxShadow.match(/(rgba?\([^)]*\)|oklch\([^)]*\)|color\([^)]*\))/)
+    const shadow = getComputedStyle(track).boxShadow.match(
+      /(rgba?\([^)]*\)|oklch\([^)]*\)|color\([^)]*\))/,
+    )
     const edge = rgb(shadow ? shadow[1] : getComputedStyle(track).backgroundColor)
     let el = sw.parentElement
     let surf = null

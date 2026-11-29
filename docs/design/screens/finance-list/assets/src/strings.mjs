@@ -150,8 +150,10 @@ const ok = (t) => {
 // Self-test (negative cases): the checker must fail on these, or it is not looking.
 {
   const fails = []
-  if (toRe('{kind}').test('anything at all') && checkable('{kind}')) fails.push('bare slot is checkable')
-  if (toRe('Тип: {x} кінець').test('Тип: один два три чотири п’ять шість кінець')) fails.push('slot spans a whole line')
+  if (toRe('{kind}').test('anything at all') && checkable('{kind}'))
+    fails.push('bare slot is checkable')
+  if (toRe('Тип: {x} кінець').test('Тип: один два три чотири п’ять шість кінець'))
+    fails.push('slot spans a whole line')
   if (!toRe('Тип: {x}').test('Тип: Витрата')) fails.push('bounded slot misses a value')
   if (inSpec('{x}')) fails.push('a bare slot frame string passes frame → table')
   if (ok('Зовсім вигаданий рядок, {amount}')) fails.push('an invented composed string passes')
@@ -178,7 +180,8 @@ let bare = 0
 const allText = [...frameText.values()].map((x) => x.replace(/«|»/g, '')).join(' ¶ ')
 for (const [ukCell, enCell, status] of table) {
   rowsChecked++
-  if (!enCell || (/^[-–—]?$|catalog value|tbd/i.test(enCell) && !/^[-–—]/.test(ukCell))) noEn.push(ukCell.slice(0, 60))
+  if (!enCell || (/^[-–—]?$|catalog value|tbd/i.test(enCell) && !/^[-–—]/.test(ukCell)))
+    noEn.push(ukCell.slice(0, 60))
   const named = [
     ...status.matchAll(/`([a-z0-9-]+-(?:320|375|768|1000|1024|1180|1440|1920)(?:-[a-z-]+)?)`/g),
   ]
@@ -205,7 +208,9 @@ for (const [ukCell, enCell, status] of table) {
   const undrawn = new Set(
     [...(status.match(/undrawn: (.*)$/)?.[1] ?? '').matchAll(/«([^»]+)»/g)].map((m) => m[1]),
   )
-  const where = named.length ? named.map((n) => frameText.get(n).replace(/«|»/g, '')).join(' ¶ ') : allText
+  const where = named.length
+    ? named.map((n) => frameText.get(n).replace(/«|»/g, '')).join(' ¶ ')
+    : allText
   for (const group of alts) {
     const usable = group.filter((g) => checkable(g) && !undrawn.has(g))
     if (group.some((g) => undrawn.has(g))) {
@@ -218,9 +223,12 @@ for (const [ukCell, enCell, status] of table) {
       continue
     }
     const hit = usable.some((g) => toRe(g).test(interaction ? allText : where))
-    if (interaction && hit) wrongMark.push(`${JSON.stringify(usable[0])} is drawn but marked interaction`)
+    if (interaction && hit)
+      wrongMark.push(`${JSON.stringify(usable[0])} is drawn but marked interaction`)
     if (!interaction && !hit)
-      reverse.push(`${JSON.stringify(usable[0])} -> not in ${named.slice(0, 3).join(', ') || 'any frame'}`)
+      reverse.push(
+        `${JSON.stringify(usable[0])} -> not in ${named.slice(0, 3).join(', ') || 'any frame'}`,
+      )
   }
 }
 for (const r of reverse) console.log(`table→frame: ${r}`)
@@ -233,6 +241,5 @@ for (const [t, fr] of missing)
 console.log(
   `strings both ways: ${seen.size} distinct frame strings, not in the spec: ${missing.length}; §8 rows: ${rowsChecked}, segments not drawn: ${reverse.length}, drawn but marked interaction: ${wrongMark.length}, en missing: ${noEn.length}, bare-slot segments not counted: ${bare}; self-test 5/5`,
 )
-if (!seen.size || !rowsChecked)
-  throw new Error('nothing was read: no frame strings or no §8 rows')
+if (!seen.size || !rowsChecked) throw new Error('nothing was read: no frame strings or no §8 rows')
 process.exit(missing.length + reverse.length + wrongMark.length + noEn.length ? 1 : 0)
