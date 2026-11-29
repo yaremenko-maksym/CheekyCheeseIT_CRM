@@ -8,10 +8,10 @@ import {
   changePersonalEmailSchema,
   profileOverviewDataSchema,
   userProfileSchema,
-  assignableRoleSchema,
   roleSchema,
 } from './users'
 import { changeRoleSchema } from './admin-actions'
+import { contractTargetRoleSchema } from './contracts'
 import { MIN_SALARY_AMOUNT } from './money'
 
 /**
@@ -936,7 +936,7 @@ describe('hrCreateSeniorSchema', () => {
   })
 
   it('rejects any role other than SENIOR', () => {
-    for (const role of ['ADMIN', 'JUNIOR', 'HR', 'ACCOUNTANT', 'DROP']) {
+    for (const role of ['ADMIN', 'JUNIOR', 'HR', 'DROP']) {
       expect(hrCreateSeniorSchema.safeParse({ ...dialogPayload, role }).success).toBe(false)
     }
   })
@@ -1016,14 +1016,15 @@ describe('technicalRoles on the profile read schemas (senior roles PR 2)', () =>
   })
 })
 
-describe('ACCOUNTANT retirement: write paths refuse the role, reads keep it (plan PR 1a)', () => {
-  it('assignableRoleSchema refuses ACCOUNTANT and accepts every other role', () => {
-    expect(assignableRoleSchema.safeParse('ACCOUNTANT').success).toBe(false)
-    expect(assignableRoleSchema.options).toEqual(['ADMIN', 'SENIOR', 'JUNIOR', 'HR', 'DROP'])
+describe('ACCOUNTANT retirement: no schema accepts the role (plan PR 1a, PR 1d)', () => {
+  it('roleSchema refuses ACCOUNTANT and lists exactly the remaining roles', () => {
+    expect(roleSchema.safeParse('ACCOUNTANT').success).toBe(false)
+    expect(roleSchema.options).toEqual(['ADMIN', 'SENIOR', 'JUNIOR', 'HR', 'DROP'])
   })
 
-  it('roleSchema (stored data) still accepts ACCOUNTANT', () => {
-    expect(roleSchema.safeParse('ACCOUNTANT').success).toBe(true)
+  it('contractTargetRoleSchema refuses ACCOUNTANT', () => {
+    expect(contractTargetRoleSchema.safeParse('ACCOUNTANT').success).toBe(false)
+    expect(contractTargetRoleSchema.options).toEqual(['HR', 'SENIOR', 'JUNIOR', 'DROP'])
   })
 
   it('createUserSchema refuses role ACCOUNTANT on the role path', () => {

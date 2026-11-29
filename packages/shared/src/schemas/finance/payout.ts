@@ -194,7 +194,7 @@ export const totalEarnedSchema = z.object({
   /** Target user the figure belongs to. */
   userId: z.string().uuid(),
   /** Target user's role at query time — drives which PAID rows are summed. */
-  role: z.enum(['ADMIN', 'SENIOR', 'JUNIOR', 'HR', 'ACCOUNTANT', 'DROP']),
+  role: z.enum(['ADMIN', 'SENIOR', 'JUNIOR', 'HR', 'DROP']),
   /** Sum of all PAID money the company routed to this user, in `currency`. */
   totalEarned: z.number(),
   currency: z.string(),

@@ -24,7 +24,7 @@ import type { MessageDescriptor } from '@lingui/core'
  * onboarding gate entirely. Mirrors the DB CHECK constraint on
  * `contract_templates.target_role`.
  */
-export const contractTargetRoleSchema = z.enum(['HR', 'SENIOR', 'JUNIOR', 'DROP', 'ACCOUNTANT'])
+export const contractTargetRoleSchema = z.enum(['HR', 'SENIOR', 'JUNIOR', 'DROP'])
 
 export const contractTemplateSchema = z.object({
   id: z.string().uuid(),

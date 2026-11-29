@@ -367,7 +367,7 @@ describe('select-based ICU branches render truthfully for every value that actua
     // branch set is a 1:1 match with the full Role enum (unlike the category
     // case above), so testing the full type here is correct, not just an
     // observed subset.
-    const ROLES = ['ADMIN', 'SENIOR', 'JUNIOR', 'HR', 'ACCOUNTANT', 'DROP']
+    const ROLES = ['ADMIN', 'SENIOR', 'JUNIOR', 'HR', 'DROP']
 
     const otherUkExpected = renderUk(code, {
       expectedRole: UNMATCHED_SENTINEL,

@@ -55,10 +55,14 @@ describe('sessionUserSchema', () => {
   })
 
   it('accepts all valid roles', () => {
-    const roles = ['ADMIN', 'SENIOR', 'JUNIOR', 'HR', 'ACCOUNTANT'] as const
+    const roles = ['ADMIN', 'SENIOR', 'JUNIOR', 'HR', 'DROP'] as const
     for (const role of roles) {
       expect(() => sessionUserSchema.parse({ ...valid, role })).not.toThrow()
     }
+  })
+
+  it('rejects the retired ACCOUNTANT role (plan PR 1d)', () => {
+    expect(sessionUserSchema.safeParse({ ...valid, role: 'ACCOUNTANT' }).success).toBe(false)
   })
 
   // task-i18n-stage2 (Task 3, Step 1) — locale is REQUIRED on sessionUserSchema:

@@ -103,13 +103,14 @@ BEGIN
     END IF;
   END LOOP;
 
-  -- Step 3: capture the indexes and defaults that the rewrite touches.
+  -- Step 3: capture the indexes and defaults that the rewrite touches. An index on a `role` column
+  -- has no pg_depend row on the type (it depends on the column), so it is found by the type of its
+  -- own attributes.
   CREATE TEMP TABLE role_drop_acc_indexes ON COMMIT DROP AS
     SELECT c.oid::regclass::text AS name, c.relname, n2.nspname, pg_get_indexdef(c.oid) AS def
       FROM pg_class c JOIN pg_namespace n2 ON n2.oid = c.relnamespace
      WHERE c.relkind = 'i'
-       AND c.oid IN (SELECT objid FROM pg_depend
-                      WHERE classid = 'pg_class'::regclass AND refobjid = typ);
+       AND EXISTS (SELECT 1 FROM pg_attribute ia WHERE ia.attrelid = c.oid AND ia.atttypid = typ);
   CREATE TEMP TABLE role_drop_acc_defaults ON COMMIT DROP AS
     SELECT ad.adrelid, ad.adnum, ad.adrelid::regclass::text AS rel, a.attname,
            pg_get_expr(ad.adbin, ad.adrelid) AS expr

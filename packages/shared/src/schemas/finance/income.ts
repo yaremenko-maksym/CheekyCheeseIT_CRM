@@ -448,7 +448,7 @@ export type SalaryMonthGapQuery = z.infer<typeof salaryMonthGapQuerySchema>
 export const salaryMonthGapReceiverSchema = z.object({
   userId: z.string().uuid(),
   displayName: z.string(),
-  role: z.enum(['HR', 'ACCOUNTANT', 'JUNIOR']),
+  role: z.enum(['HR', 'JUNIOR']),
   expectedAmount: z.number(),
   projectId: z.string().uuid().nullable(),
   projectName: z.string().nullable(),

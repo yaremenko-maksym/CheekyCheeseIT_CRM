@@ -1,10 +1,10 @@
 import { z } from 'zod'
-import { assignableRoleSchema } from './users'
+import { roleSchema } from './users'
 import { paymentRequisitesSchema, currencyEnumSchema } from './payment-requisites'
 import { withSalaryFloor } from './money'
 
 export const changeRoleSchema = z.object({
-  role: assignableRoleSchema,
+  role: roleSchema,
 })
 
 export const changeSalarySchema = z

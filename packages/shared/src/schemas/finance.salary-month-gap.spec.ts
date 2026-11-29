@@ -33,9 +33,8 @@ describe('salaryMonthGapReceiverSchema', () => {
     }
   }
 
-  it('parses a valid HR/ACCOUNTANT entry (projectId/projectName null)', () => {
+  it('parses a valid HR entry (projectId/projectName null)', () => {
     expect(receiverParses(receiver())).toBe(true)
-    expect(receiverParses(receiver({ role: 'ACCOUNTANT' }))).toBe(true)
   })
 
   it('parses a valid JUNIOR entry with project context', () => {
@@ -44,7 +43,8 @@ describe('salaryMonthGapReceiverSchema', () => {
     ).toBe(true)
   })
 
-  it('rejects a role outside HR/ACCOUNTANT/JUNIOR (e.g. SENIOR — cron-ineligible, out of scope)', () => {
+  it('rejects a role outside HR/JUNIOR (e.g. SENIOR — cron-ineligible, out of scope)', () => {
+    expect(receiverParses(receiver({ role: 'ACCOUNTANT' }))).toBe(false)
     expect(receiverParses(receiver({ role: 'SENIOR' }))).toBe(false)
     expect(receiverParses(receiver({ role: 'DROP' }))).toBe(false)
     expect(receiverParses(receiver({ role: 'ADMIN' }))).toBe(false)
