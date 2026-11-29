@@ -10,7 +10,9 @@ import {
 } from '@/lib/shortcuts'
 
 function press(target: EventTarget, key: string, init: KeyboardEventInit = {}): void {
-  target.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true, ...init }))
+  target.dispatchEvent(
+    new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true, ...init }),
+  )
 }
 
 const created: HTMLElement[] = []
@@ -162,7 +164,7 @@ describe('useSearchShortcut', () => {
     renderHook(() => useSearchShortcut({ current: input }))
     const ev = new KeyboardEvent('keydown', { key: '/', bubbles: true, cancelable: true })
     document.body.dispatchEvent(ev)
-    expect(document.activeElement).toBe(input)
+    expect(input).toHaveFocus()
     expect(ev.defaultPrevented).toBe(true)
   })
 })

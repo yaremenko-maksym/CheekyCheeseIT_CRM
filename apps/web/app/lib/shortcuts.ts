@@ -1,4 +1,4 @@
-import { useEffect, useRef, useSyncExternalStore, type RefObject } from 'react'
+import { useEffect, useLayoutEffect, useRef, useSyncExternalStore, type RefObject } from 'react'
 import { msg } from '@lingui/core/macro'
 import type { MessageDescriptor } from '@lingui/core'
 import type { Role } from '@/lib/route-access'
@@ -185,7 +185,9 @@ function register(list: readonly Shortcut[]): () => void {
  */
 export function useShortcuts(list: readonly Shortcut[]): void {
   const latest = useRef(list)
-  latest.current = list
+  useLayoutEffect(() => {
+    latest.current = list
+  })
   const signature = list
     .map((s) => `${s.mod ? 'mod+' : ''}${s.key}:${s.id ?? s.label.id}`)
     .join('|')
@@ -217,7 +219,9 @@ export function useSearchShortcut(ref: RefObject<HTMLInputElement | null>): void
 /** Screens register their page actions; the palette lists them while the screen is mounted. */
 export function usePageActions(actions: PaletteAction[]): void {
   const latest = useRef(actions)
-  latest.current = actions
+  useLayoutEffect(() => {
+    latest.current = actions
+  })
   const signature = actions.map((a) => `${a.group}:${a.id}:${a.label.id}`).join('|')
   useEffect(() => {
     const stable = latest.current.map((a, i) => ({ ...a, run: () => latest.current[i]?.run() }))
