@@ -127,8 +127,9 @@ export function useSaveContractBody(userId: string) {
       await qc.invalidateQueries({ queryKey: contractKeys.detail(userId) })
     },
     onError: async (err: unknown) => {
-      toast.error(getApiErrorMessage(err, t`Не вдалося зберегти контракт`))
+      // SO8-M-2: refetch first, so the page already shows the current status when the toast lands.
       await refetchContractOn409(qc, userId, err)
+      toast.error(getApiErrorMessage(err, t`Не вдалося зберегти контракт`))
     },
   })
 }
@@ -146,8 +147,8 @@ export function useMarkContractReady(userId: string) {
       await qc.invalidateQueries({ queryKey: contractKeys.detail(userId) })
     },
     onError: async (err: unknown) => {
-      toast.error(getApiErrorMessage(err, t`Не вдалося позначити готовим`))
       await refetchContractOn409(qc, userId, err)
+      toast.error(getApiErrorMessage(err, t`Не вдалося позначити готовим`))
     },
   })
 }
@@ -171,8 +172,8 @@ export function useRevertContract(userId: string) {
       ])
     },
     onError: async (err: unknown) => {
-      toast.error(getApiErrorMessage(err, t`Не вдалося повернути в чернетку`))
       await refetchContractOn409(qc, userId, err)
+      toast.error(getApiErrorMessage(err, t`Не вдалося повернути в чернетку`))
     },
   })
 }
@@ -193,8 +194,8 @@ export function useResetContractToTemplate(userId: string) {
       ])
     },
     onError: async (err: unknown) => {
-      toast.error(getApiErrorMessage(err, t`Не вдалося скинути до шаблону`))
       await refetchContractOn409(qc, userId, err)
+      toast.error(getApiErrorMessage(err, t`Не вдалося скинути до шаблону`))
     },
   })
 }

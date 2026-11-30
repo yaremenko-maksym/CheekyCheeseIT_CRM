@@ -2,6 +2,7 @@ import { act, render } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { i18n } from '@lingui/core'
 import { I18nProvider } from '@lingui/react'
+import { toast } from 'sonner'
 import type { ContractActionBarProps } from '../ContractActionBar'
 
 // SO7-L-1: a save that loses the race answers 409 and the hook refetches, so the page can turn
@@ -52,6 +53,7 @@ vi.mock('../ContractEditor', () => ({
   },
 }))
 
+vi.mock('sonner', () => ({ toast: { info: vi.fn(), error: vi.fn(), success: vi.fn() } }))
 vi.mock('../ContractPdfPreview', () => ({ ContractPdfPreview: () => null }))
 vi.mock('../ContractFillForm', () => ({ ContractFillForm: () => null }))
 vi.mock('@/components/ui/role-select', () => ({ useRoleLabel: () => 'Senior' }))
@@ -78,6 +80,7 @@ describe('ContractTab — a local edit is dropped when the contract leaves DRAFT
     contractStatus = 'DRAFT'
     mutate.mockReset()
     onDirtyChange.mockReset()
+    vi.mocked(toast.info).mockClear()
   })
 
   it('post-409 refetch to READY_TO_SIGN drops the edit: not dirty, editor shows the server body', () => {
@@ -92,6 +95,19 @@ describe('ContractTab — a local edit is dropped when the contract leaves DRAFT
     expect(bar.isDirty).toBe(false)
     expect(editorValue).toBe('# Server body')
     expect(onDirtyChange).toHaveBeenLastCalledWith(false)
+    // CR8-M-3: the discard is announced, exactly once.
+    expect(toast.info).toHaveBeenCalledTimes(1)
+  })
+
+  it('a drop with no local edit is silent (an ordinary refetch to a non-DRAFT status)', () => {
+    const { rerender } = render(tab())
+
+    contractStatus = 'READY_TO_SIGN'
+    rerender(tab())
+
+    expect(bar.isDirty).toBe(false)
+    expect(editorValue).toBe('# Server body')
+    expect(toast.info).not.toHaveBeenCalled()
   })
 
   it('a refetch that stays DRAFT keeps the edit (nothing is lost on an ordinary refetch)', () => {
@@ -103,6 +119,7 @@ describe('ContractTab — a local edit is dropped when the contract leaves DRAFT
     expect(bar.isDirty).toBe(true)
     expect(editorValue).toBe('# Unsaved edit')
     expect(onDirtyChange).toHaveBeenLastCalledWith(true)
+    expect(toast.info).not.toHaveBeenCalled()
   })
 
   it('a transition INTO DRAFT keeps an edit present at that moment (the drop is only for leaving DRAFT)', () => {

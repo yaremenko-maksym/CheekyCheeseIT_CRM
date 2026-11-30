@@ -278,6 +278,33 @@ describe.each([
     expect(toast.error).toHaveBeenCalledWith(toastText)
   })
 
+  // SO8-M-2: the toast says the page already shows the current status, so the refetch must have
+  // resolved before the toast fires, not run alongside it.
+  it('a 409 toast fires only after the refetch has resolved (SO8-M-2)', async () => {
+    const qc = makeQC()
+    const events: string[] = []
+    vi.spyOn(qc, 'invalidateQueries').mockImplementation(
+      () =>
+        new Promise<void>((resolve) =>
+          setTimeout(() => {
+            events.push('refetched')
+            resolve()
+          }, 0),
+        ),
+    )
+    vi.mocked(toast.error).mockImplementationOnce(() => {
+      events.push('toast')
+      return ''
+    })
+    reject({ response: { status: 409, data: { statusCode: 409 } } })
+
+    const result = run(qc)
+    await waitFor(() => expect(result.current.isError).toBe(true))
+    await waitFor(() => expect(events).toContain('toast'))
+
+    expect(events).toEqual(['refetched', 'refetched', 'toast'])
+  })
+
   it('a 500 does not refetch (the status did not move)', async () => {
     const qc = makeQC()
     const invalidateSpy = vi.spyOn(qc, 'invalidateQueries')

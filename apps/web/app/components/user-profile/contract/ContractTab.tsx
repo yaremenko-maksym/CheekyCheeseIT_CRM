@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { AlertCircle, ExternalLink, FileText, Info } from 'lucide-react'
 import { Link } from '@tanstack/react-router'
+import { toast } from 'sonner'
 import { msg } from '@lingui/core/macro'
 import { Trans, useLingui } from '@lingui/react/macro'
 import type { MessageDescriptor } from '@lingui/core'
@@ -47,6 +48,8 @@ const FROZEN_BANNERS: Partial<Record<EmployeeContractStatus, MessageDescriptor>>
   READY_TO_SIGN: msg`Контракт надіслано на підпис — редагування заблоковано, щоб внести правки, поверніть у чернетку`,
   SIGNED: msg`Контракт підписано — редагування заблоковано, повернення в чернетку скине підпис і онбординг`,
 } satisfies Partial<Record<EmployeeContractStatus, MessageDescriptor>>
+
+const DISCARDED_EDIT_MESSAGE = msg`Статус контракту змінився — ваші незбережені зміни скасовано`
 
 // ─── Props ────────────────────────────────────────────────────────────────────
 
@@ -128,10 +131,22 @@ export function ContractTab({
   // read-only while a local edit is still in state. That edit can never be saved now — drop it,
   // or the "unsaved changes" badge and UserProfileShell's tab-change guard keep prompting with
   // no save or discard path, and the read-only editor keeps showing text the server no longer has.
+  // Adjusted during render (React "adjust state when a prop changes"), not in an effect.
   const contractStatus = contract?.status
+  const [prevStatus, setPrevStatus] = useState(contractStatus)
+  // CR8-M-3 / SO8-M-1: the drop must not be silent. Each drop of a real local edit bumps this
+  // counter; the effect below turns the bump into one info toast (a side effect, not render work).
+  const [discardCount, setDiscardCount] = useState(0)
+  if (contractStatus !== prevStatus) {
+    setPrevStatus(contractStatus)
+    if (contractStatus && contractStatus !== 'DRAFT') {
+      if (localBody !== null) setDiscardCount((n) => n + 1)
+      setLocalBody(null)
+    }
+  }
   useEffect(() => {
-    if (contractStatus && contractStatus !== 'DRAFT') setLocalBody(null)
-  }, [contractStatus])
+    if (discardCount > 0) toast.info(i18n._(DISCARDED_EDIT_MESSAGE))
+  }, [discardCount, i18n])
 
   // ── Loading ────────────────────────────────────────────────────────────────
 
