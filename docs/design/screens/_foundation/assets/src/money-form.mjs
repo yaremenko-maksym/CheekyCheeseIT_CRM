@@ -614,9 +614,10 @@ const BEFORE_ROW = {
   neg: true,
   tag: 'раніше',
 }
+// R11-11: the boot check names the state as its title and the sent facts in a <dl>, as the check sheet does.
 export function checkSheetBoot(w, h) {
   const body = `<div class="col" style="gap:8px;padding:0 16px 8px">
-  <div class="t-sub num" style="font-weight:600">Транзакція −${AMOUNT} USD о\u00a0${SENT_AT} · результат невідомий</div>
+  <div class="t-sub" style="font-weight:600">Результат невідомий</div><dl class="t-foot" style="margin:0;display:grid;grid-template-columns:96px minmax(0,1fr);column-gap:12px;row-gap:2px"><dt class="muted">Сума</dt><dd class="num" style="margin:0;white-space:nowrap">−${AMOUNT}\u00a0USD</dd><dt class="muted">Надіслано</dt><dd class="num" style="margin:0">${SENT_AT}</dd></dl>
   <div class="t-foot muted num">Лише ваші записи з ${FROM}</div>
   <div class="row" style="gap:8px"><div role="status" class="grow t-foot muted row num" style="gap:6px">${icon('rotate-cw', { size: 14 })}Оновлено о\u00a014:33:40</div><span class="btn sm secondary" role="button" style="height:44px">${icon('refresh-cw', { size: 16 })}Оновити</span></div>
   <div class="t-foot" style="padding:10px 12px;border-radius:12px;background:var(--surface);border:1px solid var(--border)">Сервер міг зберегти транзакцію із запізненням. Список оновиться о\u00a014:35:12</div></div><div class="txnlist" data-list><div class="group" data-grid style="margin-top:4px">${[{ ...SIMILAR_AFTER, tag: 'схожа', s: 'Витрата · Та сама сума, 11.11.2026' }, ...NEW_ROWS, BEFORE_ROW].map((r) => txnRow(r)).join('')}</div></div>`
@@ -1068,6 +1069,8 @@ const ICON = {
   armed: 'clock',
 }
 export const SHORT = { unknown: 'Невідомо' }
+// R11-10: a delete confirm names the record's facts in a <dl> (Сума, Дата) and the warning as its own sentences.
+export const DELETE_FACTS = `<dl style="display:grid;grid-template-columns:auto minmax(0,1fr);gap:2px 12px;margin:0"><dt class="muted">Сума</dt><dd class="num" style="margin:0;color:var(--fg);white-space:nowrap">−1 200,00 USD</dd><dt class="muted">Дата</dt><dd class="num" style="margin:0;color:var(--fg)">11.11.2026</dd></dl><p style="margin:8px 0 0">Цю дію не можна скасувати. Чек теж буде видалено.</p>`
 const draftRow = ({ kind, amount, state }, { menu = false } = {}) => {
   const t = TONE[kind]
   const parts = state.split(' · ')

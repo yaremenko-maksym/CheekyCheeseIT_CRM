@@ -1,3 +1,4 @@
+import { userFields } from './prims-mobile.mjs'
 // Council r1 frames: the component × class cells r0 found undrawn (F0-08/09/13/14/15/16/17/18/19/24/26/34).
 // Invented sample data only; the same tokens and helpers as every other frame.
 import { icon, phone, field, safeBottom, segmented } from './base.mjs'
@@ -311,11 +312,11 @@ export function sessionExpiredDesktop(w, h) {
 }
 
 // ---------- Phone 320 (F0-19) ----------
+// R11-09: the 320 user form is the one fixture (`userFields()`): a field error, the optional phone, Роль empty and
+// Команда disabled with its reason.
 export function formfieldError320(w, h) {
   const inner = `${topBar({ back: true, title: 'Новий користувач', bell: false, search: false })}<div class="content col" style="gap:16px;padding:8px 16px">
-  ${field({ label: 'Ім’я та прізвище', value: 'Олена Коваль', id: 'n' })}
-  ${field({ label: 'Email', value: 'olena.koval@', state: 'error', err: 'Введіть email, як name@firma.ua', id: 'e' })}
-  ${field({ label: 'Роль', value: 'HR', id: 'r', tag: 'button', suffix: `<span class="muted" style="display:grid">${icon('chevron-down', { size: 18 })}</span>` })}</div>
+  ${userFields({ focus: '', err: 'ue', teamDisabled: true }).join('')}</div>
   <div style="flex:none;padding:10px 16px ${safeBottom(w) + 10}px;border-top:1px solid var(--border);background:var(--bg)"><button type="button" class="btn primary" style="width:100%">Додати</button></div>`
   // R5-19: the form's bottom bar is drawn: «Додати» stays enabled with an error on screen (a press re-validates and focuses the first error).
   return phone({ w, h, inner })

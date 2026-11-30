@@ -7,6 +7,7 @@ import {
   textKeyboard,
   TEXT_H,
   actionConfirm,
+  DELETE_FACTS,
   thumb,
 } from './money-form.mjs'
 export { field, segmented }
@@ -115,12 +116,22 @@ export function userFields({
       attrs: KB.email,
     }),
     field({ id: id('ph'), label: 'Телефон', value: '', ph: '+380', optional: true, attrs: KB.tel }),
-    pickerField(id('ur'), 'Роль', 'Джуніор'),
+    // R11-09: the disabled Команда is drawn with Роль empty, the one state in which it is disabled.
+    teamDisabled
+      ? field({
+          id: id('ur'),
+          label: 'Роль',
+          ph: 'Оберіть роль',
+          suffix: chevDown,
+          tag: 'button',
+          attrs: 'aria-haspopup="dialog"',
+        })
+      : pickerField(id('ur'), 'Роль', 'Джуніор'),
     teamDisabled
       ? field({
           id: id('ut'),
           label: 'Команда',
-          value: 'Оберіть роль',
+          ph: 'Оберіть команду',
           state: 'disabled',
           hint: 'Спершу оберіть роль',
         })
@@ -262,7 +273,7 @@ export function sheetConfirm(w, h) {
   const overlay = actionConfirm(w, {
     id: 'cf',
     title: 'Видалити транзакцію «Оренда офісу»?',
-    desc: '−1 200,00 USD · 11.11.2026. Цю дію не можна скасувати; чек теж буде видалено.',
+    desc: DELETE_FACTS,
     action: 'Видалити',
   })
   return tabScreen({

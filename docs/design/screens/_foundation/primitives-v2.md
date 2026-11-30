@@ -468,7 +468,7 @@ exact months stay reachable where the bands are under 44 px and drag-scrub repla
 status. **The tapped or focused bar is selected (R3-20):** full ink and a 2 px `--foreground` ring while the
 other bars dim to 45 % (the hit area is the full-height column band; under 44 px, as in the 12-bar «Рік»,
 drag-scrub drives the same slot, foundation §7.4); a second tap or a tap outside the plot clears it
-(`chart-mobile-375`, `chart-mobile-tapped-375`, `chart-mobile-320`, `chart-mobile-tapped-320`). **Phone viewport
+(`chart-mobile-375`, `chart-mobile-tapped-375`, `chart-mobile-320`, `chart-mobile-tapped-320`). **Under 360 (R11-07):** a month band is narrower than 44 px, so the 44 px steppers show at rest with the latest month selected, the month on its own line beside them, and the bars are not touch targets (`chart-mobile-320`). **Phone viewport
 (R7-02):** the plot height follows the viewport, so at scroll 0 the title, the period control, the slot, the plot
 and the legend fit above the FAB band, and no axis label sits under the FAB (plot 274 px at 375 × 812, 104 px at
 320 × 568; both 320 frames are drawn at scroll 0); whatever does not fit is wholly below the tab bar's top edge,
@@ -768,6 +768,9 @@ The only text that states how a row wraps, truncates, selects or reserves space.
 - Calendar: Monday first, today as a ring, the selected day filled `--primary`; «Сьогодні» picks today.
 - **Phone:** a sheet with 44 px day cells; picking a day closes the calendar («Вибір дня закриває календар», `datepicker-sheet-375`). **Tablet:** a popover with 44 px cells over the panel
   (`datepicker-popover-768`). **Desktop:** a popover with 36 px cells (`datepicker-popover-1440`).
+- **Focus (R11-08):** on open, focus moves to the selected day's cell, or to today's when no day is selected (a
+  roving tabindex; arrows move by day and week, PageUp / PageDown by month). After a pick, «Сьогодні», Esc or an
+  outside tap, focus returns to the field's calendar trigger.
 - Month-only periods keep `ui/month-picker.tsx` (shell-v2 migration map).
 
 ### TimeField (R3-04)
