@@ -42,11 +42,11 @@ describe('MANAGER_CONTRACT seed template', () => {
     expect(unknown).toEqual([])
   })
 
-  it('declares the 18 custom variables of the draft, each used in the body', () => {
+  it('declares the 19 custom variables of the draft, each used in the body', () => {
     const custom = MANAGER_CONTRACT.customVariables.map((v) => v.key).sort()
     expect(custom).toEqual([
       'companyEmail',
-      'confidentialityTerm',
+      'confidentialityTermYears',
       'disputeForum',
       'finalSettlementDays',
       'forceMajeureDays',
@@ -59,6 +59,7 @@ describe('MANAGER_CONTRACT seed template', () => {
       'managerSharePercent',
       'nonSolicitMonths',
       'paymentDays',
+      'privacyNoticeRef',
       'returnDays',
       'salaryCurrency',
       'statementObjectionDays',
@@ -74,7 +75,7 @@ describe('MANAGER_CONTRACT seed template', () => {
     )
     // Copied by hand from the variable list of docs/legal/contract-drafts/contract-manager.md.
     expect(byKey).toEqual({
-      managerSharePercent: '[ВПИШИ: %]',
+      managerSharePercent: '[ВПИШИ: число]',
       statementObjectionDays: '10',
       paymentDays: '10',
       incidentNoticeHours: '24',
@@ -83,7 +84,7 @@ describe('MANAGER_CONTRACT seed template', () => {
       terminationNoticeDays: '30',
       handoverDays: '14',
       finalSettlementDays: '30',
-      confidentialityTerm: '3 (три) роки',
+      confidentialityTermYears: '3',
       nonSolicitMonths: '6',
       forceMajeureDays: '5',
       liabilityPeriodMonths: '6',
@@ -92,6 +93,7 @@ describe('MANAGER_CONTRACT seed template', () => {
       languagePriority: 'українська',
       governingLaw: 'право України',
       disputeForum: 'суд за місцезнаходженням Виконавця',
+      privacyNoticeRef: '[ВПИШИ: посилання на повідомлення про приватність / Угоду користувача]',
     })
   })
 
@@ -100,6 +102,8 @@ describe('MANAGER_CONTRACT seed template', () => {
     expect(body).not.toMatch(/\[R\d+\]/)
     expect(body).not.toContain('REVIEW NOTES')
     expect(body).not.toContain('AI-черновик')
+    // Every `[ВПИШИ` stub is a custom variable ADMIN fills, never literal body text.
+    expect(body).not.toContain('[ВПИШИ')
     expect(body.startsWith('# ДОГОВІР ПРО НАДАННЯ ПОСЛУГ З УПРАВЛІННЯ КОМАНДАМИ')).toBe(true)
   })
 
@@ -109,6 +113,6 @@ describe('MANAGER_CONTRACT seed template', () => {
       ...MANAGER_CONTRACT,
     })
     expect(parsed.targetRole).toBe('MANAGER')
-    expect(parsed.customVariables).toHaveLength(18)
+    expect(parsed.customVariables).toHaveLength(19)
   })
 })

@@ -14,11 +14,12 @@ export const MANAGER_CONTRACT: {
       key: 'managerSharePercent',
       label:
         'Частка Виконавця у чистому прибутку за замовчуванням, % (п. 5.1; конкретні значення по проєктах і командах задає Замовник у CRM)',
-      defaultValue: '[ВПИШИ: %]',
+      defaultValue: '[ВПИШИ: число]',
     },
     {
       key: 'statementObjectionDays',
-      label: 'Днів на заперечення проти щомісячної виписки (п. 4.3)',
+      label:
+        'Днів на заперечення проти щомісячної виписки та на зауваження Замовника щодо Послуг (пп. 4.3, 4.4)',
       defaultValue: '10',
     },
     {
@@ -57,9 +58,9 @@ export const MANAGER_CONTRACT: {
       defaultValue: '30',
     },
     {
-      key: 'confidentialityTerm',
-      label: 'Строк конфіденційності після припинення (п. 8.1)',
-      defaultValue: '3 (три) роки',
+      key: 'confidentialityTermYears',
+      label: 'Років конфіденційності після припинення (п. 8.1)',
+      defaultValue: '3',
     },
     {
       key: 'nonSolicitMonths',
@@ -92,6 +93,11 @@ export const MANAGER_CONTRACT: {
       key: 'disputeForum',
       label: 'Форум вирішення спорів (п. 15.2)',
       defaultValue: 'суд за місцезнаходженням Виконавця',
+    },
+    {
+      key: 'privacyNoticeRef',
+      label: 'Посилання на повідомлення про обробку даних / Угоду користувача (п. 9.8)',
+      defaultValue: '[ВПИШИ: посилання на повідомлення про приватність / Угоду користувача]',
     },
   ],
   bodyMarkdown: `# ДОГОВІР ПРО НАДАННЯ ПОСЛУГ З УПРАВЛІННЯ КОМАНДАМИ ТА ПРОЄКТАМИ (МЕНЕДЖЕР)<br>SERVICES AGREEMENT (TEAM AND PROJECT MANAGER)
@@ -158,7 +164,7 @@ export const MANAGER_CONTRACT: {
 | Українська | English |
 | --- | --- |
 | **5. ВИНАГОРОДА ТА РОЗРАХУНКИ** | **5. REMUNERATION AND SETTLEMENTS** |
-| 5.1. Винагорода Виконавця — частка у чистому прибутку Сфери Виконавця в розмірі {{managerSharePercent}} відсотків за замовчуванням. Для окремих проєктів чи команд Замовник може встановити іншу частку; чинна частка щодо кожного запису відображається в CRM. Фіксованої винагороди, мінімальної гарантованої суми та гарантії прибутку цей Договір не встановлює. | 5.1. The Contractor's remuneration is a share of the net profit of the Contractor's Scope, at {{managerSharePercent}} percent by default. The Customer may set a different share for particular projects or teams; the share applied to each record is shown in the CRM. This Agreement establishes no fixed fee, no minimum guaranteed amount and no profit guarantee. |
+| 5.1. Винагорода Виконавця — частка у чистому прибутку Сфери Виконавця в розмірі {{managerSharePercent}} % за замовчуванням. Для окремих проєктів чи команд Замовник може встановити іншу частку; чинна частка щодо кожного запису відображається в CRM. Фіксованої винагороди, мінімальної гарантованої суми та гарантії прибутку цей Договір не встановлює. | 5.1. The Contractor's remuneration is a share of the net profit of the Contractor's Scope, at {{managerSharePercent}} % by default. The Customer may set a different share for particular projects or teams; the share applied to each record is shown in the CRM. This Agreement establishes no fixed fee, no minimum guaranteed amount and no profit guarantee. |
 | 5.2. Винагорода визначається в {{salaryCurrency}} як грошовий еквівалент; спосіб і валюта фактичної виплати визначаються за п. 5.8 з урахуванням валютного законодавства України. Курс перерахунку — офіційний курс НБУ на дату відповідного запису. | 5.2. The remuneration is denominated in {{salaryCurrency}} as a monetary equivalent; the method and currency of actual payment are determined under cl. 5.8 and Ukrainian currency law. The conversion rate is the official NBU rate on the date of the relevant record. |
 | 5.3. Базою нарахування винагороди є чистий прибуток Сфери Виконавця за період (записи, віднесені на Виконавця за правилами обліку CRM): підтверджені надходження від клієнтів за вирахуванням часток спеціалістів та третіх осіб, прямих витрат проєктів та заробітних плат молодших спеціалістів, віднесених на Виконавця за правилами обліку CRM (заробітні плати молодших спеціалістів відносяться на керівника, а не на окремий проєкт). На проєкті, де Виконавець особисто є провідним спеціалістом (сеньйором), частка сеньйора не відраховується та окрема винагорода сеньйора не нараховується. Загальні витрати Замовника, виплати персоналу Замовника поза Сферою Виконавця, дивіденди та інші витрати Замовника до розрахунку не включаються. | 5.3. The base for calculating remuneration is the net profit of the Contractor's Scope for the period (records attributed to him under the CRM accounting rules): confirmed receipts from clients less the shares of specialists and third parties, direct project expenses and salaries of junior specialists attributed to the Contractor under the CRM accounting rules (junior salaries are attributed to the manager, not to a project). On a project where the Contractor is himself the senior specialist, no senior share is deducted and no separate senior remuneration is due. The Customer's general expenses, payments to the Customer's personnel outside the Contractor's Scope, dividends and other Customer expenses are not included in the calculation. |
 | 5.4. Частка Виконавця фіксується на кожному записі, що формує чистий прибуток, на момент його внесення в CRM. Подальша зміна частки, закріплення проєкту чи команди за іншим керівником не змінює вже зафіксованих записів; для записів після зміни діють нові параметри. Виконавець не має права змінювати свою частку (п. 2.2.4). | 5.4. The Contractor's share is fixed on each record that forms net profit at the moment it is entered in the CRM. A later change of the share or reassignment of a project or team to another manager does not alter records already fixed; the new parameters apply to records made after the change. The Contractor may not change his share (cl. 2.2.4). |
@@ -192,7 +198,7 @@ export const MANAGER_CONTRACT: {
 | Українська | English |
 | --- | --- |
 | **8. КОНФІДЕНЦІЙНІСТЬ** | **8. CONFIDENTIALITY** |
-| 8.1. Протягом дії Договору та {{confidentialityTerm}} після його припинення Виконавець не розголошує та не використовує поза Послугами Конфіденційну інформацію Замовника без його письмової згоди. Для персональних даних та облікових даних строк необмежений. | 8.1. During the term of the Agreement and for {{confidentialityTerm}} after its termination, the Contractor does not disclose or use outside the Services the Customer's Confidential Information without its written consent. For personal data and credentials the term is unlimited. |
+| 8.1. Протягом дії Договору та протягом {{confidentialityTermYears}}-річного строку після його припинення Виконавець не розголошує та не використовує поза Послугами Конфіденційну інформацію Замовника без його письмової згоди. Для персональних даних та облікових даних строк необмежений. | 8.1. During the term of the Agreement and for a {{confidentialityTermYears}}-year period after its termination, the Contractor does not disclose or use outside the Services the Customer's Confidential Information without its written consent. For personal data and credentials the term is unlimited. |
 | 8.2. Конфіденційною є будь-яка непублічна інформація, отримана у зв'язку з Договором, зокрема: фінансові дані Замовника та проєктів; умови з клієнтами та їх особи; розмір винагород, часток і виплат спеціалістів та інших керівників; реквізити, гаманці, ідентифікаційні номери та документи осіб; бази кандидатів; облікові дані та технічні налаштування систем. | 8.2. Confidential Information means any non-public information obtained in connection with the Agreement, including: the Customer's and the projects' financial data; terms with clients and their identities; the amounts of remuneration, shares and payments of specialists and other managers; persons' payment details, wallets, identification numbers and documents; candidate databases; credentials and technical configuration of systems. |
 | 8.3. Виконавець використовує відомості про оплату та фінанси осіб своєї Сфери лише для виконання Послуг і не розкриває їх іншим особам у Сфері Виконавця та поза нею, крім випадків, передбачених законом або письмовим дорученням Замовника. | 8.3. The Contractor uses information on the pay and finances of persons in his Scope only to perform the Services and does not disclose it to other persons within or outside the Scope, except as required by law or the Customer's written instruction. |
 | 8.4. Не є порушенням розкриття інформації на вимогу закону, суду чи компетентного органу за умови попереднього письмового повідомлення Замовника (де це дозволено законом) та розкриття лише в необхідному обсязі. | 8.4. Disclosure required by law, court or a competent authority is not a breach, provided the Customer is notified in advance in writing (where permitted by law) and only the necessary scope is disclosed. |
@@ -209,7 +215,7 @@ export const MANAGER_CONTRACT: {
 | 9.5. Виконавець без невиправданої затримки передає Замовнику запити суб'єктів даних (доступ, виправлення, видалення тощо) і не відповідає на них самостійно. | 9.5. The Contractor passes data-subject requests (access, rectification, erasure, etc.) to the Customer without undue delay and does not respond to them on his own. |
 | 9.6. Виконавець повідомляє Замовника про будь-який інцидент безпеки або витік даних, а також про підозру на них, протягом {{incidentNoticeHours}} годин після виявлення та сприяє розслідуванню й усуненню наслідків. | 9.6. The Contractor notifies the Customer of any security incident or data breach, and of any suspicion thereof, within {{incidentNoticeHours}} hours of discovery and assists in investigating and remedying it. |
 | 9.7. Замовник може перевіряти дотримання цього розділу за допомогою журналів дій у CRM та обґрунтованих запитів про заходи захисту, не вимагаючи доступу до приватних даних Виконавця, не пов'язаних із Послугами. | 9.7. The Customer may verify compliance with this Section through activity logs in the CRM and reasoned requests about safeguards, without requiring access to the Contractor's private data unrelated to the Services. |
-| 9.8. Персональні дані самого Виконавця (контактні дані, РНОКПП, реквізити, журнали дій) обробляються Замовником для виконання Договору, обліку, безпеки та виконання вимог закону; детальніше — у повідомленні про обробку даних [ВПИШИ: посилання на повідомлення про приватність / Угоду користувача]. | 9.8. The Contractor's own personal data (contact details, RNOKPP, payment details, activity logs) is processed by the Customer for performance of the Agreement, accounting, security and legal compliance; details are in the privacy notice [ВПИШИ: link to the privacy notice / user agreement]. |
+| 9.8. Персональні дані самого Виконавця (контактні дані, РНОКПП, реквізити, журнали дій) обробляються Замовником для виконання Договору, обліку, безпеки та виконання вимог закону; детальніше — у повідомленні про обробку даних {{privacyNoticeRef}}. | 9.8. The Contractor's own personal data (contact details, RNOKPP, payment details, activity logs) is processed by the Customer for performance of the Agreement, accounting, security and legal compliance; details are in the privacy notice {{privacyNoticeRef}}. |
 | 9.9. Сторони можуть укласти окрему угоду про обробку даних (DPA), що матиме перевагу в частині обробки персональних даних. | 9.9. The Parties may conclude a separate Data Processing Agreement (DPA), which prevails as to processing of personal data. |
 
 | Українська | English |
