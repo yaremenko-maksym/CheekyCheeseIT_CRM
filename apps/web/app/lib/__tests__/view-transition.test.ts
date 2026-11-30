@@ -1,8 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { navigateWithTransition } from '@/lib/view-transition'
 
-type DocWithVT = Document & { startViewTransition?: (cb: () => void) => unknown }
-
 function mockReducedMotion(reduce: boolean) {
   vi.stubGlobal(
     'matchMedia',
@@ -11,7 +9,7 @@ function mockReducedMotion(reduce: boolean) {
 }
 
 afterEach(() => {
-  delete (document as DocWithVT).startViewTransition
+  Reflect.deleteProperty(document, 'startViewTransition')
   vi.unstubAllGlobals()
 })
 
@@ -26,7 +24,7 @@ describe('navigateWithTransition', () => {
   it('wraps the navigation in a view transition when supported', () => {
     mockReducedMotion(false)
     const start = vi.fn((cb: () => void) => cb())
-    ;(document as DocWithVT).startViewTransition = start
+    Object.assign(document, { startViewTransition: start })
     const go = vi.fn()
     navigateWithTransition(go)
     expect(start).toHaveBeenCalledTimes(1)
@@ -36,7 +34,7 @@ describe('navigateWithTransition', () => {
   it('skips the view transition under reduced motion', () => {
     mockReducedMotion(true)
     const start = vi.fn()
-    ;(document as DocWithVT).startViewTransition = start
+    Object.assign(document, { startViewTransition: start })
     const go = vi.fn()
     navigateWithTransition(go)
     expect(start).not.toHaveBeenCalled()

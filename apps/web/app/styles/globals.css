@@ -137,6 +137,14 @@
   --tag-ai: oklch(0.84 0.12 200);
   --tag-edtech: oklch(0.82 0.13 145);
   --tag-ecommerce: oklch(0.8 0.12 320);
+
+  /* Chart series (foundation v2 §7): read through CHART_THEME (components/stats/chart-theme.ts). */
+  --chart-1: var(--primary);
+  --chart-2: oklch(0.7 0.14 250);
+  --chart-3: oklch(0.75 0.12 175);
+  --chart-4: oklch(0.68 0.17 40);
+  --chart-5: oklch(0.62 0 0);
+  --chart-grid: oklch(0.22 0 0);
 }
 
 /*
@@ -286,5 +294,30 @@ input[type='number'] {
       8px 100%,
       8px 100%;
     background-attachment: local, local, scroll, scroll;
+  }
+}
+
+/*
+ * Snackbar / undo toast time line (primitives-v2 §5): drains over the toast's own duration,
+ * set inline. Restarted by remounting the element when a pause ends (the timer restarts in full).
+ * Reduced motion: no drain, the line stays full.
+ */
+@keyframes snackbar-drain {
+  from {
+    transform: scaleX(1);
+  }
+  to {
+    transform: scaleX(0);
+  }
+}
+
+.snackbar-drain {
+  transform-origin: left;
+  animation: snackbar-drain linear forwards;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .snackbar-drain {
+    animation: none;
   }
 }

@@ -11,6 +11,7 @@ import { AppShell } from '@/components/shell/AppShell'
 import { TosUpdateBanner } from '@/components/onboarding/TosUpdateBanner'
 import { ImpersonationBanner } from '@/components/layout/ImpersonationBanner'
 import { ShellLoading } from '@/components/shell/ShellLoading'
+import { UploadIndicator } from '@/components/shell/UploadIndicator'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import type { OnboardingStatusDto } from '@crm/shared'
 
@@ -119,6 +120,7 @@ function CrmLayout() {
     <AppShell
       user={user}
       onboardingComplete={onboardingComplete}
+      slots={{ uploads: <UploadIndicator /> }}
       banners={
         <>
           {/* Banner stack: impersonation is pinned first (shell-v2 §2 «Shell states»). */}

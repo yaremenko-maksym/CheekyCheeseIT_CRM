@@ -11,6 +11,7 @@ import {
 import { pollForUpdates, shouldReloadOnControllerChange } from './lib/sw-reload'
 import { aDialogIsOpen } from './hooks/use-any-dialog-open'
 import { pendingWriteCount } from './lib/axios'
+import { isReloadHeld } from './lib/reload-hold'
 import { activateLocale, readPreLoginLocale } from './lib/i18n'
 import { stashPrefillFromLocation } from './lib/external-prefill'
 
@@ -84,7 +85,7 @@ if (typeof window !== 'undefined' && 'serviceWorker' in navigator) {
           pageVisible: document.visibilityState === 'visible',
           // aDialogIsOpen matches data-state="open" only, so a dialog mid-exit
           // or a hidden force-mounted one does not keep the page "busy" forever.
-          userBusy: pendingWriteCount() > 0 || aDialogIsOpen(),
+          userBusy: pendingWriteCount() > 0 || aDialogIsOpen() || isReloadHeld(),
         })
       ) {
         alreadyReloading = true

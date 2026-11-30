@@ -1012,6 +1012,10 @@ msgstr "Fragments: {0}"
 msgid "Скинути вибір"
 msgstr "Clear selection"
 
+#: apps/web/app/components/shell/UploadIndicator.tsx
+msgid "{n, plural, one {# файл не завантажено} few {# файли не завантажено} many {# файлів не завантажено} other {# файлу не завантажено}}"
+msgstr "{n, plural, one {# file not uploaded} other {# files not uploaded}}"
+
 #: apps/web/app/components/invoices/invoice-detail-dialog.tsx
 #: apps/web/app/routes/invoice.v.$transactionId.tsx
 msgid "Контрагент"
@@ -4937,6 +4941,7 @@ msgstr "No new vacancies"
 
 #: apps/web/app/components/admin/TosPdfPreview.tsx
 #: apps/web/app/components/invoices/invoice-detail-dialog.tsx
+#: apps/web/app/components/shell/UploadIndicator.tsx
 #: apps/web/app/components/ui/upload-progress.tsx
 #: apps/web/app/components/user-profile/contract/ContractPdfPreview.tsx
 #: apps/web/app/components/user-profile/tabs/NotificationSettingsTab.tsx
@@ -5450,6 +5455,7 @@ msgstr "The PDF could not be created. Try again."
 msgid "Дохід адміна"
 msgstr "Admin income"
 
+#: apps/web/app/components/shell/UploadIndicator.tsx
 #: apps/web/app/components/ui/upload-progress.tsx
 #: apps/web/app/routes/_authenticated/admin/integrations.index.tsx
 msgid "Готово"
@@ -6210,6 +6216,10 @@ msgstr "New application for the vacancy “{vacancyTitle}”"
 msgid "Дохід дропа"
 msgstr "Drop income"
 
+#: apps/web/app/components/shell/UploadIndicator.tsx
+msgid "{n, plural, one {Почалося завантаження # файлу} other {Почалося завантаження # файлів}}"
+msgstr "{n, plural, one {Uploading # file started} other {Uploading # files started}}"
+
 #: apps/web/app/components/documents/upload-document-dialog.tsx
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/AdminEditTransactionDialog.tsx
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/create-transaction/ExpenseCategoryField.tsx
@@ -6504,6 +6514,10 @@ msgstr "Needs to be filled in"
 msgid "Команда — активність"
 msgstr "Team — activity"
 
+#: apps/web/app/components/shell/UploadIndicator.tsx
+msgid "{n, plural, one {# файл} few {# файли} many {# файлів} other {# файлу}}"
+msgstr "{n, plural, one {# file} other {# files}}"
+
 #. placeholder {0}: counts.DRAFT
 #: apps/web/app/routes/_authenticated/vacancies/index.tsx
 msgid "Черн. ({0})"
@@ -6770,6 +6784,10 @@ msgstr "Contract type: <0>Not stated</0>"
 msgid "Пауза до {when}"
 msgstr "Paused until {when}"
 
+#: apps/web/app/components/shell/UploadIndicator.tsx
+msgid "Файли завантажено"
+msgstr "Files uploaded"
+
 #: apps/web/app/components/user-profile/UserProfileShell.tsx
 #: apps/web/app/lib/nav-model.ts
 #: apps/web/app/routes/_authenticated/pending/index.tsx
@@ -6924,6 +6942,7 @@ msgstr "Creating the PDF…"
 #: apps/web/app/components/users/RejoinTeamDialog.tsx
 #: apps/web/app/components/users/user-dialog/EmailChangeWarningDialog.tsx
 #: apps/web/app/components/users/user-dialog/UserDialogFooter.tsx
+#: apps/web/app/lib/undo-toast.ts
 #: apps/web/app/routes/_authenticated/admin/ChangeWalletAddressDialog.tsx
 #: apps/web/app/routes/_authenticated/admin/contracts.$role.tsx
 #: apps/web/app/routes/_authenticated/admin/integrations.index.tsx
@@ -7005,6 +7024,10 @@ msgstr "No vacancies with this status"
 #: apps/web/app/components/user-profile/LanguageSection.tsx
 msgid "Переклад ще триває — частина екранів поки що російською."
 msgstr "Translation is still in progress — some screens remain in Russian."
+
+#: apps/web/app/components/shell/UploadIndicator.tsx
+msgid "Не вдалося завантажити"
+msgstr "Upload failed"
 
 #: apps/web/app/routes/_authenticated/vacancies/constants.ts
 msgid "Тиждень"
@@ -7653,6 +7676,10 @@ msgstr "Review the resume text"
 #: apps/web/app/components/pending-share/cancel-pending-share.tsx
 msgid "Не вдалося скасувати пропозицію"
 msgstr "Could not cancel the proposal"
+
+#: apps/web/app/components/shell/UploadIndicator.tsx
+msgid "{n, plural, one {Не вдалося завантажити # файл} few {Не вдалося завантажити # файли} many {Не вдалося завантажити # файлів} other {Не вдалося завантажити # файлу}}"
+msgstr "{n, plural, one {# file failed to upload} other {# files failed to upload}}"
 
 #: apps/web/app/routes/_authenticated/routing/components/DropDashboard.tsx
 msgid "Мій баланс (частка)"
@@ -10598,6 +10625,10 @@ msgstr "{amount} / month"
 msgid "Останні виплати"
 msgstr "Recent payouts"
 
+#: apps/web/app/components/shell/UploadIndicator.tsx
+msgid "Прогрес завантаження"
+msgstr "Upload progress"
+
 #: apps/web/app/components/job-queue/TailoredResumeControls.tsx
 #: apps/web/app/components/job-queue/TailoredResumeEditDialog.tsx
 #: apps/web/app/components/job-queue/TailoredResumeEditDialog.tsx
@@ -11844,6 +11875,10 @@ msgstr "Transcript"
 #: apps/web/app/components/user-profile/UserProfileHeader.tsx
 msgid "Змінити аватар"
 msgstr "Change avatar"
+
+#: apps/web/app/components/shell/UploadIndicator.tsx
+msgid "Завантаження"
+msgstr "Uploading"
 
 #: apps/web/app/components/user-profile/tabs/FinanceTab.tsx
 #: apps/web/app/components/user-profile/tabs/FinanceTab.tsx
@@ -13886,6 +13921,11 @@ msgstr "No income matches the selected filters"
 msgid "Видалити відгук?"
 msgstr "Delete application?"
 
+#. placeholder {0}: job.label
+#: apps/web/app/components/shell/UploadIndicator.tsx
+msgid "Прибрати: {0}"
+msgstr "Remove: {0}"
+
 #: apps/web/app/routes/_authenticated/team/team-detail/components/RotateSeniorDialog.tsx
 msgid "Оберіть сеньйора без активної команди. Дроп та інші учасники команди залишаються."
 msgstr "Choose a senior with no active team. The drop and other team members stay."
@@ -14021,6 +14061,7 @@ msgstr "<0>{received}/{total}</0> receipts from companies this month"
 msgid "Вибір"
 msgstr "Selection"
 
+#: apps/web/app/components/shell/UploadIndicator.tsx
 #: apps/web/app/components/user-profile/resume/ResumeVerificationPanel.tsx
 msgid "У черзі"
 msgstr "Queued"
@@ -14499,6 +14540,10 @@ msgstr "Your browser blocked the built-in PDF viewer"
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/DeleteTransactionDialog.tsx
 msgid "Транзакцію буде прибрано з загального списку — відновити її може лише адміністратор."
 msgstr "The transaction will be removed from the general list — only an administrator can restore it."
+
+#: apps/web/app/components/shell/UploadIndicator.tsx
+msgid "{n, plural, one {Завантаження # файлу} other {Завантаження # файлів}}"
+msgstr "{n, plural, one {Uploading # file} other {Uploading # files}}"
 
 #: apps/web/app/components/user-profile/contract/ContractPdfPreview.tsx
 #: apps/web/app/components/user-profile/contract/ContractPdfPreview.tsx

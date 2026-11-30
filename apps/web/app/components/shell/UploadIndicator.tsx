@@ -1,0 +1,320 @@
+import { useEffect, useId, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
+import { AlertCircle, ChevronUp, CircleCheck, RotateCcw, X } from 'lucide-react'
+import { msg } from '@lingui/core/macro'
+import { useLingui } from '@lingui/react/macro'
+import { cn } from '@/lib/utils'
+import { dismissFeedback, useVisibleFeedback, type FeedbackEntry } from '@/lib/undo-toast'
+import { dismissUpload, useUploads, type UploadJob } from '@/lib/upload-queue'
+
+// Module-level `msg` plurals, not the `plural()` macro (breaks under Stryker, see TxDateField).
+const PILL_LONG = msg`{n, plural, one {Завантаження # файлу} other {Завантаження # файлів}}`
+const PILL_SHORT = msg`{n, plural, one {# файл} few {# файли} many {# файлів} other {# файлу}}`
+const PILL_FAILED = msg`{n, plural, one {# файл не завантажено} few {# файли не завантажено} many {# файлів не завантажено} other {# файлу не завантажено}}`
+const SR_STARTED = msg`{n, plural, one {Почалося завантаження # файлу} other {Почалося завантаження # файлів}}`
+const SR_FAILED = msg`{n, plural, one {Не вдалося завантажити # файл} few {Не вдалося завантажити # файли} many {Не вдалося завантажити # файлів} other {Не вдалося завантажити # файлу}}`
+const SR_DONE = msg`Файли завантажено`
+
+const isRunning = (j: UploadJob) => j.state === 'queued' || j.state === 'uploading'
+
+/**
+ * The one floating corner (primitives-v2 §5): the upload pill at the base, toasts stacked 8 px above
+ * it. Mounted once in the shell's `uploads` slot and portalled to <body>, so it is `position:
+ * fixed` against the viewport whatever chrome holds the slot, and never moves content (OD-4).
+ * Phone: left 12, right 80 (clear of the FAB), 16 above the tab bar. ≥ 640: bottom-right, 24 px
+ * from both edges, 420 wide.
+ */
+export function UploadIndicator() {
+  const toasts = useVisibleFeedback()
+  useUndoShortcut(toasts)
+  return createPortal(
+    <div
+      data-testid="floating-stack"
+      className={cn(
+        'pointer-events-none fixed z-50 flex flex-col gap-2 [&>*]:pointer-events-auto',
+        'right-20 bottom-[calc(50px+var(--safe-bottom)+16px)] left-3',
+        'sm:right-6 sm:bottom-[calc(24px+var(--safe-bottom))] sm:left-auto sm:w-[420px] sm:items-end',
+      )}
+    >
+      {/* Newest on top, nearest the content; the oldest sits by the pill. */}
+      {[...toasts].reverse().map((entry) => (
+        <FeedbackToast key={entry.id} entry={entry} />
+      ))}
+      <UploadPill />
+    </div>,
+    document.body,
+  )
+}
+
+function usePageHidden(): boolean {
+  const [hidden, setHidden] = useState(() => document.visibilityState === 'hidden')
+  useEffect(() => {
+    const onChange = () => setHidden(document.visibilityState === 'hidden')
+    document.addEventListener('visibilitychange', onChange)
+    return () => document.removeEventListener('visibilitychange', onChange)
+  }, [])
+  return hidden
+}
+
+function isEditable(target: EventTarget | null): boolean {
+  if (!(target instanceof HTMLElement)) return false
+  return (
+    target.isContentEditable ||
+    target.closest('input, textarea, select, [contenteditable="true"], .cm-editor') !== null
+  )
+}
+
+/** ⌘Z / Ctrl+Z runs the newest live «Скасувати»; in a text field the key keeps undoing typing. */
+function useUndoShortcut(toasts: FeedbackEntry[]): void {
+  const newestUndo = toasts.findLast((e) => e.kind === 'undo')
+  useEffect(() => {
+    if (!newestUndo?.action) return
+    const { id, action } = newestUndo
+    const onKey = (e: KeyboardEvent) => {
+      if (!(e.metaKey || e.ctrlKey) || e.shiftKey || e.altKey || e.key.toLowerCase() !== 'z') return
+      if (isEditable(e.target)) return
+      e.preventDefault()
+      dismissFeedback(id)
+      action.run()
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [newestUndo])
+}
+
+function FeedbackToast({ entry }: { entry: FeedbackEntry }) {
+  const { i18n } = useLingui()
+  const messageId = useId()
+  const pageHidden = usePageHidden()
+  const [hovered, setHovered] = useState(false)
+  const [focused, setFocused] = useState(false)
+  // Bumped on every resume, so the time line restarts in full with the timer.
+  const [run, setRun] = useState(0)
+  const paused = pageHidden || hovered || focused
+  const wasPaused = useRef(paused)
+
+  useEffect(() => {
+    if (wasPaused.current && !paused) setRun((r) => r + 1)
+    wasPaused.current = paused
+    if (paused) return
+    const timer = setTimeout(() => dismissFeedback(entry.id), entry.durationMs)
+    return () => clearTimeout(timer)
+  }, [paused, entry.id, entry.durationMs])
+
+  const isMac = /Mac|iPhone|iPad/.test(navigator.platform)
+
+  return (
+    <div
+      role="status"
+      aria-labelledby={messageId}
+      onPointerEnter={() => setHovered(true)}
+      onPointerLeave={() => setHovered(false)}
+      onFocus={() => setFocused(true)}
+      onBlur={(e) => {
+        if (!e.currentTarget.contains(e.relatedTarget)) setFocused(false)
+      }}
+      className="relative flex w-full items-center gap-3 overflow-hidden rounded-[14px] border border-border bg-card py-2 pr-2 pl-4 shadow-lg"
+    >
+      <CircleCheck aria-hidden className="h-5 w-5 shrink-0 text-emerald-400" />
+      <span id={messageId} className="min-w-0 flex-1 py-1 text-[15px] leading-snug break-words">
+        {i18n._(entry.message)}
+      </span>
+      {entry.kind === 'undo' ? (
+        <kbd
+          aria-hidden
+          className="hidden shrink-0 text-xs text-muted-foreground tabular-nums pointer-fine:inline"
+        >
+          {isMac ? '⌘Z' : 'Ctrl+Z'}
+        </kbd>
+      ) : null}
+      {entry.action ? (
+        <button
+          type="button"
+          onClick={() => {
+            dismissFeedback(entry.id)
+            entry.action?.run()
+          }}
+          className="min-h-11 shrink-0 rounded-md px-3 font-semibold text-primary hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none pointer-fine:min-h-10"
+        >
+          {i18n._(entry.action.label)}
+        </button>
+      ) : null}
+      {!paused ? (
+        <span
+          key={run}
+          aria-hidden
+          className="snackbar-drain absolute inset-x-0 bottom-0 h-0.5 bg-primary"
+          style={{ animationDuration: `${entry.durationMs}ms` }}
+        />
+      ) : null}
+    </div>
+  )
+}
+
+/** A whole-percent ring; the ring is the `progressbar` (primitives-v2 §5 «Uploads»). */
+function ProgressRing({ value, label }: { value: number; label: string }) {
+  const r = 9
+  const c = 2 * Math.PI * r
+  return (
+    <svg
+      role="progressbar"
+      aria-label={label}
+      aria-valuemin={0}
+      aria-valuemax={100}
+      aria-valuenow={value}
+      viewBox="0 0 24 24"
+      className="h-6 w-6 shrink-0 -rotate-90"
+    >
+      <circle cx="12" cy="12" r={r} fill="none" strokeWidth="3" className="stroke-border" />
+      <circle
+        cx="12"
+        cy="12"
+        r={r}
+        fill="none"
+        strokeWidth="3"
+        strokeLinecap="round"
+        strokeDasharray={c}
+        strokeDashoffset={c * (1 - value / 100)}
+        className="stroke-primary transition-[stroke-dashoffset] duration-200 motion-reduce:transition-none"
+      />
+    </svg>
+  )
+}
+
+function UploadPill() {
+  const { t, i18n } = useLingui()
+  const jobs = useUploads()
+  const [open, setOpen] = useState(false)
+  const listId = useId()
+  const announcement = useUploadAnnouncement(jobs)
+
+  const failed = jobs.filter((j) => j.state === 'error')
+  const batch = jobs.filter((j) => j.state !== 'error')
+  const running = batch.some(isRunning)
+  const pct = batch.length
+    ? Math.floor(batch.reduce((sum, j) => sum + j.progress, 0) / batch.length)
+    : 0
+
+  const status = (
+    <span role="status" className="sr-only">
+      {announcement}
+    </span>
+  )
+  if (jobs.length === 0) return status
+
+  return (
+    <div className="flex w-full flex-col gap-2 sm:w-80">
+      {status}
+      {open ? (
+        <ul
+          id={listId}
+          className="flex max-h-[50svh] flex-col overflow-y-auto rounded-[14px] border border-border bg-card shadow-lg"
+        >
+          {jobs.map((job) => (
+            <UploadRow key={job.id} job={job} />
+          ))}
+        </ul>
+      ) : null}
+      <button
+        type="button"
+        aria-expanded={open}
+        aria-controls={open ? listId : undefined}
+        onClick={() => setOpen((o) => !o)}
+        className={cn(
+          'flex min-h-14 w-full items-center gap-3 rounded-full border bg-card px-4 text-left shadow-lg sm:min-h-[52px] lg:min-h-10',
+          'focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none',
+          running ? 'border-border' : 'border-destructive/60',
+        )}
+      >
+        {running ? (
+          <>
+            <ProgressRing value={pct} label={t`Прогрес завантаження`} />
+            <span className="min-w-0 flex-1 text-[15px]">
+              <span className="sm:hidden">{i18n._(PILL_SHORT.id, { n: batch.length })}</span>
+              <span className="hidden sm:inline">{i18n._(PILL_LONG.id, { n: batch.length })}</span>
+            </span>
+            <span className="shrink-0 text-[15px] text-muted-foreground tabular-nums">{pct}%</span>
+          </>
+        ) : (
+          <>
+            <AlertCircle aria-hidden className="h-6 w-6 shrink-0 text-destructive" />
+            <span className="min-w-0 flex-1 text-[15px]">
+              {i18n._(PILL_FAILED.id, { n: failed.length })}
+            </span>
+          </>
+        )}
+        <ChevronUp
+          aria-hidden
+          className={cn(
+            'h-5 w-5 shrink-0 transition-transform motion-reduce:transition-none',
+            open && 'rotate-180',
+          )}
+        />
+      </button>
+    </div>
+  )
+}
+
+function UploadRow({ job }: { job: UploadJob }) {
+  const { t } = useLingui()
+  const state =
+    job.state === 'error' ? (
+      <span className="text-destructive">{t`Не вдалося завантажити`}</span>
+    ) : job.state === 'done' ? (
+      <span className="text-emerald-400">{t`Готово`}</span>
+    ) : job.state === 'queued' ? (
+      t`У черзі`
+    ) : (
+      <>
+        {t`Завантаження`} <span className="tabular-nums">{job.progress}%</span>
+      </>
+    )
+  return (
+    <li className="flex items-center gap-2 border-b border-border/60 py-2 pr-2 pl-4 last:border-b-0">
+      <span className="min-w-0 flex-1">
+        <span className="block text-[15px] break-words">{job.label}</span>
+        <span className="block text-[13px] text-muted-foreground">{state}</span>
+      </span>
+      {job.state === 'error' ? (
+        <>
+          <button
+            type="button"
+            onClick={job.retry}
+            className="flex min-h-11 shrink-0 items-center gap-1.5 rounded-md bg-accent px-3 text-sm font-medium focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none pointer-fine:min-h-10"
+          >
+            <RotateCcw aria-hidden className="h-4 w-4" />
+            {t`Повторити`}
+          </button>
+          <button
+            type="button"
+            aria-label={t`Прибрати: ${job.label}`}
+            onClick={() => dismissUpload(job.id)}
+            className="flex size-11 shrink-0 items-center justify-center rounded-md text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+          >
+            <X aria-hidden className="h-5 w-5" />
+          </button>
+        </>
+      ) : null}
+    </li>
+  )
+}
+
+/**
+ * The hidden status line: once when a batch starts, then only finished / failed (§5 «Uploads»).
+ * Per-percent progress is never announced.
+ */
+function useUploadAnnouncement(jobs: UploadJob[]): string {
+  const { i18n } = useLingui()
+  const [text, setText] = useState('')
+  const runningCount = jobs.filter(isRunning).length
+  const failedCount = jobs.filter((j) => j.state === 'error').length
+  const wasRunning = useRef(0)
+  useEffect(() => {
+    const before = wasRunning.current
+    wasRunning.current = runningCount
+    if (before === 0 && runningCount > 0) setText(i18n._(SR_STARTED.id, { n: runningCount }))
+    else if (before > 0 && runningCount === 0)
+      setText(failedCount > 0 ? i18n._(SR_FAILED.id, { n: failedCount }) : i18n._(SR_DONE))
+  }, [runningCount, failedCount, i18n])
+  return text
+}

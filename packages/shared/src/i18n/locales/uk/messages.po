@@ -1012,6 +1012,10 @@ msgstr "Фрагментів: {0}"
 msgid "Скинути вибір"
 msgstr "Скинути вибір"
 
+#: apps/web/app/components/shell/UploadIndicator.tsx
+msgid "{n, plural, one {# файл не завантажено} few {# файли не завантажено} many {# файлів не завантажено} other {# файлу не завантажено}}"
+msgstr "{n, plural, one {# файл не завантажено} few {# файли не завантажено} many {# файлів не завантажено} other {# файлу не завантажено}}"
+
 #: apps/web/app/components/invoices/invoice-detail-dialog.tsx
 #: apps/web/app/routes/invoice.v.$transactionId.tsx
 msgid "Контрагент"
@@ -4937,6 +4941,7 @@ msgstr "Немає нових вакансій"
 
 #: apps/web/app/components/admin/TosPdfPreview.tsx
 #: apps/web/app/components/invoices/invoice-detail-dialog.tsx
+#: apps/web/app/components/shell/UploadIndicator.tsx
 #: apps/web/app/components/ui/upload-progress.tsx
 #: apps/web/app/components/user-profile/contract/ContractPdfPreview.tsx
 #: apps/web/app/components/user-profile/tabs/NotificationSettingsTab.tsx
@@ -5450,6 +5455,7 @@ msgstr "Не вдалося створити PDF. Спробуйте ще раз
 msgid "Дохід адміна"
 msgstr "Дохід адміна"
 
+#: apps/web/app/components/shell/UploadIndicator.tsx
 #: apps/web/app/components/ui/upload-progress.tsx
 #: apps/web/app/routes/_authenticated/admin/integrations.index.tsx
 msgid "Готово"
@@ -6210,6 +6216,10 @@ msgstr "Новий відгук на вакансію «{vacancyTitle}»"
 msgid "Дохід дропа"
 msgstr "Дохід дропа"
 
+#: apps/web/app/components/shell/UploadIndicator.tsx
+msgid "{n, plural, one {Почалося завантаження # файлу} other {Почалося завантаження # файлів}}"
+msgstr "{n, plural, one {Почалося завантаження # файлу} other {Почалося завантаження # файлів}}"
+
 #: apps/web/app/components/documents/upload-document-dialog.tsx
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/AdminEditTransactionDialog.tsx
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/create-transaction/ExpenseCategoryField.tsx
@@ -6504,6 +6514,10 @@ msgstr "Потребує заповнення"
 msgid "Команда — активність"
 msgstr "Команда — активність"
 
+#: apps/web/app/components/shell/UploadIndicator.tsx
+msgid "{n, plural, one {# файл} few {# файли} many {# файлів} other {# файлу}}"
+msgstr "{n, plural, one {# файл} few {# файли} many {# файлів} other {# файлу}}"
+
 #. placeholder {0}: counts.DRAFT
 #: apps/web/app/routes/_authenticated/vacancies/index.tsx
 msgid "Черн. ({0})"
@@ -6770,6 +6784,10 @@ msgstr "Форма співпраці: <0>Не вказано</0>"
 msgid "Пауза до {when}"
 msgstr "Пауза до {when}"
 
+#: apps/web/app/components/shell/UploadIndicator.tsx
+msgid "Файли завантажено"
+msgstr "Файли завантажено"
+
 #: apps/web/app/components/user-profile/UserProfileShell.tsx
 #: apps/web/app/lib/nav-model.ts
 #: apps/web/app/routes/_authenticated/pending/index.tsx
@@ -6924,6 +6942,7 @@ msgstr "Створюємо PDF…"
 #: apps/web/app/components/users/RejoinTeamDialog.tsx
 #: apps/web/app/components/users/user-dialog/EmailChangeWarningDialog.tsx
 #: apps/web/app/components/users/user-dialog/UserDialogFooter.tsx
+#: apps/web/app/lib/undo-toast.ts
 #: apps/web/app/routes/_authenticated/admin/ChangeWalletAddressDialog.tsx
 #: apps/web/app/routes/_authenticated/admin/contracts.$role.tsx
 #: apps/web/app/routes/_authenticated/admin/integrations.index.tsx
@@ -7005,6 +7024,10 @@ msgstr "Немає вакансій із таким статусом"
 #: apps/web/app/components/user-profile/LanguageSection.tsx
 msgid "Переклад ще триває — частина екранів поки що російською."
 msgstr "Переклад ще триває — частина екранів поки що російською."
+
+#: apps/web/app/components/shell/UploadIndicator.tsx
+msgid "Не вдалося завантажити"
+msgstr "Не вдалося завантажити"
 
 #: apps/web/app/routes/_authenticated/vacancies/constants.ts
 msgid "Тиждень"
@@ -7653,6 +7676,10 @@ msgstr "Перегляньте текст резюме"
 #: apps/web/app/components/pending-share/cancel-pending-share.tsx
 msgid "Не вдалося скасувати пропозицію"
 msgstr "Не вдалося скасувати пропозицію"
+
+#: apps/web/app/components/shell/UploadIndicator.tsx
+msgid "{n, plural, one {Не вдалося завантажити # файл} few {Не вдалося завантажити # файли} many {Не вдалося завантажити # файлів} other {Не вдалося завантажити # файлу}}"
+msgstr "{n, plural, one {Не вдалося завантажити # файл} few {Не вдалося завантажити # файли} many {Не вдалося завантажити # файлів} other {Не вдалося завантажити # файлу}}"
 
 #: apps/web/app/routes/_authenticated/routing/components/DropDashboard.tsx
 msgid "Мій баланс (частка)"
@@ -10598,6 +10625,10 @@ msgstr "{amount} / міс"
 msgid "Останні виплати"
 msgstr "Останні виплати"
 
+#: apps/web/app/components/shell/UploadIndicator.tsx
+msgid "Прогрес завантаження"
+msgstr "Прогрес завантаження"
+
 #: apps/web/app/components/job-queue/TailoredResumeControls.tsx
 #: apps/web/app/components/job-queue/TailoredResumeEditDialog.tsx
 #: apps/web/app/components/job-queue/TailoredResumeEditDialog.tsx
@@ -11844,6 +11875,10 @@ msgstr "Транскрипт"
 #: apps/web/app/components/user-profile/UserProfileHeader.tsx
 msgid "Змінити аватар"
 msgstr "Змінити аватар"
+
+#: apps/web/app/components/shell/UploadIndicator.tsx
+msgid "Завантаження"
+msgstr "Завантаження"
 
 #: apps/web/app/components/user-profile/tabs/FinanceTab.tsx
 #: apps/web/app/components/user-profile/tabs/FinanceTab.tsx
@@ -13886,6 +13921,11 @@ msgstr "Немає доходів за обраними фільтрами"
 msgid "Видалити відгук?"
 msgstr "Видалити відгук?"
 
+#. placeholder {0}: job.label
+#: apps/web/app/components/shell/UploadIndicator.tsx
+msgid "Прибрати: {0}"
+msgstr "Прибрати: {0}"
+
 #: apps/web/app/routes/_authenticated/team/team-detail/components/RotateSeniorDialog.tsx
 msgid "Оберіть сеньйора без активної команди. Дроп та інші учасники команди залишаються."
 msgstr "Оберіть сеньйора без активної команди. Дроп та інші учасники команди залишаються."
@@ -14021,6 +14061,7 @@ msgstr "<0>{received}/{total}</0> надходжень від компаній �
 msgid "Вибір"
 msgstr "Вибір"
 
+#: apps/web/app/components/shell/UploadIndicator.tsx
 #: apps/web/app/components/user-profile/resume/ResumeVerificationPanel.tsx
 msgid "У черзі"
 msgstr "У черзі"
@@ -14499,6 +14540,10 @@ msgstr "Браузер заблокував вбудований перегля�
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/DeleteTransactionDialog.tsx
 msgid "Транзакцію буде прибрано з загального списку — відновити її може лише адміністратор."
 msgstr "Транзакцію буде прибрано з загального списку — відновити її може лише адміністратор."
+
+#: apps/web/app/components/shell/UploadIndicator.tsx
+msgid "{n, plural, one {Завантаження # файлу} other {Завантаження # файлів}}"
+msgstr "{n, plural, one {Завантаження # файлу} other {Завантаження # файлів}}"
 
 #: apps/web/app/components/user-profile/contract/ContractPdfPreview.tsx
 #: apps/web/app/components/user-profile/contract/ContractPdfPreview.tsx
