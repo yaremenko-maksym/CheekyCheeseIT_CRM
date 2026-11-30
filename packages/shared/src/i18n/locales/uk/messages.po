@@ -2435,7 +2435,7 @@ msgstr "{source, select, requisites {У реквізитах компанії} p
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/documents-contracts-notifications.ts
 msgid "api-error.CONTRACT_NOT_DRAFT"
-msgstr "Контракт більше не чернетка — оновіть сторінку"
+msgstr "Контракт більше не чернетка — сторінку вже оновлено"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/documents-contracts-notifications.ts
@@ -2455,7 +2455,7 @@ msgstr "Ви увійшли як інший співробітник — під�
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/documents-contracts-notifications.ts
 msgid "api-error.CONTRACT_STATUS_CHANGED"
-msgstr "Статус контракту щойно змінився — оновіть сторінку"
+msgstr "Статус контракту щойно змінився — сторінку вже оновлено"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/documents-contracts-notifications.ts

@@ -124,6 +124,15 @@ export function ContractTab({
     setLocalBody(null)
   }, [])
 
+  // SO7-L-1: a save that loses the race answers 409 and the hook refetches, so the page can go
+  // read-only while a local edit is still in state. That edit can never be saved now — drop it,
+  // or the "unsaved changes" badge and UserProfileShell's tab-change guard keep prompting with
+  // no save or discard path, and the read-only editor keeps showing text the server no longer has.
+  const contractStatus = contract?.status
+  useEffect(() => {
+    if (contractStatus && contractStatus !== 'DRAFT') setLocalBody(null)
+  }, [contractStatus])
+
   // ── Loading ────────────────────────────────────────────────────────────────
 
   if (isLoading) {
