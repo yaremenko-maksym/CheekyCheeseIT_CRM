@@ -80,8 +80,8 @@ const signed = (html) => html.replace(/(?<![−+])1 250,50 USD/g, '−1 250,50 U
 // Status in --muted-fg (the meta line), never a dimmed row.
 const optimisticRow = (x, opt = {}) =>
   txnRow({ ...x, tag: 'Зберігаємо…' }, opt).replace(
-    'class="lrow two"',
-    'class="lrow two" aria-busy="true"',
+    'class="lrow two txn"',
+    'class="lrow two txn" aria-busy="true"',
   )
 const savedRow = (x, opt = {}) => txnRow(x, opt)
 /** Insert before the first «Сьогодні» day header (phone `sechead ` or tablet `sechead`); throws when absent. */
@@ -106,7 +106,7 @@ const toWide = (p) =>
   p
     .replace(
       /position:absolute;left:12px;right:\d+px;bottom:\d+px;z-index:44;height:56px;border-radius:16px/,
-      'position:absolute;right:24px;bottom:24px;z-index:80;width:320px;height:52px;border-radius:14px',
+      'position:absolute;left:auto;right:104px;bottom:24px;z-index:80;width:320px;height:52px;border-radius:14px',
     )
     // R4-13: a sibling «Повторити» rides 8 px above the wide pill
     .replace(
@@ -171,7 +171,10 @@ function closedState(step, w, extra = null) {
       active: '/finance',
       title: 'Фінанси',
       body: phoneList(row, pinned),
-      overlay: pillFor(w, step),
+      overlay: pillFor(w, step).replace(
+        /right:\d+px/,
+        step === 'saved' ? 'right:12px' : 'right:92px',
+      ),
     })
     return draft(step) ? T.MF.draftFab(html) : html
   }
@@ -229,8 +232,8 @@ function closedState(step, w, extra = null) {
       'padding:20px 24px 24px;',
       'padding:20px 24px 100px;',
     ),
-    '<tr aria-selected="true" style="background:var(--raised)">',
-    step === 'saving' ? '<tr aria-busy="true">' : '<tr>',
+    '<tr data-row aria-selected="true" style="background:var(--raised)">',
+    step === 'saving' ? '<tr data-row aria-busy="true">' : '<tr data-row>',
   )
   if (!opt) html = pinTable(html, step)
   if (draft(step))
@@ -245,57 +248,33 @@ function closedState(step, w, extra = null) {
 
 /** Another write's saved create (R5-03): −320,00 USD «Хостинг», in today's group. */
 const SAVED_320 = { ...OPT_ROW, t: 'Хостинг', a: '−320,00 USD', time: '14:35' }
-/** Lift the queue's «Ще {n}» button from a foundation saved pill (foundation money-form `queueBtn`). */
-const queueBtn = () => {
-  const m =
-    /<span role="button" aria-haspopup="dialog" aria-label="Ще 1[^"]*"[^>]*>[\s\S]*?<\/span>/.exec(
-      T.moneyPill(375, 'saved', { more: 1 }),
-    )
-  if (!m) throw new Error('queueBtn: «Ще 1» not found in the foundation saved pill')
-  return m[0]
-}
-/**
- * R5-03: a save that completes under a failed draft. Two results, both visible: the failed pill keeps the base
- * slot and this save's saved pill sits above it; nothing is hidden, so no «Ще». The saved create is a row in
- * its day group. Phone: the dock list (pinned draft before the first day header, R5-05).
- */
+/** A timed success floats above the persistent draft and leaves an ordinary saved row. */
 function savedOverUnresolved(w) {
   const html = closedState('failed', w, SAVED_320)
-  const failed = T.cutBlock(html, '<div role="button" aria-label="Не збережено')
-  // The saved pill takes the failed pill's own slot geometry (on Фінанси: full width above the dock) and sits
-  // one pill + 8 px above it.
-  const pos = /left:(\d+)px;right:(\d+)px;bottom:(\d+)px/.exec(failed)
-  const wpos = /right:(\d+)px;bottom:(\d+)px/.exec(failed)
-  if (!pos && !wpos) throw new Error('savedOverUnresolved: failed pill slot not found')
-  const raw =
+  const receipt = T.moneyPill(w < 640 ? w : 375, 'saved', { amount: '320,00', lift: 64 })
+  return append(
+    html,
     w < 640
-      ? T.moneyPill(w, 'saved', { amount: '320,00' })
-      : toWide(T.moneyPill(375, 'saved', { amount: '320,00' }))
-  const saved = pos
-    ? raw.replace(
-        /left:\d+px;right:\d+px;bottom:\d+px/,
-        `left:${pos[1]}px;right:${pos[2]}px;bottom:${+pos[3] + 56 + 8}px`,
-      )
-    : raw.replace(/right:\d+px;bottom:\d+px/, `right:${wpos[1]}px;bottom:${+wpos[2] + 52 + 8}px`)
-  if (saved === raw) throw new Error('savedOverUnresolved: saved pill slot not set')
-  return must(html, failed, failed + saved)
+      ? receipt.replace(/right:\d+px/, 'right:12px')
+      : toWide(receipt).replace('bottom:24px', 'bottom:84px'),
+  )
 }
-/**
- * R5-03: only unresolved writes remain (a failed create; an unknown edit hidden by the one-slot rank). The
- * active pill carries «Ще {n}» for the hidden result, so every unacknowledged write keeps an entry.
- */
+
+/** The queue control is a sibling of the active result and counts the hidden write. */
 function queueUnresolved(w) {
   const html = closedState('failed', w)
-  const failed = T.cutBlock(html, '<div role="button" aria-label="Не збережено')
-  // «Ще {n}» is a sibling 44 px control, never inside the pill button: the pill box becomes the foundation's
-  // two-control box (pillBox `close` anatomy): the pill button, then «Ще {n}».
-  const m =
-    /^<div role="button" (aria-label="[^"]*") class="row" style="([^"]*?);gap:10px;padding:0 12px 0 10px;(border:[^"]*)">([\s\S]*)<\/div>$/.exec(
-      failed,
-    )
-  if (!m) throw new Error('queueUnresolved: failed pill anatomy changed')
-  const withQ = `<div class="row" style="${m[2]};${m[3]};padding:0 4px 0 0"><div role="button" ${m[1]} class="row grow" style="gap:10px;height:100%;padding:0 4px 0 10px;min-width:0">${m[4]}</div>${queueBtn()}</div>`
-  return must(html, failed, withQ)
+  const button = T.moneyPill(w < 640 ? w : 375, 'failed', { more: 1 }).match(
+    /<button type="button" data-float aria-haspopup="dialog"[^>]*>Ще 1<\/button>/,
+  )?.[0]
+  if (!button) throw new Error('Queue control missing')
+  return append(
+    html,
+    w < 640
+      ? button.replace(/right:\d+px/, 'right:12px')
+      : button
+          .replace(/right:\d+px;bottom:\d+px;z-index:44/, 'right:24px;bottom:24px;z-index:80')
+          .replace('height:56px', 'height:52px'),
+  )
 }
 function listFrames() {
   const W3 = [375, 768, 1440]
@@ -384,6 +363,86 @@ function confirmDiscard(w, h) {
 }
 
 // ---------------------------------------------------------------- kind picker
+/** Position a picker in the overlay layer after the real anchor and fonts have laid out. */
+function anchoredPicker(html, anchor, selector) {
+  return append(
+    html,
+    `<script>
+    document.fonts.ready.then(() => {
+      const picker = document.querySelector('${selector}')
+      const field = document.getElementById('${anchor}')
+      const frame = picker.offsetParent.getBoundingClientRect()
+      const box = field.getBoundingClientRect()
+      const below = frame.bottom - box.bottom - 16
+      const above = box.top - frame.top - 16
+      const placeBelow = picker.scrollHeight <= below || below >= above
+      picker.style.maxHeight = Math.min(360, Math.max(0, placeBelow ? below : above)) + 'px'
+      picker.style.overflowY = 'auto'
+      picker.style.top = (placeBelow ? box.bottom - frame.top + 8 : box.top - frame.top - 8 - picker.offsetHeight) + 'px'
+      picker.style.left = Math.max(8, Math.min(box.left - frame.left, frame.width - picker.offsetWidth - 8)) + 'px'
+      picker.dataset.placed = placeBelow ? 'below' : 'above'
+    })
+  </script>`,
+  )
+}
+
+function datePicker(w) {
+  const [width, height] = size(w)
+  const html = w < 1024 ? T.r1.datepickerTablet(w, height) : T.r1.datepickerDesktop(w, height)
+  const pop = T.cutBlock(html, '<div role="dialog" data-datepop').replace(
+    /position:absolute;[^;]+;[^;]+;z-index:75/,
+    'position:absolute;z-index:80',
+  )
+  return anchoredPicker(
+    txSheet({
+      w: width,
+      h: height,
+      role: 'ADMIN',
+      kind: 'EXPENSE',
+      cur: 'USD',
+      title: 'Нова транзакція',
+      amount: '1 250,50',
+      receipt: 'done',
+      over: pop,
+    }),
+    'tx-date',
+    '[data-datepop]',
+  )
+}
+
+function moneyConfirm(w) {
+  const base = {
+    role: 'ADMIN',
+    kind: 'EXPENSE',
+    adminEdit: true,
+    edit: true,
+    cur: 'USD',
+    title: 'Редагування',
+    amount: '1 250,00',
+    note: 'Оренда офісу',
+    receipt: 'done',
+  }
+  const desc =
+    '<div>Оренда офісу, 11.11.2026</div><dl style="display:inline-grid;grid-template-columns:auto auto;gap:4px 12px;margin:8px 0 0;text-align:left"><dt class="muted">Було</dt><dd class="num" style="margin:0;white-space:nowrap"><s>−1 200,00 USD</s></dd><dt class="muted">Стане</dt><dd class="num" style="margin:0;white-space:nowrap;color:var(--fg);font-weight:600">−1 250,00 USD</dd></dl>'
+  const title = 'Змінити суму?'
+  const action = 'Зберегти зміну'
+  const cancel = 'Повернутися до форми'
+  const over =
+    w < 640
+      ? T.MF.actionConfirm(w, {
+          id: 'me',
+          title,
+          desc,
+          action,
+          cancel,
+          ink: 'var(--primary)',
+          overSheet: true,
+          focusCancel: true,
+        })
+      : `<div class="scrim" style="z-index:95"></div><div role="alertdialog" aria-modal="true" aria-labelledby="me-t" aria-describedby="me-d" style="position:absolute;z-index:96;inset:50% auto auto 50%;transform:translate(-50%,-50%);width:440px;max-width:calc(100% - 32px);padding:24px;border-radius:var(--r-xl);background:var(--popover);border:1px solid var(--border)"><div id="me-t" class="t-head">${title}</div><div id="me-d" class="t-sub muted" style="margin-top:8px">${desc}</div><div class="row" style="justify-content:flex-end;gap:8px;margin-top:24px"><button type="button" class="btn secondary" data-initial-focus>${cancel}</button><button type="button" class="btn primary">${action}</button></div></div>`
+  return at('edit-confirm-money', [w], { ...base, over })[0]
+}
+
 function kindPicker(w, h) {
   const opts = [
     ['EXPENSE', 'Витрата', 'arrow-up-right', 'Оренда, сервіси, збори'],
@@ -410,25 +469,27 @@ function kindPicker(w, h) {
     const over = T.sheet({ w, h, top: Math.round(h * 0.42), title: 'Тип', trail: T.closeBtn, body })
     return txSheet({ ...base, over })
   }
-  const box = (pos, wd, inner) =>
-    `<div role="listbox" aria-label="Тип" style="position:absolute;z-index:80;${pos};width:${wd}px;padding:6px;border-radius:12px;background:oklch(0.22 0.004 85);border:1px solid var(--border);box-shadow:0 16px 40px oklch(0 0 0 / 0.5)">${inner}</div>`
+  const box = (inner) =>
+    `<div role="listbox" aria-label="Тип" data-kindpop style="position:absolute;z-index:80;width:300px;padding:6px;border-radius:12px;background:oklch(0.22 0.004 85);border:1px solid var(--border);box-shadow:0 16px 40px oklch(0 0 0 / 0.5)">${inner}</div>`
   // Coarse pointer (tablet): the same popover, 56 px rows with the subtitle, no key hints.
   if (w < 1024)
-    return txSheet({
-      ...base,
-      over: box(
-        'right:100px;top:316px',
-        300,
-        `<div class="group" style="margin:0;background:none;border:0">${opts.map(row).join('')}</div>`,
-      ),
-    })
+    return anchoredPicker(
+      txSheet({
+        ...base,
+        over: box(
+          `<div class="group" style="margin:0;background:none;border:0">${opts.map(row).join('')}</div>`,
+        ),
+      }),
+      'tx-kind',
+      '[data-kindpop]',
+    )
   const fine = opts
     .map(
       ([, l, ic], i) =>
         `<div role="option" aria-selected="${i === 0}" class="row" style="gap:10px;height:36px;padding:0 10px;border-radius:8px;font-size:14px;${i === 0 ? 'background:var(--raised)' : ''}"><span class="muted">${icon(ic, { size: 16 })}</span><span class="grow">${l}</span>${T.kbd(String(i + 1))}</div>`,
     )
     .join('')
-  return txSheet({ ...base, over: box('right:140px;top:292px', 300, fine) })
+  return anchoredPicker(txSheet({ ...base, over: box(fine) }), 'tx-kind', '[data-kindpop]')
 }
 
 // ---------------------------------------------------------------- cascade (admin edit)
@@ -438,10 +499,10 @@ function cascade({ blocked = false, mode = '' } = {}) {
   if (mode === 'loading')
     return `<div class="group" style="margin:0" aria-busy="true">${head}<div role="status" class="row t-foot muted" style="gap:8px;padding:10px 14px;border-top:1px solid var(--separator)">${icon('loader-circle', { size: 16 })}Перераховуємо пов’язані виплати…</div>${[0, 1, 2].map(() => `<div class="col" style="gap:6px;padding:10px 14px;border-top:1px solid var(--separator)">${T.sk(180, 12)}${T.sk(140, 12)}</div>`).join('')}</div>`
   if (mode === 'error')
-    return `<div class="group" style="margin:0">${head}<div role="alert" id="pv-e" class="row" style="gap:8px;padding:8px 8px 8px 14px;border-top:1px solid var(--separator)"><span style="color:var(--destructive);display:grid">${icon('circle-alert', { size: 16 })}</span><span class="grow t-foot">Перегляд недоступний — спробуйте ще раз</span><span class="btn sm secondary" role="button" style="height:44px">${icon('rotate-cw', { size: 16 })}Повторити</span></div></div>`
+    return `<div class="group" style="margin:0">${head}<div role="alert" id="pv-e" class="row" style="gap:8px;padding:8px 8px 8px 14px;border-top:1px solid var(--separator)"><span style="color:var(--destructive);display:grid">${icon('circle-alert', { size: 16 })}</span><span class="grow t-foot">Перегляд недоступний. Спробуйте ще раз</span><span class="btn sm secondary" role="button" style="height:44px">${icon('rotate-cw', { size: 16 })}Повторити</span></div></div>`
   const stale =
     mode === 'stale'
-      ? `<div role="alert" id="st-e" class="col" style="gap:8px;padding:10px 14px;border-top:1px solid var(--separator);background:oklch(0.2 0.04 85)"><span class="row t-foot" style="gap:8px;align-items:flex-start"><span style="color:var(--warning);display:grid;margin-top:1px">${icon('circle-alert', { size: 16 })}</span>Дані змінилися після попереднього перегляду — оновіть його і збережіть ще раз</span><span class="btn sm secondary" role="button" style="height:44px;align-self:flex-start">${icon('refresh-cw', { size: 16 })}Оновити перегляд</span></div>`
+      ? `<div role="alert" id="st-e" class="col" style="gap:8px;padding:10px 14px;border-top:1px solid var(--separator);background:oklch(0.2 0.04 85)"><span class="row t-foot" style="gap:8px;align-items:flex-start"><span style="color:var(--warning);display:grid;margin-top:1px">${icon('circle-alert', { size: 16 })}</span>Дані змінилися після попереднього перегляду. Оновіть його і збережіть ще раз</span><span class="btn sm secondary" role="button" style="height:44px;align-self:flex-start">${icon('refresh-cw', { size: 16 })}Оновити перегляд</span></div>`
       : ''
   const rows = [
     ['Ця транзакція · Дохід', '1 200,00 USD', '1 250,50 USD'],
@@ -455,18 +516,12 @@ function cascade({ blocked = false, mode = '' } = {}) {
         ]
       : ['Частка · Адміністратор 1 (10%)', '120,00 USD', '125,05 USD'],
     ['Частка · Адміністратор 2 (5%)', '60,00 USD', '62,53 USD'],
-    [
-      'Рахунок · клієнт проєкту «Альфа»',
-      '1 200,00 USD',
-      null,
-      'warn',
-      'Не перерахується автоматично — потрібна ручна звірка',
-    ],
+    ['Рахунок · клієнт проєкту «Альфа»', '1 200,00 USD', null, 'warn', 'Потрібна ручна звірка'],
   ]
   const item = ([t, from, to, tone, why]) => {
     const val = to
       ? `<span class="muted">${from} →</span> <b${mode === 'stale' ? ' style="font-weight:500"' : ''}>${to}</b>`
-      : `<b>${from}</b> <span class="muted">— залишиться без змін</span>`
+      : `<b>${from}</b> <span class="muted">Залишиться без змін</span>`
     const cap = why
       ? `<span class="t-cap" style="color:var(--${tone === 'err' ? 'destructive' : 'warning'})">${why}</span>`
       : ''
@@ -517,13 +572,13 @@ const MARK = {
 }
 const markedRow = (step, opt = {}) => {
   if (step === 'resolved') return txnRow({ ...EDIT_ROW, a: '+1 250,50 USD' }, opt)
-  if (step === 'attached') return txnRow(EDIT_ROW, opt)
+  if (step === 'attached' || step === 'details-saved') return txnRow(EDIT_ROW, opt)
   const [tag, warn, busy] = MARK[step]
   const row = txnRow({ ...EDIT_ROW, tag, warn }, opt)
   // R4-24: a busy marker carries the spinner on every class (the desktop one already does)
   return busy
     ? must(
-        must(row, 'class="lrow two"', 'class="lrow two" aria-busy="true"'),
+        must(row, 'class="lrow two txn"', 'class="lrow two txn" aria-busy="true"'),
         `>${tag}`,
         `><span aria-hidden="true" style="display:inline-grid;vertical-align:-2px;margin-right:4px">${icon('loader-circle', { size: 13 })}</span>${tag}`,
       )
@@ -555,8 +610,9 @@ const setName = (p, name) => {
 const retitle = (w, step) => {
   const [kind, title, status] = EDIT_PILL[step]
   // R5-06: the send time only on a sent edit whose outcome is open (not saved, check); never while saving.
-  const timed = step === 'failed' || step === 'check'
-  const sub = timed ? `${SUB} · 14:32` : SUB
+  const timed = step !== 'saving'
+  const amount = w < 360 ? '+1 250,50 USD' : SUB
+  const sub = timed ? `${amount} · 14:32` : amount
   let p = setText(
     T.moneyPill(w, kind).replace(/<span role="status" style="[^"]*">[^<]*<\/span>/, ''),
     title,
@@ -580,33 +636,28 @@ const retitle = (w, step) => {
 const editPill = (w, step) => {
   if (EDIT_PILL[step]) return retitle(w, step)
   // R4-16: attach / replace closes on a saved PATCH; its result is the saved pill «Чек прикріплено».
-  if (step === 'attached')
-    return setName(
-      setText(
-        T.moneyPill(w, 'saved').replace(/<span role="status" style="[^"]*">[^<]*<\/span>/, ''),
-        'Чек прикріплено',
-        w < 360 ? '+1 200,00 USD' : 'Дохід +1 200,00 USD',
-        'Чек прикріплено',
-      ),
-      'Чек прикріплено: дохід +1 200,00 USD. Відкрити',
-    )
+  if (step === 'details-saved') return editSnackbar(w, 'Зміни збережено', true)
+  if (step === 'attached') return editSnackbar(w, 'Чек прикріплено')
+  if (step === 'resolved') return editSnackbar(w, 'Зміни збережено')
+
   const p = T.moneyPill(w, step === 'resolved' ? 'saved' : 'unknown')
   // R3-35: one line each, at 320 too. Below 360 the ✕ leaves ~130 px: the amount alone.
   const strip = (h) => h.replace(/<span role="status" style="[^"]*">[^<]*<\/span>/, '')
-  return step === 'resolved'
-    ? setName(
-        setText(strip(p), 'Зміни збережено', w < 360 ? '+1 250,50 USD' : SUB, 'Зміни збережено'),
-        'Зміни збережено: дохід +1 250,50 USD. Відкрити',
-      )
-    : setName(
-        setText(
-          strip(p),
-          'Невідомо, чи збережено зміни',
-          `${SUB} · 14:32`,
-          'Невідомо, чи збережено зміни',
-        ),
-        'Невідомо, чи збережено зміни: дохід +1 250,50 USD, надіслано о\u00a014:32. Відкрити',
-      )
+  return setName(
+    setText(
+      strip(p),
+      'Невідомо, чи збережено зміни',
+      `${SUB} · 14:32`,
+      'Невідомо, чи збережено зміни',
+    ),
+    'Невідомо, чи збережено зміни: дохід +1 250,50 USD, надіслано о\u00a014:32. Відкрити',
+  )
+}
+
+function editSnackbar(w, message, undo = false) {
+  return T.moneyPill(w, 'saved')
+    .replace(/Збережено <span style="white-space:nowrap">[^<]*<\/span>/, message)
+    .replace('>Відкрити</button>', undo ? '>Скасувати</button>' : '>Відкрити</button>')
 }
 /** The detail pane for the edited income (tablet 900–1023), in the foundation pane's anatomy. */
 const editDetail = (x) =>
@@ -621,7 +672,10 @@ function editClosed(step, w) {
       active: '/finance',
       title: 'Фінанси',
       body: T.financeBody('ADMIN').replace(txnRow(TXNS[1]), markedRow(step)),
-      overlay: editPill(w, step),
+      overlay: editPill(w, step).replace(
+        /right:\d+px/,
+        /^(attached|resolved|details-saved)$/.test(step) ? 'right:12px' : 'right:92px',
+      ),
     })
   // R5-01: every tablet branch sits inside `w < 1024`; desktop falls through to the sidebar shell below.
   if (w < 1024) {
@@ -674,10 +728,10 @@ function editClosed(step, w) {
     `padding:20px 24px ${pad}px;`,
   )
   const out = html
-    .replace(/(<span class="trunc"[^>]*>Оплата від клієнта<\/span>)/, `$1${mark}`)
+    .replace(/(<span class="slot-status"[^>]*>)/, `$1${mark}`)
     .replace(
-      '<tr aria-selected="true" style="background:var(--raised)">',
-      `<tr aria-selected="true"${busy ? ' aria-busy="true"' : ''} style="background:var(--raised)">`,
+      '<tr data-row aria-selected="true" style="background:var(--raised)">',
+      `<tr data-row aria-selected="true"${busy ? ' aria-busy="true"' : ''} style="background:var(--raised)">`,
     )
   if (mark && !out.includes(mark)) throw new Error('editClosed: desktop row title not found')
   return out
@@ -711,8 +765,8 @@ function keylessSaving(w) {
           'padding:20px 24px 24px;',
           'padding:20px 24px 100px;',
         ),
-        '<tr aria-selected="true" style="background:var(--raised)">',
-        '<tr>',
+        '<tr data-row aria-selected="true" style="background:var(--raised)">',
+        '<tr data-row>',
       ),
       'inflight',
     )
@@ -737,7 +791,7 @@ function checkDialogWide(w) {
   // Foundation v2 draws both widths itself (checkDialogTablet: 600 px, 44 px controls, no key hints).
   const html = w >= 1024 ? T.checkDialog(1440, 900) : T.checkDialogTablet(768, 1024)
   const start = '<div style="position:absolute;inset:0;background:var(--scrim);z-index:80"></div>'
-  const end = 'Є в списку — закрити чернетку</button></div></div>'
+  const end = 'Є в списку: закрити чернетку</button></div></div>'
   const a = html.indexOf(start)
   const b = html.indexOf(end, a)
   if (a < 0 || b < 0) throw new Error('checkDialogWide: foundation dialog not found')
@@ -760,6 +814,21 @@ function payoutRequest(w) {
 export function frames() {
   const f = []
   // ---- main state: open, prefilled, receipt first (all five widths; 320 drawn full length)
+  const widths = [320, 375, 768, 1024, 1440]
+  const money = { amount: '1 250,50', category: 0 }
+  f.push(...widths.map(moneyConfirm))
+  f.push(...widths.map((w) => frame('edit-details-saved', w, editClosed('details-saved', w))))
+  f.push(...[768, 1024, 1440].map((w) => frame('date-picker', w, datePicker(w))))
+  for (const [name, fields] of [
+    ['receipt-usd', { cur: 'USD', receipt: 'empty' }],
+    ['receipt-attached', { cur: 'USD', receipt: 'done' }],
+    ['receipt-usdt-empty', { cur: 'USDT', receipt: 'empty' }],
+    ['receipt-usdt-file', { cur: 'USDT', receipt: 'done' }],
+    ['receipt-usdt-invalid', { cur: 'USDT', receipt: 'usdt-error' }],
+    ['receipt-upload-failed', { cur: 'USD', receipt: 'failed' }],
+    ['description-inline', { cur: 'USD', receipt: 'done', focusNote: true, note: 'Оренда офісу' }],
+  ])
+    f.push(...at(name, widths, { ...money, ...fields }))
   const main = { amount: '', focusAmount: false, receipt: 'empty' }
   f.push(tall('default', 1010, main))
   f.push(...at('default', [375, 768, 1000, 1024, 1440], main))
@@ -921,7 +990,7 @@ export function frames() {
       // Today's api-error copy for the PAYOUT family (finance constants), not an invented line.
       banner: infoCard(
         'lock',
-        'Це рядок виплати — сума підтверджена виконаним переказом, вона не редагується, виправляйте сторнувальною транзакцією',
+        'Суму виплати підтверджено виконаним переказом. Для виправлення створіть сторнувальну транзакцію.',
         'var(--warning)',
       ),
       lead: 'Закрити',
@@ -1095,7 +1164,7 @@ export function frames() {
     receipt: 'done',
     banner: infoCard(
       'circle-x',
-      '<b style="font-weight:600">Дохід відхилено.</b> Після збереження він знову піде на валідацію. <br><span style="color:var(--destructive);font-weight:600">Причина відмови:</span> у чеку інша сума — <span class="num" style="white-space:nowrap">2 040,00 USD</span>.',
+      '<b style="font-weight:600">Дохід відхилено.</b> Після збереження він знову піде на валідацію. <br><span style="color:var(--destructive);font-weight:600">Причина відмови:</span> у чеку інша сума: <span class="num" style="white-space:nowrap">2 040,00 USD</span>.',
       'var(--destructive)',
     ),
     kindFields: `<div class="col" style="gap:4px"><span class="t-foot muted">Проєкт</span><span style="font-size:15px;font-weight:500">Проєкт «Альфа»</span></div>`,
@@ -1268,7 +1337,7 @@ export function frames() {
       ...ADMIN_EDIT,
       alert: errAlert(
         'Зміни не збережено',
-        'Нічого не змінено. Дані у формі залишились — спробуйте ще раз.',
+        'Нічого не змінено. Дані у формі залишились. Спробуйте ще раз.',
       ),
     }),
   )
@@ -1351,7 +1420,10 @@ export function frames() {
       ),
   )
   const wrongRow = editDesk.filter(
-    (x) => !/<tr aria-selected="true"[^>]*>(?:(?!<\/tr>)[\s\S])*Оплата від клієнта/.test(x.html),
+    (x) =>
+      !/<tr data-row aria-selected="true"[^>]*>(?:(?!<\/tr>)[\s\S])*Оплата від клієнта/.test(
+        x.html,
+      ),
   )
   if (editDesk.length !== 7 || wrongRow.length)
     throw new Error(
