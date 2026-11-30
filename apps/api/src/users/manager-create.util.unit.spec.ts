@@ -11,12 +11,23 @@ vi.mock('../common/manager-scope', () => ({ isExclusivelyMine: vi.fn() }))
 const MGR = 'mgr-1'
 const mine = vi.mocked(isExclusivelyMine)
 
-function makeDb(teamManager: string | null | undefined, projectManager: string | null | undefined) {
+type ProjectExtra = {
+  archivedAt?: Date | null
+  members?: { leftAt: Date | null; user: { role: string } | null }[]
+}
+
+function makeDb(
+  teamManager: string | null | undefined,
+  projectManager: string | null | undefined,
+  project: ProjectExtra = {},
+) {
   const teamsFind = vi.fn(async () =>
     teamManager === undefined ? undefined : { managerId: teamManager },
   )
   const projectsFind = vi.fn(async () =>
-    projectManager === undefined ? undefined : { managerId: projectManager },
+    projectManager === undefined
+      ? undefined
+      : { managerId: projectManager, archivedAt: null, members: [], ...project },
   )
   const db = {
     db: { query: { teams: { findFirst: teamsFind }, projects: { findFirst: projectsFind } } },
@@ -100,9 +111,45 @@ describe('assertManagerMayCreate — junior project', () => {
     ).resolves.toBeUndefined()
     expect(h.projectsFind).toHaveBeenCalledTimes(1)
     // the scope check reads managerId; a query that drops the column would refuse his own
+    // archivedAt and the members' roles feed the SR-M-1 refusals below
     expect(h.projectsFind).toHaveBeenCalledWith(
-      expect.objectContaining({ columns: { managerId: true } }),
+      expect.objectContaining({
+        columns: { managerId: true, archivedAt: true },
+        with: {
+          members: { columns: { leftAt: true }, with: { user: { columns: { role: true } } } },
+        },
+      }),
     )
+  })
+
+  it('a project with only a left junior and an active HR passes', async () => {
+    const h = makeDb(null, MGR, {
+      members: [
+        { leftAt: new Date('2026-01-01'), user: { role: 'JUNIOR' } },
+        { leftAt: null, user: { role: 'HR' } },
+      ],
+    })
+    await expect(
+      assertManagerMayCreate(h.db, MGR, { role: 'JUNIOR', projectId: 'p-1' }),
+    ).resolves.toBeUndefined()
+  })
+
+  it('SR-M-1: his archived project is refused (no salary accrues on a dead project)', async () => {
+    const h = makeDb(null, MGR, { archivedAt: new Date('2026-11-01') })
+    await expect(
+      assertManagerMayCreate(h.db, MGR, { role: 'JUNIOR', projectId: 'p-1' }),
+    ).rejects.toMatchObject({
+      response: expect.objectContaining({ code: 'PROJECT_ALREADY_ARCHIVED', statusCode: 400 }),
+    })
+  })
+
+  it('SR-M-1: his project with an active junior is refused (one junior per project)', async () => {
+    const h = makeDb(null, MGR, { members: [{ leftAt: null, user: { role: 'JUNIOR' } }] })
+    await expect(
+      assertManagerMayCreate(h.db, MGR, { role: 'JUNIOR', projectId: 'p-1' }),
+    ).rejects.toMatchObject({
+      response: expect.objectContaining({ code: 'PROJECT_HAS_ACTIVE_JUNIOR', statusCode: 400 }),
+    })
   })
 
   it.each([

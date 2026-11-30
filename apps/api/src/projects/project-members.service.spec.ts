@@ -148,6 +148,34 @@ describe('ProjectMembersService — MANAGER (manager-role plan PR 3)', () => {
     expect(h.insertValues).not.toHaveBeenCalled()
   })
 
+  it('SR-M-1: his archived project is refused before any write', async () => {
+    const archived = { ...project, archivedAt: new Date('2026-11-01') }
+    const h = make({ project: archived, target: { id: 'u1', role: 'JUNIOR', archivedAt: null } })
+    await expect(h.svc.addMember('p1', 'u1', mgr)).rejects.toMatchObject({
+      response: expect.objectContaining({ code: 'PROJECT_ALREADY_ARCHIVED', statusCode: 400 }),
+    })
+    expect(h.access.assertManagerMayStaff).not.toHaveBeenCalled()
+    expect(h.insertValues).not.toHaveBeenCalled()
+  })
+
+  it("SR-M-1 pin: ADMIN on an archived project keeps today's behaviour (not refused here)", async () => {
+    const archived = { ...project, archivedAt: new Date('2026-11-01') }
+    const h = make({ project: archived, target: { id: 'u1', role: 'HR', archivedAt: null } })
+    await h.svc.addMember('p1', 'u1', user('ADMIN', 'adm-1'))
+    expect(h.insertValues).toHaveBeenCalledWith({ projectId: 'p1', userId: 'u1' })
+  })
+
+  it('SO-M-1: an archived target user is refused even when the staffing check passes', async () => {
+    const h = make({
+      project,
+      target: { id: 'u1', role: 'JUNIOR', archivedAt: new Date('2026-10-01') },
+    })
+    await expect(h.svc.addMember('p1', 'u1', mgr)).rejects.toMatchObject({
+      response: expect.objectContaining({ code: 'ARCHIVED_USER_CANNOT_JOIN_PROJECT' }),
+    })
+    expect(h.insertValues).not.toHaveBeenCalled()
+  })
+
   it('removes a member after the project scope check', async () => {
     const h = make({ project, activeMember: { id: 'm1' }, target: { id: 'u1', role: 'JUNIOR' } })
     await h.svc.removeMember('p1', 'u1', mgr)

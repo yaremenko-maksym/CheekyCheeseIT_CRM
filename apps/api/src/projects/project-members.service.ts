@@ -46,6 +46,11 @@ export class ProjectMembersService {
 
     // HR cross-team scoping: HR may only add members to projects in their own teams.
     await this.access.assertHrCanManageProject(project, currentUser)
+    // SR-M-1: a membership on an archived project would mint PENDING salaries on a dead project.
+    // Refused on the MANAGER path (the grant this PR opens); ADMIN/HR keep today's behaviour.
+    if (currentUser.role === 'MANAGER' && project.archivedAt) {
+      throw apiError('PROJECT_ALREADY_ARCHIVED', HttpStatus.BAD_REQUEST)
+    }
 
     const user = await this.db.db.query.users.findFirst({
       where: eq(users.id, userId),

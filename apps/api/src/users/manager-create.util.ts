@@ -5,6 +5,7 @@ import { apiError } from '../common/api-error'
 import { isExclusivelyMine } from '../common/manager-scope'
 import type { DatabaseService } from '../database/database.service'
 import { projects, teams } from '../database/schema'
+import { assertNoActiveJunior } from '../projects/project-members.util'
 
 /**
  * Design §5 "Create users": the roles a MANAGER creates on `POST /users`. DROP is in the §5 row
@@ -31,7 +32,7 @@ export interface ManagerCreateInput {
  * - the role is one he creates;
  * - a drop team the new senior joins is one he manages;
  * - every HR enrolled into the new senior's team is exclusively his;
- * - the project a new junior joins is his.
+ * - the project a new junior joins is his, not archived, and has no active junior yet.
  */
 export async function assertManagerMayCreate(
   db: DatabaseService,
@@ -58,10 +59,15 @@ export async function assertManagerMayCreate(
   if (input.role === 'JUNIOR' && input.projectId) {
     const project = await db.db.query.projects.findFirst({
       where: eq(projects.id, input.projectId),
-      columns: { managerId: true },
+      columns: { managerId: true, archivedAt: true },
+      with: { members: { columns: { leftAt: true }, with: { user: { columns: { role: true } } } } },
     })
     if (project?.managerId !== managerId) {
       throw apiError('MANAGER_PROJECT_OUT_OF_SCOPE', HttpStatus.FORBIDDEN)
     }
+    // SR-M-1: an archived project accrues no salary, and one active junior per project (the rule
+    // `addMember` enforces) — both refused before the user row is written.
+    if (project.archivedAt) throw apiError('PROJECT_ALREADY_ARCHIVED', HttpStatus.BAD_REQUEST)
+    assertNoActiveJunior(project.members)
   }
 }
