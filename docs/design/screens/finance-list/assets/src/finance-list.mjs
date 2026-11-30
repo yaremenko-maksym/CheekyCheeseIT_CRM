@@ -2,7 +2,13 @@
 // Every name and amount below is invented seed-like data: no real people, companies or money.
 import { icon, page, phone, safeBottom } from '../../../_foundation/assets/src/base.mjs'
 import { DEST, GROUPS, TABS, allowed } from '../../../_foundation/assets/src/nav.mjs'
-import { tabScreen, topBar, tabBar, TABBAR_H, txnRow } from '../../../_foundation/assets/src/mobile.mjs'
+import {
+  tabScreen,
+  topBar,
+  tabBar,
+  TABBAR_H,
+  txnRow,
+} from '../../../_foundation/assets/src/mobile.mjs'
 import { amt, deskTracks, deskTable } from '../../../_foundation/assets/src/desktop.mjs'
 import { brandMark } from '../../../_foundation/assets/src/tablet.mjs'
 
@@ -365,7 +371,7 @@ const statusSlot = (x) =>
   ].join('')
 
 export const direction = (x) => x.dir ?? `${x.from} → ${x.to}`
-const projectName = (x) => x.project && x.project !== '—' ? x.project : ''
+const projectName = (x) => (x.project && x.project !== '—' ? x.project : '')
 
 export function row(x, { sel = false } = {}) {
   const [type, ic] = TYPE[x.type]
@@ -429,11 +435,23 @@ export const txCount = (n) => {
 // The phone list screen: the foundation tab screen without the top-bar search icon (R1-15) — the
 // search field is always in the list head.
 export const listScreen = (opts) =>
-  tabScreen(opts.role === 'DROP' ? { ...opts } : opts).replace(/<div class="iconbtn" aria-label="Пошук">[\s\S]*?<\/div>/, '').replace(/(<div class="dock"[^>]*>)([\s\S]*?)(?=<\/div><\/div>)/, (match) => opts.role === 'DROP' ? match.replaceAll('Нова транзакція', 'Зареєструвати дохід') : match)
+  tabScreen(opts)
+    .replace(/<div class="iconbtn" aria-label="Пошук">[\s\S]*?<\/div>/, '')
+    .replace(/(<div class="dock"[^>]*>)([\s\S]*?)(?=<\/div><\/div>)/, (match) =>
+      opts.role === 'DROP' ? match.replaceAll('Нова транзакція', 'Зареєструвати дохід') : match,
+    )
 
 export function dayList(rows, opts = {}) {
   const days = [...new Set(rows.map((r) => r.day))]
-  return days.map((day) => `<div class="sechead" role="heading" aria-level="2"><span class="t-over">${day}</span></div><div class="group" data-grid role="list">${rows.filter((r) => r.day === day).map((r) => row(r, opts)).join('')}</div>`).join('')
+  return days
+    .map(
+      (day) =>
+        `<div class="sechead" role="heading" aria-level="2"><span class="t-over">${day}</span></div><div class="group" data-grid role="list">${rows
+          .filter((r) => r.day === day)
+          .map((r) => row(r, opts))
+          .join('')}</div>`,
+    )
+    .join('')
 }
 
 // Search + one chip row (P6). With no filter: the preset «Очікує валідації (n)» for ADMIN
@@ -501,7 +519,7 @@ function rail(role, active, h, { canCreate = true } = {}) {
   ${brandMark(36)}<div style="height:10px"></div>
   ${canCreate ? `<div aria-label="Нова транзакція" role="button" style="width:52px;height:52px;border-radius:16px;background:var(--primary);color:var(--primary-fg);display:grid;place-items:center;margin-bottom:10px">${icon('plus', { size: 24, stroke: 2.4 })}</div>` : ''}
   ${shown.map((d) => item(d, d === active, DEST[d].label, DEST[d].icon)).join('')}${item('more', false, 'Ще', 'ellipsis')}
-  <div style="flex:1"></div><div style="width:40px;height:40px;border-radius:20px;display:grid;place-items:center;background:var(--yellow-subtle);color:var(--primary);font-size:14px;font-weight:600">АД</div></nav>`
+  <div style="flex:1"></div><div style="width:44px;height:44px;flex:none;border-radius:22px;display:grid;place-items:center;background:var(--surface);color:var(--primary);font-size:14px;font-weight:600">АД</div></nav>`
 }
 // `pane` (≥ 900, shell v2 §3): the list takes 360 px and the detail pane fills the rest.
 // R2-30 (foundation primitives-v2 §12 «Row actions»): at ≥ 640 every list row has the «…» trigger in
@@ -510,8 +528,10 @@ function rail(role, active, h, { canCreate = true } = {}) {
 // anchored menu is open (the trigger takes --surface and the row keeps --raised).
 export const SLOT_CSS = `.txn:has(> .act){--act:44px;padding-right:8px}.rowslot{width:44px;height:44px}`
 export const withSlots = (body, menuFor = '') =>
-  body.replace(/(<div class="lrow two txn[^"]*"[^>]*data-title="([^"]*)"[^>]*>)/g, (open, _, t) =>
-    `${open}<span class="iconbtn act rowslot" role="button" aria-label="Дії: ${t}" aria-haspopup="menu" aria-expanded="${t === menuFor}"${t === menuFor ? ' data-menu-trigger style="background:var(--surface)"' : ''}>${icon('ellipsis', { size: 18 })}</span>`,
+  body.replace(
+    /(<div class="lrow two txn[^"]*"[^>]*data-title="([^"]*)"[^>]*>)/g,
+    (open, _, t) =>
+      `${open}<span class="iconbtn act rowslot" role="button" aria-label="Дії: ${t}" aria-haspopup="menu" aria-expanded="${t === menuFor}"${t === menuFor ? ' data-menu-trigger style="background:var(--surface)"' : ''}>${icon('ellipsis', { size: 18 })}</span>`,
   )
 export function tabletFrame({
   w,
@@ -538,6 +558,7 @@ export function tabletFrame({
 const DEL_CSS = `.del :is(.amount,.trunc,.t-body,.muted,.t-cap,.t-foot,.lead){color:var(--muted-fg)!important}`
 const TABLE_CSS = `${DEL_CSS}
 th svg{display:block}
+.table-write{display:flex;justify-content:flex-end;margin-top:4px}.table-write .pill{white-space:nowrap!important;min-width:48px;justify-content:center}
 th{position:sticky;top:0;background:var(--card);font-size:12px;font-weight:600;color:var(--muted-fg);height:36px;padding:0 12px;border-bottom:1px solid var(--border);white-space:nowrap;text-align:left}
 td{height:40px;padding:8px 12px;border-bottom:1px solid var(--separator);overflow-wrap:anywhere;vertical-align:top;font-size:14px}
 tbody tr:last-child td{border-bottom:0}
@@ -588,7 +609,7 @@ export function desktopFrame({
   // M9, R6-19 lesson: a coarse pointer at desktop width sizes every control of the shell, the header and
   // the pager to 44 px, not only the table.
   const touchCss = coarse
-    ? '.device.touch :is(.iconbtn,.btn,[role=button]){min-height:44px!important}.device.touch .iconbtn{min-width:44px!important}'
+    ? '.device.touch :is(.iconbtn,.btn,[role=button]){min-height:44px!important}.device.touch .iconbtn{min-width:44px!important}.device.touch [role=searchbox]{font-size:16px!important}'
     : ''
   return `<style>${TABLE_CSS}${touchCss}</style><div class="device${coarse ? ' touch' : ''}" style="width:${w}px;height:${h}px;flex-direction:row;position:relative">${sidebar(role)}
   <main class="grow col" style="min-width:0">
@@ -629,45 +650,55 @@ export function toolbar({
   <span class="grow"></span>${showPreset && w < 1280 ? '' : `<span class="t-foot muted num" style="white-space:nowrap">${shown}</span>`}</div>`
 }
 
-const sortTh = (label, dir, cls = '', { disabled = false } = {}) =>
-  `<th class="${cls}" aria-sort="${dir === 'down' ? 'descending' : dir ? 'ascending' : 'none'}"${disabled ? ' aria-disabled="true" title="Сортування за сумою недоступне: немає курсу валют."' : ''}><span style="display:inline-flex;align-items:center;gap:4px;${disabled ? 'opacity:0.55' : ''}">${label}${dir ? icon(dir === 'down' ? 'arrow-down' : 'arrow-up', { size: 12 }) : `<span style="opacity:0.45;display:grid">${icon(disabled ? 'ban' : 'chevrons-up-down', { size: 12 })}</span>`}</span></th>`
+const sortTh = (label, dir, cls = '') =>
+  `<th class="${cls}" aria-sort="${dir === 'down' ? 'descending' : dir ? 'ascending' : 'none'}"><span style="display:inline-flex;align-items:center;gap:4px">${label}${dir ? icon(dir === 'down' ? 'arrow-down' : 'arrow-up', { size: 12 }) : `<span style="opacity:0.45;display:grid">${icon('chevrons-up-down', { size: 12 })}</span>`}</span></th>`
 
 export const SIDEBAR_W = 248
 export function table(
   rows,
-  { w, main, sel = -1, hover = -1, menuFor = -1, sortOff = false, coarse = false, skeleton = false } = {},
+  { w, main, sel = -1, hover = -1, menuFor = -1, coarse = false, skeleton = false } = {},
 ) {
   const openFrom = w - SIDEBAR_W
   const mainW = main ?? openFrom
   const tracks = deskTracks(mainW, main ? openFrom : 0)
   const { shown, widths, kebab } = tracks
-  const card = (inner) => `<div class="grow" style="min-height:0;overflow:auto;scrollbar-gutter:stable;border:1px solid var(--border);border-radius:var(--r-xl);background:var(--card)">${inner}</div>`
+  const card = (inner) =>
+    `<div class="grow" style="min-height:0;overflow:auto;scrollbar-gutter:stable;border:1px solid var(--border);border-radius:var(--r-xl);background:var(--card)">${inner}</div>`
   if (skeleton) return card(deskTable(mainW, { skeleton, touch: coarse }))
-  const head = shown.map((h) => {
-    if (h === 'Дата') return sortTh(h, 'down')
-    if (h === 'Опис') return sortTh(h, '')
-    if (h === 'Сума') return sortTh(h, '', 'r', { disabled: sortOff })
-    return `<th${h === 'Чек' ? ' style="text-align:center"' : ''}>${h}</th>`
-  }).join('') + (kebab ? '<th><span class="sr">Дії</span></th>' : '')
+  const head =
+    shown
+      .map((h) => {
+        if (h === 'Дата') return sortTh(h, 'down')
+        if (h === 'Опис') return sortTh(h, '')
+        if (h === 'Сума') return sortTh(h, '', 'r')
+        return `<th${h === 'Чек' ? ' style="text-align:center"' : ''}>${h}</th>`
+      })
+      .join('') + (kebab ? '<th><span class="sr">Дії</span></th>' : '')
   const cols = `<colgroup>${shown.map((h) => `<col style="width:${widths[h]}px">`).join('')}${kebab ? '<col style="width:48px">' : ''}</colgroup>`
   const btn = coarse ? 44 : 36
-  const tr = rows.map((x, i) => {
-    const [type] = TYPE[x.type]
-    const amount = signed(x.a, sideSign(x))
-    const name = [title(x), direction(x), type, projectName(x), amount, x.orig].filter(Boolean).join(', ')
-    const cell = {
-      Дата: `<td class="num muted" style="white-space:nowrap">${x.d.slice(0, 5)}</td>`,
-      Опис: `<td><div class="row" style="align-items:flex-start;gap:8px"><button type="button" class="grow txn-title" style="min-width:0;min-height:${coarse ? 44 : 24}px;padding:0;text-align:left;overflow-wrap:anywhere;border:0;background:none;color:inherit;font:inherit">${title(x)}</button><span style="width:112px;flex:none;display:flex;flex-wrap:wrap;justify-content:flex-end;gap:4px">${statusSlot(x)}${x.mark ? MARK[x.mark] : ''}</span></div></td>`,
-      Сума: `<td class="r"><span class="amount num${posInk(x) ? ' pos' : ''}" style="font-size:14px;white-space:nowrap">${amt(amount.replace(/\u00a0(?=[A-Z])/g, ' '))}</span></td>`,
-      Чек: `<td style="text-align:center">${x.att ? `<span aria-label="Чек прикріплено">${icon('paperclip', { size: 13 })}</span>` : ''}</td>`,
-      Тип: `<td class="muted ttype">${type}</td>`,
-      Проєкт: `<td class="muted tproj">${projectName(x) || 'Без проєкту'}</td>`,
-    }
-    const show = i === menuFor || coarse || i === sel || i === hover
-    const more = `<span class="iconbtn rowact" aria-label="Дії: ${title(x)}" aria-haspopup="menu" style="width:${btn}px;height:${btn}px;${show ? 'opacity:1;' : ''}${i === menuFor ? 'background:var(--surface)' : ''}">${icon('ellipsis', { size: 16 })}</span>`
-    return `<tr data-tx data-row aria-label="${name}" ${i === sel ? 'aria-selected="true"' : ''} class="${i === hover ? 'hover' : ''}${x.deleted ? ' del' : ''}">${shown.map((h) => cell[h]).join('')}${kebab ? `<td style="padding:2px;text-align:center">${more}</td>` : ''}</tr>`
-  }).join('')
-  return card(`<style>td{height:${coarse ? 52 : 40}px}</style><table data-grid style="width:${tracks.fixedW ?? shown.reduce((n, h) => n + widths[h], 48)}px;table-layout:fixed;border-collapse:separate;border-spacing:0" aria-label="Транзакції">${cols}<thead><tr>${head}</tr></thead><tbody>${tr}</tbody></table>`)
+  const tr = rows
+    .map((x, i) => {
+      const [type] = TYPE[x.type]
+      const amount = signed(x.a, sideSign(x))
+      const name = [title(x), direction(x), type, projectName(x), amount, x.orig]
+        .filter(Boolean)
+        .join(', ')
+      const cell = {
+        Дата: `<td class="num muted" style="white-space:nowrap">${x.d.slice(0, 5)}${x.d.length > 5 ? `<br>${x.d.slice(6)}` : ''}</td>`,
+        Опис: `<td><div class="row" style="align-items:flex-start;gap:8px"><a href="#transaction" class="grow txn-title" style="display:block;min-width:0;min-height:${coarse ? 44 : 24}px;padding:0;text-align:left;overflow-wrap:anywhere;border:0;background:none;color:inherit;font:inherit;text-decoration:none">${title(x)}</a><span style="width:112px;flex:none;display:flex;flex-wrap:wrap;justify-content:flex-end;gap:4px">${statusSlot(x)}</span></div>${x.mark ? `<div class="table-write">${MARK[x.mark]}</div>` : ''}</td>`,
+        Сума: `<td class="r" style="padding-inline:4px"><span class="amount num${posInk(x) ? ' pos' : ''}" style="font-size:14px;white-space:nowrap">${amt(amount.replace(/\u00a0(?=[A-Z])/g, ' '))}</span></td>`,
+        Чек: `<td style="text-align:center">${x.att ? `<span aria-label="Чек прикріплено">${icon('paperclip', { size: 13 })}</span>` : ''}</td>`,
+        Тип: `<td class="muted ttype">${type}</td>`,
+        Проєкт: `<td class="muted tproj">${projectName(x) || 'Без проєкту'}</td>`,
+      }
+      const show = i === menuFor || coarse || i === sel || i === hover
+      const more = `<span class="iconbtn rowact" aria-label="Дії: ${title(x)}" aria-haspopup="menu" style="width:${btn}px;height:${btn}px;${show ? 'opacity:1;' : ''}${i === menuFor ? 'background:var(--surface)' : ''}">${icon('ellipsis', { size: 16 })}</span>`
+      return `<tr data-tx data-row aria-label="${name}" ${i === sel ? 'aria-selected="true"' : ''} class="${i === hover ? 'hover' : ''}${x.deleted ? ' del' : ''}">${shown.map((h) => cell[h]).join('')}${kebab ? `<td style="padding:2px;text-align:center">${more}</td>` : ''}</tr>`
+    })
+    .join('')
+  return card(
+    `<style>td{height:${coarse ? 52 : 40}px}</style><table data-grid style="width:${tracks.fixedW ?? shown.reduce((n, h) => n + widths[h], 48)}px;table-layout:fixed;border-collapse:separate;border-spacing:0" aria-label="Транзакції">${cols}<thead><tr>${head}</tr></thead><tbody>${tr}</tbody></table>`,
+  )
 }
 
 // Hidden while every row fits on one page (≤ 50, A-5). `data-pager` lets render.mjs check the range
@@ -675,7 +706,7 @@ export function table(
 export const pager = (from = 1, to = 50, total = 132) =>
   total <= 50
     ? ''
-    : `<div class="row" data-pager="${from}-${to}" style="gap:8px;justify-content:flex-end;flex:none;font-size:13px"><span class="muted num">${from}–${to} з ${total}</span><span class="btn secondary sm" aria-label="Попередня сторінка" style="width:32px;padding:0">${icon('chevron-left', { size: 15 })}</span><span class="btn secondary sm" aria-label="Наступна сторінка" style="width:32px;padding:0">${icon('chevron-right', { size: 15 })}</span></div>`
+    : `<div class="row" data-pager="${from}-${to}" style="gap:8px;justify-content:flex-end;flex:none;font-size:13px"><span class="muted num">З ${from} до ${to} із ${total}</span><span class="btn secondary sm" aria-label="Попередня сторінка" style="width:32px;padding:0">${icon('chevron-left', { size: 15 })}</span><span class="btn secondary sm" aria-label="Наступна сторінка" style="width:32px;padding:0">${icon('chevron-right', { size: 15 })}</span></div>`
 
 // ---------- Frames ----------
 // `full`: a full-page screenshot (the device is drawn as tall as its content, AC7).
@@ -711,8 +742,7 @@ const mobileMain = (w, h) =>
 // The status=PENDING count of the fixture: every «n з 132» for that status filter (salaries included).
 export const PENDING_N = PAGE.filter((r) => r.st === 'PENDING').length
 // The preset chip counts only what the viewer can validate (M22): current direct row action.
-export const canValidateRow = (r) =>
-  r.type === 'SENIOR_INCOME' && r.st === 'PENDING' && !r.deleted
+export const canValidateRow = (r) => r.type === 'SENIOR_INCOME' && r.st === 'PENDING' && !r.deleted
 export const VALIDATE_N = PAGE.filter(canValidateRow).length
 // 640–899 single pane: the list column is capped at 560 px and start-aligned beside the rail (P8),
 // so the amount stays next to its title.

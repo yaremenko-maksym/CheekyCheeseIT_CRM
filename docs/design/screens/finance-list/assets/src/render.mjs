@@ -9,10 +9,8 @@ import { dirname, join } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { createRequire } from 'node:module'
 import { execFileSync } from 'node:child_process'
-import { frames } from './finance-list.mjs'
-import { stateFrames } from './states.mjs'
-import { roleFrames } from './roles.mjs'
-import { round1Frames, assertFixtures } from './round1.mjs'
+import { frames } from './check-frames.mjs'
+import { assertFixtures } from './round1.mjs'
 import { swipeContrast, textContrast, nonTextContrast } from './contrast.mjs'
 
 const here = dirname(fileURLToPath(import.meta.url))
@@ -53,12 +51,7 @@ const nt = nonTextContrast()
 console.log(
   `non-text (switch tracks, knobs): lowest ${Math.min(...nt.map((r) => r.ratio))}:1 over ${nt.length} pairs`,
 )
-// A later module may redraw a frame by name; the last one wins.
-const all = [
-  ...new Map(
-    [...frames(), ...stateFrames(), ...roleFrames(), ...round1Frames()].map((f) => [f.name, f]),
-  ).values(),
-]
+const all = frames()
 // Frame checks (P7, P10, P13), over every frame, before any render: no placeholder text; the pager
 // and the match line equal the rows drawn (`data-tx`); no search icon where the page has no search.
 const bad = []
@@ -166,7 +159,7 @@ const toolbarRule = () =>
 // (WCAG 2.5.8). Returns [controls measured, failures].
 const targetRule = (coarse) => {
   const sel =
-    '[role=button],[role=menuitem],[role=switch],[role=tab],[role=checkbox],[role=searchbox],[role=combobox],[role=link],a[href],button,.iconbtn,.btn,input,textarea'
+    '[role=button],[role=menuitem],[role=switch],[role=tab],[role=checkbox],[role=searchbox],[role=combobox],[role=link],a[href],button,summary,.iconbtn,.btn,input,textarea'
   const bad = []
   let n = 0
   for (const el of document.querySelectorAll(sel)) {
@@ -177,7 +170,7 @@ const targetRule = (coarse) => {
     const min = coarse ? 44 : 24
     const field = el.matches('input,textarea,[role=searchbox],[role=combobox]')
     const fs = parseFloat(getComputedStyle(el).fontSize)
-    if (coarse && field && el.matches('input,textarea') && fs < 16) bad.push(`input font ${fs} px`)
+    if (coarse && field && fs < 16) bad.push(`input font ${fs} px`)
     if (r.height < min - 0.5 || r.width < min - 0.5)
       bad.push(
         `${(el.getAttribute('aria-label') || el.textContent).trim().slice(0, 24)} ${Math.round(r.width)}×${Math.round(r.height)}`,
@@ -268,12 +261,30 @@ const switchRule = () => {
   }
   return out
 }
+const layoutSnapshot = () => {
+  const box = (el) => {
+    if (!el) return null
+    const { x, y, width, height } = el.getBoundingClientRect()
+    return [x, y, width, height]
+  }
+  return {
+    primary: box(document.querySelector('main > header .btn.primary')),
+    columns: Object.fromEntries(
+      [...document.querySelectorAll('table[data-grid] th')].map((th) => [
+        th.textContent.trim(),
+        box(th),
+      ]),
+    ),
+  }
+}
+
 const switchRatios = []
 let moneyCells = 0
 let targets = 0
 let measured = 0
 let toolbars = 0
 const covered = []
+const layouts = new Map()
 const browser = await chromium.launch()
 for (const f of list) {
   const page = await browser.newPage({
@@ -282,8 +293,10 @@ for (const f of list) {
   })
   const htmlPath = join(htmlDir, `${f.name}.html`)
   writeFileSync(htmlPath, f.html)
-  await page.goto(pathToFileURL(htmlPath).href, { waitUntil: 'networkidle' })
+  await page.goto(pathToFileURL(htmlPath).href, { waitUntil: 'load' })
   await page.evaluate(() => document.fonts.ready)
+  if (f.name === 'main-1440' || f.name === 'detail-1440')
+    layouts.set(f.name, await page.evaluate(layoutSnapshot))
   const hit = await page.evaluate(fabRule)
   if (hit.length) covered.push(`${f.name}: FAB over ${hit.join(', ')}`)
   const [typed, cut] = await page.evaluate(typeRule)
@@ -314,6 +327,25 @@ for (const f of list) {
   await page.close()
 }
 await browser.close()
+let surviving = 0
+if (layouts.size === 2) {
+  const closed = layouts.get('main-1440')
+  const open = layouts.get('detail-1440')
+  const same = (a, b) => Math.abs(a - b) < 0.5
+  if (!open.primary?.every((v, i) => same(v, closed.primary[i])))
+    covered.push('detail-1440: the primary moved when the panel opened')
+  if (!open.columns['Сума']) covered.push('detail-1440: the amount column left the table')
+  for (const [label, col] of Object.entries(open.columns)) {
+    if (
+      !closed.columns[label] ||
+      !same(col[0], closed.columns[label][0]) ||
+      !same(col[2], closed.columns[label][2])
+    )
+      covered.push(`detail-1440: «${label}» moved or changed width`)
+    else surviving++
+  }
+}
+console.log(`panel: ${surviving} surviving tracks measured against the closed table`)
 // Stale and duplicate frames (full runs only): every PNG on disk is a frame the generator draws, and
 // no two PNGs are byte-identical — two ids drawing the same picture means one state is not drawn.
 if (!filter) {
@@ -335,8 +367,8 @@ if (!filter) {
   for (const g of dupes) covered.push(`byte-identical frames: ${g.join(' = ')}`)
 }
 console.log(`rendered ${list.length} frames${magick ? '' : ' (no magick: unquantised)'}`)
-if (covered.length)
-  throw new Error(`layout checks failed (M21, r8 type, R3-09):\n- ${covered.join('\n- ')}`)
 console.log(
   `FAB / dock clear of every amount in ${list.length} frames; type and project whole in ${measured} table rows; ${toolbars} toolbars in one row; ${targets} targets sized by pointer; ${moneyCells} table money cells whole; ${switchRatios.length} rendered off switches, lowest ${switchRatios.length ? Math.min(...switchRatios) : 'n/a'}:1`,
 )
+if (covered.length)
+  throw new Error(`layout checks failed (M21, r8 type, R3-09):\n- ${covered.join('\n- ')}`)

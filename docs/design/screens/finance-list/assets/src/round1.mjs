@@ -3,10 +3,7 @@
 // desktop detail) and `assertFixtures()`, which fails the render when a fixture stops adding up (M17, P3, P7).
 import { icon, safeBottom } from '../../../_foundation/assets/src/base.mjs'
 import { TABBAR_H, dockH } from '../../../_foundation/assets/src/mobile.mjs'
-import {
-  sheet,
-  closeBtn,
-} from '../../../_foundation/assets/src/mobile-overlays.mjs'
+import { sheet, closeBtn } from '../../../_foundation/assets/src/mobile-overlays.mjs'
 import {
   ROWS,
   PAGE,
@@ -513,9 +510,17 @@ const unknownResult = (pos) =>
   })
 
 const moneyEditConfirm = (w, h) => {
-  const controls = `<div class="col" style="gap:8px;padding:16px"><button class="btn primary" type="button">Зберегти зміну</button><button class="btn secondary" type="button">Повернутися до форми</button></div>`
+  const controls = `<div class="col" style="gap:8px;padding:16px 16px ${safeBottom(w) + 8}px"><button class="btn primary" type="button">Зберегти зміну</button><button class="btn secondary" type="button">Повернутися до форми</button></div>`
   const body = `<p class="t-body" style="margin:0">${title(DETAIL)}, ${DETAIL.date}</p><dl class="col" style="gap:8px"><dt>Було</dt><dd class="num" style="margin:0"><s>${signed(DETAIL.a, sideSign(DETAIL))}</s></dd><dt>Стане</dt><dd class="num" style="margin:0">−2 200,00 USD</dd></dl>`
-  return phoneTab(w, h, { body: `${searchAndFilters()}${dayList(ROWS)}`, overlay: sheet({ w, title: 'Підтвердьте зміну суми', body, footer: controls }) })
+  return phoneTab(w, h, {
+    body: `${searchAndFilters()}${dayList(ROWS)}`,
+    overlay: sheet({
+      w,
+      title: 'Підтвердьте зміну суми',
+      body: `<div style="padding:16px">${body}</div>`,
+      footer: controls,
+    }),
+  })
 }
 const closedList = (mark) => `${searchAndFilters()}${dayList(withMark(W, mark, ROWS).slice(0, 7))}`
 const pendingClosedM = (w, h) => phoneTab(w, h, { body: closedList('pending') })
@@ -581,7 +586,7 @@ const receiptM = (state) => (w, h) =>
     x: { ...DETAIL, receiptRow: receiptRow(state) },
     banner: `<p class="t-foot muted" role="status" style="margin:0 0 12px">${receiptNote[state]}</p>`,
   })
-const receiptD = (w, h) => detailD(w, h, { x: { ...DETAIL, receiptRow: receiptRow('failed') } })
+const receiptD = (w, h, state) => detailD(w, h, { x: { ...DETAIL, receiptRow: receiptRow(state) } })
 
 export function round1Frames() {
   return [
@@ -611,14 +616,34 @@ export function round1Frames() {
     M('row-write-unknown-unchanged-375', 375, 812, unchangedM(375, 812)),
     M('row-write-unknown-unavailable-375', 375, 812, unavailableM(375, 812)),
     M('money-edit-confirm-375', 375, 812, moneyEditConfirm(375, 812)),
-    M('queue-unknown-375', 375, 812, phoneTab(375, 812, { body: closedList('unknown'), overlay: unknownResult(phonePos(375, 812)) })),
-    D('queue-unknown-1440', 1440, 900, desktopFrame({ w: 1440, h: 900, body: tableWith(1440, 'unknown'), overlay: unknownResult(deskPos()) })),
+    M(
+      'queue-unknown-375',
+      375,
+      812,
+      phoneTab(375, 812, {
+        body: closedList('unknown'),
+        overlay: unknownResult(phonePos(375, 812)),
+      }),
+    ),
+    D(
+      'queue-unknown-1440',
+      1440,
+      900,
+      desktopFrame({
+        w: 1440,
+        h: 900,
+        body: tableWith(1440, 'unknown'),
+        overlay: unknownResult(deskPos()),
+      }),
+    ),
     M('toast-success-320', 320, 568, savedM(320, 568)),
     D('toast-success-1440', 1440, 900, savedDocked(1440, 900)),
     M('receipt-pending-375', 375, 812, receiptM('pending')(375, 812)),
     M('receipt-failed-375', 375, 812, receiptM('failed')(375, 812)),
     M('receipt-unknown-375', 375, 812, receiptM('unknown')(375, 812)),
-    D('receipt-failed-1440', 1440, 900, receiptD(1440, 900)),
+    D('receipt-failed-1440', 1440, 900, receiptD(1440, 900, 'failed')),
+    D('receipt-pending-1440', 1440, 900, receiptD(1440, 900, 'pending')),
+    D('receipt-unknown-1440', 1440, 900, receiptD(1440, 900, 'unknown')),
     M('row-write-failed-375', 375, 812, failedM(375, 812)),
     M('row-write-unknown-375', 375, 812, unknownM(375, 812)),
     M('row-write-unknown-list-375', 375, 812, unknownListM(375, 812)),

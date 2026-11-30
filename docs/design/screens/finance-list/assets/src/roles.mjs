@@ -84,7 +84,9 @@ export const detailBody = (x = DETAIL) => {
 // item in its menu is `aria-disabled` with the same reason (P1).
 export const detailTrailing = ({ admin = true, blocked = false } = {}) => {
   if (!admin) return ''
-  const off = blocked ? 'aria-disabled="true" aria-describedby="blk" style="opacity:0.45;' : 'style="'
+  const off = blocked
+    ? 'aria-disabled="true" aria-describedby="blk" style="opacity:0.45;'
+    : 'style="'
   return `<button type="button" class="btn ghost" ${off}height:44px;padding:0 8px;font-size:17px;font-weight:500;color:var(--primary)">Редагувати</button><button type="button" class="iconbtn" aria-label="Інші дії" aria-haspopup="menu" ${off}">${icon('ellipsis', { size: 22 })}</button>`
 }
 export const detailFooter = (x = DETAIL, { blocked = false, bottom = 16 } = {}) => {
@@ -112,11 +114,12 @@ export const TILE = {
   edit: 'background:oklch(0.42 0.02 250);color:var(--fg)',
   del: 'background:oklch(0.55 0.19 25);color:#fff',
 }
+const tileWidth = (label) => (label === 'Сплатити компанії' ? 144 : 84)
 const tile = ([label, ic, tone]) =>
-  `<div class="col" role="button" style="width:84px;height:100%;${TILE[tone]};justify-content:center;align-items:center;gap:3px;font-size:12px;font-weight:600;text-align:center;line-height:14px;padding:0 4px">${icon(ic, { size: 18 })}${label}</div>`
+  `<div class="col" role="button" style="width:${tileWidth(label)}px;height:100%;${TILE[tone]};justify-content:center;align-items:center;gap:3px;font-size:12px;font-weight:600;text-align:center;line-height:14px;padding:0 4px">${icon(ic, { size: 18 })}${label}</div>`
 export const swiped = (x, tiles) =>
   `<div class="lrow two" style="padding:0;overflow:hidden;position:relative"><div class="row" style="position:absolute;right:0;top:0;bottom:0">${tiles.map(tile).join('')}</div>
-    <div style="width:100%;transform:translateX(-${tiles.length * 84}px);background:var(--card)"><div aria-hidden="true" style="visibility:hidden">${row(x)}</div></div></div>`
+    <div style="width:100%;transform:translateX(-${tiles.reduce((width, [label]) => width + tileWidth(label), 0)}px);background:var(--card)"><div aria-hidden="true" style="visibility:hidden">${row(x)}</div></div></div>`
 const swipeList = (head, rows, i, tiles, rest = '') =>
   `${head}<div class="sechead sticky" role="heading" aria-level="2"><span class="t-over">${rows[0].day}</span></div><div class="group" role="list">${rows.map((x, k) => (k === i ? swiped(x, tiles) : row(x))).join('')}</div>${rest}`
 const swipeM = (w, h) =>
@@ -313,7 +316,7 @@ const hrD = (w, h) =>
     ),
   })
 
-// ---------- JUNIOR: own salary with project; the tx hash shows `slice(0,14)` + «…» and copies ----------
+// ---------- JUNIOR: own salary with project; the detail discloses the full hash and its copy control ----------
 // A hash exists only on a PAID salary.
 export const JUN = [
   ...salaryOf(JUN_ME),
@@ -333,7 +336,9 @@ const junM = (w, h) =>
   })
 const copyBtn = `<span class="iconbtn" role="button" aria-label="Копіювати хеш" style="width:28px;height:28px">${icon('copy', { size: 14 })}</span>`
 const hashCell = (hash) =>
-  hash ? `<details><summary>Деталі транзакції</summary><span class="row" style="gap:4px;flex-wrap:wrap"><span class="num muted" style="font-family:ui-monospace,monospace;font-size:12px;overflow-wrap:anywhere">${hash}</span>${copyBtn}</span></details>` : '<span class="muted">Немає</span>'
+  hash
+    ? `<details><summary style="min-height:24px;cursor:pointer">Деталі транзакції</summary><span class="row" style="gap:4px;flex-wrap:wrap"><span class="num muted" style="font-family:ui-monospace,monospace;font-size:12px;overflow-wrap:anywhere">${hash}</span>${copyBtn}</span></details>`
+    : '<span class="muted">Немає</span>'
 const junD = (w, h) =>
   desktopFrame({
     w,

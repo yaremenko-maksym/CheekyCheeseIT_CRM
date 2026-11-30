@@ -2,11 +2,7 @@
 // Every name and amount below is invented seed-like data: no real people, companies or money.
 import { icon, phone, safeBottom } from '../../../_foundation/assets/src/base.mjs'
 import { topBar, TABBAR_H } from '../../../_foundation/assets/src/mobile.mjs'
-import {
-  sheet,
-  closeBtn,
-  offlineBanner,
-} from '../../../_foundation/assets/src/mobile-overlays.mjs'
+import { sheet, closeBtn, offlineBanner } from '../../../_foundation/assets/src/mobile-overlays.mjs'
 import { toggle } from '../../../_foundation/assets/src/prims-mobile.mjs'
 import { pinnedRows, draftFab, DRAFT, AMOUNT } from '../../../_foundation/assets/src/money-form.mjs'
 import {
@@ -57,7 +53,10 @@ export function stateBlock({ ic, tone = 'var(--muted-fg)', title, text, action =
 }
 
 const createKinds = ['Додати витрату', 'Додати дохід', 'Переказ']
-  .map((label) => `<button type="button" class="btn sm secondary" style="min-height:44px">${label}</button>`)
+  .map(
+    (label) =>
+      `<button type="button" class="btn sm secondary" style="min-height:44px">${label}</button>`,
+  )
   .join('')
 
 const EMPTY = {
@@ -111,7 +110,7 @@ const emptyD = (w, h) =>
 // the chips, so its button clears the FAB (P13, R3-25).
 const filteredM = (w, h, active = ['Статус: Відхилено']) =>
   phoneTab(w, h, {
-    body: `${searchAndFilters({ q: 'оренда', active, match: 0 })}${stateBlock({ ...FILTERED, text: `Активні фільтри: ${active.join(', ')}.` })}`,
+    body: `${searchAndFilters({ q: 'оренда', active, match: 0 })}${stateBlock({ ...FILTERED, text: `<span>Активні фільтри</span><ul style="margin:4px 0 0;padding-inline-start:16px">${active.map((label) => `<li>${label}</li>`).join('')}</ul>` })}`,
   })
 // 320: three active chips — the row scrolls sideways; the sort chip stays second.
 const filtered320 = (w, h) => filteredM(w, h, ['Тип: Витрата', 'Статус: Відхилено', 'З видаленими'])
@@ -177,8 +176,7 @@ export const offlineColdD = (w, h) =>
 const ratesOff = (rows) => rows.map((r) => (r.orig ? { ...r, a: r.orig, orig: undefined } : r))
 export const RATES_OFF = ratesOff(ROWS)
 // R3-21: the notice names the disabled sort, so the phone shows it without opening the sort sheet.
-export const RATES_TEXT =
-  'Курс недоступний. Суми показано у валюті транзакції.'
+export const RATES_TEXT = 'Курс недоступний. Суми показано у валюті транзакції.'
 const partialM = (w, h) =>
   phoneTab(w, h, {
     body: `${searchAndFilters()}${notice(RATES_TEXT, { ic: 'circle-alert', tone: 'var(--warning)', action: retry })}${dayList(RATES_OFF)}`,
@@ -192,7 +190,7 @@ const partialD = (w, h) =>
 
 // ---------- Filters: phone bottom sheet (URL-held); desktop listbox ----------
 const pickRow = (k, v) =>
-  `<div class="lrow" role="button" aria-haspopup="dialog" style="min-height:52px"><div class="grow t-body">${k}</div><span class="muted t-sub trunc" style="max-width:58%">${v}</span>${icon('chevron-right', { size: 18, cls: 'chev' })}</div>`
+  `<div class="lrow" role="button" aria-haspopup="dialog" style="min-height:52px"><div class="grow t-body">${k}</div><span class="muted t-sub" style="max-width:58%">${v}</span>${icon('chevron-right', { size: 18, cls: 'chev' })}</div>`
 // The month arrives by link (M1) and has no picker: in the sheet it is a row with a 44 px remove
 // button (P6). «Скинути» clears type, status, month, sort and «Показати видалені»; the search text
 // stays (it lives outside the sheet and has its own clear button).
@@ -306,7 +304,7 @@ const draftsUnknownM = (w, h) =>
 const railDrafts = (html, n) =>
   html.replace(
     /<div aria-label="Нова транзакція" role="button" style="(width:52px[^"]*)">/,
-    `<div aria-label="${draftsName(n)}" role="button" style="position:relative;$1"><i aria-hidden="true" class="num" style="position:absolute;top:-4px;right:-4px;min-width:18px;height:18px;border-radius:9px;background:var(--destructive);color:#fff;font:700 12px/18px var(--font);font-style:normal;text-align:center;box-shadow:0 0 0 2px var(--bg)">${n}</i>`,
+    `<div aria-label="${draftsName(n)}" role="button" style="position:relative;min-height:44px;flex:none;$1"><i aria-hidden="true" class="num" style="position:absolute;top:-4px;right:-4px;min-width:18px;height:18px;border-radius:9px;background:var(--destructive);color:#fff;font:700 12px/18px var(--font);font-style:normal;text-align:center;box-shadow:0 0 0 2px var(--bg)">${n}</i>`,
   )
 export const draftsUnknownT = (w, h, pane) =>
   railDrafts(
@@ -314,7 +312,7 @@ export const draftsUnknownT = (w, h, pane) =>
     unresolved(FOUR),
   )
 const WARN = (p) => `color-mix(in oklch, var(--destructive) ${p}%, transparent)`
-const draftTr = `<tr><td colspan="7" style="padding:0;max-width:none;background:${WARN(7)};box-shadow:inset 2px 0 0 var(--destructive)"><div class="row" style="gap:10px;height:40px;padding:0 8px 0 12px"><span style="color:var(--destructive);display:grid">${icon('file-pen', { size: 16 })}</span><span class="num" style="font-weight:600;white-space:nowrap">${DRAFT_SIGNED}</span><span class="grow muted trunc">Не збережено · Витрата</span><button type="button" class="btn sm secondary" aria-label="Відкрити чернетку ${DRAFT_SIGNED}" style="height:28px;font-size:13px;padding:0 12px;background:${WARN(18)};border-color:${WARN(45)}">Відкрити</button></div></td></tr>`
+const draftTr = `<tr><td colspan="7" style="padding:0;max-width:none;background:${WARN(7)};box-shadow:inset 2px 0 0 var(--destructive)"><div class="row" style="gap:10px;height:40px;padding:0 8px 0 12px"><span style="color:var(--destructive);display:grid">${icon('file-pen', { size: 16 })}</span><span class="num" style="font-weight:600;white-space:nowrap">${DRAFT_SIGNED}</span><span class="grow muted">Не збережено, витрата</span><button type="button" class="btn sm secondary" aria-label="Відкрити чернетку ${DRAFT_SIGNED}" style="height:28px;font-size:13px;padding:0 12px;background:${WARN(18)};border-color:${WARN(45)}">Відкрити</button></div></td></tr>`
 const DOT =
   '<i aria-hidden="true" style="position:absolute;top:-3px;right:-3px;width:10px;height:10px;border-radius:50%;background:var(--destructive);box-shadow:0 0 0 2px var(--bg)"></i>'
 const draftTrUnknown = `<tr><td colspan="7" style="padding:0;max-width:none;background:${UNK(8)};box-shadow:inset 2px 0 0 var(--warning)"><div class="row" style="gap:10px;min-height:40px;padding:0 8px 0 12px;flex-wrap:wrap"><span style="color:var(--warning);display:grid">${icon('circle-alert', { size: 16 })}</span><span class="num" style="font-weight:600;white-space:nowrap">${DRAFT_SIGNED}</span><span class="muted">Результат невідомий, витрата</span><span class="muted num" style="white-space:nowrap">${SENT_AT}</span><span class="grow"></span><button type="button" class="btn sm secondary" aria-label="Оновити список і перевірити чернетку ${DRAFT_SIGNED}" style="height:28px;font-size:13px;padding:0 12px">Оновити список</button><button type="button" class="btn sm secondary" aria-label="Відкрити чернетку ${DRAFT_SIGNED}" style="height:28px;font-size:13px;padding:0 12px">Відкрити</button></div></td></tr>`

@@ -105,8 +105,8 @@ for (const f of readdirSync(dir).filter((n) => n.endsWith('.html'))) {
 }
 // ---------- Matching (R4-18: bounded slots; a bare slot never counts as a hit) ----------
 // A placeholder stands for one value: at most four words with no separator inside, never a whole line.
-const TOKEN = '(?:[^\\s,·;()«»]|,(?=\\d)){1,40}'
-const SLOT = `${TOKEN}(?:\\s${TOKEN}){0,3}`
+const TOKEN = String.raw`(?:[^\s,·;()«»]|,(?=\d)){1,40}`
+const SLOT = String.raw`${TOKEN}(?:\s${TOKEN}){0,3}`
 // A segment needs at least three letters outside its slots to be checkable; «{kind}» alone is not.
 const literal = (x) => x.replace(/\{[a-z]+\}/g, '').replace(/[^A-Za-zА-Яа-яІіЇїЄєҐґ]/g, '')
 const checkable = (x) => literal(x).length >= 3
@@ -126,7 +126,7 @@ const specShape = shape(spec)
 const inSpec = (t) => {
   if (!checkable(t))
     return /[^{}\s]/.test(shape(t).replace(/\{\}/g, '')) && specShape.includes(shape(t))
-  if (spec.includes(t)) return true
+  if (spec.includes(t) || specShape.includes(shape(t))) return true
   const parts = t
     .split(/\{[a-z]+\}/)
     .map((x) => x.trim())
@@ -155,6 +155,8 @@ const ok = (t) => {
   if (toRe('Тип: {x} кінець').test('Тип: один два три чотири п’ять шість кінець'))
     fails.push('slot spans a whole line')
   if (!toRe('Тип: {x}').test('Тип: Витрата')) fails.push('bounded slot misses a value')
+  if (!toRe('Фільтр: {x} кінець').test('Фільтр: старі записи кінець'))
+    fails.push('bounded slot misses a two-word value')
   if (inSpec('{x}')) fails.push('a bare slot frame string passes frame → table')
   if (ok('Зовсім вигаданий рядок, {amount}')) fails.push('an invented composed string passes')
   if (fails.length) throw new Error(`strings.mjs self-test failed: ${fails.join('; ')}`)
@@ -239,7 +241,7 @@ for (const [t, fr] of missing)
     `frame→table: ${JSON.stringify(t)} <- ${[...fr].slice(0, 3).join(', ')}${fr.size > 3 ? ` +${fr.size - 3}` : ''}`,
   )
 console.log(
-  `strings both ways: ${seen.size} distinct frame strings, not in the spec: ${missing.length}; §8 rows: ${rowsChecked}, segments not drawn: ${reverse.length}, drawn but marked interaction: ${wrongMark.length}, en missing: ${noEn.length}, bare-slot segments not counted: ${bare}; self-test 5/5`,
+  `strings both ways: ${seen.size} distinct frame strings, not in the spec: ${missing.length}; §8 rows: ${rowsChecked}, segments not drawn: ${reverse.length}, drawn but marked interaction: ${wrongMark.length}, en missing: ${noEn.length}, bare-slot segments not counted: ${bare}; self-test 6/6`,
 )
 if (!seen.size || !rowsChecked) throw new Error('nothing was read: no frame strings or no §8 rows')
 process.exit(missing.length + reverse.length + wrongMark.length + noEn.length ? 1 : 0)
