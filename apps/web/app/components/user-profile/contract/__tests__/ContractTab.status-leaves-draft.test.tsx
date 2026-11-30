@@ -104,4 +104,17 @@ describe('ContractTab — a local edit is dropped when the contract leaves DRAFT
     expect(editorValue).toBe('# Unsaved edit')
     expect(onDirtyChange).toHaveBeenLastCalledWith(true)
   })
+
+  it('a transition INTO DRAFT keeps an edit present at that moment (the drop is only for leaving DRAFT)', () => {
+    contractStatus = 'READY_TO_SIGN'
+    const { rerender } = render(tab())
+    act(() => editorOnChange('# Edit present at the transition'))
+
+    contractStatus = 'DRAFT'
+    rerender(tab())
+
+    expect(bar.isDirty).toBe(true)
+    expect(editorValue).toBe('# Edit present at the transition')
+    expect(onDirtyChange).toHaveBeenLastCalledWith(true)
+  })
 })
