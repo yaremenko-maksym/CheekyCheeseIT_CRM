@@ -39,8 +39,8 @@ export async function getManagerScope(
       .from(teams)
       .where(eq(teams.managerId, managerId)),
   ])
-  const liveProjects = myProjects.filter((p) => !p.archivedAt)
-  const liveTeamIds = myTeams.filter((t) => !t.archivedAt).map((t) => t.id)
+  const liveProjects = myProjects.filter(isLive)
+  const liveTeamIds = myTeams.filter(isLive).map((t) => t.id)
   const liveProjectIds = liveProjects.map((p) => p.id)
 
   const [teamRows, memberRows] = await Promise.all([
@@ -59,21 +59,28 @@ export async function getManagerScope(
           )
       : Promise.resolve([]),
   ])
-
-  const readable = new Set<string>()
-  for (const r of teamRows) readable.add(r.userId)
-  for (const r of memberRows) readable.add(r.userId)
-  for (const p of liveProjects) {
-    readable.add(p.seniorId)
-    if (p.dropId) readable.add(p.dropId)
-  }
-  readable.delete(managerId)
+  const readable = buildReadableUserIds(managerId, liveProjects, [...teamRows, ...memberRows])
 
   return {
     projectIds: new Set(myProjects.map((p) => p.id)),
     teamIds: new Set(myTeams.map((t) => t.id)),
     readableUserIds: readable,
   }
+}
+
+/**
+ * Owner Q3 (2026-11-30): the projects whose finance a MANAGER reads — `projects.managerId = me`,
+ * archived included (the same set his project read admits).
+ */
+export async function getManagerProjectIds(
+  db: DatabaseService,
+  managerId: string,
+): Promise<string[]> {
+  const rows = await db.db
+    .select({ id: projects.id })
+    .from(projects)
+    .where(eq(projects.managerId, managerId))
+  return rows.map((r) => r.id)
 }
 
 /**
@@ -92,7 +99,7 @@ export async function isExclusivelyMine(
     .from(users)
     .where(eq(users.id, userId))
     .limit(1)
-  if (!target || target.role === 'ADMIN' || target.role === 'MANAGER') return false
+  if (!target || !isPlaceableTarget(target.role)) return false
 
   const [teamTies, ownedProjects, memberProjects] = await Promise.all([
     db.db
@@ -123,9 +130,7 @@ export async function isExclusivelyMine(
         ),
       ),
   ])
-  const ties = [...teamTies, ...ownedProjects, ...memberProjects]
-  if (ties.length === 0) return target.createdById === managerId
-  return ties.every((t) => t.managerId === managerId)
+  return decideExclusive(managerId, target, [...teamTies, ...ownedProjects, ...memberProjects])
 }
 
 /**
@@ -151,5 +156,47 @@ export async function resolveTeamManagerId(
         isNotNull(teams.managerId),
       ),
     )
+  return singleManager(rows)
+}
+
+// ── Pure decisions (CR-H-1): unit-tested directly in `manager-scope.unit.spec.ts` ──
+
+/** Not archived. */
+export function isLive(row: { archivedAt: Date | null }): boolean {
+  return row.archivedAt === null
+}
+
+/** An ADMIN or a MANAGER is never "mine". */
+export function isPlaceableTarget(role: string): boolean {
+  return role !== 'ADMIN' && role !== 'MANAGER'
+}
+
+/** His live projects' senior and drop, plus the active members of his live teams and projects; never himself. */
+export function buildReadableUserIds(
+  managerId: string,
+  liveProjects: readonly { seniorId: string; dropId: string | null }[],
+  memberRows: readonly { userId: string }[],
+): Set<string> {
+  const readable = new Set(memberRows.map((r) => r.userId))
+  for (const p of liveProjects) {
+    readable.add(p.seniorId)
+    if (p.dropId) readable.add(p.dropId)
+  }
+  readable.delete(managerId)
+  return readable
+}
+
+/** At least one active tie and every one is his; no tie at all: only a user he created. */
+export function decideExclusive(
+  managerId: string,
+  target: { createdById: string | null },
+  ties: readonly { managerId: string | null }[],
+): boolean {
+  if (ties.length === 0) return target.createdById === managerId
+  return ties.every((t) => t.managerId === managerId)
+}
+
+/** Exactly one distinct manager is the answer; none or several give NULL (ADMIN assigns). */
+export function singleManager(rows: readonly { managerId: string | null }[]): string | null {
   return rows.length === 1 ? (rows[0]?.managerId ?? null) : null
 }
