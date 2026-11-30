@@ -173,6 +173,7 @@ export function TabletRail({ user, quickAdd, avatarEnabled = true }: TabletRailP
           // R3-21: focus moves to the first row, not to «Закрити».
           onOpenAutoFocus={(event) => {
             event.preventDefault()
+            // Stryker disable next-line OptionalChaining: «Ще» exists only on overflow, so the open dialog always holds a row and the ref is attached; the chains only narrow the type.
             overflowRef.current?.querySelector('a')?.focus()
           }}
         >
