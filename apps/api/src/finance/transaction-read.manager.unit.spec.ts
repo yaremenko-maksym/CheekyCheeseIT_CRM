@@ -19,7 +19,7 @@ function row(over: Record<string, unknown> = {}) {
   return {
     id: 'tx-1',
     type: 'SENIOR_INCOME',
-    status: 'COMPLETED',
+    status: 'VALIDATED',
     amount: '10',
     projectId: 'p-1',
     senderId: 'sen-1',
@@ -67,6 +67,45 @@ describe('loadTransactionForViewer — MANAGER', () => {
       expect(vi.mocked(getManagerProjectIds)).toHaveBeenCalledWith({ db }, 'mgr-1')
     },
   )
+
+  it('the detail view carries exactly the allowlisted fields (any other key is null)', async () => {
+    const { db } = stubDb(
+      row({
+        currency: 'USD',
+        originalAmount: '9',
+        originalCurrency: 'EUR',
+        exchangeRate: '1.1',
+        salaryMonth: '2026-10',
+        txDate: new Date('2026-10-15T00:00:00.000Z'),
+        validatedAt: new Date('2026-10-16T00:00:00.000Z'),
+        validatedBy: 'adm-1',
+        createdBy: 'adm-1',
+        dropCascadeOrigin: true,
+        receiptDocumentId: 'doc-1',
+        seniorSharePercent: 30,
+      }),
+    )
+    const dto = await loadTransactionForViewer(db, 'tx-1', manager)
+    const shown = Object.fromEntries(Object.entries(dto).filter(([, v]) => v !== null))
+    expect(shown).toEqual({
+      id: 'tx-1',
+      type: 'SENIOR_INCOME',
+      status: 'VALIDATED',
+      amount: '10',
+      currency: 'USD',
+      originalAmount: '9',
+      originalCurrency: 'EUR',
+      exchangeRate: '1.1',
+      projectId: 'p-1',
+      projectName: 'P',
+      salaryMonth: '2026-10',
+      txDate: '2026-10-15T00:00:00.000Z',
+      validatedAt: '2026-10-16T00:00:00.000Z',
+      isDateLocked: false,
+      createdAt: '2026-01-01T00:00:00.000Z',
+      updatedAt: '2026-01-02T00:00:00.000Z',
+    })
+  })
 
   it.each(['SALARY', 'PAYOUT', 'PAYOUT_ADMIN', 'EXPENSE', 'ADMIN_INCOME'])(
     'a %s row of his project is 403',

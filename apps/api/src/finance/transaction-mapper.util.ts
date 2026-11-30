@@ -170,33 +170,35 @@ export function mapTx(tx: TxWithRelations, viewer: SessionUser) {
 export const MANAGER_PROJECT_TX_TYPES = ['SENIOR_INCOME', 'DROP_INCOME'] as const
 
 /**
- * A MANAGER is never a party of his project's income rows, so he gets the amount, the status and the
- * dates only: counterparties, settlement, payout, share snapshot, receipt, hash, notes and audit
- * identities are nulled (the web schema requires the keys, so "absent" is null).
+ * A MANAGER is never a party of his project's income rows. Allowlist projection (security-review
+ * pattern 3): every key of the full DTO starts as null and only the fields named below are copied
+ * back — the amount, its denomination, the status, the project and the dates. A field added to
+ * `mapTx` later reaches him as null until it is named here. Keys stay present because the web
+ * schema requires them; `isDateLocked` is the one non-nullable flag and is `false` for every
+ * non-ADMIN already.
  */
 export function mapTxForManager(tx: TxWithRelations, viewer: SessionUser) {
+  const full = mapTx(tx, viewer)
+  const blank = Object.fromEntries(Object.keys(full).map((k) => [k, null])) as {
+    [K in keyof typeof full]: null
+  }
   return {
-    ...mapTx(tx, viewer),
-    settledAmount: null,
-    settledCurrency: null,
-    senderId: null,
-    senderLabel: null,
-    senderName: null,
-    receiverId: null,
-    receiverLabel: null,
-    receiverName: null,
-    payoutRequestId: null,
-    payoutRequest: null,
-    seniorSharePercent: null,
-    seniorSharePercentSource: null,
-    receiptDocumentId: null,
-    receiptExternalUrl: null,
-    txHash: null,
-    txFromAddress: null,
-    validatedBy: null,
-    rejectionReason: null,
-    notes: null,
-    recipientId: null,
-    createdBy: null,
+    ...blank,
+    id: full.id,
+    type: full.type,
+    status: full.status,
+    amount: full.amount,
+    currency: full.currency,
+    originalAmount: full.originalAmount,
+    originalCurrency: full.originalCurrency,
+    exchangeRate: full.exchangeRate,
+    projectId: full.projectId,
+    projectName: full.projectName,
+    salaryMonth: full.salaryMonth,
+    txDate: full.txDate,
+    validatedAt: full.validatedAt,
+    isDateLocked: false,
+    createdAt: full.createdAt,
+    updatedAt: full.updatedAt,
   }
 }
