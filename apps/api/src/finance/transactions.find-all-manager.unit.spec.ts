@@ -1,7 +1,7 @@
 /**
  * Owner Q3 (2026-11-30, PR #1551 round 1): a MANAGER reads the transactions of his own projects
- * (the project finance tab). The project set is a SQL filter, the admin side of the ledger
- * (`PAYOUT_ADMIN`, `PAYOUT_CONFIRMED`) stays closed, and deleted rows stay out. The HTTP proof on
+ * (the project finance tab). The project set and the type allowlist (project income only) are SQL
+ * filters, deleted rows stay out, and every row goes through the stripped MANAGER view (item 11). The HTTP proof on
  * a real DB is `projects.manager-scope.rbac.integration.spec.ts`.
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest'
@@ -47,22 +47,91 @@ function setup(rows: unknown[]) {
 describe('TransactionsService.findAll — MANAGER (owner Q3)', () => {
   beforeEach(() => vi.mocked(getManagerProjectIds).mockReset())
 
-  it('queries his projects only, non-deleted, and drops the admin-side rows', async () => {
+  it('queries his projects, income types only, non-deleted', async () => {
     vi.mocked(getManagerProjectIds).mockResolvedValue(['p-1', 'p-2'])
-    const { svc, findMany, db } = setup([
-      tx('t-income', 'SENIOR_INCOME', 'p-1'),
-      tx('t-salary', 'SALARY', 'p-2'),
-      tx('t-payout', 'PAYOUT_ADMIN', 'p-1'),
-      tx('t-confirmed', 'PAYOUT_CONFIRMED', 'p-1'),
-    ])
+    const { svc, findMany, db } = setup([tx('t-income', 'SENIOR_INCOME', 'p-1')])
     const out = await svc.findAll(manager, { projectId: 'p-1', includeDeleted: true })
     expect(out.map((t) => t.id)).toEqual(['t-income'])
     expect(vi.mocked(getManagerProjectIds)).toHaveBeenCalledWith(db, 'mgr-1')
     const where = compileWhere(findMany.mock.calls[0]?.[0].where)
     expect(where.sql).toBe(
-      '("transactions"."deleted_at" is null and "transactions"."project_id" in ($1, $2))',
+      '("transactions"."deleted_at" is null and "transactions"."project_id" in ($1, $2) and "transactions"."type" in ($3, $4))',
     )
-    expect(where.params).toEqual(['p-1', 'p-2'])
+    expect(where.params).toEqual(['p-1', 'p-2', 'SENIOR_INCOME', 'DROP_INCOME'])
+  })
+
+  it('a row reaches him stripped: amount and status stay, people, payout, receipt and notes go', async () => {
+    vi.mocked(getManagerProjectIds).mockResolvedValue(['p-1'])
+    const row = {
+      ...tx('t-1', 'SENIOR_INCOME', 'p-1'),
+      senderId: '00000000-0000-4000-8000-000000000001',
+      senderLabel: 'Client Ltd',
+      sender: { displayName: 'Sen', role: 'SENIOR' },
+      receiverId: '00000000-0000-4000-8000-000000000002',
+      receiverLabel: 'Someone',
+      receiver: { displayName: 'Rec', role: 'SENIOR' },
+      settledAmount: '9',
+      settledCurrency: 'USD',
+      payoutRequestId: '00000000-0000-4000-8000-000000000003',
+      payoutRequest: {
+        seniorId: 's',
+        incomeAmount: '10',
+        payableAmount: '7',
+        seniorSharePercent: 30,
+      },
+      seniorSharePercent: 30,
+      seniorSharePercentSource: 'PROJECT',
+      receiptDocumentId: '00000000-0000-4000-8000-000000000004',
+      receiptExternalUrl: 'https://r.example/x',
+      txHash: '0xabc',
+      txFromAddress: '0xdef',
+      validatedBy: '00000000-0000-4000-8000-000000000005',
+      rejectionReason: 'r',
+      notes: 'private',
+      recipientId: '00000000-0000-4000-8000-000000000006',
+      createdBy: '00000000-0000-4000-8000-000000000007',
+    }
+    const { svc } = setup([row])
+    const [dto] = await svc.findAll(manager)
+    expect(dto).toMatchObject({
+      id: 't-1',
+      type: 'SENIOR_INCOME',
+      amount: '10',
+      status: 'COMPLETED',
+      projectId: 'p-1',
+    })
+    for (const key of [
+      'settledAmount',
+      'settledCurrency',
+      'senderId',
+      'senderLabel',
+      'senderName',
+      'receiverId',
+      'receiverLabel',
+      'receiverName',
+      'payoutRequestId',
+      'payoutRequest',
+      'seniorSharePercent',
+      'seniorSharePercentSource',
+      'receiptDocumentId',
+      'receiptExternalUrl',
+      'txHash',
+      'txFromAddress',
+      'validatedBy',
+      'rejectionReason',
+      'notes',
+      'recipientId',
+      'createdBy',
+    ] as const) {
+      expect(dto?.[key], key).toBeNull()
+    }
+  })
+
+  it('a SENIOR (not a MANAGER) still gets the unstripped row of his own', async () => {
+    const row = { ...tx('t-s', 'SENIOR_INCOME', 'p-1'), receiverId: 'mgr-1', notes: 'mine' }
+    const { svc } = setup([row])
+    const [dto] = await svc.findAll({ ...manager, role: 'SENIOR' } as SessionUser)
+    expect(dto?.notes).toBe('mine')
   })
 
   it('no project of his: [] without a transactions query', async () => {

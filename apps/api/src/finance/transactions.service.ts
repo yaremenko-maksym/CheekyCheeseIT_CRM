@@ -52,7 +52,12 @@ import { roundShareAmount } from '@crm/shared'
 // file's old local-export surface — same binding as the @crm/shared import
 // above, not a second implementation.
 export { roundShareAmount }
-import { mapTx, type TxWithRelations } from './transaction-mapper.util'
+import {
+  MANAGER_PROJECT_TX_TYPES,
+  mapTx,
+  mapTxForManager,
+  type TxWithRelations,
+} from './transaction-mapper.util'
 import { loadTransactionForViewer } from './transaction-read.util'
 import {
   computeDropDistribution as computeDropDistributionImpl,
@@ -326,6 +331,7 @@ export class TransactionsService {
             where: and(
               isNull(transactions.deletedAt),
               inArray(transactions.projectId, managerProjectIds),
+              inArray(transactions.type, [...MANAGER_PROJECT_TX_TYPES]),
             ),
           }
         : showDeleted
@@ -417,9 +423,7 @@ export class TransactionsService {
           tx.type !== 'PAYOUT_CONFIRMED',
       )
     } else if (currentUser.role === 'MANAGER') {
-      // His projects' rows only (the WHERE above); the admin side of the ledger stays closed, as
-      // for SENIOR / DROP.
-      result = result.filter((tx) => tx.type !== 'PAYOUT_ADMIN' && tx.type !== 'PAYOUT_CONFIRMED')
+      // The WHERE above already holds him to his projects' income rows (allowlist).
     } else if (currentUser.role !== 'ADMIN') {
       // Allowlist, not fall-through: ADMIN sees all; a role without a branch
       // above sees nothing.
@@ -437,6 +441,7 @@ export class TransactionsService {
     }
     if (filters?.month) result = result.filter((tx) => tx.salaryMonth === filters.month)
 
+    if (managerProjectIds) return result.map((tx) => mapTxForManager(tx, currentUser))
     return result.map((tx) => mapTx(tx, currentUser))
   }
 

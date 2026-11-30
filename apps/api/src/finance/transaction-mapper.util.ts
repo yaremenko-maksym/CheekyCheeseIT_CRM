@@ -162,3 +162,41 @@ export function mapTx(tx: TxWithRelations, viewer: SessionUser) {
     deletionReason: tx.deletionReason ?? null,
   }
 }
+
+/**
+ * Owner Q3 (2026-11-30, PR #1551 item 11): the transaction types a MANAGER reads on his own projects —
+ * the project income only. Allowlist, fail closed: a type added later stays hidden until named here.
+ */
+export const MANAGER_PROJECT_TX_TYPES = ['SENIOR_INCOME', 'DROP_INCOME'] as const
+
+/**
+ * A MANAGER is never a party of his project's income rows, so he gets the amount, the status and the
+ * dates only: counterparties, settlement, payout, share snapshot, receipt, hash, notes and audit
+ * identities are nulled (the web schema requires the keys, so "absent" is null).
+ */
+export function mapTxForManager(tx: TxWithRelations, viewer: SessionUser) {
+  return {
+    ...mapTx(tx, viewer),
+    settledAmount: null,
+    settledCurrency: null,
+    senderId: null,
+    senderLabel: null,
+    senderName: null,
+    receiverId: null,
+    receiverLabel: null,
+    receiverName: null,
+    payoutRequestId: null,
+    payoutRequest: null,
+    seniorSharePercent: null,
+    seniorSharePercentSource: null,
+    receiptDocumentId: null,
+    receiptExternalUrl: null,
+    txHash: null,
+    txFromAddress: null,
+    validatedBy: null,
+    rejectionReason: null,
+    notes: null,
+    recipientId: null,
+    createdBy: null,
+  }
+}
