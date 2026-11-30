@@ -591,8 +591,12 @@ foundation 440 px alert dialog (buttons follow the pointer, "Layout per device c
 ### Edit lifecycle (admin edit, senior edit, attach / replace receipt)
 
 **Money edit confirm (owner, 2026-11-30).** After validation and any required cascade preview, a
-changed amount or destination opens `edit-confirm-money-*` before sending. Show the record title and date,
-and a definition list «Було» (old value struck through) and «Стане» (new value). For a destination change,
+changed amount or destination opens `edit-confirm-money-*` before sending. It is the foundation's structured
+confirm (`moneyEditConfirm()`, owner look 2026-11-30: the old stacked lines were "just a wall of text"), three
+proximity groups 32 apart, rows inside a group 8 apart: the record (title, the date as a muted caption); a
+right-aligned tabular grid «Було» (muted, struck through), «Стане» (larger, bold), «Різниця» (signed); then the
+actions. Phone: a bottom card over the sheet, actions stacked full width; ≥ 640: a 400 px centred dialog, actions
+on the trailing edge (44 px under a coarse pointer, 36 px under a fine one). For a destination change,
 show both destination values and the full stored address and network when the destination is a wallet.
 «Зберегти зміну» sends once. «Повернутися до форми», Esc or system Back close only the confirm, keep
 the entered data and return focus to Save. Description, project, date and other non-money changes save
@@ -1080,7 +1084,7 @@ follow Lingui `plural`: uk one / few / many, en one / other (`plural-*` rows, an
 | Unknown, keyless body | Відповідь не надійшла. Форма й чек залишились. Перевірте список: якщо транзакції там немає, її можна створити ще раз. | §5     |
 
 The en for the foundation rows is the foundation's own; the sheet adds none.
-| Money confirm heading | Змінити суму? | Change the amount? |
+| Money confirm description (SR) | Змінити суму? | Change the amount? |
 | Money confirm old and new | Було · Стане | Before · After |
 | Money confirm actions | Зберегти зміну · Повернутися до форми | Save change · Return to form |
 | Saved details action | Скасувати | Undo |
@@ -1524,3 +1528,23 @@ nowrap, the toast-stack cross-reference, the panel width, the `sechead` trailing
   remains 9.3 because the cascade preview has more vertical scrolling in the 400/420 px panels.
   C5 (desktop) remains 9.4 because the live row actions and keyboard navigation are still to be
   exercised on the integrated owner build.
+
+## Foundation 6b6c6dc adoption (owner look 2026-11-30)
+
+- `edit-confirm-money-320/375/768/1024/1440` draw the foundation's `moneyEditConfirm()`: the record
+  (title, the date as a muted caption), the right-aligned tabular «Було» / «Стане» / «Різниця» grid,
+  then the actions, groups 32 apart and rows 8 apart. Phone: a bottom card; ≥ 640: the 400 px dialog
+  (44 px buttons below 1024, 36 px at 1440). «Змінити суму?» is now the dialog's screen-reader
+  description, so its strings row is marked (SR).
+- List rows behind sheets come from the foundation `txnRow()`: the status pill ends on the amount's
+  edge, a status row drops the time, the project is bare. The edit row (`EDIT_ROW`) sets
+  `pending: false`, since the foundation sample row it copies became pending.
+- The phone top bar comes from the foundation `topBar()`, so its title is centred on the bar.
+- Receipts: the screen draws no multi-file upload list; the form slot is the foundation `receiptCard()`
+  and the sent record's «Чек» row keeps its file name on one line (15 rows measured, 0 wrapped). No
+  frame draws an oversize-file state.
+- Checks: render 235 of 235; measure 3,277 targets, 0 on every counter; strings missing 0, undrawn
+  0, unpaired 0; uitext dot 0, dash 0, OD-7 cut 0, control wrap 0, control clip 0; dupes 235
+  distinct, duplicates 0, stale 0, missing 0; foundation geometry on this screen's 235 frames
+  (155 forms, 292 status pills, 1 centred phone title): tracks 0, proximity 0, pill 0, lines 0,
+  chips 0, title-centre 0.

@@ -425,24 +425,10 @@ function moneyConfirm(w) {
     note: 'Оренда офісу',
     receipt: 'done',
   }
-  const desc =
-    '<div>Оренда офісу, 11.11.2026</div><dl style="display:inline-grid;grid-template-columns:auto auto;gap:4px 12px;margin:8px 0 0;text-align:left"><dt class="muted">Було</dt><dd class="num" style="margin:0;white-space:nowrap"><s>−1 200,00 USD</s></dd><dt class="muted">Стане</dt><dd class="num" style="margin:0;white-space:nowrap;color:var(--fg);font-weight:600">−1 250,00 USD</dd></dl>'
-  const title = 'Змінити суму?'
-  const action = 'Зберегти зміну'
-  const cancel = 'Повернутися до форми'
-  const over =
-    w < 640
-      ? T.MF.actionConfirm(w, {
-          id: 'me',
-          title,
-          desc,
-          action,
-          cancel,
-          ink: 'var(--primary)',
-          overSheet: true,
-          focusCancel: true,
-        })
-      : `<div class="scrim" style="z-index:95"></div><div role="alertdialog" aria-modal="true" aria-labelledby="me-t" aria-describedby="me-d" style="position:absolute;z-index:96;inset:50% auto auto 50%;transform:translate(-50%,-50%);width:440px;max-width:calc(100% - 32px);padding:24px;border-radius:var(--r-xl);background:var(--popover);border:1px solid var(--border)"><div id="me-t" class="t-head">${title}</div><div id="me-d" class="t-sub muted" style="margin-top:8px">${desc}</div><div class="row" style="justify-content:flex-end;gap:8px;margin-top:24px"><button type="button" class="btn secondary" data-initial-focus>${cancel}</button><button type="button" class="btn primary">${action}</button></div></div>`
+  // Owner look 2026-11-30 (item 3, «just a wall of text»): the foundation's structured confirm, three proximity
+  // groups (record, Було / Стане / Різниця grid, actions). Phone: a bottom card over the sheet; ≥ 640: a 400 px
+  // centred dialog over the panel (z 80/90 > the panel's 70). Touch sizes below 1024, as dialog() above.
+  const over = T.MF.moneyEditConfirm(w, { wide: w >= 640, touch: w < 1024 })
   return at('edit-confirm-money', [w], { ...base, over })[0]
 }
 
@@ -563,7 +549,14 @@ const blockedSave = (fine, by = 'ab-e') =>
 // An edit is never a pinned draft and never puts a dot on «+»: its outcome sits on the edited row (the
 // finance list's row marker) and in the pill, named by kind and the signed new amount. While unknown the
 // row still shows the server's last known value (+1 200,00); the pill names what was sent (+1 250,50).
-const EDIT_ROW = { ...TXNS[1], s: 'Дохід · Проєкт «Альфа»', a: '+1 200,00 USD', att: true }
+// pending: false: foundation 6b6c6dc made TXNS[1] a pending row, and a pending pill would replace the edit marker.
+const EDIT_ROW = {
+  ...TXNS[1],
+  s: 'Дохід · Проєкт «Альфа»',
+  a: '+1 200,00 USD',
+  att: true,
+  pending: false,
+}
 // The row marker per edit step (M24): busy while a request or a refetch runs; the amount stays the server's
 // last known value until the outcome is known.
 const MARK = {
