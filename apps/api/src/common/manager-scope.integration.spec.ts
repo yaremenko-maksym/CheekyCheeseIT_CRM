@@ -1,7 +1,8 @@
 /**
  * Manager-role plan PR 3, design §5: `getManagerScope` / `isExclusivelyMine` on a real DB.
  * Two managers and the owner: A has a team (with an HR in it) and projects, B has no team and
- * one project, the owner's project has no manager.
+ * one project, the owner's project has no manager. A third manager C and an unmanaged team exist only
+ * for `resolveTeamManagerId` (CR-M-1, PR #1551 round 1).
  */
 import { drizzle } from 'drizzle-orm/node-postgres'
 import { inArray } from 'drizzle-orm'
@@ -12,7 +13,7 @@ import { DatabaseService } from '../database/database.service'
 import { projectMembers, projects, teamMembers, teams, users } from '../database/schema'
 import * as schema from '../database/schema'
 import { hasDatabaseUrl } from '../test/require-real-db'
-import { getManagerScope, isExclusivelyMine } from './manager-scope'
+import { getManagerScope, isExclusivelyMine, resolveTeamManagerId } from './manager-scope'
 
 const ns = (n: number) => `d1e2f3a4-b5c6-4d7e-8f00-${String(n).padStart(12, '0')}`
 
@@ -33,9 +34,16 @@ const ARCH_TEAM_MEMBER = ns(14) // only in A's archived team
 const SENIOR_ARCH_PROJECT = ns(15) // senior of A's archived project only
 const SENIOR_OWNER = ns(16) // senior of the owner's project
 const SENIOR_B = ns(17) // senior of nothing; drop-free control
+const JUNIOR_LEFT_TEAM = ns(18) // left team A, no other tie
+const JUNIOR_ARCH_PROJECT = ns(19) // active member of A's archived project only
+const MGR_C = ns(20) // manages team C only
+const SENIOR_C = ns(21) // in team C
+const SENIOR_UNMANAGED = ns(22) // in the unmanaged team only
 
 const TEAM_A = ns(30)
 const TEAM_A_ARCHIVED = ns(31)
+const TEAM_C = ns(32)
+const TEAM_UNMANAGED = ns(33)
 
 const PROJ_A1 = ns(40)
 const PROJ_A_ARCHIVED = ns(41)
@@ -60,8 +68,13 @@ const allUserIds = [
   SENIOR_ARCH_PROJECT,
   SENIOR_OWNER,
   SENIOR_B,
+  JUNIOR_LEFT_TEAM,
+  JUNIOR_ARCH_PROJECT,
+  MGR_C,
+  SENIOR_C,
+  SENIOR_UNMANAGED,
 ]
-const allTeamIds = [TEAM_A, TEAM_A_ARCHIVED]
+const allTeamIds = [TEAM_A, TEAM_A_ARCHIVED, TEAM_C, TEAM_UNMANAGED]
 const allProjectIds = [PROJ_A1, PROJ_A_ARCHIVED, PROJ_B1, PROJ_OWNER]
 
 describe.skipIf(!hasDatabaseUrl())(
@@ -107,6 +120,11 @@ describe.skipIf(!hasDatabaseUrl())(
           user(SENIOR_ARCH_PROJECT, 'SENIOR'),
           user(SENIOR_OWNER, 'SENIOR'),
           user(SENIOR_B, 'SENIOR', MGR_B),
+          user(JUNIOR_LEFT_TEAM, 'JUNIOR'),
+          user(JUNIOR_ARCH_PROJECT, 'JUNIOR'),
+          user(MGR_C, 'MANAGER'),
+          user(SENIOR_C, 'SENIOR'),
+          user(SENIOR_UNMANAGED, 'SENIOR'),
         ])
       await db.insert(teams).values([
         { id: TEAM_A, name: 'Manager scope — team A', managerId: MGR_A },
@@ -116,6 +134,8 @@ describe.skipIf(!hasDatabaseUrl())(
           managerId: MGR_A,
           archivedAt: new Date(),
         },
+        { id: TEAM_C, name: 'Manager scope — team C', managerId: MGR_C },
+        { id: TEAM_UNMANAGED, name: 'Manager scope — unmanaged team', managerId: null },
       ])
       await db.insert(teamMembers).values([
         { teamId: TEAM_A, userId: SENIOR_A },
@@ -124,6 +144,9 @@ describe.skipIf(!hasDatabaseUrl())(
         // a MANAGER's own team row grants nothing; the scope comes from teams.managerId
         { teamId: TEAM_A, userId: MGR_A },
         { teamId: TEAM_A_ARCHIVED, userId: ARCH_TEAM_MEMBER },
+        { teamId: TEAM_A, userId: JUNIOR_LEFT_TEAM, leftAt: new Date() },
+        { teamId: TEAM_C, userId: SENIOR_C },
+        { teamId: TEAM_UNMANAGED, userId: SENIOR_UNMANAGED },
       ])
       const project = (id: string, seniorId: string, managerId: string | null, extra = {}) => ({
         id,
@@ -149,6 +172,7 @@ describe.skipIf(!hasDatabaseUrl())(
         { projectId: PROJ_A1, userId: JUNIOR_LEFT, leftAt: new Date() },
         { projectId: PROJ_A1, userId: JUNIOR_OWNER },
         { projectId: PROJ_OWNER, userId: JUNIOR_OWNER },
+        { projectId: PROJ_A_ARCHIVED, userId: JUNIOR_ARCH_PROJECT },
       ])
     })
 
@@ -179,11 +203,13 @@ describe.skipIf(!hasDatabaseUrl())(
         )
       })
 
-      it('excludes a left member, an archived team, an archived project, the owner and himself', async () => {
+      it('excludes a left project member, a left team member, an archived team, an archived project member, an archived project, the owner and himself', async () => {
         const a = await getManagerScope(dbSvc, MGR_A)
         for (const id of [
           JUNIOR_LEFT,
+          JUNIOR_LEFT_TEAM,
           ARCH_TEAM_MEMBER,
+          JUNIOR_ARCH_PROJECT,
           SENIOR_ARCH_PROJECT,
           SENIOR_OWNER,
           MGR_A,
@@ -245,6 +271,28 @@ describe.skipIf(!hasDatabaseUrl())(
 
       it('MANAGER is never his own: himself → false', async () => {
         expect(await isExclusivelyMine(dbSvc, MGR_A, MGR_A)).toBe(false)
+      })
+    })
+
+    describe('resolveTeamManagerId', () => {
+      it('the one manager of the live teams the people are active members of', async () => {
+        expect(await resolveTeamManagerId(dbSvc.db, [SENIOR_A, null])).toBe(MGR_A)
+        expect(await resolveTeamManagerId(dbSvc.db, [SENIOR_A, HR_A])).toBe(MGR_A)
+      })
+
+      it('a managed and an unmanaged team: the managed one decides', async () => {
+        expect(await resolveTeamManagerId(dbSvc.db, [SENIOR_A, SENIOR_UNMANAGED])).toBe(MGR_A)
+      })
+
+      it.each([
+        ['an unmanaged team only', [SENIOR_UNMANAGED]],
+        ['an archived managed team only', [ARCH_TEAM_MEMBER]],
+        ['a member who left the managed team', [JUNIOR_LEFT_TEAM]],
+        ['two different managers (ambiguous)', [SENIOR_A, SENIOR_C]],
+        ['no team at all', [SENIOR_OWNER]],
+        ['no ids', [null, undefined]],
+      ])('%s → null', async (_l, ids) => {
+        expect(await resolveTeamManagerId(dbSvc.db, ids)).toBeNull()
       })
     })
   },
