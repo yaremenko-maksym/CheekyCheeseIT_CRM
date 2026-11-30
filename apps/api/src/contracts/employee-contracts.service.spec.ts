@@ -1,5 +1,7 @@
 import { HttpException } from '@nestjs/common'
 import { describe, expect, it, vi } from 'vitest'
+import type { SQL } from 'drizzle-orm'
+import { PgDialect } from 'drizzle-orm/pg-core'
 import type { SessionUser } from '@crm/shared'
 import { contractTemplates, type EmployeeContract } from '../database/schema'
 import { EmployeeContractsService } from './employee-contracts.service'
@@ -45,13 +47,12 @@ function makeDb(overrides: Record<string, unknown> = {}) {
   // row is the pre-read one, a test overrides `lockedLimit` to make them differ.
   const lockedLimit = vi.fn(async () => [await query.employeeContracts.findFirst()])
   const lockFor = vi.fn(() => ({ limit: lockedLimit }))
+  const lockWhere = vi.fn((_cond: SQL) => ({ for: lockFor }))
   const dbMethods = {
     // `select()` (no fields) = the locked contract read; `select({...})` = the label lookup,
     // served by the outer `db.select` mock so `mockTemplateCustomVariables` covers both.
     select: vi.fn((fields?: unknown) =>
-      fields === undefined
-        ? { from: () => ({ where: () => ({ for: lockFor }) }) }
-        : outer.db.select(fields),
+      fields === undefined ? { from: () => ({ where: lockWhere }) } : outer.db.select(fields),
     ),
     update: vi.fn().mockReturnValue({
       set: vi.fn().mockReturnValue({
@@ -67,6 +68,7 @@ function makeDb(overrides: Record<string, unknown> = {}) {
 
   const outer = {
     lockFor,
+    lockWhere,
     lockedLimit,
     db: {
       query,
@@ -435,6 +437,26 @@ describe('EmployeeContractsService', () => {
       })
     })
 
+    it('one refused field with a usable default is enough to say "save the form first"', async () => {
+      const contract = makeContract({
+        bodyMarkdown: 'Days {{noticeDays}}, ref {{ref}}.',
+        customValues: { other: 'x' },
+      })
+      const { service, db } = makeService()
+      db.db.query.employeeContracts.findFirst.mockResolvedValue(contract)
+      db.db.query.users.findFirst.mockResolvedValue(markReadyUser)
+      mockTemplateCustomVariables(db, [
+        { key: 'noticeDays', label: 'Days', defaultValue: '30' },
+        { key: 'ref', label: 'Ref', defaultValue: '[ВПИШИ: ref]' },
+      ])
+
+      const err = await service.markReady('user-uuid', mockViewer).catch((e) => e)
+
+      expect((err as HttpException).getResponse()).toMatchObject({
+        params: { fields: '«Days», «Ref»', more: 0, unsaved: 'yes' },
+      })
+    })
+
     // Security r3 LOW: the check reads the row locked `FOR UPDATE` in the transition's
     // transaction, not the unlocked pre-read.
     it('checks the locked row: a value cleared after the pre-read is refused, nothing written', async () => {
@@ -456,6 +478,9 @@ describe('EmployeeContractsService', () => {
       })
       expect(db.lockFor).toHaveBeenCalledWith('update')
       expect(db.lockedLimit).toHaveBeenCalledWith(1)
+      // the lock re-checks DRAFT: a row another request already moved is not re-locked
+      const lockedOn = new PgDialect().sqlToQuery(db.lockWhere.mock.calls[0]![0])
+      expect(lockedOn.params).toEqual(['contract-uuid', 'DRAFT'])
       expect(db.db.update).not.toHaveBeenCalled()
     })
 
