@@ -11,8 +11,16 @@ import { assertFixture, assertFrame, assertStable } from './asserts.mjs'
 const here = dirname(fileURLToPath(import.meta.url))
 const repo = join(here, '../../../../../..')
 const appRequire = createRequire(join(repo, 'apps/e2e/package.json'))
-const pw = process.env.PLAYWRIGHT_MODULE ??
-  createRequire(appRequire.resolve('@playwright/test/package.json')).resolve('playwright')
+const pw =
+  process.env.PLAYWRIGHT_MODULE ??
+  join(
+    dirname(
+      createRequire(appRequire.resolve('@playwright/test/package.json')).resolve(
+        'playwright/package.json',
+      ),
+    ),
+    'index.mjs',
+  )
 const { chromium } = await import(pathToFileURL(pw).href)
 const outDir = join(here, '../public-invoice')
 const filter = process.argv[2]
@@ -34,16 +42,24 @@ try {
     const height = frame.paper ? 1123 : frame.width <= 375 ? 820 : 900
     await page.setViewportSize({ width: frame.width, height })
     await page.setContent(frame.html, { waitUntil: 'load' })
-    await page.evaluate(() => document.fonts.ready)
+    const hasInter = await page.evaluate(async () => {
+      await document.fonts.ready
+      return [...document.fonts].some((font) => font.family === 'Inter' && font.status === 'loaded')
+    })
+    if (!hasInter) throw new Error(`Foundation Inter font did not load: ${frame.name}`)
     geometry.set(frame.name, await measure(page, frame))
-    contrast.push(...await checkContrast(page))
+    contrast.push(...(await checkContrast(page)))
     const copy = await checkStrings(page, frame)
     strings += copy.count
     for (const glyph of Object.keys(glyphs)) glyphs[glyph] += copy[glyph]
     await assertFrame(page, frame)
     if (frame.paper) {
       const pdf = await page.pdf({ preferCSSPageSize: true, displayHeaderFooter: false })
-      if (!/\/Type \/Pages\s+\/Count 1\b/.test(pdf.toString('latin1').replace(/\/Kids \[[^\]]+\]\s*/g, ''))) {
+      if (
+        !/\/Type \/Pages\s+\/Count 1\b/.test(
+          pdf.toString('latin1').replace(/\/Kids \[[^\]]+\]\s*/g, ''),
+        )
+      ) {
         throw new Error(`Print must fit one page: ${frame.name}`)
       }
       print++
@@ -52,10 +68,12 @@ try {
   }
   const stableCount = filter ? 0 : assertStable(geometry)
   const offGrid = [...geometry.values()].reduce((sum, frame) => sum + frame.offGrid, 0)
-  console.log(`rendered ${selected.length}; measure ${geometry.size} frames / ${offGrid} off-grid rows; ` +
-    `contrast ${contrast.length} checks / ${Math.min(...contrast).toFixed(2)}:1 minimum; ` +
-    `strings ${tableCount} bilingual rows / ${strings} visible segments / ${JSON.stringify(glyphs)}; ` +
-    `asserts ${selected.length} frames / ${stableCount} stability comparisons / ${fixtureCount} signature fixtures / ${print} single-page PDFs`)
+  console.log(
+    `rendered ${selected.length}; measure ${geometry.size} frames / ${offGrid} off-grid rows; ` +
+      `contrast ${contrast.length} checks / ${Math.min(...contrast).toFixed(2)}:1 minimum; ` +
+      `strings ${tableCount} bilingual rows / ${strings} visible segments / ${JSON.stringify(glyphs)}; ` +
+      `asserts ${selected.length} frames / ${stableCount} stability comparisons / ${fixtureCount} signature fixtures / ${print} single-page PDFs`,
+  )
 } finally {
   await browser.close()
 }

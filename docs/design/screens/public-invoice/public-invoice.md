@@ -58,7 +58,7 @@ Share invokes the native share picker when supported, passing only the canonical
 
 Print invokes the browser print dialog. The A4 reference represents the page content. In the print dialog, browser-generated headers and footers are controlled by the recipient. Ship print CSS for either screen theme and suppress actions, toasts and loading or error notices in print. Treat the public route link and a printed recipient copy as intentional user actions.
 
-Use the existing query key, `credentials: 'omit'` and explicit retry. Retry only the same GET, with a single request in flight and a reserved Retry footprint while busy. A failure clears the rendered invoice and suppresses share and print, including on a background refresh that returns unavailable. Keep the public 404 equivalent for revoked links. Preserve the endpoint and authorization boundary. Public-route security review is required at implementation.
+Use the existing query key, `credentials: 'omit'` and explicit retry. Retry only the same GET, with a single request in flight and a reserved Retry footprint while busy. A failure clears the rendered invoice and suppresses share and print, including on a background refresh that returns unavailable. Keep the public 404 equivalent for revoked links. The route is keyed by transaction ID. If a replacement invoice becomes publicly verifiable under the same transaction ID, an older QR for that route can resolve to the replacement. Preserve the endpoint and authorization boundary. Public-route security review is required at implementation.
 
 ## Components and token map
 
@@ -86,7 +86,7 @@ Every name resolves to a PNG in `assets/public-invoice/`.
 | `valid-{theme}-en-{width}` | dark, light | en | 375, 1440 |
 | `print-a4-light-{locale}-794` | Light paper | uk, en | 794 × 1123 px, A4 at 96 dpi rounded to CSS pixels |
 
-Run `node assets/src/render.mjs` from this directory with workspace dependencies installed. The same generator supports a frame-name substring argument. It runs geometry, contrast, visible-copy and fixture checks and renders each A4 reference to a one-page PDF in memory. The two signatures in the sample are company and counterparty, with invented counterparty details, hash, ID, dates and amount.
+Run `node assets/src/render.mjs` from this directory with workspace dependencies installed. The same generator supports a frame-name substring argument. It runs geometry, contrast, visible-copy and fixture checks and renders each A4 reference to a one-page PDF in memory. The two signatures in the sample are company and counterparty, with invented counterparty details, hash, ID, dates and amount. The specimen times use a reader in Kyiv. The live route keeps the reader-local behavior of the existing date formatter.
 
 ## Open questions
 

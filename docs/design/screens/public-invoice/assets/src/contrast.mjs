@@ -38,14 +38,20 @@ export async function checkContrast(page) {
       }
       throw new Error('Background missing')
     }
-    for (const el of document.querySelectorAll('[data-copy],[data-fixture],.status-chip svg,.notice>svg,.surface-toast svg')) {
+    for (const el of document.querySelectorAll(
+      '[data-copy],[data-fixture],.status-chip svg,.notice>svg,.surface-toast svg',
+    )) {
       if (!el.checkVisibility({ checkVisibilityCSS: true })) continue
       samples.push([getComputedStyle(el).color, background(el), el instanceof SVGElement ? 3 : 4.5])
     }
     const button = document.querySelector('button:enabled:not([inert] button)')
     if (button?.checkVisibility({ checkVisibilityCSS: true })) {
       const surface = button.closest('.notice') ?? document.body
-      samples.push([getComputedStyle(button).getPropertyValue('--focus').trim(), background(surface), 3])
+      samples.push([
+        getComputedStyle(button).getPropertyValue('--focus').trim(),
+        background(surface),
+        3,
+      ])
     }
     return samples
   })

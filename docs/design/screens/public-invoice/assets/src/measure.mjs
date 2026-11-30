@@ -24,7 +24,9 @@ export async function measure(page, frame) {
       documentRows: boxes('.summary, .detail-row, .signature, .verified'),
       titles: boxes('.section h2'),
       signatures: [...document.querySelectorAll('.signature')].map((row) =>
-        [...row.querySelectorAll('.sig-cell,.sig-value')].map((el) => box(el)[0]),
+        ['.sig-cell', '.sig-value'].flatMap((selector) =>
+          [...row.querySelectorAll(selector)].map((el) => box(el)[0]),
+        ),
       ),
       headings: boxes('.signature-head > span').map((cell) => cell[0]),
       detail: boxes('.detail-row dd').map((cell) => cell[0]),
@@ -42,7 +44,10 @@ export async function measure(page, frame) {
   assert.equal(offGrid, 0, frame.name)
   assert.equal(data.horizontal, frame.width, `Overflow: ${frame.name}`)
   assert.equal(data.controlWrap, 0, `Wrapped control: ${frame.name}`)
-  assert(data.buttons.every(([, , w, h]) => w >= 44 && h >= 44), `Small target: ${frame.name}`)
+  assert(
+    data.buttons.every(([, , w, h]) => w >= 44 && h >= 44),
+    `Small target: ${frame.name}`,
+  )
   if (frame.width < 640) assert.equal(data.centered, Math.round(frame.width / 2))
   return { ...data, offGrid }
 }
