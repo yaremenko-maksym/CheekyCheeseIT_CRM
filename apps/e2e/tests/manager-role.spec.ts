@@ -122,7 +122,7 @@ test.describe('MANAGER role (PR 2)', () => {
 })
 
 // manager-role plan PR 3 (design §5): his projects are the ones whose `managerId` is his. The API
-// scopes the list and refuses a foreign project (404); the real refusals are proved by the
+// scopes the list and refuses a foreign project (403); the real refusals are proved by the
 // `*.manager-scope.rbac.integration.spec.ts` specs. Here: the web opens his screens and controls.
 test.describe('MANAGER role (PR 3): his projects', () => {
   const MINE = PROJECTS[0]!
@@ -163,13 +163,23 @@ test.describe('MANAGER role (PR 3): his projects', () => {
     await expect(page.getByRole('dialog')).toBeVisible()
   })
 
-  test('a foreign project (API 404) shows nothing of it', async ({ page }) => {
+  test('his project detail shows the read-only finance tab (owner Q3)', async ({ page }) => {
+    await mockAuthAs(page, MANAGER)
+    await page.goto(`/projects/${MINE.id}`)
+    await expect(page.getByTestId('tab-finance')).toBeVisible({ timeout: 10_000 })
+  })
+
+  test('a foreign project (API 403) shows nothing of it', async ({ page }) => {
     await mockAuthAs(page, MANAGER)
     await page.route(`${API_GLOB}/projects/${FOREIGN.id}`, (r) =>
       r.fulfill({
-        status: 404,
+        status: 403,
         contentType: 'application/json',
-        body: JSON.stringify({ statusCode: 404, message: 'Project not found' }),
+        body: JSON.stringify({
+          statusCode: 403,
+          code: 'MANAGER_PROJECT_OUT_OF_SCOPE',
+          message: 'Project is outside your scope',
+        }),
       }),
     )
     await page.goto(`/projects/${FOREIGN.id}`)
