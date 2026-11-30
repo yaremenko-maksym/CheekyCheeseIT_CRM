@@ -43,7 +43,9 @@ const ADMIN_ID = 'fc700000-0000-4000-aa00-000000000001'
 const ACTIVE_HR_ID = 'fc700000-0000-4000-aa00-000000000002'
 const ARCHIVED_HR_ID = 'fc700000-0000-4000-aa00-000000000003'
 const ARCHIVED_ACCT_ID = 'fc700000-0000-4000-aa00-000000000004'
-const MY_USER_IDS = [ADMIN_ID, ACTIVE_HR_ID, ARCHIVED_HR_ID, ARCHIVED_ACCT_ID]
+// manager-role plan PR 2: an active MANAGER with a salary set is not accrued by the cron
+const ACTIVE_MANAGER_ID = 'fc700000-0000-4000-aa00-000000000005'
+const MY_USER_IDS = [ADMIN_ID, ACTIVE_HR_ID, ARCHIVED_HR_ID, ARCHIVED_ACCT_ID, ACTIVE_MANAGER_ID]
 
 const ADMIN_USER: SessionUser = {
   id: ADMIN_ID,
@@ -207,6 +209,14 @@ describe.skipIf(!hasDatabaseUrl())('salary — archived receiver barrier (E-1, r
         archivedAt: new Date('2026-02-28T00:00:00.000Z'),
         googleId: `test-google-${ARCHIVED_ACCT_ID}`,
       },
+      {
+        id: ACTIVE_MANAGER_ID,
+        email: 'wave1-manager-active@test.spec',
+        displayName: 'Wave1 MANAGER active',
+        role: 'MANAGER',
+        monthlySalary: '1500',
+        googleId: `test-google-${ACTIVE_MANAGER_ID}`,
+      },
     ])
   }, 30_000)
 
@@ -230,6 +240,7 @@ describe.skipIf(!hasDatabaseUrl())('salary — archived receiver barrier (E-1, r
     expect(await salaryRowsFor(ACTIVE_HR_ID)).toHaveLength(1)
     expect(await salaryRowsFor(ARCHIVED_HR_ID)).toHaveLength(0)
     expect(await salaryRowsFor(ARCHIVED_ACCT_ID)).toHaveLength(0)
+    expect(await salaryRowsFor(ACTIVE_MANAGER_ID)).toHaveLength(0)
   }, 30_000)
 
   it('AC2: createSalary refuses an archived receiver', async () => {

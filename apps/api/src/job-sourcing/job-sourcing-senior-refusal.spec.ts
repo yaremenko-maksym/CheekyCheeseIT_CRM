@@ -1,4 +1,4 @@
-import { BadRequestException, ForbiddenException } from '@nestjs/common'
+import { BadRequestException } from '@nestjs/common'
 import type { SessionUser } from '@crm/shared'
 import { describe, expect, it, vi } from 'vitest'
 import { JobSourcingService } from './job-sourcing.service'
@@ -8,7 +8,7 @@ import { JobSourceRegistry } from './registry/job-source-registry'
  * task-sources-07c — the SENIOR refusal, against a database that would SCREAM if it were reached.
  *
  * WHY THIS FILE EXISTS (code review round 1 CR-H-1 / security review SR-M-1). The queue is closed
- * to a SENIOR in two places: `@Roles('ADMIN','HR')` on the controller, and `assertNotSenior` as the
+ * to a SENIOR in two places: `@Roles('ADMIN','HR')` on the controller, and `assertSourcingRole` as the
  * first statement of all six public service methods. The second one is the one that matters —
  * `RolesGuard` is a NO-OP without `@Roles`, so the decorator set is one careless refactor away from
  * being widened again, and the service-body refusal is what survives that.
@@ -17,7 +17,7 @@ import { JobSourceRegistry } from './registry/job-source-registry'
  * `*.integration.spec.ts`, which the mutation gate STRUCTURALLY cannot execute
  * (`.claude/rules/common/mutation-gate-integration-specs.md`), and it is additionally
  * `describe.skipIf(!hasDatabaseUrl())`. So on the gate the whole guard was unkilled —
- * `assertNotSenior`'s body could be emptied, its condition forced either way, or `'SENIOR'`
+ * `assertSourcingRole`'s body could be emptied, its condition forced either way, or `'SENIOR'`
  * replaced with `""`, and the suite stayed green. The exact regression the method's own docblock
  * promises to catch was the one regression nothing could catch. This is the unit double the rule
  * asks for, not a duplicate of the integration spec: that one keeps proving the real guard chain
@@ -33,9 +33,11 @@ import { JobSourceRegistry } from './registry/job-source-registry'
  * exclusion ids.
  */
 
-/** The sentence `assertNotSenior` throws, verbatim (`job-sourcing.service.ts`). */
-const SENIOR_REFUSAL =
-  'Vacancy sourcing is run by ADMIN and HR; a senior sees the result as interview cards'
+/**
+ * The message `assertSourcingRole` throws, verbatim: the English fallback of its coded
+ * `FORBIDDEN_INSUFFICIENT_ROLE` 403 (review round 2; no other guard on these paths uses the code).
+ */
+const SENIOR_REFUSAL = "You don't have permission to do this"
 
 /** Thrown by every stubbed door. Reaching it means a guard did NOT fire first. */
 const DB_TOUCHED = 'DB_TOUCHED: the guard let the request through to the database'
@@ -118,7 +120,7 @@ describe('JobSourcingService — the queue is closed to a SENIOR in the service 
       (e: unknown) => e,
     )
 
-    expect(err).toBeInstanceOf(ForbiddenException)
+    expect(err).toMatchObject({ status: 403, response: { code: 'FORBIDDEN_INSUFFICIENT_ROLE' } })
     // The sentence, not merely "some 403": `assertCanAccessSenior`'s trailing refusal and the
     // throwing stub are both rejections too, and either would satisfy a weaker assertion.
     expect((err as Error).message).toBe(SENIOR_REFUSAL)
@@ -154,7 +156,7 @@ describe('JobSourcingService — the queue is closed to a SENIOR in the service 
   })
 
   describe('CONTROL: the guard is conditional on the ROLE, not a blanket refusal', () => {
-    // Without these, forcing `assertNotSenior`'s condition to `true` (refuse everyone) would
+    // Without these, forcing `assertSourcingRole`'s condition to `true` (refuse everyone) would
     // satisfy every assertion above. HR legitimately fails further in — on a throwing stub, or on
     // "no senior selected" — and what must NEVER appear for HR is THIS sentence.
     it('an HR is not refused by the SENIOR check, and does reach the database', async () => {

@@ -97,6 +97,34 @@ describe('buildTeamMemberAddedNotifications', () => {
     expect(told(out)).toEqual(['keep'])
   })
 
+  it('an existing MANAGER member is not told who joined (his row is no teammate)', () => {
+    const out = build({
+      addedUserRole: 'HR',
+      members: members([
+        { userId: 'mgr', role: 'MANAGER' },
+        { userId: 'keep', role: 'HR' },
+      ]),
+    })
+    expect(told(out)).toEqual(['keep'])
+  })
+
+  it('an added MANAGER is not told about the team he is refused; his teammates are told', () => {
+    const out = build({
+      addedUserId: 'mgr',
+      addedUserRole: 'MANAGER',
+      members: members([
+        { userId: 'mgr', role: 'MANAGER' },
+        { userId: 'hr1', role: 'HR' },
+        { userId: 's1', role: 'SENIOR' },
+      ]),
+    })
+    expect(out.filter((n) => n.userId === 'mgr')).toEqual([])
+    expect(out.map((n) => [n.type, n.userId])).toEqual([
+      ['TEAM_NEW_MEMBER', 'hr1'],
+      ['TEAM_NEW_MEMBER', 's1'],
+    ])
+  })
+
   it('a JUNIOR added: SENIOR and JUNIOR members are NOT told, others are', () => {
     const out = build({
       addedUserRole: 'JUNIOR',

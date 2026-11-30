@@ -13,7 +13,7 @@ import { api } from '@/lib/axios'
 import { getApiErrorMessage } from '@/lib/axios-utils'
 import { toast } from 'sonner'
 import { ArchiveConfirmDialog } from '@/components/archive/ArchiveConfirmDialog'
-import { container, item } from './team-detail/constants'
+import { container, isAddMemberCandidate, item } from './team-detail/constants'
 import { fetchTeam, fetchProjects } from './team-detail/api'
 import type { UserOption } from './team-detail/api'
 import { EditTeamDialog } from './team-detail/components/EditTeamDialog'
@@ -249,7 +249,7 @@ function TeamDetailPage() {
   )
 
   const candidateUsers: CandidateUser[] = (allUsers || [])
-    .filter((u: UserOption) => u.role !== 'ADMIN')
+    .filter((u: UserOption) => isAddMemberCandidate(u.role, user?.role))
     .map((u: UserOption): CandidateUser => {
       if (memberUserIds.has(u.id)) return { ...u, disabledReason: t`в команді` }
       if (u.role === 'SENIOR' && teamHasSenior) return { ...u, disabledReason: t`вже є сеньйор` }

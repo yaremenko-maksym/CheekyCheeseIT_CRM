@@ -14,7 +14,9 @@ import type { SessionUser } from '@crm/shared'
 
 export type Role = SessionUser['role']
 
-const ALL_ROLES: readonly Role[] = ['ADMIN', 'SENIOR', 'JUNIOR', 'HR', 'DROP']
+// MANAGER (manager-role plan PR 2) is default-deny: he is listed only where ALL_ROLES is used, i.e.
+// his self routes /profile, /onboarding and /pending. Each later grant adds him to its own entry.
+const ALL_ROLES: readonly Role[] = ['ADMIN', 'SENIOR', 'JUNIOR', 'HR', 'DROP', 'MANAGER']
 
 /**
  * Роли, видящие nav-пункт «Дашборд» (ведёт на корень `/`).
@@ -103,16 +105,22 @@ export const ROUTE_ACCESS: ReadonlyArray<{ prefix: string; roles: readonly Role[
 
 /**
  * Дом роли — куда редиректим, если роль попала на запрещённый роут.
- * JUNIOR → хаб «Мой проект»; все остальные роли (вкл. DROP/HR) → корень
- * `/`, который рендерит роль-зависимый дашборд (консолидация роутинга).
+ * JUNIOR → хаб «Мой проект»; ADMIN / SENIOR / HR / DROP → корень `/`, который рендерит
+ * роль-зависимый дашборд (консолидация роутинга). MANAGER → `/profile` (manager-role plan PR 2:
+ * no dashboard of his own yet). `Record<Role, …>` so a new role fails typecheck until it is placed.
  */
+const ROLE_HOME: Record<Role, string> = {
+  ADMIN: '/',
+  SENIOR: '/',
+  HR: '/',
+  DROP: '/',
+  JUNIOR: '/project',
+  MANAGER: '/profile',
+}
+
+/** A role outside the map (a stale session of a retired role) goes to its own profile, never `/`. */
 export function resolveRoleHome(role: Role): string {
-  switch (role) {
-    case 'JUNIOR':
-      return '/project'
-    default:
-      return '/'
-  }
+  return ROLE_HOME[role] ?? '/profile'
 }
 
 /**

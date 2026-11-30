@@ -36,6 +36,13 @@ vi.mock('@/lib/axios', () => ({
                   displayName: 'Ihor',
                   archivedAt: null,
                 },
+                // manager-role plan PR 2: an active MANAGER is not an HR — never listed or posted
+                {
+                  id: '44444444-4444-4444-8444-444444444444',
+                  role: 'MANAGER',
+                  displayName: 'Mira Manager',
+                  archivedAt: null,
+                },
               ]
             : [],
       }),
@@ -73,6 +80,7 @@ describe('RejoinTeamDialog — CREATE_NEW submit', () => {
     renderDialog()
     await waitFor(() => expect(api.get).toHaveBeenCalledWith('/users'))
     await waitFor(() => expect(screen.getByText('Olena HR')).toBeInTheDocument())
+    expect(screen.queryByText('Mira Manager')).not.toBeInTheDocument()
 
     fireEvent.click(screen.getByTestId('rejoin-team-submit'))
 

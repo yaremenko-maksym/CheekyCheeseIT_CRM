@@ -111,6 +111,15 @@ describe('PaymentRequisitesSection — method gating', () => {
     expect(screen.queryByText('Банк (необов’язково)')).not.toBeInTheDocument()
   })
 
+  // manager-role plan PR 2: MANAGER is not USDT-only — he gets the method toggle and the bank fields
+  it('MANAGER with BANK method sees the toggle and the bank fields, no USDT-only note', () => {
+    render(<Harness defaults={{ ...BANK, role: 'MANAGER' }} />)
+    expect(screen.getByTestId('user-dialog-payment-method')).toBeInTheDocument()
+    expect(screen.getByTestId('user-dialog-bank-iban')).toBeInTheDocument()
+    expect(screen.queryByTestId('user-dialog-wallet')).not.toBeInTheDocument()
+    expect(screen.queryByText(/доступні лише виплати в USDT ERC-20/)).not.toBeInTheDocument()
+  })
+
   it('JUNIOR with BANK method sees recipient/IBAN/RNOKPP/bank and no wallet fields', () => {
     render(<Harness defaults={BANK} />)
     expect(

@@ -1,4 +1,4 @@
-import type { SessionUser } from '@crm/shared'
+import type { Role, SessionUser } from '@crm/shared'
 import type { projectMembers, projects, teamMembers, teams, users } from '../database/schema'
 
 export type TeamWithMembers = typeof teams.$inferSelect & {
@@ -21,6 +21,15 @@ export type ProjectWithMembers = typeof projects.$inferSelect & {
 // optional param here is a fail-open-by-omission footgun: a future caller
 // that forgets to pass it would silently fall through the SENIOR/JUNIOR
 // `currentUser?.role` checks below to "unmasked" instead of failing `tsc`.
+/**
+ * Who a team's roster lists (juniors come from projects, below). An allow-list: ADMIN and JUNIOR
+ * rows stay off as before, and a role this set does not name is not listed with his contacts.
+ * MANAGER is listed (owner decision 2026-11-29: ADMIN may add him as a member).
+ */
+const ROSTER_ROLES: ReadonlySet<string> = new Set<Role>(['SENIOR', 'HR', 'DROP', 'MANAGER'])
+/** Members whose real contacts a JUNIOR viewer never sees (legend persona; a MANAGER fails closed). */
+const MASKED_FOR_JUNIOR: ReadonlySet<string> = new Set<Role>(['SENIOR', 'DROP', 'MANAGER'])
+
 export function mapTeam(
   team: TeamWithMembers,
   allProjects: ProjectWithMembers[],
@@ -128,13 +137,10 @@ export function mapTeam(
         // downstream and needs no optional chaining or fallback.
         .filter(
           (m): m is TeamMemberWithUser =>
-            m.user !== null &&
-            m.user.role !== 'ADMIN' &&
-            m.user.role !== 'JUNIOR' &&
-            m.leftAt === null,
+            m.user !== null && ROSTER_ROLES.has(m.user.role) && m.leftAt === null,
         )
         .map((m) => {
-          const memberIsLegendSubject = m.user.role === 'SENIOR' || m.user.role === 'DROP'
+          const memberIsLegendSubject = MASKED_FOR_JUNIOR.has(m.user.role)
           // Mask real contacts when JUNIOR views a SENIOR or DROP team member.
           const maskContacts = isJuniorViewer && memberIsLegendSubject
           return {
@@ -175,7 +181,7 @@ function mapDropTeam(team: TeamWithMembers, currentUser: SessionUser) {
   // this filter and default to role 'DROP' below).
   const activeMembers = team.members.filter(
     (m): m is TeamMemberWithUser =>
-      m.leftAt === null && m.user !== null && m.user.role !== 'ADMIN' && m.user.role !== 'JUNIOR',
+      m.leftAt === null && m.user !== null && ROSTER_ROLES.has(m.user.role),
   )
   // RBAC A01 (2026-06-10): JUNIOR viewer must NOT see real contacts of SENIOR/DROP
   // members — same legend-persona boundary as mapTeam (senior-team branch).
@@ -195,7 +201,7 @@ function mapDropTeam(team: TeamWithMembers, currentUser: SessionUser) {
     createdAt: team.createdAt,
     updatedAt: team.updatedAt,
     members: activeMembers.map((m) => {
-      const memberIsLegendSubject = m.user.role === 'SENIOR' || m.user.role === 'DROP'
+      const memberIsLegendSubject = MASKED_FOR_JUNIOR.has(m.user.role)
       const maskContacts = isJuniorViewer && memberIsLegendSubject
       return {
         id: m.id,

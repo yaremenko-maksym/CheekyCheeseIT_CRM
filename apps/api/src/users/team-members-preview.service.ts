@@ -1,6 +1,7 @@
 import { HttpStatus } from '@nestjs/common'
 import { and, eq, inArray, isNull, ne } from 'drizzle-orm'
 import { apiError } from '../common/api-error'
+import { TEAMMATE_ROLES } from '../common/hr-access.service'
 import type { DatabaseService } from '../database/database.service'
 import { projectMembers, projects, teamMembers, users, type User } from '../database/schema'
 import { loadUserById } from './user-read.util'
@@ -110,9 +111,10 @@ export class TeamMembersPreviewService {
     if (user.role === 'DROP') {
       // Drop role - phase 1: drop's "team members" are the drop-team itself
       // (HR + optional active senior). JUNIORs are not surfaced (no JUNIOR
-      // row can exist in `team_members` — new rows are only ever SENIOR/HR/DROP;
-      // a pre-retirement accountant row is returned as stored). The viewerRole filter below
-      // still applies to whatever this branch produces regardless.
+      // row can exist in `team_members` — new rows are SENIOR/HR/DROP, or a
+      // MANAGER only ADMIN adds). A MANAGER row or a pre-retirement accountant
+      // row this branch reads is dropped by the final `TEAMMATE_ROLES` filter,
+      // and the viewerRole filter below still applies to whatever it produces.
       //
       // security-review PR #541 round 5 (mutation-gate suppression rework):
       // no `if (dropMemberships.length > 0)` guard here on purpose — it used
@@ -318,9 +320,12 @@ export class TeamMembersPreviewService {
     // the same viewer role — there is no per-item boolean here a future
     // refactor could silently drop. This is the SINGLE return statement for
     // every branch above (round 3 hardening — see method docblock).
+    // A MANAGER team row lists him on the team card only (owner decision 2026-11-29), never in a
+    // teammate's profile team tab: the same TEAMMATE_ROLES allow-list as the teammate scope.
+    const teammates = rows.filter((r) => TEAMMATE_ROLES.has(r.role))
     if (viewerRole === 'SENIOR') {
-      return rows.filter((r) => r.role !== 'JUNIOR')
+      return teammates.filter((r) => r.role !== 'JUNIOR')
     }
-    return rows
+    return teammates
   }
 }

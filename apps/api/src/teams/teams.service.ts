@@ -133,7 +133,7 @@ export class TeamsService {
       filtered = allTeams.filter((t) =>
         t.members.some((m) => m.userId === currentUser.id && m.leftAt === null),
       )
-    } else if (currentUser.role !== 'ADMIN') {
+    } else if (currentUser.role === 'SENIOR' || currentUser.role === 'JUNIOR') {
       // SENIOR/JUNIOR: show teams where they are a static member
       // For JUNIORs derived from projects, also include teams where their senior is
       // HIGH-1: `leftAt === null` — a soft-deleted (removed) static membership
@@ -157,6 +157,9 @@ export class TeamsService {
         }
         return false
       })
+    } else if (currentUser.role !== 'ADMIN') {
+      // manager-role plan PR 2 (AC 3): deny tail. A role no branch above names sees no team.
+      filtered = []
     }
 
     return filtered.map((t) => mapTeam(t, allProjects, currentUser))

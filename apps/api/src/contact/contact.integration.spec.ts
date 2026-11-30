@@ -56,7 +56,10 @@ import { hasDatabaseUrl } from '../test/require-real-db'
 const NS = 'c1d2e3f4-a5b6-4003' // dedicated namespace for THIS spec — no collision
 const TEST_ADMIN_EMAIL = `contact-integration-admin-${NS}@test.spec`
 const TEST_ADMIN_ID = `${NS}-aa00-000000000001`
-const TEST_USER_IDS = [TEST_ADMIN_ID]
+// manager-role plan PR 2: an active MANAGER is never a contact recipient (`WHERE role = 'ADMIN'`)
+const TEST_MANAGER_EMAIL = `contact-integration-manager-${NS}@test.spec`
+const TEST_MANAGER_ID = `${NS}-aa00-000000000002`
+const TEST_USER_IDS = [TEST_ADMIN_ID, TEST_MANAGER_ID]
 
 const DUMMY_TURNSTILE_SECRET = '1x0000000000000000000000000000000AA'
 const VALID_TURNSTILE_TOKEN = 'any-token-accepted-by-dummy-secret'
@@ -245,13 +248,22 @@ describe.skipIf(!hasDatabaseUrl())('Contact — real backend integration', () =>
 
     await dbSvc.db
       .insert(users)
-      .values({
-        id: TEST_ADMIN_ID,
-        email: TEST_ADMIN_EMAIL,
-        displayName: 'Contact Integration Admin',
-        role: 'ADMIN',
-        googleId: `test-google-${TEST_ADMIN_ID}`,
-      })
+      .values([
+        {
+          id: TEST_ADMIN_ID,
+          email: TEST_ADMIN_EMAIL,
+          displayName: 'Contact Integration Admin',
+          role: 'ADMIN',
+          googleId: `test-google-${TEST_ADMIN_ID}`,
+        },
+        {
+          id: TEST_MANAGER_ID,
+          email: TEST_MANAGER_EMAIL,
+          displayName: 'Contact Integration Manager',
+          role: 'MANAGER',
+          googleId: `test-google-${TEST_MANAGER_ID}`,
+        },
+      ])
       .onConflictDoNothing()
   }, 30_000)
 
@@ -287,6 +299,7 @@ describe.skipIf(!hasDatabaseUrl())('Contact — real backend integration', () =>
     const calls = (mailer.send as ReturnType<typeof vi.fn>).mock.calls
     const lastInput = calls[calls.length - 1]![0] as SendEmailInput
     expect(lastInput.to).toContain(TEST_ADMIN_EMAIL)
+    expect(lastInput.to).not.toContain(TEST_MANAGER_EMAIL)
     expect(lastInput.replyTo).toBe(VALID_BODY.email)
     expect(lastInput.subject).toContain('Ivan Petrenko')
   })

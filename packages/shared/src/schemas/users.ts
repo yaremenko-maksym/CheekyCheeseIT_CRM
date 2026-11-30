@@ -6,7 +6,7 @@ import { pendingSeniorShareSchema } from './pending-share'
 import { localeSchema } from '../i18n/locales'
 import { seniorRolesSchema, technicalRoleSchema } from './technical-roles'
 
-export const roleSchema = z.enum(['ADMIN', 'SENIOR', 'JUNIOR', 'HR', 'DROP'])
+export const roleSchema = z.enum(['ADMIN', 'SENIOR', 'JUNIOR', 'HR', 'DROP', 'MANAGER'])
 
 /**
  * Roles eligible to receive a SALARY transaction.
@@ -169,7 +169,7 @@ const bankUahRnokppField = z.string().regex(/^\d{10}$/, 'zod.RNOKPP_FORMAT')
  */
 function refineRequisitePresence(
   data: {
-    role?: 'ADMIN' | 'SENIOR' | 'JUNIOR' | 'HR' | 'DROP' | undefined
+    role?: z.infer<typeof roleSchema> | undefined
     paymentMethod?: 'USDT_ERC20' | 'BANK_UAH_FOP' | undefined
     walletUsdtErc20?: string | null | undefined
     bankUahRecipient?: string | null | undefined

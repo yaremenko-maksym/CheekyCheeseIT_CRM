@@ -37,6 +37,7 @@ export function Field({
   error,
   required,
   hint,
+  hintId,
   errorId,
   children,
 }: {
@@ -47,6 +48,8 @@ export function Field({
   required?: boolean | undefined
   /** Inline helper text below the label — shown before/instead of error. */
   hint?: string | undefined
+  /** `id` of the hint line, for the control's `aria-describedby`. */
+  hintId?: string | undefined
   children: React.ReactNode
 }) {
   return (
@@ -62,7 +65,9 @@ export function Field({
           {error}
         </p>
       ) : hint ? (
-        <p className="text-xs text-muted-foreground">{hint}</p>
+        <p id={hintId} className="text-xs text-muted-foreground">
+          {hint}
+        </p>
       ) : null}
     </div>
   )

@@ -105,6 +105,20 @@ describe('useOnboardingGate', () => {
     expect(result.current.isError).toBe(false)
   })
 
+  // manager-role plan PR 2 (owner answer 2026-11-29): MANAGER is not ADMIN, so he is asked for his
+  // status and stays gated while a contract is owed
+  it('MANAGER is not short-circuited: asks the status, and an owed contract keeps him gated', async () => {
+    mockRole = 'MANAGER'
+    mockGet.mockResolvedValue({ data: { ...COMPLETE, requiresContract: true } })
+
+    const { result } = renderHook(() => useOnboardingGate(), { wrapper: makeWrapper() })
+
+    await waitFor(() => expect(result.current.isPending).toBe(false))
+    expect(mockGet).toHaveBeenCalledWith('/onboarding/status', { timeout: 8000 })
+    expect(result.current.isComplete).toBe(false)
+    expect(result.current.isError).toBe(false)
+  })
+
   it('`refetch` re-asks GET /onboarding/status', async () => {
     mockGet.mockResolvedValue({ data: COMPLETE })
 

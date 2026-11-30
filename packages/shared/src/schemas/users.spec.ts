@@ -1019,7 +1019,7 @@ describe('technicalRoles on the profile read schemas (senior roles PR 2)', () =>
 describe('ACCOUNTANT retirement: no schema accepts the role (plan PR 1a, PR 1d)', () => {
   it('roleSchema refuses ACCOUNTANT and lists exactly the remaining roles', () => {
     expect(roleSchema.safeParse('ACCOUNTANT').success).toBe(false)
-    expect(roleSchema.options).toEqual(['ADMIN', 'SENIOR', 'JUNIOR', 'HR', 'DROP'])
+    expect(roleSchema.options).toEqual(['ADMIN', 'SENIOR', 'JUNIOR', 'HR', 'DROP', 'MANAGER'])
   })
 
   it('contractTargetRoleSchema refuses ACCOUNTANT', () => {

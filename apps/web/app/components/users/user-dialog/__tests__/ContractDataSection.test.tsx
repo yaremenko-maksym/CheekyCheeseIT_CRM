@@ -150,6 +150,15 @@ describe('ContractDataSection', () => {
     },
   )
 
+  // manager-role plan PR 2: MANAGER has no contract template yet (owner answer 2026-11-29), so
+  // his contract data is optional at create — the section shows, the field is not required
+  it('MANAGER: the section renders and an empty legal name is not required in create mode', async () => {
+    render(<Harness role="MANAGER" isCreate />)
+    expect(screen.getByText('Дані для контракту')).toBeInTheDocument()
+    await submitForm()
+    expect(legal().getAttribute('aria-invalid')).toBeNull()
+  })
+
   it('on submit with an empty legal name, edit mode shows no required error', async () => {
     render(<Harness role="SENIOR" isCreate={false} />)
     await submitForm()
