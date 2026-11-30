@@ -3734,8 +3734,23 @@ msgstr "Цей документ належить іншому проєкту"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/auth-users-projects.ts
+msgid "api-error.MANAGER_CREATE_ROLE_FORBIDDEN"
+msgstr "Менеджер може створити лише сеньйора, джуніора, HR або дропа"
+
+#. js-lingui-explicit-id
+#: packages/shared/src/schemas/api-errors/auth-users-projects.ts
+msgid "api-error.MANAGER_PROJECT_OUT_OF_SCOPE"
+msgstr "Цей проєкт не з ваших проєктів"
+
+#. js-lingui-explicit-id
+#: packages/shared/src/schemas/api-errors/auth-users-projects.ts
 msgid "api-error.MANAGER_ROLE_CHANGE_FORBIDDEN"
 msgstr "Роль менеджера задають лише під час створення профілю — змінити її не можна"
+
+#. js-lingui-explicit-id
+#: packages/shared/src/schemas/api-errors/auth-users-projects.ts
+msgid "api-error.MANAGER_USER_NOT_EXCLUSIVE"
+msgstr "Ця людина працює не лише у ваших проєктах і командах — зверніться до адміністратора"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/meeting-recorder.ts

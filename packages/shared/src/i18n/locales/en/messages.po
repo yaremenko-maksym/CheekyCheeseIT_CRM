@@ -3734,8 +3734,23 @@ msgstr "This document belongs to another project"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/auth-users-projects.ts
+msgid "api-error.MANAGER_CREATE_ROLE_FORBIDDEN"
+msgstr "A manager can create only a senior, junior, HR or drop"
+
+#. js-lingui-explicit-id
+#: packages/shared/src/schemas/api-errors/auth-users-projects.ts
+msgid "api-error.MANAGER_PROJECT_OUT_OF_SCOPE"
+msgstr "This project is not one of yours"
+
+#. js-lingui-explicit-id
+#: packages/shared/src/schemas/api-errors/auth-users-projects.ts
 msgid "api-error.MANAGER_ROLE_CHANGE_FORBIDDEN"
 msgstr "The manager role is set only when the profile is created and can't be changed"
+
+#. js-lingui-explicit-id
+#: packages/shared/src/schemas/api-errors/auth-users-projects.ts
+msgid "api-error.MANAGER_USER_NOT_EXCLUSIVE"
+msgstr "This person is not only in your projects and teams — ask an administrator"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/meeting-recorder.ts
