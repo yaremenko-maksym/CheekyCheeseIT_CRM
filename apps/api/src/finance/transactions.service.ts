@@ -1,6 +1,7 @@
 import { Injectable, forwardRef, Inject, Optional } from '@nestjs/common'
 
-import { desc, isNull, sql } from 'drizzle-orm'
+import { and, desc, inArray, isNull, sql } from 'drizzle-orm'
+import { getManagerProjectIds } from '../common/manager-scope'
 import type {
   SessionUser,
   DropIncomesQuery,
@@ -314,9 +315,22 @@ export class TransactionsService {
   ) {
     const privileged = currentUser.role === 'ADMIN'
     const showDeleted = privileged && filters?.includeDeleted === true
+    // Owner Q3 (2026-11-30): a MANAGER reads the finance of his own projects, scoped in SQL.
+    const managerProjectIds =
+      currentUser.role === 'MANAGER' ? await getManagerProjectIds(this.db, currentUser.id) : null
+    if (managerProjectIds?.length === 0) return []
 
     const allTxs = (await this.db.db.query.transactions.findMany({
-      ...(showDeleted ? {} : { where: isNull(transactions.deletedAt) }),
+      ...(managerProjectIds
+        ? {
+            where: and(
+              isNull(transactions.deletedAt),
+              inArray(transactions.projectId, managerProjectIds),
+            ),
+          }
+        : showDeleted
+          ? {}
+          : { where: isNull(transactions.deletedAt) }),
       // CR-809-M-6: order by the BUSINESS date, falling back to `created_at`
       // for the rows that predate #809 (and for any type that never carries a
       // `tx_date`). The list renders `txDate ?? createdAt` as "the date" and
@@ -402,6 +416,10 @@ export class TransactionsService {
           tx.type !== 'PAYOUT_ADMIN' &&
           tx.type !== 'PAYOUT_CONFIRMED',
       )
+    } else if (currentUser.role === 'MANAGER') {
+      // His projects' rows only (the WHERE above); the admin side of the ledger stays closed, as
+      // for SENIOR / DROP.
+      result = result.filter((tx) => tx.type !== 'PAYOUT_ADMIN' && tx.type !== 'PAYOUT_CONFIRMED')
     } else if (currentUser.role !== 'ADMIN') {
       // Allowlist, not fall-through: ADMIN sees all; a role without a branch
       // above sees nothing.

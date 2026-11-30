@@ -19,7 +19,8 @@ export interface ProjectPermissions {
   canAddMembers: boolean
   /**
    * HR and JUNIOR do not see project finance (backend emits rate/currency/share
-   * as null for them). ADMIN/SENIOR see everything (SENIOR read-only).
+   * as null for them). ADMIN/SENIOR see everything (SENIOR read-only); a MANAGER
+   * reads it on his own project.
    */
   canSeeProjectFinance: boolean
   canEditOverride: boolean
@@ -38,9 +39,8 @@ export function useProjectPermissions(
   const canOpenEdit = canManage
   const canRemoveMembers = isAdmin
   const canAddMembers = canManage || user?.role === 'MANAGER'
-  // MANAGER: the project finance (share rows, transactions) is not granted to him yet
-  const canSeeProjectFinance =
-    user?.role !== 'HR' && user?.role !== 'JUNIOR' && user?.role !== 'MANAGER'
+  // MANAGER reads it on his project (owner Q3, 2026-11-30); the API scopes the transactions
+  const canSeeProjectFinance = user?.role !== 'HR' && user?.role !== 'JUNIOR'
   const canEditOverride = isAdmin
   // Hoisted so the nullish-project guard is evaluated once; every optional chain
   // below is observable by a test (no mutation suppression needed).

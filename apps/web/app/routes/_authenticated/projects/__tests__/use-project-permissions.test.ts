@@ -69,14 +69,15 @@ const ROLE_FLAGS: Record<
     canSeeProjectFinance: false,
     canEditOverride: false,
   },
-  // manager-role plan PR 3: adds members and creates on his projects; no edit, no finance yet
+  // manager-role plan PR 3: adds members and creates on his projects; no edit; reads the project
+  // finance on his project (owner Q3, 2026-11-30)
   MANAGER: {
     isAdmin: false,
     canManage: false,
     canOpenEdit: false,
     canRemoveMembers: false,
     canAddMembers: true,
-    canSeeProjectFinance: false,
+    canSeeProjectFinance: true,
     canEditOverride: false,
   },
 }
