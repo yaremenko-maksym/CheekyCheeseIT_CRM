@@ -15,9 +15,7 @@ const PW =
   join(
     dirname(
       createRequire(
-        createRequire(join(REPO, 'apps/e2e/package.json')).resolve(
-          '@playwright/test/package.json',
-        ),
+        createRequire(join(REPO, 'apps/e2e/package.json')).resolve('@playwright/test/package.json'),
       ).resolve('playwright/package.json'),
     ),
     'index.mjs',

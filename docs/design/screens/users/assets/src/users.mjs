@@ -506,7 +506,11 @@ function formSheet(
     footer: submitBar({ w, kbdH, inner: bar }),
     scroll: `data-scroll-body${end ? ' data-scroll-end' : ''}`,
   })
-  return usersScreen(w, h, { overlay: s + kbd + over + (end ? SCROLL_END : ''), showFab: false, rows: USERS.slice(0, 8) })
+  return usersScreen(w, h, {
+    overlay: s + kbd + over + (end ? SCROLL_END : ''),
+    showFab: false,
+    rows: USERS.slice(0, 8),
+  })
 }
 // A sheet stacked above the form sheet (picker): its own scrim above the first sheet.
 const stacked = (html) =>
@@ -560,7 +564,8 @@ function editSheet(w, h, o = {}) {
   const pending = state === 'pending'
   const primary = pending ? 'Зберігаємо…' : state === 'unknown' ? 'Спробувати ще раз' : 'Зберегти'
   const bar = `<span class="btn primary${pending ? ' pend' : ''}" role="button"${blocked || pending ? ' aria-disabled="true"' : ''} style="width:100%${blocked ? ';opacity:0.5' : ''}">${pending ? F.spin : ''}${primary}</span>${pending ? '<span role="status" style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)">Зберігаємо…</span>' : ''}`
-  const isEnd = o.end ?? ['loading', 'loadFailed', 'failed', 'unknown', 'reopened', 'conflict'].includes(state)
+  const isEnd =
+    o.end ?? ['loading', 'loadFailed', 'failed', 'unknown', 'reopened', 'conflict'].includes(state)
   return formSheet(w, h, {
     title: 'Редагувати',
     // R6-06: once the save is sent closing does not cancel it, so the lead says «Закрити»
@@ -615,7 +620,10 @@ function archiveSheet(
   })
     .replace('role="dialog"', 'role="alertdialog" aria-describedby="ar-d"')
     .replace('aria-label="Архівувати"', 'aria-label="Архівувати користувача"')
-  return usersScreen(w, h, { overlay: s + (keyboard ? textKeyboard('done') : '') + (isEnd ? SCROLL_END : ''), showFab: false })
+  return usersScreen(w, h, {
+    overlay: s + (keyboard ? textKeyboard('done') : '') + (isEnd ? SCROLL_END : ''),
+    showFab: false,
+  })
 }
 
 const dirtyConfirm = (w, created = false) =>

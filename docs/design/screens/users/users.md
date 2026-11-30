@@ -44,7 +44,7 @@ Variants **inside** ADMIN that the design must keep:
 
 ### 1.2 Blocks
 
-1. **Header** — title, count «{filtered} з {total}» plus «архів» / «усі» for the non-default tab;
+1. **Header** — title, count «{n} користувачів» unfiltered, «{n} з {total}» filtered, «{n} в архіві» on the archive tab (en: «{n} users», «{n} of {total}», «{n} archived»);
    primary button «Додати користувача» (`users-create-button`).
 2. **Status tabs** — `SegmentedToggle variant="tabs"`: Усі / Активні / Архів (`users-toggle-archived`).
    Default «Активні». Only «Архів» is held in the URL (`?archived=true`); «Усі» / «Активні» are local
@@ -214,7 +214,7 @@ self-contained HTML of each frame. All names, emails, phones and counts are inve
   (newest first), each row shows its relative created time and the order is by createdAt
   (`sorted-added-375.png`).
 - **Rows** (`.lrow.two`, min 64 px): avatar initials 40 · name (+ «Ви»), **wrapping to two lines** under
-  640 (foundation rule), then truncating · second line with role, email; no «⋯» (foundation R2-30, §2.1).
+  640 (foundation rule), never cut with «…» (OD-7) · second line with role, email; no «⋯» (foundation R2-30, §2.1).
   Archived rows show «Архівовано {date}» on the second line instead of the email, so the name keeps its
   width (M12). Tech chips and the `mailto:` / `tel:` / `t.me` links are not on the phone row (open point
   11). The list's bottom padding is FAB height + 16 so the last row is never under the FAB.
