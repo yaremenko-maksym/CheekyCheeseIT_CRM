@@ -487,7 +487,7 @@ export const SIMILAR_ROW = {
   time: '14:29',
   ic: 'receipt',
   neg: true,
-  tag: 'раніше',
+  tag: 'Раніше',
 }
 
 /** Equal amount, created after the send, but the payload differs (the server trimmed the description): a warning «схожа». */
@@ -510,7 +510,7 @@ export const SIMILAR_AFTER = {
   time: '14:33',
   ic: 'receipt',
   neg: true,
-  tag: 'схожа',
+  tag: 'Схожа',
   warn: true,
 }
 
@@ -612,7 +612,7 @@ const BEFORE_ROW = {
   time: '14:29',
   ic: 'receipt',
   neg: true,
-  tag: 'раніше',
+  tag: 'Раніше',
 }
 // R11-11: the boot check names the state as its title and the sent facts in a <dl>, as the check sheet does.
 export function checkSheetBoot(w, h) {
@@ -620,7 +620,7 @@ export function checkSheetBoot(w, h) {
   <div class="t-sub" style="font-weight:600">Результат невідомий</div><dl class="t-foot" style="margin:0;display:grid;grid-template-columns:96px minmax(0,1fr);column-gap:12px;row-gap:2px"><dt class="muted">Сума</dt><dd class="num" style="margin:0;white-space:nowrap">−${AMOUNT}\u00a0USD</dd><dt class="muted">Надіслано</dt><dd class="num" style="margin:0">${SENT_AT}</dd></dl>
   <div class="t-foot muted num">Лише ваші записи з ${FROM}</div>
   <div class="row" style="gap:8px"><div role="status" class="grow t-foot muted row num" style="gap:6px">${icon('rotate-cw', { size: 14 })}Оновлено о\u00a014:33:40</div><span class="btn sm secondary" role="button" style="height:44px">${icon('refresh-cw', { size: 16 })}Оновити</span></div>
-  <div class="t-foot" style="padding:10px 12px;border-radius:12px;background:var(--surface);border:1px solid var(--border)">Сервер міг зберегти транзакцію із запізненням. Список оновиться о\u00a014:35:12</div></div><div class="txnlist" data-list><div class="group" data-grid style="margin-top:4px">${[{ ...SIMILAR_AFTER, tag: 'схожа', s: 'Витрата · Та сама сума, 11.11.2026' }, ...NEW_ROWS, BEFORE_ROW].map((r) => txnRow(r)).join('')}</div></div>`
+  <div class="t-foot" style="padding:10px 12px;border-radius:12px;background:var(--surface);border:1px solid var(--border)">Сервер міг зберегти транзакцію із запізненням. Список оновиться о\u00a014:35:12</div></div><div class="txnlist" data-list><div class="group" data-grid style="margin-top:4px">${[{ ...SIMILAR_AFTER, tag: 'Схожа', s: 'Витрата · Та сама сума, 11.11.2026' }, ...NEW_ROWS, BEFORE_ROW].map((r) => txnRow(r)).join('')}</div></div>`
   const footer = `<div style="padding:10px 16px ${safeBottom(w) + 8}px;border-top:1px solid var(--border);background:var(--popover)"><span class="btn secondary" role="button" style="width:100%">Закрити</span></div>`
   const sh = sheet({
     w,

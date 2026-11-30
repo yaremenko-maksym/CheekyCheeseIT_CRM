@@ -7,8 +7,9 @@
 // (`cr-t`) is neutral — no `primary` class, no brand-yellow ink — and never takes the initial focus.
 const CLOSE = 'Є в списку: закрити чернетку'
 const RECREATE = 'Створити ще раз</button>'
-const MATCH = '>збіг</span>'
-const LIKELY = /color:var\(--warning\);font-weight:600">схожа|>збіг<\/span>|У списку є (збіг|схожа)/
+const MATCH = '>Збіг</span>'
+const LIKELY =
+  /color:var\(--warning\);font-weight:600">[Сс]хожа|>Збіг<\/span>|У списку є (збіг|схожа)/
 
 const tagOf = (html, i) => {
   const open = html.lastIndexOf('<button', i)

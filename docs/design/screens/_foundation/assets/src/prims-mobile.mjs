@@ -184,6 +184,7 @@ export const formKeyboard = (w, h) =>
   })
 
 // ---------- PickerSheet: one medium sheet for project, user, currency and role ----------
+// R11-13: an option is the project's name, as in the popover; the listbox «Проєкт» names the field.
 export function pickerSheet(w, h) {
   const opt = (ic, label, { cur = false, sub = '' } = {}) =>
     `<div class="lrow" role="option" aria-selected="${cur}" style="--inset:60px;min-height:56px"><div class="lead" style="background:none;width:32px;height:32px;border-radius:9px">${icon(ic, { size: 18 })}</div><div class="grow col" style="gap:1px;min-width:0"><div class="t-body trunc" style="${cur ? 'font-weight:600' : ''}">${label}</div>${sub ? `<div class="t-foot muted" style="overflow-wrap:anywhere">${sub}</div>` : ''}</div>${cur ? `<span style="color:var(--primary)">${icon('check', { size: 20, stroke: 2.6 })}</span>` : ''}</div>`
@@ -192,8 +193,8 @@ export function pickerSheet(w, h) {
   const search = `<div style="position:sticky;top:0;z-index:2;padding:4px 16px 10px;background:var(--popover)"><div class="row" role="searchbox" aria-label="Пошук проєкту" style="gap:8px;height:44px;padding:0 12px;border-radius:12px;background:var(--surface);border:1px solid var(--border);font-size:16px"><span class="muted">${icon('search', { size: 18 })}</span><span class="ph grow">Пошук проєкту</span></div></div>`
   const body = `${search}<div role="listbox" aria-label="Проєкт">
   <div class="group">${opt('circle-off', 'Без проєкту')}</div>
-  ${sec('Нещодавні')}<div class="group">${opt('folder', 'Проєкт «Альфа»', { cur: true, sub: 'Використано сьогодні' })}${opt('folder', 'Проєкт «Бета»', { sub: 'Використано вчора' })}</div>
-  ${sec('Усі проєкти')}<div class="group">${opt('folder', 'Проєкт «Гамма»')}${opt('folder', 'Проєкт «Дельта»')}${opt('folder', 'Інфраструктура')}</div><div style="height:16px"></div></div>`
+  ${sec('Нещодавні')}<div class="group">${opt('folder', 'Альфа', { cur: true, sub: 'Використано сьогодні' })}${opt('folder', 'Бета', { sub: 'Використано вчора' })}</div>
+  ${sec('Усі проєкти')}<div class="group">${opt('folder', 'Гамма')}${opt('folder', 'Дельта')}${opt('folder', 'Інфраструктура')}</div><div style="height:16px"></div></div>`
   // R5-03: the option list scrolls and its scrollport ends above the bottom safe area (shell-v2 «Reachability»).
   const picker = sheet({
     w,

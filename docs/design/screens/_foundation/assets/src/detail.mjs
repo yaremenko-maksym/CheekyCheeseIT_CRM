@@ -74,7 +74,7 @@ const JUNIOR_REC = {
     [
       'Сторони',
       [
-        ['Від кого', 'Компанія'],
+        ['Платник', 'Компанія'],
         ['Отримувач', 'Ви'],
       ],
     ],
@@ -183,7 +183,18 @@ export function personPhone(w, h) {
   const contact = (ic, v, label, href) =>
     `<a class="lrow" href="${href}" aria-label="${label}" style="--inset:52px;min-height:56px"><span style="color:var(--primary);flex:none">${icon(ic, { size: 20 })}</span><div class="grow t-body trunc">${v}</div>${icon('chevron-right', { size: 18, cls: 'chev' })}</a>`
   const contacts = `<section aria-labelledby="s-c" style="margin-top:24px"><h2 id="s-c" class="t-over" style="margin:0 0 8px">Контакти</h2><div class="group">${contact('phone', '+380 67 000 00 00', 'Подзвонити: +380 67 000 00 00', 'tel:+380670000000')}${contact('mail', 'iryna.melnyk@example.com', 'Написати: iryna.melnyk@example.com', 'mailto:iryna.melnyk@example.com')}${contact('send', '@iryna_m', 'Telegram: @iryna_m', 'https://t.me/iryna_m')}</div></section>`
-  const money = section(['Гроші', [['Гаманець', 'trc20', 'wallet']]], 0, { act: false })
+  // R11-14: one field set per person on every class (phone, email, Telegram; both wallets), as the panel has it.
+  const money = section(
+    [
+      'Гроші',
+      [
+        ['Гаманець', 'trc20', 'wallet'],
+        ['Гаманець', 'erc20', 'wallet'],
+      ],
+    ],
+    0,
+    { act: false },
+  )
   const work = section(
     [
       'Робота',
@@ -209,6 +220,7 @@ export function personPanel({ key = KEY.panel, pad = 24 } = {}) {
       [
         'Контакти',
         [
+          ['Телефон', '+380 67 000 00 00'],
           ['Email', 'iryna.melnyk@example.com'],
           ['Telegram', '@iryna_m'],
         ],

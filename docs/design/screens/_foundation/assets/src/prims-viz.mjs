@@ -211,6 +211,12 @@ export function draftsDesktop(w, h, { chooser = false } = {}) {
 }
 
 /** Tablet: the rail «+» with the dot opens its quick-add menu (drafts on top, then the role's actions); 44 px items. */
+// R11-15: the one tablet list pane for Співбесіди (the drafts chooser and the undo toast share it, so the cards
+// start on one x). The bottom pad keeps the corner pill or toast off the last row.
+export const interviewPane = ({ omit = '' } = {}) =>
+  `<section aria-label="Співбесіди" class="col" style="width:360px;flex:none;border-right:1px solid var(--border)">
+  <div class="row" style="height:56px;padding:0 8px 0 16px"><div class="grow t-title">Співбесіди</div></div>
+  <div style="flex:1;min-height:0;overflow:hidden;padding-bottom:100px">${searchField('Пошук співбесід')}${chips(['Усі', 'HR-скринінг', 'Технічна', 'З клієнтом', 'Офер'])}${peopleList({ menu: true, omit })}</div></section>`
 export function draftsChooserTablet(w, h) {
   const menu = chooserMenu({
     drafts: [DRAFT.unknown, DRAFT.failed2],
@@ -221,9 +227,7 @@ export function draftsChooserTablet(w, h) {
   })
   const pill = `<div role="button" aria-label="2 чернетки потребують перевірки. Відкрити" class="row" style="position:absolute;right:24px;bottom:24px;z-index:80;width:320px;height:52px;gap:10px;padding:0 14px 0 12px;border-radius:14px;background:oklch(0.2 0.006 85);border:1px solid oklch(0.38 0.09 22);box-shadow:0 10px 30px oklch(0 0 0 / 0.5)"><span style="color:var(--destructive);display:grid">${icon('file-pen', { size: 20 })}</span><span class="grow col" style="gap:1px;min-width:0"><span style="font-size:13px;font-weight:600">2 потребують перевірки</span></span>${OPEN}</div>`
   // The list pads by the pill height + 48 (52 + 24 + 24), so the corner never covers the last row.
-  const list = `<section aria-label="Співбесіди" class="col" style="width:360px;flex:none;border-right:1px solid var(--border)">
-  <div class="row" style="height:56px;padding:0 8px 0 16px"><div class="grow t-title">Співбесіди</div></div>
-  <div style="flex:1;min-height:0;overflow:hidden;padding-bottom:100px">${searchField('Пошук співбесід')}${chips(['Усі', 'HR-скринінг', 'Технічна', 'З клієнтом', 'Офер'])}${peopleList({ menu: true })}</div></section>`
+  const list = interviewPane()
   return (
     tablet({ w, h, overlay: menu + pill, list, active: '/interviews' })
       .replace(

@@ -244,9 +244,9 @@ export function txnRow(
     : x.pending
       ? chip('Очікує', 'warn')
       : x.match
-        ? chip('збіг', 'y')
+        ? chip('Збіг', 'y')
         : x.isNew
-          ? chip('нова', '')
+          ? chip('Нова', '')
           : x.tag
             ? chip(x.tag, x.warn ? 'warn' : '')
             : ''
@@ -463,7 +463,7 @@ export const JUNIOR_TXNS = [
   r('Сьогодні', 'Зарплата за жовтень', 'Зарплата', '+1 200,00 USD', '12:00', 'wallet'),
   r('10 жовтня', 'Зарплата за вересень', 'Зарплата', '+1 200,00 USD', '12:00', 'wallet'),
   r('10 вересня', 'Зарплата за серпень', 'Зарплата', '+1 150,00 USD', '12:00', 'wallet'),
-].map((x) => ({ ...x, tag: 'виплачено' })) // R3-23: the status leads the meta («виплачено · 12:00 · Зарплата»)
+].map((x) => ({ ...x, tag: 'Виплачено' })) // R3-23: the status leads the meta («Виплачено», 12:00, Зарплата)
 const ROLE_FINANCE = {
   SENIOR: [SENIOR_TXNS, ['Усі', 'Витрати', 'Доходи', 'Період ▾']],
   SENIOR_TEAMLESS: [SENIOR_TXNS, ['Усі', 'Витрати', 'Доходи', 'Період ▾']],
