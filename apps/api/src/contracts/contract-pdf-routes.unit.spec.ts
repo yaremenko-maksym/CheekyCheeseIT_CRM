@@ -22,14 +22,17 @@ const contract = {
   customValues: { companyEmail: 'notices@company.test' },
 }
 
-function harness(signedRow?: Record<string, unknown>) {
+function harness(
+  signedRow?: Record<string, unknown>,
+  companyRow: unknown = { requisitesMarkdown: 'IBAN UA00' },
+) {
   const generateContractPdf = vi.fn().mockResolvedValue({ pdfBuffer: Buffer.from('%PDF') })
   const db = {
     db: {
       query: {
         users: { findFirst: vi.fn().mockResolvedValue(userRow) },
         companyAccount: {
-          findFirst: vi.fn().mockResolvedValue({ requisitesMarkdown: 'IBAN UA00' }),
+          findFirst: vi.fn().mockResolvedValue(companyRow),
         },
         signedContracts: { findFirst: vi.fn().mockResolvedValue(signedRow) },
       },
@@ -67,6 +70,25 @@ describe('contract PDF routes render the signed text', () => {
     await ctrl.getPdf(USER_ID, signer, h.reply)
 
     expect(sentText(h.generateContractPdf)).toBe(EXPECTED_SNAPSHOT)
+  })
+
+  it('both unsigned routes render the body alone when no company account exists', async () => {
+    const own = harness(undefined, null)
+    await new OnboardingContractController(
+      { getReadyForSigning: vi.fn().mockResolvedValue(contract) } as never,
+      own.pdf,
+      own.db,
+    ).getOwnPdf(signer, own.reply)
+    const users = harness(undefined, null)
+    await new EmployeeContractsController(
+      { getActiveForUser: vi.fn().mockResolvedValue(contract) } as never,
+      users.pdf,
+      users.db,
+      {} as never,
+    ).getPdf(USER_ID, signer, users.reply)
+
+    expect(sentText(own.generateContractPdf)).toBe('Mail notices@company.test, name Fake Signer.')
+    expect(sentText(users.generateContractPdf)).toBe('Mail notices@company.test, name Fake Signer.')
   })
 
   it('GET /users/:id/contract/pdf (signed) renders the stored snapshot, not live data', async () => {
