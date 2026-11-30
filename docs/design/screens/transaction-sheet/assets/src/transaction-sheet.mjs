@@ -1,0 +1,609 @@
+// Task 1.3 — the receipt-first transaction sheet (design-gate: degraded, HTML prototypes).
+// Built only from the `_foundation` mockup library; nothing here is product code. Sample data is invented.
+// Usage: see render.mjs in this directory.
+import { join, dirname } from 'node:path'
+import { fileURLToPath, pathToFileURL } from 'node:url'
+
+const F = join(dirname(fileURLToPath(import.meta.url)), '../../../_foundation/assets/src')
+const imp = (f) => import(pathToFileURL(join(F, f)).href)
+
+const { icon, page, field, segmented, safeBottom } = await imp('base.mjs')
+const { tabScreen, financeBody, txnRow, TXNS, searchField, chips, txnList } =
+  await imp('mobile.mjs')
+const { sheet, safeTop, closeBtn } = await imp('mobile-overlays.mjs')
+const MF = await imp('money-form.mjs')
+const { checkDialog, checkDialogTablet } = await imp('prims-viz.mjs')
+export const r1 = await imp('prims-r1.mjs')
+const { receiptCard, thumb, ring, submitBar, primaryBtn, armedBtn, errAlert, discardBtn } = MF
+const { decimalPad, DECIMAL_H, moneyPill, pinnedRows, DRAFT } = MF
+
+// Foundation v2 takes `role` in tablet() / desktop() (change request 8.7 adopted), so no patched copy.
+const { tablet, txnPane, txnGroups } = await imp('tablet.mjs')
+const { desktop, ROWS } = await imp('desktop.mjs')
+const { whoOf } = await imp('nav.mjs')
+
+/** A substitution that throws when the pattern is absent, so a foundation change cannot silently skip it. */
+/** Cut one balanced `<div>` block, starting at `marker`, out of a foundation render; throws when absent. */
+export function cutBlock(html, marker) {
+  const start = html.indexOf(marker)
+  if (start < 0) throw new Error(`cutBlock: not found: ${marker.slice(0, 60)}`)
+  let depth = 0
+  for (const m of html.slice(start).matchAll(/<div\b|<\/div>/g)) {
+    depth += m[0] === '</div>' ? -1 : 1
+    if (depth === 0) return html.slice(start, start + m.index + 6)
+  }
+  throw new Error('cutBlock: unbalanced')
+}
+export const r3 = await imp('prims-r3.mjs')
+/** Foundation D-1 restore note (`form-restored-375`), lifted so its words stay the foundation's. */
+export const restoreNote = () =>
+  cutBlock(
+    r3.formRestored(375, 812),
+    '<div role="status" style="padding:12px 14px;border-radius:14px;background:var(--surface)',
+  )
+export const must = (html, a, b) => {
+  if (!html.includes(a)) throw new Error(`must: not found: ${a.slice(0, 80)}`)
+  return html.split(a).join(b)
+}
+
+const SR =
+  'position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap'
+const chev = `<span class="muted">${icon('chevron-down', { size: 18 })}</span>`
+const sk = (wd = 120, h = 14) =>
+  `<span aria-hidden="true" style="display:inline-block;width:${wd}px;height:${h}px;border-radius:6px;background:oklch(0.3 0.004 85)"></span>`
+const kbd = (k, onPrimary = false) =>
+  `<span class="kbdkey"${onPrimary ? ' style="background:oklch(0 0 0 / 0.12);border-color:oklch(0 0 0 / 0.2);color:var(--primary-fg)"' : ''}>${k}</span>`
+
+export const KIND = {
+  EXPENSE: 'Витрата',
+  ADMIN_INCOME: 'Дохід',
+  SALARY: 'Зарплата',
+  ADMIN_TRANSFER: 'Переказ',
+  DIVIDEND: 'Дивіденди',
+  SENIOR_INCOME: 'Дохід',
+  DROP_INCOME: 'Дохід',
+}
+/** Kinds per role — unchanged from today's `availableTypes`. */
+export const KINDS = {
+  ADMIN: ['EXPENSE', 'ADMIN_INCOME', 'SALARY', 'ADMIN_TRANSFER', 'DIVIDEND'],
+  SENIOR: ['SENIOR_INCOME'],
+  DROP: ['DROP_INCOME'],
+}
+
+// ---------------------------------------------------------------- form blocks
+/** A picker field (opens a PickerSheet on touch, a listbox popover on a fine pointer). */
+const pick = (id, label, value, { err = '', hint = '', loading = false, lead = '' } = {}) =>
+  field({
+    id,
+    label,
+    value: loading ? sk(140) : value,
+    ph: 'Оберіть',
+    tag: 'button',
+    state: err ? 'error' : '',
+    err,
+    hint,
+    lead,
+    suffix: loading ? '' : chev,
+    attrs: `aria-haspopup="listbox"${loading ? ' aria-busy="true"' : ''}`,
+  })
+
+/** The kind control: one pill, prefilled with the last kind used on this device. Single-kind roles get none. */
+const kindPill = (kind, { locked = false } = {}) =>
+  `<button type="button" id="tx-kind" class="pill" aria-haspopup="listbox" aria-label="Тип: ${KIND[kind]}"${locked ? ' aria-disabled="true"' : ''} style="height:44px;padding:0 14px;align-self:flex-start;color:var(--fg);border-radius:12px;font-size:15px;font-weight:600;gap:6px">${KIND[kind]} ${icon('chevron-down', { size: 15 })}</button>`
+
+function amountSection(c) {
+  const error = c.amountErr
+    ? `<div class="hint err" id="amt-e">${icon('circle-alert', { size: 15 })}<span>${c.amountErr}</span></div>`
+    : ''
+  const fx = ['UAH', 'EUR'].includes(c.cur)
+    ? `<div class="t-foot muted num">${c.fxLoading ? `Курс НБУ ${sk(110, 12)}` : `Курс НБУ на 11.11: <span style="white-space:nowrap">1 USD = 41,20 UAH</span> · <span style="white-space:nowrap">≈ ${c.usdEq ?? '30,35'} USD</span>`}</div>`
+    : ''
+  const note = c.amountNote
+    ? `<div class="t-foot muted">${icon('lock', { size: 13 })} ${c.amountNote}</div>`
+    : ''
+  const amount = c.amount || '0,00'
+  return MF.amountBlock({ amount, cur: c.cur, align: c.panel ? 'start' : 'center' })
+    .replace(
+      'id="amt" class="num"',
+      `id="amt" role="textbox" inputmode="decimal" aria-label="Сума"${error ? ' aria-invalid="true" aria-describedby="amt-e"' : ''} class="num"`,
+    )
+    .replace(
+      `>${amount}</div>`,
+      `>${c.amount ? amount : '<span class="ph">0,00</span>'}${c.focusAmount ? '<span class="caret" style="height:40px"></span>' : ''}</div>`,
+    )
+    .replace(
+      'aria-haspopup="dialog"',
+      c.curLocked
+        ? 'aria-disabled="true"'
+        : c.panel
+          ? 'aria-haspopup="listbox"'
+          : 'aria-haspopup="dialog"',
+    )
+    .replace('</section>', `${error}${fx}${note}</section>`)
+}
+
+const infoCard = (ic, html, tone = 'var(--muted-fg)') =>
+  `<div class="row" style="gap:10px;align-items:flex-start;padding:12px 14px;border-radius:14px;background:var(--card);border:1px solid var(--border)"><span style="color:${tone};margin-top:1px">${icon(ic, { size: 18 })}</span><div class="grow t-foot" style="color:oklch(0.86 0 0)">${html}</div></div>`
+
+/** EXPENSE category: free text (today's `ExpenseCategoryField`); the chips only fill the field. */
+export const CATEGORY_HINTS = ['Оплата послуги', 'Банківський збір', 'Інше']
+function categoryField(c) {
+  const on = c.category ?? -1
+  const input = field({
+    id: 'ct',
+    label: 'Категорія',
+    value: on >= 0 ? CATEGORY_HINTS[on] : '',
+    ph: 'Категорія витрати',
+    attrs: 'role="textbox" aria-describedby="ct-s"',
+  })
+  const chips = CATEGORY_HINTS.map(
+    (x, i) =>
+      `<button type="button" class="pill" style="height:44px;padding:0 14px;align-self:flex-start;color:var(--fg);border-radius:12px;font-size:15px;font:inherit;color:inherit;${i === on ? 'background:var(--raised);border-color:var(--fg)' : ''}">${x}</button>`,
+  ).join('')
+  return `<div class="col" style="gap:8px">${input}<div id="ct-s" class="row" role="group" aria-label="Підказки категорії" style="gap:8px;flex-wrap:wrap">${chips}</div></div>`
+}
+
+/** Read-only label + value list (permission-limited): no inputs, no chevrons, values at --fg. */
+export function readOnlyList(rows) {
+  return `<dl class="group" style="margin:0">${rows
+    .map(
+      ([k, v], i) =>
+        `<div class="row" style="gap:12px;min-height:48px;padding:6px 14px;align-items:flex-start;${i ? 'border-top:1px solid var(--separator)' : ''}"><dt class="t-foot muted" style="flex:none;width:96px;padding-top:7px">${k}</dt><dd class="grow num" style="margin:0;padding-top:5px;color:var(--fg);font-size:15px;overflow-wrap:anywhere">${v}</dd></div>`,
+    )
+    .join('')}</dl>`
+}
+
+/** A text field that grows with its content: a textbox with aria-multiline, capped at 6 lines (then it scrolls). */
+export const multiline = (html, id) =>
+  must(
+    must(
+      html,
+      `class="input " id="${id}"`,
+      `class="input" id="${id}" role="textbox" aria-multiline="true" style="height:auto;min-height:48px;padding-top:12px;padding-bottom:12px;align-items:flex-start"`,
+    ),
+    '<span class="grow trunc ',
+    '<span style="white-space:normal;overflow-wrap:anywhere;line-height:22px;display:-webkit-box;-webkit-line-clamp:6;-webkit-box-orient:vertical;overflow:hidden" class="grow ',
+  )
+/** Short labels keep the two funding options single-line at 320 px. */
+const fundingLabels = ['Власні кошти', 'Рахунок компанії']
+
+/** Required fields that belong to the kind; they sit right under the amount. */
+function kindBlock(c) {
+  const L = c.loading
+  switch (c.kind) {
+    case 'ADMIN_INCOME': {
+      const recv = pick('rv', 'Рахунок отримувача', c.receiver ?? 'Адміністратор 1', {
+        loading: L,
+        hint: c.receiver === 'Рахунок компанії' ? 'Баланс рахунку компанії: 18 420,00 USDT' : '',
+      })
+      const obligation =
+        c.cur === 'USDT' && !L
+          ? infoCard(
+              'scale',
+              `<b style="font-weight:600">Після збереження</b><br>Адміністратор 1: буде створено частку <b class="num">125,05 USDT</b> (10%, джерело: проєкт)<br>Адміністратор 2: буде створено частку <b class="num">62,53 USDT</b> (5%, джерело: проєкт)`,
+            )
+          : ''
+      return recv + obligation
+    }
+    case 'SENIOR_INCOME':
+    case 'DROP_INCOME':
+      return c.kind === 'DROP_INCOME' ? infoCard('info', 'Дохід очікуватиме валідації') : ''
+    case 'EXPENSE':
+      return categoryField(c)
+    case 'ADMIN_TRANSFER': {
+      // A card is a picker trigger (chevron) unless it is fixed: an ADMIN always sends from their own account.
+      const card = (who, verb, fixed = false) =>
+        `<${fixed ? 'div' : 'button type="button" aria-haspopup="listbox"'} aria-label="${verb}: ${who}" class="grow row" style="gap:6px;min-height:64px;padding:10px 10px 10px 12px;border-radius:14px;background:var(--card);border:1px solid var(--border);min-width:0;text-align:left;font:inherit;color:inherit"><span class="grow col" style="gap:2px;min-width:0"><span class="t-foot muted">${verb}</span><span class="t-sub" style="font-weight:600">${who}</span></span>${fixed ? '' : chev}</${fixed ? 'div' : 'button'}>`
+      // Stacked at every width (names never truncate); the → is static, it does not swap.
+      const arrow = `<span aria-hidden="true" class="muted" style="flex:none;height:20px;display:grid;place-items:center">${icon('arrow-down', { size: 18 })}</span>`
+      // ACCOUNTANT is retired (#1519): only an ADMIN transfers, always from their own account.
+      const from = card('Ви · Адміністратор 1', 'надсилає', true)
+      return `<div class="field"><label>Напрямок переказу</label><div class="col" style="gap:4px;align-items:stretch">${from}${arrow}${card('Адміністратор 2', 'отримує')}</div></div>`
+    }
+    case 'DIVIDEND':
+      return (
+        pick('pt', 'Отримувач (партнер)', c.partner ?? 'Адміністратор 2', { loading: L }) +
+        infoCard(
+          'landmark',
+          `Баланс рахунку компанії: <b class="num">18 420,00 USDT</b>. Сума не може його перевищувати.`,
+        )
+      )
+    case 'SALARY': {
+      const part = (m, a, how) =>
+        `<div class="row" style="justify-content:space-between;gap:12px;min-height:44px;padding:0 14px;border-top:1px solid var(--separator)"><span class="t-foot">${m} · <span class="muted">${how}</span></span><span class="num t-foot" style="font-weight:600">${a}</span></div>`
+      return `${pick('em', 'Співробітник', c.employee ?? 'Розробник 4', { loading: L })}${pick('mo', 'Місяць', 'Листопад 2026', { lead: `<span class="muted">${icon('calendar', { size: 18 })}</span>` })}
+      <div class="group" style="margin:0"><div class="row" style="min-height:40px;padding:0 14px"><span class="t-over">Уже внесено за листопад</span></div>${part('05.11', '1 000,00 USD', 'Внесено вручну')}${part('10.11', '650,00 USD', 'Внесено автоматично')}</div>
+      ${infoCard('info', 'Чек для зарплати додається під час виплати.')}`
+    }
+    default:
+      return ''
+  }
+}
+
+/** Adopt the foundation's single 60 px receipt slot, including the two file-conflict actions. */
+function receiptSection(c) {
+  if (c.receiptHtml) return c.receiptHtml(c.w)
+  if (c.kind === 'SALARY') return ''
+  const state = c.receipt ?? 'empty'
+  const card = MF.receiptCard(state === 'usdt-link' ? 'empty' : state, {
+    narrow: c.w < 360,
+    cur: c.cur,
+  })
+  return state === 'usdt-link'
+    ? card.replace(
+        /<span class="t-sub ph"[^>]*>[^<]*<\/span>/,
+        '<input type="url" inputmode="url" autocapitalize="none" autocorrect="off" spellcheck="false" enterkeyhint="done" value="https://tronscan.org/#/transaction/7f3ac21e8d4b6a02913c448a0ecc27fb542422160487c633953873dba27eb62f" class="t-sub" style="border:0;background:none;color:var(--fg);width:100%;height:44px;margin:-11px 0 -12px;font:inherit;font-size:16px">',
+      )
+    : c.cur === 'USDT' && state === 'empty'
+      ? card.replace(
+          /<span class="t-sub ph"[^>]*>[^<]*<\/span>/,
+          '<input type="url" inputmode="url" autocapitalize="none" autocorrect="off" spellcheck="false" enterkeyhint="done" placeholder="Вставте посилання з tronscan.org" class="t-sub" style="border:0;background:none;color:var(--fg);width:100%;height:44px;margin:-11px 0 -12px;font:inherit;font-size:16px">',
+        )
+      : card.replace(
+          ' aria-describedby="rf-e"',
+          state === 'usdt-error' || c.cur === 'USDT' ? ' aria-describedby="rf-e"' : '',
+        )
+}
+
+const group = (label, html) =>
+  html
+    ? `<section data-fgroup aria-label="${label}" class="col" style="gap:8px">${html}</section>`
+    : ''
+
+function defaults(c) {
+  const date = c.dateError ? '14 листопада 2026' : (c.date ?? 'Сьогодні, 11.11.2026')
+  const rows = MF.detailsRows({
+    project: c.project ?? (c.kind.endsWith('INCOME') ? 'Проєкт «Альфа»' : ''),
+    note: c.note,
+    edit: c.focusNote,
+    narrow: c.w < 360 && !c.date && !c.dateError,
+  })
+    .replace(
+      '<div role="button"',
+      `<div id="tx-date" role="button" aria-haspopup="dialog"${c.dateError ? ' aria-invalid="true" aria-describedby="date-error"' : ''}`,
+    )
+    .replace('>Сьогодні, 11.11.2026</dd>', `>${date}</dd>`)
+    .replace(
+      /<div role="button" data-row([^>]*><dt[^>]*>Проєкт)/,
+      `<div role="button" aria-haspopup="${c.panel ? 'listbox' : 'dialog'}" data-row$1`,
+    )
+  const error = c.dateError
+    ? '<div class="hint err" id="date-error">Для виконаної операції дата не може бути в майбутньому</div>'
+    : ''
+  const projectError = c.projectErr ? `<div class="hint err">${c.projectErr}</div>` : ''
+  const funding =
+    c.kind === 'EXPENSE'
+      ? `<div class="field"><label>Джерело коштів</label>${segmented(fundingLabels, c.companyFunded ? 1 : 0)}${c.companyFunded ? '<div class="hint">Списується з рахунку компанії (USDT). Баланс 18 420,00 USDT</div>' : ''}</div>`
+      : ''
+  const applicable = c.kind.endsWith('INCOME')
+    ? rows
+    : rows.replace(
+        /<div role="button" aria-haspopup="(?:listbox|dialog)" data-row[^>]*><dt[^>]*>Проєкт<\/dt>[\s\S]*?<\/div>/,
+        '',
+      )
+  return applicable + error + projectError + funding
+}
+
+/**
+ * Admin edit's own fields after «Що зміниться»: today's TxDateField (+ «Причина зміни дати» once the
+ * day changes) and Примітки. c.dateMove: 'near' (7 Nov, reason optional) | 'far' (2 Oct, past the
+ * 31-day window) | 'far-error' (the server's FINANCE_TX_DATE_EDIT_REASON_REQUIRED, field focused).
+ */
+function adminEditFields(c) {
+  const moved = c.dateMove ?? ''
+  const date = field({
+    id: 'ed',
+    label: 'Дата',
+    tag: 'button',
+    attrs: 'aria-haspopup="dialog"',
+    value: moved === 'near' ? '7 листопада 2026' : moved ? '2 жовтня 2026' : '11 листопада 2026',
+    lead: `<span class="muted">${icon('calendar', { size: 18 })}</span>`,
+  })
+  // R4-12: past the 31-day window the reason is required (label, `aria-required`, hint) and validated on
+  // blur and on submit, client-side; nearer moves keep it optional. The server code stays the backstop.
+  const far = moved === 'far' || moved === 'far-error'
+  const reason = moved
+    ? field({
+        id: 'er',
+        label: far ? 'Причина зміни дати (обов’язково)' : 'Причина зміни дати (необов’язково)',
+        value: '',
+        hint:
+          far && moved !== 'far-error' ? 'Дату змінено більш ніж на 31 день. Вкажіть причину.' : '',
+        state: moved === 'far-error' ? 'error focus' : moved === 'far' ? 'focus' : '',
+        err: moved === 'far-error' ? 'Вкажіть причину зміни дати' : '',
+        attrs: far ? 'aria-required="true"' : '',
+      })
+    : ''
+  const notes = multiline(
+    field({
+      id: 'en',
+      label: 'Опис',
+      value: c.note ?? '',
+      ph: 'Додаткова інформація…',
+    }),
+    'en',
+  )
+  return `<div class="col" style="gap:8px">${date}${reason}${notes}</div>`
+}
+
+const lockedNote = (t = 'Надіслано 11 листопада о 14:32 · змінити не можна') =>
+  `<div class="t-foot row num" style="gap:6px;justify-content:center;color:var(--fg)">${icon('lock', { size: 14 })}<span style="text-align:center">${t
+    .split(' · ')
+    .map((p) => `<span style="white-space:nowrap">${p}</span>`)
+    .join(' · ')}</span></div>`
+
+/** The sign the list row uses: − for money out, + for incomes, none for a transfer between admins. */
+export const signOf = (kind) =>
+  kind.endsWith('INCOME') ? '+' : kind === 'ADMIN_TRANSFER' ? '' : '−'
+
+/**
+ * A sent (locked) draft is a record, not a disabled form (M12): the values exactly as sent, at full
+ * contrast, with an absolute date; no inputs, no chevrons, no «змінити».
+ */
+function record(c) {
+  const file = `<span class="row" style="gap:8px">${thumb(28)}<span style="overflow-wrap:anywhere">receipt-office-nov.jpg</span></span>`
+  const rows =
+    c.recordRows ??
+    (c.adminEdit
+      ? [
+          ['Дата', '11 листопада 2026'],
+          ['Примітки', 'Без приміток'],
+          ['Чек', file],
+        ]
+      : [
+          ['Категорія', 'Оплата послуги'],
+          ['Дата', '11 листопада 2026'],
+          ['Опис', 'Без опису'],
+          ['Чек', file],
+        ])
+  const sub = c.subtitle ?? KIND[c.kind]
+  const head = `<div style="padding:6px 0 0;text-align:left"><div class="num" style="font-size:40px;line-height:48px;font-weight:700;letter-spacing:-0.03em;color:var(--fg);white-space:nowrap">${signOf(c.kind)}${c.amount} ${c.cur}</div><div class="t-foot num" style="margin-top:4px;color:var(--fg)">${sub}</div></div>`
+  return `${head}${readOnlyList(rows)}`
+}
+
+/** The form body: alert, receipt, amount (+ currency + kind), kind fields, optional fields. */
+export function formBody(c) {
+  if (c.readOnly) {
+    // permission-limited: nothing is editable, so nothing looks like a control.
+    const head = `<div style="padding:10px 0 4px;text-align:left"><div class="num" style="font-size:40px;line-height:48px;font-weight:700;letter-spacing:-0.03em;color:var(--fg)">${c.amount} ${c.cur}</div><div class="t-foot" style="margin-top:4px;color:var(--fg)">${c.readOnly.sub}</div></div>`
+    return `<div class="col" style="gap:14px;padding:${c.pad}">${c.banner ?? ''}${head}${readOnlyList(c.readOnly.rows)}</div>`
+  }
+  if (c.locked)
+    return `<div ${c.scroll ? 'data-scrolled ' : ''}class="col" style="gap:14px;padding:${c.pad};transform:translateY(-${c.scroll ?? 0}px)">${c.banner ?? ''}${c.alert ?? ''}${lockedNote(c.lockedText)}${record(c)}${c.extra ?? ''}</div>`
+  const sub = c.subtitle
+    ? `<div class="t-foot muted num" style="text-align:left">${c.subtitle}</div>`
+    : ''
+  // Admin edit = today's AdminEditTransactionDialog field set: no project, no receiver, no kind.
+  const kindFields = c.adminEdit ? (c.kind === 'EXPENSE' ? categoryField(c) : '') : kindBlock(c)
+  // Admin edit keeps today's receipt field only for ADMIN_INCOME, SENIOR_INCOME and EXPENSE.
+  const receipt =
+    c.adminEdit && !['ADMIN_INCOME', 'SENIOR_INCOME', 'EXPENSE'].includes(c.kind)
+      ? ''
+      : receiptSection(c)
+  const kind =
+    (KINDS[c.role] ?? []).length > 1 && !c.edit && !c.hideAmount
+      ? group('Вид', kindPill(c.kind))
+      : ''
+  const parts = [
+    sub,
+    c.banner ?? '',
+    c.alert ?? '',
+    kind,
+    c.hideAmount ? '' : amountSection(c),
+    c.hideReceipt ? '' : group('Чек', receipt),
+    group(
+      'Деталі',
+      [
+        c.adminEdit ? '<div class="t-over">Деталі</div>' : '',
+        c.adminEdit ? adminEditFields(c) : c.hideDefaults ? '' : defaults(c),
+        c.kindFields ?? kindFields,
+        c.extra ?? '',
+        c.after ?? '',
+      ].join(''),
+    ),
+  ].join('')
+  return `<div data-form ${c.scroll ? 'data-scrolled ' : ''}class="col" style="gap:24px;padding:${c.pad};transform:translateY(-${c.scroll ?? 0}px)">${parts}</div>`
+}
+
+// ---------------------------------------------------------------- footers
+const spinner = `<span style="display:grid;animation:none">${icon('loader-circle', { size: 16 })}</span>`
+export const FOOT = {
+  save: (fine, label = 'Зберегти') =>
+    `<span class="btn primary" role="button" style="width:100%">${label}${fine ? kbd('⌘↵', true) : ''}</span>`,
+  inflight: (label = 'Зберігаємо…') =>
+    `<span class="btn primary" role="button" aria-disabled="true" aria-describedby="if-st" style="width:100%">${spinner}${label}</span><span id="if-st" role="status" style="${SR}">Зберігаємо</span>`,
+  // R4-01: the foundation signs the amount (8.2); the screen passes nothing, so it is signed once.
+  armed: () => armedBtn({ cur: 'USD' }),
+  retry: () => primaryBtn('Повторити збереження', 'rotate-cw') + discardBtn,
+  resubmit: () => primaryBtn('Надіслати ще раз', 'send') + discardBtn,
+  plain: (label) => primaryBtn(label),
+}
+
+// ---------------------------------------------------------------- containers
+const panelWidth = (w) => (w >= 1440 ? 480 : w >= 1024 ? 420 : 400)
+
+/** Phone: ResponsiveSheet at full height over the role's Фінанси tab. */
+export function phoneSheet(c) {
+  const { w, h } = c
+  const kbdH = c.keyboard ? DECIMAL_H : 0
+  // Foundation v2 keeps the text lead at every width (change request 8.1 not adopted). r8 follow-up: the title
+  // never truncates; it wraps to two lines at most (`.sheethead` grows), see `narrow` below.
+  const lead = `<span style="font-size:17px">${c.lead ?? 'Скасувати'}</span>`
+  // R5-08: below 640 every picker trigger opens the foundation picker SHEET (a dialog), so it announces
+  // `dialog`; from 640 the same triggers open a listbox popover and keep `listbox`.
+  const body = formBody({ ...c, pad: c.pad ?? '4px 16px 160px' }).replaceAll(
+    'aria-haspopup="listbox"',
+    'aria-haspopup="dialog"',
+  )
+  const bar = c.footer ? submitBar({ w, kbdH, inner: c.footer }) : ''
+  const reserve = bar
+    ? `<script>const submit = document.querySelector('[data-submitbar]'); const scroller = document.querySelector('[data-form-body]'); new ResizeObserver(() => { scroller.style.marginBottom = (submit.offsetHeight + ${kbdH}) + 'px' }).observe(submit)</script>`
+    : ''
+  const narrow = `<style>.sheethead{--side:${w < 360 ? 96 : 104}px;height:auto;min-height:52px;padding-block:4px}.sheethead .t{white-space:normal;overflow-wrap:break-word;line-height:22px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;text-overflow:clip}</style>`
+  const overlay = `${narrow}${sheet({ w, h, top: safeTop(w) + 10, title: c.title, lead, trail: c.trail ?? '', body, footer: bar, scroll: 'data-form-body' })}${reserve}${c.keyboard ? decimalPad() : ''}${c.over ?? ''}`
+  return tabScreen({
+    w,
+    h,
+    role: c.role,
+    active: '/finance',
+    title: 'Фінанси',
+    body: editedRow(c, c.listBody ?? financeBody(c.role)),
+    overlay,
+    showFab: false,
+  })
+}
+
+/** Tablet / desktop: the same body in a right side panel. Modal below 1440, non-modal at ≥ 1440. */
+export function widePanel(c) {
+  const { w, h } = c
+  const pw = panelWidth(w)
+  const fine = w >= 1024
+  const modal = w < 1440
+  // ≥ 1440 is non-modal: no scrim, and the list reflows beside the panel instead of sitting under it.
+  // ≥ 1440 is non-modal: no scrim; the panel sits in the shell's flex row (foundation `panel` / `panelW`), so
+  // the foundation table reflows itself («Проєкт» rides in «Опис» as muted text below 1032 px of main).
+  const scrim = modal
+    ? '<div style="position:absolute;inset:0;background:var(--scrim);z-index:60"></div>'
+    : ''
+  const place = modal
+    ? 'position:absolute;top:0;right:0;bottom:0;z-index:70;box-shadow:-24px 0 60px oklch(0 0 0 / 0.5);'
+    : 'position:relative;flex:none;'
+  const aside = `${scrim}<aside role="dialog" ${modal ? 'aria-modal="true" ' : ''}aria-labelledby="tp-t" style="${place}width:${pw}px;background:var(--popover);border-left:1px solid oklch(0.28 0.006 85);display:flex;flex-direction:column">
+  <div class="row" style="height:60px;flex:none;padding:0 8px;border-bottom:1px solid var(--border)"><button type="button" class="btn ghost" style="height:44px;font-size:16px;font-weight:400;padding:0 12px">${c.lead ?? 'Скасувати'}${fine ? ` ${kbd('Esc')}` : ''}</button><div id="tp-t" class="grow t-head" style="padding:0 12px;overflow-wrap:anywhere">${c.title}</div></div>
+  <div class="grow" style="min-height:0;overflow:auto;scrollbar-gutter:stable">${formBody({ ...c, w: pw, panel: true, pad: '12px 24px 24px' }).replace('Камера, фото або файл', fine ? 'Перетягніть файл сюди або оберіть' : 'Камера, фото або файл')}</div>
+  ${c.footer ? `<div style="padding:12px 24px 20px;border-top:1px solid var(--border)">${typeof c.footer === 'function' ? c.footer(fine) : c.footer}</div>` : ''}</aside>`
+  const html =
+    w >= 1024
+      ? desktop({
+          w,
+          h,
+          role: c.role,
+          rows: deskRows(c),
+          ...(wideRole(c.role) ? { count: txCount(deskRows(c).length) } : {}),
+          content: c.content ?? '',
+          ...(modal
+            ? { overlay: aside + (c.over ?? '') }
+            : { panel: aside, panelW: pw, overlay: c.over ?? '' }),
+        })
+      : tablet({
+          w,
+          h,
+          role: c.role,
+          overlay: aside + (c.over ?? ''),
+          list: c.list ?? roleList(c.role),
+        })
+  const inertBackground = modal
+    ? `<script>const panel = document.querySelector('aside[aria-labelledby="tp-t"]'); let previous = panel.previousElementSibling; while (previous) { previous.inert = true; previous = previous.previousElementSibling }</script>`
+    : ''
+  return shellFixtures(c, html.replace(/(<\/div>\s*)$/, inertBackground + '$1'))
+}
+
+/**
+ * Fixture pass over the foundation shells: no personal name (the profile card becomes a role label) and a
+ * no-break space between a number and its unit in the background panes too (R3-04).
+ */
+export const anon = (html) =>
+  html
+    .replaceAll('Віктор Кравець', 'Адміністратор 1')
+    .replace(/>ВК</g, '>А1<')
+    .replace(/(\d) ([МК]Б)/g, '$1\u00a0$2')
+
+const wideRole = (role) => role !== 'ADMIN'
+/** Tablet list for a role that sees only its own rows (the foundation tablet list is the ADMIN one). */
+const roleList = (role) =>
+  wideRole(role)
+    ? `<section aria-label="Транзакції" class="col" style="width:360px;flex:none;border-right:1px solid var(--border)"><div class="row" style="height:56px;padding:0 8px 0 16px"><div class="grow t-title">Фінанси</div></div><div style="flex:1;min-height:0;overflow:hidden">${financeBody(role)}</div></section>`
+    : ''
+/**
+ * M13 fixtures on the foundation shells: the profile card names the viewer's role; SENIOR and DROP see
+ * only income rows; behind an edit the highlighted row is the edited income, behind a create none is.
+ */
+// M30: on the phone and tablet list the edited income is the 11:05 row, as in the closed-edit frames.
+const editedRow = (c, html) => {
+  if (!c.edit || wideRole(c.role)) return html
+  const x = {
+    ...TXNS[1],
+    s: 'Дохід · Проєкт «Альфа»',
+    a: c.rowAmount ?? '+1 200,00 USD',
+    att: true,
+  }
+  return html
+    .replace(txnRow(TXNS[1]), txnRow(x))
+    .replace(txnRow(TXNS[1], { menu: true }), txnRow(x, { menu: true }))
+}
+/**
+ * Desktop table rows (foundation `rows`; the first row is the selected one): SENIOR and DROP see income rows
+ * only; behind an edit the edited income leads and is selected; behind a create no row is selected.
+ */
+function deskRows(c) {
+  const base = wideRole(c.role) ? ROWS.filter((r) => r[2] === 'Дохід') : ROWS
+  if (!c.edit) return base
+  const edited = [
+    '11.11',
+    'Оплата від клієнта',
+    'Дохід',
+    'Альфа',
+    true,
+    c.rowAmount ?? '+1 200,00 USD',
+    true,
+  ]
+  return [edited, ...base.filter((r) => r !== ROWS[1])]
+}
+/** uk plural of «транзакція» (foundation `plural-transactions.1`: one / few / many). */
+const txCount = (n) => {
+  const t =
+    n % 10 === 1 && n % 100 !== 11
+      ? 'транзакція'
+      : [2, 3, 4].includes(n % 10) && ![12, 13, 14].includes(n % 100)
+        ? 'транзакції'
+        : 'транзакцій'
+  return `${n} ${t}`
+}
+/**
+ * R4-07: the foundation `whoOf` has no SENIOR / DROP identity and falls back to the ADMIN user, and its role
+ * labels for them are English. Screen-level fixture: the signed-in identity is the viewer's own role.
+ */
+const WHO = { SENIOR: ['Сеньйор 1', 'С1', 'Сеньйор'], DROP: ['Дроп 1', 'Д1', 'Дроп'] }
+const identity = (role, html) => {
+  const who = WHO[role]
+  if (!who) return html
+  const [name, ini, label] = who
+  const fixture = whoOf(role)
+  return html
+    .replaceAll(fixture.name, name)
+    .replaceAll(`>${fixture.ini}<`, `>${ini}<`)
+    .replace(role === 'SENIOR' ? /\bSenior\b/g : /\bDrop\b/g, label)
+}
+function shellFixtures(c, html) {
+  const out = editedRow(c, identity(c.role, html))
+  if (c.edit || c.w < 1024) return out
+  return must(
+    out,
+    '<tr data-row aria-selected="true" style="background:var(--raised)">',
+    '<tr data-row>',
+  )
+}
+
+/** One state, drawn for any width: phone sheet below 640, side panel above. */
+export function txSheet(c) {
+  const footer =
+    typeof c.footer === 'function' ? c.footer(c.w >= 1024) : (c.footer ?? FOOT.save(c.w >= 1024))
+  return c.w < 640 ? phoneSheet({ ...c, footer }) : widePanel({ ...c, footer })
+}
+
+export { page, icon, field, segmented, sheet, closeBtn, safeTop, safeBottom, tabScreen }
+export {
+  financeBody,
+  txnRow,
+  TXNS,
+  searchField,
+  chips,
+  txnList,
+  desktop,
+  tablet,
+  ROWS,
+  txnPane,
+  txnGroups,
+}
+export { moneyPill, pinnedRows, DRAFT, errAlert, discardBtn, primaryBtn, thumb, ring, kbd, sk, SR }
+export { infoCard, pick, chev, MF, checkDialog, checkDialogTablet }
