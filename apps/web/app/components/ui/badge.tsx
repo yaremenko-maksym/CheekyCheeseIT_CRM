@@ -3,7 +3,7 @@ import { cva, type VariantProps } from 'class-variance-authority'
 import { cn } from '@/lib/utils'
 
 const badgeVariants = cva(
-  'inline-flex items-center rounded-md border px-2.5 py-0.5 text-xs font-semibold transition-colors focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2',
+  'inline-flex items-center rounded-md border text-xs font-semibold transition-colors focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2',
   {
     variants: {
       variant: {
@@ -27,8 +27,13 @@ const badgeVariants = cva(
         paid: 'border-green-500/30 bg-green-500/10 text-green-400',
         pending: 'border-transparent bg-secondary text-secondary-foreground',
       },
+      size: {
+        default: 'px-2.5 py-0.5',
+        // The list-row status chip (foundation 11.2): 18 px, the meta line's height.
+        compact: 'h-[18px] px-1.5 py-0 leading-4',
+      },
     },
-    defaultVariants: { variant: 'default' },
+    defaultVariants: { variant: 'default', size: 'default' },
   },
 )
 
@@ -41,10 +46,10 @@ interface BadgeProps
 // whenever a Badge is used as a Tooltip/Popover trigger (see
 // ProjectDropShareInfo / ProjectSeniorShareInfo "Override" badges).
 const Badge = React.forwardRef<HTMLDivElement, BadgeProps>(function Badge(
-  { className, variant, ...props },
+  { className, variant, size, ...props },
   ref,
 ) {
-  return <div ref={ref} className={cn(badgeVariants({ variant }), className)} {...props} />
+  return <div ref={ref} className={cn(badgeVariants({ variant, size }), className)} {...props} />
 })
 
 export { Badge, badgeVariants }

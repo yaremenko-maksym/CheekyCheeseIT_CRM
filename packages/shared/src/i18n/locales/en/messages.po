@@ -6730,6 +6730,9 @@ msgstr "<0>{0}</0>: access to the project will be revoked. Project money will no
 #: apps/web/app/components/shell/CommandPalette.tsx
 msgid "виконати"
 msgstr "run"
+#: apps/web/app/components/ui/pull-to-refresh.tsx
+msgid "Відпустіть, щоб оновити"
+msgstr "Release to refresh"
 
 #: apps/web/app/routes/_authenticated/projects/ProjectTeamCards.tsx
 msgid "Сеньйор не призначений"
@@ -10419,6 +10422,10 @@ msgstr "New vacancy application"
 msgid "Падіння обсягу"
 msgstr "Volume drop"
 
+#: apps/web/app/components/ui/pull-to-refresh.tsx
+msgid "Оновлено щойно"
+msgstr "Updated just now"
+
 #: apps/web/app/components/users/user-dialog/useUserDialogMutations.ts
 msgid "Користувача створено, контракт готовий до підписання"
 msgstr "User created, the contract is ready to sign"
@@ -12254,6 +12261,10 @@ msgstr "Cannot save — the amount on the marked rows cannot be recalculated, a 
 msgid "Опубліковано {0}"
 msgstr "Published {0}"
 
+#: apps/web/app/components/ui/pull-to-refresh.tsx
+msgid "Оновлення…"
+msgstr "Refreshing…"
+
 #. placeholder {0}: fmtAmount(tx.originalAmount, tx.originalCurrency ?? tx.currency)
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/TransactionDetailDialog.tsx
 msgid "Нараховано: {0}"
@@ -12646,6 +12657,10 @@ msgstr "Drafts ({0})"
 #: apps/web/app/routes/_authenticated/stats/components/IncomeComplianceSection.tsx
 msgid "Нараховано · очікує розрахунку"
 msgstr "Accrued · awaiting settlement"
+
+#: apps/web/app/components/ui/pull-to-refresh.tsx
+msgid "Потягніть, щоб оновити"
+msgstr "Pull to refresh"
 
 #: apps/web/app/components/invoices/invoice-detail-dialog.tsx
 msgid "Це посилання відкривається без авторизації — використовується для перевірки PDF сторонніми особами за QR-кодом на роздруківці."
