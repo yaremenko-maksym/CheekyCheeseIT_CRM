@@ -1,0 +1,271 @@
+import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { hasDatabaseUrl } from '../test/require-real-db'
+import { SENIOR_TECHNICAL_ROLES } from '../test/senior-technical-roles'
+import {
+  bootManagerDenyApp,
+  deniedReason,
+  nsId,
+  type ManagerDenyApp,
+} from '../test/__test-helpers__/manager-deny-app'
+
+/**
+ * Users: the MANAGER create grant of manager-role plan PR 3 (design §5 "Create users") over the
+ * real app. Manager A manages team A (senior A, HR A) and project A; manager B manages team B
+ * (senior B, HR B), drop team B and project B. Every refusal leaves no user behind.
+ */
+
+const NS = 'b2a10007-0007'
+const SENIOR_A = nsId(NS, 10)
+const HR_A = nsId(NS, 11)
+const SENIOR_B = nsId(NS, 12)
+const HR_B = nsId(NS, 13)
+const TEAM_A = nsId(NS, 20)
+const TEAM_B = nsId(NS, 21)
+const TEAM_DROP_B = nsId(NS, 22)
+const PROJ_A = nsId(NS, 30)
+const PROJ_B = nsId(NS, 31)
+const USERS = [SENIOR_A, HR_A, SENIOR_B, HR_B]
+const TEAMS = [TEAM_A, TEAM_B, TEAM_DROP_B]
+const PROJECTS = [PROJ_A, PROJ_B]
+const DOMAIN = '@mgr-create.spec'
+const CREATED_PROJECT = 'Manager create spec project'
+
+const body = (local: string, over: Record<string, unknown> = {}) => ({
+  email: `${local}${DOMAIN}`,
+  displayName: `Created ${local}`,
+  role: 'JUNIOR',
+  ...over,
+})
+const seniorBody = (local: string, over: Record<string, unknown> = {}) =>
+  body(local, { role: 'SENIOR', technicalRoles: SENIOR_TECHNICAL_ROLES, ...over })
+
+describe.skipIf(!hasDatabaseUrl())('users — MANAGER create over HTTP (PR 3)', () => {
+  let app: ManagerDenyApp
+  const q = (sql: string, params: unknown[] = []) => app.pool.query(sql, params)
+  const created = async () =>
+    (
+      await q(`SELECT id, email, created_by_id FROM users WHERE email LIKE $1 ORDER BY email`, [
+        `%${DOMAIN}`,
+      ])
+    ).rows as { id: string; email: string; created_by_id: string | null }[]
+  const userByEmail = async (local: string) =>
+    (await created()).find((u) => u.email === `${local}${DOMAIN}`)
+
+  async function cleanupCreated(): Promise<void> {
+    const ids = (await created()).map((u) => u.id)
+    const proj = (await q(`SELECT id FROM projects WHERE name = $1`, [CREATED_PROJECT])).rows.map(
+      (r: { id: string }) => r.id,
+    )
+    await q(`DELETE FROM approvals WHERE subject_id = ANY($1::uuid[])`, [proj])
+    await q(`DELETE FROM projects WHERE id = ANY($1::uuid[])`, [proj])
+    const ownTeams = (
+      await q(
+        `SELECT DISTINCT team_id FROM team_members WHERE user_id = ANY($1::uuid[]) AND NOT (team_id = ANY($2::uuid[]))`,
+        [ids, TEAMS],
+      )
+    ).rows.map((r: { team_id: string }) => r.team_id)
+    await q(`DELETE FROM user_emails WHERE user_id = ANY($1::uuid[])`, [ids])
+    await q(`DELETE FROM project_members WHERE user_id = ANY($1::uuid[])`, [ids])
+    await q(`DELETE FROM team_members WHERE user_id = ANY($1::uuid[])`, [ids])
+    await q(`DELETE FROM team_members WHERE team_id = ANY($1::uuid[])`, [ownTeams])
+    await q(`DELETE FROM teams WHERE id = ANY($1::uuid[])`, [ownTeams])
+    await q(`DELETE FROM users WHERE id = ANY($1::uuid[])`, [ids])
+  }
+
+  async function cleanup(): Promise<void> {
+    await cleanupCreated()
+    await q(`DELETE FROM project_members WHERE project_id = ANY($1::uuid[])`, [PROJECTS])
+    await q(`DELETE FROM projects WHERE id = ANY($1::uuid[])`, [PROJECTS])
+    await q(`DELETE FROM team_members WHERE team_id = ANY($1::uuid[])`, [TEAMS])
+    await q(`DELETE FROM teams WHERE id = ANY($1::uuid[])`, [TEAMS])
+    await q(`DELETE FROM users WHERE id = ANY($1::uuid[])`, [USERS])
+  }
+
+  const relaxed = process.env.THROTTLE_RELAXED
+
+  beforeAll(async () => {
+    // `POST /users` is @AdminWriteThrottle (5/min); this spec sends more than that.
+    process.env.THROTTLE_RELAXED = 'true'
+    app = await bootManagerDenyApp(NS)
+    await cleanup()
+    const roles: [string, string][] = [
+      [SENIOR_A, 'SENIOR'],
+      [HR_A, 'HR'],
+      [SENIOR_B, 'SENIOR'],
+      [HR_B, 'HR'],
+    ]
+    for (const [id, role] of roles) {
+      await q(`INSERT INTO users (id, email, display_name, role) VALUES ($1, $2, $3, $4::role)`, [
+        id,
+        `${id}@scope.spec`,
+        `Scope spec ${role}`,
+        role,
+      ])
+    }
+    await q(
+      `INSERT INTO teams (id, name, manager_id) VALUES ($1, 'Create team A', $2), ($3, 'Create team B', $4)`,
+      [TEAM_A, app.manager.id, TEAM_B, app.otherManager.id],
+    )
+    await q(
+      `INSERT INTO teams (id, name, type, manager_id) VALUES ($1, 'Create drop B', 'DROP', $2)`,
+      [TEAM_DROP_B, app.otherManager.id],
+    )
+    for (const [teamId, userId] of [
+      [TEAM_A, SENIOR_A],
+      [TEAM_A, HR_A],
+      [TEAM_B, SENIOR_B],
+      [TEAM_B, HR_B],
+    ]) {
+      await q(`INSERT INTO team_members (team_id, user_id) VALUES ($1, $2)`, [teamId, userId])
+    }
+    await q(
+      `INSERT INTO projects (id, name, company_name, domain, start_date, senior_id, rate, status, manager_id)
+       VALUES ($1, 'Create A', 'Scope Co', 'Other', now(), $3, 1000, 'ACTIVE', $4),
+              ($2, 'Create B', 'Scope Co', 'Other', now(), $5, 1000, 'ACTIVE', $6)`,
+      [PROJ_A, PROJ_B, SENIOR_A, app.manager.id, SENIOR_B, app.otherManager.id],
+    )
+  }, 300_000)
+
+  afterAll(async () => {
+    if (app) await cleanup()
+    await app?.close()
+    if (relaxed === undefined) delete process.env.THROTTLE_RELAXED
+    else process.env.THROTTLE_RELAXED = relaxed
+  })
+
+  it('a junior on his project → 201: createdById = me, a member of the project', async () => {
+    const res = await app.call(
+      app.manager,
+      'POST',
+      '/api/users',
+      body('junior-a', { projectId: PROJ_A }),
+    )
+    expect(res.status, JSON.stringify(res.body)).toBe(201)
+    const user = await userByEmail('junior-a')
+    expect(user?.created_by_id).toBe(app.manager.id)
+    const members = await q(`SELECT project_id FROM project_members WHERE user_id = $1`, [user?.id])
+    expect(members.rows).toEqual([{ project_id: PROJ_A }])
+  })
+
+  it('a junior on the other manager project → 403, no user; the 403 answers ahead of a 409', async () => {
+    for (const local of ['junior-b', 'junior-a']) {
+      const res = await app.call(
+        app.manager,
+        'POST',
+        '/api/users',
+        body(local, { projectId: PROJ_B }),
+      )
+      expect(deniedReason(res)).toBeNull()
+      expect(JSON.stringify(res.body)).toContain('MANAGER_PROJECT_OUT_OF_SCOPE')
+    }
+    expect(await userByEmail('junior-b')).toBeUndefined()
+  })
+
+  it('a senior he creates gets a team he manages; then he creates a project with him → 201', async () => {
+    const res = await app.call(app.manager, 'POST', '/api/users', seniorBody('senior-new'))
+    expect(res.status, JSON.stringify(res.body)).toBe(201)
+    const senior = await userByEmail('senior-new')
+    expect(senior?.created_by_id).toBe(app.manager.id)
+    const team = await q(
+      `SELECT t.manager_id FROM teams t JOIN team_members m ON m.team_id = t.id WHERE m.user_id = $1`,
+      [senior?.id],
+    )
+    expect(team.rows).toEqual([{ manager_id: app.manager.id }])
+
+    const proj = await app.call(app.manager, 'POST', '/api/projects', {
+      name: CREATED_PROJECT,
+      companyName: 'Scope Co',
+      domain: 'Other',
+      startDate: '2026-11-01T00:00:00.000Z',
+      seniorId: senior?.id,
+      rate: 1000,
+      currency: 'USD',
+    })
+    expect(proj.status, JSON.stringify(proj.body)).toBe(201)
+    const row = await q(`SELECT manager_id FROM projects WHERE id = $1`, [
+      (proj.body as { id: string }).id,
+    ])
+    expect(row.rows).toEqual([{ manager_id: app.manager.id }])
+  })
+
+  it('a senior joining the other manager drop team → 403 MANAGER_TEAM_OUT_OF_SCOPE, no user', async () => {
+    const res = await app.call(
+      app.manager,
+      'POST',
+      '/api/users',
+      seniorBody('senior-drop-b', { teamMode: 'JOIN_DROP_TEAM', dropTeamId: TEAM_DROP_B }),
+    )
+    expect(deniedReason(res)).toBeNull()
+    expect(JSON.stringify(res.body)).toContain('MANAGER_TEAM_OUT_OF_SCOPE')
+    expect(await userByEmail('senior-drop-b')).toBeUndefined()
+  })
+
+  it('a senior with an HR who is not exclusively his → 403, no user', async () => {
+    const res = await app.call(
+      app.manager,
+      'POST',
+      '/api/users',
+      seniorBody('senior-hr-b', { hrIds: [HR_A, HR_B] }),
+    )
+    expect(deniedReason(res)).toBeNull()
+    expect(JSON.stringify(res.body)).toContain('MANAGER_USER_NOT_EXCLUSIVE')
+    expect(await userByEmail('senior-hr-b')).toBeUndefined()
+  })
+
+  it.each(['ADMIN', 'MANAGER', 'DROP', 'ACCOUNTANT'])('role %s → 403, no user', async (role) => {
+    const local = `role-${role.toLowerCase()}`
+    const res = await app.call(app.manager, 'POST', '/api/users', body(local, { role }))
+    expect(deniedReason(res)).toBeNull()
+    expect(JSON.stringify(res.body)).toContain('MANAGER_CREATE_ROLE_FORBIDDEN')
+    expect(await userByEmail(local)).toBeUndefined()
+  })
+
+  it('payout requisites and the personal address in the body are not stored', async () => {
+    const res = await app.call(
+      app.manager,
+      'POST',
+      '/api/users',
+      body('hr-new', {
+        role: 'HR',
+        legalFullName: 'Шевченко Тарас Григорович',
+        personalEmail: `home-hr-new${DOMAIN}`,
+        paymentMethod: 'USDT_ERC20',
+        walletUsdtErc20: `0x${'a'.repeat(40)}`,
+        bankUahIban: `UA${'1'.repeat(27)}`,
+      }),
+    )
+    expect(res.status, JSON.stringify(res.body)).toBe(201)
+    const row = await q(
+      `SELECT id, wallet_usdt_erc20, bank_uah_iban, created_by_id FROM users WHERE email = $1`,
+      [`hr-new${DOMAIN}`],
+    )
+    const { id, ...stored } = row.rows[0] as Record<string, unknown>
+    expect(stored).toEqual({
+      wallet_usdt_erc20: null,
+      bank_uah_iban: null,
+      created_by_id: app.manager.id,
+    })
+    const personal = await q(
+      `SELECT email FROM user_emails WHERE user_id = $1 AND kind = 'PERSONAL'`,
+      [id],
+    )
+    expect(personal.rows).toEqual([])
+  })
+
+  it('the ADMIN create: createdById = the ADMIN, the new team has no manager', async () => {
+    const res = await app.call(app.admin, 'POST', '/api/users', {
+      ...seniorBody('senior-admin'),
+      legalFullName: 'Шевченко Тарас Григорович',
+      paymentMethod: 'USDT_ERC20',
+      walletUsdtErc20: `0x${'b'.repeat(40)}`,
+    })
+    expect(res.status, JSON.stringify(res.body)).toBe(201)
+    const senior = await userByEmail('senior-admin')
+    expect(senior?.created_by_id).toBe(app.admin.id)
+    const team = await q(
+      `SELECT t.manager_id FROM teams t JOIN team_members m ON m.team_id = t.id WHERE m.user_id = $1`,
+      [senior?.id],
+    )
+    expect(team.rows).toEqual([{ manager_id: null }])
+  })
+})
