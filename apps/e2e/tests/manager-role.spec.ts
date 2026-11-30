@@ -139,15 +139,22 @@ test.describe('MANAGER role (PR 2)', () => {
   test('onboarded: the nav shows only /pending and /profile, every other item is hidden', async ({
     page,
   }) => {
+    // v2 shell (#1532): the desktop sidebar holds the group nav, and /profile is its footer user
+    // row, not a nav item. The sidebar as a whole is his nav set.
+    await page.setViewportSize({ width: 1440, height: 900 })
     await mockAuthAs(page, MANAGER)
     await page.goto('/profile')
-    const nav = page.locator('aside nav')
-    await expect(nav.locator('a[href="/profile"]')).toBeVisible({ timeout: 10_000 })
-    await expect(nav.locator('a[href="/pending"]')).toBeVisible()
+    const sidebar = page.getByTestId('desktop-sidebar')
+    const nav = sidebar.getByRole('navigation', { name: 'Основна навігація' })
+    await expect(nav.locator('a[href="/pending"]')).toBeVisible({ timeout: 10_000 })
+    await expect(nav.getByRole('link')).toHaveCount(1)
+    await expect(sidebar.locator('a[href="/profile"]').first()).toBeVisible()
     for (const href of HIDDEN_NAV) {
-      await expect(page.locator(`nav a[href="${href}"]`), href).toHaveCount(0)
+      await expect(sidebar.locator(`a[href="${href}"]`), href).toHaveCount(0)
     }
-    const hrefs = await nav.locator('a').evaluateAll((as) => as.map((a) => a.getAttribute('href')))
+    const hrefs = await sidebar
+      .locator('a')
+      .evaluateAll((as) => as.map((a) => a.getAttribute('href')))
     expect([...new Set(hrefs)].sort()).toEqual(['/pending', '/profile'])
   })
 
