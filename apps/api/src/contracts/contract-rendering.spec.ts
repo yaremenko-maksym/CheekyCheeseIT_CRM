@@ -952,7 +952,49 @@ describe('renderContractSnapshot', () => {
         `\n\n${COMPANY_REQUISITES_HEADING}\n\nIBAN UA00`,
     )
     expect(out.variables.employeeName).toBe('Тест Тестович')
-    expect(out.complete).toBe(true)
+    expect(out).toMatchObject({ gapSource: null, complete: true })
+  })
+
+  // SO3-L / CR-L-2: the refusal says where the gap is — profile, body or requisites.
+  describe('gapSource', () => {
+    const stubUser = makeUser({ registrationAddress: '[ВПИШИ: адреса]' })
+
+    it('is the profile for a stub in a profile value the body uses', () => {
+      expect(snap('Addr {{registrationAddress}}.', {}, null, stubUser).gapSource).toBe('profile')
+    })
+
+    it('is the profile for a `{{word}}` held by a profile value the body uses', () => {
+      const user = makeUser({ registrationAddress: '{{street}}' })
+      expect(snap('Addr {{registrationAddress}}.', {}, null, user).gapSource).toBe('profile')
+    })
+
+    it('ignores a stub in a profile value the body does not use', () => {
+      expect(snap('Body.', {}, null, stubUser)).toMatchObject({ gapSource: null, complete: true })
+    })
+
+    it('names the profile first when the body text has a stub too', () => {
+      expect(snap('[ВПИШИ: x] {{registrationAddress}}', {}, null, stubUser).gapSource).toBe(
+        'profile',
+      )
+    })
+
+    it('is the body for a stub in the template text or a token left by a custom value', () => {
+      expect(snap('Notice [ВПИШИ: link].', {}, 'IBAN [ВПИШИ').gapSource).toBe('body')
+      expect(snap('Ref {{ref}}.', { ref: '{{walletUsdt}}' }).gapSource).toBe('body')
+    })
+
+    it('is the requisites for a stub or token only there', () => {
+      expect(snap('Body.', {}, 'IBAN [ВПИШИ: IBAN]').gapSource).toBe('requisites')
+      expect(snap('Body.', {}, 'IBAN {{companyBank}}').gapSource).toBe('requisites')
+    })
+
+    it('stays null for an unfilled custom value that left nothing in the text', () => {
+      expect(snap('Mail {{mail}}.', { mail: ' ' })).toMatchObject({
+        unfilledKeys: ['mail'],
+        gapSource: null,
+        complete: false,
+      })
+    })
   })
 
   it('is incomplete for a stub in the body text, a profile field or the requisites', () => {
