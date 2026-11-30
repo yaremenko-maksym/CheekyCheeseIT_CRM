@@ -1283,6 +1283,7 @@ PINNED_SINGLE_TX_FILES = {
     "2026-11-27_accountant_role_retire.sql",
     "2026-11-28_role_type_drop_accountant.sql",
     "2026-11-29_role_manager.sql",
+    "2026-11-30_manager_scope_columns.sql",
 }
 
 

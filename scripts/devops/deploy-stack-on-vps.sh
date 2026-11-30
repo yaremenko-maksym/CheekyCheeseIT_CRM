@@ -2926,6 +2926,32 @@ docker compose \
   < "$ROLE_MANAGER_FILE"
 echo "==> role manager applied successfully"
 
+# Source: apps/api/drizzle/manual/2026-11-30_manager_scope_columns.sql
+# Manager-role plan PR 3: adds nullable projects.manager_id, teams.manager_id and
+# users.created_by_id, each an FK to users(id) ON DELETE SET NULL, and re-creates the SELECT *
+# views visible_projects / confirmed_projects so they carry manager_id. No default, no backfill:
+# no table rewrite. Follows the role manager step right above and MUST precede the container
+# swap: the new API reads and writes the three columns (the old API ignores them). One
+# transaction: the columns and the view re-creation land together. Creates no new relation,
+# grants nothing (CREATE OR REPLACE VIEW keeps the view's grants). Idempotent: a replay is a no-op.
+MANAGER_SCOPE_COLUMNS_FILE="/opt/crm/apps/api/drizzle/manual/2026-11-30_manager_scope_columns.sql"
+
+if [ ! -f "$MANAGER_SCOPE_COLUMNS_FILE" ]; then
+  echo "ERROR: DDL file not found at $MANAGER_SCOPE_COLUMNS_FILE — scp-action may have flattened the tree."
+  ls -la /opt/crm/apps/api/drizzle/manual/ 2>/dev/null || true
+  exit 1
+fi
+
+echo "==> Applying manager scope columns (one transaction, idempotent) — user=${PGUSER} db=${PGDB}"
+docker compose \
+  -f docker-compose.prod.yml \
+  -f docker-compose.ghcr.yml \
+  --env-file .env.production \
+  exec -T postgres \
+  psql -U "$PGUSER" -d "$PGDB" -v ON_ERROR_STOP=1 --single-transaction \
+  < "$MANAGER_SCOPE_COLUMNS_FILE"
+echo "==> manager scope columns applied successfully"
+
 # Source: apps/api/drizzle/manual/2026-11-28_nbu_daily_rates.sql
 # Creates nbu_daily_rates (class A; the official NBU rate of one past day, no personal data).
 # MUST precede the grants file: its grant names the table unconditionally and fails 42P01 on a
