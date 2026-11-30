@@ -538,11 +538,9 @@ accessible name that names an amount; it is the glyph itself, before the number,
 speaks it as a word («мінус» / «плюс»), the foundation pattern. One formatter (`signed()` in
 `finance-list.mjs`) adds it, and it throws on an amount that is already signed, so no frame can draw
 «−−» (the transaction-sheet council's defect); `render.mjs` also fails a frame with a doubled or a
-hyphen-minus sign. The «Sign» column below is superseded by this rule. The type word, the direction
-line and the row title still vary per type and viewer as the table says.
-ADMIN see the company's side; SENIOR, HR, JUNIOR and DROP their own. Direction is
-stated **once, as text** (P2): the direction line `payer → receiver` in every layout; the lead icon is
-a neutral type glyph with no arrow, for every role.
+hyphen-minus sign. The type, direction and title vary by viewer as shown below.
+The company is the ADMIN perspective. SENIOR, HR, JUNIOR and DROP use their own perspective.
+The full direction appears as text in record detail and in the accessible name of the row.
 
 | Type (`TYPE_LABEL_MESSAGES`)                                     | Direction line (`FromTo`)   | ADMIN: sign, title                                            | Own viewer: sign, title, direction line                  | Drawn in                               |
 | ---------------------------------------------------------------- | --------------------------- | ------------------------------------------------------------- | -------------------------------------------------------- | -------------------------------------- |
@@ -560,12 +558,9 @@ a neutral type glyph with no arrow, for every role.
 **Ink (R4-09):** «+» takes the foundation `.pos` ink only on a live row; a `REJECTED` row and a deleted
 row keep their sign in the default ink (the money never arrived, or no longer counts), and «−» is
 always the default ink. The status never changes the sign: a pending row is signed as it will settle.
-**The detail hero amount** carries the same sign in the default ink on every row (fable 15); its layout
-waits for the foundation detail pattern (owner decision 2026-11-29, OD on centred heroes).
+**The detail hero amount** carries the same sign in the default ink on every row (fable 15); the title, amount and status align to the section’s leading edge.
 
-Direction for a reader who cannot see colour comes from the direction line and the type word; the
-row's accessible name reads «title, direction, type, amount, status». OP-17 (a direction glyph) is
-removed: the direction line answers it.
+The amount sign, type label and accessible direction convey the transaction independently of colour.
 
 ### 3.6 Containers per class (M8)
 
@@ -586,23 +581,22 @@ Under `(pointer: coarse)` the desktop layout keeps its columns but changes densi
 **always visible** at 44 px (no hover reveal), the primary being its first item at every width (no
 inline primary, foundation F0-37), «…» menu items 44 px
 (`row-menu-touch-1180`), pager, toolbar listboxes and the deleted switch 44 px, search input text
-16 px, the JUNIOR / DROP copy buttons 44 px. Under a fine pointer the 48 px row, 32 px controls,
+16 px, the JUNIOR / DROP copy buttons 44 px. Under a fine pointer the 40 px typical row, 32 px controls,
 34 px menu items and hover-revealed «…» stay (≥ 24 px, SC 2.5.8). Width never switches density; a
 touch laptop at 1180 px is drawn in `main-touch-1180`.
 
 ### 3.8 Homes of today's fields (M11)
 
-| Field                  | Phone / tablet                                                                         | Desktop                                                        |
-| ---------------------- | -------------------------------------------------------------------------------------- | -------------------------------------------------------------- |
-| `salaryMonth`          | meta line «Зарплата · Листопад 2026»; detail row «Період»                              | «Опис» tooltip second line; side panel «Період»                |
-| Rejection reason       | status-slot line «Відхилено · {reason}» (wraps, 2 lines max); detail «Причина відмови» | Статус cell second line (ellipsis + focus tooltip); side panel |
-| Deletion reason        | detail row «Причина видалення» (new row, data exists)                                  | side panel «Причина видалення»; focus tooltip on the pill      |
-| Share source           | detail row «Частка» «30 % · за проєктом»                                               | Сума cell second line «Частка 30 % · проєкт»; side panel       |
-| «Сплачено · до сплати» | detail rows «Сплачено», «До сплати»                                                    | Сума cell second line (amber)                                  |
-| HR / JUNIOR «Дата»     | meta line, the business date (today's meaning and label, R1-13)                        | column «Дата», same value                                      |
-| JUNIOR `txHash`        | detail row «Хеш транзакції» + 44 px copy                                               | column «Хеш транзакції» + copy (24 px fine / 44 px coarse)     |
-| DROP payment `txHash`  | payment detail row «Хеш транзакції» + copy                                             | payments column «Хеш транзакції» + copy                        |
-| DROP failed payment    | status slot «Не пройшов» + the line «Зверніться до адміністратора»                     | Статус cell + the same line (not a tooltip)                    |
+| Field                                 | List                                                                                  | Record detail                                        |
+| ------------------------------------- | ------------------------------------------------------------------------------------- | ---------------------------------------------------- |
+| Salary period                         | Type and project or period slots on touch. HR and JUNIOR retain their salary columns. | «Період»                                             |
+| Rejection or deletion reason          | Status or deletion label                                                              | «Причина відмови» or «Причина видалення»             |
+| Payer, receiver and original currency | Accessible name and signed display amount. An approximate amount carries «≈».         | «Платник», «Отримувач», original amount with code    |
+| Company share and source              | Open the record through Опис or the row action.                                       | «Частка компанії» with the percent, basis and amount |
+| Partial settlement                    | The list keeps the transaction amount.                                                | «Сплачено» and «До сплати»                           |
+| Business date                         | Group header on touch or Дата column on desktop                                       | Full date                                            |
+| JUNIOR and DROP transaction hash      | Open «Деталі транзакції».                                                             | Complete hash, monospace, with «Копіювати хеш»       |
+| DROP failed payment                   | «Не пройшов» and «Зверніться до адміністратора»                                       | Same status and next step                            |
 
 ## 4. States — matrix per class and role (M7)
 
@@ -613,9 +607,9 @@ pane keeps «Оберіть транзакцію» unless a row is selected — 
 
 | State / view                              | Phone (< 640)                                                                                                                                                                                               | Tablet (640–1023)                                                                                               | Desktop (≥ 1024)                                                               |
 | ----------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------ |
-| Main (ADMIN)                              | `main-320`, `main-375` (preset chip «Очікує валідації 3», M22)                                                                                                                                              | `main-768` (one pane, 560 cap), `main-1000` (two panes), `main-1000-empty-pane` (no selection)                  | `main-1024`, `main-1440`, `main-1920` (1320 cap); coarse `main-touch-1180`     |
+| Main (ADMIN)                              | `main-320`, `main-375` (preset chip «Очікує валідації 2», M22)                                                                                                                                              | `main-768` (one pane, 560 cap), `main-1000` (two panes), `main-1000-empty-pane` (no selection)                  | `main-1024`, `main-1440`, `main-1920` (1320 cap); coarse `main-touch-1180`     |
 | Loading (first load)                      | `loading-375`: skeleton rows; search and chips interactive                                                                                                                                                  | `loading-1000`: skeleton list + the empty pane (the two-pane state frame); 640–899: `loading-375` in the column | `loading-1440`                                                                 |
-| Empty (no transactions)                   | `empty-375`: «Транзакцій ще немає» + one line pointing at «+»                                                                                                                                               | rule: `empty-375` in the list pane, pointing at the rail «+»                                                    | `empty-1440`                                                                   |
+| Empty (no transactions)                   | `empty-375`: «Транзакцій ще немає» and typed quick actions                                                                                                                                                  | rule: `empty-375` in the list pane, pointing at the rail «+»                                                    | `empty-1440`                                                                   |
 | Empty (filtered)                          | `filtered-375`; three chips at 320 `filtered-320`                                                                                                                                                           | rule: `filtered-375` in the list pane                                                                           | `filtered-1440`                                                                |
 | Empty (month)                             | `month-empty-375`: «За березень 2026 транзакцій немає» / «Оберіть інший місяць або покажіть усі транзакції.» + «Показати всі місяці»                                                                        | rule: `month-empty-375` in the list pane                                                                        | rule: `filtered-1440` with the month copy and «Показати всі місяці»            |
 | Month filter on                           | `month-375` (November rows only; match line)                                                                                                                                                                | rule: `month-375` chip row in the list pane                                                                     | `month-1440`                                                                   |
@@ -808,27 +802,21 @@ the row-write marker fades in 120 ms. With `prefers-reduced-motion`: push, sheet
 - **Names.** Inline row buttons carry the row in the name: «Валідувати: Клієнт «Північ», 4 800,00 USD».
   «…» is «Інші дії» with `aria-haspopup="menu"`; the menu is «Дії з транзакцією» with roving focus,
   `Esc` returns focus to «…». Icon-only controls (copy hash, receipt clip, rail «+») have labels.
-- **Not by colour only.** Status is always pill text; direction is the type word and the title
-  order (§3.5); the row-write marker is text («Зберігається…», «Результат невідомий») with an icon;
-  in a desktop table cell it is the one word «Невідомо» with an icon, and its tooltip and accessible
-  name carry the full «Результат невідомий» (R3-10).
-- **Gestures (SC 2.5.7).** Swipe actions and pull-to-refresh have single-pointer equivalents: detail
-  page buttons; the «Повторити» of the error / refetch / partial notices.
-- **Dialogs, sheets, panels.** Every one traps focus, closes on `Esc` / close button, and returns
-  focus to the trigger (the row, for the side panel).
+- **Status and direction.** Use full labels for the status and write marker. Both parties are
+  available in the record detail and in the row name. The amount glyph and currency code carry
+  the sign and unit.
+- **Gestures (SC 2.5.7).** Detail buttons offer the same actions as swipe. Use the phone refresh
+  gesture and the explicit retry action in an error notice. Tablet uses the foundation refresh
+  control.
+- **Layers.** Modal dialogs, sheets and overlay panels trap focus. Esc and the named close
+  control restore focus to the trigger. A docked desktop panel and the tablet pane allow focus
+  to move back to the table or list. Close returns focus to the selected row or the search when
+  that row has left the results. An anchored menu closes to its own trigger.
 - **Live regions.** The result count is `aria-live="polite"`; the load error and the refetch-failed
   notice are `role="alert"`; the partial and offline notices `role="status"`; the success toast of a
   row write is `role="status"`; the unknown-outcome marker is announced once as `role="alert"`.
-- **Tooltips.** A truncated cell value appears on hover and on focus (`aria-describedby`); nothing is
-  only in `title` (R1-07, R1-14).
-- **Reflow / zoom.** 320 px and 400 % zoom fall back to the phone layout; nothing scrolls
-  horizontally except the chip row (with its edge fade) and the desktop table inside its region.
-- **Contrast.** Foundation tokens only (`--muted-foreground` 6.03:1 on card, 5.38:1 on raised).
-  Deleted rows are never dimmed with opacity: title, meta and amount switch to `--muted-foreground`;
-  the «Видалено» pill and «Відновити» keep their colours. The foundation swipe «Видалити» label is
-  3.58:1 (white on `--destructive`). This screen draws it at 5.35:1 through the `TILE` override in
-  its own source, measured by `assets/src/contrast.mjs`; `render.mjs` refuses to render below 4.5:1
-  (P5). The foundation fix is the blocking dependency OP-19.
+- **Record disclosure.** Open the full cell data from Опис by keyboard or touch. Wrap long data
+  within its track, and expose the same details on touch and fine pointers.
 
 ## 8. Strings (`uk` / `en`)
 
@@ -1224,11 +1212,9 @@ Task 1.2.
   sticky. _Rec:_ adopt in the foundation `ListRow` as the "status slot" variant. _Round 2 answer to
   the council objection:_ it stands. The status slot keeps the title on one line at 320, and
   `scrolled-320` now draws the sticky head over a scrolled list and the real end of the list.
-- **OP-22 — superseded by foundation v2 (D-8).** On a Фінанси phone the one create entry is the docked 48 px «Нова транзакція» in its 64 px strip above the tab bar; there is no FAB on this screen. `render.mjs` keeps the FAB check for any frame that still draws one (none does). Round-3 text, kept as history: **closed in round 3 (M21): stated wrongly.** Shell v2 "FAB and pill on scroll" already
-  places the FAB 56 px, 16 px from the end, 8 px above the tab bar, and hides it on scroll-down, so
-  this screen deviates from nothing. What stays is a screen rule (§3.1): a row under the FAB's
-  footprint at rest takes a trailing inset of the FAB width + 16 px, and `render.mjs` fails the run
-  when the FAB covers an amount in any frame.
+- **OP-22 — phone create entry.** The docked «Нова транзакція» sits above the tab bar. The
+  list reserves the dock, tab bar and 16 px of clearance for the last row. The DROP dock uses
+  «Зареєструвати дохід».
 - **OP-23 Cmd+K entries (X3).** Page actions (new transaction, filter by status) in the command list
   belong to the shell command list. _Rec:_ add them there, not on this screen.
 - **OP-24 Rejected council items (round 1).** X1 (sort by Учасник / Тип / Статус): rejected — type and
@@ -1591,6 +1577,14 @@ Rebased from foundation `4b022c31f` onto `d8ec91b78`. The owner decisions of 202
   raw-amount comparator during rates failure.
 - The owner reviews the local build and gallery in this round.
 
+Owner-review self-score on the mockups and stated behaviour: phone **9.4**, tablet **9.4**,
+desktop **9.4**. Cells below 9.5 are time-to-task (9.3 on all classes, action discovery depends on
+the row menu or detail), forms (9.2 on all classes, money confirmations and retry paths are static
+frames with written behaviour), and accessibility (9.4 on all classes, runtime focus and
+announcements await the local build). Lists and tables also score 9.4 on tablet and desktop
+because long rows increase height and the open desktop panel removes receipt access from the table
+at 1440. The full receipt remains in the panel.
+
 ## 21. Lessons from the users-screen council (#1392 r6), applied
 
 Each lesson was checked against this screen; «n/a» names why it does not apply. Where this section
@@ -1691,7 +1685,7 @@ stay as on main (A1). This ledger records the round-four dispositions before the
 | R4-11 | fixed                     | `filters-375`, `filters-768`: the set month shows as a chip «Листопад 2026», badge 2, the rows of both filters                                                                                                                                                                                                                                                                                                                                                        |
 | R4-12 | fixed                     | `filtered-1000`: a named 44 px «Закрити» («Закрити панель транзакції»); focus returns to the row, or to the search when the row is gone (§21 R6-23)                                                                                                                                                                                                                                                                                                                   |
 | R4-13 | fixed                     | The 640–899 filter panel is `min(400, width − 80 rail − 240 list)`; its pickers are the foundation anchored popovers (F0-13)                                                                                                                                                                                                                                                                                                                                          |
-| R4-14 | fixed                     | Empty frames keep the real search and filters (F0-16, `empty-375`, `empty-1440`); phone offline sits in the foundation banner slot under the top bar (`offline-375`)                                                                                                                                                                                                                                                                                                  |
+| R4-14 | fixed                     | Empty frames keep the real search and filters (F0-16, `empty-375`, `empty-1440`); phone offline uses the slot below the toolbar (`offline-375`)                                                                                                                                                                                                                                                                                                                       |
 | R4-15 | fixed                     | `render.mjs` measures both dimensions by pointer (coarse 44 × 44, fine 24 × 24) over buttons, links, role links, menu items, switches, inputs; coarse inputs must be 16 px. 1562 targets                                                                                                                                                                                                                                                                              |
 | R4-16 | fixed                     | Confirmed: the rendered off switch measured 1.6:1 without the outline. A `--muted-fg` outline on every off track; `render.mjs` samples the rendered switch against its real surface (canvas-resolved colours): 25 switches, lowest 6.03:1                                                                                                                                                                                                                             |
 | R4-17 | rule-only                 | §3.3: the direction is in the accessible name and the detail, reachable on touch through the detail; one focus rule per layer stays §7 (modal panel at 1024–1439 traps, docked panel at ≥ 1440 does not); the row-marker spinner stops under `prefers-reduced-motion` (a static icon)                                                                                                                                                                                 |

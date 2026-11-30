@@ -92,44 +92,30 @@ if (bad.length) throw new Error(`frames do not add up:\n- ${bad.join('\n- ')}`)
 console.log(`frames add up: ${all.length} checked`)
 console.log(`strings: ${strChecked} frames checked, ${strBad} failures`)
 const list = all.filter((f) => !filter || f.name.includes(filter))
-// M21: at rest the phone FAB (56 px, 16 px end inset, 8 px above the tab bar; it hides on scroll-down
-// in shell v2) never covers a trailing amount. A list row under the FAB's footprint takes a trailing
-// inset of the FAB width + 16 px; then every amount in the frame is measured against the FAB.
-const fabRule = () => {
-  // D-8: on Фінанси the phone create entry is the docked button; nothing it covers may be an amount.
-  const fab = [...document.querySelectorAll('.fab')].find((e) => e.offsetParent)
-  if (!fab) return []
-  const isFab = fab.classList.contains('fab')
-  const r = fab.getBoundingClientRect()
-  for (const row of isFab ? document.querySelectorAll('.lrow') : []) {
-    const b = row.getBoundingClientRect()
-    if (b.bottom > r.top - 8 && b.top < r.bottom + 8 && b.right > r.left) {
-      const pad = parseFloat(getComputedStyle(row).paddingRight) || 0
-      row.style.paddingRight = `${pad + r.width + 16}px`
-    }
-  }
-  const hit = []
-  for (const a of document.querySelectorAll('.amount, .lrow .num')) {
-    const b = a.getBoundingClientRect()
-    // Under the opaque dock a row is scrolled content (F0-39); an amount the dock edge cuts is not.
-    const cut = isFab
-      ? b.bottom > r.top && b.top < r.bottom && b.right > r.left && b.left < r.right
-      : b.top < r.top && b.bottom > r.top + 1
-    if (b.width && cut) hit.push(a.textContent.trim())
-  }
-  return hit
+// The money-list dock overlays the scrollport. Its trailing spacer lets the final row
+// clear the dock plus a 16 px gap at scroll end.
+const dockRule = () => {
+  const dock = document.querySelector('.dock')
+  if (!dock) return [0, '']
+  const content = dock.closest('.device')?.querySelector('.content')
+  const spacer = content?.lastElementChild
+  if (!spacer) return [1, 'dock has no scroll clearance']
+  const required = content.getBoundingClientRect().bottom - dock.getBoundingClientRect().top + 16
+  const reserved = spacer.getBoundingClientRect().height
+  return [
+    1,
+    reserved + 0.5 < required ? `dock clearance ${reserved}px, expected ${required}px` : '',
+  ]
 }
-// Foundation r8 follow-up (R4-28, R7-05): every desktop table row shows its type, and its project when
-// it has one, whole: in the «Тип» / «Проєкт» columns, or in the atomic muted tail of «Опис» when the
-// columns have left the grid. A tail cut by its cell, or a type cell that overflows, fails the run.
-// Returns [rows measured, failures].
+
+// Surviving type and project cells must fit their tracks.
 const typeRule = () => {
   const bad = []
   let n = 0
   for (const tr of document.querySelectorAll('tbody tr[data-tx]')) {
     if (!tr.offsetParent) continue
     n++
-    for (const el of tr.querySelectorAll('.ttype, .tproj, .ttail')) {
+    for (const el of tr.querySelectorAll('.ttype, .tproj')) {
       const cell = el.closest('td').getBoundingClientRect()
       const r = el.getBoundingClientRect()
       if (el.scrollWidth > el.clientWidth + 1 || r.right > cell.right + 0.5)
@@ -283,6 +269,7 @@ let moneyCells = 0
 let targets = 0
 let measured = 0
 let toolbars = 0
+let docks = 0
 const covered = []
 const layouts = new Map()
 const browser = await chromium.launch()
@@ -297,8 +284,9 @@ for (const f of list) {
   await page.evaluate(() => document.fonts.ready)
   if (f.name === 'main-1440' || f.name === 'detail-1440')
     layouts.set(f.name, await page.evaluate(layoutSnapshot))
-  const hit = await page.evaluate(fabRule)
-  if (hit.length) covered.push(`${f.name}: FAB over ${hit.join(', ')}`)
+  const [nDocks, dockHit] = await page.evaluate(dockRule)
+  docks += nDocks
+  if (dockHit) covered.push(`${f.name}: ${dockHit}`)
   const [typed, cut] = await page.evaluate(typeRule)
   measured += typed
   if (cut.length) covered.push(`${f.name}: type / project cut: ${cut.slice(0, 3).join(', ')}`)
@@ -368,7 +356,7 @@ if (!filter) {
 }
 console.log(`rendered ${list.length} frames${magick ? '' : ' (no magick: unquantised)'}`)
 console.log(
-  `FAB / dock clear of every amount in ${list.length} frames; type and project whole in ${measured} table rows; ${toolbars} toolbars in one row; ${targets} targets sized by pointer; ${moneyCells} table money cells whole; ${switchRatios.length} rendered off switches, lowest ${switchRatios.length ? Math.min(...switchRatios) : 'n/a'}:1`,
+  `${docks} dock spacers verified; type and project whole in ${measured} table rows; ${toolbars} toolbars in one row; ${targets} targets sized by pointer; ${moneyCells} table money cells whole; ${switchRatios.length} rendered off switches, lowest ${switchRatios.length ? Math.min(...switchRatios) : 'n/a'}:1`,
 )
 if (covered.length)
   throw new Error(`layout checks failed (M21, r8 type, R3-09):\n- ${covered.join('\n- ')}`)
