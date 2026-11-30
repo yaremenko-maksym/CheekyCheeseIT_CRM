@@ -308,9 +308,12 @@ describe('TabletRail', () => {
   })
 
   it('returns focus to «Ще» on a press outside the dialog', async () => {
-    const { more } = await openMoreByKeyboard()
-    // The modal sets `pointer-events: none` on <body>; the press is the scrim tap that lands there.
-    await userEvent.setup({ pointerEventsCheck: 0 }).click(document.body)
+    const { user, more, dialog } = await openMoreByKeyboard()
+    // The scrim is a sibling of the dialog in the portal, with no role of its own.
+    // eslint-disable-next-line testing-library/no-node-access -- the scrim has no role or name
+    const scrim = dialog.parentElement?.querySelector('.fixed.inset-0')
+    expect(scrim).toBeTruthy()
+    await user.click(scrim!)
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
     expect(more).toHaveFocus()
   })
