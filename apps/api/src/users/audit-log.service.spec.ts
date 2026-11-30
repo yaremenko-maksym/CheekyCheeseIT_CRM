@@ -284,6 +284,8 @@ describe('users columns are all classified for audit redaction', () => {
     'archivedAt',
     'createdAt',
     'updatedAt',
+    // manager-role plan PR 3: a user id (who created him), no PII.
+    'createdById',
   ])
   const columns = Object.keys(getTableColumns(users))
 
