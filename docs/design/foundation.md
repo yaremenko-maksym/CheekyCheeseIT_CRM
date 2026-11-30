@@ -778,9 +778,13 @@ reference widths below. Mobile-first: the base is mobile, scale up with `sm` / `
 
 - **Spec = frames (R10-01).** Every rule in this file, shell-v2 and primitives-v2 states the r10 behaviour; `mdtext.mjs`
   lints every quoted UI string (also across a line break) and the Strings table, `uitext.mjs` the drawn captions too.
-- **The money sheet never moves on a currency switch (R10-02).** Every receipt state for every currency is the same
-  60 px slot (USDT's label and helper inside it); the currency trigger is sized to the longest code; the sheet is
-  content-sized and anchored (`geometry.mjs` `sheet-currency`: `od-sheet-usd-375` / `od-sheet-usdt-375`).
+- **The money sheet never moves once open (R10-02, R11-02).** Empty, uploading, done and link are one 60 px receipt
+  slot for every currency (USDT's label and helper inside it); the currency trigger is sized to the longest code. A
+  receipt state that must grow (a file on USDT, an invalid link, a failed upload) keeps the sheet's top where the
+  60 px slot put it and pushes the groups below into the body scroll (`geometry.mjs` `sheet-currency`
+  `od-sheet-usd-375` / `form-receipt-usdt-empty-375`; `sheet-receipt-file` `od-sheet-file-375` /
+  `form-receipt-usdt-file-375`; `sheet-receipt-usdt` empty / `form-receipt-usdt-375`; `sheet-receipt-done`
+  `od-sheet-done-375` / `form-receipt-failed-375`).
 - **One banner slot on every class (R10-03):** under the anchored title and toolbar (primitives-v2 §12 Banner stack).
 - **The snackbar (R10-04, R10-05).** It has its own width (the pill's and the «Ще {n}» slot's), keeps an amount and its
   code on one line, and on every class the scrollport ends 8 px above the floating stack, so it never covers an action

@@ -353,7 +353,27 @@ export function moneyForm({
   // r10 (owner: no void before «Зберегти»): without a keyboard the sheet is as tall as its content (capped) and the
   // save bar follows the last group directly; with a keyboard it is full height and the bar rides the keyboard.
   const flowBar = `<div style="flex:none;padding:8px 16px ${safeBottom(w) + 8}px;background:var(--popover);border-top:1px solid var(--border)">${footer}</div>`
-  const overlay = `${sheet({ w, h, top: kbdH ? safeTop(w) + 10 : null, title, lead: `<span style="font-size:17px">${lead}</span>`, body, footer: kbdH ? bar : flowBar }).replace('<div class="sheethead">', w < 360 ? '<div class="sheethead">' : '<div class="sheethead" style="--side:104px">')}${kbd}${over}`
+  // R11-02: once open, the sheet keeps the top it has with a 60 px receipt slot. A receipt state that grows the
+  // slot (file on USDT, invalid link, failed upload) pushes the groups below it into the body scroll instead of
+  // lifting the sheet; ANCHOR runs before render and measure look.
+  const ANCHOR = `<script>document.fonts.ready.then(()=>document.querySelectorAll('.sheet[data-anchor]').forEach((s)=>{const g=s.querySelector('[data-fgroup][aria-label="Чек"]');const d=g?Math.round(g.getBoundingClientRect().height-${RECEIPT_H}):0;if(d<=0)return;const t=Math.round(s.offsetTop+d);s.style.top=t+'px';s.style.maxHeight='none';s.children[2].style.overflow='hidden auto';s.dataset.anchored=t}))</script>`
+  const overlay = `${sheet({
+    w,
+    h,
+    top: kbdH ? safeTop(w) + 10 : null,
+    title,
+    lead: `<span style="font-size:17px">${lead}</span>`,
+    body,
+    footer: kbdH ? bar : flowBar,
+  })
+    .replace(
+      '<div class="sheethead">',
+      w < 360 ? '<div class="sheethead">' : '<div class="sheethead" style="--side:104px">',
+    )
+    .replace(
+      'class="sheet"',
+      kbdH ? 'class="sheet"' : 'class="sheet" data-anchor',
+    )}${kbdH ? '' : ANCHOR}${kbd}${over}`
   return tabScreen({
     w,
     h,
@@ -403,8 +423,8 @@ export const failureOffline = (w, h) =>
   })
 
 /** An armed draft whose receipt upload failed is `failed`: the error sits on the receipt card. */
-export const failureReceipt = (w, h) =>
-  draftForm({ w, h, receipt: 'failed', footer: primaryBtn('Зберегти') + discardBtn })
+export const failureReceipt = (w, h, receipt = 'failed') =>
+  draftForm({ w, h, receipt, footer: primaryBtn('Зберегти') + discardBtn })
 
 /**
  * Unknown outcome (502/504/524, drop after send, client timeout) on a keyless form: keep the draft, check

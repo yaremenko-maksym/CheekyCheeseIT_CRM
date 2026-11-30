@@ -66,6 +66,42 @@ const GROUPS = [
     },
   },
   {
+    // R11-02: a USD file and a USDT file leave the sheet top where it is
+    name: 'sheet-receipt-file',
+    match: /^(od-sheet-file-375|form-receipt-usdt-file-375)$/,
+    xyw: ['receipt'],
+    parts: {
+      header: '.sheet .sheethead',
+      kind: '[data-fgroup][aria-label="Вид"]',
+      amount: '#amt',
+      receipt: '[data-fgroup][aria-label="Чек"]',
+    },
+  },
+  {
+    // R11-02: an invalid USDT link moves nothing above it
+    name: 'sheet-receipt-usdt',
+    match: /^(form-receipt-usdt-empty-375|form-receipt-usdt-375)$/,
+    xyw: ['receipt'],
+    parts: {
+      header: '.sheet .sheethead',
+      kind: '[data-fgroup][aria-label="Вид"]',
+      amount: '#amt',
+      receipt: '[data-fgroup][aria-label="Чек"]',
+    },
+  },
+  {
+    // R11-02: a failed upload moves nothing above it
+    name: 'sheet-receipt-done',
+    match: /^(od-sheet-done-375|form-receipt-failed-375)$/,
+    xyw: ['receipt'],
+    parts: {
+      header: '.sheet .sheethead',
+      kind: '[data-fgroup][aria-label="Вид"]',
+      amount: '#amt',
+      receipt: '[data-fgroup][aria-label="Чек"]',
+    },
+  },
+  {
     // R9-08: a banner enters and leaves only at its slot under the toolbar; the title and the toolbar stay.
     name: 'banner-entry',
     match: /^(tabbar-admin-375|state-offline-375|banner-stack-375)$/,
@@ -352,7 +388,13 @@ for (const g of GROUPS) {
           fails.push(['states', n, `${k}: missing in ${!a ? names[0] : n}`])
         continue
       }
-      if (!near(a, b, k === 'col1' ? ['x', 'y'] : ['x', 'y', 'w', 'h']))
+      if (
+        !near(
+          a,
+          b,
+          k === 'col1' ? ['x', 'y'] : g.xyw?.includes(k) ? ['x', 'y', 'w'] : ['x', 'y', 'w', 'h'],
+        )
+      )
         fails.push([
           'states',
           n,

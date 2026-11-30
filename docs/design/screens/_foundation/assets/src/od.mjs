@@ -15,7 +15,7 @@ import { tablet, txnPane } from './tablet.mjs'
 import { desktop, amt, deskToolbar } from './desktop.mjs'
 import { detailPane, KEY, personPanel } from './detail.mjs'
 import { userFields } from './prims-mobile.mjs'
-import { moneyForm } from './money-form.mjs'
+import { failureReceipt, moneyForm } from './money-form.mjs'
 
 const grid = (html) => html.replaceAll('class="group"', 'class="group" data-grid')
 const note = (t, style = '') =>
@@ -289,6 +289,14 @@ export function frames() {
     // R10-02: one sheet, USD and USDT, receipt empty: geometry.mjs compares the header, the Вид control, the amount
     // and the save bar (nothing moves when the currency switches)
     M('od-sheet-usd-375', 375, 812, moneyForm({ w: 375, h: 812, receipt: 'empty', cur: 'USD' })),
+    // R11-02 pairs: a USD file (vs USDT file) and a finished upload (vs the failed one) at the 60 px slot.
+    M(
+      'od-sheet-file-375',
+      375,
+      812,
+      moneyForm({ w: 375, h: 812, receipt: 'uploading', cur: 'USD' }),
+    ),
+    M('od-sheet-done-375', 375, 812, failureReceipt(375, 812, 'done')),
     M('od-form-idle-375', 375, 812, formPair(false)),
     M('od-form-error-375', 375, 812, formPair(true)),
   ]

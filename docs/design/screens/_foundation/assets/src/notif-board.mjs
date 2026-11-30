@@ -105,7 +105,7 @@ const FAILED = () =>
     'alert',
   )
 
-// D-3: the same undo toast as every other delayed action (primitives-v2 §5), above the sheet; 5 s, paused by focus, hover and a touch.
+// D-3: the same undo toast as every other delayed action (primitives-v2 §5), above the sheet; 6 s (R10-05), paused by focus, hover and a touch.
 // R3-17: the notification undo toast belongs to the panel layer: in flow above the pinned link, inside the
 // sheet's / popover's focus scope, so it never covers that link and pressing it is never an outside press.
 // R5-05: consecutive deletes inside one 6 s window (R10-05) coalesce into one undoable batch: one toast, one timer
