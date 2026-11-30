@@ -213,13 +213,17 @@ function measure(parts) {
     if (!pill || !amt || !pill.getBoundingClientRect().width) continue
     const d = pill.getBoundingClientRect().right - amt.getBoundingClientRect().right
     out.nPills = (out.nPills || 0) + 1
-    if (Math.abs(d) > 0.5) out.pill.push(`«${pill.textContent.trim()}» ends ${d.toFixed(1)} px off the amount edge`)
+    if (Math.abs(d) > 0.5)
+      out.pill.push(`«${pill.textContent.trim()}» ends ${d.toFixed(1)} px off the amount edge`)
     const typ = row.querySelector('.typ')
     const proj = row.querySelector('.proj')
     // typical = type + one project; a search row also carries the date (data-items 2) and may wrap (OD-7)
     if (innerWidth >= 375 && typ && proj && proj.dataset.items === '1') {
       const dy = proj.getBoundingClientRect().top - typ.getBoundingClientRect().top
-      if (Math.abs(dy) > 2) out.lines.push(`«${proj.textContent.trim()}» drops to a third line beside «${pill.textContent.trim()}»`)
+      if (Math.abs(dy) > 2)
+        out.lines.push(
+          `«${proj.textContent.trim()}» drops to a third line beside «${pill.textContent.trim()}»`,
+        )
     }
   }
   // Owner follow-up 2026-11-30 (title-centre): a phone top-bar title is centred on the BAR, not on the space left
@@ -227,30 +231,37 @@ function measure(parts) {
   if (innerWidth < 640)
     for (const t of document.querySelectorAll('.topbar .title')) {
       const bar = t.closest('.topbar').getBoundingClientRect()
-      if (!t.textContent.trim() || !bar.width || getComputedStyle(t).textAlign !== 'center') continue
+      if (!t.textContent.trim() || !bar.width || getComputedStyle(t).textAlign !== 'center')
+        continue
       const rg = document.createRange()
       rg.selectNodeContents(t)
       const r = rg.getBoundingClientRect()
       if (!r.width) continue
       out.nCentre++
       const d = (r.left + r.right) / 2 - (bar.left + bar.right) / 2
-      if (Math.abs(d) > 1) out.centre.push(`«${t.textContent.trim()}» centre ${d.toFixed(1)} px off the bar centre`)
+      if (Math.abs(d) > 1)
+        out.centre.push(`«${t.textContent.trim()}» centre ${d.toFixed(1)} px off the bar centre`)
     }
   // Owner look 2026-11-30 (item 4): data chips in a row sit on ONE line and nothing is clipped (the rest is a «+N»
   // chip); in a [data-uniform] list every row has one height.
   for (const c of document.querySelectorAll('[data-chips]')) {
     const kids = [...c.children].filter((k) => k.getBoundingClientRect().width)
     // centres, not tops: the «+N» chip sits in a 44 px target around its 24 px pill
-    const mid = (k) => Math.round((k.getBoundingClientRect().top + k.getBoundingClientRect().bottom) / 2)
-    if (new Set(kids.map(mid)).size > 1)
-      out.chips.push('data chips wrap to a second line')
+    const mid = (k) =>
+      Math.round((k.getBoundingClientRect().top + k.getBoundingClientRect().bottom) / 2)
+    if (new Set(kids.map(mid)).size > 1) out.chips.push('data chips wrap to a second line')
     const cr = c.getBoundingClientRect()
     if (kids.some((k) => k.getBoundingClientRect().right > cr.right + 0.5))
       out.chips.push('a data chip is clipped at the track edge')
   }
   for (const g of document.querySelectorAll('[data-uniform]')) {
-    const hs = new Set([...g.querySelectorAll(':scope > [data-row]')].map((r) => Math.round(r.getBoundingClientRect().height)))
-    if (hs.size > 1) out.chips.push(`rows of one list have ${hs.size} heights (${[...hs].join(', ')})`)
+    const hs = new Set(
+      [...g.querySelectorAll(':scope > [data-row]')].map((r) =>
+        Math.round(r.getBoundingClientRect().height),
+      ),
+    )
+    if (hs.size > 1)
+      out.chips.push(`rows of one list have ${hs.size} heights (${[...hs].join(', ')})`)
   }
   // r10 (owner 2026-11-29, OD-3 proximity): in every form ([data-form]) the gap between consecutive groups
   // ([data-fgroup]) is at least twice the largest gap between consecutive elements inside a group.

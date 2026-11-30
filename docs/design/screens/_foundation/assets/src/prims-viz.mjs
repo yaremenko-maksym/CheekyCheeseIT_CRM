@@ -45,7 +45,14 @@ import {
 // input only while it is edited, R11-04). Edit of a saved record: every field as an input.
 function sidePanel(
   width,
-  { touch = false, modal = true, extra = {}, primary = 'Зберегти', create = false, amount = '1 200,00' } = {},
+  {
+    touch = false,
+    modal = true,
+    extra = {},
+    primary = 'Зберегти',
+    create = false,
+    amount = '1 200,00',
+  } = {},
 ) {
   // < 1440 modal over a scrim (focus trapped); ≥ 1440 non-modal: a landmark in the flex row, no scrim, the table stays usable.
   const shell = modal
@@ -311,7 +318,12 @@ export const confirmRecreateDesktop = (w, h) =>
   desktop({ w, h, overlay: checkPanel(false, w) + recreateBox(false) })
 /** Owner look 2026-11-30 (item 3): the money-edit confirm over the edit panel, tablet (touch) and desktop. */
 export const confirmMoneyEditTablet = (w, h) =>
-  tablet({ w, h, overlay: sidePanel(400, { touch: true, amount: '1 250,00' }) + moneyEditConfirm(w, { wide: true }) })
+  tablet({
+    w,
+    h,
+    overlay:
+      sidePanel(400, { touch: true, amount: '1 250,00' }) + moneyEditConfirm(w, { wide: true }),
+  })
 export const confirmMoneyEditDesktop = (w, h) =>
   desktop({
     w,
