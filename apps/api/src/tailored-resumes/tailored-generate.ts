@@ -4,6 +4,7 @@ import {
   cleaner,
   feedbackLine,
   MAX_FEEDBACK_ITEMS,
+  safeCut,
   splitSentences,
   type WritingPayload,
 } from '../resumes/verification/content-gates'
@@ -23,7 +24,7 @@ import {
   type FailingItem,
   type TailoredDraft,
 } from './tailored-draft'
-import { COVER, gateDraft, SKILLS, SUMMARY, type GateDeps } from './tailored-gates'
+import { COVER, gateDraft, NAMES_EMPLOYER, SKILLS, SUMMARY, type GateDeps } from './tailored-gates'
 import { bodyPosting, fitTailor, redactRun, tailorFits, type PreparedRun } from './tailored-prepare'
 import { applyVerdicts, rescore, REVIEW_REWRITE_REASON, reviewBullets } from './tailored-review'
 import { TailoredRunFailure } from './tailored-run'
@@ -156,22 +157,36 @@ const REASONS: Record<string, string> = {
   CONTACT_IN_TEXT: 'it contains a name, an email address, a phone number or a handle',
 }
 
-/** Where a failing item is, in the writer's terms; a bullet also names its notes. */
-function place(path: string, draft: TailoredDraft): string {
-  const at = indexesOf(path)
+/** A quoted sentence is cut so the reason after it survives the feedback line's own cut. */
+const MAX_QUOTE_CHARS = 300
+
+/**
+ * Where a failing item is, in the writer's terms; a bullet also names its notes, a sentence is
+ * quoted: the writer never sees its previous draft, so "sentence 3" alone names nothing. A sentence
+ * naming the employer is never quoted: the writer is never given the name.
+ */
+function place(f: FailingItem, draft: TailoredDraft): string {
+  const at = indexesOf(f.path)
   if (at !== undefined) {
     const own = bulletsOf(draft, at.i)[at.j] as Bullet
     return `Experience item ${at.i + 1}, bullet ${at.j + 1} (sourceIndices ${own.sourceIndices.join(', ')})`
   }
-  const [unit, k] = path.split('.') as [string, string?]
-  return k === undefined ? (PLACES[unit] as string) : `${PLACES[unit]} sentence ${Number(k) + 1}`
+  const [unit, k] = f.path.split('.') as [string, string?]
+  if (k === undefined) return PLACES[unit] as string
+  const where = `${PLACES[unit]} sentence ${Number(k) + 1}`
+  if (f.detail === NAMES_EMPLOYER) return where
+  // The path came from gating this same text, so the sentence exists.
+  const sentence = splitSentences(unit === SUMMARY ? draft.summary : draft.coverBody)[
+    Number(k)
+  ] as string
+  return `${where} ("${safeCut(sentence, MAX_QUOTE_CHARS)}")`
 }
 
 /** The CRM's own feedback: a place, then the gate's detail, a fixed reason or the reviewer line. */
 function feedbackOf(pending: Pending, draft: TailoredDraft): string[] {
   return [...pending.values()]
     .flat()
-    .map((f) => `${place(f.path, draft)}: ${f.detail ?? REASONS[f.reason] ?? f.reason}.`)
+    .map((f) => `${place(f, draft)}: ${f.detail ?? REASONS[f.reason] ?? f.reason}.`)
 }
 
 const sameSources = (a: readonly number[], b: readonly number[]): boolean =>
