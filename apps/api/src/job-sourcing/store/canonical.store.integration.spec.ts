@@ -504,6 +504,20 @@ describe.skipIf(!hasDatabaseUrl())('canonical store (Task 4.5, real Postgres)', 
       )
       expect(await historyOf(a)).toHaveLength(1)
     })
+
+    // manager-role plan PR 2: MANAGER is not an ADMIN, at the mint or at the database check.
+    it('refuses a MANAGER at the mint, and an ADMIN demoted to MANAGER at the database check', async () => {
+      expect(() => asAdminActor({ id: kit.actor, role: 'MANAGER' })).toThrow(ForbiddenActorError)
+      const a = await record({ nativeId: 'g3' })
+      await resolveRecordsTx(db, [a])
+      const demoted = await newAdmin('to-manager')
+      const actor = asAdminActor({ id: demoted, role: 'ADMIN' })
+      await session.admin.query(`UPDATE users SET role = 'MANAGER' WHERE id = $1`, [demoted])
+      await expect(db.transaction((tx) => splitRecord(tx, actor, a, 'x'))).rejects.toBeInstanceOf(
+        ForbiddenActorError,
+      )
+      expect(await historyOf(a)).toHaveLength(1)
+    })
   })
 
   describe('SR-M-2: squatting and its recovery', () => {

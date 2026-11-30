@@ -14,7 +14,7 @@ import { JwtAuthGuard } from '../auth/jwt.guard'
 import { RolesGuard } from '../common/guards/roles.guard'
 import { HrAccessService } from '../common/hr-access.service'
 import { DatabaseService } from '../database/database.service'
-import { jobSources, users } from '../database/schema'
+import { jobSources, teamMembers, teams, users } from '../database/schema'
 import * as schema from '../database/schema'
 import { DouRssProvider } from './dou.provider'
 import { JobSourcingController } from './job-sourcing.controller'
@@ -61,7 +61,9 @@ const HR = persona('02', 'HR')
 const SENIOR = persona('03', 'SENIOR')
 const JUNIOR = persona('04', 'JUNIOR')
 const DROP = persona('06', 'DROP')
-const ALL = [ADMIN, HR, SENIOR, JUNIOR, DROP]
+// manager-role plan PR 2: MANAGER is seeded too, so the service checks below run on a real row
+const MANAGER = persona('07', 'MANAGER')
+const ALL = [ADMIN, HR, SENIOR, JUNIOR, DROP, MANAGER]
 
 const SOURCE_ID = 'e7f8a9b0-1c2d-4e3f-cc00-0000000000f1'
 
@@ -244,7 +246,7 @@ describe.skipIf(!hasDatabaseUrl())(
     })
 
     describe('GET /api/job-sourcing/sources — budget state is ADMIN-only', () => {
-      for (const p of [HR, SENIOR, JUNIOR, DROP]) {
+      for (const p of [HR, SENIOR, JUNIOR, DROP, MANAGER]) {
         it(`${p.role} → 403, refused by the controller guard`, async () => {
           const { status, code } = await request('GET', '/api/job-sourcing/sources', p)
           expect(status).toBe(403)
@@ -265,7 +267,7 @@ describe.skipIf(!hasDatabaseUrl())(
     })
 
     describe('POST /api/job-sourcing/collect — spending the quota is ADMIN-only', () => {
-      for (const p of [HR, SENIOR, JUNIOR, DROP]) {
+      for (const p of [HR, SENIOR, JUNIOR, DROP, MANAGER]) {
         it(`${p.role} → 403 (controller guard) AND nothing is collected`, async () => {
           const { status, code } = await request('POST', '/api/job-sourcing/collect', p)
           expect(status).toBe(403)
@@ -421,14 +423,16 @@ describe.skipIf(!hasDatabaseUrl())(
      *
      * A removed role is the easiest thing in this file to put back by accident: a
      * widened `@Roles` set in a refactor, a copied decorator, a merge that takes
-     * the wrong side. So both layers are pinned per endpoint, and the two
-     * assertions are deliberately different — the HTTP rows require the GUARD's
-     * api-error code, the service rows require the SERVICE's own sentence. Neither
-     * can cover for the other's absence, which is the MED-1 lesson above applied
-     * to a role rather than to a route.
+     * the wrong side. So both layers are pinned per endpoint. Since review round 2
+     * both refuse with the same coded `FORBIDDEN_INSUFFICIENT_ROLE` 403, so the CALL
+     * PATH tells them apart, not the text: the HTTP rows go through the guard, the
+     * service rows call the service directly, where no guard runs. Neither can
+     * cover for the other's absence, which is the MED-1 lesson above applied to a
+     * role rather than to a route.
      */
     describe('task-sources-07c: SENIOR is refused on all six HR/ADMIN queue endpoints', () => {
-      const SENIOR_REFUSAL = 'Vacancy sourcing is run by ADMIN and HR'
+      // Review round 2: the service gate throws the coded FORBIDDEN_INSUFFICIENT_ROLE 403.
+      const SENIOR_REFUSAL = "You don't have permission to do this"
       const SUGGESTION_ID = 'e7f8a9b0-1c2d-4e3f-cc00-0000000000a1'
       const EXCLUSION_ID = 'e7f8a9b0-1c2d-4e3f-cc00-0000000000a2'
       const ABSENT_ID = 'e7f8a9b0-1c2d-4e3f-cc00-0000000000ff'
@@ -450,8 +454,8 @@ describe.skipIf(!hasDatabaseUrl())(
           expect(code).toBe(GUARD_REFUSAL_CODE)
         })
 
-        it(`${verb} ${url} — JUNIOR / DROP stay refused too`, async () => {
-          for (const p of [JUNIOR, DROP]) {
+        it(`${verb} ${url} — JUNIOR / DROP / MANAGER stay refused too`, async () => {
+          for (const p of [JUNIOR, DROP, MANAGER]) {
             const { status, code } = await request(verb, url, p)
             expect(status, `${p.role} on ${verb} ${url}`).toBe(403)
             expect(code, `${p.role} on ${verb} ${url}`).toBe(GUARD_REFUSAL_CODE)
@@ -574,6 +578,57 @@ describe.skipIf(!hasDatabaseUrl())(
             .filter((o): o is PromiseRejectedResult => o.status === 'rejected')
             .map((o) => String((o.reason as Error).message))
           expect(refusals.join(' | ')).not.toContain(SENIOR_REFUSAL)
+        })
+
+        // manager-role plan PR 2 (review round 1, SPEC-H-2): the first gate is an allow-list
+        // (ADMIN, HR), so a MANAGER is refused on the queue methods before any row is read: no
+        // 404 on an absent id, no existence oracle. Sources and collection keep their own
+        // ADMIN-only refusal. Pinned per method, so a widened check shows up here.
+        it('MANAGER: no public method serves him; refused before any row is read', async () => {
+          const outcomes = await Promise.allSettled([
+            service.listSuggestions(undefined, MANAGER),
+            service.listSuggestions(SENIOR.id, MANAGER),
+            service.updateStatus(SUGGESTION_ID, { status: 'REJECTED' }, MANAGER),
+            service.openOpportunity(SUGGESTION_ID, MANAGER),
+            service.listExclusions(undefined, MANAGER),
+            service.listExclusions(SENIOR.id, MANAGER),
+            service.createExclusion({ scope: 'GLOBAL', kind: 'COMPANY', value: 'Acme' }, MANAGER),
+            service.deleteExclusion(EXCLUSION_ID, MANAGER),
+            service.listSources(MANAGER),
+            service.collectAllAsActor(MANAGER),
+          ])
+          const got = outcomes.map((o) =>
+            o.status === 'fulfilled'
+              ? 'RESOLVED'
+              : `${(o.reason as { getStatus?: () => number }).getStatus?.() ?? '?'} ${String((o.reason as Error).message)}`,
+          )
+          expect(got).toEqual([
+            ...Array<string>(8).fill(`403 ${SENIOR_REFUSAL}`),
+            `403 ${SERVICE_REFUSAL}`,
+            `403 ${SERVICE_REFUSAL}`,
+          ])
+          expect(provider.collectCalls).toBe(0)
+        })
+
+        // manager-role plan PR 2: collection offers postings to `findEligibleSeniorIds`
+        // (role = 'SENIOR'); a MANAGER in the same active team as the SENIOR is never offered one.
+        it('MANAGER: an active team member is no eligible senior; the SENIOR beside him is', async () => {
+          const teamId = '0b5c0de0-0000-4000-8000-0000000000aa'
+          await dbSvcRef.db
+            .insert(teams)
+            .values({ id: teamId, name: 'rbac manager team', type: 'SENIOR' })
+          try {
+            await dbSvcRef.db.insert(teamMembers).values([
+              { teamId, userId: SENIOR.id },
+              { teamId, userId: MANAGER.id },
+            ])
+            const eligible = await service.findSeniorsForTesting()
+            expect(eligible).toContain(SENIOR.id)
+            expect(eligible).not.toContain(MANAGER.id)
+          } finally {
+            await dbSvcRef.db.delete(teamMembers).where(eq(teamMembers.teamId, teamId))
+            await dbSvcRef.db.delete(teams).where(eq(teams.id, teamId))
+          }
         })
       })
     })

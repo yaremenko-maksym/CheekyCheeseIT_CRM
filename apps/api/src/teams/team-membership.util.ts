@@ -1,12 +1,12 @@
 import { ForbiddenException, HttpStatus } from '@nestjs/common'
 import { and, eq, isNull } from 'drizzle-orm'
-import type { SessionUser } from '@crm/shared'
+import type { Role, SessionUser } from '@crm/shared'
 import { apiError } from '../common/api-error'
 import { teamMembers, teams, users } from '../database/schema'
 import type { DrizzleTx } from '../database/types'
 import { markSeniorDirty } from '../job-sourcing/dirty-producers'
 import type { NotificationsService } from '../notifications/notifications.service'
-import { isHrOfTeam } from './team-access.util'
+import { MEMBER_ROLES, isHrOfTeam } from './team-access.util'
 import type { TeamAuditLogService } from './team-audit-log.service'
 import type { ProjectWithMembers } from './team-mapping.util'
 import type { TeamsDb } from './team-membership-read.util'
@@ -23,6 +23,16 @@ export interface TeamMembershipDeps {
   notifications: Pick<NotificationsService, 'emitInTx' | 'createManyInTx'>
   fetchAllProjects: () => Promise<ProjectWithMembers[]>
 }
+
+/**
+ * Who may be added as a member: every role membership grants access to, plus MANAGER (owner decision
+ * 2026-11-29: ADMIN may add a MANAGER to a team; his row grants him no access, see `assertAccess`).
+ * Derived, so the two sets cannot drift apart alone.
+ */
+export const MEMBER_TARGET_ROLES: ReadonlySet<string> = new Set<string>([
+  ...MEMBER_ROLES,
+  'MANAGER' satisfies Role,
+])
 
 export async function addTeamMember(
   deps: TeamMembershipDeps,
@@ -47,6 +57,9 @@ export async function addTeamMember(
   const user = await deps.db.query.users.findFirst({ where: eq(users.id, userId) })
   if (!user) throw apiError('USER_NOT_FOUND', HttpStatus.NOT_FOUND)
   if (user.role === 'ADMIN') throw apiError('TEAM_ADMIN_CANNOT_BE_MEMBER', HttpStatus.BAD_REQUEST)
+  // Allowlist: a role no set names (a retired one) is never added.
+  if (!MEMBER_TARGET_ROLES.has(user.role))
+    throw apiError('TEAM_ROLE_CANNOT_BE_MEMBER', HttpStatus.BAD_REQUEST)
 
   // SEC-02 (HIGH) addMember vector: HR adding an arbitrary SENIOR via
   // POST /teams/:id/members is the same BOLA class as the create() vector —
@@ -63,6 +76,11 @@ export async function addTeamMember(
   // the drop's projects. Drop-teams are built by createDropTeam (ADMIN user flow).
   if (user.role === 'DROP' && currentUser.role !== 'ADMIN') {
     throw apiError('TEAM_ADD_DROP_ADMIN_ONLY', HttpStatus.FORBIDDEN)
+  }
+  // Owner decision 2026-11-29: only ADMIN adds a MANAGER to a team. His row grants him no access,
+  // but who sits on a roster is still an ADMIN call, not an HR one.
+  if (user.role === 'MANAGER' && currentUser.role !== 'ADMIN') {
+    throw apiError('TEAM_ADD_MANAGER_ADMIN_ONLY', HttpStatus.FORBIDDEN)
   }
 
   // Prevent adding a second SENIOR
@@ -184,6 +202,13 @@ export async function removeTeamMember(
   const removedRole = memberToRemove.user?.role
   if (removedRole === 'SENIOR') {
     throw apiError('TEAM_CANNOT_REMOVE_SENIOR', HttpStatus.BAD_REQUEST)
+  }
+
+  // Owner decision 2026-11-29 (SR-M-1 / CR3-M-2): who sits on a roster as MANAGER is an ADMIN
+  // call both ways — the mirror of the add gate (`TEAM_ADD_MANAGER_ADMIN_ONLY`), refused before
+  // any write.
+  if (removedRole === 'MANAGER' && currentUser.role !== 'ADMIN') {
+    throw apiError('TEAM_REMOVE_MANAGER_ADMIN_ONLY', HttpStatus.FORBIDDEN)
   }
 
   if (removedRole === 'HR') {

@@ -13,7 +13,7 @@
  */
 import { ForbiddenException } from '@nestjs/common'
 import { describe, expect, it, vi } from 'vitest'
-import type { SessionUser } from '@crm/shared'
+import type { Role, SessionUser } from '@crm/shared'
 import { TeamsService } from './teams.service'
 import { makeNotificationsStub } from '../notifications/__test-helpers__/notifications-stub'
 import { markSeniorDirty } from '../job-sourcing/dirty-producers'
@@ -793,5 +793,103 @@ describe('TeamsService.mapTeam — DROP branch isolation', () => {
     expect(team.type).toBe('SENIOR')
     expect(team.members).toHaveLength(1)
     expect(team.members[0]!.role).toBe('SENIOR')
+  })
+})
+
+// manager-role plan PR 2 (AC 2/3): MANAGER has no team access in PR 2. Team membership is not a
+// grant: `addTeamMember` now refuses a MANAGER target, but a member row can predate that check, so
+// the read gates must refuse him even when he IS an active member. No explicit MANAGER branch does
+// it: `assertAccess` returns on membership only for MEMBER_ROLES and `findAll` ends in a deny tail.
+describe('TeamsService — MANAGER default deny (manager-role plan PR 2)', () => {
+  const managerViewer: SessionUser = { ...dropViewer, id: 'mgr-A', role: 'MANAGER' }
+  const withManager = () =>
+    dropTeamRow('team-m', [
+      { userId: 'mgr-A', role: 'MANAGER' },
+      { userId: 'hr-1', role: 'HR' },
+    ])
+
+  it('findAll returns no team, even one he is an active member of', async () => {
+    const { svc, db } = service({ users: [], teams: [], teamMembers: [], projects: [] })
+    db.query.teams.findMany = vi.fn().mockResolvedValue([withManager()])
+    db.query.projects.findMany = vi.fn().mockResolvedValue([])
+
+    expect(await svc.findAll(managerViewer)).toEqual([])
+  })
+
+  it('findOne answers 403, even for a team he is an active member of', async () => {
+    const { svc, db } = service({ users: [], teams: [], teamMembers: [], projects: [] })
+    db.query.teams.findFirst = vi.fn().mockResolvedValue(withManager())
+    db.query.projects.findMany = vi.fn().mockResolvedValue([])
+
+    await expect(svc.findOne('team-m', managerViewer)).rejects.toBeInstanceOf(ForbiddenException)
+  })
+})
+
+// ---------------------------------------------------------------------------
+// manager-role plan PR 2 (AC 3): every role, exhaustively. `Record<Role, …>` makes a new role
+// fail typecheck here until its row is written; an unknown role reaches the deny tail.
+// ---------------------------------------------------------------------------
+
+/** What a viewer of each role gets when he is an ACTIVE member of the team. */
+const AS_MEMBER: Record<Role, boolean> = {
+  ADMIN: true,
+  HR: true,
+  DROP: true,
+  SENIOR: true,
+  JUNIOR: true,
+  MANAGER: false,
+}
+
+/** What a viewer of each role gets when he is NOT a member (and no project links him). */
+const AS_OUTSIDER: Record<Role, boolean> = {
+  ADMIN: true,
+  HR: false,
+  DROP: false,
+  SENIOR: false,
+  JUNIOR: false,
+  MANAGER: false,
+}
+
+function viewerOf(role: string): SessionUser {
+  return { ...dropViewer, id: 'viewer-1', role } as unknown as SessionUser
+}
+
+async function sees(role: string, member: boolean) {
+  const row = dropTeamRow('team-x', [
+    ...(member ? [{ userId: 'viewer-1', role }] : []),
+    { userId: 'senior-1', role: 'SENIOR' },
+  ])
+  const { svc, db } = service({ users: [], teams: [], teamMembers: [], projects: [] })
+  db.query.teams.findMany = vi.fn().mockResolvedValue([row])
+  db.query.teams.findFirst = vi.fn().mockResolvedValue(row)
+  db.query.projects.findMany = vi.fn().mockResolvedValue([])
+  const listed = ((await svc.findAll(viewerOf(role))) as unknown[]).length === 1
+  const opened = await svc.findOne('team-x', viewerOf(role)).then(
+    () => true,
+    (e: unknown) => {
+      expect(e).toBeInstanceOf(ForbiddenException)
+      return false
+    },
+  )
+  return { listed, opened }
+}
+
+describe('TeamsService.findAll / findOne — every role (exhaustive, deny tail)', () => {
+  it.each(Object.entries(AS_MEMBER))(
+    '%s as an active member: sees the team = %s',
+    async (role, ok) => {
+      expect(await sees(role, true)).toEqual({ listed: ok, opened: ok })
+    },
+  )
+
+  it.each(Object.entries(AS_OUTSIDER))(
+    '%s as an outsider: sees the team = %s',
+    async (role, ok) => {
+      expect(await sees(role, false)).toEqual({ listed: ok, opened: ok })
+    },
+  )
+
+  it('an unknown role is denied even as an active member (list empty, open 403)', async () => {
+    expect(await sees('GHOST', true)).toEqual({ listed: false, opened: false })
   })
 })

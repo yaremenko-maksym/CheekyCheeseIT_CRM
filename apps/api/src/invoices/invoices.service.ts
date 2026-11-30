@@ -419,7 +419,7 @@ export class InvoicesService {
       }
       projectNames = names
       contractNumber =
-        counterpartyRow.role === 'ADMIN'
+        counterpartyRow.role === 'ADMIN' || counterpartyRow.role === 'MANAGER'
           ? null
           : await this.lookupContractNumber(counterpartyRow.id, counterpartyRow.role)
       // security-review round 4 (PR #600, HIGH-3) / round 5 (PR #600,

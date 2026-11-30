@@ -18,6 +18,7 @@ import { contractActionState } from './useEmployeeContract'
 export interface ContractActionBarProps {
   status: EmployeeContractStatus
   isDirty: boolean
+  /** Any contract request in flight; every action is disabled so a double-click cannot re-send (QA-L-3). */
   isSaving: boolean
   onSave: () => void
   onMarkReady: () => void
@@ -82,6 +83,7 @@ export function ContractActionBar({
             data-track="contract-sign-prep"
             size="sm"
             variant="secondary"
+            disabled={isSaving}
             onClick={onMarkReady}
           >
             <CheckCheck className="mr-1.5 h-3.5 w-3.5" />
@@ -94,6 +96,7 @@ export function ContractActionBar({
             data-testid="contract-reset-btn"
             size="sm"
             variant="ghost"
+            disabled={isSaving}
             onClick={handleResetClick}
           >
             <RefreshCw className="mr-1.5 h-3.5 w-3.5" />
@@ -106,6 +109,7 @@ export function ContractActionBar({
             data-testid="contract-revert-btn"
             size="sm"
             variant={actions.revertDestructive ? 'destructive' : 'outline'}
+            disabled={isSaving}
             onClick={handleRevertClick}
           >
             <RotateCcw className="mr-1.5 h-3.5 w-3.5" />

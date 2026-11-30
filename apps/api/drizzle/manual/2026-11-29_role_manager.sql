@@ -1,0 +1,28 @@
+-- =============================================================================
+-- Add the MANAGER role: one new label on the `role` type
+-- (manager-role plan PR 2, design §5)
+-- =============================================================================
+--
+-- APPLY:
+--   psql -v ON_ERROR_STOP=1 --single-transaction < <this file>
+--
+-- ORDER
+--   After 2026-11-28_role_type_drop_accountant.sql (PR 1d). Either order is safe: PR 1d rebuilds
+--   the type from the labels in pg_enum, so a MANAGER label added before it is carried across.
+--   Before the container swap: the API of PR 2 writes and reads MANAGER.
+--
+-- WHY THIS FILE HOLDS ONE STATEMENT
+--   The deploy applies each manual file with --single-transaction, and a value added by
+--   `ALTER TYPE ... ADD VALUE` cannot be used before that transaction commits. Nothing else may
+--   go in this file.
+--
+-- IDEMPOTENT
+--   `IF NOT EXISTS`: the replay on every later deploy is a no-op.
+--
+-- ROLLBACK
+--   Postgres cannot drop an enum label in place. Leave the label (an API rolled back below PR 2
+--   still runs while no row holds MANAGER), or rebuild the type without it the way
+--   2026-11-28_role_type_drop_accountant.sql does, after moving every MANAGER user to another role.
+-- =============================================================================
+
+ALTER TYPE role ADD VALUE IF NOT EXISTS 'MANAGER';

@@ -33,6 +33,7 @@ import { AuditLogService } from './audit-log.service'
 import {
   assertAdminTargetEditableForRoleChange,
   assertAssignableRole,
+  assertAssignableRoleOnChange,
   assertSeniorOnlyRoles,
   assertSeniorRoleFloor,
   rolesChanged,
@@ -51,7 +52,7 @@ import { RejoinTeamService } from './rejoin-team.service'
 import { PersonalEmailInviteService } from './personal-email-invite.service'
 import { PersonalEmailInviteMailerService } from './personal-email-invite-mailer.service'
 
-export type AppRole = 'ADMIN' | 'SENIOR' | 'JUNIOR' | 'HR' | 'DROP'
+export type AppRole = 'ADMIN' | 'SENIOR' | 'JUNIOR' | 'HR' | 'DROP' | 'MANAGER'
 
 export type { TeamMemberPreview }
 
@@ -637,6 +638,8 @@ export class UsersService {
 
     // (3)+(4) ADMIN targets are never editable here (another ADMIN / self-demotion).
     assertAdminTargetEditableForRoleChange(existing, actorId)
+    // A MANAGER's own role is frozen too (into MANAGER is refused above).
+    assertAssignableRoleOnChange(role, existing.role)
 
     // SENIOR role floor — only when the user BECOMES a SENIOR here, against the stored roles.
     if (existing.role !== 'SENIOR') assertSeniorRoleFloor(role, existing.technicalRoles)

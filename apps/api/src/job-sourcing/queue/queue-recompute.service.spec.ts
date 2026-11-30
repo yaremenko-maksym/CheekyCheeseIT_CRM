@@ -63,7 +63,8 @@ function scripted({
 }
 
 describe('JobQueueRecomputeService.enqueue', () => {
-  it.each(['HR', 'SENIOR', 'JUNIOR'] as const)(
+  // manager-role plan PR 2: MANAGER is refused like every non-ADMIN
+  it.each(['HR', 'SENIOR', 'JUNIOR', 'MANAGER'] as const)(
     'a %s is refused before any statement runs',
     async (role) => {
       const h = scripted()

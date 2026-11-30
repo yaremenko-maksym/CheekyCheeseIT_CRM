@@ -2901,6 +2901,31 @@ docker compose \
   < "$ROLE_TYPE_DROP_ACCOUNTANT_FILE"
 echo "==> role type drop accountant applied successfully"
 
+# Source: apps/api/drizzle/manual/2026-11-29_role_manager.sql
+# Manager-role plan PR 2: adds the MANAGER label to the `role` enum type, one statement only
+# (ALTER TYPE ... ADD VALUE IF NOT EXISTS). Follows the role type rebuild right above (either
+# order is safe: the rebuild copies the labels from pg_enum) and MUST precede the container swap:
+# the new API writes and reads MANAGER. Its own transaction: a value added by ADD VALUE cannot be
+# used before that transaction commits, so nothing else shares it. Creates no relation, grants
+# nothing. Idempotent: a replay is a no-op.
+ROLE_MANAGER_FILE="/opt/crm/apps/api/drizzle/manual/2026-11-29_role_manager.sql"
+
+if [ ! -f "$ROLE_MANAGER_FILE" ]; then
+  echo "ERROR: DDL file not found at $ROLE_MANAGER_FILE — scp-action may have flattened the tree."
+  ls -la /opt/crm/apps/api/drizzle/manual/ 2>/dev/null || true
+  exit 1
+fi
+
+echo "==> Applying role manager (one transaction, idempotent) — user=${PGUSER} db=${PGDB}"
+docker compose \
+  -f docker-compose.prod.yml \
+  -f docker-compose.ghcr.yml \
+  --env-file .env.production \
+  exec -T postgres \
+  psql -U "$PGUSER" -d "$PGDB" -v ON_ERROR_STOP=1 --single-transaction \
+  < "$ROLE_MANAGER_FILE"
+echo "==> role manager applied successfully"
+
 # Source: apps/api/drizzle/manual/2026-11-28_nbu_daily_rates.sql
 # Creates nbu_daily_rates (class A; the official NBU rate of one past day, no personal data).
 # MUST precede the grants file: its grant names the table unconditionally and fails 42P01 on a

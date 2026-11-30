@@ -9,7 +9,7 @@ import type { User } from '../database/schema'
 import { ContractPdfService } from './contract-pdf.service'
 import { safeContractFilename } from './contract-filename.util'
 import { EmployeeContractsService } from './employee-contracts.service'
-import { SignedContractsService } from './signed-contracts.service'
+import { renderContractSnapshot } from './contract-rendering'
 
 /**
  * A3-1 — Self-service onboarding contract endpoints.
@@ -67,15 +67,20 @@ export class OnboardingContractController {
     })) as User | undefined
     if (!userRow) throw apiError('USER_NOT_FOUND', HttpStatus.NOT_FOUND)
 
-    const { body } = SignedContractsService.interpolateVariables(
+    // CR-L-4 (owner 2026-11-30): the preview is exactly the text `sign` will snapshot —
+    // saved custom values and the company requisites included, never a literal `{{key}}`.
+    const companyRow = await this.db.db.query.companyAccount.findFirst()
+    const { snapshot } = renderContractSnapshot(
       contract.bodyMarkdown,
       userRow,
       new Date(),
+      (contract.customValues as Record<string, string> | null) ?? {},
+      companyRow?.requisitesMarkdown,
     )
 
     const { pdfBuffer } = await this.contractPdf.generateContractPdf({
       contractNumber: '',
-      bodyMarkdown: body,
+      bodyMarkdown: snapshot,
       signedTypedName: '',
       signedAt: null,
       verifyUrl: '',

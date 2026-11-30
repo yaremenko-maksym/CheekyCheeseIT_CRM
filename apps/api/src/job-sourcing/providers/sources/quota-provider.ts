@@ -44,6 +44,23 @@ export function requireApiKey(
   return credential.apiKey
 }
 
+/**
+ * The companion value to send (`QUOTA_PROVIDER_COMPANION_ENV_KEY`), or `SourceNotReadyError` naming
+ * the companion's variable. Asked BEFORE `requireApiKey`, so a run missing only the companion names
+ * the companion, and one missing only the key names the key.
+ */
+export function requireCompanion(
+  sourceType: JobSourceType,
+  envKey: QuotaEnvKey,
+  credential: QuotaCredential,
+): string {
+  const value = credential.companion
+  if (value === undefined || value === null || value === '') {
+    throw new SourceNotReadyError(sourceType, envKey)
+  }
+  return value
+}
+
 /** The ctx the loop sees: the worker's secrets plus the ones this adapter knows it sends. */
 export function withSecrets(ctx: CollectionContext, secrets: readonly string[]): CollectionContext {
   // Refuse, with no value in the message, a secret the redactor cannot represent: registering it

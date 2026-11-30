@@ -31,6 +31,9 @@ describe('assertAssignableRole', () => {
       'DROP_ROLE_CHANGE_VIA_DEDICATED_ENDPOINT',
     )
   })
+  it('forbids MANAGER (plan PR 2)', () => {
+    expect(codeOf(() => assertAssignableRole('MANAGER'))).toBe('MANAGER_ROLE_CHANGE_FORBIDDEN')
+  })
   it.each(['SENIOR', 'JUNIOR', 'HR'] as Role[])('allows %s', (r) => {
     expect(() => assertAssignableRole(r)).not.toThrow()
   })
@@ -58,6 +61,20 @@ describe('assertAssignableRoleOnChange', () => {
   })
   it('allows an ordinary change', () => {
     expect(() => assertAssignableRoleOnChange('SENIOR', 'JUNIOR')).not.toThrow()
+  })
+  it('forbids changing to MANAGER (plan PR 2)', () => {
+    expect(codeOf(() => assertAssignableRoleOnChange('MANAGER', 'JUNIOR'))).toBe(
+      'MANAGER_ROLE_CHANGE_FORBIDDEN',
+    )
+  })
+  it('forbids changing a MANAGER away (plan PR 2)', () => {
+    expect(codeOf(() => assertAssignableRoleOnChange('HR', 'MANAGER'))).toBe(
+      'MANAGER_ROLE_CHANGE_FORBIDDEN',
+    )
+  })
+  it('allows a MANAGER resubmitting MANAGER or omitting the role', () => {
+    expect(() => assertAssignableRoleOnChange('MANAGER', 'MANAGER')).not.toThrow()
+    expect(() => assertAssignableRoleOnChange(undefined, 'MANAGER')).not.toThrow()
   })
 })
 
@@ -147,6 +164,53 @@ describe('assertSeniorOnlyRoles', () => {
     expect(() => assertSeniorOnlyRoles('SENIOR', ['BACKEND_ENGINEER'])).not.toThrow()
     expect(() => assertSeniorOnlyRoles('JUNIOR', undefined)).not.toThrow()
     expect(() => assertSeniorOnlyRoles('JUNIOR', [])).not.toThrow()
+  })
+})
+
+describe('role-chain helpers — every role, MANAGER included (manager-role plan PR 2)', () => {
+  // exhaustive: a new Role label fails to compile here until its row is written
+  const EXPECTED: Record<
+    Role,
+    { assignable: unknown; floorEmpty: unknown; seniorOnlyWithRoles: unknown }
+  > = {
+    ADMIN: {
+      assignable: 'ADMIN_ROLE_ASSIGNMENT_FORBIDDEN',
+      floorEmpty: undefined,
+      seniorOnlyWithRoles: 'TECHNICAL_ROLES_SENIOR_ONLY',
+    },
+    SENIOR: {
+      assignable: undefined,
+      floorEmpty: 'SENIOR_MIN_ROLES',
+      seniorOnlyWithRoles: undefined,
+    },
+    JUNIOR: {
+      assignable: undefined,
+      floorEmpty: undefined,
+      seniorOnlyWithRoles: 'TECHNICAL_ROLES_SENIOR_ONLY',
+    },
+    HR: {
+      assignable: undefined,
+      floorEmpty: undefined,
+      seniorOnlyWithRoles: 'TECHNICAL_ROLES_SENIOR_ONLY',
+    },
+    DROP: {
+      assignable: 'DROP_ROLE_CHANGE_VIA_DEDICATED_ENDPOINT',
+      floorEmpty: undefined,
+      seniorOnlyWithRoles: 'TECHNICAL_ROLES_SENIOR_ONLY',
+    },
+    MANAGER: {
+      assignable: 'MANAGER_ROLE_CHANGE_FORBIDDEN',
+      floorEmpty: undefined,
+      seniorOnlyWithRoles: 'TECHNICAL_ROLES_SENIOR_ONLY',
+    },
+  }
+
+  it.each(Object.entries(EXPECTED) as [Role, (typeof EXPECTED)[Role]][])('%s', (role, want) => {
+    expect(codeOf(() => assertAssignableRole(role))).toBe(want.assignable)
+    expect(codeOf(() => assertSeniorRoleFloor(role, []))).toBe(want.floorEmpty)
+    expect(codeOf(() => assertSeniorOnlyRoles(role, ['BACKEND_ENGINEER']))).toBe(
+      want.seniorOnlyWithRoles,
+    )
   })
 })
 

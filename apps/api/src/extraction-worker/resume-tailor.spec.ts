@@ -238,6 +238,8 @@ describe('tailorResume — one writing call on the strongest model', () => {
     expect(calls[0]!.instruction).toBe(TAILOR_INSTRUCTION)
     expect(calls[0]!.schema).toBe(tailorReplySchema)
     expect(calls[0]!.signal).toBe(signal)
+    // An HR click: interactive, so it may spend the reserve background calls leave.
+    expect(calls[0]!.priority).toBeUndefined()
     expect(calls[0]!.input).toBe(tailorWriteInput(BODY))
   })
 

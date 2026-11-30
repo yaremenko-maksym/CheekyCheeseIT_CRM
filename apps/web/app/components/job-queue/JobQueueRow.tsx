@@ -57,6 +57,10 @@ const SOURCE_NAME: Record<JobSourceType, string> = {
   FOURDAYWEEK_API: '4 Day Week',
   GERMANTECHJOBS_API: 'GermanTechJobs',
   JOBTECH_API: 'Arbetsförmedlingen',
+  WEB3CAREER_API: 'Web3.career',
+  FINDWORK_API: 'Findwork',
+  ADZUNA_API: 'Adzuna',
+  CAREERJET_API: 'Careerjet',
 }
 
 /** Product name of a source type; an unknown code falls back to the raw value. */

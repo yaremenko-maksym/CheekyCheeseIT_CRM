@@ -22,6 +22,7 @@ import type { ProjectDetailDto, ProjectMemberDto } from '@crm/shared'
 import { loadCatalog, I18nTestProvider } from '@/test/i18n'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { ROLE_VARIANT } from '../constants'
+import { ROLE_VARIANT as USER_ROLE_VARIANT } from '@/components/users/constants'
 import { MemberRow, ProjectDropDistribution, ProjectEffectiveTeamCard } from '../ProjectTeamCards'
 
 // Radix <AvatarImage> only mounts its <img> after a successful load, which jsdom never
@@ -158,13 +159,18 @@ function member(overrides: Partial<ProjectMemberDto> = {}): ProjectMemberDto {
 }
 
 describe('ROLE_VARIANT', () => {
-  it('maps the four badge roles to their variants (DROP is intentionally absent)', () => {
+  it('maps the badge roles to their variants; MANAGER gets the shared outline badge (DROP is intentionally absent)', () => {
     expect(ROLE_VARIANT).toEqual({
       ADMIN: 'admin',
       SENIOR: 'senior',
       JUNIOR: 'junior',
       HR: 'hr',
+      MANAGER: 'outline',
     })
+  })
+
+  it('MANAGER uses the same badge as the users list (one shared MANAGER badge)', () => {
+    expect(ROLE_VARIANT.MANAGER).toBe(USER_ROLE_VARIANT.MANAGER)
   })
 })
 
@@ -186,6 +192,7 @@ describe('MemberRow', () => {
     ['HR', 'HR', 'text-purple-400'],
     ['JUNIOR', 'Джуніор', 'text-green-400'],
     ['DROP', 'Дроп', 'text-green-400'], // no ROLE_VARIANT entry -> junior
+    ['MANAGER', 'Менеджер', 'text-foreground'], // the shared outline badge, not junior green
   ] as const)('role %s -> label and badge colour', (role, label, cls) => {
     wrap(<MemberRow member={member({ role })} canManage={false} onRemove={() => {}} />)
     expect(screen.getByText(label)).toHaveClass(cls)

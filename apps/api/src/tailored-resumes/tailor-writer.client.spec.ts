@@ -147,3 +147,63 @@ describe('TailorWriterClient', () => {
     })
   })
 })
+
+describe('TailorWriterClient.readiness — the worker preflight, no model request', () => {
+  const PREFLIGHT = { events: [], health: { modelListStale: false, failedJobs: [] } }
+
+  it.each(['READY', 'LIMITS_EXHAUSTED', 'NO_ROUTE'] as const)(
+    'passes the worker answer %s through, from /preflight with the bearer secret',
+    async (readiness) => {
+      workerEnv()
+      const calls = stubFetch({ ...PREFLIGHT, readiness })
+      expect(await new TailorWriterClient().readiness()).toBe(readiness)
+      expect(calls).toHaveLength(1)
+      expect(calls[0]!.url).toBe(`${URL_}/preflight`)
+      expect(calls[0]!.init.headers?.authorization).toBe(`Bearer ${SECRET}`)
+      expect(calls[0]!.init.body).toBeUndefined()
+    },
+  )
+
+  it('an unset worker is NO_ROUTE and sends nothing', async () => {
+    vi.stubEnv('EXTRACTION_WORKER_URL', '')
+    vi.stubEnv('EXTRACTION_WORKER_SECRET', '')
+    const calls = stubFetch({ ...PREFLIGHT, readiness: 'READY' })
+    expect(await new TailorWriterClient().readiness()).toBe('NO_ROUTE')
+    expect(calls).toHaveLength(0)
+  })
+
+  it.each([
+    ['a 500', { error: 'x' }, 500],
+    ['a malformed reply', 'not json', 200],
+    ['an unknown readiness', { ...PREFLIGHT, readiness: 'MAYBE' }, 200],
+  ] as const)('%s is UNREACHABLE, never a throw', async (_name, reply, status) => {
+    workerEnv()
+    stubFetch(reply, status)
+    expect(await new TailorWriterClient().readiness()).toBe('UNREACHABLE')
+  })
+
+  it('a failed status is UNREACHABLE even when its body reads as a readiness', async () => {
+    workerEnv()
+    stubFetch({ ...PREFLIGHT, readiness: 'READY' }, 500)
+    expect(await new TailorWriterClient().readiness()).toBe('UNREACHABLE')
+  })
+
+  it('waits for the preflight timeout, not a zero one: a reply after 50 ms is read', async () => {
+    workerEnv()
+    vi.stubGlobal(
+      'fetch',
+      (_url: string, init: { signal?: AbortSignal }) =>
+        new Promise<Response>((resolve, reject) => {
+          const t = setTimeout(
+            () => resolve(new Response(JSON.stringify({ ...PREFLIGHT, readiness: 'READY' }))),
+            50,
+          )
+          init.signal?.addEventListener('abort', () => {
+            clearTimeout(t)
+            reject(Object.assign(new Error('aborted'), { name: 'AbortError' }))
+          })
+        }),
+    )
+    expect(await new TailorWriterClient().readiness()).toBe('READY')
+  })
+})

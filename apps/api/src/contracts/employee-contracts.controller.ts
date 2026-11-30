@@ -14,7 +14,11 @@ import {
 import type { FastifyReply } from 'fastify'
 import { Throttle } from '@nestjs/throttler'
 import type { Locale, SessionUser } from '@crm/shared'
-import { updateCustomValuesSchema, updateEmployeeContractSchema } from '@crm/shared'
+import {
+  revertContractSchema,
+  updateCustomValuesSchema,
+  updateEmployeeContractSchema,
+} from '@crm/shared'
 import { apiError } from '../common/api-error'
 import { CurrentUser } from '../auth/current-user.decorator'
 import { Roles } from '../common/decorators/roles.decorator'
@@ -24,7 +28,7 @@ import type { User } from '../database/schema'
 import { RequestLocale } from '../i18n/request-locale'
 import { ContractPdfService } from './contract-pdf.service'
 import { safeContractFilename } from './contract-filename.util'
-import { renderContractTemplate } from './contract-rendering'
+import { renderContractSnapshot } from './contract-rendering'
 import { EmployeeContractsService } from './employee-contracts.service'
 import { SignedContractsService } from './signed-contracts.service'
 
@@ -103,10 +107,17 @@ export class EmployeeContractsController {
    * POST /api/users/:id/contract/revert
    * Revert READY_TO_SIGN | SIGNED → DRAFT.
    * If reverting from SIGNED: also deletes tos_acceptances (forces re-onboarding).
+   * Body `{ expectedStatus }` — the status the ADMIN confirmed; 409 CONTRACT_STATUS_CHANGED
+   * when the contract moved meanwhile (QA-M-1, fail-closed).
    */
   @Post(':id/contract/revert')
-  async revert(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() viewer: SessionUser) {
-    return this.service.revert(id, viewer)
+  async revert(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() body: unknown,
+    @CurrentUser() viewer: SessionUser,
+  ) {
+    const { expectedStatus } = revertContractSchema.parse(body)
+    return this.service.revert(id, expectedStatus, viewer)
   }
 
   /**
@@ -196,15 +207,11 @@ export class EmployeeContractsController {
       })
       if (!signed) throw apiError('SIGNED_CONTRACT_NOT_FOUND', HttpStatus.NOT_FOUND)
 
-      const { body } = SignedContractsService.interpolateVariables(
-        contract.bodyMarkdown,
-        userRow,
-        new Date(signed.signedAt),
-      )
-
       pdfParams = {
         contractNumber: signed.contractNumber ?? '',
-        bodyMarkdown: body,
+        // CR-L-4: a signed contract renders from its stored snapshot — the text that was
+        // signed — never re-rendered from live data.
+        bodyMarkdown: signed.bodyMarkdownSnapshot,
         signedTypedName: signed.signedTypedName ?? '',
         signedAt: new Date(signed.signedAt),
         verifyUrl: `${frontendUrl}/contract/v/${signed.id}`,
@@ -213,17 +220,21 @@ export class EmployeeContractsController {
     } else {
       // DRAFT or READY_TO_SIGN — unsigned preview.
       // Pass customValues so the PDF preview reflects admin-filled variables.
+      // CR-L-4: the same text `sign` will snapshot (company requisites included) — the owner
+      // reaches this route for his own contract too.
       const customValues = (contract.customValues as Record<string, string> | null) ?? {}
-      const { body } = renderContractTemplate(
+      const companyRow = await this.db.db.query.companyAccount.findFirst()
+      const { snapshot } = renderContractSnapshot(
         contract.bodyMarkdown,
         userRow,
         new Date(),
         customValues,
+        companyRow?.requisitesMarkdown,
       )
 
       pdfParams = {
         contractNumber: '',
-        bodyMarkdown: body,
+        bodyMarkdown: snapshot,
         signedTypedName: '',
         signedAt: null,
         verifyUrl: '',

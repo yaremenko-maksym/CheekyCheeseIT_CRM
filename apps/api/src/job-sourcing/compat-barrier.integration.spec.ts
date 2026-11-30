@@ -85,7 +85,7 @@ const SENIORS = [S_DECIDER, S_BYSTANDER]
 const SENIOR_IDS = SENIORS.map((s) => s.id)
 
 /**
- * task-sources-07c closed the queue to seniors (`JobSourcingService.assertNotSenior`), so every
+ * task-sources-07c closed the queue to seniors (`JobSourcingService.assertSourcingRole`), so every
  * `listSuggestions` / `updateStatus` call here runs as an ADMIN. The seniors stay the SUBJECTS of
  * the queue — only the actor moved. A real `users` row is required, not just a session: the
  * `job_suggestions.status_changed_by` FK references `users.id`.

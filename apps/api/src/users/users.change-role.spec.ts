@@ -171,6 +171,24 @@ describe('UsersService.changeRole — SEC-03: privilege escalation guard', () =>
     })
   })
 
+  it('plan PR 2: a change into MANAGER is refused, nothing written', async () => {
+    const db = makeDb({ existingUser: makeDbUser(SENIOR_ID, 'SENIOR') })
+    const service = makeUsersService(db)
+    await expect(service.changeRole(SENIOR_ID, 'MANAGER', ADMIN_ID)).rejects.toMatchObject({
+      response: expect.objectContaining({ code: 'MANAGER_ROLE_CHANGE_FORBIDDEN', statusCode: 403 }),
+    })
+    expect(db.db.update).not.toHaveBeenCalled()
+  })
+
+  it('plan PR 2: a MANAGER cannot be changed to another role, nothing written', async () => {
+    const db = makeDb({ existingUser: makeDbUser(SENIOR_ID, 'MANAGER') })
+    const service = makeUsersService(db)
+    await expect(service.changeRole(SENIOR_ID, 'HR', ADMIN_ID)).rejects.toMatchObject({
+      response: expect.objectContaining({ code: 'MANAGER_ROLE_CHANGE_FORBIDDEN', statusCode: 403 }),
+    })
+    expect(db.db.update).not.toHaveBeenCalled()
+  })
+
   it('AC2e: throws NotFoundException when target user does not exist', async () => {
     const db = makeDb({ existingUser: null })
     const service = makeUsersService(db)

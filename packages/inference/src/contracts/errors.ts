@@ -9,5 +9,11 @@ export const INFERENCE_ERROR_CODES = [
    * spent models, the CREDIT bit). Carries no reset time (ADR Amendment 2026-11-08, H.2).
    */
   'LIMITS_EXHAUSTED',
+  /**
+   * A background call (`priority: 'background'`) got no answer, and at least one limit-blocked route
+   * was held back only by the interactive reserve: interactive calls still have requests there. The
+   * caller defers to its next cycle; it is no limit and never a health flag.
+   */
+  'RESERVED_FOR_INTERACTIVE',
 ] as const
 export type InferenceErrorCode = (typeof INFERENCE_ERROR_CODES)[number]

@@ -617,6 +617,11 @@ export function ownCapRemaining(
   return ownCapOf(p, limit.requestsPerDay) - current(providerRecord(s, p), today).requests
 }
 
+/** Tokens the provider's own cap counted today; read-only, like `isOwnCapReached`. */
+export function ownCapTokensUsed(s: RouteState, p: HostedProvider, today: string): number {
+  return current(providerRecord(s, p), today).tokens
+}
+
 /** A token count as the file can hold it: a safe non-negative integer (SR-M-66). */
 function tokenSum(total: number, add: number): number {
   const clean = Number.isFinite(add) ? Math.max(0, Math.floor(add)) : 0

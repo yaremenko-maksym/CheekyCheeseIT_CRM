@@ -146,13 +146,16 @@ describe('ProfileEditFields — SENIOR technical roles', () => {
     expect(screen.queryByTestId('roles-section-error')).toBeNull()
   })
 
-  it('a JUNIOR keeps the stack: dropping to 1 technology saves with no error', async () => {
-    const ue = await setup(makeUser('JUNIOR', [], ['React', 'Go']))
-    expect(screen.queryByTestId('roles-section')).toBeNull()
-    await ue.click(screen.getByRole('button', { name: 'Видалити Go' }))
-    await flush()
-    expect(mutate.mock.calls).toEqual([[{ techStack: ['React'] }]])
-  })
+  it.each(['JUNIOR', 'MANAGER'])(
+    'a %s keeps the stack: dropping to 1 technology saves with no error',
+    async (role) => {
+      const ue = await setup(makeUser(role, [], ['React', 'Go']))
+      expect(screen.queryByTestId('roles-section')).toBeNull()
+      await ue.click(screen.getByRole('button', { name: 'Видалити Go' }))
+      await flush()
+      expect(mutate.mock.calls).toEqual([[{ techStack: ['React'] }]])
+    },
+  )
 
   it('en: the same refusal renders in English', async () => {
     await loadCatalog('en')

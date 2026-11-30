@@ -213,6 +213,10 @@ msgstr "Профіль не знайдено"
 msgid "Чек замінено"
 msgstr "Чек замінено"
 
+#: apps/web/app/components/ui/role-select.tsx
+msgid "Менеджер"
+msgstr "Менеджер"
+
 #: apps/web/app/hooks/use-credentials.ts
 msgid "Пароль видалено"
 msgstr "Пароль видалено"
@@ -1488,6 +1492,11 @@ msgstr "Заявку створено"
 msgid "Запис прив'язано"
 msgstr "Запис прив'язано"
 
+#. placeholder {0}: impact.teamsCount ?? 0
+#: apps/web/app/components/archive/UserArchiveImpact.tsx
+msgid "В архів піде профіль <0>{entityName}</0>; його буде прибрано з <1>{0, plural, one {# команди} few {# команд} many {# команд} other {# команди}}</1> (роль менеджера). Самі команди залишаться активними. Вхід у CRM для цього акаунта буде закрито."
+msgstr "В архів піде профіль <0>{entityName}</0>; його буде прибрано з <1>{0, plural, one {# команди} few {# команд} many {# команд} other {# команди}}</1> (роль менеджера). Самі команди залишаться активними. Вхід у CRM для цього акаунта буде закрито."
+
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/SettleSeniorPayoutDialog.tsx
 msgid "Розрахунок за частку сеньйора"
 msgstr "Розрахунок за частку сеньйора"
@@ -2445,6 +2454,11 @@ msgstr "Повернути в чернетку не можна: контракт
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/documents-contracts-notifications.ts
+msgid "api-error.CONTRACT_BODY_UNFILLED_PLACEHOLDER"
+msgstr "{source, select, requisites {У реквізитах компанії} profile {У профілі співробітника} other {У тексті контракту}} лишилася позначка «[ВПИШИ: …]» або незаповнена змінна — заповніть її, перш ніж позначати контракт готовим до підписання"
+
+#. js-lingui-explicit-id
+#: packages/shared/src/schemas/api-errors/documents-contracts-notifications.ts
 msgid "api-error.CONTRACT_NOT_DRAFT"
 msgstr "Контракт більше не чернетка — оновіть сторінку"
 
@@ -2462,6 +2476,11 @@ msgstr "Контракт не готовий до підпису"
 #: packages/shared/src/schemas/api-errors/base.ts
 msgid "api-error.CONTRACT_SIGN_IMPERSONATION"
 msgstr "Ви увійшли як інший співробітник — підписати його контракт може лише він сам"
+
+#. js-lingui-explicit-id
+#: packages/shared/src/schemas/api-errors/documents-contracts-notifications.ts
+msgid "api-error.CONTRACT_STATUS_CHANGED"
+msgstr "Статус контракту щойно змінився — сторінку вже оновлено"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/documents-contracts-notifications.ts
@@ -2492,6 +2511,11 @@ msgstr "Немає активного шаблону контракту для �
 #: packages/shared/src/schemas/api-errors/documents-contracts-notifications.ts
 msgid "api-error.CONTRACT_TEMPLATE_NOT_FOUND"
 msgstr "Шаблон контракту не знайдено"
+
+#. js-lingui-explicit-id
+#: packages/shared/src/schemas/api-errors/documents-contracts-notifications.ts
+msgid "api-error.CONTRACT_UNFILLED_PLACEHOLDER"
+msgstr "{unsaved, select, yes {Значення за замовчуванням ще не збережено — натисніть «Готовий до підписання» у формі заповнення. } other {}}Заповніть поля, перш ніж позначати контракт готовим до підписання — вони порожні або ще містять позначку «[ВПИШИ: …]»: {fields}{more, plural, =0 {} one { і ще # поле} few { і ще # поля} many { і ще # полів} other { і ще # поля}}"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/documents-contracts-notifications.ts
@@ -3749,6 +3773,11 @@ msgid "api-error.LOGO_DOCUMENT_WRONG_PROJECT"
 msgstr "Цей документ належить іншому проєкту"
 
 #. js-lingui-explicit-id
+#: packages/shared/src/schemas/api-errors/auth-users-projects.ts
+msgid "api-error.MANAGER_ROLE_CHANGE_FORBIDDEN"
+msgstr "Роль менеджера задають лише під час створення профілю — змінити її не можна"
+
+#. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/meeting-recorder.ts
 msgid "api-error.MEETING_RECORDER_CONNECTION_DISABLED"
 msgstr "Підключення Meeting Recorder вимкнено"
@@ -4220,6 +4249,11 @@ msgstr "Додати дропа до команди може лише адмін
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/documents-contracts-notifications.ts
+msgid "api-error.TEAM_ADD_MANAGER_ADMIN_ONLY"
+msgstr "Додати менеджера до команди може лише адміністратор"
+
+#. js-lingui-explicit-id
+#: packages/shared/src/schemas/api-errors/documents-contracts-notifications.ts
 msgid "api-error.TEAM_ADD_SENIOR_ADMIN_ONLY"
 msgstr "Додати сеньйора до команди може лише адміністратор"
 
@@ -4272,6 +4306,16 @@ msgstr "Команду не заархівовано"
 #: packages/shared/src/schemas/api-errors/documents-contracts-notifications.ts
 msgid "api-error.TEAM_NOT_FOUND"
 msgstr "Команду не знайдено"
+
+#. js-lingui-explicit-id
+#: packages/shared/src/schemas/api-errors/documents-contracts-notifications.ts
+msgid "api-error.TEAM_REMOVE_MANAGER_ADMIN_ONLY"
+msgstr "Прибрати менеджера з команди може лише адміністратор"
+
+#. js-lingui-explicit-id
+#: packages/shared/src/schemas/api-errors/documents-contracts-notifications.ts
+msgid "api-error.TEAM_ROLE_CANNOT_BE_MEMBER"
+msgstr "Користувач із цією роллю не може бути учасником команди"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/documents-contracts-notifications.ts
@@ -5797,6 +5841,10 @@ msgstr "Для підтвердження введіть {confirmInputLabel}:"
 #: apps/web/app/components/job-sourcing/use-source-health-labels.ts
 msgid "Частково"
 msgstr "Частково"
+
+#: apps/web/app/components/user-profile/contract/ContractTab.tsx
+msgid "Статус контракту змінився — ваші незбережені зміни скасовано"
+msgstr "Статус контракту змінився — ваші незбережені зміни скасовано"
 
 #: apps/web/app/components/users/user-dialog/RolesSection.tsx
 msgid "Додати роль"
@@ -8769,6 +8817,10 @@ msgstr "Навчальний заклад"
 msgid "Видалити {tag}"
 msgstr "Видалити {tag}"
 
+#: apps/web/app/components/job-queue/TailoredResumeControls.tsx
+msgid "Добовий ліміт запитів до AI вичерпано. Спробуйте завтра."
+msgstr "Добовий ліміт запитів до AI вичерпано. Спробуйте завтра."
+
 #: apps/web/app/components/shell/CommandPalette.tsx
 #: apps/web/app/components/user-profile/admin-actions/AdminActionsMenu.tsx
 #: apps/web/app/components/user-profile/tabs/FinanceTab.tsx
@@ -11308,6 +11360,7 @@ msgstr "Чому збіг"
 msgid "Документи"
 msgstr "Документи"
 
+#: apps/web/app/components/archive/UserArchiveImpact.tsx
 #: apps/web/app/components/archive/UserArchiveImpact.tsx
 #: apps/web/app/components/archive/UserArchiveImpact.tsx
 #: apps/web/app/components/archive/UserArchiveImpact.tsx
@@ -13864,10 +13917,6 @@ msgstr "Виплата"
 #: apps/web/app/routes/_authenticated/projects/components/ProjectCreateDialog.tsx
 msgid "Якщо обрано — надходження за проєктом підуть через дропа (частка 5% за замовчуванням)."
 msgstr "Якщо обрано — надходження за проєктом підуть через дропа (частка 5% за замовчуванням)."
-
-#: apps/web/app/components/job-queue/TailoredResumeControls.tsx
-msgid "Вичерпано ліміт запитів до моделей. Спробуйте пізніше."
-msgstr "Вичерпано ліміт запитів до моделей. Спробуйте пізніше."
 
 #: apps/web/app/components/user-profile/contract/ContractFillForm.tsx
 msgid "обов’язково"

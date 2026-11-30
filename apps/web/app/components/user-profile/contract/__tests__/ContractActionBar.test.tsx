@@ -29,6 +29,31 @@ describe('ContractActionBar', () => {
     expect(screen.queryByTestId('contract-revert-btn')).not.toBeInTheDocument()
   })
 
+  // QA-L-3: a second click while a request runs re-sends it and shows a 409 after a success.
+  it('DRAFT, request in flight: MarkReady and Reset are disabled, a click sends nothing', () => {
+    const onMarkReady = vi.fn()
+    renderBar({ status: 'DRAFT', isDirty: true, isSaving: true, onMarkReady })
+    const markReady = screen.getByTestId('contract-mark-ready-btn')
+    expect(markReady).toBeDisabled()
+    expect(screen.getByTestId('contract-reset-btn')).toBeDisabled()
+    fireEvent.click(markReady)
+    expect(onMarkReady).not.toHaveBeenCalled()
+  })
+
+  it('DRAFT, idle: MarkReady and Reset are enabled', () => {
+    renderBar({ status: 'DRAFT', isSaving: false })
+    expect(screen.getByTestId('contract-mark-ready-btn')).toBeEnabled()
+    expect(screen.getByTestId('contract-reset-btn')).toBeEnabled()
+  })
+
+  it('READY_TO_SIGN, request in flight: Revert is disabled; idle: enabled', () => {
+    const { unmount } = renderBar({ status: 'READY_TO_SIGN', isSaving: true })
+    expect(screen.getByTestId('contract-revert-btn')).toBeDisabled()
+    unmount()
+    renderBar({ status: 'READY_TO_SIGN', isSaving: false })
+    expect(screen.getByTestId('contract-revert-btn')).toBeEnabled()
+  })
+
   it('READY_TO_SIGN: shows only Revert — no Save/MarkReady/Reset', () => {
     renderBar({ status: 'READY_TO_SIGN' })
     expect(screen.queryByTestId('contract-save-btn')).not.toBeInTheDocument()

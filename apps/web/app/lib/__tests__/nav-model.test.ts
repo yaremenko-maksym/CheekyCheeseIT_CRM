@@ -26,6 +26,8 @@ function oracle(item: NavItem, role: Role, isTeamless: boolean): boolean {
 }
 
 const ids = (items: readonly NavItem[]) => items.map((i) => i.id)
+// MANAGER is default-deny on main (#1530) and has no designed tab set yet.
+const FULL_NAV_ROLES = ROLES.filter((role) => role !== 'MANAGER')
 
 describe('nav-model', () => {
   for (const role of ROLES) {
@@ -45,10 +47,14 @@ describe('nav-model', () => {
   }
 
   it('tab bar has 4 items per role, also for a teamless SENIOR', () => {
-    for (const role of ROLES) {
+    for (const role of FULL_NAV_ROLES) {
       for (const ctx of CONTEXTS) {
         expect(tabItemsFor(role, ctx), `${role} ${ctx.isTeamless}`).toHaveLength(4)
       }
+    }
+    // MANAGER is default-deny (#1530): /pending and /profile are all he may open.
+    for (const ctx of CONTEXTS) {
+      expect(ids(tabItemsFor('MANAGER', ctx))).toEqual(['profile', 'pending'])
     }
     expect(ids(tabItemsFor('SENIOR', { isTeamless: false }))).toEqual([
       'dashboard',
@@ -75,8 +81,8 @@ describe('nav-model', () => {
 
   it('every TAB_BAR id names a NAV_ITEMS entry and lists at least 5', () => {
     const known = new Set(NAV_ITEMS.map((i) => i.id))
+    for (const role of FULL_NAV_ROLES) expect(TAB_BAR[role].length).toBeGreaterThanOrEqual(5)
     for (const role of ROLES) {
-      expect(TAB_BAR[role].length).toBeGreaterThanOrEqual(5)
       for (const id of TAB_BAR[role]) expect(known.has(id), id).toBe(true)
     }
   })

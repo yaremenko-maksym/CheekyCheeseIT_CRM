@@ -16,6 +16,8 @@ import {
   type ReportingJobSourceProvider,
   buildCollectionBatch,
 } from '../providers/reporting-provider'
+import { createAdzunaProvider } from '../providers/sources/adzuna.provider'
+import { createCareerjetProvider } from '../providers/sources/careerjet.provider'
 import { createJoobleProvider } from '../providers/sources/jooble.provider'
 import { createJSearchProvider } from '../providers/sources/jsearch.provider'
 import { createReedProvider } from '../providers/sources/reed.provider'
@@ -24,6 +26,8 @@ import {
   createSmartRecruitersProvider,
 } from '../providers/sources/smartrecruiters.provider'
 import { createTheirStackProvider } from '../providers/sources/theirstack.provider'
+import { createWeb3CareerProvider } from '../providers/sources/web3career.provider'
+import { createFindworkProvider } from '../providers/sources/findwork.provider'
 import {
   type FixtureServer,
   type World,
@@ -47,6 +51,9 @@ import { LEDGER_CATALOG_SNAPSHOT } from './ledger-catalog.snapshot'
 const TAG = randomUUID().slice(0, 8)
 const KEY = 'fake0000t7spec0000key0000fake0000t7spec0000key0000xyz'
 const credential = { configured: true, apiKey: KEY, secrets: [KEY] } as const
+// Adzuna (app id) and Careerjet (user IP) need a second value; 192.0.2.0/24 is a documentation range.
+const COMPANION = '192.0.2.17'
+const pairCredential = { ...credential, secrets: [KEY, COMPANION], companion: COMPANION } as const
 
 let session: CrmAppSession
 let w: World
@@ -109,12 +116,44 @@ const METERED: {
     body: sourceFixture('reed', 'search-smoke'),
   },
   {
+    type: 'ADZUNA_API',
+    provider: createAdzunaProvider({ credential: pairCredential }),
+    config: { country: 'gb', what: `t7 ${TAG}` },
+    unit: 'REQUEST',
+    limit: 100,
+    body: sourceFixture('adzuna', 'search-example'),
+  },
+  {
+    type: 'CAREERJET_API',
+    provider: createCareerjetProvider({ credential: pairCredential }),
+    config: { keywords: `t7 ${TAG}`, localeCode: 'en_GB' },
+    unit: 'REQUEST',
+    limit: 100,
+    body: sourceFixture('careerjet', 'query-example'),
+  },
+  {
     type: 'SMARTRECRUITERS_ATS',
     provider: smartrecruiters,
     config: { board: `t7${TAG}` },
     unit: 'REQUEST',
     limit: 100,
     body: { limit: 100, offset: 0, totalFound: 0, content: [] },
+  },
+  {
+    type: 'WEB3CAREER_API',
+    provider: createWeb3CareerProvider({ credential }),
+    config: {},
+    unit: 'REQUEST',
+    limit: 100,
+    body: sourceFixture('web3career', 'doc-example'),
+  },
+  {
+    type: 'FINDWORK_API',
+    provider: createFindworkProvider({ credential }),
+    config: { search: `t7 ${TAG}`, remote: true },
+    unit: 'REQUEST',
+    limit: 100,
+    body: sourceFixture('findwork', 'doc-example'),
   },
 ]
 

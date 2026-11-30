@@ -15,6 +15,8 @@ import { jobicyProvider } from '../providers/sources/jobicy.provider'
 import { createJoobleProvider } from '../providers/sources/jooble.provider'
 import { createJSearchProvider } from '../providers/sources/jsearch.provider'
 import { createReedProvider } from '../providers/sources/reed.provider'
+import { createAdzunaProvider } from '../providers/sources/adzuna.provider'
+import { createCareerjetProvider } from '../providers/sources/careerjet.provider'
 import { leverProvider } from '../providers/sources/lever.provider'
 import { nextLevelJobsProvider } from '../providers/sources/nextleveljobs.provider'
 import { landingJobsProvider } from '../providers/sources/landingjobs.provider'
@@ -38,6 +40,8 @@ import { workingNomadsProvider } from '../providers/sources/workingnomads.provid
 import { germanTechJobsProvider } from '../providers/sources/germantechjobs.provider'
 import { fourDayWeekProvider } from '../providers/sources/fourdayweek.provider'
 import { jobTechProvider } from '../providers/sources/jobtech.provider'
+import { createWeb3CareerProvider } from '../providers/sources/web3career.provider'
+import { createFindworkProvider } from '../providers/sources/findwork.provider'
 import { wwrProvider } from '../providers/sources/wwr.provider'
 import { pythonOrgProvider } from '../providers/sources/pythonorg.provider'
 import { solidJobsProvider } from '../providers/sources/solidjobs.provider'
@@ -87,6 +91,8 @@ function reportingProviders(
     createJoobleProvider(credential('jooble')),
     createJSearchProvider(credential('jsearch')),
     createReedProvider(credential('reed')),
+    createAdzunaProvider(credential('adzuna')),
+    createCareerjetProvider(credential('careerjet')),
     leverProvider,
     nextLevelJobsProvider,
     theHubProvider,
@@ -116,6 +122,8 @@ function reportingProviders(
     berlinStartupJobsProvider,
     helloworldProvider,
     larajobsProvider,
+    createWeb3CareerProvider(credential('web3career')),
+    createFindworkProvider(credential('findwork')),
   ]
 }
 

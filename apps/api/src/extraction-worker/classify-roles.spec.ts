@@ -123,6 +123,15 @@ describe('classify-roles — the route', () => {
     expect(calls[0]?.input).toContain(DESCRIPTION_MARKER)
   })
 
+  it('is a background call: it leaves the interactive reserve to HR clicks', async () => {
+    const { app, calls } = setup(() => ({
+      ok: true,
+      data: { roles: ['BACKEND_ENGINEER'], confidence: 0.5 },
+    }))
+    await post(app, body())
+    expect(calls[0]?.priority).toBe('background')
+  })
+
   it('a model reply with an unknown id is INVALID_OUTPUT, never a partial list', async () => {
     const { app } = setup(() => ({
       ok: true,

@@ -384,6 +384,44 @@ describe('buildCreateUserPayload', () => {
     })
   })
 
+  // manager-role plan PR 2: a MANAGER is created like the generic roles — his own payment
+  // method (not forced to USDT like SENIOR / ADMIN), an optional salary, no team, no project
+  describe('MANAGER', () => {
+    it('keeps a bank method, converts the salary, carries no team / share / project field', () => {
+      const payload = buildCreateUserPayload(
+        makeValue({
+          role: 'MANAGER',
+          paymentMethod: 'BANK_UAH_FOP',
+          bankUahRecipient: 'Recipient',
+          bankUahIban: 'UA123',
+          bankUahRnokpp: '1234567890',
+          monthlySalary: '4100',
+          salaryCurrency: 'UAH',
+          projectId: 'proj-1',
+          teamMode: 'JOIN_DROP_TEAM',
+          dropTeamId: 'drop-9',
+          seniorSharePercent: 40,
+        }),
+        { hrIds: ['hr-1'], exchangeRates: RATES },
+      )
+      expect(payload).toStrictEqual({
+        email: 'user@example.com',
+        displayName: 'Test User',
+        role: 'MANAGER',
+        telegram: undefined,
+        phone: undefined,
+        techStack: undefined,
+        locale: 'uk',
+        paymentMethod: 'BANK_UAH_FOP',
+        bankUahRecipient: 'Recipient',
+        bankUahIban: 'UA123',
+        bankUahRnokpp: '1234567890',
+        monthlySalary: 100,
+        salaryCurrency: 'USD',
+      })
+    })
+  })
+
   describe('monthly salary (non-SENIOR)', () => {
     it('is omitted when blank', () => {
       const payload = buildCreateUserPayload(makeValue({ monthlySalary: '   ' }), NO_TEAM)
@@ -447,7 +485,7 @@ describe('buildCreateUserPayload', () => {
       expect('projectId' in buildCreateUserPayload(makeValue(), NO_TEAM)).toBe(false)
     })
 
-    it.each(['HR', 'ADMIN', 'SENIOR'] as const)(
+    it.each(['HR', 'ADMIN', 'SENIOR', 'MANAGER'] as const)(
       'is omitted for %s even when a stale projectId is set',
       (role) => {
         const payload = buildCreateUserPayload(makeValue({ role, projectId: 'proj-1' }), {
@@ -1252,6 +1290,22 @@ describe('buildEditUpdatePayload', () => {
       editingUser: snap,
     })
     expect(diff.paymentMethod).toBe('USDT_ERC20')
+  })
+
+  it('paymentChanged: a MANAGER with a null server method defaults to BANK_UAH_FOP (manager-role PR 2)', () => {
+    const snap = { ...SNAPSHOT, role: 'MANAGER', paymentMethod: null } as unknown as UserProfileDto
+    const deps = { ...EDIT_DEPS, editingUser: snap }
+    // the bank default with the stored (empty) bank fields: nothing changed, no payment slice
+    const same = buildEditUpdatePayload(
+      makeEditValue({ role: 'MANAGER', paymentMethod: 'BANK_UAH_FOP', walletUsdtErc20: '0xW' }),
+      deps,
+    )
+    expect('paymentMethod' in same).toBe(false)
+    // USDT is not his default, so picking it is a change
+    const diff = buildEditUpdatePayload(makeEditValue({ role: 'MANAGER' }), deps)
+    expect(diff.paymentMethod).toBe('USDT_ERC20')
+    // a MANAGER is not a SENIOR: the senior-only hrIds are never sent for him
+    expect('hrIds' in diff).toBe(false)
   })
 
   it('paymentChanged: no server snapshot never sends the payment slice', () => {

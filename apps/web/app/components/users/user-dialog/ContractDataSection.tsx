@@ -1,6 +1,7 @@
 import type { ReactFormExtendedApi } from '@tanstack/react-form'
 import { useLingui } from '@lingui/react/macro'
 import { z } from 'zod'
+import { CONTRACT_ROLES } from '@crm/shared'
 import { Input } from '@/components/ui/input'
 import { translateZodCode, translateZodMessage } from '@/lib/axios-utils'
 import { cn } from '@/lib/utils'
@@ -45,11 +46,10 @@ export function ContractDataSection({ form, isCreate }: ContractDataSectionProps
                   return translateZodMessage(r.error.issues[0]?.message)
                 },
                 // A3-3 AC6 / bug #2: surface superRefine error on submit attempt
-                // for contract-eligible roles (SENIOR/HR/JUNIOR/DROP).
+                // for contract-eligible roles (SENIOR/HR/JUNIOR/DROP/MANAGER).
                 // This fires when form.handleSubmit() is called and makes the
                 // red border + error text visible without requiring blur first.
                 onSubmit: ({ value }) => {
-                  const CONTRACT_ROLES = new Set(['SENIOR', 'HR', 'JUNIOR', 'DROP'])
                   if (isCreate && CONTRACT_ROLES.has(role) && !value.trim()) {
                     return translateZodCode('LEGAL_FULL_NAME_REQUIRED_FOR_CONTRACT')
                   }

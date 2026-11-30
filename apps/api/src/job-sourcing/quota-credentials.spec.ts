@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import {
   hasKeyedCredential,
   keyProvisioned,
+  QUOTA_PROVIDER_COMPANION_ENV_KEY,
   QUOTA_PROVIDER_ENV_KEY,
   readQuotaCredential,
   type QuotaEnvKey,
@@ -29,6 +30,14 @@ describe('readQuotaCredential', () => {
       jsearch: 'RAPIDAPI_KEY',
       theirstack: 'THEIRSTACK_API_KEY',
       reed: 'REED_API_KEY',
+      web3career: 'WEB3CAREER_API_TOKEN',
+      findwork: 'FINDWORK_API_TOKEN',
+      adzuna: 'ADZUNA_APP_KEY',
+      careerjet: 'CAREERJET_AFFID',
+    })
+    expect(QUOTA_PROVIDER_COMPANION_ENV_KEY).toEqual({
+      adzuna: 'ADZUNA_APP_ID',
+      careerjet: 'CAREERJET_USER_IP',
     })
   })
 
@@ -57,6 +66,8 @@ describe('readQuotaCredential', () => {
     ['jsearch', 'RAPIDAPI_KEY'],
     ['theirstack', 'THEIRSTACK_API_KEY'],
     ['reed', 'REED_API_KEY'],
+    ['web3career', 'WEB3CAREER_API_TOKEN'],
+    ['findwork', 'FINDWORK_API_TOKEN'],
   ] as const)(
     '%s configured: the key is returned AND registered as a secret',
     (provider, envKey) => {
@@ -70,7 +81,7 @@ describe('readQuotaCredential', () => {
     },
   )
 
-  it.each(['jooble', 'jsearch', 'theirstack', 'reed'] as const)(
+  it.each(['jooble', 'jsearch', 'theirstack', 'reed', 'web3career', 'findwork'] as const)(
     '%s unconfigured (absent) even with Cloudflare credentials present: nothing borrowed',
     (provider) => {
       const env = recordingEnv({ ...CLOUDFLARE })
@@ -94,12 +105,68 @@ describe('readQuotaCredential', () => {
   })
 })
 
+describe('a provider with a companion value (Adzuna app_id, Careerjet user_ip)', () => {
+  it.each([
+    ['adzuna', 'ADZUNA_APP_KEY', 'ADZUNA_APP_ID'],
+    ['careerjet', 'CAREERJET_AFFID', 'CAREERJET_USER_IP'],
+  ] as const)('%s: both set is configured, and BOTH are secrets', (provider, key, companion) => {
+    const env = recordingEnv({ ...CLOUDFLARE, [key]: 'the-key', [companion]: 'the-companion' })
+    expect(readQuotaCredential(provider, env.read)).toEqual({
+      configured: true,
+      apiKey: 'the-key',
+      secrets: ['the-key', 'the-companion'],
+      companion: 'the-companion',
+    })
+    expect(env.asked).toEqual([key, companion])
+  })
+
+  it.each([
+    ['only the key', { ADZUNA_APP_KEY: 'k' }, null],
+    ['only the companion', { ADZUNA_APP_ID: 'id' }, 'id'],
+    ['an empty companion', { ADZUNA_APP_KEY: 'k', ADZUNA_APP_ID: '' }, null],
+    ['an empty key', { ADZUNA_APP_KEY: '', ADZUNA_APP_ID: 'id' }, 'id'],
+    ['neither', {}, null],
+  ] as const)('%s: unconfigured, nothing registered', (_label, values, companion) => {
+    expect(readQuotaCredential('adzuna', recordingEnv(values).read)).toEqual({
+      configured: false,
+      apiKey: null,
+      secrets: [],
+      companion,
+    })
+  })
+
+  it('a provider without a companion never reads one and carries no companion field', () => {
+    const env = recordingEnv({ REED_API_KEY: 'k', ADZUNA_APP_ID: 'id' })
+    expect(readQuotaCredential('reed', env.read)).not.toHaveProperty('companion')
+    expect(env.asked).toEqual(['REED_API_KEY'])
+  })
+
+  it('keyProvisioned needs both values', () => {
+    const env = (values: Record<string, string>) => (k: QuotaEnvKey) => values[k]
+    expect(keyProvisioned('ADZUNA_API', env({ ADZUNA_APP_KEY: 'k', ADZUNA_APP_ID: 'id' }))).toBe(
+      true,
+    )
+    expect(keyProvisioned('ADZUNA_API', env({ ADZUNA_APP_KEY: 'k' }))).toBe(false)
+    expect(keyProvisioned('CAREERJET_API', env({ CAREERJET_AFFID: 'k' }))).toBe(false)
+    expect(
+      keyProvisioned(
+        'CAREERJET_API',
+        env({ CAREERJET_AFFID: 'k', CAREERJET_USER_IP: '192.0.2.1' }),
+      ),
+    ).toBe(true)
+  })
+})
+
 describe('hasKeyedCredential / keyProvisioned (task key-sources-smoke)', () => {
   it.each([
     ['JOOBLE_API', true],
+    ['ADZUNA_API', true],
+    ['CAREERJET_API', true],
     ['JSEARCH_API', true],
     ['THEIRSTACK_API', true],
     ['REED_API', true],
+    ['WEB3CAREER_API', true],
+    ['FINDWORK_API', true],
     // A type without a quota provider (WTTJ has no adapter yet) has no key to provision.
     ['WTTJ_HTML', false],
     ['REMOTEOK_API', false],
@@ -113,6 +180,11 @@ describe('hasKeyedCredential / keyProvisioned (task key-sources-smoke)', () => {
     expect(keyProvisioned('JSEARCH_API', only('RAPIDAPI_KEY', 'k'))).toBe(true)
     expect(keyProvisioned('JSEARCH_API', only('RAPIDAPI_KEY', ''))).toBe(false)
     expect(keyProvisioned('JOOBLE_API', only('RAPIDAPI_KEY', 'k'))).toBe(false)
+    // Each type reads its OWN key: the type-to-provider map is what routes it there.
+    expect(keyProvisioned('WEB3CAREER_API', only('WEB3CAREER_API_TOKEN', 'k'))).toBe(true)
+    expect(keyProvisioned('WEB3CAREER_API', only('FINDWORK_API_TOKEN', 'k'))).toBe(false)
+    expect(keyProvisioned('FINDWORK_API', only('FINDWORK_API_TOKEN', 'k'))).toBe(true)
+    expect(keyProvisioned('FINDWORK_API', only('WEB3CAREER_API_TOKEN', 'k'))).toBe(false)
   })
 
   it('a keyless type is never provisioned, whatever the env holds', () => {

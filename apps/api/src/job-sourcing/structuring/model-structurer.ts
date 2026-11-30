@@ -43,6 +43,10 @@ const BY_INFERENCE_CODE: Readonly<Record<InferenceErrorCode, Attempt>> = {
   TIMEOUT: stopWith('TIMEOUT'),
   INVALID_OUTPUT: { failed: 'INVALID_OUTPUT' },
   LIMITS_EXHAUSTED,
+  // The router keeps the day's last share for interactive calls: the records wait for the next cycle.
+  RESERVED_FOR_INTERACTIVE: {
+    stop: { kind: 'BUDGET_EXHAUSTED', cause: 'RESERVED_FOR_INTERACTIVE' },
+  },
 }
 
 function classify(code: InferenceErrorCode): Attempt {

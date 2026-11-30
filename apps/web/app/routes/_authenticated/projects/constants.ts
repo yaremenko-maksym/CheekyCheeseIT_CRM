@@ -193,11 +193,17 @@ export const STATUS_FILTER_LABEL_MESSAGES_MOBILE = {
   ARCHIVED: msg`Архів`,
 } satisfies Record<ProjectStatusFilter, MessageDescriptor>
 
-export const ROLE_VARIANT: Record<string, 'admin' | 'senior' | 'junior' | 'hr' | 'accountant'> = {
+export const ROLE_VARIANT: Record<
+  string,
+  'admin' | 'senior' | 'junior' | 'hr' | 'accountant' | 'outline'
+> = {
   ADMIN: 'admin',
   SENIOR: 'senior',
   JUNIOR: 'junior',
   HR: 'hr',
+  // the one shared MANAGER badge (QA-L-2, `components/users/constants`), not the `junior` fallback;
+  // a test pins the two equal
+  MANAGER: 'outline',
 }
 
 /**
