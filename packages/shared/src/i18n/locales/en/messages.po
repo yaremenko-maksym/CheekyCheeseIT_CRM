@@ -2454,6 +2454,11 @@ msgstr "You're signed in as another employee — only they can sign their contra
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/documents-contracts-notifications.ts
+msgid "api-error.CONTRACT_STATUS_CHANGED"
+msgstr "The contract's status just changed — refresh the page"
+
+#. js-lingui-explicit-id
+#: packages/shared/src/schemas/api-errors/documents-contracts-notifications.ts
 msgid "api-error.CONTRACT_TEMPLATE_ADMIN_NONE"
 msgstr "There is no contract template for an administrator"
 

@@ -198,6 +198,43 @@ describe('useRevertContract', () => {
       queryKey: contractKeys.detail('user-uuid'),
     })
   })
+
+  it('a 409 (status changed under the ADMIN) refetches the contract so the stale status goes', async () => {
+    const qc = makeQC()
+    const invalidateSpy = vi.spyOn(qc, 'invalidateQueries')
+    mockPost.mockRejectedValue({
+      response: { status: 409, data: { code: 'CONTRACT_STATUS_CHANGED', statusCode: 409 } },
+    })
+
+    const { result } = renderHook(() => useRevertContract('user-uuid'), {
+      wrapper: makeWrapper(qc),
+    })
+
+    result.current.mutate()
+
+    await waitFor(() => expect(result.current.isError).toBe(true))
+
+    expect(invalidateSpy).toHaveBeenCalledTimes(1)
+    expect(invalidateSpy).toHaveBeenCalledWith({
+      queryKey: contractKeys.detail('user-uuid'),
+    })
+  })
+
+  it('a non-409 failure does not refetch (the status did not move)', async () => {
+    const qc = makeQC()
+    const invalidateSpy = vi.spyOn(qc, 'invalidateQueries')
+    mockPost.mockRejectedValue({ response: { status: 500, data: {} } })
+
+    const { result } = renderHook(() => useRevertContract('user-uuid'), {
+      wrapper: makeWrapper(qc),
+    })
+
+    result.current.mutate()
+
+    await waitFor(() => expect(result.current.isError).toBe(true))
+
+    expect(invalidateSpy).not.toHaveBeenCalled()
+  })
 })
 
 describe('useResetContractToTemplate', () => {

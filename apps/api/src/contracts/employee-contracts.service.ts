@@ -277,8 +277,9 @@ export class EmployeeContractsService {
         )
         .returning()
 
-      // The status moved since the read (signed, cancelled, reverted by someone else).
-      if (!updated) throw apiError('CONTRACT_NOT_EDITABLE', HttpStatus.CONFLICT)
+      // The status moved since the read: marked ready, signed, cancelled or already reverted
+      // by someone else. Not "not editable" — the caller only needs to refresh and see the new status.
+      if (!updated) throw apiError('CONTRACT_STATUS_CHANGED', HttpStatus.CONFLICT)
 
       if (wasSigned) {
         // SECURITY INVARIANT (A3-2): Deleting tos_acceptances is the ONLY mechanism

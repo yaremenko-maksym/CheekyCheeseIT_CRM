@@ -2454,6 +2454,11 @@ msgstr "Ви увійшли як інший співробітник — під�
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/documents-contracts-notifications.ts
+msgid "api-error.CONTRACT_STATUS_CHANGED"
+msgstr "Статус контракту щойно змінився — оновіть сторінку"
+
+#. js-lingui-explicit-id
+#: packages/shared/src/schemas/api-errors/documents-contracts-notifications.ts
 msgid "api-error.CONTRACT_TEMPLATE_ADMIN_NONE"
 msgstr "Для адміністратора немає шаблону контракту"
 

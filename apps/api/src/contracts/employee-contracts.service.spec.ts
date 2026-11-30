@@ -1482,7 +1482,9 @@ describe('EmployeeContractsService', () => {
       const err = await service.revert('user-uuid', mockViewer).catch((e) => e)
 
       expect((err as HttpException).getStatus()).toBe(409)
-      expect((err as HttpException).getResponse()).toMatchObject({ code: 'CONTRACT_NOT_EDITABLE' })
+      expect((err as HttpException).getResponse()).toMatchObject({
+        code: 'CONTRACT_STATUS_CHANGED',
+      })
       expect(paramsOf(where)).toEqual(['contract-uuid', 'SIGNED'])
       expect(db.db.delete).not.toHaveBeenCalled()
     })

@@ -4,7 +4,7 @@ import { useLingui } from '@lingui/react/macro'
 import type { EmployeeContractDto, EmployeeContractStatus } from '@crm/shared'
 import { contractVariablesResponseSchema, employeeContractSchema } from '@crm/shared'
 import { api } from '@/lib/axios'
-import { getApiErrorMessage } from '@/lib/axios-utils'
+import { getApiErrorMessage, getAxiosStatus } from '@/lib/axios-utils'
 
 // ─── Action state ─────────────────────────────────────────────────────────────
 
@@ -147,8 +147,13 @@ export function useRevertContract(userId: string) {
         qc.invalidateQueries({ queryKey: contractVariablesKeys.detail(userId) }),
       ])
     },
-    onError: (err: unknown) => {
+    onError: async (err: unknown) => {
       toast.error(getApiErrorMessage(err, t`Не вдалося повернути в чернетку`))
+      // A 409 means the status moved under us (CONTRACT_STATUS_CHANGED / already reverted):
+      // refetch so the ADMIN sees the current status instead of the stale one.
+      if (getAxiosStatus(err) === 409) {
+        await qc.invalidateQueries({ queryKey: contractKeys.detail(userId) })
+      }
     },
   })
 }
