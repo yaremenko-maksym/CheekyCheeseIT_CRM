@@ -97,6 +97,7 @@ import {
   uploadPillDesktop,
   skeletonTablet,
   skeletonDesktop,
+  usersChipList,
 } from './prims-wide.mjs'
 import {
   board1440,
@@ -321,6 +322,7 @@ function allFrames() {
     D('confirm-recreate-768', 768, 1024, confirmRecreateTablet(768, 1024)),
     D('confirm-recreate-1440', 1440, 900, confirmRecreateDesktop(1440, 900)),
     D('confirm-money-edit-768', 768, 1024, confirmMoneyEditTablet(768, 1024)),
+    D('listrow-data-chips-768', 768, 1024, usersChipList(768, 1024)),
     D('confirm-money-edit-1440', 1440, 900, confirmMoneyEditDesktop(1440, 900)),
     M('timefield-375', 375, 812, r1.timefieldPhone(375, 812)),
     M('search-paged-pending-375', 375, 812, searchPaged(375, 812, 'pending')),

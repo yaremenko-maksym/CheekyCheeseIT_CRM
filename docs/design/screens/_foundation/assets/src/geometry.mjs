@@ -183,6 +183,7 @@ function measure(parts) {
     oneline: [],
     pill: [],
     lines: [],
+    chips: [],
   }
   // R12-01: a typical title is one line in a list row at every checked width (375, 1000, 1024, 1180, 1440).
   const PHONE = ['Зарплата, Розробник 4', 'Дмитро Лисенко', 'Надходження від клієнта', 'Невідомо']
@@ -213,10 +214,25 @@ function measure(parts) {
     if (Math.abs(d) > 0.5) out.pill.push(`«${pill.textContent.trim()}» ends ${d.toFixed(1)} px off the amount edge`)
     const typ = row.querySelector('.typ')
     const proj = row.querySelector('.proj')
-    if (innerWidth >= 375 && typ && proj && proj.textContent.trim()) {
+    // typical = type + one project; a search row also carries the date (data-items 2) and may wrap (OD-7)
+    if (innerWidth >= 375 && typ && proj && proj.dataset.items === '1') {
       const dy = proj.getBoundingClientRect().top - typ.getBoundingClientRect().top
       if (Math.abs(dy) > 2) out.lines.push(`«${proj.textContent.trim()}» drops to a third line beside «${pill.textContent.trim()}»`)
     }
+  }
+  // Owner look 2026-11-30 (item 4): data chips in a row sit on ONE line and nothing is clipped (the rest is a «+N»
+  // chip); in a [data-uniform] list every row has one height.
+  for (const c of document.querySelectorAll('[data-chips]')) {
+    const kids = [...c.children].filter((k) => k.getBoundingClientRect().width)
+    if (new Set(kids.map((k) => Math.round(k.getBoundingClientRect().top))).size > 1)
+      out.chips.push('data chips wrap to a second line')
+    const cr = c.getBoundingClientRect()
+    if (kids.some((k) => k.getBoundingClientRect().right > cr.right + 0.5))
+      out.chips.push('a data chip is clipped at the track edge')
+  }
+  for (const g of document.querySelectorAll('[data-uniform]')) {
+    const hs = new Set([...g.querySelectorAll(':scope > [data-row]')].map((r) => Math.round(r.getBoundingClientRect().height)))
+    if (hs.size > 1) out.chips.push(`rows of one list have ${hs.size} heights (${[...hs].join(', ')})`)
   }
   // r10 (owner 2026-11-29, OD-3 proximity): in every form ([data-form]) the gap between consecutive groups
   // ([data-fgroup]) is at least twice the largest gap between consecutive elements inside a group.
@@ -405,14 +421,20 @@ const cov = await run(
   220,
 )
 const one = await run('<div data-row style="width:60px">Дмитро Лисенко</div>', 375, 100)
+const chp = await run(
+  '<div data-uniform><div data-row style="height:40px"></div><div data-row style="height:60px"></div></div><div data-chips style="display:flex;flex-wrap:wrap;width:60px"><span style="width:50px">a</span><span style="width:50px">b</span></div>',
+  375,
+  200,
+)
 const pl = await run(
-  '<div class="txn" data-row style="width:200px"><span data-track="amount" style="display:block;width:200px">1</span><span class="typ">Тип</span><span class="proj" style="display:block">Бета</span><span data-slot="status" style="display:inline-block;width:40px">x</span></div>',
+  '<div class="txn" data-row style="width:200px"><span data-track="amount" style="display:block;width:200px">1</span><span class="typ">Тип</span><span class="proj" data-items="1" style="display:block">Бета</span><span data-slot="status" style="display:inline-block;width:40px">x</span></div>',
   375,
   100,
 )
 const selfOk =
   one.oneline.length === 1 &&
   pl.pill.length === 1 &&
+  chp.chips.length === 2 &&
   pl.lines.length === 1 &&
   cov.covered.length === 1 &&
   st1.tracks.length === 1 &&
@@ -444,6 +466,7 @@ for (const f of frames) {
   for (const t of r.oneline) fails.push(['oneline', f.name, t])
   for (const t of r.pill) fails.push(['pill', f.name, t])
   for (const t of r.lines) fails.push(['lines', f.name, t])
+  for (const t of r.chips) fails.push(['chips', f.name, t])
   nPills += r.nPills || 0
   for (const t of r.prox) fails.push(['proximity', f.name, t])
   nForms += r.nForms || 0
@@ -541,6 +564,6 @@ for (const [k, f, t] of fails) console.log(`${k.padEnd(6)} ${f}  ${t}`)
 const c = (k) => fails.filter((x) => x[0] === k).length
 console.log(
   `geometry ${set}: ${frames.length} frames, ${nGrids} with a track grid, ${nGroups} state groups, ${nPanel} panel pairs, ${nForms} forms, ${nPills} status pills, self-test ok\n` +
-    `  tracks ${c('tracks')}, states ${c('states')}, pair ${c('pair')}, oneline ${c('oneline')}, stack ${c('stack')}, covered ${c('covered')}, panel ${c('panel')}, proximity ${c('proximity')}, pill ${c('pill')}, lines ${c('lines')}`,
+    `  tracks ${c('tracks')}, states ${c('states')}, pair ${c('pair')}, oneline ${c('oneline')}, stack ${c('stack')}, covered ${c('covered')}, panel ${c('panel')}, proximity ${c('proximity')}, pill ${c('pill')}, lines ${c('lines')}, chips ${c('chips')}`,
 )
 process.exitCode = fails.length || !nGrids || (!filter && !nPanel) ? 1 : 0

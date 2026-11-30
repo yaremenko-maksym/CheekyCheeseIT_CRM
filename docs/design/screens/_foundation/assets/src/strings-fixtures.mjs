@@ -152,6 +152,13 @@ export const FIXTURE = new Set([
   'Інший опис, 11.11.2026',
   'Та сама сума, 11.11.2026',
   'Команда «Бета»',
+  // owner look 2026-11-30: the users list (invented people, handles, skills; relative times are Intl output)
+  'Віктор Кравець', 'Дмитро Лисенко', 'Ірина Мельник', 'Олег Ткач', 'Юлія Гнатюк', 'ОТ', 'ЮГ',
+  '@anna_b', '@vkravets', '@d_lysenko', '@iryna_hr', '@oleh_t',
+  'anna.bondar@example.com', 'viktor.kravets@example.com', 'dmytro.lysenko@example.com', 'oleh.tkach@example.com', 'yuliia.hnatiuk@example.com',
+  'React', 'Node.js', 'TypeScript', 'Vue', 'Python', 'Django', 'Java', 'Spring', '+1', '+5',
+  '2 дні тому', '1 рік тому', '5 днів тому', '3 тижні тому', '1 місяць тому', '6 днів тому',
+  'Інфраструктура та інструменти',
 ])
 
 // Specimen captions on the component boards (what a sample shows, its token or its metric): annotation, not UI.

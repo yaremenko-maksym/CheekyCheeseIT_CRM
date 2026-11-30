@@ -171,3 +171,37 @@ export function listrowEmptyError(w, h) {
   <div style="padding:14px 16px 0" class="t-foot muted">«Повторити» тут лише перечитує дані (GET), це безпечно. Збереження грошей так не повторюється.</div></div>`
   return phone({ w, h, inner })
 }
+
+// Owner look 2026-11-30 (item 4): data chips (skills and similar) in a list or table row take ONE line: as many as
+// fit, then a «+N» chip whose accessible name and tooltip list the rest (the full set is also in the detail). The
+// row never grows because chips wrap; a row without chips keeps line 2 empty, so every typical row has one height.
+// A badge («Ви») has its own slot after the name and never pushes it. Filter chips above the list still wrap.
+const USERS = [
+  ['АБ', 'Анна Бондар', 'anna.bondar@example.com', '', 'Сеньйор', '@anna_b', ['React', 'Node.js'], ['TypeScript'], '2 дні тому'],
+  ['ВК', 'Віктор Кравець', 'viktor.kravets@example.com', 'Ви', 'Адміністратор', '@vkravets', [], [], '1 рік тому'],
+  ['ДЛ', 'Дмитро Лисенко', 'dmytro.lysenko@example.com', '', 'Джуніор', '@d_lysenko', ['Vue', 'TypeScript'], [], '5 днів тому'],
+  ['ІМ', 'Ірина Мельник', 'iryna.melnyk@example.com', '', 'HR', '@iryna_hr', [], [], '3 тижні тому'],
+  ['ОТ', 'Олег Ткач', 'oleh.tkach@example.com', '', 'Сеньйор', '@oleh_t', ['Python', 'Django'], ['FastAPI', 'PostgreSQL', 'Docker', 'AWS', 'Redis'], '1 місяць тому'],
+  ['ЮГ', 'Юлія Гнатюк', 'yuliia.hnatiuk@example.com', '', 'Джуніор', '', ['Java', 'Spring'], [], '6 днів тому'],
+]
+const dchip = (t, more = '') =>
+  `<span class="pill" data-chip${more ? ` role="button" tabindex="0" aria-label="Ще ${more.split(', ').length}: ${more}" title="${more}"` : ''} style="flex:none;min-height:24px;height:24px;font-size:12px;border-radius:8px">${t}</span>`
+const moreChip = (rest) => (rest.length ? dchip(`+${rest.length}`, rest.join(', ')) : '')
+export function usersChipList(w, h) {
+  const row = ([ini, name, mail, badge, role, handle, shown, rest, seen]) =>
+    `<div class="lrow two" data-row style="--inset:64px;display:grid;grid-template-columns:36px minmax(0,1fr) 196px 104px 44px;column-gap:12px;row-gap:4px;align-items:start;padding:12px 4px 12px 16px">
+    <div class="lead av" data-track="lead" style="grid-row:1 / span 2">${ini}</div>
+    <div data-track="name" style="display:grid;grid-template-columns:minmax(0,1fr) 28px;column-gap:8px;align-items:start;min-width:0"><span class="t-body" style="font-weight:500;overflow-wrap:anywhere">${name}</span><span data-slot="badge">${badge ? `<span class="pill y" style="min-height:20px;height:20px;padding:0 6px;font-size:11px">${badge}</span>` : ''}</span></div>
+    <div class="t-foot muted" data-track="handle" style="grid-column:3;grid-row:1;min-height:20px;line-height:20px">${handle}</div>
+    <div class="t-foot muted num" data-track="seen" data-edge="end" style="grid-column:4;grid-row:1;text-align:right;line-height:20px;white-space:nowrap">${seen}</div>
+    <div class="t-foot muted" data-track="mail" style="grid-column:2;grid-row:2;overflow-wrap:anywhere">${mail}</div>
+    <div data-track="chips" data-chips style="grid-column:3;grid-row:2;display:flex;gap:6px;min-height:24px;flex-wrap:nowrap;overflow:hidden">${shown.map((c) => dchip(c)).join('')}${moreChip(rest)}</div>
+    <div data-track="role" data-edge="end" style="grid-column:4;grid-row:2;display:flex;justify-content:flex-end"><span class="pill">${role}</span></div>
+    <button type="button" class="iconbtn" aria-haspopup="menu" aria-label="Дії: ${name}" style="grid-column:5;grid-row:1 / span 2;align-self:center">${icon('ellipsis', { size: 22 })}</button></div>`
+  const list = `<section aria-label="Користувачі" class="col" style="flex:1;min-width:0">
+  <div class="row" style="height:56px;padding:0 8px 0 16px;flex:none"><div class="grow t-title">Користувачі</div><span class="iconbtn" aria-label="Сповіщення, 2 нові">${icon('bell', { size: 22 })}<i class="dot"></i></span></div>
+  ${searchField('Ім’я, email, Telegram')}${chips(['Активні', 'Архів', 'Усі', 'Роль ▾'])}
+  <div class="t-foot muted num" style="padding:6px 16px 8px">38 користувачів</div>
+  <div class="group" data-grid data-uniform>${USERS.map(row).join('')}</div></section>`
+  return tablet({ w, h, active: '/users', list })
+}
