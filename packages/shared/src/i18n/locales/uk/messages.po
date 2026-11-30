@@ -5792,6 +5792,10 @@ msgstr "Для підтвердження введіть {confirmInputLabel}:"
 msgid "Частково"
 msgstr "Частково"
 
+#: apps/web/app/components/user-profile/contract/ContractTab.tsx
+msgid "Статус контракту змінився — ваші незбережені зміни скасовано"
+msgstr "Статус контракту змінився — ваші незбережені зміни скасовано"
+
 #: apps/web/app/components/users/user-dialog/RolesSection.tsx
 msgid "Додати роль"
 msgstr "Додати роль"

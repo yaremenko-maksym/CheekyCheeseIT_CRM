@@ -19,6 +19,7 @@ const viewer: SessionUser = {
   email: 'admin@test.com',
   avatarUrl: null,
   seniorSharePercent: 26,
+  locale: 'uk',
 }
 
 const contractId = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa'
