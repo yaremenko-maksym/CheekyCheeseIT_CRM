@@ -184,9 +184,12 @@ const USERS = [
   ['ОТ', 'Олег Ткач', 'oleh.tkach@example.com', '', 'Сеньйор', '@oleh_t', ['Python', 'Django'], ['FastAPI', 'PostgreSQL', 'Docker', 'AWS', 'Redis'], '1 місяць тому'],
   ['ЮГ', 'Юлія Гнатюк', 'yuliia.hnatiuk@example.com', '', 'Джуніор', '', ['Java', 'Spring'], [], '6 днів тому'],
 ]
-const dchip = (t, more = '') =>
-  `<span class="pill" data-chip${more ? ` role="button" tabindex="0" aria-label="Ще ${more.split(', ').length}: ${more}" title="${more}"` : ''} style="flex:none;min-height:24px;height:24px;font-size:12px;border-radius:8px">${t}</span>`
-const moreChip = (rest) => (rest.length ? dchip(`+${rest.length}`, rest.join(', ')) : '')
+const dchip = (t) =>
+  `<span class="pill" data-chip style="flex:none;min-height:24px;height:24px;font-size:12px;border-radius:8px">${t}</span>`
+// the «+N» chip is a 44 px touch target around the 24 px chip (negative margin keeps line 2 at 24 px)
+const plusChip = (rest) =>
+  `<span role="button" tabindex="0" data-chip aria-label="Ще ${rest.length}: ${rest.join(', ')}" title="${rest.join(', ')}" style="flex:none;display:inline-grid;place-items:center;min-width:44px;height:44px;margin:-10px 0">${dchip(`+${rest.length}`).replace(' data-chip', '')}</span>`
+const moreChip = (rest) => (rest.length ? plusChip(rest) : '')
 export function usersChipList(w, h) {
   const row = ([ini, name, mail, badge, role, handle, shown, rest, seen]) =>
     `<div class="lrow two" data-row style="--inset:64px;display:grid;grid-template-columns:36px minmax(0,1fr) 196px 104px 44px;column-gap:12px;row-gap:4px;align-items:start;padding:12px 4px 12px 16px">
@@ -195,7 +198,7 @@ export function usersChipList(w, h) {
     <div class="t-foot muted" data-track="handle" style="grid-column:3;grid-row:1;min-height:20px;line-height:20px">${handle}</div>
     <div class="t-foot muted num" data-track="seen" data-edge="end" style="grid-column:4;grid-row:1;text-align:right;line-height:20px;white-space:nowrap">${seen}</div>
     <div class="t-foot muted" data-track="mail" style="grid-column:2;grid-row:2;overflow-wrap:anywhere">${mail}</div>
-    <div data-track="chips" data-chips style="grid-column:3;grid-row:2;display:flex;gap:6px;min-height:24px;flex-wrap:nowrap;overflow:hidden">${shown.map((c) => dchip(c)).join('')}${moreChip(rest)}</div>
+    <div data-track="chips" data-chips style="grid-column:3;grid-row:2;display:flex;gap:6px;min-height:24px;flex-wrap:nowrap;align-items:center">${shown.map((c) => dchip(c)).join('')}${moreChip(rest)}</div>
     <div data-track="role" data-edge="end" style="grid-column:4;grid-row:2;display:flex;justify-content:flex-end"><span class="pill">${role}</span></div>
     <button type="button" class="iconbtn" aria-haspopup="menu" aria-label="Дії: ${name}" style="grid-column:5;grid-row:1 / span 2;align-self:center">${icon('ellipsis', { size: 22 })}</button></div>`
   const list = `<section aria-label="Користувачі" class="col" style="flex:1;min-width:0">

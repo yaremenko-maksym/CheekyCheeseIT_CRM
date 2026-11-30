@@ -185,6 +185,43 @@ action (its detail page or the row menu) opens the «Етап» PickerSheet (`bo
 shows the candidate line under the title, the active stages with the current one checked, then
 «Завершити» with «Найнято» and «Відмова».
 
+**Owner look 2026-11-30 (the one rule for these four; owner: «not on a grid», «does not look good», «a wall of
+text», «the wraps look ugly»).** It binds every list, table and confirm; foundation §0 records it.
+
+- **Rows with a thumbnail or lead** (`upload-states-375`): one grid on the same tracks, `44px minmax(0,1fr)` plus a
+  trailing `auto` track **only when the row has a trailing control** (ring + ✕, the done check). The lead aligns
+  to the top of line 1, never centred in a tall row; the trailing control centres on line 1 in a 44 px target.
+  A failed row has no trailing track, so the reason and the file name get the full text width; its action
+  («Інший файл», «Повторити») sits on its own line in the text column. Error copy fits one or two lines at 375
+  («Файл більший за 10 МБ», «Зв’язок перервано на 45%»). A file name wraps only once the whole text column is
+  used; it never breaks while free width sits beside it.
+- **Status in a list row** (`txnRow()`; `listrow-variants-375`, `tablet-two-pane-1000`, every money list): the pill
+  sits in the trailing track on line 2 and ends on the amount's END edge, so all pills of a list share one right
+  edge. Line 2's left part (type, then the project) takes the rest. The labels are the real ones («Очікує
+  валідації»), and they do not fit beside a time, so **a row with a status drops the time** (the day header
+  and the detail carry it) and **names the project bare** («Бета», as the detail does, R12-11). That keeps a
+  typical row («Дохід сеньйора», «Бета», «Очікує валідації») on two lines at 375 and in the 440 px two-pane
+  list. A search result also carries its date in the project track («Інфраструктура, сьогодні»); that row may
+  wrap and grow (OD-7). Assert: `geometry.mjs` `pill` (pill right = amount right, every row with a status) and
+  `lines` (type and project on one line in a typical status row, from 375 up; self-test planted).
+- **The money-edit confirm** (`sheet-confirm-money-edit-375`, `confirm-money-edit-768`,
+  `confirm-money-edit-1440`; `moneyEditConfirm()`): three proximity groups (OD-3) in a `[data-form]`. The record:
+  the title (17/22 600, the dialog's label) with the date as a muted caption. The comparison: a two-column grid,
+  the muted label left («Було», «Стане», optional «Різниця»), the amount right-aligned and tabular; «Було» is
+  muted and struck through, «Стане» is 20/24 600, «Різниця» is the signed difference, muted. The actions: on the
+  phone a bottom card with «Зберегти зміну» (primary) over «Повернутися до форми», full width; at ≥ 640 a
+  400 px centred dialog over the edit panel (which already shows the new amount), the actions on the trailing
+  edge, the primary last. Rows inside a group are 8 apart; groups are 32 apart. Left-aligned on every class
+  (OD-5). The description for assistive tech is «Змінити суму?». Assert: `geometry.mjs` `proximity`.
+- **Data chips in list and table rows** (skills and similar; `listrow-data-chips-768`): rows never grow because
+  chips wrap. In a row the chips take ONE line: as many as fit, then a «+N» chip whose accessible name and
+  tooltip list the rest («Ще 1: TypeScript»); the full set is in the detail. This is not an OD-7 «…» cut: the
+  count is explicit and the data is one tap away. Filter chips above a list still wrap as a group. Rows of one
+  list share one height in the typical case: the handle on line 1, the chips on line 2, and line 2 stays empty
+  when there are no chips. A badge («Ви») has its own 28 px slot after the name and never pushes it; the role
+  pill and the last-seen time share the trailing track, right-aligned. Assert: `geometry.mjs` `chips` (data chips
+  on one line and none clipped; one row height in a `[data-uniform]` list; self-test planted).
+
 ---
 
 ## 4. Forms
@@ -267,9 +304,10 @@ error «Додайте чек: файл або посилання» (USDT: «Д�
   every field as an input (`sheet-large-375`, `sheet-panel-1024`, `sheet-panel-1440`).
 - **Money edits (owner decision 2026-11-30, A3; R12-14):** when an edit to a saved money record changes the
   **amount** or the **destination** (the payee, the receiver or the wallet), the save asks first, in the confirm of
-  §2 (action sheet < 640, centred dialog ≥ 640): the record's title and date, then a `<dl>` «Було» (the old value,
-  struck through) and «Стане» (the new value); «Зберегти зміну» is the primary, «Повернутися до форми» returns to
-  the form with the input kept (`sheet-confirm-money-edit-375`). An edit of any other field (Опис, Проєкт, Дата)
+  the structured money-edit confirm of §3 «Owner look 2026-11-30» (a bottom card < 640, a 400 px centred dialog
+  ≥ 640): the record (title, the date as a muted caption), the comparison grid «Було» (struck through) / «Стане» /
+  «Різниця», then «Зберегти зміну» (the primary) and «Повернутися до форми», which returns to the form with the
+  input kept (`sheet-confirm-money-edit-375`, `confirm-money-edit-768`, `confirm-money-edit-1440`). An edit of any other field (Опис, Проєкт, Дата)
   saves at once with the success snackbar and «Скасувати» (6 s).
 - **Деталі rows (R11-04):** a tap on Дата or Проєкт opens that field's picker directly (the DateField sheet, the
   PickerSheet; popovers ≥ 640) and the chosen value lands in the row; a tap on Опис swaps that row in place to a
@@ -535,8 +573,8 @@ PNG is ≤ 400 KB.
 | `sheet-large-375`                         | 375 × 812         | 750 × 1624  |  33 | re-rendered (r8)  |
 | `sheet-large-320`                         | 320 × 568         | 640 × 1136  |  27 | new (r8)          |
 | `sheet-confirm-375`                       | 375 × 812         | 750 × 1624  |  53 | re-rendered (r8)  |
-| `sheet-confirm-money-edit-375`            | 375 × 812         | 750 × 1624  |  50 | new (r12)         |
-| `listrow-variants-375`                    | 375 × 812         | 750 × 1624  |  43 | re-rendered (r8)  |
+| `sheet-confirm-money-edit-375`            | 375 × 812         | 750 × 1624  |  34 | owner look 11-30  |
+| `listrow-variants-375`                    | 375 × 812         | 750 × 1624  |  37 | owner look 11-30  |
 | `listrow-swipe-375`                       | 375 × 812         | 750 × 1624  |  43 | re-rendered (r8)  |
 | `listrow-sticky-320`                      | 320 × 568         | 640 × 1136  |  51 | re-rendered (r8)  |
 | `listrow-empty-error-375`                 | 375 × 812         | 750 × 1624  |  47 | re-rendered (r2)  |
@@ -607,7 +645,7 @@ PNG is ≤ 400 KB.
 | `upload-pill-saved-over-failed-768`       | 768 × 1024        | 768 × 1024  |  48 | re-rendered (r8)  |
 | `confirm-discard-draft-375`               | 375 × 812         | 750 × 1624  |  43 | re-rendered (r6)  |
 | `listrow-draft-375`                       | 375 × 812         | 750 × 1624  |  62 | re-rendered (r8)  |
-| `upload-states-375`                       | 375 × 812         | 750 × 1624  |  66 | re-rendered (r6)  |
+| `upload-states-375`                       | 375 × 812         | 750 × 1624  |  50 | owner look 11-30  |
 | `upload-pill-768`                         | 768 × 1024        | 768 × 1024  |  46 | re-rendered (r8)  |
 | `upload-pill-1440`                        | 1440 × 900        | 1440 × 900  |  64 | re-rendered (r2)  |
 | `drafts-desktop-1440`                     | 1440 × 900        | 1440 × 900  |  64 | re-rendered (r7)  |
@@ -674,6 +712,9 @@ PNG is ≤ 400 KB.
 | `detail-readonly-1000`                    | 1000 × 800        | 1000 × 800  |  32 | re-rendered (r8)  |
 | `confirm-recreate-768`                    | 768 × 1024        | 768 × 1024  |  53 | re-rendered (r7)  |
 | `confirm-recreate-1440`                   | 1440 × 900        | 1440 × 900  |  64 | re-rendered (r7)  |
+| `confirm-money-edit-768`                  | 768 × 1024        | 768 × 1024  |  34 | new (owner look)  |
+| `confirm-money-edit-1440`                 | 1440 × 900        | 1440 × 900  |  58 | new (owner look)  |
+| `listrow-data-chips-768`                  | 768 × 1024        | 768 × 1024  |  38 | new (owner look)  |
 | `timefield-375`                           | 375 × 812         | 750 × 1624  |  18 | new (r4)          |
 | `search-paged-pending-375`                | 375 × 812         | 750 × 1624  |  25 | new (r11)         |
 | `search-paged-appended-375`               | 375 × 812         | 750 × 1624  |  25 | new (r11)         |
@@ -757,7 +798,7 @@ The single rule text of this file. A rule stated anywhere else is a pointer to t
 The only text that states how a row wraps, truncates, selects or reserves space.
 
 - **Title (R2-36, OD-7 r10):** wraps inside its track with no line limit (`overflow-wrap: anywhere`), so the part of a name that tells two records apart («Зарплата, Розробник 4» from «Зарплата, Розробник 2») is never cut; the row grows. A desktop table cell wraps too (the row has `min-height` 40). Typical titles are sized to fit one line (R10-06). Nothing is cut with «…».
-- **Meta (OD-1 / OD-3, r10, R11-03; supersedes the dotted meta line of R4-23 / R4-28):** line 2 of a row is structure, not a sentence, and one line across the main and trailing tracks: **the type label, then the project when both fit, and the status chip slot, the clip slot and the time at the trailing edge**. On the phone (any list under 552 px) the project follows the type and wraps under it when it does not fit (OD-7); in a list ≥ 552 px the type is a label in a fixed 72 px slot (the longest uk / en type fits), so the project starts on one x in every row, and it never wraps. The status chip, always sentence case (R11-12: «Очікує», «Збіг», «Нова», «Схожа», «Чернетка», «Раніше», «Виплачено») is its own `auto` element before the time, never after a name that can wrap; the time sits on the row's trailing edge under the amount, tabular. **Line 2 is reserved in every row**, so a row is 64 px with a one-line title and grows only by the title's second line. A part the screen already shows is left out. **Desktop table:** «Опис» is `minmax(240px, 320px)` while «Проєкт» shows; columns hide by the owner's priority and nothing rides in «Опис» (§12.0); the status chip has a reserved 72 px slot at the end of the cell on every row. Frames: `od-row-variants-375`, `od-grid-375`, `od-grid-768`, `od-grid-1000`, `od-grid-1024`, `od-grid-1440`, `od-grid-1440-panel`, `listrow-draft-375` (with guides). **The disclosure chevron** uses `--chevron` (R4-18).
+- **Meta (OD-1 / OD-3, r10, R11-03; supersedes the dotted meta line of R4-23 / R4-28):** line 2 of a row is structure, not a sentence, and one line across the main and trailing tracks: **the type label, then the project, and at the trailing edge the clip slot and ONE item: the status pill, or the time when the row has no status** (owner look 2026-11-30: the pill ends on the amount's END edge; a row with a status drops the time; the project is named bare, «Бета»). On the phone (any list under 552 px) the project follows the type and wraps under it when it does not fit (OD-7); in a list ≥ 552 px the type is a label in a fixed 72 px slot (the longest uk / en type fits), so the project starts on one x in every row, and it never wraps. The status chip, always sentence case (R11-12: «Очікує валідації», «Збіг», «Нова», «Схожа», «Чернетка», «Раніше», «Виплачено») is its own `auto` element on the trailing edge, never after a name that can wrap; without a status the time sits there under the amount, tabular. **Line 2 is reserved in every row**, so a row is 64 px with a one-line title and grows only by the title's second line. A part the screen already shows is left out. **Desktop table:** «Опис» is `minmax(240px, 320px)` while «Проєкт» shows; columns hide by the owner's priority and nothing rides in «Опис» (§12.0); the status chip has a reserved 72 px slot at the end of the cell on every row. Frames: `od-row-variants-375`, `od-grid-375`, `od-grid-768`, `od-grid-1000`, `od-grid-1024`, `od-grid-1440`, `od-grid-1440-panel`, `listrow-draft-375` (with guides). **The disclosure chevron** uses `--chevron` (R4-18).
 - **Separators (OD-1, r10, supersedes R5-28 / R6-13):** no glyph separates the parts of any UI text. A composed line that is not a list row (a board card's meta, a sheet caption, a pill's second line) draws its parts as separate elements with 12 px of space from the scale; the generators do it in one place (`uirules.mjs` `uiText()`, applied by `page()` in `base.mjs`), so a change of rule is one edit. An **accessible name** joins its parts with commas («Оренда офісу, витрата, проєкт «Альфа», 14:20, мінус 1 200,00 USD»). «з» / «о» still bind to the value after them («з 9.11», «о 14:33»). `uitext.mjs` fails any «·», «—» or «–» as a dash in a rendered text node or accessible name; `strings.mjs` `dangling` keeps its «з / о» half.
 - **Never truncated:** an amount, a percentage and a time (R1-22). Each is `white-space: nowrap` with `tabular-nums`, and a currency code stays with its number. The amount sits alone on the title line at the trailing edge and does not shrink. **It occupies line 1 only (R7-05):** it floats at the trailing edge of the title's first line, so the title's line 2 runs under it at the full row width (`pill-scrolled-375`, `listrow-sticky-320`, `tablet-two-pane-1000`). **Desktop table with a side panel open (owner decision on R9-06, option b):** columns hide from the right by the fixed priority «Проєкт», «Тип», «Чек»; the surviving columns keep their x; «Опис» keeps its 72 px status slot; nothing rides in «Опис» (`detail-panel-1440`).
 - **Trailing zone (R1-04):** fixed, no per-row inset. A money list (Фінанси) on a phone docks its create action (D-8): a 64 px strip above the tab bar (a 48 px «Нова транзакція» primary button, 8 px padding, solid `--bg`, hairline top border); the other tab-root lists keep the FAB. Bottom padding: the one formula of shell-v2 §2 (R3-12), so no amount is ever covered. On Фінанси the pill and the toast span the width and sit 16 px above the dock; elsewhere they keep their 80 px right inset beside the FAB.
@@ -1794,3 +1835,27 @@ retired prose 0, offences 0; geometry 238 frames, 13 state groups, tracks 0, pai
 
 **Self-score (rubric-calibration, honest):** phone 9.5 / tablet 9.5 / desktop 9.5. Below 9.5 nowhere I can measure;
 unmeasured: the per-row `max-content` amount and the anchored sheet still have to hold in `subgrid` code and on a device.
+
+## Owner look 2026-11-30
+
+The owner looked at the final mockups (PR #1520 head d8ec91b78) and flagged four places. Each is fixed as a rule
+(§3 «Owner look 2026-11-30», foundation §0) plus frames, and each closes on a mechanical assert.
+
+| #   | Owner's words                | Status | Where                                                                                                                                                                                                                                                                                                                                       |
+| --- | ---------------------------- | ------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1   | «not on a grid»              | fixed  | `upload-states-375`: every row is `44px minmax(0,1fr)` plus a trailing `auto` track only when a trailing control exists; the thumb on line 1's top; the failed rows' action on its own line in the text column; «Файл більший за 10 МБ» replaces the long reason (strings uk + en); «receipt-stationery.jpg» no longer breaks beside free width |
+| 2   | «this does not look good»    | fixed  | `txnRow()`: the status pill ends on the amount's END edge on line 2; a status row drops the time and names the project bare; the real label «Очікує валідації» is drawn (fixture: «Дохід сеньйора», «Бета», pending). `geometry.mjs` `pill` (280 pills, 0 off the edge) and `lines` (0 third lines from 375 up), both self-tested           |
+| 3   | «just a wall of text»        | fixed  | `moneyEditConfirm()`: record, comparison grid («Було» / «Стане» / «Різниця»), actions; groups 32, rows 8; `sheet-confirm-money-edit-375`, new `confirm-money-edit-768` and `confirm-money-edit-1440` (the panel shows the new amount). `geometry.mjs` `proximity` measures it (`[data-form]`)                                             |
+| 4   | «the wraps look ugly»        | fixed  | Data chips in a row take one line and end with «+N» (accessible name and tooltip «Ще N: …», a 44 px target); one row height per list; the «Ви» badge in its own slot. New `listrow-data-chips-768`. `geometry.mjs` `chips` (one line, nothing clipped, one height in a `[data-uniform]` list), self-tested                                  |
+
+**Checks (one full render, 58 shell + 183 primitives frames, then re-runs of the frames fixed after the first
+pass):** measure shell 0 and primitives 0 on every counter, fixtures fail as planted (`hit 1`); contrast 28 pairs,
+0 under floor; strings all 240 frames, missing 0, undrawn 0, unpaired 0; uitext shell and primitives dot 0, dash 0,
+OD-7 cut 0, control wrap 0, control clip 0; mdtext offences 0; geometry 241 frames, tracks 0, states 0, pair 0,
+oneline 0, proximity 0, pill 0, lines 0, chips 0; dupes stale 0, duplicates 0. The first pass failed on proximity
+(the baseline-aligned grid measures 13 between rows, so groups went from 24 to 32), lines (a search row carries
+its date, now outside the typical-row assert), strings (new copy and fixtures) and measure (the «+N» target).
+
+**Screen impact.** `finance-list` (phone list and the 440 px two-pane list: the pill on the amount's edge, no
+time on a status row, the bare project), `transaction-sheet` (the money-edit confirm on every class) and `users`
+(the tablet list: one row height, data chips on one line with «+N», the «Ви» slot) must follow these frames.

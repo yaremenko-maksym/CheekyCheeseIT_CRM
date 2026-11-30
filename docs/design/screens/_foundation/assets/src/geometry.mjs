@@ -224,7 +224,9 @@ function measure(parts) {
   // chip); in a [data-uniform] list every row has one height.
   for (const c of document.querySelectorAll('[data-chips]')) {
     const kids = [...c.children].filter((k) => k.getBoundingClientRect().width)
-    if (new Set(kids.map((k) => Math.round(k.getBoundingClientRect().top))).size > 1)
+    // centres, not tops: the «+N» chip sits in a 44 px target around its 24 px pill
+    const mid = (k) => Math.round((k.getBoundingClientRect().top + k.getBoundingClientRect().bottom) / 2)
+    if (new Set(kids.map(mid)).size > 1)
       out.chips.push('data chips wrap to a second line')
     const cr = c.getBoundingClientRect()
     if (kids.some((k) => k.getBoundingClientRect().right > cr.right + 0.5))
