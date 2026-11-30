@@ -6218,7 +6218,7 @@ msgstr "Drop income"
 
 #: apps/web/app/components/shell/UploadIndicator.tsx
 msgid "{n, plural, one {Почалося завантаження # файлу} other {Почалося завантаження # файлів}}"
-msgstr "{n, plural, one {Uploading # file started} other {Uploading # files started}}"
+msgstr "{n, plural, one {Started uploading # file} other {Started uploading # files}}"
 
 #: apps/web/app/components/documents/upload-document-dialog.tsx
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/AdminEditTransactionDialog.tsx
@@ -14061,7 +14061,6 @@ msgstr "<0>{received}/{total}</0> receipts from companies this month"
 msgid "Вибір"
 msgstr "Selection"
 
-#: apps/web/app/components/shell/UploadIndicator.tsx
 #: apps/web/app/components/user-profile/resume/ResumeVerificationPanel.tsx
 msgid "У черзі"
 msgstr "Queued"

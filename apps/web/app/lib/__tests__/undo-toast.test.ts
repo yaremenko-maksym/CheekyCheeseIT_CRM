@@ -3,6 +3,15 @@ import { msg } from '@lingui/core/macro'
 import { describe, expect, it, vi } from 'vitest'
 
 describe('undo-toast store', () => {
+  it('pins the owner-approved durations: 4 s, 6 s with an action, 6 s undo window', async () => {
+    const { FEEDBACK_TIMING } = await import('@/lib/undo-toast')
+    expect(FEEDBACK_TIMING).toEqual({
+      snackbarMs: 4000,
+      snackbarWithActionMs: 6000,
+      undoWindowMs: 6000,
+    })
+  })
+
   it('starts with nothing visible in a fresh module', async () => {
     vi.resetModules()
     const fresh = await import('@/lib/undo-toast')

@@ -4,16 +4,15 @@ import { msg } from '@lingui/core/macro'
 
 /**
  * Every feedback duration in one place (foundation §11 «Snackbar», primitives-v2 §5 «Undo toast»).
- * `undoWindowMs` is still open in council (5 s vs the 6 s action snackbar): settling it is a
- * one-line change here.
+ * The undo window is 6 s, equal to the action snackbar (owner decision on PR #1548).
  */
 export const FEEDBACK_TIMING = {
   /** A success snackbar without an action. */
   snackbarMs: 4000,
   /** A success snackbar that carries an action («Відкрити»). */
   snackbarWithActionMs: 6000,
-  /** The undo toast's window (WCAG 2.2.1: pauses on hover, focus and a hidden tab). */
-  undoWindowMs: 5000,
+  /** The undo toast's window, 6 s (WCAG 2.2.1: pauses on hover, focus and a hidden tab). */
+  undoWindowMs: 6000,
 } as const
 
 /**
