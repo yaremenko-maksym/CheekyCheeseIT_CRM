@@ -336,7 +336,7 @@ describe('feedback a11y and timing (CR #1548)', () => {
   })
 
   it('without onError a rejected undo goes to the telemetry funnel', async () => {
-    const report = vi.spyOn(telemetry, 'reportClientError').mockImplementation(() => {})
+    const report = vi.spyOn(telemetry, 'reportCaughtError').mockImplementation(() => {})
     try {
       renderIndicator()
       const failure = new Error('undo failed')
@@ -347,7 +347,7 @@ describe('feedback a11y and timing (CR #1548)', () => {
         fireEvent.click(screen.getByRole('button', { name: 'Скасувати' }))
         await Promise.resolve()
       })
-      expect(report).toHaveBeenCalledWith(failure.message, { stack: failure.stack })
+      expect(report).toHaveBeenCalledWith(failure)
     } finally {
       report.mockRestore()
     }

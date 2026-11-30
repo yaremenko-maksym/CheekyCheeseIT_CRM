@@ -64,3 +64,11 @@ describe('sanitizeErrorForReport', () => {
     expect(sanitizeErrorForReport(null)).toEqual({ message: 'null', stack: undefined })
   })
 })
+
+describe('reportCaughtError', () => {
+  it('does not throw when passed an object without prototype (Object.create(null))', async () => {
+    const { reportCaughtError } = await import('./errors')
+    expect(() => reportCaughtError(Object.create(null))).not.toThrow()
+  })
+})
+

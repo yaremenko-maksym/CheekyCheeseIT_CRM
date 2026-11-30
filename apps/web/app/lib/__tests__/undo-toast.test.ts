@@ -1,15 +1,7 @@
 import { act, renderHook } from '@testing-library/react'
 import { msg } from '@lingui/core/macro'
 import { describe, expect, it, vi } from 'vitest'
-import { reportClientError } from '@/lib/telemetry/errors'
-
-vi.mock('@/lib/telemetry/errors', () => ({
-  reportClientError: vi.fn(),
-  sanitizeErrorForReport: vi.fn((err: unknown) => ({
-    message: err instanceof Error ? err.message : String(err),
-    stack: err instanceof Error ? err.stack : undefined,
-  })),
-}))
+import * as telemetry from '@/lib/telemetry/errors'
 
 describe('undo-toast store', () => {
   it('pins the owner-approved durations: 4 s, 6 s with an action, 6 s undo window', async () => {
@@ -39,7 +31,8 @@ describe('undo-toast store', () => {
   })
 
   it('with globalThis.reportError undefined, a rejected undo() without onError does not throw and reaches the telemetry funnel', async () => {
-    vi.clearAllMocks()
+    const telemetry = await import('@/lib/telemetry/errors')
+    const spy = vi.spyOn(telemetry, 'reportCaughtError').mockImplementation(() => {})
     const original = (globalThis as unknown as { reportError?: unknown }).reportError
     // @ts-expect-error test Safari <15.4 where reportError is undefined
     delete globalThis.reportError
@@ -58,23 +51,52 @@ describe('undo-toast store', () => {
       expect(undoItem?.action).toBeDefined()
 
       // Running the action should not throw ReferenceError even with reportError absent
-      await expect(
-        (async () => {
-          undoItem?.action?.run()
-          await new Promise<void>((resolve) => setTimeout(resolve, 10))
-        })(),
-      ).resolves.not.toThrow()
+      await act(async () => {
+        undoItem?.action?.run()
+        await Promise.resolve()
+      })
 
-      expect(reportClientError).toHaveBeenCalledWith('network down', { stack: error.stack })
+      expect(spy).toHaveBeenCalledWith(error)
       act(() => {
         store.clearSnackbars()
       })
     } finally {
+      spy.mockRestore()
       if (original !== undefined) {
         ;(globalThis as unknown as { reportError: unknown }).reportError = original
       }
     }
   })
+
+  it('a rejected undo() with Object.create(null) and no onError produces no unhandled rejection', async () => {
+    const spy = vi.spyOn(telemetry, 'reportClientError').mockImplementation(() => {})
+    try {
+      const store = await import('@/lib/undo-toast')
+      const { result } = renderHook(() => store.useVisibleFeedback())
+      const unstringifyable = Object.create(null) as unknown
+      act(() => {
+        store.undoToast({
+          message: msg`Архівовано: Тест`,
+          undo: () => Promise.reject(unstringifyable),
+        })
+      })
+      const undoItem = result.current.find((item) => item.kind === 'undo')
+      expect(undoItem).toBeDefined()
+      expect(undoItem?.action).toBeDefined()
+
+      await act(async () => {
+        undoItem?.action?.run()
+        await Promise.resolve()
+      })
+
+      act(() => {
+        store.clearSnackbars()
+      })
+    } finally {
+      spy.mockRestore()
+    }
+  })
 })
+
 
 

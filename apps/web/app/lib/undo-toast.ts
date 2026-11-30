@@ -1,7 +1,7 @@
 import { useSyncExternalStore } from 'react'
 import type { MessageDescriptor } from '@lingui/core'
 import { msg } from '@lingui/core/macro'
-import { reportClientError, sanitizeErrorForReport } from './telemetry/errors'
+import { reportCaughtError } from './telemetry/errors'
 
 /**
  * Every feedback duration in one place (foundation §11 «Snackbar», primitives-v2 §5 «Undo toast»).
@@ -77,15 +77,14 @@ export function undoToast(p: {
   /**
    * A failed undo is caught and handed here, never left unhandled: the caller shows its own
    * failure UI (an inline alert, never a snackbar). Without it the error goes to
-   * `reportClientError` (the telemetry funnel), not to an unhandled rejection.
+   * `reportCaughtError` (the telemetry funnel), not to an unhandled rejection.
    */
   onError?: (error: unknown) => void
 }): void {
   const onError =
     p.onError ??
     ((error: unknown) => {
-      const { message, stack } = sanitizeErrorForReport(error)
-      reportClientError(message, { stack })
+      reportCaughtError(error)
     })
   push({
     kind: 'undo',
