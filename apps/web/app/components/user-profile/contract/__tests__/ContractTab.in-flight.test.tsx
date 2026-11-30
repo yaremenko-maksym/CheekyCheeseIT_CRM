@@ -14,10 +14,12 @@ const mutate = vi.fn<(arg: unknown, opts: MutateOptions) => void>()
 const mutation = { mutate, isPending: false }
 let bar: ContractActionBarProps
 let editorOnChange: (val: string) => void
+// Revert is only offered on READY_TO_SIGN | SIGNED, so its cases render one of those.
+let contractStatus = 'DRAFT'
 
 vi.mock('../useEmployeeContract', () => ({
   useEmployeeContract: () => ({
-    data: { id: 'contract-uuid', status: 'DRAFT', bodyMarkdown: '# Body', customValues: {} },
+    data: { id: 'contract-uuid', status: contractStatus, bodyMarkdown: '# Body', customValues: {} },
     isLoading: false,
     error: null,
   }),
@@ -57,17 +59,19 @@ beforeEach(() => {
   i18n.load('uk', {})
   i18n.activate('uk')
   mutate.mockReset()
+  contractStatus = 'DRAFT'
 })
 
 const actions = [
-  ['onMarkReady', () => bar.onMarkReady()],
-  ['onRevert', () => bar.onRevert()],
-  ['onReset', () => bar.onReset()],
-  ['onSave', () => bar.onSave()],
+  ['onMarkReady', 'DRAFT', () => bar.onMarkReady()],
+  ['onRevert', 'READY_TO_SIGN', () => bar.onRevert()],
+  ['onReset', 'DRAFT', () => bar.onReset()],
+  ['onSave', 'DRAFT', () => bar.onSave()],
 ] as const
 
 describe('ContractTab — synchronous in-flight guard on toolbar actions (QA-L-4)', () => {
-  it.each(actions)('%s: two synchronous calls send one mutation', (_name, click) => {
+  it.each(actions)('%s: two synchronous calls send one mutation', (_name, status, click) => {
+    contractStatus = status
     renderTab()
     act(() => editorOnChange('# Edited'))
     click()
@@ -75,7 +79,8 @@ describe('ContractTab — synchronous in-flight guard on toolbar actions (QA-L-4
     expect(mutate).toHaveBeenCalledTimes(1)
   })
 
-  it.each(actions)('%s: the guard is released once the request settles', (_name, click) => {
+  it.each(actions)('%s: the guard is released once the request settles', (_name, status, click) => {
+    contractStatus = status
     renderTab()
     act(() => editorOnChange('# Edited'))
     click()
@@ -86,7 +91,8 @@ describe('ContractTab — synchronous in-flight guard on toolbar actions (QA-L-4
 
   it.each(actions)(
     '%s: success drops the local edit (the editor shows the server body)',
-    (_name, click) => {
+    (_name, status, click) => {
+      contractStatus = status
       renderTab()
       act(() => editorOnChange('# Edited'))
       expect(bar.isDirty).toBe(true)
@@ -103,4 +109,25 @@ describe('ContractTab — synchronous in-flight guard on toolbar actions (QA-L-4
     bar.onReset()
     expect(mutate).toHaveBeenCalledTimes(1)
   })
+
+  it('a mutate that throws synchronously releases the guard (CR6-L-1)', () => {
+    renderTab()
+    mutate.mockImplementationOnce(() => {
+      throw new Error('sync boom')
+    })
+    expect(() => bar.onMarkReady()).toThrow('sync boom')
+    bar.onMarkReady()
+    expect(mutate).toHaveBeenCalledTimes(2)
+  })
+
+  it.each(['READY_TO_SIGN', 'SIGNED'])(
+    'onRevert sends the status the page shows (%s) as the expected status (QA-M-1)',
+    (status) => {
+      contractStatus = status
+      renderTab()
+      bar.onRevert()
+      expect(mutate).toHaveBeenCalledTimes(1)
+      expect(mutate.mock.calls[0]?.[0]).toBe(status)
+    },
+  )
 })

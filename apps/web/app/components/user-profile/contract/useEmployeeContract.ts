@@ -106,7 +106,11 @@ async function refetchContractOn409(
   err: unknown,
 ): Promise<void> {
   if (getAxiosStatus(err) === 409) {
-    await qc.invalidateQueries({ queryKey: contractKeys.detail(userId) })
+    // Same pair as the success paths, so the post-race state matches a fresh load (SO6-L-1).
+    await Promise.all([
+      qc.invalidateQueries({ queryKey: contractKeys.detail(userId) }),
+      qc.invalidateQueries({ queryKey: contractVariablesKeys.detail(userId) }),
+    ])
   }
 }
 

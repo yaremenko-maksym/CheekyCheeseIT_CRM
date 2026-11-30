@@ -101,9 +101,16 @@ export function ContractTab({
   const once = (start: (onSettled: () => void) => void) => {
     if (inFlight.current) return
     inFlight.current = true
-    start(() => {
+    try {
+      start(() => {
+        inFlight.current = false
+      })
+    } catch (e) {
+      // CR6-L-1: a synchronous throw never reaches onSettled — release the guard or every
+      // later click is swallowed.
       inFlight.current = false
-    })
+      throw e
+    }
   }
 
   // Notify parent when dirty state changes (tab-change guard in UserProfileShell).
@@ -236,8 +243,12 @@ export function ContractTab({
   }
 
   const handleRevert = () => {
+    // QA-M-1: send the status the page shows (the one the dialog's warning was chosen from);
+    // the API refuses with 409 if the contract moved meanwhile (e.g. got signed).
+    const shownStatus = contract.status
+    if (shownStatus !== 'READY_TO_SIGN' && shownStatus !== 'SIGNED') return
     once((onSettled) =>
-      revertMutation.mutate(undefined, { onSuccess: () => setLocalBody(null), onSettled }),
+      revertMutation.mutate(shownStatus, { onSuccess: () => setLocalBody(null), onSettled }),
     )
   }
 
