@@ -253,6 +253,63 @@ describe('EmployeeContractsService', () => {
         response: expect.objectContaining({ code: 'CONTRACT_NOT_DRAFT', statusCode: 409 }),
       })
     })
+
+    // CR-M-1 / SO-1: a contract never reaches READY_TO_SIGN with an unfilled `[ВПИШИ` stub.
+    it('refuses 400 CONTRACT_UNFILLED_PLACEHOLDER naming the custom values still holding a stub', async () => {
+      const contract = makeContract({
+        bodyMarkdown:
+          'Share {{managerSharePercent}} %, ref {{privacyNoticeRef}}, mail {{companyEmail}}.',
+        customValues: {
+          managerSharePercent: '[ВПИШИ: число]',
+          privacyNoticeRef: '[ВПИШИ: посилання]',
+          companyEmail: 'ops@example.test',
+        },
+      })
+      const { service, db } = makeService()
+      db.db.query.employeeContracts.findFirst.mockResolvedValue(contract)
+
+      await expect(service.markReady('user-uuid', mockViewer)).rejects.toMatchObject({
+        response: expect.objectContaining({
+          code: 'CONTRACT_UNFILLED_PLACEHOLDER',
+          statusCode: 400,
+          params: { keys: 'managerSharePercent, privacyNoticeRef' },
+        }),
+      })
+      expect(db.db.transaction).not.toHaveBeenCalled()
+    })
+
+    it('refuses 400 CONTRACT_BODY_UNFILLED_PLACEHOLDER when the stub is in the body text', async () => {
+      const contract = makeContract({ bodyMarkdown: 'Notice [ВПИШИ: link].' })
+      const { service, db } = makeService()
+      db.db.query.employeeContracts.findFirst.mockResolvedValue(contract)
+
+      await expect(service.markReady('user-uuid', mockViewer)).rejects.toMatchObject({
+        response: expect.objectContaining({
+          code: 'CONTRACT_BODY_UNFILLED_PLACEHOLDER',
+          statusCode: 400,
+        }),
+      })
+      expect(db.db.transaction).not.toHaveBeenCalled()
+    })
+
+    it('marks ready once every stub is filled', async () => {
+      const contract = makeContract({
+        bodyMarkdown: 'Share {{managerSharePercent}} %.',
+        customValues: { managerSharePercent: '40' },
+      })
+      const { service, db } = makeService()
+      db.db.query.employeeContracts.findFirst.mockResolvedValue(contract)
+      db.db.update.mockReturnValue({
+        set: vi.fn().mockReturnValue({
+          where: vi.fn().mockReturnValue({
+            returning: vi.fn().mockResolvedValue([makeContract({ status: 'READY_TO_SIGN' })]),
+          }),
+        }),
+      })
+
+      const result = await service.markReady('user-uuid', mockViewer)
+      expect(result.status).toBe('READY_TO_SIGN')
+    })
   })
 
   describe('revert', () => {

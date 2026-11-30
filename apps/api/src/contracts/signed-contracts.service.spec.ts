@@ -590,6 +590,35 @@ describe('SignedContractsService', () => {
       })
     })
 
+    // CR-M-1 / SO-1 defence in depth: mark-ready already refuses a stub; sign re-checks the snapshot.
+    it('throws 409 CONTRACT_NOT_READY when the snapshot still holds an `[ВПИШИ` stub', async () => {
+      const empSvc = makeEmployeeContractsSvc({
+        readyContract: makeEmployeeContract({
+          bodyMarkdown: 'Ref {{privacyNoticeRef}}.',
+          customValues: { privacyNoticeRef: '[ВПИШИ: посилання]' },
+        }),
+      })
+      const service = new SignedContractsService(
+        makeDb() as unknown as DatabaseService,
+        empSvc,
+        makePdfSvc(),
+      )
+
+      await expect(
+        service.sign({
+          userId: seniorUser.id,
+          userRole: 'SENIOR',
+          typedName: '',
+          ip: '127.0.0.1',
+          userAgent: 'vt',
+          impersonatorId: null,
+        }),
+      ).rejects.toMatchObject({
+        response: expect.objectContaining({ code: 'CONTRACT_NOT_READY', statusCode: 409 }),
+      })
+      expect(empSvc.markSigned).not.toHaveBeenCalled()
+    })
+
     it('throws LEGAL_NAME_REQUIRED when legalFullName is whitespace-only', async () => {
       const userWithEmptyLegal = makeUser({ legalFullName: '   ' })
       const mockDb = makeDb({ userRow: userWithEmptyLegal })

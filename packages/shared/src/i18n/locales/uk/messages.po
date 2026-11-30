@@ -2429,6 +2429,11 @@ msgstr "Повернути в чернетку не можна: контракт
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/documents-contracts-notifications.ts
+msgid "api-error.CONTRACT_BODY_UNFILLED_PLACEHOLDER"
+msgstr "У тексті контракту лишилася позначка «[ВПИШИ: …]» — заповніть її перед відправкою на підпис"
+
+#. js-lingui-explicit-id
+#: packages/shared/src/schemas/api-errors/documents-contracts-notifications.ts
 msgid "api-error.CONTRACT_NOT_DRAFT"
 msgstr "Контракт більше не чернетка — оновіть сторінку"
 
@@ -2476,6 +2481,11 @@ msgstr "Немає активного шаблону контракту для �
 #: packages/shared/src/schemas/api-errors/documents-contracts-notifications.ts
 msgid "api-error.CONTRACT_TEMPLATE_NOT_FOUND"
 msgstr "Шаблон контракту не знайдено"
+
+#. js-lingui-explicit-id
+#: packages/shared/src/schemas/api-errors/documents-contracts-notifications.ts
+msgid "api-error.CONTRACT_UNFILLED_PLACEHOLDER"
+msgstr "Заповніть змінні, де лишилася позначка «[ВПИШИ: …]», перед відправкою на підпис: {keys}"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/documents-contracts-notifications.ts

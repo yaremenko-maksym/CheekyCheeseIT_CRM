@@ -23,7 +23,7 @@ import { contractTemplates, employeeContracts, tosAcceptances } from '../databas
 import type { EmployeeContract } from '../database/schema'
 import type { DrizzleTx } from '../database/types'
 import { ContractTemplatesService } from './contract-templates.service'
-import { buildContractVariableMap } from './contract-rendering'
+import { buildContractVariableMap, findUnfilledPlaceholders } from './contract-rendering'
 
 /**
  * A3-1 — per-employee contract lifecycle.
@@ -144,6 +144,20 @@ export class EmployeeContractsService {
 
     if (contract.status !== 'DRAFT') {
       throw apiError('CONTRACT_NOT_DRAFT', HttpStatus.CONFLICT)
+    }
+
+    // CR-M-1 / SO-1: a contract with an unfilled `[ВПИШИ` stub is never offered for signing.
+    const unfilled = findUnfilledPlaceholders(
+      contract.bodyMarkdown,
+      (contract.customValues as Record<string, string> | null) ?? {},
+    )
+    if (unfilled.keys.length > 0) {
+      throw apiError('CONTRACT_UNFILLED_PLACEHOLDER', HttpStatus.BAD_REQUEST, {
+        keys: unfilled.keys.join(', '),
+      })
+    }
+    if (unfilled.inBody) {
+      throw apiError('CONTRACT_BODY_UNFILLED_PLACEHOLDER', HttpStatus.BAD_REQUEST)
     }
 
     // task-notification-types-producers (позиция 6): DRAFT → READY_TO_SIGN —

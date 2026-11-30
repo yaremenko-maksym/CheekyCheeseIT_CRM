@@ -2429,6 +2429,11 @@ msgstr "Can't revert to draft: the contract is already {status, select, DRAFT {a
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/documents-contracts-notifications.ts
+msgid "api-error.CONTRACT_BODY_UNFILLED_PLACEHOLDER"
+msgstr "The contract text still has a “[ВПИШИ: …]” mark — fill it in before sending for signature"
+
+#. js-lingui-explicit-id
+#: packages/shared/src/schemas/api-errors/documents-contracts-notifications.ts
 msgid "api-error.CONTRACT_NOT_DRAFT"
 msgstr "This contract is no longer a draft — refresh the page"
 
@@ -2476,6 +2481,11 @@ msgstr "No active contract template for this role. Add one under Contracts"
 #: packages/shared/src/schemas/api-errors/documents-contracts-notifications.ts
 msgid "api-error.CONTRACT_TEMPLATE_NOT_FOUND"
 msgstr "Contract template not found"
+
+#. js-lingui-explicit-id
+#: packages/shared/src/schemas/api-errors/documents-contracts-notifications.ts
+msgid "api-error.CONTRACT_UNFILLED_PLACEHOLDER"
+msgstr "Fill in the variables still marked “[ВПИШИ: …]” before sending for signature: {keys}"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/documents-contracts-notifications.ts

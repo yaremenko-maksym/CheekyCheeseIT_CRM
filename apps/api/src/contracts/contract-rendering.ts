@@ -220,6 +220,28 @@ export function renderContractTemplate(
   return { body, variables }
 }
 
+/** The stub a template leaves for ADMIN to fill (`[ВПИШИ: ...]`); never valid in a signed contract. */
+export const UNFILLED_PLACEHOLDER_MARKER = '[ВПИШИ'
+
+/**
+ * Where a contract still holds an unfilled `[ВПИШИ` stub: the custom values the body uses
+ * (`keys`, sorted) and the body text itself (`inBody`). Together they cover the rendered
+ * body, since renderer variables come from the profile and the company, never from a stub.
+ */
+export function findUnfilledPlaceholders(
+  bodyMarkdown: string,
+  customValues: Record<string, string>,
+): { keys: string[]; inBody: boolean } {
+  const keys = Object.entries(customValues)
+    .filter(
+      ([key, value]) =>
+        value.includes(UNFILLED_PLACEHOLDER_MARKER) && bodyMarkdown.includes(`{{${key}}}`),
+    )
+    .map(([key]) => key)
+    .sort()
+  return { keys, inBody: bodyMarkdown.includes(UNFILLED_PLACEHOLDER_MARKER) }
+}
+
 /** Heading prepended to the auto-appended company requisites section. */
 export const COMPANY_REQUISITES_HEADING = '## Реквизиты компании'
 

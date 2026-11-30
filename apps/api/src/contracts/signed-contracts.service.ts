@@ -16,6 +16,7 @@ import { ContractPdfService, type GenerateContractPdfParams } from './contract-p
 import {
   appendCompanyRequisitesSection,
   renderContractTemplate,
+  UNFILLED_PLACEHOLDER_MARKER,
   type ContractRenderUserContext,
 } from './contract-rendering'
 import { EmployeeContractsService } from './employee-contracts.service'
@@ -146,6 +147,11 @@ export class SignedContractsService {
       // signings flow through here), preserving their byte-immutability.
       const companyRow = await tx.query.companyAccount.findFirst()
       const body = appendCompanyRequisitesSection(renderedBody, companyRow?.requisitesMarkdown)
+      // CR-M-1 / SO-1 defence in depth: mark-ready refuses a stub, but a snapshot is never
+      // written with one — the signer is told the contract is not ready yet.
+      if (body.includes(UNFILLED_PLACEHOLDER_MARKER)) {
+        throw apiError('CONTRACT_NOT_READY', HttpStatus.CONFLICT)
+      }
 
       // T4: generate CHK-<6 uppercase hex> (e.g. CHK-7F3A9C).
       // 3 random bytes → 6 hex chars → 16^6 = 16 777 216 possible values;

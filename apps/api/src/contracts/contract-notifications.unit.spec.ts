@@ -61,6 +61,8 @@ function makeHarness(status = 'DRAFT', updateReturnsNothing = false) {
     id: 'contract-1',
     userId: 'junior-1',
     status,
+    // NOT NULL in the schema; mark-ready reads it for unfilled `[ВПИШИ` stubs.
+    bodyMarkdown: '# Contract body',
     updatedAt: CREATED_AT,
   }
   /** Снимок, который читают ОБА участника гонки: оба видят ещё-черновик. */

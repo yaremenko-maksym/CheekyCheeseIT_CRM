@@ -13,6 +13,7 @@ import {
   appendCompanyRequisitesSection,
   buildContractVariableMap,
   COMPANY_REQUISITES_HEADING,
+  findUnfilledPlaceholders,
   renderContractTemplate,
   type ContractRenderUserContext,
 } from './contract-rendering'
@@ -900,5 +901,39 @@ describe('appendCompanyRequisitesSection', () => {
     // No {{token}} substitution happens here — a token in requisites stays literal.
     const withToken = appendCompanyRequisitesSection(BODY, 'IBAN {{companyBank}}')
     expect(withToken).toContain('IBAN {{companyBank}}')
+  })
+})
+
+describe('findUnfilledPlaceholders', () => {
+  const body = 'Share {{share}} %, mail {{mail}}, ref {{ref}}.'
+
+  it('lists, sorted, the used custom values that still hold an `[ВПИШИ` stub', () => {
+    expect(
+      findUnfilledPlaceholders(body, {
+        share: '[ВПИШИ: число]',
+        mail: 'ops@example.test',
+        ref: '[ВПИШИ: посилання]',
+      }),
+    ).toEqual({ keys: ['ref', 'share'], inBody: false })
+  })
+
+  it('ignores a stub in a custom value the body does not use', () => {
+    expect(findUnfilledPlaceholders(body, { unused: '[ВПИШИ: x]' })).toEqual({
+      keys: [],
+      inBody: false,
+    })
+  })
+
+  it('flags a stub written into the body text itself', () => {
+    expect(findUnfilledPlaceholders('Notice [ВПИШИ: link].', {})).toEqual({
+      keys: [],
+      inBody: true,
+    })
+  })
+
+  it('reports nothing once every value is filled', () => {
+    expect(
+      findUnfilledPlaceholders(body, { share: '40', mail: 'a@b.test', ref: 'https://x.test' }),
+    ).toEqual({ keys: [], inBody: false })
   })
 })

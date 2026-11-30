@@ -67,6 +67,8 @@ export const DOCUMENTS_CONTRACTS_NOTIFICATIONS_ERROR_CODES = [
   'CONTRACT_ALREADY_STATUS_CANNOT_REVERT',
   'CONTRACT_NOT_READY',
   'CONTRACT_UNKNOWN_CUSTOM_VARIABLE_KEYS',
+  'CONTRACT_UNFILLED_PLACEHOLDER',
+  'CONTRACT_BODY_UNFILLED_PLACEHOLDER',
   'EMPLOYEE_CONTRACT_NOT_FOUND',
   'ADMIN_DOES_NOT_SIGN_CONTRACTS',
   'LEGAL_NAME_REQUIRED',
@@ -147,6 +149,8 @@ export const DOCUMENTS_CONTRACTS_NOTIFICATIONS_ERROR_PARAMS = {
   CONTRACT_ALREADY_STATUS_CANNOT_REVERT: ['status'],
   CONTRACT_NOT_READY: [],
   CONTRACT_UNKNOWN_CUSTOM_VARIABLE_KEYS: ['keys'],
+  CONTRACT_UNFILLED_PLACEHOLDER: ['keys'],
+  CONTRACT_BODY_UNFILLED_PLACEHOLDER: [],
   EMPLOYEE_CONTRACT_NOT_FOUND: [],
   ADMIN_DOES_NOT_SIGN_CONTRACTS: [],
   LEGAL_NAME_REQUIRED: [],
@@ -321,6 +325,16 @@ export const DOCUMENTS_CONTRACTS_NOTIFICATIONS_ERROR_MESSAGES: Record<
   CONTRACT_UNKNOWN_CUSTOM_VARIABLE_KEYS: /* i18n */ {
     id: 'api-error.CONTRACT_UNKNOWN_CUSTOM_VARIABLE_KEYS',
     message: 'У шаблоні немає таких змінних: {keys}',
+  },
+  CONTRACT_UNFILLED_PLACEHOLDER: /* i18n */ {
+    id: 'api-error.CONTRACT_UNFILLED_PLACEHOLDER',
+    message:
+      'Заповніть змінні, де лишилася позначка «[ВПИШИ: …]», перед відправкою на підпис: {keys}',
+  },
+  CONTRACT_BODY_UNFILLED_PLACEHOLDER: /* i18n */ {
+    id: 'api-error.CONTRACT_BODY_UNFILLED_PLACEHOLDER',
+    message:
+      'У тексті контракту лишилася позначка «[ВПИШИ: …]» — заповніть її перед відправкою на підпис',
   },
   EMPLOYEE_CONTRACT_NOT_FOUND: /* i18n */ {
     id: 'api-error.EMPLOYEE_CONTRACT_NOT_FOUND',
@@ -523,6 +537,10 @@ export const DOCUMENTS_CONTRACTS_NOTIFICATIONS_ERROR_FALLBACK_EN: Record<
     "Can't revert to draft: the contract is already {status, select, DRAFT {a draft} READY_TO_SIGN {awaiting signature} SIGNED {signed} CANCELLED {cancelled} other {in another status}}",
   CONTRACT_NOT_READY: "The contract isn't ready to sign",
   CONTRACT_UNKNOWN_CUSTOM_VARIABLE_KEYS: 'The template has no such variables: {keys}',
+  CONTRACT_UNFILLED_PLACEHOLDER:
+    'Fill in the variables still marked “[ВПИШИ: …]” before sending for signature: {keys}',
+  CONTRACT_BODY_UNFILLED_PLACEHOLDER:
+    'The contract text still has a “[ВПИШИ: …]” mark — fill it in before sending for signature',
   EMPLOYEE_CONTRACT_NOT_FOUND: 'No active employee contract found for this user',
   ADMIN_DOES_NOT_SIGN_CONTRACTS:
     "An administrator doesn't sign a contract — there's nothing to sign",
