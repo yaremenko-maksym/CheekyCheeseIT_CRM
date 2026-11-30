@@ -2,8 +2,8 @@
 // swipe, desktop row menu, the DROP state set). Every name and amount below is invented seed-like data.
 import { icon, phone, safeBottom } from '../../../_foundation/assets/src/base.mjs'
 import { tabScreen, topBar } from '../../../_foundation/assets/src/mobile.mjs'
-import { skeletonList, stateBlock } from '../../../_foundation/assets/src/mobile-overlays.mjs'
-import { detailActions } from '../../../_foundation/assets/src/prims-mobile.mjs'
+import { skeletonList } from '../../../_foundation/assets/src/mobile-overlays.mjs'
+import { stateBlock } from './states.mjs'
 import {
   ROWS,
   PAGE,
@@ -61,7 +61,7 @@ export const DETAIL = {
 }
 export const BLOCKED_REASON = 'Недоступно: результат попередньої дії ще невідомий'
 export const detailBody = (x = DETAIL) => {
-  const head = `<div class="col" style="align-items:center;gap:6px;padding:8px 16px 18px;text-align:center"><h1 class="t-sub muted" style="margin:0;font-weight:400">${title(x)}</h1><div class="num" style="font-size:40px;line-height:46px;font-weight:700;letter-spacing:-0.03em;white-space:nowrap">${signed(x.a, sideSign(x))}</div>${x.orig ? `<div class="t-foot muted num">${x.orig}</div>` : ''}${pill(x.st, { salary: x.type === 'SALARY' }).replace('vertical-align:middle', 'height:28px;padding:0 12px;font-size:13px')}</div>`
+  const head = `<div class="col" style="align-items:flex-start;gap:4px;padding:8px 16px 16px;text-align:start"><h1 class="t-sub muted" style="margin:0;font-weight:400">${title(x)}</h1><div class="num" style="font-size:32px;line-height:40px;font-weight:700;letter-spacing:-0.03em;white-space:nowrap">${signed(x.a, sideSign(x))}</div>${x.orig ? `<div class="t-foot muted num">${x.orig}</div>` : ''}${pill(x.st, { salary: x.type === 'SALARY' }).replace('vertical-align:middle', 'height:28px;padding:0 12px;font-size:13px')}</div>`
   const rows = [
     kv('Тип', TYPE[x.type][0]),
     x.month ? kv('Період', x.month) : '',
@@ -84,9 +84,8 @@ export const detailBody = (x = DETAIL) => {
 // item in its menu is `aria-disabled` with the same reason (P1).
 export const detailTrailing = ({ admin = true, blocked = false } = {}) => {
   if (!admin) return ''
-  if (!blocked) return detailActions
-  const off = 'aria-describedby="blk" style="opacity:0.45;'
-  return `<button type="button" class="btn ghost" aria-disabled="true" ${off}height:44px;padding:0 8px;font-size:17px;font-weight:500;color:var(--primary)">Редагувати</button><button type="button" class="iconbtn" aria-label="Інші дії" aria-haspopup="menu" ${off}">${icon('ellipsis', { size: 22 })}</button>`
+  const off = blocked ? 'aria-disabled="true" aria-describedby="blk" style="opacity:0.45;' : 'style="'
+  return `<button type="button" class="btn ghost" ${off}height:44px;padding:0 8px;font-size:17px;font-weight:500;color:var(--primary)">Редагувати</button><button type="button" class="iconbtn" aria-label="Інші дії" aria-haspopup="menu" ${off}">${icon('ellipsis', { size: 22 })}</button>`
 }
 export const detailFooter = (x = DETAIL, { blocked = false, bottom = 16 } = {}) => {
   const acts = x.acts ?? (x.act ? [x.act] : [])
@@ -277,7 +276,7 @@ export const SAL = [
 ]
 const shortDate = (d) => (d.endsWith('.2026') ? d.slice(0, 5) : d)
 const salRow = ([m, d, st, a], extra = '') =>
-  `<div class="lrow two" role="link" style="--inset:64px"><div class="lead">${icon('wallet', { size: 18 })}</div><div class="grow col" style="gap:2px;min-width:0"><div class="row" style="gap:12px"><div class="t-body grow" style="font-weight:500">${m}</div><span class="amount pos">${signed(a, '+')}</span></div><div class="t-foot muted trunc">Зарплата · <span class="num">${shortDate(d)}</span>${extra}</div>${st === 'PAID' ? '' : `<div style="margin-top:3px">${pill(st, { small: true, salary: true })}</div>`}</div></div>`
+  `<div class="lrow two" role="link" style="--inset:64px"><div class="lead">${icon('wallet', { size: 18 })}</div><div class="grow col" style="gap:2px;min-width:0"><div class="row" style="gap:12px"><div class="t-body grow" style="font-weight:500">${m}</div><span class="amount pos">${signed(a, '+')}</span></div><div class="t-foot muted">Зарплата · <span class="num">${shortDate(d)}</span>${extra}</div>${st === 'PAID' ? '' : `<div style="margin-top:3px">${pill(st, { small: true, salary: true })}</div>`}</div></div>`
 const hrM = (w, h) =>
   phone({
     w,
@@ -321,7 +320,7 @@ export const JUN = [
   ['Вересень 2026', '06.10.2026', 'PAID', '2 150,00\u00a0USD', 'Бета'],
   ['Серпень 2026', '05.09.2026', 'PAID', '88 687,50 UAH', 'Бета'],
   ['Липень 2026', '05.08.2026', 'PAID', '2 100,00\u00a0USD', 'Бета'],
-].map((s, i) => [...s, s[2] === 'PAID' ? `0x7f3a${i}c9e1b2d48a0e5f`.slice(0, 14) : ''])
+].map((s, i) => [...s, s[2] === 'PAID' ? `0x7f3a${i}c9e1b2d48a0e5f` : ''])
 // The JUNIOR page has no search, so no search icon either (P13): `listScreen` strips it.
 const junM = (w, h) =>
   listScreen({
@@ -330,13 +329,11 @@ const junM = (w, h) =>
     role: 'JUNIOR',
     active: '/finance',
     title: 'Фінанси',
-    body: `<div class="group" role="list" style="margin-top:4px">${JUN.map((s) => salRow(s, ` · Проєкт «${s[4]}»`)).join('')}</div>`,
+    body: `<div class="group" role="list" style="margin-top:4px">${JUN.map((s) => salRow(s, `, Проєкт «${s[4]}»`)).join('')}</div>`,
   })
 const copyBtn = `<span class="iconbtn" role="button" aria-label="Копіювати хеш" style="width:28px;height:28px">${icon('copy', { size: 14 })}</span>`
 const hashCell = (hash) =>
-  hash
-    ? `<span class="row" style="gap:4px" title="${hash}…"><span class="num muted" style="font-family:ui-monospace,monospace;font-size:12px">${hash}…</span>${copyBtn}</span>`
-    : '<span class="muted">—</span>'
+  hash ? `<details><summary>Деталі транзакції</summary><span class="row" style="gap:4px;flex-wrap:wrap"><span class="num muted" style="font-family:ui-monospace,monospace;font-size:12px;overflow-wrap:anywhere">${hash}</span>${copyBtn}</span></details>` : '<span class="muted">Немає</span>'
 const junD = (w, h) =>
   desktopFrame({
     w,
@@ -437,7 +434,7 @@ const PST = {
 }
 const dPill = ([label, tone], small = true) =>
   `<span class="pill ${tone}" style="${small ? 'height:18px;font-size:11px;padding:0 6px;' : ''}vertical-align:middle">${label}</span>`
-const FAILED_LINE = 'Переказ не пройшов — зверніться до адміністратора'
+const FAILED_LINE = 'Переказ не пройшов. Зверніться до адміністратора'
 const stat = (k, v, sub = '') =>
   `<div class="col" style="gap:2px;min-width:0"><span class="t-foot muted">${k}</span><span class="num" style="font-size:18px;font-weight:700">${v}</span>${sub ? `<span class="t-foot muted">${sub}</span>` : ''}</div>`
 export const DEBT_TITLE = 'Ви маєте сплатити компанії'
@@ -456,14 +453,12 @@ const balanceError = `<section aria-label="Мій баланс" role="alert" cla
 const dropIncRow = (x) => {
   const [badge, sub] = MODEL[x.type]
   const st = dStatus(x)
-  return `<div class="lrow two" role="link" style="--inset:64px"><div class="lead">${icon(x.type === 'DROP_INCOME' ? 'banknote' : 'handshake', { size: 18 })}</div><div class="grow col" style="gap:2px;min-width:0"><div class="row" style="gap:12px;align-items:flex-start"><div class="t-body grow" style="font-weight:500">${x.c}</div><span class="amount${x.raw === 'REJECTED' ? '' : ' pos'}">${signed(x.a, '+')}</span></div><div class="row" style="gap:12px"><span class="t-foot muted trunc grow"><span class="num">${x.d}</span> · ${badge}</span><span class="t-cap muted" style="flex:none">${sub}</span></div>${x.bundle ? `<div class="t-foot muted" style="margin-top:3px">${bundleText(x)}</div>` : st === 'paid' ? '' : `<div style="margin-top:3px">${dPill(DST[st])}</div>`}</div></div>`
+  return `<div class="lrow two" role="link" style="--inset:64px"><div class="lead">${icon(x.type === 'DROP_INCOME' ? 'banknote' : 'handshake', { size: 18 })}</div><div class="grow col" style="gap:2px;min-width:0"><div class="row" style="gap:12px;align-items:flex-start"><div class="t-body grow" style="font-weight:500">${x.c}</div><span class="amount${x.raw === 'REJECTED' ? '' : ' pos'}">${signed(x.a, '+')}</span></div><div class="row" style="gap:12px"><span class="t-foot muted grow"><span class="num">${x.d}</span><span style="margin-inline-start:8px">${badge}</span></span><span class="t-cap muted" style="flex:none">${sub}</span></div>${x.bundle ? `<div class="t-foot muted" style="margin-top:3px">${bundleText(x)}</div>` : st === 'paid' ? '' : `<div style="margin-top:3px">${dPill(DST[st])}</div>`}</div></div>`
 }
 export const bundleText = (x) => `У переказі від ${x.bundle}`
-const hashText = (x) =>
-  x.hash ? `<span class="num" style="font-family:ui-monospace,monospace">${x.hash}…</span>` : '—'
 const dropPayRow = (x) => {
   const st = mapDropPaymentStatus(x.raw)
-  return `<div class="lrow two" style="--inset:64px"><div class="lead">${icon('hand-coins', { size: 18 })}</div><div class="grow col" style="gap:2px;min-width:0"><div class="row" style="gap:12px"><span class="t-body grow" style="font-weight:500">Переказ на рахунок компанії</span><span class="amount">${signed(x.a, MINUS)}</span></div><div class="t-foot muted trunc"><span class="num">${x.d}</span> · Хеш: ${hashText(x)}</div><div class="row" style="gap:6px;margin-top:3px;flex-wrap:wrap">${dPill(PST[st])}${st === 'failed' ? `<span class="t-foot" style="color:var(--fg)">${FAILED_LINE}</span>` : ''}</div></div></div>`
+  return `<div class="lrow two" style="--inset:64px"><div class="lead">${icon('hand-coins', { size: 18 })}</div><div class="grow col" style="gap:2px;min-width:0"><div class="row" style="gap:12px"><span class="t-body grow" style="font-weight:500">Переказ на рахунок компанії</span><span class="amount">${signed(x.a, MINUS)}</span></div><div class="t-foot muted"><span class="num">${x.d}</span></div><div class="row" style="gap:6px;margin-top:3px;flex-wrap:wrap">${dPill(PST[st])}${st === 'failed' ? `<span class="t-foot" style="color:var(--fg)">${FAILED_LINE}</span>` : ''}</div></div></div>`
 }
 const sec = (t) =>
   `<div class="sechead" role="heading" aria-level="2"><span class="t-over">${t}</span></div>`

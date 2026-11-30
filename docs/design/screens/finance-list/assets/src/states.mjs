@@ -5,8 +5,6 @@ import { topBar, TABBAR_H } from '../../../_foundation/assets/src/mobile.mjs'
 import {
   sheet,
   closeBtn,
-  skeletonList,
-  stateBlock,
   offlineBanner,
 } from '../../../_foundation/assets/src/mobile-overlays.mjs'
 import { toggle } from '../../../_foundation/assets/src/prims-mobile.mjs'
@@ -22,6 +20,7 @@ import {
   row,
   dayList,
   searchAndFilters,
+  skeletonList,
   desktopFrame,
   tabletFrame,
   toolbar,
@@ -43,7 +42,7 @@ export const notice = (
   text,
   { ic = 'info', tone = 'var(--info)', action = '', role = 'status' } = {},
 ) =>
-  `<div role="${role}" class="row" style="gap:8px;margin:0 12px 6px;padding:8px 12px;border-radius:12px;background:var(--surface);border:1px solid var(--border);font-size:14px;line-height:18px"><span style="color:${tone};display:grid;flex:none">${icon(ic, { size: 16 })}</span><span class="grow">${text}</span>${action}</div>`
+  `<div role="${role}" class="row" data-banner-slot style="gap:8px;margin:0 12px 6px;padding:8px 12px;border-radius:12px;background:var(--surface);border:1px solid var(--border);font-size:14px;line-height:18px"><span style="color:${tone};display:grid;flex:none">${icon(ic, { size: 16 })}</span><span class="grow">${text}</span>${action}</div>`
 export const dNotice = (text, opts) =>
   notice(text, opts)
     .replace('margin:0 12px 6px', 'margin:0')
@@ -52,6 +51,14 @@ export const dNotice = (text, opts) =>
 // Desktop: the state block sits inside the same card the table uses, so the frame does not jump.
 export const dCard = (inner) =>
   `<div class="grow col" style="min-height:0;border:1px solid var(--border);border-radius:var(--r-xl);background:var(--card);align-items:center">${inner}</div>`
+
+export function stateBlock({ ic, tone = 'var(--muted-fg)', title, text, action = '', role = '' }) {
+  return `<div ${role ? `role="${role}"` : ''} class="row" style="width:100%;gap:12px;align-items:flex-start;padding:16px"><span style="color:${tone};display:grid;flex:none">${icon(ic, { size: 18 })}</span><div class="col grow" style="gap:8px;min-width:0"><div class="t-head">${title}</div>${text ? `<div class="t-foot muted">${text}</div>` : ''}${action ? `<div class="row" style="gap:8px;flex-wrap:wrap">${action}</div>` : ''}</div></div>`
+}
+
+const createKinds = ['Додати витрату', 'Додати дохід', 'Переказ']
+  .map((label) => `<button type="button" class="btn sm secondary" style="min-height:44px">${label}</button>`)
+  .join('')
 
 const EMPTY = {
   ic: 'receipt',
@@ -68,7 +75,7 @@ export const ERROR = {
   tone: 'var(--destructive)',
   role: 'alert',
   title: 'Не вдалося завантажити транзакції',
-  text: 'Сервер не відповів. Нічого не змінено — спробуйте ще раз.',
+  text: 'Сервер не відповів. Нічого не змінено. Спробуйте ще раз.',
   action: `<span class="btn secondary" style="height:44px">${icon('rotate-cw', { size: 18 })}Спробувати ще</span>`,
 }
 export const retry = `<span class="btn ghost sm" style="height:44px;color:var(--primary);flex:none">Повторити</span>`
@@ -79,45 +86,32 @@ const loadingM = (w, h) =>
   phoneTab(w, h, {
     body: `<div role="status" aria-label="Завантаження транзакцій" style="display:contents">${searchAndFilters({ preset: 0 })}${skeletonList(3)}${skeletonList(4)}</div>`,
   })
-const skTableRows = (n) =>
-  Array.from(
-    { length: n },
-    (_, i) =>
-      `<tr aria-hidden="true"><td><div class="sk" style="width:38px;height:11px"></div></td><td><div class="sk" style="width:${[46, 32, 54, 38, 42, 28, 50, 36][i % 8] * 4}px;height:12px"></div></td><td><div class="sk" style="width:70px;height:11px"></div></td><td><div class="sk" style="width:60px;height:11px"></div></td><td><div class="sk" style="width:84px;height:18px;border-radius:9px"></div></td><td class="r"><div class="sk" style="width:90px;height:12px;margin-left:auto"></div></td><td></td></tr>`,
-  ).join('')
 const loadingD = (w, h) =>
   desktopFrame({
     w,
     h,
-    body: `${toolbar({ w, deleted: false, preset: 0, count: '<span class="sk" style="display:inline-block;width:80px;height:11px"></span>' })}<div role="status" aria-label="Завантаження транзакцій" style="display:contents">${table([], { w }).replace('<tbody></tbody>', `<tbody>${skTableRows(12)}</tbody>`)}</div>`,
+    body: `${toolbar({ w, deleted: false, preset: 0, count: '<span class="sk" style="display:inline-block;width:80px;height:11px"></span>' })}<div role="status" aria-label="Завантаження транзакцій" style="display:contents">${table([], { w, skeleton: true })}</div>`,
   })
 
 // ---------- Empty (no transactions at all): no search, no filters; the «+» is the one entry ----------
 const emptyM = (w, h) =>
   phoneTab(w, h, {
-    body: `${searchAndFilters({ preset: 0 })}${stateBlock({ ...EMPTY, text: 'Натисніть «Нова транзакція», щоб додати першу.' })}`,
+    body: `${searchAndFilters({ preset: 0 })}${stateBlock({ ...EMPTY, action: createKinds })}`,
   })
 const emptyD = (w, h) =>
   desktopFrame({
     w,
     h,
-    body: `${toolbar({ w, deleted: false, preset: 0, count: '0 транзакцій' })}${dCard(stateBlock({ ...EMPTY, text: 'Створіть першу кнопкою «Нова транзакція».' }))}`,
+    body: `${toolbar({ w, deleted: false, preset: 0, count: '0 транзакцій' })}${dCard(stateBlock({ ...EMPTY, action: createKinds }))}`,
   })
 
 // ---------- Filtered to nothing ----------
 // «Скинути фільтри» clears the filters and the search text together (R3-25); when only the search
 // narrows, the button reads «Очистити пошук». At 320 every state block is start-aligned 24 px under
 // the chips, so its button clears the FAB (P13, R3-25).
-const at320 = (w, html) =>
-  w <= 320
-    ? html.replace(
-        'align-items:center;text-align:center;gap:6px;padding:56px 32px 0',
-        'align-items:flex-start;text-align:start;gap:6px;padding:24px 24px 0',
-      )
-    : html
 const filteredM = (w, h, active = ['Статус: Відхилено']) =>
   phoneTab(w, h, {
-    body: `${searchAndFilters({ q: 'оренда', active, match: 0 })}${at320(w, stateBlock(FILTERED))}`,
+    body: `${searchAndFilters({ q: 'оренда', active, match: 0 })}${stateBlock({ ...FILTERED, text: `Активні фільтри: ${active.join(', ')}.` })}`,
   })
 // 320: three active chips — the row scrolls sideways; the sort chip stays second.
 const filtered320 = (w, h) => filteredM(w, h, ['Тип: Витрата', 'Статус: Відхилено', 'З видаленими'])
@@ -132,7 +126,7 @@ const filteredD = (w, h) =>
 // P13: at 320 the block starts 24 px under the chips and is start-aligned, so «Спробувати ще» clears the FAB.
 const errorM = (w, h) =>
   phoneTab(w, h, {
-    body: `${searchAndFilters({ preset: 0 })}${at320(w, stateBlock(ERROR))}`,
+    body: `${searchAndFilters({ preset: 0 })}${stateBlock(ERROR)}`,
   })
 const errorD = (w, h) =>
   desktopFrame({
@@ -149,14 +143,13 @@ export const OFFLINE_TEXT =
   'Немає з’єднання. Показано дані станом на 14:32; збереження не пройде, введене залишиться у формі.'
 const offlineM = (w, h) =>
   phoneTab(w, h, {
-    banner: notice(OFFLINE_TEXT, { ic: 'wifi-off', tone: 'var(--warning)' }),
-    body: `${searchAndFilters()}${dayList(ROWS)}`,
+    body: `${searchAndFilters()}${notice(OFFLINE_TEXT, { ic: 'wifi-off', tone: 'var(--warning)' })}${dayList(ROWS)}`,
   })
 const offlineD = (w, h) =>
   desktopFrame({
     w,
     h,
-    body: `${dNotice(OFFLINE_TEXT, { ic: 'wifi-off', tone: 'var(--warning)' })}${toolbar({ w, deleted: false })}${table(PAGE, { w, sel: -1, hover: 1 })}${pager()}`,
+    body: `${toolbar({ w, deleted: false })}${dNotice(OFFLINE_TEXT, { ic: 'wifi-off', tone: 'var(--warning)' })}${table(PAGE, { w, sel: -1, hover: 1 })}${pager()}`,
   })
 // First load offline with nothing cached: its own state (P9). It reloads by itself on reconnect;
 // «Спробувати ще» is there for a user who does not want to wait.
@@ -170,7 +163,7 @@ export const OFFLINE_COLD = {
 }
 export const offlineColdM = (w, h) =>
   phoneTab(w, h, {
-    body: `${searchAndFilters({ preset: 0 })}${at320(w, stateBlock(OFFLINE_COLD))}`,
+    body: `${searchAndFilters({ preset: 0 })}${stateBlock(OFFLINE_COLD)}`,
   })
 export const offlineColdD = (w, h) =>
   desktopFrame({
@@ -185,7 +178,7 @@ const ratesOff = (rows) => rows.map((r) => (r.orig ? { ...r, a: r.orig, orig: un
 export const RATES_OFF = ratesOff(ROWS)
 // R3-21: the notice names the disabled sort, so the phone shows it without opening the sort sheet.
 export const RATES_TEXT =
-  'Курс недоступний — суми показано у валюті транзакції, сортування за сумою вимкнено.'
+  'Курс недоступний. Суми показано у валюті транзакції.'
 const partialM = (w, h) =>
   phoneTab(w, h, {
     body: `${searchAndFilters()}${notice(RATES_TEXT, { ic: 'circle-alert', tone: 'var(--warning)', action: retry })}${dayList(RATES_OFF)}`,
@@ -194,7 +187,7 @@ const partialD = (w, h) =>
   desktopFrame({
     w,
     h,
-    body: `${dNotice(RATES_TEXT, { ic: 'circle-alert', tone: 'var(--warning)', action: retry.replace('height:44px', 'height:28px') })}${toolbar({ w, deleted: false })}${table(ratesOff(PAGE), { w, sel: -1, sortOff: true })}${pager()}`,
+    body: `${toolbar({ w, deleted: false })}${dNotice(RATES_TEXT, { ic: 'circle-alert', tone: 'var(--warning)', action: retry.replace('height:44px', 'height:28px') })}${table(ratesOff(PAGE), { w, sel: -1 })}${pager()}`,
   })
 
 // ---------- Filters: phone bottom sheet (URL-held); desktop listbox ----------
@@ -282,7 +275,7 @@ export const UNKNOWN_DRAFT_TEXT = 'Результат невідомий: вит
 export const DUPLICATE_WARNING =
   'Може створити дублікат. Перевірте список, перш ніж надсилати знову.'
 export const SENT_AT = 'надіслана о 14:32'
-const unknownCard = `<div style="padding:0 16px 8px"><div class="col" role="group" aria-label="Чернетка ${DRAFT_SIGNED}, результат невідомий" style="gap:6px;padding:10px 8px 8px 14px;border-radius:14px;background:var(--card);border:1px solid ${UNK(40)};box-shadow:inset 2px 0 0 var(--warning)"><span class="row" style="gap:4px 8px;flex-wrap:wrap"><span class="t-body num" style="font-weight:600;white-space:nowrap">${DRAFT_SIGNED} · Витрата</span><span class="t-foot muted num" style="white-space:nowrap">${SENT_AT}</span></span><span class="t-foot muted" style="padding-right:6px">${UNKNOWN_DRAFT_TEXT} ${DUPLICATE_WARNING}</span><span class="row" style="gap:8px;justify-content:flex-end"><a class="btn sm secondary" href="#" aria-label="Оновити список і перевірити чернетку ${DRAFT_SIGNED}" style="height:44px;padding:0 14px;background:${UNK(18)};border-color:${UNK(45)}">Оновити список</a><a class="btn sm secondary" href="#" aria-label="Відкрити чернетку ${DRAFT_SIGNED}" style="height:44px;padding:0 14px">Відкрити</a></span></div></div>`
+const unknownCard = `<div style="padding:0 16px 8px"><div class="col" role="group" aria-label="Чернетка ${DRAFT_SIGNED}, результат невідомий" style="gap:6px;padding:10px 8px 8px 14px;border-radius:14px;background:var(--card);border:1px solid ${UNK(40)};box-shadow:inset 2px 0 0 var(--warning)"><span class="row" style="gap:4px 8px;flex-wrap:wrap"><span class="t-body num" style="font-weight:600;white-space:nowrap">${DRAFT_SIGNED}</span><span class="t-foot muted">Витрата</span><span class="t-foot muted num" style="white-space:nowrap">${SENT_AT}</span></span><span class="t-foot muted" style="padding-right:6px">${UNKNOWN_DRAFT_TEXT} ${DUPLICATE_WARNING}</span><span class="row" style="gap:8px;justify-content:flex-end"><a class="btn sm secondary" href="#" aria-label="Оновити список і перевірити чернетку ${DRAFT_SIGNED}" style="height:44px;padding:0 14px;background:${UNK(18)};border-color:${UNK(45)}">Оновити список</a><a class="btn sm secondary" href="#" aria-label="Відкрити чернетку ${DRAFT_SIGNED}" style="height:44px;padding:0 14px">Відкрити</a></span></div></div>`
 const FOUNDATION_UNKNOWN = pinnedRows([DRAFT.unknown]).slice(
   '<div style="padding-bottom:4px">'.length,
   -'</div>'.length,

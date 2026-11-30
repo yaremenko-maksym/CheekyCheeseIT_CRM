@@ -6,8 +6,6 @@ import { TABBAR_H, dockH } from '../../../_foundation/assets/src/mobile.mjs'
 import {
   sheet,
   closeBtn,
-  stateBlock,
-  skeletonList,
 } from '../../../_foundation/assets/src/mobile-overlays.mjs'
 import {
   ROWS,
@@ -21,6 +19,7 @@ import {
   row,
   dayList,
   searchAndFilters,
+  skeletonList,
   tabletFrame,
   desktopFrame,
   toolbar,
@@ -30,9 +29,11 @@ import {
   CAP,
   signed,
   sideSign,
+  title,
 } from './finance-list.mjs'
 import {
   phoneTab,
+  stateBlock,
   notice,
   ERROR,
   FILTERED,
@@ -225,7 +226,7 @@ const WR = { ...DETAIL, mark: 'unknown' }
 export const UNKNOWN_TITLE = 'Невідомо, чи зміну збережено'
 export const UNKNOWN_TEXT =
   'Відповідь не надійшла. Оновіть: статус покаже, чи зміну збережено. Не повторюйте дію, доки статус не оновиться.'
-const unknownBanner = `<div role="status" class="col" style="gap:8px;margin:0 0 16px;padding:12px 14px;border-radius:12px;background:var(--yellow-subtle);border:1px solid oklch(0.34 0.07 85)"><div class="row" style="gap:8px;align-items:flex-start"><span style="color:var(--warning);display:grid;flex:none;margin-top:1px">${icon('circle-alert', { size: 17 })}</span><div class="col" style="gap:3px"><span style="font-size:15px;font-weight:600">${UNKNOWN_TITLE}</span><span class="t-foot" style="color:var(--fg)">${UNKNOWN_TEXT}</span></div></div><div class="row" style="gap:8px;padding-left:25px"><span class="btn secondary sm" style="height:44px">${icon('rotate-cw', { size: 15 })}Оновити</span><span class="btn ghost sm" style="height:44px">Зрозуміло</span></div></div>`
+const unknownBanner = `<div role="status" class="col" style="gap:8px;margin:0 0 16px;padding:12px 14px;border-radius:12px;background:color-mix(in oklch, var(--warning) 7%, var(--popover));border:1px solid oklch(0.34 0.07 85)"><div class="row" style="gap:8px;align-items:flex-start"><span style="color:var(--warning);display:grid;flex:none;margin-top:1px">${icon('circle-alert', { size: 17 })}</span><div class="col" style="gap:3px"><span style="font-size:15px;font-weight:600">${UNKNOWN_TITLE}</span><span class="t-foot" style="color:var(--fg)">${UNKNOWN_TEXT}</span></div></div><div class="row" style="gap:8px;padding-left:25px"><span class="btn secondary sm" style="height:44px">${icon('rotate-cw', { size: 15 })}Оновити</span><span class="btn ghost sm" style="height:44px">Зрозуміло</span></div></div>`
 const fineBanner = unknownBanner.replaceAll('height:44px', 'height:32px')
 
 // Desktop row detail (P4, foundation "Modality by width"): docked and non-modal only at ≥ 1440 (the
@@ -244,23 +245,15 @@ const panelActions = ({ admin = true, blocked = false } = {}) => {
 const DP_CSS = '<style>.dp-body>*{flex-shrink:0}</style>'
 const detailPanel = (w, { banner = '', blocked = false, x = DETAIL, admin = true } = {}) => {
   const modal = w < 1440
-  return `${DP_CSS}${modal ? '<div style="position:absolute;inset:0;background:oklch(0 0 0 / 0.5);z-index:60"></div>' : `<style>main{margin-right:${panelW(w)}px}</style>`}<aside ${modal ? 'role="dialog" aria-modal="true" ' : ''}aria-labelledby="dp-t" style="position:absolute;top:0;right:0;bottom:0;width:${panelW(w)}px;z-index:70;background:var(--popover);border-left:1px solid oklch(0.28 0.006 85);${modal ? 'box-shadow:-24px 0 60px oklch(0 0 0 / 0.5);' : ''}display:flex;flex-direction:column">
+  return `${DP_CSS}${modal ? '<div style="position:absolute;inset:0;background:oklch(0 0 0 / 0.5);z-index:60"></div>' : `<style>main>div:last-child{margin-right:${panelW(w)}px}main>header{z-index:71;background:var(--bg)}</style>`}<aside ${modal ? 'role="dialog" aria-modal="true" ' : ''}aria-labelledby="dp-t" style="position:absolute;top:${modal ? 0 : 56}px;right:0;bottom:0;width:${panelW(w)}px;z-index:70;background:var(--popover);border-left:1px solid oklch(0.28 0.006 85);${modal ? 'box-shadow:-24px 0 60px oklch(0 0 0 / 0.5);' : ''}display:flex;flex-direction:column">
   <div class="row" style="height:60px;flex:none;padding:0 12px 0 24px;gap:4px;border-bottom:1px solid var(--border)"><h2 id="dp-t" class="grow t-head" style="margin:0">Транзакція</h2>${panelActions({ admin, blocked })}<span class="kbdkey" style="margin:0 4px 0 6px">Esc</span><span class="iconbtn" aria-label="Закрити" style="width:32px;height:32px">${icon('x', { size: 18 })}</span></div>
   <div class="col grow dp-body" style="min-height:0;overflow-y:auto;padding:16px 24px">${banner}${detailBody(x).replace('<h1 ', '<p ').replace('</h1>', '</p>')}</div>${detailFooter(x, { blocked, bottom: 16 }).replace('padding:12px 16px', 'padding:12px 24px')}</aside>`
 }
-// Docked: the compact table without «Тип · проєкт» (the panel shows both), so the party keeps room.
-// The toolbar never wraps (§3.3): while the panel docks, «Показати видалені» folds into the status
-// menu as its last item (R3-10), so the toolbar draws no toggle.
-const docked = (html) =>
-  html
-    .replace('<col style="width:120px">', '')
-    .replace('<th>Тип · проєкт</th>', '')
-    .replace(/<td class="muted">[^<]*<\/td>/g, '')
 const detailD = (w, h, { banner = '', mark, blocked = false, x: xIn } = {}) => {
   const rows = mark ? withMark(W, mark) : PAGE
   const list =
     w >= 1440
-      ? `${toolbar({ w: 1024 })}${docked(table(rows, { w: 1024, sel: W, blocked: blocked ? W : -1 }))}`
+      ? `${toolbar({ w: 1024 })}${table(rows, { w, main: w - 248 - panelW(w), sel: W })}`
       : `${toolbar({ w, deleted: false })}${table(rows, { w, sel: W, blocked: blocked ? W : -1 })}`
   return desktopFrame({
     w,
@@ -298,7 +291,7 @@ const monthEmptyM = (w, h) =>
 // ---------- Row writes (§9.2, P1): pending, unknown, definite failure — all on the same row ----------
 const kv = (k, v) =>
   `<div class="lrow" style="min-height:48px"><div class="t-body muted" style="flex:none">${k}</div><div class="grow t-body" style="text-align:right">${v}</div></div>`
-const payBody = `<div class="group">${kv('Сума', `<span class="num">${DETAIL.a}</span>`)}${kv('Отримувач', DETAIL.to)}${kv('Період', DETAIL.month ?? '—')}${kv('Списати з', COMPANY)}</div>`
+const payBody = `<div class="group">${kv('Сума', `<span class="num">${DETAIL.a}</span>`)}${kv('Отримувач', DETAIL.to)}${kv('Період', DETAIL.month ?? 'Не вказано')}${kv('Списати з', COMPANY)}</div>`
 export const PENDING_NOTE =
   'Можна закрити: збереження триватиме, а результат з’явиться в рядку транзакції.'
 // The alert / note sits in the footer right above the primary, so the sheet body may scroll under it
@@ -325,7 +318,7 @@ const pendingM = (w, h) =>
     }),
   })
 export const FAILED_TITLE = 'Не вдалося розрахуватися'
-export const FAILED_TEXT = 'Нічого не змінено. Дані у формі залишились — спробуйте ще раз.'
+export const FAILED_TEXT = 'Нічого не змінено. Дані у формі залишились. Спробуйте ще раз.'
 const failedAlert = `<div role="alert" class="row" style="gap:10px;align-items:flex-start;margin:14px 16px 0;padding:12px 14px;border-radius:12px;background:oklch(0.22 0.05 25);border:1px solid oklch(0.42 0.12 25)"><span style="color:var(--destructive);display:grid;flex:none;margin-top:1px">${icon('circle-alert', { size: 17 })}</span><div class="col" style="gap:3px"><span style="font-size:15px;font-weight:600">${FAILED_TITLE}</span><span class="t-foot" style="color:var(--fg)">${FAILED_TEXT}</span></div></div>`
 const failedM = (w, h) =>
   phoneTab(w, h, {
@@ -375,7 +368,7 @@ const scrolled320 = (w, h) =>
 // ---------- Tablet: two panes at ≥ 900, filter side panel, error ----------
 // The pane: the body scrolls, the actions sit in a sticky footer 16 px above the home indicator (P8).
 export const pane = ({ x = DETAIL, banner = '', blocked = false, admin = true } = {}) =>
-  `<section aria-labelledby="pn-t" class="grow col" style="min-width:0"><div class="row" style="height:56px;padding:0 8px 0 24px;flex:none"><h2 id="pn-t" class="grow t-head" style="margin:0">Транзакція</h2>${detailTrailing({ admin, blocked })}</div><div style="flex:1;min-height:0;overflow:hidden;padding:0 24px">${banner}${detailBody(x).replace('<h1 ', '<p ').replace('</h1>', '</p>')}</div>${detailFooter(x, { blocked, bottom: 36 }).replace('padding:12px 16px', 'padding:12px 24px')}</section>`
+  `<section aria-labelledby="pn-t" class="grow col" style="min-width:0"><div class="row" style="height:56px;padding:0 8px 0 24px;flex:none"><h2 id="pn-t" class="grow t-head" style="margin:0">Транзакція</h2>${detailTrailing({ admin, blocked })}</div><div style="flex:1;min-height:0;overflow-y:auto;padding:0 24px">${banner}${detailBody(x).replace('<h1 ', '<p ').replace('</h1>', '</p>')}</div>${detailFooter(x, { blocked, bottom: 36 }).replace('padding:12px 16px', 'padding:12px 24px')}</section>`
 export const PANE_EMPTY = {
   ic: 'list-checks',
   title: 'Оберіть транзакцію',
@@ -403,7 +396,7 @@ const loading1000 = (w, h) =>
     w,
     h,
     pane: emptyPane,
-    body: `<div role="status" aria-label="Завантаження транзакцій" style="display:contents">${searchAndFilters({ preset: 0 })}${skeletonList(3)}${skeletonList(4)}</div>`,
+    body: `<div role="status" aria-label="Завантаження транзакцій" style="display:contents">${searchAndFilters({ preset: 0 })}${skeletonList(3, { menu: true })}${skeletonList(4, { menu: true })}</div>`,
   })
 // Filter side panel at 640–899: 400 px at most and never more than the width minus the rail (80) and
 // 240 px of list (R4-13), modal; its pickers are the foundation anchored popovers (F0-13).
@@ -463,7 +456,7 @@ const rejected = {
   by: 'Олег Демо',
   extra: [
     // The share and its source (M11, R3-17): this one is the project's rate.
-    ['Частка компанії', `${REJ.share} · за проєктом · ${fmt(usdOf(REJ.a) * 0.2)}`],
+    ['Частка компанії', `${REJ.share} за проєктом, ${fmt(usdOf(REJ.a) * 0.2)}`],
     ['Причина відмови', REJ.reason],
     // M23: neutral for either outcome; the row was rejected, not validated.
     ['Хто перевірив', 'Адмін Демо'],
@@ -508,14 +501,22 @@ const failedPill = (pos) =>
   })
 const VAL = ROWS[1]
 const VAL_AMT = signed(VAL.a, sideSign(VAL))
-const savedPill = (pos) =>
+const successSnackbar = (pos) =>
+  `<div data-snackbar data-duration="6000" style="position:absolute;${pos};z-index:46;display:flex;align-items:center;gap:8px;padding:8px 12px;background:var(--popover);border:1px solid var(--border);border-radius:12px"><div class="grow" role="status" style="min-width:0">Дохід валідовано: <span class="num" style="white-space:nowrap">${VAL_AMT}</span></div><button type="button" class="btn sm ghost" style="min-height:44px;flex:none">Відкрити</button></div>`
+const unknownResult = (pos) =>
   resultPill({
-    tone: 'saved',
+    tone: 'unknown',
     pos,
-    l1: `Дохід валідовано: ${VAL_AMT}`,
-    l2: VAL.from,
-    name: `Дохід валідовано: ${VAL_AMT}, ${VAL.from}`,
+    l1: 'Результат невідомий',
+    l2: `Розрахунок, ${DETAIL.to}, о 14:32`,
+    name: 'Результат невідомий. Відкрити',
   })
+
+const moneyEditConfirm = (w, h) => {
+  const controls = `<div class="col" style="gap:8px;padding:16px"><button class="btn primary" type="button">Зберегти зміну</button><button class="btn secondary" type="button">Повернутися до форми</button></div>`
+  const body = `<p class="t-body" style="margin:0">${title(DETAIL)}, ${DETAIL.date}</p><dl class="col" style="gap:8px"><dt>Було</dt><dd class="num" style="margin:0"><s>${signed(DETAIL.a, sideSign(DETAIL))}</s></dd><dt>Стане</dt><dd class="num" style="margin:0">−2 200,00 USD</dd></dl>`
+  return phoneTab(w, h, { body: `${searchAndFilters()}${dayList(ROWS)}`, overlay: sheet({ w, title: 'Підтвердьте зміну суми', body, footer: controls }) })
+}
 const closedList = (mark) => `${searchAndFilters()}${dayList(withMark(W, mark, ROWS).slice(0, 7))}`
 const pendingClosedM = (w, h) => phoneTab(w, h, { body: closedList('pending') })
 const failedClosedM = (w, h) =>
@@ -523,7 +524,7 @@ const failedClosedM = (w, h) =>
 const savedM = (w, h) =>
   phoneTab(w, h, {
     body: `${searchAndFilters()}${dayList(ROWS.map((r, k) => (k === 1 ? { ...r, st: 'VALIDATED' } : r)).slice(0, 7))}`,
-    overlay: savedPill(phonePos(w, h)),
+    overlay: successSnackbar(phonePos(w, h)),
   })
 const tableWith = (w, mark) =>
   `${toolbar({ w, deleted: false })}${table(withMark(W, mark), { w, sel: -1 })}${pager()}`
@@ -533,7 +534,7 @@ const failedClosedD = (w, h) =>
 // The saved pill beside the docked panel at 1440 (the panel is 480 wide).
 const savedDocked = (w, h) => {
   const html = detailD(w, h)
-  return html.replace(/<\/div>\s*$/, `${savedPill(deskPos(480))}</div>`)
+  return html.replace(/<\/div>\s*$/, `${successSnackbar(deskPos(480))}</div>`)
 }
 // R6-03 check results on the phone detail: unchanged (the write did not land: the marker reads «Не
 // збережено», «Спробувати ще раз» reopens the dialog with the kept input) and unavailable (the check
@@ -609,8 +610,11 @@ export function round1Frames() {
     D('row-write-failed-closed-1440', 1440, 900, failedClosedD(1440, 900)),
     M('row-write-unknown-unchanged-375', 375, 812, unchangedM(375, 812)),
     M('row-write-unknown-unavailable-375', 375, 812, unavailableM(375, 812)),
-    M('saved-result-320', 320, 568, savedM(320, 568)),
-    D('saved-result-1440', 1440, 900, savedDocked(1440, 900)),
+    M('money-edit-confirm-375', 375, 812, moneyEditConfirm(375, 812)),
+    M('queue-unknown-375', 375, 812, phoneTab(375, 812, { body: closedList('unknown'), overlay: unknownResult(phonePos(375, 812)) })),
+    D('queue-unknown-1440', 1440, 900, desktopFrame({ w: 1440, h: 900, body: tableWith(1440, 'unknown'), overlay: unknownResult(deskPos()) })),
+    M('toast-success-320', 320, 568, savedM(320, 568)),
+    D('toast-success-1440', 1440, 900, savedDocked(1440, 900)),
     M('receipt-pending-375', 375, 812, receiptM('pending')(375, 812)),
     M('receipt-failed-375', 375, 812, receiptM('failed')(375, 812)),
     M('receipt-unknown-375', 375, 812, receiptM('unknown')(375, 812)),
