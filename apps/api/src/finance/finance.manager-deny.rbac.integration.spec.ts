@@ -42,6 +42,10 @@ const EXCEPT = {
 const NS = 'b2a10002-0002'
 const TX_ID = nsId(NS, 10)
 const PAYOUT_ID = nsId(NS, 11)
+// SR-M-1: an income row of the MANAGER's own project, later archived.
+const OWN_PROJECT_ID = nsId(NS, 12)
+const OWN_SENIOR_ID = nsId(NS, 13)
+const OWN_TX_ID = nsId(NS, 14)
 
 describe.skipIf(!hasDatabaseUrl())('finance — MANAGER deny over HTTP', () => {
   let app: ManagerDenyApp
@@ -59,6 +63,10 @@ describe.skipIf(!hasDatabaseUrl())('finance — MANAGER deny over HTTP', () => {
     )
   }, 300_000)
   afterAll(async () => {
+    await app?.pool.query(`DELETE FROM transaction_audit_log WHERE target_id = $1`, [OWN_TX_ID])
+    await app?.pool.query(`DELETE FROM transactions WHERE id = $1`, [OWN_TX_ID])
+    await app?.pool.query(`DELETE FROM projects WHERE id = $1`, [OWN_PROJECT_ID])
+    await app?.pool.query(`DELETE FROM users WHERE id = $1`, [OWN_SENIOR_ID])
     await app?.pool.query(`DELETE FROM payout_requests WHERE id = $1`, [PAYOUT_ID])
     await app?.pool.query(`DELETE FROM transaction_audit_log WHERE target_id = $1`, [TX_ID])
     await app?.pool.query(`DELETE FROM transactions WHERE id = $1`, [TX_ID])
@@ -136,5 +144,45 @@ describe.skipIf(!hasDatabaseUrl())('finance — MANAGER deny over HTTP', () => {
     } finally {
       await app.pool.query(`DELETE FROM nbu_daily_rates WHERE rate_date = '2001-02-03'`)
     }
+  })
+
+  // SR-M-1 (owner Q1 + Q3): the MANAGER reads the income rows of his own projects, but an archived
+  // project is out of his scope — its rows leave his list and the detail is refused; ADMIN keeps them.
+  it('income row of his own project: visible while live, gone once the project is archived', async () => {
+    await app.pool.query(
+      `INSERT INTO users (id, email, display_name, role) VALUES ($1, $2, 'Deny spec senior', 'SENIOR')`,
+      [OWN_SENIOR_ID, `senior-${NS}@deny.spec`],
+    )
+    await app.pool.query(
+      `INSERT INTO projects (id, name, company_name, domain, start_date, senior_id, rate, status, manager_id)
+       VALUES ($1, 'Deny spec own project', 'Deny Co', 'Other', now(), $2, 1000, 'ACTIVE', $3)`,
+      [OWN_PROJECT_ID, OWN_SENIOR_ID, app.manager.id],
+    )
+    await app.pool.query(
+      `INSERT INTO transactions (id, type, status, amount, tx_date, created_by, receiver_id, project_id)
+       VALUES ($1, 'SENIOR_INCOME', 'VALIDATED', 100, now(), $2, $2, $3)`,
+      [OWN_TX_ID, OWN_SENIOR_ID, OWN_PROJECT_ID],
+    )
+    const ids = (r: { body: unknown }) => (r.body as Array<{ id: string }>).map((t) => t.id)
+
+    // control: while the project is live, the row is his (otherwise "gone" below proves nothing)
+    const live = await app.call(app.manager, 'GET', '/api/transactions')
+    expect(live.status).toBe(200)
+    expect(ids(live)).toContain(OWN_TX_ID)
+    expect((await app.call(app.manager, 'GET', `/api/transactions/${OWN_TX_ID}`)).status).toBe(200)
+
+    await app.pool.query(`UPDATE projects SET archived_at = now() WHERE id = $1`, [OWN_PROJECT_ID])
+
+    const archived = await app.call(app.manager, 'GET', '/api/transactions')
+    expect(archived.status).toBe(200)
+    expect(ids(archived)).not.toContain(OWN_TX_ID)
+    const detail = await app.call(app.manager, 'GET', `/api/transactions/${OWN_TX_ID}`)
+    expect(detail.status).toBe(403)
+    expect(deniedReason(detail)).toBeNull()
+
+    const admin = await app.call(app.admin, 'GET', `/api/transactions/${OWN_TX_ID}`)
+    expect(admin.status).toBe(200)
+    expect((admin.body as { id: string }).id).toBe(OWN_TX_ID)
+    expect(ids(await app.call(app.admin, 'GET', '/api/transactions'))).toContain(OWN_TX_ID)
   })
 })
