@@ -22,7 +22,6 @@ import {
   closeBtn,
   safeTop,
   skeletonList,
-  stateBlock,
 } from '../../../_foundation/assets/src/mobile-overlays.mjs'
 import {
   actionConfirm,
@@ -199,8 +198,6 @@ const sr = (t) =>
 export const youPill = `<span class="pill y" style="height:20px;font-size:11px;font-weight:600;padding:0 6px">Ви</span>`
 const avatar = (x, size = 40) =>
   `<div class="lead av" aria-hidden="true" style="width:${size}px;height:${size}px;border-radius:${size / 2}px${x.archived ? ';background:var(--surface);color:var(--muted-fg)' : ''}">${x.i}</div>`
-const CLAMP2 =
-  'display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden'
 /** Another ADMIN's row has no actions (as today); every other row has the 44 px «⋯» (M10). */
 const hasActions = (x) => x.self || x.role !== 'ADMIN'
 export const moreBtn = (x, focus = false) =>
@@ -229,12 +226,11 @@ export function userRow(
   const archivedOn = compact
     ? x.archived?.replace(/^(\d\d\.\d\d\.)\d\d(\d\d)$/, '$1$2')
     : x.archived
-  const second = x.archived
-    ? `<span style="color:oklch(0.8 0 0);font-weight:500">${R[x.role]}</span> · Архівовано ${archivedOn}`
-    : `<span style="color:oklch(0.8 0 0);font-weight:500">${R[x.role]}</span> · ${x.email}`
-  const time =
-    added && !x.archived ? `<span class="t-cap muted num" style="flex:none">${x.added}</span>` : ''
-  const m = match ? `<div class="t-foot trunc" style="color:var(--fg)">${match}</div>` : ''
+  const time = added && !x.archived ? x.added : ''
+  const meta = x.archived ? `Архівовано ${archivedOn}` : x.email
+  const m = match
+    ? `<div class="t-foot trunc" style="color:var(--fg);grid-column:2/-1">${match}</div>`
+    : ''
   const label = `${x.name}, ${R[x.role]}${x.archived ? `, архівовано ${x.archived}` : ''}${x.self ? ', це ви' : ''}${match ? `, ${match.replace(/<[^>]+>/g, '')}` : ''}`
   // primitives-v2 §12.0: one selection cue — `--raised`, a 2 px `--primary` leading bar, `aria-current`; pressed is `--accent`
   const bg = selected
@@ -250,14 +246,14 @@ export function userRow(
       : hasActions(x)
         ? moreBtn(x)
         : '<span aria-hidden="true" style="width:48px;flex:none"></span>'
-  const row = `<div class="lrow two" style="padding:0;gap:0;--inset:68px;background:${bg}${swipe ? ';transform:translateX(-176px)' : ''}">
-  <a href="#" aria-label="${label}"${selected ? ' aria-current="true"' : ''} style="flex:1;min-width:0;display:flex;align-items:center;gap:12px;padding:10px ${trigger ? 4 : 16}px 10px 16px;color:inherit;text-decoration:none;min-height:64px">${avatar(x)}
-  <div class="grow col" style="gap:2px;min-width:0"><div class="row" style="gap:6px;min-width:0;align-items:flex-start"><span class="t-body" style="font-weight:500;${CLAMP2};${x.archived ? 'color:var(--muted-fg)' : ''}">${x.name}</span>${x.self ? youPill : ''}<span class="grow"></span>${time}</div>
-  <div class="t-foot muted trunc">${second}</div>${m}</div></a>${slot}</div>`
+  const row = `<div class="lrow two" data-row style="padding:0;gap:0;--inset:64px;background:${bg}${swipe ? ';transform:translateX(-176px)' : ''}">
+  <a href="#" aria-label="${label}"${selected ? ' aria-current="true"' : ''} style="flex:1;min-width:0;display:grid;grid-template-columns:36px minmax(0,1fr) 32px${added ? ' 80px' : ''};column-gap:8px;align-items:start;padding:12px ${trigger ? 4 : 16}px 12px 16px;color:inherit;text-decoration:none;min-height:64px">
+  <span data-track="avatar" style="grid-row:span 2">${avatar(x, 36)}</span><span data-track="name" class="t-body trunc" style="font-weight:500;${x.archived ? 'color:var(--muted-fg)' : ''}">${x.name}</span><span data-track="self">${x.self ? youPill : ''}</span>${added ? `<span data-track="added" data-edge="end" class="t-cap muted num" style="text-align:right;white-space:nowrap">${time}</span>` : ''}
+  <span class="row t-foot muted" data-track="meta" style="grid-column:2/-1;gap:8px;flex-wrap:wrap"><span style="font-weight:500">${R[x.role]}</span><span class="trunc">${meta}</span></span>${m}</a>${slot}</div>`
   return swipe ? `<div style="position:relative;overflow:hidden">${swipe}${row}</div>` : row
 }
 const list = (rows, opts) =>
-  `<div class="group">${rows.map((x) => userRow(x, opts)).join('')}</div>`
+  `<div class="group" data-grid>${rows.map((x) => userRow(x, opts)).join('')}</div>`
 /** Count (sentence case, never the uppercase overline) + the sort control (a real 44 px button). */
 export const sortHead = (count, sort = 'Ім’я', dir = '↑') =>
   `<div class="sechead" style="padding-top:12px;align-items:center"><span role="status" class="t-foot muted num" style="font-weight:500">${count}</span><button type="button" class="btn ghost" aria-haspopup="dialog" aria-label="Сортування: ${sort}, ${dir === '↑' ? 'за зростанням' : 'спочатку нові'}" style="height:44px;padding:0 4px 0 12px;margin-right:-4px;font-size:15px;font-weight:500;color:var(--muted-fg);gap:6px">${icon(dir === '↑' ? 'arrow-up' : 'arrow-down', { size: 16 })}${sort}</button></div>`
@@ -292,7 +288,7 @@ function listBody({
   match = {},
 } = {}) {
   const s = q ? searchWith(q) : searchField(SEARCH_PH)
-  return `${s}${filterRow(seg, role, w, busySeg)}${extra || `${sortHead(count, sort, dir)}<div class="group">${rows.map((x) => userRow(x, { added: sort === 'Додано', match: match[x.name] ?? '' })).join('')}</div>`}`
+  return `${s}${filterRow(seg, role, w, busySeg)}${extra || `${sortHead(count, sort, dir)}<div class="group" data-grid>${rows.map((x) => userRow(x, { added: sort === 'Додано', match: match[x.name] ?? '' })).join('')}</div>`}`
 }
 
 /** FAB clearance: the foundation tab-root spacer is tab bar + safe area + 80 (FAB 56 + 16 + 8). */
@@ -314,6 +310,9 @@ const SHEET_CSS = `<style>.sheethead{grid-template-columns:minmax(0,1fr) max-con
 
 // ---------- mobile: list states ----------
 const ROLE_SENIOR = USERS.filter((x) => x.role === 'SENIOR')
+export function stateBlock({ title, text, action = '', role = '' }) {
+  return `<div ${role ? `role="${role}"` : ''} class="col" style="align-items:flex-start;text-align:left;gap:8px;padding:12px 16px;min-height:64px"><div class="t-head">${title}</div>${text ? `<div class="t-foot muted">${text}</div>` : ''}${action ? `<div style="margin-top:8px">${action}</div>` : ''}</div>`
+}
 const resetBtn = `<span class="btn secondary" role="button">${icon('rotate-ccw', { size: 18 })}Скинути фільтри</span>`
 const SEARCH_PH = 'Ім’я, email, Telegram…'
 /** Relative created time → age in days, for the «Додано» order (fixtures carry relative strings only). */
@@ -336,7 +335,7 @@ const loadingBody = () =>
 export const noResults = () =>
   stateBlock({
     ic: 'search-x',
-    title: 'Нічого не знайдено — скиньте фільтри',
+    title: 'Нічого не знайдено',
     text: 'Немає користувачів, що відповідають пошуку «Залізняк» і ролі «Сеньйор».',
     action: resetBtn,
   })
@@ -439,8 +438,8 @@ export const withNavDot = (html) => {
 /** R6-02: a write closed while in flight stays visible as a named pending item, then as its result until acknowledged. */
 export const pendingItem = (title) =>
   `<div role="status" data-unresolved class="row" style="gap:10px;margin:0 12px 6px;padding:10px 12px;min-height:44px;border-radius:12px;background:var(--surface);border:1px solid var(--border)"><span aria-hidden="true" style="width:16px;height:16px;border-radius:8px;border:2px solid var(--input-border);border-top-color:var(--primary);flex:none"></span><span class="grow" style="font-size:15px;font-weight:500;min-width:0;overflow-wrap:anywhere">${title}</span></div>`
-export const savedItem = (title, action = 'Відкрити профіль') =>
-  `<div role="status" class="row" style="gap:10px;margin:0 12px 6px;padding:10px 12px;border-radius:12px;background:oklch(0.2 0.04 150);border:1px solid oklch(0.38 0.08 150);align-items:flex-start"><span style="color:var(--positive);margin-top:1px">${icon('circle-check', { size: 18 })}</span><div class="grow" style="min-width:0"><div style="font-size:15px;font-weight:600;overflow-wrap:anywhere">${title}</div><div class="row" style="gap:8px;margin-top:8px"><span class="btn secondary" role="button" style="height:44px;font-size:15px;flex:1">${action}</span><span class="btn ghost" role="button" style="height:44px;font-size:15px;flex:1">Гаразд</span></div></div></div>`
+export const successSnackbar = (w, title, action = '') =>
+  `<div class="toast" role="status" style="left:12px;right:${w < 360 ? 12 : 80}px;bottom:${TABBAR_H + safeBottom(w) + 16 + (w < 360 ? 64 : 0)}px;min-height:48px;height:auto;padding:4px 12px"><span class="grow trunc">${title}</span>${action ? `<button type="button" class="btn ghost" style="height:44px;padding:0 4px;white-space:nowrap;color:var(--primary)">${action}</button>` : ''}</div>`
 /** P4: the check itself failed — the unknown banner stays and says so. */
 export const CHECK_FAILED_NOTE = 'Перевірка не вдалася. Спробуйте ще раз.'
 /** P5: a banner restored from sessionStorage cannot reopen unsaved values. */
@@ -608,7 +607,7 @@ const dirtyConfirm = (w, created = false) =>
     title: 'Вийти без збереження?',
     desc: created
       ? 'Користувача вже створено. Незбережені зміни на цьому кроці буде втрачено.'
-      : 'Користувача не створено — введені дані буде втрачено.',
+      : 'Користувача не створено. Введені дані буде втрачено.',
     action: 'Вийти',
     cancel: 'Залишитися',
     overSheet: true,
@@ -1011,7 +1010,8 @@ function mobileFrames() {
       w,
       h,
       usersScreen(w, h, {
-        body: `${savedItem('Зміни збережено: Олег Ткач')}${listBody({ rows: USERS.slice(0, 3) })}`,
+        body: listBody({ rows: USERS.slice(0, 3) }),
+        overlay: successSnackbar(w, 'Зміни збережено: Олег Ткач', 'Відкрити профіль'),
       }),
     ),
     M(
@@ -1038,7 +1038,8 @@ function mobileFrames() {
       w,
       h,
       usersScreen(w, h, {
-        body: `${pendingItem('Зберігаємо зміни: Олег Ткач…')}${savedItem(`Користувача ${F.NEW.email} створено`)}${listBody({ rows: USERS.slice(0, 3) })}`,
+        body: `${pendingItem('Зберігаємо зміни: Олег Ткач…')}${listBody({ rows: USERS.slice(0, 3) })}`,
+        overlay: successSnackbar(w, `Користувача ${F.NEW.email} створено`, 'Відкрити профіль'),
       }),
     ),
     // R6-35 / R7-07: optimistic restore — the row lands in its «↑ Ім’я» place in «Активні», with its spinner until the answer

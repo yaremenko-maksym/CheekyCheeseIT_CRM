@@ -114,7 +114,7 @@ export function stepIdentity({
   }
   const lang = locked
     ? `<div class="field"><label class="row" style="gap:6px">Мова інтерфейсу${lockIc}</label>${segmented(['Українська', 'English'], 0, { size: 15 }).replace('role="radiogroup"', 'role="radiogroup" aria-readonly="true" aria-describedby="lock-r" style="opacity:0.6"')}</div>`
-    : `<div class="field"><label>Мова інтерфейсу</label>${segmented(['Українська', 'English'], 0, { size: 15 })}<div class="hint">Мова інтерфейсу співробітника — він зможе змінити її у своєму профілі.</div></div>`
+    : `<div class="field"><label>Мова інтерфейсу</label>${segmented(['Українська', 'English'], 0, { size: 15 })}<div class="hint">Користувач може змінити мову інтерфейсу у своєму профілі.</div></div>`
   return [
     alert,
     locked ? lockNote : '',
@@ -142,7 +142,9 @@ const channel = (locked) =>
     id: 'udc',
     label: 'Telegram-канал команди',
     ph: '@alpha_team',
-    hint: locked ? '' : 'Необов’язково. Формат: @handle — 5–32 латинські літери, цифри або «_».',
+    hint: locked
+      ? ''
+      : 'Необов’язково. Після @ введіть від 5 до 32 латинських літер, цифр або знаків «_».',
     attrs: KB.email,
   })
 
@@ -268,9 +270,10 @@ export function shareField(role, value, { pending = null, ro = false, edit = fal
 }
 
 /** N8: values of the post-submit frames — every required field of the role is filled. */
+export const DEMO_WALLET = '0x71C7656EC7ab88b098defB751B7401B5f6d8976F'
 const FILLED = {
   address: 'Львів, вул. Зелена, 10',
-  wallet: '0x71C7656EC7ab88b098defB751B7401B5f6d8976F',
+  wallet: DEMO_WALLET,
   iban: 'UA21 3223 1300 0002 6007 2335 6600 1',
   tin: '3012345678',
 }
@@ -319,12 +322,12 @@ export const unknownAlert = errAlert(
 ).replace('role="alert"', 'role="alert" tabindex="-1"')
 export const failAlert = errAlert(
   'Не вдалося створити користувача',
-  'Сервер відхилив запит. Нічого не створено — введене залишилось у формі.',
+  'Сервер відхилив запит. Нічого не створено. Введене залишилось у формі.',
 ).replace('role="alert"', 'role="alert" tabindex="-1"')
 /** 409 under M2 + N7: the email is locked, so the primary of the state is «Почати з іншим email»; «Створити користувача» stays aria-disabled and points at this alert. */
 export const conflictAlert = errAlert(
   'Цей email уже зайнятий',
-  `${NEW.email}: запит на створення вже надіслано, тому тут email не змінити. Єдиний вихід — «Почати з іншим email».`,
+  `${NEW.email}: запит на створення вже надіслано, тому тут email не змінити. Щоб змінити email, натисніть «Почати з іншим email».`,
 ).replace('role="alert"', 'role="alert" id="cf-r" tabindex="-1"')
 /** M3: a refetched row with this email but createdAt before the first submit is not ours → the same 409 state. */
 /**
@@ -347,7 +350,7 @@ export const existsLookupBar = () =>
  */
 export const emailConflictAlert = errAlert(
   'Адреса вже належить іншому користувачу',
-  `Нічого не створено. ${NEW.email} або особистий email ${NEW.other} уже використовує інший користувач — можливо, з іншим регістром літер. Введене залишилося у формі.`,
+  `Нічого не створено. ${NEW.email} або особистий email ${NEW.other} уже використовує інший користувач, можливо, з іншим регістром літер. Введене залишилося у формі.`,
 ).replace('role="alert"', 'role="alert" id="cf-r" tabindex="-1"')
 export const emailConflictBar = () =>
   `<span class="btn primary" role="button" style="width:100%">Почати з іншим email</span><span class="btn secondary" role="button" style="width:100%;margin-top:8px">Створити без особистого email</span>`
@@ -396,7 +399,7 @@ export function stepContract({ saving = false, failed = false, alert = '' } = {}
   // R4-23: neutral icon — a green check would read as «signed» while the contract is only a draft
   const head = `<div class="row" style="gap:10px;padding:2px 0 6px"><span style="color:var(--muted-fg)">${icon('file-text', { size: 20 })}</span><div class="t-head">Контракт</div></div>`
   return `${head}${failed ? contractFailAlert : alert}<div class="field"><label for="ce">Текст контракту</label><div id="ce" role="textbox" aria-multiline="true"${saving ? ' aria-readonly="true"' : ''} style="padding:12px 14px;border-radius:12px;background:${saving ? 'var(--bg)' : 'var(--surface)'};border:1px solid var(--input-border);font-size:15px;line-height:22px;max-height:320px;overflow:hidden${saving ? ';color:var(--muted-fg)' : ''}">${text}</div><div class="hint">Поля в {{дужках}} заповняться з профілю користувача.</div></div>
-  <div class="t-foot muted">«Готовий до підписання» — контракт піде на підпис. Чернетку можна доробити пізніше в профілі.</div>`
+  <div class="t-foot muted">Коли контракт готовий до підписання, він піде на підпис. Чернетку можна доробити пізніше в профілі.</div>`
 }
 
 // ---------- action bars ----------
@@ -456,7 +459,7 @@ export const readyFailAlert = errAlert(
 ).replace('role="alert"', 'role="alert" tabindex="-1"')
 export const readyUnknownAlert = errAlert(
   'Невідомо, чи контракт позначено готовим до підписання',
-  'Відповідь не надійшла. «Перевірити» покаже статус контракту — повторно нічого не надішлеться.',
+  'Відповідь не надійшла. «Перевірити» покаже статус контракту без повторного надсилання.',
   85,
 ).replace('role="alert"', 'role="alert" tabindex="-1"')
 export const editUnknownAlert = errAlert(
@@ -464,7 +467,7 @@ export const editUnknownAlert = errAlert(
   'Відповідь не надійшла. Введене залишилось у формі. Перед повтором профіль оновиться, тож уже збережене не надішлеться вдруге.',
   85,
 ).replace('role="alert"', 'role="alert" tabindex="-1"')
-const loadFailed = `<div role="alert" tabindex="-1" class="col" style="gap:10px;padding:16px;border-radius:14px;background:var(--surface);border:1px solid var(--border);align-items:flex-start"><div class="row" style="gap:10px"><span style="color:var(--destructive)">${icon('cloud-alert', { size: 20 })}</span><span style="font-size:15px;font-weight:600">Не вдалося завантажити профіль</span></div><div class="t-foot muted">Дані зі списку показано, решту — ні. Зберегти можна після завантаження.</div><span class="btn secondary" role="button" style="height:44px;font-size:15px;box-shadow:0 0 0 2px var(--bg),0 0 0 4px var(--primary)">${icon('rotate-cw', { size: 18 })}Повторити</span></div>`
+const loadFailed = `<div role="alert" tabindex="-1" class="col" style="gap:10px;padding:16px;border-radius:14px;background:var(--surface);border:1px solid var(--border);align-items:flex-start"><div class="row" style="gap:10px"><span style="color:var(--destructive)">${icon('cloud-alert', { size: 20 })}</span><span style="font-size:15px;font-weight:600">Не вдалося завантажити профіль</span></div><div class="t-foot muted">Показано тільки дані зі списку. Зберегти можна після завантаження.</div><span class="btn secondary" role="button" style="height:44px;font-size:15px;box-shadow:0 0 0 2px var(--bg),0 0 0 4px var(--primary)">${icon('rotate-cw', { size: 18 })}Повторити</span></div>`
 
 const PEOPLE = {
   SENIOR: {
@@ -621,25 +624,25 @@ export function editBody({ self = false, loading, role = 'SENIOR', state = '', e
 
 // ---------- archive confirm ----------
 export const archiveFailAlert = errAlert(
-  'Не вдалося архівувати користувача — спробуйте ще раз',
+  'Не вдалося архівувати користувача. Спробуйте ще раз',
   'Нічого не змінено. Введене ім’я залишилось.',
 ).replace('role="alert"', 'role="alert" tabindex="-1"')
 /** N6: no answer — nothing may be claimed until a refetch proves it. */
 export const archiveUnknownAlert = errAlert(
   'Невідомо, чи користувача архівовано',
-  'Відповідь не надійшла. «Перевірити» оновить список — тоді стане ясно, чи користувача архівовано.',
+  'Відповідь не надійшла. «Перевірити» оновить список і покаже, чи користувача архівовано.',
   85,
 ).replace('role="alert"', 'role="alert" tabindex="-1"')
-const IMPACT = `<p style="margin:0"><b style="font-weight:600">Олег Ткач</b> та команда «<b style="font-weight:600">Альфа</b>» — пов’язана пара, архівувати окремо не можна. В архів підуть: профіль сеньйора, команда і всі її проєкти (2 проєкти: Проєкт «Альфа», Проєкт «Бета»). Вхід у CRM для цього акаунта буде закрито.</p>
-  <p style="margin:8px 0 0">У команді 2 HR, на проєктах — 3 джуніори: їхні профілі залишаються активними, оплату вони отримують як і раніше. Після відновлення HR доведеться додати в команду заново.</p>
-  <p style="margin:8px 0 0" class="muted">Відновлення можливе — пара «сеньйор+команда» повернеться, але проєкти відновлювати окремо.</p>`
+const IMPACT = `<p style="margin:0"><b style="font-weight:600">Олег Ткач</b> та команда «<b style="font-weight:600">Альфа</b>» пов’язані, тому їх архівують разом. В архів підуть: профіль сеньйора, команда і всі її проєкти (2 проєкти: Проєкт «Альфа», Проєкт «Бета»). Вхід у CRM для цього акаунта буде закрито.</p>
+  <p style="margin:8px 0 0">У команді 2 HR, на проєктах 3 джуніори: їхні профілі залишаються активними, оплату вони отримують як і раніше. Після відновлення HR доведеться додати в команду заново.</p>
+  <p style="margin:8px 0 0" class="muted">Сеньйор і команда відновляться разом. Проєкти відновлюються окремо.</p>`
 /** N9: today's ArchivePendingTransactionsList — it renders nothing when the list is empty. */
 export const TX = [
   ['Олег Ткач · Дохід сеньйора (неоплачена частка) · 28.10.2026', '980 USD'],
   ['Олег Ткач · Дохід сеньйора (неоплачена частка) · 14.10.2026', '1 250 USD'],
 ]
 export const txBlock = (rows = TX) =>
-  `<div style="padding:12px;border-radius:12px;background:oklch(0.2 0.04 22);border:1px solid oklch(0.38 0.09 22)"><div style="font-size:15px;font-weight:500;color:var(--destructive)">Незакриті транзакції, що чекають виплати (${rows.length}) — залишаться в системі і підлягатимуть виплаті</div><ul style="list-style:none;margin:8px 0 0;padding:0;display:grid;gap:6px;font-size:14px">${rows.map(([k, v]) => `<li class="row" style="gap:12px;justify-content:space-between;align-items:flex-start"><span class="muted" style="min-width:0">${k}</span><span class="num" style="flex:none;font-weight:500">${v}</span></li>`).join('')}</ul></div>`
+  `<div style="padding:12px;border-radius:12px;background:oklch(0.2 0.04 22);border:1px solid oklch(0.38 0.09 22)"><div style="font-size:15px;font-weight:500;color:var(--destructive)">Незакриті транзакції, що чекають виплати (${rows.length}) залишаться в системі і підлягатимуть виплаті</div><ul style="list-style:none;margin:8px 0 0;padding:0;display:grid;gap:6px;font-size:14px">${rows.map(([k, v]) => `<li class="row" style="gap:12px;justify-content:space-between;align-items:flex-start"><span class="muted" style="min-width:0">${k}</span><span class="num" style="flex:none;font-weight:500">${v}</span></li>`).join('')}</ul></div>`
 /** N2: with the field focused the impact collapses to this one line. */
 export const impactSummary = `<p style="margin:0"><b style="font-weight:600">Олег Ткач</b>, команда «Альфа» і 2 проєкти підуть в архів, а ${TX.length} незакриті транзакції залишаться й підлягатимуть виплаті.</p>`
 /** P6: the impact count failed — one retry inside the block (refetch of ['users-archive-impact', id]); no typed field until it loads. */
