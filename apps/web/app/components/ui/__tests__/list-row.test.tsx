@@ -240,6 +240,47 @@ describe('ListRow', () => {
       'grid-cols-[auto_minmax(0,1fr)_max-content]',
     )
   })
+
+  it('lays a row without a lead tile on the two-track title and line-2 areas', () => {
+    render(<ListRow title="Оренда офісу" />)
+
+    const className = grid(screen.getByText('Оренда офісу')).className
+    expect(className).toContain("[grid-template-areas:'title_amount'_'line2_trail']")
+    expect(className).toContain('grid-cols-[minmax(0,1fr)_max-content]')
+    expect(className).not.toContain('lead')
+  })
+
+  it('renders only the grid slots the row has', () => {
+    render(<ListRow title="Оренда офісу" type="Витрата" />)
+
+    const row = grid(screen.getByText('Оренда офісу'))
+    expect(areasOf(row)).toEqual(['title', 'line2'])
+    // A type without a project is one line-2 element.
+    expect(screen.getByText('Витрата').parentElement?.children).toHaveLength(1)
+  })
+
+  it('renders the amount and the trailing slot when given', () => {
+    render(<ListRow title="Оренда офісу" meta="−1,00 USD" trailing="14:20" />)
+
+    expect(areasOf(grid(screen.getByText('Оренда офісу')))).toEqual(['title', 'amount', 'trail'])
+  })
+
+  it('shows a generic leading icon as a flex cell', () => {
+    render(<ListRow title="Мова" leading={<span>ic</span>} />)
+
+    expect(screen.getByText('ic').parentElement?.className).toMatch(/(^| )flex( |$)/)
+  })
+
+  it('gives a plain selected row the selection cue and a plain unselected row none', () => {
+    const { rerender } = render(<ListRow title="Оренда офісу" selected />)
+    const root = () => screen.getByText('Оренда офісу').closest('[data-slot="list-row"]')
+
+    expect(root()?.className).toContain('shadow-[inset_2px_0_0_var(--primary)]')
+    expect(root()?.getAttribute('aria-current')).toBe('true')
+    rerender(<ListRow title="Оренда офісу" />)
+    expect(root()?.className).not.toContain('shadow-[inset')
+    expect(root()?.hasAttribute('aria-current')).toBe(false)
+  })
 })
 
 const LONG = 'Підписка на дизайн-інструмент для команди продукту на рік'
@@ -251,4 +292,9 @@ function grid(el: HTMLElement): HTMLElement {
     el.querySelector<HTMLElement>('[data-slot="list-row-grid"]')
   if (!found) throw new Error('no list-row grid')
   return found
+}
+
+/** The grid-area names of a row's rendered slots, in DOM order. */
+function areasOf(row: HTMLElement): string[] {
+  return Array.from(row.children, (el) => /\[grid-area:(\w+)\]/.exec(el.className)?.[1] ?? '?')
 }

@@ -58,6 +58,7 @@ describe('skeletons', () => {
     expect(tile.className).toContain('[grid-area:lead]')
     expect(tile.className).toContain('hidden')
     expect(tile.className).toContain('@min-[552px]:flex')
+    expect(tile.firstElementChild?.className).toContain('size-9')
     expect(bars(container)).toHaveLength(6)
   })
 

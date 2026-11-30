@@ -58,7 +58,7 @@ interface RowGridProps {
   trailing?: ReactNode
   leading?: ReactNode
   /** The lead tile shows only in a list ≥ 552 px (under it the type label names the kind). */
-  leadFromWide?: boolean
+  leadFromWide: boolean
   /** Reserve line 2 even when it is empty, so the row is 64 px. */
   twoLine: boolean
 }
@@ -73,7 +73,7 @@ export function RowGrid({
   line2,
   trailing,
   leading,
-  leadFromWide = false,
+  leadFromWide,
   twoLine,
 }: RowGridProps) {
   const areas = leading == null ? AREAS : leadFromWide ? `${AREAS} ${WIDE_LEAD_AREAS}` : LEAD_AREAS
