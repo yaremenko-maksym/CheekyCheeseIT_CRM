@@ -84,6 +84,18 @@ describe('ContractTab — synchronous in-flight guard on toolbar actions (QA-L-4
     expect(mutate).toHaveBeenCalledTimes(2)
   })
 
+  it.each(actions)(
+    '%s: success drops the local edit (the editor shows the server body)',
+    (_name, click) => {
+      renderTab()
+      act(() => editorOnChange('# Edited'))
+      expect(bar.isDirty).toBe(true)
+      click()
+      act(() => mutate.mock.calls[0]?.[1].onSuccess?.())
+      expect(bar.isDirty).toBe(false)
+    },
+  )
+
   it('one in-flight action blocks the others too (any request in flight disables all)', () => {
     renderTab()
     bar.onMarkReady()
