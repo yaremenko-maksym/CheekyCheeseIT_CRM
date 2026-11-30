@@ -24,6 +24,8 @@ export function assertAccess(
   allProjects: ProjectWithMembers[],
 ) {
   if (currentUser.role === 'ADMIN') return
+  // Manager-role plan PR 3 (design §5): a MANAGER reads the teams he manages, nothing else.
+  if (currentUser.role === 'MANAGER' && team.managerId === currentUser.id) return
 
   // HIGH-1: `leftAt === null` — a soft-deleted (removed) static membership
   // must not keep granting access. This also covers the DROP role (fail-closed):

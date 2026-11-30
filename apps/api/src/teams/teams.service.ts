@@ -157,6 +157,10 @@ export class TeamsService {
         }
         return false
       })
+    } else if (currentUser.role === 'MANAGER') {
+      // Manager-role plan PR 3 (design §5): teams scope = `teams.managerId = me`; his own
+      // membership row grants nothing.
+      filtered = allTeams.filter((t) => t.managerId === currentUser.id)
     } else if (currentUser.role !== 'ADMIN') {
       // manager-role plan PR 2 (AC 3): deny tail. A role no branch above names sees no team.
       filtered = []
