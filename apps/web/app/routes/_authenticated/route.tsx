@@ -8,6 +8,8 @@ import { useEffect } from 'react'
 import { useAuth } from '@/context/auth'
 import { isRouteAllowed, resolveRoleHome } from '@/lib/route-access'
 import { AppShell } from '@/components/shell/AppShell'
+import { CommandPalette } from '@/components/shell/CommandPalette'
+import { ShortcutsSheet } from '@/components/shell/ShortcutsSheet'
 import { TosUpdateBanner } from '@/components/onboarding/TosUpdateBanner'
 import { ImpersonationBanner } from '@/components/layout/ImpersonationBanner'
 import { ShellLoading } from '@/components/shell/ShellLoading'
@@ -137,7 +139,11 @@ function CrmLayout() {
     <AppShell
       user={user}
       onboardingComplete={onboardingComplete}
-      slots={{ uploads: <UploadIndicator /> }}
+      slots={{
+        uploads: <UploadIndicator />,
+        palette: <CommandPalette user={user} />,
+        shortcuts: <ShortcutsSheet user={user} />,
+      }}
       banners={
         <>
           {/* Banner stack: impersonation is pinned first (shell-v2 §2 «Shell states»). */}

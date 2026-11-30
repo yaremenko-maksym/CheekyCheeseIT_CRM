@@ -10,6 +10,7 @@ import { NotificationsBell } from '@/components/layout/notifications-bell'
 import { TOP_BAR_CLASS } from './shell-ids'
 
 /** Mount points for later Wave 0 tasks; Task 0.9 renders none of them itself. */
+// `palette` renders in the tablet bar only (desktop: the sidebar); `shortcuts` on tablet and desktop.
 export interface TopBarSlots {
   palette?: ReactNode
   shortcuts?: ReactNode
@@ -78,7 +79,8 @@ export function TopBar({ variant, slots = {}, bellEnabled = true, banners }: Top
       {variant !== 'mobile' ? (
         <>
           {slots.uploads}
-          {slots.palette}
+          {/* Desktop mounts the palette in the sidebar; mounting it twice would bind ⌘K twice. */}
+          {variant === 'tablet' ? slots.palette : null}
           {slots.shortcuts}
         </>
       ) : null}
