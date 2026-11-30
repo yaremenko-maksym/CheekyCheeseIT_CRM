@@ -344,16 +344,16 @@ describe('NAV_ITEMS — label + route target, per role (MUT-1)', () => {
     }
   })
 
-  // manager-role plan PR 2: MANAGER's route map is /profile, /onboarding and /pending only, so
-  // the menu shows no ADMIN / SENIOR / JUNIOR / DROP item and no role-specific nav testid
-  it('MANAGER sees only his self routes (Чекають рішення, Профіль)', async () => {
+  // manager-role plan PR 2 + PR 3: MANAGER's route map is /profile, /onboarding, /pending, /team
+  // and /projects, so the menu shows no other item and no role-specific nav testid
+  it('MANAGER sees his self routes, the team and the projects', async () => {
     renderSidebar({ user: { ...seniorUser, role: 'MANAGER' } })
     const nav = await screen.findByRole('navigation')
     const hrefs = within(nav)
       .getAllByRole('link')
       .map((a) => a.getAttribute('href'))
       .sort()
-    expect(hrefs).toEqual(['/pending', '/profile'])
+    expect(hrefs).toEqual(['/pending', '/profile', '/projects', '/team'])
     expect(nav).not.toHaveAttribute('data-testid')
   })
 })

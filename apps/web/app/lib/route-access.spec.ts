@@ -44,10 +44,17 @@ describe('route-access · resolveRoleHome', () => {
   })
 })
 
-describe('route-access · MANAGER default-deny (manager-role plan PR 2)', () => {
-  it('MANAGER reaches only his self routes', () => {
+describe('route-access · MANAGER (manager-role plan PR 2 default-deny + PR 3 grants)', () => {
+  it('MANAGER reaches his self routes, /team and /projects only', () => {
     const allowed = ROUTE_ACCESS.filter((e) => e.roles.includes('MANAGER')).map((e) => e.prefix)
-    expect(allowed).toEqual(['/profile', '/onboarding', '/pending'])
+    expect([...allowed].sort()).toEqual(
+      ['/onboarding', '/pending', '/profile', '/projects', '/team'].sort(),
+    )
+    expect(isRouteAllowed('/team/t-1', 'MANAGER')).toBe(true)
+    expect(isRouteAllowed('/projects/p-1', 'MANAGER')).toBe(true)
+    for (const path of ['/users', '/routing', '/finance', '/project', '/stats']) {
+      expect(isRouteAllowed(path, 'MANAGER'), path).toBe(false)
+    }
   })
 })
 
@@ -148,15 +155,15 @@ describe('route-access · isRouteAllowed (other roles not broken)', () => {
 
 // Full ROUTE_ACCESS table, written out by hand. Retiring the accountant role (PR 1c) dropped it from
 // /stats, /team, /projects, /finance, /documents, /profile, /onboarding, /pending and granted no role anything new.
-// MANAGER (PR 2, default-deny) is in /profile, /onboarding and /pending only.
+// MANAGER (PR 2, default-deny) is in /profile, /onboarding and /pending; PR 3 adds /team and /projects.
 const EXPECTED_TABLE: ReadonlyArray<{ prefix: string; roles: Role[] }> = [
   { prefix: '/project', roles: ['JUNIOR'] },
   { prefix: '/legend', roles: ['JUNIOR'] },
   { prefix: '/routing', roles: ['DROP'] },
   { prefix: '/users', roles: ['ADMIN'] },
   { prefix: '/stats', roles: ['ADMIN'] },
-  { prefix: '/team', roles: ['ADMIN', 'SENIOR', 'HR', 'DROP'] },
-  { prefix: '/projects', roles: ['ADMIN', 'SENIOR', 'HR'] },
+  { prefix: '/team', roles: ['ADMIN', 'SENIOR', 'HR', 'DROP', 'MANAGER'] },
+  { prefix: '/projects', roles: ['ADMIN', 'SENIOR', 'HR', 'MANAGER'] },
   { prefix: '/interviews', roles: ['ADMIN', 'SENIOR', 'HR'] },
   { prefix: '/finance', roles: ['ADMIN', 'SENIOR', 'JUNIOR', 'HR', 'DROP'] },
   { prefix: '/documents', roles: ['ADMIN', 'SENIOR', 'JUNIOR', 'HR', 'DROP'] },
