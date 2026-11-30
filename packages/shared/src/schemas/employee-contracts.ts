@@ -131,6 +131,7 @@ export const contractVariablesResponseSchema = z.object({
 export type ContractVariablesResponse = z.infer<typeof contractVariablesResponseSchema>
 
 /** The stub a template leaves for ADMIN to fill (`[ВПИШИ: ...]`); never valid in a signed contract. */
+// eslint-disable-next-line lingui/no-unlocalized-strings -- a literal token matched inside template text, never shown to a user
 export const UNFILLED_PLACEHOLDER_MARKER = '[ВПИШИ'
 
 /**
