@@ -8,8 +8,9 @@ import { MANAGER_CONTRACT } from '../database/seed-templates/contract-manager'
  * the MANAGER template, prepares his personal contract from it, the MANAGER signs and accepts the
  * ToS, and only then does `OnboardingGuard` stop answering `ONBOARDING_REQUIRED`.
  *
- * The harness seeds an onboarded MANAGER; this spec takes that state away first (his signed
- * contract and ToS acceptance) and gives him a legal name, which signing needs.
+ * The harness seeds an onboarded MANAGER (a SIGNED `employee_contracts` row and a ToS
+ * acceptance, no `signed_contracts` row); this spec deletes both first and gives him a legal
+ * name, which signing needs.
  */
 
 const NS = 'b2a1000c-000c'
@@ -45,7 +46,7 @@ describe.skipIf(!hasDatabaseUrl())('MANAGER onboarding: contract from the MANAGE
 
   beforeAll(async () => {
     app = await bootManagerDenyApp(NS)
-    // Not onboarded: drop the harness's signed contract and ToS acceptance.
+    // Not onboarded: delete the harness's ToS acceptance and SIGNED employee contract.
     await app.pool.query(`DELETE FROM tos_acceptances WHERE user_id = $1`, [app.manager.id])
     await app.pool.query(`DELETE FROM employee_contracts WHERE user_id = $1`, [app.manager.id])
     await app.pool.query(`UPDATE users SET legal_full_name = $2 WHERE id = $1`, [
@@ -110,22 +111,33 @@ describe.skipIf(!hasDatabaseUrl())('MANAGER onboarding: contract from the MANAGE
       status: 'DRAFT',
       bodyMarkdown: MANAGER_CONTRACT.bodyMarkdown,
     })
-    const values = await app.call(
-      app.admin,
-      'PATCH',
-      `/api/users/${app.manager.id}/contract/custom-values`,
-      // the admin fill form saves the effective value of every variable (default unless edited)
-      {
-        customValues: {
-          ...Object.fromEntries(
-            MANAGER_CONTRACT.customVariables.map((v) => [v.key, v.defaultValue ?? '']),
-          ),
-          managerSharePercent: '17',
-          companyEmail: 'notices@company.test',
-        },
-      },
+    // the admin fill form saves the effective value of every variable (default unless edited)
+    const defaults = Object.fromEntries(
+      MANAGER_CONTRACT.customVariables.map((v) => [v.key, v.defaultValue ?? '']),
     )
-    expect(values.status).toBe(200)
+    const saveValues = (customValues: Record<string, string>) =>
+      app.call(app.admin, 'PATCH', `/api/users/${app.manager.id}/contract/custom-values`, {
+        customValues,
+      })
+
+    // CR-M-1 / SO-1: with the template defaults the `[ВПИШИ` stubs are still there — refused.
+    expect((await saveValues(defaults)).status).toBe(200)
+    const refused = await app.call(app.admin, 'POST', `/api/users/${app.manager.id}/contract/ready`)
+    expect(refused.status).toBe(400)
+    expect(refused.body).toMatchObject({
+      code: 'CONTRACT_UNFILLED_PLACEHOLDER',
+      params: { keys: 'companyEmail, managerSharePercent, privacyNoticeRef' },
+    })
+    const stillDraft = await app.call(app.admin, 'GET', `/api/users/${app.manager.id}/contract`)
+    expect((stillDraft.body as { status: string }).status).toBe('DRAFT')
+
+    const filled = await saveValues({
+      ...defaults,
+      managerSharePercent: '17',
+      companyEmail: 'notices@company.test',
+      privacyNoticeRef: 'https://company.test/privacy',
+    })
+    expect(filled.status).toBe(200)
     const ready = await app.call(app.admin, 'POST', `/api/users/${app.manager.id}/contract/ready`)
     expect([200, 201]).toContain(ready.status)
     const status = await app.call(app.manager, 'GET', '/api/onboarding/status')
@@ -145,6 +157,8 @@ describe.skipIf(!hasDatabaseUrl())('MANAGER onboarding: contract from the MANAGE
     expect(snapshot).toContain('Роль / Role: Manager')
     expect(snapshot).toContain(LEGAL_NAME)
     expect(snapshot).toContain('notices@company.test')
+    expect(snapshot).toContain('https://company.test/privacy')
+    expect(snapshot).not.toContain('[ВПИШИ')
     expect([...new Set(snapshot.match(/\{\{\w+\}\}/g) ?? [])]).toEqual([])
 
     // still blocked until the ToS is accepted
@@ -167,5 +181,20 @@ describe.skipIf(!hasDatabaseUrl())('MANAGER onboarding: contract from the MANAGE
     const foreign = await app.call(app.manager, 'GET', `/api/users/${app.admin.id}/contract`)
     expect(foreign.status).toBe(403)
     expect(isOnboardingBlock(foreign.body)).toBe(false)
+  })
+
+  // SO-3: onboarded, so a refusal here is the ADMIN-only role gate, not the onboarding block.
+  it('an onboarded MANAGER cannot publish a MANAGER template', async () => {
+    const res = await app.call(app.manager, 'POST', '/api/contracts/templates', {
+      targetRole: 'MANAGER',
+      bodyMarkdown: MANAGER_CONTRACT.bodyMarkdown,
+      customVariables: MANAGER_CONTRACT.customVariables,
+    })
+    expect(res.status).toBe(403)
+    expect(res.body).toMatchObject({ code: 'FORBIDDEN_INSUFFICIENT_ROLE' })
+    const active = await app.pool.query<{ id: string }>(
+      `SELECT id FROM contract_templates WHERE target_role = 'MANAGER' AND is_active`,
+    )
+    expect(active.rows.map((r) => r.id)).toEqual([publishedTemplateId])
   })
 })
