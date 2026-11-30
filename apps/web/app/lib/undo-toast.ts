@@ -31,6 +31,7 @@ export interface FeedbackEntry {
   durationMs: number
 }
 
+// Stryker disable next-line ArrayDeclaration: a non-entry string in the queue has no `kind`, so it is never visible and never matched by id.
 let queue: FeedbackEntry[] = []
 let visible: FeedbackEntry[] = []
 const listeners = new Set<() => void>()
@@ -46,6 +47,7 @@ function commit(next: FeedbackEntry[]): void {
 }
 
 function push(entry: Omit<FeedbackEntry, 'id'>): void {
+  // Stryker disable next-line UpdateOperator: ids only need to be unique; counting down is as unique as counting up.
   commit([...queue, { ...entry, id: `feedback-${++seq}` }])
 }
 
@@ -89,20 +91,21 @@ export function undoToast(p: {
 }
 
 export function dismissFeedback(id: string): void {
-  if (queue.some((e) => e.id === id)) commit(queue.filter((e) => e.id !== id))
+  commit(queue.filter((e) => e.id !== id))
 }
 
 /** Drops every toast (tests). */
 export function clearSnackbars(): void {
+  // Stryker disable next-line ArrayDeclaration: a non-entry string in the queue has no `kind`, so it is never visible and never matched by id.
   commit([])
 }
 
-function subscribe(listener: () => void): () => void {
+export function subscribeFeedback(listener: () => void): () => void {
   listeners.add(listener)
   return () => listeners.delete(listener)
 }
 
 /** The toasts on screen now, oldest first. */
 export function useVisibleFeedback(): FeedbackEntry[] {
-  return useSyncExternalStore(subscribe, () => visible)
+  return useSyncExternalStore(subscribeFeedback, () => visible)
 }

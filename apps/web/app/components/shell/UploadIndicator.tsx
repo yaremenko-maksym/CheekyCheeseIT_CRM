@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from 'react'
+import { useEffect, useId, useRef, useState, useSyncExternalStore } from 'react'
 import { createPortal } from 'react-dom'
 import { AlertCircle, ChevronUp, CircleCheck, RotateCcw, X } from 'lucide-react'
 import { msg } from '@lingui/core/macro'
@@ -22,7 +22,7 @@ const SR_STARTED = msg`{n, plural, one {Почалося завантаженн�
 const SR_FAILED = msg`{n, plural, one {Не вдалося завантажити # файл} few {Не вдалося завантажити # файли} many {Не вдалося завантажити # файлів} other {Не вдалося завантажити # файлу}}`
 const SR_DONE = msg`Файли завантажено`
 
-const isRunning = (j: UploadJob) => j.state === 'queued' || j.state === 'uploading'
+const isRunning = (j: UploadJob) => j.state === 'uploading'
 
 /**
  * The one floating corner (primitives-v2 §5): the upload pill at the base, toasts stacked 8 px above
@@ -84,14 +84,13 @@ function useAnnouncer(): [string, (text: string) => void] {
   return [text, announce]
 }
 
+function subscribeVisibility(onChange: () => void): () => void {
+  document.addEventListener('visibilitychange', onChange)
+  return () => document.removeEventListener('visibilitychange', onChange)
+}
+
 function usePageHidden(): boolean {
-  const [hidden, setHidden] = useState(() => document.visibilityState === 'hidden')
-  useEffect(() => {
-    const onChange = () => setHidden(document.visibilityState === 'hidden')
-    document.addEventListener('visibilitychange', onChange)
-    return () => document.removeEventListener('visibilitychange', onChange)
-  }, [])
-  return hidden
+  return useSyncExternalStore(subscribeVisibility, () => document.visibilityState === 'hidden')
 }
 
 function isEditable(target: EventTarget | null): boolean {
@@ -128,17 +127,12 @@ function FeedbackToast({ entry }: { entry: FeedbackEntry }) {
   const dialogOpen = useAnyDialogOpen()
   const [hovered, setHovered] = useState(false)
   const [focused, setFocused] = useState(false)
-  // Bumped on every resume, so the time line restarts in full with the timer.
-  const [run, setRun] = useState(0)
   const paused = pageHidden || dialogOpen || hovered || focused
   // Where focus came from when it entered the toast, so running its action never drops focus
   // to <body>.
   const returnFocus = useRef<HTMLElement | null>(null)
-  const wasPaused = useRef(paused)
 
   useEffect(() => {
-    if (wasPaused.current && !paused) setRun((r) => r + 1)
-    wasPaused.current = paused
     if (paused) return
     const timer = setTimeout(() => dismissFeedback(entry.id), entry.durationMs)
     return () => clearTimeout(timer)
@@ -172,9 +166,8 @@ function FeedbackToast({ entry }: { entry: FeedbackEntry }) {
         if (from instanceof HTMLElement && !e.currentTarget.contains(from))
           returnFocus.current = from
       }}
-      onBlur={(e) => {
-        if (!e.currentTarget.contains(e.relatedTarget)) setFocused(false)
-      }}
+      // The action is the toast's only focusable, so any blur leaves the toast.
+      onBlur={() => setFocused(false)}
       className="relative flex w-full items-center gap-3 overflow-hidden rounded-[14px] border border-border bg-card py-2 pr-2 pl-4 shadow-lg"
     >
       <CircleCheck aria-hidden className="h-5 w-5 shrink-0 text-emerald-400" />
@@ -198,10 +191,11 @@ function FeedbackToast({ entry }: { entry: FeedbackEntry }) {
           {i18n._(action.label)}
         </button>
       ) : null}
+      {/* Unmounted while paused, so it remounts and restarts in full with the timer. */}
       {!paused ? (
         <span
-          key={run}
           aria-hidden
+          data-testid="toast-timer"
           className="snackbar-drain absolute inset-x-0 bottom-0 h-0.5 bg-primary"
           style={{ animationDuration: `${entry.durationMs}ms` }}
         />
@@ -232,6 +226,7 @@ function ProgressRing({ value, label }: { value: number; label: string }) {
         fill="none"
         strokeWidth="3"
         strokeLinecap="round"
+        data-testid="progress-arc"
         strokeDasharray={c}
         strokeDashoffset={c * (1 - value / 100)}
         className="stroke-primary transition-[stroke-dashoffset] duration-200 motion-reduce:transition-none"
@@ -247,12 +242,10 @@ function UploadPill({ announce }: { announce: (text: string) => void }) {
   const listId = useId()
   useUploadAnnouncement(jobs, announce)
 
-  const failed = jobs.filter((j) => j.state === 'error')
   const batch = jobs.filter((j) => j.state !== 'error')
   const running = batch.some(isRunning)
-  const pct = batch.length
-    ? Math.floor(batch.reduce((sum, j) => sum + j.progress, 0) / batch.length)
-    : 0
+  // Read only while something runs, when the batch is never empty.
+  const pct = Math.floor(batch.reduce((sum, j) => sum + j.progress, 0) / batch.length)
 
   if (jobs.length === 0) return null
 
@@ -270,6 +263,7 @@ function UploadPill({ announce }: { announce: (text: string) => void }) {
       ) : null}
       <button
         type="button"
+        data-testid="upload-pill"
         aria-expanded={open}
         aria-controls={open ? listId : undefined}
         onClick={() => setOpen((o) => !o)}
@@ -294,12 +288,14 @@ function UploadPill({ announce }: { announce: (text: string) => void }) {
           <>
             <AlertCircle aria-hidden className="h-6 w-6 shrink-0 text-destructive" />
             <span className="min-w-0 flex-1 text-[15px]">
-              {i18n._(PILL_FAILED.id, { n: failed.length })}
+              {/* Nothing runs, so finished jobs have left: every listed job failed. */}
+              {i18n._(PILL_FAILED.id, { n: jobs.length })}
             </span>
           </>
         )}
         <ChevronUp
           aria-hidden
+          data-testid="pill-chevron"
           className={cn(
             'h-5 w-5 shrink-0 transition-transform motion-reduce:transition-none',
             open && 'rotate-180',
@@ -317,8 +313,6 @@ function UploadRow({ job }: { job: UploadJob }) {
       <span className="text-destructive">{t`Не вдалося завантажити`}</span>
     ) : job.state === 'done' ? (
       <span className="text-emerald-400">{t`Готово`}</span>
-    ) : job.state === 'queued' ? (
-      t`У черзі`
     ) : (
       <>
         {t`Завантаження`} <span className="tabular-nums">{job.progress}%</span>
@@ -361,7 +355,8 @@ function UploadRow({ job }: { job: UploadJob }) {
 function useUploadAnnouncement(jobs: UploadJob[], announce: (text: string) => void): void {
   const { i18n } = useLingui()
   const runningCount = jobs.filter(isRunning).length
-  const failedCount = jobs.filter((j) => j.state === 'error').length
+  // Once nothing runs, finished jobs have left the list, so every job still listed failed.
+  const failedCount = jobs.length
   const wasRunning = useRef(0)
   useEffect(() => {
     const before = wasRunning.current

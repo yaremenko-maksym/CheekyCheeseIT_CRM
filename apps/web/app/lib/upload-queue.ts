@@ -10,7 +10,7 @@ export interface UploadJob {
   id: string
   label: string
   progress: number
-  state: 'queued' | 'uploading' | 'done' | 'error'
+  state: 'uploading' | 'done' | 'error'
   retry: () => void
 }
 
@@ -42,7 +42,7 @@ let seq = 0
 function commit(next: Entry[]): void {
   // A job finished while others still run stays in the batch, so the pill's count and percent
   // never jump backwards; once nothing runs the finished ones leave together.
-  const running = next.some((e) => e.job.state === 'queued' || e.job.state === 'uploading')
+  const running = next.some((e) => e.job.state === 'uploading')
   entries = running ? next : next.filter((e) => e.job.state !== 'done')
   snapshot = entries.map((e) => e.job)
   for (const l of listeners) l()
@@ -105,6 +105,7 @@ export function enqueueUpload<T>(
   label: string,
   run: (onProgress: (pct: number) => void) => Promise<T>,
 ): { id: string; result: Promise<T> } {
+  // Stryker disable next-line UpdateOperator: ids only need to be unique; counting down is as unique as counting up.
   const id = `upload-${++seq}`
   const job: UploadJob = { id, label, progress: 0, state: 'uploading', retry: () => retry(id) }
   // The handle reads the job's own attempt record, so `result` follows a retry and is collected

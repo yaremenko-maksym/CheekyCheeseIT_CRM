@@ -127,4 +127,100 @@ describe('upload-queue', () => {
       vi.useRealTimers()
     }
   })
+
+  it('starts empty in a fresh module', async () => {
+    vi.resetModules()
+    const fresh = await import('@/lib/upload-queue')
+    const { result } = renderHook(() => fresh.useUploads())
+    expect(result.current).toEqual([])
+  })
+
+  it('a job finished while another runs stays listed as done until the batch ends', async () => {
+    const first = deferred<void>()
+    const second = deferred<void>()
+    const a = enqueueUpload('a.jpg', () => first.promise)
+    const b = enqueueUpload('b.jpg', () => second.promise)
+    await act(async () => {
+      first.resolve()
+      await a.result
+    })
+    const { result: uploads } = renderHook(() => useUploads())
+    expect(uploads.current.map((j) => [j.id, j.state, j.progress])).toEqual([
+      [a.id, 'done', 100],
+      [b.id, 'uploading', 0],
+    ])
+    await act(async () => {
+      second.resolve()
+      await b.result
+    })
+    expect(uploads.current).toEqual([])
+  })
+
+  it('a dismissed job that settles later notifies nobody and throws nothing', async () => {
+    const ok = deferred<void>()
+    const bad = deferred<void>()
+    let report!: (pct: number) => void
+    const a = enqueueUpload('a.jpg', (onProgress) => {
+      report = onProgress
+      return ok.promise
+    })
+    const b = enqueueUpload('b.jpg', () => bad.promise)
+    dismissUpload(a.id)
+    dismissUpload(b.id)
+    const listener = vi.fn()
+    const unsubscribe = subscribeUploads(listener)
+    report(50)
+    ok.resolve()
+    bad.reject(new Error('late'))
+    await a.result
+    await expect(b.result).rejects.toThrow('late')
+    unsubscribe()
+    expect(listener).not.toHaveBeenCalled()
+  })
+
+  it('progress reported after a failure is ignored', async () => {
+    let report!: (pct: number) => void
+    const handle = enqueueUpload('p.jpg', (onProgress) => {
+      report = onProgress
+      return Promise.reject(new Error('dropped'))
+    })
+    await expect(handle.result).rejects.toThrow('dropped')
+    report(70)
+    const { result: uploads } = renderHook(() => useUploads())
+    expect(uploads.current.find((j) => j.id === handle.id)).toMatchObject({
+      state: 'error',
+      progress: 0,
+    })
+  })
+
+  it('retry restarts a failed job from 0 and does nothing for a running or removed one', async () => {
+    let attempt = 0
+    let report!: (pct: number) => void
+    const second = deferred<void>()
+    const handle = enqueueUpload('r.jpg', (onProgress) => {
+      report = onProgress
+      return ++attempt === 1 ? Promise.reject(new Error('dropped')) : second.promise
+    })
+    report(50)
+    await expect(handle.result).rejects.toThrow('dropped')
+    const { result: uploads } = renderHook(() => useUploads())
+    act(() => uploads.current[0]?.retry())
+    expect(uploads.current[0]).toMatchObject({ state: 'uploading', progress: 0 })
+    act(() => uploads.current[0]?.retry())
+    expect(attempt).toBe(2)
+    const stale = uploads.current[0]
+    dismissUpload(handle.id)
+    expect(() => stale?.retry()).not.toThrow()
+    expect(attempt).toBe(2)
+    second.resolve()
+  })
+
+  it('an unsubscribed listener hears nothing more', () => {
+    const listener = vi.fn()
+    const unsubscribe = subscribeUploads(listener)
+    unsubscribe()
+    const handle = enqueueUpload('u.jpg', () => new Promise(() => {}))
+    expect(listener).not.toHaveBeenCalled()
+    dismissUpload(handle.id)
+  })
 })
