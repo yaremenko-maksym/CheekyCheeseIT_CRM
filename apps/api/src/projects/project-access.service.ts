@@ -1,10 +1,12 @@
 import { ForbiddenException, HttpStatus, Injectable } from '@nestjs/common'
+import { eq } from 'drizzle-orm'
 import type { SessionUser } from '@crm/shared'
 import { ApprovalsService } from '../approvals/approvals.service'
 import { apiError } from '../common/api-error'
 import { getHrScope, hrScopeCoversProject, type HrScope } from '../common/hr-access.service'
 import { isExclusivelyMine } from '../common/manager-scope'
 import { DatabaseService } from '../database/database.service'
+import { projects } from '../database/schema'
 import type { ProjectWithRelations } from './project-map.util'
 
 /** `subjectType` the projects module registers its approvals under. */
@@ -86,6 +88,30 @@ export class ProjectAccessService {
   /** SENIOR and DROP user IDs that are active members of the HR's active teams. */
   getHrScope(hrId: string): Promise<HrScope> {
     return getHrScope(this.db, hrId)
+  }
+
+  /**
+   * SPEC-L-4: refuse a MANAGER on a foreign or archived ACTIVE project from a lightweight row,
+   * before the caller loads the project with its people. Same outcome as `assertAccess`:
+   * a missing project is 404; a non-ACTIVE one is left to `assertAccess` (404 unless an invited
+   * approver); an ACTIVE one not `managerId = me` or archived is 403. Other roles: no-op.
+   */
+  async assertManagerMayOpen(projectId: string, currentUser: SessionUser): Promise<void> {
+    if (currentUser.role !== 'MANAGER') return
+    const [row] = await this.db.db
+      .select({
+        status: projects.status,
+        managerId: projects.managerId,
+        archivedAt: projects.archivedAt,
+      })
+      .from(projects)
+      .where(eq(projects.id, projectId))
+      .limit(1)
+    if (!row) throw apiError('PROJECT_NOT_FOUND', HttpStatus.NOT_FOUND)
+    if (row.status !== 'ACTIVE') return
+    if (row.managerId !== currentUser.id || row.archivedAt !== null) {
+      throw new ForbiddenException()
+    }
   }
 
   async assertAccess(project: ProjectWithRelations, currentUser: SessionUser) {

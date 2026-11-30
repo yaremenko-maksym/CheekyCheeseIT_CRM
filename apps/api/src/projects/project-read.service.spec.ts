@@ -154,7 +154,10 @@ describe('ProjectReadService.findOne — effectiveTeam HRs for a MANAGER (SR-M-2
     const findFirst = vi.fn(async () => project)
     const db = { db: { query: { projects: { findFirst } } } }
     const approvals = { getStatus: vi.fn(async () => null) }
-    const access = { assertAccess: vi.fn(async () => undefined) }
+    const access = {
+      assertAccess: vi.fn(async () => undefined),
+      assertManagerMayOpen: vi.fn(async () => undefined),
+    }
     const service = new ProjectReadService(db as never, access as never, approvals as never)
     vi.spyOn(service, 'loadTeamOverridesBySenior').mockResolvedValue(new Map())
     vi.spyOn(service, 'computeEffectiveTeam').mockResolvedValue({
@@ -163,7 +166,7 @@ describe('ProjectReadService.findOne — effectiveTeam HRs for a MANAGER (SR-M-2
       hrs: [hr('hr-in'), hr('hr-out')],
       juniors: [],
     } as never)
-    return { service, db }
+    return { service, db, findFirst, access }
   }
 
   const viewer = (role: SessionUser['role']) =>
@@ -187,5 +190,17 @@ describe('ProjectReadService.findOne — effectiveTeam HRs for a MANAGER (SR-M-2
     const dto = await service.findOne('p1', viewer(role))
     expect(dto.effectiveTeam?.hrs.map((h) => h.userId)).toEqual(['hr-in', 'hr-out'])
     expect(vi.mocked(getManagerScope)).not.toHaveBeenCalled()
+  })
+
+  it('SPEC-L-4: the MANAGER pre-check runs before the project is loaded with its people', async () => {
+    const { service, findFirst, access } = setup()
+    access.assertManagerMayOpen.mockRejectedValueOnce(new Error('refused'))
+    await expect(service.findOne('p1', viewer('MANAGER'))).rejects.toThrow('refused')
+    expect(access.assertManagerMayOpen).toHaveBeenCalledWith(
+      'p1',
+      expect.objectContaining({ id: 'viewer-1' }),
+    )
+    expect(findFirst).not.toHaveBeenCalled()
+    expect(access.assertAccess).not.toHaveBeenCalled()
   })
 })

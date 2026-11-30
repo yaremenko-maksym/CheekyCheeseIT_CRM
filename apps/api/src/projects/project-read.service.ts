@@ -116,6 +116,8 @@ export class ProjectReadService {
   }
 
   async findOne(id: string, currentUser: SessionUser) {
+    // SPEC-L-4: a MANAGER's scope refusal runs before the project is loaded with its people.
+    await this.access.assertManagerMayOpen(id, currentUser)
     const project = (await this.db.db.query.projects.findFirst({
       where: eq(projects.id, id),
       with: { senior: true, drop: true, members: { with: { user: true } }, legend: true },
