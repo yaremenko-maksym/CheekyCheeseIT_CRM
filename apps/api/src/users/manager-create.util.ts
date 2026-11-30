@@ -11,7 +11,8 @@ import { assertNoActiveJunior } from '../projects/project-members.util'
  * Design §5 "Create users": the roles a MANAGER creates on `POST /users`. DROP is in the §5 row
  * too, but a drop is created through `POST /users/drops` (not granted to a MANAGER yet).
  */
-export const MANAGER_CREATABLE_ROLES: ReadonlySet<string> = new Set<Role>([
+// ReadonlySet<unknown>: the controller checks the raw body's role before parsing it.
+export const MANAGER_CREATABLE_ROLES: ReadonlySet<unknown> = new Set<Role>([
   'SENIOR',
   'JUNIOR',
   'HR',
