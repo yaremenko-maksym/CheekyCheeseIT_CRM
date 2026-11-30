@@ -326,6 +326,7 @@ describe('UsersController.createUser — role MANAGER (plan PR 2)', () => {
   const managerBody = {
     email: 'manager@test.com',
     displayName: 'Manager Person',
+    legalFullName: 'Manager Legal Person',
     role: 'MANAGER',
     paymentMethod: 'USDT_ERC20',
     walletUsdtErc20: '0xAbCd1234567890aBcDeF1234567890AbCdEf1234',

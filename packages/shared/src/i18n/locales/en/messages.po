@@ -2429,6 +2429,11 @@ msgstr "Can't revert to draft: the contract is already {status, select, DRAFT {a
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/documents-contracts-notifications.ts
+msgid "api-error.CONTRACT_BODY_UNFILLED_PLACEHOLDER"
+msgstr "{source, select, requisites {The company details still contain} profile {The employee's profile still contains} other {The contract text still contains}} a placeholder mark «[ВПИШИ: …]» (fill-in prompt) or an unfilled variable. Replace it before marking the contract ready."
+
+#. js-lingui-explicit-id
+#: packages/shared/src/schemas/api-errors/documents-contracts-notifications.ts
 msgid "api-error.CONTRACT_NOT_DRAFT"
 msgstr "This contract is no longer a draft — refresh the page"
 
@@ -2446,6 +2451,11 @@ msgstr "The contract isn't ready to sign"
 #: packages/shared/src/schemas/api-errors/base.ts
 msgid "api-error.CONTRACT_SIGN_IMPERSONATION"
 msgstr "You're signed in as another employee — only they can sign their contract"
+
+#. js-lingui-explicit-id
+#: packages/shared/src/schemas/api-errors/documents-contracts-notifications.ts
+msgid "api-error.CONTRACT_STATUS_CHANGED"
+msgstr "The contract's status just changed — the page now shows the current one"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/documents-contracts-notifications.ts
@@ -2476,6 +2486,11 @@ msgstr "No active contract template for this role. Add one under Contracts"
 #: packages/shared/src/schemas/api-errors/documents-contracts-notifications.ts
 msgid "api-error.CONTRACT_TEMPLATE_NOT_FOUND"
 msgstr "Contract template not found"
+
+#. js-lingui-explicit-id
+#: packages/shared/src/schemas/api-errors/documents-contracts-notifications.ts
+msgid "api-error.CONTRACT_UNFILLED_PLACEHOLDER"
+msgstr "{unsaved, select, yes {Default values aren't saved yet — press “Ready to sign” in the fill form. } other {}}Fill in these fields before marking the contract ready — they are empty or still contain a placeholder mark «[ВПИШИ: …]» (fill-in prompt). Field names as shown in the form: {fields}{more, plural, =0 {} one { and # more} other { and # more}}"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/documents-contracts-notifications.ts
@@ -5776,6 +5791,10 @@ msgstr "To confirm, enter the {confirmInputLabel}:"
 #: apps/web/app/components/job-sourcing/use-source-health-labels.ts
 msgid "Частково"
 msgstr "Partial"
+
+#: apps/web/app/components/user-profile/contract/ContractTab.tsx
+msgid "Статус контракту змінився — ваші незбережені зміни скасовано"
+msgstr "The contract's status changed — your unsaved changes were discarded"
 
 #: apps/web/app/components/users/user-dialog/RolesSection.tsx
 msgid "Додати роль"

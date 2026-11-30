@@ -260,6 +260,7 @@ describe('UserDialog — create payload wiring', () => {
     await user.type(screen.getByTestId('user-dialog-email'), 'manager@example.com')
     await user.type(screen.getByTestId('user-dialog-name'), 'Manager Person')
     await selectRole(user, 'Менеджер')
+    await user.type(screen.getByTestId('user-dialog-legal-full-name'), 'Manager Legal Person')
     await user.type(screen.getByTestId('user-dialog-bank-recipient'), 'Manager Person')
     await user.type(screen.getByTestId('user-dialog-bank-iban'), 'UA123456789012345678901234567')
     await user.type(screen.getByTestId('user-dialog-bank-rnokpp'), '1234567890')
@@ -271,6 +272,7 @@ describe('UserDialog — create payload wiring', () => {
     expect(postBody()).toMatchObject({
       email: 'manager@example.com',
       role: 'MANAGER',
+      legalFullName: 'Manager Legal Person',
       paymentMethod: 'BANK_UAH_FOP',
       monthlySalary: 900,
       salaryCurrency: 'USD',

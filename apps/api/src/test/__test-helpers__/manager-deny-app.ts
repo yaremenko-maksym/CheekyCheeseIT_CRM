@@ -19,8 +19,8 @@ import { ensureCompiledApi, requireCompiled, requireFromApi } from './compiled-a
  *     same reason.
  *   - ADMIN, the control: the same request must not be refused for him.
  *
- * The onboarded state is a fixture only. In PR 2 a real MANAGER cannot sign (no MANAGER
- * contract template yet, owner decision 2026-11-29), so production keeps him blocked.
+ * The onboarded state is a fixture only. The real path (MANAGER template, sign, ToS) is proved
+ * by `onboarding/manager-onboarding.integration.spec.ts`.
  *
  * Each spec passes its own id namespace (`<8 hex>-<4 hex>`) so parallel spec files never share
  * rows. Seeded rows are removed in `close()`.
@@ -55,6 +55,8 @@ export interface ManagerDenyApp {
   /** Every HTTP route the booted app serves (real controller metadata). */
   routes: RouteInfo[]
   call(who: Session, method: HttpMethod, url: string, body?: unknown): Promise<HttpResult>
+  /** A provider of the booted app (e.g. to spy on what a route hands a service). */
+  get<T>(type: abstract new (...args: never[]) => T): T
   close(): Promise<void>
 }
 
@@ -125,6 +127,7 @@ export async function bootManagerDenyApp(ns: string): Promise<ManagerDenyApp> {
       }
       return { status: res.statusCode, body: parsed }
     },
+    get: (type) => app.get(type, { strict: false }),
     async close() {
       await app.close()
       await cleanupSessions(pool, [manager.id, admin.id], templateId)

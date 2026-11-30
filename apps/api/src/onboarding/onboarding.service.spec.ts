@@ -296,8 +296,14 @@ describe('OnboardingService.getStatus', () => {
     expect(result.latestTosVersion?.id).toBe(newTos.id)
   })
 
-  it('all 6 non-ADMIN roles get their own role template', async () => {
-    const roles: Array<Exclude<SessionUser['role'], 'ADMIN'>> = ['HR', 'SENIOR', 'JUNIOR', 'DROP']
+  it('every non-ADMIN role, MANAGER included, gets its own role template', async () => {
+    const roles: Array<Exclude<SessionUser['role'], 'ADMIN'>> = [
+      'HR',
+      'SENIOR',
+      'JUNIOR',
+      'DROP',
+      'MANAGER',
+    ]
     for (const role of roles) {
       const tmpl = makeTemplate(role)
       const mockDb = makeDb()

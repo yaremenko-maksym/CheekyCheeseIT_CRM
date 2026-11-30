@@ -1,7 +1,9 @@
 import { HttpException } from '@nestjs/common'
 import { describe, expect, it, vi } from 'vitest'
+import type { SQL } from 'drizzle-orm'
+import { PgDialect } from 'drizzle-orm/pg-core'
 import type { SessionUser } from '@crm/shared'
-import type { EmployeeContract } from '../database/schema'
+import { contractTemplates, type EmployeeContract } from '../database/schema'
 import { EmployeeContractsService } from './employee-contracts.service'
 import { makeNotificationsStub } from '../notifications/__test-helpers__/notifications-stub'
 
@@ -33,7 +35,25 @@ const makeContract = (overrides: Partial<EmployeeContract> = {}): EmployeeContra
 // ─── Mocks ────────────────────────────────────────────────────────────────────
 
 function makeDb(overrides: Record<string, unknown> = {}) {
+  const query = {
+    users: { findFirst: vi.fn() },
+    employeeContracts: { findFirst: vi.fn() },
+    // LOW-1: template lookup for custom-values cross-validation
+    contractTemplates: { findFirst: vi.fn() },
+    // mark-ready renders the snapshot `sign` would write (company requisites appended)
+    companyAccount: { findFirst: vi.fn() },
+  }
+  // mark-ready re-reads its row `FOR UPDATE` inside the transaction; by default the locked
+  // row is the pre-read one, a test overrides `lockedLimit` to make them differ.
+  const lockedLimit = vi.fn(async () => [await query.employeeContracts.findFirst()])
+  const lockFor = vi.fn(() => ({ limit: lockedLimit }))
+  const lockWhere = vi.fn((_cond: SQL) => ({ for: lockFor }))
   const dbMethods = {
+    // `select()` (no fields) = the locked contract read; `select({...})` = the label lookup,
+    // served by the outer `db.select` mock so `mockTemplateCustomVariables` covers both.
+    select: vi.fn((fields?: unknown) =>
+      fields === undefined ? { from: () => ({ where: lockWhere }) } : outer.db.select(fields),
+    ),
     update: vi.fn().mockReturnValue({
       set: vi.fn().mockReturnValue({
         where: vi.fn().mockReturnValue({
@@ -46,14 +66,12 @@ function makeDb(overrides: Record<string, unknown> = {}) {
     }),
   }
 
-  return {
+  const outer = {
+    lockFor,
+    lockWhere,
+    lockedLimit,
     db: {
-      query: {
-        users: { findFirst: vi.fn() },
-        employeeContracts: { findFirst: vi.fn() },
-        // LOW-1: template lookup for custom-values cross-validation
-        contractTemplates: { findFirst: vi.fn() },
-      },
+      query,
       insert: vi.fn().mockReturnValue({
         values: vi.fn().mockReturnValue({
           returning: vi.fn().mockResolvedValue([makeContract()]),
@@ -74,6 +92,7 @@ function makeDb(overrides: Record<string, unknown> = {}) {
       ...overrides,
     },
   }
+  return outer
 }
 
 function makeTemplates(template: unknown = null) {
@@ -94,6 +113,29 @@ function makeService(
     makeNotificationsStub(),
   )
   return { service, db, templates }
+}
+
+/** The signer row mark-ready renders with (fake data). */
+const markReadyUser = {
+  id: 'user-uuid',
+  role: 'MANAGER',
+  displayName: 'Test Manager',
+  legalFullName: 'Тест Менеджер',
+  email: 'manager@example.test',
+}
+
+/** The template `customVariables` mark-ready reads labels from. */
+function mockTemplateCustomVariables(
+  db: ReturnType<typeof makeDb>,
+  customVariables: { key: string; label?: string; defaultValue?: string }[] | null,
+) {
+  db.db.select.mockReturnValue({
+    from: vi.fn().mockReturnValue({
+      where: vi.fn().mockReturnValue({
+        limit: vi.fn().mockResolvedValue(customVariables === null ? [] : [{ customVariables }]),
+      }),
+    }),
+  })
 }
 
 // ─── Tests ────────────────────────────────────────────────────────────────────
@@ -222,6 +264,7 @@ describe('EmployeeContractsService', () => {
 
       const { service, db } = makeService()
       db.db.query.employeeContracts.findFirst.mockResolvedValue(contract)
+      db.db.query.users.findFirst.mockResolvedValue(markReadyUser)
       db.db.update.mockReturnValue({
         set: vi.fn().mockReturnValue({
           where: vi.fn().mockReturnValue({
@@ -232,6 +275,23 @@ describe('EmployeeContractsService', () => {
 
       const result = await service.markReady('user-uuid', mockViewer)
       expect(result.status).toBe('READY_TO_SIGN')
+      // The snapshot is rendered for THIS signer: the user lookup filters by the contract's user id.
+      const { where } = db.db.query.users.findFirst.mock.calls[0]![0] as {
+        where: (tbl: { id: string }, ops: { eq: (a: unknown, b: unknown) => unknown }) => unknown
+      }
+      expect(where({ id: 'users.id' }, { eq: (a, b) => [a, b] })).toEqual(['users.id', 'user-uuid'])
+    })
+
+    it('throws 404 USER_NOT_FOUND before any write when the signer row is gone', async () => {
+      const { service, db } = makeService()
+      db.db.query.employeeContracts.findFirst.mockResolvedValue(makeContract())
+      db.db.query.users.findFirst.mockResolvedValue(undefined)
+
+      const err = await service.markReady('user-uuid', mockViewer).catch((e) => e)
+
+      expect((err as HttpException).getStatus()).toBe(404)
+      expect((err as HttpException).getResponse()).toMatchObject({ code: 'USER_NOT_FOUND' })
+      expect(db.db.transaction).not.toHaveBeenCalled()
     })
 
     it('throws 409 when already READY_TO_SIGN', async () => {
@@ -253,6 +313,282 @@ describe('EmployeeContractsService', () => {
         response: expect.objectContaining({ code: 'CONTRACT_NOT_DRAFT', statusCode: 409 }),
       })
     })
+
+    // CR-M-1 / SO2-M-1 / QA-HIGH-1: a contract never reaches READY_TO_SIGN while its snapshot
+    // would hold an unfilled custom variable, a leftover `{{key}}` or a `[ВПИШИ` stub.
+    it('refuses 400 CONTRACT_UNFILLED_PLACEHOLDER naming, by label, the stub / blank / unsaved fields', async () => {
+      const contract = makeContract({
+        bodyMarkdown:
+          'Share {{managerSharePercent}} %, ref {{privacyNoticeRef}}, mail {{companyEmail}}, ' +
+          'law {{governingLaw}}, note {{note}}, raw {{undeclaredKey}}, name {{employeeName}}.',
+        customValues: {
+          managerSharePercent: '[ВПИШИ: число]',
+          privacyNoticeRef: '[ВПИШИ: посилання]',
+          companyEmail: 'ops@example.test',
+          note: '  ',
+          // governingLaw / undeclaredKey: never saved — the toolbar path (QA-HIGH-1)
+        },
+      })
+      const { service, db } = makeService()
+      db.db.query.employeeContracts.findFirst.mockResolvedValue(contract)
+      db.db.query.users.findFirst.mockResolvedValue(markReadyUser)
+      mockTemplateCustomVariables(db, [
+        { key: 'managerSharePercent', label: 'Частка менеджера, %' },
+        { key: 'privacyNoticeRef', label: 'Посилання (п. 9.8)' },
+        { key: 'companyEmail', label: 'Email' },
+        { key: 'governingLaw', label: 'Право' },
+        { key: 'note', label: '   ' },
+        // A stored definition without a label (legacy JSON) falls back to its key.
+        { key: 'undeclaredKey' },
+      ])
+
+      const err = await service.markReady('user-uuid', mockViewer).catch((e) => e)
+
+      expect(err).toBeInstanceOf(HttpException)
+      expect((err as HttpException).getStatus()).toBe(400)
+      // Sorted by key; a blank label or an undeclared key falls back to the key; never a value.
+      expect((err as HttpException).getResponse()).toMatchObject({
+        code: 'CONTRACT_UNFILLED_PLACEHOLDER',
+        // CR-L-1: labels hold `,` / `;`, so each is quoted; 5 fit, none left over.
+        params: {
+          fields: '«Право», «Частка менеджера, %», «note», «Посилання (п. 9.8)», «undeclaredKey»',
+          more: 0,
+          unsaved: 'no',
+        },
+      })
+      expect(db.db.select).toHaveBeenCalledWith({
+        customVariables: contractTemplates.customVariables,
+      })
+      expect(db.db.update).not.toHaveBeenCalled()
+    })
+
+    it('names the fields by key when the source template row is gone', async () => {
+      const contract = makeContract({
+        bodyMarkdown: 'Ref {{privacyNoticeRef}}, law {{governingLaw}}.',
+        customValues: {},
+      })
+      const { service, db } = makeService()
+      db.db.query.employeeContracts.findFirst.mockResolvedValue(contract)
+      db.db.query.users.findFirst.mockResolvedValue(markReadyUser)
+      mockTemplateCustomVariables(db, null)
+
+      const err = await service.markReady('user-uuid', mockViewer).catch((e) => e)
+
+      expect((err as HttpException).getStatus()).toBe(400)
+      expect((err as HttpException).getResponse()).toMatchObject({
+        code: 'CONTRACT_UNFILLED_PLACEHOLDER',
+        // QA-LOW-1: nothing saved at all — the fix is "save the fill form first".
+        params: { fields: '«governingLaw», «privacyNoticeRef»', more: 0, unsaved: 'yes' },
+      })
+    })
+
+    it('lists 5 labels and counts the rest when more fields are unfilled', async () => {
+      const keys = ['a1', 'a2', 'a3', 'a4', 'a5', 'a6', 'a7']
+      const contract = makeContract({
+        bodyMarkdown: keys.map((k) => `{{${k}}}`).join(' '),
+        customValues: { a1: '' },
+      })
+      const { service, db } = makeService()
+      db.db.query.employeeContracts.findFirst.mockResolvedValue(contract)
+      db.db.query.users.findFirst.mockResolvedValue(markReadyUser)
+      mockTemplateCustomVariables(db, [])
+
+      const err = await service.markReady('user-uuid', mockViewer).catch((e) => e)
+
+      expect((err as HttpException).getResponse()).toMatchObject({
+        code: 'CONTRACT_UNFILLED_PLACEHOLDER',
+        params: { fields: '«a1», «a2», «a3», «a4», «a5»', more: 2, unsaved: 'no' },
+      })
+    })
+
+    it('says "save the form first" when a refused field shows a default in the form', async () => {
+      const contract = makeContract({
+        bodyMarkdown: 'Days {{noticeDays}}, ref {{ref}}.',
+        customValues: { ref: 'R-1' },
+      })
+      const { service, db } = makeService()
+      db.db.query.employeeContracts.findFirst.mockResolvedValue(contract)
+      db.db.query.users.findFirst.mockResolvedValue(markReadyUser)
+      mockTemplateCustomVariables(db, [{ key: 'noticeDays', label: 'Days', defaultValue: '30' }])
+
+      const err = await service.markReady('user-uuid', mockViewer).catch((e) => e)
+
+      expect((err as HttpException).getResponse()).toMatchObject({
+        params: { fields: '«Days»', more: 0, unsaved: 'yes' },
+      })
+    })
+
+    it('a stub default is not a usable default: saving the form would not help', async () => {
+      const contract = makeContract({
+        bodyMarkdown: 'Days {{noticeDays}}, ref {{ref}}.',
+        customValues: { ref: 'R-1' },
+      })
+      const { service, db } = makeService()
+      db.db.query.employeeContracts.findFirst.mockResolvedValue(contract)
+      db.db.query.users.findFirst.mockResolvedValue(markReadyUser)
+      mockTemplateCustomVariables(db, [
+        { key: 'noticeDays', label: 'Days', defaultValue: '[ВПИШИ: дні]' },
+      ])
+
+      const err = await service.markReady('user-uuid', mockViewer).catch((e) => e)
+
+      expect((err as HttpException).getResponse()).toMatchObject({
+        params: { fields: '«Days»', more: 0, unsaved: 'no' },
+      })
+    })
+
+    it('one refused field with a usable default is enough to say "save the form first"', async () => {
+      const contract = makeContract({
+        bodyMarkdown: 'Days {{noticeDays}}, ref {{ref}}.',
+        customValues: { other: 'x' },
+      })
+      const { service, db } = makeService()
+      db.db.query.employeeContracts.findFirst.mockResolvedValue(contract)
+      db.db.query.users.findFirst.mockResolvedValue(markReadyUser)
+      mockTemplateCustomVariables(db, [
+        { key: 'noticeDays', label: 'Days', defaultValue: '30' },
+        { key: 'ref', label: 'Ref', defaultValue: '[ВПИШИ: ref]' },
+      ])
+
+      const err = await service.markReady('user-uuid', mockViewer).catch((e) => e)
+
+      expect((err as HttpException).getResponse()).toMatchObject({
+        params: { fields: '«Days», «Ref»', more: 0, unsaved: 'yes' },
+      })
+    })
+
+    it('SO4-L-1: a field saved blank is not "unsaved", even with a default in the form', async () => {
+      const contract = makeContract({
+        bodyMarkdown: 'Days {{noticeDays}}.',
+        customValues: { noticeDays: '' },
+      })
+      const { service, db } = makeService()
+      db.db.query.employeeContracts.findFirst.mockResolvedValue(contract)
+      db.db.query.users.findFirst.mockResolvedValue(markReadyUser)
+      mockTemplateCustomVariables(db, [{ key: 'noticeDays', label: 'Days', defaultValue: '30' }])
+
+      const err = await service.markReady('user-uuid', mockViewer).catch((e) => e)
+
+      expect((err as HttpException).getResponse()).toMatchObject({
+        params: { fields: '«Days»', more: 0, unsaved: 'no' },
+      })
+    })
+
+    // Security r3 LOW: the check reads the row locked `FOR UPDATE` in the transition's
+    // transaction, not the unlocked pre-read.
+    it('checks the locked row: a value cleared after the pre-read is refused, nothing written', async () => {
+      const { service, db } = makeService()
+      db.db.query.employeeContracts.findFirst.mockResolvedValue(
+        makeContract({ bodyMarkdown: 'Ref {{ref}}.', customValues: { ref: 'R-1' } }),
+      )
+      db.lockedLimit.mockResolvedValue([
+        makeContract({ bodyMarkdown: 'Ref {{ref}}.', customValues: { ref: ' ' } }),
+      ])
+      db.db.query.users.findFirst.mockResolvedValue(markReadyUser)
+      mockTemplateCustomVariables(db, [{ key: 'ref', label: 'Ref' }])
+
+      const err = await service.markReady('user-uuid', mockViewer).catch((e) => e)
+
+      expect((err as HttpException).getResponse()).toMatchObject({
+        code: 'CONTRACT_UNFILLED_PLACEHOLDER',
+        params: { fields: '«Ref»' },
+      })
+      expect(db.lockFor).toHaveBeenCalledWith('update')
+      expect(db.lockedLimit).toHaveBeenCalledWith(1)
+      // the lock re-checks DRAFT: a row another request already moved is not re-locked
+      const lockedOn = new PgDialect().sqlToQuery(db.lockWhere.mock.calls[0]![0])
+      expect(lockedOn.params).toEqual(['contract-uuid', 'DRAFT'])
+      expect(db.db.update).not.toHaveBeenCalled()
+    })
+
+    it('409 CONTRACT_NOT_DRAFT when the row left DRAFT before the lock, nothing written', async () => {
+      const { service, db } = makeService()
+      db.db.query.employeeContracts.findFirst.mockResolvedValue(makeContract())
+      db.lockedLimit.mockResolvedValue([])
+      db.db.query.users.findFirst.mockResolvedValue(markReadyUser)
+
+      const err = await service.markReady('user-uuid', mockViewer).catch((e) => e)
+
+      expect((err as HttpException).getStatus()).toBe(409)
+      expect((err as HttpException).getResponse()).toMatchObject({ code: 'CONTRACT_NOT_DRAFT' })
+      expect(db.db.update).not.toHaveBeenCalled()
+    })
+
+    it('refuses 400 CONTRACT_BODY_UNFILLED_PLACEHOLDER when the stub is in the body text', async () => {
+      const contract = makeContract({ bodyMarkdown: 'Notice [ВПИШИ: link].' })
+      const { service, db } = makeService()
+      db.db.query.employeeContracts.findFirst.mockResolvedValue(contract)
+      db.db.query.users.findFirst.mockResolvedValue(markReadyUser)
+
+      const err = await service.markReady('user-uuid', mockViewer).catch((e) => e)
+
+      expect(err).toBeInstanceOf(HttpException)
+      expect((err as HttpException).getStatus()).toBe(400)
+      expect((err as HttpException).getResponse()).toMatchObject({
+        code: 'CONTRACT_BODY_UNFILLED_PLACEHOLDER',
+        params: { source: 'body' },
+      })
+      expect(db.db.update).not.toHaveBeenCalled()
+    })
+
+    // SO2-L / CR-L-2: a stub that only `sign` used to see (company requisites, a profile
+    // field) is refused at mark-ready, before the contract reaches the signer.
+    it('refuses 400 CONTRACT_BODY_UNFILLED_PLACEHOLDER for a stub in the company requisites', async () => {
+      const contract = makeContract({ bodyMarkdown: 'Body.' })
+      const { service, db } = makeService()
+      db.db.query.employeeContracts.findFirst.mockResolvedValue(contract)
+      db.db.query.users.findFirst.mockResolvedValue(markReadyUser)
+      db.db.query.companyAccount.findFirst.mockResolvedValue({
+        requisitesMarkdown: 'IBAN [ВПИШИ: IBAN]',
+      })
+
+      const err = await service.markReady('user-uuid', mockViewer).catch((e) => e)
+
+      expect((err as HttpException).getResponse()).toMatchObject({
+        code: 'CONTRACT_BODY_UNFILLED_PLACEHOLDER',
+        params: { source: 'requisites' },
+      })
+      expect(db.db.update).not.toHaveBeenCalled()
+    })
+
+    it('refuses 400 CONTRACT_BODY_UNFILLED_PLACEHOLDER for a stub in a profile field', async () => {
+      const contract = makeContract({ bodyMarkdown: 'Address {{registrationAddress}}.' })
+      const { service, db } = makeService()
+      db.db.query.employeeContracts.findFirst.mockResolvedValue(contract)
+      db.db.query.users.findFirst.mockResolvedValue({
+        ...markReadyUser,
+        registrationAddress: '[ВПИШИ: адреса]',
+      })
+
+      const err = await service.markReady('user-uuid', mockViewer).catch((e) => e)
+
+      expect((err as HttpException).getResponse()).toMatchObject({
+        code: 'CONTRACT_BODY_UNFILLED_PLACEHOLDER',
+        params: { source: 'profile' },
+      })
+      expect(db.db.update).not.toHaveBeenCalled()
+    })
+
+    it('marks ready once every stub is filled', async () => {
+      const contract = makeContract({
+        bodyMarkdown: 'Share {{managerSharePercent}} %.',
+        customValues: { managerSharePercent: '40' },
+      })
+      const { service, db } = makeService()
+      db.db.query.employeeContracts.findFirst.mockResolvedValue(contract)
+      db.db.query.users.findFirst.mockResolvedValue(markReadyUser)
+      db.db.query.companyAccount.findFirst.mockResolvedValue({ requisitesMarkdown: 'IBAN UA00' })
+      db.db.update.mockReturnValue({
+        set: vi.fn().mockReturnValue({
+          where: vi.fn().mockReturnValue({
+            returning: vi.fn().mockResolvedValue([makeContract({ status: 'READY_TO_SIGN' })]),
+          }),
+        }),
+      })
+
+      const result = await service.markReady('user-uuid', mockViewer)
+      expect(result.status).toBe('READY_TO_SIGN')
+    })
   })
 
   describe('revert', () => {
@@ -270,7 +606,7 @@ describe('EmployeeContractsService', () => {
         }),
       })
 
-      const result = await service.revert('user-uuid', mockViewer)
+      const result = await service.revert('user-uuid', 'READY_TO_SIGN', mockViewer)
       expect(result.status).toBe('DRAFT')
       // No ToS deletion for READY_TO_SIGN
       expect(db.db.delete).not.toHaveBeenCalled()
@@ -292,7 +628,7 @@ describe('EmployeeContractsService', () => {
       })
       db.db.delete.mockReturnValue({ where: deleteWhere })
 
-      const result = await service.revert('user-uuid', mockViewer)
+      const result = await service.revert('user-uuid', 'SIGNED', mockViewer)
 
       expect(result.status).toBe('DRAFT')
       expect(db.db.delete).toHaveBeenCalled()
@@ -322,7 +658,7 @@ describe('EmployeeContractsService', () => {
       const { service, db } = makeService({ transaction: txFn })
       db.db.query.employeeContracts.findFirst.mockResolvedValue(contract)
 
-      const result = await service.revert('user-uuid', mockViewer)
+      const result = await service.revert('user-uuid', 'SIGNED', mockViewer)
       expect(result.status).toBe('DRAFT')
       // Both writes must go through the transaction
       expect(txFn).toHaveBeenCalledOnce()
@@ -353,7 +689,41 @@ describe('EmployeeContractsService', () => {
       const { service, db } = makeService({ transaction: txFn })
       db.db.query.employeeContracts.findFirst.mockResolvedValue(contract)
 
-      await expect(service.revert('user-uuid', mockViewer)).rejects.toThrow('DB constraint failure')
+      await expect(service.revert('user-uuid', 'SIGNED', mockViewer)).rejects.toThrow(
+        'DB constraint failure',
+      )
+    })
+
+    it('refuses with 409 CONTRACT_STATUS_CHANGED when the shown status differs (QA-M-1: READY shown, SIGNED now)', async () => {
+      const contract = makeContract({ status: 'SIGNED', signedContractId: 'sc-uuid' })
+      const { service, db } = makeService()
+      db.db.query.employeeContracts.findFirst.mockResolvedValue(contract)
+
+      const err = await service.revert('user-uuid', 'READY_TO_SIGN', mockViewer).catch((e) => e)
+
+      expect((err as HttpException).getStatus()).toBe(409)
+      expect((err as HttpException).getResponse()).toMatchObject({
+        code: 'CONTRACT_STATUS_CHANGED',
+      })
+      // Nothing written: no UPDATE, no ToS delete — the signature survives.
+      expect(db.db.update).not.toHaveBeenCalled()
+      expect(db.db.delete).not.toHaveBeenCalled()
+    })
+
+    it('refuses with 409 when SIGNED is expected but the contract is READY_TO_SIGN', async () => {
+      const { service, db } = makeService()
+      db.db.query.employeeContracts.findFirst.mockResolvedValue(
+        makeContract({ status: 'READY_TO_SIGN' }),
+      )
+
+      const err = await service.revert('user-uuid', 'SIGNED', mockViewer).catch((e) => e)
+
+      expect((err as HttpException).getStatus()).toBe(409)
+      expect((err as HttpException).getResponse()).toMatchObject({
+        code: 'CONTRACT_STATUS_CHANGED',
+      })
+      expect(db.db.update).not.toHaveBeenCalled()
+      expect(db.db.delete).not.toHaveBeenCalled()
     })
 
     it('throws 409 when already DRAFT', async () => {
@@ -361,7 +731,7 @@ describe('EmployeeContractsService', () => {
       const { service, db } = makeService()
       db.db.query.employeeContracts.findFirst.mockResolvedValue(contract)
 
-      await expect(service.revert('user-uuid', mockViewer)).rejects.toMatchObject({
+      await expect(service.revert('user-uuid', 'READY_TO_SIGN', mockViewer)).rejects.toMatchObject({
         response: {
           code: 'CONTRACT_ALREADY_STATUS_CANNOT_REVERT',
           statusCode: 409,
@@ -374,7 +744,7 @@ describe('EmployeeContractsService', () => {
       const { service, db } = makeService()
       db.db.query.employeeContracts.findFirst.mockResolvedValue(null) // CANCELLED → no active contract
 
-      await expect(service.revert('user-uuid', mockViewer)).rejects.toMatchObject({
+      await expect(service.revert('user-uuid', 'READY_TO_SIGN', mockViewer)).rejects.toMatchObject({
         response: expect.objectContaining({ code: 'EMPLOYEE_CONTRACT_NOT_FOUND', statusCode: 404 }),
       })
     })
@@ -1079,6 +1449,92 @@ describe('EmployeeContractsService', () => {
       const result = await service.getContractVariables('user-uuid')
       const v = result.variables.find((x) => x.key === 'employeeName')
       expect(v?.label).toBe('ПІБ співробітника для контракту (юридичне ім’я)')
+    })
+  })
+
+  // SO4-M-1 / CR4-M-1 / SR-M-1 / SR-L-1: every writer re-checks the status it decided on in its
+  // own UPDATE; a row that moved after the unlocked read updates zero rows and gets an API error.
+  describe('status predicate on the write (round 4)', () => {
+    function mockUpdateReturning(db: ReturnType<typeof makeDb>, rows: EmployeeContract[]) {
+      const where = vi.fn((_cond: SQL) => ({ returning: vi.fn().mockResolvedValue(rows) }))
+      db.db.update.mockReturnValue({ set: vi.fn().mockReturnValue({ where }) })
+      return where
+    }
+    const paramsOf = (where: ReturnType<typeof mockUpdateReturning>) =>
+      new PgDialect().sqlToQuery(where.mock.calls[0]![0]).params
+
+    it('updateBody: writes only a DRAFT row; zero rows → 409 CONTRACT_NOT_EDITABLE', async () => {
+      const { service, db } = makeService()
+      db.db.query.employeeContracts.findFirst.mockResolvedValue(makeContract())
+      const where = mockUpdateReturning(db, [])
+
+      const err = await service.updateBody('user-uuid', '# New', mockViewer).catch((e) => e)
+
+      expect((err as HttpException).getStatus()).toBe(409)
+      expect((err as HttpException).getResponse()).toMatchObject({ code: 'CONTRACT_NOT_EDITABLE' })
+      expect(paramsOf(where)).toEqual(['contract-uuid', 'DRAFT'])
+    })
+
+    it('updateCustomValues: writes only a DRAFT row; zero rows → 409 CONTRACT_NOT_EDITABLE', async () => {
+      const { service, db } = makeService()
+      db.db.query.employeeContracts.findFirst.mockResolvedValue(makeContract())
+      db.db.query.contractTemplates.findFirst.mockResolvedValue({
+        id: 'template-uuid',
+        customVariables: [{ key: 'ref', label: 'Ref' }],
+      })
+      const where = mockUpdateReturning(db, [])
+
+      const err = await service
+        .updateCustomValues('user-uuid', { ref: 'R-1' }, mockViewer)
+        .catch((e) => e)
+
+      expect((err as HttpException).getStatus()).toBe(409)
+      expect((err as HttpException).getResponse()).toMatchObject({ code: 'CONTRACT_NOT_EDITABLE' })
+      expect(paramsOf(where)).toEqual(['contract-uuid', 'DRAFT'])
+    })
+
+    it('resetToTemplate: writes only a DRAFT row; zero rows → 409 CONTRACT_NOT_DRAFT', async () => {
+      const { service, db } = makeService()
+      db.db.query.employeeContracts.findFirst.mockResolvedValue(makeContract())
+      db.db.query.users.findFirst.mockResolvedValue(markReadyUser)
+      const where = mockUpdateReturning(db, [])
+
+      const err = await service.resetToTemplate('user-uuid', mockViewer).catch((e) => e)
+
+      expect((err as HttpException).getStatus()).toBe(409)
+      expect((err as HttpException).getResponse()).toMatchObject({ code: 'CONTRACT_NOT_DRAFT' })
+      expect(paramsOf(where)).toEqual(['contract-uuid', 'DRAFT'])
+    })
+
+    it('revert: writes only the status it read; zero rows → 409, ToS untouched', async () => {
+      const { service, db } = makeService()
+      db.db.query.employeeContracts.findFirst.mockResolvedValue(
+        makeContract({ status: 'SIGNED', signedContractId: 'sc-uuid' }),
+      )
+      const where = mockUpdateReturning(db, [])
+
+      const err = await service.revert('user-uuid', 'SIGNED', mockViewer).catch((e) => e)
+
+      expect((err as HttpException).getStatus()).toBe(409)
+      expect((err as HttpException).getResponse()).toMatchObject({
+        code: 'CONTRACT_STATUS_CHANGED',
+      })
+      expect(paramsOf(where)).toEqual(['contract-uuid', 'SIGNED'])
+      expect(db.db.delete).not.toHaveBeenCalled()
+    })
+
+    it('cancel: writes only a non-CANCELLED row; zero rows → 404 EMPLOYEE_CONTRACT_NOT_FOUND', async () => {
+      const { service, db } = makeService()
+      db.db.query.employeeContracts.findFirst.mockResolvedValue(makeContract({ status: 'SIGNED' }))
+      const where = mockUpdateReturning(db, [])
+
+      const err = await service.cancel('user-uuid', mockViewer).catch((e) => e)
+
+      expect((err as HttpException).getStatus()).toBe(404)
+      expect((err as HttpException).getResponse()).toMatchObject({
+        code: 'EMPLOYEE_CONTRACT_NOT_FOUND',
+      })
+      expect(paramsOf(where)).toEqual(['contract-uuid', 'CANCELLED'])
     })
   })
 })

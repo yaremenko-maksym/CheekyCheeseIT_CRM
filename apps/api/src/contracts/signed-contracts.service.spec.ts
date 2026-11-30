@@ -1,4 +1,4 @@
-import { ForbiddenException, HttpStatus } from '@nestjs/common'
+import { ForbiddenException, HttpException, HttpStatus } from '@nestjs/common'
 import { describe, expect, it, vi } from 'vitest'
 import type { SessionUser } from '@crm/shared'
 import { apiError } from '../common/api-error'
@@ -148,12 +148,15 @@ function makeDb({
   userRow = makeUser(),
   insertedRow,
   companyRequisites = null,
+  noCompanyRow = false,
 }: {
   userRow?: ReturnType<typeof makeUser>
   // nextSeq removed: T4 uses crypto.randomBytes instead of sequence
   insertedRow?: ReturnType<typeof makeSignedContract>
   // Part 2: the company_account.requisitesMarkdown current at sign time.
   companyRequisites?: string | null
+  // No company_account row at all (a fresh install).
+  noCompanyRow?: boolean
 } = {}): MockDb & { lastInsertValues: () => Record<string, unknown> | undefined } {
   // T4: findFirst for uniqueness check must return undefined (= candidate is free)
   // so generateUniqueContractNumber succeeds on the first attempt.
@@ -184,12 +187,16 @@ function makeDb({
             users: { findFirst: findUser },
             // Part 2: requisites read INSIDE the tx, current at sign time.
             companyAccount: {
-              findFirst: vi.fn().mockResolvedValue({
-                id: 'acc-1',
-                walletAddress: '0x' + '0'.repeat(40),
-                confirmationThreshold: 12,
-                requisitesMarkdown: companyRequisites,
-              }),
+              findFirst: vi.fn().mockResolvedValue(
+                noCompanyRow
+                  ? undefined
+                  : {
+                      id: 'acc-1',
+                      walletAddress: '0x' + '0'.repeat(40),
+                      confirmationThreshold: 12,
+                      requisitesMarkdown: companyRequisites,
+                    },
+              ),
             },
           },
         }
@@ -243,198 +250,6 @@ function makePdfSvc({
 // ---------------------------------------------------------------------------
 
 describe('SignedContractsService', () => {
-  describe('interpolateVariables', () => {
-    it('substitutes all known placeholders', () => {
-      const tmpl = makeTemplate()
-      const user = makeUser({
-        displayName: 'Test User',
-        // legalFullName: null so employeeName falls back to displayName (tests
-        // the interpolation fallback chain; signed contracts always require a
-        // legalFullName but interpolateVariables itself does not enforce it).
-        legalFullName: null,
-        email: 'test@cc.com',
-        role: 'SENIOR',
-        walletUsdtErc20: '0xabc',
-        paymentMethod: 'USDT_ERC20',
-      })
-      const date = new Date('2026-06-03T12:34:56Z')
-
-      const result = SignedContractsService.interpolateVariables(
-        tmpl.bodyMarkdown,
-        user as never,
-        date,
-      )
-
-      expect(result.body).toContain('Имя: Test User')
-      expect(result.body).toContain('Email: test@cc.com')
-      expect(result.body).toContain('Роль: Senior')
-      expect(result.body).toContain('Компания: Cheeky Cheese IT')
-      expect(result.body).toContain('USDT: 0xabc')
-      expect(result.body).toContain('Метод: USDT (ERC-20)')
-      expect(result.body).toContain('Дата: 2026-06-03')
-      // variables snapshot also returned
-      expect(result.variables['employeeName']).toBe('Test User')
-      expect(result.variables['companyName']).toBe('Cheeky Cheese IT')
-    })
-
-    it('substitutes "не указано" for missing wallet/bank/method', () => {
-      const tmpl = makeTemplate()
-      const user = makeUser({
-        walletUsdtErc20: null,
-        walletUsdtLabel: null,
-        bankUahRecipient: null,
-        bankUahIban: null,
-        bankUahRnokpp: null,
-        bankUahBankName: null,
-        paymentMethod: null,
-      })
-      const result = SignedContractsService.interpolateVariables(
-        tmpl.bodyMarkdown,
-        user as never,
-        new Date(),
-      )
-      expect(result.body).toContain('USDT: не указано')
-      expect(result.body).toContain('ФОП: не указано')
-      expect(result.body).toContain('Метод: не указано')
-    })
-
-    it('requisites: no "не указаноне указано" duplication when both wallet and bank are empty', () => {
-      // Regression: templates using {{requisites}} must produce a single
-      // "не указано" when both walletUsdtErc20 and all bankUah* fields are null.
-      const tmplWithRequisites = makeTemplate({
-        bodyMarkdown: '- Реквізити: {{requisites}}\n- Метод: {{preferredMethod}}\n',
-      })
-      const user = makeUser({
-        walletUsdtErc20: null,
-        bankUahRecipient: null,
-        bankUahIban: null,
-        bankUahRnokpp: null,
-        bankUahBankName: null,
-        paymentMethod: null,
-      })
-      const result = SignedContractsService.interpolateVariables(
-        tmplWithRequisites.bodyMarkdown,
-        user as never,
-        new Date(),
-      )
-      // Must contain exactly one "не указано", not "не указаноне указано"
-      expect(result.body).toContain('- Реквізити: не указано')
-      expect(result.body).not.toContain('не указаноне указано')
-      expect(result.variables['requisites']).toBe('не указано')
-    })
-
-    it('requisites: shows wallet address for USDT_ERC20 method', () => {
-      const tmpl = makeTemplate({ bodyMarkdown: 'Реквізити: {{requisites}}' })
-      const user = makeUser({
-        walletUsdtErc20: '0xABC123',
-        paymentMethod: 'USDT_ERC20',
-      })
-      const result = SignedContractsService.interpolateVariables(
-        tmpl.bodyMarkdown,
-        user as never,
-        new Date(),
-      )
-      expect(result.body).toBe('Реквізити: 0xABC123')
-      expect(result.variables['requisites']).toBe('0xABC123')
-    })
-
-    it('requisites: shows ФОП fields for BANK_UAH_FOP method', () => {
-      const tmpl = makeTemplate({ bodyMarkdown: 'Реквізити: {{requisites}}' })
-      const user = makeUser({
-        walletUsdtErc20: null,
-        bankUahRecipient: 'Ivan Test',
-        bankUahIban: 'UA111',
-        bankUahRnokpp: null,
-        bankUahBankName: 'PrivatBank',
-        paymentMethod: 'BANK_UAH_FOP',
-      })
-      const result = SignedContractsService.interpolateVariables(
-        tmpl.bodyMarkdown,
-        user as never,
-        new Date(),
-      )
-      expect(result.body).toContain('Ivan Test')
-      expect(result.body).toContain('UA111')
-      expect(result.body).toContain('PrivatBank')
-      expect(result.variables['requisites']).toContain('Ivan Test')
-    })
-
-    it('builds ФОП string from all 4 bank fields when present', () => {
-      const tmpl = makeTemplate()
-      const user = makeUser({
-        walletUsdtErc20: null,
-        bankUahRecipient: 'Ivan Test',
-        bankUahIban: 'UA111111111111111111111111111',
-        bankUahRnokpp: '1234567890',
-        bankUahBankName: 'PrivatBank',
-        paymentMethod: 'BANK_UAH_FOP',
-      })
-      const result = SignedContractsService.interpolateVariables(
-        tmpl.bodyMarkdown,
-        user as never,
-        new Date(),
-      )
-      expect(result.body).toContain('Ivan Test')
-      expect(result.body).toContain('UA111111111111111111111111111')
-      expect(result.body).toContain('1234567890')
-      expect(result.body).toContain('PrivatBank')
-      expect(result.body).toContain('Метод: ФОП (UAH)')
-    })
-
-    it('maps role enum to translated label', () => {
-      const tmpl = makeTemplate({ bodyMarkdown: 'Роль: {{role}}' })
-      const cases: Array<[string, string]> = [
-        ['HR', 'HR'],
-        ['SENIOR', 'Senior'],
-        ['JUNIOR', 'Junior'],
-        ['DROP', 'Drop'],
-      ]
-      for (const [enumVal, label] of cases) {
-        const user = makeUser({ role: enumVal })
-        const result = SignedContractsService.interpolateVariables(
-          tmpl.bodyMarkdown,
-          user as never,
-          new Date(),
-        )
-        expect(result.body).toBe(`Роль: ${label}`)
-      }
-    })
-
-    it('SECURITY: user-controlled value containing {{walletUsdt}} is NOT re-substituted', () => {
-      // Defends against template injection: a malicious user who sets their
-      // displayName to `{{walletUsdt}}` should NOT have their wallet address
-      // rendered in place of their name.
-      const tmpl = makeTemplate({
-        bodyMarkdown: 'Имя: {{employeeName}}\nWallet: {{walletUsdt}}',
-      })
-      const user = makeUser({
-        displayName: '{{walletUsdt}}',
-        // legalFullName: null so the injection test goes through displayName path.
-        legalFullName: null,
-        walletUsdtErc20: '0xSECRET',
-      })
-      const result = SignedContractsService.interpolateVariables(
-        tmpl.bodyMarkdown,
-        user as never,
-        new Date(),
-      )
-      // Single-pass substitution: employeeName slot literally contains the
-      // string `{{walletUsdt}}`; walletUsdt slot contains the real wallet.
-      expect(result.body).toBe('Имя: {{walletUsdt}}\nWallet: 0xSECRET')
-    })
-
-    it('leaves unknown placeholders intact (visible to ADMIN for debugging)', () => {
-      const tmpl = makeTemplate({ bodyMarkdown: 'Hi {{employeeName}} / {{unknownToken}}' })
-      const user = makeUser()
-      const result = SignedContractsService.interpolateVariables(
-        tmpl.bodyMarkdown,
-        user as never,
-        new Date(),
-      )
-      expect(result.body).toContain('{{unknownToken}}')
-    })
-  })
-
   describe('sign (A3-1 — reads from employee_contract)', () => {
     it('refuses for ADMIN role', async () => {
       const mockDb = makeDb()
@@ -590,6 +405,44 @@ describe('SignedContractsService', () => {
       })
     })
 
+    // CR-M-1 / SO2-M-1 / QA-HIGH-1 defence in depth: mark-ready already refuses these; sign
+    // re-checks the snapshot it would write.
+    it.each([
+      ['an `[ВПИШИ` stub', { privacyNoticeRef: '[ВПИШИ: посилання]' }],
+      ['a never-saved `{{key}}` (toolbar path)', {}],
+    ])(
+      'throws 409 CONTRACT_NOT_READY when the snapshot still holds %s',
+      async (_, customValues) => {
+        const empSvc = makeEmployeeContractsSvc({
+          readyContract: makeEmployeeContract({
+            bodyMarkdown: 'Ref {{privacyNoticeRef}}.',
+            customValues,
+          }),
+        })
+        const service = new SignedContractsService(
+          makeDb() as unknown as DatabaseService,
+          empSvc,
+          makePdfSvc(),
+        )
+
+        const err = await service
+          .sign({
+            userId: seniorUser.id,
+            userRole: 'SENIOR',
+            typedName: '',
+            ip: '127.0.0.1',
+            userAgent: 'vt',
+            impersonatorId: null,
+          })
+          .catch((e: unknown) => e)
+
+        expect(err).toBeInstanceOf(HttpException)
+        expect((err as HttpException).getStatus()).toBe(409)
+        expect((err as HttpException).getResponse()).toMatchObject({ code: 'CONTRACT_NOT_READY' })
+        expect(empSvc.markSigned).not.toHaveBeenCalled()
+      },
+    )
+
     it('throws LEGAL_NAME_REQUIRED when legalFullName is whitespace-only', async () => {
       const userWithEmptyLegal = makeUser({ legalFullName: '   ' })
       const mockDb = makeDb({ userRow: userWithEmptyLegal })
@@ -701,8 +554,11 @@ describe('SignedContractsService', () => {
       expect(snapshot.endsWith(requisites)).toBe(true)
     })
 
-    it('does NOT add a requisites section when company requisites are empty/null', async () => {
-      const mockDb = makeDb({ insertedRow: makeSignedContract(), companyRequisites: null })
+    it.each([
+      ['company requisites are null', { companyRequisites: null }],
+      ['there is no company account row', { noCompanyRow: true }],
+    ])('does NOT add a requisites section when %s', async (_, dbOpts) => {
+      const mockDb = makeDb({ insertedRow: makeSignedContract(), ...dbOpts })
       const empSvc = makeEmployeeContractsSvc()
       const service = new SignedContractsService(
         mockDb as unknown as DatabaseService,

@@ -2429,6 +2429,11 @@ msgstr "Повернути в чернетку не можна: контракт
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/documents-contracts-notifications.ts
+msgid "api-error.CONTRACT_BODY_UNFILLED_PLACEHOLDER"
+msgstr "{source, select, requisites {У реквізитах компанії} profile {У профілі співробітника} other {У тексті контракту}} лишилася позначка «[ВПИШИ: …]» або незаповнена змінна — заповніть її, перш ніж позначати контракт готовим до підписання"
+
+#. js-lingui-explicit-id
+#: packages/shared/src/schemas/api-errors/documents-contracts-notifications.ts
 msgid "api-error.CONTRACT_NOT_DRAFT"
 msgstr "Контракт більше не чернетка — оновіть сторінку"
 
@@ -2446,6 +2451,11 @@ msgstr "Контракт не готовий до підпису"
 #: packages/shared/src/schemas/api-errors/base.ts
 msgid "api-error.CONTRACT_SIGN_IMPERSONATION"
 msgstr "Ви увійшли як інший співробітник — підписати його контракт може лише він сам"
+
+#. js-lingui-explicit-id
+#: packages/shared/src/schemas/api-errors/documents-contracts-notifications.ts
+msgid "api-error.CONTRACT_STATUS_CHANGED"
+msgstr "Статус контракту щойно змінився — сторінку вже оновлено"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/documents-contracts-notifications.ts
@@ -2476,6 +2486,11 @@ msgstr "Немає активного шаблону контракту для �
 #: packages/shared/src/schemas/api-errors/documents-contracts-notifications.ts
 msgid "api-error.CONTRACT_TEMPLATE_NOT_FOUND"
 msgstr "Шаблон контракту не знайдено"
+
+#. js-lingui-explicit-id
+#: packages/shared/src/schemas/api-errors/documents-contracts-notifications.ts
+msgid "api-error.CONTRACT_UNFILLED_PLACEHOLDER"
+msgstr "{unsaved, select, yes {Значення за замовчуванням ще не збережено — натисніть «Готовий до підписання» у формі заповнення. } other {}}Заповніть поля, перш ніж позначати контракт готовим до підписання — вони порожні або ще містять позначку «[ВПИШИ: …]»: {fields}{more, plural, =0 {} one { і ще # поле} few { і ще # поля} many { і ще # полів} other { і ще # поля}}"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/documents-contracts-notifications.ts
@@ -5776,6 +5791,10 @@ msgstr "Для підтвердження введіть {confirmInputLabel}:"
 #: apps/web/app/components/job-sourcing/use-source-health-labels.ts
 msgid "Частково"
 msgstr "Частково"
+
+#: apps/web/app/components/user-profile/contract/ContractTab.tsx
+msgid "Статус контракту змінився — ваші незбережені зміни скасовано"
+msgstr "Статус контракту змінився — ваші незбережені зміни скасовано"
 
 #: apps/web/app/components/users/user-dialog/RolesSection.tsx
 msgid "Додати роль"

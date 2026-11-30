@@ -1,6 +1,13 @@
-import type { InterpolatableVariableKey } from '@crm/shared'
+import {
+  type InterpolatableVariableKey,
+  isUnfilledContractValue,
+  UNFILLED_PLACEHOLDER_MARKER,
+} from '@crm/shared'
 import type { User } from '../database/schema'
 import { CONTRACT_COMPANY } from '../common/pdf/pdf.constants'
+
+/** A `{{key}}` token — the one regex the renderer substitutes and the guard scans. */
+const TOKEN_REGEX = /\{\{([a-zA-Z0-9_]+)\}\}/g
 
 /**
  * Onboarding Phase 6A — pure rendering helpers for MSA contract templates.
@@ -40,6 +47,7 @@ const ROLE_LABELS: Record<string, string> = {
   SENIOR: 'Senior',
   JUNIOR: 'Junior',
   DROP: 'Drop',
+  MANAGER: 'Manager',
   ADMIN: 'Admin',
 }
 
@@ -206,7 +214,7 @@ export function renderContractTemplate(
   //   1. Standard variables (from `variables` map above).
   //   2. Custom values (from `customValues` param — admin-defined template vars).
   //   3. Unknown token → left as-is for ADMIN auditing of template authoring mistakes.
-  const body = bodyMarkdown.replace(/\{\{([a-zA-Z0-9_]+)\}\}/g, (match, key: string) => {
+  const body = bodyMarkdown.replace(TOKEN_REGEX, (match, key: string) => {
     if (Object.prototype.hasOwnProperty.call(variables, key)) {
       return variables[key as InterpolatableVariableKey]!
     }
@@ -217,6 +225,68 @@ export function renderContractTemplate(
   })
 
   return { body, variables }
+}
+
+/**
+ * The exact text `sign` writes into the snapshot — rendered body plus the company
+ * requisites section — and whether it is complete enough to sign.
+ *
+ * Resolution is `renderContractTemplate`'s, the same the ADMIN preview / PDF uses: standard
+ * variables, then SAVED custom values; a template `defaultValue` is never applied here (the fill
+ * form saves it). Mark-ready and sign both call this, so ADMIN is refused with the same inputs
+ * the signer would be.
+ *
+ *   - `unfilledKeys` — body tokens with no standard variable whose saved custom value is
+ *     missing, blank or still a `[ВПИШИ` stub (sorted, unique).
+ *   - `gapSource` — where a leftover `{{word}}` token or `[ВПИШИ` stub sits: a profile value
+ *     the body uses, the body text, or the company requisites; `null` when there is none.
+ *   - `complete` — no `unfilledKeys` and no `gapSource`.
+ */
+/** Where a leftover `{{key}}` or `[ВПИШИ` stub sits in the snapshot (never its value). */
+export type ContractGapSource = 'body' | 'requisites' | 'profile'
+
+export function renderContractSnapshot(
+  bodyMarkdown: string,
+  user: ContractRenderUserContext,
+  signedAt: Date,
+  customValues: Record<string, string>,
+  requisitesMarkdown: string | null | undefined,
+): {
+  snapshot: string
+  variables: Record<InterpolatableVariableKey, string>
+  unfilledKeys: string[]
+  gapSource: ContractGapSource | null
+  complete: boolean
+} {
+  const { body, variables } = renderContractTemplate(bodyMarkdown, user, signedAt, customValues)
+  const snapshot = appendCompanyRequisitesSection(body, requisitesMarkdown)
+  const tokenKeys = new Set(Array.from(bodyMarkdown.matchAll(TOKEN_REGEX), (m) => m[1]!))
+  const unfilledKeys = [...tokenKeys]
+    .filter(
+      (key) =>
+        !Object.prototype.hasOwnProperty.call(variables, key) &&
+        isUnfilledContractValue(
+          Object.prototype.hasOwnProperty.call(customValues, key) ? customValues[key] : undefined,
+        ),
+    )
+    .sort()
+  const hasGap = (text: string) =>
+    new RegExp(TOKEN_REGEX.source).test(text) || text.includes(UNFILLED_PLACEHOLDER_MARKER)
+  // SO3-L / CR-L-2: where the gap sits — a profile value the body uses, the body itself
+  // (template text or a substituted custom value), else the appended company requisites.
+  const gapSource: ContractGapSource | null = [...tokenKeys].some(
+    (key) =>
+      Object.prototype.hasOwnProperty.call(variables, key) &&
+      hasGap(variables[key as InterpolatableVariableKey]),
+  )
+    ? 'profile'
+    : hasGap(body)
+      ? 'body'
+      : hasGap(snapshot)
+        ? 'requisites'
+        : null
+  const complete = unfilledKeys.length === 0 && gapSource === null
+  return { snapshot, variables, unfilledKeys, gapSource, complete }
 }
 
 /** Heading prepended to the auto-appended company requisites section. */
