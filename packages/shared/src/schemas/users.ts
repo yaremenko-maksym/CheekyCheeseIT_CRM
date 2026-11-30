@@ -402,6 +402,44 @@ export const hrCreateSeniorSchema = z
   })
 
 /**
+ * MANAGER "create user" payload (`POST /users` when the actor is a MANAGER; manager-role plan
+ * PR 3, design §5). Roles SENIOR / JUNIOR / HR. Like the HR path it carries no payout requisites
+ * and no personal address (both ADMIN-only; the user fills requisites via
+ * `PATCH /users/me/requisites`); unlike it, the user-level defaults design §5 lets a manager set on
+ * his own people (share, salary) and the legal name are kept. Every field is borrowed from
+ * `createUserSchema.shape`; unknown keys (wallet, bank, personalEmail, …) are stripped.
+ */
+export const managerCreateUserSchema = z
+  .object({
+    email: createUserSchema.shape.email,
+    displayName: createUserSchema.shape.displayName,
+    role: z.enum(['SENIOR', 'JUNIOR', 'HR']),
+    telegram: createUserSchema.shape.telegram,
+    phone: createUserSchema.shape.phone,
+    avatarUrl: createUserSchema.shape.avatarUrl,
+    techStack: createUserSchema.shape.techStack,
+    technicalRoles: createUserSchema.shape.technicalRoles,
+    seniorSharePercent: createUserSchema.shape.seniorSharePercent,
+    monthlySalary: createUserSchema.shape.monthlySalary,
+    salaryCurrency: createUserSchema.shape.salaryCurrency,
+    hrIds: createUserSchema.shape.hrIds,
+    projectId: createUserSchema.shape.projectId,
+    legalFullName: createUserSchema.shape.legalFullName,
+    teamMode: createUserSchema.shape.teamMode,
+    dropTeamId: createUserSchema.shape.dropTeamId,
+    locale: createUserSchema.shape.locale,
+  })
+  .superRefine((data, ctx) => {
+    if (data.teamMode === 'JOIN_DROP_TEAM' && !data.dropTeamId) {
+      ctx.addIssue({
+        code: 'custom',
+        message: 'zod.DROP_TEAM_ID_REQUIRED',
+        path: ['dropTeamId'],
+      })
+    }
+  })
+
+/**
  * Create-drop payload. Mirrors `createUserSchema` for SENIOR but adds the
  * `dropSharePercent` (default 5) and locks the role to DROP. The drop is
  * always paired with its drop-team at creation time (spec §5.1). HR is

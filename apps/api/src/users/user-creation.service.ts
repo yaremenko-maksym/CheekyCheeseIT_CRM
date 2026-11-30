@@ -16,6 +16,7 @@ import type { TeamsService } from '../teams/teams.service'
 import type { AuditLogService } from './audit-log.service'
 import type { PersonalEmailInviteMailerService } from './personal-email-invite-mailer.service'
 import { assertSeniorOnlyRoles, assertSeniorRoleFloor } from './role-guards.util'
+import { assertManagerMayCreate } from './manager-create.util'
 import { assertTeamStaffRoles } from './team-staff.util'
 import { buildCreateUserInsertValues } from './user-insert.util'
 
@@ -126,11 +127,13 @@ export class UserCreationService {
     if (data.role === 'DROP') {
       throw apiError('DROP_CREATE_VIA_DEDICATED_ENDPOINT', HttpStatus.BAD_REQUEST)
     }
-    // Allowlist on the ACTOR: the HR branches below narrow an HR, and any other actor would be
-    // treated like ADMIN; a role this check does not name (MANAGER, a retired one) creates nobody.
-    if (data.actorRole !== 'ADMIN' && data.actorRole !== 'HR') {
+    // Allowlist on the ACTOR: the HR and MANAGER branches below narrow those actors, and any other
+    // actor would be treated like ADMIN; a role this check does not name creates nobody.
+    if (data.actorRole !== 'ADMIN' && data.actorRole !== 'HR' && data.actorRole !== 'MANAGER') {
       throw apiError('FORBIDDEN_INSUFFICIENT_ROLE', HttpStatus.FORBIDDEN)
     }
+    // Manager-role plan PR 3 (design §5): before any read by email or write.
+    if (data.actorRole === 'MANAGER') await assertManagerMayCreate(this.db, data.actorId, data)
     if (data.teamMode === 'JOIN_DROP_TEAM') {
       if (data.role !== 'SENIOR') {
         throw apiError('JOIN_DROP_TEAM_SENIOR_ONLY', HttpStatus.BAD_REQUEST)
@@ -179,7 +182,9 @@ export class UserCreationService {
     // Single source for the invitee's locale: the SAME const feeds the `users.locale`
     // column and the invite mail, so they cannot diverge by construction.
     const locale: Locale = data.locale ?? 'uk'
-    const insertValues = buildCreateUserInsertValues(data, locale)
+    // Design §5: the creator, from the session actor (never the payload) — "exclusively mine"
+    // reads it for a user with no ties.
+    const insertValues = { ...buildCreateUserInsertValues(data, locale), createdById: data.actorId }
 
     // security-review PR #623 (SR-M-1, MED): these three writes used to be
     // three separate statements with no transaction — a personalEmail long
@@ -272,7 +277,11 @@ export class UserCreationService {
         // Default `CREATE_NEW` path — unchanged from pre-drop legacy.
         const [team] = await this.db.db
           .insert(teams)
-          .values({ name: `Команда ${data.displayName}` })
+          // Design §5: a team created with a senior by a MANAGER is his (HR picking a manager: part 2).
+          .values({
+            name: `Команда ${data.displayName}`,
+            managerId: data.actorRole === 'MANAGER' ? data.actorId : null,
+          })
           .returning()
         if (team) {
           const memberIds = [created.id, ...enrolledHrIds(data)]

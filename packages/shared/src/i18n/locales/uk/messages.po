@@ -3749,6 +3749,11 @@ msgstr "Роль менеджера задають лише під час ств
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/auth-users-projects.ts
+msgid "api-error.MANAGER_TEAM_OUT_OF_SCOPE"
+msgstr "Ця команда не з ваших команд"
+
+#. js-lingui-explicit-id
+#: packages/shared/src/schemas/api-errors/auth-users-projects.ts
 msgid "api-error.MANAGER_USER_NOT_EXCLUSIVE"
 msgstr "Ця людина працює не лише у ваших проєктах і командах — зверніться до адміністратора"
 

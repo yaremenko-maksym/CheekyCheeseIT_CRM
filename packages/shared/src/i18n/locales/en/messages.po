@@ -3749,6 +3749,11 @@ msgstr "The manager role is set only when the profile is created and can't be ch
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/auth-users-projects.ts
+msgid "api-error.MANAGER_TEAM_OUT_OF_SCOPE"
+msgstr "This team is not one of yours"
+
+#. js-lingui-explicit-id
+#: packages/shared/src/schemas/api-errors/auth-users-projects.ts
 msgid "api-error.MANAGER_USER_NOT_EXCLUSIVE"
 msgstr "This person is not only in your projects and teams — ask an administrator"
 

@@ -229,6 +229,7 @@ describe('UsersService.createUser — users insert payload', () => {
       techStack: null,
       technicalRoles: [],
       locale: 'uk',
+      createdById: 'admin-1',
     })
   })
 
@@ -265,6 +266,7 @@ describe('UsersService.createUser — users insert payload', () => {
       techStack: ['ts', 'go', 'sql'],
       technicalRoles: ['BACKEND_ENGINEER'],
       locale: 'en',
+      createdById: 'admin-1',
       seniorSharePercent: 31,
       monthlySalary: '1234.5',
       salaryCurrency: 'EUR',
@@ -298,6 +300,7 @@ describe('UsersService.createUser — users insert payload', () => {
       techStack: null,
       technicalRoles: [],
       locale: 'uk',
+      createdById: 'admin-1',
       paymentMethod: 'BANK_UAH_FOP',
       bankUahRecipient: 'ФОП Іваненко',
       bankUahIban: 'UA123',
@@ -391,6 +394,7 @@ describe('UsersService.createUser — transactional write, audit, invite', () =>
           techStack: null,
           technicalRoles: [],
           locale: 'uk',
+          createdById: 'admin-1',
         },
       },
       {
@@ -569,7 +573,7 @@ describe('UsersService.createUser — team / project linkage (post-commit, plain
     )
     const tail = h.log.slice(h.log.findIndex((e) => e.op === 'audit') + 1)
     expect(tail).toEqual([
-      { op: 'insert', on: 'db', table: 'teams', values: { name: 'Команда Ivan' } },
+      { op: 'insert', on: 'db', table: 'teams', values: { name: 'Команда Ivan', managerId: null } },
       // r5 4.6 S5: the memberships commit in one transaction with the senior's roster dirty row.
       { op: 'tx-begin' },
       {

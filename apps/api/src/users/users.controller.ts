@@ -31,6 +31,7 @@ import {
   createDropSchema,
   createUserSchema,
   hrCreateSeniorSchema,
+  managerCreateUserSchema,
   paymentRequisitesSchema,
   rejectPendingShareSchema,
   rejoinTeamSchema,
@@ -48,6 +49,7 @@ import { RolesGuard } from '../common/guards/roles.guard'
 import { AuditInterceptor } from '../common/interceptors/audit.interceptor'
 import { AuditLogService } from './audit-log.service'
 import { PersonalEmailInviteMailerService } from './personal-email-invite-mailer.service'
+import { MANAGER_CREATABLE_ROLES } from './manager-create.util'
 import { UsersAccessService } from './users-access.service'
 import { UsersService } from './users.service'
 import { TransactionsService } from '../finance/transactions.service'
@@ -87,7 +89,7 @@ export class UsersController {
   }
 
   @Post()
-  @Roles('ADMIN', 'HR')
+  @Roles('ADMIN', 'HR', 'MANAGER')
   // security-review PR #623 (SR-M-5, MED): a 409 here confirms an email is
   // already registered — including as someone's PERSONAL address, which the
   // caller (HR included) has no read access to otherwise. Uniqueness itself
@@ -102,6 +104,7 @@ export class UsersController {
     // `createUserSchema` forces USDT + wallet + legalFullName on a SENIOR, so
     // it can never validate that payload — HR gets its own narrower schema.
     if (currentUser.role === 'HR') return this.createSeniorAsHr(currentUser, body)
+    if (currentUser.role === 'MANAGER') return this.createUserAsManager(currentUser, body)
     const dto = createUserSchema.parse(body)
     // ut-12: ADMIN creation is fixed-pool — block at the HTTP boundary too.
     // Service has its own guard, but failing early avoids the email uniqueness
@@ -189,6 +192,49 @@ export class UsersController {
       // MED-3 (security-review round 2): lets the service scope
       // teamMode=JOIN_DROP_TEAM to a drop-team the HR actor actually
       // belongs to (see UsersService.createUser's check).
+      actorRole: currentUser.role,
+      actorId: currentUser.id,
+    })
+  }
+
+  /**
+   * MANAGER path of `POST /users` (manager-role plan PR 3, design §5). The role is checked on the
+   * raw body first, so a role he may not create is a 403, not a schema 400. No payout requisites
+   * and no personal address (`managerCreateUserSchema` strips them; nulled here too); the service
+   * checks the drop team, the enrolled HRs and the junior's project against his scope.
+   */
+  private createUserAsManager(currentUser: SessionUser, body: unknown) {
+    const requestedRole =
+      typeof body === 'object' && body !== null ? Reflect.get(body, 'role') : undefined
+    if (typeof requestedRole !== 'string' || !MANAGER_CREATABLE_ROLES.has(requestedRole)) {
+      throw apiError('MANAGER_CREATE_ROLE_FORBIDDEN', HttpStatus.FORBIDDEN)
+    }
+    const dto = managerCreateUserSchema.parse(body)
+    return this.usersService.createUser({
+      email: dto.email,
+      personalEmail: null,
+      displayName: dto.displayName,
+      role: dto.role,
+      telegram: dto.telegram ?? null,
+      phone: dto.phone ?? null,
+      avatarUrl: dto.avatarUrl ?? null,
+      techStack: dto.techStack ?? null,
+      technicalRoles: dto.technicalRoles,
+      ...(dto.seniorSharePercent !== undefined && { seniorSharePercent: dto.seniorSharePercent }),
+      monthlySalary: dto.monthlySalary ?? null,
+      ...(dto.salaryCurrency !== undefined && { salaryCurrency: dto.salaryCurrency }),
+      hrIds: dto.hrIds ?? [],
+      projectId: dto.projectId ?? null,
+      walletUsdtErc20: null,
+      walletUsdtLabel: null,
+      bankUahRecipient: null,
+      bankUahIban: null,
+      bankUahRnokpp: null,
+      bankUahBankName: null,
+      ...(dto.teamMode !== undefined && { teamMode: dto.teamMode }),
+      ...(dto.dropTeamId !== undefined && { dropTeamId: dto.dropTeamId }),
+      ...(dto.legalFullName !== undefined && { legalFullName: dto.legalFullName }),
+      ...(dto.locale !== undefined && { locale: dto.locale }),
       actorRole: currentUser.role,
       actorId: currentUser.id,
     })
