@@ -80,6 +80,16 @@ describe('assertAccess — MANAGER', () => {
     expect(() => assertAccess(t, viewer(MGR, 'MANAGER'), [])).toThrow(ForbiddenException)
   })
 
+  it('CR-M-3: the archived team he manages is refused (owner Q1: archived is out of scope)', () => {
+    const archived = { ...team('t1', MGR), archivedAt: D } as TeamWithMembers
+    expect(() => assertAccess(archived, viewer(MGR, 'MANAGER'), [])).toThrow(ForbiddenException)
+  })
+
+  it('CR-M-3 pin: the ADMIN still opens an archived team', () => {
+    const archived = { ...team('t1', MGR), archivedAt: D } as TeamWithMembers
+    expect(() => assertAccess(archived, viewer('admin-1', 'ADMIN'), [])).not.toThrow()
+  })
+
   it('teams.managerId = me grants nothing to a non-MANAGER', () => {
     expect(() => assertAccess(team('t1', 'hr-1'), viewer('hr-1', 'HR'), [])).toThrow(
       ForbiddenException,
@@ -121,8 +131,13 @@ describe('mapTeam — MANAGER viewer', () => {
 })
 
 describe('TeamsService.findAll — MANAGER', () => {
-  it('lists the teams he manages only', async () => {
-    const teams = [team('mine', MGR), team('theirs', 'mgr-2'), team('none', null)]
+  it('lists the live teams he manages only (an archived one stays out, even on ?archived=all)', async () => {
+    const teams = [
+      team('mine', MGR),
+      { ...team('mine-archived', MGR), archivedAt: D } as TeamWithMembers,
+      team('theirs', 'mgr-2'),
+      team('none', null),
+    ]
     const db = {
       db: {
         query: {
@@ -132,7 +147,7 @@ describe('TeamsService.findAll — MANAGER', () => {
       },
     }
     const svc = new TeamsService(db as never, {} as never, {} as never, makeNotificationsStub())
-    const res = await svc.findAll(viewer(MGR, 'MANAGER'))
+    const res = await svc.findAll(viewer(MGR, 'MANAGER'), { archived: 'all' })
     expect(res.map((t) => t.id)).toEqual(['mine'])
   })
 })
