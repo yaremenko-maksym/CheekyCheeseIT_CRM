@@ -6,11 +6,10 @@ import { projectMembers, projects, teamMembers, teams, users } from '../database
 /**
  * A MANAGER's scope (manager-role plan PR 3, design §5), as id sets.
  *
- * - `projectIds`: every project with `projects.managerId = me` (archived and draft included; the
- *   caller's own filters decide what of it to show). Nothing else: not a project of a senior in
- *   my team.
- * - `teamIds`: every team with `teams.managerId = me`. His own `team_members` row grants nothing
- *   (`TEAMMATE_ROLES` excludes MANAGER).
+ * - `projectIds`: every non-archived project with `projects.managerId = me` (owner Q1: archived
+ *   ones are out of scope; drafts included). Nothing else: not a project of a senior in my team.
+ * - `teamIds`: every non-archived team with `teams.managerId = me`. His own `team_members` row
+ *   grants nothing (`TEAMMATE_ROLES` excludes MANAGER).
  * - `readableUserIds`: the active members (`leftAt IS NULL`) of my non-archived teams, plus the
  *   senior, the drop and the active members of my non-archived projects. Himself excluded.
  */
@@ -62,8 +61,8 @@ export async function getManagerScope(
   const readable = buildReadableUserIds(managerId, liveProjects, [...teamRows, ...memberRows])
 
   return {
-    projectIds: new Set(myProjects.map((p) => p.id)),
-    teamIds: new Set(myTeams.map((t) => t.id)),
+    projectIds: new Set(liveProjectIds),
+    teamIds: new Set(liveTeamIds),
     readableUserIds: readable,
   }
 }

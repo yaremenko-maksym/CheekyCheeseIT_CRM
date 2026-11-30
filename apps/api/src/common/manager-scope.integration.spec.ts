@@ -190,10 +190,10 @@ describe.skipIf(!hasDatabaseUrl())(
     })
 
     describe('getManagerScope', () => {
-      it('projects = managerId = me only, archived included; teams = teams.managerId = me', async () => {
+      it('projects = managerId = me only, archived excluded; teams = teams.managerId = me, archived excluded', async () => {
         const a = await getManagerScope(dbSvc, MGR_A)
-        expect([...a.projectIds].sort()).toEqual([PROJ_A1, PROJ_A_ARCHIVED].sort())
-        expect([...a.teamIds].sort()).toEqual([TEAM_A, TEAM_A_ARCHIVED].sort())
+        expect([...a.projectIds]).toEqual([PROJ_A1])
+        expect([...a.teamIds]).toEqual([TEAM_A])
       })
 
       it('people = active members of my live teams ∪ senior, drop, active members of my live projects', async () => {
