@@ -103,6 +103,14 @@ describe('mapTeam — MANAGER viewer', () => {
     expect(juniorIds(projects, viewer(MGR, 'MANAGER'))).toEqual(['jun-mine'])
   })
 
+  it('a junior who left his project but works on another manager project is not his', () => {
+    const projects = [
+      project('mine', MGR, [{ id: 'jun-mine' }, { id: 'jun-moved', leftAt: D }]),
+      project('theirs', 'mgr-2', [{ id: 'jun-moved' }]),
+    ]
+    expect(juniorIds(projects, viewer(MGR, 'MANAGER'))).toEqual(['jun-mine'])
+  })
+
   it('the ADMIN still sees every active junior of the senior', () => {
     const projects = [
       project('mine', MGR, [{ id: 'jun-mine' }]),

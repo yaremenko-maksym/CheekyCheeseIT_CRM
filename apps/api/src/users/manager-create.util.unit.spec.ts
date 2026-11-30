@@ -47,6 +47,10 @@ describe('assertManagerMayCreate — drop team', () => {
     const h = makeDb(MGR, null)
     await expect(assertManagerMayCreate(h.db, MGR, join)).resolves.toBeUndefined()
     expect(h.teamsFind).toHaveBeenCalledTimes(1)
+    // the scope check reads managerId; a query that drops the column would refuse his own
+    expect(h.teamsFind).toHaveBeenCalledWith(
+      expect.objectContaining({ columns: { managerId: true } }),
+    )
   })
 
   it.each([
@@ -95,6 +99,10 @@ describe('assertManagerMayCreate — junior project', () => {
       assertManagerMayCreate(h.db, MGR, { role: 'JUNIOR', projectId: 'p-1' }),
     ).resolves.toBeUndefined()
     expect(h.projectsFind).toHaveBeenCalledTimes(1)
+    // the scope check reads managerId; a query that drops the column would refuse his own
+    expect(h.projectsFind).toHaveBeenCalledWith(
+      expect.objectContaining({ columns: { managerId: true } }),
+    )
   })
 
   it.each([
