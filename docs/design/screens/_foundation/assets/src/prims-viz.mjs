@@ -1,7 +1,7 @@
 // Primitives v2, part 2: ResponsiveSheet on tablet/desktop, toasts, upload indicator, skeletons,
 // chart theme, pull-to-refresh, page-transition storyboard.
 import { NO_PROJECT } from './uirules.mjs'
-import { searchedDl } from './money-form.mjs'
+import { SHORT, searchedDl } from './money-form.mjs'
 import { icon, phone, safeBottom, segmented } from './base.mjs'
 // R5-30: the delta names the comparison in full (wrap allowed) and shows on every class (primitives-v2 §6).
 const DELTA = '▲ 12% до попереднього періоду'
@@ -116,7 +116,14 @@ function chooserMenu({ drafts, pos, itemH, coarse = false, role = '' }) {
     const parts = d.state.split(' · ')
     const time = parts.find((x) => /^\d{1,2}:\d{2}$/.test(x)) || ''
     return txnRow(
-      { t: parts[0], s: parts.at(-1), a: `−${d.amount} USD`, time, ic: 'file-pen', neg: true },
+      {
+        t: SHORT[d.kind] || parts[0],
+        s: parts.at(-1),
+        a: `−${d.amount} USD`,
+        time,
+        ic: 'file-pen',
+        neg: true,
+      },
       { tone: tone[d.kind] || '' },
     ).replace(
       'class="lrow two txn"',
@@ -128,7 +135,7 @@ function chooserMenu({ drafts, pos, itemH, coarse = false, role = '' }) {
     drafts.length > 2
       ? `<span role="menuitem" tabindex="-1" class="num" style="padding:12px 8px;margin:-12px -8px;font-size:12px;font-weight:600;color:var(--primary)">Усі чернетки (${drafts.length})</span>`
       : ''
-  const items = `<div role="group" aria-labelledby="ch-drafts"><div class="row" style="justify-content:space-between;padding:6px 10px 4px"><span id="ch-drafts" class="t-over">Чернетки</span>${all}</div>${drafts.slice(0, 2).map(item).join('')}</div>`
+  const items = `<div role="group" class="txnlist" aria-labelledby="ch-drafts"><div class="row" style="justify-content:space-between;padding:6px 10px 4px"><span id="ch-drafts" class="t-over">Чернетки</span>${all}</div>${drafts.slice(0, 2).map(item).join('')}</div>`
   // Touch: the initial focus is real but drawn only on :focus-visible, so no ring under (pointer: coarse).
   const focus = coarse ? '' : 'background:var(--raised);box-shadow:inset 0 0 0 2px var(--primary)'
   const act = (a, i) =>

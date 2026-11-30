@@ -1063,15 +1063,17 @@ const ICON = {
   inflight: 'loader-circle',
   armed: 'clock',
 }
+export const SHORT = { unknown: 'Невідомо' }
 const draftRow = ({ kind, amount, state }, { menu = false } = {}) => {
   const t = TONE[kind]
   const parts = state.split(' · ')
   const time = parts.find((x) => /^\d{1,2}:\d{2}$/.test(x)) || ''
   const type = parts.at(-1)
   const open = `<button type="button" class="btn sm" style="font-size:14px;padding:0 12px;background:${t ? `color-mix(in oklch, ${t} 16%, transparent)` : 'var(--surface)'};color:${t || 'var(--fg)'}">Відкрити</button>`
+  // R11-03: a short title, so the row stays one line; the full state is the accessible name and the open form's.
   return txnRow(
     {
-      t: parts[0],
+      t: SHORT[kind] || parts[0],
       s: `${type} · Без проєкту`,
       a: `−${amount} USD`,
       time,

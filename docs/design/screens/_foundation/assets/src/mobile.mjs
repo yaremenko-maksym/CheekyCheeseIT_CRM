@@ -209,23 +209,25 @@ export const TYPE_SLOT = 72
 // in code one `grid-template-columns` with a `max-content` trail on the list and `subgrid` rows; in these mockups the
 // list wrapper (.txnlist, or a lone card) gets `--amt` measured from its widest amount (AMT_FIT below), so every row
 // and section shares one x and width per track (R9-01) and typical titles fit one line. In a list under 552 px (the phone,
-// the two-pane list pane; a container query on .txnlist) the lead tile goes: the type label already names the kind (OD-5: no icons in rounded squares), and the title gets 48 px.
+// the two-pane list pane; a container query on .txnlist) the lead tile goes: the type label already names the kind (OD-5: no icons in rounded squares), and the title gets 48 px. R11-03: line 2 is one wrapping line, the type and then the project when both fit (else the project wraps under the type); from 552 the type has a 72 px slot and the project never wraps.
 export const TXN_CSS = `.txn{display:grid;grid-template-columns:var(--lead,36px) minmax(0,1fr) var(--amt,128px) var(--act,0px);column-gap:12px;row-gap:2px;align-items:start;min-height:64px;padding:8px 16px}
 .narrow .txn{padding:8px 12px}
 .narrow .txn .amount{font-size:15px}
 .txn > .lead{grid-row:1 / span 3;margin-top:2px}
-.txn .typ{grid-column:2;grid-row:2;white-space:nowrap}
-.txn .proj{grid-column:2 / 4;grid-row:3}
-.txnlist{container-type:inline-size}
-.txn .t2{grid-column:3;grid-row:2;display:flex;justify-content:flex-end;align-items:center;gap:6px;white-space:nowrap}
+.txn .l2{grid-column:2 / 4;grid-row:2;display:flex;align-items:flex-start;column-gap:12px;min-width:0}
+.txn .meta{flex:1;display:flex;flex-wrap:wrap;column-gap:8px;min-width:0}
+.txn .typ{flex:none;white-space:nowrap}
+.txn .proj{min-width:0;max-width:100%}
+.txnlist,.group:has(> .txn){container-type:inline-size}
+.txn .t2{flex:none;margin-left:auto;display:flex;justify-content:flex-end;align-items:center;gap:6px;white-space:nowrap}
 .txn .act{grid-column:4;grid-row:1 / span 3;align-self:center;margin-right:-8px}
 .txn.sel{background:var(--raised);box-shadow:inset 2px 0 0 var(--primary)}
 .txn.mark{background:var(--raised)}
 .txn.pressed{background:var(--accent)}
 .txn[data-bg=card]{background:var(--card)}
 .skb{display:inline-block;vertical-align:middle;border-radius:6px}
-@container (min-width:552px){.txn .proj{grid-column:2;grid-row:2;margin-left:${TYPE_SLOT + 8}px}}
-@container (max-width:551px){.txn{--lead:0px;--inset:16px !important}.txn > .lead{display:none}.txn > :is([data-track=title],.typ,.proj,[data-slot=action],.msg){margin-left:-12px}}`
+@container (min-width:552px){.txn .meta{flex-wrap:nowrap}.txn .typ{width:${TYPE_SLOT}px}}
+@container (max-width:551px){.txn{--lead:0px;--inset:16px !important}.txn > .lead{display:none}.txn > :is([data-track=title],.l2,[data-slot=action],.msg){margin-left:-12px}}`
 // The measured trailing track (mockup stand-in for max-content + subgrid): per list, the widest amount, at least 72.
 export const AMT_FIT = `<script>document.fonts.ready.then(()=>{const lists=new Set([...document.querySelectorAll('.txn')].map((r)=>r.closest('.txnlist')||r.parentElement));for(const l of lists){const w=Math.max(72,...[...l.querySelectorAll('.txn [data-track=amount]')].map((a)=>{const s=a.firstElementChild||a;return Math.ceil(s.offsetWidth)}));l.style.setProperty('--amt',w+'px')}})</script>`
 export function txnRow(
@@ -258,8 +260,8 @@ export function txnRow(
   const amt = (a) => `<span style="white-space:nowrap">${a}</span>`
   return `<div class="lrow two txn" data-row style="--inset:64px${menu ? ';--act:44px;padding-right:8px' : ''}${hl}"><div class="lead${skeleton ? ' sk' : ''}" data-track="lead">${skeleton ? '' : icon(x.ic, { size: 18 })}</div>
   <div class="t-body clamp2" data-track="title" style="font-weight:500;grid-column:2;grid-row:1">${skeleton ? sk([110, 90, 120][i % 3], 14) : x.t}</div><span class="amount ${!skeleton && !x.neg ? 'pos' : ''}" data-track="amount" data-edge="end" style="grid-column:3;grid-row:1;text-align:right;line-height:22px">${skeleton ? sk(96, 14) : amt(x.a)}</span>
-  <span class="t-foot muted typ" data-track="type" style="font-weight:600">${skeleton ? sk(TYPE_SLOT - 16, 10) : type}</span><span class="t-foot muted t2" data-track="trail2" data-edge="end">${status}${clip}<span class="num" data-track="time" data-edge="end">${skeleton ? sk(40, 10) : x.time}</span></span>
-  ${action ? `<span data-slot="action" style="grid-column:2 / 4;grid-row:3;justify-self:end">${action}</span>` : `<span class="t-foot muted trunc proj" data-track="project">${skeleton ? sk(120, 10) : secondary}</span>`}${menu ? (skeleton ? '<span class="act" aria-hidden="true" style="width:44px;height:44px"></span>' : `<button type="button" class="iconbtn act" aria-haspopup="menu" aria-label="Дії: ${x.t}">${icon('ellipsis', { size: 22 })}</button>`) : ''}</div>`
+  <span class="l2"><span class="t-foot muted meta" data-track="type"><span class="typ" style="font-weight:600">${skeleton ? sk(TYPE_SLOT - 16, 10) : type}</span>${action ? '' : `<span class="trunc proj">${skeleton ? sk(120, 10) : secondary}</span>`}</span><span class="t-foot muted t2" data-track="trail2" data-edge="end">${status}${clip}<span class="num" data-track="time" data-edge="end">${skeleton ? sk(40, 10) : x.time}</span></span></span>
+  ${action ? `<span data-slot="action" style="grid-column:2 / 4;grid-row:3;justify-self:end">${action}</span>` : ''}${menu ? (skeleton ? '<span class="act" aria-hidden="true" style="width:44px;height:44px"></span>' : `<button type="button" class="iconbtn act" aria-haspopup="menu" aria-label="Дії: ${x.t}">${icon('ellipsis', { size: 22 })}</button>`) : ''}</div>`
 }
 
 /** OD-4: the loading row IS the row (txnRow with skeleton: true), kept as a name for its callers. */

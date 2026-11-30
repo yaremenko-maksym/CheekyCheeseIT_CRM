@@ -70,14 +70,17 @@ function sidebar(role, active, collapsed) {
 // r10, owner decision on R9-06 (option b, 2026-11-29) + R9-01: ONE column order for every desktop width,
 //   Дата 72 | Опис | Сума 168 | Чек 56 | Тип 96 | Проєкт | дії 48
 // Columns leave from the RIGHT by a fixed priority, «Проєкт» first, then «Тип», then «Чек»; «Дата», «Опис» and
-// «Сума» always stay (nothing rides in «Опис» any more). «Опис» is 320 when «Проєкт» is shown, else it takes the
+// «Сума» always stay (nothing rides in «Опис» any more). R11-03: «Опис» is minmax(240px, 300px) while «Проєкт» is shown
+// (300 when the row has room, never under 240, so «Підписка на дизайн-інструмент» stays one line), else it takes the
 // rest. With the 480 side panel open the table keeps the closed-panel tracks and only drops columns from the right
 // until it fits, so every surviving column keeps its x; «дії» leaves too (the selected row's actions are the
 // panel header's). OD-7: what stays wraps, nothing is cut.
 export const COLS = ['Дата', 'Опис', 'Сума', 'Чек', 'Тип', 'Проєкт']
 export const DROP_ORDER = ['Проєкт', 'Тип', 'Чек']
 const COLW = { Дата: 72, Сума: 168, Чек: 56, Тип: 96 }
-const OPIS = 320
+const OPIS = 300
+const OPIS_MIN = 240
+const PROJ_MIN = 150
 const KEBAB_W = 48
 /** The tracks for a main width; `openFrom`: the main width before the panel opened (panel mode). */
 export function deskTracks(mainW, openFrom = 0) {
@@ -86,14 +89,14 @@ export function deskTracks(mainW, openFrom = 0) {
     const shown = [...COLS]
     const fixed = () => shown.reduce((n, h) => n + (COLW[h] || 0), 0) + KEBAB_W
     for (const d of DROP_ORDER) {
-      if (!shown.includes('Проєкт') || w - fixed() - OPIS >= 150) break
+      if (!shown.includes('Проєкт') || w - fixed() - OPIS_MIN >= PROJ_MIN) break
       shown.splice(shown.indexOf(d), 1)
       if (d === 'Проєкт' && w - fixed() >= 240) break
     }
     const widths = Object.fromEntries(shown.map((h) => [h, COLW[h] || 0]))
     if (shown.includes('Проєкт')) {
-      widths['Опис'] = OPIS
-      widths['Проєкт'] = w - fixed() - OPIS
+      widths['Опис'] = Math.max(OPIS_MIN, Math.min(OPIS, w - fixed() - PROJ_MIN))
+      widths['Проєкт'] = w - fixed() - widths['Опис']
     } else widths['Опис'] = w - fixed()
     return { shown, widths, kebab: true }
   }
