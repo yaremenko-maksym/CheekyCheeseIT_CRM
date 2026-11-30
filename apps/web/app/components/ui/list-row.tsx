@@ -23,7 +23,7 @@ export interface ListRowProps {
   /** Line 2 at the trailing edge, under the amount: status chip, clip, time, as separate elements. */
   trailing?: ReactNode
   leading?: ReactNode
-  /** The one selection cue of the two-pane list (≥ 900 px): raised fill, leading bar, `aria-current`. */
+  /** The one selection cue of the two-pane list (≥ 900 px): accent fill, leading bar, `aria-current`. */
   selected?: boolean
   onPress?: () => void
   href?: string
@@ -37,8 +37,8 @@ export const ROW_ROOT_CLASS = '@container block w-full text-left text-foreground
 const INTERACTIVE_CLASS =
   'transition-colors [-webkit-touch-callout:none] hover:bg-accent/50 active:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset'
 
-/** The one selection cue (§12.0): the `--raised` surface step, distinct from the pressed `--accent`. */
-const SELECTED_CLASS = 'bg-raised shadow-[inset_2px_0_0_var(--primary)]'
+/** The one selection cue (§12.0; `--accent` is the raised step, foundation §15): the bar and `aria-current` set it apart from pressed. */
+const SELECTED_CLASS = 'bg-accent shadow-[inset_2px_0_0_var(--primary)]'
 
 const AREAS =
   "[grid-template-areas:'title_amount'_'line2_trail'] grid-cols-[minmax(0,1fr)_max-content]"

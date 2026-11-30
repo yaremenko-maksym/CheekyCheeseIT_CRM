@@ -192,26 +192,26 @@ describe('ListRow', () => {
     expect(grid(screen.getByText('Оренда офісу')).className).toContain('min-h-16')
   })
 
-  // L7: the one selection cue (--raised fill, 2 px --primary leading bar, aria-current).
-  it('marks a selected row with aria-current, the raised fill and the leading bar', () => {
+  // L7 / D2 (foundation §15: `--accent` is the raised step): the selected row is the accent fill plus
+  // the 2 px --primary inset bar and aria-current; the bar and aria-current are what set it apart.
+  it('marks a selected row with aria-current, the accent fill and the leading bar', () => {
     render(<ListRow title="Оренда офісу" onPress={vi.fn()} selected />)
 
     const row = screen.getByRole('button', { name: 'Оренда офісу' })
     expect(row.getAttribute('aria-current')).toBe('true')
-    expect(row.className).toContain('bg-raised')
-    // Pressed keeps its own token, so pressing a selected row still reads as a press.
-    expect(row.className).toContain('active:bg-accent')
-    expect(row.className).not.toMatch(/(^| )bg-accent( |$)/)
+    expect(row.className).toMatch(/(^| )bg-accent( |$)/)
     expect(row.className).toContain('shadow-[inset_2px_0_0_var(--primary)]')
   })
 
-  it('leaves an unselected row without aria-current or the selection cue', () => {
+  it('gives a pressed or unselected row the accent only on press, with no bar and no aria-current', () => {
     render(<ListRow title="Оренда офісу" onPress={vi.fn()} />)
 
     const row = screen.getByRole('button', { name: 'Оренда офісу' })
-    expect(row.hasAttribute('aria-current')).toBe(false)
+    expect(row.className).toContain('active:bg-accent')
+    expect(row.className).not.toMatch(/(^| )bg-accent( |$)/)
     expect(row.className).not.toContain('shadow-[inset')
-    expect(row.className).not.toContain('bg-raised')
+    expect(row.className).not.toMatch(/active:shadow/)
+    expect(row.hasAttribute('aria-current')).toBe(false)
   })
 
   it('marks a selected link row with aria-current', async () => {
@@ -338,13 +338,12 @@ describe('ListRow', () => {
     expect(grid(screen.getByText('Оренда офісу')).tagName).toBe('SPAN')
   })
 
-  // D2: the selected fill is its own surface step, not the pressed colour.
-  it('defines the --raised token from foundation 7.1 and maps it to bg-raised', () => {
+  // D2: foundation §15 adds no separate --raised token; the selected fill is --accent.
+  it('defines no --raised token', () => {
     const css = readFileSync(resolve(__dirname, '../../../styles/globals.css'), 'utf8')
 
-    expect(css).toContain('--color-raised: var(--raised);')
-    const dark = css.slice(css.indexOf('.dark {'))
-    expect(dark).toMatch(/--raised: oklch\(0\.19 0\.012 85\);/)
+    expect(css).toContain('--accent:')
+    expect(css).not.toMatch(/--(color-)?raised:/)
   })
 })
 

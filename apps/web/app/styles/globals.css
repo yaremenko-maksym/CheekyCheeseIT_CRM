@@ -18,7 +18,6 @@
   --color-muted-foreground: var(--muted-foreground);
   --color-accent: var(--accent);
   --color-accent-foreground: var(--accent-foreground);
-  --color-raised: var(--raised);
   --color-destructive: var(--destructive);
   --color-border: var(--border);
   --color-input: var(--input);
@@ -74,7 +73,6 @@
   --muted-foreground: oklch(0.5 0 0);
   --accent: oklch(0.93 0.018 85);
   --accent-foreground: oklch(0.2 0.04 85);
-  --raised: oklch(0.93 0.018 85);
   --yellow-muted: oklch(0.75 0.14 85.3);
   --yellow-subtle: oklch(0.93 0.018 85);
   --avatar-text: oklch(
@@ -127,8 +125,6 @@
   */
   --accent: oklch(0.19 0.012 85); /* warm dark, clearly distinct from bg */
   --accent-foreground: oklch(0.97 0 0); /* white text — always readable */
-  /* raised = the selected-row fill (foundation 7.1 step 3); pressed keeps --accent */
-  --raised: oklch(0.19 0.012 85);
 
   /* ── System ── */
   --destructive: oklch(0.65 0.21 22.2);
