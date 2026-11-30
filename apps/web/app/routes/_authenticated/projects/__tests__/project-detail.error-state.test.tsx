@@ -3,6 +3,8 @@
  * shows `ProjectNotFound` once the project query fails, and keeps the skeleton while it loads.
  * SO3-M-1: only 403/404 mean "not found"; any other failure keeps cached data, or shows a
  * retryable load error when nothing is cached.
+ * SO4-L-3: a 400 (malformed id, ParseUUIDPipe) can never load, so it is "not found" too.
+ * SO4-L-1: while a retry is in flight the retry button is disabled.
  */
 import type { ReactNode } from 'react'
 import { fireEvent, render, screen } from '@testing-library/react'
@@ -84,7 +86,7 @@ const cachedProject = {
 }
 
 describe('project detail page — error state (QA-LOW-2, SO3-M-1)', () => {
-  it.each([403, 404])(
+  it.each([400, 403, 404])(
     'a %i project query shows the not-found state, not the skeleton',
     (status) => {
       projectQuery({ data: undefined, isLoading: false, error: httpError(status) })
@@ -105,9 +107,29 @@ describe('project detail page — error state (QA-LOW-2, SO3-M-1)', () => {
     render(<Page />, { wrapper: I18nTestProvider })
     expect(screen.queryByTestId('project-not-found')).toBeNull()
     const block = screen.getByTestId('project-load-error')
+    expect(block).toHaveTextContent('Не вдалося завантажити проєкт')
     expect(block).toHaveTextContent('Сервер не відповідає')
-    fireEvent.click(screen.getByRole('button', { name: 'Спробувати ще раз' }))
+    const button = screen.getByRole('button', { name: 'Спробувати ще раз' })
+    expect(button).toBeEnabled()
+    fireEvent.click(button)
     expect(refetch).toHaveBeenCalledTimes(1)
+  })
+
+  it('while a retry is in flight the retry button is disabled and busy', () => {
+    const refetch = vi.fn()
+    projectQuery({
+      data: undefined,
+      isLoading: false,
+      isFetching: true,
+      error: httpError(500, 'Сервер не відповідає'),
+      refetch,
+    })
+    render(<Page />, { wrapper: I18nTestProvider })
+    const button = screen.getByRole('button', { name: 'Спробувати ще раз' })
+    expect(button).toBeDisabled()
+    expect(button).toHaveAttribute('aria-busy', 'true')
+    fireEvent.click(button)
+    expect(refetch).not.toHaveBeenCalled()
   })
 
   it('a network error (no response) with nothing cached is a load error too', () => {

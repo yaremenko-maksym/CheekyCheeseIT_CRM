@@ -12826,7 +12826,6 @@ msgstr "Немає доступу? Зверніться до адміністр�
 
 #: apps/web/app/components/job-queue/JobQueueList.tsx
 #: apps/web/app/routes/_authenticated/job-queue/index.tsx
-#: apps/web/app/routes/_authenticated/projects/ProjectNotFound.tsx
 msgid "Спробуйте ще раз."
 msgstr "Спробуйте ще раз."
 
@@ -13821,6 +13820,10 @@ msgstr "Чекають"
 #: apps/web/app/components/ui/phone-input.tsx
 msgid "Країну не знайдено"
 msgstr "Країну не знайдено"
+
+#: apps/web/app/routes/_authenticated/projects/ProjectNotFound.tsx
+msgid "Не вдалося завантажити проєкт"
+msgstr "Не вдалося завантажити проєкт"
 
 #: apps/web/app/routes/_authenticated/team/$teamId.tsx
 msgid "Не вдалося додати учасника — спробуйте ще раз"

@@ -1,6 +1,5 @@
 import { createFileRoute } from '@tanstack/react-router'
 import { useQuery } from '@tanstack/react-query'
-import axios from 'axios'
 import { m } from 'motion/react'
 import { useLingui } from '@lingui/react/macro'
 import { SegmentedToggle, type SegmentedToggleOption } from '@/components/ui/segmented-toggle'
@@ -11,6 +10,7 @@ import { useAuth } from '@/context/auth'
 import { useRoleGuard } from '@/hooks/use-role-guard'
 import { PROJECTS_PAGE_ROLES } from '@/lib/route-access'
 import { api } from '@/lib/axios'
+import { getAxiosStatus } from '@/lib/axios-utils'
 import { pendingShareAudience } from '@/components/pending-share/cancel-pending-share'
 import { ProjectLoadError, ProjectNotFound } from './ProjectNotFound'
 import { ProjectEditDialog } from './ProjectEditDialog'
@@ -59,6 +59,7 @@ function ProjectDetailPage() {
     data: project,
     isLoading,
     error,
+    isFetching,
     refetch,
   } = useQuery({
     queryKey: ['projects', projectId],
@@ -103,12 +104,19 @@ function ProjectDetailPage() {
   if (denied) return null
 
   // QA-LOW-2: a refused (403) or missing (404) project ends the skeleton, like the team page.
-  // SO3-M-1: only those two are "not found". Any other failure (5xx, network, a failed background
-  // refetch) keeps the cached project; with nothing cached it shows a retryable load error.
-  const errorStatus = axios.isAxiosError(error) ? error.response?.status : undefined
-  if (errorStatus === 403 || errorStatus === 404) return <ProjectNotFound />
+  // SO4-L-3: a malformed id gets 400 from ParseUUIDPipe and can never load, so it is "not found" too.
+  // SO3-M-1: any other failure (5xx, network, a failed background refetch) keeps the cached
+  // project; with nothing cached it shows a retryable load error.
+  const errorStatus = getAxiosStatus(error)
+  if (errorStatus === 400 || errorStatus === 403 || errorStatus === 404) return <ProjectNotFound />
   if (error && !project) {
-    return <ProjectLoadError message={error.message} onRetry={() => void refetch()} />
+    return (
+      <ProjectLoadError
+        message={error.message}
+        onRetry={() => void refetch()}
+        isRetrying={isFetching}
+      />
+    )
   }
 
   if (isLoading || !project) {
