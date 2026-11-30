@@ -219,4 +219,16 @@ describe('subscribeReloadReleased', () => {
     expect(ran).toBe(true)
     unsubscribe()
   })
+
+  it('unsubscribing synchronously after drop prevents execution when draining microtasks (CR-L-1)', async () => {
+    let callCount = 0
+    const unsubscribe = subscribeReloadReleased(() => {
+      callCount += 1
+    })
+    const release = holdReload('upload')
+    release()
+    unsubscribe()
+    await new Promise<void>((resolve) => queueMicrotask(resolve))
+    expect(callCount).toBe(0)
+  })
 })

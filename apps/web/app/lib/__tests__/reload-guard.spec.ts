@@ -1,5 +1,14 @@
 import { describe, expect, it, vi } from 'vitest'
 import { holdReload, isReloadHeld, onReloadReleased } from '@/lib/reload-guard'
+import { reportClientError } from '@/lib/telemetry/errors'
+
+vi.mock('@/lib/telemetry/errors', () => ({
+  reportClientError: vi.fn(),
+  sanitizeErrorForReport: vi.fn((err: unknown) => ({
+    message: err instanceof Error ? err.message : String(err),
+    stack: err instanceof Error ? err.stack : undefined,
+  })),
+}))
 
 describe('reload-guard', () => {
   it('release is idempotent', () => {
@@ -43,9 +52,11 @@ describe('reload-guard', () => {
     offSecond()
   })
 
-  it('a throwing listener does not stop the next one, and does not throw out of release()', () => {
-    const errorReported = vi.fn()
-    vi.stubGlobal('reportError', errorReported)
+  it('with reportError undefined, a throwing first listener does not stop the second, and nothing escapes release()', () => {
+    vi.clearAllMocks()
+    const original = (globalThis as unknown as { reportError?: unknown }).reportError
+    // @ts-expect-error test Safari <15.4 where reportError is undefined
+    delete globalThis.reportError
     const boom = new Error('subscriber boom')
     const bad = vi.fn(() => {
       throw boom
@@ -61,11 +72,13 @@ describe('reload-guard', () => {
 
       expect(bad).toHaveBeenCalledTimes(1)
       expect(good).toHaveBeenCalledTimes(1)
-      expect(errorReported).toHaveBeenCalledWith(boom)
+      expect(reportClientError).toHaveBeenCalledWith('subscriber boom', { stack: boom.stack })
     } finally {
       offBad()
       offGood()
-      vi.unstubAllGlobals()
+      if (original !== undefined) {
+        ;(globalThis as unknown as { reportError: unknown }).reportError = original
+      }
     }
   })
 
@@ -110,4 +123,25 @@ describe('reload-guard', () => {
 
     offFirst()
   })
+
+  it('an earlier listener removing and re-adding a later listener gives 0 calls for that drop', () => {
+    let offSecond: () => void = () => {}
+    const second = vi.fn()
+    const first = vi.fn(() => {
+      offSecond()
+      offSecond = onReloadReleased(second)
+    })
+    const offFirst = onReloadReleased(first)
+    offSecond = onReloadReleased(second)
+
+    const release = holdReload('upload')
+    release()
+
+    expect(first).toHaveBeenCalledTimes(1)
+    expect(second).toHaveBeenCalledTimes(0)
+
+    offFirst()
+    offSecond()
+  })
 })
+

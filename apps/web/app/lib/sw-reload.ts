@@ -73,15 +73,25 @@ export function isRealNavigation(event?: NavigationEventLike): boolean {
  * Subscribes to reload release notifications and queues the callback in a
  * microtask so it reads the hold count after any replacement effect (such as
  * React StrictMode remount or a reason change with active remaining true)
- * re-holds.
+ * re-holds. Unsubscribing marks the subscription inactive so a pending
+ * microtask does not notify after disposal.
  */
 export function subscribeReloadReleased(
   onRelease: () => void,
   subscribe: typeof onReloadReleased = onReloadReleased,
 ): () => void {
-  return subscribe(() => {
-    queueMicrotask(onRelease)
+  let active = true
+  const unsubscribe = subscribe(() => {
+    queueMicrotask(() => {
+      if (active) {
+        onRelease()
+      }
+    })
   })
+  return () => {
+    active = false
+    unsubscribe()
+  }
 }
 
 /**
