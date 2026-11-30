@@ -1,5 +1,6 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
-import { act, fireEvent, renderHook, screen, within } from '@testing-library/react'
+import { act, fireEvent, renderHook, screen, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { msg } from '@lingui/core/macro'
 import { ROLES, type SessionUser } from '@crm/shared'
 import { i18n } from '@/lib/i18n'
@@ -236,5 +237,30 @@ describe('ShortcutsSheet', () => {
     expect(
       await screen.findByRole('dialog', { name: 'Клавіатурні скорочення' }),
     ).toBeInTheDocument()
+  })
+
+  // shell-v2 §6 (QA-MED-1 #1547): the palette returns focus to whatever opened it.
+  it('returns focus to the element focused before ⌘K when Esc closes the palette', async () => {
+    renderPalette(testUser)
+    const input = await screen.findByRole('textbox', { name: 'Нотатка' })
+    input.focus()
+    pressMod(input, 'k')
+    await screen.findByRole('dialog', { name: 'Палітра команд' })
+    expect(input).not.toHaveFocus()
+    await userEvent.setup().keyboard('{Escape}')
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Палітра команд' })).toBeNull())
+    expect(input).toHaveFocus()
+  })
+
+  it('returns focus to the trigger button when the palette it opened closes', async () => {
+    const user = userEvent.setup()
+    renderPalette(testUser)
+    const trigger = await screen.findByTestId('palette-trigger')
+    trigger.focus()
+    await user.keyboard('{Enter}')
+    await screen.findByRole('dialog', { name: 'Палітра команд' })
+    await user.keyboard('{Escape}')
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Палітра команд' })).toBeNull())
+    expect(trigger).toHaveFocus()
   })
 })
