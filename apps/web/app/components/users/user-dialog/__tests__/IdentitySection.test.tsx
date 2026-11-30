@@ -99,6 +99,28 @@ describe('IdentitySection — role options (RBAC)', () => {
     expect(screen.getByTestId('user-dialog-role-trigger')).toHaveTextContent('Менеджер')
   })
 
+  it("edit mode explains a MANAGER's locked role with a hint linked to the picker (QA-L-4)", () => {
+    render(<Harness role="MANAGER" />)
+    const hint = screen.getByText(
+      'Роль менеджера задають лише під час створення профілю — змінити її не можна',
+    )
+    expect(hint.id).not.toBe('')
+    expect(screen.getByTestId('user-dialog-role-trigger')).toHaveAttribute(
+      'aria-describedby',
+      hint.id,
+    )
+  })
+
+  it('edit mode for a non-MANAGER role renders no manager hint and no aria-describedby (QA-L-4)', () => {
+    render(<Harness role="SENIOR" />)
+    expect(
+      screen.queryByText(
+        'Роль менеджера задають лише під час створення профілю — змінити її не можна',
+      ),
+    ).toBeNull()
+    expect(screen.getByTestId('user-dialog-role-trigger')).not.toHaveAttribute('aria-describedby')
+  })
+
   it('selecting an option writes the role into the form', async () => {
     render(<Harness isCreate role="SENIOR" />)
     const { user, listbox } = await openRoleOptions()
@@ -109,7 +131,11 @@ describe('IdentitySection — role options (RBAC)', () => {
   it('isSelfAdminEdit disables the role Select and shows the lock hint', () => {
     render(<Harness role="ADMIN" isSelfAdminEdit />)
     expect(screen.getByTestId('user-dialog-role-trigger')).toBeDisabled()
-    expect(screen.getByText('Свою роль змінити не можна')).toBeInTheDocument()
+    const hint = screen.getByText('Свою роль змінити не можна')
+    expect(screen.getByTestId('user-dialog-role-trigger')).toHaveAttribute(
+      'aria-describedby',
+      hint.id,
+    )
   })
 
   it('without isSelfAdminEdit the role Select is enabled and shows no lock hint', () => {
