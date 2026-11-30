@@ -1,4 +1,4 @@
-import { ForbiddenException, HttpStatus } from '@nestjs/common'
+import { ForbiddenException, HttpException, HttpStatus } from '@nestjs/common'
 import { describe, expect, it, vi } from 'vitest'
 import type { SessionUser } from '@crm/shared'
 import { apiError } from '../common/api-error'
@@ -604,18 +604,21 @@ describe('SignedContractsService', () => {
         makePdfSvc(),
       )
 
-      await expect(
-        service.sign({
+      const err = await service
+        .sign({
           userId: seniorUser.id,
           userRole: 'SENIOR',
           typedName: '',
           ip: '127.0.0.1',
           userAgent: 'vt',
           impersonatorId: null,
-        }),
-      ).rejects.toMatchObject({
-        response: expect.objectContaining({ code: 'CONTRACT_NOT_READY', statusCode: 409 }),
-      })
+        })
+        .catch((e: unknown) => e)
+
+      // getResponse(): toMatchObject on the Error itself does not compare `response`.
+      expect(err).toBeInstanceOf(HttpException)
+      expect((err as HttpException).getStatus()).toBe(409)
+      expect((err as HttpException).getResponse()).toMatchObject({ code: 'CONTRACT_NOT_READY' })
       expect(empSvc.markSigned).not.toHaveBeenCalled()
     })
 

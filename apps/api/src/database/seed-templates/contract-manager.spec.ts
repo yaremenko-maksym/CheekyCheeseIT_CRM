@@ -69,11 +69,11 @@ describe('MANAGER_CONTRACT seed template', () => {
     expect(custom.filter((k) => !used.includes(k))).toEqual([])
   })
 
-  it('keeps the draft defaults, inventing no share or e-mail', () => {
+  it('keeps the stub defaults, inventing no share, e-mail or privacy link', () => {
     const byKey = Object.fromEntries(
       MANAGER_CONTRACT.customVariables.map((v) => [v.key, v.defaultValue]),
     )
-    // Copied by hand from the variable list of docs/legal/contract-drafts/contract-manager.md.
+    // Started from the variable list of docs/legal/contract-drafts/contract-manager.md; review round 1 (PR #1549) added privacyNoticeRef and confidentialityTermYears, so the draft lags (follow-up).
     expect(byKey).toEqual({
       managerSharePercent: '[ВПИШИ: число]',
       statementObjectionDays: '10',

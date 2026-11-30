@@ -268,12 +268,14 @@ describe('EmployeeContractsService', () => {
       const { service, db } = makeService()
       db.db.query.employeeContracts.findFirst.mockResolvedValue(contract)
 
-      await expect(service.markReady('user-uuid', mockViewer)).rejects.toMatchObject({
-        response: expect.objectContaining({
-          code: 'CONTRACT_UNFILLED_PLACEHOLDER',
-          statusCode: 400,
-          params: { keys: 'managerSharePercent, privacyNoticeRef' },
-        }),
+      const err = await service.markReady('user-uuid', mockViewer).catch((e) => e)
+
+      // getResponse(): toMatchObject on the Error itself does not compare `response`.
+      expect(err).toBeInstanceOf(HttpException)
+      expect((err as HttpException).getStatus()).toBe(400)
+      expect((err as HttpException).getResponse()).toMatchObject({
+        code: 'CONTRACT_UNFILLED_PLACEHOLDER',
+        params: { keys: 'managerSharePercent, privacyNoticeRef' },
       })
       expect(db.db.transaction).not.toHaveBeenCalled()
     })
@@ -283,11 +285,12 @@ describe('EmployeeContractsService', () => {
       const { service, db } = makeService()
       db.db.query.employeeContracts.findFirst.mockResolvedValue(contract)
 
-      await expect(service.markReady('user-uuid', mockViewer)).rejects.toMatchObject({
-        response: expect.objectContaining({
-          code: 'CONTRACT_BODY_UNFILLED_PLACEHOLDER',
-          statusCode: 400,
-        }),
+      const err = await service.markReady('user-uuid', mockViewer).catch((e) => e)
+
+      expect(err).toBeInstanceOf(HttpException)
+      expect((err as HttpException).getStatus()).toBe(400)
+      expect((err as HttpException).getResponse()).toMatchObject({
+        code: 'CONTRACT_BODY_UNFILLED_PLACEHOLDER',
       })
       expect(db.db.transaction).not.toHaveBeenCalled()
     })
