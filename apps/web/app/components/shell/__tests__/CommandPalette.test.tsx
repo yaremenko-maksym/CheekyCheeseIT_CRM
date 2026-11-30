@@ -1,5 +1,13 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
-import { act, fireEvent, renderHook, screen, waitFor, within } from '@testing-library/react'
+import {
+  act,
+  cleanup,
+  fireEvent,
+  renderHook,
+  screen,
+  waitFor,
+  within,
+} from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { msg } from '@lingui/core/macro'
 import { ROLES, type SessionUser } from '@crm/shared'
@@ -10,6 +18,7 @@ import {
   IS_APPLE,
   SINGLE_KEY_STORAGE_KEY,
   usePageActions,
+  useShortcuts,
   useSingleKeyShortcutsEnabled,
 } from '@/lib/shortcuts'
 import { CommandPalette } from '../CommandPalette'
@@ -262,5 +271,228 @@ describe('ShortcutsSheet', () => {
     await user.keyboard('{Escape}')
     await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Палітра команд' })).toBeNull())
     expect(trigger).toHaveFocus()
+  })
+})
+
+describe('mutation coverage (#1547)', () => {
+  const MOD_CAP = IS_APPLE ? '⌘' : 'Ctrl'
+  const option = (dialog: HTMLElement, label: string) =>
+    within(dialog)
+      .getAllByRole('option')
+      .find((o) => o.dataset['label'] === label)!
+  // eslint-disable-next-line testing-library/no-node-access -- key caps are <kbd>, which have no role
+  const caps = (el: Element) => [...el.querySelectorAll('kbd')].map((k) => k.textContent)
+
+  it('every «G» chord goes to its destination', async () => {
+    const { router } = renderPalette(testUser)
+    await screen.findByRole('textbox', { name: 'Нотатка' })
+    for (const [key, path] of [
+      ['s', '/stats'],
+      ['u', '/users'],
+      ['v', '/vacancies'],
+      ['h', '/'],
+      ['f', '/finance'],
+    ] as const) {
+      fireEvent.keyDown(document.body, { key: 'g' })
+      fireEvent.keyDown(document.body, { key })
+      await vi.waitFor(() => expect(router.state.location.pathname).toBe(path))
+    }
+  })
+
+  it('matches the trimmed query in any case and bolds the matched part', async () => {
+    renderPalette(testUser)
+    const dialog = await openPalette()
+    const query = within(dialog).getByRole('combobox')
+    expect(query).toHaveAttribute('placeholder', 'Пошук дії або розділу')
+    fireEvent.change(query, { target: { value: ' ФІН ' } })
+    const row = option(dialog, 'Фінанси')
+    const bold = within(row).getByText('Фін')
+    expect(bold).toHaveClass('font-semibold')
+    // eslint-disable-next-line testing-library/no-node-access -- the label is split into text nodes around the bold match
+    expect([...bold.parentElement!.childNodes].map((n) => n.textContent)).toEqual(['Фін', 'анси'])
+    fireEvent.change(query, { target: { value: 'ін' } })
+    const mid = within(option(dialog, 'Фінанси')).getByText('ін')
+    // eslint-disable-next-line testing-library/no-node-access -- the label is split into text nodes around the bold match
+    expect([...mid.parentElement!.childNodes].map((n) => n.textContent)).toEqual([
+      'Ф',
+      'ін',
+      'анси',
+    ])
+  })
+
+  it('an empty query bolds nothing', async () => {
+    renderPalette(testUser)
+    const dialog = await openPalette()
+    // eslint-disable-next-line testing-library/no-node-access -- the bold match is a styled span with no role
+    expect(dialog.querySelectorAll('.font-semibold.text-foreground')).toHaveLength(0)
+  })
+
+  it('a destination row shows its chord, a row without one shows no caps', async () => {
+    renderPalette(testUser)
+    const dialog = await openPalette()
+    const finance = option(dialog, 'Фінанси')
+    expect(caps(finance)).toEqual(['G', 'F'])
+    expect(within(finance).getByText('потім')).toBeInTheDocument()
+    expect(caps(option(dialog, 'Адмін'))).toEqual([])
+  })
+
+  it('reopening starts with an empty query', async () => {
+    renderPalette(testUser)
+    let dialog = await openPalette()
+    fireEvent.change(within(dialog).getByRole('combobox'), { target: { value: 'фін' } })
+    pressMod(dialog, 'k')
+    await vi.waitFor(() =>
+      expect(screen.queryByRole('dialog', { name: 'Палітра команд' })).toBeNull(),
+    )
+    pressMod(document.body, 'k')
+    dialog = await screen.findByRole('dialog', { name: 'Палітра команд' })
+    expect(within(dialog).getByRole('combobox')).toHaveValue('')
+  })
+
+  it('has one «Закрити» control, not the dialog cross as well', async () => {
+    renderPalette(testUser)
+    const dialog = await openPalette()
+    expect(within(dialog).getAllByRole('button', { name: 'Закрити' })).toHaveLength(1)
+  })
+
+  it('without page actions there is no «Дії» group', async () => {
+    renderPalette(testUser)
+    const dialog = await openPalette()
+    expect(within(dialog).queryByRole('group', { name: 'Дії' })).toBeNull()
+  })
+
+  it('lists a «navigate» page action under «Перейти», keyed by its group and id, and runs it', async () => {
+    const run = vi.fn()
+    function Page() {
+      usePageActions([
+        { id: 'report', label: msg`Звіт за місяць`, group: 'navigate', run },
+        { id: 'new-txn', label: msg`Нова транзакція`, group: 'page', run: () => {} },
+      ])
+      return <input aria-label="Нотатка" />
+    }
+    renderPalette(testUser, () => <Page />)
+    const dialog = await openPalette()
+    const actions = within(dialog).getByRole('group', { name: 'Дії' })
+    expect(
+      within(actions)
+        .getAllByRole('option')
+        .map((o) => o.dataset['label']),
+    ).toEqual(['Нова транзакція'])
+    expect(option(dialog, 'Нова транзакція')).toHaveAttribute('data-value', 'page:new-txn')
+    const go = within(dialog).getByRole('group', { name: 'Перейти' })
+    expect(within(go).queryByText('Нова транзакція')).toBeNull()
+    expect(within(dialog).getAllByText('Нова транзакція')).toHaveLength(1)
+    const report = within(go).getByRole('option', { name: /Звіт за місяць/ })
+    expect(report).toHaveAttribute('data-value', 'navigate:report')
+    fireEvent.click(report)
+    expect(run).toHaveBeenCalledTimes(1)
+  })
+
+  it('desktop: the search field names itself, shows its label and the platform ⌘K cap', async () => {
+    renderPalette(testUser)
+    const trigger = await screen.findByRole('button', { name: 'Пошук або команда' })
+    expect(trigger).toHaveAttribute('aria-keyshortcuts', IS_APPLE ? 'Meta+K' : 'Control+K')
+    expect(within(trigger).getByText('Пошук або команда')).toBeInTheDocument()
+    expect(caps(trigger)).toEqual([`${MOD_CAP}K`])
+    expect(within(trigger).getByText(`${MOD_CAP}K`)).toHaveClass('rounded', 'border')
+  })
+
+  it('tablet: an icon button opens the palette', async () => {
+    installMatchMedia(768)
+    renderInRouter(
+      (outlet) => (
+        <>
+          <CommandPalette user={testUser} />
+          {outlet}
+        </>
+      ),
+      { paths: PATHS, entries: ['/finance'], page: () => <p>page</p> },
+    )
+    const trigger = await screen.findByRole('button', { name: 'Пошук або команда' })
+    expect(trigger).toHaveAttribute('aria-keyshortcuts', IS_APPLE ? 'Meta+K' : 'Control+K')
+    expect(trigger).toHaveTextContent(/^$/)
+    fireEvent.click(trigger)
+    expect(await screen.findByRole('dialog', { name: 'Палітра команд' })).toBeInTheDocument()
+  })
+
+  it('the footer closes the palette as it opens the sheet and shows the platform cap', async () => {
+    renderPalette(testUser)
+    const dialog = await openPalette()
+    const footer = within(dialog).getByRole('button', { name: /усі скорочення/ })
+    expect(caps(footer)).toEqual([MOD_CAP, '/'])
+    expect(footer).toHaveClass('focus-visible:ring-2', 'pointer-coarse:h-11')
+    act(() => {
+      fireEvent.click(footer)
+    })
+    await screen.findByRole('dialog', { name: 'Клавіатурні скорочення' })
+    // The open sheet marks the rest aria-hidden, so look the palette up by its test id.
+    expect(screen.queryByTestId('command-palette')).toBeNull()
+  })
+
+  describe('the sheet', () => {
+    function ListPage() {
+      useShortcuts([
+        { key: 'j', label: msg`Наступний рядок`, group: 'list', run: () => {} },
+        { key: 'j', mod: true, label: msg`Інший рядок`, group: 'list', run: () => {} },
+        { key: 'x', label: msg`Лише адмін`, group: 'list', roles: ['ADMIN'], run: () => {} },
+      ])
+      return <input aria-label="Нотатка" />
+    }
+
+    async function openSheet(user: SessionUser = testUser, page?: () => React.ReactNode) {
+      renderPalette(user, page)
+      await screen.findByRole('textbox', { name: 'Нотатка' })
+      pressMod(document.body, '/')
+      return screen.findByRole('dialog', { name: 'Клавіатурні скорочення' })
+    }
+    const row = (sheet: HTMLElement, list: string, label: string) =>
+      within(within(sheet).getByRole('list', { name: list }))
+        .getAllByRole('listitem')
+        .find((li) => li.dataset['label'] === label)!
+
+    it('«Загальні» lists the palette, the sheet (⌘/ or ?) and Esc', async () => {
+      const sheet = await openSheet()
+      const general = within(sheet).getByRole('list', { name: 'Загальні' })
+      expect(
+        within(general)
+          .getAllByRole('listitem')
+          .map((li) => li.dataset['label']),
+      ).toEqual(['Палітра команд', 'Клавіатурні скорочення', 'Закрити панель або діалог'])
+      expect(caps(row(sheet, 'Загальні', 'Палітра команд'))).toEqual([MOD_CAP, 'K'])
+      const sheetRow = row(sheet, 'Загальні', 'Клавіатурні скорочення')
+      expect(caps(sheetRow)).toEqual([MOD_CAP, '/', '?'])
+      expect(within(sheetRow).getAllByText('або')).toHaveLength(1)
+      expect(within(sheetRow).queryByText('потім')).toBeNull()
+      expect(caps(row(sheet, 'Загальні', 'Закрити панель або діалог'))).toEqual(['Esc'])
+    })
+
+    it('a chord row reads «G потім F», with «потім» between the caps only', async () => {
+      const sheet = await openSheet()
+      const finance = row(sheet, 'Перехід', 'Фінанси')
+      expect(caps(finance)).toEqual(['G', 'F'])
+      expect(finance).toHaveTextContent(/^ФінансиGпотімF$/)
+    })
+
+    it('«Списки» shows only when a screen registers one, splits a bare key from its mod twin and filters by role', async () => {
+      let sheet = await openSheet()
+      expect(within(sheet).queryByRole('heading', { name: 'Списки' })).toBeNull()
+      cleanup()
+      sheet = await openSheet(testUser, () => <ListPage />)
+      const list = within(sheet).getByRole('list', { name: 'Списки' })
+      expect(
+        within(list)
+          .getAllByRole('listitem')
+          .map((li) => li.dataset['label']),
+      ).toEqual(['Наступний рядок', 'Інший рядок', 'Лише адмін'])
+      expect(caps(row(sheet, 'Списки', 'Наступний рядок'))).toEqual(['J'])
+      expect(row(sheet, 'Списки', 'Наступний рядок')).toHaveTextContent(/^Наступний рядокJ$/)
+      cleanup()
+      sheet = await openSheet({ ...testUser, role: 'JUNIOR' }, () => <ListPage />)
+      expect(
+        within(within(sheet).getByRole('list', { name: 'Списки' }))
+          .getAllByRole('listitem')
+          .map((li) => li.dataset['label']),
+      ).toEqual(['Наступний рядок', 'Інший рядок'])
+    })
   })
 })

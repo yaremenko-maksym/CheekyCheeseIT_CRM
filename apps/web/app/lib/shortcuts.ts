@@ -86,7 +86,8 @@ export function isEditableTarget(t: EventTarget | null): boolean {
 
 // ── the single-key switch ───────────────────────────────────────────────────
 
-function readSingleKey(): boolean {
+/** The stored switch, default on; exported for its test (module code runs once, at import). */
+export function readSingleKey(): boolean {
   try {
     return localStorage.getItem(SINGLE_KEY_STORAGE_KEY) !== 'false'
   } catch {
@@ -105,6 +106,7 @@ function setSingleKey(v: boolean): void {
   } catch {
     // Storage blocked: `singleKeyOn` still holds for this session.
   }
+  // Stryker disable next-line ArithmeticOperator: the counter only has to change to notify subscribers; -1 changes it as well.
   singleKey.set(singleKey.get() + 1)
 }
 
@@ -220,10 +222,9 @@ export function useShortcuts(list: readonly Shortcut[]): void {
   useLayoutEffect(() => {
     latest.current = list
   })
-  const signature = list
-    .map((s) => `${s.mod ? 'mod+' : ''}${s.key}:${s.id ?? s.label.id}`)
-    .join('|')
+  const signature = list.map((s) => `${Boolean(s.mod)}:${s.key}:${s.id ?? s.label.id}`).join('|')
   useEffect(() => {
+    // Stryker disable next-line OptionalChaining: the list length is in the signature, so index i always exists when a registered run fires; the chain only narrows the type.
     const stable = latest.current.map((s, i) => ({ ...s, run: () => latest.current[i]?.run() }))
     return register(stable)
   }, [signature])
@@ -256,6 +257,7 @@ export function usePageActions(actions: PaletteAction[]): void {
   })
   const signature = actions.map((a) => `${a.group}:${a.id}:${a.label.id}`).join('|')
   useEffect(() => {
+    // Stryker disable next-line OptionalChaining: the action count is in the signature, so index i always exists when a registered run fires; the chain only narrows the type.
     const stable = latest.current.map((a, i) => ({ ...a, run: () => latest.current[i]?.run() }))
     pageActions.set([...pageActions.get(), ...stable])
     return () => pageActions.set(pageActions.get().filter((a) => !stable.includes(a)))
@@ -269,12 +271,15 @@ export function useRegisteredPageActions(): readonly PaletteAction[] {
 // ── key-cap labels ──────────────────────────────────────────────────────────
 
 /** ⌘ on Apple platforms, Ctrl elsewhere; read once (shell-v2 «Command palette»). */
-export const IS_APPLE: boolean = (() => {
-  if (typeof navigator === 'undefined') return false
-  const nav = navigator as Navigator & { userAgentData?: { platform?: string } }
-  const platform = nav.userAgentData?.platform ?? nav.platform ?? ''
-  return /mac|iphone|ipad/i.test(platform)
-})()
+export function isApplePlatform(
+  nav: { platform: string; userAgentData?: { platform?: string } } | undefined,
+): boolean {
+  if (!nav) return false
+  return /mac|iphone|ipad/i.test(nav.userAgentData?.platform ?? nav.platform)
+}
+
+// `globalThis.navigator` is undefined, not a ReferenceError, outside a browser.
+export const IS_APPLE: boolean = isApplePlatform(globalThis.navigator)
 
 const KEY_CAPS: Record<string, string> = { Enter: '↵', Escape: 'Esc', ArrowUp: '↑', ArrowDown: '↓' }
 

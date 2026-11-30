@@ -4,10 +4,20 @@ import { msg } from '@lingui/core/macro'
 import {
   IS_APPLE,
   SINGLE_KEY_STORAGE_KEY,
+  createStore,
+  isApplePlatform,
   isEditableTarget,
+  keyCaps,
+  readSingleKey,
+  usePageActions,
+  useRegisteredPageActions,
+  useRegisteredShortcuts,
   useSearchShortcut,
   useShortcut,
+  useShortcuts,
   useSingleKeyShortcutsEnabled,
+  type PaletteAction,
+  type Shortcut,
 } from '@/lib/shortcuts'
 
 function press(target: EventTarget, key: string, init: KeyboardEventInit = {}): void {
@@ -306,5 +316,284 @@ describe('review fixes (CR #1547)', () => {
     expect(run).not.toHaveBeenCalled()
     press(document.body, 'k', { ctrlKey: true })
     expect(run).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('mutation coverage (#1547)', () => {
+  const label = msg`Тест`
+
+  it('stores the switch under the documented key', () => {
+    expect(SINGLE_KEY_STORAGE_KEY).toBe('crm.shortcuts.singleKey')
+    const { result, unmount } = renderHook(() => useSingleKeyShortcutsEnabled())
+    act(() => result.current[1](false))
+    expect(localStorage.getItem('crm.shortcuts.singleKey')).toBe('false')
+    unmount()
+  })
+
+  it('createStore stops notifying a listener once it unsubscribes', () => {
+    const store = createStore(0)
+    const listener = vi.fn()
+    const unsubscribe = store.subscribe(listener)
+    store.set(1)
+    unsubscribe()
+    store.set(2)
+    expect(listener).toHaveBeenCalledTimes(1)
+    expect(store.get()).toBe(2)
+  })
+
+  it('every non-text input type is not an editable target', () => {
+    for (const type of [
+      'button',
+      'color',
+      'file',
+      'hidden',
+      'image',
+      'radio',
+      'range',
+      'reset',
+      'submit',
+    ]) {
+      const input = mount(document.createElement('input'))
+      input.type = type
+      expect(isEditableTarget(input)).toBe(false)
+    }
+  })
+
+  it('a fresh module has single keys on and no page actions', async () => {
+    const mod = await importFor('Win32')
+    const { result } = renderHook(() => [
+      mod.useSingleKeyShortcutsEnabled()[0],
+      mod.useRegisteredPageActions(),
+    ])
+    expect(result.current).toEqual([true, []])
+  })
+
+  it('reads the stored switch: off only for "false", on when storage cannot be read', () => {
+    expect(readSingleKey()).toBe(true)
+    localStorage.setItem(SINGLE_KEY_STORAGE_KEY, 'false')
+    expect(readSingleKey()).toBe(false)
+    vi.stubGlobal('localStorage', {
+      getItem: () => {
+        throw new Error('blocked')
+      },
+    })
+    try {
+      expect(readSingleKey()).toBe(true)
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
+
+  it('isApplePlatform: no navigator is not Apple; userAgentData wins over platform', () => {
+    expect(isApplePlatform(undefined)).toBe(false)
+    expect(isApplePlatform({ platform: 'MacIntel' })).toBe(true)
+    expect(isApplePlatform({ platform: 'iPhone' })).toBe(true)
+    expect(isApplePlatform({ platform: 'Win32' })).toBe(false)
+    expect(isApplePlatform({ platform: 'Win32', userAgentData: { platform: 'macOS' } })).toBe(true)
+    expect(isApplePlatform({ platform: 'MacIntel', userAgentData: { platform: 'Windows' } })).toBe(
+      false,
+    )
+  })
+
+  it('a key event another handler already took, or one inside IME composition, runs nothing', () => {
+    const run = vi.fn()
+    renderHook(() => useShortcut({ key: 'x', label, run }))
+    const el = mount(document.createElement('div'))
+    const stop = (e: Event) => e.preventDefault()
+    el.addEventListener('keydown', stop)
+    press(el, 'x')
+    el.removeEventListener('keydown', stop)
+    press(document.body, 'x', { isComposing: true })
+    expect(run).not.toHaveBeenCalled()
+    press(document.body, 'x')
+    expect(run).toHaveBeenCalledTimes(1)
+  })
+
+  it('a bare key never runs a mod shortcut bound to the same key', () => {
+    const run = vi.fn()
+    renderHook(() => useShortcut({ key: 'k', mod: true, label, run }))
+    press(document.body, 'k')
+    expect(run).not.toHaveBeenCalled()
+  })
+
+  it('inside a chord window an unbound second key runs nothing, not another single key', () => {
+    const single = vi.fn()
+    const chord = vi.fn()
+    renderHook(() =>
+      useShortcuts([
+        { key: 'a', label, run: single },
+        { key: 'g f', label, run: chord },
+      ]),
+    )
+    press(document.body, 'g')
+    press(document.body, 'u')
+    expect(single).not.toHaveBeenCalled()
+    expect(chord).not.toHaveBeenCalled()
+  })
+
+  it('adds the document listener once and removes it when the last shortcut unmounts', () => {
+    const add = vi.spyOn(document, 'addEventListener')
+    const remove = vi.spyOn(document, 'removeEventListener')
+    try {
+      const first = renderHook(() => useShortcut({ key: 'x', label, run: () => {} }))
+      const second = renderHook(() => useShortcut({ key: 'y', label, run: () => {} }))
+      expect(add.mock.calls.filter(([type]) => type === 'keydown')).toHaveLength(1)
+      first.unmount()
+      expect(remove.mock.calls.filter(([type]) => type === 'keydown')).toHaveLength(0)
+      second.unmount()
+      expect(remove.mock.calls.filter(([type]) => type === 'keydown')).toHaveLength(1)
+    } finally {
+      add.mockRestore()
+      remove.mockRestore()
+    }
+  })
+
+  it('unmounting one set keeps the other set working', () => {
+    const y = vi.fn()
+    const first = renderHook(() => useShortcut({ key: 'x', label, run: () => {} }))
+    renderHook(() => useShortcut({ key: 'y', label, run: y }))
+    first.unmount()
+    press(document.body, 'y')
+    expect(y).toHaveBeenCalledTimes(1)
+  })
+
+  it('a chord started before the last shortcut unmounted does not carry over', () => {
+    const run = vi.fn()
+    const first = renderHook(() => useShortcut({ key: 'g f', label, run: () => {} }))
+    press(document.body, 'g')
+    first.unmount()
+    renderHook(() => useShortcut({ key: 'f', label, run }))
+    press(document.body, 'f')
+    expect(run).toHaveBeenCalledTimes(1)
+  })
+
+  it('re-registers when a key, the mod flag or the id changes, and runs the latest closure', () => {
+    const calls: string[] = []
+    const { result, rerender } = renderHook(
+      ({ s }: { s: Shortcut }) => {
+        useShortcuts([s])
+        return useRegisteredShortcuts()
+      },
+      {
+        initialProps: {
+          s: { key: 'x', id: 'a', label, run: () => void calls.push('x1') } as Shortcut,
+        },
+      },
+    )
+    rerender({ s: { key: 'x', id: 'a', label, run: () => calls.push('x2') } })
+    press(document.body, 'x')
+    expect(calls).toEqual(['x2'])
+    rerender({ s: { key: 'y', id: 'a', label, run: () => calls.push('y') } })
+    press(document.body, 'x')
+    press(document.body, 'y')
+    expect(calls).toEqual(['x2', 'y'])
+    rerender({ s: { key: 'y', mod: true, id: 'a', label, run: () => calls.push('mod') } })
+    press(document.body, 'y')
+    expect(calls).toEqual(['x2', 'y'])
+    rerender({ s: { key: 'y', mod: true, id: 'b', label, run: () => {} } })
+    expect(result.current.map((s) => s.id)).toEqual(['b'])
+  })
+
+  it('re-registers a shortcut without an id when its label changes', () => {
+    const { result, rerender } = renderHook(
+      ({ l }: { l: ReturnType<typeof msg> }) => {
+        useShortcuts([{ key: 'x', label: l, run: () => {} }])
+        return useRegisteredShortcuts()
+      },
+      { initialProps: { l: msg`Перша` } },
+    )
+    rerender({ l: msg`Друга` })
+    expect(result.current.map((s) => s.label.message)).toEqual(['Друга'])
+  })
+
+  it('tells two lists apart even when their parts would run together', () => {
+    const { result, rerender } = renderHook(
+      ({ list }: { list: Shortcut[] }) => {
+        useShortcuts(list)
+        return useRegisteredShortcuts()
+      },
+      {
+        initialProps: {
+          list: [
+            { key: 'a', id: 'x', label, run: () => {} },
+            { key: 'b', id: 'y', label, run: () => {} },
+          ],
+        },
+      },
+    )
+    rerender({ list: [{ key: 'a', id: 'xfalse:b:y', label, run: () => {} }] })
+    expect(result.current.map((s) => s.id)).toEqual(['xfalse:b:y'])
+  })
+
+  it('the search shortcut is listed under «Загальні» as «Пошук на сторінці», and a missing input is not an error', () => {
+    const ref = { current: null }
+    const { result } = renderHook(() => {
+      useSearchShortcut(ref)
+      return useRegisteredShortcuts()
+    })
+    expect(result.current.map((s) => [s.key, s.group, s.label.message])).toEqual([
+      ['/', 'general', 'Пошук на сторінці'],
+    ])
+    expect(() => press(document.body, '/', { code: 'Slash' })).not.toThrow()
+  })
+
+  describe('usePageActions', () => {
+    const action = (id: string, run = () => {}): PaletteAction => ({
+      id,
+      label: msg`Дія`,
+      group: 'page',
+      run,
+    })
+
+    it('runs the latest closure, follows an id change and leaves other screens alone on unmount', () => {
+      const calls: string[] = []
+      const other = renderHook(() => usePageActions([action('other')]))
+      const { result, rerender, unmount } = renderHook(
+        ({ a }: { a: PaletteAction }) => {
+          usePageActions([a])
+          return useRegisteredPageActions()
+        },
+        { initialProps: { a: action('mine', () => calls.push('first')) } },
+      )
+      rerender({ a: action('mine', () => calls.push('second')) })
+      result.current.find((a) => a.id === 'mine')?.run()
+      expect(calls).toEqual(['second'])
+      rerender({ a: action('renamed') })
+      expect(result.current.map((a) => a.id)).toEqual(['other', 'renamed'])
+      unmount()
+      const after = renderHook(() => useRegisteredPageActions())
+      expect(after.result.current.map((a) => a.id)).toEqual(['other'])
+      other.unmount()
+      expect(renderHook(() => useRegisteredPageActions()).result.current).toEqual([])
+    })
+
+    it('tells two action lists apart even when their parts would run together', () => {
+      const { result, rerender } = renderHook(
+        ({ list }: { list: PaletteAction[] }) => {
+          usePageActions(list)
+          return useRegisteredPageActions()
+        },
+        { initialProps: { list: [action('a'), action('b')] } },
+      )
+      const labelId = action('a').label.id
+      rerender({ list: [action(`a:${labelId}page:b`)] })
+      expect(result.current.map((a) => a.id)).toEqual([`a:${labelId}page:b`])
+    })
+  })
+
+  describe('keyCaps', () => {
+    it('draws named keys as symbols, letters upper-case and a chord as two caps', () => {
+      expect(keyCaps({ key: 'Enter' })).toEqual(['↵'])
+      expect(keyCaps({ key: 'Escape' })).toEqual(['Esc'])
+      expect(keyCaps({ key: 'ArrowUp' })).toEqual(['↑'])
+      expect(keyCaps({ key: 'ArrowDown' })).toEqual(['↓'])
+      expect(keyCaps({ key: 'g f' })).toEqual(['G', 'F'])
+      expect(keyCaps({ key: '/' })).toEqual(['/'])
+    })
+
+    it('puts the platform mod cap first', async () => {
+      expect((await importFor('MacIntel')).keyCaps({ key: 'k', mod: true })).toEqual(['⌘', 'K'])
+      expect((await importFor('Win32')).keyCaps({ key: 'k', mod: true })).toEqual(['Ctrl', 'K'])
+    })
   })
 })

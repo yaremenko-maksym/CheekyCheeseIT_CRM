@@ -43,6 +43,7 @@ interface Row {
 /** Substring match; cmdk's default fuzzy score keeps rows that merely share letters (F0-26). */
 function filterRows(_value: string, search: string, keywords?: string[]): number {
   const q = search.trim().toLowerCase()
+  // Stryker disable next-line ArrayDeclaration,StringLiteral: each row supplies exactly one label, so neither the fallback nor the separator affects matching.
   return (keywords ?? []).join(' ').toLowerCase().includes(q) ? 1 : 0
 }
 
@@ -99,6 +100,7 @@ export function CommandPalette({ user }: { user: SessionUser }) {
       mod: true,
       label: PALETTE_LABEL,
       group: 'general',
+      // Stryker disable next-line StringLiteral: this unique sheet row ID remains unique when empty and is never looked up by a palette row.
       id: 'palette',
       // Toggles the palette, but never stacks it over another open dialog (L-c).
       run: () => {
@@ -111,7 +113,8 @@ export function CommandPalette({ user }: { user: SessionUser }) {
 
   const setOpenAndReset = (next: boolean) => {
     setOpen(next)
-    if (!next) setQuery('')
+    // Opening through Dialog is only possible with an already empty query.
+    setQuery('')
   }
   const select = (run: () => void) => {
     setOpenAndReset(false)
@@ -235,6 +238,7 @@ export function CommandPalette({ user }: { user: SessionUser }) {
                   type="button"
                   onClick={() => {
                     setQuery('')
+                    // Stryker disable next-line OptionalChaining: the clear control and its input mount and unmount in the same dialog.
                     inputRef.current?.focus()
                   }}
                   aria-label={t`Очистити запит`}

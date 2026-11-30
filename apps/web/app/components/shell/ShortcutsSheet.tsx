@@ -50,7 +50,8 @@ export function Kbd({ children, className }: { children: string; className?: str
 /** The caps of one binding; a chord reads «G потім F». */
 export function KeyCaps({ shortcut }: { shortcut: Pick<Shortcut, 'key' | 'mod'> }) {
   const caps = keyCaps(shortcut)
-  const chord = !shortcut.mod && caps.length > 1
+  // «потім» goes between caps only (i > 0), so a one-cap key needs no length check.
+  const chord = !shortcut.mod
   return (
     <span className="inline-flex items-center gap-1">
       {caps.map((cap, i) => (
@@ -78,7 +79,7 @@ function rowsOf(list: readonly Shortcut[], group: ShortcutGroup, role: SessionUs
   const rows: Row[] = []
   for (const s of list) {
     if (s.group !== group || (s.roles && !s.roles.includes(role))) continue
-    const id = s.id ?? `${s.mod ? 'mod+' : ''}${s.key}`
+    const id = s.id ?? `${Boolean(s.mod)}:${s.key}`
     const row = rows.find((r) => r.id === id)
     if (row) row.bindings.push(s)
     else rows.push({ id, label: s.label, bindings: [s] })
@@ -96,6 +97,7 @@ export function ShortcutsSheet({ user }: { user: SessionUser }) {
   const [singleKey, setSingleKey] = useSingleKeyShortcutsEnabled()
   const registered = useRegisteredShortcuts()
   // The open flag is module state; it must not outlive the sheet (sign-out, onboarding).
+  // Stryker disable next-line ArrayDeclaration: any constant dependency list runs the cleanup on unmount only, the same as `[]`.
   useEffect(() => () => sheetOpen.set(false), [])
 
   // ⌘/ is never switched off, so the sheet that turns single keys back on stays one chord away.
@@ -117,7 +119,7 @@ export function ShortcutsSheet({ user }: { user: SessionUser }) {
   const columns = COLUMNS.map((c) => {
     const rows = rowsOf(registered, c.group, user.role)
     if (c.group === 'general')
-      rows.push({ id: 'esc', label: ESC_LABEL, bindings: [{ key: 'Escape' }] })
+      rows.push({ id: ESC_LABEL.id, label: ESC_LABEL, bindings: [{ key: 'Escape' }] })
     return { ...c, rows }
   })
 
