@@ -1042,7 +1042,8 @@ export const confirmDiscardDraft = (w, h) =>
 // Meta reads status · {time} · type (the one row rule, primitives-v2 §12.0): the status first, the send time next, the type last; it wraps (2 lines), time never truncates.
 export const DRAFT = {
   failed: { kind: 'failed', amount: AMOUNT, state: `Не збережено · ${SENT_AT} · Витрата` },
-  unknown: { kind: 'unknown', amount: AMOUNT, state: `Результат невідомий · ${SENT_AT} · Витрата` },
+  // R12-01: «Невідомо» is the one draft row title (every list, menu and table), so a row stays one line.
+  unknown: { kind: 'unknown', amount: AMOUNT, state: `Невідомо · ${SENT_AT} · Витрата` },
   armed: {
     kind: 'armed',
     amount: '320,00',
@@ -1068,7 +1069,6 @@ const ICON = {
   inflight: 'loader-circle',
   armed: 'clock',
 }
-export const SHORT = { unknown: 'Невідомо' }
 // R11-10: a delete confirm names the record's facts in a <dl> (Сума, Дата) and the warning as its own sentences.
 export const DELETE_FACTS = `<dl style="display:grid;grid-template-columns:auto minmax(0,1fr);gap:2px 12px;margin:0"><dt class="muted">Сума</dt><dd class="num" style="margin:0;color:var(--fg);white-space:nowrap">−1 200,00 USD</dd><dt class="muted">Дата</dt><dd class="num" style="margin:0;color:var(--fg)">11.11.2026</dd></dl><p style="margin:8px 0 0">Цю дію не можна скасувати. Чек теж буде видалено.</p>`
 const draftRow = ({ kind, amount, state }, { menu = false } = {}) => {
@@ -1077,10 +1077,9 @@ const draftRow = ({ kind, amount, state }, { menu = false } = {}) => {
   const time = parts.find((x) => /^\d{1,2}:\d{2}$/.test(x)) || ''
   const type = parts.at(-1)
   const open = `<button type="button" class="btn sm" style="font-size:14px;padding:0 12px;background:${t ? `color-mix(in oklch, ${t} 16%, transparent)` : 'var(--surface)'};color:${t || 'var(--fg)'}">Відкрити</button>`
-  // R11-03: a short title, so the row stays one line; the full state is the accessible name and the open form's.
   return txnRow(
     {
-      t: SHORT[kind] || parts[0],
+      t: parts[0],
       s: `${type} · Без проєкту`,
       a: `−${amount} USD`,
       time,

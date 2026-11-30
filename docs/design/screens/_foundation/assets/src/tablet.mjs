@@ -85,13 +85,14 @@ export const txnPane = (body, chipList = ['Усі', 'Витрати', 'Дохо�
   `<section aria-label="Транзакції" class="col" style="width:440px;flex:none;border-right:1px solid var(--border)">
   <div class="row" style="height:56px;padding:0 8px 0 16px;flex:none"><div class="grow t-title">Фінанси</div><span class="iconbtn" aria-label="Сповіщення, 2 нові">${icon('bell', { size: 22 })}<i class="dot"></i></span></div>
   ${searchField('Пошук транзакцій')}${chips(chipList)}<div style="flex:1;min-height:0;overflow:hidden;margin-bottom:20px">${body}</div></section>`
-// Every row at ≥ 640 carries the «…» slot, the selected row of a two-pane list included (R2-30). `selected` is the
+// Every row at ≥ 640 carries the «…» slot (R2-30), except in the two-pane list (≥ 900, R12-01): the detail is on
+// screen and its header holds the actions, as on desktop with the panel open, so the title gets the 44 px. `selected` is the
 // index of the row the detail pane shows (R2-03: the selected row IS the detail record); -1 = none (one pane).
 export function txnGroups(twoPane = false, { rows = TXNS, selected = 0, marked = -1 } = {}) {
   // r10: the selected / marked row is styled by a class (the r9 txnRow markup made the old string replace miss, so
   // the two-pane list lost its selection); the list is one .txnlist with the «…» track reserved (--act 44).
   const row = (x, i) => {
-    const r = txnRow(x, { menu: true })
+    const r = txnRow(x, { menu: !twoPane })
     if (i === selected && twoPane)
       return r.replace('class="lrow two txn"', 'aria-current="true" class="lrow two txn sel"')
     if (i === marked) return r.replace('class="lrow two txn"', 'class="lrow two txn mark"')

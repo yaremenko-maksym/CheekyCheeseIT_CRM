@@ -192,25 +192,19 @@ export function dayTotal(rows) {
 // Amount, percentage and time never truncate.
 
 // OD-1 / OD-3 / OD-7 row anatomy (primitives-v2 §12.0, the one rule; r10 after council r9 R9-01 / R9-02):
-// ONE grid template for every row of every list of a class, so every track has the same x AND width in every row
-// and every section (no content-sized column):
-//   [lead 36] 12 [main minmax(0,1fr)] 12 [trail var(--amt)] [act var(--act)]
-//   line 1: title (wraps, OD-7)  | amount (right, tabular; the track fits «−12 400,00 UAH», 128 px at 16 px)
-//   line 2: type label           | [status chip slot] [clip slot 14] [time] (right-aligned, in the fixed track)
-//   line 3: project (phone only, the full width of main + trail, so typical values never wrap; OD-7 re-balance)
-//   a list ≥ 552 px wide (a container query on .txnlist; never on a card, containment would break the subgrid):
-//   the project returns to line 2 at x = type + 80;
-//   a narrower card (the two-pane list pane) keeps it on line 3, so the project track is never 113 px (R9-01).
-// Status and receipt slots live in the fixed trailing track, so a chip never moves the project; the clip slot is
-// reserved on every row. A number never wraps (research 2026-11-29): the track is sized to «−12 400,00 UAH». --amt: 128 (≥ 360), 120 at 15 px (< 360); --act: 44 when the list has row menus.
+// ONE grid template for every row of every list of a class:
+//   [lead 36 / 0 under 552] 12 [main minmax(0,1fr)] 12 [amount max-content] [act var(--act)]
+//   line 1: title (wraps, OD-7)    | amount (right edge, tabular, never wraps)
+//   line 2: type, then the project when both fit | status chip, clip slot 14, time (on the trailing edge)
+// --act: 44 when the list has row menus.
 // The skeleton is this same function (skeleton: true): the same cells, placeholder bars at the same line heights.
 export const TYPE_SLOT = 72
-// r10 (R10-06): the trailing track is sized to its CONTENT, the widest amount of the whole list, not a guessed width:
-// in code one `grid-template-columns` with a `max-content` trail on the list and `subgrid` rows; in these mockups the
-// list wrapper (.txnlist, or a lone card) gets `--amt` measured from its widest amount (AMT_FIT below), so every row
-// and section shares one x and width per track (R9-01) and typical titles fit one line. In a list under 552 px (the phone,
-// the two-pane list pane; a container query on .txnlist) the lead tile goes: the type label already names the kind (OD-5: no icons in rounded squares), and the title gets 48 px. R11-03: line 2 is one wrapping line, the type and then the project when both fit (else the project wraps under the type); from 552 the type has a 72 px slot and the project never wraps.
-export const TXN_CSS = `.txn{display:grid;grid-template-columns:var(--lead,36px) minmax(0,1fr) var(--amt,128px) var(--act,0px);column-gap:12px;row-gap:2px;align-items:start;min-height:64px;padding:8px 16px}
+// R12-01: the trailing track is the row's own amount at `max-content` (a number never wraps and is never cut). The
+// amount, the time and the chip align on the row's trailing EDGE, so every list keeps one trailing x while the title
+// gets every pixel its row's amount leaves; the time and the chip ride on line 2. In a list under 552 px (the phone,
+// the two-pane list pane; a container query) the lead tile goes: the type label already names the kind (OD-5).
+export const TXN_CSS = `.txn{display:grid;grid-template-columns:var(--lead,36px) minmax(0,1fr) max-content var(--act,0px);column-gap:12px;row-gap:2px;align-items:start;min-height:64px;padding:8px 16px}
+.txn:not(:has(> .act)){grid-template-columns:var(--lead,36px) minmax(0,1fr) max-content}
 .narrow .txn{padding:8px 12px}
 .narrow .txn .amount{font-size:15px}
 .txn > .lead{grid-row:1 / span 3;margin-top:2px}
@@ -227,9 +221,7 @@ export const TXN_CSS = `.txn{display:grid;grid-template-columns:var(--lead,36px)
 .txn[data-bg=card]{background:var(--card)}
 .skb{display:inline-block;vertical-align:middle;border-radius:6px}
 @container (min-width:552px){.txn .meta{flex-wrap:nowrap}.txn .typ{width:${TYPE_SLOT}px}}
-@container (max-width:551px){.txn{--lead:0px;--inset:16px !important}.txn > .lead{display:none}.txn > :is([data-track=title],.l2,[data-slot=action],.msg){margin-left:-12px}}`
-// The measured trailing track (mockup stand-in for max-content + subgrid): per list, the widest amount, at least 72.
-export const AMT_FIT = `<script>document.fonts.ready.then(()=>{const lists=new Set([...document.querySelectorAll('.txn')].map((r)=>r.closest('.txnlist')||r.parentElement));for(const l of lists){const w=Math.max(72,...[...l.querySelectorAll('.txn [data-track=amount]')].map((a)=>{const s=a.firstElementChild||a;return Math.ceil(s.offsetWidth)}));l.style.setProperty('--amt',w+'px')}})</script>`
+@container (max-width:551px){.txn [data-track=title],.txn .amount{font-size:15px}.txn{--lead:0px;--inset:16px !important;column-gap:8px}.txn > .lead{display:none}.txn > :is([data-track=title],.l2,[data-slot=action],.msg){margin-left:-8px;width:calc(100% + 8px)}}`
 export function txnRow(
   x,
   { compact = false, menu = false, skeleton = false, i = 0, action = '', tone = '' } = {},

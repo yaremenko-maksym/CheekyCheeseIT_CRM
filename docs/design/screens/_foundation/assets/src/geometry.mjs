@@ -179,6 +179,25 @@ function measure(parts) {
     th: {},
     primary: null,
     prox: [],
+    oneline: [],
+  }
+  // R12-01: a typical title is one line in a list row at every checked width (375, 1000, 1024, 1180, 1440).
+  const PHONE = ['Зарплата, Розробник 4', 'Дмитро Лисенко', 'Надходження від клієнта', 'Невідомо']
+  const WIDE = [...PHONE, 'Переказ на рахунок компанії']
+  const DESK = [...WIDE, 'Підписка на дизайн-інструмент']
+  const ONE = { 375: PHONE, 1000: WIDE, 1024: DESK, 1180: DESK, 1440: DESK }[innerWidth]
+  if (ONE) {
+    const NAMES = new Set(ONE)
+    const tw = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT)
+    for (let n = tw.nextNode(); n; n = tw.nextNode()) {
+      if (!NAMES.has(n.data.trim())) continue
+      if (!n.parentElement.closest('[data-row], tr, [role=option], [role=menuitem]')) continue
+      const rg = document.createRange()
+      rg.selectNodeContents(n)
+      const rects = [...rg.getClientRects()].filter((q) => q.width > 0)
+      const tops = new Set(rects.map((q) => Math.round(q.top / 4)))
+      if (tops.size > 1) out.oneline.push(`«${n.data.trim()}» on ${tops.size} lines`)
+    }
   }
   // r10 (owner 2026-11-29, OD-3 proximity): in every form ([data-form]) the gap between consecutive groups
   // ([data-fgroup]) is at least twice the largest gap between consecutive elements inside a group.
@@ -237,7 +256,9 @@ function measure(parts) {
             t.dataset.track,
             t,
             t.dataset.edge === 'end',
-            t.parentElement === row,
+            // R12-01: a txn row's title and amount are content-sized per row (max-content amount), so only
+            // their x / trailing edge is a track; widths are compared for table cells.
+            t.parentElement === row && !row.classList.contains('txn'),
           ])
       for (const [k, t, end, cell] of ts) {
         const b = box(t)
@@ -262,19 +283,31 @@ function measure(parts) {
       }
     })
     if (!out.rows.length)
-      out.rows = rows.slice(0, 5).map((row) => ({
-        h: box(row).h,
-        y: box(row).y,
-        th: row.querySelector('[data-track=title]')
-          ? box(row.querySelector('[data-track=title]')).h
-          : 0,
-        t: Object.fromEntries(
-          [...row.querySelectorAll('[data-track]')].map((t) => [
-            t.dataset.track,
-            t.dataset.edge === 'end' ? box(t).r : box(t).x,
-          ]),
-        ),
-      }))
+      // R12-01: the pair compares through the first wrapped row, so the first wrapped fixture is always in it.
+      out.rows = rows
+        .slice(
+          0,
+          Math.max(
+            5,
+            rows.findIndex((row) => {
+              const t = row.querySelector('[data-track=title]')
+              return t && box(t).h > 30
+            }) + 1,
+          ),
+        )
+        .map((row) => ({
+          h: box(row).h,
+          y: box(row).y,
+          th: row.querySelector('[data-track=title]')
+            ? box(row.querySelector('[data-track=title]')).h
+            : 0,
+          t: Object.fromEntries(
+            [...row.querySelectorAll('[data-track]')].map((t) => [
+              t.dataset.track,
+              t.dataset.edge === 'end' ? box(t).r : box(t).x,
+            ]),
+          ),
+        }))
   }
   // r10 (R9-09): covered actions. No button / link / role=button of the page content has its centre under a
   // floating layer ([data-float], .fab, .toast) as the frame is drawn.
@@ -348,7 +381,9 @@ const cov = await run(
   200,
   220,
 )
+const one = await run('<div data-row style="width:60px">Дмитро Лисенко</div>', 375, 100)
 const selfOk =
+  one.oneline.length === 1 &&
   cov.covered.length === 1 &&
   st1.tracks.length === 1 &&
   st2.tracks.length === 0 &&
@@ -375,6 +410,7 @@ for (const f of frames) {
   for (const t of r.tracks) fails.push(['tracks', f.name, t])
   for (const t of r.stack) fails.push(['stack', f.name, t])
   for (const t of r.covered) fails.push(['covered', f.name, t])
+  for (const t of r.oneline) fails.push(['oneline', f.name, t])
   for (const t of r.prox) fails.push(['proximity', f.name, t])
   nForms += r.nForms || 0
 }
@@ -421,8 +457,10 @@ for (const g of GROUPS) {
       // r10 (R9-05): the skeleton row starts at the loaded row's y; a loaded row may be taller only by its own
       // wrapped title (OD-7, the one moment a row may change height), so y is compared for row 0 and the
       // height wherever the loaded title is one line.
-      if (i === 0 && Math.abs(row.y - L.y) > 0.5)
-        fails.push(['pair', g.skeleton, `row 0 y ${row.y} vs loaded ${L.y}`])
+      // R12-01: y is compared for every row up to and including the first wrapped loaded row.
+      if (!grown && Math.abs(row.y - L.y) > 0.5)
+        fails.push(['pair', g.skeleton, `row ${i} y ${row.y} vs loaded ${L.y}`])
+      if (L.th > 30) grown = true
       for (const [k, v] of Object.entries(row.t))
         if (k in L.t && Math.abs(v - L.t[k]) > 0.5)
           fails.push([
@@ -469,6 +507,6 @@ for (const [k, f, t] of fails) console.log(`${k.padEnd(6)} ${f}  ${t}`)
 const c = (k) => fails.filter((x) => x[0] === k).length
 console.log(
   `geometry ${set}: ${frames.length} frames, ${nGrids} with a track grid, ${nGroups} state groups, ${nPanel} panel pairs, ${nForms} forms, self-test ok\n` +
-    `  tracks ${c('tracks')}, states ${c('states')}, pair ${c('pair')}, stack ${c('stack')}, covered ${c('covered')}, panel ${c('panel')}, proximity ${c('proximity')}`,
+    `  tracks ${c('tracks')}, states ${c('states')}, pair ${c('pair')}, oneline ${c('oneline')}, stack ${c('stack')}, covered ${c('covered')}, panel ${c('panel')}, proximity ${c('proximity')}`,
 )
 process.exitCode = fails.length || !nGrids || (!filter && !nPanel) ? 1 : 0
