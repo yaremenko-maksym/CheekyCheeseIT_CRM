@@ -4,6 +4,7 @@ import {
   bootManagerDenyApp,
   deniedReason,
   nsId,
+  sweepManagerDeny,
   type ManagerDenyApp,
 } from '../test/__test-helpers__/manager-deny-app'
 
@@ -21,10 +22,11 @@ const JUNIOR_OWNER = nsId(NS, 13)
 const SENIOR_B = nsId(NS, 14)
 const TEAM_A = nsId(NS, 20)
 const TEAM_B = nsId(NS, 21)
+const TEAM_DROP_A = nsId(NS, 22) // a drop team manager A manages (rotate-senior is drop-only)
 const PROJ_A = nsId(NS, 30)
 const PROJ_OWNER = nsId(NS, 31)
 const USERS = [SENIOR_A, HR_A, JUNIOR_MINE, JUNIOR_OWNER, SENIOR_B]
-const TEAMS = [TEAM_A, TEAM_B]
+const TEAMS = [TEAM_A, TEAM_B, TEAM_DROP_A]
 const PROJECTS = [PROJ_A, PROJ_OWNER]
 
 type TeamBody = { id: string; members: { userId: string; role: string }[] }
@@ -63,6 +65,10 @@ describe.skipIf(!hasDatabaseUrl())('teams — MANAGER scope over HTTP (PR 3)', (
       `INSERT INTO teams (id, name, manager_id) VALUES ($1, 'Scope team A', $2), ($3, 'Scope team B', $4)`,
       [TEAM_A, app.manager.id, TEAM_B, app.otherManager.id],
     )
+    await q(
+      `INSERT INTO teams (id, name, type, manager_id) VALUES ($1, 'Scope drop A', 'DROP', $2)`,
+      [TEAM_DROP_A, app.manager.id],
+    )
     for (const [teamId, userId] of [
       [TEAM_A, SENIOR_A],
       [TEAM_A, HR_A],
@@ -96,8 +102,8 @@ describe.skipIf(!hasDatabaseUrl())('teams — MANAGER scope over HTTP (PR 3)', (
     return (res.body as TeamBody[]).map((t) => t.id).filter((id) => TEAMS.includes(id))
   }
 
-  it('list: each manager sees the team he manages only; the ADMIN sees both', async () => {
-    expect(await listIds(app.manager)).toEqual([TEAM_A])
+  it('list: each manager sees the teams he manages only; the ADMIN sees all', async () => {
+    expect((await listIds(app.manager)).sort()).toEqual([TEAM_A, TEAM_DROP_A].sort())
     expect(await listIds(app.otherManager)).toEqual([TEAM_B])
     expect((await listIds(app.admin)).sort()).toEqual([...TEAMS].sort())
   })
@@ -115,5 +121,48 @@ describe.skipIf(!hasDatabaseUrl())('teams — MANAGER scope over HTTP (PR 3)', (
     expect(ids).not.toContain(JUNIOR_OWNER)
     const admin = await app.call(app.admin, 'GET', `/api/teams/${TEAM_A}`)
     expect((admin.body as TeamBody).members.map((m) => m.userId)).toContain(JUNIOR_OWNER)
+  })
+
+  it('sweep on HIS OWN team: every teams handler outside the PR 3 reads still refuses', async () => {
+    const r = await sweepManagerDeny(app, ['TeamsController'], {
+      except: {
+        'TeamsController.findAll': 'list — scoped to his teams (test "list")',
+        'TeamsController.findOne': 'read — his team 200, others refused (test "read")',
+        'TeamsController.rotateSenior': 'drop teams only — asserted on his drop team below',
+      },
+      bodies: {
+        'TeamsController.create': {
+          name: 'Scope team C',
+          seniorId: SENIOR_B,
+          hrIds: [HR_A],
+          accountantId: null,
+        },
+        'TeamsController.update': { name: 'Manager renamed' },
+        'TeamsController.addMember': { userId: JUNIOR_MINE },
+      },
+      params: { id: TEAM_A, userId: HR_A },
+      afterManager: async () => {
+        const team = await q(`SELECT name, archived_at FROM teams WHERE id = $1`, [TEAM_A])
+        expect(team.rows).toEqual([{ name: 'Scope team A', archived_at: null }])
+        const members = await q(
+          `SELECT user_id FROM team_members WHERE team_id = $1 AND left_at IS NULL ORDER BY user_id`,
+          [TEAM_A],
+        )
+        expect(members.rows.map((m: { user_id: string }) => m.user_id)).toEqual(
+          [SENIOR_A, HR_A, app.manager.id].sort(),
+        )
+      },
+    })
+    expect(r.hidden).toEqual([])
+    expect(r.unknownKeys).toEqual([])
+    expect(r.failures).toEqual([])
+    expect(r.swept.length).toBe(8)
+    // rotate-senior answers 400 on a senior team before its role gate; on his drop team → 403
+    const rotate = await app.call(app.manager, 'POST', `/api/teams/${TEAM_DROP_A}/rotate-senior`, {
+      newSeniorId: SENIOR_B,
+    })
+    expect(deniedReason(rotate)).toBeNull()
+    const dropMembers = await q(`SELECT 1 FROM team_members WHERE team_id = $1`, [TEAM_DROP_A])
+    expect(dropMembers.rows).toEqual([])
   })
 })
