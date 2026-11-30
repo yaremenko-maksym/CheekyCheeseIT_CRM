@@ -184,6 +184,8 @@ function measure(parts) {
     pill: [],
     lines: [],
     chips: [],
+    centre: [],
+    nCentre: 0,
   }
   // R12-01: a typical title is one line in a list row at every checked width (375, 1000, 1024, 1180, 1440).
   const PHONE = ['Зарплата, Розробник 4', 'Дмитро Лисенко', 'Надходження від клієнта', 'Невідомо']
@@ -220,6 +222,20 @@ function measure(parts) {
       if (Math.abs(dy) > 2) out.lines.push(`«${proj.textContent.trim()}» drops to a third line beside «${pill.textContent.trim()}»`)
     }
   }
+  // Owner follow-up 2026-11-30 (title-centre): a phone top-bar title is centred on the BAR, not on the space left
+  // beside a one-sided slot; its text centre equals the bar's centre within 1 px, with or without back / actions.
+  if (innerWidth < 640)
+    for (const t of document.querySelectorAll('.topbar .title')) {
+      const bar = t.closest('.topbar').getBoundingClientRect()
+      if (!t.textContent.trim() || !bar.width || getComputedStyle(t).textAlign !== 'center') continue
+      const rg = document.createRange()
+      rg.selectNodeContents(t)
+      const r = rg.getBoundingClientRect()
+      if (!r.width) continue
+      out.nCentre++
+      const d = (r.left + r.right) / 2 - (bar.left + bar.right) / 2
+      if (Math.abs(d) > 1) out.centre.push(`«${t.textContent.trim()}» centre ${d.toFixed(1)} px off the bar centre`)
+    }
   // Owner look 2026-11-30 (item 4): data chips in a row sit on ONE line and nothing is clipped (the rest is a «+N»
   // chip); in a [data-uniform] list every row has one height.
   for (const c of document.querySelectorAll('[data-chips]')) {
@@ -428,6 +444,11 @@ const chp = await run(
   375,
   200,
 )
+const tc = await run(
+  '<div class="topbar" style="display:flex;width:375px"><div style="width:44px"></div><div class="title" style="flex:1;text-align:center">ListRow</div></div>',
+  375,
+  100,
+)
 const pl = await run(
   '<div class="txn" data-row style="width:200px"><span data-track="amount" style="display:block;width:200px">1</span><span class="typ">Тип</span><span class="proj" data-items="1" style="display:block">Бета</span><span data-slot="status" style="display:inline-block;width:40px">x</span></div>',
   375,
@@ -437,6 +458,7 @@ const selfOk =
   one.oneline.length === 1 &&
   pl.pill.length === 1 &&
   chp.chips.length === 2 &&
+  tc.centre.length === 1 &&
   pl.lines.length === 1 &&
   cov.covered.length === 1 &&
   st1.tracks.length === 1 &&
@@ -456,6 +478,7 @@ const byName = new Map()
 let nGrids = 0
 let nForms = 0
 let nPills = 0
+let nCentre = 0
 for (const f of frames) {
   // a frame may belong to several groups (a state group and the banner group): measure every part any of them names
   const parts = Object.assign({}, ...GROUPS.filter((x) => x.match.test(f.name)).map((x) => x.parts))
@@ -469,6 +492,8 @@ for (const f of frames) {
   for (const t of r.pill) fails.push(['pill', f.name, t])
   for (const t of r.lines) fails.push(['lines', f.name, t])
   for (const t of r.chips) fails.push(['chips', f.name, t])
+  for (const t of r.centre) fails.push(['title-centre', f.name, t])
+  nCentre += r.nCentre
   nPills += r.nPills || 0
   for (const t of r.prox) fails.push(['proximity', f.name, t])
   nForms += r.nForms || 0
@@ -565,7 +590,7 @@ for (const [a, b] of PANEL_PAIRS) {
 for (const [k, f, t] of fails) console.log(`${k.padEnd(6)} ${f}  ${t}`)
 const c = (k) => fails.filter((x) => x[0] === k).length
 console.log(
-  `geometry ${set}: ${frames.length} frames, ${nGrids} with a track grid, ${nGroups} state groups, ${nPanel} panel pairs, ${nForms} forms, ${nPills} status pills, self-test ok\n` +
-    `  tracks ${c('tracks')}, states ${c('states')}, pair ${c('pair')}, oneline ${c('oneline')}, stack ${c('stack')}, covered ${c('covered')}, panel ${c('panel')}, proximity ${c('proximity')}, pill ${c('pill')}, lines ${c('lines')}, chips ${c('chips')}`,
+  `geometry ${set}: ${frames.length} frames, ${nGrids} with a track grid, ${nGroups} state groups, ${nPanel} panel pairs, ${nForms} forms, ${nPills} status pills, ${nCentre} centred phone titles, self-test ok\n` +
+    `  tracks ${c('tracks')}, states ${c('states')}, pair ${c('pair')}, oneline ${c('oneline')}, stack ${c('stack')}, covered ${c('covered')}, panel ${c('panel')}, proximity ${c('proximity')}, pill ${c('pill')}, lines ${c('lines')}, chips ${c('chips')}, title-centre ${c('title-centre')}`,
 )
 process.exitCode = fails.length || !nGrids || (!filter && !nPanel) ? 1 : 0

@@ -1848,6 +1848,19 @@ The owner looked at the final mockups (PR #1520 head d8ec91b78) and flagged four
 | 3   | «just a wall of text»        | fixed  | `moneyEditConfirm()`: record, comparison grid («Було» / «Стане» / «Різниця»), actions; groups 32, rows 8; `sheet-confirm-money-edit-375`, new `confirm-money-edit-768` and `confirm-money-edit-1440` (the panel shows the new amount). `geometry.mjs` `proximity` measures it (`[data-form]`)                                             |
 | 4   | «the wraps look ugly»        | fixed  | Data chips in a row take one line and end with «+N» (accessible name and tooltip «Ще N: …», a 44 px target); one row height per list; the «Ви» badge in its own slot. New `listrow-data-chips-768`. `geometry.mjs` `chips` (one line, nothing clipped, one height in a `[data-uniform]` list), self-tested                                  |
 
+**Owner decision (2026-11-30, follow-up):** approved as drawn. A list row with a status drops the time (the day
+header and the detail carry it), and the row names the project bare («Бета»). Both are now binding, not a
+designer's proposal.
+
+**Owner follow-up (2026-11-30): the phone top-bar title is centred on the bar.** «ListRow» sat 28 px right of
+centre: the root bar reserved a 44 px spacer on the left only. `topBar()` now places the title on the bar,
+inset on both sides by the wider side's slot (back on the left, the actions plus 8 px padding on the right), as
+`TopBar.tsx` does, so every frame inherits it. New `geometry.mjs` `title-centre`: on every phone frame, a centred
+top-bar title has its text centre on the bar's centre within 1 px (self-test planted). On the old builder it
+failed 8 of the 17 titles it covers (28 px off; 2 px on `state-scrolled-375`); after the fix 0. Titles moved:
+`listrow-variants-375`, `listrow-swipe-375`, `listrow-empty-error-375`, `listrow-sticky-320`,
+`section-header-375`, `pill-scrolled-375`, `search-inplace-375`, `state-scrolled-375`.
+
 **Checks (one full render, 58 shell + 183 primitives frames, then re-runs of the frames fixed after the first
 pass):** measure shell 0 and primitives 0 on every counter, fixtures fail as planted (`hit 1`); contrast 28 pairs,
 0 under floor; strings all 240 frames, missing 0, undrawn 0, unpaired 0; uitext shell and primitives dot 0, dash 0,

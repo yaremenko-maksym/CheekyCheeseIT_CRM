@@ -57,13 +57,15 @@ export function topBar({
   trailing = '',
   side = 56,
 } = {}) {
-  // Pushed page: the title is centred on the bar, inset on both sides by the wider side (back or the
-  // trailing actions), so it truncates before it collides and never drifts off centre.
-  if (back)
-    return `<div class="topbar" style="position:relative"><button type="button" class="iconbtn" style="margin-left:-12px" aria-label="Назад">${icon('chevron-left', { size: 28, stroke: 2 })}</button>
-  <div class="title trunc" style="position:absolute;left:${side}px;right:${side}px;top:0;line-height:44px">${title}</div><div class="grow"></div>${trailing}${search ? `<div class="iconbtn" aria-label="Пошук">${icon('search', { size: 22 })}</div>` : ''}${bell ? `<div class="iconbtn" aria-label="Сповіщення, 2 нові">${icon('bell', { size: 22 })}<i class="dot"></i></div>` : ''}</div>`
-  return `<div class="topbar"><div style="width:${Math.max(44, (trailing ? 44 : 0) + (search ? 44 : 0) + (bell ? 44 : 0))}px"></div>
-  <div class="title">${title}</div>${trailing}${search ? `<div class="iconbtn" aria-label="Пошук">${icon('search', { size: 22 })}</div>` : ''}${bell ? `<div class="iconbtn" aria-label="Сповіщення, 2 нові">${icon('bell', { size: 22 })}<i class="dot"></i></div>` : ''}</div>`
+  // The title is centred on the BAR (as TopBar.tsx does), inset on both sides by the wider side's slot (back on the
+  // left; the trailing actions plus the bar's 8 px padding on the right), so it stays centred with or without a
+  // back button or actions and wraps before it collides. Owner follow-up 2026-11-30: the root bar reserved a
+  // left spacer only, which pushed the title right (`geometry.mjs` title-centre).
+  const acts = `${trailing}${search ? `<div class="iconbtn" aria-label="Пошук">${icon('search', { size: 22 })}</div>` : ''}${bell ? `<div class="iconbtn" aria-label="Сповіщення, 2 нові">${icon('bell', { size: 22 })}<i class="dot"></i></div>` : ''}`
+  const n = (trailing ? 1 : 0) + (search ? 1 : 0) + (bell ? 1 : 0)
+  const inset = Math.max(back ? side : 16, n ? 8 + n * 44 + (n - 1) * 4 + 8 : 16)
+  return `<div class="topbar" style="position:relative">${back ? `<button type="button" class="iconbtn" style="margin-left:-12px" aria-label="Назад">${icon('chevron-left', { size: 28, stroke: 2 })}</button>` : ''}
+  <div class="title trunc" style="position:absolute;left:${inset}px;right:${inset}px;top:0;line-height:44px">${title}</div><div class="grow"></div>${acts}</div>`
 }
 
 export function largeTitle(t, sub = '') {
