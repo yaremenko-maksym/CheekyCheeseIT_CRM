@@ -274,10 +274,14 @@ export const DUPLICATE_WARNING =
   'Може створити дублікат. Перевірте список, перш ніж надсилати знову.'
 export const SENT_AT = 'надіслана о 14:32'
 const unknownCard = `<div style="padding:0 16px 8px"><div class="col" role="group" aria-label="Чернетка ${DRAFT_SIGNED}, результат невідомий" style="gap:6px;padding:10px 8px 8px 14px;border-radius:14px;background:var(--card);border:1px solid ${UNK(40)};box-shadow:inset 2px 0 0 var(--warning)"><span class="row" style="gap:4px 8px;flex-wrap:wrap"><span class="t-body num" style="font-weight:600;white-space:nowrap">${DRAFT_SIGNED}</span><span class="t-foot muted">Витрата</span><span class="t-foot muted num" style="white-space:nowrap">${SENT_AT}</span></span><span class="t-foot muted" style="padding-right:6px">${UNKNOWN_DRAFT_TEXT} ${DUPLICATE_WARNING}</span><span class="row" style="gap:8px;justify-content:flex-end"><a class="btn sm secondary" href="#" aria-label="Оновити список і перевірити чернетку ${DRAFT_SIGNED}" style="height:44px;padding:0 14px;background:${UNK(18)};border-color:${UNK(45)}">Оновити список</a><a class="btn sm secondary" href="#" aria-label="Відкрити чернетку ${DRAFT_SIGNED}" style="height:44px;padding:0 14px">Відкрити</a></span></div></div>`
-const FOUNDATION_UNKNOWN = pinnedRows([DRAFT.unknown])
-  .replace(/^<div class="sechead">[\s\S]*?<div class="group" data-grid>/, '')
-  .replace(/<\/div>$/, '')
-export const pins = (drafts) => money(pinnedRows(drafts).replace(FOUNDATION_UNKNOWN, unknownCard))
+const foundationUnknown = (menu) =>
+  pinnedRows([DRAFT.unknown], { menu })
+    .replace(/^<div class="sechead">[\s\S]*?<div class="group" data-grid>/, '')
+    .replace(/<\/div>$/, '')
+// `menu`: the list rows carry a row menu (tablet), so a pinned draft row keeps the same 44 px act track and its
+// amount ends on the list's one amount edge.
+export const pins = (drafts, { menu = false } = {}) =>
+  money(pinnedRows(drafts, { menu }).replace(foundationUnknown(menu), unknownCard))
 // The FAB badge counts unresolved drafts only (unknown + failed), per P1.
 export const unresolved = (drafts) =>
   drafts.filter((d) => d.kind === 'unknown' || d.kind === 'failed').length
@@ -298,7 +302,7 @@ const draftsUnknownM = (w, h) =>
     }),
     unresolved(FOUR),
   )
-// R3-11: the tablet two-pane layout pins the same cards at the top of the 360 px list column; the
+// R3-11: the tablet two-pane layout pins the same cards at the top of the 440 px list column; the
 // rail «+» carries the unresolved count as the phone FAB does. «Відкрити» opens the draft in the pane.
 const railDrafts = (html, n) =>
   html.replace(
@@ -307,7 +311,12 @@ const railDrafts = (html, n) =>
   )
 export const draftsUnknownT = (w, h, pane) =>
   railDrafts(
-    tabletFrame({ w, h, pane, body: `${searchAndFilters()}${pins(FOUR)}${dayList(ROWS)}` }),
+    tabletFrame({
+      w,
+      h,
+      pane,
+      body: `${searchAndFilters()}${pins(FOUR, { menu: true })}${dayList(ROWS)}`,
+    }),
     unresolved(FOUR),
   )
 const WARN = (p) => `color-mix(in oklch, var(--destructive) ${p}%, transparent)`

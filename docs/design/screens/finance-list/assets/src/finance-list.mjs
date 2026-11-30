@@ -364,11 +364,21 @@ export const MARK = {
   failed: `<span class="pill err" role="status" style="${SMALL};gap:4px">${icon('circle-x', { size: 12, stroke: 2.2 })}Не збережено</span>`,
 }
 const delPill = `<span class="pill" style="${SMALL}">Видалено</span>`
-const statusSlot = (x) =>
-  [
+// Owner look 2026-11-30 (item 2): the LAST pill of the trailing track carries data-slot=status and ends on the
+// amount's END edge (the clip slot goes before it), so every pill of a list shares one right edge.
+const statusSlot = (x) => {
+  const pills = [
     !FINAL.has(x.st) || x.showPill ? pill(x.st, { small: true, salary: x.type === 'SALARY' }) : '',
     x.deleted ? delPill : '',
-  ].join('')
+  ].filter(Boolean)
+  return pills
+    .map((p, i) =>
+      i === pills.length - 1
+        ? p.replace('<span class="pill', '<span data-slot="status" class="pill')
+        : p,
+    )
+    .join('')
+}
 
 export const direction = (x) => x.dir ?? `${x.from} → ${x.to}`
 const projectName = (x) => (x.project && x.project !== '—' ? x.project : '')
@@ -382,7 +392,7 @@ export function row(x, { sel = false } = {}) {
   <div class="lead" data-track="lead">${icon(ic, { size: 18 })}</div>
   <div class="t-body" data-track="title" style="grid-column:2;grid-row:1;font-weight:500;overflow-wrap:anywhere">${title(x)}</div>
   <span class="amount${posInk(x) ? ' pos' : ''}" data-track="amount" data-edge="end" style="grid-column:3;grid-row:1;text-align:right;white-space:nowrap;line-height:22px">${amount}</span>
-  <span class="l2"><span class="t-foot muted meta" data-track="type"><span class="typ" style="font-weight:600">${type}</span>${projectName(x) || x.month ? `<span class="proj">${projectName(x) || x.month}</span>` : ''}</span><span class="t-foot muted t2" data-track="trail2" data-edge="end">${statusSlot(x)}<span data-slot="clip" ${clip ? 'aria-label="Чек прикріплено"' : 'aria-hidden="true"'} style="display:inline-flex;width:14px">${clip}</span></span></span>
+  <span class="l2"><span class="t-foot muted meta" data-track="type"><span class="typ" style="font-weight:600">${type}</span>${projectName(x) || x.month ? `<span class="proj" data-items="1">${projectName(x) || x.month}</span>` : ''}</span><span class="t-foot muted t2" data-track="trail2" data-edge="end"><span data-slot="clip" ${clip ? 'aria-label="Чек прикріплено"' : 'aria-hidden="true"'} style="display:inline-flex;width:14px">${clip}</span>${statusSlot(x)}</span></span>
   ${x.mark ? `<span class="msg" style="grid-column:2 / 4;grid-row:3">${MARK[x.mark]}</span>` : ''}</div>`
 }
 
@@ -521,7 +531,7 @@ function rail(role, active, h, { canCreate = true } = {}) {
   ${shown.map((d) => item(d, d === active, DEST[d].label, DEST[d].icon)).join('')}${item('more', false, 'Ще', 'ellipsis')}
   <div style="flex:1"></div><div style="width:44px;height:44px;flex:none;border-radius:22px;display:grid;place-items:center;background:var(--surface);color:var(--primary);font-size:14px;font-weight:600">АД</div></nav>`
 }
-// `pane` (≥ 900, shell v2 §3): the list takes 360 px and the detail pane fills the rest.
+// `pane` (≥ 900, shell v2 §3): the list takes 440 px (the foundation tablet list, owner look 2026-11-30) and the detail pane fills the rest.
 // R2-30 (foundation primitives-v2 §12 «Row actions»): at ≥ 640 every list row has the «…» trigger in
 // one trailing slot of fixed width (44 px), the selected row and the rows of a two-pane list included.
 // The tablet pointer is coarse, so the button is always visible. `menuFor`: the title of the row whose
@@ -548,7 +558,7 @@ export function tabletFrame({
   return `<div class="device touch" style="width:${w}px;height:${h}px;position:relative">
   <div class="row" style="height:24px;padding:0 20px;justify-content:space-between;font-size:13px;font-weight:600;flex:none"><span>9:41 вт 17 лист.</span><span class="row" style="gap:6px">${icon('wifi', { size: 14, stroke: 2.2 })}100%</span></div>
   <div class="row grow" style="align-items:stretch;min-height:0;position:relative">${rail(role, '/finance', h, { canCreate })}
-  <section aria-label="Транзакції" class="col ${pane ? '' : 'grow'}" style="min-width:0;${pane ? 'width:360px;flex:none;border-right:1px solid var(--border)' : ''}">
+  <section aria-label="Транзакції" class="col ${pane ? '' : 'grow'}" style="min-width:0;${pane ? 'width:440px;flex:none;border-right:1px solid var(--border)' : ''}">
   <div class="row" style="height:56px;padding:0 8px 0 16px;flex:none"><h1 class="grow t-title" style="margin:0">${title}</h1><span class="iconbtn" aria-label="Сповіщення, 2 нові">${icon('bell', { size: 22 })}<i class="dot"></i></span></div>
   <div style="flex:1;min-height:0;overflow:hidden">${w < 900 ? CAP(body) : body}</div></section>${pane}</div>
   <div class="homebar" style="width:180px"></div>${overlay}</div>`

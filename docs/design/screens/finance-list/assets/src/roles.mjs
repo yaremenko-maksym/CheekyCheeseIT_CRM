@@ -280,8 +280,14 @@ export const SAL = [
 const shortDate = (d) => (d.endsWith('.2026') ? d.slice(0, 5) : d)
 const salRow = (s) => {
   const [m, d, st, a, p] = s
-  const proj = p ? `Проєкт «${p}»` : ''
-  const status = st === 'PAID' ? '' : pill(st, { small: true, salary: true })
+  const proj = p ?? '' // owner look 2026-11-30: the row names the project bare («Бета»)
+  const status =
+    st === 'PAID'
+      ? ''
+      : pill(st, { small: true, salary: true }).replace(
+          '<span class="pill',
+          '<span data-slot="status" class="pill',
+        )
   const amt = signed(a, '+')
   const statusLabel = st === 'PAID' ? '' : 'Очікує оплати'
   const name = [m, amt, 'Зарплата', proj, statusLabel, shortDate(d)].filter(Boolean).join(', ')
@@ -289,7 +295,7 @@ const salRow = (s) => {
   <div class="lead" data-track="lead">${icon('wallet', { size: 18 })}</div>
   <div class="t-body" data-track="title" style="grid-column:2;grid-row:1;font-weight:500;overflow-wrap:anywhere">${m}</div>
   <span class="amount pos" data-track="amount" data-edge="end" style="grid-column:3;grid-row:1;text-align:right;white-space:nowrap;line-height:22px">${amt}</span>
-  <span class="l2"><span class="t-foot muted meta" data-track="type"><span class="typ" style="font-weight:600">Зарплата</span>${proj ? `<span class="proj">${proj}</span>` : ''}</span><span class="t-foot muted t2" data-track="trail2" data-edge="end">${status}<span class="num" data-track="time" data-edge="end">${shortDate(d)}</span></span></span></div>`
+  <span class="l2"><span class="t-foot muted meta" data-track="type"><span class="typ" style="font-weight:600">Зарплата</span>${proj ? `<span class="proj" data-items="1">${proj}</span>` : ''}</span><span class="t-foot muted t2" data-track="trail2" data-edge="end">${status || `<span class="num" data-track="time" data-edge="end">${shortDate(d)}</span>`}</span></span></div>`
 }
 const hrM = (w, h) =>
   phone({
@@ -438,18 +444,18 @@ const MODEL = {
   DROP_PENDING_PAYOUT: ['Зобов’язання', 'Ваша частка'],
 }
 const DST = {
-  pending: ['Очікує', 'warn'],
+  pending: ['Очікує валідації', 'warn'],
   validated: ['Валідовано', 'ok'],
   paid: ['Оплачено', 'ok'],
   rejected: ['Відхилено', 'err'],
 }
 const PST = {
-  pending: ['Очікує', 'warn'],
+  pending: ['Очікує підтвердження', 'warn'],
   confirmed: ['Підтверджено', 'ok'],
   failed: ['Не пройшов', 'err'],
 }
-const dPill = ([label, tone], small = true) =>
-  `<span class="pill ${tone}" style="${small ? 'height:18px;font-size:11px;padding:0 6px;' : ''}vertical-align:middle">${label}</span>`
+const dPill = ([label, tone], small = true, slot = false) =>
+  `<span class="pill ${tone}"${slot ? ' data-slot="status"' : ''} style="${small ? 'height:18px;font-size:11px;padding:0 6px;' : ''}${slot ? 'flex:none;' : ''}vertical-align:middle">${label}</span>`
 const FAILED_LINE = 'Переказ не пройшов. Зверніться до адміністратора'
 const stat = (k, v, sub = '') =>
   `<div class="col" style="gap:2px;min-width:0"><span class="t-foot muted">${k}</span><span class="num" style="font-size:18px;font-weight:700">${v}</span>${sub ? `<span class="t-foot muted">${sub}</span>` : ''}</div>`
@@ -469,12 +475,14 @@ const balanceError = `<section aria-label="Мій баланс" role="alert" cla
 const dropIncRow = (x) => {
   const [badge, sub] = MODEL[x.type]
   const st = dStatus(x)
-  return `<div class="lrow two" role="link" style="--inset:64px"><div class="lead">${icon(x.type === 'DROP_INCOME' ? 'banknote' : 'handshake', { size: 18 })}</div><div class="grow col" style="gap:2px;min-width:0"><div class="row" style="gap:12px;align-items:flex-start"><div class="t-body grow" style="font-weight:500">${x.c}</div><span class="amount${x.raw === 'REJECTED' ? '' : ' pos'}">${signed(x.a, '+')}</span></div><div class="row" style="gap:12px"><span class="t-foot muted grow"><span class="num">${x.d}</span><span style="margin-inline-start:8px">${badge}</span></span><span class="t-cap muted" style="flex:none">${sub}</span></div>${x.bundle ? `<div class="t-foot muted" style="margin-top:3px">${bundleText(x)}</div>` : st === 'paid' ? '' : `<div style="margin-top:3px">${dPill(DST[st])}</div>`}</div></div>`
+  // Owner look 2026-11-30 (item 2): the status pill sits on line 2 and ends on the amount's END edge.
+  const status = x.bundle || st === 'paid' ? '' : dPill(DST[st], true, true)
+  return `<div class="lrow two" role="link" data-prow style="--inset:64px"><div class="lead">${icon(x.type === 'DROP_INCOME' ? 'banknote' : 'handshake', { size: 18 })}</div><div class="grow col" style="gap:2px;min-width:0"><div class="row" style="gap:12px;align-items:flex-start"><div class="t-body grow" style="font-weight:500">${x.c}</div><span class="amount${x.raw === 'REJECTED' ? '' : ' pos'}" data-track="amount">${signed(x.a, '+')}</span></div><div class="row" style="gap:12px;align-items:flex-start"><span class="t-foot muted grow"><span class="num">${x.d}</span><span style="margin-inline-start:8px">${badge}</span><span class="t-cap" style="margin-inline-start:8px;white-space:nowrap;display:inline-block">${sub}</span></span>${status}</div>${x.bundle ? `<div class="t-foot muted" style="margin-top:3px">${bundleText(x)}</div>` : ''}</div></div>`
 }
 export const bundleText = (x) => `У переказі від ${x.bundle}`
 const dropPayRow = (x) => {
   const st = mapDropPaymentStatus(x.raw)
-  return `<div class="lrow two" style="--inset:64px"><div class="lead">${icon('hand-coins', { size: 18 })}</div><div class="grow col" style="gap:2px;min-width:0"><div class="row" style="gap:12px"><span class="t-body grow" style="font-weight:500">Переказ на рахунок компанії</span><span class="amount">${signed(x.a, MINUS)}</span></div><div class="t-foot muted"><span class="num">${x.d}</span></div><div class="row" style="gap:6px;margin-top:3px;flex-wrap:wrap">${dPill(PST[st])}${st === 'failed' ? `<span class="t-foot" style="color:var(--fg)">${FAILED_LINE}</span>` : ''}</div></div></div>`
+  return `<div class="lrow two" data-prow style="--inset:64px"><div class="lead">${icon('hand-coins', { size: 18 })}</div><div class="grow col" style="gap:2px;min-width:0"><div class="row" style="gap:12px"><span class="t-body grow" style="font-weight:500">Переказ на рахунок компанії</span><span class="amount" data-track="amount">${signed(x.a, MINUS)}</span></div><div class="row" style="gap:12px;align-items:flex-start"><span class="t-foot muted num grow">${x.d}</span>${dPill(PST[st], true, true)}</div>${st === 'failed' ? `<div class="t-foot" style="color:var(--fg);margin-top:3px">${FAILED_LINE}</div>` : ''}</div></div>`
 }
 const sec = (t) =>
   `<div class="sechead" role="heading" aria-level="2"><span class="t-over">${t}</span></div>`

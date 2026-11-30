@@ -437,7 +437,7 @@ Shell v2 §3 is followed as written (M7, P8):
 - **640–899, one pane** (`main-768`): rail 80 px + the list column **capped at 560 px**, start-aligned
   after the rail (the shell's content rule), so the amount stays next to the title instead of
   stretching across 688 px. Tapping a row **pushes** the detail page; no selected-row highlight.
-- **900–1023, list + detail pane** (`main-1000`): rail 80, list 360, detail 560 at 1000 px. The
+- **900–1023, list + detail pane** (`main-1000`): rail 80, list 440, detail 480 at 1000 px. The
   selected row is `bg-raised` + `aria-current`. The pane is the pushed detail page body (one
   component), with the top bar «Транзакція» + the row's actions and no back button. Its actions sit in
   a **sticky footer 16 px above the home indicator**; the body scrolls under the bar (P8).
@@ -864,34 +864,34 @@ are the owner's (OD-1); the rest of the final wording: copy-reviewer (OP-13).
 
 **States**
 
-| uk                                                                                                   | en                                                                                                  | Status                                                                                    |
-| ---------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------- |
-| Транзакцій ще немає                                                                                  | No transactions yet                                                                                 | new                                                                                       |
-| Додати витрату / Додати дохід / Переказ                                                              | Add expense / Add income / Transfer                                                                 | new (`empty-375`, `empty-1440`)                                                           |
-| Активні фільтри                                                                                      | Active filters                                                                                      | new (`filtered-320`, `filtered-375`)                                                      |
-| {share} % за проєктом, {amount}                                                                      | {share}% from the project, {amount}                                                                 | changed (`detail-rejected-375`)                                                           |
-| Підтвердьте зміну суми / Було / Стане / Зберегти зміну / Повернутися до форми                        | Confirm amount change / Before / After / Save change / Return to form                               | new (`money-edit-confirm-375`)                                                            |
-| Відкрити чернетку {amount}                                                                           | Open draft {amount}                                                                                 | drawn in `drafts-1440` and the unknown draft frames                                       |
-| Результат невідомий. Відкрити                                                                        | Result unknown. Open                                                                                | new (`queue-unknown-375`, `queue-unknown-1440`)                                           |
-| Без проєкту                                                                                          | No project                                                                                          | new (`main-1440`)                                                                         |
-| Нічого не знайдено                                                                                   | No results                                                                                          | existing                                                                                  |
-| Змініть пошук або скиньте фільтри.                                                                   | Change the search or reset the filters.                                                             | new                                                                                       |
-| За {month} транзакцій немає                                                                          | No transactions in {month}                                                                          | new (M1; uk month in the locative, «листопад 2026»)                                       |
-| Показати всі місяці                                                                                  | Show all months                                                                                     | new (M1)                                                                                  |
-| Не вдалося завантажити транзакції                                                                    | Couldn’t load transactions                                                                          | new                                                                                       |
-| Сервер не відповів. Нічого не змінено. Спробуйте ще раз.                                             | The server didn’t respond. Nothing was changed. Try again.                                          | new                                                                                       |
-| Спробувати ще                                                                                        | Try again                                                                                           | new                                                                                       |
-| Не вдалося оновити. Показано дані станом на {time}.                                                  | Couldn’t refresh. Showing data as of {time}.                                                        | new (M3; `{time}` = «14:32» today, «16.11, 14:32» otherwise)                              |
-| Повторити                                                                                            | Retry                                                                                               | existing                                                                                  |
-| Курс недоступний. Суми показано у валюті транзакції.                                                 | Exchange rate unavailable. Amounts are shown in the transaction currency.                           | changed (rates unavailable, stored amount sort remains)                                   |
-| Немає з’єднання. Показано дані станом на {time}; збереження не пройде, введене залишиться у формі.   | No connection. Showing data as of {time}; saving will fail, and what you entered stays in the form. | new (P9; foundation offline pattern + the stamp, `{time}` as above)                       |
-| Немає з’єднання (cold offline: nothing cached yet)                                                   | No connection                                                                                       | new (P9)                                                                                  |
-| Транзакції ще не завантажено. Список з’явиться, щойно з’єднання повернеться.                         | Transactions haven’t loaded yet. The list will appear as soon as the connection is back.            | new (P9; action «Спробувати ще»)                                                          |
-| Оберіть інший місяць або покажіть усі транзакції. (month empty, under «За {month} транзакцій немає») | Pick another month or show all transactions.                                                        | new (M1)                                                                                  |
-| Оберіть транзакцію (tablet / desktop detail pane, nothing selected)                                  | Select a transaction                                                                                | new                                                                                       |
-| Тут з’являться її деталі та дії. (under «Оберіть транзакцію»)                                        | Its details and actions will appear here.                                                           | new                                                                                       |
-| Не вдалося завантажити виплати (HR / JUNIOR error)                                                   | Couldn’t load your salary payments                                                                  | new · interaction (no frame draws it)                                                     |
-| Зарплат ще немає                                                                                     | No salary payments yet                                                                              | existing (copy-reviewer: «виплата» collision on salary) · interaction (no frame draws it) |
+| uk                                                                                                   | en                                                                                                  | Status                                                                                                              |
+| ---------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
+| Транзакцій ще немає                                                                                  | No transactions yet                                                                                 | new                                                                                                                 |
+| Додати витрату / Додати дохід / Переказ                                                              | Add expense / Add income / Transfer                                                                 | new (`empty-375`, `empty-1440`)                                                                                     |
+| Активні фільтри                                                                                      | Active filters                                                                                      | new (`filtered-320`, `filtered-375`)                                                                                |
+| {share} % за проєктом, {amount}                                                                      | {share}% from the project, {amount}                                                                 | changed (`detail-rejected-375`)                                                                                     |
+| Змінити суму? / Було / Стане / Різниця / Зберегти зміну / Повернутися до форми                       | Change the amount? / Before / After / Difference / Save change / Return to form                     | changed (`money-edit-confirm-375`, owner look 2026-11-30; the first is the visually hidden alertdialog description) |
+| Відкрити чернетку {amount}                                                                           | Open draft {amount}                                                                                 | drawn in `drafts-1440` and the unknown draft frames                                                                 |
+| Результат невідомий. Відкрити                                                                        | Result unknown. Open                                                                                | new (`queue-unknown-375`, `queue-unknown-1440`)                                                                     |
+| Без проєкту                                                                                          | No project                                                                                          | new (`main-1440`)                                                                                                   |
+| Нічого не знайдено                                                                                   | No results                                                                                          | existing                                                                                                            |
+| Змініть пошук або скиньте фільтри.                                                                   | Change the search or reset the filters.                                                             | new                                                                                                                 |
+| За {month} транзакцій немає                                                                          | No transactions in {month}                                                                          | new (M1; uk month in the locative, «листопад 2026»)                                                                 |
+| Показати всі місяці                                                                                  | Show all months                                                                                     | new (M1)                                                                                                            |
+| Не вдалося завантажити транзакції                                                                    | Couldn’t load transactions                                                                          | new                                                                                                                 |
+| Сервер не відповів. Нічого не змінено. Спробуйте ще раз.                                             | The server didn’t respond. Nothing was changed. Try again.                                          | new                                                                                                                 |
+| Спробувати ще                                                                                        | Try again                                                                                           | new                                                                                                                 |
+| Не вдалося оновити. Показано дані станом на {time}.                                                  | Couldn’t refresh. Showing data as of {time}.                                                        | new (M3; `{time}` = «14:32» today, «16.11, 14:32» otherwise)                                                        |
+| Повторити                                                                                            | Retry                                                                                               | existing                                                                                                            |
+| Курс недоступний. Суми показано у валюті транзакції.                                                 | Exchange rate unavailable. Amounts are shown in the transaction currency.                           | changed (rates unavailable, stored amount sort remains)                                                             |
+| Немає з’єднання. Показано дані станом на {time}; збереження не пройде, введене залишиться у формі.   | No connection. Showing data as of {time}; saving will fail, and what you entered stays in the form. | new (P9; foundation offline pattern + the stamp, `{time}` as above)                                                 |
+| Немає з’єднання (cold offline: nothing cached yet)                                                   | No connection                                                                                       | new (P9)                                                                                                            |
+| Транзакції ще не завантажено. Список з’явиться, щойно з’єднання повернеться.                         | Transactions haven’t loaded yet. The list will appear as soon as the connection is back.            | new (P9; action «Спробувати ще»)                                                                                    |
+| Оберіть інший місяць або покажіть усі транзакції. (month empty, under «За {month} транзакцій немає») | Pick another month or show all transactions.                                                        | new (M1)                                                                                                            |
+| Оберіть транзакцію (tablet / desktop detail pane, nothing selected)                                  | Select a transaction                                                                                | new                                                                                                                 |
+| Тут з’являться її деталі та дії. (under «Оберіть транзакцію»)                                        | Its details and actions will appear here.                                                           | new                                                                                                                 |
+| Не вдалося завантажити виплати (HR / JUNIOR error)                                                   | Couldn’t load your salary payments                                                                  | new · interaction (no frame draws it)                                                                               |
+| Зарплат ще немає                                                                                     | No salary payments yet                                                                              | existing (copy-reviewer: «виплата» collision on salary) · interaction (no frame draws it)                           |
 
 **Row writes (M2)**
 
@@ -1055,8 +1055,10 @@ and keeps that behaviour. The broad `status=PENDING` option includes salary, DRO
 income and reads «Очікує (валідації або оплати)».
 
 For an edit that changes a saved amount or destination, open the money confirm from the edit
-form. Show the title and date, and the old value struck through beside the proposed value in
-a `<dl>` with «Було» and «Стане». «Повернутися до форми» preserves input. «Зберегти зміну»
+form. It is the foundation's structured confirm (`moneyEditConfirm()`, owner look 2026-11-30):
+the record (title, the date as a muted caption), then a `<dl>` grid with «Було» struck through,
+«Стане» larger and bold and the signed «Різниця», then the actions; three proximity groups, 32 px
+apart, rows 8 px apart inside. «Повернутися до форми» preserves input. «Зберегти зміну»
 submits once. Other field edits save directly with the 6 s «Скасувати» snackbar. An unknown
 edit is settled by refetching and comparing the fields written. Receipt attachment or
 replacement compares the saved receipt identity and retains the selected file while unresolved.
@@ -1405,12 +1407,12 @@ parity command in the PR body). Phone frames render at dpr 2, desktop at dpr 1.
 
 Owner-review additions to the gallery:
 
-| Frame                                             | Size              | State                                                          |
-| ------------------------------------------------- | ----------------- | -------------------------------------------------------------- |
-| `money-edit-confirm-375`                          | 375 × 812         | Amount edit confirmation with the original and proposed values |
-| `queue-unknown-375` and `queue-unknown-1440`      | phone and desktop | Persistent unknown result after the write container closes     |
-| `toast-success-320` and `toast-success-1440`      | phone and desktop | Success snackbar alongside the current screen                  |
-| `receipt-pending-1440` and `receipt-unknown-1440` | 1440 × 900        | Receipt writes keep their outcome in the detail panel          |
+| Frame                                             | Size              | State                                                                        |
+| ------------------------------------------------- | ----------------- | ---------------------------------------------------------------------------- |
+| `money-edit-confirm-375`                          | 375 × 812         | Structured amount edit confirm: record, Було / Стане / Різниця grid, actions |
+| `queue-unknown-375` and `queue-unknown-1440`      | phone and desktop | Persistent unknown result after the write container closes                   |
+| `toast-success-320` and `toast-success-1440`      | phone and desktop | Success snackbar alongside the current screen                                |
+| `receipt-pending-1440` and `receipt-unknown-1440` | 1440 × 900        | Receipt writes keep their outcome in the detail panel                        |
 
 ## 16. Council round 1 ledger
 
@@ -1599,7 +1601,7 @@ and an older passage disagree, this section wins.
   `main-1000-empty-pane`, `loading-1000` (no rows), `filters-768`, `error-768`, `drafts-unknown-1000`,
   `role-hr-1000`, `row-write-unknown-1000`, `error-1000`, `filtered-1000`, `row-menu-768`. A read-only
   row (HR) keeps the trigger with the read actions «Відкрити чек» and «Копіювати суму» (R3-09).
-- **Two-pane row fit.** In the 360 px list a title never breaks inside a word, and the meta wraps
+- **Two-pane row fit.** In the 440 px list a title never breaks inside a word, and the meta wraps
   without an ellipsis; the amount stays on line 1 unless the title's longest word cannot share it,
   then it takes its own line, end-aligned.
 - **R6-02, a write closed in flight.** n/a as a gap: the row marker «Зберігається…» shows from the
@@ -1719,3 +1721,29 @@ outside this screen); criterion 10 on tablet and desktop (R4-17 and R4-22 are ru
 reduced-motion marker, coarse reveal of the direction, the read-only and skeleton slots). The owner's
 2026-11-29 decisions (row meta without «·», detail layout) are open against this screen until the
 foundation defines them.
+
+## 23. Owner look 2026-11-30 (foundation `70644acb5`)
+
+The owner looked at the mockups and flagged misaligned status pills and a project («Бета») dropping to
+a third line. The screen follows the foundation fix (primitives-v2 «Owner look 2026-11-30»).
+
+- **Status pill on the amount's END edge, on line 2.** In every list row the clip slot comes first and
+  the status pill is the last item of the trailing track, so every pill of a list ends on the amount's
+  edge (`row()`, the HR salary row and the DROP income and payout rows). The DROP payout row's failure
+  line moves under line 2.
+- **A row with a status drops the time.** The HR salary row shows its date only when it has no status.
+- **The project is bare** («Бета», not «Проєкт «Бета»») in list rows; the detail keeps its labelled
+  field.
+- **Two lines.** The tablet list pane is 440 px (it was 360), the foundation tablet list, so typical
+  rows stay on two lines at 375 and in the pane.
+- **Real status labels.** DROP income pending reads «Очікує валідації», DROP payout pending reads
+  «Очікує підтвердження» (both catalog strings); no bare «Очікує» is drawn in a row.
+- **Shared fixture.** The first row of the list is the foundation's typical long row: «Дохід
+  сеньйора», «Бета», «Очікує валідації», +4 800,00 USD.
+- **Money-edit confirm** (`money-edit-confirm-375`): the foundation's structured confirm (§9).
+- **Pinned drafts on the tablet** take the row-menu track, so their amount shares the list's edge.
+
+Checks: the foundation `geometry.mjs` is pointed at this screen
+(`node geometry.mjs ../../../finance-list/assets/src/check-frames`): `pill`, `lines` and `proximity`
+run on its frames. The DROP rows are not `.txn` rows, so `render.mjs` adds the equivalent assert
+(`prowPillRule`: pill end on the amount end, pill on line 2; it fails when it measured no pill).

@@ -208,6 +208,30 @@ const moneyFitRule = () => {
   }
   return [n, bad]
 }
+// Owner look 2026-11-30 (item 2), for the rows the foundation geometry `pill` assert does not reach (the DROP rows,
+// [data-prow]): the status pill ends on the amount's END edge and sits on line 2, right under line 1.
+// Returns [pills measured, failures].
+const prowPillRule = () => {
+  const bad = []
+  let n = 0
+  for (const row of document.querySelectorAll('[data-prow]')) {
+    const pill = row.querySelector('[data-slot=status]')
+    const amt = row.querySelector('[data-track=amount]')
+    if (!pill || !amt || !pill.getBoundingClientRect().width) continue
+    n++
+    const p = pill.getBoundingClientRect()
+    const a = amt.getBoundingClientRect()
+    if (Math.abs(p.right - a.right) > 0.5)
+      bad.push(
+        `«${pill.textContent.trim()}» ends ${(p.right - a.right).toFixed(1)} px off the amount edge`,
+      )
+    // line 1 is the title + amount row (a title may wrap); line 2 starts right under it
+    const l1 = amt.parentElement.getBoundingClientRect()
+    if (p.top < l1.bottom - 0.5 || p.top > l1.bottom + 8)
+      bad.push(`«${pill.textContent.trim()}» is not on line 2`)
+  }
+  return [n, bad]
+}
 // R4-16: every rendered off switch — its track outline (or the track when it has none) against the
 // nearest opaque surface under it, resolved by the browser (canvas), not a token guess. ≥ 3:1.
 const switchRule = () => {
@@ -266,6 +290,7 @@ const layoutSnapshot = () => {
 
 const switchRatios = []
 let moneyCells = 0
+let prowPills = 0
 let targets = 0
 let measured = 0
 let toolbars = 0
@@ -294,6 +319,9 @@ for (const f of list) {
   switchRatios.push(...sw)
   const low = sw.filter((x) => x < 3)
   if (low.length) covered.push(`${f.name}: off switch ${low.join(', ')}:1 (< 3, R4-16)`)
+  const [nP, pBad] = await page.evaluate(prowPillRule)
+  prowPills += nP
+  if (pBad.length) covered.push(`${f.name}: pill: ${pBad.slice(0, 3).join('; ')}`)
   const [nM, mBad] = await page.evaluate(moneyFitRule)
   moneyCells += nM
   if (mBad.length) covered.push(`${f.name}: money text cut: ${mBad.slice(0, 4).join('; ')}`)
@@ -356,7 +384,9 @@ if (!filter) {
 }
 console.log(`rendered ${list.length} frames${magick ? '' : ' (no magick: unquantised)'}`)
 console.log(
-  `${docks} dock spacers verified; type and project whole in ${measured} table rows; ${toolbars} toolbars in one row; ${targets} targets sized by pointer; ${moneyCells} table money cells whole; ${switchRatios.length} rendered off switches, lowest ${switchRatios.length ? Math.min(...switchRatios) : 'n/a'}:1`,
+  `${docks} dock spacers verified; type and project whole in ${measured} table rows; ${toolbars} toolbars in one row; ${targets} targets sized by pointer; ${moneyCells} table money cells whole; ${prowPills} DROP-row pills on the amount edge; ${switchRatios.length} rendered off switches, lowest ${switchRatios.length ? Math.min(...switchRatios) : 'n/a'}:1`,
 )
+if (!filter && !prowPills)
+  covered.push('no DROP-row pill was measured: the pill assert did not look')
 if (covered.length)
   throw new Error(`layout checks failed (M21, r8 type, R3-09):\n- ${covered.join('\n- ')}`)

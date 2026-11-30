@@ -4,6 +4,7 @@
 import { icon, safeBottom } from '../../../_foundation/assets/src/base.mjs'
 import { TABBAR_H, dockH } from '../../../_foundation/assets/src/mobile.mjs'
 import { sheet, closeBtn } from '../../../_foundation/assets/src/mobile-overlays.mjs'
+import { moneyEditConfirm as structuredMoneyEdit } from '../../../_foundation/assets/src/money-form.mjs'
 import {
   ROWS,
   PAGE,
@@ -509,19 +510,19 @@ const unknownResult = (pos) =>
     name: 'Результат невідомий. Відкрити',
   })
 
-const moneyEditConfirm = (w, h) => {
-  const controls = `<div class="col" style="gap:8px;padding:16px 16px ${safeBottom(w) + 8}px"><button class="btn primary" type="button">Зберегти зміну</button><button class="btn secondary" type="button">Повернутися до форми</button></div>`
-  const body = `<p class="t-body" style="margin:0">${title(DETAIL)}, ${DETAIL.date}</p><dl class="col" style="gap:8px"><dt>Було</dt><dd class="num" style="margin:0"><s>${signed(DETAIL.a, sideSign(DETAIL))}</s></dd><dt>Стане</dt><dd class="num" style="margin:0">−2 200,00 USD</dd></dl>`
-  return phoneTab(w, h, {
+// Owner look 2026-11-30 (item 3): the foundation's structured confirm: the record (title, the date as a muted
+// caption), the Було / Стане / Різниця grid, then the actions, as three proximity groups over the list.
+const moneyEditConfirm = (w, h) =>
+  phoneTab(w, h, {
     body: `${searchAndFilters()}${dayList(ROWS)}`,
-    overlay: sheet({
-      w,
-      title: 'Підтвердьте зміну суми',
-      body: `<div style="padding:16px">${body}</div>`,
-      footer: controls,
+    overlay: structuredMoneyEdit(w, {
+      title: title(DETAIL),
+      date: DETAIL.date,
+      was: signed(DETAIL.a, sideSign(DETAIL)),
+      next: '−2 200,00 USD',
+      diff: '−50,00 USD',
     }),
   })
-}
 const closedList = (mark) => `${searchAndFilters()}${dayList(withMark(W, mark, ROWS).slice(0, 7))}`
 const pendingClosedM = (w, h) => phoneTab(w, h, { body: closedList('pending') })
 const failedClosedM = (w, h) =>
