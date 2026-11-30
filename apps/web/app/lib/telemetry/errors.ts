@@ -105,3 +105,13 @@ export function reportClientError(
     console.debug('[telemetry] error report build failed')
   }
 }
+
+// Fail-silent catch funnel: guarantees arbitrary thrown values (e.g. Object.create(null)) never throw.
+export function reportCaughtError(error: unknown): void {
+  try {
+    const { message, stack } = sanitizeErrorForReport(error)
+    reportClientError(message, { stack })
+  } catch {
+    // Fail-silent: error reporting must never throw or produce unhandled rejections.
+  }
+}

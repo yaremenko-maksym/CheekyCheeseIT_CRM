@@ -38,6 +38,16 @@ describe('index.html iOS home-screen meta tags', () => {
     expect(metaContent('apple-mobile-web-app-capable')).toBe('yes')
   })
 
+  // Task 0.9: shipped with the shell's --safe-* padding, never before it.
+  it('the viewport opts into the safe areas', () => {
+    expect(metaContent('viewport')).toContain('viewport-fit=cover')
+  })
+
+  it('draws under a translucent status bar and declares the unprefixed capable tag', () => {
+    expect(metaContent('apple-mobile-web-app-status-bar-style')).toBe('black-translucent')
+    expect(metaContent('mobile-web-app-capable')).toBe('yes')
+  })
+
   it('sets apple-mobile-web-app-title to the manifest short_name', () => {
     expect(metaContent('apple-mobile-web-app-title')).toBe(manifest.short_name)
   })

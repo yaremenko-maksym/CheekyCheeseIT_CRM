@@ -117,7 +117,7 @@ export default defineConfig({
       // Run locally: `pnpm --filter @crm/e2e exec playwright test --project=webkit-iphone`
       // (once: `pnpm --filter @crm/e2e exec playwright install webkit`).
       name: 'webkit-iphone',
-      testMatch: ['**/infra-network-log.spec.ts'],
+      testMatch: ['**/infra-network-log.spec.ts', '**/shell-v2.spec.ts'],
       use: { ...devices['iPhone 15'] },
     },
   ],

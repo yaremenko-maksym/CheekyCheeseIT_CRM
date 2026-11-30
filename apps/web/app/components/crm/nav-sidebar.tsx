@@ -1,323 +1,234 @@
 import { Link } from '@tanstack/react-router'
-import {
-  BarChart3,
-  BookOpen,
-  Briefcase,
-  ChevronLeft,
-  ChevronRight,
-  Clock,
-  DollarSign,
-  FileText,
-  Home,
-  Inbox,
-  KanbanSquare,
-  LayoutDashboard,
-  Settings,
-  UserCircle,
-  UserPlus,
-  Users,
-  UsersRound,
-} from 'lucide-react'
-import { msg } from '@lingui/core/macro'
-import type { MessageDescriptor } from '@lingui/core'
+import { ChevronsUpDown, LogOut, PanelLeftClose, PanelLeftOpen, UserCircle } from 'lucide-react'
 import { Trans, useLingui } from '@lingui/react/macro'
 import type { SessionUser } from '@crm/shared'
-import type { FileRouteTypes } from '@/routeTree.gen'
+import type { ReactNode } from 'react'
 import { cn } from '@/lib/utils'
-import { DASHBOARD_NAV_ROLES, navRolesFor } from '@/lib/route-access'
+import { NAV_GROUPS, type NavItem } from '@/lib/nav-model'
+import { useLogout } from '@/lib/use-logout'
 import { BrandMark } from '@/components/brand-mark'
-import { Button } from '@/components/ui/button'
-import { ScrollArea } from '@/components/ui/scroll-area'
-import { Sheet, SheetContent, SheetDescription, SheetTitle } from '@/components/ui/sheet'
-import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
-import { useActiveTeam } from '@/hooks/use-active-team'
+import { UserAvatar } from '@/components/users/UserAvatar'
+import { useRoleLabel } from '@/components/ui/role-select'
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu'
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useAnyDialogOpen } from '@/hooks/use-any-dialog-open'
-import { usePendingItems } from '@/hooks/use-pending-items'
-
-type Role = SessionUser['role']
-type RouteTo = FileRouteTypes['to']
-
-interface NavItem {
-  label: MessageDescriptor
-  icon: React.ElementType
-  to: RouteTo
-  roles: readonly Role[]
-  /** When true, link is active only on exact path match (no children routes). */
-  activeOptions?: { exact?: boolean }
-  /**
-   * task-pending-screen (§7). Set only on the runtime-filtered `items` array
-   * (never on the static `NAV_ITEMS` source) — see `NavSidebar`'s `.map()`
-   * below. `undefined`/`0` renders no badge at all (design spec §7: "0 —
-   * бейджа нет вообще").
-   */
-  badgeCount?: number
-}
-
-// Drop role - phase 1: DROP sees only Profile / Team / Finance (spec §4).
-// No Dashboard, no Projects, no Interviews, no Documents. Existing role
-// visibilities for ADMIN / SENIOR / HR are unchanged.
-// Drop role - phase 3 (UT fix): DROP «Дашборд» консолидирован на корень /crm.
-//   Хаб роутинга рендерится роль-зависимо в index.tsx (DROP → DropDashboard).
-//   Отдельный пункт /routing для DROP удалён — теперь единый «Дашборд».
-// JUNIOR UX phase 2: JUNIOR gets a dedicated 5-item nav (spec §4.3):
-//   1. Мой проект · 2. Легенда · 3. Финансы · 4. Документы · 5. Профиль.
-//   Дашборд / Команда / Проекты / Собеседования hidden for JUNIOR.
-//   Note: NAV_ITEMS order controls visible order after role-filter.
-//   Профиль is placed last so JUNIOR sees it at position 5 (spec §4.3).
-// roles берутся из единого источника истины lib/route-access (navRolesFor),
-// чтобы карта ролей-по-роуту НЕ дублировалась между меню и route-guard'ом.
-const NAV_ITEMS: NavItem[] = [
-  { label: msg`Мій проєкт`, icon: Home, to: '/project', roles: navRolesFor('/project') },
-  { label: msg`Легенда`, icon: BookOpen, to: '/legend', roles: navRolesFor('/legend') },
-  {
-    // Единый «Дашборд» для всех ролей кроме JUNIOR.
-    // DROP видит роль-зависимый хаб платёжного роутинга на этом же URL.
-    // Route-иконка сохранена для позиционирования пункта первым для DROP
-    // (ADMIN/SENIOR/HR используют LayoutDashboard).
-    // activeOptions.exact: true — «Дашборд» active ТОЛЬКО на /crm, не на /crm/*.
-    // Без exact TanStack Router матчит / как prefix для всех дочерних роутов,
-    // что приводит к двойной подсветке (Dashboard + текущий раздел).
-    label: msg`Дашборд`,
-    icon: LayoutDashboard,
-    to: '/',
-    roles: DASHBOARD_NAV_ROLES,
-    activeOptions: { exact: true },
-  },
-  {
-    // task-pending-screen (позиция 7c, §7 + addendum «решения по открытым
-    // вопросам» п.3): сразу после «Дашборда» — доступен всем ролям
-    // (навигация к «моим» решениям и, для ADMIN, к разделу «Ждут решения
-    // других»). Badge count проставляется ниже в NavSidebar (mine.length).
-    label: msg`Чекають рішення`,
-    icon: Clock,
-    to: '/pending',
-    roles: navRolesFor('/pending'),
-  },
-  { label: msg`Користувачі`, icon: Users, to: '/users', roles: navRolesFor('/users') },
-  { label: msg`Адмін`, icon: Settings, to: '/admin', roles: navRolesFor('/admin') },
-  { label: msg`Команда`, icon: UsersRound, to: '/team', roles: navRolesFor('/team') },
-  { label: msg`Проєкти`, icon: Briefcase, to: '/projects', roles: navRolesFor('/projects') },
-  { label: msg`Фінанси`, icon: DollarSign, to: '/finance', roles: navRolesFor('/finance') },
-  { label: msg`Статистика`, icon: BarChart3, to: '/stats', roles: navRolesFor('/stats') },
-  {
-    label: msg`Співбесіди`,
-    icon: KanbanSquare,
-    to: '/interviews',
-    roles: navRolesFor('/interviews'),
-  },
-  {
-    label: msg`Документи`,
-    icon: FileText,
-    to: '/documents',
-    roles: navRolesFor('/documents'),
-  },
-  {
-    // task-crm-vacancies-ui (§8). UserPlus (not Briefcase — already taken by
-    // «Проекты», см. spec §11 п.5) — «добавление нового человека» reads as
-    // a hiring channel at a glance.
-    label: msg`Вакансії`,
-    icon: UserPlus,
-    to: '/vacancies',
-    roles: navRolesFor('/vacancies'),
-  },
-  {
-    // r5 Task 7.2. «зовнішніх» keeps it apart from «Вакансії» (our own postings).
-    label: msg`Черга зовнішніх вакансій`,
-    icon: Inbox,
-    to: '/job-queue',
-    roles: navRolesFor('/job-queue'),
-  },
-  {
-    // Профиль last: JUNIOR sees it at position 5 (spec §4.3).
-    label: msg`Профіль`,
-    icon: UserCircle,
-    to: '/profile',
-    roles: navRolesFor('/profile'),
-  },
-]
+import { formatBadge, useShellNav } from '@/components/shell/use-shell-nav'
+import { sidebarClass } from '@/components/shell/shell-ids'
 
 interface NavSidebarProps {
   user: SessionUser
   collapsed: boolean
   onToggle: () => void
-  mobileOpen: boolean
-  onMobileClose: () => void
+  /** Task 0.10 mounts the «Пошук або команда» button here. */
+  palette?: ReactNode
+  /** Suppress the avatar thumbnail query while onboarding is incomplete (403 otherwise). */
+  avatarEnabled?: boolean
 }
 
+/**
+ * Desktop sidebar (≥ 1024; shell-v2 §4): 248 px, grouped, collapsible to a 64 px icon rail.
+ * Below 1024 the rail and the tab bar take over; this component is never mounted there.
+ */
 export function NavSidebar({
   user,
   collapsed,
   onToggle,
-  mobileOpen,
-  onMobileClose,
+  palette,
+  avatarEnabled = true,
 }: NavSidebarProps) {
   const { t, i18n } = useLingui()
-  // Drop role - phase 1 (AC7): teamless SENIOR loses access to «Проекты»
-  // and «Собеседования» — both pages depend on an active team membership.
-  // For other roles the gate is a no-op (they don't go teamless).
-  const { isTeamless } = useActiveTeam()
-  const isTeamlessSenior = user.role === 'SENIOR' && isTeamless
-
-  // backlog #137: chrome-level hint tooltips (this file) must not open while
-  // a Dialog/AlertDialog/Sheet is up elsewhere — see use-any-dialog-open.ts
-  // for the full root-cause writeup (a transient Tooltip mounting its own
-  // Radix DismissableLayer can silently swallow the next Escape meant for
-  // the modal) AND for exactly what counts as "open" here (deliberately
-  // narrower than "any modal-ish overlay" — Select/DropdownMenu don't
-  // count). Threaded through DesktopNavLink + the collapse-toggle Tooltip
-  // below, both of which can be hovered/focused without a mouse actually
-  // being over the sidebar (keyboard focus restoration, etc).
+  const { nav, badgeOf } = useShellNav(user)
+  // backlog #137: chrome tooltips never open while a modal is up (they would steal its Escape).
   const dialogOpen = useAnyDialogOpen()
-
-  // task-pending-screen (§7): same query the /pending screen itself reads
-  // (PENDING_QUERY_KEY) — react-query dedupes the network call instead of
-  // firing a second one when the viewer actually opens the page.
-  //
-  // SR-L-5 (PR #667 fix-round 3): the onboarding gate moved INSIDE
-  // `usePendingItems` and this call site takes no argument again. Round 2
-  // passed `useOnboardingGate().isComplete` from here, which looked like a
-  // fix but was not one: react-query's `enabled` disables an observer, not
-  // a query, and `PendingProjectApprovalsPanel` mounts a second, ungated
-  // observer on the same key from the SENIOR/DROP dashboards — so the
-  // request went out anyway on exactly those routes. The gate is now a
-  // property of the query (see the hook's own doc), which is also why three
-  // call sites can no longer disagree about it.
-  const { mine: pendingMine } = usePendingItems()
-
-  const items = NAV_ITEMS.filter((item) => {
-    if (!item.roles.includes(user.role)) return false
-    if (isTeamlessSenior && (item.to === '/projects' || item.to === '/interviews')) {
-      return false
-    }
-    return true
-  }).map((item) => (item.to === '/pending' ? { ...item, badgeCount: pendingMine.length } : item))
+  const handleLogout = useLogout()
+  const roleLabel = useRoleLabel(user.role)
+  const profile = nav.find((item) => item.group === null)
+  const toggleLabel = collapsed ? t`Розгорнути` : t`Згорнути`
 
   return (
-    <>
-      {/* Desktop sidebar */}
-      <TooltipProvider delayDuration={150}>
-        <aside
+    <aside data-testid="desktop-sidebar" className={sidebarClass(collapsed)}>
+      <div
+        className={cn(
+          // Stryker disable next-line StringLiteral: base header layout classes, present in every state; no behaviour reads them.
+          'flex shrink-0 items-center gap-2 px-3 pt-4 pb-3',
+          // Stryker disable next-line ConditionalExpression,LogicalOperator,StringLiteral: collapsed header stacking is layout only; collapse itself is asserted via the wordmark and the toggle name.
+          collapsed && 'flex-col px-2',
+        )}
+      >
+        <BrandMark className="h-8 w-8 shrink-0 text-primary" />
+        {!collapsed && (
+          <div className="min-w-0 flex-1 leading-tight">
+            <p className="truncate text-sm font-semibold">Cheeky Cheese</p>
+            <p className="text-xs text-muted-foreground">CRM</p>
+          </div>
+        )}
+        <ChromeTooltip label={toggleLabel} disabled={dialogOpen}>
+          <button
+            type="button"
+            onClick={onToggle}
+            aria-label={toggleLabel}
+            className="inline-flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring pointer-coarse:h-11 pointer-coarse:w-11"
+          >
+            {collapsed ? (
+              <PanelLeftOpen className="h-4 w-4" />
+            ) : (
+              <PanelLeftClose className="h-4 w-4" />
+            )}
+          </button>
+        </ChromeTooltip>
+      </div>
+
+      {palette ? <div className="shrink-0 px-2 pb-2">{palette}</div> : null}
+
+      {/* The role testids span the nav and the profile footer: together they are the role's nav set. */}
+      <div
+        data-testid={
+          user.role === 'JUNIOR' ? 'junior-nav' : user.role === 'DROP' ? 'drop-nav' : undefined
+        }
+        className="flex min-h-0 flex-1 flex-col"
+      >
+        <nav
+          aria-label={t`Основна навігація`}
+          className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-2 pb-3"
+        >
+          {NAV_GROUPS.map((group) => {
+            const items = nav.filter((item) => item.group === group.id)
+            if (items.length === 0) return null
+            const heading = i18n._(group.label)
+            return (
+              <section key={group.id} aria-label={heading} className="mt-3 first:mt-0">
+                <h2
+                  className={cn(
+                    // Stryker disable next-line StringLiteral: heading typography only, present in every state.
+                    'px-2.5 pb-1 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground',
+                    collapsed && 'sr-only',
+                  )}
+                >
+                  {heading}
+                </h2>
+                <ul className="flex flex-col gap-0.5">
+                  {items.map((item) => (
+                    <li key={item.id}>
+                      <SidebarLink
+                        item={item}
+                        badge={badgeOf(item)}
+                        collapsed={collapsed}
+                        dialogOpen={dialogOpen}
+                      />
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            )
+          })}
+        </nav>
+
+        <div
           className={cn(
-            'hidden md:flex flex-col shrink-0 border-r border-border/60 bg-background',
-            'transition-[width] duration-200 ease-in-out overflow-hidden',
-            collapsed ? 'w-14' : 'w-52',
+            // Stryker disable next-line StringLiteral: footer layout classes, present in every state.
+            'flex shrink-0 items-center gap-1 border-t border-border p-2 pb-3',
+            // Stryker disable next-line ConditionalExpression,LogicalOperator,StringLiteral: collapsed footer stacking is layout only; the collapsed profile link is asserted by its name.
+            collapsed && 'flex-col',
           )}
         >
-          <ScrollArea className="flex-1">
-            <nav
-              className="flex flex-col gap-0.5 p-2 pt-3"
-              aria-label={t`Основна навігація`}
-              data-testid={
-                user.role === 'JUNIOR'
-                  ? 'junior-nav'
-                  : user.role === 'DROP'
-                    ? 'drop-nav'
-                    : undefined
-              }
+          {profile ? (
+            <Link
+              to={profile.to}
+              aria-label={collapsed ? `${user.displayName}, ${roleLabel}` : undefined}
+              className="flex min-w-0 flex-1 items-center gap-2.5 rounded-md p-1.5 hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring data-[status=active]:bg-accent"
             >
-              {items.map((item) => (
-                <DesktopNavLink
-                  key={item.to}
-                  item={item}
-                  collapsed={collapsed}
-                  dialogOpen={dialogOpen}
-                />
-              ))}
-            </nav>
-          </ScrollArea>
-
-          <div className="border-t border-border/60 p-2">
-            {(() => {
-              // MUT-1 (fix-round 2): a single evaluation shared by the
-              // button's `aria-label` AND the tooltip's own content — was
-              // two separate `collapsed ? t\`Розгорнути\` : t\`Згорнути\`\``
-              // AST nodes, so mutating the tooltip's copy alone changed
-              // nothing any aria-label-only assertion could see.
-              const toggleLabel = collapsed ? t`Розгорнути` : t`Згорнути`
-              const toggleButton = (
-                <Button
-                  variant="ghost"
-                  size="icon"
-                  onClick={onToggle}
-                  aria-label={toggleLabel}
-                  className="h-8 w-full cursor-pointer text-muted-foreground hover:text-foreground"
-                >
-                  {collapsed ? (
-                    <ChevronRight className="h-4 w-4" />
-                  ) : (
-                    <ChevronLeft className="h-4 w-4" />
-                  )}
-                </Button>
-              )
-              // backlog #137: this button is the ONE nav-sidebar tooltip
-              // trigger that's always mounted regardless of `collapsed` —
-              // see `dialogOpen` comment above.
-              if (dialogOpen) return toggleButton
-              return (
-                <Tooltip>
-                  <TooltipTrigger asChild>{toggleButton}</TooltipTrigger>
-                  <TooltipContent side="right">{toggleLabel}</TooltipContent>
-                </Tooltip>
-              )
-            })()}
-          </div>
-        </aside>
-      </TooltipProvider>
-
-      {/* Mobile Sheet */}
-      <Sheet open={mobileOpen} onOpenChange={(open) => !open && onMobileClose()}>
-        <SheetContent side="left" className="w-60 p-0 gap-0">
-          <SheetTitle className="sr-only">
-            <Trans>Навігація</Trans>
-          </SheetTitle>
-          <SheetDescription className="sr-only">
-            <Trans>Бічна навігація CRM — перехід між розділами системи.</Trans>
-          </SheetDescription>
-          <div className="border-b border-border/60 px-4 py-3">
-            <div className="flex items-center gap-2">
-              <BrandMark variant="flat" className="h-6 w-6 text-primary" />
-              <span className="text-sm font-semibold tracking-tight">CheekyCheeseIT</span>
-            </div>
-          </div>
-          <ScrollArea className="flex-1">
-            <nav className="flex flex-col gap-0.5 p-2 pt-3" aria-label={t`Основна навігація`}>
-              {items.map((item) => (
-                <Link
-                  key={item.to}
-                  to={item.to}
-                  {...(item.activeOptions ? { activeOptions: item.activeOptions } : {})}
-                  onClick={onMobileClose}
-                  className="nav-active-accent group flex items-center gap-3 rounded-md px-3 py-2 text-sm font-medium text-muted-foreground transition-colors duration-150 hover:bg-accent/60 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 focus-visible:ring-offset-background data-[status=active]:bg-accent data-[status=active]:text-accent-foreground data-[status=active]:font-semibold data-[status=active]:border-l-2 data-[status=active]:pl-2.5"
-                >
-                  <item.icon className="h-4 w-4 shrink-0 transition-colors group-data-[status=active]:text-primary" />
-                  <span className="truncate">{i18n._(item.label)}</span>
-                  {/* task-pending-screen §7: mobile Sheet has room in-row (no
-                      collapsed state) — badge sits beside the label, not
-                      absolute over the icon like the desktop-collapsed case. */}
-                  {item.badgeCount ? (
-                    <span
-                      className="ml-auto flex h-4 min-w-4 items-center justify-center rounded-full bg-primary px-1 text-[10px] font-bold text-primary-foreground"
-                      data-testid="nav-pending-badge-mobile"
-                    >
-                      {item.badgeCount > 99 ? '99+' : item.badgeCount}
-                    </span>
-                  ) : null}
-                </Link>
-              ))}
-            </nav>
-          </ScrollArea>
-        </SheetContent>
-      </Sheet>
-    </>
+              <UserAvatar
+                avatarDocumentId={avatarEnabled ? (user.avatarDocumentId ?? null) : null}
+                avatarUrl={user.avatarUrl}
+                displayName={user.displayName}
+                className="h-8 w-8 shrink-0"
+              />
+              {!collapsed && (
+                <span className="min-w-0 leading-tight">
+                  <span className="block truncate text-sm font-medium">{user.displayName}</span>
+                  <span className="block truncate text-xs text-muted-foreground">{roleLabel}</span>
+                </span>
+              )}
+            </Link>
+          ) : null}
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <button
+                type="button"
+                aria-label={t`Меню профілю`}
+                data-testid="header-user-menu-trigger"
+                className="inline-flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring pointer-coarse:h-11 pointer-coarse:w-11"
+              >
+                <ChevronsUpDown className="h-4 w-4" />
+              </button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent side="right" align="end" className="w-56">
+              <DropdownMenuLabel className="font-normal">
+                <span className="block truncate font-medium">{user.displayName}</span>
+                <span className="block break-all text-xs text-muted-foreground">{user.email}</span>
+              </DropdownMenuLabel>
+              <DropdownMenuSeparator />
+              {profile ? (
+                <DropdownMenuItem asChild>
+                  <Link
+                    to={profile.to}
+                    data-testid="header-user-menu-profile"
+                    className="flex items-center gap-2"
+                  >
+                    <UserCircle className="h-4 w-4" />
+                    <Trans>Профіль</Trans>
+                  </Link>
+                </DropdownMenuItem>
+              ) : null}
+              <DropdownMenuItem
+                onSelect={handleLogout}
+                data-testid="header-user-menu-logout"
+                className="flex items-center gap-2"
+              >
+                <LogOut className="h-4 w-4" />
+                <Trans>Вийти з акаунта</Trans>
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
+        </div>
+      </div>
+    </aside>
   )
 }
 
-function DesktopNavLink({
+function ChromeTooltip({
+  label,
+  disabled,
+  children,
+}: {
+  label: string
+  disabled: boolean
+  children: React.ReactElement
+}) {
+  if (disabled) return children
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>{children}</TooltipTrigger>
+      <TooltipContent side="right">{label}</TooltipContent>
+    </Tooltip>
+  )
+}
+
+function SidebarLink({
   item,
+  badge,
   collapsed,
   dialogOpen,
 }: {
   item: NavItem
+  badge: number
   collapsed: boolean
   dialogOpen: boolean
 }) {
@@ -327,42 +238,39 @@ function DesktopNavLink({
     <Link
       to={item.to}
       {...(item.activeOptions ? { activeOptions: item.activeOptions } : {})}
+      aria-label={badge ? `${label}, ${badge}` : undefined}
       className={cn(
-        'group relative flex items-center gap-3 rounded-md py-2 text-sm font-medium text-muted-foreground',
-        'transition-colors duration-150',
-        'hover:bg-accent/60 hover:text-foreground',
-        'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 focus-visible:ring-offset-background',
-        'data-[status=active]:bg-accent data-[status=active]:text-accent-foreground data-[status=active]:font-semibold',
-        collapsed
-          ? 'justify-center px-0 w-10 mx-auto data-[status=active]:ring-1 data-[status=active]:ring-inset data-[status=active]:ring-primary/60'
-          : 'nav-active-accent px-3 data-[status=active]:border-l-2 data-[status=active]:pl-2.5',
+        // Stryker disable next-line StringLiteral: link styling only (the active state itself is aria-current, set by the router); no behaviour reads it.
+        'group relative flex h-9 items-center gap-2.5 rounded-md text-sm font-medium text-muted-foreground pointer-coarse:h-11',
+        // Stryker disable next-line StringLiteral: link styling only (the active state itself is aria-current, set by the router); no behaviour reads it.
+        'transition-colors duration-150 hover:bg-accent/60 hover:text-foreground',
+        // Stryker disable next-line StringLiteral: link styling only (the active state itself is aria-current, set by the router); no behaviour reads it.
+        'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+        // Stryker disable next-line StringLiteral: link styling only (the active state itself is aria-current, set by the router); no behaviour reads it.
+        'data-[status=active]:bg-accent data-[status=active]:font-semibold data-[status=active]:text-foreground',
+        // Stryker disable next-line StringLiteral: link styling only (the active state itself is aria-current, set by the router); no behaviour reads it.
+        'before:absolute before:inset-y-1.5 before:left-0 before:w-0.5 before:rounded-full before:bg-primary before:opacity-0 data-[status=active]:before:opacity-100',
+        // Stryker disable next-line StringLiteral: collapsed vs expanded link padding is layout only; collapse is asserted via the visible label.
+        collapsed ? 'mx-auto w-11 justify-center' : 'px-2.5',
       )}
     >
-      <item.icon className="h-4 w-4 shrink-0 transition-colors group-data-[status=active]:text-primary" />
+      <item.icon className="h-4 w-4 shrink-0 group-data-[status=active]:text-primary" />
       {!collapsed && <span className="truncate">{label}</span>}
-      {/* task-pending-screen §7: 1:1 classes with notifications-bell-badge —
-          one visual language for "count of unresolved things" in the app.
-          Collapsed: absolute over the icon (the Link above is already
-          `relative`). Expanded: inline after the label via `ml-auto`. */}
-      {item.badgeCount ? (
+      {badge ? (
         <span
-          className={cn(
-            'flex h-4 min-w-4 items-center justify-center rounded-full bg-primary text-[10px] font-bold text-primary-foreground',
-            collapsed ? 'absolute -top-0.5 -right-0.5' : 'ml-auto px-1',
-          )}
+          aria-hidden
           data-testid="nav-pending-badge"
+          className={cn(
+            'flex h-[17px] min-w-[17px] items-center justify-center rounded-full bg-primary px-1 text-[10px] font-bold tabular-nums text-primary-foreground',
+            collapsed ? 'absolute -top-0.5 -right-0.5' : 'ml-auto',
+          )}
         >
-          {item.badgeCount > 99 ? '99+' : item.badgeCount}
+          {formatBadge(badge)}
         </span>
       ) : null}
     </Link>
   )
-
-  // backlog #137: while a modal is open, don't let a hover/focus on a
-  // collapsed nav icon open its label tooltip — see `dialogOpen` comment in
-  // NavSidebar above.
   if (!collapsed || dialogOpen) return link
-
   return (
     <Tooltip>
       <TooltipTrigger asChild>{link}</TooltipTrigger>

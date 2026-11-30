@@ -1,6 +1,6 @@
 /**
- * routes/_authenticated/route.tsx — unit tests for `CrmLayout`'s header
- * (mobile-menu button, user-menu trigger, profile/logout links).
+ * routes/_authenticated/route.tsx — unit tests for `CrmLayout` (the shell mount, the
+ * session-revalidation wiring). The header itself moved into `components/shell` (Task 0.9).
  *
  * task-i18n-stage3a (Task 1), fix-round 2 (MUT-1/MUT-2). This file had ZERO
  * tests before this round — flagged in "Remaining gap, itemized" (0 survived
@@ -12,7 +12,6 @@
  */
 import { describe, expect, it, vi, beforeEach } from 'vitest'
 import { act, render as rtlRender, screen, type RenderOptions } from '@testing-library/react'
-import userEvent from '@testing-library/user-event'
 import type { ReactElement } from 'react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import type { SessionUser } from '@crm/shared'
@@ -69,8 +68,9 @@ const { revalidateSession, routerStore } = vi.hoisted(() => {
     routerStore: store,
   }
 })
+const authState = vi.hoisted(() => ({ isLoading: false }))
 vi.mock('@/context/auth', () => ({
-  useAuth: () => ({ user: MOCK_USER, isLoading: false }),
+  useAuth: () => ({ user: MOCK_USER, isLoading: authState.isLoading }),
   AuthProvider: ({ children }: React.PropsWithChildren) => children,
   createSessionRevalidator: () => revalidateSession,
 }))
@@ -128,8 +128,13 @@ vi.mock('@/lib/axios', () => ({
 
 // Heavy siblings — each has its own dedicated test file; stub so this file
 // exercises only CrmLayout's own header markup.
-vi.mock('@/components/crm/nav-sidebar', () => ({
-  NavSidebar: () => <div data-testid="mock-nav-sidebar" />,
+vi.mock('@/components/shell/AppShell', () => ({
+  AppShell: ({ children }: React.PropsWithChildren) => (
+    <div data-testid="mock-app-shell">{children}</div>
+  ),
+}))
+vi.mock('@/components/shell/ShellLoading', () => ({
+  ShellLoading: () => <div data-testid="mock-shell-loading" />,
 }))
 vi.mock('@/components/layout/notifications-bell', () => ({
   NotificationsBell: () => <div data-testid="mock-notifications-bell" />,
@@ -151,26 +156,25 @@ import { Route } from '../route'
 
 const CrmRoot = Route.options.component!
 
-describe('CrmLayout header (routes/_authenticated/route.tsx)', () => {
-  it('mobile-menu button names its own action in aria-label', () => {
+describe('CrmLayout shell (routes/_authenticated/route.tsx)', () => {
+  // Task 0.9: the chrome (tab bar, rail, sidebar, top bar, account menus) lives in AppShell and
+  // is tested there; the layout hands it the route Outlet as its one content child.
+  it('renders the route Outlet inside the app shell', () => {
     render(<CrmRoot />)
-    expect(screen.getByLabelText('Відкрити меню')).toBeInTheDocument()
+    const shell = screen.getByTestId('mock-app-shell')
+    expect(shell).toContainElement(screen.getByTestId('mock-outlet'))
   })
 
-  it('user-menu trigger names its own action in aria-label', () => {
-    render(<CrmRoot />)
-    expect(screen.getByTestId('header-user-menu-trigger')).toHaveAttribute(
-      'aria-label',
-      'Меню користувача',
-    )
-  })
-
-  it('opening the user menu shows «Профіль» and «Вийти»', async () => {
-    const user = userEvent.setup()
-    render(<CrmRoot />)
-    await user.click(screen.getByTestId('header-user-menu-trigger'))
-    expect(screen.getByTestId('header-user-menu-profile')).toHaveTextContent('Профіль')
-    expect(screen.getByTestId('header-user-menu-logout')).toHaveTextContent('Вийти')
+  // SPEC-L-3 / OD-4: while the session loads, the v2 placeholder chrome stands in for the shell.
+  it('draws the v2 loading chrome while the session loads', () => {
+    authState.isLoading = true
+    try {
+      render(<CrmRoot />)
+      expect(screen.getByTestId('mock-shell-loading')).toBeInTheDocument()
+      expect(screen.queryByTestId('mock-app-shell')).toBeNull()
+    } finally {
+      authState.isLoading = false
+    }
   })
 })
 

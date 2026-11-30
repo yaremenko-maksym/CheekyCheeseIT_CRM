@@ -33,9 +33,12 @@ export function useDeviceClass(): DeviceClass {
 /**
  * Renders exactly one branch, so only one layout is mounted.
  *
- * Crossing a breakpoint (rotating a phone across 40rem) unmounts the other branch. State that
- * must survive lives above `ByDevice` (query cache, URL, store); stale queries refetch on
- * remount as usual.
+ * Crossing a breakpoint (rotating a phone across 40rem) swaps the branch. React reconciles the
+ * returned elements by type: branches of different component types remount, and branches of the
+ * same type (the app shell's `TopBar` on every class) update in place. No per-branch `key` is
+ * added on purpose: the shell keeps the route `Outlet` outside every `ByDevice`, so updating the
+ * chrome in place is the wanted behaviour. State that must survive a remount lives above
+ * `ByDevice` (query cache, URL, store); stale queries refetch on remount as usual.
  *
  * `tablet` falls back to `desktop` only when it is `undefined` or `null`.
  */

@@ -28,7 +28,7 @@ const PROJECT_NAME = PROJECTS[0]!.name
 // ---------------------------------------------------------------------------
 
 test.describe('Flow E1 — Header avatar dropdown', () => {
-  test('avatar trigger opens dropdown with «Профиль», «Выйти», role badge', async ({
+  test('profile-menu trigger opens the menu with the account email, «Профіль», «Вийти з акаунта»', async ({
     asSenior,
   }) => {
     await asSenior.goto('/')
@@ -37,22 +37,11 @@ test.describe('Flow E1 — Header avatar dropdown', () => {
     await expect(trigger).toBeVisible()
     await trigger.click()
 
-    // After PR #287 the identity block (data-testid="header-user-identity") renders
-    // the user's email as a visible <span> on desktop ≥lg (default Playwright viewport
-    // 1280px). getByText(email) without scope resolves to TWO nodes — the identity block
-    // span AND the DropdownMenuLabel span — triggering strict-mode violation.
-    //
-    // Fix: scope the email assertion to the open DropdownMenuContent ([role="menu"]).
-    // This preserves the invaraint's intent: "email is accessible to the user in the
-    // dropdown", while remaining immune to the duplicate rendered by the identity block.
+    // App shell v2 (Task 0.9): the trigger is the profile-menu button in the sidebar footer;
+    // the menu names the account (name + email) above «Профіль» and «Вийти з акаунта».
     const dropdownMenu = asSenior.getByRole('menu')
     await expect(dropdownMenu).toBeVisible()
     await expect(dropdownMenu.getByText(USERS.senior.email, { exact: true })).toBeVisible()
-    // Bonus assertion: identity block is visible at desktop width (≥lg).
-    await expect(asSenior.getByTestId('header-user-identity')).toBeVisible()
-    await expect(asSenior.getByTestId('header-user-menu-role-badge')).toContainText(
-      USERS.senior.role,
-    )
     await expect(asSenior.getByTestId('header-user-menu-profile')).toBeVisible()
     await expect(asSenior.getByTestId('header-user-menu-logout')).toBeVisible()
   })

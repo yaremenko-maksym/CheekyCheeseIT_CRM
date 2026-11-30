@@ -42,21 +42,16 @@ test.describe('CRM tab title (task-crm-tab-distinguishable)', () => {
     await page.goto('/')
     await expect(page).toHaveTitle(CRM_TITLE)
 
-    // Client-side navigation via the mobile Sheet nav (burger → link click) —
-    // NOT page.goto(), which would just re-read index.html on every call and
-    // could never catch a route component that calls `document.title = ...`.
-    const burger = page.getByRole('button', { name: assertInCatalog(uk, 'Відкрити меню') })
-    await burger.click()
-    const sheet = page.getByRole('dialog')
-    await expect(sheet).toBeVisible()
-    await sheet.getByRole('link', { name: assertInCatalog(uk, 'Фінанси') }).click()
+    // Client-side navigation via the phone tab bar (app shell v2) — NOT page.goto(), which
+    // would just re-read index.html on every call and could never catch a route component
+    // that calls `document.title = ...`.
+    const tabBar = page.getByTestId('mobile-tab-bar')
+    await tabBar.getByRole('link', { name: assertInCatalog(uk, 'Фінанси') }).click()
 
     await expect(page).toHaveURL(/\/finance/)
     await expect(page).toHaveTitle(CRM_TITLE)
 
-    await burger.click()
-    await expect(sheet).toBeVisible()
-    await sheet.getByRole('link', { name: assertInCatalog(uk, 'Дашборд') }).click()
+    await tabBar.getByRole('link', { name: assertInCatalog(uk, 'Дашборд') }).click()
 
     await expect(page).toHaveURL(/\/$/)
     await expect(page).toHaveTitle(CRM_TITLE)

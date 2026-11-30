@@ -1,5 +1,12 @@
-import { describe, expect, it } from 'vitest'
-import { sanitizeErrorForReport } from './errors'
+import { describe, expect, it, vi } from 'vitest'
+import { reportCaughtError, sanitizeErrorForReport } from './errors'
+import { sendErrorImmediate } from './transport'
+
+vi.mock('./config', () => ({
+  isTelemetryEnabled: vi.fn(() => true),
+  currentAppVersion: vi.fn(() => undefined),
+}))
+vi.mock('./transport', () => ({ sendErrorImmediate: vi.fn() }))
 
 /**
  * security-review round 2, MED-1: `sanitizeErrorForReport` is the SINGLE
@@ -62,5 +69,21 @@ describe('sanitizeErrorForReport', () => {
       stack: undefined,
     })
     expect(sanitizeErrorForReport(null)).toEqual({ message: 'null', stack: undefined })
+  })
+})
+
+describe('reportCaughtError', () => {
+  it('does not throw when passed an object without prototype (Object.create(null))', async () => {
+    const { reportCaughtError } = await import('./errors')
+    expect(() => reportCaughtError(Object.create(null))).not.toThrow()
+  })
+
+  it('reports a caught Error with its own message and stack', () => {
+    const err = new Error('caught boom')
+    err.stack = 'Error: caught boom\n    at handler (app.tsx:1:1)'
+    reportCaughtError(err)
+    expect(sendErrorImmediate).toHaveBeenCalledWith(
+      expect.objectContaining({ message: 'caught boom', stack: err.stack }),
+    )
   })
 })

@@ -227,6 +227,16 @@ describe('_authenticated: a not-onboarded user lands on /onboarding (QA-HIGH-1)'
     expect(crm.state.location.pathname).toBe('/project')
   })
 
+  it('the shell mounts the floating feedback corner in its uploads slot', async () => {
+    apiGet.mockImplementation((url: string) =>
+      url === '/onboarding/status' ? answer(onboarded) : answer(url === '/auth/me' ? me : null),
+    )
+    renderCrmAt('/')
+    expect(await screen.findByText('my project', {}, { timeout: 3000 })).toBeInTheDocument()
+    expect(screen.getByTestId('floating-stack')).toBeInTheDocument()
+    expect(screen.getByTestId('feedback-live')).toHaveAttribute('role', 'status')
+  })
+
   it('a JUNIOR whose onboarding status fails is still sent on to their hub', async () => {
     apiGet.mockImplementation((url: string) =>
       url === '/onboarding/status'

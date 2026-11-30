@@ -34,6 +34,9 @@ import {
 } from '@tanstack/react-router'
 import type { SessionUser } from '@crm/shared'
 import { loadCatalog, I18nTestProvider } from '@/test/i18n'
+import { ROLES } from '@crm/shared'
+import { TooltipProvider } from '@/components/ui/tooltip'
+import { navItemsFor } from '@/lib/nav-model'
 import { NavSidebar } from '../nav-sidebar'
 
 let mockIsComplete = false
@@ -97,21 +100,19 @@ const juniorUser: SessionUser = {
   seniorSharePercent: 0,
 }
 
-function renderSidebar(
-  opts: { mobileOpen?: boolean; user?: SessionUser; collapsed?: boolean } = {},
-) {
+function renderSidebar(opts: { user?: SessionUser; collapsed?: boolean } = {}) {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   const rootRoute = createRootRoute({
     component: () => (
       <I18nTestProvider>
         <QueryClientProvider client={qc}>
-          <NavSidebar
-            user={opts.user ?? seniorUser}
-            collapsed={opts.collapsed ?? false}
-            onToggle={() => {}}
-            mobileOpen={opts.mobileOpen ?? false}
-            onMobileClose={() => {}}
-          />
+          <TooltipProvider>
+            <NavSidebar
+              user={opts.user ?? seniorUser}
+              collapsed={opts.collapsed ?? false}
+              onToggle={() => {}}
+            />
+          </TooltipProvider>
         </QueryClientProvider>
       </I18nTestProvider>
     ),
@@ -238,40 +239,6 @@ describe('NavSidebar — «Чекають рішення» nav item (label, link
     expect(badge).toHaveClass('ml-auto', 'px-1')
     expect(badge).not.toHaveClass('absolute')
   })
-
-  // mutation-gate: the MOBILE Sheet's own copy of the same `item.badgeCount
-  // > 99 ? '99+' : item.badgeCount` ternary is a SEPARATE JSX expression
-  // from the desktop one above — evaluated (and therefore "covered") every
-  // render regardless of `mobileOpen`, since it is a plain child expression
-  // inside `SheetContent`'s JSX, but its RESULT was never read by any
-  // assertion. Radix's Dialog/Sheet does not mount `SheetContent` into the
-  // DOM at all while `open=false` (confirmed by `mobileOpen={true}` being
-  // required below for `nav-pending-badge-mobile` to be findable) — so this
-  // is the only way to observe it.
-  it('mobile Sheet badge (separate JSX from the desktop one) also caps at "99+"', async () => {
-    mockIsComplete = true
-    mockMine = Array.from({ length: 100 }, (_, i) => ({ id: String(i) }))
-
-    renderSidebar({ mobileOpen: true })
-
-    const mobileBadge = await screen.findByTestId('nav-pending-badge-mobile')
-    expect(mobileBadge).toHaveTextContent('99+')
-  })
-
-  // mutation-gate: count=100 alone only distinguishes the mobile ternary's
-  // condition-forced-false mutant from real behaviour — same gap the
-  // desktop pair of tests above closes with an EXACT boundary case (99
-  // itself is the only input where `>` and `>=` disagree).
-  it('mobile Sheet badge shows the exact number "99" at the boundary — not "99+"', async () => {
-    mockIsComplete = true
-    mockMine = Array.from({ length: 99 }, (_, i) => ({ id: String(i) }))
-
-    renderSidebar({ mobileOpen: true })
-
-    const mobileBadge = await screen.findByTestId('nav-pending-badge-mobile')
-    expect(mobileBadge).toHaveTextContent('99')
-    expect(mobileBadge).not.toHaveTextContent('99+')
-  })
 })
 
 // MUT-1 (fix-round 2): every NAV_ITEMS entry pairs a `label: msg\`...\`` with
@@ -282,7 +249,7 @@ describe('NavSidebar — «Чекають рішення» nav item (label, link
 // and (for items whose label is unique) an empty `to` still resolves the
 // link by name but the `href` assertion then catches the empty target.
 describe('NAV_ITEMS — label + route target, per role (MUT-1)', () => {
-  it('SENIOR sees Дашборд / Команда / Проєкти / Фінанси / Співбесіди / Документи / Профіль, each linking to its own route', async () => {
+  it('SENIOR sees Дашборд / Команда / Проєкти / Фінанси / Співбесіди / Документи + the profile row, each linking to its own route', async () => {
     renderSidebar({ user: seniorUser })
     await screen.findByRole('navigation')
 
@@ -293,11 +260,12 @@ describe('NAV_ITEMS — label + route target, per role (MUT-1)', () => {
       ['Фінанси', '/finance'],
       ['Співбесіди', '/interviews'],
       ['Документи', '/documents'],
-      ['Профіль', '/profile'],
     ]
     for (const [label, to] of cases) {
       expect(screen.getByRole('link', { name: label })).toHaveAttribute('href', to)
     }
+    // The profile is the footer user row (avatar, name, role), not a group row.
+    expect(screen.getByRole('link', { name: /Senior/ })).toHaveAttribute('href', '/profile')
   })
 
   it('ADMIN additionally sees Користувачі / Адмін / Статистика / Вакансії, each linking to its own route', async () => {
@@ -345,7 +313,8 @@ describe('NAV_ITEMS — label + route target, per role (MUT-1)', () => {
   })
 
   // manager-role plan PR 2: MANAGER's route map is /profile, /onboarding and /pending only, so
-  // the menu shows no ADMIN / SENIOR / JUNIOR / DROP item and no role-specific nav testid
+  // the menu shows no ADMIN / SENIOR / JUNIOR / DROP item and no role-specific nav testid.
+  // v2 shell: the profile is the footer user row, outside the group nav.
   it('MANAGER sees only his self routes (Чекають рішення, Профіль)', async () => {
     renderSidebar({ user: { ...seniorUser, role: 'MANAGER' } })
     const nav = await screen.findByRole('navigation')
@@ -353,7 +322,8 @@ describe('NAV_ITEMS — label + route target, per role (MUT-1)', () => {
       .getAllByRole('link')
       .map((a) => a.getAttribute('href'))
       .sort()
-    expect(hrefs).toEqual(['/pending', '/profile'])
+    expect(hrefs).toEqual(['/pending'])
+    expect(screen.getByRole('link', { name: /Senior/ })).toHaveAttribute('href', '/profile')
     expect(nav).not.toHaveAttribute('data-testid')
   })
 })
@@ -374,31 +344,23 @@ describe('collapse-toggle button (MUT-1)', () => {
   })
 })
 
-// MUT-1 (fix-round 2): TWO separate `<nav aria-label={t\`Основна
-// навігація\`}>` elements exist — desktop (always mounted, CSS-hidden on
-// mobile) and the mobile Sheet's own copy (mounted only while open).
-// `findByRole('navigation')` with no `name` option (the pre-existing SR-L-5
-// tests above) resolves regardless of the label's actual text — it never
-// pinned the STRING.
 describe('nav landmark aria-label (MUT-1)', () => {
-  it('desktop nav names itself "Основна навігація"', async () => {
+  it('the sidebar nav names itself "Основна навігація"', async () => {
     renderSidebar()
     expect(await screen.findByRole('navigation', { name: 'Основна навігація' })).toBeInTheDocument()
   })
+})
 
-  it('the mobile Sheet nav (a SEPARATE JSX node from the desktop one) also carries the label', async () => {
-    renderSidebar({ mobileOpen: true })
-    // While the Sheet (a modal dialog) is open, Radix marks the desktop
-    // <aside> `aria-hidden` (standard modal background-inert behavior), so
-    // the DEFAULT (accessible-only) query would resolve to just the Sheet's
-    // OWN <nav> (line 271's separate JSX, not line 201's) — already proof
-    // enough that IT carries the label. `{ hidden: true }` additionally
-    // includes the aria-hidden desktop one, confirming there are TWO such
-    // landmarks (not that the same one was found twice).
-    const navs = await screen.findAllByRole('navigation', {
-      name: 'Основна навігація',
-      hidden: true,
+// Task 0.9: the sidebar, the rail, the tab bar and «Ще» all read nav-model, so the sidebar
+// shows exactly the role's nav set (group links + the profile row in the footer).
+describe('nav-sidebar and tab bar share one source', () => {
+  for (const role of ROLES) {
+    it(`renders exactly navItemsFor(${role}).length links`, async () => {
+      renderSidebar({ user: { ...seniorUser, role } })
+      await screen.findByRole('navigation', { name: 'Основна навігація' })
+      expect(screen.getAllByRole('link')).toHaveLength(
+        navItemsFor(role, { isTeamless: false }).length,
+      )
     })
-    expect(navs).toHaveLength(2)
-  })
+  }
 })
