@@ -275,6 +275,7 @@ export function isApplePlatform(
   nav: { platform: string; userAgentData?: { platform?: string } } | undefined,
 ): boolean {
   if (!nav) return false
+  // Stryker disable next-line OptionalChaining: IS_APPLE below calls this at import, and the test DOM has no userAgentData, so the mutant throws while the module loads and the runner reports zero tests instead of a kill.
   return /mac|iphone|ipad/i.test(nav.userAgentData?.platform ?? nav.platform)
 }
 

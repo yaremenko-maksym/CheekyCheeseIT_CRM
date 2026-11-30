@@ -71,7 +71,8 @@ test.describe('RBAC — HR viewing SENIOR profile', () => {
     await mockHrViewingSenior(page)
     await page.goto(`/profile/${USERS.senior.id}`)
     await expect(page.getByRole('heading', { name: 'Senior Dev' })).toBeVisible()
-    await expect(page.getByRole('button', { name: 'Команда' })).toBeVisible()
+    // exact: the shell's palette trigger is labelled «Пошук або команда».
+    await expect(page.getByRole('button', { name: 'Команда', exact: true })).toBeVisible()
   })
 
   test('Финансы tab is NOT visible', async ({ page }) => {
