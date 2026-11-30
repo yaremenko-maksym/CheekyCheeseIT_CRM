@@ -2,11 +2,8 @@
  * Unit tests for `renderContractTemplate` — the shared rendering helper used
  * both at sign-time and preview-time.
  *
- * Note: `SignedContractsService.interpolateVariables` is a thin static wrapper
- * around this function; its integration tests live in
- * `signed-contracts.service.spec.ts`. These tests target the pure function
- * directly to guarantee standalone coverage and to document the public contract
- * of the extracted helper.
+ * These tests target the pure function directly to guarantee standalone
+ * coverage and to document the public contract of the extracted helper.
  */
 import { describe, expect, it } from 'vitest'
 import {

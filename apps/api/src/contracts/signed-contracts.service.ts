@@ -7,17 +7,13 @@ import {
 } from '@nestjs/common'
 import { randomBytes } from 'crypto'
 import { and, desc, eq, isNull } from 'drizzle-orm'
-import type { InterpolatableVariableKey, SessionUser } from '@crm/shared'
+import type { SessionUser } from '@crm/shared'
 import { apiError } from '../common/api-error'
 import { DatabaseService } from '../database/database.service'
 import { signedContracts, type User } from '../database/schema'
 import type { DrizzleTx } from '../database/types'
 import { ContractPdfService, type GenerateContractPdfParams } from './contract-pdf.service'
-import {
-  renderContractSnapshot,
-  renderContractTemplate,
-  type ContractRenderUserContext,
-} from './contract-rendering'
+import { renderContractSnapshot } from './contract-rendering'
 import { EmployeeContractsService } from './employee-contracts.service'
 
 /**
@@ -27,7 +23,7 @@ import { EmployeeContractsService } from './employee-contracts.service'
  *   1. Refuses for ADMIN (DB CHECK + service guard).
  *   2. Fetches user's READY_TO_SIGN employee_contract via EmployeeContractsService.
  *      None → 409 CONTRACT_NOT_READY (thrown by getReadyForSigning).
- *   3. Loads user row, resolves `{{vars}}` via `interpolateVariables`.
+ *   3. Loads user row, resolves `{{vars}}` via `renderContractSnapshot`.
  *   4. Inserts the signed_contract inside a tx.
  *   5. Calls `employeeContracts.markSigned(userId, insertedId)` → READY_TO_SIGN → SIGNED.
  *   6. `contract_number` shape: `CHK-<6 uppercase hex>` (e.g. `CHK-7F3A9C`). T4.
@@ -48,22 +44,6 @@ export class SignedContractsService {
     private readonly employeeContracts: EmployeeContractsService,
     private readonly contractPdf: ContractPdfService,
   ) {}
-
-  /**
-   * Backward-compatible static wrapper around `renderContractTemplate`.
-   *
-   * Kept as a static method so existing unit tests that reference
-   * `SignedContractsService.interpolateVariables(...)` continue to work
-   * without changes. Internally delegates to the shared helper in
-   * `contract-rendering.ts` (single source of truth for substitution logic).
-   */
-  static interpolateVariables(
-    bodyMarkdown: string,
-    user: ContractRenderUserContext,
-    signedAt: Date,
-  ): { body: string; variables: Record<InterpolatableVariableKey, string> } {
-    return renderContractTemplate(bodyMarkdown, user, signedAt)
-  }
 
   async sign({
     userId,

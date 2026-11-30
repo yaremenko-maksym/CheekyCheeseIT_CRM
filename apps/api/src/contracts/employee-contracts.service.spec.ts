@@ -457,6 +457,23 @@ describe('EmployeeContractsService', () => {
       })
     })
 
+    it('SO4-L-1: a field saved blank is not "unsaved", even with a default in the form', async () => {
+      const contract = makeContract({
+        bodyMarkdown: 'Days {{noticeDays}}.',
+        customValues: { noticeDays: '' },
+      })
+      const { service, db } = makeService()
+      db.db.query.employeeContracts.findFirst.mockResolvedValue(contract)
+      db.db.query.users.findFirst.mockResolvedValue(markReadyUser)
+      mockTemplateCustomVariables(db, [{ key: 'noticeDays', label: 'Days', defaultValue: '30' }])
+
+      const err = await service.markReady('user-uuid', mockViewer).catch((e) => e)
+
+      expect((err as HttpException).getResponse()).toMatchObject({
+        params: { fields: '«Days»', more: 0, unsaved: 'no' },
+      })
+    })
+
     // Security r3 LOW: the check reads the row locked `FOR UPDATE` in the transition's
     // transaction, not the unlocked pre-read.
     it('checks the locked row: a value cleared after the pre-read is refused, nothing written', async () => {
@@ -1398,6 +1415,90 @@ describe('EmployeeContractsService', () => {
       const result = await service.getContractVariables('user-uuid')
       const v = result.variables.find((x) => x.key === 'employeeName')
       expect(v?.label).toBe('ПІБ співробітника для контракту (юридичне ім’я)')
+    })
+  })
+
+  // SO4-M-1 / CR4-M-1 / SR-M-1 / SR-L-1: every writer re-checks the status it decided on in its
+  // own UPDATE; a row that moved after the unlocked read updates zero rows and gets an API error.
+  describe('status predicate on the write (round 4)', () => {
+    function mockUpdateReturning(db: ReturnType<typeof makeDb>, rows: EmployeeContract[]) {
+      const where = vi.fn((_cond: SQL) => ({ returning: vi.fn().mockResolvedValue(rows) }))
+      db.db.update.mockReturnValue({ set: vi.fn().mockReturnValue({ where }) })
+      return where
+    }
+    const paramsOf = (where: ReturnType<typeof mockUpdateReturning>) =>
+      new PgDialect().sqlToQuery(where.mock.calls[0]![0]).params
+
+    it('updateBody: writes only a DRAFT row; zero rows → 409 CONTRACT_NOT_EDITABLE', async () => {
+      const { service, db } = makeService()
+      db.db.query.employeeContracts.findFirst.mockResolvedValue(makeContract())
+      const where = mockUpdateReturning(db, [])
+
+      const err = await service.updateBody('user-uuid', '# New', mockViewer).catch((e) => e)
+
+      expect((err as HttpException).getStatus()).toBe(409)
+      expect((err as HttpException).getResponse()).toMatchObject({ code: 'CONTRACT_NOT_EDITABLE' })
+      expect(paramsOf(where)).toEqual(['contract-uuid', 'DRAFT'])
+    })
+
+    it('updateCustomValues: writes only a DRAFT row; zero rows → 409 CONTRACT_NOT_EDITABLE', async () => {
+      const { service, db } = makeService()
+      db.db.query.employeeContracts.findFirst.mockResolvedValue(makeContract())
+      db.db.query.contractTemplates.findFirst.mockResolvedValue({
+        id: 'template-uuid',
+        customVariables: [{ key: 'ref', label: 'Ref' }],
+      })
+      const where = mockUpdateReturning(db, [])
+
+      const err = await service
+        .updateCustomValues('user-uuid', { ref: 'R-1' }, mockViewer)
+        .catch((e) => e)
+
+      expect((err as HttpException).getStatus()).toBe(409)
+      expect((err as HttpException).getResponse()).toMatchObject({ code: 'CONTRACT_NOT_EDITABLE' })
+      expect(paramsOf(where)).toEqual(['contract-uuid', 'DRAFT'])
+    })
+
+    it('resetToTemplate: writes only a DRAFT row; zero rows → 409 CONTRACT_NOT_DRAFT', async () => {
+      const { service, db } = makeService()
+      db.db.query.employeeContracts.findFirst.mockResolvedValue(makeContract())
+      db.db.query.users.findFirst.mockResolvedValue(markReadyUser)
+      const where = mockUpdateReturning(db, [])
+
+      const err = await service.resetToTemplate('user-uuid', mockViewer).catch((e) => e)
+
+      expect((err as HttpException).getStatus()).toBe(409)
+      expect((err as HttpException).getResponse()).toMatchObject({ code: 'CONTRACT_NOT_DRAFT' })
+      expect(paramsOf(where)).toEqual(['contract-uuid', 'DRAFT'])
+    })
+
+    it('revert: writes only the status it read; zero rows → 409, ToS untouched', async () => {
+      const { service, db } = makeService()
+      db.db.query.employeeContracts.findFirst.mockResolvedValue(
+        makeContract({ status: 'SIGNED', signedContractId: 'sc-uuid' }),
+      )
+      const where = mockUpdateReturning(db, [])
+
+      const err = await service.revert('user-uuid', mockViewer).catch((e) => e)
+
+      expect((err as HttpException).getStatus()).toBe(409)
+      expect((err as HttpException).getResponse()).toMatchObject({ code: 'CONTRACT_NOT_EDITABLE' })
+      expect(paramsOf(where)).toEqual(['contract-uuid', 'SIGNED'])
+      expect(db.db.delete).not.toHaveBeenCalled()
+    })
+
+    it('cancel: writes only a non-CANCELLED row; zero rows → 404 EMPLOYEE_CONTRACT_NOT_FOUND', async () => {
+      const { service, db } = makeService()
+      db.db.query.employeeContracts.findFirst.mockResolvedValue(makeContract({ status: 'SIGNED' }))
+      const where = mockUpdateReturning(db, [])
+
+      const err = await service.cancel('user-uuid', mockViewer).catch((e) => e)
+
+      expect((err as HttpException).getStatus()).toBe(404)
+      expect((err as HttpException).getResponse()).toMatchObject({
+        code: 'EMPLOYEE_CONTRACT_NOT_FOUND',
+      })
+      expect(paramsOf(where)).toEqual(['contract-uuid', 'CANCELLED'])
     })
   })
 })

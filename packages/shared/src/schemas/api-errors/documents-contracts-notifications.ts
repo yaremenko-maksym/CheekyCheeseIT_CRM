@@ -329,12 +329,12 @@ export const DOCUMENTS_CONTRACTS_NOTIFICATIONS_ERROR_MESSAGES: Record<
   CONTRACT_UNFILLED_PLACEHOLDER: /* i18n */ {
     id: 'api-error.CONTRACT_UNFILLED_PLACEHOLDER',
     message:
-      '{unsaved, select, yes {Спершу збережіть форму заповнення: значення за замовчуванням зберігаються лише після надсилання форми. } other {}}Заповніть поля перед відправкою на підпис — вони порожні або ще містять позначку «[ВПИШИ: …]»: {fields}{more, plural, =0 {} one { і ще # поле} few { і ще # поля} many { і ще # полів} other { і ще # поля}}',
+      '{unsaved, select, yes {Значення за замовчуванням ще не збережено — натисніть «Готовий до підписання» у формі заповнення. } other {}}Заповніть поля, перш ніж позначати контракт готовим до підписання — вони порожні або ще містять позначку «[ВПИШИ: …]»: {fields}{more, plural, =0 {} one { і ще # поле} few { і ще # поля} many { і ще # полів} other { і ще # поля}}',
   },
   CONTRACT_BODY_UNFILLED_PLACEHOLDER: /* i18n */ {
     id: 'api-error.CONTRACT_BODY_UNFILLED_PLACEHOLDER',
     message:
-      '{source, select, requisites {У реквізитах компанії} profile {У профілі користувача} other {У тексті контракту}} лишилася позначка «[ВПИШИ: …]» або незаповнена змінна — заповніть її перед відправкою на підпис',
+      '{source, select, requisites {У реквізитах компанії} profile {У профілі співробітника} other {У тексті контракту}} лишилася позначка «[ВПИШИ: …]» або незаповнена змінна — заповніть її, перш ніж позначати контракт готовим до підписання',
   },
   EMPLOYEE_CONTRACT_NOT_FOUND: /* i18n */ {
     id: 'api-error.EMPLOYEE_CONTRACT_NOT_FOUND',
@@ -538,9 +538,9 @@ export const DOCUMENTS_CONTRACTS_NOTIFICATIONS_ERROR_FALLBACK_EN: Record<
   CONTRACT_NOT_READY: "The contract isn't ready to sign",
   CONTRACT_UNKNOWN_CUSTOM_VARIABLE_KEYS: 'The template has no such variables: {keys}',
   CONTRACT_UNFILLED_PLACEHOLDER:
-    '{unsaved, select, yes {Save the fill form first: default values are saved only when you submit the form. } other {}}Fill in these fields before marking the contract ready — they are empty or still contain a placeholder mark «[ВПИШИ: …]» (fill-in prompt). Field names as shown in the form: {fields}{more, plural, =0 {} one { and # more} other { and # more}}',
+    "{unsaved, select, yes {Default values aren't saved yet — press “Ready to sign” in the fill form. } other {}}Fill in these fields before marking the contract ready — they are empty or still contain a placeholder mark «[ВПИШИ: …]» (fill-in prompt). Field names as shown in the form: {fields}{more, plural, =0 {} one { and # more} other { and # more}}",
   CONTRACT_BODY_UNFILLED_PLACEHOLDER:
-    '{source, select, requisites {The company requisites} profile {The user profile} other {The contract text}} still contain a placeholder mark «[ВПИШИ: …]» (fill-in prompt) or an unfilled variable. Replace it before marking the contract ready.',
+    "{source, select, requisites {The company details still contain} profile {The employee's profile still contains} other {The contract text still contains}} a placeholder mark «[ВПИШИ: …]» (fill-in prompt) or an unfilled variable. Replace it before marking the contract ready.",
   EMPLOYEE_CONTRACT_NOT_FOUND: 'No active employee contract found for this user',
   ADMIN_DOES_NOT_SIGN_CONTRACTS:
     "An administrator doesn't sign a contract — there's nothing to sign",

@@ -107,7 +107,7 @@ export const users = pgTable(
     salaryCurrency: currencyEnum('salary_currency').default('USD'),
     // Legal full name (Cyrillic, order: Surname First Patronymic).
     // Set by ADMIN at user creation / edit. Used in MSA contract instead of displayName.
-    // NULL = not set → interpolateVariables falls back to displayName.
+    // NULL = not set → renderContractTemplate falls back to displayName.
     legalFullName: text('legal_full_name'),
     // ФОП registration address (адреса реєстрації ФОП).
     // Used in contract templates via {{registrationAddress}}. Nullable.

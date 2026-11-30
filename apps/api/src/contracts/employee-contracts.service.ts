@@ -14,20 +14,17 @@ import {
   DEFAULT_LOCALE,
   NOTIFICATION_TITLES,
   createI18n,
-  isUnfilledContractValue,
 } from '@crm/shared'
 import { apiError } from '../common/api-error'
 import { DatabaseService } from '../database/database.service'
 import { isUniqueViolation } from '../database/pg-errors'
 import { NotificationsService } from '../notifications/notifications.service'
 import { contractTemplates, employeeContracts, tosAcceptances } from '../database/schema'
-import type { EmployeeContract, User } from '../database/schema'
+import type { EmployeeContract } from '../database/schema'
 import type { DrizzleTx } from '../database/types'
 import { ContractTemplatesService } from './contract-templates.service'
-import { buildContractVariableMap, renderContractSnapshot } from './contract-rendering'
-
-/** QA-LOW-1: how many unfilled field labels a mark-ready refusal lists before "and N more". */
-const UNFILLED_FIELDS_SHOWN = 5
+import { buildContractVariableMap } from './contract-rendering'
+import { assertReadyToOffer } from './contract-ready-check'
 
 /**
  * A3-1 — per-employee contract lifecycle.
@@ -132,10 +129,12 @@ export class EmployeeContractsService {
     const [updated] = await this.db.db
       .update(employeeContracts)
       .set({ bodyMarkdown: body, updatedAt: new Date() })
-      .where(eq(employeeContracts.id, contract.id))
+      // SO4-M-1: the status check above is an unlocked read; a mark-ready that commits in
+      // between must not have its READY text overwritten — zero rows = no longer DRAFT.
+      .where(and(eq(employeeContracts.id, contract.id), eq(employeeContracts.status, 'DRAFT')))
       .returning()
 
-    if (!updated) throw new Error('Failed to update employee contract body')
+    if (!updated) throw apiError('CONTRACT_NOT_EDITABLE', HttpStatus.CONFLICT)
     return updated
   }
 
@@ -174,9 +173,11 @@ export class EmployeeContractsService {
     // повторная подготовка — НОВАЯ просьба подписать, и она обязана доехать.
     // Без версии её погасил бы индекс, пока живо старое уведомление.
     const updated = await this.db.db.transaction(async (tx) => {
-      // Security r3 LOW: the completeness check and the DRAFT → READY transition read the same
-      // row, locked `FOR UPDATE` (the pattern `sign` uses), so a custom-values save cannot slip
-      // in between and leave a READY contract that `sign` refuses.
+      // Security r3 LOW / SR-M-1: the completeness check and the DRAFT → READY transition read
+      // the same row, locked `FOR UPDATE` (the pattern `sign` uses). The lock alone does not
+      // close the race: a body / custom-values / reset write that passed its own unlocked DRAFT
+      // check waits on this lock and then runs. Those writers re-check `status = 'DRAFT'` in
+      // their UPDATE, so after this commits they update zero rows and answer 409.
       const [locked] = await tx
         .select()
         .from(employeeContracts)
@@ -184,18 +185,15 @@ export class EmployeeContractsService {
         .for('update')
         .limit(1)
       if (!locked) throw apiError('CONTRACT_NOT_DRAFT', HttpStatus.CONFLICT)
-      await this.assertReadyToOffer(tx, locked, user, companyRow?.requisitesMarkdown)
+      await assertReadyToOffer(tx, locked, user, companyRow?.requisitesMarkdown)
 
       const dedupeKey = `DOCUMENT_SIGN_REQUIRED:${locked.id}:DRAFT@${locked.updatedAt.toISOString()}`
 
       const [row] = await tx
         .update(employeeContracts)
         .set({ status: 'READY_TO_SIGN', updatedAt: new Date() })
-        // Условие на статус — здесь, а не только в прочитанном выше guard'е:
-        // `getActiveOrThrow` читает строку обычным `findFirst` (без
-        // `FOR UPDATE`), поэтому два одновременных вызова проходят его оба.
-        // Разделяет их ровно этот `WHERE`: второй получает пустой
-        // `.returning()` и падает на ветке ниже, не создав второй просьбы.
+        // CR4-L-3: concurrent calls are separated by the locked re-read above (the second one
+        // waits on the row lock, then finds no DRAFT row). This predicate only restates it.
         .where(and(eq(employeeContracts.id, contract.id), eq(employeeContracts.status, 'DRAFT')))
         .returning()
 
@@ -240,60 +238,6 @@ export class EmployeeContractsService {
   }
 
   /**
-   * CR-M-1 / SO2-M-1 / QA-HIGH-1: render exactly what `sign` would snapshot (same inputs, same
-   * resolution as the preview) and refuse while it still holds an unfilled custom variable, a
-   * leftover `{{key}}` or a `[ВПИШИ` stub. Reads `contract` as passed — the caller's locked row.
-   */
-  private async assertReadyToOffer(
-    tx: DrizzleTx,
-    contract: EmployeeContract,
-    user: User,
-    requisitesMarkdown: string | null | undefined,
-  ): Promise<void> {
-    const customValues = (contract.customValues as Record<string, string> | null) ?? {}
-    const { unfilledKeys, gapSource } = renderContractSnapshot(
-      contract.bodyMarkdown,
-      user,
-      new Date(),
-      customValues,
-      requisitesMarkdown,
-    )
-    if (unfilledKeys.length > 0) {
-      // CR2-M-1: the ADMIN sees field labels, never internal keys; labels and keys only, never values.
-      const [templateRow] = await tx
-        .select({ customVariables: contractTemplates.customVariables })
-        .from(contractTemplates)
-        .where(eq(contractTemplates.id, contract.sourceTemplateId))
-        .limit(1)
-      // Stryker disable next-line ArrayDeclaration: a fallback holding a non-object never matches `cv.key`, so every field still falls back to its key — equivalent to `[]` (the missing-row test pins that outcome)
-      const definitions = (templateRow?.customVariables as CustomVariable[] | null) ?? []
-      const byKey = new Map(definitions.map((cv) => [cv.key, cv]))
-      // Copy LOW: `|| key` — a definition without a label is a template defect, not user text.
-      const labels = unfilledKeys.map((key) => byKey.get(key)?.label?.trim() || key)
-      // QA-LOW-1: defaults are shown in the form but saved only on submit — nothing saved, or a
-      // refused field whose form shows a default, means the fix is "save the form".
-      const unsaved =
-        Object.keys(customValues).length === 0 ||
-        unfilledKeys.some((key) => !isUnfilledContractValue(byKey.get(key)?.defaultValue))
-      throw apiError('CONTRACT_UNFILLED_PLACEHOLDER', HttpStatus.BAD_REQUEST, {
-        // CR-L-1: labels contain `,` and `;`, so each one is quoted; capped so the toast stays small.
-        fields: labels
-          .slice(0, UNFILLED_FIELDS_SHOWN)
-          .map((label) => `«${label}»`)
-          .join(', '),
-        more: Math.max(labels.length - UNFILLED_FIELDS_SHOWN, 0),
-        unsaved: unsaved ? 'yes' : 'no',
-      })
-    }
-    if (gapSource) {
-      // SO3-L / CR-L-2: say where the stub is, never its value.
-      throw apiError('CONTRACT_BODY_UNFILLED_PLACEHOLDER', HttpStatus.BAD_REQUEST, {
-        source: gapSource,
-      })
-    }
-  }
-
-  /**
    * Revert contract to DRAFT.
    * Allowed from READY_TO_SIGN or SIGNED.
    * 409 if already DRAFT or CANCELLED.
@@ -326,10 +270,15 @@ export class EmployeeContractsService {
           signedContractId: null,
           updatedAt: new Date(),
         })
-        .where(eq(employeeContracts.id, contract.id))
+        // SR-L-1: the status read above is unlocked. The write only applies to the status it
+        // was decided for — `wasSigned` (the ToS delete below) must match the row it reverts.
+        .where(
+          and(eq(employeeContracts.id, contract.id), eq(employeeContracts.status, contract.status)),
+        )
         .returning()
 
-      if (!updated) throw new Error('Failed to revert employee contract')
+      // The status moved since the read (signed, cancelled, reverted by someone else).
+      if (!updated) throw apiError('CONTRACT_NOT_EDITABLE', HttpStatus.CONFLICT)
 
       if (wasSigned) {
         // SECURITY INVARIANT (A3-2): Deleting tos_acceptances is the ONLY mechanism
@@ -383,10 +332,11 @@ export class EmployeeContractsService {
         sourceTemplateId: template.id,
         updatedAt: new Date(),
       })
-      .where(eq(employeeContracts.id, contract.id))
+      // CR4-M-1: same race as `updateBody` — the write re-checks DRAFT, zero rows = 409.
+      .where(and(eq(employeeContracts.id, contract.id), eq(employeeContracts.status, 'DRAFT')))
       .returning()
 
-    if (!updated) throw new Error('Failed to reset employee contract to template')
+    if (!updated) throw apiError('CONTRACT_NOT_DRAFT', HttpStatus.CONFLICT)
     return updated
   }
 
@@ -400,10 +350,12 @@ export class EmployeeContractsService {
     const [updated] = await this.db.db
       .update(employeeContracts)
       .set({ status: 'CANCELLED', updatedAt: new Date() })
-      .where(eq(employeeContracts.id, contract.id))
+      // SR-L-1: any active status may be cancelled (terminal); a row cancelled since the read is
+      // no longer active — the same 404 the read gives.
+      .where(and(eq(employeeContracts.id, contract.id), ne(employeeContracts.status, 'CANCELLED')))
       .returning()
 
-    if (!updated) throw new Error('Failed to cancel employee contract')
+    if (!updated) throw apiError('EMPLOYEE_CONTRACT_NOT_FOUND', HttpStatus.NOT_FOUND)
     return updated
   }
 
@@ -589,10 +541,11 @@ export class EmployeeContractsService {
     const [updated] = await this.db.db
       .update(employeeContracts)
       .set({ customValues, updatedAt: new Date() })
-      .where(eq(employeeContracts.id, contract.id))
+      // SO4-M-1: same race as `updateBody` — the write re-checks DRAFT, zero rows = 409.
+      .where(and(eq(employeeContracts.id, contract.id), eq(employeeContracts.status, 'DRAFT')))
       .returning()
 
-    if (!updated) throw new Error('Failed to update contract custom values')
+    if (!updated) throw apiError('CONTRACT_NOT_EDITABLE', HttpStatus.CONFLICT)
     return updated
   }
 
