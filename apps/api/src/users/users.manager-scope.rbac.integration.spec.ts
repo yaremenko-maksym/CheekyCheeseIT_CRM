@@ -35,6 +35,11 @@ const PROJ_B = nsId(NS, 31)
 const USERS = [SENIOR_A, HR_A, SENIOR_B, HR_B]
 const TEAMS = [TEAM_A, TEAM_B, TEAM_DROP_B]
 const PROJECTS = [PROJ_A, PROJ_B]
+// SR-M-1 fixtures, created and removed inside their own test (they would widen manager A's scope)
+const PROJ_A_ARCHIVED = nsId(NS, 32)
+const PROJ_A_STAFFED = nsId(NS, 33)
+const JUNIOR_ON = nsId(NS, 14) // the active junior of PROJ_A_STAFFED
+const SR_M1_PROJECTS = [PROJ_A_ARCHIVED, PROJ_A_STAFFED]
 const DOMAIN = '@mgr-create.spec'
 const CREATED_PROJECT = 'Manager create spec project'
 
@@ -108,8 +113,15 @@ describe.skipIf(!hasDatabaseUrl())('users — MANAGER create over HTTP (PR 3)', 
     await q(`DELETE FROM users WHERE id = ANY($1::uuid[])`, [ids])
   }
 
+  async function cleanupSrM1(): Promise<void> {
+    await q(`DELETE FROM project_members WHERE project_id = ANY($1::uuid[])`, [SR_M1_PROJECTS])
+    await q(`DELETE FROM projects WHERE id = ANY($1::uuid[])`, [SR_M1_PROJECTS])
+    await q(`DELETE FROM users WHERE id = $1`, [JUNIOR_ON])
+  }
+
   async function cleanup(): Promise<void> {
     await cleanupCreated()
+    await cleanupSrM1()
     await q(`DELETE FROM project_members WHERE project_id = ANY($1::uuid[])`, [PROJECTS])
     await q(`DELETE FROM projects WHERE id = ANY($1::uuid[])`, [PROJECTS])
     await q(`DELETE FROM team_members WHERE team_id = ANY($1::uuid[])`, [TEAMS])
@@ -187,6 +199,42 @@ describe.skipIf(!hasDatabaseUrl())('users — MANAGER create over HTTP (PR 3)', 
     expect(user?.created_by_id).toBe(app.manager.id)
     const members = await q(`SELECT project_id FROM project_members WHERE user_id = $1`, [user?.id])
     expect(members.rows).toEqual([{ project_id: PROJ_A }])
+  })
+
+  it('SR-M-1: a junior on HIS archived project → 400, on his project with an active junior → 400; nothing written', async () => {
+    try {
+      await q(
+        `INSERT INTO users (id, email, display_name, role) VALUES ($1, $2, 'Scope spec JUNIOR', 'JUNIOR')`,
+        [JUNIOR_ON, `${JUNIOR_ON}@scope.spec`],
+      )
+      await q(
+        `INSERT INTO projects (id, name, company_name, domain, start_date, senior_id, rate, status, manager_id, archived_at)
+         VALUES ($1, 'Create A archived', 'Scope Co', 'Other', now(), $3, 1000, 'ACTIVE', $4, now()),
+                ($2, 'Create A staffed', 'Scope Co', 'Other', now(), $3, 1000, 'ACTIVE', $4, NULL)`,
+        [PROJ_A_ARCHIVED, PROJ_A_STAFFED, SENIOR_A, app.manager.id],
+      )
+      await q(`INSERT INTO project_members (project_id, user_id) VALUES ($1, $2)`, [
+        PROJ_A_STAFFED,
+        JUNIOR_ON,
+      ])
+      const cases: [string, string, string][] = [
+        ['junior-on-archived', PROJ_A_ARCHIVED, 'PROJECT_ALREADY_ARCHIVED'],
+        ['junior-on-staffed', PROJ_A_STAFFED, 'PROJECT_HAS_ACTIVE_JUNIOR'],
+      ]
+      for (const [local, projectId, code] of cases) {
+        const res = await app.call(app.manager, 'POST', '/api/users', body(local, { projectId }))
+        expect(res.status, JSON.stringify(res.body)).toBe(400)
+        expect(JSON.stringify(res.body)).toContain(code)
+        expect(await userByEmail(local)).toBeUndefined()
+      }
+      const members = await q(
+        `SELECT user_id FROM project_members WHERE project_id = ANY($1::uuid[])`,
+        [SR_M1_PROJECTS],
+      )
+      expect(members.rows).toEqual([{ user_id: JUNIOR_ON }])
+    } finally {
+      await cleanupSrM1()
+    }
   })
 
   it('a junior on the other manager project → 403, no user; the 403 answers ahead of a 409', async () => {

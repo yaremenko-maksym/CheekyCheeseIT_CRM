@@ -27,6 +27,8 @@ const PROJ_A = nsId(NS, 30)
 const PROJ_OWNER = nsId(NS, 31)
 const USERS = [SENIOR_A, HR_A, JUNIOR_MINE, JUNIOR_OWNER, SENIOR_B]
 const TEAMS = [TEAM_A, TEAM_B, TEAM_DROP_A]
+const TEAM_A_ARCHIVED = nsId(NS, 23) // an archived team manager A still manages (CR-M-3)
+const ALL_TEAMS = [...TEAMS, TEAM_A_ARCHIVED]
 const PROJECTS = [PROJ_A, PROJ_OWNER]
 
 type TeamBody = { id: string; members: { userId: string; role: string }[] }
@@ -38,8 +40,8 @@ describe.skipIf(!hasDatabaseUrl())('teams — MANAGER scope over HTTP (PR 3)', (
   async function cleanup(): Promise<void> {
     await q(`DELETE FROM project_members WHERE project_id = ANY($1::uuid[])`, [PROJECTS])
     await q(`DELETE FROM projects WHERE id = ANY($1::uuid[])`, [PROJECTS])
-    await q(`DELETE FROM team_members WHERE team_id = ANY($1::uuid[])`, [TEAMS])
-    await q(`DELETE FROM teams WHERE id = ANY($1::uuid[])`, [TEAMS])
+    await q(`DELETE FROM team_members WHERE team_id = ANY($1::uuid[])`, [ALL_TEAMS])
+    await q(`DELETE FROM teams WHERE id = ANY($1::uuid[])`, [ALL_TEAMS])
     await q(`DELETE FROM users WHERE id = ANY($1::uuid[])`, [USERS])
   }
 
@@ -68,6 +70,10 @@ describe.skipIf(!hasDatabaseUrl())('teams — MANAGER scope over HTTP (PR 3)', (
     await q(
       `INSERT INTO teams (id, name, type, manager_id) VALUES ($1, 'Scope drop A', 'DROP', $2)`,
       [TEAM_DROP_A, app.manager.id],
+    )
+    await q(
+      `INSERT INTO teams (id, name, manager_id, archived_at) VALUES ($1, 'Scope archived A', $2, now())`,
+      [TEAM_A_ARCHIVED, app.manager.id],
     )
     for (const [teamId, userId] of [
       [TEAM_A, SENIOR_A],
@@ -112,6 +118,17 @@ describe.skipIf(!hasDatabaseUrl())('teams — MANAGER scope over HTTP (PR 3)', (
     expect((await app.call(app.manager, 'GET', `/api/teams/${TEAM_A}`)).status).toBe(200)
     expect(deniedReason(await app.call(app.manager, 'GET', `/api/teams/${TEAM_B}`))).toBeNull()
     expect((await app.call(app.admin, 'GET', `/api/teams/${TEAM_B}`)).status).toBe(200)
+  })
+
+  it('CR-M-3: his ARCHIVED team is out of his scope: 403 and not listed (ADMIN control 200)', async () => {
+    const res = await app.call(app.manager, 'GET', `/api/teams/${TEAM_A_ARCHIVED}`)
+    expect(deniedReason(res)).toBeNull()
+    expect((await app.call(app.admin, 'GET', `/api/teams/${TEAM_A_ARCHIVED}`)).status).toBe(200)
+    for (const archived of ['true', 'all']) {
+      const list = await app.call(app.manager, 'GET', `/api/teams?archived=${archived}`)
+      expect(list.status).toBe(200)
+      expect((list.body as TeamBody[]).map((t) => t.id)).not.toContain(TEAM_A_ARCHIVED)
+    }
   })
 
   it('roster: the members of his team, and only the juniors of his own project', async () => {
