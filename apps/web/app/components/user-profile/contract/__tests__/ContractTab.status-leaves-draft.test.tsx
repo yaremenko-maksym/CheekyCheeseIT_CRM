@@ -95,8 +95,11 @@ describe('ContractTab — a local edit is dropped when the contract leaves DRAFT
     expect(bar.isDirty).toBe(false)
     expect(editorValue).toBe('# Server body')
     expect(onDirtyChange).toHaveBeenLastCalledWith(false)
-    // CR8-M-3: the discard is announced, exactly once.
+    // CR8-M-3: the discard is announced, exactly once, with the discard sentence.
     expect(toast.info).toHaveBeenCalledTimes(1)
+    expect(toast.info).toHaveBeenCalledWith(
+      expect.stringContaining('ваші незбережені зміни скасовано'),
+    )
   })
 
   it('a drop with no local edit is silent (an ordinary refetch to a non-DRAFT status)', () => {
