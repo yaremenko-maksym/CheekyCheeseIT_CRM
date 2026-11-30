@@ -73,7 +73,7 @@ export async function getManagerScope(
  * archived included (the same set his project read admits).
  */
 export async function getManagerProjectIds(
-  db: DatabaseService,
+  db: Pick<DatabaseService, 'db'>,
   managerId: string,
 ): Promise<string[]> {
   const rows = await db.db

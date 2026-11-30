@@ -48,7 +48,7 @@ export async function loadTransactionForViewer(
   assertTransactionVisible(tx, currentUser)
   // Owner Q3 (2026-11-30, item 11): a MANAGER reads an income row of his own project, stripped.
   if (currentUser.role === 'MANAGER') {
-    const mine = await getManagerProjectIds(db, currentUser.id)
+    const mine = await getManagerProjectIds({ db }, currentUser.id)
     const allowedType = (MANAGER_PROJECT_TX_TYPES as readonly string[]).includes(tx.type)
     if (!allowedType || !tx.projectId || !mine.includes(tx.projectId)) {
       throw new ForbiddenException()

@@ -64,7 +64,7 @@ describe('loadTransactionForViewer — MANAGER', () => {
       expect(dto.senderName).toBeNull()
       expect(dto.payoutRequest).toBeNull()
       expect(findFirst).toHaveBeenCalledTimes(1)
-      expect(vi.mocked(getManagerProjectIds)).toHaveBeenCalledWith(db, 'mgr-1')
+      expect(vi.mocked(getManagerProjectIds)).toHaveBeenCalledWith({ db }, 'mgr-1')
     },
   )
 

@@ -25,12 +25,33 @@ const SENIOR_B = nsId(NS, 13) // senior of project B, created by manager B
 const JUNIOR_B = nsId(NS, 14) // active member of project B
 const SENIOR_OWNER = nsId(NS, 15) // senior of the owner's project
 const SENIOR_TWO = nsId(NS, 16) // in team A and in team B: two team managers
+const JUNIOR_ARCHIVED = nsId(NS, 17) // archived user, no ties, created by manager A
+const HR_B = nsId(NS, 18) // HR in team B only
+const SENIOR_X = nsId(NS, 19) // in team B only, senior of manager A's project PROJ_A_X
 const TEAM_A = nsId(NS, 20)
 const TEAM_B = nsId(NS, 21)
 const PROJ_A = nsId(NS, 30)
 const PROJ_B = nsId(NS, 31)
 const PROJ_OWNER = nsId(NS, 32)
-const USERS = [SENIOR_A, HR_A, JUNIOR_NEW, SENIOR_B, JUNIOR_B, SENIOR_OWNER, SENIOR_TWO]
+const PROJ_A_ARCHIVED = nsId(NS, 33) // manager A's archived project
+const PROJ_A_X = nsId(NS, 34) // manager A's project whose senior is in team B
+const TX_A_INCOME = nsId(NS, 40) // SENIOR_INCOME on project A
+const TX_A_SALARY = nsId(NS, 41) // SALARY to HR_A, tagged to project A
+const TX_B_INCOME = nsId(NS, 42) // SENIOR_INCOME on project B
+const TXS = [TX_A_INCOME, TX_A_SALARY, TX_B_INCOME]
+const EXTRA_PROJECTS = [PROJ_A_ARCHIVED, PROJ_A_X]
+const USERS = [
+  SENIOR_A,
+  HR_A,
+  JUNIOR_NEW,
+  SENIOR_B,
+  JUNIOR_B,
+  SENIOR_OWNER,
+  SENIOR_TWO,
+  JUNIOR_ARCHIVED,
+  HR_B,
+  SENIOR_X,
+]
 const TEAMS = [TEAM_A, TEAM_B]
 const PROJECTS = [PROJ_A, PROJ_B, PROJ_OWNER]
 const CREATED_NAME = 'Manager scope spec — created'
@@ -57,7 +78,8 @@ describe.skipIf(!hasDatabaseUrl())('projects — MANAGER scope over HTTP (PR 3)'
     )
 
   async function cleanup(): Promise<void> {
-    const ids = [...PROJECTS, ...(await createdIds())]
+    const ids = [...PROJECTS, ...EXTRA_PROJECTS, ...(await createdIds())]
+    await q(`DELETE FROM transactions WHERE id = ANY($1::uuid[])`, [TXS])
     await q(`DELETE FROM approvals WHERE subject_id = ANY($1::uuid[])`, [ids])
     await q(`DELETE FROM project_members WHERE project_id = ANY($1::uuid[])`, [ids])
     await q(`DELETE FROM projects WHERE id = ANY($1::uuid[])`, [ids])
@@ -84,6 +106,10 @@ describe.skipIf(!hasDatabaseUrl())('projects — MANAGER scope over HTTP (PR 3)'
     await user(JUNIOR_B, 'JUNIOR', mgrB.id)
     await user(SENIOR_OWNER, 'SENIOR', null)
     await user(SENIOR_TWO, 'SENIOR', null)
+    await user(JUNIOR_ARCHIVED, 'JUNIOR', mgrA.id)
+    await q(`UPDATE users SET archived_at = now() WHERE id = $1`, [JUNIOR_ARCHIVED])
+    await user(HR_B, 'HR', null)
+    await user(SENIOR_X, 'SENIOR', null)
     await q(
       `INSERT INTO teams (id, name, manager_id) VALUES ($1, 'Scope spec team A', $2), ($3, 'Scope spec team B', $4)`,
       [TEAM_A, mgrA.id, TEAM_B, mgrB.id],
@@ -94,6 +120,8 @@ describe.skipIf(!hasDatabaseUrl())('projects — MANAGER scope over HTTP (PR 3)'
       [TEAM_A, mgrA.id],
       [TEAM_A, SENIOR_TWO],
       [TEAM_B, SENIOR_TWO],
+      [TEAM_B, HR_B],
+      [TEAM_B, SENIOR_X],
     ]) {
       await q(`INSERT INTO team_members (team_id, user_id) VALUES ($1, $2)`, [team, u])
     }
@@ -107,6 +135,18 @@ describe.skipIf(!hasDatabaseUrl())('projects — MANAGER scope over HTTP (PR 3)'
     await project(PROJ_B, SENIOR_B, mgrB.id)
     await project(PROJ_OWNER, SENIOR_OWNER, null)
     await q(`INSERT INTO project_members (project_id, user_id) VALUES ($1, $2)`, [PROJ_B, JUNIOR_B])
+    await project(PROJ_A_ARCHIVED, SENIOR_A, mgrA.id)
+    await q(`UPDATE projects SET archived_at = now() WHERE id = $1`, [PROJ_A_ARCHIVED])
+    await project(PROJ_A_X, SENIOR_X, mgrA.id)
+    const tx = (id: string, type: string, projectId: string, party: string) =>
+      q(
+        `INSERT INTO transactions (id, type, status, amount, currency, tx_date, created_by, project_id, sender_id, notes, tx_hash)
+         VALUES ($1, $2::transaction_type, 'COMPLETED', 100, 'USD', now(), $3, $4, $5, 'private note', '0xspec')`,
+        [id, type, app.admin.id, projectId, party],
+      )
+    await tx(TX_A_INCOME, 'SENIOR_INCOME', PROJ_A, SENIOR_A)
+    await tx(TX_A_SALARY, 'SALARY', PROJ_A, HR_A)
+    await tx(TX_B_INCOME, 'SENIOR_INCOME', PROJ_B, SENIOR_B)
   }, 300_000)
 
   afterAll(async () => {
@@ -223,6 +263,67 @@ describe.skipIf(!hasDatabaseUrl())('projects — MANAGER scope over HTTP (PR 3)'
     expect(row.rows).toEqual([{ manager_id: null }])
     await q(`DELETE FROM approvals WHERE subject_id = $1`, [id])
     await q(`DELETE FROM projects WHERE id = $1`, [id])
+  })
+
+  it('SR-M-1: add member onto HIS archived project → 400, nothing written', async () => {
+    const res = await app.call(mgrA, 'POST', `/api/projects/${PROJ_A_ARCHIVED}/members`, {
+      userId: JUNIOR_NEW,
+    })
+    expect(res.status, JSON.stringify(res.body)).toBe(400)
+    expect(JSON.stringify(res.body)).toContain('PROJECT_ALREADY_ARCHIVED')
+    const rows = await q(`SELECT 1 FROM project_members WHERE project_id = $1`, [PROJ_A_ARCHIVED])
+    expect(rows.rowCount).toBe(0)
+  })
+
+  it('SO-M-1: an archived user, even one he created, cannot join his project', async () => {
+    const res = await app.call(mgrA, 'POST', `/api/projects/${PROJ_A}/members`, {
+      userId: JUNIOR_ARCHIVED,
+    })
+    expect(res.status, JSON.stringify(res.body)).toBeGreaterThanOrEqual(400)
+    expect(JSON.stringify(res.body)).toContain('ARCHIVED_USER_CANNOT_JOIN_PROJECT')
+    const rows = await q(`SELECT 1 FROM project_members WHERE user_id = $1`, [JUNIOR_ARCHIVED])
+    expect(rows.rowCount).toBe(0)
+  })
+
+  it('SR-M-2: the effective team of his project carries no HR outside his people scope', async () => {
+    const hrIds = (body: unknown) =>
+      ((body as { effectiveTeam?: { hrs: { userId: string }[] } }).effectiveTeam?.hrs ?? []).map(
+        (h) => h.userId,
+      )
+    const asAdmin = await app.call(app.admin, 'GET', `/api/projects/${PROJ_A_X}`)
+    expect(hrIds(asAdmin.body)).toContain(HR_B)
+    const asMgr = await app.call(mgrA, 'GET', `/api/projects/${PROJ_A_X}`)
+    expect(asMgr.status).toBe(200)
+    expect(hrIds(asMgr.body)).not.toContain(HR_B)
+    expect(JSON.stringify(asMgr.body)).not.toContain(`${HR_B}@scope.spec`)
+  })
+
+  it('Q3 / item 11: his project income is listed stripped; salary and foreign rows never', async () => {
+    const res = await app.call(mgrA, 'GET', `/api/transactions?projectId=${PROJ_A}`)
+    expect(res.status, JSON.stringify(res.body)).toBe(200)
+    const rows = (res.body as Record<string, unknown>[]).filter((t) => TXS.includes(t.id as string))
+    expect(rows.map((t) => t.id)).toEqual([TX_A_INCOME])
+    expect(rows[0]).toMatchObject({ senderId: null, senderName: null, notes: null, txHash: null })
+    const all = await app.call(mgrA, 'GET', '/api/transactions')
+    const allIds = (all.body as { id: string }[]).map((t) => t.id)
+    expect(allIds).not.toContain(TX_A_SALARY)
+    expect(allIds).not.toContain(TX_B_INCOME)
+    // item 12: a seniorId filter does not reveal the hidden counterparty
+    const probe = await app.call(mgrA, 'GET', `/api/transactions?seniorId=${SENIOR_B}`)
+    expect((probe.body as { id: string }[]).map((t) => t.id)).toContain(TX_A_INCOME)
+    // the ADMIN still sees all three, unstripped
+    const admin = await app.call(app.admin, 'GET', `/api/transactions?projectId=${PROJ_A}`)
+    const adminRow = (admin.body as Record<string, unknown>[]).find((t) => t.id === TX_A_INCOME)
+    expect(adminRow?.notes).toBe('private note')
+  })
+
+  it('Q3 / item 11: detail — his income row 200 stripped; salary and foreign rows 403', async () => {
+    const mine = await app.call(mgrA, 'GET', `/api/transactions/${TX_A_INCOME}`)
+    expect(mine.status, JSON.stringify(mine.body)).toBe(200)
+    expect(mine.body).toMatchObject({ id: TX_A_INCOME, notes: null, senderId: null })
+    for (const id of [TX_A_SALARY, TX_B_INCOME]) {
+      expect((await app.call(mgrA, 'GET', `/api/transactions/${id}`)).status).toBe(403)
+    }
   })
 
   it('sweep on HIS OWN active project: every handler outside the PR 3 grants still refuses', async () => {
