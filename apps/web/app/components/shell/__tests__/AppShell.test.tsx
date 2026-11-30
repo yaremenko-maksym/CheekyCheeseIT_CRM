@@ -65,6 +65,12 @@ describe('AppShell', () => {
     expect(input).toHaveValue('half-typed')
   })
 
+  it('the content container takes programmatic focus but is no Tab stop', async () => {
+    renderShell(375)
+    await screen.findByRole('textbox', { name: 'Нотатка' })
+    expect(screen.getByTestId('app-content')).toHaveAttribute('tabindex', '-1')
+  })
+
   it('mounts one set of chrome per class', async () => {
     renderShell(768)
     await screen.findByTestId('tablet-rail')

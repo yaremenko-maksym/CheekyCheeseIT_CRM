@@ -1,7 +1,13 @@
 import { act, renderHook } from '@testing-library/react'
-import { afterEach, describe, expect, it } from 'vitest'
-import { isReloadHeld } from '@/lib/reload-hold'
-import { dismissUpload, enqueueUpload, subscribeUploads, useUploads } from '@/lib/upload-queue'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { isReloadHeld } from '@/lib/reload-guard'
+import {
+  UPLOAD_HOLD_CAP_MS,
+  dismissUpload,
+  enqueueUpload,
+  subscribeUploads,
+  useUploads,
+} from '@/lib/upload-queue'
 
 function deferred<T>() {
   let resolve!: (v: T) => void
@@ -78,5 +84,47 @@ describe('upload-queue', () => {
     expect(isReloadHeld()).toBe(true)
     await expect(handle.result).resolves.toEqual({ id: 'doc-2' })
     expect(isReloadHeld()).toBe(false)
+  })
+
+  it('dismissing a failed job removes it and leaves no hold', async () => {
+    const handle = enqueueUpload('f.jpg', () => Promise.reject(new Error('rejected')))
+    await expect(handle.result).rejects.toThrow('rejected')
+    dismissUpload(handle.id)
+    const { result: uploads } = renderHook(() => useUploads())
+    expect(uploads.current.map((j) => j.id)).not.toContain(handle.id)
+    expect(isReloadHeld()).toBe(false)
+  })
+
+  it('dismissing a running job releases its hold and keeps the other jobs', () => {
+    const other = enqueueUpload('g2.jpg', () => new Promise(() => {}))
+    const handle = enqueueUpload('g.jpg', () => new Promise(() => {}))
+    dismissUpload(other.id)
+    expect(isReloadHeld()).toBe(true)
+    dismissUpload(handle.id)
+    expect(isReloadHeld()).toBe(false)
+    const { result: uploads } = renderHook(() => useUploads())
+    expect(uploads.current).toEqual([])
+  })
+
+  it('a job dismissed while others run leaves them listed', () => {
+    const keep = enqueueUpload('k.jpg', () => new Promise(() => {}))
+    const drop = enqueueUpload('d.jpg', () => new Promise(() => {}))
+    dismissUpload(drop.id)
+    const { result: uploads } = renderHook(() => useUploads())
+    expect(uploads.current.map((j) => j.id)).toEqual([keep.id])
+  })
+
+  it('a run that never settles releases its hold after the cap', () => {
+    vi.useFakeTimers()
+    try {
+      enqueueUpload('h.jpg', () => new Promise(() => {}))
+      expect(UPLOAD_HOLD_CAP_MS).toBe(600_000)
+      vi.advanceTimersByTime(600_000 - 1)
+      expect(isReloadHeld()).toBe(true)
+      vi.advanceTimersByTime(1)
+      expect(isReloadHeld()).toBe(false)
+    } finally {
+      vi.useRealTimers()
+    }
   })
 })

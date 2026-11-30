@@ -4,8 +4,15 @@ import { AlertCircle, ChevronUp, CircleCheck, RotateCcw, X } from 'lucide-react'
 import { msg } from '@lingui/core/macro'
 import { useLingui } from '@lingui/react/macro'
 import { cn } from '@/lib/utils'
-import { dismissFeedback, useVisibleFeedback, type FeedbackEntry } from '@/lib/undo-toast'
+import { useAnyDialogOpen } from '@/hooks/use-any-dialog-open'
+import {
+  ANNOUNCE_DELAY_MS,
+  dismissFeedback,
+  useVisibleFeedback,
+  type FeedbackEntry,
+} from '@/lib/undo-toast'
 import { dismissUpload, useUploads, type UploadJob } from '@/lib/upload-queue'
+import { SHELL_CONTENT_ID } from './shell-ids'
 
 // Module-level `msg` plurals, not the `plural()` macro (breaks under Stryker, see TxDateField).
 const PILL_LONG = msg`{n, plural, one {Завантаження # файлу} other {Завантаження # файлів}}`
@@ -25,8 +32,21 @@ const isRunning = (j: UploadJob) => j.state === 'queued' || j.state === 'uploadi
  * from both edges, 420 wide.
  */
 export function UploadIndicator() {
+  const { i18n } = useLingui()
   const toasts = useVisibleFeedback()
   useUndoShortcut(toasts)
+  const [live, announce] = useAnnouncer()
+
+  // Each toast is announced once, when it becomes visible (a queued snackbar only when it shows).
+  const announced = useRef(new Set<string>())
+  useEffect(() => {
+    for (const entry of toasts) {
+      if (announced.current.has(entry.id)) continue
+      announced.current.add(entry.id)
+      announce(i18n._(entry.message))
+    }
+  }, [toasts, announce, i18n])
+
   return createPortal(
     <div
       data-testid="floating-stack"
@@ -40,10 +60,28 @@ export function UploadIndicator() {
       {[...toasts].reverse().map((entry) => (
         <FeedbackToast key={entry.id} entry={entry} />
       ))}
-      <UploadPill />
+      <UploadPill announce={announce} />
+      {/* The one polite region for the whole corner: mounted empty, so every message is a change
+          inside an existing region (a region inserted with its text is not reliably announced). */}
+      <span role="status" data-testid="feedback-live" className="sr-only">
+        {live}
+      </span>
     </div>,
     document.body,
   )
+}
+
+/** Clear, then set after a beat: an identical message twice in a row is still announced. */
+function useAnnouncer(): [string, (text: string) => void] {
+  const [text, setText] = useState('')
+  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
+  // A lazy state initialiser gives one stable function without a dependency list.
+  const [announce] = useState(() => (next: string) => {
+    clearTimeout(timer.current)
+    setText('')
+    timer.current = setTimeout(() => setText(next), ANNOUNCE_DELAY_MS)
+  })
+  return [text, announce]
 }
 
 function usePageHidden(): boolean {
@@ -86,11 +124,16 @@ function FeedbackToast({ entry }: { entry: FeedbackEntry }) {
   const { i18n } = useLingui()
   const messageId = useId()
   const pageHidden = usePageHidden()
+  // A modal dialog covers the corner (and hides it from assistive tech): the window waits for it.
+  const dialogOpen = useAnyDialogOpen()
   const [hovered, setHovered] = useState(false)
   const [focused, setFocused] = useState(false)
   // Bumped on every resume, so the time line restarts in full with the timer.
   const [run, setRun] = useState(0)
-  const paused = pageHidden || hovered || focused
+  const paused = pageHidden || dialogOpen || hovered || focused
+  // Where focus came from when it entered the toast, so running its action never drops focus
+  // to <body>.
+  const returnFocus = useRef<HTMLElement | null>(null)
   const wasPaused = useRef(paused)
 
   useEffect(() => {
@@ -103,13 +146,32 @@ function FeedbackToast({ entry }: { entry: FeedbackEntry }) {
 
   const isMac = /Mac|iPhone|iPad/.test(navigator.platform)
 
+  const { action } = entry
+  const runAction = (run: NonNullable<FeedbackEntry['action']>, trigger: HTMLElement) => {
+    // Only when focus is on the action (the toast's one focusable): a pointer press that left
+    // focus elsewhere keeps it there.
+    if (document.activeElement === trigger) {
+      const back = returnFocus.current?.isConnected
+        ? returnFocus.current
+        : document.getElementById(SHELL_CONTENT_ID)
+      back?.focus()
+    }
+    dismissFeedback(entry.id)
+    run.run()
+  }
+
   return (
     <div
-      role="status"
+      role="group"
       aria-labelledby={messageId}
       onPointerEnter={() => setHovered(true)}
       onPointerLeave={() => setHovered(false)}
-      onFocus={() => setFocused(true)}
+      onFocus={(e) => {
+        setFocused(true)
+        const from = e.relatedTarget
+        if (from instanceof HTMLElement && !e.currentTarget.contains(from))
+          returnFocus.current = from
+      }}
       onBlur={(e) => {
         if (!e.currentTarget.contains(e.relatedTarget)) setFocused(false)
       }}
@@ -127,16 +189,13 @@ function FeedbackToast({ entry }: { entry: FeedbackEntry }) {
           {isMac ? '⌘Z' : 'Ctrl+Z'}
         </kbd>
       ) : null}
-      {entry.action ? (
+      {action ? (
         <button
           type="button"
-          onClick={() => {
-            dismissFeedback(entry.id)
-            entry.action?.run()
-          }}
+          onClick={(e) => runAction(action, e.currentTarget)}
           className="min-h-11 shrink-0 rounded-md px-3 font-semibold text-primary hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none pointer-fine:min-h-10"
         >
-          {i18n._(entry.action.label)}
+          {i18n._(action.label)}
         </button>
       ) : null}
       {!paused ? (
@@ -181,12 +240,12 @@ function ProgressRing({ value, label }: { value: number; label: string }) {
   )
 }
 
-function UploadPill() {
+function UploadPill({ announce }: { announce: (text: string) => void }) {
   const { t, i18n } = useLingui()
   const jobs = useUploads()
   const [open, setOpen] = useState(false)
   const listId = useId()
-  const announcement = useUploadAnnouncement(jobs)
+  useUploadAnnouncement(jobs, announce)
 
   const failed = jobs.filter((j) => j.state === 'error')
   const batch = jobs.filter((j) => j.state !== 'error')
@@ -195,16 +254,10 @@ function UploadPill() {
     ? Math.floor(batch.reduce((sum, j) => sum + j.progress, 0) / batch.length)
     : 0
 
-  const status = (
-    <span role="status" className="sr-only">
-      {announcement}
-    </span>
-  )
-  if (jobs.length === 0) return status
+  if (jobs.length === 0) return null
 
   return (
     <div className="flex w-full flex-col gap-2 sm:w-80">
-      {status}
       {open ? (
         <ul
           id={listId}
@@ -221,7 +274,7 @@ function UploadPill() {
         aria-controls={open ? listId : undefined}
         onClick={() => setOpen((o) => !o)}
         className={cn(
-          'flex min-h-14 w-full items-center gap-3 rounded-full border bg-card px-4 text-left shadow-lg sm:min-h-[52px] lg:min-h-10',
+          'flex min-h-14 w-full items-center gap-3 rounded-full border bg-card px-4 text-left shadow-lg sm:min-h-[52px] lg:pointer-fine:min-h-10',
           'focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none',
           running ? 'border-border' : 'border-destructive/60',
         )}
@@ -305,18 +358,16 @@ function UploadRow({ job }: { job: UploadJob }) {
  * The hidden status line: once when a batch starts, then only finished / failed (§5 «Uploads»).
  * Per-percent progress is never announced.
  */
-function useUploadAnnouncement(jobs: UploadJob[]): string {
+function useUploadAnnouncement(jobs: UploadJob[], announce: (text: string) => void): void {
   const { i18n } = useLingui()
-  const [text, setText] = useState('')
   const runningCount = jobs.filter(isRunning).length
   const failedCount = jobs.filter((j) => j.state === 'error').length
   const wasRunning = useRef(0)
   useEffect(() => {
     const before = wasRunning.current
     wasRunning.current = runningCount
-    if (before === 0 && runningCount > 0) setText(i18n._(SR_STARTED.id, { n: runningCount }))
+    if (before === 0 && runningCount > 0) announce(i18n._(SR_STARTED.id, { n: runningCount }))
     else if (before > 0 && runningCount === 0)
-      setText(failedCount > 0 ? i18n._(SR_FAILED.id, { n: failedCount }) : i18n._(SR_DONE))
-  }, [runningCount, failedCount, i18n])
-  return text
+      announce(failedCount > 0 ? i18n._(SR_FAILED.id, { n: failedCount }) : i18n._(SR_DONE))
+  }, [runningCount, failedCount, i18n, announce])
 }

@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from 'react'
-import { holdReload } from './reload-hold'
+import { holdReload } from './reload-guard'
 
 /**
  * App-wide upload queue (primitives-v2 §5 «Uploads»). Jobs live in memory for the tab, outside
@@ -16,18 +16,28 @@ export interface UploadJob {
 
 type Run = (onProgress: (pct: number) => void) => Promise<unknown>
 
+/**
+ * A `run` that never settles must not block the service-worker update forever: its hold drops
+ * after this cap (the job itself stays on screen until it settles or is dismissed).
+ */
+export const UPLOAD_HOLD_CAP_MS = 10 * 60 * 1000
+
+/** Per job, mutated by each attempt: the latest attempt (what `result` reads) and its hold release. */
+interface Attempt {
+  promise: Promise<unknown>
+  release: () => void
+}
+
 interface Entry {
   job: UploadJob
   run: Run
+  attempt: Attempt
 }
 
 let entries: Entry[] = []
 let snapshot: UploadJob[] = []
 const listeners = new Set<() => void>()
 let seq = 0
-// The latest attempt per job; kept after the job leaves the list so a late `result` read still
-// sees the retry, not the failed first attempt.
-const attempts = new Map<string, Promise<unknown>>()
 
 function commit(next: Entry[]): void {
   // A job finished while others still run stays in the batch, so the pill's count and percent
@@ -46,8 +56,14 @@ function current(id: string): Entry | undefined {
   return entries.find((e) => e.job.id === id)
 }
 
-function start(id: string, run: Run): Promise<unknown> {
-  const release = holdReload()
+function start(id: string, run: Run, attempt: Attempt): void {
+  // Stryker disable next-line StringLiteral: equivalent, the reason only labels the hold for a debugger; `isReloadHeld()` reads the count.
+  const releaseHold = holdReload('upload')
+  const cap = setTimeout(releaseHold, UPLOAD_HOLD_CAP_MS)
+  const release = () => {
+    clearTimeout(cap)
+    releaseHold()
+  }
   const onProgress = (pct: number) => {
     const whole = Math.min(100, Math.max(0, Math.floor(pct)))
     const job = current(id)?.job
@@ -55,7 +71,7 @@ function start(id: string, run: Run): Promise<unknown> {
     patch(id, { progress: whole })
   }
   // `run` starts synchronously; the executor also turns a synchronous throw into a rejection.
-  const attempt = new Promise<unknown>((resolve) => resolve(run(onProgress))).then(
+  const promise = new Promise<unknown>((resolve) => resolve(run(onProgress))).then(
     (value) => {
       release()
       if (current(id)) patch(id, { state: 'done', progress: 100 })
@@ -69,16 +85,16 @@ function start(id: string, run: Run): Promise<unknown> {
   )
   // The caller owns the failure (`result` rejects); this only stops an unread attempt from
   // surfacing as an unhandled rejection after a retry replaced it.
-  attempt.catch(() => {})
-  attempts.set(id, attempt)
-  return attempt
+  promise.catch(() => {})
+  attempt.promise = promise
+  attempt.release = release
 }
 
 function retry(id: string): void {
   const entry = current(id)
   if (!entry || entry.job.state !== 'error') return
-  start(id, entry.run)
   patch(id, { state: 'uploading', progress: 0 })
+  start(id, entry.run, entry.attempt)
 }
 
 /**
@@ -91,19 +107,29 @@ export function enqueueUpload<T>(
 ): { id: string; result: Promise<T> } {
   const id = `upload-${++seq}`
   const job: UploadJob = { id, label, progress: 0, state: 'uploading', retry: () => retry(id) }
-  commit([...entries, { job, run }])
-  start(id, run)
+  // The handle reads the job's own attempt record, so `result` follows a retry and is collected
+  // with the handle once the job leaves the list (no module-level registry to clear).
+  // Filled by `start` below, synchronously, before anything can read it.
+  const attempt = {} as Attempt
+  commit([...entries, { job, run, attempt }])
+  start(id, run, attempt)
   return {
     id,
     get result() {
-      return attempts.get(id) as Promise<T>
+      return attempt.promise as Promise<T>
     },
   }
 }
 
-/** Removes a job from the queue (a failed row's ✕). A running job keeps running unseen. */
+/**
+ * Removes a job from the queue (a failed row's ✕). A running job keeps running unseen, but its
+ * reload hold is released: nothing on screen tells the user it is still going.
+ */
 export function dismissUpload(id: string): void {
-  if (current(id)) commit(entries.filter((e) => e.job.id !== id))
+  const entry = current(id)
+  if (!entry) return
+  entry.attempt.release()
+  commit(entries.filter((e) => e !== entry))
 }
 
 export function subscribeUploads(listener: () => void): () => void {

@@ -11,7 +11,7 @@ import {
 import { pollForUpdates, shouldReloadOnControllerChange } from './lib/sw-reload'
 import { aDialogIsOpen } from './hooks/use-any-dialog-open'
 import { pendingWriteCount } from './lib/axios'
-import { isReloadHeld } from './lib/reload-hold'
+import { isReloadHeld } from './lib/reload-guard'
 import { activateLocale, readPreLoginLocale } from './lib/i18n'
 import { stashPrefillFromLocation } from './lib/external-prefill'
 

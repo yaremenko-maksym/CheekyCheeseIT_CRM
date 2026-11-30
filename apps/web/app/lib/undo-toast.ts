@@ -16,6 +16,12 @@ export const FEEDBACK_TIMING = {
   undoWindowMs: 5000,
 } as const
 
+/**
+ * The shared live region is emptied, then filled after this delay, so a screen reader announces
+ * a message even when it repeats the previous one word for word.
+ */
+export const ANNOUNCE_DELAY_MS = 100
+
 export interface FeedbackEntry {
   id: string
   /** Undo toasts stack and each keeps its full window; plain snackbars show one at a time. */
@@ -61,14 +67,23 @@ export function snackbar(p: {
 
 /**
  * «Скасувати» for an action that already has a real reversal endpoint. The message names the
- * object and the change («Архівовано: Олена Коваль»). `undo` owns its own failure UI (an inline
- * alert, never a snackbar).
+ * object and the change («Архівовано: Олена Коваль»).
  */
-export function undoToast(p: { message: MessageDescriptor; undo: () => Promise<void> }): void {
+export function undoToast(p: {
+  message: MessageDescriptor
+  undo: () => Promise<void>
+  /**
+   * A failed undo is caught and handed here, never left unhandled: the caller shows its own
+   * failure UI (an inline alert, never a snackbar). Without it the error goes to `reportError`
+   * (the global error handler), not to an unhandled rejection.
+   */
+  onError?: (error: unknown) => void
+}): void {
+  const onError = p.onError ?? ((error: unknown) => reportError(error))
   push({
     kind: 'undo',
     message: p.message,
-    action: { label: msg`Скасувати`, run: () => void p.undo() },
+    action: { label: msg`Скасувати`, run: () => void p.undo().catch(onError) },
     durationMs: FEEDBACK_TIMING.undoWindowMs,
   })
 }

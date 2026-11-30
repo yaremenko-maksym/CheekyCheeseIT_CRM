@@ -68,6 +68,8 @@ export function AppShell({
         <main
           id={SHELL_CONTENT_ID}
           data-testid="app-content"
+          // Programmatic focus target (a dismissed toast returns focus here), never a Tab stop.
+          tabIndex={-1}
           className={SHELL_CONTENT_CLASS}
           style={{ scrollbarGutter: 'stable' }}
         >
