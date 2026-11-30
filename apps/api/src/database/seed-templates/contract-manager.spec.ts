@@ -72,10 +72,27 @@ describe('MANAGER_CONTRACT seed template', () => {
     const byKey = Object.fromEntries(
       MANAGER_CONTRACT.customVariables.map((v) => [v.key, v.defaultValue]),
     )
-    expect(byKey['managerSharePercent']).toBe('[ВПИШИ: %]')
-    expect(byKey['companyEmail']).toBe('[ВПИШИ: e-mail]')
-    expect(byKey['terminationNoticeDays']).toBe('30')
-    expect(byKey['confidentialityTerm']).toBe('3 (три) роки')
+    // Copied by hand from the variable list of docs/legal/contract-drafts/contract-manager.md.
+    expect(byKey).toEqual({
+      managerSharePercent: '[ВПИШИ: %]',
+      statementObjectionDays: '10',
+      paymentDays: '10',
+      incidentNoticeHours: '24',
+      fundsReturnDays: '3',
+      returnDays: '5',
+      terminationNoticeDays: '30',
+      handoverDays: '14',
+      finalSettlementDays: '30',
+      confidentialityTerm: '3 (три) роки',
+      nonSolicitMonths: '6',
+      forceMajeureDays: '5',
+      liabilityPeriodMonths: '6',
+      salaryCurrency: 'USD',
+      companyEmail: '[ВПИШИ: e-mail]',
+      languagePriority: 'українська',
+      governingLaw: 'право України',
+      disputeForum: 'суд за місцезнаходженням Виконавця',
+    })
   })
 
   it('carries no review markers, no AI-draft banner and no review notes', () => {
