@@ -88,19 +88,34 @@ describe('UsersController.findAll — list RBAC gate', () => {
 
 // manager-role plan PR 3 (design §5 "See users"): a MANAGER lists the people in his scope only.
 describe('UsersController.findAll — MANAGER', () => {
-  const rows = [{ id: 'in-1' }, { id: 'out-1' }, { id: 'in-2' }]
+  const money = { seniorSharePercent: 40, dropSharePercent: 5, salaryCurrency: 'USD' }
+  const rows = [
+    { id: 'in-1', role: 'SENIOR', ...money },
+    { id: 'out-1', role: 'JUNIOR', ...money },
+    { id: 'in-2', role: 'DROP', ...money },
+    { id: 'in-mgr', role: 'MANAGER', ...money },
+    { id: 'in-3', role: 'HR' },
+    { id: 'in-4', role: 'JUNIOR' },
+  ]
   const findAll = vi.fn(() => Promise.resolve(rows))
   const findAllIncludingAdmin = vi.fn()
-  const managerReadableUserIds = vi.fn(() => Promise.resolve(new Set(['in-1', 'in-2', 'gone'])))
+  const managerReadableUserIds = vi.fn(() =>
+    Promise.resolve(new Set(['in-1', 'in-2', 'in-3', 'in-4', 'in-mgr', 'gone'])),
+  )
   const controller = new UsersController(
     { findAll, findAllIncludingAdmin } as unknown as UsersService,
     {} as unknown as AuditLogService,
     { managerReadableUserIds } as unknown as UsersAccessService,
   )
 
-  it('returns the non-admin list narrowed to his readable people', async () => {
+  it('returns his readable people (no MANAGER row), without the share and salary currency', async () => {
     const manager = persona('MANAGER')
-    expect(await controller.findAll(manager, 'true')).toEqual([{ id: 'in-1' }, { id: 'in-2' }])
+    expect(await controller.findAll(manager, 'true')).toEqual([
+      { id: 'in-1', role: 'SENIOR' },
+      { id: 'in-2', role: 'DROP' },
+      { id: 'in-3', role: 'HR' },
+      { id: 'in-4', role: 'JUNIOR' },
+    ])
     expect(managerReadableUserIds).toHaveBeenCalledWith(manager.id)
     expect(findAll).toHaveBeenCalledWith({ archived: true })
     expect(findAllIncludingAdmin).not.toHaveBeenCalled()

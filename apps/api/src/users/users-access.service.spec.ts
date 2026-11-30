@@ -1162,6 +1162,16 @@ describe('UsersAccessService.getViewPermissions — every role (manager-role pla
     },
   )
 
+  it.each(['ADMIN', 'MANAGER'] as const)(
+    'MANAGER viewing a %s who shares his team or project still gets no tab',
+    async (targetRole) => {
+      const viewer = makeUser({ id: 'mgr-id', role: 'MANAGER' })
+      const target = makeUser({ id: 'in-scope-id', role: targetRole })
+      const p = await service.getViewPermissions(viewer, target)
+      expect(p.tabs).toEqual([])
+    },
+  )
+
   // manager-role plan PR 2: a MANAGER has no share, so the profile KPI grid gets no share card
   // and no pending share badge for him — whoever looks, himself included
   it.each([

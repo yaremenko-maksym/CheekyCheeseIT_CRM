@@ -50,7 +50,7 @@ import { AuditInterceptor } from '../common/interceptors/audit.interceptor'
 import { AuditLogService } from './audit-log.service'
 import { PersonalEmailInviteMailerService } from './personal-email-invite-mailer.service'
 import { MANAGER_CREATABLE_ROLES } from './manager-create.util'
-import { UsersAccessService } from './users-access.service'
+import { MANAGER_READABLE_TARGET_ROLES, UsersAccessService } from './users-access.service'
 import { UsersService } from './users.service'
 import { TransactionsService } from '../finance/transactions.service'
 
@@ -89,7 +89,17 @@ export class UsersController {
     const archived: boolean | 'all' = archivedParam === 'all' ? 'all' : archivedParam === 'true'
     if (isManager) {
       const readable = await this.accessService.managerReadableUserIds(currentUser.id)
-      return (await this.usersService.findAll({ archived })).filter((u) => readable.has(u.id))
+      // the share and salary currency stay ADMIN/HR list columns, as on the MANAGER profile card
+      return (await this.usersService.findAll({ archived }))
+        .filter((u) => MANAGER_READABLE_TARGET_ROLES.has(u.role) && readable.has(u.id))
+        .map(
+          ({
+            seniorSharePercent: _share,
+            dropSharePercent: _dropShare,
+            salaryCurrency: _currency,
+            ...row
+          }) => row,
+        )
     }
     return currentUser.role === 'ADMIN'
       ? this.usersService.findAllIncludingAdmin({ archived })
