@@ -1,4 +1,4 @@
-import { reportClientError, sanitizeErrorForReport } from './telemetry/errors'
+import { reportCaughtError } from './telemetry/errors'
 
 /**
  * Reload holds (plan Task 0.6 contract). Module state, readable outside React: `client.tsx` defers
@@ -29,8 +29,7 @@ export function holdReload(reason: ReloadHoldReason): () => void {
         try {
           sub.cb()
         } catch (error) {
-          const { message, stack } = sanitizeErrorForReport(error)
-          reportClientError(message, { stack })
+          reportCaughtError(error)
         }
       }
     }

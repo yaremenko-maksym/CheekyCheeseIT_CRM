@@ -1,14 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import { holdReload, isReloadHeld, onReloadReleased } from '@/lib/reload-guard'
-import { reportClientError } from '@/lib/telemetry/errors'
-
-vi.mock('@/lib/telemetry/errors', () => ({
-  reportClientError: vi.fn(),
-  sanitizeErrorForReport: vi.fn((err: unknown) => ({
-    message: err instanceof Error ? err.message : String(err),
-    stack: err instanceof Error ? err.stack : undefined,
-  })),
-}))
+import * as telemetry from '@/lib/telemetry/errors'
 
 describe('reload-guard', () => {
   it('release is idempotent', () => {
@@ -53,7 +45,7 @@ describe('reload-guard', () => {
   })
 
   it('with reportError undefined, a throwing first listener does not stop the second, and nothing escapes release()', () => {
-    vi.clearAllMocks()
+    const reportSpy = vi.spyOn(telemetry, 'reportCaughtError')
     const original = (globalThis as unknown as { reportError?: unknown }).reportError
     // @ts-expect-error test Safari <15.4 where reportError is undefined
     delete globalThis.reportError
@@ -72,13 +64,39 @@ describe('reload-guard', () => {
 
       expect(bad).toHaveBeenCalledTimes(1)
       expect(good).toHaveBeenCalledTimes(1)
-      expect(reportClientError).toHaveBeenCalledWith('subscriber boom', { stack: boom.stack })
+      expect(reportSpy).toHaveBeenCalledTimes(1)
+      expect(reportSpy).toHaveBeenCalledWith(boom)
     } finally {
       offBad()
       offGood()
+      reportSpy.mockRestore()
       if (original !== undefined) {
         ;(globalThis as unknown as { reportError: unknown }).reportError = original
       }
+    }
+  })
+
+  it('a first subscriber throwing Object.create(null) -> the second still runs, and nothing escapes release()', () => {
+    const reportSpy = vi.spyOn(telemetry, 'reportCaughtError')
+    const bad = vi.fn(() => {
+      throw Object.create(null)
+    })
+    const good = vi.fn()
+
+    const offBad = onReloadReleased(bad)
+    const offGood = onReloadReleased(good)
+
+    try {
+      const release = holdReload('upload')
+      expect(() => release()).not.toThrow()
+
+      expect(bad).toHaveBeenCalledTimes(1)
+      expect(good).toHaveBeenCalledTimes(1)
+      expect(reportSpy).toHaveBeenCalledTimes(1)
+    } finally {
+      offBad()
+      offGood()
+      reportSpy.mockRestore()
     }
   })
 
