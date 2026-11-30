@@ -3,8 +3,16 @@ import { strings } from './profiles.mjs'
 
 // Every key in the generator has its exact `uk` / `en` row in the spec's Strings table.
 export function checkTable(markdown) {
+  // Prettier pads table cells, so compare trimmed cells, not the raw line.
+  const rows = new Map(
+    markdown
+      .split('\n')
+      .map((l) => l.split('|').slice(1, -1).map((c) => c.trim()))
+      .filter((c) => c.length === 3 && /^`\w+`$/.test(c[0]))
+      .map(([k, uk, en]) => [k.slice(1, -1), [uk, en]]),
+  )
   for (const [key, [uk, en]] of Object.entries(strings)) {
-    assert(markdown.includes(`| \`${key}\` | ${uk} | ${en} |`), `Missing Strings row: ${key}`)
+    assert.deepEqual(rows.get(key), [uk, en], `Missing or stale Strings row: ${key}`)
   }
   return Object.keys(strings).length
 }
