@@ -434,7 +434,8 @@ export class TransactionsService {
     if (filters?.type) result = result.filter((tx) => tx.type === filters.type)
     if (filters?.status) result = result.filter((tx) => tx.status === filters.status)
     if (filters?.projectId) result = result.filter((tx) => tx.projectId === filters.projectId)
-    if (filters?.seniorId) {
+    // Item 11/12: the counterparties are stripped from a MANAGER's rows, so he cannot filter on them.
+    if (filters?.seniorId && !managerProjectIds) {
       result = result.filter(
         (tx) => tx.senderId === filters.seniorId || tx.receiverId === filters.seniorId,
       )

@@ -127,6 +127,28 @@ describe('TransactionsService.findAll — MANAGER (owner Q3)', () => {
     }
   })
 
+  it('a seniorId filter does not narrow his rows by the hidden counterparty (item 12)', async () => {
+    vi.mocked(getManagerProjectIds).mockResolvedValue(['p-1'])
+    const rows = [
+      { ...tx('t-a', 'SENIOR_INCOME', 'p-1'), senderId: 'sen-a' },
+      { ...tx('t-b', 'SENIOR_INCOME', 'p-1'), senderId: 'sen-b' },
+    ]
+    const { svc } = setup(rows)
+    for (const seniorId of ['sen-a', 'sen-b', 'nobody']) {
+      expect((await svc.findAll(manager, { seniorId })).map((t) => t.id)).toEqual(['t-a', 't-b'])
+    }
+  })
+
+  it('a seniorId filter still narrows an ADMIN list', async () => {
+    const rows = [
+      { ...tx('t-a', 'SENIOR_INCOME', 'p-1'), senderId: 'sen-a' },
+      { ...tx('t-b', 'SENIOR_INCOME', 'p-1'), senderId: 'sen-b' },
+    ]
+    const { svc } = setup(rows)
+    const admin = { ...manager, role: 'ADMIN' } as SessionUser
+    expect((await svc.findAll(admin, { seniorId: 'sen-a' })).map((t) => t.id)).toEqual(['t-a'])
+  })
+
   it('a SENIOR (not a MANAGER) still gets the unstripped row of his own', async () => {
     const row = { ...tx('t-s', 'SENIOR_INCOME', 'p-1'), receiverId: 'mgr-1', notes: 'mine' }
     const { svc } = setup([row])
