@@ -14,7 +14,11 @@ import {
 import type { FastifyReply } from 'fastify'
 import { Throttle } from '@nestjs/throttler'
 import type { Locale, SessionUser } from '@crm/shared'
-import { updateCustomValuesSchema, updateEmployeeContractSchema } from '@crm/shared'
+import {
+  revertContractSchema,
+  updateCustomValuesSchema,
+  updateEmployeeContractSchema,
+} from '@crm/shared'
 import { apiError } from '../common/api-error'
 import { CurrentUser } from '../auth/current-user.decorator'
 import { Roles } from '../common/decorators/roles.decorator'
@@ -103,10 +107,17 @@ export class EmployeeContractsController {
    * POST /api/users/:id/contract/revert
    * Revert READY_TO_SIGN | SIGNED → DRAFT.
    * If reverting from SIGNED: also deletes tos_acceptances (forces re-onboarding).
+   * Body `{ expectedStatus }` — the status the ADMIN confirmed; 409 CONTRACT_STATUS_CHANGED
+   * when the contract moved meanwhile (QA-M-1, fail-closed).
    */
   @Post(':id/contract/revert')
-  async revert(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() viewer: SessionUser) {
-    return this.service.revert(id, viewer)
+  async revert(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() body: unknown,
+    @CurrentUser() viewer: SessionUser,
+  ) {
+    const { expectedStatus } = revertContractSchema.parse(body)
+    return this.service.revert(id, expectedStatus, viewer)
   }
 
   /**

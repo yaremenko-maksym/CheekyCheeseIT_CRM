@@ -56,6 +56,16 @@ export const updateEmployeeContractSchema = z.object({
   bodyMarkdown: z.string().min(1, 'zod.DOCUMENT_BODY_REQUIRED').max(100_000), // BIZ-14
 })
 
+/**
+ * POST /api/users/:id/contract/revert — the status the ADMIN saw (and was warned about).
+ * The API refuses with 409 CONTRACT_STATUS_CHANGED when the contract moved meanwhile,
+ * so a READY_TO_SIGN revert never silently undoes a signature (fail-closed).
+ */
+export const revertContractSchema = z.object({
+  expectedStatus: z.enum(['READY_TO_SIGN', 'SIGNED']),
+})
+
+export type RevertContractBody = z.infer<typeof revertContractSchema>
 export type EmployeeContractStatus = z.infer<typeof employeeContractStatusSchema>
 export type EmployeeContractDto = z.infer<typeof employeeContractSchema>
 export type UpdateEmployeeContractDto = z.infer<typeof updateEmployeeContractSchema>

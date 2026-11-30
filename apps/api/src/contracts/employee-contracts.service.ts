@@ -7,6 +7,7 @@ import type {
   ContractVariablesResponse,
   CustomVariable,
   Locale,
+  RevertContractBody,
   SessionUser,
 } from '@crm/shared'
 import {
@@ -251,7 +252,11 @@ export class EmployeeContractsService {
    * single db.transaction so a partial failure cannot leave status=DRAFT with
    * stale ToS (which would incorrectly skip re-onboarding).
    */
-  async revert(userId: string, _viewer: SessionUser): Promise<EmployeeContract> {
+  async revert(
+    userId: string,
+    expectedStatus: RevertContractBody['expectedStatus'],
+    _viewer: SessionUser,
+  ): Promise<EmployeeContract> {
     const contract = await this.getActiveOrThrow(userId)
 
     if (contract.status === 'DRAFT' || contract.status === 'CANCELLED') {
@@ -260,7 +265,14 @@ export class EmployeeContractsService {
       })
     }
 
-    const wasSigned = contract.status === 'SIGNED'
+    // Fail-closed (QA-M-1): the ADMIN confirmed a revert of the status he was shown and warned
+    // about. If the contract moved meanwhile (e.g. READY_TO_SIGN got signed), refuse — a mild
+    // READY_TO_SIGN confirmation must never silently undo a signature.
+    if (contract.status !== expectedStatus) {
+      throw apiError('CONTRACT_STATUS_CHANGED', HttpStatus.CONFLICT)
+    }
+
+    const wasSigned = expectedStatus === 'SIGNED'
 
     return this.db.db.transaction(async (tx) => {
       const [updated] = await tx
@@ -273,7 +285,7 @@ export class EmployeeContractsService {
         // SR-L-1: the status read above is unlocked. The write only applies to the status it
         // was decided for — `wasSigned` (the ToS delete below) must match the row it reverts.
         .where(
-          and(eq(employeeContracts.id, contract.id), eq(employeeContracts.status, contract.status)),
+          and(eq(employeeContracts.id, contract.id), eq(employeeContracts.status, expectedStatus)),
         )
         .returning()
 

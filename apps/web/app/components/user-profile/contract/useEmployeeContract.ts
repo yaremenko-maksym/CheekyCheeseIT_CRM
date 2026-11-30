@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import { useLingui } from '@lingui/react/macro'
-import type { EmployeeContractDto, EmployeeContractStatus } from '@crm/shared'
+import type { EmployeeContractDto, EmployeeContractStatus, RevertContractBody } from '@crm/shared'
 import { contractVariablesResponseSchema, employeeContractSchema } from '@crm/shared'
 import { api } from '@/lib/axios'
 import { getApiErrorMessage, getAxiosStatus } from '@/lib/axios-utils'
@@ -96,6 +96,20 @@ export function useEmployeeContract(userId: string | undefined) {
 
 // ─── Mutations ────────────────────────────────────────────────────────────────
 
+/**
+ * A 409 means the contract status moved under us (CONTRACT_STATUS_CHANGED / already moved):
+ * refetch so the ADMIN sees the current status instead of the stale one.
+ */
+async function refetchContractOn409(
+  qc: ReturnType<typeof useQueryClient>,
+  userId: string,
+  err: unknown,
+): Promise<void> {
+  if (getAxiosStatus(err) === 409) {
+    await qc.invalidateQueries({ queryKey: contractKeys.detail(userId) })
+  }
+}
+
 /** PATCH /api/users/:id/contract — save body markdown. DRAFT only. */
 export function useSaveContractBody(userId: string) {
   const { t } = useLingui()
@@ -108,8 +122,9 @@ export function useSaveContractBody(userId: string) {
     onSuccess: async () => {
       await qc.invalidateQueries({ queryKey: contractKeys.detail(userId) })
     },
-    onError: (err: unknown) => {
+    onError: async (err: unknown) => {
       toast.error(getApiErrorMessage(err, t`Не вдалося зберегти контракт`))
+      await refetchContractOn409(qc, userId, err)
     },
   })
 }
@@ -126,8 +141,9 @@ export function useMarkContractReady(userId: string) {
     onSuccess: async () => {
       await qc.invalidateQueries({ queryKey: contractKeys.detail(userId) })
     },
-    onError: (err: unknown) => {
+    onError: async (err: unknown) => {
       toast.error(getApiErrorMessage(err, t`Не вдалося позначити готовим`))
+      await refetchContractOn409(qc, userId, err)
     },
   })
 }
@@ -137,8 +153,11 @@ export function useRevertContract(userId: string) {
   const { t } = useLingui()
   const qc = useQueryClient()
   return useMutation({
-    mutationFn: async () => {
-      const res = await api.post<unknown>(`/users/${userId}/contract/revert`)
+    // `expectedStatus` = the status the page shows (the one the dialog's warning was chosen from);
+    // the API refuses with 409 when the contract moved meanwhile (e.g. got signed).
+    mutationFn: async (expectedStatus: RevertContractBody['expectedStatus']) => {
+      const body: RevertContractBody = { expectedStatus }
+      const res = await api.post<unknown>(`/users/${userId}/contract/revert`, body)
       return employeeContractSchema.parse(res.data)
     },
     onSuccess: async () => {
@@ -149,11 +168,7 @@ export function useRevertContract(userId: string) {
     },
     onError: async (err: unknown) => {
       toast.error(getApiErrorMessage(err, t`Не вдалося повернути в чернетку`))
-      // A 409 means the status moved under us (CONTRACT_STATUS_CHANGED / already reverted):
-      // refetch so the ADMIN sees the current status instead of the stale one.
-      if (getAxiosStatus(err) === 409) {
-        await qc.invalidateQueries({ queryKey: contractKeys.detail(userId) })
-      }
+      await refetchContractOn409(qc, userId, err)
     },
   })
 }
@@ -173,8 +188,9 @@ export function useResetContractToTemplate(userId: string) {
         qc.invalidateQueries({ queryKey: contractVariablesKeys.detail(userId) }),
       ])
     },
-    onError: (err: unknown) => {
+    onError: async (err: unknown) => {
       toast.error(getApiErrorMessage(err, t`Не вдалося скинути до шаблону`))
+      await refetchContractOn409(qc, userId, err)
     },
   })
 }
