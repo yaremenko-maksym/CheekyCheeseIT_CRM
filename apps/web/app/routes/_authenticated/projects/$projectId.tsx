@@ -65,6 +65,7 @@ function ProjectDetailPage() {
     canManage,
     canOpenEdit,
     canRemoveMembers,
+    canAddMembers,
     canSeeProjectFinance,
     canEditOverride,
     canAccessLegend,
@@ -80,7 +81,7 @@ function ProjectDetailPage() {
   const { data: allUsers } = useQuery({
     queryKey: ['users'],
     queryFn: () => api.get<UserForAdd[]>('/users').then((r) => r.data),
-    enabled: canManage,
+    enabled: canAddMembers,
   })
 
   // Rules of Hooks: moved here — after every hook above — instead of
@@ -205,7 +206,7 @@ function ProjectDetailPage() {
               projectId={projectId}
               viewerId={user?.id}
               viewerRole={user?.role}
-              canManage={canManage}
+              canManage={canAddMembers}
               canRemoveMembers={canRemoveMembers}
               canSeeProjectFinance={canSeeProjectFinance}
               canEditOverride={canEditOverride}

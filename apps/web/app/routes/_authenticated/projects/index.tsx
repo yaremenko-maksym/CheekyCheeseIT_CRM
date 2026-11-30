@@ -117,8 +117,9 @@ function ProjectsPage() {
   )
   const [rejoinDialogOpen, setRejoinDialogOpen] = useState(false)
 
-  const canManage = user?.role === 'ADMIN' || user?.role === 'HR'
-  const canCreate = user?.role === 'ADMIN' || user?.role === 'HR'
+  // manager-role plan PR 3: a MANAGER creates his own projects (the API scopes the senior / drop)
+  const canManage = user?.role === 'ADMIN' || user?.role === 'HR' || user?.role === 'MANAGER'
+  const canCreate = canManage
   const isAdmin = user?.role === 'ADMIN'
   // task-drop-share-override-and-receiver (Surface C). Field-scoped RBAC for
   // the "Тип оплаты" Select — same rule as the edit form's `canEditOverride`.
