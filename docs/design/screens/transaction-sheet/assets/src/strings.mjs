@@ -178,7 +178,6 @@ const TS_FIXTURE = new Set([
   'CheekyCheeseIT',
   'Хостинг',
   'Частка компанії за жовтень',
-  'https://tronscan.org/#/transaction/7f3a…c21e',
   'Оренда офісу за листопад, включно з паркуванням, прибиранням і перепустками для двох нових співробітників платформи онлайн-навчання',
   '«Оренда офісу за листопад, включно з паркуванням, прибиранням і перепустками для двох нових співробітників платформи онлайн-навчання»',
 ])
@@ -209,6 +208,12 @@ function blocks() {
   const own = (el) => [...el.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim())
   // Only plain inline elements join a string; an inline-flex button or chip is a string of its own.
   const inline = (el) => getComputedStyle(el).display === 'inline'
+  const inlineText = (node) => {
+    if (node.nodeType === 3) return node.textContent
+    if (node.nodeType !== 1) return ''
+    if (node.matches('.ui-gap,br') || !inline(node)) return '\n'
+    return Array.from(node.childNodes, inlineText).join('')
+  }
   const out = []
   const taken = new Set()
   for (const el of document.querySelectorAll('body *')) {
@@ -221,11 +226,7 @@ function blocks() {
     // Child blocks are read on their own: take only this block's inline text.
     const text = b.matches('[data-file]')
       ? b.textContent
-      : [...b.childNodes]
-          .map((n) =>
-            n.nodeType === 3 ? n.textContent : n.nodeType === 1 && inline(n) ? n.textContent : '\n',
-          )
-          .join('')
+      : Array.from(b.childNodes, inlineText).join('')
     out.push(text)
   }
   return out
@@ -315,7 +316,7 @@ let nBlocks = 0
 let nTokens = 0
 for (const f of frames) {
   const page = await browser.newPage({ viewport: { width: f.w, height: f.h } })
-  await page.setContent(f.html, { waitUntil: 'networkidle' })
+  await page.setContent(f.html, { waitUntil: 'load' })
   const dl = await page.evaluate(dangling, USER_TITLES)
   if (dl.length) dangles.set(f.name, dl)
   // r8 (R7-24): accessible names join `two ways` (never coverage: per-ID markup stays deferred, R6-30), so an

@@ -96,7 +96,7 @@ function amountSection(c) {
     ? `<div class="hint err" id="amt-e">${icon('circle-alert', { size: 15 })}<span>${c.amountErr}</span></div>`
     : ''
   const fx = ['UAH', 'EUR'].includes(c.cur)
-    ? `<div class="t-foot muted num">${c.fxLoading ? `Курс НБУ ${sk(110, 12)}` : `Курс НБУ на 11.11: <span style="white-space:nowrap">1 USD = 41,20 UAH</span> <span style="white-space:nowrap">≈ ${c.usdEq ?? '30,35'} USD</span>`}</div>`
+    ? `<div class="t-foot muted num">${c.fxLoading ? `Курс НБУ ${sk(110, 12)}` : `Курс НБУ на 11.11: <span style="white-space:nowrap">1 USD = 41,20 UAH</span> · <span style="white-space:nowrap">≈ ${c.usdEq ?? '30,35'} USD</span>`}</div>`
     : ''
   const note = c.amountNote
     ? `<div class="t-foot muted">${icon('lock', { size: 13 })} ${c.amountNote}</div>`
@@ -164,19 +164,9 @@ export const multiline = (html, id) =>
     '<span class="grow trunc ',
     '<span style="white-space:normal;overflow-wrap:anywhere;line-height:22px;display:-webkit-box;-webkit-line-clamp:6;-webkit-box-orient:vertical;overflow:hidden" class="grow ',
   )
-/** The segmented control below 360: each label wraps inside its own padding. */
-const wrapSeg = (html) =>
-  html
-    .replaceAll('style="height:44px;display:grid', 'style="min-height:44px;display:grid')
-    .replaceAll(
-      'height:36px;padding:0 12px;border-radius:18px;display:grid;place-items:center;font-size:14px;font-weight:600;white-space:nowrap;',
-      'min-height:36px;padding:2px 12px;border-radius:18px;display:grid;place-items:center;font-size:14px;font-weight:600;line-height:16px;text-align:center;',
-    )
+/** Short labels keep the two funding options single-line at 320 px. */
+const fundingLabels = ['Власні кошти', 'Рахунок компанії']
 
-// R4-08: submit focuses the first invalid field (the amount): the foundation's error-focus ring (`.input.error.focus`);
-// a later invalid field keeps only its error border, never a focus treatment.
-const FOCUS_ERR =
-  ';display:table;margin:2px auto 0;padding:0 14px;border-radius:12px;box-shadow:0 0 0 3px oklch(0.65 0.21 22.2 / 0.45)'
 /** Required fields that belong to the kind; they sit right under the amount. */
 function kindBlock(c) {
   const L = c.loading
@@ -242,12 +232,12 @@ function receiptSection(c) {
   return state === 'usdt-link'
     ? card.replace(
         /<span class="t-sub ph"[^>]*>[^<]*<\/span>/,
-        '<input type="url" inputmode="url" autocapitalize="none" autocorrect="off" spellcheck="false" enterkeyhint="done" value="https://tronscan.org/#/transaction/7f3ac21e8d4b6a02913c448a0ecc27fb542422160487c633953873dba27eb62f" class="t-sub" style="border:0;background:none;color:var(--fg);width:100%;min-height:32px;font:inherit;font-size:16px">',
+        '<input type="url" inputmode="url" autocapitalize="none" autocorrect="off" spellcheck="false" enterkeyhint="done" value="https://tronscan.org/#/transaction/7f3ac21e8d4b6a02913c448a0ecc27fb542422160487c633953873dba27eb62f" class="t-sub" style="border:0;background:none;color:var(--fg);width:100%;height:44px;margin:-11px 0 -12px;font:inherit;font-size:16px">',
       )
     : c.cur === 'USDT' && state === 'empty'
       ? card.replace(
           /<span class="t-sub ph"[^>]*>[^<]*<\/span>/,
-          '<input type="url" inputmode="url" autocapitalize="none" autocorrect="off" spellcheck="false" enterkeyhint="done" placeholder="Вставте посилання з tronscan.org" class="t-sub" style="border:0;background:none;color:var(--fg);width:100%;min-height:32px;font:inherit;font-size:16px">',
+          '<input type="url" inputmode="url" autocapitalize="none" autocorrect="off" spellcheck="false" enterkeyhint="done" placeholder="Вставте посилання з tronscan.org" class="t-sub" style="border:0;background:none;color:var(--fg);width:100%;height:44px;margin:-11px 0 -12px;font:inherit;font-size:16px">',
         )
       : card.replace(
           ' aria-describedby="rf-e"',
@@ -283,7 +273,7 @@ function defaults(c) {
   const projectError = c.projectErr ? `<div class="hint err">${c.projectErr}</div>` : ''
   const funding =
     c.kind === 'EXPENSE'
-      ? `<div class="field"><label>Джерело коштів</label>${c.w < 360 ? wrapSeg(segmented(['Звичайна витрата', 'Рахунок компанії'], c.companyFunded ? 1 : 0)) : segmented(['Звичайна витрата', 'Рахунок компанії'], c.companyFunded ? 1 : 0)}${c.companyFunded ? '<div class="hint">Списується з рахунку компанії (USDT). Баланс 18 420,00 USDT</div>' : ''}</div>`
+      ? `<div class="field"><label>Джерело коштів</label>${segmented(fundingLabels, c.companyFunded ? 1 : 0)}${c.companyFunded ? '<div class="hint">Списується з рахунку компанії (USDT). Баланс 18 420,00 USDT</div>' : ''}</div>`
       : ''
   const applicable = c.kind.endsWith('INCOME')
     ? rows
@@ -446,8 +436,11 @@ export function phoneSheet(c) {
     'aria-haspopup="dialog"',
   )
   const bar = c.footer ? submitBar({ w, kbdH, inner: c.footer }) : ''
+  const reserve = bar
+    ? `<script>const submit = document.querySelector('[data-submitbar]'); const scroller = document.querySelector('[data-form-body]'); new ResizeObserver(() => { scroller.style.marginBottom = (submit.offsetHeight + ${kbdH}) + 'px' }).observe(submit)</script>`
+    : ''
   const narrow = `<style>.sheethead{--side:${w < 360 ? 96 : 104}px;height:auto;min-height:52px;padding-block:4px}.sheethead .t{white-space:normal;overflow-wrap:break-word;line-height:22px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;text-overflow:clip}</style>`
-  const overlay = `${narrow}${sheet({ w, h, top: safeTop(w) + 10, title: c.title, lead, trail: c.trail ?? '', body, footer: bar, scroll: 'data-form-body' })}${c.keyboard ? decimalPad() : ''}${c.over ?? ''}`
+  const overlay = `${narrow}${sheet({ w, h, top: safeTop(w) + 10, title: c.title, lead, trail: c.trail ?? '', body, footer: bar, scroll: 'data-form-body' })}${reserve}${c.keyboard ? decimalPad() : ''}${c.over ?? ''}`
   return tabScreen({
     w,
     h,
@@ -499,7 +492,10 @@ export function widePanel(c) {
           overlay: aside + (c.over ?? ''),
           list: c.list ?? roleList(c.role),
         })
-  return shellFixtures(c, html)
+  const inertBackground = modal
+    ? `<script>const panel = document.querySelector('aside[aria-labelledby="tp-t"]'); let previous = panel.previousElementSibling; while (previous) { previous.inert = true; previous = previous.previousElementSibling }</script>`
+    : ''
+  return shellFixtures(c, html.replace(/(<\/div>\s*)$/, inertBackground + '$1'))
 }
 
 /**

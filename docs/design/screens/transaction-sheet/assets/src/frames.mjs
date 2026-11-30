@@ -16,6 +16,10 @@ const size = (w) =>
           : w === 1000
             ? [1000, 768]
             : [1440, 900]
+// Use the same local system fallback in the PNG render and in all browser probes.
+const offlinePage = (html, width) =>
+  page(T.anon(html), { width }).replace(/<link[^>]+fonts\.(googleapis|gstatic)\.com[^>]*>/g, '')
+
 const frame = (name, w, html) => {
   const [fw, fh] = size(w)
   return {
@@ -23,7 +27,7 @@ const frame = (name, w, html) => {
     w: fw,
     h: fh,
     dpr: w < 640 ? 2 : 1,
-    html: page(T.anon(html), { width: fw }),
+    html: offlinePage(html, fw),
   }
 }
 /** A state config → frames at the given widths. */
@@ -57,7 +61,7 @@ const tall = (name, fh, cfg, w = 320) => {
     w,
     h: fh,
   })
-  return { name: `${name}-${w}`, w, h: fh, dpr: 2, html: page(T.anon(html), { width: w }) }
+  return { name: `${name}-${w}`, w, h: fh, dpr: 2, html: offlinePage(html, w) }
 }
 
 // ---------------------------------------------------------------- closed-sheet money lifecycle
@@ -190,8 +194,11 @@ function closedState(step, w, extra = null) {
           : extra
             ? savedRow(extra, M)
             : ''
-    const pinned = draft(step) ? sentRows(signed(T.pinnedRows([T.DRAFT[step]]))) : ''
+    const pinned = draft(step)
+      ? sentRows(signed(T.pinnedRows([T.DRAFT[step]], { menu: true })))
+      : ''
     let html = T.tablet({ w, h: 1024, role: 'ADMIN', overlay: toWide(pillFor(375, step)) })
+      .replace('overflow:hidden;margin-bottom:20px', 'overflow:hidden;margin-bottom:92px')
       .replace(TODAY, (m) => pinned + m)
       .replace('<div class="group" style="margin:0 12px">', `$&${row}`)
     if (draft(step)) {
@@ -252,8 +259,14 @@ const SAVED_320 = { ...OPT_ROW, t: 'Хостинг', a: '−320,00 USD', time: '
 function savedOverUnresolved(w) {
   const html = closedState('failed', w, SAVED_320)
   const receipt = T.moneyPill(w < 640 ? w : 375, 'saved', { amount: '320,00', lift: 64 })
+  const padded =
+    w < 640
+      ? html
+      : html
+          .replace('overflow:hidden;margin-bottom:92px', 'overflow:hidden;margin-bottom:156px')
+          .replace('padding:20px 24px 100px;', 'padding:20px 24px 172px;')
   return append(
-    html,
+    padded,
     w < 640
       ? receipt.replace(/right:\d+px/, 'right:12px')
       : toWide(receipt).replace('bottom:24px', 'bottom:84px'),
@@ -565,7 +578,7 @@ const EDIT_ROW = { ...TXNS[1], s: 'Дохід · Проєкт «Альфа»', a
 // last known value until the outcome is known.
 const MARK = {
   saving: ['Зберігається…', false, true],
-  unknown: ['Результат невідомий · Перевіряємо…', true, true],
+  unknown: ['Перевіряємо…', true, true],
   failed: ['Зміни не збережено', true, false],
   check: ['Перевірте транзакцію', true, false],
   'refetch-failed': ['Перевірте транзакцію', true, false],
@@ -640,7 +653,7 @@ const editPill = (w, step) => {
   if (step === 'attached') return editSnackbar(w, 'Чек прикріплено')
   if (step === 'resolved') return editSnackbar(w, 'Зміни збережено')
 
-  const p = T.moneyPill(w, step === 'resolved' ? 'saved' : 'unknown')
+  const p = T.moneyPill(w, 'unknown')
   // R3-35: one line each, at 320 too. Below 360 the ✕ leaves ~130 px: the amount alone.
   const strip = (h) => h.replace(/<span role="status" style="[^"]*">[^<]*<\/span>/, '')
   return setName(

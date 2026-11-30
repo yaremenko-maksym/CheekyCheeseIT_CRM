@@ -7,18 +7,17 @@
 
 | Field              | Value                                                                                                                      |
 | ------------------ | -------------------------------------------------------------------------------------------------------------------------- |
-| Screen             | `transaction-sheet` — the receipt-first add / edit transaction sheet                                                       |
+| Screen             | `transaction-sheet` — the add / edit transaction sheet with receipt                                                        |
 | Route / trigger    | Opens over `/finance` (and the other entry points in "Current"); no route of its own                                       |
 | Roles              | ADMIN, SENIOR, DROP (create); ADMIN (admin edit); SENIOR (edit of a rejected income). ACCOUNTANT retired; MANAGER: OP 21   |
 | Claude Design URL  | none — `design-gate: degraded` (Claude Design is not drivable headless; HTML prototypes + Playwright)                      |
-| Status             | `captured`, refreshed onto foundation v2 (`4b022c31f`); mockup council r4 next (HTML mockups rendered to PNG)              |
-| Last synced commit | `4b022c31f` (foundation v2, council-passed, PR #1520)                                                                      |
+| Status             | `captured`, refreshed onto foundation d8ec91b for owner review on a local build                                            |
+| Last synced commit | `d8ec91b780ba1149579d258e4ce2c04871be28a4` (foundation v2, PR #1520)                                                       |
 | Gate               | **Task 1.1** (an idempotency key on every create) gates the keyed create path; the keyless path below holds until it ships |
 
 **In one paragraph.** One sheet replaces the create dialog, both edit dialogs and the attach-receipt sheet.
 It is a full-height `ResponsiveSheet` on the phone and a right side panel from 640 px. The form body
-is the same at every width. The receipt comes first, the amount second, and everything else is
-prefilled or one tap away. Two create paths exist, and the spec holds on either owner decision about
+is the same at every width. Kind, amount with currency, receipt, and details follow the foundation money-form order. Two create paths exist, and the spec holds on either owner decision about
 Task 1.1. **Keyed** (every kind after Task 1.1; today DIVIDEND, USDT income, SENIOR_INCOME,
 DROP_INCOME and SALARY): a save closes the sheet at once and shows an optimistic row; a failed or
 unknown save keeps the draft as a pinned row, a pill and a dot on «+», and an unknown draft is resent
@@ -26,9 +25,8 @@ only by hand with the same key. **Keyless** (EXPENSE, non-USDT ADMIN_INCOME, ADM
 company deposit until Task 1.1 ships): the sheet waits for the answer, there is no optimistic row, and
 an unknown outcome is never resent: «Перевірити список» opens the foundation check sheet. Edits (admin
 edit, senior edit, attach / replace receipt) are never optimistic, carry no key and keep their outcome
-on the edited row. Outcome classes are the foundation's (`primitives-v2.md` §5). The sheet shows no toast of its own; every result goes to the
-foundation results queue (`saved-over-unresolved-*`, "Save behaviour"). No
-capability of today's dialogs is removed (see "Field parity").
+on the edited row. Success uses the foundation snackbar. Failed or unknown writes stay in the
+results queue until acknowledged. The owner reviews this round on a local build.
 
 ## Assumptions
 
@@ -273,7 +271,7 @@ Today's surfaces are Radix dialogs under the finance route's `components/dialogs
 
 ## States
 
-Mockups: `assets/transaction-sheet/<state>-<width>.png` (180 frames). The sample role is ADMIN and the
+Mockups: `assets/transaction-sheet/<state>-<width>.png` (235 frames). The sample role is ADMIN and the
 sample kind EXPENSE unless the row says otherwise. Widths: 320 and 375 (phone), 768 (tablet portrait,
 the 640–899 layout), 1000 (tablet landscape, the 900–1023 layout), 1024 and 1440 (desktop). A cell that
 names a **rule** instead of a frame names the two frames that prove it: the frame that draws the body,
@@ -402,37 +400,28 @@ columns.
 
 ## Form (field order and behaviour)
 
-1. **Receipt** — segmented «Файл» / «Посилання». The tile «Додати чек» opens the system picker with
-   `accept="image/*,application/pdf"` and **no `capture`**, so the phone offers the camera, the photo
-   library and Files. Under a fine pointer the tile is also a drop zone. USDT accepts an explorer link
-   only («Чек для USDT — лише посилання на транзакцію»). SALARY has no receipt block (attached at pay
-   time, unchanged).
-2. **Amount** — 44 px tabular figures (34 px on the phone when long), `inputmode="decimal"`, the
-   placeholder `0,00`. The NBU rate line for a non-USD / non-USDT currency: «Курс НБУ на 11.11: 1 USD =
-   41,20 UAH · ≈ 30,35 USD»; a skeleton while `['exchange-rate', date]` loads.
-3. **Currency pill + kind pill** — the currency is locked (lock icon) for a USDT project and for
-   DIVIDEND. The kind pill is shown only to roles with more than one kind; SENIOR and DROP get the
-   title «Новий дохід» instead.
-4. **The kind block** — only the fields the kind requires (see "Field parity"). Two rules worth
-   stating here:
-   - EXPENSE «Категорія» is a **free-text field** (placeholder «Категорія витрати»), as today. The chips
-     under it («Оплата послуги», «Банківський збір», «Інше» — the `EXPENSE_CATEGORY_MESSAGES` labels) are
-     44 px suggestions that fill the field; they are not a closed choice.
-   - ADMIN_TRANSFER: two stacked cards «надсилає» / «отримує», each a picker trigger with a chevron
-     (`aria-haspopup="listbox"`), and a static ↓ between them that does nothing. Only an ADMIN transfers,
-     and an ADMIN always sends: the sender card is a fixed «Ви · <ім’я>» with no chevron, and there is no
-     swap button (the ACCOUNTANT swap left with the role).
-5. **Defaults row** — «Сьогодні · без опису · змінити». Each item («Сьогодні», a description in «»)
-   is a no-wrap unit, so a line breaks only between items, never inside one. When EXPENSE is funded by
-   the company account the row names it: «Сьогодні · Рахунок компанії · без опису». «змінити» is a
-   `<button>` with a 44 × 44 px target at every width (the text is smaller, the hit area is not). It
-   expands the row in place to «Дата», «Джерело коштів» (EXPENSE only) and «Опис». EXPENSE has no
-   project: `createExpenseSchema` carries none (M23; an expense attributed to a project is open point
-   19). A kind that requires a project shows the project picker in the kind block. In a locked state
-   (in flight, unknown outcome) the row is plain text with no «змінити».
-6. **«Опис»** — a multi-line field on every class: it grows with its text up to 6 lines, then scrolls
-   inside the field (`role="textbox"` with `aria-multiline="true"` in the frames; a `<textarea>` in
-   code). The defaults row shows it in «», truncated to 2 lines (M22).
+1. **Kind.** The type trigger comes first and is available to roles that can choose a kind. Single-kind roles
+   start with the amount. An edit fixes the kind of the saved record.
+2. **Amount and currency.** One baseline-aligned unit, centered on the phone and left-aligned on wider classes.
+   Reserve the width of the longest currency code. Use tabular figures, 44 px or 34 px for long values,
+   `inputmode="decimal"`, and `0,00` as the empty value. Lock currency when the kind or project requires it.
+   Show the NBU rate and equivalent when applicable, with the same space reserved while loading.
+3. **Receipt.** The empty picker, selected file, upload progress and link occupy the same 60 px slot.
+   The picker accepts `image/*,application/pdf` and offers camera, photo library and Files.
+   A fine pointer may drop a file. SALARY attaches its receipt at pay time.
+   USDT uses one explorer-link field across empty, filled and invalid states. Its label is inside
+   the 60 px slot, with the inline error below. A currency switch preserves a selected file
+   and disarms a frozen submit. Offer «Замінити посиланням» and «Видалити чек». The sheet header and
+   amount stay anchored while receipt errors grow the scrolling body.
+4. **Деталі.** «Дата» and, on kinds that use a project, «Проєкт» open their pickers directly.
+   «Опис» edits in the value track in place and returns to the row on blur. The complete value wraps.
+   Kind-specific controls follow in the same group. EXPENSE uses the free-text category with three
+   suggestions and the funding choice. ADMIN_TRANSFER fixes the sender and provides a receiver picker.
+   SALARY retains the employee, month and already-entered payments. Existing edit permissions govern
+   which controls are available, with all date changes checked on blur and submit and server fallback.
+5. **Save.** The bottom bar stays reachable above the keyboard and reports progress through its
+   existing busy state. Use 8 px within each form group and 24 px between groups. Saved record edits
+   validate before opening any applicable confirm.
 
 **Smart prefill (device-local, no new business data).** The last kind, currency and project used on
 this device are remembered in local storage and prefilled on the next open; the date defaults to
@@ -455,9 +444,8 @@ dropped silently. The SALARY row action prefills employee, month and kind exactl
   співробітника», «Виберіть отримувача-партнера»; DIVIDEND keeps «Сума перевищує баланс рахунку
   компанії»; the receipt keeps `receiptMandatoryError`'s texts. All are in Strings.
 
-**Keyboard order and Enter.** DOM order is reading order on every class: receipt → amount → currency
-→ kind → the kind block → defaults row («змінити», then «Дата», «Джерело коштів», «Опис» when
-expanded) → footer; the lead («Скасувати» / «Закрити») sits first in the header. Under a fine pointer,
+**Keyboard order and Enter.** DOM order follows the layout on every class: header lead, kind,
+amount and currency, receipt, details, save. Under a fine pointer,
 Enter in a single-line field (amount, «Категорія», the receipt link) submits the form, as `⌘↵` /
 `Ctrl+↵` does from anywhere, «Опис» included; Enter on a picker trigger opens it. Under a coarse
 pointer Enter never submits: the amount and «Категорія» carry `enterkeyhint="next"` and move to the
@@ -468,7 +456,7 @@ footer and its primary sit directly above the bar, and the body scrolls under th
 
 ### Round 5 rules (focus, pickers, receipt input)
 
-- **Initial focus per variant (R5-08).** Phone and tablet: the receipt tile; 1024 and up: the amount.
+- **Initial focus per variant (R5-08).** Phone and tablet focus the receipt picker when present. Desktop focuses the amount.
   Exceptions: SALARY and the salary part have no receipt, so focus goes to the amount; the locked record
   and `permission-limited` have no input, so focus goes to the sheet title (`tabindex="-1"`); attach /
   replace has no amount, so focus goes to the receipt tile; a restored form (D-1) keeps its variant's target,
@@ -553,16 +541,14 @@ the shell-v2 560 px dialog over the panel, which stays mounted and keeps the dra
 · Витрата · без опису · надіслано 14:32», «Лише ваші записи з 14:27», the row tags and the two exits
 «Є в списку — закрити чернетку» / «Немає — створити ще раз» (gated, foundation §5).
 
-- **Results queue (foundation §11 «Money results queue», R6-02; R4-03).** Every create, edit and receipt
-  result the user has not acknowledged (saved, not saved, unknown) is kept **by its write ID** until it is
-  tapped or dismissed; a later write never replaces or hides an earlier one. The slot shows the draft by
-  precedence and the newest saved result above it (two pills at most); every other unacknowledged result
-  is counted by the persistent 44 px «Ще {n}» on the newest saved pill, which opens «Результати
-  збереження». So a save that completes while a failed or unknown pill holds the slot shows its own saved
-  pill above that pill (`saved-over-unresolved-320`, `-375`, `-768`, `-1440`), and a saved edit hidden by
-  the one-slot rank stays reachable through «Ще {n}» (its row marker clears on acknowledge). The sheet adds
-  no toast of its own; the DROP and DIVIDEND success toasts of today become the saved pill. A pill never
-  times out. R3-34's "no toast at any step" is superseded by this rule.
+- **Results queue.** Failed and unknown results are identified and acknowledged by write ID.
+  The active result holds the base slot. A sibling «Ще {n}» counts hidden unresolved writes and opens
+  «Результати збереження». The failed create remains pinned immediately before the first day group.
+- **Success snackbar.** One success appears at a time, 8 px above an active pill when present.
+  Use 4 s without an action and 6 s with one. Pause on hover, focus and while the tab is hidden.
+  A save over an unresolved result adds its normal row and displays a snackbar. The earlier result
+  remains reachable in the queue. The −320,00 USD example is in `saved-over-unresolved-*`.
+
 - **«Відкрити»** on a failed or unknown draft reopens the sheet in the matching state:
   - 422 → `error-422`: inline on the field; the draft becomes an ordinary dirty form (pill and pinned row
     clear, lead «Скасувати», closing asks «Вийти без збереження?» and leaving discards the draft);
@@ -604,6 +590,14 @@ foundation 440 px alert dialog (buttons follow the pointer, "Layout per device c
 
 ### Edit lifecycle (admin edit, senior edit, attach / replace receipt)
 
+**Money edit confirm (owner, 2026-11-30).** After validation and any required cascade preview, a
+changed amount or destination opens `edit-confirm-money-*` before sending. Show the record title and date,
+and a definition list «Було» (old value struck through) and «Стане» (new value). For a destination change,
+show both destination values and the full stored address and network when the destination is a wallet.
+«Зберегти зміну» sends once. «Повернутися до форми», Esc or system Back close only the confirm, keep
+the entered data and return focus to Save. Description, project, date and other non-money changes save
+directly and show «Зміни збережено» with «Скасувати» for 6 s (`edit-details-saved-*`).
+
 Edits are not creates: **never optimistic** (today's behaviour), **no idempotency key**, **never
 retried automatically**. Their outcome lives on the edited transaction's own row and in the pill;
 an edit never makes a pinned draft row and never puts a dot on «+». The row marker is the finance
@@ -622,7 +616,7 @@ income, «Дохід +1 250,50 USD» (was 1 200,00).
 **Resolving an unknown edit** (M3). The screen refetches that one transaction at once; this is a read,
 never a resend. It compares the fields the edit sent:
 
-- **all match → saved** (`edit-unknown-resolved-375`, `-320`): the marker clears, the pill turns into
+- **all match → saved** (`edit-unknown-resolved-375`, `-320`): the marker clears and the success snackbar shows
   «Зміни збережено» / «Дохід +1 250,50 USD · Відкрити» (below 360 px the second line is «+1 250,50
   USD»; it waits to be dismissed, like every result);
 - **none match → not saved**: the marker reads «Зміни не збережено», and «Відкрити» reopens the form
@@ -653,7 +647,7 @@ the newer write shows. A hidden edit keeps its row marker, so it is never lost (
 | -------------- | ----------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Admin edit     | Waits, sheet locked (`admin-edit-saving`) | The server recomputes the derivatives (shares, invoice). A save after an unknown always runs a fresh cascade preview first.                                     |
 | Senior edit    | Waits, sheet locked                       | `PATCH` of a REJECTED SENIOR_INCOME; a 400 `FINANCE_EDIT_REJECTED_ONLY` is definite when it is the first answer («Редагувати можна лише відхилені транзакції»). |
-| Attach receipt | Waits, sheet locked                       | `PATCH /transactions/:id/receipt`; saved pill «Чек прикріплено · Дохід +2 400,00 USD» or «Чек замінено · …» (today's toasts).                                   |
+| Attach receipt | Waits, sheet locked                       | `PATCH /transactions/:id/receipt`; snackbar «Чек прикріплено» or «Чек замінено» (today's toasts).                                                               |
 
 **Cascade block.** When a derivative row cannot be recomputed, the server marks the save as blocked:
 alert «Зберегти не можна» / «Суму в позначених рядках не можна перерахувати. Потрібне ручне рішення. Поверніть попередню суму, щоб зберегти інші зміни, або спершу вирішіть заявку на виплату.» and two next steps under it (owner decision 2026-11-18, open point 16), in this order:
@@ -735,8 +729,8 @@ create it moves to the optimistic row.
   over 30 % of the height or a fast flick. Panel: slides in from the right 220 ms ease-out, scrim fades
   150 ms.
 - The optimistic row fades in 150 ms. A failure collapses it 200 ms, then the pinned row slides in
-  and the pill changes; no toast (the results queue holds every outcome).
-- The defaults row expands with a 180 ms height transition.
+  and the pill changes; no toast (the results queue holds unresolved outcomes).
+- Date and project open their pickers from the value rows. The description swaps in place.
 - `prefers-reduced-motion: reduce` replaces every slide and collapse with a 100 ms opacity fade; the
   upload progress bar keeps moving because it carries information.
 - Keyboard (fine pointer): `⌘↵` / `Ctrl+↵` submits, Enter in a single-line field submits, `Esc`
@@ -767,7 +761,7 @@ create it moves to the optimistic row.
 | Non-editable banner                                                                                                                                                       | `permission-limited` read-only view                                                                                                                                                                                                                                                                                                                                                   |
 | Admin edit toasts (invoice not reissued / diverged)                                                                                                                       | Unchanged (they report a server-side follow-up, not the save itself)                                                                                                                                                                                                                                                                                                                  |
 | Senior edit: receipt sent only if changed                                                                                                                                 | Unchanged                                                                                                                                                                                                                                                                                                                                                                             |
-| DROP toast «Дохід зареєстровано, очікує валідації», DIVIDEND toast                                                                                                        | Replaced by the saved pill; the DROP row carries its pending-validation status in the list                                                                                                                                                                                                                                                                                            |
+| DROP toast «Дохід зареєстровано, очікує валідації», DIVIDEND toast                                                                                                        | Replaced by the success snackbar; the DROP row carries its pending-validation status in the list                                                                                                                                                                                                                                                                                      |
 | **Admin edit** (`AdminEditTransactionDialog`, against today's code)                                                                                                       |                                                                                                                                                                                                                                                                                                                                                                                       |
 | Title «Редагувати транзакцію» + inline «<kind> · <amount>»; sr-only description «Редагування транзакції»                                                                  | Title «Редагування» + subtitle «Дохід · було +1 200,00 USD». Shortened so the phone header fits beside the lead (open point 12)                                                                                                                                                                                                                                                       |
 | Amount + currency; amount lock note; currency locked on a PAID row                                                                                                        | Unchanged                                                                                                                                                                                                                                                                                                                                                                             |
@@ -844,7 +838,7 @@ storage only.
 | Kind pill + picker / listbox         | Pill + `ResponsiveSheet` picker (phone) / Radix `Popover` listbox (≥ 640) | **yes, foundation** — open point 7                |
 | Category field + suggestion chips    | Foundation input + chips                                                  | no                                                |
 | Segmented controls                   | Foundation segmented control                                              | no                                                |
-| Defaults row                         | Foundation money-form defaults row (item-wise wrap, 44 px «змінити»)      | no (rule added)                                   |
+| Defaults row                         | Foundation money-form detail rows (48 px, tab to each available control)  | no (rule added)                                   |
 | Transfer cards                       | Two picker-trigger cards + ghost button, screen-local                     | yes, screen-local                                 |
 | «Що зміниться» list                  | Foundation grouped list rows, screen-local content                        | yes, screen-local                                 |
 | Read-only list                       | `<dl>` of label / value rows in a foundation group                        | no                                                |
@@ -926,8 +920,8 @@ string («до 10 МБ», «2,4 МБ», `{percent}%` excepted), so they never wr
 | Senior edit title                               | Виправити дохід                                                                                                                                                   | Fix income                                                                                                                                                                    |
 | Read-only title                                 | Транзакція                                                                                                                                                        | Transaction                                                                                                                                                                   |
 | Receipt segments                                | Файл / Посилання                                                                                                                                                  | File / Link                                                                                                                                                                   |
-| Receipt hint, touch                             | Камера, фото або файл · до 10 МБ                                                                                                                                  | Camera, photo or file · up to 10 MB                                                                                                                                           |
-| Receipt hint, fine pointer                      | Перетягніть файл сюди або оберіть · до 10 МБ                                                                                                                      | Drop a file here or choose one · up to 10 MB                                                                                                                                  |
+| Receipt hint, touch                             | Камера, фото або файл                                                                                                                                             | Camera, photo or file                                                                                                                                                         |
+| Receipt hint, fine pointer                      | Перетягніть файл сюди або оберіть                                                                                                                                 | Drop a file here or choose one                                                                                                                                                |
 | Receipt uploading (no frame)                    | Завантаження чека / Завантаження · {percent}%                                                                                                                     | Uploading receipt / Uploading · {percent}%                                                                                                                                    |
 | Receipt done                                    | Чек додано                                                                                                                                                        | Receipt added                                                                                                                                                                 |
 | Receipt actions (✕ name) (no frame)             | Замінити / Видалити чек                                                                                                                                           | Replace / Remove receipt                                                                                                                                                      |
@@ -937,16 +931,16 @@ string («до 10 МБ», «2,4 МБ», `{percent}%` excepted), so they never wr
 | Kind subtitles                                  | Оренда, сервіси, збори · Оплата від клієнта за проєкт · Частина зарплати співробітника · Між адміністраторами · Дивіденд адміністратору з рахунку компанії        | Rent, services, fees · Client payment for a project · Part of an employee’s salary · Between admins · Dividend to an admin from the company account                           |
 | Category chips (SR group) (no frame)            | Підказки категорії                                                                                                                                                | Category suggestions                                                                                                                                                          |
 | Category chips                                  | Оплата послуги / Банківський збір / Інше                                                                                                                          | Service payment / Bank fee / Other                                                                                                                                            |
-| Defaults row                                    | Сьогодні · без опису · змінити                                                                                                                                    | Today · no description · change                                                                                                                                               |
+| Defaults row                                    | Деталі · Не вказано                                                                                                                                               | Details · Not set                                                                                                                                                             |
 | Defaults row, company source                    | Рахунок компанії                                                                                                                                                  | Company account                                                                                                                                                               |
 | Description field                               | Опис                                                                                                                                                              | Description                                                                                                                                                                   |
 | Description, empty (read-only)                  | Без опису                                                                                                                                                         | No description                                                                                                                                                                |
-| Picker placeholder                              | Оберіть                                                                                                                                                           | Choose                                                                                                                                                                        |
-| Optional field hint                             | Необов’язково                                                                                                                                                     | Optional                                                                                                                                                                      |
+| Picker placeholder (no frame)                   | Оберіть                                                                                                                                                           | Choose                                                                                                                                                                        |
+| Optional field hint (no frame)                  | Необов’язково                                                                                                                                                     | Optional                                                                                                                                                                      |
 | Picker still loading (no frame)                 | Список ще завантажується                                                                                                                                          | The list is still loading                                                                                                                                                     |
-| Company balance hint                            | Списується з рахунку компанії ({currency}) · баланс {balance}                                                                                                     | Paid from the company account ({currency}) · balance {balance}                                                                                                                |
+| Company balance hint                            | Списується з рахунку компанії ({currency}). Баланс {balance}                                                                                                      | Debited from the company account ({currency}). Balance {balance}                                                                                                              |
 | Save while uploading                            | Зберегти після завантаження чека                                                                                                                                  | Save once the receipt uploads                                                                                                                                                 |
-| Armed save                                      | Збережеться {amount} після завантаження чека                                                                                                                      | {amount} will save once the receipt uploads                                                                                                                                   |
+| Armed save (no frame)                           | Збережеться {amount} після завантаження чека                                                                                                                      | {amount} will save once the receipt uploads                                                                                                                                   |
 | Cancel armed save                               | Не зберігати автоматично                                                                                                                                          | Don’t save automatically                                                                                                                                                      |
 | Collapse                                        | Згорнути                                                                                                                                                          | Minimise                                                                                                                                                                      |
 | In-flight primary                               | Зберігаємо…                                                                                                                                                       | Saving…                                                                                                                                                                       |
@@ -976,23 +970,23 @@ string («до 10 МБ», «2,4 МБ», `{percent}%` excepted), so they never wr
 | Read-only payout subtitle                       | Виплата · сеньйор → компанія                                                                                                                                      | Payout · senior → company                                                                                                                                                     |
 | Read-only payout labels                         | Від / Кому                                                                                                                                                        | From / To                                                                                                                                                                     |
 | Cascade list                                    | Що зміниться                                                                                                                                                      | What will change                                                                                                                                                              |
-| Cascade first row                               | Ця транзакція · {kind}                                                                                                                                            | This transaction · {kind}                                                                                                                                                     |
-| Cascade row labels                              | Частка / Рахунок · клієнт проєкту «{project}»                                                                                                                     | Share / Account · client of the “{project}” project                                                                                                                           |
+| Cascade first row                               | Ця транзакція                                                                                                                                                     | This transaction                                                                                                                                                              |
+| Cascade row labels                              | Частка · Рахунок · клієнт проєкту «{project}»                                                                                                                     | Share · Account · client of project “{project}”                                                                                                                               |
 | Cascade row, values only (rule)                 | {label} · {name} ({percent}%) {old} → {new}                                                                                                                       | {label} · {name} ({percent}%) {old} → {new}                                                                                                                                   |
-| Cascade row unchanged                           | {value} — залишиться без змін                                                                                                                                     | {value} — stays as is                                                                                                                                                         |
-| Cascade row note                                | Не перерахується автоматично — потрібна ручна звірка                                                                                                              | Won’t be recalculated automatically — needs a manual check                                                                                                                    |
+| Cascade row unchanged                           | {value} Залишиться без змін                                                                                                                                       | {value} Will stay unchanged                                                                                                                                                   |
+| Cascade row note                                | Потрібна ручна звірка                                                                                                                                             | Manual reconciliation required                                                                                                                                                |
 | Cascade loading (status)                        | Перераховуємо пов’язані виплати…                                                                                                                                  | Recalculating linked payouts…                                                                                                                                                 |
-| Cascade preview failed                          | Перегляд недоступний — спробуйте ще раз / Повторити                                                                                                               | Preview unavailable — try again / Retry                                                                                                                                       |
-| Cascade preview stale                           | Дані змінилися після попереднього перегляду — оновіть його і збережіть ще раз / Оновити перегляд                                                                  | The data changed since the last preview — refresh it and save again / Refresh preview                                                                                         |
+| Cascade preview failed                          | Перегляд недоступний. Спробуйте ще раз / Повторити                                                                                                                | Preview unavailable. Try again / Retry                                                                                                                                        |
+| Cascade preview stale                           | Дані змінилися після попереднього перегляду. Оновіть його і збережіть ще раз / Оновити перегляд                                                                   | The data changed after the preview. Refresh it and save again / Refresh preview                                                                                               |
 | Cascade blocked title                           | Зберегти не можна                                                                                                                                                 | Can’t save                                                                                                                                                                    |
 | Cascade blocked body                            | Суму в позначених рядках не можна перерахувати. Потрібне ручне рішення. Поверніть попередню суму, щоб зберегти інші зміни, або спершу вирішіть заявку на виплату. | The amount in the marked rows can’t be recalculated. They need a manual decision. Restore the previous amount to save the other changes, or resolve the payout request first. |
 | Cascade blocked next step                       | Повернути {amount}                                                                                                                                                | Restore {amount}                                                                                                                                                              |
 | Cascade blocked, second step                    | Відкрити заявку                                                                                                                                                   | Open payout request                                                                                                                                                           |
-| Date field (admin edit)                         | Дата транзакції                                                                                                                                                   | Transaction date                                                                                                                                                              |
+| Date field (admin edit)                         | Дата                                                                                                                                                              | Date                                                                                                                                                                          |
 | Edit primary                                    | Зберегти зміни                                                                                                                                                    | Save changes                                                                                                                                                                  |
 | Edit not saved                                  | Зміни не збережено                                                                                                                                                | Changes not saved                                                                                                                                                             |
 | Edit not saved, offline                         | Немає з’єднання. Нічого не змінено, дані у формі залишились.                                                                                                      | No connection. Nothing changed; your entries are still in the form.                                                                                                           |
-| Edit not saved, server                          | Нічого не змінено. Дані у формі залишились — спробуйте ще раз.                                                                                                    | Nothing changed. Your entries are still in the form — try again.                                                                                                              |
+| Edit not saved, server                          | Нічого не змінено. Дані у формі залишились. Спробуйте ще раз.                                                                                                     | Nothing changed. Your entries are still in the form. Try again.                                                                                                               |
 | Edit pill, saving                               | Зберігаємо зміни… / {kind} {amount} · Відкрити                                                                                                                    | Saving changes… / {kind} {amount} · Open                                                                                                                                      |
 | Edit row marker, saving                         | Зберігається…                                                                                                                                                     | Saving…                                                                                                                                                                       |
 | Edit pill / marker, unknown                     | Невідомо, чи збережено зміни / {kind} {amount} · {time} · Відкрити                                                                                                | Not sure the changes were saved / {kind} {amount} · {time} · Open                                                                                                             |
@@ -1019,7 +1013,7 @@ string («до 10 МБ», «2,4 МБ», `{percent}%` excepted), so they never wr
 | Date reason label                               | Причина зміни дати (обов’язково) / Причина зміни дати (необов’язково)                                                                                             | Reason for the date change (required) / Reason for the date change (optional)                                                                                                 |
 | Date reason hint                                | Дату змінено більш ніж на 31 день. Вкажіть причину.                                                                                                               | The date moved by more than 31 days. Enter a reason.                                                                                                                          |
 | Date reason error (client)                      | Вкажіть причину зміни дати                                                                                                                                        | Enter the reason for the date change                                                                                                                                          |
-| Funding source options                          | Звичайна витрата / Рахунок компанії                                                                                                                               | Regular expense / Company account                                                                                                                                             |
+| Funding source options                          | Власні кошти / Рахунок компанії                                                                                                                                   | Own funds / Company account                                                                                                                                                   |
 | Salary part title                               | Частина зарплати                                                                                                                                                  | Salary part                                                                                                                                                                   |
 | Date field, today                               | Сьогодні, {day}                                                                                                                                                   | Today, {day}                                                                                                                                                                  |
 | NBU rate, loading                               | Курс НБУ                                                                                                                                                          | NBU rate                                                                                                                                                                      |
@@ -1046,30 +1040,30 @@ string («до 10 МБ», «2,4 МБ», `{percent}%` excepted), so they never wr
 **Unchanged catalog strings the frames show** (kept as today; listed so the frames and the catalog can
 be matched)
 
-| Key idea                          | uk                                                                                                                                           | en                                                                                                                              |
-| --------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
-| Kind labels                       | Витрата / Дохід / Зарплата / Переказ / Дивіденди / Виплата                                                                                   | Expense / Income / Salary / Transfer / Dividends / Payout                                                                       |
-| Role labels                       | Адміністратор / Сеньйор / Дроп                                                                                                               | Admin / Senior / Drop                                                                                                           |
-| Lead / close                      | Скасувати / Закрити                                                                                                                          | Cancel / Close                                                                                                                  |
-| Fine-pointer hints                | Esc / ⌘↵                                                                                                                                     | Esc / ⌘↵                                                                                                                        |
-| Category placeholder              | Категорія витрати                                                                                                                            | Expense category                                                                                                                |
-| Fields                            | Категорія / Проєкт / Дата / Джерело коштів / Отримувач                                                                                       | Category / Project / Date / Funding source / Recipient                                                                          |
-| Receiver                          | Рахунок отримувача                                                                                                                           | Receiving account                                                                                                               |
-| NBU rate                          | Курс НБУ на {date}: 1 USD = {rate} UAH · ≈ {usd} USD                                                                                         | NBU rate on {date}: 1 USD = {rate} UAH · ≈ {usd} USD                                                                            |
-| USDT link                         | Посилання на транзакцію в блокчейн-експлорері                                                                                                | Link to the transaction in a blockchain explorer                                                                                |
-| USDT receipt rule                 | Чек для USDT — лише посилання на транзакцію                                                                                                  | A USDT receipt is a transaction link only                                                                                       |
-| Receipt link field                | Посилання на чек                                                                                                                             | Receipt link                                                                                                                    |
-| SALARY fields                     | Співробітник / Місяць                                                                                                                        | Employee / Month                                                                                                                |
-| DIVIDEND receiver                 | Отримувач (партнер)                                                                                                                          | Recipient (partner)                                                                                                             |
-| Admin edit notes                  | Примітки / Додаткова інформація… / Без приміток                                                                                              | Notes / Additional information… / No notes                                                                                      |
-| Non-editable banner, payout       | Це рядок виплати — сума підтверджена виконаним переказом, вона не редагується, виправляйте сторнувальною транзакцією                         | This is a payout row — the amount is confirmed by an executed transfer and is not editable, fix it with a reversing transaction |
-| Attach / replace titles           | Прикріпити чек / Замінити чек                                                                                                                | Attach receipt / Replace receipt                                                                                                |
-| Replace confirm                   | Замінити наявний чек? / Замінити                                                                                                             | Replace the current receipt? / Replace                                                                                          |
-| Definite failure body             | Немає з’єднання. Нічого не збережено; сума й чек залишились у формі.                                                                         | No connection. Nothing was saved; the amount and receipt are still in the form.                                                 |
-| Create primary                    | Зберегти                                                                                                                                     | Save                                                                                                                            |
-| Catalog 422 (date)                | Для виконаної операції дата не може бути в майбутньому                                                                                       | A completed operation can’t be dated in the future                                                                              |
-| Defaults row, restored date (D-1) | {day}                                                                                                                                        | {day}                                                                                                                           |
-| Rail «+» with drafts (SR), plural | Створити, {n} чернетка потребує уваги (one) / Створити, {n} чернетки потребують уваги (few) / Створити, {n} чернеток потребують уваги (many) | Create, {n} draft needs attention (one) / Create, {n} drafts need attention (other)                                             |
+| Key idea                          | uk                                                                                                                                           | en                                                                                            |
+| --------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------- |
+| Kind labels                       | Витрата / Дохід / Зарплата / Переказ / Дивіденди / Виплата                                                                                   | Expense / Income / Salary / Transfer / Dividends / Payout                                     |
+| Role labels                       | Адміністратор / Сеньйор / Дроп                                                                                                               | Admin / Senior / Drop                                                                         |
+| Lead / close                      | Скасувати / Закрити                                                                                                                          | Cancel / Close                                                                                |
+| Fine-pointer hints                | Esc / ⌘↵                                                                                                                                     | Esc / ⌘↵                                                                                      |
+| Category placeholder              | Категорія витрати                                                                                                                            | Expense category                                                                              |
+| Fields                            | Категорія / Проєкт / Дата / Джерело коштів / Отримувач                                                                                       | Category / Project / Date / Funding source / Recipient                                        |
+| Receiver                          | Рахунок отримувача                                                                                                                           | Receiving account                                                                             |
+| NBU rate                          | Курс НБУ на {date}: 1 USD = {rate} UAH · ≈ {usd} USD                                                                                         | NBU rate on {date}: 1 USD = {rate} UAH · ≈ {usd} USD                                          |
+| USDT link                         | Посилання на транзакцію, лише для USDT · Вставте посилання з tronscan.org                                                                    | Transaction link, USDT only · Paste a link from tronscan.org                                  |
+| USDT receipt rule                 | Чек для USDT — лише посилання на транзакцію                                                                                                  | A USDT receipt is a transaction link only                                                     |
+| Receipt link field                | Посилання на чек                                                                                                                             | Receipt link                                                                                  |
+| SALARY fields                     | Співробітник / Місяць                                                                                                                        | Employee / Month                                                                              |
+| DIVIDEND receiver                 | Отримувач (партнер)                                                                                                                          | Recipient (partner)                                                                           |
+| Admin edit notes                  | Примітки / Додаткова інформація… / Без приміток                                                                                              | Notes / Additional information… / No notes                                                    |
+| Non-editable banner, payout       | Суму виплати підтверджено виконаним переказом. Для виправлення створіть сторнувальну транзакцію.                                             | A completed transfer confirms the payout amount. Create a reversal transaction to correct it. |
+| Attach / replace titles           | Прикріпити чек / Замінити чек                                                                                                                | Attach receipt / Replace receipt                                                              |
+| Replace confirm                   | Замінити наявний чек? / Замінити                                                                                                             | Replace the current receipt? / Replace                                                        |
+| Definite failure body             | Немає з’єднання. Нічого не збережено; сума й чек залишились у формі.                                                                         | No connection. Nothing was saved; the amount and receipt are still in the form.               |
+| Create primary                    | Зберегти                                                                                                                                     | Save                                                                                          |
+| Catalog 422 (date)                | Для виконаної операції дата не може бути в майбутньому                                                                                       | A completed operation can’t be dated in the future                                            |
+| Defaults row, restored date (D-1) | {day}                                                                                                                                        | {day}                                                                                         |
+| Rail «+» with drafts (SR), plural | Створити, {n} чернетка потребує уваги (one) / Створити, {n} чернетки потребують уваги (few) / Створити, {n} чернеток потребують уваги (many) | Create, {n} draft needs attention (one) / Create, {n} drafts need attention (other)           |
 
 **Foundation strings the sheet uses** (owned by `primitives-v2.md`; the sheet passes the values)
 
@@ -1087,6 +1081,12 @@ follow Lingui `plural`: uk one / few / many, en one / other (`plural-*` rows, an
 | Unknown, keyless body | Відповідь не надійшла. Форма й чек залишились. Перевірте список: якщо транзакції там немає, її можна створити ще раз. | §5     |
 
 The en for the foundation rows is the foundation's own; the sheet adds none.
+| Money confirm heading | Змінити суму? | Change the amount? |
+| Money confirm old and new | Було · Стане | Before · After |
+| Money confirm actions | Зберегти зміну · Повернутися до форми | Save change · Return to form |
+| Saved details action | Скасувати | Undo |
+| Company share preview, first | Адміністратор 1: буде створено частку {amount} (10%, джерело: проєкт) | Administrator 1: a share of {amount} will be created (10%, source: project) |
+| Company share preview, second | Адміністратор 2: буде створено частку {amount} (5%, джерело: проєкт) | Administrator 2: a share of {amount} will be created (5%, source: project) |
 
 ## For the coder
 
@@ -1242,9 +1242,8 @@ mockup council r4 has not run.
    10. **Adopted.** "The pill + the pinned row are the visible error … no error toast."
    11. **Adopted.** "An unknown record opened read-only keeps full contrast; only the inputs are
        read-only."
-   12. **Superseded (R4-03, R5-03): no toast.** A save that completes under a failed or unknown pill is
-       its own saved pill above that pill in the results queue (foundation §11 R6-02); the toast
-       instruction is retired. `saved-over-unresolved-*`, `queue-unresolved-*`.
+   12. **Superseded by OD-6.** Success uses the timed snackbar. Failed or unknown results stay
+       in the results queue by write ID until acknowledged.
    13. **Not adopted → foundation rule applied.** The side panel stays 400 / 420 / 480 px (R4-25, "the one
        rule for every width"). At 400 / 420 the blocked-row reason wraps onto a second line and the
        receipt file name wraps before it middle-ellipsizes (R5-31); nothing clips. Held below 9.5 on C6
@@ -1389,17 +1388,17 @@ Contract: my own targeted pass on the cells I scored below 9.5 after round 3, pl
 decisions of 2026-11-18 on open points 16 and 17. A cell whose fix needs a `_foundation/` change is
 held by that change request (open point 8) and not counted as fixed. Frames: 127 → 165.
 
-| Cell                     | What held it (anchor in `rubric-calibration.md`)                                                                                                      | Result                                                                                                                                                                                          |
-| ------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| C7 States, every class   | 9.5 "one state is plain": the closed-sheet edit states and keyless saving were drawn on the phone only                                                | fixed: the set is drawn at 768 and 1440 (34 frames); «Повторити» stays on its own row (the 320 px foundation pill leaves about 110 px, «Не вдалося перевірити» needs about 150; Edit lifecycle) |
-| C9 Platform, tablet      | 9.5 "one minor fit issue": rule cells made a reviewer combine a `-1440` body with the 400 px panel                                                    | fixed: every States row names its own 768 frame                                                                                                                                                 |
-| C9 Platform, phone       | 9.5 "one minor fit issue": keyboard-up drawn for an error only; the 320 lead is an icon button                                                        | keyboard: fixed (`default-keyboard-375`); the 320 lead: held by change request 8.1                                                                                                              |
-| C4 Forms, every class    | 9 "validation runs on submit rather than on blur"; 9.5 "one validation message is generic"                                                            | fixed: on-blur inline validation, specific messages, Enter / `enterkeyhint` / DOM order ("Form"); `field-error-375/-768/-1440`                                                                  |
-| C6 Sheets, tablet, desk. | 9.5 "one detent height or panel width is slightly off for its content": the 400 / 420 px panel wraps the blocked-row reason and truncates the receipt | held by change request 8.13                                                                                                                                                                     |
-| C5 Lists, desktop        | 9.5 "one secondary affordance missing": «Проєкт» drops from the list beside the panel below 1280 (foundation `table(w)`)                              | held by change request 8.14                                                                                                                                                                     |
-| C10 A11y, every class    | the send time in the accessible names and the edit pills in `RANK` are foundation-owned                                                               | held by change requests 8.8 and 8.9                                                                                                                                                             |
-| Open point 16 (owner)    | the blocked admin edit offered one next step                                                                                                          | closed: «Повернути {amount}» first (filled) and «Відкрити заявку» second (ghost, ADMIN, `LINKED_TO_PAYOUT_REQUEST` only); `admin-edit-blocked-375/-768/-1440`; data gap in "Data"               |
-| Open point 17 (owner)    | the title and primary of the rejected senior income edit                                                                                              | closed: option A, «Виправити дохід» / «Зберегти й надіслати»                                                                                                                                    |
+| Cell                     | What held it (anchor in `rubric-calibration.md`)                                                                                               | Result                                                                                                                                                                                          |
+| ------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| C7 States, every class   | 9.5 "one state is plain": the closed-sheet edit states and keyless saving were drawn on the phone only                                         | fixed: the set is drawn at 768 and 1440 (34 frames); «Повторити» stays on its own row (the 320 px foundation pill leaves about 110 px, «Не вдалося перевірити» needs about 150; Edit lifecycle) |
+| C9 Platform, tablet      | 9.5 "one minor fit issue": rule cells made a reviewer combine a `-1440` body with the 400 px panel                                             | fixed: every States row names its own 768 frame                                                                                                                                                 |
+| C9 Platform, phone       | 9.5 "one minor fit issue": keyboard-up drawn for an error only; the 320 lead is an icon button                                                 | keyboard: fixed (`default-keyboard-375`); the 320 lead: held by change request 8.1                                                                                                              |
+| C4 Forms, every class    | 9 "validation runs on submit rather than on blur"; 9.5 "one validation message is generic"                                                     | fixed: on-blur inline validation, specific messages, Enter / `enterkeyhint` / DOM order ("Form"); `field-error-375/-768/-1440`                                                                  |
+| C6 Sheets, tablet, desk. | 9.5 "one detent height or panel width is slightly off for its content": the 400 / 420 px panel wraps the blocked-row reason and long filenames | held by change request 8.13                                                                                                                                                                     |
+| C5 Lists, desktop        | 9.5 "one secondary affordance missing": «Проєкт» drops from the list beside the panel below 1280 (foundation `table(w)`)                       | held by change request 8.14                                                                                                                                                                     |
+| C10 A11y, every class    | the send time in the accessible names and the edit pills in `RANK` are foundation-owned                                                        | held by change requests 8.8 and 8.9                                                                                                                                                             |
+| Open point 16 (owner)    | the blocked admin edit offered one next step                                                                                                   | closed: «Повернути {amount}» first (filled) and «Відкрити заявку» second (ghost, ADMIN, `LINKED_TO_PAYOUT_REQUEST` only); `admin-edit-blocked-375/-768/-1440`; data gap in "Data"               |
+| Open point 17 (owner)    | the title and primary of the rejected senior income edit                                                                                       | closed: option A, «Виправити дохід» / «Зберегти й надіслати»                                                                                                                                    |
 
 ## Foundation v2 refresh (r4 prep) — change log
 
@@ -1498,3 +1497,15 @@ Frames: 180 → 187.
 
 Counts: 10 fixed, 3 rule-only, 0 rejected = 13. Foundation (excluded): `whoOf` / ROLE_LABEL, `fileName()`
 nowrap, the toast-stack cross-reference, the panel width, the `sechead` trailing space.
+
+## Foundation d8ec91b adoption
+
+- OD-1, OD-2 and OD-7 use structured metadata, sentence punctuation and complete data values.
+- OD-3 and OD-4 use the foundation table tracks, a shared amount/currency unit, 24 px group gaps and
+  an anchored sheet, including receipt upload failure and all USDT link states.
+- OD-5 keeps record summaries on their left grid line. Create centers only the amount group on phone.
+- OD-6 adopts the timed success snackbar, persistent unresolved results and the owner review handoff.
+- The date picker anchors to its field on wide screens, flips at the viewport edge and scrolls internally.
+- Money edit confirmation and detail-edit undo are drawn at 320, 375, 768, 1024 and 1440 px.
+- The current receipt and currency variants use those five widths. Existing state and role frames
+  remain in the inventory above.

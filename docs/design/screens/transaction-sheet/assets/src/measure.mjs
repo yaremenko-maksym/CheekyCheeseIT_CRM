@@ -77,7 +77,7 @@ const COARSE = new Set([
 const DIAGRAM = new Set(['transition-storyboard'])
 
 function probe(coarse) {
-  const OS = '.status,.kbd,.kbar,.homebar,[aria-hidden="true"],[data-note]'
+  const OS = '.status,.kbd,.kbar,.homebar,[aria-hidden="true"],[data-note],[inert]'
   const vis = (el) => {
     const r = el.getBoundingClientRect()
     const cs = getComputedStyle(el)
@@ -540,7 +540,7 @@ const totals = {
 let examinedAll = 0
 for (const f of frames) {
   const page = await browser.newPage({ viewport: { width: f.w, height: f.h } })
-  await page.setContent(f.html, { waitUntil: 'networkidle' })
+  await page.setContent(f.html, { waitUntil: 'load' })
   await page.evaluate(() => document.fonts.ready)
   const coarse = !DIAGRAM.has(f.name) && (COARSE.has(f.name) || (await page.$('.touch')) !== null)
   const r = await page.evaluate(probe, coarse)
