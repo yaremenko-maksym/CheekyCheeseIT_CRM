@@ -24,7 +24,7 @@ import type { User } from '../database/schema'
 import { RequestLocale } from '../i18n/request-locale'
 import { ContractPdfService } from './contract-pdf.service'
 import { safeContractFilename } from './contract-filename.util'
-import { renderContractTemplate } from './contract-rendering'
+import { renderContractSnapshot } from './contract-rendering'
 import { EmployeeContractsService } from './employee-contracts.service'
 import { SignedContractsService } from './signed-contracts.service'
 
@@ -196,15 +196,11 @@ export class EmployeeContractsController {
       })
       if (!signed) throw apiError('SIGNED_CONTRACT_NOT_FOUND', HttpStatus.NOT_FOUND)
 
-      const { body } = SignedContractsService.interpolateVariables(
-        contract.bodyMarkdown,
-        userRow,
-        new Date(signed.signedAt),
-      )
-
       pdfParams = {
         contractNumber: signed.contractNumber ?? '',
-        bodyMarkdown: body,
+        // CR-L-4: a signed contract renders from its stored snapshot — the text that was
+        // signed — never re-rendered from live data.
+        bodyMarkdown: signed.bodyMarkdownSnapshot,
         signedTypedName: signed.signedTypedName ?? '',
         signedAt: new Date(signed.signedAt),
         verifyUrl: `${frontendUrl}/contract/v/${signed.id}`,
@@ -213,17 +209,21 @@ export class EmployeeContractsController {
     } else {
       // DRAFT or READY_TO_SIGN — unsigned preview.
       // Pass customValues so the PDF preview reflects admin-filled variables.
+      // CR-L-4: the same text `sign` will snapshot (company requisites included) — the owner
+      // reaches this route for his own contract too.
       const customValues = (contract.customValues as Record<string, string> | null) ?? {}
-      const { body } = renderContractTemplate(
+      const companyRow = await this.db.db.query.companyAccount.findFirst()
+      const { snapshot } = renderContractSnapshot(
         contract.bodyMarkdown,
         userRow,
         new Date(),
         customValues,
+        companyRow?.requisitesMarkdown,
       )
 
       pdfParams = {
         contractNumber: '',
-        bodyMarkdown: body,
+        bodyMarkdown: snapshot,
         signedTypedName: '',
         signedAt: null,
         verifyUrl: '',

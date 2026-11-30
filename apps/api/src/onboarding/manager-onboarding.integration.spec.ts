@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { hasDatabaseUrl } from '../test/require-real-db'
 import {
   bootManagerDenyApp,
@@ -7,6 +7,8 @@ import {
 } from '../test/__test-helpers__/manager-deny-app'
 import { HR_CONTRACT } from '../database/seed-templates/contract-hr'
 import { MANAGER_CONTRACT } from '../database/seed-templates/contract-manager'
+import type { ContractPdfService } from '../contracts/contract-pdf.service'
+import { requireCompiled } from '../test/__test-helpers__/compiled-api'
 
 /**
  * The MANAGER onboarding path over the real app (manager-role plan, contract PR): ADMIN publishes
@@ -137,13 +139,14 @@ describe.skipIf(!hasDatabaseUrl())('MANAGER onboarding: contract from the MANAGE
     expect(toolbar.status).toBe(400)
     expect(toolbar.body).toMatchObject({
       code: 'CONTRACT_UNFILLED_PLACEHOLDER',
-      params: { fields: expect.stringContaining(labelOf('governingLaw')) },
     })
-    const toolbarFields = (toolbar.body as { params: { fields: string } }).params.fields
-    for (const key of ['managerSharePercent', 'privacyNoticeRef', 'confidentialityTermYears']) {
-      expect(toolbarFields).toContain(labelOf(key))
-    }
-    expect(toolbarFields).not.toContain('{{')
+    // QA-LOW-1: nothing saved — "save the fill form first", 5 labels listed, the other 13 of
+    // the 18 declared fields counted, so the toast stays small.
+    const toolbarParams = (toolbar.body as { params: { fields: string; more: number } }).params
+    expect(toolbar.body).toMatchObject({ params: { unsaved: 'yes', more: 13 } })
+    expect(toolbarParams.fields.split('», «')).toHaveLength(5)
+    expect(toolbarParams.fields).toContain(`«${labelOf('confidentialityTermYears')}»`)
+    expect(toolbarParams.fields).not.toContain('{{')
 
     // CR-M-1 / SO-1: with the template defaults the `[ВПИШИ` stubs are still there — refused,
     // CR2-M-1: by label, never by internal key.
@@ -153,7 +156,12 @@ describe.skipIf(!hasDatabaseUrl())('MANAGER onboarding: contract from the MANAGE
     expect(refused.body).toMatchObject({
       code: 'CONTRACT_UNFILLED_PLACEHOLDER',
       params: {
-        fields: ['companyEmail', 'managerSharePercent', 'privacyNoticeRef'].map(labelOf).join(', '),
+        fields: ['companyEmail', 'managerSharePercent', 'privacyNoticeRef']
+          .map((key) => `«${labelOf(key)}»`)
+          .join(', '),
+        more: 0,
+        // the defaults were saved; these three hold `[ВПИШИ` stubs — saving again would not help
+        unsaved: 'no',
       },
     })
     const stillDraft = await app.call(app.admin, 'GET', `/api/users/${app.manager.id}/contract`)
@@ -170,6 +178,27 @@ describe.skipIf(!hasDatabaseUrl())('MANAGER onboarding: contract from the MANAGE
     expect([200, 201]).toContain(ready.status)
     const status = await app.call(app.manager, 'GET', '/api/onboarding/status')
     expect(status.body).toMatchObject({ requiresContract: true, contractReady: true })
+
+    // CR-L-4 (owner 2026-11-30): the signer's pre-sign PDF is the text sign will snapshot —
+    // saved custom values in, no literal `{{key}}` left.
+    // The app runs from the compiled API, so the provider class comes from there too.
+    const { ContractPdfService: CompiledPdf } = requireCompiled<{
+      ContractPdfService: abstract new (...args: never[]) => ContractPdfService
+    }>('contracts/contract-pdf.service')
+    // The PDF bytes are not under test (fonts live outside the compiled cache): capture the text.
+    const pdf = vi
+      .spyOn(app.get(CompiledPdf), 'generateContractPdf')
+      .mockResolvedValue({ pdfBuffer: Buffer.from('%PDF-1.4'), sha256Hash: 'x' })
+    try {
+      const preview = await app.call(app.manager, 'GET', '/api/onboarding/contract/pdf')
+      expect(preview.status).toBe(200)
+      const text = pdf.mock.calls[0]![0].bodyMarkdown
+      expect(text).toContain('notices@company.test')
+      expect(text).toContain('https://company.test/privacy')
+      expect(text).not.toContain('{{')
+    } finally {
+      pdf.mockRestore()
+    }
   })
 
   it('the MANAGER signs and accepts the ToS; the gated route then answers him', async () => {

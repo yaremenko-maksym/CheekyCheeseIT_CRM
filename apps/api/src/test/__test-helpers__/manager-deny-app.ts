@@ -55,6 +55,8 @@ export interface ManagerDenyApp {
   /** Every HTTP route the booted app serves (real controller metadata). */
   routes: RouteInfo[]
   call(who: Session, method: HttpMethod, url: string, body?: unknown): Promise<HttpResult>
+  /** A provider of the booted app (e.g. to spy on what a route hands a service). */
+  get<T>(type: abstract new (...args: never[]) => T): T
   close(): Promise<void>
 }
 
@@ -125,6 +127,7 @@ export async function bootManagerDenyApp(ns: string): Promise<ManagerDenyApp> {
       }
       return { status: res.statusCode, body: parsed }
     },
+    get: (type) => app.get(type, { strict: false }),
     async close() {
       await app.close()
       await cleanupSessions(pool, [manager.id, admin.id], templateId)
