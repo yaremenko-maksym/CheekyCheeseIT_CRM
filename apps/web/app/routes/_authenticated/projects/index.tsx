@@ -22,6 +22,7 @@ import type { ProjectDto, ProjectMemberDto } from '@crm/shared'
 import { compareNames } from '@crm/shared'
 import { useAuth } from '@/context/auth'
 import { useRoleGuard } from '@/hooks/use-role-guard'
+import { canManageProjects, PROJECTS_PAGE_ROLES } from '@/lib/route-access'
 import { useLocale } from '@/lib/i18n'
 import { api } from '@/lib/axios'
 import { Button } from '@/components/ui/button'
@@ -104,7 +105,7 @@ type UserOption = {
 function ProjectsPage() {
   const { t } = useLingui()
   const locale = useLocale()
-  const { denied } = useRoleGuard(['ADMIN', 'SENIOR', 'HR', 'JUNIOR', 'MANAGER'])
+  const { denied } = useRoleGuard(PROJECTS_PAGE_ROLES)
   const { user } = useAuth()
   const search = Route.useSearch()
   const navigate = useNavigate()
@@ -118,7 +119,7 @@ function ProjectsPage() {
   const [rejoinDialogOpen, setRejoinDialogOpen] = useState(false)
 
   // manager-role plan PR 3: a MANAGER creates his own projects (the API scopes the senior / drop)
-  const canManage = user?.role === 'ADMIN' || user?.role === 'HR' || user?.role === 'MANAGER'
+  const canManage = canManageProjects(user?.role)
   const canCreate = canManage
   const isAdmin = user?.role === 'ADMIN'
   // task-drop-share-override-and-receiver (Surface C). Field-scoped RBAC for

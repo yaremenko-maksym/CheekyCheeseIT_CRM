@@ -29,6 +29,26 @@ const ALL_ROLES: readonly Role[] = ['ADMIN', 'SENIOR', 'JUNIOR', 'HR', 'DROP', '
 export const DASHBOARD_NAV_ROLES: readonly Role[] = ['ADMIN', 'SENIOR', 'HR', 'DROP']
 
 /**
+ * Per-page `useRoleGuard` lists (defense-in-depth under ROUTE_ACCESS). They must admit every role
+ * the route map admits, or a role the map opened is bounced by the page (manager-role plan PR 3).
+ * JUNIOR is listed on top of the map: the layout guard redirects him before the page renders.
+ */
+export const TEAM_PAGE_ROLES: readonly Role[] = [
+  'ADMIN',
+  'SENIOR',
+  'JUNIOR',
+  'HR',
+  'DROP',
+  'MANAGER',
+]
+export const PROJECTS_PAGE_ROLES: readonly Role[] = ['ADMIN', 'SENIOR', 'HR', 'JUNIOR', 'MANAGER']
+
+/** Who creates and manages projects on /projects (design §5: a MANAGER creates his own). */
+export function canManageProjects(role: Role | undefined): boolean {
+  return role === 'ADMIN' || role === 'HR' || role === 'MANAGER'
+}
+
+/**
  * Карта: префикс CRM-роута → роли, которым доступен этот раздел.
  *
  * Порядок важен: `resolveRouteAccess` берёт САМЫЙ ДЛИННЫЙ совпавший префикс

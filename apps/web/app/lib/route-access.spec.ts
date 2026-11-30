@@ -1,12 +1,15 @@
 import { describe, expect, it } from 'vitest'
 import type { Role } from './route-access'
 import {
+  canManageProjects,
   DASHBOARD_NAV_ROLES,
+  PROJECTS_PAGE_ROLES,
   isRouteAllowed,
   navRolesFor,
   resolveRoleHome,
   resolveRouteAccess,
   ROUTE_ACCESS,
+  TEAM_PAGE_ROLES,
 } from './route-access'
 
 const ALL: Role[] = ['ADMIN', 'SENIOR', 'JUNIOR', 'HR', 'DROP', 'MANAGER']
@@ -350,4 +353,24 @@ describe('route-access · ROUTE_ACCESS coverage invariant (no silent fail-open)'
       ).not.toBeNull()
     })
   }
+})
+
+describe('route-access · page guards (manager-role plan PR 3)', () => {
+  it.each([
+    ['/team', TEAM_PAGE_ROLES],
+    ['/projects', PROJECTS_PAGE_ROLES],
+  ] as const)(
+    'the %s page admits every role its route admits, plus JUNIOR',
+    (prefix, pageRoles) => {
+      const routeRoles = resolveRouteAccess(prefix) ?? []
+      expect(routeRoles.length).toBeGreaterThan(0)
+      expect([...pageRoles].sort()).toEqual([...new Set([...routeRoles, 'JUNIOR'])].sort())
+    },
+  )
+
+  it('ADMIN, HR and MANAGER manage projects; no one else, and no session neither', () => {
+    const managers = ALL.filter((r) => canManageProjects(r))
+    expect(managers).toEqual(['ADMIN', 'HR', 'MANAGER'])
+    expect(canManageProjects(undefined)).toBe(false)
+  })
 })

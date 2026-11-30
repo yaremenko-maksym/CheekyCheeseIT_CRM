@@ -9,6 +9,7 @@ import { useLingui } from '@lingui/react/macro'
 import { useAuth } from '@/context/auth'
 import { useLocale } from '@/lib/i18n'
 import { useRoleGuard } from '@/hooks/use-role-guard'
+import { TEAM_PAGE_ROLES } from '@/lib/route-access'
 import { api } from '@/lib/axios'
 import { getApiErrorMessage } from '@/lib/axios-utils'
 import { toast } from 'sonner'
@@ -32,7 +33,7 @@ export const Route = createFileRoute('/_authenticated/team/$teamId')({
 function TeamDetailPage() {
   const { t } = useLingui()
   const locale = useLocale()
-  const { denied } = useRoleGuard(['ADMIN', 'SENIOR', 'JUNIOR', 'HR', 'DROP', 'MANAGER'])
+  const { denied } = useRoleGuard(TEAM_PAGE_ROLES)
   const { user } = useAuth()
   const { teamId } = Route.useParams()
   const queryClient = useQueryClient()

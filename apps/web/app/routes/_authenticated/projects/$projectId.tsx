@@ -8,6 +8,7 @@ import type { ProjectDetailDto, ProjectMemberDto } from '@crm/shared'
 import { type ExchangeRates } from '@/routes/_authenticated/finance/constants'
 import { useAuth } from '@/context/auth'
 import { useRoleGuard } from '@/hooks/use-role-guard'
+import { PROJECTS_PAGE_ROLES } from '@/lib/route-access'
 import { api } from '@/lib/axios'
 import { pendingShareAudience } from '@/components/pending-share/cancel-pending-share'
 import { ProjectEditDialog } from './ProjectEditDialog'
@@ -30,7 +31,7 @@ export const Route = createFileRoute('/_authenticated/projects/$projectId')({
 
 function ProjectDetailPage() {
   const { t } = useLingui()
-  const { denied } = useRoleGuard(['ADMIN', 'SENIOR', 'HR', 'JUNIOR', 'MANAGER'])
+  const { denied } = useRoleGuard(PROJECTS_PAGE_ROLES)
   const { projectId } = Route.useParams()
   const { user } = useAuth()
 
