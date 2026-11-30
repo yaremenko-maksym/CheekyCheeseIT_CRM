@@ -18,6 +18,7 @@ const out = []
 let nQuoted = 0
 let nTokens = 0
 let nMulti = 0
+let nUndo = 0
 let depth = 0
 let buf = ''
 let qline = 0
@@ -30,6 +31,12 @@ for (const rel of FILES) {
     if (l.startsWith('## ')) skip = HISTORY.test(l)
     if (l.startsWith('### ')) inStrings = l.startsWith('### Strings (F0-27)')
     if (skip) return
+    // R11-01: the undo window is one number, 6 s (R10-05): «5 s» beside an undo, a toast or «Скасувати» is stale prose
+    // (the server-time tolerance «t + offset − 5 s» is a different number and is not matched)
+    if (/(?<!− )\b5 (s|с)\b/.test(l) && /Скасувати|[Uu]ndo|toast|snackbar/.test(l)) {
+      nUndo++
+      out.push(`${name}:${i + 1} undo-5s «${l.trim().slice(0, 70)}»`)
+    }
     if (inStrings && l.startsWith('| `')) {
       const c = l.split('|').map((x) => x.trim())
       for (const cell of [c[3], c[4]])
@@ -71,6 +78,6 @@ for (const rel of FILES) {
 }
 for (const o of out) console.log(o)
 console.log(
-  `mdtext: ${FILES.length} files, ${nQuoted} quoted strings (${nMulti} across a line break), ${nTokens} table tokens, offences ${out.length}`,
+  `mdtext: ${FILES.length} files, ${nQuoted} quoted strings (${nMulti} across a line break), ${nTokens} table tokens, undo «5 s» ${nUndo}, offences ${out.length}`,
 )
 process.exitCode = out.length || !nQuoted || !nTokens ? 1 : 0

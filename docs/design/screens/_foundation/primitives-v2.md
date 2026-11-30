@@ -122,7 +122,7 @@ Pressed state `bg-accent`. Variants: navigation (chevron), value, toggle, destru
 **At 768 / 1440** (`listrow-768`, `listrow-1440`): the tablet keeps the touch row (56 / 64, target ≥ 44).
 **640–899 is a single pane with push**: the list takes the full width and a row pushes its detail, so
 there is no selected-row highlight (no `aria-current`, no `--raised` selection tone). From **≥ 900** list and detail
-sit side by side (`shell-v2/tablet-two-pane-1000`: rail 80, list 400, detail the rest, 520 at 1000)
+sit side by side (`shell-v2/tablet-two-pane-1000`: rail 80, list 440, detail the rest, 520 at 1000)
 and only there the selected row carries the one selection cue of §12.0 (`--raised`, a 2 px `--primary` bar, `aria-current`). The desktop row is a 40 px table row (states default / hover / selected / focus ring 2 px /
 pending; the selected row carries the one selection cue of §12.0: `--raised`, a 2 px `--primary` bar, `aria-selected`) and a
 36 px sidebar row; the full row is the hit area. Under `(pointer: coarse)` the table row is 52 and every sidebar row and group header 44, the collapsed rail controls too (`shell-v2/shell-touch-1180.png`, `shell-v2/shell-touch-collapsed-1180.png`; §12.0).
@@ -172,7 +172,7 @@ raised (`--raised`, shadow) and never rotated. The **drop target** column gets t
 dashed `--primary` outline and a dashed slot where the card will land. A polite live region narrates the
 drag («Олена Коваль: над «Технічна». Відпустіть, щоб перемістити, або Esc, щоб скасувати.»); Esc cancels and the card goes back. Under a coarse pointer a drag starts only after a ~250 ms press (5 px tolerance); a shorter swipe scrolls the board. A failed move returns the card to its column with an inline error on the card; nothing else moves.
 
-**Undo, except «Найнято»:** every move (drag, picker, `M`), «Відмова» included, shows the undo toast «Олена Коваль → Відмова», «Скасувати» for 5 s and asks nothing (§6, `board-undo-375`). **«Найнято» is not reversible:** the move creates a project in the same transaction, and moving the card back keeps it. So a move to «Найнято» (drag, picker or `M`) first opens a named confirm «Олена Коваль: перевести в «Найнято»?» with «Буде створено проєкт.», «Перевести» / «Скасувати» (`board-hire-confirm-375`); a dropped card waits in its old column until the answer. After «Перевести», a plain result toast without «Скасувати».
+**Undo, except «Найнято»:** every move (drag, picker, `M`), «Відмова» included, shows the undo toast «Олена Коваль → Відмова», «Скасувати» for 6 s and asks nothing (§6, `board-undo-375`). **«Найнято» is not reversible:** the move creates a project in the same transaction, and moving the card back keeps it. So a move to «Найнято» (drag, picker or `M`) first opens a named confirm «Олена Коваль: перевести в «Найнято»?» with «Буде створено проєкт.», «Перевести» / «Скасувати» (`board-hire-confirm-375`); a dropped card waits in its old column until the answer. After «Перевести», a plain result toast without «Скасувати».
 
 **Keyboard move:** Tab reaches each card and Enter opens it. `M` (only while a card has focus, so SC 2.1.4
 holds) or the card's «Змінити етап» button opens the «Етап» picker, a popover listbox at ≥ 640 with the
@@ -249,20 +249,17 @@ blockchain-explorer link: the file mode is gone. With an **empty** receipt the e
 renders directly, with no «Файл» / «Посилання» switch and no camera tile
 (`form-receipt-usdt-empty-375`); a non-explorer link gets the inline error (`form-receipt-usdt-375`).
 **A currency change is an edit:** it disarms an armed save. Switching to USDT with a file attached,
-uploading or armed **keeps the file card** with a red border, the inline error «Для USDT потрібне
-посилання на транзакцію в експлорері» (the card's `aria-describedby`) and two 44 px exits,
+uploading or armed **keeps the file card** with a red border, the inline error «Для USDT лише посилання з експлорера» (the card's `aria-describedby`) and two 44 px exits,
 **«Замінити посиланням»** (opens the explorer-link field in place of the card) and **«Видалити чек»**
 (`form-receipt-usdt-file-375`). **Nothing is deleted silently**; the upload is not aborted by the
 currency switch. Leaving USDT keeps the explorer link: a link is valid for any currency. The link field is `type=url`,
 `inputmode=url`, `autocapitalize=none`, `autocorrect=off`, `enterkeyhint=done`. **A save without a
 receipt:** the primary stays enabled (house rule); a tap focuses the receipt and shows the inline
-error «Додайте чек: файл або посилання» (USDT: «Для USDT потрібне посилання на транзакцію в
-експлорері», also for a link that is not an explorer link). No path saves without a receipt. The pushed page (`form-money-375`) renders the same defaults row as the
-sheet, not expanded fields.
+error «Додайте чек: файл або посилання» (USDT: «Для USDT лише посилання з експлорера», also for a link that is not an explorer link). No path saves without a receipt. The pushed page (`form-money-375`) renders the same Деталі rows as the sheet, not expanded fields.
 
-- **Defaults** (what the defaults row names): type and currency = the last used **on this device**;
-  project = the screen the form was opened from (a project page), otherwise, on Фінанси, the active «Проєкт: X» filter when one is set (D-7: the row reads «Сьогодні», «Проєкт «Альфа»», «змінити», prefilled and changeable, `shell-v2/quick-add-txn-project-375`), otherwise «без проєкту»; date =
-  today. The row always states the values that will be saved.
+- **Defaults** (what the Деталі rows name): type and currency = the last used **on this device**;
+  project = the screen the form was opened from (a project page), otherwise, on Фінанси, the active «Проєкт: X» filter when one is set (D-7: the Деталі row Проєкт reads «Проєкт «Альфа»», prefilled and changeable, `shell-v2/quick-add-txn-project-375`), otherwise «без проєкту»; date =
+  today. The rows always state the values that will be saved.
 - **Date field:** the DateField of §12 on every class: a typed `ДД.ММ.РРРР` input with a calendar button, a sheet with 44 px day cells on the phone, a popover on tablet and desktop. There is no native `<input type="date">`.
 - **Amount parsing:** accept «,» and «.» as the decimal mark; strip spaces (including the narrow
   no-break space a paste may carry); at most 2 decimals (a third is refused as you type, not rounded);
@@ -311,7 +308,7 @@ on the form). `disabled` would drop focus to the body, the same reason the armed
 **Armed save** (`shell-v2/quick-add-txn-armed-375`, `-320`, `upload-pill-armed-375`): the lifecycle
 is the state table in foundation §11; this is the component view. While a receipt uploads, the primary
 reads «Зберегти після завантаження чека». A tap **freezes the payload** and arms. The armed button (min
-56 px) reads «Збережеться −1 250,50 USD після завантаження чека» with the receipt progress as a fill; «чек 62%» is a
+56 px) reads «Збережеться автоматично» (one line, OD-7 controls) with the receipt progress as a fill; «чек 62%» is a
 `role="progressbar"` with `aria-valuenow`, never a live region. A visually hidden `role="status"`
 announces only arm, disarm and result. **The armed primary is `aria-disabled="true"`** (never
 `disabled`: it keeps focus and its name); a repeat tap toggles nothing (no `aria-pressed`) and shows
@@ -339,8 +336,8 @@ reuses the «Не вдалося оновити список» alert with «По
 **Undo toast** (`toast-undo-375`, `toast-undo-320`): bottom, above the tab bar, 14 radius, a
 **subject slot** that names the object and the change («Архівовано: Олена Коваль»; on the board «Олена Коваль → Відмова»; both in the §12 strings table) + «Скасувати», thin progress line for the remaining time. `role="status"`. Only for actions
 that are already reversible in the product. **Window and pause (F0-03, WCAG 2.2.1):** the window is
-**5 s**; it pauses while the pointer is over the toast, while focus is inside it and while the page is
-hidden, and restarts from the full 5 s when the pause ends. **Keyboard:** while the toast is alive,
+**6 s** (R10-05); it pauses while the pointer is over the toast, while focus is inside it and while the page is
+hidden, and restarts from the full 6 s when the pause ends. **Keyboard:** while the toast is alive,
 ⌘Z (macOS) / Ctrl+Z (elsewhere) runs «Скасувати», unless focus is in a text field (there the key
 undoes typing); the toast shows the key hint only under `(pointer: fine)`. The action is 44 px under a
 coarse pointer and 36–40 px under a fine one. At 320 the subject wraps to two lines and the action
@@ -427,9 +424,7 @@ while its request is in flight). A boot with several markers shows **one alert p
 count and the earliest time («Результат збереження 2 транзакцій невідомий. Найраніший час надсилання: 14:32…»;
 foundation §11).
 
-**Money pill** (one 56 px pill, one slot): armed «Збережеться −1 250,50 USD» / «62%», «Відкрити чернетку» (`upload-pill-armed-375`); saved «Збережено −1 250,50 USD» / «Відкрити» with a 44
-px ✕ (`aria-label` «Закрити»; a swipe also dismisses, the body still opens the transaction;
-`upload-pill-saved-375`); in flight «Зберігаємо −1 250,50 USD…» / «Відкрити» (between 100% and the result; `upload-pill-inflight-375`); failed
+**Money pill** (one 56 px pill, one slot): armed «Збережеться −1 250,50 USD» / «62%», «Відкрити чернетку» (`upload-pill-armed-375`); a success is never a pill: it is the snackbar «Збережено −1 250,50 USD», «Відкрити» (6 s, R9-24, `upload-pill-saved-375`), and unresolved results stay keyed by write id; in flight «Зберігаємо −1 250,50 USD…» / «Відкрити» (between 100% and the result; `upload-pill-inflight-375`); failed
 «Не збережено −1 250,50 USD» / «14:32», «Відкрити» (`upload-pill-failed-375`); unknown «Результат невідомий» / «−1 250,50 USD», «14:32», «Відкрити» (`upload-pill-unknown-375`). A result **stays until tapped** (or
 dismissed); it never times out. **Several drafts** (foundation §11): the slot shows the highest state,
 **unknown > failed > in flight > armed > saved**, naming the amount for one draft and a count for more:
@@ -743,7 +738,7 @@ The only text that states how a row wraps, truncates, selects or reserves space.
 - **Title (R2-36, OD-7 r10):** wraps inside its track with no line limit (`overflow-wrap: anywhere`), so the part of a name that tells two records apart («Зарплата, Розробник 4» from «Зарплата, Розробник 2») is never cut; the row grows. A desktop table cell wraps too (the row has `min-height` 40). Typical titles are sized to fit one line (R10-06). Nothing is cut with «…».
 - **Meta (OD-1 / OD-3, r10, supersedes the dotted meta line of R4-23 / R4-28):** line 2 of a row is structure, not a sentence: **the type label on the main track; the status chip slot, the clip slot and the time in the trailing track (whose width is the widest amount of the list, R10-06); the project on line 3, or on line 2 after the type in a list ≥ 552 px**. The type is a label in a fixed 72 px slot (the longest uk / en type fits), so the project starts on one x in every row; the project is the secondary text, on its own line 3 on the phone (line 2 in a card ≥ 520 px), and wraps (OD-7); the status chip («Очікує», «збіг», «нова», «схожа», «Чернетка») is its own `auto` track before the time, never after a name that can wrap; the time sits on the row's trailing edge under the amount, tabular. **Line 2 is reserved in every row**, so a row is 64 px with a one-line title and grows only by the title's second line. A part the screen already shows is left out. **Desktop table «Опис»:** the project (widths without a «Проєкт» column) and, under 800 px of main, the type ride in the cell as separate muted elements after the description with 12 px of space, atomic (drawn whole or not at all, R4-28 kept); the status chip has a reserved 72 px slot at the end of the cell on every row. Frames: `od-row-variants-375`, `od-grid-375`, `od-grid-768`, `od-grid-1000`, `od-grid-1024`, `od-grid-1440`, `od-grid-1440-panel`, `listrow-draft-375` (with guides). **The disclosure chevron** uses `--chevron` (R4-18).
 - **Separators (OD-1, r10, supersedes R5-28 / R6-13):** no glyph separates the parts of any UI text. A composed line that is not a list row (a board card's meta, a sheet caption, a pill's second line) draws its parts as separate elements with 12 px of space from the scale; the generators do it in one place (`uirules.mjs` `uiText()`, applied by `page()` in `base.mjs`), so a change of rule is one edit. An **accessible name** joins its parts with commas («Оренда офісу, витрата, проєкт «Альфа», 14:20, мінус 1 200,00 USD»). «з» / «о» still bind to the value after them («з 9.11», «о 14:33»). `uitext.mjs` fails any «·», «—» or «–» as a dash in a rendered text node or accessible name; `strings.mjs` `dangling` keeps its «з / о» half.
-- **Never truncated:** an amount, a percentage and a time (R1-22). Each is `white-space: nowrap` with `tabular-nums`, and a currency code stays with its number. The amount sits alone on the title line at the trailing edge and does not shrink. **It occupies line 1 only (R7-05):** it floats at the trailing edge of the title's first line, so the title's line 2 runs under it at the full row width (`pill-scrolled-375`, `listrow-sticky-320`, `tablet-two-pane-1000`). **Desktop table with a side panel open (R7-05):** under 800 px of main the «Тип» column leaves the grid and leads the muted tail in «Опис» («Оренда офісу», «Витрата», «Альфа»), so «Опис» keeps its distinguishing word (`sheet-panel-1440`); the tail stays atomic (R4-28) and in the row's accessible name.
+- **Never truncated:** an amount, a percentage and a time (R1-22). Each is `white-space: nowrap` with `tabular-nums`, and a currency code stays with its number. The amount sits alone on the title line at the trailing edge and does not shrink. **It occupies line 1 only (R7-05):** it floats at the trailing edge of the title's first line, so the title's line 2 runs under it at the full row width (`pill-scrolled-375`, `listrow-sticky-320`, `tablet-two-pane-1000`). **Desktop table with a side panel open (owner decision on R9-06, option b):** columns hide from the right by the fixed priority «Проєкт», «Тип», «Чек»; the surviving columns keep their x; «Опис» keeps its 72 px status slot; nothing rides in «Опис» (`detail-panel-1440`).
 - **Trailing zone (R1-04):** fixed, no per-row inset. A money list (Фінанси) on a phone docks its create action (D-8): a 64 px strip above the tab bar (a 48 px «Нова транзакція» primary button, 8 px padding, solid `--bg`, hairline top border); the other tab-root lists keep the FAB. Bottom padding: the one formula of shell-v2 §2 (R3-12), so no amount is ever covered. On Фінанси the pill and the toast span the width and sit 16 px above the dock; elsewhere they keep their 80 px right inset beside the FAB.
 - **Selection (R1-28):** `--raised` fill, a 2 px `--primary` leading bar, and `aria-current` (list pane) or `aria-selected` (table). Pressed is `--accent`. No other selected token.
 - **Totals (R1-03, R1-23):** day, section and chart totals are per currency, never summed across currencies. Every frame fixture states its parts, and the generators assert it (`mobile.mjs` `dayTotal`; the chart guard in `prims-viz.mjs`).
@@ -784,7 +779,7 @@ The only text that states how a row wraps, truncates, selects or reserves space.
   chips), above the list** (`banner-stack-375`, `banner-stack-768`, `banner-stack-1440`). The title, the search and the
   chips never move when a banner enters or leaves; only the list below moves, by the banner's height, in one step
   (`geometry.mjs` groups `banner-entry`, `banner-768`, `banner-1440` against `banner-off-768` / `banner-off-1440`).
-  The impersonation bar is session chrome, not a content banner, and stays pinned under the top bar.
+  The impersonation bar uses the same slot (R11-01).
 - **Anatomy at ≥ 640 (R5-32, one shape for every banner):** icon, title and text on the left, the
   action buttons on the right on the same line; when the text needs a second line the actions stay
   right, vertically centred, and only the text wraps (`banner-stack-768`, `banner-stack-1440`). On a phone
@@ -829,7 +824,7 @@ In every class the real header, search and chips stay through loading, empty and
   top-right «Зберегти» is the phone exception, foundation §8).
 - **Row menu (R1-10):** ≥ 640 an anchored dropdown menu on the row's visible «…» trigger: 44 px under a coarse pointer, drawn in the row (`row-menu-768`); 36 px at a fine pointer, shown on hover and focus (`row-menu-1440`). An item shows a key only when the shortcut registry (shell-v2 §4) binds one; no row action has a key today, so none is drawn (R4-29). The menu opens under its trigger with the right edges aligned, flips above it only when there is no room below, and never covers the trigger; the source row keeps `--raised` while the menu is open. Items: Редагувати, Дублювати, Додати чек, then a separator and «Видалити» in `--destructive` ink. < 640 the action sheet.
 - **Account menu (R1-12):** the avatar button (44 px in the rail; the sidebar profile row is 36 px, 44 under touch) opens a `role="menu"`: the identity (name, role), «Профіль», a separator and «Вийти з акаунта» in `--destructive` ink (`account-menu-768`, `account-menu-1440`). The avatar’s accessible name is «{name}. Меню профілю». Sign-out runs the unsaved-loss check of D-2 (below).
-- **Notifications (R1-11):** a count line «Непрочитаних: {n}» with «Позначити все прочитаним»; at 768 each row carries an always-visible 44 px «Видалити сповіщення» (`notifications-768`). Delete has no confirm: the row leaves the list at once and the server delete waits 5 s behind the undo toast «Сповіщення видалено», «Скасувати» (D-3, `shell-v2/notifications-undo-375`).
+- **Notifications (R1-11):** a count line «Непрочитаних: {n}» with «Позначити все прочитаним»; at 768 each row carries an always-visible 44 px «Видалити сповіщення» (`notifications-768`). Delete has no confirm: the row leaves the list at once and the server delete waits 6 s behind the undo toast «Сповіщення видалено», «Скасувати» (D-3, `shell-v2/notifications-undo-375`).
 
 ### Row actions and the «…» trigger (R2-30, the one rule)
 
@@ -938,7 +933,7 @@ receipt is attached to that amount (`quick-add-txn-*`, `form-money-375`, `form-r
 - **One selection cue** everywhere: `--raised` fill + a 2 px `--primary` leading bar + `aria-current`
   (list pane) or `aria-selected` (table).
 - **Wrap and truncation:** the row rule, §12.0.
-- **Chips** that overflow scroll sideways with a 24 px end fade, so a cut chip reads as more.
+- **Chips** wrap as a group (R10-14); no chip is cut and no fade is drawn.
 
 ### Drafts and money rows (F0-35, F0-36, F0-40, F0-41)
 
@@ -965,14 +960,13 @@ receipt is attached to that amount (`quick-add-txn-*`, `form-money-375`, `form-r
 - **One loaded table template (R3-15):** every desktop page with a table draws the same frame: the toolbar (search, filter chips, the count), the column header, 40 px rows and the reserved «…» column. Banners stack above the toolbar; a toast or pill floats over it; the skeleton draws the real toolbar with a skeleton count (`banner-stack-1440`, `toast-undo-1440`, `skeleton-table-desktop`).
 - Row states, top to bottom in `listrow-table-desktop`: default (with a status pill «Очікує»), hover,
   selected, keyboard focus, **write pending**. A pending row keeps its place, mutes its title and
-  amount to `--muted-fg`, shows «Зберігаємо…» with a 13 px spinner after the title, and is
-  `aria-busy="true"`; it cannot be opened for edit until it settles.
+  amount to `--muted-fg`, is
+  `aria-busy="true"` (the 72 px status slot stays empty: no text flows after the title, §12.0); it cannot be opened for edit until it settles.
 - **Sort (R2-33):** «Дата», «Опис» and «Сума» sort; «Тип», «Чек», the status and the «…» slot do not. A sortable header is a 44 px-high button (36 px at a fine pointer) with `aria-sort` on its `th` (`none` / `ascending` / `descending`); the active column shows an arrow after the label, the others show it on hover and focus only. One click sorts ascending, the next descending, the third restores the default («Дата ↓»); one column at a time, kept in the `sort` URL parameter (`sort=date:desc`) so a reload and a shared link keep it. The frame draws the default (`listrow-table-desktop`: the arrow on «Дата», `aria-sort="descending"`).
 - **Number alignment (R2-10):** the amount is right-aligned and its currency code sits in a fixed 38 px slot at the end of the cell, left-aligned, so the digits of «−3 000,00 USDT» and «−12 400,00 UAH» end on one line and the codes (USD, UAH, USDT) never push them. The cell never truncates (R2-36).
 - **Known limits in v2 (D-4, D-6):** the table has no inline cell edit (every edit opens the side panel) and no bulk select.
 - The skeleton has the same columns and widths as the table (`skeleton-table-desktop`).
-- Below 1032 px of main, «Проєкт» leaves the columns and rides in «Опис» as muted text; below 800 px «Тип»
-  follows it (§12.0, R7-05); nothing is dropped. The status pill sits after the title in «Опис», never in its own column.
+- Columns leave from the right by the fixed priority «Проєкт», «Тип», «Чек» (foundation §4.1, R9-06 option b); nothing rides in «Опис». The status chip sits in the fixed 72 px slot at the end of «Опис» (§12.0), kept when columns hide (`listrow-1440`, `listrow-table-desktop`).
 
 ### Board (F0-38)
 
@@ -1143,7 +1137,7 @@ The owner accepted these eight recommendations; each is now a rule with a drawn 
 
 - **D-1 — session expiry keeps form input.** Before the sign-in redirect the app persists the open form's draft on this device (field values, the selected receipt, the form id and the route); an armed money draft stays armed. After sign-in the app returns to the route, reopens the form with those values and shows a polite `role="status"` note «Введені дані відновлено» that never moves focus; «Очистити» drops the restored input and the local copy (`shell-v2/../form-restored-375`, `alert-session-expired-375`, `alert-session-expired-768`, `alert-session-expired-1440`). The copy is restored only for the same user, and is deleted on a save, on «Очистити», on sign-out (D-2) and after 24 hours. Tablet and desktop show the same note above the fields. The session alert says so: «Дані форми та вибраний чек збережуться на цьому пристрої й повернуться після входу.»
 - **D-2 — sign-out and the impersonation return run the 401 loss check.** If an armed draft, a selected receipt, a dirty form or restore data exists, an `alertdialog` lists what would be lost (phone: the action sheet over the «Ще» sheet; tablet and desktop: a centred 440 px dialog), with «Вийти» (or «Повернутися») and «Залишитися»; initial focus is on «Залишитися» (`signout-confirm-375`, `signout-confirm-768`, `signout-confirm-1440`). With nothing to lose there is no dialog. The account-menu item is «Вийти з акаунта» / “Sign out”. Sign-out deletes the local restore data.
-- **D-3 — notification delete is delayed 5 s with an undo toast.** The row leaves the list at once, the unread count drops, and the server delete is sent after 5 s unless «Скасувати» is pressed, which puts the row back in place. It is the same undo-toast primitive and the same pause rules as §5 (focus, hover, touch and a hidden page pause the timer; closing the page sends the delete) (`shell-v2/notifications-undo-375`, `shell-v2/notifications-undo-768`). **Where it sits (R3-17):** this toast belongs to the panel layer, not the page: in flow inside the phone sheet or the ≥ 640 popover, above the pinned «Усе, що чекає рішення» link (never over it), inside the panel's focus scope (Tab reaches «Скасувати» before it leaves a popover). Pressing it is not an outside press, so the popover stays open. After a delete, focus moves to the next row (the previous one when the last row went; the empty state's title when none is left); «Скасувати» returns focus to the restored row.
+- **D-3 — notification delete is delayed 6 s (R10-05 replaced the original five seconds) with an undo toast.** The row leaves the list at once, the unread count drops, and the server delete is sent after 5 s unless «Скасувати» is pressed, which puts the row back in place. It is the same undo-toast primitive and the same pause rules as §5 (focus, hover, touch and a hidden page pause the timer; closing the page sends the delete) (`shell-v2/notifications-undo-375`, `shell-v2/notifications-undo-768`). **Where it sits (R3-17):** this toast belongs to the panel layer, not the page: in flow inside the phone sheet or the ≥ 640 popover, above the pinned «Усе, що чекає рішення» link (never over it), inside the panel's focus scope (Tab reaches «Скасувати» before it leaves a popover). Pressing it is not an outside press, so the popover stays open. After a delete, focus moves to the next row (the previous one when the last row went; the empty state's title when none is left); «Скасувати» returns focus to the restored row.
 - **D-4 — no inline cell edit on the desktop table in v2.** A known limit (§12 Desktop table): every edit opens the side panel.
 - **D-5 — the page-kill marker stores the signed amount and currency (local only).** Every page-kill dialog and the check sheet name the amount and the time on every class (`state-page-kill-375`, `alert-pagekill-sent-375`, `page-kill-768`, `page-kill-1440`, `check-sheet-boot-375`); «Створити ще раз» prefills only that amount and currency; the check sheet tags a later same-amount same-currency row «схожа», «та сама сума», never «збіг».
 - **D-6 — no table bulk select in v2.** A known limit (§12 Desktop table), matching the owner decision of no bulk select for users (#1392).
