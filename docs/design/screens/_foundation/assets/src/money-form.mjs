@@ -947,6 +947,41 @@ export function actionConfirm(
     ${row(action, `border-top:1px solid var(--separator);color:${ink}`)}</div>
   ${row(cancel, 'background:var(--popover);border-radius:14px;border:1px solid var(--border)', focusCancel)}</div>`
 }
+/**
+ * Owner look 2026-11-30 (item 3): the money-edit confirm is structured, not stacked lines. Three proximity groups
+ * (OD-3): the record (title, the date as a muted caption), the comparison grid (muted label left, amount right,
+ * tabular; «Було» muted and struck through, «Стане» larger and bold, optional signed «Різниця»), then the actions.
+ * Inside a group the gap is 8 at most; between groups 24. Left-aligned on every class (OD-5). Phone: a bottom card
+ * over the edit sheet, actions stacked full width; ≥ 640: a 400 px centred dialog, actions on the trailing edge.
+ */
+export function moneyEditConfirm(
+  w,
+  {
+    title = 'Оренда офісу',
+    date = '11 листопада 2026',
+    was = '−1 200,00 USD',
+    next = '−1 250,00 USD',
+    diff = '−50,00 USD',
+    wide = false,
+    touch = true,
+  } = {},
+) {
+  const dd = (v, st) =>
+    `<dd class="num" style="margin:0;text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums;${st}">${v}</dd>`
+  const dt = (l) => `<dt class="t-foot muted" style="margin:0">${l}</dt>`
+  const grid = `<dl data-fgroup data-compare style="display:grid;grid-template-columns:auto minmax(0,1fr);align-items:baseline;column-gap:16px;row-gap:8px;margin:0">${dt('Було')}${dd(`<s>${was}</s>`, 'font-size:15px;line-height:20px;color:var(--muted-fg)')}${dt('Стане')}${dd(next, 'font-size:20px;line-height:24px;font-weight:600;color:var(--fg)')}${diff ? `${dt('Різниця')}${dd(diff, 'font-size:13px;line-height:18px;color:var(--muted-fg)')}` : ''}</dl>`
+  const record = `<div data-fgroup class="col" style="gap:2px"><div id="me-t" class="t-head">${title}</div><div class="t-foot muted num">${date}</div></div>`
+  const bh = touch ? 'min-height:44px' : 'min-height:36px;font-size:14px'
+  const actions = wide
+    ? `<div data-fgroup class="row" style="gap:8px;justify-content:flex-end"><button type="button" class="btn secondary" style="${bh}">Повернутися до форми</button><button type="button" class="btn primary" style="${bh}">Зберегти зміну</button></div>`
+    : `<div data-fgroup class="col" style="gap:8px"><button type="button" class="btn primary" style="width:100%;min-height:50px">Зберегти зміну</button><button type="button" class="btn secondary" style="width:100%;min-height:50px">Повернутися до форми</button></div>`
+  const body = `<div data-form class="col" style="gap:24px">${record}${grid}${actions}</div>`
+  const label = `aria-labelledby="me-t" aria-describedby="me-d"`
+  const sr = `<span id="me-d" style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap">Змінити суму: було ${was}, стане ${next}</span>`
+  return wide
+    ? `<div class="scrim" style="z-index:80"></div><div role="alertdialog" aria-modal="true" ${label} style="position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:400px;z-index:90;background:var(--popover);border:1px solid oklch(0.28 0.006 85);border-radius:16px;box-shadow:0 30px 80px oklch(0 0 0 / 0.7);padding:24px">${sr}${body}</div>`
+    : `<div class="scrim" style="z-index:76"></div><div role="alertdialog" aria-modal="true" ${label} style="position:absolute;left:8px;right:8px;bottom:${safeBottom(w) + 8}px;z-index:77;background:var(--popover);border:1px solid var(--border);border-radius:16px;padding:20px 16px 16px">${sr}${body}</div>`
+}
 // A 320 (SE) device has no home bar: the overlay then goes last inside the device.
 // A modal layer takes the docked create button out, as it does the FAB (shell-v2 §2), so no band peeks between sheet groups.
 export const overHome = (screen, overlay) => {

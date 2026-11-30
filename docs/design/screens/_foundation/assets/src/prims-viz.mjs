@@ -1,7 +1,7 @@
 // Primitives v2, part 2: ResponsiveSheet on tablet/desktop, toasts, upload indicator, skeletons,
 // chart theme, pull-to-refresh, page-transition storyboard.
 import { NO_PROJECT } from './uirules.mjs'
-import { searchedDl } from './money-form.mjs'
+import { searchedDl, moneyEditConfirm } from './money-form.mjs'
 import { icon, phone, safeBottom, segmented } from './base.mjs'
 // R5-30: the delta names the comparison in full (wrap allowed) and shows on every class (primitives-v2 §6).
 const DELTA = '▲ 12% до попереднього періоду'
@@ -45,7 +45,7 @@ import {
 // input only while it is edited, R11-04). Edit of a saved record: every field as an input.
 function sidePanel(
   width,
-  { touch = false, modal = true, extra = {}, primary = 'Зберегти', create = false } = {},
+  { touch = false, modal = true, extra = {}, primary = 'Зберегти', create = false, amount = '1 200,00' } = {},
 ) {
   // < 1440 modal over a scrim (focus trapped); ≥ 1440 non-modal: a landmark in the flex row, no scrim, the table stays usable.
   const shell = modal
@@ -58,7 +58,7 @@ function sidePanel(
     // R3-03 + owner 2026-11-29: one money-form shape on every class; in a panel the amount is LEFT-aligned.
     moneyBody({
       align: 'left',
-      amount: '1 200,00',
+      amount,
       receipt: create ? 'empty' : 'done',
       expanded: !create,
       note: create ? '' : 'Оренда офісу',
@@ -309,6 +309,17 @@ export const confirmRecreateTablet = (w, h) =>
   tablet({ w, h, overlay: checkPanel(true) + recreateBox(true) })
 export const confirmRecreateDesktop = (w, h) =>
   desktop({ w, h, overlay: checkPanel(false, w) + recreateBox(false) })
+/** Owner look 2026-11-30 (item 3): the money-edit confirm over the edit panel, tablet (touch) and desktop. */
+export const confirmMoneyEditTablet = (w, h) =>
+  tablet({ w, h, overlay: sidePanel(400, { touch: true, amount: '1 250,00' }) + moneyEditConfirm(w, { wide: true }) })
+export const confirmMoneyEditDesktop = (w, h) =>
+  desktop({
+    w,
+    h,
+    panel: sidePanel(480, { modal: false, amount: '1 250,00' }),
+    panelW: 480,
+    overlay: moneyEditConfirm(w, { wide: true, touch: false }),
+  })
 /** R1-08: an unknown result on a tablet: the locked panel with the alert and «Перевірити список» as the one primary. */
 export const saveFailureTablet = (w, h) => tablet({ w, h, overlay: checkPanel(true) })
 /** R1-08: an unresolved draft on a tablet: the pill bottom-right and the pinned row at the top of the list; the rail «+» carries the dot. */
