@@ -1,0 +1,160 @@
+import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { hasDatabaseUrl } from '../test/require-real-db'
+import { bootManagerDenyApp, type ManagerDenyApp } from '../test/__test-helpers__/manager-deny-app'
+import { MANAGER_CONTRACT } from '../database/seed-templates/contract-manager'
+
+/**
+ * The MANAGER onboarding path over the real app (manager-role plan, contract PR): ADMIN publishes
+ * the MANAGER template, prepares his personal contract from it, the MANAGER signs and accepts the
+ * ToS, and only then does `OnboardingGuard` stop answering `ONBOARDING_REQUIRED`.
+ *
+ * The harness seeds an onboarded MANAGER; this spec takes that state away first (his signed
+ * contract and ToS acceptance) and gives him a legal name, which signing needs.
+ */
+
+const NS = 'b2a1000c-000c'
+const LEGAL_NAME = 'Тестовий Менеджер Онбордингович'
+/** A gated route he may use once onboarded: his own signed contracts. */
+const PROBE = '/api/contracts/me'
+
+const isOnboardingBlock = (body: unknown) =>
+  JSON.stringify(body ?? '').includes('ONBOARDING_REQUIRED')
+
+describe.skipIf(!hasDatabaseUrl())('MANAGER onboarding: contract from the MANAGER template', () => {
+  let app: ManagerDenyApp
+  let publishedTemplateId: string | null = null
+  let previousActiveTemplateId: string | null = null
+  let insertedTosId: string | null = null
+
+  async function cleanup() {
+    await app.pool.query(`DELETE FROM signed_contracts WHERE user_id = $1`, [app.manager.id])
+    await app.pool.query(`DELETE FROM tos_acceptances WHERE user_id = $1`, [app.manager.id])
+    await app.pool.query(`DELETE FROM employee_contracts WHERE user_id = $1`, [app.manager.id])
+    if (publishedTemplateId) {
+      await app.pool.query(`DELETE FROM contract_templates WHERE id = $1`, [publishedTemplateId])
+    }
+    if (previousActiveTemplateId) {
+      await app.pool.query(`UPDATE contract_templates SET is_active = true WHERE id = $1`, [
+        previousActiveTemplateId,
+      ])
+    }
+    if (insertedTosId) {
+      await app.pool.query(`DELETE FROM tos_versions WHERE id = $1`, [insertedTosId])
+    }
+  }
+
+  beforeAll(async () => {
+    app = await bootManagerDenyApp(NS)
+    // Not onboarded: drop the harness's signed contract and ToS acceptance.
+    await app.pool.query(`DELETE FROM tos_acceptances WHERE user_id = $1`, [app.manager.id])
+    await app.pool.query(`DELETE FROM employee_contracts WHERE user_id = $1`, [app.manager.id])
+    await app.pool.query(`UPDATE users SET legal_full_name = $2 WHERE id = $1`, [
+      app.manager.id,
+      LEGAL_NAME,
+    ])
+    const active = await app.pool.query<{ id: string }>(
+      `SELECT id FROM contract_templates WHERE target_role = 'MANAGER' AND is_active`,
+    )
+    previousActiveTemplateId = active.rows[0]?.id ?? null
+    const tos = await app.pool.query(`SELECT 1 FROM tos_versions WHERE is_active`)
+    if (tos.rowCount === 0) {
+      const inserted = await app.pool.query<{ id: string }>(
+        `INSERT INTO tos_versions (version, body_markdown, is_active, created_by_user_id)
+         VALUES (900000 + (random() * 99999)::int, 'manager onboarding spec ToS', true, $1)
+         RETURNING id`,
+        [app.admin.id],
+      )
+      insertedTosId = inserted.rows[0]!.id
+    }
+  }, 300_000)
+
+  afterAll(async () => {
+    if (app) await cleanup()
+    await app?.close()
+  })
+
+  it('without a signed contract a gated route answers 403 ONBOARDING_REQUIRED', async () => {
+    const res = await app.call(app.manager, 'GET', PROBE)
+    expect(res.status).toBe(403)
+    expect(isOnboardingBlock(res.body)).toBe(true)
+    const status = await app.call(app.manager, 'GET', '/api/onboarding/status')
+    expect(status.status).toBe(200)
+    expect(status.body).toMatchObject({ requiresContract: true, contractReady: false })
+  })
+
+  it('ADMIN publishes the MANAGER template; the MANAGER reads his own role template only', async () => {
+    const published = await app.call(app.admin, 'POST', '/api/contracts/templates', {
+      targetRole: 'MANAGER',
+      bodyMarkdown: MANAGER_CONTRACT.bodyMarkdown,
+      customVariables: MANAGER_CONTRACT.customVariables,
+    })
+    expect(published.status).toBe(201)
+    const row = published.body as { id: string; targetRole: string; isActive: boolean }
+    expect(row).toMatchObject({ targetRole: 'MANAGER', isActive: true })
+    publishedTemplateId = row.id
+
+    const own = await app.call(app.manager, 'GET', '/api/contracts/templates/current/MANAGER')
+    expect(own.status).toBe(200)
+    expect((own.body as { id: string }).id).toBe(publishedTemplateId)
+    // foreign role refused by the handler (the path is onboarding-exempt, so not the guard)
+    const foreign = await app.call(app.manager, 'GET', '/api/contracts/templates/current/SENIOR')
+    expect(foreign.status).toBe(403)
+    expect(isOnboardingBlock(foreign.body)).toBe(false)
+  })
+
+  it('ADMIN prepares his personal contract from the MANAGER template and marks it ready', async () => {
+    const draft = await app.call(app.admin, 'GET', `/api/users/${app.manager.id}/contract`)
+    expect(draft.status).toBe(200)
+    expect(draft.body).toMatchObject({
+      sourceTemplateId: publishedTemplateId,
+      status: 'DRAFT',
+      bodyMarkdown: MANAGER_CONTRACT.bodyMarkdown,
+    })
+    const values = await app.call(
+      app.admin,
+      'PATCH',
+      `/api/users/${app.manager.id}/contract/custom-values`,
+      { customValues: { managerSharePercent: '17', companyEmail: 'notices@company.test' } },
+    )
+    expect(values.status).toBe(200)
+    // another user's employee contract stays refused for the MANAGER
+    const foreign = await app.call(app.manager, 'GET', `/api/users/${app.admin.id}/contract`)
+    expect(foreign.status).toBe(403)
+    expect(isOnboardingBlock(foreign.body)).toBe(false)
+
+    const ready = await app.call(app.admin, 'POST', `/api/users/${app.manager.id}/contract/ready`)
+    expect([200, 201]).toContain(ready.status)
+    const status = await app.call(app.manager, 'GET', '/api/onboarding/status')
+    expect(status.body).toMatchObject({ requiresContract: true, contractReady: true })
+  })
+
+  it('the MANAGER signs and accepts the ToS; the gated route then answers him', async () => {
+    const sign = await app.call(app.manager, 'POST', '/api/contracts/sign', {})
+    expect([200, 201]).toContain(sign.status)
+    const signed = await app.pool.query<{ body_markdown_snapshot: string; template_id: string }>(
+      `SELECT body_markdown_snapshot, template_id FROM signed_contracts WHERE user_id = $1`,
+      [app.manager.id],
+    )
+    expect(signed.rows).toHaveLength(1)
+    expect(signed.rows[0]!.template_id).toBe(publishedTemplateId)
+    const snapshot = signed.rows[0]!.body_markdown_snapshot
+    expect(snapshot).toContain('Роль / Role: Manager')
+    expect(snapshot).toContain(LEGAL_NAME)
+    expect(snapshot).toContain('17')
+    expect(snapshot).not.toMatch(/\{\{\w+\}\}/)
+
+    // still blocked until the ToS is accepted
+    const between = await app.call(app.manager, 'GET', PROBE)
+    expect(between.status).toBe(403)
+    expect(isOnboardingBlock(between.body)).toBe(true)
+
+    const tos = await app.call(app.manager, 'POST', '/api/tos/accept')
+    expect(tos.status).toBe(200)
+
+    const status = await app.call(app.manager, 'GET', '/api/onboarding/status')
+    expect(status.body).toMatchObject({ requiresContract: false, requiresTos: false })
+    const after = await app.call(app.manager, 'GET', PROBE)
+    expect(after.status).toBe(200)
+    expect(JSON.stringify(after.body)).toContain(LEGAL_NAME)
+  })
+})
