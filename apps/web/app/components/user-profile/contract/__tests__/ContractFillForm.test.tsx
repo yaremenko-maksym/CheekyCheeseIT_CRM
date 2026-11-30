@@ -9,7 +9,7 @@
  *
  * Interaction / submit flow is covered by E2E; this file tests the display logic.
  */
-import { render, screen, waitFor } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { describe, expect, it, vi, beforeEach } from 'vitest'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import React from 'react'
@@ -36,15 +36,17 @@ vi.mock('@tanstack/react-router', () => ({
   Link: ({ children }: { children: React.ReactNode }) => <span>{children}</span>,
 }))
 
+const mutations = vi.hoisted(() => ({ save: vi.fn(), markReady: vi.fn() }))
+
 // Stub useContractVariables so we control the data without HTTP
 vi.mock('../useEmployeeContract', () => ({
   useContractVariables: vi.fn(),
   useSaveContractCustomValues: () => ({
-    mutateAsync: vi.fn(),
+    mutateAsync: mutations.save,
     isPending: false,
   }),
   useMarkContractReady: () => ({
-    mutateAsync: vi.fn(),
+    mutateAsync: mutations.markReady,
     isPending: false,
   }),
 }))
@@ -289,5 +291,80 @@ describe('ContractFillForm — SOURCE_LABEL text, per reachable source', () => {
     await waitFor(() => {
       expect(screen.getByTestId('auto-var-row-someKey')).toHaveTextContent(expectedText)
     })
+  })
+})
+
+// QA-LOW-1 / QA-LOW-3: the gate uses the server's predicate, and a refused submit is handled.
+describe('ContractFillForm — custom-variable gate and submit', () => {
+  beforeEach(async () => {
+    vi.clearAllMocks()
+    await loadCatalog('uk')
+  })
+
+  function renderWith(defaultValue: string, onReady = vi.fn()) {
+    mockUseContractVariables.mockReturnValue({
+      data: makeVariablesResponse({
+        variables: [
+          {
+            key: 'privacyNoticeRef',
+            label: 'Посилання',
+            source: 'custom',
+            value: '',
+            isEmpty: true,
+          },
+        ],
+        customVariables: [{ key: 'privacyNoticeRef', label: 'Посилання', defaultValue }],
+      }),
+      isLoading: false,
+      error: null,
+    })
+    render(<ContractFillForm userId="user-uuid" savedCustomValues={{}} onReady={onReady} />, {
+      wrapper: makeWrapper(),
+    })
+    return onReady
+  }
+
+  it('does not show «Усі поля заповнено» while a field still holds a `[ВПИШИ` stub', () => {
+    renderWith('[ВПИШИ: посилання]')
+    expect(screen.queryByTestId('all-fields-ready-indicator')).toBeNull()
+    expect(screen.getByTestId('contract-fill-submit-btn')).toBeDisabled()
+  })
+
+  it('does not show it while a field is whitespace-only', () => {
+    renderWith('   ')
+    expect(screen.queryByTestId('all-fields-ready-indicator')).toBeNull()
+  })
+
+  it('shows it, and submits, once every field holds a real value', async () => {
+    mutations.save.mockResolvedValue(undefined)
+    mutations.markReady.mockResolvedValue(undefined)
+    const onReady = renderWith('https://example.test/privacy')
+    expect(screen.getByTestId('all-fields-ready-indicator')).toBeInTheDocument()
+
+    fireEvent.click(screen.getByTestId('contract-fill-submit-btn'))
+
+    await waitFor(() => expect(onReady).toHaveBeenCalledTimes(1))
+    expect(mutations.save).toHaveBeenCalledWith({
+      privacyNoticeRef: 'https://example.test/privacy',
+    })
+  })
+
+  it('a refused mark-ready does not reject unhandled and does not call onReady', async () => {
+    const unhandled = vi.fn()
+    process.on('unhandledRejection', unhandled)
+    try {
+      mutations.save.mockResolvedValue(undefined)
+      mutations.markReady.mockRejectedValue(new Error('400 CONTRACT_UNFILLED_PLACEHOLDER'))
+      const onReady = renderWith('https://example.test/privacy')
+
+      fireEvent.click(screen.getByTestId('contract-fill-submit-btn'))
+
+      await waitFor(() => expect(mutations.markReady).toHaveBeenCalledTimes(1))
+      await new Promise((resolve) => setTimeout(resolve, 0))
+      expect(onReady).not.toHaveBeenCalled()
+      expect(unhandled).not.toHaveBeenCalled()
+    } finally {
+      process.off('unhandledRejection', unhandled)
+    }
   })
 })

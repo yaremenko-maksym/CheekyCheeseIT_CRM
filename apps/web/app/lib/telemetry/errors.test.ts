@@ -71,4 +71,3 @@ describe('reportCaughtError', () => {
     expect(() => reportCaughtError(Object.create(null))).not.toThrow()
   })
 })
-

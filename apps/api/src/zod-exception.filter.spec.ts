@@ -78,7 +78,8 @@ describe('ZodExceptionFilter — finance routes (non-ADMIN)', () => {
     expect((body as Record<string, unknown>)['errors']).toBeUndefined()
   })
 
-  it.each(['JUNIOR', 'HR', 'DROP'])(
+  // manager-role plan PR 2: MANAGER is not ADMIN here, so a finance route hides the field paths
+  it.each(['JUNIOR', 'HR', 'DROP', 'MANAGER'])(
     'returns generic message for finance route with %s role',
     (role) => {
       const host = makeHost('/api/transactions', role)

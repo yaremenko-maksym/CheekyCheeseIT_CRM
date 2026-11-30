@@ -45,7 +45,6 @@ const TYPE = 'REMOTIVE_API' as const
 const NOW = new Date('2026-11-17T10:00:00.000Z')
 const MIN = 60_000
 /** This suite's own call meter row: a fixed clock would otherwise spend one shared row across runs. */
-const METER_KEY = `role-ai-spec:${TAG}`
 
 let session: CrmAppSession
 let fx: LedgerFixtures
@@ -228,25 +227,23 @@ function fakeLog() {
   }
 }
 
+/** One pass with the fake as Jev, the only classifier the pass has. */
 function pass(
-  client: ReturnType<typeof fakeClient>['client'],
+  jev: ReturnType<typeof fakeClient>['client'],
   limit: number,
   opts: {
     now?: Date
     onDemandTypes?: readonly (typeof TYPE)[]
     log?: ReturnType<typeof fakeLog>
-    dailyBudget?: number
   } = {},
 ): Promise<RoleAiPassResult> {
   return runRoleAiPass({
     db,
-    client,
+    jev,
     log: (opts.log ?? fakeLog()).log,
     now: () => opts.now ?? NOW,
     onDemandTypes: opts.onDemandTypes ?? [],
     limit,
-    dailyBudget: opts.dailyBudget ?? 10_000,
-    meterAccountKey: METER_KEY,
   })
 }
 
@@ -345,9 +342,6 @@ describe.skipIf(!hasDatabaseUrl())('role AI pass against Postgres (roles PR 3, T
       await session.admin.query(`DELETE FROM job_dirty_work WHERE entity_id = ANY($1::uuid[])`, [
         mine,
       ])
-      await session.admin.query(`DELETE FROM job_account_meters WHERE account_key = $1`, [
-        METER_KEY,
-      ])
       // The directly inserted rows first: cleanupStore deletes every blob holding the tag.
       await session.admin.query(
         `DELETE FROM job_opportunities o WHERE o.id = ANY($1::uuid[])
@@ -443,7 +437,7 @@ describe.skipIf(!hasDatabaseUrl())('role AI pass against Postgres (roles PR 3, T
     await expect(roleAiDirty(r.id)).resolves.toEqual([])
   })
 
-  it('PROVIDER_ERROR on item 1 -> FAILED with backoff, items 2..n untouched, warn log has provider and reason', async () => {
+  it('Jev PROVIDER_ERROR on item 1 -> no FAILED row, every row stays PENDING, one deferred warn', async () => {
     const rows = [await opportunity(), await opportunity(), await opportunity()]
     const c = fakeClient(() => ({
       kind: 'unavailable',
@@ -453,31 +447,30 @@ describe.skipIf(!hasDatabaseUrl())('role AI pass against Postgres (roles PR 3, T
     }))
     const log = fakeLog()
     await expect(pass(c.client, 3, { log })).resolves.toMatchObject({
-      failed: 1,
+      failed: 0,
       stoppedBy: 'PROVIDER_ERROR',
     })
-    expect(c.calls).toHaveLength(1)
+    // Item 1, then the canned probe (R6): both fail, so it is an outage and nothing is written.
+    expect(c.calls).toHaveLength(2)
     // Newest first: the last inserted row is item 1.
-    const [first, ...rest] = [...rows].reverse() as [Row, ...Row[]]
-    await expect(cacheOf(first)).resolves.toMatchObject({
-      outcome: 'FAILED',
-      attempts: 1,
-      next_attempt_at: new Date(NOW.getTime() + 15 * MIN),
-    })
-    await expect(rolesOf(first.id)).resolves.toMatchObject({ role_status: 'PENDING' })
-    for (const r of rest) {
+    const [first] = [...rows].reverse() as [Row, ...Row[]]
+    // An outage writes no backoff row: it must not spend the per-key attempt cap (SR-L-1).
+    for (const r of rows) {
       await expect(cacheOf(r)).resolves.toBeUndefined()
       await expect(rolesOf(r.id)).resolves.toMatchObject({ role_status: 'PENDING' })
     }
-    expect(log.lines).toContainEqual([
-      'warn',
-      {
-        event: 'ROLE_AI_FAILED',
-        opportunityId: first.id,
-        provider: 'extraction-worker:/classify-roles',
-        reason: 'PROVIDER_ERROR:http',
-        status: 502,
-      },
+    expect(log.lines.filter((l) => (l as unknown[])[0] === 'warn')).toEqual([
+      [
+        'warn',
+        {
+          event: 'ROLE_AI_JEV_FAILED',
+          opportunityId: first.id,
+          provider: 'jev',
+          reason: 'PROVIDER_ERROR:http',
+          status: 502,
+          outcome: 'DEFERRED',
+        },
+      ],
     ])
   })
 
@@ -794,7 +787,7 @@ describe.skipIf(!hasDatabaseUrl())('role AI pass against Postgres (roles PR 3, T
       [a.title, a.titleKey, a.sha],
     )
     mine.push(rows[0].id as string)
-    const store = createRoleAiStore(db, [], METER_KEY)
+    const store = createRoleAiStore(db, [])
     const asCandidate = (id: string) => ({
       id,
       title: a.title,
@@ -825,7 +818,7 @@ describe.skipIf(!hasDatabaseUrl())('role AI pass against Postgres (roles PR 3, T
       [a.titleKey, a.sha],
     )
     const before = await cacheOf(a)
-    const store = createRoleAiStore(db, [], METER_KEY)
+    const store = createRoleAiStore(db, [])
     await expect(
       store.recordFailure(
         {
@@ -907,22 +900,23 @@ describe.skipIf(!hasDatabaseUrl())('role AI pass against Postgres (roles PR 3, T
     await expectUntouched(row)
   })
 
-  it('the daily budget: N calls a UTC day, then a skip, and the next UTC day calls again', async () => {
-    const rows = [await opportunity(), await opportunity(), await opportunity()]
-    const log = fakeLog()
-    const c = fakeClient(() => ok(['QA_ENGINEER'], 0.9))
-    const day = new Date('2999-03-01T23:00:00.000Z')
-    await expect(pass(c.client, 3, { now: day, dailyBudget: 2, log })).resolves.toMatchObject({
-      classified: 2,
-      stoppedBy: 'DAILY_BUDGET',
-    })
-    expect(c.calls).toHaveLength(2)
-    expect(log.lines).toContainEqual(['log', { event: 'ROLE_AI_SKIPPED', reason: 'DAILY_BUDGET' }])
-    // The oldest row waits: the same UTC day refuses it, the next one sends it.
-    await pass(c.client, 1, { now: new Date(day.getTime() + 30 * MIN), dailyBudget: 2 })
-    expect(c.calls).toHaveLength(2)
-    await pass(c.client, 1, { now: new Date(day.getTime() + 90 * MIN), dailyBudget: 2 })
-    expect(c.calls.map((x) => x.title)).toEqual([rows[2]?.title, rows[1]?.title, rows[0]?.title])
+  it('a Jev outage defers the rows unwritten; the first pass after it classifies them', async () => {
+    const rows = [await opportunity(), await opportunity()]
+    const down = fakeClient(() => ({
+      kind: 'unavailable',
+      reason: 'TIMEOUT',
+      transport: 'timeout',
+    }))
+    for (let n = 0; n < 3; n += 1)
+      await pass(down.client, 2, { now: new Date(NOW.getTime() + n * 10 * MIN) })
+    // One call and one probe per pass: Jev is off for the rest of each pass, and no row got a backoff.
+    expect(down.calls).toHaveLength(6)
+    for (const r of rows) await expect(cacheOf(r)).resolves.toBeUndefined()
+    const back = fakeClient(() => ok(['QA_ENGINEER'], 0.9))
+    await expect(
+      pass(back.client, 2, { now: new Date(NOW.getTime() + 30 * MIN) }),
+    ).resolves.toMatchObject({ classified: 2, failed: 0 })
+    for (const r of rows) await expect(rolesOf(r.id)).resolves.toMatchObject({ role_status: 'AI' })
   })
 
   it('logs never contain the title or description', async () => {
@@ -936,7 +930,8 @@ describe.skipIf(!hasDatabaseUrl())('role AI pass against Postgres (roles PR 3, T
     })
     const log = fakeLog()
     await pass(c.client, rows.length, { log })
-    expect(c.calls).toHaveLength(3)
+    // Three rows plus the canned probe after the TIMEOUT (R6).
+    expect(c.calls).toHaveLength(4)
     const text = JSON.stringify(log.lines)
     expect(text).toContain('ROLE_AI_PASS')
     expect(text).not.toContain(PREFIX)

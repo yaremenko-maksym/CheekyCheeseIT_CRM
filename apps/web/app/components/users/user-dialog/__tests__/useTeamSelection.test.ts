@@ -112,6 +112,17 @@ describe('useTeamSelection seed effect', () => {
     expect(setFieldValue).toHaveBeenLastCalledWith('teamTelegramChannel', '')
   })
 
+  // manager-role plan PR 2: only the edited user's own role seeds HRs; a MANAGER seeds none
+  it('does nothing in edit mode for a MANAGER, even one listed as a senior member', () => {
+    const a = render(
+      editArgs([team([member('m1', 'SENIOR'), member('h1', 'HR')])], {
+        editingUser: user({ id: 'm1', role: 'MANAGER' }),
+      }),
+    )
+    expect(a.result.current.selectedHrIds).toEqual([])
+    expect(a.setFieldValue).not.toHaveBeenCalled()
+  })
+
   it('does nothing in edit mode for a non-SENIOR or while teams are loading', () => {
     const a = render(
       editArgs([team([member('s1', 'SENIOR'), member('h1', 'HR')])], {

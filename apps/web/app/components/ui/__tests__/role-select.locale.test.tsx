@@ -13,7 +13,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import { render, renderHook, screen } from '@testing-library/react'
 import { loadCatalog, I18nTestProvider } from '@/test/i18n'
-import { useRoleLabel, RoleSelect, ROLE_LABEL_MESSAGES } from '../role-select'
+import { useRoleLabel, RoleSelect, ROLE_LABEL_MESSAGES, ROLE_BADGE_VARIANT } from '../role-select'
 
 describe('useRoleLabel', () => {
   it('translates ADMIN per active locale', async () => {
@@ -34,7 +34,23 @@ describe('useRoleLabel', () => {
       wrapper: I18nTestProvider,
     })
     expect(junior.current).toBe('Джуніор')
-    expect(Object.keys(ROLE_LABEL_MESSAGES)).toEqual(['ADMIN', 'SENIOR', 'JUNIOR', 'HR', 'DROP'])
+    expect(Object.keys(ROLE_LABEL_MESSAGES)).toEqual([
+      'ADMIN',
+      'SENIOR',
+      'JUNIOR',
+      'HR',
+      'DROP',
+      'MANAGER',
+    ])
+  })
+
+  it('translates MANAGER per active locale (manager-role plan PR 2)', async () => {
+    await loadCatalog('uk')
+    const { result: uk } = renderHook(() => useRoleLabel('MANAGER'), { wrapper: I18nTestProvider })
+    expect(uk.current).toBe('Менеджер')
+    await loadCatalog('en')
+    const { result: en } = renderHook(() => useRoleLabel('MANAGER'), { wrapper: I18nTestProvider })
+    expect(en.current).toBe('Manager')
   })
 })
 
@@ -73,5 +89,24 @@ describe('RoleSelect', () => {
     await loadCatalog('uk')
     render(<RoleSelect value="JUNIOR" onChange={vi.fn()} />, { wrapper: I18nTestProvider })
     expect(screen.getByText('Джуніор')).toBeInTheDocument()
+  })
+})
+
+describe('ROLE_BADGE_VARIANT (manager-role plan PR 2)', () => {
+  it('MANAGER uses the outline badge until a design task picks his colour', () => {
+    expect(ROLE_BADGE_VARIANT.MANAGER).toBe('outline')
+  })
+
+  // QA-L-2: MANAGER gets the shared `outline` placeholder badge. The picker's DROP badge
+  // (`accountant`) differs from the users list (`drop`); that divergence is pre-existing and kept.
+  it('pins the picker badge per role; MANAGER is the outline placeholder', () => {
+    expect(ROLE_BADGE_VARIANT).toEqual({
+      ADMIN: 'admin',
+      SENIOR: 'senior',
+      JUNIOR: 'junior',
+      HR: 'hr',
+      DROP: 'accountant',
+      MANAGER: 'outline',
+    })
   })
 })

@@ -115,4 +115,3 @@ export function reportCaughtError(error: unknown): void {
     // Fail-silent: error reporting must never throw or produce unhandled rejections.
   }
 }
-

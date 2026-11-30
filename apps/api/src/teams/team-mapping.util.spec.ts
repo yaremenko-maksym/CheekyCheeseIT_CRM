@@ -1,4 +1,5 @@
-import type { SessionUser } from '@crm/shared'
+import { ROLES } from '@crm/shared'
+import type { Role, SessionUser } from '@crm/shared'
 import { describe, expect, it } from 'vitest'
 import { mapTeam } from './team-mapping.util'
 import type { ProjectWithMembers, TeamWithMembers } from './team-mapping.util'
@@ -249,6 +250,37 @@ describe('mapTeam — senior-team edge cases', () => {
     const [d] = mapTeam(t, [], viewer('me', 'JUNIOR')).members
     expect(d).toMatchObject({ userId: 'd', email: null, phone: null, telegram: null })
   })
+
+  // Round-3 invariant: the roster allow-list and the JUNIOR mask set are kept by hand. Every role
+  // a JUNIOR sees on a roster must be masked, except HR (the only unmasked contact for a JUNIOR).
+  // Iterates ROLES, so a role added to the roster (or to the enum) without masking fails here.
+  it.each(['SENIOR', 'DROP'] as const)(
+    'every roster role a JUNIOR sees on a %s team is masked, except HR',
+    (type) => {
+      const t = team(
+        type,
+        ROLES.map((r) => member(`m-${r}`, user(`m-${r}`, r))),
+      )
+      const listed = mapTeam(t, [], viewer('me', 'JUNIOR')).members.filter((m) =>
+        m.userId.startsWith('m-'),
+      )
+      expect(listed.map((m) => m.userId).sort()).toEqual([
+        'm-DROP',
+        'm-HR',
+        'm-MANAGER',
+        'm-SENIOR',
+      ])
+      const contacts = Object.fromEntries(
+        listed.map((m) => [m.userId, [m.email, m.phone, m.telegram]]),
+      )
+      expect(contacts).toEqual({
+        'm-DROP': [null, null, null],
+        'm-HR': ['m-HR@x.test', '+1m-HR', '@m-HR'],
+        'm-MANAGER': [null, null, null],
+        'm-SENIOR': [null, null, null],
+      })
+    },
+  )
 })
 
 describe('mapTeam — DROP branch', () => {
@@ -396,4 +428,45 @@ describe('mapTeam — technical roles are emitted for SENIOR members only', () =
     expect(roles.get('d')).toEqual([])
     expect(roles.get('s')).toEqual(['BACKEND_ENGINEER'])
   })
+})
+
+// manager-role plan PR 2 (review round 1, SPEC-H-2 / SR-L-2): the roster is an allow-list. Every
+// role, on both team types, as a direct member row; `Record<Role, …>` makes a new role fail
+// typecheck until its row is written. Juniors reach a senior team's roster through projects only.
+const LISTED_AS_MEMBER_ROW: Record<Role, boolean> = {
+  SENIOR: true,
+  HR: true,
+  DROP: true,
+  ADMIN: false,
+  JUNIOR: false,
+  // Owner decision 2026-11-29 (review round 2, SPEC-H-5): ADMIN may add a MANAGER as a member.
+  MANAGER: true,
+}
+
+describe('mapTeam — roster allow-list, every role', () => {
+  for (const type of ['SENIOR', 'DROP'] as const) {
+    it.each(Object.entries(LISTED_AS_MEMBER_ROW))(
+      `${type} team: a %s member row is listed = %s`,
+      (role, listed) => {
+        const t = team(type, [member('x', user('x', role))])
+        const ids = mapTeam(t, [], viewer('h', 'HR')).members.map((m) => m.userId)
+        expect(ids.includes('x')).toBe(listed)
+      },
+    )
+
+    it(`${type} team: a JUNIOR viewer gets a MANAGER member row without his contacts`, () => {
+      const t = team(type, [member('x', user('x', 'MANAGER'))])
+      const row = mapTeam(t, [], viewer('j', 'JUNIOR')).members.find((m) => m.userId === 'x')
+      expect(row).toMatchObject({ email: null, phone: null, telegram: null })
+      const hrRow = mapTeam(t, [], viewer('h', 'HR')).members.find((m) => m.userId === 'x')
+      expect(hrRow?.email).toBe('x@x.test')
+    })
+
+    it(`${type} team: a role no branch names is not listed, nor are his contacts`, () => {
+      const t = team(type, [member('x', user('x', 'ACCOUNTANT'))])
+      const out = mapTeam(t, [], viewer('h', 'HR'))
+      expect(out.members).toEqual([])
+      expect(JSON.stringify(out)).not.toContain('x@x.test')
+    })
+  }
 })

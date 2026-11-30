@@ -52,6 +52,12 @@ export interface NavItem {
   roles: readonly Role[]
   /** `null` only for the profile, which lives in the shell's account entry, not in a group. */
   group: NavGroupId | null
+  /**
+   * The tablet rail's short label (tablet-rail-768), set only where `label` does not fit the 72 px
+   * rail cell on one line (OD-7: never «…», never a wrap). `label` stays the tooltip and the
+   * accessible name. Mapping: «Чекають рішення» → «Рішення», «Черга зовнішніх вакансій» → «Черга».
+   */
+  railLabel?: MessageDescriptor
   activeOptions?: { exact: boolean }
 }
 
@@ -73,11 +79,13 @@ export const NAV_ITEMS: readonly NavItem[] = [
     to: '/',
     roles: DASHBOARD_NAV_ROLES,
     group: 'overview',
+    // Stryker disable next-line ObjectLiteral,BooleanLiteral: the router in use already matches a `/` link exactly (checked in the rail and sidebar tests); kept as the explicit contract.
     activeOptions: { exact: true },
   },
   {
     id: 'pending',
     label: msg`Чекають рішення`,
+    railLabel: msg`Рішення`,
     icon: Clock,
     to: '/pending',
     roles: navRolesFor('/pending'),
@@ -159,6 +167,7 @@ export const NAV_ITEMS: readonly NavItem[] = [
   {
     id: 'job-queue',
     label: msg`Черга зовнішніх вакансій`,
+    railLabel: msg`Черга`,
     icon: Inbox,
     to: '/job-queue',
     roles: navRolesFor('/job-queue'),
@@ -198,6 +207,9 @@ export const TAB_BAR: Record<Role, readonly string[]> = {
   JUNIOR: ['project', 'finance', 'legend', 'documents', 'pending'],
   HR: ['dashboard', 'interviews', 'vacancies', 'team', 'finance'],
   DROP: ['dashboard', 'finance', 'documents', 'team', 'pending'],
+  // MANAGER is default-deny on main (#1530): only /profile, /onboarding and /pending are open and
+  // his home is /profile. His real tab set comes with his scope PRs.
+  MANAGER: ['profile', 'pending'],
 }
 
 const TAB_COUNT = 4
@@ -241,6 +253,7 @@ export function navItemForPath(pathname: string): NavItem | undefined {
       item.to === '/'
         ? pathname === '/'
         : pathname === item.to || pathname.startsWith(`${item.to}/`)
+    // Stryker disable next-line ConditionalExpression,EqualityOperator: no two NAV_ITEMS hit the same path today, so the longest-prefix tie-break is unreachable; the hit branch itself is asserted.
     if (hit && (!best || item.to.length > best.to.length)) best = item
   }
   return best

@@ -21,12 +21,16 @@ import {
 beforeEach(() => apiGet.mockReset())
 
 describe('defaultPaymentMethod', () => {
-  it.each<[Role, string]>([
-    ['SENIOR', 'USDT_ERC20'],
-    ['ADMIN', 'USDT_ERC20'],
-    ['JUNIOR', 'BANK_UAH_FOP'],
-    ['HR', 'BANK_UAH_FOP'],
-  ])('%s -> %s', (role, expected) => {
+  // exhaustive: a new role must be listed here (manager-role plan PR 2 — MANAGER is not USDT-only)
+  const EXPECTED: Record<Role, string> = {
+    SENIOR: 'USDT_ERC20',
+    ADMIN: 'USDT_ERC20',
+    JUNIOR: 'BANK_UAH_FOP',
+    HR: 'BANK_UAH_FOP',
+    DROP: 'BANK_UAH_FOP',
+    MANAGER: 'BANK_UAH_FOP',
+  }
+  it.each(Object.entries(EXPECTED) as [Role, string][])('%s -> %s', (role, expected) => {
     expect(defaultPaymentMethod(role)).toBe(expected)
   })
 })
@@ -110,6 +114,7 @@ describe('seniorRolesError (shared SENIOR role floor, SENIOR_MIN_ROLES)', () => 
     expect(seniorRolesError('SENIOR', ['BACKEND_ENGINEER'])).toBeUndefined()
     expect(seniorRolesError('JUNIOR', [])).toBeUndefined()
     expect(seniorRolesError('HR', [])).toBeUndefined()
+    expect(seniorRolesError('MANAGER', [])).toBeUndefined()
   })
 
   it('edit of a legacy SENIOR with no roles: unchanged passes (Review Focus 4)', () => {

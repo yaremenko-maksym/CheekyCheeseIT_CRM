@@ -283,16 +283,18 @@ describe('send permits (AC 6)', () => {
       'api.lever.co',
       () => leverProvider.parseConfig({ configVersion: 1, board: 'spotify' }),
       leverProvider,
+      30_000,
     ],
     [
       'Jobicy',
       'jobicy.com',
       () => jobicyProvider.parseConfig({ configVersion: 1 }),
       jobicyProvider,
+      60_000,
     ],
   ] as const)(
-    'a %s request reaches the transport with the 30 s timeout',
-    async (_n, host, config, provider) => {
+    'a %s request reaches the transport with its own timeout',
+    async (_n, host, config, provider, timeoutMs) => {
       const timeouts: unknown[] = []
       const w = world({
         input: { meter: null, allowedHosts: [host] },
@@ -306,7 +308,7 @@ describe('send permits (AC 6)', () => {
         w.ctx,
       )
       expect(timeouts.length).toBeGreaterThan(0)
-      expect(new Set(timeouts)).toEqual(new Set([30_000]))
+      expect(new Set(timeouts)).toEqual(new Set([timeoutMs]))
     },
   )
 })

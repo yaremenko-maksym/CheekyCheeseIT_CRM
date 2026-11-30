@@ -9,13 +9,17 @@
 # to tell them apart is a real call to the real service.
 #
 # Usage:
-#   check-job-source-credentials.sh <jooble|adzuna|careerjet|rapidapi>
+#   check-job-source-credentials.sh <jooble|adzuna|careerjet|rapidapi|reed|theirstack|web3career|findwork>
 #
 # Reads credentials from env (never from argv, so they never appear in `ps`):
-#   jooble    -> JOOBLE_API_KEY
-#   adzuna    -> ADZUNA_APP_ID, ADZUNA_APP_KEY
-#   careerjet -> CAREERJET_AFFID
-#   rapidapi  -> RAPIDAPI_KEY
+#   jooble     -> JOOBLE_API_KEY
+#   adzuna     -> ADZUNA_APP_ID, ADZUNA_APP_KEY
+#   careerjet  -> CAREERJET_AFFID, CAREERJET_USER_IP (optional)
+#   rapidapi   -> RAPIDAPI_KEY
+#   reed       -> REED_API_KEY
+#   theirstack -> THEIRSTACK_API_KEY
+#   web3career -> WEB3CAREER_API_TOKEN
+#   findwork   -> FINDWORK_API_TOKEN
 #
 # Exit codes: 0 = verified working. 2 = required secret missing (loud skip,
 # NOT a silent pass — see redact()/missing_secret() below). 1 = the service
@@ -58,12 +62,12 @@ WORKDIR="$(mktemp -d "${TMPDIR:-/tmp}/job-source-check-XXXXXX")"
 trap 'rm -rf "$WORKDIR"' EXIT
 
 usage() {
-  echo "Usage: $(basename "$0") <jooble|adzuna|careerjet|rapidapi|reed|theirstack>" >&2
+  echo "Usage: $(basename "$0") <jooble|adzuna|careerjet|rapidapi|reed|theirstack|web3career|findwork>" >&2
   exit 2
 }
 
 case "$SERVICE" in
-  jooble | adzuna | careerjet | rapidapi | reed | theirstack) ;;
+  jooble | adzuna | careerjet | rapidapi | reed | theirstack | web3career | findwork) ;;
   *) usage ;;
 esac
 
@@ -76,7 +80,8 @@ redact() {
   local v
   for v in "$@"; do
     [ -n "$v" ] || continue
-    out="${out//$v/[REDACTED]}"
+    # Quoted: an unquoted $v is a glob pattern, and a secret holding * [ ? would not match itself.
+    out="${out//"$v"/[REDACTED]}"
   done
   printf '%s' "$out"
 }
@@ -348,11 +353,40 @@ except json.JSONDecodeError:
     emit("FAIL", "-", "-", "HTTP 200 but the body is not JSON (bot-challenge page? wrong endpoint?)")
     sys.exit(0)
 
-if not isinstance(data, dict):
+if svc == "web3career":
+    # A jobs list is a list of dicts, or empty (a valid zero-result answer).
+    def is_jobs(v):
+        return isinstance(v, list) and all(isinstance(x, dict) for x in v)
+
+    jobs = None
+    if isinstance(data, list):
+        nested = [el for el in data if is_jobs(el)]
+        if nested:
+            # Skip metadata lists (strings); prefer a non-empty jobs list.
+            jobs = next((el for el in nested if el), nested[0])
+        elif not data or any(isinstance(el, dict) and el.get("title") for el in data):
+            jobs = data
+    elif isinstance(data, dict):
+        for key in ("jobs", "data"):
+            if is_jobs(data.get(key)):
+                jobs = data[key]
+                break
+
+    if not isinstance(jobs, list):
+        base = first_reason(data) if isinstance(data, dict) else None
+        base = base or "response has no jobs array"
+        emit("FAIL", "-", "-", f"{base} — {shape_hint(data)}")
+        sys.exit(0)
+
+    count = len(jobs)
+    company = "yes" if jobs and isinstance(jobs[0], dict) and jobs[0].get("company") else "no"
+    emit("OK", count, company, f"records={count}")
+
+elif not isinstance(data, dict):
     emit("FAIL", "-", "-", f"HTTP 200 but the body is not a JSON object — {shape_hint(data)}")
     sys.exit(0)
 
-if svc == "jooble":
+elif svc == "jooble":
     jobs = data.get("jobs")
     if not isinstance(jobs, list):
         base = first_reason(data) or "response has no 'jobs' array"
@@ -447,6 +481,16 @@ elif svc == "theirstack":
     company = "yes" if items and isinstance(items[0], dict) and items[0].get("company") else "no"
     emit("OK", count, company, f"records={count}")
 
+elif svc == "findwork":
+    results = data.get("results")
+    if not isinstance(results, list):
+        base = first_reason(data) or "response has no 'results' array"
+        emit("FAIL", "-", "-", f"{base} — {shape_hint(data)}")
+        sys.exit(0)
+    count = len(results)
+    company = "yes" if results and isinstance(results[0], dict) and results[0].get("company_name") else "no"
+    emit("OK", count, company, f"count={data.get('count', '?')}")
+
 else:
     emit("FAIL", "-", "-", f"unknown service {svc!r} — parser was not taught its response shape")
 PY
@@ -499,6 +543,30 @@ run_service() {
     shift
   done
   shift # drop --
+
+  # A secret sent via --data-urlencode (Web3.career token, Careerjet affid /
+  # user_ip) travels percent-encoded, and curl's error text or a response can
+  # echo it back in that form — so every encoded form is redacted too. curl
+  # 8.x itself writes LOWERCASE hex and '+' for a space (verified: curl 8.7.1
+  # sends "tok+en a" as "tok%2ben+a"), other encoders write uppercase / %20,
+  # so all four variants are covered. Passed to python3 through the
+  # environment, never argv (argv is visible in ps).
+  local v enc forms
+  for v in "${secrets[@]+"${secrets[@]}"}"; do
+    [ -n "$v" ] || continue
+    forms="$(REDACT_VALUE="$v" python3 -c '
+import os, re, urllib.parse
+v = os.environ["REDACT_VALUE"]
+low = lambda s: re.sub(r"%[0-9A-F]{2}", lambda m: m.group(0).lower(), s)
+q, qp = urllib.parse.quote(v, safe=""), urllib.parse.quote_plus(v, safe="")
+for f in dict.fromkeys((q, low(q), qp, low(qp))):
+    if f != v:
+        print(f)
+')"
+    while IFS= read -r enc; do
+      [ -n "$enc" ] && secrets+=("$enc")
+    done <<<"$forms"
+  done
 
   do_curl "${secrets[@]+"${secrets[@]}"}" -- "$@"
 
@@ -570,7 +638,13 @@ case "$SERVICE" in
     # their v4/Basic-Auth API, so a FAIL here can mean "this affid was never
     # valid" OR "the legacy endpoint no longer accepts anyone"; the reason
     # text this script prints is the API's own message either way.
-    run_service careerjet "$CAREERJET_AFFID" -- \
+    # CAREERJET_USER_IP is optional; defaults to 203.0.113.10 when unset.
+    user_ip="${CAREERJET_USER_IP:-203.0.113.10}"
+    redact_secrets=("$CAREERJET_AFFID")
+    if [ -n "${CAREERJET_USER_IP:-}" ]; then
+      redact_secrets+=("$CAREERJET_USER_IP")
+    fi
+    run_service careerjet "${redact_secrets[@]}" -- \
       -H "Referer: https://app.cheekycheese.tech/jobs" \
       -G "http://public.api.careerjet.net/search" \
       --data-urlencode "affid=${CAREERJET_AFFID}" \
@@ -578,7 +652,7 @@ case "$SERVICE" in
       --data-urlencode "location=Berlin" \
       --data-urlencode "locale_code=en_GB" \
       --data-urlencode "pagesize=1" \
-      --data-urlencode "user_ip=203.0.113.10" \
+      --data-urlencode "user_ip=${user_ip}" \
       --data-urlencode "user_agent=CheekyCheeseIT-CredCheck/1.0" \
       --data-urlencode "url=https://app.cheekycheese.tech/jobs"
     ;;
@@ -636,5 +710,24 @@ case "$SERVICE" in
       -H "Content-Type: application/json" \
       -H "Accept: application/json" \
       -d '{"page":0,"limit":3,"posted_at_max_age_days":7,"workplace_types_or":["remote"],"job_seniority_or":["senior"]}'
+    ;;
+
+  web3career)
+    [ -n "${WEB3CAREER_API_TOKEN:-}" ] || missing_secret web3career "WEB3CAREER_API_TOKEN is not set — this credential was never exercised this run."
+    # Web3.career (GET https://web3.career/api/v1): token query parameter.
+    # limit=1: cheapest call.
+    run_service web3career "$WEB3CAREER_API_TOKEN" -- \
+      -G "https://web3.career/api/v1" \
+      --data-urlencode "limit=1" \
+      --data-urlencode "show_description=true" \
+      --data-urlencode "token=${WEB3CAREER_API_TOKEN}"
+    ;;
+
+  findwork)
+    [ -n "${FINDWORK_API_TOKEN:-}" ] || missing_secret findwork "FINDWORK_API_TOKEN is not set — this credential was never exercised this run."
+    # Findwork (GET https://findwork.dev/api/jobs/): Authorization: Token <token> header.
+    run_service findwork "$FINDWORK_API_TOKEN" -- \
+      -H "Authorization: Token ${FINDWORK_API_TOKEN}" \
+      "https://findwork.dev/api/jobs/"
     ;;
 esac

@@ -13,7 +13,10 @@ import { apiError } from '../../common/api-error'
 import type { Env } from '../../config/env'
 import { DatabaseService } from '../../database/database.service'
 import { stripContacts } from '../structuring/contact-strip'
+import { assembleFull, jevBlockBody, pickComplete } from '../structuring/jev-structuring'
 import { buildManualStructurer } from '../structuring/model-extraction-wiring'
+import { field } from './block-assembly'
+import { jevPickReply } from './jev-block-pick'
 import type { ModelStructurer } from '../structuring/model-structurer'
 import { JobQueueScopeService } from './queue-scope.service'
 
@@ -71,12 +74,6 @@ export function createManualParsePorts(
   }
 }
 
-/** Trimmed and cut to `max`; blank is absent. */
-export function field(value: string | null, max: number): string | undefined {
-  const cut = value?.trim().slice(0, max).trim()
-  return cut ? cut : undefined
-}
-
 /** The guarded record as the wire answer: every field trimmed and capped to the response schema. */
 export function toParseResponse(record: {
   title: string | null
@@ -130,7 +127,12 @@ export async function isVacancyText(
  * 2. Jev answers one `noul` question; below the threshold the answer is `{ isVacancy: false }` and
  *    no hosted call is made. Jev down, unset or answering off-contract counts as "yes": the HR
  *    still gets the fields (degrade, never break).
- * 3. The hosted extraction is the collector's `ModelStructurer` over the worker's `/extract`, with
+ * 3. Jev first (rule `jev-first.md`): the bookmarklet's block pick (`jevPickReply`) over the
+ *    contact-stripped text, one block per line. A complete pick (`pickComplete`: a title and a
+ *    description, neither a fragment nor cut short) answers without a hosted call; otherwise (Jev
+ *    unset, failed, or the pick incomplete) the hosted extraction runs, its fields win, and Jev
+ *    fills only the fields hosted left empty.
+ * 4. The hosted extraction is the collector's `ModelStructurer` over the worker's `/extract`, with
  *    its own one-call budget per request (never the collector's per-cycle budget) and a 30 s
  *    timeout; the reply passes `guardExtractionResult` inside it. Any outcome but EXTRACTED is
  *    `JOB_QUEUE_PARSE_UNAVAILABLE` (503).
@@ -155,14 +157,30 @@ export class ManualParseService {
       this.logger.log(`manual parse: chars=${text.length} outcome=${outcome}`)
 
     // Never the text: only that Jev could not answer, so an outage shows in the logs.
-    const unavailable = () => this.logger.warn('manual parse: jev unavailable')
+    let jevDown = false
+    const unavailable = () => {
+      jevDown = true
+      this.logger.warn('manual parse: jev unavailable')
+    }
     if (!(await isVacancyText(this.ports.decision, text, unavailable))) {
       done('NOT_VACANCY')
       return { isVacancy: false }
     }
+    // Jev already failed in this request: do not wait on it a second time.
+    const fromJev = jevDown ? null : await this.jevPick(text)
+    if (fromJev?.complete) {
+      done('FILLED_JEV')
+      return toParseResponse(fromJev.fields)
+    }
     const outcome = await this.extract(text)
     if (outcome.kind !== 'EXTRACTED') {
       this.logger.warn(`manual parse: chars=${text.length} outcome=UNAVAILABLE:${outcome.kind}`)
+      // Degrade, never break: Jev's partial pick still reaches the HR; 503 only when both gave nothing.
+      const partial = fromJev && toParseResponse(fromJev.fields)
+      if (partial && Object.keys(partial).length > 1) {
+        done('FILLED_JEV_PARTIAL')
+        return partial
+      }
       throw apiError('JOB_QUEUE_PARSE_UNAVAILABLE', HttpStatus.SERVICE_UNAVAILABLE)
     }
     const [record] = outcome.records
@@ -171,7 +189,39 @@ export class ManualParseService {
       return { isVacancy: false }
     }
     done('FILLED')
-    return toParseResponse(record)
+    // Hosted ran because Jev's pick was missing or incomplete: hosted wins, Jev fills only its gaps.
+    // Trimmed first, so an empty or whitespace hosted value does not beat Jev's.
+    const jevFields = fromJev?.fields
+    return toParseResponse({
+      title: field(record.title, MANUAL_TITLE_MAX) ?? jevFields?.title ?? null,
+      company: field(record.company, MANUAL_COMPANY_MAX) ?? jevFields?.company ?? null,
+      description: field(record.description, DESCRIPTION_MD_MAX) ?? jevFields?.description ?? null,
+    })
+  }
+
+  /**
+   * Jev's block pick over the contact-stripped text as one-line blocks (`jevPickReply`, the
+   * bookmarklet's chain), with whether it answers alone (`pickComplete`); null with no Jev, on any
+   * Jev failure, or for a text with no block, so the hosted extraction answers instead
+   * (interactive: the HR is waiting, so the fallback stays).
+   */
+  private async jevPick(text: string): Promise<{
+    fields: { title: string | null; company: string | null; description: string | null }
+    complete: boolean
+  } | null> {
+    const page = jevBlockBody(text)
+    if (this.ports.decision === undefined || page === null) return null
+    const reply = await jevPickReply(this.ports.decision, page.body)
+    if (reply === null) {
+      this.logger.warn('manual parse: jev pick failed, hosted fallback')
+      return null
+    }
+    // From the full lines: Jev reads cut blocks, the HR gets the text whole.
+    const { title, company, description } = assembleFull(page, reply)
+    return {
+      fields: { title: title ?? null, company: company ?? null, description: description ?? null },
+      complete: pickComplete(page, reply, { title, description }),
+    }
   }
 
   private async extract(text: string) {

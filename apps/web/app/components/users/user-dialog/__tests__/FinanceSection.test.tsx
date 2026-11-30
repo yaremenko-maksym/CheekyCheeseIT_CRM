@@ -238,12 +238,9 @@ describe('FinanceSection — SENIOR', () => {
       expect(screen.getByTestId('pending-notice')).toHaveAttribute('data-percent', '0')
     })
 
-    it('is not rendered for non-SENIOR roles even when a proposal exists', () => {
+    it.each(['JUNIOR', 'MANAGER'])('is not rendered for %s even when a proposal exists', (role) => {
       render(
-        <Harness
-          defaults={{ role: 'JUNIOR' }}
-          editingUser={{ id: 'u1', pendingSeniorShare: pending() }}
-        />,
+        <Harness defaults={{ role }} editingUser={{ id: 'u1', pendingSeniorShare: pending() }} />,
       )
       expect(screen.queryByTestId('pending-notice')).not.toBeInTheDocument()
     })
@@ -314,7 +311,8 @@ describe('FinanceSection — salary (every other role)', () => {
     expect(screen.getByTestId('amount-value')).toBeEmptyDOMElement()
   })
 
-  it.each(['ADMIN', 'HR'])('%s sees the salary field, not a share slider', (role) => {
+  // manager-role plan PR 2: MANAGER gets the generic optional salary (his share comes later)
+  it.each(['ADMIN', 'HR', 'MANAGER'])('%s sees the salary field, not a share slider', (role) => {
     render(<Harness defaults={{ role }} />)
     expect(screen.getByTestId('amount-currency')).toBeInTheDocument()
     expect(screen.queryByRole('slider')).not.toBeInTheDocument()

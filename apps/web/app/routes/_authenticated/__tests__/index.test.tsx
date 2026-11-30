@@ -100,22 +100,7 @@ describe('AdminDashboard (routes/_authenticated/index.tsx)', () => {
     expect(screen.queryByTestId('admin-kpi-grid')).not.toBeInTheDocument()
   })
 
-  it('renders without a user yet (auth/me not in) and does not throw', () => {
-    auth.user = null
-    useAdminSummaryMock.mockReturnValue({ data: undefined, isLoading: true, isError: false })
-    render(<CrmDashboard />)
-    expect(screen.getByTestId('admin-kpi-loading')).toBeInTheDocument()
-  })
-
-  // A stale session of the retired role falls through every role branch: it gets nothing, not the admin view.
-  it('renders no admin dashboard for a role outside the dispatch', () => {
-    auth.user = { role: 'ACCOUNTANT' }
-    useAdminSummaryMock.mockClear()
-    useAdminSummaryMock.mockReturnValue({ data: makeSummary(), isLoading: false, isError: false })
-    const { container } = render(<CrmDashboard />)
-    expect(container).toBeEmptyDOMElement()
-    expect(useAdminSummaryMock).not.toHaveBeenCalled()
-  })
+  // No session, MANAGER and unknown roles: see index.role-dispatch.test.tsx (manager-role plan PR 2).
 
   it('renders the error state with both catalog strings', () => {
     useAdminSummaryMock.mockReturnValue({ data: undefined, isLoading: false, isError: true })

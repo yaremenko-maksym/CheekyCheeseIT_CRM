@@ -717,12 +717,16 @@ describe('ApplicationsService.getResumeUrl()', () => {
   // task-file-storage-hardening §2 — resumeS3Key is null once the 180-day
   // file-only retention purge has run: the application row survives, only
   // the file is gone. 404, and the presigned-URL call is never made.
-  it('role outside ADMIN/HR → 403 ADMIN_HR_ONLY, no presign attempted', async () => {
-    const { svc, s3 } = makeResumeHarness('Ivan Petrenko')
-    const senior = { id: 'senior-1', role: 'SENIOR' } as unknown as SessionUser
-    await expectApiError(svc.getResumeUrl(senior, 'vac-1', 'app-1'), 'ADMIN_HR_ONLY', 403)
-    expect(s3.getPresignedDownloadUrl).not.toHaveBeenCalled()
-  })
+  // manager-role plan PR 2: MANAGER is outside ADMIN/HR here, refused the same way.
+  it.each(['SENIOR', 'MANAGER'])(
+    'role outside ADMIN/HR (%s) → 403 ADMIN_HR_ONLY, no presign attempted',
+    async (role) => {
+      const { svc, s3 } = makeResumeHarness('Ivan Petrenko')
+      const actor = { id: 'actor-1', role } as unknown as SessionUser
+      await expectApiError(svc.getResumeUrl(actor, 'vac-1', 'app-1'), 'ADMIN_HR_ONLY', 403)
+      expect(s3.getPresignedDownloadUrl).not.toHaveBeenCalled()
+    },
+  )
 
   it('application belonging to another vacancy (IDOR) → 404 APPLICATION_NOT_FOUND', async () => {
     const { svc } = makeResumeHarness('Ivan Petrenko')
@@ -845,15 +849,19 @@ describe('ApplicationsService.getResumePreviewUrl()', () => {
   // AC3 — a role outside ADMIN/HR is denied with 404 (NOT 403, unlike the
   // sibling getResumeUrl/download endpoint) — the vacancy/application lookup
   // is never even reached.
-  it('SENIOR (role outside the team) → NotFoundException (404), no lookup attempted', async () => {
-    const { svc, vacanciesService } = makeResumeHarness('Ivan Petrenko')
-    await expectApiError(
-      svc.getResumePreviewUrl(SENIOR_ACTOR, 'vac-1', 'app-1'),
-      'APPLICATION_NOT_FOUND',
-      404,
-    )
-    expect(vacanciesService.getRowOrThrow).not.toHaveBeenCalled()
-  })
+  // manager-role plan PR 2: a MANAGER gets the same 404 as a SENIOR.
+  it.each([SENIOR_ACTOR, { id: 'manager-1', role: 'MANAGER' } as unknown as SessionUser])(
+    '$role (role outside the team) → NotFoundException (404), no lookup attempted',
+    async (actor) => {
+      const { svc, vacanciesService } = makeResumeHarness('Ivan Petrenko')
+      await expectApiError(
+        svc.getResumePreviewUrl(actor, 'vac-1', 'app-1'),
+        'APPLICATION_NOT_FOUND',
+        404,
+      )
+      expect(vacanciesService.getRowOrThrow).not.toHaveBeenCalled()
+    },
+  )
 
   it('resumeS3Key=null (retention-purged) → 404, no presign attempted', async () => {
     const { svc, s3 } = makeResumeHarness('Ivan Petrenko', { resumeS3Key: null })

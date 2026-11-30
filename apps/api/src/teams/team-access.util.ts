@@ -1,5 +1,5 @@
 import { ForbiddenException } from '@nestjs/common'
-import type { SessionUser } from '@crm/shared'
+import type { Role, SessionUser } from '@crm/shared'
 import type { ProjectWithMembers, TeamWithMembers } from './team-mapping.util'
 
 // HIGH-1 (security-audit authz-hardening): `team.members` returns EVERY row,
@@ -15,6 +15,9 @@ export function isHrOfTeam(team: TeamWithMembers, userId: string) {
   return team.members.some((m) => m.userId === userId && m.user?.role === 'HR' && m.leftAt === null)
 }
 
+/** Roles a team membership row grants team access to. A MANAGER member row grants nothing (default deny). */
+export const MEMBER_ROLES: ReadonlySet<string> = new Set<Role>(['SENIOR', 'JUNIOR', 'HR', 'DROP'])
+
 export function assertAccess(
   team: TeamWithMembers,
   currentUser: SessionUser,
@@ -27,7 +30,13 @@ export function assertAccess(
   // a DROP is allowed ONLY as a CURRENT member (`leftAt === null`); a foreign or
   // left team falls through to the final ForbiddenException, and a DROP is never
   // JUNIOR so the project derivation below can never grant it access.
-  if (team.members.some((m) => m.userId === currentUser.id && m.leftAt === null)) return
+  // manager-role plan PR 2 (AC 3): membership grants only the roles named here; any other role
+  // (MANAGER, or one added later) falls through to the deny tail.
+  if (
+    MEMBER_ROLES.has(currentUser.role) &&
+    team.members.some((m) => m.userId === currentUser.id && m.leftAt === null)
+  )
+    return
 
   // For JUNIORs: check if they have an active project with this team's senior
   // MED-2 (security-review round 2): `leftAt === null` — same fix as

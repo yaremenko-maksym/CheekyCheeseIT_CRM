@@ -513,6 +513,10 @@ const EXPECTED_SOURCE_NAME: Record<JobSourceType, string> = {
   FOURDAYWEEK_API: '4 Day Week',
   GERMANTECHJOBS_API: 'GermanTechJobs',
   JOBTECH_API: 'Arbetsförmedlingen',
+  WEB3CAREER_API: 'Web3.career',
+  FINDWORK_API: 'Findwork',
+  ADZUNA_API: 'Adzuna',
+  CAREERJET_API: 'Careerjet',
 }
 
 describe('sourceLabel', () => {
@@ -520,7 +524,7 @@ describe('sourceLabel', () => {
     expect(Object.keys(EXPECTED_SOURCE_NAME).sort()).toEqual(
       [...jobSourceTypeSchema.options].sort(),
     )
-    expect(jobSourceTypeSchema.options).toHaveLength(43)
+    expect(jobSourceTypeSchema.options).toHaveLength(47)
   })
 
   it.each(Object.entries(EXPECTED_SOURCE_NAME))('%s -> %s', (code, name) => {

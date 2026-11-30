@@ -93,4 +93,95 @@ describe('useEdgeSwipeBack', () => {
     swipe(screen.getByTestId('plain'), 10, 120)
     expect(back).not.toHaveBeenCalled()
   })
+
+  it('goes back from exactly the 20 px edge', () => {
+    render(<Harness />)
+    swipe(screen.getByTestId('plain'), 20, 130)
+    expect(back).toHaveBeenCalledTimes(1)
+  })
+
+  it('needs more than 80 px of travel, measured from the start point', () => {
+    render(<Harness />)
+    swipe(screen.getByTestId('plain'), 10, 90)
+    swipe(screen.getByTestId('plain'), 20, 95)
+    expect(back).not.toHaveBeenCalled()
+  })
+
+  it('needs the travel to be more than twice the vertical drift', () => {
+    render(<Harness />)
+    const el = screen.getByTestId('plain')
+    touch(el, 'touchstart', 10, 100)
+    touch(el, 'touchend', 110, 150)
+    expect(back).not.toHaveBeenCalled()
+  })
+
+  it('a scroller that does not overflow does not block the swipe', () => {
+    render(<Harness />)
+    const scroller = screen.getByTestId('scroller')
+    Object.defineProperty(scroller, 'scrollWidth', { value: 300 })
+    Object.defineProperty(scroller, 'clientWidth', { value: 300 })
+    swipe(screen.getByTestId('inside'), 10, 120)
+    expect(back).toHaveBeenCalledTimes(1)
+  })
+
+  it('overflowing content that is not scrollable (overflow visible) does not block the swipe', () => {
+    render(<Harness />)
+    const scroller = screen.getByTestId('scroller')
+    scroller.style.overflowX = 'visible'
+    Object.defineProperty(scroller, 'scrollWidth', { value: 900 })
+    Object.defineProperty(scroller, 'clientWidth', { value: 300 })
+    swipe(screen.getByTestId('inside'), 10, 120)
+    expect(back).toHaveBeenCalledTimes(1)
+  })
+
+  it('an overflow: scroll scroller blocks the swipe too', () => {
+    render(<Harness />)
+    const scroller = screen.getByTestId('scroller')
+    scroller.style.overflowX = 'scroll'
+    Object.defineProperty(scroller, 'scrollWidth', { value: 900 })
+    Object.defineProperty(scroller, 'clientWidth', { value: 300 })
+    swipe(screen.getByTestId('inside'), 10, 120)
+    expect(back).not.toHaveBeenCalled()
+  })
+
+  it('the search for a scroller stops at <body>', () => {
+    const body = document.body
+    const prev = body.style.overflowX
+    body.style.overflowX = 'auto'
+    Object.defineProperty(body, 'scrollWidth', { value: 900, configurable: true })
+    Object.defineProperty(body, 'clientWidth', { value: 300, configurable: true })
+    try {
+      render(<Harness />)
+      swipe(screen.getByTestId('plain'), 10, 120)
+      expect(back).toHaveBeenCalledTimes(1)
+    } finally {
+      body.style.overflowX = prev
+      Reflect.deleteProperty(body, 'scrollWidth')
+      Reflect.deleteProperty(body, 'clientWidth')
+    }
+  })
+
+  it('listens passively and removes both listeners on unmount', () => {
+    const add = vi.spyOn(document, 'addEventListener')
+    const remove = vi.spyOn(document, 'removeEventListener')
+    const { unmount } = render(<Harness />)
+    expect(add).toHaveBeenCalledWith('touchstart', expect.any(Function), { passive: true })
+    expect(add).toHaveBeenCalledWith('touchend', expect.any(Function), { passive: true })
+    const startFn = add.mock.calls.find((c) => c[0] === 'touchstart')![1]
+    const endFn = add.mock.calls.find((c) => c[0] === 'touchend')![1]
+    unmount()
+    expect(remove).toHaveBeenCalledWith('touchstart', startFn)
+    expect(remove).toHaveBeenCalledWith('touchend', endFn)
+    swipe(document.body, 10, 120)
+    expect(back).not.toHaveBeenCalled()
+    add.mockRestore()
+    remove.mockRestore()
+  })
+
+  it('turning it off after mount stops the swipe', () => {
+    const { rerender } = render(<Harness />)
+    rerender(<Harness enabled={false} />)
+    swipe(screen.getByTestId('plain'), 10, 120)
+    expect(back).not.toHaveBeenCalled()
+  })
 })

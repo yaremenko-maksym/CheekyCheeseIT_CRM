@@ -282,15 +282,17 @@ describe('self-heal: a Gemini probe obeys the vision reserve (finding 4, D2)', (
       { provider, auth: false, ownCap: { day: providerDay(provider, NOON), requests, tokens: 0 } },
     ],
   })
+  // 30 a day: the interactive reserve (9) is below the vision one (10), so the vision reserve binds.
+  const VISION = { ...GEMINI, freeLimit: { requestsPerDay: 30 } }
 
   // Production's cap port over the world's state: the listing and every probe move the count.
   const daily = async (requests: number) => {
-    const w = refreshWorld({ routes: [GEMINI], state: used('gemini', requests), cap: 'real' })
+    const w = refreshWorld({ routes: [VISION], state: used('gemini', requests), cap: 'real' })
     const result = await runDailyModelRefresh(w.deps)
     const left = ownCapRemaining(
       w.state.snapshot(),
       'gemini',
-      GEMINI.freeLimit,
+      VISION.freeLimit,
       providerDay('gemini', NOON),
     )
     return { w, outcome: result.providers.find((r) => r.provider === 'gemini'), left }
@@ -298,14 +300,14 @@ describe('self-heal: a Gemini probe obeys the vision reserve (finding 4, D2)', (
   const CAPPED = { provider: 'gemini', outcome: 'skipped', reason: 'CAP' }
 
   it('10 left: the daily refresh sends nothing, not even the listing (CR-M-1)', async () => {
-    const { w, outcome, left } = await daily(990)
+    const { w, outcome, left } = await daily(20)
     expect(w.sent).toHaveLength(0)
     expect(outcome).toEqual(CAPPED)
     expect(left).toBe(10)
   })
 
   it('11 left: the listing is the one billable call, then the reserve stops the probes', async () => {
-    const { w, outcome, left } = await daily(989)
+    const { w, outcome, left } = await daily(19)
     expect(w.sent).toHaveLength(1)
     expect(w.chats()).toHaveLength(0)
     expect(outcome).toEqual(CAPPED)
@@ -313,14 +315,14 @@ describe('self-heal: a Gemini probe obeys the vision reserve (finding 4, D2)', (
   })
 
   it('12 left: the listing and one probe, then the reserve stops the second probe', async () => {
-    const { w, outcome, left } = await daily(988)
+    const { w, outcome, left } = await daily(18)
     expect(w.chatModels()).toEqual([G1])
     expect(outcome).toEqual(CAPPED)
     expect(left).toBe(10)
   })
 
   it('13 left: the listing and both probes fit above the reserve', async () => {
-    const { w, outcome, left } = await daily(987)
+    const { w, outcome, left } = await daily(17)
     expect(w.chatModels()).toEqual([G1, G2])
     expect(outcome).toEqual({ provider: 'gemini', outcome: 'done' })
     expect(left).toBe(10)
@@ -328,7 +330,7 @@ describe('self-heal: a Gemini probe obeys the vision reserve (finding 4, D2)', (
 
   it('the chain check inside the reserve keeps a stale flag it could not re-check', async () => {
     const stale = { modelListStale: [{ provider: 'gemini', model: G1 }] }
-    const w = refreshWorld({ routes: [GEMINI], state: used('gemini', 995, stale), cap: 'real' })
+    const w = refreshWorld({ routes: [VISION], state: used('gemini', 25, stale), cap: 'real' })
     const result = await runModelChainCheck(w.deps)
     expect(w.chats()).toHaveLength(0)
     expect(result.providers).toContainEqual({
@@ -339,10 +341,25 @@ describe('self-heal: a Gemini probe obeys the vision reserve (finding 4, D2)', (
     expect(staleModelsOf(w.state.snapshot(), 'gemini')).toEqual([G1])
   })
 
-  it('a provider with no vision model is probed with any budget left', async () => {
-    const w = refreshWorld({ routes: [GROQ], state: used('groq', 999) })
+  // Self-heal is background: it leaves 30 % of every own day (GROQ: 300 of 1000) to interactive calls.
+  it('a provider with no vision model is probed above the interactive reserve', async () => {
+    const w = refreshWorld({ routes: [GROQ], state: used('groq', 699) })
     await runModelChainCheck(w.deps)
     expect(w.chats().map((s) => s.host)).toEqual([hostOf.groq, hostOf.groq])
+  })
+
+  it('a provider with no vision model is not probed inside the interactive reserve', async () => {
+    const w = refreshWorld({ routes: [GROQ], state: used('groq', 700) })
+    const result = await runModelChainCheck(w.deps)
+    expect(w.chats()).toHaveLength(0)
+    expect(result.providers).toContainEqual({ provider: 'groq', outcome: 'skipped', reason: 'CAP' })
+  })
+
+  it('the daily listing obeys the interactive reserve: 300 left sends nothing', async () => {
+    const w = refreshWorld({ routes: [GROQ], state: used('groq', 700) })
+    const result = await runDailyModelRefresh(w.deps)
+    expect(w.sent).toHaveLength(0)
+    expect(result.providers).toContainEqual({ provider: 'groq', outcome: 'skipped', reason: 'CAP' })
   })
 })
 

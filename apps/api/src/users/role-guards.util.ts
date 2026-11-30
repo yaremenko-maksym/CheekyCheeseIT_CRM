@@ -33,6 +33,12 @@ export function assertAssignableRole(role: Role): void {
   if (role === 'DROP') {
     throw apiError('DROP_ROLE_CHANGE_VIA_DEDICATED_ENDPOINT', HttpStatus.FORBIDDEN)
   }
+
+  // (3) manager-role PR 2: no transition into MANAGER is defined (teams, shares and projects of
+  // the old role would carry over); a MANAGER is created as one, and Kostya moves by data migration.
+  if (role === 'MANAGER') {
+    throw apiError('MANAGER_ROLE_CHANGE_FORBIDDEN', HttpStatus.FORBIDDEN)
+  }
 }
 
 /**
@@ -51,6 +57,10 @@ export function assertAssignableRoleOnChange(
     }
     if (requestedRole === 'DROP') {
       throw apiError('DROP_ROLE_CHANGE_VIA_DEDICATED_ENDPOINT', HttpStatus.FORBIDDEN)
+    }
+    // manager-role PR 2: neither into nor out of MANAGER (see `assertAssignableRole`).
+    if (requestedRole !== undefined && (requestedRole === 'MANAGER' || currentRole === 'MANAGER')) {
+      throw apiError('MANAGER_ROLE_CHANGE_FORBIDDEN', HttpStatus.FORBIDDEN)
     }
   }
 }

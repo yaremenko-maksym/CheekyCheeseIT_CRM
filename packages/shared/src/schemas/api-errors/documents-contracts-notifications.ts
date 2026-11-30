@@ -64,9 +64,12 @@ export const DOCUMENTS_CONTRACTS_NOTIFICATIONS_ERROR_CODES = [
   'CONTRACT_ADMIN_NOT_ALLOWED',
   'CONTRACT_NOT_EDITABLE',
   'CONTRACT_NOT_DRAFT',
+  'CONTRACT_STATUS_CHANGED',
   'CONTRACT_ALREADY_STATUS_CANNOT_REVERT',
   'CONTRACT_NOT_READY',
   'CONTRACT_UNKNOWN_CUSTOM_VARIABLE_KEYS',
+  'CONTRACT_UNFILLED_PLACEHOLDER',
+  'CONTRACT_BODY_UNFILLED_PLACEHOLDER',
   'EMPLOYEE_CONTRACT_NOT_FOUND',
   'ADMIN_DOES_NOT_SIGN_CONTRACTS',
   'LEGAL_NAME_REQUIRED',
@@ -78,8 +81,11 @@ export const DOCUMENTS_CONTRACTS_NOTIFICATIONS_ERROR_CODES = [
   'TEAM_NO_ACTIVE_SENIOR_FOR_ARCHIVE',
   'TEAM_NOT_ARCHIVED',
   'TEAM_ADMIN_CANNOT_BE_MEMBER',
+  'TEAM_ROLE_CANNOT_BE_MEMBER',
   'TEAM_ADD_SENIOR_ADMIN_ONLY',
   'TEAM_ADD_DROP_ADMIN_ONLY',
+  'TEAM_ADD_MANAGER_ADMIN_ONLY',
+  'TEAM_REMOVE_MANAGER_ADMIN_ONLY',
   'TEAM_ALREADY_HAS_SENIOR',
   'TEAM_USER_ALREADY_MEMBER',
   'TEAM_MEMBER_NOT_FOUND',
@@ -141,9 +147,12 @@ export const DOCUMENTS_CONTRACTS_NOTIFICATIONS_ERROR_PARAMS = {
   CONTRACT_ADMIN_NOT_ALLOWED: [],
   CONTRACT_NOT_EDITABLE: [],
   CONTRACT_NOT_DRAFT: [],
+  CONTRACT_STATUS_CHANGED: [],
   CONTRACT_ALREADY_STATUS_CANNOT_REVERT: ['status'],
   CONTRACT_NOT_READY: [],
   CONTRACT_UNKNOWN_CUSTOM_VARIABLE_KEYS: ['keys'],
+  CONTRACT_UNFILLED_PLACEHOLDER: ['fields', 'more', 'unsaved'],
+  CONTRACT_BODY_UNFILLED_PLACEHOLDER: ['source'],
   EMPLOYEE_CONTRACT_NOT_FOUND: [],
   ADMIN_DOES_NOT_SIGN_CONTRACTS: [],
   LEGAL_NAME_REQUIRED: [],
@@ -154,8 +163,11 @@ export const DOCUMENTS_CONTRACTS_NOTIFICATIONS_ERROR_PARAMS = {
   TEAM_NO_ACTIVE_SENIOR_FOR_ARCHIVE: [],
   TEAM_NOT_ARCHIVED: [],
   TEAM_ADMIN_CANNOT_BE_MEMBER: [],
+  TEAM_ROLE_CANNOT_BE_MEMBER: [],
   TEAM_ADD_SENIOR_ADMIN_ONLY: [],
   TEAM_ADD_DROP_ADMIN_ONLY: [],
+  TEAM_ADD_MANAGER_ADMIN_ONLY: [],
+  TEAM_REMOVE_MANAGER_ADMIN_ONLY: [],
   TEAM_ALREADY_HAS_SENIOR: [],
   TEAM_USER_ALREADY_MEMBER: [],
   TEAM_MEMBER_NOT_FOUND: [],
@@ -303,6 +315,10 @@ export const DOCUMENTS_CONTRACTS_NOTIFICATIONS_ERROR_MESSAGES: Record<
     id: 'api-error.CONTRACT_NOT_DRAFT',
     message: 'Контракт більше не чернетка — оновіть сторінку',
   },
+  CONTRACT_STATUS_CHANGED: /* i18n */ {
+    id: 'api-error.CONTRACT_STATUS_CHANGED',
+    message: 'Статус контракту щойно змінився — сторінку вже оновлено',
+  },
   CONTRACT_ALREADY_STATUS_CANNOT_REVERT: /* i18n */ {
     id: 'api-error.CONTRACT_ALREADY_STATUS_CANNOT_REVERT',
     message:
@@ -315,6 +331,16 @@ export const DOCUMENTS_CONTRACTS_NOTIFICATIONS_ERROR_MESSAGES: Record<
   CONTRACT_UNKNOWN_CUSTOM_VARIABLE_KEYS: /* i18n */ {
     id: 'api-error.CONTRACT_UNKNOWN_CUSTOM_VARIABLE_KEYS',
     message: 'У шаблоні немає таких змінних: {keys}',
+  },
+  CONTRACT_UNFILLED_PLACEHOLDER: /* i18n */ {
+    id: 'api-error.CONTRACT_UNFILLED_PLACEHOLDER',
+    message:
+      '{unsaved, select, yes {Значення за замовчуванням ще не збережено — натисніть «Готовий до підписання» у формі заповнення. } other {}}Заповніть поля, перш ніж позначати контракт готовим до підписання — вони порожні або ще містять позначку «[ВПИШИ: …]»: {fields}{more, plural, =0 {} one { і ще # поле} few { і ще # поля} many { і ще # полів} other { і ще # поля}}',
+  },
+  CONTRACT_BODY_UNFILLED_PLACEHOLDER: /* i18n */ {
+    id: 'api-error.CONTRACT_BODY_UNFILLED_PLACEHOLDER',
+    message:
+      '{source, select, requisites {У реквізитах компанії} profile {У профілі співробітника} other {У тексті контракту}} лишилася позначка «[ВПИШИ: …]» або незаповнена змінна — заповніть її, перш ніж позначати контракт готовим до підписання',
   },
   EMPLOYEE_CONTRACT_NOT_FOUND: /* i18n */ {
     id: 'api-error.EMPLOYEE_CONTRACT_NOT_FOUND',
@@ -356,6 +382,10 @@ export const DOCUMENTS_CONTRACTS_NOTIFICATIONS_ERROR_MESSAGES: Record<
     id: 'api-error.TEAM_ADMIN_CANNOT_BE_MEMBER',
     message: 'Адміністратор не може бути учасником команди',
   },
+  TEAM_ROLE_CANNOT_BE_MEMBER: /* i18n */ {
+    id: 'api-error.TEAM_ROLE_CANNOT_BE_MEMBER',
+    message: 'Користувач із цією роллю не може бути учасником команди',
+  },
   TEAM_ADD_SENIOR_ADMIN_ONLY: /* i18n */ {
     id: 'api-error.TEAM_ADD_SENIOR_ADMIN_ONLY',
     message: 'Додати сеньйора до команди може лише адміністратор',
@@ -363,6 +393,14 @@ export const DOCUMENTS_CONTRACTS_NOTIFICATIONS_ERROR_MESSAGES: Record<
   TEAM_ADD_DROP_ADMIN_ONLY: /* i18n */ {
     id: 'api-error.TEAM_ADD_DROP_ADMIN_ONLY',
     message: 'Додати дропа до команди може лише адміністратор',
+  },
+  TEAM_ADD_MANAGER_ADMIN_ONLY: /* i18n */ {
+    id: 'api-error.TEAM_ADD_MANAGER_ADMIN_ONLY',
+    message: 'Додати менеджера до команди може лише адміністратор',
+  },
+  TEAM_REMOVE_MANAGER_ADMIN_ONLY: /* i18n */ {
+    id: 'api-error.TEAM_REMOVE_MANAGER_ADMIN_ONLY',
+    message: 'Прибрати менеджера з команди може лише адміністратор',
   },
   TEAM_ALREADY_HAS_SENIOR: /* i18n */ {
     id: 'api-error.TEAM_ALREADY_HAS_SENIOR',
@@ -501,10 +539,16 @@ export const DOCUMENTS_CONTRACTS_NOTIFICATIONS_ERROR_FALLBACK_EN: Record<
   CONTRACT_ADMIN_NOT_ALLOWED: "An administrator can't have an employee contract",
   CONTRACT_NOT_EDITABLE: 'This contract can no longer be edited',
   CONTRACT_NOT_DRAFT: 'This contract is no longer a draft — refresh the page',
+  CONTRACT_STATUS_CHANGED:
+    "The contract's status just changed — the page now shows the current one",
   CONTRACT_ALREADY_STATUS_CANNOT_REVERT:
     "Can't revert to draft: the contract is already {status, select, DRAFT {a draft} READY_TO_SIGN {awaiting signature} SIGNED {signed} CANCELLED {cancelled} other {in another status}}",
   CONTRACT_NOT_READY: "The contract isn't ready to sign",
   CONTRACT_UNKNOWN_CUSTOM_VARIABLE_KEYS: 'The template has no such variables: {keys}',
+  CONTRACT_UNFILLED_PLACEHOLDER:
+    "{unsaved, select, yes {Default values aren't saved yet — press “Ready to sign” in the fill form. } other {}}Fill in these fields before marking the contract ready — they are empty or still contain a placeholder mark «[ВПИШИ: …]» (fill-in prompt). Field names as shown in the form: {fields}{more, plural, =0 {} one { and # more} other { and # more}}",
+  CONTRACT_BODY_UNFILLED_PLACEHOLDER:
+    "{source, select, requisites {The company details still contain} profile {The employee's profile still contains} other {The contract text still contains}} a placeholder mark «[ВПИШИ: …]» (fill-in prompt) or an unfilled variable. Replace it before marking the contract ready.",
   EMPLOYEE_CONTRACT_NOT_FOUND: 'No active employee contract found for this user',
   ADMIN_DOES_NOT_SIGN_CONTRACTS:
     "An administrator doesn't sign a contract — there's nothing to sign",
@@ -517,8 +561,11 @@ export const DOCUMENTS_CONTRACTS_NOTIFICATIONS_ERROR_FALLBACK_EN: Record<
   TEAM_NO_ACTIVE_SENIOR_FOR_ARCHIVE: "The team has no active senior, so it can't be archived",
   TEAM_NOT_ARCHIVED: "The team isn't archived",
   TEAM_ADMIN_CANNOT_BE_MEMBER: "An administrator can't be a team member",
+  TEAM_ROLE_CANNOT_BE_MEMBER: "A user with this role can't be a team member",
   TEAM_ADD_SENIOR_ADMIN_ONLY: 'Only an administrator can add a senior to a team',
   TEAM_ADD_DROP_ADMIN_ONLY: 'Only an administrator can add a drop to a team',
+  TEAM_ADD_MANAGER_ADMIN_ONLY: 'Only an administrator can add a manager to a team',
+  TEAM_REMOVE_MANAGER_ADMIN_ONLY: 'Only an administrator can remove a manager from a team',
   TEAM_ALREADY_HAS_SENIOR: 'The team already has a senior',
   TEAM_USER_ALREADY_MEMBER: 'The user is already a team member',
   TEAM_MEMBER_NOT_FOUND: 'Team member not found',

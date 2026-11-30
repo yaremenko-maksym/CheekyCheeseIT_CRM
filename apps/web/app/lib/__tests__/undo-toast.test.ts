@@ -97,6 +97,3 @@ describe('undo-toast store', () => {
     }
   })
 })
-
-
-

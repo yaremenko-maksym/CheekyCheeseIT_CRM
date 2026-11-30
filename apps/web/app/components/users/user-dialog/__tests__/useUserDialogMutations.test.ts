@@ -63,17 +63,21 @@ describe('useUserDialogMutations', () => {
   })
 
   describe('createMutation', () => {
-    it('POSTs /users, stores the id, advances to step 2, no toast for non-drop', async () => {
-      postMock.mockResolvedValue({ data: { id: 'new-1' } })
-      const { result, args } = setup()
-      const payload = { role: 'JUNIOR', email: 'a@b.c' } as never
-      await act(() => result.current.createMutation.mutateAsync(payload))
-      expect(postMock).toHaveBeenCalledExactlyOnceWith('/users', payload)
-      expect(args.setCreatedUserId).toHaveBeenCalledExactlyOnceWith('new-1')
-      expect(args.setCurrentStep).toHaveBeenCalledExactlyOnceWith(2)
-      expect(toastSuccess).not.toHaveBeenCalled()
-      expect(args.onClose).not.toHaveBeenCalled()
-    })
+    // manager-role plan PR 2: a MANAGER create takes the generic path (step 2, no drop toast)
+    it.each(['JUNIOR', 'MANAGER'])(
+      'POSTs /users for %s, stores the id, advances to step 2, no toast for non-drop',
+      async (role) => {
+        postMock.mockResolvedValue({ data: { id: 'new-1' } })
+        const { result, args } = setup()
+        const payload = { role, email: 'a@b.c', teamMode: 'JOIN_DROP_TEAM' } as never
+        await act(() => result.current.createMutation.mutateAsync(payload))
+        expect(postMock).toHaveBeenCalledExactlyOnceWith('/users', payload)
+        expect(args.setCreatedUserId).toHaveBeenCalledExactlyOnceWith('new-1')
+        expect(args.setCurrentStep).toHaveBeenCalledExactlyOnceWith(2)
+        expect(toastSuccess).not.toHaveBeenCalled()
+        expect(args.onClose).not.toHaveBeenCalled()
+      },
+    )
 
     it('shows the 4500ms toast only for SENIOR + JOIN_DROP_TEAM', async () => {
       postMock.mockResolvedValue({ data: { id: 'new-1' } })

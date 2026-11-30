@@ -196,4 +196,18 @@ describe('UserDialog — edit-mode prefill from full /:id profile', () => {
     expect(screen.getByTestId('user-dialog-email')).toHaveValue('junior@example.com')
     expect(screen.getByTestId('user-dialog-name')).toHaveValue('Джуніор Тест')
   })
+
+  // manager-role plan PR 2: isSelfAdminEdit is true only for the viewer's own ADMIN row. A
+  // MANAGER edited by ADMIN is locked by the MANAGER rule instead, without the self hint
+  it.each([
+    ['a MANAGER edited by ADMIN', { ...slimListItem, id: 'manager-3', role: 'MANAGER' }, false],
+    ['the ADMIN editing himself', { ...slimListItem, id: 'admin-1', role: 'ADMIN' }, true],
+  ])('%s: role select locked, self hint %s', (_label, editing, selfHint) => {
+    mockUseUser.mockReturnValue({ data: undefined, isLoading: true, error: null })
+
+    render(<UserDialog mode="edit" user={editing as never} onClose={vi.fn()} />)
+
+    expect(screen.getByTestId('user-dialog-role-trigger')).toBeDisabled()
+    expect(screen.queryByText('Свою роль змінити не можна') !== null).toBe(selfHint)
+  })
 })

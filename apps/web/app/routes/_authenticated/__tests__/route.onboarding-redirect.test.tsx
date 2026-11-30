@@ -79,6 +79,9 @@ beforeEach(async () => {
 
 afterEach(() => {
   vi.useRealTimers()
+  // every render helper spies on console.error; restore it after each test, also a failed one
+  const error = console.error
+  if (vi.isMockFunction(error)) error.mockRestore()
 })
 
 function MyProject() {
@@ -91,6 +94,7 @@ function MyProject() {
 // registered ones: build and drive it through these loose shapes (as route.preload.test.ts does).
 interface CrmTestRouter {
   navigate(to: { to: string }): Promise<void>
+  subscribe(event: 'onBeforeNavigate', fn: (e: { toLocation: ParsedLocation }) => void): () => void
   latestLocation: ParsedLocation
   state: { location: { pathname: string } }
 }
@@ -264,4 +268,140 @@ describe('_authenticated: a not-onboarded user lands on /onboarding (QA-HIGH-1)'
     })
     expect(ONBOARDING_STATUS_TIMEOUT_MS).toBe(8000)
   })
+})
+
+// Manual QA round 4 QA-L-1: a MANAGER on a route outside his map was sent to his role home
+// `/profile` before the onboarding status was in. A not-onboarded one then mounted /profile and the
+// forbidden page (403s), and bounced to /onboarding. The onboarding gate must win the redirect.
+describe('_authenticated: the onboarding gate wins over the role-home redirect (QA-L-1)', () => {
+  const manager = user('user-max', 'MANAGER')
+  const visitedProfile = vi.fn()
+  function Profile() {
+    visitedProfile()
+    // the role home asks for the profile, an endpoint the API refuses a not-onboarded MANAGER
+    useQuery({ queryKey: ['profile', 'me'], queryFn: () => apiGet('/profile/me') })
+    return <div>my profile</div>
+  }
+  function TeamPage() {
+    // team/index.tsx asks for the teams, an endpoint the API refuses a not-onboarded MANAGER
+    useQuery({ queryKey: ['teams'], queryFn: () => apiGet('/teams') })
+    return <div>team page</div>
+  }
+  function managerAt(path: string) {
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const root = createRootRouteWithContext<RouterContext>()({
+      component: () => (
+        <I18nTestProvider>
+          <QueryClientProvider client={queryClient}>
+            <Outlet />
+          </QueryClientProvider>
+        </I18nTestProvider>
+      ),
+    }) as unknown as LooseRoute
+    const layout = route({
+      getParentRoute: () => root,
+      id: '_authenticated',
+      beforeLoad: Route.options.beforeLoad,
+      component: Route.options.component,
+    })
+    const page = (p: string, component: () => ReactNode) =>
+      route({ getParentRoute: () => layout, path: p, component })
+    const crm: CrmTestRouter = router({
+      routeTree: root.addChildren([
+        layout.addChildren([
+          page('/team', TeamPage),
+          page('/profile', Profile),
+          page('/onboarding', () => <div>onboarding wizard</div>),
+        ]),
+      ]),
+      history: createMemoryHistory({ initialEntries: [path] }),
+      context: navigationContext(() => crm),
+    })
+    const navigatedTo: string[] = []
+    crm.subscribe('onBeforeNavigate', (e) => navigatedTo.push(e.toLocation.pathname))
+    render(<RouterProvider router={crm as never} />)
+    return { crm, errors, navigatedTo }
+  }
+
+  beforeEach(() => {
+    visitedProfile.mockReset()
+    me = manager
+  })
+
+  // The status answers well after the session, so a guard that does not wait for it would mount
+  // /profile first. Both a missing contract and a pending ToS alone keep him from his home.
+  it.each([
+    ['no contract, no ToS', notOnboarded],
+    ['only the ToS pending', { requiresContract: false, requiresTos: true }],
+  ])(
+    'a not-onboarded MANAGER (%s) on a forbidden route goes straight to /onboarding',
+    async (_, status) => {
+      apiGet.mockImplementation((url: string) =>
+        url === '/onboarding/status' ? answer(status, 300) : answer(url === '/auth/me' ? me : null),
+      )
+      const at = managerAt('/team')
+      await expectOnboarding(at)
+      expect(visitedProfile).not.toHaveBeenCalled()
+      expect(screen.queryByText('team page')).not.toBeInTheDocument()
+      expect(apiGet).not.toHaveBeenCalledWith('/teams')
+    },
+  )
+
+  it('an onboarded MANAGER on a forbidden route is sent to his home /profile', async () => {
+    apiGet.mockImplementation((url: string) =>
+      url === '/onboarding/status' ? answer(onboarded) : answer(url === '/auth/me' ? me : null),
+    )
+    const { crm } = managerAt('/team')
+    expect(await screen.findByText('my profile', {}, { timeout: 3000 })).toBeInTheDocument()
+    expect(crm.state.location.pathname).toBe('/profile')
+    expect(apiGet).not.toHaveBeenCalledWith('/teams')
+  })
+
+  it('a MANAGER whose onboarding status fails still leaves the forbidden route for /profile', async () => {
+    apiGet.mockImplementation((url: string) =>
+      url === '/onboarding/status'
+        ? Promise.reject(new Error('status down'))
+        : answer(url === '/auth/me' ? me : null),
+    )
+    const { crm } = managerAt('/team')
+    expect(await screen.findByText('my profile', {}, { timeout: 6000 })).toBeInTheDocument()
+    expect(crm.state.location.pathname).toBe('/profile')
+    expect(apiGet).not.toHaveBeenCalledWith('/teams')
+  })
+
+  // Round 6 LOW: TanStack Query keeps the last data when a refetch fails. A cached "onboarding
+  // required" status plus a failed refetch must still hold the guard, so /onboarding wins.
+  // Each flag alone must hold the guard, so the cases below pin both operands of the check.
+  it.each([
+    ['no contract, no ToS', notOnboarded],
+    ['only the ToS pending', { requiresContract: false, requiresTos: true }],
+    ['only the contract missing', { requiresContract: true, requiresTos: false }],
+  ])(
+    'a MANAGER whose cached status requires onboarding (%s) and whose refetch fails is not sent to /profile',
+    async (_, status) => {
+      apiGet.mockImplementation((url: string) =>
+        url === '/onboarding/status'
+          ? Promise.reject(new Error('status down'))
+          : answer(url === '/auth/me' ? me : null),
+      )
+      queryClient.setQueryData(['auth', 'me'], manager) // a restored session: the guard sees the user at once
+      queryClient.setQueryData(['onboarding-status'], status)
+      await queryClient.prefetchQuery({
+        queryKey: ['onboarding-status'],
+        queryFn: () => Promise.reject(new Error('status down')),
+        retry: false,
+        staleTime: 0, // the cached status is fresh: force the refetch that fails
+      })
+      expect(queryClient.getQueryState(['onboarding-status'])).toMatchObject({
+        status: 'error',
+        data: status,
+      })
+      const at = managerAt('/team')
+      await expectOnboarding(at)
+      // the guard never aimed at the role home, so /profile never mounted and never asked for data
+      expect(at.navigatedTo).not.toContain('/profile')
+      expect(visitedProfile).not.toHaveBeenCalled()
+      expect(apiGet).not.toHaveBeenCalledWith('/profile/me')
+    },
+  )
 })

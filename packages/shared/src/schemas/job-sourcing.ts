@@ -91,6 +91,10 @@ export const jobSourceTypeSchema = z.enum([
   'FOURDAYWEEK_API',
   'GERMANTECHJOBS_API',
   'JOBTECH_API',
+  'WEB3CAREER_API',
+  'FINDWORK_API',
+  'ADZUNA_API',
+  'CAREERJET_API',
 ])
 
 /** Lifecycle of a posting offered to one senior. */
@@ -1882,8 +1886,8 @@ export const jobQueueActivitySchema = z.enum(['OPENED', 'NOT_OPENED'])
 const csvEnumListSchema = <E extends z.ZodType<string, string>>(member: E) =>
   z
     .string()
-    // Every source type, comma-joined, is 396 characters today.
-    .max(600)
+    // Every source type, comma-joined, is 647 characters at 47 types; 1000 leaves room for more.
+    .max(1000)
     .transform((s) => [...new Set(s.split(',').map((v) => v.trim()))])
     .pipe(z.array(member))
 

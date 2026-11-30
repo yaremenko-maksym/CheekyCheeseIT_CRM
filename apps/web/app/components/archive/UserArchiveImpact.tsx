@@ -10,6 +10,7 @@ const TESTID_BY_ROLE: Record<UserImpact['role'], string> = {
   HR: 'archive-warning-hr',
   JUNIOR: 'archive-warning-junior',
   ADMIN: 'archive-warning-admin',
+  MANAGER: 'archive-warning-manager',
 }
 
 /** Single source of the "what archiving this person changes" copy — rendered by
@@ -132,6 +133,28 @@ function renderBody(entityName: string, impact: UserImpact): React.ReactNode {
             />
           </strong>{' '}
           (роль HR). Самі команди залишаться активними. Вхід у CRM для цього акаунта буде закрито.
+        </Trans>{' '}
+        <Trans>Профіль можна відновити з архіву.</Trans>
+      </>
+    )
+  }
+
+  if (impact.role === 'MANAGER') {
+    return (
+      <>
+        <Trans>
+          В архів піде профіль <Name>{entityName}</Name>; його буде прибрано з{' '}
+          <strong>
+            <Plural
+              value={impact.teamsCount ?? 0}
+              one="# команди"
+              few="# команд"
+              many="# команд"
+              other="# команди"
+            />
+          </strong>{' '}
+          (роль менеджера). Самі команди залишаться активними. Вхід у CRM для цього акаунта буде
+          закрито.
         </Trans>{' '}
         <Trans>Профіль можна відновити з архіву.</Trans>
       </>

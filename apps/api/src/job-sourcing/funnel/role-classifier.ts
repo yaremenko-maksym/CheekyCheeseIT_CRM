@@ -25,7 +25,7 @@ import { sortRoles, type TechnicalRole } from '@crm/shared'
  * each from the rule, then from an AI cache filtered to this version — which a fresh bump leaves
  * empty. So every row the new rule does not classify becomes `role_status = 'PENDING'` with no
  * roles, and is hidden in every scope until the AI pass answers it, which needs
- * `JOB_ROLE_AI_ENABLED` (default off) and is paced by `JOB_ROLE_AI_DAILY_BUDGET`. Pair a bump with
+ * `JOB_ROLE_AI_ENABLED` (default off) and Jev (`JEV_API_KEY`), at ROLE_AI_PASS_LIMIT per pass. Pair a bump with
  * either copying `job_role_classifications` rows forward under the new version, or an accepted
  * recovery window; watch `SELECT role_status, count(*) FROM job_opportunities GROUP BY 1`.
  * rc.2 (foreign developer nouns) was bumped without copy-forward: every rc.1 AI answer was irrelevant.

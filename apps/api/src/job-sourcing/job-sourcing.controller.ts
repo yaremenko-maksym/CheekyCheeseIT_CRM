@@ -52,7 +52,7 @@ const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
  * suggestion / opportunity / exclusion handlers below. A senior does not triage
  * vacancies at all — they see the RESULT of HR's queue work as interview cards
  * on their own Interviews page (`interviews.stage = 'SUBMITTED'`). Each of the
- * six service methods ALSO calls `JobSourcingService.assertNotSenior` first, so
+ * six service methods ALSO calls `JobSourcingService.assertSourcingRole` first, so
  * the refusal survives someone widening a `@Roles` set in a refactor; both
  * layers are pinned separately by job-sourcing-rbac.integration.spec.ts.
  */

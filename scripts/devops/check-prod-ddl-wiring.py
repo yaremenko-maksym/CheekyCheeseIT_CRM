@@ -1282,6 +1282,7 @@ PINNED_SINGLE_TX_FILES = {
     "2026-11-23_remove_muse_api.sql",
     "2026-11-27_accountant_role_retire.sql",
     "2026-11-28_role_type_drop_accountant.sql",
+    "2026-11-29_role_manager.sql",
 }
 
 

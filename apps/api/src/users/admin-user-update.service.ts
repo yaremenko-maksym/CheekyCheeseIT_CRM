@@ -18,7 +18,7 @@ import { assertAvatarDocument } from './user-avatar.util'
 import { updateUserRow } from './user-write.util'
 import { markResumeRecheckNeeded } from '../resumes/verification/recheck-flag'
 
-type AppRole = 'ADMIN' | 'SENIOR' | 'JUNIOR' | 'HR' | 'DROP'
+type AppRole = 'ADMIN' | 'SENIOR' | 'JUNIOR' | 'HR' | 'DROP' | 'MANAGER'
 
 export interface AdminUpdateUserInput {
   email?: string

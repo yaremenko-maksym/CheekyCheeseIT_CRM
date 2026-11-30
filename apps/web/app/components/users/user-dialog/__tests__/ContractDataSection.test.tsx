@@ -141,7 +141,7 @@ describe('ContractDataSection', () => {
     await waitFor(() => expect(legal().getAttribute('aria-invalid')).toBeNull())
   })
 
-  it.each(['SENIOR', 'HR', 'JUNIOR', 'DROP'])(
+  it.each(['SENIOR', 'HR', 'JUNIOR', 'DROP', 'MANAGER'])(
     'on submit with an empty legal name, role %s is required in create mode',
     async (role) => {
       render(<Harness role={role} isCreate />)
@@ -149,6 +149,13 @@ describe('ContractDataSection', () => {
       await waitFor(() => expect(legal().getAttribute('aria-invalid')).toBe('true'))
     },
   )
+
+  // manager-role plan, contract PR: MANAGER signs his own contract, so the section shows and the
+  // legal name is required at create like the other contract roles (it.each above)
+  it('MANAGER: the section renders', () => {
+    render(<Harness role="MANAGER" isCreate />)
+    expect(screen.getByText('Дані для контракту')).toBeInTheDocument()
+  })
 
   it('on submit with an empty legal name, edit mode shows no required error', async () => {
     render(<Harness role="SENIOR" isCreate={false} />)

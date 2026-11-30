@@ -56,6 +56,16 @@ export const updateEmployeeContractSchema = z.object({
   bodyMarkdown: z.string().min(1, 'zod.DOCUMENT_BODY_REQUIRED').max(100_000), // BIZ-14
 })
 
+/**
+ * POST /api/users/:id/contract/revert — the status the ADMIN saw (and was warned about).
+ * The API refuses with 409 CONTRACT_STATUS_CHANGED when the contract moved meanwhile,
+ * so a READY_TO_SIGN revert never silently undoes a signature (fail-closed).
+ */
+export const revertContractSchema = z.object({
+  expectedStatus: z.enum(['READY_TO_SIGN', 'SIGNED']),
+})
+
+export type RevertContractBody = z.infer<typeof revertContractSchema>
 export type EmployeeContractStatus = z.infer<typeof employeeContractStatusSchema>
 export type EmployeeContractDto = z.infer<typeof employeeContractSchema>
 export type UpdateEmployeeContractDto = z.infer<typeof updateEmployeeContractSchema>
@@ -129,3 +139,15 @@ export const contractVariablesResponseSchema = z.object({
 })
 
 export type ContractVariablesResponse = z.infer<typeof contractVariablesResponseSchema>
+
+/** The stub a template leaves for ADMIN to fill (`[ВПИШИ: ...]`); never valid in a signed contract. */
+// eslint-disable-next-line lingui/no-unlocalized-strings -- a literal token matched inside template text, never shown to a user
+export const UNFILLED_PLACEHOLDER_MARKER = '[ВПИШИ'
+
+/**
+ * A custom-variable value that still needs ADMIN input: missing, blank, or holding the
+ * `[ВПИШИ` stub. One predicate for the server mark-ready / sign guard and the fill form.
+ */
+export function isUnfilledContractValue(value: string | undefined): boolean {
+  return value === undefined || value.trim() === '' || value.includes(UNFILLED_PLACEHOLDER_MARKER)
+}

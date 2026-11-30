@@ -23,7 +23,7 @@ import {
   type FailingItem,
   type TailoredDraft,
 } from './tailored-draft'
-import { COVER, gateDraft, SKILLS, SUMMARY, type GateDeps } from './tailored-gates'
+import { COVER, gateDraft, NAMES_EMPLOYER, SKILLS, SUMMARY, type GateDeps } from './tailored-gates'
 import { bodyPosting, fitTailor, redactRun, tailorFits, type PreparedRun } from './tailored-prepare'
 import { applyVerdicts, rescore, REVIEW_REWRITE_REASON, reviewBullets } from './tailored-review'
 import { TailoredRunFailure } from './tailored-run'
@@ -167,11 +167,27 @@ function place(path: string, draft: TailoredDraft): string {
   return k === undefined ? (PLACES[unit] as string) : `${PLACES[unit]} sentence ${Number(k) + 1}`
 }
 
+/**
+ * A failing sentence, quoted after the reason: the writer never sees its previous draft, so
+ * "sentence 3" alone names nothing. Last on the line, so the line's own cut (after redaction) only
+ * shortens the quote. A sentence naming the employer is never quoted: the writer never gets the name.
+ */
+function quoteOf(f: FailingItem, draft: TailoredDraft): string {
+  const [unit, k] = f.path.split('.') as [string, string?]
+  if (k === undefined || indexesOf(f.path) !== undefined || f.detail === NAMES_EMPLOYER) return ''
+  // The path came from gating this same text, so the sentence exists.
+  const text = unit === SUMMARY ? draft.summary : draft.coverBody
+  return ` The sentence: "${splitSentences(text)[Number(k)] as string}"`
+}
+
 /** The CRM's own feedback: a place, then the gate's detail, a fixed reason or the reviewer line. */
 function feedbackOf(pending: Pending, draft: TailoredDraft): string[] {
   return [...pending.values()]
     .flat()
-    .map((f) => `${place(f.path, draft)}: ${f.detail ?? REASONS[f.reason] ?? f.reason}.`)
+    .map(
+      (f) =>
+        `${place(f.path, draft)}: ${f.detail ?? REASONS[f.reason] ?? f.reason}.${quoteOf(f, draft)}`,
+    )
 }
 
 const sameSources = (a: readonly number[], b: readonly number[]): boolean =>

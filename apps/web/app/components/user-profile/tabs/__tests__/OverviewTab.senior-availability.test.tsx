@@ -25,6 +25,11 @@ vi.mock('@/components/senior-availability/SeniorAvailabilitySection', () => ({
   ),
 }))
 
+// manager-role plan PR 2: the credentials section is a JUNIOR-only branch, read by the MANAGER block
+vi.mock('../../ProfileCredentialsSection', () => ({
+  ProfileCredentialsSection: () => <div data-testid="profile-credentials-section" />,
+}))
+
 i18n.load('uk', {})
 i18n.activate('uk')
 
@@ -85,7 +90,7 @@ describe('OverviewTab — senior availability setter', () => {
     expect(section()).toBeInTheDocument()
   })
 
-  it.each<Role>(['SENIOR', 'HR', 'JUNIOR'])('%s → another senior: absent', (role) => {
+  it.each<Role>(['SENIOR', 'HR', 'JUNIOR', 'MANAGER'])('%s → another senior: absent', (role) => {
     viewer.role = role
     renderTab(SENIOR, 'view')
     expect(section()).toBeNull()
@@ -98,5 +103,57 @@ describe('OverviewTab — senior availability setter', () => {
     unmount()
     renderTab({ ...SENIOR, archivedAt: new Date('2026-10-01T00:00:00Z') }, 'view')
     expect(section()).toBeNull()
+  })
+})
+
+// manager-role plan PR 2: a MANAGER profile takes none of the SENIOR / DROP / JUNIOR branches —
+// no availability setter, no technical roles, no share or pending badge; the stack card stays
+describe('OverviewTab — MANAGER profile', () => {
+  const MANAGER: UserProfileDto = { ...SENIOR, role: 'MANAGER', seniorSharePercent: 0 }
+
+  it.each<['self' | 'view', Role]>([
+    ['self', 'MANAGER'],
+    ['view', 'ADMIN'],
+  ])('%s (viewer %s): only the shared cards render', (mode, role) => {
+    viewer.role = role
+    // the flags the backend could set do not unlock a role branch for him
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    render(
+      <I18nProvider i18n={i18n}>
+        <QueryClientProvider client={qc}>
+          <OverviewTab
+            user={MANAGER}
+            mode={mode}
+            permissions={{ ...PERMS, fields: { projectCredentials: true } }}
+            data={{}}
+          />
+        </QueryClientProvider>
+      </I18nProvider>,
+    )
+    expect(section()).toBeNull()
+    expect(screen.queryByTestId('profile-credentials-section')).toBeNull()
+    expect(screen.getByTestId('profile-tech-stack')).toBeInTheDocument()
+    expect(screen.queryByTestId('profile-technical-roles')).toBeNull()
+    expect(screen.queryByTestId('user-senior-share-pending-badge')).toBeNull()
+    expect(screen.queryByTestId('drop-requisites-snippet')).toBeNull()
+    expect(screen.queryByTestId('drop-requisites-missing-banner')).toBeNull()
+  })
+
+  it('CONTROL: a JUNIOR with the same flag does get the credentials section', () => {
+    viewer.role = 'ADMIN'
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    render(
+      <I18nProvider i18n={i18n}>
+        <QueryClientProvider client={qc}>
+          <OverviewTab
+            user={{ ...MANAGER, role: 'JUNIOR' }}
+            mode="view"
+            permissions={{ ...PERMS, fields: { projectCredentials: true } }}
+            data={{}}
+          />
+        </QueryClientProvider>
+      </I18nProvider>,
+    )
+    expect(screen.getByTestId('profile-credentials-section')).toBeInTheDocument()
   })
 })

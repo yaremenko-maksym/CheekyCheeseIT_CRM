@@ -44,7 +44,8 @@ describe('markSeniorDirty', () => {
     expect(rows(inserts)).toEqual([['SENIOR', ID, 5, 'senior.team']])
   })
 
-  it.each(['JUNIOR', 'HR', 'ADMIN', 'DROP', null])(
+  // manager-role plan PR 2: MANAGER is on nobody's roster either
+  it.each(['JUNIOR', 'HR', 'ADMIN', 'DROP', 'MANAGER', null])(
     'enqueues nothing for %s (on nobody’s roster)',
     async (role) => {
       const { tx, inserts } = scripted(role)
@@ -58,6 +59,9 @@ describe('markRoleDirty', () => {
   it.each([
     ['JUNIOR', 'SENIOR'],
     ['SENIOR', 'HR'],
+    // manager-role plan PR 2: a role change into or out of SENIOR touches the roster, MANAGER or not
+    ['MANAGER', 'SENIOR'],
+    ['SENIOR', 'MANAGER'],
   ])('enqueues on %s -> %s (into or out of the roster)', async (from, to) => {
     const { tx, inserts } = scripted('HR')
     await expect(markRoleDirty(tx, ID, from, to)).resolves.toBe(true)
@@ -67,6 +71,9 @@ describe('markRoleDirty', () => {
   it.each([
     ['SENIOR', 'SENIOR'],
     ['JUNIOR', 'HR'],
+    // manager-role plan PR 2: a change that never touches SENIOR leaves the roster alone
+    ['MANAGER', 'JUNIOR'],
+    ['ADMIN', 'MANAGER'],
   ])('enqueues nothing on %s -> %s', async (from, to) => {
     const { tx, inserts } = scripted()
     await expect(markRoleDirty(tx, ID, from, to)).resolves.toBe(false)

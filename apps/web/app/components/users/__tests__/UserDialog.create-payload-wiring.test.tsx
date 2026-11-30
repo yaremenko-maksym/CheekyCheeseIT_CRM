@@ -251,6 +251,37 @@ describe('UserDialog — create payload wiring', () => {
     })
   })
 
+  // manager-role plan PR 2: onSubmit takes neither the SENIOR nor the DROP branch for a MANAGER —
+  // one POST /users with the salary and the bank method, no HR, no team, no technical roles
+  it('MANAGER create: POST /users carries the salary and bank method, no HR or team fields', async () => {
+    const user = userEvent.setup()
+    render(<UserDialog mode="create" open={true} onClose={vi.fn()} />)
+
+    await user.type(screen.getByTestId('user-dialog-email'), 'manager@example.com')
+    await user.type(screen.getByTestId('user-dialog-name'), 'Manager Person')
+    await selectRole(user, 'Менеджер')
+    await user.type(screen.getByTestId('user-dialog-legal-full-name'), 'Manager Legal Person')
+    await user.type(screen.getByTestId('user-dialog-bank-recipient'), 'Manager Person')
+    await user.type(screen.getByTestId('user-dialog-bank-iban'), 'UA123456789012345678901234567')
+    await user.type(screen.getByTestId('user-dialog-bank-rnokpp'), '1234567890')
+    await user.type(screen.getByTestId('amount-currency-amount-input'), '900')
+    await user.click(screen.getByTestId('wizard-next-btn'))
+
+    await waitFor(() => expect(postBody()).toBeDefined())
+    expect(mockPost.mock.calls.map((c) => String(c[0]))).not.toContain('/users/drops')
+    expect(postBody()).toMatchObject({
+      email: 'manager@example.com',
+      role: 'MANAGER',
+      legalFullName: 'Manager Legal Person',
+      paymentMethod: 'BANK_UAH_FOP',
+      monthlySalary: 900,
+      salaryCurrency: 'USD',
+    })
+    for (const key of ['hrIds', 'teamMode', 'technicalRoles', 'seniorSharePercent']) {
+      expect(key in postBody()).toBe(false)
+    }
+  })
+
   it('SENIOR create: the PATCH after going Back carries the selected HR and forced USDT', async () => {
     const user = userEvent.setup()
     render(<UserDialog mode="create" open={true} onClose={vi.fn()} />)

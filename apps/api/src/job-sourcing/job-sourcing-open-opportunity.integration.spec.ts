@@ -56,7 +56,7 @@ async function expectNotFound(p: Promise<unknown>): Promise<void> {
 
 /**
  * task-sources-07c: the queue is closed to seniors, so `openOpportunity` refuses a SENIOR with a
- * 403 BEFORE it looks the opportunity up at all (`JobSourcingService.assertNotSenior`). The refusal
+ * 403 BEFORE it looks the opportunity up at all (`JobSourcingService.assertSourcingRole`). The refusal
  * is byte-identical for a matched senior, an unmatched one and an id that does not exist, so it is
  * no more of an existence oracle than the 404 it replaced.
  */
@@ -69,7 +69,8 @@ async function expectSeniorRefusal(p: Promise<unknown>): Promise<void> {
       expect(e).toBeInstanceOf(HttpException)
       const ex = e as HttpException
       expect(ex.getStatus()).toBe(403)
-      expect(ex.message).toMatch(/ADMIN and HR; a senior sees the result as interview cards/)
+      expect(ex.message).toMatch(/You don't have permission to do this/)
+      expect(ex.getResponse()).toMatchObject({ code: 'FORBIDDEN_INSUFFICIENT_ROLE' })
     },
   )
 }

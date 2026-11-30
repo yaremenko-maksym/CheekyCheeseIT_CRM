@@ -2,10 +2,16 @@ import { ForbiddenException } from '@nestjs/common'
 import { PgDialect } from 'drizzle-orm/pg-core'
 import type { SQL } from 'drizzle-orm'
 import { describe, expect, it, vi } from 'vitest'
-import type { SessionUser } from '@crm/shared'
+import type { Role, SessionUser } from '@crm/shared'
 import { teamMembers } from '../database/schema'
 import { markSeniorDirty } from '../job-sourcing/dirty-producers'
-import { addTeamMember, removeTeamMember, type TeamMembershipDeps } from './team-membership.util'
+import { MEMBER_ROLES } from './team-access.util'
+import {
+  MEMBER_TARGET_ROLES,
+  addTeamMember,
+  removeTeamMember,
+  type TeamMembershipDeps,
+} from './team-membership.util'
 // r5 4.6 S5: the roster dirty producers are proven in job-sourcing; here they are inert.
 vi.mock('../job-sourcing/dirty-producers')
 
@@ -149,6 +155,41 @@ describe('addTeamMember', () => {
     )
   })
 
+  // manager-role plan PR 2 (review round 1, SPEC-H-2 / SR-L-2): the target role is an allow-list.
+  // Review round 2 (SPEC-H-5, owner decision 2026-11-29): ADMIN may add a MANAGER as a member; the
+  // row grants him no team access (`assertAccess` / `findAll` deny him). `Record<Role, …>` makes a
+  // new role fail typecheck until its row is written.
+  const ADD_BY_ADMIN: Record<Role, string> = {
+    SENIOR: 'ADDED',
+    JUNIOR: 'ADDED',
+    HR: 'ADDED',
+    DROP: 'ADDED',
+    ADMIN: 'TEAM_ADMIN_CANNOT_BE_MEMBER',
+    MANAGER: 'ADDED',
+  }
+  async function addAs(role: string): Promise<string> {
+    const m = makeDeps({ team: team([]), user: { id: 'u1', role, displayName: 'U' } })
+    return addTeamMember(m.deps, 'T1', 'u1', admin).then(
+      () => (m.transaction.mock.calls.length === 1 ? 'ADDED' : 'NOT WRITTEN'),
+      (e: { status?: number; response?: { code?: string } }) => {
+        if (m.transaction.mock.calls.length > 0) return 'WROTE THEN FAILED'
+        expect(e.status).toBe(400)
+        return String(e.response?.code)
+      },
+    )
+  }
+  it.each(Object.entries(ADD_BY_ADMIN))('ADMIN adds a %s target: %s', async (role, want) => {
+    expect(await addAs(role)).toBe(want)
+  })
+  // CR2-M-1: the target set is the access set plus MANAGER, exactly; one cannot drift alone.
+  it('member targets = roles membership grants access to, plus MANAGER', () => {
+    expect([...MEMBER_TARGET_ROLES].sort()).toEqual([...MEMBER_ROLES, 'MANAGER'].sort())
+    expect(MEMBER_ROLES.has('MANAGER')).toBe(false)
+  })
+  it('a target role no branch names is refused before any write', async () => {
+    expect(await addAs('ACCOUNTANT')).toBe('TEAM_ROLE_CANNOT_BE_MEMBER')
+  })
+
   it('403 TEAM_ADD_SENIOR_ADMIN_ONLY when HR adds a SENIOR', async () => {
     const m = makeDeps({
       team: team([{ userId: 'hr-1', role: 'HR' }]),
@@ -167,6 +208,18 @@ describe('addTeamMember', () => {
     })
     await expect(addTeamMember(m.deps, 'T1', 'u1', hr)).rejects.toMatchObject(
       refusal(403, 'TEAM_ADD_DROP_ADMIN_ONLY'),
+    )
+    expect(m.transaction).not.toHaveBeenCalled()
+  })
+
+  it('403 TEAM_ADD_MANAGER_ADMIN_ONLY when HR adds a MANAGER (owner: only ADMIN adds him)', async () => {
+    const m = makeDeps({
+      team: team([{ userId: 'hr-1', role: 'HR' }]),
+      user: { role: 'MANAGER' },
+      existing: undefined,
+    })
+    await expect(addTeamMember(m.deps, 'T1', 'u1', hr)).rejects.toMatchObject(
+      refusal(403, 'TEAM_ADD_MANAGER_ADMIN_ONLY'),
     )
     expect(m.transaction).not.toHaveBeenCalled()
   })
@@ -356,6 +409,39 @@ describe('removeTeamMember', () => {
     await expect(removeTeamMember(m.deps, 'T1', 's0', admin)).rejects.toMatchObject(
       refusal(400, 'TEAM_CANNOT_REMOVE_SENIOR'),
     )
+  })
+
+  it('403 TEAM_REMOVE_MANAGER_ADMIN_ONLY when the team HR removes a MANAGER: no write (owner 2026-11-29)', async () => {
+    const m = makeDeps({
+      team: team([
+        { userId: 'hr-1', role: 'HR' },
+        { userId: 'mgr', role: 'MANAGER' },
+      ]),
+    })
+    await expect(removeTeamMember(m.deps, 'T1', 'mgr', hr)).rejects.toMatchObject(
+      refusal(403, 'TEAM_REMOVE_MANAGER_ADMIN_ONLY'),
+    )
+    expect(m.transaction).not.toHaveBeenCalled()
+    expect(m.updates).toEqual([])
+    expect(m.record).not.toHaveBeenCalled()
+  })
+
+  it('ADMIN removes a MANAGER member; the team HR still removes a JUNIOR', async () => {
+    const rows: M[] = [
+      { userId: 'hr-1', role: 'HR' },
+      { userId: 'mgr', role: 'MANAGER' },
+      { userId: 'j1', role: 'JUNIOR' },
+    ]
+    const a = makeDeps({ team: team(rows) })
+    await removeTeamMember(a.deps, 'T1', 'mgr', admin)
+    expect(a.updates).toHaveLength(1)
+    expect(render(a.updates[0]!.where).params).toEqual(['T1', 'mgr'])
+    expect(a.record.mock.calls[0]![0]).toMatchObject({
+      changes: { role: { before: 'MANAGER', after: null } },
+    })
+    const h = makeDeps({ team: team(rows) })
+    await removeTeamMember(h.deps, 'T1', 'j1', hr)
+    expect(h.updates).toHaveLength(1)
   })
 
   it('400 HR_REQUIRED_MINIMUM_ONE when the last ACTIVE HR is removed (other roles / left HRs do not count)', async () => {
