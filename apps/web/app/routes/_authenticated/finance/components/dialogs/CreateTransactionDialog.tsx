@@ -9,6 +9,7 @@ import {
   kyivToday,
 } from '@crm/shared'
 import { useAuth } from '@/context/auth'
+import { useReloadGuard } from '@/hooks/use-reload-guard'
 import { useLocale } from '@/lib/i18n'
 import { api } from '@/lib/axios'
 import { getApiErrorMessage } from '@/lib/axios-utils'
@@ -159,6 +160,18 @@ export function CreateTransactionDialog({
   // amount, …) inline next to the field, instead of only the first failure in
   // a single bottom banner.
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({})
+  // Defers the SW reload while the open form holds user input (Task 0.6).
+  useReloadGuard(
+    open &&
+      (amount !== '' ||
+        notes !== '' ||
+        projectId !== '' ||
+        category !== '' ||
+        receipt.documentId !== null ||
+        receipt.externalUrl !== '' ||
+        receipt.fileName !== ''),
+    'dirty-form',
+  )
 
   useEffect(() => {
     if (!open || !salaryPrefill) return

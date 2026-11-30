@@ -28,6 +28,7 @@ import { Label } from '@/components/ui/label'
 import { UploadProgress } from '@/components/ui/upload-progress'
 import { useDocumentDownloadUrl, useUploadDocument } from '@/hooks/use-documents'
 import { useUploadProgressState } from '@/hooks/use-upload-progress-state'
+import { useReloadGuard } from '@/hooks/use-reload-guard'
 import { createImagePreviewUrl, revokeBlobUrl } from '@/lib/image-preview'
 
 /** The preview box is `max-h-40` (160 CSS px); 1024 px covers a 3× retina screen. */
@@ -327,6 +328,7 @@ export function ReceiptInput({
 
   // Busy covers the preview decode too, so a second pick cannot race the first.
   const uploading = uploadMutation.isPending || preparing
+  useReloadGuard(uploading, 'upload')
   // Read only inside the file-mode branch below.
   const hasFile = state.documentId || state.previewUrl || state.fileName
   // An untyped file (iOS Files / iCloud) may be an image; a preview the

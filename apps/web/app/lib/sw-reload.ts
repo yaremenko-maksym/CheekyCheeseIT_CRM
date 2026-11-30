@@ -19,11 +19,14 @@ export interface SWReloadOptions {
   /** true if the tab is currently visible; a reload must not interrupt use. */
   pageVisible: boolean
   /**
-   * true while a dialog is open or a write request (upload, mutation) is in
-   * flight. The iOS photo picker / camera hides the page; reloading then would
-   * wipe the form the user is filling (task-ios-file-input-freeze).
+   * true while the user is busy: a reload hold (dirty form, upload, mutation),
+   * a mutation or a write request in flight, or an open dialog. The iOS photo
+   * picker / camera hides the page; reloading then would wipe the form the
+   * user is filling (task-ios-file-input-freeze).
    */
-  userBusy?: boolean
+  busy: boolean
+  /** true when called from a resolved router navigation: a safe point even while visible. */
+  navigating: boolean
 }
 
 /**
@@ -33,8 +36,9 @@ export interface SWReloadOptions {
  *   - No controller at page start: this is the first SW install (not an update),
  *     no reload needed.
  *   - A reload is already in progress: do not duplicate it.
- *   - The page is visible: do not reload (defer until the tab is hidden).
- *   - The user is busy (open dialog / write in flight): defer to a later hide.
+ *   - The user is busy: defer to a later hide, navigation or release.
+ *   - The page is visible and this is not a navigation: do not reload (defer
+ *     until the tab is hidden or the user navigates).
  *   - Otherwise: reload.
  *
  * Pure (deterministic) function without side effects; DOM / window live in client.tsx.
@@ -43,13 +47,10 @@ export function shouldReloadOnControllerChange({
   hadControllerAtLoad,
   alreadyReloading,
   pageVisible,
-  userBusy = false,
+  busy,
+  navigating,
 }: SWReloadOptions): boolean {
-  if (!hadControllerAtLoad) return false
-  if (alreadyReloading) return false
-  if (pageVisible) return false
-  if (userBusy) return false
-  return true
+  return hadControllerAtLoad && !alreadyReloading && !busy && (!pageVisible || navigating)
 }
 
 /**

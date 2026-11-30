@@ -8,6 +8,8 @@ describe('shouldReloadOnControllerChange', () => {
         hadControllerAtLoad: false,
         alreadyReloading: false,
         pageVisible: false,
+        busy: false,
+        navigating: false,
       }),
     ).toBe(false)
   })
@@ -18,6 +20,8 @@ describe('shouldReloadOnControllerChange', () => {
         hadControllerAtLoad: true,
         alreadyReloading: false,
         pageVisible: false,
+        busy: false,
+        navigating: false,
       }),
     ).toBe(true)
   })
@@ -28,6 +32,8 @@ describe('shouldReloadOnControllerChange', () => {
         hadControllerAtLoad: true,
         alreadyReloading: true,
         pageVisible: false,
+        busy: false,
+        navigating: false,
       }),
     ).toBe(false)
   })
@@ -38,6 +44,8 @@ describe('shouldReloadOnControllerChange', () => {
         hadControllerAtLoad: false,
         alreadyReloading: true,
         pageVisible: false,
+        busy: false,
+        navigating: false,
       }),
     ).toBe(false)
   })
@@ -48,6 +56,8 @@ describe('shouldReloadOnControllerChange', () => {
         hadControllerAtLoad: true,
         alreadyReloading: false,
         pageVisible: true,
+        busy: false,
+        navigating: false,
       }),
     ).toBe(false)
   })
@@ -61,7 +71,8 @@ describe('shouldReloadOnControllerChange', () => {
         hadControllerAtLoad: true,
         alreadyReloading: false,
         pageVisible: false,
-        userBusy: true,
+        busy: true,
+        navigating: false,
       }),
     ).toBe(false)
   })
@@ -72,9 +83,61 @@ describe('shouldReloadOnControllerChange', () => {
         hadControllerAtLoad: true,
         alreadyReloading: false,
         pageVisible: false,
-        userBusy: false,
+        busy: false,
+        navigating: false,
       }),
     ).toBe(true)
+  })
+
+  // Task 0.6: a held reload (dirty form / upload / mutation) or a router navigation.
+  const base = { hadControllerAtLoad: true, alreadyReloading: false }
+
+  it('does not reload on visibilitychange while busy', () => {
+    expect(
+      shouldReloadOnControllerChange({
+        ...base,
+        pageVisible: false,
+        busy: true,
+        navigating: false,
+      }),
+    ).toBe(false)
+  })
+
+  it('reloads on the next idle navigation', () => {
+    expect(
+      shouldReloadOnControllerChange({ ...base, pageVisible: true, busy: false, navigating: true }),
+    ).toBe(true)
+  })
+
+  it('still reloads on hide when idle', () => {
+    expect(
+      shouldReloadOnControllerChange({
+        ...base,
+        pageVisible: false,
+        busy: false,
+        navigating: false,
+      }),
+    ).toBe(true)
+  })
+
+  it('does not reload on a navigation while busy', () => {
+    expect(
+      shouldReloadOnControllerChange({ ...base, pageVisible: true, busy: true, navigating: true }),
+    ).toBe(false)
+  })
+
+  it('does not reload on a navigation without a controller at load or while already reloading', () => {
+    const nav = { pageVisible: true, busy: false, navigating: true }
+    expect(
+      shouldReloadOnControllerChange({
+        ...nav,
+        hadControllerAtLoad: false,
+        alreadyReloading: false,
+      }),
+    ).toBe(false)
+    expect(
+      shouldReloadOnControllerChange({ ...nav, hadControllerAtLoad: true, alreadyReloading: true }),
+    ).toBe(false)
   })
 })
 

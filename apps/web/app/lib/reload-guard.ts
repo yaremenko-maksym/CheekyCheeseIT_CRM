@@ -8,16 +8,26 @@ export type ReloadHoldReason = 'dirty-form' | 'upload' | 'mutation'
 
 // One symbol per hold; its description keeps the reason inspectable in a debugger.
 const holds = new Set<symbol>()
+const releasedListeners = new Set<() => void>()
 
 /** Takes one hold; the returned release is idempotent. */
 export function holdReload(reason: ReloadHoldReason): () => void {
   const hold = Symbol(reason)
   holds.add(hold)
   return () => {
-    holds.delete(hold)
+    // Only the release that actually drops the last hold notifies: a repeated release is a no-op.
+    if (holds.delete(hold) && holds.size === 0) releasedListeners.forEach((cb) => cb())
   }
 }
 
 export function isReloadHeld(): boolean {
   return holds.size > 0
+}
+
+/** Calls `cb` each time the last live hold is released; returns the unsubscribe. */
+export function onReloadReleased(cb: () => void): () => void {
+  releasedListeners.add(cb)
+  return () => {
+    releasedListeners.delete(cb)
+  }
 }
