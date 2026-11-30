@@ -6727,12 +6727,13 @@ msgstr "archive v{0}"
 msgid "<0>{0}</0>: доступ до проєкту буде припинено. Гроші за проєктом більше не йтимуть через ці реквізити."
 msgstr "<0>{0}</0>: access to the project will be revoked. Project money will no longer go through these payout details."
 
-#: apps/web/app/components/shell/CommandPalette.tsx
-msgid "виконати"
-msgstr "run"
 #: apps/web/app/components/ui/pull-to-refresh.tsx
 msgid "Відпустіть, щоб оновити"
 msgstr "Release to refresh"
+
+#: apps/web/app/components/shell/CommandPalette.tsx
+msgid "виконати"
+msgstr "run"
 
 #: apps/web/app/routes/_authenticated/projects/ProjectTeamCards.tsx
 msgid "Сеньйор не призначений"
