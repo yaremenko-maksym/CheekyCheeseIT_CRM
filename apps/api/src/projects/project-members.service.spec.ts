@@ -182,6 +182,30 @@ describe('ProjectMembersService — MANAGER (manager-role plan PR 3)', () => {
     expect(h.access.assertHrCanManageProject).toHaveBeenCalledWith(project, mgr)
     expect(h.set).toHaveBeenCalledWith({ leftAt: expect.any(Date) })
   })
+
+  it('QA-MED-1: removing from his archived project is refused before any write', async () => {
+    const archived = { ...project, archivedAt: new Date('2026-11-01') }
+    const h = make({
+      project: archived,
+      activeMember: { id: 'm1' },
+      target: { id: 'u1', role: 'JUNIOR' },
+    })
+    await expect(h.svc.removeMember('p1', 'u1', mgr)).rejects.toMatchObject({
+      response: expect.objectContaining({ code: 'PROJECT_ALREADY_ARCHIVED', statusCode: 400 }),
+    })
+    expect(h.set).not.toHaveBeenCalled()
+  })
+
+  it('QA-MED-1 pin: ADMIN still removes from an archived project', async () => {
+    const archived = { ...project, archivedAt: new Date('2026-11-01') }
+    const h = make({
+      project: archived,
+      activeMember: { id: 'm1' },
+      target: { id: 'u1', role: 'JUNIOR' },
+    })
+    await h.svc.removeMember('p1', 'u1', user('ADMIN', 'adm-1'))
+    expect(h.set).toHaveBeenCalledWith({ leftAt: expect.any(Date) })
+  })
 })
 
 const whereOf = (fn: ReturnType<typeof vi.fn>, call: number) =>

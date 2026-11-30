@@ -153,6 +153,10 @@ export class ProjectMembersService {
     if (!projectForScope) throw apiError('PROJECT_NOT_FOUND', HttpStatus.NOT_FOUND)
 
     await this.access.assertHrCanManageProject(projectForScope, currentUser)
+    // QA-MED-1 / owner Q1: his archived project is out of his scope, the same refusal as addMember.
+    if (currentUser.role === 'MANAGER' && projectForScope.archivedAt) {
+      throw apiError('PROJECT_ALREADY_ARCHIVED', HttpStatus.BAD_REQUEST)
+    }
 
     const activeMember = await this.db.db.query.projectMembers.findFirst({
       where: and(

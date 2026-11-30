@@ -184,6 +184,8 @@ test.describe('MANAGER role (PR 3): his projects', () => {
     )
     await page.goto(`/projects/${FOREIGN.id}`)
     await expect(page).not.toHaveURL(/\/login/)
+    // QA-LOW-2: the refusal ends in the not-found state, not an endless skeleton
+    await expect(page.getByTestId('project-not-found')).toBeVisible({ timeout: 10_000 })
     await expect(page.getByText(FOREIGN.name)).toHaveCount(0)
     await expect(page.getByRole('button', { name: /додати до складу/i })).toHaveCount(0)
   })

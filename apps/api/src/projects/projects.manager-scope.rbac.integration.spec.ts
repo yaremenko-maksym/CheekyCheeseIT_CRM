@@ -293,6 +293,29 @@ describe.skipIf(!hasDatabaseUrl())('projects — MANAGER scope over HTTP (PR 3)'
     expect(rows.rowCount).toBe(0)
   })
 
+  it('QA-MED-1: remove member from HIS archived project → 400, the member stays', async () => {
+    await q(`INSERT INTO project_members (project_id, user_id) VALUES ($1, $2)`, [
+      PROJ_A_ARCHIVED,
+      JUNIOR_NEW,
+    ])
+    try {
+      const res = await app.call(
+        mgrA,
+        'DELETE',
+        `/api/projects/${PROJ_A_ARCHIVED}/members/${JUNIOR_NEW}`,
+      )
+      expect(res.status, JSON.stringify(res.body)).toBe(400)
+      expect(JSON.stringify(res.body)).toContain('PROJECT_ALREADY_ARCHIVED')
+      const rows = await q(
+        `SELECT left_at FROM project_members WHERE project_id = $1 AND user_id = $2`,
+        [PROJ_A_ARCHIVED, JUNIOR_NEW],
+      )
+      expect(rows.rows).toEqual([{ left_at: null }])
+    } finally {
+      await q(`DELETE FROM project_members WHERE project_id = $1`, [PROJ_A_ARCHIVED])
+    }
+  })
+
   it('SO-M-1: an archived user, even one he created, cannot join his project', async () => {
     const res = await app.call(mgrA, 'POST', `/api/projects/${PROJ_A}/members`, {
       userId: JUNIOR_ARCHIVED,
