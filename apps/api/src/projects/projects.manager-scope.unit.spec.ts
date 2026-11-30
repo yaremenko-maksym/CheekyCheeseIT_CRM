@@ -1,0 +1,294 @@
+/**
+ * Manager-role plan PR 3 (design §5), unit doubles of the projects grants. The real-DB proof is
+ * `projects.manager-scope.rbac.integration.spec.ts`; the mutation gate runs unit specs only, so
+ * these pin the same branches with the scope helpers mocked.
+ */
+import { describe, expect, it, vi } from 'vitest'
+import type { CreateProjectDto, SessionUser } from '@crm/shared'
+import { HrAccessService } from '../common/hr-access.service'
+import { isExclusivelyMine, resolveTeamManagerId } from '../common/manager-scope'
+import { makeProposeInTxStub } from '../approvals/__test-helpers__/approvals-stub'
+import { makeNotificationsStub } from '../notifications/__test-helpers__/notifications-stub'
+import { ProjectAccessService } from './project-access.service'
+import type { ProjectWithRelations } from './project-map.util'
+import { ProjectsService } from './projects.service'
+
+vi.mock('../common/manager-scope', () => ({
+  isExclusivelyMine: vi.fn(),
+  resolveTeamManagerId: vi.fn(),
+}))
+vi.mock('../job-sourcing/dirty-producers')
+
+const MGR = 'mgr-1'
+const OTHER_MGR = 'mgr-2'
+const SENIOR_ID = 'senior-1'
+
+const session = (role: SessionUser['role'], id: string): SessionUser => ({
+  id,
+  role,
+  displayName: id,
+  email: `${id}@test.spec`,
+  avatarUrl: null,
+  avatarDocumentId: null,
+  seniorSharePercent: 26,
+})
+
+function accessService() {
+  const isApprover = vi.fn().mockResolvedValue(false)
+  const select = vi.fn(() => ({
+    from: () => ({
+      where: () => Promise.resolve([]),
+      innerJoin: () => ({ where: () => Promise.resolve([]) }),
+    }),
+  }))
+  const db = { db: { select } }
+  return { svc: new ProjectAccessService(db as never, { isApprover } as never), db }
+}
+
+const activeProject = (managerId: string | null, over: Record<string, unknown> = {}) =>
+  ({
+    id: 'p-1',
+    status: 'ACTIVE',
+    seniorId: SENIOR_ID,
+    dropId: null,
+    managerId,
+    members: [],
+    ...over,
+  }) as unknown as ProjectWithRelations
+
+describe('ProjectAccessService.assertHrCanManageProject — MANAGER', () => {
+  it('his project passes', async () => {
+    const { svc } = accessService()
+    await expect(
+      svc.assertHrCanManageProject(
+        { seniorId: SENIOR_ID, dropId: null, managerId: MGR },
+        session('MANAGER', MGR),
+      ),
+    ).resolves.toBeUndefined()
+  })
+
+  it.each([
+    ['the other manager project', OTHER_MGR],
+    ['a project with no manager', null],
+    ['a caller that passes no managerId', undefined],
+  ])('%s → 403 MANAGER_PROJECT_OUT_OF_SCOPE', async (_l, managerId) => {
+    const { svc } = accessService()
+    await expect(
+      svc.assertHrCanManageProject(
+        { seniorId: SENIOR_ID, dropId: null, managerId },
+        session('MANAGER', MGR),
+      ),
+    ).rejects.toMatchObject({ status: 403, response: { code: 'MANAGER_PROJECT_OUT_OF_SCOPE' } })
+  })
+
+  it('the ADMIN is not held to managerId', async () => {
+    const { svc } = accessService()
+    await expect(
+      svc.assertHrCanManageProject(
+        { seniorId: SENIOR_ID, dropId: null, managerId: null },
+        session('ADMIN', 'admin-1'),
+      ),
+    ).resolves.toBeUndefined()
+  })
+})
+
+describe('ProjectAccessService.assertManagerMayStaff', () => {
+  it('a non-MANAGER is never checked', async () => {
+    const { svc } = accessService()
+    vi.mocked(isExclusivelyMine).mockClear()
+    await svc.assertManagerMayStaff([SENIOR_ID], session('HR', 'hr-1'))
+    expect(isExclusivelyMine).not.toHaveBeenCalled()
+  })
+
+  it('checks every given id (empty ids skipped) against the acting manager', async () => {
+    const { svc, db } = accessService()
+    vi.mocked(isExclusivelyMine).mockReset().mockResolvedValue(true)
+    await svc.assertManagerMayStaff([SENIOR_ID, null, 'drop-1'], session('MANAGER', MGR))
+    expect(vi.mocked(isExclusivelyMine).mock.calls).toEqual([
+      [db, MGR, SENIOR_ID],
+      [db, MGR, 'drop-1'],
+    ])
+  })
+
+  it('one id not exclusively his → 403 MANAGER_USER_NOT_EXCLUSIVE', async () => {
+    const { svc } = accessService()
+    vi.mocked(isExclusivelyMine)
+      .mockReset()
+      .mockResolvedValueOnce(true)
+      .mockResolvedValueOnce(false)
+    await expect(
+      svc.assertManagerMayStaff([SENIOR_ID, 'drop-1'], session('MANAGER', MGR)),
+    ).rejects.toMatchObject({ status: 403, response: { code: 'MANAGER_USER_NOT_EXCLUSIVE' } })
+  })
+})
+
+describe('ProjectAccessService.assertAccess — MANAGER on an ACTIVE project', () => {
+  it('his project passes', async () => {
+    const { svc } = accessService()
+    await expect(
+      svc.assertAccess(activeProject(MGR), session('MANAGER', MGR)),
+    ).resolves.toBeUndefined()
+  })
+
+  it('the other manager project is refused', async () => {
+    const { svc } = accessService()
+    await expect(
+      svc.assertAccess(activeProject(OTHER_MGR), session('MANAGER', MGR)),
+    ).rejects.toThrow()
+  })
+
+  it('managerId = me grants nothing to a non-MANAGER role', async () => {
+    const { svc } = accessService()
+    await expect(
+      svc.assertAccess(activeProject('junior-1'), session('JUNIOR', 'junior-1')),
+    ).rejects.toThrow()
+  })
+})
+
+function listedProject(id: string, managerId: string | null) {
+  return {
+    id,
+    name: id,
+    companyName: 'Acme',
+    domain: 'Other',
+    logoDocumentId: null,
+    logoExternalUrl: null,
+    startDate: new Date('2026-01-01'),
+    seniorId: SENIOR_ID,
+    dropId: null,
+    managerId,
+    rate: 1000,
+    currency: 'USDT',
+    seniorSharePercentOverride: null,
+    dropSharePercentOverride: null,
+    techStack: null,
+    teamSize: null,
+    benefits: null,
+    paymentType: null,
+    salaryReview: null,
+    corpTech: null,
+    notesGeneral: null,
+    status: 'ACTIVE' as const,
+    archivedAt: null,
+    createdAt: new Date('2026-01-01'),
+    updatedAt: new Date('2026-01-01'),
+    senior: null,
+    drop: null,
+    members: [],
+    legend: null,
+  }
+}
+
+function buildProjects(opts: { list?: unknown[] } = {}) {
+  let capturedValues: Record<string, unknown> | undefined
+  const db = {
+    db: {
+      query: {
+        users: { findFirst: async () => ({ id: SENIOR_ID, role: 'SENIOR', archivedAt: null }) },
+        projects: {
+          findMany: async () => opts.list ?? [],
+          findFirst: async () => ({ ...listedProject('proj-new', null), status: 'DRAFT' }),
+        },
+        teamMembers: { findFirst: async () => null, findMany: async () => [] },
+      },
+      select: () => ({
+        from: () => ({
+          where: () => Promise.resolve([]),
+          innerJoin: () => ({ where: () => Promise.resolve([]) }),
+        }),
+      }),
+      transaction: async <T>(fn: (tx: unknown) => Promise<T>): Promise<T> =>
+        fn({
+          insert: () => ({
+            values: (values: Record<string, unknown>) => {
+              capturedValues = values
+              return { returning: async () => [{ id: 'proj-new', ...values }] }
+            },
+          }),
+        }),
+    },
+  }
+  const approvals = {
+    proposeInTx: makeProposeInTxStub(),
+    isApprover: vi.fn(async () => false),
+    listSubjectIdsForApprover: vi.fn(async () => new Set<string>()),
+    getPendingApproverIds: vi.fn(async () => new Map<string, Set<string>>()),
+    getStatus: vi.fn(async () => 'NONE' as const),
+  }
+  const service = new ProjectsService(
+    db as never,
+    { record: vi.fn(async () => undefined) } as never,
+    {} as never,
+    new HrAccessService(db as never),
+    approvals as never,
+    makeNotificationsStub(),
+  )
+  return { service, db, values: () => capturedValues }
+}
+
+describe('ProjectsService.findAll — MANAGER', () => {
+  it('lists his projects only', async () => {
+    const { service } = buildProjects({
+      list: [
+        listedProject('mine', MGR),
+        listedProject('theirs', OTHER_MGR),
+        listedProject('owner', null),
+      ],
+    })
+    const res = (await service.findAll(session('MANAGER', MGR))) as { id: string }[]
+    expect(res.map((p) => p.id)).toEqual(['mine'])
+  })
+})
+
+const DTO: CreateProjectDto = {
+  name: 'Proj',
+  companyName: 'Co',
+  domain: 'Other',
+  startDate: '2026-01-01T00:00:00.000Z',
+  seniorId: SENIOR_ID,
+  rate: 1000,
+  currency: 'USDT',
+}
+
+describe('ProjectsService.create — manager assignment (AC 6)', () => {
+  it('a MANAGER: the staffing check runs on the senior, managerId = me, no team lookup', async () => {
+    vi.mocked(isExclusivelyMine).mockReset().mockResolvedValue(true)
+    vi.mocked(resolveTeamManagerId).mockReset().mockResolvedValue(OTHER_MGR)
+    const { service, values } = buildProjects()
+    await service.create(DTO, session('MANAGER', MGR))
+    expect(vi.mocked(isExclusivelyMine).mock.calls.map((c) => c.slice(1))).toEqual([
+      [MGR, SENIOR_ID],
+    ])
+    expect(values()).toMatchObject({ managerId: MGR })
+    expect(resolveTeamManagerId).not.toHaveBeenCalled()
+  })
+
+  it('a MANAGER with a senior not exclusively his → 403, nothing inserted', async () => {
+    vi.mocked(isExclusivelyMine).mockReset().mockResolvedValue(false)
+    const { service, values } = buildProjects()
+    await expect(service.create(DTO, session('MANAGER', MGR))).rejects.toMatchObject({
+      status: 403,
+      response: { code: 'MANAGER_USER_NOT_EXCLUSIVE' },
+    })
+    expect(values()).toBeUndefined()
+  })
+
+  it('the ADMIN: managerId = the manager of the senior / drop team', async () => {
+    vi.mocked(isExclusivelyMine).mockReset()
+    vi.mocked(resolveTeamManagerId).mockReset().mockResolvedValue(MGR)
+    const { service, db, values } = buildProjects()
+    await service.create(DTO, session('ADMIN', 'admin-1'))
+    expect(vi.mocked(resolveTeamManagerId).mock.calls).toEqual([[db.db, [SENIOR_ID, null]]])
+    expect(values()).toMatchObject({ managerId: MGR })
+    expect(isExclusivelyMine).not.toHaveBeenCalled()
+  })
+
+  it.each(['SENIOR', 'JUNIOR', 'DROP', 'ACCOUNTANT'] as const)(
+    'a %s cannot create',
+    async (role) => {
+      const { service, values } = buildProjects()
+      await expect(service.create(DTO, session(role, 'x-1'))).rejects.toMatchObject({ status: 403 })
+      expect(values()).toBeUndefined()
+    },
+  )
+})

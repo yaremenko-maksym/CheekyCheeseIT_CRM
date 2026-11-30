@@ -14,6 +14,7 @@ import { compileWhere } from '../finance/__test-helpers__/drizzle-where-introspe
 import { makeNotificationsStub } from '../notifications/__test-helpers__/notifications-stub'
 import { makeProposeInTxStub } from '../approvals/__test-helpers__/approvals-stub'
 import { markProjectClientDirty } from '../job-sourcing/dirty-producers'
+import { resolveTeamManagerId } from '../common/manager-scope'
 // r5 4.6 S5: the roster dirty producers are proven in job-sourcing; here they are inert.
 // The team-manager lookup of PR 3 is a real-DB query (manager-scope.integration.spec.ts); the
 // hand-rolled db mocks here do not model it.
@@ -101,6 +102,14 @@ describe('ProjectInterviewSeedService', () => {
       approverUserIds: [SENIOR_ID],
       proposedByUserId: 'actor-1',
     })
+  })
+
+  it('PR 3 (AC 6): the project gets the manager of the interview senior team', async () => {
+    vi.mocked(resolveTeamManagerId).mockResolvedValueOnce('mgr-1')
+    const { seed, inserted } = makeSeed()
+    await seed.createFromInterview(interview, ACTOR)
+    expect(vi.mocked(resolveTeamManagerId).mock.calls.at(-1)![1]).toEqual([SENIOR_ID])
+    expect(inserted[0]).toMatchObject({ managerId: 'mgr-1' })
   })
 
   it('copies every interview note onto the project', async () => {

@@ -48,7 +48,7 @@ export class ProjectAccessService {
     // Manager-role plan PR 3 (design §5): a MANAGER manages only a project with
     // `managerId = me`. A caller that passes no `managerId` refuses him.
     if (user.role === 'MANAGER') {
-      if (!project.managerId || project.managerId !== user.id) {
+      if (project.managerId !== user.id) {
         throw apiError('MANAGER_PROJECT_OUT_OF_SCOPE', HttpStatus.FORBIDDEN)
       }
       return

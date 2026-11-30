@@ -130,6 +130,32 @@ describe('ProjectMembersService.removeMember', () => {
   })
 })
 
+describe('ProjectMembersService — MANAGER (manager-role plan PR 3)', () => {
+  const mgr = user('MANAGER', 'mgr-1')
+
+  it('adds a member: the project scope runs, then the staffing check with exactly that user', async () => {
+    const h = make({ project, target: { id: 'u1', role: 'HR', archivedAt: null } })
+    await h.svc.addMember('p1', 'u1', mgr)
+    expect(h.access.assertHrCanManageProject).toHaveBeenCalledWith(project, mgr)
+    expect(h.access.assertManagerMayStaff).toHaveBeenCalledWith(['u1'], mgr)
+    expect(h.insertValues).toHaveBeenCalledWith({ projectId: 'p1', userId: 'u1' })
+  })
+
+  it('a refused staffing check writes nothing', async () => {
+    const h = make({ project, target: { id: 'u1', role: 'HR', archivedAt: null } })
+    h.access.assertManagerMayStaff.mockRejectedValueOnce(new Error('NOT_EXCLUSIVE'))
+    await expect(h.svc.addMember('p1', 'u1', mgr)).rejects.toThrow('NOT_EXCLUSIVE')
+    expect(h.insertValues).not.toHaveBeenCalled()
+  })
+
+  it('removes a member after the project scope check', async () => {
+    const h = make({ project, activeMember: { id: 'm1' }, target: { id: 'u1', role: 'JUNIOR' } })
+    await h.svc.removeMember('p1', 'u1', mgr)
+    expect(h.access.assertHrCanManageProject).toHaveBeenCalledWith(project, mgr)
+    expect(h.set).toHaveBeenCalledWith({ leftAt: expect.any(Date) })
+  })
+})
+
 const whereOf = (fn: ReturnType<typeof vi.fn>, call: number) =>
   compileWhere((fn.mock.calls[call]?.[0] as { where: unknown }).where)
 
