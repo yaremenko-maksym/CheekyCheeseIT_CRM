@@ -40,6 +40,7 @@ const ROLE_LABELS: Record<string, string> = {
   SENIOR: 'Senior',
   JUNIOR: 'Junior',
   DROP: 'Drop',
+  MANAGER: 'Manager',
   ADMIN: 'Admin',
 }
 

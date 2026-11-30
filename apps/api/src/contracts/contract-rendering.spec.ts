@@ -87,6 +87,7 @@ describe('renderContractTemplate', () => {
         ['SENIOR', 'Senior'],
         ['JUNIOR', 'Junior'],
         ['DROP', 'Drop'],
+        ['MANAGER', 'Manager'],
       ]
       for (const [role, label] of cases) {
         const { body } = renderContractTemplate('{{role}}', makeUser({ role }), FIXED_DATE)

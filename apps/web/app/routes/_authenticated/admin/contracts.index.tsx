@@ -16,8 +16,8 @@ export const Route = createFileRoute('/_authenticated/admin/contracts/')({
   component: ContractsListPage,
 })
 
-// All 5 possible roles (ADMIN excluded per spec)
-const ALL_ROLES: ContractTargetRole[] = ['HR', 'SENIOR', 'JUNIOR', 'DROP']
+// Every contract target role (ADMIN excluded per spec), in schema order
+const ALL_ROLES: readonly ContractTargetRole[] = contractTargetRoleSchema.options
 
 function ContractsListPage() {
   const { t, i18n } = useLingui()
