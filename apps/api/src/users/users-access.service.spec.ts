@@ -2,8 +2,11 @@ import { describe, expect, it, beforeEach, vi } from 'vitest'
 import type { SQL } from 'drizzle-orm'
 import { PgDialect } from 'drizzle-orm/pg-core'
 import { UsersAccessService } from './users-access.service'
+import { getManagerScope } from '../common/manager-scope'
 import type { User } from '../database/schema'
 import type { Role } from '@crm/shared'
+
+vi.mock('../common/manager-scope', () => ({ getManagerScope: vi.fn() }))
 
 const makeUser = (overrides: Partial<User>): User =>
   ({
@@ -1099,6 +1102,7 @@ describe('UsersAccessService.getViewPermissions — every role (manager-role pla
     ]) {
       ;(service as unknown as Record<string, unknown>)[helper] = vi.fn().mockResolvedValue(false)
     }
+    vi.spyOn(service, 'managerReadableUserIds').mockResolvedValue(new Set(['in-scope-id']))
   })
 
   // manager-role plan PR 2 (AC 2/3): self tabs are an explicit per-role allow-list. The Record
@@ -1125,13 +1129,36 @@ describe('UsersAccessService.getViewPermissions — every role (manager-role pla
   )
 
   it.each(['ADMIN', 'SENIOR', 'HR', 'JUNIOR', 'DROP', 'MANAGER'] as const)(
-    'MANAGER viewing a %s gets no tab and no action (default deny)',
+    'MANAGER viewing a %s out of his scope gets no tab and no action (default deny)',
     async (targetRole) => {
       const viewer = makeUser({ id: 'mgr-id', role: 'MANAGER' })
       const target = makeUser({ id: 'other-id', role: targetRole })
       const p = await service.getViewPermissions(viewer, target)
       expect(p.tabs).toEqual([])
       expect(p.actions).toEqual([])
+    },
+  )
+
+  // manager-role plan PR 3 (design §5 "See users"): a person in his scope opens the overview
+  // card only — no other tab, no action, no admin note, no FOP PII, legal name or money field.
+  it.each(['SENIOR', 'HR', 'JUNIOR', 'DROP'] as const)(
+    'MANAGER viewing a %s in his scope gets the overview card only',
+    async (targetRole) => {
+      const viewer = makeUser({ id: 'mgr-id', role: 'MANAGER' })
+      const target = makeUser({ id: 'in-scope-id', role: targetRole })
+      const p = await service.getViewPermissions(viewer, target)
+      expect(service.managerReadableUserIds).toHaveBeenCalledWith('mgr-id')
+      expect(p).toEqual({
+        tabs: ['overview'],
+        actions: [],
+        fields: {
+          techStack: true,
+          registrationDate: true,
+          realContacts: true,
+          adminNote: false,
+          fopPii: false,
+        },
+      })
     },
   )
 
@@ -1146,5 +1173,15 @@ describe('UsersAccessService.getViewPermissions — every role (manager-role pla
     const p = await service.getViewPermissions(viewer, target)
     expect(p.fields.share).toBeFalsy()
     expect(p.fields.sharePending).toBeFalsy()
+  })
+})
+
+describe('UsersAccessService.managerReadableUserIds (manager-role plan PR 3)', () => {
+  it('is the readable set of the scope helper for that manager', async () => {
+    const readable = new Set(['u-1'])
+    vi.mocked(getManagerScope).mockResolvedValue({ readableUserIds: readable } as never)
+    const db = { db: {} } as never
+    expect(await new UsersAccessService(db).managerReadableUserIds('mgr-1')).toBe(readable)
+    expect(getManagerScope).toHaveBeenCalledWith(db, 'mgr-1')
   })
 })

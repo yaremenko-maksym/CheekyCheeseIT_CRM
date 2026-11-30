@@ -38,6 +38,8 @@ const EXCEPT = {
   'UsersController.updateMeRequisites': 'self endpoint — own row only, proved below',
   'UsersController.getSalaryMeta': 'self endpoint — own row only, proved below',
   'UsersController.getProfile': 'self 200, another user refused — proved below',
+  'UsersController.findAll': 'PR 3 grant: people in scope — users.manager-scope spec',
+  'UsersController.createUser': 'PR 3 grant: scoped create — users.manager-scope spec',
   'SeniorResumesController.getStagedPdf':
     'hides the row with 404 — proved on a real staged row below',
   'UsersController.approveSeniorShareChange': 'needs a live approval row — proved below',

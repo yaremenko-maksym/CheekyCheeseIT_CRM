@@ -85,3 +85,24 @@ describe('UsersController.findAll — list RBAC gate', () => {
     expect(findAllIncludingAdmin).toHaveBeenCalledWith({ archived: 'all' })
   })
 })
+
+// manager-role plan PR 3 (design §5 "See users"): a MANAGER lists the people in his scope only.
+describe('UsersController.findAll — MANAGER', () => {
+  const rows = [{ id: 'in-1' }, { id: 'out-1' }, { id: 'in-2' }]
+  const findAll = vi.fn(() => Promise.resolve(rows))
+  const findAllIncludingAdmin = vi.fn()
+  const managerReadableUserIds = vi.fn(() => Promise.resolve(new Set(['in-1', 'in-2', 'gone'])))
+  const controller = new UsersController(
+    { findAll, findAllIncludingAdmin } as unknown as UsersService,
+    {} as unknown as AuditLogService,
+    { managerReadableUserIds } as unknown as UsersAccessService,
+  )
+
+  it('returns the non-admin list narrowed to his readable people', async () => {
+    const manager = persona('MANAGER')
+    expect(await controller.findAll(manager, 'true')).toEqual([{ id: 'in-1' }, { id: 'in-2' }])
+    expect(managerReadableUserIds).toHaveBeenCalledWith(manager.id)
+    expect(findAll).toHaveBeenCalledWith({ archived: true })
+    expect(findAllIncludingAdmin).not.toHaveBeenCalled()
+  })
+})

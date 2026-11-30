@@ -268,4 +268,54 @@ describe.skipIf(!hasDatabaseUrl())('users — MANAGER create over HTTP (PR 3)', 
     )
     expect(team.rows).toEqual([{ manager_id: null }])
   })
+
+  // design §5 "See users": the people in scope (read). Runs after the creates above.
+  const SPEC_IDS = async () => new Set([...USERS, ...(await created()).map((u) => u.id)])
+  const listed = async (who: ManagerDenyApp['manager']) => {
+    const res = await app.call(who, 'GET', '/api/users')
+    expect(res.status, JSON.stringify(res.body)).toBe(200)
+    const ids = await SPEC_IDS()
+    return (res.body as { id: string }[])
+      .map((u) => u.id)
+      .filter((id) => ids.has(id))
+      .sort()
+  }
+
+  it('list: each manager sees the people in his scope only', async () => {
+    const juniorA = (await userByEmail('junior-a'))!.id
+    const seniorNew = (await userByEmail('senior-new'))!.id
+    expect(await listed(app.manager)).toEqual([SENIOR_A, HR_A, juniorA, seniorNew].sort())
+    expect(await listed(app.otherManager)).toEqual([SENIOR_B, HR_B].sort())
+  })
+
+  it('profile: a person in his scope opens the overview card only; no team tab', async () => {
+    await q(
+      `UPDATE users SET legal_full_name = 'Legal Name', admin_note = 'note', registration_address = 'addr', monthly_salary = 900 WHERE id = $1`,
+      [SENIOR_A],
+    )
+    const res = await app.call(app.manager, 'GET', `/api/users/${SENIOR_A}`)
+    expect(res.status, JSON.stringify(res.body)).toBe(200)
+    const raw = JSON.stringify(res.body)
+    for (const secret of ['Legal Name', 'note', 'addr', '900']) expect(raw).not.toContain(secret)
+    const view = res.body as {
+      user: { id: string; legalFullName?: unknown }
+      permissions: { tabs: string[]; actions: string[] }
+      data: { overview: { adminNote: unknown } }
+    }
+    expect(view.user.id).toBe(SENIOR_A)
+    expect(view.permissions.tabs).toEqual(['overview'])
+    expect(view.permissions.actions).toEqual([])
+    expect(view.user.legalFullName ?? null).toBeNull()
+    expect(view.data.overview.adminNote).toBeNull()
+    const team = await app.call(app.manager, 'GET', `/api/users/${SENIOR_A}/team`)
+    expect(deniedReason(team)).toBeNull()
+  })
+
+  it('profile: the other manager people and a tie-less user he created are refused', async () => {
+    const tieless = (await userByEmail('hr-new'))!.id
+    for (const id of [SENIOR_B, HR_B, tieless]) {
+      const res = await app.call(app.manager, 'GET', `/api/users/${id}`)
+      expect(deniedReason(res), id).toBeNull()
+    }
+  })
 })
