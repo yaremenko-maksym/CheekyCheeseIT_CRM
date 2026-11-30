@@ -13,7 +13,7 @@ import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { ROLE_LABEL_MESSAGES } from '@/components/ui/role-select'
-import { ROLE_VARIANT } from '../constants'
+import { ROLE_VARIANT } from '@/components/users/constants'
 
 /** Members card for the team detail page (RBAC visibility + removal matrix). */
 export function MembersCard({

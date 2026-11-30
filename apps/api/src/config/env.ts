@@ -25,18 +25,6 @@ export const DEFAULT_RESUME_VERIFICATION_MAX_CONCURRENT_RUNS = 3
 export const DEFAULT_TAILORED_RESUME_MAX_CONCURRENT_RUNS = 2
 export const DEFAULT_TAILORED_RESUME_DAILY_TEAM_CAP = 50
 /**
- * Role AI model calls per UTC day when `JOB_ROLE_AI_DAILY_BUDGET` is unset (SR-M-1). The pass shares
- * the worker's hosted own caps with `/extract` and `/resume-write`: production's own caps (D5 amended
- * 2026-11-20: 100 % of each route's `freeLimit`, Cloudflare 50 %) are gemini 20 + groq 1000 +
- * cloudflare 8 + openrouter 1000 = 2028 requests a day (openrouter at 1000 `requestsPerDay` after the
- * 2026-11-20 credit purchase), one call may cost up to 7 model pairs x 2 (the correction retry) = 14
- * requests, so 2028 / 14 = 144 worst-case calls, and the pass takes half of that: 72.
- * The ceiling `JOB_ROLE_AI_DAILY_BUDGET_CEILING` is the whole worst-case day: 144 calls.
- */
-export const DEFAULT_JOB_ROLE_AI_DAILY_BUDGET = 72
-export const JOB_ROLE_AI_DAILY_BUDGET_CEILING = 144
-
-/**
  * Shape of a real git commit SHA (short or full). Shared by GIT_COMMIT's
  * preprocess AND its regex below — one pattern, not two copies that could
  * drift apart. See the GIT_COMMIT field's own comment for why a value that
@@ -233,9 +221,11 @@ const envSchema = z
     VACANCY_RETENTION_ENABLED: VACANCY_RETENTION_ENABLED_SCHEMA,
 
     // JOB_ROLE_AI_ENABLED: switch for the bounded AI role-classification pass (senior roles PR 3):
-    //   every 10 minutes it sends at most ROLE_AI_PASS_LIMIT PENDING vacancies to the extraction
-    //   worker's `/classify-roles` and writes AI / UNCLEAR roles. **Default false**: it ships dark;
-    //   with the worker env unset the pass stops at its first call (NOT_CONFIGURED) and writes nothing.
+    //   every 10 minutes it sends at most ROLE_AI_PASS_LIMIT PENDING vacancies to Jev and writes
+    //   AI / UNCLEAR roles; it also lets the recompute worker fetch the detail those rows need.
+    //   **Default false**: it ships dark. No hosted model is asked (jev-first.md): without
+    //   JEV_API_KEY, or while Jev is down, the pass writes nothing and the rows stay PENDING.
+    //   The retired JOB_ROLE_AI_DAILY_BUDGET is not in this schema: z.object drops it unread.
     JOB_ROLE_AI_ENABLED: z
       .preprocess((v) => (typeof v === 'string' ? v.toLowerCase() === 'true' : v), z.boolean())
       .default(false),
@@ -247,19 +237,6 @@ const envSchema = z
     JOB_RELEVANCE_AI_ENABLED: z
       .preprocess((v) => (typeof v === 'string' ? v.toLowerCase() === 'true' : v), z.boolean())
       .default(false),
-    // JOB_ROLE_AI_DAILY_BUDGET: model calls the role pass makes per UTC day, counted in a
-    //   `job_account_meters` row so a restart keeps the count; once spent the pass logs one
-    //   ROLE_AI_SKIPPED DAILY_BUDGET line and only applies cached answers until 00:00 UTC.
-    //   Range 1..144 (SR-L-5); blank = default.
-    JOB_ROLE_AI_DAILY_BUDGET: z.preprocess(
-      (v) => (typeof v === 'string' && v.trim() === '' ? undefined : v),
-      z.coerce
-        .number()
-        .int()
-        .min(1)
-        .max(JOB_ROLE_AI_DAILY_BUDGET_CEILING)
-        .default(DEFAULT_JOB_ROLE_AI_DAILY_BUDGET),
-    ),
 
     // JOB_QUEUE_GENERATION_PURGE_ENABLED: switch for the daily purge of expired queue generations
     //   (r5 Task 6.2, MP-13 retention). **Default false**: r5 Task 1.4 keeps new-store cleanup
@@ -475,6 +452,21 @@ const envSchema = z
     RAPIDAPI_KEY: optionalCredential(),
     THEIRSTACK_API_KEY: optionalCredential(),
     REED_API_KEY: optionalCredential(),
+    /** Web3.career API token; the API takes it as the `token` query parameter. */
+    WEB3CAREER_API_TOKEN: optionalCredential(),
+    /** Findwork API token; sent as `Authorization: Token <token>`. */
+    FINDWORK_API_TOKEN: optionalCredential(),
+    ADZUNA_APP_ID: optionalCredential(),
+    ADZUNA_APP_KEY: optionalCredential(),
+    CAREERJET_AFFID: optionalCredential(),
+    /**
+     * The server's own public egress IP, sent as Careerjet's required `user_ip`. An IPv4 or IPv6
+     * address, blank = unset; not the credential floor (`1.1.1.1` is 7 characters and still redactable).
+     */
+    CAREERJET_USER_IP: z.preprocess(
+      (v) => (typeof v === 'string' && v.trim() === '' ? undefined : v),
+      z.union([z.ipv4(), z.ipv6()]).optional(),
+    ),
 
     // r5 Task 2.5 T5 — how long one daily handler (02:30 HTML, 05:00 API) keeps claiming sources.
     // Ceiling 2 h so the 02:30 window is over before the 05:00 one starts; blank = default.

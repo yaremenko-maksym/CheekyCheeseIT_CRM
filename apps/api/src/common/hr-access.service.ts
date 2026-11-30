@@ -7,6 +7,20 @@ import { teamMembers, users } from '../database/schema'
 export type HrScope = { seniorIds: string[]; dropIds: string[] }
 
 /**
+ * Whose active team row makes him a teammate: every role but MANAGER. Owner decision 2026-11-29:
+ * ADMIN may add a MANAGER to a team, and that row lists him on the team card only; it never puts
+ * him in, or his rows into, anyone's teammate scope. An allow-list naming today's roles, so a role
+ * added later is no teammate until someone decides it is.
+ */
+export const TEAMMATE_ROLES: ReadonlySet<string> = new Set<Role>([
+  'ADMIN',
+  'SENIOR',
+  'JUNIOR',
+  'HR',
+  'DROP',
+])
+
+/**
  * The HR project scope as id sets: SENIOR and DROP users that are active members
  * (leftAt IS NULL) of the HR's active teams. A project is in scope when its
  * `seniorId` is in `seniorIds` OR its `dropId` is in `dropIds`. A free function
@@ -76,10 +90,10 @@ export class HrAccessService {
    * Returns true if `hrId` and `userId` are both active members of at least one
    * common team. Both memberships must have leftAt IS NULL.
    *
-   * Note: this is intentionally role-agnostic on the target. Callers that need
-   * the target to be a SENIOR specifically already know that from context
-   * (e.g. project.seniorId). Keeping it relationship-only matches the legend
-   * semantics exactly and avoids a redundant join.
+   * The target must hold a role in `TEAMMATE_ROLES`: a MANAGER member row is no
+   * shared team, so the target side joins `users` for the role. Beyond that it does
+   * not narrow the target role — callers that need a SENIOR specifically already
+   * know that from context (e.g. project.seniorId).
    */
   async hrSharesActiveTeamWith(hrId: string, userId: string): Promise<boolean> {
     const hrTeams = await this.db.db
@@ -98,11 +112,14 @@ export class HrAccessService {
     const shared = await this.db.db
       .select({ id: teamMembers.id })
       .from(teamMembers)
+      .innerJoin(users, eq(users.id, teamMembers.userId))
       .where(
         and(
           eq(teamMembers.userId, userId),
           inArray(teamMembers.teamId, teamIds),
           isNull(teamMembers.leftAt),
+          // a MANAGER member row is no shared team (TEAMMATE_ROLES)
+          inArray(users.role, [...TEAMMATE_ROLES] as Role[]),
         ),
       )
       .limit(1)
@@ -126,9 +143,10 @@ export class HrAccessService {
   /**
    * Returns every OTHER user (id + role) that is an active (leftAt IS NULL)
    * member of at least one team `actorId` is also an active member of.
-   * Role-agnostic on BOTH sides — a SENIOR calling this gets their own team
+   * The actor role is not checked — a SENIOR calling this gets their own team
    * peers, not just the HR case `hrSharesActiveTeamWith` was originally
-   * written for. `actorId` itself is never included.
+   * written for. A peer is returned only when his role is in `TEAMMATE_ROLES`
+   * (a MANAGER member row is no teammate). `actorId` itself is never included.
    *
    * task-file-storage-hardening (security-review round 1, LOW-1 + HIGH-1):
    * bulk/list-returning sibling of `hrSharesActiveTeamWith` (which only
@@ -160,7 +178,7 @@ export class HrAccessService {
     // De-dupe (a peer can share multiple teams with the actor).
     const seen = new Map<string, { userId: string; role: Role }>()
     for (const p of peers) {
-      if (p.userId === actorId) continue
+      if (p.userId === actorId || !TEAMMATE_ROLES.has(p.role)) continue
       seen.set(p.userId, { userId: p.userId, role: p.role as Role })
     }
     return [...seen.values()]

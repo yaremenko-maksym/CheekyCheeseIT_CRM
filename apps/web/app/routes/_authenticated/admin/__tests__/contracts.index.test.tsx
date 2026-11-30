@@ -1,6 +1,6 @@
 /**
  * PR #1526 (ACCOUNTANT removal) — /admin/contracts lists one template card per
- * contract target role: HR, SENIOR, JUNIOR and DROP, in that order. The
+ * contract target role: HR, SENIOR, JUNIOR, DROP and MANAGER, in that order. The
  * retired ACCOUNTANT role gets no card (ADMIN never signs a contract).
  */
 import { render, screen } from '@testing-library/react'
@@ -31,7 +31,7 @@ describe('/admin/contracts — template cards', () => {
     await loadCatalog('uk')
   })
 
-  it('renders exactly the HR, SENIOR, JUNIOR and DROP cards, in that order', () => {
+  it('renders exactly the HR, SENIOR, JUNIOR, DROP and MANAGER cards, in that order', () => {
     renderPage()
     const cards = screen.getAllByTestId(/^contract-template-card-/)
     expect(cards.map((c) => c.getAttribute('data-testid'))).toEqual([
@@ -39,6 +39,7 @@ describe('/admin/contracts — template cards', () => {
       'contract-template-card-senior',
       'contract-template-card-junior',
       'contract-template-card-drop',
+      'contract-template-card-manager',
     ])
   })
 

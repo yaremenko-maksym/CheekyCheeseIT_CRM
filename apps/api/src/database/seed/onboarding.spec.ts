@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { MANAGER_CONTRACT } from '../seed-templates/contract-manager'
 import * as schema from '../schema'
 import { HR0_ID, HR2_ID, SENIOR_SHARED_ID } from './ids'
 import { seedOnboarding } from './onboarding'
@@ -99,13 +100,22 @@ describe('seedOnboarding — the job-queue E2E users', () => {
 // PR #1521 (ACCOUNTANT removed): the seed writes one active template per
 // non-ADMIN role — four — and its progress line reports that same count.
 describe('seedOnboarding — contract templates', () => {
-  it('inserts exactly the SENIOR, JUNIOR, HR and DROP templates and logs the count', async () => {
+  it('inserts exactly the SENIOR, JUNIOR, HR, DROP and MANAGER templates and logs the count', async () => {
     const { db, inserts } = recordInserts()
     await seedOnboarding({ db })
-    const roles = inserts
-      .filter((i) => i.table === schema.contractTemplates)
-      .map((i) => i.values['targetRole'])
-    expect(roles).toEqual(['SENIOR', 'JUNIOR', 'HR', 'DROP'])
-    expect(console.log).toHaveBeenCalledWith('  ✓ 4 contract templates (active) inserted')
+    const templates = inserts.filter((i) => i.table === schema.contractTemplates)
+    expect(templates.map((i) => i.values['targetRole'])).toEqual([
+      'SENIOR',
+      'JUNIOR',
+      'HR',
+      'DROP',
+      'MANAGER',
+    ])
+    expect(console.log).toHaveBeenCalledWith('  ✓ 5 contract templates (active) inserted')
+    // the MANAGER row is active and carries the manager body and its variables
+    const manager = templates[4]!.values
+    expect(manager['isActive']).toBe(true)
+    expect(manager['bodyMarkdown']).toBe(MANAGER_CONTRACT.bodyMarkdown)
+    expect(manager['customVariables']).toBe(MANAGER_CONTRACT.customVariables)
   })
 })

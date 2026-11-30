@@ -1,0 +1,12 @@
+{
+  "url": "https://findwork.dev/developers/",
+  "fetchedAt": "1970-01-01T00:00:00.000Z",
+  "httpStatus": 0,
+  "rawSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+  "fileSha256": "bc43132fbefa71c85528708286f9c8e76e3887bde1671ba538eea496a67272a6",
+  "trimmedBy": "none: written by hand from third-party client code (github.com/ever-co/ever-jobs packages/plugins/source-findwork/src/findwork.types.ts and findwork.service.ts; github.com/DrJonoG/job_search job_scraper/sources/findwork.py; github.com/TadMSTR/jobsearch-mcp src/jobsearch_mcp/sources/findwork.py; read 2026-11-29), because the official documentation at https://findwork.dev/developers/ is behind a sign-in; no request was made and no script produced it",
+  "termsUrl": "https://findwork.dev/developers/",
+  "termsCheckedAt": "1970-01-01T00:00:00.000Z",
+  "permission": "KEY_REQUIRED",
+  "notes": "SENTINEL: fetchedAt and termsCheckedAt are 1970-01-01T00:00:00.000Z because NOTHING WAS FETCHED and NO TERMS WERE READ (the developer page is a sign-in wall); a consumer must read an epoch as \"never\", not as a date. The client code named in trimmedBy was read on 2026-11-29. UNIT EXAMPLE ONLY, NOT A CAPTURE. httpStatus 0 and rawSha256 = sha256 of the empty string say that no bytes were received: no request was sent, because no token is provisioned and none may be. What the three independent clients agree on: GET https://findwork.dev/api/jobs/, header Authorization: Token <token>, query parameters search, location, remote, sort_by, and a paginated envelope {count, next, previous, results} where next is an absolute URL or null. Job fields (from the ever-jobs type and the two Python readers): id (number), role, company_name, company_num_employees, employment_type, location, remote (boolean), logo, url, text, date_posted, keywords (array), source. The page parameter (`page`), the page size, the date format of date_posted and any rate limit are UNVERIFIED here. The second job is a NON_IT title on purpose. Every value in the file is invented. The adapter stays BLOCKED until the owner runs a controlled authenticated smoke and a real response replaces this file."
+}

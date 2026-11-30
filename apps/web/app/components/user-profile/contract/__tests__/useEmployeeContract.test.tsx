@@ -9,6 +9,7 @@ import {
   useMarkContractReady,
   useRevertContract,
   useResetContractToTemplate,
+  useSaveContractCustomValues,
   contractKeys,
 } from '../useEmployeeContract'
 
@@ -30,6 +31,7 @@ vi.mock('sonner', () => ({
 }))
 
 import { api } from '@/lib/axios'
+import { toast } from 'sonner'
 
 const mockPatch = api.patch as ReturnType<typeof vi.fn>
 const mockPost = api.post as ReturnType<typeof vi.fn>
@@ -180,23 +182,153 @@ describe('useRevertContract', () => {
     mockPost.mockReset()
   })
 
-  it('calls POST /users/:id/contract/revert', async () => {
+  it.each(['READY_TO_SIGN', 'SIGNED'] as const)(
+    'calls POST /users/:id/contract/revert with the shown status %s (QA-M-1)',
+    async (shown) => {
+      const qc = makeQC()
+      const invalidateSpy = vi.spyOn(qc, 'invalidateQueries')
+      mockPost.mockResolvedValue({ data: MOCK_CONTRACT })
+
+      const { result } = renderHook(() => useRevertContract('user-uuid'), {
+        wrapper: makeWrapper(qc),
+      })
+
+      result.current.mutate(shown)
+
+      await waitFor(() => expect(result.current.isSuccess).toBe(true))
+
+      expect(mockPost).toHaveBeenCalledWith('/users/user-uuid/contract/revert', {
+        expectedStatus: shown,
+      })
+      expect(invalidateSpy).toHaveBeenCalledWith({
+        queryKey: contractKeys.detail('user-uuid'),
+      })
+    },
+  )
+})
+
+// CR6-L-2 + SO6-L-1: every contract mutation refetches the contract AND its variables on a 409
+// (the status moved under the ADMIN), and nothing on any other failure. Each keeps its own toast.
+describe.each([
+  {
+    name: 'useSaveContractBody',
+    run: (qc: QueryClient) => {
+      const { result } = renderHook(() => useSaveContractBody('user-uuid'), {
+        wrapper: makeWrapper(qc),
+      })
+      result.current.mutate('# Body')
+      return result
+    },
+    reject: (err: unknown) => mockPatch.mockRejectedValue(err),
+    toastText: 'Не вдалося зберегти контракт',
+  },
+  {
+    name: 'useMarkContractReady',
+    run: (qc: QueryClient) => {
+      const { result } = renderHook(() => useMarkContractReady('user-uuid'), {
+        wrapper: makeWrapper(qc),
+      })
+      result.current.mutate()
+      return result
+    },
+    reject: (err: unknown) => mockPost.mockRejectedValue(err),
+    toastText: 'Не вдалося позначити готовим',
+  },
+  {
+    name: 'useRevertContract',
+    run: (qc: QueryClient) => {
+      const { result } = renderHook(() => useRevertContract('user-uuid'), {
+        wrapper: makeWrapper(qc),
+      })
+      result.current.mutate('READY_TO_SIGN')
+      return result
+    },
+    reject: (err: unknown) => mockPost.mockRejectedValue(err),
+    toastText: 'Не вдалося повернути в чернетку',
+  },
+  {
+    name: 'useResetContractToTemplate',
+    run: (qc: QueryClient) => {
+      const { result } = renderHook(() => useResetContractToTemplate('user-uuid'), {
+        wrapper: makeWrapper(qc),
+      })
+      result.current.mutate()
+      return result
+    },
+    reject: (err: unknown) => mockPost.mockRejectedValue(err),
+    toastText: 'Не вдалося скинути до шаблону',
+  },
+  // SO9-M-1: the fifth DRAFT-only write, same 409 refetch contract as the four above.
+  {
+    name: 'useSaveContractCustomValues',
+    run: (qc: QueryClient) => {
+      const { result } = renderHook(() => useSaveContractCustomValues('user-uuid'), {
+        wrapper: makeWrapper(qc),
+      })
+      result.current.mutate({ party: 'ACME' })
+      return result
+    },
+    reject: (err: unknown) => mockPatch.mockRejectedValue(err),
+    toastText: 'Не вдалося зберегти значення змінних',
+  },
+])('$name on failure', ({ run, reject, toastText }) => {
+  beforeEach(() => {
+    mockPatch.mockReset()
+    mockPost.mockReset()
+    vi.mocked(toast.error).mockClear()
+  })
+
+  it('a 409 refetches the contract and its variables, and keeps the hook toast', async () => {
     const qc = makeQC()
     const invalidateSpy = vi.spyOn(qc, 'invalidateQueries')
-    mockPost.mockResolvedValue({ data: MOCK_CONTRACT })
+    reject({ response: { status: 409, data: { statusCode: 409 } } })
 
-    const { result } = renderHook(() => useRevertContract('user-uuid'), {
-      wrapper: makeWrapper(qc),
+    const result = run(qc)
+    await waitFor(() => expect(result.current.isError).toBe(true))
+
+    expect(invalidateSpy).toHaveBeenCalledTimes(2)
+    expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['employee-contract', 'user-uuid'] })
+    expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['contract-variables', 'user-uuid'] })
+    expect(toast.error).toHaveBeenCalledWith(toastText)
+  })
+
+  // SO8-M-2: the toast says the page already shows the current status, so the refetch must have
+  // resolved before the toast fires, not run alongside it.
+  it('a 409 toast fires only after the refetch has resolved (SO8-M-2)', async () => {
+    const qc = makeQC()
+    const events: string[] = []
+    vi.spyOn(qc, 'invalidateQueries').mockImplementation(
+      () =>
+        new Promise<void>((resolve) =>
+          setTimeout(() => {
+            events.push('refetched')
+            resolve()
+          }, 0),
+        ),
+    )
+    vi.mocked(toast.error).mockImplementationOnce(() => {
+      events.push('toast')
+      return ''
     })
+    reject({ response: { status: 409, data: { statusCode: 409 } } })
 
-    result.current.mutate()
+    const result = run(qc)
+    await waitFor(() => expect(result.current.isError).toBe(true))
+    await waitFor(() => expect(events).toContain('toast'))
 
-    await waitFor(() => expect(result.current.isSuccess).toBe(true))
+    expect(events).toEqual(['refetched', 'refetched', 'toast'])
+  })
 
-    expect(mockPost).toHaveBeenCalledWith('/users/user-uuid/contract/revert')
-    expect(invalidateSpy).toHaveBeenCalledWith({
-      queryKey: contractKeys.detail('user-uuid'),
-    })
+  it('a 500 does not refetch (the status did not move)', async () => {
+    const qc = makeQC()
+    const invalidateSpy = vi.spyOn(qc, 'invalidateQueries')
+    reject({ response: { status: 500, data: {} } })
+
+    const result = run(qc)
+    await waitFor(() => expect(result.current.isError).toBe(true))
+
+    expect(invalidateSpy).not.toHaveBeenCalled()
+    expect(toast.error).toHaveBeenCalledWith(toastText)
   })
 })
 

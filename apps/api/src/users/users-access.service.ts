@@ -28,6 +28,7 @@ export class UsersAccessService {
     const isSenior = viewer.role === 'SENIOR'
     const isJunior = viewer.role === 'JUNIOR'
     const isDrop = viewer.role === 'DROP'
+    const isManager = viewer.role === 'MANAGER'
     const targetIsSenior = target.role === 'SENIOR'
     const targetIsDrop = target.role === 'DROP'
     // Legend subjects: SENIOR or DROP. Subject themselves cannot view/edit own legend.
@@ -138,6 +139,10 @@ export class UsersAccessService {
       } else if (isSenior || isHr) {
         tabs.push('overview', 'projects', 'team', 'requisites', 'documents')
         tabs.push('finance')
+      } else if (isManager) {
+        // manager-role plan PR 2 (AC 2): a MANAGER's own `/profile` is a self endpoint —
+        // overview + requisites only, like JUNIOR/DROP. Later PRs grant his project tabs.
+        tabs.push('overview', 'requisites')
       }
       // Any other self-viewing role gets no
       // self-view tab: an allowlist, not a fall-through to the SENIOR/HR surface.
@@ -248,7 +253,8 @@ export class UsersAccessService {
     // Finding A) is unchanged — handled in the isSelf branch above.
     //
     // Other JUNIOR viewing non-SENIOR/non-DROP, DROP viewing ANY other
-    // user: no tabs → 403.
+    // user, MANAGER viewing ANY other user (manager-role plan PR 2 default deny):
+    // no tabs → 403.
 
     // task-resume-base §4: surface the 'resume' tab only on a SENIOR card (the
     // resume is a senior artefact — SeniorResumesService 404s for every other

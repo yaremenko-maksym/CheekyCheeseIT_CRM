@@ -242,9 +242,10 @@ export class InvoiceCreationService {
     // the most precise stamp.
     const txDate = payoutTx.txDate
     // ADMIN doesn't sign contracts (see signed_contracts CHECK constraint).
-    // Counterparty is JUNIOR/HR/SENIOR/DROP in practice; defensive null for ADMIN.
+    // Counterparty is JUNIOR/HR/SENIOR/DROP in practice; defensive null for ADMIN and MANAGER
+    // (no contract template targets either role).
     const contractNumber =
-      counterpartyRow.role === 'ADMIN'
+      counterpartyRow.role === 'ADMIN' || counterpartyRow.role === 'MANAGER'
         ? null
         : await this.deps.lookupContractNumber(counterpartyRow.id, counterpartyRow.role)
 

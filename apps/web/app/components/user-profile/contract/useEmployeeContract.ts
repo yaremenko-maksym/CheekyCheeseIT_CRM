@@ -1,10 +1,10 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import { useLingui } from '@lingui/react/macro'
-import type { EmployeeContractDto, EmployeeContractStatus } from '@crm/shared'
+import type { EmployeeContractDto, EmployeeContractStatus, RevertContractBody } from '@crm/shared'
 import { contractVariablesResponseSchema, employeeContractSchema } from '@crm/shared'
 import { api } from '@/lib/axios'
-import { getApiErrorMessage } from '@/lib/axios-utils'
+import { getApiErrorMessage, getAxiosStatus } from '@/lib/axios-utils'
 
 // ─── Action state ─────────────────────────────────────────────────────────────
 
@@ -96,6 +96,24 @@ export function useEmployeeContract(userId: string | undefined) {
 
 // ─── Mutations ────────────────────────────────────────────────────────────────
 
+/**
+ * A 409 means the contract status moved under us (CONTRACT_STATUS_CHANGED / already moved):
+ * refetch so the ADMIN sees the current status instead of the stale one.
+ */
+async function refetchContractOn409(
+  qc: ReturnType<typeof useQueryClient>,
+  userId: string,
+  err: unknown,
+): Promise<void> {
+  if (getAxiosStatus(err) === 409) {
+    // Same pair as the success paths, so the post-race state matches a fresh load (SO6-L-1).
+    await Promise.all([
+      qc.invalidateQueries({ queryKey: contractKeys.detail(userId) }),
+      qc.invalidateQueries({ queryKey: contractVariablesKeys.detail(userId) }),
+    ])
+  }
+}
+
 /** PATCH /api/users/:id/contract — save body markdown. DRAFT only. */
 export function useSaveContractBody(userId: string) {
   const { t } = useLingui()
@@ -108,7 +126,9 @@ export function useSaveContractBody(userId: string) {
     onSuccess: async () => {
       await qc.invalidateQueries({ queryKey: contractKeys.detail(userId) })
     },
-    onError: (err: unknown) => {
+    onError: async (err: unknown) => {
+      // SO8-M-2: refetch first, so the page already shows the current status when the toast lands.
+      await refetchContractOn409(qc, userId, err)
       toast.error(getApiErrorMessage(err, t`Не вдалося зберегти контракт`))
     },
   })
@@ -126,7 +146,8 @@ export function useMarkContractReady(userId: string) {
     onSuccess: async () => {
       await qc.invalidateQueries({ queryKey: contractKeys.detail(userId) })
     },
-    onError: (err: unknown) => {
+    onError: async (err: unknown) => {
+      await refetchContractOn409(qc, userId, err)
       toast.error(getApiErrorMessage(err, t`Не вдалося позначити готовим`))
     },
   })
@@ -137,8 +158,11 @@ export function useRevertContract(userId: string) {
   const { t } = useLingui()
   const qc = useQueryClient()
   return useMutation({
-    mutationFn: async () => {
-      const res = await api.post<unknown>(`/users/${userId}/contract/revert`)
+    // `expectedStatus` = the status the page shows (the one the dialog's warning was chosen from);
+    // the API refuses with 409 when the contract moved meanwhile (e.g. got signed).
+    mutationFn: async (expectedStatus: RevertContractBody['expectedStatus']) => {
+      const body: RevertContractBody = { expectedStatus }
+      const res = await api.post<unknown>(`/users/${userId}/contract/revert`, body)
       return employeeContractSchema.parse(res.data)
     },
     onSuccess: async () => {
@@ -147,7 +171,8 @@ export function useRevertContract(userId: string) {
         qc.invalidateQueries({ queryKey: contractVariablesKeys.detail(userId) }),
       ])
     },
-    onError: (err: unknown) => {
+    onError: async (err: unknown) => {
+      await refetchContractOn409(qc, userId, err)
       toast.error(getApiErrorMessage(err, t`Не вдалося повернути в чернетку`))
     },
   })
@@ -168,7 +193,8 @@ export function useResetContractToTemplate(userId: string) {
         qc.invalidateQueries({ queryKey: contractVariablesKeys.detail(userId) }),
       ])
     },
-    onError: (err: unknown) => {
+    onError: async (err: unknown) => {
+      await refetchContractOn409(qc, userId, err)
       toast.error(getApiErrorMessage(err, t`Не вдалося скинути до шаблону`))
     },
   })
@@ -238,7 +264,9 @@ export function useSaveContractCustomValues(userId: string) {
         qc.invalidateQueries({ queryKey: contractVariablesKeys.detail(userId) }),
       ])
     },
-    onError: (err: unknown) => {
+    onError: async (err: unknown) => {
+      // SO9-M-1: DRAFT-only write — on a 409 refetch first, then toast (same order as the other hooks).
+      await refetchContractOn409(qc, userId, err)
       toast.error(getApiErrorMessage(err, t`Не вдалося зберегти значення змінних`))
     },
   })

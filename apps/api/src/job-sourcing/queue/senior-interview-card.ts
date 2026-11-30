@@ -19,7 +19,7 @@ const logger = new Logger('SeniorInterviewCard')
  * The senior-facing half of an HR queue submission (task-sources-07c, owner decision 2026-11-19).
  *
  * A SENIOR has no access to the vacancy queue at all — not the suggestions, not the
- * opportunity-open action, not the exclusion filters (`JobSourcingService.assertNotSenior`). What
+ * opportunity-open action, not the exclusion filters (`JobSourcingService.assertSourcingRole`). What
  * they see instead is the RESULT of HR's work, as an ordinary card on the Interviews page they
  * already use: `GET /interviews` is `@Roles('ADMIN','SENIOR','HR')` and
  * `InterviewAccessPolicyService` already scopes a SENIOR to their own rows, so nothing about the

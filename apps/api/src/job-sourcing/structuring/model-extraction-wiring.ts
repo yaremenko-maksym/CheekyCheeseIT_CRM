@@ -171,6 +171,8 @@ export function buildModelExtraction(
       secret: e.EXTRACTION_WORKER_SECRET,
       tableVersion: EXTRACTION_TABLE_VERSION,
       timeoutMs: WORKER_ADAPTER_TIMEOUT_MS,
+      // Collection is a cron, not a click: it leaves the interactive reserve alone.
+      priority: 'background',
       onReply,
       ...(opts.fetchImpl && { fetchImpl: opts.fetchImpl }),
     })

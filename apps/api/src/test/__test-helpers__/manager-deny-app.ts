@@ -1,0 +1,333 @@
+import 'reflect-metadata'
+import { Test } from '@nestjs/testing'
+import { FastifyAdapter, type NestFastifyApplication } from '@nestjs/platform-fastify'
+import cookie from '@fastify/cookie'
+import multipart from '@fastify/multipart'
+import { Pool } from 'pg'
+import type { Role } from '@crm/shared'
+import { assertNotLiveDb } from '../assert-not-live-db'
+import { ensureCompiledApi, requireCompiled, requireFromApi } from './compiled-api'
+
+/**
+ * The real `@crm/api` over HTTP for MANAGER default-deny specs (manager-role plan PR 2).
+ *
+ * Boots the COMPILED `AppModule` (every real controller, all three `APP_GUARD`s, the real
+ * services) on a scratch DB and seeds two sessions:
+ *   - MANAGER, ONBOARDED: a SIGNED employee contract (and the active ToS accepted, if one
+ *     exists). Without it `OnboardingGuard` answers `ONBOARDING_REQUIRED` on every route and a
+ *     403 would prove nothing about the handler. `expectDenied` refuses that body for the
+ *     same reason.
+ *   - ADMIN, the control: the same request must not be refused for him.
+ *
+ * The onboarded state is a fixture only. The real path (MANAGER template, sign, ToS) is proved
+ * by `onboarding/manager-onboarding.integration.spec.ts`.
+ *
+ * Each spec passes its own id namespace (`<8 hex>-<4 hex>`) so parallel spec files never share
+ * rows. Seeded rows are removed in `close()`.
+ */
+
+export interface Session {
+  id: string
+  email: string
+  /** Any role: specs build extra sessions (an HR teammate) beside the seeded MANAGER and ADMIN. */
+  role: Role
+}
+
+export interface HttpResult {
+  status: number
+  body: unknown
+}
+
+export type HttpMethod = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE'
+
+export interface RouteInfo {
+  controller: string
+  handler: string
+  method: HttpMethod
+  /** Full path with the `/api` prefix and `:param` placeholders. */
+  path: string
+}
+
+export interface ManagerDenyApp {
+  manager: Session
+  admin: Session
+  pool: Pool
+  /** Every HTTP route the booted app serves (real controller metadata). */
+  routes: RouteInfo[]
+  call(who: Session, method: HttpMethod, url: string, body?: unknown): Promise<HttpResult>
+  /** A provider of the booted app (e.g. to spy on what a route hands a service). */
+  get<T>(type: abstract new (...args: never[]) => T): T
+  close(): Promise<void>
+}
+
+/** `<namespace>-<suffix 12 hex>` — namespace is `xxxxxxxx-xxxx`. */
+export const nsId = (ns: string, n: number) => `${ns}-4000-8000-${n.toString(16).padStart(12, '0')}`
+
+export async function bootManagerDenyApp(ns: string): Promise<ManagerDenyApp> {
+  const url = process.env['DATABASE_URL']
+  if (!url) throw new Error('bootManagerDenyApp needs DATABASE_URL (a scratch DB)')
+  assertNotLiveDb(url, 'manager-deny-app')
+  // ConfigModule validates on `require` of app.module — every var must exist first.
+  process.env['GOOGLE_CLIENT_ID'] ||= 'test-google-client-id'
+  process.env['GOOGLE_CLIENT_SECRET'] ||= 'test-google-client-secret'
+  process.env['GOOGLE_CALLBACK_URL'] ||= 'http://localhost:3001/api/auth/google/callback'
+  process.env['JWT_SECRET'] ||= 'manager-deny-app-jwt-secret-'.padEnd(40, 'x')
+  process.env['SESSION_SECRET'] ||= 'manager-deny-app-session-secret'.padEnd(40, 'x')
+
+  const pool = new Pool({ connectionString: url })
+  const manager: Session = { id: nsId(ns, 1), email: `manager-${ns}@deny.spec`, role: 'MANAGER' }
+  const admin: Session = { id: nsId(ns, 2), email: `admin-${ns}@deny.spec`, role: 'ADMIN' }
+  const templateId = nsId(ns, 3)
+  await seedSessions(pool, manager, admin, templateId)
+
+  await ensureCompiledApi()
+  const { AppModule } = requireCompiled<{ AppModule: new () => object }>('app.module')
+  const { ZodExceptionFilter } = requireCompiled<{ ZodExceptionFilter: new () => object }>(
+    'zod-exception.filter',
+  )
+  const { JwtService } = requireFromApi<{
+    JwtService: new (...a: never[]) => { sign(p: object): string }
+  }>('@nestjs/jwt')
+
+  const moduleRef = await Test.createTestingModule({ imports: [AppModule] }).compile()
+  const app = moduleRef.createNestApplication<NestFastifyApplication>(
+    new FastifyAdapter({ logger: false }),
+  )
+  await app.register(cookie, { secret: process.env['SESSION_SECRET'] })
+  // same limits as main.ts: the upload handlers read the request as multipart
+  await app.register(multipart, { limits: { fileSize: 10 * 1024 * 1024, files: 1 } })
+  app.useGlobalFilters(new ZodExceptionFilter() as never)
+  app.setGlobalPrefix('api')
+  await app.init()
+  await app.getHttpAdapter().getInstance().ready()
+  const jwt = app.get(JwtService, { strict: false })
+
+  const { ModulesContainer } = requireFromApi<{ ModulesContainer: new () => object }>(
+    '@nestjs/core',
+  )
+  const routes = collectRoutes(app.get(ModulesContainer) as Map<string, ModuleLike>)
+
+  return {
+    manager,
+    admin,
+    pool,
+    routes,
+    async call(who, method, path, body) {
+      const res = await app.inject({
+        method,
+        url: path,
+        cookies: { jwt: jwt.sign({ id: who.id, email: who.email, role: who.role }) },
+        ...(body === undefined ? {} : { payload: body as object }),
+      })
+      let parsed: unknown = res.body
+      try {
+        parsed = JSON.parse(res.body)
+      } catch {
+        // non-JSON body (PDF, empty) — keep the raw string
+      }
+      return { status: res.statusCode, body: parsed }
+    },
+    get: (type) => app.get(type, { strict: false }),
+    async close() {
+      await app.close()
+      await cleanupSessions(pool, [manager.id, admin.id], templateId)
+      await pool.end()
+    },
+  }
+}
+
+async function seedSessions(pool: Pool, manager: Session, admin: Session, templateId: string) {
+  await cleanupSessions(pool, [manager.id, admin.id], templateId)
+  for (const u of [admin, manager]) {
+    await pool.query(
+      `INSERT INTO users (id, email, display_name, role) VALUES ($1, $2, $3, $4::role)`,
+      [u.id, u.email, `Deny spec ${u.role}`, u.role],
+    )
+  }
+  // version far above any real one: (target_role, version) is unique
+  await pool.query(
+    `INSERT INTO contract_templates (id, target_role, version, body_markdown, is_active, created_by_user_id)
+     VALUES ($1, 'MANAGER', 900000 + (random() * 99999)::int, 'deny spec', false, $2)`,
+    [templateId, admin.id],
+  )
+  await pool.query(
+    `INSERT INTO employee_contracts (user_id, source_template_id, body_markdown, status, created_by_user_id)
+     VALUES ($1, $2, 'deny spec', 'SIGNED', $3)`,
+    [manager.id, templateId, admin.id],
+  )
+  await pool.query(
+    `INSERT INTO tos_acceptances (user_id, tos_version_id)
+     SELECT $1, id FROM tos_versions WHERE is_active ON CONFLICT DO NOTHING`,
+    [manager.id],
+  )
+}
+
+async function cleanupSessions(pool: Pool, ids: string[], templateId: string) {
+  await pool.query(`DELETE FROM tos_acceptances WHERE user_id = ANY($1::uuid[])`, [ids])
+  await pool.query(`DELETE FROM employee_contracts WHERE user_id = ANY($1::uuid[])`, [ids])
+  await pool.query(`DELETE FROM contract_templates WHERE id = $1`, [templateId])
+  await pool.query(`DELETE FROM users WHERE id = ANY($1::uuid[])`, [ids])
+}
+
+const isOnboardingBlock = (body: unknown) =>
+  JSON.stringify(body ?? '').includes('ONBOARDING_REQUIRED')
+
+const errorCode = (body: unknown): string =>
+  typeof body === 'object' && body !== null && 'code' in body ? String(body.code) : ''
+
+/** 403 from the handler's own gate — never the onboarding block. */
+export function deniedReason(res: HttpResult): string | null {
+  if (res.status !== 403) return `expected 403, got ${res.status}: ${JSON.stringify(res.body)}`
+  if (isOnboardingBlock(res.body)) return 'refused by OnboardingGuard, not by the handler'
+  return null
+}
+
+/**
+ * The ADMIN control reached the handler AND the row exists: a 2xx, or exactly `expected` when the
+ * route answers ADMIN with another code on purpose. Accepting any status but 401 / 403 / 5xx proved
+ * nothing: an ADMIN 404 or 400 does not show that the row the MANAGER was refused is there.
+ */
+export function reachedReason(res: HttpResult, expected?: number): string | null {
+  const ok =
+    expected === undefined ? res.status >= 200 && res.status < 300 : res.status === expected
+  if (ok) return null
+  return `ADMIN control expected ${expected ?? '2xx'}, got ${res.status}: ${JSON.stringify(res.body)}`
+}
+
+interface ModuleLike {
+  controllers: Map<unknown, { metatype: unknown }>
+}
+
+// @nestjs/common RequestMethod enum order
+const METHODS: Record<number, HttpMethod | undefined> = {
+  0: 'GET',
+  1: 'POST',
+  2: 'PUT',
+  3: 'DELETE',
+  4: 'PATCH',
+}
+
+const joinPath = (...parts: string[]) =>
+  '/' +
+  parts
+    .flatMap((p) => p.split('/'))
+    .filter((p) => p !== '')
+    .join('/')
+
+function collectRoutes(modules: Map<string, ModuleLike>): RouteInfo[] {
+  const out: RouteInfo[] = []
+  const seen = new Set<unknown>()
+  for (const mod of modules.values()) {
+    for (const { metatype } of mod.controllers.values()) {
+      if (typeof metatype !== 'function' || seen.has(metatype)) continue
+      seen.add(metatype)
+      const ctrl = metatype as { name: string; prototype: Record<string, unknown> }
+      const base = Reflect.getMetadata('path', ctrl) as string | string[] | undefined
+      for (const handler of Object.getOwnPropertyNames(ctrl.prototype)) {
+        const fn = ctrl.prototype[handler]
+        if (handler === 'constructor' || typeof fn !== 'function') continue
+        const sub = Reflect.getMetadata('path', fn) as string | string[] | undefined
+        const method = METHODS[Reflect.getMetadata('method', fn) as number]
+        if (sub === undefined || method === undefined) continue
+        for (const b of [base ?? ''].flat())
+          for (const s of [sub].flat())
+            out.push({ controller: ctrl.name, handler, method, path: joinPath('api', b, s) })
+      }
+    }
+  }
+  return out
+}
+
+/** A fixed id no row holds — fills every `:param` in a swept route. */
+export const ABSENT_ID = '00000000-0000-4000-8000-00000000dead'
+
+export interface SweepOptions {
+  /** `Controller.handler` -> why the spec proves it separately (seeded rows, self grant). */
+  except?: Readonly<Record<string, string>>
+  /** `Controller.handler` -> a body that passes the handler's Zod parse (default `{}`). */
+  bodies?: Readonly<Record<string, unknown>>
+  /** `:param` name -> a seeded id (default `ABSENT_ID`), so a row lookup cannot 404 first. */
+  params?: Readonly<Record<string, string>>
+  /**
+   * 404 codes the module answers a caller with no access to an EXISTING row (it hides the row
+   * instead of a 403). Such a 404 counts as a refusal only if the ADMIN control, replaying the
+   * SAME request (method, url, body), does not get the same 404 and is not refused by a gate.
+   */
+  hidingCodes?: readonly string[]
+  /** `Controller.handler` -> the status its ADMIN replay must get when it is not a 2xx. */
+  adminExpect?: Readonly<Record<string, number>>
+  /**
+   * Called once after every MANAGER call and before any ADMIN replay: the spec asserts here that
+   * the MANAGER changed nothing (the replays may write, so a later check would prove nothing).
+   */
+  afterManager?: () => Promise<void>
+  /** Restores the seeded rows before each ADMIN replay and once after the last. Required when a
+   * hiding 404 is seen. */
+  reseed?: () => Promise<void>
+}
+
+/**
+ * Calls every route of `controllers` as the MANAGER and expects the handler's own 403 —
+ * except the handlers in `except`, which the spec proves with seeded rows instead. Returns the
+ * swept routes and the failures, so a new handler on a swept controller is covered (and must
+ * pass) without editing the spec.
+ */
+export async function sweepManagerDeny(
+  app: ManagerDenyApp,
+  controllers: readonly string[],
+  {
+    except = {},
+    bodies = {},
+    params = {},
+    hidingCodes = [],
+    adminExpect = {},
+    afterManager,
+    reseed,
+  }: SweepOptions = {},
+): Promise<{ swept: string[]; failures: string[]; unknownKeys: string[]; hidden: string[] }> {
+  const routes = app.routes.filter((r) => controllers.includes(r.controller))
+  const keys = new Set(routes.map((r) => `${r.controller}.${r.handler}`))
+  const swept: string[] = []
+  const failures: string[] = []
+  const hidden: Array<{
+    key: string
+    method: HttpMethod
+    url: string
+    body: unknown
+    code: string
+  }> = []
+  for (const r of routes) {
+    const key = `${r.controller}.${r.handler}`
+    if (key in except) continue
+    const url = r.path.replace(/:([A-Za-z]+)/g, (_, name: string) => params[name] ?? ABSENT_ID)
+    const body = r.method === 'GET' ? undefined : key in bodies ? bodies[key] : {}
+    const res = await app.call(app.manager, r.method, url, body)
+    swept.push(`${r.method} ${r.path}`)
+    const code = errorCode(res.body)
+    const isHidden = res.status === 404 && hidingCodes.includes(code)
+    if (isHidden) hidden.push({ key, method: r.method, url, body, code })
+    const why = isHidden ? null : deniedReason(res)
+    if (why) failures.push(`${key} ${r.method} ${r.path}: ${why}`)
+  }
+  await afterManager?.()
+  if (hidden.length > 0 && reseed === undefined)
+    failures.push(`hiding 404 on ${hidden.length} route(s) but no reseed for the ADMIN control`)
+  if (reseed !== undefined && hidden.length > 0) {
+    for (const h of hidden) {
+      await reseed()
+      const res = await app.call(app.admin, h.method, h.url, h.body)
+      const why =
+        res.status === 404 && errorCode(res.body) === h.code
+          ? `ADMIN got the same 404 ${h.code}: the row is missing, not hidden`
+          : reachedReason(res, adminExpect[h.key])
+      if (why) failures.push(`${h.key} ${h.method} ${h.url} (ADMIN control): ${why}`)
+    }
+    await reseed()
+  }
+  const unknownKeys = [
+    ...Object.keys(except),
+    ...Object.keys(bodies),
+    ...Object.keys(adminExpect),
+  ].filter((k) => !keys.has(k))
+  return { swept, failures, unknownKeys, hidden: hidden.map((h) => h.key) }
+}

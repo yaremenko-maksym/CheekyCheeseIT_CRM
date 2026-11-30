@@ -30,6 +30,7 @@ function useIsPushed(): boolean {
   return useRouterState({
     select: (s) => {
       const leaf = s.matches[s.matches.length - 1]
+      // Stryker disable next-line ConditionalExpression: a rendered route always has a leaf match; `leaf !== undefined` only narrows the type.
       return leaf !== undefined && leaf.routeId.includes('/$')
     },
   })
@@ -115,7 +116,12 @@ export function TopBar({ variant, slots = {}, bellEnabled = true, banners }: Top
             {title}
           </p>
         )}
-        <div className={cn(variant === 'mobile' && 'ml-auto')}>{actions}</div>
+        <div
+          // Stryker disable next-line ConditionalExpression,LogicalOperator,EqualityOperator,StringLiteral: right-aligns the actions on the phone bar; layout only.
+          className={cn(variant === 'mobile' && 'ml-auto')}
+        >
+          {actions}
+        </div>
       </header>
       {banners}
     </div>

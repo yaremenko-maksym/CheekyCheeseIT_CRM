@@ -1,7 +1,8 @@
+import { useId } from 'react'
 import type { ReactFormExtendedApi } from '@tanstack/react-form'
 import { Trans, useLingui } from '@lingui/react/macro'
 import { z } from 'zod'
-import type { Locale, UserProfileDto } from '@crm/shared'
+import { API_ERROR_MESSAGES, type Locale, type UserProfileDto } from '@crm/shared'
 import { Badge } from '@/components/ui/badge'
 import { Input } from '@/components/ui/input'
 import {
@@ -33,7 +34,7 @@ interface IdentitySectionProps {
   form: Pick<AnyForm, 'Field'>
   isCreate: boolean
   isEdit: boolean
-  editingUser: Pick<UserProfileDto, 'id'> | null
+  editingUser: Pick<UserProfileDto, 'id' | 'role'> | null
   hrOnly: boolean
   /** RBAC flag (ut-11) computed by the parent — passed through verbatim. */
   isSelfAdminEdit: boolean
@@ -61,6 +62,7 @@ export function IdentitySection({
   onEmailChangeIntent,
 }: IdentitySectionProps) {
   const { t, i18n } = useLingui()
+  const roleHintId = useId()
   return (
     <Section title={t`Основне`}>
       <form.Field
@@ -250,15 +252,21 @@ export function IdentitySection({
         {(field) => {
           // ut-12: in Create, ADMIN is intentionally omitted.
           // ut-11: in Edit, self-ADMIN cannot change away from ADMIN.
+          // manager-role PR 2: a role change to or from MANAGER is refused server-side (no defined
+          // transition), so Edit never offers MANAGER and a MANAGER's own role is locked.
+          const managerLocked = isEdit && editingUser?.role === 'MANAGER'
           const optionList: readonly Role[] = isCreate
             ? (CREATE_ALLOWED_ROLES as readonly CreateAllowedRole[])
-            : ROLES
+            : managerLocked
+              ? ['MANAGER']
+              : ROLES.filter((r) => r !== 'MANAGER')
+          const roleHint = isSelfAdminEdit
+            ? t`Свою роль змінити не можна`
+            : managerLocked
+              ? i18n._(API_ERROR_MESSAGES.MANAGER_ROLE_CHANGE_FORBIDDEN)
+              : undefined
           return (
-            <Field
-              label={t`Роль`}
-              required
-              hint={isSelfAdminEdit ? t`Свою роль змінити не можна` : undefined}
-            >
+            <Field label={t`Роль`} required hint={roleHint} hintId={roleHintId}>
               {hrOnly ? (
                 <div className="flex items-center gap-2 rounded-md border border-input bg-muted/40 px-3 py-2">
                   <Badge variant="senior" className="text-[11px]">
@@ -272,9 +280,12 @@ export function IdentitySection({
                 <Select
                   value={field.state.value}
                   onValueChange={(v) => field.handleChange(v as Role)}
-                  disabled={isSelfAdminEdit}
+                  disabled={isSelfAdminEdit || managerLocked}
                 >
-                  <SelectTrigger data-testid="user-dialog-role-trigger">
+                  <SelectTrigger
+                    data-testid="user-dialog-role-trigger"
+                    aria-describedby={roleHint ? roleHintId : undefined}
+                  >
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>

@@ -1,4 +1,9 @@
-import { MAX_EXTRACTION_INPUT_CHARS } from '@crm/inference'
+import {
+  MAX_EXTRACTION_INPUT_CHARS,
+  PREFLIGHT_TIMEOUT_MS,
+  ROUTER_READINESS,
+  type WorkerReadiness,
+} from '@crm/inference'
 import { Injectable } from '@nestjs/common'
 import { z } from 'zod'
 import {
@@ -26,6 +31,9 @@ const tailorWireSchema = z.union([
 ])
 export type TailorWireReply = ({ kind: 'ok' } & TailorReply) | Unavailable
 
+// The preflight reply also carries events and health; only the answer is read here.
+const readinessReplySchema = z.object({ readiness: z.enum(ROUTER_READINESS) })
+
 /**
  * The tailoring writer over the worker's `/resume-tailor` (plan D2).
  *
@@ -48,5 +56,21 @@ export class TailorWriterClient {
       return { kind: 'unavailable', reason: 'INVALID_INPUT' }
     }
     return callWorker(this.post, '/resume-tailor', JSON.stringify(body), tailorWireSchema)
+  }
+
+  /**
+   * The worker's readiness from its own route state (`/preflight`): no model request, no own-cap
+   * unit. An unset worker has no route; a failed or malformed reply is `UNREACHABLE`. Never throws.
+   */
+  async readiness(): Promise<WorkerReadiness['readiness']> {
+    if (this.post === undefined) return 'NO_ROUTE'
+    const res = await this.post('/preflight', { timeoutMs: PREFLIGHT_TIMEOUT_MS })
+    if (res.kind !== 'ok') return 'UNREACHABLE'
+    try {
+      const parsed = readinessReplySchema.safeParse(JSON.parse(res.text))
+      return parsed.success ? parsed.data.readiness : 'UNREACHABLE'
+    } catch {
+      return 'UNREACHABLE' // not JSON
+    }
   }
 }

@@ -36,6 +36,8 @@ export const extractBodySchema = z
   .object({
     input: z.string().min(1).max(MAX_WORKER_INPUT_CHARS),
     tableVersion: z.string().min(1).max(64),
+    /** `background`: a cron call, kept out of the interactive reserve; absent = interactive. */
+    priority: z.literal('background').optional(),
   })
   .strict()
 

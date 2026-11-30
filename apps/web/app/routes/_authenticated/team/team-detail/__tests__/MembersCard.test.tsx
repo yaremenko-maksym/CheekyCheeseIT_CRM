@@ -146,6 +146,15 @@ describe('MembersCard rendering', () => {
     expect(row.querySelectorAll(`.${cls}`)).toHaveLength(1)
   })
 
+  // Manual QA round 4 QA-L-2: the MANAGER badge is the outline placeholder here as on his
+  // profile, never the junior green the unknown-role fallback gives.
+  it('renders the MANAGER role badge as the outline placeholder', () => {
+    renderCard([member('u1', 'MANAGER')], { canManage: false })
+    const row = screen.getByText('Name u1').closest('div.rounded-lg') as HTMLElement
+    expect(row.querySelectorAll('.text-foreground.border-border')).toHaveLength(1)
+    expect(row.querySelectorAll('.text-green-400')).toHaveLength(0)
+  })
+
   it('recomputes the last-HR guard when the roster changes', () => {
     const { rerender } = render(
       <I18nTestProvider>

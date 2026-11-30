@@ -33,6 +33,7 @@ const cases: Array<[string, UserImpact]> = [
   ['archive-warning-hr', { ...base, role: 'HR', teamsCount: 5 }],
   ['archive-warning-junior', { ...base, role: 'JUNIOR', projectsCount: 2 }],
   ['archive-warning-admin', { ...base, role: 'ADMIN' }],
+  ['archive-warning-manager', { ...base, role: 'MANAGER', teamsCount: 2 }],
 ]
 
 describe('UserArchiveImpact', () => {
@@ -49,7 +50,9 @@ describe('UserArchiveImpact', () => {
         )
         const block = screen.getByTestId(testId)
         expect(screen.getByTestId('archive-confirm-user-name')).toHaveTextContent('Олена Коваль')
-        expect(block.textContent).not.toMatch(/\b(SENIOR|JUNIOR|DROP|ADMIN)\b|senior\+team|cascade/)
+        expect(block.textContent).not.toMatch(
+          /\b(SENIOR|JUNIOR|DROP|ADMIN|MANAGER)\b|senior\+team|cascade/,
+        )
         unmount()
       }
     },
@@ -235,6 +238,7 @@ describe('UserArchiveImpact', () => {
     await loadCatalog('uk')
     const rows: Array<[UserImpact, string]> = [
       [{ ...base, role: 'HR', teamsCount: 3 }, '(роль HR)'],
+      [{ ...base, role: 'MANAGER', teamsCount: 3 }, '(роль менеджера)'],
       [{ ...base, role: 'JUNIOR', projectsCount: 2 }, 'Самі проєкти залишаться активними'],
       [{ ...base, role: 'ADMIN' }, 'Нічого пов’язаного архівувати не треба'],
     ]
@@ -273,6 +277,33 @@ describe('UserArchiveImpact', () => {
         'залишаться активними. Вхід у CRM для цього акаунта буде закрито. ' +
         'Профіль можна відновити з архіву.',
     )
+  })
+
+  it('MANAGER: team count and the manager role, never the ADMIN "nothing to archive" text', async () => {
+    // Archiving a MANAGER ends his team rows, so the preview names the team count. uk only, like
+    // the other exact-text cases: under Stryker the instrumented macro misses the en catalog id.
+    await loadCatalog('uk')
+    render(
+      <UserArchiveImpact entityName="Олена" impact={{ ...base, role: 'MANAGER', teamsCount: 3 }} />,
+      { wrapper: I18nTestProvider },
+    )
+    const text = (screen.getByTestId('archive-warning-manager').textContent ?? '')
+      .replace(/\s+/g, ' ')
+      .trim()
+    expect(text).toBe(
+      'В архів піде профіль Олена; його буде прибрано з 3 команд (роль менеджера). Самі команди ' +
+        'залишаться активними. Вхід у CRM для цього акаунта буде закрито. ' +
+        'Профіль можна відновити з архіву.',
+    )
+  })
+
+  it('MANAGER without teams: 0 teams, still the manager branch', async () => {
+    await loadCatalog('uk')
+    render(<UserArchiveImpact entityName="Олена" impact={{ ...base, role: 'MANAGER' }} />, {
+      wrapper: I18nTestProvider,
+    })
+    const text = screen.getByTestId('archive-warning-manager').textContent ?? ''
+    expect(text).toContain('з 0 команд (роль менеджера)')
   })
 
   it('JUNIOR: exact text, including the joining space before "Профіль можна відновити"', async () => {

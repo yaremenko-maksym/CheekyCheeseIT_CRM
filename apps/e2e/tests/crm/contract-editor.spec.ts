@@ -420,7 +420,12 @@ test.describe('A3-2: Contract editor tab', () => {
       }
     })
 
+    // QA-M-1: the revert carries the status the page showed, so the API can refuse a moved contract.
+    const revertRequest = page.waitForRequest(
+      (req) => req.method() === 'POST' && /\/contract\/revert$/.test(req.url()),
+    )
     await page.getByTestId('contract-revert-confirm-ok').click()
+    expect((await revertRequest).postDataJSON()).toEqual({ expectedStatus: 'SIGNED' })
 
     await expect(page.getByTestId('contract-status-badge')).toHaveText(
       assertInCatalog(uk, 'Чернетка'),

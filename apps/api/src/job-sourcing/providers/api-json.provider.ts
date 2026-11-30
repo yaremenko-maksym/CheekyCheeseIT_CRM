@@ -1509,7 +1509,13 @@ export async function collectPages<TConfig extends SourceConfigFields, TEnvelope
  * dropped: `user-agent` (the transport owns our outbound identity and sets the honest one by
  * default), `cookie`, `referer`, `origin`, `x-forwarded-for`. The loop's own conditional headers
  * are added AFTER this filter, so they are unaffected.
+ *
+ * One exception, by VALUE: `referer` passes only when it is exactly `OWN_REFERER`, the CRM's own
+ * origin. Careerjet v4 requires a Referer naming the page the call comes from; our own origin is
+ * the honest answer, while any other value (a search engine, a job board) is still an impersonation
+ * and is dropped.
  */
+export const OWN_REFERER = 'https://app.cheekycheese.tech/'
 export const ALLOWED_JSON_REQUEST_HEADERS: ReadonlySet<string> = new Set([
   'accept',
   'accept-language',
@@ -1523,7 +1529,9 @@ function withAllowedHeaders(page: PageRequest): PageRequest {
   const headers: Record<string, string> = {}
   for (const [name, value] of Object.entries(page.request.headers ?? {})) {
     const key = name.toLowerCase()
-    if (ALLOWED_JSON_REQUEST_HEADERS.has(key)) headers[key] = value
+    if (ALLOWED_JSON_REQUEST_HEADERS.has(key) || (key === 'referer' && value === OWN_REFERER)) {
+      headers[key] = value
+    }
   }
   const { headers: _dropped, ...rest } = page.request
   return {

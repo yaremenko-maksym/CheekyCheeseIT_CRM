@@ -1,0 +1,12 @@
+{
+  "url": "https://docs.bondex.app/api-reference/openapi-documentation/models.md",
+  "fetchedAt": "1970-01-01T00:00:00.000Z",
+  "httpStatus": 0,
+  "rawSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+  "fileSha256": "32cb5d907c9299add81ba8effb15e9347cb7a53fedac2cf0f308a371957ba657",
+  "trimmedBy": "none: written by hand from https://docs.bondex.app/api-reference (the Web3.career Jobs API pages: overview, best practices, response structure, models, terms of use; read 2026-11-29); no request was made and no script produced it",
+  "termsUrl": "https://docs.bondex.app/api-reference/openapi-documentation/terms-of-use-mandatory-link-attribution.md",
+  "termsCheckedAt": "1970-01-01T00:00:00.000Z",
+  "permission": "KEY_REQUIRED",
+  "notes": "SENTINEL: fetchedAt and termsCheckedAt are 1970-01-01T00:00:00.000Z because NOTHING WAS FETCHED from the API and the terms were read only on the documentation site; a consumer must read an epoch as \"never\", not as a date. The documentation named in trimmedBy was read on 2026-11-29. UNIT EXAMPLE ONLY, NOT A CAPTURE. httpStatus 0 and rawSha256 = sha256 of the empty string say that no bytes were received: no request was sent, because no token is provisioned and none may be. Source of the endpoint (GET https://web3.career/api/v1), the token rule (the token is the `token` query parameter), the parameters (limit 1-100 with no cursor or offset, tag, country, remote, show_description), the 429 rate-limit answer (no figure published) and the response shape: a top-level array of mixed elements, metadata strings first and the jobs as the first element that is itself an array (the docs say the root may occasionally hold job objects directly and that the shape is not stable). Job fields per the models page, all optional: id (string), title, company, location (free text), remote (boolean), description (HTML, omitted with show_description=false), tags, apply_url, url, salary, postedAt (format varies). Terms of use: link back to every job through its apply_url with a follow link, never rel=nofollow, and never modify apply_url or add tracking (missing follow links can suspend access). The second job is a NON_IT title on purpose; the third carries a numeric id, no url and an RFC 2822 postedAt on purpose. Every value in the file is invented. The adapter stays BLOCKED until the owner runs a controlled authenticated smoke and a real response replaces this file."
+}

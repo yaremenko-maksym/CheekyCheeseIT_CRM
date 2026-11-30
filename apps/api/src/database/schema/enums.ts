@@ -3,7 +3,7 @@
  */
 import { pgEnum } from 'drizzle-orm/pg-core'
 
-export const roleEnum = pgEnum('role', ['ADMIN', 'SENIOR', 'JUNIOR', 'HR', 'DROP'])
+export const roleEnum = pgEnum('role', ['ADMIN', 'SENIOR', 'JUNIOR', 'HR', 'DROP', 'MANAGER'])
 
 // task-i18n-stage2 (Task 3, spec §4.1) — interface language per user.
 // Mirrors `LOCALES` in `packages/shared/src/i18n/locales.ts` (SSOT for the
@@ -273,6 +273,10 @@ export const jobSourceTypeEnum = pgEnum('job_source_type', [
   'FOURDAYWEEK_API',
   'GERMANTECHJOBS_API',
   'JOBTECH_API',
+  'WEB3CAREER_API',
+  'FINDWORK_API',
+  'ADZUNA_API',
+  'CAREERJET_API',
 ])
 
 // Vacancy queue enums — mirror jobQueueStatusSchema / jobSeniorityLevelSchema /

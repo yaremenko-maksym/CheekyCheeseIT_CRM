@@ -1368,6 +1368,84 @@ describe('InvoicesService', () => {
       expect(pdfArgs.transaction.txDate.toISOString()).toBe('2026-05-20T00:00:00.000Z')
     })
 
+    // manager-role plan PR 2: the PAYOUT re-render in `signInvoice` asks for a contract number
+    // only for a counterparty a contract template can target. ADMIN and MANAGER get null even
+    // when a signed-contract row exists; a SENIOR gets his number.
+    async function signPayoutAs(counterpartyRole: 'SENIOR' | 'ADMIN' | 'MANAGER') {
+      const h = buildHarness({
+        txs: [
+          tx({
+            id: 'tx-payout-cn',
+            type: 'PAYOUT',
+            senderId: SENIOR.id,
+            invoiceDocumentId: 'doc-1',
+            amount: '740',
+            currency: 'USDT',
+            payoutRequestId: 'req-cn',
+          }),
+          tx({
+            id: 'inc-cn',
+            type: 'SENIOR_INCOME',
+            status: 'PAID',
+            amount: '1000',
+            currency: 'USDT',
+            receiverId: SENIOR.id,
+            payoutRequestId: 'req-cn',
+          }),
+        ],
+        sigs: [
+          {
+            id: 's-c',
+            transactionId: 'tx-payout-cn',
+            signerRole: 'COMPANY',
+            signerId: ADMIN.id,
+            pdfHash: REAL_PDF_HASH,
+            ipAddress: null,
+            userAgent: null,
+            method: 'AUTO_COMPANY',
+            signedAt: new Date('2026-05-26T10:00:00Z'),
+          },
+        ],
+        users: [
+          { id: ADMIN.id, displayName: ADMIN.displayName, role: 'ADMIN' },
+          { id: SENIOR.id, displayName: SENIOR.displayName, role: counterpartyRole },
+        ],
+        projects: [],
+        signedContracts: [
+          {
+            userId: SENIOR.id,
+            templateId: 'tmpl-1',
+            contractNumber: 'CHK-CN-2026',
+            targetRole: 'SENIOR',
+            signedAt: new Date('2026-03-01'),
+          },
+        ],
+      })
+      h.ctrl.findTxId = 'tx-payout-cn'
+      h.ctrl.linkedPayoutRequestId = 'req-cn'
+      h.ctrl.sigQueueRoles = ['COUNTERPARTY', 'COMPANY']
+      h.ctrl.userFindFirstQueue = [ADMIN.id, SENIOR.id]
+      await h.svc.signInvoice(SENIOR, 'tx-payout-cn', mkReq())
+      const pdfArgs = (
+        h.pdfService.generateSignableInvoicePdf as unknown as {
+          mock: { calls: unknown[][] }
+        }
+      ).mock.calls[0]?.[0] as { transaction: { contractNumber: string | null } }
+      return pdfArgs.transaction.contractNumber
+    }
+
+    it('PAYOUT sign: a SENIOR counterparty gets his signed contract number', async () => {
+      expect(await signPayoutAs('SENIOR')).toBe('CHK-CN-2026')
+    })
+
+    it('PAYOUT sign: an ADMIN counterparty gets no contract number', async () => {
+      expect(await signPayoutAs('ADMIN')).toBeNull()
+    })
+
+    it('PAYOUT sign: a MANAGER counterparty gets no contract number', async () => {
+      expect(await signPayoutAs('MANAGER')).toBeNull()
+    })
+
     // security-review round 6 (PR #600, MED-H mutation-gate closure): the
     // two happy-path tests above cover the SUCCESS side of `signInvoice`'s
     // own `db.transaction` (MED-1, round 2) — this and the next test cover

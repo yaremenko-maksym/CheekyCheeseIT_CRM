@@ -144,6 +144,8 @@ describe('ProjectInterviewSeedService', () => {
         { user: null },
         { user: { id: 'u-archived', role: 'HR', archivedAt: new Date() } },
         { user: { id: 'u-junior', role: 'JUNIOR', archivedAt: null } },
+        // manager-role plan PR 2: an active MANAGER teammate is not seated (HR only)
+        { user: { id: 'u-manager', role: 'MANAGER', archivedAt: null } },
         { user: { id: 'u-hr', role: 'HR', archivedAt: null } },
         { user: { id: 'u-hr', role: 'HR', archivedAt: null } },
       ],

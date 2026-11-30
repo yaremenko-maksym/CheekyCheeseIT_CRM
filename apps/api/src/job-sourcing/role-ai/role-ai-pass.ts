@@ -5,11 +5,7 @@ import { unavailableOrigin, type Unavailable } from '../../resumes/verification/
 import { ROLE_CLASSIFIER_VERSION } from '../funnel/role-classifier'
 import { JEV_ROLE_PROVIDER } from './jev-role-classifier'
 import { createRoleAiStore } from './role-ai.store'
-import {
-  ROLE_AI_PROVIDER,
-  type RoleAiReply,
-  type RoleClassifierInput,
-} from './role-classifier.client'
+import type { RoleAiReply, RoleClassifierInput } from './role-classifier.client'
 
 /** Vacancies one pass sends to the model at most (a bounded pass: the backlog waits for the next). */
 export const ROLE_AI_PASS_LIMIT = 20
@@ -29,6 +25,19 @@ export const ROLE_AI_MAX_ATTEMPTS = 10
 export const ROLE_AI_MAX_CONSECUTIVE_ERRORS = 3
 /** Per-row Jev failures (bad reply, bad input) in one pass that turn Jev off for it (SR-M-1, PR #1469). */
 export const ROLE_AI_JEV_MAX_ITEM_FAILURES = 3
+/**
+ * The canned probe (R6): a constant, known-good synthetic vacancy, never row data. Sent after a row's
+ * PROVIDER_ERROR or TIMEOUT: a 2xx Jev reply to it means Jev is up and that row alone fails. A pass
+ * sends at most ROLE_AI_JEV_MAX_ITEM_FAILURES of them: each answered probe charges a row toward that
+ * trip, and an unanswered one turns Jev off.
+ */
+export const ROLE_AI_JEV_PROBE: RoleClassifierInput = Object.freeze({
+  title: 'Senior Backend Engineer (Node.js)',
+  description:
+    'We are hiring a senior backend engineer to design and run REST APIs in Node.js and TypeScript ' +
+    'on PostgreSQL. You will own services end to end, write tests and review code.',
+  categories: Object.freeze(['backend']),
+})
 
 const BACKOFF_BASE_MS = 15 * 60_000
 const BACKOFF_CAP_MS = 24 * 60 * 60_000
@@ -65,10 +74,6 @@ export type RoleAiStore = {
    * written: the row was reclassified meanwhile OR an answer already exists for the key.
    */
   recordFailure(c: RoleAiCandidate, now: Date): Promise<boolean>
-  /** One model call of the UTC day containing `now`; false when `limit` calls are spent. */
-  reserveCall(now: Date, limit: number): Promise<boolean>
-  /** Gives back a call reserved at `now` that reached no model. */
-  releaseCall(now: Date): Promise<void>
 }
 
 export type RoleClassifier = { classify(input: RoleClassifierInput): Promise<RoleAiReply> }
@@ -125,27 +130,31 @@ export function logRoleAiError(log: RoleAiLog, err: unknown, opportunityId?: str
   )
 }
 
+/** What a missing classifier answers: the same as Jev without `JEV_API_KEY`. */
+// Stryker disable next-line StringLiteral: decideRoleAi reads only kind === 'ok', so any other kind with NOT_CONFIGURED decides the same
+const JEV_ABSENT: RoleAiReply = { kind: 'unavailable', reason: 'NOT_CONFIGURED' }
+
 /**
- * One bounded pass. Each candidate is answered from the cache or by one model call made OUTSIDE any
- * transaction; the store then re-checks the row under its lock. A provider failure writes FAILED
- * with backoff and stops the pass; NOT_CONFIGURED stops it with no write. A spent daily budget
- * makes no further call, but cached answers are still applied. A thrown candidate gets a FAILED
+ * One bounded pass, Jev only (jev-first.md; the hosted fallback was removed 2026-11-29). Each
+ * candidate is answered from the cache or by one Jev call made OUTSIDE any transaction; the store
+ * then re-checks the row under its lock. A Jev provider state (not configured, down, slow,
+ * rate-limited) turns Jev off for the rest of the pass with one warn line and NO write: the rows stay
+ * PENDING for the next pass, and an outage spends no per-key attempt (SR-L-1). A PROVIDER_ERROR or
+ * TIMEOUT on a row is first checked with the canned probe ROLE_AI_JEV_PROBE (at most
+ * ROLE_AI_JEV_MAX_ITEM_FAILURES per pass): a 2xx Jev reply to it means the row alone fails (poison), and it
+ * gets a FAILED backoff (R1, R5, R6). A rate limit is never charged to a row. A per-row failure
+ * (bad reply, bad input) writes FAILED with backoff; ROLE_AI_JEV_MAX_ITEM_FAILURES of them turn Jev
+ * off too (SR-M-1). Cached answers are applied while Jev is off. A thrown candidate gets a FAILED
  * backoff and the pass goes on, until the failure cannot be written or several throw in a row.
  * Never throws.
  */
 export async function runRoleAiLoop(p: {
   store: RoleAiStore
-  /**
-   * Asked first (jev-first.md), outside the daily budget: Jev is paid per token, not the hosted free
-   * quota the budget protects. Its answer is the terminal; when it is unavailable, `client` answers.
-   */
-  jev?: RoleClassifier | undefined
-  /** The hosted worker route: the fallback, one reserved budget call each. */
-  client: RoleClassifier
+  /** The only model the pass asks; undefined reads as NOT_CONFIGURED. */
+  jev: RoleClassifier | undefined
   log: RoleAiLog
   now: Date
   limit: number
-  dailyBudget: number
 }): Promise<RoleAiPassResult> {
   const r: RoleAiPassResult = { classified: 0, unclear: 0, failed: 0, stoppedBy: null }
   let candidates: readonly RoleAiCandidate[]
@@ -159,11 +168,36 @@ export async function runRoleAiLoop(p: {
     if (t.outcome === 'AI') r.classified += 1
     else r.unclear += 1
   }
-  let budgetSpent = false
   let jevOff = false
   let jevItemFailures = 0
-  let viaJev = 0
+  let deferred = 0
   let thrownInRow = 0
+  const jev: RoleClassifier = p.jev ?? { classify: async () => JEV_ABSENT }
+  const failRow = async (c: RoleAiCandidate, reply: Unavailable) => {
+    // A per-row failure: this row's backoff. A row reclassified meanwhile is not counted.
+    if (await p.store.recordFailure(c, p.now)) {
+      r.failed += 1
+      p.log.warn({
+        event: 'ROLE_AI_FAILED',
+        opportunityId: c.id,
+        ...unavailableOrigin(JEV_ROLE_PROVIDER, reply),
+      })
+    }
+    if (++jevItemFailures < ROLE_AI_JEV_MAX_ITEM_FAILURES) return
+    jevOff = true
+    r.stoppedBy = reply.reason
+  }
+  // True only on a 2xx Jev reply to the canned probe (R5): a well-formed answer, or one the client
+  // could not read (INVALID_OUTPUT). Any other reply, or a throw, proves nothing.
+  const jevIsUp = async (): Promise<boolean> => {
+    try {
+      const reply = await jev.classify(ROLE_AI_JEV_PROBE)
+      return reply.kind === 'ok' || reply.reason === 'INVALID_OUTPUT'
+    } catch (err: unknown) {
+      logRoleAiError(p.log, err)
+      return false
+    }
+  }
   for (const c of candidates) {
     try {
       const cached = await p.store.cached(c)
@@ -172,75 +206,54 @@ export async function runRoleAiLoop(p: {
         thrownInRow = 0
         continue
       }
-      const input = { title: c.title, description: c.description, categories: c.categories }
-      let jevItemFailed = false
-      if (p.jev !== undefined && !jevOff) {
-        const jevReply = await p.jev.classify(input)
-        thrownInRow = 0
-        if (jevReply.kind === 'ok') {
-          const t = roleAiTerminal(jevReply)
-          if (await p.store.applyTerminal(c, t, true)) {
-            count(t)
-            viaJev += 1
-          }
-          continue
-        }
-        jevItemFailed = PER_ITEM_FAILURES.has(jevReply.reason)
-        // A provider state (down, slow, rate-limited, no key) holds for the rest of the pass, and so
-        // do repeated per-row failures (SR-M-1); only a per-row failure is counted.
-        jevOff = !jevItemFailed || ++jevItemFailures >= ROLE_AI_JEV_MAX_ITEM_FAILURES
-        // jevOff makes this once per pass: a hosted-only pass is visible, not silent (B-2, PR #1469).
-        if (jevReply.reason === 'NOT_CONFIGURED')
-          p.log.warn({
-            event: 'role_ai_jev_unconfigured',
-            provider: JEV_ROLE_PROVIDER,
-            cause: 'JEV_API_KEY is not set or ConfigService is absent',
-            fallback: ROLE_AI_PROVIDER,
-          })
-        else
-          p.log.warn({
-            event: 'ROLE_AI_JEV_FAILED',
-            opportunityId: c.id,
-            ...unavailableOrigin(JEV_ROLE_PROVIDER, jevReply),
-            fallback: ROLE_AI_PROVIDER,
-          })
-      }
-      if (!budgetSpent && !(await p.store.reserveCall(p.now, p.dailyBudget))) {
-        budgetSpent = true
-        r.stoppedBy = 'DAILY_BUDGET'
-        p.log.log({ event: 'ROLE_AI_SKIPPED', reason: 'DAILY_BUDGET' })
-      }
-      if (budgetSpent) {
-        // No hosted call can follow: a per-row Jev failure gets its backoff here, so the next pass
-        // does not ask Jev the same row again (SR-M-1). A row reclassified meanwhile is not counted.
-        if (jevItemFailed && (await p.store.recordFailure(c, p.now))) r.failed += 1
+      if (jevOff) {
+        deferred += 1
         continue
       }
-      const d = decideRoleAi(await p.client.classify(input))
+      const d = decideRoleAi(
+        await jev.classify({
+          title: c.title,
+          description: c.description,
+          categories: c.categories,
+        }),
+      )
       thrownInRow = 0
-      if (d.kind === 'not-configured') {
-        await p.store.releaseCall(p.now)
-        p.log.log({ event: 'ROLE_AI_SKIPPED', reason: 'NOT_CONFIGURED' })
-        r.stoppedBy = 'NOT_CONFIGURED'
-        break
-      }
       if (d.kind === 'terminal') {
         if (await p.store.applyTerminal(c, d.terminal, true)) count(d.terminal)
         continue
       }
-      // A row reclassified meanwhile is not this pass's failure: no count, no warning.
-      if (await p.store.recordFailure(c, p.now)) {
-        r.failed += 1
-        p.log.warn({
-          event: 'ROLE_AI_FAILED',
-          opportunityId: c.id,
-          ...unavailableOrigin(ROLE_AI_PROVIDER, d.reply),
-        })
+      if (d.kind === 'failed' && !d.stop) {
+        await failRow(c, d.reply)
+        continue
       }
-      if (d.stop) {
+      if (d.kind === 'failed') {
+        const poisonable = d.reply.reason === 'PROVIDER_ERROR' || d.reply.reason === 'TIMEOUT'
+        if (poisonable && (await jevIsUp())) {
+          // Jev answers the canned probe, so this row alone fails: it was poison. It is this row's
+          // own write, inside this row's try (R4).
+          await failRow(c, d.reply)
+          continue
+        }
+        // A real outage (or a rate limit): this row and the rest wait, unwritten.
+        jevOff = true
+        deferred += 1
         r.stoppedBy = d.reply.reason
-        break
+        p.log.warn({
+          event: 'ROLE_AI_JEV_FAILED',
+          opportunityId: c.id,
+          ...unavailableOrigin(JEV_ROLE_PROVIDER, d.reply),
+          outcome: 'DEFERRED',
+        })
+        continue
       }
+      jevOff = true
+      deferred += 1
+      r.stoppedBy = 'NOT_CONFIGURED'
+      p.log.warn({
+        event: 'role_ai_jev_unconfigured',
+        provider: JEV_ROLE_PROVIDER,
+        outcome: 'DEFERRED',
+      })
     } catch (err: unknown) {
       logRoleAiError(p.log, err, c.id)
       thrownInRow += 1
@@ -253,12 +266,7 @@ export async function runRoleAiLoop(p: {
       }
     }
   }
-  p.log.log({
-    event: 'ROLE_AI_PASS',
-    candidates: candidates.length,
-    ...r,
-    ...(p.jev === undefined ? {} : { viaJev }),
-  })
+  p.log.log({ event: 'ROLE_AI_PASS', candidates: candidates.length, ...r, deferred })
   return r
 }
 
@@ -281,23 +289,17 @@ async function recordThrown(
 /** The production pass: the loop over the Postgres store. */
 export function runRoleAiPass(deps: {
   db: MeterDb
-  jev?: RoleClassifier | undefined
-  client: RoleClassifier
+  jev: RoleClassifier | undefined
   log: RoleAiLog
   now: () => Date
   onDemandTypes: readonly JobSourceType[]
-  dailyBudget: number
   limit?: number
-  /** The day's call meter row; the default is the production one. */
-  meterAccountKey?: string
 }): Promise<RoleAiPassResult> {
   return runRoleAiLoop({
-    store: createRoleAiStore(deps.db, deps.onDemandTypes, deps.meterAccountKey),
+    store: createRoleAiStore(deps.db, deps.onDemandTypes),
     jev: deps.jev,
-    client: deps.client,
     log: deps.log,
     now: deps.now(),
     limit: deps.limit ?? ROLE_AI_PASS_LIMIT,
-    dailyBudget: deps.dailyBudget,
   })
 }

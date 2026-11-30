@@ -80,7 +80,7 @@ const ALL_SENIORS = [S_CLIENT, S_FREE, S_KEYWORD, S_ARCHIVED, S_NO_TEAM, S_LEFT]
 const SENIOR_IDS = ALL_SENIORS.map((s) => s.id)
 
 /**
- * task-sources-07c closed the queue to seniors (`JobSourcingService.assertNotSenior`), so the
+ * task-sources-07c closed the queue to seniors (`JobSourcingService.assertSourcingRole`), so the
  * KEYWORD exclusion this suite's golden state needs is created by an ADMIN on S_KEYWORD's behalf.
  * A real `users` row is required: `job_exclusion_filters.created_by` references `users.id`.
  */
