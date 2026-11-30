@@ -335,7 +335,7 @@ describe.skipIf(!hasDatabaseUrl())(
       const ecSvc = app.get(EmployeeContractsService)
       let dmytroContract = await ecSvc.getActiveForUser(DMYTRO.id)
       if (dmytroContract.status === 'SIGNED') {
-        dmytroContract = await ecSvc.revert(DMYTRO.id, ADMIN)
+        dmytroContract = await ecSvc.revert(DMYTRO.id, 'SIGNED', ADMIN)
       }
       if (dmytroContract.status === 'DRAFT') {
         await ecSvc.markReady(DMYTRO.id, ADMIN)
@@ -368,7 +368,7 @@ describe.skipIf(!hasDatabaseUrl())(
         const ecSvc = app.get(EmployeeContractsService)
         let contract = await ecSvc.getActiveForUser(DMYTRO.id)
         if (contract.status === 'SIGNED') {
-          contract = await ecSvc.revert(DMYTRO.id, ADMIN)
+          contract = await ecSvc.revert(DMYTRO.id, 'SIGNED', ADMIN)
         }
         if (contract.status === 'DRAFT') {
           await ecSvc.markReady(DMYTRO.id, ADMIN)
@@ -523,6 +523,33 @@ describe.skipIf(!hasDatabaseUrl())(
       const employeeContractsSvc = app.get(EmployeeContractsService)
       const hasSigned = await employeeContractsSvc.hasSignedContract(DMYTRO.id)
       expect(hasSigned).toBe(true)
+    })
+
+    it('4d. Revert confirmed on READY_TO_SIGN while the contract is now SIGNED → 409, still SIGNED, ToS kept (QA-M-1)', async () => {
+      // Must run after 4a — the ADMIN's page still shows READY_TO_SIGN, the employee signed meanwhile.
+      const statusOf = async () => {
+        const res = await app.inject({
+          method: 'GET',
+          url: '/api/onboarding/status',
+          cookies: { jwt: tokenFor(DMYTRO) },
+        })
+        return res.json() as { requiresTos: boolean; requiresContract: boolean }
+      }
+      const before = await statusOf()
+      const employeeContractsSvc = app.get(EmployeeContractsService)
+
+      await expect(
+        employeeContractsSvc.revert(DMYTRO.id, 'READY_TO_SIGN', ADMIN),
+      ).rejects.toMatchObject({
+        status: 409,
+        response: expect.objectContaining({ code: 'CONTRACT_STATUS_CHANGED' }),
+      })
+
+      const contract = await employeeContractsSvc.getActiveForUser(DMYTRO.id)
+      expect(contract.status).toBe('SIGNED')
+      expect(contract.signedContractId).not.toBeNull()
+      // The ToS row was not deleted: the onboarding status did not move.
+      expect(await statusOf()).toEqual(before)
     })
   },
 )

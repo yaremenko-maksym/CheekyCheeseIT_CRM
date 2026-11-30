@@ -606,7 +606,7 @@ describe('EmployeeContractsService', () => {
         }),
       })
 
-      const result = await service.revert('user-uuid', mockViewer)
+      const result = await service.revert('user-uuid', 'READY_TO_SIGN', mockViewer)
       expect(result.status).toBe('DRAFT')
       // No ToS deletion for READY_TO_SIGN
       expect(db.db.delete).not.toHaveBeenCalled()
@@ -628,7 +628,7 @@ describe('EmployeeContractsService', () => {
       })
       db.db.delete.mockReturnValue({ where: deleteWhere })
 
-      const result = await service.revert('user-uuid', mockViewer)
+      const result = await service.revert('user-uuid', 'SIGNED', mockViewer)
 
       expect(result.status).toBe('DRAFT')
       expect(db.db.delete).toHaveBeenCalled()
@@ -658,7 +658,7 @@ describe('EmployeeContractsService', () => {
       const { service, db } = makeService({ transaction: txFn })
       db.db.query.employeeContracts.findFirst.mockResolvedValue(contract)
 
-      const result = await service.revert('user-uuid', mockViewer)
+      const result = await service.revert('user-uuid', 'SIGNED', mockViewer)
       expect(result.status).toBe('DRAFT')
       // Both writes must go through the transaction
       expect(txFn).toHaveBeenCalledOnce()
@@ -689,7 +689,41 @@ describe('EmployeeContractsService', () => {
       const { service, db } = makeService({ transaction: txFn })
       db.db.query.employeeContracts.findFirst.mockResolvedValue(contract)
 
-      await expect(service.revert('user-uuid', mockViewer)).rejects.toThrow('DB constraint failure')
+      await expect(service.revert('user-uuid', 'SIGNED', mockViewer)).rejects.toThrow(
+        'DB constraint failure',
+      )
+    })
+
+    it('refuses with 409 CONTRACT_STATUS_CHANGED when the shown status differs (QA-M-1: READY shown, SIGNED now)', async () => {
+      const contract = makeContract({ status: 'SIGNED', signedContractId: 'sc-uuid' })
+      const { service, db } = makeService()
+      db.db.query.employeeContracts.findFirst.mockResolvedValue(contract)
+
+      const err = await service.revert('user-uuid', 'READY_TO_SIGN', mockViewer).catch((e) => e)
+
+      expect((err as HttpException).getStatus()).toBe(409)
+      expect((err as HttpException).getResponse()).toMatchObject({
+        code: 'CONTRACT_STATUS_CHANGED',
+      })
+      // Nothing written: no UPDATE, no ToS delete — the signature survives.
+      expect(db.db.update).not.toHaveBeenCalled()
+      expect(db.db.delete).not.toHaveBeenCalled()
+    })
+
+    it('refuses with 409 when SIGNED is expected but the contract is READY_TO_SIGN', async () => {
+      const { service, db } = makeService()
+      db.db.query.employeeContracts.findFirst.mockResolvedValue(
+        makeContract({ status: 'READY_TO_SIGN' }),
+      )
+
+      const err = await service.revert('user-uuid', 'SIGNED', mockViewer).catch((e) => e)
+
+      expect((err as HttpException).getStatus()).toBe(409)
+      expect((err as HttpException).getResponse()).toMatchObject({
+        code: 'CONTRACT_STATUS_CHANGED',
+      })
+      expect(db.db.update).not.toHaveBeenCalled()
+      expect(db.db.delete).not.toHaveBeenCalled()
     })
 
     it('throws 409 when already DRAFT', async () => {
@@ -697,7 +731,7 @@ describe('EmployeeContractsService', () => {
       const { service, db } = makeService()
       db.db.query.employeeContracts.findFirst.mockResolvedValue(contract)
 
-      await expect(service.revert('user-uuid', mockViewer)).rejects.toMatchObject({
+      await expect(service.revert('user-uuid', 'READY_TO_SIGN', mockViewer)).rejects.toMatchObject({
         response: {
           code: 'CONTRACT_ALREADY_STATUS_CANNOT_REVERT',
           statusCode: 409,
@@ -710,7 +744,7 @@ describe('EmployeeContractsService', () => {
       const { service, db } = makeService()
       db.db.query.employeeContracts.findFirst.mockResolvedValue(null) // CANCELLED → no active contract
 
-      await expect(service.revert('user-uuid', mockViewer)).rejects.toMatchObject({
+      await expect(service.revert('user-uuid', 'READY_TO_SIGN', mockViewer)).rejects.toMatchObject({
         response: expect.objectContaining({ code: 'EMPLOYEE_CONTRACT_NOT_FOUND', statusCode: 404 }),
       })
     })
@@ -1479,7 +1513,7 @@ describe('EmployeeContractsService', () => {
       )
       const where = mockUpdateReturning(db, [])
 
-      const err = await service.revert('user-uuid', mockViewer).catch((e) => e)
+      const err = await service.revert('user-uuid', 'SIGNED', mockViewer).catch((e) => e)
 
       expect((err as HttpException).getStatus()).toBe(409)
       expect((err as HttpException).getResponse()).toMatchObject({
