@@ -59,7 +59,6 @@ function ProjectDetailPage() {
     data: project,
     isLoading,
     error,
-    isFetching,
     refetch,
   } = useQuery({
     queryKey: ['projects', projectId],
@@ -110,13 +109,7 @@ function ProjectDetailPage() {
   const errorStatus = getAxiosStatus(error)
   if (errorStatus === 400 || errorStatus === 403 || errorStatus === 404) return <ProjectNotFound />
   if (error && !project) {
-    return (
-      <ProjectLoadError
-        message={error.message}
-        onRetry={() => void refetch()}
-        isRetrying={isFetching}
-      />
-    )
+    return <ProjectLoadError message={error.message} onRetry={() => void refetch()} />
   }
 
   if (isLoading || !project) {

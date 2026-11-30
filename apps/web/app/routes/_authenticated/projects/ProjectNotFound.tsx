@@ -11,7 +11,7 @@ import { Button } from '@/components/ui/button'
 export function ProjectNotFound() {
   return (
     <div
-      className="flex flex-col items-center justify-center py-24 text-center"
+      className="flex flex-col items-center justify-center px-4 py-24 text-center"
       data-testid="project-not-found"
     >
       <FolderX className="h-10 w-10 text-muted-foreground/30" />
@@ -34,21 +34,12 @@ export function ProjectNotFound() {
 /**
  * SO3-M-1: the project query failed for a reason other than 403/404/400 (a 5xx, the network) and
  * nothing is cached. `message` is the already-localised text the axios interceptor put on the error.
- * Laid out like `ProjectNotFound` (QA-LOW-4). SO4-L-1: while a retry is in flight the query stays in
- * `error`, so `isRetrying` disables the button and spins its icon instead of leaving it looking dead.
+ * Laid out like `ProjectNotFound` (QA-LOW-4).
  */
-export function ProjectLoadError({
-  message,
-  onRetry,
-  isRetrying,
-}: {
-  message: string
-  onRetry: () => void
-  isRetrying: boolean
-}) {
+export function ProjectLoadError({ message, onRetry }: { message: string; onRetry: () => void }) {
   return (
     <div
-      className="flex flex-col items-center justify-center py-24 text-center"
+      className="flex flex-col items-center justify-center px-4 py-24 text-center"
       data-testid="project-load-error"
       role="alert"
     >
@@ -57,15 +48,8 @@ export function ProjectLoadError({
         <Trans>Не вдалося завантажити проєкт</Trans>
       </p>
       <p className="mt-1 text-xs text-muted-foreground">{message}</p>
-      <Button
-        variant="outline"
-        size="sm"
-        className="mt-4"
-        onClick={onRetry}
-        disabled={isRetrying}
-        aria-busy={isRetrying}
-      >
-        <RotateCw className={`h-4 w-4 mr-1.5${isRetrying ? ' animate-spin' : ''}`} />
+      <Button variant="outline" size="sm" className="mt-4" onClick={onRetry}>
+        <RotateCw className="h-4 w-4 mr-1.5" />
         <Trans>Спробувати ще раз</Trans>
       </Button>
     </div>

@@ -4,7 +4,6 @@
  * SO3-M-1: only 403/404 mean "not found"; any other failure keeps cached data, or shows a
  * retryable load error when nothing is cached.
  * SO4-L-3: a 400 (malformed id, ParseUUIDPipe) can never load, so it is "not found" too.
- * SO4-L-1: while a retry is in flight the retry button is disabled.
  */
 import type { ReactNode } from 'react'
 import { fireEvent, render, screen } from '@testing-library/react'
@@ -115,21 +114,13 @@ describe('project detail page — error state (QA-LOW-2, SO3-M-1)', () => {
     expect(refetch).toHaveBeenCalledTimes(1)
   })
 
-  it('while a retry is in flight the retry button is disabled and busy', () => {
-    const refetch = vi.fn()
-    projectQuery({
-      data: undefined,
-      isLoading: false,
-      isFetching: true,
-      error: httpError(500, 'Сервер не відповідає'),
-      refetch,
-    })
+  it('the real retry state (no data, loading, error cleared) shows the skeleton, not the error block', () => {
+    // query-core 5.107.1 resets `error` to null and `status` to pending when a fetch starts without data.
+    projectQuery({ data: undefined, isLoading: true, error: null })
     render(<Page />, { wrapper: I18nTestProvider })
-    const button = screen.getByRole('button', { name: 'Спробувати ще раз' })
-    expect(button).toBeDisabled()
-    expect(button).toHaveAttribute('aria-busy', 'true')
-    fireEvent.click(button)
-    expect(refetch).not.toHaveBeenCalled()
+    expect(screen.queryByTestId('project-load-error')).toBeNull()
+    expect(screen.queryByTestId('project-not-found')).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Спробувати ще раз' })).toBeNull()
   })
 
   it('a network error (no response) with nothing cached is a load error too', () => {
