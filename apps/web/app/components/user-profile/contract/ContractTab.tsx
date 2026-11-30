@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { AlertCircle, ExternalLink, FileText, Info } from 'lucide-react'
 import { Link } from '@tanstack/react-router'
 import { msg } from '@lingui/core/macro'
@@ -95,6 +95,16 @@ export function ContractTab({
     markReadyMutation.isPending ||
     revertMutation.isPending ||
     resetMutation.isPending
+  // QA-L-4: `isSaving` disables the toolbar only on the next render, so two clicks a few ms apart
+  // both got through (201 + 409). This ref is set synchronously before `mutate` and blocks the second.
+  const inFlight = useRef(false)
+  const once = (start: (onSettled: () => void) => void) => {
+    if (inFlight.current) return
+    inFlight.current = true
+    start(() => {
+      inFlight.current = false
+    })
+  }
 
   // Notify parent when dirty state changes (tab-change guard in UserProfileShell).
   useEffect(() => {
@@ -209,29 +219,32 @@ export function ContractTab({
 
   const handleSave = () => {
     if (!isDirty) return
-    saveMutation.mutate(editorBody, {
-      onSuccess: () => {
-        setLocalBody(null)
-      },
-    })
+    once((onSettled) =>
+      saveMutation.mutate(editorBody, {
+        onSuccess: () => {
+          setLocalBody(null)
+        },
+        onSettled,
+      }),
+    )
   }
 
   const handleMarkReady = () => {
-    markReadyMutation.mutate(undefined, {
-      onSuccess: () => setLocalBody(null),
-    })
+    once((onSettled) =>
+      markReadyMutation.mutate(undefined, { onSuccess: () => setLocalBody(null), onSettled }),
+    )
   }
 
   const handleRevert = () => {
-    revertMutation.mutate(undefined, {
-      onSuccess: () => setLocalBody(null),
-    })
+    once((onSettled) =>
+      revertMutation.mutate(undefined, { onSuccess: () => setLocalBody(null), onSettled }),
+    )
   }
 
   const handleReset = () => {
-    resetMutation.mutate(undefined, {
-      onSuccess: () => setLocalBody(null),
-    })
+    once((onSettled) =>
+      resetMutation.mutate(undefined, { onSuccess: () => setLocalBody(null), onSettled }),
+    )
   }
 
   // ── Render (ADMIN full editor) ────────────────────────────────────────────
