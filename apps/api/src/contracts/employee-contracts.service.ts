@@ -168,6 +168,7 @@ export class EmployeeContractsService {
         .from(contractTemplates)
         .where(eq(contractTemplates.id, contract.sourceTemplateId))
         .limit(1)
+      // Stryker disable next-line ArrayDeclaration: a fallback holding a non-object never matches `cv.key`, so every field still falls back to its key — equivalent to `[]` (the missing-row test pins that outcome)
       const definitions = (templateRow?.customVariables as CustomVariable[] | null) ?? []
       const fields = unfilledKeys.map(
         (key) => definitions.find((cv) => cv.key === key)?.label?.trim() || key,
