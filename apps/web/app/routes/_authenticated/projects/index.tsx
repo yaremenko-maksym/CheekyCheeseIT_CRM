@@ -104,7 +104,7 @@ type UserOption = {
 function ProjectsPage() {
   const { t } = useLingui()
   const locale = useLocale()
-  const { denied } = useRoleGuard(['ADMIN', 'SENIOR', 'HR', 'JUNIOR'])
+  const { denied } = useRoleGuard(['ADMIN', 'SENIOR', 'HR', 'JUNIOR', 'MANAGER'])
   const { user } = useAuth()
   const search = Route.useSearch()
   const navigate = useNavigate()

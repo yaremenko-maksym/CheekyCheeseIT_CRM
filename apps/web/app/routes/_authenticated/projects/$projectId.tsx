@@ -30,7 +30,7 @@ export const Route = createFileRoute('/_authenticated/projects/$projectId')({
 
 function ProjectDetailPage() {
   const { t } = useLingui()
-  const { denied } = useRoleGuard(['ADMIN', 'SENIOR', 'HR', 'JUNIOR'])
+  const { denied } = useRoleGuard(['ADMIN', 'SENIOR', 'HR', 'JUNIOR', 'MANAGER'])
   const { projectId } = Route.useParams()
   const { user } = useAuth()
 
