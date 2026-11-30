@@ -42,14 +42,19 @@ function renderBar(entry: string, props: { quickAdd?: ReactNode; uploads?: React
   return renderInRouter(
     (outlet) => (
       <>
-        <div id={SHELL_CONTENT_ID} ref={(el) => el && (el.scrollTo = scrollTo)}>
+        <div
+          id={SHELL_CONTENT_ID}
+          ref={(el) => {
+            if (el) el.scrollTo = scrollTo
+          }}
+        >
           {outlet}
         </div>
         <MobileTabBar user={testUser as SessionUser} {...props} />
       </>
     ),
     {
-      paths: [...tabs, ...more].map((i) => i.to).concat('/elsewhere'),
+      paths: [...tabs, ...more].map((i): string => i.to).concat('/elsewhere'),
       page: (path) => <p>page {path}</p>,
       entries: [entry],
     },
