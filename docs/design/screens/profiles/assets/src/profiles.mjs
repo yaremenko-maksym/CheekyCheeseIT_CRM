@@ -85,6 +85,10 @@ export const strings = {
   uploadFailedHelp: ['Файл залишився в черзі', 'The file is still queued'],
   uploadRetry: ['Повторити', 'Retry'],
   paidTotal: ['Усього виплачено цій людині', 'Total paid to this person'],
+  search: ['Пошук', 'Search'],
+  allTypes: ['Усі типи', 'All types'],
+  allStatuses: ['Усі статуси', 'All statuses'],
+  colProject: ['Учасник або проєкт', 'Member or project'],
   colDate: ['Дата', 'Date'],
   colType: ['Тип', 'Type'],
   colAmount: ['Сума', 'Amount'],
@@ -112,7 +116,7 @@ export const strings = {
   resumeOpen: ['Відкрити резюме', 'Open resume'],
   channelEmail: ['Пошта', 'Email'],
   channelTg: ['Telegram', 'Telegram'],
-  notifyHelp: ['Події й канали налаштовуються в розділі', 'Events and channels are set in this section'],
+  notifyHelp: ['Канали сповіщень', 'Notification channels'],
 }
 
 // ---------- People (invented). Exactly two company partners: the two admins. ----------
@@ -274,31 +278,34 @@ function sectionBody(kind, V, w) {
   const narrow = isPhone(w)
   if (kind === 'finance') {
     const rows = [
-      ['5 листопада 2026', 'typePayout', '1 450,00 USD', 'statusPaid', 'ok'],
-      ['5 жовтня 2026', 'typePayout', '1 380,00 USD', 'statusPaid', 'ok'],
-      ['1 грудня 2026', 'typePayout', '1 500,00 USD', 'statusPending', ''],
+      ['1 грудня 2026', 'typePayout', '1 500,00 USD', 'statusPending', '', 'Проєкт «Альфа»'],
+      ['5 листопада 2026', 'typePayout', '1 450,00 USD', 'statusPaid', 'ok', 'Проєкт «Альфа»'],
+      ['5 жовтня 2026', 'typePayout', '1 380,00 USD', 'statusPaid', 'ok', 'Проєкт «Бета», підтримка мобільного застосунку'],
     ]
     const total = `<div class="col" style="gap:4px"><div class="t-foot muted">${c('paidTotal')}</div><div class="num" data-fixture style="font-size:28px;line-height:34px;font-weight:700">17 640,00 USD</div></div>`
+    const chip = (k) =>
+      `<button type="button" class="btn secondary" aria-haspopup="listbox" style="min-height:44px;padding:0 12px;font-size:15px;white-space:nowrap">${c(k)}${icon('chevron-down', { size: 16 })}</button>`
+    const tools = `<div data-tools style="display:grid;grid-template-columns:${narrow ? '1fr 1fr' : 'minmax(0,1fr) auto auto'};gap:8px;margin-top:24px"><label class="row" style="${narrow ? 'grid-column:1 / -1;' : ''}gap:8px;min-height:44px;padding:0 12px;border-radius:10px;background:var(--surface);border:1px solid var(--border)"><span class="muted" style="display:grid">${icon('search', { size: 18 })}</span><span class="muted t-body" data-copy="search">${strings.search[0]}</span></label>${chip('allTypes')}${chip('allStatuses')}</div>`
     const list = narrow
       ? `<div class="group" style="margin-top:24px">${rows
           .map(
-            ([dt, ty, am, st, tone]) =>
-              `<div class="lrow" data-trow style="display:grid;grid-template-columns:minmax(0,1fr) auto;column-gap:12px;row-gap:2px;padding:12px 16px;min-height:64px"><span class="t-body">${c(ty)}</span><span class="num t-body" data-fixture style="text-align:right;white-space:nowrap">${am}</span><span class="t-foot muted num" data-fixture>${dt}</span><span style="display:flex;justify-content:flex-end">${pill(st, tone)}</span></div>`,
+            ([dt, ty, am, st, tone, pr]) =>
+              `<div class="lrow" data-trow style="display:grid;grid-template-columns:minmax(0,1fr) auto;column-gap:12px;row-gap:2px;padding:12px 16px;min-height:64px"><span class="t-body">${c(ty)}</span><span class="num t-body" data-fixture style="text-align:right;white-space:nowrap">${am}</span><span class="t-foot muted" data-fixture style="overflow-wrap:break-word">${dt}, ${pr}</span><span style="display:flex;justify-content:flex-end">${pill(st, tone)}</span></div>`,
           )
           .join('')}</div>`
       : `<div style="margin-top:24px;border:1px solid var(--border);border-radius:var(--r-xl);background:var(--card)">${tableRow(
-          ['colDate', 'colType', 'colAmount', 'colStatus'].map((k, i) => `<span class="t-foot muted" style="${i === 2 ? 'text-align:right' : ''}">${c(k)}</span>`),
-          '160px minmax(0,1fr) 140px 112px',
+          ['colDate', 'colType', 'colProject', 'colAmount', 'colStatus'].map((k, i) => `<span class="t-foot muted" style="${i === 3 ? 'text-align:right' : ''}">${c(k)}</span>`),
+          '150px 96px minmax(0,1fr) 130px 112px',
           true,
         )}${rows
-          .map(([dt, ty, am, st, tone]) =>
+          .map(([dt, ty, am, st, tone, pr]) =>
             tableRow(
-              [`<span class="num t-sub" data-fixture>${dt}</span>`, `<span class="t-sub">${c(ty)}</span>`, `<span class="num t-sub" data-fixture style="text-align:right;white-space:nowrap">${am}</span>`, `<span>${pill(st, tone)}</span>`],
-              '160px minmax(0,1fr) 140px 112px',
+              [`<span class="num t-sub" data-fixture>${dt}</span>`, `<span class="t-sub">${c(ty)}</span>`, `<span class="t-sub" data-fixture style="overflow-wrap:break-word">${pr}</span>`, `<span class="num t-sub" data-fixture style="text-align:right;white-space:nowrap">${am}</span>`, `<span>${pill(st, tone)}</span>`],
+              '150px 96px minmax(0,1fr) 130px 112px',
             ),
           )
           .join('')}</div>`
-    return total + list
+    return total + tools + list.replace('margin-top:24px', 'margin-top:16px')
   }
   if (kind === 'projects') {
     const r = (name, st, tone) =>
@@ -451,7 +458,7 @@ const SECTION_FRAMES = {
   resume: 'hr-senior',
   notifications: 'self-admin',
 }
-const heightOf = (w, tall) => (isPhone(w) ? (tall ? 1960 : w <= 320 ? 568 : 812) : isWide(w) ? (tall ? 1180 : 900) : 1024)
+const heightOf = (w, tall) => (isPhone(w) ? (tall ? 1960 : w <= 320 ? 568 : 812) : isWide(w) ? (tall ? 1180 : 900) : tall ? 1700 : 1024)
 
 function frame(name, w, opts) {
   const { v, build, tall = false, forbid = [], require = [] } = opts
