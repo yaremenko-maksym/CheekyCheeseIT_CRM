@@ -114,7 +114,14 @@ export class ProjectAccessService {
     if (currentUser.role === 'SENIOR' && project.seniorId === currentUser.id) return
     if (currentUser.role === 'HR' && (await this.hrCoversProject(currentUser.id, project))) return
     // Manager-role plan PR 3: projects scope = `managerId = me`, nothing else.
-    if (currentUser.role === 'MANAGER' && project.managerId === currentUser.id) return
+    // QA-MED-1: an archived project is out of a MANAGER's scope (owner Q1), the same refusal as a
+    // foreign one — and as an archived team (`team-access.util.ts`).
+    if (
+      currentUser.role === 'MANAGER' &&
+      project.managerId === currentUser.id &&
+      project.archivedAt === null
+    )
+      return
     if (
       currentUser.role === 'JUNIOR' &&
       project.members.some((m) => m.userId === currentUser.id && m.leftAt === null)

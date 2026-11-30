@@ -202,7 +202,8 @@ export class ProjectsService {
       filtered = filtered.filter((p) => p.dropId === currentUser.id && p.archivedAt === null)
     } else if (currentUser.role === 'MANAGER') {
       // Manager-role plan PR 3 (design §5): projects scope = `managerId = me`, nothing else.
-      filtered = filtered.filter((p) => p.managerId === currentUser.id)
+      // QA-MED-1: archived projects are out of his scope (owner Q1), whatever the archive filter.
+      filtered = filtered.filter((p) => p.managerId === currentUser.id && p.archivedAt === null)
     } else if (currentUser.role !== 'ADMIN') {
       // Allowlist: ADMIN sees all; a role outside the five above (a retired one included) sees none.
       filtered = []

@@ -38,7 +38,8 @@ const PROJ_A_X = nsId(NS, 34) // manager A's project whose senior is in team B
 const TX_A_INCOME = nsId(NS, 40) // SENIOR_INCOME on project A
 const TX_A_SALARY = nsId(NS, 41) // SALARY to HR_A, tagged to project A
 const TX_B_INCOME = nsId(NS, 42) // SENIOR_INCOME on project B
-const TXS = [TX_A_INCOME, TX_A_SALARY, TX_B_INCOME]
+const TX_A_ARCH_INCOME = nsId(NS, 43) // SENIOR_INCOME on manager A's archived project
+const TXS = [TX_A_INCOME, TX_A_SALARY, TX_B_INCOME, TX_A_ARCH_INCOME]
 const EXTRA_PROJECTS = [PROJ_A_ARCHIVED, PROJ_A_X]
 const USERS = [
   SENIOR_A,
@@ -147,6 +148,7 @@ describe.skipIf(!hasDatabaseUrl())('projects — MANAGER scope over HTTP (PR 3)'
     await tx(TX_A_INCOME, 'SENIOR_INCOME', PROJ_A, SENIOR_A)
     await tx(TX_A_SALARY, 'SALARY', PROJ_A, HR_A)
     await tx(TX_B_INCOME, 'SENIOR_INCOME', PROJ_B, SENIOR_B)
+    await tx(TX_A_ARCH_INCOME, 'SENIOR_INCOME', PROJ_A_ARCHIVED, SENIOR_A)
   }, 300_000)
 
   afterAll(async () => {
@@ -172,6 +174,22 @@ describe.skipIf(!hasDatabaseUrl())('projects — MANAGER scope over HTTP (PR 3)'
       expect(deniedReason(await app.call(mgrA, 'GET', `/api/projects/${id}`))).toBeNull()
       expect((await app.call(app.admin, 'GET', `/api/projects/${id}`)).status).toBe(200)
     }
+  })
+
+  it('QA-MED-1: HIS archived project → 403 by id and absent from every list; the ADMIN still reads it', async () => {
+    const res = await app.call(mgrA, 'GET', `/api/projects/${PROJ_A_ARCHIVED}`)
+    expect(deniedReason(res)).toBeNull()
+    // the refusal carries none of the people the project row would have shown
+    expect(JSON.stringify(res.body)).not.toContain(SENIOR_A)
+    for (const archived of ['true', 'all']) {
+      const list = await app.call(mgrA, 'GET', `/api/projects?archived=${archived}`)
+      expect(list.status).toBe(200)
+      expect((list.body as { id: string }[]).map((p) => p.id)).not.toContain(PROJ_A_ARCHIVED)
+    }
+    const admin = await app.call(app.admin, 'GET', `/api/projects/${PROJ_A_ARCHIVED}`)
+    expect(admin.status).toBe(200)
+    const adminList = await app.call(app.admin, 'GET', '/api/projects?archived=true')
+    expect((adminList.body as { id: string }[]).map((p) => p.id)).toContain(PROJ_A_ARCHIVED)
   })
 
   it('add member: an exclusively-mine junior onto my project 2xx; then removed 2xx', async () => {
@@ -308,6 +326,10 @@ describe.skipIf(!hasDatabaseUrl())('projects — MANAGER scope over HTTP (PR 3)'
     const allIds = (all.body as { id: string }[]).map((t) => t.id)
     expect(allIds).not.toContain(TX_A_SALARY)
     expect(allIds).not.toContain(TX_B_INCOME)
+    // QA-LOW-1: an income row of HIS archived project is out of scope (owner Q1)
+    expect(allIds).not.toContain(TX_A_ARCH_INCOME)
+    const archived = await app.call(mgrA, 'GET', `/api/transactions?projectId=${PROJ_A_ARCHIVED}`)
+    expect((archived.body as { id: string }[]).map((t) => t.id)).not.toContain(TX_A_ARCH_INCOME)
     // item 12: a seniorId filter does not reveal the hidden counterparty
     const probe = await app.call(mgrA, 'GET', `/api/transactions?seniorId=${SENIOR_B}`)
     expect((probe.body as { id: string }[]).map((t) => t.id)).toContain(TX_A_INCOME)
@@ -321,9 +343,13 @@ describe.skipIf(!hasDatabaseUrl())('projects — MANAGER scope over HTTP (PR 3)'
     const mine = await app.call(mgrA, 'GET', `/api/transactions/${TX_A_INCOME}`)
     expect(mine.status, JSON.stringify(mine.body)).toBe(200)
     expect(mine.body).toMatchObject({ id: TX_A_INCOME, notes: null, senderId: null })
-    for (const id of [TX_A_SALARY, TX_B_INCOME]) {
+    for (const id of [TX_A_SALARY, TX_B_INCOME, TX_A_ARCH_INCOME]) {
       expect((await app.call(mgrA, 'GET', `/api/transactions/${id}`)).status).toBe(403)
     }
+    // QA-LOW-1: the ADMIN control still reads the archived project's income row
+    expect((await app.call(app.admin, 'GET', `/api/transactions/${TX_A_ARCH_INCOME}`)).status).toBe(
+      200,
+    )
   })
 
   it('sweep on HIS OWN active project: every handler outside the PR 3 grants still refuses', async () => {

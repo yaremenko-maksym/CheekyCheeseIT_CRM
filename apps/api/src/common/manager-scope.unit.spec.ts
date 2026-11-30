@@ -291,12 +291,15 @@ describe('resolveTeamManagerId — query', () => {
 })
 
 describe('getManagerProjectIds — query', () => {
-  it('his projects by managerId, archived included', async () => {
-    const h = fakeDb(() => [{ id: 'p-1' }, { id: 'p-arch' }])
-    expect(await getManagerProjectIds(h.db, MGR)).toEqual(['p-1', 'p-arch'])
+  it('his live projects by managerId, archived excluded in SQL', async () => {
+    const h = fakeDb(() => [{ id: 'p-1' }, { id: 'p-2' }])
+    expect(await getManagerProjectIds(h.db, MGR)).toEqual(['p-1', 'p-2'])
     const [c] = h.calls
     expect(c?.fields).toEqual(['id'])
     expect(c?.from).toBe('projects')
-    expect(c?.where).toEqual({ sql: '"projects"."manager_id" = $1', params: [MGR] })
+    expect(c?.where).toEqual({
+      sql: '("projects"."manager_id" = $1 and "projects"."archived_at" is null)',
+      params: [MGR],
+    })
   })
 })

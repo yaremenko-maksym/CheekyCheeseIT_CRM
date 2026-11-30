@@ -69,8 +69,8 @@ export async function getManagerScope(
 }
 
 /**
- * Owner Q3 (2026-11-30): the projects whose finance a MANAGER reads — `projects.managerId = me`,
- * archived included (the same set his project read admits).
+ * Owner Q3 (2026-11-30): the projects whose finance a MANAGER reads — `projects.managerId = me`.
+ * Owner Q1 (QA-LOW-1): archived ones excluded, the same set his project read admits.
  */
 export async function getManagerProjectIds(
   db: Pick<DatabaseService, 'db'>,
@@ -79,7 +79,7 @@ export async function getManagerProjectIds(
   const rows = await db.db
     .select({ id: projects.id })
     .from(projects)
-    .where(eq(projects.managerId, managerId))
+    .where(and(eq(projects.managerId, managerId), isNull(projects.archivedAt)))
   return rows.map((r) => r.id)
 }
 
