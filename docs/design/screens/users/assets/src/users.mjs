@@ -225,6 +225,8 @@ export function userRow(
   } = {},
 ) {
   // R3-15: in the 360 px list pane of the two-pane layout the archive date is DD.MM.YY, so it is never cut
+  // owner look 2026-11-30: the role always takes its own line («Адміністратор» + an email never fits one line at
+  // 375 and is never cut, OD-7), so every row of a list has one height
   const archivedOn = compact
     ? x.archived?.replace(/^(\d\d\.\d\d\.)\d\d(\d\d)$/, '$1$2')
     : x.archived
@@ -248,14 +250,14 @@ export function userRow(
       : hasActions(x)
         ? moreBtn(x)
         : '<span aria-hidden="true" style="width:48px;flex:none"></span>'
-  const row = `<div class="lrow two" data-row style="padding:0;gap:0;--inset:64px;background:${bg}${swipe ? ';transform:translateX(-176px)' : ''}">
-  <a href="#" aria-label="${label}"${selected ? ' aria-current="true"' : ''} style="flex:1;min-width:0;display:grid;grid-template-columns:${PHONE_TRACKS}${added ? ' 96px' : ''};column-gap:8px;align-items:start;padding:12px ${trigger ? 4 : 16}px 12px 16px;color:inherit;text-decoration:none;min-height:64px">
-  <span data-track="avatar" style="grid-row:span 2">${avatar(x, 36)}</span><span data-track="name" class="t-body trunc" style="grid-column:${x.self ? 2 : '2/4'};font-weight:500;${x.archived ? 'color:var(--muted-fg)' : ''}">${x.name}</span>${x.self ? `<span data-track="self">${youPill}</span>` : ''}${added ? `<span data-track="added" data-edge="end" class="t-cap muted num" style="text-align:right;white-space:nowrap">${time}</span>` : ''}
-  <span class="row t-foot muted" data-track="meta" style="grid-column:2/-1;gap:8px;flex-wrap:wrap"><span style="font-weight:500">${R[x.role]}</span><span class="trunc">${meta}</span></span>${m}</a>${slot}</div>`
+  const row = `<div class="lrow two" data-row${x === LONG ? ' data-atypical' : ''} style="padding:0;gap:0;--inset:64px;background:${bg}${swipe ? ';transform:translateX(-176px)' : ''}">
+  <a href="#" aria-label="${label}"${selected ? ' aria-current="true"' : ''} style="flex:1;min-width:0;display:grid;grid-template-columns:${added ? '36px minmax(0,1fr) auto auto' : PHONE_TRACKS};column-gap:8px;align-items:start;padding:12px ${trigger ? 4 : 16}px 12px 16px;color:inherit;text-decoration:none;min-height:64px">
+  <span data-track="avatar" style="grid-row:span 2">${avatar(x, 36)}</span><span data-track="name" class="t-body trunc" style="grid-column:${x.self ? 2 : '2/4'};font-weight:500;${x.archived ? 'color:var(--muted-fg)' : ''}">${x.name}</span>${x.self ? `<span data-track="self" style="display:flex">${youPill}</span>` : ''}${added ? `<span data-track="added" data-edge="end" class="t-cap muted num" style="text-align:right;white-space:nowrap">${time}</span>` : ''}
+  <span class="row t-foot muted" data-track="meta" style="grid-column:2/-1;gap:2px 8px;flex-wrap:wrap"><span style="font-weight:500;flex-basis:100%">${R[x.role]}</span><span class="trunc">${meta}</span></span>${m}</a>${slot}</div>`
   return swipe ? `<div style="position:relative;overflow:hidden">${swipe}${row}</div>` : row
 }
 const list = (rows, opts) =>
-  `<div class="group" data-grid>${rows.map((x) => userRow(x, opts)).join('')}</div>`
+  `<div class="group" data-grid data-uniform>${rows.map((x) => userRow(x, opts)).join('')}</div>`
 /** Count (sentence case, never the uppercase overline) + the sort control (a real 44 px button). */
 export const sortHead = (count, sort = 'Ім’я', dir = '↑') =>
   `<div class="sechead" style="padding-top:12px;align-items:center"><span role="status" class="t-foot muted num" style="font-weight:500">${count}</span><button type="button" class="btn ghost" aria-haspopup="dialog" aria-label="Сортування: ${sort}, ${dir === '↑' ? 'за зростанням' : 'спочатку нові'}" style="height:44px;padding:0 4px 0 12px;margin-right:-4px;font-size:15px;font-weight:500;color:var(--muted-fg);gap:6px">${icon(dir === '↑' ? 'arrow-up' : 'arrow-down', { size: 16 })}${sort}</button></div>`
@@ -290,7 +292,7 @@ function listBody({
   match = {},
 } = {}) {
   const s = q ? searchWith(q) : searchField(SEARCH_PH)
-  return `${s}${filterRow(seg, role, w, busySeg)}${extra || `${sortHead(count, sort, dir)}<div class="group" data-grid>${rows.map((x) => userRow(x, { added: sort === 'Додано', match: match[x.name] ?? '' })).join('')}</div>`}`
+  return `${s}${filterRow(seg, role, w, busySeg)}${extra || `${sortHead(count, sort, dir)}<div class="group" data-grid data-uniform>${rows.map((x) => userRow(x, { added: sort === 'Додано', match: match[x.name] ?? '' })).join('')}</div>`}`
 }
 
 /** FAB clearance: the foundation tab-root spacer is tab bar + safe area + 80 (FAB 56 + 16 + 8). */
@@ -509,7 +511,7 @@ function formSheet(
   return usersScreen(w, h, {
     overlay: s + kbd + over + (end ? SCROLL_END : ''),
     showFab: false,
-    rows: USERS.slice(0, 8),
+    rows: USERS.slice(0, 7), // owner look 2026-11-30: rows are 3 lines, so 7 fill the full-height frames
   })
 }
 // A sheet stacked above the form sheet (picker): its own scrim above the first sheet.
@@ -694,7 +696,7 @@ function mobileFrames() {
   const back = { back: true }
   const create = (name, o) => M(name, w, h, formSheet(w, h, o))
   const CREATE = 'Створити користувача'
-  const LIST_H = 1196
+  const LIST_H = 1332 // owner look 2026-11-30: ten rows of one height (role on its own line)
   const fullList = (ww, hh) => usersScreen(ww, hh)
   const OLEH = USERS.find((x) => x.name === 'Олег Ткач')
   const SELF = USERS.find((x) => x.self)
@@ -705,7 +707,7 @@ function mobileFrames() {
       ).join('')}</div>`,
     })
   return [
-    C('list-320', 320, LIST_H + 40, fullList(320, LIST_H + 40)),
+    C('list-320', 320, 1262, fullList(320, 1262)),
     C('list-375', w, LIST_H, fullList(w, LIST_H)),
     M('role-filter-375', w, h, usersScreen(w, h, { overlay: roleFilter(w, h) })),
     M('sort-sheet-375', w, h, usersScreen(w, h, { overlay: sortSheet(w, h) })),
@@ -795,7 +797,7 @@ function mobileFrames() {
         body: `${unknownBanner()}${listBody({ rows: USERS.slice(0, 3) })}`,
       }),
     ),
-    C('long-320', 320, 956, usersScreen(320, 956, { rows: [LONG, ...USERS.slice(0, 5)] })),
+    C('long-320', 320, 972, usersScreen(320, 972, { rows: [LONG, ...USERS.slice(0, 5)] })),
     M('long-375', w, h, usersScreen(w, h, { rows: [LONG, ...USERS.slice(0, 7)] })),
     M('swipe-375', w, h, swipeList('Дмитро Лисенко', 'active')),
     M('swipe-self-375', w, h, swipeList(SELF.name, 'self')),

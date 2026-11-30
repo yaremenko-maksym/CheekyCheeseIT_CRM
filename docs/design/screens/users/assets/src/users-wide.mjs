@@ -66,32 +66,37 @@ const asRole = (html, role, { ini, name, label }) => {
 const av = (x, s = 28) =>
   `<span aria-hidden="true" style="width:${s}px;height:${s}px;border-radius:${s / 2}px;flex:none;display:grid;place-items:center;font-size:11px;font-weight:600;${x.archived ? 'background:var(--surface);color:var(--muted-fg)' : 'background:var(--yellow-subtle);color:var(--primary)'}">${x.i}</span>`
 /**
- * R4-05: at most `max` chips, and only the chips that fit the cell (`budget` px, estimated at 12 px type); the rest is «+N».
- * A chip is never cut: a chip that does not fit is dropped and counted in «+N».
+ * R4-05 + owner look 2026-11-30 (foundation `listrow-data-chips-768`): in a row or a cell the chips take ONE line, at
+ * most `max` and only those that fit `budget` px (estimated at 12 px type), then a «+N» chip whose accessible name and
+ * tooltip list the rest («Ще N: …», a 44 px target). A chip is never cut or wrapped. With no budget (the detail) the
+ * full set is drawn and wraps.
  */
-const CHIP_W = (s) => Math.ceil(s.length * 6.6) + 16
+const CHIP_W = (s) => Math.ceil(s.length * 6.6) + 18
+const dchip = (s) =>
+  `<span class="pill" style="flex:none;height:24px;min-height:24px;font-size:12px;padding:0 8px;border-radius:8px">${s}</span>`
+const plusChip = (rest) =>
+  `<span role="button" tabindex="0" aria-label="Ще ${rest.length}: ${rest.join(', ')}" title="Ще ${rest.length}: ${rest.join(', ')}" style="position:relative;z-index:1;pointer-events:auto;flex:none;display:inline-grid;place-items:center;min-width:44px;height:44px;margin:-10px 0">${dchip(`+${rest.length}`)}</span>`
 const techCell = (t, max = 3, budget = Infinity) => {
   if (!t.length) return '<span class="muted">Немає</span>'
+  if (budget === Infinity)
+    return `<span class="row" style="gap:6px;flex-wrap:wrap">${t.map(dchip).join('')}</span>`
   const shown = []
   let used = 0
   for (const s of t.slice(0, max)) {
-    const more = t.length > shown.length + 1 ? 30 : 0 // room for «+N»
-    if (used + CHIP_W(s) + (shown.length ? 4 : 0) + more > budget && shown.length) break
-    if (used + CHIP_W(s) + more > budget && !shown.length) break
-    used += CHIP_W(s) + (shown.length ? 4 : 0)
+    const more = t.length > shown.length + 1 ? 50 : 0 // room for the 44 px «+N» and its gap
+    if (used + (shown.length ? 6 : 0) + CHIP_W(s) + more > budget) break
+    used += (shown.length ? 6 : 0) + CHIP_W(s)
     shown.push(s)
   }
-  const chips = shown
-    .map((s) => `<span class="pill" style="height:22px;font-size:12px;padding:0 8px">${s}</span>`)
-    .join('')
-  const rest = t.length - shown.length
-  return `<span class="row" style="gap:4px">${chips}${rest > 0 ? `<span class="t-cap muted num">+${rest}</span>` : ''}</span>`
+  const rest = t.slice(shown.length)
+  return `<span data-chips style="display:flex;flex-wrap:nowrap;align-items:center;gap:6px;min-height:24px;min-width:0">${shown.map(dchip).join('')}${rest.length ? plusChip(rest) : ''}</span>`
 }
 
 /** Row actions: «Редагувати» icon + «⋯» menu; visible on hover / focus-within, always present for keyboard. */
 function rowActions(x, { shown = false, touch = false } = {}) {
-  if (x.otherAdmin) return '' // an ADMIN cannot edit or archive another ADMIN — no controls at all
   const s = touch ? 44 : 32
+  // an ADMIN cannot edit or archive another ADMIN: no controls, but the slot keeps the row's height (owner look 2026-11-30)
+  if (x.otherAdmin) return `<span aria-hidden="true" style="display:block;height:${s}px"></span>`
   const btn = (ic, label, extra = '') =>
     `<button type="button" class="iconbtn" aria-label="${label}" ${extra} style="width:${s}px;height:${s}px;color:var(--muted-fg)">${icon(ic, { size: 16 })}</button>`
   const set = x.archived
@@ -201,8 +206,8 @@ function userTable(
     .map((x, i) => {
       const dim = x.archived ? 'color:var(--muted-fg)' : ''
       const name = stacked
-        ? `<td${tdH}><a href="#" class="row" style="gap:10px;min-width:0;min-height:${touch ? 44 : 24}px;color:inherit;text-decoration:none">${av(x)}<span class="col" style="gap:1px;min-width:0"><span class="row" style="display:grid;grid-template-columns:minmax(0,1fr) 32px;gap:4px;min-width:0"><span class="trunc" style="font-weight:500;${dim}">${x.name}</span>${x.self ? youPill : ''}</span></span></a><a href="mailto:${x.email}" class="muted trunc" style="display:block;font-size:13px;color:var(--muted-fg);text-decoration:none;margin-left:38px;min-height:${touch ? 44 : 0}px;line-height:${touch ? 44 : 18}px" title="${x.email}">${x.email}</a></td>`
-        : `<td><span class="row" style="display:grid;grid-template-columns:28px minmax(0,1fr) 32px;gap:8px;min-width:0">${av(x)}<a href="#" class="trunc" style="font-weight:500;color:inherit;text-decoration:none;${dim}">${x.name}</a>${x.self ? youPill : ''}</span></td>`
+        ? `<td${tdH}><a href="#" class="row" style="gap:10px;min-width:0;min-height:${touch ? 44 : 24}px;color:inherit;text-decoration:none">${av(x)}<span class="col" style="gap:1px;min-width:0"><span class="row" style="display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px;min-width:0"><span class="trunc" style="font-weight:500;${dim}">${x.name}</span>${x.self ? youPill : ''}</span></span></a><a href="mailto:${x.email}" class="muted trunc" style="display:block;font-size:13px;color:var(--muted-fg);text-decoration:none;margin-left:38px;min-height:${touch ? 44 : 0}px;line-height:${touch ? 44 : 18}px" title="${x.email}">${x.email}</a></td>`
+        : `<td><span class="row" style="display:grid;grid-template-columns:28px minmax(0,1fr) auto;gap:8px;min-width:0">${av(x)}<a href="#" class="trunc" style="font-weight:500;color:inherit;text-decoration:none;${dim}">${x.name}</a>${x.self ? youPill : ''}</span></td>`
       const by = {
         Користувач: name,
         Роль: `<td style="${dim}${rowH ? `;height:${rowH}px` : ''}">${R[x.role]}</td>`,
@@ -219,11 +224,11 @@ function userTable(
           : i === hover
             ? ' style="background:oklch(0.15 0.004 85)"'
             : ''
-      return `<tr${st}>${cols.map(([c]) => by[c]).join('')}</tr>`
+      return `<tr data-row${x === LONG ? ' data-atypical' : ''}${st}>${cols.map(([c]) => by[c]).join('')}</tr>`
     })
     .join('')
   // primitives-v2 §12.0: the selected table row also carries the 2 px `--primary` leading bar
-  return `<style>tr[aria-selected="true"]>td:first-child{box-shadow:inset 2px 0 0 var(--primary)}</style><table data-grid${skeleton ? ' aria-label="Завантаження користувачів" aria-busy="true"' : ''} style="width:100%;table-layout:fixed;border-collapse:separate;border-spacing:0;font-size:14px">${colgroup}<thead><tr>${th}</tr></thead><tbody>${skRows}${tr}</tbody></table>`
+  return `<style>tr[aria-selected="true"]>td:first-child{box-shadow:inset 2px 0 0 var(--primary)}tbody[data-uniform]>tr:last-child>td{border-bottom:1px solid transparent}</style><table data-grid${skeleton ? ' aria-label="Завантаження користувачів" aria-busy="true"' : ''} style="width:100%;table-layout:fixed;border-collapse:separate;border-spacing:0;font-size:14px">${colgroup}<thead><tr>${th}</tr></thead><tbody${skeleton ? '' : ' data-uniform'}>${skRows}${tr}</tbody></table>`
 }
 
 const STATUS = ['Активні', 'Архів', 'Усі']
@@ -416,7 +421,7 @@ const tabList = (
       : filterRow(seg, role)
   }${
     body ||
-    `${sortHead(count)}<div class="group" data-grid style="margin:0 12px">${rows
+    `${sortHead(count)}<div class="group" data-grid data-uniform style="margin:0 12px">${rows
       .map((x, i) =>
         w >= 900
           ? userRow(x, { selected: i === selected, compact: true, trigger: true })
@@ -426,15 +431,18 @@ const tabList = (
   }</div></section>`
 
 /**
- * 768 row (R2-13): first column ~1.6fr = avatar + [name · «Ви» · role badge] over [email alone];
- * second column Telegram + 2 tech chips + «+N»; added time; «⋯». Nothing but a very long email truncates.
+ * 640–899 row (R2-13; owner look 2026-11-30, foundation `listrow-data-chips-768`): every row has one height.
+ * Line 1: name with the «Ви» badge in its own slot (it never pushes the name), the Telegram handle, the added time.
+ * Line 2: the email, the skill chips on ONE line with «+N» (left empty when there are none), the role pill in a fixed
+ * 104 px track, right-aligned. The row link is an overlay under the text; «+N» and «⋯» sit above it.
  */
+const SKILLS_W = 196
 function tabletRow(x) {
   const acts = x.self || x.role !== 'ADMIN'
-  const badge = `<span class="pill" style="min-height:20px;font-size:12px;padding:0 8px;white-space:nowrap">${R[x.role]}</span>`
-  return `<div class="lrow two" data-row style="padding:0;gap:0;--inset:64px"><a href="#" aria-label="${x.name}, ${R[x.role]}${x.self ? ', це ви' : ''}" style="flex:1;min-width:0;display:grid;grid-template-columns:36px minmax(0,2fr) 32px 104px minmax(0,1.4fr) 96px;gap:4px 8px;align-items:start;padding:12px 4px 12px 16px;color:inherit;text-decoration:none;min-height:64px">
-  <span data-track="avatar" style="grid-row:span 2">${av(x, 36)}</span><span data-track="name" class="t-body trunc" style="font-weight:500">${x.name}</span><span data-track="self">${x.self ? youPill : ''}</span><span data-track="role">${badge}</span><span data-track="contact" class="t-foot muted trunc">${x.tg}</span><span data-track="time" data-edge="end" class="t-cap muted num" style="text-align:right;white-space:nowrap">${x.added}</span>
-  <span data-track="email" class="t-foot muted trunc" style="grid-column:2/5">${x.email}</span><span data-track="skills" style="grid-column:5">${x.tech.length ? techCell(x.tech, 2) : ''}</span></a>${acts ? moreBtn(x) : '<span aria-hidden="true" style="width:48px;flex:none"></span>'}</div>`
+  const badge = `<span class="pill" style="min-height:20px;height:20px;font-size:12px;padding:0 8px;white-space:nowrap">${R[x.role]}</span>`
+  return `<div class="lrow two" data-row${x === LONG ? ' data-atypical' : ''} style="padding:0;gap:0;--inset:64px;position:relative"><a href="#" aria-label="${x.name}, ${R[x.role]}${x.self ? ', це ви' : ''}" style="position:absolute;inset:0"></a><div style="flex:1;min-width:0;pointer-events:none;display:grid;grid-template-columns:36px minmax(0,1fr) ${SKILLS_W}px 104px;column-gap:12px;row-gap:4px;align-items:start;padding:12px 4px 12px 16px;min-height:64px">
+  <span data-track="avatar" style="grid-row:1 / span 2">${av(x, 36)}</span><span data-track="name" style="display:grid;grid-template-columns:minmax(0,1fr) 32px;column-gap:8px;align-items:center;height:22px;min-width:0"><span class="t-body trunc" style="font-weight:500">${x.name}</span><span data-slot="badge" style="display:flex">${x.self ? youPill : ''}</span></span><span data-track="contact" class="t-foot muted trunc" style="grid-column:3;grid-row:1;line-height:22px">${x.tg}</span><span data-track="time" data-edge="end" class="t-foot muted num" style="grid-column:4;grid-row:1;text-align:right;white-space:nowrap;line-height:22px">${x.added}</span>
+  <span data-track="email" class="t-foot muted trunc" style="grid-column:2;grid-row:2;line-height:24px">${x.email}</span><span data-track="skills" style="grid-column:3;grid-row:2;min-height:24px;min-width:0">${x.tech.length ? techCell(x.tech, 3, SKILLS_W) : ''}</span><span data-track="role" data-edge="end" style="grid-column:4;grid-row:2;display:flex;justify-content:flex-end;align-items:center;min-height:24px">${badge}</span></div>${acts ? moreBtn(x).replace('style="', 'style="position:relative;z-index:1;align-self:center;') : '<span aria-hidden="true" style="width:48px;flex:none"></span>'}</div>`
 }
 
 /** ≥ 900 detail pane with a list summary and authorized profile details. */

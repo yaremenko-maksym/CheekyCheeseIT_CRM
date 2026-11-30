@@ -214,8 +214,11 @@ self-contained HTML of each frame. All names, emails, phones and counts are inve
   (newest first), each row shows its relative created time and the order is by createdAt
   (`sorted-added-375.png`).
 - **Rows** (`.lrow.two`, min 64 px): avatar initials 40 · name (+ «Ви»), **wrapping to two lines** under
-  640 (foundation rule), never cut with «…» (OD-7) · second line with role, email; no «⋯» (foundation R2-30, §2.1).
-  Archived rows show «Архівовано {date}» on the second line instead of the email, so the name keeps its
+  640 (foundation rule), never cut with «…» (OD-7) · the role on line two and the email on line three (owner look
+  2026-11-30: «Адміністратор» and an email never share one line at 375 without a cut, so the role always takes its
+  own line and **every typical row of the list has one height**, 84 px; the same in the 360 px list pane); «Ви» sits
+  in its own 32 px slot after the name; no «⋯» (foundation R2-30, §2.1).
+  Archived rows show «Архівовано {date}» on the email's line instead of the email, so the name keeps its
   width (M12). Tech chips and the `mailto:` / `tel:` / `t.me` links are not on the phone row (open point
   11). The list's bottom padding is FAB height + 16 so the last row is never under the FAB.
 - **Swipe** (trailing edge, `swipe-375.png`): «Змінити» + «Архівувати» (88 px each); archived rows:
@@ -255,9 +258,15 @@ self-contained HTML of each frame. All names, emails, phones and counts are inve
 
 - **Shell:** the 80 px rail with the «+» create button (52) at its top; touch density (44 targets,
   16 px inputs, 52 px rows).
-- **< 900, one pane (`list-768`):** its own row, not the phone row stretched: avatar 40 · name (+ «Ви»)
-  and role badge on line one · email on line two · a second column (Telegram, then up to 2 tech chips +
-  «+N») · relative added time · 44 px «⋯». Row tap pushes the profile. Search, filters and the count /
+- **< 900, one pane (`list-768`):** its own row, not the phone row stretched, on the foundation frame
+  `listrow-data-chips-768` (owner look 2026-11-30, «the wraps look ugly»). Tracks: avatar 36 · name · a 196 px
+  data column · a fixed 104 px trailing track · 44 px «⋯». Line one: the name, with «Ви» in its own slot at the
+  end of the name track (it never pushes the name); the Telegram handle; the relative added time, right-aligned.
+  Line two: the email; the tech chips on **one line**, as many as fit, then a «+N» chip whose accessible name
+  and tooltip are «Ще {n}: {list}» (a 44 px target; the full set is in the profile); the role pill,
+  right-aligned in the fixed track. Line two stays empty in the chip column when the user has no chips, so
+  **every row of the list has one height** (74 px). The row link is an overlay under the text; «+N» and «⋯»
+  sit above it. Row tap pushes the profile. Search, filters and the count /
   sort header as on phone, in one 16 px row. **From 640 the sort control and the role chip open anchored menus**
   (the six-option sort menu of `sort-menu-1024` and the role listbox of the desktop chip), not the phone sheets, so row
   actions, sort and role are one anchored-menu family at ≥ 640 (r5 fable 10).
@@ -329,7 +338,7 @@ self-contained HTML of each frame. All names, emails, phones and counts are inve
   numbers below are the widths it uses, checked by `assets/src/measure.mjs`):
   - fine pointer: Користувач 220 · Роль 124 (so «Адміністратор» never clips) · Email (flexible, never below 240;
     truncates with the full address in a `title` tooltip and in the link's accessible name) · Telegram 128
-    (≥ 1440 only) · Технології 170 (up to 2 chips + «+N»; ≥ 1280 only; R4-05: chips are width-budgeted, a chip that does not fit in the 170 is dropped and counted in «+N», never drawn cut) · Архівовано 124 (archive tab) · Додано 136 (a
+    (≥ 1440 only) · Технології 170 (up to 2 chips + «+N» on one line; ≥ 1280 only; R4-05: chips are width-budgeted, a chip that does not fit in the 170 is dropped and counted in «+N», never drawn cut or wrapped; «+N» is the 44 px «Ще {n}: {list}» chip of `list-768`) · Архівовано 124 (archive tab) · Додано 136 (a
     full date «12 бер 2026» never clips) · actions 84. Available width = min(viewport − 248 (sidebar), 1280) − 50
     (main padding and card border) − the part of the 480 panel that overlaps the column (`panelShift`);
   - 1024–1279: **the computed column budget (`tableCols`) is authoritative** — at 1024 it leaves Користувач · Роль · Email ·
@@ -1684,6 +1693,36 @@ Not for the designer (consolidated): the `field` hint on the 409 is an API sugge
 - Owner wallet protections and saved money amount or destination confirms are planned with API and security review before payout implementation. For an address change, a first-and-last-four match with a different middle triggers a warning showing both full values and highlighting the middle. The primary action is «Перевірити адресу» and the secondary action is «Зберегти все одно». Every saved wallet change emails the person immediately with the actor, time, new address and network, when payouts resume, and how to contact an admin. The 24 h hold requires the second ADMIN partner to confirm any earlier payout. A payout confirm shows the full stored wallet, network, and hold expiry when applicable. An edit that changes the amount or destination shows the record title and date and compares the old and new values before saving. Other edits save directly, with a 6 s snackbar when undo is available.
 - OD-4 and OD-7 require a reserved longest-state control width, single-line default-size controls and wrapping at 200% text. Successful writes remove the pending queue entry, then show the same snackbar regardless of route (§2.9.1). Archive restoration keeps its own progress timer and the owner’s 6 s action window. R7-01 and R7-09 are updated by these owner rules. The tablet unknown create and edit states now have frames (R7-32).
 - Frames: 179 → 182 (3 new: `empty-first-run-375`, `create-unknown-768`, `edit-save-unknown-768`). Checks (foundation d8ec91b, 182 frames): measure title=0 lead=0 clip=0 target=0 cell=0 under=14 slack=1 contrast=0 nontext=0; stale frames=182 stale=0 missing=0 orphan=0 unresolved=23 dot-missing=0 dot-stray=0; strings frame-strings=219 not-in-spec=0 missing-segments=0.
+
+### Owner look 2026-11-30 (foundation 70644acb5)
+
+The owner looked at the tablet list (`list-768`) and said «the wraps look ugly». The screen now follows the
+foundation rule (primitives-v2 §3 «Owner look 2026-11-30», frame `listrow-data-chips-768`) on every users list and
+table:
+
+- **Data chips take one line.** `techCell()` draws as many tech chips as fit the track, then a «+N» chip whose
+  accessible name and tooltip are «Ще {n}: {list}», in a 44 px target. A chip is never cut or wrapped; the full set
+  is in the profile detail, where the chips wrap. Tablet row: a 196 px chip track; desktop table: the 170 px
+  «Технології» cell.
+- **One row height per list.** Tablet rows are 74 px: the Telegram handle on line one of its column, the chips on
+  line two (empty when there are none), the email beside them. Phone rows and the 360 px pane rows are 84 px: the
+  role always takes its own line. Table rows are one height: another ADMIN's row keeps an empty action slot of the
+  buttons' height, and the last row keeps a transparent divider. Only the `LONG` stress fixture (`long-*`) may wrap
+  its name and email and grow (OD-7); it is marked `data-atypical`.
+- **«Ви» has its own slot** at the end of the name track (tablet, phone) or after the name (table, an `auto`
+  track, so an empty slot never squeezes another name onto two lines). It never pushes the name.
+- **The role pill has a fixed 104 px trailing track** on the tablet row, right-aligned on line two.
+- **Filter chips still wrap** (unchanged).
+- The tablet row link is an overlay under the text, so «+N» and «⋯» are separate targets, never nested in the link.
+- Frame heights follow the rows: `list-375` 1196 → 1332, `list-320` 1236 → 1262, `long-320` 956 → 972; the list
+  behind a create or edit sheet shows 7 rows instead of 8.
+- **New check:** `measure.mjs` `chips` (a `[data-chips]` track wraps or clips a chip) and `rows` (the typical rows of
+  a `[data-uniform]` list have more than one height), with a planted self-test. The foundation `geometry.mjs`
+  `chips` assert loads only the foundation's own frame sets, so the screen carries the same check.
+- Checks (182 frames): measure 161 uniform lists, self-test ok, title=0 lead=0 clip=0 target=0 cell=0 under=0
+  slack=0 contrast=0 nontext=0 chips=0 rows=0; strings 216 distinct, not in users.md 0, segments not in their
+  frame 0; uitext dot 0, dash 0, empty 0, OD-7 cut 0, control wrap 0, control clip 0; stale frames=182 stale=0
+  missing=0 orphan=0 unresolved=23 dot-missing=0 dot-stray=0.
 
 Self-review against the calibration anchors: phone 9.49, tablet 9.49, desktop 9.50.
 Platform fit on phone and tablet remains 9.4 pending validation on real devices. The tablet list track concern in

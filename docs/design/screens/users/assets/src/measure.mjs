@@ -14,6 +14,8 @@
 //   slack   — empty space above the bar in a full-height frame
 //   contrast — visible text below 4.5:1 (3:1 for large text); disabled controls are exempt (R4-23)
 //   nontext — a control boundary, an icon-only control or a slider track (R6-20: active and inactive) below 3:1 (R4-23)
+//   chips   — owner look 2026-11-30: a [data-chips] track wraps or clips a chip (one line, then «+N»)
+//   rows    — owner look 2026-11-30: the rows of one [data-uniform] list have more than one height (self-test planted)
 import { existsSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
@@ -61,6 +63,9 @@ function probe({ touch, full }) {
     slack: [],
     contrast: [],
     nontext: [],
+    chips: [],
+    rows: [],
+    lists: 0,
   }
   for (const el of document.querySelectorAll('.sheethead .t, #pn-t')) {
     // lead / title overlap (P1): the text of the title never gets nearer than 8 px to the lead or the trail control
@@ -266,6 +271,27 @@ function probe({ touch, full }) {
     const r = ratio(over(fg, bg), bg)
     if (r < 3) push('nontext', `${label(el)} icon ${r.toFixed(2)}:1 < 3:1`)
   }
+  // Owner look 2026-11-30 (foundation geometry.mjs `chips`, which cannot load this screen's frames): data chips in a
+  // row sit on ONE line and none is clipped; every row of a [data-uniform] list has one height.
+  for (const c of document.querySelectorAll('[data-chips]')) {
+    if (!visible(c)) continue
+    const kids = [...c.children].filter((k) => k.getBoundingClientRect().width)
+    // centres, not tops: the «+N» chip sits in a 44 px target around its 24 px pill
+    const mid = (k) =>
+      Math.round((k.getBoundingClientRect().top + k.getBoundingClientRect().bottom) / 2)
+    if (new Set(kids.map(mid)).size > 1) out.chips.push(`${label(c)} wraps to a second line`)
+    const cr = c.getBoundingClientRect()
+    if (kids.some((k) => k.getBoundingClientRect().right > cr.right + 0.5))
+      out.chips.push(`${label(c)} is clipped at the track edge`)
+  }
+  for (const g of document.querySelectorAll('[data-uniform]')) {
+    out.lists++
+    // the LONG stress fixture (data-atypical) may wrap its name and email (OD-7); every typical row must match
+    const rows = [...g.querySelectorAll(':scope > [data-row]:not([data-atypical])')].filter(visible)
+    const hs = new Set(rows.map((r) => Math.round(r.getBoundingClientRect().height)))
+    if (hs.size > 1)
+      out.rows.push(`${rows.length} rows have ${hs.size} heights (${[...hs].join(', ')})`)
+  }
   return out
 }
 
@@ -280,8 +306,24 @@ const totals = {
   slack: 0,
   contrast: 0,
   nontext: 0,
+  chips: 0,
+  rows: 0,
+}
+// Self-test: a planted wrapping chip track and a planted two-height uniform list must be caught, or the run exits 1.
+{
+  const page = await browser.newPage({ viewport: { width: 375, height: 200 } })
+  await page.setContent(
+    '<div data-uniform><div data-row style="height:40px">a</div><div data-row style="height:60px">b</div></div><div data-chips style="display:flex;flex-wrap:wrap;width:60px"><span style="width:50px">a</span><span style="width:50px">b</span></div>',
+  )
+  const t = await page.evaluate(probe, { touch: true, full: false })
+  await page.close()
+  if (t.rows.length !== 1 || t.chips.length !== 1) {
+    console.log(`self-test failed: rows ${t.rows.length}, chips ${t.chips.length} (want 1, 1)`)
+    process.exit(1)
+  }
 }
 let n = 0
+let nLists = 0
 for (const f of frames) {
   const file = join(htmlDir, `${f.name}.html`)
   if (!existsSync(file)) {
@@ -297,6 +339,7 @@ for (const f of frames) {
   const r = await page.evaluate(probe, { touch: isTouch(f), full: Boolean(f.full) })
   await page.close()
   n++
+  nLists += r.lists
   const lines = []
   for (const k of Object.keys(totals)) {
     if (k === 'clip' && !f.full) continue // fixed-height frames scroll by design; only full-height frames must not clip
@@ -308,7 +351,9 @@ for (const f of frames) {
 }
 await browser.close()
 console.log(
-  `measured ${n} of ${frames.length} frames; offenders: ${Object.entries(totals)
+  `measured ${n} of ${frames.length} frames, ${nLists} uniform lists, self-test ok; offenders: ${Object.entries(
+    totals,
+  )
     .map(([k, v]) => `${k}=${v}`)
     .join(' ')}`,
 )
