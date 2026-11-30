@@ -267,7 +267,6 @@ function allFrames() {
     M('chart-mobile-tapped-375', 375, 812, chartMobile(375, 812, { tapped: true })),
     // R5-29: the FAB is drawn at 320; scrolled 96 px so the legend clears it, as the live screen allows.
     M('chart-mobile-320', 320, 568, chartMobile(320, 568)),
-    M('chart-mobile-tapped-320', 320, 568, chartMobile(320, 568, { tapped: true })),
     C('chart-desktop', 1200, 420, chartDesktop()),
     C('chart-desktop-selected', 1200, 420, chartDesktop({ selected: true })),
     ...['rest', 'pulling', 'armed', 'refreshing', 'done'].map((s) =>

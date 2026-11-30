@@ -70,15 +70,15 @@ function sidebar(role, active, collapsed) {
 // r10, owner decision on R9-06 (option b, 2026-11-29) + R9-01: ONE column order for every desktop width,
 //   Дата 72 | Опис | Сума 168 | Чек 56 | Тип 96 | Проєкт | дії 48
 // Columns leave from the RIGHT by a fixed priority, «Проєкт» first, then «Тип», then «Чек»; «Дата», «Опис» and
-// «Сума» always stay (nothing rides in «Опис» any more). R11-03: «Опис» is minmax(240px, 300px) while «Проєкт» is shown
-// (300 when the row has room, never under 240, so «Підписка на дизайн-інструмент» stays one line), else it takes the
-// rest. With the 480 side panel open the table keeps the closed-panel tracks and only drops columns from the right
+// «Сума» always stay (nothing rides in «Опис» any more). R11-03: «Опис» is minmax(240px, 320px) while «Проєкт» is shown
+// (320 when the row has room, never under 240); the council's 300 cap wrapped «Підписка на дизайн-інструмент» and
+// «Переказ на рахунок компанії» beside the reserved 72 px chip slot (row 57 px at 1440), else it takes the rest. With the 480 side panel open the table keeps the closed-panel tracks and only drops columns from the right
 // until it fits, so every surviving column keeps its x; «дії» leaves too (the selected row's actions are the
 // panel header's). OD-7: what stays wraps, nothing is cut.
 export const COLS = ['Дата', 'Опис', 'Сума', 'Чек', 'Тип', 'Проєкт']
 export const DROP_ORDER = ['Проєкт', 'Тип', 'Чек']
 const COLW = { Дата: 72, Сума: 168, Чек: 56, Тип: 96 }
-const OPIS = 300
+const OPIS = 320
 const OPIS_MIN = 240
 const PROJ_MIN = 150
 const KEBAB_W = 48
