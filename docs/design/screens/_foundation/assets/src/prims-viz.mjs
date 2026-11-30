@@ -299,7 +299,7 @@ export function unresolvedDraftTablet(w, h) {
   // pill (52 + 24 + 8), so no row or «…» is ever painted under it.
   return tablet({ w, h, overlay: pill })
     .replace(
-      '<div style="flex:1;min-height:0;overflow:hidden">',
+      '<div style="flex:1;min-height:0;overflow:hidden;margin-bottom:20px">',
       '<div style="flex:1;min-height:0;overflow:hidden;margin-bottom:84px">',
     )
     .replace(

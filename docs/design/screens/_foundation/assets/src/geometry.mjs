@@ -56,7 +56,7 @@ const GROUPS = [
   {
     // R10-02: a currency switch moves nothing on the money sheet
     name: 'sheet-currency',
-    match: /^od-sheet-(usd|usdt)-375$/,
+    match: /^(od-sheet-usd-375|form-receipt-usdt-empty-375)$/,
     parts: {
       header: '.sheet .sheethead',
       kind: '[data-fgroup][aria-label="Вид"]',

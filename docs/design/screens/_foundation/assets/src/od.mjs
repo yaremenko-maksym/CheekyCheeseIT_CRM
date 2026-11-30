@@ -289,7 +289,6 @@ export function frames() {
     // R10-02: one sheet, USD and USDT, receipt empty: geometry.mjs compares the header, the Вид control, the amount
     // and the save bar (nothing moves when the currency switches)
     M('od-sheet-usd-375', 375, 812, moneyForm({ w: 375, h: 812, receipt: 'empty', cur: 'USD' })),
-    M('od-sheet-usdt-375', 375, 812, moneyForm({ w: 375, h: 812, receipt: 'empty', cur: 'USDT' })),
     M('od-form-idle-375', 375, 812, formPair(false)),
     M('od-form-error-375', 375, 812, formPair(true)),
   ]

@@ -143,6 +143,11 @@ export const FIXTURE = new Set([
   '0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAeD',
   'docs.example.com/receipts/office-nov.pdf',
   'Сьогодні, 11.11.2026',
+  'Без проєкту, 10.11',
+  'Інфраструктура, сьогодні',
+  'Інший опис, 11.11.2026',
+  'Та сама сума, 11.11.2026',
+  'Команда «Бета»',
 ])
 
 // Specimen captions on the component boards (what a sample shows, its token or its metric): annotation, not UI.

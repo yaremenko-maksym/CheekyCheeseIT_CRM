@@ -287,7 +287,6 @@ function allFrames() {
     M('banner-stack-375', 375, 812, r1.bannerStackPhone(375, 812)),
     D('banner-stack-768', 768, 1024, r1.bannerStackTablet(768, 1024)),
     D('banner-stack-1440', 1440, 900, r1.bannerStackDesktop(1440, 900)),
-    D('banner-off-768', 768, 1024, r1.bannerOffTablet(768, 1024)),
     D('banner-off-1440', 1440, 900, r1.bannerOffDesktop(1440, 900)),
     D('state-empty-768', 768, 1024, od.stateTablet('empty')),
     D('state-error-768', 768, 1024, od.stateTablet('error')),
