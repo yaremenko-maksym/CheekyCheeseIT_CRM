@@ -1,3 +1,10 @@
+import {
+  DEFAULT_RESUME_LAYOUT,
+  EMPTY_RESUME_CONTENT,
+  EMPTY_RESUME_FACTS,
+  EMPTY_RESUME_HEADER,
+  RESUME_TEMPLATE_NAMES,
+} from '@crm/shared'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { hasDatabaseUrl } from '../test/require-real-db'
 import { SENIOR_TECHNICAL_ROLES } from '../test/senior-technical-roles'
@@ -5,6 +12,7 @@ import {
   bootManagerDenyApp,
   deniedReason,
   nsId,
+  sweepManagerDeny,
   type ManagerDenyApp,
 } from '../test/__test-helpers__/manager-deny-app'
 
@@ -29,6 +37,34 @@ const TEAMS = [TEAM_A, TEAM_B, TEAM_DROP_B]
 const PROJECTS = [PROJ_A, PROJ_B]
 const DOMAIN = '@mgr-create.spec'
 const CREATED_PROJECT = 'Manager create spec project'
+
+// PR 3 grants and the self / non-RBAC exceptions of `users.manager-deny.rbac.integration.spec.ts`
+const IN_SCOPE_EXCEPT = {
+  'UsersController.getMe': 'self endpoint',
+  'UsersController.updateMe': 'self endpoint',
+  'UsersController.updateMeRequisites': 'self endpoint',
+  'UsersController.getSalaryMeta': 'self endpoint',
+  'UsersController.getProfile': 'PR 3 grant: the overview card — proved above',
+  'UsersController.findAll': 'PR 3 grant: people in scope — proved above',
+  'UsersController.createUser': 'PR 3 grant: scoped create — proved above',
+  'SeniorResumesController.getStagedPdf': 'hides the row with 404 (deny spec)',
+  'UsersController.approveSeniorShareChange': 'answered by the senior himself (deny spec)',
+  'UsersController.rejectSeniorShareChange': 'answered by the senior himself (deny spec)',
+}
+const RUN_ID = '00000000-0000-4000-8000-0000000000a7'
+const RESUME_BODIES = {
+  'SeniorResumesController.update': { content: EMPTY_RESUME_CONTENT },
+  'SeniorResumesController.ingestText': {
+    text: 'Senior engineer, ten years of TypeScript. '.repeat(3),
+  },
+  'SeniorResumesController.updateLayout': { layout: DEFAULT_RESUME_LAYOUT },
+  'SeniorResumesController.updateFacts': { facts: EMPTY_RESUME_FACTS },
+  'SeniorResumesController.updateHeader': { header: EMPTY_RESUME_HEADER },
+  'SeniorResumesController.confirm': { runId: RUN_ID, version: 0 },
+  'SeniorResumesController.editStaged': { runId: RUN_ID, path: 'summary', text: 'Edited text' },
+  'SeniorResumesController.regenerateStaged': { runId: RUN_ID, path: 'summary' },
+  'SeniorResumesController.updateTemplate': { templateName: RESUME_TEMPLATE_NAMES[0] },
+}
 
 const body = (local: string, over: Record<string, unknown> = {}) => ({
   email: `${local}${DOMAIN}`,
@@ -78,6 +114,7 @@ describe.skipIf(!hasDatabaseUrl())('users — MANAGER create over HTTP (PR 3)', 
     await q(`DELETE FROM projects WHERE id = ANY($1::uuid[])`, [PROJECTS])
     await q(`DELETE FROM team_members WHERE team_id = ANY($1::uuid[])`, [TEAMS])
     await q(`DELETE FROM teams WHERE id = ANY($1::uuid[])`, [TEAMS])
+    await q(`DELETE FROM senior_resumes WHERE user_id = ANY($1::uuid[])`, [USERS])
     await q(`DELETE FROM users WHERE id = ANY($1::uuid[])`, [USERS])
   }
 
@@ -123,6 +160,11 @@ describe.skipIf(!hasDatabaseUrl())('users — MANAGER create over HTTP (PR 3)', 
        VALUES ($1, 'Create A', 'Scope Co', 'Other', now(), $3, 1000, 'ACTIVE', $4),
               ($2, 'Create B', 'Scope Co', 'Other', now(), $5, 1000, 'ACTIVE', $6)`,
       [PROJ_A, PROJ_B, SENIOR_A, app.manager.id, SENIOR_B, app.otherManager.id],
+    )
+    // a resume with a staged PDF, so a resume handler cannot 404 on a missing row first
+    await q(
+      `INSERT INTO senior_resumes (user_id, staged_pdf_s3_key) VALUES ($1, 'scope-spec/none.pdf')`,
+      [SENIOR_A],
     )
   }, 300_000)
 
@@ -286,17 +328,24 @@ describe.skipIf(!hasDatabaseUrl())('users — MANAGER create over HTTP (PR 3)', 
     const seniorNew = (await userByEmail('senior-new'))!.id
     expect(await listed(app.manager)).toEqual([SENIOR_A, HR_A, juniorA, seniorNew].sort())
     expect(await listed(app.otherManager)).toEqual([SENIOR_B, HR_B].sort())
+    const res = await app.call(app.manager, 'GET', '/api/users')
+    const row = (res.body as Record<string, unknown>[]).find((u) => u.id === SENIOR_A)
+    expect(row).toBeDefined()
+    for (const k of ['seniorSharePercent', 'dropSharePercent', 'salaryCurrency']) {
+      expect(row).not.toHaveProperty(k)
+    }
   })
 
   it('profile: a person in his scope opens the overview card only; no team tab', async () => {
     await q(
-      `UPDATE users SET legal_full_name = 'Legal Name', admin_note = 'note', registration_address = 'addr', monthly_salary = 900 WHERE id = $1`,
+      `UPDATE users SET legal_full_name = 'Zqxlegal Sentinel', admin_note = 'zqx-note-sentinel', registration_address = 'zqx-addr-sentinel', monthly_salary = 98765.43 WHERE id = $1`,
       [SENIOR_A],
     )
     const res = await app.call(app.manager, 'GET', `/api/users/${SENIOR_A}`)
     expect(res.status, JSON.stringify(res.body)).toBe(200)
     const raw = JSON.stringify(res.body)
-    for (const secret of ['Legal Name', 'note', 'addr', '900']) expect(raw).not.toContain(secret)
+    for (const secret of ['Zqxlegal Sentinel', 'zqx-note-sentinel', 'zqx-addr-sentinel', '98765'])
+      expect(raw).not.toContain(secret)
     const view = res.body as {
       user: { id: string; legalFullName?: unknown }
       permissions: { tabs: string[]; actions: string[] }
@@ -317,5 +366,29 @@ describe.skipIf(!hasDatabaseUrl())('users — MANAGER create over HTTP (PR 3)', 
       const res = await app.call(app.manager, 'GET', `/api/users/${id}`)
       expect(deniedReason(res), id).toBeNull()
     }
+  })
+
+  it('sweep on a senior IN his scope: every other users / credentials / resume handler refuses', async () => {
+    const { swept, failures, unknownKeys } = await sweepManagerDeny(
+      app,
+      [
+        'UsersController',
+        'UserCredentialsController',
+        'SeniorResumesController',
+        'SeniorAvailabilityController',
+      ],
+      {
+        except: IN_SCOPE_EXCEPT,
+        bodies: RESUME_BODIES,
+        params: { id: SENIOR_A, userId: SENIOR_A },
+      },
+    )
+    expect(unknownKeys).toEqual([])
+    expect(failures).toEqual([])
+    expect(swept.length).toBeGreaterThan(35)
+    const { rows } = await q(`SELECT role::text AS role, archived_at FROM users WHERE id = $1`, [
+      SENIOR_A,
+    ])
+    expect(rows).toEqual([{ role: 'SENIOR', archived_at: null }])
   })
 })
