@@ -1,0 +1,39 @@
+{
+  "type": "JOBS",
+  "hits": 62,
+  "message": "62 matching jobs found",
+  "pages": 4,
+  "response_time": 0.0421,
+  "jobs": [
+    {
+      "title": "Senior Software Engineer (Python)",
+      "company": "Example Software GmbH",
+      "date": "Wed,15 Nov 2025 19:13:43 GMT",
+      "description": "Join our platform team to build data pipelines in Python...",
+      "locations": "Berlin",
+      "salary": "€70,000 - €85,000 per year",
+      "salary_currency_code": "EUR",
+      "salary_max": 85000,
+      "salary_min": 70000,
+      "salary_type": "Y",
+      "url": "https://jobviewtrack.com/v2/example-unique-link-0001"
+    },
+    {
+      "title": "Sales Manager",
+      "company": "Example Sales AG",
+      "date": "Tue,14 Nov 2025 08:00:00 GMT",
+      "description": "A sales role a broad keyword search also finds, to prove a NON_IT title is skipped.",
+      "locations": "Hamburg",
+      "url": "https://jobviewtrack.com/v2/example-unique-link-0002"
+    },
+    {
+      "title": "Frontend Developer (React)",
+      "company": "Example Digital",
+      "date": "Mon,13 Nov 2025 10:30:00 GMT",
+      "description": "React and TypeScript, remote within Germany.",
+      "locations": "Munich",
+      "salary": "",
+      "url": "https://jobviewtrack.com/v2/example-unique-link-0003"
+    }
+  ]
+}

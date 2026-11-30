@@ -431,6 +431,17 @@ describe('TransactionEntryService.createSalary', () => {
     })
   })
 
+  // manager-role PR 2: a MANAGER earns a profit share (design §4), never a SALARY row, even when
+  // the create dialog stored a monthly salary on his user row.
+  it('refuses a MANAGER receiver', async () => {
+    const h = make({ users: [{ ...employee, role: 'MANAGER' }] })
+    await expect(h.svc.createSalary(base, ADMIN)).rejects.toMatchObject({
+      response: { code: 'FINANCE_SALARY_ROLE_NOT_ELIGIBLE' },
+      status: 400,
+    })
+    expect(h.inserted).toHaveLength(0)
+  })
+
   it('refuses an archived receiver', async () => {
     const h = make({ users: [{ ...employee, archivedAt: new Date('2026-01-01') }] })
     await expect(h.svc.createSalary(base, ADMIN)).rejects.toMatchObject({

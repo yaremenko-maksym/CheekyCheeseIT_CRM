@@ -9,7 +9,7 @@ import {
   ROUTE_ACCESS,
 } from './route-access'
 
-const ALL: Role[] = ['ADMIN', 'SENIOR', 'JUNIOR', 'HR', 'DROP']
+const ALL: Role[] = ['ADMIN', 'SENIOR', 'JUNIOR', 'HR', 'DROP', 'MANAGER']
 
 describe('route-access · resolveRoleHome', () => {
   it('JUNIOR → /project', () => {
@@ -24,6 +24,30 @@ describe('route-access · resolveRoleHome', () => {
     for (const r of ['ADMIN', 'SENIOR', 'HR'] as Role[]) {
       expect(resolveRoleHome(r)).toBe('/')
     }
+  })
+  // Exhaustive (manager-role plan PR 2): `Record<Role, …>` fails typecheck on a new role.
+  it('every role has its home; MANAGER → /profile', () => {
+    const expected: Record<Role, string> = {
+      ADMIN: '/',
+      SENIOR: '/',
+      JUNIOR: '/project',
+      HR: '/',
+      DROP: '/',
+      MANAGER: '/profile',
+    }
+    for (const [role, home] of Object.entries(expected)) {
+      expect(resolveRoleHome(role as Role)).toBe(home)
+    }
+  })
+  it('a role outside the map (stale retired session) → /profile, never /', () => {
+    expect(resolveRoleHome('ACCOUNTANT' as Role)).toBe('/profile')
+  })
+})
+
+describe('route-access · MANAGER default-deny (manager-role plan PR 2)', () => {
+  it('MANAGER reaches only his self routes', () => {
+    const allowed = ROUTE_ACCESS.filter((e) => e.roles.includes('MANAGER')).map((e) => e.prefix)
+    expect(allowed).toEqual(['/profile', '/onboarding', '/pending'])
   })
 })
 
@@ -124,6 +148,7 @@ describe('route-access · isRouteAllowed (other roles not broken)', () => {
 
 // Full ROUTE_ACCESS table, written out by hand. Retiring the accountant role (PR 1c) dropped it from
 // /stats, /team, /projects, /finance, /documents, /profile, /onboarding, /pending and granted no role anything new.
+// MANAGER (PR 2, default-deny) is in /profile, /onboarding and /pending only.
 const EXPECTED_TABLE: ReadonlyArray<{ prefix: string; roles: Role[] }> = [
   { prefix: '/project', roles: ['JUNIOR'] },
   { prefix: '/legend', roles: ['JUNIOR'] },
@@ -137,10 +162,10 @@ const EXPECTED_TABLE: ReadonlyArray<{ prefix: string; roles: Role[] }> = [
   { prefix: '/documents', roles: ['ADMIN', 'SENIOR', 'JUNIOR', 'HR', 'DROP'] },
   { prefix: '/vacancies', roles: ['ADMIN', 'HR'] },
   { prefix: '/job-queue', roles: ['ADMIN', 'HR'] },
-  { prefix: '/profile', roles: ['ADMIN', 'SENIOR', 'JUNIOR', 'HR', 'DROP'] },
+  { prefix: '/profile', roles: ['ADMIN', 'SENIOR', 'JUNIOR', 'HR', 'DROP', 'MANAGER'] },
   { prefix: '/admin', roles: ['ADMIN'] },
-  { prefix: '/onboarding', roles: ['ADMIN', 'SENIOR', 'JUNIOR', 'HR', 'DROP'] },
-  { prefix: '/pending', roles: ['ADMIN', 'SENIOR', 'JUNIOR', 'HR', 'DROP'] },
+  { prefix: '/onboarding', roles: ['ADMIN', 'SENIOR', 'JUNIOR', 'HR', 'DROP', 'MANAGER'] },
+  { prefix: '/pending', roles: ['ADMIN', 'SENIOR', 'JUNIOR', 'HR', 'DROP', 'MANAGER'] },
 ]
 
 describe('route-access · full table (role set per prefix)', () => {

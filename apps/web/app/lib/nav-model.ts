@@ -207,6 +207,9 @@ export const TAB_BAR: Record<Role, readonly string[]> = {
   JUNIOR: ['project', 'finance', 'legend', 'documents', 'pending'],
   HR: ['dashboard', 'interviews', 'vacancies', 'team', 'finance'],
   DROP: ['dashboard', 'finance', 'documents', 'team', 'pending'],
+  // MANAGER is default-deny on main (#1530): only /profile, /onboarding and /pending are open and
+  // his home is /profile. His real tab set comes with his scope PRs.
+  MANAGER: ['profile', 'pending'],
 }
 
 const TAB_COUNT = 4

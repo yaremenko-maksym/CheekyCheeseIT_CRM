@@ -154,12 +154,15 @@ describe('TechStackSection — SENIOR gets technical roles instead of the stack'
     expect(screen.getByText('A senior needs at least one technical role')).toBeInTheDocument()
   })
 
-  it('a JUNIOR submit with no technology shows no error (no stack floor)', async () => {
-    const api: Partial<FloorForm> = {}
-    render(<FloorHarness api={api} role="JUNIOR" />)
-    await act(() => api.submit!())
-    expect(screen.queryByRole('alert')).toBeNull()
-  })
+  it.each(['JUNIOR', 'MANAGER'])(
+    'a %s submit with no technology shows no error (no stack floor)',
+    async (role) => {
+      const api: Partial<FloorForm> = {}
+      render(<FloorHarness api={api} role={role} />)
+      await act(() => api.submit!())
+      expect(screen.queryByRole('alert')).toBeNull()
+    },
+  )
 
   it('editing a legacy SENIOR with no roles: an unchanged submit shows no error', async () => {
     const api: Partial<FloorForm> = {}

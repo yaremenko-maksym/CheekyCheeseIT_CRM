@@ -4,9 +4,24 @@
  * the code does not know, earns nothing from a SALARY row.
  */
 import { describe, expect, it } from 'vitest'
+import { HttpException } from '@nestjs/common'
+import { captureRejection } from '../common/testing/capture-rejection'
+import type { Role } from '@crm/shared'
 import { BalanceService } from './balance.service'
 
 const TARGET_ID = 'target-user-1'
+
+/** The refusal is a 403 carrying the `FORBIDDEN_INSUFFICIENT_ROLE` code, never a bare 403. */
+async function expectRoleRefusal(role: string): Promise<void> {
+  const err = await captureRejection(() =>
+    makeSalaryEarnedSvc(role).getTotalEarned(TARGET_ID, 'USD'),
+  )
+  expect(err).toBeInstanceOf(HttpException)
+  expect((err as HttpException).getStatus()).toBe(403)
+  expect((err as HttpException).getResponse()).toMatchObject({
+    code: 'FORBIDDEN_INSUFFICIENT_ROLE',
+  })
+}
 
 function makeSalaryEarnedSvc(role: string): BalanceService {
   const salaryRow = {
@@ -49,12 +64,41 @@ describe('BalanceService.getTotalEarned — SALARY counts only for JUNIOR and HR
     expect(result.breakdown.salary).toBe(500)
   })
 
-  it.each(['SENIOR', 'DROP', 'ADMIN', 'ACCOUNTANT', 'GUEST'])(
-    '%s: a SALARY row to them is not earned',
-    async (role) => {
-      const result = await makeSalaryEarnedSvc(role).getTotalEarned(TARGET_ID, 'USD')
-      expect(result.totalEarned).toBe(0)
-      expect(result.breakdown.salary).toBeUndefined()
-    },
-  )
+  it.each(['SENIOR', 'DROP', 'ADMIN'])('%s: a SALARY row to them is not earned', async (role) => {
+    const result = await makeSalaryEarnedSvc(role).getTotalEarned(TARGET_ID, 'USD')
+    expect(result.totalEarned).toBe(0)
+    expect(result.breakdown.salary).toBeUndefined()
+  })
+})
+
+/**
+ * Manager-role plan PR 2 (AC 3, AC 4): a role without its own branch is refused with 403 instead
+ * of a silent 0. MANAGER is refused until PR 9 adds his earned figure. `Record<Role, …>` makes a
+ * new role fail typecheck here until its outcome is decided.
+ */
+describe('BalanceService.getTotalEarned — exhaustive role outcome (default-deny)', () => {
+  const OUTCOME: Record<Role, 'salary' | 'zero' | 'forbidden'> = {
+    ADMIN: 'zero',
+    SENIOR: 'zero',
+    JUNIOR: 'salary',
+    HR: 'salary',
+    DROP: 'zero',
+    MANAGER: 'forbidden',
+  }
+
+  const entries = Object.entries(OUTCOME)
+
+  it.each(entries.filter(([, o]) => o !== 'forbidden'))('%s → %s', async (role, outcome) => {
+    const result = await makeSalaryEarnedSvc(role).getTotalEarned(TARGET_ID, 'USD')
+    expect(result.role).toBe(role)
+    expect(result.totalEarned).toBe(outcome === 'salary' ? 500 : 0)
+  })
+
+  it.each(entries.filter(([, o]) => o === 'forbidden'))('%s → %s (403)', async (role) => {
+    await expectRoleRefusal(role)
+  })
+
+  it.each(['ACCOUNTANT', 'GUEST'])('%s (not a role) → 403, never a silent 0', async (role) => {
+    await expectRoleRefusal(role)
+  })
 })

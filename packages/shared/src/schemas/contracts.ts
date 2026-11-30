@@ -24,7 +24,7 @@ import type { MessageDescriptor } from '@lingui/core'
  * onboarding gate entirely. Mirrors the DB CHECK constraint on
  * `contract_templates.target_role`.
  */
-export const contractTargetRoleSchema = z.enum(['HR', 'SENIOR', 'JUNIOR', 'DROP'])
+export const contractTargetRoleSchema = z.enum(['HR', 'SENIOR', 'JUNIOR', 'DROP', 'MANAGER'])
 
 export const contractTemplateSchema = z.object({
   id: z.string().uuid(),
@@ -195,11 +195,11 @@ export interface ContractTemplateRow {
  * panel display and template authoring UI.
  *
  * This is the single source of truth for variable names used in:
- *   - Backend: SignedContractsService.interpolateVariables() — types the variables map
+ *   - Backend: renderContractTemplate() (`contract-rendering.ts`) — types the variables map
  *   - Frontend: the admin hint panel and template authoring UI (braced form)
  *
  * `contractNumber` is generated server-side (CHK-N-YYYY) and not resolved via
- * interpolateVariables — included for admin documentation purposes only (see
+ * renderContractTemplate — included for admin documentation purposes only (see
  * InterpolatableVariableKey which excludes it).
  *
  * task-i18n-stage4-task5, plan Track B Task 5 Step 1 (COPY-H-shared-1): this
@@ -377,7 +377,7 @@ export const contractRenderedPreviewSchema = z.object({
 export type ContractRenderedPreviewDto = z.infer<typeof contractRenderedPreviewSchema>
 
 /**
- * Variables resolved at sign-time via interpolateVariables.
+ * Variables resolved at sign-time via renderContractSnapshot.
  * `contractNumber` is generated server-side (NOT interpolated from user data) — excluded
  * so the backend variables map is typed without it.
  */

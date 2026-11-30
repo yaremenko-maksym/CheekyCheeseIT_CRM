@@ -158,7 +158,9 @@ const DROP: SessionUser = {
   legalFullName: null,
 }
 
-const TEST_USER_IDS = [HR.id, SENIOR.id, JUNIOR.id, ADMIN.id, DROP.id]
+// manager-role plan PR 2: an active MANAGER is no applications recipient (`role IN ('ADMIN','HR')`)
+const MANAGER_ID = `${NS}-aa00-000000000006`
+const TEST_USER_IDS = [HR.id, SENIOR.id, JUNIOR.id, ADMIN.id, DROP.id, MANAGER_ID]
 const DISALLOWED = [SENIOR, JUNIOR, DROP]
 
 // ---------------------------------------------------------------------------
@@ -512,6 +514,13 @@ describe.skipIf(!hasDatabaseUrl())('Vacancies — real backend integration', () 
           displayName: DROP.displayName,
           role: 'DROP',
           googleId: `test-google-${DROP.id}`,
+        },
+        {
+          id: MANAGER_ID,
+          email: 'vac-rbac-manager@test.spec',
+          displayName: 'Vacancies RBAC Manager',
+          role: 'MANAGER',
+          googleId: `test-google-${MANAGER_ID}`,
         },
       ])
       .onConflictDoNothing()
@@ -1494,6 +1503,9 @@ describe.skipIf(!hasDatabaseUrl())('Vacancies — real backend integration', () 
         (n) => n.userId === HR.id && n.link === `/vacancies/${vacancyId}`,
       )
       expect(hrNotif).toBeDefined()
+      expect(
+        notifRows.some((n) => n.userId === MANAGER_ID && n.link === `/vacancies/${vacancyId}`),
+      ).toBe(false)
       // task-i18n-stage4-task6, Step 5: title больше не несёт candidate name +
       // vacancy title interpolated — заголовок нейтральный
       // (`NOTIFICATION_TITLES.VACANCY_APPLICATION`), vacancy title едет в

@@ -2,16 +2,20 @@ import type { TechnicalRole, UserProfileDto } from '@crm/shared'
 
 export const ROLE_VARIANT: Record<
   string,
-  'admin' | 'senior' | 'junior' | 'hr' | 'accountant' | 'drop'
+  'admin' | 'senior' | 'junior' | 'hr' | 'accountant' | 'drop' | 'outline'
 > = {
   ADMIN: 'admin',
   SENIOR: 'senior',
   JUNIOR: 'junior',
   HR: 'hr',
   DROP: 'drop',
+  // Placeholder: no MANAGER badge colour exists yet, so every MANAGER badge (here, the team card,
+  // the profile header, the add-member list, `ROLE_BADGE_VARIANT`) is the outline one until the
+  // redesign picks his colour (manager-role PR 2, manual QA round 4 QA-L-2).
+  MANAGER: 'outline',
 }
 
-export const ROLES = ['ADMIN', 'SENIOR', 'JUNIOR', 'HR', 'DROP'] as const
+export const ROLES = ['ADMIN', 'SENIOR', 'JUNIOR', 'HR', 'DROP', 'MANAGER'] as const
 export type Role = (typeof ROLES)[number]
 
 /**
@@ -22,8 +26,11 @@ export type Role = (typeof ROLES)[number]
  * DROP is now allowed — `UserDialog` adapts to expose the drop-share
  * slider + mandatory team section when DROP is picked, and submits to
  * `POST /api/users/drops` which provisions the drop-team atomically.
+ *
+ * MANAGER (manager-role PR 2) takes the generic path: optional salary and contract data, no team.
+ * His own fields (profit share) arrive with the compensation PR.
  */
-export const CREATE_ALLOWED_ROLES = ['SENIOR', 'JUNIOR', 'HR', 'DROP'] as const
+export const CREATE_ALLOWED_ROLES = ['SENIOR', 'JUNIOR', 'HR', 'DROP', 'MANAGER'] as const
 export type CreateAllowedRole = (typeof CREATE_ALLOWED_ROLES)[number]
 
 export type SortKey = 'displayName' | 'role' | 'email' | 'createdAt'

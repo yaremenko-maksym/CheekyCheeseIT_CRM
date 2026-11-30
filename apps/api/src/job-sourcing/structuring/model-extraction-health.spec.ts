@@ -293,6 +293,21 @@ describe('MODEL_LIMITS_EXHAUSTED (H.2, H.3)', () => {
     expect(s.errors).toEqual([])
   })
 
+  it('a background call held back by the interactive reserve defers: no flag, the record stays owed', async () => {
+    const s = setUp({ extract: { result: { ok: false, code: 'RESERVED_FOR_INTERACTIVE' } } })
+    const cycle = await s.wiring.prepareCycle(CYCLE_A)
+    if (cycle.kind !== 'READY') throw new Error('not ready')
+    expect(await cycle.structurer.structure(request())).toEqual({
+      kind: 'BUDGET_EXHAUSTED',
+      cause: 'RESERVED_FOR_INTERACTIVE',
+      perRecordIssues: [],
+      remainingIds: ['r1'],
+    })
+    await cycle.finish()
+    expect(s.raised()).toEqual([])
+    expect(flagLines(s.warns)).toEqual([])
+  })
+
   it('a stop raised at finish is emitted in that same cycle', async () => {
     const s = setUp({ extract: LIMITS })
     await runCycle(s)

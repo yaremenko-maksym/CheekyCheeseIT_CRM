@@ -6,6 +6,7 @@ import {
   ROLE_AI_BACKOFF,
   ROLE_AI_CRON,
   ROLE_AI_JEV_MAX_ITEM_FAILURES,
+  ROLE_AI_JEV_PROBE,
   ROLE_AI_MAX_ATTEMPTS,
   ROLE_AI_MAX_CONSECUTIVE_ERRORS,
   ROLE_AI_MIN_CONFIDENCE,
@@ -18,7 +19,7 @@ import {
 } from './role-ai-pass'
 import type { Unavailable } from '../../resumes/verification/inference-clients'
 import {
-  ROLE_AI_PROVIDER,
+  classifyRolesRequest,
   type RoleAiReply,
   type RoleClassifierInput,
 } from './role-classifier.client'
@@ -46,8 +47,6 @@ function fakeStore(
     cached?: Record<string, RoleAiTerminal>
     stale?: string[]
     candidatesThrow?: Error
-    /** Calls the day's budget still admits; unlimited when absent. */
-    budgetLeft?: number
     /** Rows recordFailure finds reclassified (returns false). */
     failureStale?: string[]
     failureThrows?: Error
@@ -56,9 +55,6 @@ function fakeStore(
   const applied: Applied[] = []
   const failures: { id: string; now: Date }[] = []
   const asked: { now: Date; limit: number }[] = []
-  const reserved: { now: Date; limit: number }[] = []
-  const released: Date[] = []
-  let left = opts.budgetLeft ?? Number.POSITIVE_INFINITY
   const store: RoleAiStore = {
     async candidates(now, limit) {
       asked.push({ now, limit })
@@ -79,17 +75,8 @@ function fakeStore(
       failures.push({ id: c.id, now })
       return true
     },
-    async reserveCall(now, limit) {
-      reserved.push({ now, limit })
-      if (left <= 0) return false
-      left -= 1
-      return true
-    },
-    async releaseCall(now) {
-      released.push(now)
-    },
   }
-  return { store, applied, failures, asked, reserved, released }
+  return { store, applied, failures, asked }
 }
 
 function fakeClient(answer: (input: RoleClassifierInput, call: number) => RoleAiReply | Error) {
@@ -207,15 +194,13 @@ describe('runRoleAiLoop', () => {
     s: ReturnType<typeof fakeStore>,
     c: ReturnType<typeof fakeClient>,
     l: ReturnType<typeof fakeLog>,
-    dailyBudget = 50,
   ) =>
     runRoleAiLoop({
       store: s.store,
-      client: c.client,
+      jev: c.client,
       log: l.log,
       now: NOW,
       limit: 7,
-      dailyBudget,
     })
 
   it('asks the store for candidates at the pass clock and limit', async () => {
@@ -264,6 +249,7 @@ describe('runRoleAiLoop', () => {
         unclear: 1,
         failed: 0,
         stoppedBy: null,
+        deferred: 0,
       },
     })
   })
@@ -320,7 +306,7 @@ describe('runRoleAiLoop', () => {
     })
   })
 
-  it('NOT_CONFIGURED -> no writes, stoppedBy NOT_CONFIGURED, one skip line', async () => {
+  it('Jev NOT_CONFIGURED -> no writes, rows stay PENDING, one unconfigured warn per pass (AC3)', async () => {
     const s = fakeStore([candidate(1), candidate(2)])
     const c = fakeClient(() => ({
       kind: 'unavailable',
@@ -337,14 +323,38 @@ describe('runRoleAiLoop', () => {
     expect(c.calls).toHaveLength(1)
     expect(s.applied).toHaveLength(0)
     expect(s.failures).toHaveLength(0)
-    expect(
-      l.lines.filter(
-        (x) => x.level !== 'log' || (x.line as { event: string }).event !== 'ROLE_AI_PASS',
-      ),
-    ).toEqual([{ level: 'log', line: { event: 'ROLE_AI_SKIPPED', reason: 'NOT_CONFIGURED' } }])
+    expect(l.lines.filter((x) => x.level === 'warn')).toEqual([
+      {
+        level: 'warn',
+        line: { event: 'role_ai_jev_unconfigured', provider: 'jev', outcome: 'DEFERRED' },
+      },
+    ])
+    expect(l.lines).toContainEqual({
+      level: 'log',
+      line: {
+        event: 'ROLE_AI_PASS',
+        candidates: 2,
+        classified: 0,
+        unclear: 0,
+        failed: 0,
+        stoppedBy: 'NOT_CONFIGURED',
+        deferred: 2,
+      },
+    })
   })
 
-  it('PROVIDER_ERROR on item 1 -> FAILED with backoff, items 2..n untouched, warn has provider and reason', async () => {
+  it('no Jev classifier at all -> no call, no writes, the same single unconfigured warn (AC3)', async () => {
+    const s = fakeStore([candidate(1), candidate(2)])
+    const l = fakeLog()
+    await expect(
+      runRoleAiLoop({ store: s.store, jev: undefined, log: l.log, now: NOW, limit: 7 }),
+    ).resolves.toEqual({ classified: 0, unclear: 0, failed: 0, stoppedBy: 'NOT_CONFIGURED' })
+    expect(s.applied).toHaveLength(0)
+    expect(s.failures).toHaveLength(0)
+    expect(l.lines.filter((x) => x.level === 'warn')).toHaveLength(1)
+  })
+
+  it('Jev PROVIDER_ERROR on item 1 -> no FAILED row, every row stays PENDING, one warn (AC1)', async () => {
     const s = fakeStore([candidate(1), candidate(2), candidate(3)])
     const c = fakeClient(() => ({
       kind: 'unavailable',
@@ -356,33 +366,56 @@ describe('runRoleAiLoop', () => {
     await expect(run(s, c, l)).resolves.toEqual({
       classified: 0,
       unclear: 0,
-      failed: 1,
+      failed: 0,
       stoppedBy: 'PROVIDER_ERROR',
     })
-    expect(c.calls).toHaveLength(1)
-    expect(s.failures).toEqual([{ id: candidate(1).id, now: NOW }])
+    // Jev is asked twice: item 1, then the canned probe (R6); it fails too, so the pass stops.
+    expect(c.calls).toHaveLength(2)
+    // No backoff row: an outage must not spend the per-key attempt cap (SR-L-1).
+    expect(s.failures).toEqual([])
     expect(s.applied).toHaveLength(0)
-    expect(l.lines).toContainEqual({
-      level: 'warn',
-      line: {
-        event: 'ROLE_AI_FAILED',
-        opportunityId: candidate(1).id,
-        provider: 'extraction-worker:/classify-roles',
-        reason: 'PROVIDER_ERROR:http',
-        status: 503,
+    expect(l.lines.filter((x) => x.level === 'warn')).toEqual([
+      {
+        level: 'warn',
+        line: {
+          event: 'ROLE_AI_JEV_FAILED',
+          opportunityId: candidate(1).id,
+          provider: 'jev',
+          reason: 'PROVIDER_ERROR:http',
+          status: 503,
+          outcome: 'DEFERRED',
+        },
       },
-    })
+    ])
+    expect(l.lines).toContainEqual(
+      expect.objectContaining({
+        line: expect.objectContaining({ event: 'ROLE_AI_PASS', deferred: 3 }),
+      }),
+    )
   })
 
-  it.each(['TIMEOUT', 'RATE_LIMITED'] as const)(
-    '%s stops the pass after one failure',
-    async (reason) => {
-      const s = fakeStore([candidate(1), candidate(2)])
-      const c = fakeClient(() => ({ kind: 'unavailable', reason }))
-      await expect(run(s, c, fakeLog())).resolves.toMatchObject({ failed: 1, stoppedBy: reason })
-      expect(c.calls).toHaveLength(1)
-    },
-  )
+  it('Jev TIMEOUT defers the pass after the probe call, writing nothing', async () => {
+    const s = fakeStore([candidate(1), candidate(2), candidate(3)])
+    const c = fakeClient(() => ({ kind: 'unavailable', reason: 'TIMEOUT' }))
+    await expect(run(s, c, fakeLog())).resolves.toMatchObject({ failed: 0, stoppedBy: 'TIMEOUT' })
+    expect(c.calls).toHaveLength(2)
+    expect(s.failures).toEqual([])
+  })
+
+  // R5: a rate limit is the provider's state, never one row's fault, so there is no probe.
+  it('Jev RATE_LIMITED defers the pass at once, with no probe and no write', async () => {
+    const s = fakeStore([candidate(1), candidate(2), candidate(3)])
+    const c = fakeClient((_i, n) =>
+      n === 1 ? { kind: 'unavailable', reason: 'RATE_LIMITED' } : ok(['DATA_ENGINEER'], 0.9),
+    )
+    await expect(run(s, c, fakeLog())).resolves.toMatchObject({
+      failed: 0,
+      classified: 0,
+      stoppedBy: 'RATE_LIMITED',
+    })
+    expect(c.calls).toHaveLength(1)
+    expect(s.failures).toEqual([])
+  })
 
   it('INVALID_OUTPUT -> FAILED with backoff, the pass continues', async () => {
     const s = fakeStore([candidate(1), candidate(2)])
@@ -405,7 +438,7 @@ describe('runRoleAiLoop', () => {
       line: {
         event: 'ROLE_AI_FAILED',
         opportunityId: candidate(1).id,
-        provider: 'extraction-worker:/classify-roles',
+        provider: 'jev',
         reason: 'INVALID_OUTPUT:reply',
         status: undefined,
       },
@@ -504,25 +537,6 @@ describe('runRoleAiLoop', () => {
     expect(c.calls).toHaveLength(5)
   })
 
-  it('a failure on a row reclassified meanwhile is neither counted nor warned; the stop rule holds', async () => {
-    const s = fakeStore([candidate(1), candidate(2)], { failureStale: [candidate(1).id] })
-    const c = fakeClient(() => ({
-      kind: 'unavailable',
-      reason: 'PROVIDER_ERROR',
-      status: 502,
-      transport: 'http',
-    }))
-    const l = fakeLog()
-    await expect(run(s, c, l)).resolves.toEqual({
-      classified: 0,
-      unclear: 0,
-      failed: 0,
-      stoppedBy: 'PROVIDER_ERROR',
-    })
-    expect(c.calls).toHaveLength(1)
-    expect(l.lines.filter((x) => x.level === 'warn')).toEqual([])
-  })
-
   it('a per-item failure on a row reclassified meanwhile is not counted and the pass continues', async () => {
     const s = fakeStore([candidate(1), candidate(2)], { failureStale: [candidate(1).id] })
     const c = fakeClient((_, call) =>
@@ -534,64 +548,6 @@ describe('runRoleAiLoop', () => {
       failed: 0,
       stoppedBy: null,
     })
-  })
-
-  it('reserves one call of the daily budget before each model call, at the pass clock', async () => {
-    const s = fakeStore([candidate(1), candidate(2)])
-    await run(
-      s,
-      fakeClient(() => ok(['QA_ENGINEER'], 0.9)),
-      fakeLog(),
-      12,
-    )
-    expect(s.reserved).toEqual([
-      { now: NOW, limit: 12 },
-      { now: NOW, limit: 12 },
-    ])
-  })
-
-  it('a spent budget makes no call, logs one DAILY_BUDGET skip, and still applies cached answers', async () => {
-    const cachedAnswer: RoleAiTerminal = { outcome: 'AI', roles: ['QA_ENGINEER'], confidence: 0.9 }
-    const s = fakeStore([candidate(1), candidate(2), candidate(3), candidate(4)], {
-      budgetLeft: 1,
-      cached: { [candidate(4).id]: cachedAnswer },
-    })
-    const c = fakeClient(() => ok(['BACKEND_ENGINEER'], 0.9))
-    const l = fakeLog()
-    await expect(run(s, c, l)).resolves.toEqual({
-      classified: 2,
-      unclear: 0,
-      failed: 0,
-      stoppedBy: 'DAILY_BUDGET',
-    })
-    expect(c.calls.map((x) => x.title)).toEqual([candidate(1).title])
-    // Once spent, the budget is not asked again in this pass.
-    expect(s.reserved).toHaveLength(2)
-    expect(s.applied.map((a) => a.id)).toEqual([candidate(1).id, candidate(4).id])
-    expect(s.failures).toEqual([])
-    expect(
-      l.lines.filter((x) => (x.line as { event: string }).event === 'ROLE_AI_SKIPPED'),
-    ).toEqual([{ level: 'log', line: { event: 'ROLE_AI_SKIPPED', reason: 'DAILY_BUDGET' } }])
-  })
-
-  it('NOT_CONFIGURED gives the reserved call back: no model ran', async () => {
-    const s = fakeStore([candidate(1)])
-    await run(
-      s,
-      fakeClient(() => ({ kind: 'unavailable', reason: 'NOT_CONFIGURED', transport: 'unset' })),
-      fakeLog(),
-    )
-    expect(s.released).toEqual([NOW])
-  })
-
-  it('an answered call keeps its reservation', async () => {
-    const s = fakeStore([candidate(1)])
-    await run(
-      s,
-      fakeClient(() => ok(['QA_ENGINEER'], 0.9)),
-      fakeLog(),
-    )
-    expect(s.released).toEqual([])
   })
 
   it('a candidate query failure is logged, never thrown', async () => {
@@ -637,212 +593,258 @@ describe('runRoleAiLoop', () => {
   })
 })
 
-describe('runRoleAiLoop — Jev first', () => {
+describe('runRoleAiLoop — Jev only (no hosted fallback)', () => {
   const run = (
     s: ReturnType<typeof fakeStore>,
     jev: ReturnType<typeof fakeClient>,
-    hosted: ReturnType<typeof fakeClient>,
     l: ReturnType<typeof fakeLog>,
-  ) =>
-    runRoleAiLoop({
-      store: s.store,
-      jev: jev.client,
-      client: hosted.client,
-      log: l.log,
-      now: NOW,
-      limit: 7,
-      dailyBudget: 50,
-    })
+  ) => runRoleAiLoop({ store: s.store, jev: jev.client, log: l.log, now: NOW, limit: 7 })
   const down = (reason: Unavailable['reason']): RoleAiReply => ({ kind: 'unavailable', reason })
   const warns = (l: ReturnType<typeof fakeLog>) =>
     l.lines.filter((x) => x.level === 'warn').map((x) => x.line)
   const passLine = (l: ReturnType<typeof fakeLog>) =>
     l.lines.find((x) => (x.line as { event: string }).event === 'ROLE_AI_PASS')?.line
 
-  it('a Jev answer is the terminal: no hosted call, no budget reserved, cache written', async () => {
-    const s = fakeStore([candidate(1), candidate(2)])
-    const jev = fakeClient((_i, n) => (n === 1 ? ok(['BACKEND_ENGINEER'], 0.9) : ok([], 0.95)))
-    const hosted = fakeClient(() => ok(['QA_ENGINEER'], 1))
-    const l = fakeLog()
-    await expect(run(s, jev, hosted, l)).resolves.toEqual({
-      classified: 1,
-      unclear: 1,
-      failed: 0,
-      stoppedBy: null,
+  it('Jev down (the probe fails too) -> Jev is not asked again this pass, and later cached answers are still applied', async () => {
+    const cachedAnswer: RoleAiTerminal = { outcome: 'AI', roles: ['QA_ENGINEER'], confidence: 0.9 }
+    const s = fakeStore([candidate(1), candidate(2), candidate(3)], {
+      cached: { [candidate(3).id]: cachedAnswer },
     })
-    expect(jev.calls[0]).toEqual({
-      title: `${TITLE}-1`,
-      description: `${DESCRIPTION}-1`,
-      categories: ['backend'],
-    })
-    expect(hosted.calls).toHaveLength(0)
-    expect(s.reserved).toHaveLength(0)
-    expect(s.applied).toEqual([
-      {
-        id: candidate(1).id,
-        terminal: { outcome: 'AI', roles: ['BACKEND_ENGINEER'], confidence: 0.9 },
-        writeCache: true,
-      },
-      {
-        id: candidate(2).id,
-        terminal: { outcome: 'UNCLEAR', roles: [], confidence: 0.95 },
-        writeCache: true,
-      },
-    ])
-    expect(passLine(l)).toEqual({
-      event: 'ROLE_AI_PASS',
-      candidates: 2,
-      classified: 1,
-      unclear: 1,
-      failed: 0,
-      stoppedBy: null,
-      viaJev: 2,
-    })
-  })
-
-  it('Jev down -> the hosted route under the budget, one warn, and Jev is not asked again this pass', async () => {
-    const s = fakeStore([candidate(1), candidate(2)])
     const jev = fakeClient(() => down('TIMEOUT'))
-    const hosted = fakeClient(() => ok(['QA_ENGINEER'], 0.8))
     const l = fakeLog()
-    await expect(run(s, jev, hosted, l)).resolves.toMatchObject({ classified: 2, failed: 0 })
-    expect(jev.calls).toHaveLength(1)
-    expect(hosted.calls).toHaveLength(2)
-    expect(s.reserved).toEqual([
-      { now: NOW, limit: 50 },
-      { now: NOW, limit: 50 },
-    ])
-    expect(warns(l)).toEqual([
-      {
-        event: 'ROLE_AI_JEV_FAILED',
-        opportunityId: candidate(1).id,
-        provider: 'jev',
-        reason: 'TIMEOUT',
-        status: undefined,
-        fallback: ROLE_AI_PROVIDER,
-      },
-    ])
-    expect(passLine(l)).toMatchObject({ viaJev: 0 })
+    await expect(run(s, jev, l)).resolves.toEqual({
+      classified: 1,
+      unclear: 0,
+      failed: 0,
+      stoppedBy: 'TIMEOUT',
+    })
+    expect(jev.calls).toHaveLength(2)
+    expect(s.applied).toEqual([{ id: candidate(3).id, terminal: cachedAnswer, writeCache: false }])
+    expect(s.failures).toEqual([])
+    expect(warns(l)).toHaveLength(1)
+    expect(passLine(l)).toMatchObject({ deferred: 2 })
   })
 
   it.each(['INVALID_OUTPUT', 'INVALID_INPUT'] as const)(
-    'Jev %s -> the hosted route for that vacancy only; the next one asks Jev again',
+    'Jev %s -> a FAILED row with backoff for that vacancy only; the next one asks Jev again',
     async (reason) => {
       const s = fakeStore([candidate(1), candidate(2)])
       const jev = fakeClient((_i, n) => (n === 1 ? down(reason) : ok(['DATA_ENGINEER'], 0.9)))
-      const hosted = fakeClient(() => ok(['QA_ENGINEER'], 0.8))
       const l = fakeLog()
-      await expect(run(s, jev, hosted, l)).resolves.toMatchObject({ classified: 2 })
+      await expect(run(s, jev, l)).resolves.toEqual({
+        classified: 1,
+        unclear: 0,
+        failed: 1,
+        stoppedBy: null,
+      })
       expect(jev.calls).toHaveLength(2)
-      expect(hosted.calls).toHaveLength(1)
-      expect(s.applied.map((a) => a.terminal.roles)).toEqual([['QA_ENGINEER'], ['DATA_ENGINEER']])
-      expect(warns(l)).toHaveLength(1)
-      expect(passLine(l)).toMatchObject({ viaJev: 1 })
+      expect(s.failures).toEqual([{ id: candidate(1).id, now: NOW }])
+      expect(s.applied.map((a) => a.terminal.roles)).toEqual([['DATA_ENGINEER']])
+      expect(passLine(l)).toMatchObject({ deferred: 0 })
     },
   )
 
-  // Master decision B-2 (PR #1469): a pass with no Jev key says so once, not once per vacancy.
-  it('Jev NOT_CONFIGURED -> the hosted route, one unconfigured warn per pass, and Jev is not asked again', async () => {
-    const s = fakeStore([candidate(1), candidate(2), candidate(3)])
-    const jev = fakeClient(() => down('NOT_CONFIGURED'))
-    const hosted = fakeClient(() => ok(['QA_ENGINEER'], 0.8))
+  // SR-M-1 (PR #1469): repeated per-row failures are treated as Jev being off for the pass.
+  it(`${ROLE_AI_JEV_MAX_ITEM_FAILURES} per-row Jev failures turn Jev off: the rest stay PENDING unwritten`, async () => {
+    expect(ROLE_AI_JEV_MAX_ITEM_FAILURES).toBe(3)
+    const s = fakeStore([1, 2, 3, 4, 5].map((n) => candidate(n)))
+    const jev = fakeClient(() => down('INVALID_OUTPUT'))
     const l = fakeLog()
-    await expect(run(s, jev, hosted, l)).resolves.toMatchObject({ classified: 3 })
-    expect(jev.calls).toHaveLength(1)
-    expect(hosted.calls).toHaveLength(3)
+    await expect(run(s, jev, l)).resolves.toEqual({
+      classified: 0,
+      unclear: 0,
+      failed: 3,
+      stoppedBy: 'INVALID_OUTPUT',
+    })
+    expect(jev.calls).toHaveLength(3)
+    expect(s.failures.map((f) => f.id)).toEqual([1, 2, 3].map((n) => candidate(n).id))
+    expect(s.applied).toEqual([])
+    expect(passLine(l)).toMatchObject({ deferred: 2 })
+  })
+
+  it('a per-row failure on a row reclassified meanwhile still counts toward turning Jev off', async () => {
+    const rows = [1, 2, 3, 4].map((n) => candidate(n))
+    const s = fakeStore(rows, { failureStale: rows.map((c) => c.id) })
+    const jev = fakeClient(() => down('INVALID_INPUT'))
+    await expect(run(s, jev, fakeLog())).resolves.toMatchObject({ failed: 0 })
+    expect(jev.calls).toHaveLength(3)
+  })
+
+  // R1/R6 (PR #1537 review): a row whose own input makes Jev fail at the provider level is checked
+  // with the canned probe ROLE_AI_JEV_PROBE, never with another row.
+  const isProbe = (i: RoleClassifierInput) => i.title === ROLE_AI_JEV_PROBE.title
+  const rowCalls = (j: ReturnType<typeof fakeClient>) => j.calls.filter((i) => !isProbe(i))
+
+  it.each([
+    ['P,H,H', 'PHH'],
+    ['P,H,P', 'PHP'],
+    ['H,H,P', 'HHP'],
+    ['P,P,H', 'PPH'],
+    ['P,H,H,H,H,P', 'PHHHHP'],
+  ])('[%s]: every poison row is charged, every healthy row classified', async (_name, shape) => {
+    const kinds = shape.split('')
+    const rows = kinds.map((_k, n) => candidate(n + 1))
+    const poison = new Set(rows.filter((_c, n) => kinds[n] === 'P').map((c) => c.title))
+    const s = fakeStore(rows)
+    const jev = fakeClient((i) =>
+      poison.has(i.title) ? down('PROVIDER_ERROR') : ok(['DATA_ENGINEER'], 0.9),
+    )
+    const l = fakeLog()
+    await expect(run(s, jev, l)).resolves.toEqual({
+      classified: kinds.length - poison.size,
+      unclear: 0,
+      failed: poison.size,
+      stoppedBy: null,
+    })
+    expect(s.failures.map((f) => f.id)).toEqual(
+      rows.filter((c) => poison.has(c.title)).map((c) => c.id),
+    )
+    expect(s.applied.map((a) => a.id)).toEqual(
+      rows.filter((c) => !poison.has(c.title)).map((c) => c.id),
+    )
+    // Each row is asked once; one canned probe per poison row.
+    expect(rowCalls(jev).map((i) => i.title)).toEqual(rows.map((c) => c.title))
+    expect(jev.calls.filter(isProbe)).toHaveLength(poison.size)
+    expect(passLine(l)).toMatchObject({ deferred: 0 })
+  })
+
+  it('TIMEOUT on one row with Jev up is poison too; the warn names that row', async () => {
+    const s = fakeStore([candidate(1), candidate(2)])
+    const jev = fakeClient((i, n) => (n === 1 ? down('TIMEOUT') : ok(['QA_ENGINEER'], 0.9)))
+    const l = fakeLog()
+    await expect(run(s, jev, l)).resolves.toMatchObject({ classified: 1, failed: 1 })
     expect(warns(l)).toEqual([
       {
-        event: 'role_ai_jev_unconfigured',
+        event: 'ROLE_AI_FAILED',
+        opportunityId: candidate(1).id,
         provider: 'jev',
-        cause: 'JEV_API_KEY is not set or ConfigService is absent',
-        fallback: ROLE_AI_PROVIDER,
+        reason: 'TIMEOUT',
       },
     ])
   })
 
-  it('a spent hosted budget does not stop Jev', async () => {
-    const s = fakeStore([candidate(1), candidate(2)], { budgetLeft: 0 })
-    const jev = fakeClient(() => ok(['BACKEND_ENGINEER'], 0.9))
-    const hosted = fakeClient(() => ok(['QA_ENGINEER'], 1))
-    const l = fakeLog()
-    await expect(run(s, jev, hosted, l)).resolves.toEqual({
-      classified: 2,
-      unclear: 0,
-      failed: 0,
-      stoppedBy: null,
-    })
-    expect(s.reserved).toHaveLength(0)
+  it('the canned probe carries no row data', async () => {
+    const s = fakeStore([candidate(1)])
+    const jev = fakeClient((_i, n) => (n === 1 ? down('PROVIDER_ERROR') : ok(['QA_ENGINEER'], 0.9)))
+    await run(s, jev, fakeLog())
+    expect(jev.calls).toHaveLength(2)
+    const probe = jev.calls[1]
+    expect(probe).toEqual(ROLE_AI_JEV_PROBE)
+    const sent = JSON.stringify(probe)
+    for (const marker of [TITLE, DESCRIPTION, candidate(1).id, 'sha-1']) {
+      expect(sent).not.toContain(marker)
+    }
   })
 
-  it('Jev down and the hosted budget spent -> the DAILY_BUDGET skip, no failure written', async () => {
-    const s = fakeStore([candidate(1), candidate(2)], { budgetLeft: 0 })
-    const jev = fakeClient(() => down('RATE_LIMITED'))
-    const hosted = fakeClient(() => ok(['QA_ENGINEER'], 1))
+  it('an INVALID_OUTPUT reply to the probe is a 2xx answer: the row is poison', async () => {
+    const s = fakeStore([candidate(1)])
+    const jev = fakeClient((i) => (isProbe(i) ? down('INVALID_OUTPUT') : down('PROVIDER_ERROR')))
+    await expect(run(s, jev, fakeLog())).resolves.toMatchObject({ failed: 1, stoppedBy: null })
+  })
+
+  it.each(['INVALID_INPUT', 'TIMEOUT', 'RATE_LIMITED', 'PROVIDER_ERROR'] as const)(
+    'a probe answered %s proves nothing: outage, no write',
+    async (reason) => {
+      const s = fakeStore([candidate(1), candidate(2)])
+      const jev = fakeClient((i) => (isProbe(i) ? down(reason) : down('PROVIDER_ERROR')))
+      await expect(run(s, jev, fakeLog())).resolves.toMatchObject({
+        failed: 0,
+        stoppedBy: 'PROVIDER_ERROR',
+      })
+      expect(s.failures).toEqual([])
+      expect(rowCalls(jev)).toHaveLength(1)
+    },
+  )
+
+  it('a probe that throws proves nothing: outage, no write, one error line', async () => {
+    const s = fakeStore([candidate(1), candidate(2)])
+    const jev = fakeClient((i) => (isProbe(i) ? new Error('boom') : down('TIMEOUT')))
     const l = fakeLog()
-    await expect(run(s, jev, hosted, l)).resolves.toEqual({
-      classified: 0,
-      unclear: 0,
-      failed: 0,
-      stoppedBy: 'DAILY_BUDGET',
-    })
-    expect(hosted.calls).toHaveLength(0)
+    await expect(run(s, jev, l)).resolves.toMatchObject({ failed: 0, stoppedBy: 'TIMEOUT' })
     expect(s.failures).toEqual([])
-    expect(s.reserved).toHaveLength(1)
-  })
-
-  // SR-M-1 (security review on PR #1469): a per-row Jev failure gets its backoff with no hosted call.
-  it('Jev INVALID_OUTPUT and the hosted budget spent -> a FAILED row with backoff, no hosted call', async () => {
-    const s = fakeStore([candidate(1), candidate(2)], { budgetLeft: 0 })
-    const jev = fakeClient(() => down('INVALID_OUTPUT'))
-    const hosted = fakeClient(() => ok(['QA_ENGINEER'], 1))
-    const l = fakeLog()
-    await expect(run(s, jev, hosted, l)).resolves.toEqual({
-      classified: 0,
-      unclear: 0,
-      failed: 2,
-      stoppedBy: 'DAILY_BUDGET',
-    })
-    expect(hosted.calls).toHaveLength(0)
-    expect(s.failures).toEqual([
-      { id: candidate(1).id, now: NOW },
-      { id: candidate(2).id, now: NOW },
+    expect(l.lines.filter((x) => x.level === 'error').map((x) => x.line)).toEqual([
+      expect.not.objectContaining({ opportunityId: expect.anything() }),
     ])
   })
 
-  it('a Jev per-row failure on a row reclassified meanwhile is not counted', async () => {
-    const s = fakeStore([candidate(1)], { budgetLeft: 0, failureStale: [candidate(1).id] })
-    const jev = fakeClient(() => down('INVALID_INPUT'))
-    const hosted = fakeClient(() => ok(['QA_ENGINEER'], 1))
-    await expect(run(s, jev, hosted, fakeLog())).resolves.toMatchObject({ failed: 0 })
-  })
-
-  it('3 per-row Jev failures turn Jev off for the rest of the pass', async () => {
-    expect(ROLE_AI_JEV_MAX_ITEM_FAILURES).toBe(3)
-    const s = fakeStore([1, 2, 3, 4, 5].map(candidate))
-    const jev = fakeClient(() => down('INVALID_OUTPUT'))
-    const hosted = fakeClient(() => ok(['QA_ENGINEER'], 0.8))
+  it(`at most ${ROLE_AI_JEV_MAX_ITEM_FAILURES} probes per pass: each answered probe charges a row toward the trip`, async () => {
+    const rows = [1, 2, 3, 4, 5].map((n) => candidate(n))
+    const s = fakeStore(rows)
+    const jev = fakeClient((i) => (isProbe(i) ? ok(['QA_ENGINEER'], 0.9) : down('PROVIDER_ERROR')))
     const l = fakeLog()
-    await expect(run(s, jev, hosted, l)).resolves.toMatchObject({ classified: 5 })
-    expect(jev.calls).toHaveLength(3)
-    expect(hosted.calls).toHaveLength(5)
-    expect(warns(l)).toHaveLength(3)
+    await expect(run(s, jev, l)).resolves.toMatchObject({ failed: 3, stoppedBy: 'PROVIDER_ERROR' })
+    expect(jev.calls.filter(isProbe)).toHaveLength(3)
+    expect(rowCalls(jev)).toHaveLength(3)
+    expect(passLine(l)).toMatchObject({ deferred: 2 })
   })
 
-  it('a Jev answer below the confidence gate is UNCLEAR, not a hosted retry', async () => {
+  // The probe is what proves Jev up: it must be a request the client sends, with fixed content.
+  it('the canned probe is a fixed, sendable synthetic vacancy', () => {
+    expect(ROLE_AI_JEV_PROBE).toEqual({
+      title: 'Senior Backend Engineer (Node.js)',
+      description:
+        'We are hiring a senior backend engineer to design and run REST APIs in Node.js and ' +
+        'TypeScript on PostgreSQL. You will own services end to end, write tests and review code.',
+      categories: ['backend'],
+    })
+    // An empty title would make the Jev client refuse it locally (INVALID_INPUT), so the probe
+    // could never prove Jev up.
+    expect(classifyRolesRequest(ROLE_AI_JEV_PROBE)).not.toBeNull()
+  })
+
+  it('an outage that starts mid-pass writes zero failures', async () => {
+    const rows = [1, 2, 3, 4].map((n) => candidate(n))
+    const s = fakeStore(rows)
+    // Row 1 is answered, then Jev goes down for everything, the probe included.
+    const jev = fakeClient((_i, n) => (n === 1 ? ok(['QA_ENGINEER'], 0.9) : down('PROVIDER_ERROR')))
+    const l = fakeLog()
+    await expect(run(s, jev, l)).resolves.toMatchObject({
+      classified: 1,
+      failed: 0,
+      stoppedBy: 'PROVIDER_ERROR',
+    })
+    expect(s.failures).toEqual([])
+    expect(jev.calls).toHaveLength(3)
+    expect(passLine(l)).toMatchObject({ deferred: 3 })
+  })
+
+  // R4: the poison row's failure write is that row's own.
+  it('a throw writing the poison row failure is attributed to the poison row', async () => {
+    const s = fakeStore([candidate(1), candidate(2)], { failureThrows: new Error('db down') })
+    const jev = fakeClient((i, n) => (n === 1 ? down('PROVIDER_ERROR') : ok(['QA_ENGINEER'], 0.9)))
+    const l = fakeLog()
+    await expect(run(s, jev, l)).resolves.toMatchObject({ stoppedBy: 'ERROR', failed: 0 })
+    const errorIds = l.lines
+      .filter((x) => x.level === 'error')
+      .map((x) => (x.line as { opportunityId?: string }).opportunityId)
+    // The failed write and its retry in the catch both name row 1.
+    expect(errorIds).toEqual([candidate(1).id, candidate(1).id])
+  })
+
+  it('a long outage burns no per-row failure counters: N passes write zero failures', async () => {
+    const s = fakeStore([1, 2, 3, 4].map((n) => candidate(n)))
+    const jev = fakeClient(() => down('PROVIDER_ERROR'))
+    for (let pass = 0; pass < 12; pass += 1) {
+      await expect(run(s, jev, fakeLog())).resolves.toMatchObject({ failed: 0 })
+    }
+    expect(s.failures).toEqual([])
+    expect(s.applied).toEqual([])
+    // One row call plus one canned probe per pass.
+    expect(rowCalls(jev)).toHaveLength(12)
+    expect(jev.calls.filter(isProbe)).toHaveLength(12)
+  })
+
+  it('a Jev answer below the confidence gate is UNCLEAR, written with its cache row', async () => {
     const s = fakeStore([candidate(1)])
     const jev = fakeClient(() => ok(['BACKEND_ENGINEER'], 0.69))
-    const hosted = fakeClient(() => ok(['QA_ENGINEER'], 1))
-    await expect(run(s, jev, hosted, fakeLog())).resolves.toMatchObject({ unclear: 1 })
-    expect(hosted.calls).toHaveLength(0)
-  })
-
-  it('a stale row answered by Jev is not counted', async () => {
-    const s = fakeStore([candidate(1)], { stale: [candidate(1).id] })
-    const jev = fakeClient(() => ok(['BACKEND_ENGINEER'], 0.9))
-    const hosted = fakeClient(() => ok(['QA_ENGINEER'], 1))
-    const l = fakeLog()
-    await expect(run(s, jev, hosted, l)).resolves.toMatchObject({ classified: 0, unclear: 0 })
-    expect(passLine(l)).toMatchObject({ viaJev: 0 })
+    await expect(run(s, jev, fakeLog())).resolves.toMatchObject({ unclear: 1 })
+    expect(s.applied).toEqual([
+      {
+        id: candidate(1).id,
+        terminal: { outcome: 'UNCLEAR', roles: [], confidence: 0.69 },
+        writeCache: true,
+      },
+    ])
   })
 })
 

@@ -24,6 +24,11 @@ export type ExtractionRequest<T> = {
    * before the JSON ends.
    */
   reasoningEffort?: 'low' | 'minimal'
+  /**
+   * `background`: a call no person waits on. The router leaves the last share of each route's own
+   * cap to interactive calls (absent = interactive), so a click is not starved by a cron.
+   */
+  priority?: 'background'
 }
 
 /** The provider's own token count, the only cost the free tiers report (ADR §6.2). */

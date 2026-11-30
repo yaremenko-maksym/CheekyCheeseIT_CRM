@@ -22,7 +22,12 @@ import {
   skeletonLines,
   splitPages,
 } from '../test/resume-run-fakes'
-import { TAILOR_PROVIDER, type TailorReply, type TailorWireReply } from './tailor-writer.client'
+import {
+  TAILOR_PROVIDER,
+  type TailorReply,
+  type TailorWireReply,
+  type TailorWriterClient,
+} from './tailor-writer.client'
 import { coverLetterText } from './tailored-draft'
 import { assemblePrepared, prepareTailoring } from './tailored-prepare'
 import { publishRun } from './tailored-publish'
@@ -56,6 +61,8 @@ vi.mock('./tailored-prepare', async (importOriginal) => ({
 }))
 vi.mock('./tailored-publish', () => ({ publishRun: vi.fn() }))
 vi.mock('./tailored-edit', () => ({ renderEdit: vi.fn(async () => undefined) }))
+
+type Readiness = Awaited<ReturnType<TailorWriterClient['readiness']>>
 
 const NOTES = ['Ran 40 deploys a week', 'Wrote Postgres migrations', 'Used React for dashboards']
 const BASE: ResumeContent = {
@@ -122,6 +129,8 @@ type World = {
   first?: (() => WriterReply)[]
   pages?: (input: ResumeRenderInput) => number
   vision?: VisualReply[]
+  /** The worker preflight answer before the run's first model call; READY by default. */
+  readiness?: Readiness
 }
 
 function ports(w: World = {}) {
@@ -130,6 +139,7 @@ function ports(w: World = {}) {
   const pages = w.pages ?? (() => 1)
   const order: string[] = []
   const writer = {
+    readiness: vi.fn(async (): Promise<Readiness> => w.readiness ?? 'READY'),
     tailor: vi.fn(async (): Promise<TailorWireReply> => {
       order.push('writer')
       const r = writerQueue.shift()?.() ?? w.reply ?? REPLY
@@ -302,6 +312,66 @@ describe('TailoredRunner.run', () => {
     expect(publishRun).not.toHaveBeenCalled()
     expect(p.typst.render).not.toHaveBeenCalled()
     expect(Logger.prototype.error).not.toHaveBeenCalled()
+  })
+
+  describe('fail fast on the worker readiness (no model request)', () => {
+    it('LIMITS_EXHAUSTED → FAILED LIMITS_EXHAUSTED at once: zero model calls, no retry wait', async () => {
+      vi.useFakeTimers()
+      try {
+        const p = ports({ readiness: 'LIMITS_EXHAUSTED' })
+        // Awaited with no timer advanced: a 20 s writer retry would never settle here.
+        await p.runner().run('row-1', 'run-1')
+        expect(failedWith()).toEqual([
+          ['LIMITS_EXHAUSTED', { provider: TAILOR_PROVIDER, reason: 'LIMITS_EXHAUSTED' }],
+        ])
+        expect(p.writer.readiness).toHaveBeenCalledTimes(1)
+        expect(p.writer.tailor).not.toHaveBeenCalled()
+        expect(p.decision.decide).not.toHaveBeenCalled()
+        expect(prepareTailoring).not.toHaveBeenCalled()
+        expect(stages()).toEqual([])
+        expect(vi.getTimerCount()).toBe(0)
+      } finally {
+        vi.useRealTimers()
+      }
+    })
+
+    it('NO_ROUTE → FAILED WRITER_UNAVAILABLE (not configured), zero model calls', async () => {
+      const p = ports({ readiness: 'NO_ROUTE' })
+      await p.runner().run('row-1', 'run-1')
+      expect(failedWith()).toEqual([
+        ['WRITER_UNAVAILABLE', { provider: TAILOR_PROVIDER, reason: 'NOT_CONFIGURED' }],
+      ])
+      expect(p.writer.tailor).not.toHaveBeenCalled()
+      expect(p.decision.decide).not.toHaveBeenCalled()
+    })
+
+    it('an unreachable preflight does not block the run: it publishes, one log line', async () => {
+      const p = ports({ readiness: 'UNREACHABLE' })
+      await p.runner().run('row-1', 'run-1')
+      expect(failRun).not.toHaveBeenCalled()
+      expect(publishRun).toHaveBeenCalledTimes(1)
+      expect(p.writer.tailor).toHaveBeenCalled()
+      expect(vi.mocked(Logger.prototype.warn).mock.calls.map((c) => String(c[0]))).toEqual([
+        JSON.stringify({
+          event: 'TAILORED_READINESS_UNREACHABLE',
+          rowId: 'row-1',
+          runId: 'run-1',
+        }),
+      ])
+    })
+
+    it('READY: the preflight comes before every model call', async () => {
+      const p = ports()
+      p.writer.readiness.mockImplementationOnce(async () => {
+        p.order.push('readiness')
+        return 'READY'
+      })
+      await p.runner().run('row-1', 'run-1')
+      expect(p.order[0]).toBe('readiness')
+      expect(publishRun).toHaveBeenCalledTimes(1)
+      // Only an unreachable preflight logs: a READY one writes no readiness line.
+      expect(vi.mocked(Logger.prototype.warn)).not.toHaveBeenCalled()
+    })
   })
 
   it('a VBR code the tailored run lacks → INTERNAL_ERROR without a crash line', async () => {

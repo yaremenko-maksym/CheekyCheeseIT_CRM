@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { describe, expect, it, vi } from 'vitest'
+import { describe, expect, expectTypeOf, it, vi } from 'vitest'
 import {
   EVALUATE_RULE_VERSION,
   evaluate,
@@ -13,6 +13,7 @@ import {
   type EvaluateInput,
   type Reason,
 } from './evaluate'
+import type { Viewer } from './evaluate.types'
 import type { Layer1Input } from './layer1'
 import { rankScore } from './rank'
 import type { SeniorTechProfile } from './tech-match'
@@ -507,6 +508,15 @@ describe('evaluate: excluded payloads stay out of counts, rank and explanation (
     expect(seen).not.toContain(SENIOR_C)
     expect(seen).not.toContain('88888888')
     expect(seen).not.toContain('exclusionId')
+  })
+
+  // manager-role plan PR 2: `Viewer` has no MANAGER member, and at runtime any role but ADMIN /
+  // HR-with-a-team fails closed, so a MANAGER forced through the type reads nothing.
+  it('a MANAGER viewer reads no projection; the ADMIN control reads the studio one', () => {
+    const r = evaluate(input({ exclusions: [cExcluded()] }))
+    expect(projectionsForViewer(r, { role: 'ADMIN' }).length).toBeGreaterThan(0)
+    expect(projectionsForViewer(r, { role: 'MANAGER' } as unknown as Viewer)).toEqual([])
+    expectTypeOf<Extract<Viewer['role'], 'MANAGER'>>().toBeNever()
   })
 })
 

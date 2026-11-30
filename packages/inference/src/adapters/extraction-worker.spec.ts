@@ -39,7 +39,7 @@ const reply = (result: unknown, extra: object = {}) => ({
   }),
 })
 
-function setup(fetchImpl: FetchLike) {
+function setup(fetchImpl: FetchLike, extra: { priority?: 'background' } = {}) {
   const replies: ExtractionWorkerReply[] = []
   const port = createExtractionWorkerAdapter({
     baseUrl: 'http://crm-extraction-worker:3100',
@@ -48,6 +48,7 @@ function setup(fetchImpl: FetchLike) {
     timeoutMs: 1000,
     onReply: (r) => replies.push(r),
     fetchImpl,
+    ...extra,
   })
   return { port, replies }
 }
@@ -77,6 +78,29 @@ describe('extraction-worker adapter — what crosses', () => {
     })
     expect(JSON.parse(sent.init?.body ?? '')).toEqual({ input: 'page text', tableVersion: 'tv-1' })
     expect(replies).toEqual([{ events: [{ type: 'CALL', code: 'OK' }], health: HEALTH }])
+  })
+
+  it('a background adapter marks every /extract body background', async () => {
+    const f = fakeFetch(async () => reply({ ok: true, data: { title: 't' } }))
+    await setup(f, { priority: 'background' }).port.extract(request())
+    expect(JSON.parse(f.sent[0]?.init?.body ?? '')).toEqual({
+      input: 'page text',
+      tableVersion: 'tv-1',
+      priority: 'background',
+    })
+  })
+
+  it('a background request is marked background on an interactive adapter', async () => {
+    const f = fakeFetch(async () => reply({ ok: true, data: { title: 't' } }))
+    await setup(f).port.extract(request({ priority: 'background' }))
+    expect(JSON.parse(f.sent[0]?.init?.body ?? '')).toMatchObject({ priority: 'background' })
+  })
+
+  it('a priority other than background (an untyped caller) is not sent', async () => {
+    const f = fakeFetch(async () => reply({ ok: true, data: { title: 't' } }))
+    const odd = { priority: 'urgent' } as unknown as { priority: 'background' }
+    await setup(f, odd).port.extract(request(odd))
+    expect(JSON.parse(f.sent[0]?.init?.body ?? '')).not.toHaveProperty('priority')
   })
 
   it('an answer without usage passes through without usage', async () => {

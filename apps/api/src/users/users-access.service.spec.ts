@@ -3,6 +3,7 @@ import type { SQL } from 'drizzle-orm'
 import { PgDialect } from 'drizzle-orm/pg-core'
 import { UsersAccessService } from './users-access.service'
 import type { User } from '../database/schema'
+import type { Role } from '@crm/shared'
 
 const makeUser = (overrides: Partial<User>): User =>
   ({
@@ -1083,5 +1084,67 @@ describe('UsersAccessService.isHrInTargetTeam (all role branches)', () => {
     const ok = await callHelper(svc, 'hr1', makeUser({ id: 'jr1', role: 'JUNIOR' }))
     expect(ok).toBe(false)
     expect(selectCalls()).toBe(2)
+  })
+})
+
+describe('UsersAccessService.getViewPermissions — every role (manager-role plan PR 2)', () => {
+  let service: UsersAccessService
+
+  beforeEach(() => {
+    service = new UsersAccessService({ db: {} } as never)
+    for (const helper of [
+      'isHrInTargetTeam',
+      'isSeniorViewingOwnProjectMember',
+      'isJuniorUnderLegendSubject',
+    ]) {
+      ;(service as unknown as Record<string, unknown>)[helper] = vi.fn().mockResolvedValue(false)
+    }
+  })
+
+  // manager-role plan PR 2 (AC 2/3): self tabs are an explicit per-role allow-list. The Record
+  // forces a new role to be listed here; MANAGER gets his own `/profile` (overview + requisites)
+  // and nothing on any other user's card.
+  const SELF_TABS: Record<Role, string[]> = {
+    ADMIN: ['overview', 'projects', 'team', 'requisites', 'documents', 'finance'],
+    SENIOR: ['overview', 'projects', 'team', 'requisites', 'documents', 'finance', 'resume'],
+    HR: ['overview', 'projects', 'team', 'requisites', 'documents', 'finance'],
+    JUNIOR: ['overview', 'requisites'],
+    DROP: ['overview', 'requisites'],
+    MANAGER: ['overview', 'requisites'],
+  }
+  it.each(Object.entries(SELF_TABS))(
+    'SELF — %s sees exactly its allow-listed tabs',
+    async (role, tabs) => {
+      const self = makeUser({ id: 'self-id', role: role as Role })
+      const p = await service.getViewPermissions(self, self)
+      expect([...p.tabs].sort()).toEqual([...tabs].sort())
+      // no role has an action on his own card: the web `AdminActionsMenu` renders only for a
+      // non-empty list, so a MANAGER on his own `/profile` never gets the menu or the user dialog
+      expect(p.actions).toEqual([])
+    },
+  )
+
+  it.each(['ADMIN', 'SENIOR', 'HR', 'JUNIOR', 'DROP', 'MANAGER'] as const)(
+    'MANAGER viewing a %s gets no tab and no action (default deny)',
+    async (targetRole) => {
+      const viewer = makeUser({ id: 'mgr-id', role: 'MANAGER' })
+      const target = makeUser({ id: 'other-id', role: targetRole })
+      const p = await service.getViewPermissions(viewer, target)
+      expect(p.tabs).toEqual([])
+      expect(p.actions).toEqual([])
+    },
+  )
+
+  // manager-role plan PR 2: a MANAGER has no share, so the profile KPI grid gets no share card
+  // and no pending share badge for him — whoever looks, himself included
+  it.each([
+    ['ADMIN', 'admin-id'],
+    ['MANAGER', 'mgr-id'],
+  ] as const)('%s looking at a MANAGER: no share and no sharePending field', async (role, id) => {
+    const viewer = makeUser({ id, role })
+    const target = makeUser({ id: 'mgr-id', role: 'MANAGER' })
+    const p = await service.getViewPermissions(viewer, target)
+    expect(p.fields.share).toBeFalsy()
+    expect(p.fields.sharePending).toBeFalsy()
   })
 })

@@ -55,6 +55,8 @@ export async function classifyVacancyRoles(
     instruction: CLASSIFY_ROLES_INSTRUCTION,
     schema: classifyRolesReplySchema,
     signal,
+    // A collection-side call no person waits on: it leaves the interactive reserve alone.
+    priority: 'background',
   })
   if (!r.ok) return { kind: 'unavailable', reason: r.code }
   const reply = classifyRolesReplySchema.safeParse(r.data)

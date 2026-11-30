@@ -269,8 +269,10 @@ describe('buildModelExtraction — the collection side talks to the worker only 
     expect(w.calls[0]!.url).toBe('http://crm-extraction-worker:3100/extract')
     expect(w.calls[0]!.headers.authorization).toBe(`Bearer ${SECRET}`)
     const body = w.calls[0]!.body as Record<string, unknown>
-    expect(Object.keys(body).sort()).toEqual(['input', 'tableVersion'])
+    expect(Object.keys(body).sort()).toEqual(['input', 'priority', 'tableVersion'])
     expect(body.tableVersion).toBe(EXTRACTION_TABLE_VERSION)
+    // Collection is a cron: it leaves the interactive reserve to HR clicks.
+    expect(body.priority).toBe('background')
   })
 
   it('a fresh budget per cycle: the call limit of one cycle does not carry over', async () => {
@@ -515,6 +517,8 @@ describe('buildManualStructurer — external vacancy intake (spec §D)', () => {
     expect((w.calls[0]!.body as { tableVersion: unknown }).tableVersion).toBe(
       EXTRACTION_TABLE_VERSION,
     )
+    // An HR click: interactive, no priority on the wire.
+    expect(w.calls[0]!.body).not.toHaveProperty('priority')
   })
 
   it('each structurer has its own one-call budget', async () => {

@@ -1,0 +1,89 @@
+import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { hasDatabaseUrl } from '../test/require-real-db'
+import {
+  bootManagerDenyApp,
+  nsId,
+  reachedReason,
+  sweepManagerDeny,
+  type ManagerDenyApp,
+} from '../test/__test-helpers__/manager-deny-app'
+
+/**
+ * Interviews, recordings, vacancies, job sourcing, tailored resumes, admin summary and the
+ * meeting-recorder admin: MANAGER default deny over the real app (manager-role plan PR 2).
+ *
+ * Every handler here carries `@Roles(...)` without MANAGER, so RolesGuard refuses before the
+ * handler body runs: no sourcing run, no external fetch, no write can start.
+ */
+
+const NS = 'b2a10006-0006'
+const VACANCY_ID = nsId(NS, 10)
+const APPLICATION_ID = nsId(NS, 11)
+const PREVIEW_URL = `/api/vacancies/${VACANCY_ID}/applications/${APPLICATION_ID}/resume-preview-url`
+
+const CONTROLLERS = [
+  'InterviewsController',
+  'InterviewRecordingsController',
+  'InterviewMeetingRecordingsController',
+  'VacanciesController',
+  'JobSourcingController',
+  'JobQueueController',
+  'JobSourceAdminController',
+  'JobSourceSwitchController',
+  'TailoredResumesController',
+  'AdminController',
+  'MeetingRecorderAdminController',
+]
+
+describe.skipIf(!hasDatabaseUrl())(
+  'interviews / vacancies / job sourcing — MANAGER deny over HTTP',
+  () => {
+    let app: ManagerDenyApp
+
+    async function cleanup(): Promise<void> {
+      await app.pool.query(`DELETE FROM vacancy_applications WHERE id = $1`, [APPLICATION_ID])
+      await app.pool.query(`DELETE FROM vacancies WHERE id = $1`, [VACANCY_ID])
+    }
+
+    beforeAll(async () => {
+      app = await bootManagerDenyApp(NS)
+      await cleanup()
+      await app.pool.query(
+        `INSERT INTO vacancies (id, slug, title, description_md, domain, seniority, employment_type, location, created_by)
+       VALUES ($1, $2, 'Deny spec vacancy', 'body', 'OTHER', 'SENIOR', 'FULL_TIME', 'Remote', $3)`,
+        [VACANCY_ID, `deny-${NS}`, app.admin.id],
+      )
+      await app.pool.query(
+        `INSERT INTO vacancy_applications (id, vacancy_id, full_name, email, resume_s3_key, resume_size_bytes)
+       VALUES ($1, $2, 'Deny Candidate', 'candidate@deny.test', 'deny-spec/resume.pdf', 10)`,
+        [APPLICATION_ID, VACANCY_ID],
+      )
+    }, 300_000)
+
+    afterAll(async () => {
+      if (app) await cleanup()
+      await app?.close()
+    })
+
+    it('sweep: every handler refuses the MANAGER', async () => {
+      const r = await sweepManagerDeny(app, CONTROLLERS, {
+        except: {
+          'VacanciesController.getResumePreviewUrl': 'hiding 404 — proved below on a real row',
+        },
+      })
+      expect(r.unknownKeys).toEqual([])
+      expect(r.failures).toEqual([])
+      expect(r.swept.length).toBeGreaterThan(60)
+    })
+
+    it('resume preview: the hiding 404 is a refusal — the ADMIN control reaches the same application', async () => {
+      const admin = await app.call(app.admin, 'GET', PREVIEW_URL)
+      expect(reachedReason(admin)).toBeNull()
+      expect(admin.status).toBe(200)
+      const mgr = await app.call(app.manager, 'GET', PREVIEW_URL)
+      expect(mgr.status).toBe(404)
+      expect(JSON.stringify(mgr.body)).toContain('APPLICATION_NOT_FOUND')
+      expect(JSON.stringify(mgr.body)).not.toContain('deny-spec/resume.pdf')
+    })
+  },
+)

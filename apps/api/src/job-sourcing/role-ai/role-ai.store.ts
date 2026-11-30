@@ -1,6 +1,5 @@
 import { type JobSourceType, sortRoles, type TechnicalRole } from '@crm/shared'
 import { type SQL, sql } from 'drizzle-orm'
-import { releaseCallQuery, reserveCallQuery } from '../../resumes/resume-ai-daily-budget'
 import { ROLE_CLASSIFIER_VERSION } from '../funnel/role-classifier'
 import type { MeterDb } from '../metering/account-meter.store'
 import { enqueueDirty } from '../ownership/dirty-work.store'
@@ -20,8 +19,6 @@ import {
 
 const READ_COMMITTED = { isolationLevel: 'read committed' } as const
 
-/** The `job_account_meters` row that counts the pass's model calls per UTC day (SR-M-1). */
-export const ROLE_AI_METER_ACCOUNT_KEY = 'extraction-worker:role-ai'
 const V = ROLE_CLASSIFIER_VERSION
 
 /** The cache key's hash: a vacancy with no description is keyed by '' (the column is NOT NULL). */
@@ -68,7 +65,6 @@ async function lockUnchanged(
 export function createRoleAiStore(
   db: MeterDb,
   onDemandTypes: readonly JobSourceType[],
-  meterAccountKey: string = ROLE_AI_METER_ACCOUNT_KEY,
 ): RoleAiStore {
   const onDemandSource =
     onDemandTypes.length === 0
@@ -184,14 +180,6 @@ export function createRoleAiStore(
         )
         return true
       })
-    },
-
-    async reserveCall(now, limit) {
-      return (await reserveCallQuery(db, now, meterAccountKey, limit)).length > 0
-    },
-
-    async releaseCall(now) {
-      await releaseCallQuery(db, now, meterAccountKey)
     },
   }
 }

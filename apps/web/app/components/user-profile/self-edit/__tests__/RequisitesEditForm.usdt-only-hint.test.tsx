@@ -76,6 +76,13 @@ describe('RequisitesEditForm — USDT_ONLY_HINT on the disabled Bank tab', () =>
     expect(normalWrapper.className).toContain('w-full')
     expect(normalWrapper.className).toMatch(/scrollbar-width:none/)
   })
+
+  // manager-role plan PR 2: MANAGER is paid a salary like JUNIOR, so the bank method stays open
+  it('MANAGER: the Bank UAH tab is enabled and carries no title', () => {
+    render(<RequisitesEditForm user={makeUser('MANAGER')} />, { wrapper: I18nTestProvider })
+    expect(screen.getByLabelText('ФОП (UAH)')).not.toHaveAttribute('title')
+    expect(screen.getByTestId('payment-method-tabs-scroll').className).toContain('w-full')
+  })
 })
 
 // mutation-gate (@crm/web, Fix-round B, CI-MUT) — the USDT tab's own

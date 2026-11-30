@@ -656,4 +656,17 @@ describe('InvoiceCreationService.autoCreateForPayout', () => {
     expect(arg.transaction.salaryMonth).toBeNull()
     expect(arg.transaction.txDate).toEqual(new Date('2026-04-02T00:00:00Z'))
   })
+
+  // manager-role plan PR 2: no contract template targets MANAGER, so his payout invoice
+  // carries no contract number and the lookup is never asked.
+  it('a MANAGER counterparty has no contract number (lookup skipped)', async () => {
+    const h = makeHarness({
+      selects: [[payout()], [income({})]],
+      users: [{ ...SENIOR, role: 'MANAGER' }, ADMIN],
+    })
+    await h.svc.autoCreateForPayout(PAYOUT_ID)
+    expect(h.deps.lookupContractNumber).not.toHaveBeenCalled()
+    const arg = h.pdf.mock.calls[0]![0] as { transaction: { contractNumber: unknown } }
+    expect(arg.transaction.contractNumber).toBeNull()
+  })
 })

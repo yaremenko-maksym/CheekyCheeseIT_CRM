@@ -20,6 +20,7 @@ const ROLE_LABELS: Record<Role, string> = {
   JUNIOR: 'Junior',
   HR: 'HR',
   DROP: 'Drop',
+  MANAGER: 'Manager',
 }
 
 /** Converts a role enum value to a human-readable label. */

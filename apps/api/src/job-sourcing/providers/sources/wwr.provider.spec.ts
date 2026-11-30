@@ -8,6 +8,7 @@ import {
   parseWwrTitle,
   WWR_CATEGORIES,
   WWR_MEASURED_SATURATION_GAP_MS,
+  WWR_TIMEOUT_MS,
   wwrProvider,
   wwrSpec,
 } from './wwr.provider'
@@ -176,6 +177,12 @@ describe('the request', () => {
   it('asks for the all-jobs feed when no category is configured', async () => {
     const { f } = await collect({ bodyText: fixture('all-jobs.trimmed.xml') })
     expect(f.sent.map((r) => r.url)).toEqual(['https://weworkremotely.com/remote-jobs.rss'])
+  })
+
+  it('carries a 30 s timeout, twice the 15 s transport default', async () => {
+    expect(WWR_TIMEOUT_MS).toBe(30_000)
+    const { f } = await collect({ bodyText: fixture('all-jobs.trimmed.xml') })
+    expect(f.sent.map((r) => r.timeoutMs)).toEqual([30_000])
   })
 
   it('asks for the category feed, and the scope carries the category', async () => {

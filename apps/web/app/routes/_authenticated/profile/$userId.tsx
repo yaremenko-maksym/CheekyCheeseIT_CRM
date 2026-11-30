@@ -48,18 +48,19 @@ function UserDetailPage() {
   const navigate = Route.useNavigate()
   const { user } = useAuth()
 
-  // JUNIOR may only view their own profile. Any attempt to navigate to a
-  // foreign profile (e.g. via a link in ProjectRow or TeamTab) silently
-  // redirects back to /profile (own data).
+  // JUNIOR and MANAGER (manager-role plan PR 2, default deny) may only view their own profile.
+  // Any attempt to navigate to a foreign profile (e.g. via a link in ProjectRow or TeamTab)
+  // silently redirects back to /profile (own data).
+  const selfOnly = user?.role === 'JUNIOR' || user?.role === 'MANAGER'
   useEffect(() => {
-    if (user?.role === 'JUNIOR' && userId !== user.id) {
+    if (selfOnly && userId !== user.id) {
       void navigate({ to: '/profile', replace: true })
     }
-  }, [user, userId, navigate])
+  }, [selfOnly, user, userId, navigate])
 
   // While the redirect fires (or if user is not loaded yet) render nothing
   // to avoid a flash of foreign profile data.
-  if (user?.role === 'JUNIOR' && userId !== user.id) return null
+  if (selfOnly && userId !== user.id) return null
 
   return (
     <UserProfileShell

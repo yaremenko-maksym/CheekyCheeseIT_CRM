@@ -168,8 +168,8 @@ describe('UserArchiveService.archive cascade', () => {
     expect(teamAudit.record).not.toHaveBeenCalled()
   })
 
-  it('HR: closes team memberships and audits each removed team', async () => {
-    for (const role of ['HR']) {
+  it('HR / MANAGER: closes team memberships and audits each removed team', async () => {
+    for (const role of ['HR', 'MANAGER']) {
       const { svc, updates, teamAudit, tx } = makeService([
         [user(role)],
         [
@@ -193,11 +193,13 @@ describe('UserArchiveService.archive cascade', () => {
     }
   })
 
-  it('HR without memberships: no membership write, no audit', async () => {
-    const { svc, updates, teamAudit } = makeService([[user('HR')], [], [user('HR')]])
-    await svc.archive('u1', 'a1')
-    expect(updates.map((u) => u.table)).toEqual([users])
-    expect(teamAudit.record).not.toHaveBeenCalled()
+  it('HR / MANAGER without memberships: no membership write, no audit', async () => {
+    for (const role of ['HR', 'MANAGER']) {
+      const { svc, updates, teamAudit } = makeService([[user(role)], [], [user(role)]])
+      await svc.archive('u1', 'a1')
+      expect(updates.map((u) => u.table)).toEqual([users])
+      expect(teamAudit.record).not.toHaveBeenCalled()
+    }
   })
 
   it('JUNIOR: closes project memberships and audits each', async () => {
@@ -403,8 +405,8 @@ describe('UserArchiveService.getArchiveImpact', () => {
     })
   })
 
-  it('HR: teamsCount', async () => {
-    for (const role of ['HR']) {
+  it('HR / MANAGER: teamsCount from active team rows, reported under the own role', async () => {
+    for (const role of ['HR', 'MANAGER']) {
       const svc = makeImpact([[user(role)], PENDING, [{ teamId: 't1' }, { teamId: 't2' }]])
       const probe = svc.getArchiveImpact('u1', admin)
       await expect(probe).resolves.toEqual({
@@ -415,6 +417,18 @@ describe('UserArchiveService.getArchiveImpact', () => {
       })
       expect(svc.dbInner.select).toHaveBeenCalledWith({ teamId: teamMembers.teamId })
     }
+  })
+
+  it('MANAGER without team rows: teamsCount 0, never the ADMIN noDependencies shape', async () => {
+    const svc = makeImpact([[user('MANAGER')], PENDING, []])
+    const out = await svc.getArchiveImpact('u1', admin)
+    expect(out).toEqual({
+      type: 'user',
+      role: 'MANAGER',
+      teamsCount: 0,
+      pendingTransactions: PENDING,
+    })
+    expect(out).not.toHaveProperty('noDependencies')
   })
 
   it('JUNIOR: projectsCount', async () => {

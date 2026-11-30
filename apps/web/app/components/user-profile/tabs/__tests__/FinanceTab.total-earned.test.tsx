@@ -178,6 +178,23 @@ describe('FinanceTab — «Всего заработано» card', () => {
     )
     expect(earnedCalls).toHaveLength(0)
   })
+
+  // manager-role plan PR 2: MANAGER is not in EARNED_TARGET_ROLES and is not privileged, so the
+  // card stays hidden both ways and the privileged endpoint is never asked
+  it.each([
+    ['ADMIN viewer on a MANAGER profile', 'ADMIN'],
+    ['MANAGER viewer (self)', 'MANAGER'],
+  ])('%s: no card, no total-earned call', async (_label, viewer) => {
+    viewerRole = viewer
+    renderTab('MANAGER')
+    await waitFor(() => {
+      expect(screen.queryByTestId('total-earned-card')).not.toBeInTheDocument()
+    })
+    const earnedCalls = getMock.mock.calls.filter((c) =>
+      String(c[0]).includes('/balances/total-earned/'),
+    )
+    expect(earnedCalls).toHaveLength(0)
+  })
 })
 
 // task-i18n-stage3b (Task 1), Step 7 (M-5): `hasActive ? 'Ничего не найдено' :

@@ -4,7 +4,11 @@ import { meteredContext } from '../../../test/quota-harness'
 import { sourceFixture, sourceProvenance } from '../../../test/source-fixtures'
 import { PG_INT_MAX } from '../api-json.provider'
 import { UnvalidatedConfigError } from '../reporting-provider'
-import { createJSearchProvider, JSEARCH_SOURCE_STATUS } from './jsearch.provider'
+import {
+  createJSearchProvider,
+  JSEARCH_SOURCE_STATUS,
+  JSEARCH_TIMEOUT_MS,
+} from './jsearch.provider'
 import { SourceNotReadyError } from './quota-provider'
 
 /**
@@ -84,6 +88,12 @@ describe('a missing key is a readiness error before the budget and before the ne
 })
 
 describe('the request', () => {
+  it('carries a 30 s timeout, twice the 15 s transport default', async () => {
+    expect(JSEARCH_TIMEOUT_MS).toBe(30_000)
+    const { f } = await run([body([])])
+    expect(f.sent.map((r) => r.timeoutMs)).toEqual([30_000])
+  })
+
   it('GETs the seeded search, one page, with the key in a header', async () => {
     const { f } = await run([body([])])
     expect(f.sent).toHaveLength(1)

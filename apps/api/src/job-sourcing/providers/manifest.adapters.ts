@@ -16,6 +16,8 @@ import { leverProvider } from './sources/lever.provider'
 import { personioProvider } from './sources/personio.provider'
 import { recruiteeProvider } from './sources/recruitee.provider'
 import { createReedProvider } from './sources/reed.provider'
+import { createAdzunaProvider } from './sources/adzuna.provider'
+import { createCareerjetProvider } from './sources/careerjet.provider'
 import { nextLevelJobsProvider } from './sources/nextleveljobs.provider'
 import { landingJobsProvider } from './sources/landingjobs.provider'
 import { justJoinProvider } from './sources/justjoin.provider'
@@ -36,6 +38,8 @@ import { workingNomadsProvider } from './sources/workingnomads.provider'
 import { germanTechJobsProvider } from './sources/germantechjobs.provider'
 import { fourDayWeekProvider } from './sources/fourdayweek.provider'
 import { jobTechProvider } from './sources/jobtech.provider'
+import { createWeb3CareerProvider } from './sources/web3career.provider'
+import { createFindworkProvider } from './sources/findwork.provider'
 import { wwrProvider } from './sources/wwr.provider'
 import { pythonOrgProvider } from './sources/pythonorg.provider'
 import { solidJobsProvider } from './sources/solidjobs.provider'
@@ -83,6 +87,8 @@ const VALIDATORS = [
   createJSearchProvider({ credential: NO_KEY }),
   createTheirStackProvider({ credential: NO_KEY }),
   createReedProvider({ credential: NO_KEY }),
+  createAdzunaProvider({ credential: NO_KEY }),
+  createCareerjetProvider({ credential: NO_KEY }),
   djinniProvider,
   wwrProvider,
   pythonOrgProvider,
@@ -105,6 +111,8 @@ const VALIDATORS = [
   germanTechJobsProvider,
   fourDayWeekProvider,
   jobTechProvider,
+  createWeb3CareerProvider({ credential: NO_KEY }),
+  createFindworkProvider({ credential: NO_KEY }),
 ] as Validator[]
 
 export const MANIFEST_VALIDATION_ADAPTERS: ReadonlyMap<JobSourceType, Validator> = (() => {

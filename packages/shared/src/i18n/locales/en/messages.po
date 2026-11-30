@@ -213,6 +213,10 @@ msgstr "Profile not found"
 msgid "Чек замінено"
 msgstr "Receipt replaced"
 
+#: apps/web/app/components/ui/role-select.tsx
+msgid "Менеджер"
+msgstr "Manager"
+
 #: apps/web/app/hooks/use-credentials.ts
 msgid "Пароль видалено"
 msgstr "Password deleted"
@@ -1480,6 +1484,11 @@ msgstr "The request has been created"
 msgid "Запис прив'язано"
 msgstr "Recording linked"
 
+#. placeholder {0}: impact.teamsCount ?? 0
+#: apps/web/app/components/archive/UserArchiveImpact.tsx
+msgid "В архів піде профіль <0>{entityName}</0>; його буде прибрано з <1>{0, plural, one {# команди} few {# команд} many {# команд} other {# команди}}</1> (роль менеджера). Самі команди залишаться активними. Вхід у CRM для цього акаунта буде закрито."
+msgstr "The profile of <0>{entityName}</0> will be archived; it will be removed from <1>{0, plural, one {# team} other {# teams}}</1> (Manager role). The teams themselves stay active. This account will no longer be able to sign in to the CRM."
+
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/SettleSeniorPayoutDialog.tsx
 msgid "Розрахунок за частку сеньйора"
 msgstr "Settlement of the senior's share"
@@ -2425,6 +2434,11 @@ msgstr "Can't revert to draft: the contract is already {status, select, DRAFT {a
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/documents-contracts-notifications.ts
+msgid "api-error.CONTRACT_BODY_UNFILLED_PLACEHOLDER"
+msgstr "{source, select, requisites {The company details still contain} profile {The employee's profile still contains} other {The contract text still contains}} a placeholder mark «[ВПИШИ: …]» (fill-in prompt) or an unfilled variable. Replace it before marking the contract ready."
+
+#. js-lingui-explicit-id
+#: packages/shared/src/schemas/api-errors/documents-contracts-notifications.ts
 msgid "api-error.CONTRACT_NOT_DRAFT"
 msgstr "This contract is no longer a draft — refresh the page"
 
@@ -2442,6 +2456,11 @@ msgstr "The contract isn't ready to sign"
 #: packages/shared/src/schemas/api-errors/base.ts
 msgid "api-error.CONTRACT_SIGN_IMPERSONATION"
 msgstr "You're signed in as another employee — only they can sign their contract"
+
+#. js-lingui-explicit-id
+#: packages/shared/src/schemas/api-errors/documents-contracts-notifications.ts
+msgid "api-error.CONTRACT_STATUS_CHANGED"
+msgstr "The contract's status just changed — the page now shows the current one"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/documents-contracts-notifications.ts
@@ -2472,6 +2491,11 @@ msgstr "No active contract template for this role. Add one under Contracts"
 #: packages/shared/src/schemas/api-errors/documents-contracts-notifications.ts
 msgid "api-error.CONTRACT_TEMPLATE_NOT_FOUND"
 msgstr "Contract template not found"
+
+#. js-lingui-explicit-id
+#: packages/shared/src/schemas/api-errors/documents-contracts-notifications.ts
+msgid "api-error.CONTRACT_UNFILLED_PLACEHOLDER"
+msgstr "{unsaved, select, yes {Default values aren't saved yet — press “Ready to sign” in the fill form. } other {}}Fill in these fields before marking the contract ready — they are empty or still contain a placeholder mark «[ВПИШИ: …]» (fill-in prompt). Field names as shown in the form: {fields}{more, plural, =0 {} one { and # more} other { and # more}}"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/documents-contracts-notifications.ts
@@ -3729,6 +3753,11 @@ msgid "api-error.LOGO_DOCUMENT_WRONG_PROJECT"
 msgstr "This document belongs to another project"
 
 #. js-lingui-explicit-id
+#: packages/shared/src/schemas/api-errors/auth-users-projects.ts
+msgid "api-error.MANAGER_ROLE_CHANGE_FORBIDDEN"
+msgstr "The manager role is set only when the profile is created and can't be changed"
+
+#. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/meeting-recorder.ts
 msgid "api-error.MEETING_RECORDER_CONNECTION_DISABLED"
 msgstr "Meeting Recorder connection is disabled"
@@ -4200,6 +4229,11 @@ msgstr "Only an administrator can add a drop to a team"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/documents-contracts-notifications.ts
+msgid "api-error.TEAM_ADD_MANAGER_ADMIN_ONLY"
+msgstr "Only an administrator can add a manager to a team"
+
+#. js-lingui-explicit-id
+#: packages/shared/src/schemas/api-errors/documents-contracts-notifications.ts
 msgid "api-error.TEAM_ADD_SENIOR_ADMIN_ONLY"
 msgstr "Only an administrator can add a senior to a team"
 
@@ -4252,6 +4286,16 @@ msgstr "The team isn't archived"
 #: packages/shared/src/schemas/api-errors/documents-contracts-notifications.ts
 msgid "api-error.TEAM_NOT_FOUND"
 msgstr "Team not found"
+
+#. js-lingui-explicit-id
+#: packages/shared/src/schemas/api-errors/documents-contracts-notifications.ts
+msgid "api-error.TEAM_REMOVE_MANAGER_ADMIN_ONLY"
+msgstr "Only an administrator can remove a manager from a team"
+
+#. js-lingui-explicit-id
+#: packages/shared/src/schemas/api-errors/documents-contracts-notifications.ts
+msgid "api-error.TEAM_ROLE_CANNOT_BE_MEMBER"
+msgstr "A user with this role can't be a team member"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/documents-contracts-notifications.ts
@@ -5752,6 +5796,10 @@ msgstr "To confirm, enter the {confirmInputLabel}:"
 #: apps/web/app/components/job-sourcing/use-source-health-labels.ts
 msgid "Частково"
 msgstr "Partial"
+
+#: apps/web/app/components/user-profile/contract/ContractTab.tsx
+msgid "Статус контракту змінився — ваші незбережені зміни скасовано"
+msgstr "The contract's status changed — your unsaved changes were discarded"
 
 #: apps/web/app/components/users/user-dialog/RolesSection.tsx
 msgid "Додати роль"
@@ -8715,6 +8763,10 @@ msgstr "Institution"
 msgid "Видалити {tag}"
 msgstr "Remove {tag}"
 
+#: apps/web/app/components/job-queue/TailoredResumeControls.tsx
+msgid "Добовий ліміт запитів до AI вичерпано. Спробуйте завтра."
+msgstr "Today's AI request limit is reached. Try again tomorrow."
+
 #: apps/web/app/components/user-profile/admin-actions/AdminActionsMenu.tsx
 #: apps/web/app/components/user-profile/tabs/FinanceTab.tsx
 #: apps/web/app/components/user-profile/tabs/FinanceTab.tsx
@@ -11241,6 +11293,7 @@ msgstr "Why it matches"
 msgid "Документи"
 msgstr "Documents"
 
+#: apps/web/app/components/archive/UserArchiveImpact.tsx
 #: apps/web/app/components/archive/UserArchiveImpact.tsx
 #: apps/web/app/components/archive/UserArchiveImpact.tsx
 #: apps/web/app/components/archive/UserArchiveImpact.tsx
@@ -13783,10 +13836,6 @@ msgstr "Payout"
 #: apps/web/app/routes/_authenticated/projects/components/ProjectCreateDialog.tsx
 msgid "Якщо обрано — надходження за проєктом підуть через дропа (частка 5% за замовчуванням)."
 msgstr "If selected — project income will go through the drop (5% share by default)."
-
-#: apps/web/app/components/job-queue/TailoredResumeControls.tsx
-msgid "Вичерпано ліміт запитів до моделей. Спробуйте пізніше."
-msgstr "The model request limit is used up. Try again later."
 
 #: apps/web/app/components/user-profile/contract/ContractFillForm.tsx
 msgid "обов’язково"

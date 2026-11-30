@@ -206,6 +206,46 @@ describe('extraction worker — refusals reach no route', () => {
     expect(JSON.stringify(logs)).not.toContain(INPUT_MARKER)
   })
 
+  it('an /extract without a priority is interactive', async () => {
+    const { app, extract } = await setup()
+    track(app)
+    const res = await app.inject({
+      method: 'POST',
+      url: '/extract',
+      headers: auth,
+      payload: body(),
+    })
+    expect(res.statusCode).toBe(200)
+    expect(extract.calls).toHaveLength(1)
+    expect(extract.calls[0]?.priority).toBeUndefined()
+  })
+
+  it('an /extract with priority background reaches the router as background', async () => {
+    const { app, extract } = await setup()
+    track(app)
+    const res = await app.inject({
+      method: 'POST',
+      url: '/extract',
+      headers: auth,
+      payload: body({ priority: 'background' }),
+    })
+    expect(res.statusCode).toBe(200)
+    expect(extract.calls[0]?.priority).toBe('background')
+  })
+
+  it('an /extract with any other priority is refused, zero requests', async () => {
+    const { app, extract } = await setup()
+    track(app)
+    const res = await app.inject({
+      method: 'POST',
+      url: '/extract',
+      headers: auth,
+      payload: body({ priority: 'interactive' }),
+    })
+    expect(res.statusCode).toBe(400)
+    expect(extract.calls).toHaveLength(0)
+  })
+
   it('an input at the cap is accepted', async () => {
     const { app, extract } = await setup()
     track(app)
