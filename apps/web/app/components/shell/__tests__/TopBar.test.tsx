@@ -131,6 +131,15 @@ describe('TopBar — variants, slots and back navigation', () => {
     expect(screen.queryByTestId('topbar-title')).toBeNull()
   })
 
+  // iOS: the phone title is centred on the whole bar, not in the space the back button leaves.
+  it('the phone title is centred on the bar; the wide title flows from the start', async () => {
+    const { unmount } = renderVariant('mobile', ['/finance'])
+    expect(await screen.findByTestId('topbar-title')).toHaveClass('absolute', 'justify-center')
+    unmount()
+    renderVariant('tablet', ['/finance'])
+    expect(await screen.findByTestId('topbar-title')).not.toHaveClass('absolute')
+  })
+
   it('desktop on a route without a group shows a plain title', async () => {
     renderVariant('desktop', ['/profile'])
     expect(await screen.findByTestId('topbar-title')).toHaveTextContent('Профіль')

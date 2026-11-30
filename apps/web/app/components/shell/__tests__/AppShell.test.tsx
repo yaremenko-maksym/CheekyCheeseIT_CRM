@@ -154,6 +154,11 @@ describe('AppShell', () => {
     expect(localStorage.getItem('sidebar-collapsed')).toBe('false')
   })
 
+  it('the phone gets the phone top bar (44 px)', async () => {
+    renderShell(375)
+    expect(await screen.findByRole('banner')).toHaveClass('h-[calc(44px+var(--safe-top))]')
+  })
+
   it('each class gets its own top bar: breadcrumb on desktop, a title on tablet', async () => {
     renderShell(1440)
     expect(await screen.findByRole('navigation', { name: 'Шлях' })).toBeInTheDocument()

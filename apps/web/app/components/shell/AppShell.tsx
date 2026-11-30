@@ -64,7 +64,12 @@ export function AppShell({
         }
       />
       <div className="flex min-w-0 flex-1 flex-col">
-        <ByDevice mobile={topBar('mobile')} tablet={topBar('tablet')} desktop={topBar('desktop')} />
+        <ByDevice
+          mobile={topBar('mobile')}
+          // Stryker disable next-line StringLiteral: TopBar treats every variant other than 'mobile' and 'desktop' exactly like 'tablet', so '' renders the same bar.
+          tablet={topBar('tablet')}
+          desktop={topBar('desktop')}
+        />
         <main
           id={SHELL_CONTENT_ID}
           data-testid="app-content"
