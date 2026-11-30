@@ -238,9 +238,13 @@ export function renderContractTemplate(
  *
  *   - `unfilledKeys` — body tokens with no standard variable whose saved custom value is
  *     missing, blank or still a `[ВПИШИ` stub (sorted, unique).
- *   - `complete` — no `unfilledKeys`, and the snapshot has no leftover `{{word}}` token and no
- *     `[ВПИШИ` stub (body text, profile field or company requisites).
+ *   - `gapSource` — where a leftover `{{word}}` token or `[ВПИШИ` stub sits: a profile value
+ *     the body uses, the body text, or the company requisites; `null` when there is none.
+ *   - `complete` — no `unfilledKeys` and no `gapSource`.
  */
+/** Where a leftover `{{key}}` or `[ВПИШИ` stub sits in the snapshot (never its value). */
+export type ContractGapSource = 'body' | 'requisites' | 'profile'
+
 export function renderContractSnapshot(
   bodyMarkdown: string,
   user: ContractRenderUserContext,
@@ -251,6 +255,7 @@ export function renderContractSnapshot(
   snapshot: string
   variables: Record<InterpolatableVariableKey, string>
   unfilledKeys: string[]
+  gapSource: ContractGapSource | null
   complete: boolean
 } {
   const { body, variables } = renderContractTemplate(bodyMarkdown, user, signedAt, customValues)
@@ -265,11 +270,23 @@ export function renderContractSnapshot(
         ),
     )
     .sort()
-  const complete =
-    unfilledKeys.length === 0 &&
-    !new RegExp(TOKEN_REGEX.source).test(snapshot) &&
-    !snapshot.includes(UNFILLED_PLACEHOLDER_MARKER)
-  return { snapshot, variables, unfilledKeys, complete }
+  const hasGap = (text: string) =>
+    new RegExp(TOKEN_REGEX.source).test(text) || text.includes(UNFILLED_PLACEHOLDER_MARKER)
+  // SO3-L / CR-L-2: where the gap sits — a profile value the body uses, the body itself
+  // (template text or a substituted custom value), else the appended company requisites.
+  const gapSource: ContractGapSource | null = [...tokenKeys].some(
+    (key) =>
+      Object.prototype.hasOwnProperty.call(variables, key) &&
+      hasGap(variables[key as InterpolatableVariableKey]),
+  )
+    ? 'profile'
+    : hasGap(body)
+      ? 'body'
+      : hasGap(snapshot)
+        ? 'requisites'
+        : null
+  const complete = unfilledKeys.length === 0 && gapSource === null
+  return { snapshot, variables, unfilledKeys, gapSource, complete }
 }
 
 /** Heading prepended to the auto-appended company requisites section. */

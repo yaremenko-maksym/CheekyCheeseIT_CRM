@@ -14,16 +14,20 @@ import {
   DEFAULT_LOCALE,
   NOTIFICATION_TITLES,
   createI18n,
+  isUnfilledContractValue,
 } from '@crm/shared'
 import { apiError } from '../common/api-error'
 import { DatabaseService } from '../database/database.service'
 import { isUniqueViolation } from '../database/pg-errors'
 import { NotificationsService } from '../notifications/notifications.service'
 import { contractTemplates, employeeContracts, tosAcceptances } from '../database/schema'
-import type { EmployeeContract } from '../database/schema'
+import type { EmployeeContract, User } from '../database/schema'
 import type { DrizzleTx } from '../database/types'
 import { ContractTemplatesService } from './contract-templates.service'
 import { buildContractVariableMap, renderContractSnapshot } from './contract-rendering'
+
+/** QA-LOW-1: how many unfilled field labels a mark-ready refusal lists before "and N more". */
+const UNFILLED_FIELDS_SHOWN = 5
 
 /**
  * A3-1 — per-employee contract lifecycle.
@@ -154,32 +158,6 @@ export class EmployeeContractsService {
     })
     if (!user) throw apiError('USER_NOT_FOUND', HttpStatus.NOT_FOUND)
     const companyRow = await this.db.db.query.companyAccount.findFirst()
-    const { unfilledKeys, complete } = renderContractSnapshot(
-      contract.bodyMarkdown,
-      user,
-      new Date(),
-      (contract.customValues as Record<string, string> | null) ?? {},
-      companyRow?.requisitesMarkdown,
-    )
-    if (unfilledKeys.length > 0) {
-      // CR2-M-1: the ADMIN sees field labels, never internal keys; labels and keys only, never values.
-      const [templateRow] = await this.db.db
-        .select({ customVariables: contractTemplates.customVariables })
-        .from(contractTemplates)
-        .where(eq(contractTemplates.id, contract.sourceTemplateId))
-        .limit(1)
-      // Stryker disable next-line ArrayDeclaration: a fallback holding a non-object never matches `cv.key`, so every field still falls back to its key — equivalent to `[]` (the missing-row test pins that outcome)
-      const definitions = (templateRow?.customVariables as CustomVariable[] | null) ?? []
-      const fields = unfilledKeys.map(
-        (key) => definitions.find((cv) => cv.key === key)?.label?.trim() || key,
-      )
-      throw apiError('CONTRACT_UNFILLED_PLACEHOLDER', HttpStatus.BAD_REQUEST, {
-        fields: fields.join(', '),
-      })
-    }
-    if (!complete) {
-      throw apiError('CONTRACT_BODY_UNFILLED_PLACEHOLDER', HttpStatus.BAD_REQUEST)
-    }
 
     // task-notification-types-producers (позиция 6): DRAFT → READY_TO_SIGN —
     // ровно тот момент, когда от сотрудника начинают ждать подписи, и
@@ -195,9 +173,21 @@ export class EmployeeContractsService {
     // Версия в ключе сохранена намеренно: возврат договора в черновик и
     // повторная подготовка — НОВАЯ просьба подписать, и она обязана доехать.
     // Без версии её погасил бы индекс, пока живо старое уведомление.
-    const dedupeKey = `DOCUMENT_SIGN_REQUIRED:${contract.id}:DRAFT@${contract.updatedAt.toISOString()}`
-
     const updated = await this.db.db.transaction(async (tx) => {
+      // Security r3 LOW: the completeness check and the DRAFT → READY transition read the same
+      // row, locked `FOR UPDATE` (the pattern `sign` uses), so a custom-values save cannot slip
+      // in between and leave a READY contract that `sign` refuses.
+      const [locked] = await tx
+        .select()
+        .from(employeeContracts)
+        .where(and(eq(employeeContracts.id, contract.id), eq(employeeContracts.status, 'DRAFT')))
+        .for('update')
+        .limit(1)
+      if (!locked) throw apiError('CONTRACT_NOT_DRAFT', HttpStatus.CONFLICT)
+      await this.assertReadyToOffer(tx, locked, user, companyRow?.requisitesMarkdown)
+
+      const dedupeKey = `DOCUMENT_SIGN_REQUIRED:${locked.id}:DRAFT@${locked.updatedAt.toISOString()}`
+
       const [row] = await tx
         .update(employeeContracts)
         .set({ status: 'READY_TO_SIGN', updatedAt: new Date() })
@@ -247,6 +237,60 @@ export class EmployeeContractsService {
     })
 
     return updated
+  }
+
+  /**
+   * CR-M-1 / SO2-M-1 / QA-HIGH-1: render exactly what `sign` would snapshot (same inputs, same
+   * resolution as the preview) and refuse while it still holds an unfilled custom variable, a
+   * leftover `{{key}}` or a `[ВПИШИ` stub. Reads `contract` as passed — the caller's locked row.
+   */
+  private async assertReadyToOffer(
+    tx: DrizzleTx,
+    contract: EmployeeContract,
+    user: User,
+    requisitesMarkdown: string | null | undefined,
+  ): Promise<void> {
+    const customValues = (contract.customValues as Record<string, string> | null) ?? {}
+    const { unfilledKeys, gapSource } = renderContractSnapshot(
+      contract.bodyMarkdown,
+      user,
+      new Date(),
+      customValues,
+      requisitesMarkdown,
+    )
+    if (unfilledKeys.length > 0) {
+      // CR2-M-1: the ADMIN sees field labels, never internal keys; labels and keys only, never values.
+      const [templateRow] = await tx
+        .select({ customVariables: contractTemplates.customVariables })
+        .from(contractTemplates)
+        .where(eq(contractTemplates.id, contract.sourceTemplateId))
+        .limit(1)
+      // Stryker disable next-line ArrayDeclaration: a fallback holding a non-object never matches `cv.key`, so every field still falls back to its key — equivalent to `[]` (the missing-row test pins that outcome)
+      const definitions = (templateRow?.customVariables as CustomVariable[] | null) ?? []
+      const byKey = new Map(definitions.map((cv) => [cv.key, cv]))
+      // Copy LOW: `|| key` — a definition without a label is a template defect, not user text.
+      const labels = unfilledKeys.map((key) => byKey.get(key)?.label?.trim() || key)
+      // QA-LOW-1: defaults are shown in the form but saved only on submit — nothing saved, or a
+      // refused field whose form shows a default, means the fix is "save the form".
+      const unsaved =
+        Object.keys(customValues).length === 0 ||
+        unfilledKeys.some((key) => !isUnfilledContractValue(byKey.get(key)?.defaultValue))
+      throw apiError('CONTRACT_UNFILLED_PLACEHOLDER', HttpStatus.BAD_REQUEST, {
+        // CR-L-1: labels contain `,` and `;`, so each one is quoted; capped so the toast stays small.
+        fields: labels
+          .slice(0, UNFILLED_FIELDS_SHOWN)
+          .map((label) => `«${label}»`)
+          .join(', '),
+        more: Math.max(labels.length - UNFILLED_FIELDS_SHOWN, 0),
+        unsaved: unsaved ? 'yes' : 'no',
+      })
+    }
+    if (gapSource) {
+      // SO3-L / CR-L-2: say where the stub is, never its value.
+      throw apiError('CONTRACT_BODY_UNFILLED_PLACEHOLDER', HttpStatus.BAD_REQUEST, {
+        source: gapSource,
+      })
+    }
   }
 
   /**
