@@ -274,10 +274,9 @@ export const DUPLICATE_WARNING =
   'Може створити дублікат. Перевірте список, перш ніж надсилати знову.'
 export const SENT_AT = 'надіслана о 14:32'
 const unknownCard = `<div style="padding:0 16px 8px"><div class="col" role="group" aria-label="Чернетка ${DRAFT_SIGNED}, результат невідомий" style="gap:6px;padding:10px 8px 8px 14px;border-radius:14px;background:var(--card);border:1px solid ${UNK(40)};box-shadow:inset 2px 0 0 var(--warning)"><span class="row" style="gap:4px 8px;flex-wrap:wrap"><span class="t-body num" style="font-weight:600;white-space:nowrap">${DRAFT_SIGNED}</span><span class="t-foot muted">Витрата</span><span class="t-foot muted num" style="white-space:nowrap">${SENT_AT}</span></span><span class="t-foot muted" style="padding-right:6px">${UNKNOWN_DRAFT_TEXT} ${DUPLICATE_WARNING}</span><span class="row" style="gap:8px;justify-content:flex-end"><a class="btn sm secondary" href="#" aria-label="Оновити список і перевірити чернетку ${DRAFT_SIGNED}" style="height:44px;padding:0 14px;background:${UNK(18)};border-color:${UNK(45)}">Оновити список</a><a class="btn sm secondary" href="#" aria-label="Відкрити чернетку ${DRAFT_SIGNED}" style="height:44px;padding:0 14px">Відкрити</a></span></div></div>`
-const FOUNDATION_UNKNOWN = pinnedRows([DRAFT.unknown]).slice(
-  '<div style="padding-bottom:4px">'.length,
-  -'</div>'.length,
-)
+const FOUNDATION_UNKNOWN = pinnedRows([DRAFT.unknown])
+  .replace(/^<div class="sechead">[\s\S]*?<div class="group" data-grid>/, '')
+  .replace(/<\/div>$/, '')
 export const pins = (drafts) => money(pinnedRows(drafts).replace(FOUNDATION_UNKNOWN, unknownCard))
 // The FAB badge counts unresolved drafts only (unknown + failed), per P1.
 export const unresolved = (drafts) =>
