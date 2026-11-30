@@ -81,6 +81,13 @@ function makeHarness(status = 'DRAFT', updateReturnsNothing = false) {
       },
       transaction: async <T>(cb: (tx: unknown) => Promise<T>): Promise<T> =>
         cb({
+          // The `FOR UPDATE` re-read of mark-ready: it sees what the readers see, so the
+          // race below still reaches the UPDATE twice and its WHERE separates the two.
+          select: () => ({
+            from: () => ({
+              where: () => ({ for: () => ({ limit: async () => [{ ...(frozenRead ?? row) }] }) }),
+            }),
+          }),
           update: () => ({
             // Заглушка ПРИМЕНЯЕТ правку и возвращает строку такой, какой она
             // стала, — как `UPDATE ... RETURNING`. Иначе «перевести договор в

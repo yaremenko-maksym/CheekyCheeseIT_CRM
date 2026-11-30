@@ -2430,7 +2430,7 @@ msgstr "Повернути в чернетку не можна: контракт
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/documents-contracts-notifications.ts
 msgid "api-error.CONTRACT_BODY_UNFILLED_PLACEHOLDER"
-msgstr "У тексті контракту лишилася позначка «[ВПИШИ: …]» або незаповнена змінна — заповніть її перед відправкою на підпис"
+msgstr "{source, select, requisites {У реквізитах компанії} profile {У профілі користувача} other {У тексті контракту}} лишилася позначка «[ВПИШИ: …]» або незаповнена змінна — заповніть її перед відправкою на підпис"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/documents-contracts-notifications.ts
@@ -2485,7 +2485,7 @@ msgstr "Шаблон контракту не знайдено"
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/documents-contracts-notifications.ts
 msgid "api-error.CONTRACT_UNFILLED_PLACEHOLDER"
-msgstr "Заповніть поля перед відправкою на підпис — вони порожні або ще містять позначку «[ВПИШИ: …]»: {fields}"
+msgstr "{unsaved, select, yes {Спершу збережіть форму заповнення: значення за замовчуванням зберігаються лише після надсилання форми. } other {}}Заповніть поля перед відправкою на підпис — вони порожні або ще містять позначку «[ВПИШИ: …]»: {fields}{more, plural, =0 {} one { і ще # поле} few { і ще # поля} many { і ще # полів} other { і ще # поля}}"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/documents-contracts-notifications.ts

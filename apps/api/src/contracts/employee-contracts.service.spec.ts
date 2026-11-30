@@ -33,7 +33,26 @@ const makeContract = (overrides: Partial<EmployeeContract> = {}): EmployeeContra
 // ─── Mocks ────────────────────────────────────────────────────────────────────
 
 function makeDb(overrides: Record<string, unknown> = {}) {
+  const query = {
+    users: { findFirst: vi.fn() },
+    employeeContracts: { findFirst: vi.fn() },
+    // LOW-1: template lookup for custom-values cross-validation
+    contractTemplates: { findFirst: vi.fn() },
+    // mark-ready renders the snapshot `sign` would write (company requisites appended)
+    companyAccount: { findFirst: vi.fn() },
+  }
+  // mark-ready re-reads its row `FOR UPDATE` inside the transaction; by default the locked
+  // row is the pre-read one, a test overrides `lockedLimit` to make them differ.
+  const lockedLimit = vi.fn(async () => [await query.employeeContracts.findFirst()])
+  const lockFor = vi.fn(() => ({ limit: lockedLimit }))
   const dbMethods = {
+    // `select()` (no fields) = the locked contract read; `select({...})` = the label lookup,
+    // served by the outer `db.select` mock so `mockTemplateCustomVariables` covers both.
+    select: vi.fn((fields?: unknown) =>
+      fields === undefined
+        ? { from: () => ({ where: () => ({ for: lockFor }) }) }
+        : outer.db.select(fields),
+    ),
     update: vi.fn().mockReturnValue({
       set: vi.fn().mockReturnValue({
         where: vi.fn().mockReturnValue({
@@ -46,16 +65,11 @@ function makeDb(overrides: Record<string, unknown> = {}) {
     }),
   }
 
-  return {
+  const outer = {
+    lockFor,
+    lockedLimit,
     db: {
-      query: {
-        users: { findFirst: vi.fn() },
-        employeeContracts: { findFirst: vi.fn() },
-        // LOW-1: template lookup for custom-values cross-validation
-        contractTemplates: { findFirst: vi.fn() },
-        // mark-ready renders the snapshot `sign` would write (company requisites appended)
-        companyAccount: { findFirst: vi.fn() },
-      },
+      query,
       insert: vi.fn().mockReturnValue({
         values: vi.fn().mockReturnValue({
           returning: vi.fn().mockResolvedValue([makeContract()]),
@@ -76,6 +90,7 @@ function makeDb(overrides: Record<string, unknown> = {}) {
       ...overrides,
     },
   }
+  return outer
 }
 
 function makeTemplates(template: unknown = null) {
@@ -110,7 +125,7 @@ const markReadyUser = {
 /** The template `customVariables` mark-ready reads labels from. */
 function mockTemplateCustomVariables(
   db: ReturnType<typeof makeDb>,
-  customVariables: { key: string; label?: string }[] | null,
+  customVariables: { key: string; label?: string; defaultValue?: string }[] | null,
 ) {
   db.db.select.mockReturnValue({
     from: vi.fn().mockReturnValue({
@@ -332,14 +347,17 @@ describe('EmployeeContractsService', () => {
       // Sorted by key; a blank label or an undeclared key falls back to the key; never a value.
       expect((err as HttpException).getResponse()).toMatchObject({
         code: 'CONTRACT_UNFILLED_PLACEHOLDER',
+        // CR-L-1: labels hold `,` / `;`, so each is quoted; 5 fit, none left over.
         params: {
-          fields: 'Право, Частка менеджера, %, note, Посилання (п. 9.8), undeclaredKey',
+          fields: '«Право», «Частка менеджера, %», «note», «Посилання (п. 9.8)», «undeclaredKey»',
+          more: 0,
+          unsaved: 'no',
         },
       })
       expect(db.db.select).toHaveBeenCalledWith({
         customVariables: contractTemplates.customVariables,
       })
-      expect(db.db.transaction).not.toHaveBeenCalled()
+      expect(db.db.update).not.toHaveBeenCalled()
     })
 
     it('names the fields by key when the source template row is gone', async () => {
@@ -357,8 +375,101 @@ describe('EmployeeContractsService', () => {
       expect((err as HttpException).getStatus()).toBe(400)
       expect((err as HttpException).getResponse()).toMatchObject({
         code: 'CONTRACT_UNFILLED_PLACEHOLDER',
-        params: { fields: 'governingLaw, privacyNoticeRef' },
+        // QA-LOW-1: nothing saved at all — the fix is "save the fill form first".
+        params: { fields: '«governingLaw», «privacyNoticeRef»', more: 0, unsaved: 'yes' },
       })
+    })
+
+    it('lists 5 labels and counts the rest when more fields are unfilled', async () => {
+      const keys = ['a1', 'a2', 'a3', 'a4', 'a5', 'a6', 'a7']
+      const contract = makeContract({
+        bodyMarkdown: keys.map((k) => `{{${k}}}`).join(' '),
+        customValues: { a1: '' },
+      })
+      const { service, db } = makeService()
+      db.db.query.employeeContracts.findFirst.mockResolvedValue(contract)
+      db.db.query.users.findFirst.mockResolvedValue(markReadyUser)
+      mockTemplateCustomVariables(db, [])
+
+      const err = await service.markReady('user-uuid', mockViewer).catch((e) => e)
+
+      expect((err as HttpException).getResponse()).toMatchObject({
+        code: 'CONTRACT_UNFILLED_PLACEHOLDER',
+        params: { fields: '«a1», «a2», «a3», «a4», «a5»', more: 2, unsaved: 'no' },
+      })
+    })
+
+    it('says "save the form first" when a refused field shows a default in the form', async () => {
+      const contract = makeContract({
+        bodyMarkdown: 'Days {{noticeDays}}, ref {{ref}}.',
+        customValues: { ref: 'R-1' },
+      })
+      const { service, db } = makeService()
+      db.db.query.employeeContracts.findFirst.mockResolvedValue(contract)
+      db.db.query.users.findFirst.mockResolvedValue(markReadyUser)
+      mockTemplateCustomVariables(db, [{ key: 'noticeDays', label: 'Days', defaultValue: '30' }])
+
+      const err = await service.markReady('user-uuid', mockViewer).catch((e) => e)
+
+      expect((err as HttpException).getResponse()).toMatchObject({
+        params: { fields: '«Days»', more: 0, unsaved: 'yes' },
+      })
+    })
+
+    it('a stub default is not a usable default: saving the form would not help', async () => {
+      const contract = makeContract({
+        bodyMarkdown: 'Days {{noticeDays}}, ref {{ref}}.',
+        customValues: { ref: 'R-1' },
+      })
+      const { service, db } = makeService()
+      db.db.query.employeeContracts.findFirst.mockResolvedValue(contract)
+      db.db.query.users.findFirst.mockResolvedValue(markReadyUser)
+      mockTemplateCustomVariables(db, [
+        { key: 'noticeDays', label: 'Days', defaultValue: '[ВПИШИ: дні]' },
+      ])
+
+      const err = await service.markReady('user-uuid', mockViewer).catch((e) => e)
+
+      expect((err as HttpException).getResponse()).toMatchObject({
+        params: { fields: '«Days»', more: 0, unsaved: 'no' },
+      })
+    })
+
+    // Security r3 LOW: the check reads the row locked `FOR UPDATE` in the transition's
+    // transaction, not the unlocked pre-read.
+    it('checks the locked row: a value cleared after the pre-read is refused, nothing written', async () => {
+      const { service, db } = makeService()
+      db.db.query.employeeContracts.findFirst.mockResolvedValue(
+        makeContract({ bodyMarkdown: 'Ref {{ref}}.', customValues: { ref: 'R-1' } }),
+      )
+      db.lockedLimit.mockResolvedValue([
+        makeContract({ bodyMarkdown: 'Ref {{ref}}.', customValues: { ref: ' ' } }),
+      ])
+      db.db.query.users.findFirst.mockResolvedValue(markReadyUser)
+      mockTemplateCustomVariables(db, [{ key: 'ref', label: 'Ref' }])
+
+      const err = await service.markReady('user-uuid', mockViewer).catch((e) => e)
+
+      expect((err as HttpException).getResponse()).toMatchObject({
+        code: 'CONTRACT_UNFILLED_PLACEHOLDER',
+        params: { fields: '«Ref»' },
+      })
+      expect(db.lockFor).toHaveBeenCalledWith('update')
+      expect(db.lockedLimit).toHaveBeenCalledWith(1)
+      expect(db.db.update).not.toHaveBeenCalled()
+    })
+
+    it('409 CONTRACT_NOT_DRAFT when the row left DRAFT before the lock, nothing written', async () => {
+      const { service, db } = makeService()
+      db.db.query.employeeContracts.findFirst.mockResolvedValue(makeContract())
+      db.lockedLimit.mockResolvedValue([])
+      db.db.query.users.findFirst.mockResolvedValue(markReadyUser)
+
+      const err = await service.markReady('user-uuid', mockViewer).catch((e) => e)
+
+      expect((err as HttpException).getStatus()).toBe(409)
+      expect((err as HttpException).getResponse()).toMatchObject({ code: 'CONTRACT_NOT_DRAFT' })
+      expect(db.db.update).not.toHaveBeenCalled()
     })
 
     it('refuses 400 CONTRACT_BODY_UNFILLED_PLACEHOLDER when the stub is in the body text', async () => {
@@ -373,8 +484,9 @@ describe('EmployeeContractsService', () => {
       expect((err as HttpException).getStatus()).toBe(400)
       expect((err as HttpException).getResponse()).toMatchObject({
         code: 'CONTRACT_BODY_UNFILLED_PLACEHOLDER',
+        params: { source: 'body' },
       })
-      expect(db.db.transaction).not.toHaveBeenCalled()
+      expect(db.db.update).not.toHaveBeenCalled()
     })
 
     // SO2-L / CR-L-2: a stub that only `sign` used to see (company requisites, a profile
@@ -392,8 +504,9 @@ describe('EmployeeContractsService', () => {
 
       expect((err as HttpException).getResponse()).toMatchObject({
         code: 'CONTRACT_BODY_UNFILLED_PLACEHOLDER',
+        params: { source: 'requisites' },
       })
-      expect(db.db.transaction).not.toHaveBeenCalled()
+      expect(db.db.update).not.toHaveBeenCalled()
     })
 
     it('refuses 400 CONTRACT_BODY_UNFILLED_PLACEHOLDER for a stub in a profile field', async () => {
@@ -409,8 +522,9 @@ describe('EmployeeContractsService', () => {
 
       expect((err as HttpException).getResponse()).toMatchObject({
         code: 'CONTRACT_BODY_UNFILLED_PLACEHOLDER',
+        params: { source: 'profile' },
       })
-      expect(db.db.transaction).not.toHaveBeenCalled()
+      expect(db.db.update).not.toHaveBeenCalled()
     })
 
     it('marks ready once every stub is filled', async () => {
