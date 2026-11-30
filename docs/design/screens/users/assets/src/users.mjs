@@ -22,6 +22,7 @@ import {
   closeBtn,
   safeTop,
   skeletonList,
+  SCROLL_END,
 } from '../../../_foundation/assets/src/mobile-overlays.mjs'
 import {
   actionConfirm,
@@ -491,6 +492,8 @@ function formSheet(
     over = '',
     kbdH = 0,
     kbd = '',
+    end = false,
+    barPad = 0,
   },
 ) {
   const s = sheet({
@@ -499,10 +502,11 @@ function formSheet(
     top: safeTop(w) + 10,
     title,
     lead: lead(leadText),
-    body: F.formBody(`${step ? F.stepper(step, steps) : ''}${body}`, { w }),
+    body: F.formBody(`${step ? F.stepper(step, steps) : ''}${body}`, { w, padBottom: barPad }),
     footer: submitBar({ w, kbdH, inner: bar }),
+    scroll: `data-scroll-body${end ? ' data-scroll-end' : ''}`,
   })
-  return usersScreen(w, h, { overlay: s + kbd + over, showFab: false })
+  return usersScreen(w, h, { overlay: s + kbd + over + (end ? SCROLL_END : ''), showFab: false, rows: USERS.slice(0, 8) })
 }
 // A sheet stacked above the form sheet (picker): its own scrim above the first sheet.
 const stacked = (html) =>
@@ -556,6 +560,7 @@ function editSheet(w, h, o = {}) {
   const pending = state === 'pending'
   const primary = pending ? 'Зберігаємо…' : state === 'unknown' ? 'Спробувати ще раз' : 'Зберегти'
   const bar = `<span class="btn primary${pending ? ' pend' : ''}" role="button"${blocked || pending ? ' aria-disabled="true"' : ''} style="width:100%${blocked ? ';opacity:0.5' : ''}">${pending ? F.spin : ''}${primary}</span>${pending ? '<span role="status" style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)">Зберігаємо…</span>' : ''}`
+  const isEnd = o.end ?? ['loading', 'loadFailed', 'failed', 'unknown', 'reopened', 'conflict'].includes(state)
   return formSheet(w, h, {
     title: 'Редагувати',
     // R6-06: once the save is sent closing does not cancel it, so the lead says «Закрити»
@@ -563,6 +568,7 @@ function editSheet(w, h, o = {}) {
     body: F.editBody({ ...o, state }),
     bar,
     over: o.over ?? '',
+    end: isEnd,
   })
 }
 
@@ -578,6 +584,7 @@ function archiveSheet(
     failed = false,
     keyboard = false,
     unknown = false,
+    end = false,
   } = {},
 ) {
   // The foundation textKeyboard() renders 301 px tall in this frame while TEXT_H says 290; the bar rides the real top edge.
@@ -589,6 +596,7 @@ function archiveSheet(
   const bar = unknown
     ? `<span class="btn primary" role="button" style="width:100%">Перевірити</span>`
     : F.archiveBtn(armed || pending || failed, pending)
+  const isEnd = end || failed || unknown
   const s = sheet({
     w,
     h,
@@ -603,10 +611,11 @@ function archiveSheet(
     lead: lead(unknown || pending || failed ? 'Закрити' : 'Скасувати'),
     body: `<div style="padding:4px 16px ${60 + (kbdH || safeBottom(w)) + 24}px">${F.archiveBody({ typed, impact: imp, pending, failed, unknown })}</div>`,
     footer: submitBar({ w, kbdH, inner: bar }),
+    scroll: `data-scroll-body${isEnd ? ' data-scroll-end' : ''}`,
   })
     .replace('role="dialog"', 'role="alertdialog" aria-describedby="ar-d"')
     .replace('aria-label="Архівувати"', 'aria-label="Архівувати користувача"')
-  return usersScreen(w, h, { overlay: s + (keyboard ? textKeyboard('done') : ''), showFab: false })
+  return usersScreen(w, h, { overlay: s + (keyboard ? textKeyboard('done') : '') + (isEnd ? SCROLL_END : ''), showFab: false })
 }
 
 const dirtyConfirm = (w, created = false) =>
@@ -651,7 +660,7 @@ const C = (name, w, h, body) => ({ name, w, h, dpr: 2, full: true, html: page(bo
 const READY = 'Позначити готовим до підписання'
 const DRAFT = 'Зберегти чернетку'
 // Full-height frame heights (measured by measure.mjs: the sheet body must not clip)
-const CREATE_3_H = 1196
+const CREATE_3_H = 1148
 const CREATE_3_JUNIOR_H = 1398
 const CREATE_3_DROP_H = 1198
 const CREATE_3_320_H = 1346
@@ -805,6 +814,7 @@ function mobileFrames() {
       step: 2,
       body: F.stepRole('SENIOR', { locked: true }),
       bar: F.actions(back),
+      end: true,
     }),
     create('create-2-junior-375', { step: 2, body: F.stepRole('JUNIOR'), bar: F.actions(back) }),
     create('create-2-drop-375', { step: 2, body: F.stepRole('DROP'), bar: F.actions(back) }),
@@ -866,6 +876,8 @@ function mobileFrames() {
       step: 3,
       body: F.stepPay('SENIOR', { alert: F.conflictAlert, filled: true }),
       bar: F.conflictBar(),
+      end: true,
+      barPad: 168,
     }),
     // R3-24: rendered full height, so the reader sees every field is reachable behind the aria-disabled primary
     C(
@@ -905,6 +917,7 @@ function mobileFrames() {
       step: 3,
       body: F.stepPay('SENIOR', { alert: F.failAlert, filled: true }),
       bar: F.actions({ ...back, primary: CREATE }),
+      end: true,
     }),
     // P8: while the outcome is unknown the fields are read-only (what is shown is what was sent)
     create('create-unknown-375', {
@@ -912,6 +925,7 @@ function mobileFrames() {
       step: 3,
       body: F.ro(F.stepPay('SENIOR', { alert: F.unknownAlert, filled: true })),
       bar: F.actions({ ...back, primary: 'Спробувати ще раз' }),
+      end: true,
     }),
     create('close-unknown-375', {
       leadText: 'Закрити',
@@ -919,6 +933,7 @@ function mobileFrames() {
       body: F.ro(F.stepPay('SENIOR', { alert: F.unknownAlert, filled: true })),
       bar: F.actions({ ...back, primary: 'Спробувати ще раз' }),
       over: closeUnknownConfirm(w),
+      end: true,
     }),
     // result screen + contract
     create('create-result-375', {
@@ -951,6 +966,7 @@ function mobileFrames() {
       leadText: 'Закрити',
       body: F.stepContract({ alert: F.readyFailAlert }),
       bar: F.actions({ primary: READY, secondary: DRAFT }),
+      end: true,
     }),
     create('create-4-ready-unknown-375', {
       leadText: 'Закрити',

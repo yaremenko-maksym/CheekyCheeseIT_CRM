@@ -81,8 +81,8 @@ export function stepper(n, steps = STEPS) {
 }
 
 /** Scroll body of a step; bottom padding clears the sticky action bar. */
-export const formBody = (inner, { w = 375, pad = 16, bar = true } = {}) =>
-  `<div class="col" style="gap:16px;padding:4px ${pad}px ${bar ? 60 + safeBottom(w) + 24 : 24}px">${inner}</div>`
+export const formBody = (inner, { w = 375, pad = 16, bar = true, padBottom = 0 } = {}) =>
+  `<div class="col" style="gap:16px;padding:4px ${pad}px ${padBottom || (bar ? 60 + safeBottom(w) + 24 : 24)}px">${inner}</div>`
 
 // ---------- step bodies ----------
 export const NEW = {
