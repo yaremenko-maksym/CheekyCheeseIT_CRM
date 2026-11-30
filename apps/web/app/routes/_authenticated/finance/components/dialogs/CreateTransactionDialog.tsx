@@ -160,16 +160,10 @@ export function CreateTransactionDialog({
   // amount, …) inline next to the field, instead of only the first failure in
   // a single bottom banner.
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({})
-  // Defers the SW reload while the open form holds user input (Task 0.6).
+  // Defers the SW reload while the open form holds typed input or a picked receipt (Task 0.6).
   useReloadGuard(
     open &&
-      (amount !== '' ||
-        notes !== '' ||
-        projectId !== '' ||
-        category !== '' ||
-        receipt.documentId !== null ||
-        receipt.externalUrl !== '' ||
-        receipt.fileName !== ''),
+      (amount !== '' || notes !== '' || receipt.fileName !== '' || receipt.externalUrl !== ''),
     'dirty-form',
   )
 
