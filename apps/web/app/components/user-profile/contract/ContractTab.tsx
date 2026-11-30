@@ -140,7 +140,8 @@ export function ContractTab({
   if (contractStatus !== prevStatus) {
     setPrevStatus(contractStatus)
     if (contractStatus && contractStatus !== 'DRAFT') {
-      if (localBody !== null) setDiscardCount((n) => n + 1)
+      // CR9-L-1: a local body equal to the server body is not an unsaved change — no toast for it.
+      if (isDirty) setDiscardCount((n) => n + 1)
       setLocalBody(null)
     }
   }

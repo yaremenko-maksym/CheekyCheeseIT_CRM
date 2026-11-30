@@ -9,6 +9,7 @@ import {
   useMarkContractReady,
   useRevertContract,
   useResetContractToTemplate,
+  useSaveContractCustomValues,
   contractKeys,
 } from '../useEmployeeContract'
 
@@ -256,6 +257,19 @@ describe.each([
     },
     reject: (err: unknown) => mockPost.mockRejectedValue(err),
     toastText: 'Не вдалося скинути до шаблону',
+  },
+  // SO9-M-1: the fifth DRAFT-only write, same 409 refetch contract as the four above.
+  {
+    name: 'useSaveContractCustomValues',
+    run: (qc: QueryClient) => {
+      const { result } = renderHook(() => useSaveContractCustomValues('user-uuid'), {
+        wrapper: makeWrapper(qc),
+      })
+      result.current.mutate({ party: 'ACME' })
+      return result
+    },
+    reject: (err: unknown) => mockPatch.mockRejectedValue(err),
+    toastText: 'Не вдалося зберегти значення змінних',
   },
 ])('$name on failure', ({ run, reject, toastText }) => {
   beforeEach(() => {

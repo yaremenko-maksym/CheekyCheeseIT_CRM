@@ -264,7 +264,9 @@ export function useSaveContractCustomValues(userId: string) {
         qc.invalidateQueries({ queryKey: contractVariablesKeys.detail(userId) }),
       ])
     },
-    onError: (err: unknown) => {
+    onError: async (err: unknown) => {
+      // SO9-M-1: DRAFT-only write — on a 409 refetch first, then toast (same order as the other hooks).
+      await refetchContractOn409(qc, userId, err)
       toast.error(getApiErrorMessage(err, t`Не вдалося зберегти значення змінних`))
     },
   })

@@ -113,6 +113,21 @@ describe('ContractTab — a local edit is dropped when the contract leaves DRAFT
     expect(toast.info).not.toHaveBeenCalled()
   })
 
+  // CR9-L-1: a local body equal to the server body is not an unsaved change (isDirty is false), so
+  // leaving DRAFT drops it silently — no "your unsaved changes were discarded" toast.
+  it('a local body equal to the server body is dropped silently when the contract leaves DRAFT', () => {
+    const { rerender } = render(tab())
+    act(() => editorOnChange('# Server body'))
+    expect(bar.isDirty).toBe(false)
+
+    contractStatus = 'READY_TO_SIGN'
+    rerender(tab())
+
+    expect(bar.isDirty).toBe(false)
+    expect(editorValue).toBe('# Server body')
+    expect(toast.info).not.toHaveBeenCalled()
+  })
+
   it('a refetch that stays DRAFT keeps the edit (nothing is lost on an ordinary refetch)', () => {
     const { rerender } = render(tab())
     act(() => editorOnChange('# Unsaved edit'))
