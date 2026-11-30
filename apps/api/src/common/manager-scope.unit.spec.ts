@@ -152,9 +152,7 @@ describe('getManagerScope — queries and assembly', () => {
       ],
     })
     const scope = await out
-    // SR-L-1: archived projects/teams are out of scope (owner Q1), the same as readableUserIds.
-    expect([...scope.projectIds]).toEqual(['p-live'])
-    expect([...scope.teamIds]).toEqual(['t-live'])
+    // SR-L-1: archived projects/teams are out of scope (owner Q1): sen-old / drop-old are absent.
     expect([...scope.readableUserIds].sort()).toEqual(['drop-1', 'hr-1', 'jun-1', 'sen-1'])
 
     const [projects] = byFrom(h.calls, 'projects')

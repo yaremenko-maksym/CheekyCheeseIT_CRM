@@ -174,8 +174,6 @@ describe('ProjectReadService.findOne — effectiveTeam HRs for a MANAGER (SR-M-2
 
   it('a MANAGER keeps only the HRs in his people scope', async () => {
     vi.mocked(getManagerScope).mockResolvedValueOnce({
-      projectIds: new Set(['p1']),
-      teamIds: new Set(),
       readableUserIds: new Set(['hr-in', 'sen1']),
     })
     const { service, db } = setup()

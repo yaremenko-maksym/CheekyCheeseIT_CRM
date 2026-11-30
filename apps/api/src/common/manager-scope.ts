@@ -4,18 +4,14 @@ import type { DrizzleTx } from '../database/types'
 import { projectMembers, projects, teamMembers, teams, users } from '../database/schema'
 
 /**
- * A MANAGER's scope (manager-role plan PR 3, design §5), as id sets.
+ * A MANAGER's scope (manager-role plan PR 3, design §5): the users he may read.
  *
- * - `projectIds`: every non-archived project with `projects.managerId = me` (owner Q1: archived
- *   ones are out of scope; drafts included). Nothing else: not a project of a senior in my team.
- * - `teamIds`: every non-archived team with `teams.managerId = me`. His own `team_members` row
- *   grants nothing (`TEAMMATE_ROLES` excludes MANAGER).
- * - `readableUserIds`: the active members (`leftAt IS NULL`) of my non-archived teams, plus the
- *   senior, the drop and the active members of my non-archived projects. Himself excluded.
+ * `readableUserIds`: the active members (`leftAt IS NULL`) of my non-archived teams (`teams.managerId
+ * = me`), plus the senior, the drop and the active members of my non-archived projects
+ * (`projects.managerId = me`; owner Q1: archived ones are out of scope, drafts included). Himself
+ * excluded. His own `team_members` row grants nothing (`TEAMMATE_ROLES` excludes MANAGER).
  */
 export type ManagerScope = {
-  projectIds: Set<string>
-  teamIds: Set<string>
   readableUserIds: Set<string>
 }
 
@@ -58,12 +54,8 @@ export async function getManagerScope(
           )
       : Promise.resolve([]),
   ])
-  const readable = buildReadableUserIds(managerId, liveProjects, [...teamRows, ...memberRows])
-
   return {
-    projectIds: new Set(liveProjectIds),
-    teamIds: new Set(liveTeamIds),
-    readableUserIds: readable,
+    readableUserIds: buildReadableUserIds(managerId, liveProjects, [...teamRows, ...memberRows]),
   }
 }
 

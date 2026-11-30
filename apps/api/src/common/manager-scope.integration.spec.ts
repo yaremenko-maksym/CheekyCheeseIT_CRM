@@ -190,12 +190,6 @@ describe.skipIf(!hasDatabaseUrl())(
     })
 
     describe('getManagerScope', () => {
-      it('projects = managerId = me only, archived excluded; teams = teams.managerId = me, archived excluded', async () => {
-        const a = await getManagerScope(dbSvc, MGR_A)
-        expect([...a.projectIds]).toEqual([PROJ_A1])
-        expect([...a.teamIds]).toEqual([TEAM_A])
-      })
-
       it('people = active members of my live teams ∪ senior, drop, active members of my live projects', async () => {
         const a = await getManagerScope(dbSvc, MGR_A)
         expect([...a.readableUserIds].sort()).toEqual(
@@ -221,16 +215,12 @@ describe.skipIf(!hasDatabaseUrl())(
 
       it('a manager with no team sees his projects people only', async () => {
         const b = await getManagerScope(dbSvc, MGR_B)
-        expect([...b.projectIds]).toEqual([PROJ_B1])
-        expect(b.teamIds.size).toBe(0)
         expect([...b.readableUserIds]).toEqual([SENIOR_SHARED])
       })
 
-      it('a manager with nothing gets three empty sets', async () => {
+      it('a manager with nothing gets an empty set', async () => {
         const none = await getManagerScope(dbSvc, ADMIN)
-        expect([none.projectIds.size, none.teamIds.size, none.readableUserIds.size]).toEqual([
-          0, 0, 0,
-        ])
+        expect(none.readableUserIds.size).toBe(0)
       })
     })
 
