@@ -94,16 +94,14 @@ const beforeToday = (html, ins) => {
   if (!TODAY.test(html)) throw new Error('beforeToday: «Сьогодні» header not found')
   return html.replace(TODAY, (m) => ins + m)
 }
+function inToday(html, row) {
+  if (!row) return html
+  const group = new RegExp(TODAY.source + '\\s*<div class="group"[^>]*>')
+  if (!group.test(html)) throw new Error('inToday: the first date group is missing')
+  return html.replace(group, (opening) => opening + row)
+}
 function phoneList(rows, pinned = '') {
-  // R4-25: the foundation Фінанси body (pinDrafts position): pinned rows right before the first day header,
-  // a new optimistic row first in the first day group.
-  const out = beforeToday(T.financeBody('ADMIN'), pinned)
-  return rows
-    ? out.replace(
-        /(<div class="sechead\s*">[\s\S]*?<\/div>)(<div class="group"[^>]*>)/,
-        `$1$2${rows}`,
-      )
-    : out
+  return inToday(beforeToday(T.financeBody('ADMIN'), pinned), rows)
 }
 /** The phone pill restyled into the tablet / desktop slot. */
 const toWide = (p) =>
@@ -114,8 +112,8 @@ const toWide = (p) =>
     )
     // R4-13: a sibling «Повторити» rides 8 px above the wide pill
     .replace(
-      /position:absolute;left:12px;bottom:\d+px;z-index:44;height:44px/,
-      'position:absolute;right:24px;bottom:84px;z-index:80;height:44px',
+      /position:absolute;right:\d+px;bottom:\d+px;z-index:44;height:44px/,
+      'position:absolute;right:104px;bottom:84px;z-index:80;height:44px',
     )
 const DOT =
   '<i aria-hidden="true" style="position:absolute;top:-4px;right:-4px;width:10px;height:10px;border-radius:50%;background:var(--destructive);box-shadow:0 0 0 2px var(--bg)"></i>'
@@ -123,7 +121,6 @@ const TONE = { failed: 'var(--destructive)', unknown: 'var(--warning)' }
 const STATE = {
   failed: 'Не збережено · Витрата',
   unknown: 'Результат невідомий · Витрата',
-  inflight: 'Зберігаємо… · Витрата',
 }
 // M15: the send time in the pinned row and the pill. Foundation v2 has the `{time}` slot in both and in
 // their accessible names (change request 8.8 adopted), so the screen no longer patches them.
@@ -156,7 +153,7 @@ const pinnedTr = (k, cols) => {
 const STEP_PILL = { saving: 'inflight', saved: 'saved', failed: 'failed', unknown: 'unknown' }
 const draft = (step) => step === 'failed' || step === 'unknown'
 
-function closedState(step, w, extra = null) {
+function closedState(step, w, extra = null, additionalResult = '') {
   // `extra`: another write's saved row (R5-03), first in its day group; never selected.
   if (w < 640) {
     const row =
@@ -175,10 +172,7 @@ function closedState(step, w, extra = null) {
       active: '/finance',
       title: 'Фінанси',
       body: phoneList(row, pinned),
-      overlay: pillFor(w, step).replace(
-        /right:\d+px/,
-        step === 'saved' ? 'right:12px' : 'right:92px',
-      ),
+      overlay: pillFor(w, step) + additionalResult,
     })
     return draft(step) ? T.MF.draftFab(html) : html
   }
@@ -197,10 +191,16 @@ function closedState(step, w, extra = null) {
     const pinned = draft(step)
       ? sentRows(signed(T.pinnedRows([T.DRAFT[step]], { menu: true })))
       : ''
-    let html = T.tablet({ w, h: 1024, role: 'ADMIN', overlay: toWide(pillFor(375, step)) })
-      .replace('overflow:hidden;margin-bottom:20px', 'overflow:hidden;margin-bottom:92px')
-      .replace(TODAY, (m) => pinned + m)
-      .replace('<div class="group" style="margin:0 12px">', `$&${row}`)
+    let html = inToday(
+      beforeToday(
+        T.tablet({ w, h: 1024, role: 'ADMIN', overlay: toWide(pillFor(375, step)) }).replace(
+          'overflow:hidden;margin-bottom:20px',
+          'overflow:hidden;margin-bottom:92px',
+        ),
+        pinned,
+      ),
+      row,
+    )
     if (draft(step)) {
       // foundation v2 rail «+» (tablet.mjs createBtn): role="button", label «Створити»
       const re =
@@ -257,36 +257,26 @@ function closedState(step, w, extra = null) {
 const SAVED_320 = { ...OPT_ROW, t: 'Хостинг', a: '−320,00 USD', time: '14:35' }
 /** A timed success floats above the persistent draft and leaves an ordinary saved row. */
 function savedOverUnresolved(w) {
-  const html = closedState('failed', w, SAVED_320)
   const receipt = T.moneyPill(w < 640 ? w : 375, 'saved', { amount: '320,00', lift: 64 })
-  const padded =
-    w < 640
-      ? html
-      : html
-          .replace('overflow:hidden;margin-bottom:92px', 'overflow:hidden;margin-bottom:156px')
-          .replace('padding:20px 24px 100px;', 'padding:20px 24px 172px;')
-  return append(
-    padded,
-    w < 640
-      ? receipt.replace(/right:\d+px/, 'right:12px')
-      : toWide(receipt).replace('bottom:24px', 'bottom:84px'),
-  )
+  if (w < 640) return closedState('failed', w, SAVED_320, receipt)
+  const html = closedState('failed', w, SAVED_320)
+    .replace('overflow:hidden;margin-bottom:92px', 'overflow:hidden;margin-bottom:156px')
+    .replace('padding:20px 24px 100px;', 'padding:20px 24px 172px;')
+  return append(html, toWide(receipt).replace('bottom:24px', 'bottom:84px'))
 }
 
 /** The queue control is a sibling of the active result and counts the hidden write. */
 function queueUnresolved(w) {
-  const html = closedState('failed', w)
   const button = T.moneyPill(w < 640 ? w : 375, 'failed', { more: 1 }).match(
     /<button type="button" data-float aria-haspopup="dialog"[^>]*>Ще 1<\/button>/,
   )?.[0]
   if (!button) throw new Error('Queue control missing')
+  if (w < 640) return closedState('failed', w, null, button)
   return append(
-    html,
-    w < 640
-      ? button.replace(/right:\d+px/, 'right:12px')
-      : button
-          .replace(/right:\d+px;bottom:\d+px;z-index:44/, 'right:24px;bottom:24px;z-index:80')
-          .replace('height:56px', 'height:52px'),
+    closedState('failed', w),
+    button
+      .replace(/right:\d+px;bottom:\d+px;z-index:44/, 'right:24px;bottom:24px;z-index:80')
+      .replace('height:56px', 'height:52px'),
   )
 }
 function listFrames() {
@@ -642,7 +632,7 @@ const retitle = (w, step) => {
     const m = /bottom:(\d+)px/.exec(p)
     const l = /left:(\d+)px;right:(\d+)px/.exec(p)
     if (!m || !l) throw new Error('retitle: pill slot not found')
-    p += `<span class="btn sm secondary" role="button" style="position:absolute;left:${l[1]}px;bottom:${+m[1] + 56 + 8}px;z-index:44;height:44px;gap:6px">${icon('rotate-cw', { size: 16 })}Повторити</span>`
+    p += `<span class="btn sm secondary" role="button" style="position:absolute;right:${l[2]}px;bottom:${+m[1] + 56 + 8}px;z-index:44;height:44px;gap:6px">${icon('rotate-cw', { size: 16 })}Повторити</span>`
   }
   return p
 }
@@ -685,10 +675,7 @@ function editClosed(step, w) {
       active: '/finance',
       title: 'Фінанси',
       body: T.financeBody('ADMIN').replace(txnRow(TXNS[1]), markedRow(step)),
-      overlay: editPill(w, step).replace(
-        /right:\d+px/,
-        /^(attached|resolved|details-saved)$/.test(step) ? 'right:12px' : 'right:92px',
-      ),
+      overlay: editPill(w, step),
     })
   // R5-01: every tablet branch sits inside `w < 1024`; desktop falls through to the sidebar shell below.
   if (w < 1024) {
@@ -763,35 +750,29 @@ const KEYLESS = {
   ),
   footer: `<span class="btn primary" role="button" aria-haspopup="dialog" style="width:100%">${icon('list', { size: 18 })}Перевірити список</span>${T.discardBtn}`,
 }
-/** Keyless create in flight, sheet closed (M24): the in-flight pill and a pinned «Зберігаємо…» row; no list row. */
+/** Keyless create in flight: progress lives in the result layer while the request settles. */
 function keylessSaving(w) {
-  const pinned = sentRows(signed(T.pinnedRows([T.DRAFT.inflight])))
-  // Foundation v2 in-flight pill as drawn: «Зберігаємо −1 250,50 USD…» · «Відкрити» (no send time while in flight).
+  const [, h] = size(w)
   const pill = T.moneyPill(w < 640 ? w : 375, 'inflight')
-  // Tablet: the pinned row above «Сьогодні»; desktop: a 40 px first table row (as closedState). No dot:
-  // a write in flight needs no attention.
   if (w >= 1024)
-    return pinTable(
-      must(
-        must(
-          T.desktop({ w, h: 900, role: 'ADMIN', overlay: toWide(pill) }),
-          'padding:20px 24px 24px;',
-          'padding:20px 24px 100px;',
-        ),
+    return T.desktop({ w, h, role: 'ADMIN', overlay: toWide(pill) })
+      .replace('padding:20px 24px 24px;', 'padding:20px 24px 100px;')
+      .replace(
         '<tr data-row aria-selected="true" style="background:var(--raised)">',
         '<tr data-row>',
-      ),
-      'inflight',
-    )
+      )
   if (w >= 640)
-    return beforeToday(T.tablet({ w, h: 1024, role: 'ADMIN', overlay: toWide(pill) }), pinned)
+    return T.tablet({ w, h, role: 'ADMIN', overlay: toWide(pill) }).replace(
+      'overflow:hidden;margin-bottom:20px',
+      'overflow:hidden;margin-bottom:92px',
+    )
   return T.tabScreen({
     w,
-    h: 812,
+    h,
     role: 'ADMIN',
     active: '/finance',
     title: 'Фінанси',
-    body: phoneList('', pinned),
+    body: phoneList(''),
     overlay: pill,
   })
 }
@@ -879,7 +860,7 @@ export function frames() {
     ...at('inflight', [375, 768, 1440], {
       amount: '1 250,50',
       receipt: 'done',
-      lead: 'Згорнути',
+      lead: 'Закрити',
       locked: true,
       footer: FOOT.inflight(),
     }),
@@ -1160,7 +1141,7 @@ export function frames() {
   f.push(
     ...at('admin-edit-saving', [375, 768, 1440], {
       ...ADMIN_EDIT,
-      lead: 'Згорнути',
+      lead: 'Закрити',
       locked: true,
       footer: FOOT.inflight(),
     }),

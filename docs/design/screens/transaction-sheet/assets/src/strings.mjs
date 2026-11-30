@@ -229,6 +229,9 @@ function blocks() {
       : Array.from(b.childNodes, inlineText).join('')
     out.push(text)
   }
+  for (const input of document.querySelectorAll('input[placeholder],textarea[placeholder]')) {
+    if (!input.value && vis(input)) out.push(input.getAttribute('placeholder'))
+  }
   return out
 }
 

@@ -452,6 +452,15 @@ function probe(coarse) {
       }
     }
   }
+  const dock = document.querySelector('.dock')
+  if (dock) {
+    const top = dock.getBoundingClientRect().top
+    for (const result of document.querySelectorAll('[data-float]')) {
+      if (vis(result) && result.getBoundingClientRect().bottom > top + 1) {
+        out.float.push(`${name(result)} overlaps the create dock`)
+      }
+    }
+  }
   // r7 (R6-20): at >= 640 nothing interactive sits under the floating corner stack (`[data-float]`) as drawn.
   if (innerWidth >= 640) {
     const fl = [...document.querySelectorAll('[data-float]')].filter((e) => vis(e))
