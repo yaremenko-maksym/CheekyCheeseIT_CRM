@@ -559,7 +559,7 @@ describe('generateVerified: repair and revert', () => {
     const h = harness({ replies: [reply({ summary: 'Backend engineer at Globex.' })] })
     const g = await generateVerified(prepared, analysis, h.deps)
     expect(h.bodies[1]?.feedback).toEqual([
-      'Summary sentence 1 ("Backend engineer at Globex."): it states things that are not in FACTS: Globex.',
+      'Summary sentence 1: it states things that are not in FACTS: Globex. The sentence: "Backend engineer at Globex."',
     ])
     expect(g.content.summary).toBe(base.summary)
     expect(g.verification).toMatchObject({ revertedPaths: ['summary'], keptFromBase: 1 })
@@ -669,7 +669,7 @@ describe('generateVerified: cover letter', () => {
     const g = await generateVerified(prepared, analysis, h.deps)
     expect(h.tailor).toHaveBeenCalledTimes(3)
     expect(h.bodies[1]?.feedback).toEqual([
-      `Cover letter sentence 3 ("${kafka(10)}"): it states things that are not in FACTS: Kafka.`,
+      `Cover letter sentence 3: it states things that are not in FACTS: Kafka. The sentence: "${kafka(10)}"`,
     ])
     expect(g.coverBody).toBe(cover(ok(26), ok(26), ok(26), ok(26)))
     expect(g.verification).toMatchObject({
@@ -687,14 +687,13 @@ describe('generateVerified: cover letter', () => {
     ])
   })
 
-  it('a long failing sentence is quoted cut, the reason after it kept', async () => {
-    const letter = cover(ok(26), ok(26), kafka(120))
+  it('a quoted sentence with a contact is redacted, the reason before it kept whole', async () => {
+    const letter = cover(ok(26), ok(26), `${words(150)} jane@example.com.`)
     const h = harness({ replies: [reply({ coverLetter: letter })] })
     await fail(generateVerified(prepared, analysis, h.deps))
     const line = h.bodies[1]?.feedback[0] as string
-    expect(line).toMatch(/^Cover letter sentence 3 \("I build/u)
-    expect(line).toMatch(/"\): it states things that are not in FACTS: Kafka\.$/u)
-    expect(line).not.toContain(kafka(120))
+    expect(line).toMatch(/^Cover letter sentence 3: it contains [^"]+\. The sentence: "I build/u)
+    expect(line).not.toContain('jane@example.com')
   })
 
   it('cover loses 3 of 5 sentences → one regeneration, still failing → COVER_LETTER_UNGROUNDED', async () => {
@@ -719,7 +718,7 @@ describe('generateVerified: cover letter', () => {
     const g = await generateVerified(prepared, analysis, h.deps)
     expect(h.tailor).toHaveBeenCalledTimes(4)
     expect(h.bodies[3]?.feedback).toContain(
-      `Cover letter sentence 1 ("${kafka(5)}"): it states things that are not in FACTS: Kafka.`,
+      `Cover letter sentence 1: it states things that are not in FACTS: Kafka. The sentence: "${kafka(5)}"`,
     )
     expect(g.coverBody).toBe(ok(105))
     // The regenerated letter passed: no stale failure of the first letter is reported.
