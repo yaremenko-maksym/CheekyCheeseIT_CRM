@@ -1,6 +1,11 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { hasDatabaseUrl } from '../test/require-real-db'
-import { bootManagerDenyApp, type ManagerDenyApp } from '../test/__test-helpers__/manager-deny-app'
+import {
+  bootManagerDenyApp,
+  nsId,
+  type ManagerDenyApp,
+} from '../test/__test-helpers__/manager-deny-app'
+import { HR_CONTRACT } from '../database/seed-templates/contract-hr'
 import { MANAGER_CONTRACT } from '../database/seed-templates/contract-manager'
 
 /**
@@ -17,6 +22,9 @@ const NS = 'b2a1000c-000c'
 const LEGAL_NAME = 'Тестовий Менеджер Онбордингович'
 /** A gated route he may use once onboarded: his own signed contracts. */
 const PROBE = '/api/contracts/me'
+
+/** The ADMIN-facing label the template declares for a custom variable. */
+const labelOf = (key: string) => MANAGER_CONTRACT.customVariables.find((v) => v.key === key)!.label
 
 const isOnboardingBlock = (body: unknown) =>
   JSON.stringify(body ?? '').includes('ONBOARDING_REQUIRED')
@@ -120,13 +128,33 @@ describe.skipIf(!hasDatabaseUrl())('MANAGER onboarding: contract from the MANAGE
         customValues,
       })
 
-    // CR-M-1 / SO-1: with the template defaults the `[ВПИШИ` stubs are still there — refused.
+    const markReady = () =>
+      app.call(app.admin, 'POST', `/api/users/${app.manager.id}/contract/ready`)
+
+    // QA-HIGH-1: the toolbar path — mark-ready with no custom value saved — is refused, every
+    // declared field named by its label (the preview leaves these tokens unresolved too).
+    const toolbar = await markReady()
+    expect(toolbar.status).toBe(400)
+    expect(toolbar.body).toMatchObject({
+      code: 'CONTRACT_UNFILLED_PLACEHOLDER',
+      params: { fields: expect.stringContaining(labelOf('governingLaw')) },
+    })
+    const toolbarFields = (toolbar.body as { params: { fields: string } }).params.fields
+    for (const key of ['managerSharePercent', 'privacyNoticeRef', 'confidentialityTermYears']) {
+      expect(toolbarFields).toContain(labelOf(key))
+    }
+    expect(toolbarFields).not.toContain('{{')
+
+    // CR-M-1 / SO-1: with the template defaults the `[ВПИШИ` stubs are still there — refused,
+    // CR2-M-1: by label, never by internal key.
     expect((await saveValues(defaults)).status).toBe(200)
-    const refused = await app.call(app.admin, 'POST', `/api/users/${app.manager.id}/contract/ready`)
+    const refused = await markReady()
     expect(refused.status).toBe(400)
     expect(refused.body).toMatchObject({
       code: 'CONTRACT_UNFILLED_PLACEHOLDER',
-      params: { keys: 'companyEmail, managerSharePercent, privacyNoticeRef' },
+      params: {
+        fields: ['companyEmail', 'managerSharePercent', 'privacyNoticeRef'].map(labelOf).join(', '),
+      },
     })
     const stillDraft = await app.call(app.admin, 'GET', `/api/users/${app.manager.id}/contract`)
     expect((stillDraft.body as { status: string }).status).toBe('DRAFT')
@@ -145,6 +173,29 @@ describe.skipIf(!hasDatabaseUrl())('MANAGER onboarding: contract from the MANAGE
   })
 
   it('the MANAGER signs and accepts the ToS; the gated route then answers him', async () => {
+    // SO2-M-1 / SO2-L: a READY contract whose values were lost (e.g. one made ready before this
+    // guard) is refused at sign with 409, and nothing is written.
+    const saved = await app.pool.query<{ custom_values: unknown }>(
+      `SELECT custom_values FROM employee_contracts WHERE user_id = $1 AND status = 'READY_TO_SIGN'`,
+      [app.manager.id],
+    )
+    expect(saved.rows).toHaveLength(1)
+    await app.pool.query(
+      `UPDATE employee_contracts SET custom_values = '{}'::jsonb WHERE user_id = $1`,
+      [app.manager.id],
+    )
+    const refusedSign = await app.call(app.manager, 'POST', '/api/contracts/sign', {})
+    expect(refusedSign.status).toBe(409)
+    expect(refusedSign.body).toMatchObject({ code: 'CONTRACT_NOT_READY' })
+    const none = await app.pool.query(`SELECT 1 FROM signed_contracts WHERE user_id = $1`, [
+      app.manager.id,
+    ])
+    expect(none.rowCount).toBe(0)
+    await app.pool.query(`UPDATE employee_contracts SET custom_values = $2 WHERE user_id = $1`, [
+      app.manager.id,
+      JSON.stringify(saved.rows[0]!.custom_values),
+    ])
+
     const sign = await app.call(app.manager, 'POST', '/api/contracts/sign', {})
     expect([200, 201]).toContain(sign.status)
     const signed = await app.pool.query<{ body_markdown_snapshot: string; template_id: string }>(
@@ -196,5 +247,61 @@ describe.skipIf(!hasDatabaseUrl())('MANAGER onboarding: contract from the MANAGE
       `SELECT id FROM contract_templates WHERE target_role = 'MANAGER' AND is_active`,
     )
     expect(active.rows.map((r) => r.id)).toEqual([publishedTemplateId])
+  })
+
+  // QA-HIGH-1 applies to every role: an HR draft with no custom value saved is refused too.
+  // The HR template row is inserted INACTIVE, so no other spec's active template changes.
+  it('the toolbar path is refused for an HR contract, and allowed once the fill form saves', async () => {
+    const hrId = nsId(NS, 0x50)
+    let hrTemplateId: string | null = null
+    try {
+      await app.pool.query(
+        `INSERT INTO users (id, email, display_name, role) VALUES ($1, $2, 'Onboarding spec HR', 'HR')`,
+        [hrId, `${hrId}@deny.test`],
+      )
+      const tmpl = await app.pool.query<{ id: string }>(
+        `INSERT INTO contract_templates
+           (target_role, version, body_markdown, is_active, created_by_user_id, custom_variables)
+         VALUES ('HR', 900000 + (random() * 99999)::int, $1, false, $2, $3::jsonb)
+         RETURNING id`,
+        [HR_CONTRACT.bodyMarkdown, app.admin.id, JSON.stringify(HR_CONTRACT.customVariables)],
+      )
+      hrTemplateId = tmpl.rows[0]!.id
+      await app.pool.query(
+        `INSERT INTO employee_contracts (user_id, source_template_id, body_markdown, status, created_by_user_id)
+         VALUES ($1, $2, $3, 'DRAFT', $4)`,
+        [hrId, hrTemplateId, HR_CONTRACT.bodyMarkdown, app.admin.id],
+      )
+
+      const toolbar = await app.call(app.admin, 'POST', `/api/users/${hrId}/contract/ready`)
+      expect(toolbar.status).toBe(400)
+      const hrLabel = (key: string) => HR_CONTRACT.customVariables.find((v) => v.key === key)!.label
+      expect(toolbar.body).toMatchObject({
+        code: 'CONTRACT_UNFILLED_PLACEHOLDER',
+        params: { fields: expect.stringContaining(hrLabel('governingLaw')) },
+      })
+
+      const defaults = Object.fromEntries(
+        HR_CONTRACT.customVariables.map((v) => [v.key, v.defaultValue]),
+      )
+      const saved = await app.call(
+        app.admin,
+        'PATCH',
+        `/api/users/${hrId}/contract/custom-values`,
+        {
+          customValues: defaults,
+        },
+      )
+      expect(saved.status).toBe(200)
+      const ready = await app.call(app.admin, 'POST', `/api/users/${hrId}/contract/ready`)
+      expect([200, 201]).toContain(ready.status)
+    } finally {
+      await app.pool.query(`DELETE FROM notifications WHERE user_id = $1`, [hrId])
+      await app.pool.query(`DELETE FROM employee_contracts WHERE user_id = $1`, [hrId])
+      if (hrTemplateId) {
+        await app.pool.query(`DELETE FROM contract_templates WHERE id = $1`, [hrTemplateId])
+      }
+      await app.pool.query(`DELETE FROM users WHERE id = $1`, [hrId])
+    }
   })
 })
