@@ -278,8 +278,19 @@ export const SAL = [
   ['Липень 2026', '05.08.2026', 'PAID', '1 250,00\u00a0USD'],
 ]
 const shortDate = (d) => (d.endsWith('.2026') ? d.slice(0, 5) : d)
-const salRow = ([m, d, st, a], extra = '') =>
-  `<div class="lrow two" role="link" style="--inset:64px"><div class="lead">${icon('wallet', { size: 18 })}</div><div class="grow col" style="gap:2px;min-width:0"><div class="row" style="gap:12px"><div class="t-body grow" style="font-weight:500">${m}</div><span class="amount pos">${signed(a, '+')}</span></div><div class="t-foot muted">Зарплата · <span class="num">${shortDate(d)}</span>${extra}</div>${st === 'PAID' ? '' : `<div style="margin-top:3px">${pill(st, { small: true, salary: true })}</div>`}</div></div>`
+const salRow = (s) => {
+  const [m, d, st, a, p] = s
+  const proj = p ? `Проєкт «${p}»` : ''
+  const status = st === 'PAID' ? '' : pill(st, { small: true, salary: true })
+  const amt = signed(a, '+')
+  const statusLabel = st === 'PAID' ? '' : 'Очікує оплати'
+  const name = [m, amt, 'Зарплата', proj, statusLabel, shortDate(d)].filter(Boolean).join(', ')
+  return `<div class="lrow two txn" role="link" aria-label="${name}" data-tx data-row style="--inset:64px">
+  <div class="lead" data-track="lead">${icon('wallet', { size: 18 })}</div>
+  <div class="t-body" data-track="title" style="grid-column:2;grid-row:1;font-weight:500;overflow-wrap:anywhere">${m}</div>
+  <span class="amount pos" data-track="amount" data-edge="end" style="grid-column:3;grid-row:1;text-align:right;white-space:nowrap;line-height:22px">${amt}</span>
+  <span class="l2"><span class="t-foot muted meta" data-track="type"><span class="typ" style="font-weight:600">Зарплата</span>${proj ? `<span class="proj">${proj}</span>` : ''}</span><span class="t-foot muted t2" data-track="trail2" data-edge="end">${status}<span class="num" data-track="time" data-edge="end">${shortDate(d)}</span></span></span></div>`
+}
 const hrM = (w, h) =>
   phone({
     w,
@@ -332,7 +343,7 @@ const junM = (w, h) =>
     role: 'JUNIOR',
     active: '/finance',
     title: 'Фінанси',
-    body: `<div class="group" role="list" style="margin-top:4px">${JUN.map((s) => salRow(s, `, Проєкт «${s[4]}»`)).join('')}</div>`,
+    body: `<div class="group" role="list" style="margin-top:4px">${JUN.map((s) => salRow(s)).join('')}</div>`,
   })
 const copyBtn = `<span class="iconbtn" role="button" aria-label="Копіювати хеш" style="width:28px;height:28px">${icon('copy', { size: 14 })}</span>`
 const hashCell = (hash) =>
