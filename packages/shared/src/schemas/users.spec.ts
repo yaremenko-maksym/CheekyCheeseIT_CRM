@@ -9,6 +9,7 @@ import {
   profileOverviewDataSchema,
   userProfileSchema,
   roleSchema,
+  CONTRACT_ROLES,
 } from './users'
 import { changeRoleSchema } from './admin-actions'
 import { contractTargetRoleSchema } from './contracts'
@@ -1037,6 +1038,10 @@ describe('ACCOUNTANT retirement: no schema accepts the role (plan PR 1a, PR 1d)'
   it('contractTargetRoleSchema refuses ACCOUNTANT', () => {
     expect(contractTargetRoleSchema.safeParse('ACCOUNTANT').success).toBe(false)
     expect(contractTargetRoleSchema.options).toEqual(['HR', 'SENIOR', 'JUNIOR', 'DROP', 'MANAGER'])
+  })
+
+  it('CONTRACT_ROLES is every contract target role and nothing else', () => {
+    expect([...CONTRACT_ROLES].sort()).toEqual(['DROP', 'HR', 'JUNIOR', 'MANAGER', 'SENIOR'])
   })
 
   it('createUserSchema refuses role ACCOUNTANT on the role path', () => {

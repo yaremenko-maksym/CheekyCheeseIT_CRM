@@ -5,6 +5,7 @@ import { withSalaryFloor } from './money'
 import { pendingSeniorShareSchema } from './pending-share'
 import { localeSchema } from '../i18n/locales'
 import { seniorRolesSchema, technicalRoleSchema } from './technical-roles'
+import { contractTargetRoleSchema } from './contracts'
 
 export const roleSchema = z.enum(['ADMIN', 'SENIOR', 'JUNIOR', 'HR', 'DROP', 'MANAGER'])
 
@@ -220,7 +221,7 @@ export type TeamMode = z.infer<typeof teamModeSchema>
  * ADMIN is excluded — ADMIN cannot be created via the wizard at all
  * (blocked by CREATE_ALLOWED_ROLES on the frontend + backend guard).
  */
-const CONTRACT_ROLES = new Set<string>(['SENIOR', 'HR', 'JUNIOR', 'DROP', 'MANAGER'])
+export const CONTRACT_ROLES: ReadonlySet<string> = new Set(contractTargetRoleSchema.options)
 
 export const createUserSchema = z
   .object({
