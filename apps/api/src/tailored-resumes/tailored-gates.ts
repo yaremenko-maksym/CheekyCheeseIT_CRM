@@ -73,7 +73,7 @@ const sentencesOf = (prefix: string, text: string, sources: string[]): Text[] =>
   splitSentences(text).map((s, k) => ({ path: `${prefix}.${k}`, text: s, sources }))
 
 /** The writer's feedback for a cover sentence naming the employer; it never quotes the name. */
-const NAMES_EMPLOYER = 'it names the employer; write "your team" or "this role" instead'
+export const NAMES_EMPLOYER = 'it names the employer; write "your team" or "this role" instead'
 
 /**
  * Look-alike letters, each beside the Latin letter of its shape (`LATIN`), case by case: `Ν` is N
