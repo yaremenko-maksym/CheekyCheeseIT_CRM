@@ -68,6 +68,7 @@ export const strings = {
   noAccess: ['Немає доступу до цього профілю', 'You have no access to this profile'],
   noAccessHelp: ['Попросіть адміністратора, якщо доступ потрібен для роботи.', 'Ask an admin if you need access for your work.'],
   home: ['На головну', 'Go to home'],
+  loading: ['Завантажуємо профіль', 'Loading profile'],
   error: ['Не вдалося завантажити профіль', 'Could not load the profile'],
   errorHelp: ['Перевірте з’єднання і спробуйте ще раз.', 'Check your connection and try again.'],
   retry: ['Спробувати ще раз', 'Try again'],
@@ -180,7 +181,8 @@ function section(k, rows, key, act = '') {
       : `<div class="kv" style="display:grid;row-gap:4px;padding:12px 16px"><dt class="t-foot muted">${c(rk)}</dt><dd class="t-body" style="margin:0;min-width:0">${v}</dd></div>`
   return `<section aria-labelledby="s-${k}" data-section="${k}" style="margin-top:24px">${sectionHead(`s-${k}`, k, act)}<dl data-keytrack class="${key ? '' : 'group'}" style="margin:0;${key ? 'border-top:1px solid var(--separator)' : ''}">${rows.map(row).join('')}</dl></section>`
 }
-const wrapV = (v) => `<span data-fixture style="overflow-wrap:anywhere">${v}</span>`
+// Values wrap at word gaps; an email breaks only before «@» (a <wbr>), never inside a word.
+const wrapV = (v) => `<span data-fixture style="overflow-wrap:break-word">${v.replace('@', '<wbr>@')}</span>`
 
 // ---------- The overview: identity, banners, sections (the record page body) ----------
 function identity(V, w) {
@@ -281,7 +283,7 @@ function sectionBody(kind, V, w) {
       ? `<div class="group" style="margin-top:24px">${rows
           .map(
             ([dt, ty, am, st, tone]) =>
-              `<div class="lrow" data-trow style="display:grid;grid-template-columns:minmax(0,1fr) auto;column-gap:12px;row-gap:2px;padding:12px 16px;min-height:64px"><span class="t-body">${c(ty)}</span><span class="num t-body" data-fixture style="text-align:right;white-space:nowrap">${am}</span><span class="t-foot muted num" data-fixture>${dt}</span><span style="justify-self:end">${pill(st, tone)}</span></div>`,
+              `<div class="lrow" data-trow style="display:grid;grid-template-columns:minmax(0,1fr) auto;column-gap:12px;row-gap:2px;padding:12px 16px;min-height:64px"><span class="t-body">${c(ty)}</span><span class="num t-body" data-fixture style="text-align:right;white-space:nowrap">${am}</span><span class="t-foot muted num" data-fixture>${dt}</span><span style="display:flex;justify-content:flex-end">${pill(st, tone)}</span></div>`,
           )
           .join('')}</div>`
       : `<div style="margin-top:24px;border:1px solid var(--border);border-radius:var(--r-xl);background:var(--card)">${tableRow(
@@ -300,7 +302,7 @@ function sectionBody(kind, V, w) {
   }
   if (kind === 'projects') {
     const r = (name, st, tone) =>
-      `<div class="lrow" data-trow style="display:grid;grid-template-columns:minmax(0,1fr) 96px;column-gap:12px;align-items:center;padding:12px 16px;min-height:52px"><span class="t-body" data-fixture style="overflow-wrap:anywhere">${name}</span><span style="justify-self:end">${pill(st, tone)}</span></div>`
+      `<div class="lrow" data-trow style="display:grid;grid-template-columns:minmax(0,1fr) 96px;column-gap:12px;align-items:center;padding:12px 16px;min-height:52px"><span class="t-body" data-fixture style="overflow-wrap:anywhere">${name}</span><span style="display:flex;justify-content:flex-end">${pill(st, tone)}</span></div>`
     return `<section style="margin-top:0">${sectionHead('p-a', 'active', '')}<div class="group">${r('Проєкт «Альфа»', 'pillActive', 'ok')}${r('Проєкт «Бета», підтримка мобільного застосунку', 'pillActive', 'ok')}</div></section><section style="margin-top:24px">${sectionHead('p-h', 'history', '')}<div class="group">${r('Проєкт «Гамма»', 'pillArchived', '')}</div></section>`
   }
   if (kind === 'team') {
@@ -350,14 +352,15 @@ const moreBtn = (size = 44) =>
 function screen({ w, h, V, content, sectionTitle = '', overlay = '', banner = '', wideMain }) {
   if (isPhone(w)) {
     const title = sectionTitle ? strings[sectionTitle][0] : strings.title[0]
-    const bar = topBar({ back: true, title: `<span data-copy="${sectionTitle || 'title'}">${title}</span>`, bell: false, search: false, trailing: V.admin && !sectionTitle ? moreBtn() : '' })
+    const tt = `<span data-copy="${sectionTitle || 'title'}">${title}</span>`
+    const bar = topBar({ back: true, title: sectionTitle ? `<h1 style="font:inherit;margin:0;display:inline">${tt}</h1>` : tt, bell: false, search: false, trailing: V.admin && !sectionTitle ? moreBtn() : '' })
     const inner = `${bar}${banner ? `<div style="padding-top:4px">${banner}</div>` : ''}<div class="content dtl" data-screen style="padding:8px 16px 24px">${content}<div style="height:${TABBAR_H + safeBottom(w) + 24}px"></div></div>${tabBar(V.viewer, V.self ? 'more' : ACTIVE[V.viewer], { w })}`
     return phone({ w, h, inner, overlay })
   }
   if (!isWide(w)) {
     // Tablet: one pane on the rail; the pane header is the detail header (title left, actions right, 56 px).
     const title = sectionTitle ? strings[sectionTitle][0] : strings.title[0]
-    const head = `<div class="row" data-panehead style="height:56px;padding:0 12px 0 ${sectionTitle ? 8 : 24}px;gap:8px;border-bottom:1px solid var(--border);flex:none">${sectionTitle ? `<button type="button" class="iconbtn" aria-label="Назад">${icon('chevron-left', { size: 24 })}</button>` : ''}<div class="grow t-head" data-copy="${sectionTitle || 'title'}">${title}</div>${V.admin && !sectionTitle ? moreBtn() : ''}</div>`
+    const head = `<div class="row" data-panehead style="height:56px;padding:0 12px 0 ${sectionTitle ? 8 : 24}px;gap:8px;border-bottom:1px solid var(--border);flex:none">${sectionTitle ? `<button type="button" class="iconbtn" aria-label="Назад">${icon('chevron-left', { size: 24 })}</button>` : ''}<${sectionTitle ? 'h1' : 'div'} class="grow t-head" style="margin:0" data-copy="${sectionTitle || 'title'}">${title}</${sectionTitle ? 'h1' : 'div'}>${V.admin && !sectionTitle ? moreBtn() : ''}</div>`
     const pane = `<section style="width:360px;flex:none;display:flex;flex-direction:column;background:var(--bg);min-width:0;position:relative" aria-label="${strings.title[0]}">${head}${banner ? `<div style="padding-top:8px">${banner}</div>` : ''}<div data-screen style="flex:1;min-height:0;overflow:hidden;padding:20px 24px 24px">${content}</div></section>`
     return tablet({ w, h, role: V.viewer, active: railActive(V), list: pane, overlay })
   }
@@ -430,8 +433,8 @@ function skeleton(w) {
   const sec = (n) =>
     `<section style="margin-top:24px"><div style="height:16px;margin-bottom:16px">${sk('64px', 10)}</div><div data-keytrack class="${key ? '' : 'group'}" style="${key ? 'border-top:1px solid var(--separator)' : ''}">${Array.from({ length: n }, () => (key ? `<div style="display:grid;grid-template-columns:${key}px minmax(0,1fr);column-gap:16px;padding:16px 0">${sk('80px')}${sk('60%')}</div>` : `<div style="display:grid;row-gap:8px;padding:14px 16px">${sk('72px', 10)}${sk('60%')}</div>`)).join('')}</div></section>`
   const body = `${sec(4)}${sec(3)}`
-  const content = `<div role="status" aria-busy="true"><span style="${SR}">Завантажуємо профіль</span>${isWide(w) ? '' : id + body}</div>`
-  return isWide(w) ? { wideMain: `<div role="status" aria-busy="true"><span style="${SR}">Завантажуємо профіль</span><div class="col" style="gap:24px">${id}<div style="display:grid;grid-template-columns:200px minmax(0,720px);column-gap:40px"><div class="col" style="gap:14px;padding:12px">${Array.from({ length: 6 }, () => sk('120px')).join('')}</div><div>${body.replace('margin-top:24px', 'margin-top:0')}</div></div></div></div>` } : { content }
+  const content = `<div role="status" aria-busy="true"><span data-copy="loading" style="${SR}">${strings.loading[0]}</span>${isWide(w) ? '' : id + body}</div>`
+  return isWide(w) ? { wideMain: `<div role="status" aria-busy="true"><span data-copy="loading" style="${SR}">${strings.loading[0]}</span><div class="col" style="gap:24px">${id}<div style="display:grid;grid-template-columns:200px minmax(0,720px);column-gap:40px"><div class="col" style="gap:14px;padding:12px">${Array.from({ length: 6 }, () => sk('120px')).join('')}</div><div>${body.replace('margin-top:24px', 'margin-top:0')}</div></div></div></div>` } : { content }
 }
 function notice(ic, tone, title, help, action) {
   return `<div role="alert" class="col" style="gap:8px;align-items:flex-start;padding:8px 0;max-width:520px"><span style="width:44px;height:44px;border-radius:12px;background:var(--surface);border:1px solid var(--border);display:grid;place-items:center;color:${tone}">${icon(ic, { size: 22 })}</span><h1 class="t-head" style="margin:8px 0 0">${c(title)}</h1><div class="t-sub muted">${c(help)}</div><div style="margin-top:8px">${action}</div></div>`
@@ -448,7 +451,7 @@ const SECTION_FRAMES = {
   resume: 'hr-senior',
   notifications: 'self-admin',
 }
-const heightOf = (w, tall) => (isPhone(w) ? (tall ? 1480 : w <= 320 ? 568 : 812) : isWide(w) ? (tall ? 1180 : 900) : 1024)
+const heightOf = (w, tall) => (isPhone(w) ? (tall ? 1960 : w <= 320 ? 568 : 812) : isWide(w) ? (tall ? 1180 : 900) : 1024)
 
 function frame(name, w, opts) {
   const { v, build, tall = false, forbid = [], require = [] } = opts

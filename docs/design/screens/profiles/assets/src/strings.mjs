@@ -1,0 +1,42 @@
+import assert from 'node:assert/strict'
+import { strings } from './profiles.mjs'
+
+// Every key in the generator has its exact `uk` / `en` row in the spec's Strings table.
+export function checkTable(markdown) {
+  for (const [key, [uk, en]] of Object.entries(strings)) {
+    assert(markdown.includes(`| \`${key}\` | ${uk} | ${en} |`), `Missing Strings row: ${key}`)
+  }
+  return Object.keys(strings).length
+}
+
+// Inside this screen's own markup ([data-screen], [data-ov]) every visible text node is either a mapped
+// string (data-copy) or invented data (data-fixture); foundation-owned blocks ([data-foundation]) are skipped.
+// The banned glyphs are counted over the WHOLE rendered page, chrome included.
+export async function checkStrings(page) {
+  const { items, unmapped } = await page.evaluate(() => {
+    const items = []
+    const unmapped = []
+    for (const root of document.querySelectorAll('[data-screen],[data-ov]')) {
+      const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT)
+      while (walker.nextNode()) {
+        const { parentElement: el, textContent } = walker.currentNode
+        if (!textContent.trim() || !el.checkVisibility({ checkVisibilityCSS: true })) continue
+        if (el.closest('svg,[data-fixture],[data-foundation]')) continue
+        const copy = el.closest('[data-copy]')
+        if (!copy) unmapped.push(textContent.trim())
+        else items.push([copy.dataset.copy, copy.textContent.trim()])
+      }
+    }
+    return { items, unmapped }
+  })
+  assert.deepEqual(unmapped, [], 'Unmapped copy')
+  const text = await page.locator('body').innerText()
+  const counts = Object.fromEntries(['·', '—', '…'].map((g) => [g, text.split(g).length - 1]))
+  assert(Object.values(counts).every((n) => n === 0), JSON.stringify(counts))
+  for (const [key, value] of items) {
+    assert(strings[key], `Unknown key ${key}`)
+    assert.equal(value, strings[key][0], `Copy drift: ${key}`)
+    assert(!/[ыэъё]/i.test(value), `Russian letter: ${value}`)
+  }
+  return { count: items.length, ...counts }
+}
