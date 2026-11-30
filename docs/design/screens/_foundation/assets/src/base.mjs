@@ -5,6 +5,8 @@ import { readFileSync, existsSync } from 'node:fs'
 import { join, dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { createRequire } from 'node:module'
+import { uiText, SEP, SEP_CSS } from './uirules.mjs'
+import { TXN_CSS } from './mobile.mjs'
 
 // The repo root is six levels up (src, assets, _foundation, screens, design, docs); lucide comes from apps/web.
 const REPO = join(dirname(fileURLToPath(import.meta.url)), '../../../../../..')
@@ -57,11 +59,11 @@ export const CSS = `
 :root{
   --bg:oklch(0.08 0 0); --card:oklch(0.12 0 0); --popover:oklch(0.13 0 0);
   --surface:oklch(0.16 0.006 85); --raised:oklch(0.19 0.012 85); --secondary:oklch(0.2 0 0);
-  --fg:oklch(0.97 0 0); --muted-fg:oklch(0.64 0 0);
+  --fg:oklch(0.97 0 0); --muted-fg:oklch(0.64 0 0);--chevron:oklch(0.56 0 0);
   --border:oklch(0.22 0.004 85); --separator:oklch(0.2 0.004 85); --input-border:oklch(0.52 0.006 85);
   --primary:oklch(0.84 0.183 85.3); --primary-fg:oklch(0.08 0 0);
   --yellow-muted:oklch(0.72 0.13 85.3); --yellow-subtle:oklch(0.22 0.04 85.3);
-  --destructive:oklch(0.65 0.21 22.2); --positive:oklch(0.76 0.14 160);
+  --destructive:oklch(0.65 0.21 22.2); --destructive-solid:oklch(0.52 0.2 24); --positive:oklch(0.76 0.14 160);
   --warning:oklch(0.78 0.15 55); --info:oklch(0.74 0.11 245);
   --chart-1:oklch(0.84 0.183 85.3); --chart-2:oklch(0.7 0.14 250); --chart-3:oklch(0.75 0.12 175);
   --chart-4:oklch(0.68 0.17 40); --chart-5:oklch(0.62 0 0); --chart-grid:oklch(0.22 0 0);
@@ -77,7 +79,14 @@ html,body{background:var(--bg);color:var(--fg);font-family:Inter,system-ui,sans-
 .row{display:flex;align-items:center}
 .col{display:flex;flex-direction:column}
 .grow{flex:1;min-width:0}
-.trunc{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+/* OD-7 + research 2026-11-29 (wrap vs truncate): controls and rows use min-height, never a fixed height, so a label
+   may grow at 200 % text (WCAG 1.4.4); at the default size a control label fits one line (uitext.mjs checks). */
+/* OD-7 (owner 2026-11-29): data is never cut with «…»; .trunc / .clamp2 keep their names but WRAP inside the track */
+.trunc{min-width:0;overflow-wrap:anywhere}
+.clamp2{min-width:0;overflow-wrap:anywhere}
+/* the only clamp: user-authored free text, at a word boundary, with «Показати повністю» or the detail (OD-7) */
+.freetext{}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 .t-large{font-size:28px;line-height:34px;font-weight:700;letter-spacing:-0.02em}
 .t-title{font-size:20px;line-height:26px;font-weight:600;letter-spacing:-0.01em}
 .t-head{font-size:17px;line-height:22px;font-weight:600}
@@ -101,11 +110,11 @@ html,body{background:var(--bg);color:var(--fg);font-family:Inter,system-ui,sans-
 .iconbtn .dot{position:absolute;top:10px;right:10px;width:8px;height:8px;border-radius:4px;background:var(--primary);box-shadow:0 0 0 2px var(--bg)}
 .largetitle{padding:2px 16px 8px}
 .content{flex:1;min-height:0;overflow:hidden;position:relative}
-/* tab bar */
-.tabbar{position:absolute;left:0;right:0;bottom:0;z-index:40;background:oklch(0.1 0.002 85 / 0.94);backdrop-filter:blur(20px) saturate(1.4);border-top:1px solid var(--border)}
+/* tab bar: solid, no blur (gpt F22: list text never shows through it; OD-5: no glass without a reason) */
+.tabbar{position:absolute;left:0;right:0;bottom:0;z-index:40;background:oklch(0.1 0.002 85);border-top:1px solid var(--border)}
 .tabbar .tabs{display:grid;grid-template-columns:repeat(5,1fr);height:50px}
 .tab{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;color:var(--muted-fg);font-size:10.5px;line-height:13px;font-weight:500;letter-spacing:-0.01em;min-width:0;position:relative}
-.tab span{max-width:100%;padding:0 2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tab span{max-width:100%;padding:0 2px;white-space:nowrap}
 .tab.on{color:var(--fg);font-weight:650} .tab.on .ic{color:var(--primary)}
 .tab .badge{position:absolute;top:3px;left:calc(50% + 6px);min-width:17px;height:17px;padding:0 5px;border-radius:9px;background:var(--primary);color:var(--primary-fg);font-size:11px;font-weight:700;line-height:17px;text-align:center;box-shadow:0 0 0 2px oklch(0.1 0 0)}
 .fab{position:absolute;right:16px;z-index:45;width:56px;height:56px;border-radius:28px;background:var(--primary);color:var(--primary-fg);display:grid;place-items:center;box-shadow:0 6px 20px oklch(0 0 0 / 0.5),0 0 0 1px oklch(0 0 0 / 0.2)}
@@ -119,6 +128,7 @@ html,body{background:var(--bg);color:var(--fg);font-family:Inter,system-ui,sans-
 .narrow .sechead{padding:16px 12px 6px}
 .nw-only{display:none}.narrow .nw-only{display:inline}.narrow .wide-only{display:none}
 /* list */
+.dtl .group{margin:0} /* R9-15: inside a padded detail the cards share the content's one left line */
 .group{margin:0 16px;background:var(--card);border:1px solid var(--border);border-radius:var(--r-xl);overflow:hidden}
 .sechead{display:flex;align-items:flex-end;justify-content:space-between;padding:20px 20px 8px}
 .sechead.sticky{position:sticky;top:0;background:oklch(0.08 0 0 / 0.92);backdrop-filter:blur(12px);padding:8px 20px;z-index:5}
@@ -129,27 +139,36 @@ html,body{background:var(--bg);color:var(--fg);font-family:Inter,system-ui,sans-
 .lrow .lead{width:36px;height:36px;border-radius:10px;display:grid;place-items:center;background:var(--surface);color:var(--fg);flex:none}
 .lrow .lead.av{border-radius:18px;background:var(--yellow-subtle);color:var(--primary);font-size:13px;font-weight:600}
 .lrow .trail{display:flex;flex-direction:column;align-items:flex-end;gap:2px;flex:none}
-.lrow .chev{color:oklch(0.45 0 0);flex:none}
+.lrow .chev{color:var(--chevron);flex:none}
+/* OD-5 detail: key / value rows; the separator between rows starts at the row's own left line */
+.kv{position:relative}
+.kv + .kv::before{content:'';position:absolute;top:0;left:var(--inset,0);right:0;height:1px;background:var(--separator)}
+.group > .kv + .kv::before,.group > li + li::before{left:16px}
+.group > li{position:relative}
+.group > li + li::before{content:'';position:absolute;top:0;right:0;height:1px;background:var(--separator)}
 .amount{font-size:16px;font-weight:600;font-variant-numeric:tabular-nums;letter-spacing:-0.01em}
-.pill{display:inline-flex;align-items:center;gap:4px;height:22px;padding:0 8px;border-radius:11px;font-size:12px;font-weight:500;background:var(--surface);color:var(--fg);border:1px solid var(--border);white-space:nowrap}
+.pill{display:inline-flex;align-items:center;gap:4px;min-height:22px;padding:0 8px;border-radius:11px;font-size:12px;font-weight:500;background:var(--surface);color:var(--fg);border:1px solid var(--border);white-space:nowrap}
 .pill.y{background:var(--yellow-subtle);color:var(--primary);border-color:oklch(0.32 0.06 85)}
 .pill.ok{color:var(--positive);border-color:oklch(0.35 0.06 160);background:oklch(0.2 0.03 160)}
 .pill.warn{color:var(--warning);border-color:oklch(0.38 0.07 55);background:oklch(0.21 0.035 55)}
 .pill.err{color:var(--destructive);border-color:oklch(0.38 0.09 22);background:oklch(0.2 0.04 22)}
-.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;height:44px;padding:0 18px;border-radius:12px;font-size:16px;font-weight:600;white-space:nowrap}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:44px;line-height:20px;padding:0 18px;border-radius:12px;font-size:16px;font-weight:600;white-space:nowrap}
 .btn.primary{background:var(--primary);color:var(--primary-fg)}
 .btn.secondary{background:var(--secondary);color:var(--fg);border:1px solid var(--border)}
 .btn.ghost{color:var(--fg)}
-.btn.sm{height:32px;padding:0 12px;font-size:13px;border-radius:8px}
+.btn.sm{min-height:32px;padding:0 12px;font-size:13px;border-radius:8px}
 .btn.dis{opacity:0.45}
 /* coarse pointer (phone, tablet, touch laptop): every control is a real 44 px target */
-.touch .btn.sm{height:44px}
+.touch .btn.sm{min-height:44px}
+/* Key hints only under a fine pointer (F0-04): a touch device has no Esc, ⌘K or C to show. */
+.touch .kbdkey{display:none}
+.touch .kbdkey.keep{display:inline-grid}
 /* sheet */
 .scrim{position:absolute;inset:0;background:var(--scrim);z-index:70}
 .sheet{position:absolute;left:0;right:0;bottom:0;z-index:75;background:var(--popover);border-radius:var(--r-sheet) var(--r-sheet) 0 0;border-top:1px solid var(--border);display:flex;flex-direction:column;box-shadow:0 -12px 40px oklch(0 0 0 / 0.5)}
 .grabber{width:36px;height:5px;border-radius:3px;background:oklch(0.4 0 0);margin:6px auto 0;flex:none}
-.sheethead{display:grid;grid-template-columns:minmax(96px,1fr) minmax(0,max-content) minmax(96px,1fr);align-items:center;height:52px;padding:0 8px;flex:none}
-.sheethead .t{text-align:center;font-size:17px;font-weight:600;white-space:nowrap;min-width:0;overflow:hidden;text-overflow:ellipsis}
+.sheethead{display:grid;grid-template-columns:minmax(var(--side,max-content),1fr) minmax(0,max-content) minmax(var(--side,max-content),1fr);align-items:center;height:52px;padding:0 8px;flex:none}
+.sheethead .t{text-align:center;font-size:17px;line-height:22px;font-weight:600;min-width:0;overflow-wrap:anywhere}
 .sheethead .a{min-width:0;white-space:nowrap;height:44px;display:flex;align-items:center;padding:0 8px;font-size:17px;color:var(--fg)}
 .sheethead .a.r{justify-content:flex-end;color:var(--primary);font-weight:600}
 /* field */
@@ -192,8 +211,23 @@ export function page(body, { width, extraCss = '' } = {}) {
 <meta name="viewport" content="width=${width}, initial-scale=1, viewport-fit=cover">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:opsz,wght@14..32,400..700&display=swap" rel="stylesheet">
-<style>${CSS}${extraCss}</style></head><body>${body}</body></html>`
+<style>${CSS}${SEP_CSS}${TXN_CSS}${extraCss}</style></head><body>${uiText(SEP.mode === 'dot' ? sepNbsp(body) : body)}</body></html>`
 }
+// R5-28 (primitives-v2 §12.0, supersedes R3-14): «·» binds to the item AFTER it — a normal space before, a NBSP
+// after — so a wrapped meta line never ends on a dangling «·»; strings.mjs `dangling` asserts it per frame.
+// r7 (R6-13): that forward binding is for COMPOSED meta lines only. A user title keeps its «·» at the line end
+// (NBSP before, normal space after), so a title never starts a line with «·». And «з» / «о» bind to the value
+// after them («з 9.11», «о 14:33»). shortcut: the titles that carry «·» are the fixture list below; product code
+// marks the title element instead.
+// OD-1: the user-title fixtures no longer carry «·» (they read «Зарплата, Розробник 4»); the list stays for 'dot'.
+export const USER_TITLES = ['Зарплата · Розробник 4', 'Обладнання · ноутбук']
+const sepNbsp = (html) =>
+  USER_TITLES.reduce(
+    (h, t) => h.replaceAll(t.replace(' · ', ' ·\u00a0'), t.replace(' · ', '\u00a0· ')),
+    html
+      .replace(/[ \u00a0]·[ \u00a0]/g, ' ·\u00a0')
+      .replace(/(^|[\s>(«])([зоЗО]) (?=\d)/g, '$1$2\u00a0'),
+  )
 
 /** iPhone chrome: notch phone (375+) or iPhone SE 1st gen (320, no notch, no home indicator). */
 export function phone({ w = 375, h = 812, inner, overlay = '' }) {
@@ -204,7 +238,13 @@ export function phone({ w = 375, h = 812, inner, overlay = '' }) {
   return `<div class="device touch${w < 360 ? ' narrow' : ''}" style="width:${w}px;height:${h}px" data-safe-top="${se ? 20 : 54}" data-safe-bottom="${se ? 0 : 34}">${status}${inner}${overlay}${se ? '' : '<div class="homebar"></div>'}</div>`
 }
 
-/** FormField: label above, 48 px input, hint or inline error below (aria-describedby in product code). */
+/**
+ * FormField: label above, 48 px input, hint or inline error below (aria-describedby in product code).
+ * OD-4 (forms, r10): the line under the input is a reserved one-line slot (18 px) on EVERY field, empty or not;
+ * the error replaces the hint in that slot, so a blur error never pushes the next field down.
+ * Required vs optional (r10, WCAG SC 3.3.2): required is the default and carries `aria-required`; an optional
+ * field says so in its label, «(необов’язково)», muted, so the visual and the accessible label agree.
+ */
 export function field({
   label,
   value = '',
@@ -217,16 +257,18 @@ export function field({
   id = 'f',
   attrs = '',
   tag = 'div',
+  optional = false,
 }) {
   const shown = value || ph
   const caret = state === 'focus' ? '<span class="caret"></span>' : ''
+  const slot = 'min-height:18px;line-height:18px'
   const msg = err
-    ? `<div class="hint err" id="${id}-e">${icon('circle-alert', { size: 15 })}<span>${err}</span></div>`
-    : hint
-      ? `<div class="hint" id="${id}-h">${hint}</div>`
-      : ''
-  return `<div class="field"><label for="${id}">${label}</label>
-  <${tag} ${tag === 'button' ? 'type="button" ' : ''}class="input ${state}" id="${id}" ${attrs} ${state.includes('error') ? 'aria-invalid="true"' : ''} ${state === 'disabled' ? 'aria-disabled="true"' : ''}>${lead}<span class="grow trunc ${value ? '' : 'ph'}">${state === 'focus' && !value ? caret + shown : shown + caret}</span>${suffix}</${tag}>${msg}</div>`
+    ? `<div class="hint err" id="${id}-e" style="${slot}">${icon('circle-alert', { size: 15 })}<span>${err}</span></div>`
+    : `<div class="hint" id="${id}-h" style="${slot}">${hint}</div>`
+  const opt = optional ? ` <span class="muted" style="font-weight:400">(необов’язково)</span>` : ''
+  const req = !optional && tag !== 'button' ? 'aria-required="true"' : ''
+  return `<div class="field" data-field><label for="${id}">${label}${opt}</label>
+  <${tag} ${tag === 'button' ? 'type="button" ' : ''}class="input ${state}" id="${id}" ${attrs} ${req} ${state.includes('error') ? 'aria-invalid="true"' : ''} ${state === 'disabled' ? 'aria-disabled="true"' : ''}>${lead}<span class="grow trunc ${value ? '' : 'ph'}">${state === 'focus' && !value ? caret + shown : shown + caret}</span>${suffix}</${tag}>${msg}</div>`
 }
 
 export const safeBottom = (w) => (w <= 320 ? 0 : 34)
@@ -246,3 +288,50 @@ export const segmented = (opts, on = 0, { fit = false, size = 14 } = {}) =>
 
 export const currencyPill = (c = 'USD') =>
   `<span class="pill" role="button" aria-label="Валюта: ${c}" style="height:44px;padding:0 14px;border-radius:22px;font-size:15px;font-weight:600">${c} ${icon('chevron-down', { size: 15 })}</span>`
+
+// R4-16: a file name truncates in the MIDDLE: the head ellipsizes, the last 4 characters of the base name and
+// the extension never do («receipt-offi…-nov.jpg»); the full name is the accessible name and the tooltip.
+export function fileName(name, cls = 't-sub', style = 'font-weight:600') {
+  return token(name, { cls, style, kind: 'file' })
+}
+
+// OD-4: a button keeps one width for all its labels: every label sits in one grid cell, the inactive ones hidden
+// (research Q4). Width = the longest label in the current locale; no hard-coded width.
+export const btnStack = (labels, on = 0, { cls = 'primary', style = '' } = {}) =>
+  `<button type="button" class="btn ${cls}" style="${style}"><span class="stk" style="display:grid">${labels
+    .map(
+      (l, i) =>
+        `<span style="grid-area:1/1;text-align:center;${i === on ? '' : 'visibility:hidden'}" ${i === on ? '' : 'aria-hidden="true"'}>${l}</span>`,
+    )
+    .join('')}</span></button>`
+
+// OD-3: the track guides drawn over a frame (documentation, [data-note]): for every [data-grid] container, the
+// tracks of its first [data-row] as tinted columns with their names. The layout under them is untouched.
+export const GUIDES = `<script>addEventListener('load',()=>{for(const g of document.querySelectorAll('[data-grid]')){const row=g.querySelector('[data-row]');if(!row)continue;const gb=g.getBoundingClientRect();const hs=[...g.querySelectorAll('thead th')].map(h=>h.textContent.trim()||'дії');const ts=row.matches('tr')?[...row.children].map((c,i)=>(c.dataset.track=c.dataset.track||hs[i],c)):[...row.querySelectorAll('[data-track]')];for(const t of ts){const r=t.getBoundingClientRect();const d=document.createElement('div');d.setAttribute('data-note','');d.setAttribute('aria-hidden','true');d.style.cssText='position:fixed;pointer-events:none;z-index:30;left:'+r.left+'px;width:'+Math.max(r.width,2)+'px;top:'+gb.top+'px;height:'+gb.height+'px;background:oklch(0.84 0.183 85.3 / 0.10);border-left:1px solid oklch(0.84 0.183 85.3 / 0.7);border-right:1px dashed oklch(0.84 0.183 85.3 / 0.4)';const l=document.createElement('span');l.textContent=t.dataset.track+' '+Math.round(r.width);l.style.cssText='position:absolute;top:2px;left:2px;font:600 10px/12px Inter;color:var(--primary-fg);background:var(--primary);padding:1px 4px;border-radius:3px;white-space:nowrap';d.append(l);document.body.append(d)}}})</script>`
+
+// Long tokens (research 2026-11-29 §6; owner question open): emails, wallet addresses, hashes, file names, URLs.
+// TOKEN_MODE 'full' (current): the whole value, breaking at safe points (after . - _ / @) and anywhere for hashes;
+// 'middle': the start and the last 4 characters + extension with a middle «…» and the full value as the name.
+// Switching costs one line here. A detail shows the full value with a copy button (detail.mjs).
+export const TOKEN_MODE = 'full'
+export function token(v, { cls = 't-sub', style = '', kind = 'text' } = {}) {
+  if (TOKEN_MODE === 'middle') {
+    const dot = kind === 'file' ? v.lastIndexOf('.') : -1
+    const cut = Math.max(0, (dot > 0 ? dot : v.length) - 4)
+    return `<div class="${cls}" data-file aria-label="${v}" style="display:flex;min-width:0;white-space:nowrap;${style}"><span aria-hidden="true" style="overflow:hidden;text-overflow:ellipsis;min-width:0">${v.slice(0, cut)}</span><span aria-hidden="true" style="flex:none">${v.slice(cut)}</span></div>`
+  }
+  return `<div class="${cls}" data-file style="min-width:0;overflow-wrap:anywhere;${style}">${v.replace(/([._\-/@])/g, '$1<wbr>')}</div>`
+}
+
+// Wallet addresses and transaction hashes (owner 2026-11-29, research «wallet address display»: address poisoning
+// matches the first and last characters, so a middle «…» is the attack surface). Never in a list or table row. In a
+// detail: the FULL value in a monospace face, breaking anywhere, in its stored case (EIP-55 for ERC-20, Base58 for
+// TRC-20), the network label beside it, and a copy button whose label stacks «Копіювати» / «Скопійовано» (one
+// width, OD-4). A money confirm shows the person's full STORED address and network, never a pasted value.
+export function wallet(addr, network, { copied = false } = {}) {
+  return `<div class="col" style="gap:8px;min-width:0"><div class="row" style="gap:8px;align-items:flex-start"><code data-wallet style="font-family:ui-monospace,'SF Mono',Menlo,Consolas,monospace;font-size:14px;line-height:20px;word-break:break-all;min-width:0;flex:1">${addr}</code><span class="pill" style="flex:none;min-height:20px;font-size:11px;padding:0 6px;border-radius:6px">${network}</span></div>${btnStack(['Копіювати адресу', 'Скопійовано'], copied ? 1 : 0, { cls: 'secondary sm', style: 'align-self:flex-start;font-size:13px' })}</div>`
+}
+export const WALLETS = {
+  trc20: ['TJ7m4Qx2VhNcR8sWpKe3LbYdA9fGuZt6Hq', 'TRC-20'],
+  erc20: ['0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAeD', 'ERC-20'],
+}

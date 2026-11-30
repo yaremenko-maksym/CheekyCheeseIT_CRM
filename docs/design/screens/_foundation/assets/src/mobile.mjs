@@ -32,6 +32,22 @@ export function fab(role, w = 375, active = '') {
 }
 // Floating layer: toast and upload pill sit left of the FAB (16 + 56 + 8 = 80 px right inset) above the tab bar.
 export const FLOAT_RIGHT = 80
+// R1-04 / D-8: no per-row inset and no band. A MONEY list (Фінанси) has no floating «+»: its one create entry is a
+// docked 48 px primary button in a 64 px strip above the tab bar, so nothing floats over an amount and a row is never
+// covered (the list ends with the strip + 16). Lists without an amount column (people, interviews, vacancies) keep the FAB.
+export const MONEY_LISTS = new Set(['/finance'])
+// R5-26: the bar's magnifier only where the page has an inline search (Статистика and Дашборд have none).
+export const NO_SEARCH = new Set(['/stats', '/'])
+export const DOCK_H = 64
+// R5-27: under a 600 px viewport (320 × 568) the dock is compact: a 44 px button in a 52 px strip.
+export const dockH = (h = 812) => (h < 600 ? 52 : DOCK_H)
+export function createDock(role, active, w, h = 812) {
+  const key = CONTEXT_ADD[active]
+  if (!MONEY_LISTS.has(active) || !QUICK_ADD[role].includes(key)) return ''
+  const label = ACTIONS[key].label
+  const c = h < 600
+  return `<div class="dock" style="position:absolute;left:0;right:0;bottom:${TABBAR_H + safeBottom(w)}px;z-index:44;height:${dockH(h)}px;padding:${c ? 4 : 8}px 16px;background:var(--bg);border-top:1px solid var(--separator)"><div class="btn primary" role="button" aria-label="${label}" style="position:relative;width:100%;height:${c ? 44 : 48}px;font-size:17px">${icon('plus', { size: 22, stroke: 2.4 })}${label}</div></div>`
+}
 
 export function topBar({
   back = false,
@@ -41,13 +57,15 @@ export function topBar({
   trailing = '',
   side = 56,
 } = {}) {
-  // Pushed page: the title is centred on the bar, inset on both sides by the wider side (back or the
-  // trailing actions), so it truncates before it collides and never drifts off centre.
-  if (back)
-    return `<div class="topbar" style="position:relative"><button type="button" class="iconbtn" style="margin-left:-12px" aria-label="Назад">${icon('chevron-left', { size: 28, stroke: 2 })}</button>
-  <div class="title trunc" style="position:absolute;left:${side}px;right:${side}px;top:0;line-height:44px">${title}</div><div class="grow"></div>${trailing}${search ? `<div class="iconbtn" aria-label="Пошук">${icon('search', { size: 22 })}</div>` : ''}${bell ? `<div class="iconbtn" aria-label="Сповіщення, 2 нові">${icon('bell', { size: 22 })}<i class="dot"></i></div>` : ''}</div>`
-  return `<div class="topbar"><div style="width:44px"></div>
-  <div class="title">${title}</div>${trailing}${search ? `<div class="iconbtn" aria-label="Пошук">${icon('search', { size: 22 })}</div>` : ''}${bell ? `<div class="iconbtn" aria-label="Сповіщення, 2 нові">${icon('bell', { size: 22 })}<i class="dot"></i></div>` : ''}</div>`
+  // The title is centred on the BAR (as TopBar.tsx does), inset on both sides by the wider side's slot (back on the
+  // left; the trailing actions plus the bar's 8 px padding on the right), so it stays centred with or without a
+  // back button or actions and wraps before it collides. Owner follow-up 2026-11-30: the root bar reserved a
+  // left spacer only, which pushed the title right (`geometry.mjs` title-centre).
+  const acts = `${trailing}${search ? `<div class="iconbtn" aria-label="Пошук">${icon('search', { size: 22 })}</div>` : ''}${bell ? `<div class="iconbtn" aria-label="Сповіщення, 2 нові">${icon('bell', { size: 22 })}<i class="dot"></i></div>` : ''}`
+  const n = (trailing ? 1 : 0) + (search ? 1 : 0) + (bell ? 1 : 0)
+  const inset = Math.max(back ? side : 16, n ? 8 + n * 44 + (n - 1) * 4 + 8 : 16)
+  return `<div class="topbar" style="position:relative">${back ? `<button type="button" class="iconbtn" style="margin-left:-12px" aria-label="Назад">${icon('chevron-left', { size: 28, stroke: 2 })}</button>` : ''}
+  <div class="title trunc" style="position:absolute;left:${inset}px;right:${inset}px;top:0;line-height:44px">${title}</div><div class="grow"></div>${acts}</div>`
 }
 
 export function largeTitle(t, sub = '') {
@@ -59,10 +77,12 @@ export function searchField(ph = 'Пошук') {
 }
 
 export function chips(list, active = 0) {
-  return `<div class="row" style="gap:8px;padding:0 16px 6px;overflow:hidden">${list
+  // R10-14 (r10, research «wrap vs truncate»: a chip group wraps as a group): the filter chips wrap to a second row
+  // when they do not fit, so no chip is ever cut at the edge and no fade is needed (supersedes the F0-24 scroll).
+  return `<div class="row" style="gap:8px;padding:0 16px 6px;flex-wrap:wrap">${list
     .map(
       (c, i) =>
-        `<span class="row" role="button" style="gap:4px;height:44px;padding:0 16px;border-radius:22px;font-size:15px;font-weight:500;white-space:nowrap;${i === active ? 'background:var(--fg);color:var(--bg)' : 'background:var(--surface);color:var(--fg);border:1px solid var(--border)'}">${c}${c.endsWith('▾') ? '' : ''}</span>`,
+        `<span class="row" role="button" style="gap:4px;height:44px;padding:0 16px;border-radius:22px;font-size:15px;font-weight:500;white-space:nowrap;${i === active ? 'background:var(--fg);color:var(--bg);border:1px solid var(--fg)' : c.endsWith('▾') ? 'background:none;color:var(--muted-fg);border:1px dashed var(--input-border)' : 'background:var(--surface);color:var(--fg);border:1px solid var(--border)'}">${c.endsWith('▾') ? `${icon('plus', { size: 14 })}${c.slice(0, -2)}` : c}</span>`,
     )
     .join('')}</div>`
 }
@@ -82,11 +102,12 @@ export const TXNS = [
   {
     day: 'Сьогодні',
     t: 'Оплата від клієнта',
-    s: 'Дохід · Проєкт «Бета»',
+    s: 'Дохід сеньйора · Проєкт «Бета»', // owner look 2026-11-30: the typical long row (type + project + status)
     a: '+4 800,00 USD',
     time: '11:05',
     ic: 'arrow-down-left',
     att: false,
+    pending: true,
   },
   {
     day: 'Сьогодні',
@@ -101,7 +122,7 @@ export const TXNS = [
   },
   {
     day: 'Вчора',
-    t: 'Зарплата · Розробник 4',
+    t: 'Зарплата, Розробник 4',
     s: 'Зарплата · Проєкт «Альфа»',
     a: '−2 150,00 USD',
     time: '18:40',
@@ -111,8 +132,8 @@ export const TXNS = [
   {
     day: 'Вчора',
     t: 'Переказ на рахунок компанії',
-    s: 'Переказ · USDT',
-    a: '−3 000,00 USD',
+    s: 'Переказ · Рахунок компанії',
+    a: '−3 000,00 USDT',
     time: '16:02',
     ic: 'arrow-left-right',
     neg: true,
@@ -146,67 +167,140 @@ export const TXNS = [
   },
 ]
 
-// A phone list-row title wraps to two lines, then ellipsis; only the meta line truncates (primitives-v2 §3).
-const CLAMP2 =
-  'display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere'
-
-export function txnRow(x, { compact = false, wrap = false } = {}) {
-  // match: every sent field equal and created after the send by server time (full highlight + «збіг»);
-  // tag: a muted label that never highlights («схожа», «раніше»); isNew: created after the send («нова» only)
-  // a tag that names a difference («схожа · інший опис») takes its own line, so the title never truncates
-  // The meta line spans the row under the title and the amount, time first: «14:20 · Витрата · Проєкт «Альфа»».
-  const tagLine = x.tag && x.tag.includes(' · ')
-  const warn = x.warn ? ';color:var(--warning);font-weight:600' : ''
-  const mark = x.pending
-    ? '<span class="pill warn" style="display:inline-flex;vertical-align:middle;height:18px;font-size:11px;margin-right:6px">Очікує</span>'
-    : x.match
-      ? '<span style="color:var(--primary);font-weight:600">збіг</span> · '
-      : x.isNew
-        ? 'нова · '
-        : x.tag && !tagLine
-          ? `${warn ? `<span style="${warn.slice(1)}">${x.tag}</span>` : x.tag} · `
-          : ''
-  const clip = x.att
-    ? `<span style="display:inline-flex;vertical-align:-2px">${icon('paperclip', { size: 13 })}</span> `
-    : ''
-  const meta = `<div class="t-foot muted trunc">${mark}<span class="num">${x.time}</span> · ${clip}${x.s}</div>`
-  const tagRow = tagLine
-    ? `<span class="t-cap${x.warn ? '' : ' muted'}" style="white-space:nowrap${warn}">${x.tag}</span>`
-    : ''
-  const hl = x.match
-    ? ';background:oklch(0.84 0.183 85.3 / 0.1);box-shadow:inset 3px 0 0 var(--primary)'
-    : ''
-  return `<div class="lrow two" style="--inset:64px${hl}"><div class="lead">${icon(x.ic, { size: 18 })}</div>
-  <div class="grow col" style="gap:2px"><div class="row" style="align-items:flex-start;gap:12px"><div class="t-body grow" style="font-weight:500;${wrap ? 'overflow-wrap:anywhere' : CLAMP2}">${x.t}</div><span class="amount ${x.neg ? '' : 'pos'}" style="flex:none">${x.a}</span></div>${meta}${tagRow}</div>${compact ? '' : ''}</div>`
+/**
+ * R1-03: a day total is derived from the rows drawn, per currency, and never sums two currencies
+ * (USD and USDT stay apart). Each total is a nowrap span, so an amount and its code never break.
+ */
+export function dayTotal(rows) {
+  const sums = new Map()
+  for (const r of rows) {
+    const m = r.a.match(/^([+−])([\d ]+,\d\d) ([A-Z]+)$/)
+    if (!m) throw new Error(`dayTotal: unparsable amount ${r.a}`)
+    const cents = Math.round(parseFloat(m[2].replace(/ /g, '').replace(',', '.')) * 100)
+    sums.set(m[3], (sums.get(m[3]) ?? 0) + (m[1] === '−' ? -cents : cents))
+  }
+  return [...sums]
+    .map(([cur, c]) => {
+      const n = (Math.abs(c) / 100)
+        .toFixed(2)
+        .replace('.', ',')
+        .replace(/\B(?=(\d{3})+,)/g, ' ')
+      return `<span style="white-space:nowrap">${c < 0 ? '−' : '+'}${n} ${cur}</span>`
+    })
+    .join(' · ')
 }
+
+// R1-00 / R2-36, the one list-row rule (primitives-v2 §12.0): the title wraps to at most 2 lines (the full text stays in
+// the accessible name), the meta wraps to at most 2 lines, status first, then time, clip, type, project.
+// Amount, percentage and time never truncate.
+
+// OD-1 / OD-3 / OD-7 row anatomy (primitives-v2 §12.0, the one rule; r10 after council r9 R9-01 / R9-02):
+// ONE grid template for every row of every list of a class:
+//   [lead 36 / 0 under 552] 12 [main minmax(0,1fr)] 12 [amount max-content] [act var(--act)]
+//   line 1: title (wraps, OD-7)    | amount (right edge, tabular, never wraps)
+//   line 2: type, then the project | clip slot 14, then ONE trailing item on the edge: the status pill, else the time
+// Owner look 2026-11-30 (item 2): the status pill sits in the trailing track on line 2 and ends on the amount's END
+// edge, so every pill of a list shares one right edge. A row with a status drops the time (the day header and the
+// detail carry it); that is what keeps «Дохід сеньйора» + project + «Очікує валідації» on two lines at 375 and in
+// the 440 px two-pane list.
+// --act: 44 when the list has row menus.
+// The skeleton is this same function (skeleton: true): the same cells, placeholder bars at the same line heights.
+export const TYPE_SLOT = 72
+// R12-01: the trailing track is the row's own amount at `max-content` (a number never wraps and is never cut). The
+// amount, the time and the chip align on the row's trailing EDGE, so every list keeps one trailing x while the title
+// gets every pixel its row's amount leaves; the time and the chip ride on line 2. In a list under 552 px (the phone,
+// the two-pane list pane; a container query) the lead tile goes: the type label already names the kind (OD-5).
+export const TXN_CSS = `.txn{display:grid;grid-template-columns:var(--lead,36px) minmax(0,1fr) max-content var(--act,0px);column-gap:12px;row-gap:2px;align-items:start;min-height:64px;padding:8px 16px}
+.txn:not(:has(> .act)){grid-template-columns:var(--lead,36px) minmax(0,1fr) max-content}
+.narrow .txn{padding:8px 12px}
+.narrow .txn .amount{font-size:15px}
+.txn > .lead{grid-row:1 / span 3;margin-top:2px}
+.txn .l2{grid-column:2 / 4;grid-row:2;display:flex;align-items:flex-start;column-gap:12px;min-width:0}
+.txn .meta{flex:1;display:flex;flex-wrap:wrap;column-gap:8px;min-width:0}
+.txn .typ{flex:none;white-space:nowrap}
+.txn .proj{min-width:0;max-width:100%}
+.txnlist,.group:has(> .txn){container-type:inline-size}
+.txn .t2{flex:none;margin-left:auto;display:flex;justify-content:flex-end;align-items:center;gap:6px;white-space:nowrap}
+.txn .act{grid-column:4;grid-row:1 / span 3;align-self:center;margin-right:-8px}
+.txn.sel{background:var(--raised);box-shadow:inset 2px 0 0 var(--primary)}
+.txn.mark{background:var(--raised)}
+.txn.pressed{background:var(--accent)}
+.txn[data-bg=card]{background:var(--card)}
+.skb{display:inline-block;vertical-align:middle;border-radius:6px}
+@container (min-width:552px){.txn .meta{flex-wrap:nowrap}.txn .typ{width:${TYPE_SLOT}px}}
+@container (max-width:551px){.txn [data-track=title],.txn .amount{font-size:15px}.txn{--lead:0px;--inset:16px !important;column-gap:8px}.txn > .lead{display:none}.txn > :is([data-track=title],.l2,[data-slot=action],.msg){margin-left:-8px;width:calc(100% + 8px)}}`
+export function txnRow(
+  x,
+  { compact = false, menu = false, skeleton = false, i = 0, action = '', tone = '' } = {},
+) {
+  const sk = (w, h) => `<span class="sk skb" style="width:${w}px;height:${h}px"></span>`
+  const [type, ...rest] = skeleton ? ['', ''] : x.s.split(' · ')
+  // Owner look 2026-11-30: the row names the project bare («Бета»), as the detail does (R12-11); the type label
+  // and the list already say what it is, and the prefix cost the width that kept a status row on two lines.
+  const secondary = rest.join(', ').replace(/^Проєкт «(.+)»$/, '$1')
+  const chip = (txt, tone) =>
+    `<span class="pill ${tone}" data-slot="status" style="flex:none;min-height:18px;height:18px;line-height:16px;padding:0 6px;font-size:11px;border-radius:6px">${txt}</span>` // R10-10: 18 px = the meta line, so a chip never makes its row taller than the skeleton
+  const status = skeleton
+    ? ''
+    : x.pending
+      ? chip('Очікує валідації', 'warn')
+      : x.match
+        ? chip('Збіг', 'y')
+        : x.isNew
+          ? chip('Нова', '')
+          : x.tag
+            ? chip(x.tag, x.warn ? 'warn' : '')
+            : ''
+  const clip = `<span class="muted" data-slot="clip" ${!skeleton && x.att ? 'aria-label="Є чек"' : 'aria-hidden="true"'} style="display:inline-flex;width:14px;justify-content:center">${!skeleton && x.att ? icon('paperclip', { size: 13 }) : ''}</span>`
+  const hl = tone
+    ? `;box-shadow:inset 2px 0 0 ${tone};background:color-mix(in oklch, ${tone} 6%, transparent)`
+    : !skeleton && x.match
+      ? ';background:oklch(0.84 0.183 85.3 / 0.1);box-shadow:inset 3px 0 0 var(--primary)'
+      : ''
+  // research 2026-11-29: a number never wraps and is never cut; the trailing track fits the widest realistic value.
+  const amt = (a) => `<span style="white-space:nowrap">${a}</span>`
+  return `<div class="lrow two txn" data-row style="--inset:64px${menu ? ';--act:44px;padding-right:8px' : ''}${hl}"><div class="lead${skeleton ? ' sk' : ''}" data-track="lead">${skeleton ? '' : icon(x.ic, { size: 18 })}</div>
+  <div class="t-body clamp2" data-track="title" style="font-weight:500;grid-column:2;grid-row:1">${skeleton ? sk([110, 90, 120][i % 3], 14) : x.t}</div><span class="amount ${!skeleton && !x.neg ? 'pos' : ''}" data-track="amount" data-edge="end" style="grid-column:3;grid-row:1;text-align:right;line-height:22px">${skeleton ? sk(96, 14) : amt(x.a)}</span>
+  <span class="l2"><span class="t-foot muted meta" data-track="type"><span class="typ" style="font-weight:600">${skeleton ? sk(TYPE_SLOT - 16, 10) : type}</span>${action ? '' : `<span class="trunc proj" data-items="${skeleton ? 0 : secondary.split(', ').length}">${skeleton ? sk(120, 10) : secondary}</span>`}</span><span class="t-foot muted t2" data-track="trail2" data-edge="end">${clip}${status || `<span class="num" data-track="time" data-edge="end">${skeleton ? sk(40, 10) : x.time}</span>`}</span></span>
+  ${action ? `<span data-slot="action" style="grid-column:2 / 4;grid-row:3;justify-self:end">${action}</span>` : ''}${menu ? (skeleton ? '<span class="act" aria-hidden="true" style="width:44px;height:44px"></span>' : `<button type="button" class="iconbtn act" aria-haspopup="menu" aria-label="Дії: ${x.t}">${icon('ellipsis', { size: 22 })}</button>`) : ''}</div>`
+}
+
+/** OD-4: the loading row IS the row (txnRow with skeleton: true), kept as a name for its callers. */
+export const txnRowSkeleton = (i = 0) => txnRow(null, { skeleton: true, i })
 
 export function txnList(rows = TXNS, { stickyFirst = true } = {}) {
   const days = [...new Set(rows.map((r) => r.day))]
-  return days
+  return `<div class="txnlist" data-list>${days
     .map(
       (d, i) =>
-        `<div class="sechead ${i === 0 && stickyFirst ? '' : ''}"><span class="t-over">${d}</span></div><div class="group">${rows
+        `<div class="sechead"><span class="t-over">${d}</span></div><div class="group" data-grid>${rows
           .filter((r) => r.day === d)
           .map((r) => txnRow(r))
           .join('')}</div>`,
     )
-    .join('')
+    .join('')}</div>`
 }
 
+// One stage vocabulary everywhere (F0-27): the board's column names; the pill is the next slot (as on the card).
 export const PEOPLE = [
-  ['ОК', 'Олена Коваль', 'Співбесіда з клієнтом', 'Етап 2', 'y'],
-  ['ІМ', 'Ігор Мельник', 'Технічна співбесіда', 'Етап 3', 'y'],
-  ['ТС', 'Тарас Савчук', 'Скринінг', 'Етап 1', ''],
-  ['МП', 'Марія Петренко', 'Офер', 'Найнято', 'ok'],
-  ['ДЛ', 'Дмитро Лисенко', 'Скринінг', 'Етап 1', ''],
-  ['АБ', 'Анна Бондар', 'Технічна співбесіда', 'Етап 3', 'y'],
+  ['ОК', 'Олена Коваль', 'Англійська', '12.11 · 11:00', 'y'],
+  ['ІМ', 'Ігор Мельник', 'Технічна', '12.11 · 16:00', 'y'],
+  ['ТС', 'Тарас Савчук', 'HR-скринінг', '12.11 · 10:00', ''],
+  ['МП', 'Марія Петренко', 'Офер', 'до 18.11', 'ok'],
+  ['ДЛ', 'Дмитро Лисенко', 'HR-скринінг', '12.11 · 15:30', ''],
+  ['АБ', 'Анна Бондар', 'Технічна', '13.11 · 10:30', 'y'],
 ]
 
-export function peopleList() {
-  return `<div class="sechead"><span class="t-over">Цього тижня</span></div><div class="group">${PEOPLE.map(
-    ([i, n, s, p, k]) =>
-      `<div class="lrow two" style="--inset:64px"><div class="lead av">${i}</div><div class="grow col" style="gap:2px"><div class="t-body" style="font-weight:500;${CLAMP2}">${n}</div><div class="t-foot muted trunc">${s}<span class="nw-only"> · ${p}</span></div></div><span class="pill wide-only ${k}">${p}</span>${icon('chevron-right', { size: 18, cls: 'chev' })}</div>`,
-  ).join('')}</div>`
+// R3-08: `fine` (pointer: fine) reserves the «…» slot but draws the button only on the `hover` row (hover / focus / selected).
+export function peopleList({ menu = false, omit = '', fine = false, hover = -1 } = {}) {
+  return `<div class="sechead"><span class="t-over">Цього тижня</span></div><div class="group">${PEOPLE.filter(
+    ([, n]) => n !== omit,
+  )
+    .map(
+      ([i, n, s, p, k], idx) =>
+        `<div class="lrow two" style="--inset:64px"><div class="lead av">${i}</div><div class="grow col" style="gap:2px"><div class="t-body clamp2" style="font-weight:500">${n}</div><div class="t-foot muted" style="overflow-wrap:anywhere">${s}<span class="nw-only"> · ${p}</span></div></div><span class="pill wide-only ${k}">${p}</span>${menu ? `<button type="button" class="iconbtn" aria-haspopup="menu" aria-label="Дії: ${n}" style="margin-right:-8px;flex:none${fine && idx !== hover ? ';visibility:hidden' : ''}">${icon('ellipsis', { size: 22 })}</button>` : icon('chevron-right', { size: 18, cls: 'chev' })}</div>`,
+    )
+    .join('')}</div>`
 }
 
 /** A tab-root screen: status bar, top bar, large title, scroll content, tab bar, «+». */
@@ -223,21 +317,54 @@ export function tabScreen({
   moreBadge = 3,
   showFab = true,
   scrolled = false,
+  search = !NO_SEARCH.has(active),
 }) {
   // Scrolled past the large title: it collapses into the inline 44 px bar (title centred, hairline below).
+  const dockOn = createDock(role, active, w, h)
+  // A modal layer (scrim, alert dialog, dialog) takes the dock out, as it does the FAB (shell-v2 §2): no yellow band peeks between the sheet groups. The list keeps its padding, so nothing shifts.
+  const dock = /class="scrim"|role="(alert)?dialog"/.test(overlay) ? '' : dockOn
   const bar = scrolled
-    ? topBar({ title }).replace(
+    ? topBar({ title, search }).replace(
         '<div class="topbar">',
         '<div class="topbar" style="border-bottom:1px solid var(--separator)">',
       )
-    : topBar()
-  // Tab-root lists end with tab bar + FAB clearance (56 + 16 + 8 above the bar) so «+» never covers a trailing value.
-  const inner = `${banner}${bar}<div class="content">${largeTitle(title, sub)}${body}<div style="height:${TABBAR_H + safeBottom(w) + 80}px"></div></div>${tabBar(role, active, { w, moreBadge })}${showFab ? fab(role, w, active) : ''}`
-  return phone({ w, h, inner, overlay })
+    : topBar({ search })
+  // Tab-root lists end with tab bar + FAB clearance (FAB 56 + 16), so «+» never covers a value; money lists have no FAB (R1-04).
+  // Banners sit in the slot under the top bar (F0-15), above the large title.
+  // R6-04: a scroll offset moves the title and everything under it as ONE scrollport, clipped by .content, so the outgoing
+  // large title never paints over the chips. `scrolled` may be a number: the offset in px.
+  const off = typeof scrolled === 'number' ? scrolled : 0
+  // R9-08 (r10): ONE banner slot on every class: under the title AND the toolbar, above the list, so the title and the
+  // toolbar never move when a banner enters or leaves; only the list below moves, by the banner's height, in one step.
+  const k = banner ? body.indexOf('<div class="sechead"') : -1
+  const withBanner = !banner
+    ? body
+    : k < 0
+      ? banner + body
+      : body.slice(0, k) +
+        `<div data-banner-slot style="padding:8px 0 0">${banner}</div>` +
+        body.slice(k)
+  const inner = `${bar}<div class="content">${off ? `<div style="transform:translateY(-${off}px)">` : ''}${largeTitle(title, sub)}${withBanner}${off ? '</div>' : ''}<div style="height:${TABBAR_H + safeBottom(w) + (dockOn ? dockH(h) + 16 : 72)}px"></div></div>${tabBar(role, active, { w, moreBadge })}${dock}${showFab && !MONEY_LISTS.has(active) ? fab(role, w, active) : ''}`
+  // The pill and the toast stack above the dock and span the width: no FAB slot beside them.
+  if (dockOn)
+    overlay = overlay.replace(
+      // r10: any float inset from the FAB slot (80, or 80 + the «Ще {n}» sibling) loses the FAB's 68 px.
+      /right:(\d+)px;bottom:(\d+)px/g,
+      (m, r, b) =>
+        Number(r) >= FLOAT_RIGHT
+          ? `right:${Number(r) - FLOAT_RIGHT + 12}px;bottom:${Number(b) + dockH(h)}px`
+          : m,
+    )
+  // R9-09 / R10-04 (r10): on every class the scrollport ends 8 px above the floating stack (pills, «Ще {n}», the
+  // snackbar), so nothing actionable is ever painted under a float; the stack is reserved in the scroll geometry.
+  const RESERVE = overlay.includes('data-float')
+    ? `<script>document.fonts.ready.then(()=>{const fs=[...document.querySelectorAll('[data-float]')];if(!fs.length)return;const top=Math.min(...fs.map((f)=>f.getBoundingClientRect().top));const c=document.querySelector('.device .content');if(!c)return;const r=c.getBoundingClientRect();c.style.flex='none';c.style.height=Math.max(0,top-8-r.top)+'px'})</script>`
+    : ''
+  return phone({ w, h, inner, overlay: overlay + RESERVE })
 }
 
 // Role-plausible rows: a SENIOR sees only their own projects' money, a DROP only drop income and
-// payouts, a JUNIOR only their own salary. ADMIN and ACCOUNTANT see the company-wide TXNS above.
+// payouts, a JUNIOR only their own salary. ADMIN sees the company-wide TXNS above.
 const r = (day, t, s, a, time, ic, neg = false, att = false) => ({
   day,
   t,
@@ -333,25 +460,11 @@ const DROP_TXNS = [
     true,
   ),
 ]
-const JUNIOR_TXNS = [
-  r('Сьогодні', 'Зарплата за жовтень', 'Зарплата · виплачено', '+1 200,00 USD', '12:00', 'wallet'),
-  r(
-    '10 жовтня',
-    'Зарплата за вересень',
-    'Зарплата · виплачено',
-    '+1 200,00 USD',
-    '12:00',
-    'wallet',
-  ),
-  r(
-    '10 вересня',
-    'Зарплата за серпень',
-    'Зарплата · виплачено',
-    '+1 150,00 USD',
-    '12:00',
-    'wallet',
-  ),
-]
+export const JUNIOR_TXNS = [
+  r('Сьогодні', 'Зарплата за жовтень', 'Зарплата', '+1 200,00 USD', '12:00', 'wallet'),
+  r('10 жовтня', 'Зарплата за вересень', 'Зарплата', '+1 200,00 USD', '12:00', 'wallet'),
+  r('10 вересня', 'Зарплата за серпень', 'Зарплата', '+1 150,00 USD', '12:00', 'wallet'),
+].map((x) => ({ ...x, tag: 'Виплачено' })) // R3-23: the status leads the meta («Виплачено», 12:00, Зарплата)
 const ROLE_FINANCE = {
   SENIOR: [SENIOR_TXNS, ['Усі', 'Витрати', 'Доходи', 'Період ▾']],
   SENIOR_TEAMLESS: [SENIOR_TXNS, ['Усі', 'Витрати', 'Доходи', 'Період ▾']],
@@ -369,5 +482,5 @@ export function financeBody(role = 'ADMIN') {
 
 /** Interviews list body (HR): search, stage chips, people rows. */
 export function interviewsBody() {
-  return `${searchField('Пошук кандидатів')}${chips(['Усі', 'Скринінг', 'Технічна', 'Клієнт', 'Офер'])}${peopleList()}`
+  return `${searchField('Пошук співбесід')}${chips(['Усі', 'HR-скринінг', 'Технічна', 'З клієнтом', 'Офер'])}${peopleList()}`
 }
