@@ -6492,6 +6492,10 @@ msgstr "Передперегляд оновлено"
 msgid "Поповнює баланс рахунку компанії."
 msgstr "Поповнює баланс рахунку компанії."
 
+#: apps/web/app/lib/nav-model.ts
+msgid "Черга"
+msgstr "Черга"
+
 #: apps/web/app/components/user-profile/resume/ResumeFactsForm.tsx
 msgid "Додати освіту"
 msgstr "Додати освіту"
@@ -10481,6 +10485,10 @@ msgstr "Обмеження швидкості"
 #: apps/web/app/routes/_authenticated/onboarding/index.tsx
 msgid "Ласкаво просимо до CRM"
 msgstr "Ласкаво просимо до CRM"
+
+#: apps/web/app/lib/nav-model.ts
+msgid "Рішення"
+msgstr "Рішення"
 
 #: apps/web/app/components/user-profile/resume/ResumeFactsForm.tsx
 #: apps/web/app/components/users/user-dialog/IdentitySection.tsx

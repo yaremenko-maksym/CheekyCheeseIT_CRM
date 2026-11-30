@@ -122,4 +122,34 @@ describe('MoreSheet', () => {
     renderSheet()
     expect((await screen.findByTestId('avatar')).dataset['doc']).toBe('null')
   })
+
+  // OD-5 (DES-MED-2): bare 24 px icons as more-sheet-admin-375 draws them, no filled tile behind.
+  it('draws every row icon bare, with no filled tile', async () => {
+    renderSheet()
+    const sheet = await screen.findByTestId('more-sheet')
+    const rows = [
+      ...within(sheet)
+        .getAllByRole('link')
+        .filter((row) => row.dataset['testid'] !== 'more-profile-row'),
+      screen.getByRole('button', { name: 'Вийти з акаунта' }),
+    ]
+    expect(rows.length).toBe(items.filter((i) => i.group !== null).length + 1)
+    for (const row of rows) {
+      // eslint-disable-next-line testing-library/no-node-access -- the icon is the row's first child, an svg with no role
+      const icon = row.firstElementChild
+      expect(icon?.tagName.toLowerCase()).toBe('svg')
+      expect(icon).toHaveClass('h-6', 'w-6')
+    }
+    // eslint-disable-next-line testing-library/no-node-access -- a tile is a styled span, it has no role
+    expect(sheet.querySelectorAll('span.bg-accent')).toHaveLength(0)
+  })
+
+  it('insets the row dividers to the label, not the full width', async () => {
+    renderSheet()
+    const row = await screen.findByRole('link', { name: 'Команда' })
+    // eslint-disable-next-line testing-library/no-node-access -- the divider is drawn on the list item, which has no role of its own here
+    const li = row.parentElement
+    expect(li?.className).not.toContain('[&+li>a]:border-t')
+    expect(li).toHaveClass('[&+li]:before:left-[52px]')
+  })
 })

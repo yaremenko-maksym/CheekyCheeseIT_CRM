@@ -52,6 +52,12 @@ export interface NavItem {
   roles: readonly Role[]
   /** `null` only for the profile, which lives in the shell's account entry, not in a group. */
   group: NavGroupId | null
+  /**
+   * The tablet rail's short label (tablet-rail-768), set only where `label` does not fit the 72 px
+   * rail cell on one line (OD-7: never «…», never a wrap). `label` stays the tooltip and the
+   * accessible name. Mapping: «Чекають рішення» → «Рішення», «Черга зовнішніх вакансій» → «Черга».
+   */
+  railLabel?: MessageDescriptor
   activeOptions?: { exact: boolean }
 }
 
@@ -79,6 +85,7 @@ export const NAV_ITEMS: readonly NavItem[] = [
   {
     id: 'pending',
     label: msg`Чекають рішення`,
+    railLabel: msg`Рішення`,
     icon: Clock,
     to: '/pending',
     roles: navRolesFor('/pending'),
@@ -160,6 +167,7 @@ export const NAV_ITEMS: readonly NavItem[] = [
   {
     id: 'job-queue',
     label: msg`Черга зовнішніх вакансій`,
+    railLabel: msg`Черга`,
     icon: Inbox,
     to: '/job-queue',
     roles: navRolesFor('/job-queue'),

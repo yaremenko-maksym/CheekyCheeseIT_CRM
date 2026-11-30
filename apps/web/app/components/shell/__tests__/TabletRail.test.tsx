@@ -2,7 +2,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import type { SessionUser } from '@crm/shared'
 import { loadCatalog } from '@/test/i18n'
-import { railItemsFor } from '@/lib/nav-model'
+import userEvent from '@testing-library/user-event'
+import { NAV_GROUPS, railItemsFor } from '@/lib/nav-model'
 import { TabletRail } from '../TabletRail'
 import { renderInRouter, testUser } from './shell-test-utils'
 
@@ -143,7 +144,9 @@ describe('TabletRail', () => {
     expect(more).toHaveClass('ring-2')
     const hidden = rail.slice(3)
     const rows = within(dialog).getAllByRole('link')
-    expect(rows.map((r) => r.getAttribute('href'))).toEqual(hidden.map((i) => i.to))
+    // Rows follow the sidebar groups (tablet-rail-more-768), not the rail order.
+    const grouped = NAV_GROUPS.flatMap((g) => hidden.filter((i) => i.group === g.id))
+    expect(rows.map((r) => r.getAttribute('href'))).toEqual(grouped.map((i) => i.to))
     const target = hidden.find((i) => i.to !== '/')!
     fireEvent.click(within(dialog).getByRole('link', { name: target.label.message ?? '' }))
     await waitFor(() => expect(router.state.location.pathname).toBe(target.to))
@@ -236,5 +239,102 @@ describe('TabletRail', () => {
     second.unmount()
     renderRail('/finance', { user: testUser })
     expect((await screen.findByTestId('avatar')).dataset['doc']).toBe('null')
+  })
+
+  // OD-7 (DES-MED-1): one line at the default size, never «…»; the short label is the foundation's.
+  it('labels every rail row on one line, with the short rail label and the full accessible name', async () => {
+    renderRail()
+    await screen.findByTestId('tablet-rail')
+    const pending = within(railNav()).getByRole('link', { name: 'Чекають рішення' })
+    expect(within(pending).getByText('Рішення')).toBeInTheDocument()
+    const queue = within(railNav()).getByRole('link', { name: 'Черга зовнішніх вакансій' })
+    expect(within(queue).getByText('Черга')).toBeInTheDocument()
+    for (const link of within(railNav()).getAllByRole('link')) {
+      // eslint-disable-next-line testing-library/no-node-access -- the label is the link's last span, it has no role
+      const label = link.lastElementChild
+      expect(label).toHaveClass('whitespace-nowrap')
+      expect(label?.className).not.toMatch(/line-clamp|truncate/)
+    }
+  })
+
+  it('shows the full name in a tooltip on a short-labelled row', async () => {
+    const user = userEvent.setup()
+    renderRail()
+    await screen.findByTestId('tablet-rail')
+    await user.hover(within(railNav()).getByRole('link', { name: 'Черга зовнішніх вакансій' }))
+    expect(await screen.findByRole('tooltip')).toHaveTextContent('Черга зовнішніх вакансій')
+  })
+
+  it('draws no tooltip on a row whose label is already the full name', async () => {
+    const user = userEvent.setup()
+    renderRail()
+    await screen.findByTestId('tablet-rail')
+    const finance = within(railNav()).getByRole('link', { name: 'Фінанси' })
+    await user.hover(finance)
+    await user.tab()
+    expect(screen.queryByRole('tooltip')).toBeNull()
+    expect(finance).not.toHaveAttribute('data-state')
+  })
+
+  // R10-15 / R3-21 (QA-LOW-2, QA-MED-1): focus moves to the first row, and back to «Ще» on every exit.
+  async function openMoreByKeyboard() {
+    listHeight = 4 * ROW_PX
+    const user = userEvent.setup()
+    renderRail()
+    const more = await screen.findByTestId('rail-more')
+    more.focus()
+    await user.keyboard('{Enter}')
+    const dialog = await screen.findByRole('dialog', { name: 'Ще' })
+    return { user, more, dialog }
+  }
+
+  it('moves focus to the first row when «Ще» opens', async () => {
+    const { dialog } = await openMoreByKeyboard()
+    await waitFor(() => expect(within(dialog).getAllByRole('link')[0]).toHaveFocus())
+  })
+
+  it('returns focus to «Ще» on Esc', async () => {
+    const { user, more } = await openMoreByKeyboard()
+    await user.keyboard('{Escape}')
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    expect(more).toHaveFocus()
+  })
+
+  it('returns focus to «Ще» on ✕', async () => {
+    const { user, more, dialog } = await openMoreByKeyboard()
+    await user.click(within(dialog).getByRole('button', { name: 'Закрити' }))
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    expect(more).toHaveFocus()
+  })
+
+  it('returns focus to «Ще» on a press outside the dialog', async () => {
+    const { more } = await openMoreByKeyboard()
+    // The modal sets `pointer-events: none` on <body>; the press is the scrim tap that lands there.
+    await userEvent.setup({ pointerEventsCheck: 0 }).click(document.body)
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    expect(more).toHaveFocus()
+  })
+
+  // DES-LOW-3: anchored beside the rail with the group overlines (tablet-rail-more-768).
+  it('anchors the «Ще» dialog beside the rail and heads its rows with the groups', async () => {
+    const { dialog } = await openMoreByKeyboard()
+    expect(dialog).toHaveClass('left-24', 'bottom-6', 'translate-x-0', 'translate-y-0')
+    expect(dialog).not.toHaveClass('left-[50%]')
+    expect(dialog).not.toHaveClass('top-[50%]')
+    const hidden = rail.slice(3)
+    const groups = NAV_GROUPS.filter((g) => hidden.some((i) => i.group === g.id))
+    const sections = within(dialog).getAllByRole('region')
+    expect(sections.map((sec) => sec.getAttribute('aria-label'))).toEqual(
+      groups.map((g) => g.label.message),
+    )
+    for (const [index, g] of groups.entries()) {
+      const section = sections[index]!
+      expect(within(section).getByText(g.label.message ?? '')).toBeInTheDocument()
+      expect(
+        within(section)
+          .getAllByRole('link')
+          .map((l) => l.getAttribute('href')),
+      ).toEqual(hidden.filter((i) => i.group === g.id).map((i) => i.to))
+    }
   })
 })

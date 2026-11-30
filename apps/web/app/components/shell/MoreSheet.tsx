@@ -83,7 +83,12 @@ export function MoreSheet({
                   const label = i18n._(item.label)
                   const badge = badgeOf(item)
                   return (
-                    <li key={item.id} className="[&+li>a]:border-t [&+li>a]:border-border/60">
+                    <li
+                      key={item.id}
+                      // OD-5: the divider is inset to the label (16 px padding + 24 px icon + 12 px gap).
+                      // Stryker disable next-line StringLiteral: divider drawing only; the inset is asserted in the test.
+                      className="relative [&+li]:before:absolute [&+li]:before:top-0 [&+li]:before:right-0 [&+li]:before:left-[52px] [&+li]:before:h-px [&+li]:before:bg-border/60"
+                    >
                       <Link
                         to={item.to}
                         // Stryker disable next-line ObjectLiteral: the only item with activeOptions is «Дашборд» at `/`, which the router already matches exactly.
@@ -93,9 +98,8 @@ export function MoreSheet({
                         // Stryker disable next-line StringLiteral: active row weight only; the active state is aria-current, set by the router.
                         className={`${ROW} data-[status=active]:font-semibold`}
                       >
-                        <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-accent">
-                          <item.icon className="h-[18px] w-[18px]" aria-hidden />
-                        </span>
+                        {/* OD-5: a bare 24 px icon, no filled tile (more-sheet-admin-375). */}
+                        <item.icon className="h-6 w-6 shrink-0" aria-hidden />
                         <span className="min-w-0 flex-1 truncate">{label}</span>
                         {badge ? (
                           <span
@@ -125,9 +129,7 @@ export function MoreSheet({
           // Stryker disable next-line StringLiteral: sign-out row styling only.
           className={`${ROW} w-full cursor-pointer rounded-2xl border border-border bg-card text-destructive`}
         >
-          <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-accent">
-            <LogOut className="h-[18px] w-[18px]" aria-hidden />
-          </span>
+          <LogOut className="h-6 w-6 shrink-0" aria-hidden />
           <Trans>Вийти з акаунта</Trans>
         </button>
       </div>

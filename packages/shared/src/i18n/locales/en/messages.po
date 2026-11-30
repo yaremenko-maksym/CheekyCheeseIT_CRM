@@ -6492,6 +6492,10 @@ msgstr "Preview updated"
 msgid "Поповнює баланс рахунку компанії."
 msgstr "Tops up the company account balance."
 
+#: apps/web/app/lib/nav-model.ts
+msgid "Черга"
+msgstr "Queue"
+
 #: apps/web/app/components/user-profile/resume/ResumeFactsForm.tsx
 msgid "Додати освіту"
 msgstr "Add education"
@@ -10481,6 +10485,10 @@ msgstr "Throttled"
 #: apps/web/app/routes/_authenticated/onboarding/index.tsx
 msgid "Ласкаво просимо до CRM"
 msgstr "Welcome to the CRM"
+
+#: apps/web/app/lib/nav-model.ts
+msgid "Рішення"
+msgstr "Decisions"
 
 #: apps/web/app/components/user-profile/resume/ResumeFactsForm.tsx
 #: apps/web/app/components/users/user-dialog/IdentitySection.tsx

@@ -104,4 +104,17 @@ describe('nav-model', () => {
       'job-queue',
     ])
   })
+
+  // OD-7: a rail label is one line at the default size; the two long names get the foundation's
+  // short rail labels (tablet-rail-768), the full name stays the tooltip and the accessible name.
+  it('maps exactly «Чекають рішення» to «Рішення» and the queue to «Черга» on the rail', () => {
+    const short = NAV_ITEMS.filter((item) => item.railLabel !== undefined).map((item) => [
+      item.id,
+      item.railLabel?.message,
+    ])
+    expect(short).toEqual([
+      ['pending', 'Рішення'],
+      ['job-queue', 'Черга'],
+    ])
+  })
 })
