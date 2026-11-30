@@ -164,6 +164,7 @@ export function CreateTransactionDialog({
   useReloadGuard(
     open &&
       (amount !== '' || notes !== '' || receipt.fileName !== '' || receipt.externalUrl !== ''),
+    // Stryker disable next-line StringLiteral: the hold reason is only the description of a private Symbol in reload-guard.ts, never read back, so no test can observe it.
     'dirty-form',
   )
 

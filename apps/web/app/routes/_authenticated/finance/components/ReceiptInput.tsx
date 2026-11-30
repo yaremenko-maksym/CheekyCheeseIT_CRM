@@ -328,6 +328,7 @@ export function ReceiptInput({
 
   // Busy covers the preview decode too, so a second pick cannot race the first.
   const uploading = uploadMutation.isPending || preparing
+  // Stryker disable next-line StringLiteral: the hold reason is only the description of a private Symbol in reload-guard.ts, never read back, so no test can observe it.
   useReloadGuard(uploading, 'upload')
   // Read only inside the file-mode branch below.
   const hasFile = state.documentId || state.previewUrl || state.fileName
