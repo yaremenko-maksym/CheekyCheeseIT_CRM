@@ -53,7 +53,7 @@ describe('avatarDocumentId validation', () => {
 // ─── A3-3: createUserSchema — legalFullName required for contract roles ───────
 
 /**
- * CONTRACT_ROLES = SENIOR | HR | JUNIOR | ACCOUNTANT | DROP
+ * CONTRACT_ROLES = SENIOR | HR | JUNIOR | DROP | MANAGER
  * legalFullName must be present and non-blank for these roles at creation.
  * ADMIN cannot be created (role not in CREATE_ALLOWED_ROLES — separate guard).
  */
@@ -81,6 +81,18 @@ const juniorBase = {
 }
 
 describe('createUserSchema — legalFullName superRefine (A3-3 / A2c)', () => {
+  // manager-role plan, contract PR: a MANAGER signs his own contract, so creating one needs
+  // the legal name exactly like SENIOR / HR.
+  it('fails when MANAGER has no legalFullName, passes with one', () => {
+    const managerBase = { ...juniorBase, email: 'manager@example.com', role: 'MANAGER' as const }
+    const missing = createUserSchema.safeParse(managerBase)
+    expect(missing.success).toBe(false)
+    const legal = (missing.error?.issues ?? []).filter((i) => i.path.join('.') === 'legalFullName')
+    expect(legal.map((i) => i.message)).toEqual(['zod.LEGAL_FULL_NAME_REQUIRED_FOR_CONTRACT'])
+    const ok = createUserSchema.safeParse({ ...managerBase, legalFullName: 'Тестовий Менеджер' })
+    expect(ok.success).toBe(true)
+  })
+
   it('fails when SENIOR has no legalFullName', () => {
     const result = createUserSchema.safeParse(seniorBase)
     expect(result.success).toBe(false)
@@ -1024,7 +1036,7 @@ describe('ACCOUNTANT retirement: no schema accepts the role (plan PR 1a, PR 1d)'
 
   it('contractTargetRoleSchema refuses ACCOUNTANT', () => {
     expect(contractTargetRoleSchema.safeParse('ACCOUNTANT').success).toBe(false)
-    expect(contractTargetRoleSchema.options).toEqual(['HR', 'SENIOR', 'JUNIOR', 'DROP'])
+    expect(contractTargetRoleSchema.options).toEqual(['HR', 'SENIOR', 'JUNIOR', 'DROP', 'MANAGER'])
   })
 
   it('createUserSchema refuses role ACCOUNTANT on the role path', () => {
