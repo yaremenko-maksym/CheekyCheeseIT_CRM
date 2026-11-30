@@ -924,6 +924,12 @@ describe('renderContractSnapshot', () => {
     expect(out.complete).toBe(false)
   })
 
+  it('is incomplete when the only gap is a blank saved value (nothing left in the text)', () => {
+    const out = snap('Mail {{mail}}.', { mail: '   ' })
+    expect(out.snapshot).not.toMatch(/\{\{|\[ВПИШИ/)
+    expect(out).toMatchObject({ unfilledKeys: ['mail'], complete: false })
+  })
+
   it('never lists a standard variable, and lists a repeated token once', () => {
     expect(snap('{{ref}} {{ref}} {{employeeName}} {{onboardingDate}}', {}).unfilledKeys).toEqual([
       'ref',

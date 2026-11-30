@@ -1,7 +1,7 @@
 import { HttpException } from '@nestjs/common'
 import { describe, expect, it, vi } from 'vitest'
 import type { SessionUser } from '@crm/shared'
-import type { EmployeeContract } from '../database/schema'
+import { contractTemplates, type EmployeeContract } from '../database/schema'
 import { EmployeeContractsService } from './employee-contracts.service'
 import { makeNotificationsStub } from '../notifications/__test-helpers__/notifications-stub'
 
@@ -110,12 +110,12 @@ const markReadyUser = {
 /** The template `customVariables` mark-ready reads labels from. */
 function mockTemplateCustomVariables(
   db: ReturnType<typeof makeDb>,
-  customVariables: { key: string; label: string }[],
+  customVariables: { key: string; label?: string }[] | null,
 ) {
   db.db.select.mockReturnValue({
     from: vi.fn().mockReturnValue({
       where: vi.fn().mockReturnValue({
-        limit: vi.fn().mockResolvedValue([{ customVariables }]),
+        limit: vi.fn().mockResolvedValue(customVariables === null ? [] : [{ customVariables }]),
       }),
     }),
   })
@@ -258,6 +258,11 @@ describe('EmployeeContractsService', () => {
 
       const result = await service.markReady('user-uuid', mockViewer)
       expect(result.status).toBe('READY_TO_SIGN')
+      // The snapshot is rendered for THIS signer: the user lookup filters by the contract's user id.
+      const { where } = db.db.query.users.findFirst.mock.calls[0]![0] as {
+        where: (tbl: { id: string }, ops: { eq: (a: unknown, b: unknown) => unknown }) => unknown
+      }
+      expect(where({ id: 'users.id' }, { eq: (a, b) => [a, b] })).toEqual(['users.id', 'user-uuid'])
     })
 
     it('throws 404 USER_NOT_FOUND before any write when the signer row is gone', async () => {
@@ -316,6 +321,8 @@ describe('EmployeeContractsService', () => {
         { key: 'companyEmail', label: 'Email' },
         { key: 'governingLaw', label: 'Право' },
         { key: 'note', label: '   ' },
+        // A stored definition without a label (legacy JSON) falls back to its key.
+        { key: 'undeclaredKey' },
       ])
 
       const err = await service.markReady('user-uuid', mockViewer).catch((e) => e)
@@ -329,7 +336,29 @@ describe('EmployeeContractsService', () => {
           fields: 'Право, Частка менеджера, %, note, Посилання (п. 9.8), undeclaredKey',
         },
       })
+      expect(db.db.select).toHaveBeenCalledWith({
+        customVariables: contractTemplates.customVariables,
+      })
       expect(db.db.transaction).not.toHaveBeenCalled()
+    })
+
+    it('names the fields by key when the source template row is gone', async () => {
+      const contract = makeContract({
+        bodyMarkdown: 'Ref {{privacyNoticeRef}}, law {{governingLaw}}.',
+        customValues: {},
+      })
+      const { service, db } = makeService()
+      db.db.query.employeeContracts.findFirst.mockResolvedValue(contract)
+      db.db.query.users.findFirst.mockResolvedValue(markReadyUser)
+      mockTemplateCustomVariables(db, null)
+
+      const err = await service.markReady('user-uuid', mockViewer).catch((e) => e)
+
+      expect((err as HttpException).getStatus()).toBe(400)
+      expect((err as HttpException).getResponse()).toMatchObject({
+        code: 'CONTRACT_UNFILLED_PLACEHOLDER',
+        params: { fields: 'governingLaw, privacyNoticeRef' },
+      })
     })
 
     it('refuses 400 CONTRACT_BODY_UNFILLED_PLACEHOLDER when the stub is in the body text', async () => {

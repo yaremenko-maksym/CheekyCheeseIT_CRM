@@ -148,12 +148,15 @@ function makeDb({
   userRow = makeUser(),
   insertedRow,
   companyRequisites = null,
+  noCompanyRow = false,
 }: {
   userRow?: ReturnType<typeof makeUser>
   // nextSeq removed: T4 uses crypto.randomBytes instead of sequence
   insertedRow?: ReturnType<typeof makeSignedContract>
   // Part 2: the company_account.requisitesMarkdown current at sign time.
   companyRequisites?: string | null
+  // No company_account row at all (a fresh install).
+  noCompanyRow?: boolean
 } = {}): MockDb & { lastInsertValues: () => Record<string, unknown> | undefined } {
   // T4: findFirst for uniqueness check must return undefined (= candidate is free)
   // so generateUniqueContractNumber succeeds on the first attempt.
@@ -184,12 +187,16 @@ function makeDb({
             users: { findFirst: findUser },
             // Part 2: requisites read INSIDE the tx, current at sign time.
             companyAccount: {
-              findFirst: vi.fn().mockResolvedValue({
-                id: 'acc-1',
-                walletAddress: '0x' + '0'.repeat(40),
-                confirmationThreshold: 12,
-                requisitesMarkdown: companyRequisites,
-              }),
+              findFirst: vi.fn().mockResolvedValue(
+                noCompanyRow
+                  ? undefined
+                  : {
+                      id: 'acc-1',
+                      walletAddress: '0x' + '0'.repeat(40),
+                      confirmationThreshold: 12,
+                      requisitesMarkdown: companyRequisites,
+                    },
+              ),
             },
           },
         }
@@ -739,8 +746,11 @@ describe('SignedContractsService', () => {
       expect(snapshot.endsWith(requisites)).toBe(true)
     })
 
-    it('does NOT add a requisites section when company requisites are empty/null', async () => {
-      const mockDb = makeDb({ insertedRow: makeSignedContract(), companyRequisites: null })
+    it.each([
+      ['company requisites are null', { companyRequisites: null }],
+      ['there is no company account row', { noCompanyRow: true }],
+    ])('does NOT add a requisites section when %s', async (_, dbOpts) => {
+      const mockDb = makeDb({ insertedRow: makeSignedContract(), ...dbOpts })
       const empSvc = makeEmployeeContractsSvc()
       const service = new SignedContractsService(
         mockDb as unknown as DatabaseService,
