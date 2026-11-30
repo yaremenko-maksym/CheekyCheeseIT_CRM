@@ -198,5 +198,6 @@ export function decideExclusive(
 
 /** Exactly one distinct manager is the answer; none or several give NULL (ADMIN assigns). */
 export function singleManager(rows: readonly { managerId: string | null }[]): string | null {
+  // Stryker disable next-line OptionalChaining: equivalent — under length === 1 rows[0] always exists; `?.` only satisfies noUncheckedIndexedAccess
   return rows.length === 1 ? (rows[0]?.managerId ?? null) : null
 }
