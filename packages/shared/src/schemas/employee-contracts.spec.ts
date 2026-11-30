@@ -9,6 +9,7 @@ import { describe, expect, it } from 'vitest'
 import {
   boundedCustomValuesSchema,
   isUnfilledContractValue,
+  revertContractSchema,
   updateCustomValuesSchema,
   updateEmployeeContractSchema,
 } from './employee-contracts'
@@ -145,5 +146,22 @@ describe('isUnfilledContractValue', () => {
     expect(isUnfilledContractValue(' https://example.test/privacy ')).toBe(false)
     // Exact, case-sensitive marker — every seed uses this form (security LOW note).
     expect(isUnfilledContractValue('[впиши: x]')).toBe(false)
+  })
+})
+
+describe('revertContractSchema (QA-M-1)', () => {
+  it.each(['READY_TO_SIGN', 'SIGNED'])('accepts expectedStatus %s', (status) => {
+    expect(revertContractSchema.parse({ expectedStatus: status })).toEqual({
+      expectedStatus: status,
+    })
+  })
+
+  it.each([
+    {},
+    { expectedStatus: 'DRAFT' },
+    { expectedStatus: 'CANCELLED' },
+    { expectedStatus: '' },
+  ])('rejects %j (the expected status is required and revertible)', (body) => {
+    expect(revertContractSchema.safeParse(body).success).toBe(false)
   })
 })

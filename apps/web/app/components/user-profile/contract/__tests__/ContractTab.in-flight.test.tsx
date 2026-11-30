@@ -130,4 +130,10 @@ describe('ContractTab — synchronous in-flight guard on toolbar actions (QA-L-4
       expect(mutate.mock.calls[0]?.[0]).toBe(status)
     },
   )
+
+  it('onRevert on a non-revertible status sends nothing', () => {
+    renderTab() // DRAFT
+    bar.onRevert()
+    expect(mutate).not.toHaveBeenCalled()
+  })
 })
