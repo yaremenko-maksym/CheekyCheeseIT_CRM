@@ -161,13 +161,12 @@ export const detailPerson = (w, h) => personPhone(w, h)
 /** Pushed-screen variant of the canonical money form: no keyboard, empty receipt, the same defaults row as the sheet. */
 export const formMoney = (w, h) => moneyForm({ w, h, variant: 'page', receipt: 'empty' })
 
-/** Keyboard open: the focused field scrolls above the keyboard; the bottom bar rides on top of it. */
+/** Keyboard open: the Опис row swapped to its input (R11-04) scrolls above the keyboard; the bar rides on top of it. */
 export const formKeyboard = (w, h) =>
   moneyForm({
     w,
     h,
     receipt: 'done',
-    expanded: true,
     focus: 'note',
     keyboard: 'text',
     scroll: 'auto',

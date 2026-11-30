@@ -78,7 +78,7 @@ function stateMsg(k, { touch = true, role = 'ADMIN' } = {}) {
   }
   return M[k]
 }
-const msgRow = (k, opts = {}) => {
+export const msgRow = (k, opts = {}) => {
   const [ic, title, body, extra] = stateMsg(k, opts)
   return `<div class="lrow two txn" data-row style="--inset:64px${opts.menu ? ';--act:44px;padding-right:8px' : ''}"><div class="lead" data-track="lead">${icon(ic, { size: 18 })}</div><div class="col msg" style="grid-column:2 / 5;grid-row:1 / span 3;gap:4px;min-width:0"><div class="t-body" data-track="title" data-geo="col1" style="font-weight:600">${title}</div><div class="t-foot muted">${body}</div>${extra}</div></div>`
 }

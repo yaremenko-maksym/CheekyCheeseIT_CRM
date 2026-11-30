@@ -1,3 +1,4 @@
+import { msgRow } from './od.mjs'
 // Primitives v2 at 768 (tablet, touch) and 1440 (desktop, pointer): ListRow, FormField, undo toast,
 // upload pill, skeleton. Sample data is invented.
 import { icon, phone } from './base.mjs'
@@ -162,11 +163,12 @@ export function skeletonDesktop(w, h) {
 
 // ---------- ListRow empty / error (mobile) ----------
 /** Empty and error inside a list: a filtered-empty block, an empty group, a failed group with a safe re-fetch. */
+// R11-05: the filtered-empty message is the state family's first row (`state-filtered-375`), not a centred block.
 export function listrowEmptyError(w, h) {
   const sec = (t) => `<div class="sechead"><span class="t-over">${t}</span></div>`
   const inner = `${topBar({ title: 'ListRow · порожньо і помилка', bell: false, search: false })}<div class="content">
-  ${chips(['Витрати', 'Проєкт «Дельта» ✕', 'Період ▾'])}
-  ${sec('Порожньо після фільтра')}<div class="group"><div class="col" style="align-items:center;text-align:center;gap:4px;padding:22px 20px 14px"><span class="muted">${icon('search-x', { size: 22 })}</span><div class="t-body" style="font-weight:600;margin-top:4px">Немає транзакцій за цим фільтром</div><div class="t-foot muted">Змініть період або проєкт.</div><span class="btn sm ghost" style="color:var(--primary);height:44px;font-size:15px;margin-top:4px">Скинути фільтри</span></div></div>
+  ${chips(['Витрати', 'Проєкт «Альфа» ✕', 'Листопад 2026 ✕'])}
+  ${sec('Порожньо після фільтра')}<div class="group" data-grid>${msgRow('filtered')}</div>
   ${sec('Порожній розділ')}<div class="group"><div class="lrow" style="--inset:16px"><div class="grow t-body muted">Чеків ще немає</div><span class="btn sm ghost" role="button" style="color:var(--primary);height:44px;font-size:15px;padding:0 8px">Додати чек</span></div></div>
   ${sec('Розділ не завантажився')}<div class="group"><div role="alert" class="lrow two" style="--inset:64px"><div class="lead" style="color:var(--destructive)">${icon('circle-alert', { size: 18 })}</div><div class="grow col" style="gap:2px"><div class="t-body" style="font-weight:500">Не вдалося завантажити документи</div><div class="t-foot muted">Решта сторінки працює.</div></div><span class="btn sm secondary" style="height:44px">${icon('rotate-cw', { size: 14 })}Повторити</span></div></div>
   <div style="padding:14px 16px 0" class="t-foot muted">«Повторити» тут лише перечитує дані (GET), це безпечно. Збереження грошей так не повторюється.</div></div>`

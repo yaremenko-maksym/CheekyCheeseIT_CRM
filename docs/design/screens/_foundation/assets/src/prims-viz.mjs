@@ -744,7 +744,7 @@ export function listFooter(w = 375, { menu = false } = {}) {
 }
 
 /** Search on a paged list: a client-side filter says what it covered while more pages exist. */
-export function searchPaged(w, h) {
+export function searchPaged(w, h, state = 'idle') {
   // R7-20: results are not grouped by day, so every row leads its meta with its date («сьогодні» included).
   const rows = [
     // R10-22 (r10): the date rides in the project track («Інфраструктура, сьогодні»), the time alone in the trail
@@ -763,8 +763,29 @@ export function searchPaged(w, h) {
     },
   ]
   const search = `<div style="padding:4px 16px 10px"><div class="row" role="searchbox" aria-label="Пошук транзакцій" style="gap:8px;height:44px;border-radius:12px;background:var(--surface);padding:0 4px 0 12px;font-size:16px"><span style="color:var(--placeholder);display:grid">${icon('search', { size: 18 })}</span><span class="grow">хостинг</span><span role="button" aria-label="Очистити пошук" style="width:44px;height:44px;display:grid;place-items:center;color:var(--muted-fg)">${icon('x', { size: 18 })}</span></div></div>`
-  const covered = `<div class="row" style="gap:12px;padding:12px 16px;justify-content:space-between"><span class="t-foot muted num" style="min-width:0">Шукали серед завантажених, з 9.11</span><span class="btn sm secondary" role="button" style="height:44px;flex:none">Шукати далі</span></div>`
-  const body = `${search}<div class="t-over" style="padding:6px 20px 8px">Результати</div><div class="txnlist" data-list><div class="group" data-grid>${rows.map((r) => txnRow(r)).join('')}</div></div>${covered}`
+  // R11-16: the line says what the search covered. R11-06: the «Шукати далі» states are this same screen (pending,
+  // appended, exhausted); the toolbar and the dock keep their bounds (`geometry.mjs` `search-paged`).
+  const busy = state === 'pending'
+  const since = state === 'idle' || busy ? '9.11' : '2.11'
+  const covered = `<div class="row" style="gap:12px;padding:12px 16px;justify-content:space-between"><span class="t-foot muted num" style="min-width:0">Пошук охопив записи з\u00a0${since}</span><span class="btn sm secondary" role="button"${busy ? ' aria-disabled="true"' : ''} style="height:44px;flex:none"><span class="spin" aria-hidden="true" style="display:grid;animation:none;${busy ? '' : 'visibility:hidden'}">${icon('loader-circle', { size: 16 })}</span>Шукати далі</span></div>`
+  const status = { appended: 'Знайдено ще 1', exhausted: 'Нових збігів немає' }[state]
+  const more =
+    state === 'appended'
+      ? [
+          {
+            t: 'Оренда стійки',
+            s: 'Витрата · Інфраструктура, 4.11',
+            a: '−120,00 USD',
+            time: '16:40',
+            ic: 'receipt',
+            neg: true,
+          },
+        ]
+      : []
+  const statusLine = status
+    ? `<div role="status" class="t-foot muted" style="padding:12px 16px 0">${status}</div>`
+    : ''
+  const body = `${search}<div class="t-over" style="padding:6px 20px 8px">Результати</div><div class="txnlist" data-list><div class="group" data-grid>${[...rows, ...more].map((r) => txnRow(r)).join('')}</div></div>${statusLine}${covered}`
   return tabScreen({ w, h, role: 'ADMIN', active: '/finance', title: 'Фінанси', body })
 }
 

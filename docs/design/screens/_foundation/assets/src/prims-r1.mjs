@@ -334,21 +334,6 @@ export function timefieldPhone(w, h) {
 }
 
 // R3-29: «Шукати далі» result states, one frame: running (spinner, aria-disabled), found, nothing new.
-export function searchPagedPhone(w, h) {
-  const cap = (t) => `<div class="t-over" style="padding:16px 16px 6px">${t}</div>`
-  const line = (text, btn, { busy = false, status = false } = {}) =>
-    `<div class="row" ${status ? 'role="status" ' : ''}style="gap:12px;padding:12px 16px;justify-content:space-between"><span class="t-foot muted num" style="min-width:0">${text}</span>${
-      btn
-        ? `<span class="btn sm secondary" role="button"${busy ? ' aria-disabled="true"' : ''} style="height:44px;flex:none"><span class="spin" aria-hidden="true" style="display:grid;animation:none;${busy ? '' : 'visibility:hidden'}">${icon('loader-circle', { size: 16 })}</span>Шукати далі</span>` /* R9-17: the spinner slot is reserved in every state, so the button keeps its width */
-        : ''
-    }</div>`
-  const inner = `${topBar({ title: 'Фінанси' })}<div class="content">${searchField('оренда').replace('color:var(--placeholder)', 'color:var(--fg)')}
-  ${cap('Пошук триває')}${line('Шукали серед завантажених, з\u00a09.11', true, { busy: true })}
-  ${cap('Знайдено')}${line('Знайдено ще 3', false, { status: true })}${line('Шукали серед завантажених, з\u00a02.11', true)}
-  ${cap('Нічого нового')}${line('Нових збігів немає · шукали з\u00a02.11', true, { status: true })}</div>`
-  return phone({ w, h, inner })
-}
-
 // ---------- Tablet cells (F0-17) ----------
 // R6-06: the touch tablet follows §6 as the phone does: the heading keeps the period total, the reserved value-line
 // slot holds the delta at rest and the selected month (with the 44 px step buttons) when a bar is tapped; the

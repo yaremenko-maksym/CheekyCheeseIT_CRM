@@ -102,6 +102,12 @@ const GROUPS = [
     },
   },
   {
+    // R11-06: the «Шукати далі» states keep the toolbar and the dock where the results screen has them
+    name: 'search-paged',
+    match: /^search-paged(-pending|-appended|-exhausted)?-375$/,
+    parts: { toolbar: '[role=searchbox]', dock: '.dock' },
+  },
+  {
     // R9-08: a banner enters and leaves only at its slot under the toolbar; the title and the toolbar stay.
     name: 'banner-entry',
     match: /^(tabbar-admin-375|state-offline-375|banner-stack-375)$/,

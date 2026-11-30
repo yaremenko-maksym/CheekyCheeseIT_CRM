@@ -600,7 +600,7 @@ reference widths below. Mobile-first: the base is mobile, scale up with `sm` / `
     завершилася» state (the session row below). A create that got a 401 writes its marker as `failed`, and
     «Увійти знову» turns `armed` markers into `failed`.
   - **Wave 1 AC (search on paged lists):** where a list API accepts a search parameter, the search goes to
-    the server and the «Шукали серед завантажених» line never appears (primitives-v2 §3).
+    the server and the «Пошук охопив записи з …» line never appears (primitives-v2 §3).
 - **Offline** never disables creation: the create control (the FAB, the docked button on a Фінанси phone, or the tablet and desktop create control) stays enabled (no dim, no `aria-disabled`). Saving while
   offline gives the inline definite alert above with every value kept.
 - **Money drafts: one state model for any number of drafts.** A **draft** is a money create the user

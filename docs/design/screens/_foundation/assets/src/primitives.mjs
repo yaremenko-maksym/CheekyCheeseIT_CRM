@@ -318,7 +318,9 @@ function allFrames() {
     D('confirm-recreate-768', 768, 1024, confirmRecreateTablet(768, 1024)),
     D('confirm-recreate-1440', 1440, 900, confirmRecreateDesktop(1440, 900)),
     M('timefield-375', 375, 812, r1.timefieldPhone(375, 812)),
-    M('search-paged-states-375', 375, 812, r1.searchPagedPhone(375, 812)),
+    M('search-paged-pending-375', 375, 812, searchPaged(375, 812, 'pending')),
+    M('search-paged-appended-375', 375, 812, searchPaged(375, 812, 'appended')),
+    M('search-paged-exhausted-375', 375, 812, searchPaged(375, 812, 'exhausted')),
     // Owner decisions OD-1 … OD-5 (2026-11-29): the replacement patterns, defined once.
     ...od.frames(),
   ]

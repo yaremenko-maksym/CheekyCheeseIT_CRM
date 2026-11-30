@@ -139,11 +139,15 @@ export function amountBlock({
   )
 }
 /** Group 4, collapsed: the three detail rows as a <dl> on the key track, each a 48 px button that opens its field. */
-export function detailsRows({ project = '', note = '' } = {}) {
+// R11-04: Дата and Проєкт open their picker sheet directly from the row; Опис swaps in place to a 48 px input in the
+// same value column and takes focus (`edit`), and returns to a row on blur.
+export function detailsRows({ project = '', note = '', edit = false } = {}) {
   const row = (k, v, empty = false) =>
     `<div role="button" data-row class="row" style="display:grid;grid-template-columns:96px minmax(0,1fr) 20px;column-gap:12px;align-items:center;min-height:48px;padding:0 12px 0 16px"><dt class="t-foot muted">${k}</dt><dd class="t-body${empty ? ' muted' : ''}" style="margin:0;min-width:0">${v}</dd><span class="chev" style="color:var(--chevron)">${icon('chevron-right', { size: 18 })}</span></div>`
-  return `<div class="t-over">Деталі</div><dl class="group lrow-sep" style="margin:0">${row('Дата', 'Сьогодні, 11.11.2026')}${row('Проєкт', project ? `Проєкт «${project}»` : 'Без проєкту', !project)}${row('Опис', note || 'Не вказано', !note)}</dl>`
+  return `<div class="t-over">Деталі</div><dl class="group lrow-sep" style="margin:0">${row('Дата', 'Сьогодні, 11.11.2026')}${row('Проєкт', project ? `Проєкт «${project}»` : 'Без проєкту', !project)}${edit ? noteEdit(note) : row('Опис', note || 'Не вказано', !note)}</dl>`
 }
+const noteEdit = (note) =>
+  `<div data-row class="row" style="display:grid;grid-template-columns:96px minmax(0,1fr) 20px;column-gap:12px;align-items:center;min-height:48px;padding:4px 12px 4px 16px"><dt class="t-foot muted"><label for="nt">Опис</label></dt><dd style="margin:0;min-width:0;grid-column:2 / 4"><div class="input focus" id="nt" role="textbox" aria-label="Опис" style="height:48px"><span class="grow trunc${note ? '' : ' ph'}">${note ? note + '<span class="caret"></span>' : '<span class="caret"></span>Не вказано'}</span></div></dd></div>`
 /** @deprecated r10: the dotted «Сьогодні · без проєкту · змінити» line is replaced by detailsRows(). */
 export const defaultsRow = (project = '') => detailsRows({ project })
 
@@ -199,7 +203,7 @@ export const moneyBody = ({
           'Деталі',
           `<div class="t-over">Деталі</div><div class="col" style="gap:8px">${optionalFields({ focus, dateError, note, project })}</div>`,
         )
-      : fgroup('Деталі', detailsRows({ project, note }))
+      : fgroup('Деталі', detailsRows({ project, note, edit: focus === 'note' }))
   // The receipt slot keeps one height for empty / uploading / done / link (R9-12); a receipt ERROR (failed upload,
   // USDT conflict) is the one state that may grow it, because it is the thing the user must act on next.
   const err =
