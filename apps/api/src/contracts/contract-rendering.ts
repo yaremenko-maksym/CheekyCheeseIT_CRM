@@ -1,6 +1,13 @@
-import type { InterpolatableVariableKey } from '@crm/shared'
+import {
+  type InterpolatableVariableKey,
+  isUnfilledContractValue,
+  UNFILLED_PLACEHOLDER_MARKER,
+} from '@crm/shared'
 import type { User } from '../database/schema'
 import { CONTRACT_COMPANY } from '../common/pdf/pdf.constants'
+
+/** A `{{key}}` token — the one regex the renderer substitutes and the guard scans. */
+const TOKEN_REGEX = /\{\{([a-zA-Z0-9_]+)\}\}/g
 
 /**
  * Onboarding Phase 6A — pure rendering helpers for MSA contract templates.
@@ -207,7 +214,7 @@ export function renderContractTemplate(
   //   1. Standard variables (from `variables` map above).
   //   2. Custom values (from `customValues` param — admin-defined template vars).
   //   3. Unknown token → left as-is for ADMIN auditing of template authoring mistakes.
-  const body = bodyMarkdown.replace(/\{\{([a-zA-Z0-9_]+)\}\}/g, (match, key: string) => {
+  const body = bodyMarkdown.replace(TOKEN_REGEX, (match, key: string) => {
     if (Object.prototype.hasOwnProperty.call(variables, key)) {
       return variables[key as InterpolatableVariableKey]!
     }
@@ -220,26 +227,49 @@ export function renderContractTemplate(
   return { body, variables }
 }
 
-/** The stub a template leaves for ADMIN to fill (`[ВПИШИ: ...]`); never valid in a signed contract. */
-export const UNFILLED_PLACEHOLDER_MARKER = '[ВПИШИ'
-
 /**
- * Where a contract still holds an unfilled `[ВПИШИ` stub: the custom values the body uses
- * (`keys`, sorted) and the body text itself (`inBody`). Together they cover the rendered
- * body, since renderer variables come from the profile and the company, never from a stub.
+ * The exact text `sign` writes into the snapshot — rendered body plus the company
+ * requisites section — and whether it is complete enough to sign.
+ *
+ * Resolution is `renderContractTemplate`'s, the same the ADMIN preview / PDF uses: standard
+ * variables, then SAVED custom values; a template `defaultValue` is never applied here (the fill
+ * form saves it). Mark-ready and sign both call this, so ADMIN is refused with the same inputs
+ * the signer would be.
+ *
+ *   - `unfilledKeys` — body tokens with no standard variable whose saved custom value is
+ *     missing, blank or still a `[ВПИШИ` stub (sorted, unique).
+ *   - `complete` — no `unfilledKeys`, and the snapshot has no leftover `{{word}}` token and no
+ *     `[ВПИШИ` stub (body text, profile field or company requisites).
  */
-export function findUnfilledPlaceholders(
+export function renderContractSnapshot(
   bodyMarkdown: string,
+  user: ContractRenderUserContext,
+  signedAt: Date,
   customValues: Record<string, string>,
-): { keys: string[]; inBody: boolean } {
-  const keys = Object.entries(customValues)
+  requisitesMarkdown: string | null | undefined,
+): {
+  snapshot: string
+  variables: Record<InterpolatableVariableKey, string>
+  unfilledKeys: string[]
+  complete: boolean
+} {
+  const { body, variables } = renderContractTemplate(bodyMarkdown, user, signedAt, customValues)
+  const snapshot = appendCompanyRequisitesSection(body, requisitesMarkdown)
+  const tokenKeys = new Set(Array.from(bodyMarkdown.matchAll(TOKEN_REGEX), (m) => m[1]!))
+  const unfilledKeys = [...tokenKeys]
     .filter(
-      ([key, value]) =>
-        value.includes(UNFILLED_PLACEHOLDER_MARKER) && bodyMarkdown.includes(`{{${key}}}`),
+      (key) =>
+        !Object.prototype.hasOwnProperty.call(variables, key) &&
+        isUnfilledContractValue(
+          Object.prototype.hasOwnProperty.call(customValues, key) ? customValues[key] : undefined,
+        ),
     )
-    .map(([key]) => key)
     .sort()
-  return { keys, inBody: bodyMarkdown.includes(UNFILLED_PLACEHOLDER_MARKER) }
+  const complete =
+    unfilledKeys.length === 0 &&
+    !new RegExp(TOKEN_REGEX.source).test(snapshot) &&
+    !snapshot.includes(UNFILLED_PLACEHOLDER_MARKER)
+  return { snapshot, variables, unfilledKeys, complete }
 }
 
 /** Heading prepended to the auto-appended company requisites section. */

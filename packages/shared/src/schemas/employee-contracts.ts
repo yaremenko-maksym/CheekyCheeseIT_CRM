@@ -129,3 +129,14 @@ export const contractVariablesResponseSchema = z.object({
 })
 
 export type ContractVariablesResponse = z.infer<typeof contractVariablesResponseSchema>
+
+/** The stub a template leaves for ADMIN to fill (`[ВПИШИ: ...]`); never valid in a signed contract. */
+export const UNFILLED_PLACEHOLDER_MARKER = '[ВПИШИ'
+
+/**
+ * A custom-variable value that still needs ADMIN input: missing, blank, or holding the
+ * `[ВПИШИ` stub. One predicate for the server mark-ready / sign guard and the fill form.
+ */
+export function isUnfilledContractValue(value: string | undefined): boolean {
+  return value === undefined || value.trim() === '' || value.includes(UNFILLED_PLACEHOLDER_MARKER)
+}

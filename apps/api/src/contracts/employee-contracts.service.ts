@@ -23,7 +23,7 @@ import { contractTemplates, employeeContracts, tosAcceptances } from '../databas
 import type { EmployeeContract } from '../database/schema'
 import type { DrizzleTx } from '../database/types'
 import { ContractTemplatesService } from './contract-templates.service'
-import { buildContractVariableMap, findUnfilledPlaceholders } from './contract-rendering'
+import { buildContractVariableMap, renderContractSnapshot } from './contract-rendering'
 
 /**
  * A3-1 — per-employee contract lifecycle.
@@ -146,17 +146,37 @@ export class EmployeeContractsService {
       throw apiError('CONTRACT_NOT_DRAFT', HttpStatus.CONFLICT)
     }
 
-    // CR-M-1 / SO-1: a contract with an unfilled `[ВПИШИ` stub is never offered for signing.
-    const unfilled = findUnfilledPlaceholders(
+    // CR-M-1 / SO2-M-1 / QA-HIGH-1: render exactly what `sign` would snapshot (same inputs,
+    // same resolution as the preview) and never offer a contract for signing while it still
+    // holds an unfilled custom variable, a leftover `{{key}}` or a `[ВПИШИ` stub.
+    const user = await this.db.db.query.users.findFirst({
+      where: (tbl, { eq: eqOp }) => eqOp(tbl.id, userId),
+    })
+    if (!user) throw apiError('USER_NOT_FOUND', HttpStatus.NOT_FOUND)
+    const companyRow = await this.db.db.query.companyAccount.findFirst()
+    const { unfilledKeys, complete } = renderContractSnapshot(
       contract.bodyMarkdown,
+      user,
+      new Date(),
       (contract.customValues as Record<string, string> | null) ?? {},
+      companyRow?.requisitesMarkdown,
     )
-    if (unfilled.keys.length > 0) {
+    if (unfilledKeys.length > 0) {
+      // CR2-M-1: the ADMIN sees field labels, never internal keys; labels and keys only, never values.
+      const [templateRow] = await this.db.db
+        .select({ customVariables: contractTemplates.customVariables })
+        .from(contractTemplates)
+        .where(eq(contractTemplates.id, contract.sourceTemplateId))
+        .limit(1)
+      const definitions = (templateRow?.customVariables as CustomVariable[] | null) ?? []
+      const fields = unfilledKeys.map(
+        (key) => definitions.find((cv) => cv.key === key)?.label?.trim() || key,
+      )
       throw apiError('CONTRACT_UNFILLED_PLACEHOLDER', HttpStatus.BAD_REQUEST, {
-        keys: unfilled.keys.join(', '),
+        fields: fields.join(', '),
       })
     }
-    if (unfilled.inBody) {
+    if (!complete) {
       throw apiError('CONTRACT_BODY_UNFILLED_PLACEHOLDER', HttpStatus.BAD_REQUEST)
     }
 

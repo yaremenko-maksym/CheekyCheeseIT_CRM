@@ -2430,7 +2430,7 @@ msgstr "Can't revert to draft: the contract is already {status, select, DRAFT {a
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/documents-contracts-notifications.ts
 msgid "api-error.CONTRACT_BODY_UNFILLED_PLACEHOLDER"
-msgstr "The contract text still has a “[ВПИШИ: …]” mark — fill it in before sending for signature"
+msgstr "The contract text still holds a placeholder or an unfilled variable — fill it in before sending for signature"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/documents-contracts-notifications.ts
@@ -2485,7 +2485,7 @@ msgstr "Contract template not found"
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/documents-contracts-notifications.ts
 msgid "api-error.CONTRACT_UNFILLED_PLACEHOLDER"
-msgstr "Fill in the variables still marked “[ВПИШИ: …]” before sending for signature: {keys}"
+msgstr "Fill in these fields before sending for signature — they are empty or still hold a placeholder: {fields}"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/documents-contracts-notifications.ts

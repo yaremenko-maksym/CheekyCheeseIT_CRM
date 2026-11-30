@@ -8,6 +8,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   boundedCustomValuesSchema,
+  isUnfilledContractValue,
   updateCustomValuesSchema,
   updateEmployeeContractSchema,
 } from './employee-contracts'
@@ -124,5 +125,25 @@ describe('updateEmployeeContractSchema', () => {
     expect(result.success ? undefined : result.error.issues[0]?.message).toBe(
       'zod.DOCUMENT_BODY_REQUIRED',
     )
+  })
+})
+
+describe('isUnfilledContractValue', () => {
+  it('treats a missing, empty or whitespace-only value as unfilled', () => {
+    expect(isUnfilledContractValue(undefined)).toBe(true)
+    expect(isUnfilledContractValue('')).toBe(true)
+    expect(isUnfilledContractValue('  \n')).toBe(true)
+  })
+
+  it('treats a value still holding the `[ВПИШИ` stub as unfilled', () => {
+    expect(isUnfilledContractValue('[ВПИШИ: число]')).toBe(true)
+    expect(isUnfilledContractValue('see [ВПИШИ: link] here')).toBe(true)
+  })
+
+  it('accepts a real value', () => {
+    expect(isUnfilledContractValue('40')).toBe(false)
+    expect(isUnfilledContractValue(' https://example.test/privacy ')).toBe(false)
+    // Exact, case-sensitive marker — every seed uses this form (security LOW note).
+    expect(isUnfilledContractValue('[впиши: x]')).toBe(false)
   })
 })

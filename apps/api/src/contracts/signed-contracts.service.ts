@@ -14,9 +14,8 @@ import { signedContracts, type User } from '../database/schema'
 import type { DrizzleTx } from '../database/types'
 import { ContractPdfService, type GenerateContractPdfParams } from './contract-pdf.service'
 import {
-  appendCompanyRequisitesSection,
+  renderContractSnapshot,
   renderContractTemplate,
-  UNFILLED_PLACEHOLDER_MARKER,
   type ContractRenderUserContext,
 } from './contract-rendering'
 import { EmployeeContractsService } from './employee-contracts.service'
@@ -134,22 +133,26 @@ export class SignedContractsService {
       // Pass customValues so admin-filled custom variables are baked into the
       // signed snapshot (Screen 2).
       const customValues = (employeeContract.customValues as Record<string, string> | null) ?? {}
-      const { body: renderedBody, variables } = renderContractTemplate(
-        employeeContract.bodyMarkdown,
-        user,
-        signedAt,
-        customValues,
-      )
-
       // Auto-append the «Реквизиты компании» section using the value CURRENT at
       // signing time → baked immutably into this snapshot. Empty requisites add
       // no section. Existing signed rows are never re-appended (only new
       // signings flow through here), preserving their byte-immutability.
       const companyRow = await tx.query.companyAccount.findFirst()
-      const body = appendCompanyRequisitesSection(renderedBody, companyRow?.requisitesMarkdown)
-      // CR-M-1 / SO-1 defence in depth: mark-ready refuses a stub, but a snapshot is never
-      // written with one — the signer is told the contract is not ready yet.
-      if (body.includes(UNFILLED_PLACEHOLDER_MARKER)) {
+      const {
+        snapshot: body,
+        variables,
+        complete,
+      } = renderContractSnapshot(
+        employeeContract.bodyMarkdown,
+        user,
+        signedAt,
+        customValues,
+        companyRow?.requisitesMarkdown,
+      )
+      // CR-M-1 / SO2-M-1 / QA-HIGH-1 defence in depth: mark-ready runs the same check, but a
+      // snapshot is never written with a leftover `{{key}}` or `[ВПИШИ` stub — the signer is
+      // told the contract is not ready yet, before anything is written.
+      if (!complete) {
         throw apiError('CONTRACT_NOT_READY', HttpStatus.CONFLICT)
       }
 

@@ -149,7 +149,7 @@ export const DOCUMENTS_CONTRACTS_NOTIFICATIONS_ERROR_PARAMS = {
   CONTRACT_ALREADY_STATUS_CANNOT_REVERT: ['status'],
   CONTRACT_NOT_READY: [],
   CONTRACT_UNKNOWN_CUSTOM_VARIABLE_KEYS: ['keys'],
-  CONTRACT_UNFILLED_PLACEHOLDER: ['keys'],
+  CONTRACT_UNFILLED_PLACEHOLDER: ['fields'],
   CONTRACT_BODY_UNFILLED_PLACEHOLDER: [],
   EMPLOYEE_CONTRACT_NOT_FOUND: [],
   ADMIN_DOES_NOT_SIGN_CONTRACTS: [],
@@ -329,12 +329,12 @@ export const DOCUMENTS_CONTRACTS_NOTIFICATIONS_ERROR_MESSAGES: Record<
   CONTRACT_UNFILLED_PLACEHOLDER: /* i18n */ {
     id: 'api-error.CONTRACT_UNFILLED_PLACEHOLDER',
     message:
-      'Заповніть змінні, де лишилася позначка «[ВПИШИ: …]», перед відправкою на підпис: {keys}',
+      'Заповніть поля перед відправкою на підпис — вони порожні або ще містять позначку «[ВПИШИ: …]»: {fields}',
   },
   CONTRACT_BODY_UNFILLED_PLACEHOLDER: /* i18n */ {
     id: 'api-error.CONTRACT_BODY_UNFILLED_PLACEHOLDER',
     message:
-      'У тексті контракту лишилася позначка «[ВПИШИ: …]» — заповніть її перед відправкою на підпис',
+      'У тексті контракту лишилася позначка «[ВПИШИ: …]» або незаповнена змінна — заповніть її перед відправкою на підпис',
   },
   EMPLOYEE_CONTRACT_NOT_FOUND: /* i18n */ {
     id: 'api-error.EMPLOYEE_CONTRACT_NOT_FOUND',
@@ -538,9 +538,9 @@ export const DOCUMENTS_CONTRACTS_NOTIFICATIONS_ERROR_FALLBACK_EN: Record<
   CONTRACT_NOT_READY: "The contract isn't ready to sign",
   CONTRACT_UNKNOWN_CUSTOM_VARIABLE_KEYS: 'The template has no such variables: {keys}',
   CONTRACT_UNFILLED_PLACEHOLDER:
-    'Fill in the variables still marked “[ВПИШИ: …]” before sending for signature: {keys}',
+    'Fill in these fields before sending for signature — they are empty or still hold a placeholder: {fields}',
   CONTRACT_BODY_UNFILLED_PLACEHOLDER:
-    'The contract text still has a “[ВПИШИ: …]” mark — fill it in before sending for signature',
+    'The contract text still holds a placeholder or an unfilled variable — fill it in before sending for signature',
   EMPLOYEE_CONTRACT_NOT_FOUND: 'No active employee contract found for this user',
   ADMIN_DOES_NOT_SIGN_CONTRACTS:
     "An administrator doesn't sign a contract — there's nothing to sign",
