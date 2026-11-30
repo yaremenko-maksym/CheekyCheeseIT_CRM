@@ -151,6 +151,10 @@ describe('FormField', () => {
     )
     // The hint lives inside the slot: there is no separate hint line.
     expect(slot).toContainElement(screen.getByText('Invite goes here'))
+    // A shown hint is muted ink; only the error is destructive.
+    expect(screen.getByText('Invite goes here').className.split(' ')).toContain(
+      'text-muted-foreground',
+    )
 
     rerender(field('Enter a full address'))
     // Same node, same classes: the field height does not change.
