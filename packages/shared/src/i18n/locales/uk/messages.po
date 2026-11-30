@@ -1110,6 +1110,10 @@ msgstr "Підключено"
 msgid "Опис вакансії ще завантажується"
 msgstr "Опис вакансії ще завантажується"
 
+#: apps/web/app/routes/_authenticated/projects/ProjectNotFound.tsx
+msgid "Проєкт не знайдено"
+msgstr "Проєкт не знайдено"
+
 #: apps/web/app/components/senior-availability/SeniorAvailabilityLabel.tsx
 #: apps/web/app/components/senior-availability/SeniorAvailabilitySection.tsx
 msgctxt "senior availability"
@@ -4709,6 +4713,7 @@ msgstr "ПриватБанк"
 msgid "Мій проєкт"
 msgstr "Мій проєкт"
 
+#: apps/web/app/routes/_authenticated/projects/ProjectNotFound.tsx
 #: apps/web/app/routes/_authenticated/team/team-detail/components/TeamNotFound.tsx
 msgid "Повернутися до списку"
 msgstr "Повернутися до списку"
@@ -6551,6 +6556,10 @@ msgstr "Потребує заповнення"
 #: apps/web/app/routes/_authenticated/stats.tsx
 msgid "Команда — активність"
 msgstr "Команда — активність"
+
+#: apps/web/app/routes/_authenticated/projects/ProjectNotFound.tsx
+msgid "Можливо, у вас немає доступу до цього проєкту"
+msgstr "Можливо, у вас немає доступу до цього проєкту"
 
 #. placeholder {0}: counts.DRAFT
 #: apps/web/app/routes/_authenticated/vacancies/index.tsx

@@ -4,6 +4,7 @@
  * these pin the same branches with the scope helpers mocked.
  */
 import { describe, expect, it, vi } from 'vitest'
+import { ForbiddenException } from '@nestjs/common'
 import type { CreateProjectDto, SessionUser } from '@crm/shared'
 import { HrAccessService } from '../common/hr-access.service'
 import { isExclusivelyMine, resolveTeamManagerId } from '../common/manager-scope'
@@ -52,6 +53,7 @@ const activeProject = (managerId: string | null, over: Record<string, unknown> =
     seniorId: SENIOR_ID,
     dropId: null,
     managerId,
+    archivedAt: null,
     members: [],
     ...over,
   }) as unknown as ProjectWithRelations
@@ -135,6 +137,26 @@ describe('ProjectAccessService.assertAccess — MANAGER on an ACTIVE project', (
     await expect(
       svc.assertAccess(activeProject(OTHER_MGR), session('MANAGER', MGR)),
     ).rejects.toThrow()
+  })
+
+  it('QA-MED-1: his ARCHIVED project is refused (owner Q1)', async () => {
+    const { svc } = accessService()
+    await expect(
+      svc.assertAccess(
+        activeProject(MGR, { archivedAt: new Date('2026-11-01') }),
+        session('MANAGER', MGR),
+      ),
+    ).rejects.toThrow(ForbiddenException)
+  })
+
+  it('QA-MED-1: the ADMIN still reads an archived project', async () => {
+    const { svc } = accessService()
+    await expect(
+      svc.assertAccess(
+        activeProject(MGR, { archivedAt: new Date('2026-11-01') }),
+        session('ADMIN', 'admin-1'),
+      ),
+    ).resolves.toBeUndefined()
   })
 
   it('managerId = me grants nothing to a non-MANAGER role', async () => {
@@ -236,6 +258,19 @@ describe('ProjectsService.findAll — MANAGER', () => {
       ],
     })
     const res = (await service.findAll(session('MANAGER', MGR))) as { id: string }[]
+    expect(res.map((p) => p.id)).toEqual(['mine'])
+  })
+
+  it('QA-MED-1: never lists his archived project, even on the archived tab', async () => {
+    const { service } = buildProjects({
+      list: [
+        listedProject('mine', MGR),
+        { ...listedProject('mine-archived', MGR), archivedAt: new Date('2026-11-01') },
+      ],
+    })
+    const res = (await service.findAll(session('MANAGER', MGR), { archived: 'all' })) as {
+      id: string
+    }[]
     expect(res.map((p) => p.id)).toEqual(['mine'])
   })
 })

@@ -11,6 +11,7 @@ import { useRoleGuard } from '@/hooks/use-role-guard'
 import { PROJECTS_PAGE_ROLES } from '@/lib/route-access'
 import { api } from '@/lib/axios'
 import { pendingShareAudience } from '@/components/pending-share/cancel-pending-share'
+import { ProjectNotFound } from './ProjectNotFound'
 import { ProjectEditDialog } from './ProjectEditDialog'
 import { PendingShareApprovalBanner } from './ProjectApprovalBanners'
 import { ProjectEffectiveTeamCard } from './ProjectTeamCards'
@@ -53,7 +54,11 @@ function ProjectDetailPage() {
     staleTime: 1000 * 60 * 60,
   })
 
-  const { data: project, isLoading } = useQuery({
+  const {
+    data: project,
+    isLoading,
+    error,
+  } = useQuery({
     queryKey: ['projects', projectId],
     queryFn: () => api.get<ProjectDetailDto>(`/projects/${projectId}`).then((r) => r.data),
     enabled: !!user,
@@ -94,6 +99,9 @@ function ProjectDetailPage() {
   // route is also gated at the layout level (see use-role-guard.ts), so
   // this remains defense-in-depth, not the only guard.
   if (denied) return null
+
+  // QA-LOW-2: a refused (403) or missing (404) project ends the skeleton, like the team page.
+  if (error) return <ProjectNotFound />
 
   if (isLoading || !project) {
     return (
