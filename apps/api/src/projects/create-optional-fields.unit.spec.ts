@@ -20,6 +20,12 @@ import { makeNotificationsStub } from '../notifications/__test-helpers__/notific
 import { makeProposeInTxStub } from '../approvals/__test-helpers__/approvals-stub'
 import { markProjectClientDirty } from '../job-sourcing/dirty-producers'
 // r5 4.6 S5: the roster dirty producers are proven in job-sourcing; here they are inert.
+// The team-manager lookup of PR 3 is a real-DB query (manager-scope.integration.spec.ts); the
+// hand-rolled db mocks here do not model it.
+vi.mock('../common/manager-scope', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../common/manager-scope')>()),
+  resolveTeamManagerId: vi.fn().mockResolvedValue(null),
+}))
 vi.mock('../job-sourcing/dirty-producers')
 
 const ADMIN: SessionUser = {

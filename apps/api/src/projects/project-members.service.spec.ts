@@ -34,7 +34,10 @@ function make(opts: { project?: unknown; target?: unknown; activeMember?: unknow
       update: vi.fn().mockReturnValue({ set }),
     },
   }
-  const access = { assertHrCanManageProject: vi.fn().mockResolvedValue(undefined) }
+  const access = {
+    assertHrCanManageProject: vi.fn().mockResolvedValue(undefined),
+    assertManagerMayStaff: vi.fn().mockResolvedValue(undefined),
+  }
   const notifications = {
     emitInTx: vi.fn(async (_tx: unknown, fn: (s: unknown) => Promise<void>) => fn({})),
     createManyInTx: vi.fn().mockResolvedValue(undefined),

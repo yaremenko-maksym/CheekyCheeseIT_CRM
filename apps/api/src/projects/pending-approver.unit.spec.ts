@@ -21,6 +21,12 @@ import { makeNotificationsStub } from '../notifications/__test-helpers__/notific
 import { makeProposeInTxStub } from '../approvals/__test-helpers__/approvals-stub'
 // r5 4.6 S5: the roster dirty producers are proven in job-sourcing; here they are inert.
 import { markProjectEditDirty } from '../job-sourcing/dirty-producers'
+// The team-manager lookup of PR 3 is a real-DB query (manager-scope.integration.spec.ts); the
+// hand-rolled db mocks here do not model it.
+vi.mock('../common/manager-scope', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../common/manager-scope')>()),
+  resolveTeamManagerId: vi.fn().mockResolvedValue(null),
+}))
 vi.mock('../job-sourcing/dirty-producers', async (importOriginal) => ({
   // The real column predicate decides whether the update opens a transaction; the enqueue is inert.
   ...(await importOriginal<typeof import('../job-sourcing/dirty-producers')>()),
