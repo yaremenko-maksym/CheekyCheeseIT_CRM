@@ -6,7 +6,7 @@ import { frames } from './check-frames.mjs'
 import { measure } from './measure.mjs'
 import { checkContrast } from './contrast.mjs'
 import { checkStrings, checkTable } from './strings.mjs'
-import { assertFrame, assertStable } from './asserts.mjs'
+import { assertFrame, assertStable, counts } from './asserts.mjs'
 
 const here = dirname(fileURLToPath(import.meta.url))
 const repo = join(here, '../../../../../..')
@@ -26,7 +26,9 @@ const outDir = join(here, '../teams')
 const filter = process.argv[2]
 const selected = frames().filter((frame) => !filter || frame.name.includes(filter))
 if (selected.length === 0) throw new Error(`No frames matched: ${filter}`)
-const spec = existsSync(join(here, '../../teams.md')) ? readFileSync(join(here, '../../teams.md'), 'utf8') : ''
+const spec = existsSync(join(here, '../../teams.md'))
+  ? readFileSync(join(here, '../../teams.md'), 'utf8')
+  : ''
 const tableCount = process.env.SKIP_TABLE ? 0 : checkTable(spec)
 const geometry = new Map()
 const contrast = []
@@ -45,7 +47,9 @@ try {
       await page.setContent(frame.html, { waitUntil: 'load' })
       const hasInter = await page.evaluate(async () => {
         await document.fonts.ready
-        return [...document.fonts].some((font) => font.family === 'Inter' && font.status === 'loaded')
+        return [...document.fonts].some(
+          (font) => font.family === 'Inter' && font.status === 'loaded',
+        )
       })
       if (!hasInter) throw new Error(`Foundation Inter font did not load: ${frame.name}`)
       const g = await measure(page, frame)
@@ -56,9 +60,12 @@ try {
       strings += copy.count
       for (const glyph of Object.keys(glyphs)) glyphs[glyph] += copy[glyph]
       masked += await assertFrame(page, frame)
-      if (!process.env.NO_PNG) await page.screenshot({ path: join(outDir, `${frame.name}.png`), fullPage: true })
+      if (!process.env.NO_PNG)
+        await page.screenshot({ path: join(outDir, `${frame.name}.png`), fullPage: true })
     } catch (e) {
-      failures.push(`${frame.name}: ${e.message.split('\n').slice(0, 12).join(' ').replace(/\s+/g, ' ').slice(0, 400)}`)
+      failures.push(
+        `${frame.name}: ${e.message.split('\n').slice(0, 12).join(' ').replace(/\s+/g, ' ').slice(0, 400)}`,
+      )
     }
   }
   if (failures.length) throw new Error(`${failures.length} failing frames:\n${failures.join('\n')}`)
@@ -68,7 +75,7 @@ try {
     `rendered ${selected.length}; measure ${geometry.size} frames / ${offGrid} off-grid rows / ${targets} targets sized; ` +
       `contrast ${contrast.length} checks / ${Math.min(...contrast).toFixed(2)}:1 minimum; ` +
       `strings ${tableCount} bilingual rows / ${strings} visible segments / ${JSON.stringify(glyphs)}; ` +
-      `asserts ${selected.length} frames / ${masked} masked-key checks / ${stableCount} stability comparisons`,
+      `asserts ${selected.length} frames / ${masked} masked-key checks / ${counts.presence} presence-track checks / ${stableCount} stability comparisons`,
   )
 } finally {
   await browser.close()

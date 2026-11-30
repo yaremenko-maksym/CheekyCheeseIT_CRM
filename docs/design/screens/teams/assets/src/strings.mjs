@@ -7,7 +7,12 @@ export function checkTable(markdown) {
   const rows = new Map(
     markdown
       .split('\n')
-      .map((l) => l.split('|').slice(1, -1).map((c) => c.trim()))
+      .map((l) =>
+        l
+          .split('|')
+          .slice(1, -1)
+          .map((c) => c.trim()),
+      )
       .filter((c) => c.length === 3 && /^`\w+`$/.test(c[0]))
       .map(([k, uk, en]) => [k.slice(1, -1), [uk, en]]),
   )
@@ -40,7 +45,10 @@ export async function checkStrings(page) {
   assert.deepEqual(unmapped, [], 'Unmapped copy')
   const text = await page.locator('body').innerText()
   const counts = Object.fromEntries(['·', '—', '…'].map((g) => [g, text.split(g).length - 1]))
-  assert(Object.values(counts).every((n) => n === 0), JSON.stringify(counts))
+  assert(
+    Object.values(counts).every((n) => n === 0),
+    JSON.stringify(counts),
+  )
   for (const [key, value] of items) {
     assert(strings[key], `Unknown key ${key}`)
     assert.equal(value, strings[key][0], `Copy drift: ${key}`)

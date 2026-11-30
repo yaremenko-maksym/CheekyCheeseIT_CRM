@@ -1,9 +1,13 @@
 import assert from 'node:assert/strict'
 
 // The masking matrix: a key the viewer cannot see today never renders; the page h1 exists once.
+export const counts = { presence: 0 }
 export async function assertFrame(page, frame) {
-  const present = await page.evaluate(() => [...new Set([...document.querySelectorAll('[data-copy]')].map((e) => e.dataset.copy))])
-  for (const k of frame.forbid) assert(!present.includes(k), `${frame.name}: masked key rendered: ${k}`)
+  const present = await page.evaluate(() => [
+    ...new Set([...document.querySelectorAll('[data-copy]')].map((e) => e.dataset.copy)),
+  ])
+  for (const k of frame.forbid)
+    assert(!present.includes(k), `${frame.name}: masked key rendered: ${k}`)
   const h1 = await page.locator('h1').count()
   assert.equal(h1, 1, `${frame.name}: one h1`)
   // Presence (owner 2026-11-30): in every member list the presence value sits on ONE column track (same left and
@@ -13,7 +17,12 @@ export async function assertFrame(page, frame) {
       [...g.querySelectorAll('[data-track=presence]')].map((p) => {
         const r = p.getBoundingClientRect()
         const n = p.parentElement.querySelector('[data-track=name]').getBoundingClientRect()
-        return [Math.round(r.x), Math.round(r.right), Math.round(r.top - n.top), p.textContent.trim().length]
+        return [
+          Math.round(r.x),
+          Math.round(r.right),
+          Math.round(r.top - n.top),
+          p.textContent.trim().length,
+        ]
       }),
     ),
   )
@@ -26,7 +35,8 @@ export async function assertFrame(page, frame) {
       assert(len > 0, `${frame.name}: presence without words`)
       presence++
     }
-  return frame.forbid.length + presence
+  counts.presence += presence
+  return frame.forbid.length
 }
 
 // Nothing jumps: at one width, the identity block and the section list sit at the same box in every
@@ -41,10 +51,18 @@ export function assertStable(geometry) {
   for (const [w, list] of byWidth) {
     const views = list.filter((g) => g.base.startsWith('view-') && g.identity)
     for (const g of views) {
-      assert.deepEqual(g.identity.slice(0, 2), views[0].identity.slice(0, 2), `identity moved: ${g.name} vs ${views[0].name}`)
+      assert.deepEqual(
+        g.identity.slice(0, 2),
+        views[0].identity.slice(0, 2),
+        `identity moved: ${g.name} vs ${views[0].name}`,
+      )
       n++
       if (g.sidenav) {
-        assert.deepEqual(g.sidenav.slice(0, 2), views.find((x) => x.sidenav).sidenav.slice(0, 2), `section list moved: ${g.name}`)
+        assert.deepEqual(
+          g.sidenav.slice(0, 2),
+          views.find((x) => x.sidenav).sidenav.slice(0, 2),
+          `section list moved: ${g.name}`,
+        )
         n++
       }
     }

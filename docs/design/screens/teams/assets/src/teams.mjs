@@ -79,8 +79,14 @@ export const strings = {
   loading: ['Завантажуємо команди', 'Loading teams'],
   loadingTeam: ['Завантажуємо команду', 'Loading the team'],
   emptyTitle: ['Команд поки немає', 'No teams yet'],
-  emptyHr: ['Створіть сеньйора, і команда з’явиться тут.', 'Create a senior and the team will appear here.'],
-  emptyAdmin: ['Команда з’являється, коли в систему додають сеньйора.', 'A team appears when a senior is added.'],
+  emptyHr: [
+    'Створіть сеньйора, і команда з’явиться тут.',
+    'Create a senior and the team will appear here.',
+  ],
+  emptyAdmin: [
+    'Команда з’являється, коли в систему додають сеньйора.',
+    'A team appears when a senior is added.',
+  ],
   noResults: ['Нічого не знайдено', 'Nothing found'],
   noResultsHelp: ['Змініть запит або скиньте фільтр.', 'Change the search or reset the filter.'],
   reset: ['Скинути', 'Reset'],
@@ -89,7 +95,10 @@ export const strings = {
   errorHelp: ['Перевірте з’єднання і спробуйте ще раз.', 'Check your connection and try again.'],
   retry: ['Спробувати ще раз', 'Try again'],
   notFound: ['Команду не знайдено', 'Team not found'],
-  notFoundHelp: ['Можливо, її архівували або у вас немає доступу.', 'It may be archived, or you have no access to it.'],
+  notFoundHelp: [
+    'Можливо, її архівували або у вас немає доступу.',
+    'It may be archived, or you have no access to it.',
+  ],
   toList: ['До списку команд', 'Back to teams'],
   // Edit team
   editTitle: ['Редагувати команду', 'Edit team'],
@@ -99,7 +108,10 @@ export const strings = {
   fNotes: ['Нотатки', 'Notes'],
   optional: ['(необов’язково)', '(optional)'],
   fShare: ['Частка сеньйора в команді', 'Senior share in this team'],
-  fShareHint: ['Порожньо: діє частка з профілю сеньйора', 'Empty: the share from the senior profile applies'],
+  fShareHint: [
+    'Порожньо: діє частка з профілю сеньйора',
+    'Empty: the share from the senior profile applies',
+  ],
   save: ['Зберегти', 'Save'],
   cancel: ['Скасувати', 'Cancel'],
   savedTeam: ['Зміни збережено', 'Changes saved'],
@@ -112,7 +124,10 @@ export const strings = {
   hasSenior: ['У команді вже є сеньйор', 'The team already has a senior'],
   addCount: ['Додати: 2', 'Add: 2'],
   // Rotate senior
-  rotateHelp: ['Поточного сеньйора буде знято з команди. Дроп та інші учасники залишаються.', 'The current senior leaves the team. The drop and other members stay.'],
+  rotateHelp: [
+    'Поточного сеньйора буде знято з команди. Дроп та інші учасники залишаються.',
+    'The current senior leaves the team. The drop and other members stay.',
+  ],
   newSenior: ['Новий сеньйор', 'New senior'],
   was: ['Було', 'Before'],
   next: ['Стане', 'After'],
@@ -125,7 +140,10 @@ export const strings = {
   archiveDo: ['Архівувати', 'Archive'],
   // HR create senior
   csTitle: ['Створити сеньйора', 'Create senior'],
-  csHelp: ['Буде створено акаунт сеньйора і команду, де ви HR.', 'This creates a senior account and a team where you are the HR.'],
+  csHelp: [
+    'Буде створено акаунт сеньйора і команду, де ви HR.',
+    'This creates a senior account and a team where you are the HR.',
+  ],
   csName: ['Ім’я та прізвище', 'Full name'],
   csEmail: ['Робоча пошта', 'Work email'],
   csPhone: ['Телефон', 'Phone'],
@@ -136,21 +154,114 @@ export const strings = {
 // ---------- People and teams (invented). Exactly two company partners: the two admins. ----------
 const P = {
   ADMIN: { i: 'ВК', name: 'Віктор Кравець', role: 'ADMIN' },
-  HR: { i: 'ОБ', name: 'Оксана Бойко', role: 'HR', mail: 'oksana.boiko@cheekycheese.example', seen: 'online' },
-  HR2: { i: 'ТМ', name: 'Тарас Мельничук', role: 'HR', mail: 'taras.melnychuk@cheekycheese.example', seen: 'Учора' },
-  SENIOR: { i: 'ОК', name: 'Олексій Коваленко', role: 'SENIOR', mail: 'oleksii.kovalenko@cheekycheese.example', seen: 'online' },
-  SENIOR2: { i: 'ЮГ', name: 'Юлія Гнатюк', role: 'SENIOR', mail: 'yuliia.hnatiuk@cheekycheese.example', seen: '2 год тому' },
-  SENIOR3: { i: 'МБ', name: 'Максим Бондар', role: 'SENIOR', mail: 'maksym.bondar@cheekycheese.example', seen: '12 листопада' },
-  SENIOR4: { i: 'РШ', name: 'Роман Шевчук', role: 'SENIOR', mail: 'roman.shevchuk@cheekycheese.example', seen: '3 вересня' },
-  JUNIOR: { i: 'ІС', name: 'Ігор Сидоренко', role: 'JUNIOR', mail: 'ihor.sydorenko@cheekycheese.example', seen: '25 хв тому' },
-  JUNIOR2: { i: 'СТ', name: 'Софія Ткаченко-Вербицька', role: 'JUNIOR', mail: 'sofiia.tkachenko-verbytska@cheekycheese.example', seen: '4 дні тому' },
-  DROP: { i: 'ДМ', name: 'Денис Мороз', role: 'DROP', mail: 'denys.moroz@cheekycheese.example', seen: 'online' },
+  HR: {
+    i: 'ОБ',
+    name: 'Оксана Бойко',
+    role: 'HR',
+    mail: 'oksana.boiko@cheekycheese.example',
+    seen: 'online',
+  },
+  HR2: {
+    i: 'ТМ',
+    name: 'Тарас Мельничук',
+    role: 'HR',
+    mail: 'taras.melnychuk@cheekycheese.example',
+    seen: 'Учора',
+  },
+  SENIOR: {
+    i: 'ОК',
+    name: 'Олексій Коваленко',
+    role: 'SENIOR',
+    mail: 'oleksii.kovalenko@cheekycheese.example',
+    seen: 'online',
+  },
+  SENIOR2: {
+    i: 'ЮГ',
+    name: 'Юлія Гнатюк',
+    role: 'SENIOR',
+    mail: 'yuliia.hnatiuk@cheekycheese.example',
+    seen: '2 год тому',
+  },
+  SENIOR3: {
+    i: 'МБ',
+    name: 'Максим Бондар',
+    role: 'SENIOR',
+    mail: 'maksym.bondar@cheekycheese.example',
+    seen: '12 листопада',
+  },
+  SENIOR4: {
+    i: 'РШ',
+    name: 'Роман Шевчук',
+    role: 'SENIOR',
+    mail: 'roman.shevchuk@cheekycheese.example',
+    seen: '3 вересня',
+  },
+  JUNIOR: {
+    i: 'ІС',
+    name: 'Ігор Сидоренко',
+    role: 'JUNIOR',
+    mail: 'ihor.sydorenko@cheekycheese.example',
+    seen: '25 хв тому',
+  },
+  JUNIOR2: {
+    i: 'СТ',
+    name: 'Софія Ткаченко-Вербицька',
+    role: 'JUNIOR',
+    mail: 'sofiia.tkachenko-verbytska@cheekycheese.example',
+    seen: '4 дні тому',
+  },
+  DROP: {
+    i: 'ДМ',
+    name: 'Денис Мороз',
+    role: 'DROP',
+    mail: 'denys.moroz@cheekycheese.example',
+    seen: 'online',
+  },
 }
 const T = {
-  alfa: { name: 'Альфа', type: 'SENIOR', lead: 'SENIOR', hr: ['HR'], members: ['SENIOR', 'HR', 'JUNIOR', 'JUNIOR2'], projects: 2, created: '14 січня 2025', chat: true, notes: 'Щопонеділка синк о 10:00.' },
-  beta: { name: 'Бета', type: 'DROP', lead: 'DROP', senior: 'SENIOR2', hr: ['HR', 'HR2'], members: ['DROP', 'SENIOR2', 'HR', 'HR2'], projects: 1, created: '3 березня 2026', chat: true },
-  gamma: { name: 'Гамма, підтримка мобільного застосунку та внутрішніх сервісів', type: 'SENIOR', lead: 'SENIOR3', hr: ['HR2'], members: ['SENIOR3', 'HR2'], projects: 0, created: '20 травня 2026', chat: false },
-  delta: { name: 'Дельта', type: 'SENIOR', lead: 'SENIOR4', hr: ['HR'], members: ['SENIOR4', 'HR'], projects: 0, created: '2 лютого 2025', chat: false, archived: true },
+  alfa: {
+    name: 'Альфа',
+    type: 'SENIOR',
+    lead: 'SENIOR',
+    hr: ['HR'],
+    members: ['SENIOR', 'HR', 'JUNIOR', 'JUNIOR2'],
+    projects: 2,
+    created: '14 січня 2025',
+    chat: true,
+    notes: 'Щопонеділка синк о 10:00.',
+  },
+  beta: {
+    name: 'Бета',
+    type: 'DROP',
+    lead: 'DROP',
+    senior: 'SENIOR2',
+    hr: ['HR', 'HR2'],
+    members: ['DROP', 'SENIOR2', 'HR', 'HR2'],
+    projects: 1,
+    created: '3 березня 2026',
+    chat: true,
+  },
+  gamma: {
+    name: 'Гамма, підтримка мобільного застосунку та внутрішніх сервісів',
+    type: 'SENIOR',
+    lead: 'SENIOR3',
+    hr: ['HR2'],
+    members: ['SENIOR3', 'HR2'],
+    projects: 0,
+    created: '20 травня 2026',
+    chat: false,
+  },
+  delta: {
+    name: 'Дельта',
+    type: 'SENIOR',
+    lead: 'SENIOR4',
+    hr: ['HR'],
+    members: ['SENIOR4', 'HR'],
+    projects: 0,
+    created: '2 лютого 2025',
+    chat: false,
+    archived: true,
+  },
 }
 const ACTIVE_LIST = ['alfa', 'beta', 'gamma']
 const ALL_LIST = ['alfa', 'beta', 'delta', 'gamma']
@@ -161,9 +272,32 @@ const ALL_LIST = ['alfa', 'beta', 'delta', 'gamma']
 // links: member names open the profile (a DROP viewer has no profile access, names are plain text).
 // back: the detail has a way back to the list (SENIOR and DROP land on their one team, no list behind it).
 export const VARIANTS = {
-  admin: { viewer: 'ADMIN', list: ACTIVE_LIST, tabs: true, manage: true, archive: true, links: true, back: true },
-  hr: { viewer: 'HR', self: 'HR', list: ['alfa', 'beta'], create: true, manage: true, links: true, back: true },
-  senior: { viewer: 'SENIOR', self: 'SENIOR', list: ['alfa'], hideJuniors: true, links: true, back: false },
+  admin: {
+    viewer: 'ADMIN',
+    list: ACTIVE_LIST,
+    tabs: true,
+    manage: true,
+    archive: true,
+    links: true,
+    back: true,
+  },
+  hr: {
+    viewer: 'HR',
+    self: 'HR',
+    list: ['alfa', 'beta'],
+    create: true,
+    manage: true,
+    links: true,
+    back: true,
+  },
+  senior: {
+    viewer: 'SENIOR',
+    self: 'SENIOR',
+    list: ['alfa'],
+    hideJuniors: true,
+    links: true,
+    back: false,
+  },
   drop: { viewer: 'DROP', self: 'DROP', list: ['beta'], links: false, back: false },
 }
 // Keys that must never render for a viewer (the masking assert).
@@ -186,8 +320,15 @@ const d = (v, extra = '') => `<span data-fixture${extra}>${v}</span>`
 const isPhone = (w) => w < 640
 const isWide = (w) => w >= 1024
 const twoPane = (w) => w >= 900 && w < 1024
-const SR = 'position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap'
-const ROLE_KEY = { ADMIN: 'roleAdmin', SENIOR: 'roleSenior', JUNIOR: 'roleJunior', HR: 'roleHr', DROP: 'roleDrop' }
+const SR =
+  'position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap'
+const ROLE_KEY = {
+  ADMIN: 'roleAdmin',
+  SENIOR: 'roleSenior',
+  JUNIOR: 'roleJunior',
+  HR: 'roleHr',
+  DROP: 'roleDrop',
+}
 const avatar = (ini, size = 36, square = false, muted = false) =>
   `<span data-fixture aria-hidden="true" style="width:${size}px;height:${size}px;border-radius:${square ? 10 : size / 2}px;background:${muted ? 'var(--surface)' : 'var(--yellow-subtle)'};color:${muted ? 'var(--muted-fg)' : 'var(--primary)'};display:grid;place-items:center;font-size:${Math.round(size * 0.36)}px;font-weight:700;flex:none">${ini}</span>`
 const pill = (k, tone = '') =>
@@ -195,8 +336,10 @@ const pill = (k, tone = '') =>
 const teamIni = (t) => t.name.slice(0, 2).toUpperCase()
 const moreBtn = (label, size = 44, hit = 0) =>
   `<button type="button" class="iconbtn" aria-label="${label}" aria-haspopup="menu"${hit ? ` data-hit="${hit}"` : ''} style="width:${size}px;height:${size}px">${icon('ellipsis', { size: 20 })}</button>`
-const plural = (n, [one, few, many]) => `${n} ${n % 10 === 1 && n % 100 !== 11 ? one : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 10 || n % 100 >= 20) ? few : many}`
-const membersCount = (t) => d(plural(t.members.length, ['учасник', 'учасники', 'учасників']), ' class="num"')
+const plural = (n, [one, few, many]) =>
+  `${n} ${n % 10 === 1 && n % 100 !== 11 ? one : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 10 || n % 100 >= 20) ? few : many}`
+const membersCount = (t) =>
+  d(plural(t.members.length, ['учасник', 'учасники', 'учасників']), ' class="num"')
 
 /**
  * Presence: one fixed track on line 1 of every member row (never a dot on its own, never a line under the name).
@@ -217,12 +360,21 @@ function presence(x) {
  * Every row of one list carries the same children, so every value sits on the same x (measure: data-trow).
  */
 const PRESENCE_W = 104
-function memberRow(key, V, { trigger = false, self = false } = {}) {
+function memberRow(key, V, { trigger = false, self = false, lastHr = false } = {}) {
   const x = P[key]
   const tag = V.links ? 'a' : 'div'
   const label = `${x.name}, ${strings[ROLE_KEY[x.role]][0]}, ${strings.presenceHead[0]}: ${x.seen === 'online' ? strings.online[0] : x.seen}`
-  const you = self ? `<span class="pill y" style="height:20px;font-size:11px;font-weight:600;padding:0 6px;margin-left:6px;vertical-align:2px">${c('you')}</span>` : ''
-  const removable = trigger && V.manage && x.role !== 'SENIOR' && x.role !== 'JUNIOR' && x.role !== 'DROP' && (V.viewer === 'ADMIN' || self)
+  const you = self
+    ? `<span class="pill y" style="height:20px;font-size:11px;font-weight:600;padding:0 6px;margin-left:6px;vertical-align:2px">${c('you')}</span>`
+    : ''
+  // teams MembersCard canRemove, unchanged: never the senior or a junior, never the last HR; HR only removes itself.
+  const removable =
+    trigger &&
+    V.manage &&
+    x.role !== 'SENIOR' &&
+    x.role !== 'JUNIOR' &&
+    !(x.role === 'HR' && lastHr) &&
+    (V.viewer === 'ADMIN' || self)
   const slot = trigger
     ? removable
       ? `<button type="button" class="iconbtn" aria-label="${strings.moreActions[0]}: ${x.name}" aria-haspopup="menu" style="width:44px;height:44px;margin:10px 4px 0 0;flex:none">${icon('ellipsis', { size: 20 })}</button>`
@@ -240,7 +392,11 @@ function memberRow(key, V, { trigger = false, self = false } = {}) {
 function teamRow(id, { selected = false } = {}) {
   const t = T[id]
   const lead = t.type === 'DROP' ? ['leadDrop', P[t.lead].name] : ['leadSenior', P[t.lead].name]
-  const pl = t.archived ? pill('pillArchived', 'warn') : t.type === 'DROP' ? pill('pillDrop') : '<span></span>'
+  const pl = t.archived
+    ? pill('pillArchived', 'warn')
+    : t.type === 'DROP'
+      ? pill('pillDrop')
+      : '<span></span>'
   const bg = selected ? 'var(--raised);box-shadow:inset 2px 0 0 var(--primary)' : 'var(--card)'
   return `<a class="lrow" href="#" data-trow${selected ? ' aria-current="true"' : ''} aria-label="${t.name}" style="display:grid;grid-template-columns:36px minmax(0,1fr) 88px;column-gap:8px;row-gap:2px;align-items:start;padding:12px 16px;min-height:84px;text-decoration:none;color:inherit;background:${bg};--inset:60px"><span style="grid-row:span 3">${avatar(teamIni(t), 36, true, !!t.archived)}</span><span class="t-body" data-fixture style="font-weight:600;line-height:24px;overflow-wrap:anywhere;${t.archived ? 'color:var(--muted-fg)' : ''}">${t.name}</span><span data-edge="end" style="display:flex;justify-content:flex-end">${pl}</span><span class="t-foot muted">${c(lead[0])} ${d(lead[1])}</span><span class="t-foot muted" data-edge="end" style="text-align:right;white-space:nowrap">${membersCount(t)}</span><span class="t-foot muted" style="grid-column:2/-1">${c('hrLabel')} ${d(t.hr.map((h) => P[h].name).join(', '))}</span></a>`
 }
@@ -265,17 +421,32 @@ function kvSection(id, k, rows, key, act = '') {
       : `<div class="kv" style="display:grid;row-gap:4px;padding:12px 16px"><dt class="t-foot muted">${c(rk)}</dt><dd class="t-body" style="margin:0;min-width:0">${v}</dd></div>`
   return `<section aria-labelledby="${id}" style="margin-top:24px">${sectionHead(id, k, act)}<dl data-keytrack class="${key ? '' : 'group'}" style="margin:0;${key ? 'border-top:1px solid var(--separator)' : ''}">${rows.map(row).join('')}</dl></section>`
 }
-const person = (key, V) => (V.links ? `<a href="#" data-hit="44" style="color:var(--primary);text-decoration:none;font-weight:500;padding:12px 0;margin:-12px 0">${d(P[key].name)}</a>` : d(P[key].name))
+const person = (key, V) =>
+  V.links
+    ? `<a href="#" data-hit="44" style="color:var(--primary);text-decoration:none;font-weight:500;padding:12px 0;margin:-12px 0">${d(P[key].name)}</a>`
+    : d(P[key].name)
 function aboutRows(t, V) {
   const rows = []
   if (t.type === 'DROP') {
     rows.push(['kDrop', person(t.lead, V)])
-    rows.push(['kSenior', t.senior ? person(t.senior, V) : `<span style="color:var(--warning)">${c('noSenior')}</span>`])
+    rows.push([
+      'kSenior',
+      t.senior ? person(t.senior, V) : `<span style="color:var(--warning)">${c('noSenior')}</span>`,
+    ])
   } else rows.push(['kSenior', person(t.lead, V)])
-  rows.push(['kHr', t.hr.length ? `<span class="col" style="gap:4px">${t.hr.map((h) => `<span>${person(h, V)}</span>`).join('')}</span>` : c('noHr')])
+  rows.push([
+    'kHr',
+    t.hr.length
+      ? `<span class="col" style="gap:4px">${t.hr.map((h) => `<span>${person(h, V)}</span>`).join('')}</span>`
+      : c('noHr'),
+  ])
   rows.push(['kStatus', t.archived ? pill('pillArchived', 'warn') : pill('pillActive', 'ok')])
   rows.push(['kCreated', d(t.created, ' class="num"')])
-  if (t.chat) rows.push(['kChat', `<a href="#" class="row" style="display:inline-flex;gap:6px;color:var(--primary);text-decoration:none;font-weight:500;min-height:44px;margin:-12px 0">${icon('send', { size: 16 })}${c('openChat')}</a>`])
+  if (t.chat)
+    rows.push([
+      'kChat',
+      `<a href="#" class="row" style="display:inline-flex;gap:6px;color:var(--primary);text-decoration:none;font-weight:500;min-height:44px;margin:-12px 0">${icon('send', { size: 16 })}${c('openChat')}</a>`,
+    ])
   if (t.notes) rows.push(['kNotes', d(t.notes, ' style="overflow-wrap:break-word"')])
   return rows
 }
@@ -296,7 +467,9 @@ function membersSection(id, V, w) {
   const t = T[id]
   const keys = t.members.filter((k) => !(V.hideJuniors && P[k].role === 'JUNIOR'))
   const trigger = !isPhone(w) && V.manage && !t.archived
-  const rows = keys.map((k) => memberRow(k, V, { trigger, self: V.self === k })).join('')
+  const rows = keys
+    .map((k) => memberRow(k, V, { trigger, self: V.self === k, lastHr: t.hr.length <= 1 }))
+    .join('')
   return `<section aria-labelledby="s-members" style="margin-top:24px">${sectionHead('s-members', 'members', V.manage && !t.archived ? 'addMember' : '')}<div class="group" data-members style="margin:0">${rows}</div></section>`
 }
 function detailSections(id, V, w, key) {
@@ -329,7 +502,9 @@ const createBtn = (w) =>
   `<button type="button" class="btn primary" style="min-height:${isWide(w) ? 36 : 44}px;width:100%">${icon('plus', { size: 18 })}${c('createSenior')}</button>`
 const listIds = (V, tab) => (V.tabs ? [ACTIVE_LIST, ALL_LIST, ['delta']][tab] : V.list)
 function listRows(V, { tab = 0, selected = '' } = {}) {
-  return `<div class="group" style="margin:0">${listIds(V, tab).map((id) => teamRow(id, { selected: id === selected })).join('')}</div>`
+  return `<div class="group" style="margin:0">${listIds(V, tab)
+    .map((id) => teamRow(id, { selected: id === selected }))
+    .join('')}</div>`
 }
 // Desktop table: a computed column budget (as the users table): projects, then HR, then members leave first.
 function deskCols(avail) {
@@ -342,7 +517,8 @@ function deskCols(avail) {
     ['colStatus', 112],
   ]
   const need = (cs) => 32 + 200 + cs.slice(1).reduce((s, [, x]) => s + x + 16, 0)
-  for (const drop of ['colProjects', 'colHr', 'colMembers']) if (need(cols) > avail) cols = cols.filter(([k]) => k !== drop)
+  for (const drop of ['colProjects', 'colHr', 'colMembers'])
+    if (need(cols) > avail) cols = cols.filter(([k]) => k !== drop)
   return cols
 }
 function deskTable(V, avail, { tab = 0, selected = '' } = {}) {
@@ -352,11 +528,16 @@ function deskTable(V, avail, { tab = 0, selected = '' } = {}) {
   const head = `<div data-trow style="display:grid;grid-template-columns:${tracks};column-gap:16px;padding:0 16px;height:36px;align-items:center;border-bottom:1px solid var(--separator)">${cols.map(([k]) => `<span class="t-foot muted" style="font-weight:600;${right(k) ? 'text-align:right' : ''}">${c(k)}</span>`).join('')}</div>`
   const cell = (k, id) => {
     const t = T[id]
-    if (k === 'colTeam') return `<a href="#" class="t-sub" style="font-weight:600;color:${t.archived ? 'var(--muted-fg)' : 'inherit'};text-decoration:none;overflow-wrap:anywhere;line-height:24px">${d(t.name)}</a>`
-    if (k === 'colLead') return `<span class="col" style="gap:0"><span class="t-sub">${d(P[t.lead].name)}</span><span class="t-foot muted">${c(t.type === 'DROP' ? 'roleDrop' : 'roleSenior')}</span></span>`
-    if (k === 'colHr') return `<span class="t-sub" style="overflow-wrap:break-word">${d(t.hr.map((h) => P[h].name).join(', '))}</span>`
-    if (k === 'colMembers') return `<span class="t-sub num" style="text-align:right">${d(String(t.members.length))}</span>`
-    if (k === 'colProjects') return `<span class="t-sub num" style="text-align:right">${d(String(t.projects))}</span>`
+    if (k === 'colTeam')
+      return `<a href="#" class="t-sub" style="font-weight:600;color:${t.archived ? 'var(--muted-fg)' : 'inherit'};text-decoration:none;overflow-wrap:anywhere;line-height:24px">${d(t.name)}</a>`
+    if (k === 'colLead')
+      return `<span class="col" style="gap:0"><span class="t-sub">${d(P[t.lead].name)}</span><span class="t-foot muted">${c(t.type === 'DROP' ? 'roleDrop' : 'roleSenior')}</span></span>`
+    if (k === 'colHr')
+      return `<span class="t-sub" style="overflow-wrap:break-word">${d(t.hr.map((h) => P[h].name).join(', '))}</span>`
+    if (k === 'colMembers')
+      return `<span class="t-sub num" style="text-align:right">${d(String(t.members.length))}</span>`
+    if (k === 'colProjects')
+      return `<span class="t-sub num" style="text-align:right">${d(String(t.projects))}</span>`
     return `<span>${t.archived ? pill('pillArchived', 'warn') : pill('pillActive', 'ok')}</span>`
   }
   const rows = (ids) =>
@@ -366,15 +547,28 @@ function deskTable(V, avail, { tab = 0, selected = '' } = {}) {
         return `<div data-trow${sel ? ' aria-current="true"' : ''} style="display:grid;grid-template-columns:${tracks};column-gap:16px;padding:10px 16px;min-height:52px;align-items:start;border-top:1px solid var(--separator);${sel ? 'background:var(--raised);box-shadow:inset 2px 0 0 var(--primary)' : ''}">${cols.map(([k]) => cell(k, id)).join('')}</div>`
       })
       .join('')
-  return { tracks, cols, html: (ids, sk = '') => `<div style="border:1px solid var(--border);border-radius:var(--r-xl);background:var(--card);overflow:hidden"><div>${head}${sk || rows(ids)}</div></div>` }
+  return {
+    tracks,
+    cols,
+    html: (ids, sk = '') =>
+      `<div style="border:1px solid var(--border);border-radius:var(--r-xl);background:var(--card);overflow:hidden"><div>${head}${sk || rows(ids)}</div></div>`,
+  }
 }
 // ---------- Panes and pages per device class ----------
-const sk = (wd, hh = 12, r = 4) => `<span class="sk" style="display:block;width:${wd};height:${hh}px;border-radius:${r}px"></span>`
+const sk = (wd, hh = 12, r = 4) =>
+  `<span class="sk" style="display:block;width:${wd};height:${hh}px;border-radius:${r}px"></span>`
 // A skeleton row is the exact size of a team row (84) / a table row (52).
 const skTeamRow = () =>
   `<div class="lrow" style="display:grid;grid-template-columns:36px minmax(0,1fr) 88px;column-gap:8px;row-gap:8px;padding:14px 16px;min-height:84px;align-items:start;--inset:60px"><span class="sk" style="width:36px;height:36px;border-radius:10px;grid-row:span 3"></span>${sk('60%', 14)}${sk('100%', 20, 6)}${sk('70%')}<span></span>${sk('50%')}</div>`
 const skDeskRows = (cols) =>
-  Array.from({ length: 4 }, () => `<div style="display:grid;grid-template-columns:${cols};column-gap:16px;padding:18px 16px;min-height:52px;border-top:1px solid var(--separator)">${cols.split(' ').map(() => sk('70%')).join('')}</div>`).join('')
+  Array.from(
+    { length: 4 },
+    () =>
+      `<div style="display:grid;grid-template-columns:${cols};column-gap:16px;padding:18px 16px;min-height:52px;border-top:1px solid var(--separator)">${cols
+        .split(' ')
+        .map(() => sk('70%'))
+        .join('')}</div>`,
+  ).join('')
 function notice(ic, tone, title, help, action, tag = 'h2') {
   return `<div role="${tone === 'var(--destructive)' ? 'alert' : 'status'}" class="col" style="gap:8px;align-items:flex-start;padding:16px 0;max-width:520px"><span style="width:44px;height:44px;border-radius:12px;background:var(--surface);border:1px solid var(--border);display:grid;place-items:center;color:${tone}">${icon(ic, { size: 22 })}</span><${tag} class="t-head" style="margin:8px 0 0">${c(title)}</${tag}>${help ? `<div class="t-sub muted">${c(help)}</div>` : ''}${action ? `<div style="margin-top:8px">${action}</div>` : ''}</div>`
 }
@@ -382,10 +576,32 @@ const btn2 = (k, ic = '', cls = 'secondary', w = 375) =>
   `<button type="button" class="btn ${cls}" style="min-height:${isWide(w) ? 36 : 44}px">${ic ? icon(ic, { size: 18 }) : ''}${c(k)}</button>`
 // List body states: rows, loading, empty, no results, error.
 function listBody(V, w, s) {
-  if (s.state === 'loading') return `<div role="status" aria-busy="true"><span data-copy="loading" style="${SR}">${strings.loading[0]}</span><div class="group" style="margin:0">${Array.from({ length: 3 }, skTeamRow).join('')}</div></div>`
-  if (s.state === 'empty') return notice('users-round', 'var(--muted-fg)', 'emptyTitle', V.create ? 'emptyHr' : 'emptyAdmin', '')
-  if (s.state === 'none') return notice('search-x', 'var(--muted-fg)', 'noResults', 'noResultsHelp', btn2('reset', 'rotate-ccw', 'secondary', w))
-  if (s.state === 'error') return notice('circle-alert', 'var(--destructive)', 'error', 'errorHelp', btn2('retry', 'rotate-cw', 'secondary', w))
+  if (s.state === 'loading')
+    return `<div role="status" aria-busy="true"><span data-copy="loading" style="${SR}">${strings.loading[0]}</span><div class="group" style="margin:0">${Array.from({ length: 3 }, skTeamRow).join('')}</div></div>`
+  if (s.state === 'empty')
+    return notice(
+      'users-round',
+      'var(--muted-fg)',
+      'emptyTitle',
+      V.create ? 'emptyHr' : 'emptyAdmin',
+      '',
+    )
+  if (s.state === 'none')
+    return notice(
+      'search-x',
+      'var(--muted-fg)',
+      'noResults',
+      'noResultsHelp',
+      btn2('reset', 'rotate-ccw', 'secondary', w),
+    )
+  if (s.state === 'error')
+    return notice(
+      'circle-alert',
+      'var(--destructive)',
+      'error',
+      'errorHelp',
+      btn2('retry', 'rotate-cw', 'secondary', w),
+    )
   return listRows(V, s)
 }
 function listColumn(V, w, s) {
@@ -397,21 +613,45 @@ function detailBodyState(id, V, w, key, s, withIdentity) {
     const sec = (n) =>
       `<section style="margin-top:24px"><div style="height:16px;margin-bottom:16px">${sk('80px', 10)}</div><div class="${key ? '' : 'group'}" style="${key ? 'border-top:1px solid var(--separator)' : ''}">${Array.from({ length: n }, () => (key ? `<div style="display:grid;grid-template-columns:${key}px minmax(0,1fr);column-gap:16px;padding:16px 0">${sk('72px')}${sk('60%')}</div>` : `<div style="display:grid;row-gap:8px;padding:14px 16px">${sk('72px', 10)}${sk('60%')}</div>`)).join('')}</div></section>`
     const size = isWide(w) ? 64 : 56
-    const idb = withIdentity ? `<div data-identity style="display:grid;grid-template-columns:${size}px minmax(0,1fr);column-gap:16px;align-items:center"><span class="sk" style="width:${size}px;height:${size}px;border-radius:10px"></span><div class="col" style="gap:8px"><h1 style="margin:0;height:28px;display:flex;align-items:center">${sk('160px', 20)}</h1>${sk('110px')}</div></div>` : ''
+    const idb = withIdentity
+      ? `<div data-identity style="display:grid;grid-template-columns:${size}px minmax(0,1fr);column-gap:16px;align-items:center"><span class="sk" style="width:${size}px;height:${size}px;border-radius:10px"></span><div class="col" style="gap:8px"><h1 style="margin:0;height:28px;display:flex;align-items:center">${sk('160px', 20)}</h1>${sk('110px')}</div></div>`
+      : ''
     return `<div role="status" aria-busy="true"><span data-copy="loadingTeam" style="${SR}">${strings.loadingTeam[0]}</span>${idb}${sec(5)}${sec(3)}</div>`
   }
-  if (s.state === 'notfound') return notice('search-x', 'var(--muted-fg)', 'notFound', 'notFoundHelp', btn2('toList', 'arrow-left', 'secondary', w), withIdentity ? 'h1' : 'h2')
+  if (s.state === 'notfound')
+    return notice(
+      'search-x',
+      'var(--muted-fg)',
+      'notFound',
+      'notFoundHelp',
+      btn2('toList', 'arrow-left', 'secondary', w),
+      withIdentity ? 'h1' : 'h2',
+    )
   const body = detailSections(id, V, w, key)
-  return withIdentity ? `${identity(id, w)}${body}` : body.replace('margin-top:24px', 'margin-top:0')
+  return withIdentity
+    ? `${identity(id, w)}${body}`
+    : body.replace('margin-top:24px', 'margin-top:0')
 }
 // The pane / panel header of a team: type over the name (h2), then «Інші дії» or «Лише перегляд».
 function teamHead(id, V, s, { pad = 24, close = false, back = false } = {}) {
   const t = T[id]
   const ld = s.state === 'loading' || s.state === 'notfound'
-  const title = ld ? `<span style="height:36px;display:flex;align-items:center">${sk('140px', 14)}</span>` : `<span class="t-cap muted" style="font-weight:600">${c(t.type === 'DROP' ? 'typeDrop' : 'typeSenior')}</span><h2 class="t-head" style="margin:0;overflow-wrap:anywhere">${d(t.name)}</h2>`
-  const act = ld ? '' : hasMenu(id, V) ? moreBtn(strings.moreActions[0], close ? 36 : 44, close ? 36 : 0) : V.manage ? '' : `<span class="t-cap muted">${c('readOnly')}</span>`
-  const x = close ? `<button type="button" class="iconbtn" aria-label="Закрити панель" data-hit="36" style="width:36px;height:36px">${icon('x', { size: 18 })}</button>` : ''
-  const b = back ? `<button type="button" class="iconbtn" aria-label="Назад">${icon('chevron-left', { size: 24 })}</button>` : ''
+  const title = ld
+    ? `<span style="height:36px;display:flex;align-items:center">${sk('140px', 14)}</span>`
+    : `<span class="t-cap muted" style="font-weight:600">${c(t.type === 'DROP' ? 'typeDrop' : 'typeSenior')}</span><h2 class="t-head" style="margin:0;overflow-wrap:anywhere">${d(t.name)}</h2>`
+  const act = ld
+    ? ''
+    : hasMenu(id, V)
+      ? moreBtn(strings.moreActions[0], close ? 36 : 44, close ? 36 : 0)
+      : V.manage
+        ? ''
+        : `<span class="t-cap muted">${c('readOnly')}</span>`
+  const x = close
+    ? `<button type="button" class="iconbtn" aria-label="Закрити панель" data-hit="36" style="width:36px;height:36px">${icon('x', { size: 18 })}</button>`
+    : ''
+  const b = back
+    ? `<button type="button" class="iconbtn" aria-label="Назад">${icon('chevron-left', { size: 24 })}</button>`
+    : ''
   return `<div class="row" data-panehead style="min-height:56px;padding:6px ${pad - 12}px 6px ${back ? 8 : pad}px;gap:8px;border-bottom:1px solid var(--border);flex:none">${b}<div class="grow col" style="min-width:0">${title}</div>${act}${x}</div>`
 }
 const listHead = (V, w) =>
@@ -425,11 +665,21 @@ function screen(w, h, V, kind, s) {
     const nav = tabBar(V.viewer, V.viewer === 'ADMIN' ? 'more' : '/team', { w })
     const pad = `<div style="height:${TABBAR_H + safeBottom(w) + 24}px"></div>`
     if (kind === 'list') {
-      const bar = topBar({ title: `<h1 style="font:inherit;margin:0;display:inline">${c('title')}</h1>`, bell: false, search: false })
+      const bar = topBar({
+        title: `<h1 style="font:inherit;margin:0;display:inline">${c('title')}</h1>`,
+        bell: false,
+        search: false,
+      })
       inner = `${bar}<div class="content" data-screen style="padding:8px 16px 24px">${listColumn(V, w, s)}${pad}</div>${nav}`
     } else {
       const trailing = s.state ? '' : hasMenu(id, V) ? moreBtn(strings.moreActions[0]) : ''
-      const bar = topBar({ back: V.back, title: c('teamTitle'), bell: false, search: false, trailing })
+      const bar = topBar({
+        back: V.back,
+        title: c('teamTitle'),
+        bell: false,
+        search: false,
+        trailing,
+      })
       inner = `${bar}${s.banner ? `<div data-foundation style="padding-top:4px">${offlineBanner()}</div>` : ''}<div class="content dtl" data-screen style="padding:8px 16px 24px">${detailBodyState(id, V, w, 0, s, true)}${pad}</div>${nav}`
     }
     return phone({ w, h, inner, overlay: s.overlay || '' })
@@ -439,8 +689,27 @@ function screen(w, h, V, kind, s) {
     const detailOf = (one) =>
       `<section class="grow col" aria-label="${strings.teamTitle[0]}" style="background:var(--bg);min-width:0;${one ? '' : 'border-left:1px solid var(--border)'}">${one ? `<div class="row" data-panehead style="height:56px;padding:0 12px 0 8px;gap:8px;border-bottom:1px solid var(--border);flex:none">${V.back ? `<button type="button" class="iconbtn" aria-label="Назад">${icon('chevron-left', { size: 24 })}</button>` : '<span style="width:16px"></span>'}<div class="grow t-head" data-copy="teamTitle">${strings.teamTitle[0]}</div>${!s.state && hasMenu(id, V) ? moreBtn(strings.moreActions[0]) : ''}</div>` : teamHead(id, V, s)}${s.banner && one ? `<div data-foundation style="padding-top:8px">${offlineBanner()}</div>` : ''}<div data-screen style="flex:1;min-height:0;overflow:hidden;padding:20px 24px 24px">${detailBodyState(id, V, w, one ? KEY.pane : KEY.panel, s, one)}</div></section>`
     const empty = `<section class="grow col" style="background:var(--bg);min-width:0;border-left:1px solid var(--border)"><div data-screen role="status" class="col" style="flex:1;align-items:center;justify-content:center;gap:12px;color:var(--muted-fg)">${icon('users-round', { size: 28 })}${c('selectHint', ' class="t-sub"')}</div></section>`
-    if (twoPane(w)) return tablet({ w, h, role: V.viewer, active: '/team', list: listPane, detail: kind === 'detail' ? detailOf(false) : empty, overlay: s.overlay || '' })
-    return tablet({ w, h, role: V.viewer, active: '/team', list: kind === 'detail' ? detailOf(true).replace('class="grow col"', 'style="width:440px;flex:none;" class="col"') : listPane, overlay: s.overlay || '' })
+    if (twoPane(w))
+      return tablet({
+        w,
+        h,
+        role: V.viewer,
+        active: '/team',
+        list: listPane,
+        detail: kind === 'detail' ? detailOf(false) : empty,
+        overlay: s.overlay || '',
+      })
+    return tablet({
+      w,
+      h,
+      role: V.viewer,
+      active: '/team',
+      list:
+        kind === 'detail'
+          ? detailOf(true).replace('class="grow col"', 'style="width:440px;flex:none;" class="col"')
+          : listPane,
+      overlay: s.overlay || '',
+    })
   }
   // Desktop
   const panelW = w >= 1440 ? 480 : 0
@@ -459,24 +728,40 @@ function screen(w, h, V, kind, s) {
     const tools = `<div class="row" data-tools style="gap:12px">${V.tabs ? seg(s.tab || 0, w) : ''}<label class="row" style="gap:8px;width:280px;min-height:36px;padding:0 12px;border-radius:10px;background:var(--surface);border:1px solid var(--border)"><span class="muted" style="display:grid">${icon('search', { size: 16 })}</span>${s.query ? d(s.query, ' class="t-sub"') : `<span class="muted t-sub" data-copy="searchPh">${strings.searchPh[0]}</span>`}</label><button type="button" class="iconbtn" aria-label="${strings.sort[0]}" aria-haspopup="menu" style="width:36px;height:36px;border-radius:9px;background:var(--surface);border:1px solid var(--border)">${icon('arrow-up-down', { size: 16 })}</button><span class="grow"></span>${s.state ? '' : d(plural(listIds(V, s.tab || 0).length, ['команда', 'команди', 'команд']), ' class="t-foot muted num" role="status" style="white-space:nowrap"')}</div>`
     let table
     if (s.state === 'loading') table = tb.html([], skDeskRows(tb.tracks))
-    else if (s.state === 'error' || s.state === 'empty' || s.state === 'none') table = listBody(V, w, s)
+    else if (s.state === 'error' || s.state === 'empty' || s.state === 'none')
+      table = listBody(V, w, s)
     else table = tb.html(listIds(V, s.tab || 0))
     content = `<div data-screen class="col" style="gap:16px">${h1}${s.banner ? `<div data-foundation>${offlineBanner()}</div>` : ''}${tools}${table}</div>`
     if (kind === 'detail') {
       const body = `${teamHead(id, V, s, { close: true })}<div data-screen style="flex:1;min-height:0;overflow:hidden;padding:20px 24px 24px">${detailBodyState(id, V, w, KEY.panel, s, false)}</div>`
-      if (panelW) panel = `<aside aria-label="${strings.teamTitle[0]}" style="width:${panelW}px;flex:none;display:flex;flex-direction:column;border-left:1px solid var(--border);background:var(--bg)">${body}</aside>`
-      else overlay = `<div data-ov><div class="scrim" style="z-index:70"></div><aside role="dialog" aria-modal="true" aria-label="${strings.teamTitle[0]}" style="position:absolute;top:0;right:0;bottom:0;width:420px;z-index:75;display:flex;flex-direction:column;background:var(--bg);border-left:1px solid var(--border);box-shadow:-20px 0 60px oklch(0 0 0 / 0.5)">${body}</aside></div>${overlay}`
+      if (panelW)
+        panel = `<aside aria-label="${strings.teamTitle[0]}" style="width:${panelW}px;flex:none;display:flex;flex-direction:column;border-left:1px solid var(--border);background:var(--bg)">${body}</aside>`
+      else
+        overlay = `<div data-ov><div class="scrim" style="z-index:70"></div><aside role="dialog" aria-modal="true" aria-label="${strings.teamTitle[0]}" style="position:absolute;top:0;right:0;bottom:0;width:420px;z-index:75;display:flex;flex-direction:column;background:var(--bg);border-left:1px solid var(--border);box-shadow:-20px 0 60px oklch(0 0 0 / 0.5)">${body}</aside></div>${overlay}`
     }
   }
   if (!V.tabs && !V.create) content = `${content}`
-  let html = desktop({ w, h, role: V.viewer, active: '/team', crumb, cta: strings.createSenior[0], content, panel, overlay })
-  if (!V.create) html = html.replace(/<span class="btn primary"[^]*?C<\/span><\/span>(?=<\/header>)/, '')
+  let html = desktop({
+    w,
+    h,
+    role: V.viewer,
+    active: '/team',
+    crumb,
+    cta: strings.createSenior[0],
+    content,
+    panel,
+    overlay,
+  })
+  if (!V.create)
+    html = html.replace(/<span class="btn primary"[^]*?C<\/span><\/span>(?=<\/header>)/, '')
   return html
 }
 
 // ---------- Overlays ----------
 function floatPos(w) {
-  return isPhone(w) ? `left:12px;right:12px;bottom:${TABBAR_H + safeBottom(w) + 16}px` : `right:24px;bottom:${isWide(w) ? 24 : 40}px;width:380px`
+  return isPhone(w)
+    ? `left:12px;right:12px;bottom:${TABBAR_H + safeBottom(w) + 16}px`
+    : `right:24px;bottom:${isWide(w) ? 24 : 40}px;width:380px`
 }
 function snackbar(w, k) {
   return `<div data-ov class="toast" role="status" data-snackbar="6000" style="position:absolute;${floatPos(w)};z-index:44;min-height:56px;overflow:hidden;display:flex;align-items:center;gap:12px;padding:0 8px 0 14px"><span style="color:var(--positive);display:grid">${icon('circle-check', { size: 20 })}</span><span class="grow t-sub">${c(k)}</span><button type="button" class="btn ghost" style="color:var(--primary);min-height:44px;padding:0 10px;font-size:15px">${c('undo')}</button><i style="position:absolute;left:0;bottom:0;height:2px;width:62%;background:var(--primary);opacity:0.7"></i></div>`
@@ -494,26 +779,77 @@ const F = (o) => field({ ...o, id: o.id || 'f' + Math.random().toString(36).slic
 function editSheet(w, V) {
   const fields = [
     F({ label: c('fName'), value: d('Альфа'), id: 'f-name' }),
-    F({ label: c('fChat'), value: d('https://t.me/+alfa_team'), hint: c('fChatHint'), id: 'f-chat' }),
-    F({ label: `${c('fNotes')} ${c('optional', ' class="muted" style="font-weight:400"')}`, value: d(T.alfa.notes), id: 'f-notes' }),
+    F({
+      label: c('fChat'),
+      value: d('https://t.me/+alfa_team'),
+      hint: c('fChatHint'),
+      id: 'f-chat',
+    }),
+    F({
+      label: `${c('fNotes')} ${c('optional', ' class="muted" style="font-weight:400"')}`,
+      value: d(T.alfa.notes),
+      id: 'f-notes',
+    }),
   ]
   // The share override is money: ADMIN only (teams.service rejects it from anyone else), it confirms on save.
-  if (V.viewer === 'ADMIN') fields.push(F({ label: `${c('fShare')} ${c('optional', ' class="muted" style="font-weight:400"')}`, value: d('35'), suffix: d('%', ' class="muted"'), hint: c('fShareHint'), id: 'f-share', attrs: 'inputmode="decimal"' }))
+  if (V.viewer === 'ADMIN')
+    fields.push(
+      F({
+        label: `${c('fShare')} ${c('optional', ' class="muted" style="font-weight:400"')}`,
+        value: d('35'),
+        suffix: d('%', ' class="muted"'),
+        hint: c('fShareHint'),
+        id: 'f-share',
+        attrs: 'inputmode="decimal"',
+      }),
+    )
   return sheet(w, 'editTitle', `<div class="col" style="gap:12px">${fields.join('')}</div>`, 'save')
 }
 function confirmShare(w) {
-  let html = moneyEditConfirm(w, { title: strings.fShare[0], date: T.alfa.name, was: '30%', next: '35%', diff: '+5%', wide: !isPhone(w), touch: !isWide(w) })
+  let html = moneyEditConfirm(w, {
+    title: strings.fShare[0],
+    date: T.alfa.name,
+    was: '30%',
+    next: '35%',
+    diff: '+5%',
+    wide: !isPhone(w),
+    touch: !isWide(w),
+  })
   html = html.replace('Змінити суму?', 'Змінити частку?')
   return `<div data-ov data-foundation>${html}</div>`
 }
 const pairGrid = (rows) =>
   `<dl style="display:grid;grid-template-columns:96px minmax(0,1fr);row-gap:10px;column-gap:16px;margin:0;padding:14px 16px;border-radius:12px;background:var(--surface);border:1px solid var(--border)">${rows.map(([k, v]) => `<dt class="t-foot muted" style="padding-top:2px">${c(k)}</dt><dd class="t-sub" style="margin:0;min-width:0;overflow-wrap:anywhere">${v}</dd>`).join('')}</dl>`
 function rotateSheet(w) {
-  const pick = F({ label: c('newSenior'), value: d('Роман Шевчук'), tag: 'button', suffix: icon('chevron-down', { size: 18 }), id: 'f-sen' })
-  return sheet(w, 'rotateSenior', `${pick}${pairGrid([['was', d(P.SENIOR2.name)], ['next', d(P.SENIOR4.name, ' style="font-weight:600"')]])}`, 'rotateDo', { help: 'rotateHelp' })
+  const pick = F({
+    label: c('newSenior'),
+    value: d('Роман Шевчук'),
+    tag: 'button',
+    suffix: icon('chevron-down', { size: 18 }),
+    id: 'f-sen',
+  })
+  return sheet(
+    w,
+    'rotateSenior',
+    `${pick}${pairGrid([
+      ['was', d(P.SENIOR2.name)],
+      ['next', d(P.SENIOR4.name, ' style="font-weight:600"')],
+    ])}`,
+    'rotateDo',
+    { help: 'rotateHelp' },
+  )
 }
 function archiveSheet(w) {
-  return sheet(w, 'archiveTitle', `<div class="t-foot muted" style="margin-bottom:8px">${c('archiveImpact')}</div>${pairGrid([['impactMembers', d('4', ' class="num"')], ['impactProjects', d('2', ' class="num"')]]).replace('grid-template-columns:96px', 'grid-template-columns:200px')}`, 'archiveDo', { danger: true })
+  return sheet(
+    w,
+    'archiveTitle',
+    `<div class="t-foot muted" style="margin-bottom:8px">${c('archiveImpact')}</div>${pairGrid([
+      ['impactMembers', d('4', ' class="num"')],
+      ['impactProjects', d('2', ' class="num"')],
+    ]).replace('grid-template-columns:96px', 'grid-template-columns:200px')}`,
+    'archiveDo',
+    { danger: true },
+  )
 }
 function addSheet(w) {
   const opt = (key, on, dis = '') => {
@@ -521,32 +857,61 @@ function addSheet(w) {
     return `<label class="lrow" style="display:grid;grid-template-columns:24px 36px minmax(0,1fr);column-gap:12px;align-items:center;padding:10px 16px;min-height:60px;${dis ? 'opacity:0.55' : ''}"><span aria-hidden="true" style="width:22px;height:22px;border-radius:6px;border:2px solid ${on ? 'var(--primary)' : 'var(--input-border)'};background:${on ? 'var(--primary)' : 'transparent'};display:grid;place-items:center;color:var(--primary-fg)">${on ? icon('check', { size: 14, stroke: 3 }) : ''}</span>${avatar(x.i, 36)}<span class="col" style="gap:2px;min-width:0"><span class="t-body" data-fixture style="font-weight:500">${x.name}</span>${dis ? c(dis, ' class="t-foot muted"') : c(ROLE_KEY[x.role], ' class="t-foot muted"')}</span></label>`
   }
   const search = `<label class="row" style="gap:8px;min-height:44px;padding:0 12px;border-radius:10px;background:var(--surface);border:1px solid var(--border)"><span class="muted" style="display:grid">${icon('search', { size: 18 })}</span><span class="muted t-body" data-copy="addSearch">${strings.addSearch[0]}</span></label>`
-  return sheet(w, 'addTitle', `${search}<div class="group" style="margin-top:12px">${opt('HR2', true)}${opt('JUNIOR2', true)}${opt('SENIOR3', false, 'hasSenior')}</div>`, 'addCount', { help: 'addHelp' })
+  return sheet(
+    w,
+    'addTitle',
+    `${search}<div class="group" style="margin-top:12px">${opt('HR2', true)}${opt('JUNIOR2', true)}${opt('SENIOR3', false, 'hasSenior')}</div>`,
+    'addCount',
+    { help: 'addHelp' },
+  )
 }
 function createSheet(w) {
   const f = [
     F({ label: c('csName'), value: d('Марко Литвин'), id: 'c-n' }),
     F({ label: c('csEmail'), value: d('marko.lytvyn@cheekycheese.example'), id: 'c-e' }),
-    F({ label: `${c('csPhone')} ${c('optional', ' class="muted" style="font-weight:400"')}`, value: d('+380 67 000 00 41'), id: 'c-p' }),
-    F({ label: c('csShare'), value: d('30'), suffix: d('%', ' class="muted"'), id: 'c-s', attrs: 'inputmode="decimal"' }),
+    F({
+      label: `${c('csPhone')} ${c('optional', ' class="muted" style="font-weight:400"')}`,
+      value: d('+380 67 000 00 41'),
+      id: 'c-p',
+    }),
+    F({
+      label: c('csShare'),
+      value: d('30'),
+      suffix: d('%', ' class="muted"'),
+      id: 'c-s',
+      attrs: 'inputmode="decimal"',
+    }),
   ]
-  return sheet(w, 'csTitle', `<div class="col" style="gap:12px">${f.join('')}</div>`, 'csDo', { help: 'csHelp' })
+  return sheet(w, 'csTitle', `<div class="col" style="gap:12px">${f.join('')}</div>`, 'csDo', {
+    help: 'csHelp',
+  })
 }
 
 // ---------- The frame matrix ----------
-const heightOf = (w, tall) => (isPhone(w) ? (tall ? 1500 : w <= 320 ? 568 : 812) : isWide(w) ? 900 : tall ? 1180 : 1024)
+const heightOf = (w, tall) =>
+  isPhone(w) ? (tall ? 1500 : w <= 320 ? 568 : 812) : isWide(w) ? 900 : tall ? 1180 : 1024
 function frame(name, w, v, kind, s = {}, { tall = false, team } = {}) {
   const V = VARIANTS[v]
   const h = heightOf(w, tall)
   const st = { ...s }
   if (typeof st.overlay === 'function') st.overlay = st.overlay(w, V)
-  return { name: `${name}-${w}`, base: name, width: w, height: h, lang: 'uk', variant: v, forbid: forbidden(v, team || s.id || V.list[0]), html: page(screen(w, h, V, kind, st), { width: w }) }
+  return {
+    name: `${name}-${w}`,
+    base: name,
+    width: w,
+    height: h,
+    lang: 'uk',
+    variant: v,
+    forbid: forbidden(v, team || s.id || V.list[0]),
+    html: page(screen(w, h, V, kind, st), { width: w }),
+  }
 }
 export function frames() {
   const out = []
   for (const w of widths) {
     const L = (n, v, s = {}) => out.push(frame(n, w, v, 'list', s))
-    const D = (n, v, s = {}) => out.push(frame(n, w, v, 'detail', s, { tall: !s.overlay && !s.state }))
+    const D = (n, v, s = {}) =>
+      out.push(frame(n, w, v, 'detail', s, { tall: !s.overlay && !s.state }))
     L('list-admin', 'admin')
     L('list-admin-all', 'admin', { tab: 1 })
     L('list-admin-archive', 'admin', { tab: 2 })
