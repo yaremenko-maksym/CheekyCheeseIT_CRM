@@ -8,6 +8,9 @@ import {
 } from '@tanstack/react-router'
 import type { ReactNode } from 'react'
 import { describe, expect, it, vi } from 'vitest'
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
+import { Badge } from '../badge'
 import { ListRow } from '../list-row'
 
 /** Renders a row inside a minimal in-memory router, so `Link` has the context it needs. */
@@ -195,7 +198,10 @@ describe('ListRow', () => {
 
     const row = screen.getByRole('button', { name: 'Оренда офісу' })
     expect(row.getAttribute('aria-current')).toBe('true')
-    expect(row.className).toContain('bg-accent')
+    expect(row.className).toContain('bg-raised')
+    // Pressed keeps its own token, so pressing a selected row still reads as a press.
+    expect(row.className).toContain('active:bg-accent')
+    expect(row.className).not.toMatch(/(^| )bg-accent( |$)/)
     expect(row.className).toContain('shadow-[inset_2px_0_0_var(--primary)]')
   })
 
@@ -205,7 +211,7 @@ describe('ListRow', () => {
     const row = screen.getByRole('button', { name: 'Оренда офісу' })
     expect(row.hasAttribute('aria-current')).toBe(false)
     expect(row.className).not.toContain('shadow-[inset')
-    expect(row.className).not.toMatch(/(^| )bg-accent( |$)/)
+    expect(row.className).not.toContain('bg-raised')
   })
 
   it('marks a selected link row with aria-current', async () => {
@@ -280,6 +286,65 @@ describe('ListRow', () => {
     rerender(<ListRow title="Оренда офісу" />)
     expect(root()?.className).not.toContain('shadow-[inset')
     expect(root()?.hasAttribute('aria-current')).toBe(false)
+  })
+
+  // D1 (OD-4): line 2 is 20 px whatever the trailing slot holds, so the row stays at the skeleton's 64.
+  it('fixes the trailing slot at the 20px line height and centres its content', () => {
+    render(
+      <ListRow
+        title="Хмарний хостинг"
+        meta="−86,40 USD"
+        type="Витрата"
+        trailing={
+          <>
+            <Badge size="compact">Очікує</Badge>
+            <span>09:12</span>
+          </>
+        }
+      />,
+    )
+
+    const trail = screen.getByText('09:12').parentElement as HTMLElement
+    expect(trail.className).toMatch(/(^| )h-5( |$)/)
+    expect(trail.className).not.toContain('min-h-5')
+    expect(trail.className).toContain('items-center')
+  })
+
+  it('draws the compact status badge 18px tall: a 16px line and a 1px border', () => {
+    render(<Badge size="compact">Очікує</Badge>)
+
+    const className = screen.getByText('Очікує').className
+    expect(className).toContain('h-[18px]')
+    expect(className).toContain('leading-4')
+    expect(className).toContain('py-0')
+    expect(className).not.toContain('py-0.5')
+  })
+
+  it('keeps the default badge size unchanged', () => {
+    render(<Badge>Очікує</Badge>)
+
+    expect(screen.getByText('Очікує').className).toContain('py-0.5')
+    expect(screen.getByText('Очікує').className).not.toContain('h-[18px]')
+    expect(screen.getByText('Очікує').className).toContain('bg-primary')
+    expect(screen.getByText('Очікує').className).toContain('px-2.5')
+  })
+
+  // C1: a <button> or <a> allows phrasing content only.
+  it('renders the grid as a span, so it is valid inside a button', () => {
+    render(<ListRow title="Оренда офісу" onPress={vi.fn()} />)
+
+    const row = screen.getByRole('button', { name: 'Оренда офісу' })
+    expect(row.querySelector('div')).toBeNull()
+    expect(grid(screen.getByText('Оренда офісу')).tagName).toBe('SPAN')
+  })
+
+  // D2: the selected fill is its own surface step, not the pressed colour.
+  it('defines the --raised token from foundation 7.1 and maps it to bg-raised', () => {
+    const css = readFileSync(resolve(__dirname, '../../../styles/globals.css'), 'utf8')
+
+    expect(css).toContain('--color-raised: var(--raised);')
+    const dark = css.slice(css.indexOf('.dark {'))
+    expect(dark).toMatch(/--raised: oklch\(0\.19 0\.012 85\);/)
   })
 })
 

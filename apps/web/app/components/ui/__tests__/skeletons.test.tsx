@@ -41,7 +41,8 @@ describe('skeletons', () => {
     expect(areas[2]).toContain('[grid-area:line2]')
     expect(areas[3]).toContain('[grid-area:trail]')
     // Each line box is the loaded 20 px line, so the bars cannot change the row height.
-    for (const className of areas) expect(className).toContain('min-h-5')
+    for (const className of areas.slice(0, 3)) expect(className).toContain('min-h-5')
+    expect(areas[3]).toMatch(/(^| )h-5( |$)/)
     expect(bars(container)).toHaveLength(5)
   })
 

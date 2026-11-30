@@ -37,7 +37,8 @@ export const ROW_ROOT_CLASS = '@container block w-full text-left text-foreground
 const INTERACTIVE_CLASS =
   'transition-colors [-webkit-touch-callout:none] hover:bg-accent/50 active:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset'
 
-const SELECTED_CLASS = 'bg-accent shadow-[inset_2px_0_0_var(--primary)]'
+/** The one selection cue (§12.0): the `--raised` surface step, distinct from the pressed `--accent`. */
+const SELECTED_CLASS = 'bg-raised shadow-[inset_2px_0_0_var(--primary)]'
 
 const AREAS =
   "[grid-template-areas:'title_amount'_'line2_trail'] grid-cols-[minmax(0,1fr)_max-content]"
@@ -48,7 +49,7 @@ const WIDE_LEAD_AREAS =
 
 /** Line-1 text: 15 / 20 under 552 px (title and amount the same size), 16 from 552 px. */
 const LINE1_TEXT = 'min-h-5 text-[15px] leading-5 @min-[552px]:text-base'
-const LINE2_TEXT = 'flex min-h-5 items-center text-[13px] leading-5 text-muted-foreground'
+const LINE2_TEXT = 'flex items-center text-[13px] leading-5 text-muted-foreground'
 
 interface RowGridProps {
   title: ReactNode
@@ -78,7 +79,7 @@ export function RowGrid({
 }: RowGridProps) {
   const areas = leading == null ? AREAS : leadFromWide ? `${AREAS} ${WIDE_LEAD_AREAS}` : LEAD_AREAS
   return (
-    <div
+    <span
       data-slot="list-row-grid"
       className={cn(
         'grid w-full content-center items-start gap-x-2 px-4 py-3',
@@ -110,7 +111,7 @@ export function RowGrid({
       {line2 == null ? null : (
         <span
           className={cn(
-            'flex-wrap gap-x-3 [grid-area:line2] [overflow-wrap:anywhere] @min-[552px]:gap-x-2',
+            'min-h-5 flex-wrap gap-x-3 [grid-area:line2] [overflow-wrap:anywhere] @min-[552px]:gap-x-2',
             LINE2_TEXT,
           )}
         >
@@ -120,14 +121,15 @@ export function RowGrid({
       {trailing == null ? null : (
         <span
           className={cn(
-            'gap-2 justify-self-end whitespace-nowrap tabular-nums [grid-area:trail]',
+            // A fixed 20 px box: a chip, clip or time never grows line 2, so the row stays at the skeleton's 64 px.
+            'h-5 gap-2 justify-self-end whitespace-nowrap tabular-nums [grid-area:trail]',
             LINE2_TEXT,
           )}
         >
           {trailing}
         </span>
       )}
-    </div>
+    </span>
   )
 }
 
