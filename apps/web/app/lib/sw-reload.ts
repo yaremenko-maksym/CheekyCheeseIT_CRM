@@ -1,3 +1,5 @@
+import { onReloadReleased } from './reload-guard'
+
 /**
  * Deferred page reload on Service Worker change (controllerchange).
  *
@@ -51,6 +53,35 @@ export function shouldReloadOnControllerChange({
   navigating,
 }: SWReloadOptions): boolean {
   return hadControllerAtLoad && !alreadyReloading && !busy && (!pageVisible || navigating)
+}
+
+export interface NavigationEventLike {
+  fromLocation?: unknown
+  hrefChanged?: boolean
+}
+
+/**
+ * Returns true only when a router onResolved event represents a real navigation:
+ * it must have a prior location (`fromLocation`) and `hrefChanged` must be true.
+ * Initial route resolution and same-URL invalidations return false.
+ */
+export function isRealNavigation(event?: NavigationEventLike): boolean {
+  return Boolean(event?.fromLocation && event.hrefChanged)
+}
+
+/**
+ * Subscribes to reload release notifications and queues the callback in a
+ * microtask so it reads the hold count after any replacement effect (such as
+ * React StrictMode remount or a reason change with active remaining true)
+ * re-holds.
+ */
+export function subscribeReloadReleased(
+  onRelease: () => void,
+  subscribe: typeof onReloadReleased = onReloadReleased,
+): () => void {
+  return subscribe(() => {
+    queueMicrotask(onRelease)
+  })
 }
 
 /**

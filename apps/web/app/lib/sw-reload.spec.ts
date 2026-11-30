@@ -1,5 +1,11 @@
 import { describe, expect, it, vi } from 'vitest'
-import { pollForUpdates, shouldReloadOnControllerChange } from './sw-reload'
+import {
+  isRealNavigation,
+  pollForUpdates,
+  shouldReloadOnControllerChange,
+  subscribeReloadReleased,
+} from './sw-reload'
+import { holdReload } from './reload-guard'
 
 describe('shouldReloadOnControllerChange', () => {
   it('returns false on first-ever SW install (no controller at load)', () => {
@@ -163,5 +169,54 @@ describe('pollForUpdates', () => {
     } finally {
       vi.useRealTimers()
     }
+  })
+})
+
+describe('isRealNavigation', () => {
+  it('returns false for initial resolution (no fromLocation)', () => {
+    expect(
+      isRealNavigation({
+        fromLocation: undefined,
+        hrefChanged: true,
+      }),
+    ).toBe(false)
+  })
+
+  it('returns false for same-URL invalidation (hrefChanged is false)', () => {
+    expect(
+      isRealNavigation({
+        fromLocation: { href: '/dashboard' },
+        hrefChanged: false,
+      }),
+    ).toBe(false)
+  })
+
+  it('returns true for a real href change', () => {
+    expect(
+      isRealNavigation({
+        fromLocation: { href: '/dashboard' },
+        hrefChanged: true,
+      }),
+    ).toBe(true)
+  })
+
+  it('returns false when event is undefined or has no fromLocation or hrefChanged', () => {
+    expect(isRealNavigation(undefined)).toBe(false)
+    expect(isRealNavigation({})).toBe(false)
+  })
+})
+
+describe('subscribeReloadReleased', () => {
+  it('queues callback in a microtask when reload is released', async () => {
+    let ran = false
+    const unsubscribe = subscribeReloadReleased(() => {
+      ran = true
+    })
+    const release = holdReload('dirty-form')
+    release()
+    expect(ran).toBe(false)
+    await new Promise<void>((resolve) => queueMicrotask(resolve))
+    expect(ran).toBe(true)
+    unsubscribe()
   })
 })

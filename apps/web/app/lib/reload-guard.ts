@@ -16,7 +16,17 @@ export function holdReload(reason: ReloadHoldReason): () => void {
   holds.add(hold)
   return () => {
     // Only the release that actually drops the last hold notifies: a repeated release is a no-op.
-    if (holds.delete(hold) && holds.size === 0) releasedListeners.forEach((cb) => cb())
+    if (holds.delete(hold) && holds.size === 0) {
+      const snapshot = Array.from(releasedListeners)
+      for (const cb of snapshot) {
+        if (!releasedListeners.has(cb)) continue
+        try {
+          cb()
+        } catch (error) {
+          reportError(error)
+        }
+      }
+    }
   }
 }
 

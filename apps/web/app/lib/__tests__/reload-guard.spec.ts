@@ -42,4 +42,72 @@ describe('reload-guard', () => {
     expect(second).toHaveBeenCalledTimes(1)
     offSecond()
   })
+
+  it('a throwing listener does not stop the next one, and does not throw out of release()', () => {
+    const errorReported = vi.fn()
+    vi.stubGlobal('reportError', errorReported)
+    const boom = new Error('subscriber boom')
+    const bad = vi.fn(() => {
+      throw boom
+    })
+    const good = vi.fn()
+
+    const offBad = onReloadReleased(bad)
+    const offGood = onReloadReleased(good)
+
+    try {
+      const release = holdReload('upload')
+      expect(() => release()).not.toThrow()
+
+      expect(bad).toHaveBeenCalledTimes(1)
+      expect(good).toHaveBeenCalledTimes(1)
+      expect(errorReported).toHaveBeenCalledWith(boom)
+    } finally {
+      offBad()
+      offGood()
+      vi.unstubAllGlobals()
+    }
+  })
+
+  it('a listener that unsubscribes and re-subscribes during dispatch is called once per drop', () => {
+    let callCount = 0
+    let unsubscribe: () => void = () => {}
+    const listener = vi.fn(() => {
+      callCount += 1
+      if (callCount > 5) throw new Error('infinite loop detected')
+      unsubscribe()
+      unsubscribe = onReloadReleased(listener)
+    })
+    unsubscribe = onReloadReleased(listener)
+
+    const release = holdReload('upload')
+    release()
+
+    expect(callCount).toBe(1)
+    expect(listener).toHaveBeenCalledTimes(1)
+
+    unsubscribe()
+  })
+
+  it('skips a listener that was unsubscribed during dispatch by an earlier listener', () => {
+    let secondCalled = false
+    let offSecond: () => void = () => {}
+    const first = vi.fn(() => {
+      offSecond()
+    })
+    const second = vi.fn(() => {
+      secondCalled = true
+    })
+    const offFirst = onReloadReleased(first)
+    offSecond = onReloadReleased(second)
+
+    const release = holdReload('upload')
+    release()
+
+    expect(first).toHaveBeenCalledTimes(1)
+    expect(second).not.toHaveBeenCalled()
+    expect(secondCalled).toBe(false)
+
+    offFirst()
+  })
 })

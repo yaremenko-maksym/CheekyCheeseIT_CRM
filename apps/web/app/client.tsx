@@ -8,10 +8,16 @@ import {
   PRELOAD_RELOAD_RESET_MS,
   PRELOAD_RELOAD_TS_KEY,
 } from './lib/preload-reload'
-import { pollForUpdates, shouldReloadOnControllerChange } from './lib/sw-reload'
+import {
+  isRealNavigation,
+  type NavigationEventLike,
+  pollForUpdates,
+  shouldReloadOnControllerChange,
+  subscribeReloadReleased,
+} from './lib/sw-reload'
 import { aDialogIsOpen } from './hooks/use-any-dialog-open'
 import { pendingWriteCount } from './lib/axios'
-import { isReloadHeld, onReloadReleased } from './lib/reload-guard'
+import { isReloadHeld } from './lib/reload-guard'
 import { queryClient } from './lib/query-client'
 import { activateLocale, readPreLoginLocale } from './lib/i18n'
 import { stashPrefillFromLocation } from './lib/external-prefill'
@@ -74,7 +80,7 @@ if (typeof window !== 'undefined') {
 // Stale lazy chunks are still caught by vite:preloadError (see above).
 // The guard logic lives in ./lib/sw-reload (covered by unit tests).
 // Set by the SW block below; the router (created later) calls it on every resolved navigation.
-let flushReloadOnNavigation: (() => void) | undefined
+let flushReloadOnNavigation: ((event?: NavigationEventLike) => void) | undefined
 if (typeof window !== 'undefined' && 'serviceWorker' in navigator) {
   try {
     const hadControllerAtLoad = navigator.serviceWorker.controller !== null
@@ -108,8 +114,10 @@ if (typeof window !== 'undefined' && 'serviceWorker' in navigator) {
       flushPendingReload()
     })
     document.addEventListener('visibilitychange', () => flushPendingReload())
-    onReloadReleased(() => flushPendingReload(false))
-    flushReloadOnNavigation = () => flushPendingReload(true)
+    subscribeReloadReleased(() => flushPendingReload(false))
+    flushReloadOnNavigation = (event) => {
+      if (isRealNavigation(event)) flushPendingReload(true)
+    }
 
     // Периодический poll чтобы idle-вкладки замечали редеплой.
     navigator.serviceWorker.ready
