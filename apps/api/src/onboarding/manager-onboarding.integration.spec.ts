@@ -114,14 +114,18 @@ describe.skipIf(!hasDatabaseUrl())('MANAGER onboarding: contract from the MANAGE
       app.admin,
       'PATCH',
       `/api/users/${app.manager.id}/contract/custom-values`,
-      { customValues: { managerSharePercent: '17', companyEmail: 'notices@company.test' } },
+      // the admin fill form saves the effective value of every variable (default unless edited)
+      {
+        customValues: {
+          ...Object.fromEntries(
+            MANAGER_CONTRACT.customVariables.map((v) => [v.key, v.defaultValue ?? '']),
+          ),
+          managerSharePercent: '17',
+          companyEmail: 'notices@company.test',
+        },
+      },
     )
     expect(values.status).toBe(200)
-    // another user's employee contract stays refused for the MANAGER
-    const foreign = await app.call(app.manager, 'GET', `/api/users/${app.admin.id}/contract`)
-    expect(foreign.status).toBe(403)
-    expect(isOnboardingBlock(foreign.body)).toBe(false)
-
     const ready = await app.call(app.admin, 'POST', `/api/users/${app.manager.id}/contract/ready`)
     expect([200, 201]).toContain(ready.status)
     const status = await app.call(app.manager, 'GET', '/api/onboarding/status')
@@ -140,8 +144,8 @@ describe.skipIf(!hasDatabaseUrl())('MANAGER onboarding: contract from the MANAGE
     const snapshot = signed.rows[0]!.body_markdown_snapshot
     expect(snapshot).toContain('Роль / Role: Manager')
     expect(snapshot).toContain(LEGAL_NAME)
-    expect(snapshot).toContain('17')
-    expect(snapshot).not.toMatch(/\{\{\w+\}\}/)
+    expect(snapshot).toContain('notices@company.test')
+    expect([...new Set(snapshot.match(/\{\{\w+\}\}/g) ?? [])]).toEqual([])
 
     // still blocked until the ToS is accepted
     const between = await app.call(app.manager, 'GET', PROBE)
@@ -156,5 +160,12 @@ describe.skipIf(!hasDatabaseUrl())('MANAGER onboarding: contract from the MANAGE
     const after = await app.call(app.manager, 'GET', PROBE)
     expect(after.status).toBe(200)
     expect(JSON.stringify(after.body)).toContain(LEGAL_NAME)
+    // onboarded, his own employee contract answers him; another user's is refused by the handler
+    const own = await app.call(app.manager, 'GET', `/api/users/${app.manager.id}/contract`)
+    expect(own.status).toBe(200)
+    expect((own.body as { status: string }).status).toBe('SIGNED')
+    const foreign = await app.call(app.manager, 'GET', `/api/users/${app.admin.id}/contract`)
+    expect(foreign.status).toBe(403)
+    expect(isOnboardingBlock(foreign.body)).toBe(false)
   })
 })
