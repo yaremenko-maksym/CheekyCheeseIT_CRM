@@ -1,6 +1,7 @@
 /* eslint-disable testing-library/no-node-access, testing-library/no-container -- skeletons carry no role or text; their shape is the contract */
 import { render } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
+import { ListRow } from '../list-row'
 import { CardSkeleton, ChartSkeleton, FormSkeleton, ListSkeleton, RowSkeleton } from '../skeletons'
 
 /** Every pulse block under a skeleton root, in DOM order. */
@@ -8,22 +9,56 @@ function bars(container: HTMLElement): string[] {
   return Array.from(container.querySelectorAll('.animate-pulse'), (el) => el.className)
 }
 
+/** The skeleton row's grid. */
+function skeletonGrid(container: HTMLElement): HTMLElement {
+  const found = container.querySelector<HTMLElement>('[data-slot="list-row-grid"]')
+  if (!found) throw new Error('no row grid')
+  return found
+}
+
 describe('skeletons', () => {
-  it('RowSkeleton keeps the row height and the avatar, title, meta and value blocks', () => {
+  // L5 (OD-4): the skeleton is the loaded row's frame with placeholder bars.
+  it('RowSkeleton has exactly the loaded two-line row geometry', () => {
     const { container } = render(<RowSkeleton />)
     const root = container.firstElementChild as HTMLElement
+    const loaded = render(<ListRow title="Оренда офісу" meta="−1 200,00 USD" type="Витрата" />)
 
     expect(root.getAttribute('aria-hidden')).toBe('true')
-    expect(root.className).toContain('min-h-11')
-    const [avatar, title, subtitle, value] = bars(container)
-    expect(avatar).toContain('size-8')
-    expect(avatar).toContain('rounded-full')
-    expect(title).toContain('h-4')
-    expect(title).toContain('w-3/5')
-    expect(subtitle).toContain('h-3.5')
-    expect(subtitle).toContain('w-2/5')
-    expect(value).toContain('h-4')
-    expect(value).toContain('w-16')
+    expect(skeletonGrid(container).className).toBe(
+      loaded.container.querySelector('[data-slot="list-row-grid"]')?.className,
+    )
+    expect(root.className).toBe(loaded.container.querySelector('[data-slot="list-row"]')?.className)
+  })
+
+  it('RowSkeleton draws title and amount on line 1, type, project and time on line 2, and no lead circle', () => {
+    const { container } = render(<RowSkeleton />)
+
+    expect(container.querySelector('.rounded-full')).toBeNull()
+    const areas = Array.from(skeletonGrid(container).children, (el) => el.className)
+    expect(areas).toHaveLength(4)
+    expect(areas[0]).toContain('[grid-area:title]')
+    expect(areas[1]).toContain('[grid-area:amount]')
+    expect(areas[2]).toContain('[grid-area:line2]')
+    expect(areas[3]).toContain('[grid-area:trail]')
+    // Each line box is the loaded 20 px line, so the bars cannot change the row height.
+    for (const className of areas) expect(className).toContain('min-h-5')
+    expect(bars(container)).toHaveLength(5)
+  })
+
+  it('RowSkeleton with lead matches a loaded row that has a lead tile from 552px', () => {
+    const { container } = render(<RowSkeleton lead />)
+    const loaded = render(
+      <ListRow title="Оренда офісу" type="Витрата" leading={<span className="size-9" />} />,
+    )
+
+    expect(skeletonGrid(container).className).toBe(
+      loaded.container.querySelector('[data-slot="list-row-grid"]')?.className,
+    )
+    const tile = skeletonGrid(container).firstElementChild as HTMLElement
+    expect(tile.className).toContain('[grid-area:lead]')
+    expect(tile.className).toContain('hidden')
+    expect(tile.className).toContain('@min-[552px]:flex')
+    expect(bars(container)).toHaveLength(6)
   })
 
   it('every pulse block turns its shimmer off under reduced motion', () => {

@@ -14,10 +14,10 @@ interface TwoPaneProps {
 export function TwoPane({ list, detail, emptyDetail }: TwoPaneProps) {
   return (
     <div data-slot="two-pane" className="flex h-full min-h-0 w-full">
-      <div className="flex min-h-0 w-[400px] shrink-0 flex-col overflow-y-auto border-r border-border">
+      <div className="flex min-h-0 w-[440px] shrink-0 flex-col overflow-y-auto border-r border-border [scrollbar-gutter:stable]">
         {list}
       </div>
-      <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto">
+      <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto [scrollbar-gutter:stable]">
         {detail ?? emptyDetail}
       </div>
     </div>

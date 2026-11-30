@@ -1,3 +1,4 @@
+/* eslint-disable testing-library/no-node-access -- the row's geometry lives on its grid and slot wrappers, which carry no role */
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import {
   RouterProvider,
@@ -21,11 +22,12 @@ function renderWithRouter(ui: ReactNode) {
 }
 
 describe('ListRow', () => {
-  it('ListRow min height is 44px', async () => {
+  it('a single-line row is 56px minimum, so the hit area stays above 44px', async () => {
     renderWithRouter(<ListRow title="Оренда офісу" href="/transactions/1" />)
 
     const link = await screen.findByRole('link', { name: 'Оренда офісу' })
-    expect(link.className).toContain('min-h-11')
+    expect(grid(link).className).toContain('min-h-14')
+    expect(grid(link).className).not.toContain('min-h-16')
   })
 
   it('renders a router link for an internal href', async () => {
@@ -94,17 +96,17 @@ describe('ListRow', () => {
     expect(screen.getByText('Оренда офісу')).toBeTruthy()
   })
 
-  it('shows the subtitle under the title and the meta as the trailing value', () => {
+  it('shows the subtitle on line 2 and the meta as the trailing value', () => {
     render(
       <ListRow
         title="Оренда офісу"
-        subtitle="Очікує · 14:20"
+        subtitle="Очікує"
         meta="−1 200,00 USD"
         leading={<span>АК</span>}
       />,
     )
 
-    expect(screen.getByText('Очікує · 14:20')).toBeTruthy()
+    expect(screen.getByText('Очікує').className).toContain('[grid-area:line2]')
     expect(screen.getByText('−1 200,00 USD').className).toContain('tabular-nums')
     expect(screen.getByText('АК')).toBeTruthy()
   })
@@ -113,7 +115,140 @@ describe('ListRow', () => {
     render(<ListRow title="Оренда офісу" />)
 
     expect(screen.queryByText('АК')).toBeNull()
-    expect(screen.queryByText('Очікує · 14:20')).toBeNull()
+    expect(screen.queryByText('Очікує')).toBeNull()
     expect(screen.queryByText('−1 200,00 USD')).toBeNull()
   })
+
+  // L1 (OD-7): a data title wraps with no line limit; the row grows.
+  it('wraps the title and the subtitle with no line clamp', () => {
+    render(<ListRow title={LONG} subtitle="Очікує" />)
+
+    for (const text of [LONG, 'Очікує']) {
+      const className = screen.getByText(text).className
+      expect(className).not.toContain('line-clamp')
+      expect(className).not.toContain('truncate')
+      expect(className).toContain('[overflow-wrap:anywhere]')
+    }
+  })
+
+  // L2: under 552 px the title and the amount are both 15 px on a 20 px line.
+  it('sets the title and the amount to 15px on a 20px line under 552px', () => {
+    render(<ListRow title="Оренда офісу" meta="−1 200,00 USD" />)
+
+    for (const text of ['Оренда офісу', '−1 200,00 USD']) {
+      const className = screen.getByText(text).className
+      expect(className).toContain('text-[15px]')
+      expect(className).toContain('leading-5')
+      expect(className).toContain('@min-[552px]:text-base')
+    }
+  })
+
+  // L3 (R7-05): the amount sits on line 1, never centred over both lines.
+  it('puts the amount on line 1 and line-2 parts as separate elements', () => {
+    render(
+      <ListRow
+        title={LONG}
+        meta="−1 200,00 USD"
+        type="Витрата"
+        project="Проєкт «Альфа»"
+        trailing={<span>14:20</span>}
+      />,
+    )
+
+    const amount = screen.getByText('−1 200,00 USD')
+    expect(amount.className).toContain('[grid-area:amount]')
+    expect(amount.className).toContain('self-start')
+    expect(amount.className).toContain('whitespace-nowrap')
+    expect(screen.getByText(LONG).className).toContain('[grid-area:title]')
+    expect(grid(amount).className).not.toContain('items-center')
+
+    const type = screen.getByText('Витрата')
+    const project = screen.getByText('Проєкт «Альфа»')
+    expect(type).not.toBe(project)
+    expect(type.parentElement).toBe(project.parentElement)
+    expect(type.parentElement?.className).toContain('[grid-area:line2]')
+    expect(screen.getByText('14:20').parentElement?.className).toContain('[grid-area:trail]')
+    expect(screen.getByText('14:20').parentElement?.className).toContain('justify-self-end')
+    expect(type.parentElement?.textContent).not.toMatch(/[·—]/)
+  })
+
+  // L4: 12 + 20 + 20 + 12 = 64 on the spacing scale; no off-scale padding.
+  it('uses 12px vertical padding and a 64px two-line row', () => {
+    render(<ListRow title="Оренда офісу" type="Витрата" />)
+
+    const className = grid(screen.getByText('Оренда офісу')).className
+    expect(className).toContain('py-3')
+    expect(className).toContain('px-4')
+    expect(className).toContain('min-h-16')
+    expect(className).not.toMatch(/py-\[/)
+  })
+
+  it('reserves line 2 when only the trailing line-2 slot is given', () => {
+    render(<ListRow title="Оренда офісу" trailing="14:20" />)
+
+    expect(grid(screen.getByText('Оренда офісу')).className).toContain('min-h-16')
+  })
+
+  // L7: the one selection cue (--raised fill, 2 px --primary leading bar, aria-current).
+  it('marks a selected row with aria-current, the raised fill and the leading bar', () => {
+    render(<ListRow title="Оренда офісу" onPress={vi.fn()} selected />)
+
+    const row = screen.getByRole('button', { name: 'Оренда офісу' })
+    expect(row.getAttribute('aria-current')).toBe('true')
+    expect(row.className).toContain('bg-accent')
+    expect(row.className).toContain('shadow-[inset_2px_0_0_var(--primary)]')
+  })
+
+  it('leaves an unselected row without aria-current or the selection cue', () => {
+    render(<ListRow title="Оренда офісу" onPress={vi.fn()} />)
+
+    const row = screen.getByRole('button', { name: 'Оренда офісу' })
+    expect(row.hasAttribute('aria-current')).toBe(false)
+    expect(row.className).not.toContain('shadow-[inset')
+    expect(row.className).not.toMatch(/(^| )bg-accent( |$)/)
+  })
+
+  it('marks a selected link row with aria-current', async () => {
+    renderWithRouter(<ListRow title="Оренда офісу" href="/transactions/1" selected />)
+
+    const link = await screen.findByRole('link', { name: 'Оренда офісу' })
+    expect(link.getAttribute('aria-current')).toBe('true')
+  })
+
+  // L7: the list ≥ 552 px variant is a container query on the row's own width.
+  it('is a size container with the 36px lead track and the 72px type slot from 552px', () => {
+    render(<ListRow title="Оренда офісу" type="Витрата" leading={<span>ic</span>} />)
+
+    const root = screen.getByText('Оренда офісу').closest('[data-slot="list-row"]')
+    expect(root?.className).toContain('@container')
+    const className = grid(screen.getByText('Оренда офісу')).className
+    expect(className).toContain('@min-[552px]:grid-cols-[36px_minmax(0,1fr)_max-content]')
+    expect(screen.getByText('Витрата').className).toContain('@min-[552px]:w-18')
+    // Under 552 px the type label names the kind, so the lead tile is dropped.
+    const lead = screen.getByText('ic').parentElement
+    expect(lead?.className).toContain('hidden')
+    expect(lead?.className).toContain('@min-[552px]:flex')
+  })
+
+  it('keeps a generic leading icon at every width when the row has no type', () => {
+    render(<ListRow title="Мова" leading={<span>ic</span>} />)
+
+    const lead = screen.getByText('ic').parentElement
+    expect(lead?.className).not.toContain('hidden')
+    expect(lead?.className).toContain('[grid-area:lead]')
+    expect(grid(screen.getByText('Мова')).className).toContain(
+      'grid-cols-[auto_minmax(0,1fr)_max-content]',
+    )
+  })
 })
+
+const LONG = 'Підписка на дизайн-інструмент для команди продукту на рік'
+
+/** The row's grid, the element that carries its geometry. */
+function grid(el: HTMLElement): HTMLElement {
+  const found =
+    el.closest<HTMLElement>('[data-slot="list-row-grid"]') ??
+    el.querySelector<HTMLElement>('[data-slot="list-row-grid"]')
+  if (!found) throw new Error('no list-row grid')
+  return found
+}

@@ -1,3 +1,4 @@
+import { ROW_ROOT_CLASS, RowGrid } from './list-row'
 import { Skeleton } from './skeleton'
 
 /**
@@ -8,19 +9,31 @@ import { Skeleton } from './skeleton'
 
 const PULSE_CLASS = 'motion-reduce:animate-none'
 
-export function RowSkeleton() {
+function Bar({ width }: { width: string }) {
+  return <Skeleton className={`h-3.5 ${width} ${PULSE_CLASS}`} />
+}
+
+/**
+ * A money row's placeholder: the loaded row's own grid (OD-4), so the height and every track match.
+ * `lead` adds the 36 px tile the loaded list shows from 552 px; under 552 there is none.
+ */
+export function RowSkeleton({ lead = false }: { lead?: boolean }) {
   return (
-    <div
-      aria-hidden="true"
-      data-slot="skeleton-row"
-      className="flex min-h-11 items-center gap-3 px-4 py-[17px]"
-    >
-      <Skeleton className={`size-8 shrink-0 rounded-full ${PULSE_CLASS}`} />
-      <div className="flex min-w-0 flex-1 flex-col gap-2">
-        <Skeleton className={`h-4 w-3/5 ${PULSE_CLASS}`} />
-        <Skeleton className={`h-3.5 w-2/5 ${PULSE_CLASS}`} />
-      </div>
-      <Skeleton className={`h-4 w-16 shrink-0 ${PULSE_CLASS}`} />
+    <div aria-hidden="true" data-slot="skeleton-row" className={ROW_ROOT_CLASS}>
+      <RowGrid
+        leading={lead ? <Skeleton className={`size-9 rounded-lg ${PULSE_CLASS}`} /> : undefined}
+        leadFromWide
+        twoLine
+        title={<Bar width="w-3/5" />}
+        amount={<Bar width="w-24" />}
+        line2={
+          <>
+            <Bar width="w-14" />
+            <Bar width="w-28" />
+          </>
+        }
+        trailing={<Bar width="w-10" />}
+      />
     </div>
   )
 }
