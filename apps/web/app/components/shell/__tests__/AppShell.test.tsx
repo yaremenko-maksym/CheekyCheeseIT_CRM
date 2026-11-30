@@ -14,6 +14,14 @@ vi.mock('@/hooks/use-pending-items', async (orig) => ({
 vi.mock('@/hooks/use-active-team', () => ({
   useActiveTeam: () => ({ team: null, isTeamless: false, isLoading: false }),
 }))
+let standalone = false
+vi.mock('@/hooks/use-standalone', () => ({ useStandalone: () => standalone }))
+const swipeEnabled: boolean[] = []
+vi.mock('../use-edge-swipe-back', () => ({
+  useEdgeSwipeBack: (enabled: boolean) => {
+    swipeEnabled.push(enabled)
+  },
+}))
 vi.mock('@/components/layout/notifications-bell', () => ({
   NotificationsBell: () => <button type="button">bell</button>,
 }))
@@ -46,6 +54,9 @@ function renderShell(width: number, entry = '/finance') {
 
 beforeEach(async () => {
   pendingMine = []
+  standalone = false
+  swipeEnabled.length = 0
+  localStorage.clear()
   await loadCatalog('uk')
 })
 
@@ -120,5 +131,54 @@ describe('AppShell', () => {
     act(() => setViewport(1440))
     expect(screen.getByTestId('desktop-sidebar')).toHaveClass('pt-[var(--safe-top)]')
     expect(screen.getByRole('banner')).toHaveClass('pt-[var(--safe-top)]')
+  })
+
+  it.each([
+    [true, 375, true],
+    [true, 768, false],
+    [false, 375, false],
+  ])('edge swipe back: standalone=%s at %ipx → %s', async (isStandalone, width, expected) => {
+    standalone = isStandalone
+    renderShell(width)
+    await screen.findByRole('main')
+    expect(swipeEnabled.at(-1)).toBe(expected)
+  })
+
+  it('the desktop toggle collapses the sidebar and remembers it', async () => {
+    renderShell(1440)
+    fireEvent.click(await screen.findByRole('button', { name: 'Згорнути' }))
+    expect(screen.getByRole('button', { name: 'Розгорнути' })).toBeInTheDocument()
+    expect(localStorage.getItem('sidebar-collapsed')).toBe('true')
+    fireEvent.click(screen.getByRole('button', { name: 'Розгорнути' }))
+    expect(screen.getByRole('button', { name: 'Згорнути' })).toBeInTheDocument()
+    expect(localStorage.getItem('sidebar-collapsed')).toBe('false')
+  })
+
+  it('each class gets its own top bar: breadcrumb on desktop, a title on tablet', async () => {
+    renderShell(1440)
+    expect(await screen.findByRole('navigation', { name: 'Шлях' })).toBeInTheDocument()
+    act(() => setViewport(768))
+    expect(screen.queryByRole('navigation', { name: 'Шлях' })).toBeNull()
+    expect(screen.getByTestId('topbar-title')).toHaveTextContent('Фінанси')
+  })
+
+  // A scrollbar appearing on a long page must not shift the content sideways.
+  it('the content container reserves a stable scrollbar gutter', async () => {
+    renderShell(1440)
+    expect(await screen.findByRole('main')).toHaveAttribute(
+      'style',
+      expect.stringContaining('scrollbar-gutter: stable'),
+    )
+  })
+
+  it('re-tapping the active phone tab scrolls the shell content to the top', async () => {
+    renderShell(375)
+    const main = await screen.findByRole('main')
+    const scrollTo = vi.fn()
+    main.scrollTo = scrollTo
+    fireEvent.click(
+      within(screen.getByTestId('mobile-tab-bar')).getByRole('link', { name: 'Фінанси' }),
+    )
+    expect(scrollTo).toHaveBeenCalledWith({ top: 0, behavior: 'smooth' })
   })
 })

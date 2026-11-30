@@ -73,6 +73,7 @@ export const NAV_ITEMS: readonly NavItem[] = [
     to: '/',
     roles: DASHBOARD_NAV_ROLES,
     group: 'overview',
+    // Stryker disable next-line ObjectLiteral,BooleanLiteral: the router in use already matches a `/` link exactly (checked in the rail and sidebar tests); kept as the explicit contract.
     activeOptions: { exact: true },
   },
   {
@@ -241,6 +242,7 @@ export function navItemForPath(pathname: string): NavItem | undefined {
       item.to === '/'
         ? pathname === '/'
         : pathname === item.to || pathname.startsWith(`${item.to}/`)
+    // Stryker disable next-line ConditionalExpression,EqualityOperator: no two NAV_ITEMS hit the same path today, so the longest-prefix tie-break is unreachable; the hit branch itself is asserted.
     if (hit && (!best || item.to.length > best.to.length)) best = item
   }
   return best
