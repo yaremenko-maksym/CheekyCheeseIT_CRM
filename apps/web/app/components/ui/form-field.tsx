@@ -50,7 +50,7 @@ export function FormField({
   const hintId = `${autoId}-hint`
   const errorId = `${autoId}-error`
   const describedBy =
-    [children.props['aria-describedby'], hint ? hintId : null, error ? errorId : null]
+    [children.props['aria-describedby'], error ? errorId : null, hint ? hintId : null]
       .filter(Boolean)
       .join(' ') || undefined
 
@@ -84,7 +84,12 @@ export function FormField({
       >
         {error ? (
           <span className="flex gap-2 text-destructive">
-            <CircleAlert aria-hidden className="mt-px size-4 shrink-0" />
+            {/* 1 + 16 fits the 18 px coarse line; the 16 px fine line takes no offset. */}
+            <CircleAlert
+              aria-hidden
+              data-testid="form-field-error-icon"
+              className="mt-px size-4 shrink-0 lg:pointer-fine:mt-0"
+            />
             <span id={errorId}>{error}</span>
           </span>
         ) : null}

@@ -170,7 +170,8 @@ describe('FormField', () => {
     const hint = screen.getByText('Invite goes here')
     expect(slot).toContainElement(hint)
     expect(hint.className.split(' ')).toContain('sr-only')
-    expect(input.getAttribute('aria-describedby')?.split(' ')).toContain(hint.id)
+    // The actionable message is read first: error, then hint (CR L1).
+    expect(input.getAttribute('aria-describedby')?.split(' ')).toEqual([error.id, hint.id])
   })
 
   it('optional marks the label with a muted localized suffix (F3)', () => {
@@ -199,5 +200,27 @@ describe('FormField', () => {
     )
     expect(screen.queryByText('(необов’язково)')).toBeNull()
     expect(screen.getByLabelText('Телефон')).toBeInTheDocument()
+  })
+
+  it('the error row fits the slot under both pointers, so the field never grows (CR M1)', () => {
+    render(
+      <FormField label="Email" hint="Hint" error="Error">
+        <Input />
+      </FormField>,
+    )
+    const slot = screen.getByTestId('form-field-message-slot').className.split(' ')
+    // Coarse: 18 px line; fine: 16 px line.
+    expect(slot).toEqual(
+      expect.arrayContaining([
+        'min-h-[18px]',
+        'leading-[18px]',
+        'lg:pointer-fine:min-h-4',
+        'lg:pointer-fine:leading-4',
+      ]),
+    )
+    // The 16 px icon: 1 + 16 = 17 fits 18 under a coarse pointer; the offset is dropped on a fine
+    // pointer, where 1 + 16 would overflow the 16 px line by 1 px.
+    const icon = screen.getByTestId('form-field-error-icon').getAttribute('class')?.split(' ')
+    expect(icon).toEqual(expect.arrayContaining(['size-4', 'mt-px', 'lg:pointer-fine:mt-0']))
   })
 })
