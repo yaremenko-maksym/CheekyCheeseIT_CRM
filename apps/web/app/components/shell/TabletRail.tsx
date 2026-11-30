@@ -31,6 +31,7 @@ interface TabletRailProps {
 const ROW_PX = 58
 
 const RAIL_ITEM =
+  // Stryker disable next-line StringLiteral: base Tailwind layout and colour of every rail row, present in every state; no behaviour reads it.
   'group relative flex w-[72px] flex-col items-center justify-center gap-1 rounded-xl px-1 text-center text-[10.5px] leading-[12px] font-medium text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring'
 
 /**
@@ -47,23 +48,30 @@ export function TabletRail({ user, quickAdd, avatarEnabled = true }: TabletRailP
   const pathname = useRouterState({ select: (s) => s.location.pathname })
   const current = navItemForPath(pathname)
 
-  useLayoutEffect(() => {
-    const el = listRef.current
-    if (!el) return
-    const measure = () => {
-      const height = el.clientHeight
-      // 0 = not laid out (tests, hidden): show everything rather than an empty rail.
-      setCapacity(height > 0 ? Math.floor(height / ROW_PX) : null)
-    }
-    measure()
-    const observer = new ResizeObserver(measure)
-    observer.observe(el)
-    return () => observer.disconnect()
-  }, [])
+  useLayoutEffect(
+    () => {
+      const el = listRef.current
+      // Stryker disable next-line ConditionalExpression: the ref is always attached when a layout effect runs; the guard only narrows the type.
+      if (!el) return
+      const measure = () => {
+        const height = el.clientHeight
+        // 0 = not laid out (tests, hidden): show everything rather than an empty rail.
+        setCapacity(height > 0 ? Math.floor(height / ROW_PX) : null)
+      }
+      measure()
+      const observer = new ResizeObserver(measure)
+      observer.observe(el)
+      return () => observer.disconnect()
+    },
+    // Stryker disable next-line ArrayDeclaration: a constant dependency list also runs the effect once per mount.
+    [],
+  )
 
   const overflowing = capacity !== null && capacity < rail.length
   const visible = overflowing ? rail.slice(0, Math.max(capacity - 1, 0)) : rail
+  // Stryker disable next-line ArrayDeclaration: without overflow nothing renders `hidden` (no «Ще», no dialog rows), so its content is unobservable.
   const hidden = overflowing ? rail.slice(visible.length) : []
+  // Stryker disable next-line ConditionalExpression: `current !== undefined` only narrows the type; `includes(undefined)` is false for NavItem[] anyway.
   const moreActive = current !== undefined && hidden.includes(current)
   const moreBadge = hidden.reduce((sum, item) => sum + badgeOf(item), 0)
   const profile = { to: '/profile' as const }
@@ -90,6 +98,7 @@ export function TabletRail({ user, quickAdd, avatarEnabled = true }: TabletRailP
                 data-testid="rail-more"
                 className={cn(
                   RAIL_ITEM,
+                  // Stryker disable next-line StringLiteral: pointer cursor only, no behaviour reads it.
                   'cursor-pointer',
                   moreOpen && 'ring-2 ring-inset ring-border',
                 )}
@@ -97,6 +106,7 @@ export function TabletRail({ user, quickAdd, avatarEnabled = true }: TabletRailP
               >
                 <span
                   className={cn(
+                    // Stryker disable next-line StringLiteral: the indicator's base layout classes, present in every state.
                     'relative flex h-8 w-14 items-center justify-center rounded-lg',
                     moreActive && 'bg-accent text-primary',
                   )}
@@ -182,8 +192,10 @@ function RailLink({ item, badge }: { item: NavItem; badge: number }) {
   return (
     <Link
       to={item.to}
+      // Stryker disable next-line ObjectLiteral: the only item with activeOptions is «Дашборд» at `/`, which the router already matches exactly.
       {...(item.activeOptions ? { activeOptions: item.activeOptions } : {})}
       aria-label={badge ? badgeName(i18n, label, badge) : undefined}
+      // Stryker disable next-line StringLiteral: active text colour only; the active state itself is aria-current, which the tests assert.
       className={cn(RAIL_ITEM, 'data-[status=active]:text-foreground')}
       style={{ height: ROW_PX }}
     >
@@ -209,6 +221,7 @@ function OverflowRow({
   return (
     <Link
       to={item.to}
+      // Stryker disable next-line ObjectLiteral: the only item with activeOptions is «Дашборд» at `/`, which the router already matches exactly.
       {...(item.activeOptions ? { activeOptions: item.activeOptions } : {})}
       onClick={onNavigate}
       className="relative flex min-h-11 items-center gap-3 rounded-lg px-3 text-sm font-medium hover:bg-accent/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring data-[status=active]:bg-accent before:absolute before:inset-y-2 before:left-0 before:w-0.5 before:rounded-full before:bg-primary before:opacity-0 data-[status=active]:before:opacity-100"
