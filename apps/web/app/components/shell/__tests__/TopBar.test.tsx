@@ -158,11 +158,20 @@ describe('TopBar — variants, slots and back navigation', () => {
     expect(screen.getByTestId('topbar-title')).toHaveTextContent(/^$/)
   })
 
-  it.each(['tablet', 'desktop'] as const)('%s mounts every slot', async (variant) => {
-    renderVariant(variant, ['/finance'], { slots: SLOTS })
+  it('tablet mounts every slot', async () => {
+    renderVariant('tablet', ['/finance'], { slots: SLOTS })
     for (const name of SLOT_NAMES) {
       expect(await screen.findByRole('button', { name })).toBeInTheDocument()
     }
+  })
+
+  // #1547: desktop mounts the palette in the sidebar; a second mount would bind ⌘K twice.
+  it('desktop mounts every slot except the palette', async () => {
+    renderVariant('desktop', ['/finance'], { slots: SLOTS })
+    for (const name of SLOT_NAMES.filter((slot) => slot !== 'palette')) {
+      expect(await screen.findByRole('button', { name })).toBeInTheDocument()
+    }
+    expect(screen.queryByRole('button', { name: 'palette' })).toBeNull()
   })
 
   it('mobile mounts no slot (they float above the tab bar instead)', async () => {
