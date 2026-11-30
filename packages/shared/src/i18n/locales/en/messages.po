@@ -4819,6 +4819,7 @@ msgstr "Connection enabled"
 #: apps/web/app/components/job-queue/JobQueueList.tsx
 #: apps/web/app/components/job-queue/PreviewContinuation.tsx
 #: apps/web/app/routes/_authenticated/job-queue/index.tsx
+#: apps/web/app/routes/_authenticated/projects/ProjectNotFound.tsx
 msgid "Спробувати ще раз"
 msgstr "Try again"
 
@@ -12825,6 +12826,7 @@ msgstr "No access? Contact an admin."
 
 #: apps/web/app/components/job-queue/JobQueueList.tsx
 #: apps/web/app/routes/_authenticated/job-queue/index.tsx
+#: apps/web/app/routes/_authenticated/projects/ProjectNotFound.tsx
 msgid "Спробуйте ще раз."
 msgstr "Try again."
 

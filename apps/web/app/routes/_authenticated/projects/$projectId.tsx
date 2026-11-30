@@ -1,5 +1,6 @@
 import { createFileRoute } from '@tanstack/react-router'
 import { useQuery } from '@tanstack/react-query'
+import axios from 'axios'
 import { m } from 'motion/react'
 import { useLingui } from '@lingui/react/macro'
 import { SegmentedToggle, type SegmentedToggleOption } from '@/components/ui/segmented-toggle'
@@ -11,7 +12,7 @@ import { useRoleGuard } from '@/hooks/use-role-guard'
 import { PROJECTS_PAGE_ROLES } from '@/lib/route-access'
 import { api } from '@/lib/axios'
 import { pendingShareAudience } from '@/components/pending-share/cancel-pending-share'
-import { ProjectNotFound } from './ProjectNotFound'
+import { ProjectLoadError, ProjectNotFound } from './ProjectNotFound'
 import { ProjectEditDialog } from './ProjectEditDialog'
 import { PendingShareApprovalBanner } from './ProjectApprovalBanners'
 import { ProjectEffectiveTeamCard } from './ProjectTeamCards'
@@ -58,6 +59,7 @@ function ProjectDetailPage() {
     data: project,
     isLoading,
     error,
+    refetch,
   } = useQuery({
     queryKey: ['projects', projectId],
     queryFn: () => api.get<ProjectDetailDto>(`/projects/${projectId}`).then((r) => r.data),
@@ -101,7 +103,13 @@ function ProjectDetailPage() {
   if (denied) return null
 
   // QA-LOW-2: a refused (403) or missing (404) project ends the skeleton, like the team page.
-  if (error) return <ProjectNotFound />
+  // SO3-M-1: only those two are "not found". Any other failure (5xx, network, a failed background
+  // refetch) keeps the cached project; with nothing cached it shows a retryable load error.
+  const errorStatus = axios.isAxiosError(error) ? error.response?.status : undefined
+  if (errorStatus === 403 || errorStatus === 404) return <ProjectNotFound />
+  if (error && !project) {
+    return <ProjectLoadError message={error.message} onRetry={() => void refetch()} />
+  }
 
   if (isLoading || !project) {
     return (
