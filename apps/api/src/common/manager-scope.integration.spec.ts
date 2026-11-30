@@ -1,0 +1,251 @@
+/**
+ * Manager-role plan PR 3, design §5: `getManagerScope` / `isExclusivelyMine` on a real DB.
+ * Two managers and the owner: A has a team (with an HR in it) and projects, B has no team and
+ * one project, the owner's project has no manager.
+ */
+import { drizzle } from 'drizzle-orm/node-postgres'
+import { inArray } from 'drizzle-orm'
+import { Pool } from 'pg'
+import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+
+import { DatabaseService } from '../database/database.service'
+import { projectMembers, projects, teamMembers, teams, users } from '../database/schema'
+import * as schema from '../database/schema'
+import { hasDatabaseUrl } from '../test/require-real-db'
+import { getManagerScope, isExclusivelyMine } from './manager-scope'
+
+const ns = (n: number) => `d1e2f3a4-b5c6-4d7e-8f00-${String(n).padStart(12, '0')}`
+
+const ADMIN = ns(1)
+const MGR_A = ns(2)
+const MGR_B = ns(3)
+const SENIOR_A = ns(4) // in team A, senior of project A1 only
+const SENIOR_SHARED = ns(5) // in team A, senior of B's project
+const JUNIOR_A = ns(6) // active member of A1
+const JUNIOR_LEFT = ns(7) // left A1
+const JUNIOR_OWNER = ns(8) // member of A1 and of the owner's project
+const DROP_A = ns(9) // drop of A1
+const HR_A = ns(10) // HR in team A
+const NEW_BY_A = ns(11) // no ties, created by A
+const NEW_BY_B = ns(12) // no ties, created by B
+const NEW_NONE = ns(13) // no ties, no creator
+const ARCH_TEAM_MEMBER = ns(14) // only in A's archived team
+const SENIOR_ARCH_PROJECT = ns(15) // senior of A's archived project only
+const SENIOR_OWNER = ns(16) // senior of the owner's project
+const SENIOR_B = ns(17) // senior of nothing; drop-free control
+
+const TEAM_A = ns(30)
+const TEAM_A_ARCHIVED = ns(31)
+
+const PROJ_A1 = ns(40)
+const PROJ_A_ARCHIVED = ns(41)
+const PROJ_B1 = ns(42)
+const PROJ_OWNER = ns(43)
+
+const allUserIds = [
+  ADMIN,
+  MGR_A,
+  MGR_B,
+  SENIOR_A,
+  SENIOR_SHARED,
+  JUNIOR_A,
+  JUNIOR_LEFT,
+  JUNIOR_OWNER,
+  DROP_A,
+  HR_A,
+  NEW_BY_A,
+  NEW_BY_B,
+  NEW_NONE,
+  ARCH_TEAM_MEMBER,
+  SENIOR_ARCH_PROJECT,
+  SENIOR_OWNER,
+  SENIOR_B,
+]
+const allTeamIds = [TEAM_A, TEAM_A_ARCHIVED]
+const allProjectIds = [PROJ_A1, PROJ_A_ARCHIVED, PROJ_B1, PROJ_OWNER]
+
+describe.skipIf(!hasDatabaseUrl())(
+  'manager scope — real DB (getManagerScope / isExclusivelyMine)',
+  () => {
+    let pool: Pool
+    let dbSvc: DatabaseService
+
+    beforeAll(async () => {
+      pool = new Pool({ connectionString: process.env['DATABASE_URL'] })
+      await pool.query('SELECT 1')
+      dbSvc = Object.create(DatabaseService.prototype) as DatabaseService
+      Object.assign(dbSvc, { pool, db: drizzle(pool, { schema }) })
+      const db = dbSvc.db
+
+      type R = 'ADMIN' | 'MANAGER' | 'SENIOR' | 'JUNIOR' | 'HR' | 'DROP'
+      const user = (id: string, role: R, createdById: string | null = null) => ({
+        id,
+        email: `mgr-scope-${id}@test.spec`,
+        displayName: `Manager scope ${role}`,
+        role,
+        googleId: `test-google-${id}`,
+        createdById,
+      })
+      // creators first: createdById is a foreign key
+      await db
+        .insert(users)
+        .values([user(ADMIN, 'ADMIN'), user(MGR_A, 'MANAGER'), user(MGR_B, 'MANAGER')])
+      await db
+        .insert(users)
+        .values([
+          user(SENIOR_A, 'SENIOR'),
+          user(SENIOR_SHARED, 'SENIOR'),
+          user(JUNIOR_A, 'JUNIOR'),
+          user(JUNIOR_LEFT, 'JUNIOR'),
+          user(JUNIOR_OWNER, 'JUNIOR'),
+          user(DROP_A, 'DROP'),
+          user(HR_A, 'HR'),
+          user(NEW_BY_A, 'JUNIOR', MGR_A),
+          user(NEW_BY_B, 'JUNIOR', MGR_B),
+          user(NEW_NONE, 'JUNIOR'),
+          user(ARCH_TEAM_MEMBER, 'SENIOR', MGR_A),
+          user(SENIOR_ARCH_PROJECT, 'SENIOR'),
+          user(SENIOR_OWNER, 'SENIOR'),
+          user(SENIOR_B, 'SENIOR', MGR_B),
+        ])
+      await db.insert(teams).values([
+        { id: TEAM_A, name: 'Manager scope — team A', managerId: MGR_A },
+        {
+          id: TEAM_A_ARCHIVED,
+          name: 'Manager scope — archived team A',
+          managerId: MGR_A,
+          archivedAt: new Date(),
+        },
+      ])
+      await db.insert(teamMembers).values([
+        { teamId: TEAM_A, userId: SENIOR_A },
+        { teamId: TEAM_A, userId: SENIOR_SHARED },
+        { teamId: TEAM_A, userId: HR_A },
+        // a MANAGER's own team row grants nothing; the scope comes from teams.managerId
+        { teamId: TEAM_A, userId: MGR_A },
+        { teamId: TEAM_A_ARCHIVED, userId: ARCH_TEAM_MEMBER },
+      ])
+      const project = (id: string, seniorId: string, managerId: string | null, extra = {}) => ({
+        id,
+        name: `Manager scope project ${id.slice(-2)}`,
+        companyName: 'Spec Co',
+        domain: 'AI',
+        startDate: new Date('2026-11-01'),
+        seniorId,
+        rate: 1000,
+        managerId,
+        ...extra,
+      })
+      await db
+        .insert(projects)
+        .values([
+          project(PROJ_A1, SENIOR_A, MGR_A, { dropId: DROP_A }),
+          project(PROJ_A_ARCHIVED, SENIOR_ARCH_PROJECT, MGR_A, { archivedAt: new Date() }),
+          project(PROJ_B1, SENIOR_SHARED, MGR_B),
+          project(PROJ_OWNER, SENIOR_OWNER, null),
+        ])
+      await db.insert(projectMembers).values([
+        { projectId: PROJ_A1, userId: JUNIOR_A },
+        { projectId: PROJ_A1, userId: JUNIOR_LEFT, leftAt: new Date() },
+        { projectId: PROJ_A1, userId: JUNIOR_OWNER },
+        { projectId: PROJ_OWNER, userId: JUNIOR_OWNER },
+      ])
+    })
+
+    afterAll(async () => {
+      const db = dbSvc?.db
+      if (db) {
+        await db.delete(projectMembers).where(inArray(projectMembers.projectId, allProjectIds))
+        await db.delete(projects).where(inArray(projects.id, allProjectIds))
+        await db.delete(teamMembers).where(inArray(teamMembers.teamId, allTeamIds))
+        await db.delete(teams).where(inArray(teams.id, allTeamIds))
+        await db.delete(users).where(inArray(users.id, allUserIds.slice(3)))
+        await db.delete(users).where(inArray(users.id, allUserIds.slice(0, 3)))
+      }
+      await pool?.end()
+    })
+
+    describe('getManagerScope', () => {
+      it('projects = managerId = me only, archived included; teams = teams.managerId = me', async () => {
+        const a = await getManagerScope(dbSvc, MGR_A)
+        expect([...a.projectIds].sort()).toEqual([PROJ_A1, PROJ_A_ARCHIVED].sort())
+        expect([...a.teamIds].sort()).toEqual([TEAM_A, TEAM_A_ARCHIVED].sort())
+      })
+
+      it('people = active members of my live teams ∪ senior, drop, active members of my live projects', async () => {
+        const a = await getManagerScope(dbSvc, MGR_A)
+        expect([...a.readableUserIds].sort()).toEqual(
+          [SENIOR_A, SENIOR_SHARED, HR_A, JUNIOR_A, JUNIOR_OWNER, DROP_A].sort(),
+        )
+      })
+
+      it('excludes a left member, an archived team, an archived project, the owner and himself', async () => {
+        const a = await getManagerScope(dbSvc, MGR_A)
+        for (const id of [
+          JUNIOR_LEFT,
+          ARCH_TEAM_MEMBER,
+          SENIOR_ARCH_PROJECT,
+          SENIOR_OWNER,
+          MGR_A,
+          ADMIN,
+        ]) {
+          expect(a.readableUserIds.has(id)).toBe(false)
+        }
+      })
+
+      it('a manager with no team sees his projects people only', async () => {
+        const b = await getManagerScope(dbSvc, MGR_B)
+        expect([...b.projectIds]).toEqual([PROJ_B1])
+        expect(b.teamIds.size).toBe(0)
+        expect([...b.readableUserIds]).toEqual([SENIOR_SHARED])
+      })
+
+      it('a manager with nothing gets three empty sets', async () => {
+        const none = await getManagerScope(dbSvc, ADMIN)
+        expect([none.projectIds.size, none.teamIds.size, none.readableUserIds.size]).toEqual([
+          0, 0, 0,
+        ])
+      })
+    })
+
+    describe('isExclusivelyMine', () => {
+      it.each([
+        ['senior in my team, senior of my project only', SENIOR_A, true],
+        ['junior on my project only', JUNIOR_A, true],
+        ['drop of my project only', DROP_A, true],
+        ['HR in my team only (team with both an HR and a manager)', HR_A, true],
+        ['no ties, created by me', NEW_BY_A, true],
+      ])('%s → mine', async (_l, userId, expected) => {
+        expect(await isExclusivelyMine(dbSvc, MGR_A, userId)).toBe(expected)
+      })
+
+      it.each([
+        ['shared: in my team, senior of the other manager project', SENIOR_SHARED],
+        ['shared: on my project and on the owner project', JUNIOR_OWNER],
+        ['no ties, created by the other manager', NEW_BY_B],
+        ['no ties, no creator', NEW_NONE],
+        ['an ADMIN', ADMIN],
+        ['another MANAGER (even as a member of my team)', MGR_B],
+        ['the owner project senior', SENIOR_OWNER],
+        ['a left member, no other tie, no creator', JUNIOR_LEFT],
+        ['an unknown id', ns(999)],
+      ])('%s → not mine', async (_l, userId) => {
+        expect(await isExclusivelyMine(dbSvc, MGR_A, userId)).toBe(false)
+      })
+
+      it('ties only in an archived team count as none: the creator decides', async () => {
+        expect(await isExclusivelyMine(dbSvc, MGR_A, ARCH_TEAM_MEMBER)).toBe(true)
+        expect(await isExclusivelyMine(dbSvc, MGR_B, ARCH_TEAM_MEMBER)).toBe(false)
+      })
+
+      it('a no-team manager owns the senior he created and has not placed yet', async () => {
+        expect(await isExclusivelyMine(dbSvc, MGR_B, SENIOR_B)).toBe(true)
+        expect(await isExclusivelyMine(dbSvc, MGR_A, SENIOR_B)).toBe(false)
+      })
+
+      it('MANAGER is never his own: himself → false', async () => {
+        expect(await isExclusivelyMine(dbSvc, MGR_A, MGR_A)).toBe(false)
+      })
+    })
+  },
+)

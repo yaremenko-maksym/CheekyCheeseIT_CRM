@@ -47,3 +47,13 @@ BEGIN
   END IF;
 END
 $$;
+
+-- The two views are `SELECT * FROM projects`, frozen at their creation: re-create them here so
+-- they carry `manager_id` in this same transaction (the Drizzle views select every projects
+-- column). Same definitions as 2026-09-02_project_status.sql; a column appended at the end is
+-- the one change CREATE OR REPLACE VIEW permits.
+CREATE OR REPLACE VIEW visible_projects AS
+SELECT * FROM projects WHERE status = 'ACTIVE' AND archived_at IS NULL;
+
+CREATE OR REPLACE VIEW confirmed_projects AS
+SELECT * FROM projects WHERE status = 'ACTIVE';
