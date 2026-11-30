@@ -472,18 +472,42 @@ const balance = (wide = false, { zero = false } = {}) => {
 const balanceError = `<section aria-label="Мій баланс" role="alert" class="row" style="gap:10px;margin:0 16px 12px;padding:14px 16px;border-radius:14px;background:var(--card);border:1px solid var(--border)"><span style="color:var(--destructive);display:grid">${icon('cloud-alert', { size: 18 })}</span><span class="grow t-body">Помилка завантаження балансу</span><span class="iconbtn" role="button" aria-label="Повторити спробу" style="width:44px;height:44px">${icon('rotate-cw', { size: 18 })}</span></section>`
 // Neutral type glyphs, no arrows (P2); the model word and its quantity sit on the meta line, aligned
 // with the title block (R2-17).
+// Owner look 2026-11-30 (item 2): the status pill sits on line 2 and ends on the amount's END edge; the
+// list is grouped by day, so a row with a status drops its date (the day header carries it). Line 2 is
+// [data-l2] and stays one line; a row-level message (the bundle note, a failed transfer) is [data-msg].
 const dropIncRow = (x) => {
-  const [badge, sub] = MODEL[x.type]
+  // the amount kind («Валовий дохід» / «Ваша частка») is the row's one label: it names the type and what the
+  // amount is; the badge («Дохід» / «Зобов’язання») stays in the table and the detail
+  const [, sub] = MODEL[x.type]
   const st = dStatus(x)
-  // Owner look 2026-11-30 (item 2): the status pill sits on line 2 and ends on the amount's END edge.
   const status = x.bundle || st === 'paid' ? '' : dPill(DST[st], true, true)
-  return `<div class="lrow two" role="link" data-prow style="--inset:64px"><div class="lead">${icon(x.type === 'DROP_INCOME' ? 'banknote' : 'handshake', { size: 18 })}</div><div class="grow col" style="gap:2px;min-width:0"><div class="row" style="gap:12px;align-items:flex-start"><div class="t-body grow" style="font-weight:500">${x.c}</div><span class="amount${x.raw === 'REJECTED' ? '' : ' pos'}" data-track="amount">${signed(x.a, '+')}</span></div><div class="row" style="gap:12px;align-items:flex-start"><span class="t-foot muted grow"><span class="num">${x.d}</span><span style="margin-inline-start:8px">${badge}</span><span class="t-cap" style="margin-inline-start:8px;white-space:nowrap;display:inline-block">${sub}</span></span>${status}</div>${x.bundle ? `<div class="t-foot muted" style="margin-top:3px">${bundleText(x)}</div>` : ''}</div></div>`
+  const date =
+    status || x.bundle ? '' : `<span class="num" style="margin-inline-end:8px">${x.d}</span>`
+  return `<div class="lrow two" role="link" data-prow style="--inset:64px"><div class="lead">${icon(x.type === 'DROP_INCOME' ? 'banknote' : 'handshake', { size: 18 })}</div><div class="grow col" style="gap:2px;min-width:0"><div class="row" data-l1 style="gap:12px;align-items:flex-start"><div class="t-body grow" style="font-weight:500">${x.c}</div><span class="amount${x.raw === 'REJECTED' ? '' : ' pos'}" data-track="amount">${signed(x.a, '+')}</span></div><div class="row" data-l2 style="gap:12px;align-items:flex-start"><span class="t-foot muted grow">${date}<span style="white-space:nowrap">${sub}</span></span>${status}</div>${x.bundle ? `<div class="t-foot muted" data-msg style="margin-top:3px">${bundleText(x)}</div>` : ''}</div></div>`
 }
 export const bundleText = (x) => `У переказі від ${x.bundle}`
+// The section header already says «Перекази на рахунок компанії», so the row title is «Переказ» (it was the
+// full phrase, which wrapped to three lines beside «Очікує підтвердження» at 375). Line 2 holds the pill on the
+// trailing edge; the title spans both rows, so a longer title still wraps beside it (OD-7).
 const dropPayRow = (x) => {
   const st = mapDropPaymentStatus(x.raw)
-  return `<div class="lrow two" data-prow style="--inset:64px"><div class="lead">${icon('hand-coins', { size: 18 })}</div><div class="grow col" style="gap:2px;min-width:0"><div class="row" style="gap:12px"><span class="t-body grow" style="font-weight:500">Переказ на рахунок компанії</span><span class="amount" data-track="amount">${signed(x.a, MINUS)}</span></div><div class="row" style="gap:12px;align-items:flex-start"><span class="t-foot muted num grow">${x.d}</span>${dPill(PST[st], true, true)}</div>${st === 'failed' ? `<div class="t-foot" style="color:var(--fg);margin-top:3px">${FAILED_LINE}</div>` : ''}</div></div>`
+  return `<div class="lrow two" data-prow style="--inset:64px"><div class="lead">${icon('hand-coins', { size: 18 })}</div><div class="grow col" style="gap:2px;min-width:0"><div style="display:grid;grid-template-columns:minmax(0,1fr) auto;column-gap:12px;row-gap:2px;align-items:start"><span class="t-body" style="grid-row:1 / 3;font-weight:500">Переказ</span><span class="amount" data-track="amount" style="grid-column:2;grid-row:1;text-align:right">${signed(x.a, MINUS)}</span><span data-l2 style="grid-column:2;grid-row:2;display:flex;justify-content:flex-end">${dPill(PST[st], true, true)}</span></div>${st === 'failed' ? `<div class="t-foot" data-msg style="color:var(--fg);margin-top:3px">${FAILED_LINE}</div>` : ''}</div></div>`
 }
+// The DROP lists are grouped by day like every other list (foundation section header): «Сьогодні»,
+// «Вчора», else the date. The fixtures' today is 17.11.
+const DAY_GEN = { 10: 'жовтня', 11: 'листопада' }
+const dayLabel = (d) =>
+  ({ 17.11: 'Сьогодні', 16.11: 'Вчора' })[d] ?? `${+d.slice(0, 2)} ${DAY_GEN[+d.slice(3, 5)]}`
+const byDay = (rows, render) =>
+  [...new Set(rows.map((x) => x.d))]
+    .map(
+      (d) =>
+        `<div class="sechead" role="heading" aria-level="3"><span class="t-over">${dayLabel(d)}</span></div><div class="group" role="list">${rows
+          .filter((x) => x.d === d)
+          .map(render)
+          .join('')}</div>`,
+    )
+    .join('')
 const sec = (t) =>
   `<div class="sechead" role="heading" aria-level="2"><span class="t-over">${t}</span></div>`
 const dropChip = (label) =>
@@ -499,8 +523,8 @@ const dropScreen = (w, h, body) =>
       /(<div class="dock"[\s\S]*?)Нова транзакція([\s\S]*?)Нова транзакція/,
       '$1Зареєструвати дохід$2Зареєструвати дохід',
     )
-const incomes = `<div class="group" role="list" style="margin-top:6px">${DINC.map(dropIncRow).join('')}</div>`
-const transfers = `<div class="group" role="list">${DPAY.map(dropPayRow).join('')}</div>`
+const incomes = byDay(DINC, dropIncRow)
+const transfers = byDay(DPAY, dropPayRow)
 const dropM = (w, h) =>
   dropScreen(
     w,

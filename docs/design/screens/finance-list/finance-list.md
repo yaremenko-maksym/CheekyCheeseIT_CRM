@@ -684,7 +684,7 @@ row sum. **One fixture across roles (M20):** every role variant draws rows of th
 inside the list window, the DROP incomes and transfers — against their twin in that list, through
 each page's own status mapper (the 14.11 income is `VALIDATED` in the ADMIN list and on the DROP
 page). **One quantity per row, named:** a declared income
-row shows «Валовий дохід» under the amount, an obligation row «Ваша частка»; the incomes list has no
+row shows «Валовий дохід» as its one line-2 label, an obligation row «Ваша частка»; the incomes list has no
 column total, so the two kinds are never added together.
 
 ## 6. Interaction and motion
@@ -966,11 +966,11 @@ are the owner's (OD-1); the rest of the final wording: copy-reviewer (OP-13).
 | Підтверджені доходи, які ви ще не перерахували                                                                                                                           | Validated income you haven’t transferred yet                                                                                                                          | existing · interaction (no frame draws it)                                                     |
 | Мої доходи                                                                                                                                                               | My income                                                                                                                                                             | existing (sentence case of «МОЇ ДОХОДИ»)                                                       |
 | Перекази на рахунок компанії                                                                                                                                             | Transfers to the company account                                                                                                                                      | rename — today «ПЛАТЕЖІ НА КОМПАНІЮ» (`_Avoid_` «платёж»)                                      |
-| Переказ на рахунок компанії (transfer row title)                                                                                                                         | Transfer to the company account                                                                                                                                       | new (OP-16)                                                                                    |
+| Переказ (DROP transfer row title)                                                                                                                                        | Transfer                                                                                                                                                              | changed 2026-11-30: the section header «Перекази на рахунок компанії» names the destination    |
 | Частка CheekyCheeseIT до сплати (SENIOR strip)                                                                                                                           | CheekyCheeseIT’s share due                                                                                                                                            | existing (`CompanySharePayoutStrip`)                                                           |
 | За валідованими доходами, які ще не включено в заявку на виплату                                                                                                         | From validated income not yet included in a payout request                                                                                                            | changed (R4-25: «Валідовано» everywhere, OD-1 of 2026-11-18; main `CompanySharePayoutStrip`)   |
 | Дохід / Зобов’язання (income model badge)                                                                                                                                | Income / Obligation                                                                                                                                                   | rename of «Нарахування» (`_Avoid_` «начисление»)                                               |
-| Валовий дохід / Ваша частка                                                                                                                                              | Gross income / Your share                                                                                                                                             | existing                                                                                       |
+| Валовий дохід / Ваша частка                                                                                                                                              | Gross income / Your share                                                                                                                                             | existing; since 2026-11-30 the DROP row's one line-2 label (the badge stays in the table)      |
 | Очікує / Валідовано / Оплачено / Відхилено (income status)                                                                                                               | Pending / Validated / Paid / Rejected                                                                                                                                 | existing                                                                                       |
 | Очікує / Підтверджено / Не пройшов (transfer status)                                                                                                                     | Pending / Confirmed / Failed                                                                                                                                          | existing                                                                                       |
 | Переказ не пройшов. Зверніться до адміністратора                                                                                                                         | The transfer failed. Contact an administrator                                                                                                                         | existing (now a visible line, not a tooltip only)                                              |
@@ -1747,3 +1747,17 @@ Checks: the foundation `geometry.mjs` is pointed at this screen
 (`node geometry.mjs ../../../finance-list/assets/src/check-frames`): `pill`, `lines` and `proximity`
 run on its frames. The DROP rows are not `.txn` rows, so `render.mjs` adds the equivalent assert
 (`prowPillRule`: pill end on the amount end, pill on line 2; it fails when it measured no pill).
+
+### 23.1 DROP list by day (Master A1, 2026-11-30)
+
+- The DROP incomes and transfers are grouped by day with the foundation section header («Сьогодні»,
+  «Вчора», else the date, e.g. «14 листопада»), like every other list.
+- A DROP row with a status (or the bundle note, which replaces the pill, R3-15) drops its date; a row
+  without one keeps it on line 2.
+- An income row's line 2 is one label, the amount kind («Валовий дохід» / «Ваша частка»), then the pill on
+  the trailing edge. The badge («Дохід» / «Зобов’язання») stays in the desktop table.
+- A transfer row's title is «Переказ» (the section header names the destination); its pill sits on line 2
+  under the amount.
+- Row-level messages (the bundle note, the failed-transfer line) stay a third line by design (`data-msg`).
+- `render.mjs` `prowLinesRule`: line 2 (`data-l2`) is one line box, nothing but a `data-msg` follows it, and
+  a typical row takes at most two lines; it prints the line counts and fails when it measured no row.

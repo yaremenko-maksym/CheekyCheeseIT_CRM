@@ -226,11 +226,42 @@ const prowPillRule = () => {
         `«${pill.textContent.trim()}» ends ${(p.right - a.right).toFixed(1)} px off the amount edge`,
       )
     // line 1 is the title + amount row (a title may wrap); line 2 starts right under it
-    const l1 = amt.parentElement.getBoundingClientRect()
+    const l1 = (
+      amt.parentElement.matches('[data-l1]') ? amt.parentElement : amt
+    ).getBoundingClientRect()
     if (p.top < l1.bottom - 0.5 || p.top > l1.bottom + 8)
       bad.push(`«${pill.textContent.trim()}» is not on line 2`)
   }
   return [n, bad]
+}
+// DROP rows on two lines (owner look 2026-11-30, the `lines` assert for [data-prow]): line 2 ([data-l2]) is ONE
+// line box, and nothing but a row-level message ([data-msg]) follows it. A title may wrap (OD-7). Returns
+// [rows measured, failures, typical rows' line counts as {lines: count}].
+const prowLinesRule = () => {
+  const bad = []
+  const lines = {}
+  let n = 0
+  for (const row of document.querySelectorAll('[data-prow]')) {
+    const l2 = row.querySelector('[data-l2]')
+    if (!l2 || !l2.getBoundingClientRect().width) continue
+    n++
+    const name = row.querySelector('.t-body')?.textContent.trim()
+    if (l2.getBoundingClientRect().height > 26) bad.push(`«${name}» line 2 wraps`)
+    // the block that holds line 1 and line 2; anything after it is a third line unless it is a message
+    const block = [...row.querySelectorAll('.col > *')].find((e) => e.contains(l2))
+    const extra = [...block.parentElement.children].slice(
+      [...block.parentElement.children].indexOf(block) + 1,
+    )
+    if (extra.some((e) => !e.matches('[data-msg]'))) bad.push(`«${name}» has a third line`)
+    // line count: the title's lines, plus line 2 when it sits under the title (else it shares the title's 2nd line)
+    const tEl = row.querySelector('.t-body')
+    const t = tEl.getBoundingClientRect()
+    const tl = Math.round(t.height / parseFloat(getComputedStyle(tEl).lineHeight))
+    const k = l2.getBoundingClientRect().top >= t.bottom - 1 ? tl + 1 : Math.max(tl, 2)
+    if (!extra.length) lines[k] = (lines[k] || 0) + 1
+    if (!extra.length && k > 2) bad.push(`«${name}» takes ${k} lines`)
+  }
+  return [n, bad, lines]
 }
 // R4-16: every rendered off switch — its track outline (or the track when it has none) against the
 // nearest opaque surface under it, resolved by the browser (canvas), not a token guess. ≥ 3:1.
@@ -291,6 +322,8 @@ const layoutSnapshot = () => {
 const switchRatios = []
 let moneyCells = 0
 let prowPills = 0
+let prowRows = 0
+const prowLines = []
 let targets = 0
 let measured = 0
 let toolbars = 0
@@ -322,6 +355,10 @@ for (const f of list) {
   const [nP, pBad] = await page.evaluate(prowPillRule)
   prowPills += nP
   if (pBad.length) covered.push(`${f.name}: pill: ${pBad.slice(0, 3).join('; ')}`)
+  const [nL, lBad, lCount] = await page.evaluate(prowLinesRule)
+  prowRows += nL
+  if (nL) prowLines.push(`${f.name} ${JSON.stringify(lCount)}`)
+  if (lBad.length) covered.push(`${f.name}: lines: ${lBad.slice(0, 3).join('; ')}`)
   const [nM, mBad] = await page.evaluate(moneyFitRule)
   moneyCells += nM
   if (mBad.length) covered.push(`${f.name}: money text cut: ${mBad.slice(0, 4).join('; ')}`)
@@ -386,6 +423,8 @@ console.log(`rendered ${list.length} frames${magick ? '' : ' (no magick: unquant
 console.log(
   `${docks} dock spacers verified; type and project whole in ${measured} table rows; ${toolbars} toolbars in one row; ${targets} targets sized by pointer; ${moneyCells} table money cells whole; ${prowPills} DROP-row pills on the amount edge; ${switchRatios.length} rendered off switches, lowest ${switchRatios.length ? Math.min(...switchRatios) : 'n/a'}:1`,
 )
+console.log(`DROP rows: ${prowRows} measured, typical rows by line count: ${prowLines.join('; ')}`)
+if (!filter && !prowRows) covered.push('no DROP row was measured: the lines assert did not look')
 if (!filter && !prowPills)
   covered.push('no DROP-row pill was measured: the pill assert did not look')
 if (covered.length)
