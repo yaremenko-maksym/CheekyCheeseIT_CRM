@@ -100,11 +100,12 @@ export const TXNS = [
   {
     day: 'Сьогодні',
     t: 'Оплата від клієнта',
-    s: 'Дохід · Проєкт «Бета»',
+    s: 'Дохід сеньйора · Проєкт «Бета»', // owner look 2026-11-30: the typical long row (type + project + status)
     a: '+4 800,00 USD',
     time: '11:05',
     ic: 'arrow-down-left',
     att: false,
+    pending: true,
   },
   {
     day: 'Сьогодні',
@@ -195,7 +196,11 @@ export function dayTotal(rows) {
 // ONE grid template for every row of every list of a class:
 //   [lead 36 / 0 under 552] 12 [main minmax(0,1fr)] 12 [amount max-content] [act var(--act)]
 //   line 1: title (wraps, OD-7)    | amount (right edge, tabular, never wraps)
-//   line 2: type, then the project when both fit | status chip, clip slot 14, time (on the trailing edge)
+//   line 2: type, then the project | clip slot 14, then ONE trailing item on the edge: the status pill, else the time
+// Owner look 2026-11-30 (item 2): the status pill sits in the trailing track on line 2 and ends on the amount's END
+// edge, so every pill of a list shares one right edge. A row with a status drops the time (the day header and the
+// detail carry it); that is what keeps «Дохід сеньйора» + project + «Очікує валідації» on two lines at 375 and in
+// the 440 px two-pane list.
 // --act: 44 when the list has row menus.
 // The skeleton is this same function (skeleton: true): the same cells, placeholder bars at the same line heights.
 export const TYPE_SLOT = 72
@@ -228,13 +233,15 @@ export function txnRow(
 ) {
   const sk = (w, h) => `<span class="sk skb" style="width:${w}px;height:${h}px"></span>`
   const [type, ...rest] = skeleton ? ['', ''] : x.s.split(' · ')
-  const secondary = rest.join(', ')
+  // Owner look 2026-11-30: the row names the project bare («Бета»), as the detail does (R12-11); the type label
+  // and the list already say what it is, and the prefix cost the width that kept a status row on two lines.
+  const secondary = rest.join(', ').replace(/^Проєкт «(.+)»$/, '$1')
   const chip = (txt, tone) =>
     `<span class="pill ${tone}" data-slot="status" style="flex:none;min-height:18px;height:18px;line-height:16px;padding:0 6px;font-size:11px;border-radius:6px">${txt}</span>` // R10-10: 18 px = the meta line, so a chip never makes its row taller than the skeleton
   const status = skeleton
     ? ''
     : x.pending
-      ? chip('Очікує', 'warn')
+      ? chip('Очікує валідації', 'warn')
       : x.match
         ? chip('Збіг', 'y')
         : x.isNew
@@ -252,7 +259,7 @@ export function txnRow(
   const amt = (a) => `<span style="white-space:nowrap">${a}</span>`
   return `<div class="lrow two txn" data-row style="--inset:64px${menu ? ';--act:44px;padding-right:8px' : ''}${hl}"><div class="lead${skeleton ? ' sk' : ''}" data-track="lead">${skeleton ? '' : icon(x.ic, { size: 18 })}</div>
   <div class="t-body clamp2" data-track="title" style="font-weight:500;grid-column:2;grid-row:1">${skeleton ? sk([110, 90, 120][i % 3], 14) : x.t}</div><span class="amount ${!skeleton && !x.neg ? 'pos' : ''}" data-track="amount" data-edge="end" style="grid-column:3;grid-row:1;text-align:right;line-height:22px">${skeleton ? sk(96, 14) : amt(x.a)}</span>
-  <span class="l2"><span class="t-foot muted meta" data-track="type"><span class="typ" style="font-weight:600">${skeleton ? sk(TYPE_SLOT - 16, 10) : type}</span>${action ? '' : `<span class="trunc proj">${skeleton ? sk(120, 10) : secondary}</span>`}</span><span class="t-foot muted t2" data-track="trail2" data-edge="end">${status}${clip}<span class="num" data-track="time" data-edge="end">${skeleton ? sk(40, 10) : x.time}</span></span></span>
+  <span class="l2"><span class="t-foot muted meta" data-track="type"><span class="typ" style="font-weight:600">${skeleton ? sk(TYPE_SLOT - 16, 10) : type}</span>${action ? '' : `<span class="trunc proj">${skeleton ? sk(120, 10) : secondary}</span>`}</span><span class="t-foot muted t2" data-track="trail2" data-edge="end">${clip}${status || `<span class="num" data-track="time" data-edge="end">${skeleton ? sk(40, 10) : x.time}</span>`}</span></span>
   ${action ? `<span data-slot="action" style="grid-column:2 / 4;grid-row:3;justify-self:end">${action}</span>` : ''}${menu ? (skeleton ? '<span class="act" aria-hidden="true" style="width:44px;height:44px"></span>' : `<button type="button" class="iconbtn act" aria-haspopup="menu" aria-label="Дії: ${x.t}">${icon('ellipsis', { size: 22 })}</button>`) : ''}</div>`
 }
 

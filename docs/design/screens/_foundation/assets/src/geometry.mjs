@@ -181,6 +181,8 @@ function measure(parts) {
     primary: null,
     prox: [],
     oneline: [],
+    pill: [],
+    lines: [],
   }
   // R12-01: a typical title is one line in a list row at every checked width (375, 1000, 1024, 1180, 1440).
   const PHONE = ['Зарплата, Розробник 4', 'Дмитро Лисенко', 'Надходження від клієнта', 'Невідомо']
@@ -198,6 +200,22 @@ function measure(parts) {
       const rects = [...rg.getClientRects()].filter((q) => q.width > 0)
       const tops = new Set(rects.map((q) => Math.round(q.top / 4)))
       if (tops.size > 1) out.oneline.push(`«${n.data.trim()}» on ${tops.size} lines`)
+    }
+  }
+  // Owner look 2026-11-30 (item 2): in a list row the status pill ends on the amount's END edge (one right edge per
+  // list), and a row with a status stays on two lines: the project shares line 2 with the type (from 375 up).
+  for (const row of document.querySelectorAll('.txn[data-row]')) {
+    const pill = row.querySelector('[data-slot=status]')
+    const amt = row.querySelector('[data-track=amount]')
+    if (!pill || !amt || !pill.getBoundingClientRect().width) continue
+    const d = pill.getBoundingClientRect().right - amt.getBoundingClientRect().right
+    out.nPills = (out.nPills || 0) + 1
+    if (Math.abs(d) > 0.5) out.pill.push(`«${pill.textContent.trim()}» ends ${d.toFixed(1)} px off the amount edge`)
+    const typ = row.querySelector('.typ')
+    const proj = row.querySelector('.proj')
+    if (innerWidth >= 375 && typ && proj && proj.textContent.trim()) {
+      const dy = proj.getBoundingClientRect().top - typ.getBoundingClientRect().top
+      if (Math.abs(dy) > 2) out.lines.push(`«${proj.textContent.trim()}» drops to a third line beside «${pill.textContent.trim()}»`)
     }
   }
   // r10 (owner 2026-11-29, OD-3 proximity): in every form ([data-form]) the gap between consecutive groups
@@ -387,8 +405,15 @@ const cov = await run(
   220,
 )
 const one = await run('<div data-row style="width:60px">Дмитро Лисенко</div>', 375, 100)
+const pl = await run(
+  '<div class="txn" data-row style="width:200px"><span data-track="amount" style="display:block;width:200px">1</span><span class="typ">Тип</span><span class="proj" style="display:block">Бета</span><span data-slot="status" style="display:inline-block;width:40px">x</span></div>',
+  375,
+  100,
+)
 const selfOk =
   one.oneline.length === 1 &&
+  pl.pill.length === 1 &&
+  pl.lines.length === 1 &&
   cov.covered.length === 1 &&
   st1.tracks.length === 1 &&
   st2.tracks.length === 0 &&
@@ -406,6 +431,7 @@ const fails = []
 const byName = new Map()
 let nGrids = 0
 let nForms = 0
+let nPills = 0
 for (const f of frames) {
   // a frame may belong to several groups (a state group and the banner group): measure every part any of them names
   const parts = Object.assign({}, ...GROUPS.filter((x) => x.match.test(f.name)).map((x) => x.parts))
@@ -416,6 +442,9 @@ for (const f of frames) {
   for (const t of r.stack) fails.push(['stack', f.name, t])
   for (const t of r.covered) fails.push(['covered', f.name, t])
   for (const t of r.oneline) fails.push(['oneline', f.name, t])
+  for (const t of r.pill) fails.push(['pill', f.name, t])
+  for (const t of r.lines) fails.push(['lines', f.name, t])
+  nPills += r.nPills || 0
   for (const t of r.prox) fails.push(['proximity', f.name, t])
   nForms += r.nForms || 0
 }
@@ -511,7 +540,7 @@ for (const [a, b] of PANEL_PAIRS) {
 for (const [k, f, t] of fails) console.log(`${k.padEnd(6)} ${f}  ${t}`)
 const c = (k) => fails.filter((x) => x[0] === k).length
 console.log(
-  `geometry ${set}: ${frames.length} frames, ${nGrids} with a track grid, ${nGroups} state groups, ${nPanel} panel pairs, ${nForms} forms, self-test ok\n` +
-    `  tracks ${c('tracks')}, states ${c('states')}, pair ${c('pair')}, oneline ${c('oneline')}, stack ${c('stack')}, covered ${c('covered')}, panel ${c('panel')}, proximity ${c('proximity')}`,
+  `geometry ${set}: ${frames.length} frames, ${nGrids} with a track grid, ${nGroups} state groups, ${nPanel} panel pairs, ${nForms} forms, ${nPills} status pills, self-test ok\n` +
+    `  tracks ${c('tracks')}, states ${c('states')}, pair ${c('pair')}, oneline ${c('oneline')}, stack ${c('stack')}, covered ${c('covered')}, panel ${c('panel')}, proximity ${c('proximity')}, pill ${c('pill')}, lines ${c('lines')}`,
 )
 process.exitCode = fails.length || !nGrids || (!filter && !nPanel) ? 1 : 0

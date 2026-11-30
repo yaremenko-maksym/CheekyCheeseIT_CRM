@@ -434,17 +434,21 @@ const ring = (pct, size = 36) => {
 }
 export function uploadStates(w, h) {
   const thumb = `<div style="width:44px;height:52px;border-radius:8px;background:linear-gradient(160deg,oklch(0.86 0 0),oklch(0.7 0 0));outline:1px solid oklch(1 0 0 / 0.1);outline-offset:-1px;flex:none"></div>`
-  // R10-22 (r10): one fixed 80 px trailing slot on every row (ring + ✕, or the done check); a failed row's action
-  // («Інший файл», «Повторити») sits on its own line under the reason, so the file name keeps one width on every row.
-  const row = (title, sub, trail, subStyle = '') =>
-    `<div class="lrow two" style="--inset:72px">${thumb}<div class="grow col" style="gap:2px;min-width:0">${/\.\w{3,4}$/.test(title) ? `<div class="t-body" data-file title="${title}" style="font-weight:500;overflow-wrap:anywhere;">${title}</div>` /* R5-31: a name wraps to two lines before it middle-ellipsizes */ : `<div class="t-body clamp2" style="font-weight:500">${title}</div>`}<div class="t-foot num" style="overflow-wrap:anywhere;${subStyle || 'color:var(--muted-fg)'}">${sub}</div></div><span data-slot="trail" style="flex:none;width:80px;display:flex;justify-content:flex-end">${trail}</span></div>`
+  // Owner look 2026-11-30 (item 1): every row is one grid on the same tracks: thumb 44 | text 1fr | trail auto.
+  // The thumb aligns to the top of line 1 (never centred in a tall row). The trail track exists only when the row
+  // has a trailing control, so a failed row gives its text the full width; its action sits on its own line in the
+  // text column. A file name wraps only after the whole text column is used.
+  const row = (title, sub, trail, subStyle = '', action = '') =>
+    `<div class="lrow two" data-upload-row style="--inset:72px;display:grid;grid-template-columns:44px minmax(0,1fr)${trail ? ' auto' : ''};align-items:start;column-gap:12px;padding-top:12px;padding-bottom:12px">${thumb}<div class="col" style="gap:2px;min-width:0"><div class="t-body" data-file title="${title}" style="font-weight:500;overflow-wrap:anywhere;line-height:20px">${title}</div><div class="t-foot num" style="${subStyle || 'color:var(--muted-fg)'}">${sub}</div>${action}</div>${trail ? `<span data-slot="trail" style="display:flex;align-items:center;min-height:44px;margin-top:-12px;justify-content:flex-end">${trail}</span>` : ''}</div>`
+  const act = (label, ic = '') =>
+    `<span class="btn sm secondary" style="margin-top:8px;color:var(--fg);align-self:flex-start">${ic ? icon(ic, { size: 14 }) : ''}${label}</span>`
   const inner = `${topBar({ back: true, title: 'Чеки', bell: false, search: false })}<div class="content">
   <div class="sechead"><span class="t-over">Стани завантаження</span></div><div class="group">
   ${row('receipt-office.jpg', 'Завантаження · 62% · 0,9 з 1,4 МБ', `<span class="row" style="gap:6px">${ring(62)}<span class="iconbtn" aria-label="Скасувати завантаження">${icon('x', { size: 18 })}</span></span>`)}
   ${row('receipt-taxi.jpg', 'Стискаємо фото…', `<span class="row" style="gap:6px">${ring(8)}<span class="iconbtn" aria-label="Скасувати завантаження">${icon('x', { size: 18 })}</span></span>`)}
   ${row('receipt-hosting.pdf', 'Завантажено · 220 КБ', `<span role="img" aria-label="Готово" style="color:var(--positive);display:grid">${icon('circle-check', { size: 22 })}</span>`)}
-  ${row('receipt-monitor.jpg', 'Не вдалося завантажити: файл більший за 10 МБ<br><span class="btn sm secondary" style="margin-top:8px;color:var(--fg)">Інший файл</span>', '', 'color:var(--destructive)')}
-  ${row('receipt-stationery.jpg', `Зв’язок перервано на 45%<br><span class="btn sm secondary" style="margin-top:8px;color:var(--fg)">${icon('rotate-cw', { size: 14 })}Повторити</span>`, '', 'color:var(--destructive)')}</div>
+  ${row('receipt-monitor.jpg', 'Файл більший за 10 МБ', '', 'color:var(--destructive)', act('Інший файл'))}
+  ${row('receipt-stationery.jpg', 'Зв’язок перервано на 45%', '', 'color:var(--destructive)', act('Повторити', 'rotate-cw'))}</div>
   <div class="sechead"><span class="t-over">Глобальний індикатор</span></div>
   <div style="padding:0 16px"><div class="t-foot muted">Поки є активні завантаження, над панеллю вкладок видно один компактний рядок. Навігація не блокується.</div></div></div>
   <div class="row" style="position:absolute;left:12px;right:${FLOAT_RIGHT}px;bottom:${TABBAR_H + safeBottom(w) + 16}px;z-index:40;gap:10px;height:52px;padding:0 4px 0 12px;border-radius:26px;background:oklch(0.2 0.006 85);border:1px solid oklch(0.28 0.006 85);box-shadow:0 10px 30px oklch(0 0 0 / 0.5);font-size:14px">${ring(40, 26)}<span class="grow num" style="white-space:nowrap" aria-hidden="true">2 чеки · 40%</span><span role="status" style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap">Почалося завантаження 2 чеків</span><span class="iconbtn" aria-label="Показати завантаження">${icon('chevron-up', { size: 18 })}</span></div>
