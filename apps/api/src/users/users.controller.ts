@@ -78,11 +78,19 @@ export class UsersController {
     // every other role (including DROP) is rejected. /me, /:id (single
     // profile lookup) and /me/* endpoints remain available since they're
     // self-only or used by the existing profile view.
-    if (currentUser.role !== 'ADMIN' && currentUser.role !== 'HR') throw new ForbiddenException()
+    // manager-role plan PR 3 (design §5 "See users"): a MANAGER lists the people in his scope.
+    const isManager = currentUser.role === 'MANAGER'
+    if (currentUser.role !== 'ADMIN' && currentUser.role !== 'HR' && !isManager) {
+      throw new ForbiddenException()
+    }
     // round 7 (ut-44): tri-state filter — 'true' = archived only, 'all' = both,
     // anything else (including missing) = active only. Boolean kept for legacy
     // E2E + clients still expecting only `true`/absent.
     const archived: boolean | 'all' = archivedParam === 'all' ? 'all' : archivedParam === 'true'
+    if (isManager) {
+      const readable = await this.accessService.managerReadableUserIds(currentUser.id)
+      return (await this.usersService.findAll({ archived })).filter((u) => readable.has(u.id))
+    }
     return currentUser.role === 'ADMIN'
       ? this.usersService.findAllIncludingAdmin({ archived })
       : this.usersService.findAll({ archived })
