@@ -3735,7 +3735,7 @@ msgstr "This document belongs to another project"
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/auth-users-projects.ts
 msgid "api-error.MANAGER_CREATE_ROLE_FORBIDDEN"
-msgstr "A manager can create only a senior, junior, HR or drop"
+msgstr "A manager can create only a senior, junior or HR"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/auth-users-projects.ts

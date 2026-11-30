@@ -3735,7 +3735,7 @@ msgstr "Цей документ належить іншому проєкту"
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/auth-users-projects.ts
 msgid "api-error.MANAGER_CREATE_ROLE_FORBIDDEN"
-msgstr "Менеджер може створити лише сеньйора, джуніора, HR або дропа"
+msgstr "Менеджер може створити лише сеньйора, джуніора або HR"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/auth-users-projects.ts

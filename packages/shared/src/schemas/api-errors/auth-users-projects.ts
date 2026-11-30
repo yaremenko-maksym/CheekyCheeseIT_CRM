@@ -438,7 +438,7 @@ export const AUTH_USERS_PROJECTS_ERROR_MESSAGES: Record<
   },
   MANAGER_CREATE_ROLE_FORBIDDEN: /* i18n */ {
     id: 'api-error.MANAGER_CREATE_ROLE_FORBIDDEN',
-    message: 'Менеджер може створити лише сеньйора, джуніора, HR або дропа',
+    message: 'Менеджер може створити лише сеньйора, джуніора або HR',
   },
   MANAGER_PROJECT_OUT_OF_SCOPE: /* i18n */ {
     id: 'api-error.MANAGER_PROJECT_OUT_OF_SCOPE',
@@ -658,7 +658,7 @@ export const AUTH_USERS_PROJECTS_ERROR_FALLBACK_EN: Record<AuthUsersProjectsErro
   LOGO_DOCUMENT_NOT_FOUND: 'The logo document was not found',
   LOGO_DOCUMENT_WRONG_CATEGORY: 'This document is not a logo',
   LOGO_DOCUMENT_WRONG_PROJECT: 'This document belongs to another project',
-  MANAGER_CREATE_ROLE_FORBIDDEN: 'A manager can create only a senior, junior, HR or drop',
+  MANAGER_CREATE_ROLE_FORBIDDEN: 'A manager can create only a senior, junior or HR',
   MANAGER_PROJECT_OUT_OF_SCOPE: 'This project is not one of yours',
   MANAGER_USER_NOT_EXCLUSIVE:
     'This person is not only in your projects and teams — ask an administrator',

@@ -48,7 +48,11 @@ describe('managerCreateUserSchema', () => {
     })
     expect(r.success).toBe(false)
     expect(r.error?.issues).toEqual([
-      expect.objectContaining({ path: ['dropTeamId'], message: 'zod.DROP_TEAM_ID_REQUIRED' }),
+      expect.objectContaining({
+        code: 'custom',
+        path: ['dropTeamId'],
+        message: 'zod.DROP_TEAM_ID_REQUIRED',
+      }),
     ])
     const ok = {
       ...base,

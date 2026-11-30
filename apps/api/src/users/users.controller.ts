@@ -224,6 +224,7 @@ export class UsersController {
   private createUserAsManager(currentUser: SessionUser, body: unknown) {
     const requestedRole =
       typeof body === 'object' && body !== null ? Reflect.get(body, 'role') : undefined
+    // Stryker disable next-line ConditionalExpression: equivalent - a non-string role is never in the Set<string> either; the typeof only narrows for .has
     if (typeof requestedRole !== 'string' || !MANAGER_CREATABLE_ROLES.has(requestedRole)) {
       throw apiError('MANAGER_CREATE_ROLE_FORBIDDEN', HttpStatus.FORBIDDEN)
     }
