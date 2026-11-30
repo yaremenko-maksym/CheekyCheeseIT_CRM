@@ -71,7 +71,8 @@ export function computePendingSeniorShare(
 // future task needs it.
 export type FilteredUser = Omit<
   User,
-  'email' | 'googleId' | 'pendingSeniorSharePercent' | 'locale'
+  // createdById: manager-role plan PR 3, a scope input for the server, not part of the profile.
+  'email' | 'googleId' | 'pendingSeniorSharePercent' | 'locale' | 'createdById'
 > & {
   email: string | null
   personalEmail: string | null

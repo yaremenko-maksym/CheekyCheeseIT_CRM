@@ -39,6 +39,10 @@ export const projects = pgTable('projects', {
   // drop reference if a DROP user row were ever hard-deleted (we soft-delete
   // via archivedAt). Drop role - phase 1.
   dropId: uuid('drop_id').references(() => users.id, { onDelete: 'restrict' }),
+  // Manager-role plan PR 3 (design §5): the one MANAGER whose scope holds this project. Set by
+  // ADMIN, or at creation (the creating MANAGER, else the manager of the senior's / drop's team).
+  // NULL = the owner's project, in no manager's scope. DDL: drizzle/manual/2026-11-30_manager_scope_columns.sql.
+  managerId: uuid('manager_id').references(() => users.id, { onDelete: 'set null' }),
   rate: integer('rate').notNull(),
   currency: currencyEnum().notNull().default('USDT'),
   // FK to documents (category = LOGO). When set, render priority is:
