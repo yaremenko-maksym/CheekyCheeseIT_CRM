@@ -272,10 +272,11 @@ describe('_authenticated: the onboarding gate wins over the role-home redirect (
     useQuery({ queryKey: ['profile', 'me'], queryFn: () => apiGet('/profile/me') })
     return <div>my profile</div>
   }
-  function TeamPage() {
-    // team/index.tsx asks for the teams, an endpoint the API refuses a not-onboarded MANAGER
-    useQuery({ queryKey: ['teams'], queryFn: () => apiGet('/teams') })
-    return <div>team page</div>
+  // /users stays outside the MANAGER route map (PR 3 opens /team and /projects to him)
+  function UsersPage() {
+    // users/index.tsx asks for the users, an endpoint the API refuses a not-onboarded MANAGER
+    useQuery({ queryKey: ['users'], queryFn: () => apiGet('/users') })
+    return <div>users page</div>
   }
   function managerAt(path: string) {
     const errors = vi.spyOn(console, 'error').mockImplementation(() => {})
@@ -299,7 +300,7 @@ describe('_authenticated: the onboarding gate wins over the role-home redirect (
     const crm: CrmTestRouter = router({
       routeTree: root.addChildren([
         layout.addChildren([
-          page('/team', TeamPage),
+          page('/users', UsersPage),
           page('/profile', Profile),
           page('/onboarding', () => <div>onboarding wizard</div>),
         ]),
@@ -329,11 +330,11 @@ describe('_authenticated: the onboarding gate wins over the role-home redirect (
       apiGet.mockImplementation((url: string) =>
         url === '/onboarding/status' ? answer(status, 300) : answer(url === '/auth/me' ? me : null),
       )
-      const at = managerAt('/team')
+      const at = managerAt('/users')
       await expectOnboarding(at)
       expect(visitedProfile).not.toHaveBeenCalled()
-      expect(screen.queryByText('team page')).not.toBeInTheDocument()
-      expect(apiGet).not.toHaveBeenCalledWith('/teams')
+      expect(screen.queryByText('users page')).not.toBeInTheDocument()
+      expect(apiGet).not.toHaveBeenCalledWith('/users')
     },
   )
 
@@ -341,10 +342,10 @@ describe('_authenticated: the onboarding gate wins over the role-home redirect (
     apiGet.mockImplementation((url: string) =>
       url === '/onboarding/status' ? answer(onboarded) : answer(url === '/auth/me' ? me : null),
     )
-    const { crm } = managerAt('/team')
+    const { crm } = managerAt('/users')
     expect(await screen.findByText('my profile', {}, { timeout: 3000 })).toBeInTheDocument()
     expect(crm.state.location.pathname).toBe('/profile')
-    expect(apiGet).not.toHaveBeenCalledWith('/teams')
+    expect(apiGet).not.toHaveBeenCalledWith('/users')
   })
 
   it('a MANAGER whose onboarding status fails still leaves the forbidden route for /profile', async () => {
@@ -353,10 +354,10 @@ describe('_authenticated: the onboarding gate wins over the role-home redirect (
         ? Promise.reject(new Error('status down'))
         : answer(url === '/auth/me' ? me : null),
     )
-    const { crm } = managerAt('/team')
+    const { crm } = managerAt('/users')
     expect(await screen.findByText('my profile', {}, { timeout: 6000 })).toBeInTheDocument()
     expect(crm.state.location.pathname).toBe('/profile')
-    expect(apiGet).not.toHaveBeenCalledWith('/teams')
+    expect(apiGet).not.toHaveBeenCalledWith('/users')
   })
 
   // Round 6 LOW: TanStack Query keeps the last data when a refetch fails. A cached "onboarding
@@ -386,7 +387,7 @@ describe('_authenticated: the onboarding gate wins over the role-home redirect (
         status: 'error',
         data: status,
       })
-      const at = managerAt('/team')
+      const at = managerAt('/users')
       await expectOnboarding(at)
       // the guard never aimed at the role home, so /profile never mounted and never asked for data
       expect(at.navigatedTo).not.toContain('/profile')
