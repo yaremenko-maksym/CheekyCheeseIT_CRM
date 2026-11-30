@@ -1,3 +1,5 @@
+import { i18n } from '@lingui/core'
+import { I18nProvider } from '@lingui/react'
 import { render, screen } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
 import { FormField } from '../form-field'
@@ -109,7 +111,7 @@ describe('FormField', () => {
       </>
     )
     const { rerender } = render(fields())
-    const slot = screen.getAllByTestId('form-field-error-slot')[0] as HTMLElement
+    const slot = screen.getAllByTestId('form-field-message-slot')[0] as HTMLElement
     // jsdom has no layout: the reservation is the slot's one-line min height per pointer class.
     const reserved = slot.className
     expect(reserved.split(' ')).toEqual(
@@ -119,7 +121,7 @@ describe('FormField', () => {
 
     rerender(fields('Enter a full address'))
     // Same node, same reserved height: the error fills the slot instead of inserting a line.
-    expect(screen.getAllByTestId('form-field-error-slot')[0]).toBe(slot)
+    expect(screen.getAllByTestId('form-field-message-slot')[0]).toBe(slot)
     expect(slot.className).toBe(reserved)
     expect(slot).toContainElement(screen.getByText('Enter a full address'))
     expect(screen.getByLabelText('Phone')).not.toHaveAttribute('aria-describedby')
@@ -134,5 +136,64 @@ describe('FormField', () => {
     const input = screen.getByLabelText('Name')
     expect(input).toHaveAttribute('aria-invalid', 'true')
     expect(input).toHaveAttribute('aria-required', 'true')
+  })
+  it('hint and error share one reserved line: the error replaces the hint (OD-4, F1)', () => {
+    const field = (error?: string) => (
+      <FormField label="Email" hint="Invite goes here" {...(error ? { error } : {})}>
+        <Input />
+      </FormField>
+    )
+    const { rerender } = render(field())
+    const slot = screen.getByTestId('form-field-message-slot')
+    const reserved = slot.className
+    expect(reserved.split(' ')).toEqual(
+      expect.arrayContaining(['min-h-[18px]', 'leading-[18px]', 'lg:pointer-fine:min-h-4']),
+    )
+    // The hint lives inside the slot: there is no separate hint line.
+    expect(slot).toContainElement(screen.getByText('Invite goes here'))
+
+    rerender(field('Enter a full address'))
+    // Same node, same classes: the field height does not change.
+    expect(screen.getByTestId('form-field-message-slot')).toBe(slot)
+    expect(slot.className).toBe(reserved)
+    expect(slot).toHaveTextContent('Enter a full address')
+    // The error is announced: aria-describedby points at the error inside the slot.
+    const input = screen.getByLabelText('Email')
+    const error = screen.getByText('Enter a full address')
+    expect(slot).toContainElement(error)
+    expect(input.getAttribute('aria-describedby')?.split(' ')).toContain(error.id)
+    // The hint stays in the description as a visually hidden copy, still inside the one slot.
+    const hint = screen.getByText('Invite goes here')
+    expect(slot).toContainElement(hint)
+    expect(hint.className.split(' ')).toContain('sr-only')
+    expect(input.getAttribute('aria-describedby')?.split(' ')).toContain(hint.id)
+  })
+
+  it('optional marks the label with a muted localized suffix (F3)', () => {
+    render(
+      <I18nProvider i18n={i18n}>
+        <FormField label="Телефон" optional>
+          <Input />
+        </FormField>
+      </I18nProvider>,
+    )
+    const input = screen.getByLabelText('Телефон (необов’язково)')
+    expect(input).not.toHaveAttribute('aria-required')
+    const suffix = screen.getByText('(необов’язково)')
+    expect(suffix.tagName).toBe('SPAN')
+    expect(suffix.className.split(' ')).toContain('font-normal')
+    expect(screen.getByText('Телефон', { exact: false }).className.split(' ')).toContain(
+      'font-medium',
+    )
+  })
+
+  it('without optional the label has no suffix', () => {
+    render(
+      <FormField label="Телефон">
+        <Input />
+      </FormField>,
+    )
+    expect(screen.queryByText('(необов’язково)')).toBeNull()
+    expect(screen.getByLabelText('Телефон')).toBeInTheDocument()
   })
 })

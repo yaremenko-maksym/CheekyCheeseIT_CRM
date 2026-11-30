@@ -20,7 +20,7 @@ const LABEL_CELL = '[grid-area:1/1]'
 
 /**
  * The form's bottom bar (primitives-v2 §4, foundation «Mobile form chrome»): one full-width primary
- * in a fixed place, 8 + 44 + 8 above the home indicator, riding on the keyboard while it is open
+ * in a fixed place, 8 + 48 + 8 above the home indicator, riding on the keyboard while it is open
  * (`useKeyboardInset`). Sticky, so it stays in flow and the last field always scrolls above it.
  * The primary is always enabled; a host form validates on submit and sets `aria-busy` itself.
  *
@@ -62,7 +62,7 @@ export function StickyActionBar({
         form={form}
         aria-disabled={pending || undefined}
         onClick={handleClick}
-        className="relative grid h-11 w-full text-base font-semibold aria-disabled:cursor-progress lg:pointer-fine:h-9 lg:pointer-fine:text-sm"
+        className="relative grid h-12 w-full text-base font-semibold aria-disabled:cursor-progress lg:pointer-fine:h-9 lg:pointer-fine:text-sm"
       >
         {pending ? <LoaderCircle aria-hidden className="absolute left-4 animate-spin" /> : null}
         <span className={cn(LABEL_CELL, showPending && 'invisible')} aria-hidden={showPending}>

@@ -1,4 +1,5 @@
 import * as React from 'react'
+import { Trans } from '@lingui/react/macro'
 import { CircleAlert } from 'lucide-react'
 import { cn } from '@/lib/utils'
 
@@ -24,20 +25,24 @@ export interface FormFieldProps {
   error?: string
   hint?: React.ReactNode
   required?: boolean
+  /** Appends the muted «(необов’язково)» suffix to the label (primitives-v2 §12 «Required and optional»). */
+  optional?: boolean
   children: React.ReactElement<ControlProps>
 }
 
 /**
- * Label above, control, then hint and error under it, so neither ever moves the input box. The
- * error slot is always rendered with one line reserved (OD-4: a blur error must not push the field
- * the user is tapping next). shortcut: an error longer than one line still grows the slot; keep
- * field errors to one line.
+ * Label above, control, then one reserved 18 px message line (primitives-v2 §12 «The message slot»,
+ * OD-4): the hint sits in it and an error replaces the hint in the same line, so a blur error never
+ * changes the field's height or pushes the field the user is tapping next. While an error shows, the
+ * hint stays in the description as a visually hidden copy. shortcut: an error longer than one line
+ * still grows the slot; keep field errors to one line.
  */
 export function FormField({
   label,
   error,
   hint,
   required,
+  optional,
   children,
 }: FormFieldProps): React.JSX.Element {
   const autoId = React.useId()
@@ -53,9 +58,17 @@ export function FormField({
     <div className="flex flex-col gap-2">
       <label
         htmlFor={id}
-        className="text-[15px] leading-5 text-muted-foreground lg:pointer-fine:text-[13px] lg:pointer-fine:leading-4"
+        className="text-[15px] leading-5 font-medium text-muted-foreground lg:pointer-fine:text-[13px] lg:pointer-fine:leading-4"
       >
         {label}
+        {optional ? (
+          <>
+            {' '}
+            <span className="font-normal">
+              <Trans>(необов’язково)</Trans>
+            </span>
+          </>
+        ) : null}
       </label>
       {React.cloneElement(children, {
         id,
@@ -65,23 +78,20 @@ export function FormField({
         ...(required ? { 'aria-required': true } : {}),
         className: cn(children.props.className, CONTROL_CLASS),
       } as ControlProps)}
-      {hint ? (
-        <p
-          id={hintId}
-          className="text-[13px] leading-[18px] text-muted-foreground lg:pointer-fine:text-xs lg:pointer-fine:leading-4"
-        >
-          {hint}
-        </p>
-      ) : null}
       <p
-        data-testid="form-field-error-slot"
-        className="flex min-h-[18px] gap-2 text-[13px] leading-[18px] text-destructive lg:pointer-fine:min-h-4 lg:pointer-fine:text-xs lg:pointer-fine:leading-4"
+        data-testid="form-field-message-slot"
+        className="flex min-h-[18px] gap-2 text-[13px] leading-[18px] lg:pointer-fine:min-h-4 lg:pointer-fine:text-xs lg:pointer-fine:leading-4"
       >
         {error ? (
-          <>
+          <span className="flex gap-2 text-destructive">
             <CircleAlert aria-hidden className="mt-px size-4 shrink-0" />
             <span id={errorId}>{error}</span>
-          </>
+          </span>
+        ) : null}
+        {hint ? (
+          <span id={hintId} className={error ? 'sr-only' : 'text-muted-foreground'}>
+            {hint}
+          </span>
         ) : null}
       </p>
     </div>

@@ -110,4 +110,13 @@ describe('StickyActionBar', () => {
     render(<StickyActionBar label="Save" />)
     expect(screen.getByTestId('sticky-action-bar').style.paddingBottom).toBe('8px')
   })
+  it('dock geometry 8 + 48 + 8: a 48 px primary under a coarse pointer (F2)', () => {
+    render(<StickyActionBar label="Save" />)
+    const bar = screen.getByTestId('sticky-action-bar')
+    const cls = screen.getByRole('button', { name: 'Save' }).className.split(' ')
+    expect(cls).toContain('h-12')
+    expect(cls).not.toContain('h-11')
+    expect(cls).toContain('lg:pointer-fine:h-9')
+    expect(bar.className.split(' ')).toContain('pt-2')
+  })
 })
