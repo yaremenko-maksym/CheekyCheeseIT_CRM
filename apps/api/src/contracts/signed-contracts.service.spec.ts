@@ -590,37 +590,43 @@ describe('SignedContractsService', () => {
       })
     })
 
-    // CR-M-1 / SO-1 defence in depth: mark-ready already refuses a stub; sign re-checks the snapshot.
-    it('throws 409 CONTRACT_NOT_READY when the snapshot still holds an `[ВПИШИ` stub', async () => {
-      const empSvc = makeEmployeeContractsSvc({
-        readyContract: makeEmployeeContract({
-          bodyMarkdown: 'Ref {{privacyNoticeRef}}.',
-          customValues: { privacyNoticeRef: '[ВПИШИ: посилання]' },
-        }),
-      })
-      const service = new SignedContractsService(
-        makeDb() as unknown as DatabaseService,
-        empSvc,
-        makePdfSvc(),
-      )
-
-      const err = await service
-        .sign({
-          userId: seniorUser.id,
-          userRole: 'SENIOR',
-          typedName: '',
-          ip: '127.0.0.1',
-          userAgent: 'vt',
-          impersonatorId: null,
+    // CR-M-1 / SO2-M-1 / QA-HIGH-1 defence in depth: mark-ready already refuses these; sign
+    // re-checks the snapshot it would write.
+    it.each([
+      ['an `[ВПИШИ` stub', { privacyNoticeRef: '[ВПИШИ: посилання]' }],
+      ['a never-saved `{{key}}` (toolbar path)', {}],
+    ])(
+      'throws 409 CONTRACT_NOT_READY when the snapshot still holds %s',
+      async (_, customValues) => {
+        const empSvc = makeEmployeeContractsSvc({
+          readyContract: makeEmployeeContract({
+            bodyMarkdown: 'Ref {{privacyNoticeRef}}.',
+            customValues,
+          }),
         })
-        .catch((e: unknown) => e)
+        const service = new SignedContractsService(
+          makeDb() as unknown as DatabaseService,
+          empSvc,
+          makePdfSvc(),
+        )
 
-      // getResponse(): toMatchObject on the Error itself does not compare `response`.
-      expect(err).toBeInstanceOf(HttpException)
-      expect((err as HttpException).getStatus()).toBe(409)
-      expect((err as HttpException).getResponse()).toMatchObject({ code: 'CONTRACT_NOT_READY' })
-      expect(empSvc.markSigned).not.toHaveBeenCalled()
-    })
+        const err = await service
+          .sign({
+            userId: seniorUser.id,
+            userRole: 'SENIOR',
+            typedName: '',
+            ip: '127.0.0.1',
+            userAgent: 'vt',
+            impersonatorId: null,
+          })
+          .catch((e: unknown) => e)
+
+        expect(err).toBeInstanceOf(HttpException)
+        expect((err as HttpException).getStatus()).toBe(409)
+        expect((err as HttpException).getResponse()).toMatchObject({ code: 'CONTRACT_NOT_READY' })
+        expect(empSvc.markSigned).not.toHaveBeenCalled()
+      },
+    )
 
     it('throws LEGAL_NAME_REQUIRED when legalFullName is whitespace-only', async () => {
       const userWithEmptyLegal = makeUser({ legalFullName: '   ' })

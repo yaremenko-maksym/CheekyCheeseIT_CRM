@@ -53,6 +53,8 @@ function makeDb(overrides: Record<string, unknown> = {}) {
         employeeContracts: { findFirst: vi.fn() },
         // LOW-1: template lookup for custom-values cross-validation
         contractTemplates: { findFirst: vi.fn() },
+        // mark-ready renders the snapshot `sign` would write (company requisites appended)
+        companyAccount: { findFirst: vi.fn() },
       },
       insert: vi.fn().mockReturnValue({
         values: vi.fn().mockReturnValue({
@@ -94,6 +96,29 @@ function makeService(
     makeNotificationsStub(),
   )
   return { service, db, templates }
+}
+
+/** The signer row mark-ready renders with (fake data). */
+const markReadyUser = {
+  id: 'user-uuid',
+  role: 'MANAGER',
+  displayName: 'Test Manager',
+  legalFullName: 'Тест Менеджер',
+  email: 'manager@example.test',
+}
+
+/** The template `customVariables` mark-ready reads labels from. */
+function mockTemplateCustomVariables(
+  db: ReturnType<typeof makeDb>,
+  customVariables: { key: string; label: string }[],
+) {
+  db.db.select.mockReturnValue({
+    from: vi.fn().mockReturnValue({
+      where: vi.fn().mockReturnValue({
+        limit: vi.fn().mockResolvedValue([{ customVariables }]),
+      }),
+    }),
+  })
 }
 
 // ─── Tests ────────────────────────────────────────────────────────────────────
@@ -222,6 +247,7 @@ describe('EmployeeContractsService', () => {
 
       const { service, db } = makeService()
       db.db.query.employeeContracts.findFirst.mockResolvedValue(contract)
+      db.db.query.users.findFirst.mockResolvedValue(markReadyUser)
       db.db.update.mockReturnValue({
         set: vi.fn().mockReturnValue({
           where: vi.fn().mockReturnValue({
@@ -232,6 +258,18 @@ describe('EmployeeContractsService', () => {
 
       const result = await service.markReady('user-uuid', mockViewer)
       expect(result.status).toBe('READY_TO_SIGN')
+    })
+
+    it('throws 404 USER_NOT_FOUND before any write when the signer row is gone', async () => {
+      const { service, db } = makeService()
+      db.db.query.employeeContracts.findFirst.mockResolvedValue(makeContract())
+      db.db.query.users.findFirst.mockResolvedValue(undefined)
+
+      const err = await service.markReady('user-uuid', mockViewer).catch((e) => e)
+
+      expect((err as HttpException).getStatus()).toBe(404)
+      expect((err as HttpException).getResponse()).toMatchObject({ code: 'USER_NOT_FOUND' })
+      expect(db.db.transaction).not.toHaveBeenCalled()
     })
 
     it('throws 409 when already READY_TO_SIGN', async () => {
@@ -254,28 +292,42 @@ describe('EmployeeContractsService', () => {
       })
     })
 
-    // CR-M-1 / SO-1: a contract never reaches READY_TO_SIGN with an unfilled `[ВПИШИ` stub.
-    it('refuses 400 CONTRACT_UNFILLED_PLACEHOLDER naming the custom values still holding a stub', async () => {
+    // CR-M-1 / SO2-M-1 / QA-HIGH-1: a contract never reaches READY_TO_SIGN while its snapshot
+    // would hold an unfilled custom variable, a leftover `{{key}}` or a `[ВПИШИ` stub.
+    it('refuses 400 CONTRACT_UNFILLED_PLACEHOLDER naming, by label, the stub / blank / unsaved fields', async () => {
       const contract = makeContract({
         bodyMarkdown:
-          'Share {{managerSharePercent}} %, ref {{privacyNoticeRef}}, mail {{companyEmail}}.',
+          'Share {{managerSharePercent}} %, ref {{privacyNoticeRef}}, mail {{companyEmail}}, ' +
+          'law {{governingLaw}}, note {{note}}, raw {{undeclaredKey}}, name {{employeeName}}.',
         customValues: {
           managerSharePercent: '[ВПИШИ: число]',
           privacyNoticeRef: '[ВПИШИ: посилання]',
           companyEmail: 'ops@example.test',
+          note: '  ',
+          // governingLaw / undeclaredKey: never saved — the toolbar path (QA-HIGH-1)
         },
       })
       const { service, db } = makeService()
       db.db.query.employeeContracts.findFirst.mockResolvedValue(contract)
+      db.db.query.users.findFirst.mockResolvedValue(markReadyUser)
+      mockTemplateCustomVariables(db, [
+        { key: 'managerSharePercent', label: 'Частка менеджера, %' },
+        { key: 'privacyNoticeRef', label: 'Посилання (п. 9.8)' },
+        { key: 'companyEmail', label: 'Email' },
+        { key: 'governingLaw', label: 'Право' },
+        { key: 'note', label: '   ' },
+      ])
 
       const err = await service.markReady('user-uuid', mockViewer).catch((e) => e)
 
-      // getResponse(): toMatchObject on the Error itself does not compare `response`.
       expect(err).toBeInstanceOf(HttpException)
       expect((err as HttpException).getStatus()).toBe(400)
+      // Sorted by key; a blank label or an undeclared key falls back to the key; never a value.
       expect((err as HttpException).getResponse()).toMatchObject({
         code: 'CONTRACT_UNFILLED_PLACEHOLDER',
-        params: { keys: 'managerSharePercent, privacyNoticeRef' },
+        params: {
+          fields: 'Право, Частка менеджера, %, note, Посилання (п. 9.8), undeclaredKey',
+        },
       })
       expect(db.db.transaction).not.toHaveBeenCalled()
     })
@@ -284,11 +336,48 @@ describe('EmployeeContractsService', () => {
       const contract = makeContract({ bodyMarkdown: 'Notice [ВПИШИ: link].' })
       const { service, db } = makeService()
       db.db.query.employeeContracts.findFirst.mockResolvedValue(contract)
+      db.db.query.users.findFirst.mockResolvedValue(markReadyUser)
 
       const err = await service.markReady('user-uuid', mockViewer).catch((e) => e)
 
       expect(err).toBeInstanceOf(HttpException)
       expect((err as HttpException).getStatus()).toBe(400)
+      expect((err as HttpException).getResponse()).toMatchObject({
+        code: 'CONTRACT_BODY_UNFILLED_PLACEHOLDER',
+      })
+      expect(db.db.transaction).not.toHaveBeenCalled()
+    })
+
+    // SO2-L / CR-L-2: a stub that only `sign` used to see (company requisites, a profile
+    // field) is refused at mark-ready, before the contract reaches the signer.
+    it('refuses 400 CONTRACT_BODY_UNFILLED_PLACEHOLDER for a stub in the company requisites', async () => {
+      const contract = makeContract({ bodyMarkdown: 'Body.' })
+      const { service, db } = makeService()
+      db.db.query.employeeContracts.findFirst.mockResolvedValue(contract)
+      db.db.query.users.findFirst.mockResolvedValue(markReadyUser)
+      db.db.query.companyAccount.findFirst.mockResolvedValue({
+        requisitesMarkdown: 'IBAN [ВПИШИ: IBAN]',
+      })
+
+      const err = await service.markReady('user-uuid', mockViewer).catch((e) => e)
+
+      expect((err as HttpException).getResponse()).toMatchObject({
+        code: 'CONTRACT_BODY_UNFILLED_PLACEHOLDER',
+      })
+      expect(db.db.transaction).not.toHaveBeenCalled()
+    })
+
+    it('refuses 400 CONTRACT_BODY_UNFILLED_PLACEHOLDER for a stub in a profile field', async () => {
+      const contract = makeContract({ bodyMarkdown: 'Address {{registrationAddress}}.' })
+      const { service, db } = makeService()
+      db.db.query.employeeContracts.findFirst.mockResolvedValue(contract)
+      db.db.query.users.findFirst.mockResolvedValue({
+        ...markReadyUser,
+        registrationAddress: '[ВПИШИ: адреса]',
+      })
+
+      const err = await service.markReady('user-uuid', mockViewer).catch((e) => e)
+
       expect((err as HttpException).getResponse()).toMatchObject({
         code: 'CONTRACT_BODY_UNFILLED_PLACEHOLDER',
       })
@@ -302,6 +391,8 @@ describe('EmployeeContractsService', () => {
       })
       const { service, db } = makeService()
       db.db.query.employeeContracts.findFirst.mockResolvedValue(contract)
+      db.db.query.users.findFirst.mockResolvedValue(markReadyUser)
+      db.db.query.companyAccount.findFirst.mockResolvedValue({ requisitesMarkdown: 'IBAN UA00' })
       db.db.update.mockReturnValue({
         set: vi.fn().mockReturnValue({
           where: vi.fn().mockReturnValue({

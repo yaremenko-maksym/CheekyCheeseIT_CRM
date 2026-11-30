@@ -13,10 +13,14 @@ import {
   appendCompanyRequisitesSection,
   buildContractVariableMap,
   COMPANY_REQUISITES_HEADING,
-  findUnfilledPlaceholders,
+  renderContractSnapshot,
   renderContractTemplate,
   type ContractRenderUserContext,
 } from './contract-rendering'
+import { CONTRACT_BODY } from '../database/seed/contract-bodies'
+import { HR_CONTRACT } from '../database/seed-templates/contract-hr'
+import { JUNIOR_CONTRACT } from '../database/seed-templates/contract-junior'
+import { MANAGER_CONTRACT } from '../database/seed-templates/contract-manager'
 
 // ---------------------------------------------------------------------------
 // Fixture helpers
@@ -904,36 +908,135 @@ describe('appendCompanyRequisitesSection', () => {
   })
 })
 
-describe('findUnfilledPlaceholders', () => {
-  const body = 'Share {{share}} %, mail {{mail}}, ref {{ref}}.'
+describe('renderContractSnapshot', () => {
+  const body = 'Share {{share}} %, mail {{mail}}, ref {{ref}}, name {{employeeName}}.'
+  const AT = new Date('2026-01-02T00:00:00Z')
+  const snap = (
+    b: string,
+    customValues: Record<string, string>,
+    requisites: string | null = null,
+    user = makeUser({ legalFullName: 'Тест Тестович' }),
+  ) => renderContractSnapshot(b, user, AT, customValues, requisites)
 
-  it('lists, sorted, the used custom values that still hold an `[ВПИШИ` stub', () => {
-    expect(
-      findUnfilledPlaceholders(body, {
-        share: '[ВПИШИ: число]',
-        mail: 'ops@example.test',
-        ref: '[ВПИШИ: посилання]',
-      }),
-    ).toEqual({ keys: ['ref', 'share'], inBody: false })
+  it('lists, sorted, the custom tokens whose saved value is a stub, blank or never saved', () => {
+    const out = snap(body, { share: '[ВПИШИ: число]', mail: ' ' })
+    expect(out.unfilledKeys).toEqual(['mail', 'ref', 'share'])
+    expect(out.complete).toBe(false)
+  })
+
+  it('never lists a standard variable, and lists a repeated token once', () => {
+    expect(snap('{{ref}} {{ref}} {{employeeName}} {{onboardingDate}}', {}).unfilledKeys).toEqual([
+      'ref',
+    ])
   })
 
   it('ignores a stub in a custom value the body does not use', () => {
-    expect(findUnfilledPlaceholders(body, { unused: '[ВПИШИ: x]' })).toEqual({
-      keys: [],
-      inBody: false,
-    })
+    const out = snap(body, { share: '40', mail: 'a@b.test', ref: 'x', unused: '[ВПИШИ: x]' })
+    expect(out).toMatchObject({ unfilledKeys: [], complete: true })
   })
 
-  it('flags a stub written into the body text itself', () => {
-    expect(findUnfilledPlaceholders('Notice [ВПИШИ: link].', {})).toEqual({
-      keys: [],
-      inBody: true,
-    })
+  it('does not read an inherited property as a saved value', () => {
+    expect(snap('{{constructor}}', {}).unfilledKeys).toEqual(['constructor'])
   })
 
-  it('reports nothing once every value is filled', () => {
+  it('is the exact text sign writes: rendered body plus the company requisites', () => {
+    const out = snap(body, { share: '40', mail: 'a@b.test', ref: 'https://x.test' }, 'IBAN UA00')
+    expect(out.snapshot).toBe(
+      'Share 40 %, mail a@b.test, ref https://x.test, name Тест Тестович.' +
+        `\n\n${COMPANY_REQUISITES_HEADING}\n\nIBAN UA00`,
+    )
+    expect(out.variables.employeeName).toBe('Тест Тестович')
+    expect(out.complete).toBe(true)
+  })
+
+  it('is incomplete for a stub in the body text, a profile field or the requisites', () => {
+    expect(snap('Notice [ВПИШИ: link].', {})).toMatchObject({ unfilledKeys: [], complete: false })
     expect(
-      findUnfilledPlaceholders(body, { share: '40', mail: 'a@b.test', ref: 'https://x.test' }),
-    ).toEqual({ keys: [], inBody: false })
+      snap('Addr {{registrationAddress}}', {}, null, makeUser({ registrationAddress: '[ВПИШИ' }))
+        .complete,
+    ).toBe(false)
+    expect(snap('Body.', {}, 'IBAN [ВПИШИ: IBAN]').complete).toBe(false)
+  })
+
+  it('is incomplete for a `{{word}}` token left in the snapshot (requisites or a value)', () => {
+    expect(snap('Body.', {}, 'IBAN {{companyBank}}')).toMatchObject({
+      unfilledKeys: [],
+      complete: false,
+    })
+    // Single-pass: a value holding a token stays literal, so the signed text would show it.
+    expect(snap('Ref {{ref}}.', { ref: '{{walletUsdt}}' })).toMatchObject({
+      unfilledKeys: [],
+      complete: false,
+    })
+  })
+})
+
+// SO2-M-1: every seed template renders with zero leftover tokens once its declared custom
+// variables are filled, so the new guard never refuses a seed by a template defect.
+describe('seed contract templates', () => {
+  const declared: Record<string, { key: string; defaultValue: string }[]> = {
+    JUNIOR: JUNIOR_CONTRACT.customVariables,
+    HR: HR_CONTRACT.customVariables,
+    MANAGER: MANAGER_CONTRACT.customVariables,
+  }
+  const AT = new Date('2026-01-02T00:00:00Z')
+  const userFor = (role: string) =>
+    makeUser({
+      role: role as ContractRenderUserContext['role'],
+      legalFullName: 'Тест Тестович',
+      dropSharePercent: role === 'DROP' ? 5 : null,
+    })
+
+  it.each(['SENIOR', 'JUNIOR', 'HR', 'DROP', 'MANAGER'])(
+    '%s renders complete once every declared custom variable is filled',
+    (role) => {
+      const body = CONTRACT_BODY[role]!
+      expect(body.length).toBeGreaterThan(0)
+      const filled = Object.fromEntries((declared[role] ?? []).map((cv) => [cv.key, 'fake']))
+      const out = renderContractSnapshot(body, userFor(role), AT, filled, null)
+      expect(out.unfilledKeys).toEqual([])
+      expect(out.snapshot).not.toMatch(/\{\{[a-zA-Z0-9_]+\}\}/)
+      expect(out.complete).toBe(true)
+    },
+  )
+
+  it.each(['HR', 'MANAGER'])(
+    '%s with no custom values saved (toolbar path) lists every declared variable',
+    (role) => {
+      const out = renderContractSnapshot(CONTRACT_BODY[role]!, userFor(role), AT, {}, null)
+      // A declared key that is also a standard variable (e.g. `salaryCurrency`) resolves from
+      // the profile, as in the preview, so it is never listed.
+      const standard = buildContractVariableMap(userFor(role), AT)
+      expect(out.unfilledKeys).toEqual(
+        declared[role]!.map((cv) => cv.key)
+          .filter((key) => !(key in standard))
+          .sort(),
+      )
+      expect(out.complete).toBe(false)
+    },
+  )
+
+  it.each(['JUNIOR', 'HR'])('%s with its defaults saved (fill form) is complete', (role) => {
+    const defaults = Object.fromEntries(declared[role]!.map((cv) => [cv.key, cv.defaultValue]))
+    expect(
+      renderContractSnapshot(CONTRACT_BODY[role]!, userFor(role), AT, defaults, null).complete,
+    ).toBe(true)
+  })
+
+  it('MANAGER with its defaults saved still refuses the `[ВПИШИ` stubs', () => {
+    const defaults = Object.fromEntries(
+      MANAGER_CONTRACT.customVariables.map((cv) => [cv.key, cv.defaultValue]),
+    )
+    const out = renderContractSnapshot(
+      CONTRACT_BODY.MANAGER!,
+      userFor('MANAGER'),
+      AT,
+      defaults,
+      null,
+    )
+    expect(out.unfilledKeys).toEqual(
+      expect.arrayContaining(['managerSharePercent', 'privacyNoticeRef']),
+    )
+    expect(out.complete).toBe(false)
   })
 })

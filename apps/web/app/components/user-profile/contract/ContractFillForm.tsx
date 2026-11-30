@@ -3,7 +3,11 @@ import { CheckCircle2, Loader2, User, Building2, Zap, Sliders } from 'lucide-rea
 import { msg } from '@lingui/core/macro'
 import { Trans, useLingui } from '@lingui/react/macro'
 import type { MessageDescriptor } from '@lingui/core'
-import type { ContractVariableInfo, ContractVariablesResponse } from '@crm/shared'
+import {
+  isUnfilledContractValue,
+  type ContractVariableInfo,
+  type ContractVariablesResponse,
+} from '@crm/shared'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -155,13 +159,13 @@ export function ContractFillForm({ userId, savedCustomValues, onReady }: Contrac
     [customInputs, data],
   )
 
-  // Determine which variables are still empty (block gate).
+  // Determine which variables are still empty or a `[ВПИШИ` stub (block gate) — the same
+  // predicate the server mark-ready guard uses (QA-LOW-1).
   const missingVariables: ContractVariableInfo[] = useMemo(() => {
     if (!data) return []
     return data.variables.filter((v) => {
       if (v.source === 'custom' || v.source === 'unknown') {
-        const val = resolveCustomValue(v.key).trim()
-        return !val
+        return isUnfilledContractValue(resolveCustomValue(v.key))
       }
       return v.isEmpty
     })
@@ -194,8 +198,14 @@ export function ContractFillForm({ userId, savedCustomValues, onReady }: Contrac
       }
     }
 
-    await saveCustomMutation.mutateAsync(finalValues)
-    await markReadyMutation.mutateAsync(undefined)
+    // QA-LOW-3: a refused save / mark-ready is already toasted by the mutation's onError;
+    // swallow the rejection here so it does not surface as an unhandled promise rejection.
+    try {
+      await saveCustomMutation.mutateAsync(finalValues)
+      await markReadyMutation.mutateAsync(undefined)
+    } catch {
+      return
+    }
     onReady()
   }, [isBlocked, isBusy, data, resolveCustomValue, saveCustomMutation, markReadyMutation, onReady])
 
@@ -250,7 +260,7 @@ export function ContractFillForm({ userId, savedCustomValues, onReady }: Contrac
           <div className="space-y-3 rounded-md border border-border/50 bg-muted/20 p-3">
             {customVariables.map((v) => {
               const val = resolveCustomValue(v.key)
-              const isEmpty = !val.trim()
+              const isEmpty = isUnfilledContractValue(val)
               return (
                 <div key={v.key} className="space-y-1" data-testid={`custom-input-row-${v.key}`}>
                   <Label htmlFor={`cv-input-${v.key}`} className="flex items-center gap-2 text-xs">

@@ -75,6 +75,9 @@ function makeHarness(status = 'DRAFT', updateReturnsNothing = false) {
         employeeContracts: {
           findFirst: async () => ({ ...(frozenRead ?? row) }),
         },
+        // mark-ready renders the snapshot `sign` would write: signer row + company requisites.
+        users: { findFirst: async () => ({ id: 'junior-1', role: 'JUNIOR', displayName: 'J' }) },
+        companyAccount: { findFirst: async () => undefined },
       },
       transaction: async <T>(cb: (tx: unknown) => Promise<T>): Promise<T> =>
         cb({
