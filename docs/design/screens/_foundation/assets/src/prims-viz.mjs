@@ -1,7 +1,7 @@
 // Primitives v2, part 2: ResponsiveSheet on tablet/desktop, toasts, upload indicator, skeletons,
 // chart theme, pull-to-refresh, page-transition storyboard.
 import { NO_PROJECT } from './uirules.mjs'
-import { SHORT, searchedDl } from './money-form.mjs'
+import { searchedDl } from './money-form.mjs'
 import { icon, phone, safeBottom, segmented } from './base.mjs'
 // R5-30: the delta names the comparison in full (wrap allowed) and shows on every class (primitives-v2 §6).
 const DELTA = '▲ 12% до попереднього періоду'
@@ -41,23 +41,28 @@ import {
 
 // ---------- ResponsiveSheet ≥ 640: right side panel; confirm = centred dialog ----------
 
-function sidePanel(width, { touch = false, modal = true, extra = {}, primary = 'Зберегти' } = {}) {
+// R12-02: one field contract on every class. Create: Вид, Сума, Чек and the three Деталі rows (a row turns into its
+// input only while it is edited, R11-04). Edit of a saved record: every field as an input.
+function sidePanel(
+  width,
+  { touch = false, modal = true, extra = {}, primary = 'Зберегти', create = false } = {},
+) {
   // < 1440 modal over a scrim (focus trapped); ≥ 1440 non-modal: a landmark in the flex row, no scrim, the table stays usable.
   const shell = modal
     ? `<div style="position:absolute;inset:0;background:var(--scrim);z-index:60"></div>
   <aside role="dialog" aria-modal="true" aria-labelledby="sp-t" style="position:absolute;top:0;right:0;bottom:0;width:${width}px;z-index:70;background:var(--popover);border-left:1px solid oklch(0.28 0.006 85);box-shadow:-24px 0 60px oklch(0 0 0 / 0.5);display:flex;flex-direction:column">`
     : `<aside aria-labelledby="sp-t" style="width:${width}px;flex:none;background:var(--popover);border-left:1px solid oklch(0.28 0.006 85);display:flex;flex-direction:column">`
   return `${shell}
-  <div class="row" style="height:60px;flex:none;padding:0 12px 0 24px;border-bottom:1px solid var(--border)"><div id="sp-t" class="grow t-head">Редагувати транзакцію</div>${touch ? '' : `<span class="kbdkey" style="margin-right:6px">Esc</span>`}<span class="iconbtn" aria-label="Закрити">${icon('x', { size: 18 })}</span></div>
+  <div class="row" style="height:60px;flex:none;padding:0 12px 0 24px;border-bottom:1px solid var(--border)"><div id="sp-t" class="grow t-head">${create ? 'Нова транзакція' : 'Редагувати транзакцію'}</div>${touch ? '' : `<span class="kbdkey" style="margin-right:6px">Esc</span>`}<span class="iconbtn" aria-label="Закрити">${icon('x', { size: 18 })}</span></div>
   <div class="grow" style="min-height:0;overflow:hidden">${
     // R3-03 + owner 2026-11-29: one money-form shape on every class; in a panel the amount is LEFT-aligned.
     moneyBody({
       align: 'left',
       amount: '1 200,00',
-      receipt: 'done',
-      expanded: true,
-      note: 'Оренда офісу',
-      project: 'Альфа',
+      receipt: create ? 'empty' : 'done',
+      expanded: !create,
+      note: create ? '' : 'Оренда офісу',
+      project: create ? '' : 'Альфа',
       pad: '16px 24px 24px',
       ...extra,
     })
@@ -94,7 +99,8 @@ export const saveErrorDefiniteDesktop = (w, h) =>
   })
 /** 640–1023 touch (F0-07): the same panel body as desktop, 400 px, 44 px ✕ and controls, the scrim dims the rail too.
  * Dismiss: ✕, Esc, outside tap on the scrim, system back, or a drag from the panel's left edge to the right. */
-export const panelTablet = (w, h) => tablet({ w, h, overlay: sidePanel(400, { touch: true }) })
+export const panelTablet = (w, h) =>
+  tablet({ w, h, overlay: sidePanel(400, { touch: true, create: true }) })
 
 // ---------- Money drafts off the phone (foundation §11; shell-v2 §4 «Money drafts per size») ----------
 const DOT =
@@ -118,7 +124,7 @@ function chooserMenu({ drafts, pos, itemH, coarse = false, role = '' }) {
     const time = parts.find((x) => /^\d{1,2}:\d{2}$/.test(x)) || ''
     return txnRow(
       {
-        t: SHORT[d.kind] || parts[0],
+        t: parts[0],
         s: parts.at(-1),
         a: `−${d.amount} USD`,
         time,
@@ -168,7 +174,7 @@ export function draftsDesktop(w, h, { chooser = false } = {}) {
         cell(`<span class="num muted">11.11</span>`, 'box-shadow:inset 2px 0 0 var(--warning)'),
       Опис: () =>
         cell(
-          `<span class="row" style="gap:8px;width:100%;align-items:flex-start"><span class="grow col" style="gap:2px;min-width:0"><span style="color:var(--warning);font-weight:600">Результат невідомий</span><span class="t-foot muted num">Надіслано о\u00a0${SENT_AT}</span></span><span class="slot-status" style="flex:none;width:72px;display:flex;justify-content:flex-end"><button type="button" class="btn sm" aria-label="Відкрити чернетку −${AMOUNT} USD" style="min-height:28px;padding:0 8px;font-size:13px;color:var(--primary);background:oklch(0.84 0.183 85.3 / 0.14);border:0">Відкрити</button></span></span>`,
+          `<span class="row" style="gap:8px;width:100%;align-items:flex-start"><span class="grow col" style="gap:2px;min-width:0"><span style="color:var(--warning);font-weight:600">Невідомо</span><span class="t-foot muted num">Надіслано о\u00a0${SENT_AT}</span></span><span class="slot-status" style="flex:none;width:72px;display:flex;justify-content:flex-end"><button type="button" class="btn sm" aria-label="Відкрити чернетку −${AMOUNT} USD" style="min-height:28px;padding:0 8px;font-size:13px;color:var(--primary);background:oklch(0.84 0.183 85.3 / 0.14);border:0">Відкрити</button></span></span>`,
         ),
       Сума: () => cell(amt(`−${AMOUNT} USD`), 'text-align:right;font-weight:600'),
       Чек: () => cell(''),

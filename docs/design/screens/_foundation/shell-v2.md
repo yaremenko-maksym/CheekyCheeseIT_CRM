@@ -137,11 +137,11 @@ tab bar holds **4 destinations + «Ще»**. «Ще» holds everything else, gro
   any field edit, or replacing / removing the receipt. While armed the leading control reads **«Згорнути»**: it closes the sheet and the save stays
   armed (a drag down and a scrim tap do the same); the global upload pill then carries «Збережеться −1 250,50 USD» / «62%», «Відкрити чернетку» (`primitives-v2/upload-pill-armed-375`). At 100% exactly one
   request is sent, so a form without an idempotency key still sends exactly once; while it is **in
-  flight** the pill reads «Зберігаємо −1 250,50 USD…». The result **stays in the pill until tapped**
-  («Збережено −1 250,50 USD» / «Відкрити», which a 44 px ✕ «Закрити» or a swipe also dismisses; «Не збережено −1 250,50 USD» / «14:32», «Відкрити»; «Результат невідомий» / «−1 250,50 USD», «14:32», «Відкрити»,
+  flight** the pill reads «Зберігаємо −1 250,50 USD…». A success is the snackbar «Збережено −1 250,50 USD» / «Відкрити» (6 s); only an unresolved result **stays in the slot, keyed by its write id, until tapped**
+  («Не збережено −1 250,50 USD» / «14:32», «Відкрити»; «Результат невідомий» / «−1 250,50 USD», «14:32», «Відкрити»,
   `primitives-v2/upload-pill-unknown-375`); no sheet opens by itself. **Several drafts, one model**
   (foundation §11 is the single source): one pill slot shows the highest state, **unknown > failed >
-  in flight > armed > saved**, with the amount for one draft and a count for more («Збережуться 2 транзакції» / «Після завантаження чеків», «Відкрити»; two or more failed or unknown drafts read «2 потребують перевірки»); «+2 чеки» counts only
+  in flight > armed**, with the amount for one draft and a count for more («Збережуться 2 транзакції» / «Після завантаження чеків», «Відкрити»; two or more failed or unknown drafts read «2 потребують перевірки»); «+2 чеки» counts only
   uploads that belong to no draft; Фінанси pins one row per unsaved draft (`primitives-v2/drafts-two-375`).
   An armed or in-flight draft blocks nothing: «+» opens a new form. The rest of the «+» behaviour, what each create control opens while drafts exist, the «Чернетки» section of the menus (at most 2 draft rows), the red dot and the accessible names, has one source: foundation §11 («+» never blocks) and primitives-v2 §12 Drafts and money rows. On Фінанси the create control is the docked button (the phone has no FAB there), the rail «+», the header «Нова транзакція» and `C`. Discard is offered for a failed
   or unknown draft and is unavailable only while its request is in flight. Every money create writes
@@ -257,10 +257,7 @@ tab bar holds **4 destinations + «Ще»**. «Ще» holds everything else, gro
   not width.
 - **The detail pane at ≥ 900 is the pushed detail page body**, not a second layout: the same
   component renders both (`primitives-v2/detail-txn-375` and the right pane of
-  `tablet-two-pane-1000`). One field set (Тип, Платник, Отримувач, Дата, Проєкт, Створив) and **one
-  status-pill slot under the amount** («Оплачено», «Очікує», …); the type is a field, never a second
-  pill. The pane keeps the page's top bar without the back button: title «Транзакція» + «Редагувати» +
-  «Інші дії». Under 900 the same body is pushed as a page.
+  `tablet-two-pane-1000`). Its anatomy is foundation §8.1 (the one detail pattern, R12-02): the record title and the type over the amount, the status chip beside the amount, the sections with their keys; the pane header carries «Редагувати» + «Інші дії». Under 900 the same body is pushed as a page.
 - **The list pane:** search and chips are sticky at its head (R10-07); the rest scrolls (search, chips, section heads and group cards in one
   scroller): a group card never shrinks to the pane height and never clips its last row.
 - **The rail «+» follows the phone FAB per role (F0-24):** a role with several create actions gets «+»

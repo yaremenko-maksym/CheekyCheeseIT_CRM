@@ -19,6 +19,7 @@ let nQuoted = 0
 let nTokens = 0
 let nMulti = 0
 let nUndo = 0
+let nRetired = 0
 let depth = 0
 let buf = ''
 let qline = 0
@@ -36,6 +37,21 @@ for (const rel of FILES) {
     if (/(?<!− )\b5 (s|с)\b/.test(l) && /Скасувати|[Uu]ndo|toast|snackbar/.test(l)) {
       nUndo++
       out.push(`${name}:${i + 1} undo-5s «${l.trim().slice(0, 70)}»`)
+    }
+    // R12-02: retired money-slot prose. A success is a snackbar (it never «stays in the pill»), the precedence
+    // line ends at «armed», and the old «defaults row» is the Деталі rows. The previous line is joined, so a
+    // precedence wrapped by the formatter is still read whole.
+    const two = `${i ? lines[i - 1] : ''} ${l}`
+    const stale = /stays in the pill/i.test(l)
+      ? 'pill-success'
+      : /armed\s*(\*\*)?\s*>\s*(\*\*)?\s*saved/.test(two) && /saved/.test(l)
+        ? 'precedence-saved'
+        : /defaults row/i.test(l)
+          ? 'defaults-row'
+          : ''
+    if (stale) {
+      nRetired++
+      out.push(`${name}:${i + 1} ${stale} «${l.trim().slice(0, 70)}»`)
     }
     if (inStrings && l.startsWith('| `')) {
       const c = l.split('|').map((x) => x.trim())
@@ -78,6 +94,6 @@ for (const rel of FILES) {
 }
 for (const o of out) console.log(o)
 console.log(
-  `mdtext: ${FILES.length} files, ${nQuoted} quoted strings (${nMulti} across a line break), ${nTokens} table tokens, undo «5 s» ${nUndo}, offences ${out.length}`,
+  `mdtext: ${FILES.length} files, ${nQuoted} quoted strings (${nMulti} across a line break), ${nTokens} table tokens, undo «5 s» ${nUndo}, retired prose ${nRetired}, offences ${out.length}`,
 )
 process.exitCode = out.length || !nQuoted || !nTokens ? 1 : 0
