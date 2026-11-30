@@ -294,6 +294,15 @@ const handlers = collectHandlers()
 const guarded = handlers.filter((h) => (rolesOf(h)?.length ?? 0) > 0)
 const unguarded = handlers.filter((h) => (rolesOf(h)?.length ?? 0) === 0)
 
+/**
+ * Manager-role plan PR 3 (design §5): the handlers whose `@Roles` names MANAGER, each with the
+ * spec that proves its service-side scope. The guard lets him through; the service narrows him.
+ */
+const ROLES_GRANTED: Record<string, string> = {
+  'UsersController.createUser':
+    'SENIOR/JUNIOR/HR in scope — create-user.manager.unit.spec.ts + users.manager-scope.rbac.integration.spec.ts',
+}
+
 describe('MANAGER default-deny — app-wide @Roles sweep (plan PR 2)', () => {
   it('reads a non-trivial handler set from the AppModule graph', () => {
     // A broken walk would make every assertion below vacuous.
@@ -301,15 +310,17 @@ describe('MANAGER default-deny — app-wide @Roles sweep (plan PR 2)', () => {
     expect(guarded.length).toBeGreaterThan(120)
   })
 
-  it('no @Roles set grants MANAGER in PR 2', () => {
-    expect(guarded.filter((h) => rolesOf(h)!.includes('MANAGER')).map((h) => h.key)).toEqual([])
+  it('the @Roles sets that grant MANAGER are exactly the PR 3 grants', () => {
+    expect(guarded.filter((h) => rolesOf(h)!.includes('MANAGER')).map((h) => h.key)).toEqual(
+      Object.keys(ROLES_GRANTED),
+    )
   })
 
   it('every @Roles set is enforced: RolesGuard is applied on the handler or its class', () => {
     expect(guarded.filter((h) => !rolesGuardApplied(h)).map((h) => h.key)).toEqual([])
   })
 
-  it.each(guarded.map((h) => [h.key, h] as const))(
+  it.each(guarded.filter((h) => !(h.key in ROLES_GRANTED)).map((h) => [h.key, h] as const))(
     '%s refuses a MANAGER with FORBIDDEN_INSUFFICIENT_ROLE',
     (_key, h) => {
       let thrown: unknown
