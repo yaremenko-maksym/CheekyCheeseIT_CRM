@@ -89,17 +89,18 @@ export class UsersController {
     const archived: boolean | 'all' = archivedParam === 'all' ? 'all' : archivedParam === 'true'
     if (isManager) {
       const readable = await this.accessService.managerReadableUserIds(currentUser.id)
-      // the share and salary currency stay ADMIN/HR list columns, as on the MANAGER profile card
-      return (await this.usersService.findAll({ archived }))
-        .filter((u) => MANAGER_READABLE_TARGET_ROLES.has(u.role) && readable.has(u.id))
-        .map(
-          ({
-            seniorSharePercent: _share,
-            dropSharePercent: _dropShare,
-            salaryCurrency: _currency,
-            ...row
-          }) => row,
-        )
+      if (readable.size === 0) return []
+      // CR-H-2: the scope and the role filter run in SQL. The share and salary currency stay
+      // ADMIN/HR list columns, as on the MANAGER profile card.
+      const scope = { ids: [...readable], roles: [...MANAGER_READABLE_TARGET_ROLES] }
+      return (await this.usersService.findAll({ archived, scope })).map(
+        ({
+          seniorSharePercent: _share,
+          dropSharePercent: _dropShare,
+          salaryCurrency: _currency,
+          ...row
+        }) => row,
+      )
     }
     return currentUser.role === 'ADMIN'
       ? this.usersService.findAllIncludingAdmin({ archived })

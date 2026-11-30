@@ -1,5 +1,5 @@
 import { HttpStatus, Inject, Injectable, forwardRef } from '@nestjs/common'
-import { and, desc, eq, isNull, ne, sql } from 'drizzle-orm'
+import { and, desc, eq, inArray, isNull, ne, sql } from 'drizzle-orm'
 import type { ArchiveImpact, SessionUser } from '@crm/shared'
 import { apiError } from '../common/api-error'
 import { DatabaseService } from '../database/database.service'
@@ -453,19 +453,25 @@ export class UsersService {
     return loadUserById(this.db.db, id)
   }
 
-  async findAll(filter: { archived?: boolean | 'all' } = {}): Promise<UserWithAvailability[]> {
+  async findAll(
+    filter: { archived?: boolean | 'all'; scope?: { ids: string[]; roles: string[] } } = {},
+  ): Promise<UserWithAvailability[]> {
     // round 7 (ut-44): tri-state filter — `'all'` returns both active and
     // archived rows in one query, used by the «Все» tab on /crm/users.
-    const archivedFilter = resolveArchivedFilter(filter)
-    const where = archivedFilter
-      ? and(ne(users.role, 'ADMIN'), archivedFilter)
-      : ne(users.role, 'ADMIN')
+    // `scope` (a MANAGER's people, CR-H-2) narrows both queries in SQL, not in JS.
+    const { scope } = filter
+    const where = and(
+      ne(users.role, 'ADMIN'),
+      resolveArchivedFilter(filter),
+      scope && inArray(users.id, scope.ids),
+      scope && inArray(users.role, scope.roles as User['role'][]),
+    )
     // USER_LIST_PROJECTION excludes legalFullName — see module-level constant.
     const allUsers = await this.db.db.select(USER_LIST_PROJECTION).from(users).where(where)
     const activeProjectMemberships = await this.db.db
       .select({ userId: projectMembers.userId })
       .from(projectMembers)
-      .where(isNull(projectMembers.leftAt))
+      .where(and(isNull(projectMembers.leftAt), scope && inArray(projectMembers.userId, scope.ids)))
     const busyJuniorIds = new Set(activeProjectMemberships.map((m) => m.userId))
     return withActiveProjectFlag(allUsers, busyJuniorIds)
   }

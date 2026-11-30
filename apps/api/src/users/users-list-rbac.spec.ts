@@ -25,6 +25,7 @@ import { UsersController } from './users.controller'
 import { UsersService } from './users.service'
 import { AuditLogService } from './audit-log.service'
 import { UsersAccessService } from './users-access.service'
+import { compileWhere } from '../finance/__test-helpers__/drizzle-where-introspection'
 
 function persona(role: SessionUser['role']): SessionUser {
   return {
@@ -87,37 +88,99 @@ describe('UsersController.findAll — list RBAC gate', () => {
 })
 
 // manager-role plan PR 3 (design §5 "See users"): a MANAGER lists the people in his scope only.
+// CR-H-2: the scope and the role set reach the service as a SQL filter, nothing is filtered in JS.
 describe('UsersController.findAll — MANAGER', () => {
   const money = { seniorSharePercent: 40, dropSharePercent: 5, salaryCurrency: 'USD' }
   const rows = [
     { id: 'in-1', role: 'SENIOR', ...money },
-    { id: 'out-1', role: 'JUNIOR', ...money },
-    { id: 'in-2', role: 'DROP', ...money },
-    { id: 'in-mgr', role: 'MANAGER', ...money },
     { id: 'in-3', role: 'HR' },
-    { id: 'in-4', role: 'JUNIOR' },
   ]
   const findAll = vi.fn(() => Promise.resolve(rows))
   const findAllIncludingAdmin = vi.fn()
-  const managerReadableUserIds = vi.fn(() =>
-    Promise.resolve(new Set(['in-1', 'in-2', 'in-3', 'in-4', 'in-mgr', 'gone'])),
-  )
+  const managerReadableUserIds = vi.fn(() => Promise.resolve(new Set(['in-1', 'in-3', 'gone'])))
   const controller = new UsersController(
     { findAll, findAllIncludingAdmin } as unknown as UsersService,
     {} as unknown as AuditLogService,
     { managerReadableUserIds } as unknown as UsersAccessService,
   )
 
-  it('returns his readable people (no MANAGER row), without the share and salary currency', async () => {
+  beforeEach(() => {
+    findAll.mockClear()
+    managerReadableUserIds.mockClear()
+  })
+
+  it('asks the service for his readable ids and roles, and strips the share and salary currency', async () => {
     const manager = persona('MANAGER')
     expect(await controller.findAll(manager, 'true')).toEqual([
       { id: 'in-1', role: 'SENIOR' },
-      { id: 'in-2', role: 'DROP' },
       { id: 'in-3', role: 'HR' },
-      { id: 'in-4', role: 'JUNIOR' },
     ])
     expect(managerReadableUserIds).toHaveBeenCalledWith(manager.id)
-    expect(findAll).toHaveBeenCalledWith({ archived: true })
+    expect(findAll).toHaveBeenCalledWith({
+      archived: true,
+      scope: { ids: ['in-1', 'in-3', 'gone'], roles: ['SENIOR', 'JUNIOR', 'HR', 'DROP'] },
+    })
     expect(findAllIncludingAdmin).not.toHaveBeenCalled()
+  })
+
+  it('an empty scope answers [] without a users query', async () => {
+    managerReadableUserIds.mockResolvedValueOnce(new Set())
+    expect(await controller.findAll(persona('MANAGER'))).toEqual([])
+    expect(findAll).not.toHaveBeenCalled()
+  })
+})
+
+describe('UsersService.findAll — the WHERE it sends (CR-H-2)', () => {
+  function run(filter: Parameters<UsersService['findAll']>[0]) {
+    const wheres: unknown[] = []
+    const results = [
+      [
+        { id: 'u-1', role: 'JUNIOR', technicalRoles: ['x'] },
+        { id: 'u-2', role: 'SENIOR', technicalRoles: ['ts'] },
+      ],
+      [{ userId: 'u-1' }],
+    ]
+    const db = {
+      select: () => ({
+        from: () => ({
+          where: (w: unknown) => {
+            wheres.push(w)
+            return Promise.resolve(results[wheres.length - 1])
+          },
+        }),
+      }),
+    }
+    const out = UsersService.prototype.findAll.call({ db: { db } } as never, filter)
+    return { out, wheres }
+  }
+
+  it('without a scope: no ADMIN, active only; memberships unfiltered by user', async () => {
+    const { out, wheres } = run({})
+    expect(await out).toEqual([
+      { id: 'u-1', role: 'JUNIOR', technicalRoles: [], hasActiveProject: true },
+      { id: 'u-2', role: 'SENIOR', technicalRoles: ['ts'], hasActiveProject: false },
+    ])
+    const users = compileWhere(wheres[0])
+    expect(users.sql).toBe('("users"."role" <> $1 and "users"."archived_at" is null)')
+    expect(users.params).toEqual(['ADMIN'])
+    expect(compileWhere(wheres[1]).sql).toBe('"project_members"."left_at" is null')
+  })
+
+  it('with a scope: ids and roles in the users WHERE, ids in the memberships WHERE', async () => {
+    const { out, wheres } = run({
+      archived: 'all',
+      scope: { ids: ['u-1', 'u-2'], roles: ['SENIOR', 'JUNIOR'] },
+    })
+    await out
+    const users = compileWhere(wheres[0])
+    expect(users.sql).toBe(
+      '("users"."role" <> $1 and "users"."id" in ($2, $3) and "users"."role" in ($4, $5))',
+    )
+    expect(users.params).toEqual(['ADMIN', 'u-1', 'u-2', 'SENIOR', 'JUNIOR'])
+    const members = compileWhere(wheres[1])
+    expect(members.sql).toBe(
+      '("project_members"."left_at" is null and "project_members"."user_id" in ($1, $2))',
+    )
+    expect(members.params).toEqual(['u-1', 'u-2'])
   })
 })
