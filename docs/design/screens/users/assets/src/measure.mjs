@@ -248,7 +248,7 @@ function probe({ touch, full }) {
     if (r < 3) push('nontext', `${label(el)} boundary ${r.toFixed(2)}:1 < 3:1`)
   }
   // R6-20: slider tracks — the active fill and the inactive track each need 3:1 against what is behind them
-  for (const el of document.querySelectorAll('[data-track]')) {
+  for (const el of document.querySelectorAll('[role=slider] [data-track]')) {
     if (!visible(el) || el.closest('[aria-disabled=true]')) continue
     const fg = rgba(getComputedStyle(el).backgroundColor)
     fg[3] *= opacityOf(el)

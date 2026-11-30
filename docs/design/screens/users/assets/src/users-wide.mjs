@@ -119,7 +119,7 @@ const ACT_W = (touch) => (touch ? 124 : 84) // two 44 px targets + gap + padding
  * (so with the 480 px panel open «Додано» goes). A coarse pointer below 1280 stacks the email under the name.
  */
 export function tableCols(w, { touch = false, archivedCol = false, panelOpen = false } = {}) {
-  const act = ACT_W(touch)
+  const act = panelOpen ? 0 : ACT_W(touch)
   if (touch && w < 1280)
     return {
       stacked: true,
@@ -129,15 +129,15 @@ export function tableCols(w, { touch = false, archivedCol = false, panelOpen = f
         ['Роль', 150],
         ...(archivedCol ? [['Архівовано', 124]] : []),
         ['Додано', 136],
-        ['', act],
+        ...(act ? [['', act]] : []),
       ],
     }
   const avail = Math.min(w - SIDE, 1280) - 50 - (panelOpen ? panelShift(w) : 0)
   let opt = [
-    ...(w >= 1440 ? [['Telegram', 128]] : []),
-    ...(w >= 1280 ? [['Технології', 170]] : []),
     ...(archivedCol ? [['Архівовано', 124]] : []),
     ['Додано', 136],
+    ...(w >= 1280 ? [['Технології', 170]] : []),
+    ...(w >= 1440 ? [['Telegram', 128]] : []),
   ]
   const fixed = () => 220 + 124 + act + opt.reduce((a, [, cw]) => a + cw, 0)
   for (const drop of ['Telegram', 'Технології', 'Додано'])
@@ -151,13 +151,13 @@ export function tableCols(w, { touch = false, archivedCol = false, panelOpen = f
         ['Користувач', 220],
         ['Роль', 124],
         ...opt.filter(([c]) => c === 'Архівовано'),
-        ['', act],
+        ...(act ? [['', act]] : [['', 0]]),
       ],
     }
   return {
     stacked: false,
     avail,
-    cols: [['Користувач', 220], ['Роль', 124], ['Email', 0], ...opt, ['', act]],
+    cols: [['Користувач', 220], ['Роль', 124], ['Email', 0], ...opt, ...(act ? [['', act]] : [])],
   }
 }
 
@@ -211,7 +211,7 @@ function userTable(
         Технології: `<td>${techCell(x.tech, 2, 146)}</td>`,
         Архівовано: `<td class="num"${tdH}>${x.archived ?? ''}</td>`,
         Додано: `<td class="muted num"${tdH}>${x.added}</td>`,
-        '': `<td${tdH} style="text-align:right;padding-right:8px${rowH ? `;height:${rowH}px` : ''}">${rowActions(x, { shown: i === hover, touch })}</td>`,
+        '': `<td${tdH} style="text-align:right;padding-right:8px${rowH ? `;height:${rowH}px` : ''}">${panelOpen ? '' : rowActions(x, { shown: i === hover, touch })}</td>`,
       }
       const st =
         i === selected
@@ -223,7 +223,7 @@ function userTable(
     })
     .join('')
   // primitives-v2 §12.0: the selected table row also carries the 2 px `--primary` leading bar
-  return `<style>tr[aria-selected="true"]>td:first-child{box-shadow:inset 2px 0 0 var(--primary)}</style><table data-grid style="width:100%;table-layout:fixed;border-collapse:separate;border-spacing:0;font-size:14px">${colgroup}<thead><tr>${th}</tr></thead><tbody>${skRows}${tr}</tbody></table>`
+  return `<style>tr[aria-selected="true"]>td:first-child{box-shadow:inset 2px 0 0 var(--primary)}</style><table data-grid${skeleton ? ' aria-label="Завантаження користувачів" aria-busy="true"' : ''} style="width:100%;table-layout:fixed;border-collapse:separate;border-spacing:0;font-size:14px">${colgroup}<thead><tr>${th}</tr></thead><tbody>${skRows}${tr}</tbody></table>`
 }
 
 const STATUS = ['Активні', 'Архів', 'Усі']
@@ -266,7 +266,7 @@ function usersDesk(w, h, o = {}) {
   const sort = !cols.some(([c]) => c === 'Додано')
   const inner =
     o.content ??
-    `${o.banner ?? ''}${toolbar(Math.min(w - SIDE, 1280) - 48 - (o.panelOpen ? panelShift(w) : 0), { ...o, sort })}${card(o.inner ?? userTable(w, rows, { archivedCol, ...o }))}`
+    `${o.banner ?? ''}${toolbar(Math.min(w - SIDE, 1280) - 48 - (o.panelOpen ? panelShift(w) : 0), { ...o, sort })}${card(o.inner ? userTable(w, [], { archivedCol, ...o }) + o.inner : userTable(w, rows, { archivedCol, ...o }))}`
   const content = o.panelOpen
     ? `<div class="col grow" style="min-height:0;gap:14px;margin-right:${panelShift(w)}px">${inner}</div>`
     : inner
@@ -305,8 +305,8 @@ function panel(
     ? `<div style="display:grid;grid-template-columns:minmax(max-content,1fr) max-content minmax(max-content,1fr);column-gap:8px;align-items:center;height:60px;flex:none;padding:0 8px;border-bottom:1px solid var(--border)"><button type="button" class="btn ghost" style="justify-self:start;height:44px;font-size:17px;font-weight:400;padding:0 8px">${lead}</button><div id="pn-t" class="t-head" style="text-align:center;white-space:nowrap">${title}</div><span></span></div>`
     : `<div class="row" style="height:56px;flex:none;padding:0 12px 0 24px;border-bottom:1px solid var(--border)"><div id="pn-t" class="grow t-head">${title}</div>${kbd('Esc')}<button type="button" class="iconbtn" aria-label="Закрити" style="width:32px;height:32px;margin-left:6px">${icon('x', { size: 18 })}</button></div>`
   const pad = touch ? 24 : 24
-  return `${modal ? SCRIM(z - 10) : ''}${touch ? '' : PANEL_CSS}<aside role="dialog"${modal ? ' aria-modal="true"' : ''} aria-label="${LONG[title] || title}" class="${touch ? '' : 'dpanel'}" style="position:absolute;top:0;right:0;bottom:${kbdH}px;width:${width}px;z-index:${z};background:var(--popover);border-left:1px solid oklch(0.28 0.006 85);box-shadow:-24px 0 60px oklch(0 0 0 / ${modal ? 0.5 : 0.35});display:flex;flex-direction:column">
-  ${head}<div class="grow" style="min-height:0;overflow:hidden"><div class="col" style="gap:${touch ? 16 : 14}px;padding:16px ${pad}px 24px">${step ? F.stepper(step, steps) : ''}${body}</div></div>
+  return `${modal ? SCRIM(z - 10) : ''}${touch ? '' : PANEL_CSS}<aside role="dialog"${modal ? ' aria-modal="true"' : ''} aria-label="${LONG[title] || title}" class="${touch ? '' : 'dpanel'}" style="position:absolute;top:${modal ? 0 : 56}px;right:0;bottom:${kbdH}px;width:${width}px;z-index:${z};background:var(--popover);border-left:1px solid oklch(0.28 0.006 85);box-shadow:-24px 0 60px oklch(0 0 0 / ${modal ? 0.5 : 0.35});display:flex;flex-direction:column">
+  ${head}<div class="grow" style="min-height:0;overflow:auto;scrollbar-gutter:stable"><div class="col" style="gap:${touch ? 16 : 14}px;padding:16px ${pad}px 24px">${step ? F.stepper(step, steps) : ''}${body}</div></div>
   <div style="padding:12px ${pad}px ${touch ? 20 : 14}px;border-top:1px solid var(--border)">${foot}</div></aside>`
 }
 /** Desktop footer: «Назад» left, «Скасувати» + primary (⌘↵) right; tablet uses the phone action bar. */
@@ -432,13 +432,15 @@ const tabList = (
 function tabletRow(x) {
   const acts = x.self || x.role !== 'ADMIN'
   const badge = `<span class="pill" style="min-height:20px;font-size:12px;padding:0 8px;white-space:nowrap">${R[x.role]}</span>`
-  return `<div class="lrow two" data-row style="padding:0;gap:0;--inset:64px"><a href="#" aria-label="${x.name}, ${R[x.role]}${x.self ? ', це ви' : ''}" style="flex:1;min-width:0;display:grid;grid-template-columns:36px minmax(0,2fr) 32px 104px minmax(0,1.4fr) 80px;gap:4px 8px;align-items:start;padding:12px 4px 12px 16px;color:inherit;text-decoration:none;min-height:64px">
+  return `<div class="lrow two" data-row style="padding:0;gap:0;--inset:64px"><a href="#" aria-label="${x.name}, ${R[x.role]}${x.self ? ', це ви' : ''}" style="flex:1;min-width:0;display:grid;grid-template-columns:36px minmax(0,2fr) 32px 104px minmax(0,1.4fr) 96px;gap:4px 8px;align-items:start;padding:12px 4px 12px 16px;color:inherit;text-decoration:none;min-height:64px">
   <span data-track="avatar" style="grid-row:span 2">${av(x, 36)}</span><span data-track="name" class="t-body trunc" style="font-weight:500">${x.name}</span><span data-track="self">${x.self ? youPill : ''}</span><span data-track="role">${badge}</span><span data-track="contact" class="t-foot muted trunc">${x.tg}</span><span data-track="time" data-edge="end" class="t-cap muted num" style="text-align:right;white-space:nowrap">${x.added}</span>
   <span data-track="email" class="t-foot muted trunc" style="grid-column:2/5">${x.email}</span><span data-track="skills" style="grid-column:5">${x.tech.length ? techCell(x.tech, 2) : ''}</span></a>${acts ? moreBtn(x) : '<span aria-hidden="true" style="width:48px;flex:none"></span>'}</div>`
 }
 
-/** ≥ 900 detail pane: built only from the list row (0 extra requests) + «Відкрити профіль». */
+/** ≥ 900 detail pane with a list summary and authorized profile details. */
 function detailPane(x, { archived = false, outside = false } = {}) {
+  const contactLink = (href, label) =>
+    `<a href="${href}" style="display:inline-flex;align-items:center;min-height:44px;min-width:44px;max-width:100%;color:var(--primary);text-decoration:none">${label}</a>`
   const section = (title, rows, action = '') =>
     `<section class="col" style="gap:8px"><header class="row" style="min-height:44px;justify-content:space-between;gap:8px"><h3 class="t-head" style="margin:0">${title}</h3>${action}</header><dl class="group" style="margin:0;padding:12px;display:grid;grid-template-columns:88px minmax(0,1fr);gap:8px 12px">${rows.map(([label, value]) => `<dt class="t-foot muted">${label}</dt><dd class="t-body trunc" style="margin:0">${value}</dd>`).join('')}</dl></section>`
   const copy = (label) =>
@@ -462,10 +464,13 @@ function detailPane(x, { archived = false, outside = false } = {}) {
     [
       [
         'Email',
-        `<span style="color:var(--primary)">${link(`mailto:${x.email}`, x.email)}</span>${copy('Копіювати email')}`,
+        `<span style="color:var(--primary)">${contactLink(`mailto:${x.email}`, x.email)}</span>${copy('Копіювати email')}`,
       ],
-      ['Telegram', x.tg ? link(`https://t.me/${x.tg.slice(1)}`, x.tg) : 'Не вказано'],
-      ['Телефон', x.phone ? link(`tel:${x.phone.replaceAll(' ', '')}`, x.phone) : 'Не вказано'],
+      ['Telegram', x.tg ? contactLink(`https://t.me/${x.tg.slice(1)}`, x.tg) : 'Не вказано'],
+      [
+        'Телефон',
+        x.phone ? contactLink(`tel:${x.phone.replaceAll(' ', '')}`, x.phone) : 'Не вказано',
+      ],
     ],
     x.otherAdmin
       ? ''
@@ -791,7 +796,8 @@ export function wideFrames() {
       1440,
       900,
       usersDesk(1440, 900, {
-        inner: `<div role="status" aria-label="Завантаження користувачів">${userTable(1440, [], { skeleton: 10 })}</div>`,
+        rows: [],
+        skeleton: 10,
         count: '',
       }),
     ),

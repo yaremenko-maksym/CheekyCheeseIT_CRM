@@ -196,6 +196,7 @@ export const LONG = u(
 const sr = (t) =>
   `<span style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap">${t}</span>`
 export const youPill = `<span class="pill y" style="height:20px;font-size:11px;font-weight:600;padding:0 6px">Ви</span>`
+const PHONE_TRACKS = '36px minmax(0,1fr) 32px'
 const avatar = (x, size = 40) =>
   `<div class="lead av" aria-hidden="true" style="width:${size}px;height:${size}px;border-radius:${size / 2}px${x.archived ? ';background:var(--surface);color:var(--muted-fg)' : ''}">${x.i}</div>`
 /** Another ADMIN's row has no actions (as today); every other row has the 44 px «⋯» (M10). */
@@ -247,8 +248,8 @@ export function userRow(
         ? moreBtn(x)
         : '<span aria-hidden="true" style="width:48px;flex:none"></span>'
   const row = `<div class="lrow two" data-row style="padding:0;gap:0;--inset:64px;background:${bg}${swipe ? ';transform:translateX(-176px)' : ''}">
-  <a href="#" aria-label="${label}"${selected ? ' aria-current="true"' : ''} style="flex:1;min-width:0;display:grid;grid-template-columns:36px minmax(0,1fr) 32px${added ? ' 80px' : ''};column-gap:8px;align-items:start;padding:12px ${trigger ? 4 : 16}px 12px 16px;color:inherit;text-decoration:none;min-height:64px">
-  <span data-track="avatar" style="grid-row:span 2">${avatar(x, 36)}</span><span data-track="name" class="t-body trunc" style="font-weight:500;${x.archived ? 'color:var(--muted-fg)' : ''}">${x.name}</span><span data-track="self">${x.self ? youPill : ''}</span>${added ? `<span data-track="added" data-edge="end" class="t-cap muted num" style="text-align:right;white-space:nowrap">${time}</span>` : ''}
+  <a href="#" aria-label="${label}"${selected ? ' aria-current="true"' : ''} style="flex:1;min-width:0;display:grid;grid-template-columns:${PHONE_TRACKS}${added ? ' 96px' : ''};column-gap:8px;align-items:start;padding:12px ${trigger ? 4 : 16}px 12px 16px;color:inherit;text-decoration:none;min-height:64px">
+  <span data-track="avatar" style="grid-row:span 2">${avatar(x, 36)}</span><span data-track="name" class="t-body trunc" style="grid-column:${x.self ? 2 : '2/4'};font-weight:500;${x.archived ? 'color:var(--muted-fg)' : ''}">${x.name}</span>${x.self ? `<span data-track="self">${youPill}</span>` : ''}${added ? `<span data-track="added" data-edge="end" class="t-cap muted num" style="text-align:right;white-space:nowrap">${time}</span>` : ''}
   <span class="row t-foot muted" data-track="meta" style="grid-column:2/-1;gap:8px;flex-wrap:wrap"><span style="font-weight:500">${R[x.role]}</span><span class="trunc">${meta}</span></span>${m}</a>${slot}</div>`
   return swipe ? `<div style="position:relative;overflow:hidden">${swipe}${row}</div>` : row
 }
@@ -327,11 +328,17 @@ const ageDays = (s) => {
 }
 const BY_ADDED = [...USERS].sort((a, b) => ageDays(a.added) - ageDays(b.added))
 
-/** Skeleton in the final row geometry: avatar 40, two lines, «⋯» circle. */
+/** The phone skeleton reserves the same avatar, name and metadata slots as a loaded row. */
 const skRow = (wide = 60) =>
-  `<div class="lrow two" style="--inset:68px"><div class="sk" style="width:40px;height:40px;border-radius:20px;flex:none"></div><div class="grow col" style="gap:8px"><div class="sk" style="height:14px;width:${wide}%;border-radius:7px"></div><div class="sk" style="height:12px;width:${wide + 22}%;border-radius:6px"></div></div><div class="sk" style="width:24px;height:24px;border-radius:12px;margin-right:10px;flex:none"></div></div>`
+  `<div class="lrow two" data-row style="--inset:64px;display:grid;grid-template-columns:${PHONE_TRACKS};gap:4px 8px;align-items:start;padding:12px 16px" aria-hidden="true"><div class="sk" data-track="avatar" style="width:36px;height:36px;border-radius:18px;grid-row:span 2"></div><div data-track="name"><div class="sk" style="height:14px;width:${wide}%;border-radius:7px"></div></div><div data-track="self"></div><div data-track="meta" style="grid-column:2/-1"><div class="sk" style="height:12px;width:${wide + 22}%;border-radius:6px"></div></div></div>`
 const loadingBody = () =>
-  `${searchField(SEARCH_PH)}${filterRow(0)}<div class="sechead" style="padding-top:12px;height:44px"></div><div role="status" aria-label="Завантаження користувачів"><div class="group">${[58, 44, 62, 50, 40, 56, 48].map(skRow).join('')}</div></div>`
+  `${searchField(SEARCH_PH)}${filterRow(0)}<div class="sechead" style="height:64px"></div><div role="status" aria-label="Завантаження користувачів"><div class="group" data-grid>${[58, 44, 62, 50, 40, 56, 48].map(skRow).join('')}</div></div>`
+const firstRunEmpty = () =>
+  stateBlock({
+    title: 'Користувачів ще немає',
+    text: '<ol style="margin:0;padding-inline-start:24px"><li>Додайте користувача.</li><li>Виберіть роль і заповніть профіль.</li></ol>',
+    action: '<button type="button" class="btn secondary">Додати користувача</button>',
+  })
 export const noResults = () =>
   stateBlock({
     ic: 'search-x',
@@ -406,9 +413,9 @@ export const archiveUnknownBanner = (name = 'Олег Ткач', restore = false
     'Перевірити',
     { note },
   )
-/** Banner fold (primitives-v2 §12, `banner-fold.1`): two banners show, the rest fold into «Ще {n}: {title} · Показати». */
+/** Keep the result summary readable and the disclosure control on one line. */
 export const foldBanner = (n, title) =>
-  `<button type="button" aria-expanded="false" class="row" style="width:calc(100% - 24px);margin:0 12px 6px;justify-content:space-between;gap:12px;min-height:44px;padding:0 12px;border-radius:12px;background:var(--surface);border:1px solid var(--border);font:inherit;font-size:14px;color:var(--fg)"><span class="num trunc" style="min-width:0">Ще ${n}: ${title}</span><span style="color:var(--primary);font-weight:600;flex:none">Показати</span></button>`
+  `<div class="row" style="margin:0 12px 6px;justify-content:space-between;gap:8px;padding:0 12px;border-radius:12px;background:var(--surface);border:1px solid var(--border);font-size:14px"><span class="num trunc" style="min-width:0">Ще ${n}: ${title}</span><button type="button" aria-expanded="false" class="btn ghost" style="color:var(--primary);height:44px;padding:0;font-weight:600;flex:none;white-space:nowrap">Показати</button></div>`
 /**
  * R4-02: while a failed or unknown banner is unresolved the «Користувачі» nav item carries an 8 px dot, so the outcome
  * is not lost off-route. The foundation shell is not edited: the dot is injected into the rendered markup (phone tab,
@@ -419,7 +426,7 @@ const navDot = (style) =>
   `<i role="img" aria-label="${NAV_DOT_LABEL}" style="width:8px;height:8px;border-radius:4px;background:var(--destructive);flex:none;${style}"></i>`
 export const withNavDot = (html) => {
   if (html.includes(NAV_DOT_LABEL)) return html
-  let out = html
+  const out = html
     .replace(
       '<span>Користувачі</span></div>',
       `<span>Користувачі</span>${navDot('position:absolute;top:4px;left:calc(50% + 6px);box-shadow:0 0 0 2px var(--bg)')}</div>`,
@@ -428,12 +435,11 @@ export const withNavDot = (html) => {
       '<span class="grow trunc">Користувачі</span>',
       `<span class="grow trunc">Користувачі</span>${navDot('')}`,
     )
-  // tablet rail item (r5 fable 3): the dot sits on the item's icon
-  const at = out.indexOf('max-width:66px">Користувачі')
-  const ic = at < 0 ? -1 : out.lastIndexOf('<span style="color:var(--primary)">', at)
-  if (ic >= 0)
-    out = `${out.slice(0, ic)}<span style="color:var(--primary);position:relative">${navDot('position:absolute;top:-2px;right:-6px;box-shadow:0 0 0 2px var(--card)')}${out.slice(ic + '<span style="color:var(--primary)">'.length)}`
-  return out
+  return out.replace(
+    /<div role="link" aria-label="Користувачі" title="Користувачі"[^>]*>/,
+    (railItem) =>
+      `${railItem}${navDot('position:absolute;top:6px;left:calc(50% + 8px);box-shadow:0 0 0 2px var(--card)')}`,
+  )
 }
 /** R6-02: a write closed while in flight stays visible as a named pending item, then as its result until acknowledged. */
 export const pendingItem = (title) =>
@@ -446,10 +452,12 @@ export const CHECK_FAILED_NOTE = 'Перевірка не вдалася. Спр
 export const RELOAD_NOTE =
   'Сторінку перезавантажено: зміни не збережено. «Відкрити» покаже дані з сервера.'
 /** N5: the undo toast (left of the FAB, above the tab bar). */
-// R7-08 / R7-09: the foundation undo toast — subject «Архівовано: {name}», 5 s with the progress line; left of the FAB,
+// R7-08 / R7-09: the foundation undo toast with «Архівовано: {name}», 6 s and the progress line; left of the FAB,
 // and below 360 full width (12 px insets) above the FAB. The action stays «Відновити» (open point 24).
-export const undoToast = (w) =>
-  `<div class="toast" role="status" style="left:12px;right:${w < 360 ? 12 : 80}px;bottom:${TABBAR_H + safeBottom(w) + 16 + (w < 360 ? 64 : 0)}px;padding-left:16px;overflow:hidden"><span class="grow">Архівовано: ${F.PLAIN_NAME}</span><span role="button" style="height:44px;min-width:44px;padding:0 12px;display:flex;align-items:center;font-weight:600;color:var(--primary)">Відновити</span><i aria-hidden="true" style="position:absolute;left:0;bottom:0;height:2px;width:62%;background:var(--primary)"></i></div>`
+export const undoToast = (w) => {
+  const bottom = TABBAR_H + safeBottom(w) + 16 + (w < 360 ? 64 : 0)
+  return `<style>.device:has(.archive-undo) .content{margin-bottom:${bottom + 68}px;overflow:auto;scrollbar-width:none}</style><div class="toast archive-undo" role="status" style="left:12px;right:${w < 360 ? 12 : 80}px;bottom:${bottom}px;padding-left:16px;overflow:hidden"><span class="grow">Архівовано: ${F.PLAIN_NAME}</span><span role="button" style="height:44px;min-width:44px;padding:0 12px;display:flex;align-items:center;font-weight:600;color:var(--primary)">Відновити</span><i aria-hidden="true" style="position:absolute;left:0;bottom:0;height:2px;width:62%;background:var(--primary)"></i></div>`
+}
 
 const swipeCell = (bg, ic, t, extra = '') =>
   `<div class="col" style="width:88px;height:100%;background:${bg};justify-content:center;align-items:center;gap:3px;font-size:12px;font-weight:600;text-align:center;${extra}">${ic ? icon(ic, { size: 18 }) : ''}${t}</div>`
@@ -643,14 +651,14 @@ const C = (name, w, h, body) => ({ name, w, h, dpr: 2, full: true, html: page(bo
 const READY = 'Позначити готовим до підписання'
 const DRAFT = 'Зберегти чернетку'
 // Full-height frame heights (measured by measure.mjs: the sheet body must not clip)
-const CREATE_3_H = 1132
-const CREATE_3_JUNIOR_H = 1270
-const CREATE_3_DROP_H = 1150
-const CREATE_3_320_H = 1250
+const CREATE_3_H = 1196
+const CREATE_3_JUNIOR_H = 1398
+const CREATE_3_DROP_H = 1198
+const CREATE_3_320_H = 1346
 const CREATE_ERR_320_H = 1200
-const EDIT_H = 2040
-const EDIT_DROP_H = 1610
-const EDIT_320_H = 2005
+const EDIT_H = 2200
+const EDIT_DROP_H = 1834
+const EDIT_320_H = 2165
 /** The page's own fallback panel (reachable only until the redirect to the role home has run). */
 export const permissionBlock = (action = 'На головний екран') =>
   stateBlock({
@@ -669,7 +677,7 @@ function mobileFrames() {
   const back = { back: true }
   const create = (name, o) => M(name, w, h, formSheet(w, h, o))
   const CREATE = 'Створити користувача'
-  const LIST_H = 1180
+  const LIST_H = 1196
   const fullList = (ww, hh) => usersScreen(ww, hh)
   const OLEH = USERS.find((x) => x.name === 'Олег Ткач')
   const SELF = USERS.find((x) => x.self)
@@ -684,7 +692,16 @@ function mobileFrames() {
     C('list-375', w, LIST_H, fullList(w, LIST_H)),
     M('role-filter-375', w, h, usersScreen(w, h, { overlay: roleFilter(w, h) })),
     M('sort-sheet-375', w, h, usersScreen(w, h, { overlay: sortSheet(w, h) })),
-    M('loading-375', w, h, usersScreen(w, h, { sub: '', body: loadingBody() })),
+    M('loading-375', w, h, usersScreen(w, h, { sub: '&nbsp;', body: loadingBody() })),
+    M(
+      'empty-first-run-375',
+      w,
+      h,
+      usersScreen(w, h, {
+        sub: '0 активних',
+        body: `${searchField(SEARCH_PH)}${filterRow(0)}${sortHead('0 користувачів')}${firstRunEmpty()}`,
+      }),
+    ),
     M(
       'filtered-375',
       w,
@@ -717,7 +734,7 @@ function mobileFrames() {
       h,
       usersScreen(w, h, {
         sub: '0 з 38 активних',
-        body: `${searchWith('Залізняк')}${filterRow(0, 'Сеньйор')}${noResults()}`,
+        body: `${searchWith('Залізняк')}${filterRow(0, 'Сеньйор')}${sortHead('0 з 38')}${noResults()}`,
       }),
     ),
     M('sorted-added-375', w, h, usersScreen(w, h, { sort: 'Додано', dir: '↓', rows: BY_ADDED })),
@@ -733,7 +750,7 @@ function mobileFrames() {
       h,
       usersScreen(w, h, {
         sub: 'Архів порожній',
-        body: `${searchField(SEARCH_PH)}${filterRow(1)}${archiveEmpty()}`,
+        body: `${searchField(SEARCH_PH)}${filterRow(1)}${sortHead('0 в архіві')}${archiveEmpty()}`,
       }),
     ),
     M(
@@ -741,8 +758,8 @@ function mobileFrames() {
       w,
       h,
       usersScreen(w, h, {
-        sub: '',
-        body: `${searchField(SEARCH_PH)}${filterRow(0)}${loadError()}`,
+        sub: '&nbsp;',
+        body: `${searchField(SEARCH_PH)}${filterRow(0)}<div class="sechead" style="height:64px"></div>${loadError()}`,
       }),
     ),
     M(
@@ -761,7 +778,7 @@ function mobileFrames() {
         body: `${unknownBanner()}${listBody({ rows: USERS.slice(0, 3) })}`,
       }),
     ),
-    C('long-320', 320, 940, usersScreen(320, 940, { rows: [LONG, ...USERS.slice(0, 5)] })),
+    C('long-320', 320, 956, usersScreen(320, 956, { rows: [LONG, ...USERS.slice(0, 5)] })),
     M('long-375', w, h, usersScreen(w, h, { rows: [LONG, ...USERS.slice(0, 7)] })),
     M('swipe-375', w, h, swipeList('Дмитро Лисенко', 'active')),
     M('swipe-self-375', w, h, swipeList(SELF.name, 'self')),
@@ -954,7 +971,7 @@ function mobileFrames() {
     M('edit-375', w, h, editSheet(w, h, { loading: true })),
     M('edit-load-failed-375', w, h, editSheet(w, h, { state: 'loadFailed' })),
     C('edit-loaded-375', w, EDIT_H, editSheet(w, EDIT_H, {})),
-    C('edit-junior-375', w, 1950, editSheet(w, 1950, { role: 'JUNIOR' })),
+    C('edit-junior-375', w, 2238, editSheet(w, 2238, { role: 'JUNIOR' })),
     C('edit-drop-375', w, EDIT_DROP_H, editSheet(w, EDIT_DROP_H, { role: 'DROP' })),
     C('edit-320', 320, EDIT_320_H, editSheet(320, EDIT_320_H, {})),
     M('edit-self-375', w, h, editSheet(w, h, { self: true })),
