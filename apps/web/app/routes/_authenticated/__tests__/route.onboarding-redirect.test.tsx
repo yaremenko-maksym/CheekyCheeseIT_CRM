@@ -361,29 +361,37 @@ describe('_authenticated: the onboarding gate wins over the role-home redirect (
 
   // Round 6 LOW: TanStack Query keeps the last data when a refetch fails. A cached "onboarding
   // required" status plus a failed refetch must still hold the guard, so /onboarding wins.
-  it('a MANAGER whose cached status requires onboarding and whose refetch fails is not sent to /profile', async () => {
-    apiGet.mockImplementation((url: string) =>
-      url === '/onboarding/status'
-        ? Promise.reject(new Error('status down'))
-        : answer(url === '/auth/me' ? me : null),
-    )
-    queryClient.setQueryData(['auth', 'me'], manager) // a restored session: the guard sees the user at once
-    queryClient.setQueryData(['onboarding-status'], notOnboarded)
-    await queryClient.prefetchQuery({
-      queryKey: ['onboarding-status'],
-      queryFn: () => Promise.reject(new Error('status down')),
-      retry: false,
-      staleTime: 0, // the cached status is fresh: force the refetch that fails
-    })
-    expect(queryClient.getQueryState(['onboarding-status'])).toMatchObject({
-      status: 'error',
-      data: notOnboarded,
-    })
-    const at = managerAt('/team')
-    await expectOnboarding(at)
-    // the guard never aimed at the role home, so /profile never mounted and never asked for data
-    expect(at.navigatedTo).not.toContain('/profile')
-    expect(visitedProfile).not.toHaveBeenCalled()
-    expect(apiGet).not.toHaveBeenCalledWith('/profile/me')
-  })
+  // Each flag alone must hold the guard, so the cases below pin both operands of the check.
+  it.each([
+    ['no contract, no ToS', notOnboarded],
+    ['only the ToS pending', { requiresContract: false, requiresTos: true }],
+    ['only the contract missing', { requiresContract: true, requiresTos: false }],
+  ])(
+    'a MANAGER whose cached status requires onboarding (%s) and whose refetch fails is not sent to /profile',
+    async (_, status) => {
+      apiGet.mockImplementation((url: string) =>
+        url === '/onboarding/status'
+          ? Promise.reject(new Error('status down'))
+          : answer(url === '/auth/me' ? me : null),
+      )
+      queryClient.setQueryData(['auth', 'me'], manager) // a restored session: the guard sees the user at once
+      queryClient.setQueryData(['onboarding-status'], status)
+      await queryClient.prefetchQuery({
+        queryKey: ['onboarding-status'],
+        queryFn: () => Promise.reject(new Error('status down')),
+        retry: false,
+        staleTime: 0, // the cached status is fresh: force the refetch that fails
+      })
+      expect(queryClient.getQueryState(['onboarding-status'])).toMatchObject({
+        status: 'error',
+        data: status,
+      })
+      const at = managerAt('/team')
+      await expectOnboarding(at)
+      // the guard never aimed at the role home, so /profile never mounted and never asked for data
+      expect(at.navigatedTo).not.toContain('/profile')
+      expect(visitedProfile).not.toHaveBeenCalled()
+      expect(apiGet).not.toHaveBeenCalledWith('/profile/me')
+    },
+  )
 })
