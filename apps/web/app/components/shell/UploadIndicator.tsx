@@ -122,7 +122,7 @@ function FeedbackToast({ entry }: { entry: FeedbackEntry }) {
       {entry.kind === 'undo' ? (
         <kbd
           aria-hidden
-          className="hidden shrink-0 text-xs text-muted-foreground tabular-nums pointer-fine:inline"
+          className="hidden shrink-0 text-xs text-muted-foreground tabular-nums sm:pointer-fine:inline"
         >
           {isMac ? '⌘Z' : 'Ctrl+Z'}
         </kbd>
@@ -229,11 +229,13 @@ function UploadPill() {
         {running ? (
           <>
             <ProgressRing value={pct} label={t`Прогрес завантаження`} />
-            <span className="min-w-0 flex-1 text-[15px]">
+            <span className="min-w-0 text-[15px]">
               <span className="sm:hidden">{i18n._(PILL_SHORT.id, { n: batch.length })}</span>
               <span className="hidden sm:inline">{i18n._(PILL_LONG.id, { n: batch.length })}</span>
             </span>
-            <span className="shrink-0 text-[15px] text-muted-foreground tabular-nums">{pct}%</span>
+            <span className="mr-auto shrink-0 text-[15px] text-muted-foreground tabular-nums">
+              {pct}%
+            </span>
           </>
         ) : (
           <>
