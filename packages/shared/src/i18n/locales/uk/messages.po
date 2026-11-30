@@ -2435,7 +2435,7 @@ msgstr "{source, select, requisites {У реквізитах компанії} p
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/documents-contracts-notifications.ts
 msgid "api-error.CONTRACT_NOT_DRAFT"
-msgstr "Контракт більше не чернетка — сторінку вже оновлено"
+msgstr "Контракт більше не чернетка — оновіть сторінку"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/documents-contracts-notifications.ts

@@ -2435,7 +2435,7 @@ msgstr "{source, select, requisites {The company details still contain} profile 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/documents-contracts-notifications.ts
 msgid "api-error.CONTRACT_NOT_DRAFT"
-msgstr "This contract is no longer a draft — the page now shows the current one"
+msgstr "This contract is no longer a draft — refresh the page"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/documents-contracts-notifications.ts

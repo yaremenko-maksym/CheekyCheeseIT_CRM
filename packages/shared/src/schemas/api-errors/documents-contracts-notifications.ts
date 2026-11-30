@@ -313,7 +313,7 @@ export const DOCUMENTS_CONTRACTS_NOTIFICATIONS_ERROR_MESSAGES: Record<
   },
   CONTRACT_NOT_DRAFT: /* i18n */ {
     id: 'api-error.CONTRACT_NOT_DRAFT',
-    message: 'Контракт більше не чернетка — сторінку вже оновлено',
+    message: 'Контракт більше не чернетка — оновіть сторінку',
   },
   CONTRACT_STATUS_CHANGED: /* i18n */ {
     id: 'api-error.CONTRACT_STATUS_CHANGED',
@@ -538,7 +538,7 @@ export const DOCUMENTS_CONTRACTS_NOTIFICATIONS_ERROR_FALLBACK_EN: Record<
   SIGNED_CONTRACT_NOT_FOUND: 'Signed contract not found',
   CONTRACT_ADMIN_NOT_ALLOWED: "An administrator can't have an employee contract",
   CONTRACT_NOT_EDITABLE: 'This contract can no longer be edited',
-  CONTRACT_NOT_DRAFT: 'This contract is no longer a draft — the page now shows the current one',
+  CONTRACT_NOT_DRAFT: 'This contract is no longer a draft — refresh the page',
   CONTRACT_STATUS_CHANGED:
     "The contract's status just changed — the page now shows the current one",
   CONTRACT_ALREADY_STATUS_CANNOT_REVERT:
