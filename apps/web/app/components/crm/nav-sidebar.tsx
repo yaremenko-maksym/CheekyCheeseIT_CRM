@@ -20,6 +20,7 @@ import {
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useAnyDialogOpen } from '@/hooks/use-any-dialog-open'
 import { formatBadge, useShellNav } from '@/components/shell/use-shell-nav'
+import { sidebarClass } from '@/components/shell/shell-ids'
 
 interface NavSidebarProps {
   user: SessionUser
@@ -52,17 +53,12 @@ export function NavSidebar({
   const toggleLabel = collapsed ? t`Розгорнути` : t`Згорнути`
 
   return (
-    <aside
-      data-testid="desktop-sidebar"
-      className={cn(
-        'flex h-full shrink-0 flex-col border-r border-border bg-card pt-[var(--safe-top)]',
-        'transition-[width] duration-200 ease-out motion-reduce:transition-none',
-        collapsed ? 'w-16' : 'w-[248px]',
-      )}
-    >
+    <aside data-testid="desktop-sidebar" className={sidebarClass(collapsed)}>
       <div
         className={cn(
+          // Stryker disable next-line StringLiteral: base header layout classes, present in every state; no behaviour reads them.
           'flex shrink-0 items-center gap-2 px-3 pt-4 pb-3',
+          // Stryker disable next-line ConditionalExpression,LogicalOperator,StringLiteral: collapsed header stacking is layout only; collapse itself is asserted via the wordmark and the toggle name.
           collapsed && 'flex-col px-2',
         )}
       >
@@ -110,6 +106,7 @@ export function NavSidebar({
               <section key={group.id} aria-label={heading} className="mt-3 first:mt-0">
                 <h2
                   className={cn(
+                    // Stryker disable next-line StringLiteral: heading typography only, present in every state.
                     'px-2.5 pb-1 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground',
                     collapsed && 'sr-only',
                   )}
@@ -135,7 +132,9 @@ export function NavSidebar({
 
         <div
           className={cn(
+            // Stryker disable next-line StringLiteral: footer layout classes, present in every state.
             'flex shrink-0 items-center gap-1 border-t border-border p-2 pb-3',
+            // Stryker disable next-line ConditionalExpression,LogicalOperator,StringLiteral: collapsed footer stacking is layout only; the collapsed profile link is asserted by its name.
             collapsed && 'flex-col',
           )}
         >
@@ -241,11 +240,17 @@ function SidebarLink({
       {...(item.activeOptions ? { activeOptions: item.activeOptions } : {})}
       aria-label={badge ? `${label}, ${badge}` : undefined}
       className={cn(
+        // Stryker disable next-line StringLiteral: link styling only (the active state itself is aria-current, set by the router); no behaviour reads it.
         'group relative flex h-9 items-center gap-2.5 rounded-md text-sm font-medium text-muted-foreground pointer-coarse:h-11',
+        // Stryker disable next-line StringLiteral: link styling only (the active state itself is aria-current, set by the router); no behaviour reads it.
         'transition-colors duration-150 hover:bg-accent/60 hover:text-foreground',
+        // Stryker disable next-line StringLiteral: link styling only (the active state itself is aria-current, set by the router); no behaviour reads it.
         'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+        // Stryker disable next-line StringLiteral: link styling only (the active state itself is aria-current, set by the router); no behaviour reads it.
         'data-[status=active]:bg-accent data-[status=active]:font-semibold data-[status=active]:text-foreground',
+        // Stryker disable next-line StringLiteral: link styling only (the active state itself is aria-current, set by the router); no behaviour reads it.
         'before:absolute before:inset-y-1.5 before:left-0 before:w-0.5 before:rounded-full before:bg-primary before:opacity-0 data-[status=active]:before:opacity-100',
+        // Stryker disable next-line StringLiteral: collapsed vs expanded link padding is layout only; collapse is asserted via the visible label.
         collapsed ? 'mx-auto w-11 justify-center' : 'px-2.5',
       )}
     >

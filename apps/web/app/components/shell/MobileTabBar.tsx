@@ -7,7 +7,7 @@ import { cn } from '@/lib/utils'
 import { navItemForPath, type NavItem } from '@/lib/nav-model'
 import { badgeName, formatBadge, useShellNav } from './use-shell-nav'
 import { MoreSheet } from './MoreSheet'
-import { SHELL_CONTENT_ID } from './shell-ids'
+import { SHELL_CONTENT_ID, TAB_BAR_CLASS, TAB_BAR_ROW_CLASS } from './shell-ids'
 
 interface MobileTabBarProps {
   user: SessionUser
@@ -18,6 +18,7 @@ interface MobileTabBarProps {
 }
 
 const TAB_CELL =
+  // Stryker disable next-line StringLiteral: base Tailwind layout of every tab cell, present in every state; no behaviour reads it.
   'relative flex min-w-0 flex-1 flex-col items-center justify-center gap-0.5 pt-1.5 text-[10.5px] leading-[13px] font-medium text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring'
 
 /**
@@ -30,6 +31,7 @@ export function MobileTabBar({ user, quickAdd, uploads, avatarEnabled }: MobileT
   const [moreOpen, setMoreOpen] = useState(false)
   const pathname = useRouterState({ select: (s) => s.location.pathname })
   const current = navItemForPath(pathname)
+  // Stryker disable next-line ConditionalExpression: `current !== undefined` only narrows the type; `includes(undefined)` is false for NavItem[] anyway.
   const moreActive = current !== undefined && more.includes(current)
   const moreBadge = more.reduce((sum, item) => sum + badgeOf(item), 0)
 
@@ -47,12 +49,8 @@ export function MobileTabBar({ user, quickAdd, uploads, avatarEnabled }: MobileT
           {quickAdd}
         </div>
       ) : null}
-      <nav
-        aria-label={t`Основна навігація`}
-        data-testid="mobile-tab-bar"
-        className="fixed inset-x-0 bottom-0 z-40 border-t border-border bg-card/95 pb-[var(--safe-bottom)] backdrop-blur-[20px] [@media(prefers-reduced-transparency:reduce)]:bg-card"
-      >
-        <ul className="flex h-[49px] items-stretch">
+      <nav aria-label={t`Основна навігація`} data-testid="mobile-tab-bar" className={TAB_BAR_CLASS}>
+        <ul className={TAB_BAR_ROW_CLASS}>
           {tabs.map((item) => {
             const label = i18n._(item.label)
             const badge = badgeOf(item)
@@ -60,11 +58,13 @@ export function MobileTabBar({ user, quickAdd, uploads, avatarEnabled }: MobileT
               <li key={item.id} className="flex min-w-0 flex-1">
                 <Link
                   to={item.to}
+                  // Stryker disable next-line ObjectLiteral: the only item with activeOptions is «Дашборд» at `/`, which the router already matches exactly.
                   {...(item.activeOptions ? { activeOptions: item.activeOptions } : {})}
                   onClick={() => onTabClick(item)}
                   aria-label={badge ? badgeName(i18n, label, badge) : undefined}
                   className={cn(
                     TAB_CELL,
+                    // Stryker disable next-line StringLiteral: active tab styling only; the active state itself is aria-current, set by the router.
                     'group data-[status=active]:font-[650] data-[status=active]:text-foreground',
                   )}
                 >
@@ -86,10 +86,14 @@ export function MobileTabBar({ user, quickAdd, uploads, avatarEnabled }: MobileT
               aria-current={moreActive ? 'page' : undefined}
               aria-label={moreBadge ? badgeName(i18n, t`Ще`, moreBadge) : t`Ще`}
               data-testid="tab-more"
+              // Stryker disable next-line StringLiteral,ConditionalExpression,LogicalOperator: «Ще» active styling only; the active state itself is its aria-current, which the tests assert.
               className={cn(TAB_CELL, 'cursor-pointer', moreActive && 'font-[650] text-foreground')}
             >
               <span className="relative">
-                <MoreHorizontal className={cn('h-6 w-6', moreActive && 'text-primary')} />
+                <MoreHorizontal
+                  // Stryker disable next-line StringLiteral,ConditionalExpression,LogicalOperator: icon size and active tint only; the active state is aria-current on the button.
+                  className={cn('h-6 w-6', moreActive && 'text-primary')}
+                />
                 {moreBadge ? <TabBadge count={moreBadge} /> : null}
               </span>
               <span aria-hidden>{t`Ще`}</span>

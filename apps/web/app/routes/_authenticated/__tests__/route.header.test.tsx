@@ -68,8 +68,9 @@ const { revalidateSession, routerStore } = vi.hoisted(() => {
     routerStore: store,
   }
 })
+const authState = vi.hoisted(() => ({ isLoading: false }))
 vi.mock('@/context/auth', () => ({
-  useAuth: () => ({ user: MOCK_USER, isLoading: false }),
+  useAuth: () => ({ user: MOCK_USER, isLoading: authState.isLoading }),
   AuthProvider: ({ children }: React.PropsWithChildren) => children,
   createSessionRevalidator: () => revalidateSession,
 }))
@@ -132,6 +133,9 @@ vi.mock('@/components/shell/AppShell', () => ({
     <div data-testid="mock-app-shell">{children}</div>
   ),
 }))
+vi.mock('@/components/shell/ShellLoading', () => ({
+  ShellLoading: () => <div data-testid="mock-shell-loading" />,
+}))
 vi.mock('@/components/layout/notifications-bell', () => ({
   NotificationsBell: () => <div data-testid="mock-notifications-bell" />,
 }))
@@ -159,6 +163,18 @@ describe('CrmLayout shell (routes/_authenticated/route.tsx)', () => {
     render(<CrmRoot />)
     const shell = screen.getByTestId('mock-app-shell')
     expect(shell).toContainElement(screen.getByTestId('mock-outlet'))
+  })
+
+  // SPEC-L-3 / OD-4: while the session loads, the v2 placeholder chrome stands in for the shell.
+  it('draws the v2 loading chrome while the session loads', () => {
+    authState.isLoading = true
+    try {
+      render(<CrmRoot />)
+      expect(screen.getByTestId('mock-shell-loading')).toBeInTheDocument()
+      expect(screen.queryByTestId('mock-app-shell')).toBeNull()
+    } finally {
+      authState.isLoading = false
+    }
   })
 })
 
