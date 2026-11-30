@@ -3,6 +3,7 @@ import { msg } from '@lingui/core/macro'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { I18nTestProvider, loadCatalog } from '@/test/i18n'
 import { UploadIndicator } from '@/components/shell/UploadIndicator'
+import * as telemetry from '@/lib/telemetry/errors'
 import {
   ANNOUNCE_DELAY_MS,
   FEEDBACK_TIMING,
@@ -334,9 +335,8 @@ describe('feedback a11y and timing (CR #1548)', () => {
     expect(other).toHaveFocus()
   })
 
-  it('without onError a rejected undo goes to reportError', async () => {
-    const report = vi.fn()
-    vi.stubGlobal('reportError', report)
+  it('without onError a rejected undo goes to the telemetry funnel', async () => {
+    const report = vi.spyOn(telemetry, 'reportClientError').mockImplementation(() => {})
     try {
       renderIndicator()
       const failure = new Error('undo failed')
@@ -347,9 +347,9 @@ describe('feedback a11y and timing (CR #1548)', () => {
         fireEvent.click(screen.getByRole('button', { name: 'Скасувати' }))
         await Promise.resolve()
       })
-      expect(report).toHaveBeenCalledWith(failure)
+      expect(report).toHaveBeenCalledWith(failure.message, { stack: failure.stack })
     } finally {
-      vi.unstubAllGlobals()
+      report.mockRestore()
     }
   })
 })
