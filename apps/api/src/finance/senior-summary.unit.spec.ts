@@ -368,6 +368,30 @@ describe('getSeniorSummary — earningsStats month math (AC4)', () => {
       expect(hist[hist.length - 1]!.month).toBe('2026-12')
       expect(hist[hist.length - 2]!.month).toBe('2026-11')
     })
+
+    it('"this month" is the Kyiv month in summer time too (UTC+3)', async () => {
+      // 2026-06-30T21:30Z is 2026-07-01 00:30 in Kyiv (EEST, UTC+3).
+      vi.setSystemTime(new Date('2026-06-30T21:30:00.000Z'))
+      const jul1 = new Date('2026-07-01T00:00:00.000Z')
+      const jun15 = new Date('2026-06-15T00:00:00.000Z')
+      const may15 = new Date('2026-05-15T00:00:00.000Z')
+      const svc = makeService({
+        selfUser: { seniorSharePercent: 100 },
+        paidIncome: [
+          { amount: '10', seniorSharePercent: 100, txDate: jul1, createdAt: jul1 },
+          { amount: '20', seniorSharePercent: 100, txDate: jun15, createdAt: jun15 },
+          { amount: '40', seniorSharePercent: 100, txDate: may15, createdAt: may15 },
+        ],
+      })
+
+      const r = await svc.getSeniorSummary(user('SENIOR'))
+      expect(r.seniorShareIncome.total).toBeCloseTo(70, 6)
+      expect(r.seniorShareIncome.thisMonth).toBeCloseTo(10, 6)
+      expect(r.earningsStats.lastMonthIncome).toBeCloseTo(20, 6)
+      const hist = r.earningsStats.monthlyHistory
+      expect(hist[hist.length - 1]!.month).toBe('2026-07')
+      expect(hist[hist.length - 2]!.month).toBe('2026-06')
+    })
   })
 
   it('received never exceeds total: income on a now-archived/non-active project is ignored', async () => {
