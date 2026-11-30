@@ -53,7 +53,7 @@ function sidePanel(
   <aside role="dialog" aria-modal="true" aria-labelledby="sp-t" style="position:absolute;top:0;right:0;bottom:0;width:${width}px;z-index:70;background:var(--popover);border-left:1px solid oklch(0.28 0.006 85);box-shadow:-24px 0 60px oklch(0 0 0 / 0.5);display:flex;flex-direction:column">`
     : `<aside aria-labelledby="sp-t" style="width:${width}px;flex:none;background:var(--popover);border-left:1px solid oklch(0.28 0.006 85);display:flex;flex-direction:column">`
   return `${shell}
-  <div class="row" style="height:60px;flex:none;padding:0 12px 0 24px;border-bottom:1px solid var(--border)"><div id="sp-t" class="grow t-head">${create ? 'Нова транзакція' : 'Редагувати транзакцію'}</div>${touch ? '' : `<span class="kbdkey" style="margin-right:6px">Esc</span>`}<span class="iconbtn" aria-label="Закрити">${icon('x', { size: 18 })}</span></div>
+  <div class="row" style="height:60px;flex:none;padding:0 12px 0 24px;border-bottom:1px solid var(--border)"><div id="sp-t" class="grow t-head">${create ? 'Нова транзакція' : 'Редагування'}</div>${touch ? '' : `<span class="kbdkey" style="margin-right:6px">Esc</span>`}<span class="iconbtn" aria-label="Закрити">${icon('x', { size: 18 })}</span></div>
   <div class="grow" style="min-height:0;overflow:hidden">${
     // R3-03 + owner 2026-11-29: one money-form shape on every class; in a panel the amount is LEFT-aligned.
     moneyBody({
@@ -108,7 +108,8 @@ const DOT =
 
 const WARN = (p) => `color-mix(in oklch, var(--warning) ${p}%, transparent)`
 // R3-32: the pill's «Відкрити» is a visible tonal text button (one primary per context; never muted text).
-const OPEN = `<span class="btn sm" role="button" style="flex:none;height:36px;padding:0 12px;font-size:14px;color:var(--primary);background:oklch(0.84 0.183 85.3 / 0.14);border:0">Відкрити</span>`
+// R12-12 (R6-19): accent text, not a boxed button.
+const OPEN = `<span class="btn sm" role="button" style="flex:none;height:44px;padding:0 12px;font-size:14px;color:var(--primary);background:none;border:0">Відкрити</span>`
 
 /**
  * The «+» menus off the phone (foundation §11): the «Чернетки» section on top. `role`: the rail quick-add
@@ -478,7 +479,11 @@ export const PART_K = sumK(PART.flat())
 if (NET_K !== 25.9 || PART_K !== 22.9)
   throw new Error(`chart fixture drift: net ${NET_K}, partners ${PART_K}`)
 // October (NET[4]) as the tooltip shows it: income − expenses = net, and net is the bar's value.
-export const OCT = { income: 18400, expenses: 10500, net: 7900 }
+export const OCT = { income: 18400, expenses: 10500, net: 7900, label: 'Жовтень 2026' }
+// R12-10: the latest plotted month, the default selection under 360.
+const NOV = { income: 12600, expenses: 9300, net: 3300, label: 'Листопад 2026' }
+if (NOV.income - NOV.expenses !== NOV.net || NOV.net !== Math.round(NET[5] * 1000))
+  throw new Error(`november drift: ${JSON.stringify(NOV)} vs bar ${NET[5]}`)
 if (OCT.income - OCT.expenses !== OCT.net || OCT.net !== Math.round(NET[4] * 1000))
   throw new Error(`october tooltip drift: ${JSON.stringify(OCT)} vs bar ${NET[4]}`)
 const money = (n) => usd(n / 1000)
@@ -545,33 +550,40 @@ const STEP = (dir, label) =>
 // R10-12 (r10): the selected month is the tooltip's key / value grid (keys left, amounts right-aligned, tabular),
 // never a centred or flowed line; the steppers stay on both sides.
 // R11-07: `narrow` (under 360, beside the steppers) gives the month its own line, so the name never breaks.
-export const monthGrid = (size = 13, narrow = false) =>
-  `<div style="display:grid;grid-template-columns:minmax(0,1fr) auto;column-gap:12px;row-gap:2px;font-size:${size}px;line-height:18px;min-width:0"><span style="font-weight:600;white-space:nowrap${narrow ? ';grid-column:1 / -1' : ''}">Жовтень 2026</span>${narrow ? '<span class="muted">Чистий</span>' : ''}<span class="num" style="font-weight:600;text-align:right;white-space:nowrap">+${money(OCT.net)} USD</span><span class="muted">Дохід</span><span class="num" style="text-align:right;white-space:nowrap">${money(OCT.income)} USD</span><span class="muted">Витрати</span><span class="num" style="text-align:right;white-space:nowrap">${money(OCT.expenses)} USD</span></div>`
-const monthStepper = (narrow = false) =>
-  `<div class="row" style="gap:8px;color:var(--fg);font-weight:400;align-items:center">${STEP('chevron-left', 'Попередній місяць')}<div class="grow" style="min-width:0">${monthGrid(13, narrow)}</div>${STEP('chevron-right', 'Наступний місяць')}</div>`
+export const monthGrid = (size = 13, narrow = false, m = OCT) =>
+  `<div style="display:grid;grid-template-columns:minmax(0,1fr) auto;column-gap:12px;row-gap:2px;font-size:${size}px;line-height:18px;min-width:0"><span style="font-weight:600;white-space:nowrap${narrow ? ';grid-column:1 / -1' : ''}">${m.label}</span>${narrow ? '<span class="muted">Чистий</span>' : ''}<span class="num" style="font-weight:600;text-align:right;white-space:nowrap">+${money(m.net)} USD</span><span class="muted">Дохід</span><span class="num" style="text-align:right;white-space:nowrap">${money(m.income)} USD</span><span class="muted">Витрати</span><span class="num" style="text-align:right;white-space:nowrap">${money(m.expenses)} USD</span></div>`
+const monthStepper = (narrow = false, m = OCT) =>
+  `<div class="row" style="gap:8px;color:var(--fg);font-weight:400;align-items:center">${STEP('chevron-left', 'Попередній місяць')}<div class="grow" style="min-width:0">${monthGrid(13, narrow, m)}</div>${STEP('chevron-right', 'Наступний місяць')}</div>`
 // R6-05: the value-line slot is reserved at rest (the period delta + a hint), so selecting a month swaps its
 // content and never moves the plot. The heading keeps the period total either way.
-export const valueSlot = (tapped, h, narrow = false) =>
-  `<div role="status" style="height:${h}px;margin-top:6px">${tapped ? monthStepper(narrow) : `<div class="t-foot num" style="color:var(--positive)">${DELTA}</div><div class="t-cap muted" style="margin-top:2px">Торкніться стовпця, щоб побачити місяць</div>`}</div>`
+export const valueSlot = (tapped, h, narrow = false, m = OCT) =>
+  `<div role="status" style="height:${h}px;margin-top:6px">${tapped ? monthStepper(narrow, m) : `<div class="t-foot num" style="color:var(--positive)">${DELTA}</div><div class="t-cap muted" style="margin-top:2px">Торкніться стовпця, щоб побачити місяць</div>`}</div>`
 // R4-19: `tapped` — a tapped bar (жовт) keeps full ink with its ring, the others dim; the card's value line
 // reads that month (a polite status), a second tap on it or a tap outside the plot clears it.
 export function chartMobile(w, h, { scrolled = 0, tapped = false } = {}) {
-  const card = (title, value, sub, chart, leg) =>
-    `<div style="margin:0 16px 12px;padding:14px 14px 10px;border-radius:14px;background:var(--card);border:1px solid var(--border)"><div class="t-foot muted">${title}</div><div class="row" style="gap:2px 8px;flex-wrap:wrap;align-items:baseline;margin-top:2px"><span class="num" style="font-size:24px;font-weight:700;letter-spacing:-0.02em;white-space:nowrap">${value}</span></div>${sub}<div style="margin-top:8px">${chart}</div>${leg}</div>`
+  // R12-10: at 320 × 568 the first card reaches the tab bar (its tail is the FAB band, nothing drawn there), so the
+  // dividends card starts wholly below the first viewport and the FAB covers no chart text.
+  const card = (title, value, sub, chart, leg, first = false) =>
+    `<div style="margin:0 16px 12px;${first && h <= 568 ? `min-height:${h - 223}px;` : ''}padding:14px 14px 10px;border-radius:14px;background:var(--card);border:1px solid var(--border)"><div class="t-foot muted">${title}</div><div class="row" style="gap:2px 8px;flex-wrap:wrap;align-items:baseline;margin-top:2px"><span class="num" style="font-size:24px;font-weight:700;letter-spacing:-0.02em;white-space:nowrap">${value}</span></div>${sub}<div style="margin-top:8px">${chart}</div>${leg}</div>`
   const body = `<div style="padding:0 16px 10px">${segmented(['3 міс.', '6 міс.', 'Рік'], 1, { fit: true })}</div>
   ${card(
     'Чистий прибуток · 6 міс.',
     `+${kFmt(NET_K)} тис. USD`,
     // R11-07: under 360 a month band is narrower than 44 px, so the 44 px steppers are the target and show at rest
     // (the latest month selected); the bars are not touch targets there.
-    valueSlot(tapped || w < 360, w <= 320 ? 80 : 56, w < 360),
+    valueSlot(tapped || w < 360, w <= 320 ? 80 : 56, w < 360, tapped ? OCT : NOV),
     // R7-02: the plot is sized to the viewport at scroll 0, so the legend ends above the FAB band and the last axis
     // label («лист») clears the FAB; measure.mjs `chart` asserts no chart text is cut by the tab bar or the FAB.
-    netBars(w - 60, w <= 320 ? 104 : 274, tapped || w < 360 ? { selected: 4 } : {}),
+    netBars(
+      w - 60,
+      w <= 320 ? 104 : 274,
+      tapped ? { selected: 4 } : w < 360 ? { selected: 5 } : {},
+    ),
     legend([
       ['var(--chart-1)', 'Прибуток'],
       ['', 'Збиток', 'hatch'],
     ]).replace('<div class="row"', '<div data-legend class="row"'),
+    true,
   )}
   ${card('Дивіденди адміну · 2026', `${kFmt(PART_K)} тис. USD`, '', partnerBars(w - 60, 150), legend([]))}`
   return tabScreen({

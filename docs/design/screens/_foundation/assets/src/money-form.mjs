@@ -34,20 +34,11 @@ const URL_ATTRS =
   'type="url" inputmode="url" autocapitalize="none" autocorrect="off" spellcheck="false" enterkeyhint="done"'
 const receiptModes = (on) =>
   `<div role="group" aria-label="Чек" style="margin-bottom:8px">${segmented(['Файл', 'Посилання'], on)}</div>`
-const linkField = ({ usdt = false, value = '', err = '' } = {}) =>
-  field({
-    id: 'rl',
-    label: usdt ? 'Посилання на транзакцію в блокчейн-експлорері' : 'Посилання на чек',
-    value,
-    ph: usdt ? 'https://tronscan.org/#/transaction/…' : 'https://…',
-    state: err ? 'error focus' : '',
-    err,
-    hint: usdt && !err ? 'Чек для USDT: лише посилання на транзакцію' : '',
-    lead: `<span class="muted">${icon('link', { size: 18 })}</span>`,
-    attrs: URL_ATTRS,
-  })
-
 const USDT_ERR = 'Для USDT лише посилання з експлорера'
+// R12-03: one USDT link field: its label and the one helper inside the 60 px slot in every state, a red border and
+// the error under the slot when the value is wrong, so the slot never changes anatomy.
+const usdtSlot = ({ value = '', err = '' } = {}) =>
+  `<div class="col"><div class="row" role="group" aria-label="Чек" style="gap:8px;height:${RECEIPT_H}px;padding:0 12px;border-radius:14px;background:var(--surface);border:1px solid ${err ? 'var(--destructive)' : 'var(--input-border)'}"><span class="muted" style="flex:none">${icon('link', { size: 18 })}</span><label class="col grow" style="gap:0;min-width:0"><span class="t-cap muted">Посилання на транзакцію, лише для USDT</span>${value ? `<input class="t-sub" ${URL_ATTRS} value="${value}" aria-invalid="${err ? 'true' : 'false'}" aria-describedby="rf-e" style="border:0;background:none;color:var(--fg);padding:0;width:100%;font:inherit;font-size:15px;outline:none">` : '<span class="t-sub ph" style="color:var(--placeholder)">Вставте посилання з tronscan.org</span>'}</label></div>${err ? `<div class="hint err" id="rf-e" style="margin-top:6px">${icon('circle-alert', { size: 15 })}<span>${err}</span></div>` : ''}</div>`
 
 /**
  * Receipt tile. Empty: «Файл» / «Посилання» (44 px segmented) over the picker or the link field.
@@ -59,8 +50,7 @@ export function receiptCard(state = 'uploading', { narrow = false, cur = 'USD' }
   const usdt = cur === 'USDT'
   // R10-02 / R10-21 (r10): USDT empty is the same 60 px row as a link, its label and helper INSIDE the slot, so a
   // currency switch never changes the slot's height and the sheet never moves; the placeholder is short and whole.
-  if (usdt && state === 'empty')
-    return `<div class="row" role="group" aria-label="Чек" style="gap:8px;height:${RECEIPT_H}px;padding:0 12px;border-radius:14px;background:var(--surface);border:1px solid var(--input-border)"><span class="muted" style="flex:none">${icon('link', { size: 18 })}</span><label class="col grow" style="gap:0;min-width:0"><span class="t-cap muted">Посилання на транзакцію, лише для USDT</span><span class="t-sub ph" style="color:var(--placeholder)">Вставте посилання з tronscan.org</span></label></div>`
+  if (usdt && state === 'empty') return usdtSlot()
   if (usdt && (state === 'uploading' || state === 'done'))
     return `<div role="group" aria-label="Чек" aria-describedby="rf-e" class="col" style="gap:10px;padding:6px 10px 12px;border-radius:14px;background:var(--card);border:1.5px solid var(--destructive)">
     <div class="row" style="gap:10px">${thumb()}<div class="grow col" style="gap:2px;min-width:0">${fileName('receipt-office-nov.jpg')}<div class="t-foot muted num">Файл · 220 КБ</div></div></div>
@@ -79,11 +69,7 @@ export function receiptCard(state = 'uploading', { narrow = false, cur = 'USD' }
   if (state === 'link')
     return `<div class="row" role="group" aria-label="Чек" style="gap:8px;height:${RECEIPT_H}px;padding:0 4px 0 12px;border-radius:14px;background:var(--surface);border:1px solid var(--input-border)"><span class="muted" style="flex:none">${icon('link', { size: 18 })}</span><label class="col grow" style="gap:0;min-width:0"><span class="t-cap muted">Посилання на чек</span><span class="t-sub" style="overflow-wrap:anywhere">docs.example.com/<wbr>receipts/<wbr>office-nov.pdf</span></label><button type="button" class="btn ghost sm" style="color:var(--primary);flex:none">Файл</button></div>`
   if (state === 'usdt-error')
-    return linkField({
-      usdt: true,
-      value: 'https://drive.example.com/usdt-receipt.png',
-      err: USDT_ERR,
-    })
+    return usdtSlot({ value: 'https://drive.example.com/usdt-receipt.png', err: USDT_ERR })
   const up = state === 'uploading'
   const over = up
     ? `<div role="progressbar" aria-label="Завантаження чека" aria-valuemin="0" aria-valuemax="100" aria-valuenow="62" style="position:absolute;inset:0;background:var(--scrim);display:grid;place-items:center">${ring(62)}</div>`
@@ -141,10 +127,11 @@ export function amountBlock({
 /** Group 4, collapsed: the three detail rows as a <dl> on the key track, each a 48 px button that opens its field. */
 // R11-04: Дата and Проєкт open their picker sheet directly from the row; Опис swaps in place to a 48 px input in the
 // same value column and takes focus (`edit`), and returns to a row on blur.
-export function detailsRows({ project = '', note = '', edit = false } = {}) {
-  const row = (k, v, empty = false) =>
-    `<div role="button" data-row class="row" style="display:grid;grid-template-columns:96px minmax(0,1fr) 20px;column-gap:12px;align-items:center;min-height:48px;padding:0 12px 0 16px"><dt class="t-foot muted">${k}</dt><dd class="t-body${empty ? ' muted' : ''}" style="margin:0;min-width:0">${v}</dd><span class="chev" style="color:var(--chevron)">${icon('chevron-right', { size: 18 })}</span></div>`
-  return `<div class="t-over">Деталі</div><dl class="group lrow-sep" style="margin:0">${row('Дата', 'Сьогодні, 11.11.2026')}${row('Проєкт', project ? `Проєкт «${project}»` : 'Без проєкту', !project)}${edit ? noteEdit(note) : row('Опис', note || 'Не вказано', !note)}</dl>`
+export function detailsRows({ project = '', note = '', edit = false, narrow = false } = {}) {
+  // R12-08: under 360 the date row reads «Сьогодні» alone (one line in its 48 px row); the full date is its name.
+  const row = (k, v, empty = false, name = '') =>
+    `<div role="button"${name ? ` aria-label="${name}"` : ''} data-row class="row" style="display:grid;grid-template-columns:96px minmax(0,1fr) 20px;column-gap:12px;align-items:center;min-height:48px;padding:0 12px 0 16px"><dt class="t-foot muted">${k}</dt><dd class="t-body${empty ? ' muted' : ''}" style="margin:0;min-width:0">${v}</dd><span class="chev" style="color:var(--chevron)">${icon('chevron-right', { size: 18 })}</span></div>`
+  return `<div class="t-over">Деталі</div><dl class="group lrow-sep" style="margin:0">${narrow ? row('Дата', 'Сьогодні', false, 'Дата: сьогодні, 11.11.2026') : row('Дата', 'Сьогодні, 11.11.2026')}${row('Проєкт', project || 'Без проєкту', !project)}${edit ? noteEdit(note) : row('Опис', note || 'Не вказано', !note)}</dl>`
 }
 const noteEdit = (note) =>
   `<div data-row class="row" style="display:grid;grid-template-columns:96px minmax(0,1fr) 20px;column-gap:12px;align-items:center;min-height:48px;padding:4px 12px 4px 16px"><dt class="t-foot muted"><label for="nt">Опис</label></dt><dd style="margin:0;min-width:0;grid-column:2 / 4"><div class="input focus" id="nt" role="textbox" aria-label="Опис" style="height:48px"><span class="grow trunc${note ? '' : ' ph'}">${note ? note + '<span class="caret"></span>' : '<span class="caret"></span>Не вказано'}</span></div></dd></div>`
@@ -203,7 +190,7 @@ export const moneyBody = ({
           'Деталі',
           `<div class="t-over">Деталі</div><div class="col" style="gap:8px">${optionalFields({ focus, dateError, note, project })}</div>`,
         )
-      : fgroup('Деталі', detailsRows({ project, note, edit: focus === 'note' }))
+      : fgroup('Деталі', detailsRows({ project, note, edit: focus === 'note', narrow }))
   // The receipt slot keeps one height for empty / uploading / done / link (R9-12); a receipt ERROR (failed upload,
   // USDT conflict) is the one state that may grow it, because it is the thing the user must act on next.
   const err =
@@ -427,8 +414,8 @@ export const failureOffline = (w, h) =>
   })
 
 /** An armed draft whose receipt upload failed is `failed`: the error sits on the receipt card. */
-export const failureReceipt = (w, h, receipt = 'failed') =>
-  draftForm({ w, h, receipt, footer: primaryBtn('Зберегти') + discardBtn })
+export const failureReceipt = (w, h) =>
+  draftForm({ w, h, receipt: 'failed', footer: primaryBtn('Зберегти') + discardBtn })
 
 /**
  * Unknown outcome (502/504/524, drop after send, client timeout) on a keyless form: keep the draft, check
@@ -1076,7 +1063,8 @@ const draftRow = ({ kind, amount, state }, { menu = false } = {}) => {
   const parts = state.split(' · ')
   const time = parts.find((x) => /^\d{1,2}:\d{2}$/.test(x)) || ''
   const type = parts.at(-1)
-  const open = `<button type="button" class="btn sm" style="font-size:14px;padding:0 12px;background:${t ? `color-mix(in oklch, ${t} 16%, transparent)` : 'var(--surface)'};color:${t || 'var(--fg)'}">Відкрити</button>`
+  // R12-12 (R6-19): «Відкрити» is accent text with a 44 px target, never a boxed button; the row's bar carries the tone.
+  const open = `<button type="button" class="btn sm" style="font-size:15px;min-height:44px;padding:0 12px;margin-right:-12px;background:none;border:0;color:var(--primary)">Відкрити</button>`
   return txnRow(
     {
       t: parts[0],

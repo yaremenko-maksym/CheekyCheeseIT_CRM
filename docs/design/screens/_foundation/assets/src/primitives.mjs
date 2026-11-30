@@ -36,6 +36,7 @@ import {
   pickerSheet,
   formLongText,
   formKeyboard,
+  sheetConfirmMoneyEdit,
 } from './prims-mobile.mjs'
 import {
   panelDesktop,
@@ -126,6 +127,7 @@ function allFrames() {
     M('sheet-large-375', 375, 812, sheetLarge(375, 812)),
     M('sheet-large-320', 320, 568, sheetLarge(320, 568)),
     M('sheet-confirm-375', 375, 812, sheetConfirm(375, 812)),
+    M('sheet-confirm-money-edit-375', 375, 812, sheetConfirmMoneyEdit(375, 812)),
     M('listrow-variants-375', 375, 812, listVariants(375, 812)),
     M('listrow-swipe-375', 375, 812, listSwipe(375, 812)),
     M('listrow-sticky-320', 320, 568, listSticky(320, 568)),

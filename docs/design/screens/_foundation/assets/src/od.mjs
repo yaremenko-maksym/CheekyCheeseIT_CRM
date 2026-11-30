@@ -15,7 +15,7 @@ import { tablet, txnPane } from './tablet.mjs'
 import { desktop, amt, deskToolbar } from './desktop.mjs'
 import { detailPane, KEY, personPanel } from './detail.mjs'
 import { userFields } from './prims-mobile.mjs'
-import { failureReceipt, moneyForm } from './money-form.mjs'
+import { moneyForm } from './money-form.mjs'
 
 const grid = (html) => html.replaceAll('class="group"', 'class="group" data-grid')
 const note = (t, style = '') =>
@@ -132,7 +132,17 @@ export function stateDesktop(k, w = 1440, h = 900) {
   if (k === 'loading') return desktop({ w, h, skeleton: true })
   const [ic, title, body, extra] = stateMsg(k, { touch: false })
   const msg = `<div class="row" style="gap:12px;align-items:flex-start;padding:4px 0;white-space:normal"><span class="muted" data-geo="col1" style="display:grid;place-items:center;width:20px;height:20px;flex:none">${icon(ic, { size: 18 })}</span><div class="col" style="gap:4px;min-width:0"><div style="font-weight:600">${title}</div><div class="t-foot muted">${body}</div>${extra}</div></div>`
-  return desktop({ w, h, message: msg, openFilter: k === 'filtered' ? {} : {} })
+  // R12-09: a filtered result keeps its applied filters visible and counts the result; an error has no count.
+  const set = { Тип: 'Витрати', Проєкт: 'Проєкт: Альфа', Період: 'Листопад 2026' }
+  const out = desktop({
+    w,
+    h,
+    message: msg,
+    openFilter: k === 'filtered' ? set : {},
+    count:
+      k === 'filtered' ? '0 транзакцій' : k === 'error' ? 'Кількість недоступна' : '312 транзакцій',
+  })
+  return k === 'filtered' ? out.replaceAll('aria-expanded="true"', 'aria-expanded="false"') : out
 }
 
 // ---- OD-1 / OD-3: the phone row anatomy and its variants ---------------------------------------------------
@@ -296,7 +306,8 @@ export function frames() {
       812,
       moneyForm({ w: 375, h: 812, receipt: 'uploading', cur: 'USD' }),
     ),
-    M('od-sheet-done-375', 375, 812, failureReceipt(375, 812, 'done')),
+    // R12-05: a clean finished receipt is no draft, so the sheet keeps its «Скасувати» chrome.
+    M('od-sheet-done-375', 375, 812, moneyForm({ w: 375, h: 812, receipt: 'done', cur: 'USD' })),
     M('od-form-idle-375', 375, 812, formPair(false)),
     M('od-form-error-375', 375, 812, formPair(true)),
   ]

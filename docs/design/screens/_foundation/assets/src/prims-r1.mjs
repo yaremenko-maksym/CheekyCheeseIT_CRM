@@ -168,8 +168,11 @@ function formPanel(width, { modal, fine, inert = false }) {
     : `<aside aria-labelledby="fp-t" class="col" style="width:${width}px;flex:none;background:var(--card);border-left:1px solid var(--border)">${box}</aside>`
 }
 // «Дата» input bottom = 56 head + 16 pad + 2 × (20 label + 6 + 48 + 16 gap) + 20 + 6 + 48 = 294.
+// R12-04: the popover anchors to its field: 8 px under the input, its left edge on the field's, flipped above only
+// when it would leave the viewport; it never covers its own field, the «Дата» label or the field after it.
+const ANCHOR_POP = `<script>document.fonts.ready.then(()=>{const p=document.querySelector('[data-datepop]');const f=document.getElementById('dt');if(!p||!f)return;const o=p.offsetParent.getBoundingClientRect();const r=f.getBoundingClientRect();const h=p.offsetHeight;const below=r.bottom+8+h<=innerHeight-8;p.style.top=Math.round((below?r.bottom+8:r.top-8-h)-o.top)+'px';p.style.left=Math.round(r.left-o.left)+'px';p.style.right='auto';p.dataset.placed=below?'below':'above'})</script>`
 const datePop = (place, c) =>
-  `<div role="dialog" aria-label="Вибір дати" style="position:absolute;${place};z-index:75;padding:10px 10px 8px;${POP}">${cal(c)}<div class="row" style="justify-content:flex-end;margin-top:6px"><span class="btn sm ${c >= 44 ? 'secondary' : 'ghost'}" role="button" style="height:${c >= 44 ? 44 : 32}px">Сьогодні</span></div></div>`
+  `${ANCHOR_POP}<div role="dialog" data-datepop aria-label="Вибір дати" style="position:absolute;${place};z-index:75;padding:10px 10px 8px;${POP}">${cal(c)}<div class="row" style="justify-content:flex-end;margin-top:6px"><span class="btn sm ${c >= 44 ? 'secondary' : 'ghost'}" role="button" style="height:${c >= 44 ? 44 : 32}px">Сьогодні</span></div></div>`
 
 export const datepickerTablet = (w, h) =>
   tablet({

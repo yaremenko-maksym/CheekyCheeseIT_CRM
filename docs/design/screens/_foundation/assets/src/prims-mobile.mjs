@@ -263,10 +263,35 @@ export const sheetLarge = (w, h) =>
   moneyForm({
     w,
     h,
-    title: 'Редагування', // R9-26: fits whole at 320 beside «Скасувати» (OD-7 controls and titles)
+    title: 'Редагування', // R9-26: fits whole at 320 beside «Скасувати»; R12-13: the one edit title on every class
     receipt: 'done',
     expanded: true,
     footer: primaryBtn('Зберегти'),
+  })
+
+// R12-14, owner 2026-11-30 (A3, money): an edit that changes the amount or the destination asks first. The record
+// (title, date), then «Було» struck through and «Стане»; «Зберегти зміну» is the primary, «Повернутися до форми»
+// keeps the input. Other fields save at once with the snackbar and «Скасувати» (6 s).
+const MONEY_EDIT = `<div>Оренда офісу, 11.11.2026</div><dl style="display:inline-grid;grid-template-columns:auto auto;gap:2px 12px;margin:8px 0 0;text-align:left"><dt class="muted">Було</dt><dd class="num" style="margin:0;white-space:nowrap"><s>−1 200,00 USD</s></dd><dt class="muted">Стане</dt><dd class="num" style="margin:0;white-space:nowrap;color:var(--fg);font-weight:600">−1 250,00 USD</dd></dl>`
+export const sheetConfirmMoneyEdit = (w, h) =>
+  moneyForm({
+    w,
+    h,
+    title: 'Редагування',
+    amount: '1 250,00',
+    receipt: 'done',
+    expanded: true,
+    note: 'Оренда офісу',
+    footer: primaryBtn('Зберегти'),
+    over: actionConfirm(w, {
+      id: 'me',
+      title: 'Змінити суму?',
+      desc: MONEY_EDIT,
+      action: 'Зберегти зміну',
+      cancel: 'Повернутися до форми',
+      ink: 'var(--primary)',
+      overSheet: true,
+    }),
   })
 
 /** Irreversible action → confirm (never undo). Mobile = action sheet; ≥ 640 = centred dialog. */

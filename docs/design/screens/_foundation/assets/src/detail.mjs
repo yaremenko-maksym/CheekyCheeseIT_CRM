@@ -46,7 +46,7 @@ const REC = {
       'Контекст',
       [
         ['Проєкт', 'Проєкт «Альфа»', 'link'],
-        ['Коментар', null],
+        ['Опис', null], // R12-07: the form's and the table's key
       ],
     ],
     [

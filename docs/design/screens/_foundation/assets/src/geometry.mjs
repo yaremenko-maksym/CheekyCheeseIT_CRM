@@ -90,11 +90,12 @@ const GROUPS = [
     },
   },
   {
-    // R11-02: a failed upload moves nothing above it
+    // R11-02: a failed upload moves nothing above it (R12-05: measured from the sheet top; the draft chrome differs)
     name: 'sheet-receipt-done',
     match: /^(od-sheet-done-375|form-receipt-failed-375)$/,
     xyw: ['receipt'],
     parts: {
+      _rel: '.sheet',
       header: '.sheet .sheethead',
       kind: '[data-fgroup][aria-label="Вид"]',
       amount: '#amt',
@@ -335,9 +336,13 @@ function measure(parts) {
         `«${(c.getAttribute('aria-label') || c.textContent).trim().slice(0, 40)}» under ${f.className || f.tagName}`,
       )
   }
+  // R12-05: `_rel` measures every part from that element's top (the sheet), for states whose chrome differs.
+  const rel = parts && parts._rel ? document.querySelector(parts._rel) : null
+  const dy = rel ? box(rel).y : 0
   for (const [k, sel] of Object.entries(parts || {})) {
+    if (k.startsWith('_')) continue
     const el = document.querySelector(sel)
-    out.parts[k] = el ? box(el) : null
+    out.parts[k] = el ? { ...box(el), y: box(el).y - dy } : null
   }
   // gpt F22: a drawn keyboard is exactly as tall as the constant the layout reserves for it.
   for (const k of document.querySelectorAll('.kbd[data-h]')) {
@@ -422,7 +427,7 @@ for (const g of GROUPS) {
   nGroups++
   const base = byName.get(names[0])
   for (const n of names.slice(1))
-    for (const k of Object.keys(g.parts)) {
+    for (const k of Object.keys(g.parts).filter((x) => !x.startsWith('_'))) {
       const b = byName.get(n).parts[k]
       const a = base.parts[k]
       if (!a || !b) {
