@@ -3,6 +3,7 @@ import type { SessionUser } from '@crm/shared'
 import { ApprovalsService } from '../approvals/approvals.service'
 import { apiError } from '../common/api-error'
 import { getHrScope, hrScopeCoversProject, type HrScope } from '../common/hr-access.service'
+import { isExclusivelyMine } from '../common/manager-scope'
 import { DatabaseService } from '../database/database.service'
 import type { ProjectWithRelations } from './project-map.util'
 
@@ -41,12 +42,36 @@ export class ProjectAccessService {
    * @param user     - the acting user (SessionUser from JWT)
    */
   async assertHrCanManageProject(
-    project: { seniorId: string | null; dropId: string | null },
+    project: { seniorId: string | null; dropId: string | null; managerId?: string | null },
     user: SessionUser,
   ): Promise<void> {
+    // Manager-role plan PR 3 (design §5): a MANAGER manages only a project with
+    // `managerId = me`. A caller that passes no `managerId` refuses him.
+    if (user.role === 'MANAGER') {
+      if (!project.managerId || project.managerId !== user.id) {
+        throw apiError('MANAGER_PROJECT_OUT_OF_SCOPE', HttpStatus.FORBIDDEN)
+      }
+      return
+    }
     if (user.role !== 'HR') return
     if (!(await this.hrCoversProject(user.id, project))) {
       throw apiError('PROJECT_NOT_IN_YOUR_TEAMS', HttpStatus.FORBIDDEN)
+    }
+  }
+
+  /**
+   * Design §5 "Set a project's senior / drop, add project members": a MANAGER may place only a
+   * user he created or who is already exclusively his. No-op for every other role.
+   */
+  async assertManagerMayStaff(
+    userIds: (string | null | undefined)[],
+    user: SessionUser,
+  ): Promise<void> {
+    if (user.role !== 'MANAGER') return
+    for (const id of userIds) {
+      if (id && !(await isExclusivelyMine(this.db, user.id, id))) {
+        throw apiError('MANAGER_USER_NOT_EXCLUSIVE', HttpStatus.FORBIDDEN)
+      }
     }
   }
 
@@ -88,6 +113,8 @@ export class ProjectAccessService {
     if (currentUser.role === 'ADMIN') return
     if (currentUser.role === 'SENIOR' && project.seniorId === currentUser.id) return
     if (currentUser.role === 'HR' && (await this.hrCoversProject(currentUser.id, project))) return
+    // Manager-role plan PR 3: projects scope = `managerId = me`, nothing else.
+    if (currentUser.role === 'MANAGER' && project.managerId === currentUser.id) return
     if (
       currentUser.role === 'JUNIOR' &&
       project.members.some((m) => m.userId === currentUser.id && m.leftAt === null)

@@ -20,6 +20,7 @@ import { apiError } from '../common/api-error'
 import { NotificationsService } from '../notifications/notifications.service'
 import { ApprovalsService } from '../approvals/approvals.service'
 import { HrAccessService, hrScopeCoversProject } from '../common/hr-access.service'
+import { resolveTeamManagerId } from '../common/manager-scope'
 import { DatabaseService } from '../database/database.service'
 import { projects, teamMembers, users, type Interview, type User } from '../database/schema'
 import { ProjectAccessService, PROJECT_APPROVAL_SUBJECT_TYPE } from './project-access.service'
@@ -199,6 +200,9 @@ export class ProjectsService {
     } else if (currentUser.role === 'DROP') {
       // Drop role - phase 1: DROP sees only drop-projects they own.
       filtered = filtered.filter((p) => p.dropId === currentUser.id && p.archivedAt === null)
+    } else if (currentUser.role === 'MANAGER') {
+      // Manager-role plan PR 3 (design §5): projects scope = `managerId = me`, nothing else.
+      filtered = filtered.filter((p) => p.managerId === currentUser.id)
     } else if (currentUser.role !== 'ADMIN') {
       // Allowlist: ADMIN sees all; a role outside the five above (a retired one included) sees none.
       filtered = []
@@ -280,7 +284,7 @@ export class ProjectsService {
     const role = currentUser.role
     assertFinanceFieldsAllowed(data, role)
 
-    if (role !== 'ADMIN' && role !== 'HR') {
+    if (role !== 'ADMIN' && role !== 'HR' && role !== 'MANAGER') {
       throw new ForbiddenException()
     }
 
@@ -294,10 +298,13 @@ export class ProjectsService {
     // HR cross-team scoping: HR may only create projects for seniors in their own teams.
     // The drop is not part of the create scope: a drop of the HR's team must not let
     // the HR create a project for a senior outside it.
-    await this.access.assertHrCanManageProject(
-      { seniorId: data.seniorId, dropId: null },
-      currentUser,
-    )
+    // A MANAGER creates his own project: no HR team scope applies, the staffing check below does.
+    if (role !== 'MANAGER') {
+      await this.access.assertHrCanManageProject(
+        { seniorId: data.seniorId, dropId: null },
+        currentUser,
+      )
+    }
 
     const override =
       data.seniorSharePercentOverride === undefined ? null : data.seniorSharePercentOverride
@@ -320,6 +327,15 @@ export class ProjectsService {
     // `undefined`/`null` = regular senior-project (no drop). Reject any other
     // role to keep the FK invariant (`projects.dropId` → users WHERE role=DROP).
     const resolvedDropId = await resolveActiveDropId(this.db.db, data.dropId)
+
+    // Manager-role plan PR 3 (design §5, AC 6): a MANAGER places only people exclusively his and
+    // the project is his; any other creator's project gets the manager of the senior's / drop's
+    // team (none or two different ones: NULL, ADMIN assigns).
+    await this.access.assertManagerMayStaff([data.seniorId, resolvedDropId], currentUser)
+    const managerId =
+      role === 'MANAGER'
+        ? currentUser.id
+        : await resolveTeamManagerId(this.db.db, [data.seniorId, resolvedDropId])
 
     // Validate logo document FK before insert — if it points at a non-LOGO
     // document or a deleted row, fail with 400 instead of catching a DB
@@ -349,6 +365,7 @@ export class ProjectsService {
           logoExternalUrl: data.logoExternalUrl ?? null,
           startDate: new Date(data.startDate),
           seniorId: data.seniorId,
+          managerId,
           dropId: resolvedDropId,
           rate: data.rate,
           currency: data.currency,

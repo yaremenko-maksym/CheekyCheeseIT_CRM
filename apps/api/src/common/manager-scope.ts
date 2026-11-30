@@ -1,5 +1,6 @@
-import { and, eq, inArray, isNull, or } from 'drizzle-orm'
+import { and, eq, inArray, isNotNull, isNull, or } from 'drizzle-orm'
 import type { DatabaseService } from '../database/database.service'
+import type { DrizzleTx } from '../database/types'
 import { projectMembers, projects, teamMembers, teams, users } from '../database/schema'
 
 /**
@@ -125,4 +126,30 @@ export async function isExclusivelyMine(
   const ties = [...teamTies, ...ownedProjects, ...memberProjects]
   if (ties.length === 0) return target.createdById === managerId
   return ties.every((t) => t.managerId === managerId)
+}
+
+/**
+ * Design §5 "Assignment": a new project of a team's senior / drop gets that team's manager. The
+ * managers of the non-archived teams the senior and the drop are active members of; exactly one
+ * distinct manager is the answer, none or two different ones give NULL (ADMIN assigns).
+ */
+export async function resolveTeamManagerId(
+  conn: DatabaseService['db'] | DrizzleTx,
+  userIds: (string | null | undefined)[],
+): Promise<string | null> {
+  const ids = userIds.filter((id): id is string => !!id)
+  if (!ids.length) return null
+  const rows = await conn
+    .selectDistinct({ managerId: teams.managerId })
+    .from(teamMembers)
+    .innerJoin(teams, eq(teams.id, teamMembers.teamId))
+    .where(
+      and(
+        inArray(teamMembers.userId, ids),
+        isNull(teamMembers.leftAt),
+        isNull(teams.archivedAt),
+        isNotNull(teams.managerId),
+      ),
+    )
+  return rows.length === 1 ? (rows[0]?.managerId ?? null) : null
 }

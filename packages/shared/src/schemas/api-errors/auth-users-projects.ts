@@ -68,7 +68,10 @@ export const AUTH_USERS_PROJECTS_ERROR_CODES = [
   'LOGO_DOCUMENT_NOT_FOUND',
   'LOGO_DOCUMENT_WRONG_CATEGORY',
   'LOGO_DOCUMENT_WRONG_PROJECT',
+  'MANAGER_CREATE_ROLE_FORBIDDEN',
+  'MANAGER_PROJECT_OUT_OF_SCOPE',
   'MANAGER_ROLE_CHANGE_FORBIDDEN',
+  'MANAGER_USER_NOT_EXCLUSIVE',
   'METHOD_DROP_ONLY',
   'NO_HR_CONTACT_ACCESS',
   'PAYMENT_TYPE_CHANGE_FORBIDDEN',
@@ -163,7 +166,10 @@ export const AUTH_USERS_PROJECTS_ERROR_PARAMS = {
   LOGO_DOCUMENT_NOT_FOUND: [],
   LOGO_DOCUMENT_WRONG_CATEGORY: [],
   LOGO_DOCUMENT_WRONG_PROJECT: [],
+  MANAGER_CREATE_ROLE_FORBIDDEN: [],
+  MANAGER_PROJECT_OUT_OF_SCOPE: [],
   MANAGER_ROLE_CHANGE_FORBIDDEN: [],
+  MANAGER_USER_NOT_EXCLUSIVE: [],
   METHOD_DROP_ONLY: [],
   NO_HR_CONTACT_ACCESS: [],
   PAYMENT_TYPE_CHANGE_FORBIDDEN: [],
@@ -428,6 +434,18 @@ export const AUTH_USERS_PROJECTS_ERROR_MESSAGES: Record<
     id: 'api-error.LOGO_DOCUMENT_WRONG_PROJECT',
     message: 'Цей документ належить іншому проєкту',
   },
+  MANAGER_CREATE_ROLE_FORBIDDEN: /* i18n */ {
+    id: 'api-error.MANAGER_CREATE_ROLE_FORBIDDEN',
+    message: 'Менеджер може створити лише сеньйора, джуніора, HR або дропа',
+  },
+  MANAGER_PROJECT_OUT_OF_SCOPE: /* i18n */ {
+    id: 'api-error.MANAGER_PROJECT_OUT_OF_SCOPE',
+    message: 'Цей проєкт не з ваших проєктів',
+  },
+  MANAGER_USER_NOT_EXCLUSIVE: /* i18n */ {
+    id: 'api-error.MANAGER_USER_NOT_EXCLUSIVE',
+    message: 'Ця людина працює не лише у ваших проєктах і командах — зверніться до адміністратора',
+  },
   MANAGER_ROLE_CHANGE_FORBIDDEN: /* i18n */ {
     id: 'api-error.MANAGER_ROLE_CHANGE_FORBIDDEN',
     message: 'Роль менеджера задають лише під час створення профілю — змінити її не можна',
@@ -634,6 +652,10 @@ export const AUTH_USERS_PROJECTS_ERROR_FALLBACK_EN: Record<AuthUsersProjectsErro
   LOGO_DOCUMENT_NOT_FOUND: 'The logo document was not found',
   LOGO_DOCUMENT_WRONG_CATEGORY: 'This document is not a logo',
   LOGO_DOCUMENT_WRONG_PROJECT: 'This document belongs to another project',
+  MANAGER_CREATE_ROLE_FORBIDDEN: 'A manager can create only a senior, junior, HR or drop',
+  MANAGER_PROJECT_OUT_OF_SCOPE: 'This project is not one of yours',
+  MANAGER_USER_NOT_EXCLUSIVE:
+    'This person is not only in your projects and teams — ask an administrator',
   MANAGER_ROLE_CHANGE_FORBIDDEN:
     "The manager role is set only when the profile is created and can't be changed",
   METHOD_DROP_ONLY: 'This action is only available for drops',

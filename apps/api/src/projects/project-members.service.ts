@@ -29,7 +29,11 @@ export class ProjectMembersService {
   ) {}
 
   async addMember(projectId: string, userId: string, currentUser: SessionUser) {
-    if (currentUser.role !== 'ADMIN' && currentUser.role !== 'HR') {
+    if (
+      currentUser.role !== 'ADMIN' &&
+      currentUser.role !== 'HR' &&
+      currentUser.role !== 'MANAGER'
+    ) {
       throw new ForbiddenException()
     }
 
@@ -47,6 +51,8 @@ export class ProjectMembersService {
       where: eq(users.id, userId),
     })
     if (!user) throw apiError('USER_NOT_FOUND', HttpStatus.NOT_FOUND)
+    // Manager-role plan PR 3 (design §5): a MANAGER adds only a user exclusively his.
+    await this.access.assertManagerMayStaff([userId], currentUser)
     // task-archived-user-completeness (AC1). A membership row is an ACCRUAL
     // SUBSCRIPTION, not a label: `createMonthlySalaries` walks
     // `project_members WHERE left_at IS NULL` and mints a fresh PENDING salary
@@ -126,7 +132,11 @@ export class ProjectMembersService {
   }
 
   async removeMember(projectId: string, userId: string, currentUser: SessionUser) {
-    if (currentUser.role !== 'ADMIN' && currentUser.role !== 'HR') {
+    if (
+      currentUser.role !== 'ADMIN' &&
+      currentUser.role !== 'HR' &&
+      currentUser.role !== 'MANAGER'
+    ) {
       throw new ForbiddenException()
     }
 
