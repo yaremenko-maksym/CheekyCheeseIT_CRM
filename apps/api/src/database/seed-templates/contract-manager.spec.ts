@@ -1,0 +1,97 @@
+import { describe, expect, it } from 'vitest'
+import { createContractTemplateSchema } from '@crm/shared'
+import { MANAGER_CONTRACT } from './contract-manager'
+
+// The variables `buildContractVariableMap` fills from the user, the company and the date
+// (contract-rendering.ts). Written out by hand so the check does not reuse the code it guards.
+const RENDERER_KEYS = [
+  'employeeName',
+  'employeeEmail',
+  'role',
+  'onboardingDate',
+  'walletUsdt',
+  'bankUahFop',
+  'preferredMethod',
+  'requisites',
+  'salary',
+  'salaryCurrency',
+  'sharePercent',
+  'companySharePercent',
+  'rnokpp',
+  'phone',
+  'registrationAddress',
+  'companyName',
+  'companyLegalName',
+  'companyAddress',
+  'companyCountry',
+  'companyRegNumber',
+  'companyVat',
+  'companyBank',
+  'companyAuthorityBasis',
+]
+
+const placeholders = (body: string) =>
+  [...new Set([...body.matchAll(/\{\{(\w+)\}\}/g)].map((m) => m[1]))].sort()
+
+describe('MANAGER_CONTRACT seed template', () => {
+  it('every placeholder is a renderer variable or one of its custom variables', () => {
+    const custom = MANAGER_CONTRACT.customVariables.map((v) => v.key)
+    const unknown = placeholders(MANAGER_CONTRACT.bodyMarkdown).filter(
+      (k) => !RENDERER_KEYS.includes(k) && !custom.includes(k),
+    )
+    expect(unknown).toEqual([])
+  })
+
+  it('declares the 18 custom variables of the draft, each used in the body', () => {
+    const custom = MANAGER_CONTRACT.customVariables.map((v) => v.key).sort()
+    expect(custom).toEqual([
+      'companyEmail',
+      'confidentialityTerm',
+      'disputeForum',
+      'finalSettlementDays',
+      'forceMajeureDays',
+      'fundsReturnDays',
+      'governingLaw',
+      'handoverDays',
+      'incidentNoticeHours',
+      'languagePriority',
+      'liabilityPeriodMonths',
+      'managerSharePercent',
+      'nonSolicitMonths',
+      'paymentDays',
+      'returnDays',
+      'salaryCurrency',
+      'statementObjectionDays',
+      'terminationNoticeDays',
+    ])
+    const used = placeholders(MANAGER_CONTRACT.bodyMarkdown)
+    expect(custom.filter((k) => !used.includes(k))).toEqual([])
+  })
+
+  it('keeps the draft defaults, inventing no share or e-mail', () => {
+    const byKey = Object.fromEntries(
+      MANAGER_CONTRACT.customVariables.map((v) => [v.key, v.defaultValue]),
+    )
+    expect(byKey['managerSharePercent']).toBe('[ВПИШИ: %]')
+    expect(byKey['companyEmail']).toBe('[ВПИШИ: e-mail]')
+    expect(byKey['terminationNoticeDays']).toBe('30')
+    expect(byKey['confidentialityTerm']).toBe('3 (три) роки')
+  })
+
+  it('carries no review markers, no AI-draft banner and no review notes', () => {
+    const body = MANAGER_CONTRACT.bodyMarkdown
+    expect(body).not.toMatch(/\[R\d+\]/)
+    expect(body).not.toContain('REVIEW NOTES')
+    expect(body).not.toContain('AI-черновик')
+    expect(body.startsWith('# ДОГОВІР ПРО НАДАННЯ ПОСЛУГ З УПРАВЛІННЯ КОМАНДАМИ')).toBe(true)
+  })
+
+  it('is accepted by the template publish schema with targetRole MANAGER', () => {
+    const parsed = createContractTemplateSchema.parse({
+      targetRole: 'MANAGER',
+      ...MANAGER_CONTRACT,
+    })
+    expect(parsed.targetRole).toBe('MANAGER')
+    expect(parsed.customVariables).toHaveLength(18)
+  })
+})

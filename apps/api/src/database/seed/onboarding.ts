@@ -2,6 +2,7 @@ import { eq } from 'drizzle-orm'
 import * as schema from '../schema'
 import { JUNIOR_CONTRACT } from '../seed-templates/contract-junior'
 import { HR_CONTRACT } from '../seed-templates/contract-hr'
+import { MANAGER_CONTRACT } from '../seed-templates/contract-manager'
 import { ContractPdfService } from '../../contracts/contract-pdf.service'
 import { PdfGenerationService } from '../../common/pdf/pdf-generation.service'
 import { CONTRACT_BODY, TOS_BODY } from './contract-bodies'
@@ -48,16 +49,17 @@ export async function seedOnboarding({ db }: SeedCtx): Promise<void> {
   const tosV1 = tosV1Rows[0]!
   console.log('  ✓ ToS v1 (active) inserted')
 
-  // Contract templates — 4 roles (not ADMIN)
+  // Contract templates — 5 roles (not ADMIN)
   const templateMap: Record<string, string> = {}
   const CONTRACT_CUSTOM_VARIABLES: Partial<
     Record<string, { key: string; label: string; defaultValue: string }[]>
   > = {
     JUNIOR: JUNIOR_CONTRACT.customVariables,
     HR: HR_CONTRACT.customVariables,
+    MANAGER: MANAGER_CONTRACT.customVariables,
   }
 
-  for (const role of ['SENIOR', 'JUNIOR', 'HR', 'DROP'] as const) {
+  for (const role of ['SENIOR', 'JUNIOR', 'HR', 'DROP', 'MANAGER'] as const) {
     const tmplRows = await db
       .insert(schema.contractTemplates)
       .values({
@@ -72,7 +74,7 @@ export async function seedOnboarding({ db }: SeedCtx): Promise<void> {
     const tmpl = tmplRows[0]!
     templateMap[role] = tmpl.id
   }
-  console.log('  ✓ 4 contract templates (active) inserted')
+  console.log('  ✓ 5 contract templates (active) inserted')
 
   // Onboarded users (all except Dmytro + Ivan who are un-onboarded)
   interface OnboardUser {
