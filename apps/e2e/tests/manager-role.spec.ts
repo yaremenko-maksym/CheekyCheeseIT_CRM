@@ -1,9 +1,11 @@
 /**
  * manager-role.spec.ts — manager-role plan PR 2, web side.
  *
- * Owner decision 2026-11-29: a MANAGER signs his own contract before he works; until that PR he
- * stays blocked by onboarding. So:
+ * Owner decision 2026-11-29: a MANAGER signs his own contract before he works (the MANAGER
+ * contract template, manager-role plan contract PR). So:
  *   - a NON-onboarded MANAGER is sent to /onboarding from `/`;
+ *   - a not-onboarded MANAGER whose contract ADMIN marked ready sees the contract step and its
+ *     sign form (the real path over HTTP: `manager-onboarding.integration.spec.ts`);
  *   - an onboarded MANAGER (the "onboarded" fixture, the mock status) lands on his home
  *     `resolveRoleHome('MANAGER')` = /profile, and an ADMIN-only route sends him back there.
  *
@@ -86,6 +88,40 @@ test.describe('MANAGER role (PR 2)', () => {
       expect(asked).toEqual([])
     })
   }
+
+  test('not onboarded, contract ready: /onboarding shows the contract step and its sign form', async ({
+    page,
+  }) => {
+    await mockAuthAs(page, MANAGER)
+    await page.unroute(`${API_GLOB}/onboarding/status`)
+    await page.route(`${API_GLOB}/onboarding/status`, (r) =>
+      r.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          requiresContract: true,
+          requiresTos: true,
+          contractReady: true,
+          contractTemplate: null,
+          tosVersion: null,
+          tosUpdateAvailable: false,
+          latestTosVersion: null,
+        }),
+      }),
+    )
+    await page.route(`${API_GLOB}/onboarding/contract/pdf`, (r) =>
+      r.fulfill({
+        status: 200,
+        contentType: 'application/pdf',
+        body: Buffer.from('%PDF-1.4 mock'),
+      }),
+    )
+    await page.goto('/')
+    await expect(page).toHaveURL(/\/onboarding/, { timeout: 10_000 })
+    await expect(page.getByTestId('onboarding-step-contract')).toBeVisible()
+    await expect(page.getByTestId('sign-contract-form')).toBeVisible({ timeout: 6000 })
+    await expect(page.getByTestId('contract-wait-screen')).toHaveCount(0)
+  })
 
   test('onboarded: `/` lands on /profile through resolveRoleHome', async ({ page }) => {
     await mockAuthAs(page, MANAGER)

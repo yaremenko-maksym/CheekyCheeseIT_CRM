@@ -19,8 +19,8 @@ import { ensureCompiledApi, requireCompiled, requireFromApi } from './compiled-a
  *     same reason.
  *   - ADMIN, the control: the same request must not be refused for him.
  *
- * The onboarded state is a fixture only. In PR 2 a real MANAGER cannot sign (no MANAGER
- * contract template yet, owner decision 2026-11-29), so production keeps him blocked.
+ * The onboarded state is a fixture only. The real path (MANAGER template, sign, ToS) is proved
+ * by `onboarding/manager-onboarding.integration.spec.ts`.
  *
  * Each spec passes its own id namespace (`<8 hex>-<4 hex>`) so parallel spec files never share
  * rows. Seeded rows are removed in `close()`.
