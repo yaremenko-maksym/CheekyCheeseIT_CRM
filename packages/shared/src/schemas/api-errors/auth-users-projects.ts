@@ -71,6 +71,7 @@ export const AUTH_USERS_PROJECTS_ERROR_CODES = [
   'MANAGER_CREATE_ROLE_FORBIDDEN',
   'MANAGER_PROJECT_OUT_OF_SCOPE',
   'MANAGER_ROLE_CHANGE_FORBIDDEN',
+  'MANAGER_TEAM_OUT_OF_SCOPE',
   'MANAGER_USER_NOT_EXCLUSIVE',
   'METHOD_DROP_ONLY',
   'NO_HR_CONTACT_ACCESS',
@@ -169,6 +170,7 @@ export const AUTH_USERS_PROJECTS_ERROR_PARAMS = {
   MANAGER_CREATE_ROLE_FORBIDDEN: [],
   MANAGER_PROJECT_OUT_OF_SCOPE: [],
   MANAGER_ROLE_CHANGE_FORBIDDEN: [],
+  MANAGER_TEAM_OUT_OF_SCOPE: [],
   MANAGER_USER_NOT_EXCLUSIVE: [],
   METHOD_DROP_ONLY: [],
   NO_HR_CONTACT_ACCESS: [],
@@ -450,6 +452,10 @@ export const AUTH_USERS_PROJECTS_ERROR_MESSAGES: Record<
     id: 'api-error.MANAGER_ROLE_CHANGE_FORBIDDEN',
     message: 'Роль менеджера задають лише під час створення профілю — змінити її не можна',
   },
+  MANAGER_TEAM_OUT_OF_SCOPE: /* i18n */ {
+    id: 'api-error.MANAGER_TEAM_OUT_OF_SCOPE',
+    message: 'Ця команда не з ваших команд',
+  },
   METHOD_DROP_ONLY: /* i18n */ {
     id: 'api-error.METHOD_DROP_ONLY',
     message: 'Ця дія доступна лише для дропів',
@@ -658,6 +664,7 @@ export const AUTH_USERS_PROJECTS_ERROR_FALLBACK_EN: Record<AuthUsersProjectsErro
     'This person is not only in your projects and teams — ask an administrator',
   MANAGER_ROLE_CHANGE_FORBIDDEN:
     "The manager role is set only when the profile is created and can't be changed",
+  MANAGER_TEAM_OUT_OF_SCOPE: 'This team is not one of yours',
   METHOD_DROP_ONLY: 'This action is only available for drops',
   NO_HR_CONTACT_ACCESS: 'No access to the HR contact',
   PAYMENT_TYPE_CHANGE_FORBIDDEN: "Only an admin can change the project's payment type",
