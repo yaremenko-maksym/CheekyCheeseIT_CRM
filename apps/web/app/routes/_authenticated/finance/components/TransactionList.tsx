@@ -379,7 +379,9 @@ export function TransactionList({
           <Button
             variant="outline"
             aria-label={
-              activeCount > 0 ? i18n._(ACTIVE_FILTERS.id, { count: activeCount }) : t`Фільтри`
+              activeCount > 0
+                ? i18n._({ ...ACTIVE_FILTERS, values: { count: activeCount } })
+                : t`Фільтри`
             }
             onClick={() => setFiltersOpen(true)}
             className={iconChip}

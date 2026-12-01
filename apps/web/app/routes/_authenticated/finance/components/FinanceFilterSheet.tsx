@@ -79,7 +79,7 @@ export function FinanceFilterSheet({
             {t`Скинути`}
           </Button>
           <Button className="h-11 flex-1" onClick={() => onOpenChange(false)}>
-            {i18n._(SHOW_COUNT.id, { count: matchCount })}
+            {i18n._({ ...SHOW_COUNT, values: { count: matchCount } })}
           </Button>
         </div>
       }
