@@ -3808,7 +3808,7 @@ msgstr "Менеджер може створити лише сеньйора, д
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/auth-users-projects.ts
 msgid "api-error.MANAGER_DROP_ROLE_LIVE_TIES"
-msgstr "Дроп ще привʼязаний до проєкту або дроп-команди — роль змінить адміністратор"
+msgstr "Дроп ще прив’язаний до проєкту або команди дропа — роль змінить адміністратор"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/auth-users-projects.ts

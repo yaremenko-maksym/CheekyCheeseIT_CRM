@@ -211,6 +211,8 @@ export class AdminUserUpdateService {
     const updated = await this.db.db.transaction(async (tx) => {
       // Review round 2 on PR #1559 (SR-L-1): the MANAGER gate again, under the row lock.
       const lockedRole = await lockAndAssertActorMayWriteUser(tx, actor, id)
+      // Round 5 (SO-R4-4): the role-change check again, against the role read under the lock.
+      if (lockedRole !== undefined) assertAssignableRoleOnChange(data.role, lockedRole)
       // Review round 3 on PR #1559 (SR-L-5): the drop role-change gate reads under the same lock,
       // from the role read under it (round 4, SO-R3-2).
       await assertManagerDropRoleChange({ db: tx }, actor, id, lockedRole, data.role)
@@ -350,6 +352,7 @@ export class AdminUserUpdateService {
     const set = { role, updatedAt: new Date() }
     return this.db.db.transaction(async (tx) => {
       const lockedRole = await lockAndAssertActorMayWriteUser(tx, actor, id) // SR-L-1, under the lock
+      if (lockedRole !== undefined) assertAssignableRoleOnChange(role, lockedRole) // SO-R4-4
       await assertManagerDropRoleChange({ db: tx }, actor, id, lockedRole, role) // SR-L-5, SO-R3-2
       const updated = await updateUserRow(tx, id, existing, set)
       await markUserEditDirty(tx, id, existing, set) // r5 4.6 S5: in the write's tx

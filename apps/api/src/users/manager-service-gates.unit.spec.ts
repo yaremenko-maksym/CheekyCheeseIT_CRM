@@ -238,6 +238,44 @@ describe('AdminUserUpdateService.adminUpdateUser', () => {
     expectAfterLock()
     expect(h.tx.update).not.toHaveBeenCalled()
   })
+
+  // Round 5 (SO-R4-4): the stored read says DROP, so "role DROP" looks unchanged; under the lock the
+  // row is JUNIOR, and the re-run role-change check refuses before the drop gate and any write.
+  it('the role-change check runs again against the locked role; DROP is refused, no write', async () => {
+    const h = lockedTx()
+    lockGate.mockResolvedValueOnce('JUNIOR')
+    await expect(
+      new AdminUserUpdateService(
+        h.db as never,
+        helpers() as unknown as AdminUserUpdateHelpers,
+      ).adminUpdateUser('u-1', { role: 'DROP' }, 'mgr-1', MANAGER),
+    ).rejects.toMatchObject({
+      status: 403,
+      response: expect.objectContaining({ code: 'DROP_ROLE_CHANGE_VIA_DEDICATED_ENDPOINT' }),
+    })
+    expect(dropRoleGate).not.toHaveBeenCalled()
+    expect(h.tx.update).not.toHaveBeenCalled()
+  })
+})
+
+describe('AdminUserUpdateService.changeRole: the role-change check under the lock (SO-R4-4)', () => {
+  it('the locked role is MANAGER: a change out of MANAGER is refused, no write', async () => {
+    const h = lockedTx()
+    lockGate.mockResolvedValueOnce('MANAGER')
+    await expect(
+      new AdminUserUpdateService(
+        h.db as never,
+        {
+          findById: vi.fn(async () => ({ id: 'u-1', role: 'JUNIOR', technicalRoles: [] })),
+        } as unknown as AdminUserUpdateHelpers,
+      ).changeRole('u-1', 'HR', 'mgr-1', MANAGER),
+    ).rejects.toMatchObject({
+      status: 403,
+      response: expect.objectContaining({ code: 'MANAGER_ROLE_CHANGE_FORBIDDEN' }),
+    })
+    expect(dropRoleGate).not.toHaveBeenCalled()
+    expect(h.tx.update).not.toHaveBeenCalled()
+  })
 })
 
 describe('UserArchiveService: the cascade gate runs inside the transaction, after the lock', () => {

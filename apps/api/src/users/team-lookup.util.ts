@@ -40,14 +40,17 @@ export function seniorRegularTeamId(
 }
 
 /**
- * The team a SENIOR edit writes to (HR reconcile, telegram channel): a live team before an archived
- * one (round 4, SR-R4-M-1), then his regular team before a drop team. A drop-team-only senior gets
- * his drop team, as on main, so the write is never dropped silently (SO-R2-5).
+ * The team a SENIOR edit writes to (HR reconcile, telegram channel): his regular team before a drop
+ * team, then a live team before an archived one (round 5, SO-R4-1: a senior with any regular team,
+ * even an archived one, never falls to a drop team, so an ADMIN `hrIds` edit never rewrites the HRs
+ * of a drop team). The MANAGER scope check on the write keeps an archived team out of his reach
+ * (SR-R4-M-1). A drop-team-only senior gets his drop team, as on main, so the write is never
+ * dropped silently (SO-R2-5).
  */
 export function seniorEditTeamId(db: Db, seniorId: string): Promise<string | null> {
   return firstTeamOf(db, seniorId, undefined, [
-    asc(isNotNull(teams.archivedAt)),
     asc(eq(teams.type, 'DROP')),
+    asc(isNotNull(teams.archivedAt)),
   ])
 }
 

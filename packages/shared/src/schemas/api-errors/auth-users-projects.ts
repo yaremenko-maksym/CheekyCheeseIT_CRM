@@ -469,7 +469,7 @@ export const AUTH_USERS_PROJECTS_ERROR_MESSAGES: Record<
   },
   MANAGER_DROP_ROLE_LIVE_TIES: /* i18n */ {
     id: 'api-error.MANAGER_DROP_ROLE_LIVE_TIES',
-    message: 'Дроп ще привʼязаний до проєкту або дроп-команди — роль змінить адміністратор',
+    message: 'Дроп ще прив’язаний до проєкту або команди дропа — роль змінить адміністратор',
   },
   MANAGER_FIELD_FORBIDDEN: /* i18n */ {
     id: 'api-error.MANAGER_FIELD_FORBIDDEN',
