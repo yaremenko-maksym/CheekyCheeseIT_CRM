@@ -124,6 +124,7 @@ describe('managerCreateDropSchema', () => {
     for (const v of [noName, { ...noName, legalFullName: '      ' }]) {
       expect(managerCreateDropSchema.safeParse(v).error?.issues).toEqual([
         expect.objectContaining({
+          code: 'custom',
           path: ['legalFullName'],
           message: 'zod.LEGAL_FULL_NAME_REQUIRED_FOR_CONTRACT',
         }),

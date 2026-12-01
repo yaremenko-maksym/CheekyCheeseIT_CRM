@@ -23,8 +23,10 @@ import { TeamAuditLogService } from './team-audit-log.service'
 import { TeamsService } from './teams.service'
 import { makeNotificationsStub } from '../notifications/__test-helpers__/notifications-stub'
 import { markSeniorDirty } from '../job-sourcing/dirty-producers'
+import { isExclusivelyMine } from '../common/manager-scope'
 // r5 4.6 S5: the roster dirty producers are proven in job-sourcing; here they are inert.
 vi.mock('../job-sourcing/dirty-producers')
+vi.mock('../common/manager-scope', () => ({ isExclusivelyMine: vi.fn() }))
 
 // ── Fixtures ─────────────────────────────────────────────────────────────────
 
@@ -311,5 +313,56 @@ describe('TeamsService.create — AC1: role validation (SEC-02 HIGH)', () => {
     await expect(service.create('Team X', seniorUser.id, [hrUser.id], hrUser)).rejects.toThrow(
       ForbiddenException,
     )
+  })
+})
+
+// ── Manager-role plan PR 3 part 2a, item 2: a MANAGER builds a team only from people exclusively his ──
+
+describe('TeamsService.create — MANAGER (design §5)', () => {
+  const managerUser = { ...adminUser, id: 'manager-uuid-0001', role: 'MANAGER' } as SessionUser
+  const validDb = () =>
+    makeDb({
+      userLookups: {
+        [seniorUser.id]: makeDbUser(seniorUser.id, 'SENIOR'),
+        [hrUser.id]: makeDbUser(hrUser.id, 'HR'),
+      },
+    })
+  /** The `values(...)` of the first insert = the team row. */
+  const teamValues = (db: DrizzleDb) => {
+    const insert = vi.mocked(db.db.insert)
+    const values = insert.mock.results[0]?.value.values as ReturnType<typeof vi.fn>
+    return values.mock.calls[0]?.[0] as Record<string, unknown>
+  }
+
+  it('people exclusively his: the team is created as his (managerId = me), each person checked', async () => {
+    vi.mocked(isExclusivelyMine).mockReset().mockResolvedValue(true)
+    const db = validDb()
+    await expect(
+      makeService(db).create('Team M', seniorUser.id, [hrUser.id], managerUser),
+    ).resolves.toBeDefined()
+    expect(teamValues(db)).toEqual({ name: 'Team M', managerId: managerUser.id })
+    expect(vi.mocked(isExclusivelyMine).mock.calls.map((c) => [c[1], c[2]])).toEqual([
+      [managerUser.id, seniorUser.id],
+      [managerUser.id, hrUser.id],
+    ])
+  })
+
+  it('a person not exclusively his: 403 MANAGER_USER_NOT_EXCLUSIVE, nothing inserted', async () => {
+    vi.mocked(isExclusivelyMine)
+      .mockReset()
+      .mockImplementation(async (_db, _m, id) => id !== hrUser.id)
+    const db = validDb()
+    await expect(
+      makeService(db).create('Team M', seniorUser.id, [hrUser.id], managerUser),
+    ).rejects.toMatchObject({ response: { code: 'MANAGER_USER_NOT_EXCLUSIVE', statusCode: 403 } })
+    expect(db.db.insert).not.toHaveBeenCalled()
+  })
+
+  it('an ADMIN creates an unmanaged team, with no exclusivity check', async () => {
+    vi.mocked(isExclusivelyMine).mockReset()
+    const db = validDb()
+    await makeService(db).create('Team A', seniorUser.id, [hrUser.id], adminUser)
+    expect(teamValues(db)).toEqual({ name: 'Team A', managerId: null })
+    expect(isExclusivelyMine).not.toHaveBeenCalled()
   })
 })

@@ -1,4 +1,4 @@
-import { and, eq, inArray, isNotNull, isNull, notExists, or, sql } from 'drizzle-orm'
+import { and, eq, inArray, isNotNull, isNull, notExists, or } from 'drizzle-orm'
 import type { DatabaseService } from '../database/database.service'
 import type { DrizzleTx } from '../database/types'
 import { projectMembers, projects, teamMembers, teams, users } from '../database/schema'
@@ -68,7 +68,6 @@ export async function getManagerScope(
 
 /** Owner Q7: users he created with no active tie (no live team, no live project as senior / drop / member). */
 function createdUntiedUsers(db: DatabaseService, managerId: string): Promise<{ userId: string }[]> {
-  const one = sql`1`
   return db.db
     .select({ userId: users.id })
     .from(users)
@@ -77,7 +76,7 @@ function createdUntiedUsers(db: DatabaseService, managerId: string): Promise<{ u
         eq(users.createdById, managerId),
         notExists(
           db.db
-            .select({ one })
+            .select()
             .from(teamMembers)
             .innerJoin(teams, eq(teams.id, teamMembers.teamId))
             .where(
@@ -90,7 +89,7 @@ function createdUntiedUsers(db: DatabaseService, managerId: string): Promise<{ u
         ),
         notExists(
           db.db
-            .select({ one })
+            .select()
             .from(projects)
             .where(
               and(
@@ -101,7 +100,7 @@ function createdUntiedUsers(db: DatabaseService, managerId: string): Promise<{ u
         ),
         notExists(
           db.db
-            .select({ one })
+            .select()
             .from(projectMembers)
             .innerJoin(projects, eq(projects.id, projectMembers.projectId))
             .where(

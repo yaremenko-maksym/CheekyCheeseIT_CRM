@@ -39,8 +39,8 @@ type Call = {
 /** A recording fake of `db.select(...).from(...).innerJoin(...).where(...).limit(...)`. */
 function fakeDb(answer: (c: Call) => unknown[]) {
   const calls: Call[] = []
-  const start = (kind: Call['kind']) => (fields: Record<string, unknown>) => {
-    const c: Call = { kind, fields: Object.keys(fields) }
+  const start = (kind: Call['kind']) => (fields?: Record<string, unknown>) => {
+    const c: Call = { kind, fields: Object.keys(fields ?? {}) }
     calls.push(c)
     const b = {
       from(t: Table) {
@@ -209,7 +209,7 @@ describe('getManagerScope — queries and assembly', () => {
     expect(team?.where?.sql).toBe(
       '("team_members"."user_id" = "users"."id" and "team_members"."left_at" is null and "teams"."archived_at" is null)',
     )
-    const owned = byFrom(h.calls, 'projects').find((c) => c.fields[0] === 'one')
+    const owned = byFrom(h.calls, 'projects').find((c) => c.fields.length === 0)
     expect(owned?.where?.sql).toBe(
       '(("projects"."senior_id" = "users"."id" or "projects"."drop_id" = "users"."id") and "projects"."archived_at" is null)',
     )

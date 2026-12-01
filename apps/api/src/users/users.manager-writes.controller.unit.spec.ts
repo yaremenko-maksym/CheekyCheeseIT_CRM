@@ -24,6 +24,7 @@ const svc = {
   setAdminNote: vi.fn(async () => ({})),
   archive: vi.fn(async () => ({})),
   createDrop: vi.fn(async () => ({})),
+  createUser: vi.fn(async () => ({})),
   archiveDrop: vi.fn(async () => ({})),
 }
 const access = {
@@ -160,5 +161,38 @@ describe('UsersController drops — MANAGER (PR 3 p2a)', () => {
     await controller.archiveDrop(ADMIN, T)
     expect(access.assertArchiveCascadeInScope).not.toHaveBeenCalled()
     expect(svc.archiveDrop).toHaveBeenCalledWith(T, ADMIN)
+  })
+})
+
+describe('UsersController — optional keys reach the service only when sent (PR 3 p2a)', () => {
+  const HR_USER = as('hr-1', 'HR')
+  const MGR_ID = 'b2a1000f-000f-4000-8000-000000000011'
+  const senior = { email: 's@test.spec', displayName: 'New Senior', role: 'SENIOR' }
+  const drop = {
+    email: 'drop@test.spec',
+    displayName: 'New Drop',
+    legalFullName: 'Шевченко Тарас Григорович',
+    hrIds: ['b2a1000f-000f-4000-8000-000000000010'],
+  }
+  const arg = (fn: { mock: { calls: unknown[][] } }) => fn.mock.calls[0]![0] as object
+
+  it('HR creating a senior: managerId is forwarded as teamManagerId', async () => {
+    await controller.createUser(HR_USER, { ...senior, managerId: MGR_ID })
+    expect(arg(svc.createUser)).toMatchObject({ teamManagerId: MGR_ID, actorRole: 'HR' })
+  })
+
+  it('HR creating a senior without managerId: no teamManagerId key at all', async () => {
+    await controller.createUser(HR_USER, senior)
+    expect('teamManagerId' in arg(svc.createUser)).toBe(false)
+  })
+
+  it('a MANAGER creating a drop: dropSharePercent is forwarded when sent', async () => {
+    await controller.createDrop(MANAGER, { ...drop, dropSharePercent: 7 })
+    expect(arg(svc.createDrop)).toMatchObject({ dropSharePercent: 7 })
+  })
+
+  it('a MANAGER creating a drop without dropSharePercent: no such key at all', async () => {
+    await controller.createDrop(MANAGER, drop)
+    expect('dropSharePercent' in arg(svc.createDrop)).toBe(false)
   })
 })

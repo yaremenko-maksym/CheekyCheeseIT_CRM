@@ -12,11 +12,16 @@ import type { SessionUser } from '@crm/shared'
 import { describe, expect, it, vi } from 'vitest'
 
 import { CREATED, baseInput, code, inserts, makeHarness } from '../test/create-user-harness'
+import { assertAssignableManager } from '../common/manager-assign'
 import { assertManagerMayCreate } from './manager-create.util'
 import { UsersController } from './users.controller'
 import type { UsersService } from './users.service'
 
 vi.mock('../job-sourcing/dirty-producers')
+vi.mock('../common/manager-assign', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../common/manager-assign')>()),
+  assertAssignableManager: vi.fn(),
+}))
 vi.mock('./manager-create.util', async (importOriginal) => ({
   ...(await importOriginal<typeof import('./manager-create.util')>()),
   assertManagerMayCreate: vi.fn(),
@@ -174,4 +179,47 @@ describe('UserCreationService.createUser — MANAGER', () => {
       expect(inserts(h.log, 'users')[0]!.values).toMatchObject({ createdById: id })
     },
   )
+})
+
+describe('UserCreationService.createUser — HR picks the manager of the new team (PR 3 p2a)', () => {
+  const assignable = vi.mocked(assertAssignableManager)
+  const hrSenior = (h: ReturnType<typeof makeHarness>, teamManagerId?: string) =>
+    create(h, {
+      role: 'SENIOR',
+      actorRole: 'HR',
+      actorId: 'hr-1',
+      ...(teamManagerId !== undefined && { teamManagerId }),
+    })
+  const harness = () =>
+    makeHarness({ created: { ...CREATED, role: 'SENIOR' }, staffRoles: { 'hr-1': 'HR' } })
+
+  it('an assignable manager: checked, and the new team is his', async () => {
+    assignable.mockReset().mockResolvedValue(undefined)
+    const h = harness()
+    await hrSenior(h, MGR)
+    expect(assignable).toHaveBeenCalledTimes(1)
+    expect(assignable.mock.calls[0]![1]).toBe(MGR)
+    expect(inserts(h.log, 'teams')[0]!.values).toMatchObject({ managerId: MGR })
+  })
+
+  it('a refused manager: nothing is written', async () => {
+    assignable
+      .mockReset()
+      .mockRejectedValue(
+        Object.assign(new Error('x'), { response: { code: 'MANAGER_ASSIGN_NOT_A_MANAGER' } }),
+      )
+    const h = harness()
+    await expect(hrSenior(h, MGR)).rejects.toMatchObject({
+      response: { code: 'MANAGER_ASSIGN_NOT_A_MANAGER' },
+    })
+    expect(h.log).toEqual([])
+  })
+
+  it('no manager sent: no check, the team has no manager', async () => {
+    assignable.mockReset()
+    const h = harness()
+    await hrSenior(h)
+    expect(assignable).not.toHaveBeenCalled()
+    expect(inserts(h.log, 'teams')[0]!.values).toMatchObject({ managerId: null })
+  })
 })
