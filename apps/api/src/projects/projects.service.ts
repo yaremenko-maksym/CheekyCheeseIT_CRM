@@ -646,9 +646,6 @@ export class ProjectsService {
     // (SR-M-5 / QA-HIGH-3). Withdrawing a proposal is EXPLICIT only, via
     // `cancelSeniorShareChange` behind the "Отменить предложение" button.
 
-    // task-drop-share-override-and-receiver (D6). Audit the drop override change
-    // (no project_finance_settings mirror sync — the canonical value lives on
-    // projects.dropSharePercentOverride, which the resolver reads directly).
     if (managerId !== undefined && managerId !== project.managerId) {
       await this.projectAuditLogService.record({
         actorId: currentUser.impersonatorId ?? currentUser.id,
@@ -658,6 +655,9 @@ export class ProjectsService {
       })
     }
 
+    // task-drop-share-override-and-receiver (D6). Audit the drop override change
+    // (no project_finance_settings mirror sync — the canonical value lives on
+    // projects.dropSharePercentOverride, which the resolver reads directly).
     if (isDropOverrideChange(dropOverrideEffective, project.dropSharePercentOverride)) {
       // security-review round 2 (authz-hardening): attribute to the real
       // operator under impersonation — see sessionUserSchema.impersonatorId's doc.

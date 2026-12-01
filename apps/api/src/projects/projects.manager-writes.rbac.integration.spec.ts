@@ -1,0 +1,239 @@
+import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { hasDatabaseUrl } from '../test/require-real-db'
+import {
+  bootManagerDenyApp,
+  nsId,
+  type ManagerDenyApp,
+  type Session,
+} from '../test/__test-helpers__/manager-deny-app'
+
+/**
+ * Manager-role plan PR 3, part 2a over the real app: the MANAGER project and team edits, and the
+ * ADMIN-only `managerId` setter (SPEC-M-1, AC 4). Fixtures: two onboarded managers, the ADMIN, an
+ * onboarded HR, a team holding both that HR and manager A. Every grant is proved twice: in scope it
+ * answers 2xx and writes the row, out of scope it is refused and writes nothing.
+ */
+
+const NS = 'b2a1000d-000d'
+const SENIOR_A = nsId(NS, 10)
+const HR_A = nsId(NS, 11)
+const SENIOR_B = nsId(NS, 12)
+const SENIOR_OWNER = nsId(NS, 13)
+const TEAM_A = nsId(NS, 20)
+const TEAM_B = nsId(NS, 21)
+const TEAM_OWNER = nsId(NS, 22)
+const PROJ_A = nsId(NS, 30)
+const PROJ_B = nsId(NS, 31)
+const PROJ_OWNER = nsId(NS, 32)
+const PROJ_A_ARCHIVED = nsId(NS, 33)
+const USERS = [SENIOR_A, HR_A, SENIOR_B, SENIOR_OWNER]
+const TEAMS = [TEAM_A, TEAM_B, TEAM_OWNER]
+const PROJECTS = [PROJ_A, PROJ_B, PROJ_OWNER, PROJ_A_ARCHIVED]
+
+const codeOf = (body: unknown) => (body as { code?: string } | null)?.code
+
+describe.skipIf(!hasDatabaseUrl())('projects + teams — MANAGER writes over HTTP (PR 3 p2a)', () => {
+  let app: ManagerDenyApp
+  let mgrA: Session
+  let mgrB: Session
+  const hr: Session = { id: HR_A, email: `${HR_A}@writes.spec`, role: 'HR' }
+
+  const q = (sql: string, params: unknown[] = []) => app.pool.query(sql, params)
+  const col = async (table: 'projects' | 'teams', id: string, column: string) =>
+    (await q(`SELECT ${column} AS v FROM ${table} WHERE id = $1`, [id])).rows[0]?.v as unknown
+
+  async function cleanup(): Promise<void> {
+    await q(`DELETE FROM approvals WHERE subject_id = ANY($1::uuid[])`, [PROJECTS])
+    await q(`DELETE FROM project_audit_log WHERE target_id = ANY($1::uuid[])`, [PROJECTS])
+    await q(`DELETE FROM team_audit_log WHERE target_id = ANY($1::uuid[])`, [TEAMS])
+    await q(`DELETE FROM project_members WHERE project_id = ANY($1::uuid[])`, [PROJECTS])
+    await q(`DELETE FROM projects WHERE id = ANY($1::uuid[])`, [PROJECTS])
+    await q(`DELETE FROM team_members WHERE team_id = ANY($1::uuid[])`, [TEAMS])
+    await q(`DELETE FROM teams WHERE id = ANY($1::uuid[])`, [TEAMS])
+    await q(`DELETE FROM tos_acceptances WHERE user_id = $1`, [HR_A])
+    await q(`DELETE FROM employee_contracts WHERE user_id = $1`, [HR_A])
+    await q(`DELETE FROM users WHERE id = ANY($1::uuid[])`, [USERS])
+  }
+
+  beforeAll(async () => {
+    app = await bootManagerDenyApp(NS)
+    mgrA = app.manager
+    mgrB = app.otherManager
+    await cleanup()
+    const user = (id: string, role: string, email = `${id}@writes.spec`) =>
+      q(`INSERT INTO users (id, email, display_name, role) VALUES ($1, $2, $3, $4::role)`, [
+        id,
+        email,
+        `Writes spec ${role}`,
+        role,
+      ])
+    await user(SENIOR_A, 'SENIOR')
+    await user(HR_A, 'HR', hr.email)
+    await user(SENIOR_B, 'SENIOR')
+    await user(SENIOR_OWNER, 'SENIOR')
+    // the HR session passes the onboarding guard the same way the managers do
+    await q(
+      `INSERT INTO employee_contracts (user_id, source_template_id, body_markdown, status, created_by_user_id)
+       VALUES ($1, $2, 'writes spec', 'SIGNED', $3)`,
+      [HR_A, nsId(NS, 3), app.admin.id],
+    )
+    await q(
+      `INSERT INTO tos_acceptances (user_id, tos_version_id)
+       SELECT $1, id FROM tos_versions WHERE is_active ON CONFLICT DO NOTHING`,
+      [HR_A],
+    )
+    await q(
+      `INSERT INTO teams (id, name, manager_id) VALUES
+         ($1, 'Writes spec team A', $2), ($3, 'Writes spec team B', $4), ($5, 'Writes spec team O', NULL)`,
+      [TEAM_A, mgrA.id, TEAM_B, mgrB.id, TEAM_OWNER],
+    )
+    for (const [team, u] of [
+      [TEAM_A, SENIOR_A],
+      [TEAM_A, HR_A],
+      [TEAM_A, mgrA.id],
+      [TEAM_B, SENIOR_B],
+      [TEAM_OWNER, SENIOR_OWNER],
+    ]) {
+      await q(`INSERT INTO team_members (team_id, user_id) VALUES ($1, $2)`, [team, u])
+    }
+    const project = (id: string, seniorId: string, managerId: string | null) =>
+      q(
+        `INSERT INTO projects (id, name, company_name, domain, start_date, senior_id, rate, status, manager_id)
+         VALUES ($1, $2, 'Writes Co', 'Other', now(), $3, 1000, 'ACTIVE', $4)`,
+        [id, `Writes spec ${id.slice(-2)}`, seniorId, managerId],
+      )
+    await project(PROJ_A, SENIOR_A, mgrA.id)
+    await project(PROJ_B, SENIOR_B, mgrB.id)
+    await project(PROJ_OWNER, SENIOR_OWNER, null)
+    await project(PROJ_A_ARCHIVED, SENIOR_A, mgrA.id)
+    await q(`UPDATE projects SET archived_at = now() WHERE id = $1`, [PROJ_A_ARCHIVED])
+  }, 300_000)
+
+  afterAll(async () => {
+    if (app) await cleanup()
+    await app?.close()
+  })
+
+  describe('ADMIN-only managerId setter (SPEC-M-1, AC 4)', () => {
+    it('ADMIN assigns and clears a project manager', async () => {
+      const set = await app.call(app.admin, 'PATCH', `/api/projects/${PROJ_OWNER}`, {
+        managerId: mgrA.id,
+      })
+      expect(set.status).toBe(200)
+      expect(await col('projects', PROJ_OWNER, 'manager_id')).toBe(mgrA.id)
+      const audit = await q(
+        `SELECT changes FROM project_audit_log WHERE target_id = $1 AND action = 'project_edited'`,
+        [PROJ_OWNER],
+      )
+      expect(audit.rows.map((r: { changes: unknown }) => r.changes)).toContainEqual({
+        managerId: { before: null, after: mgrA.id },
+      })
+      const clear = await app.call(app.admin, 'PATCH', `/api/projects/${PROJ_OWNER}`, {
+        managerId: null,
+      })
+      expect(clear.status).toBe(200)
+      expect(await col('projects', PROJ_OWNER, 'manager_id')).toBeNull()
+    })
+
+    it('ADMIN naming a non-manager is 400 and writes nothing', async () => {
+      const res = await app.call(app.admin, 'PATCH', `/api/projects/${PROJ_OWNER}`, {
+        managerId: HR_A,
+      })
+      expect(res.status).toBe(400)
+      expect(codeOf(res.body)).toBe('MANAGER_ASSIGN_NOT_A_MANAGER')
+      expect(await col('projects', PROJ_OWNER, 'manager_id')).toBeNull()
+    })
+
+    it('a MANAGER and an HR are refused 403, even on the manager own project', async () => {
+      for (const who of [mgrA, hr]) {
+        const res = await app.call(who, 'PATCH', `/api/projects/${PROJ_A}`, { managerId: mgrB.id })
+        expect(res.status).toBe(403)
+        expect(codeOf(res.body)).toBe('MANAGER_ASSIGN_ADMIN_ONLY')
+      }
+      expect(await col('projects', PROJ_A, 'manager_id')).toBe(mgrA.id)
+    })
+
+    it('ADMIN assigns and clears a team manager; a MANAGER and an HR are refused', async () => {
+      const set = await app.call(app.admin, 'PATCH', `/api/teams/${TEAM_OWNER}`, {
+        name: 'Writes spec team O',
+        managerId: mgrB.id,
+      })
+      expect(set.status).toBe(200)
+      expect(await col('teams', TEAM_OWNER, 'manager_id')).toBe(mgrB.id)
+      for (const who of [mgrA, hr]) {
+        const res = await app.call(who, 'PATCH', `/api/teams/${TEAM_A}`, {
+          name: 'Writes spec team A',
+          managerId: mgrB.id,
+        })
+        expect(res.status).toBe(403)
+        expect(codeOf(res.body)).toBe('MANAGER_ASSIGN_ADMIN_ONLY')
+      }
+      expect(await col('teams', TEAM_A, 'manager_id')).toBe(mgrA.id)
+      const clear = await app.call(app.admin, 'PATCH', `/api/teams/${TEAM_OWNER}`, {
+        name: 'Writes spec team O',
+        managerId: null,
+      })
+      expect(clear.status).toBe(200)
+      expect(await col('teams', TEAM_OWNER, 'manager_id')).toBeNull()
+    })
+  })
+
+  describe('MANAGER project edit (item 3)', () => {
+    it('his live project: 200 and the row changes', async () => {
+      const res = await app.call(mgrA, 'PATCH', `/api/projects/${PROJ_A}`, { name: 'Renamed A' })
+      expect(res.status).toBe(200)
+      expect(await col('projects', PROJ_A, 'name')).toBe('Renamed A')
+    })
+
+    it('a foreign or unmanaged project: 403, nothing written', async () => {
+      for (const id of [PROJ_B, PROJ_OWNER]) {
+        const before = await col('projects', id, 'name')
+        const res = await app.call(mgrA, 'PATCH', `/api/projects/${id}`, { name: 'Hijacked' })
+        expect(res.status).toBe(403)
+        expect(await col('projects', id, 'name')).toBe(before)
+      }
+    })
+
+    it('his archived project: 400 PROJECT_ALREADY_ARCHIVED', async () => {
+      const res = await app.call(mgrA, 'PATCH', `/api/projects/${PROJ_A_ARCHIVED}`, { name: 'X' })
+      expect(res.status).toBe(400)
+      expect(codeOf(res.body)).toBe('PROJECT_ALREADY_ARCHIVED')
+    })
+
+    it('paymentType stays ADMIN only', async () => {
+      const res = await app.call(mgrA, 'PATCH', `/api/projects/${PROJ_A}`, { paymentType: 'USDT' })
+      expect(res.status).toBe(403)
+      expect(codeOf(res.body)).toBe('PAYMENT_TYPE_CHANGE_FORBIDDEN')
+    })
+
+    it('a senior share change on his project opens the senior approval, the value is unchanged', async () => {
+      const res = await app.call(mgrA, 'PATCH', `/api/projects/${PROJ_A}`, {
+        seniorSharePercentOverride: 33,
+      })
+      expect(res.status).toBe(200)
+      expect(await col('projects', PROJ_A, 'senior_share_percent_override')).toBeNull()
+      expect(await col('projects', PROJ_A, 'pending_senior_share_percent_override')).toBe(33)
+      const live = await q(
+        `SELECT approver_user_id FROM approvals WHERE subject_id = $1 AND subject_type = 'PROJECT_SENIOR_SHARE' AND decided_at IS NULL AND superseded_at IS NULL`,
+        [PROJ_A],
+      )
+      expect(live.rows.map((r: { approver_user_id: string }) => r.approver_user_id)).toEqual([
+        SENIOR_A,
+      ])
+    })
+  })
+
+  describe('MANAGER team edit (item 2)', () => {
+    it('his team: 200 and the row changes; a foreign team: 403 MANAGER_TEAM_OUT_OF_SCOPE', async () => {
+      const ok = await app.call(mgrA, 'PATCH', `/api/teams/${TEAM_A}`, { name: 'Team A renamed' })
+      expect(ok.status).toBe(200)
+      expect(await col('teams', TEAM_A, 'name')).toBe('Team A renamed')
+      for (const id of [TEAM_B, TEAM_OWNER]) {
+        const before = await col('teams', id, 'name')
+        const res = await app.call(mgrA, 'PATCH', `/api/teams/${id}`, { name: 'Hijacked' })
+        expect(res.status).toBe(403)
+        expect(await col('teams', id, 'name')).toBe(before)
+      }
+    })
+  })
+})
