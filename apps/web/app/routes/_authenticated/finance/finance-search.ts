@@ -11,6 +11,7 @@ import {
   type TransactionDto,
 } from '@crm/shared'
 import { toUsd, type ExchangeRates } from './constants'
+import { counterpartyTitle } from './list-view'
 import { compareTxByDate } from './sort'
 import { DEFAULT_PAGE_SIZE } from './hooks/usePaginatedFilter'
 
@@ -106,13 +107,6 @@ export function isValidateQueueRow(tx: Pick<TransactionDto, 'type' | 'status'>):
   return (tx.type === 'SENIOR_INCOME' || tx.type === 'DROP_INCOME') && tx.status === 'PENDING'
 }
 
-/** Title the «Опис» header sorts by: the counterparty as the row names it. */
-export function txTitle(tx: TransactionDto): string {
-  return (
-    tx.receiverLabel ?? tx.receiverName ?? tx.senderLabel ?? tx.senderName ?? tx.projectName ?? ''
-  )
-}
-
 const ukCollator = new Intl.Collator('uk')
 
 /**
@@ -128,14 +122,17 @@ function amountKey(tx: TransactionDto, rates: ExchangeRates | undefined): number
 function comparator(
   sort: FinanceSort,
   dir: FinanceDir,
-  rates: ExchangeRates | undefined,
+  ctx: FinanceListContext,
 ): (a: TransactionDto, b: TransactionDto) => number {
+  const { rates } = ctx
+  const title = (tx: TransactionDto) =>
+    counterpartyTitle(tx, ctx.role, ctx.currentUserId, ctx.companyLabel)
   const mul = dir === 'asc' ? 1 : -1
   if (sort === 'date') return (a, b) => compareTxByDate(a, b, dir)
   const primary =
     sort === 'amount'
       ? (a: TransactionDto, b: TransactionDto) => amountKey(a, rates) - amountKey(b, rates)
-      : (a: TransactionDto, b: TransactionDto) => ukCollator.compare(txTitle(a), txTitle(b))
+      : (a: TransactionDto, b: TransactionDto) => ukCollator.compare(title(a), title(b))
   // Ties fall back to date:desc whatever the direction (§6.1).
   return (a, b) => mul * primary(a, b) || compareTxByDate(a, b, 'desc')
 }
@@ -145,6 +142,10 @@ const ROLES_IGNORING_MONTH = new Set(['HR', 'JUNIOR'])
 export type FinanceListContext = {
   role: string
   rates: ExchangeRates | undefined
+  /** `sort=description` orders by the shown title, which depends on the viewer (§3.5). */
+  currentUserId: string | null | undefined
+  /** The localized «Рахунок компанії» (from `useLingui`, so it is passed in). */
+  companyLabel: string
   /** `false` on the phone: it renders from memory in batches and ignores `page` (§6.2). */
   paged?: boolean
 }
@@ -190,7 +191,7 @@ export function applyFinanceSearch(
     return true
   })
 
-  const sorted = matching.sort(comparator(search.sort ?? 'date', search.dir ?? 'desc', ctx.rates))
+  const sorted = matching.sort(comparator(search.sort ?? 'date', search.dir ?? 'desc', ctx))
   const total = sorted.length
   const showPager = total > DEFAULT_PAGE_SIZE
   if (ctx.paged === false || !showPager) {

@@ -1,4 +1,5 @@
 import { COMPANY_ACCOUNT_LABEL, transactionBusinessDay, type TransactionDto } from '@crm/shared'
+import { displayCounterpartyLabel } from './components/counterparty-label'
 
 /** U+2212 and «+»: the glyph is spoken as a word («мінус» / «плюс»), never a hyphen-minus. */
 export type AmountSign = '−' | '+'
@@ -27,6 +28,25 @@ export function amountSign(
   }
   if (COMPANY_PAYS.has(tx.type) || tx.senderLabel === COMPANY_ACCOUNT_LABEL) return '−'
   return '+'
+}
+
+/**
+ * The row title («Опис»): one function for the cell and for `sort=description`, so the order
+ * follows what is shown. §3.5: a person sees the other side of their own row; ADMIN sees the
+ * counterparty of the company account. Names win over labels; the company code is localized.
+ */
+export function counterpartyTitle(
+  tx: TransactionDto,
+  role: string,
+  me: string | null | undefined,
+  company: string,
+): string {
+  const label = (v: string | null | undefined) => displayCounterpartyLabel(v, company)
+  const sender = tx.senderName ?? label(tx.senderLabel) ?? tx.projectName
+  const receiver = tx.receiverName ?? label(tx.receiverLabel)
+  if (role !== 'ADMIN' && me && tx.receiverId === me) return sender ?? '—'
+  if (role !== 'ADMIN' && me && tx.senderId === me) return receiver ?? company
+  return receiver ?? sender ?? '—'
 }
 
 /** R4-09: «+» takes the positive ink only on a live row; a rejected or deleted row keeps the default. */

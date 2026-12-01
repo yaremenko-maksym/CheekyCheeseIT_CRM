@@ -297,8 +297,14 @@ export function TransactionsTable({
   }
 
   const view = useMemo(
-    () => applyFinanceSearch(transactions, search, { role, rates }),
-    [transactions, search, role, rates],
+    () =>
+      applyFinanceSearch(transactions, search, {
+        role,
+        rates,
+        currentUserId,
+        companyLabel: t`Рахунок компанії`,
+      }),
+    [transactions, search, role, rates, currentUserId, t],
   )
 
   // One «Скинути» rule (§6.1, P6): it clears filters, sort and page and keeps `q`; the search

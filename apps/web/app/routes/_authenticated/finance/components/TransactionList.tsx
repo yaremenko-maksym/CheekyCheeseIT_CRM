@@ -32,7 +32,7 @@ import {
   patchSearch,
   type FinanceSearch,
 } from '../finance-search'
-import { amountSign, amountTone, dayKind, groupByDay } from '../list-view'
+import { amountSign, amountTone, counterpartyTitle, dayKind, groupByDay } from '../list-view'
 import { displayCounterpartyLabel } from './counterparty-label'
 import { FinanceFilterSheet } from './FinanceFilterSheet'
 
@@ -61,21 +61,6 @@ export interface TransactionListProps {
   onDetail: (tx: TransactionDto) => void
   /** The selected row of the tablet pane (≥ 900): `bg-raised` + `aria-current`. */
   selectedId?: string | null
-}
-
-function counterpartyTitle(
-  tx: TransactionDto,
-  role: string,
-  me: string | null | undefined,
-  company: string,
-): string {
-  const label = (v: string | null | undefined) => displayCounterpartyLabel(v, company)
-  const sender = tx.senderName ?? label(tx.senderLabel) ?? tx.projectName
-  const receiver = tx.receiverName ?? label(tx.receiverLabel)
-  // §3.5: a person sees the other side; ADMIN sees the counterparty of the company account.
-  if (role !== 'ADMIN' && me && tx.receiverId === me) return sender ?? '—'
-  if (role !== 'ADMIN' && me && tx.senderId === me) return receiver ?? company
-  return receiver ?? sender ?? '—'
 }
 
 function partiesLine(tx: TransactionDto, company: string): string {
@@ -122,8 +107,15 @@ export function TransactionList({
   }, [searchText, urlQ, search, onSearchChange])
 
   const view = useMemo(
-    () => applyFinanceSearch(transactions, search, { role, rates, paged: false }),
-    [transactions, search, role, rates],
+    () =>
+      applyFinanceSearch(transactions, search, {
+        role,
+        rates,
+        currentUserId,
+        companyLabel: company,
+        paged: false,
+      }),
+    [transactions, search, role, rates, currentUserId, company],
   )
   const queueCount = useMemo(() => transactions.filter(isValidateQueueRow).length, [transactions])
 

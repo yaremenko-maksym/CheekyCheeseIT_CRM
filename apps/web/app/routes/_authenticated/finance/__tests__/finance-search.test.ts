@@ -156,7 +156,7 @@ describe('isValidateQueueRow (M22)', () => {
 })
 
 describe('applyFinanceSearch', () => {
-  const ctx = { role: 'ADMIN', rates: RATES }
+  const ctx = { role: 'ADMIN', rates: RATES, currentUserId: 'me', companyLabel: 'Рахунок компанії' }
 
   it('filters by q over parties, labels and project (case-insensitive)', () => {
     const a = tx({ receiverLabel: 'Хостинг Альфа' })
@@ -229,7 +229,7 @@ describe('applyFinanceSearch', () => {
     const uah = tx({ amount: '10000', currency: 'UAH' })
     const usd = tx({ amount: '300', currency: 'USD' })
     expect(
-      applyFinanceSearch([usd, uah], { sort: 'amount' }, { role: 'ADMIN', rates: undefined }).rows,
+      applyFinanceSearch([usd, uah], { sort: 'amount' }, { ...ctx, rates: undefined }).rows,
     ).toEqual([uah, usd])
   })
 
@@ -250,6 +250,24 @@ describe('applyFinanceSearch', () => {
     const r = applyFinanceSearch([ie, ye, a1, a2], { sort: 'description', dir: 'asc' }, ctx)
     // Ukrainian alphabet: А … Є … І
     expect(r.rows).toEqual([a2, a1, ye, ie])
+  })
+
+  it('sorts by description by the shown title, not the raw label (name before label, viewer side)', () => {
+    // Raw-label order would be Альфа < Яна; the shown titles are Юрій and Борис.
+    const x = tx({ receiverLabel: 'Альфа', receiverName: 'Юрій' })
+    const y = tx({ receiverLabel: 'Яна', receiverName: 'Борис' })
+    expect(applyFinanceSearch([x, y], { sort: 'description', dir: 'asc' }, ctx).rows).toEqual([
+      y,
+      x,
+    ])
+    // SENIOR on a row paid to them sees the sender: Віктор before Галина.
+    const s1 = tx({ receiverId: 'me', receiverName: 'Аня', senderName: 'Галина' })
+    const s2 = tx({ receiverId: 'me', receiverName: 'Яків', senderName: 'Віктор' })
+    const senior = { ...ctx, role: 'SENIOR' }
+    expect(applyFinanceSearch([s1, s2], { sort: 'description', dir: 'asc' }, senior).rows).toEqual([
+      s2,
+      s1,
+    ])
   })
 
   describe('pager (A-5)', () => {

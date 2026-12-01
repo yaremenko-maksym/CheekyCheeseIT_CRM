@@ -1,7 +1,8 @@
 /** §3.5 sign by the viewer's side, R4-09 ink, §3.1 Kyiv-day groups (M12). */
 import { describe, expect, it } from 'vitest'
 import type { TransactionDto } from '@crm/shared'
-import { amountSign, amountTone, groupByDay, dayKind } from '../list-view'
+import { COMPANY_ACCOUNT_LABEL } from '@crm/shared'
+import { amountSign, amountTone, counterpartyTitle, groupByDay, dayKind } from '../list-view'
 
 const ME = 'me'
 
@@ -98,4 +99,32 @@ describe('groupByDay', () => {
     expect(groupByDay([late])[0]?.day).toBe('2026-11-15')
   })
   it('empty list → no groups', () => expect(groupByDay([])).toEqual([]))
+})
+
+describe('counterpartyTitle (§3.5, the «Опис» cell and sort=description)', () => {
+  const CO = 'Рахунок компанії'
+  it('ADMIN sees the receiver, name before label, the company code localized', () => {
+    expect(
+      counterpartyTitle(tx({ receiverName: 'Ірина', receiverLabel: 'Інше' }), 'ADMIN', ME, CO),
+    ).toBe('Ірина')
+    expect(
+      counterpartyTitle(
+        tx({ senderLabel: 'Клієнт', receiverLabel: COMPANY_ACCOUNT_LABEL }),
+        'ADMIN',
+        ME,
+        CO,
+      ),
+    ).toBe(CO)
+    expect(counterpartyTitle(tx({ senderName: 'Олег' }), 'ADMIN', ME, CO)).toBe('Олег')
+    expect(counterpartyTitle(tx({}), 'ADMIN', ME, CO)).toBe('—')
+  })
+
+  it('a person sees the other side of their own row', () => {
+    const toMe = tx({ receiverId: ME, receiverName: 'Я', senderName: 'Олег' })
+    const fromMe = tx({ senderId: ME, senderName: 'Я', receiverLabel: null })
+    expect(counterpartyTitle(toMe, 'SENIOR', ME, CO)).toBe('Олег')
+    expect(counterpartyTitle(fromMe, 'SENIOR', ME, CO)).toBe(CO)
+    // ADMIN never takes the person branch, even on their own id.
+    expect(counterpartyTitle(toMe, 'ADMIN', ME, CO)).toBe('Я')
+  })
 })
