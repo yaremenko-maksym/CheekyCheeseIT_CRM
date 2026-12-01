@@ -289,6 +289,12 @@ describe('addTeamMember', () => {
       }
     })
 
+    it('an active non-senior member does not block a SENIOR add under the lock', async () => {
+      const hrRow = [{ userId: 'hr-2', role: 'HR' }]
+      const { out } = await addAsManager('SENIOR', true, mine(), locked('SENIOR', LIVE_TEAM, hrRow))
+      expect(out).toBe('ADDED')
+    })
+
     // Round 6 (SO-R5-1/2): what was checked before the transaction may have changed by the lock.
     it.each([
       ['the team row is gone', '404 TEAM_NOT_FOUND', locked().slice(0, 1).concat([[]])],
