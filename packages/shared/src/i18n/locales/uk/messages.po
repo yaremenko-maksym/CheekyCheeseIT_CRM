@@ -14025,6 +14025,7 @@ msgstr "Країну не знайдено"
 msgid "Не вдалося завантажити проєкт"
 msgstr "Не вдалося завантажити проєкт"
 
+#: apps/web/app/routes/_authenticated/projects/ProjectMemberDialogs.tsx
 #: apps/web/app/routes/_authenticated/team/$teamId.tsx
 msgid "Не вдалося додати учасника — спробуйте ще раз"
 msgstr "Не вдалося додати учасника — спробуйте ще раз"

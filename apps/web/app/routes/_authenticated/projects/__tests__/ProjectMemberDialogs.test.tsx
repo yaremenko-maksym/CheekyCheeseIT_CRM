@@ -15,6 +15,7 @@ import { ProjectMemberDialogs, type UserForAdd } from '../ProjectMemberDialogs'
 vi.mock('@/lib/axios', () => ({
   api: { get: vi.fn(), post: vi.fn(), patch: vi.fn(), delete: vi.fn() },
 }))
+vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }))
 vi.mock('@/components/ui/avatar', () => ({
   Avatar: ({ children }: { children: React.ReactNode }) => <span>{children}</span>,
   AvatarImage: ({ src }: { src: string }) => <img data-testid="avatar-img" src={src} alt="" />,
@@ -22,6 +23,7 @@ vi.mock('@/components/ui/avatar', () => ({
 }))
 
 import { api } from '@/lib/axios'
+import { toast } from 'sonner'
 
 const TARGET = { userId: 'u9', displayName: 'Олег Джуніор' } as unknown as ProjectMemberDto
 
@@ -228,6 +230,41 @@ describe('ProjectMemberDialogs — add picker', () => {
     await userEvent.click(first!)
     await waitFor(() => expect(screen.getAllByRole('button', { name: 'Додати' })).toHaveLength(2))
     expect(onMemberAdded).not.toHaveBeenCalled()
+  })
+
+  it('toasts the mapped catalog text when the server refuses the add (403 MANAGER_USER_NOT_EXCLUSIVE)', async () => {
+    vi.mocked(toast.error).mockClear()
+    vi.mocked(api.post).mockRejectedValue(
+      Object.assign(new Error('Request failed with status code 403'), {
+        response: {
+          status: 403,
+          data: {
+            statusCode: 403,
+            code: 'MANAGER_USER_NOT_EXCLUSIVE',
+            message: 'This person also works on other projects or teams',
+          },
+        },
+      }),
+    )
+    setup({ addMemberOpen: true })
+    await userEvent.click(screen.getAllByRole('button', { name: 'Додати' })[0]!)
+    await waitFor(() =>
+      expect(toast.error).toHaveBeenCalledWith(
+        'Ця людина працює також в інших проєктах або командах — зверніться до адміністратора',
+      ),
+    )
+    await waitFor(() => expect(screen.getAllByRole('button', { name: 'Додати' })).toHaveLength(2))
+  })
+
+  it('toasts the fallback text and clears the pending state when the error carries no message', async () => {
+    vi.mocked(toast.error).mockClear()
+    vi.mocked(api.post).mockRejectedValue({})
+    setup({ addMemberOpen: true })
+    await userEvent.click(screen.getAllByRole('button', { name: 'Додати' })[0]!)
+    await waitFor(() =>
+      expect(toast.error).toHaveBeenCalledWith('Не вдалося додати учасника — спробуйте ще раз'),
+    )
+    await waitFor(() => expect(screen.getAllByRole('button', { name: 'Додати' })).toHaveLength(2))
   })
 
   it('closing the picker via Escape calls onCloseAddMember', async () => {

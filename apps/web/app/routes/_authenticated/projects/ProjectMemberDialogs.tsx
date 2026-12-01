@@ -2,7 +2,9 @@ import { useState } from 'react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { Trans, useLingui } from '@lingui/react/macro'
 import type { ProjectMemberDto, Role } from '@crm/shared'
+import { toast } from 'sonner'
 import { api } from '@/lib/axios'
+import { getApiErrorMessage } from '@/lib/axios-utils'
 import { cn } from '@/lib/utils'
 import { getInitialsBySpaceSplit } from '@/lib/initials'
 import { ROLE_LABEL_MESSAGES } from '@/components/ui/role-select'
@@ -85,12 +87,13 @@ export function ProjectMemberDialogs({
         return next
       })
     },
-    onError: (_, userId) => {
+    onError: (err, userId) => {
       setPendingMemberIds((prev) => {
         const next = new Set(prev)
         next.delete(userId)
         return next
       })
+      toast.error(getApiErrorMessage(err, t`Не вдалося додати учасника — спробуйте ще раз`))
     },
   })
 
