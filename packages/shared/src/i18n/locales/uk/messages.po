@@ -3452,6 +3452,11 @@ msgstr "HR може приєднати сеньйора лише до своєї
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/auth-users-projects.ts
+msgid "api-error.HR_MANAGER_ID_NEW_TEAM_ONLY"
+msgstr "Менеджера можна обрати лише для нової команди"
+
+#. js-lingui-explicit-id
+#: packages/shared/src/schemas/api-errors/auth-users-projects.ts
 msgid "api-error.HR_REQUIRED_MINIMUM_ONE"
 msgstr "Потрібен щонайменше один HR"
 
@@ -3802,8 +3807,18 @@ msgstr "Менеджер може створити лише сеньйора, д
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/auth-users-projects.ts
+msgid "api-error.MANAGER_DROP_ROLE_LIVE_TIES"
+msgstr "Дроп ще привʼязаний до проєкту або дроп-команди — роль змінить адміністратор"
+
+#. js-lingui-explicit-id
+#: packages/shared/src/schemas/api-errors/auth-users-projects.ts
 msgid "api-error.MANAGER_FIELD_FORBIDDEN"
 msgstr "Це поле може змінити лише адміністратор"
+
+#. js-lingui-explicit-id
+#: packages/shared/src/schemas/api-errors/auth-users-projects.ts
+msgid "api-error.MANAGER_OWN_SENIOR_SHARE_FORBIDDEN"
+msgstr "Пропозицію частки для вас самих розглядає адміністратор"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/auth-users-projects.ts

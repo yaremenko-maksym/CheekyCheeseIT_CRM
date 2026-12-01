@@ -3452,6 +3452,11 @@ msgstr "HR can only add a senior to their own drop team"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/auth-users-projects.ts
+msgid "api-error.HR_MANAGER_ID_NEW_TEAM_ONLY"
+msgstr "A manager can only be chosen for a new team"
+
+#. js-lingui-explicit-id
+#: packages/shared/src/schemas/api-errors/auth-users-projects.ts
 msgid "api-error.HR_REQUIRED_MINIMUM_ONE"
 msgstr "At least one HR is required"
 
@@ -3802,8 +3807,18 @@ msgstr "A manager can only create a senior, a junior or HR"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/auth-users-projects.ts
+msgid "api-error.MANAGER_DROP_ROLE_LIVE_TIES"
+msgstr "The drop is still tied to a project or a drop team — an administrator changes the role"
+
+#. js-lingui-explicit-id
+#: packages/shared/src/schemas/api-errors/auth-users-projects.ts
 msgid "api-error.MANAGER_FIELD_FORBIDDEN"
 msgstr "Only an administrator can change this field"
+
+#. js-lingui-explicit-id
+#: packages/shared/src/schemas/api-errors/auth-users-projects.ts
+msgid "api-error.MANAGER_OWN_SENIOR_SHARE_FORBIDDEN"
+msgstr "An administrator handles a share proposal made for you"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/auth-users-projects.ts
