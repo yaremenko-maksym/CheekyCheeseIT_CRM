@@ -504,6 +504,11 @@ export async function currentDerivedVersion(
  * producer's transaction. The advisory lock makes `max + 1` safe under READ COMMITTED: a second
  * producer of the same entity waits for the first to commit and then sees its row, so two writes
  * never share a version and an `ON CONFLICT` can never swallow the later one.
+ *
+ * Lock order (review round 7 on PR #1559, SR-R7-L-1): a transaction that also locks or writes
+ * `users` / `teams` rows takes them first, users before teams, and calls this last. The advisory
+ * lock taken here is held until commit, so a producer that took it before a team row could
+ * deadlock against `TeamsService.archiveDropTeam` (drop row, team row, then this lock).
  */
 export async function enqueueDerivedDirty(
   tx: SqlExecutor,

@@ -653,14 +653,14 @@ export class TeamsService {
       }
 
       await tx.insert(teamMembers).values({ teamId, userId: newSeniorId })
-      // Both seniors, locked in sorted id order (SR-L-2).
-      const swapped = currentSenior ? [currentSenior.userId, newSeniorId] : [newSeniorId]
-      await markSeniorsDirty(tx, swapped, 'senior.team')
       const updated = await tx
         .update(teams)
         .set({ updatedAt: now })
         .where(eq(teams.id, teamId))
         .returning()
+      // Both seniors, locked in sorted id order (SR-L-2), after the team row (SR-R7-L-1).
+      const swapped = currentSenior ? [currentSenior.userId, newSeniorId] : [newSeniorId]
+      await markSeniorsDirty(tx, swapped, 'senior.team')
       return updated[0]!
     })
   }

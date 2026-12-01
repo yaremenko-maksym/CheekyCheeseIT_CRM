@@ -1227,3 +1227,29 @@ describe('UsersService.adminUpdateUser — technical roles (senior roles PR 2)',
     expect(userUpdateSet(h.log)).not.toHaveProperty('technicalRoles')
   })
 })
+
+// Review round 7 on PR #1559 (SR-R7-L-1): user rows, then team rows, then the advisory lock the
+// dirty mark takes. `archiveDropTeam` locks a team row and then that lock; the reverse here could
+// deadlock against it. The mark still runs on the edit's own transaction, before it commits.
+describe('UsersService.adminUpdateUser — lock order', () => {
+  it('a SENIOR edit: the team writes come before the dirty mark, on the same tx', async () => {
+    const h = makeHarness({
+      existing: makeUser({ role: 'SENIOR' }),
+      updated: [makeUser({ role: 'SENIOR' })],
+    })
+    vi.mocked(markUserEditDirty).mockImplementationOnce(async (...args: unknown[]) => {
+      h.log.push({ op: 'dirty', args })
+    })
+    await edit(h, { hrIds: ['hr-1'], teamTelegramChannel: '@t' }, 'admin-1')
+    const order = ops(h.log).filter((op) =>
+      ['update', 'reconcile', 'telegram', 'dirty', 'tx-end'].includes(op as string),
+    )
+    expect(order).toEqual(['update', 'reconcile', 'telegram', 'dirty', 'tx-end'])
+    expect(h.log.find((e) => e.op === 'dirty')!.args).toEqual([
+      h.tx,
+      'target-1',
+      expect.anything(),
+      expect.anything(),
+    ])
+  })
+})

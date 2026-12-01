@@ -226,7 +226,6 @@ export class AdminUserUpdateService {
       // Backlog 442: before the UPDATE, so its locked read sees the values this write replaces.
       await markResumeRecheckNeeded(tx, id, set)
       const u = await updateUserRow(tx, id, existing, set)
-      await markUserEditDirty(tx, id, existing, set)
 
       // task-pending-share (position 5): a requested base-share change opens
       // a proposal instead of writing `seniorSharePercent` directly — see
@@ -287,6 +286,8 @@ export class AdminUserUpdateService {
         )
       }
 
+      // Round 7 (SR-R7-L-1): last, after the team writes, so the order is user, team, advisory lock.
+      await markUserEditDirty(tx, id, existing, set)
       return u
     })
 

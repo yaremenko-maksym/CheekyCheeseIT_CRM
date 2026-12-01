@@ -175,6 +175,22 @@ describe('TeamsService DROP-team roster hooks (S5)', () => {
     expect(writes).toEqual(['update:team_members', 'insert:team_members', 'update:teams'])
   })
 
+  // Review round 7 on PR #1559 (SR-R7-L-1): the team row before the seniors' advisory locks, the
+  // order `archiveDropTeam` takes them in, so the two cannot deadlock on one drop team.
+  it('rotateSenior writes the team row before it marks the seniors dirty', async () => {
+    const { h, writes } = handle([
+      [TEAM],
+      [{ id: 'new-1', role: 'SENIOR', archivedAt: null }],
+      [],
+      [],
+    ])
+    vi.mocked(markSeniorsDirty).mockImplementationOnce(async () => {
+      writes.push('dirty')
+    })
+    await service(h).rotateSenior('team-1', 'new-1', admin)
+    expect(writes.slice(-2)).toEqual(['update:teams', 'dirty'])
+  })
+
   it('rotateSenior into a team with no current senior marks only the new one', async () => {
     const { h } = handle([[TEAM], [{ id: 'new-1', role: 'SENIOR', archivedAt: null }], [], []])
     await service(h).rotateSenior('team-1', 'new-1', admin)
