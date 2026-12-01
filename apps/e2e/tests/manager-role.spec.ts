@@ -14,7 +14,7 @@
  */
 
 import { test, expect, type Page } from '@playwright/test'
-import { USERS, mockAuthAs, API_GLOB } from './fixtures'
+import { USERS, PROJECTS, mockAuthAs, API_GLOB, API_RE } from './fixtures'
 import type { MockUser } from './fixtures/mock-data'
 
 const MANAGER = {
@@ -32,8 +32,6 @@ const HIDDEN_NAV = [
   '/legend',
   '/users',
   '/admin',
-  '/team',
-  '/projects',
   '/finance',
   '/stats',
   '/interviews',
@@ -64,7 +62,8 @@ async function mockNotOnboarded(page: Page): Promise<void> {
 test.describe('MANAGER role (PR 2)', () => {
   // Manual QA round 4 QA-L-1: the onboarding gate wins before his home redirect, so he never passes
   // through /profile and no page asks the API anything his onboarding block would refuse (403).
-  for (const start of ['/', '/team']) {
+  // PR 3 opens /team and /projects to him, so the route outside his map is /users here.
+  for (const start of ['/', '/users']) {
     test(`not onboarded: ${start} sends him straight to /onboarding, no /profile, no team/project request`, async ({
       page,
     }) => {
@@ -135,8 +134,8 @@ test.describe('MANAGER role (PR 2)', () => {
     await expect(page).toHaveURL(/\/profile(\?|$)/, { timeout: 10_000 })
   })
 
-  // SPEC-M-1: the nav on his home shows his two self routes and hides every other item.
-  test('onboarded: the nav shows only /pending and /profile, every other item is hidden', async ({
+  // SPEC-M-1 + PR 3: the nav shows his self routes plus /projects and /team, and hides every other item.
+  test('onboarded: the nav shows /pending, /profile, /projects and /team, every other item is hidden', async ({
     page,
   }) => {
     // v2 shell (#1532): the desktop sidebar holds the group nav, and /profile is its footer user
@@ -147,7 +146,7 @@ test.describe('MANAGER role (PR 2)', () => {
     const sidebar = page.getByTestId('desktop-sidebar')
     const nav = sidebar.getByRole('navigation', { name: 'Основна навігація' })
     await expect(nav.locator('a[href="/pending"]')).toBeVisible({ timeout: 10_000 })
-    await expect(nav.getByRole('link')).toHaveCount(1)
+    await expect(nav.getByRole('link')).toHaveCount(3)
     await expect(sidebar.locator('a[href="/profile"]').first()).toBeVisible()
     for (const href of HIDDEN_NAV) {
       await expect(sidebar.locator(`a[href="${href}"]`), href).toHaveCount(0)
@@ -155,12 +154,82 @@ test.describe('MANAGER role (PR 2)', () => {
     const hrefs = await sidebar
       .locator('a')
       .evaluateAll((as) => as.map((a) => a.getAttribute('href')))
-    expect([...new Set(hrefs)].sort()).toEqual(['/pending', '/profile'])
+    expect([...new Set(hrefs)].sort()).toEqual(['/pending', '/profile', '/projects', '/team'])
   })
 
   test('onboarded: a foreign profile sends him to his own /profile', async ({ page }) => {
     await mockAuthAs(page, MANAGER)
     await page.goto(`/profile/${USERS.senior.id}`)
     await expect(page).toHaveURL(/\/profile(\?|$)/, { timeout: 10_000 })
+  })
+})
+
+// manager-role plan PR 3 (design §5): his projects are the ones whose `managerId` is his. The API
+// scopes the list and refuses a foreign project (403); the real refusals are proved by the
+// `*.manager-scope.rbac.integration.spec.ts` specs. Here: the web opens his screens and controls.
+test.describe('MANAGER role (PR 3): his projects', () => {
+  const MINE = PROJECTS[0]!
+  const FOREIGN = { ...MINE, id: 'project-foreign-id', name: 'Foreign Manager Project' }
+
+  test('/team opens for him instead of sending him to his /profile', async ({ page }) => {
+    await mockAuthAs(page, MANAGER)
+    await page.goto('/team')
+    await expect(page.locator('[data-testid^="team-card-"]').first()).toBeVisible({
+      timeout: 10_000,
+    })
+    await expect(page).toHaveURL(/\/team(\?|$)/)
+  })
+
+  test('/projects opens for him and lists only what the API gives him', async ({ page }) => {
+    await mockAuthAs(page, MANAGER)
+    await page.route(new RegExp(`${API_RE}/projects(\\?.*)?$`), (r) =>
+      r.request().method() === 'GET'
+        ? r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify([MINE]) })
+        : r.fallback(),
+    )
+    await page.goto('/projects')
+    await expect(page).toHaveURL(/\/projects(\?|$)/, { timeout: 10_000 })
+    await expect(page.getByTestId(`project-card-${MINE.id}`)).toBeVisible({ timeout: 10_000 })
+    await expect(page.getByTestId(`project-card-${FOREIGN.id}`)).toHaveCount(0)
+  })
+
+  test('his project detail offers "add to the team" and opens the member dialog', async ({
+    page,
+  }) => {
+    await mockAuthAs(page, MANAGER)
+    await page.goto(`/projects/${MINE.id}`)
+    const addMember = page
+      .getByRole('button', { name: /додати до складу/i })
+      .and(page.locator(':not([data-testid="credentials-add-btn"])'))
+    await expect(addMember).toBeVisible({ timeout: 10_000 })
+    await addMember.click()
+    await expect(page.getByRole('dialog')).toBeVisible()
+  })
+
+  test('his project detail shows the read-only finance tab (owner Q3)', async ({ page }) => {
+    await mockAuthAs(page, MANAGER)
+    await page.goto(`/projects/${MINE.id}`)
+    await expect(page.getByTestId('tab-finance')).toBeVisible({ timeout: 10_000 })
+  })
+
+  test('a foreign project (API 403) shows nothing of it', async ({ page }) => {
+    await mockAuthAs(page, MANAGER)
+    await page.route(`${API_GLOB}/projects/${FOREIGN.id}`, (r) =>
+      r.fulfill({
+        status: 403,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          statusCode: 403,
+          code: 'MANAGER_PROJECT_OUT_OF_SCOPE',
+          message: 'Project is outside your scope',
+        }),
+      }),
+    )
+    await page.goto(`/projects/${FOREIGN.id}`)
+    await expect(page).not.toHaveURL(/\/login/)
+    // QA-LOW-2: the refusal ends in the not-found state, not an endless skeleton
+    await expect(page.getByTestId('project-not-found')).toBeVisible({ timeout: 10_000 })
+    await expect(page.getByText(FOREIGN.name)).toHaveCount(0)
+    await expect(page.getByRole('button', { name: /додати до складу/i })).toHaveCount(0)
   })
 })

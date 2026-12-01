@@ -8,8 +8,11 @@ import type { ProjectDetailDto, ProjectMemberDto } from '@crm/shared'
 import { type ExchangeRates } from '@/routes/_authenticated/finance/constants'
 import { useAuth } from '@/context/auth'
 import { useRoleGuard } from '@/hooks/use-role-guard'
+import { PROJECTS_PAGE_ROLES } from '@/lib/route-access'
 import { api } from '@/lib/axios'
+import { getAxiosStatus } from '@/lib/axios-utils'
 import { pendingShareAudience } from '@/components/pending-share/cancel-pending-share'
+import { ProjectLoadError, ProjectNotFound } from './ProjectNotFound'
 import { ProjectEditDialog } from './ProjectEditDialog'
 import { PendingShareApprovalBanner } from './ProjectApprovalBanners'
 import { ProjectEffectiveTeamCard } from './ProjectTeamCards'
@@ -30,7 +33,7 @@ export const Route = createFileRoute('/_authenticated/projects/$projectId')({
 
 function ProjectDetailPage() {
   const { t } = useLingui()
-  const { denied } = useRoleGuard(['ADMIN', 'SENIOR', 'HR', 'JUNIOR'])
+  const { denied } = useRoleGuard(PROJECTS_PAGE_ROLES)
   const { projectId } = Route.useParams()
   const { user } = useAuth()
 
@@ -52,7 +55,12 @@ function ProjectDetailPage() {
     staleTime: 1000 * 60 * 60,
   })
 
-  const { data: project, isLoading } = useQuery({
+  const {
+    data: project,
+    isLoading,
+    error,
+    refetch,
+  } = useQuery({
     queryKey: ['projects', projectId],
     queryFn: () => api.get<ProjectDetailDto>(`/projects/${projectId}`).then((r) => r.data),
     enabled: !!user,
@@ -65,6 +73,7 @@ function ProjectDetailPage() {
     canManage,
     canOpenEdit,
     canRemoveMembers,
+    canAddMembers,
     canSeeProjectFinance,
     canEditOverride,
     canAccessLegend,
@@ -80,7 +89,7 @@ function ProjectDetailPage() {
   const { data: allUsers } = useQuery({
     queryKey: ['users'],
     queryFn: () => api.get<UserForAdd[]>('/users').then((r) => r.data),
-    enabled: canManage,
+    enabled: canAddMembers,
   })
 
   // Rules of Hooks: moved here — after every hook above — instead of
@@ -93,9 +102,19 @@ function ProjectDetailPage() {
   // this remains defense-in-depth, not the only guard.
   if (denied) return null
 
+  // QA-LOW-2: a refused (403) or missing (404) project ends the skeleton, like the team page.
+  // SO4-L-3: a malformed id gets 400 from ParseUUIDPipe and can never load, so it is "not found" too.
+  // SO3-M-1: any other failure (5xx, network, a failed background refetch) keeps the cached
+  // project; with nothing cached it shows a retryable load error.
+  const errorStatus = getAxiosStatus(error)
+  if (errorStatus === 400 || errorStatus === 403 || errorStatus === 404) return <ProjectNotFound />
+  if (error && !project) {
+    return <ProjectLoadError message={error.message} onRetry={() => void refetch()} />
+  }
+
   if (isLoading || !project) {
     return (
-      <div className="space-y-6">
+      <div className="space-y-6 px-4 sm:px-6" data-testid="project-detail-skeleton">
         <Skeleton className="h-8 w-48" />
         <div className="grid gap-4 sm:grid-cols-2">
           <Skeleton className="h-64 rounded-xl" />
@@ -205,7 +224,7 @@ function ProjectDetailPage() {
               projectId={projectId}
               viewerId={user?.id}
               viewerRole={user?.role}
-              canManage={canManage}
+              canManage={canAddMembers}
               canRemoveMembers={canRemoveMembers}
               canSeeProjectFinance={canSeeProjectFinance}
               canEditOverride={canEditOverride}

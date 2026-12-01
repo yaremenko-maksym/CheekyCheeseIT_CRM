@@ -659,7 +659,8 @@ const CREATE_EN_WORK = 'invite-locale-create-en-work@test.spec'
 const CREATE_EN_PERSONAL = 'invite-locale-create-en-personal@test.spec'
 const CREATE_DEFAULT_WORK = 'invite-locale-create-default-work@test.spec'
 const CREATE_DEFAULT_PERSONAL = 'invite-locale-create-default-personal@test.spec'
-const LOCALE_ACTOR_ID = 'a17a0005-0000-0000-0000-00000000000a'
+// The actor is a seeded user: `users.created_by_id` is a FK to users (manager-role plan PR 3).
+const LOCALE_ACTOR_ID = EN_USER_ID
 const CYRILLIC = /[А-Яа-яЁёІіЇїЄєҐґ]/
 
 describe.skipIf(!hasDatabaseUrl())(

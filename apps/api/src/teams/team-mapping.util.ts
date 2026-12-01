@@ -99,6 +99,15 @@ export function mapTeam(
     filteredJuniorMembers = juniorMembers.filter((j) => j.userId === currentUser.id)
   } else if (currentUser.role === 'SENIOR') {
     filteredJuniorMembers = []
+  } else if (currentUser.role === 'MANAGER') {
+    // Manager-role plan PR 3 (design §5 people scope): of the senior's juniors, a MANAGER reads
+    // only those active on his own live projects, not the ones on another manager's project.
+    const mine = new Set(
+      allProjects
+        .filter((p) => p.managerId === currentUser.id && p.archivedAt === null)
+        .flatMap((p) => p.members.filter((m) => m.leftAt === null).map((m) => m.userId)),
+    )
+    filteredJuniorMembers = juniorMembers.filter((j) => mine.has(j.userId))
   }
 
   // RBAC A01 (2026-06-10): JUNIOR viewer must NOT see real contacts of SENIOR/DROP members.

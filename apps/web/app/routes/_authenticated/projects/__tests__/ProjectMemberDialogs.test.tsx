@@ -15,6 +15,7 @@ import { ProjectMemberDialogs, type UserForAdd } from '../ProjectMemberDialogs'
 vi.mock('@/lib/axios', () => ({
   api: { get: vi.fn(), post: vi.fn(), patch: vi.fn(), delete: vi.fn() },
 }))
+vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }))
 vi.mock('@/components/ui/avatar', () => ({
   Avatar: ({ children }: { children: React.ReactNode }) => <span>{children}</span>,
   AvatarImage: ({ src }: { src: string }) => <img data-testid="avatar-img" src={src} alt="" />,
@@ -22,6 +23,7 @@ vi.mock('@/components/ui/avatar', () => ({
 }))
 
 import { api } from '@/lib/axios'
+import { toast } from 'sonner'
 
 const TARGET = { userId: 'u9', displayName: 'Олег Джуніор' } as unknown as ProjectMemberDto
 
@@ -121,6 +123,36 @@ describe('ProjectMemberDialogs — remove confirm', () => {
     expect(invalidate).toHaveBeenCalledTimes(2)
     expect(invalidate).toHaveBeenCalledWith({ queryKey: ['projects', 'proj-1'] })
     expect(invalidate).toHaveBeenCalledWith({ queryKey: ['projects'] })
+  })
+
+  it('toasts the mapped catalog text when a remove is refused (403) and keeps the confirm open', async () => {
+    vi.mocked(toast.error).mockClear()
+    vi.mocked(api.delete).mockRejectedValue(
+      Object.assign(new Error('Request failed with status code 403'), {
+        response: {
+          status: 403,
+          data: {
+            statusCode: 403,
+            code: 'MANAGER_PROJECT_OUT_OF_SCOPE',
+            message: "This isn't your project",
+          },
+        },
+      }),
+    )
+    const { onCloseRemoveMember } = setup({ removeMemberTarget: TARGET })
+    await userEvent.click(screen.getByRole('button', { name: 'Прибрати' }))
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith('Це не ваш проєкт'))
+    expect(onCloseRemoveMember).not.toHaveBeenCalled()
+  })
+
+  it('toasts the fallback text when the remove error carries no message', async () => {
+    vi.mocked(toast.error).mockClear()
+    vi.mocked(api.delete).mockRejectedValue({})
+    setup({ removeMemberTarget: TARGET })
+    await userEvent.click(screen.getByRole('button', { name: 'Прибрати' }))
+    await waitFor(() =>
+      expect(toast.error).toHaveBeenCalledWith('Не вдалося прибрати учасника — спробуйте ще раз'),
+    )
   })
 
   it('dismissing the confirm dialog (Escape) calls onCloseRemoveMember once without deleting', async () => {
@@ -228,6 +260,41 @@ describe('ProjectMemberDialogs — add picker', () => {
     await userEvent.click(first!)
     await waitFor(() => expect(screen.getAllByRole('button', { name: 'Додати' })).toHaveLength(2))
     expect(onMemberAdded).not.toHaveBeenCalled()
+  })
+
+  it('toasts the mapped catalog text when the server refuses the add (403 MANAGER_USER_NOT_EXCLUSIVE)', async () => {
+    vi.mocked(toast.error).mockClear()
+    vi.mocked(api.post).mockRejectedValue(
+      Object.assign(new Error('Request failed with status code 403'), {
+        response: {
+          status: 403,
+          data: {
+            statusCode: 403,
+            code: 'MANAGER_USER_NOT_EXCLUSIVE',
+            message: 'This person also works on other projects or teams',
+          },
+        },
+      }),
+    )
+    setup({ addMemberOpen: true })
+    await userEvent.click(screen.getAllByRole('button', { name: 'Додати' })[0]!)
+    await waitFor(() =>
+      expect(toast.error).toHaveBeenCalledWith(
+        'Ця людина працює також в інших проєктах або командах — зверніться до адміністратора',
+      ),
+    )
+    await waitFor(() => expect(screen.getAllByRole('button', { name: 'Додати' })).toHaveLength(2))
+  })
+
+  it('toasts the fallback text and clears the pending state when the error carries no message', async () => {
+    vi.mocked(toast.error).mockClear()
+    vi.mocked(api.post).mockRejectedValue({})
+    setup({ addMemberOpen: true })
+    await userEvent.click(screen.getAllByRole('button', { name: 'Додати' })[0]!)
+    await waitFor(() =>
+      expect(toast.error).toHaveBeenCalledWith('Не вдалося додати учасника — спробуйте ще раз'),
+    )
+    await waitFor(() => expect(screen.getAllByRole('button', { name: 'Додати' })).toHaveLength(2))
   })
 
   it('closing the picker via Escape calls onCloseAddMember', async () => {

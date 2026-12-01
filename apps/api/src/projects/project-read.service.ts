@@ -2,6 +2,7 @@ import { HttpStatus, Injectable } from '@nestjs/common'
 import { and, eq, inArray, isNull } from 'drizzle-orm'
 import type { EffectiveTeam, PendingSeniorShare, SessionUser } from '@crm/shared'
 import { apiError } from '../common/api-error'
+import { getManagerScope } from '../common/manager-scope'
 import { ApprovalsService } from '../approvals/approvals.service'
 import { DatabaseService } from '../database/database.service'
 import { projects, teamMembers, users } from '../database/schema'
@@ -115,6 +116,8 @@ export class ProjectReadService {
   }
 
   async findOne(id: string, currentUser: SessionUser) {
+    // SPEC-L-4: a MANAGER's scope refusal runs before the project is loaded with its people.
+    await this.access.assertManagerMayOpen(id, currentUser)
     const project = (await this.db.db.query.projects.findFirst({
       where: eq(projects.id, id),
       with: { senior: true, drop: true, members: { with: { user: true } }, legend: true },
@@ -143,6 +146,11 @@ export class ProjectReadService {
       currentUser.role === 'JUNIOR'
         ? undefined
         : await this.computeEffectiveTeam(project, currentUser.role)
+    // SR-M-2: the senior's team need not be his; a MANAGER reads only the HRs in his people scope.
+    if (currentUser.role === 'MANAGER' && effectiveTeam) {
+      const readable = (await getManagerScope(this.db, currentUser.id)).readableUserIds
+      effectiveTeam.hrs = effectiveTeam.hrs.filter((hr) => readable.has(hr.userId))
+    }
     // Skip the lookup for anyone who is not ADMIN or the affected SENIOR —
     // `mapProjectToDto` masks the field for every other role, same "don't pay
     // for a value nobody sees" reasoning as effectiveTeam immediately above.

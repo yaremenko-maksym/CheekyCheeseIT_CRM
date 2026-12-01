@@ -50,6 +50,8 @@ export interface RouteInfo {
 
 export interface ManagerDenyApp {
   manager: Session
+  /** A second onboarded MANAGER: the PR 3 scope specs prove one never reaches the other's rows. */
+  otherManager: Session
   admin: Session
   pool: Pool
   /** Every HTTP route the booted app serves (real controller metadata). */
@@ -78,7 +80,13 @@ export async function bootManagerDenyApp(ns: string): Promise<ManagerDenyApp> {
   const manager: Session = { id: nsId(ns, 1), email: `manager-${ns}@deny.spec`, role: 'MANAGER' }
   const admin: Session = { id: nsId(ns, 2), email: `admin-${ns}@deny.spec`, role: 'ADMIN' }
   const templateId = nsId(ns, 3)
-  await seedSessions(pool, manager, admin, templateId)
+  const otherManager: Session = {
+    id: nsId(ns, 0xfff0),
+    email: `manager2-${ns}@deny.spec`,
+    role: 'MANAGER',
+  }
+  const sessionIds = [manager.id, otherManager.id, admin.id]
+  await seedSessions(pool, [manager, otherManager], admin, templateId)
 
   await ensureCompiledApi()
   const { AppModule } = requireCompiled<{ AppModule: new () => object }>('app.module')
@@ -109,6 +117,7 @@ export async function bootManagerDenyApp(ns: string): Promise<ManagerDenyApp> {
 
   return {
     manager,
+    otherManager,
     admin,
     pool,
     routes,
@@ -130,15 +139,15 @@ export async function bootManagerDenyApp(ns: string): Promise<ManagerDenyApp> {
     get: (type) => app.get(type, { strict: false }),
     async close() {
       await app.close()
-      await cleanupSessions(pool, [manager.id, admin.id], templateId)
+      await cleanupSessions(pool, sessionIds, templateId)
       await pool.end()
     },
   }
 }
 
-async function seedSessions(pool: Pool, manager: Session, admin: Session, templateId: string) {
-  await cleanupSessions(pool, [manager.id, admin.id], templateId)
-  for (const u of [admin, manager]) {
+async function seedSessions(pool: Pool, managers: Session[], admin: Session, templateId: string) {
+  await cleanupSessions(pool, [...managers.map((m) => m.id), admin.id], templateId)
+  for (const u of [admin, ...managers]) {
     await pool.query(
       `INSERT INTO users (id, email, display_name, role) VALUES ($1, $2, $3, $4::role)`,
       [u.id, u.email, `Deny spec ${u.role}`, u.role],
@@ -150,16 +159,18 @@ async function seedSessions(pool: Pool, manager: Session, admin: Session, templa
      VALUES ($1, 'MANAGER', 900000 + (random() * 99999)::int, 'deny spec', false, $2)`,
     [templateId, admin.id],
   )
-  await pool.query(
-    `INSERT INTO employee_contracts (user_id, source_template_id, body_markdown, status, created_by_user_id)
-     VALUES ($1, $2, 'deny spec', 'SIGNED', $3)`,
-    [manager.id, templateId, admin.id],
-  )
-  await pool.query(
-    `INSERT INTO tos_acceptances (user_id, tos_version_id)
-     SELECT $1, id FROM tos_versions WHERE is_active ON CONFLICT DO NOTHING`,
-    [manager.id],
-  )
+  for (const manager of managers) {
+    await pool.query(
+      `INSERT INTO employee_contracts (user_id, source_template_id, body_markdown, status, created_by_user_id)
+       VALUES ($1, $2, 'deny spec', 'SIGNED', $3)`,
+      [manager.id, templateId, admin.id],
+    )
+    await pool.query(
+      `INSERT INTO tos_acceptances (user_id, tos_version_id)
+       SELECT $1, id FROM tos_versions WHERE is_active ON CONFLICT DO NOTHING`,
+      [manager.id],
+    )
+  }
 }
 
 async function cleanupSessions(pool: Pool, ids: string[], templateId: string) {

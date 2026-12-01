@@ -207,8 +207,8 @@ export const TAB_BAR: Record<Role, readonly string[]> = {
   JUNIOR: ['project', 'finance', 'legend', 'documents', 'pending'],
   HR: ['dashboard', 'interviews', 'vacancies', 'team', 'finance'],
   DROP: ['dashboard', 'finance', 'documents', 'team', 'pending'],
-  // MANAGER is default-deny on main (#1530): only /profile, /onboarding and /pending are open and
-  // his home is /profile. His real tab set comes with his scope PRs.
+  // MANAGER (#1530 + scope PR #1551): /profile, /onboarding, /pending, /team and /projects are open
+  // and his home is /profile. His phone tab set is not designed yet: /team and /projects sit in «Ще».
   MANAGER: ['profile', 'pending'],
 }
 

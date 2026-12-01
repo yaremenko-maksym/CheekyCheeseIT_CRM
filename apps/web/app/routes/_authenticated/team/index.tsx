@@ -14,6 +14,7 @@ import { getInitialsBySpaceSplit } from '@/lib/initials'
 import { useAuth } from '@/context/auth'
 import { useLocale } from '@/lib/i18n'
 import { useRoleGuard } from '@/hooks/use-role-guard'
+import { TEAM_PAGE_ROLES } from '@/lib/route-access'
 import { api } from '@/lib/axios'
 import { trackFeatureClick } from '@/lib/telemetry'
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar'
@@ -64,7 +65,7 @@ function TeamPage() {
   // and cannot be called from inside a `.map()` callback (Rules of Hooks).
   const dropRoleLabel = i18n._(ROLE_LABEL_MESSAGES.DROP)
   const locale = useLocale()
-  const { denied } = useRoleGuard(['ADMIN', 'SENIOR', 'JUNIOR', 'HR', 'DROP'])
+  const { denied } = useRoleGuard(TEAM_PAGE_ROLES)
   const { user } = useAuth()
   const navigate = useNavigate()
   const routeSearch = Route.useSearch()

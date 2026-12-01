@@ -15,9 +15,12 @@ export interface ProjectPermissions {
   /** ADMIN/HR open the edit dialog (field-scoped RBAC on the backend). */
   canOpenEdit: boolean
   canRemoveMembers: boolean
+  /** ADMIN/HR, and a MANAGER on his project (manager-role plan PR 3; the API scopes it). */
+  canAddMembers: boolean
   /**
    * HR and JUNIOR do not see project finance (backend emits rate/currency/share
-   * as null for them). ADMIN/SENIOR see everything (SENIOR read-only).
+   * as null for them). ADMIN/SENIOR see everything (SENIOR read-only); a MANAGER
+   * reads it on his own project.
    */
   canSeeProjectFinance: boolean
   canEditOverride: boolean
@@ -35,6 +38,8 @@ export function useProjectPermissions(
   const canManage = user?.role === 'ADMIN' || user?.role === 'HR'
   const canOpenEdit = canManage
   const canRemoveMembers = isAdmin
+  const canAddMembers = canManage || user?.role === 'MANAGER'
+  // MANAGER reads it on his project (owner Q3, 2026-11-30); the API scopes the transactions
   const canSeeProjectFinance = user?.role !== 'HR' && user?.role !== 'JUNIOR'
   const canEditOverride = isAdmin
   // Hoisted so the nullish-project guard is evaluated once; every optional chain
@@ -52,6 +57,7 @@ export function useProjectPermissions(
     canManage,
     canOpenEdit,
     canRemoveMembers,
+    canAddMembers,
     canSeeProjectFinance,
     canEditOverride,
     canAccessLegend,

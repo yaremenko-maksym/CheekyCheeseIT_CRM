@@ -142,7 +142,7 @@ describe.skipIf(!hasDatabaseUrl())(
           displayName: 'Attacker A',
           role: 'JUNIOR',
           actorRole: 'ADMIN',
-          actorId: 'actor-test-id',
+          actorId: EXISTING_USER_ID,
         }),
       ).rejects.toMatchObject({
         response: expect.objectContaining({ code: 'EMAIL_TAKEN_BY_ANOTHER_USER', statusCode: 409 }),
@@ -172,7 +172,7 @@ describe.skipIf(!hasDatabaseUrl())(
           displayName: 'Attacker B',
           role: 'JUNIOR',
           actorRole: 'ADMIN',
-          actorId: 'actor-test-id',
+          actorId: EXISTING_USER_ID,
         }),
       ).rejects.toMatchObject({
         response: expect.objectContaining({ code: 'EMAIL_TAKEN_BY_ANOTHER_USER', statusCode: 409 }),
@@ -193,7 +193,7 @@ describe.skipIf(!hasDatabaseUrl())(
         displayName: 'Clean New User',
         role: 'JUNIOR',
         actorRole: 'ADMIN',
-        actorId: 'actor-test-id',
+        actorId: EXISTING_USER_ID,
       })
 
       const workRow = await dbSvc.db.query.userEmails.findFirst({
@@ -246,7 +246,7 @@ describe.skipIf(!hasDatabaseUrl())(
           displayName: 'Bob (case-collision attempt)',
           role: 'JUNIOR',
           actorRole: 'ADMIN',
-          actorId: 'actor-test-id',
+          actorId: EXISTING_USER_ID,
         }),
       ).rejects.toMatchObject({
         response: expect.objectContaining({ code: 'EMAIL_TAKEN_BY_ANOTHER_USER', statusCode: 409 }),
@@ -266,7 +266,7 @@ describe.skipIf(!hasDatabaseUrl())(
           displayName: 'Carol (case-collision attempt)',
           role: 'JUNIOR',
           actorRole: 'ADMIN',
-          actorId: 'actor-test-id',
+          actorId: EXISTING_USER_ID,
         }),
       ).rejects.toMatchObject({
         response: expect.objectContaining({ code: 'EMAIL_TAKEN_BY_ANOTHER_USER', statusCode: 409 }),
@@ -289,7 +289,7 @@ describe.skipIf(!hasDatabaseUrl())(
           displayName: 'Takeover attempt',
           role: 'JUNIOR',
           actorRole: 'ADMIN',
-          actorId: 'actor-test-id',
+          actorId: EXISTING_USER_ID,
         }),
       ).rejects.toMatchObject({
         response: expect.objectContaining({ code: 'EMAIL_TAKEN_BY_ANOTHER_USER', statusCode: 409 }),

@@ -1,6 +1,7 @@
 import { Injectable, forwardRef, Inject, Optional } from '@nestjs/common'
 
-import { desc, isNull, sql } from 'drizzle-orm'
+import { and, desc, inArray, isNull, sql } from 'drizzle-orm'
+import { getManagerProjectIds } from '../common/manager-scope'
 import type {
   SessionUser,
   DropIncomesQuery,
@@ -51,7 +52,12 @@ import { roundShareAmount } from '@crm/shared'
 // file's old local-export surface — same binding as the @crm/shared import
 // above, not a second implementation.
 export { roundShareAmount }
-import { mapTx, type TxWithRelations } from './transaction-mapper.util'
+import {
+  MANAGER_PROJECT_TX_TYPES,
+  mapTx,
+  mapTxForManager,
+  type TxWithRelations,
+} from './transaction-mapper.util'
 import { loadTransactionForViewer } from './transaction-read.util'
 import {
   computeDropDistribution as computeDropDistributionImpl,
@@ -314,9 +320,23 @@ export class TransactionsService {
   ) {
     const privileged = currentUser.role === 'ADMIN'
     const showDeleted = privileged && filters?.includeDeleted === true
+    // Owner Q3 (2026-11-30): a MANAGER reads the finance of his own projects, scoped in SQL.
+    const managerProjectIds =
+      currentUser.role === 'MANAGER' ? await getManagerProjectIds(this.db, currentUser.id) : null
+    if (managerProjectIds?.length === 0) return []
 
     const allTxs = (await this.db.db.query.transactions.findMany({
-      ...(showDeleted ? {} : { where: isNull(transactions.deletedAt) }),
+      ...(managerProjectIds
+        ? {
+            where: and(
+              isNull(transactions.deletedAt),
+              inArray(transactions.projectId, managerProjectIds),
+              inArray(transactions.type, [...MANAGER_PROJECT_TX_TYPES]),
+            ),
+          }
+        : showDeleted
+          ? {}
+          : { where: isNull(transactions.deletedAt) }),
       // CR-809-M-6: order by the BUSINESS date, falling back to `created_at`
       // for the rows that predate #809 (and for any type that never carries a
       // `tx_date`). The list renders `txDate ?? createdAt` as "the date" and
@@ -402,6 +422,8 @@ export class TransactionsService {
           tx.type !== 'PAYOUT_ADMIN' &&
           tx.type !== 'PAYOUT_CONFIRMED',
       )
+    } else if (currentUser.role === 'MANAGER') {
+      // The WHERE above already holds him to his projects' income rows (allowlist).
     } else if (currentUser.role !== 'ADMIN') {
       // Allowlist, not fall-through: ADMIN sees all; a role without a branch
       // above sees nothing.
@@ -412,13 +434,15 @@ export class TransactionsService {
     if (filters?.type) result = result.filter((tx) => tx.type === filters.type)
     if (filters?.status) result = result.filter((tx) => tx.status === filters.status)
     if (filters?.projectId) result = result.filter((tx) => tx.projectId === filters.projectId)
-    if (filters?.seniorId) {
+    // Item 11/12: the counterparties are stripped from a MANAGER's rows, so he cannot filter on them.
+    if (filters?.seniorId && !managerProjectIds) {
       result = result.filter(
         (tx) => tx.senderId === filters.seniorId || tx.receiverId === filters.seniorId,
       )
     }
     if (filters?.month) result = result.filter((tx) => tx.salaryMonth === filters.month)
 
+    if (managerProjectIds) return result.map((tx) => mapTxForManager(tx, currentUser))
     return result.map((tx) => mapTx(tx, currentUser))
   }
 

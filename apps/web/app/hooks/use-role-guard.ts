@@ -10,7 +10,7 @@ import { resolveRoleHome } from '@/lib/route-access'
  * Complements the global layout guard in crm/route.tsx (defense-in-depth):
  * both resolve the redirect target via the same lib/route-access source.
  */
-export function useRoleGuard(allowedRoles: SessionUser['role'][]) {
+export function useRoleGuard(allowedRoles: readonly SessionUser['role'][]) {
   const { user, isLoading } = useAuth()
   const navigate = useNavigate()
 

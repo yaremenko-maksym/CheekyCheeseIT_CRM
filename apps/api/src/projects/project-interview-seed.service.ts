@@ -12,6 +12,7 @@ import {
   type User,
 } from '../database/schema'
 import type { DrizzleTx } from '../database/types'
+import { resolveTeamManagerId } from '../common/manager-scope'
 import { markProjectClientDirty } from '../job-sourcing/dirty-producers'
 import { NotificationsService } from '../notifications/notifications.service'
 import { PROJECT_APPROVAL_SUBJECT_TYPE } from './project-access.service'
@@ -78,6 +79,8 @@ export class ProjectInterviewSeedService {
         logoExternalUrl: null,
         startDate: new Date(),
         seniorId: interview.seniorId,
+        // Manager-role plan PR 3 (AC 6): the manager of the senior's team, as `create()` does.
+        managerId: await resolveTeamManagerId(conn, [interview.seniorId]),
         rate: 0,
         currency: 'USDT',
         techStack: interview.notesTechStack ?? null,

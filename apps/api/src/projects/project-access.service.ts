@@ -1,9 +1,12 @@
 import { ForbiddenException, HttpStatus, Injectable } from '@nestjs/common'
+import { eq } from 'drizzle-orm'
 import type { SessionUser } from '@crm/shared'
 import { ApprovalsService } from '../approvals/approvals.service'
 import { apiError } from '../common/api-error'
 import { getHrScope, hrScopeCoversProject, type HrScope } from '../common/hr-access.service'
+import { isExclusivelyMine } from '../common/manager-scope'
 import { DatabaseService } from '../database/database.service'
+import { projects } from '../database/schema'
 import type { ProjectWithRelations } from './project-map.util'
 
 /** `subjectType` the projects module registers its approvals under. */
@@ -41,12 +44,36 @@ export class ProjectAccessService {
    * @param user     - the acting user (SessionUser from JWT)
    */
   async assertHrCanManageProject(
-    project: { seniorId: string | null; dropId: string | null },
+    project: { seniorId: string | null; dropId: string | null; managerId?: string | null },
     user: SessionUser,
   ): Promise<void> {
+    // Manager-role plan PR 3 (design §5): a MANAGER manages only a project with
+    // `managerId = me`. A caller that passes no `managerId` refuses him.
+    if (user.role === 'MANAGER') {
+      if (project.managerId !== user.id) {
+        throw apiError('MANAGER_PROJECT_OUT_OF_SCOPE', HttpStatus.FORBIDDEN)
+      }
+      return
+    }
     if (user.role !== 'HR') return
     if (!(await this.hrCoversProject(user.id, project))) {
       throw apiError('PROJECT_NOT_IN_YOUR_TEAMS', HttpStatus.FORBIDDEN)
+    }
+  }
+
+  /**
+   * Design §5 "Set a project's senior / drop, add project members": a MANAGER may place only a
+   * user he created or who is already exclusively his. No-op for every other role.
+   */
+  async assertManagerMayStaff(
+    userIds: (string | null | undefined)[],
+    user: SessionUser,
+  ): Promise<void> {
+    if (user.role !== 'MANAGER') return
+    for (const id of userIds) {
+      if (id && !(await isExclusivelyMine(this.db, user.id, id))) {
+        throw apiError('MANAGER_USER_NOT_EXCLUSIVE', HttpStatus.FORBIDDEN)
+      }
     }
   }
 
@@ -61,6 +88,30 @@ export class ProjectAccessService {
   /** SENIOR and DROP user IDs that are active members of the HR's active teams. */
   getHrScope(hrId: string): Promise<HrScope> {
     return getHrScope(this.db, hrId)
+  }
+
+  /**
+   * SPEC-L-4: refuse a MANAGER on a foreign or archived ACTIVE project from a lightweight row,
+   * before the caller loads the project with its people. Same outcome as `assertAccess`:
+   * a missing project is 404; a non-ACTIVE one is left to `assertAccess` (404 unless an invited
+   * approver); an ACTIVE one not `managerId = me` or archived is 403. Other roles: no-op.
+   */
+  async assertManagerMayOpen(projectId: string, currentUser: SessionUser): Promise<void> {
+    if (currentUser.role !== 'MANAGER') return
+    const [row] = await this.db.db
+      .select({
+        status: projects.status,
+        managerId: projects.managerId,
+        archivedAt: projects.archivedAt,
+      })
+      .from(projects)
+      .where(eq(projects.id, projectId))
+      .limit(1)
+    if (!row) throw apiError('PROJECT_NOT_FOUND', HttpStatus.NOT_FOUND)
+    if (row.status !== 'ACTIVE') return
+    if (row.managerId !== currentUser.id || row.archivedAt !== null) {
+      throw new ForbiddenException()
+    }
   }
 
   async assertAccess(project: ProjectWithRelations, currentUser: SessionUser) {
@@ -88,6 +139,15 @@ export class ProjectAccessService {
     if (currentUser.role === 'ADMIN') return
     if (currentUser.role === 'SENIOR' && project.seniorId === currentUser.id) return
     if (currentUser.role === 'HR' && (await this.hrCoversProject(currentUser.id, project))) return
+    // Manager-role plan PR 3: projects scope = `managerId = me`, nothing else.
+    // QA-MED-1: an archived project is out of a MANAGER's scope (owner Q1), the same refusal as a
+    // foreign one — and as an archived team (`team-access.util.ts`).
+    if (
+      currentUser.role === 'MANAGER' &&
+      project.managerId === currentUser.id &&
+      project.archivedAt === null
+    )
+      return
     if (
       currentUser.role === 'JUNIOR' &&
       project.members.some((m) => m.userId === currentUser.id && m.leftAt === null)

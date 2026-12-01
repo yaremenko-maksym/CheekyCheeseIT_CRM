@@ -26,7 +26,7 @@ function oracle(item: NavItem, role: Role, isTeamless: boolean): boolean {
 }
 
 const ids = (items: readonly NavItem[]) => items.map((i) => i.id)
-// MANAGER is default-deny on main (#1530) and has no designed tab set yet.
+// MANAGER has no designed tab set yet (#1530, scope PR #1551).
 const FULL_NAV_ROLES = ROLES.filter((role) => role !== 'MANAGER')
 
 describe('nav-model', () => {
@@ -52,7 +52,7 @@ describe('nav-model', () => {
         expect(tabItemsFor(role, ctx), `${role} ${ctx.isTeamless}`).toHaveLength(4)
       }
     }
-    // MANAGER is default-deny (#1530): /pending and /profile are all he may open.
+    // MANAGER's tab ids are only profile + pending (#1530); /team and /projects (#1551) go to «Ще».
     for (const ctx of CONTEXTS) {
       expect(ids(tabItemsFor('MANAGER', ctx))).toEqual(['profile', 'pending'])
     }

@@ -29,7 +29,11 @@ export class ProjectMembersService {
   ) {}
 
   async addMember(projectId: string, userId: string, currentUser: SessionUser) {
-    if (currentUser.role !== 'ADMIN' && currentUser.role !== 'HR') {
+    if (
+      currentUser.role !== 'ADMIN' &&
+      currentUser.role !== 'HR' &&
+      currentUser.role !== 'MANAGER'
+    ) {
       throw new ForbiddenException()
     }
 
@@ -42,11 +46,18 @@ export class ProjectMembersService {
 
     // HR cross-team scoping: HR may only add members to projects in their own teams.
     await this.access.assertHrCanManageProject(project, currentUser)
+    // SR-M-1: a membership on an archived project would mint PENDING salaries on a dead project.
+    // Refused on the MANAGER path (the grant this PR opens); ADMIN/HR keep today's behaviour.
+    if (currentUser.role === 'MANAGER' && project.archivedAt) {
+      throw apiError('PROJECT_ALREADY_ARCHIVED', HttpStatus.BAD_REQUEST)
+    }
 
     const user = await this.db.db.query.users.findFirst({
       where: eq(users.id, userId),
     })
     if (!user) throw apiError('USER_NOT_FOUND', HttpStatus.NOT_FOUND)
+    // Manager-role plan PR 3 (design §5): a MANAGER adds only a user exclusively his.
+    await this.access.assertManagerMayStaff([userId], currentUser)
     // task-archived-user-completeness (AC1). A membership row is an ACCRUAL
     // SUBSCRIPTION, not a label: `createMonthlySalaries` walks
     // `project_members WHERE left_at IS NULL` and mints a fresh PENDING salary
@@ -126,7 +137,11 @@ export class ProjectMembersService {
   }
 
   async removeMember(projectId: string, userId: string, currentUser: SessionUser) {
-    if (currentUser.role !== 'ADMIN' && currentUser.role !== 'HR') {
+    if (
+      currentUser.role !== 'ADMIN' &&
+      currentUser.role !== 'HR' &&
+      currentUser.role !== 'MANAGER'
+    ) {
       throw new ForbiddenException()
     }
 
@@ -138,6 +153,10 @@ export class ProjectMembersService {
     if (!projectForScope) throw apiError('PROJECT_NOT_FOUND', HttpStatus.NOT_FOUND)
 
     await this.access.assertHrCanManageProject(projectForScope, currentUser)
+    // QA-MED-1 / owner Q1: his archived project is out of his scope, the same refusal as addMember.
+    if (currentUser.role === 'MANAGER' && projectForScope.archivedAt) {
+      throw apiError('PROJECT_ALREADY_ARCHIVED', HttpStatus.BAD_REQUEST)
+    }
 
     const activeMember = await this.db.db.query.projectMembers.findFirst({
       where: and(

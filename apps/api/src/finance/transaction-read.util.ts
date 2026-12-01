@@ -1,11 +1,17 @@
-import { HttpStatus } from '@nestjs/common'
+import { ForbiddenException, HttpStatus } from '@nestjs/common'
 import { and, eq } from 'drizzle-orm'
 import type { NodePgDatabase } from 'drizzle-orm/node-postgres'
 import type { SessionUser } from '@crm/shared'
 import { apiError } from '../common/api-error'
+import { getManagerProjectIds } from '../common/manager-scope'
 import * as schema from '../database/schema'
 import { transactions, type Transaction } from '../database/schema'
-import { mapTx, type TxWithRelations } from './transaction-mapper.util'
+import {
+  MANAGER_PROJECT_TX_TYPES,
+  mapTx,
+  mapTxForManager,
+  type TxWithRelations,
+} from './transaction-mapper.util'
 import {
   assertTransactionReadAccess,
   assertTransactionVisible,
@@ -40,6 +46,15 @@ export async function loadTransactionForViewer(
   // AC2: hidden from every non-ADMIN viewer, regardless of
   // ownership — MUST run before assertTransactionReadAccess (see that guard's doc).
   assertTransactionVisible(tx, currentUser)
+  // Owner Q3 (2026-11-30, item 11): a MANAGER reads an income row of his own project, stripped.
+  if (currentUser.role === 'MANAGER') {
+    const mine = await getManagerProjectIds({ db }, currentUser.id)
+    const allowedType = (MANAGER_PROJECT_TX_TYPES as readonly string[]).includes(tx.type)
+    if (!allowedType || !tx.projectId || !mine.includes(tx.projectId)) {
+      throw new ForbiddenException()
+    }
+    return mapTxForManager(tx, currentUser)
+  }
   assertTransactionReadAccess(tx, currentUser)
   // (masking of the internal counterparty happens in mapTx below via `currentUser`)
 

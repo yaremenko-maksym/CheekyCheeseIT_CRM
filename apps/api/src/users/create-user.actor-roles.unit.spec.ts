@@ -21,7 +21,7 @@ const ACTOR_MAY_CREATE: Record<Role, boolean> = {
   SENIOR: false,
   JUNIOR: false,
   DROP: false,
-  MANAGER: false,
+  MANAGER: true, // manager-role plan PR 3: scoped by assertManagerMayCreate
 }
 
 /** true = the actor got past the role check (whatever happened later); false = refused by it. */

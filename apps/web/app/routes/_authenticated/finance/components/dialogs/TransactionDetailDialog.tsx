@@ -194,9 +194,12 @@ function SeniorIncomeContent({ tx }: { tx: TransactionDto }) {
   const locale = useLocale()
   return (
     <>
-      <Row icon={<User className="h-4 w-4" />} label={t`Сеньйор`}>
-        <UserLink id={tx.receiverId} name={tx.receiverName} />
-      </Row>
+      {/* SO3-L-1: a MANAGER's allowlist mapper strips the receiver — no "—" person row then. */}
+      {tx.receiverId && (
+        <Row icon={<User className="h-4 w-4" />} label={t`Сеньйор`}>
+          <UserLink id={tx.receiverId} name={tx.receiverName} />
+        </Row>
+      )}
       {tx.projectId && (
         <Row icon={<Briefcase className="h-4 w-4" />} label={t`Проєкт`}>
           <ProjectLink id={tx.projectId} name={tx.projectName} />

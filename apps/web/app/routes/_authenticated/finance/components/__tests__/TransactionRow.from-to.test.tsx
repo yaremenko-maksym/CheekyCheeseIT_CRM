@@ -362,3 +362,31 @@ describe('TransactionRow — date column (mutation-gate coverage)', () => {
     expect(screen.getByText('05.03.26')).toBeInTheDocument()
   })
 })
+
+describe('TransactionRow — MANAGER parties cell (QA-LOW-3)', () => {
+  // A MANAGER's income row: every party field stripped by the API, project kept.
+  const stripped = makeTx({
+    type: 'SENIOR_INCOME',
+    senderLabel: null,
+    receiverId: null,
+    receiverName: null,
+    recipientId: null,
+    projectId: '88888888-8888-4888-8888-888888888888',
+    projectName: 'Acme',
+  })
+
+  it('MANAGER: only the project link, no dangling arrow or dash', () => {
+    const { container } = renderRow(stripped, 'MANAGER')
+    expect(screen.getByText('Acme')).toBeInTheDocument()
+    expect(screen.queryByText('—')).not.toBeInTheDocument()
+    // eslint-disable-next-line testing-library/no-container, testing-library/no-node-access
+    expect(container.querySelector('.lucide-arrow-right')).toBeNull()
+  })
+
+  it('ADMIN on the same row still gets the sender and receiver pair', () => {
+    const { container } = renderRow(stripped, 'ADMIN')
+    expect(screen.getByText('—')).toBeInTheDocument()
+    // eslint-disable-next-line testing-library/no-container, testing-library/no-node-access
+    expect(container.querySelector('.lucide-arrow-right')).not.toBeNull()
+  })
+})

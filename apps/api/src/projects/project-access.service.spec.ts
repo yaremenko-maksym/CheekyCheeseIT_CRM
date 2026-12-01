@@ -271,3 +271,66 @@ describe('ProjectAccessService.assertAccess — no cross-role leakage', () => {
     await expect(svc.assertAccess(many, user('JUNIOR'))).resolves.toBeUndefined()
   })
 })
+
+describe('ProjectAccessService.assertManagerMayOpen (SPEC-L-4)', () => {
+  function withRow(row: Record<string, unknown> | undefined) {
+    const limit = vi.fn().mockResolvedValue(row ? [row] : [])
+    const where = vi.fn().mockReturnValue({ limit })
+    const from = vi.fn().mockReturnValue({ where })
+    const select = vi.fn().mockReturnValue({ from })
+    const svc = new ProjectAccessService({ db: { select } } as never, {} as never)
+    return { svc, select, limit }
+  }
+  const mine = { status: 'ACTIVE', managerId: 'm-1', archivedAt: null }
+
+  it.each(['ADMIN', 'HR', 'SENIOR', 'JUNIOR', 'DROP', 'ACCOUNTANT'] as const)(
+    '%s: no-op, no query',
+    async (role) => {
+      const { svc, select } = withRow(mine)
+      await expect(svc.assertManagerMayOpen('p-1', user(role, 'm-1'))).resolves.toBeUndefined()
+      expect(select).not.toHaveBeenCalled()
+    },
+  )
+
+  it('MANAGER, his live ACTIVE project: passes, reads only status/managerId/archivedAt', async () => {
+    const { svc, select, limit } = withRow(mine)
+    await expect(svc.assertManagerMayOpen('p-1', user('MANAGER', 'm-1'))).resolves.toBeUndefined()
+    expect(select).toHaveBeenCalledWith({
+      status: expect.anything(),
+      managerId: expect.anything(),
+      archivedAt: expect.anything(),
+    })
+    expect(limit).toHaveBeenCalledWith(1)
+  })
+
+  it('MANAGER, missing project: 404, not 403', async () => {
+    const { svc } = withRow(undefined)
+    const err = await svc
+      .assertManagerMayOpen('p-x', user('MANAGER', 'm-1'))
+      .catch((e: unknown) => e)
+    expect(err).toMatchObject({ status: HttpStatus.NOT_FOUND })
+    expect(err).not.toBeInstanceOf(ForbiddenException)
+  })
+
+  it('MANAGER, foreign ACTIVE project: 403', async () => {
+    const { svc } = withRow({ ...mine, managerId: 'm-2' })
+    await expect(svc.assertManagerMayOpen('p-1', user('MANAGER', 'm-1'))).rejects.toBeInstanceOf(
+      ForbiddenException,
+    )
+  })
+
+  it('MANAGER, his archived ACTIVE project: 403', async () => {
+    const { svc } = withRow({ ...mine, archivedAt: new Date() })
+    await expect(svc.assertManagerMayOpen('p-1', user('MANAGER', 'm-1'))).rejects.toBeInstanceOf(
+      ForbiddenException,
+    )
+  })
+
+  it.each(['DRAFT', 'REJECTED'])(
+    'MANAGER, foreign archived %s project: left to assertAccess (its 404 stays)',
+    async (status) => {
+      const { svc } = withRow({ ...mine, status, managerId: 'm-2', archivedAt: new Date() })
+      await expect(svc.assertManagerMayOpen('p-1', user('MANAGER', 'm-1'))).resolves.toBeUndefined()
+    },
+  )
+})

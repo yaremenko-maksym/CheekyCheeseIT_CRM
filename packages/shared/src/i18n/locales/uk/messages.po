@@ -1122,6 +1122,10 @@ msgstr "Підключено"
 msgid "Опис вакансії ще завантажується"
 msgstr "Опис вакансії ще завантажується"
 
+#: apps/web/app/routes/_authenticated/projects/ProjectNotFound.tsx
+msgid "Проєкт не знайдено"
+msgstr "Проєкт не знайдено"
+
 #: apps/web/app/components/senior-availability/SeniorAvailabilityLabel.tsx
 #: apps/web/app/components/senior-availability/SeniorAvailabilitySection.tsx
 msgctxt "senior availability"
@@ -3778,8 +3782,28 @@ msgstr "Цей документ належить іншому проєкту"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/auth-users-projects.ts
+msgid "api-error.MANAGER_CREATE_ROLE_FORBIDDEN"
+msgstr "Менеджер може створити лише сеньйора, джуніора або HR"
+
+#. js-lingui-explicit-id
+#: packages/shared/src/schemas/api-errors/auth-users-projects.ts
+msgid "api-error.MANAGER_PROJECT_OUT_OF_SCOPE"
+msgstr "Це не ваш проєкт"
+
+#. js-lingui-explicit-id
+#: packages/shared/src/schemas/api-errors/auth-users-projects.ts
 msgid "api-error.MANAGER_ROLE_CHANGE_FORBIDDEN"
 msgstr "Роль менеджера задають лише під час створення профілю — змінити її не можна"
+
+#. js-lingui-explicit-id
+#: packages/shared/src/schemas/api-errors/auth-users-projects.ts
+msgid "api-error.MANAGER_TEAM_OUT_OF_SCOPE"
+msgstr "Це не ваша команда"
+
+#. js-lingui-explicit-id
+#: packages/shared/src/schemas/api-errors/auth-users-projects.ts
+msgid "api-error.MANAGER_USER_NOT_EXCLUSIVE"
+msgstr "Ця людина працює також в інших проєктах або командах — зверніться до адміністратора"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/meeting-recorder.ts
@@ -4737,6 +4761,7 @@ msgstr "ПриватБанк"
 msgid "Мій проєкт"
 msgstr "Мій проєкт"
 
+#: apps/web/app/routes/_authenticated/projects/ProjectNotFound.tsx
 #: apps/web/app/routes/_authenticated/team/team-detail/components/TeamNotFound.tsx
 msgid "Повернутися до списку"
 msgstr "Повернутися до списку"
@@ -4847,6 +4872,7 @@ msgstr "Підключення увімкнено"
 #: apps/web/app/components/job-queue/JobQueueList.tsx
 #: apps/web/app/components/job-queue/PreviewContinuation.tsx
 #: apps/web/app/routes/_authenticated/job-queue/index.tsx
+#: apps/web/app/routes/_authenticated/projects/ProjectNotFound.tsx
 msgid "Спробувати ще раз"
 msgstr "Спробувати ще раз"
 
@@ -6610,6 +6636,10 @@ msgstr "Потребує заповнення"
 #: apps/web/app/routes/_authenticated/stats.tsx
 msgid "Команда — активність"
 msgstr "Команда — активність"
+
+#: apps/web/app/routes/_authenticated/projects/ProjectNotFound.tsx
+msgid "Можливо, у вас немає доступу до цього проєкту"
+msgstr "Можливо, у вас немає доступу до цього проєкту"
 
 #: apps/web/app/components/shell/UploadIndicator.tsx
 msgid "{n, plural, one {# файл} few {# файли} many {# файлів} other {# файлу}}"
@@ -13991,6 +14021,11 @@ msgstr "Чекають"
 msgid "Країну не знайдено"
 msgstr "Країну не знайдено"
 
+#: apps/web/app/routes/_authenticated/projects/ProjectNotFound.tsx
+msgid "Не вдалося завантажити проєкт"
+msgstr "Не вдалося завантажити проєкт"
+
+#: apps/web/app/routes/_authenticated/projects/ProjectMemberDialogs.tsx
 #: apps/web/app/routes/_authenticated/team/$teamId.tsx
 msgid "Не вдалося додати учасника — спробуйте ще раз"
 msgstr "Не вдалося додати учасника — спробуйте ще раз"
@@ -14037,6 +14072,10 @@ msgstr "Перетягніть «До CRM» на панель закладок, 
 #: apps/web/app/routes/_authenticated/admin/tos.index.tsx
 msgid "Історія версій"
 msgstr "Історія версій"
+
+#: apps/web/app/routes/_authenticated/projects/ProjectMemberDialogs.tsx
+msgid "Не вдалося прибрати учасника — спробуйте ще раз"
+msgstr "Не вдалося прибрати учасника — спробуйте ще раз"
 
 #: apps/web/app/components/job-sourcing/readiness-reason.ts
 msgid "джерело ще не підключено"

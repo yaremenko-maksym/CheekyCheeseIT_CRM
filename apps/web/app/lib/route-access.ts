@@ -15,7 +15,8 @@ import type { SessionUser } from '@crm/shared'
 export type Role = SessionUser['role']
 
 // MANAGER (manager-role plan PR 2) is default-deny: he is listed only where ALL_ROLES is used, i.e.
-// his self routes /profile, /onboarding and /pending. Each later grant adds him to its own entry.
+// his self routes /profile, /onboarding and /pending. Each later grant adds him to its own entry:
+// PR 3 opens /team and /projects (his teams and projects, scoped by the API).
 const ALL_ROLES: readonly Role[] = ['ADMIN', 'SENIOR', 'JUNIOR', 'HR', 'DROP', 'MANAGER']
 
 /**
@@ -26,6 +27,26 @@ const ALL_ROLES: readonly Role[] = ['ADMIN', 'SENIOR', 'JUNIOR', 'HR', 'DROP', '
  * роли удалённого роута `/dashboard`. Источник истины для NAV_ITEMS «Дашборд».
  */
 export const DASHBOARD_NAV_ROLES: readonly Role[] = ['ADMIN', 'SENIOR', 'HR', 'DROP']
+
+/**
+ * Per-page `useRoleGuard` lists (defense-in-depth under ROUTE_ACCESS). They must admit every role
+ * the route map admits, or a role the map opened is bounced by the page (manager-role plan PR 3).
+ * JUNIOR is listed on top of the map: the layout guard redirects him before the page renders.
+ */
+export const TEAM_PAGE_ROLES: readonly Role[] = [
+  'ADMIN',
+  'SENIOR',
+  'JUNIOR',
+  'HR',
+  'DROP',
+  'MANAGER',
+]
+export const PROJECTS_PAGE_ROLES: readonly Role[] = ['ADMIN', 'SENIOR', 'HR', 'JUNIOR', 'MANAGER']
+
+/** Who creates and manages projects on /projects (design §5: a MANAGER creates his own). */
+export function canManageProjects(role: Role | undefined): boolean {
+  return role === 'ADMIN' || role === 'HR' || role === 'MANAGER'
+}
 
 /**
  * Карта: префикс CRM-роута → роли, которым доступен этот раздел.
@@ -61,10 +82,10 @@ export const ROUTE_ACCESS: ReadonlyArray<{ prefix: string; roles: readonly Role[
   { prefix: '/stats', roles: ['ADMIN'] },
 
   // Команда — ADMIN/SENIOR/HR/DROP (DROP видит свою команду).
-  { prefix: '/team', roles: ['ADMIN', 'SENIOR', 'HR', 'DROP'] },
+  { prefix: '/team', roles: ['ADMIN', 'SENIOR', 'HR', 'DROP', 'MANAGER'] },
 
   // Проекты (список + деталь $projectId) — без JUNIOR/DROP.
-  { prefix: '/projects', roles: ['ADMIN', 'SENIOR', 'HR'] },
+  { prefix: '/projects', roles: ['ADMIN', 'SENIOR', 'HR', 'MANAGER'] },
 
   // Собеседования — ADMIN/SENIOR/HR.
   { prefix: '/interviews', roles: ['ADMIN', 'SENIOR', 'HR'] },

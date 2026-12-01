@@ -116,6 +116,11 @@ export const users = pgTable(
     archivedAt: timestamp('archived_at', { withTimezone: true }),
     // Admin note (single overwriteable text field)
     adminNote: text('admin_note'),
+    // Manager-role plan PR 3 (design §5): who created this user. A MANAGER may write a user with no
+    // active project or team only when he created him. NULL for every user created before PR 3.
+    createdById: uuid('created_by_id').references((): AnyPgColumn => users.id, {
+      onDelete: 'set null',
+    }),
     createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
     updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
     // Senior roles PR 2: a SENIOR's technical roles (the 33 senior-selectable ids, sorted, no
@@ -288,6 +293,9 @@ export const teams = pgTable('teams', {
   // type='DROP'. Drop role - phase 1.
   type: teamTypeEnum('type').notNull().default('SENIOR'),
   telegram: varchar('telegram', { length: 500 }),
+  // Manager-role plan PR 3 (design §5): the team's one MANAGER; seeds `projects.managerId` of a
+  // new project of this team's senior / drop. Changed only by ADMIN.
+  managerId: uuid('manager_id').references((): AnyPgColumn => users.id, { onDelete: 'set null' }),
   // Optional Telegram channel handle (5–32 latin chars / digits / _, optional @).
   // Edited from the SENIOR's Edit dialog and propagates here via UsersService.adminUpdateUser.
   telegramChannel: text('telegram_channel'),

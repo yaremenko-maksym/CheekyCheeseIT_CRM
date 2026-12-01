@@ -1122,6 +1122,10 @@ msgstr "Connected"
 msgid "Опис вакансії ще завантажується"
 msgstr "The job description is still loading"
 
+#: apps/web/app/routes/_authenticated/projects/ProjectNotFound.tsx
+msgid "Проєкт не знайдено"
+msgstr "Project not found"
+
 #: apps/web/app/components/senior-availability/SeniorAvailabilityLabel.tsx
 #: apps/web/app/components/senior-availability/SeniorAvailabilitySection.tsx
 msgctxt "senior availability"
@@ -3778,8 +3782,28 @@ msgstr "This document belongs to another project"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/auth-users-projects.ts
+msgid "api-error.MANAGER_CREATE_ROLE_FORBIDDEN"
+msgstr "A manager can only create a senior, a junior or HR"
+
+#. js-lingui-explicit-id
+#: packages/shared/src/schemas/api-errors/auth-users-projects.ts
+msgid "api-error.MANAGER_PROJECT_OUT_OF_SCOPE"
+msgstr "This isn't your project"
+
+#. js-lingui-explicit-id
+#: packages/shared/src/schemas/api-errors/auth-users-projects.ts
 msgid "api-error.MANAGER_ROLE_CHANGE_FORBIDDEN"
 msgstr "The manager role is set only when the profile is created and can't be changed"
+
+#. js-lingui-explicit-id
+#: packages/shared/src/schemas/api-errors/auth-users-projects.ts
+msgid "api-error.MANAGER_TEAM_OUT_OF_SCOPE"
+msgstr "This isn't your team"
+
+#. js-lingui-explicit-id
+#: packages/shared/src/schemas/api-errors/auth-users-projects.ts
+msgid "api-error.MANAGER_USER_NOT_EXCLUSIVE"
+msgstr "This person also works outside your projects and teams — ask an administrator"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/meeting-recorder.ts
@@ -4737,6 +4761,7 @@ msgstr "PrivatBank"
 msgid "Мій проєкт"
 msgstr "My project"
 
+#: apps/web/app/routes/_authenticated/projects/ProjectNotFound.tsx
 #: apps/web/app/routes/_authenticated/team/team-detail/components/TeamNotFound.tsx
 msgid "Повернутися до списку"
 msgstr "Back to the list"
@@ -4847,6 +4872,7 @@ msgstr "Connection enabled"
 #: apps/web/app/components/job-queue/JobQueueList.tsx
 #: apps/web/app/components/job-queue/PreviewContinuation.tsx
 #: apps/web/app/routes/_authenticated/job-queue/index.tsx
+#: apps/web/app/routes/_authenticated/projects/ProjectNotFound.tsx
 msgid "Спробувати ще раз"
 msgstr "Try again"
 
@@ -6610,6 +6636,10 @@ msgstr "Needs to be filled in"
 #: apps/web/app/routes/_authenticated/stats.tsx
 msgid "Команда — активність"
 msgstr "Team — activity"
+
+#: apps/web/app/routes/_authenticated/projects/ProjectNotFound.tsx
+msgid "Можливо, у вас немає доступу до цього проєкту"
+msgstr "You may not have access to this project"
 
 #: apps/web/app/components/shell/UploadIndicator.tsx
 msgid "{n, plural, one {# файл} few {# файли} many {# файлів} other {# файлу}}"
@@ -13991,6 +14021,11 @@ msgstr "Awaiting"
 msgid "Країну не знайдено"
 msgstr "Country not found"
 
+#: apps/web/app/routes/_authenticated/projects/ProjectNotFound.tsx
+msgid "Не вдалося завантажити проєкт"
+msgstr "Could not load the project"
+
+#: apps/web/app/routes/_authenticated/projects/ProjectMemberDialogs.tsx
 #: apps/web/app/routes/_authenticated/team/$teamId.tsx
 msgid "Не вдалося додати учасника — спробуйте ще раз"
 msgstr "Could not add the member — try again"
@@ -14037,6 +14072,10 @@ msgstr "Drag “To CRM” to the bookmarks bar instead of clicking it."
 #: apps/web/app/routes/_authenticated/admin/tos.index.tsx
 msgid "Історія версій"
 msgstr "Version history"
+
+#: apps/web/app/routes/_authenticated/projects/ProjectMemberDialogs.tsx
+msgid "Не вдалося прибрати учасника — спробуйте ще раз"
+msgstr "Could not remove the member — try again"
 
 #: apps/web/app/components/job-sourcing/readiness-reason.ts
 msgid "джерело ще не підключено"

@@ -1,8 +1,12 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { SQL } from 'drizzle-orm'
 import { PgDialect } from 'drizzle-orm/pg-core'
+import type { SessionUser } from '@crm/shared'
+import { getManagerScope } from '../common/manager-scope'
 import { ProjectReadService } from './project-read.service'
 import type { ProjectWithRelations } from './project-map.util'
+
+vi.mock('../common/manager-scope', () => ({ getManagerScope: vi.fn() }))
 
 type TeamRow = {
   userId: string
@@ -113,5 +117,88 @@ describe('ProjectReadService.loadPendingSeniorShare', () => {
     })
     const cleared = await h.service.loadPendingSeniorShare('p1', senior, null, new Map())
     expect(cleared?.percent).toBeNull()
+  })
+})
+
+describe('ProjectReadService.findOne — effectiveTeam HRs for a MANAGER (SR-M-2)', () => {
+  const D = new Date('2026-01-02T03:04:05.000Z')
+  const project = {
+    id: 'p1',
+    name: 'Proj',
+    companyName: 'Acme',
+    startDate: D,
+    seniorId: 'sen1',
+    dropId: null,
+    rate: 100,
+    currency: 'USD',
+    status: 'ACTIVE',
+    archivedAt: null,
+    createdAt: D,
+    updatedAt: D,
+    senior: { id: 'sen1', role: 'SENIOR', displayName: 'Sen', seniorSharePercent: 40 },
+    drop: null,
+    legend: null,
+    members: [],
+  }
+  const hr = (userId: string) => ({
+    id: 'tm-' + userId,
+    userId,
+    displayName: userId,
+    email: userId + '@x.test',
+    avatarUrl: null,
+    avatarDocumentId: null,
+    role: 'HR' as const,
+  })
+
+  function setup() {
+    const findFirst = vi.fn(async () => project)
+    const db = { db: { query: { projects: { findFirst } } } }
+    const approvals = { getStatus: vi.fn(async () => null) }
+    const access = {
+      assertAccess: vi.fn(async () => undefined),
+      assertManagerMayOpen: vi.fn(async () => undefined),
+    }
+    const service = new ProjectReadService(db as never, access as never, approvals as never)
+    vi.spyOn(service, 'loadTeamOverridesBySenior').mockResolvedValue(new Map())
+    vi.spyOn(service, 'computeEffectiveTeam').mockResolvedValue({
+      senior: null,
+      drop: null,
+      hrs: [hr('hr-in'), hr('hr-out')],
+      juniors: [],
+    } as never)
+    return { service, db, findFirst, access }
+  }
+
+  const viewer = (role: SessionUser['role']) =>
+    ({ id: 'viewer-1', role, email: 'v@x.test' }) as SessionUser
+
+  it('a MANAGER keeps only the HRs in his people scope', async () => {
+    vi.mocked(getManagerScope).mockResolvedValueOnce({
+      readableUserIds: new Set(['hr-in', 'sen1']),
+    })
+    const { service, db } = setup()
+    const dto = await service.findOne('p1', viewer('MANAGER'))
+    expect(dto.effectiveTeam?.hrs.map((h) => h.userId)).toEqual(['hr-in'])
+    expect(vi.mocked(getManagerScope)).toHaveBeenCalledWith(db, 'viewer-1')
+  })
+
+  it.each(['ADMIN', 'HR', 'SENIOR'] as const)('%s keeps every HR, no scope read', async (role) => {
+    vi.mocked(getManagerScope).mockClear()
+    const { service } = setup()
+    const dto = await service.findOne('p1', viewer(role))
+    expect(dto.effectiveTeam?.hrs.map((h) => h.userId)).toEqual(['hr-in', 'hr-out'])
+    expect(vi.mocked(getManagerScope)).not.toHaveBeenCalled()
+  })
+
+  it('SPEC-L-4: the MANAGER pre-check runs before the project is loaded with its people', async () => {
+    const { service, findFirst, access } = setup()
+    access.assertManagerMayOpen.mockRejectedValueOnce(new Error('refused'))
+    await expect(service.findOne('p1', viewer('MANAGER'))).rejects.toThrow('refused')
+    expect(access.assertManagerMayOpen).toHaveBeenCalledWith(
+      'p1',
+      expect.objectContaining({ id: 'viewer-1' }),
+    )
+    expect(findFirst).not.toHaveBeenCalled()
+    expect(access.assertAccess).not.toHaveBeenCalled()
   })
 })

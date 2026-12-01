@@ -1,7 +1,8 @@
 import { Injectable } from '@nestjs/common'
 import { and, eq, inArray, isNull, or } from 'drizzle-orm'
-import type { ActionKey, TabKey, ViewPermissions } from '@crm/shared'
+import type { ActionKey, Role, TabKey, ViewPermissions } from '@crm/shared'
 import { getHrScope } from '../common/hr-access.service'
+import { getManagerScope } from '../common/manager-scope'
 import { DatabaseService } from '../database/database.service'
 import { projectMembers, teamMembers, visibleProjects, type User } from '../database/schema'
 import { canAccessResume } from '../resumes/resume-access'
@@ -17,9 +18,25 @@ function canSeeResumeTab(viewer: User, target: User): boolean {
   return canAccessResume({ id: viewer.id, role: viewer.role }, target.id, 'read')
 }
 
+/**
+ * Manager-role plan PR 3 (design §5 "See users"): the roles of the people a MANAGER reads. An ADMIN
+ * or another MANAGER sharing his team or project stays closed to him.
+ */
+export const MANAGER_READABLE_TARGET_ROLES: ReadonlySet<string> = new Set<Role>([
+  'SENIOR',
+  'JUNIOR',
+  'HR',
+  'DROP',
+])
+
 @Injectable()
 export class UsersAccessService {
   constructor(private db: DatabaseService) {}
+
+  /** Manager-role plan PR 3 (design §5): the people a MANAGER reads. */
+  async managerReadableUserIds(managerId: string): Promise<Set<string>> {
+    return (await getManagerScope(this.db, managerId)).readableUserIds
+  }
 
   async getViewPermissions(viewer: User, target: User): Promise<ViewPermissions> {
     const isSelf = viewer.id === target.id
@@ -224,6 +241,21 @@ export class UsersAccessService {
         //  but is explicitly out of scope per task-junior-ux-1-backend §2 side-fix.)
       }
       // target.role === 'JUNIOR': intentionally fall through with no tabs (403 at route level).
+    } else if (isManager) {
+      // manager-role plan PR 3 (design §5 "See users": people in scope, read). The overview card
+      // only: the projects / team / finance / requisites / documents tabs and the admin note,
+      // FOP PII, legal name and personal address stay closed until the owner grants them.
+      if (
+        MANAGER_READABLE_TARGET_ROLES.has(target.role) &&
+        (await this.managerReadableUserIds(viewer.id)).has(target.id)
+      ) {
+        tabs.push('overview')
+        fields.techStack = targetHasTechStack
+        fields.registrationDate = true
+        fields.realContacts = true
+        fields.adminNote = false
+        fields.fopPii = false
+      }
     } else if (isJunior && targetIsLegendSubject) {
       // JUNIOR can view the legend of the SENIOR or DROP associated with their active project.
       // For SENIOR: projects.seniorId = target. For DROP: projects.dropId = target.
