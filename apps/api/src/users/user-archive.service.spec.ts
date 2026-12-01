@@ -388,6 +388,15 @@ describe('UserArchiveService.unarchive / unarchivePairTx', () => {
     })
   })
 
+  // Review round 4 on PR #1559 (SO-R3-1): the first read of the pair-unarchive is the user row,
+  // locked FOR UPDATE, so two concurrent unarchives of one user serialise.
+  it('locks the user row FOR UPDATE on its first read', async () => {
+    const { svc, forCalls, reads } = makeService([[user('HR', { archivedAt })], [user('HR')]])
+    await svc.unarchive('u1', 'a1')
+    expect(forCalls).toEqual(['update'])
+    expect(reads[0]).toEqual({ where: '"users"."id" = $1', params: ['u1'] })
+  })
+
   it('HR: clears archivedAt, audits previous value, does not touch teams', async () => {
     const { svc, updates, audit, teamAudit } = makeService([
       [user('HR', { archivedAt })],

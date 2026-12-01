@@ -449,8 +449,7 @@ describe('addTeamMember', () => {
     },
   )
 
-  // Review round 2 (SO-1) narrowed in round 3: one active DROP per DROP team, for every actor,
-  // read inside the write's transaction under a lock on the team row (SR-L-3).
+  // SO-1 (rounds 2-3): one active DROP per DROP team, every actor; locked user row, then team row.
   it.each([
     ['the ADMIN', admin],
     ['a MANAGER', manager],
@@ -461,7 +460,7 @@ describe('addTeamMember', () => {
       const m = makeDeps({
         team: dropTeam([], 'mgr-1'), // his team, so only the drop guard can refuse the MANAGER
         user: { role: 'DROP', displayName: 'D' },
-        txRows: [[{ id: 'T1' }], [{ userId: 'd0' }]],
+        txRows: [[{ role: 'DROP' }], [{ id: 'T1' }], [{ userId: 'd0' }]],
       })
       await expect(addTeamMember(m.deps, 'T1', 'u1', actor)).rejects.toMatchObject(
         refusal(400, 'TEAM_ALREADY_HAS_DROP'),
@@ -471,23 +470,25 @@ describe('addTeamMember', () => {
     },
   )
 
-  it('a drop on another live drop team: 400 TEAM_DROP_ON_OTHER_DROP_TEAM, nothing written', async () => {
-    const m = makeDeps({
-      team: dropTeam([]),
-      user: { role: 'DROP', displayName: 'D' },
-      txRows: [[{ id: 'T1' }], [], [{ teamId: 'T9' }]],
-    })
-    await expect(addTeamMember(m.deps, 'T1', 'u1', admin)).rejects.toMatchObject(
-      refusal(400, 'TEAM_DROP_ON_OTHER_DROP_TEAM'),
-    )
+  const DROP_USER = { role: 'DROP', displayName: 'D' } as const
+  const OTHER_DROP_TEAM = [[{ role: 'DROP' }], [{ id: 'T1' }], [], [{ teamId: 'T9' }]]
+  it.each([
+    ['a drop on another live drop team', OTHER_DROP_TEAM, 'TEAM_DROP_ON_OTHER_DROP_TEAM'],
+    ['a drop whose role changed before the lock', [[{ role: 'JUNIOR' }]], 'USER_NOT_DROP'],
+    ['a drop row gone under the lock', [[]], 'USER_NOT_DROP'],
+  ])('%s: 400 %s, nothing written', async (_l, txRows, code) => {
+    const m = makeDeps({ team: dropTeam([]), user: DROP_USER, txRows })
+    await expect(addTeamMember(m.deps, 'T1', 'u1', admin)).rejects.toMatchObject(refusal(400, code))
     expect(m.inserts).toHaveLength(0)
   })
 
-  it('the drop guard locks the team row, then reads both conditions in the transaction', async () => {
-    const m = makeDeps({ team: dropTeam([]), user: { role: 'DROP', displayName: 'D' } })
+  it('the drop guard locks the user row, then the team row, then reads both conditions', async () => {
+    const m = makeDeps({ team: dropTeam([]), user: DROP_USER, txRows: [[{ role: 'DROP' }]] })
     await addTeamMember(m.deps, 'T1', 'u1', admin)
     expect(m.inserts).toHaveLength(1)
-    const [lock, drops, others] = m.txSelects
+    const [userLock, lock, drops, others] = m.txSelects
+    expect(userLock).toMatchObject({ fields: ['role'], table: users, lock: 'update' })
+    expect(render(userLock!.where!)).toMatchObject({ sql: '"users"."id" = $1', params: ['u1'] })
     expect(lock).toMatchObject({ fields: ['id'], table: teams, lock: 'update' })
     expect(render(lock!.where!)).toMatchObject({ sql: '"teams"."id" = $1', params: ['T1'] })
     expect(drops).toMatchObject({ fields: ['userId'], table: teamMembers, join: users })
@@ -505,9 +506,9 @@ describe('addTeamMember', () => {
   it('the drop guard also runs when a left drop row is reactivated', async () => {
     const m = makeDeps({
       team: dropTeam([]),
-      user: { role: 'DROP', displayName: 'D' },
+      user: DROP_USER,
       existing: { id: 'row-u1', leftAt: LEFT },
-      txRows: [[{ id: 'T1' }], [{ userId: 'd0' }]],
+      txRows: [[{ role: 'DROP' }], [{ id: 'T1' }], [{ userId: 'd0' }]],
     })
     await expect(addTeamMember(m.deps, 'T1', 'u1', admin)).rejects.toMatchObject(
       refusal(400, 'TEAM_ALREADY_HAS_DROP'),

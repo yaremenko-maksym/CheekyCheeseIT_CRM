@@ -57,11 +57,7 @@ import {
   resolveOverrideEffective,
 } from './project-share.util'
 import type { DrizzleTx } from '../database/types'
-import {
-  markProjectClientDirty,
-  markProjectEditDirty,
-  touchesProjectClient,
-} from '../job-sourcing/dirty-producers'
+import { markProjectClientDirty } from '../job-sourcing/dirty-producers'
 
 @Injectable()
 export class ProjectsService {

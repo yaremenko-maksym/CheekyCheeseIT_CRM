@@ -63,6 +63,17 @@ function harness(managerId: string | null, seniorId?: string) {
         }),
       })),
       update: vi.fn(() => ({ set })),
+      // Round 4 (SR-R4-L-1): a new drop is locked and re-checked in the write's transaction.
+      transaction: vi.fn(async (cb: (tx: unknown) => Promise<void>) =>
+        cb({
+          select: () => ({
+            from: () => ({
+              where: () => ({ for: async () => [{ role: 'DROP', archivedAt: null }] }),
+            }),
+          }),
+          update: vi.fn(() => ({ set })),
+        }),
+      ),
     },
   }
   const access = {
@@ -159,10 +170,22 @@ describe('ProjectsService.update — MANAGER drop change (design §5 "Set a proj
     expect(h.set).not.toHaveBeenCalled()
   })
 
-  it('clearing or re-sending the current drop asks no scope gate', async () => {
+  it('re-sending the current drop (here: none) asks no scope gate', async () => {
     const h = harness(MGR)
     await h.svc.update('p-1', { dropId: null }, who(MGR, 'MANAGER'))
     expect(h.access.assertManagerMayStaff).not.toHaveBeenCalled()
+  })
+
+  // Review round 4 on PR #1559 (CR4-L-3): the clearing case proper — the project HAS a drop and
+  // the MANAGER sends null. The gate gets only the null (which it skips: no user to check), there
+  // is no drop lookup, and the drop is cleared.
+  it('clearing a set drop checks no user and writes dropId null', async () => {
+    const h = harness(MGR)
+    h.db.db.query.projects.findFirst.mockResolvedValue({ ...stored(MGR), dropId: DROP } as never)
+    await h.svc.update('p-1', { dropId: null }, who(MGR, 'MANAGER'))
+    expect(h.access.assertManagerMayStaff).toHaveBeenCalledWith([null], expect.anything())
+    expect(h.db.db.query.users.findFirst).not.toHaveBeenCalled()
+    expect(h.written()['dropId']).toBeNull()
   })
 })
 

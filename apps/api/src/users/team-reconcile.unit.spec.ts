@@ -137,12 +137,14 @@ function makeHarness(selects: unknown[][], staff: Record<string, string | null> 
       seniorId: string,
       value: string | null,
       actorId: string | null,
+      actor?: { id: string; role: string },
     ) => Promise<void>
     upsertTeamMemberTx: (tx: unknown, teamId: string, userId: string) => Promise<void>
   }
   return { tx, log, probes, priv, record, remaining: () => queue.length }
 }
 
+const ADMIN = { id: 'admin-1', role: 'ADMIN' }
 const ACTIVE_WHERE_USER = '("team_members"."user_id" = $1 and "team_members"."left_at" is null)'
 const MEMBER_BY_TEAM_USER = '("team_members"."team_id" = $1 and "team_members"."user_id" = $2)'
 const REMOVE_WHERE =
@@ -213,7 +215,7 @@ describe('TeamReconcileService.updateSeniorTeamTelegramChannelTx', () => {
     const frozen = new Date('2026-06-01T12:00:00.000Z')
     vi.setSystemTime(frozen)
     try {
-      await h.priv.updateSeniorTeamTelegramChannelTx(h.tx, 'sn-1', '@new', 'admin-1')
+      await h.priv.updateSeniorTeamTelegramChannelTx(h.tx, 'sn-1', '@new', 'admin-1', ADMIN)
     } finally {
       vi.useRealTimers()
     }
@@ -249,7 +251,7 @@ describe('TeamReconcileService.updateSeniorTeamTelegramChannelTx', () => {
 
   it('clears the channel (undefined-ish -> null) and audits before/after with null', async () => {
     const h = makeHarness([[{ teamId: 'team-1' }], [{ id: 'team-1', telegramChannel: '@old' }]])
-    await h.priv.updateSeniorTeamTelegramChannelTx(h.tx, 'sn-1', null, null)
+    await h.priv.updateSeniorTeamTelegramChannelTx(h.tx, 'sn-1', null, null, ADMIN)
     const upd = h.log[2] as Extract<LogEntry, { op: 'update' }>
     expect(upd.set.telegramChannel).toBeNull()
     expect((h.log[3] as Extract<LogEntry, { op: 'audit' }>).entry).toEqual({
@@ -262,7 +264,7 @@ describe('TeamReconcileService.updateSeniorTeamTelegramChannelTx', () => {
 
   it('treats a null stored channel as previous=null and records before:null', async () => {
     const h = makeHarness([[{ teamId: 'team-1' }], [{ id: 'team-1', telegramChannel: null }]])
-    await h.priv.updateSeniorTeamTelegramChannelTx(h.tx, 'sn-1', '@x', 'a')
+    await h.priv.updateSeniorTeamTelegramChannelTx(h.tx, 'sn-1', '@x', 'a', ADMIN)
     expect((h.log[3] as Extract<LogEntry, { op: 'audit' }>).entry.changes).toEqual({
       telegramChannel: { before: null, after: '@x' },
     })
@@ -270,7 +272,7 @@ describe('TeamReconcileService.updateSeniorTeamTelegramChannelTx', () => {
 
   it('is a no-op (no update, no audit) when the value is unchanged', async () => {
     const h = makeHarness([[{ teamId: 'team-1' }], [{ id: 'team-1', telegramChannel: '@same' }]])
-    await h.priv.updateSeniorTeamTelegramChannelTx(h.tx, 'sn-1', '@same', 'a')
+    await h.priv.updateSeniorTeamTelegramChannelTx(h.tx, 'sn-1', '@same', 'a', ADMIN)
     expect(h.log).toHaveLength(2)
     expect(h.tx.update).not.toHaveBeenCalled()
     expect(h.record).not.toHaveBeenCalled()
@@ -278,14 +280,14 @@ describe('TeamReconcileService.updateSeniorTeamTelegramChannelTx', () => {
 
   it('is a no-op when null is requested and the stored channel is already null', async () => {
     const h = makeHarness([[{ teamId: 'team-1' }], [{ id: 'team-1', telegramChannel: null }]])
-    await h.priv.updateSeniorTeamTelegramChannelTx(h.tx, 'sn-1', null, 'a')
+    await h.priv.updateSeniorTeamTelegramChannelTx(h.tx, 'sn-1', null, 'a', ADMIN)
     expect(h.tx.update).not.toHaveBeenCalled()
     expect(h.record).not.toHaveBeenCalled()
   })
 
   it('returns silently (single select) when the senior has no active membership', async () => {
     const h = makeHarness([[]])
-    await h.priv.updateSeniorTeamTelegramChannelTx(h.tx, 'sn-1', '@x', 'a')
+    await h.priv.updateSeniorTeamTelegramChannelTx(h.tx, 'sn-1', '@x', 'a', ADMIN)
     expect(h.log).toHaveLength(1)
     expect(h.remaining()).toBe(0)
     expect(h.tx.update).not.toHaveBeenCalled()
@@ -294,10 +296,66 @@ describe('TeamReconcileService.updateSeniorTeamTelegramChannelTx', () => {
 
   it('returns silently when the membership points at a missing team row', async () => {
     const h = makeHarness([[{ teamId: 'team-1' }], []])
-    await h.priv.updateSeniorTeamTelegramChannelTx(h.tx, 'sn-1', '@x', 'a')
+    await h.priv.updateSeniorTeamTelegramChannelTx(h.tx, 'sn-1', '@x', 'a', ADMIN)
     expect(h.log).toHaveLength(2)
     expect(h.tx.update).not.toHaveBeenCalled()
     expect(h.record).not.toHaveBeenCalled()
+  })
+
+  // Review round 4 on PR #1559 (SR-R4-M-1): a MANAGER writes only the channel of a live team of
+  // his. The scope check runs before the no-change return (no value oracle on a foreign team).
+  const MGR = { id: 'mgr-1', role: 'MANAGER' }
+  const OUT = { status: 403, response: { code: 'MANAGER_TEAM_OUT_OF_SCOPE' } }
+  it.each([
+    ['a foreign team', { managerId: 'mgr-2', archivedAt: null }],
+    ['an unmanaged team', { managerId: null, archivedAt: null }],
+    ['his archived team', { managerId: 'mgr-1', archivedAt: new Date('2026-01-01') }],
+  ])('MANAGER on %s: 403 MANAGER_TEAM_OUT_OF_SCOPE, nothing written', async (_l, scope) => {
+    const h = makeHarness([
+      [{ teamId: 'team-1' }],
+      [{ id: 'team-1', telegramChannel: '@old', ...scope }],
+    ])
+    await expect(
+      h.priv.updateSeniorTeamTelegramChannelTx(h.tx, 'sn-1', '@new', 'mgr-1', MGR),
+    ).rejects.toMatchObject(OUT)
+    expect(h.tx.update).not.toHaveBeenCalled()
+    expect(h.record).not.toHaveBeenCalled()
+  })
+
+  it('MANAGER on a foreign team re-sending its current value: still 403 (checked before the no-op)', async () => {
+    const h = makeHarness([
+      [{ teamId: 'team-1' }],
+      [{ id: 'team-1', telegramChannel: '@same', managerId: 'mgr-2', archivedAt: null }],
+    ])
+    await expect(
+      h.priv.updateSeniorTeamTelegramChannelTx(h.tx, 'sn-1', '@same', 'mgr-1', MGR),
+    ).rejects.toMatchObject(OUT)
+  })
+
+  it('MANAGER on his live team: written and audited', async () => {
+    const h = makeHarness([
+      [{ teamId: 'team-1' }],
+      [{ id: 'team-1', telegramChannel: '@old', managerId: 'mgr-1', archivedAt: null }],
+    ])
+    await h.priv.updateSeniorTeamTelegramChannelTx(h.tx, 'sn-1', '@new', 'mgr-1', MGR)
+    expect((h.log[2] as Extract<LogEntry, { op: 'update' }>).set.telegramChannel).toBe('@new')
+    expect(h.record).toHaveBeenCalledTimes(1)
+  })
+
+  it('ADMIN on a foreign archived team: unchanged, written', async () => {
+    const h = makeHarness([
+      [{ teamId: 'team-1' }],
+      [
+        {
+          id: 'team-1',
+          telegramChannel: '@old',
+          managerId: 'mgr-2',
+          archivedAt: new Date('2026-01-01'),
+        },
+      ],
+    ])
+    await h.priv.updateSeniorTeamTelegramChannelTx(h.tx, 'sn-1', '@new', 'admin-1', ADMIN)
+    expect((h.log[2] as Extract<LogEntry, { op: 'update' }>).set.telegramChannel).toBe('@new')
   })
 })
 

@@ -407,6 +407,12 @@ describe('ProjectsService.create — seniorApprovalPending/dropApprovalPending c
         },
         transaction: async <T>(fn: (tx: unknown) => Promise<T>): Promise<T> => {
           const tx = {
+            // Round 4 on PR #1559 (SR-R4-L-1): the drop is locked and re-checked in the tx.
+            select: () => ({
+              from: () => ({
+                where: () => ({ for: async () => [{ role: 'DROP', archivedAt: null }] }),
+              }),
+            }),
             insert: (_table: unknown) => ({
               values: (_v: Record<string, unknown>) => ({
                 returning: () => Promise.resolve([{ id: PROJECT_ID }]),

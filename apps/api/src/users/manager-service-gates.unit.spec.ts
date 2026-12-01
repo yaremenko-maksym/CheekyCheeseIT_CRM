@@ -86,12 +86,15 @@ describe('UsersService.changeRole', () => {
   })
 
   // Review round 3 on PR #1559 (SR-L-5): the drop role-change gate runs on the tx, after the lock.
-  it('the drop role-change gate gets the stored and the new role, under the lock; refused, no write', async () => {
+  // Round 4 (SO-R3-2): the role is the one read under the lock, not the earlier unlocked read —
+  // the stale read says JUNIOR, the locked row says DROP, and the gate sees DROP.
+  it('the drop role-change gate gets the locked role and the new role, under the lock; refused, no write', async () => {
     const h = lockedTx()
     const svc = usersService(h.db)
+    lockGate.mockResolvedValueOnce('DROP')
     vi.spyOn(svc, 'findById').mockResolvedValue({
       id: 'u-1',
-      role: 'DROP',
+      role: 'JUNIOR',
       technicalRoles: [],
       archivedAt: null,
     } as never)
@@ -217,13 +220,17 @@ describe('AdminUserUpdateService.adminUpdateUser', () => {
     expect(h.findById).not.toHaveBeenCalled()
   })
 
-  it('the drop role-change gate gets the stored and the requested role, under the lock (SR-L-5)', async () => {
+  // Round 4 (SO-R3-2): the locked role wins over the stored read (JUNIOR here, DROP under the lock).
+  it('the drop role-change gate gets the locked and the requested role, under the lock (SR-L-5)', async () => {
     const h = lockedTx()
+    lockGate.mockResolvedValueOnce('DROP')
     dropRoleGate.mockRejectedValueOnce(STOP)
     await expect(
       new AdminUserUpdateService(
         h.db as never,
-        helpers() as unknown as AdminUserUpdateHelpers,
+        {
+          findById: vi.fn(async () => ({ id: 'u-1', role: 'JUNIOR' })),
+        } as unknown as AdminUserUpdateHelpers,
       ).adminUpdateUser('u-1', { role: 'HR' }, 'mgr-1', MANAGER),
     ).rejects.toBe(STOP)
     expect(dropRoleGate).toHaveBeenCalledTimes(1)

@@ -235,7 +235,7 @@ describe('assertActorMayWriteUser (review round 1, CR-M-2)', () => {
 
 // Review round 2 on PR #1559 (SR-L-1): the in-transaction re-check locks the target row first.
 describe('lockAndAssertActorMayWriteUser', () => {
-  function lockTx() {
+  function lockTx(rows: unknown[] = [{ role: 'DROP' }]) {
     const steps: string[] = []
     const b = {
       from(t: Table) {
@@ -249,7 +249,7 @@ describe('lockAndAssertActorMayWriteUser', () => {
       },
       for(mode: string) {
         steps.push(`for ${mode}`)
-        return Promise.resolve([])
+        return Promise.resolve(rows)
       },
     }
     const tx = {
@@ -267,9 +267,12 @@ describe('lockAndAssertActorMayWriteUser', () => {
       expect(h.steps).toContain('for update')
       return true
     })
-    await lockAndAssertActorMayWriteUser(h.tx, { id: MGR, role: 'MANAGER' }, 'u-1')
+    // Round 4 (SO-R3-2): the role read under the lock is what the caller's role gate sees.
+    expect(await lockAndAssertActorMayWriteUser(h.tx, { id: MGR, role: 'MANAGER' }, 'u-1')).toBe(
+      'DROP',
+    )
     expect(h.steps).toEqual([
-      'select id',
+      'select role',
       'from users',
       expect.stringMatching(/"u-1"/),
       'for update',
@@ -288,7 +291,9 @@ describe('lockAndAssertActorMayWriteUser', () => {
 
   it('an ADMIN: no lock and no gate', async () => {
     const h = lockTx()
-    await lockAndAssertActorMayWriteUser(h.tx, { id: 'adm', role: 'ADMIN' }, 'u-1')
+    expect(
+      await lockAndAssertActorMayWriteUser(h.tx, { id: 'adm', role: 'ADMIN' }, 'u-1'),
+    ).toBeUndefined()
     expect(h.steps).toEqual([])
     expect(exclusive).not.toHaveBeenCalled()
   })

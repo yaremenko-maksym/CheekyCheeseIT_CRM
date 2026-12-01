@@ -42,6 +42,10 @@ const TEAM_B_DROP = nsId(NS, 24)
 const TEAM_A = nsId(NS, 20)
 const TEAM_B = nsId(NS, 21)
 const TEAM_A_ARCHIVED = nsId(NS, 22)
+// Round 4 (SR-R4-M-1): seniors he created whose only team is archived — his, or manager B's.
+const SENIOR_ARCH = nsId(NS, 19)
+const SENIOR_FA = nsId(NS, 25)
+const TEAM_B_ARCHIVED = nsId(NS, 26)
 const PROJ_A = nsId(NS, 30)
 const PROJ_A2 = nsId(NS, 31)
 const PROJ_B = nsId(NS, 32)
@@ -55,8 +59,10 @@ const USERS = [
   DROP_FREE,
   DROP_TIED,
   DROP_B,
+  SENIOR_ARCH,
+  SENIOR_FA,
 ]
-const TEAMS = [TEAM_A, TEAM_B, TEAM_A_ARCHIVED, TEAM_A_DROP, TEAM_B_DROP]
+const TEAMS = [TEAM_A, TEAM_B, TEAM_A_ARCHIVED, TEAM_A_DROP, TEAM_B_DROP, TEAM_B_ARCHIVED]
 const CREATED_EMAIL = 'mgr-created-hr@uwrites.spec'
 // Review round 1 (SR-H-1): what a MANAGER never gets back from a write.
 const HIDDEN = [
@@ -150,6 +156,8 @@ describe.skipIf(!hasDatabaseUrl())('users — MANAGER writes over HTTP (PR 3 p2a
     await user(DROP_FREE, 'DROP', mgrA.id)
     await user(DROP_TIED, 'DROP', mgrA.id)
     await user(DROP_B, 'DROP')
+    await user(SENIOR_ARCH, 'SENIOR', mgrA.id)
+    await user(SENIOR_FA, 'SENIOR', mgrA.id)
     await q(
       `UPDATE users SET wallet_usdt_erc20 = $2, bank_uah_iban = $3, bank_uah_rnokpp = $4, google_id = $5
        WHERE id = $1`,
@@ -158,8 +166,8 @@ describe.skipIf(!hasDatabaseUrl())('users — MANAGER writes over HTTP (PR 3 p2a
     await q(
       `INSERT INTO teams (id, name, manager_id, archived_at) VALUES
          ($1, 'Uwrites team A', $2, NULL), ($3, 'Uwrites team B', $4, NULL),
-         ($5, 'Uwrites team A archived', $2, now())`,
-      [TEAM_A, mgrA.id, TEAM_B, mgrB.id, TEAM_A_ARCHIVED],
+         ($5, 'Uwrites team A archived', $2, now()), ($6, 'Uwrites team B archived', $4, now())`,
+      [TEAM_A, mgrA.id, TEAM_B, mgrB.id, TEAM_A_ARCHIVED, TEAM_B_ARCHIVED],
     )
     await q(
       `INSERT INTO teams (id, name, manager_id, type) VALUES
@@ -171,6 +179,8 @@ describe.skipIf(!hasDatabaseUrl())('users — MANAGER writes over HTTP (PR 3 p2a
       [TEAM_B, SENIOR_X],
       [TEAM_B, SENIOR_B],
       [TEAM_A_ARCHIVED, HR_ARCH],
+      [TEAM_A_ARCHIVED, SENIOR_ARCH],
+      [TEAM_B_ARCHIVED, SENIOR_FA],
       [TEAM_A_DROP, DROP_TIED],
       [TEAM_B_DROP, DROP_B],
     ]) {
@@ -442,6 +452,45 @@ describe.skipIf(!hasDatabaseUrl())('users — MANAGER writes over HTTP (PR 3 p2a
       const ok = await app.call(mgrA, 'POST', `/api/users/${SENIOR_A}/senior-share/cancel`)
       expect(ok.status, JSON.stringify(ok.body)).toBe(201)
       expect(await pending(SENIOR_A)).toBeNull()
+    })
+  })
+
+  // Review round 4 on PR #1559 (SR-R4-M-1): a MANAGER writes a senior's team channel only on a
+  // live team of his. The senior is exclusively his in every case (no live tie elsewhere).
+  describe('PATCH /users/:id — teamTelegramChannel', () => {
+    const channel = async (teamId: string) =>
+      (await q(`SELECT telegram_channel AS v FROM teams WHERE id = $1`, [teamId])).rows[0]
+        ?.v as unknown
+
+    it('his senior on his live team: 200, the channel written', async () => {
+      const res = await app.call(mgrA, 'PATCH', `/api/users/${SENIOR_A}`, {
+        teamTelegramChannel: '@uwrites_a',
+      })
+      expect(res.status, JSON.stringify(res.body)).toBe(200)
+      expect(await channel(TEAM_A)).toBe('@uwrites_a')
+    })
+
+    it.each([
+      ['his archived team', () => SENIOR_ARCH, () => TEAM_A_ARCHIVED],
+      ['manager B’s archived team', () => SENIOR_FA, () => TEAM_B_ARCHIVED],
+    ])('a senior on %s: 403 MANAGER_TEAM_OUT_OF_SCOPE, nothing written', async (_l, sid, tid) => {
+      const before = await userRow(sid())
+      const res = await app.call(mgrA, 'PATCH', `/api/users/${sid()}`, {
+        displayName: 'Must not land',
+        teamTelegramChannel: '@uwrites_no',
+      })
+      expect(res.status, JSON.stringify(res.body)).toBe(403)
+      expect(codeOf(res.body)).toBe('MANAGER_TEAM_OUT_OF_SCOPE')
+      expect(await channel(tid())).toBeNull()
+      expect(await userRow(sid())).toEqual(before)
+    })
+
+    it('ADMIN unchanged: the channel of an archived team is written', async () => {
+      const res = await app.call(app.admin, 'PATCH', `/api/users/${SENIOR_FA}`, {
+        teamTelegramChannel: '@uwrites_admin',
+      })
+      expect(res.status, JSON.stringify(res.body)).toBe(200)
+      expect(await channel(TEAM_B_ARCHIVED)).toBe('@uwrites_admin')
     })
   })
 

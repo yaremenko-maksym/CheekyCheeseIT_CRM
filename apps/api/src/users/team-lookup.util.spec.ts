@@ -78,7 +78,8 @@ describe('seniorRegularTeamId', () => {
 })
 
 describe('seniorEditTeamId', () => {
-  it('any active team: regular before DROP, live before archived, then by id', async () => {
+  // Review round 4 on PR #1559 (SR-R4-M-1): live before archived first, then regular before DROP.
+  it('any active team: live before archived, regular before DROP, then by id', async () => {
     const { db, seen } = recordingDb([{ teamId: 't1' }])
     expect(await seniorEditTeamId(db, 's1')).toBe('t1')
     expect(seen).toEqual({
@@ -86,7 +87,7 @@ describe('seniorEditTeamId', () => {
       from: 'team_members',
       join: JOIN,
       where: { sql: `(${ACTIVE})`, params: ['s1'] },
-      order: [{ sql: '"teams"."type" = $1 asc', params: ['DROP'] }, LIVE_FIRST, BY_ID],
+      order: [LIVE_FIRST, { sql: '"teams"."type" = $1 asc', params: ['DROP'] }, BY_ID],
       limit: 1,
     })
   })

@@ -1156,6 +1156,7 @@ describe('UsersService.adminUpdateUser — SENIOR team composition + team telegr
       'target-1',
       '@team',
       'admin-1',
+      ADMIN_ACTOR, // round 4 (SR-R4-M-1): the actor reaches the team scope check
     )
     expect(h.reconcileSeniorTeamTx).not.toHaveBeenCalled()
     const h2 = makeHarness(senior())
@@ -1165,6 +1166,7 @@ describe('UsersService.adminUpdateUser — SENIOR team composition + team telegr
       'target-1',
       null,
       'admin-1',
+      ADMIN_ACTOR, // round 4 (SR-R4-M-1): the actor reaches the team scope check
     )
   })
 
