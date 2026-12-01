@@ -111,10 +111,20 @@ export async function lockProjectStaff(
   actor: Pick<SessionUser, 'id' | 'role'>,
 ): Promise<void> {
   if (actor.role === 'MANAGER') {
-    await tx.select({ id: users.id }).from(users).where(eq(users.id, seniorId)).for('update')
+    const [senior] = await tx
+      .select({ role: users.role, archivedAt: users.archivedAt })
+      .from(users)
+      .where(eq(users.id, seniorId))
+      .for('update')
     if (!(await isExclusivelyMine({ db: tx }, actor.id, seniorId))) {
       throw apiError('MANAGER_USER_NOT_EXCLUSIVE', HttpStatus.FORBIDDEN)
     }
+    // Round 7 (SO-R6-E2): the senior is still what create accepted before the transaction, and live.
+    if (!senior) throw apiError('SENIOR_NOT_FOUND', HttpStatus.NOT_FOUND)
+    if (senior.role !== 'SENIOR' && senior.role !== 'ADMIN')
+      throw apiError('USER_NOT_SENIOR_OR_ADMIN', HttpStatus.BAD_REQUEST)
+    if (senior.archivedAt)
+      throw apiError('ARCHIVED_USER_CANNOT_JOIN_PROJECT', HttpStatus.BAD_REQUEST)
   }
   await lockActiveDrop(tx, dropId, actor)
 }

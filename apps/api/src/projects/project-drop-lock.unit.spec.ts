@@ -28,7 +28,9 @@ beforeEach(() => {
 const dialect = new PgDialect()
 const sqlOf = (w: unknown) => dialect.sqlToQuery(w as SQL)
 
-function lockingTx(rows: unknown[]) {
+/** Each locked read takes the next entry of `rows`; the last one repeats. */
+function lockingTx(...rows: unknown[][]) {
+  const queue = [...rows]
   const steps: string[] = []
   const chain = {
     from: (t: Table) => (steps.push(`from ${getTableName(t)}`), chain),
@@ -37,7 +39,10 @@ function lockingTx(rows: unknown[]) {
       steps.push(`where ${q.sql} ${JSON.stringify(q.params)}`)
       return chain
     },
-    for: async (mode: string) => (steps.push(`for ${mode}`), rows),
+    for: async (mode: string) => (
+      steps.push(`for ${mode}`),
+      queue.length > 1 ? queue.shift() : queue[0]
+    ),
   }
   const set = vi.fn((_v: unknown) => ({
     where: async (w: unknown) => void steps.push(`update where ${sqlOf(w).sql}`),
@@ -104,7 +109,14 @@ describe('lockActiveDrop', () => {
 // Review round 6 on PR #1559 (SO-R5-E2): a MANAGER's create locks the senior's user row before the
 // drop's and re-runs the exclusivity check on the transaction; the ADMIN locks the drop only.
 describe('lockProjectStaff', () => {
-  const SENIOR_LOCK = ['select id', 'from users', 'where "users"."id" = $1 ["s1"]', 'for update']
+  // Round 7 (SO-R6-E2): the senior row read under the lock is re-checked as create checks it.
+  const SENIOR_LOCK = [
+    'select role,archivedAt',
+    'from users',
+    'where "users"."id" = $1 ["s1"]',
+    'for update',
+  ]
+  const SENIOR = { role: 'SENIOR', archivedAt: null }
 
   it('the ADMIN: no senior lock, the drop is locked as before', async () => {
     const h = lockingTx([ACTIVE_DROP])
@@ -114,7 +126,7 @@ describe('lockProjectStaff', () => {
   })
 
   it('a MANAGER: the senior row is locked first, then re-checked on the tx, then the drop', async () => {
-    const h = lockingTx([ACTIVE_DROP])
+    const h = lockingTx([SENIOR], [ACTIVE_DROP])
     await lockProjectStaff(h.tx as never, 's1', 'd1', MANAGER)
     expect(h.steps).toEqual([...SENIOR_LOCK, ...LOCK_STEPS])
     expect(exclusive.mock.calls).toEqual([
@@ -124,14 +136,40 @@ describe('lockProjectStaff', () => {
   })
 
   it('a MANAGER without a drop: only the senior is locked', async () => {
-    const h = lockingTx([])
+    const h = lockingTx([{ role: 'ADMIN', archivedAt: null }])
     await lockProjectStaff(h.tx as never, 's1', null, MANAGER)
     expect(h.steps).toEqual(SENIOR_LOCK)
   })
 
+  it.each([
+    ['gone', [], 404, 'SENIOR_NOT_FOUND'],
+    [
+      'no longer a SENIOR or ADMIN',
+      [{ role: 'JUNIOR', archivedAt: null }],
+      400,
+      'USER_NOT_SENIOR_OR_ADMIN',
+    ],
+    [
+      'archived',
+      [{ role: 'SENIOR', archivedAt: new Date() }],
+      400,
+      'ARCHIVED_USER_CANNOT_JOIN_PROJECT',
+    ],
+  ])(
+    'a MANAGER whose senior is %s under the lock: refused, the drop is never read',
+    async (_l, rows, status, code) => {
+      const h = lockingTx(rows, [ACTIVE_DROP])
+      await expect(lockProjectStaff(h.tx as never, 's1', 'd1', MANAGER)).rejects.toMatchObject({
+        status,
+        response: { code },
+      })
+      expect(h.steps).toEqual(SENIOR_LOCK)
+    },
+  )
+
   it('a MANAGER whose senior stopped being exclusively his: 403, the drop is never read', async () => {
     exclusive.mockResolvedValue(false)
-    const h = lockingTx([ACTIVE_DROP])
+    const h = lockingTx([SENIOR], [ACTIVE_DROP])
     await expect(lockProjectStaff(h.tx as never, 's1', 'd1', MANAGER)).rejects.toMatchObject({
       status: 403,
       response: { code: 'MANAGER_USER_NOT_EXCLUSIVE' },
