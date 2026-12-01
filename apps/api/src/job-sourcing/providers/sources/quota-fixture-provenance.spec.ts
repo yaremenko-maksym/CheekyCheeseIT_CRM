@@ -137,24 +137,54 @@ describe('the smoke captures of 2026-11-29 from the production server', () => {
     },
   )
 
-  it.each(SMOKE_2026_11_29)(
-    '%s/%s holds no e-mail address and no phone number',
-    (provider, name) => {
-      const text = read(provider, name, '.json').toString('utf8')
-      const emails = text.match(/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g) ?? []
-      expect(emails.filter((e) => e !== 'redacted@example.invalid')).toEqual([])
-      expect(text).not.toMatch(/\+\d{1,3}[ .-]\d{2,4}[ .-]\d{2,4}/)
+  // Both the capture and its provenance: the provenance `url` is where a credential would really sit.
+  const SMOKE_FILES = SMOKE_2026_11_29.flatMap(([provider, name]) =>
+    ['.json', '.provenance.json'].map((ext) => [`${provider}/${name}${ext}`, provider, name, ext]),
+  ) as Array<[string, string, string, string]>
+  const text = (provider: string, name: string, ext: string) =>
+    read(provider, name, ext).toString('utf8')
+  const valuesOf = (s: string, re: RegExp) => [...s.matchAll(re)].map((m) => m[1])
+
+  it.each(SMOKE_FILES)('%s holds no e-mail address and no phone number', (_, p, n, ext) => {
+    const t = text(p, n, ext)
+    const emails = t.match(/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g) ?? []
+    expect(emails.filter((e) => e !== 'redacted@example.invalid')).toEqual([])
+    // The trim script's PHONE rule: optional +, digit groups joined by space, dot, dash or
+    // parentheses, 9+ digits in total; a leading + is not required.
+    const phones = (t.match(/\+?\(?\d{1,4}\)?(?:[ .-]\(?\d{2,4}\)?){2,5}/g) ?? []).filter(
+      (m) => m.replace(/\D/g, '').length >= 9,
+    )
+    expect(phones).toEqual([])
+  })
+
+  it.each(SMOKE_FILES)(
+    '%s links no personal profile and carries no credential or signed token',
+    (_, p, n, ext) => {
+      const t = text(p, n, ext)
+      expect(t).not.toMatch(/linkedin\.com\/in\//i)
+      expect(t).not.toMatch(/[?&](token|app_id|app_key)=(?!\[REDACTED\])/)
+      expect(t).not.toMatch(/eyJ[A-Za-z0-9_-]{8,}\./)
     },
   )
 
-  it.each(SMOKE_2026_11_29)(
-    '%s/%s links no personal profile and carries no credential',
-    (provider, name) => {
-      const text = read(provider, name, '.json').toString('utf8')
-      expect(text).not.toMatch(/linkedin\.com\/in\//i)
-      expect(text).not.toMatch(/[?&](token|app_id|app_key)=/)
+  it.each(SMOKE_FILES)(
+    '%s carries the account-tied values only as placeholders',
+    (_, p, n, ext) => {
+      const t = text(p, n, ext)
+      for (const v of valuesOf(t, /utm_source=([^&"\s]*)/g)) expect(v).toBe('<ADZUNA_APP_ID>')
+      for (const v of valuesOf(t, /"adref": "([^"]*)"/g)) expect(v).toBe('<ADZUNA_ADREF_REDACTED>')
+      for (const v of valuesOf(t, /web3\.career\/r\/[A-Za-z0-9]+__([A-Za-z0-9_-]+)/g))
+        expect(v).toBe('WEB3CAREER_REF_REDACTED')
     },
   )
+
+  it('the placeholders are really there, so the guard above is not read over nothing', () => {
+    const adzuna = text('adzuna', 'search-smoke', '.json')
+    expect(valuesOf(adzuna, /utm_source=([^&"\s]*)/g)).toHaveLength(3)
+    expect(valuesOf(adzuna, /"adref": "([^"]*)"/g)).toHaveLength(3)
+    const web3 = text('web3career', 'api-v1-smoke', '.json')
+    expect(valuesOf(web3, /web3\.career\/r\/[A-Za-z0-9]+__([A-Za-z0-9_-]+)/g)).toHaveLength(3)
+  })
 
   it('each capture replaced its hand-written example and sits alone with its provenance', () => {
     for (const [provider, name] of SMOKE_2026_11_29) {

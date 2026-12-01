@@ -19,6 +19,9 @@ it with a capture. jooble, jsearch, theirstack and reed hold the captures of the
 smoke of 2026-11-16, trimmed by `trim-keyed-captures.mjs`; web3career, findwork and adzuna hold the
 captures of the controlled authenticated smoke of 2026-11-29 from the production server, trimmed by
 `trim-captures-2026-11-29.mjs` (Adzuna stays BLOCKED by its status constant, not by its fixture).
+Re-running that script (the three commands at its top) on the raw captures reproduces the committed
+fixtures byte for byte. It also replaces the Web3.career referral ref and the Adzuna `adref`; the
+Adzuna `utm_source=<ADZUNA_APP_ID>` placeholder was already in the capture as handed over.
 The manifest specs build a sentinel in a temporary copy when they need one.
 A manifest reader must treat all of these as the marker, in this order of strength:
 
