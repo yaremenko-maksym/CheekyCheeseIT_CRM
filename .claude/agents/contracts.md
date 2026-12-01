@@ -140,7 +140,8 @@ file's section.
 invariant sits in exactly one of the two lists.
 
 **Accepted best-effort entries** are not a free pass. Each carries an id (`CD-<N>`) and a backlog
-reference, and meets the stop rule (§4.2 device 3) or cites an explicit owner decision. Master writes
+reference, and meets the stop-rule conditions (§4.2 device 3: writer = the ADMIN role, impact none)
+or cites an explicit owner decision. Master writes
 them; Coder proposes none. A Coder-added entry, or an entry that meets neither condition, is a
 reviewer finding, and so is a race on it.
 
@@ -449,8 +450,8 @@ lists `Flow Gate`.
 **Goal:** each review round leaves fewer open findings than the one before. The four devices below
 enforce it; the goal itself is not counted.
 
-**Severity means impact.** For a `[CONC]` finding, the `<SEV>` letter of its identifier is impact:
-MED+ = data loss, RBAC bypass or money; LOW = none of them. Confidence does not gate it: a reviewer
+**Severity means impact.** For a `[CONC]` finding, the `<SEV>` letter of its identifier is the
+reviewer's impact rating, and data loss, RBAC bypass or money is never LOW. Confidence does not gate it: a reviewer
 posts every `[CONC]` finding whatever its confidence (the Pre-Report Gate in `code-reviewer.md` /
 `security-reviewer.md` does not apply). Tag format: `review-findings-transfer.md` §1.
 
@@ -473,16 +474,16 @@ posts every `[CONC]` finding whatever its confidence (the Pre-Report Gate in `co
    ADMIN role only, never SENIOR, MANAGER or another privileged role. Master opens a backlog item and
    writes `<ID> — backlog <ref>` under the PR-body section `### Accepted (stop rule)`, plus the
    finding's report line (`review-findings-transfer.md` §3). Master applies the reviewer's tag as
-   written; a missing or unclear tag fails the rule. A `[CONC]` finding that fails any condition (a
-   non-ADMIN concurrent writer, data loss, RBAC bypass, money) is an ordinary finding and goes to the
+   written; a missing or unclear tag fails the rule. A `[CONC]` finding that fails any condition (MED+
+   impact, a non-ADMIN concurrent writer, data loss, RBAC bypass, money) is an ordinary finding and goes to the
    fix round.
 4. **Same-class escalation.** Two findings are the same class when they break the same invariant or
    lock the same row family. When the third review round on the PR again reports a class seen in an
    earlier round, Master starts no fix round: the PR goes to the owner as A3 (`autonomy-levels.md`),
    with a root-cause round (the §2.3 helper or a design update, applied to every path of the class)
    as the recommendation. This device and the `review_rounds >= 3` breaker (§1.1 diagram, §6 table)
-   are one escalation: on the third review round either trigger fires, Master sends one brief naming
-   the triggers that fired, and no fix round starts until the owner answers.
+   are one escalation: when either trigger fires on the third review round, Master sends one brief
+   naming the triggers that fired, and no fix round starts until the owner answers.
 
 ---
 
