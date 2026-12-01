@@ -481,7 +481,7 @@ export const AUTH_USERS_PROJECTS_ERROR_MESSAGES: Record<
   },
   MANAGER_OWN_SENIOR_SHARE_FORBIDDEN: /* i18n */ {
     id: 'api-error.MANAGER_OWN_SENIOR_SHARE_FORBIDDEN',
-    message: 'Пропозицію частки для вас самих розглядає адміністратор',
+    message: 'Пропозицію частки, зроблену для вас, розглядає адміністратор',
   },
   MANAGER_PROJECT_OUT_OF_SCOPE: /* i18n */ {
     id: 'api-error.MANAGER_PROJECT_OUT_OF_SCOPE',

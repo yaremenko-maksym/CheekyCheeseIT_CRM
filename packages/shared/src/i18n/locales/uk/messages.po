@@ -3818,7 +3818,7 @@ msgstr "Це поле може змінити лише адміністрато�
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/auth-users-projects.ts
 msgid "api-error.MANAGER_OWN_SENIOR_SHARE_FORBIDDEN"
-msgstr "Пропозицію частки для вас самих розглядає адміністратор"
+msgstr "Пропозицію частки, зроблену для вас, розглядає адміністратор"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/auth-users-projects.ts
