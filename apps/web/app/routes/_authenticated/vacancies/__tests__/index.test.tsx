@@ -15,6 +15,7 @@ import { render, screen, fireEvent } from '@testing-library/react'
 import { describe, expect, it, vi, beforeEach } from 'vitest'
 import type { Vacancy } from '@crm/shared'
 import { loadCatalog, I18nTestProvider } from '@/test/i18n'
+import { expectRoutePendingPhases } from '@/test/route-pending'
 
 vi.mock('@tanstack/react-router', () => ({
   useNavigate: () => vi.fn(),
@@ -27,8 +28,12 @@ vi.mock('@/context/auth', () => ({
 }))
 
 let vacanciesMock: Vacancy[] = []
+let vacanciesLoading = false
 vi.mock('@/hooks/use-vacancies', () => ({
-  useVacancies: () => ({ data: vacanciesMock, isLoading: false }),
+  useVacancies: () => ({
+    data: vacanciesLoading ? undefined : vacanciesMock,
+    isLoading: vacanciesLoading,
+  }),
   useCreateVacancy: () => ({ mutate: vi.fn(), mutateAsync: vi.fn(), isPending: false }),
   useUpdateVacancy: () => ({ mutate: vi.fn(), mutateAsync: vi.fn(), isPending: false }),
   useDeleteVacancy: () => ({ mutate: vi.fn(), mutateAsync: vi.fn(), isPending: false }),
@@ -77,7 +82,15 @@ function renderPage() {
 
 describe('VacanciesListPage — empty states (task-i18n-stage3c-pr2)', () => {
   beforeEach(async () => {
+    vacanciesLoading = false
     await loadCatalog('uk')
+  })
+
+  it('while vacancies load: no skeleton before the pending delay, then the skeleton, never an empty state', async () => {
+    vacanciesLoading = true
+    renderPage()
+    await expectRoutePendingPhases()
+    expect(screen.queryByText('Поки немає вакансій')).toBeNull()
   })
 
   it('no vacancies at all: "Поки немає вакансій" + create-first CTA', () => {
