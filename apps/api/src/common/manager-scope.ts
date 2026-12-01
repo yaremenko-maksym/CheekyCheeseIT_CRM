@@ -13,6 +13,9 @@ import { projectMembers, projects, teamMembers, teams, users } from '../database
  * Owner Q7 (2026-11-30): plus the users he created (`createdById = me`) who have no tie at all —
  * the same "no tie" `isExclusivelyMine` uses, so whom he reads matches whom he writes.
  */
+/** A database handle or a transaction (review round 1 on PR #1559: the checks also run in a tx). */
+export type ScopeDb = { db: DatabaseService['db'] | DrizzleTx }
+
 export type ManagerScope = {
   readableUserIds: Set<string>
 }
@@ -137,7 +140,7 @@ export async function getManagerProjectIds(
  * MANAGER target is never mine.
  */
 export async function isExclusivelyMine(
-  db: Pick<DatabaseService, 'db'>,
+  db: ScopeDb,
   managerId: string,
   userId: string,
 ): Promise<boolean> {

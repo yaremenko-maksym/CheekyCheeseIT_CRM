@@ -1,8 +1,8 @@
 import { HttpStatus } from '@nestjs/common'
 import { and, eq, isNull, or } from 'drizzle-orm'
 import { apiError } from '../common/api-error'
-import { isExclusivelyMine } from '../common/manager-scope'
-import type { DatabaseService } from '../database/database.service'
+import { isExclusivelyMine, type ScopeDb } from '../common/manager-scope'
+import type { Role } from '@crm/shared'
 import { projectMembers, projects, teamMembers, teams } from '../database/schema'
 
 /**
@@ -40,7 +40,7 @@ export function assertManagerEditableFields(dto: Record<string, unknown>): void 
 
 /** Design §5: a MANAGER writes only an exclusively-his user (never an ADMIN, a MANAGER or himself). */
 export async function assertManagerMayWriteUser(
-  db: DatabaseService,
+  db: ScopeDb,
   managerId: string,
   userId: string,
 ): Promise<void> {
@@ -58,7 +58,7 @@ export async function assertManagerMayWriteUser(
  * Then the user himself must be exclusively his.
  */
 export async function assertArchiveCascadeInScope(
-  db: DatabaseService,
+  db: ScopeDb,
   managerId: string,
   userId: string,
 ): Promise<void> {
@@ -95,4 +95,19 @@ export function isCascadeInScope(
   rows: readonly { managerId: string | null; archivedAt: Date | null }[],
 ): boolean {
   return rows.every((r) => r.managerId === managerId && r.archivedAt === null)
+}
+
+/** The writing actor as a service sees it (review round 1 on PR #1559, CR-M-2). */
+export type WriteActor = { id: string; role: Role }
+
+/**
+ * Review round 1 on PR #1559 (CR-M-2, design §5 "Two gates"): the service re-runs the controller's
+ * MANAGER gate, so no caller writes outside his scope. An ADMIN, or a system write, passes.
+ */
+export async function assertActorMayWriteUser(
+  db: ScopeDb,
+  actor: WriteActor | undefined,
+  userId: string,
+): Promise<void> {
+  if (actor?.role === 'MANAGER') await assertManagerMayWriteUser(db, actor.id, userId)
 }
