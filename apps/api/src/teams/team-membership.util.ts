@@ -156,7 +156,7 @@ export async function addTeamMember(
     if (user.role === 'DROP' && team.type === 'DROP') {
       await assertDropTeamSlot(tx, teamId, userId, currentUser)
     } else if (currentUser.role === 'MANAGER') {
-      await assertManagerAddUnderLock(tx, teamId, userId, currentUser)
+      await assertManagerAddUnderLock(tx, teamId, userId, user.role, currentUser)
     }
   }
   const notify = async (tx: DrizzleTx): Promise<void> => {
@@ -251,21 +251,38 @@ async function assertDropTeamSlot(
  * Review round 6 on PR #1559 (SO-R5-1/2): a MANAGER add that is not a drop on a DROP team takes the
  * same two locks as `assertDropTeamSlot`, in the same order (user row, then team row), and re-makes
  * the MANAGER checks on the team row read under the lock.
+ *
+ * Round 7: the user row read under the lock still has the role every check before the transaction
+ * used (`roleBefore`), else 409 and the caller retries (CR7-L-1, as `assertRoleUnchangedUnderLock`).
+ * A SENIOR added to a regular team is re-checked for another regular team (SO-R6-E1): two
+ * concurrent adds of one senior to two teams serialise on his user row, so the second sees the first.
  */
 async function assertManagerAddUnderLock(
   tx: DrizzleTx,
   teamId: string,
   userId: string,
+  roleBefore: string,
   currentUser: SessionUser,
 ): Promise<void> {
-  await tx.select({ id: users.id }).from(users).where(eq(users.id, userId)).for('update')
+  const [locked] = await tx
+    .select({ role: users.role, archivedAt: users.archivedAt })
+    .from(users)
+    .where(eq(users.id, userId))
+    .for('update')
+  if (!locked) throw apiError('USER_NOT_FOUND', HttpStatus.NOT_FOUND)
+  if (locked.role !== roleBefore) {
+    throw apiError('FINANCE_ROW_STATE_CHANGED_WHILE_EDITING', HttpStatus.CONFLICT)
+  }
   const [lockedTeam] = await tx
-    .select({ archivedAt: teams.archivedAt, managerId: teams.managerId })
+    .select({ archivedAt: teams.archivedAt, managerId: teams.managerId, type: teams.type })
     .from(teams)
     .where(eq(teams.id, teamId))
     .for('update')
   if (!lockedTeam) throw apiError('TEAM_NOT_FOUND', HttpStatus.NOT_FOUND)
   await assertManagerStillMayAdd(tx, lockedTeam, userId, currentUser)
+  if (locked.role === 'SENIOR' && lockedTeam.type !== 'DROP') {
+    await assertSeniorOnNoActiveTeam(tx, userId, { regularTeamsOnly: true })
+  }
 }
 
 /**

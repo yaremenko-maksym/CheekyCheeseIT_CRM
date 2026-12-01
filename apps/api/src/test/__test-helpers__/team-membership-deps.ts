@@ -80,14 +80,16 @@ export function makeDeps(opts: {
     lock?: string
   }> = []
   const txQueue = [...(opts.txRows ?? [])]
-  const txSelect = vi.fn((fields: Record<string, unknown>) => ({
+  const txSelect = vi.fn((fields?: Record<string, unknown>) => ({
     from: (table: unknown) => {
-      const s: (typeof txSelects)[number] = { fields: Object.keys(fields), table }
+      const s: (typeof txSelects)[number] = { fields: Object.keys(fields ?? {}), table }
       txSelects.push(s)
       const rows = Promise.resolve(txQueue.shift() ?? [])
       const tail = (w: SQL) => {
         s.where = w
         return {
+          // Awaited directly (`assertSeniorOnNoActiveTeam` on the tx, round 7, SO-R6-E1).
+          then: rows.then.bind(rows),
           for: (lock: string) => {
             s.lock = lock
             return rows

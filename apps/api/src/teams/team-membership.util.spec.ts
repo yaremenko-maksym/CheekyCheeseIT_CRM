@@ -9,6 +9,7 @@ import {
   LEFT,
   type M,
   admin,
+  dropTeam,
   makeDeps,
   manager,
   refusal,
@@ -146,12 +147,14 @@ describe('addTeamMember', () => {
   describe('MANAGER (manager-role plan PR 3 p2a, design §5)', () => {
     const mine = () => team([], 'Team A', 'mgr-1')
     // Round 6 (SO-R5-1/2): the user row, then his live team row, locked inside the transaction.
-    const LOCKED = [[{ id: 'u1' }], [{ archivedAt: null, managerId: 'mgr-1' }]]
+    // Round 7 (CR7-L-1): the user row lock reads the role, still the one read before the transaction.
+    const LIVE_TEAM = { archivedAt: null, managerId: 'mgr-1', type: 'SENIOR' }
+    const locked = (role = 'JUNIOR', t: unknown = LIVE_TEAM) => [[{ role, archivedAt: null }], [t]]
     const addAsManager = async (
       role: string,
       exclusive = true,
       t: unknown = mine(),
-      txRows: unknown[][] = LOCKED,
+      txRows: unknown[][] = locked(role),
     ) => {
       vi.mocked(isExclusivelyMine).mockReset().mockResolvedValue(exclusive)
       const m = makeDeps({ team: t, user: { id: 'u1', role, displayName: 'U' }, txRows })
@@ -172,30 +175,78 @@ describe('addTeamMember', () => {
           [{ db: m.tx }, 'mgr-1', 'u1'],
         ])
         const [userLock, teamLock, ...rest] = m.txSelects
-        expect(userLock).toMatchObject({ fields: ['id'], table: users, lock: 'update' })
+        expect(userLock).toMatchObject({
+          fields: ['role', 'archivedAt'],
+          table: users,
+          lock: 'update',
+        })
         expect(render(userLock!.where!)).toMatchObject({ sql: '"users"."id" = $1', params: ['u1'] })
         expect(teamLock).toMatchObject({
-          fields: ['archivedAt', 'managerId'],
+          fields: ['archivedAt', 'managerId', 'type'],
           table: teams,
           lock: 'update',
         })
         expect(render(teamLock!.where!)).toMatchObject({ sql: '"teams"."id" = $1', params: ['T1'] })
-        expect(rest).toEqual([])
+        // Round 7 (SO-R6-E1): a SENIOR is re-checked under the locks for another regular team.
+        expect(rest.map((r) => r.table)).toEqual(role === 'SENIOR' ? [teamMembers] : [])
       }
+    })
+
+    // Round 7 (CR7-L-1): the role every check above used is the one read under the user row lock.
+    it.each([
+      [
+        'the role changed',
+        '409 FINANCE_ROW_STATE_CHANGED_WHILE_EDITING',
+        [[{ role: 'HR', archivedAt: null }]],
+      ],
+      ['the user row is gone', '404 USER_NOT_FOUND', [[]]],
+    ])('under the user lock %s: %s, nothing written', async (_l, want, txRows) => {
+      const { out, m } = await addAsManager('JUNIOR', true, mine(), [...txRows, [LIVE_TEAM]])
+      expect(out).toBe(want)
+      expect(m.inserts).toHaveLength(0)
+      expect(m.updates).toHaveLength(0)
+      expect(m.createManyInTx).not.toHaveBeenCalled()
+    })
+
+    // Round 7 (SO-R6-E1): two concurrent adds of one senior to two regular teams of his serialise on
+    // the user row lock; the second sees the first membership and is refused.
+    it('a SENIOR whose regular membership appeared before the lock: 400, nothing written', async () => {
+      const { out, m } = await addAsManager('SENIOR', true, mine(), [
+        ...locked('SENIOR'),
+        [{ id: 'row-elsewhere' }],
+      ])
+      expect(out).toBe('400 TEAM_SENIOR_ALREADY_ON_ANOTHER_TEAM')
+      const check = m.txSelects[2]!
+      expect(check).toMatchObject({ table: teamMembers, join: teams })
+      expect(render(check.where!)).toMatchObject({
+        sql: '(("team_members"."user_id" = $1 and "team_members"."left_at" is null) and "teams"."type" <> $2)',
+        params: ['u1', 'DROP'],
+      })
+      expect(m.inserts).toHaveLength(0)
+      expect(m.createManyInTx).not.toHaveBeenCalled()
+    })
+
+    it('a SENIOR added to his DROP team: no regular-team re-check under the locks', async () => {
+      const { out, m } = await addAsManager('SENIOR', true, dropTeam([], 'mgr-1'), [
+        ...locked('SENIOR', { ...LIVE_TEAM, type: 'DROP' }),
+        [{ id: 'row-elsewhere' }],
+      ])
+      expect(out).toBe('ADDED')
+      expect(m.txSelects).toHaveLength(2)
     })
 
     // Round 6 (SO-R5-1/2): what was checked before the transaction may have changed by the lock.
     it.each([
-      ['the team row is gone', '404 TEAM_NOT_FOUND', [[{ id: 'u1' }], []]],
+      ['the team row is gone', '404 TEAM_NOT_FOUND', locked().slice(0, 1).concat([[]])],
       [
         'the team went to another manager',
         '403 MANAGER_TEAM_OUT_OF_SCOPE',
-        [[{ id: 'u1' }], [{ archivedAt: null, managerId: 'mgr-2' }]],
+        locked('JUNIOR', { ...LIVE_TEAM, managerId: 'mgr-2' }),
       ],
       [
         'the team was archived',
         '403 MANAGER_TEAM_OUT_OF_SCOPE',
-        [[{ id: 'u1' }], [{ archivedAt: LEFT, managerId: 'mgr-1' }]],
+        locked('JUNIOR', { ...LIVE_TEAM, archivedAt: LEFT }),
       ],
     ])('under the locks %s: %s, nothing written', async (_l, want, txRows) => {
       const { out, m } = await addAsManager('JUNIOR', true, mine(), txRows)
@@ -213,7 +264,7 @@ describe('addTeamMember', () => {
         const m = makeDeps({
           team: mine(),
           user: { id: 'u1', role: 'JUNIOR', displayName: 'U' },
-          txRows: LOCKED,
+          txRows: locked(),
           existing,
         })
         // Exclusive when asked before the transaction, no longer when asked under the locks.

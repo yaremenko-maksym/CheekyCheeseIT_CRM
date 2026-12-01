@@ -36,7 +36,7 @@ describe('addTeamMember', () => {
         team: team([{ userId: 'd0', role: 'DROP' }], 'Team A', 'mgr-1'),
         user: { role: 'DROP', displayName: 'D' },
         // The MANAGER locks read the first two; the rest would refuse, were the drop guard to run.
-        txRows: [[{ id: 'u1' }], [LIVE_TEAM], [{ userId: 'd0' }], [{ teamId: 'T9' }]],
+        txRows: [[{ role: 'DROP' }], [LIVE_TEAM], [{ userId: 'd0' }], [{ teamId: 'T9' }]],
       })
       await addTeamMember(m.deps, 'T1', 'u1', actor)
       expect(m.inserts).toEqual([{ table: teamMembers, values: { teamId: 'T1', userId: 'u1' } }])
