@@ -270,10 +270,11 @@ export function BottomSheet({
                   className={cn(
                     // Stryker disable next-line StringLiteral: pure layout (scroll container sizing and padding); happy-dom computes no layout or overflow.
                     'min-h-0 flex-1 overflow-y-auto overscroll-contain px-4',
-                    // Stryker disable next-line StringLiteral: bottom padding only (safe-area inset without a footer); happy-dom has no safe-area or layout.
                     footer
-                      ? 'pb-4'
-                      : 'pb-[max(1rem,var(--sheet-safe-bottom,env(safe-area-inset-bottom)))]',
+                      ? // Stryker disable next-line StringLiteral: bottom padding only (a footer owns the safe-area inset); happy-dom has no layout.
+                        'pb-4'
+                      : // Stryker disable next-line StringLiteral: bottom padding only (safe-area inset without a footer); happy-dom has no safe-area or layout.
+                        'pb-[max(1rem,var(--sheet-safe-bottom,env(safe-area-inset-bottom)))]',
                   )}
                 >
                   {children}

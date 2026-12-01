@@ -47,3 +47,15 @@ describe('CrmDialogContent — Close button aria-label (CR-M-4)', () => {
     expect(screen.queryByRole('button', { name: 'Закрыть' })).not.toBeInTheDocument()
   })
 })
+
+describe('CrmDialogContent — placement in the v2 shell', () => {
+  it('centres on the visible viewport and caps its height to it (keyboard-aware CSS vars)', async () => {
+    await loadCatalog('uk')
+    renderDialog()
+    expect(screen.getByRole('dialog')).toHaveClass(
+      'fixed',
+      'top-[var(--modal-center-y)]',
+      'max-h-[min(90dvh,calc(var(--modal-height)-1rem))]',
+    )
+  })
+})
