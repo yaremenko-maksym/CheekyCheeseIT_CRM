@@ -257,6 +257,11 @@ async function assertDropTeamSlot(
  * A SENIOR added to a regular team is re-checked for another regular team (SO-R6-E1): two
  * concurrent adds of one senior to two teams serialise on his user row, so the second sees the first.
  * A JUNIOR is re-checked for an active project (SO-R6-F1), the gate made before the transaction.
+ *
+ * Round 8 (SO-R7-E1, CR8-M-1): the team's active members are re-read under the team lock, so two
+ * concurrent adds to one team serialise: a second SENIOR and a second active row of the same user
+ * are refused. Only this path and the drop slot take the team lock on an add; an ADMIN add of a
+ * non-drop still checks the members read before the transaction only (as on main).
  */
 async function assertManagerAddUnderLock(
   tx: DrizzleTx,
@@ -266,7 +271,7 @@ async function assertManagerAddUnderLock(
   currentUser: SessionUser,
 ): Promise<void> {
   const [locked] = await tx
-    .select({ role: users.role, archivedAt: users.archivedAt })
+    .select({ role: users.role })
     .from(users)
     .where(eq(users.id, userId))
     .for('update')
@@ -281,6 +286,17 @@ async function assertManagerAddUnderLock(
     .for('update')
   if (!lockedTeam) throw apiError('TEAM_NOT_FOUND', HttpStatus.NOT_FOUND)
   await assertManagerStillMayAdd(tx, lockedTeam, userId, currentUser)
+  const active = await tx
+    .select({ userId: teamMembers.userId, role: users.role })
+    .from(teamMembers)
+    .innerJoin(users, eq(users.id, teamMembers.userId))
+    .where(and(eq(teamMembers.teamId, teamId), isNull(teamMembers.leftAt)))
+  if (active.some((m) => m.userId === userId)) {
+    throw apiError('TEAM_USER_ALREADY_MEMBER', HttpStatus.BAD_REQUEST)
+  }
+  if (locked.role === 'SENIOR' && active.some((m) => m.role === 'SENIOR')) {
+    throw apiError('TEAM_ALREADY_HAS_SENIOR', HttpStatus.BAD_REQUEST)
+  }
   if (locked.role === 'SENIOR' && lockedTeam.type !== 'DROP') {
     await assertSeniorOnNoActiveTeam(tx, userId, { regularTeamsOnly: true })
   }

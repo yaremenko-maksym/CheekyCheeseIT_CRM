@@ -149,7 +149,12 @@ describe('addTeamMember', () => {
     // Round 6 (SO-R5-1/2): the user row, then his live team row, locked inside the transaction.
     // Round 7 (CR7-L-1): the user row lock reads the role, still the one read before the transaction.
     const LIVE_TEAM = { archivedAt: null, managerId: 'mgr-1', type: 'SENIOR' }
-    const locked = (role = 'JUNIOR', t: unknown = LIVE_TEAM) => [[{ role, archivedAt: null }], [t]]
+    // Round 8 (SO-R7-E1, CR8-M-1): then the team's active members, read under the team lock.
+    const locked = (role = 'JUNIOR', t: unknown = LIVE_TEAM, members: unknown[] = []) => [
+      [{ role }],
+      [t],
+      members,
+    ]
     const addAsManager = async (
       role: string,
       exclusive = true,
@@ -176,7 +181,7 @@ describe('addTeamMember', () => {
         ])
         const [userLock, teamLock, ...rest] = m.txSelects
         expect(userLock).toMatchObject({
-          fields: ['role', 'archivedAt'],
+          fields: ['role'],
           table: users,
           lock: 'update',
         })
@@ -190,17 +195,19 @@ describe('addTeamMember', () => {
         // Round 7: under the locks a SENIOR is re-checked for another regular team (SO-R6-E1), a
         // JUNIOR for an active project (SO-R6-F1).
         const recheck = { SENIOR: [teamMembers], JUNIOR: [projectMembers] }[role] ?? []
-        expect(rest.map((r) => r.table)).toEqual(recheck)
+        expect(rest.map((r) => r.table)).toEqual([teamMembers, ...recheck])
+        const [members] = rest
+        expect(members).toMatchObject({ fields: ['userId', 'role'], join: users })
+        expect(render(members!.where!)).toMatchObject({
+          sql: '("team_members"."team_id" = $1 and "team_members"."left_at" is null)',
+          params: ['T1'],
+        })
       }
     })
 
     // Round 7 (CR7-L-1): the role every check above used is the one read under the user row lock.
     it.each([
-      [
-        'the role changed',
-        '409 FINANCE_ROW_STATE_CHANGED_WHILE_EDITING',
-        [[{ role: 'HR', archivedAt: null }]],
-      ],
+      ['the role changed', '409 FINANCE_ROW_STATE_CHANGED_WHILE_EDITING', [[{ role: 'HR' }]]],
       ['the user row is gone', '404 USER_NOT_FOUND', [[]]],
     ])('under the user lock %s: %s, nothing written', async (_l, want, txRows) => {
       const { out, m } = await addAsManager('JUNIOR', true, mine(), [...txRows, [LIVE_TEAM]])
@@ -218,7 +225,7 @@ describe('addTeamMember', () => {
         [{ id: 'row-elsewhere' }],
       ])
       expect(out).toBe('400 TEAM_SENIOR_ALREADY_ON_ANOTHER_TEAM')
-      const check = m.txSelects[2]!
+      const check = m.txSelects[3]!
       expect(check).toMatchObject({ table: teamMembers, join: teams })
       expect(render(check.where!)).toMatchObject({
         sql: '(("team_members"."user_id" = $1 and "team_members"."left_at" is null) and "teams"."type" <> $2)',
@@ -232,7 +239,7 @@ describe('addTeamMember', () => {
     it('a JUNIOR whose active project appeared before the lock: 400, nothing written', async () => {
       const { out, m } = await addAsManager('JUNIOR', true, mine(), [...locked(), [{ id: 'pm-1' }]])
       expect(out).toBe('400 JUNIOR_ALREADY_ON_ANOTHER_PROJECT')
-      const check = m.txSelects[2]!
+      const check = m.txSelects[3]!
       expect(check).toMatchObject({ table: projectMembers, fields: ['id'] })
       expect(render(check.where!)).toMatchObject({
         sql: '("project_members"."user_id" = $1 and "project_members"."left_at" is null)',
@@ -248,7 +255,38 @@ describe('addTeamMember', () => {
         [{ id: 'row-elsewhere' }],
       ])
       expect(out).toBe('ADDED')
-      expect(m.txSelects).toHaveLength(2)
+      expect(m.txSelects).toHaveLength(3)
+    })
+
+    // Round 8 (SO-R7-E1, CR8-M-1): two concurrent adds to one team serialise on the team lock; the
+    // second sees the first's row among the team's active members and is refused.
+    it.each([
+      [
+        'SENIOR',
+        'another senior',
+        [{ userId: 'sen-2', role: 'SENIOR' }],
+        '400 TEAM_ALREADY_HAS_SENIOR',
+      ],
+      ['JUNIOR', 'his own row', [{ userId: 'u1', role: 'JUNIOR' }], '400 TEAM_USER_ALREADY_MEMBER'],
+      ['HR', 'his own row', [{ userId: 'u1', role: 'HR' }], '400 TEAM_USER_ALREADY_MEMBER'],
+    ])(
+      'a %s add when %s appeared before the team lock: %s, nothing written',
+      async (role, _l, rows, want) => {
+        const { out, m } = await addAsManager(role, true, mine(), locked(role, LIVE_TEAM, rows))
+        expect(out).toBe(want)
+        expect(m.txSelects).toHaveLength(3)
+        expect(m.inserts).toHaveLength(0)
+        expect(m.updates).toHaveLength(0)
+        expect(m.createManyInTx).not.toHaveBeenCalled()
+      },
+    )
+
+    it('another senior on the team does not block a JUNIOR / HR add under the lock', async () => {
+      for (const role of ['JUNIOR', 'HR']) {
+        const senior = [{ userId: 'sen-2', role: 'SENIOR' }]
+        const { out } = await addAsManager(role, true, mine(), locked(role, LIVE_TEAM, senior))
+        expect(out, role).toBe('ADDED')
+      }
     })
 
     // Round 6 (SO-R5-1/2): what was checked before the transaction may have changed by the lock.

@@ -24,10 +24,11 @@ describe('addTeamMember', () => {
 
   // Review round 3 on PR #1559 (SO-R2-1 / CR3-M-1): a regular team (his manager's, OQ-7) takes any
   // number of drops; the one-drop guard is for DROP teams only, so it never reads the drops there.
-  // Round 6 (SO-R5-1/2): a MANAGER's add still takes the user and team locks, nothing more.
+  // Round 6 (SO-R5-1/2): a MANAGER's add still takes the user and team locks; round 8 (SO-R7-E1,
+  // CR8-M-1): then reads the team's active members under them, and nothing more.
   it.each([
     ['the ADMIN', admin, 0],
-    ['a MANAGER', manager, 2],
+    ['a MANAGER', manager, 3],
   ] as const)(
     '%s adds a second drop to a regular team: written, no drop guard',
     async (_l, actor, locks) => {
@@ -35,7 +36,7 @@ describe('addTeamMember', () => {
       const m = makeDeps({
         team: team([{ userId: 'd0', role: 'DROP' }], 'Team A', 'mgr-1'),
         user: { role: 'DROP', displayName: 'D' },
-        // The MANAGER locks read the first two; the rest would refuse, were the drop guard to run.
+        // The MANAGER path reads the first three; the last would refuse, were the drop guard to run.
         txRows: [[{ role: 'DROP' }], [LIVE_TEAM], [{ userId: 'd0' }], [{ teamId: 'T9' }]],
       })
       await addTeamMember(m.deps, 'T1', 'u1', actor)
@@ -44,6 +45,7 @@ describe('addTeamMember', () => {
         [
           [users, 'update'],
           [teams, 'update'],
+          [teamMembers, undefined],
         ].slice(0, locks),
       )
     },

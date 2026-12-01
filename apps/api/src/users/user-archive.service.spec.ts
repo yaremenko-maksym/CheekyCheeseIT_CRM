@@ -27,6 +27,11 @@ type Read = {
   limit?: number
 }
 const sqlOf = (w: unknown) => new PgDialect().sqlToQuery(w as SQL)
+// Review round 8 on PR #1559 (SPEC-R8-L-1): global call order of the team write and the dirty mark.
+const lastDirtyOrder = () => vi.mocked(markSeniorDirty).mock.invocationCallOrder.at(-1) ?? -1
+const teamUpdateOrder = (tx: { update: ReturnType<typeof vi.fn> }) =>
+  tx.update.mock.invocationCallOrder[tx.update.mock.calls.findIndex(([t]) => t === teams)] ??
+  Infinity
 
 // `returns` feeds `update(...).returning()` in call order (the SO-2 membership close).
 function makeTx(selects: Row[][], returns: Row[][] = []) {
@@ -215,6 +220,8 @@ describe('UserArchiveService.archive cascade', () => {
     // SO-R2-3: his live regular team only, never a drop team he also sits on.
     expect(reads[1]).toEqual(SENIOR_TEAM_READ('u1', 'is null'))
     expect(vi.mocked(markSeniorDirty)).toHaveBeenLastCalledWith(tx, 'u1', 'senior.archive')
+    // SPEC-R8-L-1: the dirty mark (advisory lock) comes after the team write.
+    expect(lastDirtyOrder()).toBeGreaterThan(teamUpdateOrder(tx))
     expect(updates.map((u) => u.table)).toEqual([users, teams, projects, projects])
     expect(updates[1]!.set.archivedAt).toBeInstanceOf(Date)
     expect(updates[1]!.set.updatedAt).toBeInstanceOf(Date)
@@ -325,6 +332,10 @@ describe('UserArchiveService.archive cascade', () => {
     expect(reads[1]).toEqual(DROP_TEAM_READ('u1'))
     expect(reads[2]).toEqual(REGULAR_ROWS_READ('u1'))
     expect(teamsService.archiveDropTeam).toHaveBeenCalledWith('t9', tx, 'u1') // SO-R5-4: his drop only
+    // SPEC-R8-L-1: the drop's dirty mark after the drop-team cascade (team row, then advisory lock).
+    expect(lastDirtyOrder()).toBeGreaterThan(
+      teamsService.archiveDropTeam.mock.invocationCallOrder[0]!,
+    )
     expect(updates.map((u) => u.table)).toEqual([users, teamMembers])
     expect(updates[1]).toMatchObject({
       where: CLOSE_WHERE,
@@ -428,6 +439,7 @@ describe('UserArchiveService.unarchive / unarchivePairTx', () => {
     // SO-R2-3: his archived regular team, never a drop team.
     expect(reads[1]).toEqual(SENIOR_TEAM_READ('u1', 'is not null'))
     expect(vi.mocked(markSeniorDirty)).toHaveBeenLastCalledWith(tx, 'u1', 'senior.unarchive')
+    expect(lastDirtyOrder()).toBeGreaterThan(teamUpdateOrder(tx))
     expect(updates.map((u) => u.table)).toEqual([users, teams])
     expect(updates[1]!.set.archivedAt).toBeNull()
     expect(updates[1]!.set.updatedAt).toBeInstanceOf(Date)

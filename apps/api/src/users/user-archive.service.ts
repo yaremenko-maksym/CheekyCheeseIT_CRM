@@ -79,7 +79,6 @@ export class UserArchiveService {
       const now = new Date()
 
       await tx.update(users).set({ archivedAt: now, updatedAt: now }).where(eq(users.id, id))
-      await markSeniorDirty(tx, id, 'senior.archive')
 
       if (user.role === 'SENIOR') {
         // Pair-archive: senior's team + projects. SENIOR's own team_member row is NOT touched.
@@ -207,6 +206,9 @@ export class UserArchiveService {
         }
       }
       // ADMIN: no dependencies.
+      // Review round 8 on PR #1559 (SPEC-R8-L-1): the dirty mark (advisory lock) after every team
+      // write of the cascade, the order `enqueueDerivedDirty` documents.
+      await markSeniorDirty(tx, id, 'senior.archive')
 
       // Final user_audit_log entry.
       await this.auditLogService.record(
@@ -295,7 +297,6 @@ export class UserArchiveService {
     const previousArchivedAt = user.archivedAt
 
     await tx.update(users).set({ archivedAt: null, updatedAt: now }).where(eq(users.id, id))
-    await markSeniorDirty(tx, id, 'senior.unarchive')
 
     await this.auditLogService.record(
       {
@@ -347,6 +348,8 @@ export class UserArchiveService {
       // HR team_members.leftAt was never touched by archive() in
       // the first place (task-archive-pending-modal AC9) — nothing to restore.
     }
+    // Review round 8 on PR #1559 (SPEC-R8-L-1): after the team write, as in `archive`.
+    await markSeniorDirty(tx, id, 'senior.unarchive')
   }
 
   /**
