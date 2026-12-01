@@ -245,6 +245,15 @@ describe.skipIf(!hasDatabaseUrl())('projects + teams — MANAGER writes over HTT
       expect(await col('projects', PROJ_A, 'drop_id')).toBeNull()
     })
 
+    // Review round 3 on PR #1559 (SO-R2-7): the scope 403 comes before the drop lookup's 404 / 400.
+    it('a drop id that does not exist: 403 MANAGER_USER_NOT_EXCLUSIVE, never 404, nothing written', async () => {
+      const unknown = '00000000-0000-4000-8000-0000000fffff'
+      const res = await app.call(mgrA, 'PATCH', `/api/projects/${PROJ_A}`, { dropId: unknown })
+      expect(res.status, JSON.stringify(res.body)).toBe(403)
+      expect(codeOf(res.body)).toBe('MANAGER_USER_NOT_EXCLUSIVE')
+      expect(await col('projects', PROJ_A, 'drop_id')).toBeNull()
+    })
+
     it('a drop he created, then the drop share: both written, the share change audited', async () => {
       const drop = await app.call(mgrA, 'PATCH', `/api/projects/${PROJ_A}`, { dropId: DROP_MINE })
       expect(drop.status).toBe(200)

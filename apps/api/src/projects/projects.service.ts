@@ -540,19 +540,19 @@ export class ProjectsService {
 
     // Drop role - phase 2: validate updated `dropId` (when present). Same
     // contract as create: `null` → clear, uuid → set to existing DROP user.
-    // `undefined` (key absent) → leave unchanged.
+    // `undefined` (key absent) → leave unchanged. SO-R2-7: scope before lookup, as in create.
     let resolvedDropId: string | null | undefined = undefined
     if (data.dropId !== undefined) {
+      if (data.dropId !== project.dropId)
+        await this.access.assertManagerMayStaff([data.dropId], currentUser)
       resolvedDropId =
         data.dropId === null ? null : await resolveActiveDropId(this.db.db, data.dropId)
-      // An HR in scope only through the current drop must not hand the project to a
-      // drop outside their teams: the project must stay in scope with the new drop.
+      // An HR in scope only through the current drop must keep the project in scope with the new one.
       if (resolvedDropId && resolvedDropId !== project.dropId) {
         await this.access.assertHrCanManageProject(
           { seniorId: project.seniorId, dropId: resolvedDropId, managerId: project.managerId },
           currentUser,
         )
-        await this.access.assertManagerMayStaff([resolvedDropId], currentUser)
       }
     }
 

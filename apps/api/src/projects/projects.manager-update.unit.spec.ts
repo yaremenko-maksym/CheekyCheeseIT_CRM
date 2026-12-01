@@ -93,7 +93,7 @@ function harness(managerId: string | null, seniorId?: string) {
     {} as never,
   )
   const written = () => set.mock.calls[0]![0]
-  return { svc, record, access, written, set, shareChange }
+  return { svc, record, access, written, set, shareChange, db }
 }
 
 describe('ProjectsService.update — ADMIN-only managerId setter (AC 4)', () => {
@@ -147,12 +147,22 @@ describe('ProjectsService.update — MANAGER drop change (design §5 "Set a proj
     )
   })
 
-  it('a refusal there stops the write', async () => {
+  // Review round 3 on PR #1559 (SO-R2-7): the scope gate runs before the drop lookup, as in create,
+  // so an id outside his scope is a 403, never a 404 / 400 that proves the id exists.
+  it('a refusal there stops the write, before the drop is looked up', async () => {
     const h = harness(MGR)
     h.access.assertManagerMayStaff.mockRejectedValueOnce(new Error('MANAGER_USER_NOT_EXCLUSIVE'))
     await expect(h.svc.update('p-1', { dropId: DROP }, who(MGR, 'MANAGER'))).rejects.toThrow(
       'MANAGER_USER_NOT_EXCLUSIVE',
     )
+    expect(h.db.db.query.users.findFirst).not.toHaveBeenCalled()
+    expect(h.set).not.toHaveBeenCalled()
+  })
+
+  it('clearing or re-sending the current drop asks no scope gate', async () => {
+    const h = harness(MGR)
+    await h.svc.update('p-1', { dropId: null }, who(MGR, 'MANAGER'))
+    expect(h.access.assertManagerMayStaff).not.toHaveBeenCalled()
   })
 })
 
