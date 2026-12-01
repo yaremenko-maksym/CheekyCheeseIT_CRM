@@ -160,8 +160,8 @@ describe('mapping the smoke capture (hand-read from api-v1-smoke.json)', () => {
       nativeId: '156563',
       identityKind: 'NATIVE_ID',
     })
-    expect(o?.sourcePostingUrl).toBe('https://web3.career/r/zYTN2UTM__StkQct')
-    expect(o?.applicationUrl).toBe('https://web3.career/r/zYTN2UTM__StkQct')
+    expect(o?.sourcePostingUrl).toBe('https://web3.career/r/zYTN2UTM__WEB3CAREER_REF_REDACTED')
+    expect(o?.applicationUrl).toBe('https://web3.career/r/zYTN2UTM__WEB3CAREER_REF_REDACTED')
     expect(o?.normalized.title).toBe('Blockchain Security Engineer (Smart Contract)')
     expect(o?.normalized.companyName).toBe('Archer')
     expect(o?.normalized.location).toBe('NY New York US')

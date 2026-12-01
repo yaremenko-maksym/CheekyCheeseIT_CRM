@@ -3,7 +3,7 @@
   "fetchedAt": "2026-11-29T13:50:52.000Z",
   "httpStatus": 200,
   "rawSha256": "586e010ffd105220190bcc5f37b7aaf2d87ca329b130b4f8ceeb8cd0c4fa855c",
-  "fileSha256": "9346df98d0d0619d8d5b3ad6057015f06fb26f920c9742b0dd7d292ad740be6f",
+  "fileSha256": "34ac25de90df53f8727fafe9ca2387814d73a5890de19ba969ce4e0044424718",
   "trimmedBy": "node trim-captures-2026-11-29.mjs (JSON.parse, whole-record selection by id, regex redaction of e-mail addresses and separator-bearing phone numbers inside string values, JSON.stringify, then prettier); never a byte cut",
   "termsUrl": "https://docs.bondex.app/api-reference/openapi-documentation/terms-of-use-mandatory-link-attribution.md",
   "termsCheckedAt": "2026-11-29T15:16:21.000Z",

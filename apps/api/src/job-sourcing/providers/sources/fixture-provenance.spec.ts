@@ -435,6 +435,11 @@ const ALLOWED_HITS: Array<{ file: string; reason: string; hits: string[] }> = [
     hits: ['+@'],
   },
   {
+    file: 'trim-captures-2026-11-29.mjs',
+    reason: 'the regex source of the redaction',
+    hits: ['+@'],
+  },
+  {
     file: 'trim-sources-04-captures.mjs',
     reason: 'the regex source of the redaction',
     hits: ['+@'],
