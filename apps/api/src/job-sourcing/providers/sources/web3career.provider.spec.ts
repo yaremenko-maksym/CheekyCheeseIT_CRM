@@ -228,6 +228,7 @@ describe('mapping built jobs', () => {
     expect(batch.counts.normalized).toBe(1)
     // No raw date is no date entry at all: nothing claims a published time.
     expect(byId(batch, 'a')?.normalized.dates).toEqual([])
+    expect(byId(batch, 'a')?.normalized.publishedAt).toBeNull()
   })
 
   it('a non-boolean is_remote makes the job invalid (current behaviour: no coercion)', async () => {

@@ -149,6 +149,8 @@ describe('mapping the smoke capture (hand-read from jobs-smoke.json)', () => {
     expect(o?.adapterVersion).toBe('findwork-1')
   })
 
+  // 43 minutes after the provenance fetchedAt (an upper bound on the request): why Findwork dates
+  // run ahead of the fetch is recorded, unsettled, in jobs-smoke.provenance.json `notes`.
   it('a date_posted 43 minutes after the capture time is still OK (inside the future tolerance)', async () => {
     const { batch } = await run([capture()])
     expect(
