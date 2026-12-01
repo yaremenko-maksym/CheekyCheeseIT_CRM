@@ -503,9 +503,9 @@ export const LEDGER_CATALOG_SNAPSHOT: LedgerCatalogSnapshot = {
     },
     {
       type: 'WEB3CAREER_API',
-      blockerCodes: ['KEY_REQUIRED', 'NO_CAPTURE', 'STATUS_CONSTANT_BLOCKED'],
+      blockerCodes: ['KEY_REQUIRED'],
       deadlines: [],
-      payloadVerified: false,
+      payloadVerified: true,
       quotaDeclared: true,
       floorHours: 0,
       banScope: 'HOST',
@@ -515,9 +515,9 @@ export const LEDGER_CATALOG_SNAPSHOT: LedgerCatalogSnapshot = {
     },
     {
       type: 'FINDWORK_API',
-      blockerCodes: ['KEY_REQUIRED', 'NO_CAPTURE', 'STATUS_CONSTANT_BLOCKED'],
+      blockerCodes: ['KEY_REQUIRED'],
       deadlines: [],
-      payloadVerified: false,
+      payloadVerified: true,
       quotaDeclared: true,
       floorHours: 0,
       banScope: 'HOST',
@@ -527,9 +527,9 @@ export const LEDGER_CATALOG_SNAPSHOT: LedgerCatalogSnapshot = {
     },
     {
       type: 'ADZUNA_API',
-      blockerCodes: ['KEY_REQUIRED', 'NO_CAPTURE', 'NO_API_CAPTURE'],
+      blockerCodes: ['KEY_REQUIRED', 'STATUS_CONSTANT_BLOCKED'],
       deadlines: [],
-      payloadVerified: false,
+      payloadVerified: true,
       quotaDeclared: true,
       floorHours: 0,
       banScope: 'HOST',
@@ -1345,7 +1345,7 @@ export const LEDGER_CATALOG_SNAPSHOT: LedgerCatalogSnapshot = {
     {
       id: 'web3career.api.jobs',
       type: 'WEB3CAREER_API',
-      blockerCodes: ['KEY_REQUIRED', 'NO_CAPTURE', 'STATUS_CONSTANT_BLOCKED'],
+      blockerCodes: ['KEY_REQUIRED'],
       deadlines: [],
       fetchProfile: {
         intervalMinutes: 1440,
@@ -1356,7 +1356,7 @@ export const LEDGER_CATALOG_SNAPSHOT: LedgerCatalogSnapshot = {
     {
       id: 'findwork.api.developer-remote',
       type: 'FINDWORK_API',
-      blockerCodes: ['KEY_REQUIRED', 'NO_CAPTURE', 'STATUS_CONSTANT_BLOCKED'],
+      blockerCodes: ['KEY_REQUIRED'],
       deadlines: [],
       fetchProfile: {
         intervalMinutes: 1440,
@@ -1367,7 +1367,7 @@ export const LEDGER_CATALOG_SNAPSHOT: LedgerCatalogSnapshot = {
     {
       id: 'adzuna.api.it-jobs-pl',
       type: 'ADZUNA_API',
-      blockerCodes: ['KEY_REQUIRED', 'NO_CAPTURE', 'NO_API_CAPTURE'],
+      blockerCodes: ['KEY_REQUIRED', 'STATUS_CONSTANT_BLOCKED'],
       deadlines: [],
       fetchProfile: {
         intervalMinutes: 1440,
@@ -1378,7 +1378,7 @@ export const LEDGER_CATALOG_SNAPSHOT: LedgerCatalogSnapshot = {
     {
       id: 'adzuna.api.it-jobs-de',
       type: 'ADZUNA_API',
-      blockerCodes: ['KEY_REQUIRED', 'NO_CAPTURE', 'NO_API_CAPTURE'],
+      blockerCodes: ['KEY_REQUIRED', 'STATUS_CONSTANT_BLOCKED'],
       deadlines: [],
       fetchProfile: {
         intervalMinutes: 1440,
@@ -1389,7 +1389,7 @@ export const LEDGER_CATALOG_SNAPSHOT: LedgerCatalogSnapshot = {
     {
       id: 'adzuna.api.it-jobs-gb',
       type: 'ADZUNA_API',
-      blockerCodes: ['KEY_REQUIRED', 'NO_CAPTURE', 'NO_API_CAPTURE'],
+      blockerCodes: ['KEY_REQUIRED', 'STATUS_CONSTANT_BLOCKED'],
       deadlines: [],
       fetchProfile: {
         intervalMinutes: 1440,
