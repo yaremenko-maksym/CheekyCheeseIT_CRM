@@ -397,7 +397,7 @@ describe.skipIf(!hasDatabaseUrl())('projects — MANAGER scope over HTTP (PR 3)'
     )
     expect(r.unknownKeys).toEqual([])
     expect(r.failures).toEqual([])
-    expect(r.swept.length).toBeGreaterThan(15)
+    expect(r.swept.length).toBeGreaterThan(10)
   })
 
   it('approvals on HIS OWN project stay with their approver: live ADMIN approvals → 404, still PENDING', async () => {
@@ -434,6 +434,8 @@ const GRANTED = {
   'ProjectsController.findAll': 'list — scoped to his projects (test "list")',
   'ProjectsController.findOne': 'read — his project 200, others refused (test "read")',
   'ProjectsController.create': 'create — managerId = me (tests "create")',
+  'ProjectsController.update':
+    'edit — PR 3 p2a, projects.manager-writes.rbac.integration.spec.ts "MANAGER project edit"',
   'ProjectsController.addMember': 'staffing — in scope 201, out of scope 403',
   'ProjectsController.removeMember': 'staffing — in scope 200, out of scope 403',
   'ProjectsController.approveDraft': 'approver-only — test "approvals on HIS OWN project"',

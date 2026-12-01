@@ -24,7 +24,11 @@ import { resolveManagerAssignment } from '../common/manager-assign'
 import { resolveTeamManagerId } from '../common/manager-scope'
 import { DatabaseService } from '../database/database.service'
 import { projects, teamMembers, users, type Interview, type User } from '../database/schema'
-import { ProjectAccessService, PROJECT_APPROVAL_SUBJECT_TYPE } from './project-access.service'
+import {
+  isManagersLiveProject,
+  ProjectAccessService,
+  PROJECT_APPROVAL_SUBJECT_TYPE,
+} from './project-access.service'
 import { ProjectArchiveService } from './project-archive.service'
 import { ProjectAuditLogService } from './project-audit-log.service'
 import { ProjectDraftService } from './project-draft.service'
@@ -149,7 +153,8 @@ export class ProjectsService {
     // is ADMIN or was invited to approve it (senior/drop, current OR any past
     // generation — see `ApprovalsService.isApprover`'s own doc for why "ever
     // asked" is correct here). Runs BEFORE the per-role filters below.
-    if (currentUser.role !== 'ADMIN') {
+    // Owner Q2: a MANAGER skips it; his own filter below keeps his DRAFT / REJECTED projects.
+    if (currentUser.role !== 'ADMIN' && currentUser.role !== 'MANAGER') {
       const invitedProjectIds = await this.approvals.listSubjectIdsForApprover(
         ProjectsService.APPROVAL_SUBJECT_TYPE,
         currentUser.id,
@@ -203,9 +208,8 @@ export class ProjectsService {
       // Drop role - phase 1: DROP sees only drop-projects they own.
       filtered = filtered.filter((p) => p.dropId === currentUser.id && p.archivedAt === null)
     } else if (currentUser.role === 'MANAGER') {
-      // Manager-role plan PR 3 (design §5): projects scope = `managerId = me`, nothing else.
-      // QA-MED-1: archived projects are out of his scope (owner Q1), whatever the archive filter.
-      filtered = filtered.filter((p) => p.managerId === currentUser.id && p.archivedAt === null)
+      // Manager-role plan PR 3 (design §5): `managerId = me`, never archived (owner Q1, QA-MED-1).
+      filtered = filtered.filter((p) => isManagersLiveProject(p, currentUser))
     } else if (currentUser.role !== 'ADMIN') {
       // Allowlist: ADMIN sees all; a role outside the five above (a retired one included) sees none.
       filtered = []

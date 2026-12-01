@@ -1,7 +1,7 @@
 import { ForbiddenException, HttpStatus } from '@nestjs/common'
 import { describe, expect, it, vi } from 'vitest'
 import type { SessionUser } from '@crm/shared'
-import { ProjectAccessService } from './project-access.service'
+import { isManagersLiveProject, ProjectAccessService } from './project-access.service'
 import type { ProjectWithRelations } from './project-map.util'
 
 function user(role: SessionUser['role'], id = 'u-1'): SessionUser {
@@ -390,5 +390,26 @@ describe('ProjectAccessService.assertManagerProjectNotArchived (owner Q1)', () =
         ),
       ),
     ).toBeNull()
+  })
+})
+
+describe('isManagersLiveProject (manager-role plan PR 3, owner Q1 / Q2)', () => {
+  const ARCHIVED = new Date('2026-01-02T03:04:05.000Z')
+  it('true only for a MANAGER on his own non-archived project', () => {
+    expect(
+      isManagersLiveProject({ managerId: 'm-1', archivedAt: null }, user('MANAGER', 'm-1')),
+    ).toBe(true)
+    expect(
+      isManagersLiveProject({ managerId: 'm-2', archivedAt: null }, user('MANAGER', 'm-1')),
+    ).toBe(false)
+    expect(
+      isManagersLiveProject({ managerId: null, archivedAt: null }, user('MANAGER', 'm-1')),
+    ).toBe(false)
+    expect(
+      isManagersLiveProject({ managerId: 'm-1', archivedAt: ARCHIVED }, user('MANAGER', 'm-1')),
+    ).toBe(false)
+    expect(
+      isManagersLiveProject({ managerId: 'm-1', archivedAt: null }, user('ADMIN', 'm-1')),
+    ).toBe(false)
   })
 })

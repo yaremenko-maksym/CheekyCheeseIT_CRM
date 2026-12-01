@@ -26,9 +26,11 @@ const PROJ_A = nsId(NS, 30)
 const PROJ_B = nsId(NS, 31)
 const PROJ_OWNER = nsId(NS, 32)
 const PROJ_A_ARCHIVED = nsId(NS, 33)
+const PROJ_A_DRAFT = nsId(NS, 34)
+const PROJ_B_REJECTED = nsId(NS, 35)
 const USERS = [SENIOR_A, HR_A, SENIOR_B, SENIOR_OWNER]
 const TEAMS = [TEAM_A, TEAM_B, TEAM_OWNER]
-const PROJECTS = [PROJ_A, PROJ_B, PROJ_OWNER, PROJ_A_ARCHIVED]
+const PROJECTS = [PROJ_A, PROJ_B, PROJ_OWNER, PROJ_A_ARCHIVED, PROJ_A_DRAFT, PROJ_B_REJECTED]
 
 const codeOf = (body: unknown) => (body as { code?: string } | null)?.code
 
@@ -107,6 +109,10 @@ describe.skipIf(!hasDatabaseUrl())('projects + teams — MANAGER writes over HTT
     await project(PROJ_OWNER, SENIOR_OWNER, null)
     await project(PROJ_A_ARCHIVED, SENIOR_A, mgrA.id)
     await q(`UPDATE projects SET archived_at = now() WHERE id = $1`, [PROJ_A_ARCHIVED])
+    await project(PROJ_A_DRAFT, SENIOR_A, mgrA.id)
+    await project(PROJ_B_REJECTED, SENIOR_B, mgrB.id)
+    await q(`UPDATE projects SET status = 'DRAFT' WHERE id = $1`, [PROJ_A_DRAFT])
+    await q(`UPDATE projects SET status = 'REJECTED' WHERE id = $1`, [PROJ_B_REJECTED])
   }, 300_000)
 
   afterAll(async () => {
@@ -234,6 +240,22 @@ describe.skipIf(!hasDatabaseUrl())('projects + teams — MANAGER writes over HTT
         expect(res.status).toBe(403)
         expect(await col('teams', id, 'name')).toBe(before)
       }
+    })
+  })
+
+  describe('owner Q2: his own DRAFT / REJECTED project joins his read scope', () => {
+    it('list and read: his draft yes; the other manager rejected project no (404)', async () => {
+      const list = await app.call(mgrA, 'GET', '/api/projects')
+      expect(list.status).toBe(200)
+      const ids = (list.body as { id: string }[]).map((p) => p.id)
+      expect(ids).toContain(PROJ_A_DRAFT)
+      expect(ids).not.toContain(PROJ_B_REJECTED)
+      expect((await app.call(mgrA, 'GET', `/api/projects/${PROJ_A_DRAFT}`)).status).toBe(200)
+      const foreign = await app.call(mgrA, 'GET', `/api/projects/${PROJ_B_REJECTED}`)
+      expect(foreign.status).toBe(404)
+      expect(codeOf(foreign.body)).toBe('PROJECT_NOT_FOUND')
+      // the owning manager reads his own rejected project
+      expect((await app.call(mgrB, 'GET', `/api/projects/${PROJ_B_REJECTED}`)).status).toBe(200)
     })
   })
 })

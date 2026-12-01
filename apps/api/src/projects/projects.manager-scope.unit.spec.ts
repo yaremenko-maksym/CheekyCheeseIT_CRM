@@ -235,6 +235,7 @@ function buildProjects(opts: { list?: unknown[] } = {}) {
     isApprover: vi.fn(async () => false),
     listSubjectIdsForApprover: vi.fn(async () => new Set<string>()),
     getPendingApproverIds: vi.fn(async () => new Map<string, Set<string>>()),
+    getRejectionReasons: vi.fn(async () => new Map<string, string>()),
     getStatus: vi.fn(async () => 'NONE' as const),
   }
   const service = new ProjectsService(
@@ -245,7 +246,7 @@ function buildProjects(opts: { list?: unknown[] } = {}) {
     approvals as never,
     makeNotificationsStub(),
   )
-  return { service, db, values: () => capturedValues }
+  return { service, db, approvals, values: () => capturedValues }
 }
 
 describe('ProjectsService.findAll — MANAGER', () => {
@@ -272,6 +273,61 @@ describe('ProjectsService.findAll — MANAGER', () => {
       id: string
     }[]
     expect(res.map((p) => p.id)).toEqual(['mine'])
+  })
+})
+
+describe('owner Q2: his own DRAFT / REJECTED project joins his read scope', () => {
+  it.each(['DRAFT', 'REJECTED'])(
+    'assertAccess: his live %s project passes, no approvals lookup',
+    async (status) => {
+      const { svc } = accessService()
+      const approver = (svc as unknown as { approvals: { isApprover: ReturnType<typeof vi.fn> } })
+        .approvals.isApprover
+      await expect(
+        svc.assertAccess(activeProject(MGR, { status }), session('MANAGER', MGR)),
+      ).resolves.toBeUndefined()
+      expect(approver).not.toHaveBeenCalled()
+    },
+  )
+
+  it.each([
+    ['foreign', OTHER_MGR, null],
+    ['unmanaged', null, null],
+    ['his archived', MGR, new Date('2026-11-01')],
+  ])(
+    'assertAccess: a %s DRAFT project is 404 PROJECT_NOT_FOUND',
+    async (_l, managerId, archivedAt) => {
+      const { svc } = accessService()
+      await expect(
+        svc.assertAccess(
+          activeProject(managerId, { status: 'DRAFT', archivedAt }),
+          session('MANAGER', MGR),
+        ),
+      ).rejects.toMatchObject({ status: 404, response: { code: 'PROJECT_NOT_FOUND' } })
+    },
+  )
+
+  it('findAll: lists his DRAFT and REJECTED projects, never a foreign draft, and asks no approvals', async () => {
+    const { service, approvals } = buildProjects({
+      list: [
+        listedProject('mine', MGR),
+        { ...listedProject('mine-draft', MGR), status: 'DRAFT' },
+        { ...listedProject('mine-rejected', MGR), status: 'REJECTED' },
+        { ...listedProject('theirs-draft', OTHER_MGR), status: 'DRAFT' },
+      ],
+    })
+    const res = (await service.findAll(session('MANAGER', MGR))) as { id: string }[]
+    expect(res.map((p) => p.id)).toEqual(['mine', 'mine-draft', 'mine-rejected'])
+    expect(approvals.listSubjectIdsForApprover).not.toHaveBeenCalled()
+  })
+
+  it('findAll: an HR still gets the draft pre-filter', async () => {
+    const { service, approvals } = buildProjects({
+      list: [{ ...listedProject('draft', null), status: 'DRAFT' }],
+    })
+    const res = (await service.findAll(session('HR', 'hr-1'))) as { id: string }[]
+    expect(res).toEqual([])
+    expect(approvals.listSubjectIdsForApprover).toHaveBeenCalledOnce()
   })
 })
 
