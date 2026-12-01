@@ -55,10 +55,16 @@ const PROJ_XB = nsId(NS, 31)
 const PROJ_B = nsId(NS, 32)
 const PROJ_R2 = nsId(NS, 33)
 const DTEAM_OLD = nsId(NS, 34)
-const USERS = [HR_A, HR_B, DROP_A, DROP_A2, DROP_X, DROP_B, SENIOR_DA, DROP_R, DROP_R2, DROP_N]
+// Round 5 (SO-R4-2): an archived drop with no team, and an empty live drop team of manager A.
+const DROP_ARC = nsId(NS, 35)
+const DTEAM_Z = nsId(NS, 36)
+const USERS = [
+  ...[HR_A, HR_B, DROP_A, DROP_A2, DROP_X, DROP_B, SENIOR_DA, DROP_R, DROP_R2, DROP_N],
+  DROP_ARC,
+]
 const TEAMS = [
   ...[TEAM_A, TEAM_B, DTEAM_A, DTEAM_A2, DTEAM_X, DTEAM_B],
-  ...[DTEAM_R, DTEAM_R2, DTEAM_N, DTEAM_E, DTEAM_OLD],
+  ...[DTEAM_R, DTEAM_R2, DTEAM_N, DTEAM_E, DTEAM_OLD, DTEAM_Z],
 ]
 const PROJECTS = [PROJ_DA, PROJ_XB, PROJ_B, PROJ_R2]
 const DOMAIN = '@mdrops.spec'
@@ -183,6 +189,14 @@ describe.skipIf(!hasDatabaseUrl())(
         [DTEAM_OLD, mgrA.id],
       )
       await q(`INSERT INTO team_members (team_id, user_id) VALUES ($1, $2)`, [DTEAM_OLD, DROP_N])
+      await q(
+        `INSERT INTO users (id, email, display_name, role, archived_at) VALUES ($1, $2, 'Mdrops arc', 'DROP', now())`,
+        [DROP_ARC, `${DROP_ARC}${DOMAIN}`],
+      )
+      await q(
+        `INSERT INTO teams (id, name, manager_id, type) VALUES ($1, 'Mdrops drop Z', $2, 'DROP')`,
+        [DTEAM_Z, mgrA.id],
+      )
       await q(
         `INSERT INTO projects (id, name, company_name, domain, start_date, senior_id, drop_id, rate, status, manager_id)
        VALUES ($1, 'Mdrops DA', 'Mdrops Co', 'Other', now(), $2, $3, 1000, 'ACTIVE', $4),
@@ -352,6 +366,18 @@ describe.skipIf(!hasDatabaseUrl())(
         const rows = await q(`SELECT 1 FROM team_members WHERE team_id = $1`, [DTEAM_E])
         expect(rows.rowCount).toBe(0)
         expect(await activeTeamMembers(DTEAM_N)).toEqual([DROP_N])
+      })
+
+      // Round 5 (SO-R4-2): the drop is re-read under its row lock; an archived drop never fills a
+      // drop team's slot.
+      it('an archived drop: 400 DROP_ARCHIVED, no row', async () => {
+        const res = await app.call(app.admin, 'POST', `/api/teams/${DTEAM_Z}/members`, {
+          userId: DROP_ARC,
+        })
+        expect(res.status, JSON.stringify(res.body)).toBe(400)
+        expect(codeOf(res.body)).toBe('DROP_ARCHIVED')
+        const rows = await q(`SELECT 1 FROM team_members WHERE team_id = $1`, [DTEAM_Z])
+        expect(rows.rowCount).toBe(0)
       })
     })
 

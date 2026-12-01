@@ -15,6 +15,9 @@ import {
  *   and on his regular team TEAM_S with HR_1; DROP_S is on TEAM_S (older row) and on DTEAM_S;
  * - SENIOR_O: only on drop team DTEAM_O (with DROP_O) — no regular team;
  * - DROP_U: alone on drop team DTEAM_U — archived, unarchived, archived again.
+ * Round 5 (SO-R4-1):
+ * - SENIOR_A: on live drop team DTEAM_A (the older row, with HR_D) and on his ARCHIVED regular team
+ *   TEAM_A — any regular team, even an archived one, wins over a drop team.
  */
 
 const NS = 'b2a10011-0011'
@@ -29,9 +32,14 @@ const TEAM_S = nsId(NS, 20)
 const DTEAM_S = nsId(NS, 21)
 const DTEAM_O = nsId(NS, 22)
 const DTEAM_U = nsId(NS, 23)
+const SENIOR_A = nsId(NS, 17)
+const HR_D = nsId(NS, 18)
+const HR_N = nsId(NS, 19)
+const TEAM_A = nsId(NS, 24)
+const DTEAM_A = nsId(NS, 25)
 
-const USERS = [SENIOR_S, SENIOR_O, DROP_S, DROP_O, DROP_U, HR_1, HR_2]
-const TEAMS = [TEAM_S, DTEAM_S, DTEAM_O, DTEAM_U]
+const USERS = [SENIOR_S, SENIOR_O, DROP_S, DROP_O, DROP_U, HR_1, HR_2, SENIOR_A, HR_D, HR_N]
+const TEAMS = [TEAM_S, DTEAM_S, DTEAM_O, DTEAM_U, TEAM_A, DTEAM_A]
 const DOMAIN = '@lookups.spec'
 
 const codeOf = (body: unknown) => (body as { code?: string } | null)?.code
@@ -76,6 +84,9 @@ describe.skipIf(!hasDatabaseUrl())('users — senior / drop team lookups (PR #15
       [DROP_U, 'DROP'],
       [HR_1, 'HR'],
       [HR_2, 'HR'],
+      [SENIOR_A, 'SENIOR'],
+      [HR_D, 'HR'],
+      [HR_N, 'HR'],
     ]) {
       await q(`INSERT INTO users (id, email, display_name, role) VALUES ($1, $2, $3, $4::role)`, [
         id,
@@ -90,6 +101,11 @@ describe.skipIf(!hasDatabaseUrl())('users — senior / drop team lookups (PR #15
        ($3, 'Lookups drop O', 'DROP'), ($4, 'Lookups drop U', 'DROP')`,
       [TEAM_S, DTEAM_S, DTEAM_O, DTEAM_U],
     )
+    await q(
+      `INSERT INTO teams (id, name, type, archived_at) VALUES
+       ($1, 'Lookups regular A', 'SENIOR', now()), ($2, 'Lookups drop A', 'DROP', NULL)`,
+      [TEAM_A, DTEAM_A],
+    )
     // Insertion order is the point: the "wrong" team's row comes first for SENIOR_S and DROP_S.
     for (const [t, u] of [
       [DTEAM_S, SENIOR_S],
@@ -100,6 +116,9 @@ describe.skipIf(!hasDatabaseUrl())('users — senior / drop team lookups (PR #15
       [DTEAM_O, SENIOR_O],
       [DTEAM_O, DROP_O],
       [DTEAM_U, DROP_U],
+      [DTEAM_A, SENIOR_A],
+      [DTEAM_A, HR_D],
+      [TEAM_A, SENIOR_A],
     ]) {
       await q(`INSERT INTO team_members (team_id, user_id) VALUES ($1, $2)`, [t, u])
     }
@@ -120,6 +139,14 @@ describe.skipIf(!hasDatabaseUrl())('users — senior / drop team lookups (PR #15
     expect((await team(TEAM_S)).telegram_channel).toBe('@lookups_s')
     expect(await activeTeamMembers(DTEAM_S)).toEqual([SENIOR_S, DROP_S].sort())
     expect((await team(DTEAM_S)).telegram_channel).toBeNull()
+  })
+
+  // Round 5 (SO-R4-1): a live drop team never outranks his regular team, even an archived one.
+  it('PATCH a senior whose regular team is archived: the HR reconcile stays on that team, the drop team is untouched', async () => {
+    const res = await app.call(app.admin, 'PATCH', `/api/users/${SENIOR_A}`, { hrIds: [HR_N] })
+    expect(res.status, JSON.stringify(res.body)).toBe(200)
+    expect(await activeTeamMembers(TEAM_A)).toEqual([HR_N, SENIOR_A].sort())
+    expect(await activeTeamMembers(DTEAM_A)).toEqual([HR_D, SENIOR_A].sort())
   })
 
   it('PATCH a drop-team-only senior: the channel is written to his drop team, as on main (SO-R2-5)', async () => {
