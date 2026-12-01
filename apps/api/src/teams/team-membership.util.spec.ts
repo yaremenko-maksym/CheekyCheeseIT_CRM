@@ -85,11 +85,17 @@ function makeDeps(opts: {
   const updates: Array<{ table: unknown; set: unknown; where: SQL }> = []
   const inserts: Array<{ table: unknown; values: unknown }> = []
   // Each `tx.select` takes the next `txRows` entry; `txSelects` records what it read and how.
-  const txSelects: Array<{ table: unknown; join?: unknown; where?: SQL; lock?: string }> = []
+  const txSelects: Array<{
+    fields: string[]
+    table: unknown
+    join?: unknown
+    where?: SQL
+    lock?: string
+  }> = []
   const txQueue = [...(opts.txRows ?? [])]
-  const txSelect = vi.fn(() => ({
+  const txSelect = vi.fn((fields: Record<string, unknown>) => ({
     from: (table: unknown) => {
-      const s: (typeof txSelects)[number] = { table }
+      const s: (typeof txSelects)[number] = { fields: Object.keys(fields), table }
       txSelects.push(s)
       const rows = Promise.resolve(txQueue.shift() ?? [])
       const tail = (w: SQL) => {
@@ -482,14 +488,14 @@ describe('addTeamMember', () => {
     await addTeamMember(m.deps, 'T1', 'u1', admin)
     expect(m.inserts).toHaveLength(1)
     const [lock, drops, others] = m.txSelects
-    expect(lock).toMatchObject({ table: teams, lock: 'update' })
+    expect(lock).toMatchObject({ fields: ['id'], table: teams, lock: 'update' })
     expect(render(lock!.where!)).toMatchObject({ sql: '"teams"."id" = $1', params: ['T1'] })
-    expect(drops).toMatchObject({ table: teamMembers, join: users })
+    expect(drops).toMatchObject({ fields: ['userId'], table: teamMembers, join: users })
     expect(render(drops!.where!)).toMatchObject({
       sql: '("team_members"."team_id" = $1 and "team_members"."left_at" is null and "users"."role" = $2)',
       params: ['T1', 'DROP'],
     })
-    expect(others).toMatchObject({ table: teamMembers, join: teams })
+    expect(others).toMatchObject({ fields: ['teamId'], table: teamMembers, join: teams })
     expect(render(others!.where!)).toMatchObject({
       sql: '("team_members"."user_id" = $1 and "team_members"."left_at" is null and "teams"."type" = $2 and "teams"."archived_at" is null and "team_members"."team_id" <> $3)',
       params: ['u1', 'DROP', 'T1'],
