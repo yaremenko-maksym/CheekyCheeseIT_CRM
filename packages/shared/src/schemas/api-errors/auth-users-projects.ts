@@ -442,11 +442,11 @@ export const AUTH_USERS_PROJECTS_ERROR_MESSAGES: Record<
   },
   MANAGER_PROJECT_OUT_OF_SCOPE: /* i18n */ {
     id: 'api-error.MANAGER_PROJECT_OUT_OF_SCOPE',
-    message: 'Цей проєкт не з ваших проєктів',
+    message: 'Це не ваш проєкт',
   },
   MANAGER_USER_NOT_EXCLUSIVE: /* i18n */ {
     id: 'api-error.MANAGER_USER_NOT_EXCLUSIVE',
-    message: 'Ця людина працює не лише у ваших проєктах і командах — зверніться до адміністратора',
+    message: 'Ця людина працює також в інших проєктах або командах — зверніться до адміністратора',
   },
   MANAGER_ROLE_CHANGE_FORBIDDEN: /* i18n */ {
     id: 'api-error.MANAGER_ROLE_CHANGE_FORBIDDEN',
@@ -454,7 +454,7 @@ export const AUTH_USERS_PROJECTS_ERROR_MESSAGES: Record<
   },
   MANAGER_TEAM_OUT_OF_SCOPE: /* i18n */ {
     id: 'api-error.MANAGER_TEAM_OUT_OF_SCOPE',
-    message: 'Ця команда не з ваших команд',
+    message: 'Це не ваша команда',
   },
   METHOD_DROP_ONLY: /* i18n */ {
     id: 'api-error.METHOD_DROP_ONLY',
