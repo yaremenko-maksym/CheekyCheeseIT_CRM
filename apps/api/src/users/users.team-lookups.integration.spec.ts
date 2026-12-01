@@ -1,0 +1,174 @@
+import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { hasDatabaseUrl } from '../test/require-real-db'
+import {
+  bootManagerDenyApp,
+  nsId,
+  type ManagerDenyApp,
+} from '../test/__test-helpers__/manager-deny-app'
+
+/**
+ * Review round 3 on PR #1559 over the real app: a SENIOR or a DROP can sit on a regular team and
+ * on a drop team at once, so every "his team" lookup names which one it means (SO-R2-3..6).
+ *
+ * Fixtures (all written by the ADMIN):
+ * - SENIOR_S: on drop team DTEAM_S (the older row, so an unordered first-row lookup lands on it)
+ *   and on his regular team TEAM_S with HR_1; DROP_S is on TEAM_S (older row) and on DTEAM_S;
+ * - SENIOR_O: only on drop team DTEAM_O (with DROP_O) — no regular team;
+ * - DROP_U: alone on drop team DTEAM_U — archived, unarchived, archived again.
+ */
+
+const NS = 'b2a10011-0011'
+const SENIOR_S = nsId(NS, 10)
+const SENIOR_O = nsId(NS, 11)
+const DROP_S = nsId(NS, 12)
+const DROP_O = nsId(NS, 13)
+const DROP_U = nsId(NS, 14)
+const HR_1 = nsId(NS, 15)
+const HR_2 = nsId(NS, 16)
+const TEAM_S = nsId(NS, 20)
+const DTEAM_S = nsId(NS, 21)
+const DTEAM_O = nsId(NS, 22)
+const DTEAM_U = nsId(NS, 23)
+
+const USERS = [SENIOR_S, SENIOR_O, DROP_S, DROP_O, DROP_U, HR_1, HR_2]
+const TEAMS = [TEAM_S, DTEAM_S, DTEAM_O, DTEAM_U]
+const DOMAIN = '@lookups.spec'
+
+const codeOf = (body: unknown) => (body as { code?: string } | null)?.code
+
+describe.skipIf(!hasDatabaseUrl())('users — senior / drop team lookups (PR #1559 round 3)', () => {
+  let app: ManagerDenyApp
+
+  const q = (sql: string, params: unknown[] = []) => app.pool.query(sql, params)
+  const team = async (id: string) =>
+    (await q(`SELECT archived_at, telegram_channel FROM teams WHERE id = $1`, [id])).rows[0] as {
+      archived_at: Date | null
+      telegram_channel: string | null
+    }
+  const activeTeamMembers = async (teamId: string) =>
+    (
+      await q(
+        `SELECT user_id FROM team_members WHERE team_id = $1 AND left_at IS NULL ORDER BY user_id`,
+        [teamId],
+      )
+    ).rows.map((r: { user_id: string }) => r.user_id)
+  const userArchivedAt = async (id: string) =>
+    (await q(`SELECT archived_at AS v FROM users WHERE id = $1`, [id])).rows[0]?.v as unknown
+
+  async function cleanup(): Promise<void> {
+    const all = [...USERS, app?.admin.id].filter(Boolean)
+    await q(`DELETE FROM user_audit_log WHERE target_id = ANY($1::uuid[])`, [all])
+    await q(`DELETE FROM team_audit_log WHERE target_id = ANY($1::uuid[])`, [TEAMS])
+    await q(`DELETE FROM team_members WHERE team_id = ANY($1::uuid[])`, [TEAMS])
+    await q(`DELETE FROM teams WHERE id = ANY($1::uuid[])`, [TEAMS])
+    await q(`DELETE FROM user_emails WHERE user_id = ANY($1::uuid[])`, [USERS])
+    await q(`DELETE FROM users WHERE id = ANY($1::uuid[])`, [USERS])
+  }
+
+  beforeAll(async () => {
+    app = await bootManagerDenyApp(NS)
+    await cleanup()
+    for (const [id, role] of [
+      [SENIOR_S, 'SENIOR'],
+      [SENIOR_O, 'SENIOR'],
+      [DROP_S, 'DROP'],
+      [DROP_O, 'DROP'],
+      [DROP_U, 'DROP'],
+      [HR_1, 'HR'],
+      [HR_2, 'HR'],
+    ]) {
+      await q(`INSERT INTO users (id, email, display_name, role) VALUES ($1, $2, $3, $4::role)`, [
+        id,
+        `${id}${DOMAIN}`,
+        `Lookups ${role}`,
+        role,
+      ])
+    }
+    await q(
+      `INSERT INTO teams (id, name, type) VALUES
+       ($1, 'Lookups regular S', 'SENIOR'), ($2, 'Lookups drop S', 'DROP'),
+       ($3, 'Lookups drop O', 'DROP'), ($4, 'Lookups drop U', 'DROP')`,
+      [TEAM_S, DTEAM_S, DTEAM_O, DTEAM_U],
+    )
+    // Insertion order is the point: the "wrong" team's row comes first for SENIOR_S and DROP_S.
+    for (const [t, u] of [
+      [DTEAM_S, SENIOR_S],
+      [TEAM_S, DROP_S],
+      [TEAM_S, SENIOR_S],
+      [TEAM_S, HR_1],
+      [DTEAM_S, DROP_S],
+      [DTEAM_O, SENIOR_O],
+      [DTEAM_O, DROP_O],
+      [DTEAM_U, DROP_U],
+    ]) {
+      await q(`INSERT INTO team_members (team_id, user_id) VALUES ($1, $2)`, [t, u])
+    }
+  }, 300_000)
+
+  afterAll(async () => {
+    if (app) await cleanup()
+    await app?.close()
+  })
+
+  it('PATCH a senior: HR reconcile and the telegram channel land on his regular team only (SO-R2-3)', async () => {
+    const res = await app.call(app.admin, 'PATCH', `/api/users/${SENIOR_S}`, {
+      hrIds: [HR_1, HR_2],
+      teamTelegramChannel: '@lookups_s',
+    })
+    expect(res.status, JSON.stringify(res.body)).toBe(200)
+    expect(await activeTeamMembers(TEAM_S)).toEqual([HR_1, HR_2, SENIOR_S, DROP_S].sort())
+    expect((await team(TEAM_S)).telegram_channel).toBe('@lookups_s')
+    expect(await activeTeamMembers(DTEAM_S)).toEqual([SENIOR_S, DROP_S].sort())
+    expect((await team(DTEAM_S)).telegram_channel).toBeNull()
+  })
+
+  it('PATCH a drop-team-only senior: the channel is written to his drop team, as on main (SO-R2-5)', async () => {
+    const res = await app.call(app.admin, 'PATCH', `/api/users/${SENIOR_O}`, {
+      teamTelegramChannel: '@lookups_o',
+    })
+    expect(res.status, JSON.stringify(res.body)).toBe(200)
+    expect((await team(DTEAM_O)).telegram_channel).toBe('@lookups_o')
+  })
+
+  it('archive impact: a senior previews his regular team, a drop his drop team (SO-R2-3, SO-R2-6)', async () => {
+    const senior = await app.call(app.admin, 'GET', `/api/users/${SENIOR_S}/archive-impact`)
+    expect(senior.status).toBe(200)
+    expect(senior.body).toMatchObject({ role: 'SENIOR', teamName: 'Lookups regular S' })
+    const drop = await app.call(app.admin, 'GET', `/api/users/${DROP_S}/archive-impact`)
+    expect(drop.status).toBe(200)
+    expect(drop.body).toMatchObject({ role: 'DROP', teamName: 'Lookups drop S' })
+  })
+
+  it('archive / unarchive a senior: only his regular team follows, never his drop team (SO-R2-3)', async () => {
+    const archived = await app.call(app.admin, 'DELETE', `/api/users/${SENIOR_S}`)
+    expect(archived.status, JSON.stringify(archived.body)).toBe(200)
+    expect((await team(TEAM_S)).archived_at).not.toBeNull()
+    expect((await team(DTEAM_S)).archived_at).toBeNull()
+    const back = await app.call(app.admin, 'POST', `/api/users/${SENIOR_S}/unarchive`)
+    expect(back.status, JSON.stringify(back.body)).toBe(201)
+    expect((await team(TEAM_S)).archived_at).toBeNull()
+    expect((await team(DTEAM_S)).archived_at).toBeNull()
+  })
+
+  it('archive a drop-team-only senior: no team is archived (his drop team is the drop cascade)', async () => {
+    const res = await app.call(app.admin, 'DELETE', `/api/users/${SENIOR_O}`)
+    expect(res.status, JSON.stringify(res.body)).toBe(200)
+    expect((await team(DTEAM_O)).archived_at).toBeNull()
+    expect(await activeTeamMembers(DTEAM_O)).toEqual([SENIOR_O, DROP_O].sort())
+  })
+
+  it('drop archive, unarchive, archive again: refused as on main, the drop-team row stays (SO-R2-4)', async () => {
+    const first = await app.call(app.admin, 'DELETE', `/api/users/drops/${DROP_U}`)
+    expect(first.status, JSON.stringify(first.body)).toBe(200)
+    expect((await team(DTEAM_U)).archived_at).not.toBeNull()
+    const back = await app.call(app.admin, 'POST', `/api/users/${DROP_U}/unarchive`)
+    expect(back.status, JSON.stringify(back.body)).toBe(201)
+    for (const path of [`/api/users/drops/${DROP_U}`, `/api/users/${DROP_U}`]) {
+      const again = await app.call(app.admin, 'DELETE', path)
+      expect(again.status, `${path} ${JSON.stringify(again.body)}`).toBe(400)
+      expect(codeOf(again.body)).toBe('TEAM_ALREADY_ARCHIVED')
+      expect(await userArchivedAt(DROP_U)).toBeNull()
+      expect(await activeTeamMembers(DTEAM_U)).toEqual([DROP_U])
+    }
+  })
+})

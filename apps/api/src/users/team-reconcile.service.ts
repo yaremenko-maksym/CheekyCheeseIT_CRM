@@ -1,9 +1,10 @@
 import { Inject, Injectable, forwardRef } from '@nestjs/common'
-import { and, eq, isNull, ne } from 'drizzle-orm'
+import { and, eq, isNull } from 'drizzle-orm'
 import { teamMembers, teams, users, type User } from '../database/schema'
 import type { DrizzleTx } from '../database/types'
 import { TeamAuditLogService } from '../teams/team-audit-log.service'
 import { assertTeamStaffRoles } from './team-staff.util'
+import { seniorEditTeamId } from './team-lookup.util'
 
 /**
  * Team-composition reconcile for a SENIOR's team, extracted from UsersService
@@ -29,23 +30,10 @@ export class TeamReconcileService {
     value: string | null,
     actorId: string | null,
   ): Promise<void> {
-    // Review round 2 on PR #1559 (SO-3): the senior's non-archived regular team only. A SENIOR
-    // can also sit on a drop team, and an unordered `rows[0]` could pick that one.
-    const seniorMembership = await tx
-      .select({ teamId: teamMembers.teamId })
-      .from(teamMembers)
-      .innerJoin(teams, eq(teams.id, teamMembers.teamId))
-      .where(
-        and(
-          eq(teamMembers.userId, seniorId),
-          isNull(teamMembers.leftAt),
-          ne(teams.type, 'DROP'),
-          isNull(teams.archivedAt),
-        ),
-      )
-      .then((rows) => rows[0])
-    if (!seniorMembership) return
-    const teamId = seniorMembership.teamId
+    // Review rounds 2-3 on PR #1559 (SO-3, SO-R2-5): his regular team first; a drop-team-only
+    // senior writes to his drop team, as on main, instead of a silent success.
+    const teamId = await seniorEditTeamId(tx, seniorId)
+    if (!teamId) return
 
     const team = await tx
       .select()
@@ -91,15 +79,10 @@ export class TeamReconcileService {
     data: { hrIds?: string[] | undefined },
     actorId: string | null,
   ): Promise<void> {
-    // Resolve the senior's team via team_members (teams has no seniorId column —
-    // a SENIOR is always team_member of exactly one team by business invariant).
-    const seniorMembership = await tx
-      .select()
-      .from(teamMembers)
-      .where(and(eq(teamMembers.userId, seniorId), isNull(teamMembers.leftAt)))
-      .then((rows) => rows[0])
-    if (!seniorMembership) return
-    const teamId = seniorMembership.teamId
+    // Resolve the senior's team via team_members (teams has no seniorId column). He can also sit on
+    // a drop team: the same lookup as the telegram write (review round 3 on PR #1559, SO-R2-3).
+    const teamId = await seniorEditTeamId(tx, seniorId)
+    if (!teamId) return
 
     const activeMembers: Array<{ userId: string; id: string; role: User['role'] }> = await tx
       .select({

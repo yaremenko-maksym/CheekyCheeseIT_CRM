@@ -20,6 +20,7 @@ import { ProjectAuditLogService } from '../projects/project-audit-log.service'
 import { AuditLogService } from './audit-log.service'
 import { loadUserById } from './user-read.util'
 import { assertArchiveCascadeInScope, type WriteActor } from './manager-user-writes'
+import { dropTeamIdOf, seniorRegularTeamId } from './team-lookup.util'
 
 @Injectable()
 export class UserArchiveService {
@@ -95,13 +96,9 @@ export class UserArchiveService {
         // what keeps their pay flowing, not an oversight. An earlier revision
         // of this cascade DID set `leftAt` on both (see git history) — that
         // was a deliberate removal, not a regression.
-        const seniorMembership = await tx
-          .select()
-          .from(teamMembers)
-          .where(and(eq(teamMembers.userId, id), isNull(teamMembers.leftAt)))
-          .then((rows) => rows[0])
-        if (seniorMembership) {
-          const teamId = seniorMembership.teamId
+        // Review round 3 on PR #1559 (SO-R2-3): his live regular team, never a drop team he is on.
+        const teamId = await seniorRegularTeamId(tx, id, false)
+        if (teamId) {
           await tx
             .update(teams)
             .set({ archivedAt: now, updatedAt: now })
@@ -315,16 +312,13 @@ export class UserArchiveService {
       // We require `leftAt IS NULL` because senior's own membership is the
       // permanent identity link and stays active even while archived. A row
       // with `leftAt != NULL` would be stale data we shouldn't follow.
-      const seniorMembership = await tx
-        .select()
-        .from(teamMembers)
-        .where(and(eq(teamMembers.userId, id), isNull(teamMembers.leftAt)))
-        .then((rows) => rows[0])
-      if (seniorMembership) {
+      // Review round 3 on PR #1559 (SO-R2-3): his archived regular team, never a drop team.
+      const teamId = await seniorRegularTeamId(tx, id, true)
+      if (teamId) {
         const team = await tx
           .select()
           .from(teams)
-          .where(eq(teams.id, seniorMembership.teamId))
+          .where(eq(teams.id, teamId))
           .then((rows) => rows[0])
         if (team?.archivedAt) {
           const teamPreviousArchivedAt = team.archivedAt
@@ -401,14 +395,13 @@ export class UserArchiveService {
 
     if (user.role === 'SENIOR') {
       // Find senior's team via team_members.
-      const seniorMembership = await this.db.db.query.teamMembers.findFirst({
-        where: and(eq(teamMembers.userId, id), isNull(teamMembers.leftAt)),
-      })
+      // Review round 3 on PR #1559 (SO-R2-3): the same team the archive cascade archives.
+      const seniorTeamId = await seniorRegularTeamId(this.db.db, id, false)
       let teamName: string | null = null
       let hrAccountantsOnTeam = 0
-      if (seniorMembership) {
+      if (seniorTeamId) {
         const team = await this.db.db.query.teams.findFirst({
-          where: eq(teams.id, seniorMembership.teamId),
+          where: eq(teams.id, seniorTeamId),
         })
         teamName = team?.name ?? null
         const others = await this.db.db
@@ -416,7 +409,7 @@ export class UserArchiveService {
           .from(teamMembers)
           .where(
             and(
-              eq(teamMembers.teamId, seniorMembership.teamId),
+              eq(teamMembers.teamId, seniorTeamId),
               isNull(teamMembers.leftAt),
               ne(teamMembers.userId, id),
             ),
@@ -474,14 +467,13 @@ export class UserArchiveService {
     if (user.role === 'DROP') {
       // Drop role - phase 1: archive impact mirrors SENIOR pair behavior.
       // teamName + projectsCount come from the drop's team + drop-projects.
-      const dropMembership = await this.db.db.query.teamMembers.findFirst({
-        where: and(eq(teamMembers.userId, id), isNull(teamMembers.leftAt)),
-      })
+      // Review round 3 on PR #1559 (SO-R2-6): the same drop-team lookup as the archive cascade.
+      const dropTeamId = await dropTeamIdOf(this.db.db, id)
       let teamName: string | null = null
       let hrAccountantsOnTeam = 0
-      if (dropMembership) {
+      if (dropTeamId) {
         const team = await this.db.db.query.teams.findFirst({
-          where: eq(teams.id, dropMembership.teamId),
+          where: eq(teams.id, dropTeamId),
         })
         teamName = team?.name ?? null
         const others = await this.db.db
@@ -489,7 +481,7 @@ export class UserArchiveService {
           .from(teamMembers)
           .where(
             and(
-              eq(teamMembers.teamId, dropMembership.teamId),
+              eq(teamMembers.teamId, dropTeamId),
               isNull(teamMembers.leftAt),
               ne(teamMembers.userId, id),
             ),
@@ -594,10 +586,11 @@ export class UserArchiveService {
 
   /**
    * Review round 2 on PR #1559 (SO-2): a DROP can sit on a regular team (his manager's, OQ-7) as
-   * well as on his own drop team. Returns the drop team (non-archived, type DROP) for the archive
-   * cascade, and closes every OTHER active membership of the drop with an audit row, the way the
-   * HR / MANAGER branch of `archive` does. The drop-team row itself stays active: `archiveDropTeam`
-   * and the pair-unarchive rely on it.
+   * well as on his own drop team. Returns the drop team (`dropTeamIdOf`) for the archive cascade,
+   * and closes every active membership of the drop on a non-DROP team with an audit row, the way
+   * the HR / MANAGER branch of `archive` does. A drop-team row is never closed, live or archived
+   * (round 3, SO-R2-4): `archiveDropTeam` and the pair-unarchive rely on it, and a re-archive meets
+   * the archived drop team and is refused there, as on main.
    */
   private async leaveOtherTeamsOfDrop(
     tx: DrizzleTx,
@@ -605,18 +598,18 @@ export class UserArchiveService {
     actorId: string | null,
     now: Date,
   ): Promise<string | null> {
-    const active = and(eq(teamMembers.userId, dropId), isNull(teamMembers.leftAt))
-    const dropTeamId = await tx
-      .select({ teamId: teamMembers.teamId })
-      .from(teamMembers)
-      .innerJoin(teams, eq(teams.id, teamMembers.teamId))
-      .where(and(active, eq(teams.type, 'DROP'), isNull(teams.archivedAt)))
-      .then((rows) => rows[0]?.teamId ?? null)
-    const others = and(active, dropTeamId ? ne(teamMembers.teamId, dropTeamId) : undefined)
+    const dropTeamId = await dropTeamIdOf(tx, dropId)
+    const regularTeams = tx.select({ id: teams.id }).from(teams).where(ne(teams.type, 'DROP'))
     const left = await tx
       .update(teamMembers)
       .set({ leftAt: now })
-      .where(others)
+      .where(
+        and(
+          eq(teamMembers.userId, dropId),
+          isNull(teamMembers.leftAt),
+          inArray(teamMembers.teamId, regularTeams),
+        ),
+      )
       .returning({ teamId: teamMembers.teamId })
     for (const m of left) {
       await this.teamAuditLogService.record(
