@@ -6,7 +6,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { PgDialect } from 'drizzle-orm/pg-core'
 import {
   assertFinanceFieldsAllowed,
-  assertUpdateFinanceFieldsAllowed,
+  assertWriteFinanceFieldsAllowed,
   buildProjectUpdateData,
   resolveActiveDropId,
 } from './project-update-data.util'
@@ -253,11 +253,11 @@ describe('buildProjectUpdateData', () => {
   })
 })
 
-describe('assertUpdateFinanceFieldsAllowed (manager-role design §4.3)', () => {
+describe('assertWriteFinanceFieldsAllowed (manager-role design §4.3)', () => {
   it('MANAGER may send the senior and drop share overrides', () => {
     expect(
       codeOf(() =>
-        assertUpdateFinanceFieldsAllowed(
+        assertWriteFinanceFieldsAllowed(
           { seniorSharePercentOverride: 30, dropSharePercentOverride: 10 },
           'MANAGER',
         ),
@@ -268,7 +268,7 @@ describe('assertUpdateFinanceFieldsAllowed (manager-role design §4.3)', () => {
   it('MANAGER is still refused paymentType', () => {
     expect(
       codeOf(() =>
-        assertUpdateFinanceFieldsAllowed(
+        assertWriteFinanceFieldsAllowed(
           { seniorSharePercentOverride: 30, paymentType: 'FOP' },
           'MANAGER',
         ),
@@ -278,17 +278,17 @@ describe('assertUpdateFinanceFieldsAllowed (manager-role design §4.3)', () => {
 
   it('HR keeps the full refusal', () => {
     expect(
-      codeOf(() => assertUpdateFinanceFieldsAllowed({ seniorSharePercentOverride: 30 }, 'HR')),
+      codeOf(() => assertWriteFinanceFieldsAllowed({ seniorSharePercentOverride: 30 }, 'HR')),
     ).toEqual({ code: 'SENIOR_SHARE_OVERRIDE_FORBIDDEN', status: 403 })
     expect(
-      codeOf(() => assertUpdateFinanceFieldsAllowed({ dropSharePercentOverride: 5 }, 'HR')),
+      codeOf(() => assertWriteFinanceFieldsAllowed({ dropSharePercentOverride: 5 }, 'HR')),
     ).toEqual({ code: 'DROP_SHARE_OVERRIDE_FORBIDDEN', status: 403 })
   })
 
   it('ADMIN may send all three', () => {
     expect(
       codeOf(() =>
-        assertUpdateFinanceFieldsAllowed(
+        assertWriteFinanceFieldsAllowed(
           { seniorSharePercentOverride: 30, dropSharePercentOverride: 5, paymentType: 'FOP' },
           'ADMIN',
         ),

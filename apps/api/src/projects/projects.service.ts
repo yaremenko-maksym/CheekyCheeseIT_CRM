@@ -41,8 +41,7 @@ import { canSeePendingSeniorShare } from './project-visibility.util'
 import { mapProjectToDto, type ProjectWithRelations } from './project-map.util'
 import { assertLogoDocument } from './project-logo.util'
 import {
-  assertFinanceFieldsAllowed,
-  assertUpdateFinanceFieldsAllowed,
+  assertWriteFinanceFieldsAllowed,
   buildProjectUpdateData,
   resolveActiveDropId,
 } from './project-update-data.util'
@@ -285,11 +284,10 @@ export class ProjectsService {
   }
 
   async create(data: CreateProjectDto, currentUser: SessionUser) {
-    // Field-scoped RBAC (senior/drop override, paymentType: ADMIN only)
-    // runs BEFORE the create-role check so an HR caller sending a finance field
-    // still gets the more-specific 403.
+    // Field-scoped RBAC, the same gate as update() (owner OQ-3: a MANAGER sets both shares, not
+    // paymentType); runs BEFORE the create-role check so an HR caller gets the more-specific 403.
     const role = currentUser.role
-    assertFinanceFieldsAllowed(data, role)
+    assertWriteFinanceFieldsAllowed(data, role)
 
     if (role !== 'ADMIN' && role !== 'HR' && role !== 'MANAGER') {
       throw new ForbiddenException()
@@ -504,7 +502,7 @@ export class ProjectsService {
     // Field-scoped RBAC (senior/drop override incl. explicit null, paymentType):
     // ADMIN only. HR keeps full edit access to every other field.
     const role = currentUser.role
-    assertUpdateFinanceFieldsAllowed(data, role)
+    assertWriteFinanceFieldsAllowed(data, role)
     // SPEC-M-1 (AC 4): `managerId` is ADMIN only, refused before any other check.
     const managerId = await resolveManagerAssignment(this.db, data.managerId, currentUser)
 

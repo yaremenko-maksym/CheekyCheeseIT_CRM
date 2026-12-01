@@ -203,6 +203,7 @@ function listedProject(id: string, managerId: string | null) {
 
 function buildProjects(opts: { list?: unknown[] } = {}) {
   let capturedValues: Record<string, unknown> | undefined
+  let capturedMirror: Record<string, unknown> | undefined
   const db = {
     db: {
       query: {
@@ -212,7 +213,13 @@ function buildProjects(opts: { list?: unknown[] } = {}) {
           findFirst: async () => ({ ...listedProject('proj-new', null), status: 'DRAFT' }),
         },
         teamMembers: { findFirst: async () => null, findMany: async () => [] },
+        projectFinanceSettings: { findFirst: async () => undefined },
       },
+      insert: () => ({
+        values: async (values: Record<string, unknown>) => {
+          capturedMirror = values
+        },
+      }),
       select: () => ({
         from: () => ({
           where: () => Promise.resolve([]),
@@ -246,7 +253,7 @@ function buildProjects(opts: { list?: unknown[] } = {}) {
     approvals as never,
     makeNotificationsStub(),
   )
-  return { service, db, approvals, values: () => capturedValues }
+  return { service, db, approvals, values: () => capturedValues, mirror: () => capturedMirror }
 }
 
 describe('ProjectsService.findAll — MANAGER', () => {
@@ -372,6 +379,34 @@ describe('ProjectsService.create — manager assignment (AC 6)', () => {
     expect(vi.mocked(resolveTeamManagerId).mock.calls).toEqual([[db.db, [SENIOR_ID, null]]])
     expect(values()).toMatchObject({ managerId: MGR })
     expect(isExclusivelyMine).not.toHaveBeenCalled()
+  })
+
+  it('owner OQ-3: a MANAGER sets the senior and drop share at create, as the ADMIN does', async () => {
+    vi.mocked(isExclusivelyMine).mockReset().mockResolvedValue(true)
+    const { service, values, mirror } = buildProjects()
+    await service.create(
+      { ...DTO, seniorSharePercentOverride: 35, dropSharePercentOverride: 7 },
+      session('MANAGER', MGR),
+    )
+    expect(values()).toMatchObject({ seniorSharePercentOverride: 35, dropSharePercentOverride: 7 })
+    expect(mirror()).toMatchObject({ seniorSharePercentOverride: 35, updatedBy: MGR })
+  })
+
+  it('owner OQ-2: a MANAGER create with paymentType → 403, nothing inserted', async () => {
+    vi.mocked(isExclusivelyMine).mockReset().mockResolvedValue(true)
+    const { service, values } = buildProjects()
+    await expect(
+      service.create({ ...DTO, paymentType: 'USDT' }, session('MANAGER', MGR)),
+    ).rejects.toMatchObject({ status: 403, response: { code: 'PAYMENT_TYPE_CHANGE_FORBIDDEN' } })
+    expect(values()).toBeUndefined()
+  })
+
+  it('an HR create with a share override is still refused', async () => {
+    const { service, values } = buildProjects()
+    await expect(
+      service.create({ ...DTO, seniorSharePercentOverride: 35 }, session('HR', 'hr-1')),
+    ).rejects.toMatchObject({ status: 403, response: { code: 'SENIOR_SHARE_OVERRIDE_FORBIDDEN' } })
+    expect(values()).toBeUndefined()
   })
 
   it.each(['SENIOR', 'JUNIOR', 'DROP', 'ACCOUNTANT'] as const)(

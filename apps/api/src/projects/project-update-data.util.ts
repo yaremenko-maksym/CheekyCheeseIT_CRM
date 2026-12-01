@@ -32,13 +32,15 @@ export function assertFinanceFieldsAllowed(
 }
 
 /**
- * The finance-field gate of `update()`. Manager-role design §4.3 / §5: on his own project a MANAGER
- * changes the senior share (through the existing senior approval, as ADMIN does) and the drop share,
- * so only `paymentType` stays refused to him. Every other role keeps `assertFinanceFieldsAllowed`.
+ * The finance-field gate of `create()` and `update()`. Manager-role design §4.3 / §5: on his own
+ * project a MANAGER changes the senior share (on edit through the existing senior approval, as ADMIN
+ * does) and the drop share; owner OQ-3 gives him the same two at create, stored as ADMIN's create
+ * stores them. Only `paymentType` stays refused to him (OQ-2). Every other role keeps
+ * `assertFinanceFieldsAllowed`.
  */
-export function assertUpdateFinanceFieldsAllowed(
+export function assertWriteFinanceFieldsAllowed(
   data: Pick<
-    UpdateProjectDto,
+    CreateProjectDto | UpdateProjectDto,
     'seniorSharePercentOverride' | 'dropSharePercentOverride' | 'paymentType'
   >,
   role: SessionUser['role'],
