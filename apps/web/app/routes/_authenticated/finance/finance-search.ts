@@ -66,7 +66,9 @@ export function parseFinanceSearch(raw: Record<string, unknown>): FinanceSearch 
  * Applies a change to the URL state. `page` resets to 1 on any filter, search, sort or month
  * change (§6.1); `undefined` in the patch removes that parameter. Re-parsed, so defaults drop out.
  */
-export function patchSearch(current: FinanceSearch, patch: Partial<FinanceSearch>): FinanceSearch {
+export type FinanceSearchPatch = { [K in keyof FinanceSearch]?: FinanceSearch[K] | undefined }
+
+export function patchSearch(current: FinanceSearch, patch: FinanceSearchPatch): FinanceSearch {
   const keys = Object.keys(patch)
   const resetsPage = keys.some((k) => k !== 'page')
   const merged: Record<string, unknown> = { ...current, ...patch }
