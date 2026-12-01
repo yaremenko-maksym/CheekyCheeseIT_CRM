@@ -3782,8 +3782,28 @@ msgstr "This document belongs to another project"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/auth-users-projects.ts
+msgid "api-error.MANAGER_ARCHIVE_OUT_OF_SCOPE"
+msgstr "Archiving would also touch projects or teams outside your scope — ask an administrator"
+
+#. js-lingui-explicit-id
+#: packages/shared/src/schemas/api-errors/auth-users-projects.ts
+msgid "api-error.MANAGER_ASSIGN_ADMIN_ONLY"
+msgstr "Only an administrator can assign the manager of a project or team"
+
+#. js-lingui-explicit-id
+#: packages/shared/src/schemas/api-errors/auth-users-projects.ts
+msgid "api-error.MANAGER_ASSIGN_NOT_A_MANAGER"
+msgstr "The selected person is not an active manager"
+
+#. js-lingui-explicit-id
+#: packages/shared/src/schemas/api-errors/auth-users-projects.ts
 msgid "api-error.MANAGER_CREATE_ROLE_FORBIDDEN"
 msgstr "A manager can only create a senior, a junior or HR"
+
+#. js-lingui-explicit-id
+#: packages/shared/src/schemas/api-errors/auth-users-projects.ts
+msgid "api-error.MANAGER_FIELD_FORBIDDEN"
+msgstr "Only an administrator can change this field"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/auth-users-projects.ts

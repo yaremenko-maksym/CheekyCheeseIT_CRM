@@ -3782,8 +3782,28 @@ msgstr "Цей документ належить іншому проєкту"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/auth-users-projects.ts
+msgid "api-error.MANAGER_ARCHIVE_OUT_OF_SCOPE"
+msgstr "Архівування зачепить проєкти або команди поза вашою зоною — зверніться до адміністратора"
+
+#. js-lingui-explicit-id
+#: packages/shared/src/schemas/api-errors/auth-users-projects.ts
+msgid "api-error.MANAGER_ASSIGN_ADMIN_ONLY"
+msgstr "Менеджера проєкту чи команди призначає лише адміністратор"
+
+#. js-lingui-explicit-id
+#: packages/shared/src/schemas/api-errors/auth-users-projects.ts
+msgid "api-error.MANAGER_ASSIGN_NOT_A_MANAGER"
+msgstr "Обрана людина не є активним менеджером"
+
+#. js-lingui-explicit-id
+#: packages/shared/src/schemas/api-errors/auth-users-projects.ts
 msgid "api-error.MANAGER_CREATE_ROLE_FORBIDDEN"
 msgstr "Менеджер може створити лише сеньйора, джуніора або HR"
+
+#. js-lingui-explicit-id
+#: packages/shared/src/schemas/api-errors/auth-users-projects.ts
+msgid "api-error.MANAGER_FIELD_FORBIDDEN"
+msgstr "Це поле може змінити лише адміністратор"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/auth-users-projects.ts
