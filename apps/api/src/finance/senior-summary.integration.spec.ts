@@ -9,7 +9,7 @@ import { inArray } from 'drizzle-orm'
 import { Pool } from 'pg'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import type { SessionUser, SeniorSummaryDto as SeniorSummaryDtoT } from '@crm/shared'
-import { seniorSummarySchema } from '@crm/shared'
+import { addCalendarMonths, kyivDayOf, seniorSummarySchema } from '@crm/shared'
 
 import { JwtAuthGuard } from '../auth/jwt.guard'
 import { CurrentUser } from '../auth/current-user.decorator'
@@ -255,10 +255,14 @@ describe.skipIf(!hasDatabaseUrl())(
     let jwt: JwtService
     let dbSvc: DatabaseService
 
-    const now = new Date()
-    const thisMonth = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 15))
-    const lastMonth = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - 1, 15))
-    const salaryMonth = `${now.getUTCFullYear()}-${String(now.getUTCMonth() + 1).padStart(2, '0')}`
+    // "This month" is the KYIV month, derived exactly as `getSeniorSummary` does
+    // (`kyivDayOf` + `addCalendarMonths`). A UTC-derived month disagrees with the
+    // service for 2-3 hours at every month boundary (Kyiv is UTC+2/+3).
+    const thisKey = kyivDayOf(new Date()).slice(0, 7)
+    const lastKey = addCalendarMonths(`${thisKey}-01`, -1).slice(0, 7)
+    const thisMonth = new Date(`${thisKey}-15T00:00:00Z`)
+    const lastMonth = new Date(`${lastKey}-15T00:00:00Z`)
+    const salaryMonth = thisKey
 
     async function cleanup(db: DatabaseService['db']): Promise<void> {
       // Order matters: payout_requests + transactions FK → projects/users.
@@ -606,9 +610,6 @@ describe.skipIf(!hasDatabaseUrl())(
       for (let i = 1; i < hist.length; i++) {
         expect(hist[i]!.month > hist[i - 1]!.month).toBe(true)
       }
-      const thisKey = `${now.getUTCFullYear()}-${String(now.getUTCMonth() + 1).padStart(2, '0')}`
-      const lastDate = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - 1, 1))
-      const lastKey = `${lastDate.getUTCFullYear()}-${String(lastDate.getUTCMonth() + 1).padStart(2, '0')}`
       const newest = hist[hist.length - 1]!
       const prev = hist[hist.length - 2]!
       expect(newest.month).toBe(thisKey)
