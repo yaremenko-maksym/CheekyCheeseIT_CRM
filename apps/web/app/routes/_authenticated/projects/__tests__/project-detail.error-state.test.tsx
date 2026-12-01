@@ -114,15 +114,6 @@ describe('project detail page — error state (QA-LOW-2, SO3-M-1)', () => {
     expect(refetch).toHaveBeenCalledTimes(1)
   })
 
-  it('the real retry state (no data, loading, error cleared) shows the skeleton, not the error block', () => {
-    // query-core 5.107.1 resets `error` to null and `status` to pending when a fetch starts without data.
-    projectQuery({ data: undefined, isLoading: true, error: null })
-    render(<Page />, { wrapper: I18nTestProvider })
-    expect(screen.queryByTestId('project-load-error')).toBeNull()
-    expect(screen.queryByTestId('project-not-found')).toBeNull()
-    expect(screen.queryByRole('button', { name: 'Спробувати ще раз' })).toBeNull()
-  })
-
   it('a network error (no response) with nothing cached is a load error too', () => {
     projectQuery({ data: undefined, isLoading: false, error: new AxiosError('Network Error') })
     render(<Page />, { wrapper: I18nTestProvider })
@@ -138,9 +129,14 @@ describe('project detail page — error state (QA-LOW-2, SO3-M-1)', () => {
     expect(screen.queryByTestId('project-load-error')).toBeNull()
   })
 
-  it('while the project loads, the skeleton stays and the not-found state is absent', () => {
+  it('while the project loads (or a retry runs with nothing cached), the skeleton shows, not an error block', () => {
+    // query-core resets `error` to null and `isLoading` to true when a fetch starts without data;
+    // a retry with no cached data is this same state.
     projectQuery({ data: undefined, isLoading: true, error: null })
     render(<Page />, { wrapper: I18nTestProvider })
+    expect(screen.getByTestId('project-detail-skeleton')).toBeInTheDocument()
     expect(screen.queryByTestId('project-not-found')).toBeNull()
+    expect(screen.queryByTestId('project-load-error')).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Спробувати ще раз' })).toBeNull()
   })
 })

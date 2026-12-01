@@ -114,7 +114,7 @@ function ProjectDetailPage() {
 
   if (isLoading || !project) {
     return (
-      <div className="space-y-6">
+      <div className="space-y-6 px-4 sm:px-6" data-testid="project-detail-skeleton">
         <Skeleton className="h-8 w-48" />
         <div className="grid gap-4 sm:grid-cols-2">
           <Skeleton className="h-64 rounded-xl" />
