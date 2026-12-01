@@ -21,7 +21,7 @@ import {
   wasFormerMemberOfTeam as wasFormerMemberOfTeamRead,
 } from './team-membership-read.util'
 import { markSeniorDirty, markSeniorsDirty } from '../job-sourcing/dirty-producers'
-import { addTeamMember, removeTeamMember } from './team-membership.util'
+import { addTeamMember, assertSeniorOnNoActiveTeam, removeTeamMember } from './team-membership.util'
 import type { TeamMembershipDeps } from './team-membership.util'
 import type { ProjectWithMembers } from './team-mapping.util'
 
@@ -79,16 +79,8 @@ export class TeamsService {
       await this.assertUserRole(hrId, 'HR')
     }
 
-    // Dual-active-senior guard: a SENIOR may only belong to ONE active team at
-    // a time. Mirrors the check in addSeniorToDropTeam.
-    const existingMembership = await this.db.db
-      .select()
-      .from(teamMembers)
-      .where(and(eq(teamMembers.userId, seniorId), isNull(teamMembers.leftAt)))
-      .then((rows) => rows[0])
-    if (existingMembership) {
-      throw apiError('TEAM_SENIOR_ALREADY_ON_ANOTHER_TEAM', HttpStatus.BAD_REQUEST)
-    }
+    // Dual-active-senior guard: a SENIOR may only belong to ONE active team at a time.
+    await assertSeniorOnNoActiveTeam(this.db.db, seniorId)
 
     // Wrap team + members INSERT in a transaction so a partial failure (team
     // inserted but members not) cannot leave an orphaned team row.
@@ -603,14 +595,7 @@ export class TeamsService {
       await this.assertUserRole(newSeniorId, 'SENIOR', tx, true)
 
       // Reject if new senior already has an active team membership.
-      const otherMembership = await tx
-        .select()
-        .from(teamMembers)
-        .where(and(eq(teamMembers.userId, newSeniorId), isNull(teamMembers.leftAt)))
-        .then((rows) => rows[0])
-      if (otherMembership) {
-        throw apiError('TEAM_SENIOR_ALREADY_ON_ANOTHER_TEAM', HttpStatus.BAD_REQUEST)
-      }
+      await assertSeniorOnNoActiveTeam(tx, newSeniorId)
 
       const now = new Date()
       // Detach current senior if present.
@@ -704,14 +689,7 @@ export class TeamsService {
       throw apiError('TEAM_ALREADY_HAS_SENIOR', HttpStatus.BAD_REQUEST)
     }
 
-    const otherMembership = await handle
-      .select()
-      .from(teamMembers)
-      .where(and(eq(teamMembers.userId, seniorId), isNull(teamMembers.leftAt)))
-      .then((rows) => rows[0])
-    if (otherMembership) {
-      throw apiError('TEAM_SENIOR_ALREADY_ON_ANOTHER_TEAM', HttpStatus.BAD_REQUEST)
-    }
+    await assertSeniorOnNoActiveTeam(handle, seniorId)
 
     await handle.insert(teamMembers).values({ teamId, userId: seniorId })
     await markSeniorDirty(handle, seniorId, 'senior.team')

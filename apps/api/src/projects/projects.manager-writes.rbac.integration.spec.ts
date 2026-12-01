@@ -262,6 +262,48 @@ describe.skipIf(!hasDatabaseUrl())('projects + teams — MANAGER writes over HTT
     })
   })
 
+  describe('item 4: senior-share cancel and finance settings on his project', () => {
+    const pending = (id: string) => col('projects', id, 'pending_senior_share_percent_override')
+
+    it('cancel: his live project 201, proposal gone; foreign 403 and his archived 400, kept', async () => {
+      const own = await app.call(mgrA, 'PATCH', `/api/projects/${PROJ_A}`, {
+        seniorSharePercentOverride: 34,
+      })
+      expect(own.status, JSON.stringify(own.body)).toBe(200)
+      expect(await pending(PROJ_A)).toBe(34)
+      const foreign = await app.call(mgrB, 'POST', `/api/projects/${PROJ_A}/senior-share/cancel`)
+      expect(foreign.status).toBe(403)
+      expect(codeOf(foreign.body)).toBe('MANAGER_PROJECT_OUT_OF_SCOPE')
+      const owner = await app.call(mgrA, 'POST', `/api/projects/${PROJ_OWNER}/senior-share/cancel`)
+      expect(owner.status).toBe(403)
+      expect(codeOf(owner.body)).toBe('MANAGER_PROJECT_OUT_OF_SCOPE')
+      const archived = await app.call(
+        mgrA,
+        'POST',
+        `/api/projects/${PROJ_A_ARCHIVED}/senior-share/cancel`,
+      )
+      expect(archived.status).toBe(400)
+      expect(codeOf(archived.body)).toBe('PROJECT_ALREADY_ARCHIVED')
+      expect(await pending(PROJ_A)).toBe(34)
+      const ok = await app.call(mgrA, 'POST', `/api/projects/${PROJ_A}/senior-share/cancel`)
+      expect(ok.status, JSON.stringify(ok.body)).toBe(201)
+      expect(await pending(PROJ_A)).toBeNull()
+    })
+
+    it('finance settings: read on his live project 200; foreign or archived 403; the upsert stays ADMIN only', async () => {
+      const mine = await app.call(mgrA, 'GET', `/api/projects/${PROJ_A}/finance-settings`)
+      expect(mine.status, JSON.stringify(mine.body)).toBe(200)
+      for (const id of [PROJ_B, PROJ_OWNER, PROJ_A_ARCHIVED]) {
+        const res = await app.call(mgrA, 'GET', `/api/projects/${id}/finance-settings`)
+        expect(res.status, id).toBe(403)
+      }
+      const upsert = await app.call(mgrA, 'PATCH', `/api/projects/${PROJ_A}/finance-settings`, {
+        seniorSharePercentOverride: 40,
+      })
+      expect(upsert.status).toBe(403)
+    })
+  })
+
   describe('MANAGER team edit (item 2)', () => {
     it('his team: 200 and the row changes; a foreign team: 403 MANAGER_TEAM_OUT_OF_SCOPE', async () => {
       const ok = await app.call(mgrA, 'PATCH', `/api/teams/${TEAM_A}`, { name: 'Team A renamed' })
@@ -306,6 +348,8 @@ describe.skipIf(!hasDatabaseUrl())('projects + teams — MANAGER writes over HTT
             'approver-only — projects.manager-scope spec',
           'ProjectsController.rejectSeniorShareChange':
             'approver-only — projects.manager-scope spec',
+          'ProjectsController.cancelSeniorShareChange':
+            'withdraw — PR 3 p2a item 4, test "senior-share cancel" above',
         },
         params: { id: PROJ_A_DRAFT, projectId: PROJ_A_DRAFT, userId: SENIOR_A },
         hidingCodes: ['PROJECT_NOT_FOUND'],
@@ -331,7 +375,6 @@ describe.skipIf(!hasDatabaseUrl())('projects + teams — MANAGER writes over HTT
         'GET /api/projects/:id/audit-log',
         'GET /api/projects/:id/hr-contact',
         'GET /api/projects/drop/me',
-        'POST /api/projects/:id/senior-share/cancel',
         'POST /api/projects/:id/unarchive',
       ])
     })

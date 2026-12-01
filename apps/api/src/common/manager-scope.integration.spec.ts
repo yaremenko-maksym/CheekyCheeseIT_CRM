@@ -190,10 +190,20 @@ describe.skipIf(!hasDatabaseUrl())(
     })
 
     describe('getManagerScope', () => {
-      it('people = active members of my live teams ∪ senior, drop, active members of my live projects', async () => {
+      it('people = active members of my live teams ∪ senior, drop, active members of my live projects ∪ (owner Q7) the users I created with no live tie', async () => {
         const a = await getManagerScope(dbSvc, MGR_A)
         expect([...a.readableUserIds].sort()).toEqual(
-          [SENIOR_A, SENIOR_SHARED, HR_A, JUNIOR_A, JUNIOR_OWNER, DROP_A].sort(),
+          [
+            SENIOR_A,
+            SENIOR_SHARED,
+            HR_A,
+            JUNIOR_A,
+            JUNIOR_OWNER,
+            DROP_A,
+            NEW_BY_A,
+            // created by A, his only row is on A's archived team: no live tie (owner Q7)
+            ARCH_TEAM_MEMBER,
+          ].sort(),
         )
       })
 
@@ -202,7 +212,6 @@ describe.skipIf(!hasDatabaseUrl())(
         for (const id of [
           JUNIOR_LEFT,
           JUNIOR_LEFT_TEAM,
-          ARCH_TEAM_MEMBER,
           JUNIOR_ARCH_PROJECT,
           SENIOR_ARCH_PROJECT,
           SENIOR_OWNER,
@@ -213,9 +222,9 @@ describe.skipIf(!hasDatabaseUrl())(
         }
       })
 
-      it('a manager with no team sees his projects people only', async () => {
+      it('a manager with no team sees his projects people and (owner Q7) the users he created with no tie', async () => {
         const b = await getManagerScope(dbSvc, MGR_B)
-        expect([...b.readableUserIds]).toEqual([SENIOR_SHARED])
+        expect([...b.readableUserIds].sort()).toEqual([SENIOR_SHARED, NEW_BY_B, SENIOR_B].sort())
       })
 
       it('a manager with nothing gets an empty set', async () => {

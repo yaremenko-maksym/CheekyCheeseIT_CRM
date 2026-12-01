@@ -30,11 +30,23 @@ const SENIOR_FREE2 = nsId(NS, 15)
 const HR_FREE = nsId(NS, 16)
 const JUNIOR_FREE = nsId(NS, 17)
 const HR_T = nsId(NS, 18)
+const DROP_FREE = nsId(NS, 19)
 const TEAM_A = nsId(NS, 20)
 const TEAM_A2 = nsId(NS, 21)
 const TEAM_AX = nsId(NS, 22)
 const TEAM_B = nsId(NS, 23)
-const USERS = [HR_A, HR_A2, HR_B, SENIOR_B, SENIOR_FREE, SENIOR_FREE2, HR_FREE, JUNIOR_FREE, HR_T]
+const USERS = [
+  HR_A,
+  HR_A2,
+  HR_B,
+  SENIOR_B,
+  SENIOR_FREE,
+  SENIOR_FREE2,
+  HR_FREE,
+  JUNIOR_FREE,
+  HR_T,
+  DROP_FREE,
+]
 const TEAMS = [TEAM_A, TEAM_A2, TEAM_AX, TEAM_B]
 const DOMAIN = '@mteams.spec'
 
@@ -101,6 +113,7 @@ describe.skipIf(!hasDatabaseUrl())('teams — MANAGER writes over HTTP (PR 3 p2a
       [HR_FREE, 'HR'],
       [JUNIOR_FREE, 'JUNIOR'],
       [HR_T, 'HR'],
+      [DROP_FREE, 'DROP'],
     ]
     for (const [id, role] of roles) {
       await q(`INSERT INTO users (id, email, display_name, role) VALUES ($1, $2, $3, $4::role)`, [
@@ -112,7 +125,7 @@ describe.skipIf(!hasDatabaseUrl())('teams — MANAGER writes over HTTP (PR 3 p2a
     }
     await q(`UPDATE users SET created_by_id = $1 WHERE id = ANY($2::uuid[])`, [
       mgrA.id,
-      [SENIOR_FREE, SENIOR_FREE2, HR_FREE, JUNIOR_FREE],
+      [SENIOR_FREE, SENIOR_FREE2, HR_FREE, JUNIOR_FREE, DROP_FREE],
     ])
     await q(
       `INSERT INTO employee_contracts (user_id, source_template_id, body_markdown, status, created_by_user_id)
@@ -206,6 +219,27 @@ describe.skipIf(!hasDatabaseUrl())('teams — MANAGER writes over HTTP (PR 3 p2a
       })
       expect(res.status).toBe(201)
       expect(await active(TEAM_A2)).toEqual([SENIOR_FREE2])
+    })
+
+    it('a senior active on another team: 400 for the MANAGER and the ADMIN alike, no row', async () => {
+      // SENIOR_FREE leads "Mteams created" (POST /teams above); TEAM_A has no senior
+      for (const who of [mgrA, app.admin]) {
+        const res = await app.call(who, 'POST', `/api/teams/${TEAM_A}/members`, {
+          userId: SENIOR_FREE,
+        })
+        expect(res.status, who.role).toBe(400)
+        expect(codeOf(res.body)).toBe('TEAM_SENIOR_ALREADY_ON_ANOTHER_TEAM')
+        expect(await active(TEAM_A)).not.toContain(SENIOR_FREE)
+      }
+    })
+
+    it('a drop exclusively his: ADMIN only (TEAM_ADD_DROP_ADMIN_ONLY), no row', async () => {
+      const res = await app.call(mgrA, 'POST', `/api/teams/${TEAM_A}/members`, {
+        userId: DROP_FREE,
+      })
+      expect(res.status).toBe(403)
+      expect(codeOf(res.body)).toBe('TEAM_ADD_DROP_ADMIN_ONLY')
+      expect(await active(TEAM_A)).not.toContain(DROP_FREE)
     })
 
     it('a user of another manager: 403 MANAGER_USER_NOT_EXCLUSIVE, no row', async () => {

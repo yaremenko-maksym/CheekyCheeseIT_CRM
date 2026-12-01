@@ -57,14 +57,16 @@ export async function addTeamMember(
   // via POST /api/teams (create, ADMIN-only) or rotateSenior. Restrict
   // SENIOR additions through addMember to ADMIN-only; HR may still add
   // JUNIOR / HR members (their established recruiting workflow).
-  // A MANAGER may (design §5 "Add a user to a team"): the target must be exclusively his, below.
+  // A MANAGER may (design §5 "Add a user to a team"): the target must be exclusively his, below,
+  // and on no other active team (`assertSeniorOnNoActiveTeam`, every caller).
   if (user.role === 'SENIOR' && currentUser.role !== 'ADMIN' && currentUser.role !== 'MANAGER') {
     throw apiError('TEAM_ADD_SENIOR_ADMIN_ONLY', HttpStatus.FORBIDDEN)
   }
   // Same BOLA class for a DROP: HR scope covers projects whose drop is an active
   // member of the HR's team (getHrScope), so a DROP added here would hand that HR
   // the drop's projects. Drop-teams are built by createDropTeam (ADMIN user flow).
-  if (user.role === 'DROP' && currentUser.role !== 'ADMIN' && currentUser.role !== 'MANAGER') {
+  // A MANAGER too: a DROP has no one-active-team rule to lean on (owner question, PR 3 p2a).
+  if (user.role === 'DROP' && currentUser.role !== 'ADMIN') {
     throw apiError('TEAM_ADD_DROP_ADMIN_ONLY', HttpStatus.FORBIDDEN)
   }
   // Owner decision 2026-11-29: only ADMIN adds a MANAGER to a team. His row grants him no access,
@@ -90,6 +92,9 @@ export async function addTeamMember(
   if (user.role === 'SENIOR') {
     const hasSenior = team.members.some((m) => m.user?.role === 'SENIOR' && m.leftAt === null)
     if (hasSenior) throw apiError('TEAM_ALREADY_HAS_SENIOR', HttpStatus.BAD_REQUEST)
+    // Security review on PR 3 p2a: this path skipped the invariant `create`, `rotateSenior` and
+    // `addSeniorToDropTeam` hold. Holds for every actor, the ADMIN included.
+    await assertSeniorOnNoActiveTeam(deps.db, userId)
   }
 
   // Prevent adding a JUNIOR who has an active project
@@ -262,4 +267,21 @@ async function loadWritableTeam(
   }
   assertManagerOwnsTeam(team, currentUser)
   return team
+}
+
+/**
+ * A SENIOR sits on at most one active team (`leftAt IS NULL`): 400
+ * `TEAM_SENIOR_ALREADY_ON_ANOTHER_TEAM` otherwise. The one check behind `create`, `rotateSenior`,
+ * `addSeniorToDropTeam` and `addTeamMember`.
+ */
+export async function assertSeniorOnNoActiveTeam(
+  handle: Pick<TeamsDb, 'select'>,
+  seniorId: string,
+): Promise<void> {
+  const activeRow = await handle
+    .select()
+    .from(teamMembers)
+    .where(and(eq(teamMembers.userId, seniorId), isNull(teamMembers.leftAt)))
+    .then((rows) => rows[0])
+  if (activeRow) throw apiError('TEAM_SENIOR_ALREADY_ON_ANOTHER_TEAM', HttpStatus.BAD_REQUEST)
 }

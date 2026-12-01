@@ -10,7 +10,7 @@ import type {
 import { projectCredentialSchema } from '@crm/shared'
 import { apiError } from '../common/api-error'
 import { getHrScope, HrAccessService, hrScopeCoversProject } from '../common/hr-access.service'
-import { isManagersLiveProject } from '../common/manager-scope'
+import { isManagersLiveProject } from '../projects/project-access.service'
 import { CredentialsCryptoService } from './credentials-crypto.service'
 import { DatabaseService } from '../database/database.service'
 import { projectCredentials, projectMembers, projects } from '../database/schema'

@@ -3,6 +3,7 @@ import { PgDialect } from 'drizzle-orm/pg-core'
 import type { SQL } from 'drizzle-orm'
 import { describe, expect, it, vi } from 'vitest'
 import type { Role, SessionUser } from '@crm/shared'
+import { isExclusivelyMine } from '../common/manager-scope'
 import { teamMembers } from '../database/schema'
 import { markSeniorDirty } from '../job-sourcing/dirty-producers'
 import { MEMBER_ROLES } from './team-access.util'
@@ -14,6 +15,8 @@ import {
 } from './team-membership.util'
 // r5 4.6 S5: the roster dirty producers are proven in job-sourcing; here they are inert.
 vi.mock('../job-sourcing/dirty-producers')
+// manager-role plan PR 3 p2a: the "exclusively his" query is proven in common/manager-scope.
+vi.mock('../common/manager-scope', () => ({ isExclusivelyMine: vi.fn() }))
 
 const dialect = new PgDialect()
 const render = (cond: SQL) => dialect.sqlToQuery(cond)
@@ -21,6 +24,7 @@ const render = (cond: SQL) => dialect.sqlToQuery(cond)
 const admin = { id: 'admin-1', role: 'ADMIN' } as unknown as SessionUser
 const hr = { id: 'hr-1', role: 'HR' } as unknown as SessionUser
 const senior = { id: 'sen-1', role: 'SENIOR' } as unknown as SessionUser
+const manager = { id: 'mgr-1', role: 'MANAGER' } as unknown as SessionUser
 const WITH = { members: { with: { user: true } } }
 
 interface M {
@@ -31,10 +35,12 @@ interface M {
 }
 const LEFT = new Date('2026-01-02T03:04:05.000Z')
 
-function team(rows: M[], name = 'Team A') {
+function team(rows: M[], name = 'Team A', managerId: string | null = null) {
   return {
     id: 'T1',
     name,
+    managerId,
+    archivedAt: null as Date | null,
     members: rows.map((r) => ({
       id: r.id ?? `row-${r.userId}`,
       userId: r.userId,
@@ -49,7 +55,18 @@ function makeDeps(opts: {
   user?: unknown
   existing?: unknown
   projects?: unknown[]
+  /** Active `team_members` rows of the target anywhere (the one-active-team check). */
+  activeRows?: unknown[]
 }) {
+  const activeWhere: SQL[] = []
+  const select = vi.fn(() => ({
+    from: () => ({
+      where: (where: SQL) => {
+        activeWhere.push(where)
+        return Promise.resolve(opts.activeRows ?? [])
+      },
+    }),
+  }))
   const teamsFind = vi.fn().mockResolvedValue(opts.team)
   const usersFind = vi.fn().mockResolvedValue(opts.user)
   const membersFind = vi.fn().mockResolvedValue(opts.existing)
@@ -83,6 +100,7 @@ function makeDeps(opts: {
         users: { findFirst: usersFind },
         teamMembers: { findFirst: membersFind },
       },
+      select,
       transaction,
     },
     teamAuditLogService: { record },
@@ -103,6 +121,8 @@ function makeDeps(opts: {
     createManyInTx,
     record,
     fetchAllProjects,
+    select,
+    activeWhere,
   }
 }
 
@@ -181,6 +201,91 @@ describe('addTeamMember', () => {
   it.each(Object.entries(ADD_BY_ADMIN))('ADMIN adds a %s target: %s', async (role, want) => {
     expect(await addAs(role)).toBe(want)
   })
+  // Security review on PR 3 p2a: one active team per SENIOR holds on this path too, for every actor.
+  it('400 TEAM_SENIOR_ALREADY_ON_ANOTHER_TEAM: a senior active elsewhere, looked up by user and leftAt', async () => {
+    const m = makeDeps({
+      team: team([]),
+      user: { id: 'u1', role: 'SENIOR', displayName: 'U' },
+      activeRows: [{ id: 'row-elsewhere' }],
+    })
+    await expect(addTeamMember(m.deps, 'T1', 'u1', admin)).rejects.toMatchObject(
+      refusal(400, 'TEAM_SENIOR_ALREADY_ON_ANOTHER_TEAM'),
+    )
+    expect(m.transaction).not.toHaveBeenCalled()
+    const q = render(m.activeWhere[0]!)
+    expect(q.sql).toBe('("team_members"."user_id" = $1 and "team_members"."left_at" is null)')
+    expect(q.params).toEqual(['u1'])
+  })
+
+  it('the one-active-team check runs for a SENIOR only', async () => {
+    const m = makeDeps({
+      team: team([]),
+      user: { id: 'u1', role: 'JUNIOR', displayName: 'U' },
+      activeRows: [{ id: 'row-elsewhere' }],
+    })
+    await addTeamMember(m.deps, 'T1', 'u1', admin)
+    expect(m.select).not.toHaveBeenCalled()
+    expect(m.transaction).toHaveBeenCalledTimes(1)
+  })
+
+  describe('MANAGER (manager-role plan PR 3 p2a, design §5)', () => {
+    const mine = () => team([], 'Team A', 'mgr-1')
+    const addAsManager = async (role: string, exclusive = true, t: unknown = mine()) => {
+      vi.mocked(isExclusivelyMine).mockReset().mockResolvedValue(exclusive)
+      const m = makeDeps({ team: t, user: { id: 'u1', role, displayName: 'U' } })
+      const out = await addTeamMember(m.deps, 'T1', 'u1', manager).then(
+        () => 'ADDED',
+        (e: { status?: number; response?: { code?: string } }) => `${e.status} ${e.response?.code}`,
+      )
+      return { out, m }
+    }
+
+    it('adds a JUNIOR / HR / SENIOR exclusively his to his live team', async () => {
+      for (const role of ['JUNIOR', 'HR', 'SENIOR']) {
+        const { out, m } = await addAsManager(role)
+        expect(out, role).toBe('ADDED')
+        expect(m.transaction).toHaveBeenCalledTimes(1)
+        expect(vi.mocked(isExclusivelyMine)).toHaveBeenCalledWith({ db: m.deps.db }, 'mgr-1', 'u1')
+      }
+    })
+
+    it('a user not exclusively his: 403 MANAGER_USER_NOT_EXCLUSIVE, nothing written', async () => {
+      const { out, m } = await addAsManager('JUNIOR', false)
+      expect(out).toBe('403 MANAGER_USER_NOT_EXCLUSIVE')
+      expect(m.transaction).not.toHaveBeenCalled()
+    })
+
+    it('a DROP or a MANAGER: ADMIN only, asked before exclusivity', async () => {
+      expect((await addAsManager('DROP')).out).toBe('403 TEAM_ADD_DROP_ADMIN_ONLY')
+      expect((await addAsManager('MANAGER')).out).toBe('403 TEAM_ADD_MANAGER_ADMIN_ONLY')
+      expect(vi.mocked(isExclusivelyMine)).not.toHaveBeenCalled()
+    })
+
+    it('a team not his, or his archived one: 403 MANAGER_TEAM_OUT_OF_SCOPE before the user lookup', async () => {
+      const archived = { ...mine(), archivedAt: LEFT }
+      for (const t of [team([], 'Team B', 'mgr-2'), team([]), archived]) {
+        const { out, m } = await addAsManager('JUNIOR', true, t)
+        expect(out).toBe('403 MANAGER_TEAM_OUT_OF_SCOPE')
+        expect(m.usersFind).not.toHaveBeenCalled()
+      }
+    })
+
+    it('removes a member of his live team; a team not his is refused, nothing written', async () => {
+      const rows: M[] = [
+        { userId: 'u1', role: 'JUNIOR' },
+        { userId: 'hr-1', role: 'HR' },
+      ]
+      const ok = makeDeps({ team: team(rows, 'Team A', 'mgr-1') })
+      await removeTeamMember(ok.deps, 'T1', 'u1', manager)
+      expect(ok.transaction).toHaveBeenCalledTimes(1)
+      const foreign = makeDeps({ team: team(rows, 'Team B', 'mgr-2') })
+      await expect(removeTeamMember(foreign.deps, 'T1', 'u1', manager)).rejects.toMatchObject(
+        refusal(403, 'MANAGER_TEAM_OUT_OF_SCOPE'),
+      )
+      expect(foreign.transaction).not.toHaveBeenCalled()
+    })
+  })
+
   // CR2-M-1: the target set is the access set plus MANAGER, exactly; one cannot drift alone.
   it('member targets = roles membership grants access to, plus MANAGER', () => {
     expect([...MEMBER_TARGET_ROLES].sort()).toEqual([...MEMBER_ROLES, 'MANAGER'].sort())

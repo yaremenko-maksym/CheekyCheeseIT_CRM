@@ -243,6 +243,35 @@ describe.skipIf(!hasDatabaseUrl())('users — MANAGER writes over HTTP (PR 3 p2a
       expect(Number(row['monthly_salary'])).toBe(900)
       expect(row['admin_note']).toBe('uwrites note')
     })
+
+    it('senior share cancel: his senior 201, proposal gone; a shared or foreign senior 403, kept', async () => {
+      const pending = async (id: string) =>
+        (await q(`SELECT pending_senior_share_percent AS p FROM users WHERE id = $1`, [id])).rows[0]
+          ?.p as number | null
+      const own = await app.call(mgrA, 'PATCH', `/api/users/${SENIOR_A}/salary`, {
+        seniorSharePercent: 31,
+      })
+      expect(own.status, JSON.stringify(own.body)).toBe(200)
+      const shared = await app.call(app.admin, 'PATCH', `/api/users/${SENIOR_X}/salary`, {
+        seniorSharePercent: 32,
+      })
+      expect(shared.status, JSON.stringify(shared.body)).toBe(200)
+      expect(Number(await pending(SENIOR_A))).toBe(31)
+      expect(Number(await pending(SENIOR_X))).toBe(32)
+      for (const [who, id] of [
+        [mgrA, SENIOR_X],
+        [mgrB, SENIOR_A],
+      ] as const) {
+        const res = await app.call(who, 'POST', `/api/users/${id}/senior-share/cancel`)
+        expect(res.status, id).toBe(403)
+        expect(codeOf(res.body)).toBe('MANAGER_USER_NOT_EXCLUSIVE')
+      }
+      expect(Number(await pending(SENIOR_A))).toBe(31)
+      expect(Number(await pending(SENIOR_X))).toBe(32)
+      const ok = await app.call(mgrA, 'POST', `/api/users/${SENIOR_A}/senior-share/cancel`)
+      expect(ok.status, JSON.stringify(ok.body)).toBe(201)
+      expect(await pending(SENIOR_A)).toBeNull()
+    })
   })
 
   describe('owner Q7: a tie-less user he created joins his read scope', () => {

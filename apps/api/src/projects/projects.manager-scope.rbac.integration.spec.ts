@@ -378,13 +378,13 @@ describe.skipIf(!hasDatabaseUrl())('projects — MANAGER scope over HTTP (PR 3)'
   it('sweep on HIS OWN active project: every handler outside the PR 3 grants still refuses', async () => {
     const r = await sweepManagerDeny(
       app,
-      ['ProjectsController', 'CredentialsController', 'LegendsController'],
+      // CredentialsController: granted on his project in PR 3 p2a item 3, proved in
+      // credentials.manager-scope.rbac.integration.spec.ts
+      ['ProjectsController', 'LegendsController'],
       {
         except: GRANTED,
         bodies: {
           'ProjectsController.update': { name: 'Manager renamed' },
-          'CredentialsController.create': { label: 'Manager', password: 'manager-secret' },
-          'CredentialsController.update': { label: 'Manager renamed' },
           'LegendsController.upsertLegend': { fullName: 'Manager legend' },
           'LegendsController.addEntry': { text: 'Manager entry' },
         },
@@ -397,7 +397,7 @@ describe.skipIf(!hasDatabaseUrl())('projects — MANAGER scope over HTTP (PR 3)'
     )
     expect(r.unknownKeys).toEqual([])
     expect(r.failures).toEqual([])
-    expect(r.swept.length).toBe(15)
+    expect(r.swept.length).toBe(9)
   })
 
   it('approvals on HIS OWN project stay with their approver: live ADMIN approvals → 404, still PENDING', async () => {
@@ -444,4 +444,6 @@ const GRANTED = {
     'approver-only — test "approvals on HIS OWN project"',
   'ProjectsController.rejectSeniorShareChange':
     'approver-only — test "approvals on HIS OWN project"',
+  'ProjectsController.cancelSeniorShareChange':
+    'withdraw — PR 3 p2a item 4, projects.manager-writes.rbac.integration.spec.ts',
 }
