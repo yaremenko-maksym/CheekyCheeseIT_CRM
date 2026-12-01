@@ -23,7 +23,8 @@ import { fmtAmount, STATUS_COLORS, STATUS_LABEL_MESSAGES, type ExchangeRates } f
 import { TransactionsTable } from './components/TransactionsTable'
 import { TransactionList } from './components/TransactionList'
 import { RowActionButtons, type RowActionHandlers } from './components/RowActionButtons'
-import { useDeviceClass } from '@/hooks/use-device-class'
+import { PANE_QUERY, useDeviceClass, useMediaQuery } from '@/hooks/use-device-class'
+import { TwoPane } from '@/components/ui/two-pane'
 import { parseFinanceSearch, patchSearch, type FinanceSearch } from './finance-search'
 import { CreateTransactionDialog } from './components/dialogs/CreateTransactionDialog'
 import { resolveSalaryPrefillCurrency } from './components/dialogs/create-transaction/shared'
@@ -38,7 +39,10 @@ import { SettleSeniorPayoutDialog } from './components/dialogs/SettleSeniorPayou
 // removed to eliminate duplicate payouts.
 import { CompanySharePayoutModal } from './components/dialogs/CompanySharePayoutModal'
 import { PayoutDetailDialog } from './components/dialogs/PayoutDetailDialog'
-import { TransactionDetailDialog } from './components/dialogs/TransactionDetailDialog'
+import {
+  TransactionDetailDialog,
+  TransactionDetailPane,
+} from './components/dialogs/TransactionDetailDialog'
 import { DeleteTransactionDialog } from './components/dialogs/DeleteTransactionDialog'
 import { RestoreTransactionDialog } from './components/dialogs/RestoreTransactionDialog'
 import { AdminEditTransactionDialog } from './components/dialogs/AdminEditTransactionDialog'
@@ -226,6 +230,9 @@ function FinancePage() {
   // One layout mounted at a time (§3): phone and tablet get the list, desktop keeps the table.
   const device = useDeviceClass()
   const touchList = device !== 'desktop'
+  // Shell v2 §3: from 900 px the tablet shows the detail beside the list (ADMIN / SENIOR only).
+  const wide = useMediaQuery(PANE_QUERY)
+  const split = device === 'tablet' && wide
 
   // Wraps every detail action so it first closes the detail (one modal at a time).
   const closeDetailThen = (handlers: RowActionHandlers): RowActionHandlers =>
@@ -459,6 +466,56 @@ function FinancePage() {
     )
   }
 
+  // The §1.2 row actions, reached from the detail on phone / tablet (gates live in getRowActions).
+  const rowActionHandlers: RowActionHandlers = {
+    onValidate: setValidateTx,
+    onEdit: setEditTx,
+    onAdminEdit: setAdminEditTx,
+    onDelete: setDeleteTx,
+    onPaySalary: setPaySalaryTx,
+    onAddSalaryPart: openSalaryPart,
+    onSettleSeniorPayout,
+    onOpenPayoutDetail: openPayoutDetail,
+    onConfirmPayout: setConfirmPayoutTx,
+    onAttachReceipt: setAttachReceiptTx,
+    ...(isSenior ? { onInitiatePayout: openPayoutDialogForTx } : {}),
+    ...(isAdmin ? { onRestore: setRestoreTx } : {}),
+  }
+  const renderRowActions = (handlers: RowActionHandlers) => (row: TransactionDto) => (
+    <RowActionButtons tx={row} role={role} currentUserId={userId} {...handlers} />
+  )
+
+  // task-company-share-cta. SENIOR only — task boundary excludes ADMIN here since /finance's
+  // `transactions` query is UNSCOPED for them (would otherwise show every senior's share).
+  const seniorStrip = isSenior ? (
+    <CompanySharePayoutStrip
+      transactions={transactions}
+      isLoading={txLoading}
+      currentUserId={userId}
+      userSeniorSharePercent={user?.seniorSharePercent}
+      onOpen={() => {
+        setPreselectedPayoutTxId(undefined)
+        setPayoutDialogOpen(true)
+      }}
+    />
+  ) : null
+
+  const list = (
+    <TransactionList
+      transactions={transactions}
+      loading={pendingTransactions}
+      error={txError}
+      onRetry={() => void refetchTx()}
+      role={role}
+      rates={rates}
+      currentUserId={userId}
+      search={search}
+      onSearchChange={onSearchChange}
+      onDetail={setDetailTx}
+      selectedId={split ? (detailTx?.id ?? null) : null}
+    />
+  )
+
   return (
     <div className="flex flex-col h-full" data-testid="finance-page">
       <StickyPageHeader>
@@ -504,11 +561,14 @@ function FinancePage() {
         </div>
       </StickyPageHeader>
 
+      {/* Split (≥ 900 tablet): each pane scrolls on its own, so the page column does not. */}
       <div
-        className="flex-1 min-h-0 overflow-y-auto px-6 pt-4 pb-6"
-        style={{ scrollbarGutter: 'stable' }}
+        className={
+          split ? 'flex min-h-0 flex-1 flex-col' : 'flex-1 min-h-0 overflow-y-auto px-6 pt-4 pb-6'
+        }
+        style={split ? undefined : { scrollbarGutter: 'stable' }}
       >
-        <div className="space-y-6">
+        <div className={split ? 'flex min-h-0 flex-1' : 'space-y-6'}>
           {/* task-senior-settle-in-tx-row. The two senior-settlement cards
           («Ожидают зачисления» + «Долги компании перед синьорами») were
           removed — they carried no info beyond what the transactions table
@@ -516,38 +576,38 @@ function FinancePage() {
           SENIOR_PENDING_PAYOUT row in the table via the «Виплатити» button
           (ADMIN only), mirroring the salary pay flow. */}
 
-          {/* task-company-share-cta. First element, right above the
-              transactions table (design spec §4.2 — «буквально вверху
-              списка»). SENIOR only — task boundary excludes ADMIN
-              here since /finance's `transactions` query is UNSCOPED for them
-              (would otherwise show every senior's outstanding share). */}
-          {isSenior && (
-            <CompanySharePayoutStrip
-              transactions={transactions}
-              isLoading={txLoading}
-              currentUserId={userId}
-              userSeniorSharePercent={user?.seniorSharePercent}
-              onOpen={() => {
-                setPreselectedPayoutTxId(undefined)
-                setPayoutDialogOpen(true)
-              }}
-            />
-          )}
+          {/* task-company-share-cta: first element, right above the list (spec §4.2). */}
+          {split ? null : seniorStrip}
 
           {/* Transactions: phone / tablet list (§3.1, §3.2), desktop table (§3.3). */}
-          {touchList ? (
-            <TransactionList
-              transactions={transactions}
-              loading={pendingTransactions}
-              error={txError}
-              onRetry={() => void refetchTx()}
-              role={role}
-              rates={rates}
-              currentUserId={userId}
-              search={search}
-              onSearchChange={onSearchChange}
-              onDetail={setDetailTx}
+          {split ? (
+            <TwoPane
+              list={
+                <div className="flex flex-col gap-3 pt-4">
+                  {seniorStrip ? <div className="px-4">{seniorStrip}</div> : null}
+                  {list}
+                </div>
+              }
+              detail={
+                detailTx ? (
+                  <TransactionDetailPane
+                    key={detailTx.id}
+                    tx={detailTx}
+                    actions={renderRowActions(rowActionHandlers)}
+                  />
+                ) : null
+              }
+              emptyDetail={
+                <div className="flex flex-col gap-1 px-6 py-10">
+                  <p className="text-base font-medium">{t`Оберіть транзакцію`}</p>
+                  <p className="text-sm text-muted-foreground">
+                    {t`Тут з’являться її деталі та дії.`}
+                  </p>
+                </div>
+              }
             />
+          ) : touchList ? (
+            list
           ) : (
             <Card>
               <CardContent className="p-0">
@@ -632,33 +692,13 @@ function FinancePage() {
           />
           <ConfirmPayoutDialog tx={confirmPayoutTx} onClose={() => setConfirmPayoutTx(null)} />
           <TransactionDetailDialog
-            tx={detailTx}
+            tx={split ? null : detailTx}
             onClose={() => setDetailTx(null)}
             {...(touchList
               ? {
                   // §3.4: on phone and tablet the row's actions live in its detail. Opening an
                   // action closes the detail so the two modals never stack.
-                  actions: (row: TransactionDto) => (
-                    <RowActionButtons
-                      tx={row}
-                      role={role}
-                      currentUserId={userId}
-                      {...closeDetailThen({
-                        onValidate: setValidateTx,
-                        onEdit: setEditTx,
-                        onAdminEdit: setAdminEditTx,
-                        onDelete: setDeleteTx,
-                        onPaySalary: setPaySalaryTx,
-                        onAddSalaryPart: openSalaryPart,
-                        onSettleSeniorPayout,
-                        onOpenPayoutDetail: openPayoutDetail,
-                        onConfirmPayout: setConfirmPayoutTx,
-                        onAttachReceipt: setAttachReceiptTx,
-                        ...(isSenior ? { onInitiatePayout: openPayoutDialogForTx } : {}),
-                        ...(isAdmin ? { onRestore: setRestoreTx } : {}),
-                      })}
-                    />
-                  ),
+                  actions: renderRowActions(closeDetailThen(rowActionHandlers)),
                 }
               : {})}
           />

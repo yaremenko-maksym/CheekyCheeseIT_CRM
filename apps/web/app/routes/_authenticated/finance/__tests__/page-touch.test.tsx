@@ -9,7 +9,7 @@ import type { TransactionDto } from '@crm/shared'
 import { loadCatalog, I18nTestProvider } from '@/test/i18n'
 
 const { device, viewer, rows } = vi.hoisted(() => ({
-  device: { current: 'mobile' as 'mobile' | 'tablet' | 'desktop' },
+  device: { current: 'mobile' as 'mobile' | 'tablet' | 'desktop', wide: false },
   viewer: { role: 'ADMIN' },
   rows: [] as unknown[],
 }))
@@ -17,6 +17,7 @@ const { device, viewer, rows } = vi.hoisted(() => ({
 vi.mock('@/hooks/use-device-class', async (orig) => ({
   ...(await orig<typeof import('@/hooks/use-device-class')>()),
   useDeviceClass: () => device.current,
+  useMediaQuery: () => device.wide,
 }))
 
 vi.mock('@/context/auth', () => ({
@@ -81,6 +82,7 @@ describe('/finance on touch classes', () => {
     await loadCatalog('uk')
     rows.splice(0, rows.length, PENDING_INCOME)
     viewer.role = 'ADMIN'
+    device.wide = false
   })
 
   it.each(['mobile', 'tablet'] as const)('%s mounts the list, not the table', async (cls) => {
@@ -116,6 +118,32 @@ describe('/finance on touch classes', () => {
     fireEvent.click(within(row).getByRole('button'))
     await screen.findByRole('dialog')
     expect(screen.queryByTestId('row-action-validate')).not.toBeInTheDocument()
+  })
+
+  it('tablet ≥ 900 shows list + empty pane; a row opens in the pane, not a dialog', async () => {
+    device.current = 'tablet'
+    device.wide = true
+    renderPage()
+    expect(await screen.findByText('Оберіть транзакцію')).toBeInTheDocument()
+    const row = await screen.findByTestId('finance-list-row')
+    fireEvent.click(within(row).getByRole('button'))
+    const pane = await screen.findByTestId('transaction-detail-pane')
+    expect(within(pane).getByRole('heading', { name: 'Транзакція' })).toBeInTheDocument()
+    expect(within(row).getByRole('button')).toHaveAttribute('aria-current', 'true')
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    // The pane keeps the row's gated actions; a write opens its own dialog beside the pane.
+    fireEvent.click(await within(pane).findByTestId('row-action-validate'))
+    expect(await screen.findByTestId('validate-transaction-dialog')).toBeInTheDocument()
+    expect(screen.getByTestId('transaction-detail-pane')).toBeInTheDocument()
+  })
+
+  it('HR at ≥ 900 keeps one pane', async () => {
+    device.current = 'tablet'
+    device.wide = true
+    viewer.role = 'HR'
+    renderPage()
+    await screen.findByTestId('salary-list')
+    expect(screen.queryByText('Оберіть транзакцію')).not.toBeInTheDocument()
   })
 
   it.each(['HR', 'JUNIOR'] as const)(
