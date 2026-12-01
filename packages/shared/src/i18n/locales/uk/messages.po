@@ -3788,7 +3788,7 @@ msgstr "Менеджер може створити лише сеньйора, д
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/auth-users-projects.ts
 msgid "api-error.MANAGER_PROJECT_OUT_OF_SCOPE"
-msgstr "Цей проєкт не з ваших проєктів"
+msgstr "Це не ваш проєкт"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/auth-users-projects.ts
@@ -3798,12 +3798,12 @@ msgstr "Роль менеджера задають лише під час ств
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/auth-users-projects.ts
 msgid "api-error.MANAGER_TEAM_OUT_OF_SCOPE"
-msgstr "Ця команда не з ваших команд"
+msgstr "Це не ваша команда"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/auth-users-projects.ts
 msgid "api-error.MANAGER_USER_NOT_EXCLUSIVE"
-msgstr "Ця людина працює не лише у ваших проєктах і командах — зверніться до адміністратора"
+msgstr "Ця людина працює також в інших проєктах або командах — зверніться до адміністратора"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/meeting-recorder.ts

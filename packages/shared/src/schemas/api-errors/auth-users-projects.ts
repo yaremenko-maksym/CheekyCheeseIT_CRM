@@ -658,10 +658,10 @@ export const AUTH_USERS_PROJECTS_ERROR_FALLBACK_EN: Record<AuthUsersProjectsErro
   LOGO_DOCUMENT_NOT_FOUND: 'The logo document was not found',
   LOGO_DOCUMENT_WRONG_CATEGORY: 'This document is not a logo',
   LOGO_DOCUMENT_WRONG_PROJECT: 'This document belongs to another project',
-  MANAGER_CREATE_ROLE_FORBIDDEN: 'A manager can create only a senior, junior or HR',
+  MANAGER_CREATE_ROLE_FORBIDDEN: 'A manager can only create a senior, a junior or HR',
   MANAGER_PROJECT_OUT_OF_SCOPE: 'This project is not one of yours',
   MANAGER_USER_NOT_EXCLUSIVE:
-    'This person is not only in your projects and teams — ask an administrator',
+    'This person also works outside your projects and teams — ask an administrator',
   MANAGER_ROLE_CHANGE_FORBIDDEN:
     "The manager role is set only when the profile is created and can't be changed",
   MANAGER_TEAM_OUT_OF_SCOPE: 'This team is not one of yours',
