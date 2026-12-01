@@ -280,10 +280,13 @@ export class UserArchiveService {
    * responsible for opening the transaction.
    */
   async unarchivePairTx(tx: DrizzleTx, id: string, actorId: string | null = null): Promise<void> {
+    // Review round 3 on PR #1559 (SO-R3-1): the row lock `archive()` takes, so two concurrent
+    // unarchives of one user serialise and the second meets `archivedAt` already cleared.
     const user = await tx
       .select()
       .from(users)
       .where(eq(users.id, id))
+      .for('update')
       .then((rows) => rows[0])
     if (!user) throw apiError('USER_NOT_FOUND', HttpStatus.NOT_FOUND)
     if (!user.archivedAt) throw apiError('USER_NOT_ARCHIVED', HttpStatus.BAD_REQUEST)

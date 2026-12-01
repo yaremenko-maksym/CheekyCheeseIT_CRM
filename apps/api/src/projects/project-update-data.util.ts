@@ -4,7 +4,9 @@ import type { CreateProjectDto, SessionUser, UpdateProjectDto } from '@crm/share
 import { projectPaymentTypeSchema } from '@crm/shared'
 import { apiError } from '../common/api-error'
 import type { DatabaseService } from '../database/database.service'
-import { projects, users } from '../database/schema'
+import { projects, users, type User } from '../database/schema'
+import type { DrizzleTx } from '../database/types'
+import { markProjectEditDirty, touchesProjectClient } from '../job-sourcing/dirty-producers'
 
 /**
  * Field-scoped RBAC shared by create() and update(): the senior / drop share
@@ -59,10 +61,54 @@ export async function resolveActiveDropId(
 ): Promise<string | null> {
   if (dropId === undefined || dropId === null) return null
   const drop = await db.query.users.findFirst({ where: eq(users.id, dropId) })
+  assertActiveDrop(drop)
+  return drop.id
+}
+
+function assertActiveDrop<T extends Pick<User, 'role' | 'archivedAt'>>(
+  drop: T | undefined,
+): asserts drop is T {
   if (!drop) throw apiError('DROP_NOT_FOUND', HttpStatus.NOT_FOUND)
   if (drop.role !== 'DROP') throw apiError('USER_NOT_DROP', HttpStatus.BAD_REQUEST)
   if (drop.archivedAt) throw apiError('DROP_ARCHIVED', HttpStatus.BAD_REQUEST)
-  return drop.id
+}
+
+/**
+ * Review round 4 on PR #1559 (SR-R4-L-1, closes the SR-L-5 gap): inside the write's transaction,
+ * lock the drop's user row and re-check it is still an active DROP. Setting a project's drop then
+ * serialises with the MANAGER drop role-change gate (`assertManagerDropRoleChange`), which reads
+ * the drop's live projects under the same row lock. No-op without a drop.
+ */
+export async function lockActiveDrop(tx: DrizzleTx, dropId: string | null): Promise<void> {
+  if (dropId === null) return
+  const [drop] = await tx
+    .select({ role: users.role, archivedAt: users.archivedAt })
+    .from(users)
+    .where(eq(users.id, dropId))
+    .for('update')
+  assertActiveDrop(drop)
+}
+
+/**
+ * The write of `ProjectsService.update`. An edit of a client-deriving column commits with its roster
+ * dirty row (r5 4.6 S5); a new drop is locked and re-checked in the same transaction (round 4).
+ */
+export async function writeProjectUpdate(
+  db: DatabaseService['db'],
+  project: typeof projects.$inferSelect,
+  updateData: Partial<typeof projects.$inferInsert>,
+  resolvedDropId: string | null | undefined,
+): Promise<void> {
+  const newDropId = resolvedDropId && resolvedDropId !== project.dropId ? resolvedDropId : null
+  if (newDropId === null && !touchesProjectClient(updateData, project)) {
+    await db.update(projects).set(updateData).where(eq(projects.id, project.id))
+    return
+  }
+  await db.transaction(async (tx) => {
+    await lockActiveDrop(tx, newDropId)
+    await tx.update(projects).set(updateData).where(eq(projects.id, project.id))
+    await markProjectEditDirty(tx, project.id, project, updateData)
+  })
 }
 
 /**

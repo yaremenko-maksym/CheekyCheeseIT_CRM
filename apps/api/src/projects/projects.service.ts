@@ -44,7 +44,9 @@ import { assertLogoDocument } from './project-logo.util'
 import {
   assertWriteFinanceFieldsAllowed,
   buildProjectUpdateData,
+  lockActiveDrop,
   resolveActiveDropId,
+  writeProjectUpdate,
 } from './project-update-data.util'
 import { UsersService } from '../users/users.service'
 import {
@@ -362,6 +364,7 @@ export class ProjectsService {
     const approverUserIds = resolvedDropId ? [data.seniorId, resolvedDropId] : [data.seniorId]
 
     const [project] = await this.db.db.transaction(async (tx) => {
+      await lockActiveDrop(tx, resolvedDropId) // round 4 (SR-R4-L-1): serialise with a role change
       const [inserted] = await tx
         .insert(projects)
         .values({
@@ -545,8 +548,7 @@ export class ProjectsService {
     if (data.dropId !== undefined) {
       if (data.dropId !== project.dropId)
         await this.access.assertManagerMayStaff([data.dropId], currentUser)
-      resolvedDropId =
-        data.dropId === null ? null : await resolveActiveDropId(this.db.db, data.dropId)
+      resolvedDropId = await resolveActiveDropId(this.db.db, data.dropId) // null clears
       // An HR in scope only through the current drop must keep the project in scope with the new one.
       if (resolvedDropId && resolvedDropId !== project.dropId) {
         await this.access.assertHrCanManageProject(
@@ -609,12 +611,7 @@ export class ProjectsService {
     if (managerId !== undefined) updateData.managerId = managerId
 
     // r5 4.6 S5: an edit of a client-deriving column commits with its roster dirty row.
-    if (touchesProjectClient(updateData, project))
-      await this.db.db.transaction(async (tx) => {
-        await tx.update(projects).set(updateData).where(eq(projects.id, id))
-        await markProjectEditDirty(tx, id, project, updateData)
-      })
-    else await this.db.db.update(projects).set(updateData).where(eq(projects.id, id))
+    await writeProjectUpdate(this.db.db, project, updateData, resolvedDropId)
 
     // task-pending-share (position 5): a REQUESTED change to the SENIOR
     // share override opens a proposal instead of applying immediately — no

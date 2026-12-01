@@ -40,14 +40,14 @@ export function seniorRegularTeamId(
 }
 
 /**
- * The team a SENIOR edit writes to (HR reconcile, telegram channel): his regular team first, a live
- * one before an archived one. A drop-team-only senior gets his drop team, as on main, so the write
- * is never dropped silently (SO-R2-5).
+ * The team a SENIOR edit writes to (HR reconcile, telegram channel): a live team before an archived
+ * one (round 4, SR-R4-M-1), then his regular team before a drop team. A drop-team-only senior gets
+ * his drop team, as on main, so the write is never dropped silently (SO-R2-5).
  */
 export function seniorEditTeamId(db: Db, seniorId: string): Promise<string | null> {
   return firstTeamOf(db, seniorId, undefined, [
-    asc(eq(teams.type, 'DROP')),
     asc(isNotNull(teams.archivedAt)),
+    asc(eq(teams.type, 'DROP')),
   ])
 }
 

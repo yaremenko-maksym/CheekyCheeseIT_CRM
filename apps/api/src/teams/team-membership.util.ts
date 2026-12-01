@@ -186,10 +186,19 @@ export async function addTeamMember(
  * active drop: its archive cascade resolves "the" drop of the team, so a second one would be archived
  * with the first, out of the archiving actor's scope. A drop sits on one live DROP team. A regular
  * team (his manager's, owner OQ-7) takes any number of drops. Runs inside the write's transaction
- * after a row lock on the team, so two concurrent adds to one team serialise. A second row of the
- * same drop counts too: a concurrent duplicate add is refused, not inserted twice.
+ * after a row lock on the drop's user row, then on the team (round 4, CR4-L-1 / SR-R4-L-1): two
+ * concurrent adds of one drop, to one team or two, serialise, and so does a role change of the drop
+ * (its gate locks the same user row). The order is the one `archive` / `archiveDrop` take. The role
+ * is re-read under the lock. A second row of the same drop counts too: a concurrent duplicate add
+ * is refused, not inserted twice.
  */
 async function assertDropTeamSlot(tx: DrizzleTx, teamId: string, dropId: string): Promise<void> {
+  const [locked] = await tx
+    .select({ role: users.role })
+    .from(users)
+    .where(eq(users.id, dropId))
+    .for('update')
+  if (locked?.role !== 'DROP') throw apiError('USER_NOT_DROP', HttpStatus.BAD_REQUEST)
   await tx.select({ id: teams.id }).from(teams).where(eq(teams.id, teamId)).for('update')
   const [drop] = await tx
     .select({ userId: teamMembers.userId })

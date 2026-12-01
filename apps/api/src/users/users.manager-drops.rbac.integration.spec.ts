@@ -25,6 +25,7 @@ import {
  *   DROP_R2 is the drop of A's live project PROJ_R2, so archiving DROP_R must leave both alone;
  * - DROP_N: in A's drop team DTEAM_N; A adds him to TEAM_A through the API (a third drop on a
  *   regular team, OQ-7), and is refused on A's empty drop team DTEAM_E (one live drop team each);
+ *   he also keeps an active row on A's archived old drop team DTEAM_OLD (SR-R4-L-2);
  * - PROJ_B: B's live project with DROP_B as its drop (SPEC-L-7: archiving DROP_A leaves it alone).
  */
 
@@ -53,10 +54,11 @@ const PROJ_DA = nsId(NS, 30)
 const PROJ_XB = nsId(NS, 31)
 const PROJ_B = nsId(NS, 32)
 const PROJ_R2 = nsId(NS, 33)
+const DTEAM_OLD = nsId(NS, 34)
 const USERS = [HR_A, HR_B, DROP_A, DROP_A2, DROP_X, DROP_B, SENIOR_DA, DROP_R, DROP_R2, DROP_N]
 const TEAMS = [
   ...[TEAM_A, TEAM_B, DTEAM_A, DTEAM_A2, DTEAM_X, DTEAM_B],
-  ...[DTEAM_R, DTEAM_R2, DTEAM_N, DTEAM_E],
+  ...[DTEAM_R, DTEAM_R2, DTEAM_N, DTEAM_E, DTEAM_OLD],
 ]
 const PROJECTS = [PROJ_DA, PROJ_XB, PROJ_B, PROJ_R2]
 const DOMAIN = '@mdrops.spec'
@@ -176,6 +178,11 @@ describe.skipIf(!hasDatabaseUrl())(
       ]) {
         await q(`INSERT INTO team_members (team_id, user_id) VALUES ($1, $2)`, [team, u])
       }
+      await q(
+        `INSERT INTO teams (id, name, manager_id, type, archived_at) VALUES ($1, 'Mdrops drop old', $2, 'DROP', now())`,
+        [DTEAM_OLD, mgrA.id],
+      )
+      await q(`INSERT INTO team_members (team_id, user_id) VALUES ($1, $2)`, [DTEAM_OLD, DROP_N])
       await q(
         `INSERT INTO projects (id, name, company_name, domain, start_date, senior_id, drop_id, rate, status, manager_id)
        VALUES ($1, 'Mdrops DA', 'Mdrops Co', 'Other', now(), $2, $3, 1000, 'ACTIVE', $4),
@@ -348,6 +355,17 @@ describe.skipIf(!hasDatabaseUrl())(
       })
     })
 
+    // Round 4 (SR-R4-L-2): the slot guard ignores an archived drop team, and that stays correct
+    // because no path revives one: the only team unarchive is the SENIOR pair-unarchive, which
+    // restores his regular team only (`seniorRegularTeamId`), and a drop team has no senior left.
+    it('an archived drop team is never unarchived: 404 SENIOR_NOT_FOUND, still archived', async () => {
+      const res = await app.call(app.admin, 'POST', `/api/teams/${DTEAM_OLD}/unarchive`)
+      expect(res.status, JSON.stringify(res.body)).toBe(404)
+      expect(codeOf(res.body)).toBe('SENIOR_NOT_FOUND')
+      expect(await archivedAt('teams', DTEAM_OLD)).not.toBeNull()
+      expect(await activeTeamMembers(DTEAM_N)).toEqual([DROP_N])
+    })
+
     describe('DELETE /users/drops/:id', () => {
       it('a drop whose cascade is out of his scope: 403 MANAGER_ARCHIVE_OUT_OF_SCOPE, nothing changed', async () => {
         const res = await app.call(mgrA, 'DELETE', `/api/users/drops/${DROP_X}`)
@@ -382,6 +400,13 @@ describe.skipIf(!hasDatabaseUrl())(
       })
 
       it('his drop on his regular team too: 200, drop team archived, regular team live, membership closed (SO-2)', async () => {
+        // CR4-L-2 (round 4): own setup, so the test passes when run alone. The "third drop" add
+        // above puts DROP_N on TEAM_A in file order; this insert is a no-op then.
+        await q(
+          `INSERT INTO team_members (team_id, user_id) SELECT $1::uuid, $2::uuid WHERE NOT EXISTS
+           (SELECT 1 FROM team_members WHERE team_id = $1::uuid AND user_id = $2::uuid AND left_at IS NULL)`,
+          [TEAM_A, DROP_N],
+        )
         const res = await app.call(mgrA, 'DELETE', `/api/users/drops/${DROP_R}`)
         expect(res.status, JSON.stringify(res.body)).toBe(200)
         expect(await archivedAt('users', DROP_R)).not.toBeNull()

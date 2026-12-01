@@ -103,6 +103,7 @@ export interface AdminUserUpdateHelpers {
     seniorId: string,
     value: string | null,
     actorId: string | null,
+    actor: WriteActor,
   ): Promise<void>
 }
 
@@ -209,9 +210,10 @@ export class AdminUserUpdateService {
     // critical comms field — atomicity matters here.
     const updated = await this.db.db.transaction(async (tx) => {
       // Review round 2 on PR #1559 (SR-L-1): the MANAGER gate again, under the row lock.
-      await lockAndAssertActorMayWriteUser(tx, actor, id)
-      // Review round 3 on PR #1559 (SR-L-5): the drop role-change gate reads under the same lock.
-      await assertManagerDropRoleChange({ db: tx }, actor, id, existing.role, data.role)
+      const lockedRole = await lockAndAssertActorMayWriteUser(tx, actor, id)
+      // Review round 3 on PR #1559 (SR-L-5): the drop role-change gate reads under the same lock,
+      // from the role read under it (round 4, SO-R3-2).
+      await assertManagerDropRoleChange({ db: tx }, actor, id, lockedRole, data.role)
       // task-archived-user-completeness (AC2): routed through `updateUserRow`
       // so this endpoint refuses exactly what `PATCH /:id/role` refuses. Note
       // it refuses on an ACTUAL change only — an admin fixing an archived
@@ -277,6 +279,7 @@ export class AdminUserUpdateService {
           u.id,
           data.teamTelegramChannel,
           actorId,
+          actor,
         )
       }
 
@@ -346,8 +349,8 @@ export class AdminUserUpdateService {
     // `PATCH /:id` (adminUpdateUser) cannot disagree with `PATCH /:id/role`.
     const set = { role, updatedAt: new Date() }
     return this.db.db.transaction(async (tx) => {
-      await lockAndAssertActorMayWriteUser(tx, actor, id) // SR-L-1: the MANAGER gate, under the lock
-      await assertManagerDropRoleChange({ db: tx }, actor, id, existing.role, role) // SR-L-5
+      const lockedRole = await lockAndAssertActorMayWriteUser(tx, actor, id) // SR-L-1, under the lock
+      await assertManagerDropRoleChange({ db: tx }, actor, id, lockedRole, role) // SR-L-5, SO-R3-2
       const updated = await updateUserRow(tx, id, existing, set)
       await markUserEditDirty(tx, id, existing, set) // r5 4.6 S5: in the write's tx
       return updated

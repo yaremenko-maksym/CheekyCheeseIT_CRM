@@ -118,16 +118,25 @@ export async function assertActorMayWriteUser(
  * Review round 2 on PR #1559 (SR-L-1): the MANAGER gate again, inside the write's transaction and
  * after a row lock on the target user, the way `UserArchiveService.archive` does it. The check
  * before the transaction answers 403 before anything is read; this one closes the gap between that
- * check and the write. An ADMIN write takes no extra lock.
+ * check and the write. An ADMIN write takes no extra lock. Returns the target's role read under the
+ * lock (`undefined` for an ADMIN), so a gate that depends on it sees a concurrent role change
+ * (round 4, SO-R3-2).
  */
 export async function lockAndAssertActorMayWriteUser(
   tx: DrizzleTx,
   actor: WriteActor,
   userId: string,
-): Promise<void> {
-  if (actor.role !== 'MANAGER') return
-  await tx.select({ id: users.id }).from(users).where(eq(users.id, userId)).for('update')
+): Promise<Role | undefined> {
+  if (actor.role !== 'MANAGER') return undefined
+  const [locked] = await tx
+    .select({ role: users.role })
+    .from(users)
+    .where(eq(users.id, userId))
+    .for('update')
   await assertManagerMayWriteUser({ db: tx }, actor.id, userId)
+  // Stryker disable next-line OptionalChaining: equivalent — with no row the user is not exclusively
+  // his, so the assertion above has already thrown and `?.` vs `.` is never observed.
+  return locked?.role
 }
 
 /**
@@ -139,7 +148,7 @@ export async function assertManagerDropRoleChange(
   db: ScopeDb,
   actor: WriteActor,
   userId: string,
-  currentRole: Role,
+  currentRole: Role | undefined,
   nextRole: Role | undefined,
 ): Promise<void> {
   if (actor.role !== 'MANAGER' || currentRole !== 'DROP') return

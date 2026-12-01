@@ -3,6 +3,8 @@ import { and, eq, isNull } from 'drizzle-orm'
 import { teamMembers, teams, users, type User } from '../database/schema'
 import type { DrizzleTx } from '../database/types'
 import { TeamAuditLogService } from '../teams/team-audit-log.service'
+import { assertManagerOwnsTeam } from '../teams/team-access.util'
+import type { WriteActor } from './manager-user-writes'
 import { assertTeamStaffRoles } from './team-staff.util'
 import { seniorEditTeamId } from './team-lookup.util'
 
@@ -29,6 +31,7 @@ export class TeamReconcileService {
     seniorId: string,
     value: string | null,
     actorId: string | null,
+    actor: WriteActor,
   ): Promise<void> {
     // Review rounds 2-3 on PR #1559 (SO-3, SO-R2-5): his regular team first; a drop-team-only
     // senior writes to his drop team, as on main, instead of a silent success.
@@ -41,6 +44,9 @@ export class TeamReconcileService {
       .where(eq(teams.id, teamId))
       .then((rows) => rows[0])
     if (!team) return
+    // Round 4 (SR-R4-M-1): a MANAGER writes only the channel of a live team of his. Checked before
+    // the no-change return, so the answer never tells him whether he guessed another team's value.
+    assertManagerOwnsTeam(team, actor)
 
     const previous = team.telegramChannel ?? null
     const next = value ?? null
