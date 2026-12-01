@@ -292,7 +292,9 @@ async function assertManagerAddUnderLock(
     .from(teamMembers)
     .innerJoin(users, eq(users.id, teamMembers.userId))
     .where(and(eq(teamMembers.teamId, teamId), isNull(teamMembers.leftAt)))
-  if (active.some((m) => m.userId === userId)) {
+  // SO-R9-M1: Postgres returns uuids lowercase; `addTeamMemberSchema` accepts an uppercase body uuid.
+  const lowerUserId = userId.toLowerCase()
+  if (active.some((m) => m.userId === lowerUserId)) {
     throw apiError('TEAM_USER_ALREADY_MEMBER', HttpStatus.BAD_REQUEST)
   }
   if (locked.role === 'SENIOR' && active.some((m) => m.role === 'SENIOR')) {

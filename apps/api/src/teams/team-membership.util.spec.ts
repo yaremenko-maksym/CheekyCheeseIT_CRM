@@ -281,6 +281,23 @@ describe('addTeamMember', () => {
       },
     )
 
+    // SO-R9-M1: an uppercase body uuid must match the lowercase uuid Postgres returns for the member.
+    it('an uppercase userId already active on the team: 400 TEAM_USER_ALREADY_MEMBER, nothing written', async () => {
+      const m = makeDeps({
+        team: mine(),
+        user: { id: 'u1', role: 'JUNIOR', displayName: 'U' },
+        txRows: locked('JUNIOR', LIVE_TEAM, [{ userId: 'u1', role: 'JUNIOR' }]),
+      })
+      vi.mocked(isExclusivelyMine).mockReset().mockResolvedValue(true)
+      await expect(addTeamMember(m.deps, 'T1', 'U1', manager)).rejects.toMatchObject(
+        refusal(400, 'TEAM_USER_ALREADY_MEMBER'),
+      )
+      expect(m.txSelects).toHaveLength(3)
+      expect(m.inserts).toHaveLength(0)
+      expect(m.updates).toHaveLength(0)
+      expect(m.createManyInTx).not.toHaveBeenCalled()
+    })
+
     it('another senior on the team does not block a JUNIOR / HR add under the lock', async () => {
       for (const role of ['JUNIOR', 'HR']) {
         const senior = [{ userId: 'sen-2', role: 'SENIOR' }]
