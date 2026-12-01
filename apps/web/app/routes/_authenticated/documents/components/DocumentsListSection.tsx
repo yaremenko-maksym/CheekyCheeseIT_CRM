@@ -231,17 +231,19 @@ function DocumentsResults({
 }) {
   const [limit, setLimit] = useState(DOCUMENT_BATCH_SIZE)
   const results = useRef<HTMLDivElement>(null)
-  const nextFocus = useRef<string | null>(null)
+  // '' matches no document id, so an empty target is a no-op query and needs no early return.
+  // Stryker disable next-line StringLiteral: any value matching no data-doc-id (the initial '' or a mutated string) yields the same no-op query
+  const nextFocus = useRef('')
   const visible = documents.slice(0, limit)
 
   useEffect(() => {
-    // Stryker disable next-line ConditionalExpression: without the early return a null target selects [data-doc-id="null"], which no document id matches, so it only skips a no-op query
-    if (nextFocus.current === null) return
     // Stryker disable next-line OptionalChaining: the effect runs after commit, when the results ref is always attached
-    results.current
-      ?.querySelector<HTMLButtonElement>(`[data-doc-id="${CSS.escape(nextFocus.current)}"] button`)
-      ?.focus()
-    nextFocus.current = null
+    const target = results.current?.querySelector<HTMLButtonElement>(
+      `[data-doc-id="${CSS.escape(nextFocus.current)}"] button`,
+    )
+    target?.focus()
+    // Stryker disable next-line StringLiteral: a reset to any value that matches no data-doc-id is a no-op for the next effect run
+    nextFocus.current = ''
   }, [limit])
 
   return (
@@ -263,7 +265,7 @@ function DocumentsResults({
           onClick={(event) => {
             if (event.detail === 0 || limit + DOCUMENT_BATCH_SIZE >= documents.length) {
               // Stryker disable next-line OptionalChaining: the button renders only while limit < documents.length, so documents[limit] always exists
-              nextFocus.current = documents[limit]?.id ?? null
+              nextFocus.current = documents[limit]?.id ?? ''
             }
             setLimit(limit + DOCUMENT_BATCH_SIZE)
           }}

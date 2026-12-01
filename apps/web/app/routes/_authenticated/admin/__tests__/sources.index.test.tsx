@@ -93,7 +93,10 @@ describe('/admin/sources — loading', () => {
     render(<SourcesHealthPage />)
     await expectRoutePendingPhases()
     await act(async () => fail(new Error('boom')))
-    // The error never shares the screen with the skeleton: it appears as the skeleton leaves.
+    // The request has failed, but the skeleton holds its minimum time: the error stays hidden.
+    expect(skeletonOnScreen()).toBe(true)
+    expect(screen.queryByTestId('job-source-admin-error')).toBeNull()
+    // The error appears only once the skeleton has left, at its minimum-duration deadline.
     expect(await screen.findByTestId('job-source-admin-error')).toBeInTheDocument()
     expect(skeletonOnScreen()).toBe(false)
     expect(screen.queryByText('Джерел ще не налаштовано.')).toBeNull()

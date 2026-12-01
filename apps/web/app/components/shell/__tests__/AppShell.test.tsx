@@ -1,8 +1,9 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { useState } from 'react'
 import { loadCatalog } from '@/test/i18n'
 import { moreItemsFor, tabItemsFor } from '@/lib/nav-model'
+import { ROUTE_PENDING_DELAY } from '@/hooks/use-route-pending'
 import { AppShell } from '../AppShell'
 import { installMatchMedia, renderInRouter, setViewport, testUser } from './shell-test-utils'
 
@@ -52,12 +53,19 @@ function renderShell(width: number, entry = '/finance') {
   )
 }
 
+const originalMatchMedia = window.matchMedia
+
 beforeEach(async () => {
   pendingMine = []
   standalone = false
   swipeEnabled.length = 0
   localStorage.clear()
   await loadCatalog('uk')
+})
+
+afterEach(() => {
+  vi.useRealTimers()
+  window.matchMedia = originalMatchMedia
 })
 
 describe('AppShell', () => {
@@ -237,8 +245,9 @@ describe('AppShell route pending', () => {
   })
 
   it('a fast navigation never shows the skeleton', async () => {
+    vi.useFakeTimers()
     const { router } = renderNavigating()
-    await screen.findByText('/users')
+    await vi.waitFor(() => expect(screen.getByText('/users')).toBeVisible())
     const seen = vi.fn()
     const observer = new MutationObserver(() => {
       if (screen.queryByTestId('route-pending-skeleton')) seen()
@@ -249,12 +258,17 @@ describe('AppShell route pending', () => {
       void router.navigate({ to: '/stats' })
     })
 
-    expect(await screen.findByText('/stats')).toBeVisible()
-    await new Promise((resolve) => setTimeout(resolve, 300))
+    await vi.waitFor(() => expect(screen.getByText('/stats')).toBeVisible())
+    // Well past the pending delay: a skeleton that was scheduled would be on screen by now.
+    act(() => {
+      vi.advanceTimersByTime(ROUTE_PENDING_DELAY * 3)
+    })
     observer.disconnect()
     expect(seen).not.toHaveBeenCalled()
   })
+
   it('a slow search-only change keeps the current page instead of the skeleton', async () => {
+    vi.useFakeTimers()
     let release = () => {}
     const gate = new Promise<void>((resolve) => {
       release = resolve
@@ -273,16 +287,22 @@ describe('AppShell route pending', () => {
         beforeLoad: () => (loads++ === 0 ? undefined : gate),
       },
     )
-    await screen.findByText('/users')
+    await vi.waitFor(() => expect(screen.getByText('/users')).toBeVisible())
 
     act(() => {
       void router.navigate({ href: '/users?q=x' })
     })
 
-    await new Promise((resolve) => setTimeout(resolve, 400))
-    expect(loads).toBe(2)
+    await vi.waitFor(() => expect(loads).toBe(2))
+    // The search change is still pending; advance past the delay and check nothing replaced the page.
+    act(() => {
+      vi.advanceTimersByTime(ROUTE_PENDING_DELAY * 3)
+    })
     expect(screen.queryByTestId('route-pending-skeleton')).toBeNull()
     expect(screen.getByText('/users')).toBeVisible()
+
     act(() => release())
+    await vi.waitFor(() => expect(router.state.status).toBe('idle'))
+    expect(screen.getByText('/users')).toBeVisible()
   })
 })

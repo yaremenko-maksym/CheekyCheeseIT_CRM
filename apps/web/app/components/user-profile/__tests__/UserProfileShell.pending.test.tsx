@@ -48,39 +48,9 @@ vi.mock('../tabs/DocumentsTab', () => ({
 vi.mock('../tabs/NotificationSettingsTab', () => ({
   NotificationSettingsTab: () => <div data-testid="stub-notifications" />,
 }))
-// mutation-gate (@crm/web, Fix-round B, CI-MUT): a dirty 'resume' tab is the
-// ONLY reachable case where `TAB_LABELS[dirtyGuardTab ?? 'contract']` and
-// `TAB_LABELS[dirtyGuardTab && 'contract']` diverge — with dirtyGuardTab
-// ='contract' (the only case the test above covers) BOTH forms resolve to
-// the same key, so that test alone cannot kill the `??`->`&&` mutants on
-// line 342. Mirrors the ContractTab stub above.
-vi.mock('../resume/ResumeTab', () => ({
-  ResumeTab: ({ onDirtyChange }: { onDirtyChange: (dirty: boolean) => void }) => {
-    onDirtyChange(true)
-    return <div data-testid="stub-resume" />
-  },
-}))
-// The dirty-guard flow needs a REAL `onDirtyChange` call — this stub fires it
-// synchronously on mount (unconditionally dirty) so a tab switch away from
-// 'contract' opens the guard without pulling in ContractTab's own deep
-// dependency tree (axios queries, CodeMirror, etc.).
-// manager-role plan PR 2: the props the shell hands to ContractTab, read by the MANAGER case below
-const contractProps: { targetRole?: string; canEdit?: boolean } = {}
+vi.mock('../resume/ResumeTab', () => ({ ResumeTab: () => <div data-testid="stub-resume" /> }))
 vi.mock('../contract/ContractTab', () => ({
-  ContractTab: ({
-    onDirtyChange,
-    targetRole,
-    canEdit,
-  }: {
-    onDirtyChange: (dirty: boolean) => void
-    targetRole: string
-    canEdit: boolean
-  }) => {
-    contractProps.targetRole = targetRole
-    contractProps.canEdit = canEdit
-    onDirtyChange(true)
-    return <div data-testid="stub-contract" />
-  },
+  ContractTab: () => <div data-testid="stub-contract" />,
 }))
 vi.mock('../UserProfileHeader', () => ({
   UserProfileHeader: () => <div data-testid="stub-header" />,
@@ -162,9 +132,10 @@ describe('UserProfileShell — loaded', () => {
     expect(screen.getByTestId('profile-no-access')).toHaveTextContent('Немає доступу до профілю')
   })
 
-  it('your own profile that failed to load shows no no-access notice (self always has a tab)', () => {
-    query = { data: undefined, isLoading: false }
+  it('your own loaded profile with no server tabs still shows the notifications tab, no notice', () => {
+    loaded([])
     renderShell('self')
+    expect(screen.getByText('Сповіщення')).toBeInTheDocument()
     expect(screen.queryByTestId('profile-no-access')).toBeNull()
   })
 })

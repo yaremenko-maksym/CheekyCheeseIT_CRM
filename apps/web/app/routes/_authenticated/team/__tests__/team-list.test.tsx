@@ -65,17 +65,20 @@ const TEAM = {
 
 const NOTHING_FOUND = 'Нічого не знайдено — скиньте фільтри'
 
+// The page's default (active) teams query; tests wait on its status instead of sleeping.
+const TEAMS_KEY = ['teams', { archived: 'active' }] as const
+
 function renderPage(route: unknown = TeamsRoute) {
   const Page = (route as unknown as { options: { component: React.ComponentType } }).options
     .component
-  return render(
-    <QueryClientProvider
-      client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}
-    >
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  const utils = render(
+    <QueryClientProvider client={client}>
       <Page />
     </QueryClientProvider>,
     { wrapper: I18nTestProvider },
   )
+  return { ...utils, client }
 }
 
 beforeEach(async () => {
@@ -86,9 +89,9 @@ beforeEach(async () => {
 describe('/team — nothing-found hint', () => {
   it('no teams at all: a search shows no hint (the list is empty, not filtered)', async () => {
     teamsReply.current = Promise.resolve({ data: [] })
-    renderPage()
+    const { client } = renderPage()
     const search = await screen.findByPlaceholderText('Пошук за назвою…')
-    await waitFor(() => expect(skeletonOnScreen()).toBe(false))
+    await waitFor(() => expect(client.getQueryState(TEAMS_KEY)?.status).toBe('success'))
     fireEvent.change(search, { target: { value: 'zzz' } })
     expect(screen.queryByText(NOTHING_FOUND)).toBeNull()
   })
@@ -97,10 +100,9 @@ describe('/team — nothing-found hint', () => {
     const failed = Promise.reject(new Error('500'))
     failed.catch(() => {})
     teamsReply.current = failed
-    renderPage()
+    const { client } = renderPage()
     const search = await screen.findByPlaceholderText('Пошук за назвою…')
-    // Let the rejection settle: the query leaves loading with no teams at all.
-    await act(() => new Promise((resolve) => setTimeout(resolve, 50)))
+    await waitFor(() => expect(client.getQueryState(TEAMS_KEY)?.status).toBe('error'))
     fireEvent.change(search, { target: { value: 'zzz' } })
     expect(screen.queryByText(NOTHING_FOUND)).toBeNull()
   })
@@ -141,7 +143,10 @@ describe('/team — nothing-found hint', () => {
       target: { value: 'zzz' },
     })
     await act(async () => land({ data: [TEAM] }))
-    // The hint never shares the screen with the skeleton: it appears as the skeleton leaves.
+    // The result is in, but the skeleton holds its minimum time: no hint yet.
+    expect(skeletonOnScreen()).toBe(true)
+    expect(screen.queryByText(NOTHING_FOUND)).toBeNull()
+    // The hint appears only once the skeleton has left, at its minimum-duration deadline.
     expect(await screen.findByText(NOTHING_FOUND)).toBeInTheDocument()
     expect(skeletonOnScreen()).toBe(false)
   })

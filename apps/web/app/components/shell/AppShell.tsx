@@ -43,8 +43,9 @@ export function AppShell({
   // the generic skeleton instead. Search-only changes keep their page.
   const changingPage = useRouterState({
     select: (s) =>
+      s.location.pathname !== s.resolvedLocation?.pathname &&
       // Stryker disable next-line ConditionalExpression: outside 'pending' the router has already set resolvedLocation to location (one batch on resolve), so the pathnames only differ while pending
-      s.status === 'pending' && s.location.pathname !== s.resolvedLocation?.pathname,
+      s.status === 'pending',
   })
   const { showSkeleton } = useRoutePending(changingPage)
 
