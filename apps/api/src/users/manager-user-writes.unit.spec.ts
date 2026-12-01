@@ -1,0 +1,208 @@
+/**
+ * Manager-role plan PR 3, part 2a: the MANAGER user-write gates, unit doubles for the mutation gate.
+ * The real-DB proof is `users.manager-writes.rbac.integration.spec.ts`.
+ */
+import { HttpException } from '@nestjs/common'
+import { getTableName, type Table } from 'drizzle-orm'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { compileWhere } from '../finance/__test-helpers__/drizzle-where-introspection'
+import { isExclusivelyMine } from '../common/manager-scope'
+import {
+  assertArchiveCascadeInScope,
+  assertManagerEditableFields,
+  assertManagerMayWriteUser,
+  isCascadeInScope,
+} from './manager-user-writes'
+
+vi.mock('../common/manager-scope', () => ({ isExclusivelyMine: vi.fn() }))
+const exclusive = vi.mocked(isExclusivelyMine)
+
+const MGR = 'mgr-1'
+const D = new Date('2026-11-01T00:00:00.000Z')
+
+function refusal(fn: () => unknown): { status: number; code: unknown } {
+  try {
+    fn()
+  } catch (e) {
+    const err = e as HttpException
+    return { status: err.getStatus(), code: (err.getResponse() as { code?: unknown }).code }
+  }
+  throw new Error('expected a refusal')
+}
+
+async function asyncRefusal(p: Promise<unknown>): Promise<{ status: number; code: unknown }> {
+  try {
+    await p
+  } catch (e) {
+    const err = e as HttpException
+    return { status: err.getStatus(), code: (err.getResponse() as { code?: unknown }).code }
+  }
+  throw new Error('expected a refusal')
+}
+
+type Call = { from?: string; join?: string; on?: string; fields: string[]; where?: string }
+
+function fakeDb(rows: { team?: unknown[]; member?: unknown[]; owned?: unknown[] }) {
+  const calls: Call[] = []
+  const select = (fields: Record<string, unknown>) => {
+    const c: Call = { fields: Object.keys(fields) }
+    calls.push(c)
+    const b = {
+      from(t: Table) {
+        c.from = getTableName(t)
+        return b
+      },
+      innerJoin(t: Table, on: unknown) {
+        c.join = getTableName(t)
+        c.on = compileWhere(on).sql
+        return b
+      },
+      where(w: unknown) {
+        c.where = compileWhere(w).sql
+        return b
+      },
+      then(res: (v: unknown[]) => unknown) {
+        if (c.from === 'team_members') return Promise.resolve(rows.team ?? []).then(res)
+        if (c.from === 'project_members') return Promise.resolve(rows.member ?? []).then(res)
+        return Promise.resolve(rows.owned ?? []).then(res)
+      },
+    }
+    return b
+  }
+  return { db: { db: { select } } as never, calls }
+}
+
+beforeEach(() => exclusive.mockReset())
+
+describe('assertManagerEditableFields', () => {
+  it('the allowed profile and default fields pass', () => {
+    expect(() =>
+      assertManagerEditableFields({
+        displayName: 'X',
+        role: 'HR',
+        telegram: null,
+        phone: null,
+        avatarUrl: null,
+        avatarDocumentId: null,
+        techStack: null,
+        technicalRoles: [],
+        seniorSharePercent: 30,
+        dropSharePercent: 5,
+        monthlySalary: 700,
+        salaryCurrency: 'USDT',
+        teamTelegramChannel: null,
+        legalFullName: 'Legal Name',
+        registrationAddress: null,
+      }),
+    ).not.toThrow()
+  })
+
+  it.each([
+    'email',
+    'paymentMethod',
+    'walletUsdtErc20',
+    'walletUsdtLabel',
+    'bankUahRecipient',
+    'bankUahIban',
+    'bankUahRnokpp',
+    'bankUahBankName',
+    'hrIds',
+    'accountantId',
+    'aKeyAddedLater',
+  ])('%s is 403 MANAGER_FIELD_FORBIDDEN, also when null', (key) => {
+    expect(refusal(() => assertManagerEditableFields({ displayName: 'X', [key]: null }))).toEqual({
+      status: 403,
+      code: 'MANAGER_FIELD_FORBIDDEN',
+    })
+  })
+
+  it('a forbidden key that is present but undefined is ignored', () => {
+    expect(() => assertManagerEditableFields({ email: undefined })).not.toThrow()
+  })
+})
+
+describe('assertManagerMayWriteUser', () => {
+  it('exclusively his: passes, asked with his id and the target', async () => {
+    exclusive.mockResolvedValueOnce(true)
+    await assertManagerMayWriteUser({} as never, MGR, 'u-1')
+    expect(exclusive).toHaveBeenCalledWith({}, MGR, 'u-1')
+  })
+
+  it('not his: 403 MANAGER_USER_NOT_EXCLUSIVE', async () => {
+    exclusive.mockResolvedValueOnce(false)
+    expect(await asyncRefusal(assertManagerMayWriteUser({} as never, MGR, 'u-1'))).toEqual({
+      status: 403,
+      code: 'MANAGER_USER_NOT_EXCLUSIVE',
+    })
+  })
+})
+
+describe('isCascadeInScope', () => {
+  it('every row a live team / project of his', () => {
+    expect(isCascadeInScope(MGR, [])).toBe(true)
+    expect(isCascadeInScope(MGR, [{ managerId: MGR, archivedAt: null }])).toBe(true)
+    expect(
+      isCascadeInScope(MGR, [
+        { managerId: MGR, archivedAt: null },
+        { managerId: 'mgr-2', archivedAt: null },
+      ]),
+    ).toBe(false)
+    expect(isCascadeInScope(MGR, [{ managerId: null, archivedAt: null }])).toBe(false)
+    expect(isCascadeInScope(MGR, [{ managerId: MGR, archivedAt: D }])).toBe(false)
+  })
+})
+
+describe('assertArchiveCascadeInScope', () => {
+  it('reads the three row kinds the cascade touches, with their predicates', async () => {
+    exclusive.mockResolvedValueOnce(true)
+    const h = fakeDb({ team: [{ managerId: MGR, archivedAt: null }] })
+    await assertArchiveCascadeInScope(h.db, MGR, 'u-1')
+    const team = h.calls.find((c) => c.from === 'team_members')
+    expect(team).toEqual({
+      fields: ['managerId', 'archivedAt'],
+      from: 'team_members',
+      join: 'teams',
+      on: '"teams"."id" = "team_members"."team_id"',
+      where: '("team_members"."user_id" = $1 and "team_members"."left_at" is null)',
+    })
+    const member = h.calls.find((c) => c.from === 'project_members')
+    expect(member).toEqual({
+      fields: ['managerId', 'archivedAt'],
+      from: 'project_members',
+      join: 'projects',
+      on: '"projects"."id" = "project_members"."project_id"',
+      where: '("project_members"."user_id" = $1 and "project_members"."left_at" is null)',
+    })
+    const owned = h.calls.find((c) => c.from === 'projects')
+    expect(owned).toEqual({
+      fields: ['managerId', 'archivedAt'],
+      from: 'projects',
+      where:
+        '(("projects"."senior_id" = $1 or "projects"."drop_id" = $2) and "projects"."archived_at" is null)',
+    })
+    expect(exclusive).toHaveBeenCalledWith(h.db, MGR, 'u-1')
+  })
+
+  it.each([
+    ['a foreign team membership', { team: [{ managerId: 'mgr-2', archivedAt: null }] }],
+    ['a membership of his archived team', { team: [{ managerId: MGR, archivedAt: D }] }],
+    ['a membership of a foreign project', { member: [{ managerId: 'mgr-2', archivedAt: null }] }],
+    ['a live project of no manager he seniors', { owned: [{ managerId: null, archivedAt: null }] }],
+  ])('%s: 403 MANAGER_ARCHIVE_OUT_OF_SCOPE before the exclusivity read', async (_l, rows) => {
+    const h = fakeDb(rows)
+    expect(await asyncRefusal(assertArchiveCascadeInScope(h.db, MGR, 'u-1'))).toEqual({
+      status: 403,
+      code: 'MANAGER_ARCHIVE_OUT_OF_SCOPE',
+    })
+    expect(exclusive).not.toHaveBeenCalled()
+  })
+
+  it('cascade in scope but the user is not his: 403 MANAGER_USER_NOT_EXCLUSIVE', async () => {
+    exclusive.mockResolvedValueOnce(false)
+    const h = fakeDb({})
+    expect(await asyncRefusal(assertArchiveCascadeInScope(h.db, MGR, 'u-1'))).toEqual({
+      status: 403,
+      code: 'MANAGER_USER_NOT_EXCLUSIVE',
+    })
+  })
+})

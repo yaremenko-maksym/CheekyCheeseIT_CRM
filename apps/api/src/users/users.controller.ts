@@ -50,6 +50,7 @@ import { AuditInterceptor } from '../common/interceptors/audit.interceptor'
 import { AuditLogService } from './audit-log.service'
 import { PersonalEmailInviteMailerService } from './personal-email-invite-mailer.service'
 import { MANAGER_CREATABLE_ROLES } from './manager-create.util'
+import { assertManagerEditableFields } from './manager-user-writes'
 import { MANAGER_READABLE_TARGET_ROLES, UsersAccessService } from './users-access.service'
 import { UsersService } from './users.service'
 import { TransactionsService } from '../finance/transactions.service'
@@ -418,42 +419,59 @@ export class UsersController {
     return this.transactionsService.findAll(currentUser, { seniorId: id })
   }
 
+  /**
+   * Manager-role plan PR 3, part 2a (design §5): a MANAGER writes only an exclusively-his user — never
+   * an ADMIN, another MANAGER or himself. ADMIN passes untouched.
+   */
+  private async assertManagerUserWrite(currentUser: SessionUser, id: string): Promise<void> {
+    if (currentUser.role === 'MANAGER') {
+      await this.accessService.assertManagerMayWriteUser(currentUser.id, id)
+    }
+  }
+
   @Patch(':id')
-  @Roles('ADMIN')
+  @Roles('ADMIN', 'MANAGER')
   @AuditLog('profile_edit')
   async updateUser(
     @CurrentUser() currentUser: SessionUser,
     @Param('id', ParseUUIDPipe) id: string,
     @Body() body: unknown,
   ) {
-    const dto = adminUpdateUserSchema.parse(body)
+    // The scope gate runs before the body is parsed: a foreign target is a 403, never a 400.
+    await this.assertManagerUserWrite(currentUser, id)
+    const dto = compact(adminUpdateUserSchema.parse(body))
+    // Per-field gate: login email, payout requisites and team wiring stay ADMIN only.
+    if (currentUser.role === 'MANAGER') assertManagerEditableFields(dto)
     return this.usersService.adminUpdateUser(
       id,
-      compact(dto) as Parameters<typeof this.usersService.adminUpdateUser>[1],
+      dto as Parameters<typeof this.usersService.adminUpdateUser>[1],
       currentUser.id,
     )
   }
 
   @Patch(':id/role')
-  @Roles('ADMIN')
+  @Roles('ADMIN', 'MANAGER')
   @AuditLog('role_change')
   async changeRole(
     @CurrentUser() currentUser: SessionUser,
     @Param('id', ParseUUIDPipe) id: string,
     @Body() body: unknown,
   ) {
+    // Into / out of ADMIN, MANAGER or DROP stays refused for every actor (`assertAssignableRole*`).
+    await this.assertManagerUserWrite(currentUser, id)
     const dto = changeRoleSchema.parse(body)
     return this.usersService.changeRole(id, dto.role, currentUser.id)
   }
 
   @Patch(':id/salary')
-  @Roles('ADMIN')
+  @Roles('ADMIN', 'MANAGER')
   @AuditLog('salary_change')
   async changeSalary(
     @CurrentUser() currentUser: SessionUser,
     @Param('id', ParseUUIDPipe) id: string,
     @Body() body: unknown,
   ) {
+    await this.assertManagerUserWrite(currentUser, id)
     const dto = changeSalarySchema.parse(body)
     return this.usersService.changeSalary(
       id,
@@ -543,9 +561,14 @@ export class UsersController {
   }
 
   @Patch(':id/note')
-  @Roles('ADMIN')
+  @Roles('ADMIN', 'MANAGER')
   @AuditLog('note_set')
-  async setNote(@Param('id', ParseUUIDPipe) id: string, @Body() body: unknown) {
+  async setNote(
+    @CurrentUser() currentUser: SessionUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() body: unknown,
+  ) {
+    await this.assertManagerUserWrite(currentUser, id)
     const dto = setNoteSchema.parse(body)
     return this.usersService.setAdminNote(id, dto.note)
   }
@@ -640,12 +663,16 @@ export class UsersController {
   }
 
   @Delete(':id')
-  @Roles('ADMIN')
+  @Roles('ADMIN', 'MANAGER')
   async archiveUser(
     @CurrentUser() currentUser: SessionUser,
     @Param('id', ParseUUIDPipe) id: string,
   ) {
     if (id === currentUser.id) throw apiError('CANNOT_ARCHIVE_YOURSELF', HttpStatus.FORBIDDEN)
+    // AC 5: the archive cascade must stay inside his scope (`manager-user-writes.ts`).
+    if (currentUser.role === 'MANAGER') {
+      await this.accessService.assertArchiveCascadeInScope(currentUser.id, id)
+    }
     return this.usersService.archive(id, currentUser.id)
   }
 

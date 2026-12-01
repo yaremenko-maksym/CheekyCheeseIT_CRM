@@ -6,6 +6,7 @@ import { getManagerScope } from '../common/manager-scope'
 import { DatabaseService } from '../database/database.service'
 import { projectMembers, teamMembers, visibleProjects, type User } from '../database/schema'
 import { canAccessResume } from '../resumes/resume-access'
+import { assertArchiveCascadeInScope, assertManagerMayWriteUser } from './manager-user-writes'
 
 /**
  * task-resume-base §4 — who gets the resume TAB on a senior's card. Delegates
@@ -36,6 +37,16 @@ export class UsersAccessService {
   /** Manager-role plan PR 3 (design §5): the people a MANAGER reads. */
   async managerReadableUserIds(managerId: string): Promise<Set<string>> {
     return (await getManagerScope(this.db, managerId)).readableUserIds
+  }
+
+  /** Manager-role plan PR 3, part 2a: a MANAGER's user write gate (`manager-user-writes.ts`). */
+  async assertManagerMayWriteUser(managerId: string, userId: string): Promise<void> {
+    await assertManagerMayWriteUser(this.db, managerId, userId)
+  }
+
+  /** Manager-role plan PR 3, part 2a (AC 5): a MANAGER's archive gate (`manager-user-writes.ts`). */
+  async assertArchiveCascadeInScope(managerId: string, userId: string): Promise<void> {
+    await assertArchiveCascadeInScope(this.db, managerId, userId)
   }
 
   async getViewPermissions(viewer: User, target: User): Promise<ViewPermissions> {

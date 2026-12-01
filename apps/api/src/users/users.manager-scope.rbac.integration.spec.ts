@@ -52,6 +52,11 @@ const IN_SCOPE_EXCEPT = {
   'UsersController.getProfile': 'PR 3 grant: the overview card — proved above',
   'UsersController.findAll': 'PR 3 grant: people in scope — proved above',
   'UsersController.createUser': 'PR 3 grant: scoped create — proved above',
+  'UsersController.updateUser': 'PR 3 p2a grant: users.manager-writes.rbac.integration.spec.ts',
+  'UsersController.changeRole': 'PR 3 p2a grant: users.manager-writes.rbac.integration.spec.ts',
+  'UsersController.changeSalary': 'PR 3 p2a grant: users.manager-writes.rbac.integration.spec.ts',
+  'UsersController.setNote': 'PR 3 p2a grant: users.manager-writes.rbac.integration.spec.ts',
+  'UsersController.archiveUser': 'PR 3 p2a grant: users.manager-writes.rbac.integration.spec.ts',
   'SeniorResumesController.getStagedPdf': 'hides the row with 404 (deny spec)',
   'UsersController.approveSeniorShareChange': 'answered by the senior himself (deny spec)',
   'UsersController.rejectSeniorShareChange': 'answered by the senior himself (deny spec)',
@@ -374,7 +379,8 @@ describe.skipIf(!hasDatabaseUrl())('users — MANAGER create over HTTP (PR 3)', 
   it('list: each manager sees the people in his scope only', async () => {
     const juniorA = (await userByEmail('junior-a'))!.id
     const seniorNew = (await userByEmail('senior-new'))!.id
-    expect(await listed(app.manager)).toEqual([SENIOR_A, HR_A, juniorA, seniorNew].sort())
+    const hrNew = (await userByEmail('hr-new'))!.id // owner Q7: tie-less, created by him
+    expect(await listed(app.manager)).toEqual([SENIOR_A, HR_A, juniorA, seniorNew, hrNew].sort())
     expect(await listed(app.otherManager)).toEqual([SENIOR_B, HR_B].sort())
     const res = await app.call(app.manager, 'GET', '/api/users')
     const row = (res.body as Record<string, unknown>[]).find((u) => u.id === SENIOR_A)
@@ -408,12 +414,16 @@ describe.skipIf(!hasDatabaseUrl())('users — MANAGER create over HTTP (PR 3)', 
     expect(deniedReason(team)).toBeNull()
   })
 
-  it('profile: the other manager people and a tie-less user he created are refused', async () => {
-    const tieless = (await userByEmail('hr-new'))!.id
-    for (const id of [SENIOR_B, HR_B, tieless]) {
+  it('profile: the other manager people are refused; a tie-less user he created opens (owner Q7)', async () => {
+    for (const id of [SENIOR_B, HR_B]) {
       const res = await app.call(app.manager, 'GET', `/api/users/${id}`)
       expect(deniedReason(res), id).toBeNull()
     }
+    const tieless = (await userByEmail('hr-new'))!.id
+    const res = await app.call(app.manager, 'GET', `/api/users/${tieless}`)
+    expect(res.status, JSON.stringify(res.body)).toBe(200)
+    const other = await app.call(app.otherManager, 'GET', `/api/users/${tieless}`)
+    expect(deniedReason(other)).toBeNull()
   })
 
   it('sweep on a senior IN his scope: every other users / credentials / resume handler refuses', async () => {
@@ -433,7 +443,7 @@ describe.skipIf(!hasDatabaseUrl())('users — MANAGER create over HTTP (PR 3)', 
     )
     expect(unknownKeys).toEqual([])
     expect(failures).toEqual([])
-    expect(swept.length).toBeGreaterThan(35)
+    expect(swept.length).toBe(32) // 37 before the five PR 3 p2a grants
     const { rows } = await q(`SELECT role::text AS role, archived_at FROM users WHERE id = $1`, [
       SENIOR_A,
     ])

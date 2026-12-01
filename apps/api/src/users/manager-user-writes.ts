@@ -1,0 +1,98 @@
+import { HttpStatus } from '@nestjs/common'
+import { and, eq, isNull, or } from 'drizzle-orm'
+import { apiError } from '../common/api-error'
+import { isExclusivelyMine } from '../common/manager-scope'
+import type { DatabaseService } from '../database/database.service'
+import { projectMembers, projects, teamMembers, teams } from '../database/schema'
+
+/**
+ * Manager-role plan PR 3, part 2a (design §5 "Edit / archive users, user-level defaults"): the
+ * `PATCH /users/:id` keys a MANAGER may send. Everything else is refused 403 — the login email,
+ * payout requisites (plan "Not granted here"), the senior's HR / accountant wiring, and any key
+ * added to `adminUpdateUserSchema` later (default-deny).
+ */
+export const MANAGER_EDITABLE_USER_FIELDS: ReadonlySet<string> = new Set([
+  'displayName',
+  'role',
+  'telegram',
+  'phone',
+  'avatarUrl',
+  'avatarDocumentId',
+  'techStack',
+  'technicalRoles',
+  'seniorSharePercent',
+  'dropSharePercent',
+  'monthlySalary',
+  'salaryCurrency',
+  'teamTelegramChannel',
+  'legalFullName',
+  'registrationAddress',
+])
+
+/** A key that is present (`!== undefined`) and not editable by a MANAGER is a 403. */
+export function assertManagerEditableFields(dto: Record<string, unknown>): void {
+  for (const [key, value] of Object.entries(dto)) {
+    if (value !== undefined && !MANAGER_EDITABLE_USER_FIELDS.has(key)) {
+      throw apiError('MANAGER_FIELD_FORBIDDEN', HttpStatus.FORBIDDEN)
+    }
+  }
+}
+
+/** Design §5: a MANAGER writes only an exclusively-his user (never an ADMIN, a MANAGER or himself). */
+export async function assertManagerMayWriteUser(
+  db: DatabaseService,
+  managerId: string,
+  userId: string,
+): Promise<void> {
+  if (!(await isExclusivelyMine(db, managerId, userId))) {
+    throw apiError('MANAGER_USER_NOT_EXCLUSIVE', HttpStatus.FORBIDDEN)
+  }
+}
+
+/**
+ * Design §5 / plan AC 5: archive refuses when the cascade in `UserArchiveService.archive` would
+ * touch a row outside his scope. The cascade ends every active team / project membership of the
+ * user and archives the live projects where he is the senior or the drop (and, for a senior or a
+ * drop, the team he is an active member of). Every such row must sit on a live team / project of
+ * his — an active membership of an archived team or project counts as out of scope (owner Q1).
+ * Then the user himself must be exclusively his.
+ */
+export async function assertArchiveCascadeInScope(
+  db: DatabaseService,
+  managerId: string,
+  userId: string,
+): Promise<void> {
+  const [teamRows, memberRows, ownedRows] = await Promise.all([
+    db.db
+      .select({ managerId: teams.managerId, archivedAt: teams.archivedAt })
+      .from(teamMembers)
+      .innerJoin(teams, eq(teams.id, teamMembers.teamId))
+      .where(and(eq(teamMembers.userId, userId), isNull(teamMembers.leftAt))),
+    db.db
+      .select({ managerId: projects.managerId, archivedAt: projects.archivedAt })
+      .from(projectMembers)
+      .innerJoin(projects, eq(projects.id, projectMembers.projectId))
+      .where(and(eq(projectMembers.userId, userId), isNull(projectMembers.leftAt))),
+    db.db
+      .select({ managerId: projects.managerId, archivedAt: projects.archivedAt })
+      .from(projects)
+      .where(
+        and(
+          or(eq(projects.seniorId, userId), eq(projects.dropId, userId)),
+          isNull(projects.archivedAt),
+        ),
+      ),
+  ])
+  if (!isCascadeInScope(managerId, [...teamRows, ...memberRows, ...ownedRows])) {
+    throw apiError('MANAGER_ARCHIVE_OUT_OF_SCOPE', HttpStatus.FORBIDDEN)
+  }
+  await assertManagerMayWriteUser(db, managerId, userId)
+}
+
+/** Every row the archive cascade touches is a live team / project of his. */
+export function isCascadeInScope(
+  managerId: string,
+  rows: readonly { managerId: string | null; archivedAt: Date | null }[],
+): boolean {
+  return rows.every((r) => r.managerId === managerId && r.archivedAt === null)
+}
