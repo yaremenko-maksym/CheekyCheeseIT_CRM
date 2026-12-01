@@ -2,7 +2,12 @@ import { describe, expect, it } from 'vitest'
 import { managerCreateUserSchema } from './users'
 
 // Manager-role plan PR 3 (design §5): the MANAGER create payload.
-const base = { email: 'new@cc.com', displayName: 'New Person', role: 'JUNIOR' }
+const base = {
+  email: 'new@cc.com',
+  displayName: 'New Person',
+  role: 'JUNIOR',
+  legalFullName: 'Шевченко Тарас Григорович',
+}
 
 describe('managerCreateUserSchema', () => {
   it.each(['SENIOR', 'JUNIOR', 'HR'])('accepts role %s without requisites', (role) => {
@@ -38,6 +43,22 @@ describe('managerCreateUserSchema', () => {
       seniorSharePercent: 40,
       legalFullName: 'Шевченко Тарас Григорович',
     })
+  })
+
+  // Item 9: same contract rule as the ADMIN path (`createUserSchema`): every role a manager
+  // creates is a contract role, so the legal full name is required.
+  it.each(['SENIOR', 'JUNIOR', 'HR'])('role %s without a legal name is refused', (role) => {
+    const { legalFullName: _omit, ...noName } = base
+    for (const v of [noName, { ...noName, legalFullName: '      ' }]) {
+      const r = managerCreateUserSchema.safeParse({ ...v, role })
+      expect(r.error?.issues).toEqual([
+        expect.objectContaining({
+          code: 'custom',
+          path: ['legalFullName'],
+          message: 'zod.LEGAL_FULL_NAME_REQUIRED_FOR_CONTRACT',
+        }),
+      ])
+    }
   })
 
   it('JOIN_DROP_TEAM needs a drop team id', () => {

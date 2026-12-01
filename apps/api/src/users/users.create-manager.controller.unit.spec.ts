@@ -58,6 +58,7 @@ describe('UsersController.createUser — MANAGER', () => {
       displayName: 'New HR',
       role: 'HR',
       technicalRoles: ['BACKEND_ENGINEER'],
+      legalFullName: 'Коваль Ірина Петрівна',
     })
     expect(createUser).toHaveBeenCalledTimes(1)
     expect(createUser.mock.calls[0]![0]).toStrictEqual({
@@ -79,6 +80,7 @@ describe('UsersController.createUser — MANAGER', () => {
       bankUahIban: null,
       bankUahRnokpp: null,
       bankUahBankName: null,
+      legalFullName: 'Коваль Ірина Петрівна',
       actorRole: 'MANAGER',
       actorId: MANAGER.id,
     })

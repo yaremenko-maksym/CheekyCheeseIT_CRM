@@ -407,7 +407,7 @@ export const hrCreateSeniorSchema = z
  * PR 3, design §5). Roles SENIOR / JUNIOR / HR. Like the HR path it carries no payout requisites
  * and no personal address (both ADMIN-only; the user fills requisites via
  * `PATCH /users/me/requisites`); unlike it, the user-level defaults design §5 lets a manager set on
- * his own people (share, salary) and the legal name are kept. Every field is borrowed from
+ * his own people (share, salary) and the legal name are kept (required, as on the ADMIN path). Every field is borrowed from
  * `createUserSchema.shape`; unknown keys (wallet, bank, personalEmail, …) are stripped.
  */
 export const managerCreateUserSchema = z
@@ -431,6 +431,14 @@ export const managerCreateUserSchema = z
     locale: createUserSchema.shape.locale,
   })
   .superRefine((data, ctx) => {
+    // Same contract rule as `createUserSchema`: SENIOR / JUNIOR / HR are all contract roles.
+    if (CONTRACT_ROLES.has(data.role) && !data.legalFullName?.trim()) {
+      ctx.addIssue({
+        code: 'custom',
+        message: 'zod.LEGAL_FULL_NAME_REQUIRED_FOR_CONTRACT',
+        path: ['legalFullName'],
+      })
+    }
     if (data.teamMode === 'JOIN_DROP_TEAM' && !data.dropTeamId) {
       ctx.addIssue({
         code: 'custom',

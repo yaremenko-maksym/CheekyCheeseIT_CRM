@@ -93,6 +93,7 @@ describe('UsersController.createUser — MANAGER', () => {
       teamMode: 'JOIN_DROP_TEAM',
       dropTeamId,
       locale: 'en',
+      legalFullName: 'Шевченко Тарас Григорович',
     })
     expect(createUser.mock.calls[0]![0]).toMatchObject({
       role: 'SENIOR',

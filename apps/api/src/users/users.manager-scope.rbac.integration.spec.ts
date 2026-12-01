@@ -80,6 +80,7 @@ const body = (local: string, over: Record<string, unknown> = {}) => ({
   email: `${local}${DOMAIN}`,
   displayName: `Created ${local}`,
   role: 'JUNIOR',
+  legalFullName: 'Шевченко Тарас Григорович',
   ...over,
 })
 const seniorBody = (local: string, over: Record<string, unknown> = {}) =>
@@ -313,6 +314,16 @@ describe.skipIf(!hasDatabaseUrl())('users — MANAGER create over HTTP (PR 3)', 
     expect(deniedReason(res)).toBeNull()
     expect(JSON.stringify(res.body)).toContain('MANAGER_CREATE_ROLE_FORBIDDEN')
     expect(await userByEmail(local)).toBeUndefined()
+  })
+
+  it('no legal full name → 400, as on the ADMIN path, no user', async () => {
+    const res = await app.call(app.manager, 'POST', '/api/users', {
+      ...body('no-legal'),
+      legalFullName: undefined,
+    })
+    expect(res.status).toBe(400)
+    expect(JSON.stringify(res.body)).toContain('LEGAL_FULL_NAME_REQUIRED_FOR_CONTRACT')
+    expect(await userByEmail('no-legal')).toBeUndefined()
   })
 
   it('payout requisites and the personal address in the body are not stored', async () => {
