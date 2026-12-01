@@ -1,0 +1,93 @@
+/**
+ * Manager-role plan PR 3 part 2a, item 4: a MANAGER withdraws a pending senior-share proposal only on
+ * his live project. The real-DB proof is `projects.manager-writes.rbac.integration.spec.ts`; this
+ * file is what the mutation gate can execute.
+ */
+import { HttpException } from '@nestjs/common'
+import { describe, expect, it, vi } from 'vitest'
+import type { SessionUser } from '@crm/shared'
+import { ProjectShareChangeService } from './project-share-change.service'
+
+const user = (role: SessionUser['role']) =>
+  ({
+    id: 'manager-1',
+    role,
+    displayName: role,
+    email: 'u@test.spec',
+    avatarUrl: null,
+    avatarDocumentId: null,
+    seniorSharePercent: 26,
+  }) as SessionUser
+
+/** Stops the transaction body right after the gate: the test only asks whether it was reached. */
+const REACHED = new Error('reached the withdrawal')
+
+function makeSvc(rows: unknown[]) {
+  const chain = {
+    from: vi.fn().mockReturnThis(),
+    where: vi.fn().mockReturnThis(),
+    limit: vi.fn().mockResolvedValue(rows),
+  }
+  const transaction = vi.fn(async (fn: (tx: unknown) => Promise<unknown>) => fn({}))
+  const db = { db: { select: vi.fn(() => chain), transaction } }
+  const approvals = { cancelInTx: vi.fn().mockRejectedValue(REACHED) }
+  const svc = new ProjectShareChangeService(
+    db as never,
+    approvals as never,
+    {} as never,
+    {} as never,
+    {} as never,
+  )
+  return { svc, transaction, approvals }
+}
+
+const refusal = async (p: Promise<unknown>) => {
+  const err = (await p.catch((e: unknown) => e)) as HttpException
+  return { status: err.getStatus(), body: err.getResponse() }
+}
+
+describe('ProjectShareChangeService.cancelSeniorShareChange — MANAGER', () => {
+  it('his live project: reaches the withdrawal', async () => {
+    const { svc, approvals } = makeSvc([{ managerId: 'manager-1', archivedAt: null }])
+    await expect(svc.cancelSeniorShareChange('proj-1', user('MANAGER'))).rejects.toBe(REACHED)
+    expect(approvals.cancelInTx).toHaveBeenCalledWith({}, 'PROJECT_SENIOR_SHARE', 'proj-1')
+  })
+
+  for (const [label, rows, status, code] of [
+    [
+      'a foreign project',
+      [{ managerId: 'manager-2', archivedAt: null }],
+      403,
+      'MANAGER_PROJECT_OUT_OF_SCOPE',
+    ],
+    [
+      'an unmanaged project',
+      [{ managerId: null, archivedAt: null }],
+      403,
+      'MANAGER_PROJECT_OUT_OF_SCOPE',
+    ],
+    [
+      'his archived project',
+      [{ managerId: 'manager-1', archivedAt: new Date('2026-11-01') }],
+      400,
+      'PROJECT_ALREADY_ARCHIVED',
+    ],
+    ['a missing project', [], 404, 'PROJECT_NOT_FOUND'],
+  ] as const) {
+    it(`${label}: ${status} ${code}, nothing withdrawn`, async () => {
+      const { svc, transaction } = makeSvc([...rows])
+      const r = await refusal(svc.cancelSeniorShareChange('proj-1', user('MANAGER')))
+      expect(r.status).toBe(status)
+      expect(r.body).toMatchObject({ code })
+      expect(transaction).not.toHaveBeenCalled()
+    })
+  }
+
+  it('an HR is still refused with the admin-only code, without a project lookup', async () => {
+    const { svc, transaction } = makeSvc([{ managerId: 'manager-1', archivedAt: null }])
+    const r = await refusal(svc.cancelSeniorShareChange('proj-1', user('HR')))
+    expect(r.status).toBe(403)
+    expect(r.body).toMatchObject({ code: 'SHARE_CANCEL_ADMIN_ACCOUNTANT_ONLY' })
+    expect(transaction).not.toHaveBeenCalled()
+  })
+})
