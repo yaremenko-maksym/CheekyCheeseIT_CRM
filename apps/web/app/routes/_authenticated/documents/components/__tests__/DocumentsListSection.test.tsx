@@ -319,4 +319,12 @@ describe('DocumentsListSection — focus after «Показати ще»', () =>
     expect(screen.queryByRole('button', { name: 'Показати ще' })).toBeNull()
     expect(screen.getByRole('button', { name: 'doc-80.pdf' })).toHaveFocus()
   })
+
+  it('a pointer click that reveals exactly the rest also moves focus to its first document', () => {
+    documentsMock.mockReturnValue(docs(80))
+    renderSection()
+    fireEvent.click(screen.getByRole('button', { name: 'Показати ще' }), { detail: 1 })
+    expect(screen.queryByRole('button', { name: 'Показати ще' })).toBeNull()
+    expect(screen.getByRole('button', { name: 'doc-40.pdf' })).toHaveFocus()
+  })
 })

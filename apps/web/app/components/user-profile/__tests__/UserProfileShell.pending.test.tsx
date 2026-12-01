@@ -98,6 +98,10 @@ let query: {
   isLoading: boolean
 } = { data: undefined, isLoading: false }
 
+vi.mock('@/context/onboarding', () => ({
+  useOnboardingGate: () => ({ isComplete: true, isError: false }),
+}))
+
 vi.mock('@/hooks/use-user-profile', () => ({
   useMe: () => ({ ...query, isError: false, error: null }),
   useUser: () => ({ ...query, isError: false, error: null }),
@@ -117,10 +121,10 @@ function loaded(tabs: ViewPermissions['tabs']) {
   }
 }
 
-function renderShell() {
+function renderShell(mode: 'view' | 'self' = 'view') {
   return render(
     <QueryClientProvider client={new QueryClient()}>
-      <UserProfileShell mode="view" userId="target-1" tab="overview" onTabChange={vi.fn()} />
+      <UserProfileShell mode={mode} userId="target-1" tab="overview" onTabChange={vi.fn()} />
     </QueryClientProvider>,
     { wrapper: I18nTestProvider },
   )
@@ -156,5 +160,11 @@ describe('UserProfileShell — loaded', () => {
     renderShell()
     expect(screen.getByTestId('stub-header')).toBeInTheDocument()
     expect(screen.getByTestId('profile-no-access')).toHaveTextContent('Немає доступу до профілю')
+  })
+
+  it('your own profile that failed to load shows no no-access notice (self always has a tab)', () => {
+    query = { data: undefined, isLoading: false }
+    renderShell('self')
+    expect(screen.queryByTestId('profile-no-access')).toBeNull()
   })
 })

@@ -390,18 +390,21 @@ export function UserProfileShell({ mode, userId, tab, onTabChange }: UserProfile
         </AlertDialogContent>
       </AlertDialog>
 
-      {!pending && visibleTabs.length === 0 && mode === 'view' && (
-        <div
-          className="mt-4 rounded-lg border border-border bg-muted/40 px-6 py-10 text-center"
-          data-testid="profile-no-access"
-        >
-          <p className="text-sm text-muted-foreground">
-            <Trans>
-              Немає доступу до профілю — якщо він потрібен для роботи, напишіть адміністратору
-            </Trans>
-          </p>
-        </div>
-      )}
+      {!pending &&
+        visibleTabs.length === 0 &&
+        // Stryker disable next-line ConditionalExpression: a loaded own profile always lists the notifications tab (no data returns early above), so only view mode can reach zero tabs
+        mode === 'view' && (
+          <div
+            className="mt-4 rounded-lg border border-border bg-muted/40 px-6 py-10 text-center"
+            data-testid="profile-no-access"
+          >
+            <p className="text-sm text-muted-foreground">
+              <Trans>
+                Немає доступу до профілю — якщо він потрібен для роботи, напишіть адміністратору
+              </Trans>
+            </p>
+          </div>
+        )}
 
       {/* Content area: skeleton while loading, real tabs when data arrives.
           task-border-reset-and-profile-shell (2026-08-16, defect б):

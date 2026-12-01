@@ -3,7 +3,7 @@
  * page-guards.rbac.test.tsx): the "nothing found" hint shows only for a loaded list that a
  * search narrowed to zero, never while the teams are still pending.
  */
-import { act, fireEvent, render, screen } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import type { TeamDto } from '@crm/shared'
@@ -26,10 +26,13 @@ vi.mock('@tanstack/react-router', async (orig) => {
     createFileRoute: () => (options: unknown) => ({
       options,
       useSearch: () => ({}),
+      useParams: () => ({ teamId: TEAM_ID }),
       useNavigate: () => vi.fn(),
     }),
   }
 })
+
+const TEAM_ID = '5d0c2c7e-0000-4000-8000-000000000001'
 
 const { teamsReply } = vi.hoisted(() => ({
   teamsReply: { current: null as Promise<{ data: unknown }> | null },
@@ -48,9 +51,10 @@ vi.mock('@/lib/axios', () => ({
 }))
 
 import { Route as TeamsRoute } from '../index'
+import { Route as TeamDetailRoute } from '../$teamId'
 
 const TEAM = {
-  id: '5d0c2c7e-0000-4000-8000-000000000001',
+  id: TEAM_ID,
   name: 'Alpha',
   type: 'SENIOR',
   createdAt: '2026-01-01T00:00:00.000Z',
@@ -61,8 +65,8 @@ const TEAM = {
 
 const NOTHING_FOUND = 'Нічого не знайдено — скиньте фільтри'
 
-function renderPage() {
-  const Page = (TeamsRoute as unknown as { options: { component: React.ComponentType } }).options
+function renderPage(route: unknown = TeamsRoute) {
+  const Page = (route as unknown as { options: { component: React.ComponentType } }).options
     .component
   return render(
     <QueryClientProvider
@@ -80,6 +84,27 @@ beforeEach(async () => {
 })
 
 describe('/team — nothing-found hint', () => {
+  it('no teams at all: a search shows no hint (the list is empty, not filtered)', async () => {
+    teamsReply.current = Promise.resolve({ data: [] })
+    renderPage()
+    const search = await screen.findByPlaceholderText('Пошук за назвою…')
+    await waitFor(() => expect(skeletonOnScreen()).toBe(false))
+    fireEvent.change(search, { target: { value: 'zzz' } })
+    expect(screen.queryByText(NOTHING_FOUND)).toBeNull()
+  })
+
+  it('a failed teams request shows no hint and does not break the page', async () => {
+    const failed = Promise.reject(new Error('500'))
+    failed.catch(() => {})
+    teamsReply.current = failed
+    renderPage()
+    const search = await screen.findByPlaceholderText('Пошук за назвою…')
+    // Let the rejection settle: the query leaves loading with no teams at all.
+    await act(() => new Promise((resolve) => setTimeout(resolve, 50)))
+    fireEvent.change(search, { target: { value: 'zzz' } })
+    expect(screen.queryByText(NOTHING_FOUND)).toBeNull()
+  })
+
   it('a loaded list with matches shows no hint', async () => {
     renderPage()
     expect(await screen.findByText('Alpha')).toBeInTheDocument()
@@ -118,6 +143,17 @@ describe('/team — nothing-found hint', () => {
     await act(async () => land({ data: [TEAM] }))
     // The hint never shares the screen with the skeleton: it appears as the skeleton leaves.
     expect(await screen.findByText(NOTHING_FOUND)).toBeInTheDocument()
+    expect(skeletonOnScreen()).toBe(false)
+  })
+})
+
+describe('/team/$teamId — after loading', () => {
+  it('a team that cannot be loaded leaves the skeleton for the not-found state', async () => {
+    const failed = Promise.reject(new Error('404'))
+    failed.catch(() => {})
+    teamsReply.current = failed
+    renderPage(TeamDetailRoute)
+    expect(await screen.findByTestId('team-not-found')).toBeInTheDocument()
     expect(skeletonOnScreen()).toBe(false)
   })
 })
