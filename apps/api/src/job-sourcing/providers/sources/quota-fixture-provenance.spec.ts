@@ -144,17 +144,54 @@ describe('the smoke captures of 2026-11-29 from the production server', () => {
   const text = (provider: string, name: string, ext: string) =>
     read(provider, name, ext).toString('utf8')
   const valuesOf = (s: string, re: RegExp) => [...s.matchAll(re)].map((m) => m[1])
+  // The trim script's PHONE rule (no + needed), its separators widened by the no-break space.
+  const PHONE_GROUPED = /\+?\(?\d{1,4}\)?(?:[  .-]\(?\d{2,4}\)?){2,5}/g
+  // A + number in any grouping, unbroken included: + then 9+ digits among separators.
+  const PHONE_PLUS = /\+\d[\d  .()-]{7,}\d/g
+  const phonesIn = (t: string) =>
+    [...(t.match(PHONE_GROUPED) ?? []), ...(t.match(PHONE_PLUS) ?? [])].filter(
+      (m) => m.replace(/\D/g, '').length >= 9,
+    )
+  // A credential parameter (also after an HTML-escaped &amp;) whose value is not exactly [REDACTED].
+  const CREDENTIAL_PARAM =
+    /[?&](?:amp;)?(?:token|app_id|app_key|api_key|key)=(?!\[REDACTED\](?:[&"'\s]|$))/im
+  const TOKEN_HEADER = /\bToken\s+[0-9a-f]{20,}/i
+  const WEB3_REF = /web3\.career\/r\/[^\s"/]*?__([A-Za-z0-9_-]+)/g
+
+  it('the guard patterns catch what they are for, and not dates or ids', () => {
+    for (const phone of [
+      '+44 20 79460958',
+      '+380671234567',
+      '+38 (067)1234567',
+      '+1 (415)555-2671',
+      '067 123 4567',
+      '+44 20 7946 0958',
+      '050 123 4567',
+    ])
+      expect(phonesIn(`"x ${phone} y"`), phone).not.toEqual([])
+    for (const clean of ['2026-11-29T14:37:37.000Z', '"id": "5982654388"', 'Fri, 20 Nov 2026'])
+      expect(phonesIn(clean), clean).toEqual([])
+    for (const leak of [
+      '?app_id=abc123',
+      '&amp;app_key=abc123',
+      '?API_KEY=abc',
+      '&key=abc',
+      '?Token=abc',
+      '?token=[REDACTED]x',
+    ])
+      expect(leak, leak).toMatch(CREDENTIAL_PARAM)
+    for (const ok of ['?token=[REDACTED]', '?app_id=[REDACTED]&app_key=[REDACTED]"', '?monkey=1'])
+      expect(ok, ok).not.toMatch(CREDENTIAL_PARAM)
+    expect('Authorization: Token 0123456789abcdef0123').toMatch(TOKEN_HEADER)
+    expect('Authorization: Token <token>').not.toMatch(TOKEN_HEADER)
+    expect(valuesOf('https://web3.career/r/a-b_c__XYZ"', WEB3_REF)).toEqual(['XYZ'])
+  })
 
   it.each(SMOKE_FILES)('%s holds no e-mail address and no phone number', (_, p, n, ext) => {
     const t = text(p, n, ext)
     const emails = t.match(/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g) ?? []
     expect(emails.filter((e) => e !== 'redacted@example.invalid')).toEqual([])
-    // The trim script's PHONE rule: optional +, digit groups joined by space, dot, dash or
-    // parentheses, 9+ digits in total; a leading + is not required.
-    const phones = (t.match(/\+?\(?\d{1,4}\)?(?:[ .-]\(?\d{2,4}\)?){2,5}/g) ?? []).filter(
-      (m) => m.replace(/\D/g, '').length >= 9,
-    )
-    expect(phones).toEqual([])
+    expect(phonesIn(t)).toEqual([])
   })
 
   it.each(SMOKE_FILES)(
@@ -162,7 +199,8 @@ describe('the smoke captures of 2026-11-29 from the production server', () => {
     (_, p, n, ext) => {
       const t = text(p, n, ext)
       expect(t).not.toMatch(/linkedin\.com\/in\//i)
-      expect(t).not.toMatch(/[?&](token|app_id|app_key)=(?!\[REDACTED\])/)
+      expect(t).not.toMatch(CREDENTIAL_PARAM)
+      expect(t).not.toMatch(TOKEN_HEADER)
       expect(t).not.toMatch(/eyJ[A-Za-z0-9_-]{8,}\./)
     },
   )
@@ -173,8 +211,7 @@ describe('the smoke captures of 2026-11-29 from the production server', () => {
       const t = text(p, n, ext)
       for (const v of valuesOf(t, /utm_source=([^&"\s]*)/g)) expect(v).toBe('<ADZUNA_APP_ID>')
       for (const v of valuesOf(t, /"adref": "([^"]*)"/g)) expect(v).toBe('<ADZUNA_ADREF_REDACTED>')
-      for (const v of valuesOf(t, /web3\.career\/r\/[A-Za-z0-9]+__([A-Za-z0-9_-]+)/g))
-        expect(v).toBe('WEB3CAREER_REF_REDACTED')
+      for (const v of valuesOf(t, WEB3_REF)) expect(v).toBe('WEB3CAREER_REF_REDACTED')
     },
   )
 
@@ -183,7 +220,7 @@ describe('the smoke captures of 2026-11-29 from the production server', () => {
     expect(valuesOf(adzuna, /utm_source=([^&"\s]*)/g)).toHaveLength(3)
     expect(valuesOf(adzuna, /"adref": "([^"]*)"/g)).toHaveLength(3)
     const web3 = text('web3career', 'api-v1-smoke', '.json')
-    expect(valuesOf(web3, /web3\.career\/r\/[A-Za-z0-9]+__([A-Za-z0-9_-]+)/g)).toHaveLength(3)
+    expect(valuesOf(web3, WEB3_REF)).toHaveLength(3)
   })
 
   it('each capture replaced its hand-written example and sits alone with its provenance', () => {
