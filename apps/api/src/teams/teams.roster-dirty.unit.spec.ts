@@ -1,4 +1,6 @@
 import type { SessionUser } from '@crm/shared'
+import type { SQL } from 'drizzle-orm'
+import { PgDialect } from 'drizzle-orm/pg-core'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { markSeniorDirty, markSeniorsDirty } from '../job-sourcing/dirty-producers'
 import { makeNotificationsStub } from '../notifications/__test-helpers__/notifications-stub'
@@ -20,22 +22,30 @@ const TEAM = { id: 'team-1', name: 'D', type: 'DROP', archivedAt: null, telegram
 function handle(selects: unknown[][]) {
   const queue = [...selects]
   const writes: string[] = []
-  const chain = (result: () => unknown): Record<string, unknown> => {
+  // Every select's table, lock mode and where clause, in call order.
+  const reads: Array<{ from?: string; lock?: string; where?: SQL }> = []
+  const chain = (result: () => unknown, read?: (typeof reads)[number]): Record<string, unknown> => {
     const c: Record<string, unknown> = {}
-    for (const m of ['from', 'where', 'innerJoin', 'for', 'limit', 'orderBy', 'set', 'values'])
-      c[m] = () => c
+    for (const m of ['innerJoin', 'limit', 'orderBy', 'set', 'values']) c[m] = () => c
+    c['from'] = (t: unknown) => (read && (read.from = tableName(t)), c)
+    c['for'] = (lock: string) => (read && (read.lock = lock), c)
+    c['where'] = (w: SQL) => (read && (read.where = w), c)
     c['returning'] = () => Promise.resolve(result())
     c['then'] = (ok: (v: unknown) => unknown, ko?: (e: unknown) => unknown) =>
       Promise.resolve(result()).then(ok, ko)
     return c
   }
   const h: Record<string, unknown> = {
-    select: () => chain(() => queue.shift() ?? []),
+    select: () => {
+      const read = {}
+      reads.push(read)
+      return chain(() => queue.shift() ?? [], read)
+    },
     update: (t: unknown) => (writes.push(`update:${tableName(t)}`), chain(() => [TEAM])),
     insert: (t: unknown) => (writes.push(`insert:${tableName(t)}`), chain(() => [TEAM])),
   }
   h['transaction'] = (cb: (t: unknown) => unknown) => cb(h)
-  return { h, writes }
+  return { h, writes, reads }
 }
 
 const tableName = (t: unknown) =>
@@ -53,7 +63,7 @@ describe('TeamsService DROP-team roster hooks (S5)', () => {
   })
 
   it('archiveDropTeam marks the detached senior dirty on the caller transaction', async () => {
-    const { h, writes } = handle([[TEAM], [], [{ id: 'tm-1', userId: 'sn-1' }]])
+    const { h, writes } = handle([[], [TEAM], [], [{ id: 'tm-1', userId: 'sn-1' }]])
     await expect(service(h).archiveDropTeam('team-1', h as never)).resolves.toEqual({
       archivedProjects: 0,
       detachedSeniorId: 'sn-1',
@@ -62,8 +72,30 @@ describe('TeamsService DROP-team roster hooks (S5)', () => {
     expect(writes).toEqual(['update:team_members', 'update:teams'])
   })
 
+  // Round 5 on PR #1559 (SO-R4-3 / SR-R5-L-1): the drop's user row is locked before the team row,
+  // the order `archiveDrop` and the drop guard of `addTeamMember` take; the projects are read after.
+  it('archiveDropTeam locks the active drop user row first, then the team row', async () => {
+    const { h, reads } = handle([[{ id: 'd-1' }], [TEAM], [{ userId: 'd-1', role: 'DROP' }], []])
+    await expect(service(h).archiveDropTeam('team-1', h as never)).resolves.toMatchObject({
+      archivedProjects: 0,
+    })
+    expect(reads.map((r) => `${r.from}:${r.lock ?? '-'}`)).toEqual([
+      'users:update',
+      'teams:update',
+      'team_members:-',
+      'team_members:-',
+      'projects:-',
+    ])
+    const q = new PgDialect().sqlToQuery(reads[0]!.where!)
+    expect(q).toEqual({
+      sql: '("users"."role" = $1 and "users"."id" in (select "team_members"."user_id" from "team_members" where "team_members"."team_id" = $2 and "team_members"."left_at" is null))',
+      params: ['DROP', 'team-1'],
+      typings: expect.anything(),
+    })
+  })
+
   it('archiveDropTeam without a senior enqueues nothing', async () => {
-    const { h } = handle([[TEAM], [], []])
+    const { h } = handle([[], [TEAM], [], []])
     await expect(service(h).archiveDropTeam('team-1', h as never)).resolves.toMatchObject({
       detachedSeniorId: null,
     })

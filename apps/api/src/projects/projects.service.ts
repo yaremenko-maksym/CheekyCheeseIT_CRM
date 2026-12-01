@@ -360,7 +360,7 @@ export class ProjectsService {
     const approverUserIds = resolvedDropId ? [data.seniorId, resolvedDropId] : [data.seniorId]
 
     const [project] = await this.db.db.transaction(async (tx) => {
-      await lockActiveDrop(tx, resolvedDropId) // round 4 (SR-R4-L-1): serialise with a role change
+      await lockActiveDrop(tx, resolvedDropId, currentUser) // SR-R4-L-1 role-change lock, SO-R4-7
       const [inserted] = await tx
         .insert(projects)
         .values({
@@ -607,7 +607,7 @@ export class ProjectsService {
     if (managerId !== undefined) updateData.managerId = managerId
 
     // r5 4.6 S5: an edit of a client-deriving column commits with its roster dirty row.
-    await writeProjectUpdate(this.db.db, project, updateData, resolvedDropId)
+    await writeProjectUpdate(this.db.db, project, updateData, resolvedDropId, currentUser)
 
     // task-pending-share (position 5): a REQUESTED change to the SENIOR
     // share override opens a proposal instead of applying immediately — no

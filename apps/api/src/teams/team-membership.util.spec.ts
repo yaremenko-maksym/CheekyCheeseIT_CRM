@@ -449,6 +449,8 @@ describe('addTeamMember', () => {
     },
   )
 
+  // The team row the drop guard reads under its lock: live, the MANAGER's (round 5, SO-R4-2).
+  const LIVE_TEAM = { archivedAt: null, managerId: 'mgr-1' }
   // SO-1 (rounds 2-3): one active DROP per DROP team, every actor; locked user row, then team row.
   it.each([
     ['the ADMIN', admin],
@@ -460,7 +462,7 @@ describe('addTeamMember', () => {
       const m = makeDeps({
         team: dropTeam([], 'mgr-1'), // his team, so only the drop guard can refuse the MANAGER
         user: { role: 'DROP', displayName: 'D' },
-        txRows: [[{ role: 'DROP' }], [{ id: 'T1' }], [{ userId: 'd0' }]],
+        txRows: [[{ role: 'DROP' }], [LIVE_TEAM], [{ userId: 'd0' }]],
       })
       await expect(addTeamMember(m.deps, 'T1', 'u1', actor)).rejects.toMatchObject(
         refusal(400, 'TEAM_ALREADY_HAS_DROP'),
@@ -471,25 +473,80 @@ describe('addTeamMember', () => {
   )
 
   const DROP_USER = { role: 'DROP', displayName: 'D' } as const
-  const OTHER_DROP_TEAM = [[{ role: 'DROP' }], [{ id: 'T1' }], [], [{ teamId: 'T9' }]]
+  const OTHER_DROP_TEAM = [[{ role: 'DROP' }], [LIVE_TEAM], [], [{ teamId: 'T9' }]]
   it.each([
     ['a drop on another live drop team', OTHER_DROP_TEAM, 'TEAM_DROP_ON_OTHER_DROP_TEAM'],
     ['a drop whose role changed before the lock', [[{ role: 'JUNIOR' }]], 'USER_NOT_DROP'],
     ['a drop row gone under the lock', [[]], 'USER_NOT_DROP'],
+    // Round 5 (SO-R4-2 / SR-R5-L-2): the rows read under the locks are checked again.
+    ['a drop archived before the lock', [[{ role: 'DROP', archivedAt: LEFT }]], 'DROP_ARCHIVED'],
+    [
+      'a team archived before the lock',
+      [[{ role: 'DROP' }], [{ ...LIVE_TEAM, archivedAt: LEFT }]],
+      'TEAM_ALREADY_ARCHIVED',
+    ],
   ])('%s: 400 %s, nothing written', async (_l, txRows, code) => {
     const m = makeDeps({ team: dropTeam([]), user: DROP_USER, txRows })
     await expect(addTeamMember(m.deps, 'T1', 'u1', admin)).rejects.toMatchObject(refusal(400, code))
     expect(m.inserts).toHaveLength(0)
+    expect(m.updates).toHaveLength(0)
+  })
+
+  it('a team row gone under the lock: 404 TEAM_NOT_FOUND, nothing written', async () => {
+    const m = makeDeps({ team: dropTeam([]), user: DROP_USER, txRows: [[{ role: 'DROP' }], []] })
+    await expect(addTeamMember(m.deps, 'T1', 'u1', admin)).rejects.toMatchObject(
+      refusal(404, 'TEAM_NOT_FOUND'),
+    )
+    expect(m.inserts).toHaveLength(0)
+  })
+
+  // Round 5 (SO-R4-2): the MANAGER's team ownership is checked again on the locked team row.
+  it.each([
+    ['handed to another manager', { ...LIVE_TEAM, managerId: 'mgr-2' }],
+    ['with no manager', { ...LIVE_TEAM, managerId: null }],
+  ])(
+    'a MANAGER whose drop team was %s before the lock: 403 MANAGER_TEAM_OUT_OF_SCOPE',
+    async (_l, lockedTeam) => {
+      vi.mocked(isExclusivelyMine).mockReset().mockResolvedValue(true)
+      const m = makeDeps({
+        team: dropTeam([], 'mgr-1'),
+        user: DROP_USER,
+        txRows: [[{ role: 'DROP' }], [lockedTeam]],
+      })
+      await expect(addTeamMember(m.deps, 'T1', 'u1', manager)).rejects.toMatchObject(
+        refusal(403, 'MANAGER_TEAM_OUT_OF_SCOPE'),
+      )
+      expect(m.inserts).toHaveLength(0)
+    },
+  )
+
+  it('a MANAGER adds a drop to his locked live drop team: written', async () => {
+    vi.mocked(isExclusivelyMine).mockReset().mockResolvedValue(true)
+    const m = makeDeps({
+      team: dropTeam([], 'mgr-1'),
+      user: DROP_USER,
+      txRows: [[{ role: 'DROP', archivedAt: null }], [LIVE_TEAM]],
+    })
+    await addTeamMember(m.deps, 'T1', 'u1', manager)
+    expect(m.inserts).toEqual([{ table: teamMembers, values: { teamId: 'T1', userId: 'u1' } }])
   })
 
   it('the drop guard locks the user row, then the team row, then reads both conditions', async () => {
-    const m = makeDeps({ team: dropTeam([]), user: DROP_USER, txRows: [[{ role: 'DROP' }]] })
+    const m = makeDeps({
+      team: dropTeam([]),
+      user: DROP_USER,
+      txRows: [[{ role: 'DROP' }], [LIVE_TEAM]],
+    })
     await addTeamMember(m.deps, 'T1', 'u1', admin)
     expect(m.inserts).toHaveLength(1)
     const [userLock, lock, drops, others] = m.txSelects
-    expect(userLock).toMatchObject({ fields: ['role'], table: users, lock: 'update' })
+    expect(userLock).toMatchObject({ fields: ['role', 'archivedAt'], table: users, lock: 'update' })
     expect(render(userLock!.where!)).toMatchObject({ sql: '"users"."id" = $1', params: ['u1'] })
-    expect(lock).toMatchObject({ fields: ['id'], table: teams, lock: 'update' })
+    expect(lock).toMatchObject({
+      fields: ['archivedAt', 'managerId'],
+      table: teams,
+      lock: 'update',
+    })
     expect(render(lock!.where!)).toMatchObject({ sql: '"teams"."id" = $1', params: ['T1'] })
     expect(drops).toMatchObject({ fields: ['userId'], table: teamMembers, join: users })
     expect(render(drops!.where!)).toMatchObject({
@@ -508,7 +565,7 @@ describe('addTeamMember', () => {
       team: dropTeam([]),
       user: DROP_USER,
       existing: { id: 'row-u1', leftAt: LEFT },
-      txRows: [[{ role: 'DROP' }], [{ id: 'T1' }], [{ userId: 'd0' }]],
+      txRows: [[{ role: 'DROP' }], [LIVE_TEAM], [{ userId: 'd0' }]],
     })
     await expect(addTeamMember(m.deps, 'T1', 'u1', admin)).rejects.toMatchObject(
       refusal(400, 'TEAM_ALREADY_HAS_DROP'),

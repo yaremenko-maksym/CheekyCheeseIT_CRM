@@ -152,7 +152,9 @@ export async function addTeamMember(
   // событием ещё до того, как событие случилось.
   // Review round 3 on PR #1559 (SO-R2-1/2, SR-L-3): the drop guard runs first in either write.
   const guardDropTeam = async (tx: DrizzleTx): Promise<void> => {
-    if (user.role === 'DROP' && team.type === 'DROP') await assertDropTeamSlot(tx, teamId, userId)
+    if (user.role === 'DROP' && team.type === 'DROP') {
+      await assertDropTeamSlot(tx, teamId, userId, currentUser)
+    }
   }
   const notify = async (tx: DrizzleTx): Promise<void> => {
     await deps.notifications.emitInTx(tx, async (sp) => {
@@ -188,18 +190,36 @@ export async function addTeamMember(
  * team (his manager's, owner OQ-7) takes any number of drops. Runs inside the write's transaction
  * after a row lock on the drop's user row, then on the team (round 4, CR4-L-1 / SR-R4-L-1): two
  * concurrent adds of one drop, to one team or two, serialise, and so does a role change of the drop
- * (its gate locks the same user row). The order is the one `archive` / `archiveDrop` take. The role
- * is re-read under the lock. A second row of the same drop counts too: a concurrent duplicate add
- * is refused, not inserted twice.
+ * (its gate locks the same user row). Every path that takes both locks takes them user row first,
+ * then team row: `archive` / `archiveDrop`, and the DROP branch of `TeamsService.archive`
+ * (`archiveDropTeam`, round 5, SO-R4-3 / SR-R5-L-1). A second row of the same drop counts too: a
+ * concurrent duplicate add is refused, not inserted twice.
+ *
+ * Round 5 (SO-R4-2, SR-R5-L-2): the checks made before the transaction are re-made on the rows read
+ * under the locks: the user is still a DROP and not archived, the team is not archived, and a
+ * MANAGER still owns it.
  */
-async function assertDropTeamSlot(tx: DrizzleTx, teamId: string, dropId: string): Promise<void> {
+async function assertDropTeamSlot(
+  tx: DrizzleTx,
+  teamId: string,
+  dropId: string,
+  currentUser: SessionUser,
+): Promise<void> {
   const [locked] = await tx
-    .select({ role: users.role })
+    .select({ role: users.role, archivedAt: users.archivedAt })
     .from(users)
     .where(eq(users.id, dropId))
     .for('update')
   if (locked?.role !== 'DROP') throw apiError('USER_NOT_DROP', HttpStatus.BAD_REQUEST)
-  await tx.select({ id: teams.id }).from(teams).where(eq(teams.id, teamId)).for('update')
+  if (locked.archivedAt) throw apiError('DROP_ARCHIVED', HttpStatus.BAD_REQUEST)
+  const [lockedTeam] = await tx
+    .select({ archivedAt: teams.archivedAt, managerId: teams.managerId })
+    .from(teams)
+    .where(eq(teams.id, teamId))
+    .for('update')
+  if (!lockedTeam) throw apiError('TEAM_NOT_FOUND', HttpStatus.NOT_FOUND)
+  if (lockedTeam.archivedAt) throw apiError('TEAM_ALREADY_ARCHIVED', HttpStatus.BAD_REQUEST)
+  assertManagerOwnsTeam(lockedTeam, currentUser)
   const [drop] = await tx
     .select({ userId: teamMembers.userId })
     .from(teamMembers)

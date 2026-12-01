@@ -1,5 +1,5 @@
 import { ForbiddenException, HttpStatus, Inject, Injectable, forwardRef } from '@nestjs/common'
-import { and, eq, isNotNull, isNull } from 'drizzle-orm'
+import { and, eq, isNotNull, isNull, sql } from 'drizzle-orm'
 import type { ArchiveImpact, SessionUser } from '@crm/shared'
 import { apiError } from '../common/api-error'
 import { DatabaseService } from '../database/database.service'
@@ -447,6 +447,20 @@ export class TeamsService {
     // is a no-op outside an open transaction (no caller does that today —
     // all three pass `tx`), so this stays harmless if `handle` is ever the
     // bare pool.
+    // Round 5 on PR #1559 (SO-R4-3 / SR-R5-L-1): the drop's user row first, then the team row, the
+    // order `archiveDrop` and the drop guard of `addTeamMember` take, so neither deadlocks with
+    // this path, and a project create for the drop (it locks the same user row) waits for the
+    // archive. One statement finds and locks the active drop member(s) of the team.
+    await handle
+      .select({ id: users.id })
+      .from(users)
+      .where(
+        and(
+          eq(users.role, 'DROP'),
+          sql`${users.id} in (select ${teamMembers.userId} from ${teamMembers} where ${teamMembers.teamId} = ${teamId} and ${teamMembers.leftAt} is null)`,
+        ),
+      )
+      .for('update')
     const team = await handle
       .select()
       .from(teams)

@@ -3,6 +3,7 @@ import { eq } from 'drizzle-orm'
 import type { CreateProjectDto, SessionUser, UpdateProjectDto } from '@crm/shared'
 import { projectPaymentTypeSchema } from '@crm/shared'
 import { apiError } from '../common/api-error'
+import { isExclusivelyMine } from '../common/manager-scope'
 import type { DatabaseService } from '../database/database.service'
 import { projects, users, type User } from '../database/schema'
 import type { DrizzleTx } from '../database/types'
@@ -77,9 +78,15 @@ function assertActiveDrop<T extends Pick<User, 'role' | 'archivedAt'>>(
  * Review round 4 on PR #1559 (SR-R4-L-1, closes the SR-L-5 gap): inside the write's transaction,
  * lock the drop's user row and re-check it is still an active DROP. Setting a project's drop then
  * serialises with the MANAGER drop role-change gate (`assertManagerDropRoleChange`), which reads
- * the drop's live projects under the same row lock. No-op without a drop.
+ * the drop's live projects under the same row lock. No-op without a drop. Round 5 (SO-R4-7): for a
+ * MANAGER the drop must still be exclusively his under the lock (`assertManagerMayStaff` ran before
+ * the transaction).
  */
-export async function lockActiveDrop(tx: DrizzleTx, dropId: string | null): Promise<void> {
+export async function lockActiveDrop(
+  tx: DrizzleTx,
+  dropId: string | null,
+  actor: Pick<SessionUser, 'id' | 'role'>,
+): Promise<void> {
   if (dropId === null) return
   const [drop] = await tx
     .select({ role: users.role, archivedAt: users.archivedAt })
@@ -87,25 +94,33 @@ export async function lockActiveDrop(tx: DrizzleTx, dropId: string | null): Prom
     .where(eq(users.id, dropId))
     .for('update')
   assertActiveDrop(drop)
+  if (actor.role === 'MANAGER' && !(await isExclusivelyMine({ db: tx }, actor.id, dropId))) {
+    throw apiError('MANAGER_USER_NOT_EXCLUSIVE', HttpStatus.FORBIDDEN)
+  }
 }
 
 /**
  * The write of `ProjectsService.update`. An edit of a client-deriving column commits with its roster
  * dirty row (r5 4.6 S5); a new drop is locked and re-checked in the same transaction (round 4).
+ * A re-sent unchanged `dropId` is left out of the write (round 5, SO-R4-5): it was read without a
+ * lock, so writing it back could restore a drop a concurrent write had just changed.
  */
 export async function writeProjectUpdate(
   db: DatabaseService['db'],
   project: typeof projects.$inferSelect,
-  updateData: Partial<typeof projects.$inferInsert>,
+  patch: Partial<typeof projects.$inferInsert>,
   resolvedDropId: string | null | undefined,
+  actor: Pick<SessionUser, 'id' | 'role'>,
 ): Promise<void> {
+  const { dropId, ...rest } = patch
+  const updateData = dropId === project.dropId ? rest : patch
   const newDropId = resolvedDropId && resolvedDropId !== project.dropId ? resolvedDropId : null
   if (newDropId === null && !touchesProjectClient(updateData, project)) {
     await db.update(projects).set(updateData).where(eq(projects.id, project.id))
     return
   }
   await db.transaction(async (tx) => {
-    await lockActiveDrop(tx, newDropId)
+    await lockActiveDrop(tx, newDropId, actor)
     await tx.update(projects).set(updateData).where(eq(projects.id, project.id))
     await markProjectEditDirty(tx, project.id, project, updateData)
   })
