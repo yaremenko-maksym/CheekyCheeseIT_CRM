@@ -149,6 +149,8 @@ describe('addTeamMember', () => {
   })
 
   it('the drop guard locks the user row, then the team row, then reads both conditions', async () => {
+    // Round 6 (SO-R5-1): the under-lock exclusivity check is the MANAGER's; the ADMIN never runs it.
+    vi.mocked(isExclusivelyMine).mockReset().mockResolvedValue(false)
     const m = makeDeps({
       team: dropTeam([]),
       user: DROP_USER,
@@ -156,6 +158,7 @@ describe('addTeamMember', () => {
     })
     await addTeamMember(m.deps, 'T1', 'u1', admin)
     expect(m.inserts).toHaveLength(1)
+    expect(isExclusivelyMine).not.toHaveBeenCalled()
     const [userLock, lock, drops, others] = m.txSelects
     expect(userLock).toMatchObject({ fields: ['role', 'archivedAt'], table: users, lock: 'update' })
     expect(render(userLock!.where!)).toMatchObject({ sql: '"users"."id" = $1', params: ['u1'] })

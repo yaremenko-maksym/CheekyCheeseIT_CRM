@@ -2,7 +2,7 @@ import type { SessionUser } from '@crm/shared'
 import type { SQL } from 'drizzle-orm'
 import { PgDialect } from 'drizzle-orm/pg-core'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { users } from '../database/schema'
+import { teamMembers, users } from '../database/schema'
 import { markSeniorDirty, markSeniorsDirty } from '../job-sourcing/dirty-producers'
 import { makeNotificationsStub } from '../notifications/__test-helpers__/notifications-stub'
 import { TeamsService } from './teams.service'
@@ -89,6 +89,8 @@ describe('TeamsService DROP-team roster hooks (S5)', () => {
     ])
     // One column is enough to lock the row; an empty projection would be invalid SQL.
     expect(reads[0]!.fields).toEqual({ id: users.id })
+    // Round 6 (SO-R5-3): the drop read names the member's user id, the value matched to the lock.
+    expect(reads[2]!.fields).toEqual({ userId: teamMembers.userId })
     const q = new PgDialect().sqlToQuery(reads[0]!.where!)
     expect(q).toEqual({
       sql: '("users"."role" = $1 and "users"."id" in (select "team_members"."user_id" from "team_members" where "team_members"."team_id" = $2 and "team_members"."left_at" is null))',
@@ -103,6 +105,13 @@ describe('TeamsService DROP-team roster hooks (S5)', () => {
     [
       'the drop read is not among the rows locked first',
       [],
+      undefined,
+      409,
+      'FINANCE_ROW_STATE_CHANGED_WHILE_EDITING',
+    ],
+    [
+      'another drop is locked, not the one read',
+      [{ id: 'd-9' }],
       undefined,
       409,
       'FINANCE_ROW_STATE_CHANGED_WHILE_EDITING',
