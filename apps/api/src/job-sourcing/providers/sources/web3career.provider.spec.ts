@@ -223,6 +223,20 @@ describe('mapping built jobs', () => {
     })
   })
 
+  it('a job with no date is still mapped, with no published date', async () => {
+    const { batch } = await run([body(['meta', [job('a', { date: undefined })]])])
+    expect(batch.counts.normalized).toBe(1)
+    // No raw date is no date entry at all: nothing claims a published time.
+    expect(byId(batch, 'a')?.normalized.dates).toEqual([])
+  })
+
+  it('a non-boolean is_remote makes the job invalid (current behaviour: no coercion)', async () => {
+    const { batch } = await run([body(['meta', [job('a', { is_remote: 'yes' }), job('b')]])])
+    expect(batch.counts).toMatchObject({ raw: 2, normalized: 1, invalid: 1 })
+    expect(byId(batch, 'a')).toBeUndefined()
+    expect(byId(batch, 'b')).toBeDefined()
+  })
+
   it('one malformed job is isolated; the rest are kept', async () => {
     const { batch } = await run([body(['meta', [job('a'), { id: 'x' }, job('b')]])])
     expect(batch.counts).toEqual({

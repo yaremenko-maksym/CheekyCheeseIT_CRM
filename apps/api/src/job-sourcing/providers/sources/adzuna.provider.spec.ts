@@ -290,6 +290,11 @@ describe('mapping built jobs', () => {
     })
   })
 
+  it('the description snippet becomes the description', async () => {
+    const { batch } = await run([body([job(1, { description: 'Build APIs in Go.' })], 1)])
+    expect(byId(batch, '1')?.normalized.descriptionMd).toBe('Build APIs in Go.')
+  })
+
   it('a numeric id is read as its digits', async () => {
     const { batch } = await run([body([job(1, { id: 4390099999 })], 1)])
     expect(byId(batch, '4390099999')?.identity.nativeId).toBe('4390099999')

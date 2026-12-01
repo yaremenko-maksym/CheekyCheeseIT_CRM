@@ -156,9 +156,16 @@ describe('mapping the smoke capture (hand-read from jobs-smoke.json)', () => {
     ).toEqual([['PUBLISHED', '2026-11-29T15:20:45Z', 'OK']])
   })
 
-  it('a full page with a next URL asks for page 2 on its own endpoint', async () => {
+  it('a full page with a next URL leaves a checkpoint naming page 2 as the next cursor', async () => {
     const { batch } = await run([capture()])
-    expect(batch.checkpoint?.position).toMatchObject({ kind: 'CURSOR', page: 1 })
+    expect(batch.checkpoint?.position).toEqual({ kind: 'CURSOR', page: 1, cursor: 'page:2' })
+  })
+
+  it('maps the HTML text of Mr2AxEM to a non-empty description', async () => {
+    const { batch } = await run([capture()])
+    const md = byId(batch, 'Mr2AxEM')?.normalized.descriptionMd ?? ''
+    expect(md).toContain('At Truelogic we are a leading provider of nearshore staff augmentation')
+    expect(md).not.toContain('<p>')
   })
 })
 
@@ -171,6 +178,11 @@ describe('mapping built jobs', () => {
     expect(o?.normalized.location).toBe('Lisbon, Portugal')
     expect(o?.normalized.remote).toBe(false)
     expect(o?.normalized.descriptionMd).toBe('')
+  })
+
+  it('text is read as HTML into the description', async () => {
+    const { batch } = await run([body([job(8, { text: '<p>x</p>' })])])
+    expect(byId(batch, '8')?.normalized.descriptionMd).toBe('x')
   })
 
   it('one malformed job is isolated; the rest are kept', async () => {
