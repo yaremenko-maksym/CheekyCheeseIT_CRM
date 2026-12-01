@@ -1,6 +1,31 @@
+import { msg } from '@lingui/core/macro'
+import type { MessageDescriptor } from '@lingui/core'
 import { useLingui } from '@lingui/react/macro'
+import {
+  BadgeCheck,
+  CheckCircle2,
+  Edit2,
+  Eye,
+  MoreHorizontal,
+  Paperclip,
+  Pencil,
+  Plus,
+  RotateCcw,
+  Trash2,
+  Wallet,
+  type LucideIcon,
+} from 'lucide-react'
 import type { TransactionDto } from '@crm/shared'
 import { Button } from '@/components/ui/button'
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuShortcut,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu'
+import { cn } from '@/lib/utils'
 import { getRowActions } from '../row-actions'
 
 export interface RowActionHandlers {
@@ -24,92 +49,147 @@ interface RowActionButtonsProps extends RowActionHandlers {
   currentUserId: string | null | undefined
 }
 
-type Item = { key: string; label: string; run: () => void; tone?: 'primary' | 'destructive' }
+/**
+ * `primary` = the row's money action (key `A`), `secondary` = its other §1.2 actions, `tool` =
+ * receipt and edit (key `E`), `destructive` = delete, always last (P11: one order everywhere).
+ */
+export type RowActionKind = 'primary' | 'secondary' | 'tool' | 'destructive'
+
+export type RowActionItem = {
+  key: string
+  label: string
+  run: () => void
+  kind: RowActionKind
+  icon: LucideIcon
+  /** The desktop row's historical test id, kept on the menu item for the E2E specs. */
+  testId: string
+}
 
 /**
- * The row's actions on phone and tablet (§3.4: «detail buttons»), from the same gates as the
- * desktop row. A gate renders only when its handler is wired, so a read-only consumer shows none.
+ * The row's actions in the P11 order, from the §1.2 gates. A gate yields an item only when its
+ * handler is wired, so a read-only consumer gets none.
  */
-export function RowActionButtons({ tx, role, currentUserId, ...h }: RowActionButtonsProps) {
-  const { t } = useLingui()
+export function buildRowActionItems(
+  tx: TransactionDto,
+  role: string,
+  currentUserId: string | null | undefined,
+  h: RowActionHandlers,
+  tr: (d: MessageDescriptor) => string,
+): RowActionItem[] {
   const a = getRowActions(tx, role, currentUserId)
   const hasReceipt = !!(tx.receiptDocumentId || tx.receiptExternalUrl)
-  const items: Item[] = []
-  const add = (on: boolean, item: Item) => {
+  const { id, payoutRequestId } = tx
+  const items: RowActionItem[] = []
+  const add = (on: boolean, item: RowActionItem) => {
     if (on) items.push(item)
   }
-  const { payoutRequestId } = tx
 
   add(a.restore && !!h.onRestore, {
     key: 'restore',
-    label: t`Відновити`,
+    label: tr(msg`Відновити`),
     run: () => h.onRestore?.(tx),
-    tone: 'primary',
+    kind: 'primary',
+    icon: RotateCcw,
+    testId: `tx-row-restore-${id}`,
   })
   add(a.validate && !!h.onValidate, {
     key: 'validate',
-    label: t`Перевірити`,
+    label: tr(msg`Перевірити`),
     run: () => h.onValidate?.(tx),
-    tone: 'primary',
+    kind: 'primary',
+    icon: CheckCircle2,
+    testId: `tx-row-validate-${id}`,
   })
   add(a.initiatePayout && !!h.onInitiatePayout, {
     key: 'initiate',
-    label: t`Виплатити`,
-    run: () => h.onInitiatePayout?.(tx.id),
-    tone: 'primary',
+    label: tr(msg`Виплатити`),
+    run: () => h.onInitiatePayout?.(id),
+    kind: 'primary',
+    icon: Wallet,
+    testId: `tx-row-initiate-payout-${id}`,
   })
   add(a.payPayout && !!payoutRequestId && !!h.onOpenPayoutDetail, {
     key: 'pay',
-    label: t`Оплатити`,
+    label: tr(msg`Оплатити`),
     run: () => h.onOpenPayoutDetail?.(payoutRequestId ?? ''),
-    tone: 'primary',
+    kind: 'primary',
+    icon: Wallet,
+    testId: `row-pay-payout-${id}`,
   })
   add(a.confirmPayout && !!h.onConfirmPayout, {
     key: 'confirm',
-    label: t`Підтвердити оплату`,
+    label: tr(msg`Підтвердити оплату`),
     run: () => h.onConfirmPayout?.(tx),
-    tone: 'primary',
+    kind: 'primary',
+    icon: BadgeCheck,
+    testId: `confirm-payout-button-${id}`,
   })
   add(a.editRejected && !!h.onEdit, {
     key: 'fix',
-    label: t`Виправити`,
+    label: tr(msg`Виправити`),
     run: () => h.onEdit?.(tx),
-    tone: 'primary',
+    kind: 'primary',
+    icon: Edit2,
+    testId: `tx-row-edit-${id}`,
   })
   add(a.paySalary && !!h.onPaySalary, {
     key: 'salary',
-    label: t`Розрахуватися`,
+    label: tr(msg`Розрахуватися`),
     run: () => h.onPaySalary?.(tx),
-    tone: 'primary',
+    kind: 'primary',
+    icon: Wallet,
+    testId: `tx-row-pay-salary-${id}`,
   })
   add(a.settle && !!h.onSettleSeniorPayout, {
     key: 'settle',
-    label: t`Розрахуватися`,
+    label: tr(msg`Розрахуватися`),
     run: () => h.onSettleSeniorPayout?.(tx),
-    tone: 'primary',
+    kind: 'primary',
+    icon: Wallet,
+    testId: `tx-row-settle-senior-payout-${id}`,
   })
   add(a.addSalaryPart && !!h.onAddSalaryPart, {
     key: 'part',
-    label: t`Додати частину зарплати`,
+    label: tr(msg`Додати частину зарплати`),
     run: () => h.onAddSalaryPart?.(tx),
-  })
-  add(a.adminEdit && !!h.onAdminEdit, {
-    key: 'edit',
-    label: t`Редагувати`,
-    run: () => h.onAdminEdit?.(tx),
+    kind: 'secondary',
+    icon: Plus,
+    testId: `tx-row-add-salary-part-${id}`,
   })
   add(a.attachReceipt && !!h.onAttachReceipt, {
     key: 'receipt',
-    label: hasReceipt ? t`Замінити чек` : t`Прикріпити чек`,
+    label: tr(hasReceipt ? msg`Замінити чек` : msg`Прикріпити чек`),
     run: () => h.onAttachReceipt?.(tx),
+    kind: 'tool',
+    icon: Paperclip,
+    testId: `tx-row-attach-receipt-${id}`,
+  })
+  add(a.adminEdit && !!h.onAdminEdit, {
+    key: 'edit',
+    label: tr(msg`Редагувати`),
+    run: () => h.onAdminEdit?.(tx),
+    kind: 'tool',
+    icon: Pencil,
+    testId: `tx-row-admin-edit-${id}`,
   })
   add(a.delete && !!h.onDelete, {
     key: 'delete',
-    label: t`Видалити`,
+    label: tr(msg`Видалити`),
     run: () => h.onDelete?.(tx),
-    tone: 'destructive',
+    kind: 'destructive',
+    icon: Trash2,
+    testId: `tx-row-delete-${id}`,
   })
+  return items
+}
 
+/**
+ * The row's actions on phone and tablet (§3.4: «detail buttons»), from the same gates as the
+ * desktop menu.
+ */
+export function RowActionButtons({ tx, role, currentUserId, ...h }: RowActionButtonsProps) {
+  const { i18n } = useLingui()
+  const items = buildRowActionItems(tx, role, currentUserId, h, (d) => i18n._(d))
   if (items.length === 0) return null
   return (
     <div
@@ -121,9 +201,9 @@ export function RowActionButtons({ tx, role, currentUserId, ...h }: RowActionBut
           key={item.key}
           type="button"
           variant={
-            item.tone === 'primary'
+            item.kind === 'primary'
               ? 'default'
-              : item.tone === 'destructive'
+              : item.kind === 'destructive'
                 ? 'destructive'
                 : 'outline'
           }
@@ -135,5 +215,75 @@ export function RowActionButtons({ tx, role, currentUserId, ...h }: RowActionBut
         </Button>
       ))}
     </div>
+  )
+}
+
+interface RowActionMenuProps extends RowActionButtonsProps {
+  /** «Відкрити» (`Enter`): opens the side panel. */
+  onOpen: (tx: TransactionDto) => void
+  className?: string
+}
+
+/**
+ * The desktop row's «…» menu (§6.3, P11, A-4): the primary money action first (`A`), the other
+ * §1.2 actions, «Відкрити» (`Enter`), receipt, «Редагувати» (`E`), a separator, delete last.
+ * There is no inline primary at any width (OP-10 superseded, F0-37).
+ */
+export function RowActionMenu({
+  tx,
+  role,
+  currentUserId,
+  onOpen,
+  className,
+  ...h
+}: RowActionMenuProps) {
+  const { t, i18n } = useLingui()
+  const items = buildRowActionItems(tx, role, currentUserId, h, (d) => i18n._(d))
+  const firstPrimary = items.find((i) => i.kind === 'primary')
+  const head = items.filter((i) => i.kind === 'primary' || i.kind === 'secondary')
+  const tools = items.filter((i) => i.kind === 'tool')
+  const destructive = items.filter((i) => i.kind === 'destructive')
+  const row = (item: RowActionItem, hint?: string) => (
+    <DropdownMenuItem
+      key={item.key}
+      data-testid={item.testId}
+      onSelect={item.run}
+      className={cn(item.kind === 'destructive' && 'text-destructive focus:text-destructive')}
+    >
+      <item.icon aria-hidden="true" />
+      <span data-testid="row-menu-label">
+        {item.kind === 'destructive' ? t`Видалити…` : item.label}
+      </span>
+      {hint ? <DropdownMenuShortcut>{hint}</DropdownMenuShortcut> : null}
+    </DropdownMenuItem>
+  )
+  return (
+    <DropdownMenu modal={false}>
+      <DropdownMenuTrigger asChild>
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon"
+          aria-label={t`Дії з транзакцією`}
+          data-testid={`tx-row-menu-${tx.id}`}
+          className={cn('size-8 pointer-coarse:size-11', className)}
+          onClick={(e) => e.stopPropagation()}
+          onKeyDown={(e) => e.stopPropagation()}
+        >
+          <MoreHorizontal aria-hidden="true" />
+        </Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end" className="min-w-60" onClick={(e) => e.stopPropagation()}>
+        {head.map((item) => row(item, item === firstPrimary ? 'A' : undefined))}
+        <DropdownMenuItem data-testid={`tx-row-open-${tx.id}`} onSelect={() => onOpen(tx)}>
+          <Eye aria-hidden="true" />
+          <span data-testid="row-menu-label">{t`Відкрити`}</span>
+          <DropdownMenuShortcut>Enter</DropdownMenuShortcut>
+        </DropdownMenuItem>
+        {tools.map((item) => row(item, item.key === 'edit' ? 'E' : undefined))}
+        {destructive.length > 0 ? <DropdownMenuSeparator /> : null}
+        {destructive.map((item) => row(item))}
+      </DropdownMenuContent>
+    </DropdownMenu>
   )
 }

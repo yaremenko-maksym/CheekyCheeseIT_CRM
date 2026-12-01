@@ -57,11 +57,11 @@ function renderButtons(t: TransactionDto, role: string, h: RowActionHandlers) {
 const names = () => screen.queryAllByRole('button').map((b) => b.textContent?.trim())
 
 describe('RowActionButtons', () => {
-  it('ADMIN on a pending senior income: validate, edit, delete, attach', () => {
+  it('ADMIN on a pending senior income: validate, attach, edit, delete (P11 order)', () => {
     const h = handlers()
     const t = tx({ type: 'SENIOR_INCOME', status: 'PENDING' })
     renderButtons(t, 'ADMIN', h)
-    expect(names()).toEqual(['Перевірити', 'Редагувати', 'Прикріпити чек', 'Видалити'])
+    expect(names()).toEqual(['Перевірити', 'Прикріпити чек', 'Редагувати', 'Видалити'])
     fireEvent.click(screen.getByRole('button', { name: 'Перевірити' }))
     expect(h.onValidate).toHaveBeenCalledWith(t)
     fireEvent.click(screen.getByRole('button', { name: 'Видалити' }))
@@ -77,15 +77,15 @@ describe('RowActionButtons', () => {
     expect(h.onRestore).toHaveBeenCalledWith(t)
   })
 
-  it('ADMIN on a pending salary: settle, add a part, edit, attach, delete', () => {
+  it('ADMIN on a pending salary: settle, add a part, attach, edit, delete', () => {
     const h = handlers()
     const t = tx({ type: 'SALARY', status: 'PENDING' })
     renderButtons(t, 'ADMIN', h)
     expect(names()).toEqual([
       'Розрахуватися',
       'Додати частину зарплати',
-      'Редагувати',
       'Прикріпити чек',
+      'Редагувати',
       'Видалити',
     ])
     fireEvent.click(screen.getByRole('button', { name: 'Розрахуватися' }))
