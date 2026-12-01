@@ -6,7 +6,8 @@ import { teamMembers, teams, users } from '../database/schema'
 import type { DrizzleTx } from '../database/types'
 import { markSeniorDirty } from '../job-sourcing/dirty-producers'
 import type { NotificationsService } from '../notifications/notifications.service'
-import { MEMBER_ROLES, isHrOfTeam } from './team-access.util'
+import { isExclusivelyMine } from '../common/manager-scope'
+import { MEMBER_ROLES, assertManagerOwnsTeam, isHrOfTeam } from './team-access.util'
 import type { TeamAuditLogService } from './team-audit-log.service'
 import type { ProjectWithMembers } from './team-mapping.util'
 import type { TeamsDb } from './team-membership-read.util'
@@ -40,19 +41,7 @@ export async function addTeamMember(
   userId: string,
   currentUser: SessionUser,
 ) {
-  if (currentUser.role !== 'ADMIN' && currentUser.role !== 'HR') {
-    throw new ForbiddenException()
-  }
-
-  const team = await deps.db.query.teams.findFirst({
-    where: eq(teams.id, teamId),
-    with: { members: { with: { user: true } } },
-  })
-  if (!team) throw apiError('TEAM_NOT_FOUND', HttpStatus.NOT_FOUND)
-
-  if (currentUser.role === 'HR' && !isHrOfTeam(team, currentUser.id)) {
-    throw new ForbiddenException()
-  }
+  const team = await loadWritableTeam(deps, teamId, currentUser)
 
   const user = await deps.db.query.users.findFirst({ where: eq(users.id, userId) })
   if (!user) throw apiError('USER_NOT_FOUND', HttpStatus.NOT_FOUND)
@@ -68,19 +57,27 @@ export async function addTeamMember(
   // via POST /api/teams (create, ADMIN-only) or rotateSenior. Restrict
   // SENIOR additions through addMember to ADMIN-only; HR may still add
   // JUNIOR / HR members (their established recruiting workflow).
-  if (user.role === 'SENIOR' && currentUser.role !== 'ADMIN') {
+  // A MANAGER may (design §5 "Add a user to a team"): the target must be exclusively his, below.
+  if (user.role === 'SENIOR' && currentUser.role !== 'ADMIN' && currentUser.role !== 'MANAGER') {
     throw apiError('TEAM_ADD_SENIOR_ADMIN_ONLY', HttpStatus.FORBIDDEN)
   }
   // Same BOLA class for a DROP: HR scope covers projects whose drop is an active
   // member of the HR's team (getHrScope), so a DROP added here would hand that HR
   // the drop's projects. Drop-teams are built by createDropTeam (ADMIN user flow).
-  if (user.role === 'DROP' && currentUser.role !== 'ADMIN') {
+  if (user.role === 'DROP' && currentUser.role !== 'ADMIN' && currentUser.role !== 'MANAGER') {
     throw apiError('TEAM_ADD_DROP_ADMIN_ONLY', HttpStatus.FORBIDDEN)
   }
   // Owner decision 2026-11-29: only ADMIN adds a MANAGER to a team. His row grants him no access,
   // but who sits on a roster is still an ADMIN call, not an HR one.
   if (user.role === 'MANAGER' && currentUser.role !== 'ADMIN') {
     throw apiError('TEAM_ADD_MANAGER_ADMIN_ONLY', HttpStatus.FORBIDDEN)
+  }
+  // Design §5: a MANAGER adds only a user he created or who is already exclusively his.
+  if (
+    currentUser.role === 'MANAGER' &&
+    !(await isExclusivelyMine({ db: deps.db }, currentUser.id, userId))
+  ) {
+    throw apiError('MANAGER_USER_NOT_EXCLUSIVE', HttpStatus.FORBIDDEN)
   }
 
   // Prevent adding a second SENIOR
@@ -175,19 +172,7 @@ export async function removeTeamMember(
   userId: string,
   currentUser: SessionUser,
 ) {
-  if (currentUser.role !== 'ADMIN' && currentUser.role !== 'HR') {
-    throw new ForbiddenException()
-  }
-
-  const team = await deps.db.query.teams.findFirst({
-    where: eq(teams.id, teamId),
-    with: { members: { with: { user: true } } },
-  })
-  if (!team) throw apiError('TEAM_NOT_FOUND', HttpStatus.NOT_FOUND)
-
-  if (currentUser.role === 'HR' && !isHrOfTeam(team, currentUser.id)) {
-    throw new ForbiddenException()
-  }
+  const team = await loadWritableTeam(deps, teamId, currentUser)
 
   // The `members` relation returns ALL rows including soft-deleted ones
   // (leftAt != null). Since removeMember now soft-deletes, every check below
@@ -251,4 +236,30 @@ export async function removeTeamMember(
       tx,
     )
   })
+}
+
+/**
+ * The actor gate shared by the membership pair: ADMIN; an active HR of the team; or (manager-role
+ * plan PR 3, design §5) a MANAGER on a live team he manages. Loads the team with its members.
+ */
+async function loadWritableTeam(
+  deps: TeamMembershipDeps,
+  teamId: string,
+  currentUser: SessionUser,
+) {
+  if (currentUser.role !== 'ADMIN' && currentUser.role !== 'HR' && currentUser.role !== 'MANAGER') {
+    throw new ForbiddenException()
+  }
+
+  const team = await deps.db.query.teams.findFirst({
+    where: eq(teams.id, teamId),
+    with: { members: { with: { user: true } } },
+  })
+  if (!team) throw apiError('TEAM_NOT_FOUND', HttpStatus.NOT_FOUND)
+
+  if (currentUser.role === 'HR' && !isHrOfTeam(team, currentUser.id)) {
+    throw new ForbiddenException()
+  }
+  assertManagerOwnsTeam(team, currentUser)
+  return team
 }

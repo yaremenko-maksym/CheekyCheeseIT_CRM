@@ -10,6 +10,7 @@ import { UsersService } from '../users/users.service'
 import { TeamAuditLogService } from './team-audit-log.service'
 import { assertAccess, assertManagerOwnsTeam, isHrOfTeam } from './team-access.util'
 import { resolveManagerAssignment } from '../common/manager-assign'
+import { isExclusivelyMine } from '../common/manager-scope'
 import { archiveTeam, getTeamArchiveImpact, unarchiveTeam } from './team-archive.util'
 import type { TeamArchiveDeps } from './team-archive.util'
 import { mapTeam } from './team-mapping.util'
@@ -55,8 +56,18 @@ export class TeamsService {
     // HR creates senior+team via POST /api/users (HrCreateSeniorDialog) — that is
     // the established HR workflow and is NOT this endpoint. Restricting to ADMIN
     // eliminates the HR-BOLA vector without breaking any existing HR UX.
-    if (currentUser.role !== 'ADMIN') {
+    // Manager-role plan PR 3 (design §5): a MANAGER may build a team, only from people exclusively
+    // his (the same BOLA class as SEC-02 below), and the team is his (`teams.managerId = me`).
+    if (currentUser.role !== 'ADMIN' && currentUser.role !== 'MANAGER') {
       throw new ForbiddenException()
+    }
+    const managerId = currentUser.role === 'MANAGER' ? currentUser.id : null
+    if (managerId) {
+      for (const id of new Set([seniorId, ...hrIds])) {
+        if (!(await isExclusivelyMine(this.db, managerId, id))) {
+          throw apiError('MANAGER_USER_NOT_EXCLUSIVE', HttpStatus.FORBIDDEN)
+        }
+      }
     }
 
     // SEC-02 (HIGH): validate roles of all supplied member IDs before any INSERT.
@@ -82,7 +93,7 @@ export class TeamsService {
     // Wrap team + members INSERT in a transaction so a partial failure (team
     // inserted but members not) cannot leave an orphaned team row.
     const team = await this.db.db.transaction(async (tx) => {
-      const [inserted] = await tx.insert(teams).values({ name }).returning()
+      const [inserted] = await tx.insert(teams).values({ name, managerId }).returning()
       if (!inserted) throw new Error('Failed to create team')
 
       const memberIds = [seniorId, ...hrIds]

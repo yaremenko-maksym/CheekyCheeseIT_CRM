@@ -1,4 +1,5 @@
 import { and, eq, inArray, isNotNull, isNull, notExists, or, sql } from 'drizzle-orm'
+import type { SessionUser } from '@crm/shared'
 import type { DatabaseService } from '../database/database.service'
 import type { DrizzleTx } from '../database/types'
 import { projectMembers, projects, teamMembers, teams, users } from '../database/schema'
@@ -138,7 +139,7 @@ export async function getManagerProjectIds(
  * MANAGER target is never mine.
  */
 export async function isExclusivelyMine(
-  db: DatabaseService,
+  db: Pick<DatabaseService, 'db'>,
   managerId: string,
   userId: string,
 ): Promise<boolean> {
@@ -208,6 +209,17 @@ export async function resolveTeamManagerId(
 }
 
 // ── Pure decisions (CR-H-1): unit-tested directly in `manager-scope.unit.spec.ts` ──
+
+/**
+ * Manager-role plan PR 3: a MANAGER's project scope is `managerId = me` and not archived (owner Q1),
+ * whatever the status — his own DRAFT / REJECTED project included (owner Q2).
+ */
+export function isManagersLiveProject(
+  project: { managerId: string | null; archivedAt: Date | null },
+  user: Pick<SessionUser, 'id' | 'role'>,
+): boolean {
+  return user.role === 'MANAGER' && project.managerId === user.id && project.archivedAt === null
+}
 
 /** Not archived. */
 export function isLive(row: { archivedAt: Date | null }): boolean {

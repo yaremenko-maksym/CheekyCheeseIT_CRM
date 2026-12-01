@@ -391,6 +391,12 @@ export const hrCreateSeniorSchema = z
     teamMode: createUserSchema.shape.teamMode,
     dropTeamId: createUserSchema.shape.dropTeamId,
     locale: createUserSchema.shape.locale,
+    /**
+     * Manager-role design §5 ("Set `teams.managerId` when creating a senior or a team": HR may pick
+     * any manager, once, at creation). The manager of the senior's new team (`CREATE_NEW`); the API
+     * accepts only an active MANAGER.
+     */
+    managerId: z.string().uuid().optional(),
   })
   .superRefine((data, ctx) => {
     if (data.teamMode === 'JOIN_DROP_TEAM' && !data.dropTeamId) {

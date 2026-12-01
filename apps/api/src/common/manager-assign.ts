@@ -19,6 +19,15 @@ export async function resolveManagerAssignment(
   if (managerId === undefined) return undefined
   if (actor.role !== 'ADMIN') throw apiError('MANAGER_ASSIGN_ADMIN_ONLY', HttpStatus.FORBIDDEN)
   if (managerId === null) return null
+  await assertAssignableManager(db, managerId)
+  return managerId
+}
+
+/** 400 `MANAGER_ASSIGN_NOT_A_MANAGER` unless the id names an active MANAGER. */
+export async function assertAssignableManager(
+  db: Pick<DatabaseService, 'db'>,
+  managerId: string,
+): Promise<void> {
   const [target] = await db.db
     .select({ role: users.role, archivedAt: users.archivedAt })
     .from(users)
@@ -27,7 +36,6 @@ export async function resolveManagerAssignment(
   if (!isAssignableManager(target)) {
     throw apiError('MANAGER_ASSIGN_NOT_A_MANAGER', HttpStatus.BAD_REQUEST)
   }
-  return managerId
 }
 
 /** An existing, non-archived MANAGER. */

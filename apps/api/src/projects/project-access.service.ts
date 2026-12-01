@@ -4,7 +4,7 @@ import type { SessionUser } from '@crm/shared'
 import { ApprovalsService } from '../approvals/approvals.service'
 import { apiError } from '../common/api-error'
 import { getHrScope, hrScopeCoversProject, type HrScope } from '../common/hr-access.service'
-import { isExclusivelyMine } from '../common/manager-scope'
+import { isExclusivelyMine, isManagersLiveProject } from '../common/manager-scope'
 import { DatabaseService } from '../database/database.service'
 import { projects } from '../database/schema'
 import type { ProjectWithRelations } from './project-map.util'
@@ -21,16 +21,7 @@ export const PROJECT_APPROVAL_SUBJECT_TYPE = 'PROJECT'
  */
 export const PROJECT_SENIOR_SHARE_SUBJECT_TYPE = 'PROJECT_SENIOR_SHARE'
 
-/**
- * Manager-role plan PR 3: a MANAGER's project scope is `managerId = me` and not archived (owner Q1),
- * whatever the status — his own DRAFT / REJECTED project included (owner Q2).
- */
-export function isManagersLiveProject(
-  project: { managerId: string | null; archivedAt: Date | null },
-  user: Pick<SessionUser, 'id' | 'role'>,
-): boolean {
-  return user.role === 'MANAGER' && project.managerId === user.id && project.archivedAt === null
-}
+export { isManagersLiveProject }
 
 /**
  * RBAC read-access guards for projects: draft/rejected visibility (404, not

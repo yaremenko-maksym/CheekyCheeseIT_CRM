@@ -8,7 +8,7 @@ import { DatabaseService } from '../database/database.service'
 import { projectFinanceSettings, projects } from '../database/schema'
 import type { DrizzleTx } from '../database/types'
 import { NotificationsService } from '../notifications/notifications.service'
-import { PROJECT_SENIOR_SHARE_SUBJECT_TYPE } from './project-access.service'
+import { PROJECT_SENIOR_SHARE_SUBJECT_TYPE, isManagersLiveProject } from './project-access.service'
 import { ProjectAuditLogService } from './project-audit-log.service'
 import { ProjectReadService } from './project-read.service'
 
@@ -272,8 +272,31 @@ export class ProjectShareChangeService {
    * cancel: with `update()` no longer calling in, there was exactly one
    * caller left and the indirection bought nothing.
    */
+  /**
+   * A MANAGER cancels only on his live project: missing 404; his archived one 400
+   * `PROJECT_ALREADY_ARCHIVED` (owner Q1, as on his other project writes); any other 403.
+   */
+  private async assertManagerMayCancel(id: string, currentUser: SessionUser): Promise<void> {
+    const [row] = await this.db.db
+      .select({ managerId: projects.managerId, archivedAt: projects.archivedAt })
+      .from(projects)
+      .where(eq(projects.id, id))
+      .limit(1)
+    if (!row) throw apiError('PROJECT_NOT_FOUND', HttpStatus.NOT_FOUND)
+    if (row.managerId === currentUser.id && row.archivedAt) {
+      throw apiError('PROJECT_ALREADY_ARCHIVED', HttpStatus.BAD_REQUEST)
+    }
+    if (!isManagersLiveProject(row, currentUser)) {
+      throw apiError('MANAGER_PROJECT_OUT_OF_SCOPE', HttpStatus.FORBIDDEN)
+    }
+  }
+
   async cancelSeniorShareChange(id: string, currentUser: SessionUser) {
-    if (currentUser.role !== 'ADMIN') {
+    // Manager-role design §4.3 / §5: a MANAGER proposes a senior-share change on his own live
+    // project (`update()`), so he may withdraw it there too.
+    if (currentUser.role === 'MANAGER') {
+      await this.assertManagerMayCancel(id, currentUser)
+    } else if (currentUser.role !== 'ADMIN') {
       // task-648-fix-round-1 (COPY-H-1): user-facing text is Russian
       // (russian-language.md) — see `UsersService.cancelSeniorShareChange`'s
       // identical comment.
