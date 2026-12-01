@@ -120,6 +120,11 @@ gh pr view <PR_NUMBER>
 
 Master passes the list of sensitive paths in the dispatch prompt. If he did not — determine it yourself via `mcp__github__get_pull_request_files`.
 
+**Concurrency design.** If the task file or PR body has `## Concurrency design`, review the whole PR
+against it on every round, not only the round's delta. Tag every race finding `[CONC]` after its
+identifier. A race the design lists as accepted best-effort is not a finding unless it is MED+
+(data loss, RBAC bypass, money). Details: `contracts.md` §4.2.
+
 ### Step 1.5: Read each file in the sensitive paths
 
 **Fully**, not only the diff hunks. Context matters for auth/finance — a check bypass may be in the file above/below the diff.

@@ -166,6 +166,10 @@ mcp__ast-grep__find_code — a search for an existing analog by name/pattern
 
 **C. In the final report** — a section "Reuse & blast-radius": what you found/reused, which call-sites are affected, how non-regression is proven. Without the section the report is incomplete.
 
+**D. Concurrency design.** If the task file has `## Concurrency design` (`contracts.md` §2.3), every
+check-then-write path you touch goes through its one helper — no per-path re-check copies. A new path
+or lock updates the section first. A §2.1 check-then-write task without the section → `.blocked.md`.
+
 ### 2. Development — the order of changes
 
 1. **Shared schemas** (`packages/shared/src/schemas/<module>.ts`) — the Zod schema FIRST. Export from `index.ts`.

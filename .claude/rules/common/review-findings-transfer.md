@@ -11,7 +11,7 @@
 
 The review → fix-task channel had no gate and rested on attentiveness; it failed (PR #504).
 
-The rule "all H/M/L findings are resolved before merge" (`contracts.md`) covers the _result_; this file covers the _channel_ — a lost finding is not in the list that gets reconciled.
+The rule "all H/M/L findings are resolved before merge" (`contracts.md`; "resolved" includes a LOW `[CONC]` finding closed by the stop rule, `contracts.md` §4.2) covers the _result_; this file covers the _channel_ — a lost finding is not in the list that gets reconciled.
 
 ---
 
@@ -44,6 +44,10 @@ exactly the channel for which the rule was created.
 | `manual-qa`          | `QA-`   | the report's severity table            |
 | `copy-reviewer`      | `COPY-` | `Copy Review: PASS \| ISSUES \| BLOCK` |
 
+A concurrency (race) finding carries the tag `[CONC]` after its identifier (`CR-L-2 [CONC]`); the
+identifier itself stays `<ROLE>-<SEV>-<N>`. Master reads the tag to apply the stop rule
+(`contracts.md` §4.2).
+
 The identifier is set **at the moment of writing the review** — not retroactively during transfer.
 Otherwise the same person who loses a finding is the one numbering it.
 
@@ -66,6 +70,7 @@ In the report and in the PR body — a line for **each** identifier, including r
 CR-H-1  done   — <what was done>
 CR-H-2  done   — <what was done>
 CR-M-1  not done — <reason: not reproducible / out of scope / separate task #N>
+CR-L-2  not done — accepted (stop rule), backlog <ref>
 ```
 
 "Did not do it, because…" is a valid answer. The absence of a line is not.
@@ -90,5 +95,5 @@ A mismatch is not "probably a trifle" but an unclosed finding until proof to the
 
 - `.claude/rules/common/agent-isolation.md` — an adjacent channel without a gate (the same family of defects).
 - `.claude/skills/code-review-discipline/SKILL.md` §7 — how to number when writing a review.
-- `.claude/agents/contracts.md` §4 — aggregate verdict; "all H/M/L closed before merge" (the result, not the channel).
+- `.claude/agents/contracts.md` §4 — aggregate verdict; "all H/M/L closed before merge" (the result, not the channel); §4.2 — fix-round convergence and the stop rule.
 - `.claude/rules/common/verification-integrity.md` — the `Findings: … (N)` line as a checkable assertion.

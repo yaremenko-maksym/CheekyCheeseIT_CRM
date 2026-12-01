@@ -99,3 +99,27 @@ Narrative blocks removed verbatim from the always-on rule to cut per-request byt
 
 the `Findings: … (N)` control line generalised:
 an assertion a reader can check in one command, in place of a claim they must believe.
+
+## Fix-round convergence (2026-12-01, PR #1559)
+
+**Incident.** The MANAGER-role PR (teams, projects and users write paths in one PR) went through more
+than seven review rounds. From the third round on, almost every finding was the same class: a
+check-then-write race (role, "is this my user", `archivedAt`, lock order) under concurrent writes.
+
+**Causes.** No concurrency model existed before the code, so lock order and the line between
+lock-guaranteed and best-effort invariants were invented per round. Each round fixed one path; the
+reviewer then found the sibling path, and each new lock opened new surface (a missing re-read under
+the lock, a lock-order inversion with advisory locks). Reviewers saw only the round's delta. Fix rounds
+started before every review for the head was in, so late findings spawned another round. "All H/M/L
+resolved" had no floor: a LOW race that needs a concurrent ADMIN write and loses no data can be found
+forever.
+
+**Response.** `contracts.md` §2.3 (a `## Concurrency design` section and one helper, before code),
+§2.1 (one domain per PR), §4.2 (one fix round per complete review set, whole-PR review against the
+design, the `[CONC]` tag, the owner-approved stop rule, same-class escalation). This rule gained the
+`[CONC]` tag and the "accepted (stop rule)" report line, so a stop-rule finding still keeps its
+identifier and its line: closed on the record, never silently dropped.
+
+**Verification condition.** On a critical-zone PR with a Concurrency design, no fix round contains only
+LOW `[CONC]` findings, and the PR body's Assumptions block lists every stop-rule acceptance with a
+backlog reference.

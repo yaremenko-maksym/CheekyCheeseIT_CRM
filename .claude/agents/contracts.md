@@ -88,6 +88,10 @@ see `autonomy-levels.md`).
 - wallets / transactions / company-account (USDT)
 - Drizzle migrations / new tables
 
+**Split by domain.** Plan write work in these zones as one domain per PR (e.g. teams / projects /
+users), never one PR for all: each PR then carries one Concurrency design (§2.3) and a review set that
+can converge (§4.2).
+
 This table is the canonical source (moved here 2026-10-05 from the removed `pm.md`).
 The "critical-path trigger zones" references from `orchestration-routing.md`, `autonomy-levels.md`,
 `model-routing.md` point here.
@@ -109,6 +113,29 @@ Binding on every dispatch (`rules/common/token-economy.md`, skill `token-economy
   `RTK_DISABLED=1 <cmd>`; `rtk bypass|proxy|err|test|run|summary` (they execute their operand) are refused by `pre:bash:rtk-exec-gate`. The other `pre:bash:*` guards treat `rtk <tool>` as transparent (differential-tested,
   `docs/architecture/rules-rationale/token-economy.md`); a guard that decides differently on `rtk <cmd>` vs
   `<cmd>` is a defect to fix in `lib/cmdscan.py`, never a reason to disable RTK or a guard.
+
+---
+
+## 2.3. Concurrency design (critical-zone check-then-write)
+
+**Trigger:** the task adds or changes a write in a §2.1 zone that reads state and then writes on it
+(a role, "is this my user", `archivedAt`, a share). Master writes this section into the task file or
+plan **before** Coder starts, and copies it into the PR body so every reviewer sees it:
+
+```
+## Concurrency design
+- Lock order: <e.g. user rows senior-before-drop → team rows → advisory locks>
+- Guaranteed under lock: <invariant> — <rows locked and re-read>
+- Accepted best-effort: <invariant> — <why: e.g. needs a concurrent ADMIN write, loses no data>
+- Helper: <the one function that takes the locks in order and re-checks on the locked rows>
+```
+
+**Done when** every check-then-write path the task touches is listed under the helper and every
+invariant sits in exactly one of the two lists.
+
+Coder routes every write path of this class through that one helper. A new path or a new lock updates
+this section first, in the same PR, then the code. A task that needs the section and lacks it goes
+back to Master as `.blocked.md`.
 
 ---
 
@@ -398,6 +425,31 @@ EOF
 Verify: `gh api repos/yaremenko-maksym/CheekyCheeseIT_CRM/branches/main/protection --jq '.required_status_checks.contexts'`
 lists `Flow Gate`.
 
+### 4.2. Fix-round convergence
+
+Every review round must leave fewer open findings than it found. Four devices make that hold:
+
+1. **One fix round per complete review set.** Master dispatches a fix round for a head only after
+   every required review for that head is in — code, security (§2.1), spec, copy (visible text
+   changed) — plus Master's own second-opinion pass. All their findings go into one
+   `task-fix-pr-<N>.md`. Exception: a correctness `Verdict: BLOCK` may start the round early if Master
+   cancels the pending reviews; they re-run on the new head.
+2. **Whole-PR review against the design.** On a PR with `## Concurrency design` (§2.3), code- and
+   security-reviewer review the whole PR against that design on every round, not only the round's
+   delta. A race the design lists as accepted best-effort is "accepted by design", not a finding,
+   unless it is MED+ (data loss, RBAC bypass, money). Every concurrency finding carries the tag
+   `[CONC]` after its identifier (`CR-L-2 [CONC]`).
+3. **Stop rule** (owner decision 2026-12-01; a standing owner decision, not an agent's A1). A finding
+   that is LOW **and** tagged `[CONC]` **and** needs a concurrent privileged (ADMIN) write **and**
+   loses no data, bypasses no RBAC and touches no money is closed without a fix round: Master opens a
+   backlog item and writes `Accepted (stop rule): <ID> — backlog <ref>` into the task file's
+   `## Assumptions` (it then rides into the PR body's Assumptions block). Only MED+ triggers a fix
+   round. The rule never applies to a security-reviewer HIGH or MED finding.
+4. **Same-class escalation.** When a third round (`review_rounds == 3`) again brings findings of the
+   class seen in earlier rounds (e.g. `[CONC]`), point fixes stop. The §1 escalation to USER carries a
+   root-cause round instead: the §2.3 helper, or an update to the Concurrency design, applied to every
+   path of that class at once.
+
 ---
 
 ## 5. Coder watchdog — recovery layers
@@ -457,4 +509,5 @@ Coder additional:
 - When a new task pattern is added → §2
 - When the dispatch decision matrix changes → §3 / §3.1–§3.4
 - When the Reviewer event semantics change → §4
+- When the fix-round convergence rules change → §4.2 (and the pointers in `review-findings-transfer.md`, `code-reviewer.md`, `security-reviewer.md`)
 - When the recovery protocol is updated → §5 (details — in `coder.md` section 8)

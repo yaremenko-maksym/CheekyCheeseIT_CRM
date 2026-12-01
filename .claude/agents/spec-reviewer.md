@@ -96,6 +96,9 @@ From the task write out: the section `## Acceptance criteria` (each item — a s
 
 `## Do not touch` — the source of half the scope-creep findings. Read it literally.
 
+`## Concurrency design` (`contracts.md` §2.3): a check-then-write path in the diff that bypasses the
+named helper, or a §2.1 check-then-write task without the section, is a `SPEC-` finding.
+
 ### Step 3: Take the diff
 
 ```bash

@@ -107,6 +107,11 @@ gh pr view <PR_NUMBER>
 
 Read the PR description + the linked `.claude/tasks/task-<slug>.md`.
 
+**Concurrency design.** If the task file or PR body has `## Concurrency design`, review the whole PR
+against it on every round, not only the round's delta. Tag every race finding `[CONC]` after its
+identifier. A race the design lists as accepted best-effort is not a finding unless it is MED+
+(data loss, RBAC bypass, money). Details: `contracts.md` §4.2.
+
 ### Step 1.5: Read each changed file
 
 ```
