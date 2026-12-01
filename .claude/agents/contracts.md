@@ -120,7 +120,7 @@ Binding on every dispatch (`rules/common/token-economy.md`, skill `token-economy
 
 **Trigger:** the task adds or changes a write in a §2.1 zone that reads state and then writes on it
 (a role, "is this my user", `archivedAt`, a share). Master writes this section into the task file or
-plan **before** Coder starts, and copies it into the PR body so every reviewer sees it:
+plan **before** Coder starts; the PR body carries it too, so every reviewer sees it:
 
 ```
 ## Concurrency design
@@ -443,12 +443,15 @@ Every review round must leave fewer open findings than it found. Four devices ma
    that is LOW **and** tagged `[CONC]` **and** needs a concurrent privileged (ADMIN) write **and**
    loses no data, bypasses no RBAC and touches no money is closed without a fix round: Master opens a
    backlog item and writes `Accepted (stop rule): <ID> — backlog <ref>` into the task file's
-   `## Assumptions` (it then rides into the PR body's Assumptions block). Only MED+ triggers a fix
-   round. The rule never applies to a security-reviewer HIGH or MED finding.
-4. **Same-class escalation.** When a third round (`review_rounds == 3`) again brings findings of the
-   class seen in earlier rounds (e.g. `[CONC]`), point fixes stop. The §1 escalation to USER carries a
-   root-cause round instead: the §2.3 helper, or an update to the Concurrency design, applied to every
-   path of that class at once.
+   `## Assumptions` (it then rides into the PR body's Assumptions block). When no fix round runs,
+   Master also writes the finding's report line (`review-findings-transfer.md` §3) in the PR body.
+   For `[CONC]` findings only MED+ triggers a fix round; every other LOW finding is resolved as
+   before. The rule never applies to a security-reviewer HIGH or MED finding.
+4. **Same-class escalation.** Count fix rounds on the PR, whatever the verdict (the §1
+   `review_rounds` breaker counts only BLOCKs). When the third fix round's review set again brings
+   findings of a class seen in earlier rounds (e.g. `[CONC]`), point fixes stop: the next round is a
+   root-cause round — the §2.3 helper, or an update to the Concurrency design, applied to every path
+   of that class at once.
 
 ---
 
