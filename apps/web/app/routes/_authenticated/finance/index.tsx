@@ -21,6 +21,9 @@ import { api } from '@/lib/axios'
 import { financeApi } from './api'
 import { fmtAmount, STATUS_COLORS, STATUS_LABEL_MESSAGES, type ExchangeRates } from './constants'
 import { TransactionsTable } from './components/TransactionsTable'
+import { TransactionList } from './components/TransactionList'
+import { RowActionButtons, type RowActionHandlers } from './components/RowActionButtons'
+import { useDeviceClass } from '@/hooks/use-device-class'
 import { parseFinanceSearch, patchSearch, type FinanceSearch } from './finance-search'
 import { CreateTransactionDialog } from './components/dialogs/CreateTransactionDialog'
 import { resolveSalaryPrefillCurrency } from './components/dialogs/create-transaction/shared'
@@ -163,7 +166,12 @@ function FinancePage() {
   // DROP has its own self-scoped API endpoints (drop-incomes / drop-payments)
   // rendered via DropFinancePage below. Disabling the privileged /transactions
   // query for DROP avoids an unnecessary request with a different data shape.
-  const { data: transactions = [], isLoading: txLoading } = useQuery({
+  const {
+    data: transactions = [],
+    isLoading: txLoading,
+    isError: txError,
+    refetch: refetchTx,
+  } = useQuery({
     queryKey: ['transactions', effectiveShowDeleted ? 'with-deleted' : 'active'],
     queryFn: () =>
       financeApi.getTransactions(effectiveShowDeleted ? { includeDeleted: 'true' } : undefined),
@@ -214,6 +222,21 @@ function FinancePage() {
   // defense-in-depth, not the only line standing between a denied viewer and
   // this page.
   const { pending: pendingTransactions, showSkeleton } = useRoutePending(txLoading)
+  // One layout mounted at a time (§3): phone and tablet get the list, desktop keeps the table.
+  const device = useDeviceClass()
+  const touchList = device !== 'desktop'
+
+  // Wraps every detail action so it first closes the detail (one modal at a time).
+  const closeDetailThen = (handlers: RowActionHandlers): RowActionHandlers =>
+    Object.fromEntries(
+      Object.entries(handlers).map(([key, run]) => [
+        key,
+        (arg: never) => {
+          setDetailTx(null)
+          ;(run as (a: never) => void)(arg)
+        },
+      ]),
+    ) as RowActionHandlers
 
   if (denied) return null
 
@@ -491,44 +514,59 @@ function FinancePage() {
             />
           )}
 
-          {/* Transactions table */}
-          <Card>
-            <CardContent className="p-0">
-              {(!pendingTransactions || showSkeleton) && (
-                <TransactionsTable
-                  transactions={transactions}
-                  loading={pendingTransactions}
-                  role={role}
-                  rates={rates}
-                  currentUserId={userId}
-                  search={search}
-                  onSearchChange={onSearchChange}
-                  onValidate={setValidateTx}
-                  onEdit={setEditTx}
-                  onAdminEdit={setAdminEditTx}
-                  onDelete={setDeleteTx}
-                  onPaySalary={setPaySalaryTx}
-                  onAddSalaryPart={openSalaryPart}
-                  onSettleSeniorPayout={onSettleSeniorPayout}
-                  onOpenPayoutDetail={openPayoutDetail}
-                  {...(isSenior ? { onInitiatePayout: openPayoutDialogForTx } : {})}
-                  onConfirmPayout={setConfirmPayoutTx}
-                  onAttachReceipt={setAttachReceiptTx}
-                  onDetail={setDetailTx}
-                  {...(isAdmin ? { onRestore: setRestoreTx } : {})}
-                  {...(canSeeDeleted
-                    ? {
-                        showDeleted,
-                        onToggleShowDeleted: () =>
-                          onSearchChange(
-                            patchSearch(search, { deleted: showDeleted ? undefined : '1' }),
-                          ),
-                      }
-                    : {})}
-                />
-              )}
-            </CardContent>
-          </Card>
+          {/* Transactions: phone / tablet list (§3.1, §3.2), desktop table (§3.3). */}
+          {touchList ? (
+            <TransactionList
+              transactions={transactions}
+              loading={pendingTransactions}
+              error={txError}
+              onRetry={() => void refetchTx()}
+              role={role}
+              rates={rates}
+              currentUserId={userId}
+              search={search}
+              onSearchChange={onSearchChange}
+              onDetail={setDetailTx}
+            />
+          ) : (
+            <Card>
+              <CardContent className="p-0">
+                {(!pendingTransactions || showSkeleton) && (
+                  <TransactionsTable
+                    transactions={transactions}
+                    loading={pendingTransactions}
+                    role={role}
+                    rates={rates}
+                    currentUserId={userId}
+                    search={search}
+                    onSearchChange={onSearchChange}
+                    onValidate={setValidateTx}
+                    onEdit={setEditTx}
+                    onAdminEdit={setAdminEditTx}
+                    onDelete={setDeleteTx}
+                    onPaySalary={setPaySalaryTx}
+                    onAddSalaryPart={openSalaryPart}
+                    onSettleSeniorPayout={onSettleSeniorPayout}
+                    onOpenPayoutDetail={openPayoutDetail}
+                    {...(isSenior ? { onInitiatePayout: openPayoutDialogForTx } : {})}
+                    onConfirmPayout={setConfirmPayoutTx}
+                    onAttachReceipt={setAttachReceiptTx}
+                    onDetail={setDetailTx}
+                    {...(isAdmin ? { onRestore: setRestoreTx } : {})}
+                    {...(canSeeDeleted
+                      ? {
+                          showDeleted,
+                          onToggleShowDeleted: () =>
+                            onSearchChange(
+                              patchSearch(search, { deleted: showDeleted ? undefined : '1' }),
+                            ),
+                        }
+                      : {})}
+                  />
+                )}
+              </CardContent>
+            </Card>
+          )}
 
           {/* Dialogs */}
           <CreateTransactionDialog
@@ -573,7 +611,37 @@ function FinancePage() {
             payoutId={payoutDetailId}
           />
           <ConfirmPayoutDialog tx={confirmPayoutTx} onClose={() => setConfirmPayoutTx(null)} />
-          <TransactionDetailDialog tx={detailTx} onClose={() => setDetailTx(null)} />
+          <TransactionDetailDialog
+            tx={detailTx}
+            onClose={() => setDetailTx(null)}
+            {...(touchList
+              ? {
+                  // §3.4: on phone and tablet the row's actions live in its detail. Opening an
+                  // action closes the detail so the two modals never stack.
+                  actions: (row: TransactionDto) => (
+                    <RowActionButtons
+                      tx={row}
+                      role={role}
+                      currentUserId={userId}
+                      {...closeDetailThen({
+                        onValidate: setValidateTx,
+                        onEdit: setEditTx,
+                        onAdminEdit: setAdminEditTx,
+                        onDelete: setDeleteTx,
+                        onPaySalary: setPaySalaryTx,
+                        onAddSalaryPart: openSalaryPart,
+                        onSettleSeniorPayout,
+                        onOpenPayoutDetail: openPayoutDetail,
+                        onConfirmPayout: setConfirmPayoutTx,
+                        onAttachReceipt: setAttachReceiptTx,
+                        ...(isSenior ? { onInitiatePayout: openPayoutDialogForTx } : {}),
+                        ...(isAdmin ? { onRestore: setRestoreTx } : {}),
+                      })}
+                    />
+                  ),
+                }
+              : {})}
+          />
           {/* task-receipts-frontend: row-icon attach/replace entry point. */}
           <AttachReceiptSheet tx={attachReceiptTx} onClose={() => setAttachReceiptTx(null)} />
 
