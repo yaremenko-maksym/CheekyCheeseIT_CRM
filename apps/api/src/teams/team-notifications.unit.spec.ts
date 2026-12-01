@@ -86,7 +86,7 @@ function makeHarness(opts: {
         projects: { findMany: async () => [] },
       },
       // the added senior sits on no other active team (`assertSeniorOnNoActiveTeam`)
-      select: () => ({ from: () => ({ where: () => Promise.resolve([]) }) }),
+      select: () => ({ from: () => ({ innerJoin: () => ({ where: () => Promise.resolve([]) }) }) }),
       transaction: async <T>(cb: (t: unknown) => Promise<T>): Promise<T> => cb(txHandle),
     },
   } as never

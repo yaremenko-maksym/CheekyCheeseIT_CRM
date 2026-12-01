@@ -132,7 +132,7 @@ function makeDb({
       }),
       update: vi.fn().mockImplementation(makeUpdateChain),
       // the target senior sits on no other active team (`assertSeniorOnNoActiveTeam`)
-      select: () => ({ from: () => ({ where: () => Promise.resolve([]) }) }),
+      select: () => ({ from: () => ({ innerJoin: () => ({ where: () => Promise.resolve([]) }) }) }),
       delete: deleteFn,
       transaction: transactionFn,
       _deleteWhereFn: deleteWhereFn,
