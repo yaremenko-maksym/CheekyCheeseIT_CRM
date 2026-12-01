@@ -249,8 +249,20 @@ describe('AppShell route pending', () => {
     const { router } = renderNavigating()
     await vi.waitFor(() => expect(screen.getByText('/users')).toBeVisible())
     const seen = vi.fn()
-    const observer = new MutationObserver(() => {
-      if (screen.queryByTestId('route-pending-skeleton')) seen()
+    // Judge what the records ADDED, not the DOM at delivery: a skeleton mounted and removed inside
+    // one timer advance is gone by the time the callback runs.
+    const addedSkeleton = (records: MutationRecord[]) =>
+      records.some((r) =>
+        Array.from(r.addedNodes).some(
+          (n) =>
+            n instanceof Element &&
+            (n.matches('[data-testid="route-pending-skeleton"]') ||
+              // eslint-disable-next-line testing-library/no-node-access -- a mutation record's added node is detached from screen; only node access can inspect it
+              n.querySelector('[data-testid="route-pending-skeleton"]') !== null),
+        ),
+      )
+    const observer = new MutationObserver((records) => {
+      if (addedSkeleton(records)) seen()
     })
     observer.observe(document.body, { childList: true, subtree: true })
 
@@ -264,7 +276,7 @@ describe('AppShell route pending', () => {
       vi.advanceTimersByTime(ROUTE_PENDING_DELAY * 3)
     })
     // Records still queued at disconnect are never delivered to the callback: read them first.
-    if (observer.takeRecords().length > 0 && screen.queryByTestId('route-pending-skeleton')) seen()
+    if (addedSkeleton(observer.takeRecords())) seen()
     observer.disconnect()
     expect(seen).not.toHaveBeenCalled()
     expect(screen.queryByTestId('route-pending-skeleton')).toBeNull()
