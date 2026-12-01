@@ -80,7 +80,12 @@ describe('AC 5 — reconcile leaves a former accountant team_members row untouch
             if (rows === undefined) throw new Error('unexpected extra tx.select()')
             const p = Promise.resolve(rows)
             // PR #1559 review round 3: the senior's team lookup orders and takes one.
-            return { then: p.then.bind(p), orderBy: () => ({ limit: () => p }) }
+            // Round 7 (SO-R6-E3): the team row is read under a lock for every actor.
+            return {
+              then: p.then.bind(p),
+              orderBy: () => ({ limit: () => p }),
+              for: () => p,
+            }
           },
         }
         return chain
@@ -100,6 +105,7 @@ describe('AC 5 — reconcile leaves a former accountant team_members row untouch
   it('clearing every HR removes the HR only; the ACCOUNTANT row gets no leftAt and no audit', async () => {
     const { tx, updates } = makeTx([
       [{ teamId: 'team-1' }],
+      [{ managerId: null, archivedAt: null }],
       [
         { userId: 'hr-1', id: 'tm-1', role: 'HR' },
         { userId: 'acc-legacy', id: 'tm-2', role: 'ACCOUNTANT' },
