@@ -45,6 +45,17 @@ beforeEach(() => {
   lockGate.mockResolvedValue(undefined)
 })
 
+// A transaction whose tx records writes; the drop role-change gate must follow the row lock.
+function lockedTx() {
+  const tx = { update: vi.fn(), insert: vi.fn(), select: vi.fn() }
+  const transaction = vi.fn((cb: (t: unknown) => unknown) => cb(tx))
+  return { tx, db: { db: { transaction } } }
+}
+const expectAfterLock = () =>
+  expect(lockGate.mock.invocationCallOrder[0]).toBeLessThan(
+    dropRoleGate.mock.invocationCallOrder[0] ?? 0,
+  )
+
 function usersService(db: unknown): UsersService {
   return new UsersService(
     db as never,
@@ -74,9 +85,10 @@ describe('UsersService.changeRole', () => {
     expect(db.db.transaction).not.toHaveBeenCalled()
   })
 
-  it('the drop role-change gate gets the stored and the new role; refused, no write', async () => {
-    const db = { db: { transaction: vi.fn() } }
-    const svc = usersService(db)
+  // Review round 3 on PR #1559 (SR-L-5): the drop role-change gate runs on the tx, after the lock.
+  it('the drop role-change gate gets the stored and the new role, under the lock; refused, no write', async () => {
+    const h = lockedTx()
+    const svc = usersService(h.db)
     vi.spyOn(svc, 'findById').mockResolvedValue({
       id: 'u-1',
       role: 'DROP',
@@ -85,8 +97,10 @@ describe('UsersService.changeRole', () => {
     } as never)
     dropRoleGate.mockRejectedValueOnce(STOP)
     await expect(svc.changeRole('u-1', 'JUNIOR', 'mgr-1', MANAGER)).rejects.toBe(STOP)
-    expect(dropRoleGate).toHaveBeenCalledWith(db, MANAGER, 'u-1', 'DROP', 'JUNIOR')
-    expect(db.db.transaction).not.toHaveBeenCalled()
+    expect(dropRoleGate).toHaveBeenCalledTimes(1)
+    expect(dropRoleGate).toHaveBeenCalledWith({ db: h.tx }, MANAGER, 'u-1', 'DROP', 'JUNIOR')
+    expectAfterLock()
+    expect(h.tx.update).not.toHaveBeenCalled()
   })
 })
 
@@ -203,17 +217,19 @@ describe('AdminUserUpdateService.adminUpdateUser', () => {
     expect(h.findById).not.toHaveBeenCalled()
   })
 
-  it('the drop role-change gate gets the stored and the requested role', async () => {
-    const db = { db: { transaction: vi.fn() } }
+  it('the drop role-change gate gets the stored and the requested role, under the lock (SR-L-5)', async () => {
+    const h = lockedTx()
     dropRoleGate.mockRejectedValueOnce(STOP)
     await expect(
       new AdminUserUpdateService(
-        db as never,
+        h.db as never,
         helpers() as unknown as AdminUserUpdateHelpers,
       ).adminUpdateUser('u-1', { role: 'HR' }, 'mgr-1', MANAGER),
     ).rejects.toBe(STOP)
-    expect(dropRoleGate).toHaveBeenCalledWith(db, MANAGER, 'u-1', 'DROP', 'HR')
-    expect(db.db.transaction).not.toHaveBeenCalled()
+    expect(dropRoleGate).toHaveBeenCalledTimes(1)
+    expect(dropRoleGate).toHaveBeenCalledWith({ db: h.tx }, MANAGER, 'u-1', 'DROP', 'HR')
+    expectAfterLock()
+    expect(h.tx.update).not.toHaveBeenCalled()
   })
 })
 

@@ -143,7 +143,6 @@ export class AdminUserUpdateService {
     // round-trip of resubmitting the current role (e.g. an ADMIN self-edit,
     // or editing a DROP user's other fields) is unaffected.
     assertAssignableRoleOnChange(data.role, existing.role)
-    await assertManagerDropRoleChange(this.db, actor, id, existing.role, data.role)
     // ut-17: Telegram channel of the team is a SENIOR-only field. The pair
     // invariant SENIOR ≡ team means setting it for any other role would be a
     // contract violation — reject early with 400.
@@ -211,6 +210,8 @@ export class AdminUserUpdateService {
     const updated = await this.db.db.transaction(async (tx) => {
       // Review round 2 on PR #1559 (SR-L-1): the MANAGER gate again, under the row lock.
       await lockAndAssertActorMayWriteUser(tx, actor, id)
+      // Review round 3 on PR #1559 (SR-L-5): the drop role-change gate reads under the same lock.
+      await assertManagerDropRoleChange({ db: tx }, actor, id, existing.role, data.role)
       // task-archived-user-completeness (AC2): routed through `updateUserRow`
       // so this endpoint refuses exactly what `PATCH /:id/role` refuses. Note
       // it refuses on an ACTUAL change only — an admin fixing an archived
@@ -333,7 +334,6 @@ export class AdminUserUpdateService {
     assertAdminTargetEditableForRoleChange(existing, actorId)
     // A MANAGER's own role is frozen too (into MANAGER is refused above).
     assertAssignableRoleOnChange(role, existing.role)
-    await assertManagerDropRoleChange(this.db, actor, id, existing.role, role)
 
     // SENIOR role floor — only when the user BECOMES a SENIOR here, against the stored roles.
     if (existing.role !== 'SENIOR') assertSeniorRoleFloor(role, existing.technicalRoles)
@@ -347,6 +347,7 @@ export class AdminUserUpdateService {
     const set = { role, updatedAt: new Date() }
     return this.db.db.transaction(async (tx) => {
       await lockAndAssertActorMayWriteUser(tx, actor, id) // SR-L-1: the MANAGER gate, under the lock
+      await assertManagerDropRoleChange({ db: tx }, actor, id, existing.role, role) // SR-L-5
       const updated = await updateUserRow(tx, id, existing, set)
       await markUserEditDirty(tx, id, existing, set) // r5 4.6 S5: in the write's tx
       return updated
