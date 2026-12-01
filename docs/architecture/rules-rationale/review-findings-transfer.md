@@ -117,9 +117,17 @@ forever.
 **Response.** `contracts.md` §2.3 (a `## Concurrency design` section and one helper, before code),
 §2.1 (one domain per PR), §4.2 (one fix round per complete review set, whole-PR review against the
 design, the `[CONC]` tag, the owner-approved stop rule, same-class escalation). This rule gained the
-`[CONC]` tag and the "accepted (stop rule)" report line, so a stop-rule finding still keeps its
-identifier and its line: closed on the record, never silently dropped.
+`[CONC writer=<role> impact=<...>]` tag and the "Accepted (stop rule)" report line, so a stop-rule
+finding still keeps its identifier and its line: closed on the record, never silently dropped.
+
+**Fix round 1 (PR #1562 review).** The stop rule applies only on the originating reviewer's tag, and
+only to writer=ADMIN (the role, not "privileged") with impact=none; anything else is an ordinary
+finding. `[CONC]` severity is impact, and every `[CONC]` finding is posted regardless of confidence,
+because the reviewers' Pre-Report Gate used LOW for confidence and would have hidden exactly these.
+Accepted best-effort entries need an id, a backlog reference and a stop-rule fit. Same-class
+escalation and the `review_rounds >= 3` breaker merged into one A3 escalation. "Fewer open findings
+per round" became the goal the devices enforce, because it had no countable unit.
 
 **Verification condition.** On a critical-zone PR with a Concurrency design, no fix round contains only
-LOW `[CONC]` findings, and the PR body's Assumptions block lists every stop-rule acceptance with a
-backlog reference.
+LOW `[CONC]` findings, and the PR body's `### Accepted (stop rule)` section lists every stop-rule
+acceptance with a backlog reference.

@@ -83,7 +83,8 @@ docker-compose up -d                           # Postgres locally
 - manual-qa / ui-ux-designer / legal / architect — visual QA on the real stack / design / legal / ADR (ad-hoc)
 
 **Development flow:** Master decomposes a task → task files (`.claude/tasks/`) →
-dispatch of agents (in waves) → PR → review agents (all H/M/L findings are resolved) →
+dispatch of agents (in waves) → PR → review agents (all H/M/L findings are resolved: fixed, answered, or `Accepted (stop rule)` + backlog —
+`contracts.md` §4) →
 ad-hoc manual-qa User Testing → an explicit "merge it" from USER →
 label `merge-approved` (only Master/owner sets it) → CI squash-merge.
 **Light track** (small edits without ceremony): `.claude/rules/common/light-track.md`.

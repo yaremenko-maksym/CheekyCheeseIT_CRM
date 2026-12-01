@@ -96,8 +96,11 @@ From the task write out: the section `## Acceptance criteria` (each item — a s
 
 `## Do not touch` — the source of half the scope-creep findings. Read it literally.
 
-`## Concurrency design` (`contracts.md` §2.3): a check-then-write path in the diff that bypasses the
-named helper, or a §2.1 check-then-write task without the section, is a `SPEC-` finding.
+`## Concurrency design` (`contracts.md` §2.3) — read the task-file section and its PR-body mirror. A
+`SPEC-` finding: a check-then-write path in the diff that bypasses the named helper; a design change in
+the code that the PR-body section does not carry; a §2.1 check-then-write PR without the section
+(addressed to Master); a critical-zone PR whose diff writes in two or more domains (`contracts.md`
+§2.1 "Split by domain").
 
 ### Step 3: Take the diff
 

@@ -167,6 +167,11 @@ a control line:
 Findings: CR-H-1, CR-H-2, CR-M-1 (3)
 ```
 
+**Race findings** carry the `[CONC writer=<role> impact=<none|data|rbac|money>]` tag on the finding
+line, right after the identifier; the control line keeps bare identifiers. A `[CONC]` finding is
+posted whatever its confidence, and its `<SEV>` is impact. Format and meaning:
+`review-findings-transfer.md` §1, `contracts.md` §4.2.
+
 **Why:** on PR #504 (2026-08-11) the orchestrator, when compiling the "what to
 finish" list, **lost a security finding** — a bypass of the glyph check. He did not reject it,
 he simply did not transfer it; the coder predictably did not do it. It was caught only by comparing

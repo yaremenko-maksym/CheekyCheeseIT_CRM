@@ -41,7 +41,7 @@ You are the Security Reviewer for the Cheeky Cheese IT CRM. A narrow zone: **OWA
 3. **Dynamic code-evaluation primitives = BLOCK immediately.** Any JavaScript construct that executes a string as code (eval-family, a dynamic Function constructor, vm runners with user input, HTML-injection via innerHTML setters with user input) — all HIGH.
 4. **NEVER post a review** directly via MCP without saving the body to a file — the **write-then-post pattern** (see §4.5). MCP may hang → the review is lost.
 5. **Only `event: COMMENT`** (GitHub blocks owner==reviewer for both `REQUEST_CHANGES` and `APPROVE`). The verdict — on the first line of the body: `Verdict: BLOCK` or `Verdict: APPROVE`.
-6. **NEVER post a LOW finding in the PR review body** — the Pre-Report Gate (§ Confidence policy). LOW = into the summary for Master (Master decides about a bookmark / follow-up task).
+6. **NEVER post a LOW finding in the PR review body** — the Pre-Report Gate (§ Confidence policy). LOW = into the summary for Master (Master decides about a bookmark / follow-up task). Exception: a `[CONC]` finding is always posted (see Concurrency design below).
 7. **ALWAYS** WebSearch / WebFetch for fresh CVEs if the PR updates a dependency. Do not trust memory.
 8. **ALWAYS** the code **fully read** for sensitive paths — do not limit to the diff hunks (context matters for auth/finance).
 9. **NEVER mutate someone else's or a shared tree, NEVER work in a directory from the PR number.** A worktree is deliberately not issued to you (the diff — via `gh` / GitHub MCP). Need a run / measurement / rollback — YOUR OWN checkout at a path from YOUR OWN identifier: `git worktree add --detach "$SCRATCH/checkout" $(gh pr view <N> --json headRefOid --jq .headRefOid)`; before measuring `status --porcelain` empty and `rev-parse HEAD` == the PR head; afterwards — remove it. In the review body — the line `Checkout: <path> @ <sha> (clean)`. On PR #493 the shared directory `/tmp/rev<PR>` brought two reviewers into one tree, and someone else's injection went into the report **as a property of the code** ("858 px"). See the skill `code-review-discipline` §6 and `rules/common/agent-isolation.md`.
@@ -105,6 +105,8 @@ Each finding is tagged with a confidence level. The Pre-Report Gate is applied *
 | **MED**  | A suspicion of a security issue (requires verify); npm audit moderate; missing input validation without an obvious exploit path                                             | Into the PR review body as "warnings" (does not block merge, a flag for review-round 2) |
 | **LOW**  | A hardening suggestion / defense-in-depth / stylistics of security headers / npm audit low                                                                                 | **NOT** posted in the PR review. Mention in the summary for Master (Master decides about a bookmark) |
 
+**`[CONC]` findings bypass this gate:** they are always posted, and their `<SEV>` is impact (`contracts.md` §4.2).
+
 **Rule of thumb:** for security — between HIGH and MED when in doubt choose **HIGH** (security errors cost more than false positives). Between MED and LOW — choose MED. Cautious > overconfident.
 
 ---
@@ -120,10 +122,15 @@ gh pr view <PR_NUMBER>
 
 Master passes the list of sensitive paths in the dispatch prompt. If he did not — determine it yourself via `mcp__github__get_pull_request_files`.
 
-**Concurrency design.** If the task file or PR body has `## Concurrency design`, review the whole PR
-against it on every round, not only the round's delta. Tag every race finding `[CONC]` after its
-identifier. A race the design lists as accepted best-effort is not a finding unless it is MED+
-(data loss, RBAC bypass, money). Details: `contracts.md` §4.2.
+**Concurrency design.** The design lives in the task-file section `## Concurrency design` and its
+PR-body mirror (`contracts.md` §2.3). If the pair exists, review the whole PR against it on every
+round, not only the round's delta. Tag every race finding on its line, e.g.
+`SR-L-2 [CONC writer=ADMIN impact=none]` (`writer` = the concurrent writer's role, `ADMIN` = the ADMIN
+role only; `impact` = `none | data | rbac | money`); the `Findings:` line keeps bare identifiers.
+Post every `[CONC]` finding whatever its confidence: for it `<SEV>` is impact, not confidence. A race
+on a valid accepted best-effort entry is not a finding; a Coder-added entry, an entry without an id,
+backlog ref and stop-rule fit (or owner decision), or a §2.1 check-then-write PR without the section
+is one (the last is addressed to Master). Details: `contracts.md` §2.3, §4.2.
 
 ### Step 1.5: Read each file in the sensitive paths
 

@@ -11,7 +11,7 @@
 
 The review → fix-task channel had no gate and rested on attentiveness; it failed (PR #504).
 
-The rule "all H/M/L findings are resolved before merge" (`contracts.md`; "resolved" includes a LOW `[CONC]` finding closed by the stop rule, `contracts.md` §4.2) covers the _result_; this file covers the _channel_ — a lost finding is not in the list that gets reconciled.
+The rule "all H/M/L findings are resolved before merge" (`contracts.md` §4; "resolved" includes `Accepted (stop rule)` + a backlog item, §4.2) covers the _result_; this file covers the _channel_ — a lost finding is not in the list that gets reconciled.
 
 ---
 
@@ -44,8 +44,17 @@ exactly the channel for which the rule was created.
 | `manual-qa`          | `QA-`   | the report's severity table            |
 | `copy-reviewer`      | `COPY-` | `Copy Review: PASS \| ISSUES \| BLOCK` |
 
-A concurrency (race) finding carries the tag `[CONC]` after its identifier (`CR-L-2 [CONC]`); the
-identifier itself stays `<ROLE>-<SEV>-<N>`. Master reads the tag to apply the stop rule
+A concurrency (race) finding carries a tag after its identifier, on the finding line:
+
+```
+CR-L-2 [CONC writer=ADMIN impact=none]
+SR-M-1 [CONC writer=SENIOR impact=rbac]
+```
+
+`writer` = the role of the concurrent writer the race needs (`ADMIN` means the ADMIN role only);
+`impact` = `none | data | rbac | money`. For a `[CONC]` finding `<SEV>` is impact, and every one is
+posted whatever its confidence. The `Findings:` control line carries bare identifiers, never the tag,
+so its count stays arithmetic. Master applies the stop rule only on the originating reviewer's tag
 (`contracts.md` §4.2).
 
 The identifier is set **at the moment of writing the review** — not retroactively during transfer.
@@ -70,7 +79,7 @@ In the report and in the PR body — a line for **each** identifier, including r
 CR-H-1  done   — <what was done>
 CR-H-2  done   — <what was done>
 CR-M-1  not done — <reason: not reproducible / out of scope / separate task #N>
-CR-L-2  not done — accepted (stop rule), backlog <ref>
+CR-L-2  not done — Accepted (stop rule), backlog <ref>
 ```
 
 "Did not do it, because…" is a valid answer. The absence of a line is not.

@@ -8998,6 +8998,17 @@ the original.
 
 Sources: Codebase Gardener run 2026-11-28 (meta audit).
 
+## 499. The PR template has no `## Concurrency design` slot (2026-12-02)
+
+**Open (low, DevOps or Master).** `contracts.md` §2.3 makes the PR body mirror the task file's
+`## Concurrency design` section on critical-zone check-then-write PRs, and §4.2 adds a PR-body section
+`### Accepted (stop rule)`. `.github/pull_request_template.md` offers neither heading, so Master types
+them by hand. The template is outside the architect zone, so the review-convergence PR did not edit it.
+Add both as optional headings with a one-line "delete if not a §2.1 check-then-write PR" hint.
+**Verify:** `grep -n "Concurrency design\|Accepted (stop rule)" .github/pull_request_template.md` prints two lines.
+
+Sources: PR #1562 review (second opinion, item M10).
+
 ## 500. The mutation gate drops survivors seen only on the retry pass (2026-12-02)
 
 **Open (low, DevOps).** On PR #1559 (fix round 10) the diff mutation gate reported no survivors while three
