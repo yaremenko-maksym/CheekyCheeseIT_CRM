@@ -21,7 +21,11 @@ import {
  * - DROP_X: in A's drop team but the drop of B's project PROJ_XB — the cascade leaves his scope;
  * - DROP_B: in B's drop team;
  * - DROP_R / DROP_R2: each a member of A's regular team TEAM_A (joined first) and of his own drop
- *   team — the archive closes the regular membership and archives only the drop team (SO-2).
+ *   team — the archive closes the regular membership and archives only the drop team (SO-2);
+ *   DROP_R2 is the drop of A's live project PROJ_R2, so archiving DROP_R must leave both alone;
+ * - DROP_N: in A's drop team DTEAM_N; A adds him to TEAM_A through the API (a third drop on a
+ *   regular team, OQ-7), and is refused on A's empty drop team DTEAM_E (one live drop team each);
+ * - PROJ_B: B's live project with DROP_B as its drop (SPEC-L-7: archiving DROP_A leaves it alone).
  */
 
 const NS = 'b2a1000f-000f'
@@ -34,6 +38,7 @@ const DROP_B = nsId(NS, 15)
 const SENIOR_DA = nsId(NS, 16)
 const DROP_R = nsId(NS, 17)
 const DROP_R2 = nsId(NS, 18)
+const DROP_N = nsId(NS, 19)
 const TEAM_A = nsId(NS, 20)
 const TEAM_B = nsId(NS, 21)
 const DTEAM_A = nsId(NS, 22)
@@ -42,11 +47,18 @@ const DTEAM_X = nsId(NS, 24)
 const DTEAM_B = nsId(NS, 25)
 const DTEAM_R = nsId(NS, 26)
 const DTEAM_R2 = nsId(NS, 27)
+const DTEAM_N = nsId(NS, 28)
+const DTEAM_E = nsId(NS, 29)
 const PROJ_DA = nsId(NS, 30)
 const PROJ_XB = nsId(NS, 31)
-const USERS = [HR_A, HR_B, DROP_A, DROP_A2, DROP_X, DROP_B, SENIOR_DA, DROP_R, DROP_R2]
-const TEAMS = [TEAM_A, TEAM_B, DTEAM_A, DTEAM_A2, DTEAM_X, DTEAM_B, DTEAM_R, DTEAM_R2]
-const PROJECTS = [PROJ_DA, PROJ_XB]
+const PROJ_B = nsId(NS, 32)
+const PROJ_R2 = nsId(NS, 33)
+const USERS = [HR_A, HR_B, DROP_A, DROP_A2, DROP_X, DROP_B, SENIOR_DA, DROP_R, DROP_R2, DROP_N]
+const TEAMS = [
+  ...[TEAM_A, TEAM_B, DTEAM_A, DTEAM_A2, DTEAM_X, DTEAM_B],
+  ...[DTEAM_R, DTEAM_R2, DTEAM_N, DTEAM_E],
+]
+const PROJECTS = [PROJ_DA, PROJ_XB, PROJ_B, PROJ_R2]
 const DOMAIN = '@mdrops.spec'
 
 const codeOf = (body: unknown) => (body as { code?: string } | null)?.code
@@ -124,6 +136,7 @@ describe.skipIf(!hasDatabaseUrl())(
         [SENIOR_DA, 'SENIOR'],
         [DROP_R, 'DROP'],
         [DROP_R2, 'DROP'],
+        [DROP_N, 'DROP'],
       ]) {
         await q(`INSERT INTO users (id, email, display_name, role) VALUES ($1, $2, $3, $4::role)`, [
           id,
@@ -137,8 +150,12 @@ describe.skipIf(!hasDatabaseUrl())(
          ($1, 'Mdrops A', $7, 'SENIOR'), ($2, 'Mdrops B', $8, 'SENIOR'),
          ($3, 'Mdrops drop A', $7, 'DROP'), ($4, 'Mdrops drop A2', $7, 'DROP'),
          ($5, 'Mdrops drop X', $7, 'DROP'), ($6, 'Mdrops drop B', $8, 'DROP'),
-         ($9, 'Mdrops drop R', $7, 'DROP'), ($10, 'Mdrops drop R2', $7, 'DROP')`,
-        [TEAM_A, TEAM_B, DTEAM_A, DTEAM_A2, DTEAM_X, DTEAM_B, mgrA.id, mgrB.id, DTEAM_R, DTEAM_R2],
+         ($9, 'Mdrops drop R', $7, 'DROP'), ($10, 'Mdrops drop R2', $7, 'DROP'),
+         ($11, 'Mdrops drop N', $7, 'DROP'), ($12, 'Mdrops drop E', $7, 'DROP')`,
+        [
+          ...[TEAM_A, TEAM_B, DTEAM_A, DTEAM_A2, DTEAM_X, DTEAM_B, mgrA.id, mgrB.id],
+          ...[DTEAM_R, DTEAM_R2, DTEAM_N, DTEAM_E],
+        ],
       )
       // The regular membership is the older row, so an unfiltered "first membership" lookup lands on it.
       await q(
@@ -155,14 +172,29 @@ describe.skipIf(!hasDatabaseUrl())(
         [DTEAM_A2, DROP_A2],
         [DTEAM_X, DROP_X],
         [DTEAM_B, DROP_B],
+        [DTEAM_N, DROP_N],
       ]) {
         await q(`INSERT INTO team_members (team_id, user_id) VALUES ($1, $2)`, [team, u])
       }
       await q(
         `INSERT INTO projects (id, name, company_name, domain, start_date, senior_id, drop_id, rate, status, manager_id)
        VALUES ($1, 'Mdrops DA', 'Mdrops Co', 'Other', now(), $2, $3, 1000, 'ACTIVE', $4),
-              ($5, 'Mdrops XB', 'Mdrops Co', 'Other', now(), $2, $6, 1000, 'ACTIVE', $7)`,
-        [PROJ_DA, SENIOR_DA, DROP_A, mgrA.id, PROJ_XB, DROP_X, mgrB.id],
+              ($5, 'Mdrops XB', 'Mdrops Co', 'Other', now(), $2, $6, 1000, 'ACTIVE', $7),
+              ($8, 'Mdrops B', 'Mdrops Co', 'Other', now(), $2, $9, 1000, 'ACTIVE', $7),
+              ($10, 'Mdrops R2', 'Mdrops Co', 'Other', now(), $2, $11, 1000, 'ACTIVE', $4)`,
+        [
+          PROJ_DA,
+          SENIOR_DA,
+          DROP_A,
+          mgrA.id,
+          PROJ_XB,
+          DROP_X,
+          mgrB.id,
+          PROJ_B,
+          DROP_B,
+          PROJ_R2,
+          DROP_R2,
+        ],
       )
     }, 300_000)
 
@@ -297,6 +329,23 @@ describe.skipIf(!hasDatabaseUrl())(
           expect(rows.rowCount).toBe(0)
         },
       )
+
+      it('the MANAGER adds a third drop to his regular team: 201, every drop stays (OQ-7, CR3-M-1)', async () => {
+        const res = await app.call(mgrA, 'POST', `/api/teams/${TEAM_A}/members`, { userId: DROP_N })
+        expect(res.status, JSON.stringify(res.body)).toBe(201)
+        expect(await activeTeamMembers(TEAM_A)).toEqual([HR_A, DROP_R, DROP_R2, DROP_N].sort())
+      })
+
+      it('a drop already on a live drop team: 400 TEAM_DROP_ON_OTHER_DROP_TEAM, no row', async () => {
+        const res = await app.call(mgrA, 'POST', `/api/teams/${DTEAM_E}/members`, {
+          userId: DROP_N,
+        })
+        expect(res.status, JSON.stringify(res.body)).toBe(400)
+        expect(codeOf(res.body)).toBe('TEAM_DROP_ON_OTHER_DROP_TEAM')
+        const rows = await q(`SELECT 1 FROM team_members WHERE team_id = $1`, [DTEAM_E])
+        expect(rows.rowCount).toBe(0)
+        expect(await activeTeamMembers(DTEAM_N)).toEqual([DROP_N])
+      })
     })
 
     describe('DELETE /users/drops/:id', () => {
@@ -329,6 +378,7 @@ describe.skipIf(!hasDatabaseUrl())(
         for (const id of [DTEAM_A2, DTEAM_B]) expect(await archivedAt('teams', id)).toBeNull()
         expect(await activeTeamMembers(DTEAM_A2)).toEqual([DROP_A2])
         expect(await activeTeamMembers(DTEAM_B)).toEqual([DROP_B])
+        expect(await archivedAt('projects', PROJ_B)).toBeNull() // SPEC-L-7
       })
 
       it('his drop on his regular team too: 200, drop team archived, regular team live, membership closed (SO-2)', async () => {
@@ -339,6 +389,11 @@ describe.skipIf(!hasDatabaseUrl())(
         expect(await archivedAt('teams', TEAM_A)).toBeNull()
         expect(await activeTeamMembers(TEAM_A)).not.toContain(DROP_R)
         expect(await activeTeamMembers(TEAM_A)).toContain(HR_A)
+        // SO-1 / SPEC-L-7: the other drops on the same regular team, their teams and projects stay.
+        expect(await activeTeamMembers(TEAM_A)).toEqual(expect.arrayContaining([DROP_R2, DROP_N]))
+        for (const id of [DROP_R2, DROP_N]) expect(await archivedAt('users', id)).toBeNull()
+        for (const id of [DTEAM_R2, DTEAM_N]) expect(await archivedAt('teams', id)).toBeNull()
+        expect(await archivedAt('projects', PROJ_R2)).toBeNull()
       })
     })
 
