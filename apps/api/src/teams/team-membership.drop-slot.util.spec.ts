@@ -1,0 +1,175 @@
+import { describe, expect, it, vi } from 'vitest'
+import { isExclusivelyMine } from '../common/manager-scope'
+import { teamMembers, teams, users } from '../database/schema'
+import {
+  LEFT,
+  admin,
+  dropTeam,
+  makeDeps,
+  manager,
+  refusal,
+  render,
+  team,
+} from '../test/__test-helpers__/team-membership-deps'
+import { addTeamMember } from './team-membership.util'
+// r5 4.6 S5: the roster dirty producers are proven in job-sourcing; here they are inert.
+vi.mock('../job-sourcing/dirty-producers')
+// manager-role plan PR 3 p2a: the "exclusively his" query is proven in common/manager-scope.
+vi.mock('../common/manager-scope', () => ({ isExclusivelyMine: vi.fn() }))
+
+// Moved from team-membership.util.spec.ts (review round 6, CR6-L-1): the DROP-team slot guard.
+describe('addTeamMember', () => {
+  // Review round 3 on PR #1559 (SO-R2-1 / CR3-M-1): a regular team (his manager's, OQ-7) takes any
+  // number of drops; the one-drop guard is for DROP teams only, so it never reads anything here.
+  it.each([
+    ['the ADMIN', admin],
+    ['a MANAGER', manager],
+  ] as const)(
+    '%s adds a second drop to a regular team: written, no drop guard',
+    async (_l, actor) => {
+      vi.mocked(isExclusivelyMine).mockReset().mockResolvedValue(true)
+      const m = makeDeps({
+        team: team([{ userId: 'd0', role: 'DROP' }], 'Team A', 'mgr-1'),
+        user: { role: 'DROP', displayName: 'D' },
+        txRows: [[], [{ userId: 'd0' }], [{ teamId: 'T9' }]], // would refuse, were the guard to run
+      })
+      await addTeamMember(m.deps, 'T1', 'u1', actor)
+      expect(m.inserts).toEqual([{ table: teamMembers, values: { teamId: 'T1', userId: 'u1' } }])
+      expect(m.txSelects).toEqual([])
+    },
+  )
+
+  // The team row the drop guard reads under its lock: live, the MANAGER's (round 5, SO-R4-2).
+  const LIVE_TEAM = { archivedAt: null, managerId: 'mgr-1' }
+  // SO-1 (rounds 2-3): one active DROP per DROP team, every actor; locked user row, then team row.
+  it.each([
+    ['the ADMIN', admin],
+    ['a MANAGER', manager],
+  ] as const)(
+    '%s adding a DROP to a drop team with an active drop: 400 TEAM_ALREADY_HAS_DROP, nothing written',
+    async (_l, actor) => {
+      vi.mocked(isExclusivelyMine).mockReset().mockResolvedValue(true)
+      const m = makeDeps({
+        team: dropTeam([], 'mgr-1'), // his team, so only the drop guard can refuse the MANAGER
+        user: { role: 'DROP', displayName: 'D' },
+        txRows: [[{ role: 'DROP' }], [LIVE_TEAM], [{ userId: 'd0' }]],
+      })
+      await expect(addTeamMember(m.deps, 'T1', 'u1', actor)).rejects.toMatchObject(
+        refusal(400, 'TEAM_ALREADY_HAS_DROP'),
+      )
+      expect(m.inserts).toHaveLength(0)
+      expect(m.createManyInTx).not.toHaveBeenCalled()
+    },
+  )
+
+  const DROP_USER = { role: 'DROP', displayName: 'D' } as const
+  const OTHER_DROP_TEAM = [[{ role: 'DROP' }], [LIVE_TEAM], [], [{ teamId: 'T9' }]]
+  it.each([
+    ['a drop on another live drop team', OTHER_DROP_TEAM, 'TEAM_DROP_ON_OTHER_DROP_TEAM'],
+    ['a drop whose role changed before the lock', [[{ role: 'JUNIOR' }]], 'USER_NOT_DROP'],
+    ['a drop row gone under the lock', [[]], 'USER_NOT_DROP'],
+    // Round 5 (SO-R4-2 / SR-R5-L-2): the rows read under the locks are checked again.
+    ['a drop archived before the lock', [[{ role: 'DROP', archivedAt: LEFT }]], 'DROP_ARCHIVED'],
+    [
+      'a team archived before the lock',
+      [[{ role: 'DROP' }], [{ ...LIVE_TEAM, archivedAt: LEFT }]],
+      'TEAM_ALREADY_ARCHIVED',
+    ],
+  ])('%s: 400 %s, nothing written', async (_l, txRows, code) => {
+    const m = makeDeps({ team: dropTeam([]), user: DROP_USER, txRows })
+    await expect(addTeamMember(m.deps, 'T1', 'u1', admin)).rejects.toMatchObject(refusal(400, code))
+    expect(m.inserts).toHaveLength(0)
+    expect(m.updates).toHaveLength(0)
+  })
+
+  it('a team row gone under the lock: 404 TEAM_NOT_FOUND, nothing written', async () => {
+    const m = makeDeps({ team: dropTeam([]), user: DROP_USER, txRows: [[{ role: 'DROP' }], []] })
+    await expect(addTeamMember(m.deps, 'T1', 'u1', admin)).rejects.toMatchObject(
+      refusal(404, 'TEAM_NOT_FOUND'),
+    )
+    expect(m.inserts).toHaveLength(0)
+  })
+
+  // Round 5 (SO-R4-2): the MANAGER's team ownership is checked again on the locked team row.
+  it.each([
+    ['handed to another manager', { ...LIVE_TEAM, managerId: 'mgr-2' }],
+    ['with no manager', { ...LIVE_TEAM, managerId: null }],
+  ])(
+    'a MANAGER whose drop team was %s before the lock: 403 MANAGER_TEAM_OUT_OF_SCOPE',
+    async (_l, lockedTeam) => {
+      vi.mocked(isExclusivelyMine).mockReset().mockResolvedValue(true)
+      const m = makeDeps({
+        team: dropTeam([], 'mgr-1'),
+        user: DROP_USER,
+        txRows: [[{ role: 'DROP' }], [lockedTeam]],
+      })
+      await expect(addTeamMember(m.deps, 'T1', 'u1', manager)).rejects.toMatchObject(
+        refusal(403, 'MANAGER_TEAM_OUT_OF_SCOPE'),
+      )
+      expect(m.inserts).toHaveLength(0)
+    },
+  )
+
+  it('a MANAGER adds a drop to his locked live drop team: written', async () => {
+    vi.mocked(isExclusivelyMine).mockReset().mockResolvedValue(true)
+    const m = makeDeps({
+      team: dropTeam([], 'mgr-1'),
+      user: DROP_USER,
+      txRows: [[{ role: 'DROP', archivedAt: null }], [LIVE_TEAM]],
+    })
+    await addTeamMember(m.deps, 'T1', 'u1', manager)
+    expect(m.inserts).toEqual([{ table: teamMembers, values: { teamId: 'T1', userId: 'u1' } }])
+  })
+
+  it('the drop guard locks the user row, then the team row, then reads both conditions', async () => {
+    const m = makeDeps({
+      team: dropTeam([]),
+      user: DROP_USER,
+      txRows: [[{ role: 'DROP' }], [LIVE_TEAM]],
+    })
+    await addTeamMember(m.deps, 'T1', 'u1', admin)
+    expect(m.inserts).toHaveLength(1)
+    const [userLock, lock, drops, others] = m.txSelects
+    expect(userLock).toMatchObject({ fields: ['role', 'archivedAt'], table: users, lock: 'update' })
+    expect(render(userLock!.where!)).toMatchObject({ sql: '"users"."id" = $1', params: ['u1'] })
+    expect(lock).toMatchObject({
+      fields: ['archivedAt', 'managerId'],
+      table: teams,
+      lock: 'update',
+    })
+    expect(render(lock!.where!)).toMatchObject({ sql: '"teams"."id" = $1', params: ['T1'] })
+    expect(drops).toMatchObject({ fields: ['userId'], table: teamMembers, join: users })
+    expect(render(drops!.where!)).toMatchObject({
+      sql: '("team_members"."team_id" = $1 and "team_members"."left_at" is null and "users"."role" = $2)',
+      params: ['T1', 'DROP'],
+    })
+    expect(others).toMatchObject({ fields: ['teamId'], table: teamMembers, join: teams })
+    expect(render(others!.where!)).toMatchObject({
+      sql: '("team_members"."user_id" = $1 and "team_members"."left_at" is null and "teams"."type" = $2 and "teams"."archived_at" is null and "team_members"."team_id" <> $3)',
+      params: ['u1', 'DROP', 'T1'],
+    })
+  })
+
+  it('the drop guard also runs when a left drop row is reactivated', async () => {
+    const m = makeDeps({
+      team: dropTeam([]),
+      user: DROP_USER,
+      existing: { id: 'row-u1', leftAt: LEFT },
+      txRows: [[{ role: 'DROP' }], [LIVE_TEAM], [{ userId: 'd0' }]],
+    })
+    await expect(addTeamMember(m.deps, 'T1', 'u1', admin)).rejects.toMatchObject(
+      refusal(400, 'TEAM_ALREADY_HAS_DROP'),
+    )
+    expect(m.updates).toHaveLength(0)
+  })
+
+  it('a non-DROP add to a drop team runs no drop guard', async () => {
+    const m = makeDeps({
+      team: dropTeam([{ userId: 'd0', role: 'DROP' }]),
+      user: { role: 'HR', displayName: 'H' },
+    })
+    await addTeamMember(m.deps, 'T1', 'u1', admin)
+    expect(m.inserts).toHaveLength(1)
+    expect(m.txSelects).toEqual([])
+  })
+})

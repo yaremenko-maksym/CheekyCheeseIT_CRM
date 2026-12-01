@@ -1,0 +1,164 @@
+/**
+ * Shared doubles of the `addTeamMember` / `removeTeamMember` unit specs
+ * (`team-membership.util.spec.ts`, `team-membership.drop-slot.util.spec.ts`). Test-only.
+ */
+import { PgDialect } from 'drizzle-orm/pg-core'
+import type { SQL } from 'drizzle-orm'
+import { vi } from 'vitest'
+import type { SessionUser } from '@crm/shared'
+import type { TeamMembershipDeps } from '../../teams/team-membership.util'
+
+export const dialect = new PgDialect()
+export const render = (cond: SQL) => dialect.sqlToQuery(cond)
+
+export const admin = { id: 'admin-1', role: 'ADMIN' } as unknown as SessionUser
+export const manager = { id: 'mgr-1', role: 'MANAGER' } as unknown as SessionUser
+
+export interface M {
+  userId: string
+  role: string | null
+  leftAt?: Date | null
+  id?: string
+}
+export const LEFT = new Date('2026-01-02T03:04:05.000Z')
+
+export function team(rows: M[], name = 'Team A', managerId: string | null = null) {
+  return {
+    id: 'T1',
+    name,
+    managerId,
+    archivedAt: null as Date | null,
+    members: rows.map((r) => ({
+      id: r.id ?? `row-${r.userId}`,
+      userId: r.userId,
+      leftAt: r.leftAt ?? null,
+      user: r.role === null ? null : { id: r.userId, role: r.role },
+    })),
+  }
+}
+export const dropTeam = (rows: M[], managerId: string | null = null) => ({
+  ...team(rows, 'Drop A', managerId),
+  type: 'DROP' as const,
+})
+
+export function makeDeps(opts: {
+  team?: unknown
+  user?: unknown
+  existing?: unknown
+  projects?: unknown[]
+  /** Active `team_members` rows of the target anywhere (the one-active-team check). */
+  activeRows?: unknown[]
+  /** Rows of each `tx.select` in order (the in-transaction drop-team guard). */
+  txRows?: unknown[][]
+}) {
+  const activeWhere: SQL[] = []
+  const joins: Array<{ table: unknown; on: SQL }> = []
+  const where = (w: SQL) => {
+    activeWhere.push(w)
+    return Promise.resolve(opts.activeRows ?? [])
+  }
+  const select = vi.fn(() => ({
+    from: () => ({
+      where,
+      innerJoin: (table: unknown, on: SQL) => {
+        joins.push({ table, on })
+        return { where }
+      },
+    }),
+  }))
+  const teamsFind = vi.fn().mockResolvedValue(opts.team)
+  const usersFind = vi.fn().mockResolvedValue(opts.user)
+  const membersFind = vi.fn().mockResolvedValue(opts.existing)
+  const updates: Array<{ table: unknown; set: unknown; where: SQL }> = []
+  const inserts: Array<{ table: unknown; values: unknown }> = []
+  // Each `tx.select` takes the next `txRows` entry; `txSelects` records what it read and how.
+  const txSelects: Array<{
+    fields: string[]
+    table: unknown
+    join?: unknown
+    where?: SQL
+    lock?: string
+  }> = []
+  const txQueue = [...(opts.txRows ?? [])]
+  const txSelect = vi.fn((fields: Record<string, unknown>) => ({
+    from: (table: unknown) => {
+      const s: (typeof txSelects)[number] = { fields: Object.keys(fields), table }
+      txSelects.push(s)
+      const rows = Promise.resolve(txQueue.shift() ?? [])
+      const tail = (w: SQL) => {
+        s.where = w
+        return {
+          for: (lock: string) => {
+            s.lock = lock
+            return rows
+          },
+          limit: () => rows,
+        }
+      }
+      return {
+        where: tail,
+        innerJoin: (join: unknown) => {
+          s.join = join
+          return { where: tail }
+        },
+      }
+    },
+  }))
+  const tx = {
+    marker: 'tx',
+    select: txSelect,
+    update: (table: unknown) => ({
+      set: (set: unknown) => ({
+        where: async (where: SQL) => {
+          updates.push({ table, set, where })
+        },
+      }),
+    }),
+    insert: (table: unknown) => ({
+      values: async (values: unknown) => {
+        inserts.push({ table, values })
+      },
+    }),
+  }
+  const transaction = vi.fn(async (cb: (t: unknown) => Promise<unknown>) => cb(tx))
+  const sp = { marker: 'sp' }
+  const emitInTx = vi.fn(async (_tx: unknown, cb: (s: unknown) => Promise<void>) => cb(sp))
+  const createManyInTx = vi.fn().mockResolvedValue(undefined)
+  const record = vi.fn().mockResolvedValue(undefined)
+  const fetchAllProjects = vi.fn().mockResolvedValue(opts.projects ?? [])
+  const deps = {
+    db: {
+      query: {
+        teams: { findFirst: teamsFind },
+        users: { findFirst: usersFind },
+        teamMembers: { findFirst: membersFind },
+      },
+      select,
+      transaction,
+    },
+    teamAuditLogService: { record },
+    notifications: { emitInTx, createManyInTx },
+    fetchAllProjects,
+  } as unknown as TeamMembershipDeps
+  return {
+    deps,
+    teamsFind,
+    usersFind,
+    membersFind,
+    updates,
+    inserts,
+    transaction,
+    tx,
+    sp,
+    emitInTx,
+    createManyInTx,
+    record,
+    fetchAllProjects,
+    select,
+    activeWhere,
+    joins,
+    txSelects,
+  }
+}
+
+export const refusal = (status: number, code: string) => ({ status, response: { code } })
