@@ -26,4 +26,20 @@ describe('route pending feedback', () => {
     act(() => vi.advanceTimersByTime(1))
     expect(result.current).toEqual({ pending: false, showSkeleton: false })
   })
+  it('keeps the skeleton for as long as the query is still loading', () => {
+    const { result } = renderHook(useRoutePending, { initialProps: true })
+    act(() => vi.advanceTimersByTime(180))
+    act(() => vi.advanceTimersByTime(2000))
+    expect(result.current).toEqual({ pending: true, showSkeleton: true })
+  })
+
+  it('a load that restarts during the minimum time keeps the skeleton up', () => {
+    const { result, rerender } = renderHook(useRoutePending, { initialProps: true })
+    act(() => vi.advanceTimersByTime(180))
+    rerender(false)
+    act(() => vi.advanceTimersByTime(100))
+    rerender(true)
+    act(() => vi.advanceTimersByTime(200))
+    expect(result.current).toEqual({ pending: true, showSkeleton: true })
+  })
 })
