@@ -57,6 +57,8 @@ const IN_SCOPE_EXCEPT = {
   'UsersController.changeSalary': 'PR 3 p2a grant: users.manager-writes.rbac.integration.spec.ts',
   'UsersController.setNote': 'PR 3 p2a grant: users.manager-writes.rbac.integration.spec.ts',
   'UsersController.archiveUser': 'PR 3 p2a grant: users.manager-writes.rbac.integration.spec.ts',
+  'UsersController.createDrop': 'PR 3 p2a grant: users.manager-drops.rbac.integration.spec.ts',
+  'UsersController.archiveDrop': 'PR 3 p2a grant: users.manager-drops.rbac.integration.spec.ts',
   'SeniorResumesController.getStagedPdf': 'hides the row with 404 (deny spec)',
   'UsersController.approveSeniorShareChange': 'answered by the senior himself (deny spec)',
   'UsersController.rejectSeniorShareChange': 'answered by the senior himself (deny spec)',
@@ -454,7 +456,7 @@ describe.skipIf(!hasDatabaseUrl())('users — MANAGER create over HTTP (PR 3)', 
     )
     expect(unknownKeys).toEqual([])
     expect(failures).toEqual([])
-    expect(swept.length).toBe(32) // 37 before the five PR 3 p2a grants
+    expect(swept.length).toBe(30) // 37 before the seven PR 3 p2a grants
     const { rows } = await q(`SELECT role::text AS role, archived_at FROM users WHERE id = $1`, [
       SENIOR_A,
     ])

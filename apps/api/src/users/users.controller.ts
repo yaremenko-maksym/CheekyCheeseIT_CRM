@@ -29,6 +29,7 @@ import {
   changeRoleSchema,
   changeSalarySchema,
   createDropSchema,
+  managerCreateDropSchema,
   createUserSchema,
   hrCreateSeniorSchema,
   managerCreateUserSchema,
@@ -267,10 +268,11 @@ export class UsersController {
    * dialog shape but with mandatory team section and `dropSharePercent`.
    */
   @Post('drops')
-  @Roles('ADMIN')
+  @Roles('ADMIN', 'MANAGER')
   // SR-M-5 — same existence-oracle reasoning as createUser above.
   @AdminWriteThrottle()
   async createDrop(@CurrentUser() currentUser: SessionUser, @Body() body: unknown) {
+    if (currentUser.role === 'MANAGER') return this.createDropAsManager(currentUser, body)
     const dto = createDropSchema.parse(body)
     return this.usersService.createDrop(
       {
@@ -300,15 +302,43 @@ export class UsersController {
   }
 
   /**
+   * Manager-role plan PR 3 (design §5): a MANAGER creates a drop with no payout requisites (they
+   * stay ADMIN-only; `managerCreateDropSchema` strips them). The service checks his HRs.
+   */
+  private createDropAsManager(currentUser: SessionUser, body: unknown) {
+    const dto = managerCreateDropSchema.parse(body)
+    return this.usersService.createDrop(
+      {
+        email: dto.email,
+        displayName: dto.displayName,
+        telegram: dto.telegram ?? null,
+        phone: dto.phone ?? null,
+        avatarUrl: dto.avatarUrl ?? null,
+        techStack: dto.techStack ?? null,
+        ...(dto.dropSharePercent !== undefined && { dropSharePercent: dto.dropSharePercent }),
+        legalFullName: dto.legalFullName ?? null,
+        registrationAddress: dto.registrationAddress ?? null,
+        hrIds: dto.hrIds,
+        telegramChannel: dto.telegramChannel ?? null,
+      },
+      currentUser,
+    )
+  }
+
+  /**
    * Archive a DROP user. Cascade: drop-team archived, drop-projects
-   * archived, active SENIOR (if any) DETACHED but kept active.
+   * archived, active SENIOR (if any) DETACHED but kept active. A MANAGER
+   * only when the cascade stays in his scope (manager-role plan PR 3).
    */
   @Delete('drops/:id')
-  @Roles('ADMIN')
+  @Roles('ADMIN', 'MANAGER')
   async archiveDrop(
     @CurrentUser() currentUser: SessionUser,
     @Param('id', ParseUUIDPipe) id: string,
   ) {
+    if (currentUser.role === 'MANAGER') {
+      await this.accessService.assertArchiveCascadeInScope(currentUser.id, id)
+    }
     return this.usersService.archiveDrop(id, currentUser)
   }
 

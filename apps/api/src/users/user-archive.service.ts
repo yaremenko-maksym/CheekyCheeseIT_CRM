@@ -538,13 +538,15 @@ export class UserArchiveService {
    *    sensitive endpoints (interviews → 403, projects → empty).
    *
    * Returns `{ archivedProjects, detachedSeniorId }` for UI confirmation.
-   * RBAC: ADMIN only (enforced in controller; defensive guard here).
+   * RBAC: ADMIN, or a MANAGER whose cascade stays in his scope (enforced in the controller;
+   * defensive role guard here).
    */
   async archiveDrop(
     dropId: string,
     actor: SessionUser,
   ): Promise<{ archivedProjects: number; detachedSeniorId: string | null }> {
-    if (actor.role !== 'ADMIN') {
+    // A MANAGER reaches here only past the controller's cascade-in-scope gate (manager-role plan PR 3).
+    if (actor.role !== 'ADMIN' && actor.role !== 'MANAGER') {
       throw apiError('DROP_ARCHIVE_ADMIN_ONLY', HttpStatus.FORBIDDEN)
     }
     // security-review round 2 (authz-hardening) — see createDrop's identical

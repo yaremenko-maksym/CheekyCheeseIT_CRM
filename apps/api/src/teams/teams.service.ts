@@ -365,13 +365,15 @@ export class TeamsService {
    *
    * Telegram channel is stored on `teams.telegram_channel` (column already
    * exists from 0007). No standalone `telegram` field on the drop-team —
-   * spec keeps that for senior-team comms only.
+   * spec keeps that for senior-team comms only. `managerId` is the creating
+   * MANAGER (manager-role plan PR 3), null for an ADMIN.
    */
   async createDropTeam(
     dropId: string,
     hrIds: string[],
     telegramChannel: string | null,
     tx?: DrizzleTx,
+    managerId: string | null = null,
   ): Promise<typeof teams.$inferSelect> {
     if (hrIds.length < 1) {
       throw apiError('HR_REQUIRED_MINIMUM_ONE', HttpStatus.BAD_REQUEST)
@@ -393,6 +395,7 @@ export class TeamsService {
         name: `Команда ${dropUser.displayName}`,
         type: 'DROP',
         telegramChannel: telegramChannel ?? null,
+        managerId,
       })
       .returning()
     const team = inserted[0]

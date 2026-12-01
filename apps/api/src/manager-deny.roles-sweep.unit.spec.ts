@@ -303,6 +303,10 @@ const USER_WRITES =
 const ROLES_GRANTED: Record<string, string> = {
   'UsersController.createUser':
     'SENIOR/JUNIOR/HR in scope — create-user.manager.unit.spec.ts + users.manager-scope.rbac.integration.spec.ts',
+  'UsersController.createDrop':
+    'his HRs only, no requisites — drop-creation.manager.unit.spec.ts + users.manager-drops.rbac.integration.spec.ts',
+  'UsersController.archiveDrop':
+    'cascade in scope — users.manager-writes.controller.unit.spec.ts + users.manager-drops.rbac.integration.spec.ts',
   'UsersController.updateUser': USER_WRITES,
   'UsersController.changeRole': USER_WRITES,
   'UsersController.changeSalary': USER_WRITES,

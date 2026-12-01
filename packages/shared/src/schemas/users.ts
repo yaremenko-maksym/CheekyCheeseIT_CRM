@@ -431,8 +431,8 @@ export const managerCreateUserSchema = z
     locale: createUserSchema.shape.locale,
   })
   .superRefine((data, ctx) => {
-    // Same contract rule as `createUserSchema`: SENIOR / JUNIOR / HR are all contract roles.
-    if (CONTRACT_ROLES.has(data.role) && !data.legalFullName?.trim()) {
+    // Same contract rule as `createUserSchema`; SENIOR / JUNIOR / HR are all contract roles.
+    if (!data.legalFullName?.trim()) {
       ctx.addIssue({
         code: 'custom',
         message: 'zod.LEGAL_FULL_NAME_REQUIRED_FOR_CONTRACT',
@@ -510,6 +510,36 @@ export const createDropSchema = z
     // mandatory at creation, mirroring `createUserSchema`. Without this the
     // Full name typed by the admin was never persisted (legal_full_name=null) and
     // the MSA contract rendered with the platform display name instead.
+    if (!data.legalFullName?.trim()) {
+      ctx.addIssue({
+        code: 'custom',
+        message: 'zod.LEGAL_FULL_NAME_REQUIRED_FOR_CONTRACT',
+        path: ['legalFullName'],
+      })
+    }
+  })
+
+/**
+ * MANAGER "create drop" payload (`POST /users/drops` when the actor is a MANAGER; manager-role
+ * plan PR 3, design §5). The `createDropSchema` fields without the payout requisites, which stay
+ * ADMIN-only as on `managerCreateUserSchema` (the drop fills them via `PATCH /users/me/requisites`);
+ * the requisite keys are stripped. The legal full name is required, as on the ADMIN path.
+ */
+export const managerCreateDropSchema = z
+  .object({
+    email: createDropSchema.shape.email,
+    displayName: createDropSchema.shape.displayName,
+    telegram: createDropSchema.shape.telegram,
+    phone: createDropSchema.shape.phone,
+    avatarUrl: createDropSchema.shape.avatarUrl,
+    techStack: createDropSchema.shape.techStack,
+    dropSharePercent: createDropSchema.shape.dropSharePercent,
+    legalFullName: createDropSchema.shape.legalFullName,
+    registrationAddress: createDropSchema.shape.registrationAddress,
+    hrIds: createDropSchema.shape.hrIds,
+    telegramChannel: createDropSchema.shape.telegramChannel,
+  })
+  .superRefine((data, ctx) => {
     if (!data.legalFullName?.trim()) {
       ctx.addIssue({
         code: 'custom',

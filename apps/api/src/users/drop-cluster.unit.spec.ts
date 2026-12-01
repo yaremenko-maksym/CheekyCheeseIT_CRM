@@ -315,7 +315,7 @@ describe('UsersService.createDrop — transactional write', () => {
       },
       {
         op: 'createDropTeam',
-        args: ['drop-new', ['hr-1', 'hr-2'], '@drop_channel', h.tx],
+        args: ['drop-new', ['hr-1', 'hr-2'], '@drop_channel', h.tx, null],
       },
       {
         op: 'team-audit',

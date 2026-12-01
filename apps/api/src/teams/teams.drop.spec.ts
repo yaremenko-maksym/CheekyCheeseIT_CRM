@@ -275,9 +275,11 @@ describe('TeamsService.createDropTeam', () => {
     // Capture team-member inserts by payload shape (member rows carry `userId`),
     // independent of drizzle table-name resolution.
     const insertedMembers: string[] = []
+    const teamRows: Record<string, unknown>[] = []
     db.insert = vi.fn().mockImplementation(() => ({
       values: vi.fn().mockImplementation((vals: Record<string, unknown>) => {
         if ('userId' in vals) insertedMembers.push(vals.userId as string)
+        else teamRows.push(vals)
         return {
           returning: vi
             .fn()
@@ -291,6 +293,12 @@ describe('TeamsService.createDropTeam', () => {
     expect(team).toBeDefined()
     // Members = drop + hr only; the accountant is absent.
     expect(insertedMembers.sort()).toEqual(['drop-1', 'hr-1'])
+    // An ADMIN's drop team has no manager; a MANAGER's is his (manager-role plan PR 3).
+    expect(teamRows).toEqual([expect.objectContaining({ type: 'DROP', managerId: null })])
+    call = 0
+    teamRows.length = 0
+    await svc.createDropTeam('drop-1', ['hr-1'], null, undefined, 'mgr-1')
+    expect(teamRows).toEqual([expect.objectContaining({ type: 'DROP', managerId: 'mgr-1' })])
   })
 })
 

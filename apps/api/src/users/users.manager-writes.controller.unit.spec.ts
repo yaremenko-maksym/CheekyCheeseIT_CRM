@@ -23,6 +23,8 @@ const svc = {
   changeSalary: vi.fn(async () => ({})),
   setAdminNote: vi.fn(async () => ({})),
   archive: vi.fn(async () => ({})),
+  createDrop: vi.fn(async () => ({})),
+  archiveDrop: vi.fn(async () => ({})),
 }
 const access = {
   assertManagerMayWriteUser: vi.fn(async () => undefined),
@@ -98,5 +100,65 @@ describe('UsersController user writes — ADMIN passes no MANAGER gate', () => {
     expect(access.assertArchiveCascadeInScope).not.toHaveBeenCalled()
     expect(svc.adminUpdateUser).toHaveBeenCalledWith(T, { email: 'x@y.spec' }, 'admin-1')
     expect(svc.archive).toHaveBeenCalledWith(T, 'admin-1')
+  })
+})
+
+describe('UsersController drops — MANAGER (PR 3 p2a)', () => {
+  const HR = 'b2a1000f-000f-4000-8000-000000000010'
+  const body = {
+    email: 'drop@test.spec',
+    displayName: 'New Drop',
+    legalFullName: 'Шевченко Тарас Григорович',
+    hrIds: [HR],
+    paymentMethod: 'USDT_ERC20',
+    walletUsdtErc20: `0x${'a'.repeat(40)}`,
+  }
+
+  it('POST /users/drops: his payload reaches the service without requisites', async () => {
+    await controller.createDrop(MANAGER, body)
+    expect(svc.createDrop).toHaveBeenCalledWith(
+      {
+        email: 'drop@test.spec',
+        displayName: 'New Drop',
+        telegram: null,
+        phone: null,
+        avatarUrl: null,
+        techStack: null,
+        legalFullName: 'Шевченко Тарас Григорович',
+        registrationAddress: null,
+        hrIds: [HR],
+        telegramChannel: null,
+      },
+      MANAGER,
+    )
+  })
+
+  it('POST /users/drops: the ADMIN payload keeps the requisites', async () => {
+    await controller.createDrop(ADMIN, body)
+    expect(svc.createDrop).toHaveBeenCalledWith(
+      expect.objectContaining({
+        paymentMethod: 'USDT_ERC20',
+        walletUsdtErc20: `0x${'a'.repeat(40)}`,
+      }),
+      ADMIN,
+    )
+  })
+
+  it('DELETE /users/drops/:id asks the cascade gate; refused, nothing is archived', async () => {
+    await controller.archiveDrop(MANAGER, T)
+    expect(access.assertArchiveCascadeInScope).toHaveBeenCalledWith('mgr-1', T)
+    expect(svc.archiveDrop).toHaveBeenCalledWith(T, MANAGER)
+    vi.clearAllMocks()
+    access.assertArchiveCascadeInScope.mockImplementationOnce(() =>
+      Promise.reject(apiError('MANAGER_ARCHIVE_OUT_OF_SCOPE', 403)),
+    )
+    await expect(controller.archiveDrop(MANAGER, T)).rejects.toMatchObject({ status: 403 })
+    expect(svc.archiveDrop).not.toHaveBeenCalled()
+  })
+
+  it('DELETE /users/drops/:id: ADMIN passes no gate', async () => {
+    await controller.archiveDrop(ADMIN, T)
+    expect(access.assertArchiveCascadeInScope).not.toHaveBeenCalled()
+    expect(svc.archiveDrop).toHaveBeenCalledWith(T, ADMIN)
   })
 })
