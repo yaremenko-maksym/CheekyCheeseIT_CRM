@@ -354,6 +354,8 @@ export class AdminUserUpdateService {
     const set = { role, updatedAt: new Date() }
     return this.db.db.transaction(async (tx) => {
       const lockedRole = await lockAndAssertActorMayWriteUser(tx, actor, id) // SR-L-1, under the lock
+      // Stryker disable next-line ConditionalExpression: equivalent — `assertAssignableRole(role)` above
+      // already refused ADMIN / DROP / MANAGER, and with `undefined` the check throws only for those.
       if (lockedRole !== undefined) assertAssignableRoleOnChange(role, lockedRole) // SO-R4-4
       await assertManagerDropRoleChange({ db: tx }, actor, id, lockedRole, role) // SR-L-5, SO-R3-2
       const updated = await updateUserRow(tx, id, existing, set)

@@ -2,6 +2,7 @@ import type { SessionUser } from '@crm/shared'
 import type { SQL } from 'drizzle-orm'
 import { PgDialect } from 'drizzle-orm/pg-core'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { users } from '../database/schema'
 import { markSeniorDirty, markSeniorsDirty } from '../job-sourcing/dirty-producers'
 import { makeNotificationsStub } from '../notifications/__test-helpers__/notifications-stub'
 import { TeamsService } from './teams.service'
@@ -23,7 +24,7 @@ function handle(selects: unknown[][]) {
   const queue = [...selects]
   const writes: string[] = []
   // Every select's table, lock mode and where clause, in call order.
-  const reads: Array<{ from?: string; lock?: string; where?: SQL }> = []
+  const reads: Array<{ fields?: unknown; from?: string; lock?: string; where?: SQL }> = []
   const chain = (result: () => unknown, read?: (typeof reads)[number]): Record<string, unknown> => {
     const c: Record<string, unknown> = {}
     for (const m of ['innerJoin', 'limit', 'orderBy', 'set', 'values']) c[m] = () => c
@@ -36,8 +37,8 @@ function handle(selects: unknown[][]) {
     return c
   }
   const h: Record<string, unknown> = {
-    select: () => {
-      const read = {}
+    select: (fields?: unknown) => {
+      const read = { fields }
       reads.push(read)
       return chain(() => queue.shift() ?? [], read)
     },
@@ -86,6 +87,8 @@ describe('TeamsService DROP-team roster hooks (S5)', () => {
       'team_members:-',
       'projects:-',
     ])
+    // One column is enough to lock the row; an empty projection would be invalid SQL.
+    expect(reads[0]!.fields).toEqual({ id: users.id })
     const q = new PgDialect().sqlToQuery(reads[0]!.where!)
     expect(q).toEqual({
       sql: '("users"."role" = $1 and "users"."id" in (select "team_members"."user_id" from "team_members" where "team_members"."team_id" = $2 and "team_members"."left_at" is null))',
