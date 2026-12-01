@@ -24,13 +24,14 @@ function makeSvc(rows: unknown[]) {
   const limit = vi.fn().mockResolvedValue(rows)
   const chain = { from: vi.fn().mockReturnThis(), where: vi.fn().mockReturnThis(), limit }
   const findFirst = vi.fn().mockResolvedValue(SETTINGS)
+  const select = vi.fn((_fields: Record<string, unknown>) => chain)
   const db = {
     db: {
-      select: vi.fn(() => chain),
+      select,
       query: { projectFinanceSettings: { findFirst } },
     },
   }
-  return { svc: new ProjectFinanceSettingsService(db as never), limit, findFirst }
+  return { svc: new ProjectFinanceSettingsService(db as never), limit, findFirst, select }
 }
 
 describe('ProjectFinanceSettingsService.getProjectFinanceSettings — MANAGER', () => {
@@ -38,6 +39,12 @@ describe('ProjectFinanceSettingsService.getProjectFinanceSettings — MANAGER', 
     const { svc, findFirst } = makeSvc([{ managerId: 'manager-1', archivedAt: null }])
     await expect(svc.getProjectFinanceSettings('proj-1', MANAGER)).resolves.toEqual(SETTINGS)
     expect(findFirst).toHaveBeenCalledTimes(1)
+  })
+
+  it('reads only the scope columns of the project', async () => {
+    const { svc, select } = makeSvc([{ managerId: 'manager-1', archivedAt: null }])
+    await svc.getProjectFinanceSettings('proj-1', MANAGER)
+    expect(Object.keys(select.mock.calls[0]![0]).sort()).toEqual(['archivedAt', 'managerId'])
   })
 
   for (const [label, rows] of [

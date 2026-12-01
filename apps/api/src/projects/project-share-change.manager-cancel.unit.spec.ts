@@ -29,7 +29,8 @@ function makeSvc(rows: unknown[]) {
     limit: vi.fn().mockResolvedValue(rows),
   }
   const transaction = vi.fn(async (fn: (tx: unknown) => Promise<unknown>) => fn({}))
-  const db = { db: { select: vi.fn(() => chain), transaction } }
+  const select = vi.fn((_fields: Record<string, unknown>) => chain)
+  const db = { db: { select, transaction } }
   const approvals = { cancelInTx: vi.fn().mockRejectedValue(REACHED) }
   const svc = new ProjectShareChangeService(
     db as never,
@@ -38,7 +39,7 @@ function makeSvc(rows: unknown[]) {
     {} as never,
     {} as never,
   )
-  return { svc, transaction, approvals }
+  return { svc, transaction, approvals, select }
 }
 
 const refusal = async (p: Promise<unknown>) => {
@@ -51,6 +52,12 @@ describe('ProjectShareChangeService.cancelSeniorShareChange — MANAGER', () => 
     const { svc, approvals } = makeSvc([{ managerId: 'manager-1', archivedAt: null }])
     await expect(svc.cancelSeniorShareChange('proj-1', user('MANAGER'))).rejects.toBe(REACHED)
     expect(approvals.cancelInTx).toHaveBeenCalledWith({}, 'PROJECT_SENIOR_SHARE', 'proj-1')
+  })
+
+  it('reads only the scope columns of the project', async () => {
+    const { svc, select } = makeSvc([{ managerId: 'manager-1', archivedAt: null }])
+    await svc.cancelSeniorShareChange('proj-1', user('MANAGER')).catch(() => undefined)
+    expect(Object.keys(select.mock.calls[0]![0]).sort()).toEqual(['archivedAt', 'managerId'])
   })
 
   for (const [label, rows, status, code] of [
@@ -71,6 +78,12 @@ describe('ProjectShareChangeService.cancelSeniorShareChange — MANAGER', () => 
       [{ managerId: 'manager-1', archivedAt: new Date('2026-11-01') }],
       400,
       'PROJECT_ALREADY_ARCHIVED',
+    ],
+    [
+      "another manager's archived project",
+      [{ managerId: 'manager-2', archivedAt: new Date('2026-11-01') }],
+      403,
+      'MANAGER_PROJECT_OUT_OF_SCOPE',
     ],
     ['a missing project', [], 404, 'PROJECT_NOT_FOUND'],
   ] as const) {
