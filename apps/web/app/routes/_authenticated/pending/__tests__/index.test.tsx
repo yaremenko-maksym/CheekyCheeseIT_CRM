@@ -223,6 +223,8 @@ describe('/pending — AC6 states', () => {
   it('loading: shows the skeleton, not the page content', async () => {
     mockState = { ...mockState, isLoading: true }
     renderPage()
+    // A fast load must not flash the skeleton: nothing shows before the pending delay.
+    expect(screen.queryByTestId('pending-loading')).not.toBeInTheDocument()
     expect(await screen.findByTestId('pending-loading')).toBeInTheDocument()
     expect(screen.queryByTestId('pending-empty')).not.toBeInTheDocument()
   })

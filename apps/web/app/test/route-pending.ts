@@ -7,6 +7,13 @@ const SKELETON = '.animate-pulse'
 export const skeletonBlockClasses = (root: HTMLElement) =>
   Array.from(root.querySelectorAll(SKELETON), (block) => block.className)
 
+/** The first skeleton block on screen (throws when there is none). */
+export function firstSkeletonBlock(): HTMLElement {
+  const block = document.body.querySelector<HTMLElement>(SKELETON)
+  if (!block) throw new Error('no skeleton block on screen')
+  return block
+}
+
 /** Whether any skeleton block is on screen right now. */
 export const skeletonOnScreen = () => document.body.querySelector(SKELETON) !== null
 
