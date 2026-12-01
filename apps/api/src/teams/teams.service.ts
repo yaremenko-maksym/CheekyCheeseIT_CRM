@@ -8,7 +8,8 @@ import { projects, teamMembers, teams, users } from '../database/schema'
 import type { DrizzleTx } from '../database/types'
 import { UsersService } from '../users/users.service'
 import { TeamAuditLogService } from './team-audit-log.service'
-import { assertAccess, isHrOfTeam } from './team-access.util'
+import { assertAccess, assertManagerOwnsTeam, isHrOfTeam } from './team-access.util'
+import { resolveManagerAssignment } from '../common/manager-assign'
 import { archiveTeam, getTeamArchiveImpact, unarchiveTeam } from './team-archive.util'
 import type { TeamArchiveDeps } from './team-archive.util'
 import { mapTeam } from './team-mapping.util'
@@ -197,10 +198,18 @@ export class TeamsService {
       // surfaces both). Validation (range / integer) lives in the shared
       // updateTeamSchema; this method only enforces RBAC.
       seniorSharePercentOverride?: number | null | undefined
+      managerId?: string | null | undefined
     },
   ) {
-    // General mutations require ADMIN or HR.
-    if (currentUser.role !== 'ADMIN' && currentUser.role !== 'HR') {
+    // SPEC-M-1 (AC 4): `managerId` is ADMIN only, refused before any other check.
+    const managerId = await resolveManagerAssignment(this.db, extra?.managerId, currentUser)
+    // General mutations require ADMIN or HR; manager-role plan PR 3, part 2 adds a MANAGER on his
+    // own live team (checked below).
+    if (
+      currentUser.role !== 'ADMIN' &&
+      currentUser.role !== 'HR' &&
+      currentUser.role !== 'MANAGER'
+    ) {
       throw new ForbiddenException()
     }
 
@@ -214,6 +223,7 @@ export class TeamsService {
     if (currentUser.role === 'HR' && !isHrOfTeam(team, currentUser.id)) {
       throw new ForbiddenException()
     }
+    assertManagerOwnsTeam(team, currentUser)
 
     // HIGH-1 (security-review #328): gate on REAL VALUE CHANGE, not key presence.
     // The controller always calls updateTeamSchema.parse() which produces an
@@ -249,6 +259,7 @@ export class TeamsService {
         ...(telegramChannel !== undefined ? { telegramChannel } : {}),
         ...(notes !== undefined ? { notes } : {}),
         ...(incomingOverride !== undefined ? { seniorSharePercentOverride: incomingOverride } : {}),
+        ...(managerId !== undefined ? { managerId } : {}),
         updatedAt: new Date(),
       })
       .where(eq(teams.id, id))
@@ -268,6 +279,14 @@ export class TeamsService {
         changes: {
           seniorSharePercentOverride: { before: storedOverride, after: incomingOverride },
         },
+      })
+    }
+    if (managerId !== undefined && managerId !== team.managerId) {
+      await this.teamAuditLogService.record({
+        actorId: currentUser.impersonatorId ?? currentUser.id,
+        targetId: id,
+        action: 'team_updated',
+        changes: { managerId: { before: team.managerId, after: managerId } },
       })
     }
 

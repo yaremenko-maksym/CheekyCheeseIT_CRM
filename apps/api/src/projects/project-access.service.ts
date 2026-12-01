@@ -77,6 +77,20 @@ export class ProjectAccessService {
     }
   }
 
+  /**
+   * A MANAGER's write on his own archived project is 400 `PROJECT_ALREADY_ARCHIVED` (owner Q1, the
+   * same refusal as the member writes). Runs before `assertAccess`, which would answer 403; a
+   * foreign project is left to `assertAccess` (403, or 404 for a draft) so nothing new leaks.
+   */
+  assertManagerProjectNotArchived(
+    project: { managerId: string | null; archivedAt: Date | null },
+    user: SessionUser,
+  ): void {
+    if (user.role === 'MANAGER' && project.managerId === user.id && project.archivedAt) {
+      throw apiError('PROJECT_ALREADY_ARCHIVED', HttpStatus.BAD_REQUEST)
+    }
+  }
+
   /** The HR project scope (see `hrScopeCoversProject`). */
   async hrCoversProject(
     hrId: string,

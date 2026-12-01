@@ -575,6 +575,8 @@ export const updateProjectSchema = z
     salaryReview: z.string().max(255).optional().nullable(),
     corpTech: z.string().max(255).optional().nullable(),
     notesGeneral: z.string().max(1000).optional().nullable(),
+    /** Manager-role plan PR 3 (SPEC-M-1, AC 4): ADMIN only; null clears. The service refuses everyone else. */
+    managerId: z.string().uuid().nullable().optional(),
   })
   .superRefine(refineLogoXor)
 

@@ -32,6 +32,21 @@ export function assertFinanceFieldsAllowed(
 }
 
 /**
+ * The finance-field gate of `update()`. Manager-role design §4.3 / §5: on his own project a MANAGER
+ * changes the senior share (through the existing senior approval, as ADMIN does) and the drop share,
+ * so only `paymentType` stays refused to him. Every other role keeps `assertFinanceFieldsAllowed`.
+ */
+export function assertUpdateFinanceFieldsAllowed(
+  data: Pick<
+    UpdateProjectDto,
+    'seniorSharePercentOverride' | 'dropSharePercentOverride' | 'paymentType'
+  >,
+  role: SessionUser['role'],
+): void {
+  assertFinanceFieldsAllowed(role === 'MANAGER' ? { paymentType: data.paymentType } : data, role)
+}
+
+/**
  * Loads the user a `dropId` points at and asserts it is an active DROP user
  * (keeps the FK invariant `projects.dropId` -> users WHERE role = DROP).
  * `undefined` / `null` = no drop (regular senior project) -> `null`.

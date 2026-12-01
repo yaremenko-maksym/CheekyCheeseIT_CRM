@@ -20,6 +20,7 @@ import { apiError } from '../common/api-error'
 import { NotificationsService } from '../notifications/notifications.service'
 import { ApprovalsService } from '../approvals/approvals.service'
 import { HrAccessService, hrScopeCoversProject } from '../common/hr-access.service'
+import { resolveManagerAssignment } from '../common/manager-assign'
 import { resolveTeamManagerId } from '../common/manager-scope'
 import { DatabaseService } from '../database/database.service'
 import { projects, teamMembers, users, type Interview, type User } from '../database/schema'
@@ -37,6 +38,7 @@ import { mapProjectToDto, type ProjectWithRelations } from './project-map.util'
 import { assertLogoDocument } from './project-logo.util'
 import {
   assertFinanceFieldsAllowed,
+  assertUpdateFinanceFieldsAllowed,
   buildProjectUpdateData,
   resolveActiveDropId,
 } from './project-update-data.util'
@@ -498,9 +500,12 @@ export class ProjectsService {
     // Field-scoped RBAC (senior/drop override incl. explicit null, paymentType):
     // ADMIN only. HR keeps full edit access to every other field.
     const role = currentUser.role
-    assertFinanceFieldsAllowed(data, role)
+    assertUpdateFinanceFieldsAllowed(data, role)
+    // SPEC-M-1 (AC 4): `managerId` is ADMIN only, refused before any other check.
+    const managerId = await resolveManagerAssignment(this.db, data.managerId, currentUser)
 
-    if (role !== 'ADMIN' && role !== 'HR') {
+    // Manager-role plan PR 3, part 2: a MANAGER edits his own project (scope checks below).
+    if (role !== 'ADMIN' && role !== 'HR' && role !== 'MANAGER') {
       throw new ForbiddenException()
     }
 
@@ -510,6 +515,7 @@ export class ProjectsService {
     })) as ProjectWithRelations | undefined
 
     if (!project) throw apiError('PROJECT_NOT_FOUND', HttpStatus.NOT_FOUND)
+    this.access.assertManagerProjectNotArchived(project, currentUser)
 
     // SR-H-1 (PR #646 fix-round 2). update() is a WRITE path, and predates
     // the draft-visibility gate (task-project-draft-status) — it never
@@ -540,9 +546,10 @@ export class ProjectsService {
       // drop outside their teams: the project must stay in scope with the new drop.
       if (resolvedDropId && resolvedDropId !== project.dropId) {
         await this.access.assertHrCanManageProject(
-          { seniorId: project.seniorId, dropId: resolvedDropId },
+          { seniorId: project.seniorId, dropId: resolvedDropId, managerId: project.managerId },
           currentUser,
         )
+        await this.access.assertManagerMayStaff([resolvedDropId], currentUser)
       }
     }
 
@@ -594,6 +601,7 @@ export class ProjectsService {
     // DELIBERATELY excluded from the patch — `overrideEffective` is routed
     // through `proposeSeniorShareChange` below instead (SENIOR must confirm).
     const updateData = buildProjectUpdateData(data, resolvedDropId, dropOverrideEffective)
+    if (managerId !== undefined) updateData.managerId = managerId
 
     // r5 4.6 S5: an edit of a client-deriving column commits with its roster dirty row.
     if (touchesProjectClient(updateData, project))
@@ -641,6 +649,15 @@ export class ProjectsService {
     // task-drop-share-override-and-receiver (D6). Audit the drop override change
     // (no project_finance_settings mirror sync — the canonical value lives on
     // projects.dropSharePercentOverride, which the resolver reads directly).
+    if (managerId !== undefined && managerId !== project.managerId) {
+      await this.projectAuditLogService.record({
+        actorId: currentUser.impersonatorId ?? currentUser.id,
+        targetId: id,
+        action: 'project_edited',
+        changes: { managerId: { before: project.managerId, after: managerId } },
+      })
+    }
+
     if (isDropOverrideChange(dropOverrideEffective, project.dropSharePercentOverride)) {
       // security-review round 2 (authz-hardening): attribute to the real
       // operator under impersonation — see sessionUserSchema.impersonatorId's doc.

@@ -127,6 +127,8 @@ export const updateTeamSchema = z.object({
    * RBAC: ADMIN + HR (HR only when owner of the team) per task AC3.
    */
   seniorSharePercentOverride: z.number().int().min(0).max(100).nullable().optional(),
+  /** Manager-role plan PR 3 (SPEC-M-1, AC 4): ADMIN only; null clears. The service refuses everyone else. */
+  managerId: z.string().uuid().nullable().optional(),
 })
 
 export const addTeamMemberSchema = z.object({
