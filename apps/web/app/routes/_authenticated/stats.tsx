@@ -115,11 +115,16 @@ export function StatsPage() {
               </h2>
             </div>
 
-            {pending && !showSkeleton ? null : pending ? (
+            {pending ? (
               // The loaded layout's three blocks at its measured card heights, so nothing moves
-              // when the data lands. shortcut: heights measured on the uk copy at 375/768/1440;
-              // re-measure when the cards change (the stats redesign replaces this screen).
-              <div className="space-y-4" data-testid="stats-skeleton">
+              // when the data lands. Reserved from the first frame (invisible), shimmering only
+              // past the pending delay. shortcut: heights measured on the uk copy at
+              // 375/768/1440; re-measure when the cards change (the stats redesign replaces this).
+              <div
+                className={cn('space-y-4', !showSkeleton && 'invisible')}
+                aria-hidden={!showSkeleton || undefined}
+                data-testid="stats-skeleton"
+              >
                 {STATS_SKELETON_GRIDS.map((cards, grid) => (
                   <div key={grid} className="grid grid-cols-2 gap-4 lg:grid-cols-4">
                     {cards.map((height, i) => (

@@ -22,6 +22,7 @@
  */
 import { describe, expect, it, vi, beforeEach, beforeAll } from 'vitest'
 import {
+  act,
   render as rtlRender,
   screen,
   fireEvent,
@@ -243,6 +244,35 @@ beforeEach(() => {
 })
 
 // ── Tests ─────────────────────────────────────────────────────────────────────
+
+describe('StatsPage — loading reserves the loaded height', () => {
+  function setupLoading() {
+    useAuthMock.mockReturnValue({ user: makeUser('ADMIN'), isLoading: false })
+    useQueryMock.mockImplementation((opts: { queryKey?: unknown[] }) =>
+      opts?.queryKey?.[0] === 'finance-summary'
+        ? { data: undefined, isLoading: true }
+        : { data: undefined, isLoading: false },
+    )
+    return render(<StatsPage />)
+  }
+
+  it('reserves the finance block from the first frame, plain before the pending delay', () => {
+    vi.useFakeTimers()
+    try {
+      setupLoading()
+      // Never an empty section: the boxes hold the loaded height, without shimmer yet.
+      const reserved = screen.getByTestId('stats-skeleton')
+      expect(reserved).toHaveClass('invisible')
+      expect(reserved).not.toBeEmptyDOMElement()
+
+      act(() => vi.advanceTimersByTime(180))
+
+      expect(screen.getByTestId('stats-skeleton')).not.toHaveClass('invisible')
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+})
 
 describe('StatsPage — economic data', () => {
   it.each<SessionUser['role']>(['ADMIN'])(
