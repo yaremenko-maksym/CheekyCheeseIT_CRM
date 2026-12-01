@@ -7,6 +7,9 @@ import { localeSchema } from '../i18n/locales'
 import { seniorRolesSchema, technicalRoleSchema } from './technical-roles'
 import { contractTargetRoleSchema } from './contracts'
 
+/** Review round 1 on PR #1559 (CR-M-4): bounds the per-id scope checks a request can trigger. */
+export const MAX_HR_IDS = 50
+
 export const roleSchema = z.enum(['ADMIN', 'SENIOR', 'JUNIOR', 'HR', 'DROP', 'MANAGER'])
 
 /**
@@ -272,7 +275,7 @@ export const createUserSchema = z
     // `./money`'s module comment for the full write-path map and that gap.
     monthlySalary: withSalaryFloor(z.number().nonnegative().max(500_000)).nullable().optional(), // BIZ-14
     salaryCurrency: currencyEnumSchema.optional(),
-    hrIds: z.array(z.string().uuid()).optional(),
+    hrIds: z.array(z.string().uuid()).max(MAX_HR_IDS).optional(),
     accountantId: z.string().uuid().nullable().optional(),
     projectId: z.string().uuid().nullable().optional(),
     paymentMethod: paymentMethodSchema,
@@ -497,7 +500,7 @@ export const createDropSchema = z
      */
     registrationAddress: z.string().max(500).nullable().optional(),
     // Team section — identical shape to senior-team creation.
-    hrIds: z.array(z.string().uuid()).min(1, 'zod.HR_REQUIRED_MIN'),
+    hrIds: z.array(z.string().uuid()).min(1, 'zod.HR_REQUIRED_MIN').max(MAX_HR_IDS),
     accountantId: z.string().uuid().nullable().optional(),
     /**
      * Telegram channel of the drop-team (`teams.telegram_channel`).
@@ -565,7 +568,7 @@ export const rejoinTeamSchema = z
   .object({
     teamMode: teamModeSchema,
     dropTeamId: z.string().uuid().optional(),
-    hrIds: z.array(z.string().uuid()).optional(),
+    hrIds: z.array(z.string().uuid()).max(MAX_HR_IDS).optional(),
     accountantId: z.string().uuid().nullable().optional(),
   })
   .superRefine((data, ctx) => {
@@ -626,7 +629,7 @@ export const adminUpdateUserSchema = z
     bankUahBankName: z.string().nullable().optional(),
     // For SENIOR: optional team composition update. Diffs against current team_members
     // (only entries with leftAt IS NULL) and reconciles via add/remove.
-    hrIds: z.array(z.string().uuid()).optional(),
+    hrIds: z.array(z.string().uuid()).max(MAX_HR_IDS).optional(),
     accountantId: z.string().uuid().nullable().optional(),
     // For SENIOR: optional Telegram channel handle stored on the senior's team
     // (`teams.telegram_channel`). Backend rejects this field for non-SENIOR with
