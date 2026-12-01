@@ -129,12 +129,13 @@ describe('project detail page — error state (QA-LOW-2, SO3-M-1)', () => {
     expect(screen.queryByTestId('project-load-error')).toBeNull()
   })
 
-  it('while the project loads (or a retry runs with nothing cached), the skeleton shows, not an error block', () => {
+  it('while the project loads (or a retry runs with nothing cached), the skeleton shows, not an error block', async () => {
     // query-core resets `error` to null and `isLoading` to true when a fetch starts without data;
     // a retry with no cached data is this same state.
     projectQuery({ data: undefined, isLoading: true, error: null })
     render(<Page />, { wrapper: I18nTestProvider })
-    expect(screen.getByTestId('project-detail-skeleton')).toBeInTheDocument()
+    // The skeleton appears after the 180 ms route-pending delay (useRoutePending); first paint is an empty placeholder.
+    expect(await screen.findByTestId('project-detail-skeleton')).toBeInTheDocument()
     expect(screen.queryByTestId('project-not-found')).toBeNull()
     expect(screen.queryByTestId('project-load-error')).toBeNull()
     expect(screen.queryByRole('button', { name: 'Спробувати ще раз' })).toBeNull()

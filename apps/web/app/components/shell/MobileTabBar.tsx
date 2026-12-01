@@ -44,7 +44,7 @@ export function MobileTabBar({ user, quickAdd, uploads, avatarEnabled }: MobileT
   return (
     <>
       {quickAdd || uploads ? (
-        <div className="pointer-events-none fixed inset-x-0 bottom-[calc(50px+var(--safe-bottom)+16px)] z-40 [&>*]:pointer-events-auto">
+        <div className="pointer-events-none fixed inset-x-0 bottom-[calc(var(--mobile-tab-height)+var(--safe-bottom)+16px)] z-40 [&>*]:pointer-events-auto">
           {uploads}
           {quickAdd}
         </div>

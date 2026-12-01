@@ -93,10 +93,10 @@ function makeSummary(overrides: Partial<AdminSummary> = {}): AdminSummary {
 }
 
 describe('AdminDashboard (routes/_authenticated/index.tsx)', () => {
-  it('renders loading skeletons while fetching', () => {
+  it('renders loading skeletons while fetching', async () => {
     useAdminSummaryMock.mockReturnValue({ data: undefined, isLoading: true, isError: false })
     render(<CrmDashboard />)
-    expect(screen.getByTestId('admin-kpi-loading')).toBeInTheDocument()
+    expect(await screen.findByTestId('admin-kpi-loading')).toBeInTheDocument()
     expect(screen.queryByTestId('admin-kpi-grid')).not.toBeInTheDocument()
   })
 

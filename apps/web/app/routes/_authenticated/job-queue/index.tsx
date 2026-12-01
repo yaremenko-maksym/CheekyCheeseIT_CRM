@@ -222,7 +222,7 @@ export function JobQueuePage() {
     >
       <div
         data-testid="job-queue-page"
-        className="@container mx-auto flex w-full min-w-0 max-w-5xl flex-col gap-4 px-4 py-4 sm:px-6"
+        className="@container flex w-full min-w-0 flex-col gap-4 px-4 py-4 sm:px-6"
       >
         <h1 id={headingId} className="text-xl font-semibold tracking-tight">
           <Trans>Черга зовнішніх вакансій</Trans>

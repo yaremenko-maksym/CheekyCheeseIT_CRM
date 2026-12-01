@@ -1,3 +1,4 @@
+import { useRoutePending } from '@/hooks/use-route-pending'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { msg } from '@lingui/core/macro'
 import { Trans, useLingui } from '@lingui/react/macro'
@@ -78,6 +79,7 @@ export function StateBlock({
 export function JobQueueList(props: JobQueueListProps) {
   const { i18n } = useLingui()
   const { items, status, tab, scrollRoot } = props
+  const { pending, showSkeleton } = useRoutePending(!items && status === 'pending')
   const listRef = useRef<HTMLUListElement>(null)
   const foot = useRef<HTMLButtonElement>(null)
   const refreshFoot = useRef<HTMLButtonElement>(null)
@@ -143,8 +145,9 @@ export function JobQueueList(props: JobQueueListProps) {
   })
 
   // `status` matters only without rows: a failed next page / refetch keeps them on screen
-  if (!items) {
-    return status === 'pending' ? (
+  if (pending && !showSkeleton) return <div className="min-h-60" aria-busy="true" />
+  if (pending || !items) {
+    return pending ? (
       <div data-testid="job-queue-loading" aria-busy="true" className="flex flex-col gap-2">
         <span className="sr-only">
           <Trans>Завантажуємо чергу…</Trans>

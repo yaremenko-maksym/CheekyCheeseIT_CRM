@@ -58,9 +58,8 @@ export function DocumentsHeader({ viewer, categoryFilter, users }: HeaderProps) 
 
   return (
     <>
-      {/* Page header — mirrors /users: motion entrance, title on the left,
-          primary action on the right. */}
-      <div className="flex flex-wrap items-center justify-between gap-4 animate-in fade-in-0 slide-in-from-top-[10px] duration-[280ms] ease-out">
+      {/* Keep the primary action aligned to the end of the header. */}
+      <div className="flex flex-wrap items-center justify-between gap-4">
         <div />
 
         {canShowUploadButton ? (

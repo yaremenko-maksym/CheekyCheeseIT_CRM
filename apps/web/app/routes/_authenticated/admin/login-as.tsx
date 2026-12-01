@@ -1,3 +1,4 @@
+import { useRoutePending } from '@/hooks/use-route-pending'
 import { createFileRoute } from '@tanstack/react-router'
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Search, UserCheck } from 'lucide-react'
@@ -82,6 +83,7 @@ function LoginAsPageContent({ meId }: { meId: string }) {
     },
   })
 
+  const { pending, showSkeleton } = useRoutePending(isLoading)
   const filtered = (users ?? []).filter((u) => {
     if (!searchQuery.trim()) return true
     const q = searchQuery.toLowerCase()
@@ -96,7 +98,7 @@ function LoginAsPageContent({ meId }: { meId: string }) {
     <>
       <div className="space-y-4" data-testid="login-as-page">
         {/* Toolbar */}
-        <div className="animate-in fade-in-0 slide-in-from-bottom-2 duration-[280ms] delay-[50ms] fill-mode-backwards ease-out">
+        <div>
           <Card>
             <CardContent className="flex items-center gap-3 pt-4 pb-4">
               <div className="relative flex-1">
@@ -123,10 +125,10 @@ function LoginAsPageContent({ meId }: { meId: string }) {
         </div>
 
         {/* User list */}
-        <div className="animate-in fade-in-0 duration-[280ms] delay-100 fill-mode-backwards ease-out">
+        <div>
           <Card>
             <CardContent className="p-3 space-y-1" data-testid="login-as-list">
-              {isLoading ? (
+              {pending && !showSkeleton ? null : pending ? (
                 <div className="space-y-2">
                   {Array.from({ length: 5 }).map((_, i) => (
                     <div key={i} className="flex items-center gap-3 px-3 py-3 rounded-md">
@@ -151,7 +153,7 @@ function LoginAsPageContent({ meId }: { meId: string }) {
                 filtered.map((u) => (
                   <div
                     key={u.id}
-                    className="flex items-center gap-3 rounded-md px-3 py-2.5 hover:bg-muted/50 transition-colors animate-in fade-in-0 slide-in-from-top-1 [--tw-animation-duration:80ms] [--tw-ease:ease-out]"
+                    className="flex items-center gap-3 rounded-md px-3 py-2.5 hover:bg-muted/50 transition-colors"
                     data-testid={`login-as-row-${u.id}`}
                   >
                     <UserAvatar

@@ -1,3 +1,4 @@
+import { useRoutePending } from '@/hooks/use-route-pending'
 import { useMemo, useState } from 'react'
 import { m } from 'motion/react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
@@ -56,6 +57,7 @@ export function SeniorDashboard() {
   const qc = useQueryClient()
   const { user } = useAuth()
   const { data: summary, isLoading, isError } = useSeniorSummary()
+  const { pending, showSkeleton } = useRoutePending(isLoading)
   const { t } = useLingui()
   const locale = useLocale()
   const fmtUsd = (value: number) => formatMoney(value, 'USD', locale)
@@ -127,7 +129,7 @@ export function SeniorDashboard() {
           userSeniorSharePercent={user?.seniorSharePercent}
           onOpen={() => openPayout([])}
         />
-        {isLoading ? (
+        {pending && !showSkeleton ? null : pending ? (
           <div
             className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3"
             data-testid="senior-kpi-loading"
@@ -153,7 +155,7 @@ export function SeniorDashboard() {
             <m.div
               className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3"
               variants={container}
-              initial="hidden"
+              initial={false}
               animate="show"
               data-testid="senior-kpi-grid"
             >

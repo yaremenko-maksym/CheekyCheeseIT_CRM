@@ -220,10 +220,10 @@ describe('/pending — focusSelectorsAfterActing (pure function, direct)', () =>
 })
 
 describe('/pending — AC6 states', () => {
-  it('loading: shows the skeleton, not the page content', () => {
+  it('loading: shows the skeleton, not the page content', async () => {
     mockState = { ...mockState, isLoading: true }
     renderPage()
-    expect(screen.getByTestId('pending-loading')).toBeInTheDocument()
+    expect(await screen.findByTestId('pending-loading')).toBeInTheDocument()
     expect(screen.queryByTestId('pending-empty')).not.toBeInTheDocument()
   })
 

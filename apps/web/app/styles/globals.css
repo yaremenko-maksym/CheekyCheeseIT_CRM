@@ -58,6 +58,7 @@
   --safe-top: env(safe-area-inset-top);
   --safe-right: env(safe-area-inset-right);
   --safe-bottom: env(safe-area-inset-bottom);
+  --mobile-tab-height: 50px;
   --safe-left: env(safe-area-inset-left);
   --background: oklch(0.98 0 0);
   --foreground: oklch(0.12 0 0);
@@ -323,4 +324,15 @@ input[type='number'] {
   .snackbar-drain {
     animation: none;
   }
+}
+
+/* Legacy portals use the same available height as the shell, including the mobile navigation. */
+body {
+  --modal-bottom: var(--safe-bottom);
+  --modal-height: calc(100dvh - var(--safe-top) - var(--modal-bottom));
+  --modal-center-y: calc(var(--safe-top) + var(--modal-height) / 2);
+}
+
+body:has([data-testid='mobile-tab-bar']) {
+  --modal-bottom: calc(var(--mobile-tab-height) + var(--safe-bottom));
 }

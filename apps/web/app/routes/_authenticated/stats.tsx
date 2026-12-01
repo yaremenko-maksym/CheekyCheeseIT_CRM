@@ -1,3 +1,4 @@
+import { useRoutePending } from '@/hooks/use-route-pending'
 import { createFileRoute, useNavigate } from '@tanstack/react-router'
 import { useQuery } from '@tanstack/react-query'
 import {
@@ -81,6 +82,7 @@ export function StatsPage() {
   // non-privileged viewer, which `computeExtraStats`'s ternary already covers.
   const extra = useMemo(() => (summary ? computeExtraStats(summary) : null), [summary])
 
+  const { pending, showSkeleton } = useRoutePending(isLoading)
   if (!user || !isAdmin) return null
 
   return (
@@ -96,7 +98,7 @@ export function StatsPage() {
               </h2>
             </div>
 
-            {isLoading ? (
+            {pending && !showSkeleton ? null : pending ? (
               <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
                 {Array.from({ length: 8 }).map((_, i) => (
                   <Skeleton key={i} className="h-28 rounded-xl" />

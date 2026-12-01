@@ -194,10 +194,10 @@ beforeEach(async () => {
 })
 
 describe('SeniorDashboard', () => {
-  it('renders loading skeletons while fetching', () => {
+  it('renders loading skeletons while fetching', async () => {
     useSeniorSummaryMock.mockReturnValue({ data: undefined, isLoading: true, isError: false })
     renderDashboard()
-    expect(screen.getByTestId('senior-kpi-loading')).toBeInTheDocument()
+    expect(await screen.findByTestId('senior-kpi-loading')).toBeInTheDocument()
     expect(screen.queryByTestId('senior-kpi-grid')).not.toBeInTheDocument()
   })
 

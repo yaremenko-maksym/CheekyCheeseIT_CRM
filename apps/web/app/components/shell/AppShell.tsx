@@ -78,7 +78,12 @@ export function AppShell({
           className={SHELL_CONTENT_CLASS}
           style={{ scrollbarGutter: 'stable' }}
         >
-          {children}
+          <div
+            className="mx-auto flex h-full w-full min-w-0 max-w-6xl flex-col"
+            data-testid="app-page"
+          >
+            {children}
+          </div>
         </main>
       </div>
       <ByDevice

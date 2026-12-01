@@ -60,7 +60,7 @@ export function ShellLoading() {
       <div className="flex min-w-0 flex-1 flex-col">
         <ByDevice mobile={topBar('mobile')} desktop={topBar('wide')} />
         <div data-testid="loading-content" className={SHELL_CONTENT_CLASS}>
-          <div className="space-y-4 p-4 md:p-6 lg:p-8">
+          <div className="mx-auto w-full max-w-6xl space-y-4 p-4 md:p-6 lg:p-8">
             <Skeleton className="h-8 w-48" />
             <Skeleton className="h-64 rounded-2xl" />
           </div>

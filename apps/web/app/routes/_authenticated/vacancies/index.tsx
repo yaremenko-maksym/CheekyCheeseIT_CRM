@@ -1,3 +1,4 @@
+import { useRoutePending } from '@/hooks/use-route-pending'
 /**
  * /vacancies — task-crm-vacancies-ui §4.1. List of vacancies (ADMIN | HR):
  * status-filter SegmentedToggle, grid of VacancyCard, «Create vacancy» →
@@ -81,9 +82,13 @@ export function VacanciesListPage() {
   // renders ("Rendered fewer hooks than expected"). This route is also
   // gated at the layout level (see use-role-guard.ts), so this remains
   // defense-in-depth, not the only guard.
+  const { pending, showSkeleton } = useRoutePending(isLoading)
+
   if (denied) return null
 
-  if (isLoading) {
+  if (pending && !showSkeleton) return <div className="h-full" aria-busy="true" />
+
+  if (pending) {
     return (
       <div className="flex flex-col h-full">
         <PageHeader>

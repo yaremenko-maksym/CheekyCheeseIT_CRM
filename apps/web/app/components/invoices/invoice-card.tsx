@@ -86,7 +86,7 @@ export function InvoiceCard({
   return (
     <m.div
       layout
-      initial={{ opacity: 0, y: 6 }}
+      initial={false}
       animate={{ opacity: 1, y: 0 }}
       exit={{ opacity: 0, y: -4 }}
       transition={{ duration: 0.2 }}

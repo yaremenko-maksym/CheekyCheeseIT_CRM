@@ -102,7 +102,7 @@ export function InProgressPanel({
 
   return (
     <>
-      <m.div variants={card} initial="hidden" animate="show">
+      <m.div variants={card} initial={false} animate="show">
         <Card data-testid={`${testIdPrefix}-in-progress-panel`}>
           <CardContent className="pt-5 space-y-4">
             {/* Toolbar */}

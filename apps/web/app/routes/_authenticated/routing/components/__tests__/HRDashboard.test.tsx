@@ -50,10 +50,10 @@ beforeEach(() => {
 })
 
 describe('HRDashboard', () => {
-  it('renders loading skeletons while fetching', () => {
+  it('renders loading skeletons while fetching', async () => {
     useHrSummaryMock.mockReturnValue({ data: undefined, isLoading: true, isError: false })
     render(<HRDashboard />)
-    expect(screen.getByTestId('hr-kpi-loading')).toBeInTheDocument()
+    expect(await screen.findByTestId('hr-kpi-loading')).toBeInTheDocument()
     expect(screen.queryByTestId('hr-kpi-grid')).not.toBeInTheDocument()
   })
 

@@ -1,4 +1,7 @@
-import { useEffect, useMemo, useRef } from 'react'
+import { Button } from '@/components/ui/button'
+import { Skeleton } from '@/components/ui/skeleton'
+import { useRoutePending } from '@/hooks/use-route-pending'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link } from '@tanstack/react-router'
 import { FileSignature, FileText, Receipt as ReceiptIcon } from 'lucide-react'
 import { Trans, useLingui } from '@lingui/react/macro'
@@ -49,6 +52,7 @@ export function DocumentsListSection({
     ownerId,
     includeDeleted,
   })
+  const { pending, showSkeleton } = useRoutePending(isLoading)
 
   // Tri-state local filter: includeDeleted=true returns BOTH deleted + active
   // (the backend treats includeDeleted as "no soft-delete filter"). For
@@ -171,13 +175,13 @@ export function DocumentsListSection({
   )
 
   return (
-    <div className="space-y-3">
+    <div className="space-y-3" aria-busy={pending}>
       <div
-        className="text-xs text-muted-foreground"
+        className="min-h-4 text-xs text-muted-foreground"
         data-testid={`documents-counter-${categoryFilter}`}
       >
-        {isLoading ? (
-          '…'
+        {pending ? (
+          showSkeleton && <Skeleton className="h-4 w-24" aria-hidden="true" />
         ) : (
           <DocumentsCounterText
             count={filtered.length}
@@ -187,35 +191,74 @@ export function DocumentsListSection({
         )}
       </div>
 
-      {view === 'grid' ? (
-        <DocumentList
-          documents={filtered}
-          loading={isLoading}
-          viewer={viewer}
-          emptyState={emptyState}
-          onOpen={onOpen}
-          view="grid"
-        />
-      ) : // List view — compact rows
-      isLoading ? (
-        // PR-1 MED fix: pass view='list' so the skeleton renders row-shaped
-        // placeholders instead of card-shaped grid skeletons.
-        <DocumentList
-          documents={[]}
-          loading
-          viewer={viewer}
-          emptyState={emptyState}
-          onOpen={onOpen}
-          view="list"
-        />
+      {pending ? (
+        showSkeleton && <DocumentList documents={[]} loading viewer={viewer} view={view} />
       ) : filtered.length === 0 ? (
-        <>{emptyState}</>
+        emptyState
+      ) : (
+        <DocumentsResults
+          key={JSON.stringify([categoryFilter, ownerId, statusTab, searchQuery, sortKey, view])}
+          documents={filtered}
+          viewer={viewer}
+          onOpen={onOpen}
+          view={view}
+        />
+      )}
+    </div>
+  )
+}
+
+const DOCUMENT_BATCH_SIZE = 40
+
+function DocumentsResults({
+  documents,
+  viewer,
+  onOpen,
+  view,
+}: {
+  documents: Document[]
+  viewer: SessionUser
+  onOpen: (document: Document) => void
+  view: DocumentView
+}) {
+  const [limit, setLimit] = useState(DOCUMENT_BATCH_SIZE)
+  const results = useRef<HTMLDivElement>(null)
+  const nextFocus = useRef<string | null>(null)
+  const visible = documents.slice(0, limit)
+
+  useEffect(() => {
+    if (nextFocus.current === null) return
+    results.current
+      ?.querySelector<HTMLButtonElement>(`[data-doc-id="${CSS.escape(nextFocus.current)}"] button`)
+      ?.focus()
+    nextFocus.current = null
+  }, [limit])
+
+  return (
+    <div ref={results} className="space-y-3">
+      {view === 'grid' ? (
+        <DocumentList documents={visible} loading={false} viewer={viewer} onOpen={onOpen} />
       ) : (
         <div className="flex flex-col gap-1" data-testid="documents-list-view">
-          {filtered.map((doc) => (
+          {visible.map((doc) => (
             <DocumentRow key={doc.id} doc={doc} viewer={viewer} onOpen={onOpen} />
           ))}
         </div>
+      )}
+      {limit < documents.length && (
+        <Button
+          type="button"
+          variant="outline"
+          className="mx-auto flex min-h-11"
+          onClick={(event) => {
+            if (event.detail === 0 || limit + DOCUMENT_BATCH_SIZE >= documents.length) {
+              nextFocus.current = documents[limit]?.id ?? null
+            }
+            setLimit(limit + DOCUMENT_BATCH_SIZE)
+          }}
+        >
+          <Trans>Показати ще</Trans>
+        </Button>
       )}
     </div>
   )

@@ -170,11 +170,11 @@ beforeEach(async () => {
 // ── Tests ───────────────────────────────────────────────────────────────────
 
 describe('DropDashboard', () => {
-  it('renders loading skeletons while fetching', () => {
+  it('renders loading skeletons while fetching', async () => {
     useDropSummaryMock.mockReturnValue({ data: undefined, isLoading: true, isError: false })
     useDropProjectsMock.mockReturnValue({ data: undefined, isLoading: true })
     renderDashboard()
-    expect(screen.getByTestId('drop-kpi-loading')).toBeInTheDocument()
+    expect(await screen.findByTestId('drop-kpi-loading')).toBeInTheDocument()
     expect(screen.queryByTestId('drop-kpi-grid')).not.toBeInTheDocument()
     // task-drop-sees-own-obligations, security-review round 2 (mutation-gate
     // closure): the loading grid was widened from 3 to 4 skeletons when the

@@ -49,7 +49,7 @@ export function ProjectHero({
   const { t } = useLingui()
   const locale = useLocale()
   return (
-    <div className="relative overflow-hidden rounded-2xl border border-border/40 bg-card animate-in fade-in-0 slide-in-from-top-2 duration-[350ms] ease-out">
+    <div className="relative overflow-hidden rounded-2xl border border-border/40 bg-card">
       {/* Ambient glow blob */}
       <div
         className="pointer-events-none absolute -top-16 -left-16 h-64 w-64 rounded-full opacity-[0.07] blur-3xl"

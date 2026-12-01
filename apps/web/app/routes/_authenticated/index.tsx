@@ -1,3 +1,4 @@
+import { useRoutePending } from '@/hooks/use-route-pending'
 import { createFileRoute, useNavigate } from '@tanstack/react-router'
 import { Briefcase, CalendarClock, Clock, Users } from 'lucide-react'
 import { m } from 'motion/react'
@@ -143,6 +144,7 @@ function AdminDashboard() {
   const { data: summary, isLoading, isError } = useAdminSummary()
   const { t } = useLingui()
 
+  const { pending, showSkeleton } = useRoutePending(isLoading)
   // One row-action dialog open at a time. Each holds the TransactionDto adapted
   // from the slim admin-summary row (ActiveTransactionsTable builds it). The
   // reused finance dialogs operate on tx.id / tx.payoutRequestId — both are
@@ -180,7 +182,7 @@ function AdminDashboard() {
         {/* KPI grid — 4 одинаковые нейтральные карточки. `items-stretch` + KpiCard
             `h-full` делают ВСЕ карточки одной высоты, даже если заголовок
             «Проектов не оплачено в этом месяце» переносится на 2 строки. */}
-        {isLoading ? (
+        {pending && !showSkeleton ? null : pending ? (
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4" data-testid="admin-kpi-loading">
             {Array.from({ length: 4 }).map((_, i) => (
               <div key={i} className="h-28 w-full animate-pulse rounded-lg bg-muted" />
@@ -201,7 +203,7 @@ function AdminDashboard() {
           <m.div
             className="grid items-stretch gap-4 sm:grid-cols-2 lg:grid-cols-4"
             variants={container}
-            initial="hidden"
+            initial={false}
             animate="show"
             data-testid="admin-kpi-grid"
           >
@@ -249,7 +251,7 @@ function AdminDashboard() {
             `container` variant), so it animates with the SAME transition as `item`
             via explicit initial/animate (no reliance on parent variant propagation,
             which would never fire here and leave the table un-animated). */}
-        <m.div initial={item.hidden} animate={item.show}>
+        <m.div initial={false} animate={item.show}>
           <Card>
             <CardHeader>
               <CardTitle className="text-base">
@@ -257,13 +259,15 @@ function AdminDashboard() {
               </CardTitle>
             </CardHeader>
             <CardContent className="p-0">
-              <ActiveTransactionsTable
-                transactions={summary?.activeTransactions ?? []}
-                loading={isLoading}
-                onConfirmPayout={setConfirmPayoutTx}
-                onSettleSeniorPayout={setSettleSeniorTx}
-                onPaySalary={setPaySalaryTx}
-              />
+              {(!pending || showSkeleton) && (
+                <ActiveTransactionsTable
+                  transactions={summary?.activeTransactions ?? []}
+                  loading={pending}
+                  onConfirmPayout={setConfirmPayoutTx}
+                  onSettleSeniorPayout={setSettleSeniorTx}
+                  onPaySalary={setPaySalaryTx}
+                />
+              )}
             </CardContent>
           </Card>
         </m.div>

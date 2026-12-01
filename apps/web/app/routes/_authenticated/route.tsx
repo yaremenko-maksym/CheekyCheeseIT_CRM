@@ -128,7 +128,7 @@ function CrmLayout() {
     // onboarding, the impersonation banner must still be accessible so the
     // admin can return to their own session without being trapped.
     return (
-      <div className="flex flex-col min-h-screen">
+      <div className="flex flex-col min-h-dvh">
         {user.impersonating && <ImpersonationBanner user={user} onStopped={() => {}} />}
         <Outlet />
       </div>

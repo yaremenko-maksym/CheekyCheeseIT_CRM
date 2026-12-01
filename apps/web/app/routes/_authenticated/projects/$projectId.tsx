@@ -1,3 +1,4 @@
+import { useRoutePending } from '@/hooks/use-route-pending'
 import { createFileRoute } from '@tanstack/react-router'
 import { useQuery } from '@tanstack/react-query'
 import { m } from 'motion/react'
@@ -100,6 +101,8 @@ function ProjectDetailPage() {
   // count between renders ("Rendered fewer hooks than expected"). This
   // route is also gated at the layout level (see use-role-guard.ts), so
   // this remains defense-in-depth, not the only guard.
+  const { pending, showSkeleton } = useRoutePending(isLoading)
+
   if (denied) return null
 
   // QA-LOW-2: a refused (403) or missing (404) project ends the skeleton, like the team page.
@@ -112,7 +115,9 @@ function ProjectDetailPage() {
     return <ProjectLoadError message={error.message} onRetry={() => void refetch()} />
   }
 
-  if (isLoading || !project) {
+  if (pending && !showSkeleton) return <div className="h-full" aria-busy="true" />
+
+  if (pending || !project) {
     return (
       <div className="space-y-6 px-4 sm:px-6" data-testid="project-detail-skeleton">
         <Skeleton className="h-8 w-48" />
@@ -241,7 +246,7 @@ function ProjectDetailPage() {
 
           {activeTab === 'finance' && canSeeProjectFinance && (
             <m.div
-              initial={{ opacity: 0, y: 8 }}
+              initial={false}
               animate={{ opacity: 1, y: 0 }}
               transition={{ duration: 0.3, delay: 0.16 }}
             >

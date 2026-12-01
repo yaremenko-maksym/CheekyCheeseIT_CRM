@@ -97,7 +97,7 @@ describe('ShellLoading', () => {
       expect.arrayContaining([
         'overflow-y-auto',
         'sm:pl-0',
-        'pb-[calc(50px+16px+var(--safe-bottom))]',
+        'pb-[calc(var(--mobile-tab-height)+16px+var(--safe-bottom))]',
         'sm:pb-[var(--safe-bottom)]',
       ]),
     )

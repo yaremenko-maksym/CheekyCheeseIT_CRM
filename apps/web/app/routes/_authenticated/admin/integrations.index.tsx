@@ -1,3 +1,4 @@
+import { useRoutePending } from '@/hooks/use-route-pending'
 import { useEffect, useState } from 'react'
 import { createFileRoute } from '@tanstack/react-router'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
@@ -53,6 +54,7 @@ function MeetingRecorderIntegrationsPage() {
   const { t, i18n } = useLingui()
   const queryClient = useQueryClient()
   const connectionsQuery = useMeetingRecorderConnections()
+  const { pending, showSkeleton } = useRoutePending(connectionsQuery.isLoading)
   const [createOpen, setCreateOpen] = useState(false)
   const [renameConnection, setRenameConnection] = useState<MeetingRecorderConnectionDto | null>(
     null,
@@ -130,7 +132,7 @@ function MeetingRecorderIntegrationsPage() {
   }
 
   return (
-    <div className="flex max-w-3xl flex-col gap-4">
+    <div className="mx-auto flex w-full flex-col gap-4">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <p className="text-sm text-muted-foreground">
           <Trans>
@@ -143,7 +145,7 @@ function MeetingRecorderIntegrationsPage() {
         </Button>
       </div>
 
-      {connectionsQuery.isLoading ? (
+      {pending && !showSkeleton ? null : pending ? (
         <div className="space-y-3">
           {[0, 1].map((item) => (
             <Card key={item}>

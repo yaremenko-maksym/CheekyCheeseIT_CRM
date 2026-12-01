@@ -121,9 +121,9 @@ describe('JobQueueList', () => {
     expect(screen.getByTestId(`job-queue-row-${B.opportunityId}`)).toHaveTextContent('Beta role')
   })
 
-  it('shows skeletons and no list while the first page loads', () => {
+  it('shows skeletons and no list while the first page loads', async () => {
     renderList({ items: undefined, status: 'pending' })
-    expect(screen.getByTestId('job-queue-loading')).toHaveTextContent('Завантажуємо чергу…')
+    expect(await screen.findByTestId('job-queue-loading')).toHaveTextContent('Завантажуємо чергу…')
     expect(screen.getByText('Завантажуємо чергу…')).toHaveClass('sr-only')
     expect(screen.queryByTestId('job-queue-list')).toBeNull()
     // three placeholder rows

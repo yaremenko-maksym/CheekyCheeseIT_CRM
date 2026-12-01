@@ -11,7 +11,7 @@ import { Button } from '@/components/ui/button'
  */
 export function NotFound() {
   return (
-    <div className="flex min-h-screen flex-col items-center justify-center bg-background px-4 text-center">
+    <div className="flex min-h-dvh flex-1 in-[#app-content]:min-h-0 flex-col items-center justify-center bg-background px-4 text-center">
       <div className="flex h-16 w-16 items-center justify-center rounded-2xl border border-border bg-muted/30 text-muted-foreground">
         <Compass className="h-8 w-8" />
       </div>
