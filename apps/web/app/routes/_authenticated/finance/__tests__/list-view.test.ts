@@ -2,7 +2,14 @@
 import { describe, expect, it } from 'vitest'
 import type { TransactionDto } from '@crm/shared'
 import { COMPANY_ACCOUNT_LABEL } from '@crm/shared'
-import { amountSign, amountTone, counterpartyTitle, groupByDay, dayKind } from '../list-view'
+import {
+  amountFigure,
+  amountSign,
+  amountTone,
+  counterpartyTitle,
+  groupByDay,
+  dayKind,
+} from '../list-view'
 
 const ME = 'me'
 
@@ -126,5 +133,32 @@ describe('counterpartyTitle (§3.5, the «Опис» cell and sort=description)'
     expect(counterpartyTitle(fromMe, 'SENIOR', ME, CO)).toBe(CO)
     // ADMIN never takes the person branch, even on their own id.
     expect(counterpartyTitle(toMe, 'ADMIN', ME, CO)).toBe('Я')
+  })
+})
+
+describe('amountFigure (§3.5, one figure for the list and the table)', () => {
+  const RATES = { usdUah: '40', usdtUah: '40', eurUah: '44', date: '2026-11-10' }
+  it('USD keeps the stored amount with the viewer sign and tone', () => {
+    const f = amountFigure(tx({ type: 'SENIOR_INCOME', amount: '4800' }), 'ADMIN', ME, RATES)
+    expect(f.tone).toBe('positive')
+    expect(f.approx).toBe(false)
+    expect(f.text.startsWith('+')).toBe(true)
+    expect(f.text).toContain('4')
+  })
+  it('a UAH row with rates shows «≈» and the USD value', () => {
+    const f = amountFigure(
+      tx({ type: 'EXPENSE', amount: '4000', currency: 'UAH' }),
+      'ADMIN',
+      ME,
+      RATES,
+    )
+    expect(f.approx).toBe(true)
+    expect(f.text.startsWith('≈ −')).toBe(true)
+    expect(f.text).toContain('100')
+  })
+  it('without rates a UAH row keeps its own currency, no «≈»', () => {
+    const f = amountFigure(tx({ amount: '4000', currency: 'UAH' }), 'ADMIN', ME, undefined)
+    expect(f.approx).toBe(false)
+    expect(f.text).toContain('4')
   })
 })

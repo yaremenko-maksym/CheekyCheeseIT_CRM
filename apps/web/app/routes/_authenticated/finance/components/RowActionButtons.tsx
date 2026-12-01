@@ -222,6 +222,9 @@ interface RowActionMenuProps extends RowActionButtonsProps {
   /** «Відкрити» (`Enter`): opens the side panel. */
   onOpen: (tx: TransactionDto) => void
   className?: string
+  /** Controlled open state, so the row can open it from `Shift+F10` / the context-menu key. */
+  open?: boolean
+  onOpenChange?: (open: boolean) => void
 }
 
 /**
@@ -235,6 +238,8 @@ export function RowActionMenu({
   currentUserId,
   onOpen,
   className,
+  open,
+  onOpenChange,
   ...h
 }: RowActionMenuProps) {
   const { t, i18n } = useLingui()
@@ -258,7 +263,11 @@ export function RowActionMenu({
     </DropdownMenuItem>
   )
   return (
-    <DropdownMenu modal={false}>
+    <DropdownMenu
+      modal={false}
+      {...(open !== undefined ? { open } : {})}
+      {...(onOpenChange ? { onOpenChange } : {})}
+    >
       <DropdownMenuTrigger asChild>
         <Button
           type="button"

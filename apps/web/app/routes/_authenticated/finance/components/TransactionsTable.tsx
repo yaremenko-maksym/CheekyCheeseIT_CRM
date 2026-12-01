@@ -1,6 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { AnimatePresence } from 'motion/react'
-import { Search, ArrowUpDown, ChevronDown, X, Trash2 } from 'lucide-react'
+import { Search, X, Trash2 } from 'lucide-react'
 import { Trans, useLingui } from '@lingui/react/macro'
 import type { TransactionDto } from '@crm/shared'
 import { trackFeatureClick } from '@/lib/telemetry'
@@ -25,7 +24,7 @@ import {
   type FinanceSort,
 } from '../finance-search'
 import { DEFAULT_PAGE_SIZE } from '../hooks/usePaginatedFilter'
-import { TransactionRow } from './TransactionRow'
+import { DeskTable } from './DeskTable'
 import { Pagination } from './Pagination'
 
 // ── Shared UI primitives ───────────────────────────────────────────────────────
@@ -74,39 +73,6 @@ function FilterBar({
         </Button>
       )}
     </div>
-  )
-}
-
-function SortButton({
-  label,
-  active,
-  dir,
-  onClick,
-}: {
-  label: string
-  active: boolean
-  dir: SortDir
-  onClick: () => void
-}) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      className={cn(
-        'inline-flex items-center gap-1 rounded-md border px-2.5 py-1 text-xs font-medium transition-colors h-8',
-        active
-          ? 'border-primary/40 bg-primary/10 text-primary'
-          : 'border-border bg-muted/30 text-muted-foreground hover:bg-muted/60',
-      )}
-    >
-      <ArrowUpDown className="h-3 w-3" />
-      {label}
-      {active && (
-        <ChevronDown
-          className={cn('h-3 w-3 transition-transform', dir === 'asc' && 'rotate-180')}
-        />
-      )}
-    </button>
   )
 }
 
@@ -184,6 +150,8 @@ export function TransactionsTable({
   onRestore,
   showDeleted,
   onToggleShowDeleted,
+  selectedId,
+  onMove,
 }: {
   transactions: TransactionDto[]
   loading: boolean
@@ -203,12 +171,12 @@ export function TransactionsTable({
   /**
    * task-senior-settle-in-tx-row. ADMIN clicks «Выплатить» on a
    * SENIOR_PENDING_PAYOUT row (PENDING_PAYMENT) — settles the senior IOU from
-   * the company account. Passed straight to TransactionRow.
+   * the company account. Reaches the row's «…» menu.
    */
   onSettleSeniorPayout: (tx: TransactionDto) => void
   /**
-   * Opens PayoutDetailDialog for PENDING_PAYMENT rows. Passed straight to
-   * TransactionRow; receives the payout_request id (already resolved by the
+   * Opens PayoutDetailDialog for PENDING_PAYMENT rows. Reaches the row's
+   * «…» menu; receives the payout_request id (already resolved by the
    * row from tx.payoutRequestId).
    */
   onOpenPayoutDetail: (payoutRequestId: string) => void
@@ -224,14 +192,14 @@ export function TransactionsTable({
   onConfirmPayout: (tx: TransactionDto) => void
   /**
    * task-receipts-frontend. Opens `AttachReceiptSheet` for the row's tx
-   * (attach/replace). Passed straight to `TransactionRow` — RBAC/status
+   * (attach/replace). Reaches the row's «…» menu — RBAC/status
    * gate is `canAttachReceipt`, applied inside the row.
    */
   onAttachReceipt?: (tx: TransactionDto) => void
   onDetail: (tx: TransactionDto) => void
   /**
-   * task-soft-delete-and-money-audit. ADMIN-only restore action, passed
-   * straight through to TransactionRow (which additionally gates it to
+   * task-soft-delete-and-money-audit. ADMIN-only restore action, reaching
+   * the row's «…» menu (which additionally gates it to
    * ADMIN + an already-deleted row).
    */
   onRestore?: (tx: TransactionDto) => void
@@ -243,6 +211,10 @@ export function TransactionsTable({
    */
   showDeleted?: boolean
   onToggleShowDeleted?: () => void
+  /** The row whose side panel is open (§3.3). */
+  selectedId?: string | null
+  /** ↑ / ↓ moved the row focus; the docked panel retargets (§3.3). */
+  onMove?: (tx: TransactionDto) => void
 }) {
   const { t } = useLingui()
   // task-i18n-stage3d-pr1 (Task 1, Step 4, template G-fin). Moved off the
@@ -374,22 +346,6 @@ export function TransactionsTable({
             )}
           </>
         }
-        sortSlot={
-          <div className="flex gap-1.5">
-            <SortButton
-              label={t`Дата`}
-              active={sortKey === 'date'}
-              dir={sortDir}
-              onClick={() => toggleSort('date')}
-            />
-            <SortButton
-              label={t`Сума`}
-              active={sortKey === 'amount'}
-              dir={sortDir}
-              onClick={() => toggleSort('amount')}
-            />
-          </div>
-        }
         onClear={onClear}
         hasActive={canReset}
       />
@@ -399,18 +355,15 @@ export function TransactionsTable({
           <table className="w-full">
             <thead>
               <tr className="border-b border-border text-xs text-muted-foreground">
-                <th className="py-3 px-4 text-left font-medium">{t`Тип`}</th>
-                <th className="py-3 px-4 text-left font-medium">{t`Учасник / Проєкт`}</th>
-                <th className="py-3 px-4 text-left font-medium">{t`Сума`}</th>
                 <th className="py-3 px-4 text-left font-medium">{t`Дата`}</th>
-                <th className="py-3 px-4 text-left font-medium">{t`Статус`}</th>
-                <th className="py-3 px-4 text-left font-medium">{t`Дії`}</th>
+                <th className="py-3 px-4 text-left font-medium">{t`Опис`}</th>
+                <th className="py-3 px-4 text-right font-medium">{t`Сума`}</th>
               </tr>
             </thead>
             <tbody>
               {Array.from({ length: 6 }).map((_, i) => (
                 <tr key={i} className="border-b border-border/50">
-                  <td className="py-3 px-4" colSpan={6}>
+                  <td className="py-3 px-4" colSpan={3}>
                     <Skeleton className="h-5 w-full" />
                   </td>
                 </tr>
@@ -421,60 +374,32 @@ export function TransactionsTable({
       ) : view.rows.length === 0 ? (
         <EmptyState filtered={search.q !== undefined || hasActiveFilters(search)} />
       ) : (
-        <div className="overflow-x-auto">
-          <table className="w-full">
-            <thead>
-              <tr className="border-b border-border text-xs text-muted-foreground">
-                <th className="py-3 px-4 text-left font-medium">{t`Тип`}</th>
-                <th className="py-3 px-4 text-left font-medium">{t`Учасник / Проєкт`}</th>
-                <th className="py-3 px-4 text-left font-medium">{t`Сума`}</th>
-                <th className="py-3 px-4 text-left font-medium">{t`Дата`}</th>
-                <th className="py-3 px-4 text-left font-medium">{t`Статус`}</th>
-                <th className="py-3 px-4 text-left font-medium">{t`Дії`}</th>
-              </tr>
-            </thead>
-            <tbody>
-              {/* task-finance-sort-date-and-jump (AC4). `mode="popLayout"`
-                  removes exiting elements from flow via `position: absolute`
-                  so siblings can reflow immediately — but a `<tr>` cannot be
-                  meaningfully absolutely positioned: it falls out of the
-                  table's layout context and jumps to the top-left of the
-                  nearest positioned ancestor. Re-sorting keeps every row's
-                  key but changes their order, which popLayout treats as a
-                  reflow for the WHOLE list — hence the entire table visibly
-                  jumping on every sort toggle. `mode="sync"` (the default —
-                  named explicitly so it isn't mistaken for an oversight)
-                  keeps the enter/exit animations below and drops only the
-                  absolute-positioning reflow trick, which tables can't use
-                  anyway. */}
-              <AnimatePresence mode="sync" initial={false}>
-                {view.rows.map((tx) => (
-                  <TransactionRow
-                    key={tx.id}
-                    tx={tx}
-                    role={role}
-                    rates={rates}
-                    currentUserId={currentUserId ?? null}
-                    transactions={transactions}
-                    onValidate={onValidate}
-                    onEdit={onEdit}
-                    onAdminEdit={onAdminEdit}
-                    onDelete={onDelete}
-                    onPaySalary={onPaySalary}
-                    onAddSalaryPart={onAddSalaryPart}
-                    onSettleSeniorPayout={onSettleSeniorPayout}
-                    onOpenPayoutDetail={onOpenPayoutDetail}
-                    {...(onInitiatePayout ? { onInitiatePayout } : {})}
-                    onConfirmPayout={onConfirmPayout}
-                    {...(onAttachReceipt ? { onAttachReceipt } : {})}
-                    {...(onRestore ? { onRestore } : {})}
-                    onClick={onDetail}
-                  />
-                ))}
-              </AnimatePresence>
-            </tbody>
-          </table>
-        </div>
+        <DeskTable
+          rows={view.rows}
+          role={role}
+          currentUserId={currentUserId}
+          rates={rates}
+          handlers={{
+            onValidate,
+            onEdit,
+            onAdminEdit,
+            onDelete,
+            onPaySalary,
+            onAddSalaryPart,
+            onSettleSeniorPayout,
+            onOpenPayoutDetail,
+            onConfirmPayout,
+            ...(onInitiatePayout ? { onInitiatePayout } : {}),
+            ...(onAttachReceipt ? { onAttachReceipt } : {}),
+            ...(onRestore ? { onRestore } : {}),
+          }}
+          selectedId={selectedId ?? null}
+          sort={sortKey}
+          dir={sortDir}
+          onSort={toggleSort}
+          onOpen={onDetail}
+          onMove={(tx) => onMove?.(tx)}
+        />
       )}
       {/* A-5: the pager shows only from 51 matching rows. */}
       {!loading && view.showPager && (

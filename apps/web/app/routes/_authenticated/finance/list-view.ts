@@ -1,5 +1,7 @@
 import { COMPANY_ACCOUNT_LABEL, transactionBusinessDay, type TransactionDto } from '@crm/shared'
+import { formatAmount } from '@/lib/format-amount'
 import { displayCounterpartyLabel } from './components/counterparty-label'
+import { toUsd, type ExchangeRates } from './constants'
 
 /** U+2212 and «+»: the glyph is spoken as a word («мінус» / «плюс»), never a hyphen-minus. */
 export type AmountSign = '−' | '+'
@@ -52,6 +54,23 @@ export function counterpartyTitle(
 /** R4-09: «+» takes the positive ink only on a live row; a rejected or deleted row keeps the default. */
 export function amountTone(sign: AmountSign, tx: TransactionDto): 'positive' | 'default' {
   return sign === '+' && tx.status !== 'REJECTED' && !tx.deletedAt ? 'positive' : 'default'
+}
+
+export type AmountFigure = { text: string; tone: 'positive' | 'default'; approx: boolean }
+
+/** The signed figure of a row: USD / USDT as stored, any other currency «≈» in USD when rates exist. */
+export function amountFigure(
+  tx: TransactionDto,
+  role: string,
+  currentUserId: string | null | undefined,
+  rates: ExchangeRates | undefined,
+): AmountFigure {
+  const sign = amountSign(tx, role, currentUserId)
+  const approx = !!rates && tx.currency !== 'USD' && tx.currency !== 'USDT'
+  const text = approx
+    ? `≈ ${sign}${formatAmount(toUsd(tx.amount, tx.currency, rates), 'USD')}`
+    : `${sign}${formatAmount(tx.amount, tx.currency)}`
+  return { text, tone: amountTone(sign, tx), approx }
 }
 
 export type DayKind =

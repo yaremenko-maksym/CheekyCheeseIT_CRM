@@ -14,14 +14,12 @@ import {
   DropdownMenuRadioItem,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
-import { formatAmount } from '@/lib/format-amount'
 import { useLocale } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
 import {
   STATUS_COLORS,
   STATUS_LABEL_MESSAGES,
   TYPE_LABEL_MESSAGES,
-  toUsd,
   type ExchangeRates,
 } from '../constants'
 import {
@@ -32,7 +30,7 @@ import {
   patchSearch,
   type FinanceSearch,
 } from '../finance-search'
-import { amountSign, amountTone, counterpartyTitle, dayKind, groupByDay } from '../list-view'
+import { amountFigure, counterpartyTitle, dayKind, groupByDay } from '../list-view'
 import { displayCounterpartyLabel } from './counterparty-label'
 import { FinanceFilterSheet } from './FinanceFilterSheet'
 
@@ -68,6 +66,23 @@ function partiesLine(tx: TransactionDto, company: string): string {
   const from = tx.senderName ?? label(tx.senderLabel) ?? tx.projectName ?? '—'
   const to = tx.receiverName ?? label(tx.receiverLabel) ?? '—'
   return `${from} → ${to}`
+}
+
+/** «Видалено» on a deleted row, else the status on every non-`PAID` row; nothing on a paid one. */
+export function RowStatusPill({ tx }: { tx: TransactionDto }) {
+  const { t, i18n } = useLingui()
+  if (tx.deletedAt)
+    return (
+      <span className="rounded-full border border-border px-2 text-xs leading-5 text-muted-foreground">
+        {t`Видалено`}
+      </span>
+    )
+  if (tx.status === 'PAID') return null
+  return (
+    <span className={cn('rounded-full border px-2 text-xs leading-5', STATUS_COLORS[tx.status])}>
+      {i18n._(STATUS_LABEL_MESSAGES[tx.status])}
+    </span>
+  )
 }
 
 export function TransactionList({
@@ -195,22 +210,9 @@ export function TransactionList({
   }
 
   const renderRow = (tx: TransactionDto) => {
-    const sign = amountSign(tx, role, currentUserId)
-    const tone = amountTone(sign, tx)
-    const approx = !!rates && tx.currency !== 'USD' && tx.currency !== 'USDT'
-    const figure = approx
-      ? `≈ ${sign}${formatAmount(toUsd(tx.amount, tx.currency, rates), 'USD')}`
-      : `${sign}${formatAmount(tx.amount, tx.currency)}`
+    const { text: figure, tone } = amountFigure(tx, role, currentUserId, rates)
     const hasReceipt = !!(tx.receiptDocumentId || tx.receiptExternalUrl)
-    const pill = tx.deletedAt ? (
-      <span className="rounded-full border border-border px-2 text-xs leading-5 text-muted-foreground">
-        {t`Видалено`}
-      </span>
-    ) : tx.status !== 'PAID' ? (
-      <span className={cn('rounded-full border px-2 text-xs leading-5', STATUS_COLORS[tx.status])}>
-        {i18n._(STATUS_LABEL_MESSAGES[tx.status])}
-      </span>
-    ) : null
+    const pill = <RowStatusPill tx={tx} />
     return (
       <li key={tx.id} data-testid="finance-list-row" className={cn(tx.deletedAt && 'opacity-60')}>
         <ListRow
@@ -226,7 +228,7 @@ export function TransactionList({
           type={i18n._(TYPE_LABEL_MESSAGES[tx.type])}
           project={tx.projectName ?? undefined}
           trailing={
-            pill || hasReceipt ? (
+            tx.deletedAt || tx.status !== 'PAID' || hasReceipt ? (
               <>
                 {pill}
                 {hasReceipt ? (

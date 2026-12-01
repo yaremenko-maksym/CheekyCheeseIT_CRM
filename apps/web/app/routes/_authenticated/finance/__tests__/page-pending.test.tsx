@@ -4,6 +4,7 @@
  * payouts state, and the ADMIN-only table wiring (show-deleted toggle, restore action).
  */
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import type { SessionUser, TransactionDto } from '@crm/shared'
@@ -168,6 +169,7 @@ describe('/finance — loaded', () => {
   it('ADMIN gets the restore action on a deleted row', async () => {
     transactions.reply = Promise.resolve({ data: [DELETED_TX] })
     renderPage('ADMIN')
+    await userEvent.setup().click(await screen.findByTestId(`tx-row-menu-${DELETED_TX.id}`))
     expect(await screen.findByTestId(`tx-row-restore-${DELETED_TX.id}`)).toBeInTheDocument()
   })
 })

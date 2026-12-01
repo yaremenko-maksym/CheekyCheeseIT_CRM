@@ -2,8 +2,8 @@
  * TransactionsTable — pins the filter / sort / empty-state behaviour that used
  * to live inline in `finance/index.tsx` (extracted verbatim, pure move).
  *
- * `TransactionRow` is stubbed to a bare `<tr>` so the assertions are about the
- * table's own filtering, sorting and chrome, not the row's per-role actions.
+ * `DeskTable` is stubbed to bare rows and two sort buttons so the assertions are about the
+ * table's own filtering, sorting and chrome; the rows have their own test (`DeskTable.test`).
  */
 import { describe, expect, it, vi, beforeAll, beforeEach, afterEach } from 'vitest'
 import {
@@ -37,36 +37,45 @@ function render(ui: ReactElement): RenderResult {
   return rtlRender(ui, { wrapper: I18nTestProvider })
 }
 
-const animatePresenceProps = vi.hoisted(() => vi.fn())
-vi.mock('motion/react', () => ({
-  AnimatePresence: (props: { children: React.ReactNode }) => {
-    animatePresenceProps(props)
-    return props.children
-  },
-}))
-
 const trackFeatureClick = vi.fn()
 vi.mock('@/lib/telemetry', () => ({
   trackFeatureClick: (...args: unknown[]) => trackFeatureClick(...args),
 }))
 
-vi.mock('../TransactionRow', () => ({
-  TransactionRow: ({
-    tx,
-    onClick,
+vi.mock('../DeskTable', () => ({
+  DeskTable: ({
+    rows,
+    onOpen,
+    onSort,
     currentUserId,
   }: {
-    tx: TransactionDto
-    onClick: (tx: TransactionDto) => void
-    currentUserId: string | null
+    rows: TransactionDto[]
+    onOpen: (tx: TransactionDto) => void
+    onSort: (key: 'date' | 'amount') => void
+    currentUserId: string | null | undefined
   }) => (
-    <tr
-      data-testid={`row-${tx.id}`}
-      data-current-user={String(currentUserId)}
-      onClick={() => onClick(tx)}
-    >
-      <td>{tx.id}</td>
-    </tr>
+    <>
+      <button type="button" onClick={() => onSort('date')}>
+        Дата
+      </button>
+      <button type="button" onClick={() => onSort('amount')}>
+        Сума
+      </button>
+      <table>
+        <tbody>
+          {rows.map((tx) => (
+            <tr
+              key={tx.id}
+              data-testid={`row-${tx.id}`}
+              data-current-user={String(currentUserId ?? null)}
+              onClick={() => onOpen(tx)}
+            >
+              <td>{tx.id}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </>
   ),
 }))
 
@@ -148,7 +157,7 @@ async function chooseOption(comboboxIndex: number, optionName: string) {
   await userEvent.click(await screen.findByRole('option', { name: optionName }))
 }
 
-const COLUMN_HEADERS = ['Тип', 'Учасник / Проєкт', 'Сума', 'Дата', 'Статус', 'Дії']
+const SKELETON_HEADERS = ['Дата', 'Опис', 'Сума']
 
 describe('TransactionsTable', () => {
   const a = tx({
@@ -211,41 +220,6 @@ describe('TransactionsTable', () => {
     expect(rowOrder()).toEqual(['y', 'z', 'x'])
     await userEvent.click(screen.getByRole('button', { name: 'Дата' }))
     expect(rowOrder()).toEqual(['x', 'z', 'y'])
-  })
-
-  it('marks the active sort button, shows the chevron only on it and rotates it for ascending', async () => {
-    renderTable([a, b, c])
-    const date = screen.getByRole('button', { name: 'Дата' })
-    const amount = screen.getByRole('button', { name: 'Сума' })
-
-    expect(date).toHaveClass(
-      'rounded-md',
-      'h-8',
-      'border-primary/40',
-      'bg-primary/10',
-      'text-primary',
-    )
-    expect(amount).toHaveClass(
-      'rounded-md',
-      'h-8',
-      'border-border',
-      'bg-muted/30',
-      'text-muted-foreground',
-    )
-    expect(date.innerHTML).toContain('lucide-chevron-down')
-    expect(date.innerHTML).toContain('transition-transform')
-    expect(date.innerHTML).not.toContain('rotate-180')
-    expect(amount.innerHTML).not.toContain('lucide-chevron-down')
-
-    await userEvent.click(date)
-    expect(date.innerHTML).toContain('rotate-180')
-
-    await userEvent.click(amount)
-    expect(amount).toHaveClass('text-primary')
-    expect(date).toHaveClass('text-muted-foreground')
-    expect(date.innerHTML).not.toContain('lucide-chevron-down')
-    expect(amount.innerHTML).toContain('lucide-chevron-down')
-    expect(amount.innerHTML).not.toContain('rotate-180')
   })
 
   it('filters by search across sender/receiver/label/project names, case-insensitively', async () => {
@@ -368,13 +342,6 @@ describe('TransactionsTable', () => {
     expect(statusOptions).toHaveLength(8)
   })
 
-  it('keeps AnimatePresence initial={false} so first-mount rows do not replay the enter animation', () => {
-    animatePresenceProps.mockClear()
-    renderTable([a])
-    expect(animatePresenceProps).toHaveBeenCalled()
-    expect(animatePresenceProps.mock.calls[0]![0]).toMatchObject({ initial: false, mode: 'sync' })
-  })
-
   it('re-translates the type / status option labels when the locale switches without a remount', async () => {
     renderTable([a])
     const [typeSelect, statusSelect] = screen.getAllByRole('combobox')
@@ -428,19 +395,13 @@ describe('TransactionsTable', () => {
     expect(rowOrder()).toEqual(['b', 'c', 'a'])
   })
 
-  it('renders the column headers in the data table', () => {
-    renderTable([a])
-    const headers = screen.getAllByRole('columnheader').map((h) => h.textContent)
-    expect(headers).toEqual(COLUMN_HEADERS)
-  })
-
   it('renders skeleton rows with the column headers (and no data rows) while loading', () => {
     renderTable([a], { loading: true })
     expect(screen.queryByTestId('row-a')).not.toBeInTheDocument()
     // 1 header row + 6 skeleton rows
     expect(screen.getAllByRole('row')).toHaveLength(7)
     const headers = screen.getAllByRole('columnheader').map((h) => h.textContent)
-    expect(headers).toEqual(COLUMN_HEADERS)
+    expect(headers).toEqual(SKELETON_HEADERS)
     expect(
       screen.queryByText('Транзакцій ще немає — створіть першу кнопкою «Нова транзакція»'),
     ).not.toBeInTheDocument()
