@@ -46,6 +46,7 @@ type Call = { from?: string; join?: string; on?: string; fields: string[]; where
 
 function fakeDb(rows: { team?: unknown[]; member?: unknown[]; owned?: unknown[] }) {
   const calls: Call[] = []
+  const params: Record<string, unknown[]> = {}
   const select = (fields: Record<string, unknown>) => {
     const c: Call = { fields: Object.keys(fields) }
     calls.push(c)
@@ -60,7 +61,9 @@ function fakeDb(rows: { team?: unknown[]; member?: unknown[]; owned?: unknown[] 
         return b
       },
       where(w: unknown) {
-        c.where = compileWhere(w).sql
+        const compiled = compileWhere(w)
+        c.where = compiled.sql
+        params[c.from ?? ''] = compiled.params
         return b
       },
       then(res: (v: unknown[]) => unknown) {
@@ -71,7 +74,7 @@ function fakeDb(rows: { team?: unknown[]; member?: unknown[]; owned?: unknown[] 
     }
     return b
   }
-  return { db: { db: { select } } as never, calls }
+  return { db: { db: { select } } as never, calls, params }
 }
 
 beforeEach(() => exclusive.mockReset())
@@ -249,6 +252,7 @@ describe('assertManagerDropRoleChange (owner 2026-12-01, CR-M-1)', () => {
       where:
         '("team_members"."user_id" = $1 and "team_members"."left_at" is null and "teams"."type" = $2)',
     })
+    expect(h.params['team_members']).toEqual(['u-1', 'DROP'])
   })
 
   it.each([

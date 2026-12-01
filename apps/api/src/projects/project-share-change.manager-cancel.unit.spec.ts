@@ -7,6 +7,7 @@
 import { HttpException } from '@nestjs/common'
 import { describe, expect, it, vi } from 'vitest'
 import type { SessionUser } from '@crm/shared'
+import { assertNotOwnSeniorShare } from './project-access.service'
 import { ProjectShareChangeService } from './project-share-change.service'
 
 const user = (role: SessionUser['role']) =>
@@ -156,4 +157,23 @@ describe('ProjectShareChangeService approve / reject — owner OQ-4', () => {
       expect(select).not.toHaveBeenCalled()
     })
   }
+})
+
+describe('assertNotOwnSeniorShare (owner OQ-4)', () => {
+  it('a MANAGER who is the project senior: 403 MANAGER_OWN_SENIOR_SHARE_FORBIDDEN', () => {
+    expect(() => assertNotOwnSeniorShare({ seniorId: 'manager-1' }, user('MANAGER'))).toThrow(
+      expect.objectContaining({
+        status: 403,
+        response: expect.objectContaining({ code: 'MANAGER_OWN_SENIOR_SHARE_FORBIDDEN' }),
+      }),
+    )
+  })
+
+  it('a MANAGER who is not the senior passes', () => {
+    expect(() => assertNotOwnSeniorShare({ seniorId: 'senior-1' }, user('MANAGER'))).not.toThrow()
+  })
+
+  it('only a MANAGER is refused: another role that is the senior passes', () => {
+    expect(() => assertNotOwnSeniorShare({ seniorId: 'manager-1' }, user('SENIOR'))).not.toThrow()
+  })
 })
