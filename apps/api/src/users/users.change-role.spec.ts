@@ -21,6 +21,9 @@ import type { UsersAccessService } from './users-access.service'
 import { UsersService } from './users.service'
 import { makeNotificationsStub } from '../notifications/__test-helpers__/notifications-stub'
 import { markUserEditDirty } from '../job-sourcing/dirty-producers'
+
+// PR #1559 round 2 (item 7): the MANAGER-gated writes take a required actor.
+const ADMIN_ACTOR = { id: 'test-admin-actor', role: 'ADMIN' } as const
 // r5 4.6 S5: the roster dirty producers are proven in job-sourcing; here they are inert.
 vi.mock('../job-sourcing/dirty-producers')
 
@@ -134,7 +137,9 @@ describe('UsersService.changeRole — SEC-03: privilege escalation guard', () =>
     const service = makeUsersService(db)
 
     // Any actor trying to promote anyone to ADMIN must be rejected.
-    await expect(service.changeRole(SENIOR_ID, 'ADMIN', ADMIN_ID)).rejects.toMatchObject({
+    await expect(
+      service.changeRole(SENIOR_ID, 'ADMIN', ADMIN_ID, ADMIN_ACTOR),
+    ).rejects.toMatchObject({
       response: expect.objectContaining({ code: 'ADMIN_ROLE_ASSIGNMENT_FORBIDDEN' }),
     })
   })
@@ -145,7 +150,9 @@ describe('UsersService.changeRole — SEC-03: privilege escalation guard', () =>
     const service = makeUsersService(db)
 
     // ADMIN_ID tries to change ADMIN2_ID role → must be rejected.
-    await expect(service.changeRole(ADMIN2_ID, 'SENIOR', ADMIN_ID)).rejects.toMatchObject({
+    await expect(
+      service.changeRole(ADMIN2_ID, 'SENIOR', ADMIN_ID, ADMIN_ACTOR),
+    ).rejects.toMatchObject({
       response: expect.objectContaining({ code: 'CANNOT_EDIT_ANOTHER_ADMIN' }),
     })
   })
@@ -156,7 +163,9 @@ describe('UsersService.changeRole — SEC-03: privilege escalation guard', () =>
     const service = makeUsersService(db)
 
     // ADMIN tries to change own role → self-demotion → rejected.
-    await expect(service.changeRole(ADMIN_ID, 'SENIOR', ADMIN_ID)).rejects.toMatchObject({
+    await expect(
+      service.changeRole(ADMIN_ID, 'SENIOR', ADMIN_ID, ADMIN_ACTOR),
+    ).rejects.toMatchObject({
       response: expect.objectContaining({ code: 'ADMIN_CANNOT_CHANGE_OWN_ROLE' }),
     })
   })
@@ -166,7 +175,9 @@ describe('UsersService.changeRole — SEC-03: privilege escalation guard', () =>
     const db = makeDb({ existingUser: existing })
     const service = makeUsersService(db)
 
-    await expect(service.changeRole(SENIOR_ID, 'DROP', ADMIN_ID)).rejects.toMatchObject({
+    await expect(
+      service.changeRole(SENIOR_ID, 'DROP', ADMIN_ID, ADMIN_ACTOR),
+    ).rejects.toMatchObject({
       response: expect.objectContaining({ code: 'DROP_ROLE_CHANGE_VIA_DEDICATED_ENDPOINT' }),
     })
   })
@@ -174,7 +185,9 @@ describe('UsersService.changeRole — SEC-03: privilege escalation guard', () =>
   it('plan PR 2: a change into MANAGER is refused, nothing written', async () => {
     const db = makeDb({ existingUser: makeDbUser(SENIOR_ID, 'SENIOR') })
     const service = makeUsersService(db)
-    await expect(service.changeRole(SENIOR_ID, 'MANAGER', ADMIN_ID)).rejects.toMatchObject({
+    await expect(
+      service.changeRole(SENIOR_ID, 'MANAGER', ADMIN_ID, ADMIN_ACTOR),
+    ).rejects.toMatchObject({
       response: expect.objectContaining({ code: 'MANAGER_ROLE_CHANGE_FORBIDDEN', statusCode: 403 }),
     })
     expect(db.db.update).not.toHaveBeenCalled()
@@ -183,7 +196,7 @@ describe('UsersService.changeRole — SEC-03: privilege escalation guard', () =>
   it('plan PR 2: a MANAGER cannot be changed to another role, nothing written', async () => {
     const db = makeDb({ existingUser: makeDbUser(SENIOR_ID, 'MANAGER') })
     const service = makeUsersService(db)
-    await expect(service.changeRole(SENIOR_ID, 'HR', ADMIN_ID)).rejects.toMatchObject({
+    await expect(service.changeRole(SENIOR_ID, 'HR', ADMIN_ID, ADMIN_ACTOR)).rejects.toMatchObject({
       response: expect.objectContaining({ code: 'MANAGER_ROLE_CHANGE_FORBIDDEN', statusCode: 403 }),
     })
     expect(db.db.update).not.toHaveBeenCalled()
@@ -193,9 +206,9 @@ describe('UsersService.changeRole — SEC-03: privilege escalation guard', () =>
     const db = makeDb({ existingUser: null })
     const service = makeUsersService(db)
 
-    await expect(service.changeRole('non-existent-uuid', 'SENIOR', ADMIN_ID)).rejects.toMatchObject(
-      { response: expect.objectContaining({ code: 'USER_NOT_FOUND' }) },
-    )
+    await expect(
+      service.changeRole('non-existent-uuid', 'SENIOR', ADMIN_ID, ADMIN_ACTOR),
+    ).rejects.toMatchObject({ response: expect.objectContaining({ code: 'USER_NOT_FOUND' }) })
   })
 
   it('AC2f: successful role change SENIOR → HR by ADMIN (valid path)', async () => {
@@ -204,7 +217,7 @@ describe('UsersService.changeRole — SEC-03: privilege escalation guard', () =>
     const db = makeDb({ existingUser: existing, updatedUser: updated })
     const service = makeUsersService(db)
 
-    const result = await service.changeRole(SENIOR_ID, 'HR', ADMIN_ID)
+    const result = await service.changeRole(SENIOR_ID, 'HR', ADMIN_ID, ADMIN_ACTOR)
     expect(result.role).toBe('HR')
   })
 
@@ -216,7 +229,7 @@ describe('UsersService.changeRole — SEC-03: privilege escalation guard', () =>
     const db = makeDb({ existingUser: existing, updatedUser: updated })
     const service = makeUsersService(db)
 
-    const result = await service.changeRole(juniorId, 'SENIOR', ADMIN_ID)
+    const result = await service.changeRole(juniorId, 'SENIOR', ADMIN_ID, ADMIN_ACTOR)
     expect(result.role).toBe('SENIOR')
     // r5 4.6 S5 (CR-M-2): the hook runs on the transaction handle, never on the root db.
     const [handle, ...rest] = vi.mocked(markUserEditDirty).mock.calls.at(-1)!
@@ -235,7 +248,9 @@ describe('UsersService.changeRole — SEC-03: privilege escalation guard', () =>
       const existing = { ...makeDbUser(juniorId, 'JUNIOR'), techStack }
       const db = makeDb({ existingUser: existing, updatedUser: makeDbUser(juniorId, 'SENIOR') })
       const service = makeUsersService(db)
-      await expect(service.changeRole(juniorId, 'SENIOR', ADMIN_ID)).rejects.toMatchObject({
+      await expect(
+        service.changeRole(juniorId, 'SENIOR', ADMIN_ID, ADMIN_ACTOR),
+      ).rejects.toMatchObject({
         response: expect.objectContaining({ code: 'SENIOR_MIN_ROLES', statusCode: 400 }),
       })
       expect(db.db.update).not.toHaveBeenCalled()
@@ -247,7 +262,9 @@ describe('UsersService.changeRole — SEC-03: privilege escalation guard', () =>
     const existing = { ...makeDbUser(seniorId, 'SENIOR'), techStack: ['React'], technicalRoles: [] }
     const db = makeDb({ existingUser: existing, updatedUser: existing })
     const service = makeUsersService(db)
-    await expect(service.changeRole(seniorId, 'SENIOR', ADMIN_ID)).resolves.toMatchObject({
+    await expect(
+      service.changeRole(seniorId, 'SENIOR', ADMIN_ID, ADMIN_ACTOR),
+    ).resolves.toMatchObject({
       role: 'SENIOR',
     })
   })
@@ -257,7 +274,9 @@ describe('UsersService.changeRole — SEC-03: privilege escalation guard', () =>
     const existing = { ...makeDbUser(seniorId, 'SENIOR'), techStack: ['React'] }
     const db = makeDb({ existingUser: existing, updatedUser: makeDbUser(seniorId, 'JUNIOR') })
     const service = makeUsersService(db)
-    await expect(service.changeRole(seniorId, 'JUNIOR', ADMIN_ID)).resolves.toMatchObject({
+    await expect(
+      service.changeRole(seniorId, 'JUNIOR', ADMIN_ID, ADMIN_ACTOR),
+    ).resolves.toMatchObject({
       role: 'JUNIOR',
     })
   })

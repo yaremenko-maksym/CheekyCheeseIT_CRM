@@ -58,7 +58,7 @@ export async function archiveTeam(deps: TeamArchiveDeps, teamId: string, current
   if (!seniorMember) {
     throw apiError('TEAM_NO_ACTIVE_SENIOR_FOR_ARCHIVE', HttpStatus.BAD_REQUEST)
   }
-  await deps.usersService.archive(seniorMember.userId, currentUser.id)
+  await deps.usersService.archive(seniorMember.userId, currentUser.id, currentUser)
   return deps.findOne(teamId, currentUser)
 }
 

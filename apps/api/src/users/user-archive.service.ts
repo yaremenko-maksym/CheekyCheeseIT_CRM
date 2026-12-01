@@ -47,7 +47,7 @@ export class UserArchiveService {
    * @param id user id
    * @param actorId admin who triggered archive (for audit log)
    */
-  async archive(id: string, actorId: string | null = null, actor?: WriteActor): Promise<User> {
+  async archive(id: string, actorId: string | null, actor: WriteActor): Promise<User> {
     return this.db.db.transaction(async (tx) => {
       // security-review PR #584 round 2 (MED-4): SELECT ... FOR UPDATE locks
       // this row for the lifetime of the transaction. Without it, two
@@ -67,7 +67,7 @@ export class UserArchiveService {
       if (!user) throw apiError('USER_NOT_FOUND', HttpStatus.NOT_FOUND)
       if (user.archivedAt) throw apiError('USER_ALREADY_ARCHIVED', HttpStatus.BAD_REQUEST)
       // Review round 1 on PR #1559 (CR-M-2): the MANAGER cascade gate, inside the tx under the lock.
-      if (actor?.role === 'MANAGER') await assertArchiveCascadeInScope({ db: tx }, actor.id, id)
+      if (actor.role === 'MANAGER') await assertArchiveCascadeInScope({ db: tx }, actor.id, id)
       // Defense-in-depth: ADMIN cannot archive another ADMIN. The controller
       // already blocks self-archive; this guard makes ADMINs mutually
       // indestructible regardless of how the endpoint is called.

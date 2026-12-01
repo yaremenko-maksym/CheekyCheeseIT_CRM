@@ -79,6 +79,9 @@ import {
   users as usersTable,
 } from '../database/schema'
 import { makeNotificationsStub } from '../notifications/__test-helpers__/notifications-stub'
+
+// PR #1559 round 2 (item 7): the MANAGER-gated writes take a required actor.
+const ADMIN_ACTOR = { id: 'test-admin-actor', role: 'ADMIN' } as const
 // r5 4.6 S5: the roster dirty producers are proven in job-sourcing; here they are inert.
 vi.mock('../job-sourcing/dirty-producers')
 
@@ -564,7 +567,7 @@ describe('UsersService.archive — SENIOR (pair cascade)', () => {
     seedSeniorWithTeamAndProjects(store)
     const { service } = buildService(store)
 
-    await service.archive('senior-1', 'admin-x')
+    await service.archive('senior-1', 'admin-x', ADMIN_ACTOR)
 
     expect(store.users.find((u) => u.id === 'senior-1')?.archivedAt).toBeInstanceOf(Date)
     expect(store.teams.find((t) => t.id === 'team-1')?.archivedAt).toBeInstanceOf(Date)
@@ -590,7 +593,7 @@ describe('UsersService.archive — SENIOR (pair cascade)', () => {
     seedSeniorWithTeamAndProjects(store)
     const { service } = buildService(store)
 
-    await service.archive('senior-1', 'admin-x')
+    await service.archive('senior-1', 'admin-x', ADMIN_ACTOR)
 
     const userActions = store.userAuditLog.map((e) => e.action)
     const teamActions = store.teamAuditLog.map((e) => e.action)
@@ -610,8 +613,8 @@ describe('UsersService.archive — SENIOR (pair cascade)', () => {
     const store = emptyStore()
     seedSeniorWithTeamAndProjects(store)
     const { service } = buildService(store)
-    await service.archive('senior-1', 'admin-x')
-    await expect(service.archive('senior-1', 'admin-x')).rejects.toMatchObject({
+    await service.archive('senior-1', 'admin-x', ADMIN_ACTOR)
+    await expect(service.archive('senior-1', 'admin-x', ADMIN_ACTOR)).rejects.toMatchObject({
       response: expect.objectContaining({ code: 'USER_ALREADY_ARCHIVED' }),
     })
   })
@@ -619,7 +622,7 @@ describe('UsersService.archive — SENIOR (pair cascade)', () => {
   it('throws NotFoundException for missing user', async () => {
     const store = emptyStore()
     const { service } = buildService(store)
-    await expect(service.archive('ghost', 'admin-x')).rejects.toMatchObject({
+    await expect(service.archive('ghost', 'admin-x', ADMIN_ACTOR)).rejects.toMatchObject({
       response: expect.objectContaining({ code: 'USER_NOT_FOUND' }),
     })
   })
@@ -635,7 +638,7 @@ describe('UsersService.archive — SENIOR (pair cascade)', () => {
     seedSeniorWithTeamAndProjects(store)
     const { service, usedTxFor, counters } = buildService(store)
 
-    await service.archive('senior-1', 'admin-x')
+    await service.archive('senior-1', 'admin-x', ADMIN_ACTOR)
 
     // No audit-log handle should be undefined — every call ran inside a tx.
     expect(usedTxFor.user!.every((tx) => tx !== undefined)).toBe(true)
@@ -667,7 +670,9 @@ describe('UsersService.archive — SENIOR (pair cascade)', () => {
       store.projectAuditLog.push({ ..._params })
     })
 
-    await expect(service.archive('senior-1', 'admin-x')).rejects.toThrow(/Simulated DB failure/)
+    await expect(service.archive('senior-1', 'admin-x', ADMIN_ACTOR)).rejects.toThrow(
+      /Simulated DB failure/,
+    )
 
     // Rollback assertions: the user, team, projects, and any audit log rows
     // written before the throw must be wiped (the snapshot is restored).
@@ -690,7 +695,7 @@ describe('UsersService.archive — HR / JUNIOR / ADMIN', () => {
       { id: 'tm-2', teamId: 'team-B', userId: 'hr-1', leftAt: null, joinedAt: new Date() },
     )
     const { service, teamAuditLogService } = buildService(store)
-    await service.archive('hr-1', 'admin-x')
+    await service.archive('hr-1', 'admin-x', ADMIN_ACTOR)
 
     expect(store.users[0]?.archivedAt).toBeInstanceOf(Date)
     expect(store.teamMembers[0]?.leftAt).toBeInstanceOf(Date)
@@ -709,7 +714,7 @@ describe('UsersService.archive — HR / JUNIOR / ADMIN', () => {
       joinedAt: new Date(),
     })
     const { service, projectAuditLogService } = buildService(store)
-    await service.archive('junior-1', 'admin-x')
+    await service.archive('junior-1', 'admin-x', ADMIN_ACTOR)
 
     expect(store.projectMembers[0]?.leftAt).toBeInstanceOf(Date)
     expect(projectAuditLogService.record).toHaveBeenCalled()
@@ -722,7 +727,7 @@ describe('UsersService.archive — HR / JUNIOR / ADMIN', () => {
     const store = emptyStore()
     store.users.push({ id: 'admin-1', role: 'ADMIN', displayName: 'Adm', archivedAt: null })
     const { service, teamAuditLogService, projectAuditLogService } = buildService(store)
-    await service.archive('admin-1', 'admin-1')
+    await service.archive('admin-1', 'admin-1', ADMIN_ACTOR)
 
     expect(store.users[0]?.archivedAt).toBeInstanceOf(Date)
     expect(teamAuditLogService.record).not.toHaveBeenCalled()
@@ -742,9 +747,11 @@ describe('UsersService.archive — HR / JUNIOR / ADMIN', () => {
     })
     const { service } = buildService(store)
 
-    await expect(service.archive('admin-target', 'admin-actor')).rejects.toMatchObject({
-      response: expect.objectContaining({ code: 'CANNOT_ARCHIVE_ANOTHER_ADMIN' }),
-    })
+    await expect(service.archive('admin-target', 'admin-actor', ADMIN_ACTOR)).rejects.toMatchObject(
+      {
+        response: expect.objectContaining({ code: 'CANNOT_ARCHIVE_ANOTHER_ADMIN' }),
+      },
+    )
 
     // Target row remains active — guard fires BEFORE any mutation.
     expect(store.users[0]?.archivedAt).toBeNull()
@@ -757,7 +764,7 @@ describe('UsersService.archive — HR / JUNIOR / ADMIN', () => {
     const store = emptyStore()
     store.users.push({ id: 'admin-1', role: 'ADMIN', displayName: 'Adm', archivedAt: null })
     const { service } = buildService(store)
-    await service.archive('admin-1', null)
+    await service.archive('admin-1', null, ADMIN_ACTOR)
 
     expect(store.users[0]?.archivedAt).toBeInstanceOf(Date)
   })
@@ -777,7 +784,7 @@ describe('UsersService.unarchive — SENIOR (pair restore)', () => {
     const { service } = buildService(store)
 
     // Archive first.
-    await service.archive('senior-1', 'admin-x')
+    await service.archive('senior-1', 'admin-x', ADMIN_ACTOR)
 
     // Sanity: pre-state.
     expect(store.users.find((u) => u.id === 'senior-1')?.archivedAt).toBeInstanceOf(Date)
@@ -808,7 +815,7 @@ describe('UsersService.unarchive — SENIOR (pair restore)', () => {
     const store = emptyStore()
     seedSeniorWithTeamAndProjects(store)
     const { service } = buildService(store)
-    await service.archive('senior-1', 'admin-x')
+    await service.archive('senior-1', 'admin-x', ADMIN_ACTOR)
     await service.unarchive('senior-1', 'admin-x')
 
     expect(store.userAuditLog.map((e) => e.action)).toContain('user_unarchived')

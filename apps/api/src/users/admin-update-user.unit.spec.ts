@@ -23,6 +23,9 @@ import { getTableName, type SQL } from 'drizzle-orm'
 import { UsersService } from './users.service'
 import { markUserEditDirty } from '../job-sourcing/dirty-producers'
 
+// PR #1559 round 2 (item 7): the MANAGER-gated writes take a required actor.
+const ADMIN_ACTOR = { id: 'test-admin-actor', role: 'ADMIN' } as const
+
 // Backlog 442: the resume re-check flag has its own real-DB spec (resume-recheck-flag.integration.spec).
 vi.mock('../resumes/verification/recheck-flag', () => ({
   markResumeRecheckNeeded: vi.fn().mockResolvedValue(undefined),
@@ -211,7 +214,7 @@ const edit = (
   h: ReturnType<typeof makeHarness>,
   data: AdminUpdateInput,
   ...rest: [actorId?: string | null]
-) => h.service.adminUpdateUser('target-1', data, ...rest)
+) => h.service.adminUpdateUser('target-1', data, rest[0] ?? null, ADMIN_ACTOR)
 
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date'] })

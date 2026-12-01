@@ -3,7 +3,8 @@ import { and, eq, isNull, or } from 'drizzle-orm'
 import { apiError } from '../common/api-error'
 import { isExclusivelyMine, type ScopeDb } from '../common/manager-scope'
 import type { Role } from '@crm/shared'
-import { projectMembers, projects, teamMembers, teams } from '../database/schema'
+import { projectMembers, projects, teamMembers, teams, users } from '../database/schema'
+import type { DrizzleTx } from '../database/types'
 
 /**
  * Manager-role plan PR 3, part 2a (design §5 "Edit / archive users, user-level defaults"): the
@@ -102,14 +103,31 @@ export type WriteActor = { id: string; role: Role }
 
 /**
  * Review round 1 on PR #1559 (CR-M-2, design §5 "Two gates"): the service re-runs the controller's
- * MANAGER gate, so no caller writes outside his scope. An ADMIN, or a system write, passes.
+ * MANAGER gate, so no caller writes outside his scope. An ADMIN passes. The actor is required
+ * (review round 2): a caller that forgets it does not compile, so no write skips the gate silently.
  */
 export async function assertActorMayWriteUser(
   db: ScopeDb,
-  actor: WriteActor | undefined,
+  actor: WriteActor,
   userId: string,
 ): Promise<void> {
-  if (actor?.role === 'MANAGER') await assertManagerMayWriteUser(db, actor.id, userId)
+  if (actor.role === 'MANAGER') await assertManagerMayWriteUser(db, actor.id, userId)
+}
+
+/**
+ * Review round 2 on PR #1559 (SR-L-1): the MANAGER gate again, inside the write's transaction and
+ * after a row lock on the target user, the way `UserArchiveService.archive` does it. The check
+ * before the transaction answers 403 before anything is read; this one closes the gap between that
+ * check and the write. An ADMIN write takes no extra lock.
+ */
+export async function lockAndAssertActorMayWriteUser(
+  tx: DrizzleTx,
+  actor: WriteActor,
+  userId: string,
+): Promise<void> {
+  if (actor.role !== 'MANAGER') return
+  await tx.select({ id: users.id }).from(users).where(eq(users.id, userId)).for('update')
+  await assertManagerMayWriteUser({ db: tx }, actor.id, userId)
 }
 
 /**
@@ -119,12 +137,12 @@ export async function assertActorMayWriteUser(
  */
 export async function assertManagerDropRoleChange(
   db: ScopeDb,
-  actor: WriteActor | undefined,
+  actor: WriteActor,
   userId: string,
   currentRole: Role,
   nextRole: Role | undefined,
 ): Promise<void> {
-  if (actor?.role !== 'MANAGER' || currentRole !== 'DROP') return
+  if (actor.role !== 'MANAGER' || currentRole !== 'DROP') return
   if (nextRole === undefined || nextRole === 'DROP') return
   const [dropProjects, dropTeams] = await Promise.all([
     db.db

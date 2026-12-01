@@ -10,6 +10,9 @@ import type { SessionUser } from '@crm/shared'
 import { projectMembers, projects, teamMembers, teams, users, type User } from '../database/schema'
 import { UserArchiveService } from './user-archive.service'
 import { markSeniorDirty } from '../job-sourcing/dirty-producers'
+
+// PR #1559 round 2 (item 7): the MANAGER-gated writes take a required actor.
+const ADMIN_ACTOR = { id: 'test-admin-actor', role: 'ADMIN' } as const
 // r5 4.6 S5: the roster dirty producers are proven in job-sourcing; here they are inert.
 vi.mock('../job-sourcing/dirty-producers')
 
@@ -76,32 +79,34 @@ const user = (role: string, extra: Row = {}): Row => ({
 describe('UserArchiveService.archive guards', () => {
   it('missing user -> USER_NOT_FOUND', async () => {
     const { svc } = makeService([[]])
-    await expect(svc.archive('u1', 'a1')).rejects.toMatchObject({ status: 404 })
+    await expect(svc.archive('u1', 'a1', ADMIN_ACTOR)).rejects.toMatchObject({ status: 404 })
   })
 
   it('already archived -> 400', async () => {
     const { svc, updates } = makeService([[user('HR', { archivedAt: new Date() })]])
-    await expect(svc.archive('u1', 'a1')).rejects.toMatchObject({ status: 400 })
+    await expect(svc.archive('u1', 'a1', ADMIN_ACTOR)).rejects.toMatchObject({ status: 400 })
     expect(updates).toHaveLength(0)
   })
 
   it('ADMIN cannot archive another ADMIN; self and system actor are allowed', async () => {
     const other = makeService([[user('ADMIN')]])
-    await expect(other.svc.archive('u1', 'someone-else')).rejects.toMatchObject({ status: 403 })
+    await expect(other.svc.archive('u1', 'someone-else', ADMIN_ACTOR)).rejects.toMatchObject({
+      status: 403,
+    })
     expect(other.updates).toHaveLength(0)
 
     const self = makeService([[user('ADMIN')], [user('ADMIN')]])
-    await self.svc.archive('u1', 'u1')
+    await self.svc.archive('u1', 'u1', ADMIN_ACTOR)
     expect(self.updates).toHaveLength(1)
 
     const system = makeService([[user('ADMIN')], [user('ADMIN')]])
-    await system.svc.archive('u1', null)
+    await system.svc.archive('u1', null, ADMIN_ACTOR)
     expect(system.updates).toHaveLength(1)
   })
 
   it('a non-ADMIN target is not subject to the ADMIN guard', async () => {
     const { svc, updates } = makeService([[user('HR')], [], [user('HR')]])
-    await svc.archive('u1', 'someone-else')
+    await svc.archive('u1', 'someone-else', ADMIN_ACTOR)
     expect(updates).toHaveLength(1)
   })
 })
@@ -112,7 +117,7 @@ describe('UserArchiveService.archive cascade', () => {
       [user('ADMIN')],
       [user('ADMIN')],
     ])
-    await svc.archive('u1', 'u1')
+    await svc.archive('u1', 'u1', ADMIN_ACTOR)
     expect(updates).toHaveLength(1)
     expect(updates[0]!.table).toBe(users)
     expect(updates[0]!.set.archivedAt).toBeInstanceOf(Date)
@@ -133,7 +138,7 @@ describe('UserArchiveService.archive cascade', () => {
       [{ id: 'p1' }, { id: 'p2' }],
       [user('SENIOR')],
     ])
-    await svc.archive('u1', 'a1')
+    await svc.archive('u1', 'a1', ADMIN_ACTOR)
     expect(vi.mocked(markSeniorDirty)).toHaveBeenLastCalledWith(tx, 'u1', 'senior.archive')
     expect(updates.map((u) => u.table)).toEqual([users, teams, projects, projects])
     expect(updates[1]!.set.archivedAt).toBeInstanceOf(Date)
@@ -163,7 +168,7 @@ describe('UserArchiveService.archive cascade', () => {
       [{ id: 'p1' }],
       [user('SENIOR')],
     ])
-    await svc.archive('u1', 'a1')
+    await svc.archive('u1', 'a1', ADMIN_ACTOR)
     expect(updates.map((u) => u.table)).toEqual([users, projects])
     expect(teamAudit.record).not.toHaveBeenCalled()
   })
@@ -178,7 +183,7 @@ describe('UserArchiveService.archive cascade', () => {
         ],
         [user(role)],
       ])
-      await svc.archive('u1', 'a1')
+      await svc.archive('u1', 'a1', ADMIN_ACTOR)
       expect(tx.select).toHaveBeenCalledWith({ id: teamMembers.id, teamId: teamMembers.teamId })
       expect(updates.map((u) => u.table)).toEqual([users, teamMembers])
       expect(updates[1]!.set.leftAt).toBeInstanceOf(Date)
@@ -196,7 +201,7 @@ describe('UserArchiveService.archive cascade', () => {
   it('HR / MANAGER without memberships: no membership write, no audit', async () => {
     for (const role of ['HR', 'MANAGER']) {
       const { svc, updates, teamAudit } = makeService([[user(role)], [], [user(role)]])
-      await svc.archive('u1', 'a1')
+      await svc.archive('u1', 'a1', ADMIN_ACTOR)
       expect(updates.map((u) => u.table)).toEqual([users])
       expect(teamAudit.record).not.toHaveBeenCalled()
     }
@@ -211,7 +216,7 @@ describe('UserArchiveService.archive cascade', () => {
       ],
       [user('JUNIOR')],
     ])
-    await svc.archive('u1', 'a1')
+    await svc.archive('u1', 'a1', ADMIN_ACTOR)
     expect(tx.select).toHaveBeenCalledWith({
       id: projectMembers.id,
       projectId: projectMembers.projectId,
@@ -231,7 +236,7 @@ describe('UserArchiveService.archive cascade', () => {
 
   it('JUNIOR without memberships: no write', async () => {
     const { svc, updates, projectAudit } = makeService([[user('JUNIOR')], [], [user('JUNIOR')]])
-    await svc.archive('u1', 'a1')
+    await svc.archive('u1', 'a1', ADMIN_ACTOR)
     expect(updates.map((u) => u.table)).toEqual([users])
     expect(projectAudit.record).not.toHaveBeenCalled()
   })
@@ -242,7 +247,7 @@ describe('UserArchiveService.archive cascade', () => {
       [{ teamId: 't9' }],
       [user('DROP')],
     ])
-    await svc.archive('u1', 'a1')
+    await svc.archive('u1', 'a1', ADMIN_ACTOR)
     expect(teamsService.archiveDropTeam).toHaveBeenCalledWith('t9', tx)
     expect(teamAudit.record).toHaveBeenCalledTimes(1)
     const [p, ptx] = teamAudit.record.mock.calls[0]!
@@ -255,7 +260,7 @@ describe('UserArchiveService.archive cascade', () => {
 
   it('DROP without a team: no cascade', async () => {
     const { svc, teamsService, teamAudit } = makeService([[user('DROP')], [], [user('DROP')]])
-    await svc.archive('u1', 'a1')
+    await svc.archive('u1', 'a1', ADMIN_ACTOR)
     expect(teamsService.archiveDropTeam).not.toHaveBeenCalled()
     expect(teamAudit.record).not.toHaveBeenCalled()
   })

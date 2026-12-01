@@ -14,6 +14,7 @@ import {
   assertManagerEditableFields,
   assertManagerMayWriteUser,
   isCascadeInScope,
+  lockAndAssertActorMayWriteUser,
 } from './manager-user-writes'
 
 vi.mock('../common/manager-scope', () => ({ isExclusivelyMine: vi.fn() }))
@@ -226,9 +227,69 @@ describe('assertActorMayWriteUser (review round 1, CR-M-2)', () => {
     ).toEqual({ status: 403, code: 'MANAGER_USER_NOT_EXCLUSIVE' })
   })
 
-  it('an ADMIN actor or no actor: no gate', async () => {
+  it('an ADMIN actor: no gate', async () => {
     await assertActorMayWriteUser({} as never, { id: 'adm', role: 'ADMIN' }, 'u-1')
-    await assertActorMayWriteUser({} as never, undefined, 'u-1')
+    expect(exclusive).not.toHaveBeenCalled()
+  })
+})
+
+// Review round 2 on PR #1559 (SR-L-1): the in-transaction re-check locks the target row first.
+describe('lockAndAssertActorMayWriteUser', () => {
+  function lockTx() {
+    const steps: string[] = []
+    const b = {
+      from(t: Table) {
+        steps.push(`from ${getTableName(t)}`)
+        return b
+      },
+      where(w: unknown) {
+        const c = compileWhere(w)
+        steps.push(`where ${c.sql} ${JSON.stringify(c.params)}`)
+        return b
+      },
+      for(mode: string) {
+        steps.push(`for ${mode}`)
+        return Promise.resolve([])
+      },
+    }
+    const tx = {
+      select: (fields: Record<string, unknown>) => {
+        steps.push(`select ${Object.keys(fields).join(',')}`)
+        return b
+      },
+    }
+    return { tx: tx as never, steps }
+  }
+
+  it('a MANAGER: locks the target row FOR UPDATE, then runs his scope check on the tx', async () => {
+    const h = lockTx()
+    exclusive.mockImplementationOnce(async () => {
+      expect(h.steps).toContain('for update')
+      return true
+    })
+    await lockAndAssertActorMayWriteUser(h.tx, { id: MGR, role: 'MANAGER' }, 'u-1')
+    expect(h.steps).toEqual([
+      'select id',
+      'from users',
+      expect.stringMatching(/"u-1"/),
+      'for update',
+    ])
+    expect(exclusive).toHaveBeenCalledWith({ db: h.tx }, MGR, 'u-1')
+  })
+
+  it('a MANAGER whose scope moved under him: 403 MANAGER_USER_NOT_EXCLUSIVE', async () => {
+    exclusive.mockResolvedValueOnce(false)
+    expect(
+      await asyncRefusal(
+        lockAndAssertActorMayWriteUser(lockTx().tx, { id: MGR, role: 'MANAGER' }, 'u-1'),
+      ),
+    ).toEqual({ status: 403, code: 'MANAGER_USER_NOT_EXCLUSIVE' })
+  })
+
+  it('an ADMIN: no lock and no gate', async () => {
+    const h = lockTx()
+    await lockAndAssertActorMayWriteUser(h.tx, { id: 'adm', role: 'ADMIN' }, 'u-1')
+    expect(h.steps).toEqual([])
     expect(exclusive).not.toHaveBeenCalled()
   })
 })
@@ -268,7 +329,6 @@ describe('assertManagerDropRoleChange (owner 2026-12-01, CR-M-1)', () => {
 
   it.each([
     ['an ADMIN actor', { id: 'adm', role: 'ADMIN' } as const, 'DROP', 'JUNIOR'],
-    ['no actor', undefined, 'DROP', 'JUNIOR'],
     ['a user who is not a DROP', manager, 'JUNIOR', 'HR'],
     ['no role in the write', manager, 'DROP', undefined],
     ['the DROP role resubmitted', manager, 'DROP', 'DROP'],

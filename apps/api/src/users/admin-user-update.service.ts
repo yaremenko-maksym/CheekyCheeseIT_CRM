@@ -21,6 +21,7 @@ import { updateUserRow } from './user-write.util'
 import {
   assertActorMayWriteUser,
   assertManagerDropRoleChange,
+  lockAndAssertActorMayWriteUser,
   type WriteActor,
 } from './manager-user-writes'
 import { markResumeRecheckNeeded } from '../resumes/verification/recheck-flag'
@@ -121,8 +122,8 @@ export class AdminUserUpdateService {
   async adminUpdateUser(
     id: string,
     data: AdminUpdateUserInput,
-    actorId: string | null = null,
-    actor?: WriteActor,
+    actorId: string | null,
+    actor: WriteActor,
   ): Promise<User> {
     // Review round 1 on PR #1559 (CR-M-2): the MANAGER scope gate, also here in the service.
     await assertActorMayWriteUser(this.db, actor, id)
@@ -208,6 +209,8 @@ export class AdminUserUpdateService {
     // saved but team comms lost) would leave inconsistent state on the
     // critical comms field — atomicity matters here.
     const updated = await this.db.db.transaction(async (tx) => {
+      // Review round 2 on PR #1559 (SR-L-1): the MANAGER gate again, under the row lock.
+      await lockAndAssertActorMayWriteUser(tx, actor, id)
       // task-archived-user-completeness (AC2): routed through `updateUserRow`
       // so this endpoint refuses exactly what `PATCH /:id/role` refuses. Note
       // it refuses on an ACTUAL change only — an admin fixing an archived
@@ -312,7 +315,7 @@ export class AdminUserUpdateService {
     id: string,
     role: User['role'],
     actorId: string,
-    actor?: WriteActor,
+    actor: WriteActor,
   ): Promise<User> {
     // SEC-03 (MED): privilege-escalation guards. These mirror the protections in
     // adminUpdateUser and createUser so that the lightweight PATCH /:id/role
@@ -343,21 +346,25 @@ export class AdminUserUpdateService {
     // `PATCH /:id` (adminUpdateUser) cannot disagree with `PATCH /:id/role`.
     const set = { role, updatedAt: new Date() }
     return this.db.db.transaction(async (tx) => {
+      await lockAndAssertActorMayWriteUser(tx, actor, id) // SR-L-1: the MANAGER gate, under the lock
       const updated = await updateUserRow(tx, id, existing, set)
       await markUserEditDirty(tx, id, existing, set) // r5 4.6 S5: in the write's tx
       return updated
     })
   }
 
-  async setAdminNote(id: string, note: string | null, actor?: WriteActor): Promise<User> {
+  async setAdminNote(id: string, note: string | null, actor: WriteActor): Promise<User> {
     await assertActorMayWriteUser(this.db, actor, id)
-    const rows = await this.db.db
-      .update(users)
-      .set({ adminNote: note, updatedAt: new Date() })
-      .where(eq(users.id, id))
-      .returning()
-    const updated = rows[0]
-    if (!updated) throw apiError('USER_NOT_FOUND', HttpStatus.NOT_FOUND)
-    return updated
+    return this.db.db.transaction(async (tx) => {
+      await lockAndAssertActorMayWriteUser(tx, actor, id) // SR-L-1: the MANAGER gate, under the lock
+      const rows = await tx
+        .update(users)
+        .set({ adminNote: note, updatedAt: new Date() })
+        .where(eq(users.id, id))
+        .returning()
+      const updated = rows[0]
+      if (!updated) throw apiError('USER_NOT_FOUND', HttpStatus.NOT_FOUND)
+      return updated
+    })
   }
 }

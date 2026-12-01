@@ -75,6 +75,9 @@ import * as schema from '../database/schema'
 import { assertRealDbSchema, hasDatabaseUrl } from '../test/require-real-db'
 import { makeNotificationsStub } from '../notifications/__test-helpers__/notifications-stub'
 
+// PR #1559 round 2 (item 7): the MANAGER-gated writes take a required actor.
+const ADMIN_ACTOR = { id: 'test-admin-actor', role: 'ADMIN' } as const
+
 // ── Stable id namespace ae88- (archived-entitlement, backlog 88) ────────────
 const ADMIN_ID = 'ae880000-0000-4000-aa00-000000000001'
 const ARCHIVED_JUNIOR_ID = 'ae880000-0000-4000-aa00-000000000002'
@@ -365,20 +368,25 @@ describe.skipIf(!hasDatabaseUrl())('archived user — entitlement freeze (real D
   describe('AC2 — role and pay terms are frozen while archived', () => {
     it('changeRole refuses, and the stored role does not move', async () => {
       await expect(
-        usersService.changeRole(ARCHIVED_JUNIOR_ID, 'HR', ADMIN_ID),
+        usersService.changeRole(ARCHIVED_JUNIOR_ID, 'HR', ADMIN_ID, ADMIN_ACTOR),
       ).rejects.toMatchObject(ENTITLEMENT_REFUSAL)
       expect((await rowOf(ARCHIVED_JUNIOR_ID)).role).toBe('JUNIOR')
     })
 
     it('CONTROL: changeRole on a non-archived user still works', async () => {
-      const updated = await usersService.changeRole(ACTIVE_JUNIOR_ID, 'HR', ADMIN_ID)
+      const updated = await usersService.changeRole(ACTIVE_JUNIOR_ID, 'HR', ADMIN_ID, ADMIN_ACTOR)
       expect(updated.role).toBe('HR')
       expect((await rowOf(ACTIVE_JUNIOR_ID)).role).toBe('HR')
     })
 
     it('changeSalary refuses, and monthlySalary does not move', async () => {
       await expect(
-        usersService.changeSalary(ARCHIVED_JUNIOR_ID, { monthlySalary: 9000 }),
+        usersService.changeSalary(
+          ARCHIVED_JUNIOR_ID,
+          { monthlySalary: 9000 },
+          undefined,
+          ADMIN_ACTOR,
+        ),
       ).rejects.toMatchObject(ENTITLEMENT_REFUSAL)
       expect(Number((await rowOf(ARCHIVED_JUNIOR_ID)).monthlySalary)).toBe(1500)
     })
@@ -387,20 +395,30 @@ describe.skipIf(!hasDatabaseUrl())('archived user — entitlement freeze (real D
       // `UserDialog` posts the whole form. If the guard fired on the mere
       // PRESENCE of `monthlySalary` this would 400 — and an admin could no
       // longer touch an archived employee's row at all.
-      const updated = await usersService.changeSalary(ARCHIVED_JUNIOR_ID, { monthlySalary: 1500 })
+      const updated = await usersService.changeSalary(
+        ARCHIVED_JUNIOR_ID,
+        { monthlySalary: 1500 },
+        undefined,
+        ADMIN_ACTOR,
+      )
       expect(Number(updated.monthlySalary)).toBe(1500)
     })
 
     it('adminUpdateUser refuses a role change on an archived user', async () => {
       await expect(
-        usersService.adminUpdateUser(ARCHIVED_JUNIOR_ID, { role: 'HR' }, ADMIN_ID),
+        usersService.adminUpdateUser(ARCHIVED_JUNIOR_ID, { role: 'HR' }, ADMIN_ID, ADMIN_ACTOR),
       ).rejects.toMatchObject(ENTITLEMENT_REFUSAL)
       expect((await rowOf(ARCHIVED_JUNIOR_ID)).role).toBe('JUNIOR')
     })
 
     it('adminUpdateUser refuses a salary change on an archived user', async () => {
       await expect(
-        usersService.adminUpdateUser(ARCHIVED_JUNIOR_ID, { monthlySalary: 4200 }, ADMIN_ID),
+        usersService.adminUpdateUser(
+          ARCHIVED_JUNIOR_ID,
+          { monthlySalary: 4200 },
+          ADMIN_ID,
+          ADMIN_ACTOR,
+        ),
       ).rejects.toMatchObject(ENTITLEMENT_REFUSAL)
       expect(Number((await rowOf(ARCHIVED_JUNIOR_ID)).monthlySalary)).toBe(1500)
     })
@@ -419,6 +437,7 @@ describe.skipIf(!hasDatabaseUrl())('archived user — entitlement freeze (real D
           bankUahRnokpp: '1234567890',
         },
         ADMIN_ID,
+        ADMIN_ACTOR,
       )
       expect(updated.bankUahIban).toBe('UA903052990000026007233566001')
       expect(updated.role).toBe('JUNIOR')
@@ -434,6 +453,7 @@ describe.skipIf(!hasDatabaseUrl())('archived user — entitlement freeze (real D
           displayName: 'AE88 Archived Junior (corrected)',
         },
         ADMIN_ID,
+        ADMIN_ACTOR,
       )
       expect(updated.displayName).toBe('AE88 Archived Junior (corrected)')
     })
@@ -582,7 +602,7 @@ describe.skipIf(!hasDatabaseUrl())('archived user — entitlement freeze (real D
       expect(await activeMembershipCount(CHAIN_PROJECT_ID, CHAIN_USER_ID)).toBe(1)
 
       // 2. Promote to HR. Allowed — the user is active.
-      await usersService.changeRole(CHAIN_USER_ID, 'HR', ADMIN_ID)
+      await usersService.changeRole(CHAIN_USER_ID, 'HR', ADMIN_ID, ADMIN_ACTOR)
       expect((await rowOf(CHAIN_USER_ID)).role).toBe('HR')
 
       // 3. Archive. The HR branch of `UsersService.archive` closes TEAM
@@ -590,21 +610,21 @@ describe.skipIf(!hasDatabaseUrl())('archived user — entitlement freeze (real D
       //    chain real rather than theoretical, and is why a guard in
       //    `addMember` alone could never have closed it: at this point the
       //    membership row is already open and nobody needs to add it again.
-      await usersService.archive(CHAIN_USER_ID, ADMIN_ID)
+      await usersService.archive(CHAIN_USER_ID, ADMIN_ID, ADMIN_ACTOR)
       expect((await rowOf(CHAIN_USER_ID)).archivedAt).not.toBeNull()
       expect(await activeMembershipCount(CHAIN_PROJECT_ID, CHAIN_USER_ID)).toBe(1)
 
       // 4. Flip back to JUNIOR — the only remaining step, and the one that
       //    would resume monthly accrual on the still-open membership.
       await expect(
-        usersService.changeRole(CHAIN_USER_ID, 'JUNIOR', ADMIN_ID),
+        usersService.changeRole(CHAIN_USER_ID, 'JUNIOR', ADMIN_ID, ADMIN_ACTOR),
       ).rejects.toMatchObject(ENTITLEMENT_REFUSAL)
       expect((await rowOf(CHAIN_USER_ID)).role).toBe('HR')
 
       // 4b. …and the same step through the OTHER door (`PATCH /:id`), because
       //     two doors into one state is what made this defect possible.
       await expect(
-        usersService.adminUpdateUser(CHAIN_USER_ID, { role: 'JUNIOR' }, ADMIN_ID),
+        usersService.adminUpdateUser(CHAIN_USER_ID, { role: 'JUNIOR' }, ADMIN_ID, ADMIN_ACTOR),
       ).rejects.toMatchObject(ENTITLEMENT_REFUSAL)
       expect((await rowOf(CHAIN_USER_ID)).role).toBe('HR')
     })
@@ -613,11 +633,11 @@ describe.skipIf(!hasDatabaseUrl())('archived user — entitlement freeze (real D
       // The refusal must be a freeze, not a one-way door: the documented way
       // out ("разархивируйте") has to actually work.
       await projectsService.addMember(CHAIN_PROJECT_ID, CHAIN_USER_ID, ADMIN)
-      await usersService.changeRole(CHAIN_USER_ID, 'HR', ADMIN_ID)
-      await usersService.archive(CHAIN_USER_ID, ADMIN_ID)
+      await usersService.changeRole(CHAIN_USER_ID, 'HR', ADMIN_ID, ADMIN_ACTOR)
+      await usersService.archive(CHAIN_USER_ID, ADMIN_ID, ADMIN_ACTOR)
 
       await usersService.unarchive(CHAIN_USER_ID, ADMIN_ID)
-      const updated = await usersService.changeRole(CHAIN_USER_ID, 'JUNIOR', ADMIN_ID)
+      const updated = await usersService.changeRole(CHAIN_USER_ID, 'JUNIOR', ADMIN_ID, ADMIN_ACTOR)
       expect(updated.role).toBe('JUNIOR')
     })
   })

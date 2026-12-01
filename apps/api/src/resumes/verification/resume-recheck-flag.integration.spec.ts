@@ -26,6 +26,9 @@ import { scanContacts } from './contact-scan'
 import { ResumeVerificationService } from './resume-verification.service'
 import { loadOwnerContacts } from './verification-runner'
 
+// PR #1559 round 2 (item 7): the MANAGER-gated writes take a required actor.
+const ADMIN_ACTOR = { id: 'test-admin-actor', role: 'ADMIN' } as const
+
 const OWNER_ID = 'b4420000-0000-4000-8000-000000000001'
 const ADMIN_ID = 'b4420000-0000-4000-8000-000000000002'
 const IDS = [OWNER_ID, ADMIN_ID]
@@ -143,21 +146,28 @@ describe.skipIf(!hasDatabaseUrl())('resume re-check flag — real DB (backlog 44
       OWNER_ID,
       { legalFullName: `  ${OWNER.legalFullName}  ` },
       ADMIN_ID,
+      ADMIN_ACTOR,
     )
     expect(await flagOf()).toBeNull()
     await usersService.adminUpdateUser(
       OWNER_ID,
       { legalFullName: 'Мороз Олена Петрівна' },
       ADMIN_ID,
+      ADMIN_ACTOR,
     )
     expect(await flagOf()).toBeInstanceOf(Date)
   })
 
   it('an admin rename and an admin Telegram change set it', async () => {
-    await usersService.adminUpdateUser(OWNER_ID, { displayName: 'Olena A' }, ADMIN_ID)
+    await usersService.adminUpdateUser(OWNER_ID, { displayName: 'Olena A' }, ADMIN_ID, ADMIN_ACTOR)
     expect(await flagOf()).toBeInstanceOf(Date)
     await setResume({ recheckNeededAt: null })
-    await usersService.adminUpdateUser(OWNER_ID, { telegram: '@olena_admin' }, ADMIN_ID)
+    await usersService.adminUpdateUser(
+      OWNER_ID,
+      { telegram: '@olena_admin' },
+      ADMIN_ID,
+      ADMIN_ACTOR,
+    )
     expect(await flagOf()).toBeInstanceOf(Date)
   })
 
@@ -167,6 +177,7 @@ describe.skipIf(!hasDatabaseUrl())('resume re-check flag — real DB (backlog 44
         OWNER_ID,
         { displayName: 'Olena Rollback', avatarDocumentId: 'b4420000-0000-4000-8000-0000000000ff' },
         ADMIN_ID,
+        ADMIN_ACTOR,
       ),
     ).rejects.toBeDefined()
     expect(await flagOf()).toBeNull()

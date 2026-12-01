@@ -254,7 +254,7 @@ describe('TeamsService.archive', () => {
     const team = makeActiveTeam()
     const { service, usersService } = buildService({ team })
     await service.archive('team-1', adminUser)
-    expect(usersService.archive).toHaveBeenCalledWith('senior-1', adminUser.id)
+    expect(usersService.archive).toHaveBeenCalledWith('senior-1', adminUser.id, adminUser)
   })
 
   it('throws ForbiddenException for non-ADMIN', async () => {

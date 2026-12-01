@@ -56,6 +56,9 @@ import { UsersService } from './users.service'
 import { compileWhere } from '../finance/__test-helpers__/drizzle-where-introspection'
 import { makeNotificationsStub } from '../notifications/__test-helpers__/notifications-stub'
 
+// PR #1559 round 2 (item 7): the MANAGER-gated writes take a required actor.
+const ADMIN_ACTOR = { id: 'test-admin-actor', role: 'ADMIN' } as const
+
 // Backlog 442: the resume re-check flag has its own real-DB spec (resume-recheck-flag.integration.spec).
 vi.mock('../resumes/verification/recheck-flag', () => ({
   markResumeRecheckNeeded: vi.fn().mockResolvedValue(undefined),
@@ -235,7 +238,7 @@ describe('archived-entitlement — layer 1: the in-JS pre-check', () => {
     const { db, update } = makeDb({ selects: [[{ ...archived, id: 'u1' }]] })
     const svc = makeService(db)
 
-    await expect(svc.changeRole('u1', 'HR', 'admin-1')).rejects.toMatchObject({
+    await expect(svc.changeRole('u1', 'HR', 'admin-1', ADMIN_ACTOR)).rejects.toMatchObject({
       response: expect.objectContaining({ code: 'ENTITLEMENT_TARGET_ARCHIVED', statusCode: 400 }),
     })
     expect(update).not.toHaveBeenCalled()
@@ -248,7 +251,7 @@ describe('archived-entitlement — layer 1: the in-JS pre-check', () => {
     })
     const svc = makeService(db)
 
-    await svc.changeSalary('u1', { monthlySalary: 1500 })
+    await svc.changeSalary('u1', { monthlySalary: 1500 }, undefined, ADMIN_ACTOR)
     expect(update).toHaveBeenCalledTimes(1)
     // …and the statement carries no archival predicate in that case — the write
     // is byte-for-byte what it was before this task. (Proven by layer 2's own
@@ -279,7 +282,7 @@ describe('archived-entitlement — layer 2: reading back the true reason for "0 
     })
     const svc = makeService(db)
 
-    const err = await svc.changeRole('u1', 'HR', 'admin-1').catch((e: unknown) => e)
+    const err = await svc.changeRole('u1', 'HR', 'admin-1', ADMIN_ACTOR).catch((e: unknown) => e)
     expect(err).toBeInstanceOf(HttpException)
     expect((err as HttpException).getStatus()).toBe(400)
     expect(err).toMatchObject({
@@ -298,7 +301,7 @@ describe('archived-entitlement — layer 2: reading back the true reason for "0 
     })
     const svc = makeService(db)
 
-    const err = await svc.changeRole('u1', 'HR', 'admin-1').catch((e: unknown) => e)
+    const err = await svc.changeRole('u1', 'HR', 'admin-1', ADMIN_ACTOR).catch((e: unknown) => e)
     expect(err).toBeInstanceOf(HttpException)
     // The CODE matters: this is what tells "gone" apart from "frozen"
     // (both would otherwise be an indistinguishable generic refusal).
@@ -314,7 +317,7 @@ describe('archived-entitlement — layer 2: reading back the true reason for "0 
     })
     const svc = makeService(db)
 
-    await expect(svc.changeRole('u1', 'HR', 'admin-1')).rejects.toMatchObject({
+    await expect(svc.changeRole('u1', 'HR', 'admin-1', ADMIN_ACTOR)).rejects.toMatchObject({
       response: expect.objectContaining({ code: 'ENTITLEMENT_TARGET_ARCHIVED' }),
     })
     const projection = select.mock.calls.at(-1)?.[0] as Record<string, unknown> | undefined
@@ -335,7 +338,9 @@ describe('archived-entitlement — layer 2: reading back the true reason for "0 
     })
     const svc = makeService(db)
 
-    await expect(svc.changeSalary('u1', { monthlySalary: 1500 })).rejects.toMatchObject({
+    await expect(
+      svc.changeSalary('u1', { monthlySalary: 1500 }, undefined, ADMIN_ACTOR),
+    ).rejects.toMatchObject({
       response: expect.objectContaining({ code: 'USER_NOT_FOUND', statusCode: 404 }),
     })
     expect(select).toHaveBeenCalledTimes(1) // findById only
@@ -348,7 +353,9 @@ describe('archived-entitlement — layer 2: reading back the true reason for "0 
     const { db, update } = makeDb({ selects: [[]] })
     const svc = makeService(db)
 
-    const err = await svc.changeSalary('nope', { monthlySalary: 10 }).catch((e: unknown) => e)
+    const err = await svc
+      .changeSalary('nope', { monthlySalary: 10 }, undefined, ADMIN_ACTOR)
+      .catch((e: unknown) => e)
     expect(err).toBeInstanceOf(HttpException)
     expect(err).toMatchObject({
       response: expect.objectContaining({ code: 'USER_NOT_FOUND', statusCode: 404 }),
@@ -375,7 +382,9 @@ describe('archived-entitlement — layer 2: the predicate actually inside the st
   }
 
   it('adds `archived_at is null` when an entitlement column actually moves', async () => {
-    const sql = await whereSqlFor(active, (svc) => svc.changeRole('u1', 'HR', 'admin-1'))
+    const sql = await whereSqlFor(active, (svc) =>
+      svc.changeRole('u1', 'HR', 'admin-1', ADMIN_ACTOR),
+    )
     expect(sql).toContain('"archived_at" is null')
   })
 
@@ -383,7 +392,9 @@ describe('archived-entitlement — layer 2: the predicate actually inside the st
     // Settlement-time edits must produce byte-for-byte the statement they
     // produced before this task — an unconditional predicate here would make
     // every archived user's row unwritable, including their payout requisites.
-    const sql = await whereSqlFor(active, (svc) => svc.changeSalary('u1', { monthlySalary: 1500 }))
+    const sql = await whereSqlFor(active, (svc) =>
+      svc.changeSalary('u1', { monthlySalary: 1500 }, undefined, ADMIN_ACTOR),
+    )
     expect(sql).not.toContain('archived_at')
   })
 })

@@ -501,8 +501,8 @@ export class UsersService {
   adminUpdateUser(
     id: string,
     data: AdminUpdateUserInput,
-    actorId: string | null = null,
-    actor?: WriteActor,
+    actorId: string | null,
+    actor: WriteActor,
   ): Promise<User> {
     return this.adminUserUpdate.adminUpdateUser(id, data, actorId, actor)
   }
@@ -585,7 +585,7 @@ export class UsersService {
     return this.adminUserUpdate.updateRequisites(id, data)
   }
 
-  changeRole(id: string, role: User['role'], actorId: string, actor?: WriteActor): Promise<User> {
+  changeRole(id: string, role: User['role'], actorId: string, actor: WriteActor): Promise<User> {
     return this.adminUserUpdate.changeRole(id, role, actorId, actor)
   }
 
@@ -596,18 +596,18 @@ export class UsersService {
       salaryCurrency?: 'USDT' | 'USD' | 'EUR' | 'UAH'
       seniorSharePercent?: number
     },
-    // Optional: only consulted (and required) when `data.seniorSharePercent` is present.
-    actorId?: string,
-    actor?: WriteActor,
+    // Only consulted (and required) when `data.seniorSharePercent` is present.
+    actorId: string | undefined,
+    actor: WriteActor,
   ): Promise<User> {
     return this.salary.changeSalary(id, data, actorId, actor)
   }
 
-  setAdminNote(id: string, note: string | null, actor?: WriteActor): Promise<User> {
+  setAdminNote(id: string, note: string | null, actor: WriteActor): Promise<User> {
     return this.adminUserUpdate.setAdminNote(id, note, actor)
   }
 
-  archive(id: string, actorId: string | null = null, actor?: WriteActor): Promise<User> {
+  archive(id: string, actorId: string | null, actor: WriteActor): Promise<User> {
     return this.archiveSvc.archive(id, actorId, actor)
   }
 
