@@ -5,10 +5,17 @@
  */
 import type { SessionUser } from '@crm/shared'
 import { describe, expect, it, vi } from 'vitest'
+import { isExclusivelyMine } from '../common/manager-scope'
 import { makeNotificationsStub } from '../notifications/__test-helpers__/notifications-stub'
 import { ProjectsService } from './projects.service'
 
 vi.mock('../job-sourcing/dirty-producers')
+// Round 5 (SO-R4-7): the drop's exclusivity is re-checked under the lock; its query is proven in
+// project-drop-lock.unit.spec.ts and the integration spec, so it is a double here.
+vi.mock('../common/manager-scope', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../common/manager-scope')>()),
+  isExclusivelyMine: vi.fn(async () => true),
+}))
 
 const MGR = 'mgr-1'
 const NEW_MGR = 'mgr-2'
@@ -156,6 +163,7 @@ describe('ProjectsService.update — MANAGER drop change (design §5 "Set a proj
       { seniorId: 'sen-1', dropId: DROP, managerId: MGR },
       expect.anything(),
     )
+    expect(vi.mocked(isExclusivelyMine)).toHaveBeenLastCalledWith(expect.anything(), MGR, DROP)
   })
 
   // Review round 3 on PR #1559 (SO-R2-7): the scope gate runs before the drop lookup, as in create,

@@ -1,5 +1,6 @@
-import { Inject, Injectable, forwardRef } from '@nestjs/common'
+import { HttpStatus, Inject, Injectable, forwardRef } from '@nestjs/common'
 import { and, eq, isNull } from 'drizzle-orm'
+import { apiError } from '../common/api-error'
 import { teamMembers, teams, users, type User } from '../database/schema'
 import type { DrizzleTx } from '../database/types'
 import { TeamAuditLogService } from '../teams/team-audit-log.service'
@@ -84,11 +85,22 @@ export class TeamReconcileService {
     seniorId: string,
     data: { hrIds?: string[] | undefined },
     actorId: string | null,
+    actor: WriteActor,
   ): Promise<void> {
     // Resolve the senior's team via team_members (teams has no seniorId column). He can also sit on
     // a drop team: the same lookup as the telegram write (review round 3 on PR #1559, SO-R2-3).
     const teamId = await seniorEditTeamId(tx, seniorId)
     if (!teamId) return
+    // Round 5 (SO-R4-9): the MANAGER team scope of the telegram write, here too. Defence in depth: a
+    // MANAGER cannot send `hrIds` today (`MANAGER_EDITABLE_USER_FIELDS`). A team gone is refused.
+    if (actor.role === 'MANAGER') {
+      const [team] = await tx
+        .select({ managerId: teams.managerId, archivedAt: teams.archivedAt })
+        .from(teams)
+        .where(eq(teams.id, teamId))
+      if (!team) throw apiError('MANAGER_TEAM_OUT_OF_SCOPE', HttpStatus.FORBIDDEN)
+      assertManagerOwnsTeam(team, actor)
+    }
 
     const activeMembers: Array<{ userId: string; id: string; role: User['role'] }> = await tx
       .select({

@@ -131,6 +131,7 @@ function makeHarness(selects: unknown[][], staff: Record<string, string | null> 
       seniorId: string,
       data: { hrIds?: string[] },
       actorId: string | null,
+      actor: { id: string; role: string },
     ) => Promise<void>
     updateSeniorTeamTelegramChannelTx: (
       tx: unknown,
@@ -384,7 +385,7 @@ describe('TeamReconcileService.reconcileSeniorTeamTx', () => {
 
   it('returns without touching anything when the senior has no active membership', async () => {
     const h = makeHarness([[]])
-    await h.priv.reconcileSeniorTeamTx(h.tx, 'sn-1', { hrIds: ['hr-1'] }, 'a')
+    await h.priv.reconcileSeniorTeamTx(h.tx, 'sn-1', { hrIds: ['hr-1'] }, 'a', ADMIN)
     expect(h.log).toEqual([SENIOR_TEAM_LOOKUP])
     expect(h.tx.update).not.toHaveBeenCalled()
     expect(h.tx.insert).not.toHaveBeenCalled()
@@ -393,7 +394,7 @@ describe('TeamReconcileService.reconcileSeniorTeamTx', () => {
 
   it('loads active members of the resolved team via a users JOIN and does nothing when hrIds is undefined', async () => {
     const h = makeHarness([membership, actives([{ userId: 'hr-1', id: 'tm-1', role: 'HR' }])])
-    await h.priv.reconcileSeniorTeamTx(h.tx, 'sn-1', {}, 'a')
+    await h.priv.reconcileSeniorTeamTx(h.tx, 'sn-1', {}, 'a', ADMIN)
     expect(h.log).toEqual([
       SENIOR_TEAM_LOOKUP,
       {
@@ -424,7 +425,7 @@ describe('TeamReconcileService.reconcileSeniorTeamTx', () => {
       ]),
     ])
     const before = Date.now()
-    await h.priv.reconcileSeniorTeamTx(h.tx, 'sn-1', { hrIds: ['hr-2'] }, 'admin-1')
+    await h.priv.reconcileSeniorTeamTx(h.tx, 'sn-1', { hrIds: ['hr-2'] }, 'admin-1', ADMIN)
     const after = Date.now()
 
     expect(h.log).toHaveLength(4)
@@ -449,14 +450,14 @@ describe('TeamReconcileService.reconcileSeniorTeamTx', () => {
         { userId: 'sn-1', id: 'tm-4', role: 'SENIOR' },
       ]),
     ])
-    await h.priv.reconcileSeniorTeamTx(h.tx, 'sn-1', { hrIds: [] }, 'a')
+    await h.priv.reconcileSeniorTeamTx(h.tx, 'sn-1', { hrIds: [] }, 'a', ADMIN)
     expect(h.tx.update).not.toHaveBeenCalled()
     expect(h.record).not.toHaveBeenCalled()
   })
 
   it('hrIds: adds a brand-new HR via upsert (select by team+user, insert) then audits team_member_added', async () => {
     const h = makeHarness([membership, actives([]), []])
-    await h.priv.reconcileSeniorTeamTx(h.tx, 'sn-1', { hrIds: ['hr-9'] }, 'admin-1')
+    await h.priv.reconcileSeniorTeamTx(h.tx, 'sn-1', { hrIds: ['hr-9'] }, 'admin-1', ADMIN)
     expect(h.log.slice(2)).toEqual([
       {
         op: 'select',
@@ -476,7 +477,7 @@ describe('TeamReconcileService.reconcileSeniorTeamTx', () => {
       actives([]),
       [{ id: 'tm-old', leftAt: new Date('2026-02-02T00:00:00Z') }],
     ])
-    await h.priv.reconcileSeniorTeamTx(h.tx, 'sn-1', { hrIds: ['hr-9'] }, 'admin-1')
+    await h.priv.reconcileSeniorTeamTx(h.tx, 'sn-1', { hrIds: ['hr-9'] }, 'admin-1', ADMIN)
     expect(h.log.slice(3)).toEqual([
       {
         op: 'update',
@@ -501,7 +502,13 @@ describe('TeamReconcileService.reconcileSeniorTeamTx', () => {
       [],
       [],
     ])
-    await h.priv.reconcileSeniorTeamTx(h.tx, 'sn-1', { hrIds: ['hr-keep', 'hr-n1', 'hr-n2'] }, 'x')
+    await h.priv.reconcileSeniorTeamTx(
+      h.tx,
+      'sn-1',
+      { hrIds: ['hr-keep', 'hr-n1', 'hr-n2'] },
+      'x',
+      ADMIN,
+    )
     const writes = h.log.slice(2).map((e) => {
       if (e.op === 'update') return `update:${String(e.params[1])}`
       if (e.op === 'insert') return `insert:${String((e.values as { userId: string }).userId)}`
@@ -525,7 +532,7 @@ describe('TeamReconcileService.reconcileSeniorTeamTx', () => {
 
   it('hrIds: duplicate ids in the input are de-duplicated (one add)', async () => {
     const h = makeHarness([membership, actives([]), []])
-    await h.priv.reconcileSeniorTeamTx(h.tx, 'sn-1', { hrIds: ['hr-9', 'hr-9'] }, 'a')
+    await h.priv.reconcileSeniorTeamTx(h.tx, 'sn-1', { hrIds: ['hr-9', 'hr-9'] }, 'a', ADMIN)
     expect(h.tx.insert).toHaveBeenCalledTimes(1)
     expect(h.record).toHaveBeenCalledTimes(1)
   })
@@ -549,7 +556,7 @@ describe('TeamReconcileService.reconcileSeniorTeamTx', () => {
       return realUpdate(t)
     })
     try {
-      await h.priv.reconcileSeniorTeamTx(h.tx, 'sn-1', { hrIds: [] }, 'a')
+      await h.priv.reconcileSeniorTeamTx(h.tx, 'sn-1', { hrIds: [] }, 'a', ADMIN)
     } finally {
       vi.useRealTimers()
     }
@@ -564,6 +571,51 @@ describe('TeamReconcileService.reconcileSeniorTeamTx', () => {
     ).toEqual(['HR', 'HR'])
     // every audit row is written on the SAME tx handle
     for (const c of h.record.mock.calls) expect(c[1]).toBe(h.tx)
+  })
+})
+
+// Review round 5 on PR #1559 (SO-R4-9): the HR reconcile carries the MANAGER team scope of the
+// telegram write (defence in depth; a MANAGER cannot send `hrIds` today).
+describe('TeamReconcileService.reconcileSeniorTeamTx — MANAGER team scope', () => {
+  const MGR = { id: 'mgr-1', role: 'MANAGER' }
+  const OUT = { status: 403, response: { code: 'MANAGER_TEAM_OUT_OF_SCOPE' } }
+  it.each([
+    ['a foreign team', [{ managerId: 'mgr-2', archivedAt: null }]],
+    ['an unmanaged team', [{ managerId: null, archivedAt: null }]],
+    ['his archived team', [{ managerId: 'mgr-1', archivedAt: new Date('2026-01-01') }]],
+    ['a team gone', []],
+  ])('MANAGER on %s: 403, no member read, nothing written', async (_l, teamRows) => {
+    const h = makeHarness([[{ teamId: 'team-1' }], teamRows])
+    await expect(
+      h.priv.reconcileSeniorTeamTx(h.tx, 'sn-1', { hrIds: ['hr-1'] }, 'mgr-1', MGR),
+    ).rejects.toMatchObject(OUT)
+    expect(h.log).toEqual([
+      SENIOR_TEAM_LOOKUP,
+      expect.objectContaining({
+        table: 'teams',
+        params: ['team-1'],
+        fields: { managerId: 'teams.manager_id', archivedAt: 'teams.archived_at' },
+      }),
+    ])
+    expect(h.tx.update).not.toHaveBeenCalled()
+    expect(h.tx.insert).not.toHaveBeenCalled()
+    expect(h.record).not.toHaveBeenCalled()
+  })
+
+  it('MANAGER on his live team: the HR is added and audited', async () => {
+    const h = makeHarness([
+      [{ teamId: 'team-1' }],
+      [{ managerId: 'mgr-1', archivedAt: null }],
+      [],
+      [],
+    ])
+    await h.priv.reconcileSeniorTeamTx(h.tx, 'sn-1', { hrIds: ['hr-1'] }, 'mgr-1', MGR)
+    expect(h.log).toContainEqual({
+      op: 'insert',
+      table: 'team_members',
+      values: { teamId: 'team-1', userId: 'hr-1' },
+    })
+    expect(h.record).toHaveBeenCalledTimes(1)
   })
 })
 
@@ -588,7 +640,7 @@ describe('TeamReconcileService.reconcileSeniorTeamTx — SR-M-1 team-staff role 
         staff as Record<string, string | null>,
       )
       await expect(
-        h.priv.reconcileSeniorTeamTx(h.tx, 'sn-1', { hrIds: ['user-x'] }, 'admin-1'),
+        h.priv.reconcileSeniorTeamTx(h.tx, 'sn-1', { hrIds: ['user-x'] }, 'admin-1', ADMIN),
       ).rejects.toMatchObject(code('TEAM_HR_MEMBER_MUST_BE_HR'))
       nothingWritten(h)
     },
@@ -603,7 +655,13 @@ describe('TeamReconcileService.reconcileSeniorTeamTx — SR-M-1 team-staff role 
       ],
       [],
     ])
-    await h.priv.reconcileSeniorTeamTx(h.tx, 'sn-1', { hrIds: ['hr-keep', 'hr-new'] }, 'admin-1')
+    await h.priv.reconcileSeniorTeamTx(
+      h.tx,
+      'sn-1',
+      { hrIds: ['hr-keep', 'hr-new'] },
+      'admin-1',
+      ADMIN,
+    )
     expect(h.probes).toEqual([
       {
         where: '("users"."id" in ($1) and "users"."archived_at" is null)',
@@ -618,7 +676,7 @@ describe('TeamReconcileService.reconcileSeniorTeamTx — SR-M-1 team-staff role 
     const h = makeHarness([membership, [{ userId: 'hr-1', id: 'tm-1', role: 'HR' }]], {
       'hr-1': null,
     })
-    await h.priv.reconcileSeniorTeamTx(h.tx, 'sn-1', { hrIds: ['hr-1'] }, 'admin-1')
+    await h.priv.reconcileSeniorTeamTx(h.tx, 'sn-1', { hrIds: ['hr-1'] }, 'admin-1', ADMIN)
     expect(h.probes).toEqual([])
     nothingWritten(h)
   })

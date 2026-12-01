@@ -1102,6 +1102,7 @@ describe('UsersService.adminUpdateUser — SENIOR team composition + team telegr
       'target-1',
       { hrIds: ['hr-1', 'hr-2'], accountantId: undefined },
       'admin-1',
+      ADMIN_ACTOR,
     )
     expect(h.updateSeniorTeamTelegramChannelTx).not.toHaveBeenCalled()
   })
@@ -1114,6 +1115,7 @@ describe('UsersService.adminUpdateUser — SENIOR team composition + team telegr
       'target-1',
       { hrIds: [], accountantId: undefined },
       'admin-1',
+      ADMIN_ACTOR,
     )
   })
 

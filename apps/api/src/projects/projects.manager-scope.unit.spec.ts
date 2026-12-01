@@ -201,8 +201,9 @@ function listedProject(id: string, managerId: string | null) {
   }
 }
 
-function buildProjects(opts: { list?: unknown[] } = {}) {
+function buildProjects(opts: { list?: unknown[]; lockedDrop?: Record<string, unknown> } = {}) {
   let capturedValues: Record<string, unknown> | undefined
+  const lockedReads: unknown[] = []
   let capturedMirror: Record<string, unknown> | undefined
   const db = {
     db: {
@@ -228,6 +229,17 @@ function buildProjects(opts: { list?: unknown[] } = {}) {
       }),
       transaction: async <T>(fn: (tx: unknown) => Promise<T>): Promise<T> =>
         fn({
+          // Round 5 (item 8): the drop row `lockActiveDrop` reads FOR UPDATE inside the create.
+          select: (fields: unknown) => ({
+            from: () => ({
+              where: () => ({
+                for: async (mode: unknown) => {
+                  lockedReads.push([fields, mode])
+                  return opts.lockedDrop ? [opts.lockedDrop] : []
+                },
+              }),
+            }),
+          }),
           insert: () => ({
             values: (values: Record<string, unknown>) => {
               capturedValues = values
@@ -253,7 +265,14 @@ function buildProjects(opts: { list?: unknown[] } = {}) {
     approvals as never,
     makeNotificationsStub(),
   )
-  return { service, db, approvals, values: () => capturedValues, mirror: () => capturedMirror }
+  return {
+    service,
+    db,
+    approvals,
+    values: () => capturedValues,
+    mirror: () => capturedMirror,
+    lockedReads,
+  }
 }
 
 describe('ProjectsService.findAll — MANAGER', () => {
@@ -433,6 +452,51 @@ describe('ProjectsService.create — manager assignment (AC 6)', () => {
       service.create({ ...DTO, seniorSharePercentOverride: 35 }, session('HR', 'hr-1')),
     ).rejects.toMatchObject({ status: 403, response: { code: 'SENIOR_SHARE_OVERRIDE_FORBIDDEN' } })
     expect(values()).toBeUndefined()
+  })
+
+  // Review round 5 on PR #1559 (item 8): the drop is re-read under a row lock inside the create's
+  // transaction. A drop archived or moved out of the DROP role after the lookup before it is
+  // refused there: no project row and no approval.
+  const DROP_ID = 'drop-1'
+  const liveDrop = { id: DROP_ID, role: 'DROP', archivedAt: null }
+  const usersInOrder = (h: ReturnType<typeof buildProjects>) => {
+    h.db.db.query.users.findFirst = vi
+      .fn()
+      .mockResolvedValueOnce({ id: SENIOR_ID, role: 'SENIOR', archivedAt: null })
+      .mockResolvedValueOnce(liveDrop) as never
+  }
+
+  it.each([
+    ['archived', { role: 'DROP', archivedAt: new Date('2026-02-01') }, 'DROP_ARCHIVED'],
+    ['no longer a DROP', { role: 'JUNIOR', archivedAt: null }, 'USER_NOT_DROP'],
+  ] as const)(
+    'a drop %s by the time of the lock → 400, no project, no approval',
+    async (_l, locked, code) => {
+      vi.mocked(resolveTeamManagerId).mockReset().mockResolvedValue(null)
+      const h = buildProjects({ lockedDrop: locked })
+      usersInOrder(h)
+      await expect(
+        h.service.create({ ...DTO, dropId: DROP_ID }, session('ADMIN', 'admin-1')),
+      ).rejects.toMatchObject({ status: 400, response: { code } })
+      expect(h.lockedReads).toEqual([
+        [{ role: expect.anything(), archivedAt: expect.anything() }, 'update'],
+      ])
+      expect(h.values()).toBeUndefined()
+      expect(h.approvals.proposeInTx).not.toHaveBeenCalled()
+    },
+  )
+
+  it('a drop still active under the lock: the project is inserted and both approve', async () => {
+    vi.mocked(resolveTeamManagerId).mockReset().mockResolvedValue(null)
+    const h = buildProjects({ lockedDrop: { role: 'DROP', archivedAt: null } })
+    usersInOrder(h)
+    await h.service.create({ ...DTO, dropId: DROP_ID }, session('ADMIN', 'admin-1'))
+    expect(h.lockedReads).toHaveLength(1)
+    expect(h.values()).toMatchObject({ dropId: DROP_ID })
+    expect(h.approvals.proposeInTx).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({ approverUserIds: [SENIOR_ID, DROP_ID] }),
+    )
   })
 
   it.each(['SENIOR', 'JUNIOR', 'DROP', 'ACCOUNTANT'] as const)(

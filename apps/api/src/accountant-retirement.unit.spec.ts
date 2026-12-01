@@ -114,11 +114,12 @@ describe('AC 5 — reconcile leaves a former accountant team_members row untouch
           seniorId: string,
           data: { hrIds?: string[] },
           actorId: string | null,
+          actor: { id: string; role: string },
         ) => Promise<void>
       }
     ).reconcileSeniorTeamTx.bind(service)
 
-    await reconcile(tx, 'sn-1', { hrIds: [] }, 'admin-1')
+    await reconcile(tx, 'sn-1', { hrIds: [] }, 'admin-1', { id: 'admin-1', role: 'ADMIN' })
 
     expect(updates).toEqual([
       { table: 'team_members', set: { leftAt: expect.any(Date) }, params: ['team-1', 'hr-1'] },

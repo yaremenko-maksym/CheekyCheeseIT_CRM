@@ -97,6 +97,7 @@ export interface AdminUserUpdateHelpers {
     seniorId: string,
     data: { hrIds?: string[] | undefined },
     actorId: string | null,
+    actor: WriteActor,
   ): Promise<void>
   updateSeniorTeamTelegramChannelTx(
     tx: DrizzleTx,
@@ -271,6 +272,7 @@ export class AdminUserUpdateService {
             hrIds: data.hrIds,
           },
           actorId,
+          actor,
         )
       }
 
