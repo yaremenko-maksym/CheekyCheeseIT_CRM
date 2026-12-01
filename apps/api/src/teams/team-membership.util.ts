@@ -260,8 +260,9 @@ async function assertDropTeamSlot(
  *
  * Round 8 (SO-R7-E1, CR8-M-1): the team's active members are re-read under the team lock, so two
  * concurrent adds to one team serialise: a second SENIOR and a second active row of the same user
- * are refused. Only this path and the drop slot take the team lock on an add; an ADMIN add of a
- * non-drop still checks the members read before the transaction only (as on main).
+ * are refused. The team lock is taken on an add by two paths only: a MANAGER add (this function, any
+ * user role) and a DROP joining a DROP team (`assertDropTeamSlot`, any actor). An ADMIN add of any
+ * other user takes no team lock and checks the members read before the transaction only (as on main).
  */
 async function assertManagerAddUnderLock(
   tx: DrizzleTx,

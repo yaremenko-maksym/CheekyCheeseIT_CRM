@@ -73,6 +73,30 @@ describe('TeamsService DROP-team roster hooks (S5)', () => {
     expect(writes).toEqual(['update:team_members', 'update:teams'])
   })
 
+  // R9-M-1: every row write of the drop cascade comes before the senior's advisory lock, so every
+  // path is rows -> lock (a concurrent senior archive locks the same projects in that order).
+  it('archiveDropTeam marks the senior dirty only after every row write (rows, then the lock)', async () => {
+    const { h, writes } = handle([
+      [{ id: 'd-1' }],
+      [TEAM],
+      [{ userId: 'd-1' }],
+      [{ id: 'tm-1', userId: 'sn-1' }],
+      [{ id: 'p-1' }],
+    ])
+    vi.mocked(markSeniorDirty).mockImplementationOnce(async () => {
+      writes.push('mark')
+      return true
+    })
+    await service(h).archiveDropTeam('team-1', h as never)
+    expect(writes).toEqual([
+      'update:team_members',
+      'update:projects',
+      'update:users',
+      'update:teams',
+      'mark',
+    ])
+  })
+
   // Round 5 on PR #1559 (SO-R4-3 / SR-R5-L-1): the drop's user row is locked before the team row,
   // the order `archiveDrop` and the drop guard of `addTeamMember` take; the projects are read after.
   it('archiveDropTeam locks the active drop user row first, then the team row', async () => {

@@ -507,7 +507,6 @@ export class TeamsService {
         .update(teamMembers)
         .set({ leftAt: now })
         .where(eq(teamMembers.id, seniorMember.id))
-      await markSeniorDirty(handle, seniorMember.userId, 'senior.team')
       // MED-1 (security-review round 4, follow-up to #436): record the
       // detach with role='SENIOR' — this is now the POSITIVE evidence
       // `TeamsService.wasFormerMemberOfTeam` requires (see its docblock).
@@ -568,6 +567,10 @@ export class TeamsService {
     }
 
     await handle.update(teams).set({ archivedAt: now, updatedAt: now }).where(eq(teams.id, teamId))
+
+    // R9-M-1: the senior's dirty mark (advisory lock) goes after every row write above, so the
+    // lock is never held while a row lock is still wanted (lock order: rows, then advisory).
+    if (seniorMember) await markSeniorDirty(handle, seniorMember.userId, 'senior.team')
 
     return { archivedProjects, detachedSeniorId }
   }

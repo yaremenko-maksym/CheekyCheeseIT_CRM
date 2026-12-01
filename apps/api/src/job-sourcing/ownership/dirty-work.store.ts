@@ -505,10 +505,13 @@ export async function currentDerivedVersion(
  * producer of the same entity waits for the first to commit and then sees its row, so two writes
  * never share a version and an `ON CONFLICT` can never swallow the later one.
  *
- * Lock order (review round 7 on PR #1559, SR-R7-L-1): a transaction that also locks or writes
- * `users` / `teams` rows takes them first, users before teams, and calls this last. The advisory
- * lock taken here is held until commit, so a producer that took it before a team row could
- * deadlock against `TeamsService.archiveDropTeam` (drop row, team row, then this lock).
+ * Lock order (review rounds 7 and 9 on PR #1559, SR-R7-L-1, R9-M-1): a transaction that also locks
+ * or writes `users` / `teams` / `projects` / membership rows takes all of them first, users before
+ * teams before projects, and calls this last, after its final row write. The advisory lock taken
+ * here is held until commit, so a producer that took it before a row could deadlock against another
+ * path that holds the row and wants the same senior's lock. Callers that follow this order:
+ * `TeamsService.archiveDropTeam` (drop row, senior detach, drop projects, team row, then this lock),
+ * `UsersService.archive` / `unarchive` and `ProjectArchiveService.unarchive` (cascade).
  */
 export async function enqueueDerivedDirty(
   tx: SqlExecutor,

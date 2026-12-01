@@ -249,6 +249,9 @@ export class UserArchiveService {
   async unarchive(id: string, actorId: string | null = null): Promise<User> {
     return this.db.db.transaction(async (tx) => {
       await this.unarchivePairTx(tx, id, actorId)
+      // R9-M-1 / SPEC-R8-L-1: the dirty mark after every row write of the pair-unarchive (rows, then
+      // the advisory lock). `unarchivePairTx` does not mark: its project-cascade caller writes more rows.
+      await markSeniorDirty(tx, id, 'senior.unarchive')
       const updated = await tx
         .select()
         .from(users)
@@ -279,7 +282,8 @@ export class UserArchiveService {
    *
    * IMPORTANT: All mutations and audit log writes use the supplied `tx` — never
    * `this.db.db` — so rollback discards everything together. Caller is
-   * responsible for opening the transaction.
+   * responsible for opening the transaction. It does NOT mark the senior dirty: each caller does, after
+   * its last row write (R9-M-1), so the advisory lock is never taken before a project row.
    */
   async unarchivePairTx(tx: DrizzleTx, id: string, actorId: string | null = null): Promise<void> {
     // Review round 3 on PR #1559 (SO-R3-1): the row lock `archive()` takes, so two concurrent
@@ -348,8 +352,6 @@ export class UserArchiveService {
       // HR team_members.leftAt was never touched by archive() in
       // the first place (task-archive-pending-modal AC9) — nothing to restore.
     }
-    // Review round 8 on PR #1559 (SPEC-R8-L-1): after the team write, as in `archive`.
-    await markSeniorDirty(tx, id, 'senior.unarchive')
   }
 
   /**
