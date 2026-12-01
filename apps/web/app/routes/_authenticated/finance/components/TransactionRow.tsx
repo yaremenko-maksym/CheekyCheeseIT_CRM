@@ -28,7 +28,7 @@ import {
   type ExchangeRates,
 } from '../constants'
 import { settlementSplit } from '../cascade-preview'
-import { canAttachReceipt } from './receipt-permissions'
+import { getRowActions } from '../row-actions'
 import { FromTo } from './transaction-row/FromTo'
 
 function TypeBadge({ type }: { type: TransactionDto['type'] }) {
@@ -192,80 +192,22 @@ export const TransactionRow = forwardRef<HTMLTableRowElement, TransactionRowProp
     const settlement = settlementSplit(tx)
     const remainingToPay = settlement?.remaining ?? 0
 
-    const canValidate =
-      !isDeleted && isAdmin && tx.type === 'SENIOR_INCOME' && tx.status === 'PENDING'
-    // feat/finance-payout-flow (#7): SENIOR sees «Выплатить» on their own
-    // VALIDATED SENIOR_INCOME rows that haven't been included in a payout yet
-    // (payoutRequestId is null). Clicking opens PayoutDialog pre-selecting
-    // this row; they can then add more VALIDATED rows before submitting.
-    const showInitiatePayout =
-      !isDeleted &&
-      isSenior &&
-      tx.type === 'SENIOR_INCOME' &&
-      tx.status === 'VALIDATED' &&
-      !tx.payoutRequestId &&
-      tx.receiverId === currentUserId
-    const canEdit =
-      !isDeleted && isSenior && tx.type === 'SENIOR_INCOME' && tx.status === 'REJECTED'
-    const canPaySalary = !isDeleted && isAdmin && tx.type === 'SALARY' && tx.status === 'PENDING'
-    const canAddSalaryPart = !isDeleted && isAdmin && tx.type === 'SALARY'
-    // task-senior-settle-in-tx-row. ADMIN see «Выплатить» on a
-    // SENIOR_PENDING_PAYOUT row (the company's IOU to a senior from a
-    // drop-project) while it is still PENDING_PAYMENT. Clicking settles the IOU
-    // from the company account (the senior's auto-created SENIOR_INCOME + invoice
-    // cascade). Hidden for SENIOR/DROP/JUNIOR/HR — settlement is a privileged
-    // money action, enforced again server-side.
-    //
-    // Mirror fix (settle-drop-btn): DROP_PENDING_PAYOUT is the SAME company-IOU
-    // shape (senderLabel='COMPANY', receiverId=the drop) as SENIOR_PENDING_PAYOUT
-    // — the backend already routes both through the SAME generic
-    // /pending-settlements/by-source-transaction/:id/settle-company endpoint,
-    // branching on the source transaction's type (ADR D5). The RBAC condition
-    // below is intentionally IDENTICAL to the senior branch — no additional
-    // restriction is introduced for the drop mirror.
-    const canSettleSeniorPayout =
-      !isDeleted &&
-      isAdmin &&
-      (tx.type === 'SENIOR_PENDING_PAYOUT' || tx.type === 'DROP_PENDING_PAYOUT') &&
-      tx.status === 'PENDING_PAYMENT'
-    const canAdminEdit =
-      !isDeleted &&
-      isAdmin &&
-      tx.type !== 'PAYOUT' &&
-      tx.type !== 'PAYOUT_ADMIN' &&
-      (tx.status === 'PENDING_PAYMENT' || !tx.payoutRequestId)
-    const canAdminDelete = canAdminEdit
-    // task-soft-delete-and-money-audit. ADMIN-only, and only on an already-
-    // deleted row (mirrors the server-side `restoreTransaction` guard).
-    const canRestore = isDeleted && isAdmin
-    // Inline «Оплатить» for the «Выплата» row (PAYOUT type, PENDING_PAYMENT).
-    // New flow (task-payout-auto-on-validate): when an ADMIN clicks
-    // «Подтвердить» on a SENIOR_INCOME, the backend atomically creates a
-    // PAYOUT row carrying this button. SENIOR_INCOME rows no longer have any
-    // inline «Выплатить» pill — they just show «Ожидает выплаты» status.
-    // Scoped by senderId so a SENIOR only sees the pill for their own payouts.
-    const showPayPayout =
-      !isDeleted &&
-      isSenior &&
-      tx.type === 'PAYOUT' &&
-      tx.status === 'PENDING_PAYMENT' &&
-      !!tx.payoutRequestId &&
-      tx.senderId === currentUserId
-    // Drop role - phase 3 (manual payout confirmation, spec §8.4). ADMIN
-    // sees «Подтвердить оплату» on every PAYOUT row in
-    // PENDING_PAYMENT. The action records which admin actually received the
-    // off-platform money and flips the PAYOUT to PAID (see ConfirmPayoutDialog).
-    const showConfirmPayout =
-      !isDeleted && isAdmin && tx.type === 'PAYOUT' && tx.status === 'PENDING_PAYMENT'
-    // task-receipts-frontend. Compact row entry for attach/replace-receipt —
-    // visible from ≥768px only (see `onAttachReceipt` doc above). Gated on
-    // BOTH the shared RBAC/status rule AND the handler actually being wired
-    // (mirrors every other row action in this component) — surfaces omitted
-    // read-only consumers (e.g. the dashboard's ActiveTransactionsTable) do
-    // not render an inert button.
+    // The §1.2 gates live in `getRowActions` (shared with the phone / tablet detail).
+    const actions = getRowActions(tx, role, currentUserId)
+    const canValidate = actions.validate
+    const showInitiatePayout = actions.initiatePayout
+    const canEdit = actions.editRejected
+    const canPaySalary = actions.paySalary
+    const canAddSalaryPart = actions.addSalaryPart
+    const canSettleSeniorPayout = actions.settle
+    const canAdminEdit = actions.adminEdit
+    const canAdminDelete = actions.delete
+    const canRestore = actions.restore
+    const showPayPayout = actions.payPayout
+    const showConfirmPayout = actions.confirmPayout
+    // Gated on the handler too: read-only consumers (the dashboard) render no inert button.
     const hasReceipt = !!(tx.receiptDocumentId || tx.receiptExternalUrl)
-    const showAttachReceipt =
-      !isDeleted && !!onAttachReceipt && canAttachReceipt(tx, currentUserId, role)
+    const showAttachReceipt = !!onAttachReceipt && actions.attachReceipt
 
     return (
       <m.tr
