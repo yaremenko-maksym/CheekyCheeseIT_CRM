@@ -599,15 +599,23 @@ export class UserArchiveService {
     now: Date,
   ): Promise<string | null> {
     const dropTeamId = await dropTeamIdOf(tx, dropId)
-    const regularTeams = tx.select({ id: teams.id }).from(teams).where(ne(teams.type, 'DROP'))
+    const active = and(eq(teamMembers.userId, dropId), isNull(teamMembers.leftAt))
+    const regular = await tx
+      .select({ teamId: teamMembers.teamId })
+      .from(teamMembers)
+      .innerJoin(teams, eq(teams.id, teamMembers.teamId))
+      .where(and(active, ne(teams.type, 'DROP')))
+    if (regular.length === 0) return dropTeamId
     const left = await tx
       .update(teamMembers)
       .set({ leftAt: now })
       .where(
         and(
-          eq(teamMembers.userId, dropId),
-          isNull(teamMembers.leftAt),
-          inArray(teamMembers.teamId, regularTeams),
+          active,
+          inArray(
+            teamMembers.teamId,
+            regular.map((r) => r.teamId),
+          ),
         ),
       )
       .returning({ teamId: teamMembers.teamId })

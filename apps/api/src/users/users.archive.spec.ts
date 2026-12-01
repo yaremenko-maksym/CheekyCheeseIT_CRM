@@ -140,14 +140,26 @@ function makeDb(store: FakeStore) {
     return () => true
   }
 
-  function selectChain(table: unknown, predicate?: unknown) {
+  // Review round 3 on PR #1559: the team lookups join `team_members` to `teams`; a joined row
+  // carries the team's columns under the membership's own (the membership's `id` wins).
+  const joinedRows = (tableKey: keyof FakeStore | undefined, joined: unknown) =>
+    tableKey === 'teamMembers' && joined === teamsTable
+      ? store.teamMembers.flatMap((m) => {
+          const team = store.teams.find((t) => t.id === m.teamId)
+          return team ? [{ ...team, ...m }] : []
+        })
+      : tableKey
+        ? store[tableKey]
+        : []
+
+  function selectChain(table: unknown, predicate?: unknown, joined?: unknown) {
     const tableKey = tableMap.get(table)
     return {
-      from: (_t: unknown) => selectChain(_t ?? table, predicate),
+      from: (_t: unknown) => selectChain(_t ?? table, predicate, joined),
       where: (expr: unknown) => {
         const pred = toPredicate(expr ?? predicate)
         // Return live references so updates inside the same tx still reflect.
-        const rows = tableKey ? store[tableKey].filter(pred) : []
+        const rows = joinedRows(tableKey, joined).filter(pred)
         const thenable: {
           then: (onF: (v: Array<Record<string, unknown>>) => unknown) => Promise<unknown>
           orderBy: () => typeof thenable
@@ -177,7 +189,7 @@ function makeDb(store: FakeStore) {
         }
         return thenable as unknown as Promise<Array<Record<string, unknown>>>
       },
-      innerJoin: () => selectChain(table, predicate),
+      innerJoin: (t: unknown) => selectChain(table, predicate, t),
     }
   }
 

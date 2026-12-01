@@ -100,7 +100,9 @@ function makeHarness(selects: unknown[][], staff: Record<string, string | null> 
           const rows = queue.shift()
           if (rows === undefined) throw new Error('unexpected extra tx.select()')
           const p = Promise.resolve(rows)
-          return { then: p.then.bind(p) }
+          // `seniorEditTeamId` (review round 3) ends in `.orderBy(...).limit(1)`; the order is
+          // pinned in team-lookup.util.spec.ts.
+          return { then: p.then.bind(p), orderBy: () => ({ limit: () => p }) }
         },
       }
       return chain
@@ -146,6 +148,16 @@ const MEMBER_BY_TEAM_USER = '("team_members"."team_id" = $1 and "team_members"."
 const REMOVE_WHERE =
   '("team_members"."team_id" = $1 and "team_members"."user_id" = $2 and "team_members"."left_at" is null)'
 const ACTIVE_BY_TEAM = '("team_members"."team_id" = $1 and "team_members"."left_at" is null)'
+/** `seniorEditTeamId(tx, 'sn-1')` (review round 3 on PR #1559): the active rows of the senior, joined to teams. */
+const SENIOR_TEAM_LOOKUP = {
+  op: 'select',
+  table: 'team_members',
+  where: ACTIVE_WHERE_USER,
+  params: ['sn-1'],
+  joined: true,
+  fields: { teamId: 'team_members.team_id' },
+  join: { table: 'teams', on: '"teams"."id" = "team_members"."team_id"', params: [] },
+}
 
 describe('TeamReconcileService.upsertTeamMemberTx', () => {
   it('inserts a fresh team_members row when none exists', async () => {
@@ -207,17 +219,8 @@ describe('TeamReconcileService.updateSeniorTeamTelegramChannelTx', () => {
     }
 
     expect(h.log).toHaveLength(4)
-    // SO-3: the senior's non-archived regular team only, never a drop team he also sits on.
-    expect(h.log[0]).toEqual({
-      op: 'select',
-      table: 'team_members',
-      where:
-        '("team_members"."user_id" = $1 and "team_members"."left_at" is null and "teams"."type" <> $2 and "teams"."archived_at" is null)',
-      params: ['sn-1', 'DROP'],
-      joined: true,
-      fields: { teamId: 'team_members.team_id' },
-      join: { table: 'teams', on: '"teams"."id" = "team_members"."team_id"', params: [] },
-    })
+    // SO-3 / SO-R2-5: `seniorEditTeamId` — regular team first (order pinned in its own spec).
+    expect(h.log[0]).toEqual(SENIOR_TEAM_LOOKUP)
     expect(h.log[1]).toEqual({
       op: 'select',
       table: 'teams',
@@ -324,15 +327,7 @@ describe('TeamReconcileService.reconcileSeniorTeamTx', () => {
   it('returns without touching anything when the senior has no active membership', async () => {
     const h = makeHarness([[]])
     await h.priv.reconcileSeniorTeamTx(h.tx, 'sn-1', { hrIds: ['hr-1'] }, 'a')
-    expect(h.log).toEqual([
-      {
-        op: 'select',
-        table: 'team_members',
-        where: ACTIVE_WHERE_USER,
-        params: ['sn-1'],
-        joined: false,
-      },
-    ])
+    expect(h.log).toEqual([SENIOR_TEAM_LOOKUP])
     expect(h.tx.update).not.toHaveBeenCalled()
     expect(h.tx.insert).not.toHaveBeenCalled()
     expect(h.record).not.toHaveBeenCalled()
@@ -342,13 +337,7 @@ describe('TeamReconcileService.reconcileSeniorTeamTx', () => {
     const h = makeHarness([membership, actives([{ userId: 'hr-1', id: 'tm-1', role: 'HR' }])])
     await h.priv.reconcileSeniorTeamTx(h.tx, 'sn-1', {}, 'a')
     expect(h.log).toEqual([
-      {
-        op: 'select',
-        table: 'team_members',
-        where: ACTIVE_WHERE_USER,
-        params: ['sn-1'],
-        joined: false,
-      },
+      SENIOR_TEAM_LOOKUP,
       {
         op: 'select',
         table: 'team_members',

@@ -18,7 +18,14 @@ vi.mock('../job-sourcing/dirty-producers')
 
 type Row = Record<string, unknown>
 type Update = { table: unknown; set: Row; where?: string; params?: unknown[]; returning?: string[] }
-type Read = { fields?: string[]; join?: string; where?: string; params?: unknown[] }
+type Read = {
+  fields?: string[]
+  join?: string
+  where?: string
+  params?: unknown[]
+  order?: string[]
+  limit?: number
+}
 const sqlOf = (w: unknown) => new PgDialect().sqlToQuery(w as SQL)
 
 // `returns` feeds `update(...).returning()` in call order (the SO-2 membership close).
@@ -45,6 +52,15 @@ function makeTx(selects: Row[][], returns: Row[][] = []) {
       }
       chain.for = (mode: string) => {
         forCalls.push(mode)
+        return chain
+      }
+      // Review round 3 on PR #1559: the team lookups (`team-lookup.util`) end in an order and a limit.
+      chain.orderBy = (...o: unknown[]) => {
+        read.order = o.map((x) => sqlOf(x).sql)
+        return chain
+      }
+      chain.limit = (n: number) => {
+        read.limit = n
         return chain
       }
       chain.then = (res: (v: Row[]) => unknown, rej?: (e: unknown) => unknown) =>
@@ -96,14 +112,34 @@ function makeService(
   return { svc, tx, updates, reads, forCalls, audit, teamAudit, projectAudit, teamsService }
 }
 
-// Review round 2 on PR #1559 (SO-2): the drop's own non-archived DROP team, and every other
-// active membership of the drop closed.
-const DROP_TEAM_JOIN = 'teams on "teams"."id" = "team_members"."team_id"'
-const DROP_TEAM_WHERE =
-  '(("team_members"."user_id" = $1 and "team_members"."left_at" is null) and "teams"."type" = $2 and "teams"."archived_at" is null)'
-const OTHER_TEAMS_WHERE =
-  '(("team_members"."user_id" = $1 and "team_members"."left_at" is null) and "team_members"."team_id" <> $2)'
-const ALL_TEAMS_WHERE = '("team_members"."user_id" = $1 and "team_members"."left_at" is null)'
+// Review rounds 2-3 on PR #1559 (SO-2, SO-R2-3/4): the team lookups of `team-lookup.util` (pinned
+// there), then the drop's active rows on non-DROP teams, closed by id — never a drop-team row.
+const TEAM_JOIN = 'teams on "teams"."id" = "team_members"."team_id"'
+const ACTIVE = '"team_members"."user_id" = $1 and "team_members"."left_at" is null'
+const BY_ID = '"teams"."id" asc'
+const SENIOR_TEAM_READ = (id: string, state: 'is null' | 'is not null'): Read => ({
+  fields: ['teamId'],
+  join: TEAM_JOIN,
+  where: `(${ACTIVE} and ("teams"."type" <> $2 and "teams"."archived_at" ${state}))`,
+  params: [id, 'DROP'],
+  order: [BY_ID],
+  limit: 1,
+})
+const DROP_TEAM_READ = (id: string): Read => ({
+  fields: ['teamId'],
+  join: TEAM_JOIN,
+  where: `(${ACTIVE} and "teams"."type" = $2)`,
+  params: [id, 'DROP'],
+  order: ['"teams"."archived_at" is not null asc', BY_ID],
+  limit: 1,
+})
+const REGULAR_ROWS_READ = (id: string): Read => ({
+  fields: ['teamId'],
+  join: TEAM_JOIN,
+  where: `((${ACTIVE}) and "teams"."type" <> $2)`,
+  params: [id, 'DROP'],
+})
+const CLOSE_WHERE = `((${ACTIVE}) and "team_members"."team_id" in ($2))`
 
 const ISO = /^\d{4}-\d{2}-\d{2}T/
 const user = (role: string, extra: Row = {}): Row => ({
@@ -169,13 +205,15 @@ describe('UserArchiveService.archive cascade', () => {
   })
 
   it('SENIOR: archives team + each active project; never touches memberships', async () => {
-    const { svc, updates, teamAudit, projectAudit, tx } = makeService([
+    const { svc, updates, reads, teamAudit, projectAudit, tx } = makeService([
       [user('SENIOR')],
       [{ teamId: 't1' }],
       [{ id: 'p1' }, { id: 'p2' }],
       [user('SENIOR')],
     ])
     await svc.archive('u1', 'a1', ADMIN_ACTOR)
+    // SO-R2-3: his live regular team only, never a drop team he also sits on.
+    expect(reads[1]).toEqual(SENIOR_TEAM_READ('u1', 'is null'))
     expect(vi.mocked(markSeniorDirty)).toHaveBeenLastCalledWith(tx, 'u1', 'senior.archive')
     expect(updates.map((u) => u.table)).toEqual([users, teams, projects, projects])
     expect(updates[1]!.set.archivedAt).toBeInstanceOf(Date)
@@ -280,21 +318,17 @@ describe('UserArchiveService.archive cascade', () => {
 
   it('DROP: archives his DROP team, closes his other memberships, audits both', async () => {
     const { svc, teamsService, teamAudit, tx, updates, reads } = makeService(
-      [[user('DROP')], [{ teamId: 't9' }], [user('DROP')]],
+      [[user('DROP')], [{ teamId: 't9' }], [{ teamId: 't-reg' }], [user('DROP')]],
       { returns: [[{ teamId: 't-reg' }]] },
     )
     await svc.archive('u1', 'a1', ADMIN_ACTOR)
-    expect(reads[1]).toEqual({
-      fields: ['teamId'],
-      join: DROP_TEAM_JOIN,
-      where: DROP_TEAM_WHERE,
-      params: ['u1', 'DROP'],
-    })
+    expect(reads[1]).toEqual(DROP_TEAM_READ('u1'))
+    expect(reads[2]).toEqual(REGULAR_ROWS_READ('u1'))
     expect(teamsService.archiveDropTeam).toHaveBeenCalledWith('t9', tx)
     expect(updates.map((u) => u.table)).toEqual([users, teamMembers])
     expect(updates[1]).toMatchObject({
-      where: OTHER_TEAMS_WHERE,
-      params: ['u1', 't9'],
+      where: CLOSE_WHERE,
+      params: ['u1', 't-reg'],
       returning: ['teamId'],
     })
     expect(updates[1]!.set.leftAt).toBeInstanceOf(Date)
@@ -315,15 +349,32 @@ describe('UserArchiveService.archive cascade', () => {
     expect(ptx).toBe(tx)
   })
 
-  it('DROP without a drop team: no cascade, every active membership closed', async () => {
+  it('DROP without a drop team: no cascade, his regular rows still closed', async () => {
     const { svc, teamsService, teamAudit, updates } = makeService(
-      [[user('DROP')], [], [user('DROP')]],
-      { returns: [[]] },
+      [[user('DROP')], [], [{ teamId: 't-reg' }], [user('DROP')]],
+      { returns: [[{ teamId: 't-reg' }]] },
     )
     await svc.archive('u1', 'a1', ADMIN_ACTOR)
     expect(teamsService.archiveDropTeam).not.toHaveBeenCalled()
-    expect(updates[1]).toMatchObject({ table: teamMembers, where: ALL_TEAMS_WHERE, params: ['u1'] })
-    expect(teamAudit.record).not.toHaveBeenCalled()
+    expect(updates[1]).toMatchObject({
+      table: teamMembers,
+      where: CLOSE_WHERE,
+      params: ['u1', 't-reg'],
+    })
+    expect(teamAudit.record).toHaveBeenCalledTimes(1)
+    expect(teamAudit.record.mock.calls[0]![0]).toMatchObject({ targetId: 't-reg' })
+  })
+
+  it('DROP on drop teams only: no membership write, a drop-team row is never closed (SO-R2-4)', async () => {
+    const { svc, teamsService, updates, tx } = makeService([
+      [user('DROP')],
+      [{ teamId: 't9' }],
+      [],
+      [user('DROP')],
+    ])
+    await svc.archive('u1', 'a1', ADMIN_ACTOR)
+    expect(updates.map((u) => u.table)).toEqual([users])
+    expect(teamsService.archiveDropTeam).toHaveBeenCalledWith('t9', tx)
   })
 })
 
@@ -358,13 +409,15 @@ describe('UserArchiveService.unarchive / unarchivePairTx', () => {
 
   it('SENIOR: also restores an archived team; projects stay archived', async () => {
     const teamArchivedAt = new Date('2026-01-02T03:04:06.000Z')
-    const { svc, updates, teamAudit, tx } = makeService([
+    const { svc, updates, reads, teamAudit, tx } = makeService([
       [user('SENIOR', { archivedAt })],
       [{ teamId: 't1' }],
       [{ id: 't1', archivedAt: teamArchivedAt }],
       [user('SENIOR')],
     ])
     await svc.unarchive('u1', 'a1')
+    // SO-R2-3: his archived regular team, never a drop team.
+    expect(reads[1]).toEqual(SENIOR_TEAM_READ('u1', 'is not null'))
     expect(vi.mocked(markSeniorDirty)).toHaveBeenLastCalledWith(tx, 'u1', 'senior.unarchive')
     expect(updates.map((u) => u.table)).toEqual([users, teams])
     expect(updates[1]!.set.archivedAt).toBeNull()
@@ -426,6 +479,10 @@ describe('UserArchiveService.getArchiveImpact', () => {
         wheres.push(w)
         return chain
       }
+      // Review round 3 on PR #1559: the team lookups join, order and limit.
+      chain.innerJoin = () => chain
+      chain.orderBy = () => chain
+      chain.limit = () => chain
       chain.then = (res: (v: Row[]) => unknown, rej?: (e: unknown) => unknown) =>
         Promise.resolve(rows).then(res, rej)
       return chain
@@ -514,6 +571,7 @@ describe('UserArchiveService.getArchiveImpact', () => {
         [
           [user(role)],
           PENDING,
+          [{ teamId: 't1' }],
           [{ userId: 'h1' }, { userId: 'h2' }],
           [
             { id: 'p1', name: 'Alpha' },
@@ -521,16 +579,19 @@ describe('UserArchiveService.getArchiveImpact', () => {
           ],
           [{ userId: 'j1' }, { userId: 'j2' }, { userId: 'j3' }],
         ],
-        [{ teamId: 't1' }, { id: 't1', name: 'Team One' }],
+        [{ id: 't1', name: 'Team One' }],
       )
       const out = await svc.getArchiveImpact('u1', admin)
       const sel = svc.dbInner.select
+      expect(sel).toHaveBeenCalledWith({ teamId: teamMembers.teamId })
       expect(sel).toHaveBeenCalledWith({ userId: teamMembers.userId })
       expect(sel).toHaveBeenCalledWith({ id: projects.id, name: projects.name })
       expect(sel).toHaveBeenCalledWith({ userId: projectMembers.userId })
-      expect(svc.dbInner.query.teamMembers.findFirst).toHaveBeenCalledWith({
-        where: expect.anything(),
-      })
+      // SO-R2-3 / SO-R2-6: the preview reads the same team as the archive cascade.
+      expect(svc.wheres.map((w) => sqlOf(w).sql)).toContain(
+        role === 'SENIOR' ? SENIOR_TEAM_READ('u1', 'is null').where : DROP_TEAM_READ('u1').where,
+      )
+      expect(svc.dbInner.query.teamMembers.findFirst).not.toHaveBeenCalled()
       expect(svc.dbInner.query.teams.findFirst).toHaveBeenCalledWith({
         where: expect.anything(),
       })
@@ -550,10 +611,11 @@ describe('UserArchiveService.getArchiveImpact', () => {
     })
 
     it(`${role}: no team, no projects -> zeros and null team name`, async () => {
-      const svc = makeImpact([[user(role)], PENDING, []], [undefined])
+      const svc = makeImpact([[user(role)], PENDING, [], []])
       const out = await svc.getArchiveImpact('u1', admin)
-      // user, pending, projects only: no junior lookup for an empty project list
-      expect(svc.dbInner.select).toHaveBeenCalledTimes(3)
+      // user, pending, team lookup, projects only: no junior lookup for an empty project list
+      expect(svc.dbInner.select).toHaveBeenCalledTimes(4)
+      expect(svc.dbInner.query.teams.findFirst).not.toHaveBeenCalled()
       expect(out).toEqual({
         type: 'user',
         role,
@@ -569,8 +631,8 @@ describe('UserArchiveService.getArchiveImpact', () => {
 
     it(`${role}: team row missing -> teamName null but members still counted`, async () => {
       const svc = makeImpact(
-        [[user(role)], PENDING, [{ userId: 'h1' }], []],
-        [{ teamId: 't1' }, undefined],
+        [[user(role)], PENDING, [{ teamId: 't1' }], [{ userId: 'h1' }], []],
+        [undefined],
       )
       const out = await svc.getArchiveImpact('u1', admin)
       expect(out).toMatchObject({ teamName: null, hrAccountantsOnTeam: 1, juniorsAffected: 0 })
@@ -604,22 +666,18 @@ describe('UserArchiveService.archiveDrop', () => {
   it('cascades via archiveDropTeam, returns its result, audits with impersonator id', async () => {
     const result = { archivedProjects: 2, detachedSeniorId: 's1' }
     const { svc, teamsService, audit, teamAudit, updates, reads, tx } = makeService(
-      [[user('DROP')], [{ teamId: 't1' }]],
+      [[user('DROP')], [{ teamId: 't1' }], [{ teamId: 't-reg' }]],
       { archiveDropTeam: vi.fn().mockResolvedValue(result), returns: [[{ teamId: 't-reg' }]] },
     )
     const out = await svc.archiveDrop('d1', { ...admin, impersonatorId: 'imp1' } as SessionUser)
     expect(out).toBe(result)
-    expect(reads[1]).toEqual({
-      fields: ['teamId'],
-      join: DROP_TEAM_JOIN,
-      where: DROP_TEAM_WHERE,
-      params: ['d1', 'DROP'],
-    })
+    expect(reads[1]).toEqual(DROP_TEAM_READ('d1'))
+    expect(reads[2]).toEqual(REGULAR_ROWS_READ('d1'))
     expect(teamsService.archiveDropTeam).toHaveBeenCalledWith('t1', tx)
     expect(updates.map((u) => u.table)).toEqual([teamMembers, users])
     expect(updates[0]).toMatchObject({
-      where: OTHER_TEAMS_WHERE,
-      params: ['d1', 't1'],
+      where: CLOSE_WHERE,
+      params: ['d1', 't-reg'],
       returning: ['teamId'],
     })
     expect(teamAudit.record.mock.calls[0]![0]).toMatchObject({
