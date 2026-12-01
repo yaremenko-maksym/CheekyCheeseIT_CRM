@@ -4,7 +4,7 @@
  */
 import { PgDialect } from 'drizzle-orm/pg-core'
 import type { SQL } from 'drizzle-orm'
-import { vi } from 'vitest'
+import { type Mock, vi } from 'vitest'
 import type { SessionUser } from '@crm/shared'
 import type { TeamMembershipDeps } from '../../teams/team-membership.util'
 
@@ -66,9 +66,9 @@ export function makeDeps(opts: {
       },
     }),
   }))
-  const teamsFind = vi.fn().mockResolvedValue(opts.team)
-  const usersFind = vi.fn().mockResolvedValue(opts.user)
-  const membersFind = vi.fn().mockResolvedValue(opts.existing)
+  const teamsFind: Mock = vi.fn().mockResolvedValue(opts.team)
+  const usersFind: Mock = vi.fn().mockResolvedValue(opts.user)
+  const membersFind: Mock = vi.fn().mockResolvedValue(opts.existing)
   const updates: Array<{ table: unknown; set: unknown; where: SQL }> = []
   const inserts: Array<{ table: unknown; values: unknown }> = []
   // Each `tx.select` takes the next `txRows` entry; `txSelects` records what it read and how.
@@ -123,9 +123,9 @@ export function makeDeps(opts: {
   const transaction = vi.fn(async (cb: (t: unknown) => Promise<unknown>) => cb(tx))
   const sp = { marker: 'sp' }
   const emitInTx = vi.fn(async (_tx: unknown, cb: (s: unknown) => Promise<void>) => cb(sp))
-  const createManyInTx = vi.fn().mockResolvedValue(undefined)
-  const record = vi.fn().mockResolvedValue(undefined)
-  const fetchAllProjects = vi.fn().mockResolvedValue(opts.projects ?? [])
+  const createManyInTx: Mock = vi.fn().mockResolvedValue(undefined)
+  const record: Mock = vi.fn().mockResolvedValue(undefined)
+  const fetchAllProjects: Mock = vi.fn().mockResolvedValue(opts.projects ?? [])
   const deps = {
     db: {
       query: {
