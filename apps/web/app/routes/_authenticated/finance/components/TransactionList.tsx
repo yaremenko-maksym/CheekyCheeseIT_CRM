@@ -330,6 +330,7 @@ export function TransactionList({
           />
           <input
             type="search"
+            enterKeyHint="search"
             aria-label={t`Пошук транзакцій`}
             placeholder={t`Пошук транзакцій`}
             value={searchText}
