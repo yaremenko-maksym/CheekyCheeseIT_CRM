@@ -44,7 +44,7 @@ import { assertLogoDocument } from './project-logo.util'
 import {
   assertWriteFinanceFieldsAllowed,
   buildProjectUpdateData,
-  lockActiveDrop,
+  lockProjectStaff,
   resolveActiveDropId,
   writeProjectUpdate,
 } from './project-update-data.util'
@@ -360,7 +360,7 @@ export class ProjectsService {
     const approverUserIds = resolvedDropId ? [data.seniorId, resolvedDropId] : [data.seniorId]
 
     const [project] = await this.db.db.transaction(async (tx) => {
-      await lockActiveDrop(tx, resolvedDropId, currentUser) // SR-R4-L-1 role-change lock, SO-R4-7
+      await lockProjectStaff(tx, data.seniorId, resolvedDropId, currentUser) // SO-R4-7, SO-R5-E2
       const [inserted] = await tx
         .insert(projects)
         .values({

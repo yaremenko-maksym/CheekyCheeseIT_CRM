@@ -11,7 +11,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { isExclusivelyMine } from '../common/manager-scope'
 import { markProjectEditDirty, touchesProjectClient } from '../job-sourcing/dirty-producers'
 import { projects } from '../database/schema'
-import { lockActiveDrop, writeProjectUpdate } from './project-update-data.util'
+import { lockActiveDrop, lockProjectStaff, writeProjectUpdate } from './project-update-data.util'
 
 vi.mock('../job-sourcing/dirty-producers')
 vi.mock('../common/manager-scope', async (importOriginal) => ({
@@ -98,6 +98,46 @@ describe('lockActiveDrop', () => {
       status,
       response: { code },
     })
+  })
+})
+
+// Review round 6 on PR #1559 (SO-R5-E2): a MANAGER's create locks the senior's user row before the
+// drop's and re-runs the exclusivity check on the transaction; the ADMIN locks the drop only.
+describe('lockProjectStaff', () => {
+  const SENIOR_LOCK = ['select id', 'from users', 'where "users"."id" = $1 ["s1"]', 'for update']
+
+  it('the ADMIN: no senior lock, the drop is locked as before', async () => {
+    const h = lockingTx([ACTIVE_DROP])
+    await lockProjectStaff(h.tx as never, 's1', 'd1', ADMIN)
+    expect(h.steps).toEqual(LOCK_STEPS)
+    expect(exclusive).not.toHaveBeenCalled()
+  })
+
+  it('a MANAGER: the senior row is locked first, then re-checked on the tx, then the drop', async () => {
+    const h = lockingTx([ACTIVE_DROP])
+    await lockProjectStaff(h.tx as never, 's1', 'd1', MANAGER)
+    expect(h.steps).toEqual([...SENIOR_LOCK, ...LOCK_STEPS])
+    expect(exclusive.mock.calls).toEqual([
+      [{ db: h.tx }, 'mgr-1', 's1'],
+      [{ db: h.tx }, 'mgr-1', 'd1'],
+    ])
+  })
+
+  it('a MANAGER without a drop: only the senior is locked', async () => {
+    const h = lockingTx([])
+    await lockProjectStaff(h.tx as never, 's1', null, MANAGER)
+    expect(h.steps).toEqual(SENIOR_LOCK)
+  })
+
+  it('a MANAGER whose senior stopped being exclusively his: 403, the drop is never read', async () => {
+    exclusive.mockResolvedValue(false)
+    const h = lockingTx([ACTIVE_DROP])
+    await expect(lockProjectStaff(h.tx as never, 's1', 'd1', MANAGER)).rejects.toMatchObject({
+      status: 403,
+      response: { code: 'MANAGER_USER_NOT_EXCLUSIVE' },
+    })
+    expect(h.steps).toEqual(SENIOR_LOCK)
+    expect(exclusive.mock.calls).toEqual([[{ db: h.tx }, 'mgr-1', 's1']])
   })
 })
 

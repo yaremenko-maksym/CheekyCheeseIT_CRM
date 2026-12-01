@@ -212,8 +212,8 @@ export class AdminUserUpdateService {
     const updated = await this.db.db.transaction(async (tx) => {
       // Review round 2 on PR #1559 (SR-L-1): the MANAGER gate again, under the row lock.
       const lockedRole = await lockAndAssertActorMayWriteUser(tx, actor, id)
-      // Round 5 (SO-R4-4): the role-change check again, against the role read under the lock.
-      if (lockedRole !== undefined) assertAssignableRoleOnChange(data.role, lockedRole)
+      // Round 6 (SO-R5-6): the role read under the lock is the one every check above used.
+      assertRoleUnchangedUnderLock(lockedRole, existing.role)
       // Review round 3 on PR #1559 (SR-L-5): the drop role-change gate reads under the same lock,
       // from the role read under it (round 4, SO-R3-2).
       await assertManagerDropRoleChange({ db: tx }, actor, id, lockedRole, data.role)
@@ -354,9 +354,7 @@ export class AdminUserUpdateService {
     const set = { role, updatedAt: new Date() }
     return this.db.db.transaction(async (tx) => {
       const lockedRole = await lockAndAssertActorMayWriteUser(tx, actor, id) // SR-L-1, under the lock
-      // Stryker disable next-line ConditionalExpression: equivalent — `assertAssignableRole(role)` above
-      // already refused ADMIN / DROP / MANAGER, and with `undefined` the check throws only for those.
-      if (lockedRole !== undefined) assertAssignableRoleOnChange(role, lockedRole) // SO-R4-4
+      assertRoleUnchangedUnderLock(lockedRole, existing.role) // SO-R5-6
       await assertManagerDropRoleChange({ db: tx }, actor, id, lockedRole, role) // SR-L-5, SO-R3-2
       const updated = await updateUserRow(tx, id, existing, set)
       await markUserEditDirty(tx, id, existing, set) // r5 4.6 S5: in the write's tx
@@ -377,5 +375,19 @@ export class AdminUserUpdateService {
       if (!updated) throw apiError('USER_NOT_FOUND', HttpStatus.NOT_FOUND)
       return updated
     })
+  }
+}
+
+/**
+ * Review round 6 on PR #1559 (SO-R5-6): a MANAGER write locks the user row and reads his role under
+ * the lock (`lockedRole`; `undefined` for other actors, who take no lock there). A role changed since
+ * `existing` was read makes the checks made on `existing.role` stale: refuse, the caller retries.
+ */
+function assertRoleUnchangedUnderLock(
+  lockedRole: User['role'] | undefined,
+  role: User['role'],
+): void {
+  if (lockedRole !== undefined && lockedRole !== role) {
+    throw apiError('FINANCE_ROW_STATE_CHANGED_WHILE_EDITING', HttpStatus.CONFLICT)
   }
 }

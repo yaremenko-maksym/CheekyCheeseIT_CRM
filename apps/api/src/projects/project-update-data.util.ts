@@ -100,6 +100,26 @@ export async function lockActiveDrop(
 }
 
 /**
+ * Review round 6 on PR #1559 (SO-R5-E2): the user-row locks of a project create, in one order
+ * (senior, then drop). For a MANAGER the senior is locked and must still be exclusively his under
+ * the lock (`assertManagerMayStaff` ran before the transaction); then the drop, as `lockActiveDrop`.
+ */
+export async function lockProjectStaff(
+  tx: DrizzleTx,
+  seniorId: string,
+  dropId: string | null,
+  actor: Pick<SessionUser, 'id' | 'role'>,
+): Promise<void> {
+  if (actor.role === 'MANAGER') {
+    await tx.select({ id: users.id }).from(users).where(eq(users.id, seniorId)).for('update')
+    if (!(await isExclusivelyMine({ db: tx }, actor.id, seniorId))) {
+      throw apiError('MANAGER_USER_NOT_EXCLUSIVE', HttpStatus.FORBIDDEN)
+    }
+  }
+  await lockActiveDrop(tx, dropId, actor)
+}
+
+/**
  * The write of `ProjectsService.update`. An edit of a client-deriving column commits with its roster
  * dirty row (r5 4.6 S5); a new drop is locked and re-checked in the same transaction (round 4).
  * A re-sent unchanged `dropId` is left out of the write (round 5, SO-R4-5): it was read without a

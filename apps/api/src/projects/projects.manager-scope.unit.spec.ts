@@ -205,6 +205,7 @@ function buildProjects(opts: { list?: unknown[]; lockedDrop?: Record<string, unk
   let capturedValues: Record<string, unknown> | undefined
   const lockedReads: unknown[] = []
   let capturedMirror: Record<string, unknown> | undefined
+  let txHandle: unknown
   const db = {
     db: {
       query: {
@@ -228,25 +229,27 @@ function buildProjects(opts: { list?: unknown[]; lockedDrop?: Record<string, unk
         }),
       }),
       transaction: async <T>(fn: (tx: unknown) => Promise<T>): Promise<T> =>
-        fn({
-          // Round 5 (item 8): the drop row `lockActiveDrop` reads FOR UPDATE inside the create.
-          select: (fields: unknown) => ({
-            from: () => ({
-              where: () => ({
-                for: async (mode: unknown) => {
-                  lockedReads.push([fields, mode])
-                  return opts.lockedDrop ? [opts.lockedDrop] : []
-                },
+        fn(
+          (txHandle = {
+            // Round 5 (item 8): the drop row `lockActiveDrop` reads FOR UPDATE inside the create.
+            select: (fields: unknown) => ({
+              from: () => ({
+                where: () => ({
+                  for: async (mode: unknown) => {
+                    lockedReads.push([fields, mode])
+                    return opts.lockedDrop ? [opts.lockedDrop] : []
+                  },
+                }),
               }),
             }),
+            insert: () => ({
+              values: (values: Record<string, unknown>) => {
+                capturedValues = values
+                return { returning: async () => [{ id: 'proj-new', ...values }] }
+              },
+            }),
           }),
-          insert: () => ({
-            values: (values: Record<string, unknown>) => {
-              capturedValues = values
-              return { returning: async () => [{ id: 'proj-new', ...values }] }
-            },
-          }),
-        }),
+        ),
     },
   }
   const approvals = {
@@ -272,6 +275,7 @@ function buildProjects(opts: { list?: unknown[]; lockedDrop?: Record<string, unk
     values: () => capturedValues,
     mirror: () => capturedMirror,
     lockedReads,
+    tx: () => txHandle,
   }
 }
 
@@ -371,11 +375,16 @@ describe('ProjectsService.create — manager assignment (AC 6)', () => {
   it('a MANAGER: the staffing check runs on the senior, managerId = me, no team lookup', async () => {
     vi.mocked(isExclusivelyMine).mockReset().mockResolvedValue(true)
     vi.mocked(resolveTeamManagerId).mockReset().mockResolvedValue(OTHER_MGR)
-    const { service, values } = buildProjects()
+    const h = buildProjects()
+    const { service, values } = h
     await service.create(DTO, session('MANAGER', MGR))
+    // Round 6 (SO-R5-E2): once before the transaction, once on it under the senior's row lock.
     expect(vi.mocked(isExclusivelyMine).mock.calls.map((c) => c.slice(1))).toEqual([
       [MGR, SENIOR_ID],
+      [MGR, SENIOR_ID],
     ])
+    expect(vi.mocked(isExclusivelyMine).mock.calls[1]?.[0]).toEqual({ db: h.tx() })
+    expect(h.lockedReads).toEqual([[{ id: expect.anything() }, 'update']])
     expect(values()).toMatchObject({ managerId: MGR })
     expect(resolveTeamManagerId).not.toHaveBeenCalled()
   })
@@ -498,6 +507,35 @@ describe('ProjectsService.create — manager assignment (AC 6)', () => {
       expect.objectContaining({ approverUserIds: [SENIOR_ID, DROP_ID] }),
     )
   })
+
+  // Review round 6 on PR #1559 (SO-R5-E2, SO-R5-E4): staff exclusively his at the pre-check but no
+  // longer under the row lock inside the transaction is refused there: no project, no approval.
+  it.each([
+    ['senior', null, SENIOR_ID, [{ id: expect.anything() }]],
+    [
+      'drop',
+      DROP_ID,
+      DROP_ID,
+      [{ id: expect.anything() }, { role: expect.anything(), archivedAt: expect.anything() }],
+    ],
+  ] as const)(
+    'a MANAGER whose %s stops being exclusively his under the lock → 403, no project, no approval',
+    async (_l, dropId, lostId, locks) => {
+      vi.mocked(resolveTeamManagerId).mockReset()
+      const h = buildProjects({ lockedDrop: { role: 'DROP', archivedAt: null } })
+      vi.mocked(isExclusivelyMine)
+        .mockReset()
+        .mockImplementation(async (handle, _mgr, id) => handle.db !== h.tx() || id !== lostId)
+      if (dropId) usersInOrder(h)
+      await expect(
+        h.service.create({ ...DTO, dropId }, session('MANAGER', MGR)),
+      ).rejects.toMatchObject({ status: 403, response: { code: 'MANAGER_USER_NOT_EXCLUSIVE' } })
+      expect(h.lockedReads.map((r) => (r as unknown[])[0])).toEqual(locks)
+      expect(vi.mocked(isExclusivelyMine).mock.calls.at(-1)).toEqual([{ db: h.tx() }, MGR, lostId])
+      expect(h.values()).toBeUndefined()
+      expect(h.approvals.proposeInTx).not.toHaveBeenCalled()
+    },
+  )
 
   it.each(['SENIOR', 'JUNIOR', 'DROP', 'ACCOUNTANT'] as const)(
     'a %s cannot create',

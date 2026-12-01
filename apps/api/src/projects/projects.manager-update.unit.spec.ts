@@ -3,7 +3,7 @@
  * setter (SPEC-M-1, AC 4) and a MANAGER's drop change on his own project. Unit doubles for the
  * mutation gate; the real-DB proof is `projects.manager-writes.rbac.integration.spec.ts`.
  */
-import type { SessionUser } from '@crm/shared'
+import { type SessionUser, updateProjectSchema } from '@crm/shared'
 import { describe, expect, it, vi } from 'vitest'
 import { isExclusivelyMine } from '../common/manager-scope'
 import { makeNotificationsStub } from '../notifications/__test-helpers__/notifications-stub'
@@ -194,6 +194,16 @@ describe('ProjectsService.update — MANAGER drop change (design §5 "Set a proj
     expect(h.access.assertManagerMayStaff).toHaveBeenCalledWith([null], expect.anything())
     expect(h.db.db.query.users.findFirst).not.toHaveBeenCalled()
     expect(h.written()['dropId']).toBeNull()
+  })
+
+  // Review round 6 on PR #1559 (SO-R5-E2): an update never changes the senior. The update schema has
+  // no `seniorId` (Zod strips it at the controller); a body that slips one through is not written.
+  it('a MANAGER update carrying a seniorId leaves the senior alone', async () => {
+    const h = harness(MGR)
+    await h.svc.update('p-1', { name: 'N', seniorId: 'sen-2' } as never, who(MGR, 'MANAGER'))
+    expect(h.written()).toMatchObject({ name: 'N' })
+    expect(h.written()).not.toHaveProperty('seniorId')
+    expect(updateProjectSchema.parse({ seniorId: 'sen-2' })).not.toHaveProperty('seniorId')
   })
 })
 

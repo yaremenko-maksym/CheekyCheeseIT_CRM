@@ -86,12 +86,12 @@ describe('UsersService.changeRole', () => {
   })
 
   // Review round 3 on PR #1559 (SR-L-5): the drop role-change gate runs on the tx, after the lock.
-  // Round 4 (SO-R3-2): the role is the one read under the lock, not the earlier unlocked read —
-  // the stale read says JUNIOR, the locked row says DROP, and the gate sees DROP.
+  // Round 4 (SO-R3-2): the role is the one read under the lock. Round 6 (SO-R5-6): a locked role
+  // other than the stored one is refused before the gate (409, below), so here the two agree.
   it('the drop role-change gate gets the locked role and the new role, under the lock; refused, no write', async () => {
     const h = lockedTx()
     const svc = usersService(h.db)
-    lockGate.mockResolvedValueOnce('DROP')
+    lockGate.mockResolvedValueOnce('JUNIOR')
     vi.spyOn(svc, 'findById').mockResolvedValue({
       id: 'u-1',
       role: 'JUNIOR',
@@ -99,9 +99,9 @@ describe('UsersService.changeRole', () => {
       archivedAt: null,
     } as never)
     dropRoleGate.mockRejectedValueOnce(STOP)
-    await expect(svc.changeRole('u-1', 'JUNIOR', 'mgr-1', MANAGER)).rejects.toBe(STOP)
+    await expect(svc.changeRole('u-1', 'HR', 'mgr-1', MANAGER)).rejects.toBe(STOP)
     expect(dropRoleGate).toHaveBeenCalledTimes(1)
-    expect(dropRoleGate).toHaveBeenCalledWith({ db: h.tx }, MANAGER, 'u-1', 'DROP', 'JUNIOR')
+    expect(dropRoleGate).toHaveBeenCalledWith({ db: h.tx }, MANAGER, 'u-1', 'JUNIOR', 'HR')
     expectAfterLock()
     expect(h.tx.update).not.toHaveBeenCalled()
   })
@@ -223,7 +223,7 @@ describe('AdminUserUpdateService.adminUpdateUser', () => {
   // Round 4 (SO-R3-2): the locked role wins over the stored read (JUNIOR here, DROP under the lock).
   it('the drop role-change gate gets the locked and the requested role, under the lock (SR-L-5)', async () => {
     const h = lockedTx()
-    lockGate.mockResolvedValueOnce('DROP')
+    lockGate.mockResolvedValueOnce('JUNIOR') // the stored role, unchanged under the lock (SO-R5-6)
     dropRoleGate.mockRejectedValueOnce(STOP)
     await expect(
       new AdminUserUpdateService(
@@ -234,14 +234,15 @@ describe('AdminUserUpdateService.adminUpdateUser', () => {
       ).adminUpdateUser('u-1', { role: 'HR' }, 'mgr-1', MANAGER),
     ).rejects.toBe(STOP)
     expect(dropRoleGate).toHaveBeenCalledTimes(1)
-    expect(dropRoleGate).toHaveBeenCalledWith({ db: h.tx }, MANAGER, 'u-1', 'DROP', 'HR')
+    expect(dropRoleGate).toHaveBeenCalledWith({ db: h.tx }, MANAGER, 'u-1', 'JUNIOR', 'HR')
     expectAfterLock()
     expect(h.tx.update).not.toHaveBeenCalled()
   })
 
   // Round 5 (SO-R4-4): the stored read says DROP, so "role DROP" looks unchanged; under the lock the
-  // row is JUNIOR, and the re-run role-change check refuses before the drop gate and any write.
-  it('the role-change check runs again against the locked role; DROP is refused, no write', async () => {
+  // row is JUNIOR. Round 6 (SO-R5-6): a role changed since the read refuses as a concurrent change
+  // (409, the caller retries), before the drop gate and any write.
+  it('the locked role differs from the stored one: 409, no drop gate, no write', async () => {
     const h = lockedTx()
     lockGate.mockResolvedValueOnce('JUNIOR')
     await expect(
@@ -250,16 +251,16 @@ describe('AdminUserUpdateService.adminUpdateUser', () => {
         helpers() as unknown as AdminUserUpdateHelpers,
       ).adminUpdateUser('u-1', { role: 'DROP' }, 'mgr-1', MANAGER),
     ).rejects.toMatchObject({
-      status: 403,
-      response: expect.objectContaining({ code: 'DROP_ROLE_CHANGE_VIA_DEDICATED_ENDPOINT' }),
+      status: 409,
+      response: expect.objectContaining({ code: 'FINANCE_ROW_STATE_CHANGED_WHILE_EDITING' }),
     })
     expect(dropRoleGate).not.toHaveBeenCalled()
     expect(h.tx.update).not.toHaveBeenCalled()
   })
 })
 
-describe('AdminUserUpdateService.changeRole: the role-change check under the lock (SO-R4-4)', () => {
-  it('the locked role is MANAGER: a change out of MANAGER is refused, no write', async () => {
+describe('AdminUserUpdateService.changeRole: the role read under the lock (SO-R4-4, SO-R5-6)', () => {
+  it('the locked role differs from the stored one (now MANAGER): 409, no write', async () => {
     const h = lockedTx()
     lockGate.mockResolvedValueOnce('MANAGER')
     await expect(
@@ -270,8 +271,8 @@ describe('AdminUserUpdateService.changeRole: the role-change check under the loc
         } as unknown as AdminUserUpdateHelpers,
       ).changeRole('u-1', 'HR', 'mgr-1', MANAGER),
     ).rejects.toMatchObject({
-      status: 403,
-      response: expect.objectContaining({ code: 'MANAGER_ROLE_CHANGE_FORBIDDEN' }),
+      status: 409,
+      response: expect.objectContaining({ code: 'FINANCE_ROW_STATE_CHANGED_WHILE_EDITING' }),
     })
     expect(dropRoleGate).not.toHaveBeenCalled()
     expect(h.tx.update).not.toHaveBeenCalled()
