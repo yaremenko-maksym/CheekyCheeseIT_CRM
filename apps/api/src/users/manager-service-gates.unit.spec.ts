@@ -104,9 +104,11 @@ describe('UsersService.setAdminNote', () => {
   it('passed, the note is written in a transaction after the locked re-check', async () => {
     const row = { id: 'u-1', adminNote: 'n' }
     const returning = vi.fn(async () => [row])
-    const tx = { update: vi.fn(() => ({ set: () => ({ where: () => ({ returning }) }) })) }
+    const set = vi.fn((_v: unknown) => ({ where: () => ({ returning }) }))
+    const tx = { update: vi.fn(() => ({ set })) }
     const db = { db: { transaction: (cb: (t: unknown) => unknown) => cb(tx) } }
     expect(await usersService(db).setAdminNote('u-1', 'n', MANAGER)).toBe(row)
+    expect(set).toHaveBeenCalledWith({ adminNote: 'n', updatedAt: expect.any(Date) })
     expect(actorGate).toHaveBeenCalledWith(db, MANAGER, 'u-1')
     expect(lockGate).toHaveBeenCalledWith(tx, MANAGER, 'u-1')
     expect(lockGate.mock.invocationCallOrder[0]).toBeLessThan(
@@ -160,6 +162,27 @@ describe('SalaryService.changeSalary', () => {
     expect(actorGate).toHaveBeenCalledWith(db, MANAGER, 'u-1')
     expect(helpers.findById).not.toHaveBeenCalled()
     expect(db.db.transaction).not.toHaveBeenCalled()
+  })
+
+  // A MANAGER's salary write without a share change: the locked transaction, the row back, no
+  // proposal, and no requester needed (the requester is only required for a share change).
+  it.each([
+    ['with an actor id', 'mgr-1'],
+    ['without an actor id', undefined],
+  ] as const)('MANAGER, no share change, %s: the row, no proposal', async (_l, actorId) => {
+    const row = { id: 'u-1', monthlySalary: '1' }
+    const tx = {
+      update: vi.fn(() => ({ set: () => ({ where: () => ({ returning: async () => [row] }) }) })),
+    }
+    const db = { db: { transaction: vi.fn((cb: (t: unknown) => unknown) => cb(tx)) } }
+    const helpers = {
+      findById: vi.fn(async () => ({ id: 'u-1', role: 'JUNIOR', archivedAt: null })),
+      proposeSeniorShareChangeInTx: vi.fn(),
+    }
+    const svc = new SalaryService(db as never, helpers as unknown as SalaryHelpers)
+    await expect(svc.changeSalary('u-1', { monthlySalary: 1 }, actorId, MANAGER)).resolves.toBe(row)
+    expect(lockGate).toHaveBeenCalledWith(tx, MANAGER, 'u-1')
+    expect(helpers.proposeSeniorShareChangeInTx).not.toHaveBeenCalled()
   })
 })
 

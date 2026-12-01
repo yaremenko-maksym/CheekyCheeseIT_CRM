@@ -422,10 +422,22 @@ describe('addTeamMember', () => {
     await addTeamMember(left.deps, 'T1', 'u1', admin)
     expect(left.inserts).toHaveLength(1)
     const self = makeDeps({
-      team: team([{ userId: 'u1', role: 'DROP', leftAt: LEFT }]),
+      team: team([{ userId: 'u1', role: 'DROP' }]),
       user: { role: 'DROP', displayName: 'D' },
     })
     await expect(addTeamMember(self.deps, 'T1', 'u1', admin)).resolves.not.toThrow()
+  })
+
+  it('active non-DROP members do not block adding a DROP', async () => {
+    const m = makeDeps({
+      team: team([
+        { userId: 's0', role: 'SENIOR' },
+        { userId: 'h0', role: 'HR' },
+      ]),
+      user: { role: 'DROP', displayName: 'D' },
+    })
+    await addTeamMember(m.deps, 'T1', 'u1', admin)
+    expect(m.inserts).toHaveLength(1)
   })
 
   it('a non-DROP add is not blocked by an existing drop', async () => {
