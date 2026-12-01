@@ -1310,7 +1310,7 @@ export const MANIFEST_DEFINITIONS: readonly TypeDefinition[] = [
     quota: ADZUNA_ACCOUNT,
     // One request a page, declared at the `maxPages` ceiling (default 1), as JobTech's is.
     requestsPerRun: ADZUNA_MAX_PAGES_CEILING,
-    payloadFixtures: ['search-example.json'],
+    payloadFixtures: ['search-smoke.json'],
     fetchProfile: DAILY,
     entries: [
       fresh('adzuna.api.it-jobs-pl', { country: 'pl' }),

@@ -1,0 +1,88 @@
+{
+  "results": [
+    {
+      "title": "Principal Engineer",
+      "salary_max": 85000,
+      "company": {
+        "__CLASS__": "Adzuna::API::Response::Company",
+        "display_name": "Profile 29"
+      },
+      "id": "5982654388",
+      "description": "Principal Java Engineer Salary to £80k  benefits Hybrid working from London (SE1) offices preferred, but consideration given to remote working with occasional expensed travel to support client engagements. NB: Candidates must be eligible to obtain UK Security Clearance at either SC (5 years UK residency required) or DV (10 years UK residency required) level. You must be a British national. Sole British nationals are preferred. Applications from dual nationals may also be considered, subject to …",
+      "created": "2026-11-29T13:25:59Z",
+      "salary_is_predicted": "0",
+      "category": {
+        "__CLASS__": "Adzuna::API::Response::Category",
+        "tag": "it-jobs",
+        "label": "IT Jobs"
+      },
+      "contract_time": "full_time",
+      "salary_min": 65000,
+      "redirect_url": "https://www.adzuna.co.uk/jobs/details/5982654388?utm_medium=api&utm_source=<ADZUNA_APP_ID>",
+      "adref": "<ADZUNA_ADREF_REDACTED>",
+      "location": {
+        "__CLASS__": "Adzuna::API::Response::Location",
+        "area": ["UK", "London"],
+        "display_name": "London, UK"
+      },
+      "__CLASS__": "Adzuna::API::Response::Job"
+    },
+    {
+      "__CLASS__": "Adzuna::API::Response::Job",
+      "location": {
+        "display_name": "Newcastle Upon Tyne, Tyne & Wear",
+        "area": ["UK", "North East England", "Tyne & Wear", "Newcastle Upon Tyne"],
+        "__CLASS__": "Adzuna::API::Response::Location"
+      },
+      "contract_time": "full_time",
+      "salary_min": 41441.5,
+      "adref": "<ADZUNA_ADREF_REDACTED>",
+      "redirect_url": "https://www.adzuna.co.uk/jobs/details/5982540539?utm_medium=api&utm_source=<ADZUNA_APP_ID>",
+      "salary_is_predicted": "1",
+      "created": "2026-11-29T11:08:07Z",
+      "category": {
+        "label": "IT Jobs",
+        "tag": "it-jobs",
+        "__CLASS__": "Adzuna::API::Response::Category"
+      },
+      "description": "The Opportunity: Are you the person in a busy team who naturally brings order to things, improves how information is managed and spots a better way of doing something before being asked? We’re recruiting a newly created Sales Support & Systems Coordinator role, offering a fantastic opportunity to make the position your own, help shape how it develops and become a pivotal part of a successful and evolving Business Development team. This is much more than traditional sales administration. You’ll …",
+      "id": "5982540539",
+      "salary_max": 41441.5,
+      "title": "Sales Support & Systems Coordinator",
+      "company": {
+        "display_name": "Nigel Wright Group",
+        "__CLASS__": "Adzuna::API::Response::Company"
+      }
+    },
+    {
+      "created": "2026-11-29T10:10:55Z",
+      "salary_is_predicted": "1",
+      "category": {
+        "label": "IT Jobs",
+        "tag": "it-jobs",
+        "__CLASS__": "Adzuna::API::Response::Category"
+      },
+      "description": "Company RCI FS Ltd UK Job Description The successful candidate will be responsible for designing, developing, and supporting business intelligence, reporting, and data integration solutions that enable informed business decision-making. This role requires strong technical skills in Microsoft data technologies, a solid understanding of the Software Development Life Cycle (SDLC), and excellent problem solving and communication abilities. Responsibilities Design, develop, and maintain reporting an…",
+      "id": "5982533188",
+      "title": "SQL Developer",
+      "salary_max": 41750.52,
+      "company": {
+        "__CLASS__": "Adzuna::API::Response::Company",
+        "display_name": "Renault Group"
+      },
+      "location": {
+        "__CLASS__": "Adzuna::API::Response::Location",
+        "display_name": "UK",
+        "area": ["UK"]
+      },
+      "__CLASS__": "Adzuna::API::Response::Job",
+      "salary_min": 41750.52,
+      "contract_time": "full_time",
+      "adref": "<ADZUNA_ADREF_REDACTED>",
+      "redirect_url": "https://www.adzuna.co.uk/jobs/details/5982533188?utm_medium=api&utm_source=<ADZUNA_APP_ID>"
+    }
+  ],
+  "mean": 64027.72,
+  "count": 60076,
+  "__CLASS__": "Adzuna::API::Response::JobSearchResults"
+}

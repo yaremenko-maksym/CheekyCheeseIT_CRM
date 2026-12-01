@@ -121,7 +121,7 @@ const METERED: {
     config: { country: 'gb', what: `t7 ${TAG}` },
     unit: 'REQUEST',
     limit: 100,
-    body: sourceFixture('adzuna', 'search-example'),
+    body: sourceFixture('adzuna', 'search-smoke'),
   },
   {
     type: 'CAREERJET_API',
@@ -145,7 +145,7 @@ const METERED: {
     config: {},
     unit: 'REQUEST',
     limit: 100,
-    body: sourceFixture('web3career', 'doc-example'),
+    body: sourceFixture('web3career', 'api-v1-smoke'),
   },
   {
     type: 'FINDWORK_API',
@@ -153,7 +153,7 @@ const METERED: {
     config: { search: `t7 ${TAG}`, remote: true },
     unit: 'REQUEST',
     limit: 100,
-    body: sourceFixture('findwork', 'doc-example'),
+    body: sourceFixture('findwork', 'jobs-smoke'),
   },
 ]
 
