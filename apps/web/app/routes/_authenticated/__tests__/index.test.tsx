@@ -18,6 +18,7 @@ import type { ReactElement } from 'react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import type { AdminSummary } from '@crm/shared'
 import { loadCatalog, I18nTestProvider } from '@/test/i18n'
+import { firstPaintOpacity } from '@/test/motion'
 
 function render(ui: ReactElement, options?: RenderOptions) {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
@@ -51,7 +52,13 @@ vi.mock('@/hooks/use-admin-summary', async () => {
 // their own dedicated test files — stub them so this file exercises only
 // AdminDashboard's own render logic (isLoading / isError / KPI grid).
 vi.mock('../finance/components/ActiveTransactionsTable', () => ({
-  ActiveTransactionsTable: () => <div data-testid="mock-active-transactions-table" />,
+  ActiveTransactionsTable: (props: { transactions: unknown[]; loading: boolean }) => (
+    <div
+      data-testid="mock-active-transactions-table"
+      data-loading={String(props.loading)}
+      data-count={props.transactions.length}
+    />
+  ),
 }))
 vi.mock('../finance/components/dialogs/SettleSeniorPayoutDialog', () => ({
   SettleSeniorPayoutDialog: () => null,
@@ -96,8 +103,15 @@ describe('AdminDashboard (routes/_authenticated/index.tsx)', () => {
   it('renders loading skeletons while fetching', async () => {
     useAdminSummaryMock.mockReturnValue({ data: undefined, isLoading: true, isError: false })
     render(<CrmDashboard />)
+    // A fast load must not flash anything: no KPI skeleton and no table before the pending delay.
+    expect(screen.queryByTestId('admin-kpi-loading')).not.toBeInTheDocument()
+    expect(screen.queryByTestId('mock-active-transactions-table')).not.toBeInTheDocument()
     expect(await screen.findByTestId('admin-kpi-loading')).toBeInTheDocument()
     expect(screen.queryByTestId('admin-kpi-grid')).not.toBeInTheDocument()
+    // Past the delay the table shows its own loading state, with no rows yet.
+    const table = screen.getByTestId('mock-active-transactions-table')
+    expect(table).toHaveAttribute('data-loading', 'true')
+    expect(table).toHaveAttribute('data-count', '0')
   })
 
   // No session, MANAGER and unknown roles: see index.role-dispatch.test.tsx (manager-role plan PR 2).
@@ -144,5 +158,26 @@ describe('AdminDashboard (routes/_authenticated/index.tsx)', () => {
     render(<CrmDashboard />)
     expect(screen.getByText('Активні транзакції')).toBeInTheDocument()
     expect(screen.getByTestId('mock-active-transactions-table')).toBeInTheDocument()
+  })
+
+  it('hands the loaded transactions to the table, out of its loading state', () => {
+    const summary = makeSummary()
+    useAdminSummaryMock.mockReturnValue({
+      data: { ...summary, activeTransactions: [{ id: 'tx-1' }, { id: 'tx-2' }] },
+      isLoading: false,
+      isError: false,
+    })
+    render(<CrmDashboard />)
+    const table = screen.getByTestId('mock-active-transactions-table')
+    expect(table).toHaveAttribute('data-loading', 'false')
+    expect(table).toHaveAttribute('data-count', '2')
+  })
+
+  it('paints the KPI grid and the transactions card at full opacity, with no entrance fade', () => {
+    useAdminSummaryMock.mockReturnValue({ data: makeSummary(), isLoading: false, isError: false })
+    render(<CrmDashboard />)
+    expect(screen.getByTestId('admin-kpi-grid').style.opacity).toBe('1')
+    // CardTitle -> CardHeader -> Card -> the motion wrapper.
+    expect(firstPaintOpacity(screen.getByText('Активні транзакції'), 3)).toBe('1')
   })
 })
