@@ -31,15 +31,31 @@ async function destinations(page: Page, mobile: boolean) {
   ])
 }
 
-const dialogTriggers: Record<string, (content: Locator) => Locator> = {
-  '/documents': (content) => content.getByTestId('documents-upload-button'),
-  '/finance': (content) => content.getByTestId('finance-create-transaction-button'),
-  '/interviews': (content) => content.getByRole('button', { name: 'Нова співбесіда' }),
-  '/job-queue': (content) => content.getByTestId('job-queue-bookmarklet-open'),
-  '/projects': (content) => content.getByRole('button', { name: 'Новий проєкт' }),
-  '/team': (content) => content.getByRole('button', { name: 'Створити сеньйора' }),
-  '/users': (content) => content.getByTestId('users-create-button'),
-  '/vacancies': (content) => content.getByTestId('vacancy-create-button'),
+type Role = keyof typeof roles
+
+/** The first legacy dialog of a route. A listed route must show its trigger (or open the dialog
+ * itself) for every role it is not hidden from, so a renamed trigger fails instead of passing. */
+const dialogTriggers: Record<
+  string,
+  { trigger: (content: Locator) => Locator; hiddenFor?: Role[] }
+> = {
+  '/documents': { trigger: (content) => content.getByTestId('documents-upload-button') },
+  '/finance': {
+    trigger: (content) => content.getByTestId('finance-create-transaction-button'),
+    hiddenFor: ['HR', 'JUNIOR', 'DROP'],
+  },
+  '/interviews': { trigger: (content) => content.getByRole('button', { name: 'Нова співбесіда' }) },
+  '/job-queue': { trigger: (content) => content.getByTestId('job-queue-bookmarklet-open') },
+  '/projects': {
+    trigger: (content) => content.getByRole('button', { name: 'Новий проєкт' }),
+    hiddenFor: ['SENIOR'],
+  },
+  '/team': {
+    trigger: (content) => content.getByRole('button', { name: 'Створити сеньйора' }),
+    hiddenFor: ['ADMIN', 'SENIOR', 'JUNIOR', 'DROP'],
+  },
+  '/users': { trigger: (content) => content.getByTestId('users-create-button') },
+  '/vacancies': { trigger: (content) => content.getByTestId('vacancy-create-button') },
 }
 
 for (const width of [375, 1440]) {
@@ -48,7 +64,7 @@ for (const width of [375, 1440]) {
       viewport: { width, height: width === 375 ? 812 : 900 },
       contextOptions: { reducedMotion: 'reduce' },
     })
-    for (const [role, email] of Object.entries(roles)) {
+    for (const [role, email] of Object.entries(roles) as [Role, string][]) {
       test(`${role} can open legacy dialogs within the shell`, async ({ page }, info) => {
         test.skip(width === 1440 && info.project.name !== 'chromium')
         test.setTimeout(120_000)
@@ -64,16 +80,16 @@ for (const width of [375, 1440]) {
             )
             const content = page.getByTestId('app-content')
             await expect(content.locator(':scope > *').first()).toBeVisible({ timeout: 20_000 })
-            // A route may still redirect once its data lands (DROP /team -> /team/<id>); let it
-            // settle so the redirect cannot interrupt the next step's navigation.
-            await page.waitForLoadState('networkidle')
+            // DROP /team redirects to its own team once the data lands; wait for that redirect so
+            // it cannot interrupt the next step's navigation.
+            if (role === 'DROP' && path === '/team') await page.waitForURL(/\/team\/[^/]+$/)
+            const opener = dialogTriggers[path]
+            if (!opener || opener.hiddenFor?.includes(role)) return
             const dialog = page.getByRole('dialog').last()
+            const trigger = opener.trigger(content).first()
             // Some routes open their first-run dialog by themselves (job-queue bookmarklet).
-            if (!(await dialog.isVisible())) {
-              const trigger = dialogTriggers[path]?.(content).first()
-              if (!trigger || !(await trigger.isVisible())) return
-              await trigger.click()
-            }
+            await expect(dialog.or(trigger).first()).toBeVisible()
+            if (!(await dialog.isVisible())) await trigger.click()
             await expect(dialog).toBeVisible()
             await expect
               .poll(() =>
@@ -107,37 +123,43 @@ for (const width of [375, 1440]) {
   })
 }
 
-for (const slow of [false, true]) {
-  test(`pending content keeps its box during a ${slow ? 'slow' : 'fast'} load`, async ({
-    page,
-  }) => {
-    await loginViaApi(page, SEED_EMAILS.admin)
-    let release = () => {}
-    const gate = new Promise<void>((resolve) => {
-      release = resolve
-    })
-    await page.route('**/api/pending', async (route) => {
-      if (slow) await gate
-      await route.fulfill({ json: { mine: [], proposedByMe: [] } })
-    })
-    await page.addInitScript(() => {
-      const record = document.createElement('meta')
-      new MutationObserver(() => {
-        if (document.querySelector('[data-testid="pending-loading"]')) {
-          record.dataset.seen = 'true'
-          if (!record.isConnected) document.head.append(record)
-        }
-      }).observe(document, { childList: true, subtree: true })
-    })
-    await page.goto('/pending')
-    const shell = page.getByTestId('app-content')
-    await expect(shell).toBeVisible()
-    if (slow) await expect(page.getByTestId('pending-loading')).toBeVisible()
-    const before = await page.getByTestId('pending-page').boundingBox()
-    release()
-    await expect(page.getByTestId('pending-empty')).toBeVisible()
-    expect(before).not.toBeNull()
-    expect(await page.getByTestId('pending-page').boundingBox()).toEqual(before)
-    await expect(page.locator('meta[data-seen=true]')).toHaveCount(slow ? 1 : 0)
+async function openPending(page: Page, gate?: Promise<void>) {
+  await loginViaApi(page, SEED_EMAILS.admin)
+  await page.route('**/api/pending', async (route) => {
+    await gate
+    await route.fulfill({ json: { mine: [], proposedByMe: [] } })
   })
+  await page.addInitScript(() => {
+    const record = document.createElement('meta')
+    new MutationObserver(() => {
+      if (document.querySelector('[data-testid="pending-loading"]')) {
+        record.dataset.seen = 'true'
+        if (!record.isConnected) document.head.append(record)
+      }
+    }).observe(document, { childList: true, subtree: true })
+  })
+  await page.goto('/pending')
+  await expect(page.getByTestId('app-content')).toBeVisible()
 }
+
+test('pending content keeps its box during a slow load', async ({ page }) => {
+  let release = () => {}
+  const gate = new Promise<void>((resolve) => {
+    release = resolve
+  })
+  await openPending(page, gate)
+  await expect(page.getByTestId('pending-loading')).toBeVisible()
+  const before = await page.getByTestId('pending-page').boundingBox()
+  release()
+  await expect(page.getByTestId('pending-empty')).toBeVisible()
+  expect(before).not.toBeNull()
+  expect(await page.getByTestId('pending-page').boundingBox()).toEqual(before)
+  await expect(page.locator('meta[data-seen=true]')).toHaveCount(1)
+})
+
+test('pending content keeps its box during a fast load', async ({ page }) => {
+  await openPending(page)
+  await expect(page.getByTestId('pending-empty')).toBeVisible()
+  // A fast load never shows the skeleton, so the box is the loaded box from the first paint.
+  await expect(page.locator('meta[data-seen=true]')).toHaveCount(0)
+})

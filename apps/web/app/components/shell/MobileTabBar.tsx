@@ -49,7 +49,12 @@ export function MobileTabBar({ user, quickAdd, uploads, avatarEnabled }: MobileT
           {quickAdd}
         </div>
       ) : null}
-      <nav aria-label={t`Основна навігація`} data-testid="mobile-tab-bar" className={TAB_BAR_CLASS}>
+      <nav
+        aria-label={t`Основна навігація`}
+        data-testid="mobile-tab-bar"
+        data-shell-tab-bar=""
+        className={TAB_BAR_CLASS}
+      >
         <ul className={TAB_BAR_ROW_CLASS}>
           {tabs.map((item) => {
             const label = i18n._(item.label)

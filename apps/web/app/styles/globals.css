@@ -333,6 +333,6 @@ body {
   --modal-center-y: calc(var(--safe-top) + var(--modal-height) / 2);
 }
 
-body:has([data-testid='mobile-tab-bar']) {
+body:has([data-shell-tab-bar]) {
   --modal-bottom: calc(var(--mobile-tab-height) + var(--safe-bottom));
 }

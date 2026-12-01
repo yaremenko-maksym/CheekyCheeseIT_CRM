@@ -197,7 +197,15 @@ export function DocumentsListSection({
         emptyState
       ) : (
         <DocumentsResults
-          key={JSON.stringify([categoryFilter, ownerId, statusTab, searchQuery, sortKey, view])}
+          key={JSON.stringify([
+            categoryFilter,
+            ownerId,
+            statusTab,
+            includeDeleted,
+            searchQuery,
+            sortKey,
+            view,
+          ])}
           documents={filtered}
           viewer={viewer}
           onOpen={onOpen}
