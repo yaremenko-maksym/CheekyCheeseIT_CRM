@@ -276,7 +276,7 @@ describe('AppShell route pending', () => {
     await screen.findByText('/users')
 
     act(() => {
-      void router.navigate({ to: '/users', search: { q: 'x' } })
+      void router.navigate({ href: '/users?q=x' })
     })
 
     await new Promise((resolve) => setTimeout(resolve, 400))
