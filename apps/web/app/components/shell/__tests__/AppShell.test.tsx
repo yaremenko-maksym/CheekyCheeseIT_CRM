@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { act, fireEvent, screen, within } from '@testing-library/react'
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { useState } from 'react'
 import { loadCatalog } from '@/test/i18n'
 import { moreItemsFor, tabItemsFor } from '@/lib/nav-model'
@@ -191,5 +191,65 @@ describe('AppShell', () => {
       within(screen.getByTestId('mobile-tab-bar')).getByRole('link', { name: 'Фінанси' }),
     )
     expect(scrollTo).toHaveBeenCalledWith({ top: 0, behavior: 'smooth' })
+  })
+})
+
+describe('AppShell route pending', () => {
+  function renderNavigating(gate?: Promise<void>) {
+    installMatchMedia(375)
+    return renderInRouter(
+      (outlet) => (
+        <AppShell user={testUser} onboardingComplete={false}>
+          {outlet}
+        </AppShell>
+      ),
+      {
+        paths: ['/users', '/stats'],
+        entries: ['/users'],
+        beforeLoad: (path) => (path === '/stats' ? gate : undefined),
+      },
+    )
+  }
+
+  it('a slow navigation shows the page skeleton instead of the previous page', async () => {
+    let release = () => {}
+    const gate = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    const { router } = renderNavigating(gate)
+    await screen.findByText('/users')
+
+    act(() => {
+      void router.navigate({ to: '/stats' })
+    })
+
+    expect(await screen.findByTestId('route-pending-skeleton', {}, { timeout: 1000 })).toBeVisible()
+    expect(screen.getByTestId('app-page')).not.toBeVisible()
+
+    act(() => release())
+
+    // The skeleton holds its minimum time, then the new page replaces it.
+    await waitFor(() => expect(screen.queryByTestId('route-pending-skeleton')).toBeNull())
+    expect(screen.getByText('/stats')).toBeVisible()
+    expect(screen.queryByText('/users')).toBeNull()
+  })
+
+  it('a fast navigation never shows the skeleton', async () => {
+    const { router } = renderNavigating()
+    await screen.findByText('/users')
+    const seen = vi.fn()
+    const observer = new MutationObserver(() => {
+      if (screen.queryByTestId('route-pending-skeleton')) seen()
+    })
+    observer.observe(document.body, { childList: true, subtree: true })
+
+    act(() => {
+      void router.navigate({ to: '/stats' })
+    })
+
+    expect(await screen.findByText('/stats')).toBeVisible()
+    await new Promise((resolve) => setTimeout(resolve, 300))
+    observer.disconnect()
+    expect(seen).not.toHaveBeenCalled()
   })
 })
