@@ -177,7 +177,11 @@ describe.skipIf(!hasDatabaseUrl())(
           wallet_usdt_erc20: null,
           bank_uah_iban: null,
         })
-        const teamId = (res.body as { teamId: string }).teamId
+        // Review round 1 (SR-H-1): the answer is his profile-view projection, never the raw row.
+        const created = res.body as { teamId: string; user: Record<string, unknown> }
+        expect(created.user).toMatchObject({ id: row!['id'], role: 'DROP' })
+        expect(created.user).not.toHaveProperty('googleId')
+        const teamId = created.teamId
         const team = (
           await q(`SELECT manager_id, type::text AS type FROM teams WHERE id = $1`, [teamId])
         ).rows[0]
