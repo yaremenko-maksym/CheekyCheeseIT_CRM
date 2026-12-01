@@ -235,7 +235,9 @@ function DocumentsResults({
   const visible = documents.slice(0, limit)
 
   useEffect(() => {
+    // Stryker disable next-line ConditionalExpression: without the early return a null target selects [data-doc-id="null"], which no document id matches, so it only skips a no-op query
     if (nextFocus.current === null) return
+    // Stryker disable next-line OptionalChaining: the effect runs after commit, when the results ref is always attached
     results.current
       ?.querySelector<HTMLButtonElement>(`[data-doc-id="${CSS.escape(nextFocus.current)}"] button`)
       ?.focus()
@@ -260,6 +262,7 @@ function DocumentsResults({
           className="mx-auto flex min-h-11"
           onClick={(event) => {
             if (event.detail === 0 || limit + DOCUMENT_BATCH_SIZE >= documents.length) {
+              // Stryker disable next-line OptionalChaining: the button renders only while limit < documents.length, so documents[limit] always exists
               nextFocus.current = documents[limit]?.id ?? null
             }
             setLimit(limit + DOCUMENT_BATCH_SIZE)
