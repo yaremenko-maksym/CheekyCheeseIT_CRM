@@ -8,7 +8,9 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { compileWhere } from '../finance/__test-helpers__/drizzle-where-introspection'
 import { isExclusivelyMine } from '../common/manager-scope'
 import {
+  assertActorMayWriteUser,
   assertArchiveCascadeInScope,
+  assertManagerDropRoleChange,
   assertManagerEditableFields,
   assertManagerMayWriteUser,
   isCascadeInScope,
@@ -204,5 +206,71 @@ describe('assertArchiveCascadeInScope', () => {
       status: 403,
       code: 'MANAGER_USER_NOT_EXCLUSIVE',
     })
+  })
+})
+
+describe('assertActorMayWriteUser (review round 1, CR-M-2)', () => {
+  it('a MANAGER actor: the exclusivity gate runs with his id', async () => {
+    exclusive.mockResolvedValueOnce(true)
+    await assertActorMayWriteUser({} as never, { id: MGR, role: 'MANAGER' }, 'u-1')
+    expect(exclusive).toHaveBeenCalledWith({}, MGR, 'u-1')
+  })
+
+  it('a MANAGER actor on a user not his: 403', async () => {
+    exclusive.mockResolvedValueOnce(false)
+    expect(
+      await asyncRefusal(assertActorMayWriteUser({} as never, { id: MGR, role: 'MANAGER' }, 'u-1')),
+    ).toEqual({ status: 403, code: 'MANAGER_USER_NOT_EXCLUSIVE' })
+  })
+
+  it('an ADMIN actor or no actor: no gate', async () => {
+    await assertActorMayWriteUser({} as never, { id: 'adm', role: 'ADMIN' }, 'u-1')
+    await assertActorMayWriteUser({} as never, undefined, 'u-1')
+    expect(exclusive).not.toHaveBeenCalled()
+  })
+})
+
+describe('assertManagerDropRoleChange (owner 2026-12-01, CR-M-1)', () => {
+  const manager = { id: MGR, role: 'MANAGER' } as const
+
+  it('a MANAGER moves a drop with no live tie out of DROP: passes, reads both tie kinds', async () => {
+    const h = fakeDb({})
+    await assertManagerDropRoleChange(h.db, manager, 'u-1', 'DROP', 'JUNIOR')
+    expect(h.calls.find((c) => c.from === 'projects')).toEqual({
+      fields: ['id'],
+      from: 'projects',
+      where: '("projects"."drop_id" = $1 and "projects"."archived_at" is null)',
+    })
+    expect(h.calls.find((c) => c.from === 'team_members')).toEqual({
+      fields: ['teamId'],
+      from: 'team_members',
+      join: 'teams',
+      on: '"teams"."id" = "team_members"."team_id"',
+      where:
+        '("team_members"."user_id" = $1 and "team_members"."left_at" is null and "teams"."type" = $2)',
+    })
+  })
+
+  it.each([
+    ['the drop of a live project', { owned: [{ id: 'p-1' }] }],
+    ['an active member of a DROP team', { team: [{ teamId: 't-1' }] }],
+  ])('%s: 409 MANAGER_DROP_ROLE_LIVE_TIES', async (_l, rows) => {
+    expect(
+      await asyncRefusal(
+        assertManagerDropRoleChange(fakeDb(rows).db, manager, 'u-1', 'DROP', 'HR'),
+      ),
+    ).toEqual({ status: 409, code: 'MANAGER_DROP_ROLE_LIVE_TIES' })
+  })
+
+  it.each([
+    ['an ADMIN actor', { id: 'adm', role: 'ADMIN' } as const, 'DROP', 'JUNIOR'],
+    ['no actor', undefined, 'DROP', 'JUNIOR'],
+    ['a user who is not a DROP', manager, 'JUNIOR', 'HR'],
+    ['no role in the write', manager, 'DROP', undefined],
+    ['the DROP role resubmitted', manager, 'DROP', 'DROP'],
+  ] as const)('%s: no tie read, passes', async (_l, actor, from, to) => {
+    const h = fakeDb({ owned: [{ id: 'p-1' }], team: [{ teamId: 't-1' }] })
+    await assertManagerDropRoleChange(h.db, actor, 'u-1', from, to)
+    expect(h.calls).toEqual([])
   })
 })

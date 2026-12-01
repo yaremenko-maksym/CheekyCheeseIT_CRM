@@ -16,6 +16,11 @@ import {
 import { buildAdminUserUpdateSet } from './user-update.util'
 import { assertAvatarDocument } from './user-avatar.util'
 import { updateUserRow } from './user-write.util'
+import {
+  assertActorMayWriteUser,
+  assertManagerDropRoleChange,
+  type WriteActor,
+} from './manager-user-writes'
 import { markResumeRecheckNeeded } from '../resumes/verification/recheck-flag'
 
 type AppRole = 'ADMIN' | 'SENIOR' | 'JUNIOR' | 'HR' | 'DROP' | 'MANAGER'
@@ -102,7 +107,10 @@ export class AdminUserUpdateService {
     id: string,
     data: AdminUpdateUserInput,
     actorId: string | null = null,
+    actor?: WriteActor,
   ): Promise<User> {
+    // Review round 1 on PR #1559 (CR-M-2): the MANAGER scope gate, also here in the service.
+    await assertActorMayWriteUser(this.db, actor, id)
     // ut-10/11: ADMIN protection. Fetch the existing row first so we can apply
     // role-aware guards before any UPDATE statement.
     const existing = await this.helpers.findById(id)
@@ -119,6 +127,7 @@ export class AdminUserUpdateService {
     // round-trip of resubmitting the current role (e.g. an ADMIN self-edit,
     // or editing a DROP user's other fields) is unaffected.
     assertAssignableRoleOnChange(data.role, existing.role)
+    await assertManagerDropRoleChange(this.db, actor, id, existing.role, data.role)
     // ut-17: Telegram channel of the team is a SENIOR-only field. The pair
     // invariant SENIOR ≡ team means setting it for any other role would be a
     // contract violation — reject early with 400.

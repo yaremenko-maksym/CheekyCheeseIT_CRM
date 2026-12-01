@@ -253,9 +253,11 @@ export class UsersAccessService {
       }
       // target.role === 'JUNIOR': intentionally fall through with no tabs (403 at route level).
     } else if (isManager) {
-      // manager-role plan PR 3 (design §5 "See users": people in scope, read). The overview card
-      // only: the projects / team / finance / requisites / documents tabs and the admin note,
-      // FOP PII, legal name and personal address stay closed until the owner grants them.
+      // manager-role plan PR 3 (design §5 "See users": people in scope, read). The overview card;
+      // owner 2026-12-01 (review round 1 on PR #1559, SR-M-1 + the shared note): plus the
+      // registration address, the legal name and the admin note of his people, which he also
+      // writes. The projects / team / finance / requisites / documents tabs and the personal
+      // address stay closed.
       if (
         MANAGER_READABLE_TARGET_ROLES.has(target.role) &&
         (await this.managerReadableUserIds(viewer.id)).has(target.id)
@@ -264,8 +266,9 @@ export class UsersAccessService {
         fields.techStack = targetHasTechStack
         fields.registrationDate = true
         fields.realContacts = true
-        fields.adminNote = false
-        fields.fopPii = false
+        fields.adminNote = true
+        fields.fopPii = true
+        fields.legalName = true
       }
     } else if (isJunior && targetIsLegendSubject) {
       // JUNIOR can view the legend of the SENIOR or DROP associated with their active project.

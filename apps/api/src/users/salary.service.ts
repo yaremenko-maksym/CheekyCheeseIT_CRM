@@ -4,6 +4,7 @@ import type { DatabaseService } from '../database/database.service'
 import type { User } from '../database/schema'
 import type { DrizzleTx } from '../database/types'
 import { updateUserRow } from './user-write.util'
+import { assertActorMayWriteUser, type WriteActor } from './manager-user-writes'
 
 /** Helpers owned by the `UsersService` facade / sibling collaborators, passed in as bound callbacks. */
 export interface SalaryHelpers {
@@ -38,7 +39,10 @@ export class SalaryService {
     // is actually present — every OTHER call of this method (monthlySalary /
     // salaryCurrency only) is unaffected and does not need to supply one.
     actorId?: string,
+    actor?: WriteActor,
   ): Promise<User> {
+    // Review round 1 on PR #1559 (CR-M-2): the MANAGER scope gate, also here in the service.
+    await assertActorMayWriteUser(this.db, actor, id)
     const set: Record<string, unknown> = { updatedAt: new Date() }
     if (data.monthlySalary !== undefined)
       set.monthlySalary = data.monthlySalary != null ? String(data.monthlySalary) : null

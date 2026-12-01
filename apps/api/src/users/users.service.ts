@@ -48,6 +48,11 @@ import { DropCreationService, type CreateDropInput } from './drop-creation.servi
 import { UserCreationService, type CreateUserInput } from './user-creation.service'
 import { AdminUserUpdateService, type AdminUpdateUserInput } from './admin-user-update.service'
 import { SalaryService } from './salary.service'
+import {
+  assertActorMayWriteUser,
+  assertManagerDropRoleChange,
+  type WriteActor,
+} from './manager-user-writes'
 import { RejoinTeamService } from './rejoin-team.service'
 import { PersonalEmailInviteService } from './personal-email-invite.service'
 import { PersonalEmailInviteMailerService } from './personal-email-invite-mailer.service'
@@ -506,8 +511,9 @@ export class UsersService {
     id: string,
     data: AdminUpdateUserInput,
     actorId: string | null = null,
+    actor?: WriteActor,
   ): Promise<User> {
-    return this.adminUserUpdate.adminUpdateUser(id, data, actorId)
+    return this.adminUserUpdate.adminUpdateUser(id, data, actorId, actor)
   }
 
   async updateProfile(
@@ -631,13 +637,20 @@ export class UsersService {
     return updateUserRow(db, id, existing, set)
   }
 
-  async changeRole(id: string, role: User['role'], actorId: string): Promise<User> {
+  async changeRole(
+    id: string,
+    role: User['role'],
+    actorId: string,
+    actor?: WriteActor,
+  ): Promise<User> {
     // SEC-03 (MED): privilege-escalation guards. These mirror the protections in
     // adminUpdateUser and createUser so that the lightweight PATCH /:id/role
     // endpoint cannot be used to bypass them.
 
     // (1)+(2) ADMIN pool fixed; DROP only via POST /users/drops.
     assertAssignableRole(role)
+    // Review round 1 on PR #1559 (CR-M-2): the MANAGER scope gate, also here in the service.
+    await assertActorMayWriteUser(this.db, actor, id)
 
     const existing = await this.findById(id)
     if (!existing) throw apiError('USER_NOT_FOUND', HttpStatus.NOT_FOUND)
@@ -646,6 +659,7 @@ export class UsersService {
     assertAdminTargetEditableForRoleChange(existing, actorId)
     // A MANAGER's own role is frozen too (into MANAGER is refused above).
     assertAssignableRoleOnChange(role, existing.role)
+    await assertManagerDropRoleChange(this.db, actor, id, existing.role, role)
 
     // SENIOR role floor — only when the user BECOMES a SENIOR here, against the stored roles.
     if (existing.role !== 'SENIOR') assertSeniorRoleFloor(role, existing.technicalRoles)
@@ -673,11 +687,13 @@ export class UsersService {
     },
     // Optional: only consulted (and required) when `data.seniorSharePercent` is present.
     actorId?: string,
+    actor?: WriteActor,
   ): Promise<User> {
-    return this.salary.changeSalary(id, data, actorId)
+    return this.salary.changeSalary(id, data, actorId, actor)
   }
 
-  async setAdminNote(id: string, note: string | null): Promise<User> {
+  async setAdminNote(id: string, note: string | null, actor?: WriteActor): Promise<User> {
+    await assertActorMayWriteUser(this.db, actor, id)
     const rows = await this.db.db
       .update(users)
       .set({ adminNote: note, updatedAt: new Date() })
@@ -688,8 +704,8 @@ export class UsersService {
     return updated
   }
 
-  archive(id: string, actorId: string | null = null): Promise<User> {
-    return this.archiveSvc.archive(id, actorId)
+  archive(id: string, actorId: string | null = null, actor?: WriteActor): Promise<User> {
+    return this.archiveSvc.archive(id, actorId, actor)
   }
 
   unarchive(id: string, actorId: string | null = null): Promise<User> {

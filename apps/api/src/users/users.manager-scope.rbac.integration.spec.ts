@@ -405,26 +405,29 @@ describe.skipIf(!hasDatabaseUrl())('users — MANAGER create over HTTP (PR 3)', 
     }
   })
 
-  it('profile: a person in his scope opens the overview card only; no team tab', async () => {
+  it('profile: a person in his scope opens the overview card with his note, address and legal name; no team tab', async () => {
+    // owner 2026-12-01 (review round 1 on PR #1559, SR-M-1 + the shared note): the legal name, the
+    // registration address and the admin note are open; salary, requisites and googleId are not.
     await q(
-      `UPDATE users SET legal_full_name = 'Zqxlegal Sentinel', admin_note = 'zqx-note-sentinel', registration_address = 'zqx-addr-sentinel', monthly_salary = 98765.43 WHERE id = $1`,
+      `UPDATE users SET legal_full_name = 'Zqxlegal Sentinel', admin_note = 'zqx-note-sentinel', registration_address = 'zqx-addr-sentinel', monthly_salary = 98765.43, wallet_usdt_erc20 = '0x00000000000000000000000000000000000abcde', bank_uah_iban = 'UA903052992990004149123456789', bank_uah_rnokpp = '5550001112', google_id = 'zqx-google-sentinel' WHERE id = $1`,
       [SENIOR_A],
     )
     const res = await app.call(app.manager, 'GET', `/api/users/${SENIOR_A}`)
     expect(res.status, JSON.stringify(res.body)).toBe(200)
     const raw = JSON.stringify(res.body)
-    for (const secret of ['Zqxlegal Sentinel', 'zqx-note-sentinel', 'zqx-addr-sentinel', '98765'])
+    for (const secret of ['98765', 'abcde', '4149123456789', '5550001112', 'zqx-google-sentinel'])
       expect(raw).not.toContain(secret)
     const view = res.body as {
-      user: { id: string; legalFullName?: unknown }
+      user: { id: string; legalFullName?: unknown; registrationAddress?: unknown }
       permissions: { tabs: string[]; actions: string[] }
       data: { overview: { adminNote: unknown } }
     }
     expect(view.user.id).toBe(SENIOR_A)
     expect(view.permissions.tabs).toEqual(['overview'])
     expect(view.permissions.actions).toEqual([])
-    expect(view.user.legalFullName ?? null).toBeNull()
-    expect(view.data.overview.adminNote).toBeNull()
+    expect(view.user.legalFullName).toBe('Zqxlegal Sentinel')
+    expect(view.user.registrationAddress).toBe('zqx-addr-sentinel')
+    expect(view.data.overview.adminNote).toBe('zqx-note-sentinel')
     const team = await app.call(app.manager, 'GET', `/api/users/${SENIOR_A}/team`)
     expect(deniedReason(team)).toBeNull()
   })

@@ -19,6 +19,7 @@ import { TeamsService } from '../teams/teams.service'
 import { ProjectAuditLogService } from '../projects/project-audit-log.service'
 import { AuditLogService } from './audit-log.service'
 import { loadUserById } from './user-read.util'
+import { assertArchiveCascadeInScope, type WriteActor } from './manager-user-writes'
 
 @Injectable()
 export class UserArchiveService {
@@ -46,7 +47,7 @@ export class UserArchiveService {
    * @param id user id
    * @param actorId admin who triggered archive (for audit log)
    */
-  async archive(id: string, actorId: string | null = null): Promise<User> {
+  async archive(id: string, actorId: string | null = null, actor?: WriteActor): Promise<User> {
     return this.db.db.transaction(async (tx) => {
       // security-review PR #584 round 2 (MED-4): SELECT ... FOR UPDATE locks
       // this row for the lifetime of the transaction. Without it, two
@@ -65,6 +66,8 @@ export class UserArchiveService {
         .then((rows) => rows[0])
       if (!user) throw apiError('USER_NOT_FOUND', HttpStatus.NOT_FOUND)
       if (user.archivedAt) throw apiError('USER_ALREADY_ARCHIVED', HttpStatus.BAD_REQUEST)
+      // Review round 1 on PR #1559 (CR-M-2): the MANAGER cascade gate, inside the tx under the lock.
+      if (actor?.role === 'MANAGER') await assertArchiveCascadeInScope({ db: tx }, actor.id, id)
       // Defense-in-depth: ADMIN cannot archive another ADMIN. The controller
       // already blocks self-archive; this guard makes ADMINs mutually
       // indestructible regardless of how the endpoint is called.
@@ -538,14 +541,13 @@ export class UserArchiveService {
    *    sensitive endpoints (interviews → 403, projects → empty).
    *
    * Returns `{ archivedProjects, detachedSeniorId }` for UI confirmation.
-   * RBAC: ADMIN, or a MANAGER whose cascade stays in his scope (enforced in the controller;
-   * defensive role guard here).
+   * RBAC: ADMIN, or a MANAGER whose cascade stays in his scope (checked in the controller, and again
+   * here inside the transaction under the row lock: review round 1 on PR #1559, CR-M-2).
    */
   async archiveDrop(
     dropId: string,
     actor: SessionUser,
   ): Promise<{ archivedProjects: number; detachedSeniorId: string | null }> {
-    // A MANAGER reaches here only past the controller's cascade-in-scope gate (manager-role plan PR 3).
     if (actor.role !== 'ADMIN' && actor.role !== 'MANAGER') {
       throw apiError('DROP_ARCHIVE_ADMIN_ONLY', HttpStatus.FORBIDDEN)
     }
@@ -568,6 +570,7 @@ export class UserArchiveService {
         throw apiError('METHOD_DROP_ONLY', HttpStatus.BAD_REQUEST)
       }
       if (user.archivedAt) throw apiError('DROP_ARCHIVED', HttpStatus.BAD_REQUEST)
+      if (actor.role === 'MANAGER') await assertArchiveCascadeInScope({ db: tx }, actor.id, dropId)
 
       const dropMembership = await tx
         .select()

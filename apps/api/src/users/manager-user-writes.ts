@@ -111,3 +111,35 @@ export async function assertActorMayWriteUser(
 ): Promise<void> {
   if (actor?.role === 'MANAGER') await assertManagerMayWriteUser(db, actor.id, userId)
 }
+
+/**
+ * Owner 2026-12-01 (CR-M-1): a MANAGER may move his own drop out of the DROP role, as the ADMIN may.
+ * The ADMIN path clears no tie, so while the user is still the drop of a live project or an active
+ * member of a DROP team, the MANAGER change is refused instead of leaving the tie dangling.
+ */
+export async function assertManagerDropRoleChange(
+  db: ScopeDb,
+  actor: WriteActor | undefined,
+  userId: string,
+  currentRole: Role,
+  nextRole: Role | undefined,
+): Promise<void> {
+  if (actor?.role !== 'MANAGER' || currentRole !== 'DROP') return
+  if (nextRole === undefined || nextRole === 'DROP') return
+  const [dropProjects, dropTeams] = await Promise.all([
+    db.db
+      .select({ id: projects.id })
+      .from(projects)
+      .where(and(eq(projects.dropId, userId), isNull(projects.archivedAt))),
+    db.db
+      .select({ teamId: teamMembers.teamId })
+      .from(teamMembers)
+      .innerJoin(teams, eq(teams.id, teamMembers.teamId))
+      .where(
+        and(eq(teamMembers.userId, userId), isNull(teamMembers.leftAt), eq(teams.type, 'DROP')),
+      ),
+  ])
+  if (dropProjects.length > 0 || dropTeams.length > 0) {
+    throw apiError('MANAGER_DROP_ROLE_LIVE_TIES', HttpStatus.CONFLICT)
+  }
+}
