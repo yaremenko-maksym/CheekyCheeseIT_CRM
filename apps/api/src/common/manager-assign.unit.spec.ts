@@ -58,8 +58,9 @@ describe('resolveManagerAssignment', () => {
   })
 
   it('ADMIN with an active MANAGER returns the id', async () => {
-    const { db, limit } = dbReturning([{ role: 'MANAGER', archivedAt: null }])
+    const { db, select, limit } = dbReturning([{ role: 'MANAGER', archivedAt: null }])
     expect(await resolveManagerAssignment(db, MGR, { role: 'ADMIN' })).toBe(MGR)
+    expect(select).toHaveBeenCalledWith({ role: expect.anything(), archivedAt: expect.anything() })
     expect(limit).toHaveBeenCalledWith(1)
   })
 
