@@ -22,6 +22,9 @@ import {
  *   cascade would end a membership on an archived team (out of scope, owner Q1);
  * - UNTIED: created by A, no tie at all (Q7);
  * - SENIOR_B: B's.
+ * Review round 1 on PR #1559 (owner 2026-12-01, CR-M-1):
+ * - DROP_FREE: a DROP created by A with no tie; DROP_TIED: created by A, an active member of A's
+ *   DROP team; DROP_B: a member of B's DROP team.
  */
 
 const NS = 'b2a1000e-000e'
@@ -31,14 +34,37 @@ const SENIOR_X = nsId(NS, 12)
 const HR_ARCH = nsId(NS, 13)
 const UNTIED = nsId(NS, 14)
 const SENIOR_B = nsId(NS, 15)
+const DROP_FREE = nsId(NS, 16)
+const DROP_TIED = nsId(NS, 17)
+const DROP_B = nsId(NS, 18)
+const TEAM_A_DROP = nsId(NS, 23)
+const TEAM_B_DROP = nsId(NS, 24)
 const TEAM_A = nsId(NS, 20)
 const TEAM_B = nsId(NS, 21)
 const TEAM_A_ARCHIVED = nsId(NS, 22)
 const PROJ_A = nsId(NS, 30)
 const PROJ_A2 = nsId(NS, 31)
 const PROJ_B = nsId(NS, 32)
-const USERS = [SENIOR_A, JUNIOR_A, SENIOR_X, HR_ARCH, UNTIED, SENIOR_B]
-const TEAMS = [TEAM_A, TEAM_B, TEAM_A_ARCHIVED]
+const USERS = [
+  SENIOR_A,
+  JUNIOR_A,
+  SENIOR_X,
+  HR_ARCH,
+  UNTIED,
+  SENIOR_B,
+  DROP_FREE,
+  DROP_TIED,
+  DROP_B,
+]
+const TEAMS = [TEAM_A, TEAM_B, TEAM_A_ARCHIVED, TEAM_A_DROP, TEAM_B_DROP]
+const CREATED_EMAIL = 'mgr-created-hr@uwrites.spec'
+// Review round 1 (SR-H-1): what a MANAGER never gets back from a write.
+const HIDDEN = [
+  '0x00000000000000000000000000000000000fedcb',
+  'UA903052992990004149000000001',
+  '5550009998',
+  'uwrites-google-sentinel',
+]
 const PROJECTS = [PROJ_A, PROJ_A2, PROJ_B]
 
 const codeOf = (body: unknown) => (body as { code?: string } | null)?.code
@@ -53,7 +79,7 @@ describe.skipIf(!hasDatabaseUrl())('users — MANAGER writes over HTTP (PR 3 p2a
     (
       await q(
         `SELECT email, display_name, role::text AS role, monthly_salary, admin_note, wallet_usdt_erc20,
-                archived_at FROM users WHERE id = $1`,
+                archived_at, registration_address, legal_full_name FROM users WHERE id = $1`,
         [id],
       )
     ).rows[0] as Record<string, unknown>
@@ -82,6 +108,19 @@ describe.skipIf(!hasDatabaseUrl())('users — MANAGER writes over HTTP (PR 3 p2a
     await q(`DELETE FROM teams WHERE id = ANY($1::uuid[])`, [TEAMS])
     await q(`DELETE FROM user_emails WHERE user_id = ANY($1::uuid[])`, [USERS])
     await q(`DELETE FROM users WHERE id = ANY($1::uuid[])`, [USERS])
+    const created = (await q(`SELECT id FROM users WHERE email = $1`, [CREATED_EMAIL])).rows
+    for (const { id } of created as { id: string }[]) {
+      await q(`DELETE FROM user_audit_log WHERE target_id = $1`, [id])
+      await q(`DELETE FROM user_emails WHERE user_id = $1`, [id])
+      await q(`DELETE FROM users WHERE id = $1`, [id])
+    }
+  }
+
+  /** SR-H-1: a MANAGER's answer has none of the hidden values. */
+  const expectNoHidden = (body: unknown, label: string) => {
+    const raw = JSON.stringify(body)
+    for (const secret of HIDDEN) expect(raw, `${label} leaks ${secret}`).not.toContain(secret)
+    expect(raw, label).not.toContain('googleId')
   }
 
   beforeAll(async () => {
@@ -108,17 +147,32 @@ describe.skipIf(!hasDatabaseUrl())('users — MANAGER writes over HTTP (PR 3 p2a
     await user(HR_ARCH, 'HR', mgrA.id)
     await user(UNTIED, 'JUNIOR', mgrA.id)
     await user(SENIOR_B, 'SENIOR')
+    await user(DROP_FREE, 'DROP', mgrA.id)
+    await user(DROP_TIED, 'DROP', mgrA.id)
+    await user(DROP_B, 'DROP')
+    await q(
+      `UPDATE users SET wallet_usdt_erc20 = $2, bank_uah_iban = $3, bank_uah_rnokpp = $4, google_id = $5
+       WHERE id = $1`,
+      [JUNIOR_A, ...HIDDEN],
+    )
     await q(
       `INSERT INTO teams (id, name, manager_id, archived_at) VALUES
          ($1, 'Uwrites team A', $2, NULL), ($3, 'Uwrites team B', $4, NULL),
          ($5, 'Uwrites team A archived', $2, now())`,
       [TEAM_A, mgrA.id, TEAM_B, mgrB.id, TEAM_A_ARCHIVED],
     )
+    await q(
+      `INSERT INTO teams (id, name, manager_id, type) VALUES
+         ($1, 'Uwrites drop team A', $2, 'DROP'), ($3, 'Uwrites drop team B', $4, 'DROP')`,
+      [TEAM_A_DROP, mgrA.id, TEAM_B_DROP, mgrB.id],
+    )
     for (const [team, u] of [
       [TEAM_A, SENIOR_A],
       [TEAM_B, SENIOR_X],
       [TEAM_B, SENIOR_B],
       [TEAM_A_ARCHIVED, HR_ARCH],
+      [TEAM_A_DROP, DROP_TIED],
+      [TEAM_B_DROP, DROP_B],
     ]) {
       await q(`INSERT INTO team_members (team_id, user_id) VALUES ($1, $2)`, [team, u])
     }
@@ -146,9 +200,52 @@ describe.skipIf(!hasDatabaseUrl())('users — MANAGER writes over HTTP (PR 3 p2a
         monthlySalary: 700,
       })
       expect(res.status, JSON.stringify(res.body)).toBe(200)
+      expectNoHidden(res.body, 'edit')
       const row = await userRow(JUNIOR_A)
       expect(row['display_name']).toBe('Uwrites renamed')
       expect(Number(row['monthly_salary'])).toBe(700)
+    })
+
+    it('owner 2026-12-01 (SR-M-1): he writes the address and the legal name, and reads them back', async () => {
+      const res = await app.call(mgrA, 'PATCH', `/api/users/${JUNIOR_A}`, {
+        registrationAddress: 'Uwrites address 1',
+        legalFullName: 'Uwrites Legal Name',
+      })
+      expect(res.status, JSON.stringify(res.body)).toBe(200)
+      expect(res.body).toMatchObject({
+        id: JUNIOR_A,
+        registrationAddress: 'Uwrites address 1',
+        legalFullName: 'Uwrites Legal Name',
+      })
+      expectNoHidden(res.body, 'edit')
+      const row = await userRow(JUNIOR_A)
+      expect(row['registration_address']).toBe('Uwrites address 1')
+      expect(row['legal_full_name']).toBe('Uwrites Legal Name')
+      const view = await app.call(mgrA, 'GET', `/api/users/${JUNIOR_A}`)
+      expect(view.status, JSON.stringify(view.body)).toBe(200)
+      expect((view.body as { user: unknown }).user).toMatchObject({
+        registrationAddress: 'Uwrites address 1',
+        legalFullName: 'Uwrites Legal Name',
+      })
+      expectNoHidden(view.body, 'view')
+      const other = await app.call(mgrB, 'GET', `/api/users/${JUNIOR_A}`)
+      expect(other.status).toBe(403)
+    })
+
+    it('CR-M-3: role into MANAGER or ADMIN on PATCH /users/:id: 403, nothing written', async () => {
+      for (const [role, code] of [
+        ['MANAGER', 'MANAGER_ROLE_CHANGE_FORBIDDEN'],
+        ['ADMIN', 'ADMIN_ROLE_ASSIGNMENT_FORBIDDEN'],
+      ]) {
+        const before = await userRow(JUNIOR_A)
+        const res = await app.call(mgrA, 'PATCH', `/api/users/${JUNIOR_A}`, {
+          displayName: 'Must not land',
+          role,
+        })
+        expect(res.status, JSON.stringify(res.body)).toBe(403)
+        expect(codeOf(res.body)).toBe(code)
+        expect(await userRow(JUNIOR_A)).toEqual(before)
+      }
     })
 
     it.each([
@@ -218,6 +315,8 @@ describe.skipIf(!hasDatabaseUrl())('users — MANAGER writes over HTTP (PR 3 p2a
     it('role: JUNIOR to HR 200; into MANAGER or ADMIN stays refused', async () => {
       const ok = await app.call(mgrA, 'PATCH', `/api/users/${UNTIED}/role`, { role: 'HR' })
       expect(ok.status, JSON.stringify(ok.body)).toBe(200)
+      expect(ok.body).toMatchObject({ id: UNTIED, role: 'HR' })
+      expectNoHidden(ok.body, 'role')
       expect((await userRow(UNTIED))['role']).toBe('HR')
       for (const [role, code] of [
         ['MANAGER', 'MANAGER_ROLE_CHANGE_FORBIDDEN'],
@@ -230,18 +329,77 @@ describe.skipIf(!hasDatabaseUrl())('users — MANAGER writes over HTTP (PR 3 p2a
       expect((await userRow(UNTIED))['role']).toBe('HR')
     })
 
+    it('CR-M-1: his tie-less drop out of DROP 200; a tied drop 409 on both routes; into DROP 403', async () => {
+      const ok = await app.call(mgrA, 'PATCH', `/api/users/${DROP_FREE}/role`, { role: 'JUNIOR' })
+      expect(ok.status, JSON.stringify(ok.body)).toBe(200)
+      expect((await userRow(DROP_FREE))['role']).toBe('JUNIOR')
+      const before = await userRow(DROP_TIED)
+      for (const [url, body] of [
+        [`/api/users/${DROP_TIED}/role`, { role: 'JUNIOR' }],
+        [`/api/users/${DROP_TIED}`, { role: 'HR', displayName: 'Must not land' }],
+      ] as const) {
+        const res = await app.call(mgrA, 'PATCH', url, body)
+        expect(res.status, JSON.stringify(res.body)).toBe(409)
+        expect(codeOf(res.body)).toBe('MANAGER_DROP_ROLE_LIVE_TIES')
+      }
+      expect(await userRow(DROP_TIED)).toEqual(before)
+      const into = await app.call(mgrA, 'PATCH', `/api/users/${DROP_FREE}/role`, { role: 'DROP' })
+      expect(into.status).toBe(403)
+      expect(codeOf(into.body)).toBe('DROP_ROLE_CHANGE_VIA_DEDICATED_ENDPOINT')
+      const foreign = await app.call(mgrA, 'PATCH', `/api/users/${DROP_B}/role`, { role: 'JUNIOR' })
+      expect(foreign.status).toBe(403)
+      expect(codeOf(foreign.body)).toBe('MANAGER_USER_NOT_EXCLUSIVE')
+      expect((await userRow(DROP_B))['role']).toBe('DROP')
+    })
+
+    it('CR-M-1: the ADMIN path is unchanged: a tied drop out of DROP still passes', async () => {
+      const res = await app.call(app.admin, 'PATCH', `/api/users/${DROP_TIED}/role`, {
+        role: 'JUNIOR',
+      })
+      expect(res.status, JSON.stringify(res.body)).toBe(200)
+      await q(`UPDATE users SET role = 'DROP' WHERE id = $1`, [DROP_TIED])
+    })
+
     it('salary and note: 200, written', async () => {
       const salary = await app.call(mgrA, 'PATCH', `/api/users/${JUNIOR_A}/salary`, {
         monthlySalary: 900,
       })
       expect(salary.status, JSON.stringify(salary.body)).toBe(200)
+      expectNoHidden(salary.body, 'salary')
       const note = await app.call(mgrA, 'PATCH', `/api/users/${JUNIOR_A}/note`, {
         note: 'uwrites note',
       })
       expect(note.status, JSON.stringify(note.body)).toBe(200)
+      expectNoHidden(note.body, 'note')
       const row = await userRow(JUNIOR_A)
       expect(Number(row['monthly_salary'])).toBe(900)
       expect(row['admin_note']).toBe('uwrites note')
+      // owner 2026-12-01: the note is shared; he reads it in his view.
+      const view = await app.call(mgrA, 'GET', `/api/users/${JUNIOR_A}`)
+      expect(JSON.stringify(view.body)).toContain('uwrites note')
+    })
+
+    it('SR-M-1: he creates a user with a registration address; the answer is his projection', async () => {
+      const res = await app.call(mgrA, 'POST', '/api/users', {
+        email: CREATED_EMAIL,
+        displayName: 'Uwrites Created HR',
+        role: 'HR',
+        legalFullName: 'Uwrites Created Legal',
+        registrationAddress: 'Uwrites created address',
+        walletUsdtErc20: HIDDEN[0],
+      })
+      expect(res.status, JSON.stringify(res.body)).toBe(201)
+      expectNoHidden(res.body, 'create')
+      expect(res.body).toMatchObject({ registrationAddress: 'Uwrites created address' })
+      const row = (
+        await q(`SELECT registration_address, wallet_usdt_erc20 FROM users WHERE email = $1`, [
+          CREATED_EMAIL,
+        ])
+      ).rows[0]
+      expect(row).toEqual({
+        registration_address: 'Uwrites created address',
+        wallet_usdt_erc20: null,
+      })
     })
 
     it('senior share cancel: his senior 201, proposal gone; a shared or foreign senior 403, kept', async () => {
@@ -309,6 +467,8 @@ describe.skipIf(!hasDatabaseUrl())('users — MANAGER writes over HTTP (PR 3 p2a
     it('his senior: 200, the senior, his team and his project archived', async () => {
       const res = await app.call(mgrA, 'DELETE', `/api/users/${SENIOR_A}`)
       expect(res.status, JSON.stringify(res.body)).toBe(200)
+      // SR-H-1: the id and the date only.
+      expect(Object.keys(res.body as object).sort()).toEqual(['archivedAt', 'id'])
       expect((await userRow(SENIOR_A))['archived_at']).not.toBeNull()
       expect(await archivedAt('teams', TEAM_A)).not.toBeNull()
       expect(await archivedAt('projects', PROJ_A)).not.toBeNull()
