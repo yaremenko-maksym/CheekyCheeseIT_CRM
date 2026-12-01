@@ -1,5 +1,5 @@
 import { ForbiddenException, HttpStatus } from '@nestjs/common'
-import { and, eq, isNull } from 'drizzle-orm'
+import { and, eq, isNull, ne } from 'drizzle-orm'
 import type { Role, SessionUser } from '@crm/shared'
 import { apiError } from '../common/api-error'
 import { teamMembers, teams, users } from '../database/schema'
@@ -65,8 +65,9 @@ export async function addTeamMember(
   // Same BOLA class for a DROP: HR scope covers projects whose drop is an active
   // member of the HR's team (getHrScope), so a DROP added here would hand that HR
   // the drop's projects. Drop-teams are built by createDropTeam (ADMIN user flow).
-  // A MANAGER too: a DROP has no one-active-team rule to lean on (owner question, PR 3 p2a).
-  if (user.role === 'DROP' && currentUser.role !== 'ADMIN') {
+  // A MANAGER may (owner 2026-12-01, OQ-7): only a drop exclusively his, checked below; no
+  // one-active-team rule for a DROP, as for the ADMIN.
+  if (user.role === 'DROP' && currentUser.role !== 'ADMIN' && currentUser.role !== 'MANAGER') {
     throw apiError('TEAM_ADD_DROP_ADMIN_ONLY', HttpStatus.FORBIDDEN)
   }
   // Owner decision 2026-11-29: only ADMIN adds a MANAGER to a team. His row grants him no access,
@@ -92,9 +93,12 @@ export async function addTeamMember(
   if (user.role === 'SENIOR') {
     const hasSenior = team.members.some((m) => m.user?.role === 'SENIOR' && m.leftAt === null)
     if (hasSenior) throw apiError('TEAM_ALREADY_HAS_SENIOR', HttpStatus.BAD_REQUEST)
-    // Security review on PR 3 p2a: this path skipped the invariant `create`, `rotateSenior` and
-    // `addSeniorToDropTeam` hold. Holds for every actor, the ADMIN included.
-    await assertSeniorOnNoActiveTeam(deps.db, userId)
+    // Security review on PR 3 p2a: one regular team per SENIOR, for every actor. A senior who
+    // leads his own team may also sit on a DROP team (main's behaviour of this path, used by the
+    // drop-lifecycle flows), so a DROP target team and DROP memberships are not counted here.
+    if (team.type !== 'DROP') {
+      await assertSeniorOnNoActiveTeam(deps.db, userId, { regularTeamsOnly: true })
+    }
   }
 
   // Prevent adding a JUNIOR who has an active project
@@ -272,16 +276,25 @@ async function loadWritableTeam(
 /**
  * A SENIOR sits on at most one active team (`leftAt IS NULL`): 400
  * `TEAM_SENIOR_ALREADY_ON_ANOTHER_TEAM` otherwise. The one check behind `create`, `rotateSenior`,
- * `addSeniorToDropTeam` and `addTeamMember`.
+ * `addSeniorToDropTeam` and `addTeamMember`; the last counts regular (non-DROP) teams only.
  */
 export async function assertSeniorOnNoActiveTeam(
   handle: Pick<TeamsDb, 'select'>,
   seniorId: string,
+  opts: { regularTeamsOnly?: boolean } = {},
 ): Promise<void> {
-  const activeRow = await handle
-    .select()
-    .from(teamMembers)
-    .where(and(eq(teamMembers.userId, seniorId), isNull(teamMembers.leftAt)))
-    .then((rows) => rows[0])
+  const active = and(eq(teamMembers.userId, seniorId), isNull(teamMembers.leftAt))
+  const activeRow = opts.regularTeamsOnly
+    ? await handle
+        .select()
+        .from(teamMembers)
+        .innerJoin(teams, eq(teams.id, teamMembers.teamId))
+        .where(and(active, ne(teams.type, 'DROP')))
+        .then((rows) => rows[0])
+    : await handle
+        .select()
+        .from(teamMembers)
+        .where(active)
+        .then((rows) => rows[0])
   if (activeRow) throw apiError('TEAM_SENIOR_ALREADY_ON_ANOTHER_TEAM', HttpStatus.BAD_REQUEST)
 }

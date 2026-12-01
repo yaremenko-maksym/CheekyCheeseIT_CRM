@@ -16,7 +16,9 @@ import {
  * - TEAM_A: A's team holding HR_A, HR_A2 and manager B as a MANAGER member (a team with both an
  *   HR and a manager; B's row grants him nothing there); TEAM_A2: A's team, no senior;
  *   TEAM_AX: A's archived team; TEAM_B: B's team holding SENIOR_B and HR_B.
- * - SENIOR_FREE, SENIOR_FREE2, HR_FREE, JUNIOR_FREE: created by A, no tie — exclusively his.
+ * - TEAM_D: an unmanaged DROP team (the ADMIN's drop-team attach of a senior who leads a team).
+ * - SENIOR_FREE, SENIOR_FREE2, HR_FREE, JUNIOR_FREE, DROP_FREE: created by A, no tie — his.
+ * - DROP_B: a drop on TEAM_B — not his.
  * - HR_T: an onboarded HR of TEAM_A (the HR create path).
  */
 
@@ -35,6 +37,8 @@ const TEAM_A = nsId(NS, 20)
 const TEAM_A2 = nsId(NS, 21)
 const TEAM_AX = nsId(NS, 22)
 const TEAM_B = nsId(NS, 23)
+const TEAM_D = nsId(NS, 24)
+const DROP_B = nsId(NS, 25)
 const USERS = [
   HR_A,
   HR_A2,
@@ -46,8 +50,9 @@ const USERS = [
   JUNIOR_FREE,
   HR_T,
   DROP_FREE,
+  DROP_B,
 ]
-const TEAMS = [TEAM_A, TEAM_A2, TEAM_AX, TEAM_B]
+const TEAMS = [TEAM_A, TEAM_A2, TEAM_AX, TEAM_B, TEAM_D]
 const DOMAIN = '@mteams.spec'
 
 const codeOf = (body: unknown) => (body as { code?: string } | null)?.code
@@ -114,6 +119,7 @@ describe.skipIf(!hasDatabaseUrl())('teams — MANAGER writes over HTTP (PR 3 p2a
       [JUNIOR_FREE, 'JUNIOR'],
       [HR_T, 'HR'],
       [DROP_FREE, 'DROP'],
+      [DROP_B, 'DROP'],
     ]
     for (const [id, role] of roles) {
       await q(`INSERT INTO users (id, email, display_name, role) VALUES ($1, $2, $3, $4::role)`, [
@@ -143,6 +149,7 @@ describe.skipIf(!hasDatabaseUrl())('teams — MANAGER writes over HTTP (PR 3 p2a
          ($3, 'Mteams AX', $5, now()), ($4, 'Mteams B', $6, NULL)`,
       [TEAM_A, TEAM_A2, TEAM_AX, TEAM_B, mgrA.id, mgrB.id],
     )
+    await q(`INSERT INTO teams (id, name, type) VALUES ($1, 'Mteams D', 'DROP')`, [TEAM_D])
     for (const [team, u] of [
       [TEAM_A, HR_A],
       [TEAM_A, HR_A2],
@@ -150,6 +157,7 @@ describe.skipIf(!hasDatabaseUrl())('teams — MANAGER writes over HTTP (PR 3 p2a
       [TEAM_A, mgrB.id],
       [TEAM_B, SENIOR_B],
       [TEAM_B, HR_B],
+      [TEAM_B, DROP_B],
     ]) {
       await q(`INSERT INTO team_members (team_id, user_id) VALUES ($1, $2)`, [team, u])
     }
@@ -233,13 +241,28 @@ describe.skipIf(!hasDatabaseUrl())('teams — MANAGER writes over HTTP (PR 3 p2a
       }
     })
 
-    it('a drop exclusively his: ADMIN only (TEAM_ADD_DROP_ADMIN_ONLY), no row', async () => {
+    it('the ADMIN attaches a senior who leads a team to a DROP team: 201 (main behaviour)', async () => {
+      // SENIOR_FREE leads "Mteams created"; DROP memberships are outside the one-team rule
+      const res = await app.call(app.admin, 'POST', `/api/teams/${TEAM_D}/members`, {
+        userId: SENIOR_FREE,
+      })
+      expect(res.status).toBe(201)
+      expect(await active(TEAM_D)).toEqual([SENIOR_FREE])
+    })
+
+    it('a drop exclusively his (owner 2026-12-01, OQ-7): 201, active', async () => {
       const res = await app.call(mgrA, 'POST', `/api/teams/${TEAM_A}/members`, {
         userId: DROP_FREE,
       })
+      expect(res.status).toBe(201)
+      expect(await active(TEAM_A)).toContain(DROP_FREE)
+    })
+
+    it("another manager's drop: 403 MANAGER_USER_NOT_EXCLUSIVE, no row", async () => {
+      const res = await app.call(mgrA, 'POST', `/api/teams/${TEAM_A2}/members`, { userId: DROP_B })
       expect(res.status).toBe(403)
-      expect(codeOf(res.body)).toBe('TEAM_ADD_DROP_ADMIN_ONLY')
-      expect(await active(TEAM_A)).not.toContain(DROP_FREE)
+      expect(codeOf(res.body)).toBe('MANAGER_USER_NOT_EXCLUSIVE')
+      expect(await active(TEAM_A2)).not.toContain(DROP_B)
     })
 
     it('a user of another manager: 403 MANAGER_USER_NOT_EXCLUSIVE, no row', async () => {
@@ -291,8 +314,10 @@ describe.skipIf(!hasDatabaseUrl())('teams — MANAGER writes over HTTP (PR 3 p2a
 
     it("another manager's team, or one he only sits on: 403, row stays", async () => {
       const foreign = await app.call(mgrA, 'DELETE', `/api/teams/${TEAM_B}/members/${HR_B}`)
+      expect(foreign.status).toBe(403)
       expect(codeOf(foreign.body)).toBe('MANAGER_TEAM_OUT_OF_SCOPE')
       const member = await app.call(mgrB, 'DELETE', `/api/teams/${TEAM_A}/members/${HR_A}`)
+      expect(member.status).toBe(403)
       expect(codeOf(member.body)).toBe('MANAGER_TEAM_OUT_OF_SCOPE')
       expect(await active(TEAM_B)).toContain(HR_B)
       expect(await active(TEAM_A)).toContain(HR_A)

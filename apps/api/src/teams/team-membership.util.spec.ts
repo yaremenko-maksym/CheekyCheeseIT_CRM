@@ -4,7 +4,7 @@ import type { SQL } from 'drizzle-orm'
 import { describe, expect, it, vi } from 'vitest'
 import type { Role, SessionUser } from '@crm/shared'
 import { isExclusivelyMine } from '../common/manager-scope'
-import { teamMembers } from '../database/schema'
+import { teamMembers, teams } from '../database/schema'
 import { markSeniorDirty } from '../job-sourcing/dirty-producers'
 import { MEMBER_ROLES } from './team-access.util'
 import {
@@ -59,11 +59,17 @@ function makeDeps(opts: {
   activeRows?: unknown[]
 }) {
   const activeWhere: SQL[] = []
+  const joins: Array<{ table: unknown; on: SQL }> = []
+  const where = (w: SQL) => {
+    activeWhere.push(w)
+    return Promise.resolve(opts.activeRows ?? [])
+  }
   const select = vi.fn(() => ({
     from: () => ({
-      where: (where: SQL) => {
-        activeWhere.push(where)
-        return Promise.resolve(opts.activeRows ?? [])
+      where,
+      innerJoin: (table: unknown, on: SQL) => {
+        joins.push({ table, on })
+        return { where }
       },
     }),
   }))
@@ -123,6 +129,7 @@ function makeDeps(opts: {
     fetchAllProjects,
     select,
     activeWhere,
+    joins,
   }
 }
 
@@ -201,8 +208,9 @@ describe('addTeamMember', () => {
   it.each(Object.entries(ADD_BY_ADMIN))('ADMIN adds a %s target: %s', async (role, want) => {
     expect(await addAs(role)).toBe(want)
   })
-  // Security review on PR 3 p2a: one active team per SENIOR holds on this path too, for every actor.
-  it('400 TEAM_SENIOR_ALREADY_ON_ANOTHER_TEAM: a senior active elsewhere, looked up by user and leftAt', async () => {
+  // Security review on PR 3 p2a: one regular team per SENIOR holds on this path too, for every
+  // actor; review round 1 (CR-H-1): DROP teams are not counted, as on main.
+  it('400 TEAM_SENIOR_ALREADY_ON_ANOTHER_TEAM: a senior active on another regular team', async () => {
     const m = makeDeps({
       team: team([]),
       user: { id: 'u1', role: 'SENIOR', displayName: 'U' },
@@ -213,8 +221,24 @@ describe('addTeamMember', () => {
     )
     expect(m.transaction).not.toHaveBeenCalled()
     const q = render(m.activeWhere[0]!)
-    expect(q.sql).toBe('("team_members"."user_id" = $1 and "team_members"."left_at" is null)')
-    expect(q.params).toEqual(['u1'])
+    expect(q.sql).toBe(
+      '(("team_members"."user_id" = $1 and "team_members"."left_at" is null) and "teams"."type" <> $2)',
+    )
+    expect(q.params).toEqual(['u1', 'DROP'])
+    expect(m.joins).toHaveLength(1)
+    expect(m.joins[0]!.table).toBe(teams)
+    expect(render(m.joins[0]!.on).sql).toBe('"teams"."id" = "team_members"."team_id"')
+  })
+
+  it('a DROP target team: no one-active-team check, the senior is added (main behaviour)', async () => {
+    const m = makeDeps({
+      team: { ...team([]), type: 'DROP' },
+      user: { id: 'u1', role: 'SENIOR', displayName: 'U' },
+      activeRows: [{ id: 'row-elsewhere' }],
+    })
+    await addTeamMember(m.deps, 'T1', 'u1', admin)
+    expect(m.select).not.toHaveBeenCalled()
+    expect(m.transaction).toHaveBeenCalledTimes(1)
   })
 
   it('the one-active-team check runs for a SENIOR only', async () => {
@@ -255,10 +279,18 @@ describe('addTeamMember', () => {
       expect(m.transaction).not.toHaveBeenCalled()
     })
 
-    it('a DROP or a MANAGER: ADMIN only, asked before exclusivity', async () => {
-      expect((await addAsManager('DROP')).out).toBe('403 TEAM_ADD_DROP_ADMIN_ONLY')
+    it('a MANAGER: ADMIN only, asked before exclusivity', async () => {
       expect((await addAsManager('MANAGER')).out).toBe('403 TEAM_ADD_MANAGER_ADMIN_ONLY')
       expect(vi.mocked(isExclusivelyMine)).not.toHaveBeenCalled()
+    })
+
+    it('a DROP (owner 2026-12-01, OQ-7): added when exclusively his, else 403', async () => {
+      const mine = await addAsManager('DROP')
+      expect(mine.out).toBe('ADDED')
+      expect(mine.m.select).not.toHaveBeenCalled()
+      const foreign = await addAsManager('DROP', false)
+      expect(foreign.out).toBe('403 MANAGER_USER_NOT_EXCLUSIVE')
+      expect(foreign.m.transaction).not.toHaveBeenCalled()
     })
 
     it('a team not his, or his archived one: 403 MANAGER_TEAM_OUT_OF_SCOPE before the user lookup', async () => {
