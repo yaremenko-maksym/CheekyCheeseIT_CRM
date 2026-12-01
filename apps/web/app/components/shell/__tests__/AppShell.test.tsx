@@ -225,6 +225,7 @@ describe('AppShell route pending', () => {
 
     expect(await screen.findByTestId('route-pending-skeleton', {}, { timeout: 1000 })).toBeVisible()
     expect(screen.getByTestId('app-page')).not.toBeVisible()
+    expect(screen.getByTestId('app-content')).toHaveAttribute('aria-busy', 'true')
 
     act(() => release())
 
@@ -232,6 +233,7 @@ describe('AppShell route pending', () => {
     await waitFor(() => expect(screen.queryByTestId('route-pending-skeleton')).toBeNull())
     expect(screen.getByText('/stats')).toBeVisible()
     expect(screen.queryByText('/users')).toBeNull()
+    expect(screen.getByTestId('app-content')).not.toHaveAttribute('aria-busy')
   })
 
   it('a fast navigation never shows the skeleton', async () => {

@@ -85,12 +85,11 @@ export function AppShell({
           data-testid="app-content"
           // Programmatic focus target (a dismissed toast returns focus here), never a Tab stop.
           tabIndex={-1}
+          aria-busy={changingPage || undefined}
           className={SHELL_CONTENT_CLASS}
           style={{ scrollbarGutter: 'stable' }}
         >
-          {showSkeleton ? (
-            <PageSkeleton data-testid="route-pending-skeleton" aria-busy="true" />
-          ) : null}
+          {showSkeleton ? <PageSkeleton data-testid="route-pending-skeleton" /> : null}
           {/* Hidden, not unmounted: a cancelled navigation returns to the page as it was. */}
           <div
             hidden={showSkeleton}

@@ -82,7 +82,14 @@ for (const width of [375, 1440]) {
             await expect(content.locator(':scope > *').first()).toBeVisible({ timeout: 20_000 })
             // DROP /team redirects to its own team once the data lands; wait for that redirect so
             // it cannot interrupt the next step's navigation.
-            if (role === 'DROP' && path === '/team') await page.waitForURL(/\/team\/[^/]+$/)
+            if (role === 'DROP' && path === '/team') {
+              await page.waitForURL(/\/team\/[^/]+$/)
+              // The list page stays mounted until the redirect resolves and may redirect again.
+              await page.waitForFunction(
+                () =>
+                  !document.querySelector('[data-testid="app-content"]')?.hasAttribute('aria-busy'),
+              )
+            }
             const opener = dialogTriggers[path]
             if (!opener || opener.hiddenFor?.includes(role)) return
             const dialog = page.getByRole('dialog').last()
