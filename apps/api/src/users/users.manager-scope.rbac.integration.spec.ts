@@ -14,6 +14,7 @@ import {
   nsId,
   sweepManagerDeny,
   type ManagerDenyApp,
+  type Session,
 } from '../test/__test-helpers__/manager-deny-app'
 
 /**
@@ -137,6 +138,8 @@ describe.skipIf(!hasDatabaseUrl())('users — MANAGER create over HTTP (PR 3)', 
     await q(`DELETE FROM team_members WHERE team_id = ANY($1::uuid[])`, [TEAMS])
     await q(`DELETE FROM teams WHERE id = ANY($1::uuid[])`, [TEAMS])
     await q(`DELETE FROM senior_resumes WHERE user_id = ANY($1::uuid[])`, [USERS])
+    await q(`DELETE FROM tos_acceptances WHERE user_id = $1`, [HR_A])
+    await q(`DELETE FROM employee_contracts WHERE user_id = $1`, [HR_A])
     await q(`DELETE FROM users WHERE id = ANY($1::uuid[])`, [USERS])
   }
 
@@ -182,6 +185,17 @@ describe.skipIf(!hasDatabaseUrl())('users — MANAGER create over HTTP (PR 3)', 
        VALUES ($1, 'Create A', 'Scope Co', 'Other', now(), $3, 1000, 'ACTIVE', $4),
               ($2, 'Create B', 'Scope Co', 'Other', now(), $5, 1000, 'ACTIVE', $6)`,
       [PROJ_A, PROJ_B, SENIOR_A, app.manager.id, SENIOR_B, app.otherManager.id],
+    )
+    // the HR session passes the onboarding guard the same way the managers do
+    await q(
+      `INSERT INTO employee_contracts (user_id, source_template_id, body_markdown, status, created_by_user_id)
+       VALUES ($1, $2, 'scope spec', 'SIGNED', $3)`,
+      [HR_A, nsId(NS, 3), app.admin.id],
+    )
+    await q(
+      `INSERT INTO tos_acceptances (user_id, tos_version_id)
+       SELECT $1, id FROM tos_versions WHERE is_active ON CONFLICT DO NOTHING`,
+      [HR_A],
     )
     // a resume with a staged PDF, so a resume handler cannot 404 on a missing row first
     await q(
@@ -298,6 +312,30 @@ describe.skipIf(!hasDatabaseUrl())('users — MANAGER create over HTTP (PR 3)', 
     expect(deniedReason(res)).toBeNull()
     expect(JSON.stringify(res.body)).toContain('MANAGER_TEAM_OUT_OF_SCOPE')
     expect(await userByEmail('senior-drop-b')).toBeUndefined()
+  })
+
+  it('SPEC-L-5: an HR sends managerId with JOIN_DROP_TEAM → 400 HR_MANAGER_ID_NEW_TEAM_ONLY, nothing written', async () => {
+    const hr: Session = { id: HR_A, email: `${HR_A}@scope.spec`, role: 'HR' }
+    const before = await q(`SELECT manager_id FROM teams WHERE id = $1`, [TEAM_DROP_B])
+    const res = await app.call(
+      hr,
+      'POST',
+      '/api/users',
+      seniorBody('hr-mgr-drop', {
+        teamMode: 'JOIN_DROP_TEAM',
+        dropTeamId: TEAM_DROP_B,
+        managerId: app.manager.id,
+        hrIds: [HR_A],
+      }),
+    )
+    expect(res.status, JSON.stringify(res.body)).toBe(400)
+    expect((res.body as { code?: string }).code).toBe('HR_MANAGER_ID_NEW_TEAM_ONLY')
+    expect(await userByEmail('hr-mgr-drop')).toBeUndefined()
+    expect((await q(`SELECT manager_id FROM teams WHERE id = $1`, [TEAM_DROP_B])).rows).toEqual(
+      before.rows,
+    )
+    const members = await q(`SELECT 1 FROM team_members WHERE team_id = $1`, [TEAM_DROP_B])
+    expect(members.rowCount).toBe(0)
   })
 
   it('a senior with an HR who is not exclusively his → 403, no user', async () => {

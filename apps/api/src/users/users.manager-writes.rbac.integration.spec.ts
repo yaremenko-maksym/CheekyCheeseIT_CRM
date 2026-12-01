@@ -313,10 +313,23 @@ describe.skipIf(!hasDatabaseUrl())('users — MANAGER writes over HTTP (PR 3 p2a
 
   describe('role, salary, note on an exclusively-his user', () => {
     it('role: JUNIOR to HR 200; into MANAGER or ADMIN stays refused', async () => {
+      // Review round 2 on PR #1559: seeded payout requisites and the Google id stay out of the answer.
+      const pii = {
+        bank_uah_iban: `UA${'7'.repeat(27)}`,
+        bank_uah_rnokpp: '7777777777',
+        wallet_usdt_erc20: `0x${'7'.repeat(40)}`,
+        google_id: `gid-${UNTIED}`,
+      }
+      await q(
+        `UPDATE users SET bank_uah_iban = $2, bank_uah_rnokpp = $3, wallet_usdt_erc20 = $4, google_id = $5
+         WHERE id = $1`,
+        [UNTIED, ...Object.values(pii)],
+      )
       const ok = await app.call(mgrA, 'PATCH', `/api/users/${UNTIED}/role`, { role: 'HR' })
       expect(ok.status, JSON.stringify(ok.body)).toBe(200)
       expect(ok.body).toMatchObject({ id: UNTIED, role: 'HR' })
       expectNoHidden(ok.body, 'role')
+      for (const value of Object.values(pii)) expect(JSON.stringify(ok.body)).not.toContain(value)
       expect((await userRow(UNTIED))['role']).toBe('HR')
       for (const [role, code] of [
         ['MANAGER', 'MANAGER_ROLE_CHANGE_FORBIDDEN'],
