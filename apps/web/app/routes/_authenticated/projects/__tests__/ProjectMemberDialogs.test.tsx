@@ -125,6 +125,36 @@ describe('ProjectMemberDialogs — remove confirm', () => {
     expect(invalidate).toHaveBeenCalledWith({ queryKey: ['projects'] })
   })
 
+  it('toasts the mapped catalog text when a remove is refused (403) and keeps the confirm open', async () => {
+    vi.mocked(toast.error).mockClear()
+    vi.mocked(api.delete).mockRejectedValue(
+      Object.assign(new Error('Request failed with status code 403'), {
+        response: {
+          status: 403,
+          data: {
+            statusCode: 403,
+            code: 'MANAGER_PROJECT_OUT_OF_SCOPE',
+            message: "This isn't your project",
+          },
+        },
+      }),
+    )
+    const { onCloseRemoveMember } = setup({ removeMemberTarget: TARGET })
+    await userEvent.click(screen.getByRole('button', { name: 'Прибрати' }))
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith('Це не ваш проєкт'))
+    expect(onCloseRemoveMember).not.toHaveBeenCalled()
+  })
+
+  it('toasts the fallback text when the remove error carries no message', async () => {
+    vi.mocked(toast.error).mockClear()
+    vi.mocked(api.delete).mockRejectedValue({})
+    setup({ removeMemberTarget: TARGET })
+    await userEvent.click(screen.getByRole('button', { name: 'Прибрати' }))
+    await waitFor(() =>
+      expect(toast.error).toHaveBeenCalledWith('Не вдалося прибрати учасника — спробуйте ще раз'),
+    )
+  })
+
   it('dismissing the confirm dialog (Escape) calls onCloseRemoveMember once without deleting', async () => {
     const { onCloseRemoveMember, onCloseAddMember } = setup({ removeMemberTarget: TARGET })
     await userEvent.keyboard('{Escape}')

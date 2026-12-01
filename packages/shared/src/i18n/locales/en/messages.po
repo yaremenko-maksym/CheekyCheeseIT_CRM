@@ -14073,6 +14073,10 @@ msgstr "Drag “To CRM” to the bookmarks bar instead of clicking it."
 msgid "Історія версій"
 msgstr "Version history"
 
+#: apps/web/app/routes/_authenticated/projects/ProjectMemberDialogs.tsx
+msgid "Не вдалося прибрати учасника — спробуйте ще раз"
+msgstr "Could not remove the member — try again"
+
 #: apps/web/app/components/job-sourcing/readiness-reason.ts
 msgid "джерело ще не підключено"
 msgstr "the source is not connected yet"

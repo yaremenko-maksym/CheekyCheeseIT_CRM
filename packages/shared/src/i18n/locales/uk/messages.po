@@ -14073,6 +14073,10 @@ msgstr "Перетягніть «До CRM» на панель закладок, 
 msgid "Історія версій"
 msgstr "Історія версій"
 
+#: apps/web/app/routes/_authenticated/projects/ProjectMemberDialogs.tsx
+msgid "Не вдалося прибрати учасника — спробуйте ще раз"
+msgstr "Не вдалося прибрати учасника — спробуйте ще раз"
+
 #: apps/web/app/components/job-sourcing/readiness-reason.ts
 msgid "джерело ще не підключено"
 msgstr "джерело ще не підключено"

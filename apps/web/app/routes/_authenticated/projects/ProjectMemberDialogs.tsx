@@ -72,6 +72,9 @@ export function ProjectMemberDialogs({
       void qc.invalidateQueries({ queryKey: ['projects'] })
       onCloseRemoveMember()
     },
+    onError: (err) => {
+      toast.error(getApiErrorMessage(err, t`Не вдалося прибрати учасника — спробуйте ще раз`))
+    },
   })
 
   const addMemberMutation = useMutation({
