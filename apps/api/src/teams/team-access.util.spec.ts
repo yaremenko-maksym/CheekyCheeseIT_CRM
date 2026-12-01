@@ -1,7 +1,7 @@
 import { ForbiddenException } from '@nestjs/common'
 import type { SessionUser } from '@crm/shared'
 import { describe, expect, it } from 'vitest'
-import { assertAccess, isHrOfTeam } from './team-access.util'
+import { assertAccess, assertManagerOwnsTeam, isHrOfTeam } from './team-access.util'
 import type { ProjectWithMembers, TeamWithMembers } from './team-mapping.util'
 
 const PAST = new Date('2026-01-02T03:04:05.000Z')
@@ -129,5 +129,55 @@ describe('assertAccess', () => {
   it('JUNIOR on a team with no senior is forbidden', () => {
     const p = project('s1', [{ userId: 'j1', leftAt: null }])
     expect(() => assertAccess(team([]), actor('j1', 'JUNIOR'), [p])).toThrow(ForbiddenException)
+  })
+})
+
+describe('assertManagerOwnsTeam (manager-role design §5)', () => {
+  const refusal = (fn: () => void) => {
+    try {
+      fn()
+    } catch (e) {
+      const err = e as { getStatus: () => number; getResponse: () => { code?: unknown } }
+      return { status: err.getStatus(), code: err.getResponse().code }
+    }
+    return null
+  }
+  const out = { status: 403, code: 'MANAGER_TEAM_OUT_OF_SCOPE' }
+
+  it('MANAGER on his own live team: passes', () => {
+    expect(
+      refusal(() =>
+        assertManagerOwnsTeam({ managerId: 'm1', archivedAt: null }, actor('m1', 'MANAGER')),
+      ),
+    ).toBeNull()
+  })
+
+  it('MANAGER on a foreign team: 403', () => {
+    expect(
+      refusal(() =>
+        assertManagerOwnsTeam({ managerId: 'm2', archivedAt: null }, actor('m1', 'MANAGER')),
+      ),
+    ).toEqual(out)
+    expect(
+      refusal(() =>
+        assertManagerOwnsTeam({ managerId: null, archivedAt: null }, actor('m1', 'MANAGER')),
+      ),
+    ).toEqual(out)
+  })
+
+  it('MANAGER on his own archived team: 403', () => {
+    expect(
+      refusal(() =>
+        assertManagerOwnsTeam({ managerId: 'm1', archivedAt: PAST }, actor('m1', 'MANAGER')),
+      ),
+    ).toEqual(out)
+  })
+
+  it.each(['ADMIN', 'HR'])('%s: no-op', (role) => {
+    expect(
+      refusal(() =>
+        assertManagerOwnsTeam({ managerId: 'm2', archivedAt: PAST }, actor('m1', role)),
+      ),
+    ).toBeNull()
   })
 })
