@@ -1,7 +1,8 @@
 /**
  * Manager-role plan PR 3 part 2a, item 4: a MANAGER withdraws a pending senior-share proposal only on
- * his live project. The real-DB proof is `projects.manager-writes.rbac.integration.spec.ts`; this
- * file is what the mutation gate can execute.
+ * his live project. Owner OQ-4: never on a proposal for himself (he is the project senior), and he
+ * does not approve or reject one either. The real-DB proof is
+ * `projects.manager-writes.rbac.integration.spec.ts`; this file is what the mutation gate can execute.
  */
 import { HttpException } from '@nestjs/common'
 import { describe, expect, it, vi } from 'vitest'
@@ -31,7 +32,11 @@ function makeSvc(rows: unknown[]) {
   const transaction = vi.fn(async (fn: (tx: unknown) => Promise<unknown>) => fn({}))
   const select = vi.fn((_fields: Record<string, unknown>) => chain)
   const db = { db: { select, transaction } }
-  const approvals = { cancelInTx: vi.fn().mockRejectedValue(REACHED) }
+  const approvals = {
+    cancelInTx: vi.fn().mockRejectedValue(REACHED),
+    approveInTx: vi.fn().mockRejectedValue(REACHED),
+    rejectInTx: vi.fn().mockRejectedValue(REACHED),
+  }
   const svc = new ProjectShareChangeService(
     db as never,
     approvals as never,
@@ -57,10 +62,20 @@ describe('ProjectShareChangeService.cancelSeniorShareChange — MANAGER', () => 
   it('reads only the scope columns of the project', async () => {
     const { svc, select } = makeSvc([{ managerId: 'manager-1', archivedAt: null }])
     await svc.cancelSeniorShareChange('proj-1', user('MANAGER')).catch(() => undefined)
-    expect(Object.keys(select.mock.calls[0]![0]).sort()).toEqual(['archivedAt', 'managerId'])
+    expect(Object.keys(select.mock.calls[0]![0]).sort()).toEqual([
+      'archivedAt',
+      'managerId',
+      'seniorId',
+    ])
   })
 
   for (const [label, rows, status, code] of [
+    [
+      'his live project where he is the senior (OQ-4)',
+      [{ managerId: 'manager-1', archivedAt: null, seniorId: 'manager-1' }],
+      403,
+      'MANAGER_OWN_SENIOR_SHARE_FORBIDDEN',
+    ],
     [
       'a foreign project',
       [{ managerId: 'manager-2', archivedAt: null }],
@@ -103,4 +118,42 @@ describe('ProjectShareChangeService.cancelSeniorShareChange — MANAGER', () => 
     expect(r.body).toMatchObject({ code: 'SHARE_CANCEL_ADMIN_ACCOUNTANT_ONLY' })
     expect(transaction).not.toHaveBeenCalled()
   })
+})
+
+describe('ProjectShareChangeService approve / reject — owner OQ-4', () => {
+  const act = {
+    approve: (svc: ProjectShareChangeService, who: SessionUser) =>
+      svc.approveSeniorShareChange('proj-1', who),
+    reject: (svc: ProjectShareChangeService, who: SessionUser) =>
+      svc.rejectSeniorShareChange('proj-1', 'no', who),
+  }
+
+  for (const [name, run] of Object.entries(act)) {
+    it(`${name}: a MANAGER who is the project senior → 403 MANAGER_OWN_SENIOR_SHARE_FORBIDDEN, nothing written`, async () => {
+      const { svc, transaction, select } = makeSvc([{ seniorId: 'manager-1' }])
+      const r = await refusal(run(svc, user('MANAGER')))
+      expect(r.status).toBe(403)
+      expect(r.body).toMatchObject({ code: 'MANAGER_OWN_SENIOR_SHARE_FORBIDDEN' })
+      expect(transaction).not.toHaveBeenCalled()
+      expect(Object.keys(select.mock.calls[0]![0])).toEqual(['seniorId'])
+    })
+
+    it(`${name}: a MANAGER who is not the senior reaches the approver check`, async () => {
+      const { svc, transaction } = makeSvc([{ seniorId: 'senior-9' }])
+      await expect(run(svc, user('MANAGER'))).rejects.toBe(REACHED)
+      expect(transaction).toHaveBeenCalledOnce()
+    })
+
+    it(`${name}: a MANAGER on a missing project reaches the approver check (its 404)`, async () => {
+      const { svc, transaction } = makeSvc([])
+      await expect(run(svc, user('MANAGER'))).rejects.toBe(REACHED)
+      expect(transaction).toHaveBeenCalledOnce()
+    })
+
+    it(`${name}: a SENIOR approver is not looked up`, async () => {
+      const { svc, select } = makeSvc([{ seniorId: 'manager-1' }])
+      await expect(run(svc, user('SENIOR'))).rejects.toBe(REACHED)
+      expect(select).not.toHaveBeenCalled()
+    })
+  }
 })

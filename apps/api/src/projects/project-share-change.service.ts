@@ -8,7 +8,11 @@ import { DatabaseService } from '../database/database.service'
 import { projectFinanceSettings, projects } from '../database/schema'
 import type { DrizzleTx } from '../database/types'
 import { NotificationsService } from '../notifications/notifications.service'
-import { PROJECT_SENIOR_SHARE_SUBJECT_TYPE, isManagersLiveProject } from './project-access.service'
+import {
+  PROJECT_SENIOR_SHARE_SUBJECT_TYPE,
+  assertNotOwnSeniorShare,
+  isManagersLiveProject,
+} from './project-access.service'
 import { ProjectAuditLogService } from './project-audit-log.service'
 import { ProjectReadService } from './project-read.service'
 
@@ -174,6 +178,7 @@ export class ProjectShareChangeService {
       // `ImpersonationBanner`'s «Вы вошли как …» — see the users-half twin.
       throw apiError('SHARE_APPROVE_IMPERSONATION_FORBIDDEN', HttpStatus.FORBIDDEN)
     }
+    await this.assertNotManagersOwnShare(id, currentUser)
     await this.db.db.transaction(async (tx) => {
       await this.approvals.approveInTx(tx, {
         subjectType: ProjectShareChangeService.SENIOR_SHARE_SUBJECT_TYPE,
@@ -237,6 +242,7 @@ export class ProjectShareChangeService {
       // task-648-fix-round-1 (COPY-H-1): same reasoning as approve above.
       throw apiError('SHARE_REJECT_IMPERSONATION_FORBIDDEN', HttpStatus.FORBIDDEN)
     }
+    await this.assertNotManagersOwnShare(id, currentUser)
     await this.db.db.transaction(async (tx) => {
       await this.approvals.rejectInTx(tx, {
         subjectType: ProjectShareChangeService.SENIOR_SHARE_SUBJECT_TYPE,
@@ -273,12 +279,31 @@ export class ProjectShareChangeService {
    * caller left and the indirection bought nothing.
    */
   /**
+   * Owner OQ-4 on approve / reject: a MANAGER approver is refused when he is the project senior (the
+   * proposal is for himself). A missing project falls through to the approver check (its 404).
+   */
+  private async assertNotManagersOwnShare(id: string, currentUser: SessionUser): Promise<void> {
+    if (currentUser.role !== 'MANAGER') return
+    const [row] = await this.db.db
+      .select({ seniorId: projects.seniorId })
+      .from(projects)
+      .where(eq(projects.id, id))
+      .limit(1)
+    if (row) assertNotOwnSeniorShare(row, currentUser)
+  }
+
+  /**
    * A MANAGER cancels only on his live project: missing 404; his archived one 400
-   * `PROJECT_ALREADY_ARCHIVED` (owner Q1, as on his other project writes); any other 403.
+   * `PROJECT_ALREADY_ARCHIVED` (owner Q1, as on his other project writes); any other 403. On his
+   * project where he is the senior: 403 `MANAGER_OWN_SENIOR_SHARE_FORBIDDEN` (owner OQ-4).
    */
   private async assertManagerMayCancel(id: string, currentUser: SessionUser): Promise<void> {
     const [row] = await this.db.db
-      .select({ managerId: projects.managerId, archivedAt: projects.archivedAt })
+      .select({
+        managerId: projects.managerId,
+        archivedAt: projects.archivedAt,
+        seniorId: projects.seniorId,
+      })
       .from(projects)
       .where(eq(projects.id, id))
       .limit(1)
@@ -289,6 +314,7 @@ export class ProjectShareChangeService {
     if (!isManagersLiveProject(row, currentUser)) {
       throw apiError('MANAGER_PROJECT_OUT_OF_SCOPE', HttpStatus.FORBIDDEN)
     }
+    assertNotOwnSeniorShare(row, currentUser)
   }
 
   async cancelSeniorShareChange(id: string, currentUser: SessionUser) {

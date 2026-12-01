@@ -33,6 +33,19 @@ export function isManagersLiveProject(
 }
 
 /**
+ * Owner OQ-4: a MANAGER who is the project's senior never proposes, approves, rejects or withdraws a
+ * senior-share change on it: the proposal is for himself. An ADMIN handles it.
+ */
+export function assertNotOwnSeniorShare(
+  project: { seniorId: string },
+  user: Pick<SessionUser, 'id' | 'role'>,
+): void {
+  if (user.role === 'MANAGER' && project.seniorId === user.id) {
+    throw apiError('MANAGER_OWN_SENIOR_SHARE_FORBIDDEN', HttpStatus.FORBIDDEN)
+  }
+}
+
+/**
  * RBAC read-access guards for projects: draft/rejected visibility (404, not
  * 403), HR cross-team scoping. Extracted verbatim from ProjectsService.
  */

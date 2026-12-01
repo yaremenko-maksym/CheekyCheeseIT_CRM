@@ -16,7 +16,7 @@ const DROP = 'drop-1'
 const who = (id: string, role: string, impersonatorId?: string) =>
   ({ id, role, ...(impersonatorId ? { impersonatorId } : {}) }) as unknown as SessionUser
 
-const stored = (managerId: string | null) => ({
+const stored = (managerId: string | null, seniorId = 'sen-1') => ({
   id: 'p-1',
   name: 'P',
   companyName: 'Acme',
@@ -24,7 +24,7 @@ const stored = (managerId: string | null) => ({
   logoDocumentId: null,
   logoExternalUrl: null,
   startDate: new Date('2026-01-01'),
-  seniorId: 'sen-1',
+  seniorId,
   dropId: null,
   managerId,
   rate: 1000,
@@ -49,12 +49,12 @@ const stored = (managerId: string | null) => ({
   legend: null,
 })
 
-function harness(managerId: string | null) {
+function harness(managerId: string | null, seniorId?: string) {
   const set = vi.fn((_values: Record<string, unknown>) => ({ where: async () => undefined }))
   const db = {
     db: {
       query: {
-        projects: { findFirst: vi.fn(async () => stored(managerId)) },
+        projects: { findFirst: vi.fn(async () => stored(managerId, seniorId)) },
         users: { findFirst: vi.fn(async () => ({ id: DROP, role: 'DROP', archivedAt: null })) },
       },
       select: vi.fn(() => ({
@@ -76,6 +76,7 @@ function harness(managerId: string | null) {
     loadPendingSeniorShare: vi.fn(async () => null),
   }
   const record = vi.fn(async () => undefined)
+  const shareChange = { proposeSeniorShareChange: vi.fn(async () => undefined) }
   const svc = new ProjectsService(
     db as never,
     { record } as never,
@@ -88,10 +89,11 @@ function harness(managerId: string | null) {
     read as never,
     undefined,
     undefined,
+    shareChange as never,
     {} as never,
   )
   const written = () => set.mock.calls[0]![0]
-  return { svc, record, access, written }
+  return { svc, record, access, written, set, shareChange }
 }
 
 describe('ProjectsService.update — ADMIN-only managerId setter (AC 4)', () => {
@@ -151,5 +153,38 @@ describe('ProjectsService.update — MANAGER drop change (design §5 "Set a proj
     await expect(h.svc.update('p-1', { dropId: DROP }, who(MGR, 'MANAGER'))).rejects.toThrow(
       'MANAGER_USER_NOT_EXCLUSIVE',
     )
+  })
+})
+
+describe('ProjectsService.update — owner OQ-4: no senior-share change for himself', () => {
+  it('a MANAGER who is the senior of his project: 403, nothing written, no proposal', async () => {
+    const h = harness(MGR, MGR)
+    await expect(
+      h.svc.update('p-1', { name: 'X', seniorSharePercentOverride: 40 }, who(MGR, 'MANAGER')),
+    ).rejects.toMatchObject({
+      status: 403,
+      response: { code: 'MANAGER_OWN_SENIOR_SHARE_FORBIDDEN' },
+    })
+    expect(h.set).not.toHaveBeenCalled()
+    expect(h.shareChange.proposeSeniorShareChange).not.toHaveBeenCalled()
+  })
+
+  it('the same MANAGER editing another field (share unchanged) is not refused', async () => {
+    const h = harness(MGR, MGR)
+    await h.svc.update('p-1', { name: 'X', seniorSharePercentOverride: null }, who(MGR, 'MANAGER'))
+    expect(h.written()['name']).toBe('X')
+    expect(h.shareChange.proposeSeniorShareChange).not.toHaveBeenCalled()
+  })
+
+  it('a MANAGER who is not the senior opens the proposal', async () => {
+    const h = harness(MGR)
+    await h.svc.update('p-1', { seniorSharePercentOverride: 40 }, who(MGR, 'MANAGER'))
+    expect(h.shareChange.proposeSeniorShareChange).toHaveBeenCalledOnce()
+  })
+
+  it('an ADMIN proposes on a project whose senior is a manager', async () => {
+    const h = harness(MGR, MGR)
+    await h.svc.update('p-1', { seniorSharePercentOverride: 40 }, who('admin-1', 'ADMIN'))
+    expect(h.shareChange.proposeSeniorShareChange).toHaveBeenCalledOnce()
   })
 })

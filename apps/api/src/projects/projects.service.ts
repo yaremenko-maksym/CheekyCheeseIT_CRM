@@ -25,6 +25,7 @@ import { resolveTeamManagerId } from '../common/manager-scope'
 import { DatabaseService } from '../database/database.service'
 import { projects, teamMembers, users, type Interview, type User } from '../database/schema'
 import {
+  assertNotOwnSeniorShare,
   isManagersLiveProject,
   ProjectAccessService,
   PROJECT_APPROVAL_SUBJECT_TYPE,
@@ -499,8 +500,7 @@ export class ProjectsService {
   }
 
   async update(id: string, data: UpdateProjectDto, currentUser: SessionUser) {
-    // Field-scoped RBAC (senior/drop override incl. explicit null, paymentType):
-    // ADMIN only. HR keeps full edit access to every other field.
+    // Field-scoped RBAC (shares: ADMIN and MANAGER; paymentType: ADMIN). HR edits the other fields.
     const role = currentUser.role
     assertWriteFinanceFieldsAllowed(data, role)
     // SPEC-M-1 (AC 4): `managerId` is ADMIN only, refused before any other check.
@@ -594,6 +594,8 @@ export class ProjectsService {
       data.dropSharePercentOverride,
       pickDropDefault(project.drop),
     )
+    if (isSeniorOverrideChange(overrideEffective, project.seniorSharePercentOverride))
+      assertNotOwnSeniorShare(project, currentUser)
 
     // Validate the logo FK before applying (null clears the document path).
     if (data.logoDocumentId !== undefined) {
