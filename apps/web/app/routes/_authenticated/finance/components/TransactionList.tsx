@@ -321,7 +321,7 @@ export function TransactionList({
     'relative size-11 shrink-0 rounded-full border border-border bg-surface p-0 hover:bg-accent'
 
   return (
-    <div data-testid="finance-list" className="flex w-full flex-col gap-3 pb-4">
+    <div data-testid="finance-list" className="flex w-full flex-col gap-3 pb-4 sm:max-w-[560px]">
       <div className="flex flex-col gap-3 px-4">
         <div className="relative">
           <Search
