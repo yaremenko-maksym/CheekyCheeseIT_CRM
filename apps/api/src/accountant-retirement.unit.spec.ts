@@ -79,7 +79,8 @@ describe('AC 5 — reconcile leaves a former accountant team_members row untouch
             const rows = queue.shift()
             if (rows === undefined) throw new Error('unexpected extra tx.select()')
             const p = Promise.resolve(rows)
-            return { then: p.then.bind(p) }
+            // PR #1559 review round 3: the senior's team lookup orders and takes one.
+            return { then: p.then.bind(p), orderBy: () => ({ limit: () => p }) }
           },
         }
         return chain
