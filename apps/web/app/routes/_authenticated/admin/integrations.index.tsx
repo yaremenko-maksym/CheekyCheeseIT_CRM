@@ -132,7 +132,7 @@ function MeetingRecorderIntegrationsPage() {
   }
 
   return (
-    <div className="mx-auto flex w-full flex-col gap-4">
+    <div className="flex w-full max-w-3xl flex-col gap-4">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <p className="text-sm text-muted-foreground">
           <Trans>

@@ -215,7 +215,7 @@ function SourceDetailPage() {
   const { pending, showSkeleton } = useRoutePending(isLoading)
 
   return (
-    <div className="mx-auto flex w-full flex-col gap-5" data-testid="job-source-detail">
+    <div className="flex w-full max-w-3xl flex-col gap-5" data-testid="job-source-detail">
       <Link
         to="/admin/sources"
         data-testid="back-button"

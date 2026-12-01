@@ -335,4 +335,7 @@ body {
 
 body:has([data-shell-tab-bar]) {
   --modal-bottom: calc(var(--mobile-tab-height) + var(--safe-bottom));
+  /* Bottom sheets end above the tab bar, which already clears the home indicator. */
+  --sheet-bottom: var(--modal-bottom);
+  --sheet-safe-bottom: 0px;
 }

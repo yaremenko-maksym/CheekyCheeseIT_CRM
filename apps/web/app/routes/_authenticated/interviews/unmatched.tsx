@@ -48,7 +48,7 @@ function UnmatchedInterviewRecordingsPage() {
 
   return (
     <div className="flex h-full min-h-0 flex-col overflow-y-auto px-4 py-4 sm:px-6">
-      <div className="flex w-full flex-col gap-4">
+      <div className="mx-auto flex w-full max-w-5xl flex-col gap-4">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div className="min-w-0">
             <Button variant="ghost" size="sm" asChild className="-ml-2 mb-1">

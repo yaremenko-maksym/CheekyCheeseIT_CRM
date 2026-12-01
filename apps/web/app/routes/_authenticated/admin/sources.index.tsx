@@ -127,7 +127,7 @@ function SourcesHealthPage() {
   const { pending, showSkeleton } = useRoutePending(isLoading)
 
   return (
-    <div className="mx-auto flex w-full flex-col gap-4" data-testid="job-source-admin-list">
+    <div className="flex w-full max-w-3xl flex-col gap-4" data-testid="job-source-admin-list">
       <p className="text-sm text-muted-foreground">
         <Trans>
           Стан зовнішніх джерел вакансій: що зараз справне, наскільки свіжі дані та з якою
