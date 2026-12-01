@@ -1,0 +1,212 @@
+/**
+ * Finance list URL state (spec `docs/design/screens/finance-list/finance-list.md` §6.1) and the
+ * client derivation over the cached transactions array (§9.1: filters, search, month, sort and
+ * page cost 0 requests). Pure, so it is unit-tested without the router or the query client.
+ */
+import { z } from 'zod'
+import {
+  transactionBusinessDay,
+  transactionStatusSchema,
+  transactionTypeSchema,
+  type TransactionDto,
+} from '@crm/shared'
+import { toUsd, type ExchangeRates } from './constants'
+import { compareTxByDate } from './sort'
+import { DEFAULT_PAGE_SIZE } from './hooks/usePaginatedFilter'
+
+export type FinanceSort = 'date' | 'amount' | 'description'
+export type FinanceDir = 'asc' | 'desc'
+
+const MONTH_RE = /^\d{4}-(0[1-9]|1[0-2])$/
+
+// Each field drops an invalid value on its own (`.catch(undefined)`): one bad parameter never
+// discards the others, and `validateSearch` never throws or redirects (§6.1).
+const financeSearchSchema = z.object({
+  q: z.string().trim().min(1).max(200).optional().catch(undefined),
+  type: transactionTypeSchema.optional().catch(undefined),
+  status: transactionStatusSchema.optional().catch(undefined),
+  month: z.string().regex(MONTH_RE).optional().catch(undefined),
+  // The router parses `?deleted=1` to the number 1; a hand-written link may carry the string.
+  deleted: z.coerce.string().pipe(z.literal('1')).optional().catch(undefined),
+  sort: z.enum(['date', 'amount', 'description']).optional().catch(undefined),
+  dir: z.enum(['asc', 'desc']).optional().catch(undefined),
+  queue: z.literal('validate').optional().catch(undefined),
+  page: z.coerce.number().int().min(1).optional().catch(undefined),
+})
+
+export type FinanceSearch = {
+  q?: string
+  type?: TransactionDto['type']
+  status?: TransactionDto['status']
+  month?: string
+  deleted?: '1'
+  sort?: FinanceSort
+  dir?: FinanceDir
+  queue?: 'validate'
+  page?: number
+}
+
+/** `validateSearch` for `/finance`. Defaults are omitted so the URL stays short. */
+export function parseFinanceSearch(raw: Record<string, unknown>): FinanceSearch {
+  const parsed = financeSearchSchema.parse(raw)
+  const out: FinanceSearch = {}
+  if (parsed.q !== undefined) out.q = parsed.q
+  if (parsed.type !== undefined) out.type = parsed.type
+  if (parsed.status !== undefined) out.status = parsed.status
+  if (parsed.month !== undefined) out.month = parsed.month
+  if (parsed.deleted !== undefined) out.deleted = parsed.deleted
+  if (parsed.sort !== undefined && parsed.sort !== 'date') out.sort = parsed.sort
+  if (parsed.dir !== undefined && parsed.dir !== 'desc') out.dir = parsed.dir
+  if (parsed.queue !== undefined) out.queue = parsed.queue
+  if (parsed.page !== undefined && parsed.page > 1) out.page = parsed.page
+  return out
+}
+
+/**
+ * Applies a change to the URL state. `page` resets to 1 on any filter, search, sort or month
+ * change (§6.1); `undefined` in the patch removes that parameter. Re-parsed, so defaults drop out.
+ */
+export function patchSearch(current: FinanceSearch, patch: Partial<FinanceSearch>): FinanceSearch {
+  const keys = Object.keys(patch)
+  const resetsPage = keys.some((k) => k !== 'page')
+  const merged: Record<string, unknown> = { ...current, ...patch }
+  if (resetsPage && !('page' in patch)) delete merged['page']
+  return parseFinanceSearch(merged)
+}
+
+/** One «Скинути» rule (§6.1, P6): clears every filter, sort, queue and page; keeps `q`. */
+export function resetFilters(search: FinanceSearch): FinanceSearch {
+  return search.q === undefined ? {} : { q: search.q }
+}
+
+/**
+ * The empty state's button (A-11): with any filter active it clears the filters and `q`;
+ * when only `q` narrows the list it clears `q` alone and keeps the sort.
+ */
+export function clearForEmptyState(search: FinanceSearch): FinanceSearch {
+  const { q: _q, ...rest } = search
+  return hasActiveFilters(search) ? {} : rest
+}
+
+/** Filters that «Скинути» clears (not `q`, not sort / dir / page). */
+export function hasActiveFilters(search: FinanceSearch): boolean {
+  return (
+    search.type !== undefined ||
+    search.status !== undefined ||
+    search.month !== undefined ||
+    search.deleted !== undefined ||
+    search.queue !== undefined
+  )
+}
+
+/** The `validateQueue` predicate (M22): rows the ADMIN can validate. */
+export function isValidateQueueRow(tx: Pick<TransactionDto, 'type' | 'status'>): boolean {
+  return (tx.type === 'SENIOR_INCOME' || tx.type === 'DROP_INCOME') && tx.status === 'PENDING'
+}
+
+/** Title the «Опис» header sorts by: the counterparty as the row names it. */
+export function txTitle(tx: TransactionDto): string {
+  return (
+    tx.receiverLabel ?? tx.receiverName ?? tx.senderLabel ?? tx.senderName ?? tx.projectName ?? ''
+  )
+}
+
+const ukCollator = new Intl.Collator('uk')
+
+/**
+ * Amount by the displayed USD value (M6, behaviour change against the raw `parseFloat` order).
+ * Without rates nothing is converted, so the stored amount orders the list (§6.2).
+ */
+function amountKey(tx: TransactionDto, rates: ExchangeRates | undefined): number {
+  if (!rates) return parseFloat(tx.amount)
+  const usd = toUsd(tx.amount, tx.currency, rates)
+  return Number.isFinite(usd) ? usd : parseFloat(tx.amount)
+}
+
+function comparator(
+  sort: FinanceSort,
+  dir: FinanceDir,
+  rates: ExchangeRates | undefined,
+): (a: TransactionDto, b: TransactionDto) => number {
+  const mul = dir === 'asc' ? 1 : -1
+  if (sort === 'date') return (a, b) => compareTxByDate(a, b, dir)
+  const primary =
+    sort === 'amount'
+      ? (a: TransactionDto, b: TransactionDto) => amountKey(a, rates) - amountKey(b, rates)
+      : (a: TransactionDto, b: TransactionDto) => ukCollator.compare(txTitle(a), txTitle(b))
+  // Ties fall back to date:desc whatever the direction (§6.1).
+  return (a, b) => mul * primary(a, b) || compareTxByDate(a, b, 'desc')
+}
+
+const ROLES_IGNORING_MONTH = new Set(['HR', 'JUNIOR'])
+
+export type FinanceListContext = {
+  role: string
+  rates: ExchangeRates | undefined
+  /** `false` on the phone: it renders from memory in batches and ignores `page` (§6.2). */
+  paged?: boolean
+}
+
+export type FinanceListView = {
+  rows: TransactionDto[]
+  /** Matching rows before paging («18 з 132», «З 1 до 50 із 132»). */
+  total: number
+  page: number
+  pageCount: number
+  /** A-5: the pager shows only from 51 matching rows. */
+  showPager: boolean
+}
+
+export function applyFinanceSearch(
+  transactions: readonly TransactionDto[],
+  search: FinanceSearch,
+  ctx: FinanceListContext,
+): FinanceListView {
+  const q = search.q?.toLowerCase()
+  const month = ROLES_IGNORING_MONTH.has(ctx.role) ? undefined : search.month
+  const queue = ctx.role === 'ADMIN' ? search.queue : undefined
+
+  const matching = transactions.filter((tx) => {
+    if (search.type && tx.type !== search.type) return false
+    if (search.status && tx.status !== search.status) return false
+    if (queue && !isValidateQueueRow(tx)) return false
+    if (month && transactionBusinessDay(tx.txDate, tx.createdAt)?.slice(0, 7) !== month)
+      return false
+    if (q) {
+      const haystack = [
+        tx.senderName,
+        tx.receiverName,
+        tx.senderLabel,
+        tx.receiverLabel,
+        tx.projectName,
+      ]
+        .filter(Boolean)
+        .join(' ')
+        .toLowerCase()
+      if (!haystack.includes(q)) return false
+    }
+    return true
+  })
+
+  const sorted = matching.sort(comparator(search.sort ?? 'date', search.dir ?? 'desc', ctx.rates))
+  const total = sorted.length
+  const showPager = total > DEFAULT_PAGE_SIZE
+  if (ctx.paged === false || !showPager) {
+    return {
+      rows: sorted,
+      total,
+      page: 1,
+      pageCount: 1,
+      showPager: ctx.paged !== false && showPager,
+    }
+  }
+  const pageCount = Math.ceil(total / DEFAULT_PAGE_SIZE)
+  const page = Math.min(search.page ?? 1, pageCount)
+  return {
+    rows: sorted.slice((page - 1) * DEFAULT_PAGE_SIZE, page * DEFAULT_PAGE_SIZE),
+    total,
+    page,
+    pageCount,
+    showPager,
+  }
+}
