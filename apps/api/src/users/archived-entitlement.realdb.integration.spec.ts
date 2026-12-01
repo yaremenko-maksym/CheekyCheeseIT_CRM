@@ -49,6 +49,7 @@ import type { SessionUser } from '@crm/shared'
 import { DatabaseService } from '../database/database.service'
 import { AuditLogService } from './audit-log.service'
 import { UsersService } from './users.service'
+import { updateUserRow } from './user-write.util'
 import { ProjectsService } from '../projects/projects.service'
 import { ProjectAuditLogService } from '../projects/project-audit-log.service'
 import { TeamAuditLogService } from '../teams/team-audit-log.service'
@@ -440,7 +441,7 @@ describe.skipIf(!hasDatabaseUrl())('archived user — entitlement freeze (real D
 
   // ── AC2, layer 2 — the predicate that lives INSIDE the UPDATE ────────────
   describe('AC2 — layer 2: `archived_at IS NULL` in the write statement', () => {
-    // WHY WHITE-BOX. `updateUserRow` is deliberately two layers: an in-JS
+    // WHY WHITE-BOX. `updateUserRow` (`user-write.util.ts`) is deliberately two layers: an in-JS
     // pre-check against a snapshot read earlier, and the same refusal repeated
     // as SQL so an archive committing in the TOCTOU window still loses. Every
     // public caller reads that snapshot immediately before the write, so from
@@ -461,7 +462,7 @@ describe.skipIf(!hasDatabaseUrl())('archived user — entitlement freeze (real D
 
     it('refuses even when the snapshot says the user is active — and the row does not move', async () => {
       const stale = { ...(await rowOf(ARCHIVED_JUNIOR_ID)), archivedAt: null }
-      const priv = usersService as unknown as PrivateWriter
+      const priv = { updateUserRow } as unknown as PrivateWriter
 
       await expect(
         priv.updateUserRow(dbSvc.db, ARCHIVED_JUNIOR_ID, stale, {
@@ -475,7 +476,7 @@ describe.skipIf(!hasDatabaseUrl())('archived user — entitlement freeze (real D
 
     it('CONTROL: the same stale-snapshot call succeeds against a user who really is active', async () => {
       const stale = { ...(await rowOf(ACTIVE_JUNIOR_ID)), archivedAt: null }
-      const priv = usersService as unknown as PrivateWriter
+      const priv = { updateUserRow } as unknown as PrivateWriter
 
       await priv.updateUserRow(dbSvc.db, ACTIVE_JUNIOR_ID, stale, {
         role: 'HR',

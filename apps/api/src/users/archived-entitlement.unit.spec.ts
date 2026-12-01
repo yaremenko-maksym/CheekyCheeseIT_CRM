@@ -492,9 +492,10 @@ describe('archived-entitlement — the inventory of everything that writes `user
     'users/user-write.util.ts::updateUserRow': 'the choke point',
     // Bypass the choke point; proven above to write no entitlement column.
     'users/users.service.ts::updateProfile': 'contacts / display name only',
-    'users/users.service.ts::updateRequisites': 'payment requisites only — settlement path',
+    'users/admin-user-update.service.ts::updateRequisites':
+      'payment requisites only — settlement path',
     // Write columns that decide nothing about what anyone is owed.
-    'users/users.service.ts::setAdminNote': 'admin_note only',
+    'users/admin-user-update.service.ts::setAdminNote': 'admin_note only',
     'users/user-archive.service.ts::archive': 'archived_at only',
     'users/user-archive.service.ts::unarchivePairTx': 'archived_at only',
     'users/users.service.ts::updateGoogleId': 'google_id only',
