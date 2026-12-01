@@ -564,11 +564,13 @@ function FinancePage() {
       {/* Split (≥ 900 tablet): each pane scrolls on its own, so the page column does not. */}
       <div
         className={
-          split ? 'flex min-h-0 flex-1 flex-col' : 'flex-1 min-h-0 overflow-y-auto px-6 pt-4 pb-6'
+          split
+            ? 'flex min-h-0 flex-1 flex-col'
+            : cn('flex-1 min-h-0 overflow-y-auto pt-4 pb-6', !touchList && 'px-6')
         }
         style={split ? undefined : { scrollbarGutter: 'stable' }}
       >
-        <div className={split ? 'flex min-h-0 flex-1' : 'space-y-6'}>
+        <div className={split ? 'flex min-h-0 flex-1' : touchList ? 'space-y-3' : 'space-y-6'}>
           {/* task-senior-settle-in-tx-row. The two senior-settlement cards
           («Ожидают зачисления» + «Долги компании перед синьорами») were
           removed — they carried no info beyond what the transactions table
@@ -577,7 +579,12 @@ function FinancePage() {
           (ADMIN only), mirroring the salary pay flow. */}
 
           {/* task-company-share-cta: first element, right above the list (spec §4.2). */}
-          {split ? null : seniorStrip}
+          {split || !seniorStrip ? null : touchList ? (
+            // Same 560 column and 16 px gutter as the list below it (§3.2 «SENIOR strip at 768»).
+            <div className="px-4 sm:max-w-[560px]">{seniorStrip}</div>
+          ) : (
+            seniorStrip
+          )}
 
           {/* Transactions: phone / tablet list (§3.1, §3.2), desktop table (§3.3). */}
           {split ? (

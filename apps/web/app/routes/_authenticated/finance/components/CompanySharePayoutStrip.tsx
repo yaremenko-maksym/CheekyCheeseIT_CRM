@@ -3,6 +3,7 @@ import { Coins } from 'lucide-react'
 import { Trans, Plural, useLingui } from '@lingui/react/macro'
 import type { TransactionDto } from '@crm/shared'
 import { Badge } from '@/components/ui/badge'
+import { Button } from '@/components/ui/button'
 import { buildAmountLabel, buildPreviewRows } from '../utils/company-share'
 
 /**
@@ -59,53 +60,54 @@ export function CompanySharePayoutStrip({
 
   if (isLoading || outstanding.length === 0) return null
 
+  // §5 SENIOR (R3-18): a card with one CTA «Сплатити компанії». Phone / tablet stack it across the
+  // list column, the button full width under the text; desktop lays it out in one line.
   return (
-    <button
-      type="button"
-      onClick={onOpen}
+    <section
+      aria-labelledby="company-share-cta-title"
       data-testid="company-share-cta-strip"
-      className="flex w-full min-h-11 flex-wrap items-center gap-3 rounded-lg border border-primary/25 bg-primary/8 px-4 py-3 text-left transition-colors hover:bg-primary/12"
+      className="flex w-full flex-col items-start gap-1.5 rounded-2xl border border-primary/25 bg-primary/8 p-4 lg:grid lg:grid-cols-[auto_minmax(0,1fr)_auto_auto] lg:items-center lg:gap-x-4 lg:gap-y-0.5 lg:py-3"
     >
-      <span className="hidden sm:flex h-9 w-9 shrink-0 items-center justify-center rounded-md bg-primary/15 text-primary">
+      <span className="hidden h-9 w-9 items-center justify-center rounded-md bg-primary/15 text-primary lg:row-span-2 lg:flex">
         <Coins className="h-[18px] w-[18px]" aria-hidden="true" />
       </span>
-      <span className="min-w-0 flex-1">
-        <span className="flex flex-wrap items-center gap-2">
-          <span className="text-sm font-semibold">
-            <Trans>Частка CheekyCheeseIT до сплати</Trans>
-          </span>
-          <Badge
-            variant="outline"
-            className="rounded-full border-orange-500/30 bg-orange-500/15 text-orange-400"
-          >
-            <Plural
-              value={projectsCount}
-              one="# проєкт"
-              few="# проєкти"
-              many="# проєктів"
-              other="# проєкту"
-            />
-          </Badge>
-        </span>
-        <span className="mt-0.5 block text-xs text-muted-foreground">
-          {isMixedCurrency ? (
-            <Trans>Кілька валют — точна сума у вікні</Trans>
-          ) : (
-            <Trans>За перевіреними доходами, які ще не включено в заявку на виплату</Trans>
-          )}
-        </span>
-      </span>
-      <span className="flex shrink-0 items-center gap-3 max-[479px]:w-full">
-        <span
-          className="text-[17px] font-bold tabular-nums text-primary"
-          data-testid="company-share-cta-amount"
+      <div className="flex flex-wrap items-center gap-2 lg:col-start-2">
+        <h2 id="company-share-cta-title" className="text-base font-semibold lg:text-sm">
+          <Trans>Частка CheekyCheeseIT до сплати</Trans>
+        </h2>
+        <Badge
+          variant="outline"
+          className="rounded-full border-orange-500/30 bg-orange-500/15 text-orange-400"
         >
-          {amountLabel}
-        </span>
-        <span className="inline-flex h-9 items-center justify-center rounded-md bg-primary px-4 text-sm font-medium text-primary-foreground max-[479px]:flex-1">
-          {t`Оплатити`}
-        </span>
-      </span>
-    </button>
+          <Plural
+            value={projectsCount}
+            one="# проєкт"
+            few="# проєкти"
+            many="# проєктів"
+            other="# проєкту"
+          />
+        </Badge>
+      </div>
+      <p
+        className="text-2xl font-bold tabular-nums lg:col-start-3 lg:row-span-2 lg:row-start-1 lg:text-[17px] lg:text-primary"
+        data-testid="company-share-cta-amount"
+      >
+        {amountLabel}
+      </p>
+      <p className="text-sm text-muted-foreground lg:col-start-2 lg:row-start-2 lg:text-xs">
+        {isMixedCurrency ? (
+          <Trans>Кілька валют — точна сума у вікні</Trans>
+        ) : (
+          <Trans>За валідованими доходами, які ще не включено в заявку на виплату</Trans>
+        )}
+      </p>
+      <Button
+        onClick={onOpen}
+        data-testid="company-share-cta-button"
+        className="mt-2 h-12 w-full text-base lg:col-start-4 lg:row-span-2 lg:row-start-1 lg:mt-0 lg:h-9 lg:w-auto lg:text-sm"
+      >
+        {t`Сплатити компанії`}
+      </Button>
+    </section>
   )
 }
