@@ -293,6 +293,9 @@ export class ProjectsService {
     if (role !== 'ADMIN' && role !== 'HR' && role !== 'MANAGER') {
       throw new ForbiddenException()
     }
+    // Manager-role plan PR 3 (design §5, AC 6): a MANAGER places only people exclusively his. Runs
+    // before any lookup (review round 2, SO-4): an id outside his scope is a 403, never a 404 / 400.
+    await this.access.assertManagerMayStaff([data.seniorId, data.dropId], currentUser)
 
     const senior = await this.db.db.query.users.findFirst({
       where: eq(users.id, data.seniorId),
@@ -334,10 +337,8 @@ export class ProjectsService {
     // role to keep the FK invariant (`projects.dropId` → users WHERE role=DROP).
     const resolvedDropId = await resolveActiveDropId(this.db.db, data.dropId)
 
-    // Manager-role plan PR 3 (design §5, AC 6): a MANAGER places only people exclusively his and
-    // the project is his; any other creator's project gets the manager of the senior's / drop's
-    // team (none or two different ones: NULL, ADMIN assigns).
-    await this.access.assertManagerMayStaff([data.seniorId, resolvedDropId], currentUser)
+    // A MANAGER's project is his; any other creator's project gets the manager of the senior's /
+    // drop's team (none or two different ones: NULL, ADMIN assigns).
     const managerId =
       role === 'MANAGER'
         ? currentUser.id

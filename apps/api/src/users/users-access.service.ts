@@ -255,9 +255,10 @@ export class UsersAccessService {
     } else if (isManager) {
       // manager-role plan PR 3 (design §5 "See users": people in scope, read). The overview card;
       // owner 2026-12-01 (review round 1 on PR #1559, SR-M-1 + the shared note): plus the
-      // registration address, the legal name and the admin note of his people, which he also
-      // writes. The projects / team / finance / requisites / documents tabs and the personal
-      // address stay closed.
+      // registration address, the legal name and the admin note of every user in his read scope.
+      // The read scope is wider than the write scope: he writes only users who are exclusively his
+      // (`assertManagerMayWriteUser`). The projects / team / finance / requisites / documents tabs
+      // and the personal address stay closed.
       if (
         MANAGER_READABLE_TARGET_ROLES.has(target.role) &&
         (await this.managerReadableUserIds(viewer.id)).has(target.id)

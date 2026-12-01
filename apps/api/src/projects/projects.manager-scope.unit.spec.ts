@@ -371,6 +371,32 @@ describe('ProjectsService.create — manager assignment (AC 6)', () => {
     expect(values()).toBeUndefined()
   })
 
+  // Review round 2 on PR #1559 (SO-4): the staffing check runs before any lookup, so an id outside
+  // his scope is a 403 and never tells him whether the user exists (404) or is not a senior (400).
+  it.each([
+    ['an unknown senior id', { seniorId: 'ghost-1' }, ['ghost-1']],
+    ['a drop id that is no DROP', { dropId: 'not-a-drop' }, [SENIOR_ID, 'not-a-drop']],
+  ] as const)(
+    'a MANAGER with %s outside his scope → 403 before any lookup',
+    async (_l, patch, ids) => {
+      vi.mocked(isExclusivelyMine)
+        .mockReset()
+        .mockImplementation(async (_db, _mgr, id) => id === SENIOR_ID)
+      const { service, db, values } = buildProjects()
+      const findUser = vi.fn(async () => undefined)
+      db.db.query.users.findFirst = findUser as never
+      await expect(
+        service.create({ ...DTO, ...patch }, session('MANAGER', MGR)),
+      ).rejects.toMatchObject({
+        status: 403,
+        response: { code: 'MANAGER_USER_NOT_EXCLUSIVE' },
+      })
+      expect(vi.mocked(isExclusivelyMine).mock.calls.map((c) => c[2])).toEqual(ids)
+      expect(findUser).not.toHaveBeenCalled()
+      expect(values()).toBeUndefined()
+    },
+  )
+
   it('the ADMIN: managerId = the manager of the senior / drop team', async () => {
     vi.mocked(isExclusivelyMine).mockReset()
     vi.mocked(resolveTeamManagerId).mockReset().mockResolvedValue(MGR)

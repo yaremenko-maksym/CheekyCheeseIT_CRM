@@ -1,5 +1,5 @@
 import { Inject, Injectable, forwardRef } from '@nestjs/common'
-import { and, eq, isNull } from 'drizzle-orm'
+import { and, eq, isNull, ne } from 'drizzle-orm'
 import { teamMembers, teams, users, type User } from '../database/schema'
 import type { DrizzleTx } from '../database/types'
 import { TeamAuditLogService } from '../teams/team-audit-log.service'
@@ -29,10 +29,20 @@ export class TeamReconcileService {
     value: string | null,
     actorId: string | null,
   ): Promise<void> {
+    // Review round 2 on PR #1559 (SO-3): the senior's non-archived regular team only. A SENIOR
+    // can also sit on a drop team, and an unordered `rows[0]` could pick that one.
     const seniorMembership = await tx
-      .select()
+      .select({ teamId: teamMembers.teamId })
       .from(teamMembers)
-      .where(and(eq(teamMembers.userId, seniorId), isNull(teamMembers.leftAt)))
+      .innerJoin(teams, eq(teams.id, teamMembers.teamId))
+      .where(
+        and(
+          eq(teamMembers.userId, seniorId),
+          isNull(teamMembers.leftAt),
+          ne(teams.type, 'DROP'),
+          isNull(teams.archivedAt),
+        ),
+      )
       .then((rows) => rows[0])
     if (!seniorMembership) return
     const teamId = seniorMembership.teamId

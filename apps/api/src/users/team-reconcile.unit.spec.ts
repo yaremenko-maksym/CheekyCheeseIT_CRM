@@ -207,12 +207,16 @@ describe('TeamReconcileService.updateSeniorTeamTelegramChannelTx', () => {
     }
 
     expect(h.log).toHaveLength(4)
+    // SO-3: the senior's non-archived regular team only, never a drop team he also sits on.
     expect(h.log[0]).toEqual({
       op: 'select',
       table: 'team_members',
-      where: ACTIVE_WHERE_USER,
-      params: ['sn-1'],
-      joined: false,
+      where:
+        '("team_members"."user_id" = $1 and "team_members"."left_at" is null and "teams"."type" <> $2 and "teams"."archived_at" is null)',
+      params: ['sn-1', 'DROP'],
+      joined: true,
+      fields: { teamId: 'team_members.team_id' },
+      join: { table: 'teams', on: '"teams"."id" = "team_members"."team_id"', params: [] },
     })
     expect(h.log[1]).toEqual({
       op: 'select',
