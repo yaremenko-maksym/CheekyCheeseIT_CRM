@@ -3,7 +3,7 @@ import type { SQL } from 'drizzle-orm'
 import { describe, expect, it, vi } from 'vitest'
 import type { Role, SessionUser } from '@crm/shared'
 import { isExclusivelyMine } from '../common/manager-scope'
-import { teamMembers, teams } from '../database/schema'
+import { teamMembers, teams, users } from '../database/schema'
 import { markSeniorDirty } from '../job-sourcing/dirty-producers'
 import {
   LEFT,
@@ -145,9 +145,16 @@ describe('addTeamMember', () => {
 
   describe('MANAGER (manager-role plan PR 3 p2a, design §5)', () => {
     const mine = () => team([], 'Team A', 'mgr-1')
-    const addAsManager = async (role: string, exclusive = true, t: unknown = mine()) => {
+    // Round 6 (SO-R5-1/2): the user row, then his live team row, locked inside the transaction.
+    const LOCKED = [[{ id: 'u1' }], [{ archivedAt: null, managerId: 'mgr-1' }]]
+    const addAsManager = async (
+      role: string,
+      exclusive = true,
+      t: unknown = mine(),
+      txRows: unknown[][] = LOCKED,
+    ) => {
       vi.mocked(isExclusivelyMine).mockReset().mockResolvedValue(exclusive)
-      const m = makeDeps({ team: t, user: { id: 'u1', role, displayName: 'U' } })
+      const m = makeDeps({ team: t, user: { id: 'u1', role, displayName: 'U' }, txRows })
       const out = await addTeamMember(m.deps, 'T1', 'u1', manager).then(
         () => 'ADDED',
         (e: { status?: number; response?: { code?: string } }) => `${e.status} ${e.response?.code}`,
@@ -160,9 +167,68 @@ describe('addTeamMember', () => {
         const { out, m } = await addAsManager(role)
         expect(out, role).toBe('ADDED')
         expect(m.transaction).toHaveBeenCalledTimes(1)
-        expect(vi.mocked(isExclusivelyMine)).toHaveBeenCalledWith({ db: m.deps.db }, 'mgr-1', 'u1')
+        expect(vi.mocked(isExclusivelyMine).mock.calls).toEqual([
+          [{ db: m.deps.db }, 'mgr-1', 'u1'],
+          [{ db: m.tx }, 'mgr-1', 'u1'],
+        ])
+        const [userLock, teamLock, ...rest] = m.txSelects
+        expect(userLock).toMatchObject({ fields: ['id'], table: users, lock: 'update' })
+        expect(render(userLock!.where!)).toMatchObject({ sql: '"users"."id" = $1', params: ['u1'] })
+        expect(teamLock).toMatchObject({
+          fields: ['archivedAt', 'managerId'],
+          table: teams,
+          lock: 'update',
+        })
+        expect(render(teamLock!.where!)).toMatchObject({ sql: '"teams"."id" = $1', params: ['T1'] })
+        expect(rest).toEqual([])
       }
     })
+
+    // Round 6 (SO-R5-1/2): what was checked before the transaction may have changed by the lock.
+    it.each([
+      ['the team row is gone', '404 TEAM_NOT_FOUND', [[{ id: 'u1' }], []]],
+      [
+        'the team went to another manager',
+        '403 MANAGER_TEAM_OUT_OF_SCOPE',
+        [[{ id: 'u1' }], [{ archivedAt: null, managerId: 'mgr-2' }]],
+      ],
+      [
+        'the team was archived',
+        '403 MANAGER_TEAM_OUT_OF_SCOPE',
+        [[{ id: 'u1' }], [{ archivedAt: LEFT, managerId: 'mgr-1' }]],
+      ],
+    ])('under the locks %s: %s, nothing written', async (_l, want, txRows) => {
+      const { out, m } = await addAsManager('JUNIOR', true, mine(), txRows)
+      expect(out).toBe(want)
+      expect(m.inserts).toHaveLength(0)
+      expect(m.createManyInTx).not.toHaveBeenCalled()
+    })
+
+    it.each([
+      ['a fresh add', undefined],
+      ['a reactivation', { id: 'row-u1', leftAt: LEFT }],
+    ])(
+      '%s of a user tied elsewhere by the lock: 403 MANAGER_USER_NOT_EXCLUSIVE, nothing written',
+      async (_l, existing) => {
+        const m = makeDeps({
+          team: mine(),
+          user: { id: 'u1', role: 'JUNIOR', displayName: 'U' },
+          txRows: LOCKED,
+          existing,
+        })
+        // Exclusive when asked before the transaction, no longer when asked under the locks.
+        vi.mocked(isExclusivelyMine)
+          .mockReset()
+          .mockImplementation(async (h) => h.db !== m.tx)
+        await expect(addTeamMember(m.deps, 'T1', 'u1', manager)).rejects.toMatchObject(
+          refusal(403, 'MANAGER_USER_NOT_EXCLUSIVE'),
+        )
+        expect(vi.mocked(isExclusivelyMine)).toHaveBeenLastCalledWith({ db: m.tx }, 'mgr-1', 'u1')
+        expect(m.inserts).toHaveLength(0)
+        expect(m.updates).toHaveLength(0)
+        expect(m.createManyInTx).not.toHaveBeenCalled()
+      },
+    )
 
     it('a user not exclusively his: 403 MANAGER_USER_NOT_EXCLUSIVE, nothing written', async () => {
       const { out, m } = await addAsManager('JUNIOR', false)

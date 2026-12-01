@@ -324,7 +324,7 @@ describe('UserArchiveService.archive cascade', () => {
     await svc.archive('u1', 'a1', ADMIN_ACTOR)
     expect(reads[1]).toEqual(DROP_TEAM_READ('u1'))
     expect(reads[2]).toEqual(REGULAR_ROWS_READ('u1'))
-    expect(teamsService.archiveDropTeam).toHaveBeenCalledWith('t9', tx)
+    expect(teamsService.archiveDropTeam).toHaveBeenCalledWith('t9', tx, 'u1') // SO-R5-4: his drop only
     expect(updates.map((u) => u.table)).toEqual([users, teamMembers])
     expect(updates[1]).toMatchObject({
       where: CLOSE_WHERE,
@@ -374,7 +374,7 @@ describe('UserArchiveService.archive cascade', () => {
     ])
     await svc.archive('u1', 'a1', ADMIN_ACTOR)
     expect(updates.map((u) => u.table)).toEqual([users])
-    expect(teamsService.archiveDropTeam).toHaveBeenCalledWith('t9', tx)
+    expect(teamsService.archiveDropTeam).toHaveBeenCalledWith('t9', tx, 'u1') // SO-R5-4: his drop only
   })
 })
 
@@ -682,7 +682,7 @@ describe('UserArchiveService.archiveDrop', () => {
     expect(out).toBe(result)
     expect(reads[1]).toEqual(DROP_TEAM_READ('d1'))
     expect(reads[2]).toEqual(REGULAR_ROWS_READ('d1'))
-    expect(teamsService.archiveDropTeam).toHaveBeenCalledWith('t1', tx)
+    expect(teamsService.archiveDropTeam).toHaveBeenCalledWith('t1', tx, 'd1') // SO-R5-4: this drop only
     expect(updates.map((u) => u.table)).toEqual([teamMembers, users])
     expect(updates[0]).toMatchObject({
       where: CLOSE_WHERE,

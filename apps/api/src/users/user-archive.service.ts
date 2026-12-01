@@ -194,7 +194,7 @@ export class UserArchiveService {
         // TeamsService.archiveDropTeam inside the same transaction.
         const dropTeamId = await this.leaveOtherTeamsOfDrop(tx, id, actorId, now)
         if (dropTeamId) {
-          await this.teamsService.archiveDropTeam(dropTeamId, tx)
+          await this.teamsService.archiveDropTeam(dropTeamId, tx, id)
           await this.teamAuditLogService.record(
             {
               actorId,
@@ -568,7 +568,7 @@ export class UserArchiveService {
 
       let result = { archivedProjects: 0, detachedSeniorId: null as string | null }
       if (dropTeamId) {
-        result = await this.teamsService.archiveDropTeam(dropTeamId, tx)
+        result = await this.teamsService.archiveDropTeam(dropTeamId, tx, dropId)
       }
 
       await tx.update(users).set({ archivedAt: now, updatedAt: now }).where(eq(users.id, dropId))

@@ -97,6 +97,55 @@ describe('TeamsService DROP-team roster hooks (S5)', () => {
     })
   })
 
+  // Round 6 on PR #1559 (SO-R5-3/4): the drop the cascade acts on is the one locked first, the only
+  // active one, and the one the caller archives; otherwise nothing is written.
+  it.each([
+    [
+      'the drop read is not among the rows locked first',
+      [],
+      undefined,
+      409,
+      'FINANCE_ROW_STATE_CHANGED_WHILE_EDITING',
+    ],
+    [
+      'the drop is not the one the caller archives',
+      [{ id: 'd-1' }],
+      'd-2',
+      409,
+      'FINANCE_ROW_STATE_CHANGED_WHILE_EDITING',
+    ],
+  ])('archiveDropTeam refuses when %s', async (_l, locked, expected, status, code) => {
+    const { h, writes } = handle([locked, [TEAM], [{ userId: 'd-1' }], []])
+    await expect(service(h).archiveDropTeam('team-1', h as never, expected)).rejects.toMatchObject({
+      status,
+      response: { code },
+    })
+    expect(writes).toEqual([])
+  })
+
+  it('archiveDropTeam refuses a team with two active drops (legacy data): 400, nothing written', async () => {
+    const { h, writes } = handle([
+      [{ id: 'd-1' }, { id: 'd-2' }],
+      [TEAM],
+      [{ userId: 'd-1' }, { userId: 'd-2' }],
+      [],
+    ])
+    await expect(service(h).archiveDropTeam('team-1', h as never, 'd-1')).rejects.toMatchObject({
+      status: 400,
+      response: { code: 'TEAM_ALREADY_HAS_DROP' },
+    })
+    expect(writes).toEqual([])
+  })
+
+  it('archiveDropTeam with the expected locked drop, or with no drop and none expected: archived', async () => {
+    const one = handle([[{ id: 'd-1' }], [TEAM], [{ userId: 'd-1' }], []])
+    await service(one.h).archiveDropTeam('team-1', one.h as never, 'd-1')
+    expect(one.writes.at(-1)).toBe('update:teams')
+    const none = handle([[], [TEAM], [], []])
+    await service(none.h).archiveDropTeam('team-1', none.h as never)
+    expect(none.writes).toEqual(['update:teams'])
+  })
+
   it('archiveDropTeam without a senior enqueues nothing', async () => {
     const { h } = handle([[], [TEAM], [], []])
     await expect(service(h).archiveDropTeam('team-1', h as never)).resolves.toMatchObject({

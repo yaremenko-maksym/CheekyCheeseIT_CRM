@@ -437,6 +437,7 @@ export class TeamsService {
   async archiveDropTeam(
     teamId: string,
     tx?: DrizzleTx,
+    expectedDropId?: string,
   ): Promise<{ archivedProjects: number; detachedSeniorId: string | null }> {
     const handle = tx ?? this.db.db
     // security-review PR #584 round 2 (MED-4): same row-lock rationale as
@@ -451,7 +452,7 @@ export class TeamsService {
     // order `archiveDrop` and the drop guard of `addTeamMember` take, so neither deadlocks with
     // this path, and a project create for the drop (it locks the same user row) waits for the
     // archive. One statement finds and locks the active drop member(s) of the team.
-    await handle
+    const lockedDrops = await handle
       .select({ id: users.id })
       .from(users)
       .where(
@@ -475,15 +476,21 @@ export class TeamsService {
 
     const now = new Date()
     // Resolve the drop owner (DROP member of this team).
-    const dropMember = await handle
-      .select({ userId: teamMembers.userId, role: users.role })
+    const dropRows = await handle
+      .select({ userId: teamMembers.userId })
       .from(teamMembers)
       .innerJoin(users, eq(users.id, teamMembers.userId))
       .where(
         and(eq(teamMembers.teamId, teamId), eq(users.role, 'DROP'), isNull(teamMembers.leftAt)),
       )
-      .then((rows) => rows[0])
-    const dropId = dropMember?.userId ?? null
+    // Round 6 on PR #1559 (SO-R5-4): legacy data with two active drops has no "the" drop to act on.
+    if (dropRows.length > 1) throw apiError('TEAM_ALREADY_HAS_DROP', HttpStatus.BAD_REQUEST)
+    const dropId = dropRows[0]?.userId ?? null
+    // SO-R5-3/4: the drop acted on is the one locked above, and the one the caller archives.
+    const lockedDrop = dropId === null || lockedDrops.some((d) => d.id === dropId)
+    if (!lockedDrop || (expectedDropId !== undefined && dropId !== expectedDropId)) {
+      throw apiError('FINANCE_ROW_STATE_CHANGED_WHILE_EDITING', HttpStatus.CONFLICT)
+    }
 
     // Detach the active SENIOR (if any) — leftAt=now, user row untouched.
     const seniorMember = await handle

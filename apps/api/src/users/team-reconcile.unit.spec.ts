@@ -32,6 +32,7 @@ type LogEntry =
       joined: boolean
       fields?: Record<string, string>
       join?: { table: string; on: string; params: unknown[] }
+      lock?: string
     }
   | { op: 'update'; table: string; set: Record<string, unknown>; where: string; params: unknown[] }
   | { op: 'insert'; table: string; values: unknown }
@@ -96,13 +97,30 @@ function makeHarness(selects: unknown[][], staff: Record<string, string | null> 
             const p = Promise.resolve(rows)
             return { then: p.then.bind(p) }
           }
-          log.push({ op: 'select', table, where: sql, params, joined, fields, join })
+          const entry: LogEntry & { op: 'select' } = {
+            op: 'select',
+            table,
+            where: sql,
+            params,
+            joined,
+            fields,
+            join,
+          }
+          log.push(entry)
           const rows = queue.shift()
           if (rows === undefined) throw new Error('unexpected extra tx.select()')
           const p = Promise.resolve(rows)
           // `seniorEditTeamId` (review round 3) ends in `.orderBy(...).limit(1)`; the order is
           // pinned in team-lookup.util.spec.ts.
-          return { then: p.then.bind(p), orderBy: () => ({ limit: () => p }) }
+          return {
+            then: p.then.bind(p),
+            orderBy: () => ({ limit: () => p }),
+            // Round 6 (SO-R5-5): a row lock is recorded on the read it ends.
+            for: (lock: string) => {
+              entry.lock = lock
+              return { then: p.then.bind(p) }
+            },
+          }
         },
       }
       return chain
@@ -230,6 +248,7 @@ describe('TeamReconcileService.updateSeniorTeamTelegramChannelTx', () => {
       where: '"teams"."id" = $1',
       params: ['team-1'],
       joined: false,
+      lock: 'update', // round 6 (SO-R5-5): the owner check holds until the write
     })
     const upd = h.log[2] as Extract<LogEntry, { op: 'update' }>
     expect(upd.table).toBe('teams')
@@ -339,6 +358,7 @@ describe('TeamReconcileService.updateSeniorTeamTelegramChannelTx', () => {
       [{ id: 'team-1', telegramChannel: '@old', managerId: 'mgr-1', archivedAt: null }],
     ])
     await h.priv.updateSeniorTeamTelegramChannelTx(h.tx, 'sn-1', '@new', 'mgr-1', MGR)
+    expect(h.log[1]).toMatchObject({ op: 'select', table: 'teams', lock: 'update' })
     expect((h.log[2] as Extract<LogEntry, { op: 'update' }>).set.telegramChannel).toBe('@new')
     expect(h.record).toHaveBeenCalledTimes(1)
   })
@@ -595,6 +615,7 @@ describe('TeamReconcileService.reconcileSeniorTeamTx — MANAGER team scope', ()
         table: 'teams',
         params: ['team-1'],
         fields: { managerId: 'teams.manager_id', archivedAt: 'teams.archived_at' },
+        lock: 'update', // round 6 (SO-R5-5)
       }),
     ])
     expect(h.tx.update).not.toHaveBeenCalled()

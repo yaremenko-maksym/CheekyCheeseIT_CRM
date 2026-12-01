@@ -39,6 +39,8 @@ const TEAM_AX = nsId(NS, 22)
 const TEAM_B = nsId(NS, 23)
 const TEAM_D = nsId(NS, 24)
 const DROP_B = nsId(NS, 25)
+const DROP_TIED = nsId(NS, 26) // created by A, then the drop of a project of B's senior
+const PROJ_TIED = nsId(NS, 30)
 const USERS = [
   HR_A,
   HR_A2,
@@ -51,6 +53,7 @@ const USERS = [
   HR_T,
   DROP_FREE,
   DROP_B,
+  DROP_TIED,
 ]
 const TEAMS = [TEAM_A, TEAM_A2, TEAM_AX, TEAM_B, TEAM_D]
 const DOMAIN = '@mteams.spec'
@@ -91,6 +94,7 @@ describe.skipIf(!hasDatabaseUrl())('teams — MANAGER writes over HTTP (PR 3 p2a
         (r: { id: string }) => r.id,
       ),
     ]
+    await q(`DELETE FROM projects WHERE id = $1`, [PROJ_TIED])
     await q(`DELETE FROM team_audit_log WHERE target_id = ANY($1::uuid[])`, [teams])
     await q(`DELETE FROM user_audit_log WHERE target_id = ANY($1::uuid[])`, [users])
     await q(`DELETE FROM notifications WHERE user_id = ANY($1::uuid[])`, [users])
@@ -120,6 +124,7 @@ describe.skipIf(!hasDatabaseUrl())('teams — MANAGER writes over HTTP (PR 3 p2a
       [HR_T, 'HR'],
       [DROP_FREE, 'DROP'],
       [DROP_B, 'DROP'],
+      [DROP_TIED, 'DROP'],
     ]
     for (const [id, role] of roles) {
       await q(`INSERT INTO users (id, email, display_name, role) VALUES ($1, $2, $3, $4::role)`, [
@@ -131,7 +136,7 @@ describe.skipIf(!hasDatabaseUrl())('teams — MANAGER writes over HTTP (PR 3 p2a
     }
     await q(`UPDATE users SET created_by_id = $1 WHERE id = ANY($2::uuid[])`, [
       mgrA.id,
-      [SENIOR_FREE, SENIOR_FREE2, HR_FREE, JUNIOR_FREE, DROP_FREE],
+      [SENIOR_FREE, SENIOR_FREE2, HR_FREE, JUNIOR_FREE, DROP_FREE, DROP_TIED],
     ])
     await q(
       `INSERT INTO employee_contracts (user_id, source_template_id, body_markdown, status, created_by_user_id)
@@ -161,6 +166,11 @@ describe.skipIf(!hasDatabaseUrl())('teams — MANAGER writes over HTTP (PR 3 p2a
     ]) {
       await q(`INSERT INTO team_members (team_id, user_id) VALUES ($1, $2)`, [team, u])
     }
+    await q(
+      `INSERT INTO projects (id, name, company_name, domain, start_date, senior_id, drop_id, rate, status, manager_id)
+       VALUES ($1, 'Mteams tied', 'Mteams Co', 'Other', now(), $2, $3, 1000, 'ACTIVE', $4)`,
+      [PROJ_TIED, SENIOR_B, DROP_TIED, mgrB.id],
+    )
   }, 300_000)
 
   afterAll(async () => {
@@ -263,6 +273,19 @@ describe.skipIf(!hasDatabaseUrl())('teams — MANAGER writes over HTTP (PR 3 p2a
       expect(res.status).toBe(403)
       expect(codeOf(res.body)).toBe('MANAGER_USER_NOT_EXCLUSIVE')
       expect(await active(TEAM_A2)).not.toContain(DROP_B)
+    })
+
+    // Review round 6 (SO-R5-1): a drop he created, tied since to a project of another manager's
+    // senior, is no longer his. Over HTTP the check before the transaction refuses it; the same
+    // check re-made under the locks is pinned by the unit specs.
+    it('a drop he created with a foreign project tie: 403 MANAGER_USER_NOT_EXCLUSIVE, no row', async () => {
+      const res = await app.call(mgrA, 'POST', `/api/teams/${TEAM_A}/members`, {
+        userId: DROP_TIED,
+      })
+      expect(res.status).toBe(403)
+      expect(codeOf(res.body)).toBe('MANAGER_USER_NOT_EXCLUSIVE')
+      const rows = await q(`SELECT 1 FROM team_members WHERE user_id = $1`, [DROP_TIED])
+      expect(rows.rows).toEqual([])
     })
 
     it('a user of another manager: 403 MANAGER_USER_NOT_EXCLUSIVE, no row', async () => {

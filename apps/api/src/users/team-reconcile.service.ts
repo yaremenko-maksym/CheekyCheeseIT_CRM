@@ -39,10 +39,13 @@ export class TeamReconcileService {
     const teamId = await seniorEditTeamId(tx, seniorId)
     if (!teamId) return
 
+    // Round 6 (SO-R5-5): read under a row lock, so the owner check holds until the write. The user
+    // row is updated earlier in the same transaction, so the order (user, then team) holds.
     const team = await tx
       .select()
       .from(teams)
       .where(eq(teams.id, teamId))
+      .for('update')
       .then((rows) => rows[0])
     if (!team) return
     // Round 4 (SR-R4-M-1): a MANAGER writes only the channel of a live team of his. Checked before
@@ -98,6 +101,7 @@ export class TeamReconcileService {
         .select({ managerId: teams.managerId, archivedAt: teams.archivedAt })
         .from(teams)
         .where(eq(teams.id, teamId))
+        .for('update') // round 6 (SO-R5-5): the owner check holds until the membership writes
       if (!team) throw apiError('MANAGER_TEAM_OUT_OF_SCOPE', HttpStatus.FORBIDDEN)
       assertManagerOwnsTeam(team, actor)
     }

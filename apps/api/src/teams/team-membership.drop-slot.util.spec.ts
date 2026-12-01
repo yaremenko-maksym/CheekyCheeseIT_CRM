@@ -19,28 +19,36 @@ vi.mock('../common/manager-scope', () => ({ isExclusivelyMine: vi.fn() }))
 
 // Moved from team-membership.util.spec.ts (review round 6, CR6-L-1): the DROP-team slot guard.
 describe('addTeamMember', () => {
+  // The team row the drop guard reads under its lock: live, the MANAGER's (round 5, SO-R4-2).
+  const LIVE_TEAM = { archivedAt: null, managerId: 'mgr-1' }
+
   // Review round 3 on PR #1559 (SO-R2-1 / CR3-M-1): a regular team (his manager's, OQ-7) takes any
-  // number of drops; the one-drop guard is for DROP teams only, so it never reads anything here.
+  // number of drops; the one-drop guard is for DROP teams only, so it never reads the drops there.
+  // Round 6 (SO-R5-1/2): a MANAGER's add still takes the user and team locks, nothing more.
   it.each([
-    ['the ADMIN', admin],
-    ['a MANAGER', manager],
+    ['the ADMIN', admin, 0],
+    ['a MANAGER', manager, 2],
   ] as const)(
     '%s adds a second drop to a regular team: written, no drop guard',
-    async (_l, actor) => {
+    async (_l, actor, locks) => {
       vi.mocked(isExclusivelyMine).mockReset().mockResolvedValue(true)
       const m = makeDeps({
         team: team([{ userId: 'd0', role: 'DROP' }], 'Team A', 'mgr-1'),
         user: { role: 'DROP', displayName: 'D' },
-        txRows: [[], [{ userId: 'd0' }], [{ teamId: 'T9' }]], // would refuse, were the guard to run
+        // The MANAGER locks read the first two; the rest would refuse, were the drop guard to run.
+        txRows: [[{ id: 'u1' }], [LIVE_TEAM], [{ userId: 'd0' }], [{ teamId: 'T9' }]],
       })
       await addTeamMember(m.deps, 'T1', 'u1', actor)
       expect(m.inserts).toEqual([{ table: teamMembers, values: { teamId: 'T1', userId: 'u1' } }])
-      expect(m.txSelects).toEqual([])
+      expect(m.txSelects.map((r) => [r.table, r.lock])).toEqual(
+        [
+          [users, 'update'],
+          [teams, 'update'],
+        ].slice(0, locks),
+      )
     },
   )
 
-  // The team row the drop guard reads under its lock: live, the MANAGER's (round 5, SO-R4-2).
-  const LIVE_TEAM = { archivedAt: null, managerId: 'mgr-1' }
   // SO-1 (rounds 2-3): one active DROP per DROP team, every actor; locked user row, then team row.
   it.each([
     ['the ADMIN', admin],
@@ -119,6 +127,25 @@ describe('addTeamMember', () => {
     })
     await addTeamMember(m.deps, 'T1', 'u1', manager)
     expect(m.inserts).toEqual([{ table: teamMembers, values: { teamId: 'T1', userId: 'u1' } }])
+    expect(vi.mocked(isExclusivelyMine)).toHaveBeenLastCalledWith({ db: m.tx }, 'mgr-1', 'u1')
+  })
+
+  // Round 6 (SO-R5-1): the drop got a tie to another senior or manager between the check and the lock.
+  it('a MANAGER whose drop is no longer exclusively his under the lock: 403, nothing written', async () => {
+    const m = makeDeps({
+      team: dropTeam([], 'mgr-1'),
+      user: DROP_USER,
+      txRows: [[{ role: 'DROP', archivedAt: null }], [LIVE_TEAM]],
+    })
+    vi.mocked(isExclusivelyMine)
+      .mockReset()
+      .mockImplementation(async (h) => h.db !== m.tx)
+    await expect(addTeamMember(m.deps, 'T1', 'u1', manager)).rejects.toMatchObject(
+      refusal(403, 'MANAGER_USER_NOT_EXCLUSIVE'),
+    )
+    expect(m.txSelects).toHaveLength(2) // the drop-count read never ran
+    expect(m.inserts).toHaveLength(0)
+    expect(m.createManyInTx).not.toHaveBeenCalled()
   })
 
   it('the drop guard locks the user row, then the team row, then reads both conditions', async () => {

@@ -151,9 +151,12 @@ export async function addTeamMember(
   // падение отменяло само членство — то есть уведомление имело вето над
   // событием ещё до того, как событие случилось.
   // Review round 3 on PR #1559 (SO-R2-1/2, SR-L-3): the drop guard runs first in either write.
+  // Round 6 (SO-R5-1/2): so do the MANAGER checks, on every add of his, under the same two locks.
   const guardDropTeam = async (tx: DrizzleTx): Promise<void> => {
     if (user.role === 'DROP' && team.type === 'DROP') {
       await assertDropTeamSlot(tx, teamId, userId, currentUser)
+    } else if (currentUser.role === 'MANAGER') {
+      await assertManagerAddUnderLock(tx, teamId, userId, currentUser)
     }
   }
   const notify = async (tx: DrizzleTx): Promise<void> => {
@@ -197,7 +200,7 @@ export async function addTeamMember(
  *
  * Round 5 (SO-R4-2, SR-R5-L-2): the checks made before the transaction are re-made on the rows read
  * under the locks: the user is still a DROP and not archived, the team is not archived, and a
- * MANAGER still owns it.
+ * MANAGER still owns it and the drop is still exclusively his (round 6, SO-R5-1).
  */
 async function assertDropTeamSlot(
   tx: DrizzleTx,
@@ -219,7 +222,7 @@ async function assertDropTeamSlot(
     .for('update')
   if (!lockedTeam) throw apiError('TEAM_NOT_FOUND', HttpStatus.NOT_FOUND)
   if (lockedTeam.archivedAt) throw apiError('TEAM_ALREADY_ARCHIVED', HttpStatus.BAD_REQUEST)
-  assertManagerOwnsTeam(lockedTeam, currentUser)
+  await assertManagerStillMayAdd(tx, lockedTeam, dropId, currentUser)
   const [drop] = await tx
     .select({ userId: teamMembers.userId })
     .from(teamMembers)
@@ -242,6 +245,47 @@ async function assertDropTeamSlot(
     )
     .limit(1)
   if (otherTeam) throw apiError('TEAM_DROP_ON_OTHER_DROP_TEAM', HttpStatus.BAD_REQUEST)
+}
+
+/**
+ * Review round 6 on PR #1559 (SO-R5-1/2): a MANAGER add that is not a drop on a DROP team takes the
+ * same two locks as `assertDropTeamSlot`, in the same order (user row, then team row), and re-makes
+ * the MANAGER checks on the team row read under the lock.
+ */
+async function assertManagerAddUnderLock(
+  tx: DrizzleTx,
+  teamId: string,
+  userId: string,
+  currentUser: SessionUser,
+): Promise<void> {
+  await tx.select({ id: users.id }).from(users).where(eq(users.id, userId)).for('update')
+  const [lockedTeam] = await tx
+    .select({ archivedAt: teams.archivedAt, managerId: teams.managerId })
+    .from(teams)
+    .where(eq(teams.id, teamId))
+    .for('update')
+  if (!lockedTeam) throw apiError('TEAM_NOT_FOUND', HttpStatus.NOT_FOUND)
+  await assertManagerStillMayAdd(tx, lockedTeam, userId, currentUser)
+}
+
+/**
+ * The MANAGER checks made before the transaction, made again under the locks: the team is a live one
+ * of his, and the added user is still exclusively his (a tie to another senior or manager may have
+ * appeared since). No-op for every other actor.
+ */
+async function assertManagerStillMayAdd(
+  tx: DrizzleTx,
+  lockedTeam: { archivedAt: Date | null; managerId: string | null },
+  userId: string,
+  currentUser: SessionUser,
+): Promise<void> {
+  assertManagerOwnsTeam(lockedTeam, currentUser)
+  if (
+    currentUser.role === 'MANAGER' &&
+    !(await isExclusivelyMine({ db: tx }, currentUser.id, userId))
+  ) {
+    throw apiError('MANAGER_USER_NOT_EXCLUSIVE', HttpStatus.FORBIDDEN)
+  }
 }
 
 export async function removeTeamMember(
