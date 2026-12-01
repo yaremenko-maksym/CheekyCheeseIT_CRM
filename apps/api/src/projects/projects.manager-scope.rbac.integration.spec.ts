@@ -397,7 +397,7 @@ describe.skipIf(!hasDatabaseUrl())('projects — MANAGER scope over HTTP (PR 3)'
     )
     expect(r.unknownKeys).toEqual([])
     expect(r.failures).toEqual([])
-    expect(r.swept.length).toBeGreaterThan(10)
+    expect(r.swept.length).toBe(15)
   })
 
   it('approvals on HIS OWN project stay with their approver: live ADMIN approvals → 404, still PENDING', async () => {

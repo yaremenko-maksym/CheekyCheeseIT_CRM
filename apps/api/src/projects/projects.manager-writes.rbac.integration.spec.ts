@@ -3,6 +3,7 @@ import { hasDatabaseUrl } from '../test/require-real-db'
 import {
   bootManagerDenyApp,
   nsId,
+  sweepManagerDeny,
   type ManagerDenyApp,
   type Session,
 } from '../test/__test-helpers__/manager-deny-app'
@@ -19,6 +20,8 @@ const SENIOR_A = nsId(NS, 10)
 const HR_A = nsId(NS, 11)
 const SENIOR_B = nsId(NS, 12)
 const SENIOR_OWNER = nsId(NS, 13)
+const DROP_MINE = nsId(NS, 14) // created by manager A, no ties
+const DROP_SHARED = nsId(NS, 15) // drop of manager B's project
 const TEAM_A = nsId(NS, 20)
 const TEAM_B = nsId(NS, 21)
 const TEAM_OWNER = nsId(NS, 22)
@@ -28,7 +31,7 @@ const PROJ_OWNER = nsId(NS, 32)
 const PROJ_A_ARCHIVED = nsId(NS, 33)
 const PROJ_A_DRAFT = nsId(NS, 34)
 const PROJ_B_REJECTED = nsId(NS, 35)
-const USERS = [SENIOR_A, HR_A, SENIOR_B, SENIOR_OWNER]
+const USERS = [SENIOR_A, HR_A, SENIOR_B, SENIOR_OWNER, DROP_MINE, DROP_SHARED]
 const TEAMS = [TEAM_A, TEAM_B, TEAM_OWNER]
 const PROJECTS = [PROJ_A, PROJ_B, PROJ_OWNER, PROJ_A_ARCHIVED, PROJ_A_DRAFT, PROJ_B_REJECTED]
 
@@ -73,6 +76,9 @@ describe.skipIf(!hasDatabaseUrl())('projects + teams — MANAGER writes over HTT
     await user(HR_A, 'HR', hr.email)
     await user(SENIOR_B, 'SENIOR')
     await user(SENIOR_OWNER, 'SENIOR')
+    await user(DROP_MINE, 'DROP')
+    await user(DROP_SHARED, 'DROP')
+    await q(`UPDATE users SET created_by_id = $1 WHERE id = $2`, [mgrA.id, DROP_MINE])
     // the HR session passes the onboarding guard the same way the managers do
     await q(
       `INSERT INTO employee_contracts (user_id, source_template_id, body_markdown, status, created_by_user_id)
@@ -106,6 +112,7 @@ describe.skipIf(!hasDatabaseUrl())('projects + teams — MANAGER writes over HTT
       )
     await project(PROJ_A, SENIOR_A, mgrA.id)
     await project(PROJ_B, SENIOR_B, mgrB.id)
+    await q(`UPDATE projects SET drop_id = $1 WHERE id = $2`, [DROP_SHARED, PROJ_B])
     await project(PROJ_OWNER, SENIOR_OWNER, null)
     await project(PROJ_A_ARCHIVED, SENIOR_A, mgrA.id)
     await q(`UPDATE projects SET archived_at = now() WHERE id = $1`, [PROJ_A_ARCHIVED])
@@ -206,6 +213,32 @@ describe.skipIf(!hasDatabaseUrl())('projects + teams — MANAGER writes over HTT
       expect(codeOf(res.body)).toBe('PROJECT_ALREADY_ARCHIVED')
     })
 
+    it('a drop that is not exclusively his: 403 MANAGER_USER_NOT_EXCLUSIVE, nothing written', async () => {
+      const res = await app.call(mgrA, 'PATCH', `/api/projects/${PROJ_A}`, { dropId: DROP_SHARED })
+      expect(res.status).toBe(403)
+      expect(codeOf(res.body)).toBe('MANAGER_USER_NOT_EXCLUSIVE')
+      expect(await col('projects', PROJ_A, 'drop_id')).toBeNull()
+    })
+
+    it('a drop he created, then the drop share: both written, the share change audited', async () => {
+      const drop = await app.call(mgrA, 'PATCH', `/api/projects/${PROJ_A}`, { dropId: DROP_MINE })
+      expect(drop.status).toBe(200)
+      expect(await col('projects', PROJ_A, 'drop_id')).toBe(DROP_MINE)
+      const share = await app.call(mgrA, 'PATCH', `/api/projects/${PROJ_A}`, {
+        dropSharePercentOverride: 7,
+      })
+      expect(share.status).toBe(200)
+      expect(await col('projects', PROJ_A, 'drop_share_percent_override')).toBe(7)
+      const audit = await q(
+        `SELECT actor_id, changes FROM project_audit_log WHERE target_id = $1 AND action = 'project_edited'`,
+        [PROJ_A],
+      )
+      expect(audit.rows).toContainEqual({
+        actor_id: mgrA.id,
+        changes: { dropSharePercentOverride: { before: null, after: 7 } },
+      })
+    })
+
     it('paymentType stays ADMIN only', async () => {
       const res = await app.call(mgrA, 'PATCH', `/api/projects/${PROJ_A}`, { paymentType: 'USDT' })
       expect(res.status).toBe(403)
@@ -256,6 +289,51 @@ describe.skipIf(!hasDatabaseUrl())('projects + teams — MANAGER writes over HTT
       expect(codeOf(foreign.body)).toBe('PROJECT_NOT_FOUND')
       // the owning manager reads his own rejected project
       expect((await app.call(mgrB, 'GET', `/api/projects/${PROJ_B_REJECTED}`)).status).toBe(200)
+    })
+
+    it('Q2 blast radius: on his own draft only list, read and edit open; every other handler refuses', async () => {
+      const r = await sweepManagerDeny(app, ['ProjectsController'], {
+        except: {
+          'ProjectsController.findAll': 'list — test above',
+          'ProjectsController.findOne': 'read — test above',
+          'ProjectsController.update': 'edit of his own draft — assumption A1 (Q2 reaches update)',
+          'ProjectsController.create': 'create — projects.manager-scope.rbac.integration.spec.ts',
+          'ProjectsController.addMember': 'staffing — PR 3 p1 grant, does not read the status',
+          'ProjectsController.removeMember': 'staffing — PR 3 p1 grant, does not read the status',
+          'ProjectsController.approveDraft': 'approver-only — projects.manager-scope spec',
+          'ProjectsController.rejectDraft': 'approver-only — projects.manager-scope spec',
+          'ProjectsController.approveSeniorShareChange':
+            'approver-only — projects.manager-scope spec',
+          'ProjectsController.rejectSeniorShareChange':
+            'approver-only — projects.manager-scope spec',
+        },
+        params: { id: PROJ_A_DRAFT, projectId: PROJ_A_DRAFT, userId: SENIOR_A },
+        hidingCodes: ['PROJECT_NOT_FOUND'],
+        afterManager: async () => {
+          const row = await q(
+            `SELECT status::text AS status, archived_at FROM projects WHERE id = $1`,
+            [PROJ_A_DRAFT],
+          )
+          expect(row.rows).toEqual([{ status: 'DRAFT', archived_at: null }])
+        },
+        reseed: async () => {
+          await q(`UPDATE projects SET status = 'DRAFT', archived_at = NULL WHERE id = $1`, [
+            PROJ_A_DRAFT,
+          ])
+          await q(`DELETE FROM project_members WHERE project_id = $1`, [PROJ_A_DRAFT])
+        },
+      })
+      expect(r.unknownKeys).toEqual([])
+      expect(r.failures).toEqual([])
+      expect(r.swept.sort()).toEqual([
+        'DELETE /api/projects/:id',
+        'GET /api/projects/:id/archive-impact',
+        'GET /api/projects/:id/audit-log',
+        'GET /api/projects/:id/hr-contact',
+        'GET /api/projects/drop/me',
+        'POST /api/projects/:id/senior-share/cancel',
+        'POST /api/projects/:id/unarchive',
+      ])
     })
   })
 })
