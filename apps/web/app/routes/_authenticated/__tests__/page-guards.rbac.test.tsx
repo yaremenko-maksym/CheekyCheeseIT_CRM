@@ -12,6 +12,7 @@ import { describe, expect, it, vi, beforeEach } from 'vitest'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import type { SessionUser } from '@crm/shared'
 import { loadCatalog, I18nTestProvider } from '@/test/i18n'
+import { expectRoutePendingPhases } from '@/test/route-pending'
 
 const { navigateMock, viewer } = vi.hoisted(() => ({
   navigateMock: vi.fn(),
@@ -107,5 +108,12 @@ describe.each(PAGES)('$name — route guard', ({ route, allowed }) => {
   it.each(ALL_ROLES.filter((r) => !allowed.includes(r)))('redirects %s away', (role) => {
     renderPage(route, role)
     expect(navigateMock).toHaveBeenCalledWith(expect.objectContaining({ replace: true }))
+  })
+})
+
+describe.each(PAGES)('$name — loading', ({ route }) => {
+  it('shows no skeleton before the pending delay, then the skeleton while data loads', async () => {
+    renderPage(route, 'ADMIN')
+    await expectRoutePendingPhases()
   })
 })

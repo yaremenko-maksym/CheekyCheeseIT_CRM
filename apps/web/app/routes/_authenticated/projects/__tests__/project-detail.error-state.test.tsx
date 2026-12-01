@@ -140,4 +140,15 @@ describe('project detail page — error state (QA-LOW-2, SO3-M-1)', () => {
     expect(screen.queryByTestId('project-load-error')).toBeNull()
     expect(screen.queryByRole('button', { name: 'Спробувати ще раз' })).toBeNull()
   })
+
+  it('a skeleton already on screen holds its minimum time after the project arrives', async () => {
+    projectQuery({ data: undefined, isLoading: true, error: null })
+    const { rerender } = render(<Page />, { wrapper: I18nTestProvider })
+    expect(await screen.findByTestId('project-detail-skeleton')).toBeInTheDocument()
+    projectQuery({ data: cachedProject, isLoading: false, error: null })
+    rerender(<Page />)
+    expect(screen.getByTestId('project-detail-skeleton')).toBeInTheDocument()
+    expect(screen.queryByTestId('project-body')).toBeNull()
+    expect(await screen.findByTestId('project-body')).toBeInTheDocument()
+  })
 })
