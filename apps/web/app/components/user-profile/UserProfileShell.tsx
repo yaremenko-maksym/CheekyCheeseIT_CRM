@@ -392,7 +392,7 @@ export function UserProfileShell({ mode, userId, tab, onTabChange }: UserProfile
 
       {!pending &&
         visibleTabs.length === 0 &&
-        // Stryker disable next-line ConditionalExpression: equivalent direction is `mode === 'view'` -> true (a loaded own profile always lists the notifications tab, so zero tabs is reachable only in view mode); `-> false` stays killable by the view-mode zero-tab test
+        // Stryker disable next-line ConditionalExpression: `mode === 'view'` -> true is equivalent (a loaded own profile always lists the notifications tab, so zero tabs is reachable only in view mode)
         mode === 'view' && (
           <div
             className="mt-4 rounded-lg border border-border bg-muted/40 px-6 py-10 text-center"

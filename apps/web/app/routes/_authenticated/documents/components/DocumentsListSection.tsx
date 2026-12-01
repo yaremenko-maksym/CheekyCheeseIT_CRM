@@ -264,7 +264,7 @@ function DocumentsResults({
           className="mx-auto flex min-h-11"
           onClick={(event) => {
             if (event.detail === 0 || limit + DOCUMENT_BATCH_SIZE >= documents.length) {
-              // Stryker disable next-line OptionalChaining: the button renders only while limit < documents.length, so documents[limit] always exists
+              // Stryker disable next-line OptionalChaining,StringLiteral: the button renders only while limit < documents.length, so documents[limit] always exists and the '' fallback is unreachable
               nextFocus.current = documents[limit]?.id ?? ''
             }
             setLimit(limit + DOCUMENT_BATCH_SIZE)

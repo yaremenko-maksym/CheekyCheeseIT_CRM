@@ -9,6 +9,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import type { TeamDto } from '@crm/shared'
 import { loadCatalog, I18nTestProvider } from '@/test/i18n'
 import { expectRoutePendingPhases, skeletonOnScreen } from '@/test/route-pending'
+import { ROUTE_PENDING_DELAY, ROUTE_PENDING_MINIMUM } from '@/hooks/use-route-pending'
 
 vi.mock('@/context/auth', () => ({
   useAuth: () => ({
@@ -62,6 +63,11 @@ const TEAM = {
   archivedAt: null,
   members: [],
 } as unknown as TeamDto
+
+const tick = (ms: number) =>
+  act(async () => {
+    await vi.advanceTimersByTimeAsync(ms)
+  })
 
 const NOTHING_FOUND = 'Нічого не знайдено — скиньте фільтри'
 
@@ -136,22 +142,30 @@ describe('/team — nothing-found hint', () => {
   })
 
   it('a slow load that lands with no match keeps the skeleton its minimum time before the hint', async () => {
-    let land = (_: { data: unknown }) => {}
-    teamsReply.current = new Promise((resolve) => {
-      land = resolve
-    })
-    renderPage()
-    await expectRoutePendingPhases()
-    fireEvent.change(screen.getByPlaceholderText('Пошук за назвою…'), {
-      target: { value: 'zzz' },
-    })
-    await act(async () => land({ data: [TEAM] }))
-    // The result is in, but the skeleton holds its minimum time: no hint yet.
-    expect(skeletonOnScreen()).toBe(true)
-    expect(screen.queryByText(NOTHING_FOUND)).toBeNull()
-    // The hint appears only once the skeleton has left, at its minimum-duration deadline.
-    expect(await screen.findByText(NOTHING_FOUND)).toBeInTheDocument()
-    expect(skeletonOnScreen()).toBe(false)
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance', 'Date'] })
+    try {
+      let land = (_: { data: unknown }) => {}
+      teamsReply.current = new Promise((resolve) => {
+        land = resolve
+      })
+      renderPage()
+      await tick(ROUTE_PENDING_DELAY)
+      expect(skeletonOnScreen()).toBe(true)
+      fireEvent.change(screen.getByPlaceholderText('Пошук за назвою…'), {
+        target: { value: 'zzz' },
+      })
+      await act(async () => land({ data: [TEAM] }))
+      // One tick before the minimum-duration deadline: the skeleton holds, no hint yet.
+      await tick(ROUTE_PENDING_MINIMUM - 1)
+      expect(skeletonOnScreen()).toBe(true)
+      expect(screen.queryByText(NOTHING_FOUND)).toBeNull()
+      // At the deadline the skeleton leaves and the hint replaces it.
+      await tick(1)
+      expect(skeletonOnScreen()).toBe(false)
+      expect(screen.getByText(NOTHING_FOUND)).toBeInTheDocument()
+    } finally {
+      vi.useRealTimers()
+    }
   })
 })
 

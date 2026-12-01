@@ -8,6 +8,7 @@ import type { ReactElement } from 'react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { I18nTestProvider, loadCatalog } from '@/test/i18n'
 import { expectRoutePendingPhases, skeletonOnScreen } from '@/test/route-pending'
+import { ROUTE_PENDING_DELAY, ROUTE_PENDING_MINIMUM } from '@/hooks/use-route-pending'
 
 vi.mock('@tanstack/react-router', async () => {
   const actual =
@@ -66,6 +67,11 @@ function render(ui: ReactElement) {
   })
 }
 
+const tick = (ms: number) =>
+  act(async () => {
+    await vi.advanceTimersByTimeAsync(ms)
+  })
+
 const serve = (sourcingNotice: 'AI_LIMITS_EXHAUSTED' | null) =>
   apiGetMock.mockResolvedValue({ data: { items: [ROW], sourcingNotice } })
 
@@ -84,22 +90,30 @@ describe('/admin/sources — loading', () => {
   })
 
   it('a slow load that fails keeps the skeleton its minimum time before the error replaces it', async () => {
-    let fail = (_: Error) => {}
-    apiGetMock.mockReturnValue(
-      new Promise((_resolve, reject) => {
-        fail = reject
-      }),
-    )
-    render(<SourcesHealthPage />)
-    await expectRoutePendingPhases()
-    await act(async () => fail(new Error('boom')))
-    // The request has failed, but the skeleton holds its minimum time: the error stays hidden.
-    expect(skeletonOnScreen()).toBe(true)
-    expect(screen.queryByTestId('job-source-admin-error')).toBeNull()
-    // The error appears only once the skeleton has left, at its minimum-duration deadline.
-    expect(await screen.findByTestId('job-source-admin-error')).toBeInTheDocument()
-    expect(skeletonOnScreen()).toBe(false)
-    expect(screen.queryByText('Джерел ще не налаштовано.')).toBeNull()
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance', 'Date'] })
+    try {
+      let fail = (_: Error) => {}
+      apiGetMock.mockReturnValue(
+        new Promise((_resolve, reject) => {
+          fail = reject
+        }),
+      )
+      render(<SourcesHealthPage />)
+      await tick(ROUTE_PENDING_DELAY)
+      expect(skeletonOnScreen()).toBe(true)
+      await act(async () => fail(new Error('boom')))
+      // One tick before the minimum-duration deadline: the skeleton holds, the error stays hidden.
+      await tick(ROUTE_PENDING_MINIMUM - 1)
+      expect(skeletonOnScreen()).toBe(true)
+      expect(screen.queryByTestId('job-source-admin-error')).toBeNull()
+      // At the deadline the skeleton leaves and the error replaces it.
+      await tick(1)
+      expect(skeletonOnScreen()).toBe(false)
+      expect(screen.getByTestId('job-source-admin-error')).toBeInTheDocument()
+      expect(screen.queryByText('Джерел ще не налаштовано.')).toBeNull()
+    } finally {
+      vi.useRealTimers()
+    }
   })
 })
 

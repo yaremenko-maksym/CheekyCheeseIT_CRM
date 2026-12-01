@@ -263,8 +263,11 @@ describe('AppShell route pending', () => {
     act(() => {
       vi.advanceTimersByTime(ROUTE_PENDING_DELAY * 3)
     })
+    // Records still queued at disconnect are never delivered to the callback: read them first.
+    if (observer.takeRecords().length > 0 && screen.queryByTestId('route-pending-skeleton')) seen()
     observer.disconnect()
     expect(seen).not.toHaveBeenCalled()
+    expect(screen.queryByTestId('route-pending-skeleton')).toBeNull()
   })
 
   it('a slow search-only change keeps the current page instead of the skeleton', async () => {
