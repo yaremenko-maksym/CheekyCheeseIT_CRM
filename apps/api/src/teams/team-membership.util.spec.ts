@@ -233,7 +233,7 @@ describe('addTeamMember', () => {
       const { out, m } = await addAsManager('JUNIOR', true, mine(), [...locked(), [{ id: 'pm-1' }]])
       expect(out).toBe('400 JUNIOR_ALREADY_ON_ANOTHER_PROJECT')
       const check = m.txSelects[2]!
-      expect(check).toMatchObject({ table: projectMembers })
+      expect(check).toMatchObject({ table: projectMembers, fields: ['id'] })
       expect(render(check.where!)).toMatchObject({
         sql: '("project_members"."user_id" = $1 and "project_members"."left_at" is null)',
         params: ['u1'],
