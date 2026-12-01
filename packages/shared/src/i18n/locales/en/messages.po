@@ -3788,7 +3788,7 @@ msgstr "A manager can only create a senior, a junior or HR"
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/auth-users-projects.ts
 msgid "api-error.MANAGER_PROJECT_OUT_OF_SCOPE"
-msgstr "This project is not one of yours"
+msgstr "This isn't your project"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/auth-users-projects.ts
@@ -3798,7 +3798,7 @@ msgstr "The manager role is set only when the profile is created and can't be ch
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/auth-users-projects.ts
 msgid "api-error.MANAGER_TEAM_OUT_OF_SCOPE"
-msgstr "This team is not one of yours"
+msgstr "This isn't your team"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/auth-users-projects.ts
