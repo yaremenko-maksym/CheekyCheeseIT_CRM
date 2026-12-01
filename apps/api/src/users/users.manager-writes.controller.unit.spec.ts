@@ -17,28 +17,93 @@ const MANAGER = as('mgr-1', 'MANAGER')
 const ADMIN = as('admin-1', 'ADMIN')
 const T = 'target-1'
 
+const ARCHIVED_AT = new Date('2026-12-01T00:00:00.000Z')
+// The raw row the services return: it carries what a MANAGER must never get back (SR-H-1).
+const ROW = { id: T, bankUahIban: 'UA00RAW', googleId: 'g-raw', archivedAt: ARCHIVED_AT }
+const VIEWER = { id: 'mgr-1', role: 'MANAGER' }
+const PROJECTED = { id: T, displayName: 'Projected' }
 const svc = {
-  adminUpdateUser: vi.fn(async () => ({})),
-  changeRole: vi.fn(async () => ({})),
-  changeSalary: vi.fn(async () => ({})),
-  setAdminNote: vi.fn(async () => ({})),
-  archive: vi.fn(async () => ({})),
-  createDrop: vi.fn(async () => ({})),
-  createUser: vi.fn(async () => ({})),
+  adminUpdateUser: vi.fn(async () => ROW),
+  changeRole: vi.fn(async () => ROW),
+  changeSalary: vi.fn(async () => ROW),
+  setAdminNote: vi.fn(async () => ROW),
+  archive: vi.fn(async () => ROW),
+  createDrop: vi.fn(async () => ({ user: ROW, teamId: 'team-9' })),
+  createUser: vi.fn(async () => ROW),
   archiveDrop: vi.fn(async () => ({})),
+}
+const views = {
+  findById: vi.fn(async () => VIEWER),
+  buildProfileView: vi.fn(async () => ({ user: PROJECTED, permissions: {}, data: {} })),
 }
 const access = {
   assertManagerMayWriteUser: vi.fn(async () => undefined),
   assertArchiveCascadeInScope: vi.fn(async () => undefined),
 }
 const controller = new UsersController(
-  svc as unknown as UsersService,
+  { ...svc, ...views } as unknown as UsersService,
   {} as unknown as AuditLogService,
   access as unknown as UsersAccessService,
 )
 const refused = () => Promise.reject(apiError('MANAGER_USER_NOT_EXCLUSIVE', 403))
 
 beforeEach(() => vi.clearAllMocks())
+
+describe('UsersController user writes — what a MANAGER gets back (review round 1, SR-H-1)', () => {
+  it('edit, role, salary and note answer with his profile-view projection, never the row', async () => {
+    const answers = [
+      await controller.updateUser(MANAGER, T, { displayName: 'New name' }),
+      await controller.changeRole(MANAGER, T, { role: 'HR' }),
+      await controller.changeSalary(MANAGER, T, { monthlySalary: 700 }),
+      await controller.setNote(MANAGER, T, { note: 'n' }),
+    ]
+    expect(answers).toEqual(Array(4).fill(PROJECTED))
+    expect(views.findById.mock.calls).toEqual(Array(4).fill(['mgr-1']))
+    expect(views.buildProfileView.mock.calls).toEqual(Array(4).fill([VIEWER, T]))
+  })
+
+  it('archive answers him with the id and the date only', async () => {
+    expect(await controller.archiveUser(MANAGER, T)).toEqual({ id: T, archivedAt: ARCHIVED_AT })
+  })
+
+  it('create user and create drop answer with the projection; the drop keeps its team id', async () => {
+    const created = await controller.createUser(MANAGER, {
+      email: 'j@test.spec',
+      displayName: 'New Junior',
+      role: 'JUNIOR',
+      legalFullName: 'Шевченко Тарас Григорович',
+    })
+    expect(created).toEqual(PROJECTED)
+    const drop = await controller.createDrop(MANAGER, {
+      email: 'drop@test.spec',
+      displayName: 'New Drop',
+      legalFullName: 'Шевченко Тарас Григорович',
+      hrIds: ['b2a1000f-000f-4000-8000-000000000010'],
+    })
+    expect(drop).toEqual({ user: PROJECTED, teamId: 'team-9' })
+    expect(views.buildProfileView.mock.calls).toEqual([
+      [VIEWER, T],
+      [VIEWER, T],
+    ])
+  })
+
+  it('his viewer row is gone: 403, no projection', async () => {
+    views.findById.mockResolvedValueOnce(undefined as never)
+    await expect(controller.setNote(MANAGER, T, { note: 'n' })).rejects.toMatchObject({
+      status: 403,
+    })
+    expect(views.buildProfileView).not.toHaveBeenCalled()
+  })
+
+  it('an ADMIN gets the row as before, with no projection', async () => {
+    expect(await controller.updateUser(ADMIN, T, { displayName: 'New name' })).toBe(ROW)
+    expect(await controller.changeRole(ADMIN, T, { role: 'HR' })).toBe(ROW)
+    expect(await controller.changeSalary(ADMIN, T, { monthlySalary: 700 })).toBe(ROW)
+    expect(await controller.setNote(ADMIN, T, { note: 'n' })).toBe(ROW)
+    expect(await controller.archiveUser(ADMIN, T)).toBe(ROW)
+    expect(views.buildProfileView).not.toHaveBeenCalled()
+  })
+})
 
 describe('UsersController user writes — MANAGER gate', () => {
   it('every write asks the scope gate with his id and the target first', async () => {
@@ -47,10 +112,16 @@ describe('UsersController user writes — MANAGER gate', () => {
     await controller.changeSalary(MANAGER, T, { monthlySalary: 700 })
     await controller.setNote(MANAGER, T, { note: 'n' })
     expect(access.assertManagerMayWriteUser.mock.calls).toEqual(Array(4).fill(['mgr-1', T]))
-    expect(svc.adminUpdateUser).toHaveBeenCalledWith(T, { displayName: 'New name' }, 'mgr-1')
-    expect(svc.changeRole).toHaveBeenCalledWith(T, 'HR', 'mgr-1')
-    expect(svc.changeSalary).toHaveBeenCalledWith(T, { monthlySalary: 700 }, 'mgr-1')
-    expect(svc.setAdminNote).toHaveBeenCalledWith(T, 'n')
+    // CR-M-2: the actor reaches every service method, which re-runs the gate.
+    expect(svc.adminUpdateUser).toHaveBeenCalledWith(
+      T,
+      { displayName: 'New name' },
+      'mgr-1',
+      MANAGER,
+    )
+    expect(svc.changeRole).toHaveBeenCalledWith(T, 'HR', 'mgr-1', MANAGER)
+    expect(svc.changeSalary).toHaveBeenCalledWith(T, { monthlySalary: 700 }, 'mgr-1', MANAGER)
+    expect(svc.setAdminNote).toHaveBeenCalledWith(T, 'n', MANAGER)
   })
 
   it('a refused target is a 403 before the body is parsed, and nothing is written', async () => {
@@ -78,7 +149,7 @@ describe('UsersController user writes — MANAGER gate', () => {
   it('archive asks the cascade gate, not the plain one', async () => {
     await controller.archiveUser(MANAGER, T)
     expect(access.assertArchiveCascadeInScope).toHaveBeenCalledWith('mgr-1', T)
-    expect(svc.archive).toHaveBeenCalledWith(T, 'mgr-1')
+    expect(svc.archive).toHaveBeenCalledWith(T, 'mgr-1', MANAGER)
   })
 
   it('archive refused by the cascade gate writes nothing', async () => {
@@ -99,8 +170,8 @@ describe('UsersController user writes — ADMIN passes no MANAGER gate', () => {
     await controller.archiveUser(ADMIN, T)
     expect(access.assertManagerMayWriteUser).not.toHaveBeenCalled()
     expect(access.assertArchiveCascadeInScope).not.toHaveBeenCalled()
-    expect(svc.adminUpdateUser).toHaveBeenCalledWith(T, { email: 'x@y.spec' }, 'admin-1')
-    expect(svc.archive).toHaveBeenCalledWith(T, 'admin-1')
+    expect(svc.adminUpdateUser).toHaveBeenCalledWith(T, { email: 'x@y.spec' }, 'admin-1', ADMIN)
+    expect(svc.archive).toHaveBeenCalledWith(T, 'admin-1', ADMIN)
   })
 })
 
@@ -179,6 +250,21 @@ describe('UsersController — optional keys reach the service only when sent (PR
   it('HR creating a senior: managerId is forwarded as teamManagerId', async () => {
     await controller.createUser(HR_USER, { ...senior, managerId: MGR_ID })
     expect(arg(svc.createUser)).toMatchObject({ teamManagerId: MGR_ID, actorRole: 'HR' })
+  })
+
+  it('HR: managerId with JOIN_DROP_TEAM is a 400, nothing created (review round 1, low)', async () => {
+    const dropTeamId = 'b2a1000f-000f-4000-8000-000000000012'
+    await expect(
+      controller.createUser(HR_USER, {
+        ...senior,
+        managerId: MGR_ID,
+        teamMode: 'JOIN_DROP_TEAM',
+        dropTeamId,
+      }),
+    ).rejects.toMatchObject({ status: 400, response: { code: 'HR_MANAGER_ID_NEW_TEAM_ONLY' } })
+    expect(svc.createUser).not.toHaveBeenCalled()
+    await controller.createUser(HR_USER, { ...senior, teamMode: 'JOIN_DROP_TEAM', dropTeamId })
+    expect(arg(svc.createUser)).toMatchObject({ teamMode: 'JOIN_DROP_TEAM', dropTeamId })
   })
 
   it('HR creating a senior without managerId: no teamManagerId key at all', async () => {

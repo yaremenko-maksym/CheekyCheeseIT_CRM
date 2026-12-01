@@ -65,6 +65,16 @@ describe('buildCreateUserInsertValues', () => {
     expect(buildCreateUserInsertValues(baseUser, 'uk')).not.toHaveProperty('salaryCurrency')
   })
 
+  it('registrationAddress trimmed; blank or null skipped (owner 2026-12-01, SR-M-1)', () => {
+    expect(
+      buildCreateUserInsertValues({ ...baseUser, registrationAddress: '  Kyiv 1  ' }, 'uk'),
+    ).toHaveProperty('registrationAddress', 'Kyiv 1')
+    for (const registrationAddress of ['  ', null])
+      expect(
+        buildCreateUserInsertValues({ ...baseUser, registrationAddress }, 'uk'),
+      ).not.toHaveProperty('registrationAddress')
+  })
+
   it('legalFullName trimmed; blank skipped', () => {
     expect(
       buildCreateUserInsertValues({ ...baseUser, legalFullName: '  Ivan I  ' }, 'uk'),

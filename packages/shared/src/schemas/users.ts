@@ -435,6 +435,8 @@ export const managerCreateUserSchema = z
     hrIds: createUserSchema.shape.hrIds,
     projectId: createUserSchema.shape.projectId,
     legalFullName: createUserSchema.shape.legalFullName,
+    /** Owner 2026-12-01 (review round 1 on PR #1559, SR-M-1): he reads and writes it for his people. */
+    registrationAddress: createUserSchema.shape.registrationAddress,
     teamMode: createUserSchema.shape.teamMode,
     dropTeamId: createUserSchema.shape.dropTeamId,
     locale: createUserSchema.shape.locale,

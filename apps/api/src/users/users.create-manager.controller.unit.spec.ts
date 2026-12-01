@@ -26,7 +26,11 @@ const MANAGER: SessionUser = {
 describe('UsersController.createUser — MANAGER', () => {
   const createUser = vi.fn((input: unknown) => Promise.resolve(input))
   const controller = new UsersController(
-    { createUser } as unknown as UsersService,
+    {
+      createUser,
+      findById: vi.fn(async () => ({ id: 'mgr', role: 'MANAGER' })),
+      buildProfileView: vi.fn(async () => ({ user: {} })),
+    } as unknown as UsersService,
     {} as unknown as AuditLogService,
     {} as unknown as UsersAccessService,
   )

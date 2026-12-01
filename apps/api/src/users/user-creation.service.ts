@@ -52,6 +52,8 @@ export interface CreateUserInput {
    * Used in MSA contract instead of displayName. Optional at creation time.
    */
   legalFullName?: string
+  /** Owner 2026-12-01 (review round 1 on PR #1559, SR-M-1): set on the MANAGER create path. */
+  registrationAddress?: string | null
   /**
    * task-i18n-stage2 (Task 3) — interface language selected in the create
    * wizard's "Данные" step. Defaults to 'uk' below when omitted (matches

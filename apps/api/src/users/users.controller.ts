@@ -55,6 +55,7 @@ import { assertManagerEditableFields } from './manager-user-writes'
 import { MANAGER_READABLE_TARGET_ROLES, UsersAccessService } from './users-access.service'
 import { UsersService } from './users.service'
 import { TransactionsService } from '../finance/transactions.service'
+import type { User } from '../database/schema'
 
 // JwtAuthGuard runs globally (AppModule APP_GUARD); RolesGuard remains
 // controller-level because it depends on `req.user.role`.
@@ -186,6 +187,10 @@ export class UsersController {
       typeof body === 'object' && body !== null ? Reflect.get(body, 'role') : undefined
     if (requestedRole !== 'SENIOR') throw apiError('HR_SENIOR_ONLY_CREATION', HttpStatus.FORBIDDEN)
     const dto = hrCreateSeniorSchema.parse(body)
+    // Review round 1 on PR #1559 (low): the manager is set on a NEW team only; a drop team keeps its own.
+    if (dto.managerId !== undefined && dto.teamMode === 'JOIN_DROP_TEAM') {
+      throw apiError('HR_MANAGER_ID_NEW_TEAM_ONLY', HttpStatus.BAD_REQUEST)
+    }
     return this.usersService.createUser({
       email: dto.email,
       // §4.4: the personal address (PII the invite flow emails) is ADMIN-only.
@@ -222,17 +227,18 @@ export class UsersController {
   /**
    * MANAGER path of `POST /users` (manager-role plan PR 3, design §5). The role is checked on the
    * raw body first, so a role he may not create is a 403, not a schema 400. No payout requisites
-   * and no personal address (`managerCreateUserSchema` strips them; nulled here too); the service
-   * checks the drop team, the enrolled HRs and the junior's project against his scope.
+   * and no personal e-mail (`managerCreateUserSchema` strips them; nulled here too); the
+   * registration address he may set (owner 2026-12-01, SR-M-1). The service checks the drop team,
+   * the enrolled HRs and the junior's project against his scope. He gets his profile-view projection.
    */
-  private createUserAsManager(currentUser: SessionUser, body: unknown) {
+  private async createUserAsManager(currentUser: SessionUser, body: unknown) {
     const requestedRole =
       typeof body === 'object' && body !== null ? Reflect.get(body, 'role') : undefined
     if (!MANAGER_CREATABLE_ROLES.has(requestedRole)) {
       throw apiError('MANAGER_CREATE_ROLE_FORBIDDEN', HttpStatus.FORBIDDEN)
     }
     const dto = managerCreateUserSchema.parse(body)
-    return this.usersService.createUser({
+    const user = await this.usersService.createUser({
       email: dto.email,
       personalEmail: null,
       displayName: dto.displayName,
@@ -256,10 +262,14 @@ export class UsersController {
       ...(dto.teamMode !== undefined && { teamMode: dto.teamMode }),
       ...(dto.dropTeamId !== undefined && { dropTeamId: dto.dropTeamId }),
       ...(dto.legalFullName !== undefined && { legalFullName: dto.legalFullName }),
+      ...(dto.registrationAddress !== undefined && {
+        registrationAddress: dto.registrationAddress,
+      }),
       ...(dto.locale !== undefined && { locale: dto.locale }),
       actorRole: currentUser.role,
       actorId: currentUser.id,
     })
+    return this.managerView(currentUser, user.id)
   }
 
   // ─────────────────── Drop role - phase 1 endpoints ───────────────────
@@ -306,9 +316,9 @@ export class UsersController {
    * Manager-role plan PR 3 (design §5): a MANAGER creates a drop with no payout requisites (they
    * stay ADMIN-only; `managerCreateDropSchema` strips them). The service checks his HRs.
    */
-  private createDropAsManager(currentUser: SessionUser, body: unknown) {
+  private async createDropAsManager(currentUser: SessionUser, body: unknown) {
     const dto = managerCreateDropSchema.parse(body)
-    return this.usersService.createDrop(
+    const created = await this.usersService.createDrop(
       {
         email: dto.email,
         displayName: dto.displayName,
@@ -324,6 +334,7 @@ export class UsersController {
       },
       currentUser,
     )
+    return { ...created, user: await this.managerView(currentUser, created.user.id) }
   }
 
   /**
@@ -460,6 +471,21 @@ export class UsersController {
     }
   }
 
+  /**
+   * Review round 1 on PR #1559 (SR-H-1): a write by a MANAGER answers with the allow-list his
+   * profile view gives (`buildProfileView`), never the raw row (requisites, googleId, …).
+   */
+  private async managerView(currentUser: SessionUser, id: string) {
+    const viewer = await this.usersService.findById(currentUser.id)
+    if (!viewer) throw new ForbiddenException()
+    return (await this.usersService.buildProfileView(viewer, id)).user
+  }
+
+  /** The raw row to an ADMIN, the profile-view projection to a MANAGER (SR-H-1). */
+  private async writeResult(currentUser: SessionUser, user: User) {
+    return currentUser.role === 'MANAGER' ? this.managerView(currentUser, user.id) : user
+  }
+
   @Patch(':id')
   @Roles('ADMIN', 'MANAGER')
   @AuditLog('profile_edit')
@@ -473,11 +499,13 @@ export class UsersController {
     const dto = compact(adminUpdateUserSchema.parse(body))
     // Per-field gate: login email, payout requisites and team wiring stay ADMIN only.
     if (currentUser.role === 'MANAGER') assertManagerEditableFields(dto)
-    return this.usersService.adminUpdateUser(
+    const user = await this.usersService.adminUpdateUser(
       id,
       dto as Parameters<typeof this.usersService.adminUpdateUser>[1],
       currentUser.id,
+      currentUser,
     )
+    return this.writeResult(currentUser, user)
   }
 
   @Patch(':id/role')
@@ -488,10 +516,13 @@ export class UsersController {
     @Param('id', ParseUUIDPipe) id: string,
     @Body() body: unknown,
   ) {
-    // Into / out of ADMIN, MANAGER or DROP stays refused for every actor (`assertAssignableRole*`).
+    // Into ADMIN, MANAGER or DROP, and out of ADMIN or MANAGER, stays refused for every actor
+    // (`assertAssignableRole*`). Out of DROP is allowed; for a MANAGER only while the drop has no
+    // live tie (owner 2026-12-01, CR-M-1: `assertManagerDropRoleChange`).
     await this.assertManagerUserWrite(currentUser, id)
     const dto = changeRoleSchema.parse(body)
-    return this.usersService.changeRole(id, dto.role, currentUser.id)
+    const user = await this.usersService.changeRole(id, dto.role, currentUser.id, currentUser)
+    return this.writeResult(currentUser, user)
   }
 
   @Patch(':id/salary')
@@ -504,11 +535,13 @@ export class UsersController {
   ) {
     await this.assertManagerUserWrite(currentUser, id)
     const dto = changeSalarySchema.parse(body)
-    return this.usersService.changeSalary(
+    const user = await this.usersService.changeSalary(
       id,
       compact(dto) as Parameters<typeof this.usersService.changeSalary>[1],
       currentUser.id,
+      currentUser,
     )
+    return this.writeResult(currentUser, user)
   }
 
   /**
@@ -601,7 +634,8 @@ export class UsersController {
   ) {
     await this.assertManagerUserWrite(currentUser, id)
     const dto = setNoteSchema.parse(body)
-    return this.usersService.setAdminNote(id, dto.note)
+    const user = await this.usersService.setAdminNote(id, dto.note, currentUser)
+    return this.writeResult(currentUser, user)
   }
 
   /**
@@ -704,7 +738,9 @@ export class UsersController {
     if (currentUser.role === 'MANAGER') {
       await this.accessService.assertArchiveCascadeInScope(currentUser.id, id)
     }
-    return this.usersService.archive(id, currentUser.id)
+    const user = await this.usersService.archive(id, currentUser.id, currentUser)
+    // SR-H-1: the archived user may leave his read scope, so a MANAGER gets the id and the date only.
+    return currentUser.role === 'MANAGER' ? { id: user.id, archivedAt: user.archivedAt } : user
   }
 
   @Post(':id/unarchive')

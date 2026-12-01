@@ -51,12 +51,21 @@ const payload = {
 
 function controllerWith() {
   const createUser = vi.fn().mockResolvedValue({ id: 'created' })
-  const c = new UsersController({ createUser } as never, {} as never, {} as never, {} as never)
+  const views = {
+    findById: vi.fn().mockResolvedValue({ id: MGR, role: 'MANAGER' }),
+    buildProfileView: vi.fn().mockResolvedValue({ user: { id: 'created', projected: true } }),
+  }
+  const c = new UsersController(
+    { createUser, ...views } as never,
+    {} as never,
+    {} as never,
+    {} as never,
+  )
   return { c, createUser }
 }
 
 describe('UsersController.createUser — MANAGER', () => {
-  it('forwards the profile, the defaults and the actor; requisites and the personal address are nulled', async () => {
+  it('forwards the profile, the defaults and the actor; requisites and the personal e-mail are nulled', async () => {
     const { c, createUser } = controllerWith()
     await c.createUser(manager, payload)
     expect(createUser).toHaveBeenCalledTimes(1)
@@ -84,6 +93,12 @@ describe('UsersController.createUser — MANAGER', () => {
       actorRole: 'MANAGER',
       actorId: MGR,
     })
+  })
+
+  it('forwards the registration address when given (owner 2026-12-01, SR-M-1)', async () => {
+    const { c, createUser } = controllerWith()
+    await c.createUser(manager, { ...payload, registrationAddress: 'Kyiv, 1' })
+    expect(createUser.mock.calls[0]![0]).toMatchObject({ registrationAddress: 'Kyiv, 1' })
   })
 
   it('forwards the share, team mode, drop team and locale when given', async () => {

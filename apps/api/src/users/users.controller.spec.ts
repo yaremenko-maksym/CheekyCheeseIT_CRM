@@ -303,7 +303,7 @@ describe('UsersController — role ACCOUNTANT is refused on every write path (pl
     ).rejects.toMatchObject({ name: 'ZodError' })
     expect(usersService.changeRole).not.toHaveBeenCalled()
     await controller.changeRole(session(admin), targetId, { role: 'HR' })
-    expect(usersService.changeRole).toHaveBeenCalledWith(targetId, 'HR', 'admin-1')
+    expect(usersService.changeRole).toHaveBeenCalledWith(targetId, 'HR', 'admin-1', session(admin))
   })
 })
 
