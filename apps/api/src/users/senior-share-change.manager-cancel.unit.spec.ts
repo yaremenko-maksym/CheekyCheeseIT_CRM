@@ -38,13 +38,24 @@ function makeSvc() {
 }
 
 describe('SeniorShareChangeService.cancelSeniorShareChange — MANAGER', () => {
-  beforeEach(() => vi.mocked(assertManagerMayWriteUser).mockReset())
+  // Braced: a function returned from `beforeEach` is run by Vitest as teardown.
+  beforeEach(() => {
+    vi.mocked(assertManagerMayWriteUser).mockReset()
+  })
 
   it('a user exclusively his: the scope check runs, then the withdrawal', async () => {
     vi.mocked(assertManagerMayWriteUser).mockResolvedValue(undefined)
     const { svc, db } = makeSvc()
     await expect(svc.cancelSeniorShareChange('senior-1', user('MANAGER'))).rejects.toBe(REACHED)
     expect(assertManagerMayWriteUser).toHaveBeenCalledWith(db, 'manager-1', 'senior-1')
+  })
+
+  it('a user not his: the scope refusal propagates, nothing withdrawn', async () => {
+    const refused = new Error('MANAGER_USER_OUT_OF_SCOPE')
+    vi.mocked(assertManagerMayWriteUser).mockRejectedValue(refused)
+    const { svc, transaction } = makeSvc()
+    await expect(svc.cancelSeniorShareChange('senior-2', user('MANAGER'))).rejects.toBe(refused)
+    expect(transaction).not.toHaveBeenCalled()
   })
 
   it('an HR is still refused with the admin-only code, without the scope check', async () => {
