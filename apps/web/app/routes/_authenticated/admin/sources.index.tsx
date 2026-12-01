@@ -137,7 +137,7 @@ function SourcesHealthPage() {
 
       <AiLimitsNotice notice={data?.sourcingNotice} testId="job-source-admin-ai-limits" />
 
-      {pending && showSkeleton && (
+      {showSkeleton && (
         <div className="space-y-2">
           {[0, 1, 2].map((i) => (
             <Skeleton key={i} className="h-16 w-full" />

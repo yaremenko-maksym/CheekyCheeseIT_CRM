@@ -3,10 +3,11 @@
  * (ADR 2026-11-03 §H.8, task 5.4c-H4).
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { render as rtlRender, screen, within } from '@testing-library/react'
+import { act, render as rtlRender, screen, within } from '@testing-library/react'
 import type { ReactElement } from 'react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { I18nTestProvider, loadCatalog } from '@/test/i18n'
+import { expectRoutePendingPhases, skeletonOnScreen } from '@/test/route-pending'
 
 vi.mock('@tanstack/react-router', async () => {
   const actual =
@@ -67,6 +68,37 @@ function render(ui: ReactElement) {
 
 const serve = (sourcingNotice: 'AI_LIMITS_EXHAUSTED' | null) =>
   apiGetMock.mockResolvedValue({ data: { items: [ROW], sourcingNotice } })
+
+describe('/admin/sources — loading', () => {
+  beforeEach(async () => {
+    apiGetMock.mockReset()
+    await loadCatalog('uk')
+  })
+
+  it('shows no skeleton before the pending delay, then the skeleton, and neither list nor error', async () => {
+    apiGetMock.mockReturnValue(new Promise(() => {}))
+    render(<SourcesHealthPage />)
+    await expectRoutePendingPhases()
+    expect(screen.queryByText('Джерел ще не налаштовано.')).toBeNull()
+    expect(screen.queryByTestId('job-source-admin-error')).toBeNull()
+  })
+
+  it('a slow load that fails keeps the skeleton its minimum time before the error replaces it', async () => {
+    let fail = (_: Error) => {}
+    apiGetMock.mockReturnValue(
+      new Promise((_resolve, reject) => {
+        fail = reject
+      }),
+    )
+    render(<SourcesHealthPage />)
+    await expectRoutePendingPhases()
+    await act(async () => fail(new Error('boom')))
+    // The error never shares the screen with the skeleton: it appears as the skeleton leaves.
+    expect(await screen.findByTestId('job-source-admin-error')).toBeInTheDocument()
+    expect(skeletonOnScreen()).toBe(false)
+    expect(screen.queryByText('Джерел ще не налаштовано.')).toBeNull()
+  })
+})
 
 describe('/admin/sources — AI-limits banner (H.8)', () => {
   beforeEach(async () => {
