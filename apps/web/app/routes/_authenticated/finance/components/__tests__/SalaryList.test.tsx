@@ -1,0 +1,113 @@
+/** HR / JUNIOR salary list on phone and tablet (§5, §4 rows «HR / JUNIOR loading / error / empty»). */
+import { beforeAll, describe, expect, it, vi } from 'vitest'
+import { fireEvent, render, screen, within } from '@testing-library/react'
+import type { TransactionDto } from '@crm/shared'
+import { I18nTestProvider, loadCatalog } from '@/test/i18n'
+import { SalaryList, type SalaryListProps } from '../SalaryList'
+
+beforeAll(async () => {
+  await loadCatalog('uk')
+})
+
+function salary(over: Partial<TransactionDto>): TransactionDto {
+  return {
+    id: 's',
+    type: 'SALARY',
+    status: 'PAID',
+    amount: '2150',
+    currency: 'USD',
+    senderId: null,
+    receiverId: 'me',
+    senderLabel: null,
+    receiverLabel: null,
+    receiverName: null,
+    senderName: null,
+    projectName: 'Альфа',
+    payoutRequestId: null,
+    deletedAt: null,
+    salaryMonth: '2026-10',
+    txDate: '2026-11-05T00:00:00.000Z',
+    createdAt: '2026-11-05T09:00:00.000Z',
+    ...over,
+  } as TransactionDto
+}
+
+const ROWS = [
+  salary({ id: 'nov', salaryMonth: '2026-11', status: 'PENDING_PAYMENT', txDate: null }),
+  salary({ id: 'oct' }),
+]
+
+function setup(over: Partial<SalaryListProps> = {}) {
+  const onDetail = vi.fn()
+  const onRetry = vi.fn()
+  render(
+    <I18nTestProvider>
+      <SalaryList
+        rows={ROWS}
+        loading={false}
+        error={false}
+        onRetry={onRetry}
+        onDetail={onDetail}
+        showProject
+        {...over}
+      />
+    </I18nTestProvider>,
+  )
+  return { onDetail, onRetry }
+}
+
+describe('SalaryList', () => {
+  it('titles each row by its salary month and signs the amount as received', () => {
+    setup()
+    const rows = screen.getAllByTestId('salary-list-row')
+    expect(rows).toHaveLength(2)
+    expect(rows[0]).toHaveTextContent(/Листопад 2026/i)
+    expect(rows[0]).toHaveTextContent('+2 150,00 USD')
+  })
+
+  it('shows the pill only when not paid, and the paid date otherwise', () => {
+    setup()
+    const [nov, oct] = screen.getAllByTestId('salary-list-row')
+    expect(within(nov!).getByText('Очікує виплати')).toBeInTheDocument()
+    expect(within(oct!).queryByText('Оплачено')).toBeNull()
+    expect(oct).toHaveTextContent('05.11')
+  })
+
+  it('JUNIOR rows name the project; HR rows do not', () => {
+    setup()
+    expect(screen.getAllByTestId('salary-list-row')[0]).toHaveTextContent('Альфа')
+  })
+
+  it('HR rows carry the type label without the project', () => {
+    setup({ showProject: false })
+    const row = screen.getAllByTestId('salary-list-row')[0]!
+    expect(row).toHaveTextContent('Зарплата')
+    expect(row).not.toHaveTextContent('Альфа')
+  })
+
+  it('opens the detail on press', () => {
+    const { onDetail } = setup()
+    fireEvent.click(within(screen.getAllByTestId('salary-list-row')[1]!).getByRole('button'))
+    expect(onDetail).toHaveBeenCalledWith(ROWS[1])
+  })
+
+  it('error with no data names the failure and retries (no longer reads as empty)', () => {
+    const { onRetry } = setup({ rows: [], error: true })
+    expect(screen.getByRole('alert')).toHaveTextContent('Не вдалося завантажити виплати')
+    expect(screen.queryByText('Зарплат ще немає')).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Спробувати ще' }))
+    expect(onRetry).toHaveBeenCalledOnce()
+  })
+
+  it('empty reads «Зарплат ще немає»', () => {
+    setup({ rows: [] })
+    expect(screen.getByText('Зарплат ще немає')).toBeInTheDocument()
+  })
+
+  it('loading shows skeleton rows and no search', () => {
+    setup({ loading: true })
+    expect(screen.getByRole('status', { name: 'Завантаження виплат' })).toBeInTheDocument()
+    expect(screen.queryByRole('searchbox')).toBeNull()
+    expect(screen.queryByTestId('salary-list-row')).toBeNull()
+  })
+})

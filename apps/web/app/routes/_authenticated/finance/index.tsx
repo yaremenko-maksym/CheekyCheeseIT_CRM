@@ -46,6 +46,7 @@ import { AttachReceiptSheet } from './components/dialogs/AttachReceiptSheet'
 import { DropFinancePage } from './components/DropFinancePage'
 import { ConfirmPayoutDialog } from '@/components/finance/ConfirmPayoutDialog'
 import { CompanySharePayoutStrip } from './components/CompanySharePayoutStrip'
+import { SalaryList } from './components/SalaryList'
 
 export const Route = createFileRoute('/_authenticated/finance/')({
   component: FinancePage,
@@ -245,6 +246,25 @@ function FinancePage() {
   // Must return BEFORE loading transactions — DROP doesn't use the shared
   // transactions query (different data shape + API path).
   if (isDrop) return <DropFinancePage />
+
+  // HR / JUNIOR on phone and tablet: one salary card, one pane at every tablet width (§3.2, §5).
+  if ((isHr || isJunior) && touchList) {
+    return (
+      <div className="flex h-full flex-col" data-testid="finance-page">
+        <div className="min-h-0 flex-1 overflow-y-auto pt-4">
+          <SalaryList
+            rows={transactions.filter((t) => t.type === 'SALARY' && t.receiverId === userId)}
+            loading={pendingTransactions}
+            error={txError}
+            onRetry={() => void refetchTx()}
+            onDetail={setDetailTx}
+            showProject={isJunior}
+          />
+        </div>
+        <TransactionDetailDialog tx={detailTx} onClose={() => setDetailTx(null)} />
+      </div>
+    )
+  }
 
   // HR view
   if (isHr) {

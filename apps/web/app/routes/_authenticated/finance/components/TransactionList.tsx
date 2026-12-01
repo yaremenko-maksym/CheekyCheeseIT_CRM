@@ -43,6 +43,10 @@ const ACTIVE_FILTERS = msg`Фільтри, активних: {count}`
 const BATCH = 50
 const SEARCH_DEBOUNCE_MS = 250
 
+/** The grouped-rows card shared by the phone / tablet lists. */
+export const LIST_CARD =
+  'overflow-hidden rounded-2xl border border-border bg-surface [&>li+li]:border-t [&>li+li]:border-border/60'
+
 export interface TransactionListProps {
   transactions: TransactionDto[]
   loading: boolean
@@ -246,8 +250,7 @@ export function TransactionList({
     )
   }
 
-  const card =
-    'overflow-hidden rounded-2xl border border-border bg-surface [&>li+li]:border-t [&>li+li]:border-border/60'
+  const card = LIST_CARD
 
   let body: React.ReactNode
   if (loading) {

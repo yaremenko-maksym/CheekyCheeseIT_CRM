@@ -117,4 +117,34 @@ describe('/finance on touch classes', () => {
     await screen.findByRole('dialog')
     expect(screen.queryByTestId('row-action-validate')).not.toBeInTheDocument()
   })
+
+  it.each(['HR', 'JUNIOR'] as const)(
+    '%s on a phone sees only their own salaries, with no search',
+    async (role) => {
+      device.current = 'mobile'
+      viewer.role = role
+      rows.splice(
+        0,
+        rows.length,
+        {
+          ...PENDING_INCOME,
+          id: 'own',
+          type: 'SALARY',
+          receiverId: 'viewer-1',
+          salaryMonth: '2026-11',
+        },
+        {
+          ...PENDING_INCOME,
+          id: 'other',
+          type: 'SALARY',
+          receiverId: 'someone',
+          salaryMonth: '2026-10',
+        },
+      )
+      renderPage()
+      expect(await screen.findAllByTestId('salary-list-row')).toHaveLength(1)
+      expect(screen.queryByRole('searchbox')).not.toBeInTheDocument()
+      expect(screen.queryByRole('table')).not.toBeInTheDocument()
+    },
+  )
 })
