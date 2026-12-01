@@ -39,6 +39,7 @@ import type {
 } from '@crm/shared'
 import { formatMonthLabel } from '@crm/shared'
 import { loadCatalog, I18nTestProvider } from '@/test/i18n'
+import { skeletonBlockClasses } from '@/test/route-pending'
 
 beforeAll(async () => {
   await loadCatalog('uk')
@@ -268,6 +269,39 @@ describe('StatsPage — loading reserves the loaded height', () => {
       act(() => vi.advanceTimersByTime(180))
 
       expect(screen.getByTestId('stats-skeleton')).not.toHaveClass('invisible')
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+  it('reserves every card at its measured loaded height, hidden from assistive tech until it shimmers', () => {
+    vi.useFakeTimers()
+    try {
+      setupLoading()
+      const reserved = screen.getByTestId('stats-skeleton')
+      expect(reserved).toHaveClass('space-y-4')
+      expect(reserved).toHaveAttribute('aria-hidden', 'true')
+      // Heights measured on the loaded uk layout at 375/768/1440 (primary grid, secondary grid,
+      // then chart + side card), so nothing moves when the data lands.
+      const heights = [
+        'h-[182px] sm:h-[118px]',
+        'h-[182px] sm:h-[118px]',
+        'h-[114px] sm:h-[98px] lg:h-[118px]',
+        'h-[114px] sm:h-[98px] lg:h-[118px]',
+        'h-[182px] sm:h-[118px] lg:h-[134px]',
+        'h-[182px] sm:h-[118px] lg:h-[134px]',
+        'h-[166px] sm:h-[118px] lg:h-[134px]',
+        'h-[166px] sm:h-[118px] lg:h-[134px]',
+      ]
+      const blocks = skeletonBlockClasses(reserved)
+      expect(blocks).toHaveLength(10)
+      heights.forEach((height, i) => {
+        expect(blocks[i]).toContain(height)
+        expect(blocks[i]).toContain('rounded-xl')
+      })
+
+      act(() => vi.advanceTimersByTime(180))
+
+      expect(screen.getByTestId('stats-skeleton')).not.toHaveAttribute('aria-hidden')
     } finally {
       vi.useRealTimers()
     }

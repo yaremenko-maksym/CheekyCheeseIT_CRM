@@ -3,6 +3,10 @@ import { expect } from 'vitest'
 
 const SKELETON = '.animate-pulse'
 
+/** The class lists of the skeleton blocks under `root`, in document order. */
+export const skeletonBlockClasses = (root: HTMLElement) =>
+  Array.from(root.querySelectorAll(SKELETON), (block) => block.className)
+
 /** Whether any skeleton block is on screen right now. */
 export const skeletonOnScreen = () => document.body.querySelector(SKELETON) !== null
 
