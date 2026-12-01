@@ -177,6 +177,10 @@ describe('PendingProjectApprovalsPanel', () => {
     renderPanel()
 
     expect(screen.getByTestId('pending-project-approvals-panel')).toBeInTheDocument()
+    // No entrance fade: the panel paints at full opacity.
+    expect(screen.getByTestId('pending-project-approvals-panel').parentElement?.style.opacity).toBe(
+      '1',
+    )
     expect(screen.getByText('Acme Corp')).toBeInTheDocument()
     expect(screen.getByText('TechFlow Solutions')).toBeInTheDocument()
     // COPY-H-1 (fix-round 3): present tense — a displayName carries no gender.

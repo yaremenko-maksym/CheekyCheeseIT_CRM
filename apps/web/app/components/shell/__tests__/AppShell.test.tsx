@@ -254,4 +254,35 @@ describe('AppShell route pending', () => {
     observer.disconnect()
     expect(seen).not.toHaveBeenCalled()
   })
+  it('a slow search-only change keeps the current page instead of the skeleton', async () => {
+    let release = () => {}
+    const gate = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    let loads = 0
+    installMatchMedia(375)
+    const { router } = renderInRouter(
+      (outlet) => (
+        <AppShell user={testUser} onboardingComplete={false}>
+          {outlet}
+        </AppShell>
+      ),
+      {
+        paths: ['/users'],
+        entries: ['/users'],
+        beforeLoad: () => (loads++ === 0 ? undefined : gate),
+      },
+    )
+    await screen.findByText('/users')
+
+    act(() => {
+      void router.navigate({ to: '/users', search: { q: 'x' } })
+    })
+
+    await new Promise((resolve) => setTimeout(resolve, 400))
+    expect(loads).toBe(2)
+    expect(screen.queryByTestId('route-pending-skeleton')).toBeNull()
+    expect(screen.getByText('/users')).toBeVisible()
+    act(() => release())
+  })
 })

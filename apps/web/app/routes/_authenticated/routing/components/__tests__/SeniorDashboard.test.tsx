@@ -197,6 +197,8 @@ describe('SeniorDashboard', () => {
   it('renders loading skeletons while fetching', async () => {
     useSeniorSummaryMock.mockReturnValue({ data: undefined, isLoading: true, isError: false })
     renderDashboard()
+    // A fast load must not flash the skeleton: nothing shows before the pending delay.
+    expect(screen.queryByTestId('senior-kpi-loading')).not.toBeInTheDocument()
     expect(await screen.findByTestId('senior-kpi-loading')).toBeInTheDocument()
     expect(screen.queryByTestId('senior-kpi-grid')).not.toBeInTheDocument()
   })
@@ -215,6 +217,12 @@ describe('SeniorDashboard', () => {
         isLoading: false,
         isError: false,
       })
+    })
+
+    it('paints the KPI grid at full opacity, with no entrance fade', () => {
+      renderDashboard()
+      expect(screen.getByTestId('senior-kpi-grid').style.opacity).toBe('1')
+      expect(screen.getByTestId('senior-in-progress-panel').parentElement?.style.opacity).toBe('1')
     })
 
     it('renders all 3 KPI cards', () => {

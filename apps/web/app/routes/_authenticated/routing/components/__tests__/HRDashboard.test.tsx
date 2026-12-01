@@ -53,6 +53,8 @@ describe('HRDashboard', () => {
   it('renders loading skeletons while fetching', async () => {
     useHrSummaryMock.mockReturnValue({ data: undefined, isLoading: true, isError: false })
     render(<HRDashboard />)
+    // A fast load must not flash the skeleton: nothing shows before the pending delay.
+    expect(screen.queryByTestId('hr-kpi-loading')).not.toBeInTheDocument()
     expect(await screen.findByTestId('hr-kpi-loading')).toBeInTheDocument()
     expect(screen.queryByTestId('hr-kpi-grid')).not.toBeInTheDocument()
   })
@@ -71,6 +73,11 @@ describe('HRDashboard', () => {
         isLoading: false,
         isError: false,
       })
+    })
+
+    it('paints the KPI grid at full opacity, with no entrance fade', () => {
+      render(<HRDashboard />)
+      expect(screen.getByTestId('hr-kpi-grid').style.opacity).toBe('1')
     })
 
     it('renders all 3 KPI cards', () => {
