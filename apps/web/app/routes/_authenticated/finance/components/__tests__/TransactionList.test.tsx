@@ -1,0 +1,173 @@
+/** Phone / tablet list (§3.1, §3.2): day groups, chip row, match line and the §4 states. */
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { fireEvent, render, screen, within } from '@testing-library/react'
+import type { TransactionDto } from '@crm/shared'
+import { I18nTestProvider, loadCatalog } from '@/test/i18n'
+import type { FinanceSearch } from '../../finance-search'
+import { TransactionList, type TransactionListProps } from '../TransactionList'
+
+beforeAll(async () => {
+  await loadCatalog('uk')
+})
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] })
+  vi.setSystemTime(new Date('2026-12-01T10:00:00.000Z'))
+})
+afterEach(() => vi.useRealTimers())
+
+function tx(over: Partial<TransactionDto>): TransactionDto {
+  return {
+    id: 'tx',
+    type: 'EXPENSE',
+    status: 'PAID',
+    amount: '100',
+    currency: 'USD',
+    senderId: null,
+    receiverId: null,
+    senderLabel: null,
+    receiverLabel: 'Оренда офісу',
+    receiverName: null,
+    senderName: null,
+    projectName: 'Альфа',
+    payoutRequestId: null,
+    deletedAt: null,
+    txDate: '2026-12-01T00:00:00.000Z',
+    createdAt: '2026-12-01T09:00:00.000Z',
+    ...over,
+  } as TransactionDto
+}
+
+const ROWS = [
+  tx({ id: 'a', receiverLabel: 'Оренда офісу', amount: '1200' }),
+  tx({
+    id: 'b',
+    type: 'SENIOR_INCOME',
+    status: 'PENDING',
+    senderLabel: 'Клієнт',
+    receiverLabel: null,
+    receiverName: 'Олег Демо',
+    amount: '4800',
+    txDate: '2026-11-30T00:00:00.000Z',
+  }),
+  tx({ id: 'c', receiverLabel: 'Хостинг', txDate: '2026-11-15T00:00:00.000Z' }),
+]
+
+function setup(over: Partial<TransactionListProps> = {}) {
+  const onSearchChange = vi.fn<(next: FinanceSearch) => void>()
+  const onDetail = vi.fn()
+  const onRetry = vi.fn()
+  const props: TransactionListProps = {
+    transactions: ROWS,
+    loading: false,
+    error: false,
+    onRetry,
+    role: 'ADMIN',
+    rates: undefined,
+    currentUserId: 'me',
+    search: {},
+    onSearchChange,
+    onDetail,
+    ...over,
+  }
+  render(
+    <I18nTestProvider>
+      <TransactionList {...props} />
+    </I18nTestProvider>,
+  )
+  return { onSearchChange, onDetail, onRetry }
+}
+
+describe('TransactionList — rows and day groups', () => {
+  it('groups by Kyiv day: today, yesterday, then the date', () => {
+    setup()
+    const heads = screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent)
+    expect(heads).toEqual(['Сьогодні', 'Вчора', '15 листопада'])
+  })
+
+  it('signs the amount by the viewer side: ADMIN expense «−», income «+»', () => {
+    setup()
+    const rows = screen.getAllByTestId('finance-list-row')
+    expect(rows[0]?.textContent).toContain('−1')
+    expect(rows[1]?.textContent).toContain('+4')
+  })
+
+  it('a pending row shows its status pill; a paid row shows none', () => {
+    setup()
+    const rows = screen.getAllByTestId('finance-list-row')
+    expect(within(rows[1]!).getByText('Очікує валідації')).toBeTruthy()
+    expect(within(rows[0]!).queryByText('Оплачено')).toBeNull()
+  })
+
+  it('tapping a row opens its detail', () => {
+    const { onDetail } = setup()
+    fireEvent.click(within(screen.getAllByTestId('finance-list-row')[1]!).getByRole('button'))
+    expect(onDetail).toHaveBeenCalledWith(ROWS[1])
+  })
+
+  it('ends with «Більше транзакцій немає» when every row is shown', () => {
+    setup()
+    expect(screen.getByText('Більше транзакцій немає')).toBeTruthy()
+  })
+})
+
+describe('TransactionList — chip row', () => {
+  it('ADMIN with no filter: the preset chip counts the validate queue and sets it', () => {
+    const { onSearchChange } = setup()
+    const preset = screen.getByRole('button', {
+      name: 'Показати транзакції, які можна валідувати: 1',
+    })
+    fireEvent.click(preset)
+    expect(onSearchChange).toHaveBeenCalledWith({ queue: 'validate' })
+  })
+
+  it('another role sees no preset chip', () => {
+    setup({ role: 'SENIOR' })
+    expect(screen.queryByRole('button', { name: /можна валідувати/ })).toBeNull()
+  })
+
+  it('an active filter replaces the preset with a whole-chip remove button', () => {
+    const { onSearchChange } = setup({ search: { status: 'PENDING' } })
+    expect(screen.queryByRole('button', { name: /Показати транзакції/ })).toBeNull()
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Прибрати фільтр: Статус: Очікує валідації' }),
+    )
+    expect(onSearchChange).toHaveBeenCalledWith({})
+  })
+
+  it('the filters button names the active count', () => {
+    setup({ search: { status: 'PENDING', type: 'SENIOR_INCOME' } })
+    expect(screen.getByRole('button', { name: 'Фільтри, активних: 2' })).toBeTruthy()
+  })
+
+  it('a narrowing search shows the match line (all matches of all rows)', () => {
+    setup({ search: { q: 'хост' } })
+    expect(screen.getByRole('status').textContent).toBe('Показано 1 з 3')
+  })
+})
+
+describe('TransactionList — states', () => {
+  it('loading: skeleton rows and a loading status, search still there', () => {
+    setup({ loading: true, transactions: [] })
+    expect(screen.getByRole('status', { name: 'Завантаження транзакцій' })).toBeTruthy()
+    expect(screen.getByRole('searchbox', { name: 'Пошук транзакцій' })).toBeTruthy()
+  })
+
+  it('error with no data: message and retry', () => {
+    const { onRetry } = setup({ error: true, transactions: [] })
+    expect(screen.getByText('Не вдалося завантажити транзакції')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Спробувати ще' }))
+    expect(onRetry).toHaveBeenCalled()
+  })
+
+  it('empty: «Транзакцій ще немає»', () => {
+    setup({ transactions: [] })
+    expect(screen.getByText('Транзакцій ще немає')).toBeTruthy()
+  })
+
+  it('filtered to nothing: «Нічого не знайдено» and reset clears filters and search', () => {
+    const { onSearchChange } = setup({ search: { q: 'zzz', status: 'REJECTED' } })
+    expect(screen.getByText('Нічого не знайдено')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Скинути фільтри' }))
+    expect(onSearchChange).toHaveBeenCalledWith({})
+  })
+})

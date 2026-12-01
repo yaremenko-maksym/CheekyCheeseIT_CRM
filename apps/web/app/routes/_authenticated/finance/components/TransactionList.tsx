@@ -1,0 +1,451 @@
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { msg } from '@lingui/core/macro'
+import { useLingui } from '@lingui/react/macro'
+import { ArrowDown, ArrowUp, Paperclip, Search, SlidersHorizontal, X } from 'lucide-react'
+import { formatMonthLabel, kyivToday, type TransactionDto } from '@crm/shared'
+import { Button } from '@/components/ui/button'
+import { ListRow } from '@/components/ui/list-row'
+import { SectionHeader } from '@/components/ui/section-header'
+import { RowSkeleton } from '@/components/ui/skeletons'
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu'
+import { formatAmount } from '@/lib/format-amount'
+import { useLocale } from '@/lib/i18n'
+import { cn } from '@/lib/utils'
+import {
+  STATUS_COLORS,
+  STATUS_LABEL_MESSAGES,
+  TYPE_LABEL_MESSAGES,
+  toUsd,
+  type ExchangeRates,
+} from '../constants'
+import {
+  applyFinanceSearch,
+  clearForEmptyState,
+  hasActiveFilters,
+  isValidateQueueRow,
+  patchSearch,
+  type FinanceSearch,
+} from '../finance-search'
+import { amountSign, amountTone, dayKind, groupByDay } from '../list-view'
+import { displayCounterpartyLabel } from './counterparty-label'
+import { FinanceFilterSheet } from './FinanceFilterSheet'
+
+// Module-level `msg` plurals, not the `plural()` macro (breaks under Stryker, see TxDateField).
+const ACTIVE_FILTERS = msg`Фільтри, активних: {count}`
+
+/** The phone renders from memory in 50-row batches; the window is internal and never shown (R3-07). */
+const BATCH = 50
+const SEARCH_DEBOUNCE_MS = 250
+
+export interface TransactionListProps {
+  transactions: TransactionDto[]
+  loading: boolean
+  /** The first load failed and nothing is cached (§4 «Error (no data)»). */
+  error: boolean
+  onRetry: () => void
+  role: string
+  rates: ExchangeRates | undefined
+  currentUserId: string | null | undefined
+  search: FinanceSearch
+  onSearchChange: (next: FinanceSearch) => void
+  onDetail: (tx: TransactionDto) => void
+  /** The selected row of the tablet pane (≥ 900): `bg-raised` + `aria-current`. */
+  selectedId?: string | null
+}
+
+function counterpartyTitle(
+  tx: TransactionDto,
+  role: string,
+  me: string | null | undefined,
+  company: string,
+): string {
+  const label = (v: string | null | undefined) => displayCounterpartyLabel(v, company)
+  const sender = tx.senderName ?? label(tx.senderLabel) ?? tx.projectName
+  const receiver = tx.receiverName ?? label(tx.receiverLabel)
+  // §3.5: a person sees the other side; ADMIN sees the counterparty of the company account.
+  if (role !== 'ADMIN' && me && tx.receiverId === me) return sender ?? '—'
+  if (role !== 'ADMIN' && me && tx.senderId === me) return receiver ?? company
+  return receiver ?? sender ?? '—'
+}
+
+function partiesLine(tx: TransactionDto, company: string): string {
+  const label = (v: string | null | undefined) => displayCounterpartyLabel(v, company)
+  const from = tx.senderName ?? label(tx.senderLabel) ?? tx.projectName ?? '—'
+  const to = tx.receiverName ?? label(tx.receiverLabel) ?? '—'
+  return `${from} → ${to}`
+}
+
+export function TransactionList({
+  transactions,
+  loading,
+  error,
+  onRetry,
+  role,
+  rates,
+  currentUserId,
+  search,
+  onSearchChange,
+  onDetail,
+  selectedId = null,
+}: TransactionListProps) {
+  const { t, i18n } = useLingui()
+  const locale = useLocale()
+  const company = t`Рахунок компанії`
+  const isAdmin = role === 'ADMIN'
+  const [filtersOpen, setFiltersOpen] = useState(false)
+
+  // Same debounce contract as the desktop toolbar: the input owns its text, the URL gets `q` later.
+  const [searchText, setSearchText] = useState(search.q ?? '')
+  const urlQ = search.q ?? ''
+  const [syncedQ, setSyncedQ] = useState(urlQ)
+  if (syncedQ !== urlQ) {
+    setSyncedQ(urlQ)
+    if (searchText.trim() !== urlQ) setSearchText(urlQ)
+  }
+  useEffect(() => {
+    if (searchText.trim() === urlQ) return
+    const id = setTimeout(
+      () => onSearchChange(patchSearch(search, { q: searchText.trim() || undefined })),
+      SEARCH_DEBOUNCE_MS,
+    )
+    return () => clearTimeout(id)
+  }, [searchText, urlQ, search, onSearchChange])
+
+  const view = useMemo(
+    () => applyFinanceSearch(transactions, search, { role, rates, paged: false }),
+    [transactions, search, role, rates],
+  )
+  const queueCount = useMemo(() => transactions.filter(isValidateQueueRow).length, [transactions])
+
+  // A new filter, search or sort starts again at the first batch.
+  const searchKey = JSON.stringify(search)
+  const [limit, setLimit] = useState(BATCH)
+  const [limitKey, setLimitKey] = useState(searchKey)
+  if (limitKey !== searchKey) {
+    setLimitKey(searchKey)
+    setLimit(BATCH)
+  }
+  const shown = view.rows.slice(0, limit)
+  const hasMore = view.rows.length > shown.length
+  const sentinel = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    const node = sentinel.current
+    if (!node || !hasMore || typeof IntersectionObserver === 'undefined') return
+    const io = new IntersectionObserver((entries) => {
+      if (entries.some((e) => e.isIntersecting)) setLimit((n) => n + BATCH)
+    })
+    io.observe(node)
+    return () => io.disconnect()
+  }, [hasMore, shown.length])
+
+  const filtered = hasActiveFilters(search)
+  const narrowed = filtered || !!search.q
+  const hasData = !loading && !(error && transactions.length === 0)
+  const activeCount = [
+    search.type,
+    search.status,
+    search.month,
+    search.deleted,
+    search.queue,
+  ].filter((v) => v !== undefined).length
+
+  const chips: {
+    key: string
+    label: string
+    remove: Partial<Record<keyof FinanceSearch, undefined>>
+  }[] = []
+  if (search.queue)
+    chips.push({ key: 'queue', label: t`Можна валідувати`, remove: { queue: undefined } })
+  if (search.type)
+    chips.push({
+      key: 'type',
+      label: t`Тип: ${i18n._(TYPE_LABEL_MESSAGES[search.type])}`,
+      remove: { type: undefined },
+    })
+  if (search.status)
+    chips.push({
+      key: 'status',
+      label: t`Статус: ${i18n._(STATUS_LABEL_MESSAGES[search.status])}`,
+      remove: { status: undefined },
+    })
+  if (search.month)
+    chips.push({
+      key: 'month',
+      label: formatMonthLabel(search.month, locale),
+      remove: { month: undefined },
+    })
+  if (search.deleted)
+    chips.push({ key: 'deleted', label: t`З видаленими`, remove: { deleted: undefined } })
+
+  const sortValue = `${search.sort ?? 'date'}:${search.dir ?? 'desc'}`
+  const SortIcon = (search.dir ?? 'desc') === 'desc' ? ArrowDown : ArrowUp
+  const today = kyivToday()
+  const dayLabel = (day: string) => {
+    const kind = dayKind(day, today)
+    if (kind.kind === 'today') return t`Сьогодні`
+    if (kind.kind === 'yesterday') return t`Вчора`
+    return new Intl.DateTimeFormat(locale, {
+      day: 'numeric',
+      month: 'long',
+      ...(kind.withYear ? { year: 'numeric' } : {}),
+      timeZone: 'UTC',
+    }).format(new Date(`${day}T00:00:00.000Z`))
+  }
+
+  const renderRow = (tx: TransactionDto) => {
+    const sign = amountSign(tx, role, currentUserId)
+    const tone = amountTone(sign, tx)
+    const approx = !!rates && tx.currency !== 'USD' && tx.currency !== 'USDT'
+    const figure = approx
+      ? `≈ ${sign}${formatAmount(toUsd(tx.amount, tx.currency, rates), 'USD')}`
+      : `${sign}${formatAmount(tx.amount, tx.currency)}`
+    const hasReceipt = !!(tx.receiptDocumentId || tx.receiptExternalUrl)
+    const pill = tx.deletedAt ? (
+      <span className="rounded-full border border-border px-2 text-xs leading-5 text-muted-foreground">
+        {t`Видалено`}
+      </span>
+    ) : tx.status !== 'PAID' ? (
+      <span className={cn('rounded-full border px-2 text-xs leading-5', STATUS_COLORS[tx.status])}>
+        {i18n._(STATUS_LABEL_MESSAGES[tx.status])}
+      </span>
+    ) : null
+    return (
+      <li key={tx.id} data-testid="finance-list-row" className={cn(tx.deletedAt && 'opacity-60')}>
+        <ListRow
+          title={
+            <>
+              {counterpartyTitle(tx, role, currentUserId, company)}
+              <span className="sr-only">, {partiesLine(tx, company)}</span>
+            </>
+          }
+          meta={
+            <span className={tone === 'positive' ? 'text-emerald-400' : undefined}>{figure}</span>
+          }
+          type={i18n._(TYPE_LABEL_MESSAGES[tx.type])}
+          project={tx.projectName ?? undefined}
+          trailing={
+            pill || hasReceipt ? (
+              <>
+                {pill}
+                {hasReceipt ? (
+                  <Paperclip aria-label={t`Чек прикріплено`} className="size-4 self-center" />
+                ) : null}
+              </>
+            ) : undefined
+          }
+          selected={selectedId === tx.id}
+          onPress={() => onDetail(tx)}
+        />
+      </li>
+    )
+  }
+
+  const card =
+    'overflow-hidden rounded-2xl border border-border bg-surface [&>li+li]:border-t [&>li+li]:border-border/60'
+
+  let body: React.ReactNode
+  if (loading) {
+    body = (
+      <div role="status" aria-label={t`Завантаження транзакцій`} className="px-4">
+        <ul className={card}>
+          {Array.from({ length: 6 }, (_, i) => (
+            <li key={i}>
+              <RowSkeleton />
+            </li>
+          ))}
+        </ul>
+      </div>
+    )
+  } else if (error && transactions.length === 0) {
+    body = (
+      <div role="alert" className="flex flex-col items-start gap-2 px-4 py-6">
+        <p className="text-base font-medium">{t`Не вдалося завантажити транзакції`}</p>
+        <p className="text-sm text-muted-foreground">
+          {t`Сервер не відповів. Нічого не змінено. Спробуйте ще раз.`}
+        </p>
+        <Button className="mt-2 h-11" onClick={onRetry}>
+          {t`Спробувати ще`}
+        </Button>
+      </div>
+    )
+  } else if (view.total === 0) {
+    body = narrowed ? (
+      <div className="flex flex-col items-start gap-2 px-4 py-6">
+        <p className="text-base font-medium">{t`Нічого не знайдено`}</p>
+        <p className="text-sm text-muted-foreground">{t`Змініть пошук або скиньте фільтри.`}</p>
+        <Button
+          variant="outline"
+          className="mt-2 h-11"
+          onClick={() => onSearchChange(clearForEmptyState(search))}
+        >
+          {t`Скинути фільтри`}
+        </Button>
+      </div>
+    ) : (
+      <div className="flex flex-col items-start gap-2 px-4 py-6">
+        <p className="text-base font-medium">{t`Транзакцій ще немає`}</p>
+      </div>
+    )
+  } else {
+    const byDay = (search.sort ?? 'date') === 'date'
+    body = (
+      <>
+        {byDay ? (
+          groupByDay(shown).map((g) => (
+            <section key={g.day} aria-label={dayLabel(g.day)}>
+              <SectionHeader>{dayLabel(g.day)}</SectionHeader>
+              <ul className={cn(card, 'mx-4')}>{g.rows.map(renderRow)}</ul>
+            </section>
+          ))
+        ) : (
+          <ul className={cn(card, 'mx-4')}>{shown.map(renderRow)}</ul>
+        )}
+        {hasMore ? (
+          <div ref={sentinel} aria-hidden="true" className="h-16" />
+        ) : (
+          <p className="px-4 py-6 text-center text-sm text-muted-foreground">
+            {t`Більше транзакцій немає`}
+          </p>
+        )}
+      </>
+    )
+  }
+
+  const iconChip =
+    'relative size-11 shrink-0 rounded-full border border-border bg-surface p-0 hover:bg-accent'
+
+  return (
+    <div data-testid="finance-list" className="flex w-full flex-col gap-3 pb-4">
+      <div className="flex flex-col gap-3 px-4">
+        <div className="relative">
+          <Search
+            aria-hidden="true"
+            className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground"
+          />
+          <input
+            type="search"
+            aria-label={t`Пошук транзакцій`}
+            placeholder={t`Пошук транзакцій`}
+            value={searchText}
+            onChange={(e) => setSearchText(e.target.value)}
+            className="h-12 w-full rounded-xl border border-input-border bg-surface pr-12 pl-10 text-base outline-none placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring [&::-webkit-search-cancel-button]:hidden"
+          />
+          {searchText ? (
+            <button
+              type="button"
+              aria-label={t`Очистити пошук`}
+              onClick={() => setSearchText('')}
+              className="absolute top-1/2 right-0.5 flex size-11 -translate-y-1/2 items-center justify-center rounded-full text-muted-foreground hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+            >
+              <X className="size-4" />
+            </button>
+          ) : null}
+        </div>
+
+        <div className="flex items-center gap-2">
+          <div className="flex min-w-0 flex-1 items-center gap-2 overflow-x-auto [scrollbar-width:none]">
+            {chips.map((c) => (
+              <Button
+                key={c.key}
+                variant="outline"
+                aria-label={t`Прибрати фільтр: ${c.label}`}
+                onClick={() => onSearchChange(patchSearch(search, c.remove))}
+                className="h-11 shrink-0 rounded-full bg-accent px-4"
+              >
+                {c.label}
+                <X aria-hidden="true" />
+              </Button>
+            ))}
+            {isAdmin && !filtered && hasData && queueCount > 0 ? (
+              <Button
+                variant="outline"
+                aria-label={t`Показати транзакції, які можна валідувати: ${queueCount}`}
+                onClick={() => onSearchChange(patchSearch(search, { queue: 'validate' }))}
+                className="h-11 shrink-0 rounded-full bg-surface px-4"
+              >
+                {i18n._(STATUS_LABEL_MESSAGES.PENDING)}
+                <span className="rounded-full bg-primary px-1.5 text-xs leading-5 font-semibold text-primary-foreground tabular-nums">
+                  {queueCount}
+                </span>
+              </Button>
+            ) : null}
+          </div>
+          <Button
+            variant="outline"
+            aria-label={
+              activeCount > 0 ? i18n._(ACTIVE_FILTERS.id, { count: activeCount }) : t`Фільтри`
+            }
+            onClick={() => setFiltersOpen(true)}
+            className={iconChip}
+          >
+            <SlidersHorizontal aria-hidden="true" />
+            {activeCount > 0 ? (
+              <span
+                aria-hidden="true"
+                className="absolute -top-1 -right-1 min-w-5 rounded-full bg-primary px-1 text-xs leading-5 font-semibold text-primary-foreground tabular-nums"
+              >
+                {activeCount}
+              </span>
+            ) : null}
+          </Button>
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button variant="outline" aria-label={t`Сортування`} className={iconChip}>
+                <SortIcon aria-hidden="true" />
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end">
+              <DropdownMenuRadioGroup
+                value={sortValue}
+                onValueChange={(v) => {
+                  const [sort, dir] = v.split(':') as ['date' | 'amount', 'asc' | 'desc']
+                  onSearchChange(patchSearch(search, { sort, dir }))
+                }}
+              >
+                <DropdownMenuRadioItem
+                  value="date:desc"
+                  className="min-h-11"
+                >{t`Спочатку нові`}</DropdownMenuRadioItem>
+                <DropdownMenuRadioItem
+                  value="date:asc"
+                  className="min-h-11"
+                >{t`Спочатку старі`}</DropdownMenuRadioItem>
+                <DropdownMenuRadioItem
+                  value="amount:desc"
+                  className="min-h-11"
+                >{t`Спочатку більші`}</DropdownMenuRadioItem>
+                <DropdownMenuRadioItem
+                  value="amount:asc"
+                  className="min-h-11"
+                >{t`Спочатку менші`}</DropdownMenuRadioItem>
+              </DropdownMenuRadioGroup>
+            </DropdownMenuContent>
+          </DropdownMenu>
+        </div>
+
+        {narrowed && hasData ? (
+          <p role="status" data-match className="text-sm text-muted-foreground tabular-nums">
+            {t`Показано ${view.total} з ${transactions.length}`}
+          </p>
+        ) : null}
+      </div>
+
+      {body}
+
+      <FinanceFilterSheet
+        open={filtersOpen}
+        onOpenChange={setFiltersOpen}
+        role={role}
+        search={search}
+        onSearchChange={onSearchChange}
+        matchCount={view.total}
+      />
+    </div>
+  )
+}
