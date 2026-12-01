@@ -195,17 +195,13 @@ export class UserArchiveService {
         // Drop role - phase 1: pair-archive drop + drop-team + drop-projects.
         // Active SENIOR (if any) is detached but NOT archived. Delegated to
         // TeamsService.archiveDropTeam inside the same transaction.
-        const dropMembership = await tx
-          .select()
-          .from(teamMembers)
-          .where(and(eq(teamMembers.userId, id), isNull(teamMembers.leftAt)))
-          .then((rows) => rows[0])
-        if (dropMembership) {
-          await this.teamsService.archiveDropTeam(dropMembership.teamId, tx)
+        const dropTeamId = await this.leaveOtherTeamsOfDrop(tx, id, actorId, now)
+        if (dropTeamId) {
+          await this.teamsService.archiveDropTeam(dropTeamId, tx)
           await this.teamAuditLogService.record(
             {
               actorId,
-              targetId: dropMembership.teamId,
+              targetId: dropTeamId,
               action: 'team_archived',
               changes: { archivedAt: { before: null, after: now.toISOString() } },
             },
@@ -572,18 +568,14 @@ export class UserArchiveService {
       if (user.archivedAt) throw apiError('DROP_ARCHIVED', HttpStatus.BAD_REQUEST)
       if (actor.role === 'MANAGER') await assertArchiveCascadeInScope({ db: tx }, actor.id, dropId)
 
-      const dropMembership = await tx
-        .select()
-        .from(teamMembers)
-        .where(and(eq(teamMembers.userId, dropId), isNull(teamMembers.leftAt)))
-        .then((rows) => rows[0])
+      const now = new Date()
+      const dropTeamId = await this.leaveOtherTeamsOfDrop(tx, dropId, effectiveActorId, now)
 
       let result = { archivedProjects: 0, detachedSeniorId: null as string | null }
-      if (dropMembership) {
-        result = await this.teamsService.archiveDropTeam(dropMembership.teamId, tx)
+      if (dropTeamId) {
+        result = await this.teamsService.archiveDropTeam(dropTeamId, tx)
       }
 
-      const now = new Date()
       await tx.update(users).set({ archivedAt: now, updatedAt: now }).where(eq(users.id, dropId))
 
       await this.auditLogService.record(
@@ -598,5 +590,48 @@ export class UserArchiveService {
 
       return result
     })
+  }
+
+  /**
+   * Review round 2 on PR #1559 (SO-2): a DROP can sit on a regular team (his manager's, OQ-7) as
+   * well as on his own drop team. Returns the drop team (non-archived, type DROP) for the archive
+   * cascade, and closes every OTHER active membership of the drop with an audit row, the way the
+   * HR / MANAGER branch of `archive` does. The drop-team row itself stays active: `archiveDropTeam`
+   * and the pair-unarchive rely on it.
+   */
+  private async leaveOtherTeamsOfDrop(
+    tx: DrizzleTx,
+    dropId: string,
+    actorId: string | null,
+    now: Date,
+  ): Promise<string | null> {
+    const active = and(eq(teamMembers.userId, dropId), isNull(teamMembers.leftAt))
+    const dropTeamId = await tx
+      .select({ teamId: teamMembers.teamId })
+      .from(teamMembers)
+      .innerJoin(teams, eq(teams.id, teamMembers.teamId))
+      .where(and(active, eq(teams.type, 'DROP'), isNull(teams.archivedAt)))
+      .then((rows) => rows[0]?.teamId ?? null)
+    const others = and(active, dropTeamId ? ne(teamMembers.teamId, dropTeamId) : undefined)
+    const left = await tx
+      .update(teamMembers)
+      .set({ leftAt: now })
+      .where(others)
+      .returning({ teamId: teamMembers.teamId })
+    for (const m of left) {
+      await this.teamAuditLogService.record(
+        {
+          actorId,
+          targetId: m.teamId,
+          action: 'team_member_removed',
+          changes: {
+            userId: { before: dropId, after: null },
+            role: { before: 'DROP', after: null },
+          },
+        },
+        tx,
+      )
+    }
+    return dropTeamId
   }
 }

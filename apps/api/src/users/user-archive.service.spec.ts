@@ -4,7 +4,7 @@
  * `record()` call, so the exact cascade (writes + audit payloads) is pinned.
  */
 import { PgDialect } from 'drizzle-orm/pg-core'
-import type { SQL } from 'drizzle-orm'
+import { getTableName, type SQL, type Table } from 'drizzle-orm'
 import { describe, expect, it, vi } from 'vitest'
 import type { SessionUser } from '@crm/shared'
 import { projectMembers, projects, teamMembers, teams, users, type User } from '../database/schema'
@@ -17,18 +17,32 @@ const ADMIN_ACTOR = { id: 'test-admin-actor', role: 'ADMIN' } as const
 vi.mock('../job-sourcing/dirty-producers')
 
 type Row = Record<string, unknown>
-type Update = { table: unknown; set: Row }
+type Update = { table: unknown; set: Row; where?: string; params?: unknown[] }
+type Read = { join?: string; where?: string; params?: unknown[] }
+const sqlOf = (w: unknown) => new PgDialect().sqlToQuery(w as SQL)
 
-function makeTx(selects: Row[][]) {
+// `returns` feeds `update(...).returning()` in call order (the SO-2 membership close).
+function makeTx(selects: Row[][], returns: Row[][] = []) {
   const queue = [...selects]
+  const returnQueue = [...returns]
   const updates: Update[] = []
+  const reads: Read[] = []
   const forCalls: string[] = []
   const tx = {
     select: vi.fn(() => {
       const rows = queue.shift() ?? []
+      const read: Read = {}
+      reads.push(read)
       const chain: Record<string, unknown> = {}
       chain.from = () => chain
-      chain.where = () => chain
+      chain.innerJoin = (t: Table, on: unknown) => {
+        read.join = `${getTableName(t)} on ${sqlOf(on).sql}`
+        return chain
+      }
+      chain.where = (w: unknown) => {
+        if (w) Object.assign(read, { where: sqlOf(w).sql, params: sqlOf(w).params })
+        return chain
+      }
       chain.for = (mode: string) => {
         forCalls.push(mode)
         return chain
@@ -39,16 +53,27 @@ function makeTx(selects: Row[][]) {
     }),
     update: vi.fn((table: unknown) => ({
       set: (set: Row) => {
-        updates.push({ table, set })
-        return { where: () => Promise.resolve() }
+        const u: Update = { table, set }
+        updates.push(u)
+        return {
+          where: (w: unknown) => {
+            if (w) Object.assign(u, { where: sqlOf(w).sql, params: sqlOf(w).params })
+            return Object.assign(Promise.resolve(), {
+              returning: () => Promise.resolve(returnQueue.shift() ?? []),
+            })
+          },
+        }
       },
     })),
   }
-  return { tx, updates, forCalls }
+  return { tx, updates, reads, forCalls }
 }
 
-function makeService(selects: Row[][], opts: { archiveDropTeam?: ReturnType<typeof vi.fn> } = {}) {
-  const { tx, updates, forCalls } = makeTx(selects)
+function makeService(
+  selects: Row[][],
+  opts: { archiveDropTeam?: ReturnType<typeof vi.fn>; returns?: Row[][] } = {},
+) {
+  const { tx, updates, reads, forCalls } = makeTx(selects, opts.returns)
   const audit = { record: vi.fn().mockResolvedValue(undefined) }
   const teamAudit = { record: vi.fn().mockResolvedValue(undefined) }
   const projectAudit = { record: vi.fn().mockResolvedValue(undefined) }
@@ -65,8 +90,17 @@ function makeService(selects: Row[][], opts: { archiveDropTeam?: ReturnType<type
     audit as never,
     teamsService as never,
   )
-  return { svc, tx, updates, forCalls, audit, teamAudit, projectAudit, teamsService }
+  return { svc, tx, updates, reads, forCalls, audit, teamAudit, projectAudit, teamsService }
 }
+
+// Review round 2 on PR #1559 (SO-2): the drop's own non-archived DROP team, and every other
+// active membership of the drop closed.
+const DROP_TEAM_JOIN = 'teams on "teams"."id" = "team_members"."team_id"'
+const DROP_TEAM_WHERE =
+  '(("team_members"."user_id" = $1 and "team_members"."left_at" is null) and "teams"."type" = $2 and "teams"."archived_at" is null)'
+const OTHER_TEAMS_WHERE =
+  '(("team_members"."user_id" = $1 and "team_members"."left_at" is null) and "team_members"."team_id" <> $2)'
+const ALL_TEAMS_WHERE = '("team_members"."user_id" = $1 and "team_members"."left_at" is null)'
 
 const ISO = /^\d{4}-\d{2}-\d{2}T/
 const user = (role: string, extra: Row = {}): Row => ({
@@ -241,27 +275,46 @@ describe('UserArchiveService.archive cascade', () => {
     expect(projectAudit.record).not.toHaveBeenCalled()
   })
 
-  it('DROP: delegates to archiveDropTeam with the tx and audits team_archived', async () => {
-    const { svc, teamsService, teamAudit, tx, updates } = makeService([
-      [user('DROP')],
-      [{ teamId: 't9' }],
-      [user('DROP')],
-    ])
+  it('DROP: archives his DROP team, closes his other memberships, audits both', async () => {
+    const { svc, teamsService, teamAudit, tx, updates, reads } = makeService(
+      [[user('DROP')], [{ teamId: 't9' }], [user('DROP')]],
+      { returns: [[{ teamId: 't-reg' }]] },
+    )
     await svc.archive('u1', 'a1', ADMIN_ACTOR)
+    expect(reads[1]).toEqual({
+      join: DROP_TEAM_JOIN,
+      where: DROP_TEAM_WHERE,
+      params: ['u1', 'DROP'],
+    })
     expect(teamsService.archiveDropTeam).toHaveBeenCalledWith('t9', tx)
-    expect(teamAudit.record).toHaveBeenCalledTimes(1)
-    const [p, ptx] = teamAudit.record.mock.calls[0]!
+    expect(updates.map((u) => u.table)).toEqual([users, teamMembers])
+    expect(updates[1]).toMatchObject({ where: OTHER_TEAMS_WHERE, params: ['u1', 't9'] })
+    expect(updates[1]!.set.leftAt).toBeInstanceOf(Date)
+    expect(teamAudit.record).toHaveBeenCalledTimes(2)
+    expect(teamAudit.record.mock.calls[0]).toEqual([
+      {
+        actorId: 'a1',
+        targetId: 't-reg',
+        action: 'team_member_removed',
+        changes: { userId: { before: 'u1', after: null }, role: { before: 'DROP', after: null } },
+      },
+      tx,
+    ])
+    const [p, ptx] = teamAudit.record.mock.calls[1]!
     expect(p).toMatchObject({ actorId: 'a1', targetId: 't9', action: 'team_archived' })
     expect(p.changes.archivedAt.before).toBeNull()
     expect(p.changes.archivedAt.after).toMatch(ISO)
     expect(ptx).toBe(tx)
-    expect(updates.map((u) => u.table)).toEqual([users])
   })
 
-  it('DROP without a team: no cascade', async () => {
-    const { svc, teamsService, teamAudit } = makeService([[user('DROP')], [], [user('DROP')]])
+  it('DROP without a drop team: no cascade, every active membership closed', async () => {
+    const { svc, teamsService, teamAudit, updates } = makeService(
+      [[user('DROP')], [], [user('DROP')]],
+      { returns: [[]] },
+    )
     await svc.archive('u1', 'a1', ADMIN_ACTOR)
     expect(teamsService.archiveDropTeam).not.toHaveBeenCalled()
+    expect(updates[1]).toMatchObject({ table: teamMembers, where: ALL_TEAMS_WHERE, params: ['u1'] })
     expect(teamAudit.record).not.toHaveBeenCalled()
   })
 })
@@ -542,16 +595,27 @@ describe('UserArchiveService.archiveDrop', () => {
 
   it('cascades via archiveDropTeam, returns its result, audits with impersonator id', async () => {
     const result = { archivedProjects: 2, detachedSeniorId: 's1' }
-    const { svc, teamsService, audit, updates, tx } = makeService(
+    const { svc, teamsService, audit, teamAudit, updates, reads, tx } = makeService(
       [[user('DROP')], [{ teamId: 't1' }]],
-      { archiveDropTeam: vi.fn().mockResolvedValue(result) },
+      { archiveDropTeam: vi.fn().mockResolvedValue(result), returns: [[{ teamId: 't-reg' }]] },
     )
     const out = await svc.archiveDrop('d1', { ...admin, impersonatorId: 'imp1' } as SessionUser)
     expect(out).toBe(result)
+    expect(reads[1]).toEqual({
+      join: DROP_TEAM_JOIN,
+      where: DROP_TEAM_WHERE,
+      params: ['d1', 'DROP'],
+    })
     expect(teamsService.archiveDropTeam).toHaveBeenCalledWith('t1', tx)
-    expect(updates.map((u) => u.table)).toEqual([users])
-    expect(updates[0]!.set.archivedAt).toBeInstanceOf(Date)
-    expect(updates[0]!.set.updatedAt).toBeInstanceOf(Date)
+    expect(updates.map((u) => u.table)).toEqual([teamMembers, users])
+    expect(updates[0]).toMatchObject({ where: OTHER_TEAMS_WHERE, params: ['d1', 't1'] })
+    expect(teamAudit.record.mock.calls[0]![0]).toMatchObject({
+      actorId: 'imp1',
+      targetId: 't-reg',
+      action: 'team_member_removed',
+    })
+    expect(updates[1]!.set.archivedAt).toBeInstanceOf(Date)
+    expect(updates[1]!.set.updatedAt).toBeInstanceOf(Date)
     const [p, ptx] = audit.record.mock.calls[0]!
     expect(p).toMatchObject({ actorId: 'imp1', targetId: 'd1', action: 'user_archived' })
     expect(p.changes.archivedAt.before).toBeNull()

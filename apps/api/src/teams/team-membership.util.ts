@@ -83,6 +83,16 @@ export async function addTeamMember(
     throw apiError('MANAGER_USER_NOT_EXCLUSIVE', HttpStatus.FORBIDDEN)
   }
 
+  // Review round 2 on PR #1559 (SO-1): one active DROP per team, for every actor. The drop-team
+  // archive cascade resolves "the" drop of a team, so a second one would be archived with the
+  // first, out of the archiving actor's scope. No flow on main puts two drops on one team.
+  if (
+    user.role === 'DROP' &&
+    team.members.some((m) => m.user?.role === 'DROP' && m.leftAt === null && m.userId !== userId)
+  ) {
+    throw apiError('TEAM_ALREADY_HAS_DROP', HttpStatus.BAD_REQUEST)
+  }
+
   // Prevent adding a second SENIOR
   // MED-2 (security-review round 2, informational — consistency, not a
   // security fix): `leftAt === null` — without it a rotated-out senior's

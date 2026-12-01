@@ -388,6 +388,55 @@ describe('addTeamMember', () => {
     )
   })
 
+  // Review round 2 on PR #1559 (SO-1): one active DROP per team, for every actor.
+  it.each([
+    ['the ADMIN', admin],
+    ['a MANAGER', manager],
+  ] as const)(
+    '%s adding a DROP to a team with an active drop: 400 TEAM_ALREADY_HAS_DROP, nothing written',
+    async (_l, actor) => {
+      vi.mocked(isExclusivelyMine).mockReset().mockResolvedValue(true)
+      const m = makeDeps({
+        team: team(
+          [
+            { userId: 'ghost', role: null },
+            { userId: 'd0', role: 'DROP' },
+          ],
+          'Team A',
+          'mgr-1',
+        ), // his team, so only the drop guard can refuse the MANAGER
+        user: { role: 'DROP', displayName: 'D' },
+      })
+      await expect(addTeamMember(m.deps, 'T1', 'u1', actor)).rejects.toMatchObject(
+        refusal(400, 'TEAM_ALREADY_HAS_DROP'),
+      )
+      expect(m.inserts).toHaveLength(0)
+    },
+  )
+
+  it('a left drop, or a drop already on the team being re-added, does not count', async () => {
+    const left = makeDeps({
+      team: team([{ userId: 'd0', role: 'DROP', leftAt: LEFT }]),
+      user: { role: 'DROP', displayName: 'D' },
+    })
+    await addTeamMember(left.deps, 'T1', 'u1', admin)
+    expect(left.inserts).toHaveLength(1)
+    const self = makeDeps({
+      team: team([{ userId: 'u1', role: 'DROP', leftAt: LEFT }]),
+      user: { role: 'DROP', displayName: 'D' },
+    })
+    await expect(addTeamMember(self.deps, 'T1', 'u1', admin)).resolves.not.toThrow()
+  })
+
+  it('a non-DROP add is not blocked by an existing drop', async () => {
+    const m = makeDeps({
+      team: team([{ userId: 'd0', role: 'DROP' }]),
+      user: { role: 'HR', displayName: 'H' },
+    })
+    await addTeamMember(m.deps, 'T1', 'u1', admin)
+    expect(m.inserts).toHaveLength(1)
+  })
+
   it('a rotated-out (left) senior does not block adding a new senior', async () => {
     const m = makeDeps({
       team: team([{ userId: 's0', role: 'SENIOR', leftAt: LEFT }]),

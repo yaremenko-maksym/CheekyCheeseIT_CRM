@@ -4332,6 +4332,11 @@ msgstr "The team is already archived"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/documents-contracts-notifications.ts
+msgid "api-error.TEAM_ALREADY_HAS_DROP"
+msgstr "The team already has a drop"
+
+#. js-lingui-explicit-id
+#: packages/shared/src/schemas/api-errors/documents-contracts-notifications.ts
 msgid "api-error.TEAM_ALREADY_HAS_SENIOR"
 msgstr "The team already has a senior"
 

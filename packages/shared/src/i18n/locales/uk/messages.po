@@ -4332,6 +4332,11 @@ msgstr "Команду вже заархівовано"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/documents-contracts-notifications.ts
+msgid "api-error.TEAM_ALREADY_HAS_DROP"
+msgstr "У команді вже є дроп"
+
+#. js-lingui-explicit-id
+#: packages/shared/src/schemas/api-errors/documents-contracts-notifications.ts
 msgid "api-error.TEAM_ALREADY_HAS_SENIOR"
 msgstr "У команді вже є сеньйор"
 
