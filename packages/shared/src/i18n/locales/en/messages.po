@@ -4347,6 +4347,11 @@ msgstr "The senior can't be removed from a team — delete the team instead"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/documents-contracts-notifications.ts
+msgid "api-error.TEAM_DROP_ON_OTHER_DROP_TEAM"
+msgstr "This drop is already on another drop team"
+
+#. js-lingui-explicit-id
+#: packages/shared/src/schemas/api-errors/documents-contracts-notifications.ts
 msgid "api-error.TEAM_DROP_TEAMS_ONLY"
 msgstr "This action is only available for drop teams"
 

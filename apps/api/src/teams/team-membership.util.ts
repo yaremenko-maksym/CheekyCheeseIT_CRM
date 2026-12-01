@@ -83,16 +83,6 @@ export async function addTeamMember(
     throw apiError('MANAGER_USER_NOT_EXCLUSIVE', HttpStatus.FORBIDDEN)
   }
 
-  // Review round 2 on PR #1559 (SO-1): one active DROP per team, for every actor. The drop-team
-  // archive cascade resolves "the" drop of a team, so a second one would be archived with the
-  // first, out of the archiving actor's scope. No flow on main puts two drops on one team.
-  if (
-    user.role === 'DROP' &&
-    team.members.some((m) => m.user?.role === 'DROP' && m.leftAt === null && m.userId !== userId)
-  ) {
-    throw apiError('TEAM_ALREADY_HAS_DROP', HttpStatus.BAD_REQUEST)
-  }
-
   // Prevent adding a second SENIOR
   // MED-2 (security-review round 2, informational — consistency, not a
   // security fix): `leftAt === null` — without it a rotated-out senior's
@@ -160,6 +150,10 @@ export async function addTeamMember(
   // переехал ВНУТРЬ по той же причине: пока он стоял до транзакции, его
   // падение отменяло само членство — то есть уведомление имело вето над
   // событием ещё до того, как событие случилось.
+  // Review round 3 on PR #1559 (SO-R2-1/2, SR-L-3): the drop guard runs first in either write.
+  const guardDropTeam = async (tx: DrizzleTx): Promise<void> => {
+    if (user.role === 'DROP' && team.type === 'DROP') await assertDropTeamSlot(tx, teamId, userId)
+  }
   const notify = async (tx: DrizzleTx): Promise<void> => {
     await deps.notifications.emitInTx(tx, async (sp) => {
       await deps.notifications.createManyInTx(sp, buildTeamMemberAddedNotifications(notifyInput))
@@ -171,6 +165,7 @@ export async function addTeamMember(
       throw apiError('TEAM_USER_ALREADY_MEMBER', HttpStatus.BAD_REQUEST)
     }
     await deps.db.transaction(async (tx) => {
+      await guardDropTeam(tx)
       await tx.update(teamMembers).set({ leftAt: null }).where(eq(teamMembers.id, existing.id))
       await markSeniorDirty(tx, userId, 'senior.team')
       await notify(tx)
@@ -179,10 +174,45 @@ export async function addTeamMember(
   }
 
   await deps.db.transaction(async (tx) => {
+    await guardDropTeam(tx)
     await tx.insert(teamMembers).values({ teamId, userId })
     await markSeniorDirty(tx, userId, 'senior.team')
     await notify(tx)
   })
+}
+
+/**
+ * Review round 2 on PR #1559 (SO-1), narrowed in round 3 (SO-R2-1/2, SR-L-3). A DROP team holds one
+ * active drop: its archive cascade resolves "the" drop of the team, so a second one would be archived
+ * with the first, out of the archiving actor's scope. A drop sits on one live DROP team. A regular
+ * team (his manager's, owner OQ-7) takes any number of drops. Runs inside the write's transaction
+ * after a row lock on the team, so two concurrent adds to one team serialise. A second row of the
+ * same drop counts too: a concurrent duplicate add is refused, not inserted twice.
+ */
+async function assertDropTeamSlot(tx: DrizzleTx, teamId: string, dropId: string): Promise<void> {
+  await tx.select({ id: teams.id }).from(teams).where(eq(teams.id, teamId)).for('update')
+  const [drop] = await tx
+    .select({ userId: teamMembers.userId })
+    .from(teamMembers)
+    .innerJoin(users, eq(users.id, teamMembers.userId))
+    .where(and(eq(teamMembers.teamId, teamId), isNull(teamMembers.leftAt), eq(users.role, 'DROP')))
+    .limit(1)
+  if (drop) throw apiError('TEAM_ALREADY_HAS_DROP', HttpStatus.BAD_REQUEST)
+  const [otherTeam] = await tx
+    .select({ teamId: teamMembers.teamId })
+    .from(teamMembers)
+    .innerJoin(teams, eq(teams.id, teamMembers.teamId))
+    .where(
+      and(
+        eq(teamMembers.userId, dropId),
+        isNull(teamMembers.leftAt),
+        eq(teams.type, 'DROP'),
+        isNull(teams.archivedAt),
+        ne(teamMembers.teamId, teamId),
+      ),
+    )
+    .limit(1)
+  if (otherTeam) throw apiError('TEAM_DROP_ON_OTHER_DROP_TEAM', HttpStatus.BAD_REQUEST)
 }
 
 export async function removeTeamMember(

@@ -4347,6 +4347,11 @@ msgstr "Прибрати сеньйора з команди не можна — 
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/documents-contracts-notifications.ts
+msgid "api-error.TEAM_DROP_ON_OTHER_DROP_TEAM"
+msgstr "Цей дроп уже входить до іншої команди дропа"
+
+#. js-lingui-explicit-id
+#: packages/shared/src/schemas/api-errors/documents-contracts-notifications.ts
 msgid "api-error.TEAM_DROP_TEAMS_ONLY"
 msgstr "Ця дія доступна лише для команд-дропів"
 

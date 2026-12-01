@@ -4,7 +4,7 @@ import type { SQL } from 'drizzle-orm'
 import { describe, expect, it, vi } from 'vitest'
 import type { Role, SessionUser } from '@crm/shared'
 import { isExclusivelyMine } from '../common/manager-scope'
-import { teamMembers, teams } from '../database/schema'
+import { teamMembers, teams, users } from '../database/schema'
 import { markSeniorDirty } from '../job-sourcing/dirty-producers'
 import { MEMBER_ROLES } from './team-access.util'
 import {
@@ -49,6 +49,10 @@ function team(rows: M[], name = 'Team A', managerId: string | null = null) {
     })),
   }
 }
+const dropTeam = (rows: M[], managerId: string | null = null) => ({
+  ...team(rows, 'Drop A', managerId),
+  type: 'DROP' as const,
+})
 
 function makeDeps(opts: {
   team?: unknown
@@ -57,6 +61,8 @@ function makeDeps(opts: {
   projects?: unknown[]
   /** Active `team_members` rows of the target anywhere (the one-active-team check). */
   activeRows?: unknown[]
+  /** Rows of each `tx.select` in order (the in-transaction drop-team guard). */
+  txRows?: unknown[][]
 }) {
   const activeWhere: SQL[] = []
   const joins: Array<{ table: unknown; on: SQL }> = []
@@ -78,8 +84,36 @@ function makeDeps(opts: {
   const membersFind = vi.fn().mockResolvedValue(opts.existing)
   const updates: Array<{ table: unknown; set: unknown; where: SQL }> = []
   const inserts: Array<{ table: unknown; values: unknown }> = []
+  // Each `tx.select` takes the next `txRows` entry; `txSelects` records what it read and how.
+  const txSelects: Array<{ table: unknown; join?: unknown; where?: SQL; lock?: string }> = []
+  const txQueue = [...(opts.txRows ?? [])]
+  const txSelect = vi.fn(() => ({
+    from: (table: unknown) => {
+      const s: (typeof txSelects)[number] = { table }
+      txSelects.push(s)
+      const rows = Promise.resolve(txQueue.shift() ?? [])
+      const tail = (w: SQL) => {
+        s.where = w
+        return {
+          for: (lock: string) => {
+            s.lock = lock
+            return rows
+          },
+          limit: () => rows,
+        }
+      }
+      return {
+        where: tail,
+        innerJoin: (join: unknown) => {
+          s.join = join
+          return { where: tail }
+        },
+      }
+    },
+  }))
   const tx = {
     marker: 'tx',
+    select: txSelect,
     update: (table: unknown) => ({
       set: (set: unknown) => ({
         where: async (where: SQL) => {
@@ -130,6 +164,7 @@ function makeDeps(opts: {
     select,
     activeWhere,
     joins,
+    txSelects,
   }
 }
 
@@ -388,65 +423,100 @@ describe('addTeamMember', () => {
     )
   })
 
-  // Review round 2 on PR #1559 (SO-1): one active DROP per team, for every actor.
+  // Review round 3 on PR #1559 (SO-R2-1 / CR3-M-1): a regular team (his manager's, OQ-7) takes any
+  // number of drops; the one-drop guard is for DROP teams only, so it never reads anything here.
   it.each([
     ['the ADMIN', admin],
     ['a MANAGER', manager],
   ] as const)(
-    '%s adding a DROP to a team with an active drop: 400 TEAM_ALREADY_HAS_DROP, nothing written',
+    '%s adds a second drop to a regular team: written, no drop guard',
     async (_l, actor) => {
       vi.mocked(isExclusivelyMine).mockReset().mockResolvedValue(true)
       const m = makeDeps({
-        team: team(
-          [
-            { userId: 'ghost', role: null },
-            { userId: 'd0', role: 'DROP' },
-          ],
-          'Team A',
-          'mgr-1',
-        ), // his team, so only the drop guard can refuse the MANAGER
+        team: team([{ userId: 'd0', role: 'DROP' }], 'Team A', 'mgr-1'),
         user: { role: 'DROP', displayName: 'D' },
+        txRows: [[], [{ userId: 'd0' }], [{ teamId: 'T9' }]], // would refuse, were the guard to run
+      })
+      await addTeamMember(m.deps, 'T1', 'u1', actor)
+      expect(m.inserts).toEqual([{ table: teamMembers, values: { teamId: 'T1', userId: 'u1' } }])
+      expect(m.txSelects).toEqual([])
+    },
+  )
+
+  // Review round 2 (SO-1) narrowed in round 3: one active DROP per DROP team, for every actor,
+  // read inside the write's transaction under a lock on the team row (SR-L-3).
+  it.each([
+    ['the ADMIN', admin],
+    ['a MANAGER', manager],
+  ] as const)(
+    '%s adding a DROP to a drop team with an active drop: 400 TEAM_ALREADY_HAS_DROP, nothing written',
+    async (_l, actor) => {
+      vi.mocked(isExclusivelyMine).mockReset().mockResolvedValue(true)
+      const m = makeDeps({
+        team: dropTeam([], 'mgr-1'), // his team, so only the drop guard can refuse the MANAGER
+        user: { role: 'DROP', displayName: 'D' },
+        txRows: [[{ id: 'T1' }], [{ userId: 'd0' }]],
       })
       await expect(addTeamMember(m.deps, 'T1', 'u1', actor)).rejects.toMatchObject(
         refusal(400, 'TEAM_ALREADY_HAS_DROP'),
       )
       expect(m.inserts).toHaveLength(0)
+      expect(m.createManyInTx).not.toHaveBeenCalled()
     },
   )
 
-  it('a left drop, or a drop already on the team being re-added, does not count', async () => {
-    const left = makeDeps({
-      team: team([{ userId: 'd0', role: 'DROP', leftAt: LEFT }]),
+  it('a drop on another live drop team: 400 TEAM_DROP_ON_OTHER_DROP_TEAM, nothing written', async () => {
+    const m = makeDeps({
+      team: dropTeam([]),
       user: { role: 'DROP', displayName: 'D' },
+      txRows: [[{ id: 'T1' }], [], [{ teamId: 'T9' }]],
     })
-    await addTeamMember(left.deps, 'T1', 'u1', admin)
-    expect(left.inserts).toHaveLength(1)
-    const self = makeDeps({
-      team: team([{ userId: 'u1', role: 'DROP' }]),
-      user: { role: 'DROP', displayName: 'D' },
-    })
-    await expect(addTeamMember(self.deps, 'T1', 'u1', admin)).resolves.not.toThrow()
+    await expect(addTeamMember(m.deps, 'T1', 'u1', admin)).rejects.toMatchObject(
+      refusal(400, 'TEAM_DROP_ON_OTHER_DROP_TEAM'),
+    )
+    expect(m.inserts).toHaveLength(0)
   })
 
-  it('active non-DROP members do not block adding a DROP', async () => {
-    const m = makeDeps({
-      team: team([
-        { userId: 's0', role: 'SENIOR' },
-        { userId: 'h0', role: 'HR' },
-      ]),
-      user: { role: 'DROP', displayName: 'D' },
-    })
+  it('the drop guard locks the team row, then reads both conditions in the transaction', async () => {
+    const m = makeDeps({ team: dropTeam([]), user: { role: 'DROP', displayName: 'D' } })
     await addTeamMember(m.deps, 'T1', 'u1', admin)
     expect(m.inserts).toHaveLength(1)
+    const [lock, drops, others] = m.txSelects
+    expect(lock).toMatchObject({ table: teams, lock: 'update' })
+    expect(render(lock!.where!)).toMatchObject({ sql: '"teams"."id" = $1', params: ['T1'] })
+    expect(drops).toMatchObject({ table: teamMembers, join: users })
+    expect(render(drops!.where!)).toMatchObject({
+      sql: '("team_members"."team_id" = $1 and "team_members"."left_at" is null and "users"."role" = $2)',
+      params: ['T1', 'DROP'],
+    })
+    expect(others).toMatchObject({ table: teamMembers, join: teams })
+    expect(render(others!.where!)).toMatchObject({
+      sql: '("team_members"."user_id" = $1 and "team_members"."left_at" is null and "teams"."type" = $2 and "teams"."archived_at" is null and "team_members"."team_id" <> $3)',
+      params: ['u1', 'DROP', 'T1'],
+    })
   })
 
-  it('a non-DROP add is not blocked by an existing drop', async () => {
+  it('the drop guard also runs when a left drop row is reactivated', async () => {
     const m = makeDeps({
-      team: team([{ userId: 'd0', role: 'DROP' }]),
+      team: dropTeam([]),
+      user: { role: 'DROP', displayName: 'D' },
+      existing: { id: 'row-u1', leftAt: LEFT },
+      txRows: [[{ id: 'T1' }], [{ userId: 'd0' }]],
+    })
+    await expect(addTeamMember(m.deps, 'T1', 'u1', admin)).rejects.toMatchObject(
+      refusal(400, 'TEAM_ALREADY_HAS_DROP'),
+    )
+    expect(m.updates).toHaveLength(0)
+  })
+
+  it('a non-DROP add to a drop team runs no drop guard', async () => {
+    const m = makeDeps({
+      team: dropTeam([{ userId: 'd0', role: 'DROP' }]),
       user: { role: 'HR', displayName: 'H' },
     })
     await addTeamMember(m.deps, 'T1', 'u1', admin)
     expect(m.inserts).toHaveLength(1)
+    expect(m.txSelects).toEqual([])
   })
 
   it('a rotated-out (left) senior does not block adding a new senior', async () => {
