@@ -1,6 +1,7 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { AlertCircle, ExternalLink, FileText, Info } from 'lucide-react'
 import { Link } from '@tanstack/react-router'
+import { toast } from 'sonner'
 import { msg } from '@lingui/core/macro'
 import { Trans, useLingui } from '@lingui/react/macro'
 import type { MessageDescriptor } from '@lingui/core'
@@ -47,6 +48,8 @@ const FROZEN_BANNERS: Partial<Record<EmployeeContractStatus, MessageDescriptor>>
   READY_TO_SIGN: msg`Контракт надіслано на підпис — редагування заблоковано, щоб внести правки, поверніть у чернетку`,
   SIGNED: msg`Контракт підписано — редагування заблоковано, повернення в чернетку скине підпис і онбординг`,
 } satisfies Partial<Record<EmployeeContractStatus, MessageDescriptor>>
+
+const DISCARDED_EDIT_MESSAGE = msg`Статус контракту змінився — ваші незбережені зміни скасовано`
 
 // ─── Props ────────────────────────────────────────────────────────────────────
 
@@ -95,6 +98,23 @@ export function ContractTab({
     markReadyMutation.isPending ||
     revertMutation.isPending ||
     resetMutation.isPending
+  // QA-L-4: `isSaving` disables the toolbar only on the next render, so two clicks a few ms apart
+  // both got through (201 + 409). This ref is set synchronously before `mutate` and blocks the second.
+  const inFlight = useRef(false)
+  const once = (start: (onSettled: () => void) => void) => {
+    if (inFlight.current) return
+    inFlight.current = true
+    try {
+      start(() => {
+        inFlight.current = false
+      })
+    } catch (e) {
+      // CR6-L-1: a synchronous throw never reaches onSettled — release the guard or every
+      // later click is swallowed.
+      inFlight.current = false
+      throw e
+    }
+  }
 
   // Notify parent when dirty state changes (tab-change guard in UserProfileShell).
   useEffect(() => {
@@ -106,6 +126,28 @@ export function ContractTab({
   const handleFillFormReady = useCallback(() => {
     setLocalBody(null)
   }, [])
+
+  // SO7-L-1: a save that loses the race answers 409 and the hook refetches, so the page can go
+  // read-only while a local edit is still in state. That edit can never be saved now — drop it,
+  // or the "unsaved changes" badge and UserProfileShell's tab-change guard keep prompting with
+  // no save or discard path, and the read-only editor keeps showing text the server no longer has.
+  // Adjusted during render (React "adjust state when a prop changes"), not in an effect.
+  const contractStatus = contract?.status
+  const [prevStatus, setPrevStatus] = useState(contractStatus)
+  // CR8-M-3 / SO8-M-1: the drop must not be silent. Each drop of a real local edit bumps this
+  // counter; the effect below turns the bump into one info toast (a side effect, not render work).
+  const [discardCount, setDiscardCount] = useState(0)
+  if (contractStatus !== prevStatus) {
+    setPrevStatus(contractStatus)
+    if (contractStatus && contractStatus !== 'DRAFT') {
+      // CR9-L-1: a local body equal to the server body is not an unsaved change — no toast for it.
+      if (isDirty) setDiscardCount((n) => n + 1)
+      setLocalBody(null)
+    }
+  }
+  useEffect(() => {
+    if (discardCount > 0) toast.info(i18n._(DISCARDED_EDIT_MESSAGE))
+  }, [discardCount, i18n])
 
   // ── Loading ────────────────────────────────────────────────────────────────
 
@@ -209,29 +251,36 @@ export function ContractTab({
 
   const handleSave = () => {
     if (!isDirty) return
-    saveMutation.mutate(editorBody, {
-      onSuccess: () => {
-        setLocalBody(null)
-      },
-    })
+    once((onSettled) =>
+      saveMutation.mutate(editorBody, {
+        onSuccess: () => {
+          setLocalBody(null)
+        },
+        onSettled,
+      }),
+    )
   }
 
   const handleMarkReady = () => {
-    markReadyMutation.mutate(undefined, {
-      onSuccess: () => setLocalBody(null),
-    })
+    once((onSettled) =>
+      markReadyMutation.mutate(undefined, { onSuccess: () => setLocalBody(null), onSettled }),
+    )
   }
 
   const handleRevert = () => {
-    revertMutation.mutate(undefined, {
-      onSuccess: () => setLocalBody(null),
-    })
+    // QA-M-1: send the status the page shows (the one the dialog's warning was chosen from);
+    // the API refuses with 409 if the contract moved meanwhile (e.g. got signed).
+    const shownStatus = contract.status
+    if (shownStatus !== 'READY_TO_SIGN' && shownStatus !== 'SIGNED') return
+    once((onSettled) =>
+      revertMutation.mutate(shownStatus, { onSuccess: () => setLocalBody(null), onSettled }),
+    )
   }
 
   const handleReset = () => {
-    resetMutation.mutate(undefined, {
-      onSuccess: () => setLocalBody(null),
-    })
+    once((onSettled) =>
+      resetMutation.mutate(undefined, { onSuccess: () => setLocalBody(null), onSettled }),
+    )
   }
 
   // ── Render (ADMIN full editor) ────────────────────────────────────────────

@@ -118,13 +118,13 @@ const test = base.extend<LocalFixtures>({
 // AC 6C-8 — Scenario 1: ADMIN edits SENIOR contract + publishes
 // ---------------------------------------------------------------------------
 
-test('ADMIN sees 4 role cards, edits SENIOR contract, publishes new version', async ({
+test('ADMIN sees 5 role cards, edits SENIOR contract, publishes new version', async ({
   asAdmin: page,
 }) => {
   await page.goto('/admin/contracts')
 
-  // All 4 role cards should render
-  for (const role of ['hr', 'senior', 'junior', 'drop']) {
+  // All 5 role cards should render
+  for (const role of ['hr', 'senior', 'junior', 'drop', 'manager']) {
     await expect(page.getByTestId(`contract-template-card-${role}`)).toBeVisible()
   }
 

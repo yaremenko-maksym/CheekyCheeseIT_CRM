@@ -20,7 +20,7 @@
  *     AWAITING_CREATION / EXISTS) + the DEPRECATED mySalaryStatus field
  *     derived from it (security-review MED-3, task-salary-month-gap-and-status).
  */
-import { describe, expect, it } from 'vitest'
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import type { SessionUser } from '@crm/shared'
 import { makeTransactionsService } from './__test-helpers__/make-transactions-service'
 import { CRON_ELIGIBLE_SALARY_ROLES } from './transactions.service'
@@ -97,7 +97,20 @@ function makeService(data: StubData = {}): TransactionsService {
   return makeTransactionsService({ db: dbStub as never })
 }
 
-const now = new Date()
+// The service reads "this month" from the real clock on the KYIV business clock
+// (`kyivDayOf(new Date())`). A real clock made this spec red for the last 2-3 UTC
+// hours of every month (Kyiv already in the next month), so the clock is pinned
+// to a mid-month instant where the UTC and Kyiv months agree, and the fixtures
+// below derive from it. The month-boundary behaviour is pinned separately.
+const now = new Date('2026-06-15T12:00:00.000Z')
+beforeAll(() => {
+  vi.useFakeTimers({ toFake: ['Date'] })
+  vi.setSystemTime(now)
+})
+afterAll(() => {
+  vi.useRealTimers()
+})
+
 const thisMonth = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 15))
 const lastMonth = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - 1, 15))
 const nextMonth = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 15))
@@ -325,6 +338,60 @@ describe('getSeniorSummary — earningsStats month math (AC4)', () => {
     expect(r.seniorShareIncome.total).toBeCloseTo(100, 6)
     expect(r.seniorShareIncome.thisMonth).toBeCloseTo(10, 6)
     expect(r.earningsStats.lastMonthIncome).toBeCloseTo(30, 6)
+  })
+
+  describe('at the month boundary (last UTC day 23:30 = Kyiv 1st 01:30)', () => {
+    afterEach(() => {
+      vi.setSystemTime(now)
+    })
+
+    it('"this month" is the Kyiv month, not the UTC month', async () => {
+      // 2026-11-30T23:30Z is 2026-12-01 01:30 in Kyiv (EET, UTC+2).
+      vi.setSystemTime(new Date('2026-11-30T23:30:00.000Z'))
+      const dec1 = new Date('2026-12-01T00:00:00.000Z')
+      const nov15 = new Date('2026-11-15T00:00:00.000Z')
+      const oct15 = new Date('2026-10-15T00:00:00.000Z')
+      const svc = makeService({
+        selfUser: { seniorSharePercent: 100 },
+        paidIncome: [
+          { amount: '10', seniorSharePercent: 100, txDate: dec1, createdAt: dec1 },
+          { amount: '20', seniorSharePercent: 100, txDate: nov15, createdAt: nov15 },
+          { amount: '40', seniorSharePercent: 100, txDate: oct15, createdAt: oct15 },
+        ],
+      })
+
+      const r = await svc.getSeniorSummary(user('SENIOR'))
+      expect(r.seniorShareIncome.total).toBeCloseTo(70, 6)
+      expect(r.seniorShareIncome.thisMonth).toBeCloseTo(10, 6)
+      expect(r.earningsStats.lastMonthIncome).toBeCloseTo(20, 6)
+      const hist = r.earningsStats.monthlyHistory
+      expect(hist[hist.length - 1]!.month).toBe('2026-12')
+      expect(hist[hist.length - 2]!.month).toBe('2026-11')
+    })
+
+    it('"this month" is the Kyiv month in summer time too (UTC+3)', async () => {
+      // 2026-06-30T21:30Z is 2026-07-01 00:30 in Kyiv (EEST, UTC+3).
+      vi.setSystemTime(new Date('2026-06-30T21:30:00.000Z'))
+      const jul1 = new Date('2026-07-01T00:00:00.000Z')
+      const jun15 = new Date('2026-06-15T00:00:00.000Z')
+      const may15 = new Date('2026-05-15T00:00:00.000Z')
+      const svc = makeService({
+        selfUser: { seniorSharePercent: 100 },
+        paidIncome: [
+          { amount: '10', seniorSharePercent: 100, txDate: jul1, createdAt: jul1 },
+          { amount: '20', seniorSharePercent: 100, txDate: jun15, createdAt: jun15 },
+          { amount: '40', seniorSharePercent: 100, txDate: may15, createdAt: may15 },
+        ],
+      })
+
+      const r = await svc.getSeniorSummary(user('SENIOR'))
+      expect(r.seniorShareIncome.total).toBeCloseTo(70, 6)
+      expect(r.seniorShareIncome.thisMonth).toBeCloseTo(10, 6)
+      expect(r.earningsStats.lastMonthIncome).toBeCloseTo(20, 6)
+      const hist = r.earningsStats.monthlyHistory
+      expect(hist[hist.length - 1]!.month).toBe('2026-07')
+      expect(hist[hist.length - 2]!.month).toBe('2026-06')
+    })
   })
 
   it('received never exceeds total: income on a now-archived/non-active project is ignored', async () => {

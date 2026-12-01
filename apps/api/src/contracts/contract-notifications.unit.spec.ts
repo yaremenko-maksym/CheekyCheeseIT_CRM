@@ -61,6 +61,8 @@ function makeHarness(status = 'DRAFT', updateReturnsNothing = false) {
     id: 'contract-1',
     userId: 'junior-1',
     status,
+    // NOT NULL in the schema; mark-ready reads it for unfilled `[ВПИШИ` stubs.
+    bodyMarkdown: '# Contract body',
     updatedAt: CREATED_AT,
   }
   /** Снимок, который читают ОБА участника гонки: оба видят ещё-черновик. */
@@ -73,9 +75,19 @@ function makeHarness(status = 'DRAFT', updateReturnsNothing = false) {
         employeeContracts: {
           findFirst: async () => ({ ...(frozenRead ?? row) }),
         },
+        // mark-ready renders the snapshot `sign` would write: signer row + company requisites.
+        users: { findFirst: async () => ({ id: 'junior-1', role: 'JUNIOR', displayName: 'J' }) },
+        companyAccount: { findFirst: async () => undefined },
       },
       transaction: async <T>(cb: (tx: unknown) => Promise<T>): Promise<T> =>
         cb({
+          // The `FOR UPDATE` re-read of mark-ready: it sees what the readers see, so the
+          // race below still reaches the UPDATE twice and its WHERE separates the two.
+          select: () => ({
+            from: () => ({
+              where: () => ({ for: () => ({ limit: async () => [{ ...(frozenRead ?? row) }] }) }),
+            }),
+          }),
           update: () => ({
             // Заглушка ПРИМЕНЯЕТ правку и возвращает строку такой, какой она
             // стала, — как `UPDATE ... RETURNING`. Иначе «перевести договор в

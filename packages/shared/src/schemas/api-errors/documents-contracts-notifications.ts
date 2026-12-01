@@ -64,9 +64,12 @@ export const DOCUMENTS_CONTRACTS_NOTIFICATIONS_ERROR_CODES = [
   'CONTRACT_ADMIN_NOT_ALLOWED',
   'CONTRACT_NOT_EDITABLE',
   'CONTRACT_NOT_DRAFT',
+  'CONTRACT_STATUS_CHANGED',
   'CONTRACT_ALREADY_STATUS_CANNOT_REVERT',
   'CONTRACT_NOT_READY',
   'CONTRACT_UNKNOWN_CUSTOM_VARIABLE_KEYS',
+  'CONTRACT_UNFILLED_PLACEHOLDER',
+  'CONTRACT_BODY_UNFILLED_PLACEHOLDER',
   'EMPLOYEE_CONTRACT_NOT_FOUND',
   'ADMIN_DOES_NOT_SIGN_CONTRACTS',
   'LEGAL_NAME_REQUIRED',
@@ -144,9 +147,12 @@ export const DOCUMENTS_CONTRACTS_NOTIFICATIONS_ERROR_PARAMS = {
   CONTRACT_ADMIN_NOT_ALLOWED: [],
   CONTRACT_NOT_EDITABLE: [],
   CONTRACT_NOT_DRAFT: [],
+  CONTRACT_STATUS_CHANGED: [],
   CONTRACT_ALREADY_STATUS_CANNOT_REVERT: ['status'],
   CONTRACT_NOT_READY: [],
   CONTRACT_UNKNOWN_CUSTOM_VARIABLE_KEYS: ['keys'],
+  CONTRACT_UNFILLED_PLACEHOLDER: ['fields', 'more', 'unsaved'],
+  CONTRACT_BODY_UNFILLED_PLACEHOLDER: ['source'],
   EMPLOYEE_CONTRACT_NOT_FOUND: [],
   ADMIN_DOES_NOT_SIGN_CONTRACTS: [],
   LEGAL_NAME_REQUIRED: [],
@@ -309,6 +315,10 @@ export const DOCUMENTS_CONTRACTS_NOTIFICATIONS_ERROR_MESSAGES: Record<
     id: 'api-error.CONTRACT_NOT_DRAFT',
     message: 'Контракт більше не чернетка — оновіть сторінку',
   },
+  CONTRACT_STATUS_CHANGED: /* i18n */ {
+    id: 'api-error.CONTRACT_STATUS_CHANGED',
+    message: 'Статус контракту щойно змінився — сторінку вже оновлено',
+  },
   CONTRACT_ALREADY_STATUS_CANNOT_REVERT: /* i18n */ {
     id: 'api-error.CONTRACT_ALREADY_STATUS_CANNOT_REVERT',
     message:
@@ -321,6 +331,16 @@ export const DOCUMENTS_CONTRACTS_NOTIFICATIONS_ERROR_MESSAGES: Record<
   CONTRACT_UNKNOWN_CUSTOM_VARIABLE_KEYS: /* i18n */ {
     id: 'api-error.CONTRACT_UNKNOWN_CUSTOM_VARIABLE_KEYS',
     message: 'У шаблоні немає таких змінних: {keys}',
+  },
+  CONTRACT_UNFILLED_PLACEHOLDER: /* i18n */ {
+    id: 'api-error.CONTRACT_UNFILLED_PLACEHOLDER',
+    message:
+      '{unsaved, select, yes {Значення за замовчуванням ще не збережено — натисніть «Готовий до підписання» у формі заповнення. } other {}}Заповніть поля, перш ніж позначати контракт готовим до підписання — вони порожні або ще містять позначку «[ВПИШИ: …]»: {fields}{more, plural, =0 {} one { і ще # поле} few { і ще # поля} many { і ще # полів} other { і ще # поля}}',
+  },
+  CONTRACT_BODY_UNFILLED_PLACEHOLDER: /* i18n */ {
+    id: 'api-error.CONTRACT_BODY_UNFILLED_PLACEHOLDER',
+    message:
+      '{source, select, requisites {У реквізитах компанії} profile {У профілі співробітника} other {У тексті контракту}} лишилася позначка «[ВПИШИ: …]» або незаповнена змінна — заповніть її, перш ніж позначати контракт готовим до підписання',
   },
   EMPLOYEE_CONTRACT_NOT_FOUND: /* i18n */ {
     id: 'api-error.EMPLOYEE_CONTRACT_NOT_FOUND',
@@ -519,10 +539,16 @@ export const DOCUMENTS_CONTRACTS_NOTIFICATIONS_ERROR_FALLBACK_EN: Record<
   CONTRACT_ADMIN_NOT_ALLOWED: "An administrator can't have an employee contract",
   CONTRACT_NOT_EDITABLE: 'This contract can no longer be edited',
   CONTRACT_NOT_DRAFT: 'This contract is no longer a draft — refresh the page',
+  CONTRACT_STATUS_CHANGED:
+    "The contract's status just changed — the page now shows the current one",
   CONTRACT_ALREADY_STATUS_CANNOT_REVERT:
     "Can't revert to draft: the contract is already {status, select, DRAFT {a draft} READY_TO_SIGN {awaiting signature} SIGNED {signed} CANCELLED {cancelled} other {in another status}}",
   CONTRACT_NOT_READY: "The contract isn't ready to sign",
   CONTRACT_UNKNOWN_CUSTOM_VARIABLE_KEYS: 'The template has no such variables: {keys}',
+  CONTRACT_UNFILLED_PLACEHOLDER:
+    "{unsaved, select, yes {Default values aren't saved yet — press “Ready to sign” in the fill form. } other {}}Fill in these fields before marking the contract ready — they are empty or still contain a placeholder mark «[ВПИШИ: …]» (fill-in prompt). Field names as shown in the form: {fields}{more, plural, =0 {} one { and # more} other { and # more}}",
+  CONTRACT_BODY_UNFILLED_PLACEHOLDER:
+    "{source, select, requisites {The company details still contain} profile {The employee's profile still contains} other {The contract text still contains}} a placeholder mark «[ВПИШИ: …]» (fill-in prompt) or an unfilled variable. Replace it before marking the contract ready.",
   EMPLOYEE_CONTRACT_NOT_FOUND: 'No active employee contract found for this user',
   ADMIN_DOES_NOT_SIGN_CONTRACTS:
     "An administrator doesn't sign a contract — there's nothing to sign",

@@ -1,0 +1,195 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { act, fireEvent, screen, within } from '@testing-library/react'
+import { useState } from 'react'
+import { loadCatalog } from '@/test/i18n'
+import { moreItemsFor, tabItemsFor } from '@/lib/nav-model'
+import { AppShell } from '../AppShell'
+import { installMatchMedia, renderInRouter, setViewport, testUser } from './shell-test-utils'
+
+let pendingMine: unknown[] = []
+vi.mock('@/hooks/use-pending-items', async (orig) => ({
+  ...(await orig<typeof import('@/hooks/use-pending-items')>()),
+  usePendingItems: () => ({ mine: pendingMine }),
+}))
+vi.mock('@/hooks/use-active-team', () => ({
+  useActiveTeam: () => ({ team: null, isTeamless: false, isLoading: false }),
+}))
+let standalone = false
+vi.mock('@/hooks/use-standalone', () => ({ useStandalone: () => standalone }))
+const swipeEnabled: boolean[] = []
+vi.mock('../use-edge-swipe-back', () => ({
+  useEdgeSwipeBack: (enabled: boolean) => {
+    swipeEnabled.push(enabled)
+  },
+}))
+vi.mock('@/components/layout/notifications-bell', () => ({
+  NotificationsBell: () => <button type="button">bell</button>,
+}))
+
+function TypedPage() {
+  const [value, setValue] = useState('')
+  return (
+    <label>
+      Нотатка
+      <input value={value} onChange={(e) => setValue(e.target.value)} />
+    </label>
+  )
+}
+
+function renderShell(width: number, entry = '/finance') {
+  installMatchMedia(width)
+  return renderInRouter(
+    (outlet) => (
+      <AppShell user={testUser} onboardingComplete={false}>
+        {outlet}
+      </AppShell>
+    ),
+    {
+      paths: ['/', '/finance', '/users', '/stats', '/admin', '/pending', '/profile'],
+      page: () => <TypedPage />,
+      entries: [entry],
+    },
+  )
+}
+
+beforeEach(async () => {
+  pendingMine = []
+  standalone = false
+  swipeEnabled.length = 0
+  localStorage.clear()
+  await loadCatalog('uk')
+})
+
+describe('AppShell', () => {
+  it('the route content survives a class change', async () => {
+    renderShell(375)
+    const input = await screen.findByRole('textbox', { name: 'Нотатка' })
+    fireEvent.change(input, { target: { value: 'half-typed' } })
+    expect(screen.getByTestId('mobile-tab-bar')).toHaveAccessibleName('Основна навігація')
+
+    act(() => setViewport(1024))
+
+    expect(screen.queryByTestId('mobile-tab-bar')).toBeNull()
+    expect(screen.getByTestId('desktop-sidebar')).toBeInTheDocument()
+    // Same element, same state: the Outlet is outside every ByDevice branch.
+    expect(screen.getByRole('textbox', { name: 'Нотатка' })).toBe(input)
+    expect(input).toHaveValue('half-typed')
+  })
+
+  it('the content container takes programmatic focus but is no Tab stop', async () => {
+    renderShell(375)
+    await screen.findByRole('textbox', { name: 'Нотатка' })
+    expect(screen.getByTestId('app-content')).toHaveAttribute('tabindex', '-1')
+  })
+
+  it('mounts one set of chrome per class', async () => {
+    renderShell(768)
+    await screen.findByTestId('tablet-rail')
+    expect(screen.queryByTestId('mobile-tab-bar')).toBeNull()
+    expect(screen.queryByTestId('desktop-sidebar')).toBeNull()
+    expect(screen.getAllByRole('navigation', { name: 'Основна навігація' })).toHaveLength(1)
+  })
+
+  it('the phone tab bar shows the role tabs, and «Ще» carries the badge of what it hides', async () => {
+    pendingMine = [{ id: '1' }, { id: '2' }, { id: '3' }]
+    renderShell(375)
+    const bar = await screen.findByTestId('mobile-tab-bar')
+    const tabs = tabItemsFor('ADMIN', { isTeamless: false })
+    expect(within(bar).getAllByRole('link')).toHaveLength(tabs.length)
+    // /pending sits in «Ще» for ADMIN, so its count moves to «Ще».
+    expect(within(bar).getByRole('button', { name: 'Ще, 3 нові' })).toBeInTheDocument()
+  })
+
+  it('«Ще» lists every destination the tabs do not hold, plus sign-out', async () => {
+    renderShell(375)
+    fireEvent.click(await screen.findByTestId('tab-more'))
+    const sheet = await screen.findByTestId('more-sheet')
+    const more = moreItemsFor('ADMIN', { isTeamless: false })
+    expect(within(sheet).getAllByRole('link')).toHaveLength(more.length)
+    expect(within(sheet).getByRole('button', { name: 'Вийти з акаунта' })).toBeInTheDocument()
+  })
+
+  // OD-1: name on line 1, role on line 2 (more-sheet-admin-375); no «·» in text or names.
+  it('«Ще» profile row: name, then role, and no middle dot', async () => {
+    renderShell(375)
+    fireEvent.click(await screen.findByTestId('tab-more'))
+    const sheet = await screen.findByTestId('more-sheet')
+    const row = within(sheet).getByTestId('more-profile-row')
+    const lines = within(row).getAllByText(/./, { selector: '[data-line]' })
+    expect(lines.map((l) => l.textContent)).toEqual([testUser.displayName, 'Адміністратор'])
+    expect(row).toHaveAccessibleName(`${testUser.displayName}, Адміністратор, Профіль`)
+    expect(sheet.textContent).not.toContain('·')
+    for (const el of [
+      ...within(sheet).getAllByRole('link'),
+      ...within(sheet).getAllByRole('button'),
+    ]) {
+      expect(el.getAttribute('aria-label') ?? '').not.toContain('·')
+    }
+  })
+
+  // viewport-fit=cover + a translucent status bar: in an installed PWA the chrome draws under the
+  // status bar, so the tablet and desktop chrome pad by --safe-top like the rail and the phone bar.
+  it('tablet and desktop chrome inset by the top safe area', async () => {
+    renderShell(768)
+    await screen.findByTestId('tablet-rail')
+    expect(screen.getByRole('banner')).toHaveClass('pt-[var(--safe-top)]')
+
+    act(() => setViewport(1440))
+    expect(screen.getByTestId('desktop-sidebar')).toHaveClass('pt-[var(--safe-top)]')
+    expect(screen.getByRole('banner')).toHaveClass('pt-[var(--safe-top)]')
+  })
+
+  it.each([
+    [true, 375, true],
+    [true, 768, false],
+    [false, 375, false],
+  ])('edge swipe back: standalone=%s at %ipx → %s', async (isStandalone, width, expected) => {
+    standalone = isStandalone
+    renderShell(width)
+    await screen.findByRole('main')
+    expect(swipeEnabled.at(-1)).toBe(expected)
+  })
+
+  it('the desktop toggle collapses the sidebar and remembers it', async () => {
+    renderShell(1440)
+    fireEvent.click(await screen.findByRole('button', { name: 'Згорнути' }))
+    expect(screen.getByRole('button', { name: 'Розгорнути' })).toBeInTheDocument()
+    expect(localStorage.getItem('sidebar-collapsed')).toBe('true')
+    fireEvent.click(screen.getByRole('button', { name: 'Розгорнути' }))
+    expect(screen.getByRole('button', { name: 'Згорнути' })).toBeInTheDocument()
+    expect(localStorage.getItem('sidebar-collapsed')).toBe('false')
+  })
+
+  it('the phone gets the phone top bar (44 px)', async () => {
+    renderShell(375)
+    expect(await screen.findByRole('banner')).toHaveClass('h-[calc(44px+var(--safe-top))]')
+  })
+
+  it('each class gets its own top bar: breadcrumb on desktop, a title on tablet', async () => {
+    renderShell(1440)
+    expect(await screen.findByRole('navigation', { name: 'Шлях' })).toBeInTheDocument()
+    act(() => setViewport(768))
+    expect(screen.queryByRole('navigation', { name: 'Шлях' })).toBeNull()
+    expect(screen.getByTestId('topbar-title')).toHaveTextContent('Фінанси')
+  })
+
+  // A scrollbar appearing on a long page must not shift the content sideways.
+  it('the content container reserves a stable scrollbar gutter', async () => {
+    renderShell(1440)
+    expect(await screen.findByRole('main')).toHaveAttribute(
+      'style',
+      expect.stringContaining('scrollbar-gutter: stable'),
+    )
+  })
+
+  it('re-tapping the active phone tab scrolls the shell content to the top', async () => {
+    renderShell(375)
+    const main = await screen.findByRole('main')
+    const scrollTo = vi.fn()
+    main.scrollTo = scrollTo
+    fireEvent.click(
+      within(screen.getByTestId('mobile-tab-bar')).getByRole('link', { name: 'Фінанси' }),
+    )
+    expect(scrollTo).toHaveBeenCalledWith({ top: 0, behavior: 'smooth' })
+  })
+})

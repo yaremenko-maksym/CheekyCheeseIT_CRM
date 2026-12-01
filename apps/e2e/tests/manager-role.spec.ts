@@ -1,9 +1,11 @@
 /**
  * manager-role.spec.ts — manager-role plan PR 2, web side.
  *
- * Owner decision 2026-11-29: a MANAGER signs his own contract before he works; until that PR he
- * stays blocked by onboarding. So:
+ * Owner decision 2026-11-29: a MANAGER signs his own contract before he works (the MANAGER
+ * contract template, manager-role plan contract PR). So:
  *   - a NON-onboarded MANAGER is sent to /onboarding from `/`;
+ *   - a not-onboarded MANAGER whose contract ADMIN marked ready sees the contract step and its
+ *     sign form (the real path over HTTP: `manager-onboarding.integration.spec.ts`);
  *   - an onboarded MANAGER (the "onboarded" fixture, the mock status) lands on his home
  *     `resolveRoleHome('MANAGER')` = /profile, and an ADMIN-only route sends him back there.
  *
@@ -86,6 +88,40 @@ test.describe('MANAGER role (PR 2)', () => {
     })
   }
 
+  test('not onboarded, contract ready: /onboarding shows the contract step and its sign form', async ({
+    page,
+  }) => {
+    await mockAuthAs(page, MANAGER)
+    await page.unroute(`${API_GLOB}/onboarding/status`)
+    await page.route(`${API_GLOB}/onboarding/status`, (r) =>
+      r.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          requiresContract: true,
+          requiresTos: true,
+          contractReady: true,
+          contractTemplate: null,
+          tosVersion: null,
+          tosUpdateAvailable: false,
+          latestTosVersion: null,
+        }),
+      }),
+    )
+    await page.route(`${API_GLOB}/onboarding/contract/pdf`, (r) =>
+      r.fulfill({
+        status: 200,
+        contentType: 'application/pdf',
+        body: Buffer.from('%PDF-1.4 mock'),
+      }),
+    )
+    await page.goto('/')
+    await expect(page).toHaveURL(/\/onboarding/, { timeout: 10_000 })
+    await expect(page.getByTestId('onboarding-step-contract')).toBeVisible()
+    await expect(page.getByTestId('sign-contract-form')).toBeVisible({ timeout: 6000 })
+    await expect(page.getByTestId('contract-wait-screen')).toHaveCount(0)
+  })
+
   test('onboarded: `/` lands on /profile through resolveRoleHome', async ({ page }) => {
     await mockAuthAs(page, MANAGER)
     await page.goto('/')
@@ -102,15 +138,22 @@ test.describe('MANAGER role (PR 2)', () => {
   test('onboarded: the nav shows /pending, /profile, /projects and /team, every other item is hidden', async ({
     page,
   }) => {
+    // v2 shell (#1532): the desktop sidebar holds the group nav, and /profile is its footer user
+    // row, not a nav item. The sidebar as a whole is his nav set.
+    await page.setViewportSize({ width: 1440, height: 900 })
     await mockAuthAs(page, MANAGER)
     await page.goto('/profile')
-    const nav = page.locator('aside nav')
-    await expect(nav.locator('a[href="/profile"]')).toBeVisible({ timeout: 10_000 })
-    await expect(nav.locator('a[href="/pending"]')).toBeVisible()
+    const sidebar = page.getByTestId('desktop-sidebar')
+    const nav = sidebar.getByRole('navigation', { name: 'Основна навігація' })
+    await expect(nav.locator('a[href="/pending"]')).toBeVisible({ timeout: 10_000 })
+    await expect(nav.getByRole('link')).toHaveCount(3)
+    await expect(sidebar.locator('a[href="/profile"]').first()).toBeVisible()
     for (const href of HIDDEN_NAV) {
-      await expect(page.locator(`nav a[href="${href}"]`), href).toHaveCount(0)
+      await expect(sidebar.locator(`a[href="${href}"]`), href).toHaveCount(0)
     }
-    const hrefs = await nav.locator('a').evaluateAll((as) => as.map((a) => a.getAttribute('href')))
+    const hrefs = await sidebar
+      .locator('a')
+      .evaluateAll((as) => as.map((a) => a.getAttribute('href')))
     expect([...new Set(hrefs)].sort()).toEqual(['/pending', '/profile', '/projects', '/team'])
   })
 

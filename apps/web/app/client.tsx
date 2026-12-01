@@ -8,9 +8,17 @@ import {
   PRELOAD_RELOAD_RESET_MS,
   PRELOAD_RELOAD_TS_KEY,
 } from './lib/preload-reload'
-import { pollForUpdates, shouldReloadOnControllerChange } from './lib/sw-reload'
+import {
+  isRealNavigation,
+  type NavigationEventLike,
+  pollForUpdates,
+  shouldReloadOnControllerChange,
+  subscribeReloadReleased,
+} from './lib/sw-reload'
 import { aDialogIsOpen } from './hooks/use-any-dialog-open'
 import { pendingWriteCount } from './lib/axios'
+import { isReloadHeld } from './lib/reload-guard'
+import { queryClient } from './lib/query-client'
 import { activateLocale, readPreLoginLocale } from './lib/i18n'
 import { stashPrefillFromLocation } from './lib/external-prefill'
 
@@ -67,15 +75,19 @@ if (typeof window !== 'undefined') {
 //      hidden when the event fires, otherwise on the next visibilitychange to hidden.
 //   3. registration.update() every 60 s: idle tabs would not learn of a redeploy otherwise;
 //      each tick also re-runs flushPendingReload (busy may have cleared while hidden).
+//   4. A resolved router navigation is a safe point even while visible; the release of
+//      the last reload hold re-checks too. Nothing reloads while busy (see `busy` below).
 // Stale lazy chunks are still caught by vite:preloadError (see above).
 // The guard logic lives in ./lib/sw-reload (covered by unit tests).
+// Set by the SW block below; the router (created later) calls it on every resolved navigation.
+let flushReloadOnNavigation: ((event?: NavigationEventLike) => void) | undefined
 if (typeof window !== 'undefined' && 'serviceWorker' in navigator) {
   try {
     const hadControllerAtLoad = navigator.serviceWorker.controller !== null
     let alreadyReloading = false
     let pendingReload = false
 
-    const flushPendingReload = () => {
+    const flushPendingReload = (navigating = false) => {
       if (!pendingReload) return
       if (
         shouldReloadOnControllerChange({
@@ -84,7 +96,12 @@ if (typeof window !== 'undefined' && 'serviceWorker' in navigator) {
           pageVisible: document.visibilityState === 'visible',
           // aDialogIsOpen matches data-state="open" only, so a dialog mid-exit
           // or a hidden force-mounted one does not keep the page "busy" forever.
-          userBusy: pendingWriteCount() > 0 || aDialogIsOpen(),
+          busy:
+            isReloadHeld() ||
+            queryClient.isMutating() > 0 ||
+            pendingWriteCount() > 0 ||
+            aDialogIsOpen(),
+          navigating,
         })
       ) {
         alreadyReloading = true
@@ -96,14 +113,18 @@ if (typeof window !== 'undefined' && 'serviceWorker' in navigator) {
       pendingReload = true
       flushPendingReload()
     })
-    document.addEventListener('visibilitychange', flushPendingReload)
+    document.addEventListener('visibilitychange', () => flushPendingReload())
+    subscribeReloadReleased(() => flushPendingReload(false))
+    flushReloadOnNavigation = (event) => {
+      if (isRealNavigation(event)) flushPendingReload(true)
+    }
 
     // Периодический poll чтобы idle-вкладки замечали редеплой.
     navigator.serviceWorker.ready
       .then((registration) => {
         // The tick also re-runs the deferred reload: a write that settles (or a
         // dialog that closes) while the tab is already hidden fires no event.
-        pollForUpdates(registration, flushPendingReload)
+        pollForUpdates(registration, () => flushPendingReload())
       })
       .catch(() => {
         // serviceWorker.ready отклоняется только при аномальных состояниях браузера.
@@ -127,6 +148,7 @@ if (typeof window !== 'undefined') {
 }
 
 const router = createRouter()
+if (flushReloadOnNavigation) router.subscribe('onResolved', flushReloadOnNavigation)
 
 // Activate the pre-login locale (cookie → navigator.language → uk) BEFORE
 // the first render — `<I18nProvider>` (routes/__root.tsx) reads whatever is
