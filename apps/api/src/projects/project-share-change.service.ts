@@ -259,26 +259,6 @@ export class ProjectShareChangeService {
   }
 
   /**
-   * task-648-fix-round-1 (SR-H-1), revised in round 2 (SR-H-2).
-   * ADMIN withdraws an open proposal for this project's senior
-   * share outright — the counterpart to `proposeSeniorShareChange` above.
-   * This is the ONLY way to withdraw one: the "Отменить предложение" button
-   * next to the pending indicator (and inside the edit dialog) posts here.
-   * Round 1 additionally treated "slider returned to the active value" as an
-   * implicit cancel; round 2 removed that branch — see `update()`'s own note
-   * for why an implicit cancel through a side effect was the wrong shape.
-   *
-   * RBAC mirrors the PROPOSE gate in `update()` (ADMIN), not the
-   * approve/reject pair above — cancelling a proposal you opened is the
-   * proposer's prerogative, never the invited approver's (they get reject()
-   * for that, which requires a reason; this doesn't, because withdrawing
-   * your own draft answers to nobody).
-   *
-   * The core/public split this method used to have died with the implicit
-   * cancel: with `update()` no longer calling in, there was exactly one
-   * caller left and the indirection bought nothing.
-   */
-  /**
    * Owner OQ-4 on approve / reject: a MANAGER approver is refused when he is the project senior (the
    * proposal is for himself). A missing project falls through to the approver check (its 404).
    */
@@ -317,6 +297,26 @@ export class ProjectShareChangeService {
     assertNotOwnSeniorShare(row, currentUser)
   }
 
+  /**
+   * task-648-fix-round-1 (SR-H-1), revised in round 2 (SR-H-2).
+   * ADMIN withdraws an open proposal for this project's senior
+   * share outright — the counterpart to `proposeSeniorShareChange` above.
+   * This is the ONLY way to withdraw one: the "Отменить предложение" button
+   * next to the pending indicator (and inside the edit dialog) posts here.
+   * Round 1 additionally treated "slider returned to the active value" as an
+   * implicit cancel; round 2 removed that branch — see `update()`'s own note
+   * for why an implicit cancel through a side effect was the wrong shape.
+   *
+   * RBAC mirrors the PROPOSE gate in `update()` (ADMIN), not the
+   * approve/reject pair above — cancelling a proposal you opened is the
+   * proposer's prerogative, never the invited approver's (they get reject()
+   * for that, which requires a reason; this doesn't, because withdrawing
+   * your own draft answers to nobody).
+   *
+   * The core/public split this method used to have died with the implicit
+   * cancel: with `update()` no longer calling in, there was exactly one
+   * caller left and the indirection bought nothing.
+   */
   async cancelSeniorShareChange(id: string, currentUser: SessionUser) {
     // Manager-role design §4.3 / §5: a MANAGER proposes a senior-share change on his own live
     // project (`update()`), so he may withdraw it there too.
