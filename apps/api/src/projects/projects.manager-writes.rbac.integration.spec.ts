@@ -31,9 +31,19 @@ const PROJ_OWNER = nsId(NS, 32)
 const PROJ_A_ARCHIVED = nsId(NS, 33)
 const PROJ_A_DRAFT = nsId(NS, 34)
 const PROJ_B_REJECTED = nsId(NS, 35)
+const PROJ_A_SELF = nsId(NS, 36) // manager A is both its manager and its senior (owner OQ-4)
 const USERS = [SENIOR_A, HR_A, SENIOR_B, SENIOR_OWNER, DROP_MINE, DROP_SHARED]
 const TEAMS = [TEAM_A, TEAM_B, TEAM_OWNER]
-const PROJECTS = [PROJ_A, PROJ_B, PROJ_OWNER, PROJ_A_ARCHIVED, PROJ_A_DRAFT, PROJ_B_REJECTED]
+const PROJECTS = [
+  PROJ_A,
+  PROJ_B,
+  PROJ_OWNER,
+  PROJ_A_ARCHIVED,
+  PROJ_A_DRAFT,
+  PROJ_B_REJECTED,
+  PROJ_A_SELF,
+]
+const CREATED_NAME = 'Writes spec created by manager (OQ-3)'
 
 const codeOf = (body: unknown) => (body as { code?: string } | null)?.code
 
@@ -47,7 +57,21 @@ describe.skipIf(!hasDatabaseUrl())('projects + teams — MANAGER writes over HTT
   const col = async (table: 'projects' | 'teams', id: string, column: string) =>
     (await q(`SELECT ${column} AS v FROM ${table} WHERE id = $1`, [id])).rows[0]?.v as unknown
 
+  const createdIds = async () =>
+    (await q(`SELECT id FROM projects WHERE name = $1`, [CREATED_NAME])).rows.map(
+      (r: { id: string }) => r.id,
+    )
+
+  async function cleanupCreated(): Promise<void> {
+    const ids = await createdIds()
+    await q(`DELETE FROM approvals WHERE subject_id = ANY($1::uuid[])`, [ids])
+    await q(`DELETE FROM project_audit_log WHERE target_id = ANY($1::uuid[])`, [ids])
+    await q(`DELETE FROM project_members WHERE project_id = ANY($1::uuid[])`, [ids])
+    await q(`DELETE FROM projects WHERE id = ANY($1::uuid[])`, [ids])
+  }
+
   async function cleanup(): Promise<void> {
+    await cleanupCreated()
     await q(`DELETE FROM approvals WHERE subject_id = ANY($1::uuid[])`, [PROJECTS])
     await q(`DELETE FROM project_audit_log WHERE target_id = ANY($1::uuid[])`, [PROJECTS])
     await q(`DELETE FROM team_audit_log WHERE target_id = ANY($1::uuid[])`, [TEAMS])
@@ -118,6 +142,7 @@ describe.skipIf(!hasDatabaseUrl())('projects + teams — MANAGER writes over HTT
     await q(`UPDATE projects SET archived_at = now() WHERE id = $1`, [PROJ_A_ARCHIVED])
     await project(PROJ_A_DRAFT, SENIOR_A, mgrA.id)
     await project(PROJ_B_REJECTED, SENIOR_B, mgrB.id)
+    await project(PROJ_A_SELF, mgrA.id, mgrA.id)
     await q(`UPDATE projects SET status = 'DRAFT' WHERE id = $1`, [PROJ_A_DRAFT])
     await q(`UPDATE projects SET status = 'REJECTED' WHERE id = $1`, [PROJ_B_REJECTED])
   }, 300_000)
@@ -318,6 +343,111 @@ describe.skipIf(!hasDatabaseUrl())('projects + teams — MANAGER writes over HTT
     })
   })
 
+  describe('owner OQ-3: a MANAGER create sets the shares as the ADMIN create does', () => {
+    const body = (seniorId: string, extra: Record<string, unknown>) => ({
+      name: CREATED_NAME,
+      companyName: 'Writes Co',
+      domain: 'Other',
+      startDate: '2026-11-01T00:00:00.000Z',
+      seniorId,
+      rate: 1000,
+      currency: 'USD',
+      ...extra,
+    })
+
+    it('his senior with both shares: 201, the column and the finance mirror written', async () => {
+      const res = await app.call(
+        mgrA,
+        'POST',
+        '/api/projects',
+        body(SENIOR_A, { seniorSharePercentOverride: 35, dropSharePercentOverride: 7 }),
+      )
+      expect(res.status, JSON.stringify(res.body)).toBe(201)
+      const [id] = await createdIds()
+      expect(await col('projects', id, 'senior_share_percent_override')).toBe(35)
+      expect(await col('projects', id, 'drop_share_percent_override')).toBe(7)
+      expect(await col('projects', id, 'manager_id')).toBe(mgrA.id)
+      const mirror = await q(
+        `SELECT senior_share_percent_override AS v FROM project_finance_settings WHERE project_id = $1`,
+        [id],
+      )
+      expect(mirror.rows).toEqual([{ v: 35 }])
+      await cleanupCreated()
+    })
+
+    it('paymentType (OQ-2), a senior not exclusively his, an HR with a share: 403, no project', async () => {
+      const cases = [
+        [mgrA, body(SENIOR_A, { paymentType: 'USDT' }), 'PAYMENT_TYPE_CHANGE_FORBIDDEN'],
+        [mgrA, body(SENIOR_B, { seniorSharePercentOverride: 35 }), 'MANAGER_USER_NOT_EXCLUSIVE'],
+        [hr, body(SENIOR_A, { seniorSharePercentOverride: 35 }), 'SENIOR_SHARE_OVERRIDE_FORBIDDEN'],
+      ] as const
+      for (const [who, payload, code] of cases) {
+        const res = await app.call(who, 'POST', '/api/projects', payload)
+        expect(res.status, code).toBe(403)
+        expect(codeOf(res.body)).toBe(code)
+      }
+      expect(await createdIds()).toEqual([])
+    })
+  })
+
+  describe('owner OQ-4: a MANAGER never acts on a senior-share proposal for himself', () => {
+    const pending = () => col('projects', PROJ_A_SELF, 'pending_senior_share_percent_override')
+    const liveApprovers = async () =>
+      (
+        await q(
+          `SELECT approver_user_id FROM approvals WHERE subject_id = $1 AND subject_type = 'PROJECT_SENIOR_SHARE' AND decided_at IS NULL AND superseded_at IS NULL`,
+          [PROJ_A_SELF],
+        )
+      ).rows.map((r: { approver_user_id: string }) => r.approver_user_id)
+
+    it('his share change on a project where he is the senior: 403, nothing written', async () => {
+      const name = await col('projects', PROJ_A_SELF, 'name')
+      const res = await app.call(mgrA, 'PATCH', `/api/projects/${PROJ_A_SELF}`, {
+        name: 'Self renamed',
+        seniorSharePercentOverride: 30,
+      })
+      expect(res.status).toBe(403)
+      expect(codeOf(res.body)).toBe('MANAGER_OWN_SENIOR_SHARE_FORBIDDEN')
+      expect(await col('projects', PROJ_A_SELF, 'name')).toBe(name)
+      expect(await pending()).toBeNull()
+      expect(await liveApprovers()).toEqual([])
+    })
+
+    it('ADMIN proposes; he may not approve, reject or withdraw it; ADMIN withdraws it', async () => {
+      const proposed = await app.call(app.admin, 'PATCH', `/api/projects/${PROJ_A_SELF}`, {
+        seniorSharePercentOverride: 30,
+      })
+      expect(proposed.status, JSON.stringify(proposed.body)).toBe(200)
+      expect(await pending()).toBe(30)
+      expect(await liveApprovers()).toEqual([mgrA.id])
+      for (const [action, payload] of [
+        ['approve', undefined],
+        ['reject', { reason: 'Not for me to decide' }],
+        ['cancel', undefined],
+      ] as const) {
+        const res = await app.call(
+          mgrA,
+          'POST',
+          `/api/projects/${PROJ_A_SELF}/senior-share/${action}`,
+          payload,
+        )
+        expect(res.status, action).toBe(403)
+        expect(codeOf(res.body), action).toBe('MANAGER_OWN_SENIOR_SHARE_FORBIDDEN')
+        expect(await pending(), action).toBe(30)
+        expect(await liveApprovers(), action).toEqual([mgrA.id])
+      }
+      expect(await col('projects', PROJ_A_SELF, 'senior_share_percent_override')).toBeNull()
+      const withdrawn = await app.call(
+        app.admin,
+        'POST',
+        `/api/projects/${PROJ_A_SELF}/senior-share/cancel`,
+      )
+      expect(withdrawn.status, JSON.stringify(withdrawn.body)).toBe(201)
+      expect(await pending()).toBeNull()
+      expect(await liveApprovers()).toEqual([])
+    })
+  })
+
   describe('owner Q2: his own DRAFT / REJECTED project joins his read scope', () => {
     it('list and read: his draft yes; the other manager rejected project no (404)', async () => {
       const list = await app.call(mgrA, 'GET', '/api/projects')
@@ -331,6 +461,35 @@ describe.skipIf(!hasDatabaseUrl())('projects + teams — MANAGER writes over HTT
       expect(codeOf(foreign.body)).toBe('PROJECT_NOT_FOUND')
       // the owning manager reads his own rejected project
       expect((await app.call(mgrB, 'GET', `/api/projects/${PROJ_B_REJECTED}`)).status).toBe(200)
+    })
+
+    it('edit: his own draft and his own rejected project 200, the status unchanged', async () => {
+      for (const [who, id, status] of [
+        [mgrA, PROJ_A_DRAFT, 'DRAFT'],
+        [mgrB, PROJ_B_REJECTED, 'REJECTED'],
+      ] as const) {
+        const before = await col('projects', id, 'name')
+        const res = await app.call(who, 'PATCH', `/api/projects/${id}`, {
+          companyName: 'Edited Co',
+        })
+        expect(res.status, JSON.stringify(res.body)).toBe(200)
+        expect(await col('projects', id, 'company_name')).toBe('Edited Co')
+        expect(await col('projects', id, 'name')).toBe(before)
+        expect(await col('projects', id, 'status')).toBe(status)
+      }
+    })
+
+    it('edit: the other manager draft answers what the read answers (404), nothing written', async () => {
+      const read = await app.call(mgrB, 'GET', `/api/projects/${PROJ_A_DRAFT}`)
+      const before = await col('projects', PROJ_A_DRAFT, 'company_name')
+      const res = await app.call(mgrB, 'PATCH', `/api/projects/${PROJ_A_DRAFT}`, {
+        companyName: 'Hijacked Co',
+      })
+      expect(read.status).toBe(404)
+      expect(res.status).toBe(read.status)
+      expect(codeOf(res.body)).toBe(codeOf(read.body))
+      expect(await col('projects', PROJ_A_DRAFT, 'company_name')).toBe(before)
+      expect(await col('projects', PROJ_A_DRAFT, 'status')).toBe('DRAFT')
     })
 
     it('Q2 blast radius: on his own draft only list, read and edit open; every other handler refuses', async () => {

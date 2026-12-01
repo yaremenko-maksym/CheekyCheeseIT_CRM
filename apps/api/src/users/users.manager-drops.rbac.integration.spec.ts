@@ -181,6 +181,9 @@ describe.skipIf(!hasDatabaseUrl())(
         const created = res.body as { teamId: string; user: Record<string, unknown> }
         expect(created.user).toMatchObject({ id: row!['id'], role: 'DROP' })
         expect(created.user).not.toHaveProperty('googleId')
+        // Value level: the requisites he sent are not echoed back.
+        const sent = [`0x${'a'.repeat(40)}`, `UA${'1'.repeat(27)}`]
+        for (const v of sent) expect(JSON.stringify(res.body)).not.toContain(v)
         const teamId = created.teamId
         const team = (
           await q(`SELECT manager_id, type::text AS type FROM teams WHERE id = $1`, [teamId])
@@ -188,8 +191,17 @@ describe.skipIf(!hasDatabaseUrl())(
         expect(team).toEqual({ manager_id: mgrA.id, type: 'DROP' })
         expect(await activeTeamMembers(teamId)).toEqual([HR_A, row!['id']].sort())
         // In his read scope, out of the other manager's.
+        // The drop fills his requisites later (OQ-8); with real values in the row his read still
+        // carries none of them.
+        const hidden = [`0x${'c'.repeat(40)}`, `UA${'2'.repeat(27)}`, '1234509876', 'mdrops-google']
+        await q(
+          `UPDATE users SET wallet_usdt_erc20 = $2, bank_uah_iban = $3, bank_uah_rnokpp = $4, google_id = $5
+           WHERE id = $1`,
+          [row!['id'], ...hidden],
+        )
         const own = await app.call(mgrA, 'GET', `/api/users/${String(row!['id'])}`)
         expect(own.status).toBe(200)
+        for (const v of hidden) expect(JSON.stringify(own.body), v).not.toContain(v)
         const other = await app.call(mgrB, 'GET', `/api/users/${String(row!['id'])}`)
         expect(deniedReason(other)).toBeNull()
       })
