@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
 import { useLingui } from '@lingui/react/macro'
@@ -434,6 +434,7 @@ export function TransactionDetailDialog({
   onClose,
   canQuickPayout = false,
   onQuickPayout,
+  actions,
 }: {
   tx: TransactionDto | null
   onClose: () => void
@@ -444,6 +445,8 @@ export function TransactionDetailDialog({
    */
   canQuickPayout?: boolean
   onQuickPayout?: (tx: TransactionDto) => void
+  /** Phone / tablet: the row's gated actions (§3.4 «detail buttons»); the caller applies the gates. */
+  actions?: (tx: TransactionDto) => ReactNode
 }) {
   const { user } = useAuth()
   const { t, i18n } = useLingui()
@@ -591,6 +594,7 @@ export function TransactionDetailDialog({
               </Button>
             </CrmDialogFooter>
           )}
+          {row && actions ? <CrmDialogFooter>{actions(row)}</CrmDialogFooter> : null}
         </CrmDialogContent>
       </Dialog>
       {/* task-receipts-frontend: Sheet + Dialog are independent Radix portals
