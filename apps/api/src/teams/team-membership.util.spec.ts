@@ -3,7 +3,7 @@ import type { SQL } from 'drizzle-orm'
 import { describe, expect, it, vi } from 'vitest'
 import type { Role, SessionUser } from '@crm/shared'
 import { isExclusivelyMine } from '../common/manager-scope'
-import { teamMembers, teams, users } from '../database/schema'
+import { projectMembers, teamMembers, teams, users } from '../database/schema'
 import { markSeniorDirty } from '../job-sourcing/dirty-producers'
 import {
   LEFT,
@@ -187,8 +187,10 @@ describe('addTeamMember', () => {
           lock: 'update',
         })
         expect(render(teamLock!.where!)).toMatchObject({ sql: '"teams"."id" = $1', params: ['T1'] })
-        // Round 7 (SO-R6-E1): a SENIOR is re-checked under the locks for another regular team.
-        expect(rest.map((r) => r.table)).toEqual(role === 'SENIOR' ? [teamMembers] : [])
+        // Round 7: under the locks a SENIOR is re-checked for another regular team (SO-R6-E1), a
+        // JUNIOR for an active project (SO-R6-F1).
+        const recheck = { SENIOR: [teamMembers], JUNIOR: [projectMembers] }[role] ?? []
+        expect(rest.map((r) => r.table)).toEqual(recheck)
       }
     })
 
@@ -221,6 +223,20 @@ describe('addTeamMember', () => {
       expect(render(check.where!)).toMatchObject({
         sql: '(("team_members"."user_id" = $1 and "team_members"."left_at" is null) and "teams"."type" <> $2)',
         params: ['u1', 'DROP'],
+      })
+      expect(m.inserts).toHaveLength(0)
+      expect(m.createManyInTx).not.toHaveBeenCalled()
+    })
+
+    // Round 7 (SO-R6-F1): a JUNIOR put on a project between the pre-check and the lock is refused.
+    it('a JUNIOR whose active project appeared before the lock: 400, nothing written', async () => {
+      const { out, m } = await addAsManager('JUNIOR', true, mine(), [...locked(), [{ id: 'pm-1' }]])
+      expect(out).toBe('400 JUNIOR_ALREADY_ON_ANOTHER_PROJECT')
+      const check = m.txSelects[2]!
+      expect(check).toMatchObject({ table: projectMembers })
+      expect(render(check.where!)).toMatchObject({
+        sql: '("project_members"."user_id" = $1 and "project_members"."left_at" is null)',
+        params: ['u1'],
       })
       expect(m.inserts).toHaveLength(0)
       expect(m.createManyInTx).not.toHaveBeenCalled()

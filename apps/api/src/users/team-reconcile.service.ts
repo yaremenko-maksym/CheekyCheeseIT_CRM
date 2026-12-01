@@ -94,14 +94,16 @@ export class TeamReconcileService {
     // a drop team: the same lookup as the telegram write (review round 3 on PR #1559, SO-R2-3).
     const teamId = await seniorEditTeamId(tx, seniorId)
     if (!teamId) return
+    // Round 6 (SO-R5-5) and round 7 (SO-R6-E3): the team row is locked before the membership writes,
+    // for every actor (the caller updated the user row first, so the order is user, then team).
+    const [team] = await tx
+      .select({ managerId: teams.managerId, archivedAt: teams.archivedAt })
+      .from(teams)
+      .where(eq(teams.id, teamId))
+      .for('update')
     // Round 5 (SO-R4-9): the MANAGER team scope of the telegram write, here too. Defence in depth: a
     // MANAGER cannot send `hrIds` today (`MANAGER_EDITABLE_USER_FIELDS`). A team gone is refused.
     if (actor.role === 'MANAGER') {
-      const [team] = await tx
-        .select({ managerId: teams.managerId, archivedAt: teams.archivedAt })
-        .from(teams)
-        .where(eq(teams.id, teamId))
-        .for('update') // round 6 (SO-R5-5): the owner check holds until the membership writes
       if (!team) throw apiError('MANAGER_TEAM_OUT_OF_SCOPE', HttpStatus.FORBIDDEN)
       assertManagerOwnsTeam(team, actor)
     }

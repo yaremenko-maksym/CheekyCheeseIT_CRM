@@ -2,7 +2,7 @@ import { ForbiddenException, HttpStatus } from '@nestjs/common'
 import { and, eq, isNull, ne } from 'drizzle-orm'
 import type { Role, SessionUser } from '@crm/shared'
 import { apiError } from '../common/api-error'
-import { teamMembers, teams, users } from '../database/schema'
+import { projectMembers, teamMembers, teams, users } from '../database/schema'
 import type { DrizzleTx } from '../database/types'
 import { markSeniorDirty } from '../job-sourcing/dirty-producers'
 import type { NotificationsService } from '../notifications/notifications.service'
@@ -256,6 +256,7 @@ async function assertDropTeamSlot(
  * used (`roleBefore`), else 409 and the caller retries (CR7-L-1, as `assertRoleUnchangedUnderLock`).
  * A SENIOR added to a regular team is re-checked for another regular team (SO-R6-E1): two
  * concurrent adds of one senior to two teams serialise on his user row, so the second sees the first.
+ * A JUNIOR is re-checked for an active project (SO-R6-F1), the gate made before the transaction.
  */
 async function assertManagerAddUnderLock(
   tx: DrizzleTx,
@@ -282,6 +283,14 @@ async function assertManagerAddUnderLock(
   await assertManagerStillMayAdd(tx, lockedTeam, userId, currentUser)
   if (locked.role === 'SENIOR' && lockedTeam.type !== 'DROP') {
     await assertSeniorOnNoActiveTeam(tx, userId, { regularTeamsOnly: true })
+  }
+  if (locked.role === 'JUNIOR') {
+    const [project] = await tx
+      .select({ id: projectMembers.id })
+      .from(projectMembers)
+      .where(and(eq(projectMembers.userId, userId), isNull(projectMembers.leftAt)))
+      .limit(1)
+    if (project) throw apiError('JUNIOR_ALREADY_ON_ANOTHER_PROJECT', HttpStatus.BAD_REQUEST)
   }
 }
 
