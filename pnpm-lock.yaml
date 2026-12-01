@@ -26,6 +26,7 @@ overrides:
   vite: '>=6.4.5 <7.0.0'
   glob@>=13.0.5 <14.0.6: '>=14.0.6 <15.0.0'
   cross-spawn@^7.0.0: '>=7.1.0 <8.0.0'
+  terser: '>=5.51.3 <6.0.0'
 
 packageExtensionsChecksum: 3e6385e2c6493444306f762c08afaf93
 
@@ -5189,7 +5190,7 @@ packages:
       rollup: 4.62.4
       serialize-javascript: 7.1.4
       smob: 1.6.2
-      terser: 5.46.2
+      terser: 5.51.4
     dev: true
 
   /@rollup/pluginutils/5.4.0_rollup@4.62.4:
@@ -12808,12 +12809,12 @@ packages:
       '@jridgewell/trace-mapping': 0.3.31
       jest-worker: 27.5.1
       schema-utils: 4.3.3
-      terser: 5.46.2
+      terser: 5.51.4
       webpack: 5.106.2
     dev: true
 
-  /terser/5.46.2:
-    resolution: {integrity: sha512-uxfo9fPcSgLDYob/w1FuL0c99MWiJDnv+5qXSQc5+Ki5NjVNsYi66INnMFBjf6uFz6OnX12piJQPF4IpjJTNTw==}
+  /terser/5.51.4:
+    resolution: {integrity: sha512-VPi1CkDvCWLGUVIToctNBG+NdHbSXwOPjHJnQ3pdB0XknaldnI76wSkAFOGxV2ZdkzOP5d6gpQ5c58XvDghRvw==}
     engines: {node: '>=10'}
     hasBin: true
     dependencies:
