@@ -22,13 +22,38 @@ vi.mock('@/context/auth', () => ({
   }),
 }))
 
+// The page keeps its filters in the URL (§6.1): a tiny search store stands in for the router,
+// so `navigate({ search })` re-renders `useSearch()` the way the real router does.
+const url = vi.hoisted(() => {
+  let search: Record<string, unknown> = {}
+  const listeners = new Set<() => void>()
+  return {
+    get: () => search,
+    set: (next: Record<string, unknown>) => {
+      search = next
+      listeners.forEach((l) => l())
+    },
+    subscribe: (l: () => void) => {
+      listeners.add(l)
+      return () => void listeners.delete(l)
+    },
+    reset: () => {
+      search = {}
+    },
+  }
+})
+
 vi.mock('@tanstack/react-router', async (orig) => {
   const real = await orig<typeof import('@tanstack/react-router')>()
+  const { useSyncExternalStore } = await import('react')
   return {
     ...real,
-    useNavigate: () => vi.fn(),
+    useNavigate: () => (opts: { search: Record<string, unknown> }) => url.set(opts.search),
     Link: ({ children }: { children?: React.ReactNode }) => <a>{children}</a>,
-    createFileRoute: () => (options: unknown) => ({ options, useSearch: () => ({}) }),
+    createFileRoute: () => (options: unknown) => ({
+      options,
+      useSearch: () => useSyncExternalStore(url.subscribe, url.get),
+    }),
   }
 })
 
@@ -94,6 +119,7 @@ const DELETED_TX = {
 } as TransactionDto
 
 beforeEach(async () => {
+  url.reset()
   transactions.reply = null
   apiGet.mockClear()
   await loadCatalog('uk')

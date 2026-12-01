@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { AnimatePresence } from 'motion/react'
 import { Search, ArrowUpDown, ChevronDown, X, Trash2 } from 'lucide-react'
 import { Trans, useLingui } from '@lingui/react/macro'
@@ -16,8 +16,15 @@ import {
 } from '@/components/ui/select'
 import { Skeleton } from '@/components/ui/skeleton'
 import { STATUS_LABEL_MESSAGES, TYPE_LABEL_MESSAGES, type ExchangeRates } from '../constants'
-import { compareTxByAmount, compareTxByDate } from '../sort'
-import { usePaginatedFilter } from '../hooks/usePaginatedFilter'
+import {
+  applyFinanceSearch,
+  hasActiveFilters,
+  patchSearch,
+  resetFilters,
+  type FinanceSearch,
+  type FinanceSort,
+} from '../finance-search'
+import { DEFAULT_PAGE_SIZE } from '../hooks/usePaginatedFilter'
 import { TransactionRow } from './TransactionRow'
 import { Pagination } from './Pagination'
 
@@ -151,7 +158,8 @@ function EmptyState({ filtered }: { filtered: boolean }) {
 
 // ── Transactions table ─────────────────────────────────────────────────────────
 
-type TxSort = 'date' | 'amount'
+// Search writes `q` after 250 ms of no typing (§6.2).
+const SEARCH_DEBOUNCE_MS = 250
 
 export function TransactionsTable({
   transactions,
@@ -159,7 +167,8 @@ export function TransactionsTable({
   role,
   rates,
   currentUserId,
-  initialStatus,
+  search,
+  onSearchChange,
   onValidate,
   onEdit,
   onAdminEdit,
@@ -180,12 +189,10 @@ export function TransactionsTable({
   loading: boolean
   role: string
   rates: ExchangeRates | undefined
-  /**
-   * Deep-link initial status filter (e.g. a link →
-   * `?status=PENDING`). When omitted, the filter starts at 'all'. The user can
-   * still change/clear it freely afterwards — it only seeds the initial value.
-   */
-  initialStatus?: string
+  /** URL state of the list (§6.1): filters, search, sort, page. */
+  search: FinanceSearch
+  /** Writes the next URL state (with `replace`). */
+  onSearchChange: (next: FinanceSearch) => void
   currentUserId?: string | null
   onValidate: (tx: TransactionDto) => void
   onEdit: (tx: TransactionDto) => void
@@ -261,86 +268,60 @@ export function TransactionsTable({
       })),
     [t],
   )
-  const [search, setSearch] = useState('')
-  const [typeFilter, setTypeFilter] = useState('all')
-  // Seed from the deep-link `?status=` param. Falls
-  // back to 'all'. Only the initial value — user changes/clears it freely after.
-  const [statusFilter, setStatusFilter] = useState(initialStatus ?? 'all')
-  const [sortKey, setSortKey] = useState<TxSort>('date')
-  // Stryker disable next-line StringLiteral: compareTxByDate/compareTxByAmount and SortButton only test `dir === 'asc'`, so an empty-string direction behaves exactly like 'desc'
-  const [sortDir, setSortDir] = useState<SortDir>('desc')
+  // The input keeps its own text so typing never waits for the router; the URL gets `q`
+  // after the debounce. A `q` change from outside (Back, «Скинути фільтри») resyncs the input.
+  const [searchText, setSearchText] = useState(search.q ?? '')
+  const urlQ = search.q ?? ''
+  // Adjust-during-render (not an effect): resync only when the URL disagrees with the text,
+  // so our own debounced write never strips a trailing space the user is still typing.
+  const [syncedQ, setSyncedQ] = useState(urlQ)
+  if (syncedQ !== urlQ) {
+    setSyncedQ(urlQ)
+    if (searchText.trim() !== urlQ) setSearchText(urlQ)
+  }
+  useEffect(() => {
+    if (searchText.trim() === urlQ) return
+    const id = setTimeout(
+      () => onSearchChange(patchSearch(search, { q: searchText.trim() || undefined })),
+      SEARCH_DEBOUNCE_MS,
+    )
+    return () => clearTimeout(id)
+  }, [searchText, urlQ, search, onSearchChange])
 
-  const toggleSort = (key: TxSort) => {
-    if (sortKey === key)
-      setSortDir((d) => {
-        if (d === 'asc')
-          // Stryker disable next-line StringLiteral: '' ≡ 'desc' — direction is only ever compared against 'asc', never produced from it
-          return 'desc'
-        return 'asc'
-      })
-    else {
-      setSortKey(key)
-      // Stryker disable next-line StringLiteral: '' behaves exactly like 'desc' — direction is only compared against 'asc'
-      setSortDir('desc')
-    }
+  const sortKey: FinanceSort = search.sort ?? 'date'
+  const sortDir: SortDir = search.dir ?? 'desc'
+  const toggleSort = (key: FinanceSort) => {
+    // Same header flips the direction; a new header starts at desc (§6.3).
+    const dir: SortDir = sortKey === key && sortDir === 'desc' ? 'asc' : 'desc'
+    onSearchChange(patchSearch(search, { sort: key, dir }))
   }
 
-  const filter = useCallback(
-    (tx: TransactionDto) => {
-      if (typeFilter !== 'all' && tx.type !== typeFilter) return false
-      if (statusFilter !== 'all' && tx.status !== statusFilter) return false
-      // `search` is always a string (useState('')). No empty-search guard needed:
-      // `haystack.includes('')` is true for every row, so an empty query keeps
-      // all rows exactly as skipping the text filter did.
-      const q = search.toLowerCase()
-      const haystack = [
-        tx.senderName,
-        tx.receiverName,
-        tx.senderLabel,
-        tx.receiverLabel,
-        tx.projectName,
-      ]
-        .filter(Boolean)
-        .join(' ')
-        .toLowerCase()
-      if (!haystack.includes(q)) return false
-      return true
-    },
-    [search, typeFilter, statusFilter],
+  const view = useMemo(
+    () => applyFinanceSearch(transactions, search, { role, rates }),
+    [transactions, search, role, rates],
   )
 
-  const sort = useCallback(
-    (a: TransactionDto, b: TransactionDto) => {
-      if (sortKey === 'date') return compareTxByDate(a, b, sortDir)
-      return compareTxByAmount(a, b, sortDir)
-    },
-    [sortKey, sortDir],
-  )
-
-  const { paged, page, setPage, totalPages, totalItems, pageSize } = usePaginatedFilter<
-    TransactionDto,
-    TxSort
-  >(transactions, filter, sort)
-
-  const hasActive = search !== '' || typeFilter !== 'all' || statusFilter !== 'all'
-  const onClear = () => {
-    setSearch('')
-    setTypeFilter('all')
-    setStatusFilter('all')
-  }
+  // One «Скинути» rule (§6.1, P6): it clears filters, sort and page and keeps `q`; the search
+  // field clears itself (type="search").
+  const canReset = hasActiveFilters(search) || search.sort !== undefined || search.dir !== undefined
+  const onClear = () => onSearchChange(resetFilters(search))
 
   return (
     <>
       {/* FilterBar always visible — chrome-in-place */}
       <FilterBar
-        search={search}
-        onSearch={setSearch}
+        search={searchText}
+        onSearch={setSearchText}
         filterSlot={
           <>
             <FilterSelect
-              value={typeFilter}
+              value={search.type ?? 'all'}
               onChange={(v) => {
-                setTypeFilter(v)
+                onSearchChange(
+                  patchSearch(search, {
+                    type: v === 'all' ? undefined : (v as FinanceSearch['type']),
+                  }),
+                )
                 // task-telemetry-web: Select onValueChange, not a DOM click —
                 // the delegated [data-track] listener never sees it.
                 trackFeatureClick('finance-filter-change')
@@ -349,9 +330,13 @@ export function TransactionsTable({
               options={TYPE_OPTIONS}
             />
             <FilterSelect
-              value={statusFilter}
+              value={search.status ?? 'all'}
               onChange={(v) => {
-                setStatusFilter(v)
+                onSearchChange(
+                  patchSearch(search, {
+                    status: v === 'all' ? undefined : (v as FinanceSearch['status']),
+                  }),
+                )
                 trackFeatureClick('finance-filter-change')
               }}
               placeholder={t`Усі статуси`}
@@ -400,7 +385,7 @@ export function TransactionsTable({
           </div>
         }
         onClear={onClear}
-        hasActive={hasActive}
+        hasActive={canReset}
       />
       {loading ? (
         /* Skeleton rows inside table — thead stays, only data rows replaced */
@@ -427,8 +412,8 @@ export function TransactionsTable({
             </tbody>
           </table>
         </div>
-      ) : paged.length === 0 ? (
-        <EmptyState filtered={hasActive} />
+      ) : view.rows.length === 0 ? (
+        <EmptyState filtered={search.q !== undefined || hasActiveFilters(search)} />
       ) : (
         <div className="overflow-x-auto">
           <table className="w-full">
@@ -457,7 +442,7 @@ export function TransactionsTable({
                   absolute-positioning reflow trick, which tables can't use
                   anyway. */}
               <AnimatePresence mode="sync" initial={false}>
-                {paged.map((tx) => (
+                {view.rows.map((tx) => (
                   <TransactionRow
                     key={tx.id}
                     tx={tx}
@@ -485,13 +470,14 @@ export function TransactionsTable({
           </table>
         </div>
       )}
-      {!loading && (
+      {/* A-5: the pager shows only from 51 matching rows. */}
+      {!loading && view.showPager && (
         <Pagination
-          page={page}
-          totalPages={totalPages}
-          totalItems={totalItems}
-          pageSize={pageSize}
-          onPage={setPage}
+          page={view.page}
+          totalPages={view.pageCount}
+          totalItems={view.total}
+          pageSize={DEFAULT_PAGE_SIZE}
+          onPage={(p) => onSearchChange(patchSearch(search, { page: p }))}
         />
       )}
     </>

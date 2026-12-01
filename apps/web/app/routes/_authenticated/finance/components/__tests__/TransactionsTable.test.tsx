@@ -6,9 +6,17 @@
  * table's own filtering, sorting and chrome, not the row's per-role actions.
  */
 import { describe, expect, it, vi, beforeAll, beforeEach, afterEach } from 'vitest'
-import { render as rtlRender, screen, within, act, type RenderResult } from '@testing-library/react'
+import {
+  render as rtlRender,
+  screen,
+  within,
+  act,
+  waitFor,
+  type RenderResult,
+} from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import type { ReactElement } from 'react'
+import { useState, type ReactElement } from 'react'
+import type { FinanceSearch } from '../../finance-search'
 import type { TransactionDto } from '@crm/shared'
 import { loadCatalog, I18nTestProvider } from '@/test/i18n'
 
@@ -97,18 +105,38 @@ const handlers = {
 
 type TableProps = React.ComponentProps<typeof TransactionsTable>
 
-function renderTable(transactions: TransactionDto[], extra: Partial<TableProps> = {}) {
+// The table reads its filters from the URL (§6.1); this host stands in for the router so the
+// tests drive the same search → onSearchChange → search loop the route runs.
+function Host({
+  initialSearch,
+  ...props
+}: Omit<TableProps, 'search' | 'onSearchChange'> & { initialSearch: FinanceSearch }) {
+  const [search, setSearch] = useState<FinanceSearch>(initialSearch)
+  return <TransactionsTable {...props} search={search} onSearchChange={setSearch} />
+}
+
+function renderTable(
+  transactions: TransactionDto[],
+  extra: Partial<TableProps> & { initialSearch?: FinanceSearch } = {},
+) {
+  const { initialSearch = {}, ...rest } = extra
   return render(
-    <TransactionsTable
+    <Host
       transactions={transactions}
       loading={false}
       role="ADMIN"
       rates={undefined}
       onDetail={noop}
       {...handlers}
-      {...extra}
+      {...rest}
+      initialSearch={initialSearch}
     />,
   )
+}
+
+// Search writes `q` after a 250 ms debounce (§6.2).
+async function expectRows(ids: string[]) {
+  await waitFor(() => expect(rowOrder()).toEqual(ids))
 }
 
 function rowOrder(): string[] {
@@ -224,16 +252,16 @@ describe('TransactionsTable', () => {
     renderTable([a, b, c])
     const input = screen.getByPlaceholderText('Пошук…')
     await userEvent.type(input, 'ALICE')
-    expect(rowOrder()).toEqual(['a'])
+    await expectRows(['a'])
     await userEvent.clear(input)
     await userEvent.type(input, 'bob')
-    expect(rowOrder()).toEqual(['b'])
+    await expectRows(['b'])
     await userEvent.clear(input)
     await userEvent.type(input, 'carol')
-    expect(rowOrder()).toEqual(['c'])
+    await expectRows(['c'])
     await userEvent.clear(input)
     await userEvent.type(input, 'alpha')
-    expect(rowOrder()).toEqual(['a'])
+    await expectRows(['a'])
   })
 
   it('joins the searchable fields with exactly one space and skips empty ones', async () => {
@@ -241,13 +269,31 @@ describe('TransactionsTable', () => {
     const input = screen.getByPlaceholderText('Пошук…')
     // senderName + projectName of `a` are adjacent after empty fields are dropped.
     await userEvent.type(input, 'sender alpha')
-    expect(rowOrder()).toEqual(['a'])
+    await expectRows(['a'])
     await userEvent.clear(input)
     await userEvent.type(input, 'sender  alpha')
-    expect(screen.queryAllByTestId(/^row-/)).toHaveLength(0)
+    await waitFor(() => expect(screen.queryAllByTestId(/^row-/)).toHaveLength(0))
     await userEvent.clear(input)
     await userEvent.type(input, 'senderalpha')
-    expect(screen.queryAllByTestId(/^row-/)).toHaveLength(0)
+    await waitFor(() => expect(screen.queryAllByTestId(/^row-/)).toHaveLength(0))
+  })
+
+  it('keeps a trailing space typed before the debounce writes q', async () => {
+    renderTable([a, b, c])
+    const input = screen.getByPlaceholderText('Пошук…')
+    await userEvent.type(input, 'sender ')
+    // Wait past the debounce: q = 'sender' lands in the URL, the text keeps its space.
+    await act(() => new Promise((r) => setTimeout(r, 300)))
+    expect(input).toHaveValue('sender ')
+    await userEvent.type(input, 'alpha')
+    expect(input).toHaveValue('sender alpha')
+    await expectRows(['a'])
+  })
+
+  it('resyncs the field when q changes from outside (the deep link)', () => {
+    renderTable([a, b, c], { initialSearch: { q: 'bob' } })
+    expect(screen.getByPlaceholderText('Пошук…')).toHaveValue('bob')
+    expect(rowOrder()).toEqual(['b'])
   })
 
   it('filters by type and by status through the selects and reports telemetry', async () => {
@@ -280,7 +326,7 @@ describe('TransactionsTable', () => {
     expect(statusSelect).toHaveTextContent('Усі статуси')
   })
 
-  it('shows «Скинути» for a type-only, status-only or search-only filter', async () => {
+  it('shows «Скинути» for a type-only or status-only filter, not for a search (P6)', async () => {
     renderTable([a, b, c])
     expect(screen.queryByRole('button', { name: /Скинути/ })).not.toBeInTheDocument()
     await chooseOption(0, 'Витрата')
@@ -290,7 +336,16 @@ describe('TransactionsTable', () => {
     expect(screen.getByRole('button', { name: /Скинути/ })).toBeInTheDocument()
     await userEvent.click(screen.getByRole('button', { name: /Скинути/ }))
     await userEvent.type(screen.getByPlaceholderText('Пошук…'), 'x')
-    expect(screen.getByRole('button', { name: /Скинути/ })).toBeInTheDocument()
+    await waitFor(() => expect(screen.queryAllByTestId(/^row-/)).toHaveLength(0))
+    expect(screen.queryByRole('button', { name: /Скинути/ })).not.toBeInTheDocument()
+  })
+
+  it('«Скинути» keeps the search and clears the filters (one rule, §6.1)', async () => {
+    renderTable([a, b, c], { initialSearch: { q: 'alice', status: 'PENDING' } })
+    expect(screen.queryAllByTestId(/^row-/)).toHaveLength(0)
+    await userEvent.click(screen.getByRole('button', { name: /Скинути/ }))
+    expect(rowOrder()).toEqual(['a'])
+    expect(screen.getByPlaceholderText('Пошук…')).toHaveValue('alice')
   })
 
   it('lists every type / status option plus the «all» entry under the placeholder', async () => {
@@ -346,7 +401,8 @@ describe('TransactionsTable', () => {
 
   it('shows the filtered empty state, then «Скинути» restores the rows', async () => {
     renderTable([a, b, c])
-    await userEvent.type(screen.getByPlaceholderText('Пошук…'), 'zzz')
+    await chooseOption(0, 'Витрата')
+    await chooseOption(1, 'Підтверджено')
     expect(screen.getByText('Нічого не знайдено — скиньте фільтри')).toBeInTheDocument()
     expect(
       screen.queryByText('Транзакцій ще немає — створіть першу кнопкою «Нова транзакція»'),
@@ -364,8 +420,8 @@ describe('TransactionsTable', () => {
     expect(screen.queryByText('Нічого не знайдено — скиньте фільтри')).not.toBeInTheDocument()
   })
 
-  it('seeds the status filter from initialStatus and exposes «Скинути»', async () => {
-    renderTable([a, b, c], { initialStatus: 'PENDING' })
+  it('reads the status filter from the ?status deep link and exposes «Скинути»', async () => {
+    renderTable([a, b, c], { initialSearch: { status: 'PENDING' } })
     expect(rowOrder()).toEqual(['b', 'c'])
     expect(screen.getAllByRole('combobox')[1]).toHaveTextContent('Очікує валідації')
     await userEvent.click(screen.getByRole('button', { name: /Скинути/ }))
@@ -404,6 +460,25 @@ describe('TransactionsTable', () => {
     expect(screen.queryByText('1–50 з 51')).not.toBeInTheDocument()
   })
 
+  it('hides the pager at 50 matching rows (A-5)', () => {
+    const fifty = Array.from({ length: 50 }, (_, i) => tx({ id: `f${i}` }))
+    renderTable(fifty)
+    expect(screen.queryByText(/1–50 з 50/)).not.toBeInTheDocument()
+    expect(screen.getAllByTestId(/^row-/)).toHaveLength(50)
+  })
+
+  it('pages through the URL: the next page shows the 51st row', async () => {
+    const many = Array.from({ length: 51 }, (_, i) =>
+      tx({
+        id: `p${i}`,
+        txDate: `2026-01-01T00:00:00.000Z`,
+        createdAt: `2026-01-01T00:00:${String(59 - i).padStart(2, '0')}.000Z`,
+      }),
+    )
+    renderTable(many, { initialSearch: { page: 2 } })
+    expect(rowOrder()).toEqual(['p50'])
+  })
+
   it('passes the clicked transaction to onDetail', async () => {
     const onDetail = vi.fn()
     renderTable([a], { onDetail })
@@ -429,6 +504,8 @@ describe('TransactionsTable', () => {
       loading: false,
       role: 'ADMIN',
       rates: undefined,
+      search: {},
+      onSearchChange: noop,
       onDetail: noop,
       ...handlers,
       onToggleShowDeleted: onToggle,

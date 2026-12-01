@@ -1,11 +1,11 @@
 import { useRoutePending } from '@/hooks/use-route-pending'
-import { createFileRoute } from '@tanstack/react-router'
+import { createFileRoute, useNavigate } from '@tanstack/react-router'
 import { StickyPageHeader } from '@/components/crm/StickyPageHeader'
 import { useQuery } from '@tanstack/react-query'
 import { Plus, Wallet } from 'lucide-react'
 import { useCallback, useMemo, useState } from 'react'
 import { Trans, useLingui } from '@lingui/react/macro'
-import type { TransactionDto, TransactionStatus } from '@crm/shared'
+import type { TransactionDto } from '@crm/shared'
 import { formatMonthLabel } from '@crm/shared'
 import { formatTxOrCreated } from './utils/tx-date'
 import { useLocale } from '@/lib/i18n'
@@ -21,6 +21,7 @@ import { api } from '@/lib/axios'
 import { financeApi } from './api'
 import { fmtAmount, STATUS_COLORS, STATUS_LABEL_MESSAGES, type ExchangeRates } from './constants'
 import { TransactionsTable } from './components/TransactionsTable'
+import { parseFinanceSearch, patchSearch, type FinanceSearch } from './finance-search'
 import { CreateTransactionDialog } from './components/dialogs/CreateTransactionDialog'
 import { resolveSalaryPrefillCurrency } from './components/dialogs/create-transaction/shared'
 import { ValidateDialog } from './components/dialogs/ValidateDialog'
@@ -43,37 +44,11 @@ import { DropFinancePage } from './components/DropFinancePage'
 import { ConfirmPayoutDialog } from '@/components/finance/ConfirmPayoutDialog'
 import { CompanySharePayoutStrip } from './components/CompanySharePayoutStrip'
 
-/**
- * Deep-link search params for /finance.
- *
- * `status` — optional pre-selected transaction-status filter (e.g. the
- * a deep link may carry `?status=PENDING`). Validated against
- * the known transaction statuses; anything unexpected is dropped (returns
- * undefined) so a malformed URL never poisons the filter UI.
- */
-type FinanceSearch = {
-  status?: TransactionStatus
-}
-
-const KNOWN_STATUSES: readonly TransactionStatus[] = [
-  'PENDING',
-  'VALIDATED',
-  'PENDING_PAYMENT',
-  'REJECTED',
-  'PAID',
-  'LOCKED',
-  'PENDING_CASH_CONFIRM',
-]
-
 export const Route = createFileRoute('/_authenticated/finance/')({
   component: FinancePage,
-  validateSearch: (search: Record<string, unknown>): FinanceSearch => {
-    const raw = search['status']
-    if (typeof raw === 'string' && (KNOWN_STATUSES as readonly string[]).includes(raw)) {
-      return { status: raw as TransactionStatus }
-    }
-    return {}
-  },
+  // URL schema §6.1 (finance-list spec): every invalid value is dropped, never thrown;
+  // `?status=PENDING` deep links keep working.
+  validateSearch: parseFinanceSearch,
 })
 
 // ── Main page ──────────────────────────────────────────────────────────────────
@@ -83,9 +58,17 @@ function FinancePage() {
   const locale = useLocale()
   const { denied } = useRoleGuard(['ADMIN', 'SENIOR', 'HR', 'DROP', 'JUNIOR'])
   const { user } = useAuth()
-  // Deep-link status filter (?status=PENDING).
-  // useSearch is hook-order-safe (called before the early returns below).
-  const { status: deepLinkStatus } = Route.useSearch()
+  // Filters live in the URL (§6.1). useSearch / useNavigate are hook-order-safe (called
+  // before the early returns below). Every change writes with `replace`, so Back leaves the
+  // screen instead of stepping through filter history.
+  const search = Route.useSearch()
+  const navigate = useNavigate()
+  const onSearchChange = useCallback(
+    (next: FinanceSearch) => {
+      void navigate({ to: '/finance', search: next, replace: true })
+    },
+    [navigate],
+  )
   const role = user?.role ?? ''
   const userId = user?.id ?? ''
 
@@ -106,8 +89,8 @@ function FinancePage() {
   const [deleteTx, setDeleteTx] = useState<TransactionDto | null>(null)
   // task-soft-delete-and-money-audit (AC3). ADMIN-only «показать
   // удалённые» toggle — default OFF, matching the server's default-hidden
-  // list. Reset is unnecessary: the query itself is gated by role below.
-  const [showDeleted, setShowDeleted] = useState(false)
+  // list. Now URL state (`?deleted=1`, §6.1); ignored for non-ADMIN below.
+  const showDeleted = search.deleted === '1'
   // task-soft-delete-and-money-audit (AC6). ADMIN-only restore dialog target.
   const [restoreTx, setRestoreTx] = useState<TransactionDto | null>(null)
   const [paySalaryTx, setPaySalaryTx] = useState<TransactionDto | null>(null)
@@ -518,7 +501,8 @@ function FinancePage() {
                   role={role}
                   rates={rates}
                   currentUserId={userId}
-                  {...(deepLinkStatus ? { initialStatus: deepLinkStatus } : {})}
+                  search={search}
+                  onSearchChange={onSearchChange}
                   onValidate={setValidateTx}
                   onEdit={setEditTx}
                   onAdminEdit={setAdminEditTx}
@@ -535,7 +519,10 @@ function FinancePage() {
                   {...(canSeeDeleted
                     ? {
                         showDeleted,
-                        onToggleShowDeleted: () => setShowDeleted((v) => !v),
+                        onToggleShowDeleted: () =>
+                          onSearchChange(
+                            patchSearch(search, { deleted: showDeleted ? undefined : '1' }),
+                          ),
                       }
                     : {})}
                 />

@@ -421,16 +421,20 @@ test.describe('Finance — фильтры и поиск', () => {
     ).toBeVisible()
   })
 
-  test('кнопка "Сбросить" появляется при активном фильтре и очищает его', async ({ asAdmin }) => {
+  // One «Скинути» rule (finance-list spec §6.1, P6): it clears the filters held in the URL
+  // and keeps the search; a search alone does not offer it.
+  test('«Скинути» clears the URL filters and keeps the search', async ({ asAdmin }) => {
     const uk = await loadMessages('uk')
     await mockTransactions(asAdmin, [TX_PENDING_SENIOR])
-    await asAdmin.goto('/finance')
-    await asAdmin.getByPlaceholder(assertInCatalog(uk, 'Пошук…')).fill('что-то')
-    await expect(
-      asAdmin.getByRole('button', { name: assertInCatalog(uk, 'Скинути') }),
-    ).toBeVisible()
-    await asAdmin.getByRole('button', { name: assertInCatalog(uk, 'Скинути') }).click()
-    await expect(asAdmin.getByPlaceholder(assertInCatalog(uk, 'Пошук…'))).toHaveValue('')
+    await asAdmin.goto('/finance?q=something&status=PAID')
+    const search = asAdmin.getByPlaceholder(assertInCatalog(uk, 'Пошук…'))
+    await expect(search).toHaveValue('something')
+    const reset = asAdmin.getByRole('button', { name: assertInCatalog(uk, 'Скинути') })
+    await expect(reset).toBeVisible()
+    await reset.click()
+    await expect(asAdmin).toHaveURL(/\/finance\?q=something$/)
+    await expect(search).toHaveValue('something')
+    await expect(reset).toBeHidden()
   })
 })
 
