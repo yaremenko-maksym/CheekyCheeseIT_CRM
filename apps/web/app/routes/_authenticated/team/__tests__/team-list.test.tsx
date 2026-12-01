@@ -100,11 +100,14 @@ describe('/team — nothing-found hint', () => {
     const failed = Promise.reject(new Error('500'))
     failed.catch(() => {})
     teamsReply.current = failed
-    const { client } = renderPage()
+    const { client, container } = renderPage()
     const search = await screen.findByPlaceholderText('Пошук за назвою…')
     await waitFor(() => expect(client.getQueryState(TEAMS_KEY)?.status).toBe('error'))
     fireEvent.change(search, { target: { value: 'zzz' } })
     expect(screen.queryByText(NOTHING_FOUND)).toBeNull()
+    // React 19 does not rethrow a render error into the test; it unmounts the tree. A non-empty
+    // container is what proves the page survived `teams` being undefined after the failure.
+    expect(container).not.toBeEmptyDOMElement()
   })
 
   it('a loaded list with matches shows no hint', async () => {
