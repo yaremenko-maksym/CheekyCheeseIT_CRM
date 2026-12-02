@@ -131,14 +131,6 @@ describe('parseLaraJobsTitle - "Position — Company"', () => {
     expect(parseLaraJobsTitle(raw)).toEqual({ title: raw.trim(), companyName: null })
   })
 
-  it('keeps a non-empty position and company as text, whatever the words', () => {
-    // Pins the empty-string guard: a non-empty side is never compared as empty.
-    expect(parseLaraJobsTitle('Stryker was here! — Stryker was here!')).toEqual({
-      title: 'Stryker was here!',
-      companyName: 'Stryker was here!',
-    })
-  })
-
   it('maps an empty title to an empty title', () => {
     expect(parseLaraJobsTitle('')).toEqual({ title: '', companyName: null })
   })

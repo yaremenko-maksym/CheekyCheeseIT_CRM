@@ -36,8 +36,9 @@ export const LARAJOBS_RECENT_WINDOW_MS = 14 * 24 * 60 * 60 * 1000
 const TITLE_SEPARATOR = ' — '
 
 /**
- * Split `Position — Company` at the LAST ` — `. Anything that does not yield a non-empty position AND
- * a non-empty company is returned whole, as the title, with no company.
+ * Split `Position — Company` at the LAST ` — `. A title without the separator is returned whole, with no
+ * company. Both sides of a found separator are non-empty: `whole` is trimmed, so the separator's leading
+ * space is never at index 0 and its trailing space never ends the string.
  */
 export function parseLaraJobsTitle(raw: string): { companyName: string | null; title: string } {
   const whole = raw.trim()
@@ -45,7 +46,6 @@ export function parseLaraJobsTitle(raw: string): { companyName: string | null; t
   if (at === -1) return { companyName: null, title: whole }
   const title = whole.slice(0, at).trim()
   const companyName = whole.slice(at + TITLE_SEPARATOR.length).trim()
-  if (title === '' || companyName === '') return { companyName: null, title: whole }
   return { companyName, title }
 }
 
