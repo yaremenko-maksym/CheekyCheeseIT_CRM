@@ -4,7 +4,7 @@ import type { ManagerSharePercentSource } from '@crm/shared'
  * Manager-role design §4.3 / plan PR 5a: the manager's share of a profit-layer row, with its
  * provenance. Written verbatim into `transactions.manager_id`, `manager_share_percent` and
  * `manager_share_percent_source` at insert and never recomputed on read (only the re-snapshot
- * rule of `manager-share-snapshot.util.ts` rewrites it).
+ * rule of `manager-share-resnapshot.util.ts` rewrites it).
  *
  * `percent` and `source` are null when the project has no manager, and also when it has one but
  * no percent is configured at any level: the senior resolver's hard-coded fallback has no

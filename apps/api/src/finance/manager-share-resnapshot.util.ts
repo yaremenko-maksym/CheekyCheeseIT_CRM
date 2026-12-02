@@ -3,6 +3,7 @@ import type { DatabaseService } from '../database/database.service'
 import { projects } from '../database/schema'
 import type { DrizzleTx } from '../database/types'
 import {
+  NO_MANAGER,
   resolveManagerShareSnapshot,
   type ManagerShareSnapshot,
 } from './manager-share-snapshot.util'
@@ -13,12 +14,6 @@ const SNAPSHOT_TYPES: ReadonlySet<string> = new Set([
   'DROP_INCOME',
   'ADMIN_INCOME',
 ])
-
-const NO_MANAGER: ManagerShareSnapshot = {
-  managerId: null,
-  managerSharePercent: null,
-  managerSharePercentSource: null,
-}
 
 export type ManagerShareResnapshot = {
   /** Spread into the edit's UPDATE. */
@@ -55,7 +50,6 @@ export async function resnapshotManagerShare(
   const projectId = projectMoved ? change.projectId : row.projectId
   const project = projectId
     ? await conn.query.projects.findFirst({
-        // Stryker disable next-line ObjectLiteral: the `where` shape is unobservable from a mocked unit double (a `vi.fn()` returns its canned row whatever the filter); the real filter is exercised by the admin-edit integration spec against Postgres.
         where: eq(projects.id, projectId),
       })
     : undefined

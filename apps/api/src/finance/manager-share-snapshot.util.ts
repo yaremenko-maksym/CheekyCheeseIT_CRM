@@ -19,6 +19,13 @@ export type ManagerShareSnapshotProject = {
   dropId: string | null | undefined
 }
 
+/** The snapshot of an income with no manager. */
+export const NO_MANAGER: ManagerShareSnapshot = {
+  managerId: null,
+  managerSharePercent: null,
+  managerSharePercentSource: null,
+}
+
 /**
  * Manager-role plan PR 5a: loads what `resolveManagerShare` needs for one project and returns
  * the snapshot columns every income insert writes. The manager is `projects.managerId` only.
@@ -34,25 +41,21 @@ export async function resolveManagerShareSnapshot(
   project: ManagerShareSnapshotProject,
 ): Promise<ManagerShareSnapshot> {
   const managerId = project.managerId
-  if (!managerId) {
-    return { managerId: null, managerSharePercent: null, managerSharePercentSource: null }
-  }
-
-  const manager = await conn.query.users.findFirst({
-    // Stryker disable next-line ObjectLiteral,ArrayDeclaration: the `where` / `columns` shape is unobservable from a mocked unit double (a `vi.fn()` returns its canned row whatever the filter); the real filter is exercised by manager-share-setters.integration.spec.ts against Postgres.
-    where: eq(users.id, managerId),
-    // Stryker disable next-line ObjectLiteral,BooleanLiteral: same — column projection, integration-only.
-    columns: { managerSharePercent: true },
-  })
+  if (!managerId) return NO_MANAGER
 
   const memberIds = [project.seniorId, project.dropId].filter((id): id is string => !!id)
-  const memberships = memberIds.length
-    ? await conn.query.teamMembers.findMany({
-        // Stryker disable next-line ObjectLiteral,ArrayDeclaration: membership filter shape, integration-only (see above).
-        where: and(inArray(teamMembers.userId, memberIds), isNull(teamMembers.leftAt)),
-        with: { team: true },
-      })
-    : []
+  const [manager, memberships] = await Promise.all([
+    conn.query.users.findFirst({
+      where: eq(users.id, managerId),
+      columns: { managerSharePercent: true },
+    }),
+    memberIds.length
+      ? conn.query.teamMembers.findMany({
+          where: and(inArray(teamMembers.userId, memberIds), isNull(teamMembers.leftAt)),
+          with: { team: true },
+        })
+      : [],
+  ])
 
   const teams = new Map<string, { managerSharePercentOverride: number | null }>()
   for (const { team } of memberships) {
