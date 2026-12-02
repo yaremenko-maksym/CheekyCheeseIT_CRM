@@ -377,8 +377,11 @@ test.describe('MANAGER role (PR 3): real API', () => {
           .getByTestId('user-dialog-legal-full-name')
           .fill(`E2E Junior Testovych ${suffix}`)
         await dialog.getByTestId('user-dialog-junior-project-trigger').click()
+        // His own project renders first, so the zero below is read from a rendered list.
+        const ownOption = page.getByRole('option', { name: projA.label })
+        await expect(ownOption).toBeVisible()
         await expect(page.getByRole('option', { name: projB.label })).toHaveCount(0)
-        await page.getByRole('option', { name: projA.label }).click()
+        await ownOption.click()
 
         const created = page.waitForResponse(
           (r) => r.request().method() === 'POST' && new URL(r.url()).pathname === '/api/users',

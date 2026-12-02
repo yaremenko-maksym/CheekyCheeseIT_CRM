@@ -404,9 +404,10 @@ export function buildEditUpdatePayload(
   // CR5-L-1 (manager-role plan PR 3): the team fields go on the wire only when they differ from the
   // seeded team. An untouched save would otherwise re-send them and trip the API's team-scope check
   // (a MANAGER editing a senior whose edit team he cannot write). No seeded team: no evidence, omit.
+  const seededHrIds = new Set(seededTeam?.hrIds)
   const hrIdsChanged =
     !!seededTeam &&
-    (hrIds.length !== seededTeam.hrIds.length || hrIds.some((id) => !seededTeam.hrIds.includes(id)))
+    (hrIds.length !== seededTeam.hrIds.length || hrIds.some((id) => !seededHrIds.has(id)))
   const teamChannelChanged = !!seededTeam && normalizedTeamChannel !== seededTeam.telegramChannel
 
   const payload: AdminUpdateUserDto = {

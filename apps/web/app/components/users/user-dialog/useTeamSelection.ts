@@ -13,17 +13,22 @@ export type SeededTeamSnapshot = { hrIds: string[]; telegramChannel: string | nu
  * Mirrors `seniorEditTeamId` (apps/api/src/users/team-lookup.util.ts), the team a SENIOR edit
  * writes to: a regular team before a drop team, a live team before an archived one, then the
  * lowest id. Seeding from any other team would show (and re-send) another team's HRs and channel.
+ * `teams` holds live and archived teams (`/teams?archived=all` in useUserDialogData).
  */
 function seniorEditTeam(teams: TeamDto[], seniorId: string): TeamDto | undefined {
   const rank = (t: TeamDto) => (t.type === 'DROP' ? 2 : 0) + (t.archivedAt ? 1 : 0)
-  return (
-    teams
-      .filter((t) =>
-        t.members.some((m) => m.userId === seniorId && m.role === 'SENIOR' && !m.leftAt),
-      )
-      // Team ids are distinct lowercase UUIDs: localeCompare orders them as the API's "lowest id" does.
-      .sort((a, b) => rank(a) - rank(b) || a.id.localeCompare(b.id))[0]
-  )
+  return teams
+    .filter((t) => t.members.some((m) => m.userId === seniorId && m.role === 'SENIOR' && !m.leftAt))
+    .reduce<TeamDto | undefined>(
+      (best, t) =>
+        !best ||
+        rank(t) < rank(best) ||
+        // Team ids are distinct lowercase UUIDs: localeCompare orders them as the API's "lowest id" does.
+        (rank(t) === rank(best) && t.id.localeCompare(best.id) < 0)
+          ? t
+          : best,
+      undefined,
+    )
 }
 
 type UseTeamSelectionArgs = {
