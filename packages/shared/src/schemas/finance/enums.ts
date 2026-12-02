@@ -119,6 +119,20 @@ export const dropSharePercentSourceSchema = z.enum(['PROJECT', 'USER_DEFAULT'])
 export type DropSharePercentSource = z.infer<typeof dropSharePercentSourceSchema>
 
 /**
+ * Manager-role plan PR 5a. Provenance of the manager share percent snapshotted on an income
+ * transaction (`transactions.manager_share_percent_source`). Same hierarchy as the senior share:
+ *   - `'PROJECT'`      — `projects.managerSharePercentOverride` was set.
+ *   - `'TEAM'`         — exactly one live team of the project's senior / drop, managed by the
+ *                        project's manager, carries `teams.managerSharePercentOverride`.
+ *   - `'USER_DEFAULT'` — fell back to the manager's `users.managerSharePercent`.
+ *
+ * Null on a row with no manager, with no percent configured at any level, and on every row
+ * written before the column existed (no backfill).
+ */
+export const managerSharePercentSourceSchema = z.enum(['PROJECT', 'TEAM', 'USER_DEFAULT'])
+export type ManagerSharePercentSource = z.infer<typeof managerSharePercentSourceSchema>
+
+/**
  * server-text PR3 — the stable CODE stored in `transactions.sender_label` /
  * `receiver_label` when the shared company account is the party (settle-by-
  * company, COMPANY_DEPOSIT, DIVIDEND_TO_ADMIN, company-funded EXPENSE/SALARY).
