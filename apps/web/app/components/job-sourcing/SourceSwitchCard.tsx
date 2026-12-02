@@ -74,8 +74,9 @@ export function SourceSwitchCard({
   /** The queue-page section leaves the trigger mode out; the suggestion dialog keeps it. */
   showTrigger: boolean
 }) {
-  // Reads Date.now() for paused / blocked: memoized on an unchanged `source`, a re-render after a
-  // pause ended would still show it as paused.
+  // Reads Date.now() for paused / blocked. Today the compiler's cache key also holds the whole
+  // `useMutation` result, a new object every render, so the block re-runs anyway; the directive
+  // keeps the card correct if that result ever becomes stable (a pause that ended reading as paused).
   'use no memo'
   const { i18n, t } = useLingui()
   const locale = useLocale()

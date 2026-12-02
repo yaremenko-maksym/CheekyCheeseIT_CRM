@@ -64,7 +64,7 @@
 
 - name: ai-review-ready
   color: 0075ca
-  description: 'Coder finished — triggers Reviewer + AutoTest dispatch'
+  description: 'PR ready for review (informational; removed by Master per the label and User Testing gate)'
 
 - name: awaiting-pm-review
   color: FFA500
@@ -76,7 +76,7 @@
 
 - name: do-not-merge
   color: b60205
-  description: 'Reviewer вернул Verdict: BLOCK — мердж запрещён до фикса'
+  description: 'Verdict: BLOCK — merge forbidden until the fix passes the label and User Testing gate'
 
 - name: ci-failed
   color: d73a4a
