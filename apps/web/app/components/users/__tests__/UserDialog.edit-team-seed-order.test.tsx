@@ -97,7 +97,7 @@ const seniorTeam = {
   name: 'Team',
   type: 'REGULAR',
   archivedAt: null,
-  telegramChannel: 'team_channel_x',
+  telegramChannel: 'team_channel_x' as string | null,
   members: [
     { userId: 'senior-1', role: 'SENIOR', leftAt: null },
     { userId: 'hr-1', role: 'HR', leftAt: null },
@@ -105,7 +105,9 @@ const seniorTeam = {
 }
 
 // Stable references, as TanStack Query returns: a new array per render would re-run the seed effects forever.
-const teamsData = [seniorTeam]
+const teamsWithChannel = [seniorTeam]
+const teamsWithoutChannel = [{ ...seniorTeam, telegramChannel: null }]
+let teamsData = teamsWithChannel
 const profileData = {
   user: seniorUser,
   permissions: { tabs: [], actions: [], fields: {} },
@@ -173,6 +175,7 @@ describe('UserDialog — SENIOR edit: team seed survives the profile re-seed (QA
     vi.clearAllMocks()
     loaded.teams = false
     loaded.profile = false
+    teamsData = teamsWithChannel
     mockPatch.mockResolvedValue({ data: seniorUser })
   })
 
@@ -196,6 +199,17 @@ describe('UserDialog — SENIOR edit: team seed survives the profile re-seed (QA
       const body = await submitAndGetBody()
       expect(body).toHaveProperty('teamTelegramChannel', 'new_channel')
       expect(body).not.toHaveProperty('hrIds')
+    },
+  )
+
+  it.each(['teams', 'profile'] as const)(
+    'a team without a channel (%s query first): untouched save leaves it unset',
+    async (first) => {
+      teamsData = teamsWithoutChannel
+      const channel = await openWithLoadOrder(first)
+      const body = await submitAndGetBody()
+      expect(channel).toHaveValue('')
+      expect(body).not.toHaveProperty('teamTelegramChannel')
     },
   )
 })
