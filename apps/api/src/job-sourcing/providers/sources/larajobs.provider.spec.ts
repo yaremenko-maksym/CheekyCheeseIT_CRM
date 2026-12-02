@@ -42,7 +42,7 @@ describe('LARAJOBS_RSS collect on the trimmed /rss capture', () => {
     expect(
       batch.observations.map((o) => [
         o.sourcePostingUrl,
-        o.nativeId,
+        o.identity.nativeId,
         o.normalized.publishedAt?.toISOString(),
       ]),
     ).toEqual([
@@ -62,7 +62,7 @@ describe('LARAJOBS_RSS collect on the trimmed /rss capture', () => {
         '2026-12-02T07:33:57.000Z',
       ],
     ])
-    expect(batch.observations.every((o) => o.normalized.description === null)).toBe(true)
+    expect(batch.observations.map((o) => o.normalized.descriptionMd)).toEqual(['', '', ''])
   })
 
   it('fetches /rss once: the next-page cursor is not followed', async () => {
