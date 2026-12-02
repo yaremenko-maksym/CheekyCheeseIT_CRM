@@ -741,6 +741,17 @@ describe.skipIf(!hasDatabaseUrl())('drop-share-pending-parity backfill script (r
     // Make sure the backup table exists, then strip it back to the pre-PR-4 shape: on prod it
     // was created long before transactions.period_month, and CREATE TABLE IF NOT EXISTS skips.
     await runBackfill()
+    // Snapshot the column (values + nullability) so the finally restores it exactly: earlier
+    // cases' backup rows may outlive their source transactions, so no join can refill them.
+    const before = await _pool!.query<{ id: string; period_month: string | null }>(
+      `SELECT id, period_month FROM _drop_share_pending_parity_backup_20260727`,
+    )
+    const wasNotNull = await _pool!.query(
+      `SELECT 1 FROM information_schema.columns
+        WHERE table_schema = current_schema()
+          AND table_name = '_drop_share_pending_parity_backup_20260727'
+          AND column_name = 'period_month' AND is_nullable = 'NO'`,
+    )
     await _pool!.query(
       `ALTER TABLE _drop_share_pending_parity_backup_20260727 DROP COLUMN IF EXISTS period_month`,
     )
@@ -756,18 +767,22 @@ describe.skipIf(!hasDatabaseUrl())('drop-share-pending-parity backfill script (r
       expect(backupRow.rowCount).toBe(1)
       expect(backupRow.rows[0]!.period_month).toMatch(/^\d{4}-\d{2}$/)
     } finally {
-      // The backup table persists across runs: put back the shape a fresh
-      // `LIKE transactions INCLUDING ALL` copy has (period_month NOT NULL).
+      // The backup table persists across runs: put the column back as it was (a fresh
+      // `LIKE transactions INCLUDING ALL` copy has it NOT NULL), even when the case failed.
       await _pool!.query(
         `ALTER TABLE _drop_share_pending_parity_backup_20260727 ADD COLUMN IF NOT EXISTS period_month varchar(7)`,
       )
       await _pool!.query(
-        `UPDATE _drop_share_pending_parity_backup_20260727 b SET period_month = t.period_month
-           FROM transactions t WHERE t.id = b.id AND b.period_month IS NULL`,
+        `UPDATE _drop_share_pending_parity_backup_20260727 b SET period_month = s.period_month
+           FROM unnest($1::uuid[], $2::varchar[]) AS s(id, period_month)
+          WHERE b.id = s.id AND b.period_month IS NULL`,
+        [before.rows.map((r) => r.id), before.rows.map((r) => r.period_month)],
       )
-      await _pool!.query(
-        `ALTER TABLE _drop_share_pending_parity_backup_20260727 ALTER COLUMN period_month SET NOT NULL`,
-      )
+      if (wasNotNull.rowCount === 1) {
+        await _pool!.query(
+          `ALTER TABLE _drop_share_pending_parity_backup_20260727 ALTER COLUMN period_month SET NOT NULL`,
+        )
+      }
     }
   })
 })
