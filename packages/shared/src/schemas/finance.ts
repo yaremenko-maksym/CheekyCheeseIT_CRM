@@ -220,3 +220,8 @@ export type {
   DepositStatusDto,
   CreateDividendDto,
 } from './finance/company-account'
+export {
+  managerSharePercentBodySchema,
+  managerSharePercentResponseSchema,
+} from './finance/manager-share'
+export type { ManagerSharePercentBody, ManagerSharePercentResponse } from './finance/manager-share'
