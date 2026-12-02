@@ -71,12 +71,12 @@ The tier aliases resolve to the **newest** version (5.x). Two levers: the **tier
 ### Escalation ladder: haiku → sonnet → opus
 
 - **haiku → sonnet** when: the agent is stuck / looped on mechanics, the auto-gate does not pass on the second attempt
-- **sonnet → opus** when: a second `Verdict: BLOCK` in a row or a failed run (see below)
+- **sonnet → opus** when: `review_rounds` reaches 2 (`contracts.md` §4) or a failed run (see below)
 - **straight to opus** when: a knowingly critical-path zone (money / RBAC / security / migrations / a cross-zone contract / architecture) — without trying the lower one
 
 ### Escalation → `opus`
 
-- A second `Verdict: BLOCK` in a row on one task (`review_rounds == 2`) — Fix-task re-dispatch Coder with `model="opus"`
+- `review_rounds == 2` (`contracts.md` §4: a second head with a blocking code / security / spec verdict) — Fix-task re-dispatch Coder with `model="opus"`
 - Task file: a Drizzle migration + a cross-module refactor / finance calculation logic / company-account — Straight to `## Model: opus` in the task file
 - Flaky Mode 4: sonnet-AutoTest did not find the root cause on the first pass — Re-dispatch with `model="opus"`
 - An agent cut off / got lost twice on the same multi-step task — Re-dispatch with the top tier + a reduced scope

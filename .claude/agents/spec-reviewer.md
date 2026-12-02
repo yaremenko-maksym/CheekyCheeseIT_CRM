@@ -98,9 +98,11 @@ From the task write out: the section `## Acceptance criteria` (each item — a s
 
 `## Concurrency design` (`contracts.md` §2.3) — read the task-file section and its PR-body mirror. A
 `SPEC-` finding: a check-then-write path in the diff that bypasses the named helper; a design change in
-the code that the PR-body section does not carry; a §2.1 check-then-write PR without the section
-(addressed to Master); a critical-zone PR whose diff writes in two or more domains (`contracts.md`
-§2.1 "Split by domain").
+the code that the PR-body section does not carry; a PR-body copy that differs from the task-file copy,
+or a §2.1 check-then-write PR without the section (both addressed to Master); a critical-zone PR whose
+diff writes in two or more domains (`contracts.md` §2.1 "Split by domain"). A valid
+`Domain waiver: <ref>` line in the PR body ends the domain check: write `Domain waiver seen: <ref>` in
+the review body instead of a finding.
 
 ### Step 3: Take the diff
 

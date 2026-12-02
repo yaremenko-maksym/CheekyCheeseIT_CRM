@@ -111,7 +111,9 @@ Read the PR description + the linked `.claude/tasks/task-<slug>.md`.
 
 **Concurrency design.** The design lives in the task-file section `## Concurrency design` and its
 PR-body mirror (`contracts.md` §2.3; when they differ, the PR-body copy wins). If the pair exists,
-review the whole PR against it on every round, not only the round's delta. Tag every race finding on
+compare the two copies (a mismatch is a finding addressed to Master), review the whole PR against the
+design on every round, not only the round's delta, and write
+`Scope: whole PR vs Concurrency design @ <sha>` in the review body (any line but the first). Tag every race finding on
 its line, e.g. `CR-L-2 [CONC writer=ADMIN impact=none conf=MED]` (`writer` = the concurrent writer's
 role, `ADMIN` = the ADMIN role only; `impact` = `none | data | rbac | money`; `conf` = your confidence,
 `HIGH | MED | LOW`); the `Findings:` line keeps bare identifiers. Post every `[CONC]` finding whatever

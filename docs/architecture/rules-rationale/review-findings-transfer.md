@@ -128,7 +128,7 @@ Accepted best-effort entries need an id, a backlog reference and a stop-rule fit
 escalation and the `review_rounds >= 3` breaker merged into one A3 escalation. "Fewer open findings
 per round" became the goal the devices enforce, because it had no countable unit.
 
-**Fix round 2 (PR #1562 review).** Only a security-reviewer HIGH/MED finding starts a round before the
+**Fix round 2 (PR #1562 review).** Only a security-reviewer finding of severity HIGH/MED starts a round before the
 review set is complete; a correctness `Verdict: BLOCK` waits for the set like any other finding, so
 one round still carries every finding of the head. The `[CONC]` tag gained `conf=`: every race is
 posted, but only `conf=HIGH` counts toward `Verdict: BLOCK`, and a security-reviewer race at
@@ -138,7 +138,21 @@ winning, so the design reviewers check against has one author and one authoritat
 Escalation counts the third or any later round, and stop-rule acceptances do not count toward a
 class, so an accepted race cannot itself trigger an owner escalation.
 
+**Fix round 3 (PR #1562 review).** Three words had drifted. `review_rounds` was defined per event in
+one place and per head in another, and the §6 row still said "3 times in a row"; it became one counter
+(distinct heads with a blocking code, security or spec verdict) that every user cites. Spec reviews
+posted `Spec Review: FAIL` because a dispatch brief used it, so the vocabulary is pinned to
+`PASS | ISSUES | BLOCK` and the brief must name it. "Security HIGH/MED" was read as confidence by one
+reviewer and severity by another; it now always means severity, and stop-rule eligibility became one
+tag check (severity L, `writer=ADMIN`, `impact=none`, plus `conf=LOW` for security) with the eligible
+set unchanged. A `[CONC]` finding that fails the check goes into the fix task even under `APPROVE`.
+The ledger gained a fixed home, a class id per finding (so escalation is auditable), a design-review
+row (so whole-PR review has an artifact) and the owner's answer as an `Owner decision:` line. The
+Concurrency design is frozen while a set runs, so all reviews of one head judge the same design.
+
 **Verification condition.** On a critical-zone PR with a Concurrency design, no fix round contains
-only findings the stop rule would close (LOW `[CONC]` findings tagged `writer=ADMIN impact=none`, and
-`conf=LOW` when security-reviewer raised them), and the PR body's `### Accepted (stop rule)` section
-lists every stop-rule acceptance with a backlog reference.
+only findings the stop rule would close (severity-L `[CONC]` findings tagged `writer=ADMIN impact=none`,
+and `conf=LOW` when security-reviewer raised them), and the PR body's `### Accepted (stop rule)` section
+lists every stop-rule acceptance with a backlog reference. Every round has a `task-fix-pr-<N>.md` whose
+`## Review set ledger` carries a class id per finding, so a repeated class is a string match across
+round blocks.

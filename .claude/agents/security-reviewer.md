@@ -124,7 +124,9 @@ Master passes the list of sensitive paths in the dispatch prompt. If he did not 
 
 **Concurrency design.** The design lives in the task-file section `## Concurrency design` and its
 PR-body mirror (`contracts.md` §2.3; when they differ, the PR-body copy wins). If the pair exists,
-review the whole PR against it on every round, not only the round's delta. Tag every race finding on
+compare the two copies (a mismatch is a finding addressed to Master), review the whole PR against the
+design on every round, not only the round's delta, and write
+`Scope: whole PR vs Concurrency design @ <sha>` in the review body (any line but the first). Tag every race finding on
 its line, e.g. `SR-L-2 [CONC writer=ADMIN impact=none conf=MED]` (`writer` = the concurrent writer's
 role, `ADMIN` = the ADMIN role only; `impact` = `none | data | rbac | money`; `conf` = your confidence,
 `HIGH | MED | LOW`); the `Findings:` line keeps bare identifiers. Post every `[CONC]` finding whatever
@@ -133,7 +135,8 @@ its confidence; it counts toward `Verdict: BLOCK` only at `conf=HIGH`. Its `<SEV
 best-effort entry that itself meets the stop rule is not a finding; a Coder-added entry, an entry
 missing any of an id, a backlog ref or a stop-rule fit (or owner decision), or a §2.1
 check-then-write PR without the section is one (the last is addressed to Master). A `[CONC]` finding
-of yours at `conf=HIGH` / `MED`, or with impact other than `none`, is outside the stop rule. Details:
+of yours is eligible for the stop rule only at severity L, `writer=ADMIN`, `impact=none` and
+`conf=LOW`; any other is ordinary. Details:
 `contracts.md` §2.3, §4.2.
 
 ### Step 1.5: Read each file in the sensitive paths
