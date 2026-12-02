@@ -626,6 +626,8 @@ describe('PendingSettlementService.settleByCompany', () => {
     // The pre-existing `amount` column is left completely untouched too —
     // same invariant, the mirror of the DROP-side assertion elsewhere.
     expect('amount' in flips[0]!).toBe(false)
+    // manager-role plan PR 4 (AC 3): settling in place keeps the IOU's period.
+    expect('periodMonth' in flips[0]!).toBe(false)
     // Mutation gate (i18n stage 4 Task 2): pins the ledger note text — a
     // deliberate direct-uk literal, NOT routed through the api-errors
     // catalog (Task 2 plan Step 7: internal bookkeeping text, not a
