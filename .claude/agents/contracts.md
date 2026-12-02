@@ -327,7 +327,9 @@ See `spec-reviewer.md` for the full workflow.
 
 **Order on an approving verdict with a stop-rule-failing `[CONC]` finding.** The fix-task comes
 first. While it is open, Master sets no `awaiting-pm-review` label and starts no User Testing; both
-follow once the complete review set (§4.2 device 1) has re-run on the new head.
+follow once the complete review set (§4.2 device 1) has re-run on the new head, with no blocking
+verdict and no open fix-task. An early `Verdict: APPROVE` / `Spec Review: PASS` changes nothing on its
+own; the security HIGH/MED early start only starts the fix round (device 1).
 
 **`review_rounds` — the one breaker counter.** It counts the distinct heads of the PR that received at
 least one blocking verdict: code-reviewer `Verdict: BLOCK`, security-reviewer `Verdict: BLOCK`, or
@@ -490,8 +492,8 @@ severity. A reviewer posts every `[CONC]` finding whatever its confidence (the P
 `code-reviewer.md` / `security-reviewer.md` does not apply) and records that confidence in the tag as
 `conf=`. A stop-rule-eligible `[CONC]` finding (severity L, `writer=ADMIN`, `impact=none`; device 3)
 never counts toward `Verdict: BLOCK` and never moves `review_rounds`, whatever its `conf=`: a review
-whose only `conf=HIGH` findings are eligible is `Verdict: APPROVE`, and the `### Accepted (stop
-rule)` PR-body line is the record. Confidence decides one thing only, for a `[CONC]` finding that
+whose only blocking candidates are eligible `[CONC]` findings is `Verdict: APPROVE`, and the
+`### Accepted (stop rule)` PR-body line is the record. Confidence decides one thing only, for a `[CONC]` finding that
 fails the stop-rule check: it counts toward `Verdict: BLOCK` only at `conf=HIGH`. Severity and confidence are separate fields: wherever a rule names a security-reviewer
 HIGH / MED finding, HIGH / MED is its **severity** (`SR-H-` / `SR-M-`), never its `conf=`. Tag
 format: `review-findings-transfer.md` §1.
@@ -501,7 +503,7 @@ format: `review-findings-transfer.md` §1.
    not only §2.1); spec; copy (its §4.1 trigger); manual-qa / ui-ux-designer when dispatched; Master's
    second opinion. A review skipped through a light-track or Flow Gate `Skip-<Step>:` line is out of
    the set. A reviewer that dies or is rate-limited is re-dispatched (same role, model per routing),
-   never waited on. Only a posted security-reviewer finding of severity HIGH / MED (a `[CONC]` finding whatever its
+   never waited on. Only a posted security-reviewer finding of severity HIGH / MED (a `[CONC]` one included, whatever its
    `conf=`) starts the round before the set is complete; an early-started round is still a review round on that
    head, and if it carries a blocking verdict it counts in `review_rounds`. Master then cancels the
    pending reviews, and they re-run on the new head.
@@ -525,7 +527,7 @@ format: `review-findings-transfer.md` §1.
    - review: manual-qa — <report path>
    - review: design — <report path>
    - finding: CR-M-1 — class: lock-order — fix item 2
-   - finding: SR-L-2 — class: archived-at-recheck — Accepted (stop rule), backlog <ref>
+   - finding: SR-L-2 [CONC writer=ADMIN impact=none conf=HIGH] — class: archived-at-recheck — Accepted (stop rule), backlog <ref>
    - finding: SPEC-3 — class: design-missing — Master: section written
    - Owner decision: <date> <scope>
    - waiver: <ref> — confirmed
@@ -554,7 +556,7 @@ format: `review-findings-transfer.md` §1.
    500 above) — the owner's "security HIGH/MED" exclusion is a severity exclusion, and severity L
    already excludes it. A second-opinion `[CONC]`
    finding carries no reviewer tag: Master verifies it and re-issues it with the tag (writer / impact /
-   conf) before the check. Master applies the reviewer's tag as written; a missing or unclear tag fails
+   conf) before the check; the full tag for a race finding — including a second-opinion finding Master re-issues with a tag — is carried by the ledger finding row (device 1), and the eligibility check reads that row. Master applies the reviewer's tag as written; a missing or unclear tag fails
    the check. For an eligible finding, Master opens a backlog item and writes `<ID> — backlog <ref>`
    under the PR-body section `### Accepted (stop rule)`, plus the finding's report line
    (`review-findings-transfer.md` §3). A `[CONC]` finding that fails the check is an ordinary finding

@@ -1,3 +1,6 @@
+> Superseded history (closed task); not a template. Current reviewer output formats:
+> .claude/agents/contracts.md §4.
+
 # Review round 1 — PR #1444 (branch `feat/sources-sitemap-trio-3`, head 6fb39b422, base `main` @ e7e4bfb02)
 
 READ-ONLY. Do not edit, create or commit any file in any checkout. Do not post to GitHub: return your review text.

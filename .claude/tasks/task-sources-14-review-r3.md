@@ -1,3 +1,6 @@
+> Superseded history (closed task); not a template. Current reviewer output formats:
+> .claude/agents/contracts.md §4.
+
 # Review round 3 — PR #1445 (branch `feat/sources-dice-nofluff`, head ae38aa064, base `main` @ 4c1d2bc1f)
 
 READ-ONLY. Do not edit, create or commit any file in any checkout. Do not post to GitHub: return your review text.

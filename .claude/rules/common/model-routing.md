@@ -136,4 +136,4 @@ Checked by eye over the transcript — no gate. Violations: an orchestrator turn
 ## Related rules
 
 - `.claude/rules/common/light-track.md` — the master session's light track.
-- `.claude/agents/contracts.md` §3 — dispatch matrices (whom to dispatch); this rule — with which tier.
+- `.claude/agents/contracts.md` §2 (task file -> agent) and §3.x (dispatch decisions); this rule — with which tier.

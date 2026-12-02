@@ -131,7 +131,7 @@ per round" became the goal the devices enforce, because it had no countable unit
 **Fix round 2 (PR #1562 review).** Only a security-reviewer finding of severity HIGH/MED starts a round before the
 review set is complete; a correctness `Verdict: BLOCK` waits for the set like any other finding, so
 one round still carries every finding of the head. The `[CONC]` tag gained `conf=`: every race is
-posted, but only `conf=HIGH` counts toward `Verdict: BLOCK`, and a security-reviewer race at
+posted, but only `conf=HIGH` counts toward `Verdict: BLOCK` (narrowed in fix round 5: a stop-rule-eligible race never counts), and a security-reviewer race at
 `conf=HIGH` / `MED` stays outside the stop rule (superseded in fix round 4). "Accepted by design" was narrowed to races that meet
 the stop rule themselves. The Concurrency design became Master-edited only, with the PR-body copy
 winning, so the design reviewers check against has one author and one authoritative copy.
@@ -156,9 +156,7 @@ top of it only narrowed the owner's rule. Eligibility is one tag check: severity
 `impact=none`.
 
 **Fix round 5 (PR #1562 review, 2026-12-02).** A stop-rule-eligible `[CONC]` finding never counts
-toward `Verdict: BLOCK` and never moves `review_rounds`, whatever its `conf=`; a review whose only
-`conf=HIGH` findings are eligible is `Verdict: APPROVE`, and the `### Accepted (stop rule)` PR-body
-line is the record. Otherwise an eligible `conf=HIGH` race would block the PR and count a round that
+toward `Verdict: BLOCK` and never moves `review_rounds`, whatever its `conf=`; a review whose only blocking candidates are eligible `[CONC]` findings is `Verdict: APPROVE`, and the `### Accepted (stop rule)` PR-body line is the record. Otherwise an eligible `conf=HIGH` race would block the PR and count a round that
 the stop rule exists to prevent. "Counts toward BLOCK at `conf=HIGH`" now applies only to findings
 that fail the stop-rule check.
 
