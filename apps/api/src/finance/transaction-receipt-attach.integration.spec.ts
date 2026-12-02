@@ -199,21 +199,19 @@ describe.skipIf(!hasDatabaseUrl())(
         // tx_date is NOT NULL (backlog 338); the value a real writer persists.
         txDate: resolveTransactionDate(null),
       }
-      await db
-        .insert(transactions)
-        .values([
-          withPeriodMonth({ ...baseTx, id: TX_URL, status: 'VALIDATED', currency: 'USD' }),
-          withPeriodMonth({ ...baseTx, id: TX_USDT, status: 'VALIDATED', currency: 'USDT' }),
-          withPeriodMonth({ ...baseTx, id: TX_FILE, status: 'VALIDATED', currency: 'USD' }),
-          withPeriodMonth({
-            ...baseTx,
-            id: TX_PAID,
-            status: 'PAID',
-            currency: 'USD',
-            receiptExternalUrl: ANY_URL,
-          }),
-          withPeriodMonth({ ...baseTx, id: TX_OLD, status: 'PAID', currency: 'USD' }),
-        ])
+      await db.insert(transactions).values([
+        withPeriodMonth({ ...baseTx, id: TX_URL, status: 'VALIDATED', currency: 'USD' }),
+        withPeriodMonth({ ...baseTx, id: TX_USDT, status: 'VALIDATED', currency: 'USDT' }),
+        withPeriodMonth({ ...baseTx, id: TX_FILE, status: 'VALIDATED', currency: 'USD' }),
+        withPeriodMonth({
+          ...baseTx,
+          id: TX_PAID,
+          status: 'PAID',
+          currency: 'USD',
+          receiptExternalUrl: ANY_URL,
+        }),
+        withPeriodMonth({ ...baseTx, id: TX_OLD, status: 'PAID', currency: 'USD' }),
+      ])
     })
 
     afterAll(async () => {
