@@ -132,7 +132,7 @@ per round" became the goal the devices enforce, because it had no countable unit
 review set is complete; a correctness `Verdict: BLOCK` waits for the set like any other finding, so
 one round still carries every finding of the head. The `[CONC]` tag gained `conf=`: every race is
 posted, but only `conf=HIGH` counts toward `Verdict: BLOCK`, and a security-reviewer race at
-`conf=HIGH` / `MED` stays outside the stop rule. "Accepted by design" was narrowed to races that meet
+`conf=HIGH` / `MED` stays outside the stop rule (superseded in fix round 4). "Accepted by design" was narrowed to races that meet
 the stop rule themselves. The Concurrency design became Master-edited only, with the PR-body copy
 winning, so the design reviewers check against has one author and one authoritative copy.
 Escalation counts the third or any later round, and stop-rule acceptances do not count toward a
@@ -144,11 +144,23 @@ one place and per head in another, and the §6 row still said "3 times in a row"
 posted a fourth verdict word (`FAIL`) because a dispatch brief offered it, so the vocabulary is pinned to
 `PASS | ISSUES | BLOCK` and the brief must name it. "Security HIGH/MED" was read as confidence by one
 reviewer and severity by another; it now always means severity, and stop-rule eligibility became one
-tag check (severity L, `writer=ADMIN`, `impact=none`, plus `conf=LOW` for security) with the eligible
+tag check (severity L, `writer=ADMIN`, `impact=none`, plus `conf=LOW` for security; the `conf=LOW` clause superseded in fix round 4) with the eligible
 set unchanged. A `[CONC]` finding that fails the check goes into the fix task even under `APPROVE`.
 The ledger gained a fixed home, a class id per finding (so escalation is auditable), a design-review
 row (so whole-PR review has an artifact) and the owner's answer as an `Owner decision:` line. The
 Concurrency design is frozen while a set runs, so all reviews of one head judge the same design.
+
+**Fix round 4 (PR #1562 review, 2026-12-02).** The security `conf=LOW` condition was dropped
+(R4-CR-M-2): severity already excludes every security HIGH / MED finding, so a confidence clause on
+top of it only narrowed the owner's rule. Eligibility is one tag check: severity L, `writer=ADMIN`,
+`impact=none`.
+
+**Fix round 5 (PR #1562 review, 2026-12-02).** A stop-rule-eligible `[CONC]` finding never counts
+toward `Verdict: BLOCK` and never moves `review_rounds`, whatever its `conf=`; a review whose only
+`conf=HIGH` findings are eligible is `Verdict: APPROVE`, and the `### Accepted (stop rule)` PR-body
+line is the record. Otherwise an eligible `conf=HIGH` race would block the PR and count a round that
+the stop rule exists to prevent. "Counts toward BLOCK at `conf=HIGH`" now applies only to findings
+that fail the stop-rule check.
 
 **Verification condition.** On a critical-zone PR with a Concurrency design, no fix round contains
 only findings the stop rule would close (severity-L `[CONC]` findings tagged `writer=ADMIN impact=none`),
