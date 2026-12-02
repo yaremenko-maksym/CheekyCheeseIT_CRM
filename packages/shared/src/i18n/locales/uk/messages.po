@@ -1875,6 +1875,7 @@ msgid "аватар"
 msgstr "аватар"
 
 #: apps/web/app/components/users/user-dialog/useUserDialogMutations.ts
+#: apps/web/app/components/users/user-dialog/useUserDialogMutations.ts
 msgid "Сеньйора додано до команди дропа"
 msgstr "Сеньйора додано до команди дропа"
 
@@ -7223,6 +7224,7 @@ msgstr "Кінець"
 msgid "Резюме не вміщується у 2 сторінки або остання сторінка майже порожня. Скоротіть нотатки або змініть щільність в оформленні."
 msgstr "Резюме не вміщується у 2 сторінки або остання сторінка майже порожня. Скоротіть нотатки або змініть щільність в оформленні."
 
+#: apps/web/app/components/users/user-dialog/useUserDialogMutations.ts
 #: apps/web/app/components/users/user-dialog/WizardStep3.tsx
 msgid "Користувача створено"
 msgstr "Користувача створено"
@@ -11788,6 +11790,7 @@ msgstr "немає перевіреного зразка відповіді"
 msgid "Немає доходу"
 msgstr "Немає доходу"
 
+#: apps/web/app/routes/_authenticated/team/index.tsx
 #: apps/web/app/routes/_authenticated/users/index.tsx
 msgid "Додати користувача"
 msgstr "Додати користувача"
