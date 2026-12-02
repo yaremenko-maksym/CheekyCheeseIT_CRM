@@ -41,7 +41,8 @@ export type SelfHealOptions = Omit<
  *
  * Heal on error (OpenRouter only): a `RETIRED` model, or one answering `INVALID_OUTPUT`
  * `HEAL_INVALID_STREAK` times in a row, is excluded from every later refresh and starts an
- * OpenRouter-only listing refresh at once, at most one per `HEAL_MIN_GAP_MS`, never two at a time.
+ * OpenRouter-only listing refresh at once, at most one per `HEAL_MIN_GAP_MS`, never two at a time;
+ * a trigger inside that window or during a run defers one refresh to the window's end.
  */
 export function scheduleSelfHeal(opts: SelfHealOptions): {
   record(e: RouterEvent): void
@@ -107,14 +108,25 @@ export function scheduleSelfHeal(opts: SelfHealOptions): {
 
   let healing = false
   let lastHealAt = Number.NEGATIVE_INFINITY
-  onBroken = (model, reason) => {
-    const k = key('openrouter', model)
-    if (!excluded.has(k)) {
-      excluded.add(k)
-      opts.log({ event: 'REFRESH', type: 'MODEL_EXCLUDED', provider: 'openrouter', model, reason })
-    }
+  let pendingHeal: ReturnType<typeof setTimeout> | undefined
+  const tryHeal = (): void => {
     const nowMs = opts.now()
-    if (healing || nowMs - lastHealAt < HEAL_MIN_GAP_MS) return
+    const wait = lastHealAt + HEAL_MIN_GAP_MS - nowMs
+    if (healing || wait > 0) {
+      // A model broken inside the window must still leave the list: heal once when it ends,
+      // not at the next daily refresh (the router keeps calling an INVALID_OUTPUT model till then).
+      pendingHeal ??= setTimeout(
+        () => {
+          pendingHeal = undefined
+          tryHeal()
+        },
+        wait > 0 ? wait : HEAL_MIN_GAP_MS,
+      )
+      pendingHeal.unref()
+      return
+    }
+    clearTimeout(pendingHeal)
+    pendingHeal = undefined
     healing = true
     lastHealAt = nowMs
     const done = (): void => {
@@ -124,6 +136,14 @@ export function scheduleSelfHeal(opts: SelfHealOptions): {
       done()
       failedLog('heal')()
     })
+  }
+  onBroken = (model, reason) => {
+    const k = key('openrouter', model)
+    if (!excluded.has(k)) {
+      excluded.add(k)
+      opts.log({ event: 'REFRESH', type: 'MODEL_EXCLUDED', provider: 'openrouter', model, reason })
+    }
+    tryHeal()
   }
 
   run('startup')
@@ -142,6 +162,7 @@ export function scheduleSelfHeal(opts: SelfHealOptions): {
     stop: () => {
       clearInterval(daily)
       clearInterval(chain)
+      clearTimeout(pendingHeal)
     },
   }
 }
