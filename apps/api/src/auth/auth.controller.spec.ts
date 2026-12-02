@@ -389,36 +389,6 @@ describe('AuthController — cookie hardening (__Host- prefix, prod only)', () =
     expect(reply._cookies['jwt']).toBeUndefined()
   })
 
-  // LOW (security-review round 3, follow-up to #436): AC3 — `issueJwtCookie`
-  // clears the legacy plain `jwt` cookie on every NEW `__Host-jwt` session
-  // (see its doc — this is what shrinks the MED-1 legacy-fallback window as
-  // users log in), but until now nothing asserted the CLEAR itself: the
-  // sibling test above only checks that `jwt` was not SET as a new cookie.
-  // A regression that silently dropped the `clearCookie` call from
-  // `issueJwtCookie` would have passed every existing test.
-  it('PROD: googleOneTap ALSO extinguishes the legacy jwt cookie on new session issuance', async () => {
-    const authService = makeAuthService()
-    ;(authService.verifyGoogleIdToken as ReturnType<typeof vi.fn>).mockResolvedValue({
-      sub: 'google-sub',
-      email: TEST_USER.email,
-      name: TEST_USER.displayName,
-      picture: 'p',
-    })
-    const controller = new AuthController(
-      authService,
-      makeUsersService(TEST_USER),
-      makeJwtService(),
-      makeConfig('production'),
-    )
-    const reply = makeFullReply()
-
-    await controller.googleOneTap({ credential: 'cred' }, reply)
-
-    expect(reply._cleared['jwt']).toBeDefined()
-    expect(reply._cleared['jwt']!['secure']).toBe(true)
-    expect(reply._cleared['jwt']!['path']).toBe('/')
-  })
-
   it('DEV regression: googleOneTap does NOT clear jwt (it IS the live cookie name, nothing legacy to extinguish)', async () => {
     const authService = makeAuthService()
     ;(authService.verifyGoogleIdToken as ReturnType<typeof vi.fn>).mockResolvedValue({
@@ -486,8 +456,9 @@ describe('AuthController — cookie hardening (__Host- prefix, prod only)', () =
     // The regression: secure MUST be true on the __Host-jwt clear in prod.
     expect(reply._cleared['__Host-jwt']!['secure']).toBe(true)
     expect(reply._cleared['__Host-jwt']!['path']).toBe('/')
-    // Clearing the legacy name is defense-in-depth for browsers still
-    // holding a pre-hardening cookie — its own opts must be well-formed too.
+    // Logout also clears the plain `jwt` name: the guard ignores it in
+    // production (#458), but a stale `jwt` cookie from before the cutoff may
+    // still sit in a browser. Its clear opts must be well-formed too.
     expect(reply._cleared['jwt']!['secure']).toBe(true)
   })
 

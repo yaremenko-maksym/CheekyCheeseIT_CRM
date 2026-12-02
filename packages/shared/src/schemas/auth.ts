@@ -147,8 +147,8 @@ export const sessionUserSchema = z.object({
  *      (`auth.module.ts`), so `jwt.verify()` (`jwt.guard.ts`) rejects it
  *      outright, on its OWN `exp` claim, at most `COOKIE_MAX_AGE` (7 days)
  *      after the deploy that introduced this field — no separate cutoff
- *      constant is needed the way `LEGACY_JWT_COOKIE_FALLBACK_CUTOFF` is
- *      needed for the cookie NAME (that mechanism exists because a cookie
+ *      constant is needed the way the (removed, #458) legacy cookie-name
+ *      cutoff was needed for the cookie NAME (that mechanism exists because a cookie
  *      NAME's acceptance is a guard-side policy independent of the token's
  *      own expiry; a payload SHAPE has no such independent channel — the
  *      token's `exp` is the only clock that matters here, and it already

@@ -146,23 +146,15 @@ export class AuthController {
 
   /**
    * Sets the JWT session cookie under the current name (`__Host-jwt` in
-   * prod, plain `jwt` elsewhere) and, in production, ALSO clears the legacy
-   * plain `jwt` name in the same response.
+   * prod, plain `jwt` elsewhere).
    *
-   * MED-1 (security-review round 2): the legacy-name fallback read in
-   * jwt.guard.ts is a session-fixation surface for as long as a browser can
-   * still be holding a pre-hardening `jwt` cookie. Actively clearing it
-   * every time we mint a NEW `__Host-jwt` session means the window shrinks
-   * on its own as users authenticate — combined with the hard cutoff date in
-   * jwt.guard.ts (`LEGACY_JWT_COOKIE_FALLBACK_CUTOFF`), the fallback cannot
-   * stay open indefinitely for any single browser, only for the bounded
-   * period before that browser's next login.
+   * It no longer clears the plain `jwt` name in production (#458): the guard
+   * stopped reading that name in production when the bounded fallback ended on
+   * 2026-08-07, so a leftover `jwt` cookie cannot authenticate anyone.
+   * `logout` still clears both names.
    */
   private issueJwtCookie(reply: FastifyReply, token: string): void {
     reply.setCookie(this.jwtCookieName, token, this.jwtSetCookieOpts)
-    if (this.jwtCookieName !== JWT_COOKIE_LEGACY) {
-      reply.clearCookie(JWT_COOKIE_LEGACY, this.jwtClearCookieOpts)
-    }
   }
 
   @Get('google')
@@ -645,10 +637,11 @@ export class AuthController {
   @Post('logout')
   @Public()
   async logout(@Res() reply: FastifyReply) {
-    // Cookie hardening: clear BOTH the current name and the legacy plain
-    // name unconditionally — a user whose browser still holds a
-    // pre-hardening `jwt` cookie (issued before this deploy) must still be
-    // fully logged out. Clearing a cookie that was never set is a no-op.
+    // Cookie hardening: in production, clear BOTH the current name and the
+    // plain `jwt` name. The guard no longer reads `jwt` in production (#458),
+    // but a stale `jwt` cookie from before the 2026-08-07 cutoff may still sit
+    // in a browser; logout removes it too. Clearing a cookie that was never
+    // set is a no-op.
     //
     // HIGH-1 fix (security-review round 2): MUST use `jwtClearCookieOpts`
     // (full opts incl. `secure`), not a bare `{path:'/'}` — see
