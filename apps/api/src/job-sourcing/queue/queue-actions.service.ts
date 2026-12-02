@@ -53,6 +53,7 @@ import {
 import { invalidateGenerationsForManualCard, invalidateTeamGenerations } from './queue-generation'
 import { triageIneligibleRow } from './queue-read-sql'
 import {
+  actorTeamTie,
   canonicalUuid,
   type LiveSeniorVersion,
   possibleDuplicateJoin,
@@ -1213,8 +1214,8 @@ export class JobQueueActionsService {
 
   /**
    * The actor as the database has them NOW, and the scope's team: same role, not archived, the team
-   * live and not archived, still a member (an HR). All `FOR SHARE`, so none of it can change under
-   * the write.
+   * live and not archived, still a member (an HR) or still its manager (a MANAGER, `actorTeamTie`).
+   * All `FOR SHARE`, so none of it can change under the write.
    */
   private async lockActor(tx: SqlExecutor, user: SessionUser, scope: WriteScope): Promise<void> {
     const actor = await this.scopes.policy(() =>
@@ -1227,15 +1228,8 @@ export class JobQueueActionsService {
     if (actor.rows.length === 0) throw notFound()
     if (scope.kind === 'TEAM' && !(await this.lockLiveTeam(tx, scope.teamId))) throw notFound()
     if (user.role === 'ADMIN') return
-    const membership = await this.scopes.policy(() =>
-      tx.execute(
-        sql`SELECT id FROM team_members
-             WHERE team_id = ${scopeTeamId(scope)}::uuid AND user_id = ${user.id}::uuid
-               AND left_at IS NULL
-               FOR SHARE`,
-      ),
-    )
-    if (membership.rows.length === 0) throw notFound()
+    const tie = await this.scopes.policy(() => tx.execute(actorTeamTie(user, scopeTeamId(scope))))
+    if (tie.rows.length === 0) throw notFound()
   }
 
   private async existingSubmission(
