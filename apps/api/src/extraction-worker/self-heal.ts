@@ -56,22 +56,22 @@ export function scheduleSelfHeal(opts: SelfHealOptions): {
   // listing may re-add such a model); upgrade = persist them in the route state.
   const excluded = new Set<string>()
   let onBroken: (model: string, reason: 'RETIRED' | 'INVALID_OUTPUT') => void = () => undefined
-  const record = (e: RouterEvent): void => {
-    if (e.type === 'ATTEMPT' && e.code === 'OK') {
-      okCalls.set(key(e.route, e.model), ++seq)
-    }
-    // Stryker disable next-line ConditionalExpression: no other event carries both an OpenRouter route and an `INVALID_OUTPUT`/`OK` code, so the checks below already ignore it; the line narrows the type
-    if (e.type !== 'ATTEMPT' && e.type !== 'RETIRED') return
-    if (e.route !== 'openrouter') return
+  const onAttempt = (e: Extract<RouterEvent, { type: 'ATTEMPT' }>): void => {
     const k = key(e.route, e.model)
-    if (e.type === 'RETIRED') return onBroken(e.model, 'RETIRED')
-    if (e.code === 'OK') invalidRuns.delete(k)
-    if (e.code !== 'INVALID_OUTPUT') return
+    if (e.code === 'OK') {
+      okCalls.set(k, ++seq)
+      invalidRuns.delete(k)
+    }
+    if (e.route !== 'openrouter' || e.code !== 'INVALID_OUTPUT') return
     const run = (invalidRuns.get(k) ?? 0) + 1
     invalidRuns.set(k, run)
     if (run < HEAL_INVALID_STREAK) return
     invalidRuns.delete(k)
     onBroken(e.model, 'INVALID_OUTPUT')
+  }
+  const record = (e: RouterEvent): void => {
+    if (e.type === 'ATTEMPT') onAttempt(e)
+    else if (e.type === 'RETIRED' && e.route === 'openrouter') onBroken(e.model, 'RETIRED')
   }
   const config = routerConfigSchema.safeParse(opts.config)
   if (!config.success) return { record, stop: () => undefined }

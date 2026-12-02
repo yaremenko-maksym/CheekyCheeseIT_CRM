@@ -297,7 +297,7 @@ describe('scheduleSelfHeal — heal on error (OpenRouter)', () => {
     w.self.stop()
   })
 
-  it('three INVALID_OUTPUT attempts in a row trigger it; two do not', () => {
+  it('three INVALID_OUTPUT attempts in a row trigger it; two do not', async () => {
     const w = healWorld()
     w.self.record(orAttempt(OR_SMALL, 'INVALID_OUTPUT'))
     w.self.record(orAttempt(OR_SMALL, 'INVALID_OUTPUT'))
@@ -313,6 +313,11 @@ describe('scheduleSelfHeal — heal on error (OpenRouter)', () => {
       model: OR_SMALL,
       reason: 'INVALID_OUTPUT',
     })
+    // The run restarts after a trigger: one more invalid answer, past the debounce, is not three.
+    await w.finish()
+    w.at(HOUR)
+    w.self.record(orAttempt(OR_SMALL, 'INVALID_OUTPUT'))
+    expect(w.heal).toHaveBeenCalledTimes(1)
     w.self.stop()
   })
 
@@ -376,6 +381,7 @@ describe('scheduleSelfHeal — heal on error (OpenRouter)', () => {
   it('other providers are ignored: no refresh, no exclusion', () => {
     const w = healWorld()
     w.self.record(retired('groq', 'openai/gpt-oss-20b'))
+    w.self.record({ type: 'PROVIDER_DISABLED', route: 'openrouter', code: 'AUTH' })
     for (let i = 0; i < 3; i++) {
       w.self.record(attempt('groq', 'openai/gpt-oss-20b', 'INVALID_OUTPUT'))
     }
