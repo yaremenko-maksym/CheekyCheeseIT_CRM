@@ -1,0 +1,133 @@
+/**
+ * UserProfileShell.manager-viewer.test.tsx — manager-role plan PR 3 part 2b, item 7.
+ *
+ * A MANAGER now opens foreign profiles (item 3). What he may not change there (login email, payout
+ * requisites, role, the manager share in the contract) stays read-only for him:
+ *   - every edit dialog (UserDialog edit, personal email, archive) hangs off `AdminActionsMenu`,
+ *     which renders only for the API's `permissions.actions` — the API emits none for a MANAGER;
+ *   - the contract tab (the manager share is a contract value) is editable for an ADMIN viewer only;
+ *   - the requisites tab edits only in `mode === 'self'`.
+ *
+ * Mock strategy mirrors `UserProfileShell.notifications-tab.test.tsx`; the header and the tab
+ * bodies are stubs that expose the props the shell hands them.
+ */
+import { render, screen } from '@testing-library/react'
+import { describe, expect, it, vi, beforeEach } from 'vitest'
+import type { ReactNode } from 'react'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import type { ActionKey, ViewPermissions } from '@crm/shared'
+import { loadCatalog, I18nTestProvider } from '@/test/i18n'
+
+const viewer = vi.hoisted(() => ({ role: 'MANAGER' }))
+
+vi.mock('@tanstack/react-router', () => ({ useNavigate: () => vi.fn() }))
+vi.mock('@/context/auth', () => ({
+  useAuth: () => ({ user: { id: 'viewer-1', role: viewer.role } }),
+}))
+vi.mock('@/context/onboarding', () => ({
+  useOnboardingGate: () => ({
+    isComplete: true,
+    isPending: false,
+    isError: false,
+    refetch: vi.fn(),
+  }),
+}))
+vi.mock('@/hooks/use-active-team', () => ({ useActiveTeam: () => ({ isTeamless: false }) }))
+vi.mock('@/lib/axios', () => ({
+  api: {
+    get: () => Promise.reject(new Error('not mocked')),
+    post: () => Promise.reject(new Error('not mocked')),
+    patch: () => Promise.reject(new Error('not mocked')),
+    put: () => Promise.reject(new Error('not mocked')),
+    delete: () => Promise.reject(new Error('not mocked')),
+  },
+}))
+
+vi.mock('../UserProfileHeader', () => ({
+  UserProfileHeader: ({ actionsSlot }: { actionsSlot?: ReactNode }) => (
+    <div data-testid="stub-header">{actionsSlot}</div>
+  ),
+}))
+vi.mock('../admin-actions/AdminActionsMenu', () => ({
+  AdminActionsMenu: () => <div data-testid="stub-admin-actions" />,
+}))
+vi.mock('../AvatarUploadDialog', () => ({ AvatarUploadDialog: () => null }))
+vi.mock('../tabs/OverviewTab', () => ({ OverviewTab: () => <div data-testid="stub-overview" /> }))
+vi.mock('../tabs/RequisitesTab', () => ({
+  RequisitesTab: ({ mode }: { mode: string }) => (
+    <div data-testid="stub-requisites" data-mode={mode} />
+  ),
+}))
+vi.mock('../contract/ContractTab', () => ({
+  ContractTab: ({ canEdit }: { canEdit?: boolean }) => (
+    <div data-testid="stub-contract" data-can-edit={String(canEdit)} />
+  ),
+}))
+
+let queryData:
+  | {
+      user: { id: string; role: string; avatarDocumentId: null; avatarUrl: null }
+      permissions: ViewPermissions
+      data: Record<string, unknown>
+    }
+  | undefined
+
+vi.mock('@/hooks/use-user-profile', () => ({
+  useMe: () => ({ data: queryData, isLoading: false, isError: false, error: null }),
+  useUser: () => ({ data: queryData, isLoading: false, isError: false, error: null }),
+}))
+
+import { UserProfileShell } from '../UserProfileShell'
+
+function makeData(actions: ActionKey[]): NonNullable<typeof queryData> {
+  return {
+    user: { id: 'target-1', role: 'SENIOR', avatarDocumentId: null, avatarUrl: null },
+    permissions: { tabs: ['overview', 'requisites', 'contract'], actions, fields: {} },
+    data: {},
+  }
+}
+
+function renderView(tab: string) {
+  return render(
+    <QueryClientProvider client={new QueryClient()}>
+      <UserProfileShell mode="view" userId="target-1" tab={tab} onTabChange={vi.fn()} />
+    </QueryClientProvider>,
+    { wrapper: I18nTestProvider },
+  )
+}
+
+beforeEach(async () => {
+  viewer.role = 'MANAGER'
+  queryData = makeData([])
+  await loadCatalog('uk')
+})
+
+describe('UserProfileShell — a MANAGER on a foreign profile (item 7)', () => {
+  it('no edit menu when the API gives him no actions', () => {
+    renderView('overview')
+    expect(screen.getByTestId('stub-header')).toBeInTheDocument()
+    expect(screen.queryByTestId('stub-admin-actions')).not.toBeInTheDocument()
+  })
+
+  it('the edit menu is driven by the API actions alone, not by his role', () => {
+    queryData = makeData(['edit-profile'])
+    renderView('overview')
+    expect(screen.getByTestId('stub-admin-actions')).toBeInTheDocument()
+  })
+
+  it('the contract tab (manager share) is read-only for him', () => {
+    renderView('contract')
+    expect(screen.getByTestId('stub-contract')).toHaveAttribute('data-can-edit', 'false')
+  })
+
+  it('the contract tab stays editable for an ADMIN viewer', () => {
+    viewer.role = 'ADMIN'
+    renderView('contract')
+    expect(screen.getByTestId('stub-contract')).toHaveAttribute('data-can-edit', 'true')
+  })
+
+  it('the requisites tab renders in view mode (no edit form)', () => {
+    renderView('requisites')
+    expect(screen.getByTestId('stub-requisites')).toHaveAttribute('data-mode', 'view')
+  })
+})
