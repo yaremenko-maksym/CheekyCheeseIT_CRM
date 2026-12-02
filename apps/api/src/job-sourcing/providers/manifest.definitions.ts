@@ -35,6 +35,7 @@ import {
   WORKABLE_OWNER_DECISION,
   WORKINGNOMADS_OWNER_DECISION,
   HELLOWORLD_OWNER_DECISION,
+  LARAJOBS_OWNER_DECISION,
   GERMANTECHJOBS_OWNER_DECISION,
 } from './owner-decisions'
 import {
@@ -1074,6 +1075,7 @@ export const MANIFEST_DEFINITIONS: readonly TypeDefinition[] = [
     provider: 'LaraJobs',
     disposition: REPORTING,
     fixtureDir: 'larajobs',
+    ownerDecisions: [LARAJOBS_OWNER_DECISION],
     auth: 'NONE',
     attribution: 'NONE_RECORDED',
     endpointVariant: 'rss',

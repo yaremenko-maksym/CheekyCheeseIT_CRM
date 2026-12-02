@@ -365,11 +365,10 @@ describe('helloworld mapEntry', () => {
 
 describe('larajobs mapEntry', () => {
   const config = () => larajobsProvider.parseConfig({ namespace: 'larajobs', configVersion: 1 })
-  const COMPANY = '{https://larajobs.com}company'
 
-  it('trims a padded title and takes the namespaced company', () => {
+  it('splits a padded "Position — Company" title into title and employer', () => {
     const mapped = larajobsSpec.mapEntry(
-      entry({ title: '  Laravel Developer  ', extensions: { [COMPANY]: ['Acme'] } }),
+      entry({ title: '  Laravel Developer \u2014 Acme  ' }),
       config(),
     )
     expect(mapped).toMatchObject({
@@ -380,21 +379,16 @@ describe('larajobs mapEntry', () => {
     })
   })
 
-  it('maps an absent title to an empty title', () => {
-    expect(larajobsSpec.mapEntry(entry({ title: null }), config()).title).toBe('')
+  it('maps an absent title to an empty title and no employer', () => {
+    const mapped = larajobsSpec.mapEntry(entry({ title: null }), config())
+    expect(mapped.title).toBe('')
+    expect(mapped.companyName).toBeNull()
   })
 
-  it('has no employer when the company element is absent', () => {
-    expect(larajobsSpec.mapEntry(entry({ extensions: {} }), config()).companyName).toBeNull()
-  })
-
-  it('prefers the content, falls back to the summary, and declares HTML', () => {
-    expect(
-      larajobsSpec.mapEntry(entry({ content: '<p>Full</p>', summary: 'S' }), config()).description,
-    ).toBe('<p>Full</p>')
-    const fallback = larajobsSpec.mapEntry(entry({ summary: 'Short' }), config())
-    expect(fallback.description).toBe('Short')
-    expect(fallback.descriptionKind).toBe('html')
+  it('ignores the boilerplate description and summary: no description, declared HTML', () => {
+    const mapped = larajobsSpec.mapEntry(entry({ content: '<p>Full</p>', summary: 'S' }), config())
+    expect(mapped.description).toBeNull()
+    expect(mapped.descriptionKind).toBe('html')
   })
 
   it('copies the categories as tags and the dates unchanged', () => {
