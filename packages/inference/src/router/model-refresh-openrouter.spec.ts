@@ -2,12 +2,22 @@ import { describe, expect, it } from 'vitest'
 import { GROQ_FIXTURES } from '../internal/__fixtures__/groq.fixtures'
 import { OPENROUTER_FIXTURES } from '../internal/__fixtures__/openrouter.fixtures'
 import type { ProviderFixture } from '../internal/__fixtures__/provider-fixture'
-import { ALIVE, limitedCap, NOON, O1, O2, refreshWorld } from './__test-helpers__/refresh-world'
+import {
+  ALIVE,
+  limitedCap,
+  NOON,
+  O1,
+  O2,
+  openRouterEntry,
+  openRouterListing,
+  refreshWorld,
+} from './__test-helpers__/refresh-world'
 import { countingCap, GROQ, OPENROUTER, type Reply } from './__test-helpers__/router-harness'
 import type { HostedRouteConfig } from './config'
 import {
   probeAll,
   runDailyModelRefresh,
+  runProviderRefresh,
   runModelChainCheck,
   runStartupModelRefresh,
 } from './model-refresh'
@@ -256,5 +266,73 @@ describe('the FLAG_REJECTED proof model (FR-4, §3.5)', () => {
     expect(w.chatModels()).toEqual([O1, O2])
     // The list keeps the flagged model, so it stays the proof model: the 2xx of O2 clears nothing.
     expect(providerRecord(w.state.snapshot(), 'openrouter').flagModel).toBe(O1)
+  })
+})
+
+describe('the provider-scoped heal refresh (runProviderRefresh)', () => {
+  const broken = (bad: readonly string[]) => (p: string, m: string) =>
+    p === 'openrouter' && bad.includes(m)
+
+  it('drops an excluded current model with no chat, and reports the job as heal', async () => {
+    const w = world(EMPTY_ROUTE_STATE)
+    const outcome = await runProviderRefresh({ ...w.deps, excluded: broken([O1]) }, 'openrouter')
+    expect(outcome).toEqual({ provider: 'openrouter', outcome: 'done' })
+    expect(w.fileList('openrouter')).toEqual([O2])
+    expect(w.chats()).toEqual([])
+    expect(w.ofType('MODEL_REFRESH_PROVIDER')).toEqual([
+      { type: 'MODEL_REFRESH_PROVIDER', job: 'heal', provider: 'openrouter', outcome: 'done' },
+    ])
+  })
+
+  it('clears the retirement of a model the fresh list still serves, the excluded one stays off', async () => {
+    const w = world(markRetired('openrouter', O2, NOON)(EMPTY_ROUTE_STATE))
+    await runProviderRefresh({ ...w.deps, excluded: broken([O1]) }, 'openrouter')
+    expect(w.fileList('openrouter')).toEqual([O2])
+    expect(w.state.snapshot().retired).toEqual([])
+  })
+
+  it('never adds an excluded listed model, and adds the next one instead', async () => {
+    const w = refreshWorld({
+      routes: [OPENROUTER],
+      listing: {
+        openrouter: openRouterListing([
+          openRouterEntry(O1),
+          openRouterEntry(O2),
+          openRouterEntry(GONE, { context_length: 1_000_000 }),
+          openRouterEntry(O3),
+        ]),
+      },
+    })
+    await runProviderRefresh({ ...w.deps, excluded: broken([O1, GONE]) }, 'openrouter')
+    expect(w.fileList('openrouter')).toEqual([O2, O3])
+  })
+
+  it('the daily job honours the exclusion too', async () => {
+    const w = world(EMPTY_ROUTE_STATE)
+    await runDailyModelRefresh({ ...w.deps, excluded: broken([O2]) })
+    expect(w.fileList('openrouter')).toEqual([O1])
+  })
+
+  it('an exclusion for another provider does not touch the OpenRouter list', async () => {
+    const w = world(EMPTY_ROUTE_STATE)
+    await runProviderRefresh({ ...w.deps, excluded: (p) => p === 'groq' }, 'openrouter')
+    expect(w.fileList('openrouter')).toEqual([O1, O2])
+  })
+
+  it('an unconfigured provider is skipped, and nothing is sent', async () => {
+    const w = world(EMPTY_ROUTE_STATE)
+    const outcome = await runProviderRefresh(w.deps, 'groq')
+    expect(outcome).toEqual({ provider: 'groq', outcome: 'skipped', reason: 'UNCONFIGURED' })
+    expect(w.sent).toEqual([])
+  })
+
+  it('a throwing refresh is a failed INTERNAL outcome, not a rejection', async () => {
+    const w = world(EMPTY_ROUTE_STATE)
+    const deps = { ...w.deps, managedModels: () => Promise.reject(new Error('boom')) }
+    await expect(runProviderRefresh(deps, 'openrouter')).resolves.toEqual({
+      provider: 'openrouter',
+      outcome: 'failed',
+      reason: 'INTERNAL',
+    })
   })
 })

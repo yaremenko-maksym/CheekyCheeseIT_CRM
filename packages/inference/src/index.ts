@@ -63,6 +63,7 @@ export {
 export {
   runDailyModelRefresh,
   runModelChainCheck,
+  runProviderRefresh,
   runStartupModelRefresh,
   type ModelRefreshDeps,
   type ModelRefreshEvent,

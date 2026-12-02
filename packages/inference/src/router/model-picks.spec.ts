@@ -555,6 +555,43 @@ describe('pickListedModels (SR-H-1)', () => {
     ).toEqual([CF, '@cf/google/gemma-4-26b-a4b-it'])
   })
 
+  it('never adds an openrouter model known to be under 10B, even with the largest context', () => {
+    expect(
+      pick({
+        provider: 'openrouter',
+        current: [],
+        listing: [live('liquid/lfm-3-1.7b:free', 128_000), live('nvidia/nemotron-9b:free', 64_000)],
+      }),
+    ).toEqual([])
+  })
+
+  it('adds an openrouter model of exactly 10B or of unknown size', () => {
+    expect(
+      pick({
+        provider: 'openrouter',
+        listing: [live('lab/model-10b:free', 64_000), live('lab/small-9.9b:free', 128_000)],
+      }),
+    ).toEqual(['lab/model-10b:free'])
+    expect(
+      pick({ provider: 'openrouter', listing: [live('particle-ai/particle-1:free', 64_000)] }),
+    ).toEqual(['particle-ai/particle-1:free'])
+  })
+
+  it('keeps a current openrouter model under 10B (the floor binds additions only)', () => {
+    expect(
+      pick({
+        provider: 'openrouter',
+        current: ['liquid/lfm-3-1.7b:free'],
+        listing: [live('liquid/lfm-3-1.7b:free')],
+      }),
+    ).toEqual(['liquid/lfm-3-1.7b:free'])
+  })
+
+  it('the size floor is openrouter-only: a small cloudflare model is still added', () => {
+    const SMALL = '@cf/meta/llama-3.1-8b-instruct'
+    expect(pick({ provider: 'cloudflare', listing: [live(SMALL)] })).toEqual([SMALL])
+  })
+
   it('never adds a cloudflare id to the groq list', () => {
     expect(
       pick({
