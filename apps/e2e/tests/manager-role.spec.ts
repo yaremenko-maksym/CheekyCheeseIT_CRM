@@ -14,7 +14,21 @@
  */
 
 import { test, expect, type Page } from '@playwright/test'
-import { USERS, PROJECTS, mockAuthAs, API_GLOB, API_RE } from './fixtures'
+import {
+  USERS,
+  PROJECTS,
+  mockAuthAs,
+  API_GLOB,
+  API_RE,
+  REAL_API_BASE,
+  SEED_ADMIN_EMAIL,
+  SEED_EMAILS,
+  VALID_USDT_WALLET,
+  loginViaApi,
+  createSeniorProjectViaAPI,
+  signContractAndAcceptTosViaAPI,
+} from './fixtures'
+import { loadMessages, assertInCatalog } from '../fixtures/catalog'
 import type { MockUser } from './fixtures/mock-data'
 
 const MANAGER = {
@@ -157,10 +171,14 @@ test.describe('MANAGER role (PR 2)', () => {
     expect([...new Set(hrefs)].sort()).toEqual(['/pending', '/profile', '/projects', '/team'])
   })
 
-  test('onboarded: a foreign profile sends him to his own /profile', async ({ page }) => {
+  // Manager-role plan PR 3 part 2b: a foreign profile opens for him (only a JUNIOR is held to his
+  // own); what it shows is the API's per-row scope, proved by the rbac integration specs.
+  test('onboarded: a foreign profile opens instead of sending him to his own', async ({ page }) => {
     await mockAuthAs(page, MANAGER)
     await page.goto(`/profile/${USERS.senior.id}`)
-    await expect(page).toHaveURL(/\/profile(\?|$)/, { timeout: 10_000 })
+    await expect(page).toHaveURL(new RegExp(`/profile/${USERS.senior.id}(\\?|$)`), {
+      timeout: 10_000,
+    })
   })
 })
 
@@ -231,5 +249,182 @@ test.describe('MANAGER role (PR 3): his projects', () => {
     await expect(page.getByTestId('project-not-found')).toBeVisible({ timeout: 10_000 })
     await expect(page.getByText(FOREIGN.name)).toHaveCount(0)
     await expect(page.getByRole('button', { name: /додати до складу/i })).toHaveCount(0)
+  })
+})
+
+// ---------------------------------------------------------------------------
+// Real API, no mocks (manager-role plan PR 3 part 2b, SPEC-L-2). The ADMIN builds the fixture over
+// HTTP: two onboarded MANAGERs, one live project each. MANAGER A then creates a junior through the
+// `/team` dialog into his project, and the API refuses him the other manager's project.
+// ---------------------------------------------------------------------------
+
+/** Values for the MANAGER template variables whose default is a `[ВПИШИ` stub (mark-ready refuses those). */
+const CONTRACT_STUB_VALUES: Record<string, string> = {
+  managerSharePercent: '17',
+  companyEmail: 'notices@company.test',
+  privacyNoticeRef: 'https://company.test/privacy',
+}
+
+async function expectOk(res: { status(): number; text(): Promise<string> }, what: string) {
+  if (res.status() !== 200 && res.status() !== 201) {
+    throw new Error(`${what}: HTTP ${res.status()} — ${await res.text()}`)
+  }
+}
+
+/** ADMIN session in, ADMIN session out: create a MANAGER, prepare his contract, he signs and accepts the ToS. */
+async function createOnboardedManager(
+  page: Page,
+  tag: string,
+): Promise<{ id: string; email: string }> {
+  const email = `e2e-mgr-${tag}@cheekycheese.dev`
+  const created = await page.request.post(`${REAL_API_BASE}/api/users`, {
+    data: {
+      email,
+      displayName: `E2E Manager ${tag}`,
+      role: 'MANAGER',
+      paymentMethod: 'USDT_ERC20',
+      walletUsdtErc20: VALID_USDT_WALLET,
+      legalFullName: `E2E Manager Testovych ${tag}`,
+      locale: 'uk',
+    },
+  })
+  await expectOk(created, `create MANAGER ${tag}`)
+  const body = (await created.json()) as { id?: string; user?: { id: string } }
+  const id = body.id ?? body.user?.id
+  if (!id) throw new Error(`create MANAGER ${tag}: no id in ${JSON.stringify(body)}`)
+
+  // GET lazy-creates the DRAFT contract row from the active MANAGER template.
+  await expectOk(
+    await page.request.get(`${REAL_API_BASE}/api/users/${id}/contract`),
+    'contract draft',
+  )
+  const tmplRes = await page.request.get(`${REAL_API_BASE}/api/contracts/templates/current/MANAGER`)
+  await expectOk(tmplRes, 'MANAGER template')
+  const tmpl = (await tmplRes.json()) as {
+    customVariables?: Array<{ key: string; defaultValue?: string | null }>
+  }
+  const customValues = Object.fromEntries(
+    (tmpl.customVariables ?? []).map((v) => {
+      const value = v.defaultValue ?? ''
+      return [
+        v.key,
+        value.includes('[ВПИШИ') || !value ? (CONTRACT_STUB_VALUES[v.key] ?? 'E2E') : value,
+      ]
+    }),
+  )
+  await expectOk(
+    await page.request.patch(`${REAL_API_BASE}/api/users/${id}/contract/custom-values`, {
+      data: { customValues },
+    }),
+    'contract custom values',
+  )
+  // No JSON content type on an empty body (Fastify refuses it).
+  await expectOk(
+    await page.request.post(`${REAL_API_BASE}/api/users/${id}/contract/ready`),
+    'contract ready',
+  )
+  await signContractAndAcceptTosViaAPI(page, email)
+  return { id, email }
+}
+
+/** ADMIN session: a live, approved project of a seed senior, managed by `managerId`. */
+async function createManagedProject(
+  page: Page,
+  managerId: string,
+  name: string,
+): Promise<{ id: string; label: string }> {
+  const companyName = `${name} Co`
+  const { projectId } = await createSeniorProjectViaAPI(page, {
+    seniorEmail: SEED_EMAILS.seniorC,
+    name,
+    companyName,
+  })
+  await expectOk(
+    await page.request.patch(`${REAL_API_BASE}/api/projects/${projectId}`, { data: { managerId } }),
+    `assign manager to ${name}`,
+  )
+  return { id: projectId, label: `${companyName} — ${name}` }
+}
+
+test.describe('MANAGER role (PR 3): real API', () => {
+  test('he creates a junior into his project; the other manager project stays closed to him', async ({
+    page,
+  }) => {
+    test.setTimeout(120_000)
+    const uk = await loadMessages('uk')
+    const suffix = `${Date.now()}-${Math.floor(Math.random() * 1e6)}`
+    const juniorEmail = `e2e-mgr-junior-${suffix}@cheekycheese.dev`
+
+    await loginViaApi(page, SEED_ADMIN_EMAIL)
+    const mgrA = await createOnboardedManager(page, `a-${suffix}`)
+    const mgrB = await createOnboardedManager(page, `b-${suffix}`)
+    const projA = await createManagedProject(page, mgrA.id, `Mgr A Project ${suffix}`)
+    const projB = await createManagedProject(page, mgrB.id, `Mgr B Project ${suffix}`)
+
+    try {
+      await loginViaApi(page, mgrA.email)
+
+      await test.step('UI: /team → create a junior into his project; the foreign project is not offered', async () => {
+        await page.goto('/team')
+        await page.getByTestId('team-create-user-button').click()
+        const dialog = page.getByTestId('user-dialog')
+        await expect(dialog).toBeVisible()
+        await dialog.getByTestId('user-dialog-email').fill(juniorEmail)
+        await dialog.getByTestId('user-dialog-name').fill(`E2E Junior ${suffix}`)
+        await dialog.getByTestId('user-dialog-role-trigger').click()
+        await page.getByRole('option', { name: assertInCatalog(uk, 'Джуніор') }).click()
+        await dialog
+          .getByTestId('user-dialog-legal-full-name')
+          .fill(`E2E Junior Testovych ${suffix}`)
+        await dialog.getByTestId('user-dialog-junior-project-trigger').click()
+        await expect(page.getByRole('option', { name: projB.label })).toHaveCount(0)
+        await page.getByRole('option', { name: projA.label }).click()
+
+        const created = page.waitForResponse(
+          (r) => r.request().method() === 'POST' && new URL(r.url()).pathname === '/api/users',
+        )
+        await dialog.getByTestId('user-dialog-submit').click()
+        expect((await created).status()).toBe(201)
+        await expect(dialog).toBeHidden()
+      })
+
+      await test.step('API: the junior is an active member of his project', async () => {
+        const res = await page.request.get(`${REAL_API_BASE}/api/projects/${projA.id}`)
+        expect(res.status()).toBe(200)
+        const project = (await res.json()) as { members: Array<{ email: string }> }
+        expect(project.members.map((m) => m.email)).toContain(juniorEmail)
+      })
+
+      await test.step('the other manager project: absent from his list, refused by the API', async () => {
+        await page.goto('/projects')
+        await expect(page.getByTestId(`project-card-${projA.id}`)).toBeVisible({ timeout: 10_000 })
+        await expect(page.getByTestId(`project-card-${projB.id}`)).toHaveCount(0)
+
+        const foreign = await page.request.get(`${REAL_API_BASE}/api/projects/${projB.id}`)
+        expect(foreign.status()).toBe(403)
+
+        await page.goto(`/projects/${projB.id}`)
+        await expect(page.getByTestId('project-not-found')).toBeVisible({ timeout: 10_000 })
+      })
+
+      await test.step('API: a role outside his §5 row is refused before anything is written', async () => {
+        const res = await page.request.post(`${REAL_API_BASE}/api/users`, {
+          data: {
+            email: `e2e-mgr-admin-${suffix}@cheekycheese.dev`,
+            displayName: 'E2E Refused Admin',
+            role: 'ADMIN',
+            legalFullName: 'E2E Refused Admin Testovych',
+          },
+        })
+        expect(res.status()).toBe(403)
+        expect(((await res.json()) as { code?: string }).code).toBe('MANAGER_CREATE_ROLE_FORBIDDEN')
+      })
+    } finally {
+      // Archive the two projects so the seed senior's project set is back to what other specs expect.
+      await loginViaApi(page, SEED_ADMIN_EMAIL)
+      for (const id of [projA.id, projB.id]) {
+        await page.request.delete(`${REAL_API_BASE}/api/projects/${id}`)
+      }
+    }
   })
 })
