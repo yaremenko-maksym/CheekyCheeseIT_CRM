@@ -956,7 +956,7 @@ describe('owner decision 2026-11-20: Next Level Jobs (sources-12)', () => {
 })
 
 describe('owner decision 2026-11-20: the sources-13 trio and Dice (SEC-L-1, PR #1444, sources-14)', () => {
-  it('exactly the trio and Dice carry an ACCEPT_PROHIBITED_RISK decision', () => {
+  it('exactly the trio, Dice and LaraJobs carry an ACCEPT_PROHIBITED_RISK decision', () => {
     const prohibitedRisk = MANIFEST_DEFINITIONS.filter((def) =>
       (def.ownerDecisions ?? []).some((d) => d.decision === 'ACCEPT_PROHIBITED_RISK'),
     ).map((def) => def.type)
@@ -964,6 +964,7 @@ describe('owner decision 2026-11-20: the sources-13 trio and Dice (SEC-L-1, PR #
       'DICE_HTML',
       'JUSTJOIN_HTML',
       'LANDINGJOBS_HTML',
+      'LARAJOBS_RSS',
       'THEHUB_HTML',
     ])
   })

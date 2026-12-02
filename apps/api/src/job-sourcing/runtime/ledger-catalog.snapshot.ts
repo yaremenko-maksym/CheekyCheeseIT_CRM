@@ -1229,7 +1229,7 @@ export const LEDGER_CATALOG_SNAPSHOT: LedgerCatalogSnapshot = {
       blockerCodes: [],
       deadlines: [],
       fetchProfile: {
-        intervalMinutes: 1440,
+        intervalMinutes: 240,
         offIntervalMinutes: null,
         window: null,
       },
