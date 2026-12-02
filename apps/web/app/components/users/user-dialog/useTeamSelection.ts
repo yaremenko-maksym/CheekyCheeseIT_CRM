@@ -9,6 +9,10 @@ type TeamChannelForm = {
 /** The edited senior's team as the server has it — the base for edit change-detection. */
 export type SeededTeamSnapshot = { hrIds: string[]; telegramChannel: string | null }
 
+// Team ids are distinct lowercase UUIDs: localeCompare orders them as the API's "lowest id" does.
+// Stryker disable next-line EqualityOperator: `<= 0` is equivalent, two distinct teams never share an id.
+const isLowerId = (a: TeamDto, b: TeamDto) => a.id.localeCompare(b.id) < 0
+
 /**
  * Mirrors `seniorEditTeamId` (apps/api/src/users/team-lookup.util.ts), the team a SENIOR edit
  * writes to: a regular team before a drop team, a live team before an archived one, then the
@@ -21,13 +25,7 @@ function seniorEditTeam(teams: TeamDto[], seniorId: string): TeamDto | undefined
     .filter((t) => t.members.some((m) => m.userId === seniorId && m.role === 'SENIOR' && !m.leftAt))
     .reduce<TeamDto | undefined>(
       (best, t) =>
-        !best ||
-        rank(t) < rank(best) ||
-        // Team ids are distinct lowercase UUIDs: localeCompare orders them as the API's "lowest id" does.
-        // Stryker disable next-line EqualityOperator: `<= 0` is equivalent, two distinct teams never share an id.
-        (rank(t) === rank(best) && t.id.localeCompare(best.id) < 0)
-          ? t
-          : best,
+        !best || rank(t) < rank(best) || (rank(t) === rank(best) && isLowerId(t, best)) ? t : best,
       undefined,
     )
 }
