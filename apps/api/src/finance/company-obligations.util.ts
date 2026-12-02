@@ -42,6 +42,10 @@ export async function bookCompanyObligations(
     createdBy: string
     payoutRequestId?: string | null
     txDate?: Date | undefined
+    // manager-role plan PR 4: the IOUs' period. Admin USDT income: that income's period;
+    // drop payout batch: the batch's latest income period (AC 2). Required, so a new caller
+    // cannot forget it.
+    periodMonth: string
     // task-admin-income-drop-backfill: the income transaction this booking
     // was caused by, when the caller knows it — see the column comment on
     // `transactions.sourceIncomeTransactionId` in schema.ts for the full
@@ -91,6 +95,7 @@ export async function bookCompanyObligations(
         sourceIncomeTransactionId: incomeTransactionId,
         companyNameSnapshot: companyName,
         txDate,
+        periodMonth: params.periodMonth,
       })
       .returning()
     if (pendingRow) {
@@ -142,6 +147,7 @@ export async function bookCompanyObligations(
         sourceIncomeTransactionId: incomeTransactionId,
         companyNameSnapshot: companyName,
         txDate,
+        periodMonth: params.periodMonth,
       })
       .returning()
     if (pendingRow) {

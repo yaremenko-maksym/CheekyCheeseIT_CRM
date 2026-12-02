@@ -11,6 +11,7 @@ import { PayoutRequestReadService } from './payout-request-read.service'
 import { resolveTransactionDateWithPolicy } from './transaction-date-policy'
 import { formatTransactionBusinessDate, sourceBusinessDay } from './transaction-date.util'
 import { convertToUsdtMinor } from './usdt-conversion.util'
+import { latestIncomePeriodMonth } from './period-month.util'
 
 /**
  * Payout-request creation: bundles a SENIOR's / DROP's own VALIDATED incomes
@@ -310,6 +311,11 @@ export class PayoutRequestService {
         // Omitting txDate stays backward-compatible at the API boundary and
         // resolves to "now", matching the old createdAt-based business day.
         txDate: effectivePayoutTxDate,
+        // AC 2: the latest period among the incomes this request batches.
+        periodMonth: latestIncomePeriodMonth(lockedRows, {
+          periodMonth: null,
+          txDate: effectivePayoutTxDate,
+        }),
         createdBy: currentUser.id,
       })
 

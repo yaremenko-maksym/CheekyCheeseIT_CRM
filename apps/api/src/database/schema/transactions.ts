@@ -490,6 +490,12 @@ export const transactions = pgTable(
     // (drizzle/manual/2026-10-27_transactions_tx_date_not_null.sql); every insert path sets it,
     // via `resolveTransactionDate` when the caller gives none.
     txDate: timestamp('tx_date', { withTimezone: true }).notNull(),
+    // Profit / cash period, `YYYY-MM` in Europe/Kyiv (manager-role design §4.1). Written once at
+    // insert by `finance/period-month.util`; a settlement or a date edit never moves it, only an
+    // ADMIN edit across the 2026-11 / 2026-12 cutoff does. Nullable until
+    // 2026-12-02_transactions_period_month.sql has backfilled every deploy's old-image rows
+    // (plan PR 4b sets NOT NULL).
+    periodMonth: varchar('period_month', { length: 7 }),
     createdBy: uuid('created_by')
       .notNull()
       .references(() => users.id, { onDelete: 'cascade' }),

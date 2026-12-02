@@ -41,6 +41,7 @@ import { toDepositDto } from './company-account-mapper.util'
 import { assertFoundAndVisible } from './transaction-visibility.util'
 import { backdateAuditRow } from './transaction-date-audit.util'
 import { resolveTransactionDateWithPolicy } from './transaction-date-policy'
+import { withPeriodMonth } from './period-month.util'
 
 /**
  * task-company-account-backend — the shared company USDT account.
@@ -399,20 +400,22 @@ export class CompanyAccountService {
       tx = await this.db.db.transaction(async (dbtx) => {
         const [inserted] = await dbtx
           .insert(transactions)
-          .values({
-            type: 'COMPANY_DEPOSIT',
-            status: credited ? 'PAID' : 'PENDING',
-            amount: String(amount),
-            currency: 'USDT',
-            senderId: currentUser.id,
-            senderLabel: currentUser.displayName,
-            receiverId: null,
-            receiverLabel: COMPANY_ACCOUNT_LABEL,
-            txHash,
-            txFromAddress: onChainFromAddress,
-            txDate: dateDecision.txDate,
-            createdBy: currentUser.id,
-          })
+          .values(
+            withPeriodMonth({
+              type: 'COMPANY_DEPOSIT',
+              status: credited ? 'PAID' : 'PENDING',
+              amount: String(amount),
+              currency: 'USDT',
+              senderId: currentUser.id,
+              senderLabel: currentUser.displayName,
+              receiverId: null,
+              receiverLabel: COMPANY_ACCOUNT_LABEL,
+              txHash,
+              txFromAddress: onChainFromAddress,
+              txDate: dateDecision.txDate,
+              createdBy: currentUser.id,
+            }),
+          )
           .returning()
 
         // ── MED-3 (security-review PR #438): claim ONLY on an actual credit.
@@ -773,25 +776,27 @@ export class CompanyAccountService {
       try {
         const [inserted] = await dbtx
           .insert(transactions)
-          .values({
-            type: 'DIVIDEND_TO_ADMIN',
-            status: 'PAID',
-            amount: String(input.amount),
-            currency: 'USDT',
-            senderId: null,
-            senderLabel: COMPANY_ACCOUNT_LABEL,
-            receiverId,
-            recipientId: receiverId,
-            createdBy: currentUser.id,
-            // task-receipts-backend (#9): explorer link (USDT → explorer-only, so
-            // receiptDocumentId is always null here).
-            receiptDocumentId: input.receiptDocumentId ?? null,
-            receiptExternalUrl: input.receiptExternalUrl ?? null,
-            txDate: dateDecision.txDate,
-            // BIZ-19: persist the key so the unique index enforces idempotency
-            // as a DB-level backstop (concurrent races that bypass the SELECT above).
-            idempotencyKey: input.idempotencyKey ?? null,
-          })
+          .values(
+            withPeriodMonth({
+              type: 'DIVIDEND_TO_ADMIN',
+              status: 'PAID',
+              amount: String(input.amount),
+              currency: 'USDT',
+              senderId: null,
+              senderLabel: COMPANY_ACCOUNT_LABEL,
+              receiverId,
+              recipientId: receiverId,
+              createdBy: currentUser.id,
+              // task-receipts-backend (#9): explorer link (USDT → explorer-only, so
+              // receiptDocumentId is always null here).
+              receiptDocumentId: input.receiptDocumentId ?? null,
+              receiptExternalUrl: input.receiptExternalUrl ?? null,
+              txDate: dateDecision.txDate,
+              // BIZ-19: persist the key so the unique index enforces idempotency
+              // as a DB-level backstop (concurrent races that bypass the SELECT above).
+              idempotencyKey: input.idempotencyKey ?? null,
+            }),
+          )
           .returning()
         row = inserted
       } catch (err) {

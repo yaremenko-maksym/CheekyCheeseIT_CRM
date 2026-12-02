@@ -23,6 +23,7 @@ import {
   buildSalaryCreationIntent,
 } from './salary-creation-intent'
 import { resolveTransactionDate } from './transaction-date.util'
+import { withPeriodMonth } from './period-month.util'
 import { TransactionLifecycleService } from './transaction-lifecycle.service'
 
 /**
@@ -91,7 +92,7 @@ export class TransactionEntryService {
       fundingSource = 'COMPANY_ACCOUNT'
     }
 
-    const values = {
+    const values = withPeriodMonth({
       type: 'EXPENSE' as const,
       status: 'PAID' as const,
       amount: String(data.amount),
@@ -105,7 +106,7 @@ export class TransactionEntryService {
       fundingSource,
       txDate: resolveTransactionDate(data.txDate),
       createdBy: currentUser.id,
-    }
+    })
 
     // MED-1 (TOCTOU): for a company-funded expense the gate-read and the debit
     // write MUST be serialized — otherwise two concurrent expenses both read the
@@ -312,23 +313,25 @@ export class TransactionEntryService {
         // this is the second part): nothing to do, the part is still recorded.
         const [created] = await dbtx
           .insert(transactions)
-          .values({
-            type: 'SALARY' as const,
-            status: 'PENDING' as const,
-            amount: String(data.amount),
-            currency,
-            senderId: null,
-            senderLabel: 'CheekyCheeseIT',
-            receiverId: data.receiverId,
-            salaryMonth: data.salaryMonth,
-            salaryOrigin: 'MANUAL',
-            salaryCreationIntent: creationIntent,
-            idempotencyKey: data.idempotencyKey,
-            notes: data.notes ?? null,
-            fundingSource: null,
-            txDate: resolveTransactionDate(data.txDate),
-            createdBy: currentUser.id,
-          })
+          .values(
+            withPeriodMonth({
+              type: 'SALARY' as const,
+              status: 'PENDING' as const,
+              amount: String(data.amount),
+              currency,
+              senderId: null,
+              senderLabel: 'CheekyCheeseIT',
+              receiverId: data.receiverId,
+              salaryMonth: data.salaryMonth,
+              salaryOrigin: 'MANUAL',
+              salaryCreationIntent: creationIntent,
+              idempotencyKey: data.idempotencyKey,
+              notes: data.notes ?? null,
+              fundingSource: null,
+              txDate: resolveTransactionDate(data.txDate),
+              createdBy: currentUser.id,
+            }),
+          )
           .returning()
         return created!
       })
@@ -438,19 +441,21 @@ export class TransactionEntryService {
 
     const [tx] = await this.db.db
       .insert(transactions)
-      .values({
-        type: 'ADMIN_TRANSFER',
-        status: 'PAID',
-        amount: String(data.amount),
-        currency: transferCurrency as 'USDT' | 'USD' | 'EUR' | 'UAH',
-        senderId: effectiveSenderId,
-        receiverId: data.receiverId,
-        receiptDocumentId: data.receiptDocumentId ?? null,
-        receiptExternalUrl: data.receiptExternalUrl ?? null,
-        notes: data.notes ?? null,
-        txDate: resolveTransactionDate(data.txDate),
-        createdBy: currentUser.id,
-      })
+      .values(
+        withPeriodMonth({
+          type: 'ADMIN_TRANSFER',
+          status: 'PAID',
+          amount: String(data.amount),
+          currency: transferCurrency as 'USDT' | 'USD' | 'EUR' | 'UAH',
+          senderId: effectiveSenderId,
+          receiverId: data.receiverId,
+          receiptDocumentId: data.receiptDocumentId ?? null,
+          receiptExternalUrl: data.receiptExternalUrl ?? null,
+          notes: data.notes ?? null,
+          txDate: resolveTransactionDate(data.txDate),
+          createdBy: currentUser.id,
+        }),
+      )
       .returning()
 
     await this.lifecycle.afterTransactionCreated(tx!.id, tx!, currentUser)
