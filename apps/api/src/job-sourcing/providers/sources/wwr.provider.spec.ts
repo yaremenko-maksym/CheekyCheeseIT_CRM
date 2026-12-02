@@ -179,10 +179,10 @@ describe('the request', () => {
     expect(f.sent.map((r) => r.url)).toEqual(['https://weworkremotely.com/remote-jobs.rss'])
   })
 
-  it('carries a 30 s timeout, twice the 15 s transport default', async () => {
-    expect(WWR_TIMEOUT_MS).toBe(30_000)
+  it('carries a 60 s timeout: the category feeds take ~28 s, sometimes more, on a cold cache', async () => {
+    expect(WWR_TIMEOUT_MS).toBe(60_000)
     const { f } = await collect({ bodyText: fixture('all-jobs.trimmed.xml') })
-    expect(f.sent.map((r) => r.timeoutMs)).toEqual([30_000])
+    expect(f.sent.map((r) => r.timeoutMs)).toEqual([60_000])
   })
 
   it('asks for the category feed, and the scope carries the category', async () => {

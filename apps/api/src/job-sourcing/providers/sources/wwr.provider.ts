@@ -123,10 +123,11 @@ type WwrConfig = z.output<typeof configSchema>
 export const WWR_MAX_FEED_BYTES = 4 * 1024 * 1024
 
 /**
- * Per-request timeout: the first request aborted at the 15 s transport default on prod (2026-11-27 and 2026-11-28) while
- * the same source's clean runs answer in seconds. Twice the default, as for Lever and HN.
+ * Per-request timeout: the 15 s transport default aborted the first request on prod (2026-11-27 and 2026-11-28),
+ * and the 30 s value that followed still aborted the 06:00 UTC run most days (2026-12-02 probes: category feeds take
+ * ~28 s, sometimes more on a cold cache). 60 s is the transport ceiling (`TIMEOUT_MS_CEILING`), as for Jobicy.
  */
-export const WWR_TIMEOUT_MS = 30_000
+export const WWR_TIMEOUT_MS = 60_000
 
 export const wwrSpec: RssSourceSpec<WwrConfig> = {
   type: 'WWR_RSS',
