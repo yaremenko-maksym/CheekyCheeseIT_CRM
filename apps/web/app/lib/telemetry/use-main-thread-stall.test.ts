@@ -54,7 +54,7 @@ describe('useMainThreadStall', () => {
     beat(250)
     visibility = 'hidden'
     beat(250)
-    clock += 120_000 // tab in background / frozen
+    clock += 30_000 // tab in background / frozen (under MAX_STALL_MS, so only the reset keeps it quiet)
     visibility = 'visible'
     document.dispatchEvent(new Event('visibilitychange'))
     beat(250)
@@ -83,10 +83,13 @@ describe('useMainThreadStall', () => {
 
   it('removes the freeze / resume listeners on unmount', () => {
     const remove = vi.spyOn(document, 'removeEventListener')
+    const removeWindow = vi.spyOn(window, 'removeEventListener')
     const { unmount } = renderHook(() => useMainThreadStall())
     unmount()
     const types = remove.mock.calls.map(([type]) => type)
     expect(types).toEqual(expect.arrayContaining(['visibilitychange', 'freeze', 'resume']))
+    const windowTypes = removeWindow.mock.calls.map(([type]) => type)
+    expect(windowTypes).toContain('pageshow')
   })
 
   it('does not report a gap above 60 s while visible (sleep / debugger pause)', () => {
