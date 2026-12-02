@@ -232,7 +232,7 @@ export const LARAJOBS_OWNER_DECISION: OwnerDecision = Object.freeze({
   decision: 'ACCEPT_PROHIBITED_RISK',
   endpointVariant: 'rss',
   scope: `Exactly the first page of the public RSS feed larajobs.com/rss (one GET per run, no cursor followed). The terms (https://larajobs.com/terms-of-service, version 2026-11-05: "RSS and MCP are for personal, non-commercial job-search use only"; no bulk harvest or systematic accumulation), the feed's own notice ("personal, non-commercial use only … no redistribution") and robots.txt (Disallow: / for every agent, measured 2026-12-02) are knowingly accepted as risk, NOT resolved. ${NO_EVASION}`,
-  reference: `Owner decision, 2026-12-02 (task larajobs-rss): migrate the LaraJobs source from the dead /feed to /rss although the feed now states personal, non-commercial use only; the owner accepts the risk. Accepted risk, not a documented permission.`,
+  reference: `Owner decision, 2026-12-02 (task larajobs-rss): migrate the LaraJobs source from the dead /feed to /rss although the feed now states personal, non-commercial use only, and accept the robots.txt Disallow: / risk explicitly; the cadence is every 4 h. Accepted risk, not a documented permission.`,
 })
 // Wave 3, sitemap family (task-sources-w3-sitemap): terms unread or unclear, owner pre-approved
 // "add everything possible", so the decision is the accepted kind, not a documented permission.
