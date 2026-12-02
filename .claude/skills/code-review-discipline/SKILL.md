@@ -169,8 +169,9 @@ Findings: CR-H-1, CR-H-2, CR-M-1 (3)
 
 **Race findings** carry the `[CONC writer=<role> impact=<none|data|rbac|money> conf=<HIGH|MED|LOW>]`
 tag on the finding line, right after the identifier; the control line keeps bare identifiers. A
-`[CONC]` finding is posted whatever its confidence, counts toward `Verdict: BLOCK` only at
-`conf=HIGH`, and its `<SEV>` follows impact. An `impact=none` finding whose effect still rates above L
+`[CONC]` finding is posted whatever its confidence, and its `<SEV>` follows impact. A
+stop-rule-eligible one (severity L, `writer=ADMIN`, `impact=none`) never counts toward
+`Verdict: BLOCK`, whatever its `conf=`; any other counts only at `conf=HIGH` (`contracts.md` §4.2). An `impact=none` finding whose effect still rates above L
 (e.g. a user-visible 500) carries that higher severity and is not stop-rule eligible. Format and
 meaning: `review-findings-transfer.md` §1, `contracts.md` §4.2.
 

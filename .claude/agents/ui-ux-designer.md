@@ -125,7 +125,7 @@ Trigger: a PR touches `apps/web/**`, Master dispatches after code-reviewer (in p
 6. Post a PR comment via `mcp__github__add_issue_comment` with the **first line `Design Review: PASS|POLISH-REQUESTED|BLOCK`**:
    - `PASS` — score ≥ 8/10 average, no HIGH issues → APPROVE-equivalent.
    - `POLISH-REQUESTED` — score 6-8/10, there are LOW/MED suggestions → can be merged, but create a follow-up task.
-   - `BLOCK` — score <6/10 OR there is a generic AI pattern (Mode C trigger) OR a WCAG fail on a critical path OR a visible drift vs `design.png` (step 2.5) → Master creates `task-fix-pr-N.md`.
+   - `BLOCK` — score <6/10 OR there is a generic AI pattern (Mode C trigger) OR a WCAG fail on a critical path OR a visible drift vs `design.png` (step 2.5) → Master creates `task-fix-pr-<N>.md`.
    - **This comment is the `Flow Gate` evidence** for the `Design-Review` step (`contracts.md` §4.1) on any PR that touches UI code under `apps/web/` or `apps/landing/`. The check reads the first `Design Review:` line: only `PASS` satisfies the step, and `POLISH-REQUESTED` or `BLOCK` counts as negative until a later `PASS`. Keep the exact marker wording, and post a **new** comment after a fix round rather than editing the old one.
    - **Second line: `Commit: <the head sha you looked at>`.** A PR comment carries no sha of its own, so the check reads this line and treats a comment-borne verdict without it as `STALE`. Take the sha **before** you open the screens — `gh pr view <N> --json headRefOid -q .headRefOid` — so it names the build you saw.
 7. Use the `superpowers:requesting-code-review` skill for discipline (write-then-post pattern — collect the report into a file `/tmp/designer-<runid>/review.md`, then post).
@@ -194,7 +194,7 @@ After Mode E — Master dispatches the coder (see the `design-gate.md` enforceme
 | ❌ Business logic in `apps/web/app/routes/**` (loaders/actions/data) | Coder zone                                                                                   |
 | ❌ Drizzle schema / migrations / API types in `packages/shared/**`  | Coder zone                                                                                   |
 
-**Worktree caveat:** in a worktree the block is lifted, but the Reviewer will issue `Verdict: BLOCK` if you step outside the zone. If the task requires backend changes (e.g. a new field in the API for the design spec) — create `.claude/tasks/task-fix-pr-N.blocked.md` with a description → Master dispatches Coder.
+**Worktree caveat:** in a worktree the block is lifted, but the Reviewer will issue `Verdict: BLOCK` if you step outside the zone. If the task requires backend changes (e.g. a new field in the API for the design spec) — create `.claude/tasks/task-fix-pr-<N>.blocked.md` with a description → Master dispatches Coder.
 
 ---
 

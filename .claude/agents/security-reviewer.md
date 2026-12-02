@@ -130,7 +130,9 @@ design on every round, not only the round's delta, and write
 its line, e.g. `SR-L-2 [CONC writer=ADMIN impact=none conf=MED]` (`writer` = the concurrent writer's
 role, `ADMIN` = the ADMIN role only; `impact` = `none | data | rbac | money`; `conf` = your confidence,
 `HIGH | MED | LOW`); the `Findings:` line keeps bare identifiers. Post every `[CONC]` finding whatever
-its confidence; it counts toward `Verdict: BLOCK` only at `conf=HIGH`. Its `<SEV>` is impact
+its confidence. A stop-rule-eligible one (severity L, `writer=ADMIN`, `impact=none`) never counts
+toward `Verdict: BLOCK`, whatever its `conf=`; any other counts only at `conf=HIGH`
+(`contracts.md` §4.2). Its `<SEV>` is impact
 (`none` → L; `data` / `rbac` / `money` → H; when unsure, rate up). An `impact=none` finding whose
 effect still rates above L (e.g. a user-visible 500) carries that higher severity and is not
 stop-rule eligible. A race on a valid accepted

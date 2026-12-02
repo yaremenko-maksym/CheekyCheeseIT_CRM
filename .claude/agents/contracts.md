@@ -96,10 +96,14 @@ module's tables it touches. Check: spec-reviewer reports a critical-zone PR that
 domains as a `SPEC-` finding. Remedy: Master splits the PR, or records an owner waiver line in the PR
 body: `Domain waiver: <owner decision ref>`. The waiver is valid when the ref names an owner decision
 (a chat date or a PR / issue comment) that covers this PR; the spec-reviewer accepts only a ref it can
-read (a PR or issue comment link). A chat-date ref is checked by Master, not by the spec-reviewer; in
-that case the spec-reviewer notes the line and raises no finding, and Master confirms it. A valid
-waiver ends the check: spec-reviewer writes `Domain waiver seen: <ref>` in its review body and raises
-no finding.
+read (a PR or issue comment link). A readable valid waiver ends the check: spec-reviewer writes
+`Domain waiver seen: <ref>` in its review body and raises no finding. A chat-date ref is checked by
+Master, not by the spec-reviewer: spec-reviewer writes the fixed line
+`Domain waiver seen: <ref> (chat date — Master confirms)` in its review body and raises no finding;
+Master writes `Domain waiver confirmed: <ref>` in the PR body and a waiver row
+(`- waiver: <ref> — confirmed`) in the round's ledger block (§4.2 device 1). The PR is not mergeable
+until that confirmation line exists. If Master finds no such owner decision, the waiver is void and
+the remedy above applies: Master splits the PR by domain.
 
 This table is the canonical source (moved here 2026-10-05 from the removed `pm.md`).
 The "critical-path trigger zones" references from `orchestration-routing.md`, `autonomy-levels.md`,
@@ -315,10 +319,15 @@ See `spec-reviewer.md` for the full workflow.
 | ----------------- | ------------------------------- | ------------------------------------- | ----------------------------------------------------------------------- |
 | `APPROVE`         | (any)                           | OK, the PR can be merged              | label `awaiting-pm-review`, then User Testing; plus a fix-task for any `[CONC]` finding that fails the stop-rule check (§4.2 device 3) |
 | `COMMENT`         | `Verdict: BLOCK`                | Critical issues, merge forbidden      | a blocking verdict (`review_rounds` below), label `-awaiting-pm-review, +do-not-merge`, a fix-task; plus a fix-task for any `[CONC]` finding that fails the stop-rule check (§4.2 device 3) |
+| `COMMENT`         | `Verdict: APPROVE` / `Spec Review: PASS` | OK from an AI reviewer (AI reviewers post `COMMENT`, never `APPROVE`) | as the `APPROVE` row: label `awaiting-pm-review`, then User Testing; plus a fix-task for any `[CONC]` finding that fails the stop-rule check (§4.2 device 3) |
 | `COMMENT`         | (other)                         | An informational comment              | Optional read, no state change                                          |
-| `REQUEST_CHANGES` | (any)                           | From an external reviewer (not AI)    | a fix-task (no AI reviewer uses it, so it never counts a round)         |
+| `REQUEST_CHANGES` | (any)                           | From an external reviewer (not AI)    | a fix-task (no AI reviewer uses it, so it never moves `review_rounds`)  |
 | `COMMENT`         | `Spec Review: BLOCK` / `ISSUES` | The diff diverged from the task       | a blocking verdict (`review_rounds` below), label `-awaiting-pm-review, +do-not-merge`, a fix-task with `SPEC-` findings |
 | `COMMENT`         | `Spec Review: N/A`              | The task was not found — a question to the task-setting | Master decides: create a task or record a skip        |
+
+**Order on an approving verdict with a stop-rule-failing `[CONC]` finding.** The fix-task comes
+first. While it is open, Master sets no `awaiting-pm-review` label and starts no User Testing; both
+follow once the complete review set (§4.2 device 1) has re-run on the new head.
 
 **`review_rounds` — the one breaker counter.** It counts the distinct heads of the PR that received at
 least one blocking verdict: code-reviewer `Verdict: BLOCK`, security-reviewer `Verdict: BLOCK`, or
@@ -479,8 +488,11 @@ reviewer's `impact`: `none` → L; `data` / `rbac` / `money` → H. When unsure,
 `impact=none` finding whose effect still rates above L (e.g. a user-visible 500) carries that higher
 severity. A reviewer posts every `[CONC]` finding whatever its confidence (the Pre-Report Gate in
 `code-reviewer.md` / `security-reviewer.md` does not apply) and records that confidence in the tag as
-`conf=`. Confidence decides one thing only: a `[CONC]` finding counts toward `Verdict: BLOCK` only at
-`conf=HIGH`. Severity and confidence are separate fields: wherever a rule names a security-reviewer
+`conf=`. A stop-rule-eligible `[CONC]` finding (severity L, `writer=ADMIN`, `impact=none`; device 3)
+never counts toward `Verdict: BLOCK` and never moves `review_rounds`, whatever its `conf=`: a review
+whose only `conf=HIGH` findings are eligible is `Verdict: APPROVE`, and the `### Accepted (stop
+rule)` PR-body line is the record. Confidence decides one thing only, for a `[CONC]` finding that
+fails the stop-rule check: it counts toward `Verdict: BLOCK` only at `conf=HIGH`. Severity and confidence are separate fields: wherever a rule names a security-reviewer
 HIGH / MED finding, HIGH / MED is its **severity** (`SR-H-` / `SR-M-`), never its `conf=`. Tag
 format: `review-findings-transfer.md` §1.
 
@@ -489,17 +501,18 @@ format: `review-findings-transfer.md` §1.
    not only §2.1); spec; copy (its §4.1 trigger); manual-qa / ui-ux-designer when dispatched; Master's
    second opinion. A review skipped through a light-track or Flow Gate `Skip-<Step>:` line is out of
    the set. A reviewer that dies or is rate-limited is re-dispatched (same role, model per routing),
-   never waited on. Only a security-reviewer finding of severity HIGH / MED (whatever its `conf=`)
-   starts the round before the set is complete; an early-started round is still a review round on that
+   never waited on. Only a posted security-reviewer finding of severity HIGH / MED (a `[CONC]` finding whatever its
+   `conf=`) starts the round before the set is complete; an early-started round is still a review round on that
    head, and if it carries a blocking verdict it counts in `review_rounds`. Master then cancels the
    pending reviews, and they re-run on the new head.
    **The set ledger.** Master writes `task-fix-pr-<N>.md` for every review round, including a round
-   whose findings are all Master-addressed (a missing or mismatched §2.3 section, a PR-body item). Its
-   header carries `Review round: <R>`. Coder-addressed findings become its numbered items;
-   Master-addressed findings are no Coder item and stay only in the ledger, with their resolution. A
-   round with no Coder items has no Coder dispatch; the fix-task file then holds the ledger only. The
-   file keeps the ledger of every earlier round under `## Review set ledger`: one file per PR, with one
-   `### Round <R> — head <sha>` block appended per round:
+   whose findings are all Master-addressed (a missing or mismatched §2.3 section, a PR-body item). One
+   file per PR: its header `Review round: <R>` is updated in place each round, and one
+   `### Round <R> — head <sha>` block is appended per round under `## Review set ledger`, earlier
+   blocks kept. Coder-addressed findings become numbered items (from 1 inside the block) under that
+   round's block; the Coder works only the current round's block. Master-addressed findings are no
+   Coder item and stay only as ledger rows, with their resolution. A round with no Coder items has no
+   Coder dispatch; its block then holds ledger rows only:
 
    ```
    ## Review set ledger
@@ -510,10 +523,12 @@ format: `review-findings-transfer.md` §1.
    - review: copy — <GitHub review id>
    - review: second opinion — <jev verdict line>
    - review: manual-qa — <report path>
+   - review: design — <report path>
    - finding: CR-M-1 — class: lock-order — fix item 2
    - finding: SR-L-2 — class: archived-at-recheck — Accepted (stop rule), backlog <ref>
    - finding: SPEC-3 — class: design-missing — Master: section written
    - Owner decision: <date> <scope>
+   - waiver: <ref> — confirmed
    ```
 
    A review row names its artifact: the GitHub review id (code / security / spec / copy), the
