@@ -22,7 +22,7 @@ import {
   type User,
 } from '../database/schema'
 import type { DrizzleTx } from '../database/types'
-import { InterviewAccessPolicyService } from './interview-access-policy.service'
+import { hasScopedBoards, InterviewAccessPolicyService } from './interview-access-policy.service'
 import { lockSeniorBoard } from './senior-board-lock'
 
 /**
@@ -99,7 +99,7 @@ export class InterviewsService {
       // Drop role - phase 1: teamless SENIORs are blocked at the controller level.
       await this.accessPolicy.assertSeniorHasActiveTeam(currentUser.id)
       seniorId = currentUser.id
-    } else if (currentUser.role === 'HR') {
+    } else if (hasScopedBoards(currentUser.role)) {
       if (!seniorId) throw apiError('INTERVIEW_SENIOR_ID_REQUIRED', HttpStatus.FORBIDDEN)
       const accessibleSeniorIds = await this.accessPolicy.getAccessibleSeniorIds(currentUser)
       if (!accessibleSeniorIds.has(seniorId)) {
@@ -108,7 +108,7 @@ export class InterviewsService {
     } else if (currentUser.role === 'JUNIOR') {
       throw apiError('INTERVIEW_JUNIOR_FORBIDDEN', HttpStatus.FORBIDDEN)
     } else if (currentUser.role !== 'ADMIN') {
-      // Allowlist, not fall-through: a role the chain does not name (MANAGER, DROP) reads no board.
+      // Allowlist, not fall-through: a role the chain does not name (DROP) reads no board.
       throw apiError('FORBIDDEN_INSUFFICIENT_ROLE', HttpStatus.FORBIDDEN)
     } else if (!seniorId) {
       throw apiError('INTERVIEW_SENIOR_ID_REQUIRED', HttpStatus.FORBIDDEN)
@@ -136,7 +136,7 @@ export class InterviewsService {
 
   async create(dto: CreateInterviewDto, currentUser: SessionUser): Promise<InterviewDto> {
     if (
-      currentUser.role !== 'HR' &&
+      !hasScopedBoards(currentUser.role) &&
       currentUser.role !== 'SENIOR' &&
       currentUser.role !== 'ADMIN'
     ) {
@@ -150,8 +150,8 @@ export class InterviewsService {
       await this.accessPolicy.assertSeniorHasActiveTeam(currentUser.id)
       // SENIOR always creates on their own board
       seniorId = currentUser.id
-    } else if (currentUser.role === 'HR') {
-      // HR: check that target senior is in one of their teams
+    } else if (hasScopedBoards(currentUser.role)) {
+      // HR: a senior of one of their teams; MANAGER: a senior he reads
       const accessibleSeniorIds = await this.accessPolicy.getAccessibleSeniorIds(currentUser)
       if (!accessibleSeniorIds.has(seniorId)) {
         throw apiError('INTERVIEW_SENIOR_NOT_IN_YOUR_TEAMS', HttpStatus.FORBIDDEN)
@@ -407,14 +407,16 @@ export class InterviewsService {
   }
 
   async remove(id: string, currentUser: SessionUser): Promise<void> {
-    if (currentUser.role !== 'ADMIN' && currentUser.role !== 'HR') throw new ForbiddenException()
+    if (currentUser.role !== 'ADMIN' && !hasScopedBoards(currentUser.role)) {
+      throw new ForbiddenException()
+    }
 
     const interview = await this.db.db.query.interviews.findFirst({
       where: eq(interviews.id, id),
     })
     if (!interview) throw apiError('INTERVIEW_NOT_FOUND', HttpStatus.NOT_FOUND)
 
-    if (currentUser.role === 'HR') {
+    if (hasScopedBoards(currentUser.role)) {
       const accessibleSeniorIds = await this.accessPolicy.getAccessibleSeniorIds(currentUser)
       if (!accessibleSeniorIds.has(interview.seniorId))
         throw apiError('INTERVIEW_SENIOR_NOT_IN_YOUR_TEAMS', HttpStatus.FORBIDDEN)
@@ -483,7 +485,7 @@ export class InterviewsService {
      */
     const notArchived = isNull(users.archivedAt)
 
-    if (currentUser.role === 'HR') {
+    if (hasScopedBoards(currentUser.role)) {
       const accessibleSeniorIds = [...(await this.accessPolicy.getAccessibleSeniorIds(currentUser))]
       if (accessibleSeniorIds.length === 0) return []
       const rows = await this.db.db.query.users.findMany({
@@ -505,7 +507,7 @@ export class InterviewsService {
   /**
    * HR dashboard / HR-хаб KPI snapshot — `GET /api/interviews/hr-summary`.
    *
-   * RBAC: HR + ADMIN ONLY. The ForbiddenException is thrown BEFORE any DB
+   * RBAC: HR + ADMIN + MANAGER (his seniors, his projects) ONLY. The ForbiddenException is thrown BEFORE any DB
    * access so no team-scoped recruiting figures ever leak to other roles.
    *
    * KPI (all SQL-aggregated):
@@ -519,7 +521,7 @@ export class InterviewsService {
    * (short-circuit avoids empty `IN ()` predicate).
    */
   async getHrSummary(currentUser: SessionUser): Promise<HrSummaryDto> {
-    if (currentUser.role !== 'HR' && currentUser.role !== 'ADMIN') {
+    if (!hasScopedBoards(currentUser.role) && currentUser.role !== 'ADMIN') {
       throw apiError('INTERVIEW_HR_SUMMARY_FORBIDDEN', HttpStatus.FORBIDDEN)
     }
 
@@ -540,13 +542,18 @@ export class InterviewsService {
     let scope: SQL = sql`true`
     let projectScope: SQL | undefined = undefined
 
-    if (currentUser.role === 'HR') {
+    if (hasScopedBoards(currentUser.role)) {
       const accessibleSeniorIds = [...(await this.accessPolicy.getAccessibleSeniorIds(currentUser))]
       if (accessibleSeniorIds.length === 0) {
         return { openInterviews: 0, hiredThisMonth: 0, activeProjects: 0 }
       }
       scope = inArray(interviews.seniorId, accessibleSeniorIds)
-      projectScope = inArray(visibleProjects.seniorId, accessibleSeniorIds)
+      // A MANAGER counts his own projects only (design §5: projects.managerId = me) — a senior he
+      // shares with another manager must not bring that manager's projects into his KPI.
+      projectScope =
+        currentUser.role === 'MANAGER'
+          ? eq(visibleProjects.managerId, currentUser.id)
+          : inArray(visibleProjects.seniorId, accessibleSeniorIds)
     }
 
     // Single aggregating pass — conditional COUNT via FILTER (WHERE ...).

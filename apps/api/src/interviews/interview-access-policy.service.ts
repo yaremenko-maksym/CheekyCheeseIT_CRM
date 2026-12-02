@@ -1,10 +1,19 @@
 import { ForbiddenException, HttpStatus, Injectable } from '@nestjs/common'
 import type { SessionUser } from '@crm/shared'
-import { and, eq, isNull } from 'drizzle-orm'
+import { and, eq, inArray, isNull } from 'drizzle-orm'
 
 import { apiError } from '../common/api-error'
+import { getManagerScope } from '../common/manager-scope'
 import { DatabaseService } from '../database/database.service'
-import { teamMembers, type Interview } from '../database/schema'
+import { teamMembers, users, type Interview } from '../database/schema'
+
+/**
+ * Roles whose interview boards are a senior set (manager-role plan PR 3b): HR — the seniors of
+ * the teams he is an active member of; MANAGER — the seniors among the people he reads (design §5).
+ */
+export function hasScopedBoards(role: string): boolean {
+  return role === 'HR' || role === 'MANAGER'
+}
 
 @Injectable()
 export class InterviewAccessPolicyService {
@@ -24,6 +33,7 @@ export class InterviewAccessPolicyService {
   }
 
   async getAccessibleSeniorIds(currentUser: SessionUser): Promise<Set<string>> {
+    if (currentUser.role === 'MANAGER') return this.getManagerSeniorIds(currentUser.id)
     const hrTeamMemberships = await this.db.db.query.teamMembers.findMany({
       where: and(eq(teamMembers.userId, currentUser.id), isNull(teamMembers.leftAt)),
       with: { team: { with: { members: { with: { user: true } } } } },
@@ -40,6 +50,17 @@ export class InterviewAccessPolicyService {
     return accessibleSeniorIds
   }
 
+  /** A MANAGER's boards: the SENIOR users among his readable people (`getManagerScope`). */
+  private async getManagerSeniorIds(managerId: string): Promise<Set<string>> {
+    const { readableUserIds } = await getManagerScope(this.db, managerId)
+    if (readableUserIds.size === 0) return new Set()
+    const rows = await this.db.db.query.users.findMany({
+      where: and(inArray(users.id, [...readableUserIds]), eq(users.role, 'SENIOR')),
+      columns: { id: true },
+    })
+    return new Set(rows.map((r) => r.id))
+  }
+
   async assertUpdateAccess(
     interview: Pick<Interview, 'seniorId'>,
     currentUser: SessionUser,
@@ -52,7 +73,7 @@ export class InterviewAccessPolicyService {
       return
     }
 
-    if (currentUser.role === 'HR') {
+    if (hasScopedBoards(currentUser.role)) {
       const accessibleSeniorIds = await this.getAccessibleSeniorIds(currentUser)
       if (!accessibleSeniorIds.has(interview.seniorId)) throw new ForbiddenException()
       return

@@ -32,8 +32,9 @@ import { InterviewsService } from './interviews.service'
  * business spec allows (docs/business/modules/interviews.md → "Доступ к доскам:
  * ADMIN/HR see boards, SENIOR sees own"). `@Roles` + `RolesGuard` is a
  * defense-in-depth role-set gate that runs BEFORE the handler:
- *   - findBySenior / create / update / move → ADMIN, SENIOR, HR
- *   - remove                                → ADMIN, HR (SENIOR cannot delete)
+ *   - findBySenior / create / update / move → ADMIN, SENIOR, HR, MANAGER
+ *   - remove                                → ADMIN, HR, MANAGER (SENIOR cannot delete)
+ * MANAGER (manager-role plan PR 3b): the boards of the seniors among the people he reads.
  * It does NOT replace the per-endpoint team-scope logic in InterviewsService
  * (HR own-team only, SENIOR own-board only, IDOR guards) — that stays in the
  * service. The guard closes a previously-uncovered gap where a role outside the set could
@@ -79,7 +80,7 @@ export class InterviewsController {
    * activeProjects }), parsed at the wire boundary.
    */
   @Get('hr-summary')
-  @Roles('ADMIN', 'HR')
+  @Roles('ADMIN', 'HR', 'MANAGER')
   async hrSummary(@CurrentUser() user: SessionUser) {
     this.assertNotDrop(user)
     const summary = await this.interviewsService.getHrSummary(user)
@@ -97,7 +98,7 @@ export class InterviewsController {
    * Allow-list DTO (`boardSeniorSchema`), parsed at the wire boundary.
    */
   @Get('seniors')
-  @Roles('ADMIN', 'SENIOR', 'HR')
+  @Roles('ADMIN', 'SENIOR', 'HR', 'MANAGER')
   async boardSeniors(@CurrentUser() user: SessionUser) {
     this.assertNotDrop(user)
     const rows = await this.interviewsService.getBoardSeniors(user)
@@ -105,7 +106,7 @@ export class InterviewsController {
   }
 
   @Get()
-  @Roles('ADMIN', 'SENIOR', 'HR')
+  @Roles('ADMIN', 'SENIOR', 'HR', 'MANAGER')
   findBySenior(@Query('seniorId') seniorId: string | undefined, @CurrentUser() user: SessionUser) {
     this.assertNotDrop(user)
     if (
@@ -119,7 +120,7 @@ export class InterviewsController {
   }
 
   @Post()
-  @Roles('ADMIN', 'SENIOR', 'HR')
+  @Roles('ADMIN', 'SENIOR', 'HR', 'MANAGER')
   create(@Body() body: unknown, @CurrentUser() user: SessionUser) {
     this.assertNotDrop(user)
     const data = createInterviewSchema.parse(body)
@@ -127,7 +128,7 @@ export class InterviewsController {
   }
 
   @Patch(':id')
-  @Roles('ADMIN', 'SENIOR', 'HR')
+  @Roles('ADMIN', 'SENIOR', 'HR', 'MANAGER')
   update(
     @Param('id', ParseUUIDPipe) id: string,
     @Body() body: unknown,
@@ -139,7 +140,7 @@ export class InterviewsController {
   }
 
   @Patch(':id/move')
-  @Roles('ADMIN', 'SENIOR', 'HR')
+  @Roles('ADMIN', 'SENIOR', 'HR', 'MANAGER')
   move(
     @Param('id', ParseUUIDPipe) id: string,
     @Body() body: unknown,
@@ -151,7 +152,7 @@ export class InterviewsController {
   }
 
   @Delete(':id')
-  @Roles('ADMIN', 'HR')
+  @Roles('ADMIN', 'HR', 'MANAGER')
   remove(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() user: SessionUser) {
     this.assertNotDrop(user)
     return this.interviewsService.remove(id, user)
