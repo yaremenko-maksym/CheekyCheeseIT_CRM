@@ -159,5 +159,6 @@ export class SourceHealthAlertService {
 
 /** A failure count from a `::int` column: `null` stays `null`; the driver may hand it over as text. */
 function countOf(value: string | null | undefined): number | null {
+  // Stryker disable next-line ConditionalExpression: Number(null) is 0, and a 0 count and a null count give the same alert key (a FAILING under 2 never alerts), so dropping the null test is an equivalent mutant; undefined is still covered by the unit spec
   return value === null || value === undefined ? null : Number(value)
 }

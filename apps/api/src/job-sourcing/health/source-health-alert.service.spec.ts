@@ -70,7 +70,8 @@ function harness(
                 {
                   to_state: before.state,
                   reason_code: before.reason ?? null,
-                  failures: before.failures ?? null,
+                  // Absent when undefined: the driver always sends the key, so both shapes must read as 0.
+                  failures: before.failures,
                 },
               ],
       }
@@ -79,10 +80,10 @@ function harness(
       rows: (opts.earlier ?? []).map((e) => ({
         prev_state: e.from,
         prev_reason: e.fromReason ?? null,
-        prev_failures: e.fromFailures ?? null,
+        prev_failures: e.fromFailures,
         to_state: e.to,
         reason_code: e.reason ?? null,
-        failures: e.failures ?? null,
+        failures: e.failures,
       })),
     }
   })
@@ -295,6 +296,19 @@ describe('SourceHealthAlertService.alertOnTransition', () => {
     const h = harness({ earlier: [once, recovery, once, recovery, once, recovery] })
     await h.service.alertOnTransition(h.tx, transition())
     expect(skipOf(h)).toBe(false)
+  })
+
+  it('a count missing from the row reads as 0: a FAILING with no count is no entry and uses no budget', async () => {
+    const noCount = { from: 'HEALTHY', to: 'FAILING' }
+    const h = harness({ earlier: [noCount, recovery, noCount, recovery, noCount, recovery] })
+    await h.service.alertOnTransition(h.tx, transition())
+    expect(skipOf(h)).toBe(false)
+  })
+
+  it('a FAILING before with no count is a streak start: the second failure is still the entry', async () => {
+    const h = harness({ before: { state: 'FAILING' } })
+    await h.service.alertOnTransition(h.tx, transition())
+    expect(h.createManyInTx).toHaveBeenCalledTimes(1)
   })
 
   it('a reason-only change inside one state is not an entry, so it never uses up the email budget', async () => {
