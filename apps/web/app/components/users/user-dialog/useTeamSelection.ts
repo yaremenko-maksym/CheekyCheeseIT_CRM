@@ -16,9 +16,14 @@ export type SeededTeamSnapshot = { hrIds: string[]; telegramChannel: string | nu
  */
 function seniorEditTeam(teams: TeamDto[], seniorId: string): TeamDto | undefined {
   const rank = (t: TeamDto) => (t.type === 'DROP' ? 2 : 0) + (t.archivedAt ? 1 : 0)
-  return teams
-    .filter((t) => t.members.some((m) => m.userId === seniorId && m.role === 'SENIOR' && !m.leftAt))
-    .sort((a, b) => rank(a) - rank(b) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))[0]
+  return (
+    teams
+      .filter((t) =>
+        t.members.some((m) => m.userId === seniorId && m.role === 'SENIOR' && !m.leftAt),
+      )
+      // Team ids are distinct lowercase UUIDs: localeCompare orders them as the API's "lowest id" does.
+      .sort((a, b) => rank(a) - rank(b) || a.id.localeCompare(b.id))[0]
+  )
 }
 
 type UseTeamSelectionArgs = {
@@ -71,9 +76,9 @@ export function useTeamSelection(
   useEffect(() => {
     if (isEdit && editingUser && editingUser.role === 'SENIOR' && allTeams) {
       const seniorsTeam = seniorEditTeam(allTeams, editingUser.id)
-      const activeHrIds = (seniorsTeam?.members ?? [])
-        .filter((m) => m.role === 'HR' && !m.leftAt)
-        .map((m) => m.userId)
+      const activeHrIds = seniorsTeam
+        ? seniorsTeam.members.filter((m) => m.role === 'HR' && !m.leftAt).map((m) => m.userId)
+        : []
       const telegramChannel = seniorsTeam?.telegramChannel || null
       seededTeamRef.current = { hrIds: activeHrIds, telegramChannel }
       setSelectedHrIds(activeHrIds)

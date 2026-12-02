@@ -27,12 +27,13 @@ beforeAll(() => {
 })
 
 beforeEach(async () => {
+  session.user = MANAGER_SESSION
   await loadCatalog('uk')
 })
 
-vi.mock('@/context/auth', () => ({
-  useAuth: () => ({ user: { id: 'manager-1', role: 'MANAGER', displayName: 'Manager' } }),
-}))
+const MANAGER_SESSION = { id: 'manager-1', role: 'MANAGER', displayName: 'Manager' }
+const session = vi.hoisted(() => ({ user: null as object | null }))
+vi.mock('@/context/auth', () => ({ useAuth: () => ({ user: session.user }) }))
 
 vi.mock('@tanstack/react-router', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@tanstack/react-router')>()
@@ -179,6 +180,12 @@ describe('UserDialog — MANAGER create', () => {
       .getAllByRole('option')
       .map((o) => o.textContent)
     expect(names).toEqual([label('SENIOR'), label('JUNIOR'), label('HR'), label('DROP')])
+  })
+
+  it('no session user yet: the regular create wizard, not the MANAGER form', () => {
+    session.user = null
+    render(<UserDialog mode="create" open={true} onClose={vi.fn()} />)
+    expect(screen.getByTestId('wizard-step-1')).toBeTruthy()
   })
 
   it('shows no personal email, no payout requisites and no wizard stepper', () => {

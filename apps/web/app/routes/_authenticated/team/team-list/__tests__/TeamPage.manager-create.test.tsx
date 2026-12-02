@@ -12,11 +12,11 @@ import { loadCatalog, I18nTestProvider } from '@/test/i18n'
 
 type Role = SessionUser['role']
 
-const { viewer } = vi.hoisted(() => ({ viewer: { role: 'MANAGER' as string } }))
+const { viewer } = vi.hoisted(() => ({ viewer: { role: 'MANAGER' as string | null } }))
 
 vi.mock('@/context/auth', () => ({
   useAuth: () => ({
-    user: { id: 'viewer-1', role: viewer.role, displayName: 'Viewer' },
+    user: viewer.role ? { id: 'viewer-1', role: viewer.role, displayName: 'Viewer' } : null,
     isLoading: false,
   }),
 }))
@@ -34,13 +34,17 @@ vi.mock('@tanstack/react-router', async (orig) => {
 vi.mock('@/lib/axios', () => ({ api: { get: vi.fn(() => new Promise(() => {})) } }))
 
 vi.mock('@/components/users/UserDialog', () => ({
-  UserDialog: (p: { mode: string; open: boolean }) =>
-    p.open ? <div data-testid="user-dialog-stub" data-mode={p.mode} /> : null,
+  UserDialog: (p: { mode: string; open: boolean; onClose: () => void }) =>
+    p.open ? (
+      <div data-testid="user-dialog-stub" data-mode={p.mode}>
+        <button type="button" data-testid="user-dialog-stub-close" onClick={p.onClose} />
+      </div>
+    ) : null,
 }))
 
 import { Route } from '../../index'
 
-function renderPage(role: Role) {
+function renderPage(role: Role | null) {
   viewer.role = role
   const Page = (Route as unknown as { options: { component: React.ComponentType } }).options
     .component
@@ -65,6 +69,21 @@ describe('/team — MANAGER create-user entry point', () => {
     expect(button.textContent).toBe('Додати користувача')
     await userEvent.setup().click(button)
     expect(screen.getByTestId('user-dialog-stub').dataset.mode).toBe('create')
+  })
+
+  it('closing the dialog unmounts it, and the button opens a fresh one', async () => {
+    const user = userEvent.setup()
+    renderPage('MANAGER')
+    await user.click(screen.getByTestId('team-create-user-button'))
+    await user.click(screen.getByTestId('user-dialog-stub-close'))
+    expect(screen.queryByTestId('user-dialog-stub')).toBeNull()
+    await user.click(screen.getByTestId('team-create-user-button'))
+    expect(screen.getByTestId('user-dialog-stub')).toBeTruthy()
+  })
+
+  it('no session user yet: no button, no crash', () => {
+    renderPage(null)
+    expect(screen.queryByTestId('team-create-user-button')).toBeNull()
   })
 
   it.each(['ADMIN', 'SENIOR', 'HR', 'DROP'] as Role[])('%s gets no such button', (role) => {
