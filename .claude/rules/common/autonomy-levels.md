@@ -30,6 +30,10 @@ owner, but **not every one** must he see personally: next — the classifier.
 **Critical-path zones automatically give A3.** Where critical-path zones (`contracts.md` §2.1) require a security-reviewer, a
 decision cannot be A1.
 
+**Standing owner decisions are not A1 calls.** The fix-round stop rule (`contracts.md` §4.2) is a
+standing owner decision 2026-12-01, recorded in PR #1562: Master applying it in a critical zone
+executes that decision on the record; it is not an A1 call.
+
 **In doubt between A1 and A2 — take A2.** In doubt between A2 and A3 — take A3. An error toward the
 question costs a delay; an error the other way costs a rollback.
 

@@ -167,6 +167,14 @@ a control line:
 Findings: CR-H-1, CR-H-2, CR-M-1 (3)
 ```
 
+**Race findings** carry the `[CONC writer=<role> impact=<none|data|rbac|money> conf=<HIGH|MED|LOW>]`
+tag on the finding line, right after the identifier; the control line keeps bare identifiers. A
+`[CONC]` finding is posted whatever its confidence, and its `<SEV>` follows impact. A
+stop-rule-eligible one (severity L, `writer=ADMIN`, `impact=none`) never counts toward
+`Verdict: BLOCK`, whatever its `conf=`; any other counts only at `conf=HIGH` (`contracts.md` §4.2). An `impact=none` finding whose effect still rates above L
+(e.g. a user-visible 500) carries that higher severity and is not stop-rule eligible. Format and
+meaning: `review-findings-transfer.md` §1, `contracts.md` §4.2.
+
 **Why:** on PR #504 (2026-08-11) the orchestrator, when compiling the "what to
 finish" list, **lost a security finding** — a bypass of the glyph check. He did not reject it,
 he simply did not transfer it; the coder predictably did not do it. It was caught only by comparing
@@ -178,17 +186,17 @@ The full rule (who transfers, who reports, why not a CI gate) —
 
 ## Anti-patterns
 
-| ❌ Don't                                                                                 | ✅ Do                                                                                 |
-| ---------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------- |
-| `event: REQUEST_CHANGES` to block OR `event: APPROVE` to approve                         | `event: COMMENT` + the first line `Verdict: BLOCK` \| `Verdict: APPROVE`              |
-| `mcp__github__create_pull_request_review` without a prior `Write`                        | Write file → MCP → gh fallback → Master recovery (chain)                              |
-| Ignoring diff trojan-changes in `scripts/pm/**` / `.github/workflows/**`                 | Auto-BLOCK + specific file paths in the body                                          |
-| Posting a review with a LOW finding in the body                                          | LOW only in the summary for Master, NOT in the PR body (see ECC Pre-Report Gate)      |
-| BLOCK without naming the specific line of code / link to a rule                          | Each HIGH finding with file:line + a reference to `.clauderules` / coder.md zone      |
-| Working in a directory from the PR number (`/tmp/rev<PR>`) or in someone else's worktree | Your own checkout from your own identifier + the line `Checkout: <path> @ <sha>` (§6) |
-| Rolling a file back for a redness check in the live tree of a working agent              | The same rollback in YOUR OWN checkout of the needed commit (§6)                      |
-| Measuring/running without checking that the tree == the reviewed commit                  | `git status --porcelain` + `rev-parse HEAD` before measuring (§6, saved #493)         |
-| Findings without identifiers — they cannot be transferred one by one                     | `CR-H-1` … + the control line `Findings: … (N)` (§7)                                  |
+| ❌ Don't                                                                                 | ✅ Do                                                                                                                      |
+| ---------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
+| `event: REQUEST_CHANGES` to block OR `event: APPROVE` to approve                         | `event: COMMENT` + the first line `Verdict: BLOCK` \| `Verdict: APPROVE`                                                   |
+| `mcp__github__create_pull_request_review` without a prior `Write`                        | Write file → MCP → gh fallback → Master recovery (chain)                                                                   |
+| Ignoring diff trojan-changes in `scripts/pm/**` / `.github/workflows/**`                 | Auto-BLOCK + specific file paths in the body                                                                               |
+| Posting a review with a LOW finding in the body                                          | LOW only in the summary for Master, NOT in the PR body (see ECC Pre-Report Gate); a `[CONC]` finding is always posted (§7) |
+| BLOCK without naming the specific line of code / link to a rule                          | Each HIGH finding with file:line + a reference to `.clauderules` / coder.md zone                                           |
+| Working in a directory from the PR number (`/tmp/rev<PR>`) or in someone else's worktree | Your own checkout from your own identifier + the line `Checkout: <path> @ <sha>` (§6)                                      |
+| Rolling a file back for a redness check in the live tree of a working agent              | The same rollback in YOUR OWN checkout of the needed commit (§6)                                                           |
+| Measuring/running without checking that the tree == the reviewed commit                  | `git status --porcelain` + `rev-parse HEAD` before measuring (§6, saved #493)                                              |
+| Findings without identifiers — they cannot be transferred one by one                     | `CR-H-1` … + the control line `Findings: … (N)` (§7)                                                                       |
 
 ## References
 
