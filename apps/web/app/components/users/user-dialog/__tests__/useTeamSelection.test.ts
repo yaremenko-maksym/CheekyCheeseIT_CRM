@@ -11,8 +11,19 @@ const member = (userId: string, role: string, leftAt: string | null = null) => (
   role,
   leftAt,
 })
-const team = (members: ReturnType<typeof member>[], telegramChannel: string | null = null) =>
-  ({ id: 't', members, telegramChannel }) as unknown as TeamDto
+const team = (
+  members: ReturnType<typeof member>[],
+  telegramChannel: string | null = null,
+  over: { id?: string; type?: 'SENIOR' | 'DROP'; archivedAt?: string | null } = {},
+) =>
+  ({
+    id: 't',
+    type: 'SENIOR',
+    archivedAt: null,
+    members,
+    telegramChannel,
+    ...over,
+  }) as unknown as TeamDto
 
 const senior = user({ id: 's1', role: 'SENIOR' })
 const editArgs = (allTeams: TeamDto[] | undefined, over: Partial<Args> = {}): Args => ({
@@ -88,6 +99,71 @@ describe('useTeamSelection seed effect', () => {
     )
     expect(result.current.selectedHrIds).toEqual(['h1'])
     expect(setFieldValue).toHaveBeenCalledWith('teamTelegramChannel', 'mine')
+  })
+
+  // #1559 follow-up: the dialog seeds from the team the API edit writes to (`seniorEditTeamId` in
+  // apps/api/src/users/team-lookup.util.ts): a regular team before a drop team, then a live team
+  // before an archived one, then the lowest team id. List order must not matter.
+  const regular = team([member('s1', 'SENIOR'), member('hr', 'HR')], 'regular', { id: 't2' })
+  const drop = team([member('s1', 'SENIOR'), member('hd', 'HR')], 'drop', {
+    id: 't1',
+    type: 'DROP',
+  })
+  const archived = team([member('s1', 'SENIOR'), member('ha', 'HR')], 'archived', {
+    id: 't0',
+    archivedAt: '2026-01-01T00:00:00.000Z',
+  })
+
+  it.each([
+    ['drop listed first', [drop, regular]],
+    ['regular listed first', [regular, drop]],
+  ])('seeds from the regular team, not the drop team (%s)', (_label, teams) => {
+    const { result, setFieldValue } = render(editArgs(teams))
+    expect(result.current.selectedHrIds).toEqual(['hr'])
+    expect(setFieldValue).toHaveBeenCalledWith('teamTelegramChannel', 'regular')
+  })
+
+  it.each([
+    ['archived listed first', [archived, regular]],
+    ['live listed first', [regular, archived]],
+  ])('seeds from the live regular team before an archived one (%s)', (_label, teams) => {
+    const { result, setFieldValue } = render(editArgs(teams))
+    expect(result.current.selectedHrIds).toEqual(['hr'])
+    expect(setFieldValue).toHaveBeenCalledWith('teamTelegramChannel', 'regular')
+  })
+
+  it('an archived regular team still wins over a live drop team', () => {
+    const { result } = render(editArgs([drop, archived]))
+    expect(result.current.selectedHrIds).toEqual(['ha'])
+  })
+
+  it('a drop-team-only senior seeds from his drop team', () => {
+    const { result, setFieldValue } = render(editArgs([drop]))
+    expect(result.current.selectedHrIds).toEqual(['hd'])
+    expect(setFieldValue).toHaveBeenCalledWith('teamTelegramChannel', 'drop')
+  })
+
+  it('two live regular teams: the lowest team id wins, whatever the list order', () => {
+    const a = team([member('s1', 'SENIOR'), member('ha', 'HR')], 'a', { id: 'a' })
+    const b = team([member('s1', 'SENIOR'), member('hb', 'HR')], 'b', { id: 'b' })
+    expect(render(editArgs([b, a])).result.current.selectedHrIds).toEqual(['ha'])
+    expect(render(editArgs([a, b])).result.current.selectedHrIds).toEqual(['ha'])
+  })
+
+  it('records the seeded team as the server snapshot (HRs + stored channel)', () => {
+    const { result } = render(editArgs([drop, regular]))
+    expect(result.current.seededTeamRef.current).toEqual({
+      hrIds: ['hr'],
+      telegramChannel: 'regular',
+    })
+  })
+
+  it('snapshot is empty for a senior without a team, null until the teams load', () => {
+    expect(render(editArgs([])).result.current.seededTeamRef.current).toEqual({
+      hrIds: [],
+      telegramChannel: null,
+    })
+    expect(render(editArgs(undefined)).result.current.seededTeamRef.current).toBeNull()
   })
 
   it('edit-from-team seeding needs isEdit: create mode with a SENIOR editingUser uses create defaults', () => {

@@ -238,6 +238,7 @@ export function UserDialog(props: UserDialogProps) {
           editingUser,
           hrIds,
           exchangeRates,
+          seededTeam: seededTeamRef.current,
         })
         const result = adminUpdateUserSchema.safeParse(payload)
         if (!result.success) {
@@ -255,17 +256,15 @@ export function UserDialog(props: UserDialogProps) {
 
   // ── Team selection (SENIOR/DROP HR) ─────────────────────────
   // Must stay after `useUserDialogData` (reads its lists) and `useForm` (takes `form`).
-  const { selectedHrIds, hrError, setHrError, handleHrChange, selectedHrIdsRef } = useTeamSelection(
-    form,
-    {
+  const { selectedHrIds, hrError, setHrError, handleHrChange, selectedHrIdsRef, seededTeamRef } =
+    useTeamSelection(form, {
       editingUser,
       allTeams,
       hrUsers,
       isCreate,
       isEdit,
       open,
-    },
-  )
+    })
 
   // ut-9: Email change warning. We delay the form-level update until the admin
   // confirms; cancel reverts the field to the original email.
