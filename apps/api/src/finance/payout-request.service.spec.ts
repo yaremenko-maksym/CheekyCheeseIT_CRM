@@ -192,6 +192,16 @@ describe('PayoutRequestService.createPayoutRequest', () => {
     })
   })
 
+  it('an empty batch (a direct call past the DTO) stamps the PAYOUT with its own Kyiv month', async () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(new Date('2026-03-25T12:00:00.000Z'))
+    const s = setup({ rows: [] })
+    await s.svc.createPayoutRequest([], user('SENIOR', 'sen-1'), '2026-03-20')
+    expect(s.payoutValues).toHaveBeenCalledWith(
+      expect.objectContaining({ periodMonth: '2026-03', payoutRequestId: 'new-req' }),
+    )
+  })
+
   it('SENIOR without a snapshot falls back to the 26% default', async () => {
     const s = setup({ rows: [income({ seniorSharePercent: null })] })
     await s.svc.createPayoutRequest(['tx-1'], user('SENIOR'))

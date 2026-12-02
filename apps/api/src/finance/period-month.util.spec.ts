@@ -78,41 +78,27 @@ describe('withPeriodMonth', () => {
 })
 
 describe('latestIncomePeriodMonth', () => {
-  const fallback = { periodMonth: null, txDate: new Date('2027-01-10T00:00:00Z') }
-
   it('returns the latest stored period of the batch incomes', () => {
     expect(
-      latestIncomePeriodMonth(
-        [
-          { periodMonth: '2026-10', txDate: new Date('2026-12-20T00:00:00Z') },
-          { periodMonth: '2026-11', txDate: new Date('2026-09-01T00:00:00Z') },
-          { periodMonth: '2026-09', txDate: new Date('2026-09-01T00:00:00Z') },
-        ],
-        fallback,
-      ),
+      latestIncomePeriodMonth([
+        { periodMonth: '2026-10', txDate: new Date('2026-12-20T00:00:00Z') },
+        { periodMonth: '2026-11', txDate: new Date('2026-09-01T00:00:00Z') },
+        { periodMonth: '2026-09', txDate: new Date('2026-09-01T00:00:00Z') },
+      ]),
     ).toBe('2026-11')
   })
 
   it('an income without a stored period (old-image row) counts by its Kyiv txDate month', () => {
     expect(
-      latestIncomePeriodMonth(
-        [
-          { periodMonth: '2026-10', txDate: new Date('2026-10-01T00:00:00Z') },
-          { periodMonth: null, txDate: new Date('2026-11-30T22:30:00Z') },
-        ],
-        fallback,
-      ),
+      latestIncomePeriodMonth([
+        { periodMonth: '2026-10', txDate: new Date('2026-10-01T00:00:00Z') },
+        { periodMonth: null, txDate: new Date('2026-11-30T22:30:00Z') },
+      ]),
     ).toBe('2026-12')
   })
 
-  it('an empty batch takes the fallback row period, or its Kyiv txDate month', () => {
-    expect(latestIncomePeriodMonth([], fallback)).toBe('2027-01')
-    expect(
-      latestIncomePeriodMonth([], {
-        periodMonth: '2026-08',
-        txDate: new Date('2027-01-10T00:00:00Z'),
-      }),
-    ).toBe('2026-08')
+  it('an empty batch has no period: the caller decides', () => {
+    expect(latestIncomePeriodMonth([])).toBeUndefined()
   })
 })
 

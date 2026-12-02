@@ -50,17 +50,12 @@ export function storedPeriodMonth(row: PeriodSourceRow): string {
 /**
  * AC 2: the latest period among a payout batch's incomes. An income still without a period
  * (written by the previous image during a deploy) counts by its Kyiv `txDate` month, the
- * value the backfill gives it. An empty batch takes `fallback`'s period.
+ * value the backfill gives it. An empty batch has none: the caller decides.
  */
-export function latestIncomePeriodMonth(
-  incomes: readonly PeriodSourceRow[],
-  fallback: PeriodSourceRow,
-): string {
-  if (incomes.length === 0) return storedPeriodMonth(fallback)
-  return incomes.map(storedPeriodMonth).reduce((a, b) => (b > a ? b : a))
+export function latestIncomePeriodMonth(incomes: readonly PeriodSourceRow[]): string | undefined {
+  // `YYYY-MM` sorts lexically in calendar order.
+  return incomes.map(storedPeriodMonth).sort().at(-1)
 }
-
-const isNewModel = (period: string): boolean => period > LEGACY_LAST_PERIOD_MONTH
 
 /**
  * AC 3 / plan PR 4 scope: an ADMIN edit moves the period only when the edit carries the row
@@ -80,5 +75,7 @@ export function periodMonthEditPatch(
   }
   const oldPeriod = periodMonthAtInsert(before)
   const newPeriod = periodMonthAtInsert(after)
-  return isNewModel(oldPeriod) === isNewModel(newPeriod) ? {} : { periodMonth: newPeriod }
+  const crossesCutoff =
+    oldPeriod > LEGACY_LAST_PERIOD_MONTH !== newPeriod > LEGACY_LAST_PERIOD_MONTH
+  return crossesCutoff ? { periodMonth: newPeriod } : {}
 }
