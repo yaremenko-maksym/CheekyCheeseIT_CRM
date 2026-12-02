@@ -196,6 +196,21 @@ describe.skipIf(!hasDatabaseUrl())('manager share setters — ADMIN only over HT
     },
   )
 
+  it('ADMIN: an archived user keeps his default (entitlement choke point), nothing audited', async () => {
+    await q(`UPDATE users SET archived_at = now() WHERE id = $1`, [DROP_MINE])
+    try {
+      const res = await app.call(app.admin, 'PATCH', `/api/users/${DROP_MINE}/manager-share`, {
+        managerSharePercent: 20,
+      })
+      expect(res.status).toBe(400)
+      expect(codeOf(res.body)).toBe('ENTITLEMENT_TARGET_ARCHIVED')
+      expect(await value('users', DROP_MINE)).toBeNull()
+      expect(await audits('user_audit_log', DROP_MINE)).toEqual([])
+    } finally {
+      await q(`UPDATE users SET archived_at = NULL WHERE id = $1`, [DROP_MINE])
+    }
+  })
+
   it('the existing update endpoints never write the new columns, for MANAGER or ADMIN', async () => {
     const attempts = [
       {
