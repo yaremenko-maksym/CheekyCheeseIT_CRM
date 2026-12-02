@@ -107,6 +107,17 @@ describe('useMainThreadStall', () => {
     expect(trackMainThreadStall).toHaveBeenCalledTimes(MAX_STALL_REPORTS)
   })
 
+  it('still stops after the cap when the tracker throws', () => {
+    vi.mocked(trackMainThreadStall).mockImplementation(() => {
+      throw new Error('tracker down')
+    })
+    renderHook(() => useMainThreadStall())
+    beat(250)
+    for (let i = 0; i < MAX_STALL_REPORTS + 5; i += 1) beat(1_500)
+    expect(trackMainThreadStall).toHaveBeenCalledTimes(MAX_STALL_REPORTS)
+    vi.mocked(trackMainThreadStall).mockReset()
+  })
+
   it('does nothing when telemetry is disabled', () => {
     vi.mocked(isTelemetryEnabled).mockReturnValue(false)
     renderHook(() => useMainThreadStall())

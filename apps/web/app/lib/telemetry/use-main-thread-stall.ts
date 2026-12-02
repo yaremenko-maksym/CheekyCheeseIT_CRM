@@ -30,9 +30,10 @@ export function useMainThreadStall(): void {
         }
         const gapMs = detector.tick(performance.now())
         if (gapMs === null) return
-        trackMainThreadStall(gapMs)
+        // Count and cap before tracking: a throwing tracker must not keep the cap from engaging.
         reported += 1
         if (reported >= MAX_STALL_REPORTS) clearInterval(timer)
+        trackMainThreadStall(gapMs)
       }, 'use-main-thread-stall:tick')
     }
 
