@@ -156,6 +156,9 @@ export async function addTeamMember(
   // which drop archive locks first, then the team row. So every other add to a DROP team locks
   // that drop row up front, before the team row and the membership insert (a SENIOR's own row
   // before it: senior before drop). A DROP joining a DROP team locks itself in `assertDropTeamSlot`.
+  // Round 12 (SO-R12-F-1): on the ADMIN/HR DROP-team add the team row is taken by the membership
+  // write's FK KEY SHARE, not FOR UPDATE by the guard; the drop-row user lock (senior before drop)
+  // is the row lock the add serialises on before the insert takes the team row.
   const onDropTeam = team.type === 'DROP'
   const guardDropTeam = async (tx: DrizzleTx): Promise<void> => {
     if (user.role === 'DROP' && onDropTeam) {

@@ -280,13 +280,24 @@ describe('addTeamMember', () => {
     // team row; then insert, notify and mark. No regular-team re-check under the locks.
     it('a SENIOR added to his DROP team: senior, drop, team locks, then write, notify, mark', async () => {
       vi.mocked(markSeniorDirty).mockClear()
-      const { out, m } = await addAsManager('SENIOR', true, dropTeam([], 'mgr-1'), [
-        [{ role: 'SENIOR' }],
-        [{ id: 'd0' }],
-        [{ ...LIVE_TEAM, type: 'DROP' }],
-        [],
-        [{ id: 'row-elsewhere' }],
-      ])
+      vi.mocked(isExclusivelyMine).mockReset().mockResolvedValue(true)
+      const m = makeDeps({
+        team: dropTeam([], 'mgr-1'),
+        user: { id: 'u1', role: 'SENIOR', displayName: 'U' },
+        txRows: [
+          [{ role: 'SENIOR' }],
+          [{ id: 'd0' }],
+          [{ ...LIVE_TEAM, type: 'DROP' }],
+          [],
+          [{ id: 'row-elsewhere' }],
+        ],
+      })
+      const insert = vi.fn(m.tx.insert)
+      Object.assign(m.tx, { insert })
+      const out = await addTeamMember(m.deps, 'T1', 'u1', manager).then(
+        () => 'ADDED',
+        (e: { status?: number; response?: { code?: string } }) => `${e.status} ${e.response?.code}`,
+      )
       expect(out).toBe('ADDED')
       const [own, drop, lockedTeam] = m.txSelects
       expect(m.txSelects).toHaveLength(4)
@@ -303,10 +314,11 @@ describe('addTeamMember', () => {
       expect(m.inserts).toHaveLength(1)
       const order = [
         ...m.tx.select.mock.invocationCallOrder,
-        ...m.createManyInTx.mock.invocationCallOrder,
-        ...vi.mocked(markSeniorDirty).mock.invocationCallOrder,
+        insert.mock.invocationCallOrder[0]!,
+        m.createManyInTx.mock.invocationCallOrder[0]!,
+        vi.mocked(markSeniorDirty).mock.invocationCallOrder[0]!,
       ]
-      expect(order).toHaveLength(6)
+      expect(order).toHaveLength(7)
       expect(order).toEqual([...order].sort((a, b) => a - b))
     })
 

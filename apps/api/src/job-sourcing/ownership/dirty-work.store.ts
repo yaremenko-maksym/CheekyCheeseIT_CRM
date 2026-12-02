@@ -518,7 +518,8 @@ export async function currentDerivedVersion(
  * front; then the senior detach, drop projects, drop user, team row; then this lock),
  * `UserArchiveService.archive` / `unarchive` and `ProjectArchiveService.unarchive` (cascade),
  * `addTeamMember` in `team-membership.util.ts` (on a DROP team the user rows first, senior before
- * drop, then the team row (round 11, SR-R11-M-1); then the membership row, notifications, then
+ * drop, then the team row (round 11, SR-R11-M-1); on an ADMIN/HR add the team row is taken FOR KEY
+ * SHARE by the membership write's FK, not FOR UPDATE; then the membership row, notifications, then
  * this lock).
  */
 export async function enqueueDerivedDirty(
