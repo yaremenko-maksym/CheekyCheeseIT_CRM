@@ -8997,3 +8997,60 @@ the original.
 **Verify:** the Cyrillic left in those files is Ukrainian legal terms or quotations only.
 
 Sources: Codebase Gardener run 2026-11-28 (meta audit).
+
+## 500. The mutation gate drops survivors seen only on the retry pass (2026-12-02)
+
+**Open (low, DevOps).** On PR #1559 (fix round 10) the diff mutation gate reported no survivors while three
+mutants in the team-membership util survived only on its retry pass; they were checked by hand and killed by
+a test. The retry step that re-runs first-pass survivors keeps only the mutants still alive on both passes, so
+a mutant that survives only the retry is silently dropped. Separately, a mutant whose test run fails to start
+(0 tests run) is reported as a tool failure and exits 1 without naming the mutant as killed or survived.
+**Verify:** a gate run where a mutant survives only the retry pass lists it as a survivor and fails; a
+tool-failure mutant is named in the report.
+
+Sources: PR #1559 fix rounds 10-11.
+
+## 501. Removing a team member takes no derived-dirty mark and 404s on an uppercase user id (2026-12-02)
+
+**Open (low, Coder).** `removeTeamMember` (teams) writes the membership row but never marks the senior's derived
+data dirty, unlike every add and archive path after PR #1559. It also compares the route's user id with the
+stored (lowercase) id as a plain string, so an uppercase uuid that the request schema accepts answers
+`TEAM_MEMBER_NOT_FOUND`. Some other main-branch paths still compare raw body or route uuids the same way
+(review findings SR-R10-L-1, SR-R10-L-2). Both are main behaviour, out of PR #1559's scope.
+**Verify:** removing a member marks the senior dirty after the row write; the remove and the other uuid
+compares succeed with an uppercase id (unit tests).
+
+Sources: PR #1559 review rounds 10-11.
+
+## 502. Lock-order exceptions accepted under the stop rule on the MANAGER write paths (2026-12-02)
+
+**Open (low, Coder; no data loss in any case).** Accepted under the owner stop rule (2026-12-01) and the
+2026-12-02 decision (LOW/MED lock-order findings without data loss go to the backlog). The documented order is
+user rows, then team rows, then the derived-dirty advisory lock. Known exceptions, each a possible deadlock
+that Postgres resolves by aborting one transaction:
+
+- SO-R7-E2: the project staff lock answers the exclusivity 403 before the senior not-found / role / archived
+  checks, so a senior an ADMIN deletes concurrently gets a 403 instead of a 404.
+- SR-R8-L-1: an ADMIN senior-team reconcile with `hrIds` locks the team row before the HR user rows.
+- R9-L-1 (same on main): `rotateSenior` and `archiveDropTeam` lock the drop team's senior membership row and
+  the team row in opposite orders.
+- A MANAGER add of a JUNIOR or HR user to a DROP team locks the added user before the team's DROP user row.
+- R12-SR-L-1: `addTeamMember` locks the senior's user row (notification FK) after the team row, while a
+  MANAGER edit of their senior with `teamTelegramChannel` locks senior, then team: worst case a 500 on the
+  edit or dropped add notifications.
+- `ProjectsService.create` takes the derived-dirty advisory lock before the approval and notification inserts
+  lock user rows (main behaviour).
+  **Verify:** each path takes its locks in the documented order (call-order unit tests), or the exception is
+  named in the `enqueueDerivedDirty` docblock.
+
+Sources: PR #1559 review rounds 7-12.
+
+## 503. Small leftovers from PR #1559 (2026-12-02)
+
+**Open (low, Coder).** (a) R13-SR-L-1: the round-12 comment on the ADMIN/HR add to a DROP team says the
+membership insert takes the team row through its foreign key; on the reactivation branch the code updates the
+old membership row and takes no team-row lock. Reword the comment. (b) Adding an archived user to a team is
+not refused at the API; decide whether it should be (with the archived-user refusal used for projects).
+**Verify:** (a) the comment names both branches; (b) a decision is recorded, and if refused, a unit test pins it.
+
+Sources: PR #1559 review rounds 9 and 13.
