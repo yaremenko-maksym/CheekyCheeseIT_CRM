@@ -334,7 +334,9 @@ describe('the provider-scoped heal refresh (runProviderRefresh)', () => {
       outcome: 'failed',
       reason: 'INTERNAL',
     })
-    expect(w.ofType('MODEL_REFRESH_FAILED')).toEqual([{ type: 'MODEL_REFRESH_FAILED', job: 'heal' }])
+    expect(w.ofType('MODEL_REFRESH_FAILED')).toEqual([
+      { type: 'MODEL_REFRESH_FAILED', job: 'heal' },
+    ])
   })
 
   it('a done or skipped heal raises no MODEL_REFRESH_FAILED', async () => {
