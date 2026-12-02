@@ -15,6 +15,7 @@ import { resolveTransactionDateWithPolicy } from './transaction-date-policy'
 import { findActiveTeamsForUser } from './active-teams.util'
 import { assertReceiptDocumentBindable } from './receipt.util'
 import { withPeriodMonth } from './period-month.util'
+import { resolveManagerShareSnapshot } from './manager-share-snapshot.util'
 
 /**
  * Self-declared income creation: `createSeniorIncome` (SENIOR_INCOME) and
@@ -143,6 +144,8 @@ export class SeniorDropIncomeService {
       { seniorSharePercent: senior.seniorSharePercent },
       applicableTeams,
     )
+    // Manager-role plan PR 5a (AC 2): the manager share as it stands at write time.
+    const managerShare = await resolveManagerShareSnapshot(this.db.db, project)
 
     // task-receipts-backend (review round 1, MED-2): defense-in-depth mandatory-
     // receipt re-check on the service, not only in Zod at the controller boundary.
@@ -173,6 +176,7 @@ export class SeniorDropIncomeService {
             projectId: data.projectId,
             seniorSharePercent: resolved.value,
             seniorSharePercentSource: resolved.source,
+            ...managerShare,
             // backlog 73/A-3: persist the key so
             // uq_transactions_senior_income_idempotency_key enforces
             // single-income-per-key as a DB-level backstop for concurrent
@@ -323,6 +327,8 @@ export class SeniorDropIncomeService {
       { dropSharePercentOverride: project.dropSharePercentOverride },
       { dropSharePercent: dropUser?.dropSharePercent },
     )
+    // Manager-role plan PR 5a (AC 2): the manager share as it stands at write time.
+    const managerShare = await resolveManagerShareSnapshot(this.db.db, project)
 
     let tx: typeof transactions.$inferSelect | undefined
     try {
@@ -341,6 +347,7 @@ export class SeniorDropIncomeService {
             projectId: data.projectId,
             dropSharePercent: resolvedDrop.value,
             dropSharePercentSource: resolvedDrop.source,
+            ...managerShare,
             // backlog 73/A-3: persist the key so
             // uq_transactions_drop_income_idempotency_key enforces
             // single-income-per-key as a DB-level backstop for concurrent

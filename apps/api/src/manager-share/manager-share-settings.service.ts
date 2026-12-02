@@ -12,14 +12,17 @@ import type { DrizzleTx } from '../database/types'
 import { ProjectAuditLogService } from '../projects/project-audit-log.service'
 import { TeamAuditLogService } from '../teams/team-audit-log.service'
 import { AuditLogService } from '../users/audit-log.service'
+import { updateUserRow } from '../users/user-write.util'
 
 type Change = { before: number | null; after: number | null }
+/** The stored percent; the user level also carries `archivedAt` for the entitlement choke point. */
+type Stored = { value: number | null; archivedAt?: Date | null }
 
 /** One level of the manager share hierarchy: how to read, write and audit its stored percent. */
 type Level = {
   notFound: 'USER_NOT_FOUND' | 'TEAM_NOT_FOUND' | 'PROJECT_NOT_FOUND'
-  read(tx: DrizzleTx, id: string): Promise<{ value: number | null } | undefined>
-  write(tx: DrizzleTx, id: string, value: number | null): Promise<void>
+  read(tx: DrizzleTx, id: string): Promise<Stored | undefined>
+  write(tx: DrizzleTx, id: string, value: number | null, stored: Stored): Promise<void>
   audit(tx: DrizzleTx, actorId: string, id: string, change: Change): Promise<void>
 }
 
@@ -47,14 +50,18 @@ export class ManagerShareSettingsService {
         tx.query.users
           .findFirst({
             where: eq(users.id, userId),
-            columns: { managerSharePercent: true },
+            columns: { managerSharePercent: true, archivedAt: true },
           })
-          .then((row) => row && { value: row.managerSharePercent }),
-      write: async (tx, userId, value) => {
-        await tx
-          .update(users)
-          .set({ managerSharePercent: value, updatedAt: new Date() })
-          .where(eq(users.id, userId))
+          .then((row) => row && { value: row.managerSharePercent, archivedAt: row.archivedAt }),
+      // An entitlement column: written through the choke point, so an archived user's share
+      // stays frozen (400 ENTITLEMENT_TARGET_ARCHIVED), the same as his senior / drop share.
+      write: async (tx, userId, value, stored) => {
+        await updateUserRow(
+          tx,
+          userId,
+          { archivedAt: stored.archivedAt ?? null, managerSharePercent: stored.value },
+          { managerSharePercent: value, updatedAt: new Date() },
+        )
       },
       audit: (tx, actorId, userId, change) =>
         this.userAudit.record(
@@ -143,7 +150,7 @@ export class ManagerShareSettingsService {
       const current = await level.read(tx, id)
       if (!current) throw apiError(level.notFound, HttpStatus.NOT_FOUND)
       if (current.value !== managerSharePercent) {
-        await level.write(tx, id, managerSharePercent)
+        await level.write(tx, id, managerSharePercent, current)
         await level.audit(tx, actorId, id, { before: current.value, after: managerSharePercent })
       }
       return { id, managerSharePercent }

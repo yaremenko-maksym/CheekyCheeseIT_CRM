@@ -18,6 +18,7 @@ import { backdateAuditRow } from './transaction-date-audit.util'
 import { resolveTransactionDateWithPolicy } from './transaction-date-policy'
 import { TransactionLifecycleService } from './transaction-lifecycle.service'
 import { periodMonthAtInsert, withPeriodMonth } from './period-month.util'
+import { resolveManagerShareSnapshot } from './manager-share-snapshot.util'
 
 /**
  * Admin income recording: the ADMIN_INCOME write paths (`createAdminIncome` for
@@ -186,6 +187,10 @@ export class AdminIncomeService {
       backdateReason: data.backdateReason,
     })
 
+    // Manager-role plan PR 5a (AC 2): resolved on the base connection before the
+    // transaction opens, like the share snapshots (committed data, safe pre-txn).
+    const managerShare = await resolveManagerShareSnapshot(this.db.db, project)
+
     let tx: typeof transactions.$inferSelect
     try {
       tx = await this.db.db.transaction(async (dbtx) => {
@@ -201,6 +206,7 @@ export class AdminIncomeService {
               senderLabel: project.companyName,
               receiverId,
               projectId: data.projectId,
+              ...managerShare,
               receiptDocumentId: data.receiptDocumentId ?? null,
               receiptExternalUrl: data.receiptExternalUrl ?? null,
               txHash: onChainTxHash,
@@ -422,6 +428,9 @@ export class AdminIncomeService {
       backdateReason: data.backdateReason,
     })
 
+    // Manager-role plan PR 5a (AC 2): the manager share as it stands at write time.
+    const managerShare = await resolveManagerShareSnapshot(this.db.db, project)
+
     let txId: string
     try {
       txId = await this.db.db.transaction(async (dbtx) => {
@@ -437,6 +446,7 @@ export class AdminIncomeService {
               senderLabel: project.companyName,
               receiverId,
               projectId: data.projectId,
+              ...managerShare,
               fundingSource,
               // PR #367 (MED-1): persist the key so uq_transactions_admin_income_
               // idempotency_key enforces single-income-per-key as a DB-level backstop

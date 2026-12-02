@@ -39,6 +39,7 @@ import { backdateAuditRow } from './transaction-date-audit.util'
 import { formatTransactionBusinessDate } from './transaction-date.util'
 import { assertTransactionWritable } from './transaction-visibility.util'
 import { periodMonthEditPatch } from './period-month.util'
+import { resnapshotManagerShare } from './manager-share-resnapshot.util'
 
 /**
  * ADMIN edit of any non-payout transaction: BIZ-18 guards, the paid-amount edit
@@ -326,6 +327,18 @@ export class AdminEditService {
 
     assertTxDateNotClaimedInRequest(txDate, transition.claimHash)
 
+    // manager-role plan PR 4: the period moves only on an edit across the cutoff.
+    const periodPatch = periodMonthEditPatch(tx, {
+      salaryMonth: data.salaryMonth,
+      txDate: dateDecision?.txDate,
+    })
+    // Manager-role plan PR 5a (AC 4): an income moved across the cutoff is re-snapshotted from
+    // its project as it is now; any other edit keeps the stored manager share (AC 3). Resolved
+    // on the base connection before the transaction opens (committed data, safe pre-txn).
+    const managerShare = await resnapshotManagerShare(this.db.db, tx, {
+      periodMonthMoved: periodPatch.periodMonth !== undefined,
+    })
+
     // task-cascade-apply (task 3, AC11) — produced INSIDE the DB transaction,
     // consumed AFTER it commits. `undefined` ⇔ no cascade ran, which is also
     // what gates the invoice re-issue below: one value, one meaning, no
@@ -468,11 +481,8 @@ export class AdminEditService {
             ...(data.category !== undefined && { receiverLabel: data.category }),
             ...(data.salaryMonth !== undefined && { salaryMonth: data.salaryMonth }),
             ...(dateDecision && { txDate: dateDecision.txDate }),
-            // manager-role plan PR 4: the period moves only on an edit across the cutoff.
-            ...periodMonthEditPatch(tx, {
-              salaryMonth: data.salaryMonth,
-              txDate: dateDecision?.txDate,
-            }),
+            ...periodPatch,
+            ...managerShare?.patch,
             updatedAt: new Date(),
           })
           // SR-H-1 (security-review round 4) — re-assert the state every
@@ -629,6 +639,10 @@ export class AdminEditService {
                   after: formatTransactionBusinessDate(dateDecision.txDate),
                 },
               }),
+              // PR 5a (AC 4): a re-snapshot only follows a period move, and every period move
+              // (txDate or salaryMonth) already opens this row, so the condition above needs
+              // no term of its own.
+              ...(managerShare && { managerShare: managerShare.audit }),
             },
           })
         }

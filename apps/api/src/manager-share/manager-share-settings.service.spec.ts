@@ -18,7 +18,10 @@ type Row = Record<string, number | null> | undefined
 
 function setup(row: Row) {
   const findFirst = vi.fn().mockResolvedValue(row)
-  const where = vi.fn().mockResolvedValue(undefined)
+  // Thenable for the team / project writes, `.returning()` for the user write through `updateUserRow`.
+  const where = vi.fn(() =>
+    Object.assign(Promise.resolve(undefined), { returning: async () => [{ id: TARGET_ID }] }),
+  )
   const set = vi.fn().mockReturnValue({ where })
   const update = vi.fn().mockReturnValue({ set })
   const tx = {
@@ -189,5 +192,28 @@ describe.each(LEVELS)('ManagerShareSettingsService.$setter', (level) => {
       managerSharePercent: 5,
     })
     expect(s[level.audit].record.mock.calls[0]![0].actorId).toBe(IMPERSONATOR_ID)
+  })
+})
+
+describe('ManagerShareSettingsService.setUserDefault — archived target (entitlement choke point)', () => {
+  it('an archived user keeps his default: 400 ENTITLEMENT_TARGET_ARCHIVED, no write, no audit row', async () => {
+    const s = setup({
+      managerSharePercent: 10,
+      archivedAt: new Date('2026-11-01T00:00:00.000Z'),
+    } as never)
+    const error = await captureRejection(() =>
+      s.service.setUserDefault(actor('ADMIN'), TARGET_ID, { managerSharePercent: 20 }),
+    )
+    expect(errorBody(error)).toEqual({ status: 400, code: 'ENTITLEMENT_TARGET_ARCHIVED' })
+    expect(s.update).not.toHaveBeenCalled()
+    expect(s.userAudit.record).not.toHaveBeenCalled()
+  })
+
+  it('the archived check reads archivedAt with the percent', async () => {
+    const s = setup({ managerSharePercent: 10, archivedAt: null } as never)
+    await s.service.setUserDefault(actor('ADMIN'), TARGET_ID, { managerSharePercent: 20 })
+    expect(s.findFirst.mock.calls[0]![0]).toMatchObject({
+      columns: { managerSharePercent: true, archivedAt: true },
+    })
   })
 })

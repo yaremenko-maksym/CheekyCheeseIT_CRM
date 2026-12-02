@@ -1,0 +1,179 @@
+/**
+ * Manager-role plan PR 5a (AC 3, AC 4) at the AdminEditService seam: an ADMIN edit that moves an
+ * income across the 2026-11 cutoff re-snapshots the manager share from its project as it is now
+ * and journals old and new; every other edit leaves the stored snapshot alone. The rule itself is
+ * pinned by `manager-share-resnapshot.util.spec.ts`; this file pins the wiring (the UPDATE patch,
+ * the journal metadata, and that nothing is read when nothing moves).
+ */
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { SessionUser } from '@crm/shared'
+import { AdminEditService } from './admin-edit.service'
+
+vi.mock('./onchain-tx', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('./onchain-tx')>()),
+  consumeTxHash: vi.fn(async () => ({ reclaimedAfterRelease: false })),
+}))
+vi.mock('./receipt.util', () => ({ assertReceiptDocumentBindable: vi.fn(async () => undefined) }))
+
+const ADMIN: SessionUser = {
+  id: 'admin-caller',
+  role: 'ADMIN',
+  displayName: 'Admin Caller',
+  email: 'admin@x.com',
+  avatarUrl: null,
+  seniorSharePercent: 0,
+  legalFullName: null,
+}
+const TX_ID = 'tx-1'
+const PROJECT_ID = 'e0000000-0000-4000-8000-000000000001'
+const OLD_MANAGER = 'e0000000-0000-4000-8000-000000000002'
+const NEW_MANAGER = 'e0000000-0000-4000-8000-000000000003'
+
+const STORED = {
+  managerId: OLD_MANAGER,
+  managerSharePercent: 30,
+  managerSharePercentSource: 'PROJECT',
+}
+const CURRENT = {
+  managerId: NEW_MANAGER,
+  managerSharePercent: 40,
+  managerSharePercentSource: 'PROJECT',
+}
+
+function makeCtx(row: Record<string, unknown>) {
+  const tx = {
+    id: TX_ID,
+    type: 'ADMIN_INCOME',
+    status: 'PAID',
+    amount: '100.000000',
+    currency: 'USDT',
+    receiverLabel: null,
+    receiverId: null,
+    receiptDocumentId: null,
+    receiptExternalUrl: null,
+    salaryMonth: null,
+    salaryOrigin: null,
+    settledAmount: null,
+    deletedAt: null,
+    payoutRequestId: null,
+    projectId: PROJECT_ID,
+    ...STORED,
+    txDate: new Date('2026-11-25T00:00:00.000Z'),
+    createdAt: new Date('2026-11-25T08:00:00.000Z'),
+    ...row,
+  }
+  const updates: Record<string, unknown>[] = []
+  const inserts: Record<string, unknown>[] = []
+  const projectsFindFirst = vi.fn(async () => ({
+    id: PROJECT_ID,
+    managerId: NEW_MANAGER,
+    managerSharePercentOverride: 40,
+    seniorId: null,
+    dropId: null,
+  }))
+  const dbtx = {
+    update: vi.fn(() => ({
+      set: (set: Record<string, unknown>) => ({
+        where: () => {
+          updates.push(set)
+          const rows = [{ id: TX_ID }]
+          return Object.assign(Promise.resolve(rows), { returning: () => Promise.resolve(rows) })
+        },
+      }),
+    })),
+    insert: vi.fn(() => ({
+      values: (values: Record<string, unknown>) => {
+        inserts.push(values)
+        return Promise.resolve([{ id: 'x' }])
+      },
+    })),
+  }
+  const db = {
+    db: {
+      query: {
+        transactions: { findFirst: vi.fn(async () => tx) },
+        projects: { findFirst: projectsFindFirst },
+        users: { findFirst: vi.fn(async () => ({ managerSharePercent: 15 })) },
+        teamMembers: { findMany: vi.fn(async () => []) },
+      },
+      transaction: vi.fn(async (cb: (t: typeof dbtx) => Promise<unknown>) => cb(dbtx)),
+      insert: dbtx.insert,
+    },
+  }
+  const onChainClaim = {
+    resolveReceiptHashTransition: vi.fn(async () => ({
+      txHashPatch: {},
+      claimHash: null,
+      staleClaim: false,
+    })),
+    recordReclaimAfterRelease: vi.fn(async () => undefined),
+    recordReceiptClaimDivergence: vi.fn(async () => undefined),
+  }
+  const invoices = {
+    voidAndReissueInvoiceForAmountEdit: vi.fn(async () => 'NOT_NEEDED'),
+    reissueSalaryInvoiceIfVoided: vi.fn(async () => 'NOT_NEEDED'),
+    canRepairSalaryInvoice: vi.fn(async () => false),
+  }
+  const svc = new AdminEditService(
+    db as never,
+    onChainClaim as never,
+    {} as never,
+    invoices as never,
+  )
+  const journal = () =>
+    inserts
+      .filter((v) => v.action === 'AMOUNT_OR_RECEIVER_CHANGE')
+      .map((v) => v.metadata as Record<string, unknown>)
+  return { svc, updates, journal, projectsFindFirst }
+}
+
+describe('AdminEditService.adminUpdateTransaction — manager share snapshot (PR 5a)', () => {
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date('2026-12-05T10:00:00.000Z'))
+  })
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  it.each([
+    { type: 'ADMIN_INCOME', status: 'PAID' },
+    { type: 'SENIOR_INCOME', status: 'PENDING' },
+    { type: 'DROP_INCOME', status: 'PENDING' },
+  ])('a $type moved across the cutoff is re-snapshotted and journalled', async (row) => {
+    const ctx = makeCtx(row)
+    await ctx.svc.adminUpdateTransaction(TX_ID, { txDate: '2026-12-02' }, ADMIN)
+    expect(ctx.updates[0]).toMatchObject({ periodMonth: '2026-12', ...CURRENT })
+    const [metadata] = ctx.journal()
+    expect(metadata!.managerShare).toEqual({ before: STORED, after: CURRENT })
+    expect(ctx.projectsFindFirst).toHaveBeenCalledTimes(1)
+  })
+
+  it('a date edit on one side of the cutoff keeps the stored snapshot and reads no project', async () => {
+    const ctx = makeCtx({ txDate: new Date('2026-12-02T00:00:00.000Z') })
+    await ctx.svc.adminUpdateTransaction(TX_ID, { txDate: '2026-12-03' }, ADMIN)
+    const set = ctx.updates[0]!
+    expect(set).not.toHaveProperty('managerId')
+    expect(set).not.toHaveProperty('managerSharePercent')
+    expect(set).not.toHaveProperty('managerSharePercentSource')
+    expect(ctx.journal()[0]).not.toHaveProperty('managerShare')
+    expect(ctx.projectsFindFirst).not.toHaveBeenCalled()
+  })
+
+  it('a non-date edit keeps the stored snapshot', async () => {
+    const ctx = makeCtx({})
+    await ctx.svc.adminUpdateTransaction(TX_ID, { notes: 'n' }, ADMIN)
+    expect(ctx.updates[0]).not.toHaveProperty('managerId')
+    expect(ctx.journal()).toEqual([])
+    expect(ctx.projectsFindFirst).not.toHaveBeenCalled()
+  })
+
+  it('an EXPENSE moved across the cutoff gets no manager share', async () => {
+    const ctx = makeCtx({ type: 'EXPENSE', status: 'PENDING', projectId: null })
+    await ctx.svc.adminUpdateTransaction(TX_ID, { txDate: '2026-12-02' }, ADMIN)
+    expect(ctx.updates[0]).toMatchObject({ periodMonth: '2026-12' })
+    expect(ctx.updates[0]).not.toHaveProperty('managerId')
+    expect(ctx.journal()[0]).not.toHaveProperty('managerShare')
+    expect(ctx.projectsFindFirst).not.toHaveBeenCalled()
+  })
+})
