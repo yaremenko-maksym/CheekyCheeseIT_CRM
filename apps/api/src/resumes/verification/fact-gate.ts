@@ -104,12 +104,17 @@ export function findUngroundedTokens(text: string, source: FactSource): string[]
   for (const m of output.matchAll(NUMBER)) {
     if (!sourceNumbers.has(m[0])) candidates.push({ index: m.index, token: m[0] })
   }
+  const spans = [...skillSpans(output)]
+  // A capitalised word inside a grounded skill mention (`CI` of `CI/CD`) is grounded by it: the
+  // source tokenises the mention whole, so the part alone never grounds.
+  const inGroundedSpan = (i: number) =>
+    // Stryker disable next-line EqualityOperator: a span ends on a word character, and CAPITALISED never starts right after one, so no match begins at the end index
+    spans.some((s) => i >= s.index && i < s.index + s.token.length && grounded(s.token))
   for (const m of output.matchAll(CAPITALISED)) {
-    if (grounded(m[0])) continue
+    if (grounded(m[0]) || inGroundedSpan(m.index)) continue
     if (SENTENCE_START.test(output.slice(0, m.index)) && !NAME_SHAPED.test(m[0])) continue
     candidates.push({ index: m.index, token: m[0] })
   }
-  const spans = [...skillSpans(output)]
   for (const { canonical } of SKILL_SYNONYM_GROUPS) {
     if (!mentionsSkill(output, canonical) || grounded(canonical)) continue
     // A mention only inside a longer skill (`JS` of `Node JS`) has no span of its own and is not one.

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { z } from 'zod'
 import {
   answer,
+  CLOUDFLARE,
   config,
   countingCap,
   deps,
@@ -9,6 +10,7 @@ import {
   GOOD,
   GROQ,
   hostOf,
+  OPENROUTER,
   REQ,
   scriptedFetch,
   type Reply,
@@ -466,14 +468,25 @@ describe('router: the largest-model preference (R15)', () => {
     expect(f.sent.map((s) => s.model)).toEqual(['openai/gpt-oss-120b', 'openai/gpt-oss-120b'])
   })
 
-  it('largest preference tries every healthy pair, sized ones first, unknown ones in their order', async () => {
+  it('largest preference tries every healthy pair; an unsized id ranks under 120b, over 20b', async () => {
     const f = scriptedFetch(() => BAD)
     const r = await createRouter(config([gemini, groq]), deps(f.fetchImpl)).run({
       ...REQ,
       modelPreference: 'largest',
     })
     expect(r).toEqual({ ok: false, code: 'INVALID_OUTPUT' })
-    expect(tried(f.sent)).toEqual([PAIRS.big, PAIRS.small, PAIRS.lite, PAIRS.pro])
+    expect(tried(f.sent)).toEqual([PAIRS.big, PAIRS.lite, PAIRS.pro, PAIRS.small])
+  })
+
+  it('largest preference puts an unsized Gemini id before small and mid-size open models', async () => {
+    const f = scriptedFetch(() => BAD)
+    const cf = { ...CLOUDFLARE, models: ['@cf/google/gemma-4-26b-a4b-it'] }
+    const or = { ...OPENROUTER, models: ['liquid/lfm-3-1.7b:free'] }
+    await createRouter(config([cf, or, gemini]), deps(f.fetchImpl)).run({
+      ...REQ,
+      modelPreference: 'largest',
+    })
+    expect(tried(f.sent).slice(0, 2)).toEqual([PAIRS.lite, PAIRS.pro])
   })
 
   it("no preference keeps today's order", async () => {

@@ -201,6 +201,13 @@ const NEXT_ROUTE = new Set<AttemptCode>([
 ])
 
 /**
+ * The rank of an id with no size token in the largest order: the hosted proprietary models (Gemini)
+ * carry none. Under the 120b class (owner decision 2026-11-11: gpt-oss-120b first, Gemini after),
+ * over the mid-size and small open models; ranked 0, Gemini went after a 1.7b model.
+ */
+export const UNSIZED_MODEL_B = 100
+
+/**
  * Parameter count in billions read from a model id (R15): `70b` 70, `1.5b` 1.5, `8x7b` 56; in
  * `30b-a3b` the active count has a letter before it, so the total wins. No size token: undefined.
  */
@@ -599,7 +606,7 @@ export function createRouter(rawConfig: unknown, deps: RouterDeps): Router {
     let pairs: { route: HostedRouteConfig; model: string }[]
     if (req.modelPreference === 'largest') {
       // R15: largest first across routes, no rotation; a stable sort keeps ties in today's order.
-      const size = (m: string) => modelSizeB(m) ?? 0
+      const size = (m: string) => modelSizeB(m) ?? UNSIZED_MODEL_B
       pairs = pairsOf(candidates).sort((a, b) => size(b.model) - size(a.model))
     } else {
       // ---- rotation (§5.2 item 3) ----
