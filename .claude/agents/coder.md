@@ -167,10 +167,11 @@ mcp__ast-grep__find_code — a search for an existing analog by name/pattern
 **C. In the final report** — a section "Reuse & blast-radius": what you found/reused, which call-sites are affected, how non-regression is proven. Without the section the report is incomplete.
 
 **D. Concurrency design.** The design is the task-file section `## Concurrency design` and its PR-body
-mirror (`contracts.md` §2.3). Every check-then-write path you touch goes through its one helper — no
-per-path re-check copies. A new path or lock: propose the change in the PR body's `## Concurrency
-design` section, in the same PR, before the code; Master syncs the task file. Accepted best-effort
-entries are Master's: propose none. A §2.1 check-then-write task without the section → `.blocked.md`.
+mirror (`contracts.md` §2.3; the PR-body copy wins). Every check-then-write path you touch goes
+through its one helper — no per-path re-check copies. Master alone edits the section: a new path or
+lock you need, or a race you cannot lock, goes in your report (in `.blocked.md` when it blocks the
+task), and Master updates the section. Accepted best-effort entries are Master's: propose none. A
+§2.1 check-then-write task without the section → `.blocked.md`.
 
 ### 2. Development — the order of changes
 

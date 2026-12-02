@@ -128,6 +128,17 @@ Accepted best-effort entries need an id, a backlog reference and a stop-rule fit
 escalation and the `review_rounds >= 3` breaker merged into one A3 escalation. "Fewer open findings
 per round" became the goal the devices enforce, because it had no countable unit.
 
-**Verification condition.** On a critical-zone PR with a Concurrency design, no fix round contains only
-LOW `[CONC]` findings, and the PR body's `### Accepted (stop rule)` section lists every stop-rule
-acceptance with a backlog reference.
+**Fix round 2 (PR #1562 review).** Only a security-reviewer HIGH/MED finding starts a round before the
+review set is complete; a correctness `Verdict: BLOCK` waits for the set like any other finding, so
+one round still carries every finding of the head. The `[CONC]` tag gained `conf=`: every race is
+posted, but only `conf=HIGH` counts toward `Verdict: BLOCK`, and a security-reviewer race at
+`conf=HIGH` / `MED` stays outside the stop rule. "Accepted by design" was narrowed to races that meet
+the stop rule themselves. The Concurrency design became Master-edited only, with the PR-body copy
+winning, so the design reviewers check against has one author and one authoritative copy.
+Escalation counts the third or any later round, and stop-rule acceptances do not count toward a
+class, so an accepted race cannot itself trigger an owner escalation.
+
+**Verification condition.** On a critical-zone PR with a Concurrency design, no fix round contains
+only findings the stop rule would close (LOW `[CONC]` findings tagged `writer=ADMIN impact=none`, and
+`conf=LOW` when security-reviewer raised them), and the PR body's `### Accepted (stop rule)` section
+lists every stop-rule acceptance with a backlog reference.
