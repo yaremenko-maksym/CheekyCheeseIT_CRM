@@ -506,6 +506,8 @@ export async function runProviderRefresh(
       : // Stryker disable next-line BooleanLiteral: with 0 probes the queue is empty, so the proof flag reaches no probe
         await refreshProvider(route, deps, 0, false).catch(() => failed(p, 'INTERNAL'))
   deps.onEvent({ type: 'MODEL_REFRESH_PROVIDER', job: 'heal', ...outcome })
+  // Same alert line as the scheduled jobs: a failed heal (`NOTHING_SURVIVED` too) keeps the model.
+  if (outcome.outcome === 'failed') deps.onEvent({ type: 'MODEL_REFRESH_FAILED', job: 'heal' })
   return outcome
 }
 

@@ -402,17 +402,32 @@ describe('scheduleSelfHeal — heal on error (OpenRouter)', () => {
     expect(w.heal).toHaveBeenCalledTimes(2)
   })
 
-  it('a running refresh blocks a trigger even at the hour, and defers it a whole hour', async () => {
+  it('a run that ends with no trigger behind it schedules nothing, even past the hour', async () => {
+    const w = healWorld()
+    w.self.record(retired('openrouter', OR_BAD))
+    await vi.advanceTimersByTimeAsync(0)
+    w.at(2 * HOUR)
+    await w.finish()
+    await vi.advanceTimersByTimeAsync(2 * HOUR)
+    expect(w.heal).toHaveBeenCalledTimes(1)
+    w.self.stop()
+  })
+
+  it('a running refresh blocks a trigger at the hour; it heals as soon as that run ends', async () => {
     const w = healWorld()
     w.self.record(retired('openrouter', OR_BAD))
     w.at(HOUR)
     w.self.record(retired('openrouter', 'other/model-70b:free'))
-    // The deferred retry waits a full window, never 0 ms (a 0 ms retry would spin while running).
+    // No 0 ms retry while the run lasts (it would spin): the backstop timer waits a full window.
     await vi.advanceTimersByTimeAsync(HOUR - 1)
     expect(w.heal).toHaveBeenCalledTimes(1)
     await w.finish()
-    expect(w.heal).toHaveBeenCalledTimes(1)
+    expect(w.heal).toHaveBeenCalledTimes(2)
+    expect(w.healCalls[1]!.deps.excluded?.('openrouter', 'other/model-70b:free')).toBe(true)
     w.self.record(retired('openrouter', 'third/model-70b:free'))
+    expect(w.heal).toHaveBeenCalledTimes(2)
+    await w.finish()
+    await vi.advanceTimersByTimeAsync(1)
     expect(w.heal).toHaveBeenCalledTimes(2)
     w.self.stop()
   })

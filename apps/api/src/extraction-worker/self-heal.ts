@@ -42,7 +42,8 @@ export type SelfHealOptions = Omit<
  * Heal on error (OpenRouter only): a `RETIRED` model, or one answering `INVALID_OUTPUT`
  * `HEAL_INVALID_STREAK` times in a row, is excluded from every later refresh and starts an
  * OpenRouter-only listing refresh at once, at most one per `HEAL_MIN_GAP_MS`, never two at a time;
- * a trigger inside that window or during a run defers one refresh to the window's end.
+ * a trigger inside that window or during a run defers one refresh to the window's end, or to the
+ * run's end when the run outlasts the window.
  */
 export function scheduleSelfHeal(opts: SelfHealOptions): {
   record(e: RouterEvent): void
@@ -131,6 +132,9 @@ export function scheduleSelfHeal(opts: SelfHealOptions): {
     lastHealAt = nowMs
     const done = (): void => {
       healing = false
+      // A trigger seen during a run that outlasted the window heals now, not a window later
+      // (inside the window, tryHeal keeps the pending timer as it is).
+      if (pendingHeal !== undefined) tryHeal()
     }
     heal(deps, 'openrouter').then(done, () => {
       done()
