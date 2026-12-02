@@ -509,13 +509,17 @@ export async function currentDerivedVersion(
  * that also locks or writes `users` / `teams` / `projects` / membership rows takes its row locks
  * first, then calls this after every row write of the transaction, notifications included (an
  * insert's FK takes KEY SHARE on the referenced user row, and a notification insert locks each
- * recipient's user row). Only an audit row, which references the actor, may follow. The advisory
+ * recipient's user row). Only an audit row, which references the actor, or a write to a row this
+ * transaction already holds FOR UPDATE (no new lock; `UserArchiveService.archiveDrop` updates the
+ * drop's user row after the mark), may follow. The advisory
  * lock taken here is held until commit, so a producer that took it before a row could deadlock
  * against another path that holds the row and wants the same senior's lock. Callers that follow
  * this order: `TeamsService.archiveDropTeam` (the drop's user row and the team row are locked up
  * front; then the senior detach, drop projects, drop user, team row; then this lock),
  * `UserArchiveService.archive` / `unarchive` and `ProjectArchiveService.unarchive` (cascade),
- * `addTeamMember` in `team-membership.util.ts` (membership row, notifications, then this lock).
+ * `addTeamMember` in `team-membership.util.ts` (on a DROP team the user rows first, senior before
+ * drop, then the team row (round 11, SR-R11-M-1); then the membership row, notifications, then
+ * this lock).
  */
 export async function enqueueDerivedDirty(
   tx: SqlExecutor,

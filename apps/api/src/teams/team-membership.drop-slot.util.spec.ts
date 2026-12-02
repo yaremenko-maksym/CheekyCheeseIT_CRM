@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import { isExclusivelyMine } from '../common/manager-scope'
 import { teamMembers, teams, users } from '../database/schema'
+import { markSeniorDirty } from '../job-sourcing/dirty-producers'
 import {
   LEFT,
   admin,
@@ -195,11 +196,53 @@ describe('addTeamMember', () => {
     expect(m.updates).toHaveLength(0)
   })
 
-  it('a non-DROP add to a drop team runs no drop guard', async () => {
+  // Round 11 (SR-R11-M-1): a non-DROP add to a drop team runs no drop-slot guard, but locks the
+  // team's drop user row (and a senior's own row before it) before the insert, notify and mark:
+  // drop archive locks that row first, then the team row.
+  const OWN_ROW_LOCK = { table: users, fields: ['id'], lock: 'update' }
+  it.each([
+    ['HR', []],
+    ['SENIOR', [OWN_ROW_LOCK]],
+  ])('an ADMIN add of a %s to a drop team locks the drop row first', async (role, own) => {
+    vi.mocked(markSeniorDirty).mockClear()
     const m = makeDeps({
       team: dropTeam([{ userId: 'd0', role: 'DROP' }]),
-      user: { role: 'HR', displayName: 'H' },
+      user: { id: 'u1', role, displayName: 'H' },
     })
+    const insert = vi.fn(m.tx.insert)
+    Object.assign(m.tx, { insert })
+    await addTeamMember(m.deps, 'T1', 'u1', admin)
+    const selects = m.txSelects
+    expect(selects).toHaveLength(own.length + 1)
+    expect(selects.slice(0, -1)).toMatchObject(own)
+    expect(selects.slice(0, -1).map((s) => render(s.where!))).toMatchObject(
+      own.map(() => ({ sql: '"users"."id" = $1', params: ['u1'] })),
+    )
+    const drop = selects.at(-1)!
+    expect(drop).toMatchObject({
+      table: users,
+      join: teamMembers,
+      fields: ['id'],
+      lock: 'update',
+      lockOf: users,
+    })
+    expect(render(drop.where!)).toMatchObject({
+      sql: '("team_members"."team_id" = $1 and "team_members"."left_at" is null and "users"."role" = $2)',
+      params: ['T1', 'DROP'],
+    })
+    const order = [
+      ...m.tx.select.mock.invocationCallOrder,
+      insert.mock.invocationCallOrder[0]!,
+      m.createManyInTx.mock.invocationCallOrder[0]!,
+      vi.mocked(markSeniorDirty).mock.invocationCallOrder[0]!,
+    ]
+    expect(order).toHaveLength(own.length + 4)
+    expect(order).toEqual([...order].sort((a, b) => a - b))
+    expect(m.inserts).toHaveLength(1)
+  })
+
+  it('an add to a regular team takes no drop-row lock', async () => {
+    const m = makeDeps({ team: team([]), user: { id: 'u1', role: 'HR', displayName: 'H' } })
     await addTeamMember(m.deps, 'T1', 'u1', admin)
     expect(m.inserts).toHaveLength(1)
     expect(m.txSelects).toEqual([])

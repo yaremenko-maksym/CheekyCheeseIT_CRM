@@ -117,7 +117,8 @@ describe('addTeamMember', () => {
     Object.assign(m.tx, { insert, update })
     await addTeamMember(m.deps, 'T1', 'u1', admin)
     const write = [...insert.mock.invocationCallOrder, ...update.mock.invocationCallOrder]
-    const notified = m.emitInTx.mock.invocationCallOrder
+    // SO-R11-L-1: the notification insert itself (`createManyInTx`, inside the `emitInTx` callback).
+    const notified = m.createManyInTx.mock.invocationCallOrder
     const marked = vi.mocked(markSeniorDirty).mock.invocationCallOrder
     expect(write).toHaveLength(1)
     expect(notified).toHaveLength(1)
@@ -275,13 +276,38 @@ describe('addTeamMember', () => {
       expect(m.createManyInTx).not.toHaveBeenCalled()
     })
 
-    it('a SENIOR added to his DROP team: no regular-team re-check under the locks', async () => {
+    // Round 11 (SR-R11-M-1): on a DROP team the senior's row, then the team's drop row, then the
+    // team row; then insert, notify and mark. No regular-team re-check under the locks.
+    it('a SENIOR added to his DROP team: senior, drop, team locks, then write, notify, mark', async () => {
+      vi.mocked(markSeniorDirty).mockClear()
       const { out, m } = await addAsManager('SENIOR', true, dropTeam([], 'mgr-1'), [
-        ...locked('SENIOR', { ...LIVE_TEAM, type: 'DROP' }),
+        [{ role: 'SENIOR' }],
+        [{ id: 'd0' }],
+        [{ ...LIVE_TEAM, type: 'DROP' }],
+        [],
         [{ id: 'row-elsewhere' }],
       ])
       expect(out).toBe('ADDED')
-      expect(m.txSelects).toHaveLength(3)
+      const [own, drop, lockedTeam] = m.txSelects
+      expect(m.txSelects).toHaveLength(4)
+      expect(own).toMatchObject({ table: users, lock: 'update' })
+      expect(drop).toMatchObject({
+        table: users,
+        join: teamMembers,
+        fields: ['id'],
+        lock: 'update',
+        lockOf: users,
+      })
+      expect(render(drop!.where!).params).toEqual(['T1', 'DROP'])
+      expect(lockedTeam).toMatchObject({ table: teams, lock: 'update' })
+      expect(m.inserts).toHaveLength(1)
+      const order = [
+        ...m.tx.select.mock.invocationCallOrder,
+        ...m.createManyInTx.mock.invocationCallOrder,
+        ...vi.mocked(markSeniorDirty).mock.invocationCallOrder,
+      ]
+      expect(order).toHaveLength(6)
+      expect(order).toEqual([...order].sort((a, b) => a - b))
     })
 
     // Round 8 (SO-R7-E1, CR8-M-1): two concurrent adds to one team serialise on the team lock; the

@@ -152,11 +152,21 @@ export async function addTeamMember(
   // событием ещё до того, как событие случилось.
   // Review round 3 on PR #1559 (SO-R2-1/2, SR-L-3): the drop guard runs first in either write.
   // Round 6 (SO-R5-1/2): so do the MANAGER checks, on every add of his, under the same two locks.
+  // SR-R11-M-1: on a DROP team the notification insert takes KEY SHARE on the team's DROP user row,
+  // which drop archive locks first, then the team row. So every other add to a DROP team locks
+  // that drop row up front, before the team row and the membership insert (a SENIOR's own row
+  // before it: senior before drop). A DROP joining a DROP team locks itself in `assertDropTeamSlot`.
+  const onDropTeam = team.type === 'DROP'
   const guardDropTeam = async (tx: DrizzleTx): Promise<void> => {
-    if (user.role === 'DROP' && team.type === 'DROP') {
+    if (user.role === 'DROP' && onDropTeam) {
       await assertDropTeamSlot(tx, teamId, userId, currentUser)
     } else if (currentUser.role === 'MANAGER') {
-      await assertManagerAddUnderLock(tx, teamId, userId, user.role, currentUser)
+      await assertManagerAddUnderLock(tx, teamId, userId, user.role, currentUser, onDropTeam)
+    } else if (onDropTeam) {
+      if (user.role === 'SENIOR') {
+        await tx.select({ id: users.id }).from(users).where(eq(users.id, userId)).for('update')
+      }
+      await lockDropOfTeam(tx, teamId)
     }
   }
   const notify = async (tx: DrizzleTx): Promise<void> => {
@@ -273,6 +283,7 @@ async function assertManagerAddUnderLock(
   userId: string,
   roleBefore: string,
   currentUser: SessionUser,
+  onDropTeam: boolean,
 ): Promise<void> {
   const [locked] = await tx
     .select({ role: users.role })
@@ -283,6 +294,8 @@ async function assertManagerAddUnderLock(
   if (locked.role !== roleBefore) {
     throw apiError('FINANCE_ROW_STATE_CHANGED_WHILE_EDITING', HttpStatus.CONFLICT)
   }
+  // SR-R11-M-1: the added user's row, then the team's drop row, then the team row.
+  if (onDropTeam) await lockDropOfTeam(tx, teamId)
   const [lockedTeam] = await tx
     .select({ archivedAt: teams.archivedAt, managerId: teams.managerId, type: teams.type })
     .from(teams)
@@ -314,6 +327,20 @@ async function assertManagerAddUnderLock(
       .limit(1)
     if (project) throw apiError('JUNIOR_ALREADY_ON_ANOTHER_PROJECT', HttpStatus.BAD_REQUEST)
   }
+}
+
+/**
+ * Review round 11 on PR #1559 (SR-R11-M-1): lock the active DROP user row of a DROP team, the row
+ * drop archive (`UserArchiveService.archive` / `archiveDrop`, then `archiveDropTeam`) locks before
+ * the team row. Same order here: user rows (senior before drop), then the team row.
+ */
+async function lockDropOfTeam(tx: DrizzleTx, teamId: string): Promise<void> {
+  await tx
+    .select({ id: users.id })
+    .from(users)
+    .innerJoin(teamMembers, eq(teamMembers.userId, users.id))
+    .where(and(eq(teamMembers.teamId, teamId), isNull(teamMembers.leftAt), eq(users.role, 'DROP')))
+    .for('update', { of: users })
 }
 
 /**
