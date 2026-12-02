@@ -265,6 +265,12 @@ describe('SourceHealthAlertService.alertOnTransition', () => {
     expect(h.createManyInTx.mock.calls[0]![1][0].data.failures).toBeNull()
   })
 
+  it('a FAILING before with no count is a streak start: the second failure is still the entry', async () => {
+    const h = harness({ before: { state: 'FAILING' } })
+    await h.service.alertOnTransition(h.tx, transition())
+    expect(h.createManyInTx).toHaveBeenCalledTimes(1)
+  })
+
   it('sends to no one when there is no active admin (the query already excludes archived users)', async () => {
     const h = harness({ admins: [] })
     await h.service.alertOnTransition(h.tx, transition())

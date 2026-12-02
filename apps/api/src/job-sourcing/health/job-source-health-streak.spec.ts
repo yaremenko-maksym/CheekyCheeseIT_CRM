@@ -16,6 +16,8 @@ const SOURCE_ID = '22222222-2222-4222-8222-222222222222'
 const EVENT_ID = '11111111-1111-4111-8111-111111111111'
 const EVENT_AT = new Date('2026-03-10T08:00:00.000Z')
 const NOW = new Date('2026-03-10T09:00:00.000Z')
+const NEW_EVENT_ID = '33333333-3333-4333-8333-333333333333'
+const NEW_EVENT_AT = new Date('2026-03-10T09:00:01.000Z')
 
 /** A drizzle-like query: every builder call returns itself, awaiting it yields `rows`. */
 function query(rows: unknown[]): unknown {
@@ -44,8 +46,10 @@ function harness(opts: {
   }
   const latest = opts.latest === undefined ? { toState: 'FAILING', reasonCode: null } : opts.latest
   const selects = [[source], []]
-  const tx = { marker: 'tx' }
-  const insert = vi.fn()
+  const insert = vi.fn(() => ({
+    values: () => ({ returning: async () => [{ id: NEW_EVENT_ID, at: NEW_EVENT_AT }] }),
+  }))
+  const tx = { insert }
   const db = {
     select: () => query(selects.shift() ?? []),
     selectDistinctOn: () =>
@@ -54,7 +58,6 @@ function harness(opts: {
           ? []
           : [{ sourceId: SOURCE_ID, eventId: EVENT_ID, at: EVENT_AT, ...latest }],
       ),
-    insert,
     transaction: vi.fn(async (fn: (t: unknown) => Promise<unknown>) => fn(tx)),
   }
   const alertOnTransition = vi.fn().mockResolvedValue(undefined)
@@ -124,5 +127,42 @@ describe('JobSourceHealthService.runDetectorPass — the FAILING streak branch',
     const result = await h.service.runDetectorPass(NOW)
     expect(result).toEqual({ sources: 1, eventsWritten: 0 })
     expect(h.db.transaction).not.toHaveBeenCalled()
+  })
+  it('a changed state writes a new event and hands THAT event to the alerts, not the streak branch', async () => {
+    const h = harness({
+      failures: 1,
+      verdict: { state: 'FAILING', reasonCode: null },
+      latest: { toState: 'HEALTHY', reasonCode: null },
+    })
+    const result = await h.service.runDetectorPass(NOW)
+    expect(result).toEqual({ sources: 1, eventsWritten: 1 })
+    expect(h.insert).toHaveBeenCalledTimes(1)
+    expect(h.alertOnTransition).toHaveBeenCalledTimes(1)
+    expect(h.alertOnTransition.mock.calls[0]![1]).toMatchObject({
+      eventId: NEW_EVENT_ID,
+      at: NEW_EVENT_AT,
+      to: { state: 'FAILING', reason: null, failures: 1 },
+    })
+  })
+
+  it('a reason change inside FAILING is a new event too, never a streak alert on the old one', async () => {
+    const h = harness({
+      failures: 2,
+      verdict: { state: 'FAILING', reasonCode: 'ACCESS_CHANGED' },
+      latest: { toState: 'FAILING', reasonCode: null },
+    })
+    const result = await h.service.runDetectorPass(NOW)
+    expect(result).toEqual({ sources: 1, eventsWritten: 1 })
+    expect(h.alertOnTransition.mock.calls[0]![1].eventId).toBe(NEW_EVENT_ID)
+  })
+  it('a source with no event yet writes its first one', async () => {
+    const h = harness({
+      failures: 0,
+      verdict: { state: 'HEALTHY', reasonCode: null },
+      latest: null,
+    })
+    const result = await h.service.runDetectorPass(NOW)
+    expect(result).toEqual({ sources: 1, eventsWritten: 1 })
+    expect(h.insert).toHaveBeenCalledTimes(1)
   })
 })

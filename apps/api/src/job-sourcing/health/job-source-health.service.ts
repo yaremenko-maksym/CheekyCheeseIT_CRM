@@ -199,8 +199,11 @@ export class JobSourceHealthService {
       const verdict = classifyHealth(facts)
       const prev = latestBySource.get(source.id)
       const prevState = prev?.toState ?? null
-      const prevReason = prev?.reasonCode ?? null
-      if (verdict.state === prevState && verdict.reasonCode === prevReason) {
+      if (
+        prev !== undefined &&
+        verdict.state === prev.toState &&
+        verdict.reasonCode === prev.reasonCode
+      ) {
         // An unchanged state writes no event, so the second consecutive failure of a FAILING streak
         // would never alert from the log. It alerts here, keyed on the FAILING event it belongs to:
         // the repeat passes at the same count find that dedupe key and send nothing.
@@ -209,7 +212,7 @@ export class JobSourceHealthService {
           reason: verdict.reasonCode,
           failures: source.consecutiveFailures,
         }
-        if (prev !== undefined && alerts !== undefined && alertStateOf(streak) === 'FAILING') {
+        if (alerts !== undefined && alertStateOf(streak) === 'FAILING') {
           await db.transaction((tx) =>
             alerts.alertOnTransition(tx, {
               eventId: prev.eventId,
