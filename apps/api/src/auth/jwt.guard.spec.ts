@@ -600,6 +600,19 @@ describe('JwtAuthGuard — #458: production rejects the plain jwt cookie name', 
     await expect(guard.canActivate(ctx)).resolves.toBe(true)
   })
 
+  it('DEV/TEST: a request with no cookie jar at all is a 401, not a TypeError', async () => {
+    process.env.NODE_ENV = 'test'
+    const request: Record<string, unknown> = {}
+    const ctx = {
+      switchToHttp: () => ({ getRequest: () => request }),
+      getHandler: () => ({}),
+      getClass: () => ({}),
+    } as unknown as ExecutionContext
+
+    const guard = new JwtAuthGuard(jwtService, makeReflector(false), undefined)
+    await expect(guard.canActivate(ctx)).rejects.toThrow(UnauthorizedException)
+  })
+
   it('DEV/TEST: the plain `jwt` cookie authenticates (it is the only name issued there)', async () => {
     process.env.NODE_ENV = 'test'
 
