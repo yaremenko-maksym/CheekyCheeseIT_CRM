@@ -152,7 +152,10 @@ describe('PayoutRequestService.createPayoutRequest', () => {
   it('SENIOR happy path: shares, writes and read-back', async () => {
     vi.useFakeTimers()
     vi.setSystemTime(new Date('2026-03-25T12:00:00.000Z'))
-    const s = setup({ rows: [income({ amount: '1000', seniorSharePercent: 26 })] })
+    // A stored period unlike its txDate month: the PAYOUT copies the income's period (AC 2).
+    const s = setup({
+      rows: [income({ amount: '1000', seniorSharePercent: 26, periodMonth: '2026-02' })],
+    })
     const out = await s.svc.createPayoutRequest(['tx-1'], user('SENIOR', 'sen-1'), '2026-03-20')
 
     expect(out).toEqual({ id: 'read-back' })
@@ -184,8 +187,19 @@ describe('PayoutRequestService.createPayoutRequest', () => {
       payoutRequestId: 'new-req',
       projectId: 'proj-1',
       txDate: new Date('2026-03-20T00:00:00.000Z'),
+      periodMonth: '2026-02',
       createdBy: 'sen-1',
     })
+  })
+
+  it('an empty batch (a direct call past the DTO) stamps the PAYOUT with its own Kyiv month', async () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(new Date('2026-03-25T12:00:00.000Z'))
+    const s = setup({ rows: [] })
+    await s.svc.createPayoutRequest([], user('SENIOR', 'sen-1'), '2026-03-20')
+    expect(s.payoutValues).toHaveBeenCalledWith(
+      expect.objectContaining({ periodMonth: '2026-03', payoutRequestId: 'new-req' }),
+    )
   })
 
   it('SENIOR without a snapshot falls back to the 26% default', async () => {

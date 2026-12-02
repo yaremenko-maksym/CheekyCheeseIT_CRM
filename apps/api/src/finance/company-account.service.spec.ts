@@ -434,6 +434,7 @@ describe('CompanyAccountService.submitDeposit — security invariant (AC3 unit)'
       .map((call) => call[0] as Record<string, unknown>)
       .find((row) => row['type'] === 'COMPANY_DEPOSIT')
     expect((depositWrite?.['txDate'] as Date).toISOString().slice(0, 10)).toBe('2026-10-04')
+    expect(depositWrite?.['periodMonth']).toBe('2026-10') // manager-role plan PR 4, AC 1
     vi.useRealTimers()
   })
 
@@ -986,6 +987,7 @@ describe('CompanyAccountService.createDividend (ADMIN only)', () => {
         ADMIN,
       )
       expect((booked?.['txDate'] as Date).toISOString().slice(0, 10)).toBe('2026-10-04')
+      expect(booked?.['periodMonth']).toBe('2026-10') // manager-role plan PR 4, AC 1
     } finally {
       vi.useRealTimers()
     }

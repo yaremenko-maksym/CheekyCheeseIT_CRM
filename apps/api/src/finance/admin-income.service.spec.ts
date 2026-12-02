@@ -714,9 +714,15 @@ describe('AdminIncomeService.declareUsdtProjectIncome', () => {
         { ...base, txDate: '2020-01-15', backdateReason: 'historical ledger import' },
         ADMIN,
       )
-      const [, params] = bookObligationsMock.mock.calls[0] as unknown as [unknown, { txDate: Date }]
+      const [, params] = bookObligationsMock.mock.calls[0] as unknown as [
+        unknown,
+        { txDate: Date; periodMonth: string },
+      ]
       expect(params.txDate).toBe(h.inserted[0]!['txDate'])
       expect((params.txDate as Date).toISOString().slice(0, 10)).toBe('2020-01-15')
+      // manager-role plan PR 4 (AC 1): the IOUs take the income row's own period.
+      expect(h.inserted[0]!['periodMonth']).toBe('2020-01')
+      expect(params.periodMonth).toBe('2020-01')
       // SR-809-L-3: and the reason that made this backdate legal is on the trail.
       expect(h.auditInserts).toEqual([
         {

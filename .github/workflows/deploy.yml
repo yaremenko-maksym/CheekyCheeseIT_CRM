@@ -703,6 +703,7 @@ jobs:
             apps/api/drizzle/manual/2026-11-29_role_manager.sql \
             apps/api/drizzle/manual/2026-11-30_manager_scope_columns.sql \
             apps/api/drizzle/manual/2026-12-02_telemetry_main_thread_stall.sql \
+            apps/api/drizzle/manual/2026-12-02_transactions_period_month.sql \
             apps/api/drizzle/manual/2026-11-28_nbu_daily_rates.sql \
             scripts/devops/check-security-headers.sh \
             scripts/devops/check-nginx-perimeter.sh \
@@ -3347,6 +3348,22 @@ jobs:
           target: '/opt/crm'
           # apps/api/drizzle/manual/2026-12-02_telemetry_main_thread_stall.sql
           #   -> /opt/crm/apps/api/drizzle/manual/2026-12-02_telemetry_main_thread_stall.sql
+
+      # Order constraint: deploy-stack-on-vps.sh applies this file right after the telemetry main
+      # thread stall step and before the container swap: the new API writes
+      # transactions.period_month on every insert (manager-role plan PR 4).
+      - name: Copy transactions period month DDL via SCP
+        uses: appleboy/scp-action@v0.1.7
+        with:
+          host: ${{ secrets.VPS_HOST }}
+          # Host-key pinning: see the comment on 'Write .env.production via SSH' in deploy.yml.
+          fingerprint: SHA256:aUhFBjtfQIpwUlMUA9Z5oKWXn8cIEdedrqt2eHNnGzo
+          username: ${{ secrets.VPS_USER }}
+          key: ${{ secrets.VPS_SSH_KEY }}
+          source: 'apps/api/drizzle/manual/2026-12-02_transactions_period_month.sql'
+          target: '/opt/crm'
+          # apps/api/drizzle/manual/2026-12-02_transactions_period_month.sql
+          #   -> /opt/crm/apps/api/drizzle/manual/2026-12-02_transactions_period_month.sql
 
       # Multipart salary changes one invariant in two deploy phases. The prepare
       # migration is backward-compatible with the currently-running API; the

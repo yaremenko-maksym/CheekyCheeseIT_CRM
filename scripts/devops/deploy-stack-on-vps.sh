@@ -2977,6 +2977,31 @@ docker compose \
   < "$TELEMETRY_MAIN_THREAD_STALL_FILE"
 echo "==> telemetry main thread stall applied successfully"
 
+# Source: apps/api/drizzle/manual/2026-12-02_transactions_period_month.sql
+# Adds the nullable transactions.period_month (manager-role plan PR 4), re-creates the
+# `SELECT *` view non_deleted_transactions so it carries the column, backfills every row still
+# NULL and fails loud (count only) if one is left. MUST precede the container swap: the new API
+# writes the column on every transaction insert. One transaction (the backfill and its guard
+# commit together or not at all). Idempotent: every UPDATE is WHERE period_month IS NULL, so a
+# replay only stamps rows an old image wrote since the last deploy.
+TRANSACTIONS_PERIOD_MONTH_FILE="/opt/crm/apps/api/drizzle/manual/2026-12-02_transactions_period_month.sql"
+
+if [ ! -f "$TRANSACTIONS_PERIOD_MONTH_FILE" ]; then
+  echo "ERROR: DDL file not found at $TRANSACTIONS_PERIOD_MONTH_FILE — scp-action may have flattened the tree."
+  ls -la /opt/crm/apps/api/drizzle/manual/ 2>/dev/null || true
+  exit 1
+fi
+
+echo "==> Applying transactions period month (one transaction, idempotent) — user=${PGUSER} db=${PGDB}"
+docker compose \
+  -f docker-compose.prod.yml \
+  -f docker-compose.ghcr.yml \
+  --env-file .env.production \
+  exec -T postgres \
+  psql -U "$PGUSER" -d "$PGDB" -v ON_ERROR_STOP=1 --single-transaction \
+  < "$TRANSACTIONS_PERIOD_MONTH_FILE"
+echo "==> transactions period month applied successfully"
+
 # Source: apps/api/drizzle/manual/2026-11-28_nbu_daily_rates.sql
 # Creates nbu_daily_rates (class A; the official NBU rate of one past day, no personal data).
 # MUST precede the grants file: its grant names the table unconditionally and fails 42P01 on a

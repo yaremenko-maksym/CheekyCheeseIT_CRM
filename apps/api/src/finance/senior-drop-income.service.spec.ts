@@ -692,6 +692,7 @@ describe('createSeniorIncome — specifics', () => {
       receiptExternalUrl: URL_OK,
       notes: 'n1',
       txDate: NOW,
+      periodMonth: '2026-03',
       createdBy: SENIOR_ID,
     })
   })
@@ -922,6 +923,7 @@ describe('createDropIncome — specifics', () => {
       receiptExternalUrl: URL_OK,
       notes: 'dn',
       txDate: NOW,
+      periodMonth: '2026-03',
       createdBy: DROP_ID,
     })
   })

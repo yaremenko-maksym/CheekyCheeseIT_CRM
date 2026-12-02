@@ -7,6 +7,7 @@ import { projects, users } from '../database/schema'
 import type { DrizzleTx } from '../database/types'
 import { bookCompanyObligations } from './company-obligations.util'
 import { computeDropDistribution } from './drop-distribution.util'
+import { kyivPeriodMonth, latestIncomePeriodMonth } from './period-month.util'
 import { resolveDropShare } from './drop-share-resolver'
 import { resolveSeniorShareSnapshot } from './senior-share-snapshot.util'
 
@@ -21,6 +22,8 @@ export interface PaidIncomeTx {
   type: string
   dropSharePercent: number | null
   dropSharePercentSource: string | null
+  periodMonth: string | null
+  txDate: Date
 }
 
 /**
@@ -155,6 +158,12 @@ export async function applyDropProjectPayout(
       createdBy: currentUser.id,
       payoutRequestId: requestId,
       txDate: paymentTxDate,
+      // AC 2: the batch's latest income period, never the payment date. This branch needs
+      // paidIncomeTxs[0] (primaryProject comes from it), so the batch is never empty here. The
+      // fallback is the Kyiv month of the IOU's own txDate: the payment date, or "now" when none
+      // is given (as bookCompanyObligations stamps it).
+      periodMonth:
+        latestIncomePeriodMonth(paidIncomeTxs) ?? kyivPeriodMonth(paymentTxDate ?? new Date()),
       senior: { id: senior.id, role: senior.role, shareSnapshot: seniorShareSnapshot },
       drop: { id: dropUser.id, shareSnapshot: dropShareSnapshot },
       notePrefix: 'Drop payout',

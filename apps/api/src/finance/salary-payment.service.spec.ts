@@ -911,6 +911,7 @@ describe('SalaryPaymentService.createMonthlySalaries', () => {
         fundingSource: null,
         createdBy: 'some-admin',
         txDate: kyivDay,
+        periodMonth: '2026-10',
       },
       {
         type: 'SALARY',
@@ -926,6 +927,7 @@ describe('SalaryPaymentService.createMonthlySalaries', () => {
         fundingSource: null,
         createdBy: 'some-admin',
         txDate: kyivDay,
+        periodMonth: '2026-10',
       },
     ])
     expect(h.lifecycle.afterTransactionCreated).toHaveBeenNthCalledWith(

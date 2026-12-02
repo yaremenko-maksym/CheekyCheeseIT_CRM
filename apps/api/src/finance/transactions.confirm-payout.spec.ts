@@ -116,6 +116,8 @@ function makePayoutRow(overrides: Record<string, unknown> = {}) {
     rejectionReason: null,
     notes: null,
     salaryMonth: null,
+    // Stamped at request time (AC 2): the confirmation copies it with no batch query.
+    periodMonth: '2026-05',
     txDate: null,
     receiptDocumentId: null,
     receiptExternalUrl: null,

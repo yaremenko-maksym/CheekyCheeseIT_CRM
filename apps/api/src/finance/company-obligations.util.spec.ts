@@ -21,7 +21,13 @@ function stubTx() {
   return { tx, inserted }
 }
 
-const base = { incomeAmount: 100, projectId: 'p1', companyName: 'Acme', createdBy: 'admin' }
+const base = {
+  incomeAmount: 100,
+  projectId: 'p1',
+  companyName: 'Acme',
+  createdBy: 'admin',
+  periodMonth: '2026-11',
+}
 
 describe('bookCompanyObligations', () => {
   it('books senior and drop IOUs with rounded shares', async () => {
@@ -47,6 +53,7 @@ describe('bookCompanyObligations', () => {
       notes: 'Company owes — senior IOU (debtor=COMPANY)',
       sourceIncomeTransactionId: 'inc1',
       companyNameSnapshot: 'Acme',
+      periodMonth: '2026-11',
     })
     expect(inserted[1]).toMatchObject({
       creditorUserId: 's',
@@ -67,6 +74,7 @@ describe('bookCompanyObligations', () => {
       dropSharePercent: 10,
       dropSharePercentSource: 'PROJECT',
       notes: 'Company owes — drop IOU (debtor=COMPANY)',
+      periodMonth: '2026-11',
     })
     expect(inserted[3]).toMatchObject({
       creditorUserId: 'd',

@@ -11,6 +11,7 @@ import { backdateAuditRow } from './transaction-date-audit.util'
 import { resolveTransactionDateWithPolicy } from './transaction-date-policy'
 import { formatTransactionBusinessDate, sourceBusinessDay } from './transaction-date.util'
 import { assertTransactionWritable } from './transaction-visibility.util'
+import { confirmationPeriodMonth } from './period-month.util'
 
 /**
  * ADMIN review of income rows and manual payout confirmation:
@@ -365,6 +366,9 @@ export class PayoutConfirmationService {
         recipientId: recipient.id,
         projectId: payoutTx.projectId,
         payoutRequestId: payoutTx.payoutRequestId,
+        // AC 2 / CR-H-1: the batch's latest income period, held by the PAYOUT or, for a PAYOUT
+        // written in a deploy window without one, read from the request's incomes.
+        periodMonth: await confirmationPeriodMonth(dbtx, payoutTx, confirmationTxDate),
         txHash: recordedTxHash,
         notes: confirmationNote,
         txDate: confirmationTxDate,

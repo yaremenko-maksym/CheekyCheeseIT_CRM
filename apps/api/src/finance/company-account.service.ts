@@ -41,6 +41,7 @@ import { toDepositDto } from './company-account-mapper.util'
 import { assertFoundAndVisible } from './transaction-visibility.util'
 import { backdateAuditRow } from './transaction-date-audit.util'
 import { resolveTransactionDateWithPolicy } from './transaction-date-policy'
+import { kyivPeriodMonth } from './period-month.util'
 
 /**
  * task-company-account-backend — the shared company USDT account.
@@ -411,6 +412,7 @@ export class CompanyAccountService {
             txHash,
             txFromAddress: onChainFromAddress,
             txDate: dateDecision.txDate,
+            periodMonth: kyivPeriodMonth(dateDecision.txDate), // manager-role plan PR 4, AC 1
             createdBy: currentUser.id,
           })
           .returning()
@@ -788,6 +790,7 @@ export class CompanyAccountService {
             receiptDocumentId: input.receiptDocumentId ?? null,
             receiptExternalUrl: input.receiptExternalUrl ?? null,
             txDate: dateDecision.txDate,
+            periodMonth: kyivPeriodMonth(dateDecision.txDate), // manager-role plan PR 4, AC 1
             // BIZ-19: persist the key so the unique index enforces idempotency
             // as a DB-level backstop (concurrent races that bypass the SELECT above).
             idempotencyKey: input.idempotencyKey ?? null,

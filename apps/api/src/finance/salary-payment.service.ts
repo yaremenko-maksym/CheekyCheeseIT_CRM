@@ -32,6 +32,7 @@ import {
 } from './transaction-date.util'
 import { TransactionLifecycleService } from './transaction-lifecycle.service'
 import { assertTransactionWritable } from './transaction-visibility.util'
+import { withPeriodMonth } from './period-month.util'
 
 /**
  * Salary payment and accrual: the manual PENDING to PAID pay flow, the monthly
@@ -572,22 +573,24 @@ export class SalaryPaymentService {
 
         const [inserted] = await dbtx
           .insert(transactions)
-          .values({
-            type: 'SALARY',
-            status: 'PENDING',
-            amount: values.amount,
-            currency: 'USD',
-            senderId: null,
-            senderLabel: 'CheekyCheeseIT',
-            receiverId: values.receiverId,
-            ...(values.projectId ? { projectId: values.projectId } : {}),
-            salaryMonth: month,
-            salaryOrigin: 'CRON',
-            fundingSource: null,
-            createdBy: actorId,
-            // SR-H-1 (PR #1158): never NULL — the Kyiv business day of the cron run.
-            txDate: resolveTransactionDate(null),
-          })
+          .values(
+            withPeriodMonth({
+              type: 'SALARY',
+              status: 'PENDING',
+              amount: values.amount,
+              currency: 'USD',
+              senderId: null,
+              senderLabel: 'CheekyCheeseIT',
+              receiverId: values.receiverId,
+              ...(values.projectId ? { projectId: values.projectId } : {}),
+              salaryMonth: month,
+              salaryOrigin: 'CRON',
+              fundingSource: null,
+              createdBy: actorId,
+              // SR-H-1 (PR #1158): never NULL — the Kyiv business day of the cron run.
+              txDate: resolveTransactionDate(null),
+            }),
+          )
           .returning({ id: transactions.id })
         return inserted?.id ?? null
       })

@@ -17,6 +17,7 @@ import { resolveSeniorShareSnapshot } from './senior-share-snapshot.util'
 import { backdateAuditRow } from './transaction-date-audit.util'
 import { resolveTransactionDateWithPolicy } from './transaction-date-policy'
 import { TransactionLifecycleService } from './transaction-lifecycle.service'
+import { periodMonthAtInsert, withPeriodMonth } from './period-month.util'
 
 /**
  * Admin income recording: the ADMIN_INCOME write paths (`createAdminIncome` for
@@ -190,23 +191,25 @@ export class AdminIncomeService {
       tx = await this.db.db.transaction(async (dbtx) => {
         const [inserted] = await dbtx
           .insert(transactions)
-          .values({
-            type: 'ADMIN_INCOME',
-            status: 'PAID',
-            amount: String(data.amount),
-            currency,
-            senderId: null,
-            senderLabel: project.companyName,
-            receiverId,
-            projectId: data.projectId,
-            receiptDocumentId: data.receiptDocumentId ?? null,
-            receiptExternalUrl: data.receiptExternalUrl ?? null,
-            txHash: onChainTxHash,
-            notes: data.notes ?? null,
-            fundingSource,
-            txDate: dateDecision.txDate,
-            createdBy: currentUser.id,
-          })
+          .values(
+            withPeriodMonth({
+              type: 'ADMIN_INCOME',
+              status: 'PAID',
+              amount: String(data.amount),
+              currency,
+              senderId: null,
+              senderLabel: project.companyName,
+              receiverId,
+              projectId: data.projectId,
+              receiptDocumentId: data.receiptDocumentId ?? null,
+              receiptExternalUrl: data.receiptExternalUrl ?? null,
+              txHash: onChainTxHash,
+              notes: data.notes ?? null,
+              fundingSource,
+              txDate: dateDecision.txDate,
+              createdBy: currentUser.id,
+            }),
+          )
           .returning()
 
         // SR-809-L-3 / D-2: the justification for an out-of-window backdate is
@@ -424,32 +427,34 @@ export class AdminIncomeService {
       txId = await this.db.db.transaction(async (dbtx) => {
         const [tx] = await dbtx
           .insert(transactions)
-          .values({
-            type: 'ADMIN_INCOME',
-            status: 'PAID',
-            amount: String(data.amount),
-            currency: 'USDT',
-            senderId: null,
-            senderLabel: project.companyName,
-            receiverId,
-            projectId: data.projectId,
-            fundingSource,
-            // PR #367 (MED-1): persist the key so uq_transactions_admin_income_
-            // idempotency_key enforces single-income-per-key as a DB-level backstop
-            // for concurrent submits that slip past the early-SELECT above.
-            idempotencyKey: data.idempotencyKey,
-            // task-receipts-backend (#4): explorer link (USDT). USDT is
-            // explorer-only, so receiptDocumentId is always null here.
-            receiptDocumentId: data.receiptDocumentId ?? null,
-            receiptExternalUrl: data.receiptExternalUrl ?? null,
-            // The explorer link is the on-chain evidence for this income; record
-            // the hash it points at (MED-1) so the row is attributable and the
-            // registry claim below has a visible counterpart on the ledger.
-            txHash: extractOnChainTxHash(data.receiptExternalUrl) ?? null,
-            notes: data.notes ?? null,
-            txDate: dateDecision.txDate,
-            createdBy: currentUser.id,
-          })
+          .values(
+            withPeriodMonth({
+              type: 'ADMIN_INCOME',
+              status: 'PAID',
+              amount: String(data.amount),
+              currency: 'USDT',
+              senderId: null,
+              senderLabel: project.companyName,
+              receiverId,
+              projectId: data.projectId,
+              fundingSource,
+              // PR #367 (MED-1): persist the key so uq_transactions_admin_income_
+              // idempotency_key enforces single-income-per-key as a DB-level backstop
+              // for concurrent submits that slip past the early-SELECT above.
+              idempotencyKey: data.idempotencyKey,
+              // task-receipts-backend (#4): explorer link (USDT). USDT is
+              // explorer-only, so receiptDocumentId is always null here.
+              receiptDocumentId: data.receiptDocumentId ?? null,
+              receiptExternalUrl: data.receiptExternalUrl ?? null,
+              // The explorer link is the on-chain evidence for this income; record
+              // the hash it points at (MED-1) so the row is attributable and the
+              // registry claim below has a visible counterpart on the ledger.
+              txHash: extractOnChainTxHash(data.receiptExternalUrl) ?? null,
+              notes: data.notes ?? null,
+              txDate: dateDecision.txDate,
+              createdBy: currentUser.id,
+            }),
+          )
           .returning()
 
         // SR-809-L-3 / D-2 — same rule as createAdminIncome above: the
@@ -513,6 +518,8 @@ export class AdminIncomeService {
           companyName: project.companyName,
           createdBy: currentUser.id,
           txDate: tx!.txDate,
+          // manager-role plan PR 4: the IOUs share this income's period.
+          periodMonth: periodMonthAtInsert(tx!),
           // task-admin-income-drop-backfill: this row's own id — the ONE call
           // site that always knows its source income (it just inserted it, in
           // this same db transaction). Lets a future query answer "does this

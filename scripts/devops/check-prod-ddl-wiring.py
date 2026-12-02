@@ -1285,6 +1285,7 @@ PINNED_SINGLE_TX_FILES = {
     "2026-11-29_role_manager.sql",
     "2026-11-30_manager_scope_columns.sql",
     "2026-12-02_telemetry_main_thread_stall.sql",
+    "2026-12-02_transactions_period_month.sql",
 }
 
 

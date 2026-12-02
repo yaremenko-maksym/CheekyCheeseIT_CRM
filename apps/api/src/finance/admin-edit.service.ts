@@ -38,6 +38,7 @@ import { assertReceiptDocumentBindable } from './receipt.util'
 import { backdateAuditRow } from './transaction-date-audit.util'
 import { formatTransactionBusinessDate } from './transaction-date.util'
 import { assertTransactionWritable } from './transaction-visibility.util'
+import { periodMonthEditPatch } from './period-month.util'
 
 /**
  * ADMIN edit of any non-payout transaction: BIZ-18 guards, the paid-amount edit
@@ -467,6 +468,11 @@ export class AdminEditService {
             ...(data.category !== undefined && { receiverLabel: data.category }),
             ...(data.salaryMonth !== undefined && { salaryMonth: data.salaryMonth }),
             ...(dateDecision && { txDate: dateDecision.txDate }),
+            // manager-role plan PR 4: the period moves only on an edit across the cutoff.
+            ...periodMonthEditPatch(tx, {
+              salaryMonth: data.salaryMonth,
+              txDate: dateDecision?.txDate,
+            }),
             updatedAt: new Date(),
           })
           // SR-H-1 (security-review round 4) — re-assert the state every
