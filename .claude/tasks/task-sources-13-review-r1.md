@@ -35,7 +35,7 @@ have no ATS link (AC3 partial); JustJoin.it reads 20 details per run against ~11
 
 code-reviewer: `Verdict: APPROVE` or `Verdict: BLOCK`
 security-reviewer: `Security Review: APPROVE` or `Security Review: BLOCK`
-spec-reviewer: `Spec Review: PASS` or `Spec Review: FAIL`
+spec-reviewer: `Spec Review: PASS | ISSUES | BLOCK`
 
 Then `Findings: H=<n> M=<n> L=<n> (<total>)`, then one line per finding:
 `<id> | <H/M/L> | <path>:<symbol or line> | <problem> | <smallest fix>`. Real problems only, no style nits, no praise.

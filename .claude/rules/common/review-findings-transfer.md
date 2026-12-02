@@ -54,10 +54,11 @@ SR-H-1 [CONC writer=SENIOR impact=rbac conf=HIGH]
 `writer` = the role of the concurrent writer the race needs (`ADMIN` means the ADMIN role only);
 `impact` = `none | data | rbac | money`; `conf` = the reviewer's confidence, `HIGH | MED | LOW`. For a
 `[CONC]` finding `<SEV>` follows impact, and every one is posted whatever its confidence; it counts
-toward `Verdict: BLOCK` only at `conf=HIGH`. The `Findings:` control line carries bare identifiers,
-never the tag, so its count stays arithmetic. Master applies the stop rule only on the originating
-reviewer's tag; a second-opinion finding gets its tag from Master after verification (`contracts.md`
-§4.2).
+toward `Verdict: BLOCK` only at `conf=HIGH`. An `impact=none` finding whose effect still rates above L
+(e.g. a user-visible 500) carries that higher severity and is not stop-rule eligible. The
+`Findings:` control line carries bare identifiers, never the tag, so its count stays arithmetic.
+Master applies the stop rule only on the originating reviewer's tag; a second-opinion finding gets its
+tag from Master after verification (`contracts.md` §4.2).
 
 The identifier is set **at the moment of writing the review** — not retroactively during transfer.
 Otherwise the same person who loses a finding is the one numbering it.

@@ -151,8 +151,8 @@ row (so whole-PR review has an artifact) and the owner's answer as an `Owner dec
 Concurrency design is frozen while a set runs, so all reviews of one head judge the same design.
 
 **Verification condition.** On a critical-zone PR with a Concurrency design, no fix round contains
-only findings the stop rule would close (severity-L `[CONC]` findings tagged `writer=ADMIN impact=none`,
-and `conf=LOW` when security-reviewer raised them), and the PR body's `### Accepted (stop rule)` section
-lists every stop-rule acceptance with a backlog reference. Every round has a `task-fix-pr-<N>.md` whose
-`## Review set ledger` carries a class id per finding, so a repeated class is a string match across
-round blocks.
+only findings the stop rule would close (severity-L `[CONC]` findings tagged `writer=ADMIN impact=none`),
+and the PR body's `### Accepted (stop rule)` section lists every stop-rule acceptance with a backlog
+reference. Every round has a `task-fix-pr-<N>.md` whose `## Review set ledger` carries a class id per
+finding, so a repeated class is a string match across round blocks; it is one file per PR, with one
+`### Round <R> — head <sha>` block appended per round.

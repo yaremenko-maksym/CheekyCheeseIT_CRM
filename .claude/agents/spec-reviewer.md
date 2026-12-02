@@ -101,8 +101,11 @@ From the task write out: the section `## Acceptance criteria` (each item — a s
 the code that the PR-body section does not carry; a PR-body copy that differs from the task-file copy,
 or a §2.1 check-then-write PR without the section (both addressed to Master); a critical-zone PR whose
 diff writes in two or more domains (`contracts.md` §2.1 "Split by domain"). A valid
-`Domain waiver: <ref>` line in the PR body ends the domain check: write `Domain waiver seen: <ref>` in
-the review body instead of a finding.
+`Domain waiver: <ref>` line in the PR body ends the domain check; the spec-reviewer accepts only a ref
+it can read (a PR or issue comment link). A chat-date ref is checked by Master, not by the
+spec-reviewer; in that case the spec-reviewer notes the line and raises no finding, and Master
+confirms it. A valid waiver ends the check: write `Domain waiver seen: <ref>` in the review body
+instead of a finding.
 
 ### Step 3: Take the diff
 

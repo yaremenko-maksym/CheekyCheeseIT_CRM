@@ -118,7 +118,9 @@ its line, e.g. `CR-L-2 [CONC writer=ADMIN impact=none conf=MED]` (`writer` = the
 role, `ADMIN` = the ADMIN role only; `impact` = `none | data | rbac | money`; `conf` = your confidence,
 `HIGH | MED | LOW`); the `Findings:` line keeps bare identifiers. Post every `[CONC]` finding whatever
 its confidence; it counts toward `Verdict: BLOCK` only at `conf=HIGH`. Its `<SEV>` is impact
-(`none` → L; `data` / `rbac` / `money` → H; when unsure, rate up). A race on a valid accepted
+(`none` → L; `data` / `rbac` / `money` → H; when unsure, rate up). An `impact=none` finding whose
+effect still rates above L (e.g. a user-visible 500) carries that higher severity and is not
+stop-rule eligible. A race on a valid accepted
 best-effort entry that itself meets the stop rule is not a finding; a Coder-added entry, an entry
 missing any of an id, a backlog ref or a stop-rule fit (or owner decision), or a §2.1
 check-then-write PR without the section is one (the last is addressed to Master). Details:

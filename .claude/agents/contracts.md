@@ -95,8 +95,11 @@ PR writes in a domain when its diff adds or changes a write issued from that fol
 module's tables it touches. Check: spec-reviewer reports a critical-zone PR that writes in two or more
 domains as a `SPEC-` finding. Remedy: Master splits the PR, or records an owner waiver line in the PR
 body: `Domain waiver: <owner decision ref>`. The waiver is valid when the ref names an owner decision
-(a chat date or a PR / issue comment) that covers this PR. A valid waiver ends the check:
-spec-reviewer writes `Domain waiver seen: <ref>` in its review body and raises no finding.
+(a chat date or a PR / issue comment) that covers this PR; the spec-reviewer accepts only a ref it can
+read (a PR or issue comment link). A chat-date ref is checked by Master, not by the spec-reviewer; in
+that case the spec-reviewer notes the line and raises no finding, and Master confirms it. A valid
+waiver ends the check: spec-reviewer writes `Domain waiver seen: <ref>` in its review body and raises
+no finding.
 
 This table is the canonical source (moved here 2026-10-05 from the removed `pm.md`).
 The "critical-path trigger zones" references from `orchestration-routing.md`, `autonomy-levels.md`,
@@ -210,7 +213,7 @@ The Reviewer does static analysis of the code; Manual QA — a dynamic visual / 
 
 **Finale:** Manual QA writes a report to Master (a severity table + screenshots). Cosmetic UI bugs
 Manual QA fixes itself in `apps/web/**` and pushes. Backend / functional bugs → Master decides:
-`task-fix-pr-N.md` for Coder.
+`task-fix-pr-<N>.md` for Coder.
 
 See `manual-qa.md` for the full workflow + zone-of-write.
 
@@ -242,7 +245,7 @@ The Designer Mode B verdict (`Design Review:` + `Fidelity:`):
 
 - `PASS` → transition to `awaiting-pm-review`.
 - `POLISH-REQUESTED` / `ISSUES` → by strictness = BLOCK before merge (a fix-task).
-- `BLOCK` → the `do-not-merge` label, `task-fix-pr-N.md` for Coder.
+- `BLOCK` → the `do-not-merge` label, `task-fix-pr-<N>.md` for Coder.
 
 ### Mode D — Polish pass
 
@@ -310,8 +313,8 @@ See `spec-reviewer.md` for the full workflow.
 
 | Event API         | Body first line                 | Semantics                             | Master action                                                           |
 | ----------------- | ------------------------------- | ------------------------------------- | ----------------------------------------------------------------------- |
-| `APPROVE`         | (any)                           | OK, the PR can be merged              | label `awaiting-pm-review`, then User Testing                           |
-| `COMMENT`         | `Verdict: BLOCK`                | Critical issues, merge forbidden      | a blocking verdict (`review_rounds` below), label `-awaiting-pm-review, +do-not-merge`, a fix-task |
+| `APPROVE`         | (any)                           | OK, the PR can be merged              | label `awaiting-pm-review`, then User Testing; plus a fix-task for any `[CONC]` finding that fails the stop-rule check (§4.2 device 3) |
+| `COMMENT`         | `Verdict: BLOCK`                | Critical issues, merge forbidden      | a blocking verdict (`review_rounds` below), label `-awaiting-pm-review, +do-not-merge`, a fix-task; plus a fix-task for any `[CONC]` finding that fails the stop-rule check (§4.2 device 3) |
 | `COMMENT`         | (other)                         | An informational comment              | Optional read, no state change                                          |
 | `REQUEST_CHANGES` | (any)                           | From an external reviewer (not AI)    | a fix-task (no AI reviewer uses it, so it never counts a round)         |
 | `COMMENT`         | `Spec Review: BLOCK` / `ISSUES` | The diff diverged from the task       | a blocking verdict (`review_rounds` below), label `-awaiting-pm-review, +do-not-merge`, a fix-task with `SPEC-` findings |
@@ -324,6 +327,11 @@ spec-reviewer `Spec Review: ISSUES` / `BLOCK`. It moves once per head, never onc
 gives one of three verdicts, `PASS | ISSUES | BLOCK` (`spec-reviewer.md`, `flow-gate.mjs`), or `N/A`
 when no task was found; Master's spec dispatch briefs name exactly these words, and a review with any
 other word is returned to the reviewer.
+
+**Terminology.** A **review round** is one dispatch of the review set on one head (the fix task for a
+round is written per such a round, §4.2 device 1). **`review_rounds`** is the breaker counter: the
+number of distinct heads that received at least one blocking verdict. Each term is used only in its
+own meaning — a review round is a dispatch, the counter is a number of heads.
 
 **Why AI agents do not use `REQUEST_CHANGES` / `APPROVE`:** the GitHub API forbids both,
 when author == reviewer (one owner account `yaremenko-maksym`) — `APPROVE` returns 422
@@ -481,13 +489,17 @@ format: `review-findings-transfer.md` §1.
    not only §2.1); spec; copy (its §4.1 trigger); manual-qa / ui-ux-designer when dispatched; Master's
    second opinion. A review skipped through a light-track or Flow Gate `Skip-<Step>:` line is out of
    the set. A reviewer that dies or is rate-limited is re-dispatched (same role, model per routing),
-   never waited on. Only a security-reviewer finding of severity HIGH / MED starts the round before the
-   set is complete; Master then cancels the pending reviews, and they re-run on the new head.
-   **The set ledger.** Master writes `task-fix-pr-<PR>.md` for every review round, including a round
+   never waited on. Only a security-reviewer finding of severity HIGH / MED (whatever its `conf=`)
+   starts the round before the set is complete; an early-started round is still a review round on that
+   head, and if it carries a blocking verdict it counts in `review_rounds`. Master then cancels the
+   pending reviews, and they re-run on the new head.
+   **The set ledger.** Master writes `task-fix-pr-<N>.md` for every review round, including a round
    whose findings are all Master-addressed (a missing or mismatched §2.3 section, a PR-body item). Its
    header carries `Review round: <R>`. Coder-addressed findings become its numbered items;
-   Master-addressed findings are no Coder item and stay only in the ledger, with their resolution. The
-   file keeps the ledger of every earlier round under `## Review set ledger`, one block per round:
+   Master-addressed findings are no Coder item and stay only in the ledger, with their resolution. A
+   round with no Coder items has no Coder dispatch; the fix-task file then holds the ledger only. The
+   file keeps the ledger of every earlier round under `## Review set ledger`: one file per PR, with one
+   `### Round <R> — head <sha>` block appended per round:
 
    ```
    ## Review set ledger
@@ -495,6 +507,7 @@ format: `review-findings-transfer.md` §1.
    - review: code — <GitHub review id> — design checked
    - review: security — <GitHub review id> — design checked
    - review: spec — <GitHub review id>
+   - review: copy — <GitHub review id>
    - review: second opinion — <jev verdict line>
    - review: manual-qa — <report path>
    - finding: CR-M-1 — class: lock-order — fix item 2
@@ -520,10 +533,11 @@ format: `review-findings-transfer.md` §1.
    is a finding addressed to Master (§2.3).
 3. **Stop rule** (standing owner decision 2026-12-01, recorded in PR #1562). **Eligibility is one tag
    check:** severity L (the identifier's `<SEV>`) **and** the originating reviewer's tag reads
-   `[CONC writer=ADMIN impact=none conf=<level>]` **and**, for a security-reviewer finding, `conf=LOW`.
-   ADMIN means the ADMIN role only, never SENIOR, MANAGER or another privileged role. A finding of
-   severity M or H is never eligible: a security-reviewer HIGH / MED finding, or an `impact=none`
-   finding rated above L (the user-visible 500 above). A second-opinion `[CONC]`
+   `[CONC writer=ADMIN impact=none conf=<level>]`. ADMIN means the ADMIN role only, never SENIOR,
+   MANAGER or another privileged role. A finding of severity M or H is never eligible: a
+   security-reviewer HIGH / MED finding, or an `impact=none` finding rated above L (the user-visible
+   500 above) — the owner's "security HIGH/MED" exclusion is a severity exclusion, and severity L
+   already excludes it. A second-opinion `[CONC]`
    finding carries no reviewer tag: Master verifies it and re-issues it with the tag (writer / impact /
    conf) before the check. Master applies the reviewer's tag as written; a missing or unclear tag fails
    the check. For an eligible finding, Master opens a backlog item and writes `<ID> — backlog <ref>`
