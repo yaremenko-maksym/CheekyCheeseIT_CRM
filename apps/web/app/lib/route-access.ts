@@ -16,7 +16,7 @@ export type Role = SessionUser['role']
 
 // MANAGER (manager-role plan PR 2) is default-deny: he is listed only where ALL_ROLES is used, i.e.
 // his self routes /profile, /onboarding and /pending. Each later grant adds him to its own entry:
-// PR 3 opens /team and /projects (his teams and projects, scoped by the API).
+// PR 3 opens /team and /projects (his teams and projects, scoped by the API) and /routing.
 const ALL_ROLES: readonly Role[] = ['ADMIN', 'SENIOR', 'JUNIOR', 'HR', 'DROP', 'MANAGER']
 
 /**
@@ -64,8 +64,9 @@ export const ROUTE_ACCESS: ReadonlyArray<{ prefix: string; roles: readonly Role[
   { prefix: '/project', roles: ['JUNIOR'] },
   { prefix: '/legend', roles: ['JUNIOR'] },
 
-  // DROP hub redirect (старый URL — редирект на /) — только DROP.
-  { prefix: '/routing', roles: ['DROP'] },
+  // Deprecated DROP hub URL: the route only redirects to `/`, which sends each role to its home and
+  // makes no API call. MANAGER (manager-role plan PR 3) is granted it per the RBAC audit.
+  { prefix: '/routing', roles: ['DROP', 'MANAGER'] },
 
   // Дашборд консолидирован на корень `/` (index.tsx): он рендерит роль-зависимый
   // контент (DROP → платёжный хаб, HR → рекрутинг-хаб, ADMIN/

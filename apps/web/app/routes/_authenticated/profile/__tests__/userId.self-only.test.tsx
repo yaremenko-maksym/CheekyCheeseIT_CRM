@@ -1,7 +1,7 @@
 /**
  * `/profile/$userId` — which viewer roles are bounced from a FOREIGN profile back to their own.
- * JUNIOR (existing rule) and MANAGER (manager-role plan PR 2, default deny) are self-only; every
- * other role sees the shell. Exhaustive over Role: a new role fails to compile until it is placed.
+ * JUNIOR (existing rule) is self-only; every other role sees the shell. MANAGER was self-only in
+ * manager-role plan PR 2; PR 3 opens foreign profiles to him and the API scopes them (403 state). Exhaustive over Role: a new role fails to compile until it is placed.
  */
 import { render, screen } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
@@ -47,7 +47,7 @@ const SELF_ONLY: Record<Role, boolean> = {
   HR: false,
   DROP: false,
   JUNIOR: true,
-  MANAGER: true,
+  MANAGER: false,
 }
 
 function renderPage(role: Role, userId: string) {
@@ -83,13 +83,13 @@ describe('/profile/$userId — self-only viewers', () => {
 
   it('no session yet: renders the shell and does not redirect', () => {
     state.signedIn = false
-    renderPage('MANAGER', 'other-1')
+    renderPage('JUNIOR', 'other-1')
     expect(screen.getByTestId('profile-shell').textContent).toBe('other-1')
     expect(navigateMock).not.toHaveBeenCalled()
   })
 
-  it('MANAGER moved from his own profile to a foreign one is bounced on that change', () => {
-    const { rerender } = renderPage('MANAGER', 'viewer-1')
+  it('JUNIOR moved from his own profile to a foreign one is bounced on that change', () => {
+    const { rerender } = renderPage('JUNIOR', 'viewer-1')
     expect(navigateMock).not.toHaveBeenCalled()
     state.userId = 'other-1'
     const Page = (Route as unknown as { options: { component: React.ComponentType } }).options
