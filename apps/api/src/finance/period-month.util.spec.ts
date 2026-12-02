@@ -1,12 +1,11 @@
-import { describe, expect, it, vi } from 'vitest'
-import type { DrizzleTx } from '../database/types'
+import { describe, expect, it } from 'vitest'
 import {
   LEGACY_LAST_PERIOD_MONTH,
-  batchIncomePeriodMonth,
   kyivPeriodMonth,
   latestIncomePeriodMonth,
   periodMonthAtInsert,
   periodMonthEditPatch,
+  storedPeriodMonth,
   withPeriodMonth,
 } from './period-month.util'
 
@@ -117,34 +116,17 @@ describe('latestIncomePeriodMonth', () => {
   })
 })
 
-describe('batchIncomePeriodMonth', () => {
-  function fakeTx(rows: Array<{ periodMonth: string | null; txDate: Date }>) {
-    const where = vi.fn().mockResolvedValue(rows)
-    const from = vi.fn().mockReturnValue({ where })
-    const select = vi.fn().mockReturnValue({ from })
-    return { tx: { select } as unknown as DrizzleTx, select, where }
-  }
-  const fallback = { periodMonth: null, txDate: new Date('2026-12-03T00:00:00Z') }
-
-  it('reads the incomes linked to the payout request and returns the latest period', async () => {
-    const { tx, select, where } = fakeTx([
-      { periodMonth: '2026-11', txDate: new Date('2026-11-02T00:00:00Z') },
-      { periodMonth: '2026-10', txDate: new Date('2026-10-02T00:00:00Z') },
-    ])
-    await expect(batchIncomePeriodMonth(tx, 'req-1', fallback)).resolves.toBe('2026-11')
-    expect(select).toHaveBeenCalledTimes(1)
-    expect(where).toHaveBeenCalledTimes(1)
+describe('storedPeriodMonth', () => {
+  it('a stored period wins over the txDate month', () => {
+    expect(
+      storedPeriodMonth({ periodMonth: '2026-11', txDate: new Date('2026-12-03T00:00:00Z') }),
+    ).toBe('2026-11')
   })
 
-  it('no payout request: the fallback row decides, no query', async () => {
-    const { tx, select } = fakeTx([])
-    await expect(batchIncomePeriodMonth(tx, null, fallback)).resolves.toBe('2026-12')
-    expect(select).not.toHaveBeenCalled()
-  })
-
-  it('a request with no linked income falls back', async () => {
-    const { tx } = fakeTx([])
-    await expect(batchIncomePeriodMonth(tx, 'req-1', fallback)).resolves.toBe('2026-12')
+  it('an old-image row without a period counts by its Kyiv txDate month', () => {
+    expect(storedPeriodMonth({ periodMonth: null, txDate: new Date('2026-11-30T22:30:00Z') })).toBe(
+      '2026-12',
+    )
   })
 })
 

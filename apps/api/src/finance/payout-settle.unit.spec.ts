@@ -229,7 +229,8 @@ function build(patch: Partial<World> = {}) {
             if (name === 'transactions' && keys === 'id,txDate,createdAt') return world.payoutSource
             if (
               name === 'transactions' &&
-              keys === 'id,projectId,type,dropSharePercent,dropSharePercentSource'
+              keys ===
+                'id,projectId,type,dropSharePercent,dropSharePercentSource,periodMonth,txDate'
             )
               return world.incomes
             if (name === 'transactions' && keys === 'id') return world.existingPayout
@@ -387,6 +388,8 @@ function dropWorld(over: Partial<World> = {}, incomeOver: Row = {}): Partial<Wor
         type: 'DROP_INCOME',
         dropSharePercent: 10,
         dropSharePercentSource: 'PROJECT',
+        periodMonth: '2026-11',
+        txDate: new Date('2026-11-20T00:00:00Z'),
         ...incomeOver,
       },
     ],
@@ -1678,6 +1681,7 @@ describe('applyPayoutPaidCascade — drop-project IOU booking (amounts)', () => 
       createdBy: ADMIN.id,
       sourceIncomeTransactionId: null,
       companyNameSnapshot: 'Acme',
+      periodMonth: '2026-11',
     })
     expect(dropIou).toMatchObject({
       type: 'DROP_PENDING_PAYOUT',
@@ -1694,6 +1698,7 @@ describe('applyPayoutPaidCascade — drop-project IOU booking (amounts)', () => 
       notes: 'Drop payout — drop IOU (debtor=COMPANY)',
       createdBy: ADMIN.id,
       companyNameSnapshot: 'Acme',
+      periodMonth: '2026-11',
     })
 
     expect(obligations(h)).toEqual([
@@ -1781,11 +1786,36 @@ describe('applyPayoutPaidCascade — drop-project IOU booking (amounts)', () => 
           type: 'DROP_INCOME',
           dropSharePercent: 30,
           dropSharePercentSource: 'PROJECT',
+          periodMonth: '2026-10',
+          txDate: new Date('2026-10-05T00:00:00Z'),
         },
       ],
     })
     await h.svc.manualConfirmPayout(REQUEST_ID, 'COMPANY_ACCOUNT', ADMIN)
     expect(iouRows(h)[1]).toMatchObject({ dropSharePercent: 10 })
+  })
+
+  // AC 2: both IOUs take the batch's latest income period, never the payment date.
+  it('IOUs carry the latest income period of the batch, not the payment date', async () => {
+    const base = dropWorld({}, { periodMonth: '2026-10', txDate: new Date('2026-10-05T00:00:00Z') })
+    const h = build({
+      ...base,
+      incomes: [
+        ...(base.incomes as Row[]),
+        {
+          id: 'inc-2',
+          projectId: 'proj-1',
+          type: 'DROP_INCOME',
+          dropSharePercent: 10,
+          dropSharePercentSource: 'PROJECT',
+          // Written by the previous image: no period yet. 21:30Z is 23:30 on 30 Nov in Kyiv.
+          periodMonth: null,
+          txDate: new Date('2026-11-30T21:30:00Z'),
+        },
+      ],
+    })
+    await h.svc.manualConfirmPayout(REQUEST_ID, 'COMPANY_ACCOUNT', ADMIN, { txDate: '2026-06-10' })
+    expect(iouRows(h).map((r) => r['periodMonth'])).toEqual(['2026-11', '2026-11'])
   })
 
   it('legacy income with no snapshot: project override wins and is tagged PROJECT', async () => {

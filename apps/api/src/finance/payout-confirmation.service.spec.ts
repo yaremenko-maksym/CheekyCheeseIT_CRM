@@ -329,6 +329,8 @@ function payoutRow(over: Record<string, unknown> = {}) {
     projectId: 'project-1',
     payoutRequestId: 'req-1',
     txDate: new Date('2026-10-10T00:00:00.000Z'),
+    // The batch's latest income period, stamped on the PAYOUT at request time (AC 2).
+    periodMonth: '2026-09',
     createdAt: new Date('2026-10-09T12:00:00.000Z'),
     ...over,
   }
@@ -595,6 +597,7 @@ describe('confirmPayout — writes', () => {
       recipientId: 'recipient-admin',
       projectId: 'project-1',
       payoutRequestId: 'req-1',
+      periodMonth: '2026-09',
       txHash: HASH,
       notes: NOTE,
       txDate: NOW,

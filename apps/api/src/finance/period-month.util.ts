@@ -1,7 +1,5 @@
-import { and, eq, inArray } from 'drizzle-orm'
 import { kyivDayOf } from '@crm/shared'
 import { transactions } from '../database/schema'
-import type { DrizzleTx } from '../database/types'
 
 /**
  * `transactions.periodMonth` (manager-role design §4.1): the profit / cash period of a row,
@@ -12,9 +10,6 @@ import type { DrizzleTx } from '../database/types'
 
 /** Last month of the legacy model; the new model starts the month after (design §4.1). */
 export const LEGACY_LAST_PERIOD_MONTH = '2026-11'
-
-/** Income types a payout request batches (`createPayoutRequest` links only these). */
-export const BATCH_INCOME_TYPES = ['SENIOR_INCOME', 'DROP_INCOME'] as const
 
 /** A row's period inputs as stored: an old-image row may still hold no period. */
 export interface PeriodSourceRow {
@@ -46,7 +41,9 @@ export function withPeriodMonth<
   return { ...row, periodMonth: periodMonthAtInsert(row) }
 }
 
-function storedOrTxDatePeriod(row: PeriodSourceRow): string {
+/** A stored row's period; a row the previous image wrote without one counts by its Kyiv
+ * `txDate` month, the value the backfill gives it. */
+export function storedPeriodMonth(row: PeriodSourceRow): string {
   return row.periodMonth ?? kyivPeriodMonth(row.txDate)
 }
 
@@ -59,27 +56,8 @@ export function latestIncomePeriodMonth(
   incomes: readonly PeriodSourceRow[],
   fallback: PeriodSourceRow,
 ): string {
-  if (incomes.length === 0) return storedOrTxDatePeriod(fallback)
-  return incomes.map(storedOrTxDatePeriod).reduce((a, b) => (b > a ? b : a))
-}
-
-/** AC 2 for a writer that holds only the payout request id: reads the batch's incomes. */
-export async function batchIncomePeriodMonth(
-  dbtx: DrizzleTx,
-  payoutRequestId: string | null,
-  fallback: PeriodSourceRow,
-): Promise<string> {
-  if (!payoutRequestId) return storedOrTxDatePeriod(fallback)
-  const incomes = await dbtx
-    .select({ periodMonth: transactions.periodMonth, txDate: transactions.txDate })
-    .from(transactions)
-    .where(
-      and(
-        eq(transactions.payoutRequestId, payoutRequestId),
-        inArray(transactions.type, [...BATCH_INCOME_TYPES]),
-      ),
-    )
-  return latestIncomePeriodMonth(incomes, fallback)
+  if (incomes.length === 0) return storedPeriodMonth(fallback)
+  return incomes.map(storedPeriodMonth).reduce((a, b) => (b > a ? b : a))
 }
 
 const isNewModel = (period: string): boolean => period > LEGACY_LAST_PERIOD_MONTH

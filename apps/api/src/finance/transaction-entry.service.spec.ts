@@ -221,6 +221,7 @@ describe('TransactionEntryService.createExpense', () => {
       receiptExternalUrl: 'https://x.io/r',
       fundingSource: null,
       txDate: TX_DATE,
+      periodMonth: '2026-10', // AC 1: Kyiv month of txDate
       createdBy: ADMIN.id,
     }
     expect(h.inserted).toEqual([{ id: 'new-tx-id', ...expected }])
@@ -477,6 +478,7 @@ describe('TransactionEntryService.createSalary', () => {
       notes: 'part 1',
       fundingSource: null,
       txDate: TX_DATE,
+      periodMonth: '2026-09', // AC 1: SALARY takes salaryMonth, not the October txDate
       createdBy: ADMIN.id,
     }
     // SR-795-M-1: the row is written inside the transaction that claims the
@@ -738,6 +740,7 @@ describe('TransactionEntryService.createAdminTransfer', () => {
       receiptExternalUrl: EXPLORER_URL,
       notes: 'settle',
       txDate: TX_DATE,
+      periodMonth: '2026-10',
       createdBy: ADMIN.id,
     }
     expect(h.inserted).toEqual([expected])
