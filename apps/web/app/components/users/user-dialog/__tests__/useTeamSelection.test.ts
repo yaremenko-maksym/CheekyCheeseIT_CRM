@@ -1,7 +1,7 @@
 import { act, renderHook } from '@testing-library/react'
 import type { TeamDto, UserProfileDto } from '@crm/shared'
 import { describe, expect, it, vi } from 'vitest'
-import { useTeamSelection } from '../useTeamSelection'
+import { seededTeamChannel, useTeamSelection } from '../useTeamSelection'
 
 type Args = Parameters<typeof useTeamSelection>[1]
 
@@ -253,5 +253,32 @@ describe('useTeamSelection handlers and refs', () => {
       result.current.handleHrChange(['h7', 'h8'])
     })
     expect(result.current.selectedHrIdsRef.current).toEqual(['h7', 'h8'])
+  })
+})
+
+// QA-M-1 (#1571): the channel UserDialog puts into both useForm's defaults and its reset.
+describe('seededTeamChannel', () => {
+  const withChannel = [team([member('s1', 'SENIOR')], 'chan_x')]
+
+  it("an edited SENIOR gets his team's channel", () => {
+    expect(seededTeamChannel(true, senior, withChannel)).toBe('chan_x')
+  })
+
+  it('create mode seeds nothing, even with a SENIOR user and loaded teams', () => {
+    expect(seededTeamChannel(false, senior, withChannel)).toBe('')
+  })
+
+  it('a non-SENIOR edited user seeds nothing, even when a team lists him as SENIOR', () => {
+    const junior = user({ id: 's1', role: 'JUNIOR' })
+    expect(seededTeamChannel(true, junior, withChannel)).toBe('')
+  })
+
+  it('teams not loaded yet: empty', () => {
+    expect(seededTeamChannel(true, senior, undefined)).toBe('')
+  })
+
+  it('a SENIOR with no team, or a team without a channel: empty', () => {
+    expect(seededTeamChannel(true, senior, [team([member('other', 'SENIOR')], 'chan_x')])).toBe('')
+    expect(seededTeamChannel(true, senior, [team([member('s1', 'SENIOR')])])).toBe('')
   })
 })
