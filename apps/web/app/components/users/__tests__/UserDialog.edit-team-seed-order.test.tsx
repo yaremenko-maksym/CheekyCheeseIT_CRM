@@ -11,12 +11,14 @@ import {
   render as rtlRender,
   screen,
   waitFor,
+  within,
   fireEvent,
   type RenderOptions,
 } from '@testing-library/react'
 import type { ReactElement } from 'react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi, beforeEach } from 'vitest'
+import { i18n } from '@lingui/core'
 import type { UserProfileDto } from '@crm/shared'
 import { loadCatalog, I18nTestProvider } from '@/test/i18n'
 
@@ -108,15 +110,23 @@ const seniorTeam = {
 const teamsWithChannel = [seniorTeam]
 const teamsWithoutChannel = [{ ...seniorTeam, telegramChannel: null }]
 let teamsData = teamsWithChannel
-const profileData = {
-  user: seniorUser,
-  permissions: { tabs: [], actions: [], fields: {} },
-  data: {},
-}
+let teamsCached = false
+const juniorUser = {
+  ...seniorUser,
+  id: 'junior-1',
+  email: 'junior@example.com',
+  role: 'JUNIOR',
+  // Lets the promoted junior pass the SENIOR "one technical role" guard.
+  technicalRoles: ['BACKEND_ENGINEER'],
+} as unknown as UserProfileDto
+const profiles: Record<string, UserProfileDto> = { 'senior-1': seniorUser, 'junior-1': juniorUser }
 
 vi.mock('@/hooks/use-user-profile', () => ({
-  useUser: () => ({
-    data: loaded.profile ? profileData : undefined,
+  useUser: (id: string | undefined) => ({
+    data:
+      loaded.profile && id
+        ? { user: profiles[id], permissions: { tabs: [], actions: [], fields: {} }, data: {} }
+        : undefined,
     isLoading: !loaded.profile,
     error: null,
   }),
@@ -126,11 +136,13 @@ vi.mock('@tanstack/react-query', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@tanstack/react-query')>()
   return {
     ...actual,
-    useQuery: ({ queryKey }: { queryKey: unknown[] }) => {
+    // As in production: a disabled query fetches nothing but still returns what it cached.
+    useQuery: ({ queryKey, enabled = true }: { queryKey: unknown[]; enabled?: boolean }) => {
       const isEditTeams =
         queryKey[0] === 'teams' && (queryKey[1] as { archived?: string })?.archived === 'all'
+      if (isEditTeams && enabled && loaded.teams) teamsCached = true
       return {
-        data: isEditTeams && loaded.teams ? teamsData : undefined,
+        data: isEditTeams && teamsCached ? teamsData : undefined,
         isLoading: false,
         error: null,
       }
@@ -152,15 +164,23 @@ vi.mock('@tanstack/react-query', async (importOriginal) => {
 })
 
 import { UserDialog } from '../UserDialog'
+import { ROLE_LABEL_MESSAGES } from '@/components/ui/role-select'
 
-async function openWithLoadOrder(first: 'teams' | 'profile') {
+const onClose = vi.fn()
+
+async function openWithLoadOrder(first: 'teams' | 'profile', laterRenders = 0) {
   const second = first === 'teams' ? 'profile' : 'teams'
-  const view = render(<UserDialog mode="edit" user={seniorUser} onClose={vi.fn()} />)
+  const view = render(<UserDialog mode="edit" user={seniorUser} onClose={onClose} />)
   loaded[first] = true
-  view.rerender(<UserDialog mode="edit" user={seniorUser} onClose={vi.fn()} />)
+  view.rerender(<UserDialog mode="edit" user={seniorUser} onClose={onClose} />)
   loaded[second] = true
-  view.rerender(<UserDialog mode="edit" user={seniorUser} onClose={vi.fn()} />)
-  return screen.getByPlaceholderText('team_channel')
+  view.rerender(<UserDialog mode="edit" user={seniorUser} onClose={onClose} />)
+  // QA-M-1 (#1571): any later render of the untouched form (a parent re-render, the dialog's
+  // second open) re-applies `useForm`'s defaultValues over the `form.reset` values.
+  for (let i = 0; i < laterRenders; i++) {
+    view.rerender(<UserDialog mode="edit" user={seniorUser} onClose={onClose} />)
+  }
+  return { view, channel: screen.getByPlaceholderText('team_channel') }
 }
 
 async function submitAndGetBody() {
@@ -176,13 +196,14 @@ describe('UserDialog — SENIOR edit: team seed survives the profile re-seed (QA
     loaded.teams = false
     loaded.profile = false
     teamsData = teamsWithChannel
+    teamsCached = false
     mockPatch.mockResolvedValue({ data: seniorUser })
   })
 
   it.each(['teams', 'profile'] as const)(
     'untouched save (%s query first) sends neither teamTelegramChannel nor hrIds',
     async (first) => {
-      const channel = await openWithLoadOrder(first)
+      const { channel } = await openWithLoadOrder(first)
       const body = await submitAndGetBody()
       expect(body).not.toHaveProperty('teamTelegramChannel')
       expect(channel).toHaveValue('team_channel_x')
@@ -193,7 +214,7 @@ describe('UserDialog — SENIOR edit: team seed survives the profile re-seed (QA
   it.each(['teams', 'profile'] as const)(
     'a changed channel (%s query first) is sent without the @',
     async (first) => {
-      const channel = await openWithLoadOrder(first)
+      const { channel } = await openWithLoadOrder(first)
       fireEvent.change(channel, { target: { value: '@new_channel' } })
       fireEvent.blur(channel)
       const body = await submitAndGetBody()
@@ -206,10 +227,35 @@ describe('UserDialog — SENIOR edit: team seed survives the profile re-seed (QA
     'a team without a channel (%s query first): untouched save leaves it unset',
     async (first) => {
       teamsData = teamsWithoutChannel
-      const channel = await openWithLoadOrder(first)
+      const { channel } = await openWithLoadOrder(first)
       const body = await submitAndGetBody()
       expect(channel).toHaveValue('')
       expect(body).not.toHaveProperty('teamTelegramChannel')
     },
   )
+  it.each(['teams', 'profile'] as const)(
+    'untouched save after a later render (%s query first) still keeps the channel (QA-M-1)',
+    async (first) => {
+      const { channel } = await openWithLoadOrder(first, 2)
+      expect(channel).toHaveValue('team_channel_x')
+      const body = await submitAndGetBody()
+      expect(body).not.toHaveProperty('teamTelegramChannel')
+      expect(body).not.toHaveProperty('hrIds')
+    },
+  )
+
+  it('the same dialog re-opened on a JUNIOR drops the senior seed (S4-3)', async () => {
+    const user = userEvent.setup()
+    const { view } = await openWithLoadOrder('teams')
+    view.rerender(<UserDialog mode="edit" user={juniorUser} onClose={onClose} />)
+    // The admin promotes the junior: the team fields appear, seeded from nothing.
+    await user.click(screen.getByTestId('user-dialog-role-trigger'))
+    const listbox = await screen.findByRole('listbox')
+    await user.click(
+      within(listbox).getByRole('option', { name: i18n._(ROLE_LABEL_MESSAGES.SENIOR) }),
+    )
+    expect(screen.getByPlaceholderText('team_channel')).toHaveValue('')
+    const body = await submitAndGetBody()
+    expect(body).not.toHaveProperty('teamTelegramChannel')
+  })
 })
