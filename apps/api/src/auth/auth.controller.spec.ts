@@ -456,8 +456,9 @@ describe('AuthController — cookie hardening (__Host- prefix, prod only)', () =
     // The regression: secure MUST be true on the __Host-jwt clear in prod.
     expect(reply._cleared['__Host-jwt']!['secure']).toBe(true)
     expect(reply._cleared['__Host-jwt']!['path']).toBe('/')
-    // Clearing the legacy name is defense-in-depth for browsers still
-    // holding a pre-hardening cookie — its own opts must be well-formed too.
+    // Logout also clears the plain `jwt` name: the guard ignores it in
+    // production (#458), but a stale `jwt` cookie from before the cutoff may
+    // still sit in a browser. Its clear opts must be well-formed too.
     expect(reply._cleared['jwt']!['secure']).toBe(true)
   })
 

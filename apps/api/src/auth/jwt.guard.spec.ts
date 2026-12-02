@@ -589,6 +589,18 @@ describe('JwtAuthGuard — #458: production rejects the plain jwt cookie name', 
     await expect(guard.canActivate(ctx)).rejects.toThrow(UnauthorizedException)
   })
 
+  it('PROD: a valid plain `jwt` does not rescue an invalid __Host-jwt (401)', async () => {
+    process.env.NODE_ENV = 'production'
+    const payload = { id: '00000000-0000-0000-0000-000000000009', email: 'i@b.com', role: 'ADMIN' }
+    const ctx = makeCtxWithRequest({
+      '__Host-jwt': 'not-a-valid-token',
+      jwt: jwtService.sign(payload),
+    })
+
+    const guard = new JwtAuthGuard(jwtService, makeReflector(false), undefined)
+    await expect(guard.canActivate(ctx)).rejects.toThrow(UnauthorizedException)
+  })
+
   it('PROD: __Host-jwt authenticates', async () => {
     process.env.NODE_ENV = 'production'
 

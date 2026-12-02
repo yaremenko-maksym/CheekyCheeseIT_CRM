@@ -637,10 +637,11 @@ export class AuthController {
   @Post('logout')
   @Public()
   async logout(@Res() reply: FastifyReply) {
-    // Cookie hardening: clear BOTH the current name and the legacy plain
-    // name unconditionally — a user whose browser still holds a
-    // pre-hardening `jwt` cookie (issued before this deploy) must still be
-    // fully logged out. Clearing a cookie that was never set is a no-op.
+    // Cookie hardening: in production, clear BOTH the current name and the
+    // plain `jwt` name. The guard no longer reads `jwt` in production (#458),
+    // but a stale `jwt` cookie from before the 2026-08-07 cutoff may still sit
+    // in a browser; logout removes it too. Clearing a cookie that was never
+    // set is a no-op.
     //
     // HIGH-1 fix (security-review round 2): MUST use `jwtClearCookieOpts`
     // (full opts incl. `secure`), not a bare `{path:'/'}` — see
