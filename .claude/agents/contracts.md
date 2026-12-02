@@ -18,9 +18,9 @@ for the remaining agents, the verdict semantics, the flaky-E2E SLA, the Coder re
 
 | Label                   | Who sets it                                                             | Semantics                                                                                     | Who removes it                              |
 | ----------------------- | ----------------------------------------------------------------------- | --------------------------------------------------------------------------------------------- | ------------------------------------------- |
-| `ai-review-ready`       | Coder/DevOps after a PR open                                            | The PR is ready for Review (historically — an auto-trigger of the archived `ai-review.yml`; now informational) | Reviewer after APPROVE or manual            |
+| `ai-review-ready`       | Coder/DevOps after a PR open                                            | The PR is ready for Review (historically — an auto-trigger of the archived `ai-review.yml`; now informational) | Master when it sets `awaiting-pm-review` (§4 label and User Testing gate), or manual |
 | `awaiting-pm-review`    | Master, after the complete review set approves (§4, label and User Testing gate) | The complete review set approved; Master goes into User Testing                 | Master on User Testing approve              |
-| `do-not-merge`          | Master on `Verdict: BLOCK`                                              | A critical issue found, merge blocked                                                         | Master on the next Reviewer APPROVE         |
+| `do-not-merge`          | Master on `Verdict: BLOCK`                                              | A critical issue found, merge blocked                                                         | Master when a new head's complete review set has no blocking verdict (§4 label and User Testing gate) |
 | `merge-approved`        | **ONLY Master/owner** after an explicit "merge" from the owner          | User-approve received, CI does the squash-merge                                               | (no one; auto-merge removes it after merge) |
 | `ci-failed`             | CI / Master on `e2e_failed`                                             | An E2E or CI step failed — a fix is needed                                                    | Master after merging the fix-task           |
 | `e2e-broken` (on an issue) | CI (the `notify_e2e` job)                                            | E2E on main is broken — a global blocker, Coder does not start new tasks                      | CI auto-close when E2E on main is green      |
@@ -329,7 +329,8 @@ See `spec-reviewer.md` for the full workflow.
 complete review set of the head (§4.2 device 1) is in, with no blocking verdict and no open fix-task
 (device 1 defines "open"). Each approving verdict only counts toward that set: one early
 `Verdict: APPROVE` / `Spec Review: PASS` changes nothing on its own, and the security HIGH/MED early
-start (device 1) only starts the fix round. Every approving row above, the §1 label table, the §1.1
+start (device 1) only starts the fix round. In the same step Master removes `ai-review-ready` and,
+if present, `do-not-merge`. Every approving row above, the §1 label table, the §1.1
 diagram and §3.2 follow this gate.
 
 **Order on an approving verdict with a stop-rule-failing `[CONC]` finding.** The fix-task comes
@@ -543,7 +544,8 @@ format: `review-findings-transfer.md` §1.
    scope line, and say `design checked`. A finding row carries a stable class id (a short kebab-case
    name of the invariant or row family, e.g. `class: lock-order`), reused unchanged in later rounds for
    the same class. The ledger row copies a `[CONC ...]` tag verbatim from the originating reviewer's
-   review; on any mismatch the review body wins (device 3). **Done when** every review row names its
+   review; on any mismatch the review body wins (device 3). A second-opinion finding has no
+   reviewer tag: Master writes its tag (device 3). **Done when** every review row names its
    artifact and every finding row names its class and its resolution. A Coder item's resolution is the
    commit that fixed it: Master appends `@ <sha>` to the row on accepting the push
    (`fix item 2 @ <sha>`); a bare `fix item <n>` is a route, not yet a resolution.
@@ -577,7 +579,8 @@ format: `review-findings-transfer.md` §1.
    already excludes it. A second-opinion `[CONC]`
    finding carries no reviewer tag: Master verifies it and tags it (writer / impact / conf) before
    the check; that is the only tag Master writes. The ledger finding row (device 1) carries the full
-   tag, a verbatim copy of the originating reviewer's tag; on any mismatch the review body wins. The
+   tag, a verbatim copy of the originating reviewer's tag (for a second-opinion finding, the tag
+   Master wrote); on any mismatch the review body wins. The
    eligibility check reads that row. Master applies the tag as written; a missing or unclear tag fails
    the check. For an eligible finding, Master opens a backlog item and writes `<ID> — backlog <ref>`
    under the PR-body section `### Accepted (stop rule)`, plus the finding's report line
