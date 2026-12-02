@@ -24,6 +24,7 @@ function seniorEditTeam(teams: TeamDto[], seniorId: string): TeamDto | undefined
         !best ||
         rank(t) < rank(best) ||
         // Team ids are distinct lowercase UUIDs: localeCompare orders them as the API's "lowest id" does.
+        // Stryker disable next-line EqualityOperator: `<= 0` is equivalent, two distinct teams never share an id.
         (rank(t) === rank(best) && t.id.localeCompare(best.id) < 0)
           ? t
           : best,
