@@ -88,10 +88,12 @@ see `autonomy-levels.md`).
 - wallets / transactions / company-account (USDT)
 - Drizzle migrations / new tables
 
-**Split by domain.** Plan write work in these zones as one domain per PR (e.g. teams / projects /
-users), never one PR for all: each PR then carries one Concurrency design (§2.3) and a review set that
-can converge (§4.2). Check: spec-reviewer reports a critical-zone PR whose diff writes in two or more
-domains as a `SPEC-` finding.
+**Split by domain.** Plan write work in these zones as one domain per PR, never one PR for all: each
+PR then carries one Concurrency design (§2.3) and a review set that can converge (§4.2). A domain is
+a top-level module under `apps/api/src` (`teams`, `projects`, `users`, ...); a PR writes in a domain
+when its diff adds or changes a write to that module's tables. Check: spec-reviewer reports a
+critical-zone PR that writes in two or more domains as a `SPEC-` finding. Remedy: Master splits the
+PR, or records an owner waiver line in the PR body (`Domain waiver: <owner decision ref>`).
 
 This table is the canonical source (moved here 2026-10-05 from the removed `pm.md`).
 The "critical-path trigger zones" references from `orchestration-routing.md`, `autonomy-levels.md`,
@@ -124,9 +126,10 @@ Binding on every dispatch (`rules/common/token-economy.md`, skill `token-economy
 
 **The carrier — one pair.** The section `## Concurrency design` in the task file, mirrored under the
 same heading in the PR body. Master writes the task-file section **before** Coder starts (a plan's
-design is copied into it before dispatch) and copies it into the PR body. Every role reads that pair,
-nowhere else. A fix-round task file for the PR carries the section or points to the original task
-file's section.
+design is copied into it before dispatch) and copies it into the PR body when the PR opens, before
+the first review. Every role reads that pair, nowhere else; when the two differ, the PR-body copy
+wins. A fix-round task file for the PR carries the section or points to the original task file's
+section.
 
 ```
 ## Concurrency design
@@ -145,9 +148,10 @@ or cites an explicit owner decision. Master writes
 them; Coder proposes none. A Coder-added entry, or an entry that meets neither condition, is a
 reviewer finding, and so is a race on it.
 
-**Changes.** Coder routes every write path of this class through that one helper. A new path or a new
-lock: Coder proposes the change in the PR body's `## Concurrency design` section, in the same PR,
-before the code; Master syncs the task file (Coder does not edit task files).
+**Changes.** Coder routes every write path of this class through that one helper. Master alone
+edits the section (task file and PR body). Coder that needs a new path or a new lock, or finds a race
+it cannot lock, writes it in its report, or in `.blocked.md` when it blocks the task; Master updates
+the section before the next review.
 
 **Missing section.** Coder holding a §2.1 check-then-write task without the section writes
 `.blocked.md`. A reviewer that finds a §2.1 PR with a check-then-write path and no section reports a
@@ -303,11 +307,14 @@ See `spec-reviewer.md` for the full workflow.
 | Event API         | Body first line                 | Semantics                             | Master action                                                           |
 | ----------------- | ------------------------------- | ------------------------------------- | ----------------------------------------------------------------------- |
 | `APPROVE`         | (any)                           | OK, the PR can be merged              | label `awaiting-pm-review`, then User Testing                           |
-| `COMMENT`         | `Verdict: BLOCK`                | Critical issues, merge forbidden      | label `-awaiting-pm-review, +do-not-merge`, a fix-task                  |
+| `COMMENT`         | `Verdict: BLOCK`                | Critical issues, merge forbidden      | `review_rounds++`, label `-awaiting-pm-review, +do-not-merge`, a fix-task |
 | `COMMENT`         | (other)                         | An informational comment              | Optional read, no state change                                          |
-| `REQUEST_CHANGES` | (any)                           | From an external reviewer (not AI)    | `review_rounds++`, a fix-task                                           |
-| `COMMENT`         | `Spec Review: BLOCK` / `ISSUES` | The diff diverged from the task       | label `-awaiting-pm-review, +do-not-merge`, a fix-task with `SPEC-` findings |
+| `REQUEST_CHANGES` | (any)                           | From an external reviewer (not AI)    | a fix-task (no AI reviewer uses it, so it never counts a round)         |
+| `COMMENT`         | `Spec Review: BLOCK` / `ISSUES` | The diff diverged from the task       | `review_rounds++`, label `-awaiting-pm-review, +do-not-merge`, a fix-task with `SPEC-` findings |
 | `COMMENT`         | `Spec Review: N/A`              | The task was not found — a question to the task-setting | Master decides: create a task or record a skip        |
+
+`review_rounds` counts heads whose review set carries at least one `Verdict: BLOCK` or
+`Spec Review: BLOCK` / `ISSUES`; several such verdicts on one head count once.
 
 **Why AI agents do not use `REQUEST_CHANGES` / `APPROVE`:** the GitHub API forbids both,
 when author == reviewer (one owner account `yaremenko-maksym`) — `APPROVE` returns 422
@@ -450,40 +457,54 @@ lists `Flow Gate`.
 **Goal:** each review round leaves fewer open findings than the one before. The four devices below
 enforce it; the goal itself is not counted.
 
-**Severity means impact.** For a `[CONC]` finding, the `<SEV>` letter of its identifier is the
-reviewer's impact rating, and data loss, RBAC bypass or money is never LOW. Confidence does not gate it: a reviewer
-posts every `[CONC]` finding whatever its confidence (the Pre-Report Gate in `code-reviewer.md` /
-`security-reviewer.md` does not apply). Tag format: `review-findings-transfer.md` §1.
+**Severity means impact.** For a `[CONC]` finding, the `<SEV>` letter of its identifier follows the
+reviewer's `impact`: `none` → L; `data` / `rbac` / `money` → H. When unsure, rate impact up. An
+`impact=none` finding whose effect still rates above L (e.g. a user-visible 500) is an ordinary
+finding, outside the stop rule. A reviewer posts every `[CONC]` finding whatever its confidence (the
+Pre-Report Gate in `code-reviewer.md` / `security-reviewer.md` does not apply) and records that
+confidence in the tag as `conf=`; a `[CONC]` finding counts toward `Verdict: BLOCK` only at
+`conf=HIGH`. Tag format: `review-findings-transfer.md` §1.
 
 1. **One fix round per complete review set.** The set for a head is every review the PR actually
-   requires: code; security (§2.1); spec; copy (its §4.1 trigger); manual-qa / ui-ux-designer when
-   dispatched; Master's second opinion. A review skipped through a light-track or Flow Gate
-   `Skip-<Step>:` line is out of the set. Master lists the set in the fix task file as
-   `<reviewer> — <review id on this head>`; **done when** every row has an id. A reviewer that dies
-   or is rate-limited is re-dispatched (same role, model per routing), never waited on. All findings
-   of the set go into one `task-fix-pr-<N>.md`. Exceptions that start the round early: a correctness
-   `Verdict: BLOCK`, or a security-reviewer HIGH/MED finding. Master then cancels the pending reviews;
-   they re-run on the new head.
+   requires: code; security (its §4.1 Security-Review trigger, workflows / hooks / settings included,
+   not only §2.1); spec; copy (its §4.1 trigger); manual-qa / ui-ux-designer when dispatched; Master's
+   second opinion. A review skipped through a light-track or Flow Gate `Skip-<Step>:` line is out of
+   the set. Master keeps the set ledger in the fix task file, one row per review:
+   `<reviewer> — <artifact on this head>`, where the artifact is the GitHub review id (code /
+   security / spec / copy), the `jev verdict` line (second opinion), or the report path (manual-qa /
+   ui-ux-designer); **done when** every row names its artifact. A reviewer that dies or is
+   rate-limited is re-dispatched (same role, model per routing), never waited on. Every
+   Coder-addressed finding of the set goes into one `task-fix-pr-<N>.md`; a Master-addressed finding
+   (a missing §2.3 section, a PR-body item) is no Coder item and stays in the set ledger with its
+   resolution. Only a security-reviewer HIGH/MED finding starts the round before the set is complete;
+   Master then cancels the pending reviews, and they re-run on the new head.
 2. **Whole-PR review against the design.** On a PR with a Concurrency design (§2.3 pair), code- and
    security-reviewer review the whole PR against it on every round, not only the round's delta. A race
-   on an accepted best-effort entry that is valid under §2.3 is "accepted by design", not a finding.
+   on an accepted best-effort entry is "accepted by design", not a finding, only when the entry is
+   valid under §2.3 and the race itself meets the stop rule (device 3). A security-reviewer HIGH/MED
+   finding, MED+ impact, data loss, RBAC bypass or money is never accepted by design.
    A §2.1 PR with a check-then-write path and no section is a finding addressed to Master (§2.3).
 3. **Stop rule** (standing owner decision 2026-12-01, recorded in PR #1562). A finding closes without a
    fix round only when all hold: impact LOW; the originating reviewer's tag reads
-   `[CONC writer=ADMIN impact=none]`; it is not a security-reviewer HIGH/MED finding. ADMIN means the
-   ADMIN role only, never SENIOR, MANAGER or another privileged role. Master opens a backlog item and
+   `[CONC writer=ADMIN impact=none conf=<level>]`; and, for a security-reviewer finding, `conf=LOW`
+   (a security-reviewer `[CONC]` finding at `conf=HIGH` / `MED`, or with impact other than `none`, is
+   outside the stop rule). ADMIN means the ADMIN role only, never SENIOR, MANAGER or another privileged
+   role. A second-opinion `[CONC]` finding carries no reviewer tag: Master verifies it and re-issues
+   it with the tag (writer / impact / conf) before applying the rule. Master opens a backlog item and
    writes `<ID> — backlog <ref>` under the PR-body section `### Accepted (stop rule)`, plus the
    finding's report line (`review-findings-transfer.md` §3). Master applies the reviewer's tag as
    written; a missing or unclear tag fails the rule. A `[CONC]` finding that fails any condition (MED+
    impact, a non-ADMIN concurrent writer, data loss, RBAC bypass, money) is an ordinary finding and goes to the
    fix round.
 4. **Same-class escalation.** Two findings are the same class when they break the same invariant or
-   lock the same row family. When the third review round on the PR again reports a class seen in an
-   earlier round, Master starts no fix round: the PR goes to the owner as A3 (`autonomy-levels.md`),
-   with a root-cause round (the §2.3 helper or a design update, applied to every path of the class)
-   as the recommendation. This device and the `review_rounds >= 3` breaker (§1.1 diagram, §6 table)
-   are one escalation: when either trigger fires on the third review round, Master sends one brief
-   naming the triggers that fired, and no fix round starts until the owner answers.
+   lock the same row family. When the third or any later review round on the PR again reports a class
+   seen in an earlier round, Master starts no fix round: the PR goes to the owner as A3
+   (`autonomy-levels.md`), with a root-cause round (the §2.3 helper or a design update, applied to
+   every path of the class) as the recommendation. Findings accepted under the stop rule do not count
+   toward a class. This device and the `review_rounds >= 3` breaker (§1.1 diagram, §6 table) are one
+   escalation: when either trigger fires on the third or a later review round, Master sends one brief
+   naming the triggers that fired, and no fix round starts until the owner answers. The owner's answer
+   governs the later rounds of that PR.
 
 ---
 
@@ -511,7 +532,7 @@ See `coder.md` section 8.
 | Situation                                      | Who initiates                                      | Where                                  |
 | ---------------------------------------------- | -------------------------------------------------- | -------------------------------------- |
 | The Coder discovered undescribed business logic | The Coder creates `.claude/tasks/<task>.blocked.md` | Master reads → decides / asks the USER |
-| The Reviewer found `Verdict: BLOCK` 3 times in a row, or a finding class repeats on review round 3 (§4.2 device 4) | Master (circuit breaker `review_rounds >= 3`)  | USER directly                          |
+| The Reviewer found `Verdict: BLOCK` 3 times in a row, or a finding class repeats on review round 3 or later (§4.2 device 4) | Master (circuit breaker `review_rounds >= 3`)  | USER directly                          |
 | E2E sustained failure after 2 fix-attempts     | Master                                             | USER directly                          |
 | A workflow file edit is needed                 | Coder/AutoTest → `.blocked.md`                     | Master → a DevOps task                 |
 
