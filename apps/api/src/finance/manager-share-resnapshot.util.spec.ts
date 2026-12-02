@@ -58,6 +58,10 @@ describe('resnapshotManagerShare', () => {
         audit: { before: stored, after: NEW_SNAPSHOT },
       })
       expect(projectsFindFirst).toHaveBeenCalledTimes(1)
+      // The read is filtered: an empty options object would load an arbitrary project.
+      expect(projectsFindFirst).toHaveBeenCalledWith(
+        expect.objectContaining({ where: expect.anything() }),
+      )
     },
   )
 

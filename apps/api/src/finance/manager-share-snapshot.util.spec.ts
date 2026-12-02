@@ -42,6 +42,15 @@ const project = (over: Partial<Parameters<typeof resolveManagerShareSnapshot>[1]
 })
 
 describe('resolveManagerShareSnapshot', () => {
+  it("reads the manager's own row, filtered, for his default percent only", async () => {
+    const { db, usersFindFirst } = fakeDb({ manager: { managerSharePercent: 20 } })
+    await resolveManagerShareSnapshot(db, project())
+    // An empty options object would load an arbitrary user's percent.
+    expect(usersFindFirst).toHaveBeenCalledWith(
+      expect.objectContaining({ where: expect.anything(), columns: { managerSharePercent: true } }),
+    )
+  })
+
   it('a project with no manager: three nulls and no query at all', async () => {
     const { db, usersFindFirst, teamMembersFindMany } = fakeDb({
       manager: { managerSharePercent: 20 },
