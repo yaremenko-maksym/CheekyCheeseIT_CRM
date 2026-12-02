@@ -1,4 +1,4 @@
-import { and, eq, inArray, isNotNull, isNull, or } from 'drizzle-orm'
+import { and, eq, inArray, isNotNull, isNull, notExists, or } from 'drizzle-orm'
 import type { DatabaseService } from '../database/database.service'
 import type { DrizzleTx } from '../database/types'
 import { projectMembers, projects, teamMembers, teams, users } from '../database/schema'
@@ -10,7 +10,12 @@ import { projectMembers, projects, teamMembers, teams, users } from '../database
  * = me`), plus the senior, the drop and the active members of my non-archived projects
  * (`projects.managerId = me`; owner Q1: archived ones are out of scope, drafts included). Himself
  * excluded. His own `team_members` row grants nothing (`TEAMMATE_ROLES` excludes MANAGER).
+ * Owner Q7 (2026-11-30): plus the users he created (`createdById = me`) who have no tie at all —
+ * the same "no tie" `isExclusivelyMine` uses, so whom he reads matches whom he writes.
  */
+/** A database handle or a transaction (review round 1 on PR #1559: the checks also run in a tx). */
+export type ScopeDb = { db: DatabaseService['db'] | DrizzleTx }
+
 export type ManagerScope = {
   readableUserIds: Set<string>
 }
@@ -38,7 +43,7 @@ export async function getManagerScope(
   const liveTeamIds = myTeams.filter(isLive).map((t) => t.id)
   const liveProjectIds = liveProjects.map((p) => p.id)
 
-  const [teamRows, memberRows] = await Promise.all([
+  const [teamRows, memberRows, createdRows] = await Promise.all([
     liveTeamIds.length
       ? db.db
           .select({ userId: teamMembers.userId })
@@ -53,10 +58,64 @@ export async function getManagerScope(
             and(inArray(projectMembers.projectId, liveProjectIds), isNull(projectMembers.leftAt)),
           )
       : Promise.resolve([]),
+    createdUntiedUsers(db, managerId),
   ])
   return {
-    readableUserIds: buildReadableUserIds(managerId, liveProjects, [...teamRows, ...memberRows]),
+    readableUserIds: buildReadableUserIds(managerId, liveProjects, [
+      ...teamRows,
+      ...memberRows,
+      ...createdRows,
+    ]),
   }
+}
+
+/** Owner Q7: users he created with no active tie (no live team, no live project as senior / drop / member). */
+function createdUntiedUsers(db: DatabaseService, managerId: string): Promise<{ userId: string }[]> {
+  return db.db
+    .select({ userId: users.id })
+    .from(users)
+    .where(
+      and(
+        eq(users.createdById, managerId),
+        notExists(
+          db.db
+            .select()
+            .from(teamMembers)
+            .innerJoin(teams, eq(teams.id, teamMembers.teamId))
+            .where(
+              and(
+                eq(teamMembers.userId, users.id),
+                isNull(teamMembers.leftAt),
+                isNull(teams.archivedAt),
+              ),
+            ),
+        ),
+        notExists(
+          db.db
+            .select()
+            .from(projects)
+            .where(
+              and(
+                or(eq(projects.seniorId, users.id), eq(projects.dropId, users.id)),
+                isNull(projects.archivedAt),
+              ),
+            ),
+        ),
+        notExists(
+          db.db
+            .select()
+            .from(projectMembers)
+            .innerJoin(projects, eq(projects.id, projectMembers.projectId))
+            .where(
+              and(
+                eq(projectMembers.userId, users.id),
+                isNull(projectMembers.leftAt),
+                isNull(projects.archivedAt),
+              ),
+            ),
+        ),
+      ),
+    )
 }
 
 /**
@@ -81,7 +140,7 @@ export async function getManagerProjectIds(
  * MANAGER target is never mine.
  */
 export async function isExclusivelyMine(
-  db: DatabaseService,
+  db: ScopeDb,
   managerId: string,
   userId: string,
 ): Promise<boolean> {

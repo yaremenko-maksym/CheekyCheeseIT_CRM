@@ -298,9 +298,21 @@ const unguarded = handlers.filter((h) => (rolesOf(h)?.length ?? 0) === 0)
  * Manager-role plan PR 3 (design §5): the handlers whose `@Roles` names MANAGER, each with the
  * spec that proves its service-side scope. The guard lets him through; the service narrows him.
  */
+const USER_WRITES =
+  'exclusively his users — users.manager-writes.controller.unit.spec.ts + users.manager-writes.rbac.integration.spec.ts'
 const ROLES_GRANTED: Record<string, string> = {
   'UsersController.createUser':
     'SENIOR/JUNIOR/HR in scope — create-user.manager.unit.spec.ts + users.manager-scope.rbac.integration.spec.ts',
+  'UsersController.createDrop':
+    'his HRs only, no requisites — drop-creation.manager.unit.spec.ts + users.manager-drops.rbac.integration.spec.ts',
+  'UsersController.archiveDrop':
+    'cascade in scope — users.manager-writes.controller.unit.spec.ts + users.manager-drops.rbac.integration.spec.ts',
+  'UsersController.updateUser': USER_WRITES,
+  'UsersController.changeRole': USER_WRITES,
+  'UsersController.changeSalary': USER_WRITES,
+  'UsersController.setNote': USER_WRITES,
+  'UsersController.archiveUser':
+    'exclusively his, cascade in scope — users.manager-writes.controller.unit.spec.ts + users.manager-writes.rbac.integration.spec.ts',
 }
 
 describe('MANAGER default-deny — app-wide @Roles sweep (plan PR 2)', () => {

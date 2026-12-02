@@ -22,6 +22,30 @@ export const PROJECT_APPROVAL_SUBJECT_TYPE = 'PROJECT'
 export const PROJECT_SENIOR_SHARE_SUBJECT_TYPE = 'PROJECT_SENIOR_SHARE'
 
 /**
+ * Manager-role plan PR 3: a MANAGER's project scope is `managerId = me` and not archived (owner Q1),
+ * whatever the status — his own DRAFT / REJECTED project included (owner Q2).
+ */
+export function isManagersLiveProject(
+  project: { managerId: string | null; archivedAt: Date | null },
+  user: Pick<SessionUser, 'id' | 'role'>,
+): boolean {
+  return user.role === 'MANAGER' && project.managerId === user.id && project.archivedAt === null
+}
+
+/**
+ * Owner OQ-4: a MANAGER who is the project's senior never proposes, approves, rejects or withdraws a
+ * senior-share change on it: the proposal is for himself. An ADMIN handles it.
+ */
+export function assertNotOwnSeniorShare(
+  project: { seniorId: string },
+  user: Pick<SessionUser, 'id' | 'role'>,
+): void {
+  if (user.role === 'MANAGER' && project.seniorId === user.id) {
+    throw apiError('MANAGER_OWN_SENIOR_SHARE_FORBIDDEN', HttpStatus.FORBIDDEN)
+  }
+}
+
+/**
  * RBAC read-access guards for projects: draft/rejected visibility (404, not
  * 403), HR cross-team scoping. Extracted verbatim from ProjectsService.
  */
@@ -77,6 +101,20 @@ export class ProjectAccessService {
     }
   }
 
+  /**
+   * A MANAGER's write on his own archived project is 400 `PROJECT_ALREADY_ARCHIVED` (owner Q1, the
+   * same refusal as the member writes). Runs before `assertAccess`, which would answer 403; a
+   * foreign project is left to `assertAccess` (403, or 404 for a draft) so nothing new leaks.
+   */
+  assertManagerProjectNotArchived(
+    project: { managerId: string | null; archivedAt: Date | null },
+    user: SessionUser,
+  ): void {
+    if (user.role === 'MANAGER' && project.managerId === user.id && project.archivedAt) {
+      throw apiError('PROJECT_ALREADY_ARCHIVED', HttpStatus.BAD_REQUEST)
+    }
+  }
+
   /** The HR project scope (see `hrScopeCoversProject`). */
   async hrCoversProject(
     hrId: string,
@@ -128,6 +166,8 @@ export class ProjectAccessService {
     // return is unconditional.
     if (project.status !== 'ACTIVE') {
       if (currentUser.role === 'ADMIN') return
+      // Owner Q2: a MANAGER reads his own DRAFT / REJECTED project; a foreign one stays 404.
+      if (isManagersLiveProject(project, currentUser)) return
       const invited = await this.approvals.isApprover(
         PROJECT_APPROVAL_SUBJECT_TYPE,
         project.id,
@@ -142,12 +182,7 @@ export class ProjectAccessService {
     // Manager-role plan PR 3: projects scope = `managerId = me`, nothing else.
     // QA-MED-1: an archived project is out of a MANAGER's scope (owner Q1), the same refusal as a
     // foreign one — and as an archived team (`team-access.util.ts`).
-    if (
-      currentUser.role === 'MANAGER' &&
-      project.managerId === currentUser.id &&
-      project.archivedAt === null
-    )
-      return
+    if (isManagersLiveProject(project, currentUser)) return
     if (
       currentUser.role === 'JUNIOR' &&
       project.members.some((m) => m.userId === currentUser.id && m.leftAt === null)

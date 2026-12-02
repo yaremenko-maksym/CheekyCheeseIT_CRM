@@ -91,6 +91,12 @@ function buildCreateHarness(dropId?: string) {
       },
       transaction: async <T>(fn: (tx: unknown) => Promise<T>): Promise<T> =>
         fn({
+          // Round 4 on PR #1559 (SR-R4-L-1): the drop is locked and re-checked in the tx.
+          select: () => ({
+            from: () => ({
+              where: () => ({ for: async () => [{ role: 'DROP', archivedAt: null }] }),
+            }),
+          }),
           insert: () => ({
             values: (values: Record<string, unknown>) => ({
               returning: async () => [{ id: 'proj-new', ...values }],

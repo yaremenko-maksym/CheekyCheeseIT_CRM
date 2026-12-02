@@ -29,6 +29,7 @@ import {
   changeRoleSchema,
   changeSalarySchema,
   createDropSchema,
+  managerCreateDropSchema,
   createUserSchema,
   hrCreateSeniorSchema,
   managerCreateUserSchema,
@@ -50,9 +51,11 @@ import { AuditInterceptor } from '../common/interceptors/audit.interceptor'
 import { AuditLogService } from './audit-log.service'
 import { PersonalEmailInviteMailerService } from './personal-email-invite-mailer.service'
 import { MANAGER_CREATABLE_ROLES } from './manager-create.util'
+import { assertManagerEditableFields } from './manager-user-writes'
 import { MANAGER_READABLE_TARGET_ROLES, UsersAccessService } from './users-access.service'
 import { UsersService } from './users.service'
 import { TransactionsService } from '../finance/transactions.service'
+import type { User } from '../database/schema'
 
 // JwtAuthGuard runs globally (AppModule APP_GUARD); RolesGuard remains
 // controller-level because it depends on `req.user.role`.
@@ -184,6 +187,10 @@ export class UsersController {
       typeof body === 'object' && body !== null ? Reflect.get(body, 'role') : undefined
     if (requestedRole !== 'SENIOR') throw apiError('HR_SENIOR_ONLY_CREATION', HttpStatus.FORBIDDEN)
     const dto = hrCreateSeniorSchema.parse(body)
+    // Review round 1 on PR #1559 (low): the manager is set on a NEW team only; a drop team keeps its own.
+    if (dto.managerId !== undefined && dto.teamMode === 'JOIN_DROP_TEAM') {
+      throw apiError('HR_MANAGER_ID_NEW_TEAM_ONLY', HttpStatus.BAD_REQUEST)
+    }
     return this.usersService.createUser({
       email: dto.email,
       // §4.4: the personal address (PII the invite flow emails) is ADMIN-only.
@@ -208,6 +215,7 @@ export class UsersController {
       ...(dto.teamMode !== undefined && { teamMode: dto.teamMode }),
       ...(dto.dropTeamId !== undefined && { dropTeamId: dto.dropTeamId }),
       ...(dto.locale !== undefined && { locale: dto.locale }),
+      ...(dto.managerId !== undefined && { teamManagerId: dto.managerId }),
       // MED-3 (security-review round 2): lets the service scope
       // teamMode=JOIN_DROP_TEAM to a drop-team the HR actor actually
       // belongs to (see UsersService.createUser's check).
@@ -219,17 +227,18 @@ export class UsersController {
   /**
    * MANAGER path of `POST /users` (manager-role plan PR 3, design §5). The role is checked on the
    * raw body first, so a role he may not create is a 403, not a schema 400. No payout requisites
-   * and no personal address (`managerCreateUserSchema` strips them; nulled here too); the service
-   * checks the drop team, the enrolled HRs and the junior's project against his scope.
+   * and no personal e-mail (`managerCreateUserSchema` strips them; nulled here too); the
+   * registration address he may set (owner 2026-12-01, SR-M-1). The service checks the drop team,
+   * the enrolled HRs and the junior's project against his scope. He gets his profile-view projection.
    */
-  private createUserAsManager(currentUser: SessionUser, body: unknown) {
+  private async createUserAsManager(currentUser: SessionUser, body: unknown) {
     const requestedRole =
       typeof body === 'object' && body !== null ? Reflect.get(body, 'role') : undefined
     if (!MANAGER_CREATABLE_ROLES.has(requestedRole)) {
       throw apiError('MANAGER_CREATE_ROLE_FORBIDDEN', HttpStatus.FORBIDDEN)
     }
     const dto = managerCreateUserSchema.parse(body)
-    return this.usersService.createUser({
+    const user = await this.usersService.createUser({
       email: dto.email,
       personalEmail: null,
       displayName: dto.displayName,
@@ -253,10 +262,14 @@ export class UsersController {
       ...(dto.teamMode !== undefined && { teamMode: dto.teamMode }),
       ...(dto.dropTeamId !== undefined && { dropTeamId: dto.dropTeamId }),
       ...(dto.legalFullName !== undefined && { legalFullName: dto.legalFullName }),
+      ...(dto.registrationAddress !== undefined && {
+        registrationAddress: dto.registrationAddress,
+      }),
       ...(dto.locale !== undefined && { locale: dto.locale }),
       actorRole: currentUser.role,
       actorId: currentUser.id,
     })
+    return this.managerView(currentUser, user.id)
   }
 
   // ─────────────────── Drop role - phase 1 endpoints ───────────────────
@@ -266,10 +279,11 @@ export class UsersController {
    * dialog shape but with mandatory team section and `dropSharePercent`.
    */
   @Post('drops')
-  @Roles('ADMIN')
+  @Roles('ADMIN', 'MANAGER')
   // SR-M-5 — same existence-oracle reasoning as createUser above.
   @AdminWriteThrottle()
   async createDrop(@CurrentUser() currentUser: SessionUser, @Body() body: unknown) {
+    if (currentUser.role === 'MANAGER') return this.createDropAsManager(currentUser, body)
     const dto = createDropSchema.parse(body)
     return this.usersService.createDrop(
       {
@@ -299,15 +313,44 @@ export class UsersController {
   }
 
   /**
+   * Manager-role plan PR 3 (design §5): a MANAGER creates a drop with no payout requisites (they
+   * stay ADMIN-only; `managerCreateDropSchema` strips them). The service checks his HRs.
+   */
+  private async createDropAsManager(currentUser: SessionUser, body: unknown) {
+    const dto = managerCreateDropSchema.parse(body)
+    const created = await this.usersService.createDrop(
+      {
+        email: dto.email,
+        displayName: dto.displayName,
+        telegram: dto.telegram ?? null,
+        phone: dto.phone ?? null,
+        avatarUrl: dto.avatarUrl ?? null,
+        techStack: dto.techStack ?? null,
+        ...(dto.dropSharePercent !== undefined && { dropSharePercent: dto.dropSharePercent }),
+        legalFullName: dto.legalFullName ?? null,
+        registrationAddress: dto.registrationAddress ?? null,
+        hrIds: dto.hrIds,
+        telegramChannel: dto.telegramChannel ?? null,
+      },
+      currentUser,
+    )
+    return { ...created, user: await this.managerView(currentUser, created.user.id) }
+  }
+
+  /**
    * Archive a DROP user. Cascade: drop-team archived, drop-projects
-   * archived, active SENIOR (if any) DETACHED but kept active.
+   * archived, active SENIOR (if any) DETACHED but kept active. A MANAGER
+   * only when the cascade stays in his scope (manager-role plan PR 3).
    */
   @Delete('drops/:id')
-  @Roles('ADMIN')
+  @Roles('ADMIN', 'MANAGER')
   async archiveDrop(
     @CurrentUser() currentUser: SessionUser,
     @Param('id', ParseUUIDPipe) id: string,
   ) {
+    if (currentUser.role === 'MANAGER') {
+      await this.accessService.assertArchiveCascadeInScope(currentUser.id, id)
+    }
     return this.usersService.archiveDrop(id, currentUser)
   }
 
@@ -418,48 +461,87 @@ export class UsersController {
     return this.transactionsService.findAll(currentUser, { seniorId: id })
   }
 
+  /**
+   * Manager-role plan PR 3, part 2a (design §5): a MANAGER writes only an exclusively-his user — never
+   * an ADMIN, another MANAGER or himself. ADMIN passes untouched.
+   */
+  private async assertManagerUserWrite(currentUser: SessionUser, id: string): Promise<void> {
+    if (currentUser.role === 'MANAGER') {
+      await this.accessService.assertManagerMayWriteUser(currentUser.id, id)
+    }
+  }
+
+  /**
+   * Review round 1 on PR #1559 (SR-H-1): a write by a MANAGER answers with the allow-list his
+   * profile view gives (`buildProfileView`), never the raw row (requisites, googleId, …).
+   */
+  private async managerView(currentUser: SessionUser, id: string) {
+    const viewer = await this.usersService.findById(currentUser.id)
+    if (!viewer) throw new ForbiddenException()
+    return (await this.usersService.buildProfileView(viewer, id)).user
+  }
+
+  /** The raw row to an ADMIN, the profile-view projection to a MANAGER (SR-H-1). */
+  private async writeResult(currentUser: SessionUser, user: User) {
+    return currentUser.role === 'MANAGER' ? this.managerView(currentUser, user.id) : user
+  }
+
   @Patch(':id')
-  @Roles('ADMIN')
+  @Roles('ADMIN', 'MANAGER')
   @AuditLog('profile_edit')
   async updateUser(
     @CurrentUser() currentUser: SessionUser,
     @Param('id', ParseUUIDPipe) id: string,
     @Body() body: unknown,
   ) {
-    const dto = adminUpdateUserSchema.parse(body)
-    return this.usersService.adminUpdateUser(
+    // The scope gate runs before the body is parsed: a foreign target is a 403, never a 400.
+    await this.assertManagerUserWrite(currentUser, id)
+    const dto = compact(adminUpdateUserSchema.parse(body))
+    // Per-field gate: login email, payout requisites and team wiring stay ADMIN only.
+    if (currentUser.role === 'MANAGER') assertManagerEditableFields(dto)
+    const user = await this.usersService.adminUpdateUser(
       id,
-      compact(dto) as Parameters<typeof this.usersService.adminUpdateUser>[1],
+      dto as Parameters<typeof this.usersService.adminUpdateUser>[1],
       currentUser.id,
+      currentUser,
     )
+    return this.writeResult(currentUser, user)
   }
 
   @Patch(':id/role')
-  @Roles('ADMIN')
+  @Roles('ADMIN', 'MANAGER')
   @AuditLog('role_change')
   async changeRole(
     @CurrentUser() currentUser: SessionUser,
     @Param('id', ParseUUIDPipe) id: string,
     @Body() body: unknown,
   ) {
+    // Into ADMIN, MANAGER or DROP, and out of ADMIN or MANAGER, stays refused for every actor
+    // (`assertAssignableRole*`). Out of DROP is allowed; for a MANAGER only while the drop has no
+    // live tie (owner 2026-12-01, CR-M-1: `assertManagerDropRoleChange`).
+    await this.assertManagerUserWrite(currentUser, id)
     const dto = changeRoleSchema.parse(body)
-    return this.usersService.changeRole(id, dto.role, currentUser.id)
+    const user = await this.usersService.changeRole(id, dto.role, currentUser.id, currentUser)
+    return this.writeResult(currentUser, user)
   }
 
   @Patch(':id/salary')
-  @Roles('ADMIN')
+  @Roles('ADMIN', 'MANAGER')
   @AuditLog('salary_change')
   async changeSalary(
     @CurrentUser() currentUser: SessionUser,
     @Param('id', ParseUUIDPipe) id: string,
     @Body() body: unknown,
   ) {
+    await this.assertManagerUserWrite(currentUser, id)
     const dto = changeSalarySchema.parse(body)
-    return this.usersService.changeSalary(
+    const user = await this.usersService.changeSalary(
       id,
       compact(dto) as Parameters<typeof this.usersService.changeSalary>[1],
       currentUser.id,
+      currentUser,
     )
+    return this.writeResult(currentUser, user)
   }
 
   /**
@@ -543,11 +625,17 @@ export class UsersController {
   }
 
   @Patch(':id/note')
-  @Roles('ADMIN')
+  @Roles('ADMIN', 'MANAGER')
   @AuditLog('note_set')
-  async setNote(@Param('id', ParseUUIDPipe) id: string, @Body() body: unknown) {
+  async setNote(
+    @CurrentUser() currentUser: SessionUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() body: unknown,
+  ) {
+    await this.assertManagerUserWrite(currentUser, id)
     const dto = setNoteSchema.parse(body)
-    return this.usersService.setAdminNote(id, dto.note)
+    const user = await this.usersService.setAdminNote(id, dto.note, currentUser)
+    return this.writeResult(currentUser, user)
   }
 
   /**
@@ -640,13 +728,19 @@ export class UsersController {
   }
 
   @Delete(':id')
-  @Roles('ADMIN')
+  @Roles('ADMIN', 'MANAGER')
   async archiveUser(
     @CurrentUser() currentUser: SessionUser,
     @Param('id', ParseUUIDPipe) id: string,
   ) {
     if (id === currentUser.id) throw apiError('CANNOT_ARCHIVE_YOURSELF', HttpStatus.FORBIDDEN)
-    return this.usersService.archive(id, currentUser.id)
+    // AC 5: the archive cascade must stay inside his scope (`manager-user-writes.ts`).
+    if (currentUser.role === 'MANAGER') {
+      await this.accessService.assertArchiveCascadeInScope(currentUser.id, id)
+    }
+    const user = await this.usersService.archive(id, currentUser.id, currentUser)
+    // SR-H-1: the archived user may leave his read scope, so a MANAGER gets the id and the date only.
+    return currentUser.role === 'MANAGER' ? { id: user.id, archivedAt: user.archivedAt } : user
   }
 
   @Post(':id/unarchive')

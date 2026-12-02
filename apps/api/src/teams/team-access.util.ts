@@ -1,4 +1,5 @@
-import { ForbiddenException } from '@nestjs/common'
+import { ForbiddenException, HttpStatus } from '@nestjs/common'
+import { apiError } from '../common/api-error'
 import type { Role, SessionUser } from '@crm/shared'
 import type { ProjectWithMembers, TeamWithMembers } from './team-mapping.util'
 
@@ -60,4 +61,18 @@ export function assertAccess(
   }
 
   throw new ForbiddenException()
+}
+
+/**
+ * Manager-role plan PR 3, part 2: a MANAGER writes only on a live team he manages
+ * (`teams.managerId = me`; owner Q1: an archived one is out of his scope). No-op for other roles.
+ */
+export function assertManagerOwnsTeam(
+  team: { managerId: string | null; archivedAt: Date | null },
+  currentUser: Pick<SessionUser, 'id' | 'role'>,
+): void {
+  if (currentUser.role !== 'MANAGER') return
+  if (team.managerId !== currentUser.id || team.archivedAt !== null) {
+    throw apiError('MANAGER_TEAM_OUT_OF_SCOPE', HttpStatus.FORBIDDEN)
+  }
 }

@@ -3452,6 +3452,11 @@ msgstr "HR може приєднати сеньйора лише до своєї
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/auth-users-projects.ts
+msgid "api-error.HR_MANAGER_ID_NEW_TEAM_ONLY"
+msgstr "Менеджера можна обрати лише для нової команди"
+
+#. js-lingui-explicit-id
+#: packages/shared/src/schemas/api-errors/auth-users-projects.ts
 msgid "api-error.HR_REQUIRED_MINIMUM_ONE"
 msgstr "Потрібен щонайменше один HR"
 
@@ -3782,8 +3787,38 @@ msgstr "Цей документ належить іншому проєкту"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/auth-users-projects.ts
+msgid "api-error.MANAGER_ARCHIVE_OUT_OF_SCOPE"
+msgstr "Архівування зачепить проєкти або команди поза вашою зоною — зверніться до адміністратора"
+
+#. js-lingui-explicit-id
+#: packages/shared/src/schemas/api-errors/auth-users-projects.ts
+msgid "api-error.MANAGER_ASSIGN_ADMIN_ONLY"
+msgstr "Менеджера проєкту чи команди призначає лише адміністратор"
+
+#. js-lingui-explicit-id
+#: packages/shared/src/schemas/api-errors/auth-users-projects.ts
+msgid "api-error.MANAGER_ASSIGN_NOT_A_MANAGER"
+msgstr "Обрана людина не є активним менеджером"
+
+#. js-lingui-explicit-id
+#: packages/shared/src/schemas/api-errors/auth-users-projects.ts
 msgid "api-error.MANAGER_CREATE_ROLE_FORBIDDEN"
 msgstr "Менеджер може створити лише сеньйора, джуніора або HR"
+
+#. js-lingui-explicit-id
+#: packages/shared/src/schemas/api-errors/auth-users-projects.ts
+msgid "api-error.MANAGER_DROP_ROLE_LIVE_TIES"
+msgstr "Дроп ще прив’язаний до проєкту або команди дропа — роль змінить адміністратор"
+
+#. js-lingui-explicit-id
+#: packages/shared/src/schemas/api-errors/auth-users-projects.ts
+msgid "api-error.MANAGER_FIELD_FORBIDDEN"
+msgstr "Це поле може змінити лише адміністратор"
+
+#. js-lingui-explicit-id
+#: packages/shared/src/schemas/api-errors/auth-users-projects.ts
+msgid "api-error.MANAGER_OWN_SENIOR_SHARE_FORBIDDEN"
+msgstr "Пропозицію частки, зроблену для вас, розглядає адміністратор"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/auth-users-projects.ts
@@ -4297,6 +4332,11 @@ msgstr "Команду вже заархівовано"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/documents-contracts-notifications.ts
+msgid "api-error.TEAM_ALREADY_HAS_DROP"
+msgstr "У команді вже є дроп"
+
+#. js-lingui-explicit-id
+#: packages/shared/src/schemas/api-errors/documents-contracts-notifications.ts
 msgid "api-error.TEAM_ALREADY_HAS_SENIOR"
 msgstr "У команді вже є сеньйор"
 
@@ -4304,6 +4344,11 @@ msgstr "У команді вже є сеньйор"
 #: packages/shared/src/schemas/api-errors/documents-contracts-notifications.ts
 msgid "api-error.TEAM_CANNOT_REMOVE_SENIOR"
 msgstr "Прибрати сеньйора з команди не можна — видаліть саму команду"
+
+#. js-lingui-explicit-id
+#: packages/shared/src/schemas/api-errors/documents-contracts-notifications.ts
+msgid "api-error.TEAM_DROP_ON_OTHER_DROP_TEAM"
+msgstr "Цей дроп уже входить до іншої команди дропа"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/documents-contracts-notifications.ts

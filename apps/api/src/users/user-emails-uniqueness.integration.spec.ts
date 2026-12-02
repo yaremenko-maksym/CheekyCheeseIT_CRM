@@ -31,6 +31,9 @@ import { DatabaseService } from '../database/database.service'
 import { UsersService } from './users.service'
 import { hasDatabaseUrl } from '../test/require-real-db'
 
+// PR #1559 round 2 (item 7): the MANAGER-gated writes take a required actor.
+const ADMIN_ACTOR = { id: 'test-admin-actor', role: 'ADMIN' } as const
+
 const EXISTING_USER_ID = 'a17a0003-0000-0000-0000-000000000001'
 const EXISTING_WORK_EMAIL = 'uniq-existing-work@test.spec'
 const EXISTING_PERSONAL_EMAIL = 'uniq-existing-personal@test.spec'
@@ -342,7 +345,12 @@ describe.skipIf(!hasDatabaseUrl())(
 
     it("SR-M-2/COPY-M-15: admin setting a user's WORK email to that SAME user's own PERSONAL email is rejected with a clear 400, before any write is attempted", async () => {
       await expect(
-        usersService.adminUpdateUser(EXISTING_USER_ID, { email: EXISTING_PERSONAL_EMAIL }, null),
+        usersService.adminUpdateUser(
+          EXISTING_USER_ID,
+          { email: EXISTING_PERSONAL_EMAIL },
+          null,
+          ADMIN_ACTOR,
+        ),
       ).rejects.toMatchObject({
         response: expect.objectContaining({
           code: 'WORK_EMAIL_MUST_DIFFER_FROM_PERSONAL',

@@ -1,6 +1,7 @@
 import { HttpStatus } from '@nestjs/common'
 import type { SessionUser } from '@crm/shared'
 import { apiError } from '../common/api-error'
+import { isExclusivelyMine } from '../common/manager-scope'
 import type { DatabaseService } from '../database/database.service'
 import { userEmails, users, type User } from '../database/schema'
 import type { DrizzleTx } from '../database/types'
@@ -67,7 +68,10 @@ export class DropCreationService {
 
   /**
    * Create a DROP user atomically with its mandatory drop-team.
-   * RBAC: ADMIN only (enforced in controller layer; defensive guard here).
+   * RBAC: ADMIN, or a MANAGER (manager-role plan PR 3, design §5) whose every HR is exclusively
+   * his; the role is enforced in the controller layer too (defensive guard here). A MANAGER's drop
+   * records him as `createdById` and its team as his (`teams.managerId`); the controller strips the
+   * payout requisites from his payload.
    *
    * Returns the created user + the team id so the UI can navigate to it.
    */
@@ -75,9 +79,10 @@ export class DropCreationService {
     data: CreateDropInput,
     actor: SessionUser,
   ): Promise<{ user: User; teamId: string }> {
-    if (actor.role !== 'ADMIN') {
+    if (actor.role !== 'ADMIN' && actor.role !== 'MANAGER') {
       throw apiError('DROP_CREATE_ADMIN_ONLY', HttpStatus.FORBIDDEN)
     }
+    const managerId = actor.role === 'MANAGER' ? actor.id : null
     // security-review round 2 (authz-hardening): attribute audit rows below
     // to the REAL operator under impersonation, not the impersonated
     // target — see sessionUserSchema.impersonatorId's doc for the full
@@ -90,6 +95,14 @@ export class DropCreationService {
     if (data.hrIds.length < 1) {
       throw apiError('HR_REQUIRED_MINIMUM_ONE', HttpStatus.BAD_REQUEST)
     }
+    // Before the email lookup, so a 409 cannot answer ahead of the scope 403.
+    if (managerId) {
+      for (const hrId of new Set(data.hrIds)) {
+        if (!(await isExclusivelyMine(this.db, managerId, hrId))) {
+          throw apiError('MANAGER_USER_NOT_EXCLUSIVE', HttpStatus.FORBIDDEN)
+        }
+      }
+    }
     const existing = await this.emailHelpers.findByEmail(data.email)
     if (existing) throw apiError('USER_EMAIL_EXISTS', HttpStatus.CONFLICT)
     // §4.4 — see createUser's identical check for the full rationale.
@@ -97,6 +110,7 @@ export class DropCreationService {
 
     return this.db.db.transaction(async (tx) => {
       const insertValues = buildDropInsertValues(data)
+      if (managerId) insertValues.createdById = managerId
 
       const rows = await tx.insert(users).values(insertValues).returning()
       const created = rows[0]
@@ -133,6 +147,7 @@ export class DropCreationService {
         data.hrIds,
         data.telegramChannel ?? null,
         tx,
+        managerId,
       )
       await this.teamAuditLogService.record(
         {

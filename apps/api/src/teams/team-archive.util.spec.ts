@@ -146,7 +146,7 @@ describe('archiveTeam', () => {
     })
     const res = await archiveTeam(deps, 't1', admin)
     expect(usersService.archive).toHaveBeenCalledTimes(1)
-    expect(usersService.archive).toHaveBeenCalledWith('cur-senior', 'admin-1')
+    expect(usersService.archive).toHaveBeenCalledWith('cur-senior', 'admin-1', admin)
     expect(archiveDropTeam).not.toHaveBeenCalled()
     expect(transaction).not.toHaveBeenCalled()
     expect(findOne).toHaveBeenCalledWith('t1', admin)

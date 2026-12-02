@@ -39,8 +39,8 @@ type Call = {
 /** A recording fake of `db.select(...).from(...).innerJoin(...).where(...).limit(...)`. */
 function fakeDb(answer: (c: Call) => unknown[]) {
   const calls: Call[] = []
-  const start = (kind: Call['kind']) => (fields: Record<string, unknown>) => {
-    const c: Call = { kind, fields: Object.keys(fields) }
+  const start = (kind: Call['kind']) => (fields?: Record<string, unknown>) => {
+    const c: Call = { kind, fields: Object.keys(fields ?? {}) }
     calls.push(c)
     const b = {
       from(t: Table) {
@@ -182,7 +182,42 @@ describe('getManagerScope — queries and assembly', () => {
       teams: [{ id: 't-arch', archivedAt: D }],
     })
     expect([...(await out).readableUserIds]).toEqual([])
-    expect(h.calls.map((c) => c.from)).toEqual(['projects', 'teams'])
+    // no member query; the owner-Q7 query (users + its three NOT EXISTS sub-selects) always runs
+    expect(h.calls.map((c) => c.from)).toEqual([
+      'projects',
+      'teams',
+      'users',
+      'team_members',
+      'projects',
+      'project_members',
+    ])
+  })
+
+  it('owner Q7: a tie-less user he created joins; the query pins createdById and the three live ties', async () => {
+    const h = fakeDb((c) => (c.from === 'users' ? [{ userId: 'made-1' }, { userId: MGR }] : []))
+    expect([...(await getManagerScope(h.db, MGR)).readableUserIds]).toEqual(['made-1'])
+
+    const [made] = byFrom(h.calls, 'users')
+    expect(made?.fields).toEqual(['userId'])
+    expect(made?.where?.sql).toMatch(
+      /^\("users"\."created_by_id" = \$1 and not exists .+ and not exists .+ and not exists .+\)$/,
+    )
+    expect(made?.where?.params[0]).toBe(MGR)
+
+    const [team] = byFrom(h.calls, 'team_members', 'teams')
+    expect(team?.join?.on).toBe('"teams"."id" = "team_members"."team_id"')
+    expect(team?.where?.sql).toBe(
+      '("team_members"."user_id" = "users"."id" and "team_members"."left_at" is null and "teams"."archived_at" is null)',
+    )
+    const owned = byFrom(h.calls, 'projects').find((c) => c.fields.length === 0)
+    expect(owned?.where?.sql).toBe(
+      '(("projects"."senior_id" = "users"."id" or "projects"."drop_id" = "users"."id") and "projects"."archived_at" is null)',
+    )
+    const [member] = byFrom(h.calls, 'project_members', 'projects')
+    expect(member?.join?.on).toBe('"projects"."id" = "project_members"."project_id"')
+    expect(member?.where?.sql).toBe(
+      '("project_members"."user_id" = "users"."id" and "project_members"."left_at" is null and "projects"."archived_at" is null)',
+    )
   })
 })
 

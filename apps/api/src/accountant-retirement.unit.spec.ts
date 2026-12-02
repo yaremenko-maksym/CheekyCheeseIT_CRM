@@ -79,7 +79,13 @@ describe('AC 5 — reconcile leaves a former accountant team_members row untouch
             const rows = queue.shift()
             if (rows === undefined) throw new Error('unexpected extra tx.select()')
             const p = Promise.resolve(rows)
-            return { then: p.then.bind(p) }
+            // PR #1559 review round 3: the senior's team lookup orders and takes one.
+            // Round 7 (SO-R6-E3): the team row is read under a lock for every actor.
+            return {
+              then: p.then.bind(p),
+              orderBy: () => ({ limit: () => p }),
+              for: () => p,
+            }
           },
         }
         return chain
@@ -99,6 +105,7 @@ describe('AC 5 — reconcile leaves a former accountant team_members row untouch
   it('clearing every HR removes the HR only; the ACCOUNTANT row gets no leftAt and no audit', async () => {
     const { tx, updates } = makeTx([
       [{ teamId: 'team-1' }],
+      [{ managerId: null, archivedAt: null }],
       [
         { userId: 'hr-1', id: 'tm-1', role: 'HR' },
         { userId: 'acc-legacy', id: 'tm-2', role: 'ACCOUNTANT' },
@@ -113,11 +120,12 @@ describe('AC 5 — reconcile leaves a former accountant team_members row untouch
           seniorId: string,
           data: { hrIds?: string[] },
           actorId: string | null,
+          actor: { id: string; role: string },
         ) => Promise<void>
       }
     ).reconcileSeniorTeamTx.bind(service)
 
-    await reconcile(tx, 'sn-1', { hrIds: [] }, 'admin-1')
+    await reconcile(tx, 'sn-1', { hrIds: [] }, 'admin-1', { id: 'admin-1', role: 'ADMIN' })
 
     expect(updates).toEqual([
       { table: 'team_members', set: { leftAt: expect.any(Date) }, params: ['team-1', 'hr-1'] },

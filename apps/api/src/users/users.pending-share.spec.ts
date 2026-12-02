@@ -21,6 +21,9 @@ import { resolveSeniorShare } from '../finance/senior-share-resolver'
 import { makeNotificationsStub } from '../notifications/__test-helpers__/notifications-stub'
 import { makeProposeInTxStub } from '../approvals/__test-helpers__/approvals-stub'
 
+// PR #1559 round 2 (item 7): the MANAGER-gated writes take a required actor.
+const ADMIN_ACTOR = { id: 'test-admin-actor', role: 'ADMIN' } as const
+
 // The senior-share flow reads the viewer through the shared `loadUserById` util; wrap it so the
 // "viewer re-fetch comes back empty" branches can be forced while every other call hits the real one.
 vi.mock('./user-read.util', async (importOriginal) => {
@@ -242,7 +245,7 @@ function buildHarness(overrides: Partial<UserRow> = {}) {
 describe('UsersService — SR-M-6: uniform lock order (users → approvals) on every path', () => {
   it('propose (adminUpdateUser) locks the user row before touching approvals', async () => {
     const h = buildHarness({ seniorSharePercent: 26, pendingSeniorSharePercent: null })
-    await h.service.adminUpdateUser('senior-1', { seniorSharePercent: 80 }, 'admin-1')
+    await h.service.adminUpdateUser('senior-1', { seniorSharePercent: 80 }, 'admin-1', ADMIN_ACTOR)
     expect(h.lockOrder.indexOf('approvals:proposeInTx')).toBeGreaterThan(-1)
     // `updateUserRow` writes `users` before `proposeInTx` runs — the
     // reference order every other path must now match.
@@ -405,7 +408,7 @@ describe('UsersService — notification seam (position 6 hand-off)', () => {
       ).seniorShare,
       'notifyPendingSeniorShareProposed',
     )
-    await h.service.adminUpdateUser('senior-1', { seniorSharePercent: 80 }, 'admin-1')
+    await h.service.adminUpdateUser('senior-1', { seniorSharePercent: 80 }, 'admin-1', ADMIN_ACTOR)
     expect(spy).toHaveBeenCalledTimes(1)
     // task-notification-types-producers (позиция 6): шов заполнен и получил
     // `tx` первым аргументом — запись пишется в той же транзакции, что и
@@ -431,7 +434,7 @@ describe('UsersService — notification seam (position 6 hand-off)', () => {
       ).seniorShare,
       'notifyPendingSeniorShareProposed',
     )
-    await h.service.adminUpdateUser('senior-1', { seniorSharePercent: 26 }, 'admin-1')
+    await h.service.adminUpdateUser('senior-1', { seniorSharePercent: 26 }, 'admin-1', ADMIN_ACTOR)
     expect(spy).not.toHaveBeenCalled()
   })
 
@@ -450,6 +453,7 @@ describe('UsersService — notification seam (position 6 hand-off)', () => {
       'senior-1',
       { seniorSharePercent: 26 },
       'admin-1',
+      ADMIN_ACTOR,
     )
     expect(h.approvals.cancelInTx).not.toHaveBeenCalled()
     expect(h.approvals.proposeInTx).not.toHaveBeenCalled()
@@ -467,6 +471,7 @@ describe('UsersService — notification seam (position 6 hand-off)', () => {
       'senior-1',
       { phone: '+380501112233', seniorSharePercent: 26 },
       'admin-1',
+      ADMIN_ACTOR,
     )
     expect(h.approvals.cancelInTx).not.toHaveBeenCalled()
     expect(h.userRow.pendingSeniorSharePercent).toBe(80)
@@ -554,6 +559,7 @@ describe('UsersService.adminUpdateUser — proposeSeniorShareChangeInTx branches
       'senior-1',
       { seniorSharePercent: 26 },
       'admin-1',
+      ADMIN_ACTOR,
     )
     expect(h.approvals.proposeInTx).not.toHaveBeenCalled()
     expect(updated.pendingSeniorSharePercent).toBeNull()
@@ -566,6 +572,7 @@ describe('UsersService.adminUpdateUser — proposeSeniorShareChangeInTx branches
       'senior-1',
       { seniorSharePercent: 80 },
       'admin-1',
+      ADMIN_ACTOR,
     )
     expect(updated.pendingSeniorSharePercent).toBe(80)
     expect(h.userRow.pendingSeniorSharePercent).toBe(80)
@@ -580,7 +587,7 @@ describe('UsersService.adminUpdateUser — proposeSeniorShareChangeInTx branches
       archivedAt: new Date('2026-01-01'),
     })
     await expect(
-      h.service.adminUpdateUser('senior-1', { seniorSharePercent: 80 }, 'admin-1'),
+      h.service.adminUpdateUser('senior-1', { seniorSharePercent: 80 }, 'admin-1', ADMIN_ACTOR),
     ).rejects.toMatchObject({
       response: expect.objectContaining({ code: 'ENTITLEMENT_TARGET_ARCHIVED', statusCode: 400 }),
     })
@@ -596,6 +603,7 @@ describe('UsersService.adminUpdateUser — proposeSeniorShareChangeInTx branches
       'senior-1',
       { seniorSharePercent: 80 },
       'admin-1',
+      ADMIN_ACTOR,
     )
     expect(h.approvals.proposeInTx).not.toHaveBeenCalled()
     expect(updated.pendingSeniorSharePercent).toBeNull()
@@ -604,7 +612,7 @@ describe('UsersService.adminUpdateUser — proposeSeniorShareChangeInTx branches
   it('throws BadRequestException when seniorSharePercent changes but no actorId is supplied', async () => {
     const h = buildHarness({ seniorSharePercent: 26, pendingSeniorSharePercent: null })
     await expect(
-      h.service.adminUpdateUser('senior-1', { seniorSharePercent: 80 }),
+      h.service.adminUpdateUser('senior-1', { seniorSharePercent: 80 }, null, ADMIN_ACTOR),
     ).rejects.toMatchObject({
       response: expect.objectContaining({ code: 'SHARE_CHANGE_REQUESTER_REQUIRED' }),
     })
@@ -614,7 +622,12 @@ describe('UsersService.adminUpdateUser — proposeSeniorShareChangeInTx branches
 describe('UsersService.changeSalary — proposeSeniorShareChangeInTx branch', () => {
   it('proposes (not applies) when seniorSharePercent is included, given an actorId', async () => {
     const h = buildHarness({ seniorSharePercent: 26, pendingSeniorSharePercent: null })
-    const updated = await h.service.changeSalary('senior-1', { seniorSharePercent: 80 }, 'admin-1')
+    const updated = await h.service.changeSalary(
+      'senior-1',
+      { seniorSharePercent: 80 },
+      'admin-1',
+      ADMIN_ACTOR,
+    )
     expect(h.userRow.seniorSharePercent).toBe(26)
     expect(h.userRow.pendingSeniorSharePercent).toBe(80)
     expect(updated.pendingSeniorSharePercent).toBe(80)
@@ -632,7 +645,7 @@ describe('UsersService.changeSalary — proposeSeniorShareChangeInTx branch', ()
   it('throws BadRequestException when seniorSharePercent changes but no actorId is supplied', async () => {
     const h = buildHarness({ seniorSharePercent: 26, pendingSeniorSharePercent: null })
     await expect(
-      h.service.changeSalary('senior-1', { seniorSharePercent: 80 }),
+      h.service.changeSalary('senior-1', { seniorSharePercent: 80 }, undefined, ADMIN_ACTOR),
     ).rejects.toMatchObject({
       response: expect.objectContaining({ code: 'SHARE_CHANGE_REQUESTER_REQUIRED' }),
     })
@@ -658,7 +671,12 @@ describe('UsersService.changeSalary — proposeSeniorShareChangeInTx branch', ()
       seniorSharePercent: 26,
       pendingSeniorSharePercent: null,
     })
-    const updated = await h.service.changeSalary('senior-1', { seniorSharePercent: 80 }, 'admin-1')
+    const updated = await h.service.changeSalary(
+      'senior-1',
+      { seniorSharePercent: 80 },
+      'admin-1',
+      ADMIN_ACTOR,
+    )
     expect(h.approvals.proposeInTx).not.toHaveBeenCalled()
     expect(updated.pendingSeniorSharePercent).toBeNull()
     expect(h.userRow.pendingSeniorSharePercent).toBeNull()
@@ -670,7 +688,12 @@ describe('UsersService.changeSalary — proposeSeniorShareChangeInTx branch', ()
 
   it('no-ops: response pendingSeniorSharePercent is NOT patched when the requested value equals the current one', async () => {
     const h = buildHarness({ seniorSharePercent: 26, pendingSeniorSharePercent: null })
-    const updated = await h.service.changeSalary('senior-1', { seniorSharePercent: 26 }, 'admin-1')
+    const updated = await h.service.changeSalary(
+      'senior-1',
+      { seniorSharePercent: 26 },
+      'admin-1',
+      ADMIN_ACTOR,
+    )
     expect(h.approvals.proposeInTx).not.toHaveBeenCalled()
     expect(updated.pendingSeniorSharePercent).toBeNull()
     expect(h.userRow.pendingSeniorSharePercent).toBeNull()
@@ -686,7 +709,12 @@ describe('UsersService.changeSalary — proposeSeniorShareChangeInTx branch', ()
   // the early return is taken while something really is pending.
   it("changeSalary no-op: shareChangeResult is null and the response keeps updateUserRow's own value untouched", async () => {
     const h = buildHarness({ seniorSharePercent: 26, pendingSeniorSharePercent: 80 })
-    const updated = await h.service.changeSalary('senior-1', { seniorSharePercent: 26 }, 'admin-1')
+    const updated = await h.service.changeSalary(
+      'senior-1',
+      { seniorSharePercent: 26 },
+      'admin-1',
+      ADMIN_ACTOR,
+    )
     expect(h.approvals.cancelInTx).not.toHaveBeenCalled()
     expect(updated.pendingSeniorSharePercent).toBe(80)
   })

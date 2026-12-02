@@ -6,6 +6,7 @@ import { getManagerScope } from '../common/manager-scope'
 import { DatabaseService } from '../database/database.service'
 import { projectMembers, teamMembers, visibleProjects, type User } from '../database/schema'
 import { canAccessResume } from '../resumes/resume-access'
+import { assertArchiveCascadeInScope, assertManagerMayWriteUser } from './manager-user-writes'
 
 /**
  * task-resume-base §4 — who gets the resume TAB on a senior's card. Delegates
@@ -36,6 +37,16 @@ export class UsersAccessService {
   /** Manager-role plan PR 3 (design §5): the people a MANAGER reads. */
   async managerReadableUserIds(managerId: string): Promise<Set<string>> {
     return (await getManagerScope(this.db, managerId)).readableUserIds
+  }
+
+  /** Manager-role plan PR 3, part 2a: a MANAGER's user write gate (`manager-user-writes.ts`). */
+  async assertManagerMayWriteUser(managerId: string, userId: string): Promise<void> {
+    await assertManagerMayWriteUser(this.db, managerId, userId)
+  }
+
+  /** Manager-role plan PR 3, part 2a (AC 5): a MANAGER's archive gate (`manager-user-writes.ts`). */
+  async assertArchiveCascadeInScope(managerId: string, userId: string): Promise<void> {
+    await assertArchiveCascadeInScope(this.db, managerId, userId)
   }
 
   async getViewPermissions(viewer: User, target: User): Promise<ViewPermissions> {
@@ -242,9 +253,12 @@ export class UsersAccessService {
       }
       // target.role === 'JUNIOR': intentionally fall through with no tabs (403 at route level).
     } else if (isManager) {
-      // manager-role plan PR 3 (design §5 "See users": people in scope, read). The overview card
-      // only: the projects / team / finance / requisites / documents tabs and the admin note,
-      // FOP PII, legal name and personal address stay closed until the owner grants them.
+      // manager-role plan PR 3 (design §5 "See users": people in scope, read). The overview card;
+      // owner 2026-12-01 (review round 1 on PR #1559, SR-M-1 + the shared note): plus the
+      // registration address, the legal name and the admin note of every user in his read scope.
+      // The read scope is wider than the write scope: he writes only users who are exclusively his
+      // (`assertManagerMayWriteUser`). The projects / team / finance / requisites / documents tabs
+      // and the personal address stay closed.
       if (
         MANAGER_READABLE_TARGET_ROLES.has(target.role) &&
         (await this.managerReadableUserIds(viewer.id)).has(target.id)
@@ -253,8 +267,9 @@ export class UsersAccessService {
         fields.techStack = targetHasTechStack
         fields.registrationDate = true
         fields.realContacts = true
-        fields.adminNote = false
-        fields.fopPii = false
+        fields.adminNote = true
+        fields.fopPii = true
+        fields.legalName = true
       }
     } else if (isJunior && targetIsLegendSubject) {
       // JUNIOR can view the legend of the SENIOR or DROP associated with their active project.

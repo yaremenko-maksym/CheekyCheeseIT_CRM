@@ -2,6 +2,7 @@ import { ForbiddenException, HttpStatus, Injectable } from '@nestjs/common'
 import { eq } from 'drizzle-orm'
 import type { SessionUser } from '@crm/shared'
 import { apiError } from '../common/api-error'
+import { isManagersLiveProject } from '../projects/project-access.service'
 import { DatabaseService } from '../database/database.service'
 import { projectFinanceSettings, projects } from '../database/schema'
 
@@ -16,7 +17,16 @@ export class ProjectFinanceSettingsService {
   constructor(private db: DatabaseService) {}
 
   async getProjectFinanceSettings(projectId: string, currentUser: SessionUser) {
-    if (currentUser.role !== 'ADMIN') {
+    // Manager-role design §5 "Finance views: his rows": a MANAGER reads the settings of his live
+    // project. The upsert stays ADMIN only (owner question: it writes the senior share directly).
+    if (currentUser.role === 'MANAGER') {
+      const [row] = await this.db.db
+        .select({ managerId: projects.managerId, archivedAt: projects.archivedAt })
+        .from(projects)
+        .where(eq(projects.id, projectId))
+        .limit(1)
+      if (!row || !isManagersLiveProject(row, currentUser)) throw new ForbiddenException()
+    } else if (currentUser.role !== 'ADMIN') {
       throw new ForbiddenException()
     }
 

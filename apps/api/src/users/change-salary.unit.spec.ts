@@ -26,6 +26,9 @@ import { PgDialect } from 'drizzle-orm/pg-core'
 import { getTableName, type SQL } from 'drizzle-orm'
 import { UsersService } from './users.service'
 
+// PR #1559 round 2 (item 7): the MANAGER-gated writes take a required actor.
+const ADMIN_ACTOR = { id: 'test-admin-actor', role: 'ADMIN' } as const
+
 const dialect = new PgDialect()
 const compile = (cond: SQL | undefined) => {
   if (!cond) return { sql: '', params: [] as unknown[] }
@@ -146,7 +149,7 @@ const run = (
   h: ReturnType<typeof makeHarness>,
   data: ChangeSalaryInput,
   ...rest: [actorId?: string]
-) => h.service.changeSalary('target-1', data, ...rest)
+) => h.service.changeSalary('target-1', data, rest[0], ADMIN_ACTOR)
 
 const GUARDED_WHERE = '("users"."id" = $1 and "users"."archived_at" is null)'
 const PLAIN_WHERE = '"users"."id" = $1'

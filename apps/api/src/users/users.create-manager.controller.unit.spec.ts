@@ -26,7 +26,11 @@ const MANAGER: SessionUser = {
 describe('UsersController.createUser — MANAGER', () => {
   const createUser = vi.fn((input: unknown) => Promise.resolve(input))
   const controller = new UsersController(
-    { createUser } as unknown as UsersService,
+    {
+      createUser,
+      findById: vi.fn(async () => ({ id: 'mgr', role: 'MANAGER' })),
+      buildProfileView: vi.fn(async () => ({ user: {} })),
+    } as unknown as UsersService,
     {} as unknown as AuditLogService,
     {} as unknown as UsersAccessService,
   )
@@ -58,6 +62,7 @@ describe('UsersController.createUser — MANAGER', () => {
       displayName: 'New HR',
       role: 'HR',
       technicalRoles: ['BACKEND_ENGINEER'],
+      legalFullName: 'Коваль Ірина Петрівна',
     })
     expect(createUser).toHaveBeenCalledTimes(1)
     expect(createUser.mock.calls[0]![0]).toStrictEqual({
@@ -79,6 +84,7 @@ describe('UsersController.createUser — MANAGER', () => {
       bankUahIban: null,
       bankUahRnokpp: null,
       bankUahBankName: null,
+      legalFullName: 'Коваль Ірина Петрівна',
       actorRole: 'MANAGER',
       actorId: MANAGER.id,
     })

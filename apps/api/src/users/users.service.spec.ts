@@ -18,6 +18,9 @@ import { markResumeRecheckNeeded } from '../resumes/verification/recheck-flag'
 import { makeNotificationsStub } from '../notifications/__test-helpers__/notifications-stub'
 import { makeProposeInTxStub } from '../approvals/__test-helpers__/approvals-stub'
 
+// PR #1559 round 2 (item 7): the MANAGER-gated writes take a required actor.
+const ADMIN_ACTOR = { id: 'test-admin-actor', role: 'ADMIN' } as const
+
 // Backlog 442: the resume re-check flag has its own real-DB spec (resume-recheck-flag.integration.spec).
 vi.mock('../resumes/verification/recheck-flag', () => ({
   markResumeRecheckNeeded: vi.fn().mockResolvedValue(undefined),
@@ -2676,7 +2679,12 @@ describe('UsersService.adminUpdateUser', () => {
     const db = makeDb({ existingUser: existing, updatedUser: updated })
     const service = makeUsersService(db)
 
-    const result = await service.adminUpdateUser('user-1', { displayName: 'New Name' })
+    const result = await service.adminUpdateUser(
+      'user-1',
+      { displayName: 'New Name' },
+      null,
+      ADMIN_ACTOR,
+    )
     expect(result.displayName).toBe('New Name')
   })
 
@@ -2685,7 +2693,12 @@ describe('UsersService.adminUpdateUser', () => {
     const updated = makeUser({ techStack: 'Kotlin' })
     const db = makeDb({ existingUser: existing, updatedUser: updated })
     const service = makeUsersService(db)
-    const result = await service.adminUpdateUser('user-1', { techStack: 'Kotlin' })
+    const result = await service.adminUpdateUser(
+      'user-1',
+      { techStack: 'Kotlin' },
+      null,
+      ADMIN_ACTOR,
+    )
     expect(result.techStack).toBe('Kotlin')
   })
 
@@ -2694,7 +2707,7 @@ describe('UsersService.adminUpdateUser', () => {
     const updated = makeUser({ techStack: null })
     const db = makeDb({ existingUser: existing, updatedUser: updated })
     const service = makeUsersService(db)
-    const result = await service.adminUpdateUser('user-1', { techStack: null })
+    const result = await service.adminUpdateUser('user-1', { techStack: null }, null, ADMIN_ACTOR)
     expect(result.techStack).toBeNull()
   })
 
@@ -2710,7 +2723,12 @@ describe('UsersService.adminUpdateUser', () => {
       getStatus: ReturnType<typeof vi.fn>
     }
     const service = makeUsersService(db, undefined, approvals)
-    const result = await service.adminUpdateUser('senior-1', { seniorSharePercent: 80 }, 'admin-1')
+    const result = await service.adminUpdateUser(
+      'senior-1',
+      { seniorSharePercent: 80 },
+      'admin-1',
+      ADMIN_ACTOR,
+    )
     expect(result.seniorSharePercent).toBe(26)
     expect(approvals.proposeInTx).toHaveBeenCalledWith(
       expect.anything(),
@@ -2728,7 +2746,7 @@ describe('UsersService.adminUpdateUser', () => {
     const db = makeDb({ existingUser: existing, updatedUser: existing })
     const approvals = makeApprovalsService() as { proposeInTx: ReturnType<typeof vi.fn> }
     const service = makeUsersService(db, undefined, approvals)
-    await service.adminUpdateUser('senior-1', { seniorSharePercent: 26 }, 'admin-1')
+    await service.adminUpdateUser('senior-1', { seniorSharePercent: 26 }, 'admin-1', ADMIN_ACTOR)
     expect(approvals.proposeInTx).not.toHaveBeenCalled()
   })
 
@@ -2744,7 +2762,12 @@ describe('UsersService.adminUpdateUser', () => {
     const db = makeDb({ existingUser: existing, updatedUser: updated })
     const service = makeUsersService(db)
 
-    const result = await service.adminUpdateUser('drop-1', { dropSharePercent: 30 })
+    const result = await service.adminUpdateUser(
+      'drop-1',
+      { dropSharePercent: 30 },
+      null,
+      ADMIN_ACTOR,
+    )
     expect(result.dropSharePercent).toBe(30)
 
     const updateMock = (db.db as unknown as { update: ReturnType<typeof vi.fn> }).update
@@ -2760,7 +2783,7 @@ describe('UsersService.adminUpdateUser', () => {
     const db = makeDb({ existingUser: existing, updatedUser: updated })
     const service = makeUsersService(db)
 
-    await service.adminUpdateUser('hr-1', { dropSharePercent: 30 })
+    await service.adminUpdateUser('hr-1', { dropSharePercent: 30 }, null, ADMIN_ACTOR)
 
     const updateMock = (db.db as unknown as { update: ReturnType<typeof vi.fn> }).update
     const setCalls = updateMock.mock.results[0]?.value?.set?.mock?.calls
@@ -2784,7 +2807,7 @@ describe('UsersService.adminUpdateUser', () => {
     const service = makeUsersService(db)
 
     await expect(
-      service.adminUpdateUser('hr-1', { role: 'DROP', dropSharePercent: 40 }),
+      service.adminUpdateUser('hr-1', { role: 'DROP', dropSharePercent: 40 }, null, ADMIN_ACTOR),
     ).rejects.toMatchObject({
       response: expect.objectContaining({
         code: 'DROP_ROLE_CHANGE_VIA_DEDICATED_ENDPOINT',
@@ -2799,7 +2822,7 @@ describe('UsersService.adminUpdateUser', () => {
     const db = makeDb({ existingUser: existing, updatedUser: updated })
     const service = makeUsersService(db)
 
-    await service.adminUpdateUser('hr-1', { seniorSharePercent: 80 })
+    await service.adminUpdateUser('hr-1', { seniorSharePercent: 80 }, null, ADMIN_ACTOR)
 
     const updateMock = (db.db as unknown as { update: ReturnType<typeof vi.fn> }).update
     const setCalls = updateMock.mock.results[0]?.value?.set?.mock?.calls
@@ -2813,7 +2836,7 @@ describe('UsersService.adminUpdateUser', () => {
     const updated = makeHr({ monthlySalary: '2000.00' })
     const db = makeDb({ existingUser: existing, updatedUser: updated })
     const service = makeUsersService(db)
-    const result = await service.adminUpdateUser('hr-1', { monthlySalary: 2000 })
+    const result = await service.adminUpdateUser('hr-1', { monthlySalary: 2000 }, null, ADMIN_ACTOR)
     expect(result.monthlySalary).toBe('2000.00')
   })
 
@@ -2821,7 +2844,9 @@ describe('UsersService.adminUpdateUser', () => {
     // No existing user → findById returns undefined → NotFoundException
     const db = makeDb({ existingUser: undefined })
     const service = makeUsersService(db)
-    await expect(service.adminUpdateUser('ghost', { displayName: 'X' })).rejects.toMatchObject({
+    await expect(
+      service.adminUpdateUser('ghost', { displayName: 'X' }, null, ADMIN_ACTOR),
+    ).rejects.toMatchObject({
       response: expect.objectContaining({ code: 'USER_NOT_FOUND', statusCode: 404 }),
     })
   })
@@ -2832,7 +2857,7 @@ describe('UsersService.adminUpdateUser', () => {
     const db = makeDb({ existingUser: targetAdmin })
     const service = makeUsersService(db)
     await expect(
-      service.adminUpdateUser('admin-2', { displayName: 'Hacked' }, 'admin-1'),
+      service.adminUpdateUser('admin-2', { displayName: 'Hacked' }, 'admin-1', ADMIN_ACTOR),
     ).rejects.toMatchObject({
       response: expect.objectContaining({ code: 'CANNOT_EDIT_ANOTHER_ADMIN', statusCode: 403 }),
     })
@@ -2847,6 +2872,7 @@ describe('UsersService.adminUpdateUser', () => {
       'admin-1',
       { displayName: 'Updated Me' },
       'admin-1',
+      ADMIN_ACTOR,
     )
     expect(result.displayName).toBe('Updated Me')
   })
@@ -2857,7 +2883,7 @@ describe('UsersService.adminUpdateUser', () => {
     const db = makeDb({ existingUser: selfAdmin })
     const service = makeUsersService(db)
     await expect(
-      service.adminUpdateUser('admin-1', { role: 'SENIOR' }, 'admin-1'),
+      service.adminUpdateUser('admin-1', { role: 'SENIOR' }, 'admin-1', ADMIN_ACTOR),
     ).rejects.toMatchObject({
       response: expect.objectContaining({ code: 'ADMIN_CANNOT_CHANGE_OWN_ROLE', statusCode: 403 }),
     })
@@ -2868,7 +2894,12 @@ describe('UsersService.adminUpdateUser', () => {
     const updated = makeUser({ id: 'admin-1', role: 'ADMIN', telegram: '@newhandle' })
     const db = makeDb({ existingUser: selfAdmin, updatedUser: updated })
     const service = makeUsersService(db)
-    const result = await service.adminUpdateUser('admin-1', { telegram: '@newhandle' }, 'admin-1')
+    const result = await service.adminUpdateUser(
+      'admin-1',
+      { telegram: '@newhandle' },
+      'admin-1',
+      ADMIN_ACTOR,
+    )
     expect(result.telegram).toBe('@newhandle')
   })
 
@@ -2880,9 +2911,14 @@ describe('UsersService.adminUpdateUser', () => {
     const db = makeDb({ existingUser: existing, updatedUser: updated })
     const service = makeUsersService(db)
 
-    const result = await service.adminUpdateUser('user-1', {
-      registrationAddress: 'м. Київ, вул. Хрещатик, 1',
-    })
+    const result = await service.adminUpdateUser(
+      'user-1',
+      {
+        registrationAddress: 'м. Київ, вул. Хрещатик, 1',
+      },
+      null,
+      ADMIN_ACTOR,
+    )
     expect(result.registrationAddress).toBe('м. Київ, вул. Хрещатик, 1')
 
     // Verify .set() received the field. The non-empty check is load-bearing:
@@ -2903,7 +2939,12 @@ describe('UsersService.adminUpdateUser', () => {
     const db = makeDb({ existingUser: existing, updatedUser: updated })
     const service = makeUsersService(db)
 
-    const result = await service.adminUpdateUser('user-1', { registrationAddress: null })
+    const result = await service.adminUpdateUser(
+      'user-1',
+      { registrationAddress: null },
+      null,
+      ADMIN_ACTOR,
+    )
     expect(result.registrationAddress).toBeNull()
   })
 
@@ -2913,7 +2954,7 @@ describe('UsersService.adminUpdateUser', () => {
     const db = makeDb({ existingUser: existing, updatedUser: updated })
     const service = makeUsersService(db)
 
-    await service.adminUpdateUser('user-1', { displayName: 'Only Name' })
+    await service.adminUpdateUser('user-1', { displayName: 'Only Name' }, null, ADMIN_ACTOR)
 
     // Same as above — and here the `if` mattered even more: the whole point of
     // this test is the absence of a key in `.set()`'s argument, so an empty
@@ -2935,7 +2976,7 @@ describe('UsersService.adminUpdateUser', () => {
     const db = makeDb({ existingUser: existing, updatedUser: updated })
     const service = makeUsersService(db)
 
-    await service.adminUpdateUser('user-1', { email: 'new@example.com' })
+    await service.adminUpdateUser('user-1', { email: 'new@example.com' }, null, ADMIN_ACTOR)
 
     // 3 calls: COPY-M-15's own-PERSONAL-row check (before the tx) +
     // assertEmailAvailable's pre-check (before the tx) + upsertWorkEmail's
@@ -2984,7 +3025,12 @@ describe('UsersService.adminUpdateUser', () => {
     const db = makeDb({ existingUser: existing, updatedUser: updated })
     const service = makeUsersService(db)
 
-    await service.adminUpdateUser('user-1', { displayName: 'Just a name change' })
+    await service.adminUpdateUser(
+      'user-1',
+      { displayName: 'Just a name change' },
+      null,
+      ADMIN_ACTOR,
+    )
 
     expect(db.db.query.userEmails.findFirst).not.toHaveBeenCalled()
   })
@@ -2999,7 +3045,12 @@ describe('UsersService.adminUpdateUser', () => {
     const db = makeDb({ existingUser: existing, updatedUser: updated })
     const service = makeUsersService(db)
 
-    await service.adminUpdateUser('user-1', { email: 'same@example.com', displayName: 'Resave' })
+    await service.adminUpdateUser(
+      'user-1',
+      { email: 'same@example.com', displayName: 'Resave' },
+      null,
+      ADMIN_ACTOR,
+    )
 
     expect(db.db.query.userEmails.findFirst).not.toHaveBeenCalled()
   })
@@ -3018,7 +3069,7 @@ describe('UsersService.adminUpdateUser', () => {
       .mockResolvedValueOnce({ id: 'row-1', userId: 'user-1', kind: 'WORK' }) // upsertWorkEmail: found
     const service = makeUsersService(db)
 
-    await service.adminUpdateUser('user-1', { email: 'new@example.com' })
+    await service.adminUpdateUser('user-1', { email: 'new@example.com' }, null, ADMIN_ACTOR)
 
     // A found existing WORK row must route through UPDATE, not INSERT — a
     // mutated `if (existing)` guard that always takes the else-branch would
@@ -3125,7 +3176,12 @@ describe('UsersService.adminUpdateUser', () => {
     })
     const service = makeUsersService(db)
 
-    const promise = service.adminUpdateUser('user-1', { email: 'personal@example.com' })
+    const promise = service.adminUpdateUser(
+      'user-1',
+      { email: 'personal@example.com' },
+      null,
+      ADMIN_ACTOR,
+    )
     await expect(promise).rejects.toBeInstanceOf(HttpException)
     await expect(promise).rejects.toMatchObject({
       response: expect.objectContaining({
@@ -3173,7 +3229,7 @@ describe('UsersService.adminUpdateUser', () => {
     const service = makeUsersService(db)
 
     await expect(
-      service.adminUpdateUser('user-1', { email: 'new-work@example.com' }),
+      service.adminUpdateUser('user-1', { email: 'new-work@example.com' }, null, ADMIN_ACTOR),
     ).resolves.toMatchObject({ id: 'user-1' })
   })
 
@@ -3191,7 +3247,12 @@ describe('UsersService.adminUpdateUser', () => {
     const db = makeDb({ existingUser: existing, createdUser: stranger })
     const service = makeUsersService(db)
 
-    const promise = service.adminUpdateUser('user-1', { email: 'taken@example.com' })
+    const promise = service.adminUpdateUser(
+      'user-1',
+      { email: 'taken@example.com' },
+      null,
+      ADMIN_ACTOR,
+    )
     await expect(promise).rejects.toBeInstanceOf(HttpException)
     await expect(promise).rejects.toMatchObject({
       response: expect.objectContaining({ code: 'USER_EMAIL_EXISTS', statusCode: 409 }),

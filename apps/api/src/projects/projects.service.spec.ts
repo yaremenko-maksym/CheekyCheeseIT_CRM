@@ -801,7 +801,17 @@ function buildHrScopingHarness({
       // proposal in one `db.transaction` — the callback only needs the SAME
       // `insert`/`update` surface already mocked on `db.db` above, so pass
       // that object through as `tx` directly (no separate tx mock needed).
-      transaction: async <T>(fn: (tx: unknown) => Promise<T>): Promise<T> => fn(db.db),
+      // Round 4 on PR #1559 (SR-R4-L-1): a new drop is locked and re-checked inside the write's
+      // transaction; the tx answers that read with an active DROP and keeps the rest of `db.db`.
+      transaction: async <T>(fn: (tx: unknown) => Promise<T>): Promise<T> =>
+        fn({
+          ...db.db,
+          select: () => ({
+            from: () => ({
+              where: () => ({ for: async () => [{ role: 'DROP', archivedAt: null }] }),
+            }),
+          }),
+        }),
     },
   }
 

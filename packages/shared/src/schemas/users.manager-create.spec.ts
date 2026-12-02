@@ -1,8 +1,13 @@
 import { describe, expect, it } from 'vitest'
-import { managerCreateUserSchema } from './users'
+import { managerCreateDropSchema, managerCreateUserSchema } from './users'
 
 // Manager-role plan PR 3 (design §5): the MANAGER create payload.
-const base = { email: 'new@cc.com', displayName: 'New Person', role: 'JUNIOR' }
+const base = {
+  email: 'new@cc.com',
+  displayName: 'New Person',
+  role: 'JUNIOR',
+  legalFullName: 'Шевченко Тарас Григорович',
+}
 
 describe('managerCreateUserSchema', () => {
   it.each(['SENIOR', 'JUNIOR', 'HR'])('accepts role %s without requisites', (role) => {
@@ -40,6 +45,22 @@ describe('managerCreateUserSchema', () => {
     })
   })
 
+  // Item 9: same contract rule as the ADMIN path (`createUserSchema`): every role a manager
+  // creates is a contract role, so the legal full name is required.
+  it.each(['SENIOR', 'JUNIOR', 'HR'])('role %s without a legal name is refused', (role) => {
+    const { legalFullName: _omit, ...noName } = base
+    for (const v of [noName, { ...noName, legalFullName: '      ' }]) {
+      const r = managerCreateUserSchema.safeParse({ ...v, role })
+      expect(r.error?.issues).toEqual([
+        expect.objectContaining({
+          code: 'custom',
+          path: ['legalFullName'],
+          message: 'zod.LEGAL_FULL_NAME_REQUIRED_FOR_CONTRACT',
+        }),
+      ])
+    }
+  })
+
   it('JOIN_DROP_TEAM needs a drop team id', () => {
     const r = managerCreateUserSchema.safeParse({
       ...base,
@@ -64,5 +85,54 @@ describe('managerCreateUserSchema', () => {
     expect(managerCreateUserSchema.safeParse({ ...base, teamMode: 'CREATE_NEW' }).success).toBe(
       true,
     )
+  })
+})
+
+describe('managerCreateDropSchema', () => {
+  const drop = {
+    email: 'drop@cc.com',
+    displayName: 'New Drop',
+    legalFullName: 'Шевченко Тарас Григорович',
+    hrIds: [crypto.randomUUID()],
+  }
+
+  it('accepts a drop without requisites and strips any it is sent', () => {
+    expect(
+      managerCreateDropSchema.parse({
+        ...drop,
+        dropSharePercent: 7,
+        registrationAddress: 'Kyiv',
+        telegramChannel: '@drop_team',
+        paymentMethod: 'USDT_ERC20',
+        walletUsdtErc20: `0x${'a'.repeat(40)}`,
+        walletUsdtLabel: 'main',
+        bankUahRecipient: 'X',
+        bankUahIban: `UA${'1'.repeat(27)}`,
+        bankUahRnokpp: '1234567890',
+        bankUahBankName: 'Bank',
+      }),
+    ).toEqual({
+      ...drop,
+      dropSharePercent: 7,
+      registrationAddress: 'Kyiv',
+      telegramChannel: '@drop_team',
+    })
+  })
+
+  it('a blank or missing legal name is refused with the contract message', () => {
+    const { legalFullName: _omit, ...noName } = drop
+    for (const v of [noName, { ...noName, legalFullName: '      ' }]) {
+      expect(managerCreateDropSchema.safeParse(v).error?.issues).toEqual([
+        expect.objectContaining({
+          code: 'custom',
+          path: ['legalFullName'],
+          message: 'zod.LEGAL_FULL_NAME_REQUIRED_FOR_CONTRACT',
+        }),
+      ])
+    }
+  })
+
+  it('at least one HR, as on the ADMIN path', () => {
+    expect(managerCreateDropSchema.safeParse({ ...drop, hrIds: [] }).success).toBe(false)
   })
 })

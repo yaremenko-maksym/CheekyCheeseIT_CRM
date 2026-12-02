@@ -18,6 +18,9 @@ import { UsersService } from '../users/users.service'
 import { JobSourcingService } from './job-sourcing.service'
 import { JobSourceRegistry } from './registry/job-source-registry'
 
+// PR #1559 round 2 (item 7): the MANAGER-gated writes take a required actor.
+const ADMIN_ACTOR = { id: 'test-admin-actor', role: 'ADMIN' } as const
+
 /**
  * r5 Task 4.6 S5 fix round 1 (CR-M-2, SPEC-M-1): the producer HOOKS, driven through the real
  * services on a real Postgres. For each path: the write commits -> its dirty row exists; a failure
@@ -173,13 +176,13 @@ describe.skipIf(!hasDatabaseUrl())('roster producer hooks through the real servi
   it('UsersService.archive: commit -> SENIOR row (uppercase route id, SR-L-1); fault -> neither', async () => {
     const a = await senior('archive')
     await team('SENIOR', [a])
-    await rolledBack(() => users.archive(a, ADMIN_ID))
+    await rolledBack(() => users.archive(a, ADMIN_ID, ADMIN_ACTOR))
     expect(
       (await q(`SELECT archived_at FROM users WHERE id = $1`, [a])).rows[0].archived_at,
     ).toBeNull()
     expect(await dirty(a)).toEqual([])
 
-    await users.archive(a.toUpperCase(), ADMIN_ID)
+    await users.archive(a.toUpperCase(), ADMIN_ID, ADMIN_ACTOR)
     expect(await dirty(a)).toEqual([['SENIOR', 'senior.archive']])
   })
 

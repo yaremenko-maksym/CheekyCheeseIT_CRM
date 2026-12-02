@@ -40,6 +40,7 @@ const EXCEPT = {
   'UsersController.getProfile': 'self 200, another user refused — proved below',
   'UsersController.findAll': 'PR 3 grant: people in scope — users.manager-scope spec',
   'UsersController.createUser': 'PR 3 grant: scoped create — users.manager-scope spec',
+  'UsersController.createDrop': 'PR 3 p2a grant: scoped drop create — users.manager-drops spec',
   'SeniorResumesController.getStagedPdf':
     'hides the row with 404 — proved on a real staged row below',
   'UsersController.approveSeniorShareChange': 'needs a live approval row — proved below',

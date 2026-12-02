@@ -1,5 +1,5 @@
 import { ForbiddenException, HttpStatus, Inject, Injectable, forwardRef } from '@nestjs/common'
-import { and, eq, isNotNull, isNull } from 'drizzle-orm'
+import { and, eq, isNotNull, isNull, sql } from 'drizzle-orm'
 import type { ArchiveImpact, SessionUser } from '@crm/shared'
 import { apiError } from '../common/api-error'
 import { DatabaseService } from '../database/database.service'
@@ -8,7 +8,9 @@ import { projects, teamMembers, teams, users } from '../database/schema'
 import type { DrizzleTx } from '../database/types'
 import { UsersService } from '../users/users.service'
 import { TeamAuditLogService } from './team-audit-log.service'
-import { assertAccess, isHrOfTeam } from './team-access.util'
+import { assertAccess, assertManagerOwnsTeam, isHrOfTeam } from './team-access.util'
+import { resolveManagerAssignment } from '../common/manager-assign'
+import { isExclusivelyMine } from '../common/manager-scope'
 import { archiveTeam, getTeamArchiveImpact, unarchiveTeam } from './team-archive.util'
 import type { TeamArchiveDeps } from './team-archive.util'
 import { mapTeam } from './team-mapping.util'
@@ -19,7 +21,7 @@ import {
   wasFormerMemberOfTeam as wasFormerMemberOfTeamRead,
 } from './team-membership-read.util'
 import { markSeniorDirty, markSeniorsDirty } from '../job-sourcing/dirty-producers'
-import { addTeamMember, removeTeamMember } from './team-membership.util'
+import { addTeamMember, assertSeniorOnNoActiveTeam, removeTeamMember } from './team-membership.util'
 import type { TeamMembershipDeps } from './team-membership.util'
 import type { ProjectWithMembers } from './team-mapping.util'
 
@@ -54,8 +56,18 @@ export class TeamsService {
     // HR creates senior+team via POST /api/users (HrCreateSeniorDialog) — that is
     // the established HR workflow and is NOT this endpoint. Restricting to ADMIN
     // eliminates the HR-BOLA vector without breaking any existing HR UX.
-    if (currentUser.role !== 'ADMIN') {
+    // Manager-role plan PR 3 (design §5): a MANAGER may build a team, only from people exclusively
+    // his (the same BOLA class as SEC-02 below), and the team is his (`teams.managerId = me`).
+    if (currentUser.role !== 'ADMIN' && currentUser.role !== 'MANAGER') {
       throw new ForbiddenException()
+    }
+    const managerId = currentUser.role === 'MANAGER' ? currentUser.id : null
+    if (managerId) {
+      for (const id of new Set([seniorId, ...hrIds])) {
+        if (!(await isExclusivelyMine(this.db, managerId, id))) {
+          throw apiError('MANAGER_USER_NOT_EXCLUSIVE', HttpStatus.FORBIDDEN)
+        }
+      }
     }
 
     // SEC-02 (HIGH): validate roles of all supplied member IDs before any INSERT.
@@ -67,21 +79,13 @@ export class TeamsService {
       await this.assertUserRole(hrId, 'HR')
     }
 
-    // Dual-active-senior guard: a SENIOR may only belong to ONE active team at
-    // a time. Mirrors the check in addSeniorToDropTeam.
-    const existingMembership = await this.db.db
-      .select()
-      .from(teamMembers)
-      .where(and(eq(teamMembers.userId, seniorId), isNull(teamMembers.leftAt)))
-      .then((rows) => rows[0])
-    if (existingMembership) {
-      throw apiError('TEAM_SENIOR_ALREADY_ON_ANOTHER_TEAM', HttpStatus.BAD_REQUEST)
-    }
+    // Dual-active-senior guard: a SENIOR may only belong to ONE active team at a time.
+    await assertSeniorOnNoActiveTeam(this.db.db, seniorId)
 
     // Wrap team + members INSERT in a transaction so a partial failure (team
     // inserted but members not) cannot leave an orphaned team row.
     const team = await this.db.db.transaction(async (tx) => {
-      const [inserted] = await tx.insert(teams).values({ name }).returning()
+      const [inserted] = await tx.insert(teams).values({ name, managerId }).returning()
       if (!inserted) throw new Error('Failed to create team')
 
       const memberIds = [seniorId, ...hrIds]
@@ -197,10 +201,18 @@ export class TeamsService {
       // surfaces both). Validation (range / integer) lives in the shared
       // updateTeamSchema; this method only enforces RBAC.
       seniorSharePercentOverride?: number | null | undefined
+      managerId?: string | null | undefined
     },
   ) {
-    // General mutations require ADMIN or HR.
-    if (currentUser.role !== 'ADMIN' && currentUser.role !== 'HR') {
+    // SPEC-M-1 (AC 4): `managerId` is ADMIN only, refused before any other check.
+    const managerId = await resolveManagerAssignment(this.db, extra?.managerId, currentUser)
+    // General mutations require ADMIN or HR; manager-role plan PR 3, part 2 adds a MANAGER on his
+    // own live team (checked below).
+    if (
+      currentUser.role !== 'ADMIN' &&
+      currentUser.role !== 'HR' &&
+      currentUser.role !== 'MANAGER'
+    ) {
       throw new ForbiddenException()
     }
 
@@ -214,6 +226,7 @@ export class TeamsService {
     if (currentUser.role === 'HR' && !isHrOfTeam(team, currentUser.id)) {
       throw new ForbiddenException()
     }
+    assertManagerOwnsTeam(team, currentUser)
 
     // HIGH-1 (security-review #328): gate on REAL VALUE CHANGE, not key presence.
     // The controller always calls updateTeamSchema.parse() which produces an
@@ -249,6 +262,7 @@ export class TeamsService {
         ...(telegramChannel !== undefined ? { telegramChannel } : {}),
         ...(notes !== undefined ? { notes } : {}),
         ...(incomingOverride !== undefined ? { seniorSharePercentOverride: incomingOverride } : {}),
+        ...(managerId !== undefined ? { managerId } : {}),
         updatedAt: new Date(),
       })
       .where(eq(teams.id, id))
@@ -268,6 +282,14 @@ export class TeamsService {
         changes: {
           seniorSharePercentOverride: { before: storedOverride, after: incomingOverride },
         },
+      })
+    }
+    if (managerId !== undefined && managerId !== team.managerId) {
+      await this.teamAuditLogService.record({
+        actorId: currentUser.impersonatorId ?? currentUser.id,
+        targetId: id,
+        action: 'team_updated',
+        changes: { managerId: { before: team.managerId, after: managerId } },
       })
     }
 
@@ -346,13 +368,15 @@ export class TeamsService {
    *
    * Telegram channel is stored on `teams.telegram_channel` (column already
    * exists from 0007). No standalone `telegram` field on the drop-team —
-   * spec keeps that for senior-team comms only.
+   * spec keeps that for senior-team comms only. `managerId` is the creating
+   * MANAGER (manager-role plan PR 3), null for an ADMIN.
    */
   async createDropTeam(
     dropId: string,
     hrIds: string[],
     telegramChannel: string | null,
     tx?: DrizzleTx,
+    managerId: string | null = null,
   ): Promise<typeof teams.$inferSelect> {
     if (hrIds.length < 1) {
       throw apiError('HR_REQUIRED_MINIMUM_ONE', HttpStatus.BAD_REQUEST)
@@ -374,6 +398,7 @@ export class TeamsService {
         name: `Команда ${dropUser.displayName}`,
         type: 'DROP',
         telegramChannel: telegramChannel ?? null,
+        managerId,
       })
       .returning()
     const team = inserted[0]
@@ -412,6 +437,7 @@ export class TeamsService {
   async archiveDropTeam(
     teamId: string,
     tx?: DrizzleTx,
+    expectedDropId?: string,
   ): Promise<{ archivedProjects: number; detachedSeniorId: string | null }> {
     const handle = tx ?? this.db.db
     // security-review PR #584 round 2 (MED-4): same row-lock rationale as
@@ -422,6 +448,20 @@ export class TeamsService {
     // is a no-op outside an open transaction (no caller does that today —
     // all three pass `tx`), so this stays harmless if `handle` is ever the
     // bare pool.
+    // Round 5 on PR #1559 (SO-R4-3 / SR-R5-L-1): the drop's user row first, then the team row, the
+    // order `archiveDrop` and the drop guard of `addTeamMember` take, so neither deadlocks with
+    // this path, and a project create for the drop (it locks the same user row) waits for the
+    // archive. One statement finds and locks the active drop member(s) of the team.
+    const lockedDrops = await handle
+      .select({ id: users.id })
+      .from(users)
+      .where(
+        and(
+          eq(users.role, 'DROP'),
+          sql`${users.id} in (select ${teamMembers.userId} from ${teamMembers} where ${teamMembers.teamId} = ${teamId} and ${teamMembers.leftAt} is null)`,
+        ),
+      )
+      .for('update')
     const team = await handle
       .select()
       .from(teams)
@@ -436,15 +476,23 @@ export class TeamsService {
 
     const now = new Date()
     // Resolve the drop owner (DROP member of this team).
-    const dropMember = await handle
-      .select({ userId: teamMembers.userId, role: users.role })
+    const dropRows = await handle
+      .select({ userId: teamMembers.userId })
       .from(teamMembers)
       .innerJoin(users, eq(users.id, teamMembers.userId))
       .where(
         and(eq(teamMembers.teamId, teamId), eq(users.role, 'DROP'), isNull(teamMembers.leftAt)),
       )
-      .then((rows) => rows[0])
-    const dropId = dropMember?.userId ?? null
+    // Round 6 on PR #1559 (SO-R5-4): legacy data with two active drops has no "the" drop to act on.
+    if (dropRows.length > 1) throw apiError('TEAM_ALREADY_HAS_DROP', HttpStatus.BAD_REQUEST)
+    const dropId = dropRows[0]?.userId ?? null
+    // SO-R5-3/4: the drop acted on is the one locked above, and the one the caller archives.
+    const lockedDrop = dropId === null || lockedDrops.some((d) => d.id === dropId)
+    // R10-L-3: the route/archive id may be an uppercase uuid; the stored id is lowercase.
+    const expectedLower = expectedDropId?.toLowerCase()
+    if (!lockedDrop || (expectedLower !== undefined && dropId !== expectedLower)) {
+      throw apiError('FINANCE_ROW_STATE_CHANGED_WHILE_EDITING', HttpStatus.CONFLICT)
+    }
 
     // Detach the active SENIOR (if any) — leftAt=now, user row untouched.
     const seniorMember = await handle
@@ -461,7 +509,6 @@ export class TeamsService {
         .update(teamMembers)
         .set({ leftAt: now })
         .where(eq(teamMembers.id, seniorMember.id))
-      await markSeniorDirty(handle, seniorMember.userId, 'senior.team')
       // MED-1 (security-review round 4, follow-up to #436): record the
       // detach with role='SENIOR' — this is now the POSITIVE evidence
       // `TeamsService.wasFormerMemberOfTeam` requires (see its docblock).
@@ -523,6 +570,10 @@ export class TeamsService {
 
     await handle.update(teams).set({ archivedAt: now, updatedAt: now }).where(eq(teams.id, teamId))
 
+    // R9-M-1: the senior's dirty mark (advisory lock) goes after every row write above, so the
+    // lock is never held while a row lock is still wanted (lock order: rows, then advisory).
+    if (seniorMember) await markSeniorDirty(handle, seniorMember.userId, 'senior.team')
+
     return { archivedProjects, detachedSeniorId }
   }
 
@@ -570,14 +621,7 @@ export class TeamsService {
       await this.assertUserRole(newSeniorId, 'SENIOR', tx, true)
 
       // Reject if new senior already has an active team membership.
-      const otherMembership = await tx
-        .select()
-        .from(teamMembers)
-        .where(and(eq(teamMembers.userId, newSeniorId), isNull(teamMembers.leftAt)))
-        .then((rows) => rows[0])
-      if (otherMembership) {
-        throw apiError('TEAM_SENIOR_ALREADY_ON_ANOTHER_TEAM', HttpStatus.BAD_REQUEST)
-      }
+      await assertSeniorOnNoActiveTeam(tx, newSeniorId)
 
       const now = new Date()
       // Detach current senior if present.
@@ -614,14 +658,14 @@ export class TeamsService {
       }
 
       await tx.insert(teamMembers).values({ teamId, userId: newSeniorId })
-      // Both seniors, locked in sorted id order (SR-L-2).
-      const swapped = currentSenior ? [currentSenior.userId, newSeniorId] : [newSeniorId]
-      await markSeniorsDirty(tx, swapped, 'senior.team')
       const updated = await tx
         .update(teams)
         .set({ updatedAt: now })
         .where(eq(teams.id, teamId))
         .returning()
+      // Both seniors, locked in sorted id order (SR-L-2), after the team row (SR-R7-L-1).
+      const swapped = currentSenior ? [currentSenior.userId, newSeniorId] : [newSeniorId]
+      await markSeniorsDirty(tx, swapped, 'senior.team')
       return updated[0]!
     })
   }
@@ -671,14 +715,7 @@ export class TeamsService {
       throw apiError('TEAM_ALREADY_HAS_SENIOR', HttpStatus.BAD_REQUEST)
     }
 
-    const otherMembership = await handle
-      .select()
-      .from(teamMembers)
-      .where(and(eq(teamMembers.userId, seniorId), isNull(teamMembers.leftAt)))
-      .then((rows) => rows[0])
-    if (otherMembership) {
-      throw apiError('TEAM_SENIOR_ALREADY_ON_ANOTHER_TEAM', HttpStatus.BAD_REQUEST)
-    }
+    await assertSeniorOnNoActiveTeam(handle, seniorId)
 
     await handle.insert(teamMembers).values({ teamId, userId: seniorId })
     await markSeniorDirty(handle, seniorId, 'senior.team')

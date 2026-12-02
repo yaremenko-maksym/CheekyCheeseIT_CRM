@@ -1,6 +1,7 @@
 import { HttpStatus } from '@nestjs/common'
 import type { Locale } from '@crm/shared'
 import { apiError } from '../common/api-error'
+import { assertAssignableManager } from '../common/manager-assign'
 import type { DatabaseService } from '../database/database.service'
 import {
   projectMembers,
@@ -51,6 +52,8 @@ export interface CreateUserInput {
    * Used in MSA contract instead of displayName. Optional at creation time.
    */
   legalFullName?: string
+  /** Owner 2026-12-01 (review round 1 on PR #1559, SR-M-1): set on the MANAGER create path. */
+  registrationAddress?: string | null
   /**
    * task-i18n-stage2 (Task 3) — interface language selected in the create
    * wizard's "Данные" step. Defaults to 'uk' below when omitted (matches
@@ -65,6 +68,11 @@ export interface CreateUserInput {
   teamMode?: 'CREATE_NEW' | 'JOIN_DROP_TEAM'
   /** Required when `teamMode='JOIN_DROP_TEAM'`. */
   dropTeamId?: string
+  /**
+   * Manager-role design §5: the manager HR picks for the senior's new team (`CREATE_NEW` only;
+   * an attached drop team keeps its own). Must name an active MANAGER.
+   */
+  teamManagerId?: string
   /**
    * MED-3 (security-review round 2, authz-hardening): identity of the
    * caller, used to scope `teamMode='JOIN_DROP_TEAM'` for an HR actor to a
@@ -134,6 +142,7 @@ export class UserCreationService {
     }
     // Manager-role plan PR 3 (design §5): before any read by email or write.
     if (data.actorRole === 'MANAGER') await assertManagerMayCreate(this.db, data.actorId, data)
+    if (data.teamManagerId !== undefined) await assertAssignableManager(this.db, data.teamManagerId)
     if (data.teamMode === 'JOIN_DROP_TEAM') {
       if (data.role !== 'SENIOR') {
         throw apiError('JOIN_DROP_TEAM_SENIOR_ONLY', HttpStatus.BAD_REQUEST)
@@ -277,10 +286,10 @@ export class UserCreationService {
         // Default `CREATE_NEW` path — unchanged from pre-drop legacy.
         const [team] = await this.db.db
           .insert(teams)
-          // Design §5: a team created with a senior by a MANAGER is his (HR picking a manager: part 2).
+          // Design §5: a team created with a senior by a MANAGER is his; HR may pick any manager.
           .values({
             name: `Команда ${data.displayName}`,
-            managerId: data.actorRole === 'MANAGER' ? data.actorId : null,
+            managerId: data.actorRole === 'MANAGER' ? data.actorId : (data.teamManagerId ?? null),
           })
           .returning()
         if (team) {

@@ -1142,7 +1142,7 @@ describe('UsersAccessService.getViewPermissions — every role (manager-role pla
   // manager-role plan PR 3 (design §5 "See users"): a person in his scope opens the overview
   // card only — no other tab, no action, no admin note, no FOP PII, legal name or money field.
   it.each(['SENIOR', 'HR', 'JUNIOR', 'DROP'] as const)(
-    'MANAGER viewing a %s in his scope gets the overview card only',
+    'MANAGER viewing a %s in his scope gets the overview card, his note, address and legal name',
     async (targetRole) => {
       const viewer = makeUser({ id: 'mgr-id', role: 'MANAGER' })
       const target = makeUser({ id: 'in-scope-id', role: targetRole })
@@ -1155,8 +1155,10 @@ describe('UsersAccessService.getViewPermissions — every role (manager-role pla
           techStack: true,
           registrationDate: true,
           realContacts: true,
-          adminNote: false,
-          fopPii: false,
+          // owner 2026-12-01 (review round 1 on PR #1559): SR-M-1 + the shared note.
+          adminNote: true,
+          fopPii: true,
+          legalName: true,
         },
       })
     },

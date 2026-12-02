@@ -20,10 +20,16 @@ import { apiError } from '../common/api-error'
 import { NotificationsService } from '../notifications/notifications.service'
 import { ApprovalsService } from '../approvals/approvals.service'
 import { HrAccessService, hrScopeCoversProject } from '../common/hr-access.service'
+import { resolveManagerAssignment } from '../common/manager-assign'
 import { resolveTeamManagerId } from '../common/manager-scope'
 import { DatabaseService } from '../database/database.service'
 import { projects, teamMembers, users, type Interview, type User } from '../database/schema'
-import { ProjectAccessService, PROJECT_APPROVAL_SUBJECT_TYPE } from './project-access.service'
+import {
+  assertNotOwnSeniorShare,
+  isManagersLiveProject,
+  ProjectAccessService,
+  PROJECT_APPROVAL_SUBJECT_TYPE,
+} from './project-access.service'
 import { ProjectArchiveService } from './project-archive.service'
 import { ProjectAuditLogService } from './project-audit-log.service'
 import { ProjectDraftService } from './project-draft.service'
@@ -36,9 +42,11 @@ import { canSeePendingSeniorShare } from './project-visibility.util'
 import { mapProjectToDto, type ProjectWithRelations } from './project-map.util'
 import { assertLogoDocument } from './project-logo.util'
 import {
-  assertFinanceFieldsAllowed,
+  assertWriteFinanceFieldsAllowed,
   buildProjectUpdateData,
+  lockProjectStaff,
   resolveActiveDropId,
+  writeProjectUpdate,
 } from './project-update-data.util'
 import { UsersService } from '../users/users.service'
 import {
@@ -49,11 +57,7 @@ import {
   resolveOverrideEffective,
 } from './project-share.util'
 import type { DrizzleTx } from '../database/types'
-import {
-  markProjectClientDirty,
-  markProjectEditDirty,
-  touchesProjectClient,
-} from '../job-sourcing/dirty-producers'
+import { markProjectClientDirty } from '../job-sourcing/dirty-producers'
 
 @Injectable()
 export class ProjectsService {
@@ -147,7 +151,8 @@ export class ProjectsService {
     // is ADMIN or was invited to approve it (senior/drop, current OR any past
     // generation — see `ApprovalsService.isApprover`'s own doc for why "ever
     // asked" is correct here). Runs BEFORE the per-role filters below.
-    if (currentUser.role !== 'ADMIN') {
+    // Owner Q2: a MANAGER skips it; his own filter below keeps his DRAFT / REJECTED projects.
+    if (currentUser.role !== 'ADMIN' && currentUser.role !== 'MANAGER') {
       const invitedProjectIds = await this.approvals.listSubjectIdsForApprover(
         ProjectsService.APPROVAL_SUBJECT_TYPE,
         currentUser.id,
@@ -201,9 +206,8 @@ export class ProjectsService {
       // Drop role - phase 1: DROP sees only drop-projects they own.
       filtered = filtered.filter((p) => p.dropId === currentUser.id && p.archivedAt === null)
     } else if (currentUser.role === 'MANAGER') {
-      // Manager-role plan PR 3 (design §5): projects scope = `managerId = me`, nothing else.
-      // QA-MED-1: archived projects are out of his scope (owner Q1), whatever the archive filter.
-      filtered = filtered.filter((p) => p.managerId === currentUser.id && p.archivedAt === null)
+      // Manager-role plan PR 3 (design §5): `managerId = me`, never archived (owner Q1, QA-MED-1).
+      filtered = filtered.filter((p) => isManagersLiveProject(p, currentUser))
     } else if (currentUser.role !== 'ADMIN') {
       // Allowlist: ADMIN sees all; a role outside the five above (a retired one included) sees none.
       filtered = []
@@ -279,15 +283,17 @@ export class ProjectsService {
   }
 
   async create(data: CreateProjectDto, currentUser: SessionUser) {
-    // Field-scoped RBAC (senior/drop override, paymentType: ADMIN only)
-    // runs BEFORE the create-role check so an HR caller sending a finance field
-    // still gets the more-specific 403.
+    // Field-scoped RBAC, the same gate as update() (owner OQ-3: a MANAGER sets both shares, not
+    // paymentType); runs BEFORE the create-role check so an HR caller gets the more-specific 403.
     const role = currentUser.role
-    assertFinanceFieldsAllowed(data, role)
+    assertWriteFinanceFieldsAllowed(data, role)
 
     if (role !== 'ADMIN' && role !== 'HR' && role !== 'MANAGER') {
       throw new ForbiddenException()
     }
+    // Manager-role plan PR 3 (design §5, AC 6): a MANAGER places only people exclusively his. Runs
+    // before any lookup (review round 2, SO-4): an id outside his scope is a 403, never a 404 / 400.
+    await this.access.assertManagerMayStaff([data.seniorId, data.dropId], currentUser)
 
     const senior = await this.db.db.query.users.findFirst({
       where: eq(users.id, data.seniorId),
@@ -329,10 +335,8 @@ export class ProjectsService {
     // role to keep the FK invariant (`projects.dropId` → users WHERE role=DROP).
     const resolvedDropId = await resolveActiveDropId(this.db.db, data.dropId)
 
-    // Manager-role plan PR 3 (design §5, AC 6): a MANAGER places only people exclusively his and
-    // the project is his; any other creator's project gets the manager of the senior's / drop's
-    // team (none or two different ones: NULL, ADMIN assigns).
-    await this.access.assertManagerMayStaff([data.seniorId, resolvedDropId], currentUser)
+    // A MANAGER's project is his; any other creator's project gets the manager of the senior's /
+    // drop's team (none or two different ones: NULL, ADMIN assigns).
     const managerId =
       role === 'MANAGER'
         ? currentUser.id
@@ -356,6 +360,7 @@ export class ProjectsService {
     const approverUserIds = resolvedDropId ? [data.seniorId, resolvedDropId] : [data.seniorId]
 
     const [project] = await this.db.db.transaction(async (tx) => {
+      await lockProjectStaff(tx, data.seniorId, resolvedDropId, currentUser) // SO-R4-7, SO-R5-E2
       const [inserted] = await tx
         .insert(projects)
         .values({
@@ -495,12 +500,14 @@ export class ProjectsService {
   }
 
   async update(id: string, data: UpdateProjectDto, currentUser: SessionUser) {
-    // Field-scoped RBAC (senior/drop override incl. explicit null, paymentType):
-    // ADMIN only. HR keeps full edit access to every other field.
+    // Field-scoped RBAC (shares: ADMIN and MANAGER; paymentType: ADMIN). HR edits the other fields.
     const role = currentUser.role
-    assertFinanceFieldsAllowed(data, role)
+    assertWriteFinanceFieldsAllowed(data, role)
+    // SPEC-M-1 (AC 4): `managerId` is ADMIN only, refused before any other check.
+    const managerId = await resolveManagerAssignment(this.db, data.managerId, currentUser)
 
-    if (role !== 'ADMIN' && role !== 'HR') {
+    // Manager-role plan PR 3, part 2: a MANAGER edits his own project (scope checks below).
+    if (role !== 'ADMIN' && role !== 'HR' && role !== 'MANAGER') {
       throw new ForbiddenException()
     }
 
@@ -510,6 +517,7 @@ export class ProjectsService {
     })) as ProjectWithRelations | undefined
 
     if (!project) throw apiError('PROJECT_NOT_FOUND', HttpStatus.NOT_FOUND)
+    this.access.assertManagerProjectNotArchived(project, currentUser)
 
     // SR-H-1 (PR #646 fix-round 2). update() is a WRITE path, and predates
     // the draft-visibility gate (task-project-draft-status) — it never
@@ -531,16 +539,17 @@ export class ProjectsService {
 
     // Drop role - phase 2: validate updated `dropId` (when present). Same
     // contract as create: `null` → clear, uuid → set to existing DROP user.
-    // `undefined` (key absent) → leave unchanged.
+    // `undefined` (key absent) → leave unchanged. SO-R2-7: scope before lookup, as in create.
     let resolvedDropId: string | null | undefined = undefined
     if (data.dropId !== undefined) {
-      resolvedDropId =
-        data.dropId === null ? null : await resolveActiveDropId(this.db.db, data.dropId)
-      // An HR in scope only through the current drop must not hand the project to a
-      // drop outside their teams: the project must stay in scope with the new drop.
+      // R10-L-3: compare the lowercase form; a body uuid may be uppercase.
+      if ((data.dropId?.toLowerCase() ?? null) !== project.dropId)
+        await this.access.assertManagerMayStaff([data.dropId], currentUser)
+      resolvedDropId = await resolveActiveDropId(this.db.db, data.dropId) // null clears
+      // An HR in scope only through the current drop must keep the project in scope with the new one.
       if (resolvedDropId && resolvedDropId !== project.dropId) {
         await this.access.assertHrCanManageProject(
-          { seniorId: project.seniorId, dropId: resolvedDropId },
+          { seniorId: project.seniorId, dropId: resolvedDropId, managerId: project.managerId },
           currentUser,
         )
       }
@@ -585,6 +594,8 @@ export class ProjectsService {
       data.dropSharePercentOverride,
       pickDropDefault(project.drop),
     )
+    if (isSeniorOverrideChange(overrideEffective, project.seniorSharePercentOverride))
+      assertNotOwnSeniorShare(project, currentUser)
 
     // Validate the logo FK before applying (null clears the document path).
     if (data.logoDocumentId !== undefined) {
@@ -594,14 +605,10 @@ export class ProjectsService {
     // DELIBERATELY excluded from the patch — `overrideEffective` is routed
     // through `proposeSeniorShareChange` below instead (SENIOR must confirm).
     const updateData = buildProjectUpdateData(data, resolvedDropId, dropOverrideEffective)
+    if (managerId !== undefined) updateData.managerId = managerId
 
     // r5 4.6 S5: an edit of a client-deriving column commits with its roster dirty row.
-    if (touchesProjectClient(updateData, project))
-      await this.db.db.transaction(async (tx) => {
-        await tx.update(projects).set(updateData).where(eq(projects.id, id))
-        await markProjectEditDirty(tx, id, project, updateData)
-      })
-    else await this.db.db.update(projects).set(updateData).where(eq(projects.id, id))
+    await writeProjectUpdate(this.db.db, project, updateData, resolvedDropId, currentUser)
 
     // task-pending-share (position 5): a REQUESTED change to the SENIOR
     // share override opens a proposal instead of applying immediately — no
@@ -637,6 +644,15 @@ export class ProjectsService {
     // same shape let an unrelated field edit kill a live proposal
     // (SR-M-5 / QA-HIGH-3). Withdrawing a proposal is EXPLICIT only, via
     // `cancelSeniorShareChange` behind the "Отменить предложение" button.
+
+    if (managerId !== undefined && managerId !== project.managerId) {
+      await this.projectAuditLogService.record({
+        actorId: currentUser.impersonatorId ?? currentUser.id,
+        targetId: id,
+        action: 'project_edited',
+        changes: { managerId: { before: project.managerId, after: managerId } },
+      })
+    }
 
     // task-drop-share-override-and-receiver (D6). Audit the drop override change
     // (no project_finance_settings mirror sync — the canonical value lives on

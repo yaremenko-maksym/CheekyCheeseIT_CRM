@@ -104,7 +104,14 @@ describe('CredentialsService.list — SR-M-1: a non-ACTIVE project is invisible 
     expect(dbSelect).toHaveBeenCalledTimes(1)
     const projection = dbSelect.mock.calls[0]?.[0] as Record<string, unknown> | undefined
     expect(projection).toBeDefined()
-    expect(Object.keys(projection!).sort()).toEqual(['dropId', 'id', 'seniorId', 'status'])
+    expect(Object.keys(projection!).sort()).toEqual([
+      'archivedAt',
+      'dropId',
+      'id',
+      'managerId',
+      'seniorId',
+      'status',
+    ])
   })
 
   it('an ACTIVE project still enforces real JUNIOR membership (the gate did not swallow the RBAC check)', async () => {
@@ -137,4 +144,37 @@ describe('CredentialsService.list — SR-M-1: a non-ACTIVE project is invisible 
     expect((err as HttpException).getStatus()).toBe(HttpStatus.NOT_FOUND)
     expect((err as HttpException).getResponse()).toMatchObject({ code: 'PROJECT_NOT_FOUND' })
   })
+})
+
+describe('CredentialsService.list — a MANAGER works the credentials of his live project (PR 3 item 3)', () => {
+  const MANAGER: SessionUser = { ...JUNIOR, id: 'manager-1', role: 'MANAGER' }
+  const row = (managerId: string | null, archivedAt: Date | null = null) => ({
+    id: PROJECT_ID,
+    seniorId: 'senior-1',
+    dropId: null,
+    status: 'ACTIVE',
+    managerId,
+    archivedAt,
+  })
+
+  it('his live ACTIVE project: allowed, no membership lookup', async () => {
+    const { svc, limit } = makeSvc([row('manager-1')])
+    await expect(svc.list(MANAGER, PROJECT_ID)).resolves.toEqual([])
+    expect(limit).toHaveBeenCalledTimes(1)
+  })
+
+  for (const [label, project] of [
+    ['a foreign project', row('manager-2')],
+    ['an unmanaged project', row(null)],
+    ['his archived project', row('manager-1', new Date('2026-11-01'))],
+  ] as const) {
+    it(`${label}: 403 CREDENTIALS_PROJECT_FORBIDDEN`, async () => {
+      const { svc } = makeSvc([project])
+      const err = await svc.list(MANAGER, PROJECT_ID).catch((e: unknown) => e)
+      expect((err as HttpException).getStatus()).toBe(HttpStatus.FORBIDDEN)
+      expect((err as HttpException).getResponse()).toMatchObject({
+        code: 'CREDENTIALS_PROJECT_FORBIDDEN',
+      })
+    })
+  }
 })

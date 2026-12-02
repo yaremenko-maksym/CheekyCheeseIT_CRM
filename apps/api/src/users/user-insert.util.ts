@@ -51,6 +51,8 @@ export interface CreateUserInsertInput extends PaymentRequisitesInput {
   monthlySalary?: number | null
   salaryCurrency?: 'USDT' | 'USD' | 'EUR' | 'UAH'
   legalFullName?: string
+  /** Owner 2026-12-01 (review round 1 on PR #1559, SR-M-1): the MANAGER create path sets it. */
+  registrationAddress?: string | null
 }
 
 /** Insert payload for `createUser`; `locale` is resolved by the caller. */
@@ -79,6 +81,8 @@ export function buildCreateUserInsertValues(
   if (data.monthlySalary != null) insertValues.monthlySalary = String(data.monthlySalary)
   if (data.salaryCurrency) insertValues.salaryCurrency = data.salaryCurrency
   if (data.legalFullName?.trim()) insertValues.legalFullName = data.legalFullName.trim()
+  if (data.registrationAddress?.trim())
+    insertValues.registrationAddress = data.registrationAddress.trim()
 
   applyPaymentRequisites(insertValues, data)
   return insertValues
