@@ -1,6 +1,10 @@
-import { describe, expect, it } from 'vitest'
+import { and, eq, inArray } from 'drizzle-orm'
+import { describe, expect, it, vi } from 'vitest'
+import { transactions } from '../database/schema'
+import type { DrizzleTx } from '../database/types'
 import {
   LEGACY_LAST_PERIOD_MONTH,
+  confirmationPeriodMonth,
   kyivPeriodMonth,
   latestIncomePeriodMonth,
   periodMonthAtInsert,
@@ -100,6 +104,91 @@ describe('latestIncomePeriodMonth', () => {
   it('an empty batch has no period: the caller decides', () => {
     expect(latestIncomePeriodMonth([])).toBeUndefined()
   })
+
+  it('a single income is its own latest, whatever its position', () => {
+    expect(
+      latestIncomePeriodMonth([
+        { periodMonth: '2026-08', txDate: new Date('2026-12-01T00:00:00Z') },
+      ]),
+    ).toBe('2026-08')
+    expect(
+      latestIncomePeriodMonth([
+        { periodMonth: '2026-11', txDate: new Date('2026-11-01T00:00:00Z') },
+        { periodMonth: '2026-10', txDate: new Date('2026-10-01T00:00:00Z') },
+      ]),
+    ).toBe('2026-11')
+  })
+})
+
+describe('confirmationPeriodMonth (CR-H-1: a PAYOUT written without a period)', () => {
+  const DECEMBER_CONFIRMATION = new Date('2026-12-04T00:00:00Z')
+
+  function fakeTx(incomes: { periodMonth: string | null; txDate: Date }[]) {
+    const where = vi.fn(async () => incomes)
+    const from = vi.fn(() => ({ where }))
+    const select = vi.fn(() => ({ from }))
+    return { dbtx: { select } as unknown as DrizzleTx, select, from, where }
+  }
+
+  it('a PAYOUT stamped at request time passes its period on, with no query', async () => {
+    const t = fakeTx([])
+    await expect(
+      confirmationPeriodMonth(
+        t.dbtx,
+        { periodMonth: '2026-09', payoutRequestId: 'req-1' },
+        DECEMBER_CONFIRMATION,
+      ),
+    ).resolves.toBe('2026-09')
+    expect(t.select).not.toHaveBeenCalled()
+  })
+
+  it('a NULL-period PAYOUT of a November batch confirmed in December takes 2026-11', async () => {
+    const t = fakeTx([
+      { periodMonth: '2026-10', txDate: new Date('2026-10-15T00:00:00Z') },
+      { periodMonth: null, txDate: new Date('2026-11-30T21:30:00Z') },
+    ])
+    await expect(
+      confirmationPeriodMonth(
+        t.dbtx,
+        { periodMonth: null, payoutRequestId: 'req-1' },
+        DECEMBER_CONFIRMATION,
+      ),
+    ).resolves.toBe('2026-11')
+    expect(t.select).toHaveBeenCalledWith({
+      periodMonth: transactions.periodMonth,
+      txDate: transactions.txDate,
+    })
+    expect(t.from).toHaveBeenCalledWith(transactions)
+    expect(t.where).toHaveBeenCalledWith(
+      and(
+        eq(transactions.payoutRequestId, 'req-1'),
+        inArray(transactions.type, ['SENIOR_INCOME', 'DROP_INCOME']),
+      ),
+    )
+  })
+
+  it('a NULL-period PAYOUT whose request has no income takes the confirmation month', async () => {
+    const t = fakeTx([])
+    await expect(
+      confirmationPeriodMonth(
+        t.dbtx,
+        { periodMonth: null, payoutRequestId: 'req-1' },
+        new Date('2026-11-30T22:30:00Z'),
+      ),
+    ).resolves.toBe('2026-12')
+  })
+
+  it('a NULL-period PAYOUT without a request takes the confirmation month, with no query', async () => {
+    const t = fakeTx([{ periodMonth: '2026-01', txDate: new Date('2026-01-01T00:00:00Z') }])
+    await expect(
+      confirmationPeriodMonth(
+        t.dbtx,
+        { periodMonth: null, payoutRequestId: null },
+        new Date('2026-11-30T21:30:00Z'),
+      ),
+    ).resolves.toBe('2026-11')
+    expect(t.select).not.toHaveBeenCalled()
+  })
 })
 
 describe('storedPeriodMonth', () => {
@@ -167,5 +256,20 @@ describe('periodMonthEditPatch (ADMIN edit, the cutoff rule)', () => {
     })
     expect(periodMonthEditPatch(salary, { salaryMonth: '2026-10' })).toEqual({})
     expect(periodMonthEditPatch(salary, { txDate: new Date('2026-11-01T00:00:00Z') })).toEqual({})
+  })
+
+  it('SO-7: a November IOU settled in December (stored 2026-11, December date) stays 2026-11 under either date edit', () => {
+    const stored = { periodMonth: '2026-11' }
+    // ADMIN moves the date back into November: the edit crosses the cutoff by the row's own
+    // date, and the written period is the one it already holds.
+    expect({
+      ...stored,
+      ...periodMonthEditPatch(novIou, { txDate: new Date('2026-11-25T00:00:00Z') }),
+    }).toEqual({ periodMonth: '2026-11' })
+    // ADMIN moves it within December: nothing is written, the stored period stays.
+    expect({
+      ...stored,
+      ...periodMonthEditPatch(novIou, { txDate: new Date('2026-12-30T00:00:00Z') }),
+    }).toEqual({ periodMonth: '2026-11' })
   })
 })

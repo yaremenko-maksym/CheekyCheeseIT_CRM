@@ -36,6 +36,7 @@ const ADMIN_ID = 'a0000000-0000-4000-8000-0000000000c1'
 const SENIOR_ID = 'a0000000-0000-4000-8000-0000000000c2'
 const REQUEST_WITH_INCOMES = 'a0000000-0000-4000-8000-0000000000d1'
 const REQUEST_WITHOUT_INCOMES = 'a0000000-0000-4000-8000-0000000000d2'
+const REQUEST_UNPAID = 'a0000000-0000-4000-8000-0000000000d3'
 
 describe.skipIf(!hasDatabaseUrl())(
   'transactions.period_month backfill (2026-12-02_transactions_period_month.sql)',
@@ -150,7 +151,7 @@ describe.skipIf(!hasDatabaseUrl())(
           [id, `pm-${role.toLowerCase()}@test.spec`, `PM ${role}`, role, `g-${id}`],
         )
       }
-      for (const id of [REQUEST_WITH_INCOMES, REQUEST_WITHOUT_INCOMES]) {
+      for (const id of [REQUEST_WITH_INCOMES, REQUEST_WITHOUT_INCOMES, REQUEST_UNPAID]) {
         await pool.query(
           `INSERT INTO payout_requests (id, senior_id, income_amount, payable_amount, contract_address)
            VALUES ($1, $2, '20', '10', '0x0')`,
@@ -302,6 +303,40 @@ describe.skipIf(!hasDatabaseUrl())(
         createdAt: '2026-09-10T10:00:00Z',
       })
 
+      // c (SO-5). An unpaid batch: the API's `latestIncomePeriodMonth` reads every linked income
+      // whatever its status, so a PENDING_PAYMENT income counts here too. (A linked income
+      // cannot be soft-deleted: the trash service refuses it.)
+      await expectRow(
+        'unpaid-batch-income-october',
+        {
+          type: 'SENIOR_INCOME',
+          status: 'PENDING_PAYMENT',
+          txDate: '2026-10-20T00:00:00Z',
+          payoutRequestId: REQUEST_UNPAID,
+        },
+        '2026-10',
+      )
+      await expectRow(
+        'unpaid-batch-income-november-evening',
+        {
+          type: 'SENIOR_INCOME',
+          status: 'PENDING_PAYMENT',
+          txDate: '2026-11-30T21:30:00Z',
+          payoutRequestId: REQUEST_UNPAID,
+        },
+        '2026-11',
+      )
+      await expectRow(
+        'unpaid-batch-payout',
+        {
+          type: 'PAYOUT',
+          status: 'PENDING_PAYMENT',
+          txDate: '2026-12-02T00:00:00Z',
+          payoutRequestId: REQUEST_UNPAID,
+        },
+        '2026-11',
+      )
+
       // f. A batch row whose request has no income: the Kyiv month of its tx_date.
       await expectRow(
         'payout-without-incomes',
@@ -358,6 +393,21 @@ describe.skipIf(!hasDatabaseUrl())(
       for (const [id, period] of before) expect(after.get(id)).toBe(period)
       expect(after.get(lateRow)).toBe('2026-12')
       expect(after.get(presetRow)).toBe('2026-07')
+    })
+
+    it('SO-2: with no NULL row the steps do not run, so a renamed source column does not fail the replay', async () => {
+      // Without the guard plpgsql would plan step b and fail on the missing column. (A pending
+      // obligations column: renaming a transactions column would break the `SELECT *` view.)
+      await pool.query(
+        `ALTER TABLE pending_obligations RENAME COLUMN closing_transaction_id TO closing_moved`,
+      )
+      try {
+        await expect(pool.query(migrationSql)).resolves.toBeDefined()
+      } finally {
+        await pool.query(
+          `ALTER TABLE pending_obligations RENAME COLUMN closing_moved TO closing_transaction_id`,
+        )
+      }
     })
 
     it('fails loud with the count only when a row cannot be stamped', async () => {

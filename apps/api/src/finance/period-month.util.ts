@@ -1,5 +1,7 @@
 import { kyivDayOf } from '@crm/shared'
+import { and, eq, inArray, type SQL } from 'drizzle-orm'
 import { transactions } from '../database/schema'
+import type { DrizzleTx } from '../database/types'
 
 /**
  * `transactions.periodMonth` (manager-role design §4.1): the profit / cash period of a row,
@@ -42,7 +44,8 @@ export function withPeriodMonth<
 }
 
 /** A stored row's period; a row the previous image wrote without one counts by its Kyiv
- * `txDate` month, the value the backfill gives it. */
+ * `txDate` month. That is the backfill's value for a non-batch row only: a batch row (PAYOUT,
+ * PAYOUT_CONFIRMED) takes its batch's latest income period (`confirmationPeriodMonth`). */
 export function storedPeriodMonth(row: PeriodSourceRow): string {
   return row.periodMonth ?? kyivPeriodMonth(row.txDate)
 }
@@ -53,8 +56,54 @@ export function storedPeriodMonth(row: PeriodSourceRow): string {
  * value the backfill gives it. An empty batch has none: the caller decides.
  */
 export function latestIncomePeriodMonth(incomes: readonly PeriodSourceRow[]): string | undefined {
-  // `YYYY-MM` sorts lexically in calendar order.
-  return incomes.map(storedPeriodMonth).sort().at(-1)
+  let latest: string | undefined
+  for (const income of incomes) {
+    const period = storedPeriodMonth(income)
+    if (
+      latest === undefined ||
+      // `YYYY-MM` compares lexically in calendar order.
+      // Stryker disable next-line EqualityOperator: equivalent — on a tie `>=` writes the same string.
+      period > latest
+    ) {
+      latest = period
+    }
+  }
+  return latest
+}
+
+/** The incomes a payout request batches, as `latestIncomePeriodMonth` reads them at request
+ * and settle time and as backfill step c groups them: any status, soft-deleted or not. */
+export function payoutRequestIncomesWhere(payoutRequestId: string): SQL | undefined {
+  return and(
+    eq(transactions.payoutRequestId, payoutRequestId),
+    inArray(transactions.type, ['SENIOR_INCOME', 'DROP_INCOME']),
+  )
+}
+
+/**
+ * AC 2, CR-H-1: the period of a manual payout confirmation. A PAYOUT stamped at request time
+ * passes its period on. A PAYOUT the previous image wrote without one (a deploy window) takes
+ * its batch's latest income period, the value backfill step c gives that PAYOUT, so both rows
+ * of the batch land in one period. A batch without incomes (or a PAYOUT without a request)
+ * takes the Kyiv month of the confirmation date, which the claim also writes to the PAYOUT's
+ * `txDate` (backfill step f). No IOU of the request exists yet: the request is unpaid, and
+ * `bookCompanyObligations` runs only when it is paid.
+ */
+export async function confirmationPeriodMonth(
+  dbtx: DrizzleTx,
+  payout: { periodMonth: string | null; payoutRequestId: string | null },
+  confirmationTxDate: Date,
+): Promise<string> {
+  if (payout.periodMonth) return payout.periodMonth
+  const batchPeriod = payout.payoutRequestId
+    ? latestIncomePeriodMonth(
+        await dbtx
+          .select({ periodMonth: transactions.periodMonth, txDate: transactions.txDate })
+          .from(transactions)
+          .where(payoutRequestIncomesWhere(payout.payoutRequestId)),
+      )
+    : undefined
+  return batchPeriod ?? kyivPeriodMonth(confirmationTxDate)
 }
 
 /**
@@ -63,6 +112,10 @@ export function latestIncomePeriodMonth(incomes: readonly PeriodSourceRow[]): st
  * `salaryMonth`; else `txDate`), never from the stored period: a November IOU settled in
  * December holds a December `txDate`, and a December-to-December date edit must keep its
  * `2026-11`.
+ *
+ * SO-6: the patch moves only the edited row. An `ADMIN_INCOME` moved across the cutoff does
+ * not re-stamp the company IOUs booked from it, and an income does not re-stamp its paid
+ * batch (owner Q2, 2026-12-02): each IOU and batch row keeps the period it was written with.
  */
 export function periodMonthEditPatch(
   before: { type: string; salaryMonth: string | null; txDate: Date },
