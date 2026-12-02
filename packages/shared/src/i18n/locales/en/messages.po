@@ -1875,6 +1875,7 @@ msgid "аватар"
 msgstr "avatar"
 
 #: apps/web/app/components/users/user-dialog/useUserDialogMutations.ts
+#: apps/web/app/components/users/user-dialog/useUserDialogMutations.ts
 msgid "Сеньйора додано до команди дропа"
 msgstr "The senior was added to the drop team"
 
@@ -7223,6 +7224,7 @@ msgstr "End"
 msgid "Резюме не вміщується у 2 сторінки або остання сторінка майже порожня. Скоротіть нотатки або змініть щільність в оформленні."
 msgstr "The resume does not fit in 2 pages, or the last page is almost empty. Shorten the notes or change the density in the formatting."
 
+#: apps/web/app/components/users/user-dialog/useUserDialogMutations.ts
 #: apps/web/app/components/users/user-dialog/WizardStep3.tsx
 msgid "Користувача створено"
 msgstr "User created"
@@ -11788,6 +11790,7 @@ msgstr "no verified sample response"
 msgid "Немає доходу"
 msgstr "No income"
 
+#: apps/web/app/routes/_authenticated/team/index.tsx
 #: apps/web/app/routes/_authenticated/users/index.tsx
 msgid "Додати користувача"
 msgstr "Add user"

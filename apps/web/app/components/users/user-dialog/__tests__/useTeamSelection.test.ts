@@ -1,7 +1,7 @@
 import { act, renderHook } from '@testing-library/react'
 import type { TeamDto, UserProfileDto } from '@crm/shared'
 import { describe, expect, it, vi } from 'vitest'
-import { useTeamSelection } from '../useTeamSelection'
+import { seededTeamChannel, useTeamSelection } from '../useTeamSelection'
 
 type Args = Parameters<typeof useTeamSelection>[1]
 
@@ -11,8 +11,19 @@ const member = (userId: string, role: string, leftAt: string | null = null) => (
   role,
   leftAt,
 })
-const team = (members: ReturnType<typeof member>[], telegramChannel: string | null = null) =>
-  ({ id: 't', members, telegramChannel }) as unknown as TeamDto
+const team = (
+  members: ReturnType<typeof member>[],
+  telegramChannel: string | null = null,
+  over: { id?: string; type?: 'SENIOR' | 'DROP'; archivedAt?: string | null } = {},
+) =>
+  ({
+    id: 't',
+    type: 'SENIOR',
+    archivedAt: null,
+    members,
+    telegramChannel,
+    ...over,
+  }) as unknown as TeamDto
 
 const senior = user({ id: 's1', role: 'SENIOR' })
 const editArgs = (allTeams: TeamDto[] | undefined, over: Partial<Args> = {}): Args => ({
@@ -88,6 +99,71 @@ describe('useTeamSelection seed effect', () => {
     )
     expect(result.current.selectedHrIds).toEqual(['h1'])
     expect(setFieldValue).toHaveBeenCalledWith('teamTelegramChannel', 'mine')
+  })
+
+  // #1559 follow-up: the dialog seeds from the team the API edit writes to (`seniorEditTeamId` in
+  // apps/api/src/users/team-lookup.util.ts): a regular team before a drop team, then a live team
+  // before an archived one, then the lowest team id. List order must not matter.
+  const regular = team([member('s1', 'SENIOR'), member('hr', 'HR')], 'regular', { id: 't2' })
+  const drop = team([member('s1', 'SENIOR'), member('hd', 'HR')], 'drop', {
+    id: 't1',
+    type: 'DROP',
+  })
+  const archived = team([member('s1', 'SENIOR'), member('ha', 'HR')], 'archived', {
+    id: 't0',
+    archivedAt: '2026-01-01T00:00:00.000Z',
+  })
+
+  it.each([
+    ['drop listed first', [drop, regular]],
+    ['regular listed first', [regular, drop]],
+  ])('seeds from the regular team, not the drop team (%s)', (_label, teams) => {
+    const { result, setFieldValue } = render(editArgs(teams))
+    expect(result.current.selectedHrIds).toEqual(['hr'])
+    expect(setFieldValue).toHaveBeenCalledWith('teamTelegramChannel', 'regular')
+  })
+
+  it.each([
+    ['archived listed first', [archived, regular]],
+    ['live listed first', [regular, archived]],
+  ])('seeds from the live regular team before an archived one (%s)', (_label, teams) => {
+    const { result, setFieldValue } = render(editArgs(teams))
+    expect(result.current.selectedHrIds).toEqual(['hr'])
+    expect(setFieldValue).toHaveBeenCalledWith('teamTelegramChannel', 'regular')
+  })
+
+  it('an archived regular team still wins over a live drop team', () => {
+    const { result } = render(editArgs([drop, archived]))
+    expect(result.current.selectedHrIds).toEqual(['ha'])
+  })
+
+  it('a drop-team-only senior seeds from his drop team', () => {
+    const { result, setFieldValue } = render(editArgs([drop]))
+    expect(result.current.selectedHrIds).toEqual(['hd'])
+    expect(setFieldValue).toHaveBeenCalledWith('teamTelegramChannel', 'drop')
+  })
+
+  it('two live regular teams: the lowest team id wins, whatever the list order', () => {
+    const a = team([member('s1', 'SENIOR'), member('ha', 'HR')], 'a', { id: 'a' })
+    const b = team([member('s1', 'SENIOR'), member('hb', 'HR')], 'b', { id: 'b' })
+    expect(render(editArgs([b, a])).result.current.selectedHrIds).toEqual(['ha'])
+    expect(render(editArgs([a, b])).result.current.selectedHrIds).toEqual(['ha'])
+  })
+
+  it('records the seeded team as the server snapshot (HRs + stored channel)', () => {
+    const { result } = render(editArgs([drop, regular]))
+    expect(result.current.seededTeamRef.current).toEqual({
+      hrIds: ['hr'],
+      telegramChannel: 'regular',
+    })
+  })
+
+  it('snapshot is empty for a senior without a team, null until the teams load', () => {
+    expect(render(editArgs([])).result.current.seededTeamRef.current).toEqual({
+      hrIds: [],
+      telegramChannel: null,
+    })
+    expect(render(editArgs(undefined)).result.current.seededTeamRef.current).toBeNull()
   })
 
   it('edit-from-team seeding needs isEdit: create mode with a SENIOR editingUser uses create defaults', () => {
@@ -177,5 +253,32 @@ describe('useTeamSelection handlers and refs', () => {
       result.current.handleHrChange(['h7', 'h8'])
     })
     expect(result.current.selectedHrIdsRef.current).toEqual(['h7', 'h8'])
+  })
+})
+
+// QA-M-1 (#1571): the channel UserDialog puts into both useForm's defaults and its reset.
+describe('seededTeamChannel', () => {
+  const withChannel = [team([member('s1', 'SENIOR')], 'chan_x')]
+
+  it("an edited SENIOR gets his team's channel", () => {
+    expect(seededTeamChannel(true, senior, withChannel)).toBe('chan_x')
+  })
+
+  it('create mode seeds nothing, even with a SENIOR user and loaded teams', () => {
+    expect(seededTeamChannel(false, senior, withChannel)).toBe('')
+  })
+
+  it('a non-SENIOR edited user seeds nothing, even when a team lists him as SENIOR', () => {
+    const junior = user({ id: 's1', role: 'JUNIOR' })
+    expect(seededTeamChannel(true, junior, withChannel)).toBe('')
+  })
+
+  it('teams not loaded yet: empty', () => {
+    expect(seededTeamChannel(true, senior, undefined)).toBe('')
+  })
+
+  it('a SENIOR with no team, or a team without a channel: empty', () => {
+    expect(seededTeamChannel(true, senior, [team([member('other', 'SENIOR')], 'chan_x')])).toBe('')
+    expect(seededTeamChannel(true, senior, [team([member('s1', 'SENIOR')])])).toBe('')
   })
 })

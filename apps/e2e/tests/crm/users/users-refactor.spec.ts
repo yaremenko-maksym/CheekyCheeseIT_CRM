@@ -187,11 +187,14 @@ test.describe('Users page refactor (PR 2)', () => {
       await expect(page.getByTestId('user-dialog-hr-multiselect')).toBeVisible()
     })
 
-    test('Edit SENIOR PATCH includes hrIds and omits accountantId', async ({ asAdmin: page }) => {
+    // PR #1571 (CR5-L-1): `hrIds` is sent only when the selection changed. The fixture's one HR is
+    // already on the senior's team (a locked chip), so an untouched submit omits it; the changed case
+    // is covered by `payloads.edit-team.test.ts`.
+    test('Edit SENIOR PATCH omits unchanged hrIds and accountantId', async ({ asAdmin: page }) => {
       await page.goto('/users')
       await page.getByTestId(`user-row-edit-${USERS.senior.id}`).click()
-      // Wait for HR multiselect to load (depends on team data)
-      await expect(page.getByTestId('user-dialog-hr-multiselect')).toBeVisible()
+      // Wait for the seed from the team data, so "unchanged" is measured against the seeded team.
+      await expect(page.getByTestId(`user-dialog-hr-chip-${USERS.hr.id}`)).toBeVisible()
 
       const patchReq = page.waitForRequest(
         (req) => req.url().includes(`/api/users/${USERS.senior.id}`) && req.method() === 'PATCH',
@@ -199,7 +202,7 @@ test.describe('Users page refactor (PR 2)', () => {
       await page.getByTestId('user-dialog-submit').click()
       const req = await patchReq
       const body = JSON.parse(req.postData() ?? '{}') as Record<string, unknown>
-      expect(body).toHaveProperty('hrIds')
+      expect(body).not.toHaveProperty('hrIds')
       expect(body).not.toHaveProperty('accountantId')
     })
 

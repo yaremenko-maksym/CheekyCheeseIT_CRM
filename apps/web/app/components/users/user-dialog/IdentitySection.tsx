@@ -17,6 +17,7 @@ import { translateZodCode, translateZodMessage } from '@/lib/axios-utils'
 import { cn } from '@/lib/utils'
 import {
   CREATE_ALLOWED_ROLES,
+  MANAGER_CREATE_ROLES,
   ROLE_VARIANT,
   ROLES,
   type CreateAllowedRole,
@@ -36,6 +37,8 @@ interface IdentitySectionProps {
   isEdit: boolean
   editingUser: Pick<UserProfileDto, 'id' | 'role'> | null
   hrOnly: boolean
+  /** A MANAGER creating (manager-role plan PR 3): §5 roles only, no personal email. */
+  managerViewer?: boolean
   /** RBAC flag (ut-11) computed by the parent — passed through verbatim. */
   isSelfAdminEdit: boolean
   originalEmail: string
@@ -57,6 +60,7 @@ export function IdentitySection({
   isEdit,
   editingUser,
   hrOnly,
+  managerViewer = false,
   isSelfAdminEdit,
   originalEmail,
   onEmailChangeIntent,
@@ -130,7 +134,7 @@ export function IdentitySection({
           Not a login method until an invite is accepted (separate
           task) — the label says so, so the admin doesn't read this
           as "second working login" by mistake. */}
-      {isCreate && (
+      {isCreate && !managerViewer && (
         <form.Field
           name="personalEmail"
           validators={{
@@ -256,7 +260,9 @@ export function IdentitySection({
           // transition), so Edit never offers MANAGER and a MANAGER's own role is locked.
           const managerLocked = isEdit && editingUser?.role === 'MANAGER'
           const optionList: readonly Role[] = isCreate
-            ? (CREATE_ALLOWED_ROLES as readonly CreateAllowedRole[])
+            ? managerViewer
+              ? MANAGER_CREATE_ROLES
+              : (CREATE_ALLOWED_ROLES as readonly CreateAllowedRole[])
             : managerLocked
               ? ['MANAGER']
               : ROLES.filter((r) => r !== 'MANAGER')

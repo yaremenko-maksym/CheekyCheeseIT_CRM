@@ -48,14 +48,16 @@ describe('route-access · resolveRoleHome', () => {
 })
 
 describe('route-access · MANAGER (manager-role plan PR 2 default-deny + PR 3 grants)', () => {
-  it('MANAGER reaches his self routes, /team and /projects only', () => {
+  it('MANAGER reaches his self routes, /team, /projects and /routing only', () => {
     const allowed = ROUTE_ACCESS.filter((e) => e.roles.includes('MANAGER')).map((e) => e.prefix)
     expect([...allowed].sort()).toEqual(
-      ['/onboarding', '/pending', '/profile', '/projects', '/team'].sort(),
+      ['/onboarding', '/pending', '/profile', '/projects', '/routing', '/team'].sort(),
     )
     expect(isRouteAllowed('/team/t-1', 'MANAGER')).toBe(true)
     expect(isRouteAllowed('/projects/p-1', 'MANAGER')).toBe(true)
-    for (const path of ['/users', '/routing', '/finance', '/project', '/stats']) {
+    // /routing is the deprecated redirect route (to /, then the role home): PR 3 grant.
+    expect(isRouteAllowed('/routing', 'MANAGER')).toBe(true)
+    for (const path of ['/users', '/finance', '/project', '/stats']) {
       expect(isRouteAllowed(path, 'MANAGER'), path).toBe(false)
     }
   })
@@ -133,7 +135,7 @@ describe('route-access · isRouteAllowed (other roles not broken)', () => {
     expect(isRouteAllowed('/documents', 'DROP')).toBe(true)
     expect(isRouteAllowed('/projects', 'DROP')).toBe(false)
     expect(isRouteAllowed('/interviews', 'DROP')).toBe(false)
-    // /routing is DROP-only: other roles denied.
+    // /routing is DROP + MANAGER only: other roles denied.
     expect(isRouteAllowed('/routing', 'SENIOR')).toBe(false)
     expect(isRouteAllowed('/routing', 'ADMIN')).toBe(false)
     expect(isRouteAllowed('/routing', 'JUNIOR')).toBe(false)
@@ -158,11 +160,12 @@ describe('route-access · isRouteAllowed (other roles not broken)', () => {
 
 // Full ROUTE_ACCESS table, written out by hand. Retiring the accountant role (PR 1c) dropped it from
 // /stats, /team, /projects, /finance, /documents, /profile, /onboarding, /pending and granted no role anything new.
-// MANAGER (PR 2, default-deny) is in /profile, /onboarding and /pending; PR 3 adds /team and /projects.
+// MANAGER (PR 2, default-deny) is in /profile, /onboarding and /pending; PR 3 adds /team, /projects
+// and /routing.
 const EXPECTED_TABLE: ReadonlyArray<{ prefix: string; roles: Role[] }> = [
   { prefix: '/project', roles: ['JUNIOR'] },
   { prefix: '/legend', roles: ['JUNIOR'] },
-  { prefix: '/routing', roles: ['DROP'] },
+  { prefix: '/routing', roles: ['DROP', 'MANAGER'] },
   { prefix: '/users', roles: ['ADMIN'] },
   { prefix: '/stats', roles: ['ADMIN'] },
   { prefix: '/team', roles: ['ADMIN', 'SENIOR', 'HR', 'DROP', 'MANAGER'] },
