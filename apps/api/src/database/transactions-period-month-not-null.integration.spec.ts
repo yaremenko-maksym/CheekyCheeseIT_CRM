@@ -185,13 +185,17 @@ describe.skipIf(!hasDatabaseUrl())(
         expect(waitedMs).toBeGreaterThanOrEqual(9_000)
         expect(waitedMs).toBeLessThan(20_000)
       } finally {
-        await holder.query('ROLLBACK')
-        holder.release()
+        try {
+          await holder.query('ROLLBACK')
+          // Clean the 2 NULL rows even when an assertion failed, so later cases start clean.
+          await holder.query(
+            `UPDATE transactions SET period_month = '2026-12' WHERE period_month IS NULL`,
+          )
+        } finally {
+          holder.release()
+        }
       }
       expect(await isNotNull()).toBe(false)
-      await pool.query(
-        `UPDATE transactions SET period_month = '2026-12' WHERE period_month IS NULL`,
-      )
     }, 40_000)
 
     it('with 0 NULL rows the first apply takes the lock and sets NOT NULL without rewriting data', async () => {

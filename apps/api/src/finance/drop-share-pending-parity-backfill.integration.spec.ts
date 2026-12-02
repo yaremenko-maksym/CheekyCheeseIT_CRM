@@ -744,15 +744,30 @@ describe.skipIf(!hasDatabaseUrl())('drop-share-pending-parity backfill script (r
     await _pool!.query(
       `ALTER TABLE _drop_share_pending_parity_backup_20260727 DROP COLUMN IF EXISTS period_month`,
     )
-    const { txId: pathBId } = await seedPathBRow('17')
+    try {
+      const { txId: pathBId } = await seedPathBRow('17')
 
-    await runBackfill()
+      await runBackfill()
 
-    const backupRow = await _pool!.query<{ period_month: string | null }>(
-      `SELECT period_month FROM _drop_share_pending_parity_backup_20260727 WHERE id = $1`,
-      [pathBId],
-    )
-    expect(backupRow.rowCount).toBe(1)
-    expect(backupRow.rows[0]!.period_month).toMatch(/^\d{4}-\d{2}$/)
+      const backupRow = await _pool!.query<{ period_month: string | null }>(
+        `SELECT period_month FROM _drop_share_pending_parity_backup_20260727 WHERE id = $1`,
+        [pathBId],
+      )
+      expect(backupRow.rowCount).toBe(1)
+      expect(backupRow.rows[0]!.period_month).toMatch(/^\d{4}-\d{2}$/)
+    } finally {
+      // The backup table persists across runs: put back the shape a fresh
+      // `LIKE transactions INCLUDING ALL` copy has (period_month NOT NULL).
+      await _pool!.query(
+        `ALTER TABLE _drop_share_pending_parity_backup_20260727 ADD COLUMN IF NOT EXISTS period_month varchar(7)`,
+      )
+      await _pool!.query(
+        `UPDATE _drop_share_pending_parity_backup_20260727 b SET period_month = t.period_month
+           FROM transactions t WHERE t.id = b.id AND b.period_month IS NULL`,
+      )
+      await _pool!.query(
+        `ALTER TABLE _drop_share_pending_parity_backup_20260727 ALTER COLUMN period_month SET NOT NULL`,
+      )
+    }
   })
 })

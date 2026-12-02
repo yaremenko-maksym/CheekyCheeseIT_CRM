@@ -19,12 +19,14 @@
 --       column missing     -> RAISE (PR 4's file did not run: stop the deploy);
 --       is_nullable = 'NO' -> NOTICE and return: a replay takes no table lock and writes nothing;
 --       is_nullable = 'YES'-> LOCK TABLE ... ACCESS EXCLUSIVE, fail-loud count of NULL rows,
---                             then SET NOT NULL. The lock comes first, so the count and the
---                             ALTER run under one lock with no upgrade (no lock-upgrade deadlock
---                             with a concurrent API transaction).
+--                             then SET NOT NULL. One ACCESS EXCLUSIVE lock covers both the
+--                             NULL count and the ALTER (no lock upgrade). The refusal path (NULL
+--                             rows found) also takes it (the wait bounded by the 10s lock_timeout
+--                             below) and holds it briefly, until the RAISE rolls back.
 --   - The fail-loud message carries the count only, never row data: the deploy log is public.
---   - No data rewrite. SET NOT NULL scans the table once under ACCESS EXCLUSIVE, on the first
---     apply only; the table is small, so the lock is held for milliseconds.
+--   - No data rewrite. The NULL count and the SET NOT NULL validation each scan the table, both
+--     under the one ACCESS EXCLUSIVE lock, on the first apply only; the table is small, so the
+--     lock is still held for milliseconds.
 --   - `lock_timeout` (10s, transaction-local) bounds the wait for that lock, on the first apply
 --     only. While this file waits, new queries on transactions queue behind its pending lock,
 --     for up to 10s. If one of the still-serving old API's transactions holds a lock on
@@ -40,7 +42,8 @@
 --   file, PR 4 included, so an automatic rollback can only go to a commit that ships it.
 --   Images from PR 4 on write the column on every insert; an image below PR 4 does not, and
 --   each of its inserts would fail 23502 while the constraint stands.
---   Schema: a manual step, never run by the deploy (runbook docs/runbooks/deployment.md §9):
+--   Schema: a manual step, never run by the deploy (runbook docs/runbooks/deployment.md §5.1,
+--   manual-SQL table, row 60tbf):
 --     ALTER TABLE transactions ALTER COLUMN period_month DROP NOT NULL;
 -- =============================================================================
 
