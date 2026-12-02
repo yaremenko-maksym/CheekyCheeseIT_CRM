@@ -196,6 +196,14 @@ describe('ProjectsService.update — MANAGER drop change (design §5 "Set a proj
     expect(h.written()['dropId']).toBeNull()
   })
 
+  // R10-L-3: the body uuid may be uppercase; the drop already set is the same drop, so no scope gate.
+  it('re-sending the current drop in uppercase asks no scope gate', async () => {
+    const h = harness(MGR)
+    h.db.db.query.projects.findFirst.mockResolvedValue({ ...stored(MGR), dropId: DROP } as never)
+    await h.svc.update('p-1', { dropId: DROP.toUpperCase() }, who(MGR, 'MANAGER'))
+    expect(h.access.assertManagerMayStaff).not.toHaveBeenCalled()
+  })
+
   // Review round 6 on PR #1559 (SO-R5-E2): an update never changes the senior. The update schema has
   // no `seniorId` (Zod strips it at the controller); a body that slips one through is not written.
   it('a MANAGER update carrying a seniorId leaves the senior alone', async () => {

@@ -222,7 +222,12 @@ describe('UserArchiveService.archive cascade', () => {
     expect(vi.mocked(markSeniorDirty)).toHaveBeenLastCalledWith(tx, 'u1', 'senior.archive')
     // SPEC-R8-L-1: the dirty mark (advisory lock) comes after the team write.
     expect(lastDirtyOrder()).toBeGreaterThan(teamUpdateOrder(tx))
+    // R10-L-2: and after every row write of the cascade, the project updates included.
     expect(updates.map((u) => u.table)).toEqual([users, teams, projects, projects])
+    expect(tx.update.mock.invocationCallOrder).toHaveLength(4)
+    for (const order of tx.update.mock.invocationCallOrder) {
+      expect(order).toBeLessThan(lastDirtyOrder())
+    }
     expect(updates[1]!.set.archivedAt).toBeInstanceOf(Date)
     expect(updates[1]!.set.updatedAt).toBeInstanceOf(Date)
     expect(updates[2]!.set.archivedAt).toBeInstanceOf(Date)
@@ -452,6 +457,20 @@ describe('UserArchiveService.unarchive / unarchivePairTx', () => {
       changes: { archivedAt: { before: teamArchivedAt.toISOString(), after: null } },
     })
     expect(ptx).toBe(tx)
+  })
+
+  // R10-L-1: the primitive writes rows, but marks nothing. Each caller (unarchive, the project
+  // cascade) marks the senior after its own last row write, so the lock never comes before a row.
+  it('unarchivePairTx alone marks no senior dirty, even for a SENIOR with an archived team', async () => {
+    vi.mocked(markSeniorDirty).mockClear()
+    const { svc, tx, updates } = makeService([
+      [user('SENIOR', { archivedAt })],
+      [{ teamId: 't1' }],
+      [{ id: 't1', archivedAt: new Date('2026-01-02T03:04:06.000Z') }],
+    ])
+    await svc.unarchivePairTx(tx as never, 'u1', 'a1')
+    expect(updates.map((u) => u.table)).toEqual([users, teams])
+    expect(markSeniorDirty).not.toHaveBeenCalled()
   })
 
   it('SENIOR: team not archived or missing -> no team write', async () => {

@@ -64,6 +64,12 @@ describe('resolveManagerAssignment', () => {
     expect(limit).toHaveBeenCalledWith(1)
   })
 
+  // R10-L-3: a body uuid may be uppercase; the returned id is the lowercase one the DB stores.
+  it('ADMIN with an uppercase MANAGER id returns the lowercase id', async () => {
+    const { db } = dbReturning([{ role: 'MANAGER', archivedAt: null }])
+    expect(await resolveManagerAssignment(db, MGR.toUpperCase(), { role: 'ADMIN' })).toBe(MGR)
+  })
+
   it.each([
     ['missing user', []],
     ['not a manager', [{ role: 'HR', archivedAt: null }]],

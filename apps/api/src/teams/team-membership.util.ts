@@ -172,8 +172,10 @@ export async function addTeamMember(
     await deps.db.transaction(async (tx) => {
       await guardDropTeam(tx)
       await tx.update(teamMembers).set({ leftAt: null }).where(eq(teamMembers.id, existing.id))
-      await markSeniorDirty(tx, userId, 'senior.team')
+      // SR-R10-M-1: the advisory lock (dirty mark) after the notification insert, which locks each
+      // recipient's user row. Rows first, then the lock, as `enqueueDerivedDirty` documents.
       await notify(tx)
+      await markSeniorDirty(tx, userId, 'senior.team')
     })
     return
   }
@@ -181,8 +183,9 @@ export async function addTeamMember(
   await deps.db.transaction(async (tx) => {
     await guardDropTeam(tx)
     await tx.insert(teamMembers).values({ teamId, userId })
-    await markSeniorDirty(tx, userId, 'senior.team')
+    // SR-R10-M-1: after notify, the same rows-then-lock order as the reactivation branch above.
     await notify(tx)
+    await markSeniorDirty(tx, userId, 'senior.team')
   })
 }
 

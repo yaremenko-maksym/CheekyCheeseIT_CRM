@@ -488,7 +488,9 @@ export class TeamsService {
     const dropId = dropRows[0]?.userId ?? null
     // SO-R5-3/4: the drop acted on is the one locked above, and the one the caller archives.
     const lockedDrop = dropId === null || lockedDrops.some((d) => d.id === dropId)
-    if (!lockedDrop || (expectedDropId !== undefined && dropId !== expectedDropId)) {
+    // R10-L-3: the route/archive id may be an uppercase uuid; the stored id is lowercase.
+    const expectedLower = expectedDropId?.toLowerCase()
+    if (!lockedDrop || (expectedLower !== undefined && dropId !== expectedLower)) {
       throw apiError('FINANCE_ROW_STATE_CHANGED_WHILE_EDITING', HttpStatus.CONFLICT)
     }
 

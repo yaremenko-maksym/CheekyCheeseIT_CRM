@@ -100,6 +100,32 @@ describe('addTeamMember', () => {
   it.each(Object.entries(ADD_BY_ADMIN))('ADMIN adds a %s target: %s', async (role, want) => {
     expect(await addAs(role)).toBe(want)
   })
+  // SR-R10-M-1: the senior's advisory lock (dirty mark) comes after the membership write AND the
+  // notification insert (which locks each recipient's user row), never before either.
+  it.each([
+    ['a fresh member', { existing: undefined }],
+    ['a reactivated member', { existing: { id: 'row-u1', userId: 'u1', leftAt: LEFT } }],
+  ])('marks the senior dirty last, after write and notify (%s)', async (_name, extra) => {
+    vi.mocked(markSeniorDirty).mockClear()
+    const m = makeDeps({
+      team: team([]),
+      user: { id: 'u1', role: 'SENIOR', displayName: 'U' },
+      ...extra,
+    })
+    const insert = vi.fn(m.tx.insert)
+    const update = vi.fn(m.tx.update)
+    Object.assign(m.tx, { insert, update })
+    await addTeamMember(m.deps, 'T1', 'u1', admin)
+    const write = [...insert.mock.invocationCallOrder, ...update.mock.invocationCallOrder]
+    const notified = m.emitInTx.mock.invocationCallOrder
+    const marked = vi.mocked(markSeniorDirty).mock.invocationCallOrder
+    expect(write).toHaveLength(1)
+    expect(notified).toHaveLength(1)
+    expect(marked).toHaveLength(1)
+    expect(write[0]!).toBeLessThan(notified[0]!)
+    expect(notified[0]!).toBeLessThan(marked[0]!)
+  })
+
   // Security review on PR 3 p2a: one regular team per SENIOR holds on this path too, for every
   // actor; review round 1 (CR-H-1): DROP teams are not counted, as on main.
   it('400 TEAM_SENIOR_ALREADY_ON_ANOTHER_TEAM: a senior active on another regular team', async () => {

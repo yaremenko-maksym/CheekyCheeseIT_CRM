@@ -97,6 +97,16 @@ describe('TeamsService DROP-team roster hooks (S5)', () => {
     ])
   })
 
+  // R10-L-3: the archive route id may be an uppercase uuid while the stored drop id is lowercase; the
+  // expected id is compared in lowercase, so the same drop archives instead of answering 409.
+  it('archiveDropTeam accepts an uppercase expectedDropId of the same drop', async () => {
+    const { h } = handle([[{ id: 'd-1' }], [TEAM], [{ userId: 'd-1' }], [], []])
+    await expect(service(h).archiveDropTeam('team-1', h as never, 'D-1')).resolves.toEqual({
+      archivedProjects: 0,
+      detachedSeniorId: null,
+    })
+  })
+
   // Round 5 on PR #1559 (SO-R4-3 / SR-R5-L-1): the drop's user row is locked before the team row,
   // the order `archiveDrop` and the drop guard of `addTeamMember` take; the projects are read after.
   it('archiveDropTeam locks the active drop user row first, then the team row', async () => {

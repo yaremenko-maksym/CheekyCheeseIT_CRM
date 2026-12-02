@@ -20,7 +20,8 @@ export async function resolveManagerAssignment(
   if (actor.role !== 'ADMIN') throw apiError('MANAGER_ASSIGN_ADMIN_ONLY', HttpStatus.FORBIDDEN)
   if (managerId === null) return null
   await assertAssignableManager(db, managerId)
-  return managerId
+  // R10-L-3: a body uuid may be uppercase; callers compare it with the stored (lowercase) manager id.
+  return managerId.toLowerCase()
 }
 
 /** 400 `MANAGER_ASSIGN_NOT_A_MANAGER` unless the id names an active MANAGER. */

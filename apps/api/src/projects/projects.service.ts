@@ -542,7 +542,8 @@ export class ProjectsService {
     // `undefined` (key absent) → leave unchanged. SO-R2-7: scope before lookup, as in create.
     let resolvedDropId: string | null | undefined = undefined
     if (data.dropId !== undefined) {
-      if (data.dropId !== project.dropId)
+      // R10-L-3: compare the lowercase form; a body uuid may be uppercase.
+      if ((data.dropId?.toLowerCase() ?? null) !== project.dropId)
         await this.access.assertManagerMayStaff([data.dropId], currentUser)
       resolvedDropId = await resolveActiveDropId(this.db.db, data.dropId) // null clears
       // An HR in scope only through the current drop must keep the project in scope with the new one.
