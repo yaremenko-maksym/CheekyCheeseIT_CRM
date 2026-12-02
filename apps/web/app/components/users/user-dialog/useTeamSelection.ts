@@ -92,6 +92,10 @@ export function useTeamSelection(
       // For CREATE: defaults — pre-select if only one option exists
       const initial = hrUsers.length === 1 && hrUsers[0] ? [hrUsers[0].id] : []
       setSelectedHrIds(initial)
+    } else {
+      // Not seeded for this user (teams still loading / not a SENIOR): a stale snapshot would
+      // leak another user's channel into UserDialog's form.reset.
+      seededTeamRef.current = null
     }
     // form is stable but we intentionally exclude it from deps — re-running on
     // every form-state change would clobber edits in progress.

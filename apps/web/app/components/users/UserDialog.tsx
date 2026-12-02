@@ -294,7 +294,12 @@ export function UserDialog(props: UserDialogProps) {
   useEffect(() => {
     if (isEdit && editingUser) {
       // Stryker disable next-line ObjectLiteral: `hrOnly` only feeds the role fallback for a null user; here `editingUser` is non-null (guarded above) so the role always comes from the user and the opts object is unobservable (and hrOnly is false in this mode-locked edit instance anyway)
-      form.reset(buildUserDialogDefaults(editingUser, { hrOnly }))
+      // QA-MED-1 (#1571): keep the team channel already seeded from `/teams` — the profile can
+      // resolve after the teams query, and blanking it here made an untouched save send `null`.
+      form.reset({
+        ...buildUserDialogDefaults(editingUser, { hrOnly }),
+        teamTelegramChannel: seededTeamRef.current?.telegramChannel ?? '',
+      })
     }
     // Re-seed when the edited user changes AND when the full profile finishes
     // loading (slim list → full /:id). `fullProfileLoadedId` flips from null to
