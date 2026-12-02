@@ -540,6 +540,12 @@ format: `review-findings-transfer.md` §1.
    name of the invariant or row family, e.g. `class: lock-order`), reused unchanged in later rounds for
    the same class. **Done when** every review row names its artifact and every finding row names its
    class and its resolution.
+
+   **QA / User Testing fixes.** `task-fix-pr-<N>.md` also carries Manual QA / User Testing fix items
+   (§1, §3.1). They sit in their own section `## QA / User Testing fixes`, outside
+   `## Review set ledger`: they are not review findings and never move `review_rounds`. The Coder
+   works that section only when Master's dispatch names it.
+
 2. **Whole-PR review against the design.** On a PR with a Concurrency design (§2.3 pair), code- and
    security-reviewer review the whole PR against it on every round, not only the round's delta, and
    write `Scope: whole PR vs Concurrency design @ <sha>` in the review body (any line but the first).
