@@ -402,6 +402,18 @@ describe('scheduleSelfHeal — heal on error (OpenRouter)', () => {
     expect(w.heal).toHaveBeenCalledTimes(2)
   })
 
+  it('after stop, neither a finishing run nor a late trigger starts a heal (CR-M-1)', async () => {
+    const w = healWorld()
+    w.self.record(retired('openrouter', OR_BAD))
+    w.at(HOUR)
+    w.self.record(retired('openrouter', 'other/model-70b:free'))
+    w.self.stop()
+    await w.finish()
+    w.self.record(retired('openrouter', 'third/model-70b:free'))
+    await vi.advanceTimersByTimeAsync(2 * HOUR)
+    expect(w.heal).toHaveBeenCalledTimes(1)
+  })
+
   it('a run that ends with no trigger behind it schedules nothing, even past the hour', async () => {
     const w = healWorld()
     w.self.record(retired('openrouter', OR_BAD))

@@ -110,7 +110,10 @@ export function scheduleSelfHeal(opts: SelfHealOptions): {
   let healing = false
   let lastHealAt = Number.NEGATIVE_INFINITY
   let pendingHeal: ReturnType<typeof setTimeout> | undefined
+  let stopped = false
   const tryHeal = (): void => {
+    // After stop() (worker shutdown) no heal starts: late events and a finishing run are dropped.
+    if (stopped) return
     const nowMs = opts.now()
     const wait = lastHealAt + HEAL_MIN_GAP_MS - nowMs
     if (healing || wait > 0) {
@@ -167,6 +170,8 @@ export function scheduleSelfHeal(opts: SelfHealOptions): {
       clearInterval(daily)
       clearInterval(chain)
       clearTimeout(pendingHeal)
+      pendingHeal = undefined
+      stopped = true
     },
   }
 }
