@@ -149,6 +149,12 @@ export const OPENROUTER_FIXTURES: ProviderFixture[] = [
     expected: { ok: false, code: 'TRANSPORT', responded: true },
   },
   {
+    name: '404 with a body that is not the error envelope is TRANSPORT',
+    status: 404,
+    body: `<html>unavailable for free ${BODY_MARKER}</html>`,
+    expected: { ok: false, code: 'TRANSPORT', responded: true },
+  },
+  {
     name: '404 page echo of the free-withdrawal text outside error.message is TRANSPORT',
     status: 404,
     body: JSON.stringify({

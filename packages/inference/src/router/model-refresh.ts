@@ -356,10 +356,11 @@ async function refreshProvider(
   })
   const pick = (): string[] => {
     if (p !== 'gemini') {
+      // Off the listing, an excluded model is neither kept nor added.
       const out = (m: string): boolean => rejected.includes(m) || deps.excluded?.(p, m) === true
       return pickListedModels({
         provider: p,
-        current: current.filter((m) => !out(m)),
+        current: current.filter((m) => !rejected.includes(m)),
         listing: listing.models.filter((m) => !out(m.id)),
         routeWindow: route.contextTokens,
         minContext: MIN_MANAGED_CONTEXT,
@@ -502,7 +503,8 @@ export async function runProviderRefresh(
   const outcome =
     route === undefined
       ? skipped(p, 'UNCONFIGURED')
-      : await refreshProvider(route, deps, 0, false).catch(() => failed(p, 'INTERNAL'))
+      : // Stryker disable next-line BooleanLiteral: with 0 probes the queue is empty, so the proof flag reaches no probe
+        await refreshProvider(route, deps, 0, false).catch(() => failed(p, 'INTERNAL'))
   deps.onEvent({ type: 'MODEL_REFRESH_PROVIDER', job: 'heal', ...outcome })
   return outcome
 }

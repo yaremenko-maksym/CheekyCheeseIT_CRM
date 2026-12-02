@@ -300,22 +300,17 @@ function namesModel(model: string, text: string | undefined): boolean {
 
 /** OpenRouter's 404 once a model's free variant is withdrawn (prod 2026-12-02). */
 const OPENROUTER_FREE_WITHDRAWN = /\bunavailable for free\b/i
-/** A `lab/model` slug token in a message. */
-const SLUG = /[A-Za-z0-9._-]+\/[A-Za-z0-9._:-]+/g
-
 /**
  * An OpenRouter 404 for a withdrawn free variant names the paid slug (the id without `:free`), not
- * the requested id, or only says the model is unavailable for free. A message naming another model
- * never retires this one.
+ * the requested id, or only says the model is unavailable for free. A message naming any other
+ * `lab/model` slug never retires this one.
  */
 function namesWithdrawnFreeModel(model: string, text: string | undefined): boolean {
-  const message = openRouterError(text)?.message
-  if (message === undefined) return false
-  const paid = model.replace(/:free$/, '')
-  if (namesWholeId(message, paid)) return true
+  const message = openRouterError(text)?.message ?? ''
   return (
-    OPENROUTER_FREE_WITHDRAWN.test(message) &&
-    (message.match(SLUG) ?? []).every((s) => s.replace(/[.:]+$/, '') === paid || s === model)
+    // Stryker disable next-line Regex: a valid OpenRouter id holds `:free` only at its end (OPENROUTER_FREE_MODEL_PATTERN), so the unanchored match is the same match
+    namesWholeId(message, model.replace(/:free$/, '')) ||
+    (OPENROUTER_FREE_WITHDRAWN.test(message) && !message.includes('/'))
   )
 }
 

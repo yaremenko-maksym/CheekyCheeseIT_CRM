@@ -128,6 +128,13 @@ export const GROQ_FIXTURES: ProviderFixture[] = [
     expected: { ok: false, code: 'TRANSPORT', responded: true },
   },
   {
+    // The OpenRouter free-withdrawal reading is OpenRouter's alone.
+    name: '404 with OpenRouter free-withdrawal wording retires nothing on Groq',
+    status: 404,
+    body: JSON.stringify({ error: { message: 'This model is unavailable for free.', type: 'x' } }),
+    expected: { ok: false, code: 'TRANSPORT', responded: true },
+  },
+  {
     name: '404 without a message or code retires nothing',
     status: 404,
     body: JSON.stringify({ error: { type: 'not_found' } }),
