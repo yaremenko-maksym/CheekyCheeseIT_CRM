@@ -2952,6 +2952,31 @@ docker compose \
   < "$MANAGER_SCOPE_COLUMNS_FILE"
 echo "==> manager scope columns applied successfully"
 
+# Source: apps/api/drizzle/manual/2026-12-02_telemetry_main_thread_stall.sql
+# Adds the `main_thread_stall` label to the `telemetry_event_type` enum, one statement only
+# (ALTER TYPE ... ADD VALUE IF NOT EXISTS). MUST precede the container swap: the new API
+# inserts a telemetry batch in ONE statement, so a single row with an unknown label fails the
+# whole batch. Its own transaction (same as the role manager step): ADD VALUE runs inside a
+# transaction block on Postgres >= 12, and nothing in the file uses the new label before commit.
+# Creates no relation, grants nothing. Idempotent: a replay is a no-op.
+TELEMETRY_MAIN_THREAD_STALL_FILE="/opt/crm/apps/api/drizzle/manual/2026-12-02_telemetry_main_thread_stall.sql"
+
+if [ ! -f "$TELEMETRY_MAIN_THREAD_STALL_FILE" ]; then
+  echo "ERROR: DDL file not found at $TELEMETRY_MAIN_THREAD_STALL_FILE — scp-action may have flattened the tree."
+  ls -la /opt/crm/apps/api/drizzle/manual/ 2>/dev/null || true
+  exit 1
+fi
+
+echo "==> Applying telemetry main thread stall (one transaction, idempotent) — user=${PGUSER} db=${PGDB}"
+docker compose \
+  -f docker-compose.prod.yml \
+  -f docker-compose.ghcr.yml \
+  --env-file .env.production \
+  exec -T postgres \
+  psql -U "$PGUSER" -d "$PGDB" -v ON_ERROR_STOP=1 --single-transaction \
+  < "$TELEMETRY_MAIN_THREAD_STALL_FILE"
+echo "==> telemetry main thread stall applied successfully"
+
 # Source: apps/api/drizzle/manual/2026-11-28_nbu_daily_rates.sql
 # Creates nbu_daily_rates (class A; the official NBU rate of one past day, no personal data).
 # MUST precede the grants file: its grant names the table unconditionally and fails 42P01 on a
