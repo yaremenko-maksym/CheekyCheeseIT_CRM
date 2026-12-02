@@ -103,6 +103,67 @@ export const OPENROUTER_FIXTURES: ProviderFixture[] = [
     expected: { ok: false, code: 'RETIRED' },
   },
   {
+    // The real body (prod 2026-12-02): it names the paid slug, never the requested `:free` id.
+    name: '404 free variant withdrawn, naming the paid slug, is RETIRED',
+    status: 404,
+    body: orError(
+      404,
+      `This model is unavailable for free. The paid version is available now - use this slug instead: ${OPENROUTER_MODEL.replace(/:free$/, '')}`,
+    ),
+    expected: { ok: false, code: 'RETIRED' },
+  },
+  {
+    name: '404 naming the paid slug without the free-withdrawal text is RETIRED',
+    status: 404,
+    body: orError(404, `No endpoints found for ${OPENROUTER_MODEL.replace(/:free$/, '')}`),
+    expected: { ok: false, code: 'RETIRED' },
+  },
+  {
+    name: '404 free-withdrawal text naming no slug is RETIRED',
+    status: 404,
+    body: orError(404, 'This model is unavailable for free.'),
+    expected: { ok: false, code: 'RETIRED' },
+  },
+  {
+    name: '404 free-withdrawal text naming a different model is TRANSPORT',
+    status: 404,
+    body: orError(
+      404,
+      `This model is unavailable for free. The paid version is available now - use this slug instead: other-lab/other-model ${BODY_MARKER}`,
+    ),
+    expected: { ok: false, code: 'TRANSPORT', responded: true },
+  },
+  {
+    name: '404 naming a different model is TRANSPORT',
+    status: 404,
+    body: orError(404, `No endpoints found for other-lab/other-model ${BODY_MARKER}`),
+    expected: { ok: false, code: 'TRANSPORT', responded: true },
+  },
+  {
+    name: '404 naming a longer id that starts with the paid slug is TRANSPORT',
+    status: 404,
+    body: orError(
+      404,
+      `No endpoints found for ${OPENROUTER_MODEL.replace(/:free$/, '')}-v2 ${BODY_MARKER}`,
+    ),
+    expected: { ok: false, code: 'TRANSPORT', responded: true },
+  },
+  {
+    name: '404 with a body that is not the error envelope is TRANSPORT',
+    status: 404,
+    body: `<html>unavailable for free ${BODY_MARKER}</html>`,
+    expected: { ok: false, code: 'TRANSPORT', responded: true },
+  },
+  {
+    name: '404 page echo of the free-withdrawal text outside error.message is TRANSPORT',
+    status: 404,
+    body: JSON.stringify({
+      error: { code: 404, message: BODY_MARKER },
+      page: 'This model is unavailable for free.',
+    }),
+    expected: { ok: false, code: 'TRANSPORT', responded: true },
+  },
+  {
     name: '404 page echo of the data-policy text outside error.message is TRANSPORT',
     status: 404,
     body: JSON.stringify({

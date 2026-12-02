@@ -61,7 +61,8 @@ export const STARTUP_REFRESH_MIN_GAP_MS = 60 * 60 * 1000
 export const MODEL_PROBE_PROMPT = 'Reply only with the JSON {"ok":true}.'
 const PROBE_JSON_SCHEMA = createStrictSchema(z.object({ ok: z.boolean() })).jsonSchema
 
-export type ModelRefreshJob = 'daily' | 'chain' | 'startup'
+/** `heal`: one provider's listing-only refresh, triggered by a model failing at run time. */
+export type ModelRefreshJob = 'daily' | 'chain' | 'startup' | 'heal'
 export type ProviderFailure =
   'AUTH' | 'CREDIT' | 'LISTING' | 'NOTHING_SURVIVED' | 'WRITE' | 'INTERNAL'
 export type ProviderSkip = 'UNCONFIGURED' | 'CAP' | 'NOT_NEEDED' | 'RECENT' | 'STATE'
@@ -95,6 +96,8 @@ export type ModelRefreshDeps = {
   fetchImpl?: FetchLike | undefined
   /** A model with an `OK` call since the last refresh has a no-probe day (§3.4). */
   hadOkCall?: ((p: HostedProvider, model: string) => boolean) | undefined
+  /** A model seen broken at run time: a listing-only pick neither keeps nor adds it. */
+  excluded?: ((p: HostedProvider, model: string) => boolean) | undefined
 }
 
 const failed = (provider: HostedProvider, reason: ProviderFailure): ProviderOutcome => ({
@@ -353,10 +356,12 @@ async function refreshProvider(
   })
   const pick = (): string[] => {
     if (p !== 'gemini') {
+      // Off the listing, an excluded model is neither kept nor added.
+      const out = (m: string): boolean => rejected.includes(m) || deps.excluded?.(p, m) === true
       return pickListedModels({
         provider: p,
         current: current.filter((m) => !rejected.includes(m)),
-        listing: listing.models.filter((m) => !rejected.includes(m.id)),
+        listing: listing.models.filter((m) => !out(m.id)),
         routeWindow: route.contextTokens,
         minContext: MIN_MANAGED_CONTEXT,
       })
@@ -483,6 +488,27 @@ export async function runDailyModelRefresh(deps: ModelRefreshDeps): Promise<Mode
   )
   await deps.state.update(setJobFailed('daily', !result.ok))
   return result
+}
+
+/**
+ * One provider's refresh on demand, for a model seen failing at run time: listing only, no chat
+ * probe (like the daily OpenRouter path), so `deps.excluded` decides what leaves the list. It does
+ * not touch the daily job's failed bit: the daily job still runs and reports on its own.
+ */
+export async function runProviderRefresh(
+  deps: ModelRefreshDeps,
+  p: HostedProvider,
+): Promise<ProviderOutcome> {
+  const route = hostedRoute(deps, p)
+  const outcome =
+    route === undefined
+      ? skipped(p, 'UNCONFIGURED')
+      : // Stryker disable next-line BooleanLiteral: with 0 probes the queue is empty, so the proof flag reaches no probe
+        await refreshProvider(route, deps, 0, false).catch(() => failed(p, 'INTERNAL'))
+  deps.onEvent({ type: 'MODEL_REFRESH_PROVIDER', job: 'heal', ...outcome })
+  // Same alert line as the scheduled jobs: a failed heal (`NOTHING_SURVIVED` too) keeps the model.
+  if (outcome.outcome === 'failed') deps.onEvent({ type: 'MODEL_REFRESH_FAILED', job: 'heal' })
+  return outcome
 }
 
 /**
