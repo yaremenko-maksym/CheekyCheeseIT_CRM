@@ -78,7 +78,8 @@ export const telemetryEventSchema = z.object({
   event: telemetryEventTypeSchema,
   route: z.string().min(1).max(500),
   target: z.string().max(200).optional(),
-  durationMs: z.number().int().min(0).optional(),
+  // int4 column: one over-range row would fail the whole insert batch.
+  durationMs: z.number().int().min(0).max(2_147_483_647).optional(),
 })
 export type TelemetryEventDto = z.infer<typeof telemetryEventSchema>
 

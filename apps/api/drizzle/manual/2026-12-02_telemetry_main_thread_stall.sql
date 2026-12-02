@@ -2,6 +2,9 @@
 -- Telemetry — `main_thread_stall` UX-event kind
 -- =============================================================================
 --
+-- APPLY:
+--   psql -v ON_ERROR_STOP=1 --single-transaction < <this file>
+--
 -- Context
 -- -------
 -- The web client now reports main-thread stalls: a heartbeat timer that fires
@@ -27,7 +30,7 @@
 -- How to apply
 -- ------------
 --   docker compose -f docker-compose.prod.yml exec -T postgres psql \
---     -U "$POSTGRES_USER" -d "$POSTGRES_DB" -v ON_ERROR_STOP=1 \
+--     -U "$POSTGRES_USER" -d "$POSTGRES_DB" -v ON_ERROR_STOP=1 --single-transaction \
 --     < apps/api/drizzle/manual/2026-12-02_telemetry_main_thread_stall.sql
 --
 -- Rollback: not needed. An unused enum label is harmless; Postgres cannot

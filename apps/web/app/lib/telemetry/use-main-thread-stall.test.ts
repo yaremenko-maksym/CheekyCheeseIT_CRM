@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { renderHook } from '@testing-library/react'
-import { useMainThreadStall } from './use-main-thread-stall'
+import { MAX_STALL_REPORTS, useMainThreadStall } from './use-main-thread-stall'
 import { isTelemetryEnabled } from './config'
 import { trackMainThreadStall } from './events'
 import { HEARTBEAT_INTERVAL_MS } from './main-thread-stall'
@@ -69,6 +69,39 @@ describe('useMainThreadStall', () => {
     window.dispatchEvent(new Event('pageshow'))
     beat(250)
     expect(trackMainThreadStall).not.toHaveBeenCalled()
+  })
+
+  it.each(['freeze', 'resume'])('resets the baseline on a Page Lifecycle %s event', (type) => {
+    renderHook(() => useMainThreadStall())
+    beat(250)
+    clock += 5_000 // frozen by the browser, timers did not run
+    document.dispatchEvent(new Event(type))
+    beat(250)
+    beat(250)
+    expect(trackMainThreadStall).not.toHaveBeenCalled()
+  })
+
+  it('removes the freeze / resume listeners on unmount', () => {
+    const remove = vi.spyOn(document, 'removeEventListener')
+    const { unmount } = renderHook(() => useMainThreadStall())
+    unmount()
+    const types = remove.mock.calls.map(([type]) => type)
+    expect(types).toEqual(expect.arrayContaining(['visibilitychange', 'freeze', 'resume']))
+  })
+
+  it('does not report a gap above 60 s while visible (sleep / debugger pause)', () => {
+    renderHook(() => useMainThreadStall())
+    beat(250)
+    beat(60_001)
+    beat(250)
+    expect(trackMainThreadStall).not.toHaveBeenCalled()
+  })
+
+  it(`stops reporting after ${MAX_STALL_REPORTS} stalls`, () => {
+    renderHook(() => useMainThreadStall())
+    beat(250)
+    for (let i = 0; i < MAX_STALL_REPORTS + 5; i += 1) beat(1_500)
+    expect(trackMainThreadStall).toHaveBeenCalledTimes(MAX_STALL_REPORTS)
   })
 
   it('does nothing when telemetry is disabled', () => {
