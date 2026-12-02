@@ -159,9 +159,11 @@ export async function applyDropProjectPayout(
       payoutRequestId: requestId,
       txDate: paymentTxDate,
       // AC 2: the batch's latest income period, never the payment date. This branch needs
-      // paidIncomeTxs[0] (primaryProject comes from it), so the batch is never empty here and
-      // the fallback only satisfies the type.
-      periodMonth: latestIncomePeriodMonth(paidIncomeTxs) ?? kyivPeriodMonth(new Date()),
+      // paidIncomeTxs[0] (primaryProject comes from it), so the batch is never empty here. The
+      // fallback is the Kyiv month of the IOU's own txDate: the payment date, or "now" when none
+      // is given (as bookCompanyObligations stamps it).
+      periodMonth:
+        latestIncomePeriodMonth(paidIncomeTxs) ?? kyivPeriodMonth(paymentTxDate ?? new Date()),
       senior: { id: senior.id, role: senior.role, shareSnapshot: seniorShareSnapshot },
       drop: { id: dropUser.id, shareSnapshot: dropShareSnapshot },
       notePrefix: 'Drop payout',

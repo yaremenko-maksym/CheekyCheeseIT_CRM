@@ -413,6 +413,28 @@ describe.skipIf(!hasDatabaseUrl())(
       }
     })
 
+    it('S2-2: a database with the column but the old view (db:push) gets the view re-created', async () => {
+      await pool.query(`DROP VIEW non_deleted_transactions`)
+      const cols = await pool.query<{ column_name: string }>(
+        `SELECT column_name FROM information_schema.columns
+         WHERE table_name = 'transactions' AND column_name <> 'period_month'
+         ORDER BY ordinal_position`,
+      )
+      const list = cols.rows.map((r) => `"${r.column_name}"`).join(', ')
+      await pool.query(
+        `CREATE VIEW non_deleted_transactions AS
+         SELECT ${list} FROM transactions WHERE deleted_at IS NULL`,
+      )
+
+      await pool.query(migrationSql)
+
+      const view = await pool.query(
+        `SELECT 1 FROM information_schema.columns
+         WHERE table_name = 'non_deleted_transactions' AND column_name = 'period_month'`,
+      )
+      expect(view.rowCount).toBe(1)
+    })
+
     it('SO-2: with no NULL row the steps do not run, so a renamed source column does not fail the replay', async () => {
       // Without the guard plpgsql would plan step b and fail on the missing column. (A pending
       // obligations column: renaming a transactions column would break the `SELECT *` view.)

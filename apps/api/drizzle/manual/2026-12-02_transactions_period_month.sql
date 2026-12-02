@@ -16,9 +16,9 @@
 --   land in one period.
 --
 -- WHAT
---   1. If the column is missing: adds the nullable column (plan PR 4b sets NOT NULL later) and
---      re-creates the `non_deleted_transactions` view: it is `SELECT *`, and Postgres freezes a
---      view's column list at CREATE time.
+--   1. Adds the nullable column (plan PR 4b sets NOT NULL later) if it is missing, and
+--      re-creates the `non_deleted_transactions` view if it lacks the column: the view is
+--      `SELECT *`, and Postgres freezes a view's column list at CREATE time.
 --   2. Backfills every row still NULL with the same rules the API applies at insert
 --      (`apps/api/src/finance/period-month.util.ts`), in this order, each step touching only
 --      rows still NULL:
@@ -40,8 +40,8 @@
 --   3. Fails loud if any row is still NULL. The message carries the count only.
 --
 -- LOCKS
---   ADD COLUMN / CREATE OR REPLACE VIEW take an ACCESS EXCLUSIVE lock, so step 1 runs them only
---   when `transactions` has no `period_month` column yet (information_schema.columns): only the
+--   ADD COLUMN / CREATE OR REPLACE VIEW take an ACCESS EXCLUSIVE lock, so step 1 runs each only
+--   when its relation has no `period_month` column yet (information_schema.columns): only the
 --   first apply takes that lock; a replay takes none and never re-creates the view.
 --   `lock_timeout` (10s, transaction-local) bounds the wait for it on the first apply. If an
 --   old-API transaction holds a lock on transactions longer than that, this file FAILS
@@ -64,23 +64,29 @@
 
 SET LOCAL lock_timeout = '10s';
 
--- 1. The column and the view, only while the column is missing (see LOCKS): a replay on a
---    migrated database takes no ACCESS EXCLUSIVE lock and leaves the view alone.
+-- 1. The column, then the view, each only while it lacks `period_month` (see LOCKS): a replay
+--    on a migrated database takes no ACCESS EXCLUSIVE lock and leaves the view alone.
 DO $$
 BEGIN
-  IF EXISTS (
+  IF NOT EXISTS (
     SELECT 1 FROM information_schema.columns
     WHERE table_schema = current_schema()
       AND table_name = 'transactions'
       AND column_name = 'period_month'
   ) THEN
-    RETURN;
+    ALTER TABLE transactions ADD COLUMN IF NOT EXISTS period_month varchar(7);
   END IF;
 
-  ALTER TABLE transactions ADD COLUMN IF NOT EXISTS period_month varchar(7);
-
-  CREATE OR REPLACE VIEW non_deleted_transactions AS
-  SELECT * FROM transactions WHERE deleted_at IS NULL;
+  -- Checked on its own: a database that got the column from `db:push` keeps the old view.
+  IF NOT EXISTS (
+    SELECT 1 FROM information_schema.columns
+    WHERE table_schema = current_schema()
+      AND table_name = 'non_deleted_transactions'
+      AND column_name = 'period_month'
+  ) THEN
+    CREATE OR REPLACE VIEW non_deleted_transactions AS
+    SELECT * FROM transactions WHERE deleted_at IS NULL;
+  END IF;
 END
 $$;
 

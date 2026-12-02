@@ -74,9 +74,11 @@ export function latestIncomePeriodMonth(incomes: readonly PeriodSourceRow[]): st
 
 /** The incomes a payout request batches, as `latestIncomePeriodMonth` reads them at request
  * and settle time and as backfill step c groups them: any status, soft-deleted or not. Step c
- * also drops incomes linked to a pending obligation (as its source or closing row); that filter
- * matches no real income, because an obligation's source is the IOU row it was booked with and
- * its closing row is a SENIOR_PAID, never a SENIOR_INCOME / DROP_INCOME, so both sets match. */
+ * also drops incomes linked to a pending obligation (as its source or closing row). That filter
+ * removes no income of a request: an obligation's source is its IOU row (a legacy TOV_INCOME
+ * before that) and its closing row a SENIOR_PAID; a senior IOU settled in place does become a
+ * SENIOR_INCOME, but `settleObligationInTx` clears its `payoutRequestId`, so it belongs to no
+ * request. Both sets match. */
 export function payoutRequestIncomesWhere(payoutRequestId: string): SQL | undefined {
   return and(
     eq(transactions.payoutRequestId, payoutRequestId),
