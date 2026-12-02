@@ -5,7 +5,8 @@ import { NOTIFICATION_TITLES } from '@crm/shared'
 import type { DrizzleTx } from '../../database/types'
 import type { NotificationsService } from '../../notifications/notifications.service'
 import {
-  earlierEventsTodaySql,
+  ALERT_DEDUPE_PREFIX,
+  alertsTodaySql,
   SourceHealthAlertService,
   sourceLockSql,
   stateBeforeSql,
@@ -29,21 +30,9 @@ function transition(over: Partial<AlertTransition> = {}): AlertTransition {
     sourceId: '22222222-2222-4222-8222-222222222222',
     sourceName: 'remotive_api',
     to: { state: 'FAILING', reason: null, failures: 2 },
-    failures: 2,
     since: new Date('2026-03-02T08:00:00.000Z'),
     ...over,
   }
-}
-
-interface Earlier {
-  from: string | null
-  /** The reason of the previous TRANSITION, as `LAG(reason_code)` gives it (R3-2). */
-  fromReason?: string
-  /** The failure count of the previous TRANSITION, as `LAG(evidence.consecutiveFailures)` gives it. */
-  fromFailures?: number
-  to: string
-  reason?: string
-  failures?: number
 }
 
 function harness(
@@ -51,7 +40,8 @@ function harness(
     admins?: string[]
     /** The latest OTHER event of the source, as the log has it under the lock. */
     before?: { state: string; reason?: string; failures?: number } | null
-    earlier?: Earlier[]
+    /** Alerts this source already raised earlier the same Kyiv day, as the count query returns it. */
+    alertsToday?: number | string
   } = {},
 ) {
   const admins = (opts.admins ?? [ADMIN_A, ADMIN_B]).map((id) => ({ id }))
@@ -76,16 +66,7 @@ function harness(
               ],
       }
     }
-    return {
-      rows: (opts.earlier ?? []).map((e) => ({
-        prev_state: e.from,
-        prev_reason: e.fromReason ?? null,
-        prev_failures: e.fromFailures,
-        to_state: e.to,
-        reason_code: e.reason ?? null,
-        failures: e.failures,
-      })),
-    }
+    return { rows: [{ alerts: opts.alertsToday ?? 0 }] }
   })
   const where = vi.fn().mockResolvedValue(admins)
   const tx = { select: () => ({ from: () => ({ where }) }), execute } as unknown as DrizzleTx
@@ -100,8 +81,6 @@ function harness(
   return { service, tx, createManyInTx, emitInTx, execute, statements }
 }
 
-const entry: Earlier = { from: 'HEALTHY', to: 'FAILING', failures: 2 }
-const recovery: Earlier = { from: 'FAILING', to: 'HEALTHY' }
 const skipOf = (h: ReturnType<typeof harness>) => h.createManyInTx.mock.calls[0]![1][0].skipEmail
 
 describe('SourceHealthAlertService.alertOnTransition', () => {
@@ -133,8 +112,7 @@ describe('SourceHealthAlertService.alertOnTransition', () => {
     await h.service.alertOnTransition(
       h.tx,
       transition({
-        to: { state: 'CAPPED', reason: null },
-        failures: 5,
+        to: { state: 'CAPPED', reason: null, failures: 5 },
         since: new Date('2026-03-01T22:15:00.000Z'),
       }),
     )
@@ -151,7 +129,7 @@ describe('SourceHealthAlertService.alertOnTransition', () => {
     const h = harness({ before: { state: 'FAILING' } })
     await h.service.alertOnTransition(
       h.tx,
-      transition({ to: { state: 'CAPPED', reason: null }, failures: 5, since: null }),
+      transition({ to: { state: 'CAPPED', reason: null, failures: 5 }, since: null }),
     )
     expect(h.createManyInTx.mock.calls[0]![1][0].data).toMatchObject({
       failures: 5,
@@ -185,7 +163,7 @@ describe('SourceHealthAlertService.alertOnTransition', () => {
     const h = harness()
     await h.service.alertOnTransition(
       h.tx,
-      transition({ to: { state: 'FAILING', reason: null, failures: 1 }, failures: 1 }),
+      transition({ to: { state: 'FAILING', reason: null, failures: 1 } }),
     )
     expect(h.emitInTx).not.toHaveBeenCalled()
     expect(h.execute).not.toHaveBeenCalled()
@@ -197,7 +175,6 @@ describe('SourceHealthAlertService.alertOnTransition', () => {
       h.tx,
       transition({
         to: { state: 'FAILING', reason: 'ACCESS_CHANGED', failures: 2 },
-        failures: 2,
       }),
     )
     expect(h.createManyInTx).toHaveBeenCalledTimes(1)
@@ -236,7 +213,7 @@ describe('SourceHealthAlertService.alertOnTransition', () => {
     expect(h.statements).toHaveLength(3)
     expect(h.statements[0]).toContain('pg_advisory_xact_lock')
     expect(h.statements[1]).toContain('LIMIT 1')
-    expect(h.statements[2]).toContain('prev_reason')
+    expect(h.statements[2]).toContain('AS alerts')
     expect(h.emitInTx).toHaveBeenCalledTimes(1)
   })
 
@@ -266,118 +243,26 @@ describe('SourceHealthAlertService.alertOnTransition', () => {
     expect(growth.createManyInTx.mock.calls[0]![1][0].data.reason).toBe('PAYLOAD_GROWTH')
   })
 
-  it('with 2 alerting entries earlier today the 3rd still emails; with 3 it does not', async () => {
-    const two = harness({ earlier: [entry, recovery, entry, recovery] })
+  it('with 2 alerts raised earlier today the 3rd still emails; with 3 it does not', async () => {
+    const two = harness({ alertsToday: 2 })
     await two.service.alertOnTransition(two.tx, transition())
     expect(skipOf(two)).toBe(false)
 
-    const three = harness({ earlier: [entry, recovery, entry, recovery, entry, recovery] })
+    // The driver may hand a count over as text.
+    const three = harness({ alertsToday: '3' })
     await three.service.alertOnTransition(three.tx, transition())
     expect(
       three.createManyInTx.mock.calls[0]![1].map((i: { skipEmail: boolean }) => i.skipEmail),
     ).toEqual([true, true])
   })
 
-  it('counts only entries: events that were not alert entries never use up the budget', async () => {
-    const h = harness({
-      earlier: [
-        { from: 'HEALTHY', to: 'SILENT' },
-        { from: 'SILENT', to: 'HEALTHY' },
-        { from: 'HEALTHY', to: 'SILENT' },
-        { from: 'SILENT', to: 'HEALTHY' },
-      ],
-    })
-    await h.service.alertOnTransition(h.tx, transition())
-    expect(skipOf(h)).toBe(false)
-  })
-
-  it('a single failure never uses up the email budget: it is not an alert entry', async () => {
-    const once = { from: 'HEALTHY', to: 'FAILING', failures: 1 }
-    const h = harness({ earlier: [once, recovery, once, recovery, once, recovery] })
-    await h.service.alertOnTransition(h.tx, transition())
-    expect(skipOf(h)).toBe(false)
-  })
-
-  it('a count missing from the row reads as 0: a FAILING with no count is no entry and uses no budget', async () => {
-    const noCount = { from: 'HEALTHY', to: 'FAILING' }
-    const h = harness({ earlier: [noCount, recovery, noCount, recovery, noCount, recovery] })
-    await h.service.alertOnTransition(h.tx, transition())
-    expect(skipOf(h)).toBe(false)
-  })
-
-  it('a FAILING before with no count is a streak start: the second failure is still the entry', async () => {
+  it('a CAPPED alert with no count on its target says so with null, not undefined', async () => {
     const h = harness({ before: { state: 'FAILING' } })
-    await h.service.alertOnTransition(h.tx, transition())
-    expect(h.createManyInTx).toHaveBeenCalledTimes(1)
-  })
-
-  it('a reason-only change inside one state is not an entry, so it never uses up the email budget', async () => {
-    const reasonOnly = {
-      from: 'FAILING',
-      fromFailures: 2,
-      to: 'FAILING',
-      reason: 'ACCESS_CHANGED',
-      failures: 2,
-    }
-    const h = harness({ earlier: [reasonOnly, reasonOnly, reasonOnly] })
-    await h.service.alertOnTransition(h.tx, transition())
-    expect(skipOf(h)).toBe(false)
-  })
-
-  it('DEGRADED counts toward the budget only with the SCHEMA_DRIFT reason', async () => {
-    const drift = { from: 'HEALTHY', to: 'DEGRADED', reason: 'SCHEMA_DRIFT' }
-    const recoveryD = { from: 'DEGRADED', to: 'HEALTHY' }
-    const used = harness({
-      earlier: [drift, recoveryD, drift, recoveryD, drift, recoveryD],
-    })
-    await used.service.alertOnTransition(used.tx, transition())
-    expect(skipOf(used)).toBe(true)
-
-    const slow = { from: 'HEALTHY', to: 'DEGRADED', reason: 'SLOW' }
-    const unused = harness({ earlier: [slow, recoveryD, slow, recoveryD, slow, recoveryD] })
-    await unused.service.alertOnTransition(unused.tx, transition())
-    expect(skipOf(unused)).toBe(false)
-  })
-
-  it('a SCHEMA_DRIFT <-> PAYLOAD_GROWTH change counts as an entry, judged with the previous reason (R3-2)', async () => {
-    const drift = { from: 'HEALTHY', to: 'DEGRADED', reason: 'SCHEMA_DRIFT' }
-    const toGrowth = {
-      from: 'DEGRADED',
-      fromReason: 'SCHEMA_DRIFT',
-      to: 'DEGRADED',
-      reason: 'PAYLOAD_GROWTH',
-    }
-    const toDrift = {
-      from: 'DEGRADED',
-      fromReason: 'PAYLOAD_GROWTH',
-      to: 'DEGRADED',
-      reason: 'SCHEMA_DRIFT',
-    }
-    const used = harness({ earlier: [drift, toGrowth, toDrift] })
-    await used.service.alertOnTransition(used.tx, transition())
-    expect(skipOf(used)).toBe(true)
-
-    // A non-alerting DEGRADED reason before it: the change into an alerting one is an entry.
-    const fromSlow = {
-      from: 'DEGRADED',
-      fromReason: 'SLOW',
-      to: 'DEGRADED',
-      reason: 'SCHEMA_DRIFT',
-    }
-    const slowStart = harness({ earlier: [fromSlow, toGrowth, toDrift] })
-    await slowStart.service.alertOnTransition(slowStart.tx, transition())
-    expect(skipOf(slowStart)).toBe(true)
-
-    // The same alerting reason again (a racing duplicate) is not an entry and leaves budget.
-    const dup = {
-      from: 'DEGRADED',
-      fromReason: 'SCHEMA_DRIFT',
-      to: 'DEGRADED',
-      reason: 'SCHEMA_DRIFT',
-    }
-    const dupDay = harness({ earlier: [drift, dup, dup] })
-    await dupDay.service.alertOnTransition(dupDay.tx, transition())
-    expect(skipOf(dupDay)).toBe(false)
+    await h.service.alertOnTransition(
+      h.tx,
+      transition({ to: { state: 'CAPPED', reason: null }, since: null }),
+    )
+    expect(h.createManyInTx.mock.calls[0]![1][0].data.failures).toBeNull()
   })
 
   it('sends to no one when there is no active admin (the query already excludes archived users)', async () => {
@@ -410,26 +295,24 @@ describe('the statements (pinned)', () => {
     }
   })
 
-  it('earlier today: bounded to the Kyiv day plus its one predecessor, this event excluded, each with the previous reason', () => {
-    const q = dialect.sqlToQuery(earlierEventsTodaySql(t))
+  it("alerts today: this source's other events of the Kyiv day that carry an alert notification", () => {
+    const q = dialect.sqlToQuery(alertsTodaySql(t))
     const k = 'Europe/Kyiv'
     expect(q.params).toEqual([
-      ...[t.sourceId, t.eventId, t.at],
-      ...[t.sourceId, t.eventId, t.at, k, k],
+      ...[t.sourceId, t.eventId],
       ...[t.at, k, k],
       ...[t.at, k, k],
+      ALERT_DEDUPE_PREFIX,
     ])
+    expect(ALERT_DEDUPE_PREFIX).toBe('SOURCE_HEALTH_ALERT:')
     for (const fragment of [
-      'SELECT prev_state, prev_reason, prev_failures, to_state, reason_code, failures FROM (',
-      'LAG(to_state) OVER w AS prev_state, LAG(reason_code) OVER w AS prev_reason',
-      "LAG((evidence->>'consecutiveFailures')::int) OVER w AS prev_failures",
-      'FROM job_source_health_events',
-      "WHERE source_id = $1 AND kind = 'TRANSITION' AND id <> $2 AND at <= $3",
-      "WHERE source_id = $4 AND kind = 'TRANSITION' AND id <> $5 AND at < (date_trunc('day', $6::timestamptz AT TIME ZONE $7) AT TIME ZONE $8)",
-      'ORDER BY at DESC, id DESC LIMIT 1),',
-      "(date_trunc('day', $9::timestamptz AT TIME ZONE $10) AT TIME ZONE $11))",
-      'WINDOW w AS (ORDER BY at, id)',
-      "WHERE at >= (date_trunc('day', $12::timestamptz AT TIME ZONE $13) AT TIME ZONE $14)",
+      'SELECT count(*)::int AS alerts FROM job_source_health_events e',
+      'WHERE e.source_id = $1 AND e.id <> $2',
+      "AND e.at >= (date_trunc('day', $3::timestamptz AT TIME ZONE $4) AT TIME ZONE $5)",
+      "AND e.at < (date_trunc('day', $6::timestamptz AT TIME ZONE $7) AT TIME ZONE $8) + interval '1 day'",
+      'AND EXISTS (SELECT 1 FROM notifications n',
+      "WHERE n.type = 'SOURCE_HEALTH_ALERT'",
+      'AND n.dedupe_key = $9::text || e.id::text)',
     ]) {
       expect(q.sql, fragment).toContain(fragment)
     }

@@ -217,7 +217,6 @@ export class JobSourceHealthService {
               sourceId: source.id,
               sourceName: source.manifestId ?? source.type,
               to: streak,
-              failures: source.consecutiveFailures,
               since: null,
             }),
           )
@@ -267,7 +266,6 @@ export class JobSourceHealthService {
             reason: verdict.reasonCode,
             failures: source.consecutiveFailures,
           },
-          failures: source.consecutiveFailures,
           since: runs.find((r) => r.runId === firstBad)?.startedAt ?? null,
         })
       })

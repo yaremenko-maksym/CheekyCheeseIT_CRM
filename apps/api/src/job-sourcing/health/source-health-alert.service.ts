@@ -11,9 +11,9 @@
  *     its predecessor, finds no ENTRY, and sends nothing. The state before is therefore taken from
  *     the log under the lock, never from the pass's earlier read;
  *  3. who: active ADMIN users only (`activeAdminIds`);
- *  4. email or in-app only: at most 3 alert emails per source per Kyiv day, counted from the event
- *     log itself (the alerting entries of this source earlier the same Kyiv day, under the same
- *     lock, so two entries cannot both take the third slot).
+ *  4. email or in-app only: at most 3 alert emails per source per Kyiv day, counted from the alerts
+ *     actually raised (this source's events of the same Kyiv day that carry an alert notification,
+ *     streak alerts included, under the same lock, so two alerts cannot both take the third slot).
  *
  * The whole body runs under `NotificationsService.emitInTx`, a savepoint: a failure here is logged
  * and reported, and never rolls back the health event.
@@ -32,13 +32,16 @@ export interface AlertTransition {
   readonly sourceId: string
   /** The manifest id (or the type) — an object name, never a URL. */
   readonly sourceName: string
+  /** `to.failures` is the consecutive-failure count; a CAPPED alert carries it. */
   readonly to: StateRef
-  /** Consecutive failures and when the first failing run began; carried by a CAPPED alert. */
-  readonly failures: number
+  /** When the first failing run began; carried by a CAPPED alert. */
   readonly since: Date | null
 }
 
 const KYIV = 'Europe/Kyiv'
+
+/** An alert's dedupe key is this prefix plus the id of the event it belongs to. */
+export const ALERT_DEDUPE_PREFIX = 'SOURCE_HEALTH_ALERT:'
 
 /** One lock per source, held to the end of the alert transaction. */
 export function sourceLockSql(sourceId: string): SQL {
@@ -54,37 +57,23 @@ export function stateBeforeSql(t: AlertTransition): SQL {
 }
 
 /**
- * The earlier TRANSITION events of this source on the Kyiv day of `t.at` (this event excluded),
- * each with the `(state, reason)` it came from, taken with the same ordering (`at, id`) as
- * `stateBeforeSql` takes it live: the previous TRANSITION's `to_state` and `reason_code`
- * (`LAG` over `at, id`). The live read takes the latest committed transition, so under racing
- * passes the two can differ in which event they treat as the entry (the daily total almost always
- * matches). The reason is needed because DEGRADED alerts for two reasons, so DEGRADED/SCHEMA_DRIFT
- * -> DEGRADED/PAYLOAD_GROWTH is an entry and DEGRADED/SCHEMA_DRIFT -> DEGRADED/SCHEMA_DRIFT (a racing
- * duplicate) is not (fix round 3, R3-2). Bounded: the window starts at the last event before
- * Kyiv midnight (so the first event of the day has its predecessor), never the whole history.
- * Exported so a unit spec can pin the statements; their behaviour is
+ * How many alerts this source raised earlier on the Kyiv day of `t.at` (this event excluded): its
+ * events of that day that carry a `SOURCE_HEALTH_ALERT` notification. Notifications carry no source
+ * id, so the key is the event id inside the dedupe key. Counting raised alerts, not entries rebuilt
+ * from the log, is what makes a FAILING streak alert count: it is raised on a pass that writes no
+ * event, keyed on the FAILING event before it. A streak alert therefore falls on its FAILING
+ * event's Kyiv day. Exported so a unit spec can pin the statement; its behaviour is
  * `source-health-alerts.integration.spec.ts`.
  */
-export function earlierEventsTodaySql(t: AlertTransition): SQL {
+export function alertsTodaySql(t: AlertTransition): SQL {
   const midnight = sql`(date_trunc('day', ${t.at}::timestamptz AT TIME ZONE ${KYIV}) AT TIME ZONE ${KYIV})`
-  const others = sql`source_id = ${t.sourceId} AND kind = 'TRANSITION' AND id <> ${t.eventId}`
   return sql`
-    SELECT prev_state, prev_reason, prev_failures, to_state, reason_code, failures FROM (
-      SELECT at, to_state, reason_code,
-             (evidence->>'consecutiveFailures')::int AS failures,
-             LAG(to_state) OVER w AS prev_state, LAG(reason_code) OVER w AS prev_reason,
-             LAG((evidence->>'consecutiveFailures')::int) OVER w AS prev_failures
-        FROM job_source_health_events
-       WHERE ${others} AND at <= ${t.at}
-         AND at >= COALESCE(
-           (SELECT at FROM job_source_health_events
-             WHERE ${others} AND at < ${midnight}
-             ORDER BY at DESC, id DESC LIMIT 1),
-           ${midnight})
-      WINDOW w AS (ORDER BY at, id)
-    ) day
-     WHERE at >= ${midnight}`
+    SELECT count(*)::int AS alerts FROM job_source_health_events e
+     WHERE e.source_id = ${t.sourceId} AND e.id <> ${t.eventId}
+       AND e.at >= ${midnight} AND e.at < ${midnight} + interval '1 day'
+       AND EXISTS (SELECT 1 FROM notifications n
+                    WHERE n.type = 'SOURCE_HEALTH_ALERT'
+                      AND n.dedupe_key = ${ALERT_DEDUPE_PREFIX}::text || e.id::text)`
 }
 
 type Row = Record<string, string | null>
@@ -101,7 +90,7 @@ export class SourceHealthAlertService {
       await sp.execute(sourceLockSql(t.sourceId))
       const entered = isAlertEntry(await this.stateBefore(sp, t), t.to)
       if (entered === null) return
-      const emailAllowed = emailBudgetLeft(await this.earlierEntriesToday(sp, t))
+      const emailAllowed = emailBudgetLeft(await this.alertsToday(sp, t))
       const admins = await activeAdminIds(sp)
       const capped = entered === 'CAPPED'
       await this.notifications.createManyInTx(
@@ -115,11 +104,11 @@ export class SourceHealthAlertService {
             state: entered,
             // The cause rides along so a DEGRADED alert names it (sources-10 N1).
             reason: t.to.reason,
-            failures: capped ? t.failures : null,
+            failures: capped ? (t.to.failures ?? null) : null,
             since: capped && t.since !== null ? t.since.toISOString() : null,
           },
           // One alert per transition event; a redelivery of the same event finds the row.
-          dedupeKey: `SOURCE_HEALTH_ALERT:${t.eventId}`,
+          dedupeKey: `${ALERT_DEDUPE_PREFIX}${t.eventId}`,
           skipEmail: !emailAllowed,
         })),
       )
@@ -135,25 +124,9 @@ export class SourceHealthAlertService {
     }
   }
 
-  private async earlierEntriesToday(sp: DrizzleTx, t: AlertTransition): Promise<number> {
-    const result = await sp.execute(earlierEventsTodaySql(t))
-    return result.rows.filter((row) => {
-      const r = row as Row
-      return (
-        isAlertEntry(
-          {
-            state: r['prev_state'] ?? null,
-            reason: r['prev_reason'] ?? null,
-            failures: countOf(r['prev_failures']),
-          },
-          {
-            state: r['to_state'] ?? null,
-            reason: r['reason_code'] ?? null,
-            failures: countOf(r['failures']),
-          },
-        ) !== null
-      )
-    }).length
+  private async alertsToday(sp: DrizzleTx, t: AlertTransition): Promise<number> {
+    const row = (await sp.execute(alertsTodaySql(t))).rows[0] as Row
+    return Number(row['alerts'])
   }
 }
 

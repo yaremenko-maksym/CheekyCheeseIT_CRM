@@ -21,12 +21,13 @@ import { SourceHealthAlertService } from './source-health-alert.service'
  *  - AC 1: entering FAILING enqueues one notification (and one email) per ACTIVE ADMIN, none to any
  *    other role.
  *  - AC 2: staying FAILING across passes enqueues nothing more.
- *  - AC 3: the 4th alerting entry of one source in one Kyiv day is in-app only (no 4th email).
+ *  - AC 3: the 4th alert of one source in one Kyiv day is in-app only (no 4th email), FAILING
+ *    streak alerts included (raised on a pass that writes no event).
  *  - AC 4: a deactivated (archived) ADMIN receives nothing.
  * Plus: the cap is per KYIV day (events either side of Kyiv midnight), and two racing passes
  * produce one alert, not two (CR-M-1).
  *
- * AC 1, 2 and 4 drive the real detector pass. AC 3, the midnight case and the race drive the alert
+ * AC 1, 2, 4 and the streak budget case drive the real detector pass. AC 3, the midnight case and the race drive the alert
  * service directly with events at FIXED instants, so no result depends on the wall clock.
  * NEVER crm_db; DATABASE_URL points at a scratch database, inline.
  */
@@ -91,8 +92,8 @@ function plusMinutes(iso: string, minutes: number): string {
 
 /**
  * One transition at a FIXED instant, written and alerted in one transaction, as the pass does.
- * Every fired FAILING is the second consecutive failure (the alert threshold), so the event carries
- * `consecutiveFailures: 2` in its evidence, as the pass writes it.
+ * `failures` is the `evidence.consecutiveFailures` the event carries; by default a fired FAILING is
+ * the second consecutive failure (the alert threshold) and any other state follows a success (0).
  */
 async function fire(
   sourceId: string,
@@ -101,9 +102,9 @@ async function fire(
   fromState: string | null,
   toState: string,
   reason: string | null = null,
+  failures = toState === 'FAILING' ? 2 : 0,
   hold?: () => Promise<void>,
 ): Promise<void> {
-  const failures = 2
   await session.databaseService.db.transaction(async (tx) => {
     const [event] = await tx
       .insert(jobSourceHealthEvents)
@@ -123,7 +124,6 @@ async function fire(
       sourceId,
       sourceName,
       to: { state: toState, reason, failures },
-      failures,
       since: null,
     })
     if (hold !== undefined) await hold()
@@ -262,6 +262,41 @@ describe.skipIf(!hasDatabaseUrl())('U5a ADMIN alerts on health transitions', () 
     expect(await alertsFor(manifestId)).toHaveLength(first * 2)
   })
 
+  it('AC 3 with the real pass: the 4th FAILING streak alert of a Kyiv day is in-app only', async () => {
+    // Each cycle is fail (FAILING event, count 1, no alert), fail (streak alert keyed on that event,
+    // no new event), recover. The events take the database clock, so the four cycles fall on one Kyiv
+    // day unless the run straddles Kyiv midnight (milliseconds wide).
+    const sourceId = await fx.source({ type: 'REMOTIVE_API', hostKey: null })
+    const manifestId = await fx.manifestIdOf(sourceId)
+    const emailsPerCycle: number[][] = []
+    for (let cycle = 0; cycle < 4; cycle++) {
+      const before = (await alertsFor(manifestId)).length
+      await setFailures(sourceId, 1)
+      await health.runDetectorPass(NOW)
+      await setFailures(sourceId, 2)
+      await health.runDetectorPass(NOW)
+      await setFailures(sourceId, 0)
+      await health.runDetectorPass(NOW)
+      const raised = (await alertsFor(manifestId)).slice(before)
+      expect(raised.length).toBeGreaterThanOrEqual(2)
+      emailsPerCycle.push(raised.map((r) => r.email_rows))
+    }
+    const { rows } = await admin.query<{ failures: number }>(
+      `SELECT (evidence->>'consecutiveFailures')::int AS failures FROM job_source_health_events
+        WHERE source_id = $1 AND to_state = 'FAILING' ORDER BY at, id`,
+      [sourceId],
+    )
+    // The pass wrote each FAILING event at the first failure, so the alert is the streak branch's.
+    expect(rows.map((r) => r.failures)).toEqual([1, 1, 1, 1])
+    expect(
+      emailsPerCycle
+        .slice(0, 3)
+        .flat()
+        .every((n) => n === 1),
+    ).toBe(true)
+    expect(emailsPerCycle[3]!.every((n) => n === 0)).toBe(true)
+  })
+
   it('AC 3: the 4th alerting entry of one source in one Kyiv day is in-app only (fixed clock)', async () => {
     const sourceId = await fx.source({ type: 'REMOTIVE_API', hostKey: null })
     const name = await fx.manifestIdOf(sourceId)
@@ -331,10 +366,19 @@ describe.skipIf(!hasDatabaseUrl())('U5a ADMIN alerts on health transitions', () 
     const released = new Promise<void>((resolve) => (release = resolve))
 
     // Pass A writes its event, alerts, and holds its transaction open.
-    const a = fire(sourceId, name, '2026-03-11T10:00:00Z', 'HEALTHY', 'FAILING', null, async () => {
-      firstHasAlerted()
-      await released
-    })
+    const a = fire(
+      sourceId,
+      name,
+      '2026-03-11T10:00:00Z',
+      'HEALTHY',
+      'FAILING',
+      null,
+      2,
+      async () => {
+        firstHasAlerted()
+        await released
+      },
+    )
     await alerted
     // Pass B wrote the SAME transition from the same stale previous state; its alert must wait for
     // A's lock, then find A's event as its predecessor.
