@@ -40,6 +40,7 @@ import { documents, transactions, transactionAuditLog } from '../database/schema
 import * as schema from '../database/schema'
 import { hasDatabaseUrl } from '../test/require-real-db'
 import { resolveTransactionDate } from './transaction-date.util'
+import { withPeriodMonth } from './period-month.util'
 
 // ── Users (seed ids, mirror receipt-replace.integration.spec.ts) ─────────────
 
@@ -198,13 +199,21 @@ describe.skipIf(!hasDatabaseUrl())(
         // tx_date is NOT NULL (backlog 338); the value a real writer persists.
         txDate: resolveTransactionDate(null),
       }
-      await db.insert(transactions).values([
-        { ...baseTx, id: TX_URL, status: 'VALIDATED', currency: 'USD' },
-        { ...baseTx, id: TX_USDT, status: 'VALIDATED', currency: 'USDT' },
-        { ...baseTx, id: TX_FILE, status: 'VALIDATED', currency: 'USD' },
-        { ...baseTx, id: TX_PAID, status: 'PAID', currency: 'USD', receiptExternalUrl: ANY_URL },
-        { ...baseTx, id: TX_OLD, status: 'PAID', currency: 'USD' },
-      ])
+      await db
+        .insert(transactions)
+        .values([
+          withPeriodMonth({ ...baseTx, id: TX_URL, status: 'VALIDATED', currency: 'USD' }),
+          withPeriodMonth({ ...baseTx, id: TX_USDT, status: 'VALIDATED', currency: 'USDT' }),
+          withPeriodMonth({ ...baseTx, id: TX_FILE, status: 'VALIDATED', currency: 'USD' }),
+          withPeriodMonth({
+            ...baseTx,
+            id: TX_PAID,
+            status: 'PAID',
+            currency: 'USD',
+            receiptExternalUrl: ANY_URL,
+          }),
+          withPeriodMonth({ ...baseTx, id: TX_OLD, status: 'PAID', currency: 'USD' }),
+        ])
     })
 
     afterAll(async () => {
@@ -377,17 +386,19 @@ describe.skipIf(!hasDatabaseUrl())(
         .where(eq(transactions.id, SYS_ID))
         .catch(() => undefined)
       await expect(
-        db.insert(transactions).values({
-          id: SYS_ID,
-          type: 'SALARY',
-          status: 'PENDING',
-          amount: '800',
-          currency: 'USD',
-          salaryMonth: '2026-07',
-          receiverId: ARTEM.id,
-          createdBy: ADMIN.id,
-          txDate: resolveTransactionDate(null),
-        }),
+        db.insert(transactions).values(
+          withPeriodMonth({
+            id: SYS_ID,
+            type: 'SALARY',
+            status: 'PENDING',
+            amount: '800',
+            currency: 'USD',
+            salaryMonth: '2026-07',
+            receiverId: ARTEM.id,
+            createdBy: ADMIN.id,
+            txDate: resolveTransactionDate(null),
+          }),
+        ),
       ).resolves.toBeDefined()
 
       const found = await svc.findOne(SYS_ID, ADMIN)

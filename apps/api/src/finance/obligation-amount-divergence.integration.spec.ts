@@ -27,6 +27,7 @@ import {
 import * as schema from '../database/schema'
 import { hasDatabaseUrl } from '../test/require-real-db'
 import { resolveTransactionDate } from './transaction-date.util'
+import { withPeriodMonth } from './period-month.util'
 
 /**
  * task-fix-obligation-amount-divergence (backlog 181, L3 in
@@ -348,15 +349,17 @@ describe.skipIf(!hasDatabaseUrl())(
       // Fund the pool generously so the POSITIVE-path settle always clears —
       // the negative-path test deliberately edits the amount to exceed the
       // CURRENT balance instead of relying on this seed being "small".
-      await dbSvc.db.insert(transactions).values({
-        type: 'COMPANY_DEPOSIT',
-        status: 'PAID',
-        amount: '100000',
-        currency: 'USDT',
-        senderLabel: DEPOSIT_LABEL,
-        createdBy: MAKSYM_ID,
-        txDate: resolveTransactionDate(null),
-      })
+      await dbSvc.db.insert(transactions).values(
+        withPeriodMonth({
+          type: 'COMPANY_DEPOSIT',
+          status: 'PAID',
+          amount: '100000',
+          currency: 'USDT',
+          senderLabel: DEPOSIT_LABEL,
+          createdBy: MAKSYM_ID,
+          txDate: resolveTransactionDate(null),
+        }),
+      )
     })
 
     afterAll(async () => {

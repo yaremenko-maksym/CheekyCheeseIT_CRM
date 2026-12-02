@@ -22,6 +22,7 @@ import { companyAccount, projects, transactions, users } from '../database/schem
 import * as schema from '../database/schema'
 import { hasDatabaseUrl } from '../test/require-real-db'
 import { resolveTransactionDate } from './transaction-date.util'
+import { withPeriodMonth } from './period-month.util'
 
 /**
  * task-salary-company-account — company-account LEDGER + RECONCILIATION (real DB).
@@ -178,15 +179,17 @@ describe.skipIf(!hasDatabaseUrl())(
 
     // Seed a confirmed company deposit so the balance covers `amount`.
     async function seedDeposit(amount: number) {
-      await dbSvc.db.insert(transactions).values({
-        type: 'COMPANY_DEPOSIT',
-        status: 'PAID',
-        amount: String(amount),
-        currency: 'USDT',
-        senderId: SENIOR.id,
-        createdBy: ADMIN.id,
-        txDate: resolveTransactionDate(null),
-      })
+      await dbSvc.db.insert(transactions).values(
+        withPeriodMonth({
+          type: 'COMPANY_DEPOSIT',
+          status: 'PAID',
+          amount: String(amount),
+          currency: 'USDT',
+          senderId: SENIOR.id,
+          createdBy: ADMIN.id,
+          txDate: resolveTransactionDate(null),
+        }),
+      )
     }
 
     // DISPLAY balance via the public endpoint service (GLOBAL aggregate).
@@ -423,18 +426,20 @@ describe.skipIf(!hasDatabaseUrl())(
         await seedDeposit(1000) // would otherwise easily cover the expense below
 
         const fixtureId = 'ca110000-0000-4000-ee00-000000000001'
-        await dbSvc.db.insert(transactions).values({
-          id: fixtureId,
-          type: 'EXPENSE',
-          status: 'PAID',
-          amount: '250',
-          currency: 'UAH',
-          senderId: ADMIN.id,
-          fundingSource: 'COMPANY_ACCOUNT',
-          createdBy: ADMIN.id,
-          notes: OFF_CURRENCY_FIXTURE_NOTES,
-          txDate: resolveTransactionDate(null),
-        })
+        await dbSvc.db.insert(transactions).values(
+          withPeriodMonth({
+            id: fixtureId,
+            type: 'EXPENSE',
+            status: 'PAID',
+            amount: '250',
+            currency: 'UAH',
+            senderId: ADMIN.id,
+            fundingSource: 'COMPANY_ACCOUNT',
+            createdBy: ADMIN.id,
+            notes: OFF_CURRENCY_FIXTURE_NOTES,
+            txDate: resolveTransactionDate(null),
+          }),
+        )
         try {
           // Baseline captured AFTER the fixture row is committed (the fixture
           // itself is EXPENSE/COMPANY_ACCOUNT/createdBy=ADMIN — it inherently
@@ -526,20 +531,22 @@ describe.skipIf(!hasDatabaseUrl())(
       async function seedPendingCompanySalary(amount: number): Promise<string> {
         const [row] = await dbSvc.db
           .insert(transactions)
-          .values({
-            type: 'SALARY',
-            status: 'PENDING',
-            amount: String(amount),
-            currency: 'USDT',
-            senderId: null,
-            senderLabel: 'COMPANY',
-            receiverId: JUNIOR.id,
-            salaryMonth: '2026-06',
-            fundingSource: 'COMPANY_ACCOUNT',
-            // Created "yesterday" so we can prove txDate becomes the PAY date.
-            txDate: new Date('2026-05-01T00:00:00Z'),
-            createdBy: ADMIN.id,
-          })
+          .values(
+            withPeriodMonth({
+              type: 'SALARY',
+              status: 'PENDING',
+              amount: String(amount),
+              currency: 'USDT',
+              senderId: null,
+              senderLabel: 'COMPANY',
+              receiverId: JUNIOR.id,
+              salaryMonth: '2026-06',
+              fundingSource: 'COMPANY_ACCOUNT',
+              // Created "yesterday" so we can prove txDate becomes the PAY date.
+              txDate: new Date('2026-05-01T00:00:00Z'),
+              createdBy: ADMIN.id,
+            }),
+          )
           .returning()
         return row!.id
       }
@@ -605,18 +612,20 @@ describe.skipIf(!hasDatabaseUrl())(
         const id = await seedPendingCompanySalary(400)
 
         const fixtureId = 'ca110000-0000-4000-ee00-000000000002'
-        await dbSvc.db.insert(transactions).values({
-          id: fixtureId,
-          type: 'EXPENSE',
-          status: 'PAID',
-          amount: '250',
-          currency: 'UAH',
-          senderId: ADMIN.id,
-          fundingSource: 'COMPANY_ACCOUNT',
-          createdBy: ADMIN.id,
-          notes: OFF_CURRENCY_FIXTURE_NOTES,
-          txDate: resolveTransactionDate(null),
-        })
+        await dbSvc.db.insert(transactions).values(
+          withPeriodMonth({
+            id: fixtureId,
+            type: 'EXPENSE',
+            status: 'PAID',
+            amount: '250',
+            currency: 'UAH',
+            senderId: ADMIN.id,
+            fundingSource: 'COMPANY_ACCOUNT',
+            createdBy: ADMIN.id,
+            notes: OFF_CURRENCY_FIXTURE_NOTES,
+            txDate: resolveTransactionDate(null),
+          }),
+        )
         try {
           await expect(
             txSvc.paySalary(
@@ -647,7 +656,7 @@ describe.skipIf(!hasDatabaseUrl())(
         //   −dividend 150, −salary(COMPANY) 250, −expense(COMPANY) 120
         //   → net delta = 1000 + 200 + 300 − 150 − 250 − 120 = 980
         await dbSvc.db.insert(transactions).values([
-          {
+          withPeriodMonth({
             type: 'COMPANY_DEPOSIT',
             status: 'PAID',
             amount: '1000',
@@ -655,8 +664,8 @@ describe.skipIf(!hasDatabaseUrl())(
             senderId: SENIOR.id,
             createdBy: ADMIN.id,
             txDate: resolveTransactionDate(null),
-          },
-          {
+          }),
+          withPeriodMonth({
             type: 'PAYOUT',
             status: 'PAID',
             amount: '200',
@@ -665,8 +674,8 @@ describe.skipIf(!hasDatabaseUrl())(
             fundingSource: 'COMPANY_ACCOUNT',
             createdBy: ADMIN.id,
             txDate: resolveTransactionDate(null),
-          },
-          {
+          }),
+          withPeriodMonth({
             type: 'ADMIN_INCOME',
             status: 'PAID',
             amount: '300',
@@ -675,8 +684,8 @@ describe.skipIf(!hasDatabaseUrl())(
             fundingSource: 'COMPANY_ACCOUNT',
             createdBy: ADMIN.id,
             txDate: resolveTransactionDate(null),
-          },
-          {
+          }),
+          withPeriodMonth({
             type: 'DIVIDEND_TO_ADMIN',
             status: 'PAID',
             amount: '150',
@@ -684,8 +693,8 @@ describe.skipIf(!hasDatabaseUrl())(
             receiverId: ADMIN.id,
             createdBy: ADMIN.id,
             txDate: resolveTransactionDate(null),
-          },
-          {
+          }),
+          withPeriodMonth({
             type: 'SALARY',
             status: 'PAID',
             amount: '250',
@@ -695,8 +704,8 @@ describe.skipIf(!hasDatabaseUrl())(
             fundingSource: 'COMPANY_ACCOUNT',
             createdBy: ADMIN.id,
             txDate: resolveTransactionDate(null),
-          },
-          {
+          }),
+          withPeriodMonth({
             type: 'EXPENSE',
             status: 'PAID',
             amount: '120',
@@ -705,7 +714,7 @@ describe.skipIf(!hasDatabaseUrl())(
             fundingSource: 'COMPANY_ACCOUNT',
             createdBy: ADMIN.id,
             txDate: resolveTransactionDate(null),
-          },
+          }),
         ])
 
         // RECONCILIATION (the core AC6 claim): the DISPLAY balance and the GATE
@@ -726,7 +735,7 @@ describe.skipIf(!hasDatabaseUrl())(
       it('non-COMPANY_ACCOUNT salary/expense/admin-income do NOT affect the balance', async () => {
         const baseline = await myContribution()
         await dbSvc.db.insert(transactions).values([
-          {
+          withPeriodMonth({
             type: 'COMPANY_DEPOSIT',
             status: 'PAID',
             amount: '500',
@@ -734,9 +743,9 @@ describe.skipIf(!hasDatabaseUrl())(
             senderId: SENIOR.id,
             createdBy: ADMIN.id,
             txDate: resolveTransactionDate(null),
-          },
+          }),
           // ADMIN_PERSONAL salary — must NOT debit the company balance.
-          {
+          withPeriodMonth({
             type: 'SALARY',
             status: 'PAID',
             amount: '999',
@@ -746,9 +755,9 @@ describe.skipIf(!hasDatabaseUrl())(
             fundingSource: 'ADMIN_PERSONAL',
             createdBy: ADMIN.id,
             txDate: resolveTransactionDate(null),
-          },
+          }),
           // Legacy expense (NULL funding) — must NOT debit.
-          {
+          withPeriodMonth({
             type: 'EXPENSE',
             status: 'PAID',
             amount: '888',
@@ -756,9 +765,9 @@ describe.skipIf(!hasDatabaseUrl())(
             senderId: ADMIN.id,
             createdBy: ADMIN.id,
             txDate: resolveTransactionDate(null),
-          },
+          }),
           // Legacy admin income (NULL funding) — must NOT credit.
-          {
+          withPeriodMonth({
             type: 'ADMIN_INCOME',
             status: 'PAID',
             amount: '777',
@@ -766,7 +775,7 @@ describe.skipIf(!hasDatabaseUrl())(
             receiverId: ADMIN.id,
             createdBy: ADMIN.id,
             txDate: resolveTransactionDate(null),
-          },
+          }),
         ])
         // Only the +500 deposit moved OUR scoped contribution; the ADMIN_PERSONAL
         // salary, legacy expense and legacy admin-income are all ignored by the

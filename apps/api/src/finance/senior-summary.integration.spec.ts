@@ -23,6 +23,7 @@ import { payoutRequests, projects, transactions, users } from '../database/schem
 import * as schema from '../database/schema'
 import { hasDatabaseUrl } from '../test/require-real-db'
 import { resolveTransactionDate } from './transaction-date.util'
+import { withPeriodMonth } from './period-month.util'
 
 /**
  * SENIOR dashboard — senior-summary real-backend integration spec (real
@@ -372,7 +373,7 @@ describe.skipIf(!hasDatabaseUrl())(
 
       // ── Seed income transactions ────────────────────────────────────────────
       await db.insert(transactions).values([
-        {
+        withPeriodMonth({
           id: TX_A_INCOME_PAID_1,
           type: 'SENIOR_INCOME',
           status: 'PAID',
@@ -384,8 +385,8 @@ describe.skipIf(!hasDatabaseUrl())(
           txDate: thisMonth,
           createdAt: thisMonth,
           createdBy: SENIOR_A.id,
-        },
-        {
+        }),
+        withPeriodMonth({
           id: TX_A_INCOME_PAID_2,
           type: 'SENIOR_INCOME',
           status: 'PAID',
@@ -397,8 +398,8 @@ describe.skipIf(!hasDatabaseUrl())(
           txDate: lastMonth,
           createdAt: lastMonth,
           createdBy: SENIOR_A.id,
-        },
-        {
+        }),
+        withPeriodMonth({
           // PENDING → must NOT count toward seniorShareIncome.
           id: TX_A_INCOME_PENDING,
           type: 'SENIOR_INCOME',
@@ -411,8 +412,8 @@ describe.skipIf(!hasDatabaseUrl())(
           txDate: thisMonth,
           createdAt: thisMonth,
           createdBy: SENIOR_A.id,
-        },
-        {
+        }),
+        withPeriodMonth({
           // SENIOR_B's PAID income — must NEVER surface in SENIOR_A's summary.
           id: TX_B_INCOME_PAID,
           type: 'SENIOR_INCOME',
@@ -425,8 +426,8 @@ describe.skipIf(!hasDatabaseUrl())(
           txDate: thisMonth,
           createdAt: thisMonth,
           createdBy: SENIOR_B.id,
-        },
-        {
+        }),
+        withPeriodMonth({
           // task-senior-dashboard-enhance: seed the salary in a NON-USD currency
           // (UAH) so the mySalaryStatus test proves the salary-currency bug fix —
           // the DTO must echo the row's real currency, NOT a hard-coded USD.
@@ -442,7 +443,7 @@ describe.skipIf(!hasDatabaseUrl())(
           createdAt: thisMonth,
           createdBy: ADMIN.id,
           txDate: resolveTransactionDate(null, thisMonth),
-        },
+        }),
       ])
 
       // ── Seed payout_requests ──────────────────────────────────────────────────

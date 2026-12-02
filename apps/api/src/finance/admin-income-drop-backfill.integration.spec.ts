@@ -190,8 +190,9 @@ async function seedIncome(
   // MED-B, testing the cutoff boundary itself) still pass `createdAt`
   // explicitly and are unaffected.
   await query(
-    `INSERT INTO transactions (id, type, status, amount, currency, sender_label, receiver_id, project_id, created_by, tx_date, deleted_at, created_at)
-     VALUES ($1, 'ADMIN_INCOME', 'PAID', $2, $3, 'Backfill Spec Co', $4, $5, $4, $6::timestamptz, $7, $6::timestamptz)`,
+    `INSERT INTO transactions (id, type, status, amount, currency, sender_label, receiver_id, project_id, created_by, tx_date, deleted_at, created_at, period_month)
+     VALUES ($1, 'ADMIN_INCOME', 'PAID', $2, $3, 'Backfill Spec Co', $4, $5, $4, $6::timestamptz, $7, $6::timestamptz,
+             to_char($6::timestamptz AT TIME ZONE 'Europe/Kyiv', 'YYYY-MM'))`,
     [
       id,
       amount,
@@ -206,8 +207,9 @@ async function seedIncome(
 
 async function seedUntaggedDropShareRow(id: string, projectId: string): Promise<void> {
   await query(
-    `INSERT INTO transactions (id, type, status, amount, currency, sender_label, receiver_id, recipient_id, project_id, created_by, drop_share_percent, drop_share_percent_source, tx_date)
-     VALUES ($1, 'DROP_PENDING_PAYOUT', 'PENDING_PAYMENT', '25', 'USDT', 'COMPANY', $2, $2, $3, $4, 5, 'USER_DEFAULT', $5)`,
+    `INSERT INTO transactions (id, type, status, amount, currency, sender_label, receiver_id, recipient_id, project_id, created_by, drop_share_percent, drop_share_percent_source, tx_date, period_month)
+     VALUES ($1, 'DROP_PENDING_PAYOUT', 'PENDING_PAYMENT', '25', 'USDT', 'COMPANY', $2, $2, $3, $4, 5, 'USER_DEFAULT', $5,
+             to_char($5::timestamptz AT TIME ZONE 'Europe/Kyiv', 'YYYY-MM'))`,
     [id, DROP_ID, projectId, ADMIN_ID, resolveTransactionDate(null)],
   )
 }
@@ -217,8 +219,9 @@ async function seedUntaggedDropShareRow(id: string, projectId: string): Promise<
  * FOP-period artefact the ambiguity guard must now catch. */
 async function seedDropIncome(projectId: string): Promise<void> {
   await query(
-    `INSERT INTO transactions (type, status, amount, currency, receiver_id, recipient_id, project_id, created_by, drop_share_percent, drop_share_percent_source, tx_date)
-     VALUES ('DROP_INCOME', 'VALIDATED', '400', 'USDT', $1, $1, $2, $1, 5, 'USER_DEFAULT', $3)`,
+    `INSERT INTO transactions (type, status, amount, currency, receiver_id, recipient_id, project_id, created_by, drop_share_percent, drop_share_percent_source, tx_date, period_month)
+     VALUES ('DROP_INCOME', 'VALIDATED', '400', 'USDT', $1, $1, $2, $1, 5, 'USER_DEFAULT', $3,
+             to_char($3::timestamptz AT TIME ZONE 'Europe/Kyiv', 'YYYY-MM'))`,
     [DROP_ID, projectId, resolveTransactionDate(null)],
   )
 }

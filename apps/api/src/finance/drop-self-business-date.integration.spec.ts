@@ -49,6 +49,7 @@ import { transactions, users } from '../database/schema'
 import * as schema from '../database/schema'
 import { hasDatabaseUrl } from '../test/require-real-db'
 import { resolveTransactionDate } from './transaction-date.util'
+import { withPeriodMonth } from './period-month.util'
 
 const DROP_USER: SessionUser = {
   id: 'bd700000-0000-4000-aa00-000000000001',
@@ -151,21 +152,22 @@ describe.skipIf(!hasDatabaseUrl())(
       // state rather than colliding on the primary key.
       await db.delete(transactions).where(inArray(transactions.id, ALL_TX_IDS))
 
-      const income = (id: string, createdAt: string, txDate: string | null, amount: string) => ({
-        id,
-        type: 'DROP_INCOME' as const,
-        status: 'PENDING' as const,
-        amount,
-        currency: 'USDT',
-        receiverId: DROP_USER.id,
-        recipientId: DROP_USER.id,
-        senderLabel: 'BD Client Co',
-        createdAt: new Date(createdAt),
-        // tx_date is NOT NULL (backlog 338): a row entered without a chosen date
-        // stores what the writer persists for it.
-        txDate: txDate ? new Date(txDate) : resolveTransactionDate(null, new Date(createdAt)),
-        createdBy: DROP_USER.id,
-      })
+      const income = (id: string, createdAt: string, txDate: string | null, amount: string) =>
+        withPeriodMonth({
+          id,
+          type: 'DROP_INCOME' as const,
+          status: 'PENDING' as const,
+          amount,
+          currency: 'USDT',
+          receiverId: DROP_USER.id,
+          recipientId: DROP_USER.id,
+          senderLabel: 'BD Client Co',
+          createdAt: new Date(createdAt),
+          // tx_date is NOT NULL (backlog 338): a row entered without a chosen date
+          // stores what the writer persists for it.
+          txDate: txDate ? new Date(txDate) : resolveTransactionDate(null, new Date(createdAt)),
+          createdBy: DROP_USER.id,
+        })
 
       await db.insert(transactions).values([
         income(IN_BY_TXDATE, '2026-07-05T09:00:00.000Z', '2026-06-15T00:00:00.000Z', '100'),
@@ -188,7 +190,7 @@ describe.skipIf(!hasDatabaseUrl())(
         income(EDGE_TO_LAST_INSTANT, '2026-05-01T09:00:00.000Z', '2026-06-30T23:59:59.999Z', '800'),
         income(EDGE_TO_ONE_MS_AFTER, '2026-05-01T09:00:00.000Z', '2026-07-01T00:00:00.000Z', '900'),
         // Outgoing payments (drop → company): `senderId`-scoped, type PAYOUT.
-        {
+        withPeriodMonth({
           id: PAYMENT_DATED,
           type: 'PAYOUT' as const,
           status: 'PAID' as const,
@@ -198,8 +200,8 @@ describe.skipIf(!hasDatabaseUrl())(
           createdAt: new Date('2026-07-05T09:00:00.000Z'),
           txDate: new Date('2026-06-20T00:00:00.000Z'),
           createdBy: DROP_USER.id,
-        },
-        {
+        }),
+        withPeriodMonth({
           id: PAYMENT_UNDATED,
           type: 'PAYOUT' as const,
           status: 'PAID' as const,
@@ -209,7 +211,7 @@ describe.skipIf(!hasDatabaseUrl())(
           createdAt: new Date('2026-08-01T09:00:00.000Z'),
           txDate: resolveTransactionDate(null, new Date('2026-08-01T09:00:00.000Z')),
           createdBy: DROP_USER.id,
-        },
+        }),
       ])
     })
 

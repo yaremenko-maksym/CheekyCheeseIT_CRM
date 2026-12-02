@@ -22,6 +22,7 @@ import { transactions, users } from '../database/schema'
 import * as schema from '../database/schema'
 import { hasDatabaseUrl } from '../test/require-real-db'
 import { resolveTransactionDate } from './transaction-date.util'
+import { withPeriodMonth } from './period-month.util'
 
 /**
  * task-salary-no-admin-receiver (security-MED #222) — real-DB integration spec.
@@ -263,16 +264,18 @@ describe.skipIf(!hasDatabaseUrl())(
       // task-salary-company-account: large company deposit so company-funded
       // salaries (the new default) pass the balance gate. The salary amounts in
       // this suite total well under 1e6.
-      await db.insert(transactions).values({
-        id: NAR_DEPOSIT_ID,
-        type: 'COMPANY_DEPOSIT',
-        status: 'PAID',
-        amount: '1000000',
-        currency: 'USDT',
-        senderId: SENIOR_RECEIVER.id,
-        createdBy: ADMIN_CALLER.id,
-        txDate: resolveTransactionDate(null),
-      })
+      await db.insert(transactions).values(
+        withPeriodMonth({
+          id: NAR_DEPOSIT_ID,
+          type: 'COMPANY_DEPOSIT',
+          status: 'PAID',
+          amount: '1000000',
+          currency: 'USDT',
+          senderId: SENIOR_RECEIVER.id,
+          createdBy: ADMIN_CALLER.id,
+          txDate: resolveTransactionDate(null),
+        }),
+      )
     }, 30_000)
 
     afterAll(async () => {

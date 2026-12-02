@@ -28,6 +28,7 @@ import { makeTelemetryErrorsStub } from '../telemetry/__test-helpers__/telemetry
 import { hasDatabaseUrl } from '../test/require-real-db'
 import type { TransactionsService } from './transactions.service'
 import { makeTransactionsService } from './__test-helpers__/make-transactions-service'
+import { withPeriodMonth } from './period-month.util'
 
 /**
  * SPEC-L-2 (PR #1213 follow-up) — a business-date change on a row with a live
@@ -149,16 +150,18 @@ describe.skipIf(!hasDatabaseUrl())(
     /** A PAID salary with a live, COMPANY-signed invoice built by the real service. */
     async function seedSalaryWithInvoice(): Promise<{ id: string; doc: string }> {
       const id = randomUUID()
-      await db.insert(transactions).values({
-        id,
-        type: 'SALARY',
-        status: 'PAID',
-        amount: '1000',
-        currency: 'USD',
-        receiverId: JUNIOR_ID,
-        createdBy: ADMIN_ID,
-        txDate: new Date(`${STORED_DAY}T12:00:00.000Z`),
-      })
+      await db.insert(transactions).values(
+        withPeriodMonth({
+          id,
+          type: 'SALARY',
+          status: 'PAID',
+          amount: '1000',
+          currency: 'USD',
+          receiverId: JUNIOR_ID,
+          createdBy: ADMIN_ID,
+          txDate: new Date(`${STORED_DAY}T12:00:00.000Z`),
+        }),
+      )
       await invoices.autoCreateForSalary(id)
       const doc = (await row(id)).invoiceDocumentId
       expect(doc).not.toBeNull()

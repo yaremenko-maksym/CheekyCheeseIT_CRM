@@ -14,6 +14,7 @@ import { transactions, users } from '../database/schema'
 import * as schema from '../database/schema'
 import { hasDatabaseUrl } from '../test/require-real-db'
 import { resolveTransactionDate } from './transaction-date.util'
+import { withPeriodMonth } from './period-month.util'
 
 /**
  * BIZ-19 — createDividend idempotency: duplicate submission with the same
@@ -135,16 +136,18 @@ describe.skipIf(!hasDatabaseUrl())('BIZ-19 — createDividend idempotency-key (r
   }
 
   async function seedDeposit(amount: number) {
-    await dbSvc.db.insert(transactions).values({
-      id: DEPOSIT_ID,
-      type: 'COMPANY_DEPOSIT' as never,
-      status: 'PAID' as never,
-      amount: String(amount),
-      currency: 'USDT' as never,
-      senderId: SENIOR.id,
-      createdBy: ADMIN.id,
-      txDate: resolveTransactionDate(null),
-    })
+    await dbSvc.db.insert(transactions).values(
+      withPeriodMonth({
+        id: DEPOSIT_ID,
+        type: 'COMPANY_DEPOSIT' as never,
+        status: 'PAID' as never,
+        amount: String(amount),
+        currency: 'USDT' as never,
+        senderId: SENIOR.id,
+        createdBy: ADMIN.id,
+        txDate: resolveTransactionDate(null),
+      }),
+    )
   }
 
   beforeAll(async () => {

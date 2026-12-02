@@ -22,6 +22,7 @@ import {
 import * as schema from '../database/schema'
 import { hasDatabaseUrl } from '../test/require-real-db'
 import { resolveTransactionDate } from './transaction-date.util'
+import { withPeriodMonth } from './period-month.util'
 
 /**
  * task-drop-share-pending-parity — REAL-DB integration for the manual backfill
@@ -272,21 +273,23 @@ describe.skipIf(!hasDatabaseUrl())('drop-share-pending-parity backfill script (r
       .returning()
     const [tx] = await dbSvc.db
       .insert(transactions)
-      .values({
-        type: 'PAYOUT_DROP',
-        status: 'PAID',
-        amount,
-        currency: 'USDT',
-        senderId: null,
-        senderLabel: 'COMPANY',
-        receiverId: DROP_A.id,
-        recipientId: DROP_A.id,
-        projectId: PROJECT_ID,
-        payoutRequestId: pr!.id,
-        txHash: '0x' + 'a'.repeat(64),
-        createdBy: DROP_A.id,
-        txDate: resolveTransactionDate(null),
-      })
+      .values(
+        withPeriodMonth({
+          type: 'PAYOUT_DROP',
+          status: 'PAID',
+          amount,
+          currency: 'USDT',
+          senderId: null,
+          senderLabel: 'COMPANY',
+          receiverId: DROP_A.id,
+          recipientId: DROP_A.id,
+          projectId: PROJECT_ID,
+          payoutRequestId: pr!.id,
+          txHash: '0x' + 'a'.repeat(64),
+          createdBy: DROP_A.id,
+          txDate: resolveTransactionDate(null),
+        }),
+      )
       .returning()
     return { txId: tx!.id, payoutRequestId: pr!.id }
   }
@@ -297,25 +300,27 @@ describe.skipIf(!hasDatabaseUrl())('drop-share-pending-parity backfill script (r
   async function seedLegacyClosedRow(amount: string): Promise<{ txId: string }> {
     const [tx] = await dbSvc.db
       .insert(transactions)
-      .values({
-        type: 'PAYOUT_DROP',
-        status: 'PAID',
-        amount,
-        currency: 'USDT',
-        senderId: null,
-        senderLabel: 'COMPANY',
-        receiverId: DROP_A.id,
-        recipientId: DROP_A.id,
-        projectId: PROJECT_ID,
-        payoutRequestId: null,
-        // Explicit `false` — a legacy-closed row is DEFINITIVELY non-cascade
-        // (round 3, LOW: the column is nullable/no-default, so an omitted
-        // value here would be NULL = "unknown", not the same as "verified
-        // safe"; this seed represents a row we KNOW is safe).
-        dropCascadeOrigin: false,
-        createdBy: ADMIN.id,
-        txDate: resolveTransactionDate(null),
-      })
+      .values(
+        withPeriodMonth({
+          type: 'PAYOUT_DROP',
+          status: 'PAID',
+          amount,
+          currency: 'USDT',
+          senderId: null,
+          senderLabel: 'COMPANY',
+          receiverId: DROP_A.id,
+          recipientId: DROP_A.id,
+          projectId: PROJECT_ID,
+          payoutRequestId: null,
+          // Explicit `false` — a legacy-closed row is DEFINITIVELY non-cascade
+          // (round 3, LOW: the column is nullable/no-default, so an omitted
+          // value here would be NULL = "unknown", not the same as "verified
+          // safe"; this seed represents a row we KNOW is safe).
+          dropCascadeOrigin: false,
+          createdBy: ADMIN.id,
+          txDate: resolveTransactionDate(null),
+        }),
+      )
       .returning()
     return { txId: tx!.id }
   }
@@ -337,20 +342,22 @@ describe.skipIf(!hasDatabaseUrl())('drop-share-pending-parity backfill script (r
       .returning()
     const [tx] = await dbSvc.db
       .insert(transactions)
-      .values({
-        type: 'PAYOUT_DROP',
-        status: 'PAID',
-        amount,
-        currency: 'USDT',
-        senderId: DROP_A.id,
-        senderLabel: 'DPCA Self Loop',
-        receiverId: DROP_A.id,
-        recipientId: DROP_A.id,
-        projectId: PROJECT_ID,
-        payoutRequestId: pr!.id,
-        createdBy: DROP_A.id,
-        txDate: resolveTransactionDate(null),
-      })
+      .values(
+        withPeriodMonth({
+          type: 'PAYOUT_DROP',
+          status: 'PAID',
+          amount,
+          currency: 'USDT',
+          senderId: DROP_A.id,
+          senderLabel: 'DPCA Self Loop',
+          receiverId: DROP_A.id,
+          recipientId: DROP_A.id,
+          projectId: PROJECT_ID,
+          payoutRequestId: pr!.id,
+          createdBy: DROP_A.id,
+          txDate: resolveTransactionDate(null),
+        }),
+      )
       .returning()
     return { txId: tx!.id }
   }

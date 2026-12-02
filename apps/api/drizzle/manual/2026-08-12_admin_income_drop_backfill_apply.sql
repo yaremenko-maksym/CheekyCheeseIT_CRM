@@ -123,7 +123,8 @@ usdt_drop_incomes AS (
     t.project_id,
     t.amount,
     t.created_by,
-    t.tx_date
+    t.tx_date,
+    t.period_month
   FROM transactions t
   JOIN projects p ON p.id = t.project_id
   CROSS JOIN bounds b
@@ -189,6 +190,7 @@ SELECT
   u.amount,
   u.created_by,
   u.tx_date,
+  u.period_month,
   p.drop_id,
   COALESCE(p.drop_share_percent_override, d.drop_share_percent, 5) AS resolved_percent,
   CASE
@@ -231,14 +233,17 @@ WITH ins AS (
     -- tx_date is NOT NULL since 2026-10-27_transactions_tx_date_not_null.sql. The live
     -- writer (bookCompanyObligations, called from admin-income) gives the drop IOU the
     -- source income's txDate, so the backfill does the same.
-    tx_date
+    tx_date,
+    -- period_month is NOT NULL since 2026-12-03_transactions_period_month_not_null.sql. The
+    -- live writer gives the drop IOU the source income's period, so the backfill does the same.
+    period_month
   )
   SELECT
     'DROP_PENDING_PAYOUT', 'PENDING_PAYMENT', tgt.share_amount, 'USDT', NULL,
     'COMPANY', tgt.drop_id, tgt.drop_id, tgt.project_id, false,
     tgt.resolved_percent, tgt.percent_source,
     'Backfill 2026-08-12 (task-admin-income-drop-backfill) — historical drop IOU for admin-income ' || tgt.income_id,
-    tgt.created_by, tgt.income_id, tgt.tx_date
+    tgt.created_by, tgt.income_id, tgt.tx_date, tgt.period_month
   FROM _aidb_targets tgt
   RETURNING id AS created_id, source_income_transaction_id AS income_id
 )

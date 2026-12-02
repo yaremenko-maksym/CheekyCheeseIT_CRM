@@ -25,6 +25,7 @@ import { transactions, users } from '../database/schema'
 import * as schema from '../database/schema'
 import { hasDatabaseUrl } from '../test/require-real-db'
 import { resolveTransactionDate } from './transaction-date.util'
+import { withPeriodMonth } from './period-month.util'
 
 /**
  * Audit 2026-06-27 (findings #2/#3) — REAL-controller RBAC integration for the
@@ -346,19 +347,21 @@ describe.skipIf(!hasDatabaseUrl())(
           const db = dbSvc.db
           await db.delete(transactions).where(inArray(transactions.id, [DROP_TX_ID]))
           // Seed a REJECTED DROP_INCOME owned by DROP (receiverId = DROP.id)
-          await db.insert(transactions).values({
-            id: DROP_TX_ID,
-            type: 'DROP_INCOME',
-            status: 'REJECTED',
-            amount: '50',
-            currency: 'USDT',
-            senderId: null,
-            receiverId: DROP.id,
-            recipientId: DROP.id,
-            createdBy: DROP.id,
-            rejectionReason: 'test rejection',
-            txDate: resolveTransactionDate(null),
-          })
+          await db.insert(transactions).values(
+            withPeriodMonth({
+              id: DROP_TX_ID,
+              type: 'DROP_INCOME',
+              status: 'REJECTED',
+              amount: '50',
+              currency: 'USDT',
+              senderId: null,
+              receiverId: DROP.id,
+              recipientId: DROP.id,
+              createdBy: DROP.id,
+              rejectionReason: 'test rejection',
+              txDate: resolveTransactionDate(null),
+            }),
+          )
         }, 15_000)
 
         afterAll(async () => {

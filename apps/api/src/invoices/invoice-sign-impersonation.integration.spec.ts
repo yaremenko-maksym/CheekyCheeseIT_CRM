@@ -49,6 +49,7 @@ import { InvoicesController } from './invoices.controller'
 import { InvoicePdfService } from './invoice-pdf.service'
 import { InvoicesService } from './invoices.service'
 import { resolveTransactionDate } from '../finance/transaction-date.util'
+import { withPeriodMonth } from '../finance/period-month.util'
 
 /** In-memory S3 fake — copied from invoice-signature-integrity.integration.spec.ts. */
 class FakeS3Service {
@@ -146,16 +147,18 @@ describe.skipIf(!hasDatabaseUrl())(
       // impersonated request below WOULD succeed and write a real
       // COUNTERPARTY row here.
       txId = randomUUID()
-      await db.insert(transactions).values({
-        id: txId,
-        type: 'SALARY',
-        status: 'PAID',
-        amount: '1000',
-        currency: 'USD',
-        receiverId: JUNIOR_ID,
-        createdBy: ADMIN_ID,
-        txDate: resolveTransactionDate(null),
-      })
+      await db.insert(transactions).values(
+        withPeriodMonth({
+          id: txId,
+          type: 'SALARY',
+          status: 'PAID',
+          amount: '1000',
+          currency: 'USD',
+          receiverId: JUNIOR_ID,
+          createdBy: ADMIN_ID,
+          txDate: resolveTransactionDate(null),
+        }),
+      )
       await invoicesService.autoCreateForSalary(txId)
 
       const moduleRef = await Test.createTestingModule({
