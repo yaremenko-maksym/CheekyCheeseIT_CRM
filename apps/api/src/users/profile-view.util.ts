@@ -72,7 +72,14 @@ export function computePendingSeniorShare(
 export type FilteredUser = Omit<
   User,
   // createdById: manager-role plan PR 3, a scope input for the server, not part of the profile.
-  'email' | 'googleId' | 'pendingSeniorSharePercent' | 'locale' | 'createdById'
+  // managerSharePercent: manager-role plan PR 5a, finance data read only through the ADMIN
+  // manager-share setter's response; the profile view does not carry it.
+  | 'email'
+  | 'googleId'
+  | 'pendingSeniorSharePercent'
+  | 'locale'
+  | 'createdById'
+  | 'managerSharePercent'
 > & {
   email: string | null
   personalEmail: string | null
