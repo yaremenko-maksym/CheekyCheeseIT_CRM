@@ -225,6 +225,9 @@ END $$;
 CREATE TABLE IF NOT EXISTS _drop_share_pending_parity_backup_20260727 (
   LIKE transactions INCLUDING ALL
 );
+-- A backup table created before transactions.period_month existed lacks it (the CREATE above
+-- is skipped when the table exists), so the INSERT below would fail 42703 on a re-run.
+ALTER TABLE _drop_share_pending_parity_backup_20260727 ADD COLUMN IF NOT EXISTS period_month varchar(7);
 
 INSERT INTO _drop_share_pending_parity_backup_20260727 (
   id, type, status, amount, currency, sender_id, sender_label, receiver_id,
@@ -234,8 +237,9 @@ INSERT INTO _drop_share_pending_parity_backup_20260727 (
   validated_by, validated_at, rejection_reason, notes, salary_month, tx_date,
   created_by, created_at, updated_at, funding_source, idempotency_key,
   drop_share_percent, drop_share_percent_source,
-  -- period_month: `LIKE ... INCLUDING ALL` copies its NOT NULL (since
-  -- 2026-12-03_transactions_period_month_not_null.sql), so the backup carries it.
+  -- period_month: a fresh `LIKE ... INCLUDING ALL` table copies its NOT NULL (since
+  -- 2026-12-03_transactions_period_month_not_null.sql); an older table gets it from the
+  -- ALTER above, nullable. Either way the backup carries it.
   period_month
 )
 SELECT

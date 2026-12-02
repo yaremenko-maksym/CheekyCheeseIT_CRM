@@ -736,4 +736,23 @@ describe.skipIf(!hasDatabaseUrl())('drop-share-pending-parity backfill script (r
     })
     expect(converted!.type).toBe('DROP_PENDING_PAYOUT')
   })
+
+  it('S1-1 (PR #1577): a backup table created on a schema before period_month still takes a re-run', async () => {
+    // Make sure the backup table exists, then strip it back to the pre-PR-4 shape: on prod it
+    // was created long before transactions.period_month, and CREATE TABLE IF NOT EXISTS skips.
+    await runBackfill()
+    await _pool!.query(
+      `ALTER TABLE _drop_share_pending_parity_backup_20260727 DROP COLUMN IF EXISTS period_month`,
+    )
+    const { txId: pathBId } = await seedPathBRow('17')
+
+    await runBackfill()
+
+    const backupRow = await _pool!.query<{ period_month: string | null }>(
+      `SELECT period_month FROM _drop_share_pending_parity_backup_20260727 WHERE id = $1`,
+      [pathBId],
+    )
+    expect(backupRow.rowCount).toBe(1)
+    expect(backupRow.rows[0]!.period_month).toMatch(/^\d{4}-\d{2}$/)
+  })
 })

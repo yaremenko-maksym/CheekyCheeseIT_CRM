@@ -172,9 +172,9 @@ describe.skipIf(!hasDatabaseUrl())(
     })
 
     it('fails fast (lock_timeout, 55P03) instead of queueing behind a lock the old API holds', async () => {
-      await pool.query(
-        `UPDATE transactions SET period_month = '2026-12' WHERE period_month IS NULL`,
-      )
+      // The 2 NULL rows from AC 2 are still there on purpose: the file must take ACCESS
+      // EXCLUSIVE BEFORE it counts them (no lock upgrade), so it waits for the lock and fails
+      // 55P03. A count under a lighter lock would not wait and would raise the count message.
       const holder = await pool.connect()
       try {
         await holder.query('BEGIN')
@@ -189,6 +189,9 @@ describe.skipIf(!hasDatabaseUrl())(
         holder.release()
       }
       expect(await isNotNull()).toBe(false)
+      await pool.query(
+        `UPDATE transactions SET period_month = '2026-12' WHERE period_month IS NULL`,
+      )
     }, 40_000)
 
     it('with 0 NULL rows the first apply takes the lock and sets NOT NULL without rewriting data', async () => {

@@ -18,24 +18,30 @@
 --   - Three-way guard on information_schema.columns (the same schema as the ALTER):
 --       column missing     -> RAISE (PR 4's file did not run: stop the deploy);
 --       is_nullable = 'NO' -> NOTICE and return: a replay takes no table lock and writes nothing;
---       is_nullable = 'YES'-> fail-loud count of NULL rows, then SET NOT NULL.
+--       is_nullable = 'YES'-> LOCK TABLE ... ACCESS EXCLUSIVE, fail-loud count of NULL rows,
+--                             then SET NOT NULL. The lock comes first, so the count and the
+--                             ALTER run under one lock with no upgrade (no lock-upgrade deadlock
+--                             with a concurrent API transaction).
 --   - The fail-loud message carries the count only, never row data: the deploy log is public.
 --   - No data rewrite. SET NOT NULL scans the table once under ACCESS EXCLUSIVE, on the first
 --     apply only; the table is small, so the lock is held for milliseconds.
---   - `lock_timeout` (10s, transaction-local) bounds the wait for that lock. If one of the
---     still-serving old API's transactions holds a lock on transactions longer than that, this
---     file FAILS (lock_not_available) instead of queueing every read and write behind the
---     ALTER. The deploy stops before the container swap and the old API keeps serving; retry.
+--   - `lock_timeout` (10s, transaction-local) bounds the wait for that lock, on the first apply
+--     only. While this file waits, new queries on transactions queue behind its pending lock,
+--     for up to 10s. If one of the still-serving old API's transactions holds a lock on
+--     transactions longer than that, this file FAILS 55P03 (lock_not_available), the queue
+--     drains, and the deploy stops before the container swap; the old API keeps serving. Retry.
 --
 -- VIEW
 --   `non_deleted_transactions` needs nothing: a view column never carries NOT NULL in
 --   Postgres, and the view already has `period_month` (PR 4's file). The view is not touched.
 --
--- ROLLBACK (schema): ALTER TABLE transactions ALTER COLUMN period_month DROP NOT NULL;
---   Rolling the API image back to PR 4 or later is safe without it: those images write the
---   column on every insert. An image BELOW PR 4 inserts transactions without it, so each such
---   insert fails 23502 until the constraint is dropped (the deploy's rollback guard already
---   refuses a target that lacks this file).
+-- ROLLBACK
+--   Image: the deploy's rollback-target file guard refuses any target commit that lacks this
+--   file, PR 4 included, so an automatic rollback can only go to a commit that ships it.
+--   Images from PR 4 on write the column on every insert; an image below PR 4 does not, and
+--   each of its inserts would fail 23502 while the constraint stands.
+--   Schema: a manual step, never run by the deploy (runbook docs/runbooks/deployment.md §9):
+--     ALTER TABLE transactions ALTER COLUMN period_month DROP NOT NULL;
 -- =============================================================================
 
 SET LOCAL lock_timeout = '10s';
@@ -60,6 +66,8 @@ BEGIN
     RETURN;
   END IF;
 
+  -- Take the ALTER's lock BEFORE the count: no ACCESS SHARE -> ACCESS EXCLUSIVE upgrade later.
+  LOCK TABLE transactions IN ACCESS EXCLUSIVE MODE;
   SELECT count(*) INTO null_rows FROM transactions WHERE period_month IS NULL;
   IF null_rows > 0 THEN
     RAISE EXCEPTION 'transactions.period_month NOT NULL refused: % row(s) still have period_month IS NULL', null_rows;
