@@ -89,7 +89,11 @@ function plusMinutes(iso: string, minutes: number): string {
   return new Date(Date.parse(iso) + minutes * 60_000).toISOString()
 }
 
-/** One transition at a FIXED instant, written and alerted in one transaction, as the pass does. */
+/**
+ * One transition at a FIXED instant, written and alerted in one transaction, as the pass does.
+ * Every fired FAILING is the second consecutive failure (the alert threshold), so the event carries
+ * `consecutiveFailures: 2` in its evidence, as the pass writes it.
+ */
 async function fire(
   sourceId: string,
   sourceName: string,
@@ -99,6 +103,7 @@ async function fire(
   reason: string | null = null,
   hold?: () => Promise<void>,
 ): Promise<void> {
+  const failures = 2
   await session.databaseService.db.transaction(async (tx) => {
     const [event] = await tx
       .insert(jobSourceHealthEvents)
@@ -108,6 +113,7 @@ async function fire(
         fromState,
         toState,
         reasonCode: reason,
+        evidence: { consecutiveFailures: failures },
         at: new Date(at),
       } as typeof jobSourceHealthEvents.$inferInsert)
       .returning({ id: jobSourceHealthEvents.id, at: jobSourceHealthEvents.at })
@@ -116,8 +122,8 @@ async function fire(
       at: event!.at,
       sourceId,
       sourceName,
-      to: { state: toState, reason },
-      failures: 1,
+      to: { state: toState, reason, failures },
+      failures,
       since: null,
     })
     if (hold !== undefined) await hold()
@@ -183,10 +189,22 @@ describe.skipIf(!hasDatabaseUrl())('U5a ADMIN alerts on health transitions', () 
     }
   })
 
-  it('AC 1 + 4: entering FAILING alerts every ACTIVE admin once, with one email each, and nobody else', async () => {
+  it('a single failure is no alert: FAILING is recorded, nobody is notified', async () => {
     const sourceId = await fx.source({ type: 'REMOTIVE_API', hostKey: null })
     const manifestId = await fx.manifestIdOf(sourceId)
     await setFailures(sourceId, 1)
+
+    await health.runDetectorPass(NOW)
+
+    expect(await alertsFor(manifestId)).toHaveLength(0)
+  })
+
+  it('AC 1 + 4: the second consecutive failure alerts every ACTIVE admin once, with one email each, and nobody else', async () => {
+    const sourceId = await fx.source({ type: 'REMOTIVE_API', hostKey: null })
+    const manifestId = await fx.manifestIdOf(sourceId)
+    await setFailures(sourceId, 1)
+    await health.runDetectorPass(NOW)
+    await setFailures(sourceId, 2)
 
     await health.runDetectorPass(NOW)
 
@@ -203,34 +221,44 @@ describe.skipIf(!hasDatabaseUrl())('U5a ADMIN alerts on health transitions', () 
     expect(rows.every((r) => r.email_rows === 1)).toBe(true)
   })
 
-  it('AC 2: staying FAILING across passes enqueues nothing more', async () => {
+  it('AC 2: staying FAILING at the threshold across passes enqueues nothing more', async () => {
     const sourceId = await fx.source({ type: 'REMOTIVE_API', hostKey: null })
     const manifestId = await fx.manifestIdOf(sourceId)
     await setFailures(sourceId, 1)
     await health.runDetectorPass(NOW)
-    const afterFirst = (await alertsFor(manifestId)).length
-    expect(afterFirst).toBeGreaterThanOrEqual(2)
+    await setFailures(sourceId, 2)
+    await health.runDetectorPass(NOW)
+    const afterStreak = (await alertsFor(manifestId)).length
+    expect(afterStreak).toBeGreaterThanOrEqual(2)
 
-    await setFailures(sourceId, 2) // still FAILING, only the count moved
+    // Still FAILING at count 2 (3 would be CAPPED, a different state with its own alert).
+    // Repeat passes write no event and hit the same dedupe key: the row count stays flat.
     await health.runDetectorPass(NOW)
     await health.runDetectorPass(NOW)
 
-    expect(await alertsFor(manifestId)).toHaveLength(afterFirst)
+    expect(await alertsFor(manifestId)).toHaveLength(afterStreak)
   })
 
-  it('a new alert follows recovery plus a new breakage', async () => {
+  it('a new alert follows recovery plus a new breakage; one transient failure stays silent', async () => {
     const sourceId = await fx.source({ type: 'REMOTIVE_API', hostKey: null })
     const manifestId = await fx.manifestIdOf(sourceId)
     await setFailures(sourceId, 1)
     await health.runDetectorPass(NOW)
+    await setFailures(sourceId, 2)
+    await health.runDetectorPass(NOW)
     const first = (await alertsFor(manifestId)).length
+    expect(first).toBeGreaterThanOrEqual(2)
 
     await setFailures(sourceId, 0)
     await health.runDetectorPass(NOW) // recovery: HEALTHY, no alert
     expect(await alertsFor(manifestId)).toHaveLength(first)
 
     await setFailures(sourceId, 1)
-    await health.runDetectorPass(NOW)
+    await health.runDetectorPass(NOW) // one transient failure: FAILING recorded, no alert
+    expect(await alertsFor(manifestId)).toHaveLength(first)
+
+    await setFailures(sourceId, 2)
+    await health.runDetectorPass(NOW) // second consecutive failure: a new alert
     expect(await alertsFor(manifestId)).toHaveLength(first * 2)
   })
 

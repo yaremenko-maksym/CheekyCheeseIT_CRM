@@ -13,6 +13,13 @@
 const PLAIN_ALERT_STATES = ['FAILING', 'CAPPED', 'BLOCKED', 'EMPTY', 'PAUSED'] as const
 
 /**
+ * A `FAILING` source alerts only once its streak reaches this many consecutive failures. One
+ * transient failure (a fetch timeout that recovers the next run) is noise; the state stays
+ * `FAILING` from the first failure, so the threshold lives here, not in the classifier.
+ */
+export const FAILURE_STREAK_ALERT_THRESHOLD = 2
+
+/**
  * `SCHEMA_DRIFT` (ADR section 11) and `PAYLOAD_GROWTH` (sources-10, owner decision 2026-11-20:
  * "Limit 24 MiB + alert": a page near its declared cap must reach the operator before the cap fails
  * the run). `PAYLOAD_GROWTH` also covers bytes over 3x the 14-day median, which now alerts too: the
@@ -31,6 +38,8 @@ export const MAX_ALERT_EMAILS_PER_KYIV_DAY = 3
 export interface StateRef {
   readonly state: string | null
   readonly reason: string | null
+  /** Consecutive failures when the state was entered (`evidence.consecutiveFailures`). FAILING reads it. */
+  readonly failures?: number | null
 }
 
 /** The alerting state a `(state, reason)` pair represents, or `null` when it does not alert. */
@@ -38,6 +47,8 @@ export function alertStateOf(ref: StateRef): AlertState | null {
   if (ref.state === 'DEGRADED') {
     return DEGRADED_ALERT_REASONS.includes(ref.reason) ? 'DEGRADED' : null
   }
+  // A missing count reads as 0: a FAILING ref without one does not alert.
+  if (ref.state === 'FAILING' && (ref.failures ?? 0) < FAILURE_STREAK_ALERT_THRESHOLD) return null
   return PLAIN_ALERT_STATES.find((s) => s === ref.state) ?? null
 }
 

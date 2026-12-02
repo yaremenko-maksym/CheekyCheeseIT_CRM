@@ -28,8 +28,8 @@ function transition(over: Partial<AlertTransition> = {}): AlertTransition {
     at: new Date('2026-03-02T10:00:00.000Z'),
     sourceId: '22222222-2222-4222-8222-222222222222',
     sourceName: 'remotive_api',
-    to: { state: 'FAILING', reason: null },
-    failures: 1,
+    to: { state: 'FAILING', reason: null, failures: 2 },
+    failures: 2,
     since: new Date('2026-03-02T08:00:00.000Z'),
     ...over,
   }
@@ -39,15 +39,18 @@ interface Earlier {
   from: string | null
   /** The reason of the previous TRANSITION, as `LAG(reason_code)` gives it (R3-2). */
   fromReason?: string
+  /** The failure count of the previous TRANSITION, as `LAG(evidence.consecutiveFailures)` gives it. */
+  fromFailures?: number
   to: string
   reason?: string
+  failures?: number
 }
 
 function harness(
   opts: {
     admins?: string[]
     /** The latest OTHER event of the source, as the log has it under the lock. */
-    before?: { state: string; reason?: string } | null
+    before?: { state: string; reason?: string; failures?: number } | null
     earlier?: Earlier[]
   } = {},
 ) {
@@ -61,15 +64,25 @@ function harness(
     if (text.trimStart().startsWith('SELECT to_state')) {
       return {
         rows:
-          before === null ? [] : [{ to_state: before.state, reason_code: before.reason ?? null }],
+          before === null
+            ? []
+            : [
+                {
+                  to_state: before.state,
+                  reason_code: before.reason ?? null,
+                  failures: before.failures ?? null,
+                },
+              ],
       }
     }
     return {
       rows: (opts.earlier ?? []).map((e) => ({
         prev_state: e.from,
         prev_reason: e.fromReason ?? null,
+        prev_failures: e.fromFailures ?? null,
         to_state: e.to,
         reason_code: e.reason ?? null,
+        failures: e.failures ?? null,
       })),
     }
   })
@@ -86,7 +99,7 @@ function harness(
   return { service, tx, createManyInTx, emitInTx, execute, statements }
 }
 
-const entry: Earlier = { from: 'HEALTHY', to: 'FAILING' }
+const entry: Earlier = { from: 'HEALTHY', to: 'FAILING', failures: 2 }
 const recovery: Earlier = { from: 'FAILING', to: 'HEALTHY' }
 const skipOf = (h: ReturnType<typeof harness>) => h.createManyInTx.mock.calls[0]![1][0].skipEmail
 
@@ -157,11 +170,40 @@ describe('SourceHealthAlertService.alertOnTransition', () => {
   })
 
   it('does nothing when the log says the source was ALREADY in that state (a racing duplicate or a reason change)', async () => {
-    for (const before of [{ state: 'FAILING' }, { state: 'FAILING', reason: 'ACCESS_CHANGED' }]) {
+    for (const before of [
+      { state: 'FAILING', failures: 2 },
+      { state: 'FAILING', reason: 'ACCESS_CHANGED', failures: 2 },
+    ]) {
       const h = harness({ before })
       await h.service.alertOnTransition(h.tx, transition())
       expect(h.createManyInTx).not.toHaveBeenCalled()
     }
+  })
+
+  it('one failure is not an alert: nothing is locked, read or enqueued', async () => {
+    const h = harness()
+    await h.service.alertOnTransition(
+      h.tx,
+      transition({ to: { state: 'FAILING', reason: null, failures: 1 }, failures: 1 }),
+    )
+    expect(h.emitInTx).not.toHaveBeenCalled()
+    expect(h.execute).not.toHaveBeenCalled()
+  })
+
+  it('the second consecutive failure alerts once: a reason flip on the streak is the entry', async () => {
+    const h = harness({ before: { state: 'FAILING', failures: 1 } })
+    await h.service.alertOnTransition(
+      h.tx,
+      transition({
+        to: { state: 'FAILING', reason: 'ACCESS_CHANGED', failures: 2 },
+        failures: 2,
+      }),
+    )
+    expect(h.createManyInTx).toHaveBeenCalledTimes(1)
+    expect(h.createManyInTx.mock.calls[0]![1][0].data).toMatchObject({
+      state: 'FAILING',
+      reason: 'ACCESS_CHANGED',
+    })
   })
 
   it('a racing duplicate of a DEGRADED/SCHEMA_DRIFT entry is recognised by its reason too', async () => {
@@ -248,8 +290,21 @@ describe('SourceHealthAlertService.alertOnTransition', () => {
     expect(skipOf(h)).toBe(false)
   })
 
+  it('a single failure never uses up the email budget: it is not an alert entry', async () => {
+    const once = { from: 'HEALTHY', to: 'FAILING', failures: 1 }
+    const h = harness({ earlier: [once, recovery, once, recovery, once, recovery] })
+    await h.service.alertOnTransition(h.tx, transition())
+    expect(skipOf(h)).toBe(false)
+  })
+
   it('a reason-only change inside one state is not an entry, so it never uses up the email budget', async () => {
-    const reasonOnly = { from: 'FAILING', to: 'FAILING', reason: 'ACCESS_CHANGED' }
+    const reasonOnly = {
+      from: 'FAILING',
+      fromFailures: 2,
+      to: 'FAILING',
+      reason: 'ACCESS_CHANGED',
+      failures: 2,
+    }
     const h = harness({ earlier: [reasonOnly, reasonOnly, reasonOnly] })
     await h.service.alertOnTransition(h.tx, transition())
     expect(skipOf(h)).toBe(false)
@@ -331,7 +386,7 @@ describe('the statements (pinned)', () => {
     const q = dialect.sqlToQuery(stateBeforeSql(t))
     expect(q.params).toEqual([t.sourceId, t.eventId])
     for (const fragment of [
-      'SELECT to_state, reason_code FROM job_source_health_events',
+      "SELECT to_state, reason_code, (evidence->>'consecutiveFailures')::int AS failures FROM job_source_health_events",
       'source_id = $1',
       "kind = 'TRANSITION'",
       'id <> $2',
@@ -351,8 +406,9 @@ describe('the statements (pinned)', () => {
       ...[t.at, k, k],
     ])
     for (const fragment of [
-      'SELECT prev_state, prev_reason, to_state, reason_code FROM (',
+      'SELECT prev_state, prev_reason, prev_failures, to_state, reason_code, failures FROM (',
       'LAG(to_state) OVER w AS prev_state, LAG(reason_code) OVER w AS prev_reason',
+      "LAG((evidence->>'consecutiveFailures')::int) OVER w AS prev_failures",
       'FROM job_source_health_events',
       "WHERE source_id = $1 AND kind = 'TRANSITION' AND id <> $2 AND at <= $3",
       "WHERE source_id = $4 AND kind = 'TRANSITION' AND id <> $5 AND at < (date_trunc('day', $6::timestamptz AT TIME ZONE $7) AT TIME ZONE $8)",

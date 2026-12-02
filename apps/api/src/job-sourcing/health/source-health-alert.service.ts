@@ -48,7 +48,7 @@ export function sourceLockSql(sourceId: string): SQL {
 /** The latest TRANSITION of the source other than this event: the state it was really in. */
 export function stateBeforeSql(t: AlertTransition): SQL {
   return sql`
-    SELECT to_state, reason_code FROM job_source_health_events
+    SELECT to_state, reason_code, (evidence->>'consecutiveFailures')::int AS failures FROM job_source_health_events
      WHERE source_id = ${t.sourceId} AND kind = 'TRANSITION' AND id <> ${t.eventId}
      ORDER BY at DESC, id DESC LIMIT 1`
 }
@@ -70,9 +70,11 @@ export function earlierEventsTodaySql(t: AlertTransition): SQL {
   const midnight = sql`(date_trunc('day', ${t.at}::timestamptz AT TIME ZONE ${KYIV}) AT TIME ZONE ${KYIV})`
   const others = sql`source_id = ${t.sourceId} AND kind = 'TRANSITION' AND id <> ${t.eventId}`
   return sql`
-    SELECT prev_state, prev_reason, to_state, reason_code FROM (
+    SELECT prev_state, prev_reason, prev_failures, to_state, reason_code, failures FROM (
       SELECT at, to_state, reason_code,
-             LAG(to_state) OVER w AS prev_state, LAG(reason_code) OVER w AS prev_reason
+             (evidence->>'consecutiveFailures')::int AS failures,
+             LAG(to_state) OVER w AS prev_state, LAG(reason_code) OVER w AS prev_reason,
+             LAG((evidence->>'consecutiveFailures')::int) OVER w AS prev_failures
         FROM job_source_health_events
        WHERE ${others} AND at <= ${t.at}
          AND at >= COALESCE(
@@ -126,7 +128,11 @@ export class SourceHealthAlertService {
 
   private async stateBefore(sp: DrizzleTx, t: AlertTransition): Promise<StateRef> {
     const row = (await sp.execute(stateBeforeSql(t))).rows[0] as Row | undefined
-    return { state: row?.['to_state'] ?? null, reason: row?.['reason_code'] ?? null }
+    return {
+      state: row?.['to_state'] ?? null,
+      reason: row?.['reason_code'] ?? null,
+      failures: countOf(row?.['failures']),
+    }
   }
 
   private async earlierEntriesToday(sp: DrizzleTx, t: AlertTransition): Promise<number> {
@@ -135,10 +141,23 @@ export class SourceHealthAlertService {
       const r = row as Row
       return (
         isAlertEntry(
-          { state: r['prev_state'] ?? null, reason: r['prev_reason'] ?? null },
-          { state: r['to_state'] ?? null, reason: r['reason_code'] ?? null },
+          {
+            state: r['prev_state'] ?? null,
+            reason: r['prev_reason'] ?? null,
+            failures: countOf(r['prev_failures']),
+          },
+          {
+            state: r['to_state'] ?? null,
+            reason: r['reason_code'] ?? null,
+            failures: countOf(r['failures']),
+          },
         ) !== null
       )
     }).length
   }
+}
+
+/** A failure count from a `::int` column: `null` stays `null`; the driver may hand it over as text. */
+function countOf(value: string | null | undefined): number | null {
+  return value === null || value === undefined ? null : Number(value)
 }
