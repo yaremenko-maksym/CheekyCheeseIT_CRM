@@ -271,10 +271,14 @@ async function expectOk(res: { status(): number; text(): Promise<string> }, what
   }
 }
 
-/** ADMIN session in, ADMIN session out: create a MANAGER, prepare his contract, he signs and accepts the ToS. */
+/**
+ * ADMIN session in, ADMIN session out: create a MANAGER, prepare his contract, he signs and accepts the ToS.
+ * The id goes into `createdUserIds` as soon as the row exists, so cleanup runs even if a later step throws.
+ */
 async function createOnboardedManager(
   page: Page,
   tag: string,
+  createdUserIds: string[],
 ): Promise<{ id: string; email: string }> {
   const email = `e2e-mgr-${tag}@cheekycheese.dev`
   const created = await page.request.post(`${REAL_API_BASE}/api/users`, {
@@ -292,6 +296,7 @@ async function createOnboardedManager(
   const body = (await created.json()) as { id?: string; user?: { id: string } }
   const id = body.id ?? body.user?.id
   if (!id) throw new Error(`create MANAGER ${tag}: no id in ${JSON.stringify(body)}`)
+  createdUserIds.push(id)
 
   // GET lazy-creates the DRAFT contract row from the active MANAGER template.
   await expectOk(
@@ -327,11 +332,12 @@ async function createOnboardedManager(
   return { id, email }
 }
 
-/** ADMIN session: a live, approved project of a seed senior, managed by `managerId`. */
+/** ADMIN session: a live, approved project of a seed senior, managed by `managerId`. Id recorded for cleanup. */
 async function createManagedProject(
   page: Page,
   managerId: string,
   name: string,
+  createdProjectIds: string[],
 ): Promise<{ id: string; label: string }> {
   const companyName = `${name} Co`
   const { projectId } = await createSeniorProjectViaAPI(page, {
@@ -339,6 +345,7 @@ async function createManagedProject(
     name,
     companyName,
   })
+  createdProjectIds.push(projectId)
   await expectOk(
     await page.request.patch(`${REAL_API_BASE}/api/projects/${projectId}`, { data: { managerId } }),
     `assign manager to ${name}`,
@@ -354,14 +361,17 @@ test.describe('MANAGER role (PR 3): real API', () => {
     const uk = await loadMessages('uk')
     const suffix = `${Date.now()}-${Math.floor(Math.random() * 1e6)}`
     const juniorEmail = `e2e-mgr-junior-${suffix}@cheekycheese.dev`
-
-    await loginViaApi(page, SEED_ADMIN_EMAIL)
-    const mgrA = await createOnboardedManager(page, `a-${suffix}`)
-    const mgrB = await createOnboardedManager(page, `b-${suffix}`)
-    const projA = await createManagedProject(page, mgrA.id, `Mgr A Project ${suffix}`)
-    const projB = await createManagedProject(page, mgrB.id, `Mgr B Project ${suffix}`)
+    // Filled as each row is created; `finally` archives exactly what exists, even after a setup failure.
+    const createdUserIds: string[] = []
+    const createdProjectIds: string[] = []
 
     try {
+      await loginViaApi(page, SEED_ADMIN_EMAIL)
+      const mgrA = await createOnboardedManager(page, `a-${suffix}`, createdUserIds)
+      const mgrB = await createOnboardedManager(page, `b-${suffix}`, createdUserIds)
+      const projA = await createManagedProject(page, mgrA.id, `Mgr A Project ${suffix}`, createdProjectIds)
+      const projB = await createManagedProject(page, mgrB.id, `Mgr B Project ${suffix}`, createdProjectIds)
+
       await loginViaApi(page, mgrA.email)
 
       await test.step('UI: /team → create a junior into his project; the foreign project is not offered', async () => {
@@ -387,7 +397,12 @@ test.describe('MANAGER role (PR 3): real API', () => {
           (r) => r.request().method() === 'POST' && new URL(r.url()).pathname === '/api/users',
         )
         await dialog.getByTestId('user-dialog-submit').click()
-        expect((await created).status()).toBe(201)
+        const createdRes = await created
+        expect(createdRes.status()).toBe(201)
+        const juniorBody = (await createdRes.json()) as { id?: string; user?: { id: string } }
+        const juniorId = juniorBody.id ?? juniorBody.user?.id
+        if (!juniorId) throw new Error(`create junior: no id in ${JSON.stringify(juniorBody)}`)
+        createdUserIds.push(juniorId)
         await expect(dialog).toBeHidden()
       })
 
@@ -423,10 +438,14 @@ test.describe('MANAGER role (PR 3): real API', () => {
         expect(((await res.json()) as { code?: string }).code).toBe('MANAGER_CREATE_ROLE_FORBIDDEN')
       })
     } finally {
-      // Archive the two projects so the seed senior's project set is back to what other specs expect.
+      // Archive what this run created, so the seed senior's project set and the user list match what other specs expect.
+      // Projects first, then users.
       await loginViaApi(page, SEED_ADMIN_EMAIL)
-      for (const id of [projA.id, projB.id]) {
+      for (const id of createdProjectIds) {
         await page.request.delete(`${REAL_API_BASE}/api/projects/${id}`)
+      }
+      for (const id of createdUserIds) {
+        await page.request.delete(`${REAL_API_BASE}/api/users/${id}`)
       }
     }
   })
