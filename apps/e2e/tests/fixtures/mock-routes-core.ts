@@ -226,4 +226,7 @@ export async function mockCoreRoutes(page: Page, user: MockUser) {
       ? jsonOk(r, { ...TEAMS[0], id: 'new-team-id', name: 'New Team' }, 201)
       : jsonOk(r, TEAMS),
   )
+  // The user dialog seeds a SENIOR edit from live and archived teams (PR #1571 CR-M-1); the glob
+  // above does not match a query string. The fixture has no archived teams, so the list is the same.
+  await page.route(`${API_GLOB}/teams?archived=all`, (r) => jsonOk(r, TEAMS))
 }
