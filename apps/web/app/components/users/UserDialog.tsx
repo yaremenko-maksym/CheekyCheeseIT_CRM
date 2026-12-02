@@ -4,7 +4,13 @@ import { Trans, useLingui } from '@lingui/react/macro'
 import { Pencil, UserPlus } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import type { UserProfileDto } from '@crm/shared'
-import { adminUpdateUserSchema, createDropSchema, createUserSchema } from '@crm/shared'
+import {
+  adminUpdateUserSchema,
+  createDropSchema,
+  createUserSchema,
+  managerCreateDropSchema,
+  managerCreateUserSchema,
+} from '@crm/shared'
 import { toast } from 'sonner'
 import { useAuth } from '@/context/auth'
 import {
@@ -86,6 +92,9 @@ export function UserDialog(props: UserDialogProps) {
   const { editingUser, fullProfileLoadedId } = useEditingUser({ isEdit, open, listUser })
 
   const hrOnly = isCreate ? !!props.hrOnly : false
+  // manager-role plan PR 3: a MANAGER creates through the MANAGER create API — §5 roles, no payout
+  // requisites or personal email, and no contract wizard (its endpoints are ADMIN-only).
+  const managerViewer = isCreate && me?.role === 'MANAGER'
 
   // ── Wizard state (create-mode only) ─────────────────────────────────────
   const {
@@ -138,6 +147,7 @@ export function UserDialog(props: UserDialogProps) {
     setHasContract,
     editingUser,
     onClose: props.onClose,
+    closeOnCreate: managerViewer,
   })
 
   // ── Form ─────────────────────────────────────────────────────────────────
@@ -164,7 +174,9 @@ export function UserDialog(props: UserDialogProps) {
           return
         }
         const payload = buildCreateDropPayload(value, { hrIds })
-        const result = createDropSchema.safeParse(payload)
+        const result = (managerViewer ? managerCreateDropSchema : createDropSchema).safeParse(
+          payload,
+        )
         if (!result.success) {
           const first = result.error.issues[0]
           toast.error(
@@ -220,7 +232,10 @@ export function UserDialog(props: UserDialogProps) {
           hrIds,
           exchangeRates,
         })
-        const result = createUserSchema.safeParse(payload)
+        // The MANAGER schema strips what he may not set (requisites, personal email).
+        const result = (managerViewer ? managerCreateUserSchema : createUserSchema).safeParse(
+          payload,
+        )
         if (!result.success) {
           // Surface the first issue inline + as a single toast — the form
           // fields keep their own per-field error indicators below.
@@ -308,7 +323,7 @@ export function UserDialog(props: UserDialogProps) {
   const submitLabel = isCreate
     ? createMutation.isPending || createDropMutation.isPending
       ? t`Створюємо…`
-      : // Stryker disable next-line StringLiteral: unreachable in the DOM — `submitLabel` is only ever rendered by the `user-dialog-submit` button in the `!isCreate` footer branch below (create mode shows the wizard's own step buttons instead), so this half of the ternary is computed every create-mode render but never inserted anywhere a test (or a user) can observe.
+      : // Rendered only for a MANAGER create (one step); other creates show the wizard's buttons.
         t`Створити`
     : updateMutation.isPending
       ? t`Зберігаємо…`
@@ -340,7 +355,7 @@ export function UserDialog(props: UserDialogProps) {
 
           <CrmDialogBody>
             {/* ── Wizard Stepper (create-mode only) ─────────────────────── */}
-            {isCreate && (
+            {isCreate && !managerViewer && (
               <div className="px-1 pt-2">
                 <CreateWizardStepper current={currentStep} />
               </div>
@@ -380,6 +395,7 @@ export function UserDialog(props: UserDialogProps) {
                 isEdit={isEdit}
                 editingUser={editingUser}
                 hrOnly={hrOnly}
+                managerViewer={managerViewer}
                 isSelfAdminEdit={isSelfAdminEdit}
                 originalEmail={originalEmail}
                 onEmailChangeIntent={setPendingEmailChange}
@@ -397,7 +413,7 @@ export function UserDialog(props: UserDialogProps) {
               {/* ── Section 4: Finance ──────────────────────────────────── */}
               <FinanceSection form={form} isCreate={isCreate} editingUser={editingUser} />
 
-              <PaymentRequisitesSection form={form} />
+              {!managerViewer && <PaymentRequisitesSection form={form} />}
 
               <TeamSection
                 form={form}
@@ -418,7 +434,8 @@ export function UserDialog(props: UserDialogProps) {
 
           <UserDialogFooter
             form={form}
-            isCreate={isCreate}
+            // A MANAGER create is one step: the footer shows the plain submit button.
+            isCreate={isCreate && !managerViewer}
             currentStep={currentStep}
             setCurrentStep={setCurrentStep}
             isPending={isPending}

@@ -32,6 +32,13 @@ export type Role = (typeof ROLES)[number]
  */
 export const CREATE_ALLOWED_ROLES = ['SENIOR', 'JUNIOR', 'HR', 'DROP', 'MANAGER'] as const
 export type CreateAllowedRole = (typeof CREATE_ALLOWED_ROLES)[number]
+/** What a MANAGER may create (spec §5; the API refuses any other role with MANAGER_CREATE_ROLE_FORBIDDEN). */
+export const MANAGER_CREATE_ROLES = [
+  'SENIOR',
+  'JUNIOR',
+  'HR',
+  'DROP',
+] as const satisfies readonly CreateAllowedRole[]
 
 export type SortKey = 'displayName' | 'role' | 'email' | 'createdAt'
 export type SortDir = 'asc' | 'desc'

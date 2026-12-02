@@ -1,0 +1,74 @@
+/**
+ * `/team` — the MANAGER entry point to user create (manager-role plan PR 3, part 2b). He has no
+ * `/users` screen, so the team list header carries the "add user" button for him alone and opens
+ * the shared `UserDialog` in create mode. Data never arrives (`api.get` stays pending).
+ */
+import { render, screen } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import type { SessionUser } from '@crm/shared'
+import { loadCatalog, I18nTestProvider } from '@/test/i18n'
+
+type Role = SessionUser['role']
+
+const { viewer } = vi.hoisted(() => ({ viewer: { role: 'MANAGER' as string } }))
+
+vi.mock('@/context/auth', () => ({
+  useAuth: () => ({
+    user: { id: 'viewer-1', role: viewer.role, displayName: 'Viewer' },
+    isLoading: false,
+  }),
+}))
+
+vi.mock('@tanstack/react-router', async (orig) => {
+  const real = await orig<typeof import('@tanstack/react-router')>()
+  return {
+    ...real,
+    useNavigate: () => vi.fn(),
+    Link: ({ children }: { children?: React.ReactNode }) => <a>{children}</a>,
+    createFileRoute: () => (options: unknown) => ({ options, useSearch: () => ({}) }),
+  }
+})
+
+vi.mock('@/lib/axios', () => ({ api: { get: vi.fn(() => new Promise(() => {})) } }))
+
+vi.mock('@/components/users/UserDialog', () => ({
+  UserDialog: (p: { mode: string; open: boolean }) =>
+    p.open ? <div data-testid="user-dialog-stub" data-mode={p.mode} /> : null,
+}))
+
+import { Route } from '../../index'
+
+function renderPage(role: Role) {
+  viewer.role = role
+  const Page = (Route as unknown as { options: { component: React.ComponentType } }).options
+    .component
+  const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  return render(
+    <QueryClientProvider client={qc}>
+      <Page />
+    </QueryClientProvider>,
+    { wrapper: I18nTestProvider },
+  )
+}
+
+beforeEach(async () => {
+  await loadCatalog('uk')
+})
+
+describe('/team — MANAGER create-user entry point', () => {
+  it('MANAGER: the button opens the shared user dialog in create mode', async () => {
+    renderPage('MANAGER')
+    expect(screen.queryByTestId('user-dialog-stub')).toBeNull()
+    const button = screen.getByTestId('team-create-user-button')
+    expect(button.textContent).toBe('Додати користувача')
+    await userEvent.setup().click(button)
+    expect(screen.getByTestId('user-dialog-stub').dataset.mode).toBe('create')
+  })
+
+  it.each(['ADMIN', 'SENIOR', 'HR', 'DROP'] as Role[])('%s gets no such button', (role) => {
+    renderPage(role)
+    expect(screen.queryByTestId('team-create-user-button')).toBeNull()
+  })
+})
