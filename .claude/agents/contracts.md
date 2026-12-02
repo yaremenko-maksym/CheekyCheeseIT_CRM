@@ -151,8 +151,8 @@ them; Coder proposes none. A Coder-added entry, or an entry that meets neither c
 reviewer finding, and so is a race on it.
 
 **Changes.** Coder routes every write path of this class through that one helper. Master alone
-edits the section (task file and PR body), and only between review sets: the section is frozen from
-the first review of a head until that head's set is complete (§4.2 device 1). Coder that needs a new
+edits the section (task file and PR body), and only between review sets: the section is frozen
+while a review set runs (§4.2 device 1). Coder that needs a new
 path or a new lock, or finds a race it cannot lock, writes it in its report, or in `.blocked.md` when
 it blocks the task; Master updates both copies before the next set starts. Each reviewer compares the
 PR-body copy with the task-file copy and reports a mismatch as a finding addressed to Master.
@@ -320,9 +320,10 @@ See `spec-reviewer.md` for the full workflow.
 **`review_rounds` — the one breaker counter.** It counts the distinct heads of the PR that received at
 least one blocking verdict: code-reviewer `Verdict: BLOCK`, security-reviewer `Verdict: BLOCK`, or
 spec-reviewer `Spec Review: ISSUES` / `BLOCK`. It moves once per head, never once per reviewer. The
-§1.1 diagram, §4.2 device 4, §6 and `model-routing.md` use this counter and no other. The spec
-vocabulary is exactly `PASS | ISSUES | BLOCK` (`spec-reviewer.md`, `flow-gate.mjs`); Master's spec
-dispatch briefs name these three words, and a `Spec Review: FAIL` is returned to the reviewer.
+§1.1 diagram, §4.2 device 4, §6 and `model-routing.md` use this counter and no other. A spec review
+gives one of three verdicts, `PASS | ISSUES | BLOCK` (`spec-reviewer.md`, `flow-gate.mjs`), or `N/A`
+when no task was found; Master's spec dispatch briefs name exactly these words, and a review with any
+other word is returned to the reviewer.
 
 **Why AI agents do not use `REQUEST_CHANGES` / `APPROVE`:** the GitHub API forbids both,
 when author == reviewer (one owner account `yaremenko-maksym`) — `APPROVE` returns 422
@@ -520,8 +521,9 @@ format: `review-findings-transfer.md` §1.
 3. **Stop rule** (standing owner decision 2026-12-01, recorded in PR #1562). **Eligibility is one tag
    check:** severity L (the identifier's `<SEV>`) **and** the originating reviewer's tag reads
    `[CONC writer=ADMIN impact=none conf=<level>]` **and**, for a security-reviewer finding, `conf=LOW`.
-   ADMIN means the ADMIN role only, never SENIOR, MANAGER or another privileged role. An `impact=none`
-   finding rated above L (the user-visible 500 above) is not eligible. A second-opinion `[CONC]`
+   ADMIN means the ADMIN role only, never SENIOR, MANAGER or another privileged role. A finding of
+   severity M or H is never eligible: a security-reviewer HIGH / MED finding, or an `impact=none`
+   finding rated above L (the user-visible 500 above). A second-opinion `[CONC]`
    finding carries no reviewer tag: Master verifies it and re-issues it with the tag (writer / impact /
    conf) before the check. Master applies the reviewer's tag as written; a missing or unclear tag fails
    the check. For an eligible finding, Master opens a backlog item and writes `<ID> — backlog <ref>`

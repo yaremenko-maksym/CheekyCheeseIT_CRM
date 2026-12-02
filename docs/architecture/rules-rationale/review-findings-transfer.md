@@ -141,7 +141,7 @@ class, so an accepted race cannot itself trigger an owner escalation.
 **Fix round 3 (PR #1562 review).** Three words had drifted. `review_rounds` was defined per event in
 one place and per head in another, and the §6 row still said "3 times in a row"; it became one counter
 (distinct heads with a blocking code, security or spec verdict) that every user cites. Spec reviews
-posted `Spec Review: FAIL` because a dispatch brief used it, so the vocabulary is pinned to
+posted a fourth verdict word (`FAIL`) because a dispatch brief offered it, so the vocabulary is pinned to
 `PASS | ISSUES | BLOCK` and the brief must name it. "Security HIGH/MED" was read as confidence by one
 reviewer and severity by another; it now always means severity, and stop-rule eligibility became one
 tag check (severity L, `writer=ADMIN`, `impact=none`, plus `conf=LOW` for security) with the eligible
