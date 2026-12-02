@@ -60,6 +60,7 @@ export function scheduleSelfHeal(opts: SelfHealOptions): {
     if (e.type === 'ATTEMPT' && e.code === 'OK') {
       okCalls.set(key(e.route, e.model), ++seq)
     }
+    // Stryker disable next-line ConditionalExpression: no other event carries both an OpenRouter route and an `INVALID_OUTPUT`/`OK` code, so the checks below already ignore it; the line narrows the type
     if (e.type !== 'ATTEMPT' && e.type !== 'RETIRED') return
     if (e.route !== 'openrouter') return
     const k = key(e.route, e.model)

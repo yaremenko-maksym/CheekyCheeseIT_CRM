@@ -306,7 +306,8 @@ const OPENROUTER_FREE_WITHDRAWN = /\bunavailable for free\b/i
  * `lab/model` slug never retires this one.
  */
 function namesWithdrawnFreeModel(model: string, text: string | undefined): boolean {
-  const message = openRouterError(text)?.message ?? ''
+  const message = openRouterError(text)?.message
+  if (message === undefined) return false
   return (
     // Stryker disable next-line Regex: a valid OpenRouter id holds `:free` only at its end (OPENROUTER_FREE_MODEL_PATTERN), so the unanchored match is the same match
     namesWholeId(message, model.replace(/:free$/, '')) ||
