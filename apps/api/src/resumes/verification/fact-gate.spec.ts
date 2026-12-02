@@ -101,6 +101,16 @@ describe('findUngroundedTokens — vocabulary skills', () => {
   it('grounds a capitalised synonym too', () => {
     expect(findUngroundedTokens('stored in Postgres', src('used PostgreSQL'))).toEqual([])
   })
+
+  it('grounds the capitalised parts of a grounded skill mention', () => {
+    // `CI/CD` is one token on the source side; its halves alone would never ground
+    expect(findUngroundedTokens('configured CI/CD pipelines', src('set up CI/CD'))).toEqual([])
+    expect(findUngroundedTokens('configured CI/CD pipelines', src('', ['CI/CD']))).toEqual([])
+    expect(findUngroundedTokens('configured CI/CD pipelines', src('pipelines'))).toContain('CI/CD')
+    // a capitalised word outside the span is still checked
+    expect(findUngroundedTokens('ran CI/CD on Jenkins', src('CI/CD'))).toEqual(['Jenkins'])
+    expect(findUngroundedTokens('ran Acme CI/CD', src('CI/CD'))).toEqual(['Acme'])
+  })
 })
 
 describe('findUngroundedTokens — result shape', () => {
