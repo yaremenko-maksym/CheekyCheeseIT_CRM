@@ -1,0 +1,168 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import type { DatabaseService } from '../../database/database.service'
+import { classifyHealth } from './classify-health'
+import { JobSourceHealthService } from './job-source-health.service'
+import type { SourceHealthAlertService } from './source-health-alert.service'
+
+vi.mock('./classify-health', () => ({ classifyHealth: vi.fn() }))
+
+/**
+ * Unit seam for the FAILING streak branch of `runDetectorPass`: an unchanged state writes no event,
+ * and the second consecutive failure alerts keyed on the FAILING event already in the log. The
+ * classifier is stubbed (its rules are `classify-health.spec`); the real pass against Postgres is
+ * `source-health-alerts.integration.spec`, which the mutation gate cannot run.
+ */
+const SOURCE_ID = '22222222-2222-4222-8222-222222222222'
+const EVENT_ID = '11111111-1111-4111-8111-111111111111'
+const EVENT_AT = new Date('2026-03-10T08:00:00.000Z')
+const NOW = new Date('2026-03-10T09:00:00.000Z')
+const NEW_EVENT_ID = '33333333-3333-4333-8333-333333333333'
+const NEW_EVENT_AT = new Date('2026-03-10T09:00:01.000Z')
+
+/** A drizzle-like query: every builder call returns itself, awaiting it yields `rows`. */
+function query(rows: unknown[]): unknown {
+  const q: Record<string, unknown> = {}
+  for (const m of ['from', 'where', 'orderBy']) q[m] = () => q
+  q['then'] = (resolve: (v: unknown[]) => unknown) => resolve(rows)
+  return q
+}
+
+function harness(opts: {
+  failures: number
+  verdict: { state: string; reasonCode: string | null }
+  latest?: { toState: string; reasonCode: string | null } | null
+  withAlerts?: boolean
+  manifestId?: string | null
+}) {
+  vi.mocked(classifyHealth).mockReturnValue(opts.verdict as never)
+  const source = {
+    id: SOURCE_ID,
+    type: 'REMOTIVE_API',
+    adminState: 'ACTIVE',
+    readiness: 'READY',
+    consecutiveFailures: opts.failures,
+    hostKey: null,
+    manifestId: opts.manifestId === undefined ? 'remotive_api' : opts.manifestId,
+  }
+  const latest = opts.latest === undefined ? { toState: 'FAILING', reasonCode: null } : opts.latest
+  const selects = [[source], []]
+  const insert = vi.fn(() => ({
+    values: () => ({ returning: async () => [{ id: NEW_EVENT_ID, at: NEW_EVENT_AT }] }),
+  }))
+  const tx = { insert }
+  const db = {
+    select: () => query(selects.shift() ?? []),
+    selectDistinctOn: () =>
+      query(
+        latest === null
+          ? []
+          : [{ sourceId: SOURCE_ID, eventId: EVENT_ID, at: EVENT_AT, ...latest }],
+      ),
+    transaction: vi.fn(async (fn: (t: unknown) => Promise<unknown>) => fn(tx)),
+  }
+  const alertOnTransition = vi.fn().mockResolvedValue(undefined)
+  const alerts = { alertOnTransition } as unknown as SourceHealthAlertService
+  const service = new JobSourceHealthService(
+    { db } as unknown as DatabaseService,
+    opts.withAlerts === false ? undefined : alerts,
+  )
+  return { service, alertOnTransition, db, insert, tx }
+}
+
+describe('JobSourceHealthService.runDetectorPass — the FAILING streak branch', () => {
+  beforeEach(() => vi.mocked(classifyHealth).mockReset())
+
+  it('the 2nd consecutive failure in an unchanged FAILING state raises one alert keyed on the existing FAILING event', async () => {
+    const h = harness({ failures: 2, verdict: { state: 'FAILING', reasonCode: null } })
+
+    const result = await h.service.runDetectorPass(NOW)
+
+    expect(result).toEqual({ sources: 1, eventsWritten: 0 })
+    expect(h.insert).not.toHaveBeenCalled()
+    expect(h.alertOnTransition).toHaveBeenCalledTimes(1)
+    expect(h.alertOnTransition).toHaveBeenCalledWith(h.tx, {
+      eventId: EVENT_ID,
+      at: EVENT_AT,
+      sourceId: SOURCE_ID,
+      sourceName: 'remotive_api',
+      to: { state: 'FAILING', reason: null, failures: 2 },
+      since: null,
+    })
+  })
+
+  it('names the source by its type when it has no manifest id', async () => {
+    const h = harness({
+      failures: 2,
+      verdict: { state: 'FAILING', reasonCode: null },
+      manifestId: null,
+    })
+    await h.service.runDetectorPass(NOW)
+    expect(h.alertOnTransition.mock.calls[0]![1].sourceName).toBe('REMOTIVE_API')
+  })
+
+  it('the 1st failure of an unchanged FAILING state raises none', async () => {
+    const h = harness({ failures: 1, verdict: { state: 'FAILING', reasonCode: null } })
+    await h.service.runDetectorPass(NOW)
+    expect(h.alertOnTransition).not.toHaveBeenCalled()
+    expect(h.db.transaction).not.toHaveBeenCalled()
+  })
+
+  it('an unchanged non-FAILING alerting state (CAPPED) raises none: only a FAILING streak alerts from here', async () => {
+    const h = harness({
+      failures: 5,
+      verdict: { state: 'CAPPED', reasonCode: null },
+      latest: { toState: 'CAPPED', reasonCode: null },
+    })
+    await h.service.runDetectorPass(NOW)
+    expect(h.alertOnTransition).not.toHaveBeenCalled()
+    expect(h.db.transaction).not.toHaveBeenCalled()
+  })
+
+  it('without an alert service the unchanged streak is skipped quietly', async () => {
+    const h = harness({
+      failures: 2,
+      verdict: { state: 'FAILING', reasonCode: null },
+      withAlerts: false,
+    })
+    const result = await h.service.runDetectorPass(NOW)
+    expect(result).toEqual({ sources: 1, eventsWritten: 0 })
+    expect(h.db.transaction).not.toHaveBeenCalled()
+  })
+  it('a changed state writes a new event and hands THAT event to the alerts, not the streak branch', async () => {
+    const h = harness({
+      failures: 1,
+      verdict: { state: 'FAILING', reasonCode: null },
+      latest: { toState: 'HEALTHY', reasonCode: null },
+    })
+    const result = await h.service.runDetectorPass(NOW)
+    expect(result).toEqual({ sources: 1, eventsWritten: 1 })
+    expect(h.insert).toHaveBeenCalledTimes(1)
+    expect(h.alertOnTransition).toHaveBeenCalledTimes(1)
+    expect(h.alertOnTransition.mock.calls[0]![1]).toMatchObject({
+      eventId: NEW_EVENT_ID,
+      at: NEW_EVENT_AT,
+      to: { state: 'FAILING', reason: null, failures: 1 },
+    })
+  })
+
+  it('a reason change inside FAILING is a new event too, never a streak alert on the old one', async () => {
+    const h = harness({
+      failures: 2,
+      verdict: { state: 'FAILING', reasonCode: 'ACCESS_CHANGED' },
+      latest: { toState: 'FAILING', reasonCode: null },
+    })
+    const result = await h.service.runDetectorPass(NOW)
+    expect(result).toEqual({ sources: 1, eventsWritten: 1 })
+    expect(h.alertOnTransition.mock.calls[0]![1].eventId).toBe(NEW_EVENT_ID)
+  })
+  it('a source with no event yet writes its first one', async () => {
+    const h = harness({
+      failures: 0,
+      verdict: { state: 'HEALTHY', reasonCode: null },
+      latest: null,
+    })
+    const result = await h.service.runDetectorPass(NOW)
+    expect(result).toEqual({ sources: 1, eventsWritten: 1 })
+    expect(h.insert).toHaveBeenCalledTimes(1)
+  })
+})
