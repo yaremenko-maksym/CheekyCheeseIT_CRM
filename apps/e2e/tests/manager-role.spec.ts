@@ -450,13 +450,18 @@ test.describe('MANAGER role (PR 3): real API', () => {
     } finally {
       // Archive what this run created, so the seed senior's project set and the user list match what other specs expect.
       // Projects first, then users.
+      // CR-M-1: a refused archive would leave rows that break other specs, so collect and fail loudly.
       await loginViaApi(page, SEED_ADMIN_EMAIL)
+      const failed: string[] = []
       for (const id of createdProjectIds) {
-        await page.request.delete(`${REAL_API_BASE}/api/projects/${id}`)
+        const res = await page.request.delete(`${REAL_API_BASE}/api/projects/${id}`)
+        if (!res.ok()) failed.push(`project ${id}: ${res.status()}`)
       }
       for (const id of createdUserIds) {
-        await page.request.delete(`${REAL_API_BASE}/api/users/${id}`)
+        const res = await page.request.delete(`${REAL_API_BASE}/api/users/${id}`)
+        if (!res.ok()) failed.push(`user ${id}: ${res.status()}`)
       }
+      if (failed.length > 0) throw new Error(`cleanup failed: ${failed.join(', ')}`)
     }
   })
 })
