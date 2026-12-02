@@ -395,6 +395,24 @@ describe.skipIf(!hasDatabaseUrl())(
       expect(after.get(presetRow)).toBe('2026-07')
     })
 
+    it('S2-2: a replay on a migrated database takes no ACCESS EXCLUSIVE lock and keeps the view', async () => {
+      const client = await pool.connect()
+      try {
+        await client.query('BEGIN')
+        await client.query(migrationSql)
+        // Locks live until the transaction ends, so pg_locks still shows what the replay took.
+        const locks = await client.query<{ relname: string }>(
+          `SELECT c.relname FROM pg_locks l JOIN pg_class c ON c.oid = l.relation
+           WHERE l.pid = pg_backend_pid() AND l.mode = 'AccessExclusiveLock'
+             AND c.relname IN ('transactions', 'non_deleted_transactions')`,
+        )
+        expect(locks.rows).toEqual([])
+        await client.query('ROLLBACK')
+      } finally {
+        client.release()
+      }
+    })
+
     it('SO-2: with no NULL row the steps do not run, so a renamed source column does not fail the replay', async () => {
       // Without the guard plpgsql would plan step b and fail on the missing column. (A pending
       // obligations column: renaming a transactions column would break the `SELECT *` view.)

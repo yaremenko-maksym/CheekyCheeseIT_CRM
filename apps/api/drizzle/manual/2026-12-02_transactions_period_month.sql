@@ -16,9 +16,9 @@
 --   land in one period.
 --
 -- WHAT
---   1. Adds the nullable column (plan PR 4b sets NOT NULL later) and re-creates the
---      `non_deleted_transactions` view: it is `SELECT *`, and Postgres freezes a view's column
---      list at CREATE time.
+--   1. If the column is missing: adds the nullable column (plan PR 4b sets NOT NULL later) and
+--      re-creates the `non_deleted_transactions` view: it is `SELECT *`, and Postgres freezes a
+--      view's column list at CREATE time.
 --   2. Backfills every row still NULL with the same rules the API applies at insert
 --      (`apps/api/src/finance/period-month.util.ts`), in this order, each step touching only
 --      rows still NULL:
@@ -40,17 +40,19 @@
 --   3. Fails loud if any row is still NULL. The message carries the count only.
 --
 -- LOCKS
---   `lock_timeout` (10s, transaction-local) bounds the wait for the ACCESS EXCLUSIVE lock of
---   ADD COLUMN / CREATE OR REPLACE VIEW. If an old-API transaction holds a lock on
---   transactions longer than that, this file FAILS (lock_not_available) instead of queueing
---   every read and write behind it; the deploy stops before the container swap and the old
---   API keeps serving. Retry the deploy.
+--   ADD COLUMN / CREATE OR REPLACE VIEW take an ACCESS EXCLUSIVE lock, so step 1 runs them only
+--   when `transactions` has no `period_month` column yet (information_schema.columns): only the
+--   first apply takes that lock; a replay takes none and never re-creates the view.
+--   `lock_timeout` (10s, transaction-local) bounds the wait for it on the first apply. If an
+--   old-API transaction holds a lock on transactions longer than that, this file FAILS
+--   (lock_not_available) instead of queueing every read and write behind it; the deploy stops
+--   before the container swap and the old API keeps serving. Retry the deploy.
 --
 -- IDEMPOTENT
---   `ADD COLUMN IF NOT EXISTS`; `CREATE OR REPLACE VIEW` of the same definition; every UPDATE
---   is `WHERE period_month IS NULL`, so a row stamped once is never moved. The replay on every
---   later deploy only stamps rows an old image wrote meanwhile, and skips the steps when there
---   are none.
+--   Step 1 is a no-op once the column exists (the DDL inside it is also `IF NOT EXISTS` /
+--   `OR REPLACE` of the same definition); every UPDATE is `WHERE period_month IS NULL`, so a
+--   row stamped once is never moved. The replay on every later deploy only stamps rows an old
+--   image wrote meanwhile, and skips the steps when there are none.
 --
 -- ROLLBACK
 --   Leave the column: it is nullable and the API below PR 4 never reads it. Dropping it needs
@@ -62,10 +64,25 @@
 
 SET LOCAL lock_timeout = '10s';
 
-ALTER TABLE transactions ADD COLUMN IF NOT EXISTS period_month varchar(7);
+-- 1. The column and the view, only while the column is missing (see LOCKS): a replay on a
+--    migrated database takes no ACCESS EXCLUSIVE lock and leaves the view alone.
+DO $$
+BEGIN
+  IF EXISTS (
+    SELECT 1 FROM information_schema.columns
+    WHERE table_schema = current_schema()
+      AND table_name = 'transactions'
+      AND column_name = 'period_month'
+  ) THEN
+    RETURN;
+  END IF;
 
-CREATE OR REPLACE VIEW non_deleted_transactions AS
-SELECT * FROM transactions WHERE deleted_at IS NULL;
+  ALTER TABLE transactions ADD COLUMN IF NOT EXISTS period_month varchar(7);
+
+  CREATE OR REPLACE VIEW non_deleted_transactions AS
+  SELECT * FROM transactions WHERE deleted_at IS NULL;
+END
+$$;
 
 -- 2. The backfill, only while a NULL row exists (see WHAT 2).
 DO $$

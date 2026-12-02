@@ -43,9 +43,10 @@ export function withPeriodMonth<
   return { ...row, periodMonth: periodMonthAtInsert(row) }
 }
 
-/** A stored row's period; a row the previous image wrote without one counts by its Kyiv
- * `txDate` month. That is the backfill's value for a non-batch row only: a batch row (PAYOUT,
- * PAYOUT_CONFIRMED) takes its batch's latest income period (`confirmationPeriodMonth`). */
+/** A stored non-SALARY row's period (a SALARY row takes its `salary_month`, backfill step a);
+ * a row the previous image wrote without one counts by its Kyiv `txDate` month. That is the
+ * backfill's value for a non-batch row only: a batch row (PAYOUT, PAYOUT_CONFIRMED) takes its
+ * batch's latest income period (`confirmationPeriodMonth`). */
 export function storedPeriodMonth(row: PeriodSourceRow): string {
   return row.periodMonth ?? kyivPeriodMonth(row.txDate)
 }
@@ -72,7 +73,10 @@ export function latestIncomePeriodMonth(incomes: readonly PeriodSourceRow[]): st
 }
 
 /** The incomes a payout request batches, as `latestIncomePeriodMonth` reads them at request
- * and settle time and as backfill step c groups them: any status, soft-deleted or not. */
+ * and settle time and as backfill step c groups them: any status, soft-deleted or not. Step c
+ * also drops incomes linked to a pending obligation (as its source or closing row); that filter
+ * matches no real income, because an obligation's source is the IOU row it was booked with and
+ * its closing row is a SENIOR_PAID, never a SENIOR_INCOME / DROP_INCOME, so both sets match. */
 export function payoutRequestIncomesWhere(payoutRequestId: string): SQL | undefined {
   return and(
     eq(transactions.payoutRequestId, payoutRequestId),
