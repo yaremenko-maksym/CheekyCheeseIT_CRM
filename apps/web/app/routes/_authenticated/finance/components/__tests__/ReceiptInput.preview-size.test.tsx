@@ -363,6 +363,23 @@ describe('ReceiptInput — pick lifecycle (task-1316-fix3 A1–A4, B1)', () => {
     expect(screen.getByText('Натисніть, щоб вибрати файл')).toBeInTheDocument()
   })
 
+  it('#1391: a parent reset after a failed upload clears the error back to idle', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    const settle = holdUpload()
+    renderHarness()
+    pick()
+    await waitFor(() => expect(post).toHaveBeenCalledTimes(1))
+    await act(async () => settle().fail())
+    // The error stays while the form holds the empty state the picker emitted.
+    await waitFor(() => expect(emitted.at(-1)).toEqual(emptyReceiptState()))
+    expect(screen.getByTestId('receipt-input-progress-idle')).toBeInTheDocument()
+
+    fireEvent.click(screen.getByTestId('harness-reset'))
+
+    expect(screen.queryByTestId('receipt-input-progress-idle')).toBeNull()
+    expect(screen.getByText('Натисніть, щоб вибрати файл')).toBeInTheDocument()
+  })
+
   it('#1391: after a parent reset, a new pick settles and reaches the form exactly once', async () => {
     renderHarness()
     await finishUpload()
