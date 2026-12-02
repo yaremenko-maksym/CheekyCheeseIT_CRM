@@ -47,6 +47,9 @@
 --   old-API transaction holds a lock on transactions longer than that, this file FAILS
 --   (lock_not_available) instead of queueing every read and write behind it; the deploy stops
 --   before the container swap and the old API keeps serving. Retry the deploy.
+--   A replay takes no table lock, so an image below PR 4 (only after a rollback) can insert a
+--   NULL row between the backfill and the fail-loud check: the check fails, the deploy stops
+--   before the container swap, no data is lost, and a retry stamps the row.
 --
 -- IDEMPOTENT
 --   Step 1 is a no-op once the column exists (the DDL inside it is also `IF NOT EXISTS` /

@@ -396,6 +396,20 @@ describe.skipIf(!hasDatabaseUrl())(
     })
 
     it('S2-2: a replay on a migrated database takes no ACCESS EXCLUSIVE lock and keeps the view', async () => {
+      const migrated = await pool.query<{ table_name: string }>(
+        `SELECT table_name FROM information_schema.columns
+         WHERE table_name IN ('transactions', 'non_deleted_transactions')
+           AND column_name = 'period_month'
+         ORDER BY table_name`,
+      )
+      expect(migrated.rows.map((r) => r.table_name)).toEqual([
+        'non_deleted_transactions',
+        'transactions',
+      ])
+      const viewSql = `SELECT c.oid::text AS oid, pg_get_viewdef(c.oid) AS def
+                       FROM pg_class c WHERE c.relname = 'non_deleted_transactions'`
+      const viewBefore = await pool.query<{ oid: string; def: string }>(viewSql)
+
       const client = await pool.connect()
       try {
         await client.query('BEGIN')
@@ -407,8 +421,11 @@ describe.skipIf(!hasDatabaseUrl())(
              AND c.relname IN ('transactions', 'non_deleted_transactions')`,
         )
         expect(locks.rows).toEqual([])
-        await client.query('ROLLBACK')
+        const viewAfter = await client.query<{ oid: string; def: string }>(viewSql)
+        expect(viewAfter.rows).toEqual(viewBefore.rows)
       } finally {
+        // A failed expect must not hand a pooled client back inside an open transaction.
+        await client.query('ROLLBACK').catch(() => undefined)
         client.release()
       }
     })
