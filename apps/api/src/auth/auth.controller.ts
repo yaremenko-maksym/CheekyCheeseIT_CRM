@@ -146,23 +146,15 @@ export class AuthController {
 
   /**
    * Sets the JWT session cookie under the current name (`__Host-jwt` in
-   * prod, plain `jwt` elsewhere) and, in production, ALSO clears the legacy
-   * plain `jwt` name in the same response.
+   * prod, plain `jwt` elsewhere).
    *
-   * MED-1 (security-review round 2): the legacy-name fallback read in
-   * jwt.guard.ts is a session-fixation surface for as long as a browser can
-   * still be holding a pre-hardening `jwt` cookie. Actively clearing it
-   * every time we mint a NEW `__Host-jwt` session means the window shrinks
-   * on its own as users authenticate — combined with the hard cutoff date in
-   * jwt.guard.ts (`LEGACY_JWT_COOKIE_FALLBACK_CUTOFF`), the fallback cannot
-   * stay open indefinitely for any single browser, only for the bounded
-   * period before that browser's next login.
+   * It no longer clears the plain `jwt` name in production (#458): the guard
+   * stopped reading that name in production when the bounded fallback ended on
+   * 2026-08-07, so a leftover `jwt` cookie cannot authenticate anyone.
+   * `logout` still clears both names.
    */
   private issueJwtCookie(reply: FastifyReply, token: string): void {
     reply.setCookie(this.jwtCookieName, token, this.jwtSetCookieOpts)
-    if (this.jwtCookieName !== JWT_COOKIE_LEGACY) {
-      reply.clearCookie(JWT_COOKIE_LEGACY, this.jwtClearCookieOpts)
-    }
   }
 
   @Get('google')
