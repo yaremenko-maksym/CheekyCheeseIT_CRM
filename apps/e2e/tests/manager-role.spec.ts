@@ -369,8 +369,18 @@ test.describe('MANAGER role (PR 3): real API', () => {
       await loginViaApi(page, SEED_ADMIN_EMAIL)
       const mgrA = await createOnboardedManager(page, `a-${suffix}`, createdUserIds)
       const mgrB = await createOnboardedManager(page, `b-${suffix}`, createdUserIds)
-      const projA = await createManagedProject(page, mgrA.id, `Mgr A Project ${suffix}`, createdProjectIds)
-      const projB = await createManagedProject(page, mgrB.id, `Mgr B Project ${suffix}`, createdProjectIds)
+      const projA = await createManagedProject(
+        page,
+        mgrA.id,
+        `Mgr A Project ${suffix}`,
+        createdProjectIds,
+      )
+      const projB = await createManagedProject(
+        page,
+        mgrB.id,
+        `Mgr B Project ${suffix}`,
+        createdProjectIds,
+      )
 
       await loginViaApi(page, mgrA.email)
 
