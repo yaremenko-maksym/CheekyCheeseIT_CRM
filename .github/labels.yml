@@ -59,32 +59,32 @@
   description: 'This will not be worked on'
 
 # ─────────────────────────────────────────────────────────────────────────────
-# AI Agent pipeline labels (custom, см. docs/agents/pm.md)
+# AI Agent pipeline labels (custom, see .claude/agents/contracts.md §1)
 # ─────────────────────────────────────────────────────────────────────────────
 
 - name: ai-review-ready
   color: 0075ca
-  description: 'PR ready for review (informational; removed by Master per the label and User Testing gate)'
+  description: 'PR ready for review (informational); Master removes it when it sets awaiting-pm-review'
 
 - name: awaiting-pm-review
   color: FFA500
-  description: 'Reviewer APPROVE — PM анализирует review перед User Testing'
+  description: 'The complete review set approved; Master runs User Testing'
 
 - name: merge-approved
   color: 0e8a16
-  description: 'PM получил явный апрув пользователя — CI может мерджить (auto-merge-on-label.yml)'
+  description: 'Owner said merge; CI squash-merges (auto-merge-on-label.yml). Set only by Master/owner'
 
 - name: do-not-merge
   color: b60205
-  description: 'Verdict: BLOCK — merge forbidden until the fix passes the label and User Testing gate'
+  description: 'Verdict: BLOCK; merge forbidden until a new head passes the complete review set'
 
 - name: ci-failed
   color: d73a4a
-  description: 'CI checks failed — PM создаёт fix-задачу для Coder (D2 fix, 2026-05-23)'
+  description: 'CI checks failed; Master opens a fix task for Coder'
 
 - name: e2e-broken
   color: d73a4a
-  description: 'E2E failing on main — команда на паузе, watchdog issue открыт'
+  description: 'E2E failing on main; new work paused, watchdog issue open'
 
 # Primary home of this label is the private telemetry repo (post_merge_alert
 # job in ci.yml); declared here for the fallback channel used when

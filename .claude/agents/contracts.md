@@ -18,9 +18,9 @@ for the remaining agents, the verdict semantics, the flaky-E2E SLA, the Coder re
 
 | Label                   | Who sets it                                                             | Semantics                                                                                     | Who removes it                              |
 | ----------------------- | ----------------------------------------------------------------------- | --------------------------------------------------------------------------------------------- | ------------------------------------------- |
-| `ai-review-ready`       | Coder/DevOps after a PR open                                            | The PR is ready for Review (historically — an auto-trigger of the archived `ai-review.yml`; now informational) | Master per the §4 label and User Testing gate, or manual |
+| `ai-review-ready`       | Coder/DevOps after a PR open                                            | The PR is ready for Review (historically — an auto-trigger of the archived `ai-review.yml`; now informational) | Master when it sets `awaiting-pm-review` (§4 label and User Testing gate), or manual |
 | `awaiting-pm-review`    | Master, after the complete review set approves (§4, label and User Testing gate) | The complete review set approved; Master goes into User Testing                 | Master on User Testing approve              |
-| `do-not-merge`          | Master on `Verdict: BLOCK`                                              | A critical issue found, merge blocked                                                         | Master per the §4 label and User Testing gate |
+| `do-not-merge`          | Master on `Verdict: BLOCK`                                              | A critical issue found, merge blocked                                                         | Master when a new head's complete review set has no blocking verdict (§4 label and User Testing gate) |
 | `merge-approved`        | **ONLY Master/owner** after an explicit "merge" from the owner          | User-approve received, CI does the squash-merge                                               | (no one; auto-merge removes it after merge) |
 | `ci-failed`             | CI / Master on `e2e_failed`                                             | An E2E or CI step failed — a fix is needed                                                    | Master after merging the fix-task           |
 | `e2e-broken` (on an issue) | CI (the `notify_e2e` job)                                            | E2E on main is broken — a global blocker, Coder does not start new tasks                      | CI auto-close when E2E on main is green      |
@@ -329,7 +329,8 @@ See `spec-reviewer.md` for the full workflow.
 complete review set of the head (§4.2 device 1) is in, with no blocking verdict and no open fix-task
 (device 1 defines "open"). Each approving verdict only counts toward that set: one early
 `Verdict: APPROVE` / `Spec Review: PASS` changes nothing on its own, and the security HIGH/MED early
-start (device 1) only starts the fix round. Every approving row above, the §1 label table, the §1.1
+start (device 1) only starts the fix round. In the same step Master removes `ai-review-ready` and,
+if present, `do-not-merge`. Every approving row above, the §1 label table, the §1.1
 diagram and §3.2 follow this gate.
 
 **Order on an approving verdict with a stop-rule-failing `[CONC]` finding.** The fix-task comes
