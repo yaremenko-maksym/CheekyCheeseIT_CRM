@@ -155,6 +155,7 @@ export function ReceiptInput({
     progress.reset()
   }
   function emit(next: ReceiptState) {
+    // Stryker disable next-line ConditionalExpression: equivalent since #1391 — tracking an emit with nothing owned only lets a later parent replacement run cancelPick() with no pick live and an idle status, which changes nothing visible
     if (ownStateRef.current) ownStateRef.current = next
     onChange(next)
   }

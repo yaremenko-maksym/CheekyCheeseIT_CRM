@@ -363,7 +363,7 @@ describe('ReceiptInput — pick lifecycle (task-1316-fix3 A1–A4, B1)', () => {
     expect(screen.getByText('Натисніть, щоб вибрати файл')).toBeInTheDocument()
   })
 
-  it('A1: after a parent reset, a new pick settles and reaches the form exactly once', async () => {
+  it('#1391: after a parent reset, a new pick settles and reaches the form exactly once', async () => {
     renderHarness()
     await finishUpload()
     fireEvent.click(screen.getByTestId('harness-reset'))
