@@ -356,6 +356,14 @@ describe('ReceiptInput — pick lifecycle (task-1316-fix3 A1–A4, B1)', () => {
   it('#1391: a parent reset after a finished upload returns the picker to idle', async () => {
     renderHarness()
     await finishUpload()
+    // The late preview emit keeps the settled receipt: the form still holds the
+    // uploaded file and nothing reset it after the upload.
+    const afterUpload = emitted.slice(emitted.findIndex((s) => s.documentId === 'doc-1'))
+    expect(afterUpload.map((s) => s.documentId)).toEqual(['doc-1', 'doc-1'])
+    expect(screen.getByAltText('Прев’ю чека')).toHaveAttribute(
+      'src',
+      'https://cdn.example.com/receipt.png',
+    )
 
     fireEvent.click(screen.getByTestId('harness-reset'))
 

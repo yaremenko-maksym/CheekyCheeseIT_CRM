@@ -144,9 +144,10 @@ export function ReceiptInput({
   // upload that completes after its pick went stale does not call onChange.
   const [preparing, setPreparing] = useState(false)
   const pickRef = useRef(0)
-  // The receipt this component expects from the parent: the state at the pick,
-  // each state the pick emitted, then the state it settled on (the shown upload
-  // status belongs to it). `null` = no pick since mount or the last cancel.
+  // The receipt this component expects from the parent, during a pick and after
+  // it settles: the state at the pick, each state it emitted, the state it settled
+  // on (the shown upload status belongs to it), then any later emit. A parent that
+  // replaces it cancels. `null` = nothing owned since mount or the last cancel.
   const ownStateRef = useRef<ReceiptState | null>(null)
   function cancelPick() {
     pickRef.current += 1
@@ -155,8 +156,9 @@ export function ReceiptInput({
     progress.reset()
   }
   function emit(next: ReceiptState) {
-    // Stryker disable next-line ConditionalExpression: equivalent since #1391 — tracking an emit with nothing owned only lets a later parent replacement run cancelPick() with no pick live and an idle status, which changes nothing visible
-    if (ownStateRef.current) ownStateRef.current = next
+    // Tracking an emit with nothing owned is harmless: a later replacement then
+    // cancels with no pick live and an idle status, which changes nothing.
+    ownStateRef.current = next
     onChange(next)
   }
   // Stryker disable next-line ArrayDeclaration: any constant deps list still runs the cleanup only on unmount
