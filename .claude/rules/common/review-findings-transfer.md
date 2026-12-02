@@ -58,8 +58,9 @@ stop-rule-eligible one (severity L, `writer=ADMIN`, `impact=none`) never counts 
 `Verdict: BLOCK`, whatever its `conf=`; any other counts only at `conf=HIGH` (`contracts.md` §4.2). An `impact=none` finding whose effect still rates above L
 (e.g. a user-visible 500) carries that higher severity and is not stop-rule eligible. The
 `Findings:` control line carries bare identifiers, never the tag, so its count stays arithmetic.
-Master applies the stop rule only on the originating reviewer's tag; a second-opinion finding gets its
-tag from Master after verification (`contracts.md` §4.2).
+Master applies the stop rule only on the originating reviewer's tag, copied verbatim into the ledger
+finding row (on any mismatch the review body wins); only a second-opinion finding gets its tag from
+Master after verification (`contracts.md` §4.2).
 
 The identifier is set **at the moment of writing the review** — not retroactively during transfer.
 Otherwise the same person who loses a finding is the one numbering it.

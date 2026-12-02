@@ -293,13 +293,10 @@ Each smell is read as _what it is_ → _how to fix_; check against the diff, not
 }
 ```
 
-Then the label `awaiting-pm-review`:
+Set no label. Master sets `awaiting-pm-review` once the complete review set of the head approves
+(`contracts.md` §4, label and User Testing gate); your approve counts toward that set.
 
-```bash
-gh pr edit <N> --repo yaremenko-maksym/CheekyCheeseIT_CRM --add-label "awaiting-pm-review"
-```
-
-> **🚫 PROHIBITION (P0): NEVER set or remove `merge-approved`.** This label is EXCLUSIVELY Master/owner after an explicit confirmation; it triggers `auto-merge-on-label.yml` and merges the PR immediately. `Verdict: APPROVE` means "no blockers", NOT "merge". You set ONLY `awaiting-pm-review`. Incident 2026-06-21 (#270): a reviewer agent arbitrarily added `merge-approved` → the PR merged before the review finished. Do not repeat.
+> **🚫 PROHIBITION (P0): NEVER set or remove `merge-approved`.** This label is EXCLUSIVELY Master/owner after an explicit confirmation; it triggers `auto-merge-on-label.yml` and merges the PR immediately. `Verdict: APPROVE` means "no blockers", NOT "merge". You set no label; `awaiting-pm-review` is Master's (`contracts.md` §4). Incident 2026-06-21 (#270): a reviewer agent arbitrarily added `merge-approved` → the PR merged before the review finished. Do not repeat.
 
 #### COMMENT with Verdict: BLOCK
 

@@ -296,7 +296,7 @@ Then the label `security-noted`:
 gh pr edit <N> --repo yaremenko-maksym/CheekyCheeseIT_CRM --add-label "security-noted"
 ```
 
-The label `awaiting-pm-review` is set by **code-reviewer** (the default reviewer), not you — otherwise a race. If the PR was checked only by security (without code-reviewer in parallel — a rare case), then you set `awaiting-pm-review`.
+The label `awaiting-pm-review` is Master's: it follows the complete review set of the head (`contracts.md` §4, label and User Testing gate). Your approve counts toward that set.
 
 > **🚫 PROHIBITION (P0): NEVER set or remove `merge-approved`.** This label is EXCLUSIVELY Master/owner after an explicit confirmation; it triggers `auto-merge-on-label.yml` and merges the PR immediately. `Verdict: APPROVE` in your review means "no security blockers", NOT "merge". You set ONLY `security-noted`. Incident 2026-06-21 (#270): a reviewer agent arbitrarily added `merge-approved` → the PR merged before the code review finished. Do not repeat.
 

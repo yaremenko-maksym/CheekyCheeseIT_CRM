@@ -19,7 +19,7 @@ for the remaining agents, the verdict semantics, the flaky-E2E SLA, the Coder re
 | Label                   | Who sets it                                                             | Semantics                                                                                     | Who removes it                              |
 | ----------------------- | ----------------------------------------------------------------------- | --------------------------------------------------------------------------------------------- | ------------------------------------------- |
 | `ai-review-ready`       | Coder/DevOps after a PR open                                            | The PR is ready for Review (historically — an auto-trigger of the archived `ai-review.yml`; now informational) | Reviewer after APPROVE or manual            |
-| `awaiting-pm-review`    | Reviewer (inside the APPROVE event)                                     | The Reviewer APPROVEd, Master looks and goes into User Testing                                | Master on User Testing approve              |
+| `awaiting-pm-review`    | Master, after the complete review set approves (§4, label and User Testing gate) | The complete review set approved; Master goes into User Testing                 | Master on User Testing approve              |
 | `do-not-merge`          | Master on `Verdict: BLOCK`                                              | A critical issue found, merge blocked                                                         | Master on the next Reviewer APPROVE         |
 | `merge-approved`        | **ONLY Master/owner** after an explicit "merge" from the owner          | User-approve received, CI does the squash-merge                                               | (no one; auto-merge removes it after merge) |
 | `ci-failed`             | CI / Master on `e2e_failed`                                             | An E2E or CI step failed — a fix is needed                                                    | Master after merging the fix-task           |
@@ -38,7 +38,7 @@ for the remaining agents, the verdict semantics, the flaky-E2E SLA, the Coder re
 stateDiagram-v2
     [*] --> PR_OPENED: Coder push PR
     PR_OPENED --> ai_review_ready: Coder label
-    ai_review_ready --> awaiting_pm_review: Reviewer APPROVE
+    ai_review_ready --> awaiting_pm_review: Complete review set approves (§4 gate)
     ai_review_ready --> do_not_merge: Reviewer COMMENT Verdict: BLOCK
     do_not_merge --> ai_review_ready: Master dispatch fix-task → Coder push → re-review
     awaiting_pm_review --> merge_approved: Master after User Testing + explicit "merge"
@@ -247,7 +247,7 @@ The Designer Mode A / E output → `docs/design/<slug>.md` spec → Master passe
 
 The Designer Mode B verdict (`Design Review:` + `Fidelity:`):
 
-- `PASS` → transition to `awaiting-pm-review`.
+- `PASS` → counts toward the complete review set; the label follows the §4 label and User Testing gate.
 - `POLISH-REQUESTED` / `ISSUES` → by strictness = BLOCK before merge (a fix-task).
 - `BLOCK` → the `do-not-merge` label, `task-fix-pr-<N>.md` for Coder.
 
@@ -258,7 +258,7 @@ Designer Mode D Edits the cosmetic itself in `apps/web/**` + re-verify with a sc
 
 **Aggregate verdict logic:** Master combines the verdicts (code-reviewer + security-reviewer
 if triggered + spec-reviewer + Manual QA + Designer Mode B + copy-reviewer on text) →
-if ALL PASS → `awaiting-pm-review`. Any BLOCK → `do-not-merge`.
+if ALL PASS → `awaiting-pm-review` (§4 label and User Testing gate). Any BLOCK → `do-not-merge`.
 
 See `ui-ux-designer.md` for the full workflow + zone-of-write.
 
@@ -317,19 +317,23 @@ See `spec-reviewer.md` for the full workflow.
 
 | Event API         | Body first line                 | Semantics                             | Master action                                                           |
 | ----------------- | ------------------------------- | ------------------------------------- | ----------------------------------------------------------------------- |
-| `APPROVE`         | (any)                           | OK, the PR can be merged              | label `awaiting-pm-review`, then User Testing; plus a fix-task for any `[CONC]` finding that fails the stop-rule check (§4.2 device 3) |
+| `APPROVE`         | (any)                           | OK, the PR can be merged              | counts toward the complete review set; label `awaiting-pm-review`, then User Testing, per the label and User Testing gate below; plus a fix-task for any `[CONC]` finding that fails the stop-rule check (§4.2 device 3) |
 | `COMMENT`         | `Verdict: BLOCK`                | Critical issues, merge forbidden      | a blocking verdict (`review_rounds` below), label `-awaiting-pm-review, +do-not-merge`, a fix-task; plus a fix-task for any `[CONC]` finding that fails the stop-rule check (§4.2 device 3) |
-| `COMMENT`         | `Verdict: APPROVE` / `Spec Review: PASS` | OK from an AI reviewer (AI reviewers post `COMMENT`, never `APPROVE`) | as the `APPROVE` row: label `awaiting-pm-review`, then User Testing; plus a fix-task for any `[CONC]` finding that fails the stop-rule check (§4.2 device 3) |
+| `COMMENT`         | `Verdict: APPROVE` / `Spec Review: PASS` | OK from an AI reviewer (AI reviewers post `COMMENT`, never `APPROVE`) | as the `APPROVE` row: counts toward the complete review set; label `awaiting-pm-review`, then User Testing, per the label and User Testing gate below; plus a fix-task for any `[CONC]` finding that fails the stop-rule check (§4.2 device 3) |
 | `COMMENT`         | (other)                         | An informational comment              | Optional read, no state change                                          |
 | `REQUEST_CHANGES` | (any)                           | From an external reviewer (not AI)    | a fix-task (no AI reviewer uses it, so it never moves `review_rounds`)  |
 | `COMMENT`         | `Spec Review: BLOCK` / `ISSUES` | The diff diverged from the task       | a blocking verdict (`review_rounds` below), label `-awaiting-pm-review, +do-not-merge`, a fix-task with `SPEC-` findings |
 | `COMMENT`         | `Spec Review: N/A`              | The task was not found — a question to the task-setting | Master decides: create a task or record a skip        |
 
+**Label and User Testing gate.** Master sets `awaiting-pm-review` and starts User Testing once the
+complete review set of the head (§4.2 device 1) is in, with no blocking verdict and no open fix-task
+(device 1 defines "open"). Each approving verdict only counts toward that set: one early
+`Verdict: APPROVE` / `Spec Review: PASS` changes nothing on its own, and the security HIGH/MED early
+start (device 1) only starts the fix round. Every approving row above, the §1 label table, the §1.1
+diagram and §3.2 follow this gate.
+
 **Order on an approving verdict with a stop-rule-failing `[CONC]` finding.** The fix-task comes
-first. While it is open, Master sets no `awaiting-pm-review` label and starts no User Testing; both
-follow once the complete review set (§4.2 device 1) has re-run on the new head, with no blocking
-verdict and no open fix-task. An early `Verdict: APPROVE` / `Spec Review: PASS` changes nothing on its
-own; the security HIGH/MED early start only starts the fix round (device 1).
+first; the review set then re-runs on the new head, and the gate above applies to that head.
 
 **`review_rounds` — the one breaker counter.** It counts the distinct heads of the PR that received at
 least one blocking verdict: code-reviewer `Verdict: BLOCK`, security-reviewer `Verdict: BLOCK`, or
@@ -526,7 +530,7 @@ format: `review-findings-transfer.md` §1.
    - review: second opinion — <jev verdict line>
    - review: manual-qa — <report path>
    - review: design — <report path>
-   - finding: CR-M-1 — class: lock-order — fix item 2
+   - finding: CR-M-1 — class: lock-order — fix item 2 @ <sha>
    - finding: SR-L-2 [CONC writer=ADMIN impact=none conf=HIGH] — class: archived-at-recheck — Accepted (stop rule), backlog <ref>
    - finding: SPEC-3 — class: design-missing — Master: section written
    - Owner decision: <date> <scope>
@@ -538,13 +542,23 @@ format: `review-findings-transfer.md` §1.
    Concurrency design, the code and security rows name the review whose body carries the device 2
    scope line, and say `design checked`. A finding row carries a stable class id (a short kebab-case
    name of the invariant or row family, e.g. `class: lock-order`), reused unchanged in later rounds for
-   the same class. **Done when** every review row names its artifact and every finding row names its
-   class and its resolution.
+   the same class. The ledger row copies a `[CONC ...]` tag verbatim from the originating reviewer's
+   review; on any mismatch the review body wins (device 3). **Done when** every review row names its
+   artifact and every finding row names its class and its resolution. A Coder item's resolution is the
+   commit that fixed it: Master appends `@ <sha>` to the row on accepting the push
+   (`fix item 2 @ <sha>`); a bare `fix item <n>` is a route, not yet a resolution.
+   **Open fix-task.** The fix-task of a round is open while its `### Round <R>` block falls short of
+   that Done when: a Coder item with no `@ <sha>`, or a Master-addressed row with no resolution. A
+   `task-fix-pr-<N>.md` that exists with every row of the current block resolved is not open. The
+   `## QA / User Testing fixes` section below never makes it open.
 
-   **QA / User Testing fixes.** `task-fix-pr-<N>.md` also carries Manual QA / User Testing fix items
-   (§1, §3.1). They sit in their own section `## QA / User Testing fixes`, outside
-   `## Review set ledger`: they are not review findings and never move `review_rounds`. The Coder
-   works that section only when Master's dispatch names it.
+   **QA / User Testing fixes.** A manual-qa or ui-ux-designer pass dispatched as part of the review
+   set (§3.1, §3.2) is a review: its `QA-` / design findings are ledger finding rows like any other.
+   Only fix items from User Testing (§1.1, §2), or from a QA pass run outside the set after it is
+   complete, go in their own section `## QA / User Testing fixes`, outside `## Review set ledger`;
+   they never move `review_rounds`. They are numbered from 1 inside that section, and each closes by
+   naming its resolution (`@ <sha>` of the fixing commit, or a reason). The Coder works that section
+   only when Master's dispatch names it.
 
 2. **Whole-PR review against the design.** On a PR with a Concurrency design (§2.3 pair), code- and
    security-reviewer review the whole PR against it on every round, not only the round's delta, and
@@ -561,8 +575,10 @@ format: `review-findings-transfer.md` §1.
    security-reviewer HIGH / MED finding, or an `impact=none` finding rated above L (the user-visible
    500 above) — the owner's "security HIGH/MED" exclusion is a severity exclusion, and severity L
    already excludes it. A second-opinion `[CONC]`
-   finding carries no reviewer tag: Master verifies it and re-issues it with the tag (writer / impact /
-   conf) before the check; the full tag for a race finding — including a second-opinion finding Master re-issues with a tag — is carried by the ledger finding row (device 1), and the eligibility check reads that row. Master applies the reviewer's tag as written; a missing or unclear tag fails
+   finding carries no reviewer tag: Master verifies it and tags it (writer / impact / conf) before
+   the check; that is the only tag Master writes. The ledger finding row (device 1) carries the full
+   tag, a verbatim copy of the originating reviewer's tag; on any mismatch the review body wins. The
+   eligibility check reads that row. Master applies the tag as written; a missing or unclear tag fails
    the check. For an eligible finding, Master opens a backlog item and writes `<ID> — backlog <ref>`
    under the PR-body section `### Accepted (stop rule)`, plus the finding's report line
    (`review-findings-transfer.md` §3). A `[CONC]` finding that fails the check is an ordinary finding

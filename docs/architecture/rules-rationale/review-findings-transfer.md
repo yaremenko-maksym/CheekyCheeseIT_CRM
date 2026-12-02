@@ -160,6 +160,16 @@ toward `Verdict: BLOCK` and never moves `review_rounds`, whatever its `conf=`; a
 the stop rule exists to prevent. "Counts toward BLOCK at `conf=HIGH`" now applies only to findings
 that fail the stop-rule check.
 
+**Fix round 6 (PR #1562 review, 2026-12-02).** The ledger finding row carries the full `[CONC ...]`
+tag, and the stop-rule check reads that row. User Testing fixes got their own section in
+`task-fix-pr-<N>.md`, outside the ledger, so they never move `review_rounds`.
+
+**Fix round 7 (PR #1562 review, 2026-12-02).** The label and User Testing gate became one general §4
+paragraph: a single approving verdict only counts toward the complete review set, and reviewers no
+longer set `awaiting-pm-review` themselves. "Open fix-task" is now read off the ledger (a Coder item
+without `@ <sha>`, or an unresolved Master row). A QA pass inside the review set produces ledger
+findings, and the ledger tag is a verbatim copy of the reviewer's tag.
+
 **Verification condition.** On a critical-zone PR with a Concurrency design, no fix round contains
 only findings the stop rule would close (severity-L `[CONC]` findings tagged `writer=ADMIN impact=none`),
 and the PR body's `### Accepted (stop rule)` section lists every stop-rule acceptance with a backlog
