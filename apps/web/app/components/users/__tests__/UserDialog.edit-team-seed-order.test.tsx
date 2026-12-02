@@ -244,6 +244,17 @@ describe('UserDialog — SENIOR edit: team seed survives the profile re-seed (QA
     },
   )
 
+  it('both queries landing in one render: untouched save keeps the channel (QA-M-1)', async () => {
+    const view = render(<UserDialog mode="edit" user={seniorUser} onClose={onClose} />)
+    loaded.teams = true
+    loaded.profile = true
+    view.rerender(<UserDialog mode="edit" user={seniorUser} onClose={onClose} />)
+    expect(screen.getByPlaceholderText('team_channel')).toHaveValue('team_channel_x')
+    const body = await submitAndGetBody()
+    expect(body).not.toHaveProperty('teamTelegramChannel')
+    expect(body).not.toHaveProperty('hrIds')
+  })
+
   it('the same dialog re-opened on a JUNIOR drops the senior seed (S4-3)', async () => {
     const user = userEvent.setup()
     const { view } = await openWithLoadOrder('teams')

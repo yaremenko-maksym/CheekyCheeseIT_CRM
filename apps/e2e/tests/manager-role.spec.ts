@@ -455,15 +455,19 @@ test.describe('MANAGER role (PR 3): real API', () => {
       // Archive what this run created, so the seed senior's project set and the user list match what other specs expect.
       // Projects first, then users.
       // CR-M-1: a refused archive would leave rows that break other specs, so collect and fail loudly.
-      await loginViaApi(page, SEED_ADMIN_EMAIL)
       const failed: string[] = []
-      for (const id of createdProjectIds) {
-        const res = await page.request.delete(`${REAL_API_BASE}/api/projects/${id}`)
-        if (!res.ok()) failed.push(`project ${id}: ${res.status()}`)
-      }
-      for (const id of createdUserIds) {
-        const res = await page.request.delete(`${REAL_API_BASE}/api/users/${id}`)
-        if (!res.ok()) failed.push(`user ${id}: ${res.status()}`)
+      try {
+        await loginViaApi(page, SEED_ADMIN_EMAIL)
+        for (const id of createdProjectIds) {
+          const res = await page.request.delete(`${REAL_API_BASE}/api/projects/${id}`)
+          if (!res.ok()) failed.push(`project ${id}: ${res.status()}`)
+        }
+        for (const id of createdUserIds) {
+          const res = await page.request.delete(`${REAL_API_BASE}/api/users/${id}`)
+          if (!res.ok()) failed.push(`user ${id}: ${res.status()}`)
+        }
+      } catch (err) {
+        failed.push(`aborted: ${err instanceof Error ? err.message : String(err)}`)
       }
       if (failed.length > 0) {
         const message = `cleanup failed: ${failed.join(', ')}`
