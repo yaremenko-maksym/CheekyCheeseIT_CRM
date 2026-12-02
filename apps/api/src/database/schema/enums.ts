@@ -343,6 +343,8 @@ export const telemetryEventTypeEnum = pgEnum('telemetry_event_type', [
   'feature_click',
   'form_abandon',
   'form_submit',
+  // ADD VALUE in drizzle/manual/2026-12-02_telemetry_main_thread_stall.sql
+  'main_thread_stall',
 ])
 
 // task-csp-reports-and-flip — Часть A. Latest occurrence's disposition on an

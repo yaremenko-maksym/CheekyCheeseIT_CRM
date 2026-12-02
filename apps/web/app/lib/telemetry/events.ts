@@ -52,3 +52,8 @@ export function trackFormSubmit(formName: string): void {
 export function trackFormAbandon(formName: string): void {
   enqueue('form_abandon', { target: formName })
 }
+
+/** @internal wired by `use-main-thread-stall.ts`; `durationMs` = heartbeat gap. */
+export function trackMainThreadStall(gapMs: number): void {
+  enqueue('main_thread_stall', { durationMs: gapMs })
+}

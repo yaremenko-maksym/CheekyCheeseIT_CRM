@@ -76,6 +76,13 @@ describe('telemetryEventSchema / telemetryEventsBatchSchema', () => {
     expect(result.success).toBe(false)
   })
 
+  it('accepts durationMs at the int4 max and rejects one over it', () => {
+    const at = (durationMs: number) =>
+      telemetryEventSchema.safeParse({ event: 'main_thread_stall', route: '/team', durationMs })
+    expect(at(2_147_483_647).success).toBe(true)
+    expect(at(2_147_483_648).success).toBe(false)
+  })
+
   it('rejects an empty route', () => {
     const result = telemetryEventSchema.safeParse({ event: 'route_enter', route: '' })
     expect(result.success).toBe(false)
