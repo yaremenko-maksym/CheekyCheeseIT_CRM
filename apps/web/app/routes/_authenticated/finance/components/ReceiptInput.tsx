@@ -144,8 +144,10 @@ export function ReceiptInput({
   // upload that completes after its pick went stale does not call onChange.
   const [preparing, setPreparing] = useState(false)
   const pickRef = useRef(0)
-  // The receipt this component expects from the parent while a pick is live:
-  // the state at the pick, then each state the pick emitted. `null` = no live pick.
+  // The receipt this component expects from the parent, during a pick and after
+  // it settles: the state at the pick, each state it emitted, the state it settled
+  // on (the shown upload status belongs to it), then any later emit. A parent that
+  // replaces it cancels. `null` = nothing owned since mount or the last cancel.
   const ownStateRef = useRef<ReceiptState | null>(null)
   function cancelPick() {
     pickRef.current += 1
@@ -154,7 +156,9 @@ export function ReceiptInput({
     progress.reset()
   }
   function emit(next: ReceiptState) {
-    if (ownStateRef.current) ownStateRef.current = next
+    // Tracking an emit with nothing owned is harmless: a later replacement then
+    // cancels with no pick live and an idle status, which changes nothing.
+    ownStateRef.current = next
     onChange(next)
   }
   // Stryker disable next-line ArrayDeclaration: any constant deps list still runs the cleanup only on unmount
@@ -162,6 +166,7 @@ export function ReceiptInput({
   // A parent that replaces the receipt mid-pick (a dialog resetting its form on
   // close, while the content still animates out) cancels the pick: its late
   // preview or upload must not write into the next session of the dialog.
+  // Replacing a settled receipt cancels too: the picker drops its status (#1391).
   useEffect(() => {
     if (ownStateRef.current && state !== ownStateRef.current) cancelPick()
   }, [state])
@@ -289,15 +294,17 @@ export function ReceiptInput({
       // Revoke the local blob — we'll use the presigned URL going forward
       // (downloadQuery is enabled for state.documentId on next render).
       revokeBlobUrl(localPreview)
-      ownStateRef.current = null // settled: the pick is no longer live
-      onChange({
+      const uploaded: ReceiptState = {
         mode: 'file',
         documentId: doc.id,
         externalUrl: '',
         fileName: doc.originalName ?? doc.name,
         previewUrl: null, // will be populated via downloadQuery → useEffect
         mimeType: doc.mimeType,
-      })
+      }
+      // Settled, still owned: a parent that replaces it resets the status to idle (#1391).
+      ownStateRef.current = uploaded
+      onChange(uploaded)
     } catch (err) {
       // useUploadDocument shows a toast; revert to empty so the user can
       // retry (there's no file left to retry IN PLACE — the picker resets —
@@ -313,8 +320,10 @@ export function ReceiptInput({
       }
       progress.error(getApiErrorMessage(err, t`Не вдалося завантажити чек`))
       revokeBlobUrl(localPreview)
-      ownStateRef.current = null // settled: the pick is no longer live
-      onChange(emptyReceiptState())
+      const empty = emptyReceiptState()
+      // Settled, still owned: the error stays until the parent replaces this state.
+      ownStateRef.current = empty
+      onChange(empty)
     }
   }
 
