@@ -39,7 +39,7 @@ import { useCreateWizard } from './user-dialog/useCreateWizard'
 import { useUserDialogMutations } from './user-dialog/useUserDialogMutations'
 import { useEditingUser } from './user-dialog/useEditingUser'
 import { useUserDialogData } from './user-dialog/useUserDialogData'
-import { useTeamSelection } from './user-dialog/useTeamSelection'
+import { seededTeamChannel, useTeamSelection } from './user-dialog/useTeamSelection'
 
 // Re-exported so existing test imports from '../UserDialog' keep resolving.
 export { WizardStep2 }
@@ -151,8 +151,12 @@ export function UserDialog(props: UserDialogProps) {
   })
 
   // ── Form ─────────────────────────────────────────────────────────────────
+  const seededChannel = seededTeamChannel(isEdit, editingUser, allTeams)
   const form = useForm({
-    defaultValues: buildUserDialogDefaults(editingUser, { hrOnly }),
+    defaultValues: {
+      ...buildUserDialogDefaults(editingUser, { hrOnly }),
+      teamTelegramChannel: seededChannel,
+    },
     // UX-M-2: after a failed submit, take the user to the first invalid control.
     onSubmitInvalid: () => {
       requestAnimationFrame(() => focusFirstInvalid(document.querySelector('[role="dialog"]')))
@@ -293,12 +297,13 @@ export function UserDialog(props: UserDialogProps) {
   // stable and re-running on every prop change would clobber user edits in-flight.
   useEffect(() => {
     if (isEdit && editingUser) {
-      // QA-MED-1 (#1571): keep the team channel already seeded from `/teams` — the profile can
-      // resolve after the teams query, and blanking it here made an untouched save send `null`.
+      // QA-MED-1 / QA-M-1 (#1571): the same channel as the `useForm` defaults above — the profile
+      // can resolve after the teams query, and a reset that disagrees with the defaults is undone by
+      // the next render of the untouched form, so an untouched save sent `null`.
       form.reset({
         // Stryker disable next-line ObjectLiteral: `hrOnly` only feeds the role fallback for a null user; here `editingUser` is non-null (guarded above) so the role always comes from the user and the opts object is unobservable (and hrOnly is false in this mode-locked edit instance anyway)
         ...buildUserDialogDefaults(editingUser, { hrOnly }),
-        teamTelegramChannel: seededTeamRef.current?.telegramChannel ?? '',
+        teamTelegramChannel: seededChannel,
       })
     }
     // Re-seed when the edited user changes AND when the full profile finishes

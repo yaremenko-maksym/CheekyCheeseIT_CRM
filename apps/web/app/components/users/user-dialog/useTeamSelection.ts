@@ -30,6 +30,21 @@ function seniorEditTeam(teams: TeamDto[], seniorId: string): TeamDto | undefined
     )
 }
 
+/**
+ * The team channel a SENIOR edit seeds from `/teams` ('' until the teams load). UserDialog puts it
+ * into BOTH `useForm`'s defaultValues and its `form.reset`: `useForm` re-applies its defaults on any
+ * render of an untouched form whose defaults differ from the reset values (QA-M-1, #1571), so the two
+ * must agree or a re-render blanks the seeded channel and an untouched save sends `null`.
+ */
+export function seededTeamChannel(
+  isEdit: boolean,
+  editingUser: UserProfileDto | null,
+  allTeams: TeamDto[] | undefined,
+): string {
+  if (!isEdit || editingUser?.role !== 'SENIOR' || !allTeams) return ''
+  return seniorEditTeam(allTeams, editingUser.id)?.telegramChannel ?? ''
+}
+
 type UseTeamSelectionArgs = {
   editingUser: UserProfileDto | null
   allTeams: TeamDto[] | undefined

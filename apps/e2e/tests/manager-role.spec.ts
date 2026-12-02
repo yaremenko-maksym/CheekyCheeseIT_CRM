@@ -364,6 +364,7 @@ test.describe('MANAGER role (PR 3): real API', () => {
     // Filled as each row is created; `finally` archives exactly what exists, even after a setup failure.
     const createdUserIds: string[] = []
     const createdProjectIds: string[] = []
+    let bodyFailed = false
 
     try {
       await loginViaApi(page, SEED_ADMIN_EMAIL)
@@ -447,6 +448,9 @@ test.describe('MANAGER role (PR 3): real API', () => {
         expect(res.status()).toBe(403)
         expect(((await res.json()) as { code?: string }).code).toBe('MANAGER_CREATE_ROLE_FORBIDDEN')
       })
+    } catch (err) {
+      bodyFailed = true
+      throw err
     } finally {
       // Archive what this run created, so the seed senior's project set and the user list match what other specs expect.
       // Projects first, then users.
@@ -461,7 +465,13 @@ test.describe('MANAGER role (PR 3): real API', () => {
         const res = await page.request.delete(`${REAL_API_BASE}/api/users/${id}`)
         if (!res.ok()) failed.push(`user ${id}: ${res.status()}`)
       }
-      if (failed.length > 0) throw new Error(`cleanup failed: ${failed.join(', ')}`)
+      if (failed.length > 0) {
+        const message = `cleanup failed: ${failed.join(', ')}`
+        // S4-1 (#1571): a throw here would replace the body's own failing assertion; report instead.
+        if (!bodyFailed) throw new Error(message)
+        test.info().annotations.push({ type: 'cleanup-failed', description: message })
+        console.error(message)
+      }
     }
   })
 })
