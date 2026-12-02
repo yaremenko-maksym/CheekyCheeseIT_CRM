@@ -108,6 +108,7 @@ describe('useMainThreadStall', () => {
   })
 
   it('still stops after the cap when the tracker throws', () => {
+    const debug = vi.spyOn(console, 'debug').mockImplementation(() => {})
     vi.mocked(trackMainThreadStall).mockImplementation(() => {
       throw new Error('tracker down')
     })
@@ -115,7 +116,45 @@ describe('useMainThreadStall', () => {
     beat(250)
     for (let i = 0; i < MAX_STALL_REPORTS + 5; i += 1) beat(1_500)
     expect(trackMainThreadStall).toHaveBeenCalledTimes(MAX_STALL_REPORTS)
+    expect(debug).toHaveBeenCalledWith(
+      expect.stringContaining('use-main-thread-stall:tick'),
+      expect.any(Error),
+    )
     vi.mocked(trackMainThreadStall).mockReset()
+  })
+
+  it('keeps a gap sampled while hidden quiet even without a visibilitychange event', () => {
+    renderHook(() => useMainThreadStall())
+    beat(250)
+    visibility = 'hidden'
+    clock += 30_000
+    beat(250) // heartbeat fires while hidden: must reset, not report the 30 s gap
+    visibility = 'visible'
+    beat(250)
+    expect(trackMainThreadStall).not.toHaveBeenCalled()
+  })
+
+  it('resets the baseline on visibilitychange even when no heartbeat ran while hidden', () => {
+    renderHook(() => useMainThreadStall())
+    beat(250)
+    visibility = 'hidden'
+    clock += 30_000
+    visibility = 'visible'
+    document.dispatchEvent(new Event('visibilitychange'))
+    beat(250)
+    expect(trackMainThreadStall).not.toHaveBeenCalled()
+  })
+
+  it('logs a throwing setup under its label and does not reach the caller', () => {
+    const debug = vi.spyOn(console, 'debug').mockImplementation(() => {})
+    vi.spyOn(globalThis, 'setInterval').mockImplementation(() => {
+      throw new Error('no timers')
+    })
+    expect(() => renderHook(() => useMainThreadStall())).not.toThrow()
+    expect(debug).toHaveBeenCalledWith(
+      expect.stringContaining('use-main-thread-stall:setup'),
+      expect.any(Error),
+    )
   })
 
   it('does nothing when telemetry is disabled', () => {

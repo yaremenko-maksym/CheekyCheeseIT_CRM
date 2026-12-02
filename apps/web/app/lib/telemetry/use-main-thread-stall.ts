@@ -15,12 +15,16 @@ import { safeCall } from './safe-call'
 
 export const MAX_STALL_REPORTS = 20
 
+// Stryker disable next-line ArrayDeclaration: a constant non-empty deps array never changes either, so mount-once behaviour is identical
+const NO_DEPS: readonly unknown[] = []
+
 export function useMainThreadStall(): void {
   useEffect(() => {
     if (!isTelemetryEnabled()) return
 
     const detector = createStallDetector()
     let reported = 0
+    // Stryker disable next-line StringLiteral: log tag only; detector.reset never throws, so the label is never read
     const reset = () => safeCall(detector.reset, 'use-main-thread-stall:reset')
     const onTick = () => {
       safeCall(() => {
@@ -53,5 +57,6 @@ export function useMainThreadStall(): void {
       document.removeEventListener('freeze', reset)
       document.removeEventListener('resume', reset)
     }
-  }, [])
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- NO_DEPS is a module constant: the effect is mount-only by design
+  }, NO_DEPS)
 }
