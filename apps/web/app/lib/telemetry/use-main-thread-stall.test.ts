@@ -1,0 +1,89 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { renderHook } from '@testing-library/react'
+import { useMainThreadStall } from './use-main-thread-stall'
+import { isTelemetryEnabled } from './config'
+import { trackMainThreadStall } from './events'
+import { HEARTBEAT_INTERVAL_MS } from './main-thread-stall'
+
+vi.mock('./config', () => ({ isTelemetryEnabled: vi.fn(() => true) }))
+vi.mock('./events', () => ({ trackMainThreadStall: vi.fn() }))
+
+let clock = 0
+let visibility: DocumentVisibilityState = 'visible'
+
+/** One heartbeat that arrives `elapsedMs` after the previous one (a late timer = a blocked thread). */
+function beat(elapsedMs: number): void {
+  clock += elapsedMs
+  vi.advanceTimersByTime(HEARTBEAT_INTERVAL_MS)
+}
+
+beforeEach(() => {
+  clock = 0
+  visibility = 'visible'
+  vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] })
+  vi.spyOn(performance, 'now').mockImplementation(() => clock)
+  vi.spyOn(document, 'visibilityState', 'get').mockImplementation(() => visibility)
+})
+
+afterEach(() => {
+  vi.useRealTimers()
+  vi.restoreAllMocks()
+  vi.mocked(trackMainThreadStall).mockClear()
+  vi.mocked(isTelemetryEnabled).mockReturnValue(true)
+})
+
+describe('useMainThreadStall', () => {
+  it('fires main_thread_stall with the gap when a heartbeat is >= 1000 ms late', () => {
+    renderHook(() => useMainThreadStall())
+    beat(250)
+    beat(1200)
+    expect(trackMainThreadStall).toHaveBeenCalledTimes(1)
+    expect(trackMainThreadStall).toHaveBeenCalledWith(1200)
+  })
+
+  it('does not fire below the threshold', () => {
+    renderHook(() => useMainThreadStall())
+    beat(250)
+    beat(999)
+    beat(250)
+    expect(trackMainThreadStall).not.toHaveBeenCalled()
+  })
+
+  it('does not count time spent hidden as a stall', () => {
+    renderHook(() => useMainThreadStall())
+    beat(250)
+    visibility = 'hidden'
+    beat(250)
+    clock += 120_000 // tab in background / frozen
+    visibility = 'visible'
+    document.dispatchEvent(new Event('visibilitychange'))
+    beat(250)
+    beat(250)
+    expect(trackMainThreadStall).not.toHaveBeenCalled()
+  })
+
+  it('does not count a bfcache restore (pageshow) as a stall', () => {
+    renderHook(() => useMainThreadStall())
+    beat(250)
+    clock += 30_000
+    window.dispatchEvent(new Event('pageshow'))
+    beat(250)
+    expect(trackMainThreadStall).not.toHaveBeenCalled()
+  })
+
+  it('does nothing when telemetry is disabled', () => {
+    vi.mocked(isTelemetryEnabled).mockReturnValue(false)
+    renderHook(() => useMainThreadStall())
+    beat(250)
+    beat(5_000)
+    expect(trackMainThreadStall).not.toHaveBeenCalled()
+  })
+
+  it('stops the heartbeat on unmount', () => {
+    const { unmount } = renderHook(() => useMainThreadStall())
+    beat(250)
+    unmount()
+    beat(5_000)
+    expect(trackMainThreadStall).not.toHaveBeenCalled()
+  })
+})

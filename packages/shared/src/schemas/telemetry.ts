@@ -33,6 +33,8 @@ export const telemetryEventTypeSchema = z.enum([
   'feature_click',
   'form_abandon',
   'form_submit',
+  // durationMs = the gap between two main-thread heartbeats (>= 1000 ms); no PII.
+  'main_thread_stall',
 ])
 export type TelemetryEventType = z.infer<typeof telemetryEventTypeSchema>
 
