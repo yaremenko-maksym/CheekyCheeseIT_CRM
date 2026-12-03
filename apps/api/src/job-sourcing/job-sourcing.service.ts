@@ -322,6 +322,7 @@ export class JobSourcingService {
       return requestedSeniorId
     }
 
+    // Stryker disable next-line ConditionalExpression: forcing `true` is equivalent — `assertSourcingRole` above admits only ADMIN, HR and MANAGER, and the first two returned already; `false` is the same fall-through the killed EqualityOperator/BlockStatement mutants of this line produce.
     if (user.role === 'MANAGER') {
       // Manager-role plan PR 3b: only a senior he reads (`getManagerScope`); otherwise the coded 403.
       if (!(await managerReadsAnyOf(this.db, user.id, [requestedSeniorId]))) {
@@ -860,6 +861,7 @@ export class JobSourcingService {
     }
     // Manager-role plan PR 3b: a MANAGER opens it when he reads one of the matched seniors; else
     // the same uniform 404, so the refusal is no existence oracle.
+    // Stryker disable next-line ConditionalExpression: forcing `true` is equivalent — `openOpportunity` runs `assertSourcingRole` first (ADMIN, HR, MANAGER) and the first two returned above; `false` is the same uniform 404 the killed EqualityOperator mutant of this line produces.
     if (user.role === 'MANAGER') {
       if (await managerReadsAnyOf(this.db, user.id, seniorIds)) return
       throw notFound()
