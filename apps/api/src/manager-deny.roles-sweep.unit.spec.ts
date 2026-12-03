@@ -300,6 +300,8 @@ const unguarded = handlers.filter((h) => (rolesOf(h)?.length ?? 0) === 0)
  */
 const USER_WRITES =
   'exclusively his users — users.manager-writes.controller.unit.spec.ts + users.manager-writes.rbac.integration.spec.ts'
+const CONTRACT_WRITES =
+  'exclusively his users — employee-contracts.manager-gates.spec.ts + contracts.manager-scope.rbac.integration.spec.ts'
 const JOB_SOURCING =
   'seniors he reads (403), opportunities of a senior he reads (404) — job-sourcing.roles.unit.spec.ts + job-sourcing.manager-scope.rbac.integration.spec.ts'
 const JOB_QUEUE =
@@ -336,6 +338,14 @@ const ROLES_GRANTED: Record<string, string> = {
   'JobQueueController.dismiss': JOB_QUEUE,
   'JobQueueController.undo': JOB_QUEUE,
   'JobQueueController.opened': JOB_QUEUE,
+  // Manager-role plan PR 3b, part 3: employee contracts (write = exclusively his, read = his read scope).
+  'EmployeeContractsController.update': CONTRACT_WRITES,
+  'EmployeeContractsController.markReady': CONTRACT_WRITES,
+  'EmployeeContractsController.revert': CONTRACT_WRITES,
+  'EmployeeContractsController.reset': CONTRACT_WRITES,
+  'EmployeeContractsController.updateCustomValues': CONTRACT_WRITES,
+  'EmployeeContractsController.getVariables':
+    'his read scope — employee-contracts.manager-gates.spec.ts + contracts.manager-scope.rbac.integration.spec.ts',
 }
 
 describe('MANAGER default-deny — app-wide @Roles sweep (plan PR 2)', () => {

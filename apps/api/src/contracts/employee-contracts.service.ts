@@ -26,15 +26,16 @@ import type { DrizzleTx } from '../database/types'
 import { ContractTemplatesService } from './contract-templates.service'
 import { buildContractVariableMap } from './contract-rendering'
 import { assertReadyToOffer } from './contract-ready-check'
+import { assertMayWriteUserContract, contractUserFor } from './manager-contract-access'
 
 /**
  * A3-1 — per-employee contract lifecycle.
  *
  * Lifecycle:
- *   lazy-create DRAFT → (ADMIN edits body) → READY_TO_SIGN → (user signs) → SIGNED
- *   ADMIN can revert SIGNED | READY_TO_SIGN → DRAFT (re-opens onboarding)
+ *   lazy-create DRAFT → (ADMIN, or MANAGER for his exclusive user, edits body) → READY_TO_SIGN → (user signs) → SIGNED
+ *   ADMIN (or MANAGER for his exclusive user) can revert SIGNED | READY_TO_SIGN → DRAFT (re-opens onboarding)
  *   ADMIN can cancel (terminal CANCELLED, partial-unique allows a new active row)
- *   ADMIN can reset body to current active template (DRAFT only)
+ *   ADMIN (or MANAGER for his exclusive user) can reset body to current active template (DRAFT only)
  *
  * Partial-unique index `employee_contracts_one_per_user`:
  *   ON employee_contracts (user_id) WHERE status != 'CANCELLED'
@@ -66,6 +67,7 @@ export class EmployeeContractsService {
    * - 400 if user is ADMIN.
    */
   async getOrCreateForUser(userId: string, viewer: SessionUser): Promise<EmployeeContract> {
+    await assertMayWriteUserContract(this.db, viewer, userId) // manager-role plan PR 3b: 2nd gate
     const user = await this.db.db.query.users.findFirst({
       where: (tbl, { eq }) => eq(tbl.id, userId),
     })
@@ -120,7 +122,8 @@ export class EmployeeContractsService {
    * an explicit revert → DRAFT first; this makes the freeze a real server-side invariant).
    * 409 CONTRACT_NOT_EDITABLE if status is READY_TO_SIGN, SIGNED or CANCELLED.
    */
-  async updateBody(userId: string, body: string, _viewer: SessionUser): Promise<EmployeeContract> {
+  async updateBody(userId: string, body: string, viewer: SessionUser): Promise<EmployeeContract> {
+    await assertMayWriteUserContract(this.db, viewer, userId) // manager-role plan PR 3b: 2nd gate
     const contract = await this.getActiveOrThrow(userId)
 
     if (contract.status !== 'DRAFT') {
@@ -143,7 +146,8 @@ export class EmployeeContractsService {
    * Transition contract from DRAFT → READY_TO_SIGN.
    * 409 if not in DRAFT status.
    */
-  async markReady(userId: string, _viewer: SessionUser): Promise<EmployeeContract> {
+  async markReady(userId: string, viewer: SessionUser): Promise<EmployeeContract> {
+    await assertMayWriteUserContract(this.db, viewer, userId) // manager-role plan PR 3b: 2nd gate
     const contract = await this.getActiveOrThrow(userId)
 
     if (contract.status !== 'DRAFT') {
@@ -255,8 +259,9 @@ export class EmployeeContractsService {
   async revert(
     userId: string,
     expectedStatus: RevertContractBody['expectedStatus'],
-    _viewer: SessionUser,
+    viewer: SessionUser,
   ): Promise<EmployeeContract> {
+    await assertMayWriteUserContract(this.db, viewer, userId) // manager-role plan PR 3b: 2nd gate
     const contract = await this.getActiveOrThrow(userId)
 
     if (contract.status === 'DRAFT' || contract.status === 'CANCELLED') {
@@ -265,7 +270,7 @@ export class EmployeeContractsService {
       })
     }
 
-    // Fail-closed (QA-M-1): the ADMIN confirmed a revert of the status he was shown and warned
+    // Fail-closed (QA-M-1): the viewer confirmed a revert of the status he was shown and warned
     // about. If the contract moved meanwhile (e.g. READY_TO_SIGN got signed), refuse — a mild
     // READY_TO_SIGN confirmation must never silently undo a signature.
     if (contract.status !== expectedStatus) {
@@ -319,7 +324,8 @@ export class EmployeeContractsService {
    * Only allowed in DRAFT status.
    * 409 if not DRAFT. 404 if no active template for the role.
    */
-  async resetToTemplate(userId: string, _viewer: SessionUser): Promise<EmployeeContract> {
+  async resetToTemplate(userId: string, viewer: SessionUser): Promise<EmployeeContract> {
+    await assertMayWriteUserContract(this.db, viewer, userId) // manager-role plan PR 3b: 2nd gate
     const contract = await this.getActiveOrThrow(userId)
 
     if (contract.status !== 'DRAFT') {
@@ -512,7 +518,7 @@ export class EmployeeContractsService {
 
   /**
    * PATCH /api/users/:id/contract/custom-values
-   * Save admin-supplied custom variable values.
+   * Save custom variable values (ADMIN, or MANAGER for his exclusive user).
    * Only allowed in DRAFT status (same gate as updateBody).
    * 409 CONTRACT_NOT_EDITABLE if status is not DRAFT.
    *
@@ -523,8 +529,9 @@ export class EmployeeContractsService {
   async updateCustomValues(
     userId: string,
     customValues: Record<string, string>,
-    _viewer: SessionUser,
+    viewer: SessionUser,
   ): Promise<EmployeeContract> {
+    await assertMayWriteUserContract(this.db, viewer, userId) // manager-role plan PR 3b: 2nd gate
     const contract = await this.getActiveOrThrow(userId)
 
     if (contract.status !== 'DRAFT') {
@@ -571,11 +578,11 @@ export class EmployeeContractsService {
    *   custom    — in template's customVariables list
    *   unknown   — found in body but not in any known source
    *
-   * `viewerLocale` — the requesting ADMIN's locale (this endpoint is
-   * `@Roles('ADMIN')` on the whole controller, no override on this handler —
-   * see fix-round 1, COPY-H-3/CR-H-1), NOT the employee whose contract this
-   * is. The reader of `label` is always the admin looking at Screen 2, so the
-   * descriptions render on the admin's own locale. Defaults to
+   * `viewerLocale` — the requesting viewer's locale (this endpoint is
+   * `@Roles('ADMIN', 'MANAGER')` on the whole controller, no override on this
+   * handler — see fix-round 1, COPY-H-3/CR-H-1), NOT the employee whose
+   * contract this is. The reader of `label` is the ADMIN or MANAGER looking at
+   * Screen 2, so the descriptions render on the viewer's own locale. Defaults to
    * `DEFAULT_LOCALE` ('uk') — the controller always passes the resolved
    * request locale explicitly; the default only covers call sites (mostly
    * tests) that do not care about locale.
@@ -586,15 +593,17 @@ export class EmployeeContractsService {
    */
   async getContractVariables(
     userId: string,
+    viewer: Pick<SessionUser, 'id' | 'role'>,
     viewerLocale: Locale = DEFAULT_LOCALE,
   ): Promise<ContractVariablesResponse> {
     const contract = await this.getActiveOrThrow(userId)
 
     // Load user row for value resolution
-    const user = await this.db.db.query.users.findFirst({
+    const row = await this.db.db.query.users.findFirst({
       where: (tbl, { eq: eqOp }) => eqOp(tbl.id, userId),
     })
-    if (!user) throw apiError('USER_NOT_FOUND', HttpStatus.NOT_FOUND)
+    if (!row) throw apiError('USER_NOT_FOUND', HttpStatus.NOT_FOUND)
+    const user = contractUserFor(row, viewer) // manager-role plan PR 3b: requisites withheld
 
     // Load template for customVariables definition
     const [templateRow] = await this.db.db
@@ -716,9 +725,8 @@ export class EmployeeContractsService {
     const resolvedMap = buildContractVariableMap(user, new Date())
 
     // task-i18n-stage4-task5, fix-round 1 (COPY-H-3/CR-H-1): `CONTRACT_-
-    // VARIABLE_DESCRIPTIONS` values are `MessageDescriptor`s. This endpoint
-    // is `@Roles('ADMIN')` on the whole controller — the reader is always the
-    // admin filling in Screen 2 for an employee's contract, never the
+    // VARIABLE_DESCRIPTIONS` values are `MessageDescriptor`s. The reader is
+    // the ADMIN, or a MANAGER with the user in his read scope, never the
     // employee themselves — so the labels render on the VIEWER's locale
     // (`viewerLocale`, resolved by `@RequestLocale()` in the controller),
     // not `user.locale` (the employee whose contract this is).

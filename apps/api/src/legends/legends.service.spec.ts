@@ -95,12 +95,16 @@ const seniorProject = {
   seniorId: SENIOR_ID,
   dropId: null as string | null,
   status: 'ACTIVE' as const,
+  managerId: null as string | null,
+  archivedAt: null as Date | null,
 }
 const dropProject = {
   id: PROJECT_ID,
   seniorId: SENIOR_ID,
   dropId: DROP_ID,
   status: 'ACTIVE' as const,
+  managerId: null as string | null,
+  archivedAt: null as Date | null,
 }
 
 const mockLegendRow = {
@@ -702,7 +706,14 @@ describe('LegendsService — SR-M-1: a non-ACTIVE project is invisible via loadP
     const projection = (db.select as ReturnType<typeof vi.fn>).mock.calls[0]?.[0] as
       Record<string, unknown> | undefined
     expect(projection).toBeDefined()
-    expect(Object.keys(projection!).sort()).toEqual(['dropId', 'id', 'seniorId', 'status'])
+    expect(Object.keys(projection!).sort()).toEqual([
+      'archivedAt',
+      'dropId',
+      'id',
+      'managerId',
+      'seniorId',
+      'status',
+    ])
   })
 
   it('ADMIN is exempt from the status gate on a DRAFT project (getLegend reaches the legend read)', async () => {
