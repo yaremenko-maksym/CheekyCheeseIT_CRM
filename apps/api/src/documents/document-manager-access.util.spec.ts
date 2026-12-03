@@ -1,0 +1,174 @@
+import { PgDialect } from 'drizzle-orm/pg-core'
+import type { SQL } from 'drizzle-orm'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import type { DocumentCategory } from '@crm/shared'
+
+const scope = vi.hoisted(() => ({
+  getManagerScope: vi.fn(),
+  getManagerProjectIds: vi.fn(),
+}))
+vi.mock('../common/manager-scope', () => scope)
+const writes = vi.hoisted(() => ({ assertManagerMayWriteUser: vi.fn() }))
+vi.mock('../users/manager-user-writes', () => writes)
+
+import {
+  assertManagerMayUpload,
+  getManagerDocumentScope,
+  managerSeesDocument,
+  managerVisibilityClauses,
+} from './document-manager-access.util'
+
+const dialect = new PgDialect()
+const render = (q: SQL) => {
+  const { sql, params } = dialect.sqlToQuery(q)
+  return { sql, params }
+}
+const CAT = '"documents"."category"'
+const OWN = '"documents"."owner_id"'
+const PROJ = '"documents"."project_id"'
+
+const MGR = 'mgr-1'
+const SCOPE = { userIds: ['u-1', 'u-2'], projectIds: ['p-1'] }
+const EMPTY = { userIds: [], projectIds: [] }
+
+function makeDb(rows: { id: string; role: string }[]) {
+  const chain = {
+    from: vi.fn().mockReturnThis(),
+    where: vi.fn().mockResolvedValue(rows),
+  }
+  const select = vi.fn(() => chain)
+  return { db: { db: { select } }, select, chain }
+}
+
+beforeEach(() => {
+  scope.getManagerScope.mockReset()
+  scope.getManagerProjectIds.mockReset()
+  writes.assertManagerMayWriteUser.mockReset()
+})
+
+describe('getManagerDocumentScope', () => {
+  it('keeps the readable users of a role he may read, and his live projects', async () => {
+    scope.getManagerScope.mockResolvedValue({ readableUserIds: new Set(['u-1', 'adm', 'u-2']) })
+    scope.getManagerProjectIds.mockResolvedValue(['p-1'])
+    const { db, select, chain } = makeDb([
+      { id: 'u-1', role: 'JUNIOR' },
+      { id: 'adm', role: 'ADMIN' },
+      { id: 'u-2', role: 'SENIOR' },
+    ])
+    expect(await getManagerDocumentScope(db as never, MGR)).toEqual({
+      userIds: ['u-1', 'u-2'],
+      projectIds: ['p-1'],
+    })
+    expect(scope.getManagerScope).toHaveBeenCalledWith(db, MGR)
+    expect(scope.getManagerProjectIds).toHaveBeenCalledWith(db, MGR)
+    expect(select).toHaveBeenCalledWith({ id: expect.anything(), role: expect.anything() })
+    expect(chain.where).toHaveBeenCalledTimes(1)
+  })
+
+  it('an empty read scope never queries the users', async () => {
+    scope.getManagerScope.mockResolvedValue({ readableUserIds: new Set() })
+    scope.getManagerProjectIds.mockResolvedValue([])
+    const { db, select } = makeDb([])
+    expect(await getManagerDocumentScope(db as never, MGR)).toEqual(EMPTY)
+    expect(select).not.toHaveBeenCalled()
+  })
+})
+
+describe('managerVisibilityClauses', () => {
+  const sqls = (s: typeof SCOPE, c?: DocumentCategory) =>
+    managerVisibilityClauses(s, c).map((q) => render(q))
+
+  it('no category: RESUME and SCAN of his people, CONTRACT of his projects, every LOGO', () => {
+    expect(sqls(SCOPE)).toEqual([
+      { sql: `(${CAT} = $1 and ${OWN} in ($2, $3))`, params: ['RESUME', 'u-1', 'u-2'] },
+      { sql: `(${CAT} = $1 and ${OWN} in ($2, $3))`, params: ['SCAN', 'u-1', 'u-2'] },
+      { sql: `(${CAT} = $1 and ${PROJ} in ($2))`, params: ['CONTRACT', 'p-1'] },
+      { sql: `${CAT} = $1`, params: ['LOGO'] },
+    ])
+  })
+
+  it.each([
+    ['RESUME', 'RESUME'],
+    ['SCAN', 'SCAN'],
+    ['CONTRACT', 'CONTRACT'],
+    ['LOGO', 'LOGO'],
+  ] as const)('category %s: only its own clause', (category, param) => {
+    const r = sqls(SCOPE, category)
+    expect(r).toHaveLength(1)
+    expect(r[0]!.params[0]).toBe(param)
+  })
+
+  it.each(['RECEIPT', 'AVATAR', 'INVOICE'] as const)(
+    'category %s: no clause (his own rows come from the shared clauses)',
+    (category) => {
+      expect(sqls(SCOPE, category)).toEqual([])
+    },
+  )
+
+  it('an empty scope: only the LOGO clause, never an empty IN list', () => {
+    expect(sqls(EMPTY)).toEqual([{ sql: `${CAT} = $1`, params: ['LOGO'] }])
+  })
+})
+
+describe('managerSeesDocument', () => {
+  const doc = (category: DocumentCategory, ownerId = 'u-1', projectId: string | null = null) => ({
+    category,
+    ownerId,
+    projectId,
+  })
+
+  it.each([
+    ['RESUME of his person', doc('RESUME'), true],
+    ['SCAN of his person', doc('SCAN', 'u-2'), true],
+    ['RESUME of someone else', doc('RESUME', 'x'), false],
+    ['SCAN of someone else', doc('SCAN', 'x'), false],
+    ['CONTRACT of his project', doc('CONTRACT', 'x', 'p-1'), true],
+    ['CONTRACT of another project', doc('CONTRACT', 'u-1', 'p-x'), false],
+    ['CONTRACT without a project', doc('CONTRACT', 'u-1', null), false],
+    ['LOGO', doc('LOGO', 'x'), true],
+    ['RECEIPT of his person', doc('RECEIPT'), false],
+    ['AVATAR of his person', doc('AVATAR'), false],
+    ['INVOICE of his person', doc('INVOICE'), false],
+  ] as const)('%s → %s', (_n, d, expected) => {
+    expect(managerSeesDocument(SCOPE, d)).toBe(expected)
+  })
+})
+
+describe('assertManagerMayUpload', () => {
+  const refused = new Error('not exclusive')
+
+  it.each(['RESUME', 'SCAN'] as const)(
+    '%s for another user asks the exclusively-mine gate',
+    async (category) => {
+      writes.assertManagerMayWriteUser.mockResolvedValue(undefined)
+      await expect(assertManagerMayUpload({} as never, MGR, category, 'u-1')).resolves.toBe(
+        undefined,
+      )
+      expect(writes.assertManagerMayWriteUser).toHaveBeenCalledWith({}, MGR, 'u-1')
+    },
+  )
+
+  it('a refused gate is his refusal', async () => {
+    writes.assertManagerMayWriteUser.mockRejectedValue(refused)
+    await expect(assertManagerMayUpload({} as never, MGR, 'RESUME', 'u-1')).rejects.toBe(refused)
+  })
+
+  it('his own avatar passes the upload matrix', async () => {
+    await expect(assertManagerMayUpload({} as never, MGR, 'AVATAR', MGR)).resolves.toBe(undefined)
+    expect(writes.assertManagerMayWriteUser).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    ['RESUME', MGR, 'DOCUMENT_UPLOAD_CATEGORY_FORBIDDEN'],
+    ['CONTRACT', 'u-1', 'DOCUMENT_UPLOAD_CONTRACT_RESTRICTED'],
+    ['RECEIPT', 'u-1', 'DOCUMENT_UPLOAD_CATEGORY_FORBIDDEN'],
+    ['LOGO', MGR, 'DOCUMENT_UPLOAD_CATEGORY_FORBIDDEN'],
+    ['INVOICE', MGR, 'DOCUMENT_UPLOAD_INVOICE_FORBIDDEN'],
+    ['AVATAR', 'u-1', 'DOCUMENT_UPLOAD_AVATAR_SELF_ONLY'],
+  ] as const)('%s for %s: refused by the upload matrix (%s)', async (category, owner, code) => {
+    await expect(assertManagerMayUpload({} as never, MGR, category, owner)).rejects.toMatchObject({
+      response: expect.objectContaining({ code, statusCode: 403 }),
+    })
+    expect(writes.assertManagerMayWriteUser).not.toHaveBeenCalled()
+  })
+})

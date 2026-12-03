@@ -63,6 +63,11 @@ import { apiError } from '../common/api-error'
 import { sanitizeFilename, thumbnailKeyFor } from './document-key.util'
 import { deriveStatusBadge, mapContractVirtualEntry, mapDocument } from './document-mapping.util'
 import { assertCanUpload } from './document-upload-rbac.util'
+import {
+  assertManagerMayUpload,
+  getManagerDocumentScope,
+  managerSeesDocument,
+} from './document-manager-access.util'
 
 /** What the controller hands us after parsing the multipart request. */
 export interface UploadFileInput {
@@ -118,7 +123,11 @@ export class DocumentsService {
     const ownerId = meta.ownerId ?? actor.id
 
     // ---- 4. RBAC: can `actor` upload `category` for `ownerId`? ----
-    assertCanUpload(actor.role, actor.id, meta.category, ownerId)
+    if (actor.role === 'MANAGER') {
+      await assertManagerMayUpload(this.db, actor.id, meta.category, ownerId)
+    } else {
+      assertCanUpload(actor.role, actor.id, meta.category, ownerId)
+    }
 
     // ---- 5. CONTRACT requires projectId (Zod already enforced this; double-check defensively) ----
     if (meta.category === 'CONTRACT' && !meta.projectId) {
@@ -717,6 +726,14 @@ export class DocumentsService {
 
     // LOGO read for HR/SENIOR.
     if ((actor.role === 'HR' || actor.role === 'SENIOR') && doc.category === 'LOGO') {
+      return doc
+    }
+
+    // Manager-role plan PR 3b: the by-id twin of his list clauses; a refusal hides existence too.
+    if (
+      actor.role === 'MANAGER' &&
+      managerSeesDocument(await getManagerDocumentScope(this.db, actor.id), doc)
+    ) {
       return doc
     }
 

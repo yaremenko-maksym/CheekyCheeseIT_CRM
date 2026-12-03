@@ -10,6 +10,7 @@ import type { DatabaseService } from '../database/database.service'
 import type { HrAccessService } from '../common/hr-access.service'
 import { documents } from '../database/schema'
 import { getHrSeniorIds, getTeammateIds } from './document-scope.util'
+import { getManagerDocumentScope, managerVisibilityClauses } from './document-manager-access.util'
 
 /**
  * Build the WHERE clause for `list()`. Returns 'NONE' if the caller has
@@ -198,6 +199,12 @@ export async function buildVisibilityClause(
     // ADMIN handled above; every other role sees only the invoices it is
     // the counterparty for.
     visibleClauses.push(and(eq(documents.category, 'INVOICE'), eq(documents.ownerId, actor.id))!)
+  }
+
+  // Manager-role plan PR 3b: his people's RESUME / SCAN, his projects' CONTRACT, every LOGO.
+  if (actor.role === 'MANAGER') {
+    const scope = await getManagerDocumentScope(db, actor.id)
+    visibleClauses.push(...managerVisibilityClauses(scope, category))
   }
 
   if (visibleClauses.length === 0) return 'NONE'
