@@ -156,6 +156,7 @@ export class InterviewsService {
       if (!accessibleSeniorIds.has(seniorId)) {
         throw apiError('INTERVIEW_SENIOR_NOT_IN_YOUR_TEAMS', HttpStatus.FORBIDDEN)
       }
+      await this.accessPolicy.assertManagerOwnsBoard(currentUser, seniorId)
     }
     // ADMIN: no check needed
 
@@ -420,6 +421,7 @@ export class InterviewsService {
       const accessibleSeniorIds = await this.accessPolicy.getAccessibleSeniorIds(currentUser)
       if (!accessibleSeniorIds.has(interview.seniorId))
         throw apiError('INTERVIEW_SENIOR_NOT_IN_YOUR_TEAMS', HttpStatus.FORBIDDEN)
+      await this.accessPolicy.assertManagerOwnsBoard(currentUser, interview.seniorId)
     }
 
     await this.db.db.delete(interviews).where(eq(interviews.id, id))

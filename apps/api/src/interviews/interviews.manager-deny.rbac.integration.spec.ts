@@ -21,6 +21,15 @@ const VACANCY_ID = nsId(NS, 10)
 const APPLICATION_ID = nsId(NS, 11)
 const PREVIEW_URL = `/api/vacancies/${VACANCY_ID}/applications/${APPLICATION_ID}/resume-preview-url`
 
+const HIRING_GRANT = 'PR 3b-1 grant: scoped — <module>.manager-scope.rbac.integration.spec.ts'
+/** Manager-role plan PR 3b-1: the hiring handlers that open to MANAGER, scoped. */
+const PR_3B_HIRING_GRANTS = Object.fromEntries(
+  ['hrSummary', 'boardSeniors', 'findBySenior', 'create', 'update', 'move', 'remove'].map((h) => [
+    `InterviewsController.${h}`,
+    HIRING_GRANT.replace('<module>', 'interviews'),
+  ]),
+)
+
 const CONTROLLERS = [
   'InterviewsController',
   'InterviewRecordingsController',
@@ -69,6 +78,7 @@ describe.skipIf(!hasDatabaseUrl())(
       const r = await sweepManagerDeny(app, CONTROLLERS, {
         except: {
           'VacanciesController.getResumePreviewUrl': 'hiding 404 — proved below on a real row',
+          ...PR_3B_HIRING_GRANTS,
         },
       })
       expect(r.unknownKeys).toEqual([])

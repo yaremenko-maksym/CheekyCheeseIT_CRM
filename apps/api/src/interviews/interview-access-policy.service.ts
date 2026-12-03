@@ -3,7 +3,7 @@ import type { SessionUser } from '@crm/shared'
 import { and, eq, inArray, isNull } from 'drizzle-orm'
 
 import { apiError } from '../common/api-error'
-import { getManagerScope } from '../common/manager-scope'
+import { getManagerScope, isExclusivelyMine } from '../common/manager-scope'
 import { DatabaseService } from '../database/database.service'
 import { teamMembers, users, type Interview } from '../database/schema'
 
@@ -61,6 +61,18 @@ export class InterviewAccessPolicyService {
     return new Set(rows.map((r) => r.id))
   }
 
+  /**
+   * Writes on a board (create / update / move / remove) by a MANAGER need the senior to be
+   * exclusively his (design §5 write rule, the restrictive reading of PR 3b): a senior he only
+   * shares with another manager's or the owner's project is read-only to him. No-op for others.
+   */
+  async assertManagerOwnsBoard(currentUser: SessionUser, seniorId: string): Promise<void> {
+    if (currentUser.role !== 'MANAGER') return
+    if (!(await isExclusivelyMine(this.db, currentUser.id, seniorId))) {
+      throw apiError('MANAGER_USER_NOT_EXCLUSIVE', HttpStatus.FORBIDDEN)
+    }
+  }
+
   async assertUpdateAccess(
     interview: Pick<Interview, 'seniorId'>,
     currentUser: SessionUser,
@@ -76,6 +88,7 @@ export class InterviewAccessPolicyService {
     if (hasScopedBoards(currentUser.role)) {
       const accessibleSeniorIds = await this.getAccessibleSeniorIds(currentUser)
       if (!accessibleSeniorIds.has(interview.seniorId)) throw new ForbiddenException()
+      await this.assertManagerOwnsBoard(currentUser, interview.seniorId)
       return
     }
 
