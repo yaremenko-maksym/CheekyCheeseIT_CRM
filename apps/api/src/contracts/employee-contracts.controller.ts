@@ -30,12 +30,19 @@ import { ContractPdfService } from './contract-pdf.service'
 import { safeContractFilename } from './contract-filename.util'
 import { renderContractSnapshot } from './contract-rendering'
 import { EmployeeContractsService } from './employee-contracts.service'
+import {
+  assertMayReadUserContract,
+  assertMayWriteUserContract,
+  managerWritesUser,
+} from './manager-contract-access'
 import { SignedContractsService } from './signed-contracts.service'
 
 /**
  * A3-1 — ADMIN management of per-employee contracts.
  *
- * All endpoints require ADMIN role (enforced by @Roles + RolesGuard).
+ * All endpoints require ADMIN or MANAGER (enforced by @Roles + RolesGuard). Manager-role plan PR 3b:
+ * a MANAGER reads the contract of a user in his read scope and writes the contract of a user who is
+ * exclusively his (`manager-contract-access.ts`; the service re-checks every write).
  * Controller prefix `users` (global prefix `api` set in main.ts) — real paths:
  *
  *   GET    /api/users/:id/contract       — lazy-create or get active contract
@@ -47,7 +54,7 @@ import { SignedContractsService } from './signed-contracts.service'
  */
 @Controller('users')
 @UseGuards(RolesGuard)
-@Roles('ADMIN')
+@Roles('ADMIN', 'MANAGER')
 export class EmployeeContractsController {
   constructor(
     private readonly service: EmployeeContractsService,
@@ -58,7 +65,9 @@ export class EmployeeContractsController {
 
   /**
    * GET /api/users/:id/contract
-   * - ADMIN: lazy-create a DRAFT if none exists, or return the active one.
+   * - ADMIN, or a MANAGER for an exclusively-his user: lazy-create a DRAFT if none exists, or
+   *   return the active one.
+   * - A MANAGER for another user in his read scope: read-only, as the owner below.
    * - Owner self (e.g. DROP viewing their own contract): read-only — returns the
    *   active contract without lazy-create. 404 if no active contract yet.
    *
@@ -68,11 +77,9 @@ export class EmployeeContractsController {
   @Get(':id/contract')
   @Roles() // override class ADMIN-only — owner-or-ADMIN enforced below
   async get(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() viewer: SessionUser) {
-    if (viewer.role !== 'ADMIN' && viewer.id !== id) {
-      throw apiError('CONTRACT_VIEW_SELF_ONLY', HttpStatus.FORBIDDEN)
-    }
-    // ADMIN: lazy-create DRAFT if needed (original behaviour).
-    if (viewer.role === 'ADMIN') {
+    await assertMayReadUserContract(this.db, viewer, id)
+    // ADMIN (or a MANAGER for an exclusively-his user): lazy-create DRAFT if needed.
+    if (viewer.role === 'ADMIN' || (await managerWritesUser(this.db, viewer, id))) {
       return this.service.getOrCreateForUser(id, viewer)
     }
     // Owner self: read-only access — no lazy-create (ADMIN must create contracts).
@@ -90,6 +97,7 @@ export class EmployeeContractsController {
     @Body() body: unknown,
     @CurrentUser() viewer: SessionUser,
   ) {
+    await assertMayWriteUserContract(this.db, viewer, id)
     const { bodyMarkdown } = updateEmployeeContractSchema.parse(body)
     return this.service.updateBody(id, bodyMarkdown, viewer)
   }
@@ -100,6 +108,7 @@ export class EmployeeContractsController {
    */
   @Post(':id/contract/ready')
   async markReady(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() viewer: SessionUser) {
+    await assertMayWriteUserContract(this.db, viewer, id)
     return this.service.markReady(id, viewer)
   }
 
@@ -116,6 +125,7 @@ export class EmployeeContractsController {
     @Body() body: unknown,
     @CurrentUser() viewer: SessionUser,
   ) {
+    await assertMayWriteUserContract(this.db, viewer, id)
     const { expectedStatus } = revertContractSchema.parse(body)
     return this.service.revert(id, expectedStatus, viewer)
   }
@@ -126,6 +136,7 @@ export class EmployeeContractsController {
    */
   @Post(':id/contract/reset')
   async reset(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() viewer: SessionUser) {
+    await assertMayWriteUserContract(this.db, viewer, id)
     return this.service.resetToTemplate(id, viewer)
   }
 
@@ -140,6 +151,7 @@ export class EmployeeContractsController {
     @Body() body: unknown,
     @CurrentUser() viewer: SessionUser,
   ) {
+    await assertMayWriteUserContract(this.db, viewer, id)
     const { customValues } = updateCustomValuesSchema.parse(body)
     return this.service.updateCustomValues(id, customValues, viewer)
   }
@@ -151,11 +163,16 @@ export class EmployeeContractsController {
    *
    * Fix-round 1 (COPY-H-3/CR-H-1): variable descriptions render on the
    * requesting ADMIN's own locale (`@RequestLocale()`) — this whole
-   * controller is `@Roles('ADMIN')`, so the reader is always the admin, never
-   * the employee whose contract this is.
+   * controller is `@Roles('ADMIN', 'MANAGER')`, so the reader is the admin or a manager with the
+   * user in his read scope (the same values his profile view shows), never the employee.
    */
   @Get(':id/contract/variables')
-  async getVariables(@Param('id', ParseUUIDPipe) id: string, @RequestLocale() locale: Locale) {
+  async getVariables(
+    @Param('id', ParseUUIDPipe) id: string,
+    @RequestLocale() locale: Locale,
+    @CurrentUser() viewer: SessionUser,
+  ) {
+    await assertMayReadUserContract(this.db, viewer, id)
     return this.service.getContractVariables(id, locale)
   }
 
@@ -165,7 +182,8 @@ export class EmployeeContractsController {
    * - If status=SIGNED: fetches signed_contract for real signedTypedName/date/QR.
    * - Otherwise: renders unsigned preview (signedTypedName='').
    *
-   * Access: ADMIN (any user) OR the contract owner themselves.
+   * Access: ADMIN (any user), the contract owner themselves, or a MANAGER with the owner in his
+   * read scope (`assertMayReadUserContract`).
    * @Roles() — override class ADMIN-only — owner-or-ADMIN enforced in handler below.
    *
    * Cache: private, max-age=60 — lets reloads reuse the browser cache instead
@@ -182,9 +200,7 @@ export class EmployeeContractsController {
     @CurrentUser() requester: SessionUser,
     @Res() reply: FastifyReply,
   ): Promise<void> {
-    if (requester.role !== 'ADMIN' && requester.id !== id) {
-      throw apiError('CONTRACT_VIEW_SELF_ONLY', HttpStatus.FORBIDDEN)
-    }
+    await assertMayReadUserContract(this.db, requester, id)
 
     const contract = await this.service.getActiveForUser(id)
 

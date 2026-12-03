@@ -1,0 +1,200 @@
+import { ForbiddenException } from '@nestjs/common'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import type { SessionUser } from '@crm/shared'
+
+/**
+ * Manager-role plan PR 3b, part 3: the two gates on employee contracts. The controller asks
+ * `manager-contract-access` before it parses a body or calls the service; every service write asks
+ * again before it reads anything (design §5 "Two gates"). The access helpers are doubled here; their
+ * own rules are pinned in `manager-contract-access.spec.ts`.
+ */
+const access = vi.hoisted(() => ({
+  assertMayReadUserContract: vi.fn(),
+  assertMayWriteUserContract: vi.fn(),
+  managerWritesUser: vi.fn(),
+  managerReadsUser: vi.fn(),
+}))
+vi.mock('./manager-contract-access', () => access)
+
+import { EmployeeContractsController } from './employee-contracts.controller'
+import { EmployeeContractsService } from './employee-contracts.service'
+import { SignedContractsService } from './signed-contracts.service'
+
+const USER_ID = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'
+const user = (id: string, role: SessionUser['role']): SessionUser => ({
+  id,
+  role,
+  displayName: role,
+  email: `${role}@test.com`,
+})
+const manager = user('mgr-1', 'MANAGER')
+const admin = user('admin-1', 'ADMIN')
+const refused = new ForbiddenException('refused')
+
+const DB = { db: 'the-db' }
+
+function makeController() {
+  const service = {
+    getOrCreateForUser: vi.fn().mockResolvedValue('created'),
+    getActiveForUser: vi.fn().mockResolvedValue('active'),
+    updateBody: vi.fn().mockResolvedValue('updated'),
+    markReady: vi.fn().mockResolvedValue('ready'),
+    revert: vi.fn().mockResolvedValue('reverted'),
+    resetToTemplate: vi.fn().mockResolvedValue('reset'),
+    updateCustomValues: vi.fn().mockResolvedValue('values'),
+    getContractVariables: vi.fn().mockResolvedValue('variables'),
+  }
+  const controller = new EmployeeContractsController(
+    service as never,
+    {} as never,
+    DB as never,
+    {} as never,
+  )
+  return { controller, service }
+}
+
+beforeEach(() => {
+  for (const fn of Object.values(access)) fn.mockReset()
+})
+
+describe('EmployeeContractsController.get', () => {
+  it('a refused read never reaches the service', async () => {
+    access.assertMayReadUserContract.mockRejectedValue(refused)
+    const { controller, service } = makeController()
+    await expect(controller.get(USER_ID, manager)).rejects.toBe(refused)
+    expect(access.assertMayReadUserContract).toHaveBeenCalledWith(DB, manager, USER_ID)
+    expect(service.getOrCreateForUser).not.toHaveBeenCalled()
+    expect(service.getActiveForUser).not.toHaveBeenCalled()
+  })
+
+  it('a MANAGER with an exclusively-his user lazy-creates', async () => {
+    access.managerWritesUser.mockResolvedValue(true)
+    const { controller, service } = makeController()
+    await expect(controller.get(USER_ID, manager)).resolves.toBe('created')
+    expect(access.managerWritesUser).toHaveBeenCalledWith(DB, manager, USER_ID)
+    expect(service.getOrCreateForUser).toHaveBeenCalledWith(USER_ID, manager)
+  })
+
+  it('a MANAGER with a readable, not exclusive user reads without creating', async () => {
+    access.managerWritesUser.mockResolvedValue(false)
+    const { controller, service } = makeController()
+    await expect(controller.get(USER_ID, manager)).resolves.toBe('active')
+    expect(service.getActiveForUser).toHaveBeenCalledWith(USER_ID)
+    expect(service.getOrCreateForUser).not.toHaveBeenCalled()
+  })
+
+  it('an ADMIN lazy-creates', async () => {
+    access.managerWritesUser.mockResolvedValue(false)
+    const { controller, service } = makeController()
+    await expect(controller.get(USER_ID, admin)).resolves.toBe('created')
+    expect(service.getOrCreateForUser).toHaveBeenCalledWith(USER_ID, admin)
+  })
+})
+
+describe('EmployeeContractsController writes — the gate runs before the body parse', () => {
+  const cases: [string, (c: EmployeeContractsController) => Promise<unknown>, string][] = [
+    ['update', (c) => c.update(USER_ID, {}, manager), 'updateBody'],
+    ['markReady', (c) => c.markReady(USER_ID, manager), 'markReady'],
+    ['revert', (c) => c.revert(USER_ID, {}, manager), 'revert'],
+    ['reset', (c) => c.reset(USER_ID, manager), 'resetToTemplate'],
+    ['updateCustomValues', (c) => c.updateCustomValues(USER_ID, {}, manager), 'updateCustomValues'],
+  ]
+
+  it.each(cases)(
+    '%s: a refused write is a 403, not a 400, and calls nothing',
+    async (_n, call, m) => {
+      access.assertMayWriteUserContract.mockRejectedValue(refused)
+      const { controller, service } = makeController()
+      await expect(call(controller)).rejects.toBe(refused)
+      expect(access.assertMayWriteUserContract).toHaveBeenCalledWith(DB, manager, USER_ID)
+      expect(service[m as keyof typeof service]).not.toHaveBeenCalled()
+    },
+  )
+
+  it('markReady and reset reach the service once the gate passes', async () => {
+    access.assertMayWriteUserContract.mockResolvedValue(undefined)
+    const { controller, service } = makeController()
+    await expect(controller.markReady(USER_ID, manager)).resolves.toBe('ready')
+    await expect(controller.reset(USER_ID, manager)).resolves.toBe('reset')
+    expect(service.markReady).toHaveBeenCalledWith(USER_ID, manager)
+    expect(service.resetToTemplate).toHaveBeenCalledWith(USER_ID, manager)
+  })
+})
+
+describe('EmployeeContractsController.getVariables', () => {
+  it('a refused read never reaches the service', async () => {
+    access.assertMayReadUserContract.mockRejectedValue(refused)
+    const { controller, service } = makeController()
+    await expect(controller.getVariables(USER_ID, 'en', manager)).rejects.toBe(refused)
+    expect(access.assertMayReadUserContract).toHaveBeenCalledWith(DB, manager, USER_ID)
+    expect(service.getContractVariables).not.toHaveBeenCalled()
+  })
+
+  it('an allowed read resolves the variables in the reader locale', async () => {
+    access.assertMayReadUserContract.mockResolvedValue(undefined)
+    const { controller, service } = makeController()
+    await expect(controller.getVariables(USER_ID, 'en', manager)).resolves.toBe('variables')
+    expect(service.getContractVariables).toHaveBeenCalledWith(USER_ID, 'en')
+  })
+})
+
+describe('EmployeeContractsController.getPdf', () => {
+  it('a refused read never loads the contract', async () => {
+    access.assertMayReadUserContract.mockRejectedValue(refused)
+    const { controller, service } = makeController()
+    await expect(controller.getPdf(USER_ID, manager, {} as never)).rejects.toBe(refused)
+    expect(access.assertMayReadUserContract).toHaveBeenCalledWith(DB, manager, USER_ID)
+    expect(service.getActiveForUser).not.toHaveBeenCalled()
+  })
+})
+
+describe('EmployeeContractsService writes — the second gate runs before any read', () => {
+  function makeService() {
+    // An empty handle: a read before the gate would throw a TypeError, not the gate's refusal.
+    const db = { db: {} }
+    return { service: new EmployeeContractsService(db as never, {} as never, {} as never), db }
+  }
+
+  const cases: [string, (s: EmployeeContractsService) => Promise<unknown>][] = [
+    ['getOrCreateForUser', (s) => s.getOrCreateForUser(USER_ID, manager)],
+    ['updateBody', (s) => s.updateBody(USER_ID, 'body', manager)],
+    ['markReady', (s) => s.markReady(USER_ID, manager)],
+    ['revert', (s) => s.revert(USER_ID, 'SIGNED', manager)],
+    ['resetToTemplate', (s) => s.resetToTemplate(USER_ID, manager)],
+    ['updateCustomValues', (s) => s.updateCustomValues(USER_ID, {}, manager)],
+  ]
+
+  it.each(cases)('%s: refused by the gate, with the viewer and the user', async (_n, call) => {
+    access.assertMayWriteUserContract.mockRejectedValue(refused)
+    const { service, db } = makeService()
+    await expect(call(service)).rejects.toBe(refused)
+    expect(access.assertMayWriteUserContract).toHaveBeenCalledWith(db, manager, USER_ID)
+  })
+})
+
+describe('SignedContractsService.findById — MANAGER', () => {
+  function makeService(row: { id: string; userId: string } | undefined) {
+    const db = { db: { query: { signedContracts: { findFirst: vi.fn().mockResolvedValue(row) } } } }
+    return { service: new SignedContractsService(db as never, {} as never, {} as never), db }
+  }
+  const row = { id: 'sc-1', userId: USER_ID }
+
+  it('a MANAGER reads the signed contract of a user he may read', async () => {
+    access.managerReadsUser.mockResolvedValue(true)
+    const { service, db } = makeService(row)
+    await expect(service.findById(row.id, manager)).resolves.toBe(row)
+    expect(access.managerReadsUser).toHaveBeenCalledWith(db, manager.id, USER_ID)
+  })
+
+  it('a MANAGER is refused the signed contract of a user outside his read scope', async () => {
+    access.managerReadsUser.mockResolvedValue(false)
+    const { service } = makeService(row)
+    await expect(service.findById(row.id, manager)).rejects.toThrow(ForbiddenException)
+  })
+
+  it('another role never asks the manager scope', async () => {
+    const { service } = makeService(row)
+    await expect(service.findById(row.id, user('hr-1', 'HR'))).rejects.toThrow(ForbiddenException)
+    expect(access.managerReadsUser).not.toHaveBeenCalled()
+  })
+})

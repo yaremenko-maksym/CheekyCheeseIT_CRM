@@ -26,6 +26,7 @@ import type { DrizzleTx } from '../database/types'
 import { ContractTemplatesService } from './contract-templates.service'
 import { buildContractVariableMap } from './contract-rendering'
 import { assertReadyToOffer } from './contract-ready-check'
+import { assertMayWriteUserContract } from './manager-contract-access'
 
 /**
  * A3-1 — per-employee contract lifecycle.
@@ -66,6 +67,7 @@ export class EmployeeContractsService {
    * - 400 if user is ADMIN.
    */
   async getOrCreateForUser(userId: string, viewer: SessionUser): Promise<EmployeeContract> {
+    await assertMayWriteUserContract(this.db, viewer, userId) // manager-role plan PR 3b: 2nd gate
     const user = await this.db.db.query.users.findFirst({
       where: (tbl, { eq }) => eq(tbl.id, userId),
     })
@@ -120,7 +122,8 @@ export class EmployeeContractsService {
    * an explicit revert → DRAFT first; this makes the freeze a real server-side invariant).
    * 409 CONTRACT_NOT_EDITABLE if status is READY_TO_SIGN, SIGNED or CANCELLED.
    */
-  async updateBody(userId: string, body: string, _viewer: SessionUser): Promise<EmployeeContract> {
+  async updateBody(userId: string, body: string, viewer: SessionUser): Promise<EmployeeContract> {
+    await assertMayWriteUserContract(this.db, viewer, userId) // manager-role plan PR 3b: 2nd gate
     const contract = await this.getActiveOrThrow(userId)
 
     if (contract.status !== 'DRAFT') {
@@ -143,7 +146,8 @@ export class EmployeeContractsService {
    * Transition contract from DRAFT → READY_TO_SIGN.
    * 409 if not in DRAFT status.
    */
-  async markReady(userId: string, _viewer: SessionUser): Promise<EmployeeContract> {
+  async markReady(userId: string, viewer: SessionUser): Promise<EmployeeContract> {
+    await assertMayWriteUserContract(this.db, viewer, userId) // manager-role plan PR 3b: 2nd gate
     const contract = await this.getActiveOrThrow(userId)
 
     if (contract.status !== 'DRAFT') {
@@ -255,8 +259,9 @@ export class EmployeeContractsService {
   async revert(
     userId: string,
     expectedStatus: RevertContractBody['expectedStatus'],
-    _viewer: SessionUser,
+    viewer: SessionUser,
   ): Promise<EmployeeContract> {
+    await assertMayWriteUserContract(this.db, viewer, userId) // manager-role plan PR 3b: 2nd gate
     const contract = await this.getActiveOrThrow(userId)
 
     if (contract.status === 'DRAFT' || contract.status === 'CANCELLED') {
@@ -319,7 +324,8 @@ export class EmployeeContractsService {
    * Only allowed in DRAFT status.
    * 409 if not DRAFT. 404 if no active template for the role.
    */
-  async resetToTemplate(userId: string, _viewer: SessionUser): Promise<EmployeeContract> {
+  async resetToTemplate(userId: string, viewer: SessionUser): Promise<EmployeeContract> {
+    await assertMayWriteUserContract(this.db, viewer, userId) // manager-role plan PR 3b: 2nd gate
     const contract = await this.getActiveOrThrow(userId)
 
     if (contract.status !== 'DRAFT') {
@@ -523,8 +529,9 @@ export class EmployeeContractsService {
   async updateCustomValues(
     userId: string,
     customValues: Record<string, string>,
-    _viewer: SessionUser,
+    viewer: SessionUser,
   ): Promise<EmployeeContract> {
+    await assertMayWriteUserContract(this.db, viewer, userId) // manager-role plan PR 3b: 2nd gate
     const contract = await this.getActiveOrThrow(userId)
 
     if (contract.status !== 'DRAFT') {

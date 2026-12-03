@@ -300,6 +300,8 @@ const unguarded = handlers.filter((h) => (rolesOf(h)?.length ?? 0) === 0)
  */
 const USER_WRITES =
   'exclusively his users — users.manager-writes.controller.unit.spec.ts + users.manager-writes.rbac.integration.spec.ts'
+const CONTRACT_WRITES =
+  'exclusively his users — employee-contracts.manager-gates.spec.ts + contracts.manager-scope.rbac.integration.spec.ts'
 const ROLES_GRANTED: Record<string, string> = {
   'UsersController.createUser':
     'SENIOR/JUNIOR/HR in scope — create-user.manager.unit.spec.ts + users.manager-scope.rbac.integration.spec.ts',
@@ -313,6 +315,14 @@ const ROLES_GRANTED: Record<string, string> = {
   'UsersController.setNote': USER_WRITES,
   'UsersController.archiveUser':
     'exclusively his, cascade in scope — users.manager-writes.controller.unit.spec.ts + users.manager-writes.rbac.integration.spec.ts',
+  // Manager-role plan PR 3b, part 3: employee contracts (write = exclusively his, read = his read scope).
+  'EmployeeContractsController.update': CONTRACT_WRITES,
+  'EmployeeContractsController.markReady': CONTRACT_WRITES,
+  'EmployeeContractsController.revert': CONTRACT_WRITES,
+  'EmployeeContractsController.reset': CONTRACT_WRITES,
+  'EmployeeContractsController.updateCustomValues': CONTRACT_WRITES,
+  'EmployeeContractsController.getVariables':
+    'his read scope — employee-contracts.manager-gates.spec.ts + contracts.manager-scope.rbac.integration.spec.ts',
 }
 
 describe('MANAGER default-deny — app-wide @Roles sweep (plan PR 2)', () => {
