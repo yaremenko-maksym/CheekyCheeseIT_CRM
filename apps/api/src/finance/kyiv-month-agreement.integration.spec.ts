@@ -85,8 +85,8 @@ describe.skipIf(!hasDatabaseUrl())('Kyiv month windows agree across graph and se
   }) {
     await pool.query(
       `INSERT INTO transactions
-         (type, status, amount, currency, tx_date, created_at, validated_at, sender_id, receiver_id, senior_share_percent, created_by)
-       VALUES ($1, $2, $3, 'USD', $4, $5, $6, $7, $8, 100, $9)`,
+         (type, status, amount, currency, tx_date, created_at, validated_at, sender_id, receiver_id, senior_share_percent, created_by, period_month)
+       VALUES ($1, $2, $3, 'USD', $4, $5, $6, $7, $8, 100, $9, to_char($4::timestamptz AT TIME ZONE 'Europe/Kyiv', 'YYYY-MM'))`,
       [
         row.type,
         row.status,

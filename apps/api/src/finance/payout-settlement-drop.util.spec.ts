@@ -27,7 +27,6 @@ const income: PaidIncomeTx = {
   dropSharePercent: 10,
   dropSharePercentSource: 'PROJECT',
   periodMonth: '2026-10',
-  txDate: new Date('2026-10-20T00:00:00Z'),
 }
 
 function dbtx(): DrizzleTx {

@@ -15,6 +15,7 @@ import { transactions, users } from '../database/schema'
 import * as schema from '../database/schema'
 import { hasDatabaseUrl } from '../test/require-real-db'
 import { resolveTransactionDate } from './transaction-date.util'
+import { withPeriodMonth } from './period-month.util'
 
 /**
  * MED-1 (TOCTOU) — company-account debits must be SERIALIZED.
@@ -170,16 +171,18 @@ describe.skipIf(!hasDatabaseUrl())(
     // Seed a confirmed company deposit. Returned so callers can size amounts
     // relative to the GLOBAL aggregate (residual crm_qa balance may be non-zero).
     async function seedDeposit(amount: number) {
-      await dbSvc.db.insert(transactions).values({
-        id: DEPOSIT_ID,
-        type: 'COMPANY_DEPOSIT',
-        status: 'PAID',
-        amount: String(amount),
-        currency: 'USDT',
-        senderId: ADMIN.id,
-        createdBy: ADMIN.id,
-        txDate: resolveTransactionDate(null),
-      })
+      await dbSvc.db.insert(transactions).values(
+        withPeriodMonth({
+          id: DEPOSIT_ID,
+          type: 'COMPANY_DEPOSIT',
+          status: 'PAID',
+          amount: String(amount),
+          currency: 'USDT',
+          senderId: ADMIN.id,
+          createdBy: ADMIN.id,
+          txDate: resolveTransactionDate(null),
+        }),
+      )
     }
 
     // Create a PENDING company-funded salary directly (bypasses the create gate)
@@ -187,19 +190,21 @@ describe.skipIf(!hasDatabaseUrl())(
     async function seedPendingSalary(receiverId: string, amount: number): Promise<string> {
       const [row] = await dbSvc.db
         .insert(transactions)
-        .values({
-          type: 'SALARY',
-          status: 'PENDING',
-          amount: String(amount),
-          currency: 'USDT',
-          senderId: null,
-          senderLabel: 'COMPANY',
-          receiverId,
-          salaryMonth: '2026-06',
-          fundingSource: 'COMPANY_ACCOUNT',
-          createdBy: ADMIN.id,
-          txDate: resolveTransactionDate(null),
-        })
+        .values(
+          withPeriodMonth({
+            type: 'SALARY',
+            status: 'PENDING',
+            amount: String(amount),
+            currency: 'USDT',
+            senderId: null,
+            senderLabel: 'COMPANY',
+            receiverId,
+            salaryMonth: '2026-06',
+            fundingSource: 'COMPANY_ACCOUNT',
+            createdBy: ADMIN.id,
+            txDate: resolveTransactionDate(null),
+          }),
+        )
         .returning()
       return row!.id
     }

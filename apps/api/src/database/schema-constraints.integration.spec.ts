@@ -137,8 +137,8 @@ describe.skipIf(!hasDatabaseUrl())(
       }
 
       const [txRow] = await query<{ id: string }>(
-        `INSERT INTO transactions (type, status, amount, currency, sender_label, created_by, tx_date)
-       VALUES ('SENIOR_INCOME', 'PAID', '1000', 'USDT', $1, $2, $3)
+        `INSERT INTO transactions (type, status, amount, currency, sender_label, created_by, tx_date, period_month)
+       VALUES ('SENIOR_INCOME', 'PAID', '1000', 'USDT', $1, $2, $3, to_char($3::timestamptz AT TIME ZONE 'Europe/Kyiv', 'YYYY-MM'))
        RETURNING id`,
         [SPEC_TAG, ADMIN_USER_ID, resolveTransactionDate(null)],
       )
@@ -174,8 +174,8 @@ describe.skipIf(!hasDatabaseUrl())(
       if (idxRows.length === 0) return
 
       const [txRow] = await query<{ id: string }>(
-        `INSERT INTO transactions (type, status, amount, currency, sender_label, created_by, tx_date)
-       VALUES ('SENIOR_INCOME', 'PAID', '1000', 'USDT', $1, $2, $3)
+        `INSERT INTO transactions (type, status, amount, currency, sender_label, created_by, tx_date, period_month)
+       VALUES ('SENIOR_INCOME', 'PAID', '1000', 'USDT', $1, $2, $3, to_char($3::timestamptz AT TIME ZONE 'Europe/Kyiv', 'YYYY-MM'))
        RETURNING id`,
         [SPEC_TAG, ADMIN_USER_ID, resolveTransactionDate(null)],
       )

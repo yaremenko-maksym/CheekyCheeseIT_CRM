@@ -13,6 +13,7 @@ import { makeTransactionsService } from './__test-helpers__/make-transactions-se
 import { transactions, users } from '../database/schema'
 import * as schema from '../database/schema'
 import { resolveTransactionDate } from './transaction-date.util'
+import { withPeriodMonth } from './period-month.util'
 
 /**
  * task-salary-pay-amount — paying a salary with a hand-entered amount (real DB).
@@ -196,16 +197,18 @@ describe.skipIf(!HAS_DB_URL)(
     }, 15_000)
 
     async function seedCompanyDeposit(amount: number) {
-      await dbSvc.db.insert(transactions).values({
-        id: DEPOSIT_ID,
-        type: 'COMPANY_DEPOSIT',
-        status: 'PAID',
-        amount: String(amount),
-        currency: 'USDT',
-        senderId: SENIOR.id,
-        createdBy: SENIOR.id,
-        txDate: resolveTransactionDate(null),
-      })
+      await dbSvc.db.insert(transactions).values(
+        withPeriodMonth({
+          id: DEPOSIT_ID,
+          type: 'COMPANY_DEPOSIT',
+          status: 'PAID',
+          amount: String(amount),
+          currency: 'USDT',
+          senderId: SENIOR.id,
+          createdBy: SENIOR.id,
+          txDate: resolveTransactionDate(null),
+        }),
+      )
     }
 
     /**

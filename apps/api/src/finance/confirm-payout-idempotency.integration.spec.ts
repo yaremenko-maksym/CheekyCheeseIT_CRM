@@ -35,6 +35,7 @@ import { companyAccount, payoutRequests, transactions, users } from '../database
 import * as schema from '../database/schema'
 import { hasDatabaseUrl } from '../test/require-real-db'
 import { resolveTransactionDate } from './transaction-date.util'
+import { withPeriodMonth } from './period-month.util'
 
 // ── Personas (stable IDs, namespaced to this spec) ────────────────────────
 // HIGH-4 fix: IDs must be valid UUID v4 format (8-4-4-4-12 hex groups).
@@ -158,24 +159,26 @@ describe.skipIf(!hasDatabaseUrl())(
     async function seedPayoutTx(amount = '500', payoutRequestId?: string): Promise<string> {
       const [payout] = await dbSvc.db
         .insert(transactions)
-        .values({
-          type: 'PAYOUT',
-          status: 'PENDING_PAYMENT',
-          amount,
-          currency: 'USDT',
-          senderId: SENIOR.id,
-          // task-sender-receiver-invariant (backlog A-2, 2026-08-18): was
-          // `receiverId: SENIOR.id` — a self-pay fixture bug (senderId ===
-          // receiverId), caught by the new `ck_transactions_sender_ne_receiver`
-          // DB CHECK on `transactions`. The REAL `createPayoutRequest` write
-          // path (transactions.service.ts) never sets `receiverId` on a PAYOUT
-          // row at all — only `receiverLabel: 'CheekyCheeseIT'` — so `null`
-          // here matches production shape exactly, not just "whatever passes
-          // the constraint". No test in this file asserted on this field.
-          payoutRequestId: payoutRequestId ?? null,
-          createdBy: SENIOR.id,
-          txDate: resolveTransactionDate(null),
-        })
+        .values(
+          withPeriodMonth({
+            type: 'PAYOUT',
+            status: 'PENDING_PAYMENT',
+            amount,
+            currency: 'USDT',
+            senderId: SENIOR.id,
+            // task-sender-receiver-invariant (backlog A-2, 2026-08-18): was
+            // `receiverId: SENIOR.id` — a self-pay fixture bug (senderId ===
+            // receiverId), caught by the new `ck_transactions_sender_ne_receiver`
+            // DB CHECK on `transactions`. The REAL `createPayoutRequest` write
+            // path (transactions.service.ts) never sets `receiverId` on a PAYOUT
+            // row at all — only `receiverLabel: 'CheekyCheeseIT'` — so `null`
+            // here matches production shape exactly, not just "whatever passes
+            // the constraint". No test in this file asserted on this field.
+            payoutRequestId: payoutRequestId ?? null,
+            createdBy: SENIOR.id,
+            txDate: resolveTransactionDate(null),
+          }),
+        )
         .returning()
       return payout!.id
     }

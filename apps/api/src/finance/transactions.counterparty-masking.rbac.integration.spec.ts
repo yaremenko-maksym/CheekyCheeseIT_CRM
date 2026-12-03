@@ -86,6 +86,7 @@ import * as schema from '../database/schema'
 import type { TransactionsService } from './transactions.service'
 import { hasDatabaseUrl } from '../test/require-real-db'
 import { resolveTransactionDate } from './transaction-date.util'
+import { withPeriodMonth } from './period-month.util'
 
 // ---------------------------------------------------------------------------
 // Personas — namespace ca5f0000-*
@@ -238,23 +239,25 @@ describe.skipIf(!hasDatabaseUrl())('CM — counterparty RBAC masking (real-DB)',
     // fundingSource='COMPANY_ACCOUNT'); receiver = the drop.
     await db
       .insert(transactions)
-      .values({
-        id: TX_DROP_COMPANY_ID,
-        type: 'PAYOUT_DROP',
-        status: 'PAID',
-        amount: '260',
-        currency: 'USDT',
-        senderId: null,
-        senderLabel: 'COMPANY',
-        fundingSource: 'COMPANY_ACCOUNT',
-        receiverId: DROP_1.id,
-        recipientId: DROP_1.id,
-        // `createdBy` is an audit field (who booked the row), NOT the
-        // counterparty — deliberately anchored to a NON-masked user so CM-4's
-        // whole-payload grep isolates a genuine *counterparty* identity leak.
-        createdBy: DROP_1.id,
-        txDate: resolveTransactionDate(null),
-      })
+      .values(
+        withPeriodMonth({
+          id: TX_DROP_COMPANY_ID,
+          type: 'PAYOUT_DROP',
+          status: 'PAID',
+          amount: '260',
+          currency: 'USDT',
+          senderId: null,
+          senderLabel: 'COMPANY',
+          fundingSource: 'COMPANY_ACCOUNT',
+          receiverId: DROP_1.id,
+          recipientId: DROP_1.id,
+          // `createdBy` is an audit field (who booked the row), NOT the
+          // counterparty — deliberately anchored to a NON-masked user so CM-4's
+          // whole-payload grep isolates a genuine *counterparty* identity leak.
+          createdBy: DROP_1.id,
+          txDate: resolveTransactionDate(null),
+        }),
+      )
       .onConflictDoNothing()
 
     // ── CM-2: PAYOUT_DROP funded personally by the admin ───────────────────────
@@ -263,67 +266,73 @@ describe.skipIf(!hasDatabaseUrl())('CM — counterparty RBAC masking (real-DB)',
     // via the joined sender.role === 'ADMIN'.
     await db
       .insert(transactions)
-      .values({
-        id: TX_DROP_ADMIN_ID,
-        type: 'PAYOUT_DROP',
-        status: 'PAID',
-        amount: '260',
-        currency: 'USDT',
-        senderId: ADMIN_MAKSYM.id,
-        senderLabel: ADMIN_MAKSYM.displayName,
-        fundingSource: null,
-        receiverId: DROP_1.id,
-        recipientId: DROP_1.id,
-        // `createdBy` is an audit field (who booked the row), NOT the
-        // counterparty — deliberately anchored to a NON-masked user so CM-4's
-        // whole-payload grep isolates a genuine *counterparty* identity leak.
-        createdBy: DROP_1.id,
-        txDate: resolveTransactionDate(null),
-      })
+      .values(
+        withPeriodMonth({
+          id: TX_DROP_ADMIN_ID,
+          type: 'PAYOUT_DROP',
+          status: 'PAID',
+          amount: '260',
+          currency: 'USDT',
+          senderId: ADMIN_MAKSYM.id,
+          senderLabel: ADMIN_MAKSYM.displayName,
+          fundingSource: null,
+          receiverId: DROP_1.id,
+          recipientId: DROP_1.id,
+          // `createdBy` is an audit field (who booked the row), NOT the
+          // counterparty — deliberately anchored to a NON-masked user so CM-4's
+          // whole-payload grep isolates a genuine *counterparty* identity leak.
+          createdBy: DROP_1.id,
+          txDate: resolveTransactionDate(null),
+        }),
+      )
       .onConflictDoNothing()
 
     // ── CM-3: External-client SENIOR_INCOME — sender is the client, NOT masked ─
     await db
       .insert(transactions)
-      .values({
-        id: TX_SENIOR_CLIENT_ID,
-        type: 'SENIOR_INCOME',
-        status: 'VALIDATED',
-        amount: '5000',
-        currency: 'USDT',
-        senderId: null,
-        senderLabel: EXTERNAL_CLIENT_LABEL,
-        fundingSource: null,
-        receiverId: SENIOR_1.id,
-        // `createdBy` is an audit field (who booked the row), NOT the
-        // counterparty — deliberately anchored to a NON-masked user so CM-4's
-        // whole-payload grep isolates a genuine *counterparty* identity leak.
-        createdBy: DROP_1.id,
-        txDate: resolveTransactionDate(null),
-      })
+      .values(
+        withPeriodMonth({
+          id: TX_SENIOR_CLIENT_ID,
+          type: 'SENIOR_INCOME',
+          status: 'VALIDATED',
+          amount: '5000',
+          currency: 'USDT',
+          senderId: null,
+          senderLabel: EXTERNAL_CLIENT_LABEL,
+          fundingSource: null,
+          receiverId: SENIOR_1.id,
+          // `createdBy` is an audit field (who booked the row), NOT the
+          // counterparty — deliberately anchored to a NON-masked user so CM-4's
+          // whole-payload grep isolates a genuine *counterparty* identity leak.
+          createdBy: DROP_1.id,
+          txDate: resolveTransactionDate(null),
+        }),
+      )
       .onConflictDoNothing()
 
     // ── CM-6: admin-personal PAYOUT_DROP linked to the drop's payout request ──
     await db
       .insert(transactions)
-      .values({
-        id: TX_PR_ADMIN_ID,
-        type: 'PAYOUT_DROP',
-        status: 'PAID',
-        amount: '260',
-        currency: 'USDT',
-        senderId: ADMIN_MAKSYM.id,
-        senderLabel: ADMIN_MAKSYM.displayName,
-        fundingSource: null,
-        receiverId: DROP_1.id,
-        recipientId: DROP_1.id,
-        payoutRequestId: PR_1_ID,
-        // `createdBy` is an audit field (who booked the row), NOT the
-        // counterparty — deliberately anchored to a NON-masked user so CM-4's
-        // whole-payload grep isolates a genuine *counterparty* identity leak.
-        createdBy: DROP_1.id,
-        txDate: resolveTransactionDate(null),
-      })
+      .values(
+        withPeriodMonth({
+          id: TX_PR_ADMIN_ID,
+          type: 'PAYOUT_DROP',
+          status: 'PAID',
+          amount: '260',
+          currency: 'USDT',
+          senderId: ADMIN_MAKSYM.id,
+          senderLabel: ADMIN_MAKSYM.displayName,
+          fundingSource: null,
+          receiverId: DROP_1.id,
+          recipientId: DROP_1.id,
+          payoutRequestId: PR_1_ID,
+          // `createdBy` is an audit field (who booked the row), NOT the
+          // counterparty — deliberately anchored to a NON-masked user so CM-4's
+          // whole-payload grep isolates a genuine *counterparty* identity leak.
+          createdBy: DROP_1.id,
+          txDate: resolveTransactionDate(null),
+        }),
+      )
       .onConflictDoNothing()
 
     // ── CM-8 (MED-1): admin-personal PAYOUT_DROP, payer admin DELETED ─────────
@@ -333,23 +342,25 @@ describe.skipIf(!hasDatabaseUrl())('CM — counterparty RBAC masking (real-DB)',
     // and which `isOrphanedAdminPersonalPayer` must catch instead.
     await db
       .insert(transactions)
-      .values({
-        id: TX_DROP_DELETED_ADMIN_ID,
-        type: 'PAYOUT_DROP',
-        status: 'PAID',
-        amount: '260',
-        currency: 'USDT',
-        senderId: null,
-        senderLabel: DELETED_ADMIN_LABEL,
-        fundingSource: 'ADMIN_PERSONAL',
-        receiverId: DROP_1.id,
-        recipientId: DROP_1.id,
-        // `createdBy` is an audit field (who booked the row), NOT the
-        // counterparty — deliberately anchored to a NON-masked user so CM-4's
-        // whole-payload grep isolates a genuine *counterparty* identity leak.
-        createdBy: DROP_1.id,
-        txDate: resolveTransactionDate(null),
-      })
+      .values(
+        withPeriodMonth({
+          id: TX_DROP_DELETED_ADMIN_ID,
+          type: 'PAYOUT_DROP',
+          status: 'PAID',
+          amount: '260',
+          currency: 'USDT',
+          senderId: null,
+          senderLabel: DELETED_ADMIN_LABEL,
+          fundingSource: 'ADMIN_PERSONAL',
+          receiverId: DROP_1.id,
+          recipientId: DROP_1.id,
+          // `createdBy` is an audit field (who booked the row), NOT the
+          // counterparty — deliberately anchored to a NON-masked user so CM-4's
+          // whole-payload grep isolates a genuine *counterparty* identity leak.
+          createdBy: DROP_1.id,
+          txDate: resolveTransactionDate(null),
+        }),
+      )
       .onConflictDoNothing()
 
     // ── CB: company-funded PAYOUT_DROP to the drop, BOOKED BY the ADMIN ────────
@@ -358,20 +369,22 @@ describe.skipIf(!hasDatabaseUrl())('CM — counterparty RBAC masking (real-DB)',
     // ONLY vector for the admin's UUID — proving createdBy masking on its own.
     await db
       .insert(transactions)
-      .values({
-        id: TX_CB_ADMIN_ID,
-        type: 'PAYOUT_DROP',
-        status: 'PAID',
-        amount: '260',
-        currency: 'USDT',
-        senderId: null,
-        senderLabel: 'COMPANY',
-        fundingSource: 'COMPANY_ACCOUNT',
-        receiverId: DROP_1.id,
-        recipientId: DROP_1.id,
-        createdBy: ADMIN_MAKSYM.id,
-        txDate: resolveTransactionDate(null),
-      })
+      .values(
+        withPeriodMonth({
+          id: TX_CB_ADMIN_ID,
+          type: 'PAYOUT_DROP',
+          status: 'PAID',
+          amount: '260',
+          currency: 'USDT',
+          senderId: null,
+          senderLabel: 'COMPANY',
+          fundingSource: 'COMPANY_ACCOUNT',
+          receiverId: DROP_1.id,
+          recipientId: DROP_1.id,
+          createdBy: ADMIN_MAKSYM.id,
+          txDate: resolveTransactionDate(null),
+        }),
+      )
       .onConflictDoNothing()
 
     // ── CB-5: company-funded PAYOUT_DROP LINKED to the drop's payout request, ──
@@ -382,23 +395,25 @@ describe.skipIf(!hasDatabaseUrl())('CM — counterparty RBAC masking (real-DB)',
     // findPayoutRequest (third mapTx) call site.
     await db
       .insert(transactions)
-      .values({
-        id: TX_CB_PR_ADMIN_ID,
-        type: 'PAYOUT_DROP',
-        status: 'PAID',
-        amount: '260',
-        currency: 'USDT',
-        senderId: null,
-        senderLabel: 'COMPANY',
-        fundingSource: 'COMPANY_ACCOUNT',
-        receiverId: DROP_1.id,
-        recipientId: DROP_1.id,
-        payoutRequestId: PR_1_ID,
-        createdBy: ADMIN_MAKSYM.id,
-        validatedBy: ADMIN_MAKSYM.id,
-        validatedAt: new Date('2026-01-15T10:00:00Z'),
-        txDate: resolveTransactionDate(null),
-      })
+      .values(
+        withPeriodMonth({
+          id: TX_CB_PR_ADMIN_ID,
+          type: 'PAYOUT_DROP',
+          status: 'PAID',
+          amount: '260',
+          currency: 'USDT',
+          senderId: null,
+          senderLabel: 'COMPANY',
+          fundingSource: 'COMPANY_ACCOUNT',
+          receiverId: DROP_1.id,
+          recipientId: DROP_1.id,
+          payoutRequestId: PR_1_ID,
+          createdBy: ADMIN_MAKSYM.id,
+          validatedBy: ADMIN_MAKSYM.id,
+          validatedAt: new Date('2026-01-15T10:00:00Z'),
+          txDate: resolveTransactionDate(null),
+        }),
+      )
       .onConflictDoNothing()
   })
 

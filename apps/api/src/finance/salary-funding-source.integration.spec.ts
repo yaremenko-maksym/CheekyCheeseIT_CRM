@@ -15,6 +15,7 @@ import { transactions, users } from '../database/schema'
 import * as schema from '../database/schema'
 import { hasDatabaseUrl } from '../test/require-real-db'
 import { resolveTransactionDate } from './transaction-date.util'
+import { withPeriodMonth } from './period-month.util'
 
 /**
  * task-salary-pay-flow — salary funding source moved from CREATE to PAY (real DB).
@@ -182,16 +183,18 @@ describe.skipIf(!hasDatabaseUrl())(
 
     // Helper: seed a confirmed company deposit so the balance covers `amount`.
     async function seedCompanyDeposit(amount: number) {
-      await dbSvc.db.insert(transactions).values({
-        id: DEPOSIT_ID,
-        type: 'COMPANY_DEPOSIT',
-        status: 'PAID',
-        amount: String(amount),
-        currency: 'USDT',
-        senderId: SENIOR.id,
-        createdBy: SENIOR.id,
-        txDate: resolveTransactionDate(null),
-      })
+      await dbSvc.db.insert(transactions).values(
+        withPeriodMonth({
+          id: DEPOSIT_ID,
+          type: 'COMPANY_DEPOSIT',
+          status: 'PAID',
+          amount: String(amount),
+          currency: 'USDT',
+          senderId: SENIOR.id,
+          createdBy: SENIOR.id,
+          txDate: resolveTransactionDate(null),
+        }),
+      )
     }
 
     // The company balance is a GLOBAL ledger aggregate (it sums every

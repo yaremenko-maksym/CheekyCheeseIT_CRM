@@ -29,6 +29,7 @@ import {
 import * as schema from '../database/schema'
 import { hasDatabaseUrl } from '../test/require-real-db'
 import { resolveTransactionDate } from './transaction-date.util'
+import { withPeriodMonth } from './period-month.util'
 
 /**
  * task-drop-share-override-and-receiver — REAL-DB integration for the admin-USDT
@@ -437,15 +438,17 @@ describe.skipIf(!hasDatabaseUrl())('admin-USDT income → obligations → settle
     await clearLedger()
     // Fund the pool with a big COMPANY_DEPOSIT so company-funded settles pass the
     // gate. Tagged with DEPOSIT_LABEL so cleanup targets only this row.
-    await dbSvc.db.insert(transactions).values({
-      type: 'COMPANY_DEPOSIT',
-      status: 'PAID',
-      amount: '100000',
-      currency: 'USDT',
-      senderLabel: DEPOSIT_LABEL,
-      createdBy: MAKSYM_ID,
-      txDate: resolveTransactionDate(null),
-    })
+    await dbSvc.db.insert(transactions).values(
+      withPeriodMonth({
+        type: 'COMPANY_DEPOSIT',
+        status: 'PAID',
+        amount: '100000',
+        currency: 'USDT',
+        senderLabel: DEPOSIT_LABEL,
+        createdBy: MAKSYM_ID,
+        txDate: resolveTransactionDate(null),
+      }),
+    )
   })
 
   afterAll(async () => {
@@ -622,19 +625,21 @@ describe.skipIf(!hasDatabaseUrl())('admin-USDT income → obligations → settle
   it('task-admin-income-drop-backfill AC2: the payout cascade (manualConfirmPayout → applyPayoutPaidCascade) books the drop IOU with sourceIncomeTransactionId=NULL — no single source income to name', async () => {
     const [income] = await dbSvc.db
       .insert(transactions)
-      .values({
-        type: 'DROP_INCOME',
-        status: 'VALIDATED',
-        amount: '1000',
-        currency: 'USDT',
-        receiverId: DROP.id,
-        recipientId: DROP.id,
-        projectId: USDT_DROP_PROJECT,
-        dropSharePercent: DROP_SHARE,
-        dropSharePercentSource: 'USER_DEFAULT',
-        createdBy: DROP.id,
-        txDate: resolveTransactionDate(null),
-      })
+      .values(
+        withPeriodMonth({
+          type: 'DROP_INCOME',
+          status: 'VALIDATED',
+          amount: '1000',
+          currency: 'USDT',
+          receiverId: DROP.id,
+          recipientId: DROP.id,
+          projectId: USDT_DROP_PROJECT,
+          dropSharePercent: DROP_SHARE,
+          dropSharePercentSource: 'USER_DEFAULT',
+          createdBy: DROP.id,
+          txDate: resolveTransactionDate(null),
+        }),
+      )
       .returning()
     const pr = await svc.createPayoutRequest([income!.id], DROP)
     const hash = '0x' + 'bd'.repeat(32)
@@ -987,19 +992,21 @@ describe.skipIf(!hasDatabaseUrl())('admin-USDT income → obligations → settle
     // the payout math).
     const [income] = await dbSvc.db
       .insert(transactions)
-      .values({
-        type: 'DROP_INCOME',
-        status: 'VALIDATED',
-        amount: '1000',
-        currency: 'USDT',
-        receiverId: DROP.id,
-        recipientId: DROP.id,
-        projectId: USDT_OVERRIDE_PROJECT,
-        dropSharePercent: DROP_OVERRIDE,
-        dropSharePercentSource: 'PROJECT',
-        createdBy: DROP.id,
-        txDate: resolveTransactionDate(null),
-      })
+      .values(
+        withPeriodMonth({
+          type: 'DROP_INCOME',
+          status: 'VALIDATED',
+          amount: '1000',
+          currency: 'USDT',
+          receiverId: DROP.id,
+          recipientId: DROP.id,
+          projectId: USDT_OVERRIDE_PROJECT,
+          dropSharePercent: DROP_OVERRIDE,
+          dropSharePercentSource: 'PROJECT',
+          createdBy: DROP.id,
+          txDate: resolveTransactionDate(null),
+        }),
+      )
       .returning()
     await svc.createPayoutRequest([income!.id], DROP)
     const summary = await svc.getDropSelfSummary(DROP)
@@ -1056,18 +1063,20 @@ describe.skipIf(!hasDatabaseUrl())('admin-USDT income → obligations → settle
       // A payout owned by the DROP, settled manually with the SAME transfer.
       const [payoutIncome] = await dbSvc.db
         .insert(transactions)
-        .values({
-          type: 'DROP_INCOME',
-          status: 'VALIDATED',
-          amount: '1000',
-          currency: 'USDT',
-          receiverId: DROP.id,
-          recipientId: DROP.id,
-          projectId: USDT_DROP_PROJECT,
-          dropSharePercent: 5,
-          createdBy: DROP.id,
-          txDate: resolveTransactionDate(null),
-        })
+        .values(
+          withPeriodMonth({
+            type: 'DROP_INCOME',
+            status: 'VALIDATED',
+            amount: '1000',
+            currency: 'USDT',
+            receiverId: DROP.id,
+            recipientId: DROP.id,
+            projectId: USDT_DROP_PROJECT,
+            dropSharePercent: 5,
+            createdBy: DROP.id,
+            txDate: resolveTransactionDate(null),
+          }),
+        )
         .returning()
       const pr = await svc.createPayoutRequest([payoutIncome!.id], DROP)
 
@@ -1132,18 +1141,20 @@ describe.skipIf(!hasDatabaseUrl())('admin-USDT income → obligations → settle
       // The same hash may still settle a payout — no false «уже использован».
       const [payoutIncome] = await dbSvc.db
         .insert(transactions)
-        .values({
-          type: 'DROP_INCOME',
-          status: 'VALIDATED',
-          amount: '1000',
-          currency: 'USDT',
-          receiverId: DROP.id,
-          recipientId: DROP.id,
-          projectId: USDT_DROP_PROJECT,
-          dropSharePercent: 5,
-          createdBy: DROP.id,
-          txDate: resolveTransactionDate(null),
-        })
+        .values(
+          withPeriodMonth({
+            type: 'DROP_INCOME',
+            status: 'VALIDATED',
+            amount: '1000',
+            currency: 'USDT',
+            receiverId: DROP.id,
+            recipientId: DROP.id,
+            projectId: USDT_DROP_PROJECT,
+            dropSharePercent: 5,
+            createdBy: DROP.id,
+            txDate: resolveTransactionDate(null),
+          }),
+        )
         .returning()
       const pr = await svc.createPayoutRequest([payoutIncome!.id], DROP)
       const confirmed = await svc.manualConfirmPayout(pr.id, 'COMPANY_ACCOUNT', ADMIN_MAKSYM, {

@@ -45,6 +45,7 @@ import * as schema from '../database/schema'
 import type { TransactionsService } from './transactions.service'
 import { hasDatabaseUrl } from '../test/require-real-db'
 import { resolveTransactionDate } from './transaction-date.util'
+import { withPeriodMonth } from './period-month.util'
 
 // ---------------------------------------------------------------------------
 // Personas — namespace add50000-*
@@ -162,38 +163,42 @@ describe.skipIf(!hasDatabaseUrl())(
       // Active SENIOR_INCOME owned by SENIOR_OWNER.
       await db
         .insert(transactions)
-        .values({
-          id: TX_ACTIVE_ID,
-          type: 'SENIOR_INCOME',
-          status: 'PAID',
-          amount: '100',
-          currency: 'USDT',
-          senderId: null,
-          senderLabel: 'Client Co',
-          receiverId: SENIOR_OWNER.id,
-          createdBy: ADMIN_1.id,
-          txDate: resolveTransactionDate(null),
-        })
+        .values(
+          withPeriodMonth({
+            id: TX_ACTIVE_ID,
+            type: 'SENIOR_INCOME',
+            status: 'PAID',
+            amount: '100',
+            currency: 'USDT',
+            senderId: null,
+            senderLabel: 'Client Co',
+            receiverId: SENIOR_OWNER.id,
+            createdBy: ADMIN_1.id,
+            txDate: resolveTransactionDate(null),
+          }),
+        )
         .onConflictDoNothing()
 
       // Deleted SENIOR_INCOME owned by SENIOR_OWNER — seeded pre-deleted.
       await db
         .insert(transactions)
-        .values({
-          id: TX_DELETED_ID,
-          type: 'SENIOR_INCOME',
-          status: 'PAID',
-          amount: '200',
-          currency: 'USDT',
-          senderId: null,
-          senderLabel: 'Client Co',
-          receiverId: SENIOR_OWNER.id,
-          createdBy: ADMIN_1.id,
-          deletedAt: new Date('2026-07-30T10:00:00Z'),
-          deletedBy: ADMIN_1.id,
-          deletionReason: 'Ошибочно задвоенный приход',
-          txDate: resolveTransactionDate(null),
-        })
+        .values(
+          withPeriodMonth({
+            id: TX_DELETED_ID,
+            type: 'SENIOR_INCOME',
+            status: 'PAID',
+            amount: '200',
+            currency: 'USDT',
+            senderId: null,
+            senderLabel: 'Client Co',
+            receiverId: SENIOR_OWNER.id,
+            createdBy: ADMIN_1.id,
+            deletedAt: new Date('2026-07-30T10:00:00Z'),
+            deletedBy: ADMIN_1.id,
+            deletionReason: 'Ошибочно задвоенный приход',
+            txDate: resolveTransactionDate(null),
+          }),
+        )
         .onConflictDoNothing()
     })
 

@@ -16,6 +16,7 @@ import * as schema from '../database/schema'
 import { hasDatabaseUrl } from '../test/require-real-db'
 import { sweepOrphanConsumedTxHashes } from './__test-helpers__/consumed-tx-hashes'
 import { resolveTransactionDate } from './transaction-date.util'
+import { withPeriodMonth } from './period-month.util'
 
 /**
  * Audit 2026-06-27 (LOW #6) — manualConfirmPayout TOCTOU (real DB).
@@ -141,16 +142,18 @@ describe.skipIf(!hasDatabaseUrl())(
     async function seedPendingPayout(): Promise<string> {
       const [income] = await dbSvc.db
         .insert(transactions)
-        .values({
-          type: 'SENIOR_INCOME',
-          status: 'VALIDATED',
-          amount: '1000',
-          currency: 'USDT',
-          receiverId: SENIOR.id,
-          seniorSharePercent: 26,
-          createdBy: SENIOR.id,
-          txDate: resolveTransactionDate(null),
-        })
+        .values(
+          withPeriodMonth({
+            type: 'SENIOR_INCOME',
+            status: 'VALIDATED',
+            amount: '1000',
+            currency: 'USDT',
+            receiverId: SENIOR.id,
+            seniorSharePercent: 26,
+            createdBy: SENIOR.id,
+            txDate: resolveTransactionDate(null),
+          }),
+        )
         .returning()
       const pr = await svc.createPayoutRequest([income!.id], SENIOR)
       return pr.id

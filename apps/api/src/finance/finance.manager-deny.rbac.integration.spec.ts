@@ -52,8 +52,8 @@ describe.skipIf(!hasDatabaseUrl())('finance — MANAGER deny over HTTP', () => {
   beforeAll(async () => {
     app = await bootManagerDenyApp(NS)
     await app.pool.query(
-      `INSERT INTO transactions (id, type, status, amount, tx_date, created_by, receiver_id)
-       VALUES ($1, 'SENIOR_INCOME', 'REJECTED', 100, now(), $2, $2)`,
+      `INSERT INTO transactions (id, type, status, amount, tx_date, period_month, created_by, receiver_id)
+       VALUES ($1, 'SENIOR_INCOME', 'REJECTED', 100, now(), to_char(now() AT TIME ZONE 'Europe/Kyiv', 'YYYY-MM'), $2, $2)`,
       [TX_ID, app.admin.id],
     )
     await app.pool.query(
@@ -159,8 +159,8 @@ describe.skipIf(!hasDatabaseUrl())('finance — MANAGER deny over HTTP', () => {
       [OWN_PROJECT_ID, OWN_SENIOR_ID, app.manager.id],
     )
     await app.pool.query(
-      `INSERT INTO transactions (id, type, status, amount, tx_date, created_by, receiver_id, project_id)
-       VALUES ($1, 'SENIOR_INCOME', 'VALIDATED', 100, now(), $2, $2, $3)`,
+      `INSERT INTO transactions (id, type, status, amount, tx_date, period_month, created_by, receiver_id, project_id)
+       VALUES ($1, 'SENIOR_INCOME', 'VALIDATED', 100, now(), to_char(now() AT TIME ZONE 'Europe/Kyiv', 'YYYY-MM'), $2, $2, $3)`,
       [OWN_TX_ID, OWN_SENIOR_ID, OWN_PROJECT_ID],
     )
     const ids = (r: { body: unknown }) => (r.body as Array<{ id: string }>).map((t) => t.id)

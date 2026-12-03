@@ -28,6 +28,7 @@ import * as schema from '../database/schema'
 import { hasDatabaseUrl } from '../test/require-real-db'
 import { sweepOrphanConsumedTxHashes } from './__test-helpers__/consumed-tx-hashes'
 import { resolveTransactionDate } from './transaction-date.util'
+import { withPeriodMonth } from './period-month.util'
 
 /**
  * task-drop-payout-company-account — REAL-DB integration proving the new DROP
@@ -307,19 +308,21 @@ describe.skipIf(!hasDatabaseUrl())(
 
       const [income] = await dbSvc.db
         .insert(transactions)
-        .values({
-          type: 'DROP_INCOME',
-          status: 'VALIDATED',
-          amount,
-          currency: 'USDT',
-          senderId: null,
-          senderLabel: 'DPCA DropCorp',
-          receiverId: dropOwner.id,
-          recipientId: dropOwner.id,
-          projectId,
-          createdBy: dropOwner.id,
-          txDate: resolveTransactionDate(null),
-        })
+        .values(
+          withPeriodMonth({
+            type: 'DROP_INCOME',
+            status: 'VALIDATED',
+            amount,
+            currency: 'USDT',
+            senderId: null,
+            senderLabel: 'DPCA DropCorp',
+            receiverId: dropOwner.id,
+            recipientId: dropOwner.id,
+            projectId,
+            createdBy: dropOwner.id,
+            txDate: resolveTransactionDate(null),
+          }),
+        )
         .returning()
       return income!.id
     }
@@ -327,17 +330,19 @@ describe.skipIf(!hasDatabaseUrl())(
     async function seedValidatedSeniorIncome(amount: string): Promise<string> {
       const [income] = await dbSvc.db
         .insert(transactions)
-        .values({
-          type: 'SENIOR_INCOME',
-          status: 'VALIDATED',
-          amount,
-          currency: 'USDT',
-          receiverId: SENIOR.id,
-          projectId: SENIOR_PROJECT,
-          seniorSharePercent: SENIOR_SHARE,
-          createdBy: SENIOR.id,
-          txDate: resolveTransactionDate(null),
-        })
+        .values(
+          withPeriodMonth({
+            type: 'SENIOR_INCOME',
+            status: 'VALIDATED',
+            amount,
+            currency: 'USDT',
+            receiverId: SENIOR.id,
+            projectId: SENIOR_PROJECT,
+            seniorSharePercent: SENIOR_SHARE,
+            createdBy: SENIOR.id,
+            txDate: resolveTransactionDate(null),
+          }),
+        )
         .returning()
       return income!.id
     }
@@ -373,19 +378,21 @@ describe.skipIf(!hasDatabaseUrl())(
 
       const [tx] = await dbSvc.db
         .insert(transactions)
-        .values({
-          type: 'DROP_PENDING_PAYOUT',
-          status: 'PENDING_PAYMENT',
-          amount,
-          currency: 'USDT',
-          senderLabel: 'COMPANY',
-          receiverId: DROP_A.id,
-          recipientId: DROP_A.id,
-          projectId: DROP_PROJECT_A,
-          createdBy: ADMIN_MAKSYM.id,
-          // dropCascadeOrigin: deliberately NOT set — must stay NULL.
-          txDate: resolveTransactionDate(null),
-        })
+        .values(
+          withPeriodMonth({
+            type: 'DROP_PENDING_PAYOUT',
+            status: 'PENDING_PAYMENT',
+            amount,
+            currency: 'USDT',
+            senderLabel: 'COMPANY',
+            receiverId: DROP_A.id,
+            recipientId: DROP_A.id,
+            projectId: DROP_PROJECT_A,
+            createdBy: ADMIN_MAKSYM.id,
+            // dropCascadeOrigin: deliberately NOT set — must stay NULL.
+            txDate: resolveTransactionDate(null),
+          }),
+        )
         .returning()
       const [obligation] = await dbSvc.db
         .insert(pendingObligations)
@@ -1087,15 +1094,17 @@ describe.skipIf(!hasDatabaseUrl())(
       // (and correctly) rejects with "Недостаточно средств…" on a freshly
       // seeded CI database (a real CI failure this test caught — round 5).
       // Tagged with a TEST_OWN_USER_IDS creator so clearLedger() reclaims it.
-      await dbSvc.db.insert(transactions).values({
-        type: 'COMPANY_DEPOSIT',
-        status: 'PAID',
-        amount: '1000',
-        currency: 'USDT',
-        senderLabel: 'MED-2 test funding',
-        createdBy: ADMIN_MAKSYM.id,
-        txDate: resolveTransactionDate(null),
-      })
+      await dbSvc.db.insert(transactions).values(
+        withPeriodMonth({
+          type: 'COMPANY_DEPOSIT',
+          status: 'PAID',
+          amount: '1000',
+          currency: 'USDT',
+          senderLabel: 'MED-2 test funding',
+          createdBy: ADMIN_MAKSYM.id,
+          txDate: resolveTransactionDate(null),
+        }),
+      )
       await dbSvc.db
         .update(transactions)
         .set({ dropCascadeOrigin: false })

@@ -64,9 +64,9 @@ async function insertSalary(month: string, origin: string | null): Promise<strin
   await q(
     `INSERT INTO transactions (id, type, status, amount, currency, created_by,
                                receiver_id, salary_month, salary_origin, idempotency_key,
-                               created_at, updated_at, tx_date)
+                               created_at, updated_at, tx_date, period_month)
      VALUES ($1, 'SALARY', 'PENDING', '500.000000', 'USD', $2,
-             $2, $3, $4, $5, now(), now(), $6)`,
+             $2, $3, $4, $5, now(), now(), $6, $3)`,
     [
       id,
       createdBy,

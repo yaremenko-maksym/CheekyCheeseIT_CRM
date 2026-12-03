@@ -20,6 +20,7 @@ import { projects, transactions, users } from '../database/schema'
 import * as schema from '../database/schema'
 import { hasDatabaseUrl } from '../test/require-real-db'
 import { resolveTransactionDate } from './transaction-date.util'
+import { withPeriodMonth } from './period-month.util'
 
 /**
  * total-earned — real-backend integration spec (real Postgres, no mocks).
@@ -314,7 +315,7 @@ describe.skipIf(!hasDatabaseUrl())(
       //   (task-sender-receiver-invariant, 2026-08-18 — see TX_DROP_PAYOUT_SELF_REF
       //   above and the skipped C-1 test below), so it does not appear in this total.
       await db.insert(transactions).values([
-        {
+        withPeriodMonth({
           id: TX_JUNIOR_SALARY_PAID,
           type: 'SALARY',
           status: 'PAID',
@@ -325,8 +326,8 @@ describe.skipIf(!hasDatabaseUrl())(
           salaryMonth: '2025-11',
           createdBy: ADMIN.id,
           txDate: resolveTransactionDate(null),
-        },
-        {
+        }),
+        withPeriodMonth({
           id: TX_JUNIOR_SALARY_PAID_2,
           type: 'SALARY',
           status: 'PAID',
@@ -337,8 +338,8 @@ describe.skipIf(!hasDatabaseUrl())(
           salaryMonth: '2025-12',
           createdBy: ADMIN.id,
           txDate: resolveTransactionDate(null),
-        },
-        {
+        }),
+        withPeriodMonth({
           id: TX_JUNIOR_SALARY_PENDING,
           type: 'SALARY',
           status: 'PENDING',
@@ -349,8 +350,8 @@ describe.skipIf(!hasDatabaseUrl())(
           salaryMonth: '2026-01',
           createdBy: ADMIN.id,
           txDate: resolveTransactionDate(null),
-        },
-        {
+        }),
+        withPeriodMonth({
           id: TX_HR_SALARY_PAID,
           type: 'SALARY',
           status: 'PAID',
@@ -361,8 +362,8 @@ describe.skipIf(!hasDatabaseUrl())(
           salaryMonth: '2025-12',
           createdBy: ADMIN.id,
           txDate: resolveTransactionDate(null),
-        },
-        {
+        }),
+        withPeriodMonth({
           id: TX_SENIOR_INCOME_PAID,
           type: 'SENIOR_INCOME',
           status: 'PAID',
@@ -372,8 +373,8 @@ describe.skipIf(!hasDatabaseUrl())(
           projectId: PROJ_ID,
           createdBy: SENIOR.id,
           txDate: resolveTransactionDate(null),
-        },
-        {
+        }),
+        withPeriodMonth({
           id: TX_SENIOR_INCOME_VALIDATED,
           type: 'SENIOR_INCOME',
           status: 'VALIDATED',
@@ -383,8 +384,8 @@ describe.skipIf(!hasDatabaseUrl())(
           projectId: PROJ_ID,
           createdBy: SENIOR.id,
           txDate: resolveTransactionDate(null),
-        },
-        {
+        }),
+        withPeriodMonth({
           id: TX_DROP_PAYOUT_PAID,
           type: 'PAYOUT_DROP',
           status: 'PAID',
@@ -396,7 +397,7 @@ describe.skipIf(!hasDatabaseUrl())(
           projectId: PROJ_ID,
           createdBy: SENIOR.id,
           txDate: resolveTransactionDate(null),
-        },
+        }),
         // task-sender-receiver-invariant (backlog A-2, 2026-08-18): the
         // TX_DROP_PAYOUT_SELF_REF fixture (senderId === receiverId === DROP.id)
         // used to be seeded here. It can no longer be inserted at all — the new
@@ -405,7 +406,7 @@ describe.skipIf(!hasDatabaseUrl())(
         // path including a raw test-fixture insert like this one. See the
         // skipped C-1 test below for the full story (why the row existed, why
         // removing the constraint is not the fix).
-        {
+        withPeriodMonth({
           // GROSS DROP_INCOME — senderId=null (external client). EXCLUDED by #2.
           id: TX_DROP_INCOME_GROSS,
           type: 'DROP_INCOME',
@@ -418,8 +419,8 @@ describe.skipIf(!hasDatabaseUrl())(
           projectId: PROJ_ID,
           createdBy: DROP.id,
           txDate: resolveTransactionDate(null),
-        },
-        {
+        }),
+        withPeriodMonth({
           id: TX_DROP_INCOME_PENDING,
           type: 'DROP_INCOME',
           status: 'PENDING',
@@ -430,8 +431,8 @@ describe.skipIf(!hasDatabaseUrl())(
           projectId: PROJ_ID,
           createdBy: DROP.id,
           txDate: resolveTransactionDate(null),
-        },
-        {
+        }),
+        withPeriodMonth({
           // DIRECT admin→drop DROP_INCOME — senderId set, no PAYOUT_DROP slice. COUNTED.
           id: TX_DROP_INCOME_DIRECT,
           type: 'DROP_INCOME',
@@ -444,7 +445,7 @@ describe.skipIf(!hasDatabaseUrl())(
           projectId: PROJ_ID,
           createdBy: ADMIN.id,
           txDate: resolveTransactionDate(null),
-        },
+        }),
       ])
     }, 30_000)
 
