@@ -45,7 +45,7 @@ import { DatabaseService } from '../database/database.service'
 import { documentAccessLog, users, vacancyApplications } from '../database/schema'
 import { NotificationsService } from '../notifications/notifications.service'
 import { TurnstileService } from './turnstile.service'
-import { VacanciesService } from './vacancies.service'
+import { VACANCY_STAFF_ROLES, VacanciesService } from './vacancies.service'
 
 /** Minimal shape of a multipart file part as handed over by the controller. */
 export interface ApplyResumeFile {
@@ -473,8 +473,7 @@ export class ApplicationsService {
   // ---------------------------------------------------------------------------
 
   async list(actor: SessionUser, vacancyId: string): Promise<VacancyApplication[]> {
-    this.assertAdminOrHr(actor)
-    await this.vacanciesService.getRowOrThrow(vacancyId)
+    await this.vacanciesService.getScopedRowOrThrow(actor, vacancyId)
 
     const rows = await this.db.db
       .select()
@@ -490,8 +489,7 @@ export class ApplicationsService {
     applicationId: string,
     status: VacancyApplicationStatus,
   ): Promise<VacancyApplication> {
-    this.assertAdminOrHr(actor)
-    await this.getApplicationOrThrow(vacancyId, applicationId)
+    await this.getApplicationOrThrow(actor, vacancyId, applicationId)
 
     const [updated] = await this.db.db
       .update(vacancyApplications)
@@ -520,8 +518,9 @@ export class ApplicationsService {
    * call entirely in that case, there is nothing left to delete.
    */
   async remove(actor: SessionUser, vacancyId: string, applicationId: string): Promise<void> {
+    // Hard-deletes the candidate's resume file: never MANAGER (Q-E: media deletes stay ADMIN only).
     this.assertAdminOrHr(actor)
-    const row = await this.getApplicationOrThrow(vacancyId, applicationId)
+    const row = await this.getApplicationOrThrow(actor, vacancyId, applicationId)
 
     if (row.resumeS3Key) {
       await this.s3.deleteOrThrow(row.resumeS3Key)
@@ -534,7 +533,6 @@ export class ApplicationsService {
     vacancyId: string,
     applicationId: string,
   ): Promise<VacancyApplicationResumeUrl> {
-    this.assertAdminOrHr(actor)
     return this.presignResume(actor, vacancyId, applicationId, 'attachment', 'DOWNLOAD')
   }
 
@@ -570,7 +568,11 @@ export class ApplicationsService {
     vacancyId: string,
     applicationId: string,
   ): Promise<VacancyApplicationResumeUrl> {
-    if (actor.role !== 'ADMIN' && actor.role !== 'HR') {
+    // A MANAGER outside the vacancy's scope gets the same uniform 404, never the scope 403.
+    if (
+      !VACANCY_STAFF_ROLES.has(actor.role) ||
+      (actor.role === 'MANAGER' && !(await this.vacanciesService.isMine(actor, vacancyId)))
+    ) {
       throw apiError('APPLICATION_NOT_FOUND', HttpStatus.NOT_FOUND)
     }
     return this.presignResume(actor, vacancyId, applicationId, 'attachment', 'PREVIEW')
@@ -590,7 +592,7 @@ export class ApplicationsService {
     disposition: 'inline' | 'attachment',
     action: 'DOWNLOAD' | 'PREVIEW',
   ): Promise<VacancyApplicationResumeUrl> {
-    const row = await this.getApplicationOrThrow(vacancyId, applicationId)
+    const row = await this.getApplicationOrThrow(actor, vacancyId, applicationId)
 
     // task-file-storage-hardening §2: `resumeS3Key` is null once the 180-day
     // file-only retention purge has already run for this application — the
@@ -638,11 +640,13 @@ export class ApplicationsService {
   }
 
   /** Application must exist AND belong to the given vacancyId (IDOR guard). */
+  /** Staff gate + MANAGER vacancy scope first, then the application of THAT vacancy. */
   private async getApplicationOrThrow(
+    actor: SessionUser,
     vacancyId: string,
     applicationId: string,
   ): Promise<ApplicationRow> {
-    await this.vacanciesService.getRowOrThrow(vacancyId)
+    await this.vacanciesService.getScopedRowOrThrow(actor, vacancyId)
     const row = await this.db.db.query.vacancyApplications.findFirst({
       where: eq(vacancyApplications.id, applicationId),
     })

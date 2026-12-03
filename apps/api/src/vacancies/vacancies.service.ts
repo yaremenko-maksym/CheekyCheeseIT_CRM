@@ -61,6 +61,20 @@ const VALID_TRANSITIONS: Record<VacancyStatus, VacancyStatus[]> = {
   CLOSED: ['PUBLISHED'],
 }
 
+/** Roles that work vacancies in the CRM; a MANAGER only his own (`isVacancyInScope`). */
+export const VACANCY_STAFF_ROLES: ReadonlySet<string> = new Set(['ADMIN', 'HR', 'MANAGER'])
+
+/**
+ * Manager-role plan PR 3b: a vacancy is tied to no person or project, so a MANAGER's scope is the
+ * vacancies he created (restrictive reading, PR Assumptions). Every other role is not narrowed here.
+ */
+export function isVacancyInScope(
+  actor: Pick<SessionUser, 'id' | 'role'>,
+  row: Pick<VacancyRow, 'createdBy'>,
+): boolean {
+  return actor.role !== 'MANAGER' || row.createdBy === actor.id
+}
+
 @Injectable()
 export class VacanciesService {
   private readonly logger = new Logger(VacanciesService.name)
@@ -140,7 +154,11 @@ export class VacanciesService {
 
   async listAdmin(actor: SessionUser): Promise<Vacancy[]> {
     this.assertAdminOrHr(actor)
-    const rows = await this.db.db.select().from(vacancies).orderBy(desc(vacancies.createdAt))
+    const rows = await this.db.db
+      .select()
+      .from(vacancies)
+      .where(actor.role === 'MANAGER' ? eq(vacancies.createdBy, actor.id) : undefined)
+      .orderBy(desc(vacancies.createdAt))
     const counts = await this.applicationCounts()
     return rows.map((r) => this.mapVacancy(r, counts.get(r.id) ?? 0))
   }
@@ -185,8 +203,7 @@ export class VacanciesService {
   }
 
   async update(actor: SessionUser, id: string, dto: UpdateVacancy): Promise<Vacancy> {
-    this.assertAdminOrHr(actor)
-    const row = await this.getRowOrThrow(id)
+    const row = await this.getScopedRowOrThrow(actor, id)
 
     if (dto.slug !== undefined && dto.slug !== row.slug) {
       await this.assertSlugFree(dto.slug)
@@ -281,8 +298,7 @@ export class VacanciesService {
    * history, cleaned only by the retention cron, never by a manual delete).
    */
   async remove(actor: SessionUser, id: string): Promise<void> {
-    this.assertAdminOrHr(actor)
-    const row = await this.getRowOrThrow(id)
+    const row = await this.getScopedRowOrThrow(actor, id)
 
     if (row.status !== 'DRAFT' && row.status !== 'CLOSED') {
       throw apiError('VACANCY_CLOSE_BEFORE_DELETE', HttpStatus.CONFLICT)
@@ -301,12 +317,33 @@ export class VacanciesService {
     return row
   }
 
+  /**
+   * The staff gate plus the MANAGER row scope (manager-role plan PR 3b): a MANAGER works only the
+   * vacancies he created; another one answers the same 403 as a role outside the staff.
+   */
+  async getScopedRowOrThrow(actor: SessionUser, id: string): Promise<VacancyRow> {
+    this.assertAdminOrHr(actor)
+    const row = await this.getRowOrThrow(id)
+    if (!isVacancyInScope(actor, row)) throw apiError('ADMIN_HR_ONLY', HttpStatus.FORBIDDEN)
+    return row
+  }
+
+  /** For the hiding preview endpoint: the vacancy exists and the MANAGER created it. */
+  async isMine(actor: SessionUser, id: string): Promise<boolean> {
+    const row = await this.db.db.query.vacancies.findFirst({
+      where: eq(vacancies.id, id),
+      columns: { createdBy: true },
+    })
+    return row !== undefined && isVacancyInScope(actor, row)
+  }
+
   // ---------------------------------------------------------------------------
   // Internal helpers
   // ---------------------------------------------------------------------------
 
+  /** ADMIN, HR and (PR 3b, scoped by `getScopedRowOrThrow`) MANAGER. Name kept from the audit. */
   private assertAdminOrHr(actor: SessionUser): void {
-    if (actor.role !== 'ADMIN' && actor.role !== 'HR') {
+    if (!VACANCY_STAFF_ROLES.has(actor.role)) {
       throw apiError('ADMIN_HR_ONLY', HttpStatus.FORBIDDEN)
     }
   }

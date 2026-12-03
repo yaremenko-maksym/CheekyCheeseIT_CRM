@@ -17,7 +17,7 @@ import {
   MIMIC_DELAY_TARGET_MS,
   type ApplyResumeFile,
 } from './applications.service'
-import type { VacanciesService } from './vacancies.service'
+import { VacanciesService } from './vacancies.service'
 import type { TurnstileService } from './turnstile.service'
 import type { S3Service } from '../documents/s3.service'
 import type { CompressionService } from '../documents/compression.service'
@@ -42,6 +42,18 @@ async function expectApiError(
   expect(err).toBeInstanceOf(HttpException)
   expect((err as HttpException).getStatus()).toBe(status)
   expect((err as HttpException).getResponse()).toMatchObject(params ? { code, params } : { code })
+}
+
+/**
+ * A VacanciesService double that runs the real staff gate and MANAGER scope
+ * (`getScopedRowOrThrow`) over a stubbed vacancy lookup, so the refusals asserted
+ * below are the production ones. The vacancy `vac-1` was created by `createdBy`.
+ */
+function vacanciesDouble(createdBy = 'admin-1') {
+  return Object.assign(Object.create(VacanciesService.prototype) as VacanciesService, {
+    getRowOrThrow: vi.fn().mockResolvedValue({ id: 'vac-1', createdBy }),
+    isMine: vi.fn().mockResolvedValue(false),
+  })
 }
 
 /** Minimal PDF magic bytes (%PDF header) — matches 'application/pdf'. */
@@ -645,16 +657,14 @@ describe('ApplicationsService.getResumeUrl()', () => {
 
   function makeResumeHarness(
     fullName: string,
-    opts: { resumeS3Key?: string | null; insertShouldThrow?: boolean } = {},
+    opts: { resumeS3Key?: string | null; insertShouldThrow?: boolean; createdBy?: string } = {},
   ) {
     const s3 = {
       getPresignedDownloadUrl: vi
         .fn()
         .mockResolvedValue({ url: 'https://stub/x', expiresAt: '2026-01-01T00:10:00.000Z' }),
     }
-    const vacanciesService = {
-      getRowOrThrow: vi.fn().mockResolvedValue({ id: 'vac-1' }),
-    }
+    const vacanciesService = vacanciesDouble(opts.createdBy)
     const row = {
       id: 'app-1',
       vacancyId: 'vac-1',
@@ -687,7 +697,7 @@ describe('ApplicationsService.getResumeUrl()', () => {
       {} as unknown as TurnstileService,
       {} as unknown as NotificationsService,
     )
-    return { svc, s3, insertedRows }
+    return { svc, s3, insertedRows, vacanciesService }
   }
 
   it('strips ", backslash, CR and LF from the candidate fullName before building the download filename', async () => {
@@ -717,9 +727,10 @@ describe('ApplicationsService.getResumeUrl()', () => {
   // task-file-storage-hardening §2 — resumeS3Key is null once the 180-day
   // file-only retention purge has run: the application row survives, only
   // the file is gone. 404, and the presigned-URL call is never made.
-  // manager-role plan PR 2: MANAGER is outside ADMIN/HR here, refused the same way.
+  // manager-role plan PR 3b: a MANAGER downloads only on a vacancy he created; another
+  // vacancy answers the same 403 as a role outside the staff.
   it.each(['SENIOR', 'MANAGER'])(
-    'role outside ADMIN/HR (%s) → 403 ADMIN_HR_ONLY, no presign attempted',
+    '%s on a vacancy outside his scope → 403 ADMIN_HR_ONLY, no presign attempted',
     async (role) => {
       const { svc, s3 } = makeResumeHarness('Ivan Petrenko')
       const actor = { id: 'actor-1', role } as unknown as SessionUser
@@ -727,6 +738,14 @@ describe('ApplicationsService.getResumeUrl()', () => {
       expect(s3.getPresignedDownloadUrl).not.toHaveBeenCalled()
     },
   )
+
+  it('MANAGER on a vacancy he created gets the download URL', async () => {
+    const { svc, s3 } = makeResumeHarness('Ivan Petrenko', { createdBy: 'manager-1' })
+    const actor = { id: 'manager-1', role: 'MANAGER' } as unknown as SessionUser
+    const result = await svc.getResumeUrl(actor, 'vac-1', 'app-1')
+    expect(result.url).toBe('https://stub/x')
+    expect(s3.getPresignedDownloadUrl).toHaveBeenCalledTimes(1)
+  })
 
   it('application belonging to another vacancy (IDOR) → 404 APPLICATION_NOT_FOUND', async () => {
     const { svc } = makeResumeHarness('Ivan Petrenko')
@@ -780,19 +799,18 @@ describe('ApplicationsService.getResumePreviewUrl()', () => {
   const ADMIN_ACTOR = { id: 'admin-1', role: 'ADMIN' } as unknown as SessionUser
   const HR_ACTOR = { id: 'hr-1', role: 'HR' } as unknown as SessionUser
   const SENIOR_ACTOR = { id: 'senior-1', role: 'SENIOR' } as unknown as SessionUser
+  const MANAGER_ACTOR = { id: 'manager-1', role: 'MANAGER' } as unknown as SessionUser
 
   function makeResumeHarness(
     fullName: string,
-    opts: { resumeS3Key?: string | null; insertShouldThrow?: boolean } = {},
+    opts: { resumeS3Key?: string | null; insertShouldThrow?: boolean; createdBy?: string } = {},
   ) {
     const s3 = {
       getPresignedDownloadUrl: vi
         .fn()
         .mockResolvedValue({ url: 'https://stub/preview', expiresAt: '2026-01-01T00:10:00.000Z' }),
     }
-    const vacanciesService = {
-      getRowOrThrow: vi.fn().mockResolvedValue({ id: 'vac-1' }),
-    }
+    const vacanciesService = vacanciesDouble(opts.createdBy)
     const row = {
       id: 'app-1',
       vacancyId: 'vac-1',
@@ -849,19 +867,47 @@ describe('ApplicationsService.getResumePreviewUrl()', () => {
   // AC3 — a role outside ADMIN/HR is denied with 404 (NOT 403, unlike the
   // sibling getResumeUrl/download endpoint) — the vacancy/application lookup
   // is never even reached.
-  // manager-role plan PR 2: a MANAGER gets the same 404 as a SENIOR.
-  it.each([SENIOR_ACTOR, { id: 'manager-1', role: 'MANAGER' } as unknown as SessionUser])(
-    '$role (role outside the team) → NotFoundException (404), no lookup attempted',
-    async (actor) => {
+  it('SENIOR (role outside the team) → NotFoundException (404), no lookup attempted', async () => {
+    const { svc, vacanciesService } = makeResumeHarness('Ivan Petrenko')
+    await expectApiError(
+      svc.getResumePreviewUrl(SENIOR_ACTOR, 'vac-1', 'app-1'),
+      'APPLICATION_NOT_FOUND',
+      404,
+    )
+    expect(vacanciesService.isMine).not.toHaveBeenCalled()
+    expect(vacanciesService.getRowOrThrow).not.toHaveBeenCalled()
+  })
+
+  // manager-role plan PR 3b: a MANAGER previews only on a vacancy he created; any other
+  // vacancy gets the same hiding 404, not the scope 403 of the download endpoint.
+  it('MANAGER on a vacancy he did not create → 404, no application lookup', async () => {
+    const { svc, vacanciesService, s3 } = makeResumeHarness('Ivan Petrenko')
+    await expectApiError(
+      svc.getResumePreviewUrl(MANAGER_ACTOR, 'vac-1', 'app-1'),
+      'APPLICATION_NOT_FOUND',
+      404,
+    )
+    expect(vacanciesService.isMine).toHaveBeenCalledWith(MANAGER_ACTOR, 'vac-1')
+    expect(vacanciesService.getRowOrThrow).not.toHaveBeenCalled()
+    expect(s3.getPresignedDownloadUrl).not.toHaveBeenCalled()
+  })
+
+  it('MANAGER on a vacancy he created gets the preview URL', async () => {
+    const { svc, vacanciesService } = makeResumeHarness('Ivan Petrenko', {
+      createdBy: MANAGER_ACTOR.id,
+    })
+    vacanciesService.isMine.mockResolvedValue(true)
+    const result = await svc.getResumePreviewUrl(MANAGER_ACTOR, 'vac-1', 'app-1')
+    expect(result.url).toBe('https://stub/preview')
+  })
+
+  it('ADMIN and HR never ask the MANAGER scope', async () => {
+    for (const actor of [ADMIN_ACTOR, HR_ACTOR]) {
       const { svc, vacanciesService } = makeResumeHarness('Ivan Petrenko')
-      await expectApiError(
-        svc.getResumePreviewUrl(actor, 'vac-1', 'app-1'),
-        'APPLICATION_NOT_FOUND',
-        404,
-      )
-      expect(vacanciesService.getRowOrThrow).not.toHaveBeenCalled()
-    },
-  )
+      await svc.getResumePreviewUrl(actor, 'vac-1', 'app-1')
+      expect(vacanciesService.isMine).not.toHaveBeenCalled()
+    }
+  })
 
   it('resumeS3Key=null (retention-purged) → 404, no presign attempted', async () => {
     const { svc, s3 } = makeResumeHarness('Ivan Petrenko', { resumeS3Key: null })
@@ -894,7 +940,11 @@ describe('ApplicationsService.getResumePreviewUrl()', () => {
 describe('ApplicationsService.remove()', () => {
   const ADMIN_ACTOR = { id: 'admin-1', role: 'ADMIN' } as unknown as SessionUser
 
-  function makeRemoveHarness(opts: { resumeS3Key?: string | null; deleteShouldThrow?: boolean }) {
+  function makeRemoveHarness(opts: {
+    resumeS3Key?: string | null
+    deleteShouldThrow?: boolean
+    createdBy?: string
+  }) {
     const deletedKeys: string[] = []
     const deletedApplicationIds: string[] = []
     const s3 = {
@@ -904,9 +954,7 @@ describe('ApplicationsService.remove()', () => {
         return Promise.resolve(undefined)
       }),
     }
-    const vacanciesService = {
-      getRowOrThrow: vi.fn().mockResolvedValue({ id: 'vac-1' }),
-    }
+    const vacanciesService = vacanciesDouble(opts.createdBy)
     const row = {
       id: 'app-1',
       vacancyId: 'vac-1',
@@ -957,5 +1005,15 @@ describe('ApplicationsService.remove()', () => {
     await svc.remove(ADMIN_ACTOR, 'vac-1', 'app-1')
     expect(s3.deleteOrThrow).not.toHaveBeenCalled()
     expect(deletedApplicationIds).toEqual(['app-1'])
+  })
+
+  // manager-role plan PR 3b (Q-E): deleting a candidate's file stays ADMIN/HR, even on a
+  // vacancy the MANAGER created.
+  it('MANAGER → 403 ADMIN_HR_ONLY even on his own vacancy; nothing deleted', async () => {
+    const { svc, s3, deletedApplicationIds } = makeRemoveHarness({ createdBy: 'manager-1' })
+    const actor = { id: 'manager-1', role: 'MANAGER' } as unknown as SessionUser
+    await expectApiError(svc.remove(actor, 'vac-1', 'app-1'), 'ADMIN_HR_ONLY', 403)
+    expect(s3.deleteOrThrow).not.toHaveBeenCalled()
+    expect(deletedApplicationIds).toHaveLength(0)
   })
 })
