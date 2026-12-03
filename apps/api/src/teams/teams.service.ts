@@ -25,6 +25,29 @@ import { addTeamMember, assertSeniorOnNoActiveTeam, removeTeamMember } from './t
 import type { TeamMembershipDeps } from './team-membership.util'
 import type { ProjectWithMembers } from './team-mapping.util'
 
+/**
+ * The `teams` columns a write hands back to its caller: an explicit allow-list, so a new column
+ * never leaks by default. `managerSharePercentOverride` is ADMIN-only and is deliberately absent
+ * (#1578 SR-H-1): `create`, `update`, `createDropTeam` and `rotateSenior` are reachable by
+ * non-ADMIN roles.
+ */
+export const TEAM_RESPONSE_COLUMNS = {
+  id: teams.id,
+  name: teams.name,
+  type: teams.type,
+  telegram: teams.telegram,
+  managerId: teams.managerId,
+  telegramChannel: teams.telegramChannel,
+  notes: teams.notes,
+  seniorSharePercentOverride: teams.seniorSharePercentOverride,
+  archivedAt: teams.archivedAt,
+  createdAt: teams.createdAt,
+  updatedAt: teams.updatedAt,
+}
+
+/** A team row as `TEAM_RESPONSE_COLUMNS` returns it. */
+export type TeamResponse = Omit<typeof teams.$inferSelect, 'managerSharePercentOverride'>
+
 @Injectable()
 export class TeamsService {
   constructor(
@@ -85,7 +108,10 @@ export class TeamsService {
     // Wrap team + members INSERT in a transaction so a partial failure (team
     // inserted but members not) cannot leave an orphaned team row.
     const team = await this.db.db.transaction(async (tx) => {
-      const [inserted] = await tx.insert(teams).values({ name, managerId }).returning()
+      const [inserted] = await tx
+        .insert(teams)
+        .values({ name, managerId })
+        .returning(TEAM_RESPONSE_COLUMNS)
       if (!inserted) throw new Error('Failed to create team')
 
       const memberIds = [seniorId, ...hrIds]
@@ -266,7 +292,7 @@ export class TeamsService {
         updatedAt: new Date(),
       })
       .where(eq(teams.id, id))
-      .returning()
+      .returning(TEAM_RESPONSE_COLUMNS)
 
     // SEC-04 audit: record when seniorSharePercentOverride changes so there is
     // a traceable history of financial-impact edits. Written after UPDATE so
@@ -377,7 +403,7 @@ export class TeamsService {
     telegramChannel: string | null,
     tx?: DrizzleTx,
     managerId: string | null = null,
-  ): Promise<typeof teams.$inferSelect> {
+  ): Promise<TeamResponse> {
     if (hrIds.length < 1) {
       throw apiError('HR_REQUIRED_MINIMUM_ONE', HttpStatus.BAD_REQUEST)
     }
@@ -400,7 +426,7 @@ export class TeamsService {
         telegramChannel: telegramChannel ?? null,
         managerId,
       })
-      .returning()
+      .returning(TEAM_RESPONSE_COLUMNS)
     const team = inserted[0]
     if (!team) throw new Error('Failed to create drop team')
 
@@ -588,7 +614,7 @@ export class TeamsService {
     teamId: string,
     newSeniorId: string,
     currentUser: SessionUser,
-  ): Promise<typeof teams.$inferSelect> {
+  ): Promise<TeamResponse> {
     return this.db.db.transaction(async (tx) => {
       const team = await tx
         .select()
@@ -662,7 +688,7 @@ export class TeamsService {
         .update(teams)
         .set({ updatedAt: now })
         .where(eq(teams.id, teamId))
-        .returning()
+        .returning(TEAM_RESPONSE_COLUMNS)
       // Both seniors, locked in sorted id order (SR-L-2), after the team row (SR-R7-L-1).
       const swapped = currentSenior ? [currentSenior.userId, newSeniorId] : [newSeniorId]
       await markSeniorsDirty(tx, swapped, 'senior.team')

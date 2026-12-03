@@ -88,6 +88,17 @@ export type FilteredUser = Omit<
   pendingSeniorShare: PendingSeniorShare | null
 }
 
+/**
+ * #1578 SR-H-1: drops the ADMIN-only manager share from a whole `users` row that a non-ADMIN
+ * response returns as-is (HR create, `PATCH /users/me`, `PATCH /users/me/requisites`).
+ */
+export function withoutManagerShare<T extends { managerSharePercent: unknown }>(
+  row: T,
+): Omit<T, 'managerSharePercent'> {
+  const { managerSharePercent: _adminOnly, ...rest } = row
+  return rest
+}
+
 export function projectProfileUser(
   target: User,
   permissions: ViewPermissions,

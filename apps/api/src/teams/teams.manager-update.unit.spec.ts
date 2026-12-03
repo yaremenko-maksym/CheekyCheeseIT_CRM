@@ -6,7 +6,7 @@
 import type { SessionUser } from '@crm/shared'
 import { describe, expect, it, vi } from 'vitest'
 import { makeNotificationsStub } from '../notifications/__test-helpers__/notifications-stub'
-import { TeamsService } from './teams.service'
+import { TEAM_RESPONSE_COLUMNS, TeamsService } from './teams.service'
 
 vi.mock('../job-sourcing/dirty-producers')
 
@@ -24,8 +24,14 @@ function harness(team: { managerId: string | null; archivedAt?: Date | null }) {
     members: [],
     ...team,
   }
+  const returning = vi.fn(async (_columns?: unknown) => [{ ...stored }])
   const set = vi.fn((values: Record<string, unknown>) => ({
-    where: () => ({ returning: async () => [{ ...stored, ...values }] }),
+    where: () => ({
+      returning: async (columns?: unknown) => {
+        await returning(columns)
+        return [{ ...stored, ...values }]
+      },
+    }),
   }))
   const limit = vi.fn(async () => [{ role: 'MANAGER', archivedAt: null }])
   const db = {
@@ -42,7 +48,7 @@ function harness(team: { managerId: string | null; archivedAt?: Date | null }) {
     { record } as never,
     makeNotificationsStub(),
   )
-  return { svc, set, record }
+  return { svc, set, record, returning }
 }
 
 describe('TeamsService.update — MANAGER (design §5)', () => {
@@ -122,5 +128,32 @@ describe('TeamsService.update — ADMIN-only managerId setter (AC 4)', () => {
       }),
     ).rejects.toMatchObject({ status: 403, response: { code: 'MANAGER_ASSIGN_ADMIN_ONLY' } })
     expect(h.set).not.toHaveBeenCalled()
+  })
+})
+
+describe('TeamsService writes — response allow-list (#1578 SR-H-1)', () => {
+  it('lists every team column except the ADMIN-only manager share override', () => {
+    expect(Object.keys(TEAM_RESPONSE_COLUMNS).sort()).toEqual(
+      [
+        'archivedAt',
+        'createdAt',
+        'id',
+        'managerId',
+        'name',
+        'notes',
+        'seniorSharePercentOverride',
+        'telegram',
+        'telegramChannel',
+        'type',
+        'updatedAt',
+      ].sort(),
+    )
+    expect('managerSharePercentOverride' in TEAM_RESPONSE_COLUMNS).toBe(false)
+  })
+
+  it('update returns through the allow-list, never the whole row', async () => {
+    const h = harness({ managerId: MGR })
+    await h.svc.update('t1', 'Renamed', undefined, undefined, who(MGR, 'MANAGER'))
+    expect(h.returning).toHaveBeenCalledWith(TEAM_RESPONSE_COLUMNS)
   })
 })
