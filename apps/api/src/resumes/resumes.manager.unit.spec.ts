@@ -1,10 +1,11 @@
 import type { HttpException } from '@nestjs/common'
 import { HttpStatus } from '@nestjs/common'
-import type { SessionUser } from '@crm/shared'
+import { EMPTY_RESUME_CONTENT, EMPTY_RESUME_FACTS, type SessionUser } from '@crm/shared'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { apiError } from '../common/api-error'
 import { SeniorResumesService } from './resumes.service'
+import { ResumeVerificationService } from './verification/resume-verification.service'
 
 const { resolveManagerResumeScope, canWriteResume, lockExclusiveForManager } = vi.hoisted(() => ({
   resolveManagerResumeScope: vi.fn(),
@@ -180,6 +181,58 @@ describe('SeniorResumesService — MANAGER scope', () => {
       extractionRunId: null,
       updatedByUserId: MANAGER.id,
     })
+  })
+
+  it('CR-H-2: a content save locks the senior inside its own transaction, before the UPDATE', async () => {
+    resolveManagerResumeScope.mockResolvedValue(MINE)
+    const calls: string[] = []
+    lockExclusiveForManager.mockImplementation(async (tx: unknown, actor: unknown, id: unknown) => {
+      calls.push(actor === MANAGER && id === SENIOR && tx ? 'lock' : 'lock:?')
+    })
+    const svc = serviceOn(writableDb(calls, { id: 'resume-1', userId: SENIOR }))
+    await rejection(svc.updateContent(MANAGER, SENIOR, EMPTY_RESUME_CONTENT))
+    expect(calls).toEqual(['tx', 'lock', 'update'])
+  })
+
+  it('CR-H-2: a facts save runs the write gate inside its own transaction, before the UPDATE', async () => {
+    const calls: string[] = []
+    const { db } = writableDb(calls, undefined)
+    const verification = new ResumeVerificationService(
+      { db } as never,
+      untouchable as never,
+      untouchable as never,
+    )
+    const gate = vi.fn(async (tx: unknown) => {
+      calls.push(tx ? 'gate' : 'gate:?')
+    })
+    const row = { id: 'resume-1', userId: SENIOR, version: 1, status: 'READY' }
+    await rejection(verification.saveFacts(row as never, EMPTY_RESUME_FACTS, MANAGER.id, gate))
+    expect(calls).toEqual(['tx', 'gate', 'update'])
+  })
+
+  it('without a write gate (ADMIN; a facts save with none) the saves still reach the UPDATE', async () => {
+    const ADMIN = { id: 'a15e0000-0000-4000-8000-0000000000f1', role: 'ADMIN' } as SessionUser
+    const content: string[] = []
+    await rejection(
+      serviceOn(writableDb(content, { id: 'resume-1', userId: SENIOR })).updateContent(
+        ADMIN,
+        SENIOR,
+        EMPTY_RESUME_CONTENT,
+      ),
+    )
+    expect(content).toEqual(['tx', 'update'])
+    expect(lockExclusiveForManager).not.toHaveBeenCalled()
+
+    const facts: string[] = []
+    const { db } = writableDb(facts, undefined)
+    const verification = new ResumeVerificationService(
+      { db } as never,
+      untouchable as never,
+      untouchable as never,
+    )
+    const row = { id: 'resume-1', userId: SENIOR, version: 1, status: 'READY' }
+    await rejection(verification.saveFacts(row as never, EMPTY_RESUME_FACTS, ADMIN.id))
+    expect(facts).toEqual(['tx', 'update'])
   })
 
   it('CR-H-2: a senior shared before the lock is refused, and nothing is written', async () => {
