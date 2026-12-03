@@ -92,13 +92,17 @@ const targetUserId = 'cccccccc-cccc-cccc-cccc-cccccccccccc'
 // service/DB injection is needed.
 // ---------------------------------------------------------------------------
 
-/** Mirrors EmployeeContractsController (@Controller('users') + @Roles('ADMIN', 'MANAGER')) */
+/**
+ * Mirrors EmployeeContractsController's routes (@Controller('users')). The real class is
+ * @Roles('ADMIN', 'MANAGER'); this sentinel keeps the ADMIN-only shape because MANAGER scope is
+ * covered by the manager-scope integration specs, not here.
+ */
 @Controller('users')
 @Roles('ADMIN')
 class SentinelEmployeeContractsController {
   // task-drop-phase3-frontend UT finding 3a: owner-or-ADMIN (mirrors real controller).
   @Get(':id/contract')
-  @Roles() // override class roles — owner, ADMIN or in-scope MANAGER enforced below
+  @Roles() // override class roles — this sentinel enforces owner-or-ADMIN below
   get(@Param('id') id: string, @CurrentUser() viewer: SessionUser) {
     if (viewer.role !== 'ADMIN' && viewer.id !== id) {
       throw new ForbiddenException('Можно просмотреть только свой контракт')
@@ -127,7 +131,7 @@ class SentinelEmployeeContractsController {
   }
 
   @Get(':id/contract/pdf')
-  @Roles() // override class roles — owner, ADMIN or in-scope MANAGER enforced in handler below
+  @Roles() // override class roles — this sentinel enforces owner-or-ADMIN in the handler
   @Header('Cache-Control', 'private, max-age=60')
   getPdf(
     @Param('id') id: string,
