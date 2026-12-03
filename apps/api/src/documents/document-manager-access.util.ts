@@ -73,7 +73,7 @@ export function managerSeesDocument(
     case 'SCAN':
       return scope.userIds.includes(doc.ownerId)
     case 'CONTRACT':
-      return doc.projectId !== null && scope.projectIds.includes(doc.projectId)
+      return scope.projectIds.some((id) => id === doc.projectId)
     case 'LOGO':
       return true
     default:

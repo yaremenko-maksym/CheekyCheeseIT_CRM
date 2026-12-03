@@ -10,6 +10,12 @@ const scope = vi.hoisted(() => ({
 vi.mock('../common/manager-scope', () => scope)
 const writes = vi.hoisted(() => ({ assertManagerMayWriteUser: vi.fn() }))
 vi.mock('../users/manager-user-writes', () => writes)
+// The real upload matrix, spied: a MANAGER and an unnamed role are refused alike, so only the
+// recorded role shows which one the gate asked for.
+vi.mock('./document-upload-rbac.util', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('./document-upload-rbac.util')>()
+  return { ...actual, assertCanUpload: vi.fn(actual.assertCanUpload) }
+})
 
 import {
   assertManagerMayUpload,
@@ -17,6 +23,7 @@ import {
   managerSeesDocument,
   managerVisibilityClauses,
 } from './document-manager-access.util'
+import { assertCanUpload } from './document-upload-rbac.util'
 
 const dialect = new PgDialect()
 const render = (q: SQL) => {
@@ -63,6 +70,7 @@ describe('getManagerDocumentScope', () => {
     expect(scope.getManagerProjectIds).toHaveBeenCalledWith(db, MGR)
     expect(select).toHaveBeenCalledWith({ id: expect.anything(), role: expect.anything() })
     expect(chain.where).toHaveBeenCalledTimes(1)
+    expect(render(chain.where.mock.calls[0]![0] as SQL).params).toEqual(['u-1', 'adm', 'u-2'])
   })
 
   it('an empty read scope never queries the users', async () => {
@@ -132,6 +140,12 @@ describe('managerSeesDocument', () => {
   ] as const)('%s → %s', (_n, d, expected) => {
     expect(managerSeesDocument(SCOPE, d)).toBe(expected)
   })
+
+  it('CONTRACT: any one of his projects is enough; no project of his sees none', () => {
+    const two = { userIds: [], projectIds: ['p-1', 'p-2'] }
+    expect(managerSeesDocument(two, doc('CONTRACT', 'x', 'p-2'))).toBe(true)
+    expect(managerSeesDocument(EMPTY, doc('CONTRACT', 'x', 'p-1'))).toBe(false)
+  })
 })
 
 describe('assertManagerMayUpload', () => {
@@ -156,6 +170,7 @@ describe('assertManagerMayUpload', () => {
   it('his own avatar passes the upload matrix', async () => {
     await expect(assertManagerMayUpload({} as never, MGR, 'AVATAR', MGR)).resolves.toBe(undefined)
     expect(writes.assertManagerMayWriteUser).not.toHaveBeenCalled()
+    expect(assertCanUpload).toHaveBeenLastCalledWith('MANAGER', MGR, 'AVATAR', MGR)
   })
 
   it.each([
