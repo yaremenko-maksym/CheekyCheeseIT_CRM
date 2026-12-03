@@ -15,15 +15,45 @@ import { AuditLogService } from '../users/audit-log.service'
 import { updateUserRow } from '../users/user-write.util'
 
 type Change = { before: number | null; after: number | null }
-/** The stored percent; the user level also carries `archivedAt` for the entitlement choke point. */
-type Stored = { value: number | null; archivedAt?: Date | null }
+/**
+ * The stored percent; the user level also carries `archivedAt` (for the entitlement choke point)
+ * and `role` (only a MANAGER has a manager share default).
+ */
+type Stored = { value: number | null; archivedAt?: Date | null; role?: string }
 
 /** One level of the manager share hierarchy: how to read, write and audit its stored percent. */
 type Level = {
   notFound: 'USER_NOT_FOUND' | 'TEAM_NOT_FOUND' | 'PROJECT_NOT_FOUND'
+  /** Reads the target row through `lockAndReread`; undefined when it does not exist. */
   read(tx: DrizzleTx, id: string): Promise<Stored | undefined>
+  /** Throws when the stored row may not take a manager share (checked under the lock). */
+  refuse?(stored: Stored): void
   write(tx: DrizzleTx, id: string, value: number | null, stored: Stored): Promise<void>
   audit(tx: DrizzleTx, actorId: string, id: string, change: Change): Promise<void>
+}
+
+/**
+ * Concurrency design (#1578, SR-H-2): the one lock of a manager share setter. The target row
+ * (`users` | `teams` | `projects`) is locked `FOR UPDATE` and re-read inside the write
+ * transaction (`reread` runs after the lock is held, so it sees the latest committed row), so its
+ * `before` value and `archivedAt` hold until the update and its audit row commit. One row only; the income writers take no lock. Relational `query.*` cannot lock, so
+ * this is a core select (the `senior-share-change.service.ts` pattern).
+ */
+export async function lockAndReread<R>(
+  tx: DrizzleTx,
+  table: typeof users | typeof teams | typeof projects,
+  id: string,
+  reread: () => Promise<R | undefined>,
+): Promise<R | undefined> {
+  // The three tables share the `id` primary key; the cast only picks one builder type for it.
+  const target = table as typeof users
+  const locked = await tx
+    .select({ id: target.id })
+    .from(target)
+    .where(eq(target.id, id))
+    .for('update')
+    .limit(1)
+  return locked.length > 0 ? reread() : undefined
 }
 
 /**
@@ -47,12 +77,27 @@ export class ManagerShareSettingsService {
     return this.set(actor, id, body, {
       notFound: 'USER_NOT_FOUND',
       read: (tx, userId) =>
-        tx.query.users
-          .findFirst({
-            where: eq(users.id, userId),
-            columns: { managerSharePercent: true, archivedAt: true },
-          })
-          .then((row) => row && { value: row.managerSharePercent, archivedAt: row.archivedAt }),
+        lockAndReread(tx, users, userId, () =>
+          tx.query.users
+            .findFirst({
+              where: eq(users.id, userId),
+              columns: { managerSharePercent: true, archivedAt: true, role: true },
+            })
+            .then(
+              (row) =>
+                row && {
+                  value: row.managerSharePercent,
+                  archivedAt: row.archivedAt,
+                  role: row.role,
+                },
+            ),
+        ),
+      // S5-5: only a MANAGER has a default share; any other role is refused, never stored.
+      refuse: (stored) => {
+        if (stored.role !== 'MANAGER') {
+          throw apiError('MANAGER_ASSIGN_NOT_A_MANAGER', HttpStatus.BAD_REQUEST)
+        }
+      },
       // An entitlement column: written through the choke point, so an archived user's share
       // stays frozen (400 ENTITLEMENT_TARGET_ARCHIVED), the same as his senior / drop share.
       write: async (tx, userId, value, stored) => {
@@ -80,12 +125,14 @@ export class ManagerShareSettingsService {
     return this.set(actor, id, body, {
       notFound: 'TEAM_NOT_FOUND',
       read: (tx, teamId) =>
-        tx.query.teams
-          .findFirst({
-            where: eq(teams.id, teamId),
-            columns: { managerSharePercentOverride: true },
-          })
-          .then((row) => row && { value: row.managerSharePercentOverride }),
+        lockAndReread(tx, teams, teamId, () =>
+          tx.query.teams
+            .findFirst({
+              where: eq(teams.id, teamId),
+              columns: { managerSharePercentOverride: true },
+            })
+            .then((row) => row && { value: row.managerSharePercentOverride }),
+        ),
       write: async (tx, teamId, value) => {
         await tx
           .update(teams)
@@ -109,12 +156,14 @@ export class ManagerShareSettingsService {
     return this.set(actor, id, body, {
       notFound: 'PROJECT_NOT_FOUND',
       read: (tx, projectId) =>
-        tx.query.projects
-          .findFirst({
-            where: eq(projects.id, projectId),
-            columns: { managerSharePercentOverride: true },
-          })
-          .then((row) => row && { value: row.managerSharePercentOverride }),
+        lockAndReread(tx, projects, projectId, () =>
+          tx.query.projects
+            .findFirst({
+              where: eq(projects.id, projectId),
+              columns: { managerSharePercentOverride: true },
+            })
+            .then((row) => row && { value: row.managerSharePercentOverride }),
+        ),
       write: async (tx, projectId, value) => {
         await tx
           .update(projects)
@@ -147,8 +196,10 @@ export class ManagerShareSettingsService {
     const actorId = actor.impersonatorId ?? actor.id
 
     return this.db.db.transaction(async (tx) => {
+      // Locked and re-read here, so `before` and `archivedAt` hold until the audit row commits.
       const current = await level.read(tx, id)
       if (!current) throw apiError(level.notFound, HttpStatus.NOT_FOUND)
+      level.refuse?.(current)
       if (current.value !== managerSharePercent) {
         await level.write(tx, id, managerSharePercent, current)
         await level.audit(tx, actorId, id, { before: current.value, after: managerSharePercent })

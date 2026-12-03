@@ -14,14 +14,33 @@ const ADMIN_ID = 'c0000000-0000-4000-8000-000000000001'
 const TARGET_ID = 'c0000000-0000-4000-8000-000000000002'
 const IMPERSONATOR_ID = 'c0000000-0000-4000-8000-000000000003'
 
-type Row = Record<string, number | null> | undefined
+type Row = Record<string, unknown> | undefined
 
 function setup(row: Row) {
-  const findFirst = vi.fn().mockResolvedValue(row)
+  /** What happened, in order: the lock, the re-read, the write, the audit row. */
+  const events: string[] = []
+  // The user level reads `role` too; a target is a MANAGER unless the case says otherwise.
+  const stored = row && { role: 'MANAGER', ...row }
+  const findFirst = vi.fn(async () => {
+    events.push('reread')
+    return stored
+  })
+  // `lockAndReread`: select({ id }).from(table).where(..).for('update').limit(1).
+  const limit = vi.fn(async () => {
+    events.push('lock')
+    return row ? [{ id: TARGET_ID }] : []
+  })
+  const forLock = vi.fn().mockReturnValue({ limit })
+  const lockWhere = vi.fn().mockReturnValue({ for: forLock })
+  const from = vi.fn().mockReturnValue({ where: lockWhere })
+  const select = vi.fn().mockReturnValue({ from })
   // Thenable for the team / project writes, `.returning()` for the user write through `updateUserRow`.
-  const where = vi.fn(() =>
-    Object.assign(Promise.resolve(undefined), { returning: async () => [{ id: TARGET_ID }] }),
-  )
+  const where = vi.fn(() => {
+    events.push('update')
+    return Object.assign(Promise.resolve(undefined), {
+      returning: async () => [{ id: TARGET_ID }],
+    })
+  })
   const set = vi.fn().mockReturnValue({ where })
   const update = vi.fn().mockReturnValue({ set })
   const tx = {
@@ -30,13 +49,15 @@ function setup(row: Row) {
       teams: { findFirst },
       projects: { findFirst },
     },
+    select,
     update,
   }
   const transaction = vi.fn(async (cb: (t: typeof tx) => unknown) => cb(tx))
   const db = { db: { transaction } } as unknown as DatabaseService
-  const userAudit = { record: vi.fn().mockResolvedValue(undefined) }
-  const teamAudit = { record: vi.fn().mockResolvedValue(undefined) }
-  const projectAudit = { record: vi.fn().mockResolvedValue(undefined) }
+  const record = () => vi.fn(async () => void events.push('audit'))
+  const userAudit = { record: record() }
+  const teamAudit = { record: record() }
+  const projectAudit = { record: record() }
   const service = new ManagerShareSettingsService(
     db,
     userAudit as unknown as AuditLogService,
@@ -47,6 +68,10 @@ function setup(row: Row) {
     service,
     tx,
     transaction,
+    events,
+    select,
+    from,
+    forLock,
     findFirst,
     update,
     set,
@@ -140,6 +165,8 @@ describe.each(LEVELS)('ManagerShareSettingsService.$setter', (level) => {
       s.service[level.setter](actor('ADMIN'), TARGET_ID, { managerSharePercent: 20 }),
     )
     expect(errorBody(error)).toEqual({ status: 404, code: level.notFound })
+    // Nothing was locked, so nothing is re-read.
+    expect(s.findFirst).not.toHaveBeenCalled()
     expect(s.update).not.toHaveBeenCalled()
     expect(s[level.audit].record).not.toHaveBeenCalled()
   })
@@ -164,6 +191,15 @@ describe.each(LEVELS)('ManagerShareSettingsService.$setter', (level) => {
       },
       s.tx,
     )
+  })
+
+  it('SR-H-2: locks the target row FOR UPDATE inside the transaction, then re-reads, writes and audits', async () => {
+    const s = setup({ [level.column]: 10 })
+    await s.service[level.setter](actor('ADMIN'), TARGET_ID, { managerSharePercent: 25 })
+    expect(s.select).toHaveBeenCalledWith({ id: level.table.id })
+    expect(s.from).toHaveBeenCalledWith(level.table)
+    expect(s.forLock).toHaveBeenCalledWith('update')
+    expect(s.events).toEqual(['lock', 'reread', 'update', 'audit'])
   })
 
   it('null clears the level and is audited', async () => {
@@ -200,7 +236,7 @@ describe('ManagerShareSettingsService.setUserDefault — archived target (entitl
     const s = setup({
       managerSharePercent: 10,
       archivedAt: new Date('2026-11-01T00:00:00.000Z'),
-    } as never)
+    })
     const error = await captureRejection(() =>
       s.service.setUserDefault(actor('ADMIN'), TARGET_ID, { managerSharePercent: 20 }),
     )
@@ -209,11 +245,45 @@ describe('ManagerShareSettingsService.setUserDefault — archived target (entitl
     expect(s.userAudit.record).not.toHaveBeenCalled()
   })
 
-  it('the archived check reads archivedAt with the percent', async () => {
-    const s = setup({ managerSharePercent: 10, archivedAt: null } as never)
+  it('the archived check reads archivedAt and the role with the percent, after the lock', async () => {
+    const s = setup({ managerSharePercent: 10, archivedAt: null })
     await s.service.setUserDefault(actor('ADMIN'), TARGET_ID, { managerSharePercent: 20 })
     expect(s.findFirst.mock.calls[0]![0]).toMatchObject({
-      columns: { managerSharePercent: true, archivedAt: true },
+      columns: { managerSharePercent: true, archivedAt: true, role: true },
     })
+    expect(s.events.slice(0, 2)).toEqual(['lock', 'reread'])
+  })
+})
+
+describe('ManagerShareSettingsService.setUserDefault — the target must be a MANAGER (S5-5)', () => {
+  it.each(['ADMIN', 'SENIOR', 'JUNIOR', 'HR', 'ACCOUNTANT'])(
+    'a %s target is refused with 400 MANAGER_ASSIGN_NOT_A_MANAGER: no write, no audit row',
+    async (role) => {
+      const s = setup({ managerSharePercent: null, archivedAt: null, role })
+      const error = await captureRejection(() =>
+        s.service.setUserDefault(actor('ADMIN'), TARGET_ID, { managerSharePercent: 20 }),
+      )
+      expect(errorBody(error)).toEqual({ status: 400, code: 'MANAGER_ASSIGN_NOT_A_MANAGER' })
+      expect(s.update).not.toHaveBeenCalled()
+      expect(s.userAudit.record).not.toHaveBeenCalled()
+    },
+  )
+
+  it('refused even when the value would not change', async () => {
+    const s = setup({ managerSharePercent: null, archivedAt: null, role: 'SENIOR' })
+    const error = await captureRejection(() =>
+      s.service.setUserDefault(actor('ADMIN'), TARGET_ID, { managerSharePercent: null }),
+    )
+    expect(errorBody(error)).toEqual({ status: 400, code: 'MANAGER_ASSIGN_NOT_A_MANAGER' })
+  })
+
+  it.each([
+    ['setTeamOverride', 'teams'],
+    ['setProjectOverride', 'projects'],
+  ] as const)('%s has no role rule: a row without a role is written', async (setter) => {
+    const s = setup({ managerSharePercentOverride: 10, role: undefined })
+    await expect(
+      s.service[setter](actor('ADMIN'), TARGET_ID, { managerSharePercent: 20 }),
+    ).resolves.toEqual({ id: TARGET_ID, managerSharePercent: 20 })
   })
 })

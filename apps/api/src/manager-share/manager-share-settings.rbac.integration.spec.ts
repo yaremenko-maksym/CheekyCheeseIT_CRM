@@ -22,6 +22,12 @@ import {
 const NS = 'b2a10012-0012'
 const SENIOR = nsId(NS, 10)
 const DROP_MINE = nsId(NS, 11) // created by the manager: a user he may edit through PATCH users/:id
+const MANAGER_TARGET = nsId(NS, 12) // the only role with a default manager share (S5-5)
+// `@AdminWriteThrottle` allows 5 writes a minute per user and handler; the #1578 cases run as
+// their own ADMINs so the throttle never answers for them.
+const ADMIN_B = nsId(NS, 13)
+const ADMIN_C = nsId(NS, 14)
+const adminSession = (id: string) => ({ id, email: `${id}@mgrshare.spec`, role: 'ADMIN' as const })
 const TEAM = nsId(NS, 20)
 const PROJECT = nsId(NS, 30)
 
@@ -43,7 +49,7 @@ describe.skipIf(!hasDatabaseUrl())('manager share setters — ADMIN only over HT
     {
       route: 'users',
       table: 'users',
-      id: SENIOR,
+      id: MANAGER_TARGET,
       log: 'user_audit_log',
       action: 'profile_edit',
       key: 'managerSharePercent',
@@ -69,12 +75,17 @@ describe.skipIf(!hasDatabaseUrl())('manager share setters — ADMIN only over HT
   async function cleanup(): Promise<void> {
     await q(`DELETE FROM project_audit_log WHERE target_id = $1`, [PROJECT])
     await q(`DELETE FROM team_audit_log WHERE target_id = $1`, [TEAM])
-    await q(`DELETE FROM user_audit_log WHERE target_id = ANY($1::uuid[])`, [[SENIOR, DROP_MINE]])
+    await q(`DELETE FROM user_audit_log WHERE target_id = ANY($1::uuid[])`, [
+      [SENIOR, DROP_MINE, MANAGER_TARGET],
+    ])
+    await q(`DELETE FROM user_audit_log WHERE actor_id = ANY($1::uuid[])`, [[ADMIN_B, ADMIN_C]])
     await q(`DELETE FROM project_members WHERE project_id = $1`, [PROJECT])
     await q(`DELETE FROM projects WHERE id = $1`, [PROJECT])
     await q(`DELETE FROM team_members WHERE team_id = $1`, [TEAM])
     await q(`DELETE FROM teams WHERE id = $1`, [TEAM])
-    await q(`DELETE FROM users WHERE id = ANY($1::uuid[])`, [[SENIOR, DROP_MINE]])
+    await q(`DELETE FROM users WHERE id = ANY($1::uuid[])`, [
+      [SENIOR, DROP_MINE, MANAGER_TARGET, ADMIN_B, ADMIN_C],
+    ])
   }
 
   beforeAll(async () => {
@@ -87,6 +98,9 @@ describe.skipIf(!hasDatabaseUrl())('manager share setters — ADMIN only over HT
       )
     await user(SENIOR, 'SENIOR')
     await user(DROP_MINE, 'DROP')
+    await user(MANAGER_TARGET, 'MANAGER')
+    await user(ADMIN_B, 'ADMIN')
+    await user(ADMIN_C, 'ADMIN')
     // Everything below is the manager's own: his team, his project, his senior.
     await q(`INSERT INTO teams (id, name, manager_id) VALUES ($1, 'Manager share spec team', $2)`, [
       TEAM,
@@ -196,20 +210,70 @@ describe.skipIf(!hasDatabaseUrl())('manager share setters — ADMIN only over HT
     },
   )
 
-  it('ADMIN: an archived user keeps his default (entitlement choke point), nothing audited', async () => {
-    await q(`UPDATE users SET archived_at = now() WHERE id = $1`, [DROP_MINE])
+  it('ADMIN: an archived manager keeps his default (entitlement choke point), nothing audited', async () => {
+    const before = (await audits('user_audit_log', MANAGER_TARGET)).length
+    await q(`UPDATE users SET archived_at = now() WHERE id = $1`, [MANAGER_TARGET])
     try {
-      const res = await app.call(app.admin, 'PATCH', `/api/users/${DROP_MINE}/manager-share`, {
+      const res = await app.call(
+        adminSession(ADMIN_B),
+        'PATCH',
+        `/api/users/${MANAGER_TARGET}/manager-share`,
+        {
+          managerSharePercent: 20,
+        },
+      )
+      expect(res.status).toBe(400)
+      expect(codeOf(res.body)).toBe('ENTITLEMENT_TARGET_ARCHIVED')
+      expect(await value('users', MANAGER_TARGET)).toBeNull()
+      expect(await audits('user_audit_log', MANAGER_TARGET)).toHaveLength(before)
+    } finally {
+      await q(`UPDATE users SET archived_at = NULL WHERE id = $1`, [MANAGER_TARGET])
+    }
+  })
+
+  it.each([
+    ['SENIOR', SENIOR],
+    ['DROP', DROP_MINE],
+  ])(
+    'S5-5: ADMIN cannot give a %s a manager share default: 400, nothing written or audited',
+    async (_role, id) => {
+      const res = await app.call(adminSession(ADMIN_B), 'PATCH', `/api/users/${id}/manager-share`, {
         managerSharePercent: 20,
       })
       expect(res.status).toBe(400)
-      expect(codeOf(res.body)).toBe('ENTITLEMENT_TARGET_ARCHIVED')
-      expect(await value('users', DROP_MINE)).toBeNull()
-      expect(await audits('user_audit_log', DROP_MINE)).toEqual([])
-    } finally {
-      await q(`UPDATE users SET archived_at = NULL WHERE id = $1`, [DROP_MINE])
-    }
-  })
+      expect(codeOf(res.body)).toBe('MANAGER_ASSIGN_NOT_A_MANAGER')
+      expect(await value('users', id)).toBeNull()
+      expect(await audits('user_audit_log', id)).toEqual([])
+    },
+  )
+
+  it.each(LEVELS)(
+    'SR-H-2: two concurrent ADMIN writes on $route serialize on the row lock, so the audit chain is unbroken',
+    async (level) => {
+      await q(`DELETE FROM ${level.log} WHERE target_id = $1`, [level.id])
+      const url = `/api/${level.route}/${level.id}/manager-share`
+      const [a, b] = await Promise.all([
+        app.call(adminSession(ADMIN_C), 'PATCH', url, { managerSharePercent: 50 }),
+        app.call(adminSession(ADMIN_C), 'PATCH', url, { managerSharePercent: 60 }),
+      ])
+      expect([a.status, b.status]).toEqual([200, 200])
+
+      const changes = (await audits(level.log, level.id)).map(
+        (r) => (r.changes as Record<string, { before: unknown; after: unknown }>)[level.key]!,
+      )
+      expect(changes).toHaveLength(2)
+      // Without the lock both writers read `before: null`. With it, the second one reads what
+      // the first one committed, and the stored value is the second one's `after`.
+      const first = changes.find((c) => c.before === null)!
+      const second = changes.find((c) => c !== first)!
+      expect(first).toBeDefined()
+      expect(second.before).toBe(first.after)
+      expect(await value(level.table, level.id)).toBe(second.after)
+
+      await app.call(adminSession(ADMIN_C), 'PATCH', url, { managerSharePercent: null })
+      await q(`DELETE FROM ${level.log} WHERE target_id = $1`, [level.id])
+    },
+  )
 
   it('the existing update endpoints never write the new columns, for MANAGER or ADMIN', async () => {
     const attempts = [
