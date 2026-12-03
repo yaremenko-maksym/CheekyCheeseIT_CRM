@@ -210,6 +210,112 @@ describe('EmployeeContractsController.getPdf', () => {
   })
 })
 
+/**
+ * SR-M-1 / SR-L-1: what really reaches the PDF renderer. The real `contractUserFor` and the real
+ * template render run here; only the PDF generator is a double, so the test reads the exact
+ * `bodyMarkdown` the PDF would carry. `walletUsdtLabel` has no placeholder, so it never renders.
+ */
+describe('EmployeeContractsController.getPdf — the rendered body a MANAGER gets', () => {
+  const SECRET = {
+    walletUsdtErc20: `0x${'5e'.repeat(20)}`,
+    walletUsdtLabel: 'SECRET-LABEL-7731',
+    bankUahRecipient: 'SECRET-RECIPIENT-7732',
+    bankUahIban: 'UA213223130000026007233566001',
+    bankUahRnokpp: '3141592653',
+    bankUahBankName: 'SECRET-BANK-7733',
+    paymentMethod: 'BANK_UAH_FOP' as const,
+    monthlySalary: '4321.50',
+  }
+  const METHOD_LABEL = 'ФОП (UAH)'
+  const BODY = [
+    'Wallet: {{walletUsdt}}',
+    'FOP: {{bankUahFop}}',
+    'Method: {{preferredMethod}}',
+    'Requisites: {{requisites}}',
+    'Salary: {{salary}}',
+    'RNOKPP: {{rnokpp}}',
+  ].join('\n')
+  const userRow = {
+    id: USER_ID,
+    displayName: 'Real Person',
+    legalFullName: 'Real Legal Name',
+    email: 'person@test.com',
+    role: 'JUNIOR',
+    phone: null,
+    registrationAddress: null,
+    seniorSharePercent: 26,
+    dropSharePercent: null,
+    salaryCurrency: 'USD',
+    ...SECRET,
+  }
+
+  async function renderedBodyFor(viewer: SessionUser): Promise<string> {
+    const actual = await vi.importActual<typeof import('./manager-contract-access')>(
+      './manager-contract-access',
+    )
+    access.contractUserFor.mockImplementation(actual.contractUserFor)
+    const db = {
+      db: {
+        query: {
+          users: { findFirst: vi.fn().mockResolvedValue(userRow) },
+          companyAccount: { findFirst: vi.fn().mockResolvedValue(undefined) },
+        },
+      },
+    }
+    const service = {
+      getActiveForUser: vi
+        .fn()
+        .mockResolvedValue({ status: 'DRAFT', signedContractId: null, bodyMarkdown: BODY }),
+    }
+    const pdf = { generateContractPdf: vi.fn().mockRejectedValue(new Error('captured')) }
+    const controller = new EmployeeContractsController(
+      service as never,
+      pdf as never,
+      db as never,
+      {} as never,
+    )
+    await expect(controller.getPdf(USER_ID, viewer, {} as never)).rejects.toThrow('captured')
+    expect(pdf.generateContractPdf).toHaveBeenCalledTimes(1)
+    return (pdf.generateContractPdf.mock.calls[0]![0] as { bodyMarkdown: string }).bodyMarkdown
+  }
+
+  const leaks = (body: string) =>
+    [
+      SECRET.walletUsdtErc20,
+      SECRET.walletUsdtLabel,
+      SECRET.bankUahRecipient,
+      SECRET.bankUahIban,
+      SECRET.bankUahRnokpp,
+      SECRET.bankUahBankName,
+      METHOD_LABEL,
+      '4321.50',
+    ].filter((secret) => body.includes(secret))
+
+  it('a MANAGER gets no wallet, IBAN, RNOKPP, recipient, bank, payment method or salary', async () => {
+    const body = await renderedBodyFor(manager)
+    expect(body).toContain('Wallet:')
+    expect(leaks(body)).toEqual([])
+  })
+
+  it('the ADMIN control renders every one of them (the fixture really carries them)', async () => {
+    const body = await renderedBodyFor(admin)
+    expect(leaks(body)).toEqual([
+      SECRET.walletUsdtErc20,
+      SECRET.bankUahRecipient,
+      SECRET.bankUahIban,
+      SECRET.bankUahRnokpp,
+      SECRET.bankUahBankName,
+      METHOD_LABEL,
+      '4321.50',
+    ])
+  })
+
+  it('a MANAGER viewing his own contract renders his own requisites', async () => {
+    const self = { ...manager, id: USER_ID }
+    expect(leaks(await renderedBodyFor(self))).not.toEqual([])
+  })
+})
+
 describe('EmployeeContractsService writes — the second gate runs before any read', () => {
   function makeService() {
     // An empty handle: a read before the gate would throw a TypeError, not the gate's refusal.

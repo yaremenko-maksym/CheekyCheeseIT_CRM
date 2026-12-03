@@ -23,8 +23,29 @@ const PROJ_A = nsId(NS, 30)
 const TEMPLATE = nsId(NS, 40)
 const SIGNED = { JUN_A: nsId(NS, 50), JUN_B: nsId(NS, 51), SEN_SHARED: nsId(NS, 52) }
 const USERS = [JUN_A, JUN_B, SEN_SHARED]
-const BODY = 'Contract spec body. Wallet: {{walletUsdt}}. Salary: {{salary}}.'
+const BODY =
+  'Contract spec body. Wallet: {{walletUsdt}}. FOP: {{bankUahFop}}. Method: {{preferredMethod}}. ' +
+  'Requisites: {{requisites}}. Salary: {{salary}}. RNOKPP: {{rnokpp}}.'
 const WALLET = `0x${'b3'.repeat(20)}`
+/** SR-L-1: every field `contractUserFor` withholds, each with a sentinel nothing else contains. */
+const MASKED = {
+  wallet: WALLET,
+  walletLabel: 'B3SPEC-LABEL-4411',
+  recipient: 'B3SPEC-RECIPIENT-4412',
+  iban: 'UA903052992990004149123456789',
+  rnokpp: '2718281828',
+  bankName: 'B3SPEC-BANK-4413',
+  salary: '98765.43',
+}
+/** Keys whose rendered value carries a masked field (the payment method renders as a label). */
+const MASKED_KEYS = [
+  'walletUsdt',
+  'bankUahFop',
+  'preferredMethod',
+  'requisites',
+  'salary',
+  'rnokpp',
+]
 
 describe.skipIf(!hasDatabaseUrl())('contracts — MANAGER scope over HTTP (PR 3b)', () => {
   let app: ManagerDenyApp
@@ -68,11 +89,26 @@ describe.skipIf(!hasDatabaseUrl())('contracts — MANAGER scope over HTTP (PR 3b
     app = await bootManagerDenyApp(NS)
     await cleanup()
     await q(
-      `INSERT INTO users (id, email, display_name, role, created_by_id, wallet_usdt_erc20, monthly_salary) VALUES
-         ($1::uuid, $1::text || '@contracts.spec', 'Contracts spec junior A', 'JUNIOR', $4, $6, 777),
-         ($2::uuid, $2::text || '@contracts.spec', 'Contracts spec junior B', 'JUNIOR', $5, $6, 777),
-         ($3::uuid, $3::text || '@contracts.spec', 'Contracts spec shared senior', 'SENIOR', NULL, $6, 777)`,
-      [JUN_A, JUN_B, SEN_SHARED, app.manager.id, app.otherManager.id, WALLET],
+      `INSERT INTO users (id, email, display_name, role, created_by_id, wallet_usdt_erc20, monthly_salary,
+         wallet_usdt_label, bank_uah_recipient, bank_uah_iban, bank_uah_rnokpp, bank_uah_bank_name, payment_method)
+       VALUES
+         ($1::uuid, $1::text || '@contracts.spec', 'Contracts spec junior A', 'JUNIOR', $4, $6, $7, $8, $9, $10, $11, $12, 'BANK_UAH_FOP'),
+         ($2::uuid, $2::text || '@contracts.spec', 'Contracts spec junior B', 'JUNIOR', $5, $6, $7, $8, $9, $10, $11, $12, 'BANK_UAH_FOP'),
+         ($3::uuid, $3::text || '@contracts.spec', 'Contracts spec shared senior', 'SENIOR', NULL, $6, $7, $8, $9, $10, $11, $12, 'BANK_UAH_FOP')`,
+      [
+        JUN_A,
+        JUN_B,
+        SEN_SHARED,
+        app.manager.id,
+        app.otherManager.id,
+        MASKED.wallet,
+        MASKED.salary,
+        MASKED.walletLabel,
+        MASKED.recipient,
+        MASKED.iban,
+        MASKED.rnokpp,
+        MASKED.bankName,
+      ],
     )
     await q(`INSERT INTO teams (id, name, manager_id) VALUES ($1, 'Contracts team B', $2)`, [
       TEAM_B,
@@ -204,18 +240,36 @@ describe.skipIf(!hasDatabaseUrl())('contracts — MANAGER scope over HTTP (PR 3b
     expect(JSON.stringify(write.body)).toContain('MANAGER_USER_NOT_EXCLUSIVE')
   })
 
-  it('variables: A never receives the wallet or the salary; the ADMIN control does', async () => {
+  it('variables: A never receives a requisite, the payment method or the salary; the ADMIN control does', async () => {
     await seedDrafts()
+    type Vars = { variables: { key: string; value: string }[] }
+    const valuesOf = (body: unknown) =>
+      Object.fromEntries(
+        (body as Vars).variables
+          .filter((v) => MASKED_KEYS.includes(v.key))
+          .map((v) => [v.key, v.value]),
+      )
+    const leaked = (body: unknown) =>
+      Object.values(MASKED).filter((secret) => JSON.stringify(body).includes(secret))
     for (const userId of [JUN_A, SEN_SHARED]) {
       const path = `/api/users/${userId}/contract/variables`
       const admin = await app.call(app.admin, 'GET', path)
       expect(admin.status).toBe(200)
-      expect(JSON.stringify(admin.body)).toContain(WALLET)
-      expect(JSON.stringify(admin.body)).toContain('777 ')
+      expect(leaked(admin.body)).toEqual([
+        MASKED.wallet,
+        MASKED.recipient,
+        MASKED.iban,
+        MASKED.rnokpp,
+        MASKED.bankName,
+        MASKED.salary,
+      ])
+      expect(valuesOf(admin.body).preferredMethod).not.toBe('')
       const mine = await app.call(app.manager, 'GET', path)
       expect(mine.status).toBe(200)
-      expect(JSON.stringify(mine.body)).not.toContain(WALLET)
-      expect(JSON.stringify(mine.body)).not.toContain('777 ')
+      expect(leaked(mine.body)).toEqual([])
+      const masked = valuesOf(mine.body)
+      expect(Object.keys(masked).sort()).toEqual([...MASKED_KEYS].sort())
+      expect(Object.values(masked).every((value) => value === '')).toBe(true)
     }
   })
 
