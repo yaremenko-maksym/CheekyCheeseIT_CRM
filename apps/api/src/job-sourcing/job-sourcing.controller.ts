@@ -40,7 +40,8 @@ const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
  *
  * Authentication comes from the global JwtAuthGuard (AppModule APP_GUARD).
  * `@Roles` + `RolesGuard` is the role-SET gate; the per-senior SCOPE (HR only
- * their teams) lives in JobSourcingService and is pinned by
+ * their teams, a MANAGER only his readable people — manager-role plan PR 3b) lives in
+ * JobSourcingService and is pinned by
  * job-sourcing.integration.spec.ts against a real database — mocked E2E cannot
  * prove a backend guard (a lesson this repo learned three times over).
  *
@@ -74,7 +75,7 @@ export class JobSourcingController {
 
   /** The queue of NEW suggestions for one senior, filtered on read. ADMIN / HR only. */
   @Get('suggestions')
-  @Roles('ADMIN', 'HR')
+  @Roles('ADMIN', 'HR', 'MANAGER')
   async listSuggestions(
     @Query('seniorId') seniorId: string | undefined,
     @CurrentUser() user: SessionUser,
@@ -85,7 +86,7 @@ export class JobSourcingController {
 
   /** «Откликнулись» / «Не подходит». */
   @Patch('suggestions/:id/status')
-  @Roles('ADMIN', 'HR')
+  @Roles('ADMIN', 'HR', 'MANAGER')
   async updateStatus(
     @Param('id', ParseUUIDPipe) id: string,
     @Body() body: unknown,
@@ -102,14 +103,14 @@ export class JobSourcingController {
    * the service body — pinned by job-sourcing-rbac.integration.spec, a mocked E2E cannot prove it.
    */
   @Post('opportunities/:id/open')
-  @Roles('ADMIN', 'HR')
+  @Roles('ADMIN', 'HR', 'MANAGER')
   async openOpportunity(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() user: SessionUser) {
     return openJobOpportunityResultSchema.parse(await this.service.openOpportunity(id, user))
   }
 
   /** Studio-wide + personal + project-derived exclusions for one senior. */
   @Get('exclusions')
-  @Roles('ADMIN', 'HR')
+  @Roles('ADMIN', 'HR', 'MANAGER')
   async listExclusions(
     @Query('seniorId') seniorId: string | undefined,
     @CurrentUser() user: SessionUser,
@@ -119,14 +120,14 @@ export class JobSourcingController {
   }
 
   @Post('exclusions')
-  @Roles('ADMIN', 'HR')
+  @Roles('ADMIN', 'HR', 'MANAGER')
   async createExclusion(@Body() body: unknown, @CurrentUser() user: SessionUser) {
     const dto = createJobExclusionSchema.parse(body)
     return jobExclusionSchema.parse(await this.service.createExclusion(dto, user))
   }
 
   @Delete('exclusions/:id')
-  @Roles('ADMIN', 'HR')
+  @Roles('ADMIN', 'HR', 'MANAGER')
   @HttpCode(204)
   async deleteExclusion(
     @Param('id', ParseUUIDPipe) id: string,

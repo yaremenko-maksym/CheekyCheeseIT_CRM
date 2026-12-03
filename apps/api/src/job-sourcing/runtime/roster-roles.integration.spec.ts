@@ -219,7 +219,10 @@ describe.skipIf(!hasDatabaseUrl())('roster roles and resume skills: stamp == liv
     })
   })
 
-  it('MANAGER: openOpportunity on an opportunity a live SENIOR matches is the coded 403 (assertSourcingRole); ADMIN opens it', async () => {
+  // Manager-role plan PR 3b: a MANAGER passes the role gate, then needs a matched senior he reads
+  // (`getManagerScope`). Team MEMBERSHIP grants no read; only a team he manages does. So this
+  // member-only MANAGER gets the module's uniform 404, not a 403 that would confirm the row exists.
+  it('MANAGER: openOpportunity on an opportunity a SENIOR he does not read matches is the uniform 404; ADMIN opens it', async () => {
     // A provider that never touches the network: openOpportunity only reads and enqueues rows.
     const service = new JobSourcingService(
       session.databaseService,
@@ -231,8 +234,8 @@ describe.skipIf(!hasDatabaseUrl())('roster roles and resume skills: stamp == liv
       opportunityId: opp,
     })
     await expect(service.openOpportunity(opp, MANAGER_USER)).rejects.toMatchObject({
-      status: 403,
-      response: { code: 'FORBIDDEN_INSUFFICIENT_ROLE' },
+      status: 404,
+      response: { code: 'JOB_OPPORTUNITY_NOT_FOUND' },
     })
   })
 })

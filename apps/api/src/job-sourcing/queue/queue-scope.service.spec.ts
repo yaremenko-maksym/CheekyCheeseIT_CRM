@@ -191,8 +191,8 @@ afterEach(() => {
 })
 
 describe('JobQueueScopeService.resolve', () => {
-  // manager-role plan PR 2: MANAGER is refused like every non-queue role
-  it.each(['SENIOR', 'JUNIOR', 'DROP', 'MANAGER'] as const)(
+  // manager-role plan PR 3b: MANAGER is a queue role now (scoped to the teams he manages)
+  it.each(['SENIOR', 'JUNIOR', 'DROP'] as const)(
     '%s is a 403 and touches no data',
     async (role) => {
       const { svc, execute } = harness()
@@ -306,6 +306,55 @@ describe('JobQueueScopeService.resolve', () => {
   it('HR with no active team is NONE', async () => {
     const { svc } = harness([])
     await expect(svc.resolve(user('HR'))).resolves.toEqual(NONE_SCOPE)
+  })
+
+  // manager-role plan PR 3b: a MANAGER's teams are the live teams he manages (`teams.manager_id`),
+  // never STUDIO and never a `team_members` row of his own.
+  describe('MANAGER', () => {
+    const manager = user('MANAGER', 'cccccccc-cccc-4ccc-8ccc-cccccccccccc')
+
+    it('without a team defaults to the first live team he manages, in stable order', async () => {
+      const { svc, compiled } = harness([{ id: TEAM_B }, { id: TEAM_A }], ...ROSTER)
+      const scope = await svc.resolve(manager)
+      expect(scope).toMatchObject({ kind: 'TEAM', teamId: TEAM_B, seniorIds: [SEN_2] })
+      const teams = compiled(0)
+      expect(teams.text).toBe(
+        'SELECT t.id FROM teams t WHERE t.manager_id = $1::uuid AND t.archived_at IS NULL ORDER BY t.created_at, t.id',
+      )
+      expect(teams.params).toEqual([manager.id])
+    })
+
+    it('naming a team he manages gets it', async () => {
+      const { svc } = harness([{ id: TEAM_B }, { id: TEAM_A }], ...ROSTER)
+      await expect(svc.resolve(manager, TEAM_A)).resolves.toEqual(teamAScope)
+    })
+
+    it('naming a team he does not manage is NONE, and no roster is read', async () => {
+      const { svc, execute } = harness([{ id: TEAM_B }])
+      await expect(svc.resolve(manager, TEAM_A)).resolves.toEqual(NONE_SCOPE)
+      expect(execute).toHaveBeenCalledTimes(1)
+    })
+
+    it('managing no live team is NONE, never STUDIO', async () => {
+      const { svc } = harness([])
+      await expect(svc.resolve(manager)).resolves.toEqual(NONE_SCOPE)
+    })
+
+    it('managing two live teams reads their union, asking for his teams once', async () => {
+      const { svc, execute, compiled } = harness([{ id: TEAM_A }, { id: TEAM_B }], ...ROSTER)
+      const scope = await svc.resolveView(manager)
+      expect(scope.kind).toBe('TEAMS')
+      const teams = (scope as Extract<JobQueueViewScope, { kind: 'TEAMS' }>).teams
+      expect(teams.map((t) => t.teamId)).toEqual([TEAM_A, TEAM_B])
+      expect(compiled(0).text).toContain('t.manager_id = $1::uuid')
+      expect(execute).toHaveBeenCalledTimes(4)
+    })
+
+    it('naming a team skips the union', async () => {
+      const { svc, execute } = harness([{ id: TEAM_A }, { id: TEAM_B }], ...ROSTER)
+      await expect(svc.resolveView(manager, TEAM_A)).resolves.toEqual(teamAScope)
+      expect(execute).toHaveBeenCalledTimes(4)
+    })
   })
 
   it('answers JOB_QUEUE_POLICY_UNAVAILABLE (503) and logs when the roster cannot be read', async () => {

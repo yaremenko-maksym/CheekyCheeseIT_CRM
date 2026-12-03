@@ -13,6 +13,7 @@ import { triagePolicyVersion } from './queue-read-sql'
 import {
   canonicalUuid,
   isJobQueueRole,
+  isTeamScopedRole,
   type JobQueueScope,
   type JobQueueViewScope,
   type LiveSeniorVersion,
@@ -61,7 +62,7 @@ export class JobQueueScopeService {
       const allowed =
         user.role === 'ADMIN'
           ? await this.liveTeamIds(db, requested as string)
-          : await this.activeTeamIdsOf(db, user.id)
+          : await this.ownTeamIdsOf(db, user)
       const teamId = selectScopeTeam(requested, allowed)
       if (teamId === null) return NONE_SCOPE
       return teamScope(await loadRoster(db), teamId)
@@ -166,10 +167,10 @@ export class JobQueueScopeService {
     requestedTeamId: string | undefined,
     db: SqlExecutor,
   ): Promise<TeamScope[] | null> {
-    // a non-HR role answers null: `resolve` then refuses a role outside the queue (403)
-    if (user.role !== 'HR' || requestedTeamId !== undefined) return null
+    // an ADMIN or a role outside the queue answers null: `resolve` then answers (STUDIO / 403)
+    if (!isTeamScopedRole(user.role) || requestedTeamId !== undefined) return null
     return this.policy(async () => {
-      const teamIds = await this.activeTeamIdsOf(db, user.id)
+      const teamIds = await this.ownTeamIdsOf(db, user)
       if (teamIds.length === 0) return []
       const roster = await loadRoster(db)
       return teamIds.map((teamId) => teamScope(roster, teamId))
@@ -187,6 +188,27 @@ export class JobQueueScopeService {
     db: SqlExecutor,
   ): Promise<void> {
     if (!(await this.isVisible(scope, opportunityId, db))) throw notFound()
+  }
+
+  /**
+   * The teams an HR or a MANAGER may scope to. A MANAGER's are the live teams he manages
+   * (`teams.manager_id`, manager-role plan PR 3b); a team row of his own grants nothing
+   * (design §5: `TEAMMATE_ROLES` excludes MANAGER).
+   */
+  private ownTeamIdsOf(db: SqlExecutor, user: SessionUser): Promise<string[]> {
+    return user.role === 'MANAGER'
+      ? this.managedTeamIdsOf(db, user.id)
+      : this.activeTeamIdsOf(db, user.id)
+  }
+
+  /** A MANAGER's live teams (either type), in the same stable order as an HR's. */
+  private async managedTeamIdsOf(db: SqlExecutor, managerId: string): Promise<string[]> {
+    const { rows } = await db.execute(
+      sql`SELECT t.id FROM teams t
+           WHERE t.manager_id = ${managerId}::uuid AND t.archived_at IS NULL
+           ORDER BY t.created_at, t.id`,
+    )
+    return rows.map((r) => String(r['id']))
   }
 
   /** An HR's active teams: membership not left, team not archived (either type), stable order. */
