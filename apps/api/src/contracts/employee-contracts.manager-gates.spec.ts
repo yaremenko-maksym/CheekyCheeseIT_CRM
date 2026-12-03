@@ -136,7 +136,7 @@ describe('EmployeeContractsController.getVariables', () => {
     access.assertMayReadUserContract.mockResolvedValue(undefined)
     const { controller, service } = makeController()
     await expect(controller.getVariables(USER_ID, 'en', manager)).resolves.toBe('variables')
-    expect(service.getContractVariables).toHaveBeenCalledWith(USER_ID, 'en', manager)
+    expect(service.getContractVariables).toHaveBeenCalledWith(USER_ID, manager, 'en')
   })
 })
 

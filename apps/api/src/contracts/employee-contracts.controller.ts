@@ -40,7 +40,7 @@ import {
 import { SignedContractsService } from './signed-contracts.service'
 
 /**
- * A3-1 — ADMIN management of per-employee contracts.
+ * A3-1 — ADMIN (and, in scope, MANAGER) management of per-employee contracts.
  *
  * All endpoints require ADMIN or MANAGER (enforced by @Roles + RolesGuard). Manager-role plan PR 3b:
  * a MANAGER reads the contract of a user in his read scope and writes the contract of a user who is
@@ -73,18 +73,18 @@ export class EmployeeContractsController {
    * - Owner self (e.g. DROP viewing their own contract): read-only — returns the
    *   active contract without lazy-create. 404 if no active contract yet.
    *
-   * @Roles() — override class ADMIN-only — owner-or-ADMIN enforced in handler.
+   * @Roles() — override the class roles — owner, ADMIN or MANAGER-in-scope enforced in handler.
    * This mirrors the pattern used by GET :id/contract/pdf.
    */
   @Get(':id/contract')
-  @Roles() // override class ADMIN-only — owner-or-ADMIN enforced below
+  @Roles() // override the class roles — owner, ADMIN or MANAGER-in-scope enforced below
   async get(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() viewer: SessionUser) {
     await assertMayReadUserContract(this.db, viewer, id)
     // ADMIN (or a MANAGER for an exclusively-his user): lazy-create DRAFT if needed.
     if (viewer.role === 'ADMIN' || (await managerWritesUser(this.db, viewer, id))) {
       return this.service.getOrCreateForUser(id, viewer)
     }
-    // Owner self: read-only access — no lazy-create (ADMIN must create contracts).
+    // Owner self or a MANAGER reading: no lazy-create (ADMIN or his exclusive MANAGER creates it).
     return this.service.getActiveForUser(id)
   }
 
@@ -118,7 +118,7 @@ export class EmployeeContractsController {
    * POST /api/users/:id/contract/revert
    * Revert READY_TO_SIGN | SIGNED → DRAFT.
    * If reverting from SIGNED: also deletes tos_acceptances (forces re-onboarding).
-   * Body `{ expectedStatus }` — the status the ADMIN confirmed; 409 CONTRACT_STATUS_CHANGED
+   * Body `{ expectedStatus }` — the status the viewer confirmed; 409 CONTRACT_STATUS_CHANGED
    * when the contract moved meanwhile (QA-M-1, fail-closed).
    */
   @Post(':id/contract/revert')
@@ -164,7 +164,7 @@ export class EmployeeContractsController {
    * Used by the Screen 2 "fill variables" form before marking ready-to-sign.
    *
    * Fix-round 1 (COPY-H-3/CR-H-1): variable descriptions render on the
-   * requesting ADMIN's own locale (`@RequestLocale()`) — this whole
+   * requesting viewer's own locale (`@RequestLocale()`) — this whole
    * controller is `@Roles('ADMIN', 'MANAGER')`, so the reader is the admin or a manager with the
    * user in his read scope, never the employee. A MANAGER gets the payout requisites and the salary
    * withheld (`contractUserFor`), as on his profile view.
@@ -176,7 +176,7 @@ export class EmployeeContractsController {
     @CurrentUser() viewer: SessionUser,
   ) {
     await assertMayReadUserContract(this.db, viewer, id)
-    return this.service.getContractVariables(id, locale, viewer)
+    return this.service.getContractVariables(id, viewer, locale)
   }
 
   /**

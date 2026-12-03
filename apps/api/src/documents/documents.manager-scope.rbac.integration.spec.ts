@@ -39,6 +39,8 @@ const DOC = {
   INV_A: nsId(NS, 107),
   LOGO: nsId(NS, 108),
 }
+/** S8-5: a soft-deleted RESUME of his own person, kept out of `DOC` (every other test counts live rows). */
+const DELETED_RES_A = nsId(NS, 109)
 const A_SEES = [DOC.RES_A, DOC.SCAN_SHARED, DOC.CON_A]
 const A_REFUSED = [DOC.RES_B, DOC.SCAN_ADMIN, DOC.CON_B, DOC.REC_A, DOC.INV_A]
 
@@ -55,10 +57,9 @@ describe.skipIf(!hasDatabaseUrl())('documents — MANAGER scope over HTTP (PR 3b
     ({ id: s.id, role: s.role, email: s.email, displayName: 'spec' }) as SessionUser
 
   async function cleanup(): Promise<void> {
-    await q(`DELETE FROM document_access_log WHERE target_id = ANY($1::uuid[])`, [
-      Object.values(DOC),
-    ])
-    await q(`DELETE FROM documents WHERE id = ANY($1::uuid[])`, [Object.values(DOC)])
+    const docs = [...Object.values(DOC), DELETED_RES_A]
+    await q(`DELETE FROM document_access_log WHERE target_id = ANY($1::uuid[])`, [docs])
+    await q(`DELETE FROM documents WHERE id = ANY($1::uuid[])`, [docs])
     await q(`DELETE FROM projects WHERE id = ANY($1::uuid[])`, [[PROJ_A, PROJ_B]])
     await q(`DELETE FROM users WHERE id = ANY($1::uuid[])`, [USERS])
   }
@@ -105,6 +106,11 @@ describe.skipIf(!hasDatabaseUrl())('documents — MANAGER scope over HTTP (PR 3b
         ],
       )
     }
+    await q(
+      `INSERT INTO documents (id, owner_id, category, name, s3_key, size_bytes, mime_type, uploaded_by, deleted_at)
+       VALUES ($1, $2, 'RESUME', 'deleted.pdf', $3, 10, 'application/pdf', $4, now())`,
+      [DELETED_RES_A, JUN_A, `docs-scope-spec/${DELETED_RES_A}.pdf`, app.admin.id],
+    )
   }, 120_000)
 
   afterAll(async () => {
@@ -168,6 +174,18 @@ describe.skipIf(!hasDatabaseUrl())('documents — MANAGER scope over HTTP (PR 3b
     }
   })
 
+  it('by id: a soft-deleted RESUME of his own person is a 404, as for the ADMIN (S8-5)', async () => {
+    expect(await listIds(app.manager, '?category=RESUME')).not.toContain(DELETED_RES_A)
+    for (const action of ['download', 'preview', 'thumbnail']) {
+      const path = `/api/documents/${DELETED_RES_A}/${action}`
+      for (const session of [app.manager, app.admin]) {
+        const res = await app.call(session, 'GET', path)
+        expect(res.status, `${session.role} ${action}`).toBe(404)
+        expect(res.body).toMatchObject({ code: 'DOCUMENT_NOT_FOUND' })
+      }
+    }
+  })
+
   it('delete stays owner-or-ADMIN, restore and hard delete ADMIN only; no row changes', async () => {
     const del = await app.call(app.manager, 'DELETE', `/api/documents/${DOC.RES_A}`)
     expect(del.status).toBe(403)
@@ -220,6 +238,6 @@ describe.skipIf(!hasDatabaseUrl())('documents — MANAGER scope over HTTP (PR 3b
       `SELECT count(*)::int AS n FROM documents WHERE owner_id = ANY($1::uuid[])`,
       [USERS],
     )
-    expect(rows).toEqual([{ n: 7 }])
+    expect(rows).toEqual([{ n: 8 }]) // the 7 live documents of USERS + DELETED_RES_A
   })
 })

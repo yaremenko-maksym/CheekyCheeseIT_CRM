@@ -578,11 +578,11 @@ export class EmployeeContractsService {
    *   custom    — in template's customVariables list
    *   unknown   — found in body but not in any known source
    *
-   * `viewerLocale` — the requesting ADMIN's locale (this endpoint is
-   * `@Roles('ADMIN')` on the whole controller, no override on this handler —
-   * see fix-round 1, COPY-H-3/CR-H-1), NOT the employee whose contract this
-   * is. The reader of `label` is always the admin looking at Screen 2, so the
-   * descriptions render on the admin's own locale. Defaults to
+   * `viewerLocale` — the requesting viewer's locale (this endpoint is
+   * `@Roles('ADMIN', 'MANAGER')` on the whole controller, no override on this
+   * handler — see fix-round 1, COPY-H-3/CR-H-1), NOT the employee whose
+   * contract this is. The reader of `label` is the ADMIN or MANAGER looking at
+   * Screen 2, so the descriptions render on the viewer's own locale. Defaults to
    * `DEFAULT_LOCALE` ('uk') — the controller always passes the resolved
    * request locale explicitly; the default only covers call sites (mostly
    * tests) that do not care about locale.
@@ -593,8 +593,8 @@ export class EmployeeContractsService {
    */
   async getContractVariables(
     userId: string,
-    viewerLocale: Locale = DEFAULT_LOCALE,
     viewer: Pick<SessionUser, 'id' | 'role'>,
+    viewerLocale: Locale = DEFAULT_LOCALE,
   ): Promise<ContractVariablesResponse> {
     const contract = await this.getActiveOrThrow(userId)
 

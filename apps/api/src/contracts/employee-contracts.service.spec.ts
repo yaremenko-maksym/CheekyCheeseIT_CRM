@@ -1123,9 +1123,7 @@ describe('EmployeeContractsService', () => {
       db.db.query.employeeContracts.findFirst.mockResolvedValue(contract)
       db.db.query.users.findFirst.mockResolvedValue(null)
 
-      await expect(
-        service.getContractVariables('user-uuid', undefined, mockViewer),
-      ).rejects.toMatchObject({
+      await expect(service.getContractVariables('user-uuid', mockViewer)).rejects.toMatchObject({
         response: expect.objectContaining({ code: 'USER_NOT_FOUND', statusCode: 404 }),
       })
     })
@@ -1180,7 +1178,7 @@ describe('EmployeeContractsService', () => {
 
     it('HR: sharePercent isEmpty=false (not applicable — must not block gate)', async () => {
       const service = makeServiceForVariables('HR', '{{sharePercent}}')
-      const result = await service.getContractVariables('user-uuid', undefined, mockViewer)
+      const result = await service.getContractVariables('user-uuid', mockViewer)
       const v = result.variables.find((x) => x.key === 'sharePercent')
       expect(v).toBeDefined()
       expect(v?.isEmpty).toBe(false)
@@ -1188,14 +1186,14 @@ describe('EmployeeContractsService', () => {
 
     it('JUNIOR: sharePercent isEmpty=false (not applicable)', async () => {
       const service = makeServiceForVariables('JUNIOR', '{{sharePercent}}')
-      const result = await service.getContractVariables('user-uuid', undefined, mockViewer)
+      const result = await service.getContractVariables('user-uuid', mockViewer)
       const v = result.variables.find((x) => x.key === 'sharePercent')
       expect(v?.isEmpty).toBe(false)
     })
 
     it('SENIOR: sharePercent isEmpty=false (has seniorSharePercent=26)', async () => {
       const service = makeServiceForVariables('SENIOR', '{{sharePercent}}')
-      const result = await service.getContractVariables('user-uuid', undefined, mockViewer)
+      const result = await service.getContractVariables('user-uuid', mockViewer)
       const v = result.variables.find((x) => x.key === 'sharePercent')
       expect(v?.isEmpty).toBe(false)
     })
@@ -1206,9 +1204,9 @@ describe('EmployeeContractsService', () => {
       const service = makeServiceForVariables('JUNIOR', '{{walletUsdt}}', {
         walletUsdtErc20: '0xWALLET',
       })
-      const asAdmin = await service.getContractVariables('user-uuid', undefined, mockViewer)
+      const asAdmin = await service.getContractVariables('user-uuid', mockViewer)
       expect(asAdmin.variables.find((x) => x.key === 'walletUsdt')?.value).toBe('0xWALLET')
-      const asManager = await service.getContractVariables('user-uuid', undefined, manager)
+      const asManager = await service.getContractVariables('user-uuid', manager)
       const v = asManager.variables.find((x) => x.key === 'walletUsdt')
       expect(v?.value).not.toContain('0xWALLET')
       expect(v?.isEmpty).toBe(true)
@@ -1248,7 +1246,7 @@ describe('EmployeeContractsService', () => {
           }),
         }),
       })
-      const result = await service.getContractVariables('user-uuid', undefined, mockViewer)
+      const result = await service.getContractVariables('user-uuid', mockViewer)
       const v = result.variables.find((x) => x.key === 'sharePercent')
       expect(v?.isEmpty).toBe(true)
     })
@@ -1299,7 +1297,7 @@ describe('EmployeeContractsService', () => {
 
     it('companyName value is "Cheeky Cheese IT" (not the key string "companyName")', async () => {
       const service = makeValueService('{{companyName}}')
-      const result = await service.getContractVariables('user-uuid', undefined, mockViewer)
+      const result = await service.getContractVariables('user-uuid', mockViewer)
       const v = result.variables.find((x) => x.key === 'companyName')
       expect(v?.source).toBe('company')
       expect(v?.value).toBe('Cheeky Cheese IT')
@@ -1308,7 +1306,7 @@ describe('EmployeeContractsService', () => {
 
     it('employeeName value is the real display name when legalFullName is null', async () => {
       const service = makeValueService('{{employeeName}}', { displayName: 'Максим Яременко' })
-      const result = await service.getContractVariables('user-uuid', undefined, mockViewer)
+      const result = await service.getContractVariables('user-uuid', mockViewer)
       const v = result.variables.find((x) => x.key === 'employeeName')
       expect(v?.source).toBe('user')
       expect(v?.value).toBe('Максим Яременко')
@@ -1320,7 +1318,7 @@ describe('EmployeeContractsService', () => {
         legalFullName: 'Яременко Максим Олександрович',
         displayName: 'Maksym',
       })
-      const result = await service.getContractVariables('user-uuid', undefined, mockViewer)
+      const result = await service.getContractVariables('user-uuid', mockViewer)
       const v = result.variables.find((x) => x.key === 'employeeName')
       expect(v?.value).toBe('Яременко Максим Олександрович')
     })
@@ -1330,7 +1328,7 @@ describe('EmployeeContractsService', () => {
         legalFullName: null,
         displayName: null,
       })
-      const result = await service.getContractVariables('user-uuid', undefined, mockViewer)
+      const result = await service.getContractVariables('user-uuid', mockViewer)
       const v = result.variables.find((x) => x.key === 'employeeName')
       expect(v?.isEmpty).toBe(true)
       expect(v?.value).toBe('')
@@ -1341,7 +1339,7 @@ describe('EmployeeContractsService', () => {
         monthlySalary: '800.00',
         salaryCurrency: 'USD',
       })
-      const result = await service.getContractVariables('user-uuid', undefined, mockViewer)
+      const result = await service.getContractVariables('user-uuid', mockViewer)
       const v = result.variables.find((x) => x.key === 'salary')
       expect(v?.source).toBe('user')
       expect(v?.value).toBe('800 USD')
@@ -1350,7 +1348,7 @@ describe('EmployeeContractsService', () => {
 
     it('salary value is "" and isEmpty=true when monthlySalary is null', async () => {
       const service = makeValueService('{{salary}}', { monthlySalary: null })
-      const result = await service.getContractVariables('user-uuid', undefined, mockViewer)
+      const result = await service.getContractVariables('user-uuid', mockViewer)
       const v = result.variables.find((x) => x.key === 'salary')
       expect(v?.isEmpty).toBe(true)
       expect(v?.value).toBe('')
@@ -1358,7 +1356,7 @@ describe('EmployeeContractsService', () => {
 
     it('onboardingDate (auto) value is a YYYY-MM-DD date string', async () => {
       const service = makeValueService('{{onboardingDate}}')
-      const result = await service.getContractVariables('user-uuid', undefined, mockViewer)
+      const result = await service.getContractVariables('user-uuid', mockViewer)
       const v = result.variables.find((x) => x.key === 'onboardingDate')
       expect(v?.source).toBe('auto')
       expect(v?.isEmpty).toBe(false)
@@ -1391,7 +1389,7 @@ describe('EmployeeContractsService', () => {
           }),
         }),
       })
-      const result = await service.getContractVariables('user-uuid', undefined, mockViewer)
+      const result = await service.getContractVariables('user-uuid', mockViewer)
       const v = result.variables.find((x) => x.key === 'projectName')
       expect(v?.source).toBe('custom')
       expect(v?.value).toBe('ACME Corp')
@@ -1449,21 +1447,21 @@ describe('EmployeeContractsService', () => {
 
     it('admin viewer=uk + employee.locale=en → uk label (viewer wins, not the employee)', async () => {
       const service = makeLabelService({ locale: 'en' })
-      const result = await service.getContractVariables('user-uuid', 'uk', mockViewer)
+      const result = await service.getContractVariables('user-uuid', mockViewer, 'uk')
       const v = result.variables.find((x) => x.key === 'employeeName')
       expect(v?.label).toBe('ПІБ співробітника для контракту (юридичне ім’я)')
     })
 
     it('admin viewer=en + employee.locale=uk → en label (the reverse pairing)', async () => {
       const service = makeLabelService({ locale: 'uk' })
-      const result = await service.getContractVariables('user-uuid', 'en', mockViewer)
+      const result = await service.getContractVariables('user-uuid', mockViewer, 'en')
       const v = result.variables.find((x) => x.key === 'employeeName')
       expect(v?.label).toBe("Employee's full legal name for the contract")
     })
 
     it('defaults to uk when no viewerLocale argument is passed (defensive default, not the real caller path)', async () => {
       const service = makeLabelService({ locale: 'en' })
-      const result = await service.getContractVariables('user-uuid', undefined, mockViewer)
+      const result = await service.getContractVariables('user-uuid', mockViewer)
       const v = result.variables.find((x) => x.key === 'employeeName')
       expect(v?.label).toBe('ПІБ співробітника для контракту (юридичне ім’я)')
     })
