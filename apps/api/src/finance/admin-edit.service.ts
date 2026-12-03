@@ -352,10 +352,11 @@ export class AdminEditService {
         // source-row UPDATE and the journal below, never re-derived there:
         // the preview showed exactly this figure.
         let paymentFact: CascadePlan['sourcePaymentFact'] = null
-        // task-cascade-apply (task 3, AC2/AC3/AC4-AC7). Runs FIRST inside the
-        // transaction: it takes every lock the rest of this callback needs, in
-        // the one order that does not invert `settleByCompany`'s, and it
-        // refuses BEFORE anything is written.
+        // task-cascade-apply (task 3, AC2/AC3/AC4-AC7). Runs before anything is
+        // written and takes every row lock the rest of this callback needs, in
+        // the one order that does not invert `settleByCompany`'s (the manager
+        // share re-snapshot above only reads, it locks no row), and it refuses
+        // BEFORE anything is written.
         if (isCascadeEdit) {
           const snapshot = await this.editCascade.loadCascadeSnapshot(dbtx, id, { forUpdate: true })
           if (!snapshot) {

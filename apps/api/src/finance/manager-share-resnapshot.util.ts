@@ -1,5 +1,4 @@
 import { managerSharePercentSourceSchema } from '@crm/shared'
-import type { DatabaseService } from '../database/database.service'
 import type { DrizzleTx } from '../database/types'
 import {
   resolveManagerShareSnapshot,
@@ -31,7 +30,7 @@ export type ManagerShareResnapshot = {
  * one does. The PR 7a clause (the income's IOU and cash rows) is not handled here.
  */
 export async function resnapshotManagerShare(
-  conn: DatabaseService['db'] | DrizzleTx,
+  conn: DrizzleTx,
   row: {
     type: string
     projectId: string | null

@@ -156,6 +156,23 @@ describe.skipIf(!hasDatabaseUrl())('manager share — no leak in non-ADMIN write
     expect(leakedKeys(res.body)).toEqual([])
   })
 
+  // `createDropTeam` (#1578 round 2): the drop-team insert behind a MANAGER's drop creation.
+  it('MANAGER POST /users/drops (createDropTeam): 201, no manager share key', async () => {
+    const res = await app.call(mgr, 'POST', '/api/users/drops', {
+      email: `mleak-drop${DOMAIN}`,
+      displayName: 'Mleak drop',
+      hrIds: [HR_T],
+    })
+    expect(res.status).toBe(201)
+    const body = res.body as { user?: unknown; teamId?: string }
+    expect(leakedKeys(body)).toEqual([])
+    expect(leakedKeys(body.user)).toEqual([])
+    const team = await q(`SELECT manager_id AS m FROM teams WHERE id = $1 AND type = 'DROP'`, [
+      body.teamId,
+    ])
+    expect(team.rows[0]?.m).toBe(mgr.id)
+  })
+
   it('HR POST /users (create a senior): 201, no manager share key', async () => {
     const res = await app.call(hr, 'POST', '/api/users', {
       email: `hr-made${DOMAIN}`,

@@ -1,5 +1,4 @@
 import { and, eq, inArray, isNull } from 'drizzle-orm'
-import type { DatabaseService } from '../database/database.service'
 import { projects, teamMembers, users } from '../database/schema'
 import type { DrizzleTx } from '../database/types'
 import { resolveManagerShare } from './manager-share-resolver'
@@ -27,14 +26,17 @@ export const NO_MANAGER: ManagerShareSnapshot = {
  * `projects.managerId` (`resolveTeamManagerId`).
  *
  * Concurrency design (#1578): `conn` is the insert's own transaction, so the project row, the
- * manager's role / `archivedAt` and every percent are read inside it. The reads run one after
- * another: a transaction client runs one query at a time.
+ * manager's role / `archivedAt` and every percent are read inside it — at READ COMMITTED, so
+ * each statement sees its own snapshot, not one consistent snapshot across the reads. A setter
+ * or reassignment committing between them, or before the insert commits, is the accepted
+ * best-effort CD-1. The reads run one after another: a transaction client runs one query at a
+ * time.
  *
  * Relational query API (`query.*`), like `findActiveTeamsForUser`, so the writers' mocked specs
  * stay valid; a project without a manager runs no further query.
  */
 export async function resolveManagerShareSnapshot(
-  conn: DatabaseService['db'] | DrizzleTx,
+  conn: DrizzleTx,
   projectId: string | null,
 ): Promise<ManagerShareSnapshot> {
   if (!projectId) return NO_MANAGER
