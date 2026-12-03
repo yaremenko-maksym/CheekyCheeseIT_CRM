@@ -39,7 +39,8 @@ import { CurrentUser } from '../auth/current-user.decorator'
  * WHAT it covers:
  *   1. All 6 EmployeeContractsController endpoints exist at /api/users/:id/contract*
  *   2. Both OnboardingContractController endpoints exist at /api/onboarding/contract*
- *   3. Non-ADMIN users → 403 on all /api/users/:id/contract* endpoints (RolesGuard)
+ *   3. A non-owner, non-ADMIN caller → 403 on the sentinel /api/users/:id/contract* endpoints
+ *      (RolesGuard; MANAGER scope is covered by the manager-scope integration specs)
  *   4. Self un-onboarded SENIOR can reach /api/onboarding/contract (bypass works)
  *   5. Old double-prefixed paths /api/api/... → 404 (regression guard)
  *
@@ -144,8 +145,9 @@ class SentinelEmployeeContractsController {
     void reply.header('Content-Type', 'application/pdf').send(Buffer.from('%PDF-1.4 stub'))
   }
 
-  // fix-round 2 (FM-5 gate): mirrors real getVariables — no @Roles() override,
-  // so class-level @Roles('ADMIN') applies. Unlike get()/getPdf() this endpoint
+  // fix-round 2 (FM-5 gate): mirrors the real getVariables route — no @Roles() override,
+  // so this sentinel's class-level @Roles('ADMIN') applies (the real class also admits
+  // an in-scope MANAGER). Unlike get()/getPdf() this endpoint
   // has NO owner-or-ADMIN exception — even the contract owner gets 403.
   @Get(':id/contract/variables')
   getVariables(@Param('id') id: string) {
@@ -343,7 +345,7 @@ describe('Contract controllers — real-route integration (double-prefix regress
   })
 
   // -------------------------------------------------------------------------
-  // 3. RBAC — a user outside the owner / ADMIN / in-scope MANAGER gate cannot access /api/users/:id/contract* (403)
+  // 3. RBAC — a non-owner, non-ADMIN caller (sentinel shape) cannot access /api/users/:id/contract* (403)
   // -------------------------------------------------------------------------
 
   // task-drop-phase3-frontend UT finding 3a: GET /contract is now owner-or-ADMIN.

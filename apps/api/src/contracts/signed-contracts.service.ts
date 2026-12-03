@@ -108,7 +108,7 @@ export class SignedContractsService {
       }
 
       const signedAt = new Date()
-      // A3-1: use employee_contract.bodyMarkdown (ADMIN-authored, already
+      // A3-1: use employee_contract.bodyMarkdown (ADMIN- or MANAGER-authored, already
       // customised per-employee) as the snapshot source — not the raw template.
       // Pass customValues so ADMIN- or MANAGER-filled custom variables are baked into the
       // signed snapshot (Screen 2).
