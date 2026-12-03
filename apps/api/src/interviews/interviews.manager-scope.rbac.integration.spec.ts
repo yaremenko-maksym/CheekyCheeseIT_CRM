@@ -1,6 +1,9 @@
-import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { hasDatabaseUrl } from '../test/require-real-db'
+import type { InterviewAccessPolicyService } from './interview-access-policy.service'
+import { requireCompiled } from '../test/__test-helpers__/compiled-api'
 import {
+  ABSENT_ID,
   bootManagerDenyApp,
   nsId,
   type ManagerDenyApp,
@@ -50,6 +53,18 @@ describe.skipIf(!hasDatabaseUrl())('interviews — MANAGER in scope over HTTP (P
         .rows[0].n,
     )
   const codeOf = (body: unknown) => (body as { code?: string } | undefined)?.code
+  /** S7-3: a card whose senior he does not read answers exactly what a missing id answers. */
+  async function expectHiddenLikeMissing(
+    call: (who: Session, id: string) => Promise<{ status: number; body: unknown }>,
+    cases: [Session, string][],
+  ): Promise<void> {
+    for (const [who, id] of cases) {
+      const missing = await call(who, ABSENT_ID)
+      expect(missing.status).toBe(404)
+      const hidden = await call(who, id)
+      expect([hidden.status, codeOf(hidden.body)]).toEqual([missing.status, codeOf(missing.body)])
+    }
+  }
 
   async function cleanup(): Promise<void> {
     const created = (
@@ -153,6 +168,71 @@ describe.skipIf(!hasDatabaseUrl())('interviews — MANAGER in scope over HTTP (P
     expect(resB.body).toMatchObject({ openInterviews: 2, activeProjects: 0 })
   })
 
+  it('CR-H-2: his senior made shared after the pre-check → 403 under the write lock, nothing written', async () => {
+    // The app runs the compiled build, so the provider token is the compiled class.
+    const { InterviewAccessPolicyService: PolicyToken } = requireCompiled<{
+      InterviewAccessPolicyService: abstract new (...a: never[]) => InterviewAccessPolicyService
+    }>('interviews/interview-access-policy.service')
+    const policy = app.get(PolicyToken)
+    const stageOf = async (id: string) =>
+      (await q(`SELECT stage FROM interviews WHERE id = $1`, [id])).rows[0].stage as string
+    const shareSenA = () =>
+      q(`INSERT INTO team_members (team_id, user_id) VALUES ($1, $2)`, [TEAM_B, SEN_A])
+    const unshareSenA = () =>
+      q(`DELETE FROM team_members WHERE team_id = $1 AND user_id = $2`, [TEAM_B, SEN_A])
+    // The pre-check passes on the exclusive senior; a concurrent tie lands right after it.
+    const raceAfter = (method: 'assertUpdateAccess' | 'assertManagerOwnsBoard') => {
+      const original = policy[method].bind(policy) as (...a: unknown[]) => Promise<void>
+      vi.spyOn(policy, method).mockImplementationOnce((async (...args: unknown[]) => {
+        await original(...args)
+        await shareSenA()
+      }) as never)
+    }
+    const writes: [
+      string,
+      'assertUpdateAccess' | 'assertManagerOwnsBoard',
+      () => Promise<unknown>,
+    ][] = [
+      [
+        'create',
+        'assertManagerOwnsBoard',
+        () =>
+          app.call(mgrA, 'POST', '/api/interviews', { seniorId: SEN_A, companyName: 'Race Co' }),
+      ],
+      [
+        'update',
+        'assertUpdateAccess',
+        () => app.call(mgrA, 'PATCH', `/api/interviews/${INT_A}`, { companyName: 'Race Co' }),
+      ],
+      [
+        'move HIRED',
+        'assertUpdateAccess',
+        () =>
+          app.call(mgrA, 'PATCH', `/api/interviews/${INT_A}/move`, { stage: 'HIRED', position: 0 }),
+      ],
+      [
+        'remove',
+        'assertManagerOwnsBoard',
+        () => app.call(mgrA, 'DELETE', `/api/interviews/${INT_A}`),
+      ],
+    ]
+    try {
+      for (const [name, method, write] of writes) {
+        raceAfter(method)
+        const res = (await write()) as { status: number; body: unknown }
+        expect(res.status, name).toBe(403)
+        expect(codeOf(res.body), name).toBe('MANAGER_USER_NOT_EXCLUSIVE')
+        await unshareSenA()
+        expect(await interviewCount(SEN_A), name).toBe(1)
+        expect(await companyOf(INT_A), name).toBe('Seed Co')
+        expect(await stageOf(INT_A), name).toBe('HR_SCREEN')
+      }
+    } finally {
+      vi.restoreAllMocks()
+      await unshareSenA()
+    }
+  })
+
   it('create: only on an exclusively-his senior; shared, foreign and owner seniors are 403, nothing written', async () => {
     const create = (who: Session, seniorId: string) =>
       app.call(who, 'POST', '/api/interviews', { seniorId, companyName: 'Created Co' })
@@ -173,7 +253,7 @@ describe.skipIf(!hasDatabaseUrl())('interviews — MANAGER in scope over HTTP (P
     }
   })
 
-  it('update: his card is edited; shared, foreign and owner cards are 403 and unchanged', async () => {
+  it('update: his card is edited; a shared card is 403, a card he cannot read is the missing-id 404 (S7-3)', async () => {
     const patch = (who: Session, id: string) =>
       app.call(who, 'PATCH', `/api/interviews/${id}`, { companyName: 'Edited Co' })
 
@@ -184,10 +264,14 @@ describe.skipIf(!hasDatabaseUrl())('interviews — MANAGER in scope over HTTP (P
     expect(shared.status).toBe(403)
     expect(codeOf(shared.body)).toBe('MANAGER_USER_NOT_EXCLUSIVE')
     expect((await patch(mgrB, INT_SHARED)).status).toBe(403)
-    for (const id of [INT_B, INT_OWNER]) {
-      expect((await patch(mgrA, id)).status).toBe(403)
-    }
-    expect((await patch(mgrB, INT_A)).status).toBe(403)
+    await expectHiddenLikeMissing(
+      (who, id) => patch(who, id),
+      [
+        [mgrA, INT_B],
+        [mgrA, INT_OWNER],
+        [mgrB, INT_A],
+      ],
+    )
     for (const id of [INT_B, INT_SHARED, INT_OWNER]) {
       expect(await companyOf(id)).toBe('Seed Co')
     }
@@ -199,11 +283,18 @@ describe.skipIf(!hasDatabaseUrl())('interviews — MANAGER in scope over HTTP (P
     const stageOf = async (id: string) =>
       (await q(`SELECT stage FROM interviews WHERE id = $1`, [id])).rows[0].stage as string
 
+    expect((await move(mgrA, INT_SHARED, 'HIRED')).status).toBe(403)
+    await expectHiddenLikeMissing(
+      (who, id) => move(who, id, 'HIRED'),
+      [
+        [mgrA, INT_B],
+        [mgrA, INT_OWNER],
+        [mgrB, INT_A],
+      ],
+    )
     for (const id of [INT_B, INT_SHARED, INT_OWNER]) {
-      expect((await move(mgrA, id, 'HIRED')).status).toBe(403)
       expect(await stageOf(id)).toBe('HR_SCREEN')
     }
-    expect((await move(mgrB, INT_A, 'HIRED')).status).toBe(403)
 
     const hired = await move(mgrA, INT_A, 'HIRED')
     expect(hired.status).toBe(200)
@@ -216,11 +307,15 @@ describe.skipIf(!hasDatabaseUrl())('interviews — MANAGER in scope over HTTP (P
   it('remove: foreign cards are 403 and kept; his own card is deleted', async () => {
     const del = (who: Session, id: string) => app.call(who, 'DELETE', `/api/interviews/${id}`)
 
+    expect((await del(mgrA, INT_SHARED)).status).toBe(403)
+    await expectHiddenLikeMissing(del, [
+      [mgrA, INT_B],
+      [mgrA, INT_OWNER],
+      [mgrB, INT_A],
+    ])
     for (const id of [INT_B, INT_SHARED, INT_OWNER]) {
-      expect((await del(mgrA, id)).status).toBe(403)
       expect(await companyOf(id)).toBe('Seed Co')
     }
-    expect((await del(mgrB, INT_A)).status).toBe(403)
 
     const mine = (
       await q(`SELECT id FROM interviews WHERE senior_id = $1 AND id <> $2`, [SEN_A, INT_A])

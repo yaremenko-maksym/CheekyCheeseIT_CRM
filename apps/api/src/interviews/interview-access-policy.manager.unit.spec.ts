@@ -4,7 +4,11 @@ import { PgDialect } from 'drizzle-orm/pg-core'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import type { DatabaseService } from '../database/database.service'
-import { hasScopedBoards, InterviewAccessPolicyService } from './interview-access-policy.service'
+import {
+  hasScopedBoards,
+  InterviewAccessPolicyService,
+  outOfBoardError,
+} from './interview-access-policy.service'
 
 const { getManagerScope, isExclusivelyMine } = vi.hoisted(() => ({
   getManagerScope: vi.fn(),
@@ -93,7 +97,7 @@ describe('InterviewAccessPolicyService — MANAGER', () => {
     expect(usersFindMany).not.toHaveBeenCalled()
   })
 
-  it('update access: his exclusive senior passes, a senior outside his scope is 403', async () => {
+  it('update access: his exclusive senior passes, a senior outside his scope is the missing-id 404 (S7-3)', async () => {
     getManagerScope.mockResolvedValue({ readableUserIds: new Set([MY_SENIOR]) })
     isExclusivelyMine.mockResolvedValue(true)
     const { policy, db } = makePolicy([{ id: MY_SENIOR }])
@@ -104,7 +108,16 @@ describe('InterviewAccessPolicyService — MANAGER', () => {
     expect(isExclusivelyMine).toHaveBeenCalledWith(db, MANAGER.id, MY_SENIOR)
     await expect(
       policy.assertUpdateAccess({ seniorId: FOREIGN_SENIOR }, MANAGER),
-    ).rejects.toBeInstanceOf(ForbiddenException)
+    ).rejects.toMatchObject({ status: 404, response: { code: 'INTERVIEW_NOT_FOUND' } })
+  })
+
+  it('outOfBoardError: a MANAGER gets the missing-id 404, HR keeps the given refusal (S7-3)', () => {
+    const hrError = new ForbiddenException()
+    expect(outOfBoardError('MANAGER', hrError)).toMatchObject({
+      status: 404,
+      response: { code: 'INTERVIEW_NOT_FOUND' },
+    })
+    expect(outOfBoardError('HR', hrError)).toBe(hrError)
   })
 
   it('update access: a senior he reads but shares with another manager is 403 MANAGER_USER_NOT_EXCLUSIVE', async () => {
