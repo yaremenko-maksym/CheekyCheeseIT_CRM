@@ -15,7 +15,6 @@ import type { DrizzleTx } from '../database/types'
 import { ContractPdfService, type GenerateContractPdfParams } from './contract-pdf.service'
 import { renderContractSnapshot } from './contract-rendering'
 import { EmployeeContractsService } from './employee-contracts.service'
-import { managerReadsUser } from './manager-contract-access'
 
 /**
  * A3-1 — sign mechanism + immutable audit trail.
@@ -223,13 +222,6 @@ export class SignedContractsService {
 
     if (requester.role === 'ADMIN') return row
     if (row.userId === requester.id) return row
-    // Manager-role plan PR 3b: a MANAGER reads the signed contract of a user in his read scope.
-    if (
-      requester.role === 'MANAGER' &&
-      (await managerReadsUser(this.db, requester.id, row.userId))
-    ) {
-      return row
-    }
     throw new ForbiddenException()
   }
 

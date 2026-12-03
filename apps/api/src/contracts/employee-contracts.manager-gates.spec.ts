@@ -9,6 +9,8 @@ import type { SessionUser } from '@crm/shared'
  * own rules are pinned in `manager-contract-access.spec.ts`.
  */
 const access = vi.hoisted(() => ({
+  assertNotManagerOnSignedSnapshot: vi.fn(),
+  contractUserFor: vi.fn(),
   assertMayReadUserContract: vi.fn(),
   assertMayWriteUserContract: vi.fn(),
   managerWritesUser: vi.fn(),
@@ -134,7 +136,7 @@ describe('EmployeeContractsController.getVariables', () => {
     access.assertMayReadUserContract.mockResolvedValue(undefined)
     const { controller, service } = makeController()
     await expect(controller.getVariables(USER_ID, 'en', manager)).resolves.toBe('variables')
-    expect(service.getContractVariables).toHaveBeenCalledWith(USER_ID, 'en')
+    expect(service.getContractVariables).toHaveBeenCalledWith(USER_ID, 'en', manager)
   })
 })
 
@@ -145,6 +147,66 @@ describe('EmployeeContractsController.getPdf', () => {
     await expect(controller.getPdf(USER_ID, manager, {} as never)).rejects.toBe(refused)
     expect(access.assertMayReadUserContract).toHaveBeenCalledWith(DB, manager, USER_ID)
     expect(service.getActiveForUser).not.toHaveBeenCalled()
+  })
+
+  it('a SIGNED contract asks the snapshot gate before it loads the snapshot', async () => {
+    access.assertNotManagerOnSignedSnapshot.mockImplementation(() => {
+      throw refused
+    })
+    const signedFind = vi.fn()
+    const db = {
+      db: {
+        query: {
+          users: { findFirst: vi.fn().mockResolvedValue({ id: USER_ID }) },
+          signedContracts: { findFirst: signedFind },
+        },
+      },
+    }
+    const service = {
+      getActiveForUser: vi
+        .fn()
+        .mockResolvedValue({ status: 'SIGNED', signedContractId: 'sc-1', bodyMarkdown: 'b' }),
+    }
+    const controller = new EmployeeContractsController(
+      service as never,
+      {} as never,
+      db as never,
+      {} as never,
+    )
+    await expect(controller.getPdf(USER_ID, manager, {} as never)).rejects.toBe(refused)
+    expect(access.assertNotManagerOnSignedSnapshot).toHaveBeenCalledWith(manager, USER_ID)
+    expect(signedFind).not.toHaveBeenCalled()
+  })
+
+  it('an unsigned preview renders the user through contractUserFor', async () => {
+    const masked = { id: USER_ID, displayName: 'Masked' }
+    access.contractUserFor.mockReturnValue(masked)
+    const userRow = { id: USER_ID, displayName: 'Real' }
+    const db = {
+      db: {
+        query: {
+          users: { findFirst: vi.fn().mockResolvedValue(userRow) },
+          companyAccount: { findFirst: vi.fn().mockResolvedValue(undefined) },
+        },
+      },
+    }
+    const service = {
+      getActiveForUser: vi
+        .fn()
+        .mockResolvedValue({ status: 'DRAFT', signedContractId: null, bodyMarkdown: 'b' }),
+    }
+    const pdf = { generateContractPdf: vi.fn().mockRejectedValue(new Error('stop after render')) }
+    const controller = new EmployeeContractsController(
+      service as never,
+      pdf as never,
+      db as never,
+      {} as never,
+    )
+    await expect(controller.getPdf(USER_ID, manager, {} as never)).rejects.toThrow(
+      'stop after render',
+    )
+    expect(access.contractUserFor).toHaveBeenCalledWith(userRow, manager)
+    expect(access.assertNotManagerOnSignedSnapshot).not.toHaveBeenCalled()
   })
 })
 
@@ -173,28 +235,10 @@ describe('EmployeeContractsService writes — the second gate runs before any re
 })
 
 describe('SignedContractsService.findById — MANAGER', () => {
-  function makeService(row: { id: string; userId: string } | undefined) {
+  it('a MANAGER is refused a signed snapshot, even of a user in his scope', async () => {
+    const row = { id: 'sc-1', userId: USER_ID }
     const db = { db: { query: { signedContracts: { findFirst: vi.fn().mockResolvedValue(row) } } } }
-    return { service: new SignedContractsService(db as never, {} as never, {} as never), db }
-  }
-  const row = { id: 'sc-1', userId: USER_ID }
-
-  it('a MANAGER reads the signed contract of a user he may read', async () => {
-    access.managerReadsUser.mockResolvedValue(true)
-    const { service, db } = makeService(row)
-    await expect(service.findById(row.id, manager)).resolves.toBe(row)
-    expect(access.managerReadsUser).toHaveBeenCalledWith(db, manager.id, USER_ID)
-  })
-
-  it('a MANAGER is refused the signed contract of a user outside his read scope', async () => {
-    access.managerReadsUser.mockResolvedValue(false)
-    const { service } = makeService(row)
+    const service = new SignedContractsService(db as never, {} as never, {} as never)
     await expect(service.findById(row.id, manager)).rejects.toThrow(ForbiddenException)
-  })
-
-  it('another role never asks the manager scope', async () => {
-    const { service } = makeService(row)
-    await expect(service.findById(row.id, user('hr-1', 'HR'))).rejects.toThrow(ForbiddenException)
-    expect(access.managerReadsUser).not.toHaveBeenCalled()
   })
 })

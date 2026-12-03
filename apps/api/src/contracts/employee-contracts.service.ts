@@ -26,7 +26,7 @@ import type { DrizzleTx } from '../database/types'
 import { ContractTemplatesService } from './contract-templates.service'
 import { buildContractVariableMap } from './contract-rendering'
 import { assertReadyToOffer } from './contract-ready-check'
-import { assertMayWriteUserContract } from './manager-contract-access'
+import { assertMayWriteUserContract, contractUserFor } from './manager-contract-access'
 
 /**
  * A3-1 — per-employee contract lifecycle.
@@ -594,14 +594,16 @@ export class EmployeeContractsService {
   async getContractVariables(
     userId: string,
     viewerLocale: Locale = DEFAULT_LOCALE,
+    viewer: Pick<SessionUser, 'id' | 'role'>,
   ): Promise<ContractVariablesResponse> {
     const contract = await this.getActiveOrThrow(userId)
 
     // Load user row for value resolution
-    const user = await this.db.db.query.users.findFirst({
+    const row = await this.db.db.query.users.findFirst({
       where: (tbl, { eq: eqOp }) => eqOp(tbl.id, userId),
     })
-    if (!user) throw apiError('USER_NOT_FOUND', HttpStatus.NOT_FOUND)
+    if (!row) throw apiError('USER_NOT_FOUND', HttpStatus.NOT_FOUND)
+    const user = contractUserFor(row, viewer) // manager-role plan PR 3b: requisites withheld
 
     // Load template for customVariables definition
     const [templateRow] = await this.db.db

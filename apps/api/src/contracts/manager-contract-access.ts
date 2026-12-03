@@ -7,6 +7,7 @@ import type { DatabaseService } from '../database/database.service'
 import { users } from '../database/schema'
 import { assertManagerMayWriteUser } from '../users/manager-user-writes'
 import { MANAGER_READABLE_TARGET_ROLES } from '../users/users-access.service'
+import type { ContractRenderUserContext } from './contract-rendering'
 
 /**
  * Manager-role plan PR 3b, part 3 (plan AC 1, AC 4): who may read or write a user's employee contract.
@@ -58,6 +59,56 @@ export async function assertMayWriteUserContract(
   if (viewer.role === 'ADMIN') return
   if (viewer.role === 'MANAGER') return assertManagerMayWriteUser(db, viewer.id, userId)
   throw apiError('FORBIDDEN_INSUFFICIENT_ROLE', HttpStatus.FORBIDDEN)
+}
+
+/** The render fields a MANAGER sees through a contract: what his profile view of the user shows. */
+type ManagerShownField =
+  | 'displayName'
+  | 'legalFullName'
+  | 'email'
+  | 'role'
+  | 'phone'
+  | 'registrationAddress'
+  | 'seniorSharePercent'
+  | 'dropSharePercent'
+  | 'salaryCurrency'
+
+/**
+ * The user a contract renders for `viewer`. A MANAGER reading someone else's contract gets the payout requisites and the salary
+ * withheld (ADMIN only, as on his profile view); they render as "not specified". An allow-list: a
+ * new render field does not compile until it is added to `ManagerShownField` or withheld here.
+ * Shares stay: design §5 lets him change a senior / drop share in scope.
+ */
+export function contractUserFor<T extends ContractRenderUserContext & { id: string }>(
+  user: T,
+  viewer: Pick<SessionUser, 'id' | 'role'>,
+): T {
+  if (viewer.role !== 'MANAGER' || viewer.id === user.id) return user
+  const withheld: Omit<ContractRenderUserContext, ManagerShownField> = {
+    walletUsdtErc20: null,
+    walletUsdtLabel: null,
+    bankUahRecipient: null,
+    bankUahIban: null,
+    bankUahRnokpp: null,
+    bankUahBankName: null,
+    paymentMethod: null,
+    monthlySalary: null,
+  }
+  return { ...user, ...withheld }
+}
+
+/**
+ * A signed contract is a stored snapshot: its text and `variablesFilled` carry the requisites the
+ * live render withholds, so a MANAGER is refused another user's (403 `CONTRACT_VIEW_SELF_ONLY`) until the owner
+ * decides otherwise (PR body, decision brief).
+ */
+export function assertNotManagerOnSignedSnapshot(
+  viewer: Pick<SessionUser, 'id' | 'role'>,
+  userId: string,
+): void {
+  if (viewer.role === 'MANAGER' && viewer.id !== userId) {
+    throw apiError('CONTRACT_VIEW_SELF_ONLY', HttpStatus.FORBIDDEN)
+  }
 }
 
 /** A MANAGER who may write `userId`'s contract (the lazy-create path of `GET :id/contract`). */

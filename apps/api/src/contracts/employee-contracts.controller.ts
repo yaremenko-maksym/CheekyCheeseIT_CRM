@@ -33,6 +33,8 @@ import { EmployeeContractsService } from './employee-contracts.service'
 import {
   assertMayReadUserContract,
   assertMayWriteUserContract,
+  assertNotManagerOnSignedSnapshot,
+  contractUserFor,
   managerWritesUser,
 } from './manager-contract-access'
 import { SignedContractsService } from './signed-contracts.service'
@@ -164,7 +166,8 @@ export class EmployeeContractsController {
    * Fix-round 1 (COPY-H-3/CR-H-1): variable descriptions render on the
    * requesting ADMIN's own locale (`@RequestLocale()`) — this whole
    * controller is `@Roles('ADMIN', 'MANAGER')`, so the reader is the admin or a manager with the
-   * user in his read scope (the same values his profile view shows), never the employee.
+   * user in his read scope, never the employee. A MANAGER gets the payout requisites and the salary
+   * withheld (`contractUserFor`), as on his profile view.
    */
   @Get(':id/contract/variables')
   async getVariables(
@@ -173,7 +176,7 @@ export class EmployeeContractsController {
     @CurrentUser() viewer: SessionUser,
   ) {
     await assertMayReadUserContract(this.db, viewer, id)
-    return this.service.getContractVariables(id, locale)
+    return this.service.getContractVariables(id, locale, viewer)
   }
 
   /**
@@ -183,8 +186,9 @@ export class EmployeeContractsController {
    * - Otherwise: renders unsigned preview (signedTypedName='').
    *
    * Access: ADMIN (any user), the contract owner themselves, or a MANAGER with the owner in his
-   * read scope (`assertMayReadUserContract`).
-   * @Roles() — override class ADMIN-only — owner-or-ADMIN enforced in handler below.
+   * read scope (`assertMayReadUserContract`): the unsigned preview only, requisites and salary
+   * withheld; a SIGNED snapshot is refused to him (`assertNotManagerOnSignedSnapshot`).
+   * @Roles() — override the class roles — the owner may read his own; access enforced below.
    *
    * Cache: private, max-age=60 — lets reloads reuse the browser cache instead
    * of re-rendering the (expensive) PDF, preventing the 429 that rapid reloads
@@ -192,7 +196,7 @@ export class EmployeeContractsController {
    * Throttle: 20 req/min (covers hard-refreshes that bypass the browser cache).
    */
   @Get(':id/contract/pdf')
-  @Roles() // override class ADMIN-only — owner-or-ADMIN enforced in handler below
+  @Roles() // override the class roles — owner, ADMIN or MANAGER-in-scope enforced below
   @Header('Cache-Control', 'private, max-age=60')
   @Throttle({ default: { limit: 20, ttl: 60_000 } })
   async getPdf(
@@ -217,6 +221,7 @@ export class EmployeeContractsController {
     let signedContractIdForSize: string | null = null
 
     if (contract.status === 'SIGNED' && contract.signedContractId) {
+      assertNotManagerOnSignedSnapshot(requester, id)
       // Fetch signed_contract for real signature data
       const signed = await this.db.db.query.signedContracts.findFirst({
         where: (tbl, { eq }) => eq(tbl.id, contract.signedContractId!),
@@ -242,7 +247,7 @@ export class EmployeeContractsController {
       const companyRow = await this.db.db.query.companyAccount.findFirst()
       const { snapshot } = renderContractSnapshot(
         contract.bodyMarkdown,
-        userRow,
+        contractUserFor(userRow, requester),
         new Date(),
         customValues,
         companyRow?.requisitesMarkdown,

@@ -9,6 +9,8 @@ vi.mock('../common/manager-scope', () => scope)
 import {
   assertMayReadUserContract,
   assertMayWriteUserContract,
+  assertNotManagerOnSignedSnapshot,
+  contractUserFor,
   managerReadsUser,
   managerWritesUser,
 } from './manager-contract-access'
@@ -156,5 +158,66 @@ describe('managerWritesUser', () => {
     const { db } = makeDb([])
     expect(await managerWritesUser(db as never, { id: 'a', role: 'ADMIN' }, USER_ID)).toBe(false)
     expect(scope.isExclusivelyMine).not.toHaveBeenCalled()
+  })
+})
+
+describe('contractUserFor', () => {
+  const user = {
+    displayName: 'Name',
+    legalFullName: 'Legal Name',
+    email: 'u@test.com',
+    role: 'JUNIOR' as const,
+    phone: '+380',
+    registrationAddress: 'Kyiv',
+    seniorSharePercent: 26,
+    dropSharePercent: 5,
+    salaryCurrency: 'USD' as const,
+    walletUsdtErc20: '0xWALLET',
+    walletUsdtLabel: 'label',
+    bankUahRecipient: 'Recipient',
+    bankUahIban: 'UA00IBAN',
+    bankUahRnokpp: '1234567890',
+    bankUahBankName: 'Bank',
+    paymentMethod: 'USDT_ERC20' as const,
+    monthlySalary: '800.00',
+    id: 'u-1',
+  }
+
+  it('a MANAGER gets requisites and salary withheld, the shown fields kept', () => {
+    expect(contractUserFor(user as never, MANAGER)).toEqual({
+      ...user,
+      walletUsdtErc20: null,
+      walletUsdtLabel: null,
+      bankUahRecipient: null,
+      bankUahIban: null,
+      bankUahRnokpp: null,
+      bankUahBankName: null,
+      paymentMethod: null,
+      monthlySalary: null,
+    })
+  })
+
+  it.each(['ADMIN', 'JUNIOR', 'HR'] as const)('%s gets the user as is', (role) => {
+    expect(contractUserFor(user as never, { id: 'v', role })).toBe(user)
+  })
+
+  it('a MANAGER reading his own contract gets it as is', () => {
+    expect(contractUserFor(user as never, { id: user.id, role: 'MANAGER' })).toBe(user)
+  })
+})
+
+describe('assertNotManagerOnSignedSnapshot', () => {
+  it('refuses a MANAGER with 403 CONTRACT_VIEW_SELF_ONLY', async () => {
+    expect(
+      await code(Promise.resolve().then(() => assertNotManagerOnSignedSnapshot(MANAGER, USER_ID))),
+    ).toBe('403 CONTRACT_VIEW_SELF_ONLY')
+  })
+
+  it.each(['ADMIN', 'JUNIOR'] as const)('lets %s through', (role) => {
+    expect(() => assertNotManagerOnSignedSnapshot({ id: 'v', role }, USER_ID)).not.toThrow()
+  })
+
+  it('lets a MANAGER read his own signed contract', () => {
+    expect(() => assertNotManagerOnSignedSnapshot(MANAGER, MANAGER.id)).not.toThrow()
   })
 })
