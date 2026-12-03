@@ -22,6 +22,7 @@ import { TransactionsService } from './transactions.service'
 import { projects, transactions, users } from '../database/schema'
 import * as schema from '../database/schema'
 import { hasDatabaseUrl } from '../test/require-real-db'
+import { withPeriodMonth } from './period-month.util'
 
 /**
  * Income compliance — «Контроль приходов» real-backend integration spec (real
@@ -594,7 +595,7 @@ describe.skipIf(!hasDatabaseUrl())(
 
       // ── Seed income transactions ────────────────────────────────────────────
       await db.insert(transactions).values([
-        {
+        withPeriodMonth({
           // SENIOR_LAG: PROJ_LAG_SUBMITTED VALIDATED this month → counted.
           id: TX_LAG_VALIDATED,
           type: 'SENIOR_INCOME',
@@ -606,8 +607,8 @@ describe.skipIf(!hasDatabaseUrl())(
           txDate: thisMonth,
           createdAt: thisMonth,
           createdBy: SENIOR_LAG.id,
-        },
-        {
+        }),
+        withPeriodMonth({
           // SENIOR_LAG: PROJ_LAG_MISSING only PENDING this month → NOT counted,
           // pendingValidation badge.
           id: TX_LAG_PENDING,
@@ -620,8 +621,8 @@ describe.skipIf(!hasDatabaseUrl())(
           txDate: thisMonth,
           createdAt: thisMonth,
           createdBy: SENIOR_LAG.id,
-        },
-        {
+        }),
+        withPeriodMonth({
           // SENIOR_DONE: PROJ_DONE VALIDATED → 1/1.
           id: TX_DONE_VALIDATED,
           type: 'SENIOR_INCOME',
@@ -633,8 +634,8 @@ describe.skipIf(!hasDatabaseUrl())(
           txDate: thisMonth,
           createdAt: thisMonth,
           createdBy: SENIOR_DONE.id,
-        },
-        {
+        }),
+        withPeriodMonth({
           // ADMIN_OWNER: PROJ_ADMIN ADMIN_INCOME PAID → 1/1.
           id: TX_ADMIN_PAID,
           type: 'ADMIN_INCOME',
@@ -646,8 +647,8 @@ describe.skipIf(!hasDatabaseUrl())(
           txDate: thisMonth,
           createdAt: thisMonth,
           createdBy: ADMIN_OWNER.id,
-        },
-        {
+        }),
+        withPeriodMonth({
           // DROP: PROJ_DROP DROP_INCOME VALIDATED → DROP 1/1. The senior owner
           // (SENIOR_DONE) of the same project gets NO SENIOR_INCOME here → so
           // SENIOR_DONE has PROJ_DROP as a missing project (income type mismatch).
@@ -661,9 +662,9 @@ describe.skipIf(!hasDatabaseUrl())(
           txDate: thisMonth,
           createdAt: thisMonth,
           createdBy: DROP.id,
-        },
+        }),
         // task-compliance-overview-pending-types — obligation-model rows.
-        {
+        withPeriodMonth({
           // SENIOR_ACCRUED: booked by the ADMIN's USDT declaration, NOT yet paid
           // out by the company → accrued, NOT submitted, NOT the red false alarm.
           id: TX_SENIOR_ACCRUED,
@@ -677,8 +678,8 @@ describe.skipIf(!hasDatabaseUrl())(
           txDate: thisMonth,
           createdAt: thisMonth,
           createdBy: ADMIN.id,
-        },
-        {
+        }),
+        withPeriodMonth({
           // DROP_ACCRUED: symmetric — booked, not yet paid.
           id: TX_DROP_ACCRUED,
           type: 'DROP_PENDING_PAYOUT',
@@ -691,8 +692,8 @@ describe.skipIf(!hasDatabaseUrl())(
           txDate: thisMonth,
           createdAt: thisMonth,
           createdBy: ADMIN.id,
-        },
-        {
+        }),
+        withPeriodMonth({
           // DROP_SETTLED: the reported prod symptom — `settleByCompany` flips a
           // DROP_PENDING_PAYOUT row IN PLACE to PAYOUT_DROP/PAID (never a second
           // row, never a DROP_INCOME row). Must count as submitted, 1/1.
@@ -710,8 +711,8 @@ describe.skipIf(!hasDatabaseUrl())(
           txDate: thisMonth,
           createdAt: thisMonth,
           createdBy: ADMIN.id,
-        },
-        {
+        }),
+        withPeriodMonth({
           // AC3 regression guard: a stray obligation-shaped row whose
           // `receiverId` is ORPHAN (who owns NO active project), attached to
           // PROJ_ADMIN — a project ADMIN_OWNER owns, whose receiver evidence
@@ -729,8 +730,8 @@ describe.skipIf(!hasDatabaseUrl())(
           txDate: thisMonth,
           createdAt: thisMonth,
           createdBy: ADMIN.id,
-        },
-        {
+        }),
+        withPeriodMonth({
           // security-review PR #531 (MED-1) — real-DB regression: same TYPE,
           // same PROJECT, but receiverId is the project's PREVIOUS drop owner,
           // not its CURRENT one (PROJ_REASSIGNED.dropId = DROP_NEW_OWNER).
@@ -747,8 +748,8 @@ describe.skipIf(!hasDatabaseUrl())(
           txDate: thisMonth,
           createdAt: thisMonth,
           createdBy: ADMIN.id,
-        },
-        {
+        }),
+        withPeriodMonth({
           // security-review PR #531 (MED-2) — real-DB regression: a VALIDATED
           // self-declare SENIOR_INCOME flipped to PENDING_PAYMENT by
           // createPayoutRequest (payout requested). Must count as submitted —
@@ -763,7 +764,7 @@ describe.skipIf(!hasDatabaseUrl())(
           txDate: thisMonth,
           createdAt: thisMonth,
           createdBy: SENIOR_PAYOUT_REQUESTED.id,
-        },
+        }),
       ])
     }, 30_000)
 

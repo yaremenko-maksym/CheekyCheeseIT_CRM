@@ -53,6 +53,7 @@ import { documents, transactions } from '../database/schema'
 import * as schema from '../database/schema'
 import { hasDatabaseUrl } from '../test/require-real-db'
 import { resolveTransactionDate } from './transaction-date.util'
+import { withPeriodMonth } from './period-month.util'
 
 // ---------------------------------------------------------------------------
 // Constants
@@ -275,26 +276,28 @@ describe.skipIf(!hasDatabaseUrl())(
       // IDOR test tx — REJECTED, owned by ARTEM; no receipt initially
       await db
         .insert(transactions)
-        .values({
-          id: TX_IDOR_ID,
-          type: 'SENIOR_INCOME',
-          status: 'REJECTED',
-          amount: '1000',
-          currency: 'USD',
-          // task-sender-receiver-invariant (backlog A-2, 2026-08-18): was
-          // `senderId: ARTEM.id` alongside `receiverId: ARTEM.id` — a self-pay
-          // fixture bug caught by the new `ck_transactions_sender_ne_receiver`
-          // DB CHECK (found via CI, which seeds the real ARTEM fixture this
-          // local scratch DB does not have). Real SENIOR_INCOME rows never set
-          // senderId — see createSeniorIncome in transactions.service.ts.
-          receiverId: ARTEM.id,
-          receiptDocumentId: null,
-          rejectionReason: 'No receipt',
-          validatedBy: ADMIN.id,
-          validatedAt: new Date('2026-01-01'),
-          createdBy: ADMIN.id,
-          txDate: resolveTransactionDate(null),
-        })
+        .values(
+          withPeriodMonth({
+            id: TX_IDOR_ID,
+            type: 'SENIOR_INCOME',
+            status: 'REJECTED',
+            amount: '1000',
+            currency: 'USD',
+            // task-sender-receiver-invariant (backlog A-2, 2026-08-18): was
+            // `senderId: ARTEM.id` alongside `receiverId: ARTEM.id` — a self-pay
+            // fixture bug caught by the new `ck_transactions_sender_ne_receiver`
+            // DB CHECK (found via CI, which seeds the real ARTEM fixture this
+            // local scratch DB does not have). Real SENIOR_INCOME rows never set
+            // senderId — see createSeniorIncome in transactions.service.ts.
+            receiverId: ARTEM.id,
+            receiptDocumentId: null,
+            rejectionReason: 'No receipt',
+            validatedBy: ADMIN.id,
+            validatedAt: new Date('2026-01-01'),
+            createdBy: ADMIN.id,
+            txDate: resolveTransactionDate(null),
+          }),
+        )
         .onConflictDoUpdate({
           target: transactions.id,
           set: {
@@ -310,26 +313,28 @@ describe.skipIf(!hasDatabaseUrl())(
       // failed on a prior run). This makes the spec re-runnable.
       await db
         .insert(transactions)
-        .values({
-          id: TX_ID,
-          type: 'SENIOR_INCOME',
-          status: 'REJECTED',
-          amount: '2000',
-          currency: 'USD',
-          // task-sender-receiver-invariant (backlog A-2, 2026-08-18): was
-          // `senderId: ARTEM.id` alongside `receiverId: ARTEM.id` — a self-pay
-          // fixture bug caught by the new `ck_transactions_sender_ne_receiver`
-          // DB CHECK (found via CI, which seeds the real ARTEM fixture this
-          // local scratch DB does not have). Real SENIOR_INCOME rows never set
-          // senderId — see createSeniorIncome in transactions.service.ts.
-          receiverId: ARTEM.id,
-          receiptDocumentId: DOC_A_ID,
-          rejectionReason: 'Bad quality receipt',
-          validatedBy: ADMIN.id,
-          validatedAt: new Date('2026-01-01'),
-          createdBy: ADMIN.id,
-          txDate: resolveTransactionDate(null),
-        })
+        .values(
+          withPeriodMonth({
+            id: TX_ID,
+            type: 'SENIOR_INCOME',
+            status: 'REJECTED',
+            amount: '2000',
+            currency: 'USD',
+            // task-sender-receiver-invariant (backlog A-2, 2026-08-18): was
+            // `senderId: ARTEM.id` alongside `receiverId: ARTEM.id` — a self-pay
+            // fixture bug caught by the new `ck_transactions_sender_ne_receiver`
+            // DB CHECK (found via CI, which seeds the real ARTEM fixture this
+            // local scratch DB does not have). Real SENIOR_INCOME rows never set
+            // senderId — see createSeniorIncome in transactions.service.ts.
+            receiverId: ARTEM.id,
+            receiptDocumentId: DOC_A_ID,
+            rejectionReason: 'Bad quality receipt',
+            validatedBy: ADMIN.id,
+            validatedAt: new Date('2026-01-01'),
+            createdBy: ADMIN.id,
+            txDate: resolveTransactionDate(null),
+          }),
+        )
         .onConflictDoUpdate({
           target: transactions.id,
           set: {
@@ -440,23 +445,25 @@ describe.skipIf(!hasDatabaseUrl())(
       const TX_RBAC_ID = 'f1000001-0000-4000-b000-000000000002'
       await db
         .insert(transactions)
-        .values({
-          id: TX_RBAC_ID,
-          type: 'SENIOR_INCOME',
-          status: 'REJECTED',
-          amount: '500',
-          currency: 'USD',
-          // task-sender-receiver-invariant (backlog A-2, 2026-08-18): was
-          // `senderId: ARTEM.id` alongside `receiverId: ARTEM.id` — a self-pay
-          // fixture bug caught by the new `ck_transactions_sender_ne_receiver`
-          // DB CHECK (found via CI, which seeds the real ARTEM fixture this
-          // local scratch DB does not have). Real SENIOR_INCOME rows never set
-          // senderId — see createSeniorIncome in transactions.service.ts.
-          receiverId: ARTEM.id,
-          receiptDocumentId: null,
-          createdBy: ADMIN.id,
-          txDate: resolveTransactionDate(null),
-        })
+        .values(
+          withPeriodMonth({
+            id: TX_RBAC_ID,
+            type: 'SENIOR_INCOME',
+            status: 'REJECTED',
+            amount: '500',
+            currency: 'USD',
+            // task-sender-receiver-invariant (backlog A-2, 2026-08-18): was
+            // `senderId: ARTEM.id` alongside `receiverId: ARTEM.id` — a self-pay
+            // fixture bug caught by the new `ck_transactions_sender_ne_receiver`
+            // DB CHECK (found via CI, which seeds the real ARTEM fixture this
+            // local scratch DB does not have). Real SENIOR_INCOME rows never set
+            // senderId — see createSeniorIncome in transactions.service.ts.
+            receiverId: ARTEM.id,
+            receiptDocumentId: null,
+            createdBy: ADMIN.id,
+            txDate: resolveTransactionDate(null),
+          }),
+        )
         .onConflictDoNothing()
 
       try {

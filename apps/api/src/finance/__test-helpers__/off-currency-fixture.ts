@@ -96,7 +96,7 @@ const TEST_FIXTURE_NOTES_PREFIX =
 export async function withIsolatedOffCurrencyRow(
   pool: Pool,
   db: Db,
-  rowValues: typeof transactions.$inferInsert & { id: string },
+  rowValues: Omit<typeof transactions.$inferInsert, 'periodMonth'> & { id: string },
   run: () => Promise<void>,
   onReleasing?: () => void,
 ): Promise<void> {

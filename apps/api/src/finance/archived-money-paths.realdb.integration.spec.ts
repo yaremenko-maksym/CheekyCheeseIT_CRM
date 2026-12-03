@@ -68,6 +68,7 @@ import {
 import * as schema from '../database/schema'
 import { assertRealDbSchema, hasDatabaseUrl } from '../test/require-real-db'
 import { resolveTransactionDate } from './transaction-date.util'
+import { withPeriodMonth } from './period-month.util'
 
 // ── Stable id namespace am88- (archived money paths, backlog 88) ────────────
 const ADMIN_A_ID = 'a1880000-0000-4000-aa00-000000000001'
@@ -305,15 +306,17 @@ describe.skipIf(!hasDatabaseUrl())('archived user — money-out vs settlement (r
     } else {
       await db.insert(companyAccount).values({ walletAddress: WALLET })
     }
-    await db.insert(transactions).values({
-      type: 'COMPANY_DEPOSIT',
-      status: 'PAID',
-      amount: '100000',
-      currency: 'USDT',
-      senderLabel: DEPOSIT_LABEL,
-      createdBy: ADMIN_A_ID,
-      txDate: resolveTransactionDate(null),
-    })
+    await db.insert(transactions).values(
+      withPeriodMonth({
+        type: 'COMPANY_DEPOSIT',
+        status: 'PAID',
+        amount: '100000',
+        currency: 'USDT',
+        senderLabel: DEPOSIT_LABEL,
+        createdBy: ADMIN_A_ID,
+        txDate: resolveTransactionDate(null),
+      }),
+    )
   })
 
   afterAll(async () => {
@@ -441,16 +444,18 @@ describe.skipIf(!hasDatabaseUrl())('archived user — money-out vs settlement (r
     it('a departed senior’s payout request still completes (createPayoutRequest → manualConfirmPayout)', async () => {
       const [income] = await dbSvc.db
         .insert(transactions)
-        .values({
-          type: 'SENIOR_INCOME',
-          status: 'VALIDATED',
-          amount: '1000',
-          currency: 'USDT',
-          receiverId: SENIOR_ID,
-          seniorSharePercent: SENIOR_SHARE,
-          createdBy: SENIOR_ID,
-          txDate: resolveTransactionDate(null),
-        })
+        .values(
+          withPeriodMonth({
+            type: 'SENIOR_INCOME',
+            status: 'VALIDATED',
+            amount: '1000',
+            currency: 'USDT',
+            receiverId: SENIOR_ID,
+            seniorSharePercent: SENIOR_SHARE,
+            createdBy: SENIOR_ID,
+            txDate: resolveTransactionDate(null),
+          }),
+        )
         .returning()
       const request = await txSvc.createPayoutRequest([income!.id], SENIOR)
 

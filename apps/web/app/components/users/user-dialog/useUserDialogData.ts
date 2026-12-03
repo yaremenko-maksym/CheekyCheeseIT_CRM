@@ -48,10 +48,11 @@ export function useUserDialogData({ open, isCreate, isEdit, editingUser }: UseUs
     [allUsers],
   )
 
-  // Fetch all teams (active) to find current HR for a SENIOR being edited.
+  // Fetch live AND archived teams to find current HR for a SENIOR being edited: the API's
+  // `seniorEditTeamId` writes to an archived regular team before a live drop team (CR-M-1, #1571).
   const { data: allTeams } = useQuery({
-    queryKey: ['teams'],
-    queryFn: () => api.get<TeamDto[]>('/teams').then((r) => r.data),
+    queryKey: ['teams', { archived: 'all' }],
+    queryFn: () => api.get<TeamDto[]>('/teams?archived=all').then((r) => r.data),
     enabled: isEdit && !!editingUser && editingUser.role === 'SENIOR',
   })
 

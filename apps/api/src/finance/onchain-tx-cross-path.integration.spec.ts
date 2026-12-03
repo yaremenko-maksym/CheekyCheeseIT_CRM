@@ -34,6 +34,7 @@ import {
 import * as schema from '../database/schema'
 import { hasDatabaseUrl } from '../test/require-real-db'
 import { resolveTransactionDate } from './transaction-date.util'
+import { withPeriodMonth } from './period-month.util'
 
 /**
  * task-onchain-payment-integrity (HOLE 2) — CROSS-PATH double-spend, real DB.
@@ -197,16 +198,18 @@ describe.skipIf(!hasDatabaseUrl())(
     ): Promise<{ requestId: string; payable: number }> {
       const [income] = await dbSvc.db
         .insert(transactions)
-        .values({
-          type: 'SENIOR_INCOME',
-          status: 'VALIDATED',
-          amount,
-          currency: 'USDT',
-          receiverId: owner.id,
-          seniorSharePercent: 26,
-          createdBy: owner.id,
-          txDate: resolveTransactionDate(null),
-        })
+        .values(
+          withPeriodMonth({
+            type: 'SENIOR_INCOME',
+            status: 'VALIDATED',
+            amount,
+            currency: 'USDT',
+            receiverId: owner.id,
+            seniorSharePercent: 26,
+            createdBy: owner.id,
+            txDate: resolveTransactionDate(null),
+          }),
+        )
         .returning()
       const pr = await svc.createPayoutRequest([income!.id], owner)
       return { requestId: pr.id, payable: parseFloat(pr.payableAmount) }
@@ -803,28 +806,32 @@ describe.skipIf(!hasDatabaseUrl())(
         const takenMonth = '2031-03'
         const freeMonth = '2031-04'
 
-        await dbSvc.db.insert(transactions).values({
-          type: 'SALARY',
-          status: 'PENDING',
-          amount: '100',
-          currency: 'USDT',
-          receiverId: SENIOR.id,
-          salaryMonth: takenMonth,
-          createdBy: ADMIN.id,
-          txDate: resolveTransactionDate(null),
-        })
-        const [editable] = await dbSvc.db
-          .insert(transactions)
-          .values({
+        await dbSvc.db.insert(transactions).values(
+          withPeriodMonth({
             type: 'SALARY',
             status: 'PENDING',
-            amount: '120',
+            amount: '100',
             currency: 'USDT',
             receiverId: SENIOR.id,
-            salaryMonth: freeMonth,
+            salaryMonth: takenMonth,
             createdBy: ADMIN.id,
             txDate: resolveTransactionDate(null),
-          })
+          }),
+        )
+        const [editable] = await dbSvc.db
+          .insert(transactions)
+          .values(
+            withPeriodMonth({
+              type: 'SALARY',
+              status: 'PENDING',
+              amount: '120',
+              currency: 'USDT',
+              receiverId: SENIOR.id,
+              salaryMonth: freeMonth,
+              createdBy: ADMIN.id,
+              txDate: resolveTransactionDate(null),
+            }),
+          )
           .returning()
 
         await expect(

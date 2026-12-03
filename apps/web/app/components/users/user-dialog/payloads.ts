@@ -11,6 +11,7 @@ import type {
 import type { Currency } from '@/components/ui/amount-currency-input'
 import { parseStrictAmount } from '@/lib/utils'
 import { type Role, normalizeTelegram } from '../constants'
+import type { SeededTeamSnapshot } from './useTeamSelection'
 import { defaultPaymentMethod, toUsd, type ExchangeRates } from './validation'
 
 /**
@@ -353,6 +354,8 @@ export type EditUserFormValue = {
 export type EditUserPayloadDeps = CreateUserPayloadDeps & {
   /** SERVER snapshot — change-detection compares against this, never the form's initial. */
   editingUser: UserProfileDto | null
+  /** The senior's team as seeded from the server (`useTeamSelection`); null until seeded. */
+  seededTeam: SeededTeamSnapshot | null
 }
 
 /**
@@ -362,7 +365,7 @@ export type EditUserPayloadDeps = CreateUserPayloadDeps & {
  */
 export function buildEditUpdatePayload(
   value: EditUserFormValue,
-  { editingUser, hrIds, exchangeRates }: EditUserPayloadDeps,
+  { editingUser, hrIds, exchangeRates, seededTeam }: EditUserPayloadDeps,
 ): AdminUpdateUserDto {
   const isSenior = value.role === 'SENIOR'
   const isDrop = value.role === 'DROP'
@@ -398,6 +401,15 @@ export function buildEditUpdatePayload(
     return trimmed.startsWith('@') ? trimmed.slice(1) : trimmed
   })()
 
+  // CR5-L-1 (manager-role plan PR 3): the team fields go on the wire only when they differ from the
+  // seeded team. An untouched save would otherwise re-send them and trip the API's team-scope check
+  // (a MANAGER editing a senior whose edit team he cannot write). No seeded team: no evidence, omit.
+  const seededHrIds = new Set(seededTeam?.hrIds)
+  const hrIdsChanged =
+    !!seededTeam &&
+    (hrIds.length !== seededTeam.hrIds.length || hrIds.some((id) => !seededHrIds.has(id)))
+  const teamChannelChanged = !!seededTeam && normalizedTeamChannel !== seededTeam.telegramChannel
+
   const payload: AdminUpdateUserDto = {
     ...(editingUser &&
       value.email.trim() !== editingUser.email && {
@@ -420,8 +432,8 @@ export function buildEditUpdatePayload(
     // back also counts as unchanged.
     ...(isSenior && {
       ...(shareChanged && { seniorSharePercent: value.seniorSharePercent }),
-      hrIds,
-      teamTelegramChannel: normalizedTeamChannel,
+      ...(hrIdsChanged && { hrIds }),
+      ...(teamChannelChanged && { teamTelegramChannel: normalizedTeamChannel }),
     }),
     // Prod bug fix: DROP's «Доля дропа (%)» edit was silently dropped —
     // this branch was missing entirely, unlike the isSenior one above.

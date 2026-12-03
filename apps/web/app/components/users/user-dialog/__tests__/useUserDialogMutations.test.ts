@@ -79,6 +79,39 @@ describe('useUserDialogMutations', () => {
       },
     )
 
+    // manager-role plan PR 3 part 2b: a MANAGER create is one step — refresh the lists, toast, close.
+    describe('closeOnCreate (a MANAGER create)', () => {
+      it('refreshes users, teams and projects, toasts, closes, and never opens step 2', async () => {
+        postMock.mockResolvedValue({ data: { id: 'new-1' } })
+        const { result, args, invalidate } = setup({ closeOnCreate: true })
+        await act(() =>
+          result.current.createMutation.mutateAsync({ role: 'JUNIOR', email: 'a@b.c' } as never),
+        )
+        expect(keys(invalidate)).toEqual([['users-admin'], ['users'], ['teams'], ['projects']])
+        expect(toastSuccess).toHaveBeenCalledExactlyOnceWith('Користувача створено', {
+          duration: 4500,
+        })
+        expect(args.onClose).toHaveBeenCalledOnce()
+        expect(args.setCreatedUserId).not.toHaveBeenCalled()
+        expect(args.setCurrentStep).not.toHaveBeenCalled()
+      })
+
+      it('a senior joining a drop team gets the drop-team toast', async () => {
+        postMock.mockResolvedValue({ data: { id: 'new-1' } })
+        const { result, args } = setup({ closeOnCreate: true })
+        await act(() =>
+          result.current.createMutation.mutateAsync({
+            role: 'SENIOR',
+            teamMode: 'JOIN_DROP_TEAM',
+          } as never),
+        )
+        expect(toastSuccess).toHaveBeenCalledExactlyOnceWith('Сеньйора додано до команди дропа', {
+          duration: 4500,
+        })
+        expect(args.onClose).toHaveBeenCalledOnce()
+      })
+    })
+
     it('shows the 4500ms toast only for SENIOR + JOIN_DROP_TEAM', async () => {
       postMock.mockResolvedValue({ data: { id: 'new-1' } })
       const { result } = setup()

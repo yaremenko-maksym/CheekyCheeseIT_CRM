@@ -174,7 +174,7 @@ describe('useUserDialogData', () => {
       expect(urls().filter((u) => u === '/teams')).toHaveLength(1)
     })
 
-    it('edit SENIOR: also fetches /teams (allTeams), but drop-teams query stays off', () => {
+    it('edit SENIOR: also fetches /teams?archived=all (allTeams), but drop-teams query stays off', () => {
       setup({})
       render({
         open: true,
@@ -182,7 +182,8 @@ describe('useUserDialogData', () => {
         isEdit: true,
         editingUser: user({ role: 'SENIOR' }),
       })
-      expect(urls().filter((u) => u === '/teams')).toHaveLength(1)
+      expect(urls().filter((u) => u === '/teams?archived=all')).toHaveLength(1)
+      expect(urls()).not.toContain('/teams')
       expect(urls()).toEqual(
         expect.arrayContaining(['/users', '/projects', '/finance/exchange-rate']),
       )
@@ -196,13 +197,13 @@ describe('useUserDialogData', () => {
         isEdit: true,
         editingUser: user({ role }),
       })
-      expect(urls()).not.toContain('/teams')
+      expect(urls().filter((u) => u.startsWith('/teams'))).toEqual([])
     })
 
     it('edit without a resolved editing user: no /teams request', () => {
       setup({})
       render({ open: true, isCreate: false, isEdit: true, editingUser: null })
-      expect(urls()).not.toContain('/teams')
+      expect(urls().filter((u) => u.startsWith('/teams'))).toEqual([])
     })
   })
 
@@ -237,8 +238,8 @@ describe('useUserDialogData', () => {
       expect(client.getQueryData(['projects'])).toEqual(projects)
       expect(client.getQueryData(['exchange-rate', kyivToday()])).toEqual(rates)
       expect(client.getQueryData(['teams', { type: 'DROP', vacant: true }])).toEqual(teams)
-      // the bare ['teams'] key belongs to the edit-SENIOR query and is not populated here
-      expect(client.getQueryData(['teams'])).toBeUndefined()
+      // the archived=all key belongs to the edit-SENIOR query and is not populated here
+      expect(client.getQueryData(['teams', { archived: 'all' }])).toBeUndefined()
     })
 
     it('staleness: rates cached for 24h, drop teams for 30s', () => {
@@ -248,9 +249,11 @@ describe('useUserDialogData', () => {
       expect(staleTimeOf(client, ['teams', { type: 'DROP', vacant: true }])).toBe(30_000)
     })
 
-    it('edit SENIOR: allTeams is the /teams payload under the bare [teams] key', async () => {
-      const teams = [team('t1', {})]
-      setup({ '/teams': teams })
+    // CR-M-1 (#1571): the API's `seniorEditTeamId` writes to an archived regular team before a live
+    // drop team, so the seed query must return archived teams too.
+    it('edit SENIOR: allTeams is the /teams?archived=all payload (archived included) under its own key', async () => {
+      const teams = [team('t1', {}), team('t0', { type: 'SENIOR', archivedAt: '2026-01-01' })]
+      setup({ '/teams?archived=all': teams, '/teams': [teams[0]] })
       const { result, client } = render({
         open: true,
         isCreate: false,
@@ -258,7 +261,8 @@ describe('useUserDialogData', () => {
         editingUser: user({ role: 'SENIOR' }),
       })
       await waitFor(() => expect(result.current.allTeams).toEqual(teams))
-      expect(client.getQueryData(['teams'])).toEqual(teams)
+      expect(client.getQueryData(['teams', { archived: 'all' }])).toEqual(teams)
+      expect(client.getQueryData(['teams'])).toBeUndefined()
       expect(result.current.dropTeamsForJoin).toBeUndefined()
     })
 

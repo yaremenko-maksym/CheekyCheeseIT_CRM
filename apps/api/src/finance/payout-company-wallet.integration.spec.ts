@@ -25,6 +25,7 @@ import {
 import * as schema from '../database/schema'
 import { hasDatabaseUrl } from '../test/require-real-db'
 import { resolveTransactionDate } from './transaction-date.util'
+import { withPeriodMonth } from './period-month.util'
 
 /**
  * task-payout-company-wallet (Phase 8 v2) — backend integration against REAL
@@ -227,18 +228,20 @@ describe.skipIf(!hasDatabaseUrl())(
     ): Promise<{ requestId: string; payable: number }> {
       const [income] = await dbSvc.db
         .insert(transactions)
-        .values({
-          type: 'SENIOR_INCOME',
-          status: 'VALIDATED',
-          amount,
-          currency: 'USDT',
-          receiverId: owner.id,
-          seniorSharePercent: sharePercent,
-          txDate: dates?.incomeTxDate
-            ? new Date(`${dates.incomeTxDate}T00:00:00.000Z`)
-            : resolveTransactionDate(null),
-          createdBy: owner.id,
-        })
+        .values(
+          withPeriodMonth({
+            type: 'SENIOR_INCOME',
+            status: 'VALIDATED',
+            amount,
+            currency: 'USDT',
+            receiverId: owner.id,
+            seniorSharePercent: sharePercent,
+            txDate: dates?.incomeTxDate
+              ? new Date(`${dates.incomeTxDate}T00:00:00.000Z`)
+              : resolveTransactionDate(null),
+            createdBy: owner.id,
+          }),
+        )
         .returning()
       const pr = await svc.createPayoutRequest([income!.id], owner, dates?.payoutTxDate)
       return { requestId: pr.id, payable: parseFloat(pr.payableAmount) }
@@ -872,29 +875,33 @@ describe.skipIf(!hasDatabaseUrl())(
     it('createPayoutRequest: mixed-currency batch is accepted and produces one USDT payout', async () => {
       const [usdtIncome] = await dbSvc.db
         .insert(transactions)
-        .values({
-          type: 'SENIOR_INCOME',
-          status: 'VALIDATED',
-          amount: '1000',
-          currency: 'USDT',
-          receiverId: SENIOR.id,
-          seniorSharePercent: 26,
-          createdBy: SENIOR.id,
-          txDate: resolveTransactionDate(null),
-        })
+        .values(
+          withPeriodMonth({
+            type: 'SENIOR_INCOME',
+            status: 'VALIDATED',
+            amount: '1000',
+            currency: 'USDT',
+            receiverId: SENIOR.id,
+            seniorSharePercent: 26,
+            createdBy: SENIOR.id,
+            txDate: resolveTransactionDate(null),
+          }),
+        )
         .returning()
       const [usdIncome] = await dbSvc.db
         .insert(transactions)
-        .values({
-          type: 'SENIOR_INCOME',
-          status: 'VALIDATED',
-          amount: '500',
-          currency: 'USD',
-          receiverId: SENIOR.id,
-          seniorSharePercent: 26,
-          createdBy: SENIOR.id,
-          txDate: resolveTransactionDate(null),
-        })
+        .values(
+          withPeriodMonth({
+            type: 'SENIOR_INCOME',
+            status: 'VALIDATED',
+            amount: '500',
+            currency: 'USD',
+            receiverId: SENIOR.id,
+            seniorSharePercent: 26,
+            createdBy: SENIOR.id,
+            txDate: resolveTransactionDate(null),
+          }),
+        )
         .returning()
 
       // Does NOT throw (the old mixed-currency guard is gone).
@@ -923,16 +930,18 @@ describe.skipIf(!hasDatabaseUrl())(
       try {
         const [income] = await dbSvc.db
           .insert(transactions)
-          .values({
-            type: 'SENIOR_INCOME',
-            status: 'VALIDATED',
-            amount: '1000',
-            currency: 'USDT',
-            receiverId: SENIOR.id,
-            seniorSharePercent: 26,
-            createdBy: SENIOR.id,
-            txDate: resolveTransactionDate(null),
-          })
+          .values(
+            withPeriodMonth({
+              type: 'SENIOR_INCOME',
+              status: 'VALIDATED',
+              amount: '1000',
+              currency: 'USDT',
+              receiverId: SENIOR.id,
+              seniorSharePercent: 26,
+              createdBy: SENIOR.id,
+              txDate: resolveTransactionDate(null),
+            }),
+          )
           .returning()
         await expect(svc.createPayoutRequest([income!.id], SENIOR)).rejects.toThrow()
       } finally {

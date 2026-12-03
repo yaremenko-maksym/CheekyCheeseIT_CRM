@@ -337,9 +337,9 @@ describe('ReceiptInput — pick lifecycle (task-1316-fix3 A1–A4, B1)', () => {
     expect(fileInput()).toBeEnabled()
   })
 
-  it('A1: a settled pick stays settled — the presigned preview arriving later does not re-arm it', async () => {
+  /** Finishes one upload and waits for the presigned preview the component emits after it. */
+  async function finishUpload() {
     const settle = holdUpload()
-    renderHarness()
     pick()
     await waitFor(() => expect(post).toHaveBeenCalledTimes(1))
     await act(async () => settle().ok())
@@ -351,13 +351,57 @@ describe('ReceiptInput — pick lifecycle (task-1316-fix3 A1–A4, B1)', () => {
         previewUrl: 'https://cdn.example.com/receipt.png',
       }),
     )
+  }
 
-    // A later parent replacement is not a cancel: nothing is live, so the last
-    // upload status is left as it was (a cancel would reset it to the idle prompt).
+  it('#1391: a parent reset after a finished upload returns the picker to idle', async () => {
+    renderHarness()
+    await finishUpload()
+    // The late preview emit keeps the settled receipt: the form still holds the
+    // uploaded file and nothing reset it after the upload.
+    const afterUpload = emitted.slice(emitted.findIndex((s) => s.documentId === 'doc-1'))
+    expect(afterUpload.map((s) => s.documentId)).toEqual(['doc-1', 'doc-1'])
+    expect(screen.getByAltText('Прев’ю чека')).toHaveAttribute(
+      'src',
+      'https://cdn.example.com/receipt.png',
+    )
+
     fireEvent.click(screen.getByTestId('harness-reset'))
 
-    expect(screen.getByTestId('receipt-input-progress-idle')).toHaveTextContent('Готово')
-    expect(screen.queryByText('Натисніть, щоб вибрати файл')).toBeNull()
+    expect(screen.queryByText('Готово')).toBeNull()
+    expect(screen.getByText('Натисніть, щоб вибрати файл')).toBeInTheDocument()
+  })
+
+  it('#1391: a parent reset after a failed upload clears the error back to idle', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    const settle = holdUpload()
+    renderHarness()
+    pick()
+    await waitFor(() => expect(post).toHaveBeenCalledTimes(1))
+    await act(async () => settle().fail())
+    // The error stays while the form holds the empty state the picker emitted.
+    await waitFor(() => expect(emitted.at(-1)).toEqual(emptyReceiptState()))
+    expect(screen.getByTestId('receipt-input-progress-idle')).toBeInTheDocument()
+
+    fireEvent.click(screen.getByTestId('harness-reset'))
+
+    expect(screen.queryByTestId('receipt-input-progress-idle')).toBeNull()
+    expect(screen.getByText('Натисніть, щоб вибрати файл')).toBeInTheDocument()
+  })
+
+  it('#1391: after a parent reset, a new pick settles and reaches the form exactly once', async () => {
+    renderHarness()
+    await finishUpload()
+    fireEvent.click(screen.getByTestId('harness-reset'))
+    emitted.length = 0
+    post.mockReset()
+
+    const settle = holdUpload()
+    pick(new File([new Uint8Array(8)], 'IMG_B.jpg', { type: 'image/jpeg' }))
+    await waitFor(() => expect(post).toHaveBeenCalledTimes(1))
+    await act(async () => settle().ok())
+
+    await waitFor(() => expect(emitted.some((s) => s.documentId === 'doc-1')).toBe(true))
+    expect(emitted.filter((s) => s.documentId === 'doc-1' && s.previewUrl === null)).toHaveLength(1)
   })
 
   it('A2: cancel then re-pick gets a new token — the cancelled decode is never applied', async () => {

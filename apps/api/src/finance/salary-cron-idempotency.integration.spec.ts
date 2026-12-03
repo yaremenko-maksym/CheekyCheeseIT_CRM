@@ -15,6 +15,7 @@ import { salaryMonthInitializations, transactions, users } from '../database/sch
 import * as schema from '../database/schema'
 import { hasDatabaseUrl } from '../test/require-real-db'
 import { resolveTransactionDate } from './transaction-date.util'
+import { withPeriodMonth } from './period-month.util'
 
 /**
  * Multipart salary + salary-cron idempotency (real DB).
@@ -530,19 +531,21 @@ describe.skipIf(!hasDatabaseUrl())(
     // automatic-component and the month-accounting predicates at once.
     it('DB refuses a salary_origin outside the shared domain', async () => {
       await expect(
-        dbSvc.db.insert(transactions).values({
-          type: 'SALARY',
-          status: 'PENDING',
-          amount: '500',
-          currency: 'USD',
-          senderLabel: 'CheekyCheeseIT',
-          receiverId: HR_EMP_ID,
-          salaryMonth: MONTH,
-          salaryOrigin: 'Manual' as never,
-          idempotencyKey: randomUUID(),
-          createdBy: MAKSYM_ID,
-          txDate: resolveTransactionDate(null),
-        }),
+        dbSvc.db.insert(transactions).values(
+          withPeriodMonth({
+            type: 'SALARY',
+            status: 'PENDING',
+            amount: '500',
+            currency: 'USD',
+            senderLabel: 'CheekyCheeseIT',
+            receiverId: HR_EMP_ID,
+            salaryMonth: MONTH,
+            salaryOrigin: 'Manual' as never,
+            idempotencyKey: randomUUID(),
+            createdBy: MAKSYM_ID,
+            txDate: resolveTransactionDate(null),
+          }),
+        ),
       ).rejects.toMatchObject({
         cause: { code: '23514', constraint: 'ck_transactions_salary_origin_domain' },
       })
@@ -550,19 +553,21 @@ describe.skipIf(!hasDatabaseUrl())(
 
     it('DB rejects a keyless MANUAL salary while legacy/CRON keyless rows remain valid', async () => {
       await expect(
-        dbSvc.db.insert(transactions).values({
-          type: 'SALARY',
-          status: 'PENDING',
-          amount: '500',
-          currency: 'USD',
-          senderLabel: 'CheekyCheeseIT',
-          receiverId: HR_EMP_ID,
-          salaryMonth: MONTH,
-          salaryOrigin: 'MANUAL',
-          idempotencyKey: null,
-          createdBy: MAKSYM_ID,
-          txDate: resolveTransactionDate(null),
-        }),
+        dbSvc.db.insert(transactions).values(
+          withPeriodMonth({
+            type: 'SALARY',
+            status: 'PENDING',
+            amount: '500',
+            currency: 'USD',
+            senderLabel: 'CheekyCheeseIT',
+            receiverId: HR_EMP_ID,
+            salaryMonth: MONTH,
+            salaryOrigin: 'MANUAL',
+            idempotencyKey: null,
+            createdBy: MAKSYM_ID,
+            txDate: resolveTransactionDate(null),
+          }),
+        ),
       ).rejects.toMatchObject({
         cause: {
           code: '23514',
@@ -572,18 +577,20 @@ describe.skipIf(!hasDatabaseUrl())(
     }, 30_000)
 
     it('legacy NULL-origin salary prevents a post-upgrade cron duplicate and seeds the marker', async () => {
-      await dbSvc.db.insert(transactions).values({
-        type: 'SALARY',
-        status: 'PAID',
-        amount: '1500',
-        currency: 'USD',
-        senderLabel: 'CheekyCheeseIT',
-        receiverId: HR_EMP_ID,
-        salaryMonth: MONTH,
-        salaryOrigin: null,
-        createdBy: MAKSYM_ID,
-        txDate: resolveTransactionDate(null),
-      })
+      await dbSvc.db.insert(transactions).values(
+        withPeriodMonth({
+          type: 'SALARY',
+          status: 'PAID',
+          amount: '1500',
+          currency: 'USD',
+          senderLabel: 'CheekyCheeseIT',
+          receiverId: HR_EMP_ID,
+          salaryMonth: MONTH,
+          salaryOrigin: null,
+          createdBy: MAKSYM_ID,
+          txDate: resolveTransactionDate(null),
+        }),
+      )
 
       await svc.createMonthlySalaries(MONTH)
 

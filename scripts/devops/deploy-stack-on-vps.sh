@@ -2979,7 +2979,9 @@ echo "==> telemetry main thread stall applied successfully"
 
 # Source: apps/api/drizzle/manual/2026-12-02_transactions_period_month.sql
 # Adds the nullable transactions.period_month (manager-role plan PR 4), re-creates the
-# `SELECT *` view non_deleted_transactions so it carries the column, backfills every row still
+# `SELECT *` view non_deleted_transactions so it carries the column (each only on the first
+# apply, while its relation lacks period_month: a replay takes no ACCESS EXCLUSIVE lock and
+# leaves the view alone), backfills every row still
 # NULL and fails loud (count only) if one is left. MUST precede the container swap: the new API
 # writes the column on every transaction insert. One transaction (the backfill and its guard
 # commit together or not at all). Idempotent: every UPDATE is WHERE period_month IS NULL, so a
@@ -3001,6 +3003,30 @@ docker compose \
   psql -U "$PGUSER" -d "$PGDB" -v ON_ERROR_STOP=1 --single-transaction \
   < "$TRANSACTIONS_PERIOD_MONTH_FILE"
 echo "==> transactions period month applied successfully"
+
+# Source: apps/api/drizzle/manual/2026-12-03_transactions_period_month_not_null.sql
+# Sets transactions.period_month NOT NULL (manager-role plan PR 4b). MUST follow the period
+# month step right above (its replay stamps rows an old image wrote) and precede the container
+# swap. Fails loud (count only) on any NULL row; lock_timeout 10s bounds the one ACCESS
+# EXCLUSIVE lock of the first apply. Idempotent: once NOT NULL, a replay prints a NOTICE and
+# takes no table lock. One transaction (SET LOCAL lock_timeout needs it).
+TRANSACTIONS_PERIOD_MONTH_NOT_NULL_FILE="/opt/crm/apps/api/drizzle/manual/2026-12-03_transactions_period_month_not_null.sql"
+
+if [ ! -f "$TRANSACTIONS_PERIOD_MONTH_NOT_NULL_FILE" ]; then
+  echo "ERROR: DDL file not found at $TRANSACTIONS_PERIOD_MONTH_NOT_NULL_FILE — scp-action may have flattened the tree."
+  ls -la /opt/crm/apps/api/drizzle/manual/ 2>/dev/null || true
+  exit 1
+fi
+
+echo "==> Applying transactions period month NOT NULL (one transaction, idempotent) — user=${PGUSER} db=${PGDB}"
+docker compose \
+  -f docker-compose.prod.yml \
+  -f docker-compose.ghcr.yml \
+  --env-file .env.production \
+  exec -T postgres \
+  psql -U "$PGUSER" -d "$PGDB" -v ON_ERROR_STOP=1 --single-transaction \
+  < "$TRANSACTIONS_PERIOD_MONTH_NOT_NULL_FILE"
+echo "==> transactions period month NOT NULL applied successfully"
 
 # Source: apps/api/drizzle/manual/2026-12-03_manager_share_snapshot.sql
 # Adds the nullable manager share columns (users.manager_share_percent, teams/projects

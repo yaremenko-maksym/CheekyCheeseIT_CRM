@@ -141,8 +141,8 @@ describe.skipIf(!hasDatabaseUrl())('projects — MANAGER scope over HTTP (PR 3)'
     await project(PROJ_A_X, SENIOR_X, mgrA.id)
     const tx = (id: string, type: string, projectId: string, party: string) =>
       q(
-        `INSERT INTO transactions (id, type, status, amount, currency, tx_date, created_by, project_id, sender_id, notes, tx_hash)
-         VALUES ($1, $2::transaction_type, 'VALIDATED', 100, 'USD', now(), $3, $4, $5, 'private note', '0xspec')`,
+        `INSERT INTO transactions (id, type, status, amount, currency, tx_date, period_month, created_by, project_id, sender_id, notes, tx_hash)
+         VALUES ($1, $2::transaction_type, 'VALIDATED', 100, 'USD', now(), to_char(now() AT TIME ZONE 'Europe/Kyiv', 'YYYY-MM'), $3, $4, $5, 'private note', '0xspec')`,
         [id, type, app.admin.id, projectId, party],
       )
     await tx(TX_A_INCOME, 'SENIOR_INCOME', PROJ_A, SENIOR_A)

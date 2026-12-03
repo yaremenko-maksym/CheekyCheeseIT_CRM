@@ -28,6 +28,7 @@ import {
 import * as schema from '../database/schema'
 import { hasDatabaseUrl } from '../test/require-real-db'
 import { resolveTransactionDate } from '../finance/transaction-date.util'
+import { withPeriodMonth } from '../finance/period-month.util'
 
 /**
  * PR-2 unified documents list — real backend integration spec.
@@ -360,18 +361,20 @@ describe.skipIf(!hasDatabaseUrl())('PR-2 documents unified list — real backend
     // 4. Transaction for INVOICE doc
     await db
       .insert(transactions)
-      .values({
-        id: TX_INVOICE_ID,
-        type: 'SENIOR_INCOME',
-        status: 'VALIDATED',
-        amount: '5000',
-        currency: 'USD',
-        senderId: ARTEM.id,
-        receiverId: ADMIN.id,
-        invoiceDocumentId: DOC_INVOICE_ID,
-        createdBy: ADMIN.id,
-        txDate: resolveTransactionDate(null),
-      })
+      .values(
+        withPeriodMonth({
+          id: TX_INVOICE_ID,
+          type: 'SENIOR_INCOME',
+          status: 'VALIDATED',
+          amount: '5000',
+          currency: 'USD',
+          senderId: ARTEM.id,
+          receiverId: ADMIN.id,
+          invoiceDocumentId: DOC_INVOICE_ID,
+          createdBy: ADMIN.id,
+          txDate: resolveTransactionDate(null),
+        }),
+      )
       .onConflictDoNothing()
 
     // 5. COMPANY signature only — INVOICE badge should be 'ready' (missing COUNTERPARTY)
@@ -392,18 +395,20 @@ describe.skipIf(!hasDatabaseUrl())('PR-2 documents unified list — real backend
     // 6. Transaction for RECEIPT doc — status VALIDATED
     await db
       .insert(transactions)
-      .values({
-        id: TX_RECEIPT_ID,
-        type: 'SENIOR_INCOME',
-        status: 'VALIDATED',
-        amount: '1000',
-        currency: 'USD',
-        senderId: DMYTRO.id,
-        receiverId: ADMIN.id,
-        receiptDocumentId: DOC_RECEIPT_ID,
-        createdBy: ADMIN.id,
-        txDate: resolveTransactionDate(null),
-      })
+      .values(
+        withPeriodMonth({
+          id: TX_RECEIPT_ID,
+          type: 'SENIOR_INCOME',
+          status: 'VALIDATED',
+          amount: '1000',
+          currency: 'USD',
+          senderId: DMYTRO.id,
+          receiverId: ADMIN.id,
+          receiptDocumentId: DOC_RECEIPT_ID,
+          createdBy: ADMIN.id,
+          txDate: resolveTransactionDate(null),
+        }),
+      )
       .onConflictDoNothing()
   }, 30_000)
 

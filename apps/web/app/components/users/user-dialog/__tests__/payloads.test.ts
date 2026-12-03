@@ -1056,16 +1056,16 @@ const EDIT_DEPS = {
   editingUser: SNAPSHOT,
   hrIds: ['hr1'],
   exchangeRates: RATES,
+  // the seeded senior team, as untouched (CR5-L-1: team fields are sent only when changed)
+  seededTeam: { hrIds: ['hr1'], telegramChannel: null },
 }
 
 describe('buildEditUpdatePayload', () => {
-  it('untouched SENIOR: no email, no share, no payment slice; exact shape', () => {
+  it('untouched SENIOR: no email, no share, no team fields, no payment slice; exact shape', () => {
     expect(buildEditUpdatePayload(makeEditValue(), EDIT_DEPS)).toStrictEqual({
       displayName: 'Ann',
       telegram: null,
       phone: null,
-      hrIds: ['hr1'],
-      teamTelegramChannel: null,
       registrationAddress: null,
     })
   })
@@ -1117,16 +1117,17 @@ describe('buildEditUpdatePayload', () => {
   })
 
   it('normalizedTeamChannel: blank -> null, @-prefixed stripped, bare kept, trimmed', () => {
+    const deps = { ...EDIT_DEPS, seededTeam: { hrIds: ['hr1'], telegramChannel: 'old' } }
     expect(
-      buildEditUpdatePayload(makeEditValue({ teamTelegramChannel: '   ' }), EDIT_DEPS)
+      buildEditUpdatePayload(makeEditValue({ teamTelegramChannel: '   ' }), deps)
         .teamTelegramChannel,
     ).toBeNull()
     expect(
-      buildEditUpdatePayload(makeEditValue({ teamTelegramChannel: ' @team ' }), EDIT_DEPS)
+      buildEditUpdatePayload(makeEditValue({ teamTelegramChannel: ' @team ' }), deps)
         .teamTelegramChannel,
     ).toBe('team')
     expect(
-      buildEditUpdatePayload(makeEditValue({ teamTelegramChannel: 'team' }), EDIT_DEPS)
+      buildEditUpdatePayload(makeEditValue({ teamTelegramChannel: 'team' }), deps)
         .teamTelegramChannel,
     ).toBe('team')
   })

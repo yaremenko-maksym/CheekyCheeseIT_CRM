@@ -2,7 +2,15 @@ import { useNavigate } from '@tanstack/react-router'
 import { useMutation, type QueryClient } from '@tanstack/react-query'
 import { useLingui } from '@lingui/react/macro'
 import type { AxiosError } from 'axios'
-import type { AdminUpdateUserDto, CreateDropDto, CreateUserDto, UserProfileDto } from '@crm/shared'
+import type {
+  AdminUpdateUserDto,
+  CreateDropDto,
+  CreateUserDto,
+  managerCreateDropSchema,
+  managerCreateUserSchema,
+  UserProfileDto,
+} from '@crm/shared'
+import type { z } from 'zod'
 import { toast } from 'sonner'
 import { api } from '@/lib/axios'
 import { getApiErrorMessage } from '@/lib/axios-utils'
@@ -16,6 +24,8 @@ type UseUserDialogMutationsArgs = {
   setHasContract: (value: boolean) => void
   editingUser: UserProfileDto | null | undefined
   onClose: () => void
+  /** A MANAGER create (manager-role plan PR 3): no contract wizard, the dialog closes on success. */
+  closeOnCreate?: boolean
 }
 
 /**
@@ -32,6 +42,7 @@ export function useUserDialogMutations({
   setHasContract,
   editingUser,
   onClose,
+  closeOnCreate = false,
 }: UseUserDialogMutationsArgs) {
   const { t } = useLingui()
   const navigate = useNavigate()
@@ -61,8 +72,22 @@ export function useUserDialogMutations({
   ): string => getApiErrorMessage(err, fallback)
 
   const createMutation = useMutation({
-    mutationFn: (data: CreateUserDto) => api.post<UserProfileDto>('/users', data),
+    mutationFn: (data: CreateUserDto | z.output<typeof managerCreateUserSchema>) =>
+      api.post<UserProfileDto>('/users', data),
     onSuccess: (res, variables) => {
+      const isJoinDrop = variables.role === 'SENIOR' && variables.teamMode === 'JOIN_DROP_TEAM'
+      if (closeOnCreate) {
+        // The contract endpoints are ADMIN-only, so a MANAGER's create ends at step 1.
+        void queryClient.invalidateQueries({ queryKey: ['users-admin'] })
+        void queryClient.invalidateQueries({ queryKey: ['users'] })
+        void queryClient.invalidateQueries({ queryKey: ['teams'] })
+        void queryClient.invalidateQueries({ queryKey: ['projects'] })
+        toast.success(isJoinDrop ? t`Сеньйора додано до команди дропа` : t`Користувача створено`, {
+          duration: 4500,
+        })
+        onClose()
+        return
+      }
       const newUserId = (res.data as UserProfileDto).id
       // A3-3 wizard: store created user id and advance to step 2.
       // Do NOT close dialog — user continues to contract step.
@@ -71,7 +96,6 @@ export function useUserDialogMutations({
       // Drop role - phase 1 fix (AC8): SENIOR with JOIN_DROP_TEAM gets a
       // tailored toast — show it after all 3 steps at wizard close instead.
       // For non-senior creates keep silent here (success shown at wizard end).
-      const isJoinDrop = variables.role === 'SENIOR' && variables.teamMode === 'JOIN_DROP_TEAM'
       if (isJoinDrop) {
         toast.success(t`Сеньйора додано до команди дропа`, { duration: 4500 })
       }
@@ -92,7 +116,7 @@ export function useUserDialogMutations({
   // — we navigate to the new team detail page on success (mirrors the legacy
   // CreateDropDialog flow now folded into UserDialog).
   const createDropMutation = useMutation({
-    mutationFn: (data: CreateDropDto) =>
+    mutationFn: (data: CreateDropDto | z.output<typeof managerCreateDropSchema>) =>
       api.post<{ user: UserProfileDto; team: { id: string } }>('/users/drops', data),
     onSuccess: (res) => {
       void queryClient.invalidateQueries({ queryKey: ['users-admin'] })

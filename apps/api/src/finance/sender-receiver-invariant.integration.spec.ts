@@ -52,6 +52,7 @@ import { transactions, users } from '../database/schema'
 import * as schema from '../database/schema'
 import { hasDatabaseUrl } from '../test/require-real-db'
 import { resolveTransactionDate } from './transaction-date.util'
+import { withPeriodMonth } from './period-month.util'
 
 const CONSTRAINT_NAME = 'ck_transactions_sender_ne_receiver'
 
@@ -121,16 +122,18 @@ describe.skipIf(!hasDatabaseUrl())(
     it('AC2-a: sender != receiver (both set, different) → INSERT succeeds', async () => {
       const [row] = await db
         .insert(transactions)
-        .values({
-          type: 'EXPENSE',
-          status: 'PAID',
-          amount: '10',
-          currency: 'USD',
-          senderId: USER_A_ID,
-          receiverId: USER_B_ID,
-          createdBy: USER_A_ID,
-          txDate: resolveTransactionDate(null),
-        })
+        .values(
+          withPeriodMonth({
+            type: 'EXPENSE',
+            status: 'PAID',
+            amount: '10',
+            currency: 'USD',
+            senderId: USER_A_ID,
+            receiverId: USER_B_ID,
+            createdBy: USER_A_ID,
+            txDate: resolveTransactionDate(null),
+          }),
+        )
         .returning()
       expect(row).toBeDefined()
       expect(row!.senderId).toBe(USER_A_ID)
@@ -139,16 +142,18 @@ describe.skipIf(!hasDatabaseUrl())(
 
     it('AC2-b (RED-PROOF): sender === receiver (both set, EQUAL) → INSERT rejected by the DB CHECK', async () => {
       await expect(
-        db.insert(transactions).values({
-          type: 'EXPENSE',
-          status: 'PAID',
-          amount: '10',
-          currency: 'USD',
-          senderId: USER_A_ID,
-          receiverId: USER_A_ID,
-          createdBy: USER_A_ID,
-          txDate: resolveTransactionDate(null),
-        }),
+        db.insert(transactions).values(
+          withPeriodMonth({
+            type: 'EXPENSE',
+            status: 'PAID',
+            amount: '10',
+            currency: 'USD',
+            senderId: USER_A_ID,
+            receiverId: USER_A_ID,
+            createdBy: USER_A_ID,
+            txDate: resolveTransactionDate(null),
+          }),
+        ),
       ).rejects.toMatchObject({
         // drizzle-orm wraps query failures in a DrizzleQueryError — the
         // original pg error (the one carrying `.code`/`.constraint`) lives
@@ -171,17 +176,19 @@ describe.skipIf(!hasDatabaseUrl())(
     it('AC2-c: one side NULL (sender set, receiver null) → INSERT succeeds', async () => {
       const [row] = await db
         .insert(transactions)
-        .values({
-          type: 'EXPENSE',
-          status: 'PAID',
-          amount: '10',
-          currency: 'USD',
-          senderId: USER_A_ID,
-          receiverId: null,
-          receiverLabel: 'Office supplies',
-          createdBy: USER_A_ID,
-          txDate: resolveTransactionDate(null),
-        })
+        .values(
+          withPeriodMonth({
+            type: 'EXPENSE',
+            status: 'PAID',
+            amount: '10',
+            currency: 'USD',
+            senderId: USER_A_ID,
+            receiverId: null,
+            receiverLabel: 'Office supplies',
+            createdBy: USER_A_ID,
+            txDate: resolveTransactionDate(null),
+          }),
+        )
         .returning()
       expect(row).toBeDefined()
       expect(row!.senderId).toBe(USER_A_ID)
@@ -191,16 +198,18 @@ describe.skipIf(!hasDatabaseUrl())(
     it('AC2-c (mirror): one side NULL (receiver set, sender null) → INSERT succeeds', async () => {
       const [row] = await db
         .insert(transactions)
-        .values({
-          type: 'SALARY',
-          status: 'PENDING',
-          amount: '10',
-          currency: 'USD',
-          senderId: null,
-          receiverId: USER_B_ID,
-          createdBy: USER_A_ID,
-          txDate: resolveTransactionDate(null),
-        })
+        .values(
+          withPeriodMonth({
+            type: 'SALARY',
+            status: 'PENDING',
+            amount: '10',
+            currency: 'USD',
+            senderId: null,
+            receiverId: USER_B_ID,
+            createdBy: USER_A_ID,
+            txDate: resolveTransactionDate(null),
+          }),
+        )
         .returning()
       expect(row).toBeDefined()
       expect(row!.senderId).toBeNull()
@@ -210,18 +219,20 @@ describe.skipIf(!hasDatabaseUrl())(
     it('AC2-d (the trap): BOTH sides NULL → INSERT succeeds (NOT rejected — most rows are shaped like this)', async () => {
       const [row] = await db
         .insert(transactions)
-        .values({
-          type: 'EXPENSE',
-          status: 'PAID',
-          amount: '10',
-          currency: 'USD',
-          senderId: null,
-          senderLabel: 'CheekyCheeseIT',
-          receiverId: null,
-          receiverLabel: 'Office supplies',
-          createdBy: USER_A_ID,
-          txDate: resolveTransactionDate(null),
-        })
+        .values(
+          withPeriodMonth({
+            type: 'EXPENSE',
+            status: 'PAID',
+            amount: '10',
+            currency: 'USD',
+            senderId: null,
+            senderLabel: 'CheekyCheeseIT',
+            receiverId: null,
+            receiverLabel: 'Office supplies',
+            createdBy: USER_A_ID,
+            txDate: resolveTransactionDate(null),
+          }),
+        )
         .returning()
       expect(row).toBeDefined()
       expect(row!.senderId).toBeNull()
@@ -248,17 +259,19 @@ describe.skipIf(!hasDatabaseUrl())(
       // is a real, persistent table constraint and not a one-shot statement
       // trigger that only fires once.
       await expect(
-        db.insert(transactions).values({
-          id: randomUUID(),
-          type: 'EXPENSE',
-          status: 'PAID',
-          amount: '5',
-          currency: 'USD',
-          senderId: USER_B_ID,
-          receiverId: USER_B_ID,
-          createdBy: USER_A_ID,
-          txDate: resolveTransactionDate(null),
-        }),
+        db.insert(transactions).values(
+          withPeriodMonth({
+            id: randomUUID(),
+            type: 'EXPENSE',
+            status: 'PAID',
+            amount: '5',
+            currency: 'USD',
+            senderId: USER_B_ID,
+            receiverId: USER_B_ID,
+            createdBy: USER_A_ID,
+            txDate: resolveTransactionDate(null),
+          }),
+        ),
       ).rejects.toMatchObject({ cause: { code: '23514', constraint: CONSTRAINT_NAME } })
     })
   },

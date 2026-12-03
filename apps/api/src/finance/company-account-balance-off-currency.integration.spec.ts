@@ -13,6 +13,7 @@ import { hasDatabaseUrl } from '../test/require-real-db'
 import { transactions, users } from '../database/schema'
 import * as schema from '../database/schema'
 import { resolveTransactionDate } from './transaction-date.util'
+import { withPeriodMonth } from './period-month.util'
 
 /**
  * C-3 (mega-audit wave 2, AC8) — company-account off-currency integrity
@@ -239,7 +240,7 @@ describe.skipIf(!hasDatabaseUrl())(
       //  2. A row after the settle flip: PAID, COMPANY_ACCOUNT, USDT on both
       //     the currency and the accumulator label.
       await db.insert(transactions).values([
-        {
+        withPeriodMonth({
           id: TX_FRESH_IOU,
           type: 'SENIOR_PENDING_PAYOUT',
           status: 'PENDING_PAYMENT',
@@ -251,8 +252,8 @@ describe.skipIf(!hasDatabaseUrl())(
           receiverId: ADMIN_ID,
           createdBy: ADMIN_ID,
           txDate: resolveTransactionDate(null),
-        },
-        {
+        }),
+        withPeriodMonth({
           id: TX_SETTLED_OK,
           type: 'SENIOR_INCOME',
           status: 'PAID',
@@ -264,7 +265,7 @@ describe.skipIf(!hasDatabaseUrl())(
           receiverId: ADMIN_ID,
           createdBy: ADMIN_ID,
           txDate: resolveTransactionDate(null),
-        },
+        }),
       ])
 
       await expect(computeCompanyAccountBalanceFromLedger(db)).resolves.toEqual(expect.any(Number))
@@ -273,34 +274,38 @@ describe.skipIf(!hasDatabaseUrl())(
     it('AC9: a reverted IOU with a ZERO accumulator is not company money and does not trip the guard', async () => {
       // The `settled_amount IS NOT NULL AND <> 0` narrowing: a row that never
       // actually took money out of the account has nothing to misreport.
-      await db.insert(transactions).values({
-        id: TX_REVERTED_UNLABELLED,
-        type: 'SENIOR_PENDING_PAYOUT',
-        status: 'PENDING_PAYMENT',
-        amount: '0',
-        currency: 'USDT',
-        fundingSource: 'COMPANY_ACCOUNT',
-        settledAmount: '0',
-        settledCurrency: null,
-        receiverId: ADMIN_ID,
-        createdBy: ADMIN_ID,
-        txDate: resolveTransactionDate(null),
-      })
+      await db.insert(transactions).values(
+        withPeriodMonth({
+          id: TX_REVERTED_UNLABELLED,
+          type: 'SENIOR_PENDING_PAYOUT',
+          status: 'PENDING_PAYMENT',
+          amount: '0',
+          currency: 'USDT',
+          fundingSource: 'COMPANY_ACCOUNT',
+          settledAmount: '0',
+          settledCurrency: null,
+          receiverId: ADMIN_ID,
+          createdBy: ADMIN_ID,
+          txDate: resolveTransactionDate(null),
+        }),
+      )
 
       await expect(computeCompanyAccountBalanceFromLedger(db)).resolves.toEqual(expect.any(Number))
     })
 
     it('a legitimate all-USDT ledger does NOT throw (no false positive)', async () => {
-      await db.insert(transactions).values({
-        id: TX_OK_DEPOSIT,
-        type: 'COMPANY_DEPOSIT',
-        status: 'PAID',
-        amount: '100',
-        currency: 'USDT',
-        senderId: ADMIN_ID,
-        createdBy: ADMIN_ID,
-        txDate: resolveTransactionDate(null),
-      })
+      await db.insert(transactions).values(
+        withPeriodMonth({
+          id: TX_OK_DEPOSIT,
+          type: 'COMPANY_DEPOSIT',
+          status: 'PAID',
+          amount: '100',
+          currency: 'USDT',
+          senderId: ADMIN_ID,
+          createdBy: ADMIN_ID,
+          txDate: resolveTransactionDate(null),
+        }),
+      )
 
       await expect(computeCompanyAccountBalanceFromLedger(db)).resolves.not.toThrow()
     })
@@ -309,16 +314,18 @@ describe.skipIf(!hasDatabaseUrl())(
       // Legacy EXPENSE with NO fundingSource marker — never counted as company
       // money by any of the 8 SUM terms, so a non-USDT currency here is not a
       // "company row in the wrong currency" — it's simply not a company row.
-      await db.insert(transactions).values({
-        id: TX_OFF_CURRENCY_EXPENSE,
-        type: 'EXPENSE',
-        status: 'PAID',
-        amount: '250',
-        currency: 'UAH',
-        senderId: ADMIN_ID,
-        createdBy: ADMIN_ID,
-        txDate: resolveTransactionDate(null),
-      })
+      await db.insert(transactions).values(
+        withPeriodMonth({
+          id: TX_OFF_CURRENCY_EXPENSE,
+          type: 'EXPENSE',
+          status: 'PAID',
+          amount: '250',
+          currency: 'UAH',
+          senderId: ADMIN_ID,
+          createdBy: ADMIN_ID,
+          txDate: resolveTransactionDate(null),
+        }),
+      )
 
       await expect(computeCompanyAccountBalanceFromLedger(db)).resolves.not.toThrow()
     })

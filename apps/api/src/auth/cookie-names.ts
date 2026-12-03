@@ -16,11 +16,9 @@
  * prefix requires the `Secure` attribute, which requires HTTPS (see
  * `auth.controller.ts`'s constructor doc for the full sibling-subdomain
  * rationale). `*_LEGACY` names are the permanent name in every other
- * environment (dev/test/CI). For the JWT cookie specifically, the legacy
- * name is ALSO a bounded fallback accepted in production alongside the
- * hardened cookie — see `jwt.guard.ts`'s `LEGACY_JWT_COOKIE_FALLBACK_CUTOFF`
- * for that window (the OAuth state cookie has no such fallback — it is
- * short-lived, single-use, and cleared immediately after the callback).
+ * environment (dev/test/CI). Production never accepts a `*_LEGACY` name: the
+ * bounded production fallback for the JWT cookie ended on 2026-08-07 and was
+ * removed (#458).
  *
  * The OAuth-state pair is only ever read/written within `auth.controller.ts`
  * itself (no second file to drift against today), but is defined here

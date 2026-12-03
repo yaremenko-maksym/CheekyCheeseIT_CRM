@@ -67,6 +67,7 @@ import { HrAccessService } from '../common/hr-access.service'
 import { hasDatabaseUrl } from '../test/require-real-db'
 import { makeNotificationsStub } from '../notifications/__test-helpers__/notifications-stub'
 import { resolveTransactionDate } from './transaction-date.util'
+import { withPeriodMonth } from './period-month.util'
 
 // ---------------------------------------------------------------------------
 // Personas — namespace bd5e0000-*
@@ -231,18 +232,20 @@ describe.skipIf(!hasDatabaseUrl())(
       const before = await svc.getSummary(ADMIN_1)
 
       const db = drizzle(_pool!, { schema })
-      await db.insert(transactions).values({
-        id: ALL_EXTRA_TX_IDS[0]!,
-        type: 'ADMIN_INCOME',
-        status: 'PAID',
-        amount: '1234.56',
-        currency: 'USDT',
-        senderLabel: 'Client Co',
-        receiverId: ADMIN_1.id,
-        projectId: PROJECT_1,
-        createdBy: ADMIN_1.id,
-        txDate: resolveTransactionDate(null),
-      })
+      await db.insert(transactions).values(
+        withPeriodMonth({
+          id: ALL_EXTRA_TX_IDS[0]!,
+          type: 'ADMIN_INCOME',
+          status: 'PAID',
+          amount: '1234.56',
+          currency: 'USDT',
+          senderLabel: 'Client Co',
+          receiverId: ADMIN_1.id,
+          projectId: PROJECT_1,
+          createdBy: ADMIN_1.id,
+          txDate: resolveTransactionDate(null),
+        }),
+      )
 
       const afterInsert = await svc.getSummary(ADMIN_1)
       expect(afterInsert.totalIncome).toBeCloseTo(before.totalIncome + 1234.56, 6)
@@ -257,19 +260,21 @@ describe.skipIf(!hasDatabaseUrl())(
       const before = await svc.getSeniorSummary(SENIOR_1)
 
       const db = drizzle(_pool!, { schema })
-      await db.insert(transactions).values({
-        id: ALL_EXTRA_TX_IDS[2]!,
-        type: 'SENIOR_INCOME',
-        status: 'PAID',
-        amount: '1000',
-        currency: 'USDT',
-        senderLabel: 'Client Co',
-        receiverId: SENIOR_1.id,
-        projectId: PROJECT_1,
-        seniorSharePercent: 26,
-        createdBy: SENIOR_1.id,
-        txDate: resolveTransactionDate(null),
-      })
+      await db.insert(transactions).values(
+        withPeriodMonth({
+          id: ALL_EXTRA_TX_IDS[2]!,
+          type: 'SENIOR_INCOME',
+          status: 'PAID',
+          amount: '1000',
+          currency: 'USDT',
+          senderLabel: 'Client Co',
+          receiverId: SENIOR_1.id,
+          projectId: PROJECT_1,
+          seniorSharePercent: 26,
+          createdBy: SENIOR_1.id,
+          txDate: resolveTransactionDate(null),
+        }),
+      )
 
       // Gross 1000 × 26% = 260 senior share.
       const afterInsert = await svc.getSeniorSummary(SENIOR_1)
@@ -288,19 +293,21 @@ describe.skipIf(!hasDatabaseUrl())(
       const before = await svc.getDropSelfSummary(DROP_1)
 
       const db = drizzle(_pool!, { schema })
-      await db.insert(transactions).values({
-        id: ALL_EXTRA_TX_IDS[3]!,
-        type: 'PAYOUT_DROP',
-        status: 'PAID',
-        amount: '150',
-        currency: 'USDT',
-        senderLabel: 'COMPANY',
-        receiverId: DROP_1.id,
-        recipientId: DROP_1.id,
-        projectId: PROJECT_1,
-        createdBy: ADMIN_1.id,
-        txDate: resolveTransactionDate(null),
-      })
+      await db.insert(transactions).values(
+        withPeriodMonth({
+          id: ALL_EXTRA_TX_IDS[3]!,
+          type: 'PAYOUT_DROP',
+          status: 'PAID',
+          amount: '150',
+          currency: 'USDT',
+          senderLabel: 'COMPANY',
+          receiverId: DROP_1.id,
+          recipientId: DROP_1.id,
+          projectId: PROJECT_1,
+          createdBy: ADMIN_1.id,
+          txDate: resolveTransactionDate(null),
+        }),
+      )
 
       const afterInsert = await svc.getDropSelfSummary(DROP_1)
       expect(afterInsert.balance).toBeCloseTo(before.balance + 150, 6)
@@ -315,18 +322,20 @@ describe.skipIf(!hasDatabaseUrl())(
       const before = await balanceSvc.getAdminBalance(ADMIN_1.id, 'USDT')
 
       const db = drizzle(_pool!, { schema })
-      await db.insert(transactions).values({
-        id: ALL_EXTRA_TX_IDS[4]!,
-        type: 'DIVIDEND_TO_ADMIN',
-        status: 'PAID',
-        amount: '80',
-        currency: 'USDT',
-        senderLabel: 'COMPANY',
-        receiverId: ADMIN_1.id,
-        recipientId: ADMIN_1.id,
-        createdBy: ADMIN_1.id,
-        txDate: resolveTransactionDate(null),
-      })
+      await db.insert(transactions).values(
+        withPeriodMonth({
+          id: ALL_EXTRA_TX_IDS[4]!,
+          type: 'DIVIDEND_TO_ADMIN',
+          status: 'PAID',
+          amount: '80',
+          currency: 'USDT',
+          senderLabel: 'COMPANY',
+          receiverId: ADMIN_1.id,
+          recipientId: ADMIN_1.id,
+          createdBy: ADMIN_1.id,
+          txDate: resolveTransactionDate(null),
+        }),
+      )
 
       const afterInsert = await balanceSvc.getAdminBalance(ADMIN_1.id, 'USDT')
       expect(afterInsert.balance).toBeCloseTo(before.balance + 80, 6)
@@ -342,18 +351,20 @@ describe.skipIf(!hasDatabaseUrl())(
 
       const db = drizzle(_pool!, { schema })
       // seniorSharePercent NULL ⇒ amount used AS-IS (settleByCompany-style NET row).
-      await db.insert(transactions).values({
-        id: ALL_EXTRA_TX_IDS[5]!,
-        type: 'SENIOR_INCOME',
-        status: 'PAID',
-        amount: '90',
-        currency: 'USDT',
-        senderLabel: 'COMPANY',
-        receiverId: SENIOR_1.id,
-        projectId: PROJECT_1,
-        createdBy: ADMIN_1.id,
-        txDate: resolveTransactionDate(null),
-      })
+      await db.insert(transactions).values(
+        withPeriodMonth({
+          id: ALL_EXTRA_TX_IDS[5]!,
+          type: 'SENIOR_INCOME',
+          status: 'PAID',
+          amount: '90',
+          currency: 'USDT',
+          senderLabel: 'COMPANY',
+          receiverId: SENIOR_1.id,
+          projectId: PROJECT_1,
+          createdBy: ADMIN_1.id,
+          txDate: resolveTransactionDate(null),
+        }),
+      )
 
       const afterInsert = await balanceSvc.getSeniorBalance(SENIOR_1.id, 'USDT')
       expect(afterInsert.balance).toBeCloseTo(before.balance + 90, 6)
@@ -368,18 +379,20 @@ describe.skipIf(!hasDatabaseUrl())(
       const before = await balanceSvc.getTotalEarned(SENIOR_1.id, 'USDT')
 
       const db = drizzle(_pool!, { schema })
-      await db.insert(transactions).values({
-        id: ALL_EXTRA_TX_IDS[6]!,
-        type: 'SENIOR_INCOME',
-        status: 'PAID',
-        amount: '65',
-        currency: 'USDT',
-        senderLabel: 'COMPANY',
-        receiverId: SENIOR_1.id,
-        projectId: PROJECT_1,
-        createdBy: ADMIN_1.id,
-        txDate: resolveTransactionDate(null),
-      })
+      await db.insert(transactions).values(
+        withPeriodMonth({
+          id: ALL_EXTRA_TX_IDS[6]!,
+          type: 'SENIOR_INCOME',
+          status: 'PAID',
+          amount: '65',
+          currency: 'USDT',
+          senderLabel: 'COMPANY',
+          receiverId: SENIOR_1.id,
+          projectId: PROJECT_1,
+          createdBy: ADMIN_1.id,
+          txDate: resolveTransactionDate(null),
+        }),
+      )
 
       const afterInsert = await balanceSvc.getTotalEarned(SENIOR_1.id, 'USDT')
       expect(afterInsert.totalEarned).toBeCloseTo(before.totalEarned + 65, 6)
@@ -394,16 +407,18 @@ describe.skipIf(!hasDatabaseUrl())(
       const before = await computeCompanyAccountBalanceFromLedger(dbSvc.db)
 
       const db = drizzle(_pool!, { schema })
-      await db.insert(transactions).values({
-        id: ALL_EXTRA_TX_IDS[7]!,
-        type: 'COMPANY_DEPOSIT',
-        status: 'PAID',
-        amount: '333',
-        currency: 'USDT',
-        senderId: SENIOR_1.id,
-        createdBy: SENIOR_1.id,
-        txDate: resolveTransactionDate(null),
-      })
+      await db.insert(transactions).values(
+        withPeriodMonth({
+          id: ALL_EXTRA_TX_IDS[7]!,
+          type: 'COMPANY_DEPOSIT',
+          status: 'PAID',
+          amount: '333',
+          currency: 'USDT',
+          senderId: SENIOR_1.id,
+          createdBy: SENIOR_1.id,
+          txDate: resolveTransactionDate(null),
+        }),
+      )
 
       const afterInsert = await computeCompanyAccountBalanceFromLedger(dbSvc.db)
       expect(afterInsert).toBeCloseTo(before + 333, 6)
@@ -420,18 +435,20 @@ describe.skipIf(!hasDatabaseUrl())(
 
       const db = drizzle(_pool!, { schema })
       const now = new Date()
-      await db.insert(transactions).values({
-        id: ALL_EXTRA_TX_IDS[8]!,
-        type: 'ADMIN_INCOME',
-        status: 'PAID',
-        amount: '42',
-        currency: 'USDT',
-        senderLabel: 'Client Co',
-        receiverId: ADMIN_1.id,
-        projectId: PROJECT_1,
-        txDate: now,
-        createdBy: ADMIN_1.id,
-      })
+      await db.insert(transactions).values(
+        withPeriodMonth({
+          id: ALL_EXTRA_TX_IDS[8]!,
+          type: 'ADMIN_INCOME',
+          status: 'PAID',
+          amount: '42',
+          currency: 'USDT',
+          senderLabel: 'Client Co',
+          receiverId: ADMIN_1.id,
+          projectId: PROJECT_1,
+          txDate: now,
+          createdBy: ADMIN_1.id,
+        }),
+      )
 
       // PROJECT_1 now HAS a this-month income row → one fewer unpaid project.
       const afterInsert = await adminSummarySvc.getSummary(ADMIN_1)
@@ -447,18 +464,20 @@ describe.skipIf(!hasDatabaseUrl())(
 
     it('AdminSummaryService.getSummary.activeTransactions — a deleted PENDING row disappears from the feed', async () => {
       const db = drizzle(_pool!, { schema })
-      await db.insert(transactions).values({
-        id: ALL_EXTRA_TX_IDS[9]!,
-        type: 'SENIOR_INCOME',
-        status: 'PENDING',
-        amount: '10',
-        currency: 'USDT',
-        senderLabel: 'Client Co',
-        receiverId: SENIOR_1.id,
-        projectId: PROJECT_1,
-        createdBy: SENIOR_1.id,
-        txDate: resolveTransactionDate(null),
-      })
+      await db.insert(transactions).values(
+        withPeriodMonth({
+          id: ALL_EXTRA_TX_IDS[9]!,
+          type: 'SENIOR_INCOME',
+          status: 'PENDING',
+          amount: '10',
+          currency: 'USDT',
+          senderLabel: 'Client Co',
+          receiverId: SENIOR_1.id,
+          projectId: PROJECT_1,
+          createdBy: SENIOR_1.id,
+          txDate: resolveTransactionDate(null),
+        }),
+      )
 
       const afterInsert = await adminSummarySvc.getSummary(ADMIN_1)
       expect(afterInsert.activeTransactions.find((t) => t.id === ALL_EXTRA_TX_IDS[9])).toBeDefined()
@@ -482,18 +501,20 @@ describe.skipIf(!hasDatabaseUrl())(
       const baselineSubmitted = before.totals.submittedProjects
 
       const db = drizzle(_pool!, { schema })
-      await db.insert(transactions).values({
-        id: ALL_EXTRA_TX_IDS[10]!,
-        type: 'SENIOR_INCOME',
-        status: 'VALIDATED',
-        amount: '77',
-        currency: 'USDT',
-        senderLabel: 'Client Co',
-        receiverId: SENIOR_1.id,
-        projectId: PROJECT_1,
-        txDate: new Date(),
-        createdBy: SENIOR_1.id,
-      })
+      await db.insert(transactions).values(
+        withPeriodMonth({
+          id: ALL_EXTRA_TX_IDS[10]!,
+          type: 'SENIOR_INCOME',
+          status: 'VALIDATED',
+          amount: '77',
+          currency: 'USDT',
+          senderLabel: 'Client Co',
+          receiverId: SENIOR_1.id,
+          projectId: PROJECT_1,
+          txDate: new Date(),
+          createdBy: SENIOR_1.id,
+        }),
+      )
 
       // PROJECT_1 now has a counted (VALIDATED) SENIOR_INCOME row for the
       // current month → one more "submitted" project.
@@ -513,18 +534,20 @@ describe.skipIf(!hasDatabaseUrl())(
       const baselineCount = before.find((p) => p.id === PROJECT_1)?.incomesCount ?? 0
 
       const db = drizzle(_pool!, { schema })
-      await db.insert(transactions).values({
-        id: ALL_EXTRA_TX_IDS[11]!,
-        type: 'DROP_INCOME',
-        status: 'PENDING',
-        amount: '55',
-        currency: 'USDT',
-        senderLabel: 'Client Co',
-        receiverId: DROP_1.id,
-        projectId: PROJECT_1,
-        createdBy: DROP_1.id,
-        txDate: resolveTransactionDate(null),
-      })
+      await db.insert(transactions).values(
+        withPeriodMonth({
+          id: ALL_EXTRA_TX_IDS[11]!,
+          type: 'DROP_INCOME',
+          status: 'PENDING',
+          amount: '55',
+          currency: 'USDT',
+          senderLabel: 'Client Co',
+          receiverId: DROP_1.id,
+          projectId: PROJECT_1,
+          createdBy: DROP_1.id,
+          txDate: resolveTransactionDate(null),
+        }),
+      )
 
       const afterInsert = await projectsSvc.findDropOwnProjects(DROP_1)
       expect(afterInsert.find((p) => p.id === PROJECT_1)?.incomesCount).toBe(baselineCount + 1)
@@ -548,18 +571,20 @@ describe.skipIf(!hasDatabaseUrl())(
       expect(before).toEqual({ state: 'AWAITING_CREATION' })
 
       const db = drizzle(_pool!, { schema })
-      await db.insert(transactions).values({
-        id: ALL_EXTRA_TX_IDS[12]!,
-        type: 'SALARY',
-        status: 'PENDING',
-        amount: '444',
-        currency: 'USDT',
-        senderLabel: 'COMPANY',
-        receiverId: SENIOR_1.id,
-        salaryMonth,
-        createdBy: ADMIN_1.id,
-        txDate: resolveTransactionDate(null),
-      })
+      await db.insert(transactions).values(
+        withPeriodMonth({
+          id: ALL_EXTRA_TX_IDS[12]!,
+          type: 'SALARY',
+          status: 'PENDING',
+          amount: '444',
+          currency: 'USDT',
+          senderLabel: 'COMPANY',
+          receiverId: SENIOR_1.id,
+          salaryMonth,
+          createdBy: ADMIN_1.id,
+          txDate: resolveTransactionDate(null),
+        }),
+      )
 
       const afterInsert = await getOwnSalaryStatus(dbSvc.db, SENIOR_1.id, salaryMonth, salaryConfig)
       expect(afterInsert.state).toBe('EXISTS')

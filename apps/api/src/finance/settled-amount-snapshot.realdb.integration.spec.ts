@@ -64,6 +64,7 @@ import { companyAccount, pendingObligations, transactions, users } from '../data
 import * as schema from '../database/schema'
 import { assertRealDbSchema, hasDatabaseUrl } from '../test/require-real-db'
 import { resolveTransactionDate } from './transaction-date.util'
+import { withPeriodMonth } from './period-month.util'
 
 // ── Stable id namespace sas599- (task-settled-amount-snapshot, PR #599) ─────
 const ADMIN_ID = 'a5990000-0000-4000-aa00-000000000001'
@@ -208,34 +209,38 @@ describe.skipIf(!hasDatabaseUrl())(
       } else {
         await db.insert(companyAccount).values({ walletAddress: WALLET })
       }
-      await db.insert(transactions).values({
-        type: 'COMPANY_DEPOSIT',
-        status: 'PAID',
-        amount: '100000',
-        currency: 'USDT',
-        senderLabel: DEPOSIT_LABEL,
-        createdBy: ADMIN_ID,
-        txDate: resolveTransactionDate(null),
-      })
+      await db.insert(transactions).values(
+        withPeriodMonth({
+          type: 'COMPANY_DEPOSIT',
+          status: 'PAID',
+          amount: '100000',
+          currency: 'USDT',
+          senderLabel: DEPOSIT_LABEL,
+          createdBy: ADMIN_ID,
+          txDate: resolveTransactionDate(null),
+        }),
+      )
 
       // The source IOU (SENIOR_PENDING_PAYOUT) — inserted directly, same
       // shape `bookCompanyObligations` would produce, so this spec stays
       // scoped to settleByCompany's own write behaviour rather than pulling
       // in the whole income-declaration flow.
-      await db.insert(transactions).values({
-        id: SOURCE_TX_ID,
-        type: 'SENIOR_PENDING_PAYOUT',
-        status: 'PENDING_PAYMENT',
-        amount: '560',
-        currency: 'USDT',
-        receiverId: SENIOR_ID,
-        recipientId: SENIOR_ID,
-        senderLabel: 'COMPANY',
-        seniorSharePercent: 26,
-        seniorSharePercentSource: 'PROJECT',
-        createdBy: ADMIN_ID,
-        txDate: resolveTransactionDate(null),
-      })
+      await db.insert(transactions).values(
+        withPeriodMonth({
+          id: SOURCE_TX_ID,
+          type: 'SENIOR_PENDING_PAYOUT',
+          status: 'PENDING_PAYMENT',
+          amount: '560',
+          currency: 'USDT',
+          receiverId: SENIOR_ID,
+          recipientId: SENIOR_ID,
+          senderLabel: 'COMPANY',
+          seniorSharePercent: 26,
+          seniorSharePercentSource: 'PROJECT',
+          createdBy: ADMIN_ID,
+          txDate: resolveTransactionDate(null),
+        }),
+      )
       await db.insert(pendingObligations).values({
         id: OBLIGATION_ID,
         creditorUserId: SENIOR_ID,

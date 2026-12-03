@@ -4,7 +4,13 @@ import { Trans, useLingui } from '@lingui/react/macro'
 import { Pencil, UserPlus } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import type { UserProfileDto } from '@crm/shared'
-import { adminUpdateUserSchema, createDropSchema, createUserSchema } from '@crm/shared'
+import {
+  adminUpdateUserSchema,
+  createDropSchema,
+  createUserSchema,
+  managerCreateDropSchema,
+  managerCreateUserSchema,
+} from '@crm/shared'
 import { toast } from 'sonner'
 import { useAuth } from '@/context/auth'
 import {
@@ -33,7 +39,7 @@ import { useCreateWizard } from './user-dialog/useCreateWizard'
 import { useUserDialogMutations } from './user-dialog/useUserDialogMutations'
 import { useEditingUser } from './user-dialog/useEditingUser'
 import { useUserDialogData } from './user-dialog/useUserDialogData'
-import { useTeamSelection } from './user-dialog/useTeamSelection'
+import { seededTeamChannel, useTeamSelection } from './user-dialog/useTeamSelection'
 
 // Re-exported so existing test imports from '../UserDialog' keep resolving.
 export { WizardStep2 }
@@ -86,6 +92,9 @@ export function UserDialog(props: UserDialogProps) {
   const { editingUser, fullProfileLoadedId } = useEditingUser({ isEdit, open, listUser })
 
   const hrOnly = isCreate ? !!props.hrOnly : false
+  // manager-role plan PR 3: a MANAGER creates through the MANAGER create API — §5 roles, no payout
+  // requisites or personal email, and no contract wizard (its endpoints are ADMIN-only).
+  const managerViewer = isCreate && me?.role === 'MANAGER'
 
   // ── Wizard state (create-mode only) ─────────────────────────────────────
   const {
@@ -138,11 +147,16 @@ export function UserDialog(props: UserDialogProps) {
     setHasContract,
     editingUser,
     onClose: props.onClose,
+    closeOnCreate: managerViewer,
   })
 
   // ── Form ─────────────────────────────────────────────────────────────────
+  const seededChannel = seededTeamChannel(isEdit, editingUser, allTeams)
   const form = useForm({
-    defaultValues: buildUserDialogDefaults(editingUser, { hrOnly }),
+    defaultValues: {
+      ...buildUserDialogDefaults(editingUser, { hrOnly }),
+      teamTelegramChannel: seededChannel,
+    },
     // UX-M-2: after a failed submit, take the user to the first invalid control.
     onSubmitInvalid: () => {
       requestAnimationFrame(() => focusFirstInvalid(document.querySelector('[role="dialog"]')))
@@ -164,7 +178,9 @@ export function UserDialog(props: UserDialogProps) {
           return
         }
         const payload = buildCreateDropPayload(value, { hrIds })
-        const result = createDropSchema.safeParse(payload)
+        const result = (managerViewer ? managerCreateDropSchema : createDropSchema).safeParse(
+          payload,
+        )
         if (!result.success) {
           const first = result.error.issues[0]
           toast.error(
@@ -220,7 +236,10 @@ export function UserDialog(props: UserDialogProps) {
           hrIds,
           exchangeRates,
         })
-        const result = createUserSchema.safeParse(payload)
+        // The MANAGER schema strips what he may not set (requisites, personal email).
+        const result = (managerViewer ? managerCreateUserSchema : createUserSchema).safeParse(
+          payload,
+        )
         if (!result.success) {
           // Surface the first issue inline + as a single toast — the form
           // fields keep their own per-field error indicators below.
@@ -238,6 +257,7 @@ export function UserDialog(props: UserDialogProps) {
           editingUser,
           hrIds,
           exchangeRates,
+          seededTeam: seededTeamRef.current,
         })
         const result = adminUpdateUserSchema.safeParse(payload)
         if (!result.success) {
@@ -255,17 +275,15 @@ export function UserDialog(props: UserDialogProps) {
 
   // ── Team selection (SENIOR/DROP HR) ─────────────────────────
   // Must stay after `useUserDialogData` (reads its lists) and `useForm` (takes `form`).
-  const { selectedHrIds, hrError, setHrError, handleHrChange, selectedHrIdsRef } = useTeamSelection(
-    form,
-    {
+  const { selectedHrIds, hrError, setHrError, handleHrChange, selectedHrIdsRef, seededTeamRef } =
+    useTeamSelection(form, {
       editingUser,
       allTeams,
       hrUsers,
       isCreate,
       isEdit,
       open,
-    },
-  )
+    })
 
   // ut-9: Email change warning. We delay the form-level update until the admin
   // confirms; cancel reverts the field to the original email.
@@ -279,8 +297,14 @@ export function UserDialog(props: UserDialogProps) {
   // stable and re-running on every prop change would clobber user edits in-flight.
   useEffect(() => {
     if (isEdit && editingUser) {
-      // Stryker disable next-line ObjectLiteral: `hrOnly` only feeds the role fallback for a null user; here `editingUser` is non-null (guarded above) so the role always comes from the user and the opts object is unobservable (and hrOnly is false in this mode-locked edit instance anyway)
-      form.reset(buildUserDialogDefaults(editingUser, { hrOnly }))
+      // QA-MED-1 / QA-M-1 (#1571): the same channel as the `useForm` defaults above — the profile
+      // can resolve after the teams query, and a reset that disagrees with the defaults is undone by
+      // the next render of the untouched form, so an untouched save sent `null`.
+      form.reset({
+        // Stryker disable next-line ObjectLiteral: `hrOnly` only feeds the role fallback for a null user; here `editingUser` is non-null (guarded above) so the role always comes from the user and the opts object is unobservable (and hrOnly is false in this mode-locked edit instance anyway)
+        ...buildUserDialogDefaults(editingUser, { hrOnly }),
+        teamTelegramChannel: seededChannel,
+      })
     }
     // Re-seed when the edited user changes AND when the full profile finishes
     // loading (slim list → full /:id). `fullProfileLoadedId` flips from null to
@@ -309,7 +333,7 @@ export function UserDialog(props: UserDialogProps) {
   const submitLabel = isCreate
     ? createMutation.isPending || createDropMutation.isPending
       ? t`Створюємо…`
-      : // Stryker disable next-line StringLiteral: unreachable in the DOM — `submitLabel` is only ever rendered by the `user-dialog-submit` button in the `!isCreate` footer branch below (create mode shows the wizard's own step buttons instead), so this half of the ternary is computed every create-mode render but never inserted anywhere a test (or a user) can observe.
+      : // Rendered only for a MANAGER create (one step); other creates show the wizard's buttons.
         t`Створити`
     : updateMutation.isPending
       ? t`Зберігаємо…`
@@ -341,7 +365,7 @@ export function UserDialog(props: UserDialogProps) {
 
           <CrmDialogBody>
             {/* ── Wizard Stepper (create-mode only) ─────────────────────── */}
-            {isCreate && (
+            {isCreate && !managerViewer && (
               <div className="px-1 pt-2">
                 <CreateWizardStepper current={currentStep} />
               </div>
@@ -381,6 +405,7 @@ export function UserDialog(props: UserDialogProps) {
                 isEdit={isEdit}
                 editingUser={editingUser}
                 hrOnly={hrOnly}
+                managerViewer={managerViewer}
                 isSelfAdminEdit={isSelfAdminEdit}
                 originalEmail={originalEmail}
                 onEmailChangeIntent={setPendingEmailChange}
@@ -398,7 +423,7 @@ export function UserDialog(props: UserDialogProps) {
               {/* ── Section 4: Finance ──────────────────────────────────── */}
               <FinanceSection form={form} isCreate={isCreate} editingUser={editingUser} />
 
-              <PaymentRequisitesSection form={form} />
+              {!managerViewer && <PaymentRequisitesSection form={form} />}
 
               <TeamSection
                 form={form}
@@ -419,7 +444,8 @@ export function UserDialog(props: UserDialogProps) {
 
           <UserDialogFooter
             form={form}
-            isCreate={isCreate}
+            // A MANAGER create is one step: the footer shows the plain submit button.
+            isCreate={isCreate && !managerViewer}
             currentStep={currentStep}
             setCurrentStep={setCurrentStep}
             isPending={isPending}

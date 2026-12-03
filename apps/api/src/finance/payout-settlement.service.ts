@@ -640,7 +640,6 @@ export class PayoutSettlementService {
             dropSharePercentSource: transactions.dropSharePercentSource,
             // manager-role plan PR 4 (AC 2): drop IOUs take the batch's latest income period.
             periodMonth: transactions.periodMonth,
-            txDate: transactions.txDate,
           })
           .from(transactions)
           .where(
