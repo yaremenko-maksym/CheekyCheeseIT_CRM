@@ -12,7 +12,9 @@ export interface LockedBoardCard {
  * Every writer that computes or renumbers a card `position` on the board takes this lock first,
  * in the same order and strength: `InterviewsService.move`, `InterviewsService.create` and the
  * sourcing queue's `createSubmittedInterviewCard`. Two of them on one board therefore run one
- * after the other, and the second reads the first one's committed positions.
+ * after the other, and the second reads the first one's committed positions. `update` and `remove`
+ * take it too, and every board writer takes it before the senior's `users` row (PR #1580 round 2,
+ * CR-M-R2-1: `lockBoardForWrite` in `interviews.service.ts`), so the two locks never cross.
  *
  * Why the whole board and not only the target column: an empty target column has no rows to
  * lock, and the card being moved is not in the target column yet, so a column-scoped lock lets

@@ -45,7 +45,7 @@ function service(opts: { seniorIds?: string[]; interviewSeniorId?: string } = {}
   boardMock.mockReset()
   boardMock.mockImplementation(async () => {
     calls.push('board')
-    throw STOP
+    return [{ id: 'int-1', stage: 'HR_SCREEN' }]
   })
   const del = vi.fn(() => ({
     where: (w: unknown) => (calls.push('delete'), deleted.push(w), Promise.resolve()),
@@ -54,7 +54,12 @@ function service(opts: { seniorIds?: string[]; interviewSeniorId?: string } = {}
     calls.push('update')
     throw STOP
   })
-  const tx = { delete: del, update }
+  // `create`'s first query after the locks (the `max(position)` read).
+  const txSelect = vi.fn(() => {
+    calls.push('select')
+    throw STOP
+  })
+  const tx = { delete: del, update, select: txSelect }
   const transaction = vi.fn(async (fn: (t: unknown) => Promise<unknown>) => fn(tx))
   const findFirst = vi
     .fn()
@@ -139,9 +144,11 @@ describe('InterviewsService.remove — role gate and board scope', () => {
       await svc.remove('int-1', viewer(role))
       expect(accessPolicy.assertManagerOwnsBoard).toHaveBeenCalledWith(viewer(role), IN_SCOPE)
       expect(compileWhere(deleted[0]).params).toEqual(['int-1'])
-      // CR-H-2: the senior lock + re-check run inside the delete's transaction, before the delete.
+      // CR-H-2 / CR-M-R2-1: the board, then the senior lock + re-check, inside the delete's
+      // transaction, before the delete.
+      expect(boardMock).toHaveBeenCalledWith(tx, IN_SCOPE)
       expect(lockMock).toHaveBeenCalledWith(tx, viewer(role), IN_SCOPE)
-      expect(calls).toEqual(['lock', 'delete'])
+      expect(calls).toEqual(['board', 'lock', 'delete'])
     },
   )
 
@@ -167,47 +174,76 @@ describe('InterviewsService.remove — role gate and board scope', () => {
   })
 })
 
-describe('CR-H-2: the MANAGER senior lock runs inside each write transaction, first', () => {
+describe('CR-H-2 / CR-M-R2-1: every board write locks the board, then the senior, then writes', () => {
   const MANAGER = viewer('MANAGER')
-
-  it('create: lock + re-check on the tx, then the board lock', async () => {
-    const { svc, calls, tx } = service()
-    await expect(svc.create({ seniorId: IN_SCOPE } as never, MANAGER)).rejects.toBe(STOP)
-    expect(lockMock).toHaveBeenCalledWith(tx, MANAGER, IN_SCOPE)
-    expect(calls).toEqual(['lock', 'board'])
+  const ops = (svc: InterviewsService, actor: SessionUser) => ({
+    create: () => svc.create({ seniorId: IN_SCOPE } as never, actor),
+    update: () => svc.update('int-1', {} as never, actor),
+    move: () => svc.move('int-1', { stage: 'HIRED', position: 0 } as never, actor),
+    remove: () => svc.remove('int-1', actor),
   })
+  // The first write step of each op after the two locks (`create` reads `max(position)` first).
+  const firstWrite = { create: 'select', update: 'update', move: 'update', remove: 'delete' }
 
-  it('update: lock + re-check on the tx, then the row update', async () => {
-    const { svc, calls, tx } = service({ interviewSeniorId: IN_SCOPE })
-    await expect(svc.update('int-1', {} as never, MANAGER)).rejects.toBe(STOP)
-    expect(lockMock).toHaveBeenCalledWith(tx, MANAGER, IN_SCOPE)
-    expect(calls).toEqual(['lock', 'update'])
-  })
+  it.each(['create', 'update', 'move', 'remove'] as const)(
+    '%s: board lock, then the senior lock + re-check on the same tx, then the write',
+    async (op) => {
+      const { svc, calls, tx } = service({ interviewSeniorId: IN_SCOPE })
+      await ops(svc, MANAGER)
+        [op]()
+        .catch((e: unknown) => {
+          if (e !== STOP) throw e
+        })
+      expect(boardMock).toHaveBeenCalledWith(tx, IN_SCOPE)
+      expect(lockMock).toHaveBeenCalledWith(tx, MANAGER, IN_SCOPE)
+      expect(calls).toEqual(['board', 'lock', firstWrite[op]])
+    },
+  )
 
-  it('move (HIRED seed included): lock + re-check on the tx, then the board lock', async () => {
-    const { svc, calls, tx } = service({ interviewSeniorId: IN_SCOPE })
-    await expect(svc.move('int-1', { stage: 'HIRED', position: 0 } as never, MANAGER)).rejects.toBe(
-      STOP,
-    )
-    expect(lockMock).toHaveBeenCalledWith(tx, MANAGER, IN_SCOPE)
-    expect(calls).toEqual(['lock', 'board'])
-  })
-
-  it.each(['create', 'update', 'move'] as const)(
-    '%s: a senior shared under the lock stops the write before anything else',
+  it.each(['create', 'update', 'move', 'remove'] as const)(
+    '%s: a senior shared under the lock stops the write after the two locks',
     async (op) => {
       const { svc, calls } = service({ interviewSeniorId: IN_SCOPE })
       const refused = new ForbiddenException()
-      lockMock.mockRejectedValue(refused)
-      const run = {
-        create: () => svc.create({ seniorId: IN_SCOPE } as never, MANAGER),
-        update: () => svc.update('int-1', {} as never, MANAGER),
-        move: () => svc.move('int-1', { stage: 'HIRED', position: 0 } as never, MANAGER),
-      }[op]
-      await expect(run()).rejects.toBe(refused)
-      expect(calls).toEqual([])
+      lockMock.mockImplementation(async () => {
+        calls.push('lock')
+        throw refused
+      })
+      await expect(ops(svc, MANAGER)[op]()).rejects.toBe(refused)
+      expect(calls).toEqual(['board', 'lock'])
     },
   )
+
+  // S18-2: the locked senior is re-validated as the pre-check admitted him (a SENIOR).
+  it.each([
+    ['create', 403, 'INTERVIEW_SENIOR_NOT_IN_YOUR_TEAMS'],
+    ['update', 404, 'INTERVIEW_NOT_FOUND'],
+    ['move', 404, 'INTERVIEW_NOT_FOUND'],
+    ['remove', 404, 'INTERVIEW_NOT_FOUND'],
+  ] as const)(
+    '%s: a senior whose role changed under the lock is %i %s, nothing written',
+    async (op, status, code) => {
+      const { svc, calls } = service({ interviewSeniorId: IN_SCOPE })
+      lockMock.mockImplementation(async () => {
+        calls.push('lock')
+        return { role: 'HR', archivedAt: null }
+      })
+      const err = await ops(svc, MANAGER)[op]().catch((e: unknown) => e)
+      expect((err as HttpException).getStatus()).toBe(status)
+      expect(codeOf(err)).toBe(code)
+      expect(calls).toEqual(['board', 'lock'])
+    },
+  )
+
+  it('a locked senior who is still a SENIOR goes on to the write', async () => {
+    const { svc, calls } = service({ interviewSeniorId: IN_SCOPE })
+    lockMock.mockImplementation(async () => {
+      calls.push('lock')
+      return { role: 'SENIOR', archivedAt: null }
+    })
+    await svc.remove('int-1', MANAGER)
+    expect(calls).toEqual(['board', 'lock', 'delete'])
+  })
 })
 
 describe('InterviewsService.getHrSummary — role gate and scope', () => {
