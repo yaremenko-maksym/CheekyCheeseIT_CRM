@@ -269,12 +269,25 @@ describe('ManagerShareSettingsService.setUserDefault — the target must be a MA
     },
   )
 
-  it('refused even when the value would not change', async () => {
-    const s = setup({ managerSharePercent: null, archivedAt: null, role: 'SENIOR' })
+  it('a non-null value is refused even when it would not change', async () => {
+    const s = setup({ managerSharePercent: 20, archivedAt: null, role: 'SENIOR' })
     const error = await captureRejection(() =>
-      s.service.setUserDefault(actor('ADMIN'), TARGET_ID, { managerSharePercent: null }),
+      s.service.setUserDefault(actor('ADMIN'), TARGET_ID, { managerSharePercent: 20 }),
     )
     expect(errorBody(error)).toEqual({ status: 400, code: 'MANAGER_ASSIGN_NOT_A_MANAGER' })
+  })
+
+  // S9-1: an ADMIN can clear the stale default a demoted manager still carries.
+  it('clearing (null) is allowed on a non-MANAGER target: written and audited', async () => {
+    const s = setup({ managerSharePercent: 25, archivedAt: null, role: 'SENIOR' })
+    await expect(
+      s.service.setUserDefault(actor('ADMIN'), TARGET_ID, { managerSharePercent: null }),
+    ).resolves.toEqual({ id: TARGET_ID, managerSharePercent: null })
+    expect(s.set).toHaveBeenCalledWith(expect.objectContaining({ managerSharePercent: null }))
+    expect(s.userAudit.record).toHaveBeenCalledWith(
+      expect.objectContaining({ changes: { managerSharePercent: { before: 25, after: null } } }),
+      s.tx,
+    )
   })
 
   it.each([

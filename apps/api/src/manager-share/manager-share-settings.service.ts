@@ -27,7 +27,7 @@ type Level = {
   /** Reads the target row through `lockAndReread`; undefined when it does not exist. */
   read(tx: DrizzleTx, id: string): Promise<Stored | undefined>
   /** Throws when the stored row may not take a manager share (checked under the lock). */
-  refuse?(stored: Stored): void
+  refuse?(stored: Stored, value: number | null): void
   write(tx: DrizzleTx, id: string, value: number | null, stored: Stored): Promise<void>
   audit(tx: DrizzleTx, actorId: string, id: string, change: Change): Promise<void>
 }
@@ -93,8 +93,9 @@ export class ManagerShareSettingsService {
             ),
         ),
       // S5-5: only a MANAGER has a default share; any other role is refused, never stored.
-      refuse: (stored) => {
-        if (stored.role !== 'MANAGER') {
+      // S9-1: clearing (null) is allowed on any role, so a demoted manager's stale default can go.
+      refuse: (stored, value) => {
+        if (value !== null && stored.role !== 'MANAGER') {
           throw apiError('MANAGER_ASSIGN_NOT_A_MANAGER', HttpStatus.BAD_REQUEST)
         }
       },
@@ -199,7 +200,7 @@ export class ManagerShareSettingsService {
       // Locked and re-read here, so `before` and `archivedAt` hold until the audit row commits.
       const current = await level.read(tx, id)
       if (!current) throw apiError(level.notFound, HttpStatus.NOT_FOUND)
-      level.refuse?.(current)
+      level.refuse?.(current, managerSharePercent)
       if (current.value !== managerSharePercent) {
         await level.write(tx, id, managerSharePercent, current)
         await level.audit(tx, actorId, id, { before: current.value, after: managerSharePercent })

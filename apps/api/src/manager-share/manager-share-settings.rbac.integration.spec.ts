@@ -247,6 +247,30 @@ describe.skipIf(!hasDatabaseUrl())('manager share setters — ADMIN only over HT
     },
   )
 
+  it('S9-1: ADMIN clears the stale default of a demoted manager (non-MANAGER): 200, cleared, audited', async () => {
+    // A default left from when the user was a MANAGER (the role changed, the column stayed).
+    await q(`UPDATE users SET manager_share_percent = 25 WHERE id = $1`, [SENIOR])
+    try {
+      const res = await app.call(
+        adminSession(ADMIN_B),
+        'PATCH',
+        `/api/users/${SENIOR}/manager-share`,
+        {
+          managerSharePercent: null,
+        },
+      )
+      expect(res.status).toBe(200)
+      expect(await value('users', SENIOR)).toBeNull()
+      const rows = await audits('user_audit_log', SENIOR)
+      expect(rows.map((r) => (r.changes as Record<string, unknown>).managerSharePercent)).toEqual([
+        { before: 25, after: null },
+      ])
+    } finally {
+      await q(`UPDATE users SET manager_share_percent = NULL WHERE id = $1`, [SENIOR])
+      await q(`DELETE FROM user_audit_log WHERE target_id = $1`, [SENIOR])
+    }
+  })
+
   it.each(LEVELS)(
     'SR-H-2: two concurrent ADMIN writes on $route serialize on the row lock, so the audit chain is unbroken',
     async (level) => {
