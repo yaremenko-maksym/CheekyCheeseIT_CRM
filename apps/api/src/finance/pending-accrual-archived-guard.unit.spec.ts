@@ -55,6 +55,16 @@ import { describe, expect, it, vi } from 'vitest'
 
 import { makeTransactionsService } from './__test-helpers__/make-transactions-service'
 
+// The manager share snapshot (PR 5a) is pinned by `manager-share-writers.unit.spec.ts` and
+// `manager-share-snapshot.util.spec.ts`; stubbed here so this double needs no manager rows.
+vi.mock('./manager-share-snapshot.util', () => ({
+  resolveManagerShareSnapshot: vi.fn(async () => ({
+    managerId: null,
+    managerSharePercent: null,
+    managerSharePercentSource: null,
+  })),
+}))
+
 const SRC_FILE = path.resolve(import.meta.dirname, 'transactions.service.ts')
 // Manual SALARY entry (`createSalary`) lives in the entry collaborator and the
 // monthly salary accrual (`createMonthlySalaries`) in the salary-payment
@@ -357,6 +367,10 @@ describe('createSeniorIncome — AC1: an archived senior is refused before any I
           vi.fn(() => {
             throw new Error('INSERT REACHED')
           }),
+        // The income insert runs in its own transaction (#1578): same executor handed in.
+        transaction(cb: (tx: unknown) => unknown) {
+          return cb(this)
+        },
       },
     } as never
     const svc = makeTransactionsService({ db })
@@ -529,6 +543,10 @@ describe('createDropIncome — AC1: an archived drop is refused before any INSER
           vi.fn(() => {
             throw new Error('INSERT REACHED')
           }),
+        // The income insert runs in its own transaction (#1578): same executor handed in.
+        transaction(cb: (tx: unknown) => unknown) {
+          return cb(this)
+        },
       },
     } as never
     const svc = makeTransactionsService({ db })

@@ -3028,6 +3028,32 @@ docker compose \
   < "$TRANSACTIONS_PERIOD_MONTH_NOT_NULL_FILE"
 echo "==> transactions period month NOT NULL applied successfully"
 
+# Source: apps/api/drizzle/manual/2026-12-03_manager_share_snapshot.sql
+# Adds the nullable manager share columns (users.manager_share_percent, teams/projects
+# manager_share_percent_override, transactions.manager_id / manager_share_percent /
+# manager_share_percent_source; manager-role plan PR 5a) and re-creates the `SELECT *` views
+# visible_projects, confirmed_projects and non_deleted_transactions with them. No backfill.
+# MUST precede the container swap: the new API reads and writes these columns. One
+# transaction. Idempotent: every step runs only while its object is missing, so a replay takes
+# no lock and changes nothing; fails loud naming any column still missing.
+MANAGER_SHARE_SNAPSHOT_FILE="/opt/crm/apps/api/drizzle/manual/2026-12-03_manager_share_snapshot.sql"
+
+if [ ! -f "$MANAGER_SHARE_SNAPSHOT_FILE" ]; then
+  echo "ERROR: DDL file not found at $MANAGER_SHARE_SNAPSHOT_FILE — scp-action may have flattened the tree."
+  ls -la /opt/crm/apps/api/drizzle/manual/ 2>/dev/null || true
+  exit 1
+fi
+
+echo "==> Applying manager share snapshot (one transaction, idempotent) — user=${PGUSER} db=${PGDB}"
+docker compose \
+  -f docker-compose.prod.yml \
+  -f docker-compose.ghcr.yml \
+  --env-file .env.production \
+  exec -T postgres \
+  psql -U "$PGUSER" -d "$PGDB" -v ON_ERROR_STOP=1 --single-transaction \
+  < "$MANAGER_SHARE_SNAPSHOT_FILE"
+echo "==> manager share snapshot applied successfully"
+
 # Source: apps/api/drizzle/manual/2026-11-28_nbu_daily_rates.sql
 # Creates nbu_daily_rates (class A; the official NBU rate of one past day, no personal data).
 # MUST precede the grants file: its grant names the table unconditionally and fails 42P01 on a

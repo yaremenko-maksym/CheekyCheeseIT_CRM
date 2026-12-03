@@ -208,6 +208,14 @@ export const transactions = pgTable(
     // Nullable to keep legacy rows (pre-task) renderable as-is. The hierarchy
     // resolved here is: project override → team override → user default.
     seniorSharePercentSource: varchar('senior_share_percent_source', { length: 16 }),
+    // Manager-role plan PR 5a: snapshot of the project's manager and their share at income insert
+    // (`finance/manager-share-snapshot.util`). Never recomputed on read; only an ADMIN edit across
+    // the period cutoff (or of the project) re-snapshots. All three null on rows with no manager,
+    // on non-income rows and on every row written before the columns existed (no backfill).
+    managerId: uuid('manager_id').references(() => users.id, { onDelete: 'set null' }),
+    managerSharePercent: integer('manager_share_percent'),
+    // One of 'PROJECT' | 'TEAM' | 'USER_DEFAULT' (`managerSharePercentSourceSchema`).
+    managerSharePercentSource: varchar('manager_share_percent_source', { length: 16 }),
     // task-drop-share-override-and-receiver (Part A). Snapshot of the DROP share
     // percent at DROP_INCOME / DROP_PENDING_PAYOUT creation time — makes the
     // distribution deterministic (changing users.dropSharePercent later does not

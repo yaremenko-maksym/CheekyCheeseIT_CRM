@@ -27,6 +27,7 @@ import { InvoicesModule } from './invoices/invoices.module'
 import { NotificationsModule } from './notifications/notifications.module'
 import { OnboardingModule } from './onboarding/onboarding.module'
 import { PendingModule } from './pending/pending.module'
+import { ManagerShareModule } from './manager-share/manager-share.module'
 import { ProjectsModule } from './projects/projects.module'
 import { TeamsModule } from './teams/teams.module'
 import { TosModule } from './tos/tos.module'
@@ -122,6 +123,8 @@ import { MeetingRecorderModule } from './integrations/meeting-recorder/meeting-r
     ApprovalsModule,
     // Position 7c of the same plan — GET /pending, the "Ждут решения" screen.
     PendingModule,
+    // Manager-role plan PR 5a: ADMIN-only manager share setters (user / team / project).
+    ManagerShareModule,
   ],
   providers: [
     // ORDER MATTERS — NestJS executes APP_GUARD providers in registration order
