@@ -15,6 +15,15 @@ export function hasScopedBoards(role: string): boolean {
   return role === 'HR' || role === 'MANAGER'
 }
 
+/**
+ * S7-3 (PR #1580 round 1, restrictive A1 as in #1579): a by-id write on a card whose senior a
+ * MANAGER does not read answers the same 404 as a missing id, so the id does not reveal the card.
+ * HR keeps the path's own refusal.
+ */
+export function outOfBoardError(role: string, hrError: Error): Error {
+  return role === 'MANAGER' ? apiError('INTERVIEW_NOT_FOUND', HttpStatus.NOT_FOUND) : hrError
+}
+
 @Injectable()
 export class InterviewAccessPolicyService {
   constructor(private readonly db: DatabaseService) {}
@@ -87,7 +96,8 @@ export class InterviewAccessPolicyService {
 
     if (hasScopedBoards(currentUser.role)) {
       const accessibleSeniorIds = await this.getAccessibleSeniorIds(currentUser)
-      if (!accessibleSeniorIds.has(interview.seniorId)) throw new ForbiddenException()
+      if (!accessibleSeniorIds.has(interview.seniorId))
+        throw outOfBoardError(currentUser.role, new ForbiddenException())
       await this.assertManagerOwnsBoard(currentUser, interview.seniorId)
       return
     }

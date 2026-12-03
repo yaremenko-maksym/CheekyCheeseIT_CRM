@@ -22,7 +22,12 @@ import {
   type User,
 } from '../database/schema'
 import type { DrizzleTx } from '../database/types'
-import { hasScopedBoards, InterviewAccessPolicyService } from './interview-access-policy.service'
+import {
+  hasScopedBoards,
+  InterviewAccessPolicyService,
+  outOfBoardError,
+} from './interview-access-policy.service'
+import { lockExclusiveForManager } from '../common/manager-write-lock'
 import { lockSeniorBoard } from './senior-board-lock'
 
 /**
@@ -165,6 +170,8 @@ export class InterviewsService {
     const created = await this.db.db.transaction(async (tx) => {
       // CR6-L-3: the position is computed under the same board lock `move` takes, so a create
       // racing a move reads the move's committed renumbering instead of a stale column.
+      // CR-H-2: a MANAGER's senior is locked and re-checked first (Concurrency design lock order).
+      await lockExclusiveForManager(tx, currentUser, seniorId)
       await lockSeniorBoard(tx, seniorId)
       // SO6-2: Position = coalesce(max(position), -1) + 1 for HR_SCREEN cards of this senior.
       // `count()` produces duplicate positions when cards were removed without renumbering.
@@ -260,6 +267,8 @@ export class InterviewsService {
     if (callChanged) updateData.matchKeyChangedAt = new Date()
 
     await this.db.db.transaction(async (tx) => {
+      // CR-H-2: a MANAGER's senior must still be exclusively his under the lock.
+      await lockExclusiveForManager(tx, currentUser, interview.seniorId)
       await tx.update(interviews).set(updateData).where(eq(interviews.id, id))
       if (callChanged) {
         await this.auditCallChange(tx, id, currentUser, interview, {
@@ -324,6 +333,8 @@ export class InterviewsService {
       // R5-L-5 / CR6-L-1: serialise every position writer on one senior's board; why the
       // whole board and not the target column is on `lockSeniorBoard`. The stage is re-read
       // under the lock, the pre-transaction one may be stale.
+      // CR-H-2: the senior row first (Concurrency design lock order); it covers the HIRED seed too.
+      await lockExclusiveForManager(tx, currentUser, interview.seniorId)
       const lockedCards = await lockSeniorBoard(tx, interview.seniorId)
       // SO6-1: compare against interview.id (the row read from DB) rather than the route id as
       // typed, because Postgres matched case-insensitively but returns canonical lowercase uuid.
@@ -420,11 +431,18 @@ export class InterviewsService {
     if (hasScopedBoards(currentUser.role)) {
       const accessibleSeniorIds = await this.accessPolicy.getAccessibleSeniorIds(currentUser)
       if (!accessibleSeniorIds.has(interview.seniorId))
-        throw apiError('INTERVIEW_SENIOR_NOT_IN_YOUR_TEAMS', HttpStatus.FORBIDDEN)
+        throw outOfBoardError(
+          currentUser.role,
+          apiError('INTERVIEW_SENIOR_NOT_IN_YOUR_TEAMS', HttpStatus.FORBIDDEN),
+        )
       await this.accessPolicy.assertManagerOwnsBoard(currentUser, interview.seniorId)
     }
 
-    await this.db.db.delete(interviews).where(eq(interviews.id, id))
+    await this.db.db.transaction(async (tx) => {
+      // CR-H-2: a MANAGER's senior must still be exclusively his under the lock.
+      await lockExclusiveForManager(tx, currentUser, interview.seniorId)
+      await tx.delete(interviews).where(eq(interviews.id, id))
+    })
   }
 
   /** Allow-list mapper — id/displayName/avatar only, never email/techStack/finance. */
