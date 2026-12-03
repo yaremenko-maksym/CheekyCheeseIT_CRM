@@ -20,7 +20,9 @@ describe('safeResumeContent', () => {
   it('an invalid stored content is replaced by the empty content and logged', () => {
     const logger = { warn: vi.fn() }
     expect(safeResumeContent({ summary: 42 }, logger)).toBe(EMPTY_RESUME_CONTENT)
-    expect(logger.warn).toHaveBeenCalledTimes(1)
+    expect(logger.warn).toHaveBeenCalledExactlyOnceWith(
+      'Stored resume content failed validation — serving empty content',
+    )
   })
 })
 
