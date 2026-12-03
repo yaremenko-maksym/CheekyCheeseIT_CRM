@@ -189,7 +189,8 @@ export class SeniorResumesService {
   private async assertAccess(
     viewer: SessionUser,
     targetUserId: string,
-    mode: ResumeAccessMode,
+    // Stryker disable next-line StringLiteral: equivalent — canAccessResume reads every mode but 'read' as a write: '' refuses a SENIOR and asks exclusivity of a MANAGER as 'write' does; ADMIN/HR ignore it
+    mode: ResumeAccessMode = 'write',
     refusal: () => Error = noAccess,
   ): Promise<ResumeAccess> {
     // CR-M-1: the MANAGER scope is resolved once per request and handed to the response.
@@ -350,7 +351,7 @@ export class SeniorResumesService {
     targetUserId: string,
     content: ResumeContent,
   ): Promise<SeniorResumeResponse> {
-    const { target, scope, gate } = await this.assertAccess(viewer, targetUserId, 'write')
+    const { target, scope, gate } = await this.assertAccess(viewer, targetUserId)
     // Re-validate server-side: never persist client-shaped JSON unchecked.
     const validated = resumeContentSchema.parse(content)
     const existing = await this.ensureRow(targetUserId, gate)
@@ -407,7 +408,7 @@ export class SeniorResumesService {
     targetUserId: string,
     file: ResumeSourceFile,
   ): Promise<SeniorResumeResponse> {
-    const { scope, gate } = await this.assertAccess(viewer, targetUserId, 'write')
+    const { scope, gate } = await this.assertAccess(viewer, targetUserId)
 
     if (file.buffer.length === 0)
       throw apiError('RESUME_FILE_EMPTY', HttpStatus.UNSUPPORTED_MEDIA_TYPE)
@@ -494,7 +495,7 @@ export class SeniorResumesService {
     targetUserId: string,
     text: string,
   ): Promise<SeniorResumeResponse> {
-    const { scope, gate } = await this.assertAccess(viewer, targetUserId, 'write')
+    const { scope, gate } = await this.assertAccess(viewer, targetUserId)
     const row = await this.ensureRow(targetUserId, gate)
 
     const [queued] = await gatedWrite(this.db, gate, (conn) =>
@@ -559,7 +560,7 @@ export class SeniorResumesService {
     if (viewer.role === 'MANAGER') {
       throw apiError('FORBIDDEN_INSUFFICIENT_ROLE', HttpStatus.FORBIDDEN)
     }
-    const { scope } = await this.assertAccess(viewer, targetUserId, 'write')
+    const { scope } = await this.assertAccess(viewer, targetUserId)
 
     for (let attempt = 0; attempt < DELETE_RACE_ATTEMPTS; attempt += 1) {
       const row = await this.findRow(targetUserId)
@@ -1294,7 +1295,7 @@ export class SeniorResumesService {
     targetUserId: string,
     layout: ResumeLayoutOptions,
   ): Promise<SeniorResumeResponse> {
-    const { target, scope, gate } = await this.assertAccess(viewer, targetUserId, 'write')
+    const { target, scope, gate } = await this.assertAccess(viewer, targetUserId)
     const existing = await this.ensureRow(targetUserId, gate)
     const updated = await this.verification.setLayout(existing, layout, viewer.id, gate)
     return this.afterLookWrite(updated, target, viewer, scope)
@@ -1306,8 +1307,7 @@ export class SeniorResumesService {
     targetUserId: string,
     facts: ResumeFacts,
   ): Promise<SeniorResumeResponse> {
-    // Stryker disable next-line StringLiteral: equivalent — canAccessResume reads every mode but 'read' as a write: '' refuses a SENIOR and asks exclusivity of a MANAGER as 'write' does; ADMIN/HR ignore it
-    const { scope, gate } = await this.assertAccess(viewer, targetUserId, 'write')
+    const { scope, gate } = await this.assertAccess(viewer, targetUserId)
     const existing = await this.ensureRow(targetUserId, gate)
     // Facts are not render input: the live PDF stays current.
     const saved = await this.verification.saveFacts(existing, facts, viewer.id, gate)
@@ -1316,8 +1316,7 @@ export class SeniorResumesService {
 
   /** POST submit — queue the check run; the owner's name and Telegram feed the completeness check. */
   async submit(viewer: SessionUser, targetUserId: string): Promise<SeniorResumeResponse> {
-    // Stryker disable next-line StringLiteral: equivalent — canAccessResume reads every mode but 'read' as a write: '' refuses a SENIOR and asks exclusivity of a MANAGER as 'write' does; ADMIN/HR ignore it
-    const { target, scope, gate } = await this.assertAccess(viewer, targetUserId, 'write')
+    const { target, scope, gate } = await this.assertAccess(viewer, targetUserId)
     const existing = await this.ensureRow(targetUserId, gate)
     // The completeness check reads the name and Telegram the PDF prints (HR's header override).
     const { displayName, telegram } = resolveResumeHeader(target, existing.header)
@@ -1369,8 +1368,7 @@ export class SeniorResumesService {
     targetUserId: string,
     input: EditStagedFieldInput,
   ): Promise<SeniorResumeResponse> {
-    // Stryker disable next-line StringLiteral: equivalent — canAccessResume reads every mode but 'read' as a write: '' refuses a SENIOR and asks exclusivity of a MANAGER as 'write' does; ADMIN/HR ignore it
-    const { scope, gate } = await this.assertAccess(viewer, targetUserId, 'write')
+    const { scope, gate } = await this.assertAccess(viewer, targetUserId)
     const existing = await this.existingRow(targetUserId)
     const edited = await this.verification.editStagedField(existing, input, viewer.id, gate)
     return this.toResponse(edited, viewer, scope)
@@ -1382,8 +1380,7 @@ export class SeniorResumesService {
     targetUserId: string,
     input: RegenerateStagedFieldInput,
   ): Promise<SeniorResumeResponse> {
-    // Stryker disable next-line StringLiteral: equivalent — canAccessResume reads every mode but 'read' as a write: '' refuses a SENIOR and asks exclusivity of a MANAGER as 'write' does; ADMIN/HR ignore it
-    const { scope, gate } = await this.assertAccess(viewer, targetUserId, 'write')
+    const { scope, gate } = await this.assertAccess(viewer, targetUserId)
     const existing = await this.existingRow(targetUserId)
     const queued = await this.verification.regenerateStagedField(existing, input, gate)
     return this.toResponse(queued, viewer, scope)
@@ -1395,8 +1392,7 @@ export class SeniorResumesService {
     targetUserId: string,
     name: ResumeTemplateName,
   ): Promise<SeniorResumeResponse> {
-    // Stryker disable next-line StringLiteral: equivalent — canAccessResume reads every mode but 'read' as a write: '' refuses a SENIOR and asks exclusivity of a MANAGER as 'write' does; ADMIN/HR ignore it
-    const { target, scope, gate } = await this.assertAccess(viewer, targetUserId, 'write')
+    const { target, scope, gate } = await this.assertAccess(viewer, targetUserId)
     const existing = await this.ensureRow(targetUserId, gate)
     const updated = await this.verification.setTemplate(existing, name, viewer.id, gate)
     return this.afterLookWrite(updated, target, viewer, scope)
@@ -1413,8 +1409,7 @@ export class SeniorResumesService {
     targetUserId: string,
     header: ResumeHeaderOverrides,
   ): Promise<SeniorResumeResponse> {
-    // Stryker disable next-line StringLiteral: equivalent — canAccessResume reads every mode but 'read' as a write: '' refuses a SENIOR and asks exclusivity of a MANAGER as 'write' does; ADMIN/HR ignore it
-    const { target, scope, gate } = await this.assertAccess(viewer, targetUserId, 'write')
+    const { target, scope, gate } = await this.assertAccess(viewer, targetUserId)
     const existing = await this.ensureRow(targetUserId, gate)
     const awaiting = existing.verificationStatus === 'AWAITING_CONFIRM'
     const [updated] = await gatedWrite(this.db, gate, (conn) =>

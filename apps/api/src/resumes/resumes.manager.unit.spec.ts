@@ -61,10 +61,18 @@ const rejection = (p: Promise<unknown>) =>
   )
 
 /** A DB double that reaches the write: the senior exists, his resume row exists, writes are logged. */
-function writableDb(calls: string[], resume: Record<string, unknown> | undefined) {
+function writableDb(
+  calls: string[],
+  resume: Record<string, unknown> | undefined,
+  sets: unknown[] = [],
+) {
   const update = () => {
     calls.push('update')
-    const chain = { set: () => chain, where: () => chain, returning: async () => [] }
+    const chain = {
+      set: (values: unknown) => (sets.push(values), chain),
+      where: () => chain,
+      returning: async () => [],
+    }
     return chain
   }
   const db = {
@@ -138,18 +146,40 @@ describe('SeniorResumesService — MANAGER scope', () => {
     expect(resolveManagerResumeScope).toHaveBeenCalledTimes(1)
   })
 
+  it('a stored resume goes on to the row response, never the empty one', async () => {
+    resolveManagerResumeScope.mockResolvedValue(MINE)
+    const at = new Date('2026-12-01T00:00:00Z')
+    const row = {
+      id: 'resume-1',
+      userId: SENIOR,
+      updatedByUserId: null,
+      createdAt: at,
+      updatedAt: at,
+    }
+    const svc = serviceOn(writableDb([], row))
+    // The row response needs services this double leaves untouchable: reaching one is the proof.
+    const err = await rejection(svc.getForUser(MANAGER, SENIOR))
+    expect((err as unknown as Error | null)?.message).toBe('touched')
+  })
+
   it('CR-H-2: his write locks the senior inside its own transaction, before the UPDATE', async () => {
     resolveManagerResumeScope.mockResolvedValue(MINE)
     const calls: string[] = []
+    const sets: unknown[] = []
     lockExclusiveForManager.mockImplementation(async (tx: unknown, actor: unknown, id: unknown) => {
       calls.push(actor === MANAGER && id === SENIOR && tx ? 'lock' : 'lock:?')
     })
-    const svc = serviceOn(writableDb(calls, { id: 'resume-1', userId: SENIOR }))
+    const svc = serviceOn(writableDb(calls, { id: 'resume-1', userId: SENIOR }, sets))
     // The UPDATE matches nothing, so the miss reaches the (untouchable) verification service.
     expect(
       ((await rejection(svc.ingestText(MANAGER, SENIOR, 'text'))) as unknown as Error).message,
     ).toBe('touched')
     expect(calls).toEqual(['tx', 'lock', 'update'])
+    expect(sets[0]).toMatchObject({
+      status: 'QUEUED',
+      extractionRunId: null,
+      updatedByUserId: MANAGER.id,
+    })
   })
 
   it('CR-H-2: a senior shared before the lock is refused, and nothing is written', async () => {
