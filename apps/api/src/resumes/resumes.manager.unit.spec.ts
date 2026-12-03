@@ -222,6 +222,44 @@ describe('SeniorResumesService — MANAGER scope', () => {
     expect(s3.delete).toHaveBeenCalledWith((sets[0] as { sourceS3Key: string }).sourceS3Key)
   })
 
+  it('his first write on a senior with no resume inserts the row under the lock, then writes under it again', async () => {
+    resolveManagerResumeScope.mockResolvedValue(MINE)
+    const calls: string[] = []
+    const inserted: unknown[] = []
+    lockExclusiveForManager.mockImplementation(async (tx: unknown, actor: unknown, id: unknown) => {
+      calls.push(actor === MANAGER && id === SENIOR && tx ? 'lock' : 'lock:?')
+      return LOCKED_SENIOR
+    })
+    const { db } = writableDb(calls, undefined)
+    const created = { id: 'resume-1', userId: SENIOR }
+    let reads = 0
+    db.query.seniorResumes.findFirst = async () => (reads++ === 0 ? undefined : created)
+    const insert = () => {
+      calls.push('insert')
+      return {
+        values: (v: unknown) => (inserted.push(v), { onConflictDoNothing: async () => [] }),
+      }
+    }
+    Object.assign(db, { insert })
+    const transaction = db.transaction
+    db.transaction = async (fn) => transaction((tx) => fn({ ...(tx as object), insert }))
+    const verification = {
+      templateForNewResume: async () => 'classic',
+      resolveMiss: () => Promise.reject(new Error('touched')),
+    }
+    const svc = new SeniorResumesService(
+      { db } as never,
+      untouchable as never,
+      untouchable as never,
+      untouchable as never,
+      untouchable as never,
+      verification as never,
+    )
+    await rejection(svc.ingestText(MANAGER, SENIOR, 'text'))
+    expect(calls).toEqual(['tx', 'lock', 'insert', 'tx', 'lock', 'update'])
+    expect(inserted[0]).toMatchObject({ userId: SENIOR, templateName: 'classic' })
+  })
+
   it('a dropped upload whose delete fails is logged as an orphan, never a 500 of its own', async () => {
     resolveManagerResumeScope.mockResolvedValue(MINE)
     lockExclusiveForManager.mockRejectedValue(

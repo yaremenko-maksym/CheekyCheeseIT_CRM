@@ -356,7 +356,7 @@ describe.skipIf(!hasDatabaseUrl())('interviews — MANAGER in scope over HTTP (P
         for (let i = 0; i < 200 && !blocked; i++) {
           const { rows } = await q(
             `SELECT count(*)::int AS n FROM pg_stat_activity
-              WHERE datname = current_database() AND wait_event_type = 'Lock' AND pid <> $1`,
+              WHERE datname = current_database() AND $1 = ANY(pg_blocking_pids(pid))`,
             [heldPid],
           )
           blocked = rows[0].n > 0
