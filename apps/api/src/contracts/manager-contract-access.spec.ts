@@ -46,6 +46,7 @@ describe('managerReadsUser', () => {
     const { db, chain } = makeDb([{ role: 'JUNIOR' }])
     expect(await managerReadsUser(db as never, MANAGER.id, USER_ID)).toBe(true)
     expect(scope.getManagerScope).toHaveBeenCalledWith(db, MANAGER.id)
+    expect(db.db.select).toHaveBeenCalledWith({ role: expect.anything() })
     expect(chain.limit).toHaveBeenCalledWith(1)
   })
 
