@@ -69,9 +69,9 @@ export class InterviewsController {
   }
 
   /**
-   * HR dashboard / HR-хаб KPI snapshot. GET /api/interviews/hr-summary — HR +
-   * ADMIN ONLY (the @Roles set + the service's own role check both reject every
-   * other role with 403 BEFORE any DB access). Declared BEFORE the param routes
+   * HR dashboard / HR-хаб KPI snapshot. GET /api/interviews/hr-summary — ADMIN,
+   * HR and MANAGER only (the @Roles set + the service's own role check both reject
+   * every other role with 403 BEFORE any DB access; a MANAGER's counts are scoped). Declared BEFORE the param routes
    * (`:id`) so the literal `hr-summary` segment is never swallowed by a
    * param-matcher — although the only param routes here are @Patch/@Delete, the
    * explicit ordering keeps it unambiguous.
@@ -88,9 +88,9 @@ export class InterviewsController {
   }
 
   /**
-   * Board selector data source. GET /api/interviews/seniors — ADMIN/SENIOR/HR
-   * ONLY (the @Roles set + the service's own role check both reject every
-   * other role with 403 BEFORE any DB access). Declared BEFORE the bare
+   * Board selector data source. GET /api/interviews/seniors — ADMIN/SENIOR/HR/
+   * MANAGER only (the @Roles set + the service's own role check both reject every
+   * other role with 403 BEFORE any DB access; a MANAGER sees his scope's seniors). Declared BEFORE the bare
    * `@Get()` for the same defensive-ordering reason as hr-summary above.
    *
    * task-hr-drop-team-senior-board: single source of truth for "whose board

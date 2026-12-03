@@ -20,7 +20,7 @@ import {
   resumeContentDisposition,
   SeniorResumesController,
 } from './resumes.controller'
-import { sanitizeFileName } from './resumes.service'
+import { sanitizeFileName } from './resume-sanitize'
 import { canAccessResume } from './resume-access'
 
 /** The service's `canWrite` for a non-MANAGER is the pure rule; the MANAGER scope has its own spec. */

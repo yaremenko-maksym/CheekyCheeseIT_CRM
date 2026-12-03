@@ -1,9 +1,18 @@
-import { RESUME_TEMPLATE_NAMES } from '@crm/shared'
-import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import {
+  DEFAULT_RESUME_LAYOUT,
+  EMPTY_RESUME_CONTENT,
+  EMPTY_RESUME_FACTS,
+  EMPTY_RESUME_HEADER,
+  RESUME_LIMITS,
+  RESUME_TEMPLATE_NAMES,
+} from '@crm/shared'
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
+import { requireCompiled } from '../test/__test-helpers__/compiled-api'
 import { hasDatabaseUrl } from '../test/require-real-db'
 import {
   bootManagerDenyApp,
   nsId,
+  type HttpMethod,
   type ManagerDenyApp,
   type Session,
 } from '../test/__test-helpers__/manager-deny-app'
@@ -157,11 +166,61 @@ describe.skipIf(!hasDatabaseUrl())('resumes — MANAGER in scope over HTTP (PR 3
     }
   })
 
-  it('delete: shared, foreign and owner resumes are 403 and kept', async () => {
-    for (const seniorId of [SEN_SHARED, SEN_B, SEN_OWNER]) {
+  it('CR-H-2: his senior made shared after the pre-check → 403 under the write lock, nothing written', async () => {
+    // The app runs the compiled build, so the provider token is the compiled class.
+    const { SeniorResumesService: ServiceToken } = requireCompiled<{
+      SeniorResumesService: abstract new (...a: never[]) => object
+    }>('resumes/resumes.service')
+    const service = app.get(ServiceToken) as { assertAccess: (...a: unknown[]) => Promise<unknown> }
+    const original = service.assertAccess.bind(service)
+    const snapshot = async () =>
+      (
+        await q(`SELECT row_to_json(r)::text AS row FROM senior_resumes r WHERE user_id = $1`, [
+          SEN_A,
+        ])
+      ).rows[0]?.row as string | undefined
+    const writes: [string, HttpMethod, string, unknown][] = [
+      ['content', 'PUT', '', { content: EMPTY_RESUME_CONTENT }],
+      ['text', 'POST', '/text', { text: 'Race text. '.repeat(RESUME_LIMITS.minExtractableChars) }],
+      ['layout', 'PUT', '/layout', { layout: DEFAULT_RESUME_LAYOUT }],
+      ['facts', 'PUT', '/facts', { facts: EMPTY_RESUME_FACTS }],
+      ['header', 'PUT', '/header', { header: EMPTY_RESUME_HEADER }],
+      ['template', 'PUT', '/template', { templateName: RESUME_TEMPLATE_NAMES[1] }],
+    ]
+    for (const [label, method, path, body] of writes) {
+      const before = await snapshot()
+      // The pre-check passes on the exclusive senior; a concurrent tie lands right after it.
+      vi.spyOn(service, 'assertAccess').mockImplementationOnce(async (...args: unknown[]) => {
+        const access = await original(...args)
+        await q(`INSERT INTO team_members (team_id, user_id) VALUES ($1, $2)`, [TEAM_B, SEN_A])
+        return access
+      })
+      try {
+        const res = await app.call(mgrA, method, `${base(SEN_A)}${path}`, body)
+        expect([label, res.status, codeOf(res.body)]).toEqual([
+          label,
+          403,
+          'MANAGER_USER_NOT_EXCLUSIVE',
+        ])
+        expect(await snapshot()).toBe(before)
+      } finally {
+        await q(`DELETE FROM team_members WHERE team_id = $1 AND user_id = $2`, [TEAM_B, SEN_A])
+      }
+    }
+  })
+
+  it('delete (CR-H-1): erasing a resume stays ADMIN / HR — 403 on every senior, his own included, row and file kept', async () => {
+    const keyOf = async (seniorId: string) =>
+      (await q(`SELECT staged_pdf_s3_key FROM senior_resumes WHERE user_id = $1`, [seniorId]))
+        .rows[0]?.staged_pdf_s3_key as string | undefined
+    for (const seniorId of [SEN_A, SEN_SHARED, SEN_B, SEN_OWNER]) {
       const res = await app.call(mgrA, 'DELETE', base(seniorId))
-      expect(res.status).toBe(403)
-      expect(await templateOf(seniorId)).toBeNull()
+      expect([seniorId, res.status, codeOf(res.body)]).toEqual([
+        seniorId,
+        403,
+        'FORBIDDEN_INSUFFICIENT_ROLE',
+      ])
+      expect(await keyOf(seniorId)).toBe('mresumes-spec/none.pdf')
     }
   })
 })

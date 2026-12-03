@@ -1,11 +1,22 @@
 import type { HttpException } from '@nestjs/common'
+import { HttpStatus } from '@nestjs/common'
 import type { SessionUser } from '@crm/shared'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
+import { apiError } from '../common/api-error'
 import { SeniorResumesService } from './resumes.service'
 
-const { resolveManagerResumeScope } = vi.hoisted(() => ({ resolveManagerResumeScope: vi.fn() }))
-vi.mock('./manager-resume-scope', () => ({ resolveManagerResumeScope }))
+const { resolveManagerResumeScope, canWriteResume, lockExclusiveForManager } = vi.hoisted(() => ({
+  resolveManagerResumeScope: vi.fn(),
+  canWriteResume: vi.fn(),
+  lockExclusiveForManager: vi.fn(),
+}))
+vi.mock('./manager-resume-scope', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('./manager-resume-scope')>()),
+  resolveManagerResumeScope,
+  canWriteResume,
+}))
+vi.mock('../common/manager-write-lock', () => ({ lockExclusiveForManager }))
 
 /**
  * Manager-role plan PR 3b: the service hands the MANAGER's per-target scope to the pure rule on
@@ -22,14 +33,16 @@ const untouchable = new Proxy(
   },
 )
 const dbService = { db: untouchable }
-const service = new SeniorResumesService(
-  dbService as never,
-  untouchable as never,
-  untouchable as never,
-  untouchable as never,
-  untouchable as never,
-  untouchable as never,
-)
+const serviceOn = (db: unknown) =>
+  new SeniorResumesService(
+    db as never,
+    untouchable as never,
+    untouchable as never,
+    untouchable as never,
+    untouchable as never,
+    untouchable as never,
+  )
+const service = serviceOn(dbService)
 
 const MANAGER = {
   id: 'a15e0000-0000-4000-8000-0000000000e1',
@@ -47,29 +60,63 @@ const rejection = (p: Promise<unknown>) =>
     (e: unknown) => e as HttpException,
   )
 
-describe('SeniorResumesService — MANAGER scope', () => {
-  beforeEach(() => resolveManagerResumeScope.mockReset())
+/** A DB double that reaches the write: the senior exists, his resume row exists, writes are logged. */
+function writableDb(calls: string[], resume: Record<string, unknown> | undefined) {
+  const update = () => {
+    calls.push('update')
+    const chain = { set: () => chain, where: () => chain, returning: async () => [] }
+    return chain
+  }
+  const db = {
+    query: {
+      users: { findFirst: async () => ({ id: SENIOR, role: 'SENIOR' }) },
+      seniorResumes: { findFirst: async () => resume },
+    },
+    update,
+    transaction: async (fn: (tx: unknown) => unknown) => {
+      calls.push('tx')
+      return fn({ update })
+    },
+  }
+  return { db }
+}
 
-  it('canWrite: true only on an exclusively-his senior, resolved for that senior', async () => {
-    resolveManagerResumeScope.mockResolvedValueOnce(MINE)
+describe('SeniorResumesService — MANAGER scope', () => {
+  beforeEach(() => {
+    resolveManagerResumeScope.mockReset()
+    canWriteResume.mockReset()
+    lockExclusiveForManager.mockReset()
+  })
+
+  it('canWrite: the upload pre-check is canWriteResume on this service’s DB', async () => {
+    canWriteResume.mockResolvedValueOnce(true).mockResolvedValueOnce(false)
     expect(await service.canWrite(MANAGER, SENIOR)).toBe(true)
+    expect(await service.canWrite(MANAGER, SENIOR)).toBe(false)
     // Identity, not deep equality: the DB double is a throwing proxy.
-    const [db, viewer, target] = resolveManagerResumeScope.mock.calls[0]!
+    const [db, viewer, target] = canWriteResume.mock.calls[0]!
     expect(db).toBe(dbService)
     expect([viewer, target]).toEqual([MANAGER, SENIOR])
-
-    resolveManagerResumeScope.mockResolvedValueOnce(READ_ONLY)
-    expect(await service.canWrite(MANAGER, SENIOR)).toBe(false)
   })
 
   it('a senior he reads passes the read gate (reaches the DB); a write on him is 403 before any query', async () => {
     resolveManagerResumeScope.mockResolvedValue(READ_ONLY)
     const read = await rejection(service.getForUser(MANAGER, SENIOR))
     expect((read as unknown as Error).message).toBe('touched')
-    const write = await rejection(service.deleteResume(MANAGER, SENIOR))
+    const write = await rejection(service.ingestText(MANAGER, SENIOR, 'text'))
     expect(write?.getStatus()).toBe(403)
     expect(write?.getResponse()).toMatchObject({ code: 'RESUME_NO_ACCESS' })
   })
+
+  it.each([MINE, READ_ONLY])(
+    'CR-H-1: erasing a resume is refused to a MANAGER, his senior or not, before any lookup',
+    async (scope) => {
+      resolveManagerResumeScope.mockResolvedValue(scope)
+      const err = await rejection(service.deleteResume(MANAGER, SENIOR))
+      expect(err?.getStatus()).toBe(403)
+      expect(err?.getResponse()).toMatchObject({ code: 'FORBIDDEN_INSUFFICIENT_ROLE' })
+      expect(resolveManagerResumeScope).not.toHaveBeenCalled()
+    },
+  )
 
   it('staged PDF out of scope answers the hiding 404 before any query', async () => {
     resolveManagerResumeScope.mockResolvedValue({ readable: false, exclusive: false })
@@ -82,5 +129,38 @@ describe('SeniorResumesService — MANAGER scope', () => {
     const err = await rejection(service.confirm(MANAGER, SENIOR, { runId: RUN, version: 1 }))
     expect(err?.getStatus()).toBe(403)
     expect(err?.getResponse()).toMatchObject({ code: 'RESUME_NO_ACCESS' })
+  })
+
+  it('CR-M-1: one request resolves his scope once, and the rights come from it', async () => {
+    resolveManagerResumeScope.mockResolvedValue(MINE)
+    const res = await serviceOn(writableDb([], undefined)).getForUser(MANAGER, SENIOR)
+    expect(res).toEqual({ resume: null, canEdit: true, canConfirm: true })
+    expect(resolveManagerResumeScope).toHaveBeenCalledTimes(1)
+  })
+
+  it('CR-H-2: his write locks the senior inside its own transaction, before the UPDATE', async () => {
+    resolveManagerResumeScope.mockResolvedValue(MINE)
+    const calls: string[] = []
+    lockExclusiveForManager.mockImplementation(async (tx: unknown, actor: unknown, id: unknown) => {
+      calls.push(actor === MANAGER && id === SENIOR && tx ? 'lock' : 'lock:?')
+    })
+    const svc = serviceOn(writableDb(calls, { id: 'resume-1', userId: SENIOR }))
+    // The UPDATE matches nothing, so the miss reaches the (untouchable) verification service.
+    expect(
+      ((await rejection(svc.ingestText(MANAGER, SENIOR, 'text'))) as unknown as Error).message,
+    ).toBe('touched')
+    expect(calls).toEqual(['tx', 'lock', 'update'])
+  })
+
+  it('CR-H-2: a senior shared before the lock is refused, and nothing is written', async () => {
+    resolveManagerResumeScope.mockResolvedValue(MINE)
+    const calls: string[] = []
+    lockExclusiveForManager.mockRejectedValue(
+      apiError('MANAGER_USER_NOT_EXCLUSIVE', HttpStatus.FORBIDDEN),
+    )
+    const svc = serviceOn(writableDb(calls, { id: 'resume-1', userId: SENIOR }))
+    const err = await rejection(svc.ingestText(MANAGER, SENIOR, 'text'))
+    expect(err?.getResponse()).toMatchObject({ code: 'MANAGER_USER_NOT_EXCLUSIVE' })
+    expect(calls).toEqual(['tx'])
   })
 })

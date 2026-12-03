@@ -1,13 +1,22 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import type { DatabaseService } from '../database/database.service'
-import { resolveManagerResumeScope } from './manager-resume-scope'
+import type { DrizzleTx } from '../database/types'
+import {
+  canWriteResume,
+  gatedWrite,
+  resolveManagerResumeScope,
+  resumeRights,
+  resumeWriteGate,
+} from './manager-resume-scope'
 
-const { getManagerScope, isExclusivelyMine } = vi.hoisted(() => ({
+const { getManagerScope, isExclusivelyMine, lockExclusiveForManager } = vi.hoisted(() => ({
   getManagerScope: vi.fn(),
   isExclusivelyMine: vi.fn(),
+  lockExclusiveForManager: vi.fn(),
 }))
 vi.mock('../common/manager-scope', () => ({ getManagerScope, isExclusivelyMine }))
+vi.mock('../common/manager-write-lock', () => ({ lockExclusiveForManager }))
 
 /** Manager-role plan PR 3b: the DB half of the MANAGER resume rule; the real queries are pinned by
  * `resumes.manager-scope.rbac.integration.spec.ts`. */
@@ -15,6 +24,8 @@ vi.mock('../common/manager-scope', () => ({ getManagerScope, isExclusivelyMine }
 const db = {} as DatabaseService
 const MANAGER = { id: 'manager-1', role: 'MANAGER' as const }
 const SENIOR = 'senior-1'
+const MINE = { readable: true, exclusive: true }
+const READ_ONLY = { readable: true, exclusive: false }
 
 describe('resolveManagerResumeScope', () => {
   beforeEach(() => {
@@ -49,5 +60,74 @@ describe('resolveManagerResumeScope', () => {
       exclusive,
     })
     expect(isExclusivelyMine).toHaveBeenCalledWith(db, MANAGER.id, SENIOR)
+  })
+})
+
+describe('resumeRights / canWriteResume (PR #1580 round 1, CR-M-1)', () => {
+  it.each([
+    ['MANAGER, exclusively his', MANAGER, MINE, { canEdit: true, canConfirm: true }],
+    ['MANAGER, only readable', MANAGER, READ_ONLY, { canEdit: false, canConfirm: false }],
+    ['HR', { id: 'hr', role: 'HR' as const }, undefined, { canEdit: true, canConfirm: true }],
+    [
+      'SENIOR, own',
+      { id: SENIOR, role: 'SENIOR' as const },
+      undefined,
+      { canEdit: false, canConfirm: false },
+    ],
+  ])('%s', (_label, viewer, scope, rights) => {
+    expect(resumeRights(viewer, SENIOR, scope)).toEqual(rights)
+  })
+
+  it('canWriteResume resolves the scope once and answers canEdit', async () => {
+    getManagerScope.mockReset().mockResolvedValue({ readableUserIds: new Set([SENIOR]) })
+    isExclusivelyMine.mockReset().mockResolvedValueOnce(true).mockResolvedValueOnce(false)
+    expect(await canWriteResume(db, MANAGER, SENIOR)).toBe(true)
+    expect(await canWriteResume(db, MANAGER, SENIOR)).toBe(false)
+    expect(getManagerScope).toHaveBeenCalledTimes(2)
+  })
+})
+
+describe('resumeWriteGate / gatedWrite (PR #1580 round 1, CR-H-2)', () => {
+  const tx = { tx: true } as unknown as DrizzleTx
+  const pool = { pool: true }
+  const dbWithTx = {
+    db: { ...pool, transaction: vi.fn(async (fn: (t: DrizzleTx) => unknown) => fn(tx)) },
+  } as unknown as DatabaseService
+
+  beforeEach(() => lockExclusiveForManager.mockReset())
+
+  it.each(['ADMIN', 'HR', 'SENIOR'] as const)('%s gets no gate', (role) => {
+    expect(resumeWriteGate({ id: 'x', role }, SENIOR)).toBeUndefined()
+  })
+
+  it("a MANAGER's gate locks that senior on the transaction it is given", async () => {
+    lockExclusiveForManager.mockResolvedValue({ role: 'SENIOR', archivedAt: null })
+    await resumeWriteGate(MANAGER, SENIOR)!(tx)
+    expect(lockExclusiveForManager).toHaveBeenCalledWith(tx, MANAGER, SENIOR)
+  })
+
+  it('without a gate the write runs on the pool, no transaction', async () => {
+    const write = vi.fn().mockResolvedValue('done')
+    expect(await gatedWrite(dbWithTx, undefined, write)).toBe('done')
+    expect(write).toHaveBeenCalledWith(dbWithTx.db)
+    expect(dbWithTx.db.transaction).not.toHaveBeenCalled()
+  })
+
+  it('with a gate: one transaction, the gate first, then the write on the same handle', async () => {
+    const calls: string[] = []
+    const gate = vi.fn(async (t: DrizzleTx) => void calls.push(t === tx ? 'gate:tx' : 'gate:?'))
+    const write = vi.fn(async (conn: unknown) => {
+      calls.push(conn === tx ? 'write:tx' : 'write:?')
+      return 'done'
+    })
+    expect(await gatedWrite(dbWithTx, gate, write)).toBe('done')
+    expect(calls).toEqual(['gate:tx', 'write:tx'])
+  })
+
+  it('a refused gate stops the write', async () => {
+    const refusal = new Error('MANAGER_USER_NOT_EXCLUSIVE')
+    const write = vi.fn()
+    await expect(gatedWrite(dbWithTx, () => Promise.reject(refusal), write)).rejects.toBe(refusal)
+    expect(write).not.toHaveBeenCalled()
   })
 })

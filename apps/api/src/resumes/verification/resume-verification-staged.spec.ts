@@ -11,11 +11,8 @@ import { describe, expect, it, vi } from 'vitest'
 import { EMPTY_RESUME_HEADER, RESUME_LIMITS, type ResumeContent } from '@crm/shared'
 import type { SeniorResume } from '../../database/schema'
 import { fakeRunDb } from '../../test/fake-run-db'
-import {
-  editPathCap,
-  isRegeneratePath,
-  ResumeVerificationService,
-} from './resume-verification.service'
+import { ResumeVerificationService } from './resume-verification.service'
+import { editPathCap, isRegeneratePath } from './staged-paths'
 import { markSeniorResumeDirty } from '../../job-sourcing/dirty-producers'
 import { CLEARED_STAGED } from './verification-runner'
 import { renderOwnerKey } from './run-columns'

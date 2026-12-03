@@ -58,7 +58,8 @@ import {
 import { apiError, interpolate } from '../common/api-error'
 import { CurrentUser } from '../auth/current-user.decorator'
 import { RequestLocale } from '../i18n/request-locale'
-import { noAccess, SeniorResumesService, sanitizeFileName } from './resumes.service'
+import { sanitizeFileName } from './resume-sanitize'
+import { noAccess, SeniorResumesService } from './resumes.service'
 
 /** Minimal shape of a multipart part as returned by @fastify/multipart. */
 interface MultipartField {

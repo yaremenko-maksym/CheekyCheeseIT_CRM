@@ -28,7 +28,8 @@
  */
 import type { SessionUser } from '@crm/shared'
 
-export type ResumeAccessMode = 'read' | 'write'
+/** Every mode but `read` is a write; `confirm` also has to pass `canConfirmResume`. */
+export type ResumeAccessMode = 'read' | 'write' | 'confirm'
 
 /** A MANAGER's standing towards ONE target senior; `undefined` for every other viewer. */
 export interface ManagerResumeScope {
