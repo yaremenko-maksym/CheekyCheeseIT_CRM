@@ -728,13 +728,16 @@ describe('ApplicationsService.getResumeUrl()', () => {
   // file-only retention purge has run: the application row survives, only
   // the file is gone. 404, and the presigned-URL call is never made.
   // manager-role plan PR 3b: a MANAGER downloads only on a vacancy he created; another
-  // vacancy answers the same 403 as a role outside the staff.
-  it.each(['SENIOR', 'MANAGER'])(
-    '%s on a vacancy outside his scope → 403 ADMIN_HR_ONLY, no presign attempted',
-    async (role) => {
+  // vacancy answers the missing-vacancy 404 (PR #1580 round 1, S7-2); a role outside the staff 403.
+  it.each([
+    ['SENIOR', 'ADMIN_HR_ONLY', 403],
+    ['MANAGER', 'VACANCY_NOT_FOUND', 404],
+  ] as const)(
+    '%s on a vacancy outside his scope → %s, no presign attempted',
+    async (role, code, status) => {
       const { svc, s3 } = makeResumeHarness('Ivan Petrenko')
       const actor = { id: 'actor-1', role } as unknown as SessionUser
-      await expectApiError(svc.getResumeUrl(actor, 'vac-1', 'app-1'), 'ADMIN_HR_ONLY', 403)
+      await expectApiError(svc.getResumeUrl(actor, 'vac-1', 'app-1'), code, status)
       expect(s3.getPresignedDownloadUrl).not.toHaveBeenCalled()
     },
   )

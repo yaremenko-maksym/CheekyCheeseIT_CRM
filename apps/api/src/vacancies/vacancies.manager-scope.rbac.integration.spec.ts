@@ -10,8 +10,9 @@ import {
 /**
  * Manager-role plan PR 3b, part 1 over the real app: vacancies (design §5, owner Q-E). A vacancy is
  * tied to no person or project, so a MANAGER works only the vacancies he created (`created_by`).
- * Another manager's vacancy, or the owner's, is refused with 403 ADMIN_HR_ONLY (the hiding preview
- * answers 404) and nothing is written. Deleting a candidate's file stays ADMIN / HR.
+ * Another manager's vacancy, or the owner's, answers exactly what a missing vacancy answers on every
+ * by-id path (PR #1580 round 1, S7-1 / S7-2) and nothing is written. Deleting a candidate's file stays
+ * ADMIN / HR; he deletes his own vacancy only while nobody applied to it (S7-7).
  *
  * Fixtures (manager A = `app.manager`, manager B = `app.otherManager`), each vacancy with one
  * application: VAC_A by A, VAC_B by B, VAC_OWNER by the admin.
@@ -25,6 +26,11 @@ const APP_A = nsId(NS, 20)
 const APP_B = nsId(NS, 21)
 const APP_OWNER = nsId(NS, 22)
 const VACANCIES = [VAC_A, VAC_B, VAC_OWNER]
+const MISSING_VAC = nsId(NS, 99)
+const FOREIGN = [
+  [VAC_B, APP_B],
+  [VAC_OWNER, APP_OWNER],
+] as const
 const RESUME_KEY = 'mvacancies-spec/resume.pdf'
 const NEW_VACANCY = {
   title: 'Mvacancies created',
@@ -63,6 +69,21 @@ describe.skipIf(!hasDatabaseUrl())('vacancies — MANAGER in scope over HTTP (PR
   }
   const appUrl = (vacancyId: string, appId: string, tail = '') =>
     `/api/vacancies/${vacancyId}/applications/${appId}${tail}`
+
+  /** S7-1 / S7-2: manager A on a foreign vacancy gets the same status and code as on a missing one. */
+  async function expectHiddenLikeMissing(
+    method: Parameters<ManagerDenyApp['call']>[1],
+    path: (vacancyId: string, appId: string) => string,
+    body?: unknown,
+  ): Promise<void> {
+    const missing = await app.call(mgrA, method, path(MISSING_VAC, APP_A), body)
+    expect(missing.status).toBe(404)
+    for (const [vacancyId, appId] of FOREIGN) {
+      const res = await app.call(mgrA, method, path(vacancyId, appId), body)
+      expect([res.status, codeOf(res.body)]).toEqual([missing.status, codeOf(missing.body)])
+      expect(JSON.stringify(res.body)).not.toContain('mvacancies-spec')
+    }
+  }
 
   async function cleanup(): Promise<void> {
     const ours = `id = ANY($1::uuid[]) OR created_by = ANY($2::uuid[])`
@@ -108,18 +129,18 @@ describe.skipIf(!hasDatabaseUrl())('vacancies — MANAGER in scope over HTTP (PR
     expect(await listed(app.admin)).toEqual([...VACANCIES].sort())
   })
 
-  it('update: his vacancy is edited; another manager’s and the owner’s are 403 and unchanged', async () => {
+  it('update: his vacancy is edited; another manager’s and the owner’s answer as missing, unchanged', async () => {
     const patch = (who: Session, id: string) =>
       app.call(who, 'PATCH', `/api/vacancies/${id}`, { title: 'Edited title' })
 
     expect((await patch(mgrA, VAC_A)).status).toBe(200)
     expect(await titleOf(VAC_A)).toBe('Edited title')
-    for (const id of [VAC_B, VAC_OWNER]) {
-      const res = await patch(mgrA, id)
-      expect(res.status).toBe(403)
-      expect(codeOf(res.body)).toBe('ADMIN_HR_ONLY')
-    }
-    expect((await patch(mgrB, VAC_A)).status).toBe(403)
+    await expectHiddenLikeMissing('PATCH', (id) => `/api/vacancies/${id}`, {
+      title: 'Edited title',
+    })
+    const missing = await patch(mgrA, MISSING_VAC)
+    expect([missing.status, codeOf(missing.body)]).toEqual([404, 'VACANCY_NOT_FOUND'])
+    expect((await patch(mgrB, VAC_A)).status).toBe(404)
     for (const id of [VAC_B, VAC_OWNER]) expect(await titleOf(id)).toBe('Seed title')
   })
 
@@ -127,9 +148,9 @@ describe.skipIf(!hasDatabaseUrl())('vacancies — MANAGER in scope over HTTP (PR
     const res = await app.call(mgrA, 'GET', `/api/vacancies/${VAC_A}/applications`)
     expect(res.status).toBe(200)
     expect((res.body as { id: string }[]).map((a) => a.id)).toEqual([APP_A])
+    await expectHiddenLikeMissing('GET', (id) => `/api/vacancies/${id}/applications`)
     for (const id of [VAC_B, VAC_OWNER]) {
       const other = await app.call(mgrA, 'GET', `/api/vacancies/${id}/applications`)
-      expect(other.status).toBe(403)
       expect(JSON.stringify(other.body)).not.toContain('candidate@mvacancies.spec')
     }
   })
@@ -140,8 +161,7 @@ describe.skipIf(!hasDatabaseUrl())('vacancies — MANAGER in scope over HTTP (PR
 
     expect((await setStatus(VAC_A, APP_A)).status).toBe(200)
     expect(await appStatusOf(APP_A)).toBe('REJECTED')
-    expect((await setStatus(VAC_B, APP_B)).status).toBe(403)
-    expect((await setStatus(VAC_OWNER, APP_OWNER)).status).toBe(403)
+    await expectHiddenLikeMissing('PATCH', (v, a) => appUrl(v, a), { status: 'REJECTED' })
     // His own vacancy id does not open another vacancy's application.
     const idor = await setStatus(VAC_A, APP_B)
     expect(idor.status).toBe(404)
@@ -149,21 +169,14 @@ describe.skipIf(!hasDatabaseUrl())('vacancies — MANAGER in scope over HTTP (PR
     for (const id of [APP_B, APP_OWNER]) expect(await appStatusOf(id)).not.toBe('REJECTED')
   })
 
-  it('resume download: his candidate’s URL; foreign 403, cross-vacancy 404', async () => {
+  it('resume download: his candidate’s URL; foreign answers as missing, cross-vacancy 404', async () => {
     const url = (vacancyId: string, appId: string) =>
       app.call(mgrA, 'GET', appUrl(vacancyId, appId, '/resume-url'))
 
     const mine = await url(VAC_A, APP_A)
     expect(mine.status).toBe(200)
     expect((mine.body as { url: string }).url).toContain('mvacancies-spec')
-    for (const [vacancyId, appId] of [
-      [VAC_B, APP_B],
-      [VAC_OWNER, APP_OWNER],
-    ]) {
-      const res = await url(vacancyId!, appId!)
-      expect(res.status).toBe(403)
-      expect(JSON.stringify(res.body)).not.toContain('mvacancies-spec')
-    }
+    await expectHiddenLikeMissing('GET', (v, a) => appUrl(v, a, '/resume-url'))
     expect((await url(VAC_A, APP_B)).status).toBe(404)
   })
 
@@ -172,6 +185,7 @@ describe.skipIf(!hasDatabaseUrl())('vacancies — MANAGER in scope over HTTP (PR
       app.call(mgrA, 'GET', appUrl(vacancyId, appId, '/resume-preview-url'))
 
     expect((await preview(VAC_A, APP_A)).status).toBe(200)
+    await expectHiddenLikeMissing('GET', (v, a) => appUrl(v, a, '/resume-preview-url'))
     for (const [vacancyId, appId] of [
       [VAC_B, APP_B],
       [VAC_OWNER, APP_OWNER],
@@ -200,15 +214,21 @@ describe.skipIf(!hasDatabaseUrl())('vacancies — MANAGER in scope over HTTP (PR
     expect(await listed(mgrB)).toEqual([VAC_B])
   })
 
-  it('remove: another manager’s and the owner’s vacancies are 403 and kept; his own is deleted', async () => {
-    for (const id of [VAC_B, VAC_OWNER]) {
-      const res = await app.call(mgrA, 'DELETE', `/api/vacancies/${id}`)
-      expect(res.status).toBe(403)
-      expect(await titleOf(id)).toBe('Seed title')
-    }
+  it('remove with applications (S7-7): his own is 403 ADMIN_HR_ONLY for him, 409 for the admin; kept', async () => {
+    const mine = await app.call(mgrA, 'DELETE', `/api/vacancies/${VAC_A}`)
+    expect([mine.status, codeOf(mine.body)]).toEqual([403, 'ADMIN_HR_ONLY'])
+    const admin = await app.call(app.admin, 'DELETE', `/api/vacancies/${VAC_B}`)
+    expect([admin.status, codeOf(admin.body)]).toEqual([409, 'VACANCY_HAS_APPLICATIONS'])
+    for (const id of [VAC_A, VAC_B]) expect(await titleOf(id)).toBeDefined()
+    expect(await appStatusOf(APP_A)).toBeDefined()
+  })
+
+  it('remove: another manager’s and the owner’s vacancies answer as missing and are kept; his own empty one is deleted', async () => {
+    await expectHiddenLikeMissing('DELETE', (id) => `/api/vacancies/${id}`)
+    for (const id of [VAC_B, VAC_OWNER]) expect(await titleOf(id)).toBe('Seed title')
     const created = (await q(`SELECT id FROM vacancies WHERE slug = $1`, [NEW_VACANCY.slug]))
       .rows[0] as { id: string }
-    expect((await app.call(mgrB, 'DELETE', `/api/vacancies/${created.id}`)).status).toBe(403)
+    expect((await app.call(mgrB, 'DELETE', `/api/vacancies/${created.id}`)).status).toBe(404)
     expect((await app.call(mgrA, 'DELETE', `/api/vacancies/${created.id}`)).status).toBe(204)
     expect(await titleOf(created.id)).toBeUndefined()
   })

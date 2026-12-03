@@ -126,13 +126,16 @@ describe('VacanciesService — MANAGER scope', () => {
       await expect(svc.getScopedRowOrThrow(MANAGER, 'vac-1')).resolves.toBe(row)
     })
 
-    it('another creator’s vacancy is 403 ADMIN_HR_ONLY for a MANAGER', async () => {
-      const { svc } = withVacancy({ id: 'vac-1', createdBy: ADMIN.id })
-      expect(await refusal(svc.getScopedRowOrThrow(MANAGER, 'vac-1'))).toEqual({
-        status: 403,
-        code: 'ADMIN_HR_ONLY',
-      })
-    })
+    it.each([ADMIN.id, null])(
+      'a vacancy created by %s is the missing-vacancy 404 for a MANAGER (S7-1)',
+      async (createdBy) => {
+        const { svc } = withVacancy({ id: 'vac-1', createdBy })
+        expect(await refusal(svc.getScopedRowOrThrow(MANAGER, 'vac-1'))).toEqual({
+          status: 404,
+          code: 'VACANCY_NOT_FOUND',
+        })
+      },
+    )
 
     it('ADMIN and HR get any vacancy', async () => {
       for (const actor of [ADMIN, HR]) {
@@ -161,20 +164,96 @@ describe('VacanciesService — MANAGER scope', () => {
   })
 
   describe('update / remove', () => {
-    it('update of another creator’s vacancy is 403 and writes nothing', async () => {
+    it('update of another creator’s vacancy is the missing 404 and writes nothing', async () => {
       const { svc } = withVacancy({ id: 'vac-1', createdBy: ADMIN.id, status: 'DRAFT' })
       expect(await refusal(svc.update(MANAGER, 'vac-1', { title: 'x' } as never))).toEqual({
-        status: 403,
-        code: 'ADMIN_HR_ONLY',
+        status: 404,
+        code: 'VACANCY_NOT_FOUND',
       })
     })
 
-    it('remove of another creator’s vacancy is 403 and deletes nothing', async () => {
+    it('remove of another creator’s vacancy is the missing 404 and deletes nothing', async () => {
       const { svc } = withVacancy({ id: 'vac-1', createdBy: ADMIN.id, status: 'DRAFT' })
+      expect(await refusal(svc.remove(MANAGER, 'vac-1'))).toEqual({
+        status: 404,
+        code: 'VACANCY_NOT_FOUND',
+      })
+    })
+  })
+
+  describe('remove under the vacancy row lock (S7-7)', () => {
+    /** The scoped pre-read sees `createdBy`; the transaction sees the locked row and the count. */
+    function removeHarness(locked: { status: string } | undefined, applications: number) {
+      const calls: string[] = []
+      const tx = {
+        select: (fields: Record<string, unknown>) => ({
+          from: () => ({
+            where: () =>
+              'status' in fields
+                ? {
+                    for: (mode: string) => {
+                      calls.push(`lock:${mode}`)
+                      return Promise.resolve(locked ? [locked] : [])
+                    },
+                  }
+                : (calls.push('count'), Promise.resolve([{ count: applications }])),
+          }),
+        }),
+        delete: () => ({
+          where: () => {
+            calls.push('delete')
+            return Promise.resolve()
+          },
+        }),
+      }
+      const findFirst = vi.fn().mockResolvedValue({ id: 'vac-1', createdBy: MANAGER.id })
+      const svc = makeService({
+        query: { vacancies: { findFirst } },
+        transaction: (fn: (t: typeof tx) => Promise<unknown>) => fn(tx),
+      })
+      return { svc, calls }
+    }
+
+    it('a MANAGER deletes his own vacancy with no applications: lock, count, delete', async () => {
+      const { svc, calls } = removeHarness({ status: 'DRAFT' }, 0)
+      await svc.remove(MANAGER, 'vac-1')
+      expect(calls).toEqual(['lock:update', 'count', 'delete'])
+    })
+
+    it('a MANAGER is refused 403 ADMIN_HR_ONLY on his own vacancy with applications', async () => {
+      const { svc, calls } = removeHarness({ status: 'CLOSED' }, 1)
       expect(await refusal(svc.remove(MANAGER, 'vac-1'))).toEqual({
         status: 403,
         code: 'ADMIN_HR_ONLY',
       })
+      expect(calls).toEqual(['lock:update', 'count'])
+    })
+
+    it.each([ADMIN, HR])('$role keeps 409 VACANCY_HAS_APPLICATIONS', async (actor) => {
+      const { svc, calls } = removeHarness({ status: 'CLOSED' }, 2)
+      expect(await refusal(svc.remove(actor, 'vac-1'))).toEqual({
+        status: 409,
+        code: 'VACANCY_HAS_APPLICATIONS',
+      })
+      expect(calls).not.toContain('delete')
+    })
+
+    it('a PUBLISHED vacancy under the lock is 409 before the count', async () => {
+      const { svc, calls } = removeHarness({ status: 'PUBLISHED' }, 0)
+      expect(await refusal(svc.remove(MANAGER, 'vac-1'))).toEqual({
+        status: 409,
+        code: 'VACANCY_CLOSE_BEFORE_DELETE',
+      })
+      expect(calls).toEqual(['lock:update'])
+    })
+
+    it('a vacancy deleted before the lock is 404', async () => {
+      const { svc, calls } = removeHarness(undefined, 0)
+      expect(await refusal(svc.remove(ADMIN, 'vac-1'))).toEqual({
+        status: 404,
+        code: 'VACANCY_NOT_FOUND',
+      })
+      expect(calls).toEqual(['lock:update'])
     })
   })
 

@@ -568,7 +568,7 @@ export class ApplicationsService {
     vacancyId: string,
     applicationId: string,
   ): Promise<VacancyApplicationResumeUrl> {
-    // A MANAGER outside the vacancy's scope gets the same uniform 404, never the scope 403.
+    // A MANAGER outside the vacancy's scope gets this endpoint's uniform 404 (APPLICATION_NOT_FOUND).
     if (
       !VACANCY_STAFF_ROLES.has(actor.role) ||
       (actor.role === 'MANAGER' && !(await this.vacanciesService.isMine(actor, vacancyId)))
@@ -639,8 +639,7 @@ export class ApplicationsService {
     }
   }
 
-  /** Application must exist AND belong to the given vacancyId (IDOR guard). */
-  /** Staff gate + MANAGER vacancy scope first, then the application of THAT vacancy. */
+  /** Staff gate + MANAGER vacancy scope first, then the application must belong to THAT vacancy (IDOR guard). */
   private async getApplicationOrThrow(
     actor: SessionUser,
     vacancyId: string,
