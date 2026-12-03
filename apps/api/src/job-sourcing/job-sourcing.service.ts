@@ -56,6 +56,7 @@ import {
 } from '../database/schema'
 import type { DouRssProvider } from './dou.provider'
 import { deriveProjectExclusions, findMatchingExclusion, manualExclusionDto } from './filtering'
+import { managerReadsAnyOf } from './manager-sourcing-scope'
 import { SourceBlockedError } from './http/source-errors'
 import {
   JobSourceBudgetContentionError,
@@ -278,9 +279,10 @@ export class JobSourcingService {
    * existence oracle over somebody else's exclusion ids.
    */
   private assertSourcingRole(user: SessionUser): void {
-    // Allowlist, not a deny-list: only ADMIN and HR run sourcing; any other role (SENIOR, who sees
-    // the result as interview cards, MANAGER, JUNIOR, DROP) is refused with the coded 403.
-    if (user.role !== 'ADMIN' && user.role !== 'HR') {
+    // Allowlist, not a deny-list: only ADMIN, HR and MANAGER run sourcing (a MANAGER only for the
+    // people he reads — manager-role plan PR 3b); any other role (SENIOR, who sees the result as
+    // interview cards, JUNIOR, DROP) is refused with the coded 403.
+    if (user.role !== 'ADMIN' && user.role !== 'HR' && user.role !== 'MANAGER') {
       throw apiError('FORBIDDEN_INSUFFICIENT_ROLE', HttpStatus.FORBIDDEN)
     }
   }
@@ -290,8 +292,8 @@ export class JobSourcingService {
    *
    * It used to RESOLVE as well as authorize: a SENIOR got `user.id` whatever they asked for (the
    * "ignore the parameter" shape `InterviewsService` uses). task-sources-07c closed the queue to
-   * that role, so there is nothing left to resolve — ADMIN and HR are the only callers that
-   * return, and both return `requestedSeniorId` unchanged. Treat this as an assertion whose
+   * that role, so there is nothing left to resolve — ADMIN, HR and MANAGER are the only callers that
+   * return, and each returns `requestedSeniorId` unchanged. Treat this as an assertion whose
    * return value is a convenience, never as a source of a trustworthy id (CR-L-3).
    */
   private async assertCanAccessSenior(
@@ -317,6 +319,14 @@ export class JobSourcingService {
     if (user.role === 'HR') {
       const shares = await this.hrAccess.hrSharesActiveTeamWith(user.id, requestedSeniorId)
       if (!shares) throw new ForbiddenException('Этот синьор не в ваших командах')
+      return requestedSeniorId
+    }
+
+    if (user.role === 'MANAGER') {
+      // Manager-role plan PR 3b: only a senior he reads (`getManagerScope`); otherwise the coded 403.
+      if (!(await managerReadsAnyOf(this.db, user.id, [requestedSeniorId]))) {
+        throw apiError('FORBIDDEN_INSUFFICIENT_ROLE', HttpStatus.FORBIDDEN)
+      }
       return requestedSeniorId
     }
 
@@ -478,9 +488,10 @@ export class JobSourcingService {
     } else {
       // IDOR guard — security-review round 2, HIGH-2; rewritten in code review round 1 (CR-L-3).
       //
-      // WHAT THIS CALL IS FOR NOW. Only ADMIN and HR reach here (`assertSourcingRole` is the first
-      // statement of this method), and the guard that matters is the HR one inside
-      // `assertCanAccessSenior`: `hrSharesActiveTeamWith(user.id, row.seniorId)`. Without it an HR
+      // WHAT THIS CALL IS FOR NOW. Only ADMIN, HR and MANAGER reach here (`assertSourcingRole` is
+      // the first statement of this method), and the guards that matter are the HR one inside
+      // `assertCanAccessSenior`: `hrSharesActiveTeamWith(user.id, row.seniorId)`, and the MANAGER
+      // one beside it (the senior must be one he reads). Without it an HR
       // could delete the exclusion of a senior in somebody else's team by id, silently re-opening a
       // company that team had deliberately shut out. ADMIN is allowed any senior's row.
       //
@@ -827,7 +838,7 @@ export class JobSourcingService {
   /**
    * The viewer may open an opportunity relevant to any of these (already live-filtered) seniors.
    * On failure it raises the SAME 404 as "no match" (the existence-oracle fix): a SENIOR only their
-   * own queue, an HR only their teams' seniors, an ADMIN any. The message is the English api-error
+   * own queue, an HR only their teams' seniors, a MANAGER only seniors he reads, an ADMIN any. The message is the English api-error
    * fallback — the client re-translates by `code` (language policy), never a hand-written string.
    */
   private async assertOpportunityVisible(
@@ -845,6 +856,12 @@ export class JobSourcingService {
         (await this.hrAccess.getActiveTeamPeers(user.id)).map((p) => p.userId),
       )
       if (seniorIds.some((id) => peerIds.has(id))) return
+      throw notFound()
+    }
+    // Manager-role plan PR 3b: a MANAGER opens it when he reads one of the matched seniors; else
+    // the same uniform 404, so the refusal is no existence oracle.
+    if (user.role === 'MANAGER') {
+      if (await managerReadsAnyOf(this.db, user.id, seniorIds)) return
       throw notFound()
     }
     // Everyone else, SENIOR included (task-sources-07c removed the role from this surface
