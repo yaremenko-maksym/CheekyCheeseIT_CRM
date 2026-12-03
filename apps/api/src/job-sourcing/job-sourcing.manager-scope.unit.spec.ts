@@ -240,6 +240,7 @@ describe('JobSourcingService — MANAGER sourcing writes (review round 1: S6-1, 
     expect((foreign as NotFoundException).getResponse()).toEqual(
       (missing as NotFoundException).getResponse(),
     )
+    expect((missing as Error).message).toBe('Исключение не найдено')
   })
 
   it('deleteExclusion: a shared senior is MANAGER_USER_NOT_EXCLUSIVE; his own reaches the delete', async () => {
@@ -269,6 +270,7 @@ describe('JobSourcingService — MANAGER sourcing writes (review round 1: S6-1, 
     expect((foreign as NotFoundException).getResponse()).toEqual(
       (missing as NotFoundException).getResponse(),
     )
+    expect((missing as Error).message).toBe('Предложение не найдено')
   })
 
   it('updateStatus: a shared senior is MANAGER_USER_NOT_EXCLUSIVE, before the update', async () => {
