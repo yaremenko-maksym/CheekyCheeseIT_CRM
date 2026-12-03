@@ -92,13 +92,13 @@ const targetUserId = 'cccccccc-cccc-cccc-cccc-cccccccccccc'
 // service/DB injection is needed.
 // ---------------------------------------------------------------------------
 
-/** Mirrors EmployeeContractsController (@Controller('users') + @Roles('ADMIN')) */
+/** Mirrors EmployeeContractsController (@Controller('users') + @Roles('ADMIN', 'MANAGER')) */
 @Controller('users')
 @Roles('ADMIN')
 class SentinelEmployeeContractsController {
   // task-drop-phase3-frontend UT finding 3a: owner-or-ADMIN (mirrors real controller).
   @Get(':id/contract')
-  @Roles() // override class ADMIN-only — owner-or-ADMIN enforced below
+  @Roles() // override class roles — owner, ADMIN or in-scope MANAGER enforced below
   get(@Param('id') id: string, @CurrentUser() viewer: SessionUser) {
     if (viewer.role !== 'ADMIN' && viewer.id !== id) {
       throw new ForbiddenException('Можно просмотреть только свой контракт')
@@ -339,7 +339,7 @@ describe('Contract controllers — real-route integration (double-prefix regress
   })
 
   // -------------------------------------------------------------------------
-  // 3. RBAC — non-ADMIN cannot access /api/users/:id/contract* (403)
+  // 3. RBAC — a user outside the owner / ADMIN / in-scope MANAGER gate cannot access /api/users/:id/contract* (403)
   // -------------------------------------------------------------------------
 
   // task-drop-phase3-frontend UT finding 3a: GET /contract is now owner-or-ADMIN.

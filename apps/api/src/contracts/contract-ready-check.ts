@@ -31,7 +31,7 @@ export async function assertReadyToOffer(
     requisitesMarkdown,
   )
   if (unfilledKeys.length > 0) {
-    // CR2-M-1: the ADMIN sees field labels, never internal keys; labels and keys only, never values.
+    // CR2-M-1: the ADMIN or MANAGER sees field labels, never internal keys; labels and keys only, never values.
     const [templateRow] = await tx
       .select({ customVariables: contractTemplates.customVariables })
       .from(contractTemplates)

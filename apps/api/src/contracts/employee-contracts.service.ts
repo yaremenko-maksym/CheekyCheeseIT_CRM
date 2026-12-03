@@ -32,10 +32,10 @@ import { assertMayWriteUserContract, contractUserFor } from './manager-contract-
  * A3-1 — per-employee contract lifecycle.
  *
  * Lifecycle:
- *   lazy-create DRAFT → (ADMIN edits body) → READY_TO_SIGN → (user signs) → SIGNED
+ *   lazy-create DRAFT → (ADMIN, or MANAGER for his exclusive user, edits body) → READY_TO_SIGN → (user signs) → SIGNED
  *   ADMIN (or MANAGER for his exclusive user) can revert SIGNED | READY_TO_SIGN → DRAFT (re-opens onboarding)
  *   ADMIN can cancel (terminal CANCELLED, partial-unique allows a new active row)
- *   ADMIN can reset body to current active template (DRAFT only)
+ *   ADMIN (or MANAGER for his exclusive user) can reset body to current active template (DRAFT only)
  *
  * Partial-unique index `employee_contracts_one_per_user`:
  *   ON employee_contracts (user_id) WHERE status != 'CANCELLED'

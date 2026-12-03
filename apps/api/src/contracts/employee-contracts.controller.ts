@@ -241,7 +241,7 @@ export class EmployeeContractsController {
       signedContractIdForSize = signed.id
     } else {
       // DRAFT or READY_TO_SIGN — unsigned preview.
-      // Pass customValues so the PDF preview reflects admin-filled variables.
+      // Pass customValues so the PDF preview reflects variables filled by the ADMIN or MANAGER.
       // CR-L-4: the same text `sign` will snapshot (company requisites included) — the owner
       // reaches this route for his own contract too.
       const customValues = (contract.customValues as Record<string, string> | null) ?? {}

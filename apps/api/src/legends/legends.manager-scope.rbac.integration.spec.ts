@@ -139,6 +139,8 @@ describe.skipIf(!hasDatabaseUrl())('legends — MANAGER in scope over HTTP (PR 3
     })
     expect(missingPut.status).toBe(404)
     expect(missingEntry.status).toBe(404)
+    expect(missingPut.body).toMatchObject({ code: 'PROJECT_NOT_FOUND' })
+    expect(missingEntry.body).toMatchObject({ code: 'PROJECT_NOT_FOUND' })
     const put = await app.call(mgrA, 'PUT', base(projectId), { fullName: 'Leak' })
     expect({ status: put.status, body: put.body }).toEqual({
       status: missingPut.status,
