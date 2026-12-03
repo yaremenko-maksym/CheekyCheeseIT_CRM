@@ -118,8 +118,8 @@ describe.skipIf(!hasDatabaseUrl())(
         [ADMIN_ID, 'mgrshare-admin@test.spec', 'MS ADMIN', 'ADMIN', `g-${ADMIN_ID}`],
       )
       const tx = await pool.query<{ id: string }>(
-        `INSERT INTO transactions (type, status, amount, currency, tx_date, receiver_id, created_by)
-         VALUES ('SENIOR_INCOME', 'PAID', '10', 'USD', now(), $1, $1) RETURNING id`,
+        `INSERT INTO transactions (type, status, amount, currency, tx_date, period_month, receiver_id, created_by)
+         VALUES ('SENIOR_INCOME', 'PAID', '10', 'USD', now(), '2026-12', $1, $1) RETURNING id`,
         [ADMIN_ID],
       )
       txId = tx.rows[0]!.id

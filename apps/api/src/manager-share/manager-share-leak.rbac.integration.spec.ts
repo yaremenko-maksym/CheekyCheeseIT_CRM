@@ -161,6 +161,7 @@ describe.skipIf(!hasDatabaseUrl())('manager share — no leak in non-ADMIN write
     const res = await app.call(mgr, 'POST', '/api/users/drops', {
       email: `mleak-drop${DOMAIN}`,
       displayName: 'Mleak drop',
+      legalFullName: 'Шевченко Тарас Григорович',
       hrIds: [HR_T],
     })
     expect(res.status).toBe(201)
