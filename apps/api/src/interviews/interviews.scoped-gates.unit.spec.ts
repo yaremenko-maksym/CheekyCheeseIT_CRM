@@ -228,7 +228,9 @@ describe('CR-H-2 / CR-M-R2-1: every board write locks the board, then the senior
         calls.push('lock')
         return { role: 'HR', archivedAt: null }
       })
-      const err = await ops(svc, MANAGER)[op]().catch((e: unknown) => e)
+      const err = await ops(svc, MANAGER)
+        [op]()
+        .catch((e: unknown) => e)
       expect((err as HttpException).getStatus()).toBe(status)
       expect(codeOf(err)).toBe(code)
       expect(calls).toEqual(['board', 'lock'])

@@ -102,9 +102,21 @@ describe('resumeWriteGate / gatedWrite (PR #1580 round 1, CR-H-2)', () => {
 
   it("a MANAGER's gate locks that senior on the transaction it is given", async () => {
     lockExclusiveForManager.mockResolvedValue({ role: 'SENIOR', archivedAt: null })
-    await resumeWriteGate(MANAGER, SENIOR)!(tx)
+    await expect(resumeWriteGate(MANAGER, SENIOR)!(tx)).resolves.toBeUndefined()
     expect(lockExclusiveForManager).toHaveBeenCalledWith(tx, MANAGER, SENIOR)
   })
+
+  // PR #1580 round 2, S18-2: the locked row is re-validated as `assertAccess` admitted it.
+  it.each(['HR', 'ADMIN', 'JUNIOR'])(
+    'a senior who became %s under the lock is 404 RESUME_SENIOR_ONLY',
+    async (role) => {
+      lockExclusiveForManager.mockResolvedValue({ role, archivedAt: null })
+      await expect(resumeWriteGate(MANAGER, SENIOR)!(tx)).rejects.toMatchObject({
+        status: 404,
+        response: { code: 'RESUME_SENIOR_ONLY' },
+      })
+    },
+  )
 
   it('without a gate the write runs on the pool, no transaction', async () => {
     const write = vi.fn().mockResolvedValue('done')

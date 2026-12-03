@@ -53,6 +53,8 @@ const MANAGER = {
 const SENIOR = 'a15e0000-0000-4000-8000-0000000000a1'
 const RUN = 'a15e0000-0000-4000-8000-000000000001'
 const READ_ONLY = { readable: true, exclusive: false }
+/** The row `lockExclusiveForManager` returns for a senior still a SENIOR (round 2, S18-2). */
+const LOCKED_SENIOR = { role: 'SENIOR', archivedAt: null }
 const MINE = { readable: true, exclusive: true }
 
 const rejection = (p: Promise<unknown>) =>
@@ -169,6 +171,7 @@ describe('SeniorResumesService — MANAGER scope', () => {
     const sets: unknown[] = []
     lockExclusiveForManager.mockImplementation(async (tx: unknown, actor: unknown, id: unknown) => {
       calls.push(actor === MANAGER && id === SENIOR && tx ? 'lock' : 'lock:?')
+      return LOCKED_SENIOR
     })
     const svc = serviceOn(writableDb(calls, { id: 'resume-1', userId: SENIOR }, sets))
     // The UPDATE matches nothing, so the miss reaches the (untouchable) verification service.
@@ -188,6 +191,7 @@ describe('SeniorResumesService — MANAGER scope', () => {
     const calls: string[] = []
     lockExclusiveForManager.mockImplementation(async (tx: unknown, actor: unknown, id: unknown) => {
       calls.push(actor === MANAGER && id === SENIOR && tx ? 'lock' : 'lock:?')
+      return LOCKED_SENIOR
     })
     const svc = serviceOn(writableDb(calls, { id: 'resume-1', userId: SENIOR }))
     await rejection(svc.updateContent(MANAGER, SENIOR, EMPTY_RESUME_CONTENT))

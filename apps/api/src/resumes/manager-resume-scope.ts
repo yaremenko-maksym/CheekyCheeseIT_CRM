@@ -1,5 +1,7 @@
+import { HttpStatus } from '@nestjs/common'
 import type { SessionUser } from '@crm/shared'
 
+import { apiError } from '../common/api-error'
 import { getManagerScope, isExclusivelyMine } from '../common/manager-scope'
 import { lockExclusiveForManager } from '../common/manager-write-lock'
 import type { DatabaseService } from '../database/database.service'
@@ -51,13 +53,18 @@ export type ResumeWriteGate = (tx: DrizzleTx) => Promise<unknown>
 /**
  * A MANAGER's resume write locks the senior's `users` row and re-checks that the senior is still
  * exclusively his, inside the write's own transaction. Every other role: no gate.
+ * PR #1580 round 2 (S18-2): the locked row must still be a SENIOR, as `assertAccess` admitted it;
+ * otherwise the same 404 `RESUME_SENIOR_ONLY`.
  */
 export function resumeWriteGate(
   viewer: Pick<SessionUser, 'id' | 'role'>,
   targetUserId: string,
 ): ResumeWriteGate | undefined {
   if (viewer.role !== 'MANAGER') return undefined
-  return (tx) => lockExclusiveForManager(tx, viewer, targetUserId)
+  return async (tx) => {
+    const senior = await lockExclusiveForManager(tx, viewer, targetUserId)
+    if (senior?.role !== 'SENIOR') throw apiError('RESUME_SENIOR_ONLY', HttpStatus.NOT_FOUND)
+  }
 }
 
 /**
