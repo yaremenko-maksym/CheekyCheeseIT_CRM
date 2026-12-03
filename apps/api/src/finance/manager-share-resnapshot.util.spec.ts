@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import type { DatabaseService } from '../database/database.service'
+import type { DrizzleTx } from '../database/types'
 import { resnapshotManagerShare } from './manager-share-resnapshot.util'
 
 const OLD_MANAGER = 'd0000000-0000-4000-8000-000000000001'
@@ -20,7 +20,7 @@ function fakeDb(project: Record<string, unknown> | undefined, managerPercent: nu
       users: { findFirst: usersFindFirst },
       teamMembers: { findMany: teamMembersFindMany },
     },
-  } as unknown as DatabaseService['db']
+  } as unknown as DrizzleTx
   return { db, projectsFindFirst }
 }
 

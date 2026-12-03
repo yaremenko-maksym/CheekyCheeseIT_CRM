@@ -691,7 +691,7 @@ export class UsersService {
 
   /**
    * Create a DROP user atomically with its mandatory drop-team.
-   * RBAC: ADMIN only (enforced in controller layer; defensive guard here).
+   * RBAC: ADMIN or MANAGER (route `@Roles('ADMIN', 'MANAGER')`; the role check is in `DropCreationService.createDrop`).
    *
    * Returns the created user + the team id so the UI can navigate to it.
    */

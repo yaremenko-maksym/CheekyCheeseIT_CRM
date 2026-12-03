@@ -1,8 +1,8 @@
 import { describe, expect, it, vi } from 'vitest'
-import type { DatabaseService } from '../database/database.service'
+import type { DrizzleTx } from '../database/types'
 import { resolveManagerShareSnapshot } from './manager-share-snapshot.util'
 
-type Db = DatabaseService['db']
+type Db = DrizzleTx
 
 const PROJECT_ID = 'b0000000-0000-4000-8000-000000000010'
 const MANAGER = 'b0000000-0000-4000-8000-000000000001'
