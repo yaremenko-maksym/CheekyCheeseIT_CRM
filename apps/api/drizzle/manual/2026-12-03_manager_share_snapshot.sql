@@ -6,6 +6,13 @@
 -- APPLY:
 --   psql -v ON_ERROR_STOP=1 --single-transaction < <this file>
 --
+-- TARGET
+--   Databases built by the deploy's ordered manual files (prod, staging): there every new column
+--   is appended at the end of its table, so the `SELECT *` views can be re-created with the
+--   column appended. A database built by `db:push` is NOT a target: it already has every column
+--   from the schema (in schema order, not appended), and CREATE OR REPLACE VIEW over it can fail
+--   with 42P16. Do not run this file there.
+--
 -- ORDER
 --   After 2026-12-02_transactions_period_month.sql. Before the container swap: the API of PR 5a
 --   selects these columns (whole-row reads of users / teams / projects / transactions) and
@@ -38,8 +45,9 @@
 --   first apply, when manager_id is NULL on every row.
 --
 -- IDEMPOTENT
---   Every step is guarded on the object it creates; the DDL inside is also `IF NOT EXISTS` /
---   `OR REPLACE` of the same definition. A replay changes nothing.
+--   On a target database (see TARGET), every step is guarded on the object it creates; the DDL
+--   inside is also `IF NOT EXISTS` / `OR REPLACE` of the same definition. A replay changes
+--   nothing.
 --
 -- ROLLBACK
 --   Leave the columns: they are nullable and the API below PR 5a never reads them. Dropping them
@@ -92,7 +100,11 @@ BEGIN
     ALTER TABLE transactions ADD COLUMN IF NOT EXISTS manager_id uuid;
   END IF;
 
-  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'transactions_manager_id_users_id_fk') THEN
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_constraint
+    WHERE conname = 'transactions_manager_id_users_id_fk'
+      AND connamespace = current_schema()::regnamespace
+  ) THEN
     ALTER TABLE transactions ADD CONSTRAINT transactions_manager_id_users_id_fk
       FOREIGN KEY (manager_id) REFERENCES users(id) ON DELETE SET NULL;
   END IF;
@@ -115,10 +127,11 @@ BEGIN
 END
 $$;
 
--- 2. The `SELECT *` views, each only while it lacks its new column. Checked on their own: a
---    database that got the columns from `db:push` keeps the old views. Definitions unchanged
---    (2026-11-30_manager_scope_columns.sql, 2026-08-03_non_deleted_transactions_view.sql);
---    appending columns is the one change CREATE OR REPLACE VIEW permits.
+-- 2. The `SELECT *` views, each only while it lacks its new column. Checked on their own, apart
+--    from step 1, so a replay after a partial first apply still re-creates them. Definitions
+--    unchanged (2026-11-30_manager_scope_columns.sql, 2026-08-03_non_deleted_transactions_view.sql);
+--    appending columns is the one change CREATE OR REPLACE VIEW permits, which is why only a
+--    database whose columns were appended is a target (see TARGET).
 DO $$
 BEGIN
   IF NOT EXISTS (
