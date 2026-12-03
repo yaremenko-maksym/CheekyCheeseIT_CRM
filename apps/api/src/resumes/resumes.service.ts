@@ -188,13 +188,7 @@ export class SeniorResumesService {
 
   /** The controller's upload pre-check (SR-L-4): the same write rule, before the body is read. */
   async canWrite(viewer: SessionUser, targetUserId: string): Promise<boolean> {
-    // Stryker disable next-line StringLiteral: equivalent — any mode but 'read' refuses a SENIOR, and ADMIN/HR ignore it
-    return canAccessResume(
-      viewer,
-      targetUserId,
-      'write',
-      await this.managerScope(viewer, targetUserId),
-    )
+    return (await this.rights(viewer, targetUserId)).canEdit
   }
 
   // ==========================================================================

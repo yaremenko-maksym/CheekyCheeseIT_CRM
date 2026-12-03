@@ -23,12 +23,21 @@ const PREVIEW_URL = `/api/vacancies/${VACANCY_ID}/applications/${APPLICATION_ID}
 
 const HIRING_GRANT = 'PR 3b-1 grant: scoped — <module>.manager-scope.rbac.integration.spec.ts'
 /** Manager-role plan PR 3b-1: the hiring handlers that open to MANAGER, scoped. */
-const PR_3B_HIRING_GRANTS = Object.fromEntries(
-  ['hrSummary', 'boardSeniors', 'findBySenior', 'create', 'update', 'move', 'remove'].map((h) => [
-    `InterviewsController.${h}`,
-    HIRING_GRANT.replace('<module>', 'interviews'),
-  ]),
-)
+const PR_3B_HIRING_GRANTS = Object.fromEntries([
+  ...['hrSummary', 'boardSeniors', 'findBySenior', 'create', 'update', 'move', 'remove'].map(
+    (h) => [`InterviewsController.${h}`, HIRING_GRANT.replace('<module>', 'interviews')],
+  ),
+  // `removeApplication` (a candidate-file hard-delete) is not granted and stays in the sweep.
+  ...[
+    'list',
+    'create',
+    'update',
+    'remove',
+    'listApplications',
+    'updateApplication',
+    'getResumeUrl',
+  ].map((h) => [`VacanciesController.${h}`, HIRING_GRANT.replace('<module>', 'vacancies')]),
+])
 
 const CONTROLLERS = [
   'InterviewsController',
