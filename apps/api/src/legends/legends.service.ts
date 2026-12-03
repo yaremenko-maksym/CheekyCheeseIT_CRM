@@ -12,11 +12,20 @@ import { legendSchema } from '@crm/shared'
 import { apiError } from '../common/api-error'
 import { HrAccessService } from '../common/hr-access.service'
 import { DatabaseService } from '../database/database.service'
+import { isManagersLiveProject } from '../projects/project-access.service'
+import { MANAGER_READABLE_TARGET_ROLES } from '../users/users-access.service'
 import { legendEntries, legends, projectMembers, projects, users } from '../database/schema'
 
-type ProjectRow = { id: string; seniorId: string; dropId: string | null; status: ProjectStatus }
+type ProjectRow = {
+  id: string
+  seniorId: string
+  dropId: string | null
+  status: ProjectStatus
+  managerId: string | null
+  archivedAt: Date | null
+}
 
-/** Defaults prefilled from the real subject (drop ?? senior) for ADMIN/HR viewers. */
+/** Defaults prefilled from the real subject (drop ?? senior) for ADMIN/HR/MANAGER viewers. */
 interface LegendDefaults {
   fullName: string | null
   address: string | null
@@ -46,6 +55,7 @@ export class LegendsService {
    *   HR with no shared team         → false
    *   JUNIOR active project_member of this project → true
    *   JUNIOR not a member            → false
+   *   MANAGER on his live project (`managerId = me`, not archived) → true (manager-role plan PR 3b)
    *   any other SENIOR/DROP          → false
    *   any other role                 → false
    *
@@ -68,7 +78,8 @@ export class LegendsService {
 
     if (viewer.role === 'JUNIOR') return this.juniorCanAccess(viewer.id, project.id)
 
-    return false
+    // Manager-role plan PR 3b (design §5): his live project only, as for credentials.
+    return isManagersLiveProject(project, viewer)
   }
 
   /**
@@ -113,6 +124,8 @@ export class LegendsService {
         seniorId: projects.seniorId,
         dropId: projects.dropId,
         status: projects.status,
+        managerId: projects.managerId,
+        archivedAt: projects.archivedAt,
       })
       .from(projects)
       .where(eq(projects.id, projectId))
@@ -120,7 +133,12 @@ export class LegendsService {
 
     const project = rows[0]
     if (!project) throw apiError('PROJECT_NOT_FOUND', HttpStatus.NOT_FOUND)
-    if (viewer.role !== 'ADMIN' && project.status !== 'ACTIVE') {
+    // Owner Q2: a MANAGER's own DRAFT / REJECTED project is in his scope, as on the project page.
+    if (
+      viewer.role !== 'ADMIN' &&
+      project.status !== 'ACTIVE' &&
+      !isManagersLiveProject(project, viewer)
+    ) {
       throw apiError('PROJECT_NOT_FOUND', HttpStatus.NOT_FOUND)
     }
     return project
@@ -183,15 +201,17 @@ export class LegendsService {
   /**
    * Load prefill defaults from the real subject (drop ?? senior).
    * Returns legalFullName + registrationAddress.
-   * Only called for ADMIN/HR viewers — NEVER for JUNIOR (AC8 / bug class #157/#158).
+   * Only called for ADMIN/HR/MANAGER viewers — NEVER for JUNIOR (AC8 / bug class #157/#158).
+   * A MANAGER gets them only for a subject whose role he may read (the profile's `legalName`/`fopPii`).
    */
-  private async loadDefaults(project: ProjectRow): Promise<LegendDefaults> {
+  private async loadDefaults(project: ProjectRow, viewer: SessionUser): Promise<LegendDefaults> {
     // Subject is drop if set, else senior
     const subjectId = project.dropId ?? project.seniorId
     const row = await this.db.db
       .select({
         legalFullName: users.legalFullName,
         registrationAddress: users.registrationAddress,
+        role: users.role,
       })
       .from(users)
       .where(eq(users.id, subjectId))
@@ -199,6 +219,9 @@ export class LegendsService {
 
     const subject = row[0]
     if (!subject) return { fullName: null, address: null }
+    if (viewer.role === 'MANAGER' && !MANAGER_READABLE_TARGET_ROLES.has(subject.role)) {
+      return { fullName: null, address: null }
+    }
 
     return {
       fullName: subject.legalFullName ?? null,
@@ -233,11 +256,11 @@ export class LegendsService {
   }
 
   /**
-   * Returns true if viewer is ADMIN or HR (can receive defaults).
+   * Returns true if viewer is ADMIN, HR or MANAGER (can receive defaults; `canAccess` already passed).
    * JUNIOR must never receive real identity data (AC8 — bug class #157/#158).
    */
   private canReceiveDefaults(viewer: SessionUser): boolean {
-    return viewer.role === 'ADMIN' || viewer.role === 'HR'
+    return viewer.role === 'ADMIN' || viewer.role === 'HR' || viewer.role === 'MANAGER'
   }
 
   /**
@@ -245,7 +268,7 @@ export class LegendsService {
    * - 404 if project not found
    * - 403 if viewer lacks permission
    * - null if no legend exists yet (accessible project, no legend created yet)
-   * - defaults: non-null only for ADMIN/HR (AC8)
+   * - defaults: non-null only for ADMIN/HR/MANAGER (AC8)
    */
   async getLegend(viewer: SessionUser, projectId: string): Promise<Legend | null> {
     const project = await this.loadProject(projectId, viewer)
@@ -258,7 +281,7 @@ export class LegendsService {
 
     const [entries, defaults] = await Promise.all([
       this.loadEntries(row.id),
-      this.canReceiveDefaults(viewer) ? this.loadDefaults(project) : Promise.resolve(null),
+      this.canReceiveDefaults(viewer) ? this.loadDefaults(project, viewer) : Promise.resolve(null),
     ])
 
     return this.buildLegend(row, entries, defaults)
@@ -322,7 +345,7 @@ export class LegendsService {
 
     const [entries, defaults] = await Promise.all([
       this.loadEntries(row.id),
-      this.canReceiveDefaults(viewer) ? this.loadDefaults(project) : Promise.resolve(null),
+      this.canReceiveDefaults(viewer) ? this.loadDefaults(project, viewer) : Promise.resolve(null),
     ])
 
     return this.buildLegend(row, entries, defaults)
@@ -357,7 +380,7 @@ export class LegendsService {
 
     const [entries, defaults] = await Promise.all([
       this.loadEntries(legendRow.id),
-      this.canReceiveDefaults(viewer) ? this.loadDefaults(project) : Promise.resolve(null),
+      this.canReceiveDefaults(viewer) ? this.loadDefaults(project, viewer) : Promise.resolve(null),
     ])
 
     return this.buildLegend(legendRow, entries, defaults)
