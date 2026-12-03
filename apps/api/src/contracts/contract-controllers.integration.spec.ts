@@ -127,7 +127,7 @@ class SentinelEmployeeContractsController {
   }
 
   @Get(':id/contract/pdf')
-  @Roles() // override class ADMIN-only — owner-or-ADMIN enforced in handler below
+  @Roles() // override class roles — owner, ADMIN or in-scope MANAGER enforced in handler below
   @Header('Cache-Control', 'private, max-age=60')
   getPdf(
     @Param('id') id: string,
