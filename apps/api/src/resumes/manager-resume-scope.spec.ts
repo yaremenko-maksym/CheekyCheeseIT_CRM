@@ -118,6 +118,14 @@ describe('resumeWriteGate / gatedWrite (PR #1580 round 1, CR-H-2)', () => {
     },
   )
 
+  it('a senior row gone under the lock is the same 404 RESUME_SENIOR_ONLY, not a crash', async () => {
+    lockExclusiveForManager.mockResolvedValue(undefined)
+    await expect(resumeWriteGate(MANAGER, SENIOR)!(tx)).rejects.toMatchObject({
+      status: 404,
+      response: { code: 'RESUME_SENIOR_ONLY' },
+    })
+  })
+
   it('without a gate the write runs on the pool, no transaction', async () => {
     const write = vi.fn().mockResolvedValue('done')
     expect(await gatedWrite(dbWithTx, undefined, write)).toBe('done')

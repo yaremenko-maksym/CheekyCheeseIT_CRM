@@ -1,5 +1,5 @@
 import type { HttpException } from '@nestjs/common'
-import { HttpStatus } from '@nestjs/common'
+import { HttpStatus, Logger } from '@nestjs/common'
 import { EMPTY_RESUME_CONTENT, EMPTY_RESUME_FACTS, type SessionUser } from '@crm/shared'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -193,12 +193,13 @@ describe('SeniorResumesService — MANAGER scope', () => {
       calls.push(actor === MANAGER && id === SENIOR && tx ? 'lock' : 'lock:?')
       return LOCKED_SENIOR
     })
+    const sets: unknown[] = []
     const s3 = {
       upload: vi.fn(async () => void calls.push('upload')),
       delete: vi.fn(async () => void calls.push('s3-delete')),
     }
     const svc = new SeniorResumesService(
-      writableDb(calls, { id: 'resume-1', userId: SENIOR }) as never,
+      writableDb(calls, { id: 'resume-1', userId: SENIOR }, sets) as never,
       s3 as never,
       untouchable as never,
       untouchable as never,
@@ -209,6 +210,46 @@ describe('SeniorResumesService — MANAGER scope', () => {
     // The UPDATE matches nothing: the upload is dropped and the miss reaches the verification service.
     await rejection(svc.uploadSource(MANAGER, SENIOR, file as never))
     expect(calls).toEqual(['upload', 'tx', 'lock', 'update', 's3-delete'])
+    expect(sets[0]).toMatchObject({
+      sourceS3Key: expect.stringMatching(new RegExp(`^senior-resumes/${SENIOR}/resume-1-\\d+$`)),
+      sourceFileName: 'cv.pdf',
+      sourceFileSizeBytes: file.buffer.length,
+      sourceMimeType: 'application/pdf',
+      status: 'QUEUED',
+      extractionRunId: null,
+      updatedByUserId: MANAGER.id,
+    })
+    expect(s3.delete).toHaveBeenCalledWith((sets[0] as { sourceS3Key: string }).sourceS3Key)
+  })
+
+  it('a dropped upload whose delete fails is logged as an orphan, never a 500 of its own', async () => {
+    resolveManagerResumeScope.mockResolvedValue(MINE)
+    lockExclusiveForManager.mockRejectedValue(
+      apiError('MANAGER_USER_NOT_EXCLUSIVE', HttpStatus.FORBIDDEN),
+    )
+    const warn = vi.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined)
+    try {
+      const s3 = {
+        upload: vi.fn(async () => undefined),
+        delete: vi.fn(async () => Promise.reject(new Error('s3 down'))),
+      }
+      const svc = new SeniorResumesService(
+        writableDb([], { id: 'resume-1', userId: SENIOR }) as never,
+        s3 as never,
+        untouchable as never,
+        untouchable as never,
+        untouchable as never,
+        untouchable as never,
+      )
+      const file = { buffer: Buffer.from('%PDF-1.4\n%unit\n'), originalname: 'cv.pdf' }
+      const err = await rejection(svc.uploadSource(MANAGER, SENIOR, file as never))
+      expect(err?.getResponse()).toMatchObject({ code: 'MANAGER_USER_NOT_EXCLUSIVE' })
+      expect(warn).toHaveBeenCalledWith(
+        expect.stringMatching(/^Unreferenced resume source not deleted: senior-resumes\//),
+      )
+    } finally {
+      warn.mockRestore()
+    }
   })
 
   it('CR-H-2: a content save locks the senior inside its own transaction, before the UPDATE', async () => {
