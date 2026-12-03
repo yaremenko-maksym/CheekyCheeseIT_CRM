@@ -732,7 +732,10 @@ export class JobSourcingService {
     // IDOR guard: `assertCanAccessSenior` refuses an HR outside the senior's teams and a MANAGER
     // as for `deleteExclusion` (`hidden` / S6-4). It returns the requested senior on every allowed
     // path, so the mismatch below is unreachable today; kept as defence in depth.
-    const seniorId = await this.assertCanAccessSenior(user, existing.seniorId, { ...SOURCING_WRITE, hidden })
+    const seniorId = await this.assertCanAccessSenior(user, existing.seniorId, {
+      ...SOURCING_WRITE,
+      hidden,
+    })
     if (seniorId !== existing.seniorId) {
       throw new ForbiddenException('Нет доступа к этому предложению')
     }

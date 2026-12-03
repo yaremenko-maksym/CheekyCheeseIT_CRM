@@ -762,9 +762,9 @@ describe.skipIf(!hasDatabaseUrl())('job sourcing — MANAGER scope over HTTP (pl
 
     it('S10-1: a write that names no team lands on the team that sees the card, never his other one', async () => {
       const teamsOf = async (table: string, opp: string) =>
-        (
-          await sqlq(`SELECT team_id FROM ${table} WHERE opportunity_id = $1`, [id(opp)])
-        ).rows.map((r) => r.team_id as string)
+        (await sqlq(`SELECT team_id FROM ${table} WHERE opportunity_id = $1`, [id(opp)])).rows.map(
+          (r) => r.team_id as string,
+        )
       const dismissed = await app.call(
         two,
         'POST',
