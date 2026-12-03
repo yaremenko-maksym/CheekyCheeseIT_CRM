@@ -108,7 +108,9 @@ describe.skipIf(!hasDatabaseUrl())(
       })
       expect(r.unknownKeys).toEqual([])
       expect(r.failures).toEqual([])
-      expect(r.swept.length).toBeGreaterThan(60)
+      // A floor, not a count: PR 3b grants take handlers out of the sweep (19 job-sourcing ones in
+      // 3b-2 left 48), and an empty or tiny sweep is what this line exists to catch.
+      expect(r.swept.length).toBeGreaterThan(40)
     })
 
     it('resume preview: the hiding 404 is a refusal — the ADMIN control reaches the same application', async () => {
