@@ -6,10 +6,17 @@
  * | Role                     | Own resume  | Another's   |
  * | ADMIN, HR                | read/write  | read/write  |
  * | SENIOR                   | read only   | NONE        |
+ * | MANAGER                  | NONE        | in scope    |
  * | JUNIOR, DROP | NONE        | NONE        |
  *
  * [owner 2026-11-14] A SENIOR only VIEWS their resume; ADMIN and HR write it.
  * So `mode` decides the SENIOR row: `'read'` compares ids, anything else is false.
+ *
+ * Manager-role plan PR 3b: a MANAGER reads the resume of a senior he reads
+ * (`getManagerScope`) and writes / confirms it only when that senior is
+ * exclusively his (`isExclusivelyMine`). Both facts need the DB, so the caller
+ * resolves them per target (`resolveManagerResumeScope`) and passes them in;
+ * a MANAGER without a scope is refused (fail-closed).
  *
  * THE POINT OF THIS FILE: the SENIOR row is a COMPARISON, not a call. PR #493
  * (`job-sourcing.service.ts:248`) shipped the exact anti-pattern this guards
@@ -22,6 +29,12 @@
 import type { SessionUser } from '@crm/shared'
 
 export type ResumeAccessMode = 'read' | 'write'
+
+/** A MANAGER's standing towards ONE target senior; `undefined` for every other viewer. */
+export interface ManagerResumeScope {
+  readable: boolean
+  exclusive: boolean
+}
 
 /** Roles that may read AND write ANY senior's resume. */
 const RESUME_MANAGER_ROLES = new Set(['ADMIN', 'HR'])
@@ -36,18 +49,27 @@ export function canAccessResume(
   viewer: Pick<SessionUser, 'id' | 'role'>,
   targetUserId: string,
   mode: ResumeAccessMode,
+  managerScope?: ManagerResumeScope,
 ): boolean {
   if (RESUME_MANAGER_ROLES.has(viewer.role)) return true
   // SENIOR: reads own resume only. This comparison IS the check — see file header.
   if (viewer.role === 'SENIOR') return mode === 'read' && viewer.id === targetUserId
+  if (viewer.role === 'MANAGER') {
+    return (mode === 'read' ? managerScope?.readable : managerScope?.exclusive) === true
+  }
   // JUNIOR, DROP and anything added later: no resume surface.
   return false
 }
 
 /**
  * True when `viewer` may Confirm a staged check result (spec §4, owner Q-C):
- * ADMIN and HR only — a senior cannot mark their own resume VERIFIED.
+ * ADMIN and HR — a senior cannot mark their own resume VERIFIED — and a MANAGER
+ * on a senior who is exclusively his (PR 3b).
  */
-export function canConfirmResume(viewer: Pick<SessionUser, 'role'>): boolean {
+export function canConfirmResume(
+  viewer: Pick<SessionUser, 'role'>,
+  managerScope?: ManagerResumeScope,
+): boolean {
+  if (viewer.role === 'MANAGER') return managerScope?.exclusive === true
   return RESUME_MANAGER_ROLES.has(viewer.role)
 }

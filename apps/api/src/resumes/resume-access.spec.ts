@@ -9,7 +9,7 @@
  * demonstrates these go red when the comparison is removed.
  */
 import { describe, expect, it } from 'vitest'
-import { canAccessResume } from './resume-access'
+import { canAccessResume, canConfirmResume } from './resume-access'
 
 const SENIOR_A = { id: 'senior-a', role: 'SENIOR' as const }
 const SENIOR_B_ID = 'senior-b'
@@ -69,5 +69,38 @@ describe('canAccessResume — §4 access table', () => {
       expect(canAccessResume(viewer, viewer.id, 'read')).toBe(false)
       expect(canAccessResume(viewer, viewer.id, 'write')).toBe(false)
     })
+  })
+})
+
+describe('MANAGER — PR 3b: read in scope, write / confirm only on an exclusively-his senior', () => {
+  const manager = { id: 'manager-1', role: 'MANAGER' as const }
+  const READ_ONLY = { readable: true, exclusive: false }
+  const MINE = { readable: true, exclusive: true }
+  const OUT = { readable: false, exclusive: false }
+
+  it.each([
+    ['read', READ_ONLY, true],
+    ['read', MINE, true],
+    ['read', OUT, false],
+    ['read', undefined, false],
+    ['write', MINE, true],
+    ['write', READ_ONLY, false],
+    ['write', OUT, false],
+    ['write', undefined, false],
+  ] as const)('%s with scope %o → %s', (mode, scope, expected) => {
+    expect(canAccessResume(manager, SENIOR_A.id, mode, scope)).toBe(expected)
+  })
+
+  it('confirm needs an exclusively-his senior; without a scope he is refused', () => {
+    expect(canConfirmResume(manager, MINE)).toBe(true)
+    expect(canConfirmResume(manager, READ_ONLY)).toBe(false)
+    expect(canConfirmResume(manager)).toBe(false)
+  })
+
+  it('a scope never widens another role', () => {
+    expect(canAccessResume({ id: 'j', role: 'JUNIOR' }, SENIOR_A.id, 'read', MINE)).toBe(false)
+    expect(canAccessResume(SENIOR_A, SENIOR_B_ID, 'read', MINE)).toBe(false)
+    expect(canConfirmResume({ role: 'SENIOR' }, MINE)).toBe(false)
+    expect(canConfirmResume({ role: 'HR' })).toBe(true)
   })
 })

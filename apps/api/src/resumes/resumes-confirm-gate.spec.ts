@@ -49,7 +49,7 @@ describe('SeniorResumesService.confirm — the confirm role gate', () => {
         () => null,
         (e: unknown) => e,
       )
-    expect(canConfirmResume).toHaveBeenCalledWith(admin)
+    expect(canConfirmResume).toHaveBeenCalledWith(admin, undefined)
     expect((err as HttpException).getStatus()).toBe(403)
     expect((err as HttpException).getResponse()).toMatchObject({ code: 'RESUME_NO_ACCESS' })
   })

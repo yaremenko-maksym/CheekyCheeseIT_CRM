@@ -58,7 +58,6 @@ import {
 import { apiError, interpolate } from '../common/api-error'
 import { CurrentUser } from '../auth/current-user.decorator'
 import { RequestLocale } from '../i18n/request-locale'
-import { canAccessResume } from './resume-access'
 import { noAccess, SeniorResumesService, sanitizeFileName } from './resumes.service'
 
 /** Minimal shape of a multipart part as returned by @fastify/multipart. */
@@ -106,8 +105,7 @@ export class SeniorResumesController {
   ) {
     // SR-L-4: refuse before the body is read, so a caller without write rights cannot stream up to
     // the size limit for a 403. The service's assertAccess stays the authority (target role, 404).
-    // Stryker disable next-line StringLiteral: equivalent — any mode but 'read' refuses a SENIOR, and ADMIN/HR ignore it
-    if (!canAccessResume(user, userId, 'write')) throw noAccess()
+    if (!(await this.service.canWrite(user, userId))) throw noAccess()
     if (!req.isMultipart()) {
       throw apiError('RESUME_UPLOAD_NOT_MULTIPART', HttpStatus.BAD_REQUEST)
     }

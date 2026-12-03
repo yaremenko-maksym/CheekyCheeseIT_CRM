@@ -52,6 +52,7 @@ import { markSeniorResumeDirty } from '../job-sourcing/dirty-producers'
 import { isTailoredActive } from '../tailored-resumes/tailored-run'
 import { ResumeAiService } from './resume-ai.service'
 import { canAccessResume, canConfirmResume, type ResumeAccessMode } from './resume-access'
+import { resolveManagerResumeScope } from './manager-resume-scope'
 import { apiError } from '../common/api-error'
 import {
   ResumeVerificationService,
@@ -167,7 +168,9 @@ export class SeniorResumesService {
     targetUserId: string,
     mode: ResumeAccessMode,
   ): Promise<User> {
-    if (!canAccessResume(viewer, targetUserId, mode)) {
+    if (
+      !canAccessResume(viewer, targetUserId, mode, await this.managerScope(viewer, targetUserId))
+    ) {
       throw noAccess()
     }
     const target = await this.db.db.query.users.findFirst({
@@ -176,6 +179,22 @@ export class SeniorResumesService {
     if (!target) throw apiError('USER_NOT_FOUND', HttpStatus.NOT_FOUND)
     if (target.role !== 'SENIOR') throw apiError('RESUME_SENIOR_ONLY', HttpStatus.NOT_FOUND)
     return target as User
+  }
+
+  /** PR 3b: a MANAGER's standing towards this senior; `undefined` (no query) for anyone else. */
+  private managerScope(viewer: SessionUser, targetUserId: string) {
+    return resolveManagerResumeScope(this.db, viewer, targetUserId)
+  }
+
+  /** The controller's upload pre-check (SR-L-4): the same write rule, before the body is read. */
+  async canWrite(viewer: SessionUser, targetUserId: string): Promise<boolean> {
+    // Stryker disable next-line StringLiteral: equivalent — any mode but 'read' refuses a SENIOR, and ADMIN/HR ignore it
+    return canAccessResume(
+      viewer,
+      targetUserId,
+      'write',
+      await this.managerScope(viewer, targetUserId),
+    )
   }
 
   // ==========================================================================
@@ -296,7 +315,8 @@ export class SeniorResumesService {
     viewer: SessionUser,
     targetUserId: string,
   ): Promise<{ pdfBuffer: Buffer; displayName: string }> {
-    if (!canAccessResume(viewer, targetUserId, 'read')) throw noResume()
+    const scope = await this.managerScope(viewer, targetUserId)
+    if (!canAccessResume(viewer, targetUserId, 'read', scope)) throw noResume()
     const target = await this.assertAccess(viewer, targetUserId, 'read')
     const row = await this.findRow(targetUserId)
     if (!row?.stagedPdfS3Key) throw noResume()
@@ -1295,7 +1315,7 @@ export class SeniorResumesService {
     targetUserId: string,
     input: ConfirmResumeInput,
   ): Promise<SeniorResumeResponse> {
-    if (!canConfirmResume(viewer)) throw noAccess()
+    if (!canConfirmResume(viewer, await this.managerScope(viewer, targetUserId))) throw noAccess()
     // Stryker disable next-line StringLiteral: equivalent — any mode but 'read' refuses a SENIOR, and ADMIN/HR ignore it
     const target = await this.assertAccess(viewer, targetUserId, 'write')
     const existing = await this.existingRow(targetUserId)
@@ -1505,16 +1525,22 @@ export class SeniorResumesService {
         headerDefaults: owner,
       },
       // Server-computed, never echoed from the client.
-      canEdit: canAccessResume(viewer, row.userId, 'write'),
-      canConfirm: canConfirmResume(viewer),
+      ...(await this.rights(viewer, row.userId)),
     }
   }
 
-  private emptyResponse(viewer: SessionUser, targetUserId: string): SeniorResumeResponse {
+  private async emptyResponse(
+    viewer: SessionUser,
+    targetUserId: string,
+  ): Promise<SeniorResumeResponse> {
+    return { resume: null, ...(await this.rights(viewer, targetUserId)) }
+  }
+
+  private async rights(viewer: SessionUser, targetUserId: string) {
+    const scope = await this.managerScope(viewer, targetUserId)
     return {
-      resume: null,
-      canEdit: canAccessResume(viewer, targetUserId, 'write'),
-      canConfirm: canConfirmResume(viewer),
+      canEdit: canAccessResume(viewer, targetUserId, 'write', scope),
+      canConfirm: canConfirmResume(viewer, scope),
     }
   }
 
