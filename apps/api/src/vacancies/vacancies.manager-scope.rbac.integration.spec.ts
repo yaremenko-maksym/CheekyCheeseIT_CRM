@@ -232,4 +232,51 @@ describe.skipIf(!hasDatabaseUrl())('vacancies — MANAGER in scope over HTTP (PR
     expect((await app.call(mgrA, 'DELETE', `/api/vacancies/${created.id}`)).status).toBe(204)
     expect(await titleOf(created.id)).toBeUndefined()
   })
+
+  /**
+   * PR #1580 round 2, S18-4: the S7-7 race over the real database. An apply transaction has
+   * inserted its application (the FK takes KEY SHARE on the vacancy row) and not committed yet; his
+   * delete of the then-empty vacancy waits on the row lock, sees the committed application, and is
+   * refused. Without the lock his count reads 0 and the delete cascades the application away.
+   */
+  it('remove race (S18-4): an application committed while his delete waits makes it 403; both survive', async () => {
+    const VAC_RACE = nsId(NS, 13)
+    const APP_RACE = nsId(NS, 23)
+    await q(
+      `INSERT INTO vacancies (id, slug, title, description_md, domain, seniority, employment_type, location, created_by)
+       VALUES ($1, $2, 'Race title', 'body', 'OTHER', 'SENIOR', 'FULL_TIME', 'Remote', $3)`,
+      [VAC_RACE, `mvacancies-${VAC_RACE}`, mgrA.id],
+    )
+    const held = await app.pool.connect()
+    try {
+      await held.query('BEGIN')
+      const heldPid = (await held.query(`SELECT pg_backend_pid() AS pid`)).rows[0].pid as number
+      await held.query(
+        `INSERT INTO vacancy_applications (id, vacancy_id, full_name, email, resume_s3_key, resume_size_bytes)
+         VALUES ($1, $2, 'Mvacancies Candidate', 'candidate@mvacancies.spec', $3, 10)`,
+        [APP_RACE, VAC_RACE, RESUME_KEY],
+      )
+      const pending = app.call(mgrA, 'DELETE', `/api/vacancies/${VAC_RACE}`)
+      // Existence before absence: his delete must be seen blocked on the row lock before we commit.
+      let blocked = false
+      for (let i = 0; i < 200 && !blocked; i++) {
+        const { rows } = await q(
+          `SELECT count(*)::int AS n FROM pg_stat_activity
+            WHERE datname = current_database() AND wait_event_type = 'Lock' AND pid <> $1`,
+          [heldPid],
+        )
+        blocked = rows[0].n > 0
+        if (!blocked) await new Promise((r) => setTimeout(r, 25))
+      }
+      expect(blocked, 'his delete never reached the vacancy row lock').toBe(true)
+      await held.query('COMMIT')
+      const res = await pending
+      expect([res.status, codeOf(res.body)]).toEqual([403, 'ADMIN_HR_ONLY'])
+      expect(await titleOf(VAC_RACE)).toBe('Race title')
+      expect(await appStatusOf(APP_RACE)).toBeDefined()
+    } finally {
+      await held.query('ROLLBACK').catch(() => undefined)
+      held.release()
+    }
+  })
 })
