@@ -1,4 +1,4 @@
-import { HttpStatus, Injectable } from '@nestjs/common'
+import { HttpException, HttpStatus, Injectable } from '@nestjs/common'
 import { and, asc, eq, isNull, sql } from 'drizzle-orm'
 import type {
   AddLegendEntryDto,
@@ -11,6 +11,7 @@ import type {
 import { legendSchema } from '@crm/shared'
 import { apiError } from '../common/api-error'
 import { HrAccessService } from '../common/hr-access.service'
+import { getManagerScope } from '../common/manager-scope'
 import { DatabaseService } from '../database/database.service'
 import { isManagersLiveProject } from '../projects/project-access.service'
 import { MANAGER_READABLE_TARGET_ROLES } from '../users/users-access.service'
@@ -202,7 +203,9 @@ export class LegendsService {
    * Load prefill defaults from the real subject (drop ?? senior).
    * Returns legalFullName + registrationAddress.
    * Only called for ADMIN/HR/MANAGER viewers — NEVER for JUNIOR (AC8 / bug class #157/#158).
-   * A MANAGER gets them only for a subject whose role he may read (the profile's `legalName`/`fopPii`).
+   * A MANAGER gets them only for a subject whose role he may read (the profile's `legalName`/`fopPii`)
+   * and who is in his read scope (`getManagerScope`; review S8-1, restrictive: today the subject of a
+   * project he may open is always in scope, so this only holds if the two rules ever drift apart).
    */
   private async loadDefaults(project: ProjectRow, viewer: SessionUser): Promise<LegendDefaults> {
     // Subject is drop if set, else senior
@@ -219,7 +222,11 @@ export class LegendsService {
 
     const subject = row[0]
     if (!subject) return { fullName: null, address: null }
-    if (viewer.role === 'MANAGER' && !MANAGER_READABLE_TARGET_ROLES.has(subject.role)) {
+    if (
+      viewer.role === 'MANAGER' &&
+      (!MANAGER_READABLE_TARGET_ROLES.has(subject.role) ||
+        !(await getManagerScope(this.db, viewer.id)).readableUserIds.has(subjectId))
+    ) {
       return { fullName: null, address: null }
     }
 
@@ -264,8 +271,21 @@ export class LegendsService {
   }
 
   /**
+   * The refusal when `canAccess` says no. A MANAGER gets the same 404 `PROJECT_NOT_FOUND` as for a
+   * missing project, so he cannot probe which projects exist outside his scope (review S8-6, the
+   * rule of PR #1579 / #1580). Every other role keeps its 403.
+   */
+  private refusal(
+    viewer: SessionUser,
+    code: 'LEGEND_ACCESS_DENIED' | 'LEGEND_EDIT_ACCESS_DENIED',
+  ): HttpException {
+    if (viewer.role === 'MANAGER') return apiError('PROJECT_NOT_FOUND', HttpStatus.NOT_FOUND)
+    return apiError(code, HttpStatus.FORBIDDEN)
+  }
+
+  /**
    * GET legend for a given projectId.
-   * - 404 if project not found
+   * - 404 if project not found (and for a MANAGER, if it is outside his scope)
    * - 403 if viewer lacks permission
    * - null if no legend exists yet (accessible project, no legend created yet)
    * - defaults: non-null only for ADMIN/HR/MANAGER (AC8)
@@ -274,7 +294,7 @@ export class LegendsService {
     const project = await this.loadProject(projectId, viewer)
 
     const allowed = await this.canAccess(viewer, project)
-    if (!allowed) throw apiError('LEGEND_ACCESS_DENIED', HttpStatus.FORBIDDEN)
+    if (!allowed) throw this.refusal(viewer, 'LEGEND_ACCESS_DENIED')
 
     const row = await this.loadLegendRow(projectId)
     if (!row) return null
@@ -302,7 +322,7 @@ export class LegendsService {
     const project = await this.loadProject(projectId, viewer)
 
     const canEdit = await this.canAccess(viewer, project)
-    if (!canEdit) throw apiError('LEGEND_EDIT_ACCESS_DENIED', HttpStatus.FORBIDDEN)
+    if (!canEdit) throw this.refusal(viewer, 'LEGEND_EDIT_ACCESS_DENIED')
 
     const now = new Date()
 
@@ -361,7 +381,7 @@ export class LegendsService {
     const project = await this.loadProject(projectId, viewer)
 
     const canEdit = await this.canAccess(viewer, project)
-    if (!canEdit) throw apiError('LEGEND_ACCESS_DENIED', HttpStatus.FORBIDDEN)
+    if (!canEdit) throw this.refusal(viewer, 'LEGEND_ACCESS_DENIED')
 
     const legendRow = await this.loadLegendRow(projectId)
     // Guard against a race with project cascade-delete: if the legend was

@@ -111,13 +111,20 @@ describe.skipIf(!hasDatabaseUrl())('legends — MANAGER in scope over HTTP (PR 3
     expect(await entryCount(PROJ_A)).toBe(1)
   })
 
+  // S8-6: a project outside his scope answers exactly like a missing one (existence hidden).
   it.each([
-    ["B's project", PROJ_B, 403],
-    ["the owner's project", PROJ_O, 403],
-    ['his archived project', PROJ_AX, 403],
-  ])('A cannot read %s', async (_label, projectId, status) => {
+    ["B's project", PROJ_B],
+    ["the owner's project", PROJ_O],
+    ['his archived project', PROJ_AX],
+  ])('A cannot read %s: the same 404 as a missing project', async (_label, projectId) => {
+    const missing = await app.call(mgrA, 'GET', base(nsId(NS, 99)))
+    expect(missing.status).toBe(404)
+    expect(missing.body).toMatchObject({ code: 'PROJECT_NOT_FOUND' })
     const res = await app.call(mgrA, 'GET', base(projectId))
-    expect(res.status).toBe(status)
+    expect({ status: res.status, body: res.body }).toEqual({
+      status: missing.status,
+      body: missing.body,
+    })
   })
 
   it.each([
@@ -126,15 +133,17 @@ describe.skipIf(!hasDatabaseUrl())('legends — MANAGER in scope over HTTP (PR 3
     ['his archived project', PROJ_AX],
   ])('A cannot write the legend or an entry of %s; nothing is written', async (_l, projectId) => {
     const put = await app.call(mgrA, 'PUT', base(projectId), { fullName: 'Leak' })
-    expect(put.status).toBe(403)
+    expect(put.status).toBe(404)
+    expect(put.body).toMatchObject({ code: 'PROJECT_NOT_FOUND' })
     const entry = await app.call(mgrA, 'POST', `${base(projectId)}/entries`, { text: 'Leak' })
-    expect(entry.status).toBe(403)
+    expect(entry.status).toBe(404)
+    expect(entry.body).toMatchObject({ code: 'PROJECT_NOT_FOUND' })
     expect(await legendName(projectId)).toBe('Seed persona')
     expect(await entryCount(projectId)).toBe(0)
   })
 
   it("B cannot read or write A's project", async () => {
-    expect((await app.call(mgrB, 'GET', base(PROJ_A))).status).toBe(403)
+    expect((await app.call(mgrB, 'GET', base(PROJ_A))).status).toBe(404)
     expect((await app.call(mgrB, 'GET', base(PROJ_AD))).status).toBe(404)
     expect((await app.call(mgrB, 'PUT', base(PROJ_AD), { fullName: 'Leak' })).status).toBe(404)
     expect(await legendName(PROJ_AD)).toBe('Seed persona')

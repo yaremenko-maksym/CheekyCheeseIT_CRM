@@ -5,10 +5,16 @@
  * status (owner Q2), but never as the project's subject. He gets the subject's legal name and
  * address as defaults only when the subject's role is one he may read (SENIOR | JUNIOR | HR | DROP).
  */
-import { describe, it, expect, vi } from 'vitest'
+import { beforeEach, describe, it, expect, vi } from 'vitest'
 import type { SessionUser } from '@crm/shared'
 import { HrAccessService } from '../common/hr-access.service'
 import { LegendsService } from './legends.service'
+
+const scope = vi.hoisted(() => ({ getManagerScope: vi.fn() }))
+vi.mock('../common/manager-scope', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../common/manager-scope')>()),
+  getManagerScope: scope.getManagerScope,
+}))
 
 function buildService() {
   const chain = {
@@ -62,6 +68,16 @@ const legendRow = {
   notes: null,
   createdAt: new Date('2026-01-01T00:00:00Z'),
   updatedAt: new Date('2026-01-01T00:00:00Z'),
+}
+
+/** The subject of his live project is in his read scope (`buildReadableUserIds`). */
+beforeEach(() => {
+  scope.getManagerScope.mockReset()
+  scope.getManagerScope.mockResolvedValue({ readableUserIds: new Set([SENIOR_ID]) })
+})
+
+const PROJECT_NOT_FOUND = {
+  response: expect.objectContaining({ code: 'PROJECT_NOT_FOUND', statusCode: 404 }),
 }
 
 describe('LegendsService.canAccess — MANAGER', () => {
@@ -128,12 +144,60 @@ describe('LegendsService.getLegend — MANAGER', () => {
     })
   })
 
-  it("403s on another manager's ACTIVE project", async () => {
+  it("another manager's ACTIVE project answers exactly like a missing one (S8-6)", async () => {
+    const refusalOf = async (rows: unknown[]) => {
+      const { service, chain } = buildService()
+      chain.limit.mockResolvedValueOnce(rows)
+      return service.getLegend(manager, PROJECT_ID).then(
+        () => 'resolved',
+        (e: { getStatus(): number; getResponse(): unknown }) => [e.getStatus(), e.getResponse()],
+      )
+    }
+    const missing = await refusalOf([])
+    expect(missing).toEqual([404, expect.objectContaining({ code: 'PROJECT_NOT_FOUND' })])
+    expect(await refusalOf([{ ...myProject, managerId: OTHER_MANAGER_ID }])).toEqual(missing)
+    expect(await refusalOf([{ ...myProject, managerId: null }])).toEqual(missing)
+  })
+
+  it('an HR refused an ACTIVE project still gets the 403 (the 404 is MANAGER only)', async () => {
     const { service, chain } = buildService()
-    chain.limit.mockResolvedValueOnce([{ ...myProject, managerId: OTHER_MANAGER_ID }])
-    await expect(service.getLegend(manager, PROJECT_ID)).rejects.toMatchObject({
+    chain.limit.mockResolvedValue([{ ...myProject, managerId: null }])
+    const hr: SessionUser = { ...manager, role: 'HR' }
+    const covers = vi.spyOn(HrAccessService.prototype, 'hrCoversProject').mockResolvedValue(false)
+    await expect(service.getLegend(hr, PROJECT_ID)).rejects.toMatchObject({
       response: expect.objectContaining({ code: 'LEGEND_ACCESS_DENIED', statusCode: 403 }),
     })
+    await expect(service.upsertLegend(hr, PROJECT_ID, { fullName: 'x' })).rejects.toMatchObject({
+      response: expect.objectContaining({ code: 'LEGEND_EDIT_ACCESS_DENIED', statusCode: 403 }),
+    })
+    covers.mockRestore()
+  })
+
+  it('nulls the defaults when the subject is outside his read scope (S8-1)', async () => {
+    scope.getManagerScope.mockResolvedValue({ readableUserIds: new Set(['someone-else']) })
+    const { service, chain } = buildService()
+    chain.limit
+      .mockResolvedValueOnce([myProject])
+      .mockResolvedValueOnce([legendRow])
+      .mockResolvedValueOnce([
+        { legalFullName: 'Real Name', registrationAddress: 'Real Address', role: 'SENIOR' },
+      ])
+    const result = await service.getLegend(manager, PROJECT_ID)
+    expect(result?.defaults).toEqual({ fullName: null, address: null })
+    expect(scope.getManagerScope).toHaveBeenCalledWith(expect.anything(), MANAGER_ID)
+  })
+
+  it('the drop is the subject when set: defaults need the drop in scope, not the senior', async () => {
+    const DROP_ID = 'b3b30001-0001-4aaa-9bbb-000000000004'
+    const { service, chain } = buildService()
+    chain.limit
+      .mockResolvedValueOnce([{ ...myProject, dropId: DROP_ID }])
+      .mockResolvedValueOnce([legendRow])
+      .mockResolvedValueOnce([
+        { legalFullName: 'Drop Name', registrationAddress: 'Drop Address', role: 'DROP' },
+      ])
+    const result = await service.getLegend(manager, PROJECT_ID)
+    expect(result?.defaults).toEqual({ fullName: null, address: null })
   })
 
   it('nulls the defaults when the subject is an ADMIN (not a role he may read)', async () => {
@@ -165,18 +229,16 @@ describe('LegendsService writes — MANAGER', () => {
     chain.limit.mockResolvedValueOnce([{ ...myProject, managerId: OTHER_MANAGER_ID }])
     await expect(
       service.upsertLegend(manager, PROJECT_ID, { fullName: 'Persona' }),
-    ).rejects.toMatchObject({
-      response: expect.objectContaining({ code: 'LEGEND_EDIT_ACCESS_DENIED', statusCode: 403 }),
-    })
+    ).rejects.toMatchObject(PROJECT_NOT_FOUND)
     expect(chain.values).not.toHaveBeenCalled()
   })
 
   it("refuses an entry on another manager's project, writing nothing", async () => {
     const { service, chain } = buildService()
     chain.limit.mockResolvedValueOnce([{ ...myProject, managerId: OTHER_MANAGER_ID }])
-    await expect(service.addEntry(manager, PROJECT_ID, { text: 'x' })).rejects.toMatchObject({
-      response: expect.objectContaining({ code: 'LEGEND_ACCESS_DENIED', statusCode: 403 }),
-    })
+    await expect(service.addEntry(manager, PROJECT_ID, { text: 'x' })).rejects.toMatchObject(
+      PROJECT_NOT_FOUND,
+    )
     expect(chain.values).not.toHaveBeenCalled()
   })
 })
