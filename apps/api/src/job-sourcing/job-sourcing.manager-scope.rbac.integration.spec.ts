@@ -582,7 +582,7 @@ describe.skipIf(!hasDatabaseUrl())('job sourcing — MANAGER scope over HTTP (pl
       }
     })
 
-    it('manual parse and pick: a MANAGER with no team is the 403 before any model call', async () => {
+    it('manual parse and pick: a MANAGER with no team is the 403', async () => {
       for (const [url, body] of [
         ['/api/job-queue/manual/parse', { text: 'Senior Go developer wanted' }],
         [
@@ -634,6 +634,7 @@ describe.skipIf(!hasDatabaseUrl())('job sourcing — MANAGER scope over HTTP (pl
       await join('teamB', 'senShared')
       await mkUser('junA', 'JUNIOR')
       await join('teamA', 'junA')
+      await reload() // S10-6: the joins changed teams A and B; a later lead() needs the live versions
       await mkSuggestion('sugShared', 'senShared')
       const created = await app.call(app.admin, 'POST', '/api/job-sourcing/exclusions', {
         scope: 'SENIOR',
@@ -696,18 +697,22 @@ describe.skipIf(!hasDatabaseUrl())('job sourcing — MANAGER scope over HTTP (pl
       await mkTeam('teamM1', two.id, 'senM1')
       await mkTeam('teamM2', two.id, 'senM2')
       await reload()
+      // oppB4: a fresh NEW card of team B (CR-M-1), so naming team B fails once the team guard goes
       for (const [opp, senior] of [
         ['oppM1', 'senM1'],
         ['oppM2', 'senM2'],
+        ['oppM3', 'senM2'],
+        ['oppM4', 'senM2'],
+        ['oppB4', 'senB'],
       ] as const) {
         await mkOpp(opp)
         await lead(opp, senior)
       }
     })
 
-    const listTeam = async (teamId?: string) => {
+    const listTeam = async (teamId?: string, who: Session = two) => {
       const res = await app.call(
-        two,
+        who,
         'GET',
         `/api/job-queue?search=${TAG}&tab=NEW&limit=50${teamId ? `&teamId=${teamId}` : ''}`,
       )
@@ -718,18 +723,21 @@ describe.skipIf(!hasDatabaseUrl())('job sourcing — MANAGER scope over HTTP (pl
     }
 
     it('reads each named team alone, both unnamed, and nothing of a team he does not manage', async () => {
+      const m2 = [id('oppM2'), id('oppM3'), id('oppM4')].sort()
       expect(await listTeam(id('teamM1'))).toEqual([id('oppM1')])
-      expect(await listTeam(id('teamM2'))).toEqual([id('oppM2')])
-      expect(await listTeam()).toEqual([id('oppM1'), id('oppM2')].sort())
-      expect(await listTeam(id('teamA'))).toEqual([])
+      expect(await listTeam(id('teamM2'))).toEqual(m2)
+      expect(await listTeam()).toEqual([id('oppM1'), ...m2].sort())
+      // CR-M-1: team B's queue is not empty (its manager sees oppB4), so the [] is the team guard
+      expect(await listTeam(id('teamB'), app.otherManager)).toContain(id('oppB4'))
+      expect(await listTeam(id('teamB'))).toEqual([])
     })
 
     it('writes the named team’s card only; a card of his other team or a foreign team is the 404', async () => {
       const rows = `SELECT * FROM job_queue_dismissals WHERE opportunity_id = ANY($1::uuid[]) ORDER BY id`
-      const opps = [[id('oppM1'), id('oppM2')]]
+      const opps = [[id('oppM1'), id('oppM2'), id('oppM3'), id('oppB4')]]
       for (const [opp, team] of [
         ['oppM1', 'teamM2'],
-        ['oppM2', 'teamA'],
+        ['oppB4', 'teamB'],
       ] as const) {
         const res = await app.call(
           two,
@@ -744,11 +752,34 @@ describe.skipIf(!hasDatabaseUrl())('job sourcing — MANAGER scope over HTTP (pl
       const own = await app.call(
         two,
         'POST',
-        `/api/job-queue/${id('oppM2')}/dismiss`,
+        `/api/job-queue/${id('oppM3')}/dismiss`,
         dismissBody(id('teamM2')),
       )
       expect(reachedReason(own)).toBeNull()
-      expect(await listTeam(id('teamM2'))).toEqual([])
+      expect(await listTeam(id('teamM2'))).toEqual([id('oppM2'), id('oppM4')].sort())
+      expect(await listTeam(id('teamM1'))).toEqual([id('oppM1')])
+    })
+
+    it('S10-1: a write that names no team lands on the team that sees the card, never his other one', async () => {
+      const teamsOf = async (table: string, opp: string) =>
+        (
+          await sqlq(`SELECT team_id FROM ${table} WHERE opportunity_id = $1`, [id(opp)])
+        ).rows.map((r) => r.team_id as string)
+      const dismissed = await app.call(
+        two,
+        'POST',
+        `/api/job-queue/${id('oppM2')}/dismiss`,
+        dismissBody(),
+      )
+      expect(reachedReason(dismissed)).toBeNull()
+      expect(await teamsOf('job_queue_dismissals', 'oppM2')).toEqual([id('teamM2')])
+      const submitted = await app.call(two, 'POST', `/api/job-queue/${id('oppM4')}/submissions`, {
+        seniorId: id('senM2'),
+        idempotencyKey: randomUUID(),
+        expectedOpportunityRevision: 1,
+      })
+      expect(reachedReason(submitted)).toBeNull()
+      expect(await teamsOf('job_queue_assignments', 'oppM4')).toEqual([id('teamM2')])
       expect(await listTeam(id('teamM1'))).toEqual([id('oppM1')])
     })
   })

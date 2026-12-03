@@ -59,6 +59,7 @@ import { deriveProjectExclusions, findMatchingExclusion, manualExclusionDto } fr
 import {
   assertManagerSourcingAccess,
   managerReadsAnyOf,
+  SOURCING_WRITE,
   type SourcingWrite,
 } from './manager-sourcing-scope'
 import { SourceBlockedError } from './http/source-errors'
@@ -412,7 +413,7 @@ export class JobSourcingService {
     if (dto.scope === 'GLOBAL') {
       this.assertCanManageGlobal(user)
     } else {
-      seniorId = await this.assertCanAccessSenior(user, dto.seniorId ?? undefined, {})
+      seniorId = await this.assertCanAccessSenior(user, dto.seniorId ?? undefined, SOURCING_WRITE)
     }
 
     // r5 4.6 S5: the exclusion and its dirty row commit together (a duplicate enqueues nothing).
@@ -501,7 +502,7 @@ export class JobSourcingService {
       // team had shut out. ADMIN is allowed any senior's row. The call is made FOR ITS REFUSAL; the
       // returned id is `row.seniorId` on every non-throwing path, so it is dropped (task-sources-07c
       // removed the SENIOR path that once resolved a different id).
-      await this.assertCanAccessSenior(user, row.seniorId, { hidden })
+      await this.assertCanAccessSenior(user, row.seniorId, { ...SOURCING_WRITE, hidden })
     }
 
     await this.db.db.transaction(async (tx) => {
@@ -731,7 +732,7 @@ export class JobSourcingService {
     // IDOR guard: `assertCanAccessSenior` refuses an HR outside the senior's teams and a MANAGER
     // as for `deleteExclusion` (`hidden` / S6-4). It returns the requested senior on every allowed
     // path, so the mismatch below is unreachable today; kept as defence in depth.
-    const seniorId = await this.assertCanAccessSenior(user, existing.seniorId, { hidden })
+    const seniorId = await this.assertCanAccessSenior(user, existing.seniorId, { ...SOURCING_WRITE, hidden })
     if (seniorId !== existing.seniorId) {
       throw new ForbiddenException('Нет доступа к этому предложению')
     }

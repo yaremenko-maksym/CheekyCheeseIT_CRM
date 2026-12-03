@@ -23,6 +23,9 @@ export async function managerReadsAnyOf(
 /** Marks a sourcing WRITE; `hidden` is a by-id write's own not-found error. */
 export type SourcingWrite = { hidden?: Error }
 
+/** The write marker with no by-id row to hide; a by-id write spreads it and adds its `hidden`. */
+export const SOURCING_WRITE: Readonly<SourcingWrite> = Object.freeze({})
+
 /**
  * The MANAGER branch of `JobSourcingService.assertCanAccessSenior`. A senior he does not read is
  * the coded 403, or `write.hidden` for a by-id row, so a foreign id answers like a missing one
