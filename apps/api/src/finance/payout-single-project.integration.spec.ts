@@ -15,6 +15,7 @@ import { companyAccount, payoutRequests, projects, transactions, users } from '.
 import * as schema from '../database/schema'
 import { hasDatabaseUrl } from '../test/require-real-db'
 import { resolveTransactionDate } from './transaction-date.util'
+import { withPeriodMonth } from './period-month.util'
 
 /**
  * Audit 2026-06-28 (#5) — REAL-DB integration: a DROP payout must bundle incomes
@@ -172,19 +173,21 @@ describe.skipIf(!hasDatabaseUrl())(
 
       const [income] = await dbSvc.db
         .insert(transactions)
-        .values({
-          type: 'DROP_INCOME',
-          status: 'VALIDATED',
-          amount,
-          currency: 'USDT',
-          senderId: null,
-          senderLabel: 'PSP Corp',
-          receiverId: DROP.id,
-          recipientId: DROP.id,
-          projectId,
-          createdBy: DROP.id,
-          txDate: resolveTransactionDate(null),
-        })
+        .values(
+          withPeriodMonth({
+            type: 'DROP_INCOME',
+            status: 'VALIDATED',
+            amount,
+            currency: 'USDT',
+            senderId: null,
+            senderLabel: 'PSP Corp',
+            receiverId: DROP.id,
+            recipientId: DROP.id,
+            projectId,
+            createdBy: DROP.id,
+            txDate: resolveTransactionDate(null),
+          }),
+        )
         .returning()
       return income!.id
     }

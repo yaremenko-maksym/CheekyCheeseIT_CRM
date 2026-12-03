@@ -22,6 +22,7 @@ import { companyAccount, transactions, users } from '../database/schema'
 import * as schema from '../database/schema'
 import { hasDatabaseUrl } from '../test/require-real-db'
 import { resolveTransactionDate } from './transaction-date.util'
+import { withPeriodMonth } from './period-month.util'
 
 // ── REAL controller under test (green-wash fix H2) ──────────────────────────
 // We exercise the PRODUCTION `CompanyAccountController` directly — NOT a sentinel
@@ -405,18 +406,20 @@ describe.skipIf(!hasDatabaseUrl())(
         const db = dbSvc.db
         await db.delete(transactions).where(inArray(transactions.id, [DEPOSIT_ID]))
         // A PENDING deposit OWNED by SENIOR (senderId = SENIOR.id).
-        await db.insert(transactions).values({
-          id: DEPOSIT_ID,
-          type: 'COMPANY_DEPOSIT',
-          status: 'PENDING',
-          amount: '0',
-          currency: 'USDT',
-          senderId: SENIOR.id,
-          senderLabel: SENIOR.displayName,
-          txHash: '0x' + 'a'.repeat(64),
-          createdBy: SENIOR.id,
-          txDate: resolveTransactionDate(null),
-        })
+        await db.insert(transactions).values(
+          withPeriodMonth({
+            id: DEPOSIT_ID,
+            type: 'COMPANY_DEPOSIT',
+            status: 'PENDING',
+            amount: '0',
+            currency: 'USDT',
+            senderId: SENIOR.id,
+            senderLabel: SENIOR.displayName,
+            txHash: '0x' + 'a'.repeat(64),
+            createdBy: SENIOR.id,
+            txDate: resolveTransactionDate(null),
+          }),
+        )
       }, 15_000)
 
       it('owner (SENIOR) → 200', async () => {

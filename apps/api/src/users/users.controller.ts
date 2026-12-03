@@ -51,6 +51,7 @@ import { AuditInterceptor } from '../common/interceptors/audit.interceptor'
 import { AuditLogService } from './audit-log.service'
 import { PersonalEmailInviteMailerService } from './personal-email-invite-mailer.service'
 import { MANAGER_CREATABLE_ROLES } from './manager-create.util'
+import { withoutManagerShare } from './profile-view.util'
 import { assertManagerEditableFields } from './manager-user-writes'
 import { MANAGER_READABLE_TARGET_ROLES, UsersAccessService } from './users-access.service'
 import { UsersService } from './users.service'
@@ -191,37 +192,39 @@ export class UsersController {
     if (dto.managerId !== undefined && dto.teamMode === 'JOIN_DROP_TEAM') {
       throw apiError('HR_MANAGER_ID_NEW_TEAM_ONLY', HttpStatus.BAD_REQUEST)
     }
-    return this.usersService.createUser({
-      email: dto.email,
-      // §4.4: the personal address (PII the invite flow emails) is ADMIN-only.
-      personalEmail: null,
-      displayName: dto.displayName,
-      role: dto.role,
-      telegram: dto.telegram ?? null,
-      phone: dto.phone ?? null,
-      avatarUrl: dto.avatarUrl ?? null,
-      techStack: dto.techStack ?? null,
-      technicalRoles: dto.technicalRoles,
-      ...(dto.seniorSharePercent !== undefined && { seniorSharePercent: dto.seniorSharePercent }),
-      monthlySalary: null,
-      hrIds: dto.hrIds ?? [],
-      projectId: dto.projectId ?? null,
-      walletUsdtErc20: null,
-      walletUsdtLabel: null,
-      bankUahRecipient: null,
-      bankUahIban: null,
-      bankUahRnokpp: null,
-      bankUahBankName: null,
-      ...(dto.teamMode !== undefined && { teamMode: dto.teamMode }),
-      ...(dto.dropTeamId !== undefined && { dropTeamId: dto.dropTeamId }),
-      ...(dto.locale !== undefined && { locale: dto.locale }),
-      ...(dto.managerId !== undefined && { teamManagerId: dto.managerId }),
-      // MED-3 (security-review round 2): lets the service scope
-      // teamMode=JOIN_DROP_TEAM to a drop-team the HR actor actually
-      // belongs to (see UsersService.createUser's check).
-      actorRole: currentUser.role,
-      actorId: currentUser.id,
-    })
+    return this.usersService
+      .createUser({
+        email: dto.email,
+        // §4.4: the personal address (PII the invite flow emails) is ADMIN-only.
+        personalEmail: null,
+        displayName: dto.displayName,
+        role: dto.role,
+        telegram: dto.telegram ?? null,
+        phone: dto.phone ?? null,
+        avatarUrl: dto.avatarUrl ?? null,
+        techStack: dto.techStack ?? null,
+        technicalRoles: dto.technicalRoles,
+        ...(dto.seniorSharePercent !== undefined && { seniorSharePercent: dto.seniorSharePercent }),
+        monthlySalary: null,
+        hrIds: dto.hrIds ?? [],
+        projectId: dto.projectId ?? null,
+        walletUsdtErc20: null,
+        walletUsdtLabel: null,
+        bankUahRecipient: null,
+        bankUahIban: null,
+        bankUahRnokpp: null,
+        bankUahBankName: null,
+        ...(dto.teamMode !== undefined && { teamMode: dto.teamMode }),
+        ...(dto.dropTeamId !== undefined && { dropTeamId: dto.dropTeamId }),
+        ...(dto.locale !== undefined && { locale: dto.locale }),
+        ...(dto.managerId !== undefined && { teamManagerId: dto.managerId }),
+        // MED-3 (security-review round 2): lets the service scope
+        // teamMode=JOIN_DROP_TEAM to a drop-team the HR actor actually
+        // belongs to (see UsersService.createUser's check).
+        actorRole: currentUser.role,
+        actorId: currentUser.id,
+      })
+      .then(withoutManagerShare)
   }
 
   /**
@@ -383,10 +386,12 @@ export class UsersController {
   @AuditLog('profile_edit')
   async updateMe(@CurrentUser() currentUser: SessionUser, @Body() body: unknown) {
     const dto = updateProfileSchema.parse(body)
-    return this.usersService.updateProfile(
-      currentUser.id,
-      compact(dto) as Parameters<typeof this.usersService.updateProfile>[1],
-    )
+    return this.usersService
+      .updateProfile(
+        currentUser.id,
+        compact(dto) as Parameters<typeof this.usersService.updateProfile>[1],
+      )
+      .then(withoutManagerShare)
   }
 
   @Patch('me/requisites')
@@ -399,10 +404,12 @@ export class UsersController {
     ) {
       throw apiError('SENIOR_ADMIN_USDT_ONLY', HttpStatus.FORBIDDEN)
     }
-    return this.usersService.updateRequisites(
-      currentUser.id,
-      dto as Parameters<typeof this.usersService.updateRequisites>[1],
-    )
+    return this.usersService
+      .updateRequisites(
+        currentUser.id,
+        dto as Parameters<typeof this.usersService.updateRequisites>[1],
+      )
+      .then(withoutManagerShare)
   }
 
   @Get(':id')

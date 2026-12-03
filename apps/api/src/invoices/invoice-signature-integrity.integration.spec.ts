@@ -116,6 +116,7 @@ import { NotificationsService } from '../notifications/notifications.service'
 import { makeTelemetryErrorsStub } from '../telemetry/__test-helpers__/telemetry-errors-stub'
 import { hasDatabaseUrl } from '../test/require-real-db'
 import { resolveTransactionDate } from '../finance/transaction-date.util'
+import { withPeriodMonth } from '../finance/period-month.util'
 
 /** In-memory S3 fake — no real bucket needed for this spec. */
 class FakeS3Service {
@@ -270,16 +271,18 @@ describe.skipIf(!hasDatabaseUrl())(
      */
     it('void + reissue: a signed SALARY invoice survives an amount edit as a FRESH invoice with the NEW amount; old signatures do not carry over; verify never confirms the stale live amount', async () => {
       const txId = randomUUID()
-      await db.insert(transactions).values({
-        id: txId,
-        type: 'SALARY',
-        status: 'PAID',
-        amount: '1000',
-        currency: 'USD',
-        receiverId: JUNIOR_ID,
-        createdBy: ADMIN_ID,
-        txDate: resolveTransactionDate(null),
-      })
+      await db.insert(transactions).values(
+        withPeriodMonth({
+          id: txId,
+          type: 'SALARY',
+          status: 'PAID',
+          amount: '1000',
+          currency: 'USD',
+          receiverId: JUNIOR_ID,
+          createdBy: ADMIN_ID,
+          txDate: resolveTransactionDate(null),
+        }),
+      )
 
       // ---- 1. Auto-create (COMPANY signs) + counterparty signs ----
       await invoices.autoCreateForSalary(txId)
@@ -423,16 +426,18 @@ describe.skipIf(!hasDatabaseUrl())(
      */
     it('AC3 backstop: verify keeps returning the signed snapshot even if a write bypasses the AC2 void path entirely', async () => {
       const txId = randomUUID()
-      await db.insert(transactions).values({
-        id: txId,
-        type: 'SALARY',
-        status: 'PAID',
-        amount: '800',
-        currency: 'USD',
-        receiverId: JUNIOR_ID,
-        createdBy: ADMIN_ID,
-        txDate: resolveTransactionDate(null),
-      })
+      await db.insert(transactions).values(
+        withPeriodMonth({
+          id: txId,
+          type: 'SALARY',
+          status: 'PAID',
+          amount: '800',
+          currency: 'USD',
+          receiverId: JUNIOR_ID,
+          createdBy: ADMIN_ID,
+          txDate: resolveTransactionDate(null),
+        }),
+      )
 
       await invoices.autoCreateForSalary(txId)
       await invoices.signInvoice(
@@ -465,16 +470,18 @@ describe.skipIf(!hasDatabaseUrl())(
      */
     it('HIGH-1: the migration file backfills a legacy NULL-snapshot row from live tx.amount, closing the fallback gap for a LATER divergence', async () => {
       const txId = randomUUID()
-      await db.insert(transactions).values({
-        id: txId,
-        type: 'SALARY',
-        status: 'PAID',
-        amount: '1000',
-        currency: 'USD',
-        receiverId: JUNIOR_ID,
-        createdBy: ADMIN_ID,
-        txDate: resolveTransactionDate(null),
-      })
+      await db.insert(transactions).values(
+        withPeriodMonth({
+          id: txId,
+          type: 'SALARY',
+          status: 'PAID',
+          amount: '1000',
+          currency: 'USD',
+          receiverId: JUNIOR_ID,
+          createdBy: ADMIN_ID,
+          txDate: resolveTransactionDate(null),
+        }),
+      )
 
       await invoices.autoCreateForSalary(txId)
       await invoices.signInvoice(
@@ -574,31 +581,35 @@ describe.skipIf(!hasDatabaseUrl())(
       })
 
       const incomeTxId = randomUUID()
-      await db.insert(transactions).values({
-        id: incomeTxId,
-        type: 'SENIOR_INCOME',
-        status: 'PAID',
-        amount: '1000',
-        currency: 'USD',
-        receiverId: SENIOR_ID,
-        payoutRequestId,
-        createdBy: ADMIN_ID,
-        txDate: resolveTransactionDate(null),
-      })
+      await db.insert(transactions).values(
+        withPeriodMonth({
+          id: incomeTxId,
+          type: 'SENIOR_INCOME',
+          status: 'PAID',
+          amount: '1000',
+          currency: 'USD',
+          receiverId: SENIOR_ID,
+          payoutRequestId,
+          createdBy: ADMIN_ID,
+          txDate: resolveTransactionDate(null),
+        }),
+      )
 
       const payoutTxId = randomUUID()
-      await db.insert(transactions).values({
-        id: payoutTxId,
-        type: 'PAYOUT',
-        status: 'PAID',
-        // BIZ-05: the USDT payable — intentionally NOT the 1000 signed above.
-        amount: '740',
-        currency: 'USDT',
-        senderId: SENIOR_ID,
-        payoutRequestId,
-        createdBy: ADMIN_ID,
-        txDate: resolveTransactionDate(null),
-      })
+      await db.insert(transactions).values(
+        withPeriodMonth({
+          id: payoutTxId,
+          type: 'PAYOUT',
+          status: 'PAID',
+          // BIZ-05: the USDT payable — intentionally NOT the 1000 signed above.
+          amount: '740',
+          currency: 'USDT',
+          senderId: SENIOR_ID,
+          payoutRequestId,
+          createdBy: ADMIN_ID,
+          txDate: resolveTransactionDate(null),
+        }),
+      )
 
       await invoices.autoCreateForPayout(payoutTxId)
       await invoices.signInvoice(
@@ -733,47 +744,53 @@ describe.skipIf(!hasDatabaseUrl())(
       // `1500.000000` — the suppression below finally has a real
       // compensating control.
       const incomeUsdTxId = randomUUID()
-      await db.insert(transactions).values({
-        id: incomeUsdTxId,
-        type: 'SENIOR_INCOME',
-        status: 'PAID',
-        amount: '1000',
-        currency: 'USD',
-        receiverId: SENIOR_ID,
-        payoutRequestId,
-        createdBy: ADMIN_ID,
-        createdAt: new Date('2026-08-01T00:00:00Z'),
-        txDate: resolveTransactionDate(null, new Date('2026-08-01T00:00:00Z')),
-      })
+      await db.insert(transactions).values(
+        withPeriodMonth({
+          id: incomeUsdTxId,
+          type: 'SENIOR_INCOME',
+          status: 'PAID',
+          amount: '1000',
+          currency: 'USD',
+          receiverId: SENIOR_ID,
+          payoutRequestId,
+          createdBy: ADMIN_ID,
+          createdAt: new Date('2026-08-01T00:00:00Z'),
+          txDate: resolveTransactionDate(null, new Date('2026-08-01T00:00:00Z')),
+        }),
+      )
       const incomeDropTxId = randomUUID()
-      await db.insert(transactions).values({
-        id: incomeDropTxId,
-        type: 'DROP_INCOME',
-        status: 'PAID',
-        amount: '500',
-        currency: 'EUR',
-        receiverId: SENIOR_ID,
-        payoutRequestId,
-        createdBy: ADMIN_ID,
-        createdAt: new Date('2026-08-02T00:00:00Z'),
-        txDate: resolveTransactionDate(null, new Date('2026-08-02T00:00:00Z')),
-      })
+      await db.insert(transactions).values(
+        withPeriodMonth({
+          id: incomeDropTxId,
+          type: 'DROP_INCOME',
+          status: 'PAID',
+          amount: '500',
+          currency: 'EUR',
+          receiverId: SENIOR_ID,
+          payoutRequestId,
+          createdBy: ADMIN_ID,
+          createdAt: new Date('2026-08-02T00:00:00Z'),
+          txDate: resolveTransactionDate(null, new Date('2026-08-02T00:00:00Z')),
+        }),
+      )
 
       const payoutTxId = randomUUID()
-      await db.insert(transactions).values({
-        id: payoutTxId,
-        type: 'PAYOUT',
-        status: 'PAID',
-        // The USDT payable — deliberately UNRELATED to the aggregate
-        // below. Pre-round-5, this is exactly the number the `??
-        // tx.amount` fallback smuggled into the snapshot for this input.
-        amount: '740',
-        currency: 'USDT',
-        senderId: SENIOR_ID,
-        payoutRequestId,
-        createdBy: ADMIN_ID,
-        txDate: resolveTransactionDate(null),
-      })
+      await db.insert(transactions).values(
+        withPeriodMonth({
+          id: payoutTxId,
+          type: 'PAYOUT',
+          status: 'PAID',
+          // The USDT payable — deliberately UNRELATED to the aggregate
+          // below. Pre-round-5, this is exactly the number the `??
+          // tx.amount` fallback smuggled into the snapshot for this input.
+          amount: '740',
+          currency: 'USDT',
+          senderId: SENIOR_ID,
+          payoutRequestId,
+          createdBy: ADMIN_ID,
+          txDate: resolveTransactionDate(null),
+        }),
+      )
 
       await invoices.autoCreateForPayout(payoutTxId)
       await invoices.signInvoice(
@@ -847,30 +864,34 @@ describe.skipIf(!hasDatabaseUrl())(
       })
 
       const incomeTxId = randomUUID()
-      await db.insert(transactions).values({
-        id: incomeTxId,
-        type: 'SENIOR_INCOME',
-        status: 'PAID',
-        amount: '1000',
-        currency: 'USD',
-        receiverId: SENIOR_ID,
-        payoutRequestId,
-        createdBy: ADMIN_ID,
-        txDate: resolveTransactionDate(null),
-      })
+      await db.insert(transactions).values(
+        withPeriodMonth({
+          id: incomeTxId,
+          type: 'SENIOR_INCOME',
+          status: 'PAID',
+          amount: '1000',
+          currency: 'USD',
+          receiverId: SENIOR_ID,
+          payoutRequestId,
+          createdBy: ADMIN_ID,
+          txDate: resolveTransactionDate(null),
+        }),
+      )
 
       const payoutTxId = randomUUID()
-      await db.insert(transactions).values({
-        id: payoutTxId,
-        type: 'PAYOUT',
-        status: 'PAID',
-        amount: '740',
-        currency: 'USDT',
-        senderId: SENIOR_ID,
-        payoutRequestId,
-        createdBy: ADMIN_ID,
-        txDate: resolveTransactionDate(null),
-      })
+      await db.insert(transactions).values(
+        withPeriodMonth({
+          id: payoutTxId,
+          type: 'PAYOUT',
+          status: 'PAID',
+          amount: '740',
+          currency: 'USDT',
+          senderId: SENIOR_ID,
+          payoutRequestId,
+          createdBy: ADMIN_ID,
+          txDate: resolveTransactionDate(null),
+        }),
+      )
 
       // Sign honestly FIRST, while there is exactly one linked-income
       // currency. The currency drift below happens AFTER signing,
@@ -899,17 +920,19 @@ describe.skipIf(!hasDatabaseUrl())(
       // deterministic `ORDER BY createdAt ASC` settles on USD (the first
       // row) as the aggregate's currency.
       const secondIncomeTxId = randomUUID()
-      await db.insert(transactions).values({
-        id: secondIncomeTxId,
-        type: 'SENIOR_INCOME',
-        status: 'PAID',
-        amount: '500',
-        currency: 'EUR',
-        receiverId: SENIOR_ID,
-        payoutRequestId,
-        createdBy: ADMIN_ID,
-        txDate: resolveTransactionDate(null),
-      })
+      await db.insert(transactions).values(
+        withPeriodMonth({
+          id: secondIncomeTxId,
+          type: 'SENIOR_INCOME',
+          status: 'PAID',
+          amount: '500',
+          currency: 'EUR',
+          receiverId: SENIOR_ID,
+          payoutRequestId,
+          createdBy: ADMIN_ID,
+          txDate: resolveTransactionDate(null),
+        }),
+      )
 
       // security-review round 5 (PR #600, HIGH-4): no longer refuses — the
       // counterparty sees the blind sum (1000 + 500 = 1500), flagged as
@@ -948,30 +971,34 @@ describe.skipIf(!hasDatabaseUrl())(
       })
 
       const incomeTxId = randomUUID()
-      await db.insert(transactions).values({
-        id: incomeTxId,
-        type: 'SENIOR_INCOME',
-        status: 'PAID',
-        amount: '1000',
-        currency: 'USD',
-        receiverId: SENIOR_ID,
-        payoutRequestId,
-        createdBy: ADMIN_ID,
-        txDate: resolveTransactionDate(null),
-      })
+      await db.insert(transactions).values(
+        withPeriodMonth({
+          id: incomeTxId,
+          type: 'SENIOR_INCOME',
+          status: 'PAID',
+          amount: '1000',
+          currency: 'USD',
+          receiverId: SENIOR_ID,
+          payoutRequestId,
+          createdBy: ADMIN_ID,
+          txDate: resolveTransactionDate(null),
+        }),
+      )
 
       const payoutTxId = randomUUID()
-      await db.insert(transactions).values({
-        id: payoutTxId,
-        type: 'PAYOUT',
-        status: 'PAID',
-        amount: '740',
-        currency: 'USDT',
-        senderId: SENIOR_ID,
-        payoutRequestId,
-        createdBy: ADMIN_ID,
-        txDate: resolveTransactionDate(null),
-      })
+      await db.insert(transactions).values(
+        withPeriodMonth({
+          id: payoutTxId,
+          type: 'PAYOUT',
+          status: 'PAID',
+          amount: '740',
+          currency: 'USDT',
+          senderId: SENIOR_ID,
+          payoutRequestId,
+          createdBy: ADMIN_ID,
+          txDate: resolveTransactionDate(null),
+        }),
+      )
 
       await invoices.autoCreateForPayout(payoutTxId)
       await invoices.signInvoice(
@@ -1021,16 +1048,18 @@ describe.skipIf(!hasDatabaseUrl())(
      */
     it('MED-1: a void->reissue racing signInvoice mid-flight makes it throw 409 instead of corrupting invoiceDocumentId or leaving an orphaned active signature', async () => {
       const txId = randomUUID()
-      await db.insert(transactions).values({
-        id: txId,
-        type: 'SALARY',
-        status: 'PAID',
-        amount: '500',
-        currency: 'USD',
-        receiverId: JUNIOR_ID,
-        createdBy: ADMIN_ID,
-        txDate: resolveTransactionDate(null),
-      })
+      await db.insert(transactions).values(
+        withPeriodMonth({
+          id: txId,
+          type: 'SALARY',
+          status: 'PAID',
+          amount: '500',
+          currency: 'USD',
+          receiverId: JUNIOR_ID,
+          createdBy: ADMIN_ID,
+          txDate: resolveTransactionDate(null),
+        }),
+      )
 
       await invoices.autoCreateForSalary(txId)
       const [beforeRace] = await db.select().from(transactions).where(eq(transactions.id, txId))
@@ -1130,16 +1159,18 @@ describe.skipIf(!hasDatabaseUrl())(
      */
     it('MED-B: signInvoice truly BLOCKS on Postgres row-level locking while a void is still in flight (not just after it has already committed)', async () => {
       const txId = randomUUID()
-      await db.insert(transactions).values({
-        id: txId,
-        type: 'SALARY',
-        status: 'PAID',
-        amount: '600',
-        currency: 'USD',
-        receiverId: JUNIOR_ID,
-        createdBy: ADMIN_ID,
-        txDate: resolveTransactionDate(null),
-      })
+      await db.insert(transactions).values(
+        withPeriodMonth({
+          id: txId,
+          type: 'SALARY',
+          status: 'PAID',
+          amount: '600',
+          currency: 'USD',
+          receiverId: JUNIOR_ID,
+          createdBy: ADMIN_ID,
+          txDate: resolveTransactionDate(null),
+        }),
+      )
       await invoices.autoCreateForSalary(txId)
 
       let releaseVoid: () => void = () => {}

@@ -27,6 +27,7 @@ import {
 import * as schema from '../database/schema'
 import { hasDatabaseUrl } from '../test/require-real-db'
 import { resolveTransactionDate } from './transaction-date.util'
+import { withPeriodMonth } from './period-month.util'
 
 /**
  * task-drop-topup (task 3b of the paid-transaction-edit-cascade decomposition)
@@ -375,15 +376,17 @@ describe.skipIf(!hasDatabaseUrl())('task-drop-topup — closing a drop remainder
 
   beforeEach(async () => {
     await clearLedger()
-    await dbSvc.db.insert(transactions).values({
-      type: 'COMPANY_DEPOSIT',
-      status: 'PAID',
-      amount: '100000',
-      currency: 'USDT',
-      senderLabel: DEPOSIT_LABEL,
-      createdBy: MAKSYM_ID,
-      txDate: resolveTransactionDate(null),
-    })
+    await dbSvc.db.insert(transactions).values(
+      withPeriodMonth({
+        type: 'COMPANY_DEPOSIT',
+        status: 'PAID',
+        amount: '100000',
+        currency: 'USDT',
+        senderLabel: DEPOSIT_LABEL,
+        createdBy: MAKSYM_ID,
+        txDate: resolveTransactionDate(null),
+      }),
+    )
   })
 
   afterAll(async () => {

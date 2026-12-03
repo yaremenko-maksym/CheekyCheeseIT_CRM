@@ -87,9 +87,10 @@ describe.skipIf(!hasDatabaseUrl())('salary_creation_intent manual DDL (real DB)'
     await q(
       `INSERT INTO transactions (id, type, status, amount, currency, created_by,
                                  salary_month, salary_origin, idempotency_key,
-                                 salary_creation_intent, created_at, updated_at, tx_date)
+                                 salary_creation_intent, created_at, updated_at, tx_date,
+                                 period_month)
        VALUES ($1, 'SALARY', 'PENDING', '1500.000000', 'USD', $2,
-               '2099-09', 'MANUAL', $3, $4::jsonb, now(), now(), $5)`,
+               '2099-09', 'MANUAL', $3, $4::jsonb, now(), now(), $5, '2099-09')`,
       [txId, createdBy, randomUUID(), JSON.stringify(INTENT), resolveTransactionDate(null)],
     )
   })

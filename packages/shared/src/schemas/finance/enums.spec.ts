@@ -12,6 +12,7 @@ import {
   AUTOMATIC_SALARY_ORIGINS,
   dropSharePercentSourceSchema,
   isAutomaticSalaryOrigin,
+  managerSharePercentSourceSchema,
   payoutRequestStatusSchema,
   salaryOriginSchema,
   seniorSharePercentSourceSchema,
@@ -73,6 +74,10 @@ describe('finance enums — exact members, in declaration order', () => {
 
   it('dropSharePercentSourceSchema', () => {
     expect(dropSharePercentSourceSchema.options).toEqual(['PROJECT', 'USER_DEFAULT'])
+  })
+
+  it('managerSharePercentSourceSchema', () => {
+    expect(managerSharePercentSourceSchema.options).toEqual(['PROJECT', 'TEAM', 'USER_DEFAULT'])
   })
 
   it('companyDepositStatusSchema', () => {

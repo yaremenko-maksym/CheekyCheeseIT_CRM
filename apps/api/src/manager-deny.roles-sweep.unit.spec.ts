@@ -305,6 +305,10 @@ const INTERVIEW_BOARDS =
   'seniors he reads — interview-access-policy.manager.unit.spec.ts + interviews.manager-scope.rbac.integration.spec.ts'
 const VACANCIES_HIS =
   'vacancies he created — applications.service.spec.ts + vacancies.service.spec.ts + vacancies.manager-scope.rbac.integration.spec.ts'
+const JOB_SOURCING =
+  'seniors he reads (403), opportunities of a senior he reads (404) — job-sourcing.roles.unit.spec.ts + job-sourcing.manager-scope.rbac.integration.spec.ts'
+const JOB_QUEUE =
+  'the live teams he manages, never STUDIO (404 outside) — queue-scope.service.spec.ts + job-sourcing.manager-scope.rbac.integration.spec.ts'
 const ROLES_GRANTED: Record<string, string> = {
   'UsersController.createUser':
     'SENIOR/JUNIOR/HR in scope — create-user.manager.unit.spec.ts + users.manager-scope.rbac.integration.spec.ts',
@@ -334,6 +338,25 @@ const ROLES_GRANTED: Record<string, string> = {
   'VacanciesController.listApplications': VACANCIES_HIS,
   'VacanciesController.updateApplication': VACANCIES_HIS,
   'VacanciesController.getResumeUrl': VACANCIES_HIS,
+  'JobSourcingController.listSuggestions': JOB_SOURCING,
+  'JobSourcingController.updateStatus': JOB_SOURCING,
+  'JobSourcingController.openOpportunity': JOB_SOURCING,
+  'JobSourcingController.listExclusions': JOB_SOURCING,
+  'JobSourcingController.createExclusion': JOB_SOURCING,
+  'JobSourcingController.deleteExclusion': JOB_SOURCING,
+  'JobQueueController.createManualCard': JOB_QUEUE,
+  'JobQueueController.parseManual': JOB_QUEUE,
+  'JobQueueController.pickManual': JOB_QUEUE,
+  'JobQueueController.list': JOB_QUEUE,
+  'JobQueueController.seniorOptions': JOB_QUEUE,
+  'JobQueueController.card': JOB_QUEUE,
+  'JobQueueController.sources': JOB_QUEUE,
+  'JobQueueController.seniors': JOB_QUEUE,
+  'JobQueueController.submit': JOB_QUEUE,
+  'JobQueueController.cancel': JOB_QUEUE,
+  'JobQueueController.dismiss': JOB_QUEUE,
+  'JobQueueController.undo': JOB_QUEUE,
+  'JobQueueController.opened': JOB_QUEUE,
 }
 
 describe('MANAGER default-deny — app-wide @Roles sweep (plan PR 2)', () => {

@@ -22,6 +22,7 @@ import { companyAccount, payoutRequests, transactions, users } from '../database
 import * as schema from '../database/schema'
 import { hasDatabaseUrl } from '../test/require-real-db'
 import { resolveTransactionDate } from './transaction-date.util'
+import { withPeriodMonth } from './period-month.util'
 
 /**
  * task-ut-followups2 AC5 — smoke-test: POST /payout-requests from SENIOR → 2xx.
@@ -243,16 +244,18 @@ describe.skipIf(!hasDatabaseUrl())(
       // Seed a VALIDATED SENIOR_INCOME for SENIOR
       const [income] = await dbSvc.db
         .insert(transactions)
-        .values({
-          type: 'SENIOR_INCOME',
-          status: 'VALIDATED',
-          amount: '500',
-          currency: 'USDT',
-          receiverId: SENIOR.id,
-          seniorSharePercent: 26,
-          createdBy: SENIOR.id,
-          txDate: resolveTransactionDate(null),
-        })
+        .values(
+          withPeriodMonth({
+            type: 'SENIOR_INCOME',
+            status: 'VALIDATED',
+            amount: '500',
+            currency: 'USDT',
+            receiverId: SENIOR.id,
+            seniorSharePercent: 26,
+            createdBy: SENIOR.id,
+            txDate: resolveTransactionDate(null),
+          }),
+        )
         .returning()
 
       const res = await app.inject({
@@ -279,16 +282,18 @@ describe.skipIf(!hasDatabaseUrl())(
       // Seed a VALIDATED SENIOR_INCOME owned by ADMIN (will fail service-level role check)
       const [income] = await dbSvc.db
         .insert(transactions)
-        .values({
-          type: 'SENIOR_INCOME',
-          status: 'VALIDATED',
-          amount: '200',
-          currency: 'USDT',
-          receiverId: ADMIN.id,
-          seniorSharePercent: 0,
-          createdBy: ADMIN.id,
-          txDate: resolveTransactionDate(null),
-        })
+        .values(
+          withPeriodMonth({
+            type: 'SENIOR_INCOME',
+            status: 'VALIDATED',
+            amount: '200',
+            currency: 'USDT',
+            receiverId: ADMIN.id,
+            seniorSharePercent: 0,
+            createdBy: ADMIN.id,
+            txDate: resolveTransactionDate(null),
+          }),
+        )
         .returning()
 
       const res = await app.inject({

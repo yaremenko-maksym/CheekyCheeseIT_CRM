@@ -47,6 +47,7 @@ import { transactions, users } from '../database/schema'
 import * as schema from '../database/schema'
 import { hasDatabaseUrl } from '../test/require-real-db'
 import { resolveTransactionDate } from './transaction-date.util'
+import { withPeriodMonth } from './period-month.util'
 
 // ---------------------------------------------------------------------------
 // Constants — test personas
@@ -194,49 +195,55 @@ describe.skipIf(!hasDatabaseUrl())(
       // TX_J1_SALARY: SALARY paid to JUNIOR_1 — JUNIOR_1 MUST see this
       await db
         .insert(transactions)
-        .values({
-          id: TX_J1_SALARY_ID,
-          type: 'SALARY',
-          status: 'PAID',
-          amount: '1000',
-          currency: 'USDT',
-          senderId: SENIOR_1.id,
-          receiverId: JUNIOR_1.id,
-          createdBy: ADMIN.id,
-          txDate: resolveTransactionDate(null),
-        })
+        .values(
+          withPeriodMonth({
+            id: TX_J1_SALARY_ID,
+            type: 'SALARY',
+            status: 'PAID',
+            amount: '1000',
+            currency: 'USDT',
+            senderId: SENIOR_1.id,
+            receiverId: JUNIOR_1.id,
+            createdBy: ADMIN.id,
+            txDate: resolveTransactionDate(null),
+          }),
+        )
         .onConflictDoNothing()
 
       // TX_S1_INCOME: SENIOR_INCOME for SENIOR_1 — JUNIOR_1 must NOT see this
       await db
         .insert(transactions)
-        .values({
-          id: TX_S1_INCOME_ID,
-          type: 'SENIOR_INCOME',
-          status: 'VALIDATED',
-          amount: '5000',
-          currency: 'USDT',
-          senderId: null,
-          receiverId: SENIOR_1.id,
-          createdBy: ADMIN.id,
-          txDate: resolveTransactionDate(null),
-        })
+        .values(
+          withPeriodMonth({
+            id: TX_S1_INCOME_ID,
+            type: 'SENIOR_INCOME',
+            status: 'VALIDATED',
+            amount: '5000',
+            currency: 'USDT',
+            senderId: null,
+            receiverId: SENIOR_1.id,
+            createdBy: ADMIN.id,
+            txDate: resolveTransactionDate(null),
+          }),
+        )
         .onConflictDoNothing()
 
       // TX_J2_SALARY: SALARY paid to JUNIOR_2 — JUNIOR_1 must NOT see this
       await db
         .insert(transactions)
-        .values({
-          id: TX_J2_SALARY_ID,
-          type: 'SALARY',
-          status: 'PAID',
-          amount: '800',
-          currency: 'USDT',
-          senderId: SENIOR_1.id,
-          receiverId: JUNIOR_2.id,
-          createdBy: ADMIN.id,
-          txDate: resolveTransactionDate(null),
-        })
+        .values(
+          withPeriodMonth({
+            id: TX_J2_SALARY_ID,
+            type: 'SALARY',
+            status: 'PAID',
+            amount: '800',
+            currency: 'USDT',
+            senderId: SENIOR_1.id,
+            receiverId: JUNIOR_2.id,
+            createdBy: ADMIN.id,
+            txDate: resolveTransactionDate(null),
+          }),
+        )
         .onConflictDoNothing()
     })
 

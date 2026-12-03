@@ -68,6 +68,8 @@ const ENTITLEMENT_FIELD_KIND = {
   monthlySalary: 'numeric',
   seniorSharePercent: 'numeric',
   dropSharePercent: 'numeric',
+  // manager-role plan PR 5a: the manager's default share decides what he is owed.
+  managerSharePercent: 'numeric',
 } as const
 
 export type EntitlementField = keyof typeof ENTITLEMENT_FIELD_KIND

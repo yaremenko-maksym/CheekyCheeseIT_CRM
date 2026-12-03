@@ -18,6 +18,7 @@ import { backdateAuditRow } from './transaction-date-audit.util'
 import { resolveTransactionDateWithPolicy } from './transaction-date-policy'
 import { TransactionLifecycleService } from './transaction-lifecycle.service'
 import { periodMonthAtInsert, withPeriodMonth } from './period-month.util'
+import { resolveManagerShareSnapshot } from './manager-share-snapshot.util'
 
 /**
  * Admin income recording: the ADMIN_INCOME write paths (`createAdminIncome` for
@@ -189,6 +190,8 @@ export class AdminIncomeService {
     let tx: typeof transactions.$inferSelect
     try {
       tx = await this.db.db.transaction(async (dbtx) => {
+        // Manager-role plan PR 5a (AC 2): resolved on the insert's own transaction (#1578).
+        const managerShare = await resolveManagerShareSnapshot(dbtx, project.id)
         const [inserted] = await dbtx
           .insert(transactions)
           .values(
@@ -201,6 +204,7 @@ export class AdminIncomeService {
               senderLabel: project.companyName,
               receiverId,
               projectId: data.projectId,
+              ...managerShare,
               receiptDocumentId: data.receiptDocumentId ?? null,
               receiptExternalUrl: data.receiptExternalUrl ?? null,
               txHash: onChainTxHash,
@@ -425,6 +429,8 @@ export class AdminIncomeService {
     let txId: string
     try {
       txId = await this.db.db.transaction(async (dbtx) => {
+        // Manager-role plan PR 5a (AC 2): resolved on the insert's own transaction (#1578).
+        const managerShare = await resolveManagerShareSnapshot(dbtx, project.id)
         const [tx] = await dbtx
           .insert(transactions)
           .values(
@@ -437,6 +443,7 @@ export class AdminIncomeService {
               senderLabel: project.companyName,
               receiverId,
               projectId: data.projectId,
+              ...managerShare,
               fundingSource,
               // PR #367 (MED-1): persist the key so uq_transactions_admin_income_
               // idempotency_key enforces single-income-per-key as a DB-level backstop

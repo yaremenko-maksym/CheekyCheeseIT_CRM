@@ -27,6 +27,7 @@ import {
 import * as schema from '../database/schema'
 import { hasDatabaseUrl } from '../test/require-real-db'
 import { resolveTransactionDate } from './transaction-date.util'
+import { withPeriodMonth } from './period-month.util'
 
 /**
  * task-cascade-apply (task 3 of the paid-transaction-edit-cascade
@@ -374,15 +375,17 @@ describe.skipIf(!hasDatabaseUrl())('task-cascade-apply — the cascade against r
 
   beforeEach(async () => {
     await clearLedger()
-    await dbSvc.db.insert(transactions).values({
-      type: 'COMPANY_DEPOSIT',
-      status: 'PAID',
-      amount: '100000',
-      currency: 'USDT',
-      senderLabel: DEPOSIT_LABEL,
-      createdBy: MAKSYM_ID,
-      txDate: resolveTransactionDate(null),
-    })
+    await dbSvc.db.insert(transactions).values(
+      withPeriodMonth({
+        type: 'COMPANY_DEPOSIT',
+        status: 'PAID',
+        amount: '100000',
+        currency: 'USDT',
+        senderLabel: DEPOSIT_LABEL,
+        createdBy: MAKSYM_ID,
+        txDate: resolveTransactionDate(null),
+      }),
+    )
   })
 
   afterAll(async () => {
@@ -906,21 +909,23 @@ describe.skipIf(!hasDatabaseUrl())('task-cascade-apply — the cascade against r
 
     const [closingRow] = await dbSvc.db
       .insert(transactions)
-      .values({
-        type: 'SENIOR_INCOME',
-        status: 'PAID',
-        amount: '260.000000',
-        currency: 'USDT',
-        receiverId: SENIOR.id,
-        fundingSource: 'COMPANY_ACCOUNT',
-        sourceIncomeTransactionId: iou.sourceIncomeTransactionId,
-        projectId: PROJECT_SENIOR,
-        createdBy: MAKSYM_ID,
-        // Deliberately NOT set: this is the pre-#599 epoch.
-        settledAmount: null,
-        originalAmount: null,
-        txDate: resolveTransactionDate(null),
-      })
+      .values(
+        withPeriodMonth({
+          type: 'SENIOR_INCOME',
+          status: 'PAID',
+          amount: '260.000000',
+          currency: 'USDT',
+          receiverId: SENIOR.id,
+          fundingSource: 'COMPANY_ACCOUNT',
+          sourceIncomeTransactionId: iou.sourceIncomeTransactionId,
+          projectId: PROJECT_SENIOR,
+          createdBy: MAKSYM_ID,
+          // Deliberately NOT set: this is the pre-#599 epoch.
+          settledAmount: null,
+          originalAmount: null,
+          txDate: resolveTransactionDate(null),
+        }),
+      )
       .returning()
     await dbSvc.db
       .update(pendingObligations)

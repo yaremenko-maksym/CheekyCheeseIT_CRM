@@ -22,8 +22,7 @@ export interface PaidIncomeTx {
   type: string
   dropSharePercent: number | null
   dropSharePercentSource: string | null
-  periodMonth: string | null
-  txDate: Date
+  periodMonth: string
 }
 
 /**

@@ -13,7 +13,8 @@ import {
  * meeting-recorder admin: MANAGER default deny over the real app (manager-role plan PR 2).
  *
  * Every handler here carries `@Roles(...)` without MANAGER, so RolesGuard refuses before the
- * handler body runs: no sourcing run, no external fetch, no write can start.
+ * handler body runs: no sourcing run, no external fetch, no write can start. The exceptions are
+ * the job-sourcing grants of PR 3b (`JOB_SOURCING_GRANTS`), which are scoped, not refused.
  */
 
 const NS = 'b2a10006-0006'
@@ -53,6 +54,39 @@ const CONTROLLERS = [
   'MeetingRecorderAdminController',
 ]
 
+/**
+ * Manager-role plan PR 3b (part 2): the job-sourcing handlers granted to a scoped MANAGER. Their
+ * in-scope / out-of-scope answers are proved in `job-sourcing.manager-scope.rbac.integration.spec.ts`.
+ */
+const GRANTED_SOURCING = 'PR 3b grant — job-sourcing.manager-scope.rbac.integration.spec.ts'
+const JOB_SOURCING_GRANTS: Record<string, string> = Object.fromEntries(
+  [
+    ...[
+      'listSuggestions',
+      'updateStatus',
+      'openOpportunity',
+      'listExclusions',
+      'createExclusion',
+      'deleteExclusion',
+    ].map((h) => `JobSourcingController.${h}`),
+    ...[
+      'createManualCard',
+      'parseManual',
+      'pickManual',
+      'list',
+      'seniorOptions',
+      'card',
+      'sources',
+      'seniors',
+      'submit',
+      'cancel',
+      'dismiss',
+      'undo',
+      'opened',
+    ].map((h) => `JobQueueController.${h}`),
+  ].map((key) => [key, GRANTED_SOURCING]),
+)
+
 describe.skipIf(!hasDatabaseUrl())(
   'interviews / vacancies / job sourcing — MANAGER deny over HTTP',
   () => {
@@ -88,12 +122,15 @@ describe.skipIf(!hasDatabaseUrl())(
         except: {
           'VacanciesController.getResumePreviewUrl': 'hiding 404 — proved below on a real row',
           ...PR_3B_HIRING_GRANTS,
+          ...JOB_SOURCING_GRANTS,
         },
       })
       expect(r.unknownKeys).toEqual([])
       expect(r.failures).toEqual([])
-      // The floor drops by every handler a PR 3b part grants (they leave the sweep for a scope spec).
-      expect(r.swept.length).toBeGreaterThan(60 - Object.keys(PR_3B_HIRING_GRANTS).length)
+      // A floor, not a count: PR 3b grants take handlers out of the sweep (19 job-sourcing ones in
+      // 3b-2 left 48; the 14 hiring ones in 3b-1 leave 34), and an empty or tiny sweep is what this
+      // line exists to catch.
+      expect(r.swept.length).toBeGreaterThan(25)
     })
 
     it('resume preview: the hiding 404 is a refusal — the ADMIN control reaches the same application', async () => {
