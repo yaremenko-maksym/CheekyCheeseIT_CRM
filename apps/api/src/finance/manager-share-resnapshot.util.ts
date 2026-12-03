@@ -1,9 +1,7 @@
-import { eq } from 'drizzle-orm'
+import { managerSharePercentSourceSchema } from '@crm/shared'
 import type { DatabaseService } from '../database/database.service'
-import { projects } from '../database/schema'
 import type { DrizzleTx } from '../database/types'
 import {
-  NO_MANAGER,
   resolveManagerShareSnapshot,
   type ManagerShareSnapshot,
 } from './manager-share-snapshot.util'
@@ -27,7 +25,7 @@ export type ManagerShareResnapshot = {
  * an income row to another project or moves its `periodMonth` across the cutoff; every other edit
  * keeps the stored snapshot (AC 3: a reassignment or a changed percent never rewrites a row by
  * itself). Returns `null` when nothing is re-snapshotted. The new snapshot is resolved from the
- * project as it is now.
+ * project as it is now, on `conn`: the edit's own transaction (CR-L-2 / SR-L-1, #1578).
  *
  * No edit path changes `projectId` today; `projectId` is accepted so the rule has one home when
  * one does. The PR 7a clause (the income's IOU and cash rows) is not handled here.
@@ -48,17 +46,13 @@ export async function resnapshotManagerShare(
   if (!projectMoved && !change.periodMonthMoved) return null
 
   const projectId = projectMoved ? change.projectId : row.projectId
-  const project = projectId
-    ? await conn.query.projects.findFirst({
-        where: eq(projects.id, projectId),
-      })
-    : undefined
-  const after = project ? await resolveManagerShareSnapshot(conn, project) : NO_MANAGER
+  const after = await resolveManagerShareSnapshot(conn, projectId ?? null)
+  // The column is a varchar; a value outside the enum is recorded as unknown, never cast.
+  const source = managerSharePercentSourceSchema.safeParse(row.managerSharePercentSource)
   const before: ManagerShareSnapshot = {
     managerId: row.managerId,
     managerSharePercent: row.managerSharePercent,
-    managerSharePercentSource:
-      row.managerSharePercentSource as ManagerShareSnapshot['managerSharePercentSource'],
+    managerSharePercentSource: source.success ? source.data : null,
   }
   return { patch: after, audit: { before, after } }
 }

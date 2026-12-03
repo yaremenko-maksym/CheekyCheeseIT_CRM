@@ -187,13 +187,11 @@ export class AdminIncomeService {
       backdateReason: data.backdateReason,
     })
 
-    // Manager-role plan PR 5a (AC 2): resolved on the base connection before the
-    // transaction opens, like the share snapshots (committed data, safe pre-txn).
-    const managerShare = await resolveManagerShareSnapshot(this.db.db, project)
-
     let tx: typeof transactions.$inferSelect
     try {
       tx = await this.db.db.transaction(async (dbtx) => {
+        // Manager-role plan PR 5a (AC 2): resolved on the insert's own transaction (#1578).
+        const managerShare = await resolveManagerShareSnapshot(dbtx, project.id)
         const [inserted] = await dbtx
           .insert(transactions)
           .values(
@@ -428,12 +426,11 @@ export class AdminIncomeService {
       backdateReason: data.backdateReason,
     })
 
-    // Manager-role plan PR 5a (AC 2): the manager share as it stands at write time.
-    const managerShare = await resolveManagerShareSnapshot(this.db.db, project)
-
     let txId: string
     try {
       txId = await this.db.db.transaction(async (dbtx) => {
+        // Manager-role plan PR 5a (AC 2): resolved on the insert's own transaction (#1578).
+        const managerShare = await resolveManagerShareSnapshot(dbtx, project.id)
         const [tx] = await dbtx
           .insert(transactions)
           .values(

@@ -1,6 +1,6 @@
 import { and, eq, inArray, isNull } from 'drizzle-orm'
 import type { DatabaseService } from '../database/database.service'
-import { teamMembers, users } from '../database/schema'
+import { projects, teamMembers, users } from '../database/schema'
 import type { DrizzleTx } from '../database/types'
 import { resolveManagerShare } from './manager-share-resolver'
 import type { ResolvedManagerShare } from './manager-share-resolver'
@@ -10,13 +10,6 @@ export type ManagerShareSnapshot = {
   managerId: string | null
   managerSharePercent: number | null
   managerSharePercentSource: ResolvedManagerShare['source']
-}
-
-export type ManagerShareSnapshotProject = {
-  managerId: string | null | undefined
-  managerSharePercentOverride: number | null | undefined
-  seniorId: string | null
-  dropId: string | null | undefined
 }
 
 /** The snapshot of an income with no manager. */
@@ -33,29 +26,36 @@ export const NO_MANAGER: ManagerShareSnapshot = {
  * drop whose manager is the project's manager, each counted once — the same linkage that seeds
  * `projects.managerId` (`resolveTeamManagerId`).
  *
+ * Concurrency design (#1578): `conn` is the insert's own transaction, so the project row, the
+ * manager's role / `archivedAt` and every percent are read inside it. The reads run one after
+ * another: a transaction client runs one query at a time.
+ *
  * Relational query API (`query.*`), like `findActiveTeamsForUser`, so the writers' mocked specs
- * stay valid; a project without a manager runs no query at all.
+ * stay valid; a project without a manager runs no further query.
  */
 export async function resolveManagerShareSnapshot(
   conn: DatabaseService['db'] | DrizzleTx,
-  project: ManagerShareSnapshotProject,
+  projectId: string | null,
 ): Promise<ManagerShareSnapshot> {
-  const managerId = project.managerId
-  if (!managerId) return NO_MANAGER
+  if (!projectId) return NO_MANAGER
+  const project = await conn.query.projects.findFirst({
+    where: eq(projects.id, projectId),
+    columns: { managerId: true, managerSharePercentOverride: true, seniorId: true, dropId: true },
+  })
+  const managerId = project?.managerId
+  if (!project || !managerId) return NO_MANAGER
 
+  const manager = await conn.query.users.findFirst({
+    where: eq(users.id, managerId),
+    columns: { managerSharePercent: true, archivedAt: true, role: true },
+  })
   const memberIds = [project.seniorId, project.dropId].filter((id): id is string => !!id)
-  const [manager, memberships] = await Promise.all([
-    conn.query.users.findFirst({
-      where: eq(users.id, managerId),
-      columns: { managerSharePercent: true },
-    }),
-    memberIds.length
-      ? conn.query.teamMembers.findMany({
-          where: and(inArray(teamMembers.userId, memberIds), isNull(teamMembers.leftAt)),
-          with: { team: true },
-        })
-      : [],
-  ])
+  const memberships = memberIds.length
+    ? await conn.query.teamMembers.findMany({
+        where: and(inArray(teamMembers.userId, memberIds), isNull(teamMembers.leftAt)),
+        with: { team: true },
+      })
+    : []
 
   const teams = new Map<string, { managerSharePercentOverride: number | null }>()
   for (const { team } of memberships) {

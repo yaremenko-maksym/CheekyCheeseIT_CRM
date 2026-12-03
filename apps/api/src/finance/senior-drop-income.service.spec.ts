@@ -127,18 +127,19 @@ function build(opts: { project?: unknown; user?: unknown; teams?: unknown }): Ha
   })
   const values = vi.fn(() => ({ returning }))
   const insert = vi.fn(() => ({ values }))
-  const db = {
-    db: {
-      query: {
-        transactions: { findFirst: txFindFirst },
-        projects: { findFirst: projectsFindFirst },
-        users: { findFirst: usersFindFirst },
-        documents: { findFirst: documentsFindFirst },
-        teamMembers: { findMany: teamMembersFindMany },
-      },
-      insert,
+  const conn = {
+    query: {
+      transactions: { findFirst: txFindFirst },
+      projects: { findFirst: projectsFindFirst },
+      users: { findFirst: usersFindFirst },
+      documents: { findFirst: documentsFindFirst },
+      teamMembers: { findMany: teamMembersFindMany },
     },
-  } as never
+    insert,
+    // The insert runs in its own transaction (#1578); the double hands the same executor in.
+    transaction: vi.fn(async (cb: (tx: unknown) => unknown) => cb(conn)),
+  }
+  const db = { db: conn } as never
   const afterCreated = vi.fn(async () => {
     order.push('lifecycle')
   })
@@ -273,7 +274,9 @@ describe.each(KINDS)('$name — shared guards and write path', (k) => {
 
     await call(h, k, payload())
 
-    expect(h.projectsFindFirst).toHaveBeenCalledTimes(1)
+    // Twice: the guard read, then the manager share snapshot's own read inside the insert's
+    // transaction (#1578).
+    expect(h.projectsFindFirst).toHaveBeenCalledTimes(2)
     expect(h.insert).toHaveBeenCalledTimes(1)
   })
 

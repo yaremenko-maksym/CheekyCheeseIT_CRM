@@ -10,7 +10,9 @@ const SENIOR = 'd0000000-0000-4000-8000-000000000005'
 
 function fakeDb(project: Record<string, unknown> | undefined, managerPercent: number | null = 15) {
   const projectsFindFirst = vi.fn().mockResolvedValue(project)
-  const usersFindFirst = vi.fn().mockResolvedValue({ managerSharePercent: managerPercent })
+  const usersFindFirst = vi
+    .fn()
+    .mockResolvedValue({ managerSharePercent: managerPercent, archivedAt: null, role: 'MANAGER' })
   const teamMembersFindMany = vi.fn().mockResolvedValue([])
   const db = {
     query: {
@@ -124,4 +126,23 @@ describe('resnapshotManagerShare', () => {
       resnapshotManagerShare(db, row(empty), { periodMonthMoved: true }),
     ).resolves.toEqual({ patch: NEW_SNAPSHOT, audit: { before: empty, after: NEW_SNAPSHOT } })
   })
+
+  it('a stored source outside the enum is recorded as unknown in the audit, never cast', async () => {
+    const { db } = fakeDb(currentProject)
+    const result = await resnapshotManagerShare(db, row({ managerSharePercentSource: 'LEGACY' }), {
+      periodMonthMoved: true,
+    })
+    expect(result?.audit.before).toEqual({ ...stored, managerSharePercentSource: null })
+  })
+
+  it.each(['PROJECT', 'TEAM', 'USER_DEFAULT'])(
+    'a stored source %s is kept as is in the audit',
+    async (source) => {
+      const { db } = fakeDb(currentProject)
+      const result = await resnapshotManagerShare(db, row({ managerSharePercentSource: source }), {
+        periodMonthMoved: true,
+      })
+      expect(result?.audit.before.managerSharePercentSource).toBe(source)
+    },
+  )
 })

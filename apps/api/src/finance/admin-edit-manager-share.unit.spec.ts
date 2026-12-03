@@ -72,6 +72,19 @@ function makeCtx(row: Record<string, unknown>) {
     dropId: null,
   }))
   const dbtx = {
+    // CR-L-2 / SR-L-1 (#1578): the re-snapshot reads the project and the manager on the edit's
+    // own transaction; the base connection below has no such tables to read.
+    query: {
+      projects: { findFirst: projectsFindFirst },
+      users: {
+        findFirst: vi.fn(async () => ({
+          managerSharePercent: 15,
+          archivedAt: null,
+          role: 'MANAGER',
+        })),
+      },
+      teamMembers: { findMany: vi.fn(async () => []) },
+    },
     update: vi.fn(() => ({
       set: (set: Record<string, unknown>) => ({
         where: () => {
@@ -92,9 +105,6 @@ function makeCtx(row: Record<string, unknown>) {
     db: {
       query: {
         transactions: { findFirst: vi.fn(async () => tx) },
-        projects: { findFirst: projectsFindFirst },
-        users: { findFirst: vi.fn(async () => ({ managerSharePercent: 15 })) },
-        teamMembers: { findMany: vi.fn(async () => []) },
       },
       transaction: vi.fn(async (cb: (t: typeof dbtx) => Promise<unknown>) => cb(dbtx)),
       insert: dbtx.insert,

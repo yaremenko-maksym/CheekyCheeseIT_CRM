@@ -66,6 +66,9 @@ function project(overrides: Record<string, unknown> = {}) {
   }
 }
 
+/** The executor the last `db.transaction` callback was handed. */
+let lastTx: unknown
+
 function makeDb(projectRow: Record<string, unknown>, user: Record<string, unknown> | undefined) {
   const inserted: Array<Record<string, unknown>> = []
   const insert = (table: unknown) => ({
@@ -78,7 +81,11 @@ function makeDb(projectRow: Record<string, unknown>, user: Record<string, unknow
   const db = {
     db: {
       insert,
-      transaction: async (cb: (tx: unknown) => Promise<unknown>) => cb({ insert }),
+      transaction: async (cb: (tx: unknown) => Promise<unknown>) => {
+        // A distinct executor per transaction, so the spec can tell which one the resolver got.
+        lastTx = { insert }
+        return cb(lastTx)
+      },
       query: {
         transactions: { findFirst: vi.fn(async () => undefined) },
         projects: { findFirst: vi.fn(async () => projectRow) },
@@ -180,6 +187,7 @@ const WRITERS = [
 ] as const
 
 beforeEach(() => {
+  lastTx = undefined
   snapshotMock.mockReset()
   snapshotMock.mockResolvedValue(SNAPSHOT)
 })
@@ -191,7 +199,10 @@ describe.each(WRITERS)('$name stamps the manager share snapshot (PR 5a, AC 2)', 
     expect(inserted).toHaveLength(1)
     expect(inserted[0]).toMatchObject({ type: writer.type, projectId: PROJECT_ID, ...SNAPSHOT })
     expect(snapshotMock).toHaveBeenCalledTimes(1)
-    expect(snapshotMock.mock.calls[0]![1]).toMatchObject({ id: PROJECT_ID, managerId: MANAGER_ID })
+    // CR-L-2 / SR-L-1 (#1578): resolved on the insert's own transaction, by project id.
+    expect(lastTx).toBeDefined()
+    expect(snapshotMock.mock.calls[0]![0]).toBe(lastTx)
+    expect(snapshotMock.mock.calls[0]![1]).toBe(PROJECT_ID)
   })
 
   it('a project without a manager writes the three columns as null', async () => {

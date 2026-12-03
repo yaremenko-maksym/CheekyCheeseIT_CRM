@@ -16,6 +16,16 @@ import type { SessionUser } from '@crm/shared'
 import { COMPANY_ACCOUNT_RECEIVER } from '@crm/shared'
 import { AdminIncomeService } from './admin-income.service'
 
+// The manager share snapshot (PR 5a) is pinned by `manager-share-writers.unit.spec.ts` and
+// `manager-share-snapshot.util.spec.ts`; stubbed here so this double needs no manager rows.
+vi.mock('./manager-share-snapshot.util', () => ({
+  resolveManagerShareSnapshot: vi.fn(async () => ({
+    managerId: null,
+    managerSharePercent: null,
+    managerSharePercentSource: null,
+  })),
+}))
+
 const consumeTxHashMock = vi.hoisted(() => vi.fn())
 const assertBindableMock = vi.hoisted(() => vi.fn())
 const bookObligationsMock = vi.hoisted(() => vi.fn())

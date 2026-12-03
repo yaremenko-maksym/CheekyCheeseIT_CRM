@@ -332,13 +332,6 @@ export class AdminEditService {
       salaryMonth: data.salaryMonth,
       txDate: dateDecision?.txDate,
     })
-    // Manager-role plan PR 5a (AC 4): an income moved across the cutoff is re-snapshotted from
-    // its project as it is now; any other edit keeps the stored manager share (AC 3). Resolved
-    // on the base connection before the transaction opens (committed data, safe pre-txn).
-    const managerShare = await resnapshotManagerShare(this.db.db, tx, {
-      periodMonthMoved: periodPatch.periodMonth !== undefined,
-    })
-
     // task-cascade-apply (task 3, AC11) — produced INSIDE the DB transaction,
     // consumed AFTER it commits. `undefined` ⇔ no cascade ran, which is also
     // what gates the invoice re-issue below: one value, one meaning, no
@@ -347,6 +340,12 @@ export class AdminEditService {
 
     try {
       cascadeApplied = await this.db.db.transaction(async (dbtx) => {
+        // Manager-role plan PR 5a (AC 4): an income moved across the cutoff is re-snapshotted
+        // from its project as it is now; any other edit keeps the stored manager share (AC 3).
+        // Resolved on this transaction, so the project and manager rows are read inside it (#1578).
+        const managerShare = await resnapshotManagerShare(dbtx, tx, {
+          periodMonthMoved: periodPatch.periodMonth !== undefined,
+        })
         let applied: { changedDerivativeIds: string[] } | undefined
         // task-paid-salary-amount-edit — what the plan (built on the LOCKED
         // snapshot) says about the edited salary's payment fact. Read by the
