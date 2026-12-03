@@ -1401,10 +1401,10 @@ describe('EmployeeContractsService', () => {
   // task-i18n-stage4-task5, fix-round 1 (COPY-H-3/CR-H-1): `CONTRACT_-
   // VARIABLE_DESCRIPTIONS` became `MessageDescriptor`s — `label` is resolved
   // through `createI18n(viewerLocale)`, not read as a plain string. The
-  // endpoint is `@Roles('ADMIN')` on the whole controller — the reader is
-  // always the admin filling in Screen 2 for an employee's contract, never
-  // the employee themselves — so `label` follows the VIEWER's (the
-  // requesting admin's) locale, not `user.locale` (the employee's own).
+  // endpoint is `@Roles('ADMIN', 'MANAGER')` on the whole controller — the
+  // reader is the admin, or a manager with the user in his read scope, never
+  // the employee themselves — so `label` follows the VIEWER's (the requesting
+  // reader's) locale, not `user.locale` (the employee's own).
   describe('getContractVariables — label locale (fix-round 1, COPY-H-3/CR-H-1)', () => {
     const baseUser = {
       id: 'user-uuid',

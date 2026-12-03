@@ -120,6 +120,7 @@ export class EmployeeContractsController {
    * If reverting from SIGNED: also deletes tos_acceptances (forces re-onboarding).
    * Body `{ expectedStatus }` — the status the viewer confirmed; 409 CONTRACT_STATUS_CHANGED
    * when the contract moved meanwhile (QA-M-1, fail-closed).
+   * Write gate: ADMIN, or MANAGER for his exclusive user (`assertMayWriteUserContract`).
    */
   @Post(':id/contract/revert')
   async revert(
@@ -144,7 +145,7 @@ export class EmployeeContractsController {
 
   /**
    * PATCH /api/users/:id/contract/custom-values
-   * Save admin-supplied values for custom template variables (Screen 2).
+   * Save values for custom template variables (Screen 2): ADMIN, or MANAGER for his exclusive user.
    * DRAFT only — 409 CONTRACT_NOT_EDITABLE otherwise.
    */
   @Patch(':id/contract/custom-values')

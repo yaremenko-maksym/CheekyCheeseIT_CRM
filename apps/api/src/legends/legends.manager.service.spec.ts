@@ -5,7 +5,7 @@
  * status (owner Q2), but never as the project's subject. He gets the subject's legal name and
  * address as defaults only when the subject's role is one he may read (SENIOR | JUNIOR | HR | DROP).
  */
-import { beforeEach, describe, it, expect, vi } from 'vitest'
+import { afterEach, beforeEach, describe, it, expect, vi } from 'vitest'
 import type { SessionUser } from '@crm/shared'
 import { HrAccessService } from '../common/hr-access.service'
 import { LegendsService } from './legends.service'
@@ -74,6 +74,11 @@ const legendRow = {
 beforeEach(() => {
   scope.getManagerScope.mockReset()
   scope.getManagerScope.mockResolvedValue({ readableUserIds: new Set([SENIOR_ID]) })
+})
+
+// Restores spies (the HR case's `hrCoversProject`) even when an assertion fails.
+afterEach(() => {
+  vi.restoreAllMocks()
 })
 
 const PROJECT_NOT_FOUND = {
@@ -163,14 +168,13 @@ describe('LegendsService.getLegend — MANAGER', () => {
     const { service, chain } = buildService()
     chain.limit.mockResolvedValue([{ ...myProject, managerId: null }])
     const hr: SessionUser = { ...manager, role: 'HR' }
-    const covers = vi.spyOn(HrAccessService.prototype, 'hrCoversProject').mockResolvedValue(false)
+    vi.spyOn(HrAccessService.prototype, 'hrCoversProject').mockResolvedValue(false)
     await expect(service.getLegend(hr, PROJECT_ID)).rejects.toMatchObject({
       response: expect.objectContaining({ code: 'LEGEND_ACCESS_DENIED', statusCode: 403 }),
     })
     await expect(service.upsertLegend(hr, PROJECT_ID, { fullName: 'x' })).rejects.toMatchObject({
       response: expect.objectContaining({ code: 'LEGEND_EDIT_ACCESS_DENIED', statusCode: 403 }),
     })
-    covers.mockRestore()
   })
 
   it('nulls the defaults when the subject is outside his read scope (S8-1)', async () => {

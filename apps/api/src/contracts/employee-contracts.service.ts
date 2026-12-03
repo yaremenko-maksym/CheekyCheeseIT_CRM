@@ -33,7 +33,7 @@ import { assertMayWriteUserContract, contractUserFor } from './manager-contract-
  *
  * Lifecycle:
  *   lazy-create DRAFT → (ADMIN edits body) → READY_TO_SIGN → (user signs) → SIGNED
- *   ADMIN can revert SIGNED | READY_TO_SIGN → DRAFT (re-opens onboarding)
+ *   ADMIN (or MANAGER for his exclusive user) can revert SIGNED | READY_TO_SIGN → DRAFT (re-opens onboarding)
  *   ADMIN can cancel (terminal CANCELLED, partial-unique allows a new active row)
  *   ADMIN can reset body to current active template (DRAFT only)
  *
@@ -270,7 +270,7 @@ export class EmployeeContractsService {
       })
     }
 
-    // Fail-closed (QA-M-1): the ADMIN confirmed a revert of the status he was shown and warned
+    // Fail-closed (QA-M-1): the viewer confirmed a revert of the status he was shown and warned
     // about. If the contract moved meanwhile (e.g. READY_TO_SIGN got signed), refuse — a mild
     // READY_TO_SIGN confirmation must never silently undo a signature.
     if (contract.status !== expectedStatus) {
@@ -518,7 +518,7 @@ export class EmployeeContractsService {
 
   /**
    * PATCH /api/users/:id/contract/custom-values
-   * Save admin-supplied custom variable values.
+   * Save custom variable values (ADMIN, or MANAGER for his exclusive user).
    * Only allowed in DRAFT status (same gate as updateBody).
    * 409 CONTRACT_NOT_EDITABLE if status is not DRAFT.
    *
@@ -725,9 +725,8 @@ export class EmployeeContractsService {
     const resolvedMap = buildContractVariableMap(user, new Date())
 
     // task-i18n-stage4-task5, fix-round 1 (COPY-H-3/CR-H-1): `CONTRACT_-
-    // VARIABLE_DESCRIPTIONS` values are `MessageDescriptor`s. This endpoint
-    // is `@Roles('ADMIN')` on the whole controller — the reader is always the
-    // admin filling in Screen 2 for an employee's contract, never the
+    // VARIABLE_DESCRIPTIONS` values are `MessageDescriptor`s. The reader is
+    // the ADMIN, or a MANAGER with the user in his read scope, never the
     // employee themselves — so the labels render on the VIEWER's locale
     // (`viewerLocale`, resolved by `@RequestLocale()` in the controller),
     // not `user.locale` (the employee whose contract this is).

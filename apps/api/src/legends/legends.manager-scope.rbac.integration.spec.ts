@@ -132,12 +132,23 @@ describe.skipIf(!hasDatabaseUrl())('legends — MANAGER in scope over HTTP (PR 3
     ["the owner's project", PROJ_O],
     ['his archived project', PROJ_AX],
   ])('A cannot write the legend or an entry of %s; nothing is written', async (_l, projectId) => {
+    // S8-6/S11-7: the same full response as a missing project, for PUT and POST alike.
+    const missingPut = await app.call(mgrA, 'PUT', base(nsId(NS, 99)), { fullName: 'Leak' })
+    const missingEntry = await app.call(mgrA, 'POST', `${base(nsId(NS, 99))}/entries`, {
+      text: 'Leak',
+    })
+    expect(missingPut.status).toBe(404)
+    expect(missingEntry.status).toBe(404)
     const put = await app.call(mgrA, 'PUT', base(projectId), { fullName: 'Leak' })
-    expect(put.status).toBe(404)
-    expect(put.body).toMatchObject({ code: 'PROJECT_NOT_FOUND' })
+    expect({ status: put.status, body: put.body }).toEqual({
+      status: missingPut.status,
+      body: missingPut.body,
+    })
     const entry = await app.call(mgrA, 'POST', `${base(projectId)}/entries`, { text: 'Leak' })
-    expect(entry.status).toBe(404)
-    expect(entry.body).toMatchObject({ code: 'PROJECT_NOT_FOUND' })
+    expect({ status: entry.status, body: entry.body }).toEqual({
+      status: missingEntry.status,
+      body: missingEntry.body,
+    })
     expect(await legendName(projectId)).toBe('Seed persona')
     expect(await entryCount(projectId)).toBe(0)
   })
