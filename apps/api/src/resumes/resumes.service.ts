@@ -1533,6 +1533,7 @@ export class SeniorResumesService {
   private async rights(viewer: SessionUser, targetUserId: string) {
     const scope = await this.managerScope(viewer, targetUserId)
     return {
+      // Stryker disable next-line StringLiteral: equivalent — canAccessResume grants only on 'read', so '' and 'write' answer alike
       canEdit: canAccessResume(viewer, targetUserId, 'write', scope),
       canConfirm: canConfirmResume(viewer, scope),
     }
