@@ -186,6 +186,31 @@ describe('SeniorResumesService — MANAGER scope', () => {
     })
   })
 
+  it('SR-M-R2-2: an upload locks the senior inside its own transaction, before the UPDATE', async () => {
+    resolveManagerResumeScope.mockResolvedValue(MINE)
+    const calls: string[] = []
+    lockExclusiveForManager.mockImplementation(async (tx: unknown, actor: unknown, id: unknown) => {
+      calls.push(actor === MANAGER && id === SENIOR && tx ? 'lock' : 'lock:?')
+      return LOCKED_SENIOR
+    })
+    const s3 = {
+      upload: vi.fn(async () => void calls.push('upload')),
+      delete: vi.fn(async () => void calls.push('s3-delete')),
+    }
+    const svc = new SeniorResumesService(
+      writableDb(calls, { id: 'resume-1', userId: SENIOR }) as never,
+      s3 as never,
+      untouchable as never,
+      untouchable as never,
+      untouchable as never,
+      untouchable as never,
+    )
+    const file = { buffer: Buffer.from('%PDF-1.4\n%unit\n'), originalname: 'cv.pdf' }
+    // The UPDATE matches nothing: the upload is dropped and the miss reaches the verification service.
+    await rejection(svc.uploadSource(MANAGER, SENIOR, file as never))
+    expect(calls).toEqual(['upload', 'tx', 'lock', 'update', 's3-delete'])
+  })
+
   it('CR-H-2: a content save locks the senior inside its own transaction, before the UPDATE', async () => {
     resolveManagerResumeScope.mockResolvedValue(MINE)
     const calls: string[] = []
