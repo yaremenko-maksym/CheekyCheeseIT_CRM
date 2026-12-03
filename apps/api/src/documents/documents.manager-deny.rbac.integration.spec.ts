@@ -86,8 +86,8 @@ describe.skipIf(!hasDatabaseUrl())('documents / contracts / invoices — MANAGER
       ],
     )
     await app.pool.query(
-      `INSERT INTO transactions (id, type, status, amount, tx_date, created_by, receiver_id, invoice_document_id)
-       VALUES ($1, 'SALARY', 'PAID', 1000, now(), $2, $3, $4)`,
+      `INSERT INTO transactions (id, type, status, amount, tx_date, period_month, created_by, receiver_id, invoice_document_id)
+       VALUES ($1, 'SALARY', 'PAID', 1000, now(), to_char(now() AT TIME ZONE 'Europe/Kyiv', 'YYYY-MM'), $2, $3, $4)`,
       [SENIOR_INVOICE_TX, app.admin.id, SENIOR_ID, SENIOR_INVOICE_DOC],
     )
   }, 300_000)

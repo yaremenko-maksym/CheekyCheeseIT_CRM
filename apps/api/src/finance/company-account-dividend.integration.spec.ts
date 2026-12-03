@@ -14,6 +14,7 @@ import { transactions, users } from '../database/schema'
 import * as schema from '../database/schema'
 import { hasDatabaseUrl } from '../test/require-real-db'
 import { resolveTransactionDate } from './transaction-date.util'
+import { withPeriodMonth } from './period-month.util'
 
 /**
  * MED (audit 2026-06-27) — createDividend BALANCE GATE + TOCTOU (real DB).
@@ -160,16 +161,18 @@ describe.skipIf(!hasDatabaseUrl())(
     }
 
     async function seedDeposit(amount: number) {
-      await dbSvc.db.insert(transactions).values({
-        id: DEPOSIT_ID,
-        type: 'COMPANY_DEPOSIT',
-        status: 'PAID',
-        amount: String(amount),
-        currency: 'USDT',
-        senderId: SENIOR.id,
-        createdBy: ADMIN.id,
-        txDate: resolveTransactionDate(null),
-      })
+      await dbSvc.db.insert(transactions).values(
+        withPeriodMonth({
+          id: DEPOSIT_ID,
+          type: 'COMPANY_DEPOSIT',
+          status: 'PAID',
+          amount: String(amount),
+          currency: 'USDT',
+          senderId: SENIOR.id,
+          createdBy: ADMIN.id,
+          txDate: resolveTransactionDate(null),
+        }),
+      )
     }
 
     async function countDividends(): Promise<number> {

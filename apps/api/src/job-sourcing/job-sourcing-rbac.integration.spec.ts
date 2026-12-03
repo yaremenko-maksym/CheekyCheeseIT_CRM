@@ -454,22 +454,24 @@ describe.skipIf(!hasDatabaseUrl())(
           expect(code).toBe(GUARD_REFUSAL_CODE)
         })
 
-        it(`${verb} ${url} — JUNIOR / DROP / MANAGER stay refused too`, async () => {
-          for (const p of [JUNIOR, DROP, MANAGER]) {
+        it(`${verb} ${url} — JUNIOR / DROP stay refused too`, async () => {
+          for (const p of [JUNIOR, DROP]) {
             const { status, code } = await request(verb, url, p)
             expect(status, `${p.role} on ${verb} ${url}`).toBe(403)
             expect(code, `${p.role} on ${verb} ${url}`).toBe(GUARD_REFUSAL_CODE)
           }
         })
 
-        it(`${verb} ${url} — CONTROL: the guard lets HR and ADMIN through`, async () => {
+        it(`${verb} ${url} — CONTROL: the guard lets HR, ADMIN and MANAGER through`, async () => {
           // WHY NOT `expect(status).not.toBe(403)`: past the decorator these routes
           // run real service logic against ids that do not exist, and one of them
           // may legitimately answer 403 from its own SCOPE check. The code is what
           // separates "the decorator refused the role" from "the service refused
           // this particular row" — and only the first is what this file pins.
           // Without this row, a decorator that refused EVERYONE would pass above.
-          for (const p of [HR, ADMIN]) {
+          // MANAGER joined these six in manager-role plan PR 3b; his per-senior scope is pinned in
+          // `job-sourcing.manager-scope.rbac.integration.spec.ts`.
+          for (const p of [HR, ADMIN, MANAGER]) {
             const { code } = await request(verb, url, p)
             expect(code, `${p.role} on ${verb} ${url}`).not.toBe(GUARD_REFUSAL_CODE)
           }
@@ -580,11 +582,13 @@ describe.skipIf(!hasDatabaseUrl())(
           expect(refusals.join(' | ')).not.toContain(SENIOR_REFUSAL)
         })
 
-        // manager-role plan PR 2 (review round 1, SPEC-H-2): the first gate is an allow-list
-        // (ADMIN, HR), so a MANAGER is refused on the queue methods before any row is read: no
-        // 404 on an absent id, no existence oracle. Sources and collection keep their own
-        // ADMIN-only refusal. Pinned per method, so a widened check shows up here.
-        it('MANAGER: no public method serves him; refused before any row is read', async () => {
+        // Manager-role plan PR 3b: the first gate admits a MANAGER, and each queue method then
+        // scopes him to the seniors he reads (`getManagerScope`). This MANAGER reads nobody, so a
+        // named senior is the coded 403, an absent id is the same 404 an HR gets, and GLOBAL
+        // exclusions stay ADMIN/HR. Sources and collection keep their own ADMIN-only refusal.
+        // Pinned per method, so a widened check shows up here; the in-scope side lives in
+        // `job-sourcing.manager-scope.rbac.integration.spec.ts`.
+        it('MANAGER: scoped to the seniors he reads; sources and collection stay ADMIN', async () => {
           const outcomes = await Promise.allSettled([
             service.listSuggestions(undefined, MANAGER),
             service.listSuggestions(SENIOR.id, MANAGER),
@@ -602,8 +606,17 @@ describe.skipIf(!hasDatabaseUrl())(
               ? 'RESOLVED'
               : `${(o.reason as { getStatus?: () => number }).getStatus?.() ?? '?'} ${String((o.reason as Error).message)}`,
           )
+          const NO_SENIOR =
+            '400 Выберите синьора, для которого подбираются вакансии — на канбане пока не выбран ни один'
           expect(got).toEqual([
-            ...Array<string>(8).fill(`403 ${SENIOR_REFUSAL}`),
+            NO_SENIOR,
+            `403 ${SENIOR_REFUSAL}`,
+            '404 Предложение не найдено',
+            '404 External vacancy not found',
+            NO_SENIOR,
+            `403 ${SENIOR_REFUSAL}`,
+            '403 Общий список исключений редактируют ADMIN и HR',
+            '404 Исключение не найдено',
             `403 ${SERVICE_REFUSAL}`,
             `403 ${SERVICE_REFUSAL}`,
           ])

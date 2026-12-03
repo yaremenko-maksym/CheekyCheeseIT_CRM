@@ -18,6 +18,7 @@ import * as schema from '../database/schema'
 import { computeCompanyAccountBalanceFromLedger } from './company-account-balance'
 import { hasDatabaseUrl } from '../test/require-real-db'
 import { resolveTransactionDate } from './transaction-date.util'
+import { withPeriodMonth } from './period-month.util'
 
 /**
  * task-review-followup #2b — invoice auto-create on BOTH paySalary funding paths.
@@ -227,16 +228,18 @@ describe.skipIf(!hasDatabaseUrl())(
           updatedBy: ADMIN.id,
         })
       }
-      await dbSvc.db.insert(transactions).values({
-        id: DEPOSIT_ID,
-        type: 'COMPANY_DEPOSIT',
-        status: 'PAID',
-        amount: String(amount),
-        currency: 'USDT',
-        senderId: ADMIN.id,
-        createdBy: ADMIN.id,
-        txDate: resolveTransactionDate(null),
-      })
+      await dbSvc.db.insert(transactions).values(
+        withPeriodMonth({
+          id: DEPOSIT_ID,
+          type: 'COMPANY_DEPOSIT',
+          status: 'PAID',
+          amount: String(amount),
+          currency: 'USDT',
+          senderId: ADMIN.id,
+          createdBy: ADMIN.id,
+          txDate: resolveTransactionDate(null),
+        }),
+      )
     }
 
     async function liveBalance(): Promise<number> {

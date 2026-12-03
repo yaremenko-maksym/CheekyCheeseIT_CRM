@@ -27,6 +27,7 @@ import {
 import * as schema from '../database/schema'
 import { hasDatabaseUrl } from '../test/require-real-db'
 import { resolveTransactionDate } from './transaction-date.util'
+import { withPeriodMonth } from './period-month.util'
 
 /**
  * fix/payout-credits-company-account (Variant A) — REAL-DB integration proving
@@ -269,16 +270,18 @@ describe.skipIf(!hasDatabaseUrl())(
     ): Promise<{ requestId: string; payable: number }> {
       const [income] = await dbSvc.db
         .insert(transactions)
-        .values({
-          type: 'SENIOR_INCOME',
-          status: 'VALIDATED',
-          amount,
-          currency: 'USDT',
-          receiverId: owner.id,
-          seniorSharePercent: 26,
-          createdBy: owner.id,
-          txDate: resolveTransactionDate(null),
-        })
+        .values(
+          withPeriodMonth({
+            type: 'SENIOR_INCOME',
+            status: 'VALIDATED',
+            amount,
+            currency: 'USDT',
+            receiverId: owner.id,
+            seniorSharePercent: 26,
+            createdBy: owner.id,
+            txDate: resolveTransactionDate(null),
+          }),
+        )
         .returning()
       const pr = await svc.createPayoutRequest([income!.id], owner)
       return { requestId: pr.id, payable: parseFloat(pr.payableAmount) }
@@ -317,7 +320,7 @@ describe.skipIf(!hasDatabaseUrl())(
         .returning()
 
       await dbSvc.db.insert(transactions).values([
-        {
+        withPeriodMonth({
           type: 'DROP_INCOME',
           status: 'VALIDATED',
           amount: income,
@@ -330,8 +333,8 @@ describe.skipIf(!hasDatabaseUrl())(
           payoutRequestId: pr!.id,
           createdBy: DROP.id,
           txDate: resolveTransactionDate(null),
-        },
-        {
+        }),
+        withPeriodMonth({
           type: 'PAYOUT',
           status: 'PENDING_PAYMENT',
           amount: payable,
@@ -342,7 +345,7 @@ describe.skipIf(!hasDatabaseUrl())(
           payoutRequestId: pr!.id,
           createdBy: DROP.id,
           txDate: resolveTransactionDate(null),
-        },
+        }),
       ])
       return { requestId: pr!.id, payable: parseFloat(payable) }
     }

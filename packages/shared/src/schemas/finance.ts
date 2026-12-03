@@ -10,6 +10,7 @@ export {
   payoutRequestStatusSchema,
   seniorSharePercentSourceSchema,
   dropSharePercentSourceSchema,
+  managerSharePercentSourceSchema,
   COMPANY_ACCOUNT_LABEL,
   salaryFundingSourceSchema,
   COMPANY_ACCOUNT_RECEIVER,
@@ -25,6 +26,7 @@ export type {
   PayoutRequestStatus,
   SeniorSharePercentSource,
   DropSharePercentSource,
+  ManagerSharePercentSource,
   SalaryFundingSource,
   ManualPayoutMethod,
   SalaryOrigin,
@@ -218,3 +220,8 @@ export type {
   DepositStatusDto,
   CreateDividendDto,
 } from './finance/company-account'
+export {
+  managerSharePercentBodySchema,
+  managerSharePercentResponseSchema,
+} from './finance/manager-share'
+export type { ManagerSharePercentBody, ManagerSharePercentResponse } from './finance/manager-share'

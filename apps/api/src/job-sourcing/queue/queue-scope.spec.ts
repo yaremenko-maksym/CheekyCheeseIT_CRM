@@ -3,10 +3,12 @@ import { PgDialect } from 'drizzle-orm/pg-core'
 import { describe, expect, it } from 'vitest'
 import { MATCH_RULE_VERSION } from '../runtime/recompute-inputs'
 import {
+  actorTeamTie,
   canonicalUuid,
   type GenerationHead,
   isGenerationServable,
   isJobQueueRole,
+  isTeamScopedRole,
   type JobQueueScope,
   type JobQueueViewScope,
   type TeamScope,
@@ -46,10 +48,43 @@ describe('isJobQueueRole', () => {
     ['SENIOR', false],
     ['JUNIOR', false],
     ['DROP', false],
-    // manager-role plan PR 2: MANAGER is not a queue role (JOB_QUEUE_ROLES is ADMIN and HR)
-    ['MANAGER', false],
+    // manager-role plan PR 3b: MANAGER is a queue role, scoped to the teams he manages
+    ['MANAGER', true],
   ])('%s -> %s', (role, expected) => {
     expect(isJobQueueRole(role)).toBe(expected)
+  })
+})
+
+describe('isTeamScopedRole', () => {
+  it.each([
+    ['HR', true],
+    ['MANAGER', true],
+    ['ADMIN', false],
+    ['SENIOR', false],
+    ['JUNIOR', false],
+    ['DROP', false],
+  ])('%s -> %s', (role, expected) => {
+    expect(isTeamScopedRole(role)).toBe(expected)
+  })
+})
+
+describe('actorTeamTie', () => {
+  const ACTOR = '44444444-4444-4444-8444-444444444444'
+
+  it('a MANAGER is tied by the team he manages, locked FOR SHARE', () => {
+    const { sql: text, params } = render(actorTeamTie({ id: ACTOR, role: 'MANAGER' }, TEAM_A))
+    expect(flat(text)).toBe(
+      'SELECT id FROM teams WHERE id = $1::uuid AND manager_id = $2::uuid FOR SHARE',
+    )
+    expect(params).toEqual([TEAM_A, ACTOR])
+  })
+
+  it('an HR is tied by an active membership, locked FOR SHARE', () => {
+    const { sql: text, params } = render(actorTeamTie({ id: ACTOR, role: 'HR' }, TEAM_A))
+    expect(flat(text)).toBe(
+      'SELECT id FROM team_members WHERE team_id = $1::uuid AND user_id = $2::uuid AND left_at IS NULL FOR SHARE',
+    )
+    expect(params).toEqual([TEAM_A, ACTOR])
   })
 })
 

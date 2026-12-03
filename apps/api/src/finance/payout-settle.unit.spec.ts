@@ -229,8 +229,7 @@ function build(patch: Partial<World> = {}) {
             if (name === 'transactions' && keys === 'id,txDate,createdAt') return world.payoutSource
             if (
               name === 'transactions' &&
-              keys ===
-                'id,projectId,type,dropSharePercent,dropSharePercentSource,periodMonth,txDate'
+              keys === 'id,projectId,type,dropSharePercent,dropSharePercentSource,periodMonth'
             )
               return world.incomes
             if (name === 'transactions' && keys === 'id') return world.existingPayout
@@ -1808,8 +1807,7 @@ describe('applyPayoutPaidCascade — drop-project IOU booking (amounts)', () => 
           type: 'DROP_INCOME',
           dropSharePercent: 10,
           dropSharePercentSource: 'PROJECT',
-          // Written by the previous image: no period yet. 21:30Z is 23:30 on 30 Nov in Kyiv.
-          periodMonth: null,
+          periodMonth: '2026-11',
           txDate: new Date('2026-11-30T21:30:00Z'),
         },
       ],

@@ -154,12 +154,17 @@ describe('archived-entitlement — the discriminator', () => {
     // ENTITLEMENT_FIELD_KIND silently reopens that column for archived users.
     expect([...ENTITLEMENT_FIELDS].sort()).toEqual([
       'dropSharePercent',
+      // manager-role plan PR 5a: the manager's default share, same class as the senior's.
+      'managerSharePercent',
       'monthlySalary',
       'role',
       'salaryCurrency',
       'seniorSharePercent',
     ])
     expect(changedEntitlementFields(archived, { role: 'HR' })).toEqual(['role'])
+    expect(changedEntitlementFields(archived, { managerSharePercent: 10 })).toEqual([
+      'managerSharePercent',
+    ])
     expect(changedEntitlementFields(archived, { salaryCurrency: 'UAH' })).toEqual([
       'salaryCurrency',
     ])

@@ -17,6 +17,7 @@ import { pendingObligations, projects, transactions, users } from '../database/s
 import * as schema from '../database/schema'
 import { hasDatabaseUrl } from '../test/require-real-db'
 import { resolveTransactionDate } from './transaction-date.util'
+import { withPeriodMonth } from './period-month.util'
 
 /**
  * Security-review PR #367 (MED-1) — declareUsdtProjectIncome idempotency.
@@ -380,19 +381,21 @@ describe.skipIf(!hasDatabaseUrl())(
       // early-SELECT, return the existing row, and NOT book any obligations.
       const [preexisting] = await dbSvc.db
         .insert(transactions)
-        .values({
-          type: 'ADMIN_INCOME',
-          status: 'PAID',
-          amount: '1000',
-          currency: 'USDT',
-          receiverId: MAKSYM_ID,
-          projectId: USDT_DROP_PROJECT,
-          fundingSource: 'COMPANY_ACCOUNT',
-          idempotencyKey: key,
-          receiptExternalUrl: 'https://etherscan.io/tx/0xusdtincomeidempotencyspec',
-          createdBy: MAKSYM_ID,
-          txDate: resolveTransactionDate(null),
-        })
+        .values(
+          withPeriodMonth({
+            type: 'ADMIN_INCOME',
+            status: 'PAID',
+            amount: '1000',
+            currency: 'USDT',
+            receiverId: MAKSYM_ID,
+            projectId: USDT_DROP_PROJECT,
+            fundingSource: 'COMPANY_ACCOUNT',
+            idempotencyKey: key,
+            receiptExternalUrl: 'https://etherscan.io/tx/0xusdtincomeidempotencyspec',
+            createdBy: MAKSYM_ID,
+            txDate: resolveTransactionDate(null),
+          }),
+        )
         .returning()
 
       const res = await svc.declareUsdtProjectIncome(

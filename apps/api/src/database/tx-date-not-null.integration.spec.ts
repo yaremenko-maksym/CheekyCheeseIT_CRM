@@ -65,11 +65,13 @@ describe.skipIf(!hasDatabaseUrl())(
       return Number(res.rows[0]!.n)
     }
 
+    // period_month is NOT NULL since PR 4b: a fixed period keeps tx_date the only column under test.
     function insertTx(txDate: string | null) {
       return pool.query(
         `INSERT INTO transactions
-           (type, status, amount, currency, tx_date, receiver_id, senior_share_percent, created_by)
-         VALUES ('SENIOR_INCOME', 'PAID', '1', 'USD', $1, $2, 100, $3)`,
+           (type, status, amount, currency, tx_date, receiver_id, senior_share_percent, created_by,
+            period_month)
+         VALUES ('SENIOR_INCOME', 'PAID', '1', 'USD', $1, $2, 100, $3, '2026-10')`,
         [txDate, SENIOR_ID, ADMIN_ID],
       )
     }
@@ -77,8 +79,9 @@ describe.skipIf(!hasDatabaseUrl())(
     function insertTxWithoutTxDate() {
       return pool.query(
         `INSERT INTO transactions
-           (type, status, amount, currency, receiver_id, senior_share_percent, created_by)
-         VALUES ('SENIOR_INCOME', 'PAID', '1', 'USD', $1, 100, $2)`,
+           (type, status, amount, currency, receiver_id, senior_share_percent, created_by,
+            period_month)
+         VALUES ('SENIOR_INCOME', 'PAID', '1', 'USD', $1, 100, $2, '2026-10')`,
         [SENIOR_ID, ADMIN_ID],
       )
     }

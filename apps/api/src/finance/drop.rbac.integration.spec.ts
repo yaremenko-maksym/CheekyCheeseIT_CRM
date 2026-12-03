@@ -41,6 +41,7 @@ import * as schema from '../database/schema'
 import { hasDatabaseUrl } from '../test/require-real-db'
 import { makeNotificationsStub } from '../notifications/__test-helpers__/notifications-stub'
 import { resolveTransactionDate } from './transaction-date.util'
+import { withPeriodMonth } from './period-month.util'
 
 /**
  * DROP RBAC — real-backend integration spec (real DB, no mocks).
@@ -439,7 +440,7 @@ describe.skipIf(!hasDatabaseUrl())(
       await db
         .insert(transactions)
         .values([
-          {
+          withPeriodMonth({
             id: INCOME_B_ID,
             type: 'DROP_INCOME',
             status: 'VALIDATED',
@@ -453,8 +454,8 @@ describe.skipIf(!hasDatabaseUrl())(
             payoutRequestId: PAYOUT_REQ_B_ID,
             createdBy: DROP_B.id,
             txDate: resolveTransactionDate(null),
-          },
-          {
+          }),
+          withPeriodMonth({
             id: PAYOUT_B_ID,
             type: 'PAYOUT',
             status: 'PENDING_PAYMENT',
@@ -466,11 +467,11 @@ describe.skipIf(!hasDatabaseUrl())(
             payoutRequestId: PAYOUT_REQ_B_ID,
             createdBy: DROP_B.id,
             txDate: resolveTransactionDate(null),
-          },
+          }),
           // task-drop-sees-own-obligations: Drop B's booked-but-unpaid company IOU
           // (admin-USDT declare path). This is the "victim" figure that must NEVER
           // leak into Drop A's summary/incomes (§AC5).
-          {
+          withPeriodMonth({
             id: OBLIGATION_PENDING_B_ID,
             type: 'DROP_PENDING_PAYOUT',
             status: 'PENDING_PAYMENT',
@@ -483,7 +484,7 @@ describe.skipIf(!hasDatabaseUrl())(
             projectId: PROJ_B_ID,
             createdBy: MAKSYM.id,
             txDate: resolveTransactionDate(null),
-          },
+          }),
         ])
         .onConflictDoNothing()
 
@@ -508,7 +509,7 @@ describe.skipIf(!hasDatabaseUrl())(
       await db
         .insert(transactions)
         .values([
-          {
+          withPeriodMonth({
             id: INCOME_A1_ID,
             type: 'DROP_INCOME',
             status: 'VALIDATED',
@@ -521,8 +522,8 @@ describe.skipIf(!hasDatabaseUrl())(
             projectId: PROJ_A_ID,
             txDate: new Date('2026-06-12T00:00:00Z'),
             createdBy: DROP_A.id,
-          },
-          {
+          }),
+          withPeriodMonth({
             id: INCOME_A2_ID,
             type: 'DROP_INCOME',
             status: 'PENDING',
@@ -535,8 +536,8 @@ describe.skipIf(!hasDatabaseUrl())(
             projectId: PROJ_A_ID,
             txDate: new Date('2026-06-10T00:00:00Z'),
             createdBy: DROP_A.id,
-          },
-          {
+          }),
+          withPeriodMonth({
             id: PAYOUT_A_ID,
             type: 'PAYOUT',
             status: 'PENDING_PAYMENT',
@@ -548,13 +549,13 @@ describe.skipIf(!hasDatabaseUrl())(
             projectId: PROJ_A_ID,
             createdBy: DROP_A.id,
             txDate: resolveTransactionDate(null),
-          },
+          }),
           // task-drop-sees-own-obligations: the core bug this spec pins. A booked
           // company IOU (admin-USDT declare / drop-payout cascade) the OLD
           // getDropSelfSummary/getDropSelfIncomes never surfaced — 800.48-style
           // real-incident amount split across a still-PENDING and an already-SETTLED
           // obligation, so both branches of `computeDropAggregate` get real data.
-          {
+          withPeriodMonth({
             id: OBLIGATION_PENDING_A_ID,
             type: 'DROP_PENDING_PAYOUT',
             status: 'PENDING_PAYMENT',
@@ -567,11 +568,11 @@ describe.skipIf(!hasDatabaseUrl())(
             projectId: PROJ_A_ID,
             createdBy: MAKSYM.id,
             txDate: resolveTransactionDate(null),
-          },
+          }),
           // Settled obligation — same lifecycle as a DROP_PENDING_PAYOUT that
           // settleByCompany flipped IN PLACE to PAYOUT_DROP/PAID (never a second
           // row). Feeds `balance`, NOT `pendingObligationAmount` (§AC2).
-          {
+          withPeriodMonth({
             id: OBLIGATION_PAID_A_ID,
             type: 'PAYOUT_DROP',
             status: 'PAID',
@@ -584,7 +585,7 @@ describe.skipIf(!hasDatabaseUrl())(
             projectId: PROJ_A_ID,
             createdBy: MAKSYM.id,
             txDate: resolveTransactionDate(null),
-          },
+          }),
         ])
         .onConflictDoNothing()
     }, 30_000)

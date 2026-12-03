@@ -272,6 +272,11 @@ describe('UsersController — optional keys reach the service only when sent (PR
     expect('teamManagerId' in arg(svc.createUser)).toBe(false)
   })
 
+  it('HR creating a senior without dropTeamId: no dropTeamId key at all', async () => {
+    await controller.createUser(HR_USER, senior)
+    expect('dropTeamId' in arg(svc.createUser)).toBe(false)
+  })
+
   it('a MANAGER creating a drop: dropSharePercent is forwarded when sent', async () => {
     await controller.createDrop(MANAGER, { ...drop, dropSharePercent: 7 })
     expect(arg(svc.createDrop)).toMatchObject({ dropSharePercent: 7 })

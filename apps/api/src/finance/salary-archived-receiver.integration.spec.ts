@@ -35,6 +35,7 @@ import { transactionAuditLog, transactions, users } from '../database/schema'
 import * as schema from '../database/schema'
 import { hasDatabaseUrl } from '../test/require-real-db'
 import { resolveTransactionDate } from './transaction-date.util'
+import { withPeriodMonth } from './period-month.util'
 
 // Far-future month: no live cron data or other spec can collide with it.
 const MONTH = '2099-11'
@@ -266,19 +267,21 @@ describe.skipIf(!hasDatabaseUrl())('salary — archived receiver barrier (E-1, r
     // shape of the rows that may already sit on prod.
     const [row] = await dbSvc.db
       .insert(transactions)
-      .values({
-        type: 'SALARY',
-        status: 'PENDING',
-        amount: '1500',
-        currency: 'USD',
-        senderId: null,
-        senderLabel: 'CheekyCheeseIT',
-        receiverId: ARCHIVED_HR_ID,
-        salaryMonth: MONTH,
-        fundingSource: null,
-        createdBy: ADMIN_ID,
-        txDate: resolveTransactionDate(null),
-      })
+      .values(
+        withPeriodMonth({
+          type: 'SALARY',
+          status: 'PENDING',
+          amount: '1500',
+          currency: 'USD',
+          senderId: null,
+          senderLabel: 'CheekyCheeseIT',
+          receiverId: ARCHIVED_HR_ID,
+          salaryMonth: MONTH,
+          fundingSource: null,
+          createdBy: ADMIN_ID,
+          txDate: resolveTransactionDate(null),
+        }),
+      )
       .returning()
 
     await expect(
@@ -311,19 +314,21 @@ describe.skipIf(!hasDatabaseUrl())('salary — archived receiver barrier (E-1, r
     // pins that it is CORRECT.
     const [row] = await dbSvc.db
       .insert(transactions)
-      .values({
-        type: 'SALARY',
-        status: 'PENDING',
-        amount: '1500',
-        currency: 'USD',
-        senderId: null,
-        senderLabel: 'CheekyCheeseIT',
-        receiverId: ACTIVE_HR_ID,
-        salaryMonth: MONTH,
-        fundingSource: null,
-        createdBy: ADMIN_ID,
-        txDate: resolveTransactionDate(null),
-      })
+      .values(
+        withPeriodMonth({
+          type: 'SALARY',
+          status: 'PENDING',
+          amount: '1500',
+          currency: 'USD',
+          senderId: null,
+          senderLabel: 'CheekyCheeseIT',
+          receiverId: ACTIVE_HR_ID,
+          salaryMonth: MONTH,
+          fundingSource: null,
+          createdBy: ADMIN_ID,
+          txDate: resolveTransactionDate(null),
+        }),
+      )
       .returning()
 
     await svc.paySalary(
