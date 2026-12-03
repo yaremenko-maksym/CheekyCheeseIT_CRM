@@ -277,7 +277,7 @@ describe.skipIf(!hasDatabaseUrl())('interviews — MANAGER in scope over HTTP (P
     }
   })
 
-  it('move: foreign cards are 403 and stay put; his HIRED move seeds a project he manages', async () => {
+  it('move: a shared card is 403, a card he cannot read is the missing-id 404, both stay put; his HIRED move seeds a project he manages', async () => {
     const move = (who: Session, id: string, stage: string) =>
       app.call(who, 'PATCH', `/api/interviews/${id}/move`, { stage, position: 0 })
     const stageOf = async (id: string) =>
@@ -304,7 +304,7 @@ describe.skipIf(!hasDatabaseUrl())('interviews — MANAGER in scope over HTTP (P
     expect(project.manager_id).toBe(mgrA.id)
   })
 
-  it('remove: foreign cards are 403 and kept; his own card is deleted', async () => {
+  it('remove: a shared card is 403, a card he cannot read is the missing-id 404, both kept; his own card is deleted', async () => {
     const del = (who: Session, id: string) => app.call(who, 'DELETE', `/api/interviews/${id}`)
 
     expect((await del(mgrA, INT_SHARED)).status).toBe(403)
@@ -323,4 +323,59 @@ describe.skipIf(!hasDatabaseUrl())('interviews — MANAGER in scope over HTTP (P
     expect([200, 204]).toContain((await del(mgrA, mine)).status)
     expect(await companyOf(mine)).toBeUndefined()
   })
+
+  /**
+   * PR #1580 round 2, CR-M-R2-1 / SR-M-R2-1 / S18-1: an HR-side create holds the board and then
+   * inserts (the insert's foreign key takes KEY SHARE on the senior's `users` row), while his write
+   * waits. With the senior's row locked first and the board second, the two cross and Postgres
+   * kills one with 40P01; with the board first, his write simply waits and both land.
+   */
+  it.each([
+    [
+      'create',
+      () => app.call(mgrA, 'POST', '/api/interviews', { seniorId: SEN_A, companyName: 'Race Co' }),
+      1,
+    ],
+    ['remove', () => app.call(mgrA, 'DELETE', `/api/interviews/${INT_A}`), -1],
+  ] as const)(
+    'deadlock: his %s waits behind an HR create holding the same board, and both commit',
+    async (_name, write, delta) => {
+      const before = await interviewCount(SEN_A)
+      const held = await app.pool.connect()
+      try {
+        await held.query('BEGIN')
+        const heldPid = (await held.query(`SELECT pg_backend_pid() AS pid`)).rows[0].pid as number
+        // What `create` does first: the senior's whole board, FOR NO KEY UPDATE, in id order.
+        await held.query(
+          `SELECT id FROM interviews WHERE senior_id = $1 ORDER BY id FOR NO KEY UPDATE`,
+          [SEN_A],
+        )
+        const pending = write()
+        // Existence before absence: his request must be seen blocked on a lock before we go on.
+        let blocked = false
+        for (let i = 0; i < 200 && !blocked; i++) {
+          const { rows } = await q(
+            `SELECT count(*)::int AS n FROM pg_stat_activity
+              WHERE datname = current_database() AND wait_event_type = 'Lock' AND pid <> $1`,
+            [heldPid],
+          )
+          blocked = rows[0].n > 0
+          if (!blocked) await new Promise((r) => setTimeout(r, 25))
+        }
+        expect(blocked, 'his write never reached the board lock').toBe(true)
+        // The HR create's insert: its FK check takes KEY SHARE on the senior's users row.
+        await held.query(
+          `INSERT INTO interviews (senior_id, company_name) VALUES ($1, 'Held Co')`,
+          [SEN_A],
+        )
+        await held.query('COMMIT')
+        const res = await pending
+        expect(res.status, JSON.stringify(res.body)).toBeLessThan(300)
+        expect(await interviewCount(SEN_A)).toBe(before + 1 + delta)
+      } finally {
+        await held.query('ROLLBACK').catch(() => undefined)
+        held.release()
+      }
+    },
+  )
 })

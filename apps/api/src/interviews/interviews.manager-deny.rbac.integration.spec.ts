@@ -129,8 +129,9 @@ describe.skipIf(!hasDatabaseUrl())(
       expect(r.failures).toEqual([])
       // A floor, not a count: PR 3b grants take handlers out of the sweep (19 job-sourcing ones in
       // 3b-2 left 48; the 14 hiring ones in 3b-1 leave 34), and an empty or tiny sweep is what this
-      // line exists to catch.
-      expect(r.swept.length).toBeGreaterThan(25)
+      // line exists to catch. The floor is the measured 34 minus one (PR #1580 round 2, S18-5), so
+      // a single grant that silently takes a handler out of the sweep fails here.
+      expect(r.swept.length).toBeGreaterThan(33)
     })
 
     it('resume preview: the hiding 404 is a refusal — the ADMIN control reaches the same application', async () => {
