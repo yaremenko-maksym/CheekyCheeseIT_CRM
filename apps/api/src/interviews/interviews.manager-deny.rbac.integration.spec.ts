@@ -83,7 +83,8 @@ describe.skipIf(!hasDatabaseUrl())(
       })
       expect(r.unknownKeys).toEqual([])
       expect(r.failures).toEqual([])
-      expect(r.swept.length).toBeGreaterThan(60)
+      // The floor drops by every handler a PR 3b part grants (they leave the sweep for a scope spec).
+      expect(r.swept.length).toBeGreaterThan(60 - Object.keys(PR_3B_HIRING_GRANTS).length)
     })
 
     it('resume preview: the hiding 404 is a refusal — the ADMIN control reaches the same application', async () => {
