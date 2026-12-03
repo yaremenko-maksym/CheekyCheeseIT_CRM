@@ -75,8 +75,8 @@ describe.skipIf(!hasDatabaseUrl())('invoices — MANAGER scope over HTTP (PR 3b)
       [TX.B, JUN_B, PROJ_B, DOC.B],
     ] as const) {
       await q(
-        `INSERT INTO transactions (id, type, status, amount, tx_date, created_by, receiver_id, project_id, invoice_document_id)
-         VALUES ($1, 'SALARY', 'PAID', 1000, now(), $2, $3, $4, $5)`,
+        `INSERT INTO transactions (id, type, status, amount, tx_date, period_month, created_by, receiver_id, project_id, invoice_document_id)
+         VALUES ($1, 'SALARY', 'PAID', 1000, now(), to_char(now(), 'YYYY-MM'), $2, $3, $4, $5)`,
         [tx, app.admin.id, receiver, project, doc],
       )
     }
