@@ -52,7 +52,7 @@ describe('getUserRowActions — truth table', () => {
   ]
 
   it.each(cases)('$name', ({ id, role, archived, expected }) => {
-    const user = { id, role, archivedAt: archived ? '2026-01-01T00:00:00.000Z' : null }
+    const user = { id, role, archivedAt: archived ? new Date('2026-01-01T00:00:00.000Z') : null }
     expect(getUserRowActions(user, ME)).toEqual(expected)
   })
 
