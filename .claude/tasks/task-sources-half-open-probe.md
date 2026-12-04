@@ -54,3 +54,15 @@ Detector false positives (task-sources-health-false-positives). Fallback parsers
 mapping: deferred (owner 2026-12-04).
 
 ## Assumptions
+
+- A1: the probe time is derived, no column: `last_attempt_at` is the clock and the counter picks the
+  delay (`== cap` → 24 h first probe; `> cap` → a probe already failed → 72 h). No migration.
+- A1: a probe is automatic only — SCHEDULED (and the sweep variant). A MANUAL claim keeps the strict
+  `FAILURE_CAP`, so an HR/ADMIN "run now" cannot bypass the cap; ADMIN reset stays the manual exit.
+- A1: a capped source with a NULL `last_attempt_at` is never probed (fails closed).
+- A1: "BLOCKED (401/403/451, bot challenge)" is the `ACCESS_POLICY` error code (every refusal ends
+  there); the BLOCKED health state (admin state / readiness) is already refused earlier in `isDue`.
+- A1: the system record is a `PROBE_RECOVERED` entry, actor `system`, in `admin_state_history`,
+  appended in the same locked-row SQL update as the success accounting (no new check-then-write).
+- A1: cooldown still applies to a probe (the backoff max is 24 h, so it never delays a probe in
+  practice with default options).

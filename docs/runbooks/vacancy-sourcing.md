@@ -97,6 +97,17 @@ after MP-05.**
   the house transport classifies refusals identically). From then on each run reports the source as paused and does
   not call it. **Recovery is the one audited action: ADMIN reset failures** (table in §4) — there is no second state
   to clear, and readiness is untouched.
+- **A capped source recovers on its own through a half-open probe; a refused one does not.** After
+  `MAX_CONSECUTIVE_FAILURES` (3) failed runs the source is `CAPPED`: a manual run is refused `FAILURE_CAP`, and a
+  scheduled run is refused too — except one probe run, due 24 h after the last attempt at the cap, then 72 h after
+  each failed probe (`probeDue` in `scheduling/due-policy.ts`, mirrored in `dueSourcesPredicate`; the delay is
+  derived from `last_attempt_at` and the counter, no extra column). A probe is an ordinary scheduled run: the same
+  host pause, robots check, budgets, jitter, cooldown and cost meter apply, and it gets no extra retries. A
+  successful probe clears the counter and the cooldown like an ADMIN reset and appends a `PROBE_RECOVERED` entry
+  with actor `system` to `admin_state_history`; a failed one raises the counter and the source stays `CAPPED`. A
+  source whose last error is `ACCESS_POLICY` (401 / 403 / 451, bot challenge, robots refusal) is **never** probed:
+  for it, ADMIN reset failures stays the only recovery. Disabled, non-`ACTIVE`, cost-blocked and host-paused
+  sources are not probed either. ADMIN reset failures still clears any capped source at once.
 - **By decision, a LEGACY refusal writes NO `job_source_health_events` row and raises no health alert.** The detector
   pass and the alert path select reporting types only (`REPORTING_TYPES` excludes `DOU_RSS` and every `*_HTML` type),
   so a hand-written event row would be a state no classifier pass can produce or refresh. A legacy refusal is
