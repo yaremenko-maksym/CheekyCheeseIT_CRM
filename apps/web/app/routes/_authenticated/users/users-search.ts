@@ -28,7 +28,9 @@ const usersSearchSchema = z.object({
   status: z.enum(['active', 'archived', 'all']).optional().catch(undefined),
   role: roleSchema.optional().catch(undefined),
   sort: z.enum(SORTS).optional().catch(undefined),
-  q: z.coerce.string().trim().min(1).max(200).optional().catch(undefined),
+  // Not trimmed: the search box is bound to `q`, so a trailing space the user is typing must
+  // survive the round trip. `matchesUserQuery` trims on its own.
+  q: z.coerce.string().min(1).max(200).optional().catch(undefined),
   // Old links: `?archived=true` (the router parses it to a boolean, a hand-written link may not).
   archived: z.union([z.boolean(), z.string()]).optional().catch(undefined),
 })
@@ -90,7 +92,7 @@ export function sortParts(sort: UsersSort | undefined): { key: SortKey; dir: Sor
 
 /** Narrowing filters (search, role): they decide the filtered-empty copy. */
 export function hasActiveFilters(search: UsersSearch): boolean {
-  return search.q !== undefined || search.role !== undefined
+  return (search.q ?? '').trim() !== '' || search.role !== undefined
 }
 
 function sortValue(u: UserProfileDto, key: SortKey): string | number {

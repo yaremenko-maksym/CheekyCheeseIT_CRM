@@ -33,7 +33,10 @@ describe('parseUsersSearch (spec §2.1, M9)', () => {
     expect(parseUsersSearch({ status: 'gone', role: 'CEO', sort: 'email', q: 'x' })).toEqual({
       q: 'x',
     })
-    expect(parseUsersSearch({ role: 'HR', q: '   ' })).toEqual({ role: 'HR' })
+    expect(parseUsersSearch({ role: 'HR', q: '' })).toEqual({ role: 'HR' })
+    // Kept verbatim: the bound search box must not lose a space mid-typing.
+    expect(parseUsersSearch({ q: 'ann ' })).toEqual({ q: 'ann ' })
+    expect(parseUsersSearch({ q: 'x'.repeat(201) })).toEqual({})
     expect(parseUsersSearch({ q: 42 })).toEqual({ q: '42' })
   })
 
@@ -91,6 +94,7 @@ describe('hasActiveFilters (drives the filtered-empty copy)', () => {
     expect(hasActiveFilters({})).toBe(false)
     expect(hasActiveFilters({ status: 'all', sort: '-added' })).toBe(false)
     expect(hasActiveFilters({ q: 'a' })).toBe(true)
+    expect(hasActiveFilters({ q: '   ' })).toBe(false)
     expect(hasActiveFilters({ role: 'HR' })).toBe(true)
   })
 })

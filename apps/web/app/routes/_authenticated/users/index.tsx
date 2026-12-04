@@ -1,10 +1,9 @@
 import { useRoutePending } from '@/hooks/use-route-pending'
-import { createFileRoute } from '@tanstack/react-router'
+import { createFileRoute, useLocation } from '@tanstack/react-router'
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { m } from 'motion/react'
 import { Archive, ArrowDown, ArrowUp, Plus, Search } from 'lucide-react'
-import { useMemo, useRef, useState, useTransition } from 'react'
-import { z } from 'zod'
+import { useEffect, useMemo, useRef, useState, useTransition } from 'react'
 import { TECHNICAL_ROLE_LABELS, type UserProfileDto } from '@crm/shared'
 import { Trans, useLingui } from '@lingui/react/macro'
 import { useAuth } from '@/context/auth'
@@ -24,26 +23,30 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { ArchiveUserConfirmDialog } from '@/components/users/ArchiveUserConfirmDialog'
 import { UserDialog } from '@/components/users/UserDialog'
 import { UserRow } from '@/components/users/UserRow'
-import {
-  ROLES,
-  matchesUserQuery,
-  type Role,
-  type SortDir,
-  type SortKey,
-} from '@/components/users/constants'
+import { ROLES, type Role, type SortKey } from '@/components/users/constants'
 import { ROLE_LABEL_MESSAGES } from '@/components/ui/role-select'
 import { UnarchiveButton } from '@/components/users/UnarchiveButton'
 import { useRoleGuard } from '@/hooks/use-role-guard'
 import { PageHeader } from '@/components/crm/StickyPageHeader'
-
-// `archived` may arrive as a query-string ("true"/"false") for deep-links —
-// `z.coerce.boolean()` accepts both `boolean` and string forms safely.
-const searchSchema = z.object({
-  archived: z.coerce.boolean().optional(),
-})
+import { canOpenUsersScreen } from './row-actions'
+import {
+  deriveUsersList,
+  hasActiveFilters as hasNarrowingFilters,
+  isLegacyArchivedLink,
+  parseUsersSearch,
+  patchUsersSearch,
+  sortParts,
+  usersArchivedKey,
+  usersFetchParam,
+  type UsersSearch,
+  type UsersSearchPatch,
+  type UsersSort,
+} from './users-search'
 
 export const Route = createFileRoute('/_authenticated/users/')({
-  validateSearch: searchSchema,
+  // Spec §2.1 (M9): status, role, sort and search live in the URL; `?archived=true` maps to
+  // `status=archived` and is rewritten below.
+  validateSearch: parseUsersSearch,
   component: UsersPage,
 })
 
@@ -64,11 +67,18 @@ function UsersPage() {
   const search = Route.useSearch()
   const navigate = Route.useNavigate()
 
-  const showArchived = search.archived === true
+  const rawSearch = useLocation({ select: (l) => l.search as Record<string, unknown> })
+  const legacyLink = isLegacyArchivedLink(rawSearch)
+
+  // Old links keep working: the validated search already says `status=archived`; rewriting it
+  // drops `archived` from the address bar without a history entry.
+  useEffect(() => {
+    if (legacyLink) void navigate({ search: (prev) => prev, replace: true })
+  }, [legacyLink, navigate])
 
   if (!me) return null
 
-  if (me.role !== 'ADMIN') {
+  if (!canOpenUsersScreen(me.role)) {
     return (
       <div className="flex flex-col h-full">
         <div className="flex-1 min-h-0 overflow-y-auto px-6 pt-4 pb-6">
@@ -85,11 +95,12 @@ function UsersPage() {
   return (
     <UsersPageContent
       meId={me.id}
-      showArchived={showArchived}
-      onToggleArchived={(v) => {
+      search={search}
+      onSearchChange={(patch, opts) => {
+        // Typing in search replaces (no history entry per keystroke); every other change pushes.
         void navigate({
-          search: (prev) => ({ ...prev, archived: v || undefined }),
-          replace: true,
+          search: (prev) => patchUsersSearch(prev, patch),
+          replace: opts?.replace ?? false,
         })
       }}
     />
@@ -98,42 +109,46 @@ function UsersPage() {
 
 type StatusTab = 'ALL' | 'ACTIVE' | 'ARCHIVED'
 
+const STATUS_TO_TAB = { active: 'ACTIVE', archived: 'ARCHIVED', all: 'ALL' } as const
+const TAB_TO_STATUS = { ACTIVE: 'active', ARCHIVED: 'archived', ALL: 'all' } as const
+const KEY_TO_SORT: Partial<Record<SortKey, 'name' | 'role' | 'added'>> = {
+  displayName: 'name',
+  role: 'role',
+  createdAt: 'added',
+}
+
 function UsersPageContent({
   meId,
-  showArchived,
-  onToggleArchived,
+  search,
+  onSearchChange,
 }: {
   meId: string
-  showArchived: boolean
-  onToggleArchived: (next: boolean) => void
+  search: UsersSearch
+  onSearchChange: (patch: UsersSearchPatch, opts?: { replace?: boolean }) => void
 }) {
   const { t, i18n } = useLingui()
-  const [searchQuery, setSearchQuery] = useState('')
-  const [roleFilter, setRoleFilter] = useState<Role | 'ALL'>('ALL')
-  const [sortKey, setSortKey] = useState<SortKey>('displayName')
-  const [sortDir, setSortDir] = useState<SortDir>('asc')
+  const searchQuery = search.q ?? ''
+  const roleFilter: Role | 'ALL' = search.role ?? 'ALL'
+  const { key: sortKey, dir: sortDir } = sortParts(search.sort)
+  const setSort = (key: SortKey, dir: 'asc' | 'desc') => {
+    const base = KEY_TO_SORT[key] ?? 'name'
+    onSearchChange({ sort: (dir === 'desc' ? `-${base}` : base) as UsersSort })
+  }
   const [createOpen, setCreateOpen] = useState(false)
   const [createKey, setCreateKey] = useState(0)
   const [editUser, setEditUser] = useState<UserProfileDto | null>(null)
   const [archiveUser, setArchiveUser] = useState<UserProfileDto | null>(null)
-  // ut-44: tri-state filter — local "ACTIVE" / "ALL" plus URL-driven "ARCHIVED".
-  // Persisting only ARCHIVED in URL keeps deep-links to "active" simple and
-  // matches the team / projects pages.
-  const [statusFilter, setStatusFilter] = useState<'ALL' | 'ACTIVE'>('ACTIVE')
   // Manual focus restoration for the create-dialog: since the dialog is opened
   // programmatically (not via Radix DialogTrigger) it can't auto-restore focus
   // to the trigger on close — we refocus it ourselves.
   const createTriggerRef = useRef<HTMLButtonElement>(null)
 
-  // ut-44: archivedQuery — '' (active) / 'all' / 'true' depending on the
-  // current status tab. URL `archived=true` still selects the archived tab,
-  // matching projects and teams pages.
-  const currentStatusTab: StatusTab = showArchived ? 'ARCHIVED' : statusFilter
-  const archivedQuery: '' | 'true' | 'all' =
-    currentStatusTab === 'ARCHIVED' ? 'true' : currentStatusTab === 'ALL' ? 'all' : ''
+  const currentStatusTab: StatusTab = STATUS_TO_TAB[search.status ?? 'active']
+  const archivedQuery = usersFetchParam(search)
 
+  // One query key for every layout, unchanged: ['users-admin', { archived }] (spec §2.1).
   const { data: users, isLoading } = useQuery({
-    queryKey: ['users-admin', { archived: archivedQuery || 'active' }],
+    queryKey: ['users-admin', { archived: usersArchivedKey(search) }],
     queryFn: () => fetchUsers(archivedQuery),
     placeholderData: keepPreviousData,
   })
@@ -144,12 +159,7 @@ function UsersPageContent({
     // ut-32: wrap in startTransition so the SegmentedToggle's layout pill
     // animation isn't cancelled by the suspended render of the new query.
     startTransition(() => {
-      if (next === 'ARCHIVED') {
-        onToggleArchived(true)
-        return
-      }
-      if (showArchived) onToggleArchived(false)
-      setStatusFilter(next === 'ALL' ? 'ALL' : 'ACTIVE')
+      onSearchChange({ status: TAB_TO_STATUS[next] })
     })
   }
 
@@ -159,40 +169,13 @@ function UsersPageContent({
     { value: 'ARCHIVED', label: t`Архів`, testId: 'users-toggle-archived', icon: Archive },
   ]
 
-  const filtered = useMemo(() => {
-    if (!users) return []
-    let list = [...users]
-    if (searchQuery.trim()) {
-      list = list.filter((u) =>
-        matchesUserQuery(u, searchQuery, (r) => i18n._(TECHNICAL_ROLE_LABELS[r])),
-      )
-    }
-    if (roleFilter !== 'ALL') list = list.filter((u) => u.role === roleFilter)
-    list.sort((a, b) => {
-      let av: string | number = ''
-      let bv: string | number = ''
-      if (sortKey === 'displayName') {
-        av = a.displayName
-        bv = b.displayName
-      } else if (sortKey === 'email') {
-        av = a.email
-        bv = b.email
-      } else if (sortKey === 'role') {
-        av = a.role
-        bv = b.role
-      } else if (sortKey === 'createdAt') {
-        av = new Date(a.createdAt).getTime()
-        bv = new Date(b.createdAt).getTime()
-      }
-      if (av < bv) return sortDir === 'asc' ? -1 : 1
-      if (av > bv) return sortDir === 'asc' ? 1 : -1
-      return 0
-    })
-    return list
+  const filtered = useMemo(
+    () => deriveUsersList(users, search, (r) => i18n._(TECHNICAL_ROLE_LABELS[r])),
     // `i18n.locale` is a dep, not just `i18n`: the instance identity is stable across a
     // locale switch, and the technical-role labels the search matches are localized, so
     // without it a switch would keep filtering against the old language (SPEC-M-1).
-  }, [users, searchQuery, roleFilter, sortKey, sortDir, i18n, i18n.locale])
+    [users, search, i18n, i18n.locale],
+  )
 
   // ut-18: sort moved from column headers to the filter bar.
   // `sortKey` choices exclude 'email' — admins rarely re-order by it.
@@ -202,7 +185,7 @@ function UsersPageContent({
     { value: 'createdAt', label: t`За датою додавання` },
   ]
   const { pending: routePending, showSkeleton } = useRoutePending(isLoading)
-  const hasActiveFilters = searchQuery.trim() !== '' || roleFilter !== 'ALL'
+  const hasActiveFilters = hasNarrowingFilters(search)
 
   return (
     <div className="flex flex-col h-full">
@@ -276,11 +259,19 @@ function UsersPageContent({
                     enterKeyHint="search"
                     placeholder={t`Пошук за ім’ям, email, Telegram, технологіями…`}
                     className="pl-8"
+                    maxLength={200}
                     value={searchQuery}
-                    onChange={(e) => setSearchQuery(e.target.value)}
+                    onChange={(e) =>
+                      onSearchChange({ q: e.target.value || undefined }, { replace: true })
+                    }
                   />
                 </div>
-                <Select value={roleFilter} onValueChange={(v) => setRoleFilter(v as Role | 'ALL')}>
+                <Select
+                  value={roleFilter}
+                  onValueChange={(v) =>
+                    onSearchChange({ role: v === 'ALL' ? undefined : (v as Role) })
+                  }
+                >
                   <SelectTrigger className="w-44">
                     <SelectValue placeholder={t`Усі ролі`} />
                   </SelectTrigger>
@@ -298,7 +289,7 @@ function UsersPageContent({
                     keeps "filter" controls (search + role) distinct from "ordering"
                     controls (sort key + direction). */}
                 <div className="hidden h-6 w-px bg-border sm:block" aria-hidden />
-                <Select value={sortKey} onValueChange={(v) => setSortKey(v as SortKey)}>
+                <Select value={sortKey} onValueChange={(v) => setSort(v as SortKey, sortDir)}>
                   <SelectTrigger className="w-52" data-testid="users-sort-key">
                     <SelectValue placeholder={t`Сортування`} />
                   </SelectTrigger>
@@ -314,7 +305,7 @@ function UsersPageContent({
                   type="button"
                   variant="ghost"
                   size="icon"
-                  onClick={() => setSortDir((d: SortDir) => (d === 'asc' ? 'desc' : 'asc'))}
+                  onClick={() => setSort(sortKey, sortDir === 'asc' ? 'desc' : 'asc')}
                   aria-label={
                     sortDir === 'asc'
                       ? t`Напрямок сортування: за зростанням`
