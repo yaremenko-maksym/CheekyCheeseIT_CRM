@@ -421,3 +421,27 @@ describe('PublicInvoicePage — table semantics and formats', () => {
     )
   })
 })
+
+describe('PublicInvoicePage — API base URL', () => {
+  it('uses VITE_API_URL when the build sets it', async () => {
+    vi.stubEnv('VITE_API_URL', 'https://api.example.test/api')
+    vi.resetModules()
+    try {
+      const { PublicInvoicePage: Page } = await import('../PublicInvoicePage')
+      fetchMock.mockResolvedValue(json(VALID))
+      render(
+        <I18nTestProvider>
+          <QueryClientProvider client={new QueryClient()}>
+            <Page transactionId={TX} />
+          </QueryClientProvider>
+        </I18nTestProvider>,
+      )
+      await screen.findByTestId('invoice-verify-success')
+      expect(String(fetchMock.mock.calls[0]![0])).toBe(
+        `https://api.example.test/api/invoices/verify/${TX}`,
+      )
+    } finally {
+      vi.unstubAllEnvs()
+    }
+  })
+})
