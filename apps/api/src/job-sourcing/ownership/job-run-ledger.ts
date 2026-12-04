@@ -31,7 +31,7 @@ import {
   validatedCheckpointSchema,
 } from '../providers/reporting-provider'
 import type { JobSourceRegistry } from '../registry/job-source-registry'
-import { MAX_EARLY_DUE_SLACK_MS } from '../scheduling/due-policy'
+import { MAX_EARLY_DUE_SLACK_MS, PROBE_REPEAT_DELAY_MS } from '../scheduling/due-policy'
 import { dueSourcesPredicate } from '../scheduling/due-sources.query'
 import { localDay } from '../scheduling/next-slot'
 import { type SqlExecutor, claimHostSlot, hostOpenPredicate } from '../scheduling/host-state'
@@ -750,6 +750,10 @@ export class JobRunLedger {
    * refusal never moves `next_attempt_at` EARLIER (SR-M-1): the sweep picks sources that are not
    * due by their own slot, and pulling one forward to a host gap would hand it to the next tick,
    * a second run beside the sweep's own retry.
+   *
+   * A CAPPED source reaches a claim only as a half-open probe. Its refusal keeps the real
+   * `last_error_code` (the one that capped it), and a persistent refusal spends the probe
+   * (`probeSpent`): the next one comes 72 h later, not every `refusalRecheckMs`.
    */
   private async writeRefusal(
     tx: DrizzleTx,
@@ -770,9 +774,27 @@ export class JobRunLedger {
         : swept
           ? sql`GREATEST(job_sources.next_attempt_at, ${moved})`
           : moved
+    const cooldown =
+      write.kind === 'RECHECK' ? this.probeSpent(sql`clock_timestamp()`) : sql`cooldown_until`
     await tx.execute(
-      sql`UPDATE job_sources SET last_error_code = ${reason}, next_attempt_at = ${next}, updated_at = clock_timestamp() WHERE id = ${sourceId}::uuid`,
+      // Stryker disable next-line StringLiteral: raw SQL text -- only a real Postgres can tell it apart; job-run-ledger.accounting.integration.spec.ts (half-open probe) runs it against one
+      sql`UPDATE job_sources SET last_error_code = CASE WHEN consecutive_failures >= ${this.options.maxConsecutiveFailures}::int
+            THEN last_error_code ELSE ${reason}::text END,
+            next_attempt_at = ${next}, cooldown_until = ${cooldown}, updated_at = clock_timestamp()
+          WHERE id = ${sourceId}::uuid`,
     )
+  }
+
+  /**
+   * `cooldown_until` for a write that spends a capped source's half-open probe without a verdict (an
+   * inconclusive ending, a persistent claim refusal): at least `from` + 72 h. The cooldown, not the
+   * cadence, because every automatic path honours it (the sweep drops the cadence term). Below the
+   * cap the cooldown is left as it is.
+   */
+  private probeSpent(from: SQL): SQL {
+    return sql`CASE WHEN consecutive_failures >= ${this.options.maxConsecutiveFailures}::int
+      THEN GREATEST(cooldown_until, ${from} + make_interval(secs => ${PROBE_REPEAT_DELAY_MS / 1000}))
+      ELSE cooldown_until END`
   }
 
   /**
@@ -1140,8 +1162,11 @@ export class JobRunLedger {
       remaining === 'COST_STOP' && slot !== null
         ? sql`GREATEST(${cadence}, (SELECT max(m.resets_at) FROM job_account_meters m WHERE m.account_key = ${head.accountKey}))`
         : cadence
+    // A capped source that ends NEUTRAL / COST_STOP ran its half-open probe without a verdict, and the
+    // counter stays at the cap: `probeSpent` holds the next probe 72 h off.
     await tx.execute(
       sql`UPDATE job_sources SET next_attempt_at = ${next}, last_error_code = ${ending.errorCode},
+            cooldown_until = ${this.probeSpent(sql`last_attempt_at`)},
             updated_at = clock_timestamp()
           WHERE id = ${id}::uuid`,
     )

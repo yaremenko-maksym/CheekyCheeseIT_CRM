@@ -99,15 +99,22 @@ after MP-05.**
   to clear, and readiness is untouched.
 - **A capped source recovers on its own through a half-open probe; a refused one does not.** After
   `MAX_CONSECUTIVE_FAILURES` (3) failed runs the source is `CAPPED`: a manual run is refused `FAILURE_CAP`, and a
-  scheduled run is refused too — except one probe run, due 24 h after the last attempt at the cap, then 72 h after
-  each failed probe (`probeDue` in `scheduling/due-policy.ts`, mirrored in `dueSourcesPredicate`; the delay is
-  derived from `last_attempt_at` and the counter, no extra column). A probe is an ordinary scheduled run: the same
-  host pause, robots check, budgets, jitter, cooldown and cost meter apply, and it gets no extra retries. A
-  successful probe clears the counter and the cooldown like an ADMIN reset and appends a `PROBE_RECOVERED` entry
-  with actor `system` to `admin_state_history`; a failed one raises the counter and the source stays `CAPPED`. A
-  source whose last error is `ACCESS_POLICY` (401 / 403 / 451, bot challenge, robots refusal) is **never** probed:
-  for it, ADMIN reset failures stays the only recovery. Disabled, non-`ACTIVE`, cost-blocked and host-paused
-  sources are not probed either. ADMIN reset failures still clears any capped source at once.
+  scheduled run is refused too — except one probe run (`probeDue` in `scheduling/due-policy.ts`, mirrored in
+  `dueSourcesPredicate`; derived from `last_attempt_at` and the counter, no extra column). The first probe is due at
+  the **later of** 24 h after the attempt that reached the cap **and** the source's own `next_attempt_at` (the cadence
+  term still applies; the 08:00 sweep drops it) **and** the end of its cooldown. After a failed probe the next is due
+  72 h after that probe. A probe that ends without a verdict (cancelled, a page-cap partial, a cost stop) leaves the
+  counter at the cap and sets the cooldown to 72 h after the probe; a probe the claim gate refuses for a lasting
+  reason (readiness blocked, manifest entry missing) keeps its real `last_error_code` and sets the cooldown to 72 h
+  after the refusal, instead of re-trying at every refusal recheck. Unless it is blocked, switched off or host-paused,
+  such a source shows as paused in the ADMIN list until that cooldown ends: that is when the next probe can run. A
+  probe is an ordinary scheduled run: the same host pause, robots check, budgets, jitter, cooldown and cost meter
+  apply, and it gets no extra retries. A successful probe clears the counter and the cooldown like an ADMIN reset and
+  appends a `PROBE_RECOVERED` entry with actor `system` to `admin_state_history`; a failed one raises the counter and
+  the source stays `CAPPED`. A source whose last error is `ACCESS_POLICY` (401 / 403 / 451, bot challenge, robots
+  refusal) is **never** probed: for it, ADMIN reset failures stays the only recovery. Disabled, non-`ACTIVE`,
+  cost-blocked and host-paused sources are not probed either. ADMIN reset failures still clears any capped source at
+  once.
 - **By decision, a LEGACY refusal writes NO `job_source_health_events` row and raises no health alert.** The detector
   pass and the alert path select reporting types only (`REPORTING_TYPES` excludes `DOU_RSS` and every `*_HTML` type),
   so a hand-written event row would be a state no classifier pass can produce or refresh. A legacy refusal is

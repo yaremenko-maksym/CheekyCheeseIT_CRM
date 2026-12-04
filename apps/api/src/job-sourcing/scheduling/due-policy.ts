@@ -24,6 +24,10 @@ export const MAX_CONSECUTIVE_FAILURES = 3
  * Half-open probe (owner 2026-12-04): a capped source is due for one SCHEDULED run once this long
  * has passed since its last attempt. The counter tells which delay applies, so no column is needed:
  * at the cap it is the first probe (24 h); above the cap a probe already failed (72 h, the ceiling).
+ * A probe spent without a verdict (a NEUTRAL / COST_STOP ending, a lasting claim refusal) leaves the
+ * counter at the cap, so the ledger holds the next one off through `cooldown_until` (72 h; the
+ * cooldown term of this predicate applies to every automatic path). The cadence term still applies
+ * too: the first probe is due at the later of these clocks and `next_attempt_at`.
  * A source whose last error is `ACCESS_POLICY` (401/403/451, a bot challenge, robots) is never
  * probed: only an ADMIN reset clears that. A probe is an ordinary run, nothing more.
  */
