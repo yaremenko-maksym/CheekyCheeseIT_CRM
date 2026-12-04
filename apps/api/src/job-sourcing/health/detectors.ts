@@ -67,7 +67,7 @@ function isSuccess(run: RunFact): boolean {
 }
 
 /** A `304 Not Modified` run: a clean no-change answer, never an empty one (AC 4). */
-function isNotModified(run: RunFact): boolean {
+export function isNotModified(run: RunFact): boolean {
   return run.lastHttpStatus === 304
 }
 
@@ -149,7 +149,8 @@ export function detectEmptyResponse(s: HealthSnapshot): readonly HealthReason[] 
  * Format drift — an ending `PARSE_DRIFT`, `invalid / received` above 10%, or a changed
  * `envelope_fingerprint` between the two most recent runs that carried one made by the SAME
  * algorithm as the latest (`fingerprintAlgorithm`): the first top-level JSON fingerprint after the
- * legacy every-depth ones is not a change, so a deploy raises no burst. Read off the latest
+ * legacy every-depth ones (and an XML fingerprint is never compared with a JSON one) is not a change,
+ * so a deploy raises no burst. Read off the latest
  * answered run (a failed parse is itself drift, so no outcome filter here).
  */
 export function detectFormatDrift(s: HealthSnapshot): readonly HealthReason[] {
@@ -206,8 +207,15 @@ export function detectSlowdownGrowth(s: HealthSnapshot): readonly HealthReason[]
   const reasons: HealthReason[] = []
   const dur = (r: RunFact): number => r.endedAt!.getTime() - r.startedAt.getTime()
 
-  const medianDuration = median(runs.map(dur).filter((d) => d > 0))
+  // A 304 answers in milliseconds: it is neither the baseline for a full answer nor SLOW itself.
+  const medianDuration = median(
+    runs
+      .filter((r) => !isNotModified(r))
+      .map(dur)
+      .filter((d) => d > 0),
+  )
   if (
+    !isNotModified(latest) &&
     // Stryker disable next-line ConditionalExpression: redundant guard — a null median means no run had a positive duration, so dur(latest) <= 0 and the threshold check below is already false. Verified: mutating `medianDuration !== null` to `true` passes all 77 health tests. (The `=> false` direction stays killed by the SLOW-fires test; Stryker cannot scope a single direction, so this inherently covers the true/false pair.)
     medianDuration !== null &&
     dur(latest) > HEALTH_THRESHOLDS.slowdownGrowthMultiple * medianDuration

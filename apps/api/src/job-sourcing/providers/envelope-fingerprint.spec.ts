@@ -64,36 +64,117 @@ describe('envelope fingerprint (U2 AC 4)', () => {
     )
   })
 
-  it('the algorithm is told apart: JSON fingerprints carry the tag, XML and legacy ones do not', () => {
+  it('the algorithm is told apart: JSON, new XML and legacy fingerprints never compare', () => {
     expect(fingerprintAlgorithm(jsonEnvelopeFingerprint({ a: 1 }))).toBe('json-top-level')
-    expect(fingerprintAlgorithm(xmlEnvelopeFingerprint(xml('<a/>')))).toBe('legacy')
+    expect(fingerprintAlgorithm(xmlEnvelopeFingerprint(xml('<a/>'), []))).toBe('xml-envelope')
     expect(fingerprintAlgorithm(createHash('sha256').update('["a","b","c"]').digest('hex'))).toBe(
       'legacy',
     )
   })
+})
 
-  it('XML: element and attribute names, order-independent; a renamed element differs', () => {
+describe('envelope fingerprint: XML envelope (task-sources-health-false-positives)', () => {
+  // Rule: the root and the names along it (elements and `@` attributes). A declared record element
+  // is skipped entirely: it adds no name, whatever its count, so 0, 1 and 3 records hash the same.
+  // Literals are sha256 over the sorted name list written out by hand (JSON form), tagged `feed0003`.
+
+  it('RSS: items that differ only in optional tags give the same fingerprint', () => {
     const one = xmlEnvelopeFingerprint(
-      xml('<rss v="2"><item><title>a</title><link>b</link></item></rss>'),
-    )
-    const reordered = xmlEnvelopeFingerprint(
       xml(
-        '<rss v="9"><item><link>x</link><title>y</title></item><item><title>z</title></item></rss>',
+        '<rss v="2"><channel><title>t</title><item><title>a</title><link>b</link></item><item><title>c</title></item></channel></rss>',
       ),
+      ['item'],
     )
-    const renamed = xmlEnvelopeFingerprint(
-      xml('<rss v="2"><item><name>a</name><link>b</link></item></rss>'),
+    const two = xmlEnvelopeFingerprint(
+      xml(
+        '<rss v="2"><channel><title>t</title><item><title>a</title><enclosure url="u"/></item><item><title>c</title><link>d</link><guid>g</guid></item></channel></rss>',
+      ),
+      ['item'],
     )
-    expect(one).toBe(reordered)
-    expect(one).not.toBe(renamed)
-    expect(one).toBe(
-      createHash('sha256').update('["@v","item","link","rss","title"]').digest('hex'),
-    )
+    expect(one).toBe(two)
+    expect(one).toBe('feed0003c74f43bb04cdbc5e8d8afd8116cd45543d7c94feed3c9191e44aeb30')
   })
 
-  it('XML: an attribute is not the element of the same name', () => {
-    expect(xmlEnvelopeFingerprint(xml('<a title="x"/>'))).not.toBe(
-      xmlEnvelopeFingerprint(xml('<a><title>x</title></a>')),
+  it('RSS: 0, 1 and 3 items of the same feed give the same fingerprint', () => {
+    const feed = (items: string): string =>
+      xmlEnvelopeFingerprint(xml(`<rss v="2"><channel><title>t</title>${items}</channel></rss>`), [
+        'item',
+      ])
+    const none = feed('')
+    expect(feed('<item><title>a</title></item>')).toBe(none)
+    expect(
+      feed(
+        '<item><title>a</title></item><item><title>b</title><link>x</link></item><item><title>c</title></item>',
+      ),
+    ).toBe(none)
+  })
+
+  it('Personio: an optional tag inside one position does not move the fingerprint', () => {
+    const plain = xmlEnvelopeFingerprint(
+      xml(
+        '<workzag-jobs><position><id>1</id><name>a</name></position><position><id>2</id><name>b</name></position></workzag-jobs>',
+      ),
+      ['position'],
+    )
+    const withOptional = xmlEnvelopeFingerprint(
+      xml(
+        '<workzag-jobs><position><id>1</id><name>a</name><salary>9</salary></position><position><id>2</id><name>b</name></position></workzag-jobs>',
+      ),
+      ['position'],
+    )
+    expect(withOptional).toBe(plain)
+    expect(plain).toBe('feed00038efd24cf645390dc307a1433c427129a9fea910b4e5d7ce85cb1a07a')
+  })
+
+  it('Personio: 0, 1 and 3 positions give the same fingerprint (the lone-record case)', () => {
+    const board = (positions: string): string =>
+      xmlEnvelopeFingerprint(xml(`<workzag-jobs>${positions}</workzag-jobs>`), ['position'])
+    const none = board('')
+    expect(board('<position><id>1</id></position>')).toBe(none)
+    expect(
+      board(
+        '<position><id>1</id></position><position><id>2</id></position><position><id>3</id></position>',
+      ),
+    ).toBe(none)
+  })
+
+  it('a renamed record element gives a different fingerprint', () => {
+    const position = xmlEnvelopeFingerprint(
+      xml(
+        '<workzag-jobs><position><id>1</id></position><position><id>2</id></position></workzag-jobs>',
+      ),
+      ['position'],
+    )
+    const posting = xmlEnvelopeFingerprint(
+      xml(
+        '<workzag-jobs><posting><id>1</id></posting><posting><id>2</id></posting></workzag-jobs>',
+      ),
+      ['position'],
+    )
+    expect(position).not.toBe(posting)
+    expect(posting).toBe('feed0003c10a90b30b73caaac2d519c816581185a1e47dcbb182bff1f096d8ef')
+  })
+
+  it('a renamed root element gives a different fingerprint', () => {
+    const root = xmlEnvelopeFingerprint(
+      xml(
+        '<workzag-jobs><position><id>1</id></position><position><id>2</id></position></workzag-jobs>',
+      ),
+      ['position'],
+    )
+    const renamed = xmlEnvelopeFingerprint(
+      xml('<jobs><position><id>1</id></position><position><id>2</id></position></jobs>'),
+      ['position'],
+    )
+    expect(root).not.toBe(renamed)
+  })
+
+  it('XML: an attribute on the root is part of the envelope; an attribute is not the element of the same name', () => {
+    expect(xmlEnvelopeFingerprint(xml('<rss v="2"/>'), [])).toBe(
+      'feed00037a511e5eb297d945d578586597b1d82c794419cc404ac81c1511285d',
+    )
+    expect(xmlEnvelopeFingerprint(xml('<a title="x"/>'), [])).not.toBe(
+      xmlEnvelopeFingerprint(xml('<a><title>x</title></a>'), []),
     )
   })
 })

@@ -177,6 +177,7 @@ export const personioSpec: XmlSourceSpec<Config, Item> = {
   type: 'PERSONIO_ATS',
   adapterVersion: PERSONIO_ADAPTER_VERSION,
   configSchema,
+  recordElements: ['position'],
   itemSchema,
   pageRequest: (config) => ({
     request: {
