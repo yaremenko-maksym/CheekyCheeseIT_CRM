@@ -415,16 +415,16 @@ describe('TransactionsTable', () => {
       }),
     )
     const { unmount } = renderTable(many)
-    expect(screen.getByText('1–50 з 51')).toBeInTheDocument()
+    expect(screen.getByText('З 1 до 50 із 51')).toBeInTheDocument()
     unmount()
     renderTable(many, { loading: true })
-    expect(screen.queryByText('1–50 з 51')).not.toBeInTheDocument()
+    expect(screen.queryByText('З 1 до 50 із 51')).not.toBeInTheDocument()
   })
 
   it('hides the pager at 50 matching rows (A-5)', () => {
     const fifty = Array.from({ length: 50 }, (_, i) => tx({ id: `f${i}` }))
     renderTable(fifty)
-    expect(screen.queryByText(/1–50 з 50/)).not.toBeInTheDocument()
+    expect(screen.queryByText(/З 1 до 50/)).not.toBeInTheDocument()
     expect(screen.getAllByTestId(/^row-/)).toHaveLength(50)
   })
 
@@ -530,5 +530,86 @@ describe('TransactionsTable — desktop keys and toolbar (§3.3, §6.3)', () => 
     const bar = screen.getByTestId('finance-toolbar')
     expect(bar).toHaveClass('flex-nowrap')
     expect(bar).not.toHaveClass('flex-wrap')
+  })
+})
+
+describe('TransactionsTable — toolbar preset, count, month chip, pager (§3.3)', () => {
+  const queueRow = tx({ id: 'q1', type: 'SENIOR_INCOME', status: 'PENDING' })
+  const other = tx({ id: 'o1', type: 'EXPENSE', status: 'VALIDATED' })
+
+  it('ADMIN sees the «Очікує валідації n» preset; it narrows to the queue and toggles back', async () => {
+    renderTable([queueRow, other])
+    const preset = screen.getByRole('button', {
+      name: 'Показати транзакції, які можна валідувати: 1',
+    })
+    expect(preset).toHaveAttribute('aria-pressed', 'false')
+    expect(preset).toHaveTextContent('Очікує валідації1')
+    await userEvent.click(preset)
+    expect(rowOrder()).toEqual(['q1'])
+    const on = screen.getByRole('button', { name: 'Показати транзакції, які можна валідувати: 1' })
+    expect(on).toHaveAttribute('aria-pressed', 'true')
+    await userEvent.click(on)
+    expect(rowOrder()).toEqual(['q1', 'o1'])
+  })
+
+  it('the preset hides for other roles, an empty queue and any other active filter', () => {
+    const { unmount } = renderTable([queueRow, other], { role: 'SENIOR' })
+    expect(screen.queryByTestId('finance-preset-queue')).not.toBeInTheDocument()
+    unmount()
+    const u2 = renderTable([other])
+    expect(screen.queryByTestId('finance-preset-queue')).not.toBeInTheDocument()
+    u2.unmount()
+    renderTable([queueRow, other], { initialSearch: { type: 'EXPENSE' } })
+    expect(screen.queryByTestId('finance-preset-queue')).not.toBeInTheDocument()
+  })
+
+  it('the count reads «n транзакції», «shown з total» when narrowed, and is polite-live', () => {
+    const { unmount } = renderTable([queueRow, other], { role: 'SENIOR' })
+    const count = screen.getByTestId('finance-count')
+    expect(count).toHaveTextContent('2 транзакції')
+    expect(count).toHaveAttribute('aria-live', 'polite')
+    expect(count).toHaveClass('ml-auto')
+    expect(count).not.toHaveClass('hidden')
+    unmount()
+    renderTable([queueRow, other], { role: 'SENIOR', initialSearch: { type: 'EXPENSE' } })
+    expect(screen.getByTestId('finance-count')).toHaveTextContent('1 з 2')
+  })
+
+  it('while the preset shows the count leaves a toolbar under 960 px', () => {
+    renderTable([queueRow, other])
+    expect(screen.getByTestId('finance-count')).toHaveClass('hidden', '@min-[960px]:inline')
+  })
+
+  it('the month chip shows only with `month` and one press removes it', async () => {
+    const june = tx({ id: 'j', txDate: '2026-06-05T00:00:00.000Z' })
+    const july = tx({ id: 'l', txDate: '2026-07-05T00:00:00.000Z' })
+    const { unmount } = renderTable([june, july])
+    expect(screen.queryByTestId('finance-month-chip')).not.toBeInTheDocument()
+    unmount()
+    renderTable([june, july], { initialSearch: { month: '2026-06' } })
+    const chip = screen.getByTestId('finance-month-chip')
+    expect(chip).toHaveAccessibleName(/^Прибрати фільтр: /)
+    expect(rowOrder()).toEqual(['j'])
+    await userEvent.click(chip)
+    expect(screen.queryByTestId('finance-month-chip')).not.toBeInTheDocument()
+    expect(rowOrder()).toEqual(['l', 'j'])
+  })
+
+  it('the pager sits right-aligned: «З 1 до 50 із N» then previous / next only', async () => {
+    const many = Array.from({ length: 51 }, (_, i) => tx({ id: `g${i}` }))
+    renderTable(many, { role: 'SENIOR' })
+    const pager = screen.getByTestId('finance-pager')
+    expect(pager).toHaveClass('justify-end')
+    expect(within(pager).getByText('З 1 до 50 із 51')).toBeInTheDocument()
+    expect(
+      within(pager)
+        .getAllByRole('button')
+        .map((b) => b.getAttribute('aria-label')),
+    ).toEqual(['Попередня сторінка', 'Наступна сторінка'])
+    expect(within(pager).getByRole('button', { name: 'Попередня сторінка' })).toBeDisabled()
+    await userEvent.click(within(pager).getByRole('button', { name: 'Наступна сторінка' }))
+    expect(
+      within(screen.getByTestId('finance-pager')).getByText('З 51 до 51 із 51'),
+    ).toBeInTheDocument()
   })
 })

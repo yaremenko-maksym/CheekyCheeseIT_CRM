@@ -2,7 +2,8 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { msg } from '@lingui/core/macro'
 import { Search, X, Trash2 } from 'lucide-react'
 import { Trans, useLingui } from '@lingui/react/macro'
-import type { TransactionDto } from '@crm/shared'
+import { formatMonthLabel, type TransactionDto } from '@crm/shared'
+import { useLocale } from '@/lib/i18n'
 import { useSearchShortcut, useShortcuts } from '@/lib/shortcuts'
 import { trackFeatureClick } from '@/lib/telemetry'
 import { cn } from '@/lib/utils'
@@ -20,6 +21,7 @@ import { STATUS_LABEL_MESSAGES, TYPE_LABEL_MESSAGES, type ExchangeRates } from '
 import {
   applyFinanceSearch,
   hasActiveFilters,
+  isValidateQueueRow,
   patchSearch,
   resetFilters,
   type FinanceSearch,
@@ -34,6 +36,8 @@ import { Pagination } from './Pagination'
 type SortDir = 'asc' | 'desc'
 
 const CREATE_KEY_LABEL = msg`Нова транзакція`
+// Module-level `msg` plural, not the `plural()` macro (breaks under Stryker, see TxDateField).
+const TX_COUNT = msg`{count, plural, one {# транзакція} few {# транзакції} many {# транзакцій} other {# транзакції}}`
 
 function FilterBar({
   search,
@@ -42,6 +46,7 @@ function FilterBar({
   sortSlot,
   onClear,
   hasActive,
+  countSlot,
 }: {
   search: string
   onSearch: (v: string) => void
@@ -49,6 +54,7 @@ function FilterBar({
   sortSlot?: React.ReactNode
   onClear: () => void
   hasActive: boolean
+  countSlot?: React.ReactNode
 }) {
   const { t } = useLingui()
   const searchRef = useRef<HTMLInputElement>(null)
@@ -87,6 +93,7 @@ function FilterBar({
           <X className="h-3.5 w-3.5" /> {t`Скинути`}
         </Button>
       )}
+      {countSlot}
     </div>
   )
 }
@@ -234,7 +241,8 @@ export function TransactionsTable({
   /** `C` opens create (§6.3); passed only when the viewer may create. */
   onCreate?: () => void
 }) {
-  const { t } = useLingui()
+  const { t, i18n } = useLingui()
+  const locale = useLocale()
   useShortcuts(
     onCreate ? [{ key: 'c', label: CREATE_KEY_LABEL, group: 'general', run: onCreate }] : [],
   )
@@ -305,6 +313,16 @@ export function TransactionsTable({
   const canReset = hasActiveFilters(search) || search.sort !== undefined || search.dir !== undefined
   const onClear = () => onSearchChange(resetFilters(search))
 
+  // §3.3 / M22: the ADMIN preset hides under the phone chip's rule (any other filter, empty queue);
+  // while on it stays, pressed, so one press clears it.
+  const queueCount = useMemo(() => transactions.filter(isValidateQueueRow).length, [transactions])
+  const showPreset =
+    role === 'ADMIN' &&
+    (search.queue !== undefined || (queueCount > 0 && !hasActiveFilters(search)))
+  const narrowed = search.q !== undefined || hasActiveFilters(search)
+  const shown = view.total
+  const total = transactions.length
+
   return (
     <>
       {/* FilterBar always visible — chrome-in-place */}
@@ -313,6 +331,28 @@ export function TransactionsTable({
         onSearch={setSearchText}
         filterSlot={
           <>
+            {showPreset && (
+              <Button
+                variant="outline"
+                data-testid="finance-preset-queue"
+                aria-pressed={search.queue !== undefined}
+                aria-label={t`Показати транзакції, які можна валідувати: ${queueCount}`}
+                onClick={() =>
+                  onSearchChange(
+                    patchSearch(search, { queue: search.queue ? undefined : 'validate' }),
+                  )
+                }
+                className={cn(
+                  'h-8 shrink-0 gap-1.5 px-2.5 text-xs pointer-coarse:h-11',
+                  search.queue && 'border-primary text-primary',
+                )}
+              >
+                {t`Очікує валідації`}
+                <span className="rounded-full bg-primary px-1.5 text-xs leading-5 font-semibold text-primary-foreground tabular-nums">
+                  {queueCount}
+                </span>
+              </Button>
+            )}
             <FilterSelect
               value={search.type ?? 'all'}
               onChange={(v) => {
@@ -341,6 +381,18 @@ export function TransactionsTable({
               placeholder={t`Усі статуси`}
               options={STATUS_OPTIONS}
             />
+            {search.month && (
+              <Button
+                variant="outline"
+                data-testid="finance-month-chip"
+                aria-label={t`Прибрати фільтр: ${formatMonthLabel(search.month, locale)}`}
+                onClick={() => onSearchChange(patchSearch(search, { month: undefined }))}
+                className="h-8 shrink-0 gap-1 border-primary px-2.5 text-xs text-primary pointer-coarse:h-11"
+              >
+                {formatMonthLabel(search.month, locale)}
+                <X aria-hidden="true" className="h-3.5 w-3.5" />
+              </Button>
+            )}
             {/* task-soft-delete-and-money-audit (AC3). Only rendered for
                 ADMIN (FinancePage passes the handler only for
                 those roles). Default OFF — matches the server's
@@ -376,6 +428,19 @@ export function TransactionsTable({
         }
         onClear={onClear}
         hasActive={canReset}
+        countSlot={
+          <span
+            data-testid="finance-count"
+            aria-live="polite"
+            className={cn(
+              'ml-auto shrink-0 whitespace-nowrap pl-2 text-sm text-muted-foreground tabular-nums',
+              // §3.3: below 1280 (a 960 px toolbar) the preset takes the count's room; the pager keeps the total.
+              showPreset && 'hidden @min-[960px]:inline',
+            )}
+          >
+            {narrowed ? t`${shown} з ${total}` : i18n._({ ...TX_COUNT, values: { count: total } })}
+          </span>
+        }
       />
       {loading ? (
         /* Skeleton rows inside table — thead stays, only data rows replaced */
