@@ -12,7 +12,10 @@ import {
   DUE_REFUSALS,
   type DueContext,
   type DueRow,
+  type DueVerdict,
   MAX_CONSECUTIVE_FAILURES,
+  PROBE_FIRST_DELAY_MS,
+  PROBE_REPEAT_DELAY_MS,
   MAX_CONSECUTIVE_FAILURES_CEILING,
   MAX_EARLY_DUE_SLACK_MS,
   factsActivate,
@@ -41,6 +44,9 @@ const dueRow = (over: Partial<DueRow> = {}): DueRow => ({
   nextAttemptAt: at(-MINUTE),
   cooldownUntil: null,
   consecutiveFailures: 0,
+  // Never attempted, no error: a capped row with no last attempt is never probed.
+  lastAttemptAt: null,
+  lastErrorCode: null,
   ...over,
 })
 const ctx = (over: Partial<DueContext> = {}): DueContext => ({
@@ -82,6 +88,96 @@ describe('isDue', () => {
     expect(isDue(dueRow({ consecutiveFailures: 5 }), c)).toEqual({
       due: false,
       reason: 'FAILURE_CAP',
+    })
+  })
+
+  describe('half-open probe: a capped source is asked again on a schedule', () => {
+    const HOUR = 60 * MINUTE
+    const capped = (over: Partial<DueRow> = {}): DueRow =>
+      dueRow({ consecutiveFailures: 3, lastErrorCode: 'UPSTREAM', ...over })
+    const CAP: DueVerdict = { due: false, reason: 'FAILURE_CAP' }
+
+    it('the probe delays are 24 h after reaching the cap and 72 h after a failed probe', () => {
+      expect(PROBE_FIRST_DELAY_MS).toBe(24 * HOUR)
+      expect(PROBE_REPEAT_DELAY_MS).toBe(72 * HOUR)
+    })
+
+    it('capped, last attempt under 24 h ago: FAILURE_CAP', () => {
+      expect(isDue(capped({ lastAttemptAt: at(-23 * HOUR) }), ctx())).toEqual(CAP)
+      expect(isDue(capped({ lastAttemptAt: at(-24 * HOUR + 1) }), ctx())).toEqual(CAP)
+    })
+
+    it('capped, last attempt 24 h or more ago: due as a probe', () => {
+      expect(isDue(capped({ lastAttemptAt: at(-24 * HOUR) }), ctx())).toEqual({ due: true })
+      expect(isDue(capped({ lastAttemptAt: at(-30 * HOUR) }), ctx())).toEqual({ due: true })
+    })
+
+    it('a failed probe (counter above the cap) waits 72 h, not 24 h', () => {
+      const failedProbe = (h: number) => capped({ consecutiveFailures: 4, lastAttemptAt: at(-h) })
+      expect(isDue(failedProbe(25 * HOUR), ctx())).toEqual(CAP)
+      expect(isDue(failedProbe(72 * HOUR - 1), ctx())).toEqual(CAP)
+      expect(isDue(failedProbe(72 * HOUR), ctx())).toEqual({ due: true })
+      expect(
+        isDue(capped({ consecutiveFailures: 9, lastAttemptAt: at(-80 * HOUR) }), ctx()),
+      ).toEqual({ due: true })
+    })
+
+    it('the first-probe delay follows a configured cap, not the default 3', () => {
+      const c = ctx({ maxConsecutiveFailures: 5 })
+      expect(isDue(capped({ consecutiveFailures: 5, lastAttemptAt: at(-25 * HOUR) }), c)).toEqual({
+        due: true,
+      })
+      expect(isDue(capped({ consecutiveFailures: 6, lastAttemptAt: at(-25 * HOUR) }), c)).toEqual(
+        CAP,
+      )
+    })
+
+    it('a capped source whose last error is ACCESS_POLICY is never probed', () => {
+      const row = capped({ lastErrorCode: 'ACCESS_POLICY', lastAttemptAt: at(-500 * HOUR) })
+      expect(isDue(row, ctx())).toEqual(CAP)
+    })
+
+    it('a capped source never attempted (NULL last attempt) is not probed', () => {
+      expect(isDue(capped({ lastAttemptAt: null }), ctx())).toEqual(CAP)
+    })
+
+    it('a probe is automatic only: a MANUAL trigger keeps the strict cap', () => {
+      expect(isDue(capped({ lastAttemptAt: at(-100 * HOUR) }), ctx({ trigger: 'MANUAL' }))).toEqual(
+        CAP,
+      )
+    })
+
+    it('the probe relaxes the cap term only: every other refusal still applies', () => {
+      const ripe = capped({ lastAttemptAt: at(-100 * HOUR) })
+      expect(isDue({ ...ripe, enabled: false }, ctx())).toEqual({ due: false, reason: 'DISABLED' })
+      expect(isDue({ ...ripe, adminState: 'PAUSED' }, ctx())).toEqual({
+        due: false,
+        reason: 'NOT_ACTIVE',
+      })
+      expect(isDue({ ...ripe, cooldownUntil: at(HOUR) }, ctx())).toEqual({
+        due: false,
+        reason: 'COOLING_DOWN',
+      })
+      expect(isDue(ripe, ctx({ costBlocked: true }))).toEqual({
+        due: false,
+        reason: 'COST_BLOCKED',
+      })
+      expect(isDue(ripe, ctx({ hostPaused: true }))).toEqual({ due: false, reason: 'HOST_PAUSED' })
+      expect(isDue(ripe, ctx({ alreadyRunning: true }))).toEqual({
+        due: false,
+        reason: 'ALREADY_RUNNING',
+      })
+      expect(isDue({ ...ripe, nextAttemptAt: at(HOUR) }, ctx())).toEqual({
+        due: false,
+        reason: 'NOT_YET_DUE',
+      })
+    })
+
+    it('an invalid last attempt date fails closed', () => {
+      expect(isDue(capped({ lastAttemptAt: new Date(Number.NaN) }), ctx())).toEqual({
+        due: false,
+        reason: 'INVALID_INPUT',
+      })
     })
   })
 
