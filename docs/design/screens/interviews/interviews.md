@@ -23,8 +23,9 @@ A1 decisions taken by the designer (reversible within one PR), recorded for the 
   stage. Desktop keeps the board (nine columns, horizontal scroll inside the board, never the page).
 - A1-2. Moving an interview on phone and tablet goes through «Дії > Перемістити» (a stage list sheet / dialog);
   drag and drop stays desktop only. A move saves at once with a snackbar «Перенесено на стадію «Технічна»» and
-  «Скасувати» (6 s). Today the board saves on drop with a toast and no undo. A move to «Найнято» is the
-  exception: it asks to confirm first and has no undo (§5), because it creates other records.
+  «Скасувати» (6 s). Today the board saves on drop with a toast and no undo. The first move to «Найнято»
+  (the card has no linked project) is the exception: it asks to confirm first and has no undo (§5), because
+  it creates other records.
 - A1-3. The detail sheet becomes a read view with a «Стадія» row that opens the same stage list, a primary
   «Приєднатися до дзвінка» (when `callUrl` exists) and «Редагувати» (opens today's edit form). The unsaved
   changes dialog («Незбережені зміни») stays with the form.
@@ -112,7 +113,7 @@ Heading = company (h2, wraps). Action row: «Приєднатися до дзв�
 ## 5. Stage move and «Найнято»
 
 - Stage list: nine rows, the current one marked «зараз» with a check. Picking another stage moves at once
-  and shows the snackbar, except «Найнято».
+  and shows the snackbar, except the first move to «Найнято» (no linked project yet).
 - Picking «Найнято» for a card with no linked project (`createdProjectId` is null; any role, menu or desktop
   drop) first asks «Перемістити на стадію «Найнято»?»
   (`hired-confirm-*`): the text says a draft project and an approval request for the senior are created, the
