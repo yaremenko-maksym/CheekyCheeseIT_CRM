@@ -55,6 +55,8 @@ import { SalaryList } from './components/SalaryList'
 
 export const Route = createFileRoute('/_authenticated/finance/')({
   component: FinancePage,
+  // Full width at ≥ 1440: the docked detail panel sits flush right (spec §3.3).
+  staticData: { fullWidth: true },
   // URL schema §6.1 (finance-list spec): every invalid value is dropped, never thrown;
   // `?status=PENDING` deep links keep working.
   validateSearch: parseFinanceSearch,
