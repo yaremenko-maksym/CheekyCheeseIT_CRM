@@ -419,6 +419,59 @@ describe('router cascade: BUSY (§5.1)', () => {
     await createRouter(config([GROQ]), d).run(REQ)
     expect(d.sleeps).toEqual([BUSY_BACKOFF_MS])
   })
+
+  // A largest-preference call is prose writing: waiting out a per-minute limit beats a weaker model.
+  const LARGEST = { ...REQ, modelPreference: 'largest' as const }
+
+  it('a largest call waits out a retry-after of 20 s once, then answers from the same model', async () => {
+    const f = scriptedFetch((_s, n) => (n === 1 ? busy({ 'retry-after': '20' }) : GOOD))
+    const d = deps(f.fetchImpl)
+    expect((await createRouter(config([GROQ]), d).run(LARGEST)).ok).toBe(true)
+    expect(d.sleeps).toEqual([20_000])
+    expect(sentTo(f.sent)).toEqual([
+      `${hostOf.groq} openai/gpt-oss-120b`,
+      `${hostOf.groq} openai/gpt-oss-120b`,
+    ])
+  })
+
+  it('without the largest preference a retry-after of 20 s cascades with no wait', async () => {
+    const f = scriptedFetch((s) =>
+      s.model === 'openai/gpt-oss-120b' ? busy({ 'retry-after': '20' }) : GOOD,
+    )
+    const d = deps(f.fetchImpl)
+    expect((await createRouter(config([GROQ]), d).run(REQ)).ok).toBe(true)
+    expect(d.sleeps).toEqual([])
+    expect(sentTo(f.sent)).toEqual([
+      `${hostOf.groq} openai/gpt-oss-120b`,
+      `${hostOf.groq} openai/gpt-oss-20b`,
+    ])
+  })
+
+  it('a largest call with a retry-after of 31 s (above the 30 s cap) does not wait and cascades', async () => {
+    const f = scriptedFetch((s) =>
+      s.model === 'openai/gpt-oss-120b' ? busy({ 'retry-after': '31' }) : GOOD,
+    )
+    const d = deps(f.fetchImpl)
+    expect((await createRouter(config([GROQ]), d).run(LARGEST)).ok).toBe(true)
+    expect(d.sleeps).toEqual([])
+    expect(sentTo(f.sent)).toEqual([
+      `${hostOf.groq} openai/gpt-oss-120b`,
+      `${hostOf.groq} openai/gpt-oss-20b`,
+    ])
+  })
+
+  it('a largest call with a retry-after of 20 s and under 20 s of hosted budget left does not wait', async () => {
+    const f = scriptedFetch((s) =>
+      s.model === 'openai/gpt-oss-120b' ? busy({ 'retry-after': '20' }) : GOOD,
+    )
+    const d = deps(f.fetchImpl, { now: at(NOON) })
+    await createRouter(config([GROQ], { hostedBudgetMs: 15_000 }), d).run(LARGEST)
+    expect(d.sleeps).toEqual([])
+    expect(sentTo(f.sent)).toEqual([
+      `${hostOf.groq} openai/gpt-oss-120b`,
+      `${hostOf.groq} openai/gpt-oss-20b`,
+    ])
+  })
 })
 
 describe('router cascade: Gemini re-route (§5.1 RETIRED on a 2xx)', () => {
