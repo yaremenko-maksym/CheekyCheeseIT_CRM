@@ -2,7 +2,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { Toaster } from 'sonner'
+import { Toaster, toast } from 'sonner'
 import type { InvoiceVerifyResponse } from '@crm/shared'
 import { I18nTestProvider, loadCatalog } from '@/test/i18n'
 import { PublicInvoicePage } from '../PublicInvoicePage'
@@ -43,6 +43,10 @@ const fetchMock = vi.fn<typeof fetch>()
 
 function renderPage() {
   const client = new QueryClient({ defaultOptions: { queries: { gcTime: 0 } } })
+  return Object.assign(renderClient(client), { client })
+}
+
+function renderClient(client: QueryClient) {
   return render(
     <I18nTestProvider>
       <QueryClientProvider client={client}>
@@ -220,5 +224,164 @@ describe('PublicInvoicePage — share and print', () => {
     await user.click(await screen.findByRole('button', { name: 'Друк' }))
     expect(print).toHaveBeenCalledTimes(1)
     await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1))
+  })
+})
+
+describe('PublicInvoicePage — details', () => {
+  it('labels both signature roles and keeps the year in dates', async () => {
+    fetchMock.mockResolvedValue(json(VALID))
+    renderPage()
+    const table = await screen.findByTestId('invoice-verify-signatures-table')
+    expect(within(table).getByText('Компанія')).toBeInTheDocument()
+    expect(within(table).getByText('Контрагент')).toBeInTheDocument()
+    expect(within(table).getAllByText(/2026/)).toHaveLength(2)
+    const year = String(new Date().getFullYear())
+    expect(screen.getByTestId('invoice-verify-checked-at')).toHaveTextContent(year)
+  })
+
+  it('shows the pending label without the signed icon', async () => {
+    fetchMock.mockResolvedValue(json({ ...VALID, status: 'PENDING' }))
+    renderPage()
+    expect(await screen.findByTestId('invoice-verify-status-heading')).toHaveTextContent(
+      'Очікує підпису',
+    )
+    expect(screen.queryByTestId('invoice-verify-icon-signed')).not.toBeInTheDocument()
+  })
+
+  it('shows the signed icon for a signed invoice', async () => {
+    fetchMock.mockResolvedValue(json(VALID))
+    renderPage()
+    await screen.findByTestId('invoice-verify-success')
+    expect(screen.getByTestId('invoice-verify-icon-signed')).toBeInTheDocument()
+  })
+
+  it('shows its own message and no table for an empty signature list', async () => {
+    fetchMock.mockResolvedValue(json({ ...VALID, signatures: [] }))
+    renderPage()
+    expect(await screen.findByText('Підписів немає')).toBeInTheDocument()
+    expect(screen.queryByTestId('invoice-verify-signatures-table')).not.toBeInTheDocument()
+  })
+
+  it('accepts a response without the mixed-currency flag', async () => {
+    const { mixedCurrency: _drop, ...rest } = VALID
+    fetchMock.mockResolvedValue(json(rest))
+    renderPage()
+    expect(await screen.findByTestId('invoice-verify-success')).toBeInTheDocument()
+  })
+
+  it('treats a non-OK status with a valid body as a service error', async () => {
+    fetchMock.mockResolvedValue(json(VALID, 503))
+    renderPage()
+    expect(await screen.findByTestId('invoice-verify-error-message')).toHaveTextContent(
+      'Не вдалося перевірити рахунок',
+    )
+  })
+
+  it('treats a non-JSON body as a service error', async () => {
+    fetchMock.mockResolvedValue(new Response('<html>', { status: 200 }))
+    renderPage()
+    expect(await screen.findByTestId('invoice-verify-error-message')).toHaveTextContent(
+      'Не вдалося перевірити рахунок',
+    )
+  })
+
+  it('after success: actions are live, nothing is busy, the live region is empty, focus stays put', async () => {
+    fetchMock.mockResolvedValue(json(VALID))
+    renderPage()
+    await screen.findByTestId('invoice-verify-success')
+    const actions = screen.getByTestId('invoice-verify-actions')
+    expect(actions).not.toHaveAttribute('inert')
+    expect(actions).not.toHaveAttribute('aria-hidden')
+    expect(actions).not.toHaveClass('invisible')
+    expect(screen.getByRole('main')).not.toHaveAttribute('aria-busy')
+    expect(screen.getByRole('status')).toHaveTextContent(/^$/)
+    const h1 = screen.getByRole('heading', { level: 1 })
+    expect(h1).toHaveAttribute('tabindex', '-1')
+    expect(h1).not.toHaveFocus()
+  })
+
+  it('while loading the actions are visually hidden', () => {
+    fetchMock.mockReturnValue(new Promise(() => {}))
+    renderPage()
+    expect(screen.getByTestId('invoice-verify-actions')).toHaveClass('invisible')
+  })
+})
+
+describe('PublicInvoicePage — failure copy and retry state', () => {
+  it.each([
+    [
+      404,
+      'Перевірте посилання або QR-код. За потреби попросіть відправника надіслати актуальне посилання.',
+    ],
+    [500, 'Спробуйте ще раз пізніше.'],
+  ])('%i shows its help text', async (status, help) => {
+    fetchMock.mockResolvedValue(json({}, status))
+    renderPage()
+    expect(await screen.findByText(help)).toBeInTheDocument()
+    expect(screen.getByRole('status')).toHaveTextContent(/\S/)
+  })
+
+  it('network failure shows its help text and an enabled retry', async () => {
+    fetchMock.mockRejectedValue(new TypeError('Failed to fetch'))
+    renderPage()
+    expect(
+      await screen.findByText('Перевірте інтернет-з’єднання та спробуйте ще раз.'),
+    ).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Повторити' })).not.toHaveAttribute('aria-disabled')
+  })
+
+  it('a background refresh after a recovered retry keeps the invoice on screen', async () => {
+    const user = userEvent.setup()
+    fetchMock.mockRejectedValueOnce(new TypeError('Failed to fetch'))
+    fetchMock.mockResolvedValueOnce(json(VALID))
+    fetchMock.mockReturnValueOnce(new Promise(() => {}))
+    const { client } = renderPage()
+    await user.click(await screen.findByRole('button', { name: 'Повторити' }))
+    await screen.findByTestId('invoice-verify-success')
+    void client.refetchQueries({ queryKey: ['invoice-verify', TX] })
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(3))
+    expect(screen.getByTestId('invoice-verify-success')).toBeInTheDocument()
+    expect(screen.queryByTestId('invoice-verify-error')).not.toBeInTheDocument()
+  })
+})
+
+describe('PublicInvoicePage — share outcomes without feedback', () => {
+  it.each([
+    ['shared', () => Promise.resolve()],
+    ['cancelled', () => Promise.reject(new DOMException('cancel', 'AbortError'))],
+  ])('%s shows no toast', async (_label, shareImpl) => {
+    const user = userEvent.setup()
+    const success = vi.spyOn(toast, 'success')
+    const error = vi.spyOn(toast, 'error')
+    vi.stubGlobal('navigator', { ...navigator, share: vi.fn(shareImpl), clipboard: undefined })
+    fetchMock.mockResolvedValue(json(VALID))
+    renderPage()
+    await user.click(await screen.findByRole('button', { name: 'Поділитися' }))
+    await new Promise((r) => setTimeout(r, 50))
+    expect(success).not.toHaveBeenCalled()
+    expect(error).not.toHaveBeenCalled()
+    success.mockRestore()
+    error.mockRestore()
+  })
+})
+
+describe('PublicInvoicePage — focus after retry', () => {
+  it('moves focus to the heading only once, not on a later refresh', async () => {
+    const user = userEvent.setup()
+    fetchMock.mockRejectedValueOnce(new TypeError('Failed to fetch'))
+    fetchMock.mockResolvedValueOnce(json(VALID))
+    // A changed payload, so the refresh produces a new data reference.
+    fetchMock.mockResolvedValueOnce(json({ ...VALID, signatures: [VALID.signatures[1]] }))
+    const { client } = renderPage()
+    await user.click(await screen.findByRole('button', { name: 'Повторити' }))
+    await screen.findByTestId('invoice-verify-success')
+    expect(screen.getByRole('heading', { level: 1 })).toHaveFocus()
+    const share = screen.getByRole('button', { name: 'Поділитися' })
+    share.focus()
+    await client.refetchQueries({ queryKey: ['invoice-verify', TX] })
+    await waitFor(() =>
+      expect(screen.getByTestId('invoice-verify-signatures-count')).toHaveTextContent('(1 з 2)'),
+    )
+    expect(share).toHaveFocus()
   })
 })
