@@ -11,6 +11,8 @@ import {
   stateBlock,
   floatBox,
   deskFloat,
+  phoneFloat,
+  safeBottom,
   phoneStack,
   tabletFrame,
   desktopFrame,
@@ -49,10 +51,6 @@ export const strings = {
   willBe: ['Нова версія', 'New version'],
   preview: ['Попередній перегляд', 'Preview'],
   publish: ['Опублікувати', 'Publish'],
-  phoneOnlyRead: [
-    'Нову версію створюють на планшеті або комп’ютері.',
-    'Create a new version on a tablet or computer.',
-  ],
   confirmTitle: ['Опублікувати нову версію умов?', 'Publish a new terms version?'],
   confirmText: ['Користувачі побачать сповіщення.', 'Users will see a notification.'],
   kWas: ['Було', 'Was'],
@@ -135,7 +133,12 @@ function phoneBody(state) {
     case 'loading':
       return `<div style="padding:8px 20px">${loadingBlock()}</div>`
     case 'empty':
-      return `${stateBlock(c, { ic: 'scroll-text', title: 'emptyTitle', text: 'emptyText' })}${c('phoneOnlyRead', 'p', 'class="t-foot muted" style="text-align:center;margin:0 32px"')}`
+      return stateBlock(c, {
+        ic: 'scroll-text',
+        title: 'emptyTitle',
+        text: 'emptyText',
+        action: btn('firstVersion', 'primary', true, 'plus'),
+      })
     case 'error':
       return stateBlock(c, {
         ic: 'cloud-alert',
@@ -146,7 +149,8 @@ function phoneBody(state) {
         alert: true,
       })
     case 'new':
-      return `<div class="col" style="gap:12px;padding:16px 20px">${stateBlock(c, { ic: 'monitor', title: 'newVersion', text: 'phoneOnlyRead' })}</div>`
+      // Same editor as on wide classes; preview and publish sit under it, publish asks to confirm.
+      return `<div class="col" style="gap:12px;padding:8px 20px 0"><div class="col" style="gap:2px">${c('willBe', 'span', 'class="t-foot muted"')}<span class="pill y" style="align-self:flex-start">${verLabel(4)}</span></div><div class="col" style="height:340px">${editor()}</div><div class="col" style="gap:8px">${btn('publish', 'primary', true)}${btn('preview', 'secondary', true, 'eye')}</div></div>`
     default:
       return `<div class="col" style="gap:14px;padding:4px 20px 0">${state === 'archived' ? banner(true) : ''}${metaRow(x)}${readText(x.v, 3)}${history(x.v, true)}</div>`
   }
@@ -205,6 +209,8 @@ const confirmDialog = (touch) => {
   const h = touch ? 44 : 36
   return `${scrim}<div data-ov role="alertdialog" aria-modal="true" aria-label="${S.confirmTitle[0]}" style="position:absolute;z-index:80;left:50%;top:50%;transform:translate(-50%,-50%);width:460px;padding:20px 0 16px;border-radius:16px;background:var(--popover);border:1px solid var(--border)">${c('confirmTitle', 'div', 'class="t-head" style="padding:0 20px 8px"')}${confirmBody()}<div class="row" style="gap:8px;padding:8px 20px 0;justify-content:flex-end"><button type="button" class="btn ghost" style="min-height:${h}px;color:var(--primary);margin-right:auto;padding:0 8px">${c('showDiff')}</button><button type="button" class="btn secondary" style="min-height:${h}px">${c('cancel')}</button><button type="button" class="btn primary" style="min-height:${h}px">${c('publish')}</button></div></div>`
 }
+const confirmSheet = (w) =>
+  `<div class="scrim"></div><div class="sheet" data-ov role="alertdialog" aria-modal="true" aria-label="${S.confirmTitle[0]}" style="display:flex;flex-direction:column;padding-top:20px">${c('confirmTitle', 'div', 'class="t-head" style="padding:0 20px 8px"')}${confirmBody()}<div class="col" style="gap:8px;padding:8px 20px ${safeBottom(w) + 8}px"><button type="button" class="btn primary">${c('publish')}</button><button type="button" class="btn secondary">${c('cancel')}</button><button type="button" class="btn ghost" style="color:var(--primary)">${c('showDiff')}</button></div></div>`
 const toast = (pos, b = 44) =>
   floatBox(
     pos,
@@ -215,10 +221,23 @@ const toast = (pos, b = 44) =>
 function frameFor(base, w, h, { state = 'list', ov = '' } = {}) {
   let html
   if (w < 640) {
-    // Publishing is a tablet/desktop action; the phone keeps the read view, so confirm and toast are not drawn
-    // on the phone: `publish-confirm-*` and `published-*` phone frames show the list the admin returns to.
-    const st = ov ? 'list' : state
-    html = phoneStack({ w, h, title: c('tabTos'), body: phoneBody(st) })
+    // Publishing works on the phone as on every class today: «Нова версія» in the bar, the editor, the confirm.
+    const isNew = state === 'new'
+    const trailing =
+      state === 'list' || state === 'archived'
+        ? `<button type="button" class="iconbtn" aria-label="${S.newVersion[0]}" style="width:44px;height:44px;color:var(--primary)">${icon('plus', { size: 22 })}</button>`
+        : ''
+    const overlay =
+      ov === 'confirm' ? confirmSheet(w) : ov === 'toast' ? toast(phoneFloat(w), 44) : ''
+    html = phoneStack({
+      w,
+      h,
+      title: c(isNew ? 'newVersion' : 'tabTos'),
+      body: phoneBody(state),
+      trailing,
+      tabs: !isNew,
+      overlay,
+    })
   } else {
     const touch = w < 1024
     const body = wideBody(state, w, touch)
@@ -251,7 +270,5 @@ const VARIANTS = [
   ['published', { state: 'list', ov: 'toast' }],
 ]
 export function frames() {
-  return VARIANTS.flatMap(([base, o]) =>
-    SIZES.filter(([w]) => !(o.ov && w < 640)).map(([w, h]) => frameFor(base, w, h, o)),
-  )
+  return VARIANTS.flatMap(([base, o]) => SIZES.map(([w, h]) => frameFor(base, w, h, o)))
 }

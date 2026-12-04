@@ -29,9 +29,10 @@ A1 decisions taken by the designer (reversible within one PR), recorded for the 
   track.
 - A1-3. Viewing an archived version shows a status banner «Ви переглядаєте архівну версію» with «До активної
   версії» in the banner slot under the title; the title row and «Нова версія умов» never move.
-- A1-4. Creating and publishing a version is a tablet/desktop action. On the phone, `/admin/tos/new` shows a
-  note instead of the editor, and «Нова версія умов» is not offered. Reason: the whole document is legal
-  text in markdown; the phone keyboard and a 320 px column are not a safe place to edit it.
+- A1-4. Creating and publishing a version works on every class, as today (one layout on every class, §1.1).
+  On the phone «Нова версія умов» is the «+» in the bar of the read view; `/admin/tos/new` is a stack screen
+  with the same editor, «Опублікувати» and «Попередній перегляд» under it, and the same publish confirm as a
+  bottom sheet.
 - A1-5. The publish confirm is a label/value grid (Було, Стане, Зміни) with «Показати зміни» for the diff;
   today's text «Користувачі побачать сповіщення.» stays.
 - A1-6. The empty state splits today's one sentence into a title and a text, with «Створити першу версію».
@@ -62,7 +63,11 @@ editing, one confirm in front of publishing.
 
 ## 3. Layout per class
 
-- Phone (< 640): stack screen «Умови використання» in the admin tab; meta row, text, history. No publish.
+- Phone (< 640): stack screen «Умови використання» in the admin tab; «+» (44 px, label «Нова версія умов»)
+  trailing in the bar; meta row, text, history. New version: stack screen «Нова версія умов» without the tab
+  bar; kicker «Нова версія» with the version pill, the editor (340 px), «Опублікувати» (primary, full width)
+  and «Попередній перегляд» below. Publish opens the confirm as a bottom sheet («Опублікувати», «Скасувати»,
+  «Показати зміни»); success is the snackbar above the tab bar.
 - Tablet (640–1023): admin strip; title row with «Нова версія умов» (44 px); history list; text card.
 - Desktop (≥ 1024): admin strip; title row; banner slot; text card and the history column side by side.
 - New version (tablet, desktop): back link, kicker «Нова версія», h2 «Нова версія умов» with the version it
@@ -77,18 +82,16 @@ editing, one confirm in front of publishing.
 
 ## 5. States (matrix)
 
-| State    | Frames                          |
-| -------- | ------------------------------- |
-| loaded   | `list-*`                        |
-| loading  | `loading-*`                     |
-| empty    | `empty-*`                       |
-| error    | `error-*`                       |
-| archived | `archived-*`                    |
-| new      | `new-*` (phone: the note)       |
-| confirm  | `publish-confirm-768/1024/1440` |
-| success  | `published-768/1024/1440`       |
-
-Confirm and success have no phone frames: publishing is not offered on the phone (A1-4).
+| State    | Frames              |
+| -------- | ------------------- |
+| loaded   | `list-*`            |
+| loading  | `loading-*`         |
+| empty    | `empty-*`           |
+| error    | `error-*`           |
+| archived | `archived-*`        |
+| new      | `new-*`             |
+| confirm  | `publish-confirm-*` |
+| success  | `published-*`       |
 
 ## 6. Role variants
 
@@ -102,55 +105,54 @@ Confirm and success have no phone frames: publishing is not offered on the phone
 
 ## 8. Strings (`uk` / `en`)
 
-| Key               | uk                                                | en                                            |
-| ----------------- | ------------------------------------------------- | --------------------------------------------- |
-| `admin`           | Адмін                                             | Admin                                         |
-| `navLabel`        | Розділи адміністратора                            | Admin sections                                |
-| `tabContracts`    | Контракти                                         | Contracts                                     |
-| `tabTos`          | Умови використання                                | Terms of use                                  |
-| `tabCompany`      | Компанія                                          | Company                                       |
-| `tabLoginAs`      | Увійти як                                         | Log in as                                     |
-| `tabIntegrations` | Інтеграції                                        | Integrations                                  |
-| `tabSources`      | Джерела                                           | Sources                                       |
-| `version`         | Версія                                            | Version                                       |
-| `stActive`        | Активна                                           | Active                                        |
-| `stArchive`       | Архів                                             | Archive                                       |
-| `published`       | Опубліковано                                      | Published                                     |
-| `newVersion`      | Нова версія умов                                  | New terms version                             |
-| `history`         | Історія версій                                    | Version history                               |
-| `textLabel`       | Текст умов                                        | Terms text                                    |
-| `archivedBanner`  | Ви переглядаєте архівну версію                    | You are viewing an archived version           |
-| `toActive`        | До активної версії                                | Back to the active version                    |
-| `emptyTitle`      | Активної версії ще немає                          | No active version yet                         |
-| `emptyText`       | Створіть першу версію умов використання.          | Create the first version of the terms of use. |
-| `firstVersion`    | Створити першу версію                             | Create the first version                      |
-| `errorTitle`      | Не вдалося завантажити умови                      | Could not load the terms                      |
-| `errorText`       | Перевірте з’єднання і спробуйте ще раз.           | Check the connection and try again.           |
-| `retry`           | Спробувати ще                                     | Try again                                     |
-| `loadingLabel`    | Завантаження                                      | Loading                                       |
-| `back`            | Умови використання                                | Terms of use                                  |
-| `willBe`          | Нова версія                                       | New version                                   |
-| `preview`         | Попередній перегляд                               | Preview                                       |
-| `publish`         | Опублікувати                                      | Publish                                       |
-| `phoneOnlyRead`   | Нову версію створюють на планшеті або комп’ютері. | Create a new version on a tablet or computer. |
-| `confirmTitle`    | Опублікувати нову версію умов?                    | Publish a new terms version?                  |
-| `confirmText`     | Користувачі побачать сповіщення.                  | Users will see a notification.                |
-| `kWas`            | Було                                              | Was                                           |
-| `kWillBe`         | Стане                                             | Will be                                       |
-| `kChanges`        | Зміни                                             | Changes                                       |
-| `showDiff`        | Показати зміни                                    | Show changes                                  |
-| `cancel`          | Скасувати                                         | Cancel                                        |
-| `close`           | Закрити                                           | Close                                         |
-| `publishedToast`  | Нову версію умов опубліковано                     | New terms version published                   |
+| Key               | uk                                       | en                                            |
+| ----------------- | ---------------------------------------- | --------------------------------------------- |
+| `admin`           | Адмін                                    | Admin                                         |
+| `navLabel`        | Розділи адміністратора                   | Admin sections                                |
+| `tabContracts`    | Контракти                                | Contracts                                     |
+| `tabTos`          | Умови використання                       | Terms of use                                  |
+| `tabCompany`      | Компанія                                 | Company                                       |
+| `tabLoginAs`      | Увійти як                                | Log in as                                     |
+| `tabIntegrations` | Інтеграції                               | Integrations                                  |
+| `tabSources`      | Джерела                                  | Sources                                       |
+| `version`         | Версія                                   | Version                                       |
+| `stActive`        | Активна                                  | Active                                        |
+| `stArchive`       | Архів                                    | Archive                                       |
+| `published`       | Опубліковано                             | Published                                     |
+| `newVersion`      | Нова версія умов                         | New terms version                             |
+| `history`         | Історія версій                           | Version history                               |
+| `textLabel`       | Текст умов                               | Terms text                                    |
+| `archivedBanner`  | Ви переглядаєте архівну версію           | You are viewing an archived version           |
+| `toActive`        | До активної версії                       | Back to the active version                    |
+| `emptyTitle`      | Активної версії ще немає                 | No active version yet                         |
+| `emptyText`       | Створіть першу версію умов використання. | Create the first version of the terms of use. |
+| `firstVersion`    | Створити першу версію                    | Create the first version                      |
+| `errorTitle`      | Не вдалося завантажити умови             | Could not load the terms                      |
+| `errorText`       | Перевірте з’єднання і спробуйте ще раз.  | Check the connection and try again.           |
+| `retry`           | Спробувати ще                            | Try again                                     |
+| `loadingLabel`    | Завантаження                             | Loading                                       |
+| `back`            | Умови використання                       | Terms of use                                  |
+| `willBe`          | Нова версія                              | New version                                   |
+| `preview`         | Попередній перегляд                      | Preview                                       |
+| `publish`         | Опублікувати                             | Publish                                       |
+| `confirmTitle`    | Опублікувати нову версію умов?           | Publish a new terms version?                  |
+| `confirmText`     | Користувачі побачать сповіщення.         | Users will see a notification.                |
+| `kWas`            | Було                                     | Was                                           |
+| `kWillBe`         | Стане                                    | Will be                                       |
+| `kChanges`        | Зміни                                    | Changes                                       |
+| `showDiff`        | Показати зміни                           | Show changes                                  |
+| `cancel`          | Скасувати                                | Cancel                                        |
+| `close`           | Закрити                                  | Close                                         |
+| `publishedToast`  | Нову версію умов опубліковано            | New terms version published                   |
 
 ## 9. Frame index and checks
 
-36 frames: `list`, `loading`, `empty`, `error`, `archived`, `new` at 320 / 375 / 768 / 1024 / 1440, and
-`publish-confirm`, `published` at 768 / 1024 / 1440. Checks as in `admin-layout.md` §9.
+40 frames: `list`, `loading`, `empty`, `error`, `archived`, `new`, `publish-confirm`, `published` at 320 /
+375 / 768 / 1024 / 1440. Checks as in `admin-layout.md` §9.
 
 ## 10. Open points (owner: money / RBAC / data)
 
-None. A1-4 removes no permission (ADMIN keeps the action on tablet and desktop).
+None. Publishing stays on every class, phone included (A1-4); no capability is removed.
 
 ## 11. For the coder
 

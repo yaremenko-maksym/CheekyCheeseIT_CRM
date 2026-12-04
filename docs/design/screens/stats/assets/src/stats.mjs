@@ -25,6 +25,7 @@ export const strings = {
   marginSub: ['Маржа 33,2 %', 'Margin 33.2 %'],
   chartTitle: ['Чистий прибуток', 'Net profit'],
   periodLabel: ['Період графіка', 'Chart period'],
+  modeLabel: ['Показник графіка', 'Chart metric'],
   p6: ['6 міс.', '6 mo'],
   p12: ['12 міс.', '12 mo'],
   pAll: ['Усі', 'All'],
@@ -292,15 +293,16 @@ const MONTHS_KPI = () => [
 // Net-profit bars on CHART_THEME: --chart-1 for profit, hatched --chart-1 for a loss; a selected bar keeps
 // full ink with a 2 px ring, the others dim to 45 % (foundation netBars, fed by this screen's months).
 let svgId = 0
-function bars(rows, W, H, { selected = -1, labelSize = 11, pad = 30 } = {}) {
+function bars(rows, W, H, { selected = -1, labelSize = 11, pad = 30, field = 'profit' } = {}) {
   const id = `h${svgId++}`
-  const max = 8,
-    min = -2,
+  rows = rows.map((r) => ({ ...r, profit: r[field] }))
+  const max = field === 'income' ? 24 : 8,
+    min = field === 'profit' ? -2 : 0,
     top = 18,
     bottom = H - 22
   const y = (v) => top + ((max - v / 1000) / (max - min)) * (bottom - top)
   const bw = (W - pad - 4) / rows.length
-  const grid = [8, 4, 0]
+  const grid = [max, max / 2, 0]
     .map(
       (g) =>
         `<line x1="${pad}" x2="${W - 4}" y1="${y(g * 1000)}" y2="${y(g * 1000)}" stroke="var(--chart-grid)" ${g ? 'stroke-dasharray="2 4"' : ''}/><text x="${pad - 6}" y="${y(g * 1000) + 4}" text-anchor="end" font-size="${labelSize}" fill="var(--muted-fg)">${g}</text>`,
@@ -334,8 +336,28 @@ function bars(rows, W, H, { selected = -1, labelSize = 11, pad = 30 } = {}) {
     .join('')
   const best = rows.reduce((a, r) => (r.profit > a.profit ? r : a))
   const worst = rows.reduce((a, r) => (r.profit < a.profit ? r : a))
-  return `<svg width="${W}" height="${H}" role="img" aria-label="Чистий прибуток по місяцях, тис. USD: найбільший ${best.label}, ${k1(best.profit)}; найменший ${worst.label}, ${k1(worst.profit)}" style="display:block"><defs><pattern id="${id}" width="5" height="5" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="5" height="5" fill="oklch(0.84 0.183 85.3 / 0.12)"/><line x1="0" y1="0" x2="0" y2="5" stroke="var(--chart-1)" stroke-width="1.4"/></pattern></defs>${grid}${marks}</svg>`
+  return `<svg width="${W}" height="${H}" role="img" aria-label="${MODE_TITLE[field]} по місяцях, тис. USD: найбільший ${best.label}, ${k1(best.profit)}; найменший ${worst.label}, ${k1(worst.profit)}" style="display:block"><defs><pattern id="${id}" width="5" height="5" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="5" height="5" fill="oklch(0.84 0.183 85.3 / 0.12)"/><line x1="0" y1="0" x2="0" y2="5" stroke="var(--chart-1)" stroke-width="1.4"/></pattern></defs>${grid}${marks}</svg>`
 }
+// Chart metric (legacy FinanceChart modes): income, profit, expenses, salaries. Profit keeps the loss hatch.
+const MODES = [
+  ['income', 'mIncome'],
+  ['profit', 'lgProfit'],
+  ['expenses', 'mExpenses'],
+  ['salaries', 'mSalaries'],
+]
+const MODE_TITLE = {
+  income: 'Дохід',
+  profit: 'Чистий прибуток',
+  expenses: 'Витрати',
+  salaries: 'Зарплати',
+}
+// Touch: four 44 px options in a 2 x 2 grid under 640 (four labels do not fit one row at 320).
+const modeSeg = (on, touch, W = 999) =>
+  touch
+    ? `<div role="radiogroup" aria-label="${S.modeLabel[0]}" style="display:grid;grid-template-columns:repeat(${W < 560 ? 2 : 4},minmax(0,1fr));gap:4px;padding:3px;border-radius:12px;background:var(--surface);border:1px solid var(--border)">${MODES.map(([f, k]) => `<button type="button" role="radio" aria-checked="${f === on}" style="height:44px;border-radius:9px;border:0;font:inherit;font-size:15px;font-weight:500;${f === on ? 'background:var(--raised);color:var(--fg)' : 'background:none;color:var(--muted-fg)'}">${c(k)}</button>`).join('')}</div>`
+    : `<span role="radiogroup" aria-label="${S.modeLabel[0]}" class="row" style="gap:2px;padding:2px;border-radius:9px;background:var(--surface);border:1px solid var(--border)">${MODES.map(([f, k]) => `<button type="button" role="radio" aria-checked="${f === on}" style="height:28px;padding:0 12px;border-radius:7px;border:0;font:inherit;font-size:13px;font-weight:500;${f === on ? 'background:var(--raised);color:var(--fg)' : 'background:none;color:var(--muted-fg)'}">${c(k)}</button>`).join('')}</span>`
+const seriesLegend = (k) =>
+  `<div class="row" data-legend style="gap:14px;font-size:13px;flex-wrap:wrap">${c('unit', 'span', 'class="muted"')}<span class="row" style="gap:6px"><i aria-hidden="true" style="width:10px;height:10px;border-radius:2px;background:var(--chart-1)"></i>${c(k)}</span></div>`
 const legendRow = () =>
   `<div class="row" data-legend style="gap:14px;font-size:13px;flex-wrap:wrap">${c('unit', 'span', 'class="muted"')}<span class="row" style="gap:6px"><i aria-hidden="true" style="width:10px;height:10px;border-radius:2px;background:var(--chart-1)"></i>${c('lgProfit')}</span><span class="row" style="gap:6px"><i aria-hidden="true" style="width:10px;height:10px;border-radius:2px;background:repeating-linear-gradient(45deg,var(--chart-1) 0 1.5px,transparent 1.5px 4px);outline:1px solid var(--chart-1)"></i>${c('lgLoss')}</span></div>`
 // The selected month: the tooltip's key / value grid (keys left, amounts right, tabular), never a flowed line.
@@ -361,14 +383,16 @@ const periodSeg = (on, touch) =>
       ).replace('role="radiogroup"', `role="radiogroup" aria-label="${S.periodLabel[0]}"`)
     : `<span role="radiogroup" aria-label="${S.periodLabel[0]}" class="row" style="gap:2px;padding:2px;border-radius:9px;background:var(--surface);border:1px solid var(--border)">${PERIODS.map((k, i) => `<button type="button" role="radio" aria-checked="${i === on}" style="height:28px;padding:0 12px;border-radius:7px;border:0;font:inherit;font-size:13px;font-weight:500;${i === on ? 'background:var(--raised);color:var(--fg)' : 'background:none;color:var(--muted-fg)'}">${c(k)}</button>`).join('')}</span>`
 
-function chartCard({ W, touch, period = 1, sel = -1, plotH = 220 }) {
+function chartCard({ W, touch, period = 1, sel = -1, plotH = 220, mode = 'profit' }) {
   const rows = period === 2 ? MONTHLY : MONTHLY.slice(-12)
-  const total = sum(rows, 'profit')
+  const total = sum(rows, mode)
+  const modeKey = MODES.find(([f]) => f === mode)[1]
+  const titleKey = mode === 'profit' ? 'chartTitle' : modeKey
   return `<section class="card" aria-label="${S.chartTitle[0]}" style="padding:16px 16px 12px">
-  ${touch ? `<div style="margin-bottom:12px">${periodSeg(period, true)}</div>` : ''}<div class="row" style="gap:12px;align-items:flex-start"><div class="grow" style="min-width:0">${c('chartTitle', 'h2', 'class="t-foot muted" style="margin:0;font-weight:500"')}<div class="row" style="gap:8px;align-items:baseline;flex-wrap:wrap">${fx(signed(total), 'class="num" style="font-size:24px;line-height:30px;font-weight:700;letter-spacing:-0.02em;white-space:nowrap"')}${c(period === 2 ? 'forPeriodAll' : 'forPeriod12', 'span', 'class="t-foot muted"')}</div></div>${touch ? '' : periodSeg(period, false)}</div>
+  ${touch ? `<div class="col" style="gap:8px;margin-bottom:12px">${modeSeg(mode, true, W)}${periodSeg(period, true)}</div>` : `<div class="row" style="margin-bottom:12px">${modeSeg(mode, false)}</div>`}<div class="row" style="gap:12px;align-items:flex-start"><div class="grow" style="min-width:0">${c(titleKey, 'h2', 'class="t-foot muted" style="margin:0;font-weight:500"')}<div class="row" style="gap:8px;align-items:baseline;flex-wrap:wrap">${fx(mode === 'profit' ? signed(total) : money(total), 'class="num" style="font-size:24px;line-height:30px;font-weight:700;letter-spacing:-0.02em;white-space:nowrap"')}${c(period === 2 ? 'forPeriodAll' : 'forPeriod12', 'span', 'class="t-foot muted"')}</div></div>${touch ? '' : periodSeg(period, false)}</div>
   ${valueSlot(sel >= 0 ? rows[sel] : null, touch)}
-  <div style="margin-top:4px">${bars(rows, W, plotH, { selected: sel, labelSize: touch ? 11 : 12 })}</div>
-  <div style="margin-top:8px">${legendRow()}</div></section>`
+  <div style="margin-top:4px">${bars(rows, W, plotH, { selected: sel, labelSize: touch ? 11 : 12, field: mode })}</div>
+  <div style="margin-top:8px">${mode === 'profit' ? legendRow() : seriesLegend(modeKey)}</div></section>`
 }
 
 function partnersCard({ wallet = true, balanced = false } = {}) {
@@ -455,6 +479,7 @@ function content(cls, W, o) {
     state = 'ok',
     period = 1,
     sel = -1,
+    mode = 'profit',
     wallet = true,
     balanced = false,
     comp = 'ok',
@@ -480,7 +505,7 @@ function content(cls, W, o) {
       `${kpiGroup('allTime', ALLTIME(true), cls)}${stateBlock({ ic: 'chart-column', title: 'emptyTitle', text: 'emptyText' })}${partnersCard({ wallet: false, balanced: true })}${complianceSec(cls, { state: 'empty' })}`,
     )
   const chartW = o.chartW
-  const chart = chartCard({ W: chartW, touch, period, sel, plotH })
+  const chart = chartCard({ W: chartW, touch, period, sel, plotH, mode })
   const partners = partnersCard({ wallet, balanced })
   const pair = o.side
     ? `<div style="display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr);gap:16px;align-items:start">${chart}${partners}</div>`
@@ -584,6 +609,7 @@ const VARIANTS = [
   ['overview', {}],
   ['month-selected', { sel: 10 }],
   ['period-all', { period: 2 }],
+  ['mode-income', { mode: 'income' }],
   ['loading', { state: 'loading' }],
   ['empty', { state: 'empty' }],
   ['error', { state: 'error' }],

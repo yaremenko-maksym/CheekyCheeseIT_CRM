@@ -21,8 +21,10 @@
 - A1: the all-time KPI group keeps today's meaning (all time, server totals); it does not follow the period.
   The second KPI group keeps today's client-side figures from `computeExtraStats` (last month, average over all
   months, best month). Re-scoping them to the period is an open point (§12).
-- A1: the chart mode select (income / profit / expenses / salaries) is dropped. The chart answers one
-  question, net profit by month; the drill-down shows all four figures of the selected month.
+- A1: the chart mode switch (income / profit / expenses / salaries) stays, as in the legacy `FinanceChart`:
+  a segmented control «Показник графіка» (Дохід, Прибуток, Витрати, Зарплати) above the headline. The
+  headline, the bars and the legend follow the metric; the drill-down still shows all four figures of the
+  selected month. Default metric is «Прибуток» (net profit, with the loss hatch); legacy opens on «Дохід».
 - A1: the dashed placeholder section «Інші розділи» (HR, team, projects) is removed: it promises screens that
   do not exist.
 - A1: the wallet address is shown in full and wraps (owner rule: no «…» truncation of data); legacy shortens it.
@@ -64,7 +66,8 @@ KPIs, «Контроль доходів».
 ### 3.1 Phone (< 640): `*-320`, `*-375`
 
 - KPIs are key / value rows in a grouped box (Home rule 3): label wraps, the value is a fixed 150 px trailing track.
-- Chart card: the period segmented control on its own row, then the headline (period total), then the reserved
+- Chart card: the metric control (2 × 2 grid of 44 px options under 560 px, one row of four above), then the
+  period segmented control on its own row, then the headline (period total), then the reserved
   value slot (92 px), then the plot, then the legend. The slot shows a hint at rest; a tap on a bar fills it
   with the month grid (Чистий, Дохід, Витрати, Зарплати) and two 44 px steppers. Bars are not touch targets
   where a band is under 44 px; the steppers are.
@@ -80,8 +83,8 @@ Receiver list as on the phone.
 ### 3.3 Desktop (≥ 1024): `*-1024`, `*-1440`
 
 Sidebar + crumb header. KPI tiles in one row of four. At 1440 the chart takes two thirds and the partners card
-one third, top-aligned; at 1024 they stack. The period control is a compact segmented control in the chart
-card header. A click (or arrow-key focus) on a bar selects it; the slot under the headline shows the month
+one third, top-aligned; at 1024 they stack. The metric control is a compact segmented control on the first row
+of the chart card; the period control is a compact segmented control in the chart card header. A click (or arrow-key focus) on a bar selects it; the slot under the headline shows the month
 grid with 32 px steppers. Receivers are a table: Отримувач, Роль, Проєкти, Статус, toggle. The expanded row
 puts each missing project on the Status track.
 
@@ -108,18 +111,19 @@ Its error is local to the section, with «Повторити».
 
 ## 7. States (matrix)
 
-| State                | Frame base           | What changes                                                                       |
-| -------------------- | -------------------- | ---------------------------------------------------------------------------------- |
-| Default              | `overview`           | 12 months, no month selected, hint in the slot                                     |
-| Month selected       | `month-selected`     | Жовтень 2026 selected; month grid and steppers in the slot; plot does not move     |
-| Period: all          | `period-all`         | 14 bars; headline and its caption follow; KPIs unchanged                           |
-| Loading              | `loading`            | every block at its final size as a skeleton; one `role="status"`                   |
-| Empty                | `empty`              | zero totals; a state card in the chart's place; company account only; no receivers |
-| Error                | `error`              | summary failed: one alert card with «Повторити»; nothing else drawn                |
-| Offline              | `offline`            | a status banner on top; cached data stays                                          |
-| Income control error | `compliance-error`   | the section alone shows its error and «Повторити»                                  |
-| Receiver open        | `receiver-open`      | the first receiver lists its projects without counted income                       |
-| Balanced, no wallet  | `balanced-no-wallet` | equal balances; «Баланси вирівняно»; «Гаманець не налаштовано»                     |
+| State                | Frame base           | What changes                                                                                           |
+| -------------------- | -------------------- | ------------------------------------------------------------------------------------------------------ |
+| Default              | `overview`           | 12 months, no month selected, hint in the slot                                                         |
+| Month selected       | `month-selected`     | Жовтень 2026 selected; month grid and steppers in the slot; plot does not move                         |
+| Period: all          | `period-all`         | 14 bars; headline and its caption follow; KPIs unchanged                                               |
+| Metric: income       | `mode-income`        | «Дохід» selected; headline «Дохід» with the period total, income bars, one legend item; KPIs unchanged |
+| Loading              | `loading`            | every block at its final size as a skeleton; one `role="status"`                                       |
+| Empty                | `empty`              | zero totals; a state card in the chart's place; company account only; no receivers                     |
+| Error                | `error`              | summary failed: one alert card with «Повторити»; nothing else drawn                                    |
+| Offline              | `offline`            | a status banner on top; cached data stays                                                              |
+| Income control error | `compliance-error`   | the section alone shows its error and «Повторити»                                                      |
+| Receiver open        | `receiver-open`      | the first receiver lists its projects without counted income                                           |
+| Balanced, no wallet  | `balanced-no-wallet` | equal balances; «Баланси вирівняно»; «Гаманець не налаштовано»                                         |
 
 ## 8. Role variants
 
@@ -160,6 +164,7 @@ no-break space before the currency.
 | `marginSub`    | Маржа 33,2 %                                                   | Margin 33.2 %                                            |
 | `chartTitle`   | Чистий прибуток                                                | Net profit                                               |
 | `periodLabel`  | Період графіка                                                 | Chart period                                             |
+| `modeLabel`    | Показник графіка                                               | Chart metric                                             |
 | `p6`           | 6 міс.                                                         | 6 mo                                                     |
 | `p12`          | 12 міс.                                                        | 12 mo                                                    |
 | `pAll`         | Усі                                                            | All                                                      |
@@ -223,7 +228,7 @@ no-break space before the currency.
 
 ## 11. Frame index
 
-`assets/stats/<base>-<width>.png`, bases from §7, widths 320, 375, 768, 1024, 1440: 50 frames. Checks run by
+`assets/stats/<base>-<width>.png`, bases from §7, widths 320, 375, 768, 1024, 1440: 55 frames. Checks run by
 `node assets/src/render.mjs` (`measure`, `contrast`, `strings`, `asserts`).
 
 ## 12. Open points (owner: money / RBAC / data)
