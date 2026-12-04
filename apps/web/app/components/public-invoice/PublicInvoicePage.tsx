@@ -35,14 +35,11 @@ import { canonicalVerifyUrl, shareVerifyUrl } from './share'
 
 // Dot access: bracket access to `import.meta.env.VITE_*` is not statically
 // foldable by Vite (task-telemetry-env-gate hotfix).
-// Stryker disable all: build-time env fallback; the unit runtime has no VITE_API_URL to tell the branches apart.
 const API_URL =
+  // Stryker disable next-line ConditionalExpression,LogicalOperator,StringLiteral: `import.meta.env` always exists under Vite and Vitest, so the guard (and its `typeof` comparison) is always true.
   (typeof import.meta !== 'undefined' && import.meta.env
     ? (import.meta.env.VITE_API_URL as string | undefined)
     : undefined) ?? 'http://localhost:3001/api'
-
-// Stryker restore all
-// Stryker disable next-line BooleanLiteral: zod's omit mask reads key presence, not the value.
 const publicVerifySchema = invoiceVerifyResponseSchema.omit({ mixedCurrency: true })
 type PublicVerify = Omit<InvoiceVerifyResponse, 'mixedCurrency'>
 
@@ -94,7 +91,7 @@ const ROLE_LABEL = {
   COUNTERPARTY: msg`Контрагент`,
 } satisfies Record<PublicVerify['signatures'][number]['role'], MessageDescriptor>
 
-// Stryker disable StringLiteral: Tailwind classes and layout strings are visual only; the per-width screenshot fidelity check covers them.
+// Stryker disable StringLiteral: Tailwind class strings only (visual); the per-width screenshot fidelity check covers them.
 const COLUMN = 'mx-auto w-[min(100%_-_32px,800px)] sm:w-[min(100%_-_64px,800px)] print:w-full'
 const FOCUS =
   'focus-visible:ring-0 focus-visible:ring-offset-0 focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-offset-[3px] focus-visible:outline-primary'
@@ -107,6 +104,53 @@ const SECTION = 'border-t border-border p-4 sm:px-6 print:px-0'
 const H2 = 'mb-2 text-[17px] leading-[22px] font-semibold'
 const FOOT = 'text-[13px] leading-[18px]'
 const SIG_GRID = 'sm:grid sm:grid-cols-[112px_minmax(0,1fr)_156px_100px] sm:gap-3'
+// Stryker disable next-line ObjectLiteral: emptying the class map only drops styling; covered by the screenshot fidelity check.
+const C = {
+  noticeIcon: 'mt-px size-5',
+  page: 'public-invoice min-h-dvh bg-background text-foreground',
+  header: 'border-b border-border bg-card print:border-0',
+  bar: 'grid min-h-14 grid-cols-[auto_minmax(0,1fr)_auto] items-center sm:min-h-16',
+  brand: 'flex items-center gap-2',
+  mark: 'size-7 text-primary print:text-foreground',
+  brandName: 'hidden text-[15px] leading-5 font-semibold sm:inline',
+  title:
+    'col-start-2 text-center text-[17px] leading-[22px] font-semibold outline-none sm:col-start-3 sm:text-end',
+  spacer: 'w-7 sm:hidden',
+  srOnly: 'sr-only',
+  main: 'pt-6 pb-8 sm:py-8 print:pt-4 print:pb-0',
+  actions: 'mb-4 grid grid-cols-2 gap-2 sm:grid-cols-[156px_120px] sm:justify-end print:hidden',
+  notice: 'grid grid-cols-[20px_minmax(0,1fr)] gap-3 p-4 sm:px-6 print:hidden',
+  minW0: 'min-w-0',
+  noticeTitle: 'text-[20px] leading-[26px] font-semibold tracking-[-0.01em]',
+  noticeHelp: 'mt-1 text-[15px] leading-5 text-muted-foreground',
+  retry: 'mt-3',
+  enter: 'motion-safe:animate-in motion-safe:fade-in-0 motion-safe:duration-200',
+  summary: 'grid min-h-[108px] content-center gap-3 p-4 break-inside-avoid sm:p-6 print:px-0',
+  pill: 'inline-flex items-center gap-1.5 justify-self-start rounded-full bg-surface px-2 py-1 print:bg-transparent print:px-0',
+  iconSigned: 'size-4 text-emerald-400 print:text-foreground',
+  iconPending: 'size-4 text-muted-foreground',
+  amountLine: 'flex min-h-[34px] flex-wrap items-baseline justify-between gap-x-2',
+  muted15: 'text-[15px] leading-5 text-muted-foreground',
+  amount:
+    'ms-auto min-w-0 text-end text-[28px] leading-[34px] font-bold tracking-[-0.02em] tabular-nums [overflow-wrap:break-word]',
+  dl: 'divide-y divide-border text-[15px] leading-5',
+  mono: 'font-mono text-xs',
+  table: 'block w-full text-[15px] leading-5',
+  thead: 'sr-only sm:not-sr-only sm:block',
+  headRow: 'border-b border-border py-2 text-muted-foreground',
+  th: 'text-start font-normal',
+  tbody: 'block divide-y divide-border',
+  row: 'grid gap-1.5 py-3 break-inside-avoid',
+  num: 'tabular-nums',
+  footer:
+    'flex min-h-[52px] flex-wrap justify-between gap-x-4 gap-y-0.5 border-t border-border p-4 text-muted-foreground sm:px-6 print:px-0',
+  detailRow:
+    'grid min-h-[38px] grid-cols-[100px_minmax(0,1fr)] gap-3 py-2 break-inside-avoid sm:grid-cols-[148px_minmax(0,1fr)]',
+  muted: 'text-muted-foreground',
+  wrap: 'min-w-0 [overflow-wrap:anywhere]',
+  cell: 'grid grid-cols-[100px_minmax(0,1fr)] items-baseline gap-3 sm:block',
+  cellLabel: 'text-muted-foreground sm:hidden',
+}
 // Stryker restore StringLiteral
 
 export function PublicInvoicePage({ transactionId }: { transactionId: string }) {
@@ -158,64 +202,48 @@ export function PublicInvoicePage({ transactionId }: { transactionId: string }) 
     unavailable: {
       title: t`Рахунок недоступний`,
       help: t`Перевірте посилання або QR-код. За потреби попросіть відправника надіслати актуальне посилання.`,
-      icon: <FileX aria-hidden className="mt-px size-5" />,
+      icon: <FileX aria-hidden className={C.noticeIcon} />,
     },
     network: {
       title: t`Немає з’єднання`,
       help: t`Перевірте інтернет-з’єднання та спробуйте ще раз.`,
-      icon: <WifiOff aria-hidden className="mt-px size-5" />,
+      icon: <WifiOff aria-hidden className={C.noticeIcon} />,
     },
     service: {
       title: t`Не вдалося перевірити рахунок`,
       help: t`Спробуйте ще раз пізніше.`,
-      icon: <CircleAlert aria-hidden className="mt-px size-5" />,
+      icon: <CircleAlert aria-hidden className={C.noticeIcon} />,
     },
   }
   // Stryker disable next-line all: a Lingui macro needs a literal argument.
   const retryLabel = t({ message: 'Повторити', context: 'public-invoice' })
   const announcement = loading ? t`Перевіряємо рахунок` : failure ? notices[failure].title : ''
 
-  // Stryker disable StringLiteral: Tailwind classes and layout strings are visual only; the per-width screenshot fidelity check covers them.
   return (
-    <div className="public-invoice min-h-dvh bg-background text-foreground">
-      <header className="border-b border-border bg-card print:border-0">
-        <div
-          className={cn(
-            COLUMN,
-            'grid min-h-14 grid-cols-[auto_minmax(0,1fr)_auto] items-center sm:min-h-16',
-          )}
-        >
-          <div className="flex items-center gap-2">
-            <BrandMark variant="flat" className="size-7 text-primary print:text-foreground" />
-            <span aria-hidden className="hidden text-[15px] leading-5 font-semibold sm:inline">
+    <div className={C.page}>
+      <header className={C.header}>
+        <div className={cn(COLUMN, C.bar)}>
+          <div className={C.brand}>
+            <BrandMark variant="flat" className={C.mark} />
+            <span aria-hidden className={C.brandName}>
               CheekyCheeseIT
             </span>
           </div>
-          <h1
-            ref={headingRef}
-            tabIndex={-1}
-            className="col-start-2 text-center text-[17px] leading-[22px] font-semibold outline-none sm:col-start-3 sm:text-end"
-          >
+          <h1 ref={headingRef} tabIndex={-1} className={C.title}>
             <Trans>Перевірка рахунку</Trans>
           </h1>
-          <span aria-hidden className="w-7 sm:hidden" />
+          <span aria-hidden className={C.spacer} />
         </div>
       </header>
 
-      <p role="status" className="sr-only">
+      <p role="status" className={C.srOnly}>
         {announcement}
       </p>
 
-      <main
-        className={cn(COLUMN, 'pt-6 pb-8 sm:py-8 print:pt-4 print:pb-0')}
-        aria-busy={loading || undefined}
-      >
+      <main className={cn(COLUMN, C.main)} aria-busy={loading || undefined}>
         <div
           data-testid="invoice-verify-actions"
-          className={cn(
-            'mb-4 grid grid-cols-2 gap-2 sm:grid-cols-[156px_120px] sm:justify-end print:hidden',
-            !invoice && 'invisible',
-          )}
+          className={cn(C.actions, !invoice && 'invisible')}
           aria-hidden={!invoice || undefined}
           inert={!invoice || undefined}
         >
@@ -232,27 +260,16 @@ export function PublicInvoicePage({ transactionId }: { transactionId: string }) 
         {loading ? (
           <LoadingDocument />
         ) : failure ? (
-          <section
-            data-testid="invoice-verify-error"
-            className={cn(
-              DOCUMENT,
-              'grid grid-cols-[20px_minmax(0,1fr)] gap-3 p-4 sm:px-6 print:hidden',
-            )}
-          >
+          <section data-testid="invoice-verify-error" className={cn(DOCUMENT, C.notice)}>
             {notices[failure].icon}
-            <div className="min-w-0">
-              <h2
-                data-testid="invoice-verify-error-message"
-                className="text-[20px] leading-[26px] font-semibold tracking-[-0.01em]"
-              >
+            <div className={C.minW0}>
+              <h2 data-testid="invoice-verify-error-message" className={C.noticeTitle}>
                 {notices[failure].title}
               </h2>
-              <p className="mt-1 text-[15px] leading-5 text-muted-foreground">
-                {notices[failure].help}
-              </p>
+              <p className={C.noticeHelp}>{notices[failure].help}</p>
               {failure !== 'unavailable' && (
                 <Button
-                  className={cn(ACTION, 'mt-3')}
+                  className={cn(ACTION, C.retry)}
                   aria-disabled={busy || undefined}
                   onClick={onRetry}
                 >
@@ -268,7 +285,6 @@ export function PublicInvoicePage({ transactionId }: { transactionId: string }) 
       </main>
     </div>
   )
-  // Stryker restore StringLiteral
 }
 
 function InvoiceDocument({ invoice, checkedAt }: { invoice: PublicVerify; checkedAt: number }) {
@@ -287,42 +303,26 @@ function InvoiceDocument({ invoice, checkedAt }: { invoice: PublicVerify; checke
   ]
   // Stryker restore all
 
-  // Stryker disable StringLiteral: Tailwind classes and layout strings are visual only; the per-width screenshot fidelity check covers them.
   return (
-    <article
-      data-testid="invoice-verify-success"
-      className={cn(
-        DOCUMENT,
-        'motion-safe:animate-in motion-safe:fade-in-0 motion-safe:duration-200',
-      )}
-    >
-      <div className="grid min-h-[108px] content-center gap-3 p-4 break-inside-avoid sm:p-6 print:px-0">
-        <p
-          data-testid="invoice-verify-status-heading"
-          className={cn(
-            FOOT,
-            'inline-flex items-center gap-1.5 justify-self-start rounded-full bg-surface px-2 py-1 print:bg-transparent print:px-0',
-          )}
-        >
+    <article data-testid="invoice-verify-success" className={cn(DOCUMENT, C.enter)}>
+      <div className={C.summary}>
+        <p data-testid="invoice-verify-status-heading" className={cn(FOOT, C.pill)}>
           {signed ? (
             <CircleCheck
               aria-hidden
               data-testid="invoice-verify-icon-signed"
-              className="size-4 text-emerald-400 print:text-foreground"
+              className={C.iconSigned}
             />
           ) : (
-            <FileSignature aria-hidden className="size-4 text-muted-foreground" />
+            <FileSignature aria-hidden className={C.iconPending} />
           )}
           {i18n._(STATUS_LABEL[invoice.status])}
         </p>
-        <p className="flex min-h-[34px] flex-wrap items-baseline justify-between gap-x-2">
-          <span className="text-[15px] leading-5 text-muted-foreground">
+        <p className={C.amountLine}>
+          <span className={C.muted15}>
             <Trans>Сума</Trans>
           </span>
-          <strong
-            data-testid="invoice-verify-amount"
-            className="ms-auto min-w-0 text-end text-[28px] leading-[34px] font-bold tracking-[-0.02em] tabular-nums [overflow-wrap:break-word]"
-          >
+          <strong data-testid="invoice-verify-amount" className={C.amount}>
             {formatAmount(invoice.amount, invoice.currency)}
           </strong>
         </p>
@@ -332,10 +332,10 @@ function InvoiceDocument({ invoice, checkedAt }: { invoice: PublicVerify; checke
         <h2 id={detailsId} className={H2}>
           <Trans>Деталі рахунку</Trans>
         </h2>
-        <dl className="divide-y divide-border text-[15px] leading-5">
+        <dl className={C.dl}>
           <DetailRow label={t`Тип`}>{i18n._(TYPE_LABEL[invoice.type])}</DetailRow>
           <DetailRow label={t`ID транзакції`}>
-            <code className="font-mono text-xs">{invoice.transactionId}</code>
+            <code className={C.mono}>{invoice.transactionId}</code>
           </DetailRow>
         </dl>
       </section>
@@ -345,7 +345,7 @@ function InvoiceDocument({ invoice, checkedAt }: { invoice: PublicVerify; checke
           <Trans>Підписи ({invoice.signatures.length} з 2)</Trans>
         </h2>
         {invoice.signatures.length === 0 ? (
-          <p className="text-[15px] leading-5 text-muted-foreground">
+          <p className={C.muted15}>
             <Trans>Підписів немає</Trans>
           </p>
         ) : (
@@ -355,41 +355,29 @@ function InvoiceDocument({ invoice, checkedAt }: { invoice: PublicVerify; checke
             role="table"
             aria-labelledby={signaturesId}
             data-testid="invoice-verify-signatures-table"
-            className="block w-full text-[15px] leading-5"
+            className={C.table}
           >
-            <thead role="rowgroup" className="sr-only sm:not-sr-only sm:block">
-              <tr
-                role="row"
-                className={cn(FOOT, SIG_GRID, 'border-b border-border py-2 text-muted-foreground')}
-              >
+            <thead role="rowgroup" className={C.thead}>
+              <tr role="row" className={cn(FOOT, SIG_GRID, C.headRow)}>
                 {columns.map((label) => (
-                  <th
-                    key={label}
-                    role="columnheader"
-                    scope="col"
-                    className="text-start font-normal"
-                  >
+                  <th key={label} role="columnheader" scope="col" className={C.th}>
                     {label}
                   </th>
                 ))}
               </tr>
             </thead>
-            <tbody role="rowgroup" className="block divide-y divide-border">
+            <tbody role="rowgroup" className={C.tbody}>
               {invoice.signatures.map((s, i) => (
-                <tr
-                  key={`${s.role}-${i}`}
-                  role="row"
-                  className={cn('grid gap-1.5 py-3 break-inside-avoid', SIG_GRID)}
-                >
+                <tr key={i} role="row" className={cn(C.row, SIG_GRID)}>
                   <SigCell label={columns[0]}>{i18n._(ROLE_LABEL[s.role])}</SigCell>
                   <SigCell label={columns[1]}>{s.signerName}</SigCell>
                   <SigCell label={columns[2]}>
-                    <time dateTime={s.signedAt} className={cn(FOOT, 'tabular-nums')}>
+                    <time dateTime={s.signedAt} className={cn(FOOT, C.num)}>
                       {formatDate(s.signedAt, locale, 'dateTimeWithYear')}
                     </time>
                   </SigCell>
                   <SigCell label={columns[3]}>
-                    <code className="font-mono text-xs">{s.pdfHashShort}</code>
+                    <code className={C.mono}>{s.pdfHashShort}</code>
                   </SigCell>
                 </tr>
               ))}
@@ -398,49 +386,41 @@ function InvoiceDocument({ invoice, checkedAt }: { invoice: PublicVerify; checke
         )}
       </section>
 
-      <footer
-        className={cn(
-          FOOT,
-          'flex min-h-[52px] flex-wrap justify-between gap-x-4 gap-y-0.5 border-t border-border p-4 text-muted-foreground sm:px-6 print:px-0',
-        )}
-      >
+      <footer className={cn(FOOT, C.footer)}>
         <span>
           <Trans>Перевірено системою CheekyCheeseIT CRM</Trans>
         </span>
         <time
           dateTime={checked.toISOString()}
           data-testid="invoice-verify-checked-at"
-          className="tabular-nums"
+          className={C.num}
         >
           {formatDate(checked, locale, 'dateTimeWithYear')}
         </time>
       </footer>
     </article>
   )
-  // Stryker restore StringLiteral
 }
 
-// Stryker disable StringLiteral: Tailwind classes and layout strings are visual only; the per-width screenshot fidelity check covers them.
 function DetailRow({ label, children }: { label: string; children: ReactNode }) {
   return (
-    <div className="grid min-h-[38px] grid-cols-[100px_minmax(0,1fr)] gap-3 py-2 break-inside-avoid sm:grid-cols-[148px_minmax(0,1fr)]">
-      <dt className="text-muted-foreground">{label}</dt>
-      <dd className="min-w-0 [overflow-wrap:anywhere]">{children}</dd>
+    <div className={C.detailRow}>
+      <dt className={C.muted}>{label}</dt>
+      <dd className={C.wrap}>{children}</dd>
     </div>
   )
 }
 
 function SigCell({ label, children }: { label: string | undefined; children: ReactNode }) {
   return (
-    <td role="cell" className="grid grid-cols-[100px_minmax(0,1fr)] items-baseline gap-3 sm:block">
-      <span aria-hidden className={cn(FOOT, 'text-muted-foreground sm:hidden')}>
+    <td role="cell" className={C.cell}>
+      <span aria-hidden className={cn(FOOT, C.cellLabel)}>
         {label}
       </span>
-      <span className="min-w-0 [overflow-wrap:anywhere]">{children}</span>
+      <span className={C.wrap}>{children}</span>
     </td>
   )
 }
-// Stryker restore StringLiteral
 
 // Stryker disable all: aria-hidden loading placeholder, visual only; covered by the loading screenshots.
 const SK = 'motion-reduce:animate-none'
