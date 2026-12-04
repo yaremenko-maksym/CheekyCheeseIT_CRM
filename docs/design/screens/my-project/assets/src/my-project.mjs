@@ -410,9 +410,11 @@ function frameFor(base, w, h, { view = 'project', state = 'ok', ov = '' }) {
           ? toast(pos, 'copied', 'check')
           : ov === 'saved'
             ? toast(pos, 'savedToast', 'check', 44, true)
-            : ov === 'entry-confirm'
-              ? entryConfirm(w)
-              : ''
+            : ov === 'saved-first'
+              ? toast(pos, 'savedToast', 'check')
+              : ov === 'entry-confirm'
+                ? entryConfirm(w)
+                : ''
     html = phoneFrame(w, h, { view, state, overlay })
   } else if (w < 1024) {
     const pos = 'right:24px;bottom:24px;width:320px'
@@ -423,9 +425,11 @@ function frameFor(base, w, h, { view = 'project', state = 'ok', ov = '' }) {
           ? toast(pos, 'copied', 'check')
           : ov === 'saved'
             ? toast(pos, 'savedToast', 'check', 44, true)
-            : ov === 'entry-confirm'
-              ? entryConfirm(w)
-              : ''
+            : ov === 'saved-first'
+              ? toast(pos, 'savedToast', 'check')
+              : ov === 'entry-confirm'
+                ? entryConfirm(w)
+                : ''
     html = tabletFrame(w, h, { view, state, overlay })
   } else {
     const modal = w < 1440
@@ -437,9 +441,11 @@ function frameFor(base, w, h, { view = 'project', state = 'ok', ov = '' }) {
         ? toast(pos, 'copied', 'check')
         : ov === 'saved'
           ? toast(pos, 'savedToast', 'check', 32, true)
-          : ov === 'entry-confirm'
-            ? entryConfirm(w)
-            : '')
+          : ov === 'saved-first'
+            ? toast(pos, 'savedToast', 'check', 32)
+            : ov === 'entry-confirm'
+              ? entryConfirm(w)
+              : '')
     html = desktopFrame(w, h, { view, state, overlay, panel: side && !modal ? side : '' })
   }
   return { name: `${base}-${w}`, base, width: w, height: h, html: wrap(html, w), forbid: FORBID }
@@ -457,6 +463,8 @@ const VARIANTS = [
   ['legend-persona-edit', { view: 'legend', ov: 'persona' }],
   ['legend-new-entry', { view: 'legend', ov: 'entry' }],
   ['legend-entry-confirm', { view: 'legend', ov: 'entry-confirm' }],
+  // the first persona save cannot be undone: fullName is required and the legend has no DELETE
+  ['legend-saved-first', { view: 'legend', ov: 'saved-first' }],
   ['legend-saved', { view: 'legend', ov: 'saved' }],
 ]
 export function frames() {

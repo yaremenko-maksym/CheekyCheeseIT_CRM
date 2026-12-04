@@ -24,7 +24,9 @@
 - A1-4. The event-log placeholder drops its «—» and «…»: «Що сталося? Наприклад, клієнт запитав про освіту.»
 - A1-5. Saving the persona or the cover story saves at once with a snackbar and «Скасувати» (6 s): the save
   is `PUT /projects/:projectId/legend` (an upsert), so «Скасувати» puts the previous values back with the same
-  call. A log entry is append-only: `POST /projects/:projectId/legend/entries` has no edit or delete
+  call. The first persona save has no «Скасувати» (a plain success snackbar, `legend-saved-first`): there is no
+  previous legend to put back, `fullName` is required (`min(1)`) and the legend has no DELETE endpoint. A log
+  entry is append-only: `POST /projects/:projectId/legend/entries` has no edit or delete
   endpoint, so «Зберегти» in the entry form asks to confirm first («Додати запис до журналу?», the entry and
   its date as a label/value grid) and has no undo.
 
@@ -78,19 +80,20 @@ into «about the project» left and «mine» right. The legend is a dossier: two
 
 ## 5. States (matrix)
 
-| State         | Frame                                     | Notes                                                  |
-| ------------- | ----------------------------------------- | ------------------------------------------------------ |
-| filled        | `view-project`, `legend`                  |                                                        |
-| loading       | `project-loading`                         | skeleton cards the size of the real ones               |
-| none          | `project-none`                            | «Вас ще не додали до проєкту»                          |
-| error         | `project-error`                           | `role="alert"`, «Повторити»                            |
-| offline       | `view-project-offline`                    | banner under the identity block; passwords unavailable |
-| picker        | `project-switch`                          | two or more projects                                   |
-| copied        | `view-project-copied`                     | value shown, snackbar                                  |
-| empty         | `legend-empty`                            | persona, cover story and log empty                     |
-| forms         | `legend-persona-edit`, `legend-new-entry` |                                                        |
-| entry confirm | `legend-entry-confirm`                    | confirm before an append-only entry; no undo           |
-| saved         | `legend-saved`                            | snackbar with «Скасувати» (6 s), progress line         |
+| State         | Frame                                     | Notes                                                       |
+| ------------- | ----------------------------------------- | ----------------------------------------------------------- |
+| filled        | `view-project`, `legend`                  |                                                             |
+| loading       | `project-loading`                         | skeleton cards the size of the real ones                    |
+| none          | `project-none`                            | «Вас ще не додали до проєкту»                               |
+| error         | `project-error`                           | `role="alert"`, «Повторити»                                 |
+| offline       | `view-project-offline`                    | banner under the identity block; passwords unavailable      |
+| picker        | `project-switch`                          | two or more projects                                        |
+| copied        | `view-project-copied`                     | value shown, snackbar                                       |
+| empty         | `legend-empty`                            | persona, cover story and log empty                          |
+| forms         | `legend-persona-edit`, `legend-new-entry` |                                                             |
+| entry confirm | `legend-entry-confirm`                    | confirm before an append-only entry; no undo                |
+| first save    | `legend-saved-first`                      | plain success snackbar, no «Скасувати» (nothing to restore) |
+| saved         | `legend-saved`                            | snackbar with «Скасувати» (6 s), progress line              |
 
 ## 6. Role variants
 
@@ -192,9 +195,10 @@ JUNIOR only. No other role reaches these routes; no MANAGER variant is needed.
 | `legend-persona-edit`  | 320, 375, 768, 1024, 1440 |
 | `legend-new-entry`     | 320, 375, 768, 1024, 1440 |
 | `legend-entry-confirm` | 320, 375, 768, 1024, 1440 |
+| `legend-saved-first`   | 320, 375, 768, 1024, 1440 |
 | `legend-saved`         | 320, 375, 768, 1024, 1440 |
 
-Files: `assets/my-project/<frame>-<width>.png` (65 frames).
+Files: `assets/my-project/<frame>-<width>.png` (70 frames).
 
 <!-- /FRAMES -->
 

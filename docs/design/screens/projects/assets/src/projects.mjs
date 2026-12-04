@@ -132,11 +132,6 @@ export const strings = {
     'The project goes to the archive, and 2 active juniors get detached from it. The senior and the team stay. The financial history (transactions, invoices) stays available.',
   ],
   kProjectName: ['Проєкт', 'Project'],
-  kDetached: ['Відвʼяжуться', 'Get detached'],
-  archPending: [
-    'Незакриті транзакції, що чекають виплати (2). Вони залишаться в системі і підлягатимуть виплаті.',
-    'Open transactions awaiting payout (2). They stay in the system and will still be paid.',
-  ],
   archType: ['Для підтвердження введіть назву проєкту', 'To confirm, type the project name'],
   archiveAct2: ['Архівувати', 'Archive'],
   // create
@@ -510,10 +505,9 @@ const rateSheet = (w) =>
   `<div class="scrim"></div><div class="sheet" data-ov role="alertdialog" aria-modal="true" aria-label="${S.rateTitle[0]}" style="display:flex;flex-direction:column;padding-top:20px">${rateBody()}<div class="col" style="gap:8px;padding:8px 20px ${safeBottom(w) + 8}px"><button type="button" class="btn primary">${c('save')}</button><button type="button" class="btn secondary">${c('cancel')}</button></div></div>`
 const rateDialog = (touch) =>
   `${scrim}<div data-ov role="alertdialog" aria-modal="true" aria-label="${S.rateTitle[0]}" style="position:absolute;z-index:80;left:50%;top:50%;transform:translate(-50%,-50%);width:440px;padding:20px 0 16px;border-radius:16px;background:var(--popover);border:1px solid var(--border)">${rateBody()}<div class="row" style="gap:8px;padding:12px 20px 0;justify-content:flex-end"><button type="button" class="btn secondary" style="min-height:${touch ? 44 : 36}px">${c('cancel')}</button><button type="button" class="btn primary" style="min-height:${touch ? 44 : 36}px">${c('save')}</button></div></div>`
-// Archive (ADMIN): today's confirm, restyled. Typed name, impact as a label/value grid, pending payouts.
+// Archive (ADMIN): today's confirm, restyled. Typed name and the impact text (the project impact has only activeMembersCount).
 const archBody = () =>
-  `${c('archTitle', 'div', 'class="t-head" style="padding:0 20px"')}${c('archText', 'div', 'class="t-foot muted" style="padding:4px 20px 0"')}<dl data-keytrack style="padding:8px 20px 0">${kv('kProjectName', fx(PRJ.name))}${kv('kDetached', fx('Марко Тест, Ліна Приклад'))}</dl>
-  <div style="margin:8px 20px 0;padding:10px 12px;border-radius:12px;border:1px solid oklch(0.4 0.1 25 / 0.5);background:oklch(0.25 0.05 25 / 0.35)">${c('archPending', 'div', 'class="t-foot" style="font-weight:500"')}<div class="col" style="gap:4px;margin-top:6px">${['Виплата, Марко Тест', 'Виплата, Ліна Приклад'].map((n, i) => `<div class="row" style="gap:8px;font-size:14px">${fx(n, 'class="grow"')}${fx(['1 200 USD', '850 USD'][i], 'class="num" style="flex:none"')}</div>`).join('')}</div></div>
+  `${c('archTitle', 'div', 'class="t-head" style="padding:0 20px"')}${c('archText', 'div', 'class="t-foot muted" style="padding:4px 20px 0"')}<dl data-keytrack style="padding:8px 20px 0">${kv('kProjectName', fx(PRJ.name))}</dl>
   <div style="padding:12px 20px 4px">${c('archType', 'label', 'class="t-foot muted" for="arch-name" style="display:block;margin-bottom:6px"')}<div id="arch-name" role="textbox" aria-label="${S.archType[0]}" class="row" style="height:48px;padding:0 12px;border-radius:12px;background:var(--surface);border:1px solid var(--input-border);font-size:16px">${fx(PRJ.name)}</div></div>`
 const archSheet = (w) =>
   `<div class="scrim"></div><div class="sheet" data-ov role="alertdialog" aria-modal="true" aria-label="${S.archTitle[0]}" style="display:flex;flex-direction:column;padding-top:20px">${archBody()}<div class="col" style="gap:8px;padding:8px 20px ${safeBottom(w) + 8}px"><button type="button" class="btn secondary" style="color:var(--destructive)">${c('archiveAct2')}</button><button type="button" class="btn secondary" style="font-weight:700">${c('cancel')}</button></div></div>`

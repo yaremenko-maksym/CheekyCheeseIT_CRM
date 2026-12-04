@@ -25,8 +25,10 @@ A1 decisions taken by the designer (reversible within one PR), recorded for the 
   no «…» (owner rule), and it fits one line at 320. Search still matches the senior name.
 - A1-3. The phone row shows the junior count («2») next to the senior name, never the junior names: the
   people line stays one line at 320. Names live in the detail «Склад» tab and in the desktop table tooltip.
-- A1-4. Archiving keeps today's confirm (`ArchiveConfirmDialog`), drawn with v2 primitives: the impact text,
-  a label/value grid (Проєкт, Відвʼяжуться), the pending-payout list and the typed project name. No instant
+- A1-4. Archiving keeps today's confirm (`ArchiveConfirmDialog`), drawn with v2 primitives: the impact text
+  (from `GET /projects/:id/archive-impact`, which for a project returns only `activeMembersCount`), the
+  project name as a label/value row and the typed project name. No pending-payout list: today's dialog shows
+  it only for a user or a team. No instant
   archive with undo: `archive` sets `leftAt` on the active members, so unarchive is not a lossless reverse
   (owner rule: undo only where an endpoint can undo). Unarchive keeps today's cascade modal.
 - A1-5. A rate change in the edit form asks to confirm with a «Було / Стане» grid (money). Every other field
@@ -148,7 +150,7 @@ pane header. Create opens the 400 px side panel; the rate confirm is a centred a
 | create          | `create`                                     | sheet / side panel                                                  |
 | detail          | `view-overview`, `view-team`, `view-finance` | identity block and tabs never move between tabs                     |
 | rate confirm    | `view-rate-confirm`                          | money confirm grid                                                  |
-| archive confirm | `view-archive-confirm`                       | typed name, impact grid, pending payouts; no undo                   |
+| archive confirm | `view-archive-confirm`                       | typed name, impact text, project name; no undo                      |
 | teamless        | `senior-teamless`                            | SENIOR without a team                                               |
 
 The «Відхилені» tab uses the archive layout with the «Відхилений» pill and the reason on line 2 (as today);
@@ -273,8 +275,6 @@ it is not drawn separately.
 | `archTitle`     | Архівувати проєкт                                                                                                                                                        | Archive the project                                                                                                                                                       |
 | `archText`      | Проєкт піде в архів, від нього буде відвʼязано 2 активних джуніорів. Сеньйор і команда в архів не підуть. Фінансова історія (транзакції, рахунки) залишається доступною. | The project goes to the archive, and 2 active juniors get detached from it. The senior and the team stay. The financial history (transactions, invoices) stays available. |
 | `kProjectName`  | Проєкт                                                                                                                                                                   | Project                                                                                                                                                                   |
-| `kDetached`     | Відвʼяжуться                                                                                                                                                             | Get detached                                                                                                                                                              |
-| `archPending`   | Незакриті транзакції, що чекають виплати (2). Вони залишаться в системі і підлягатимуть виплаті.                                                                         | Open transactions awaiting payout (2). They stay in the system and will still be paid.                                                                                    |
 | `archType`      | Для підтвердження введіть назву проєкту                                                                                                                                  | To confirm, type the project name                                                                                                                                         |
 | `archiveAct2`   | Архівувати                                                                                                                                                               | Archive                                                                                                                                                                   |
 | `newTitle`      | Новий проєкт                                                                                                                                                             | New project                                                                                                                                                               |
