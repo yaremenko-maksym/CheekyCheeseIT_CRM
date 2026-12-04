@@ -99,6 +99,13 @@ describe('sitemap envelope observation (backlog from PR #1583)', () => {
     expect(observed).not.toContain(fingerprintOf(WITH_PARTS, childBody))
   })
 
+  it('observes an index that decodes but names no allowed child, though the run stops (SR-M-1)', async () => {
+    const indexBody = index(`${ORIGIN}/other.xml`)
+    const { observed, batch } = await run(WITH_PARTS, [robots, { bodyText: indexBody }])
+    expect(observed).toEqual([fingerprintOf(WITH_PARTS, indexBody)])
+    expect(batch.outcome).not.toBe('SUCCEEDED')
+  })
+
   it('observes nothing when the first document does not decode', async () => {
     const { observed, batch } = await run(SITE, [robots, { bodyText: '<not-xml' }])
     expect(observed).toEqual([])

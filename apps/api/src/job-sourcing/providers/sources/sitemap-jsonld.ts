@@ -491,18 +491,29 @@ interface Listing {
   readonly whole: boolean
 }
 
+/** A listing that failed; `fingerprint` is set when the document decoded but its content was refused. */
+interface ListingFailure {
+  readonly ok: false
+  readonly message: string
+  readonly fingerprint?: string | undefined
+}
+
 function readListing(
   site: SitemapJsonLdSite,
   bodyText: string,
   partPattern: RegExp | undefined,
-): Listing | { readonly ok: false; readonly message: string } {
+): Listing | ListingFailure {
   const decoded = decodeSitemap(site, bodyText)
   if (!decoded.ok) return decoded
   if (partPattern !== undefined && decoded.root.localName === 'sitemapindex') {
     const allowed = allowedPartsOf(partPattern, decoded.root)
     const parts = pickParts(allowed)
     if (parts.length === 0)
-      return { ok: false, message: 'the index names no allowed child sitemap' }
+      return {
+        ok: false,
+        message: 'the index names no allowed child sitemap',
+        fingerprint: decoded.fingerprint,
+      }
     return {
       ok: true,
       jobs: [],
@@ -514,7 +525,7 @@ function readListing(
   const listed = jobsOf(site, decoded.root)
   return listed.ok
     ? { ok: true, jobs: listed.jobs, parts: [], fingerprint: decoded.fingerprint, whole: true }
-    : listed
+    : { ...listed, fingerprint: decoded.fingerprint }
 }
 
 const emptyCounts = (): CollectionCounts => ({
@@ -706,11 +717,14 @@ export async function collectSitemapJsonLd(
 
   /**
    * One sitemap document: fetched, decoded and read as a job list (or, given `partPattern`, as an index
-   * of child sitemaps), with exactly ONE request report. null when the run must stop.
+   * of child sitemaps), with exactly ONE request report. null when the run must stop. `observe`: the
+   * run's first document observes its envelope fingerprint whenever it decoded, even when its content
+   * then stops the run; child sitemaps never observe (no resume in this collector).
    */
   const readSitemap = async (
     url: string,
     partPattern: RegExp | undefined,
+    observe: boolean,
   ): Promise<Listing | null> => {
     if (!(await beforeRequest(url))) return null
     const requestUrl = site.sitemapRequestUrl?.(url) ?? url
@@ -730,7 +744,7 @@ export async function collectSitemapJsonLd(
       return null
     }
     // H-2: an unfollowed redirect on a sitemap is drift: the site moved it, and we never follow.
-    const read: Listing | { ok: false; message: string } =
+    const read: Listing | ListingFailure =
       listed.status >= 300
         ? { ok: false, message: `redirected (HTTP ${listed.status})` }
         : readListing(site, listed.bodyText, partPattern)
@@ -744,6 +758,7 @@ export async function collectSitemapJsonLd(
         ? null
         : { code: 'PARSE_DRIFT', message: `sitemap: ${read.message}`, status: listed.status },
     )
+    if (observe && read.fingerprint !== undefined) ctx.observeEnvelope?.(read.fingerprint)
     if (!read.ok) {
       stop = 'ERROR'
       return null
@@ -751,16 +766,13 @@ export async function collectSitemapJsonLd(
     return read
   }
 
-  const first = await readSitemap(site.sitemapUrl, site.sitemapPart)
+  const first = await readSitemap(site.sitemapUrl, site.sitemapPart, true)
   if (first === null) return finish()
-  // Once per run, the first document only: child sitemaps are never observed (no resume in this collector).
-  // Stryker disable next-line ConditionalExpression: equivalent, a successful sitemap decode always carries a fingerprint (xmlEnvelopeFingerprint), so the guard only narrows the optional type
-  if (first.fingerprint !== undefined) ctx.observeEnvelope?.(first.fingerprint)
   const jobs = first.jobs
   const seen = new Set<string>()
   for (const part of first.parts) {
     page += 1
-    const listed = await readSitemap(part, undefined)
+    const listed = await readSitemap(part, undefined, false)
     if (listed === null) return finish()
     for (const j of listed.jobs) {
       if (seen.has(j.id)) continue
