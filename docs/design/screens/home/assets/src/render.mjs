@@ -149,6 +149,20 @@ function inPage(coarse) {
     for (const hs of Object.values(byTop))
       if (Math.max(...hs) - Math.min(...hs) > 1) out.offGrid.push(`tiles ${hs.join('/')}`)
   }
+  // Overlap: inside a row, the type label never runs into the project (fixed type track).
+  for (const t of document.querySelectorAll('.txn .typ')) {
+    const pr = t.parentElement.querySelector('.proj')
+    const a = t.getBoundingClientRect()
+    const b = pr?.getBoundingClientRect()
+    // only when both sit on one line: below 552 the meta line wraps the project under the type
+    if (
+      pr &&
+      pr.textContent.trim() &&
+      Math.abs(a.top - b.top) < 4 &&
+      a.left + t.scrollWidth > b.left + 0.5
+    )
+      out.offGrid.push(`type overlaps project «${t.textContent.trim()}»`)
+  }
   // Contrast: text colour against the first opaque background up the tree, both resolved through a canvas.
   const cv = document.createElement('canvas').getContext('2d', { willReadFrequently: true })
   const rgb = (c) => {

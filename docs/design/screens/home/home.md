@@ -19,7 +19,7 @@ A1 decisions taken by the designer (reversible within this PR):
 1. **Title.** The screen keeps the nav label «Дашборд» (`DEST['/']` in the foundation nav model) as its large
    title on the phone, its tablet pane title and its desktop crumb «Огляд › Дашборд». No greeting, no hero card.
 2. **One block order per role on every class.** The class changes only the columns (phone: key / value rows;
-   tablet: 2 tiles per row; desktop: one row of tiles; SENIOR at ≥ 1280: list and earnings side by side).
+   tablet: 3 tiles in one row, 4 tiles as 2 × 2; desktop: one row of tiles; SENIOR at ≥ 1280: list and earnings side by side).
 3. **KPIs on the phone are key / value rows, not tiles.** A money value («2 740,00 USD») does not fit a half-width
    tile at 320 without wrapping or shrinking; a row gives the label the free width and the value a fixed trailing
    track (OD-7).
@@ -104,10 +104,10 @@ no variant drawn (scope PRs not merged); when it gets a home, it is a new row in
 - **Phone (< 640)** — `*-320`, `*-375`, `*-full-375`. Foundation tab screen: large title «Дашборд», bell, tab bar,
   FAB (role quick-add). Margins 16 (12 under 360). Sections 20 apart, each with a 24 px header row (over-line title
   - optional trailing action). «Зведення» is a grouped list of key / value rows: label wraps, value on a fixed
-    trailing track, tabular. Lists are foundation `txnRow`s: title + amount on line 1, type (+ project) and the status
+    trailing track, tabular. Lists are foundation `txnRow`s (type track 128 from 552 px, because «Виплата сеньйору» is longer than the foundation's 72): title + amount on line 1, type (+ project) and the status
     pill on line 2, the action on line 3 in the text column. ADMIN reaches home through «Ще» (its tab bar has no
     «Дашборд», foundation TABS).
-- **Tablet (640–1023)** — `*-768`. Rail + one pane, pane title row with the bell; KPI tiles 2 per row, the same
+- **Tablet (640–1023)** — `*-768`. Rail + one pane, pane title row with the bell; KPI tiles: 3 in one row (SENIOR, HR), 4 as 2 × 2 (ADMIN, DROP), so no row has a hole; the same
   lists full width.
 - **Desktop (≥ 1024)** — `*-1024`, `*-1440`, `*-full-1440`, `senior-1280`. Sidebar, header crumb «Огляд › Дашборд»,
   header primary = the role's first quick-add («Нова транзакція»; HR «Нова співбесіда»). KPI tiles in one row
@@ -268,3 +268,22 @@ first opaque background, WCAG AA).
    reject already asks for a reason.
 2. **MANAGER home (RBAC).** Not drawn; MANAGER leaves for `/profile` today. Recommendation: decide after the MANAGER
    scope PRs merge; this spec reserves a row in §2.1.
+
+## 6. Frame index (`assets/home/`)
+
+Per role (`admin`, `senior`, `hr`, `drop`):
+
+| Frame                         | Width × height | What                                         |
+| ----------------------------- | -------------- | -------------------------------------------- |
+| `<role>-320`, `<role>-375`    | 320, 375       | phone, first viewport                        |
+| `<role>-full-375`             | 375            | phone, the whole scroll (cropped at its end) |
+| `<role>-768`                  | 768 × 1024     | tablet, rail + one pane                      |
+| `<role>-1024`, `<role>-1440`  | 1024, 1440     | desktop, first viewport                      |
+| `<role>-full-1440`            | 1440           | desktop, the whole page                      |
+| `<role>-loading-375`, `-1440` |                | skeleton                                     |
+| `<role>-error-375`, `-1440`   |                | error card with «Повторити»                  |
+| `<role>-offline-375`          |                | cached blocks under the offline strip        |
+| `<role>-empty-375`, `-1440`   |                | no rows (not HR: HR has no list)             |
+
+Extra: `senior-1280` (two-column split), `admin-confirm-375` (sheet), `admin-confirm-1440` (dialog),
+`junior-pending-375`. Check counters: `assets/home/checks.json`.

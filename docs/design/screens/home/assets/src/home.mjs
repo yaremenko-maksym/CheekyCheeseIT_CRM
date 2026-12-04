@@ -46,7 +46,8 @@ function withRole(role, fn) {
 function body(role, { state = 'ok', cls = 'phone', W = 343, split = false } = {}) {
   const phone = cls === 'phone'
   const touch = cls !== 'desk'
-  const cols = (n) => (cls === 'tablet' ? Math.min(n, 2) : n)
+  // Tablet: 3 tiles stay one row (no hole); 4 tiles go 2 × 2.
+  const cols = (n) => (cls === 'tablet' && n > 3 ? 2 : n)
   const strip = state === 'offline' ? offlineStrip() : ''
   if (state === 'error') return errorCard({ touch })
   const empty = state === 'empty'
@@ -169,6 +170,8 @@ const juniorPending = (w, h) =>
   )
 
 // ---------- Frame list ----------
+// Home lists carry longer type labels («Виплата сеньйору»): from 552 px the type track is 128, one track for every row.
+const HOME_CSS = '@container (min-width:552px){.txn .typ{width:128px}}'
 const TALL = 3000
 const F = (name, w, h, html, o = {}) => ({
   name,
@@ -176,7 +179,7 @@ const F = (name, w, h, html, o = {}) => ({
   h,
   dpr: o.dpr ?? 2,
   fit: o.fit,
-  html: page(html, { width: w }),
+  html: page(html, { width: w, extraCss: HOME_CSS }),
 })
 const ROLES = ['ADMIN', 'SENIOR', 'HR', 'DROP']
 const slug = (r) => r.toLowerCase()

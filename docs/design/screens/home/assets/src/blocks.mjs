@@ -19,7 +19,7 @@ import {
 } from './data.mjs'
 
 // Skeleton = the real block with its text painted as bars (OD-4: same geometry by construction).
-export const SKEL_CSS = `<style>.skel :is(.t-over,.t-foot,.t-body,.t-head,.t-title,.amount,.kv-l,.kv-v,.kpi-v,.pill,.btn,.lead,.bar,.spark){color:transparent!important;background:linear-gradient(90deg,oklch(0.2 0 0),oklch(0.24 0 0),oklch(0.2 0 0))!important;border-color:transparent!important;border-radius:6px;box-shadow:none!important}.skel :is(svg,i){visibility:hidden}</style>`
+export const SKEL_CSS = `<style>.skel :is(.t-over,.t-foot,.t-body,.t-head,.t-title,.amount,.kv-l,.kv-v,.kpi-v,.pill,.btn,.lead,.bar,.spark){color:transparent!important;background:linear-gradient(90deg,oklch(0.2 0 0),oklch(0.24 0 0),oklch(0.2 0 0))!important;border-color:transparent!important;border-radius:6px;box-shadow:none!important}.skel :is(svg,i){visibility:hidden}.skel h2.grow{flex:none}</style>`
 
 // A grouped list on the screen's own margins (no inset, keeps its frame below 360 px too).
 export const GROUP_ST = 'margin:0;border:1px solid var(--border);border-radius:var(--r-xl)'
@@ -130,7 +130,7 @@ const inProgress = (rows, { empty = false } = {}) =>
     ),
     toolbar: empty
       ? ''
-      : `<button type="button" class="btn ghost sm" style="margin:-10px -12px -10px 0">${icon('plus', { size: 15 })}Додати дохід</button>`,
+      : `<button type="button" class="btn ghost sm" style="margin:-10px 0;padding-right:0">${icon('plus', { size: 15 })}Додати дохід</button>`,
   })
 export const SENIOR_LIST = (o) => inProgress(SENIOR_ROWS, o)
 export const DROP_LIST = (o) => inProgress(DROP_ROWS, o)
@@ -156,7 +156,7 @@ export const shareStrip = () =>
 export function earnings({ W = 343 } = {}) {
   const max = Math.max(...SENIOR.history.map(([, v]) => v))
   const n = SENIOR.history.length
-  const bw = Math.floor((W - 32 - (n - 1) * 8) / n)
+  const bw = Math.floor((W - 34 - (n - 1) * 8) / n)
   const bars = SENIOR.history
     .map(
       ([m, v], i) =>
