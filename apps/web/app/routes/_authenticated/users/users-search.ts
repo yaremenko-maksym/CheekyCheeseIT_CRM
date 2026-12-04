@@ -1,0 +1,125 @@
+/**
+ * Users list URL state (spec `docs/design/screens/users/users.md` §2.1, M9) and the client
+ * derivation over the cached list (search, role, sort cost 0 requests, as before). Pure, so it is
+ * unit-tested without the router or the query client.
+ */
+import { z } from 'zod'
+import { roleSchema, type TechnicalRole, type UserProfileDto } from '@crm/shared'
+import { matchesUserQuery, type SortDir, type SortKey } from '@/components/users/constants'
+
+export type UsersStatus = 'active' | 'archived' | 'all'
+export type UsersSortKey = 'name' | 'role' | 'added'
+export type UsersSort = UsersSortKey | `-${UsersSortKey}`
+
+export type UsersSearch = {
+  /** `active` is the default and is omitted. */
+  status?: Exclude<UsersStatus, 'active'>
+  role?: UserProfileDto['role']
+  /** `name` is the default and is omitted; a `-` prefix means descending. */
+  sort?: UsersSort
+  q?: string
+}
+
+const SORTS = ['name', '-name', 'role', '-role', 'added', '-added'] as const
+
+// Each field drops an invalid value on its own (`.catch(undefined)`): one bad parameter never
+// discards the others, and `validateSearch` never throws.
+const usersSearchSchema = z.object({
+  status: z.enum(['active', 'archived', 'all']).optional().catch(undefined),
+  role: roleSchema.optional().catch(undefined),
+  sort: z.enum(SORTS).optional().catch(undefined),
+  q: z.coerce.string().trim().min(1).max(200).optional().catch(undefined),
+  // Old links: `?archived=true` (the router parses it to a boolean, a hand-written link may not).
+  archived: z.union([z.boolean(), z.string()]).optional().catch(undefined),
+})
+
+/** `validateSearch` for `/users`. Defaults are omitted so the URL stays short. */
+export function parseUsersSearch(raw: Record<string, unknown>): UsersSearch {
+  const parsed = usersSearchSchema.parse(raw)
+  const out: UsersSearch = {}
+  const legacyArchived = parsed.archived === true || parsed.archived === 'true'
+  const status = parsed.status ?? (legacyArchived ? 'archived' : undefined)
+  if (status !== undefined && status !== 'active') out.status = status
+  if (parsed.role !== undefined) out.role = parsed.role
+  if (parsed.sort !== undefined && parsed.sort !== 'name') out.sort = parsed.sort
+  if (parsed.q !== undefined) out.q = parsed.q
+  return out
+}
+
+/** True when the raw search still carries the old `archived` parameter (rewrite with replace). */
+export function isLegacyArchivedLink(raw: Record<string, unknown>): boolean {
+  return 'archived' in raw
+}
+
+export type UsersSearchPatch = {
+  status?: UsersStatus | undefined
+  role?: UserProfileDto['role'] | undefined
+  sort?: UsersSort | undefined
+  q?: string | undefined
+}
+
+/** Applies a change; `undefined` removes the parameter. Re-parsed, so defaults drop out. */
+export function patchUsersSearch(current: UsersSearch, patch: UsersSearchPatch): UsersSearch {
+  return parseUsersSearch({ ...current, ...patch })
+}
+
+/** The query-key segment, unchanged from the legacy screen: `['users-admin', { archived }]`. */
+export function usersArchivedKey(search: UsersSearch): 'active' | 'true' | 'all' {
+  if (search.status === 'archived') return 'true'
+  if (search.status === 'all') return 'all'
+  return 'active'
+}
+
+/** The `GET /users?archived=` value; '' sends no parameter (active users). */
+export function usersFetchParam(search: UsersSearch): '' | 'true' | 'all' {
+  const key = usersArchivedKey(search)
+  return key === 'active' ? '' : key
+}
+
+const SORT_KEY: Record<UsersSortKey, SortKey> = {
+  name: 'displayName',
+  role: 'role',
+  added: 'createdAt',
+}
+
+export function sortParts(sort: UsersSort | undefined): { key: SortKey; dir: SortDir } {
+  const s = sort ?? 'name'
+  const desc = s.startsWith('-')
+  return { key: SORT_KEY[(desc ? s.slice(1) : s) as UsersSortKey], dir: desc ? 'desc' : 'asc' }
+}
+
+/** Narrowing filters (search, role): they decide the filtered-empty copy. */
+export function hasActiveFilters(search: UsersSearch): boolean {
+  return search.q !== undefined || search.role !== undefined
+}
+
+function sortValue(u: UserProfileDto, key: SortKey): string | number {
+  if (key === 'createdAt') return new Date(u.createdAt).getTime()
+  if (key === 'email') return u.email
+  if (key === 'role') return u.role
+  return u.displayName
+}
+
+/**
+ * Search, role filter and sort over the loaded list, the legacy comparison kept as is (plain
+ * `<` on the raw value, stable for equal keys). Never mutates the input.
+ */
+export function deriveUsersList(
+  users: readonly UserProfileDto[] | undefined,
+  search: UsersSearch,
+  label: (role: TechnicalRole) => string,
+): UserProfileDto[] {
+  if (!users) return []
+  const { key, dir } = sortParts(search.sort)
+  const sign = dir === 'asc' ? 1 : -1
+  return users
+    .filter((u) => (search.q ? matchesUserQuery(u, search.q, label) : true))
+    .filter((u) => (search.role ? u.role === search.role : true))
+    .sort((a, b) => {
+      const av = sortValue(a, key)
+      const bv = sortValue(b, key)
+      if (av < bv) return -sign
+      if (av > bv) return sign
+      return 0
+    })
+}
