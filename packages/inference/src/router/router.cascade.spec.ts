@@ -472,6 +472,20 @@ describe('router cascade: BUSY (§5.1)', () => {
       `${hostOf.groq} openai/gpt-oss-20b`,
     ])
   })
+
+  it('a largest call waits over 9 s only when the retry still has its whole timeout before the deadline', async () => {
+    const f = scriptedFetch((s) =>
+      s.model === 'openai/gpt-oss-120b' ? busy({ 'retry-after': '20' }) : GOOD,
+    )
+    const d = deps(f.fetchImpl, { now: at(NOON) })
+    // 22 s holds the 20 s wait but not the 5 s timeout of the retry after it.
+    await createRouter(config([GROQ], { hostedBudgetMs: 22_000 }), d).run(LARGEST)
+    expect(d.sleeps).toEqual([])
+    expect(sentTo(f.sent)).toEqual([
+      `${hostOf.groq} openai/gpt-oss-120b`,
+      `${hostOf.groq} openai/gpt-oss-20b`,
+    ])
+  })
 })
 
 describe('router cascade: Gemini re-route (§5.1 RETIRED on a 2xx)', () => {
