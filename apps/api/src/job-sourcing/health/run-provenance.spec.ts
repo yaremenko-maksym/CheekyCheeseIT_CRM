@@ -193,6 +193,17 @@ describe('buildEvidence metrics (SPEC-M-5)', () => {
     expect(m.SLOW).toEqual({ observedMs: 4_000, baselineMs: 4_000 })
   })
 
+  it('SLOW: 304 runs are not in the baseline (mirrors detectSlowdownGrowth)', () => {
+    const runs = [
+      dur('latest', T0, 3_000),
+      dur('b1', new Date(T0.getTime() - DAY), 1_000),
+      dur('nm1', new Date(T0.getTime() - 2 * DAY), 1, { lastHttpStatus: 304 }),
+      dur('nm2', new Date(T0.getTime() - 3 * DAY), 2, { lastHttpStatus: 304 }),
+    ]
+    // non-304 positive durations 3000, 1000 -> median 2000; counting the 304s would give 501.
+    expect(metricsOf(runs, T0).SLOW).toEqual({ observedMs: 3_000, baselineMs: 2_000 })
+  })
+
   it('PAYLOAD_GROWTH: observed = latest bytes_read, baseline = the positive-bytes median', () => {
     const runs = [
       run({ runId: 'latest', bytesRead: 5_000 }),

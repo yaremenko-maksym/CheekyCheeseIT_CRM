@@ -48,30 +48,26 @@ export function jsonEnvelopeFingerprint(value: unknown): string {
 }
 
 /**
- * A parsed XML document's ENVELOPE: the root's element and attribute names (`@`-prefixed), the
- * names of the elements along it, and the name of each RECORD: a child whose name repeats among
- * its siblings (RSS `item`, Personio `position`). A record is recorded by name only and never
- * walked into, so an optional tag inside a record, or a record that is missing a tag, does not move
- * the fingerprint (the same reason the JSON envelope takes only top-level keys). A renamed root or
- * record still does.
- * shortcut: a lone child is walked, not taken for a record, because the decoder does not know the
- * record element's name; a document with exactly one record therefore hashes that record's
- * optional tags too. Upgrade by passing the declared record element name in from the provider.
+ * A parsed XML document's ENVELOPE: the root's element and attribute names (`@`-prefixed) and the
+ * names of the elements along it. The declared RECORD elements (`recordElements`: RSS `item`,
+ * Personio `position`) add no name at all and are never walked into, whatever their count, so
+ * 0, 1 and 3 records of one feed hash the same, and an optional tag inside a record does not move
+ * the fingerprint (the same reason the JSON envelope takes only top-level keys). A renamed root,
+ * or a renamed record (now an undeclared element, walked), still does.
+ * Matched by local name, as `findChildren` matches. The caller declares every record element of
+ * its document; an undeclared repeated record is walked like any other element.
  */
-export function xmlEnvelopeFingerprint(root: XmlElementNode): string {
+export function xmlEnvelopeFingerprint(
+  root: XmlElementNode,
+  recordElements: readonly string[],
+): string {
   const names = new Set<string>()
   const walk = (element: XmlElementNode): void => {
     names.add(element.qualifiedName)
     for (const attribute of element.attributes) names.add(`@${attribute.qualifiedName}`)
-    const children = element.children.filter(
-      (child): child is XmlElementNode => child.kind === 'element',
-    )
-    const copies = new Map<string, number>()
-    for (const child of children)
-      copies.set(child.qualifiedName, (copies.get(child.qualifiedName) ?? 0) + 1)
-    for (const child of children) {
-      if ((copies.get(child.qualifiedName) ?? 0) > 1) names.add(child.qualifiedName)
-      else walk(child)
+    for (const child of element.children) {
+      if (child.kind !== 'element' || recordElements.includes(child.localName)) continue
+      walk(child)
     }
   }
   walk(root)

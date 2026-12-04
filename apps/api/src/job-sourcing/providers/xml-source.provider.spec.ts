@@ -45,6 +45,7 @@ function personioSpec(overrides: Partial<XmlSourceSpec<Config, Position>> = {}) 
   const spec: XmlSourceSpec<Config, Position> = {
     type: 'PERSONIO_ATS',
     adapterVersion: 'personio-test-1',
+    recordElements: ['position'],
     configSchema,
     itemSchema: positionSchema,
     pageRequest: () => ({
@@ -538,7 +539,7 @@ describe('U2: an XML page`s envelope fingerprint reaches the context', () => {
     }
     await collectXmlPages(personioSpec(), config(), f.ctx)
     const root = xmlPort.parseDocument(new TextEncoder().encode(PERSONIO)).root
-    expect(seen).toEqual([xmlEnvelopeFingerprint(root)])
+    expect(seen).toEqual([xmlEnvelopeFingerprint(root, ['position'])])
   })
 })
 

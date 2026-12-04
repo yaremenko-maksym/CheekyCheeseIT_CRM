@@ -183,7 +183,7 @@ type Decoded =
   | { readonly ok: false; readonly message: string }
 
 function decode(site: SitemapJsonLdSite, bodyText: string): Decoded {
-  const decoded = decodeXmlBody(bodyText, site.sitemapLimits, xmlPort)
+  const decoded = decodeXmlBody(bodyText, site.sitemapLimits, xmlPort, ['url', 'sitemap'])
   return decoded.ok
     ? { ok: true, root: decoded.value.root }
     : { ok: false, message: decoded.message }

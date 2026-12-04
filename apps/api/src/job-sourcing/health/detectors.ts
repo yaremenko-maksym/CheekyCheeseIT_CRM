@@ -67,7 +67,7 @@ function isSuccess(run: RunFact): boolean {
 }
 
 /** A `304 Not Modified` run: a clean no-change answer, never an empty one (AC 4). */
-function isNotModified(run: RunFact): boolean {
+export function isNotModified(run: RunFact): boolean {
   return run.lastHttpStatus === 304
 }
 

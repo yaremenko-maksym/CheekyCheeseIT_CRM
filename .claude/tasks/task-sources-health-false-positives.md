@@ -66,3 +66,18 @@ self-adjusting field mappings: deferred by the owner (2026-12-04) until there ar
 `PARSE_DRIFT` runs in 30 days.
 
 ## Assumptions
+
+## Review round 1 (second-opinion 2026-12-04) — fix on branch fix/sources-health-false-positives (PR #1583)
+
+R1. (3 reviewers agree) `xmlEnvelopeFingerprint` walks a LONE record element, so a feed with 0, 1
+    and 2+ records hashes differently: the false SCHEMA_DRIFT this PR removes comes back when a
+    Personio board or RSS feed shrinks to one posting or grows from one to two. Fix: the caller
+    passes the declared record element name(s) (RSS `item`, Personio `position`, and any other XML
+    source using `decodeXmlBody`) and the fingerprint never descends into an element with that
+    name, whatever its sibling count. Keep the `feed0003` tag only if no `feed0003` value has
+    shipped (it has not — PR unmerged). Specs: 0, 1 and 3 records of the same feed give the SAME
+    fingerprint; the single-item `rss.provider.spec` literal moves accordingly.
+R2. `health/run-provenance.ts` `reasonMetrics` still builds the SLOW baseline from all finished
+    runs including 304s, so alert/admin evidence no longer mirrors `detectSlowdownGrowth`. Exclude
+    304 runs there the same way (same helper), spec it.
+Accepted, no change: a slow first full fetch after only-304 history is not flagged (no baseline).
