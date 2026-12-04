@@ -14,7 +14,8 @@ export const strings = {
   catContracts: ['Категорія: договори', 'Category: contracts'],
   ownerAll: ['Власник: усі', 'Owner: all'],
   archive: ['Архів', 'Archive'],
-  sortNew: ['Нові спочатку', 'Newest first'],
+  sortNew: ['Спочатку нові', 'Newest first'],
+  sortLabel: ['Сортування', 'Sort'],
   secContract: ['Договори', 'Contracts'],
   secResume: ['Резюме', 'Résumés'],
   secScan: ['Скани', 'Scans'],
@@ -57,6 +58,7 @@ export const strings = {
   ],
   close: ['Закрити', 'Close'],
   download: ['Скачати', 'Download'],
+  view: ['Переглянути', 'View'],
   openTab: ['Відкрити', 'Open'],
   delete: ['Видалити', 'Delete'],
   kCategory: ['Категорія', 'Category'],
@@ -144,43 +146,138 @@ const ADMIN_ROWS = [
     'stPending',
     'image',
   ),
-  D('secInvoice', 'Рахунок 2026-041, Клієнт «Північ».pdf', 'Олег Демо', '11.11', '120 КБ', 'stReady'),
+  D(
+    'secInvoice',
+    'Рахунок 2026-041, Клієнт «Північ».pdf',
+    'Олег Демо',
+    '11.11',
+    '120 КБ',
+    'stReady',
+  ),
 ]
 // Full category totals (620 in all) shown on the section headers.
 const TOTAL = { secContract: 128, secResume: 312, secScan: 97, secReceipt: 54, secInvoice: 29 }
 const SENIOR_ROWS = [
-  D('secContract', 'Договір підряду, Олексій Коваленко.pdf', 'Олексій Коваленко', '12.11', '236 КБ', 'stSigned'),
+  D(
+    'secContract',
+    'Договір підряду, Олексій Коваленко.pdf',
+    'Олексій Коваленко',
+    '12.11',
+    '236 КБ',
+    'stSigned',
+  ),
   D('secResume', 'Резюме, Ірина Тест.pdf', 'Ірина Тест', '16.11', '1,2 МБ'),
   D('secScan', 'Диплом, скан.jpg', 'Олексій Коваленко', '09.11', '1,8 МБ', '', 'image'),
-  D('secReceipt', 'Чек, хмарний хостинг, листопад.png', 'Олексій Коваленко', '13.11', '310 КБ', 'stPending', 'image'),
-  D('secInvoice', 'Рахунок 2026-041, Клієнт «Північ».pdf', 'Олексій Коваленко', '11.11', '120 КБ', 'stSigned'),
+  D(
+    'secReceipt',
+    'Чек, хмарний хостинг, листопад.png',
+    'Олексій Коваленко',
+    '13.11',
+    '310 КБ',
+    'stPending',
+    'image',
+  ),
+  D(
+    'secInvoice',
+    'Рахунок 2026-041, Клієнт «Північ».pdf',
+    'Олексій Коваленко',
+    '11.11',
+    '120 КБ',
+    'stSigned',
+  ),
 ]
 const JUNIOR_ROWS = [
-  D('secContract', 'Договір підряду, Ігор Сидоренко.pdf', 'Ігор Сидоренко', '03.11', '231 КБ', 'stReady'),
+  D(
+    'secContract',
+    'Договір підряду, Ігор Сидоренко.pdf',
+    'Ігор Сидоренко',
+    '03.11',
+    '231 КБ',
+    'stReady',
+  ),
   D('secResume', 'Резюме, Ігор Сидоренко.pdf', 'Ігор Сидоренко', '28.10', '940 КБ'),
   D('secInvoice', 'Рахунок 2026-037, жовтень.pdf', 'Ігор Сидоренко', '01.11', '118 КБ', 'stSigned'),
 ]
 const HR_ROWS = [
   D('secContract', 'Договір підряду, Марта Демо.pdf', 'Марта Демо', '17.11', '240 КБ', 'stReady'),
   D('secResume', 'Резюме, Ірина Тест.pdf', 'Ірина Тест', '16.11', '1,2 МБ'),
-  D('secResume', 'CV Андрій Приклад, Senior Frontend.docx', 'Андрій Приклад', '15.11', '86 КБ', '', 'file'),
+  D(
+    'secResume',
+    'CV Андрій Приклад, Senior Frontend.docx',
+    'Андрій Приклад',
+    '15.11',
+    '86 КБ',
+    '',
+    'file',
+  ),
   D('secScan', 'Паспорт, сторінки 1 і 2.jpg', 'Марта Демо', '14.11', '2,4 МБ', '', 'image'),
 ]
 const DROP_ROWS = [
   D('secContract', 'Договір, Денис Мороз.pdf', 'Денис Мороз', '05.11', '210 КБ', 'stSigned'),
-  D('secReceipt', 'Чек, переказ 4 листопада.png', 'Денис Мороз', '04.11', '280 КБ', 'stValidated', 'image'),
+  D(
+    'secReceipt',
+    'Чек, переказ 4 листопада.png',
+    'Денис Мороз',
+    '04.11',
+    '280 КБ',
+    'stValidated',
+    'image',
+  ),
   D('secScan', 'Паспорт, Денис Мороз.jpg', 'Денис Мороз', '02.11', '2,1 МБ', '', 'image'),
 ]
 const ARCHIVE_ROWS = [
   D('secResume', 'Резюме, старе, Ірина Тест.pdf', 'Ірина Тест', '18.11', '1,1 МБ', 'stDeleted'),
-  D('secScan', 'Скан, нечіткий, Марта Демо.jpg', 'Марта Демо', '16.11', '2,2 МБ', 'stDeleted', 'image'),
+  D(
+    'secScan',
+    'Скан, нечіткий, Марта Демо.jpg',
+    'Марта Демо',
+    '16.11',
+    '2,2 МБ',
+    'stDeleted',
+    'image',
+  ),
 ]
 const ROLE = {
-  ADMIN: { rows: ADMIN_ROWS, owner: true, filterOwner: true, archive: true, add: true, del: () => true },
-  SENIOR: { rows: SENIOR_ROWS, owner: true, filterOwner: false, archive: false, add: true, del: (x) => x.own === 'Олексій Коваленко' },
-  JUNIOR: { rows: JUNIOR_ROWS, owner: false, filterOwner: false, archive: false, add: true, del: (x) => x.own === 'Ігор Сидоренко' },
-  HR: { rows: HR_ROWS, owner: true, filterOwner: true, archive: false, add: true, del: (x) => x.own === 'Оксана Бойко' },
-  DROP: { rows: DROP_ROWS, owner: false, filterOwner: false, archive: false, add: true, del: (x) => x.own === 'Денис Мороз' },
+  ADMIN: {
+    rows: ADMIN_ROWS,
+    owner: true,
+    filterOwner: true,
+    archive: true,
+    add: true,
+    del: () => true,
+  },
+  SENIOR: {
+    rows: SENIOR_ROWS,
+    owner: true,
+    filterOwner: false,
+    archive: false,
+    add: true,
+    del: (x) => x.own === 'Олексій Коваленко',
+  },
+  JUNIOR: {
+    rows: JUNIOR_ROWS,
+    owner: false,
+    filterOwner: false,
+    archive: false,
+    add: true,
+    del: (x) => x.own === 'Ігор Сидоренко',
+  },
+  HR: {
+    rows: HR_ROWS,
+    owner: true,
+    filterOwner: true,
+    archive: false,
+    add: true,
+    del: (x) => x.own === 'Оксана Бойко',
+  },
+  DROP: {
+    rows: DROP_ROWS,
+    owner: false,
+    filterOwner: false,
+    archive: false,
+    add: true,
+    del: (x) => x.own === 'Денис Мороз',
+  },
 }
 // Keys a role must never see (asserts.mjs: masked keys never render).
 const FORBID = {
@@ -191,7 +288,14 @@ const FORBID = {
   DROP: ['ownerAll', 'archive', 'restore', 'hardDelete', 'kOwner', 'colOwner'],
 }
 const ORDER = ['secContract', 'secResume', 'secScan', 'secReceipt', 'secInvoice', 'secAvatar']
-const TONE = { stReady: 'warn', stPending: 'warn', stSigned: 'ok', stValidated: 'ok', stDraft: '', stDeleted: 'err' }
+const TONE = {
+  stReady: 'warn',
+  stPending: 'warn',
+  stSigned: 'ok',
+  stValidated: 'ok',
+  stDraft: '',
+  stDeleted: 'err',
+}
 
 // ---------- Row (phone and tablet list): one grid, one track per column in every row ----------
 const DOC_CSS = `
@@ -263,7 +367,8 @@ function toolbar({ role = 'ADMIN', q = '', cat = 'catAll', arch = false } = {}) 
   const search = `<div style="padding:4px 16px 10px"><div class="srch" role="searchbox" aria-label="${S.search[0]}">${icon('search', { size: 18 })}${q ? fx(q, 'style="color:var(--fg)"') : c('search')}</div></div>`
   const chip = (k, on = false, chev = true) =>
     `<span class="chip${on ? ' on' : ''}" role="button" ${chev ? 'aria-haspopup="listbox"' : `aria-pressed="${on}"`}>${c(k)}${chev ? icon('chevron-down', { size: 15 }) : ''}</span>`
-  return `${search}<div class="chiprow">${chip(cat, cat !== 'catAll')}${r.filterOwner ? chip('ownerAll') : ''}${r.archive ? chip('archive', arch, false) : ''}</div>`
+  const sortChip = `<span class="chip" role="button" aria-haspopup="listbox" aria-label="${S.sortLabel[0]}: ${S.sortNew[0]}">${icon('arrow-down', { size: 15 })}${c('sortNew')}</span>`
+  return `${search}<div class="chiprow">${chip(cat, cat !== 'catAll')}${r.filterOwner ? chip('ownerAll') : ''}${r.archive ? chip('archive', arch, false) : ''}${sortChip}</div>`
 }
 
 const stateBlock = ({ ic, tone = 'var(--muted-fg)', title, text, action = '', alert = false }) =>
@@ -351,7 +456,10 @@ const seg = (keys, on) =>
 const pick = (v) =>
   `<div role="button" aria-haspopup="dialog" class="row" style="height:48px;padding:0 12px;border-radius:12px;background:var(--surface);border:1px solid var(--input-border);font-size:16px">${fx(v, 'class="grow"')}${icon('chevron-down', { size: 18 })}</div>`
 function uploadBody(role = 'ADMIN') {
-  const cats = role === 'JUNIOR' || role === 'HR' ? ['catResume', 'catScan'] : ['catResume', 'catScan', 'catContract']
+  const cats =
+    role === 'JUNIOR' || role === 'HR'
+      ? ['catResume', 'catScan']
+      : ['catResume', 'catScan', 'catContract']
   const self = role === 'JUNIOR' || role === 'DROP'
   return `<div class="row" style="gap:12px;margin:8px 20px 16px;padding:10px 4px 10px 12px;border-radius:12px;border:1px solid var(--border)">${thumb({ ic: 'file-text' })}<div class="grow col" style="min-width:0">${fx('Резюме, Ірина Тест.pdf', 'style="font-size:16px;line-height:22px;overflow-wrap:anywhere"')}${fx('1,2 МБ', 'class="t-foot muted"')}</div><button type="button" class="btn ghost" style="color:var(--primary);padding:0 10px">${c('replace')}</button></div>
   ${field('kCategory', seg(cats, 'catResume'))}${self ? '' : field('kOwner', pick('Ірина Тест'), 'ownerHint')}`
@@ -417,19 +525,25 @@ function phoneFrame(w, h, { role = 'ADMIN', state = 'list', overlay = '' }) {
     search: false,
   })
   // The large title is the page h1 (one per frame).
-  return html.replace(/<div class="t-large">([^<]*)<\/div>/, '<h1 class="t-large" style="margin:0">$1</h1>')
+  return html.replace(
+    /<div class="t-large">([^<]*)<\/div>/,
+    '<h1 class="t-large" style="margin:0">$1</h1>',
+  )
 }
 
 // ---------- Tablet (640-1023): rail + one pane ----------
 function railItems(role) {
-  const rest = GROUPS.flatMap((g) => g.items).filter((d) => allowed(role).includes(d) && !TABS[role].includes(d))
+  const rest = GROUPS.flatMap((g) => g.items).filter(
+    (d) => allowed(role).includes(d) && !TABS[role].includes(d),
+  )
   return [...TABS[role], ...rest]
 }
 function rail(role, h) {
   const budget = h - 24 - 120 - 64 - 20
   const itemH = (d) => 16 + 24 + 4 + 13 * Math.ceil(DEST[d].label.length / 10) + 2
   const shown = []
-  for (const d of railItems(role)) if (shown.reduce((a, x) => a + itemH(x), 0) + itemH(d) + 58 <= budget) shown.push(d)
+  for (const d of railItems(role))
+    if (shown.reduce((a, x) => a + itemH(x), 0) + itemH(d) + 58 <= budget) shown.push(d)
   const item = (d, on, label, ic) =>
     `<div class="col" ${on ? 'aria-current="page"' : ''} style="align-items:center;gap:4px;width:68px;padding:8px 0;border-radius:14px;${on ? 'background:var(--raised)' : ''};color:${on ? 'var(--fg)' : 'var(--muted-fg)'}"><span style="color:${on ? 'var(--primary)' : 'inherit'}">${icon(ic, { size: 24, stroke: on ? 2.1 : 1.75 })}</span><span style="font-size:11px;line-height:13px;font-weight:500;text-align:center;max-width:66px">${label}</span></div>`
   return `<nav aria-label="Основна навігація" class="col" style="width:80px;flex:none;align-items:center;gap:2px;padding:12px 0 20px;border-right:1px solid var(--border);background:oklch(0.095 0.002 85)">
@@ -451,7 +565,9 @@ function tabletFrame(w, h, { role = 'ADMIN', state = 'list', overlay = '' }) {
 // ---------- Desktop (>= 1024): sidebar + header + grouped table ----------
 function sidebar(role) {
   const ok = new Set(allowed(role))
-  const groups = GROUPS.map((g) => ({ ...g, items: g.items.filter((d) => ok.has(d)) })).filter((g) => g.items.length)
+  const groups = GROUPS.map((g) => ({ ...g, items: g.items.filter((d) => ok.has(d)) })).filter(
+    (g) => g.items.length,
+  )
   return `<nav aria-label="Основна навігація" class="col" style="width:248px;flex:none;border-right:1px solid var(--border);background:oklch(0.095 0.002 85);padding:12px 10px">
   <div class="row" style="gap:10px;height:40px;padding:0 6px">${brandMark(28)}<div class="grow"><div style="font-size:14px;font-weight:600;line-height:17px">Cheeky Cheese</div><div class="t-cap muted">CRM</div></div></div>
   <div class="row" style="gap:8px;height:36px;margin:12px 0 6px;padding:0 10px;border-radius:9px;background:var(--surface);border:1px solid var(--border);color:var(--muted-fg);font-size:13px">${icon('search', { size: 15 })}<span class="grow">Пошук або команда</span><span class="kbdkey">⌘K</span></div>
@@ -472,7 +588,7 @@ function deskToolbar({ role = 'ADMIN', q = '', cat = 'catAll', arch = false, cou
   const dd = (k, on = false) =>
     `<button type="button" class="row" aria-haspopup="listbox" style="gap:4px;height:32px;padding:0 10px;border-radius:8px;font-size:13px;white-space:nowrap;${on ? 'background:var(--yellow-subtle);border:1px solid oklch(0.32 0.06 85);color:var(--fg)' : 'background:none;border:1px solid var(--input-border);color:var(--muted-fg)'}">${c(k)}${icon('chevron-down', { size: 13 })}</button>`
   const tog = `<button type="button" aria-pressed="${arch}" class="row" style="gap:6px;height:32px;padding:0 10px;border-radius:8px;font-size:13px;${arch ? 'background:var(--yellow-subtle);border:1px solid oklch(0.32 0.06 85);color:var(--fg)' : 'background:none;border:1px solid var(--input-border);color:var(--muted-fg)'}">${icon('archive', { size: 14 })}${c('archive')}</button>`
-  return `<div class="row" style="gap:8px;flex:none;flex-wrap:wrap"><span class="row" role="searchbox" aria-label="${S.search[0]}" style="gap:8px;height:32px;width:260px;padding:0 10px;border-radius:8px;background:var(--surface);border:1px solid var(--input-border);color:var(--muted-fg);font-size:13px">${icon('search', { size: 14 })}${q ? fx(q, 'class="grow" style="color:var(--fg)"') : c('search', 'span', 'class="grow"')}<span class="kbdkey" data-foundation aria-hidden="true">/</span></span>${dd(cat, cat !== 'catAll')}${r.filterOwner ? dd('ownerAll') : ''}${r.archive ? tog : ''}<span class="grow"></span>${count ? c('shown', 'span', 'class="t-foot muted num" style="white-space:nowrap"') : ''}</div>`
+  return `<div class="row" style="gap:8px;flex:none;flex-wrap:wrap"><span class="row" role="searchbox" aria-label="${S.search[0]}" style="gap:8px;height:32px;width:260px;padding:0 10px;border-radius:8px;background:var(--surface);border:1px solid var(--input-border);color:var(--muted-fg);font-size:13px">${icon('search', { size: 14 })}${q ? fx(q, 'class="grow" style="color:var(--fg)"') : c('search', 'span', 'class="grow"')}<span class="kbdkey" data-foundation aria-hidden="true">/</span></span>${dd(cat, cat !== 'catAll')}${r.filterOwner ? dd('ownerAll') : ''}${r.archive ? tog : ''}<button type="button" class="row" aria-haspopup="listbox" aria-label="${S.sortLabel[0]}: ${S.sortNew[0]}" style="gap:4px;height:32px;padding:0 10px;border-radius:8px;font-size:13px;white-space:nowrap;background:none;border:1px solid var(--input-border);color:var(--muted-fg)">${icon('arrow-down', { size: 13 })}${c('sortNew')}</button><span class="grow"></span>${count ? c('shown', 'span', 'class="t-foot muted num" style="white-space:nowrap"') : ''}</div>`
 }
 function deskTable(rows, { role = 'ADMIN', w, panel = false, sel = -1, skeleton = false }) {
   const r = ROLE[role]
@@ -487,7 +603,8 @@ function deskTable(rows, { role = 'ADMIN', w, panel = false, sel = -1, skeleton 
   const head = `<tr>${cols.map(([k]) => `<th scope="col">${c(k)}</th>`).join('')}<th scope="col" style="width:48px">${c('actions', 'span', 'class="sr"')}</th></tr>`
   const colg = `<colgroup>${cols.map(([, cw]) => `<col${cw === 'auto' ? '' : ` style="width:${cw}px"`}>`).join('')}<col style="width:48px"></colgroup>`
   const n = cols.length + 1
-  const sk = (wd) => `<span class="sk" style="width:${wd}px;height:12px;vertical-align:middle"></span>`
+  const sk = (wd) =>
+    `<span class="sk" style="width:${wd}px;height:12px;vertical-align:middle"></span>`
   const tr = (x, i) =>
     skeleton
       ? `<tr data-trow aria-hidden="true"><td>${sk([220, 160, 190][i % 3])}</td>${r.owner ? `<td>${sk(110)}</td>` : ''}<td>${sk(40)}</td>${wide ? `<td>${sk(50)}</td>` : ''}<td>${sk(90)}</td><td></td></tr>`
@@ -584,7 +701,8 @@ function frameFor(base, w, h, { role = 'ADMIN', state = 'list', ov = '' } = {}) 
     html = tabletFrame(w, h, { role, state, overlay })
   } else {
     const modal = w < 1440
-    const side = ov === 'preview' ? previewPanel(w, role) : ov === 'upload' ? uploadPanel(w, role) : ''
+    const side =
+      ov === 'preview' ? previewPanel(w, role) : ov === 'upload' ? uploadPanel(w, role) : ''
     const overlay =
       (side && modal ? scrim + side : '') +
       (ov === 'pill'
@@ -596,7 +714,14 @@ function frameFor(base, w, h, { role = 'ADMIN', state = 'list', ov = '' } = {}) 
             : '')
     html = desktopFrame(w, h, { role, state, overlay, panel: side && !modal ? side : '' })
   }
-  return { name: `${base}-${w}`, base, width: w, height: h, html: wrap(html, w), forbid: FORBID[role] }
+  return {
+    name: `${base}-${w}`,
+    base,
+    width: w,
+    height: h,
+    html: wrap(html, w),
+    forbid: FORBID[role],
+  }
 }
 const VARIANTS = [
   ['list', {}],
