@@ -37,10 +37,7 @@ export const strings = {
   ],
   showAll: ['Показати всі', 'Show all'],
   errorTitle: ['Не вдалося завантажити вакансії', 'Could not load vacancies'],
-  errorText: [
-    'Перевірте з’єднання та спробуйте ще раз.',
-    'Check the connection and try again.',
-  ],
+  errorText: ['Перевірте з’єднання та спробуйте ще раз.', 'Check the connection and try again.'],
   retry: ['Спробувати ще раз', 'Try again'],
   loading: ['Завантаження вакансій', 'Loading vacancies'],
   back: ['Вакансії', 'Vacancies'],
@@ -163,23 +160,120 @@ const V = (title, domain, ic, level, emp, loc, salary, apps, fresh, st, pub) => 
   pub,
 })
 const ROWS = [
-  V('Senior Go Engineer для платформи платежів', 'FinTech', 'landmark', 'Senior', 'Повна зайнятість', 'Віддалено, Європа', '$5 000–6 500', 14, 3, 'stPublished', '02.11.2026'),
-  V('Lead React Native Developer', 'EdTech', 'graduation-cap', 'Lead', 'Повна зайнятість', 'Київ або віддалено', '$6 000–7 500', 9, 0, 'stPublished', '28.10.2026'),
-  V('Senior Data Engineer, рекомендаційна система для маркетплейсу', 'E-Commerce', 'shopping-cart', 'Senior', 'Контракт', 'Віддалено', '$4 500–5 800', 21, 5, 'stPublished', '15.10.2026'),
-  V('Senior ML Engineer, обробка мови', 'AI', 'brain', 'Senior', 'Повна зайнятість', 'Віддалено', '$6 500–8 000', 0, 0, 'stDraft', ''),
-  V('Senior Platform Engineer', 'CyberSec', 'shield', 'Senior', 'Часткова зайнятість', 'Львів', '$3 800–4 600', 6, 0, 'stClosed', '01.09.2026'),
+  V(
+    'Senior Go Engineer для платформи платежів',
+    'FinTech',
+    'landmark',
+    'Senior',
+    'Повна зайнятість',
+    'Віддалено, Європа',
+    '$5 000–6 500',
+    14,
+    3,
+    'stPublished',
+    '02.11.2026',
+  ),
+  V(
+    'Lead React Native Developer',
+    'EdTech',
+    'graduation-cap',
+    'Lead',
+    'Повна зайнятість',
+    'Київ або віддалено',
+    '$6 000–7 500',
+    9,
+    0,
+    'stPublished',
+    '28.10.2026',
+  ),
+  V(
+    'Senior Data Engineer, рекомендаційна система для маркетплейсу',
+    'E-Commerce',
+    'shopping-cart',
+    'Senior',
+    'Контракт',
+    'Віддалено',
+    '$4 500–5 800',
+    21,
+    5,
+    'stPublished',
+    '15.10.2026',
+  ),
+  V(
+    'Senior ML Engineer, обробка мови',
+    'AI',
+    'brain',
+    'Senior',
+    'Повна зайнятість',
+    'Віддалено',
+    '$6 500–8 000',
+    0,
+    0,
+    'stDraft',
+    '',
+  ),
+  V(
+    'Senior Platform Engineer',
+    'CyberSec',
+    'shield',
+    'Senior',
+    'Часткова зайнятість',
+    'Львів',
+    '$3 800–4 600',
+    6,
+    0,
+    'stClosed',
+    '01.09.2026',
+  ),
 ]
 const COUNTS = { fAll: 8, fPublished: 5, fDraft: 2, fClosed: 1 }
 const DETAIL = ROWS[0]
 const APPS = [
-  { name: 'Олена Гребенюк', email: 'olena.hrebeniuk@example.com', date: '17.11.2026', st: 'stNew', cv: true },
-  { name: 'Тарас Вишневський', email: 'taras.v@example.com', date: '16.11.2026', st: 'stNew', cv: true },
-  { name: 'Марія-Анна Коцюбинська-Остапчук', email: 'maria.anna@example.com', date: '12.11.2026', st: 'stViewed', cv: true },
-  { name: 'Ігор Петрук', email: 'ihor.petruk@example.com', date: '03.11.2026', st: 'stRejected', cv: true },
-  { name: 'Денис Литвин', email: 'denys.lytvyn@example.com', date: '14.05.2026', st: 'stViewed', cv: false },
+  {
+    name: 'Олена Гребенюк',
+    email: 'olena.hrebeniuk@example.com',
+    date: '17.11.2026',
+    st: 'stNew',
+    cv: true,
+  },
+  {
+    name: 'Тарас Вишневський',
+    email: 'taras.v@example.com',
+    date: '16.11.2026',
+    st: 'stNew',
+    cv: true,
+  },
+  {
+    name: 'Марія-Анна Коцюбинська-Остапчук',
+    email: 'maria.anna@example.com',
+    date: '12.11.2026',
+    st: 'stViewed',
+    cv: true,
+  },
+  {
+    name: 'Ігор Петрук',
+    email: 'ihor.petruk@example.com',
+    date: '03.11.2026',
+    st: 'stRejected',
+    cv: true,
+  },
+  {
+    name: 'Денис Литвин',
+    email: 'denys.lytvyn@example.com',
+    date: '14.05.2026',
+    st: 'stViewed',
+    cv: false,
+  },
 ]
 const APP = APPS[0]
-const TONE = { stPublished: 'ok', stDraft: '', stClosed: 'err', stNew: 'warn', stViewed: '', stRejected: 'err' }
+const TONE = {
+  stPublished: 'ok',
+  stDraft: '',
+  stClosed: 'err',
+  stNew: 'warn',
+  stViewed: '',
+  stRejected: 'err',
+}
 
 // ---------- CSS: list rows share one grid; one track per column in every row ----------
 const VAC_CSS = `
@@ -248,7 +342,12 @@ function appRow(x, sel = false) {
 }
 
 // Status chips (phone / tablet): one scrollable row of fixed chips; the count never changes a chip's place.
-function filterChips(on = 'fAll', keys = ['fAll', 'fPublished', 'fDraft', 'fClosed'], counts = COUNTS, label = 'filterLabel') {
+function filterChips(
+  on = 'fAll',
+  keys = ['fAll', 'fPublished', 'fDraft', 'fClosed'],
+  counts = COUNTS,
+  label = 'filterLabel',
+) {
   return `<div class="fscroll" role="radiogroup" aria-label="${S[label][0]}">${keys
     .map(
       (k) =>
@@ -305,7 +404,12 @@ function detailsPanel(touch) {
 }
 function appsPanel(state, sel = -1) {
   const counts = { aAll: 14, aNew: 3, aViewed: 8, aRejected: 3 }
-  const chips = filterChips('aAll', ['aAll', 'aNew', 'aViewed', 'aRejected'], state === 'apps-empty' ? { aAll: 0, aNew: 0, aViewed: 0, aRejected: 0 } : counts, 'appsFilterLabel')
+  const chips = filterChips(
+    'aAll',
+    ['aAll', 'aNew', 'aViewed', 'aRejected'],
+    state === 'apps-empty' ? { aAll: 0, aNew: 0, aViewed: 0, aRejected: 0 } : counts,
+    'appsFilterLabel',
+  )
   if (state === 'apps-empty')
     return `<div style="padding-top:12px">${chips}${stateBlock({ ic: 'inbox', title: 'appsEmptyTitle', text: 'appsEmptyText', action: btn('onSite', 'secondary', 'external-link') })}</div>`
   return `<div style="padding-top:12px">${chips}<div data-list>${APPS.map((x, i) => appRow(x, i === sel)).join('')}</div></div>`
@@ -388,7 +492,10 @@ function phoneList(w, h, role, state, overlay) {
     showFab: false,
     search: false,
   })
-  return html.replace(/<div class="t-large">([^<]*)<\/div>/, '<h1 class="t-large" style="margin:0">$1</h1>')
+  return html.replace(
+    /<div class="t-large">([^<]*)<\/div>/,
+    '<h1 class="t-large" style="margin:0">$1</h1>',
+  )
 }
 // A pushed screen: back + centred «Вакансія» in the bar; the tab bar stays (shell-v2 push).
 function phoneDetail(w, h, role, tab, overlay) {
@@ -451,17 +558,29 @@ function sidebar(role) {
     )
     .join('')}<div style="flex:1"></div></nav>`
 }
-function deskFilter(on = 'fAll', keys = ['fAll', 'fPublished', 'fDraft', 'fClosed'], counts = COUNTS, label = 'filterLabel') {
+function deskFilter(
+  on = 'fAll',
+  keys = ['fAll', 'fPublished', 'fDraft', 'fClosed'],
+  counts = COUNTS,
+  label = 'filterLabel',
+) {
   return `<div class="tabs d" role="radiogroup" aria-label="${S[label][0]}" style="width:fit-content">${keys.map((k) => `<span role="radio" aria-checked="${k === on}" style="height:32px;display:flex;align-items:center;gap:6px;padding:0 12px;border-radius:9px;font-size:14px;font-weight:500;white-space:nowrap;${k === on ? 'background:var(--raised);color:var(--fg)' : 'color:var(--muted-fg)'}">${c(k)}${fx(counts[k], 'class="num muted"')}</span>`).join('')}</div>`
 }
 const card = (inner) =>
   `<div class="grow" style="min-height:0;overflow:hidden;border:1px solid var(--border);border-radius:var(--r-xl);background:var(--card)">${inner}</div>`
 function vacTable(w, skeleton = false) {
   const wide = w >= 1440
-  const cols = [['colVacancy', 'auto'], ['colSalary', 150], ['colApps', 96], ...(wide ? [['colPublished', 116]] : []), ['colStatus', 132]]
+  const cols = [
+    ['colVacancy', 'auto'],
+    ['colSalary', 150],
+    ['colApps', 96],
+    ...(wide ? [['colPublished', 116]] : []),
+    ['colStatus', 132],
+  ]
   const head = `<tr>${cols.map(([k]) => `<th scope="col">${c(k)}</th>`).join('')}<th scope="col" style="width:48px">${c('actions', 'span', 'class="sr"')}</th></tr>`
   const colg = `<colgroup>${cols.map(([, cw]) => `<col${cw === 'auto' ? '' : ` style="width:${cw}px"`}>`).join('')}<col style="width:48px"></colgroup>`
-  const sk = (wd) => `<span class="sk" style="width:${wd}px;height:12px;vertical-align:middle"></span>`
+  const sk = (wd) =>
+    `<span class="sk" style="width:${wd}px;height:12px;vertical-align:middle"></span>`
   const tr = (x, i) =>
     skeleton
       ? `<tr data-trow aria-hidden="true"><td>${sk([260, 200, 230][i % 3])}<div style="margin-top:6px">${sk(150)}</div></td><td>${sk(90)}</td><td>${sk(24)}</td>${wide ? `<td>${sk(70)}</td>` : ''}<td>${sk(80)}</td><td></td></tr>`
@@ -470,7 +589,12 @@ function vacTable(w, skeleton = false) {
   return `<table class="tbl" aria-label="${S.title[0]}" style="width:100%;table-layout:fixed;border-collapse:separate;border-spacing:0">${colg}<thead>${head}</thead><tbody>${rows.join('')}</tbody></table>`
 }
 function appsTable(sel = -1) {
-  const cols = [['colCandidate', 'auto'], ['colReceived', 112], ['colResume', 104], ['colStatus', 132]]
+  const cols = [
+    ['colCandidate', 'auto'],
+    ['colReceived', 112],
+    ['colResume', 104],
+    ['colStatus', 132],
+  ]
   const head = `<tr>${cols.map(([k]) => `<th scope="col">${c(k)}</th>`).join('')}<th scope="col" style="width:48px">${c('actions', 'span', 'class="sr"')}</th></tr>`
   const colg = `<colgroup>${cols.map(([, cw]) => `<col${cw === 'auto' ? '' : ` style="width:${cw}px"`}>`).join('')}<col style="width:48px"></colgroup>`
   const tr = (x, i) =>
@@ -497,7 +621,14 @@ function deskDetail(view, sel) {
   const apps = view !== 'details'
   const body = apps
     ? view === 'apps-empty'
-      ? card(stateBlock({ ic: 'inbox', title: 'appsEmptyTitle', text: 'appsEmptyText', action: btn('onSite', 'secondary', 'external-link', 36) }))
+      ? card(
+          stateBlock({
+            ic: 'inbox',
+            title: 'appsEmptyTitle',
+            text: 'appsEmptyText',
+            action: btn('onSite', 'secondary', 'external-link', 36),
+          }),
+        )
       : `${deskFilter('aAll', ['aAll', 'aNew', 'aViewed', 'aRejected'], { aAll: 14, aNew: 3, aViewed: 8, aRejected: 3 }, 'appsFilterLabel')}${card(appsTable(sel))}`
     : `<div style="max-width:760px;margin:0 -20px">${detailsPanel(false)}</div>`
   return `<div style="max-width:960px">${detailHead(false, true)}</div>${detailTabs(apps ? 'apps' : 'details', false)}${body}`
@@ -533,18 +664,48 @@ function overlayFor(ov, w) {
     const edit = ov === 'edit'
     const label = S[edit ? 'formEdit' : 'formNew'][0]
     if (isPhone)
-      return { overlay: sheet(w, { label, bar: edit ? 'formEdit' : 'formNew', inner: formBody(edit), foot: formFoot(edit, true, true) }) }
-    const p = panel(w, { label, head: c(edit ? 'formEdit' : 'formNew', 'div', 'class="grow t-head"'), inner: formBody(edit), foot: formFoot(edit, touch), modal })
+      return {
+        overlay: sheet(w, {
+          label,
+          bar: edit ? 'formEdit' : 'formNew',
+          inner: formBody(edit),
+          foot: formFoot(edit, true, true),
+        }),
+      }
+    const p = panel(w, {
+      label,
+      head: c(edit ? 'formEdit' : 'formNew', 'div', 'class="grow t-head"'),
+      inner: formBody(edit),
+      foot: formFoot(edit, touch),
+      modal,
+    })
     return modal || touch ? { overlay: scrim + p } : { side: p }
   }
   if (ov === 'app') {
     if (isPhone)
-      return { overlay: sheet(w, { label: APP.name, bar: 'appBar', lead: 'cancel', inner: appBody(true), foot: appFoot(true) }), sel: 0 }
-    const p = panel(w, { label: APP.name, head: c('appBar', 'div', 'class="grow t-head"'), inner: appBody(touch), foot: appFoot(touch), modal })
+      return {
+        overlay: sheet(w, {
+          label: APP.name,
+          bar: 'appBar',
+          lead: 'cancel',
+          inner: appBody(true),
+          foot: appFoot(true),
+        }),
+        sel: 0,
+      }
+    const p = panel(w, {
+      label: APP.name,
+      head: c('appBar', 'div', 'class="grow t-head"'),
+      inner: appBody(touch),
+      foot: appFoot(touch),
+      modal,
+    })
     return modal || touch ? { overlay: scrim + p, sel: 0 } : { side: p, sel: 0 }
   }
   if (ov === 'undo') {
-    const pos = isPhone ? `left:12px;right:12px;bottom:${TABBAR_H + safeBottom(w) + 16}px` : `right:24px;bottom:24px;width:${touch ? 360 : 380}px`
+    const pos = isPhone
+      ? `left:12px;right:12px;bottom:${TABBAR_H + safeBottom(w) + 16}px`
+      : `right:24px;bottom:24px;width:${touch ? 360 : 380}px`
     return { overlay: undoToast(pos, touch ? 44 : 32) }
   }
   if (ov === 'confirm') return { overlay: isPhone ? confirmSheet(w) : confirmDialog(touch) }
@@ -559,9 +720,20 @@ function frameFor(base, w, h, { role = 'ADMIN', view = 'list', state = 'list', o
         ? phoneList(w, h, role, state, o.overlay ?? '')
         : phoneDetail(w, h, role, view, o.overlay ?? '')
   else if (w < 1024) html = tabletFrame(w, h, { role, view, state, overlay: o.overlay ?? '' })
-  else html = desktopFrame(w, h, { role, view, state, overlay: o.overlay ?? '', side: o.side ?? '', sel: o.sel ?? -1 })
+  else
+    html = desktopFrame(w, h, {
+      role,
+      view,
+      state,
+      overlay: o.overlay ?? '',
+      side: o.side ?? '',
+      sel: o.sel ?? -1,
+    })
   if (w < 640 && view !== 'list' && o.sel === 0)
-    html = html.replace('<div class="vac ap" data-trow >', '<div class="vac ap" data-trow aria-current="true" style="background:var(--raised);box-shadow:inset 2px 0 0 var(--primary)">')
+    html = html.replace(
+      '<div class="vac ap" data-trow >',
+      '<div class="vac ap" data-trow aria-current="true" style="background:var(--raised);box-shadow:inset 2px 0 0 var(--primary)">',
+    )
   return { name: `${base}-${w}`, base, width: w, height: h, html: wrap(html, w), forbid: [] }
 }
 const VARIANTS = [
