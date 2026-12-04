@@ -32,7 +32,7 @@ and `ownership/job-run-ledger.ts`:
 - **A successful probe recovers the source.** The run resets `consecutive_failures` and `cooldown_until` as
   any success does, and appends a `PROBE_RECOVERED` element with actor `system` to `admin_state_history`.
 - **A probe with no verdict spends the probe window.** A `NEUTRAL` or `COST_STOP` ending, or a lasting claim
-  refusal, leaves the counter at the cap and sets `cooldown_until` 72 h ahead (`probeSpent`), so the next
+  refusal, leaves the counter at the cap and moves `cooldown_until` to at least 72 h after the probe's claim (`last_attempt_at`) or, for a refusal, after the refusal itself (`probeSpent`), so the next
   probe is 72 h later and not on the next handler or refusal recheck. A host-gap refusal is not lasting
   and does not spend it.
 - **A probe is an ordinary run**: same claim, gates, host slot and failure accounting. A failed probe is +1.
@@ -1015,7 +1015,7 @@ Each is run against real Postgres, as `crm_app`.
   a reason; (3) the legacy 10-minute early-due slack never overrides quota or cooldown;
   (4) `collectAll` with `onlyTypes` runs no source outside the set, and with `excludeTypes` runs
   none inside it; (5) a row with `manifest_id IS NULL` is never due, by schedule or by manual
-  trigger; (6) a row at `MAX_CONSECUTIVE_FAILURES` is never due by hand and is due by schedule only as a half-open probe (2026-12-04 amendment), and a row whose `admin_state` is `PAUSED` or `RETIRED` is never due, nor is a row whose `admin_state` is `PAUSED` or `RETIRED`; (7) a manual trigger is due exactly
+  trigger; (6) a row at `MAX_CONSECUTIVE_FAILURES` is never due by hand and is due by schedule only as a half-open probe (2026-12-04 amendment), and a row whose `admin_state` is `PAUSED` or `RETIRED` is never due; (7) a manual trigger is due exactly
   when the scheduled predicate minus the cadence term is true.
 - **Real-Postgres:** the due query over a seeded mix, compared against the pure `isDue` over the same
   rows. The mix includes enabled and disabled rows, a cooled-down row, a deadline-crossed row, a
