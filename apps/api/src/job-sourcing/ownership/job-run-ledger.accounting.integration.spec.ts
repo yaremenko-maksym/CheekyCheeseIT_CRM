@@ -315,8 +315,24 @@ describe.skipIf(!hasDatabaseUrl())(
       it('a source capped on ACCESS_POLICY is never probed, by schedule or by hand', async () => {
         const s = await capOut('ACCESS_POLICY')
         await ageAttempt(s, 500 * HOUR)
+        // The scheduled claim and the manual claim must leave the source untouched: no run row,
+        // no moved clock. `writeRefusal` keeps last_error_code for any capped row, so the code
+        // alone cannot prove the due predicate skipped it.
+        const schedule = async () => {
+          const { rows } = await session.admin.query(
+            `SELECT s.last_attempt_at, s.cooldown_until, s.next_attempt_at,
+                    (SELECT count(*)::int FROM job_collection_runs r WHERE r.source_id = s.id) AS runs
+               FROM job_sources s WHERE s.id = $1`,
+            [s],
+          )
+          return rows[0]
+        }
+        const before = await schedule()
+        expect(before.runs).toBe(3)
         expect(await kit.tryClaim(s)).toBeUndefined()
+        expect(await schedule()).toEqual(before)
         expect(await kit.claimManual(s)).toEqual({ kind: 'REFUSED', reason: 'FAILURE_CAP' })
+        expect(await schedule()).toEqual(before)
       })
 
       it('a capped source is never probed by hand: the manual claim keeps FAILURE_CAP', async () => {
