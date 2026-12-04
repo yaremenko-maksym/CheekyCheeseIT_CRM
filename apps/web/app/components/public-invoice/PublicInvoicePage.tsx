@@ -35,11 +35,14 @@ import { canonicalVerifyUrl, shareVerifyUrl } from './share'
 
 // Dot access: bracket access to `import.meta.env.VITE_*` is not statically
 // foldable by Vite (task-telemetry-env-gate hotfix).
+// Stryker disable all: build-time env fallback; the unit runtime has no VITE_API_URL to tell the branches apart.
 const API_URL =
   (typeof import.meta !== 'undefined' && import.meta.env
     ? (import.meta.env.VITE_API_URL as string | undefined)
     : undefined) ?? 'http://localhost:3001/api'
 
+// Stryker restore all
+// Stryker disable next-line BooleanLiteral: zod's omit mask reads key presence, not the value.
 const publicVerifySchema = invoiceVerifyResponseSchema.omit({ mixedCurrency: true })
 type PublicVerify = Omit<InvoiceVerifyResponse, 'mixedCurrency'>
 
@@ -64,12 +67,14 @@ async function fetchVerify(transactionId: string): Promise<PublicVerify> {
   // 400 malformed link and 404 (missing, unsigned, revoked) look the same to the reader.
   if (res.status === 400 || res.status === 404) throw new VerifyError('unavailable')
   if (!res.ok) throw new VerifyError('service')
+  // Stryker disable next-line ArrowFunction: safeParse(undefined) fails exactly like safeParse(null).
   const parsed = publicVerifySchema.safeParse(await res.json().catch(() => null))
   if (!parsed.success) throw new VerifyError('service')
   return parsed.data
 }
 
 // Labels with `context`: the same uk source carries a different en wording elsewhere in the CRM.
+// Stryker disable all: a Lingui macro needs a literal argument; an instrumented one fails to compile.
 const TYPE_LABEL = {
   SENIOR_INCOME: msg({
     message: 'Акт виконаних робіт (дохід сеньйора)',
@@ -77,6 +82,7 @@ const TYPE_LABEL = {
   }),
   SALARY: msg`Виплата зарплати`,
 } satisfies Record<PublicVerify['type'], MessageDescriptor>
+// Stryker restore all
 
 const STATUS_LABEL = {
   PENDING: msg`Очікує підпису`,
@@ -88,6 +94,7 @@ const ROLE_LABEL = {
   COUNTERPARTY: msg`Контрагент`,
 } satisfies Record<PublicVerify['signatures'][number]['role'], MessageDescriptor>
 
+// Stryker disable StringLiteral: Tailwind classes and layout strings are visual only; the per-width screenshot fidelity check covers them.
 const COLUMN = 'mx-auto w-[min(100%_-_32px,800px)] sm:w-[min(100%_-_64px,800px)] print:w-full'
 const FOCUS =
   'focus-visible:ring-0 focus-visible:ring-offset-0 focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-offset-[3px] focus-visible:outline-primary'
@@ -100,12 +107,14 @@ const SECTION = 'border-t border-border p-4 sm:px-6 print:px-0'
 const H2 = 'mb-2 text-[17px] leading-[22px] font-semibold'
 const FOOT = 'text-[13px] leading-[18px]'
 const SIG_GRID = 'sm:grid sm:grid-cols-[112px_minmax(0,1fr)_156px_100px] sm:gap-3'
+// Stryker restore StringLiteral
 
 export function PublicInvoicePage({ transactionId }: { transactionId: string }) {
   const { t } = useLingui()
   const headingRef = useRef<HTMLHeadingElement>(null)
   const retried = useRef(false)
   const query = useQuery<PublicVerify, VerifyError>({
+    // Stryker disable next-line ArrayDeclaration,StringLiteral: cache key; one query per page, no second reader in unit scope.
     queryKey: ['invoice-verify', transactionId],
     queryFn: () => fetchVerify(transactionId),
     retry: false,
@@ -123,14 +132,17 @@ export function PublicInvoicePage({ transactionId }: { transactionId: string }) 
   useEffect(() => {
     if (invoice && retried.current) {
       retried.current = false
+      // Stryker disable next-line OptionalChaining: the h1 is always mounted when this effect runs.
       headingRef.current?.focus()
     }
   }, [invoice])
 
   const onRetry = () => {
+    // Stryker disable next-line ConditionalExpression,LogicalOperator: refetch({ cancelRefetch: false }) also dedups an in-flight request.
     if (busy || !failure) return
     retried.current = true
     setRetryingFrom(failure)
+    // Stryker disable next-line ObjectLiteral,BooleanLiteral: the guard above already blocks a second call while busy.
     void query.refetch({ cancelRefetch: false }).finally(() => setRetryingFrom(null))
   }
 
@@ -159,8 +171,11 @@ export function PublicInvoicePage({ transactionId }: { transactionId: string }) 
       icon: <CircleAlert aria-hidden className="mt-px size-5" />,
     },
   }
+  // Stryker disable next-line all: a Lingui macro needs a literal argument.
+  const retryLabel = t({ message: 'Повторити', context: 'public-invoice' })
   const announcement = loading ? t`Перевіряємо рахунок` : failure ? notices[failure].title : ''
 
+  // Stryker disable StringLiteral: Tailwind classes and layout strings are visual only; the per-width screenshot fidelity check covers them.
   return (
     <div className="public-invoice min-h-dvh bg-background text-foreground">
       <header className="border-b border-border bg-card print:border-0">
@@ -242,7 +257,7 @@ export function PublicInvoicePage({ transactionId }: { transactionId: string }) 
                   onClick={onRetry}
                 >
                   <RotateCw aria-hidden />
-                  <Trans context="public-invoice">Повторити</Trans>
+                  {retryLabel}
                 </Button>
               )}
             </div>
@@ -253,6 +268,7 @@ export function PublicInvoicePage({ transactionId }: { transactionId: string }) 
       </main>
     </div>
   )
+  // Stryker restore StringLiteral
 }
 
 function InvoiceDocument({ invoice, checkedAt }: { invoice: PublicVerify; checkedAt: number }) {
@@ -262,13 +278,16 @@ function InvoiceDocument({ invoice, checkedAt }: { invoice: PublicVerify; checke
   const signaturesId = useId()
   const signed = invoice.status === 'SIGNED'
   const checked = new Date(checkedAt)
+  // Stryker disable all: a Lingui macro needs a literal argument; an instrumented one fails to compile.
   const columns = [
     t`Сторона`,
     t({ message: 'Підписант', context: 'public-invoice' }),
     t({ message: 'Дата підпису', context: 'public-invoice' }),
     t`Хеш PDF (8)`,
   ]
+  // Stryker restore all
 
+  // Stryker disable StringLiteral: Tailwind classes and layout strings are visual only; the per-width screenshot fidelity check covers them.
   return (
     <article
       data-testid="invoice-verify-success"
@@ -286,7 +305,11 @@ function InvoiceDocument({ invoice, checkedAt }: { invoice: PublicVerify; checke
           )}
         >
           {signed ? (
-            <CircleCheck aria-hidden className="size-4 text-emerald-400 print:text-foreground" />
+            <CircleCheck
+              aria-hidden
+              data-testid="invoice-verify-icon-signed"
+              className="size-4 text-emerald-400 print:text-foreground"
+            />
           ) : (
             <FileSignature aria-hidden className="size-4 text-muted-foreground" />
           )}
@@ -384,14 +407,20 @@ function InvoiceDocument({ invoice, checkedAt }: { invoice: PublicVerify; checke
         <span>
           <Trans>Перевірено системою CheekyCheeseIT CRM</Trans>
         </span>
-        <time dateTime={checked.toISOString()} className="tabular-nums">
+        <time
+          dateTime={checked.toISOString()}
+          data-testid="invoice-verify-checked-at"
+          className="tabular-nums"
+        >
           {formatDate(checked, locale, 'dateTimeWithYear')}
         </time>
       </footer>
     </article>
   )
+  // Stryker restore StringLiteral
 }
 
+// Stryker disable StringLiteral: Tailwind classes and layout strings are visual only; the per-width screenshot fidelity check covers them.
 function DetailRow({ label, children }: { label: string; children: ReactNode }) {
   return (
     <div className="grid min-h-[38px] grid-cols-[100px_minmax(0,1fr)] gap-3 py-2 break-inside-avoid sm:grid-cols-[148px_minmax(0,1fr)]">
@@ -411,7 +440,9 @@ function SigCell({ label, children }: { label: string | undefined; children: Rea
     </td>
   )
 }
+// Stryker restore StringLiteral
 
+// Stryker disable all: aria-hidden loading placeholder, visual only; covered by the loading screenshots.
 const SK = 'motion-reduce:animate-none'
 
 /** Neutral placeholders in the same tracks as the two-signature reference. */
@@ -470,3 +501,4 @@ function LoadingDocument() {
     </article>
   )
 }
+// Stryker restore all

@@ -19,6 +19,7 @@ export function canonicalVerifyUrl(origin: string, transactionId: string): strin
 
 /** Native picker when present; otherwise (or on a non-cancel failure) copy the same URL. */
 export async function shareVerifyUrl(url: string, target: ShareTarget): Promise<ShareOutcome> {
+  // Stryker disable next-line ConditionalExpression: calling a missing share() throws a non-abort error, which also falls through to copy.
   if (typeof target.share === 'function') {
     try {
       await target.share({ url })
@@ -28,6 +29,7 @@ export async function shareVerifyUrl(url: string, target: ShareTarget): Promise<
     }
   }
   try {
+    // Stryker disable next-line ConditionalExpression: without the guard the missing clipboard throws and the catch also returns 'failed'.
     if (!target.clipboard) return 'failed'
     await target.clipboard.writeText(url)
     return 'copied'
