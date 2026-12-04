@@ -64,34 +64,81 @@ describe('envelope fingerprint (U2 AC 4)', () => {
     )
   })
 
-  it('the algorithm is told apart: JSON fingerprints carry the tag, XML and legacy ones do not', () => {
+  it('the algorithm is told apart: JSON, new XML and legacy fingerprints never compare', () => {
     expect(fingerprintAlgorithm(jsonEnvelopeFingerprint({ a: 1 }))).toBe('json-top-level')
-    expect(fingerprintAlgorithm(xmlEnvelopeFingerprint(xml('<a/>')))).toBe('legacy')
+    expect(fingerprintAlgorithm(xmlEnvelopeFingerprint(xml('<a/>')))).toBe('xml-envelope')
     expect(fingerprintAlgorithm(createHash('sha256').update('["a","b","c"]').digest('hex'))).toBe(
       'legacy',
     )
   })
+})
 
-  it('XML: element and attribute names, order-independent; a renamed element differs', () => {
+describe('envelope fingerprint: XML envelope (task-sources-health-false-positives)', () => {
+  // Rule: the root and its element/attribute names; a child name that repeats among its siblings
+  // is a record, recorded by name and never walked into; a lone child is walked. Literals are
+  // sha256 over the sorted name list written out by hand (JSON form), tagged `feed0003`.
+
+  it('RSS: items that differ only in optional tags give the same fingerprint', () => {
     const one = xmlEnvelopeFingerprint(
-      xml('<rss v="2"><item><title>a</title><link>b</link></item></rss>'),
-    )
-    const reordered = xmlEnvelopeFingerprint(
       xml(
-        '<rss v="9"><item><link>x</link><title>y</title></item><item><title>z</title></item></rss>',
+        '<rss v="2"><channel><title>t</title><item><title>a</title><link>b</link></item><item><title>c</title></item></channel></rss>',
+      ),
+    )
+    const two = xmlEnvelopeFingerprint(
+      xml(
+        '<rss v="2"><channel><title>t</title><item><title>a</title><enclosure url="u"/></item><item><title>c</title><link>d</link><guid>g</guid></item></channel></rss>',
+      ),
+    )
+    expect(one).toBe(two)
+    expect(one).toBe('feed0003394f4efdf84da76ee4664197ecf41e90dd1da7165392f1a4b359515b')
+  })
+
+  it('Personio: an optional tag inside one position does not move the fingerprint', () => {
+    const plain = xmlEnvelopeFingerprint(
+      xml(
+        '<workzag-jobs><position><id>1</id><name>a</name></position><position><id>2</id><name>b</name></position></workzag-jobs>',
+      ),
+    )
+    const withOptional = xmlEnvelopeFingerprint(
+      xml(
+        '<workzag-jobs><position><id>1</id><name>a</name><salary>9</salary></position><position><id>2</id><name>b</name></position></workzag-jobs>',
+      ),
+    )
+    expect(withOptional).toBe(plain)
+    expect(plain).toBe('feed0003a670f2c1128cf0e752b4fe3419475a2444954a054e745ceffb9c3ec7')
+  })
+
+  it('a renamed record element gives a different fingerprint', () => {
+    const position = xmlEnvelopeFingerprint(
+      xml(
+        '<workzag-jobs><position><id>1</id></position><position><id>2</id></position></workzag-jobs>',
+      ),
+    )
+    const posting = xmlEnvelopeFingerprint(
+      xml(
+        '<workzag-jobs><posting><id>1</id></posting><posting><id>2</id></posting></workzag-jobs>',
+      ),
+    )
+    expect(position).not.toBe(posting)
+    expect(posting).toBe('feed000336d410aa0b9383d0b414eb8a6424463c84711ad278b38d90556e6b26')
+  })
+
+  it('a renamed root element gives a different fingerprint', () => {
+    const root = xmlEnvelopeFingerprint(
+      xml(
+        '<workzag-jobs><position><id>1</id></position><position><id>2</id></position></workzag-jobs>',
       ),
     )
     const renamed = xmlEnvelopeFingerprint(
-      xml('<rss v="2"><item><name>a</name><link>b</link></item></rss>'),
+      xml('<jobs><position><id>1</id></position><position><id>2</id></position></jobs>'),
     )
-    expect(one).toBe(reordered)
-    expect(one).not.toBe(renamed)
-    expect(one).toBe(
-      createHash('sha256').update('["@v","item","link","rss","title"]').digest('hex'),
-    )
+    expect(root).not.toBe(renamed)
   })
 
-  it('XML: an attribute is not the element of the same name', () => {
+  it('XML: an attribute on the root is part of the envelope; an attribute is not the element of the same name', () => {
+    expect(xmlEnvelopeFingerprint(xml('<rss v="2"/>'))).toBe(
+      'feed00037a511e5eb297d945d578586597b1d82c794419cc404ac81c1511285d',
+    )
     expect(xmlEnvelopeFingerprint(xml('<a title="x"/>'))).not.toBe(
       xmlEnvelopeFingerprint(xml('<a><title>x</title></a>')),
     )
