@@ -511,3 +511,31 @@ describe('empty, missing and isolated', () => {
     })
   })
 })
+
+describe('the envelope fingerprint pins the declared <position> record element', () => {
+  it('0, 1 and 3 positions with differing optional tags give one fingerprint, through the real provider', async () => {
+    const bodies = [
+      feed(),
+      feed(position('p1')),
+      feed(
+        position('p1'),
+        position('p2', '<schedule>full_time</schedule>'),
+        position('p3', '<seniority>senior</seniority>'),
+      ),
+    ]
+    const fingerprints: string[] = []
+    for (const bodyText of bodies) {
+      const f = fakeCollectionContext({ now: NOW, responses: [{ status: 200, bodyText }] })
+      const seen: string[] = []
+      f.ctx.observeEnvelope = (fp) => {
+        seen.push(fp)
+      }
+      await personioProvider.collectReport(cfg(), f.ctx)
+      // Non-vacuous: each body must have produced exactly one fingerprint before comparing.
+      expect(seen).toHaveLength(1)
+      fingerprints.push(seen[0] ?? '')
+    }
+    expect(fingerprints[0]).toMatch(/^feed0003[0-9a-f]{56}$/)
+    expect(new Set(fingerprints).size).toBe(1)
+  })
+})

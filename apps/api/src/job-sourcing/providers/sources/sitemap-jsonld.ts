@@ -179,13 +179,14 @@ export function sitemapLimits(
 }
 
 type Decoded =
-  | { readonly ok: true; readonly root: XmlElementNode }
+  | { readonly ok: true; readonly root: XmlElementNode; readonly fingerprint: string }
   | { readonly ok: false; readonly message: string }
 
-function decode(site: SitemapJsonLdSite, bodyText: string): Decoded {
+/** The sitemap decode, with the envelope fingerprint of its declared records (`url`, `sitemap`). */
+export function decodeSitemap(site: SitemapJsonLdSite, bodyText: string): Decoded {
   const decoded = decodeXmlBody(bodyText, site.sitemapLimits, xmlPort, ['url', 'sitemap'])
   return decoded.ok
-    ? { ok: true, root: decoded.value.root }
+    ? { ok: true, root: decoded.value.root, fingerprint: decoded.fingerprint }
     : { ok: false, message: decoded.message }
 }
 
@@ -217,7 +218,7 @@ function jobsOf(site: SitemapJsonLdSite, root: XmlElementNode): SitemapResult {
 
 /** Every job URL of a `<urlset>` sitemap, once each, in document order. A non-job `<loc>` is skipped. */
 export function parseSitemapOf(site: SitemapJsonLdSite, bodyText: string): SitemapResult {
-  const decoded = decode(site, bodyText)
+  const decoded = decodeSitemap(site, bodyText)
   return decoded.ok ? jobsOf(site, decoded.root) : decoded
 }
 
@@ -490,7 +491,7 @@ function readListing(
   bodyText: string,
   partPattern: RegExp | undefined,
 ): Listing | { readonly ok: false; readonly message: string } {
-  const decoded = decode(site, bodyText)
+  const decoded = decodeSitemap(site, bodyText)
   if (!decoded.ok) return decoded
   if (partPattern !== undefined && decoded.root.localName === 'sitemapindex') {
     const allowed = allowedPartsOf(partPattern, decoded.root)
