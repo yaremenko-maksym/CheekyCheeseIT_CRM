@@ -486,6 +486,24 @@ describe('router cascade: BUSY (§5.1)', () => {
       `${hostOf.groq} openai/gpt-oss-20b`,
     ])
   })
+
+  it('a largest call waits a retry-after of exactly 30 s', async () => {
+    let calls = 0
+    const f = scriptedFetch(() => (calls++ === 0 ? busy({ 'retry-after': '30' }) : GOOD))
+    const d = deps(f.fetchImpl, { now: at(NOON) })
+    expect((await createRouter(config([GROQ]), d).run(LARGEST)).ok).toBe(true)
+    expect(d.sleeps).toEqual([30_000])
+  })
+
+  it('a largest call does not wait when the wait plus the retry timeout lands exactly on the deadline', async () => {
+    const f = scriptedFetch((s) =>
+      s.model === 'openai/gpt-oss-120b' ? busy({ 'retry-after': '20' }) : GOOD,
+    )
+    const d = deps(f.fetchImpl, { now: at(NOON) })
+    // 20 s wait + 5 s route timeout = 25 s: nothing left over.
+    await createRouter(config([GROQ], { hostedBudgetMs: 25_000 }), d).run(LARGEST)
+    expect(d.sleeps).toEqual([])
+  })
 })
 
 describe('router cascade: Gemini re-route (§5.1 RETIRED on a 2xx)', () => {
