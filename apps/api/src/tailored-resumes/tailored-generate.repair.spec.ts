@@ -735,6 +735,16 @@ describe('generateVerified: cover letter', () => {
     expect(g.verification.gates).toEqual([{ gate: 'content', ok: true, items: [] }])
   })
 
+  it('a removal that joins the employer name across sentences regenerates the letter', async () => {
+    // "Acme." ends a grounded sentence; only the removal puts "Labs" right after it.
+    const labs = { ...prepared, posting: { ...prepared.posting, employerName: 'Acme. Labs' } }
+    const letter = cover(ok(42), kafka(10), `Labs ${words(40)}.`, ok(30))
+    const h = harness({ replies: (n) => reply({ coverLetter: n < 3 ? letter : ok(105) }) })
+    const g = await generateVerified(labs, analysis, h.deps)
+    expect(h.tailor).toHaveBeenCalledTimes(4)
+    expect(g.coverBody).toBe(ok(105))
+  })
+
   it('a regenerated letter under 100 words after the removal → COVER_LETTER_UNGROUNDED', async () => {
     const letter = cover(kafka(5), kafka(5), kafka(5), ok(55), ok(55))
     const again = cover(ok(30), ok(30), ok(30), kafka(10))

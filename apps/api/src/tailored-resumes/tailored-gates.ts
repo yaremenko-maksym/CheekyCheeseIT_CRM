@@ -132,7 +132,7 @@ const LEGAL_SUFFIX =
  * also covers its full form; a name that is nothing else is matched whole. A blank employer names
  * nothing.
  */
-function employerMatcher(employer: string): (text: string) => boolean {
+export function employerMatcher(employer: string): (text: string) => boolean {
   const matchers = [plain, latin, palochka].map((fold) => {
     const full = fold(employer).trim()
     let name = full

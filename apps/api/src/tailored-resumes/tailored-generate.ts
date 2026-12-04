@@ -23,7 +23,15 @@ import {
   type FailingItem,
   type TailoredDraft,
 } from './tailored-draft'
-import { COVER, gateDraft, NAMES_EMPLOYER, SKILLS, SUMMARY, type GateDeps } from './tailored-gates'
+import {
+  COVER,
+  employerMatcher,
+  gateDraft,
+  NAMES_EMPLOYER,
+  SKILLS,
+  SUMMARY,
+  type GateDeps,
+} from './tailored-gates'
 import { bodyPosting, fitTailor, redactRun, tailorFits, type PreparedRun } from './tailored-prepare'
 import { applyVerdicts, rescore, REVIEW_REWRITE_REASON, reviewBullets } from './tailored-review'
 import { TailoredRunFailure } from './tailored-run'
@@ -245,9 +253,14 @@ async function repair(
 
 /**
  * `body` with its failing sentences removed, or undefined when that guts it: more than half of them
- * removed, under 100 words left, or the body failed as a whole (empty, length).
+ * removed, under 100 words left, the body failed as a whole (empty, length), or the removal joined
+ * the employer name across the sentences left ("Dr." and "Oetker", once apart).
  */
-function withoutFailing(body: string, failures: readonly FailingItem[]): string | undefined {
+function withoutFailing(
+  body: string,
+  failures: readonly FailingItem[],
+  namesEmployer: (text: string) => boolean,
+): string | undefined {
   const sentences = splitSentences(body)
   const dropped = new Set(failures.map((f) => f.path))
   const kept = sentences.filter((_, k) => !dropped.has(`${COVER}.${k}`))
@@ -255,7 +268,8 @@ function withoutFailing(body: string, failures: readonly FailingItem[]): string 
   const gutted =
     dropped.has(COVER) ||
     (sentences.length - kept.length) * 2 > sentences.length ||
-    wordCount(rest) < COVER_MIN_WORDS
+    wordCount(rest) < COVER_MIN_WORDS ||
+    namesEmployer(rest)
   return gutted ? undefined : rest
 }
 
@@ -269,12 +283,13 @@ async function finalCover(
   draft: TailoredDraft,
   failures: readonly FailingItem[],
 ): Promise<string> {
-  const body = withoutFailing(draft.coverBody, failures)
+  const namesEmployer = employerMatcher(w.run.posting.employerName)
+  const body = withoutFailing(draft.coverBody, failures, namesEmployer)
   if (body !== undefined) return body
   const reply = await write(w, feedbackOf(new Map([[COVER, [...failures]]]), draft))
   const letter = cleaner(w.run.base.templateName)(reply.coverLetter)
   const gated = await gateDraft({ ...draft, coverBody: letter }, w.run, w.deps, new Set([COVER]))
-  const kept = withoutFailing(letter, gated.failing)
+  const kept = withoutFailing(letter, gated.failing, namesEmployer)
   if (kept === undefined) throw new TailoredRunFailure('COVER_LETTER_UNGROUNDED', [gated.gate])
   return kept
 }
