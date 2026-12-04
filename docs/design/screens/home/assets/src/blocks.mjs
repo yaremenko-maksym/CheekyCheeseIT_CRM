@@ -21,33 +21,52 @@ import {
 // Skeleton = the real block with its text painted as bars (OD-4: same geometry by construction).
 export const SKEL_CSS = `<style>.skel :is(.t-over,.t-foot,.t-body,.t-head,.t-title,.amount,.kv-l,.kv-v,.kpi-v,.pill,.btn,.lead,.bar,.spark){color:transparent!important;background:linear-gradient(90deg,oklch(0.2 0 0),oklch(0.24 0 0),oklch(0.2 0 0))!important;border-color:transparent!important;border-radius:6px;box-shadow:none!important}.skel :is(svg,i){visibility:hidden}</style>`
 
-export const h2 = (t, mt = 0) =>
-  `<h2 class="t-over" style="margin:${mt}px 0 8px">${t}</h2>`
+// A grouped list on the screen's own margins (no inset, keeps its frame below 360 px too).
+export const GROUP_ST = 'margin:0;border:1px solid var(--border);border-radius:var(--r-xl)'
+// Every section header is one 24 px row (title + optional trailing action), so split columns start level.
+export const h2 = (t, toolbar = '') =>
+  `<div class="row" style="height:24px;gap:8px;margin-bottom:8px"><h2 class="t-over grow" style="margin:0">${t}</h2>${toolbar}</div>`
 
 // ---------- KPI: key / value rows on the phone, tiles from 640 ----------
 // A row: label wraps in its track, the value is a fixed trailing track (never wraps, never cut, OD-7).
 const kvRow = (label, value, sub = '') =>
-  `<div class="lrow" data-row style="align-items:flex-start;min-height:52px"><div class="grow"><div class="t-body kv-l">${label}</div>${sub ? `<div class="t-foot muted kv-l">${sub}</div>` : ''}</div><span class="amount num kv-v" data-track="amount" data-edge="end" style="white-space:nowrap;line-height:22px">${value}</span></div>`
+  `<div class="lrow" data-row style="align-items:flex-start;min-height:48px;padding-top:12px;padding-bottom:12px"><div class="grow"><div class="t-body kv-l">${label}</div>${sub ? `<div class="t-foot muted kv-l">${sub}</div>` : ''}</div><span class="amount num kv-v" data-track="amount" data-edge="end" style="white-space:nowrap;line-height:22px">${value}</span></div>`
 const tile = (label, value, sub = '') =>
   `<div class="col" data-tile style="gap:6px;padding:14px 16px;background:var(--card);border:1px solid var(--border);border-radius:var(--r-xl);min-width:0"><div class="t-foot muted kv-l" style="min-height:36px">${label}</div><div class="kpi-v num" style="font-size:22px;line-height:28px;font-weight:650;letter-spacing:-0.01em;white-space:nowrap">${value}</div><div class="t-foot muted kv-l" style="min-height:18px">${sub}</div></div>`
 
 export function kpis(items, { phone = true, cols = 4, label = 'Зведення' } = {}) {
   if (phone)
-    return `<section aria-label="${label}">${h2(label)}${card(`<div class="group" data-grid>${items.map((x) => kvRow(x.label, x.value, x.sub)).join('')}</div>`, 'overflow:hidden')}</section>`
+    return `<section aria-label="${label}">${h2(label)}<div class="group" data-grid style="${GROUP_ST}">${items.map((x) => kvRow(x.label, x.value, x.sub)).join('')}</div></section>`
   return `<section aria-label="${label}">${h2(label)}<div data-grid style="display:grid;grid-template-columns:repeat(${cols},minmax(0,1fr));gap:12px">${items.map((x) => tile(x.label, x.value, x.sub)).join('')}</div></section>`
 }
 
 export const KPI = {
   ADMIN: () => ADMIN_KPIS.map((x) => ({ label: x.label, value: String(x.v) })),
   SENIOR: () => [
-    { label: 'Активні проєкти', value: String(SENIOR.activeProjects.length), sub: 'Проєкти, де ви сеньйор' },
-    { label: 'Дохід за місяць', value: money(SENIOR.thisMonth), sub: `Усього ${money(SENIOR.total)}` },
-    { label: 'Очікують виплати', value: String(SENIOR.pendingPayouts.count), sub: money(SENIOR.pendingPayouts.amount) },
+    {
+      label: 'Активні проєкти',
+      value: String(SENIOR.activeProjects.length),
+      sub: 'Проєкти, де ви сеньйор',
+    },
+    {
+      label: 'Дохід за місяць',
+      value: money(SENIOR.thisMonth),
+      sub: `Усього ${money(SENIOR.total)}`,
+    },
+    {
+      label: 'Очікують виплати',
+      value: String(SENIOR.pendingPayouts.count),
+      sub: money(SENIOR.pendingPayouts.amount),
+    },
   ],
   HR: () => HR_KPIS.map((x) => ({ label: x.label, value: String(x.v), sub: x.sub })),
   DROP: () => [
     { label: 'Активні проєкти', value: String(DROP.projects), sub: 'Проєкти, де ви дроп' },
-    { label: 'Мій баланс (частка)', value: money(DROP.balance), sub: `Частка ${DROP.sharePercent} %` },
+    {
+      label: 'Мій баланс (частка)',
+      value: money(DROP.balance),
+      sub: `Частка ${DROP.sharePercent} %`,
+    },
     {
       label: 'Очікує виплати',
       value: money(DROP.obligation.amount),
@@ -58,27 +77,36 @@ export const KPI = {
 }
 
 // ---------- Money rows (foundation txnRow: title + amount on line 1, type + status on line 2) ----------
-const actBtn = (label, primary) =>
-  `<button type="button" class="btn ${primary ? 'primary' : 'secondary'} sm" style="min-width:${primary ? 132 : 168}px">${icon(primary ? 'wallet' : 'hand-coins', { size: 15 })}${label}</button>`
+// Row actions are secondary: the screen keeps one primary (the shell's «+» / the share strip). Stable widths (OD-4).
+const actBtn = (label) =>
+  `<button type="button" class="btn secondary sm" style="min-width:${label.length > 12 ? 196 : 132}px">${icon(label === 'Створити виплату' ? 'hand-coins' : 'wallet', { size: 15 })}${label}</button>`
+// txnRow hides the project when it draws an action; home keeps it (legacy «Учасник / Проєкт»), so the action
+// goes into the same grid slot (row 3, text column) after the row is built.
+const withAction = (html, a) =>
+  a
+    ? html.replace(
+        /<\/div>$/,
+        `<span data-slot="action" style="grid-column:2 / 4;grid-row:3;margin-top:6px">${a}</span></div>`,
+      )
+    : html
 const row = (r, { showProj = true } = {}) =>
-  txnRow(
-    {
-      t: r.t,
-      s: showProj && r.proj ? `${r.type} · Проєкт «${r.proj}»` : r.type,
-      a: money(r.a),
-      ic: r.ic,
-      neg: true,
-      tag: r.st,
-      warn: /Очікує/.test(r.st),
-    },
-    { action: r.act ? actBtn(r.act, r.act !== 'Створити виплату') : '' },
-  )
+  withAction(rowBase(r, showProj), r.act ? actBtn(r.act) : '')
+const rowBase = (r, showProj) =>
+  txnRow({
+    t: r.t,
+    s: showProj && r.proj ? `${r.type} · Проєкт «${r.proj}»` : r.type,
+    a: money(r.a),
+    ic: r.ic,
+    neg: true,
+    tag: r.st,
+    warn: /Очікує/.test(r.st),
+  })
 
 export function txList({ title, rows, showProj = true, empty = null, toolbar = '' }) {
   const body = rows.length
-    ? `<div class="group txnlist" data-list data-grid>${rows.map((r) => row(r, { showProj })).join('')}</div>`
-    : `<div style="padding:24px 16px 28px">${empty}</div>`
-  return `<section aria-label="${title}"><div class="row" style="gap:8px;align-items:flex-end;margin-bottom:8px"><h2 class="t-over grow" style="margin:0">${title}</h2>${toolbar}</div>${card(body, 'overflow:hidden')}</section>`
+    ? `<div class="group txnlist" data-list data-grid style="${GROUP_ST}">${rows.map((r) => row(r, { showProj })).join('')}</div>`
+    : `<div class="group" style="${GROUP_ST};padding:20px 16px 24px">${empty}</div>`
+  return `<section aria-label="${title}">${h2(title, toolbar)}${body}</section>`
 }
 
 const emptyLine = (text, action = '') =>
@@ -102,7 +130,7 @@ const inProgress = (rows, { empty = false } = {}) =>
     ),
     toolbar: empty
       ? ''
-      : `<button type="button" class="btn ghost sm" style="margin:0 -12px -6px 0">${icon('plus', { size: 15 })}Додати дохід</button>`,
+      : `<button type="button" class="btn ghost sm" style="margin:-10px -12px -10px 0">${icon('plus', { size: 15 })}Додати дохід</button>`,
   })
 export const SENIOR_LIST = (o) => inProgress(SENIOR_ROWS, o)
 export const DROP_LIST = (o) => inProgress(DROP_ROWS, o)
@@ -111,8 +139,8 @@ export const DROP_LIST = (o) => inProgress(DROP_ROWS, o)
 export function approvals(list = APPROVALS) {
   if (!list.length) return ''
   const item = (x) =>
-    `<div class="lrow" data-row style="flex-direction:column;align-items:stretch;gap:10px;padding:12px 16px"><div class="col" style="gap:2px"><div class="t-body" style="font-weight:600">Проєкт «${x.project}»</div><div class="t-foot muted">${x.company}</div></div><div data-kv style="display:grid;grid-template-columns:max-content minmax(0,1fr);column-gap:16px;row-gap:4px" class="t-foot"><span class="muted">Пропонує</span><span>${x.proposer}</span><span class="muted">Ваша частка</span><span class="num" style="font-weight:600">${x.share} %</span><span class="muted">Сеньйор</span><span>${x.senior}</span></div><div class="row" style="gap:8px;flex-wrap:wrap"><button type="button" class="btn primary sm" style="min-width:132px">${icon('check', { size: 15 })}Підтвердити</button><button type="button" class="btn secondary sm" style="min-width:120px">Відхилити</button></div></div>`
-  return `<section aria-label="Очікує вашого рішення"><h2 class="t-over row" style="margin:0 0 8px;gap:6px;color:var(--warning)">${icon('clock', { size: 14 })}Очікує вашого рішення</h2>${card(`<div class="group">${list.map(item).join('')}</div>`, 'overflow:hidden;border-color:oklch(0.38 0.07 55)')}</section>`
+    `<div class="lrow" data-row style="flex-direction:column;align-items:stretch;gap:10px;padding:12px 16px"><div class="col" style="gap:2px"><div class="t-body" style="font-weight:600">Проєкт «${x.project}»</div><div class="t-foot muted">${x.company}</div></div><div data-kv style="display:grid;grid-template-columns:max-content minmax(0,1fr);column-gap:16px;row-gap:4px" class="t-foot"><span class="muted">Пропонує</span><span>${x.proposer}</span><span class="muted">Ваша частка</span><span class="num" style="font-weight:600">${x.share} %</span><span class="muted">Сеньйор</span><span>${x.senior}</span></div><div class="row" style="gap:8px;flex-wrap:wrap"><button type="button" class="btn secondary sm" style="min-width:132px">${icon('check', { size: 15 })}Підтвердити</button><button type="button" class="btn secondary sm" style="min-width:120px">Відхилити</button></div></div>`
+  return `<section aria-label="Очікує вашого рішення"><div class="row" style="height:24px;gap:6px;margin-bottom:8px;color:var(--warning)">${icon('clock', { size: 14 })}<h2 class="t-over" style="margin:0;color:var(--warning)">Очікує вашого рішення</h2></div><div class="group" style="${GROUP_ST};border-color:oklch(0.38 0.07 55)">${list.map(item).join('')}</div></section>`
 }
 export const DROP_APPROVALS_BLOCK = () => approvals(DROP_APPROVALS)
 
