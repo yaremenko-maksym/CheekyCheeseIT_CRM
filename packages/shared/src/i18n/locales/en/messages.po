@@ -6310,12 +6310,12 @@ msgstr "Week starting {weekStart}."
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/notification-email-registry.ts
 msgid "email.notification.SOURCE_HEALTH_WEEKLY_REPORT.line.measured"
-msgstr "{source}: {state, select, BLOCKED {blocked} CAPPED {paused after failures} PAUSED {paused} FAILING {failing} EMPTY {empty answer} DEGRADED {degraded} SILENT {no new vacancies} other {healthy}}{hasChanges, select, yes {; state changes: {transitions}} other {}}; runs: {runs}; freshness: median {p50} min, 90th percentile {p90} min; requests: {requests}; received: {megabytes} MB."
+msgstr "{source}: {state, select, BLOCKED {blocked} CAPPED {stopped after failures} PAUSED {paused} FAILING {failing} EMPTY {empty answer} DEGRADED {degraded} SILENT {no new vacancies} other {healthy}}{hasChanges, select, yes {; state changes: {transitions}} other {}}; runs: {runs}; freshness: median {p50} min, 90th percentile {p90} min; requests: {requests}; received: {megabytes} MB."
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/notification-email-registry.ts
 msgid "email.notification.SOURCE_HEALTH_WEEKLY_REPORT.line.unmeasured"
-msgstr "{source}: {state, select, BLOCKED {blocked} CAPPED {paused after failures} PAUSED {paused} FAILING {failing} EMPTY {empty answer} DEGRADED {degraded} SILENT {no new vacancies} other {healthy}}{hasChanges, select, yes {; state changes: {transitions}} other {}}; runs: {runs}; freshness not measurable; requests: {requests}; received: {megabytes} MB."
+msgstr "{source}: {state, select, BLOCKED {blocked} CAPPED {stopped after failures} PAUSED {paused} FAILING {failing} EMPTY {empty answer} DEGRADED {degraded} SILENT {no new vacancies} other {healthy}}{hasChanges, select, yes {; state changes: {transitions}} other {}}; runs: {runs}; freshness not measurable; requests: {requests}; received: {megabytes} MB."
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/notification-email-registry.ts

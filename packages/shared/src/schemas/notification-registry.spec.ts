@@ -206,7 +206,7 @@ describe('три замороженных типа — реестр, не зам
       state: 'CAPPED',
     })
     expect(describeNotification('SOURCE_HEALTH_ALERT', data, UK)).toBe(
-      'remotive_api — забагато збоїв поспіль; автоматична повторна спроба буде, якщо доступ не заборонено; скидання запускає її зараз',
+      'remotive_api — забагато збоїв поспіль; автоматична повторна спроба відбудеться, якщо доступ не заборонено; скидання запускає її зараз',
     )
     expect(describeNotification('SOURCE_HEALTH_ALERT', data, EN)).toBe(
       'remotive_api — too many failures in a row; an automatic retry follows unless access is refused; a reset retries now',
@@ -298,7 +298,7 @@ describe('три замороженных типа — реестр, не зам
         i18n,
       )
     const UK_TAIL =
-      '; автоматична повторна спроба буде, якщо доступ не заборонено; скидання запускає її зараз'
+      '; автоматична повторна спроба відбудеться, якщо доступ не заборонено; скидання запускає її зараз'
     const EN_TAIL = '; an automatic retry follows unless access is refused; a reset retries now'
     expect(render(5, UK)).toBe(`remotive_api — 5 збоїв поспіль з 28 жовтня${UK_TAIL}`)
     expect(render(1, UK)).toBe(`remotive_api — 1 збій поспіль з 28 жовтня${UK_TAIL}`)
@@ -505,7 +505,7 @@ describe('реестр сообщений — источник для i18n:extra
       SOURCE_HEALTH_ALERT: {
         id: 'notification.SOURCE_HEALTH_ALERT.detail',
         message:
-          '{source} — {state, select, FAILING {запити завершуються помилкою} CAPPED {{hasCount, select, yes {{failures, plural, one {# збій} few {# збої} many {# збоїв} other {# збою}} поспіль з {since}} other {забагато збоїв поспіль}}; автоматична повторна спроба буде, якщо доступ не заборонено; скидання запускає її зараз} BLOCKED {джерело заблоковане} EMPTY {порожня відповідь} PAUSED {хост на паузі через обмеження} other {{reason, select, PAYLOAD_GROWTH {розмір відповідей різко зріс або наближається до ліміту} other {змінився формат відповіді}}}}',
+          '{source} — {state, select, FAILING {запити завершуються помилкою} CAPPED {{hasCount, select, yes {{failures, plural, one {# збій} few {# збої} many {# збоїв} other {# збою}} поспіль з {since}} other {забагато збоїв поспіль}}; автоматична повторна спроба відбудеться, якщо доступ не заборонено; скидання запускає її зараз} BLOCKED {джерело заблоковане} EMPTY {порожня відповідь} PAUSED {хост на паузі через обмеження} other {{reason, select, PAYLOAD_GROWTH {розмір відповідей різко зріс або наближається до ліміту} other {змінився формат відповіді}}}}',
       },
       SOURCE_HEALTH_WEEKLY_REPORT: {
         id: 'notification.SOURCE_HEALTH_WEEKLY_REPORT.detail',
