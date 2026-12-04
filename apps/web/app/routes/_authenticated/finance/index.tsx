@@ -179,6 +179,7 @@ function FinancePage() {
     isLoading: txLoading,
     isError: txError,
     refetch: refetchTx,
+    dataUpdatedAt: txUpdatedAt,
   } = useQuery({
     queryKey: ['transactions', effectiveShowDeleted ? 'with-deleted' : 'active'],
     queryFn: () =>
@@ -529,6 +530,7 @@ function FinancePage() {
       onDetail={setDetailTx}
       selectedId={split ? (detailTx?.id ?? null) : null}
       actionHandlers={rowActionHandlers}
+      updatedAt={txUpdatedAt}
     />
   )
 

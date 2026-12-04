@@ -210,3 +210,26 @@ describe('TransactionList — swipe tiles (§6.2, OP-19)', () => {
     expect(screen.queryByTestId('swipe-row')).not.toBeInTheDocument()
   })
 })
+
+describe('TransactionList — refetch failed with cached rows (§9.3)', () => {
+  it('keeps every row and adds one alert with the data stamp and «Повторити»', () => {
+    const { onRetry } = setup({ error: true, updatedAt: Date.parse('2026-12-01T09:32:00.000Z') })
+    expect(screen.getAllByTestId('finance-list-row')).toHaveLength(ROWS.length)
+    const alert = screen.getByTestId('finance-refetch-failed')
+    expect(alert).toHaveAttribute('role', 'alert')
+    expect(alert).toHaveTextContent(/^Не вдалося оновити\. Показано дані станом на \d{2}:\d{2}\./)
+    fireEvent.click(within(alert).getByRole('button', { name: 'Повторити' }))
+    expect(onRetry).toHaveBeenCalledTimes(1)
+  })
+
+  it('no notice without an error, and the full-page error without cached rows', () => {
+    setup({ updatedAt: Date.parse('2026-12-01T09:32:00.000Z') })
+    expect(screen.queryByTestId('finance-refetch-failed')).not.toBeInTheDocument()
+  })
+
+  it('without cached rows the full-page error shows instead', () => {
+    setup({ error: true, transactions: [] })
+    expect(screen.queryByTestId('finance-refetch-failed')).not.toBeInTheDocument()
+    expect(screen.getByRole('alert')).toHaveTextContent('Не вдалося завантажити транзакції')
+  })
+})

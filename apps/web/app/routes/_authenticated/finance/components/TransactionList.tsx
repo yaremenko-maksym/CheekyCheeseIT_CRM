@@ -61,6 +61,8 @@ export interface TransactionListProps {
   onDetail: (tx: TransactionDto) => void
   /** The selected row of the tablet pane (≥ 900): `bg-raised` + `aria-current`. */
   selectedId?: string | null
+  /** `dataUpdatedAt` of the list query: the stamp of the refetch-failed notice (§9.3). */
+  updatedAt?: number
   /** Row writes for the swipe tiles (§6.2); without them no row swipes. */
   actionHandlers?: RowActionHandlers
 }
@@ -122,6 +124,7 @@ export function TransactionList({
   onDetail,
   selectedId = null,
   actionHandlers,
+  updatedAt,
 }: TransactionListProps) {
   const { t, i18n } = useLingui()
   const locale = useLocale()
@@ -280,6 +283,10 @@ export function TransactionList({
   }
 
   const card = LIST_CARD
+  const stamp = new Intl.DateTimeFormat(locale, { hour: '2-digit', minute: '2-digit' }).format(
+    // Cached rows always carry a `dataUpdatedAt`; 0 only reaches a caller that omits it.
+    updatedAt ?? 0,
+  )
 
   let body: React.ReactNode
   if (loading) {
@@ -471,6 +478,19 @@ export function TransactionList({
         ) : null}
       </div>
 
+      {error && !loading && transactions.length > 0 ? (
+        // §9.3: a failed refetch keeps every cached row; one alert names the data's age.
+        <div
+          role="alert"
+          data-testid="finance-refetch-failed"
+          className="mx-4 mb-2 flex items-center justify-between gap-3 rounded-lg border border-border bg-card px-3 py-2 text-sm"
+        >
+          <span>{t`Не вдалося оновити. Показано дані станом на ${stamp}.`}</span>
+          <Button variant="outline" className="h-11 shrink-0" onClick={onRetry}>
+            {t`Повторити`}
+          </Button>
+        </div>
+      ) : null}
       {body}
 
       <FinanceFilterSheet
