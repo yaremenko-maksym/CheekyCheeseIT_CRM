@@ -565,9 +565,17 @@ function FinancePage() {
                 onClick={() => setShowCreate(true)}
                 data-testid="finance-create-transaction-button"
                 aria-label={t`Нова транзакція`}
+                aria-keyshortcuts={touchList ? undefined : 'C'}
               >
                 <Plus className="h-4 w-4 sm:mr-1" />
                 <span className="hidden sm:inline">{t`Нова транзакція`}</span>
+                {/* §3.3 / §6.3: the `C` key hint, desktop only (the shortcut lives on the table). */}
+                <kbd
+                  aria-hidden="true"
+                  className="ml-2 hidden rounded border border-primary-foreground/30 px-1 font-mono text-[11px] leading-4 opacity-80 lg:inline"
+                >
+                  C
+                </kbd>
               </Button>
             )}
           </div>
@@ -664,6 +672,7 @@ function FinancePage() {
                       onConfirmPayout={setConfirmPayoutTx}
                       onAttachReceipt={setAttachReceiptTx}
                       onDetail={setDetailTx}
+                      {...(canCreate ? { onCreate: () => setShowCreate(true) } : {})}
                       selectedId={deskDetail?.id ?? null}
                       // Docked panel: ↑ / ↓ retarget it to the focused row (§3.3).
                       onMove={(tx) => {

@@ -1,7 +1,9 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { msg } from '@lingui/core/macro'
 import { Search, X, Trash2 } from 'lucide-react'
 import { Trans, useLingui } from '@lingui/react/macro'
 import type { TransactionDto } from '@crm/shared'
+import { useSearchShortcut, useShortcuts } from '@/lib/shortcuts'
 import { trackFeatureClick } from '@/lib/telemetry'
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
@@ -31,6 +33,8 @@ import { Pagination } from './Pagination'
 
 type SortDir = 'asc' | 'desc'
 
+const CREATE_KEY_LABEL = msg`Нова транзакція`
+
 function FilterBar({
   search,
   onSearch,
@@ -47,11 +51,18 @@ function FilterBar({
   hasActive: boolean
 }) {
   const { t } = useLingui()
+  const searchRef = useRef<HTMLInputElement>(null)
+  useSearchShortcut(searchRef)
+  // §3.3: one row that never wraps; the search is 220 px, 300 px from 1280, gap 6 then 8 px.
   return (
-    <div className="flex flex-wrap items-center gap-2 px-4 py-3 border-b border-border">
-      <div className="relative flex-1 min-w-40">
+    <div
+      data-testid="finance-toolbar"
+      className="flex flex-nowrap items-center gap-1.5 xl:gap-2 px-4 py-3 border-b border-border"
+    >
+      <div data-testid="finance-search-field" className="relative w-[220px] shrink-0 xl:w-[300px]">
         <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground pointer-events-none" />
         <Input
+          ref={searchRef}
           type="search"
           enterKeyHint="search"
           className="pl-8 h-8 text-sm"
@@ -152,6 +163,7 @@ export function TransactionsTable({
   onToggleShowDeleted,
   selectedId,
   onMove,
+  onCreate,
 }: {
   transactions: TransactionDto[]
   loading: boolean
@@ -215,8 +227,13 @@ export function TransactionsTable({
   selectedId?: string | null
   /** ↑ / ↓ moved the row focus; the docked panel retargets (§3.3). */
   onMove?: (tx: TransactionDto) => void
+  /** `C` opens create (§6.3); passed only when the viewer may create. */
+  onCreate?: () => void
 }) {
   const { t } = useLingui()
+  useShortcuts(
+    onCreate ? [{ key: 'c', label: CREATE_KEY_LABEL, group: 'general', run: onCreate }] : [],
+  )
   // task-i18n-stage3d-pr1 (Task 1, Step 4, template G-fin). Moved off the
   // module level — a module-level `i18n._()` call would freeze every label at
   // whatever locale was active on first import (`constants.ts`'s own

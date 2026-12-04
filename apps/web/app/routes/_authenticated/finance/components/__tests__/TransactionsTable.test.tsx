@@ -488,3 +488,36 @@ describe('TransactionsTable', () => {
     expect(trackFeatureClick).toHaveBeenCalledWith('finance-filter-change')
   })
 })
+
+describe('TransactionsTable — desktop keys and toolbar (§3.3, §6.3)', () => {
+  const rows = [tx({ id: 'k1' })]
+  it('`/` focuses the toolbar search', async () => {
+    renderTable(rows)
+    await userEvent.keyboard('/')
+    expect(screen.getByRole('searchbox')).toHaveFocus()
+  })
+
+  it('`C` opens create when the viewer may create', async () => {
+    const onCreate = vi.fn()
+    renderTable(rows, { onCreate })
+    await userEvent.keyboard('c')
+    expect(onCreate).toHaveBeenCalledTimes(1)
+  })
+
+  it('`C` does nothing from the search field (a typed letter, not a shortcut)', async () => {
+    const onCreate = vi.fn()
+    renderTable(rows, { onCreate })
+    await userEvent.click(screen.getByRole('searchbox'))
+    await userEvent.keyboard('c')
+    expect(onCreate).not.toHaveBeenCalled()
+  })
+
+  it('the search is 220 px, 300 px from 1280, and the toolbar row never wraps', () => {
+    renderTable(rows)
+    const field = screen.getByTestId('finance-search-field')
+    expect(field).toHaveClass('w-[220px]', 'xl:w-[300px]')
+    const bar = screen.getByTestId('finance-toolbar')
+    expect(bar).toHaveClass('flex-nowrap')
+    expect(bar).not.toHaveClass('flex-wrap')
+  })
+})
