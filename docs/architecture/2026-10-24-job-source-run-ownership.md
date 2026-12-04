@@ -16,6 +16,29 @@ daily handlers of T5 in part.
 
 **Amendment (2026-10-31, Task 4.6 S6c).** SR-M-17 ("DOU stays outside the ledger") and T7 AC 15 now hold only while `JOB_QUEUE_BRIDGE_ENABLED` is off; with it on, DOU gets a run row through `JobRunLedger.claimLegacyRun` and a run-row-only ending (no failure cap, no backoff) — see `2026-10-31-dou-bridge-run-ownership.md`.
 
+**Amendment (2026-12-04, PR #1584).** A capped source is no longer permanently out of the due set: the
+scheduler gives it a **half-open probe**, and the sentences below that say a capped source leaves the cap
+only through T9's reset are superseded. The rules, in `scheduling/due-policy.ts`, `scheduling/due-sources.query.ts`
+and `ownership/job-run-ledger.ts`:
+
+- **Timing.** The first probe is due 24 h after the attempt that capped the source (`consecutive_failures`
+  equal to the cap, from `last_attempt_at`). A probe that fails raises the counter above the cap, and the
+  later probes come 72 h apart. No new column: the counter says which delay applies. A source with no
+  `last_attempt_at` is never probed. The cadence and cooldown terms still apply, so a probe is due at the
+  later of those clocks.
+- **Scheduled only.** A manual trigger keeps the strict cap (`consecutive_failures < cap`) and never probes.
+- **`ACCESS_POLICY` is never probed.** A source whose `last_error_code` is `ACCESS_POLICY` (401/403/451, a
+  bot challenge, robots) leaves the cap only through T9's ADMIN reset.
+- **A successful probe recovers the source.** The run resets `consecutive_failures` and `cooldown_until` as
+  any success does, and appends a `PROBE_RECOVERED` element with actor `system` to `admin_state_history`.
+- **A probe with no verdict spends the probe window.** A `NEUTRAL` or `COST_STOP` ending, or a lasting claim
+  refusal, leaves the counter at the cap and sets `cooldown_until` 72 h ahead (`probeSpent`), so the next
+  probe is 72 h later and not on the next handler or refusal recheck. A host-gap refusal is not lasting
+  and does not spend it.
+- **A probe is an ordinary run**: same claim, gates, host slot and failure accounting. A failed probe is +1.
+
+Operator view: the half-open section of `docs/runbooks/vacancy-sourcing.md`.
+
 ## Context — the measured facts
 
 Plan r5, Task 2.5, requires PostgreSQL-backed run ownership and tells the implementer to compare the
@@ -355,7 +378,8 @@ AND s.manifest_id IS NOT NULL                -- no manifest entry: never due
 AND s.host_key IS NOT NULL                   -- written first, so the NOT EXISTS below cannot fail open
 AND s.next_attempt_at <= clock_timestamp()   -- cadence; claimSource drops this term and only this term
 AND (s.cooldown_until IS NULL OR s.cooldown_until <= clock_timestamp())   -- failure backoff
-AND s.consecutive_failures < $maxConsecutiveFailures
+AND (s.consecutive_failures < $maxConsecutiveFailures   -- manual: strict cap, no probe
+     OR <half-open probe term>)               -- scheduled only: see the 2026-12-04 amendment
 AND NOT EXISTS (SELECT 1 FROM job_source_hosts h
                  WHERE h.host_key = s.host_key AND h.paused_until > clock_timestamp())
 AND NOT EXISTS (SELECT 1 FROM job_collection_runs r
@@ -425,7 +449,9 @@ the run persisted before it, and it reaches the cap after `MAX_CONSECUTIVE_FAILU
 with no time window (round 5, SR-L-15). A source whose own requests are refused with 403 reaches
 the cap the same way, and it never re-pauses its host more than once per pause (see
 `recordHostBan`). The backoff lives in `cooldown_until`, which a manual trigger does not skip. A
-capped source leaves the cap only through T9's recorded reset.
+capped source leaves the cap through T9's recorded reset, or, for a scheduled run on a source whose
+last error is not `ACCESS_POLICY`, through a successful half-open probe (amendment 2026-12-04). A manual
+trigger never probes.
 
 **Stop-on-ban (rounds 4–5, SR-H-3, SR-M-13, SR-M-14).**
 
@@ -931,7 +957,8 @@ Each is run against real Postgres, as `crm_app`.
   12. **The infinite-loop regression (SR-H-4).** A fixture provider that ends every run
       `CURSOR_CYCLE` after persisting one page, or that returns an unusable cursor on page 2
       (`PARSE_DRIFT`), reaches `MAX_CONSECUTIVE_FAILURES` after 3 runs. It is never re-claimed
-      before its cadence, and the fixture server sees at most 3 runs' worth of requests.
+      before its cadence, and the fixture server sees at most 3 runs' worth of requests until its first
+      half-open probe, 24 h after the capping attempt (amendment 2026-12-04).
   13. **The claim gates (SR-H-5).** Each of these is refused, by `claimDue` and by `claimSource`
       alike, with the stated reason, and none consumes a slot:
       - a source with `admin_state` `PAUSED` or `RETIRED` and `enabled = true` is never claimed;
@@ -973,7 +1000,8 @@ Each is run against real Postgres, as `crm_app`.
   `readinessAt(subject, clock)`, never the stored `job_sources.readiness` column** (PR #1132
   SPEC-L-2 / SR-M-2) + trigger policy. The scalar terms of "The due predicate" (Option A) are T4's:
   `enabled`, `admin_state = 'ACTIVE'` (round 5, SR-H-5), `manifest_id IS NOT NULL` (**no manifest entry, never due**), `next_attempt_at`,
-  `cooldown_until`, and `consecutive_failures < MAX_CONSECUTIVE_FAILURES`. **A manual trigger skips
+  `cooldown_until`, and `consecutive_failures < MAX_CONSECUTIVE_FAILURES` (a scheduled run also passes a capped
+  row that is due for a half-open probe, 2026-12-04 amendment). **A manual trigger skips
   the cadence term and nothing else.** A host pause is not cadence. Neither are a cooldown,
   readiness, entitlement, cost, a missing meter, the failure cap or a current owner, so each of them
   refuses a manual run too. `enabled` is administrative permission. Pause, health, reason and state
@@ -987,7 +1015,7 @@ Each is run against real Postgres, as `crm_app`.
   a reason; (3) the legacy 10-minute early-due slack never overrides quota or cooldown;
   (4) `collectAll` with `onlyTypes` runs no source outside the set, and with `excludeTypes` runs
   none inside it; (5) a row with `manifest_id IS NULL` is never due, by schedule or by manual
-  trigger; (6) a row at `MAX_CONSECUTIVE_FAILURES` is never due, nor is a row whose `admin_state` is `PAUSED` or `RETIRED`; (7) a manual trigger is due exactly
+  trigger; (6) a row at `MAX_CONSECUTIVE_FAILURES` is never due by hand and is due by schedule only as a half-open probe (2026-12-04 amendment), and a row whose `admin_state` is `PAUSED` or `RETIRED` is never due, nor is a row whose `admin_state` is `PAUSED` or `RETIRED`; (7) a manual trigger is due exactly
   when the scheduled predicate minus the cadence term is true.
 - **Real-Postgres:** the due query over a seeded mix, compared against the pure `isDue` over the same
   rows. The mix includes enabled and disabled rows, a cooled-down row, a deadline-crossed row, a
@@ -1282,8 +1310,8 @@ UPDATE`. Under `READ COMMITTED`, a second claimer's conflicting insert waits on 
 
 ### T9 — ADMIN reset of the failure cap, and a read-only listing (rounds 4–5)
 
-A source at the failure cap is never claimed, so a successful run cannot clear it. It needs an
-administrative exit. That is a state change on a possibly paid source, so it is **ADMIN only**.
+A source at the failure cap is not claimed by hand, and by schedule only as a half-open probe (2026-12-04
+amendment). A source capped by `ACCESS_POLICY` is never probed, so it needs an administrative exit. That is a state change on a possibly paid source, so it is **ADMIN only**.
 
 **Narrowed in round 5** (SR-M-11, SR-M-12, CR-M-17, CONTRA-2):
 
