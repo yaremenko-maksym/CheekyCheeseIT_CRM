@@ -847,6 +847,31 @@ describe('U2: the feed`s envelope fingerprint reaches the context', () => {
     expect(new Set(fingerprints).size).toBe(1)
   })
 
+  it('an RSS 1.0 feed: 0, 1 and 3 <rdf:li> table-of-contents entries give one fingerprint', async () => {
+    const rdf = (lis: string[]) =>
+      `<?xml version="1.0" encoding="utf-8"?><rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#" xmlns="http://purl.org/rss/1.0/"><channel rdf:about="https://jobs.example.com/"><title>Jobs</title><link>https://jobs.example.com/</link><description>d</description><items><rdf:Seq>${lis.map((u) => `<rdf:li rdf:resource="${u}"/>`).join('')}</rdf:Seq></items></channel>${lis.map((u) => `<item rdf:about="${u}"><title>t</title><link>${u}</link></item>`).join('')}</rdf:RDF>`
+    const urls = [
+      'https://jobs.example.com/1',
+      'https://jobs.example.com/2',
+      'https://jobs.example.com/3',
+    ]
+    const bodies = [rdf([]), rdf(urls.slice(0, 1)), rdf(urls)]
+    const fingerprints: string[] = []
+    for (const bodyText of bodies) {
+      const f = fakeCollectionContext({ responses: [{ bodyText }], now: NOW })
+      const seen: string[] = []
+      f.ctx.observeEnvelope = (fp) => {
+        seen.push(fp)
+      }
+      await collectFeedPages(spec(), config(), f.ctx)
+      // Non-vacuous: each RDF body must have produced exactly one fingerprint before comparing.
+      expect(seen).toHaveLength(1)
+      fingerprints.push(seen[0] ?? '')
+    }
+    expect(fingerprints[0]).toMatch(/^feed0003[0-9a-f]{56}$/)
+    expect(new Set(fingerprints).size).toBe(1)
+  })
+
   it('an Atom feed: 0, 1 and 3 <entry> records with differing optional tags give one fingerprint', async () => {
     const atom = (...entries: string[]) =>
       `<?xml version="1.0" encoding="utf-8"?><feed xmlns="http://www.w3.org/2005/Atom"><title>Jobs</title>${entries.join('')}</feed>`

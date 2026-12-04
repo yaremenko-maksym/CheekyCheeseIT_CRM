@@ -84,6 +84,8 @@ function reasonMetrics(
 ): Record<string, unknown> {
   const finished = runs.filter((r) => r.endedAt !== null)
   const latestFinished = finished[0]
+  // SLOW reads the latest finished run that is a real answer: a 304 is excluded from the baseline too.
+  const latestSlowRun = finished.find((r) => !isNotModified(r))
 
   // A finished run always has a numeric duration (`endedAt !== null`), so the `!` is safe and there
   // is no null guard to leave as an equivalent mutant — only the observable `> 0`.
@@ -96,8 +98,9 @@ function reasonMetrics(
   // only guard here is the observable `> 0`.
   const positiveBytes = finished.map((r) => r.bytesRead ?? 0).filter((b) => b > 0)
 
+  // A 304 carries no items, so it is no reading of the feed's volume (as in `detectVolumeDrop`).
   const fetchedFinished = finished.filter(
-    (r) => r.outcome === 'SUCCEEDED' || r.outcome === 'PARTIAL',
+    (r) => (r.outcome === 'SUCCEEDED' || r.outcome === 'PARTIAL') && !isNotModified(r),
   )
   const perDay = new Map<string, { received: number; weekday: number }>()
   for (const r of fetchedFinished) {
@@ -116,7 +119,7 @@ function reasonMetrics(
 
   return {
     SLOW: {
-      observedMs: latestFinished === undefined ? null : durationMs(latestFinished),
+      observedMs: latestSlowRun === undefined ? null : durationMs(latestSlowRun),
       baselineMs: median(positiveDurations),
     },
     // Both PAYLOAD_GROWTH branches: the run total against the median, and the average page against

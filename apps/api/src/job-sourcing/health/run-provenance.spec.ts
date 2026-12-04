@@ -204,6 +204,15 @@ describe('buildEvidence metrics (SPEC-M-5)', () => {
     expect(metricsOf(runs, T0).SLOW).toEqual({ observedMs: 3_000, baselineMs: 2_000 })
   })
 
+  it('SLOW: observed is the latest NON-304 finished run, even when the newest run is a 304', () => {
+    const runs = [
+      dur('nm-latest', T0, 5, { lastHttpStatus: 304 }),
+      dur('b1', new Date(T0.getTime() - DAY), 3_000),
+    ]
+    // The 304 answers in 5 ms and is no reading of the source's speed; the baseline already drops it.
+    expect(metricsOf(runs, T0).SLOW).toEqual({ observedMs: 3_000, baselineMs: 3_000 })
+  })
+
   it('PAYLOAD_GROWTH: observed = latest bytes_read, baseline = the positive-bytes median', () => {
     const runs = [
       run({ runId: 'latest', bytesRead: 5_000 }),
@@ -292,6 +301,22 @@ describe('buildEvidence metrics (SPEC-M-5)', () => {
     })
     const m = metricsOf([failedNow, okNow, priorThursday], THURSDAY)
     expect(m.VOLUME_DROP).toEqual({ observed24hReceived: 7, baselineSameWeekdayMedian: 40 })
+  })
+
+  it('VOLUME_DROP: a 304 run is no reading, so it does not enter the per-day baseline', () => {
+    const today = dur('t', new Date(THURSDAY.getTime() - 1 * HOUR), 1_000, { received: 3 })
+    const priorThursday = dur('thu', new Date(THURSDAY.getTime() - 7 * DAY), 1_000, {
+      received: 100,
+    })
+    // A 304 on another same-weekday day would add a 0-received day and drag the median to 50.
+    const notModified = dur('nm', new Date(THURSDAY.getTime() - 14 * DAY), 1_000, {
+      received: 0,
+      lastHttpStatus: 304,
+    })
+    expect(metricsOf([today, priorThursday, notModified], THURSDAY).VOLUME_DROP).toEqual({
+      observed24hReceived: 3,
+      baselineSameWeekdayMedian: 100,
+    })
   })
 
   it('VOLUME_DROP: with no prior same-weekday history the baseline is null', () => {

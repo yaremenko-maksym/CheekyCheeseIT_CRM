@@ -182,7 +182,10 @@ type Decoded =
   | { readonly ok: true; readonly root: XmlElementNode; readonly fingerprint: string | undefined }
   | { readonly ok: false; readonly message: string }
 
-/** The sitemap decode, with the envelope fingerprint of its declared records (`url`, `sitemap`). */
+/**
+ * The sitemap decode, with the envelope fingerprint of its declared records (`url`, `sitemap`).
+ * The fingerprint is not yet observed for sitemap sources (no `observeEnvelope` wiring); wiring it is backlog.
+ */
 export function decodeSitemap(site: SitemapJsonLdSite, bodyText: string): Decoded {
   const decoded = decodeXmlBody(bodyText, site.sitemapLimits, xmlPort, ['url', 'sitemap'])
   return decoded.ok
