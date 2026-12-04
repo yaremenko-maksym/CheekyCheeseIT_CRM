@@ -207,7 +207,7 @@ export const EMAIL_NOTIFICATION_MESSAGES = {
     id: 'email.notification.SOURCE_HEALTH_WEEKLY_REPORT.line.measured',
     message:
       '{source}: {state, select, ' +
-      'BLOCKED {заблоковане} CAPPED {зупинене після збоїв} PAUSED {на паузі} FAILING {збої} ' +
+      'BLOCKED {заблоковане} CAPPED {забагато збоїв} PAUSED {на паузі} FAILING {збої} ' +
       'EMPTY {порожня відповідь} DEGRADED {погіршене} SILENT {без нових вакансій} ' +
       'other {справне}}{hasChanges, select, yes {; змін стану — {transitions}} other {}}; ' +
       'запусків — {runs}; ' +
@@ -218,7 +218,7 @@ export const EMAIL_NOTIFICATION_MESSAGES = {
     id: 'email.notification.SOURCE_HEALTH_WEEKLY_REPORT.line.unmeasured',
     message:
       '{source}: {state, select, ' +
-      'BLOCKED {заблоковане} CAPPED {зупинене після збоїв} PAUSED {на паузі} FAILING {збої} ' +
+      'BLOCKED {заблоковане} CAPPED {забагато збоїв} PAUSED {на паузі} FAILING {збої} ' +
       'EMPTY {порожня відповідь} DEGRADED {погіршене} SILENT {без нових вакансій} ' +
       'other {справне}}{hasChanges, select, yes {; змін стану — {transitions}} other {}}; ' +
       'запусків — {runs}; ' +
