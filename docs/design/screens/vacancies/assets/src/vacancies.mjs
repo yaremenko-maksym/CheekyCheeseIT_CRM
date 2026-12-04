@@ -111,7 +111,8 @@ export const strings = {
   fLevel: ['Рівень', 'Level'],
   fEmployment: ['Зайнятість', 'Employment'],
   fLocation: ['Локація', 'Location'],
-  fSalaryFrom: ['Зарплата від', 'Salary from'],
+  fSalary: ['Зарплата на місяць', 'Salary per month'],
+  fSalaryFrom: ['від', 'from'],
   fSalaryTo: ['до', 'to'],
   fText: ['Опис', 'Description'],
   fTextHint: ['Підтримує Markdown', 'Markdown supported'],
@@ -182,9 +183,10 @@ const TONE = { stPublished: 'ok', stDraft: '', stClosed: 'err', stNew: 'warn', s
 
 // ---------- CSS: list rows share one grid; one track per column in every row ----------
 const VAC_CSS = `
-.vac{display:grid;grid-template-columns:40px minmax(0,1fr) max-content 44px;column-gap:12px;row-gap:2px;align-items:start;min-height:64px;padding:10px 4px 10px 16px;position:relative}
+.vac{display:grid;grid-template-columns:40px minmax(0,1fr) var(--c3,52px) 44px;column-gap:12px;row-gap:2px;align-items:start;min-height:64px;padding:10px 4px 10px 16px;position:relative}
 .vac::after{content:'';position:absolute;left:68px;right:0;bottom:0;height:1px;background:var(--separator)}
 .vac>.th{grid-column:1;grid-row:1 / span 2;width:40px;height:40px;border-radius:10px;background:var(--surface);border:1px solid var(--border);display:grid;place-items:center;color:var(--muted-fg)}
+.vac.ap{--c3:88px}
 .vac>.th.av{border-radius:20px;font-size:14px;font-weight:600;color:var(--fg)}
 .vac>.tt{grid-column:2;grid-row:1;font-size:16px;line-height:22px;font-weight:500;overflow-wrap:anywhere;min-width:0}
 .vac>.dt{grid-column:3;grid-row:1;display:flex;align-items:center;gap:4px;font-size:14px;line-height:22px;color:var(--muted-fg);white-space:nowrap;font-variant-numeric:tabular-nums;justify-content:flex-end}
@@ -192,8 +194,9 @@ const VAC_CSS = `
 .vac .meta{flex:1;display:flex;flex-wrap:wrap;column-gap:12px;min-width:0}
 .vac .meta>*{overflow-wrap:anywhere}
 .vac .st{flex:none;margin-left:auto;min-height:18px;height:18px;line-height:16px;padding:0 6px;font-size:11px;border-radius:6px}
-.vac>.act{grid-column:4;grid-row:1 / span 2;align-self:center}
-.narrow .vac{padding-left:12px;column-gap:10px;grid-template-columns:36px minmax(0,1fr) max-content 44px}
+.vac>a.tt::before{content:'';position:absolute;inset:0}
+.vac>.act{position:relative;z-index:1;grid-column:4;grid-row:1 / span 2;align-self:center}
+.narrow .vac{padding-left:12px;column-gap:10px;grid-template-columns:36px minmax(0,1fr) var(--c3,52px) 44px}
 .narrow .vac>.th{width:36px;height:36px}
 .narrow .vac::after{left:58px}
 .sk{display:inline-block}
@@ -210,7 +213,7 @@ dl[data-keytrack]{margin:0}
 dl[data-keytrack]>.kv{display:grid;grid-template-columns:120px minmax(0,1fr);column-gap:16px;padding:10px 0;font-size:15px;line-height:20px;border-bottom:1px solid var(--separator)}
 dl[data-keytrack]>.kv>dt{color:var(--muted-fg)}
 dl[data-keytrack]>.kv>dd{margin:0;overflow-wrap:anywhere}
-.clamp{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:5;overflow:hidden;font-size:15px;line-height:22px}
+.clamp{max-height:110px;overflow:hidden;-webkit-mask-image:linear-gradient(to bottom,#000 55%,transparent);mask-image:linear-gradient(to bottom,#000 55%,transparent);font-size:15px;line-height:22px}
 .panelhead{display:flex;align-items:center;gap:8px;height:56px;padding:0 8px 0 20px;border-bottom:1px solid var(--border);flex:none}
 .tbl th{position:sticky;top:0;background:var(--card);font-size:12px;font-weight:600;color:var(--muted-fg);height:36px;padding:0 12px;border-bottom:1px solid var(--border);white-space:nowrap;text-align:left}
 .tbl td{height:40px;padding:8px 12px;border-bottom:1px solid var(--separator);overflow-wrap:anywhere;vertical-align:top;font-size:14px;line-height:22px}
@@ -236,12 +239,12 @@ const initials = (n) =>
 // ---------- Rows (phone / tablet) ----------
 function vacRow(x) {
   const apps = `<span class="dt" aria-label="${S.appsCount[0]}: ${x.apps}">${icon('users', { size: 14 })}${fx(x.apps, 'class="num"')}</span>`
-  return `<div class="vac" data-trow><span class="th" aria-hidden="true">${icon(x.ic, { size: 18 })}</span><a class="tt" href="#detail" style="color:inherit;text-decoration:none">${fx(x.title)}</a>${apps}<span class="l2"><span class="meta">${fx(x.level)}${fx(x.loc)}${fx(x.salary, 'class="num"')}</span>${pill(x.st)}</span><button type="button" class="iconbtn act" aria-haspopup="menu" aria-label="${S.actions[0]}: ${x.title}">${icon('ellipsis', { size: 20 })}</button></div>`
+  return `<div class="vac" data-trow><span class="th" aria-hidden="true">${icon(x.ic, { size: 18 })}</span><a class="tt" data-hit="44" href="#detail" style="color:inherit;text-decoration:none">${fx(x.title)}</a>${apps}<span class="l2"><span class="meta">${fx(x.level)}${fx(x.loc)}${fx(x.salary, 'class="num"')}</span>${pill(x.st)}</span><button type="button" class="iconbtn act" aria-haspopup="menu" aria-label="${S.actions[0]}: ${x.title}">${icon('ellipsis', { size: 20 })}</button></div>`
 }
 const skRow = (i) =>
   `<div class="vac" data-trow aria-hidden="true"><span class="th sk" style="border:0"></span><span class="tt"><span class="sk" style="width:${[190, 140, 170][i % 3]}px;height:14px"></span></span><span class="dt"><span class="sk" style="width:28px;height:12px"></span></span><span class="l2"><span class="meta"><span class="sk" style="width:150px;height:10px"></span></span></span><span class="act" style="width:44px;height:44px"></span></div>`
 function appRow(x, sel = false) {
-  return `<div class="vac" data-trow ${sel ? 'aria-current="true" style="background:var(--raised);box-shadow:inset 2px 0 0 var(--primary)"' : ''}><span class="th av" aria-hidden="true">${fx(initials(x.name))}</span><a class="tt" href="#app" style="color:inherit;text-decoration:none">${fx(x.name)}</a><span class="dt">${fx(x.date)}</span><span class="l2"><span class="meta">${fx(x.email)}</span>${pill(x.st)}</span><button type="button" class="iconbtn act" aria-haspopup="menu" aria-label="${S.actions[0]}: ${x.name}">${icon('ellipsis', { size: 20 })}</button></div>`
+  return `<div class="vac ap" data-trow ${sel ? 'aria-current="true" style="background:var(--raised);box-shadow:inset 2px 0 0 var(--primary)"' : ''}><span class="th av" aria-hidden="true">${fx(initials(x.name))}</span><a class="tt" data-hit="44" href="#app" style="color:inherit;text-decoration:none;grid-column:2 / 4">${fx(x.name)}</a><span class="l2"><span class="meta">${fx(x.date, 'class="num"')}</span>${pill(x.st)}</span><button type="button" class="iconbtn act" aria-haspopup="menu" aria-label="${S.actions[0]}: ${x.name}">${icon('ellipsis', { size: 20 })}</button></div>`
 }
 
 // Status chips (phone / tablet): one scrollable row of fixed chips; the count never changes a chip's place.
@@ -289,7 +292,7 @@ function detailHead(touch, desk = false) {
   return `<div style="padding:${desk ? '0' : '4px 20px 12px'}">
   <h1 class="t-title" style="margin:0;overflow-wrap:anywhere">${fx(DETAIL.title)}</h1>
   <div class="row" style="gap:12px;margin-top:6px;flex-wrap:wrap;font-size:14px;line-height:20px;color:var(--muted-fg)">${pill(DETAIL.st, '')}${fx(DETAIL.domain)}${fx(DETAIL.salary, 'class="num"')}</div>
-  <div class="row" style="gap:8px;margin-top:12px">${btn('edit', 'secondary', 'pencil', h)}${btn('onSite', 'secondary', 'external-link', h)}<button type="button" class="iconbtn" aria-haspopup="menu" aria-label="${S.actions[0]}" style="width:${h}px;height:${h}px;border:1px solid var(--input-border);border-radius:12px">${icon('ellipsis', { size: 18 })}</button></div></div>`
+  <div class="row" style="gap:8px;margin-top:12px">${btn('edit', 'secondary', 'pencil', h, touch ? 'flex:1' : '')}${touch ? `<a href="#site" class="iconbtn" aria-label="${S.onSite[0]}" style="width:${h}px;height:${h}px;border:1px solid var(--input-border);border-radius:12px;color:var(--fg)">${icon('external-link', { size: 18 })}</a>` : btn('onSite', 'secondary', 'external-link', h)}<button type="button" class="iconbtn" aria-haspopup="menu" aria-label="${S.actions[0]}" style="width:${h}px;height:${h}px;border:1px solid var(--input-border);border-radius:12px">${icon('ellipsis', { size: 18 })}</button></div></div>`
 }
 function detailTabs(on, touch) {
   return `<div class="tabs${touch ? '' : ' d'}" role="tablist" style="${touch ? 'margin:0 20px' : 'width:fit-content'}"><span role="tab" aria-selected="${on === 'details'}">${c('tabDetails')}</span><span role="tab" aria-selected="${on === 'apps'}">${c('tabApps')}${fx(DETAIL.apps, 'class="num muted"')}</span></div>`
@@ -317,7 +320,7 @@ function appBody(touch) {
   return `<div style="padding:4px 20px 0">${fx(APP.name, 'role="heading" aria-level="2" class="t-head" style="display:block;overflow-wrap:anywhere"')}</div>
   <div style="padding:12px 20px 4px"><div class="tabs${touch ? '' : ' d'}" role="radiogroup" aria-label="${S.kStatus[0]}">${['stNew', 'stViewed', 'stRejected'].map((k) => `<span role="radio" aria-checked="${k === APP.st}" class="grow" style="height:${h}px;display:flex;align-items:center;justify-content:center;border-radius:9px;font-size:15px;font-weight:500;${k === APP.st ? 'background:var(--raised);color:var(--fg)' : 'color:var(--muted-fg)'}">${c(k)}</span>`).join('')}</div></div>
   <div class="sec" style="padding-top:8px"><dl data-keytrack>${kv('kEmail', fx(APP.email))}${kv('kTelegram', fx('@olena_hr'))}${kv('kLinkedin', fx('linkedin.com/in/olena-hrebeniuk'))}${kv('kGithub', fx('github.com/ohrebeniuk'))}${kv('kReceived', fx(APP.date, 'class="num"'))}</dl></div>
-  <div class="sec">${secHead('cover')}<p class="clamp" style="margin:4px 0 0;-webkit-line-clamp:3">${fx('Добрий день! Шість років пишу на Go, останні три в процесингу платежів. Мені близька ваша вимога щодо тестів: у поточній команді я впровадила контрактні тести між сервісами.')}</p><button type="button" class="btn ghost" style="padding:0;min-height:${h}px;color:var(--primary)">${c('readMore')}</button></div>
+  <div class="sec">${secHead('cover')}<p class="clamp" style="margin:4px 0 0;max-height:66px">${fx('Добрий день! Шість років пишу на Go, останні три в процесингу платежів. Мені близька ваша вимога щодо тестів: у поточній команді я впровадила контрактні тести між сервісами.')}</p><button type="button" class="btn ghost" style="padding:0;min-height:${h}px;color:var(--primary)">${c('readMore')}</button></div>
   <div class="sec">${secHead('resume')}<div class="row" style="gap:8px;margin-top:6px">${btn('view', 'secondary', 'eye', h, 'flex:1;padding:0 8px')}${btn('download', 'secondary', 'download', h, 'flex:1;padding:0 8px')}</div></div>`
 }
 const appFoot = (touch) =>
@@ -332,7 +335,7 @@ const picker = (v) =>
 function formBody(edit) {
   const lv = `<div class="tabs" role="radiogroup" aria-label="${S.fLevel[0]}">${['lvSenior', 'lvLead'].map((k, i) => `<span role="radio" aria-checked="${i === 0}" class="grow" style="height:40px;display:flex;align-items:center;justify-content:center;border-radius:9px;font-size:15px;font-weight:500;${i === 0 ? 'background:var(--raised);color:var(--fg)' : 'color:var(--muted-fg)'}">${c(k)}</span>`).join('')}</div>`
   return `<div class="col" style="gap:2px;padding-top:8px">${fld('fTitle', edit ? input(DETAIL.title) : input('fTitlePh', true))}${fld('fDomain', picker(edit ? DETAIL.domain : 'FinTech'))}${fld('fLevel', lv)}${fld('fEmployment', picker('Повна зайнятість'))}${fld('fLocation', edit ? input(DETAIL.loc) : input('Віддалено'))}
-  <div class="row" style="gap:12px;padding-right:20px"><div class="grow" style="margin-right:-20px">${fld('fSalaryFrom', input(edit ? '5 000' : '', false, 'num'), { opt: true })}</div><div class="grow" style="margin-left:-20px">${fld('fSalaryTo', `<div class="row" style="gap:8px">${input(edit ? '6 500' : '', false, 'num')}<span class="pill" data-foundation style="flex:none;height:48px;padding:0 12px;border-radius:12px">USD</span></div>`)}</div></div>
+  ${fld('fSalary', `<div class="row" style="gap:8px"><div style="flex:1;min-width:0">${input(edit ? '5 000' : 'fSalaryFrom', !edit, 'num')}</div><div style="flex:1;min-width:0">${input(edit ? '6 500' : 'fSalaryTo', !edit, 'num')}</div><span class="pill" data-foundation style="flex:none;height:48px;padding:0 12px;border-radius:12px">USD</span></div>`, { opt: true })}
   ${fld('fText', input(edit ? 'Шукаємо інженера, який візьме на себе сервіс розрахунків' : '', false, 'ta'), { hint: 'fTextHint' })}
   <div style="padding:0 20px 8px"><button type="button" class="row" style="width:100%;min-height:44px;gap:8px;background:none;border:0;border-top:1px solid var(--separator);color:var(--fg);font:inherit;font-size:15px;padding:0">${icon('languages', { size: 18 })}${c('fMore', 'span', 'class="grow" style="text-align:left"')}${icon('chevron-right', { size: 18 })}</button></div></div>`
 }
@@ -462,16 +465,16 @@ function vacTable(w, skeleton = false) {
   const tr = (x, i) =>
     skeleton
       ? `<tr data-trow aria-hidden="true"><td>${sk([260, 200, 230][i % 3])}<div style="margin-top:6px">${sk(150)}</div></td><td>${sk(90)}</td><td>${sk(24)}</td>${wide ? `<td>${sk(70)}</td>` : ''}<td>${sk(80)}</td><td></td></tr>`
-      : `<tr data-trow><td><div class="row" style="gap:10px;align-items:flex-start"><span aria-hidden="true" style="flex:none;color:var(--muted-fg);display:grid;height:22px;place-items:center">${icon(x.ic, { size: 16 })}</span><div style="min-width:0"><a href="#detail" style="color:inherit;text-decoration:none;display:block;min-height:24px;font-weight:500">${fx(x.title)}</a><div class="sub">${fx(`${x.level}, ${x.emp}, ${x.loc}`)}</div></div></div></td><td class="num" style="white-space:nowrap">${fx(x.salary)}</td><td class="num">${fx(x.apps)}${x.fresh ? ` ${fx(`+${x.fresh}`, 'style="color:var(--primary)"')}` : ''}</td>${wide ? `<td class="muted num">${x.pub ? fx(x.pub) : ''}</td>` : ''}<td>${pill(x.st)}</td><td style="padding:2px 6px;text-align:center"><button type="button" class="iconbtn" aria-haspopup="menu" aria-label="${S.actions[0]}: ${x.title}" style="width:36px;height:36px">${icon('ellipsis', { size: 16 })}</button></td></tr>`
+      : `<tr data-trow><td><div class="row" style="gap:10px;align-items:flex-start"><span aria-hidden="true" style="flex:none;color:var(--muted-fg);display:grid;height:22px;place-items:center">${icon(x.ic, { size: 16 })}</span><div style="min-width:0"><a href="#detail" style="color:inherit;text-decoration:none;display:block;min-height:24px;font-weight:500">${fx(x.title)}</a><div class="sub">${fx(`${x.level}, ${x.emp}, ${x.loc}`)}</div></div></div></td><td class="num" style="white-space:nowrap">${fx(x.salary)}</td><td class="num">${fx(x.apps)}${x.fresh ? ` ${fx(`+${x.fresh}`, 'style="color:var(--primary)"')}` : ''}</td>${wide ? `<td class="muted num" style="white-space:nowrap">${x.pub ? fx(x.pub) : ''}</td>` : ''}<td>${pill(x.st)}</td><td style="padding:2px 6px;text-align:center"><button type="button" class="iconbtn" aria-haspopup="menu" aria-label="${S.actions[0]}: ${x.title}" style="width:36px;height:36px">${icon('ellipsis', { size: 16 })}</button></td></tr>`
   const rows = skeleton ? [0, 1, 2, 3, 4].map((i) => tr(null, i)) : ROWS.map(tr)
   return `<table class="tbl" aria-label="${S.title[0]}" style="width:100%;table-layout:fixed;border-collapse:separate;border-spacing:0">${colg}<thead>${head}</thead><tbody>${rows.join('')}</tbody></table>`
 }
 function appsTable(sel = -1) {
-  const cols = [['colCandidate', 'auto'], ['colReceived', 104], ['colResume', 104], ['colStatus', 132]]
+  const cols = [['colCandidate', 'auto'], ['colReceived', 112], ['colResume', 104], ['colStatus', 132]]
   const head = `<tr>${cols.map(([k]) => `<th scope="col">${c(k)}</th>`).join('')}<th scope="col" style="width:48px">${c('actions', 'span', 'class="sr"')}</th></tr>`
   const colg = `<colgroup>${cols.map(([, cw]) => `<col${cw === 'auto' ? '' : ` style="width:${cw}px"`}>`).join('')}<col style="width:48px"></colgroup>`
   const tr = (x, i) =>
-    `<tr data-trow ${i === sel ? 'aria-selected="true"' : ''}><td><a href="#app" style="color:inherit;text-decoration:none;display:block;min-height:24px;font-weight:500">${fx(x.name)}</a><div class="sub">${fx(x.email)}</div></td><td class="muted num">${fx(x.date)}</td><td class="muted">${x.cv ? c('resumeYes') : c('resumeGone')}</td><td>${pill(x.st)}</td><td style="padding:2px 6px;text-align:center"><button type="button" class="iconbtn" aria-haspopup="menu" aria-label="${S.actions[0]}: ${x.name}" style="width:36px;height:36px">${icon('ellipsis', { size: 16 })}</button></td></tr>`
+    `<tr data-trow ${i === sel ? 'aria-selected="true"' : ''}><td><a href="#app" style="color:inherit;text-decoration:none;display:block;min-height:24px;font-weight:500">${fx(x.name)}</a><div class="sub">${fx(x.email)}</div></td><td class="muted num" style="white-space:nowrap">${fx(x.date)}</td><td class="muted">${x.cv ? c('resumeYes') : c('resumeGone')}</td><td>${pill(x.st)}</td><td style="padding:2px 6px;text-align:center"><button type="button" class="iconbtn" aria-haspopup="menu" aria-label="${S.actions[0]}: ${x.name}" style="width:36px;height:36px">${icon('ellipsis', { size: 16 })}</button></td></tr>`
   return `<table class="tbl" aria-label="${S.tabApps[0]}" style="width:100%;table-layout:fixed;border-collapse:separate;border-spacing:0">${colg}<thead>${head}</thead><tbody>${APPS.map(tr).join('')}</tbody></table>`
 }
 function deskList(state, w) {
@@ -558,7 +561,7 @@ function frameFor(base, w, h, { role = 'ADMIN', view = 'list', state = 'list', o
   else if (w < 1024) html = tabletFrame(w, h, { role, view, state, overlay: o.overlay ?? '' })
   else html = desktopFrame(w, h, { role, view, state, overlay: o.overlay ?? '', side: o.side ?? '', sel: o.sel ?? -1 })
   if (w < 640 && view !== 'list' && o.sel === 0)
-    html = html.replace('<div class="vac" data-trow >', '<div class="vac" data-trow aria-current="true" style="background:var(--raised);box-shadow:inset 2px 0 0 var(--primary)">')
+    html = html.replace('<div class="vac ap" data-trow >', '<div class="vac ap" data-trow aria-current="true" style="background:var(--raised);box-shadow:inset 2px 0 0 var(--primary)">')
   return { name: `${base}-${w}`, base, width: w, height: h, html: wrap(html, w), forbid: [] }
 }
 const VARIANTS = [
