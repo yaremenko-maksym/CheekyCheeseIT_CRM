@@ -65,6 +65,8 @@ export function DeskDetailPanel({ tx, docked, onClose, actions }: DeskDetailPane
         data-close-autofocus="caller"
         onCloseAutoFocus={(e) => e.preventDefault()}
         className="w-[420px] gap-0 overflow-y-auto p-0 sm:max-w-[420px]"
+        // §3.3 detail-1024: the scrim dims the table, it does not blur it.
+        overlayClassName="backdrop-blur-none"
       >
         <SheetTitle className="sr-only">{t`Деталі транзакції`}</SheetTitle>
         <SheetDescription className="sr-only">

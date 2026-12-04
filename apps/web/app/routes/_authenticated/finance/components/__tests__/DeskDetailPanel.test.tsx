@@ -116,6 +116,15 @@ describe('DeskDetailPanel', () => {
     expect(onClose).toHaveBeenCalled()
   })
 
+  it('overlay: the scrim dims the table without blurring it (detail-1024)', () => {
+    renderPanel(false)
+    // eslint-disable-next-line testing-library/no-node-access -- the scrim has no role; it is the panel's sibling in the same portal
+    const scrim = document.body.querySelector('.bg-black\\/60')
+    expect(scrim).not.toBeNull()
+    expect(scrim).toHaveClass('backdrop-blur-none')
+    expect(scrim).not.toHaveClass('backdrop-blur-sm')
+  })
+
   it('overlay: Radix does not move focus on close; the caller refocuses the row', () => {
     renderPanel(false)
     const dialog = screen.getByRole('dialog')
