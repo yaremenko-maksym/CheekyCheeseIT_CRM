@@ -28,6 +28,7 @@
 import type { Page } from '@playwright/test'
 import { test, expect, USERS, mockAuthAs, API_RE } from './fixtures'
 import { loadMessages, assertInCatalog } from '../fixtures/catalog'
+import { expectNoDuplicates, recordNetwork } from '../fixtures/network-log'
 
 // task-i18n-3d-pr4: `invoice.v.$transactionId.tsx` (public, unauthenticated)
 // resolves its locale from `pref_locale` cookie -> `navigator.language` ->
@@ -48,6 +49,29 @@ async function setUkLocaleCookie(page: Page): Promise<void> {
 // Stable IDs used across the C scenarios so route handlers can match across
 // auth contexts without ordering dependencies between describe blocks.
 const TX_ID = '11111111-2222-4333-8444-555555555555'
+
+const PUBLIC_VERIFY_SIGNED = {
+  transactionId: TX_ID,
+  type: 'SENIOR_INCOME',
+  status: 'SIGNED',
+  amount: '3700.00',
+  currency: 'USDT',
+  mixedCurrency: false,
+  signatures: [
+    {
+      signerName: 'CheekyCheeseIT',
+      role: 'COMPANY',
+      signedAt: '2026-05-10T12:00:00.000Z',
+      pdfHashShort: 'abc12345',
+    },
+    {
+      signerName: 'Marta Levcheska',
+      role: 'COUNTERPARTY',
+      signedAt: '2026-05-10T14:00:00.000Z',
+      pdfHashShort: 'def67890',
+    },
+  ],
+}
 const INVOICE_DOC_ID_UNSIGNED = '22222222-3333-4444-8555-666666666666'
 const INVOICE_DOC_ID_SIGNED = '33333333-4444-5555-8666-777777777777'
 
@@ -418,7 +442,7 @@ test.describe('Flow C — Invoice signing (PR #56)', () => {
     // a login redirect (the page lives outside /crm).
     await expect(page.getByTestId('invoice-verify-success')).toBeVisible()
     await expect(page.getByTestId('invoice-verify-status-heading')).toContainText(
-      assertInCatalog(uk, 'Документ верифіковано'),
+      assertInCatalog(uk, 'Підписано повністю'),
     )
     await expect(page.getByTestId('invoice-verify-signatures-table')).toBeVisible()
     await expect(page.getByTestId('invoice-verify-signatures-count')).toContainText(
@@ -430,7 +454,7 @@ test.describe('Flow C — Invoice signing (PR #56)', () => {
     await expect(page.getByText(USERS.senior.displayName)).toBeVisible()
   })
 
-  test('C8: public verify with PENDING status renders «ожидает подписи» state', async ({
+  test('C8: public verify with PENDING status renders the awaiting-signature state', async ({
     page,
   }) => {
     const uk = await loadMessages('uk')
@@ -460,7 +484,7 @@ test.describe('Flow C — Invoice signing (PR #56)', () => {
     await page.goto(`/invoice/v/${TX_ID}`)
     await expect(page.getByTestId('invoice-verify-success')).toBeVisible()
     await expect(page.getByTestId('invoice-verify-status-heading')).toContainText(
-      assertInCatalog(uk, 'Документ очікує підпису'),
+      assertInCatalog(uk, 'Очікує підпису'),
     )
     await expect(page.getByTestId('invoice-verify-signatures-count')).toContainText(
       // The count is an ICU interpolation («Підписи ({0} з 2)»): the flattened compiled
@@ -469,7 +493,7 @@ test.describe('Flow C — Invoice signing (PR #56)', () => {
     )
   })
 
-  test('C9: public verify 404 → error state', async ({ page }) => {
+  test('C9: public verify 404 → unavailable state without actions', async ({ page }) => {
     const uk = await loadMessages('uk')
     await page.route(new RegExp(`${API_RE}/invoices/verify/([^/?]+)$`), (r) =>
       r.fulfill({
@@ -482,8 +506,66 @@ test.describe('Flow C — Invoice signing (PR #56)', () => {
     await page.goto(`/invoice/v/${TX_ID}`)
     await expect(page.getByTestId('invoice-verify-error')).toBeVisible()
     await expect(page.getByTestId('invoice-verify-error-message')).toContainText(
-      assertInCatalog(uk, 'Документ не знайдено'),
+      assertInCatalog(uk, 'Рахунок недоступний'),
     )
+    await expect(page.getByRole('button', { name: assertInCatalog(uk, 'Поділитися') })).toHaveCount(
+      0,
+    )
+  })
+
+  test('C9b: public verify network failure → retry recovers with one request', async ({ page }) => {
+    const uk = await loadMessages('uk')
+    let calls = 0
+    await page.route(new RegExp(`${API_RE}/invoices/verify/([^/?]+)$`), (r) => {
+      calls += 1
+      return calls === 1
+        ? r.abort('internetdisconnected')
+        : r.fulfill({
+            status: 200,
+            contentType: 'application/json',
+            body: JSON.stringify(PUBLIC_VERIFY_SIGNED),
+          })
+    })
+    await setUkLocaleCookie(page)
+    await page.goto(`/invoice/v/${TX_ID}`)
+    await expect(page.getByTestId('invoice-verify-error-message')).toContainText(
+      assertInCatalog(uk, 'Немає з’єднання'),
+    )
+    await page.getByTestId('invoice-verify-error').getByRole('button').click()
+    await expect(page.getByTestId('invoice-verify-success')).toBeVisible()
+    expect(calls).toBe(2)
+  })
+
+  test('C9c: public verify share copies only the canonical URL; breakpoint change does not refetch', async ({
+    page,
+    context,
+  }) => {
+    const uk = await loadMessages('uk')
+    await context.grantPermissions(['clipboard-read', 'clipboard-write'])
+    await page.addInitScript(() => {
+      Object.defineProperty(navigator, 'share', { value: undefined, configurable: true })
+    })
+    await page.route(new RegExp(`${API_RE}/invoices/verify/([^/?]+)$`), (r) =>
+      r.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify(PUBLIC_VERIFY_SIGNED),
+      }),
+    )
+    await setUkLocaleCookie(page)
+    await page.setViewportSize({ width: 375, height: 812 })
+    const net = recordNetwork(page)
+    await page.goto(`/invoice/v/${TX_ID}?utm=qr#top`)
+    await expect(page.getByTestId('invoice-verify-success')).toBeVisible()
+    await page.setViewportSize({ width: 1440, height: 900 })
+    await expect(page.getByTestId('invoice-verify-signatures-table')).toBeVisible()
+    await page.getByRole('button', { name: assertInCatalog(uk, 'Поділитися') }).click()
+    await expect(page.getByText(assertInCatalog(uk, 'Посилання скопійовано'))).toBeVisible()
+    const copied = await page.evaluate(() => navigator.clipboard.readText())
+    expect(copied).toBe(new URL(`/invoice/v/${TX_ID}`, page.url()).href)
+    const summary = await net.stop()
+    expectNoDuplicates(summary)
+    expect(summary.requests).toBe(1)
   })
 
   test('C10: ADMIN signing the same invoice document re-uses the same flow + dialog', async ({
