@@ -51,7 +51,8 @@ export async function checkStrings(page) {
   )
   for (const [key, value] of items) {
     assert(strings[key], `Unknown key ${key}`)
-    assert.equal(value, strings[key][0], `Copy drift: ${key}`)
+    // The foundation page binds short words to the next one with a no-break space at runtime.
+    assert.equal(value.replace(/\u00a0/g, ' '), strings[key][0], `Copy drift: ${key}`)
     assert(!/[ыэъё]/i.test(value), `Russian letter: ${value}`)
   }
   return { count: items.length, ...counts }
