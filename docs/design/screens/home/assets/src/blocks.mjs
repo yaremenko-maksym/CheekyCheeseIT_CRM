@@ -135,12 +135,12 @@ const inProgress = (rows, { empty = false } = {}) =>
 export const SENIOR_LIST = (o) => inProgress(SENIOR_ROWS, o)
 export const DROP_LIST = (o) => inProgress(DROP_ROWS, o)
 
-// ---------- «Очікує вашого рішення»: project share approvals (GET /api/pending) ----------
+// ---------- «Очікують вашого рішення»: project share approvals (GET /api/pending) ----------
 export function approvals(list = APPROVALS) {
   if (!list.length) return ''
   const item = (x) =>
     `<div class="lrow" data-row style="flex-direction:column;align-items:stretch;gap:10px;padding:12px 16px"><div class="col" style="gap:2px"><div class="t-body" style="font-weight:600">Проєкт «${x.project}»</div><div class="t-foot muted">${x.company}</div></div><div data-kv style="display:grid;grid-template-columns:max-content minmax(0,1fr);column-gap:16px;row-gap:4px" class="t-foot"><span class="muted">Пропонує</span><span>${x.proposer}</span><span class="muted">Ваша частка</span><span class="num" style="font-weight:600">${x.share} %</span><span class="muted">Сеньйор</span><span>${x.senior}</span></div><div class="row" style="gap:8px;flex-wrap:wrap"><button type="button" class="btn secondary sm" style="min-width:132px">${icon('check', { size: 15 })}Підтвердити</button><button type="button" class="btn secondary sm" style="min-width:120px">Відхилити</button></div></div>`
-  return `<section aria-label="Очікує вашого рішення"><div class="row" style="height:24px;gap:6px;margin-bottom:8px;color:var(--warning)">${icon('clock', { size: 14 })}<h2 class="t-over" style="margin:0;color:var(--warning)">Очікує вашого рішення</h2></div><div class="group" style="${GROUP_ST};border-color:oklch(0.38 0.07 55)">${list.map(item).join('')}</div></section>`
+  return `<section aria-label="Очікують вашого рішення"><div class="row" style="height:24px;gap:6px;margin-bottom:8px;color:var(--warning)">${icon('clock', { size: 14 })}<h2 class="t-over" style="margin:0;color:var(--warning)">Очікують вашого рішення</h2></div><div class="group" style="${GROUP_ST};border-color:oklch(0.38 0.07 55)">${list.map(item).join('')}</div></section>`
 }
 export const DROP_APPROVALS_BLOCK = () => approvals(DROP_APPROVALS)
 

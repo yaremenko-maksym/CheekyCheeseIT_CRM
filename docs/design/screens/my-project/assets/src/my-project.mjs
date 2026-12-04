@@ -82,6 +82,14 @@ export const strings = {
   editPersona: ['Персона', 'Persona'],
   newEntry: ['Новий запис', 'New entry'],
   savedToast: ['Персону збережено', 'Persona saved'],
+  // a log entry is append-only (POST only, no edit or delete endpoint): confirm before adding, no undo
+  entryConfirmTitle: ['Додати запис до журналу?', 'Add the entry to the log?'],
+  entryConfirmText: [
+    'Змінити чи видалити запис потім не вийде.',
+    'The entry cannot be edited or deleted afterwards.',
+  ],
+  kDate: ['Дата', 'Date'],
+  addSubmit: ['Додати', 'Add'],
 }
 const S = strings
 const c = (k, tag = 'span', attrs = '') => {
@@ -323,8 +331,19 @@ const formPanel = (w, kind) => {
   <div style="flex:1;min-height:0;overflow:hidden">${formBody(kind)}</div>
   <div class="row" style="gap:8px;padding:12px 20px;border-top:1px solid var(--border);justify-content:flex-end"><button type="button" class="btn secondary" style="min-height:${touch ? 44 : 36}px">${c('cancel')}</button><button type="button" class="btn primary" style="min-height:${touch ? 44 : 36}px">${c('save')}</button></div></aside>`
 }
-const toast = (pos, k, ic, btn = 44) =>
-  `<div data-ov data-float class="row" role="status" style="position:absolute;z-index:80;gap:10px;min-height:52px;padding:4px 16px 4px 12px;border-radius:14px;background:oklch(0.2 0.006 85);border:1px solid oklch(0.28 0.006 85);box-shadow:0 10px 30px oklch(0 0 0 / 0.5);font-size:14px;line-height:18px;${pos}"><span style="color:var(--positive);flex:none">${icon(ic, { size: 18 })}</span>${c(k, 'span', 'class="grow"')}</div>`
+// undo: persona and cover story saves are a PUT; «Скасувати» saves the previous value again within 6 s.
+const toast = (pos, k, ic, btn = 44, undo = false) =>
+  `<div data-ov data-float class="row" role="status" style="position:absolute;z-index:80;gap:10px;min-height:52px;padding:4px 16px 4px 12px;border-radius:14px;background:oklch(0.2 0.006 85);border:1px solid oklch(0.28 0.006 85);box-shadow:0 10px 30px oklch(0 0 0 / 0.5);font-size:14px;line-height:18px;${pos}"><span style="color:var(--positive);flex:none">${icon(ic, { size: 18 })}</span>${c(k, 'span', 'class="grow"')}${undo ? `<button type="button" class="btn ghost" style="color:var(--primary);min-height:${btn}px;padding:0 10px;margin-right:-12px">${c('cancel')}</button><i style="position:absolute;left:0;bottom:0;height:2px;width:62%;background:var(--primary);opacity:0.7"></i>` : ''}</div>`
+
+const entryConfirmBody = () =>
+  `${c('entryConfirmTitle', 'div', 'class="t-head" style="padding:0 20px"')}${c('entryConfirmText', 'div', 'class="t-foot muted" style="padding:4px 20px 0"')}<dl data-keytrack style="padding:8px 20px">${kv('kEntry', fx('Клієнт попросив щотижневий звіт у пʼятницю.'))}${kv('kDate', fx('18.11.2026', 'class="num"'))}</dl>`
+const entryConfirm = (w) => {
+  const touch = w < 1024
+  const h = touch ? 44 : 36
+  return w < 640
+    ? `<div class="scrim"></div><div class="sheet" data-ov role="alertdialog" aria-modal="true" aria-label="${S.entryConfirmTitle[0]}" style="display:flex;flex-direction:column;padding-top:20px">${entryConfirmBody()}<div class="col" style="gap:8px;padding:8px 20px ${safeBottom(w) + 8}px"><button type="button" class="btn primary">${c('addSubmit')}</button><button type="button" class="btn secondary">${c('cancel')}</button></div></div>`
+    : `${scrim}<div data-ov role="alertdialog" aria-modal="true" aria-label="${S.entryConfirmTitle[0]}" style="position:absolute;z-index:80;left:50%;top:50%;transform:translate(-50%,-50%);width:440px;padding:20px 0 16px;border-radius:16px;background:var(--popover);border:1px solid var(--border)">${entryConfirmBody()}<div class="row" style="gap:8px;padding:8px 20px 0;justify-content:flex-end"><button type="button" class="btn secondary" style="min-height:${h}px">${c('cancel')}</button><button type="button" class="btn primary" style="min-height:${h}px">${c('addSubmit')}</button></div></div>`
+}
 
 // ---------- Frames per class ----------
 const ROLE = 'JUNIOR'
@@ -390,8 +409,10 @@ function frameFor(base, w, h, { view = 'project', state = 'ok', ov = '' }) {
         : ov === 'copied'
           ? toast(pos, 'copied', 'check')
           : ov === 'saved'
-            ? toast(pos, 'savedToast', 'check')
-            : ''
+            ? toast(pos, 'savedToast', 'check', 44, true)
+            : ov === 'entry-confirm'
+              ? entryConfirm(w)
+              : ''
     html = phoneFrame(w, h, { view, state, overlay })
   } else if (w < 1024) {
     const pos = 'right:24px;bottom:24px;width:320px'
@@ -401,8 +422,10 @@ function frameFor(base, w, h, { view = 'project', state = 'ok', ov = '' }) {
         : ov === 'copied'
           ? toast(pos, 'copied', 'check')
           : ov === 'saved'
-            ? toast(pos, 'savedToast', 'check')
-            : ''
+            ? toast(pos, 'savedToast', 'check', 44, true)
+            : ov === 'entry-confirm'
+              ? entryConfirm(w)
+              : ''
     html = tabletFrame(w, h, { view, state, overlay })
   } else {
     const modal = w < 1440
@@ -413,8 +436,10 @@ function frameFor(base, w, h, { view = 'project', state = 'ok', ov = '' }) {
       (ov === 'copied'
         ? toast(pos, 'copied', 'check')
         : ov === 'saved'
-          ? toast(pos, 'savedToast', 'check')
-          : '')
+          ? toast(pos, 'savedToast', 'check', 32, true)
+          : ov === 'entry-confirm'
+            ? entryConfirm(w)
+            : '')
     html = desktopFrame(w, h, { view, state, overlay, panel: side && !modal ? side : '' })
   }
   return { name: `${base}-${w}`, base, width: w, height: h, html: wrap(html, w), forbid: FORBID }
@@ -431,6 +456,7 @@ const VARIANTS = [
   ['legend-empty', { view: 'legend', state: 'empty' }],
   ['legend-persona-edit', { view: 'legend', ov: 'persona' }],
   ['legend-new-entry', { view: 'legend', ov: 'entry' }],
+  ['legend-entry-confirm', { view: 'legend', ov: 'entry-confirm' }],
   ['legend-saved', { view: 'legend', ov: 'saved' }],
 ]
 export function frames() {

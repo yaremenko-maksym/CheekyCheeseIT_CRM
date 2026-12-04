@@ -22,8 +22,11 @@
 - A1-3. «Персона не заповнена. Натисніть «Створити».» becomes «Персону ще не заповнено» with a «Заповнити»
   button in the section header: the hint no longer names a button by its label.
 - A1-4. The event-log placeholder drops its «—» and «…»: «Що сталося? Наприклад, клієнт запитав про освіту.»
-- A1-5. Saving the persona, the cover story or a log entry saves at once with a snackbar (no confirm: not
-  money). A log entry stays editable as today.
+- A1-5. Saving the persona or the cover story saves at once with a snackbar and «Скасувати» (6 s): the save
+  is `PUT /projects/:projectId/legend` (an upsert), so «Скасувати» puts the previous values back with the same
+  call. A log entry is append-only: `POST /projects/:projectId/legend/entries` has no edit or delete
+  endpoint, so «Зберегти» in the entry form asks to confirm first («Додати запис до журналу?», the entry and
+  its date as a label/value grid) and has no undo.
 
 ## 1. Current (from the code)
 
@@ -75,18 +78,19 @@ into «about the project» left and «mine» right. The legend is a dossier: two
 
 ## 5. States (matrix)
 
-| State   | Frame                                     | Notes                                                  |
-| ------- | ----------------------------------------- | ------------------------------------------------------ |
-| filled  | `view-project`, `legend`                  |                                                        |
-| loading | `project-loading`                         | skeleton cards the size of the real ones               |
-| none    | `project-none`                            | «Вас ще не додали до проєкту»                          |
-| error   | `project-error`                           | `role="alert"`, «Повторити»                            |
-| offline | `view-project-offline`                    | banner under the identity block; passwords unavailable |
-| picker  | `project-switch`                          | two or more projects                                   |
-| copied  | `view-project-copied`                     | value shown, snackbar                                  |
-| empty   | `legend-empty`                            | persona, cover story and log empty                     |
-| forms   | `legend-persona-edit`, `legend-new-entry` |                                                        |
-| saved   | `legend-saved`                            | snackbar                                               |
+| State         | Frame                                     | Notes                                                  |
+| ------------- | ----------------------------------------- | ------------------------------------------------------ |
+| filled        | `view-project`, `legend`                  |                                                        |
+| loading       | `project-loading`                         | skeleton cards the size of the real ones               |
+| none          | `project-none`                            | «Вас ще не додали до проєкту»                          |
+| error         | `project-error`                           | `role="alert"`, «Повторити»                            |
+| offline       | `view-project-offline`                    | banner under the identity block; passwords unavailable |
+| picker        | `project-switch`                          | two or more projects                                   |
+| copied        | `view-project-copied`                     | value shown, snackbar                                  |
+| empty         | `legend-empty`                            | persona, cover story and log empty                     |
+| forms         | `legend-persona-edit`, `legend-new-entry` |                                                        |
+| entry confirm | `legend-entry-confirm`                    | confirm before an append-only entry; no undo           |
+| saved         | `legend-saved`                            | snackbar with «Скасувати» (6 s), progress line         |
 
 ## 6. Role variants
 
@@ -102,67 +106,71 @@ JUNIOR only. No other role reaches these routes; no MANAGER variant is needed.
 
 <!-- STRINGS -->
 
-| Key            | uk                                                                           | en                                                                          |
-| -------------- | ---------------------------------------------------------------------------- | --------------------------------------------------------------------------- |
-| `title`        | Мій проєкт                                                                   | My project                                                                  |
-| `legendTitle`  | Легенда                                                                      | Legend                                                                      |
-| `pickLabel`    | Вибір проєкту                                                                | Choose a project                                                            |
-| `hProject`     | Проєкт                                                                       | Project                                                                     |
-| `kCompany`     | Компанія                                                                     | Company                                                                     |
-| `kDomain`      | Домен                                                                        | Domain                                                                      |
-| `kStart`       | Старт                                                                        | Start                                                                       |
-| `kStatus`      | Статус                                                                       | Status                                                                      |
-| `stActive`     | Активний                                                                     | Active                                                                      |
-| `hSenior`      | Сеньйор проєкту                                                              | Project senior                                                              |
-| `openLegend`   | Відкрити легенду                                                             | Open the legend                                                             |
-| `hHr`          | Ваш HR                                                                       | Your HR                                                                     |
-| `kTelegram`    | Telegram                                                                     | Telegram                                                                    |
-| `kPhone`       | Телефон                                                                      | Phone                                                                       |
-| `noHr`         | HR не призначений                                                            | No HR assigned                                                              |
-| `hSalary`      | Моя зарплата                                                                 | My salary                                                                   |
-| `perMonth`     | на місяць                                                                    | per month                                                                   |
-| `changedOn`    | Змінено                                                                      | Changed on                                                                  |
-| `hPayouts`     | Останні виплати                                                              | Recent payouts                                                              |
-| `paid`         | Виплачено                                                                    | Paid                                                                        |
-| `waiting`      | Очікує                                                                       | Pending                                                                     |
-| `hPasswords`   | Паролі проєкту                                                               | Project passwords                                                           |
-| `kLogin`       | Логін                                                                        | Login                                                                       |
-| `show`         | Показати пароль                                                              | Show password                                                               |
-| `copy`         | Копіювати пароль                                                             | Copy password                                                               |
-| `copied`       | Пароль скопійовано                                                           | Password copied                                                             |
-| `noPasswords`  | Немає збережених паролів                                                     | No saved passwords                                                          |
-| `noneTitle`    | Вас ще не додали до проєкту                                                  | You are not on a project yet                                                |
-| `noneText`     | Зв’яжіться з вашим HR, щоб він додав вас до проєкту.                         | Contact your HR to be added to a project.                                   |
-| `loading`      | Завантаження проєкту                                                         | Loading the project                                                         |
-| `errorTitle`   | Не вдалося завантажити проєкт                                                | Could not load the project                                                  |
-| `errorText`    | Сервер не відповів. Нічого не змінено. Спробуйте ще раз.                     | The server did not respond. Nothing changed. Try again.                     |
-| `retry`        | Повторити                                                                    | Retry                                                                       |
-| `offline`      | Немає з’єднання. Показано останні завантажені дані. Паролі зараз недоступні. | No connection. Showing the data loaded last. Passwords are unavailable now. |
-| `hPersona`     | Персона                                                                      | Persona                                                                     |
-| `kFullName`    | ПІБ                                                                          | Full name                                                                   |
-| `kBirth`       | Дата народження                                                              | Date of birth                                                               |
-| `kAddress`     | Адреса                                                                       | Address                                                                     |
-| `kHobby`       | Хобі                                                                         | Hobbies                                                                     |
-| `hCover`       | Кавер-сторі                                                                  | Cover story                                                                 |
-| `kRole`        | Посада для клієнта                                                           | Role for the client                                                         |
-| `kStack`       | Стек для клієнта                                                             | Stack for the client                                                        |
-| `kBackstory`   | Бекстори                                                                     | Backstory                                                                   |
-| `readMore`     | Читати повністю                                                              | Read in full                                                                |
-| `edit`         | Редагувати                                                                   | Edit                                                                        |
-| `create`       | Заповнити                                                                    | Fill in                                                                     |
-| `personaEmpty` | Персону ще не заповнено                                                      | The persona is not filled in yet                                            |
-| `coverEmpty`   | Кавер-сторі ще не заповнено                                                  | The cover story is not filled in yet                                        |
-| `hLog`         | Журнал подій                                                                 | Event log                                                                   |
-| `addEntry`     | Додати запис                                                                 | Add an entry                                                                |
-| `logEmpty`     | Записів ще немає                                                             | No entries yet                                                              |
-| `entryPh`      | Що сталося? Наприклад, клієнт запитав про освіту.                            | What happened? For example, the client asked about education.               |
-| `kEntry`       | Запис                                                                        | Entry                                                                       |
-| `kEventDate`   | Дата події, необов’язково                                                    | Event date, optional                                                        |
-| `save`         | Зберегти                                                                     | Save                                                                        |
-| `cancel`       | Скасувати                                                                    | Cancel                                                                      |
-| `editPersona`  | Персона                                                                      | Persona                                                                     |
-| `newEntry`     | Новий запис                                                                  | New entry                                                                   |
-| `savedToast`   | Персону збережено                                                            | Persona saved                                                               |
+| Key                 | uk                                                                           | en                                                                          |
+| ------------------- | ---------------------------------------------------------------------------- | --------------------------------------------------------------------------- |
+| `title`             | Мій проєкт                                                                   | My project                                                                  |
+| `legendTitle`       | Легенда                                                                      | Legend                                                                      |
+| `pickLabel`         | Вибір проєкту                                                                | Choose a project                                                            |
+| `hProject`          | Проєкт                                                                       | Project                                                                     |
+| `kCompany`          | Компанія                                                                     | Company                                                                     |
+| `kDomain`           | Домен                                                                        | Domain                                                                      |
+| `kStart`            | Старт                                                                        | Start                                                                       |
+| `kStatus`           | Статус                                                                       | Status                                                                      |
+| `stActive`          | Активний                                                                     | Active                                                                      |
+| `hSenior`           | Сеньйор проєкту                                                              | Project senior                                                              |
+| `openLegend`        | Відкрити легенду                                                             | Open the legend                                                             |
+| `hHr`               | Ваш HR                                                                       | Your HR                                                                     |
+| `kTelegram`         | Telegram                                                                     | Telegram                                                                    |
+| `kPhone`            | Телефон                                                                      | Phone                                                                       |
+| `noHr`              | HR не призначений                                                            | No HR assigned                                                              |
+| `hSalary`           | Моя зарплата                                                                 | My salary                                                                   |
+| `perMonth`          | на місяць                                                                    | per month                                                                   |
+| `changedOn`         | Змінено                                                                      | Changed on                                                                  |
+| `hPayouts`          | Останні виплати                                                              | Recent payouts                                                              |
+| `paid`              | Виплачено                                                                    | Paid                                                                        |
+| `waiting`           | Очікує                                                                       | Pending                                                                     |
+| `hPasswords`        | Паролі проєкту                                                               | Project passwords                                                           |
+| `kLogin`            | Логін                                                                        | Login                                                                       |
+| `show`              | Показати пароль                                                              | Show password                                                               |
+| `copy`              | Копіювати пароль                                                             | Copy password                                                               |
+| `copied`            | Пароль скопійовано                                                           | Password copied                                                             |
+| `noPasswords`       | Немає збережених паролів                                                     | No saved passwords                                                          |
+| `noneTitle`         | Вас ще не додали до проєкту                                                  | You are not on a project yet                                                |
+| `noneText`          | Зв’яжіться з вашим HR, щоб він додав вас до проєкту.                         | Contact your HR to be added to a project.                                   |
+| `loading`           | Завантаження проєкту                                                         | Loading the project                                                         |
+| `errorTitle`        | Не вдалося завантажити проєкт                                                | Could not load the project                                                  |
+| `errorText`         | Сервер не відповів. Нічого не змінено. Спробуйте ще раз.                     | The server did not respond. Nothing changed. Try again.                     |
+| `retry`             | Повторити                                                                    | Retry                                                                       |
+| `offline`           | Немає з’єднання. Показано останні завантажені дані. Паролі зараз недоступні. | No connection. Showing the data loaded last. Passwords are unavailable now. |
+| `hPersona`          | Персона                                                                      | Persona                                                                     |
+| `kFullName`         | ПІБ                                                                          | Full name                                                                   |
+| `kBirth`            | Дата народження                                                              | Date of birth                                                               |
+| `kAddress`          | Адреса                                                                       | Address                                                                     |
+| `kHobby`            | Хобі                                                                         | Hobbies                                                                     |
+| `hCover`            | Кавер-сторі                                                                  | Cover story                                                                 |
+| `kRole`             | Посада для клієнта                                                           | Role for the client                                                         |
+| `kStack`            | Стек для клієнта                                                             | Stack for the client                                                        |
+| `kBackstory`        | Бекстори                                                                     | Backstory                                                                   |
+| `readMore`          | Читати повністю                                                              | Read in full                                                                |
+| `edit`              | Редагувати                                                                   | Edit                                                                        |
+| `create`            | Заповнити                                                                    | Fill in                                                                     |
+| `personaEmpty`      | Персону ще не заповнено                                                      | The persona is not filled in yet                                            |
+| `coverEmpty`        | Кавер-сторі ще не заповнено                                                  | The cover story is not filled in yet                                        |
+| `hLog`              | Журнал подій                                                                 | Event log                                                                   |
+| `addEntry`          | Додати запис                                                                 | Add an entry                                                                |
+| `logEmpty`          | Записів ще немає                                                             | No entries yet                                                              |
+| `entryPh`           | Що сталося? Наприклад, клієнт запитав про освіту.                            | What happened? For example, the client asked about education.               |
+| `kEntry`            | Запис                                                                        | Entry                                                                       |
+| `kEventDate`        | Дата події, необов’язково                                                    | Event date, optional                                                        |
+| `save`              | Зберегти                                                                     | Save                                                                        |
+| `cancel`            | Скасувати                                                                    | Cancel                                                                      |
+| `editPersona`       | Персона                                                                      | Persona                                                                     |
+| `newEntry`          | Новий запис                                                                  | New entry                                                                   |
+| `savedToast`        | Персону збережено                                                            | Persona saved                                                               |
+| `entryConfirmTitle` | Додати запис до журналу?                                                     | Add the entry to the log?                                                   |
+| `entryConfirmText`  | Змінити чи видалити запис потім не вийде.                                    | The entry cannot be edited or deleted afterwards.                           |
+| `kDate`             | Дата                                                                         | Date                                                                        |
+| `addSubmit`         | Додати                                                                       | Add                                                                         |
 
 <!-- /STRINGS -->
 
@@ -183,9 +191,10 @@ JUNIOR only. No other role reaches these routes; no MANAGER variant is needed.
 | `legend-empty`         | 320, 375, 768, 1024, 1440 |
 | `legend-persona-edit`  | 320, 375, 768, 1024, 1440 |
 | `legend-new-entry`     | 320, 375, 768, 1024, 1440 |
+| `legend-entry-confirm` | 320, 375, 768, 1024, 1440 |
 | `legend-saved`         | 320, 375, 768, 1024, 1440 |
 
-Files: `assets/my-project/<frame>-<width>.png` (60 frames).
+Files: `assets/my-project/<frame>-<width>.png` (65 frames).
 
 <!-- /FRAMES -->
 

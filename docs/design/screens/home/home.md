@@ -86,12 +86,12 @@ the amount owed before anything else.
 
 ### 2.1 Block order (every class)
 
-| Role   | Blocks, top to bottom                                                                                     |
-| ------ | --------------------------------------------------------------------------------------------------------- |
-| ADMIN  | «Зведення» (4 counts) → «Активні транзакції» (rows with the money action)                                 |
-| SENIOR | Share strip → «Очікує вашого рішення» (if any) → «Зведення» (3) → «Транзакції в роботі» → «Мій заробіток» |
-| HR     | «Зведення» (3 counts with their captions)                                                                 |
-| DROP   | «Зведення» (4) → «Очікує вашого рішення» (if any) → «Транзакції в роботі»                                 |
+| Role   | Blocks, top to bottom                                                                                       |
+| ------ | ----------------------------------------------------------------------------------------------------------- |
+| ADMIN  | «Зведення» (4 counts) → «Активні транзакції» (rows with the money action)                                   |
+| SENIOR | Share strip → «Очікують вашого рішення» (if any) → «Зведення» (3) → «Транзакції в роботі» → «Мій заробіток» |
+| HR     | «Зведення» (3 counts with their captions)                                                                   |
+| DROP   | «Зведення» (4) → «Очікують вашого рішення» (if any) → «Транзакції в роботі»                                 |
 
 HR has three figures and nothing else today; the page stays that short (no invented blocks). Whether HR gets an
 interviews list here is a product question for a later task, not this redesign.
@@ -209,7 +209,7 @@ Filtered-empty does not apply (home has no filters).
 | earnings.progress.value       | {received} з {total}                                                      | {received} of {total}                                             |
 | earnings.projects             | Мої проєкти                                                               | My projects                                                       |
 | earnings.share                | Ваша частка                                                               | Your share                                                        |
-| approvals.title               | Очікує вашого рішення                                                     | Awaiting your decision                                            |
+| approvals.title               | Очікують вашого рішення                                                   | Awaiting your decision                                            |
 | approvals.project             | Проєкт «{name}»                                                           | Project «{name}»                                                  |
 | approvals.proposer            | Пропонує                                                                  | Proposed by                                                       |
 | approvals.share               | Ваша частка                                                               | Your share                                                        |

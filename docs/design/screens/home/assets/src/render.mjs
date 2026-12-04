@@ -72,7 +72,7 @@ for (const f of all) {
   if (/^senior-(375|1440)$/.test(f.name))
     need.push(
       [/Частка CheekyCheeseIT до сплати/, 'senior strip'],
-      [/Очікує вашого рішення/, 'approvals'],
+      [/Очікують вашого рішення/, 'approvals'],
     )
   if (/-empty-/.test(f.name)) need.push([/немає|Немає/, 'empty copy'])
   for (const [re, why] of need) {
