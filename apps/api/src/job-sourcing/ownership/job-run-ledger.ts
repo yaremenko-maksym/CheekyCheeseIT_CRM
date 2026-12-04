@@ -775,6 +775,7 @@ export class JobRunLedger {
           ? sql`GREATEST(job_sources.next_attempt_at, ${moved})`
           : moved
     const cooldown =
+      // Stryker disable next-line StringLiteral: raw SQL text -- only a real Postgres can tell it apart; job-run-ledger.accounting.integration.spec.ts (half-open probe, host gap vs lasting refusal) runs it against one
       write.kind === 'RECHECK' ? this.probeSpent(sql`clock_timestamp()`) : sql`cooldown_until`
     await tx.execute(
       // Stryker disable next-line StringLiteral: raw SQL text -- only a real Postgres can tell it apart; job-run-ledger.accounting.integration.spec.ts (half-open probe) runs it against one
@@ -792,6 +793,7 @@ export class JobRunLedger {
    * cap the cooldown is left as it is.
    */
   private probeSpent(from: SQL): SQL {
+    // Stryker disable next-line StringLiteral: raw SQL text -- only a real Postgres can tell it apart; job-run-ledger.accounting.integration.spec.ts (half-open probe) runs it against one
     return sql`CASE WHEN consecutive_failures >= ${this.options.maxConsecutiveFailures}::int
       THEN GREATEST(cooldown_until, ${from} + make_interval(secs => ${PROBE_REPEAT_DELAY_MS / 1000}))
       ELSE cooldown_until END`
@@ -1164,9 +1166,12 @@ export class JobRunLedger {
         : cadence
     // A capped source that ends NEUTRAL / COST_STOP ran its half-open probe without a verdict, and the
     // counter stays at the cap: `probeSpent` holds the next probe 72 h off.
+    // Stryker disable next-line StringLiteral: raw SQL text -- only a real Postgres can tell it apart; job-run-ledger.accounting.integration.spec.ts (half-open probe) runs it against one
+    const held = this.probeSpent(sql`last_attempt_at`)
     await tx.execute(
+      // Stryker disable next-line StringLiteral: raw SQL text -- only a real Postgres can tell it apart; job-run-ledger.accounting.integration.spec.ts (half-open probe) runs it against one
       sql`UPDATE job_sources SET next_attempt_at = ${next}, last_error_code = ${ending.errorCode},
-            cooldown_until = ${this.probeSpent(sql`last_attempt_at`)},
+            cooldown_until = ${held},
             updated_at = clock_timestamp()
           WHERE id = ${id}::uuid`,
     )

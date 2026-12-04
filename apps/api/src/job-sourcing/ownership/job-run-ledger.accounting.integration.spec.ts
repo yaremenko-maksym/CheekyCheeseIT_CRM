@@ -370,6 +370,37 @@ describe.skipIf(!hasDatabaseUrl())(
         expect(await ledger.countDue({ onlyIds: [s] })).toBe(0)
       })
 
+      it('a probe refused on a host gap keeps its error code and waits only for the gap, not 72 h', async () => {
+        const s = await capOut('PARSE_DRIFT')
+        await ageAttempt(s, 25 * HOUR)
+        const { rows } = await session.admin.query(
+          `SELECT host_key FROM job_sources WHERE id = $1`,
+          [s],
+        )
+        const host = rows[0].host_key as string
+        kit.catalog.policies.set(host, { rate: { perMinute: 1, perDay: 100 }, floorHours: 0 })
+        // another source of the host was claimed a moment ago: the host gap is open for 60 s
+        await session.admin.query(
+          `INSERT INTO job_source_hosts (host_key, last_claimed_at) VALUES ($1, clock_timestamp())
+             ON CONFLICT (host_key) DO UPDATE SET last_claimed_at = clock_timestamp()`,
+          [host],
+        )
+        const { refused } = await ledger.claimDue({
+          cycleId: await kit.scheduledCycle(),
+          owner: 'spec-worker',
+          limit: 1,
+          onlyIds: [s],
+        })
+        expect(refused).toEqual([{ sourceId: s, reason: 'HOST_RATE_GAP' }])
+        const row = await fx.sourceRow(s)
+        expect([row.consecutive_failures, row.last_error_code, row.cooling]).toEqual([
+          3,
+          'PARSE_DRIFT',
+          false,
+        ])
+        expect(row.next_in_s).toBeLessThan(120)
+      })
+
       it('pinning: a source capped on ACCESS_POLICY is never picked, so a refusal never rewrites its code', async () => {
         const s = await capOut('ACCESS_POLICY')
         await ageAttempt(s, 500 * HOUR)
