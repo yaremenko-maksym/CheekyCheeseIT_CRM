@@ -9,7 +9,7 @@ import { brandMark } from '../../../_foundation/assets/src/tablet.mjs'
 export const strings = {
   title: ['Проєкти', 'Projects'],
   add: ['Новий проєкт', 'New project'],
-  search: ['Пошук за компанією чи проєктом', 'Search by company or project'],
+  search: ['Компанія або проєкт', 'Company or project'],
   stActive: ['Статус: активні', 'Status: active'],
   stPendingF: ['Статус: на підтвердженні', 'Status: pending approval'],
   stArchiveF: ['Статус: архів', 'Status: archive'],
@@ -25,7 +25,6 @@ export const strings = {
   pillPending: ['Очікує рішення', 'Awaiting decision'],
   pillRejected: ['Відхилений', 'Rejected'],
   pillArchived: ['В архіві', 'Archived'],
-  noJunior: ['Немає джуніора', 'No junior'],
   colProject: ['Проєкт', 'Project'],
   colSenior: ['Сеньйор', 'Senior'],
   colJuniors: ['Джуніори', 'Juniors'],
@@ -285,6 +284,7 @@ const FORBID = {
     'newTitle',
   ],
   HR: [
+    'archiveAct',
     'tFinance',
     'hSplit',
     'hTxns',
@@ -315,7 +315,8 @@ const CSS = `
 .narrow .prj .logo{width:36px;height:36px}
 .pill.sm{min-height:20px;height:20px;line-height:18px;padding:0 6px;font-size:12px;border-radius:6px;white-space:nowrap}
 .sk{display:inline-block}
-.chiprow{display:flex;flex-wrap:wrap;gap:8px;padding:0 16px 6px}
+.chiprow{display:flex;flex-wrap:nowrap;gap:8px;padding:0 16px 6px;overflow-x:auto;scrollbar-width:none}
+.chiprow>*{flex:none}
 .chip{display:inline-flex;align-items:center;gap:4px;height:44px;padding:0 14px;border-radius:22px;font-size:15px;font-weight:500;white-space:nowrap;background:var(--surface);color:var(--fg);border:1px solid var(--border)}
 .chip.on{background:var(--yellow-subtle);border-color:oklch(0.32 0.06 85)}
 .srch{display:flex;align-items:center;gap:8px;height:44px;border-radius:12px;background:var(--surface);padding:0 12px;color:var(--muted-fg);font-size:16px}
@@ -355,7 +356,7 @@ const logo = (p) => `<span class="logo lg" data-fixture aria-hidden="true">${ini
 const pill = (k, cls = 'sm') => `<span class="pill ${TONE[k]} ${cls}">${c(k)}</span>`
 // The people line: one line, never wraps. Senior name, then the junior count as «+N» (names live in the detail).
 const people = (p) =>
-  `<span class="pp"><span class="who">${icon('user', { size: 14 })}${fx(p.senior)}</span><span class="who">${icon('users', { size: 14 })}${p.jn.length ? fx(String(p.jn.length), 'class="num"') : c('noJunior')}</span>${p.drop ? pill('pillDrop') : ''}</span>`
+  `<span class="pp"><span class="who">${icon('user', { size: 14 })}${fx(p.senior)}</span><span class="who">${icon('users', { size: 14 })}${fx(String(p.jn.length), 'class="num"')}</span>${p.drop ? pill('pillDrop') : ''}</span>`
 
 function prjRow(p) {
   const status = p.st ? pill(p.st) : ''
@@ -419,7 +420,8 @@ const kv = (k, v) => `<div class="kv">${c(k, 'dt')}<dd>${v}</dd></div>`
 const tabs = (role, on, desk = false) => {
   const r = ROLE[role]
   const t = (k) => `<a href="#${k}" ${k === on ? 'aria-current="page"' : ''}>${c(k)}</a>`
-  return `<nav class="seg" aria-label="${S.secTabs[0]}">${t('tOverview')}${t('tTeam')}${r.finance ? t('tFinance') : ''}</nav>`
+  const nav = `<nav class="seg" aria-label="${S.secTabs[0]}">${t('tOverview')}${t('tTeam')}${r.finance ? t('tFinance') : ''}</nav>`
+  return desk ? `<div class="desk">${nav}</div>` : nav
 }
 const identity = (p = PRJ) =>
   `<div data-identity class="row" style="gap:14px;align-items:flex-start;padding:4px 0 14px">${logo(p).replace('class="logo lg"', 'class="logo" style="width:56px;height:56px;border-radius:14px;font-size:20px;flex:none"')}<div class="col grow" style="min-width:0;gap:4px">${fx(p.name, 'style="font-size:17px;line-height:24px;font-weight:500;overflow-wrap:anywhere"')}<div class="row" style="gap:6px;flex-wrap:wrap">${p.drop ? pill('pillDrop') : ''}${fx(p.rate, 'class="t-foot muted num"')}</div></div></div>`
@@ -626,7 +628,7 @@ function deskTable(rows, { w, skeleton = false, panel = false }) {
   const tr = (p, i) =>
     skeleton
       ? `<tr data-trow aria-hidden="true"><td>${sk([220, 160, 190][i % 3])}</td><td>${sk(110)}</td>${wide ? `<td></td>` : ''}<td>${sk(60)}</td>${wide ? `<td>${sk(60)}</td>` : ''}<td>${sk(70)}</td></tr>`
-      : `<tr data-trow><td><a href="#project" class="row" style="gap:10px;align-items:flex-start;color:inherit;text-decoration:none;min-height:24px">${logo(p).replace('class="logo lg"', 'class="logo" style="width:32px;height:32px;font-size:12px;flex:none;border-radius:8px"')}<span class="col" style="min-width:0">${fx(p.co, 'style="font-weight:600;overflow-wrap:anywhere"')}${fx(p.name, 'class="muted t-foot" style="overflow-wrap:anywhere"')}</span></a></td><td>${fx(p.senior)}</td>${wide ? `<td class="r">${p.jn.length ? fx(String(p.jn.length)) : c('noJunior', 'span', 'class="muted t-foot"')}</td>` : ''}<td class="r">${fx(p.rate)}</td>${wide ? `<td class="num muted">${fx(p.start)}</td>` : ''}<td><span class="col" style="gap:4px;align-items:flex-start">${p.st ? pill(p.st) : ''}${p.drop ? pill('pillDrop') : ''}</span></td></tr>`
+      : `<tr data-trow><td><a href="#project" class="row" style="gap:10px;align-items:flex-start;color:inherit;text-decoration:none;min-height:24px">${logo(p).replace('class="logo lg"', 'class="logo" style="width:32px;height:32px;font-size:12px;flex:none;border-radius:8px"')}<span class="col" style="min-width:0">${fx(p.co, 'style="font-weight:600;overflow-wrap:anywhere"')}${fx(p.name, 'class="muted t-foot" style="overflow-wrap:anywhere"')}</span></a></td><td>${fx(p.senior)}</td>${wide ? `<td class="r">${fx(String(p.jn.length))}</td>` : ''}<td class="r">${fx(p.rate)}</td>${wide ? `<td class="num muted" style="white-space:nowrap">${fx(p.start)}</td>` : ''}<td><span class="col" style="gap:4px;align-items:flex-start">${p.st ? pill(p.st) : ''}${p.drop ? pill('pillDrop') : ''}</span></td></tr>`
   const bodyRows = skeleton
     ? [0, 1, 2, 3, 4, 5].map((i) => tr(null, i)).join('')
     : rows.map(tr).join('')
@@ -667,7 +669,7 @@ function desktopFrame(
   const r = ROLE[role]
   const acts = detail
     ? r.edit
-      ? `<button type="button" class="btn secondary" style="min-height:36px;font-size:14px;padding:0 14px;border-radius:9px">${icon('pencil', { size: 16 })}${c('edit')}</button><button type="button" class="btn ghost" style="min-height:36px;font-size:14px;padding:0 12px;border-radius:9px">${icon('archive', { size: 16 })}${c('archiveAct')}</button>`
+      ? `<button type="button" class="btn secondary" style="min-height:36px;font-size:14px;padding:0 14px;border-radius:9px">${icon('pencil', { size: 16 })}${c('edit')}</button>${role === 'ADMIN' ? `<button type="button" class="btn ghost" style="min-height:36px;font-size:14px;padding:0 12px;border-radius:9px">${icon('archive', { size: 16 })}${c('archiveAct')}</button>` : ''}`
       : ''
     : r.add && state !== 'teamless'
       ? `<button type="button" class="btn primary" style="min-height:36px;font-size:14px;padding:0 14px;border-radius:9px">${icon('plus', { size: 16, stroke: 2.4 })}${c('add')}</button>`
