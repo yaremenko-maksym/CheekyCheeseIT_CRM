@@ -184,7 +184,7 @@ type Decoded =
 
 /**
  * The sitemap decode, with the envelope fingerprint of its declared records (`url`, `sitemap`).
- * The fingerprint is not yet observed for sitemap sources (no `observeEnvelope` wiring); wiring it is backlog.
+ * The collector observes it for the first document of a run only (`collectSitemapJsonLd`); child sitemaps are not observed.
  */
 export function decodeSitemap(site: SitemapJsonLdSite, bodyText: string): Decoded {
   const decoded = decodeXmlBody(bodyText, site.sitemapLimits, xmlPort, ['url', 'sitemap'])
@@ -485,6 +485,8 @@ interface Listing {
   readonly ok: true
   readonly jobs: SitemapJob[]
   readonly parts: string[]
+  /** The envelope fingerprint of the decoded document (`decodeSitemap`). */
+  readonly fingerprint: string | undefined
   /** Every allowed child is in `parts`: none was cut by `MAX_SITEMAP_PARTS` (backlog 470). */
   readonly whole: boolean
 }
@@ -501,10 +503,18 @@ function readListing(
     const parts = pickParts(allowed)
     if (parts.length === 0)
       return { ok: false, message: 'the index names no allowed child sitemap' }
-    return { ok: true, jobs: [], parts, whole: parts.length === allowed.size }
+    return {
+      ok: true,
+      jobs: [],
+      parts,
+      fingerprint: decoded.fingerprint,
+      whole: parts.length === allowed.size,
+    }
   }
   const listed = jobsOf(site, decoded.root)
-  return listed.ok ? { ok: true, jobs: listed.jobs, parts: [], whole: true } : listed
+  return listed.ok
+    ? { ok: true, jobs: listed.jobs, parts: [], fingerprint: decoded.fingerprint, whole: true }
+    : listed
 }
 
 const emptyCounts = (): CollectionCounts => ({
@@ -743,6 +753,9 @@ export async function collectSitemapJsonLd(
 
   const first = await readSitemap(site.sitemapUrl, site.sitemapPart)
   if (first === null) return finish()
+  // Once per run, the first document only: child sitemaps are never observed (no resume in this collector).
+  // Stryker disable next-line ConditionalExpression: equivalent, a successful sitemap decode always carries a fingerprint (xmlEnvelopeFingerprint), so the guard only narrows the optional type
+  if (first.fingerprint !== undefined) ctx.observeEnvelope?.(first.fingerprint)
   const jobs = first.jobs
   const seen = new Set<string>()
   for (const part of first.parts) {
