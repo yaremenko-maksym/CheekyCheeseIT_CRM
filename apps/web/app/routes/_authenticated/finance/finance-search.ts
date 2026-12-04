@@ -13,7 +13,9 @@ import {
 import { toUsd, type ExchangeRates } from './constants'
 import { counterpartyTitle } from './list-view'
 import { compareTxByDate } from './sort'
-import { DEFAULT_PAGE_SIZE } from './hooks/usePaginatedFilter'
+
+/** Desktop pager page size (A-5: the pager shows from 51 matching rows). */
+export const DEFAULT_PAGE_SIZE = 50
 
 export type FinanceSort = 'date' | 'amount' | 'description'
 export type FinanceDir = 'asc' | 'desc'

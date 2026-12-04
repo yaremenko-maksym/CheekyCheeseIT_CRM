@@ -21,6 +21,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { STATUS_LABEL_MESSAGES, TYPE_LABEL_MESSAGES, type ExchangeRates } from '../constants'
 import {
   applyFinanceSearch,
+  DEFAULT_PAGE_SIZE,
   hasActiveFilters,
   isValidateQueueRow,
   patchSearch,
@@ -28,7 +29,6 @@ import {
   type FinanceSearch,
   type FinanceSort,
 } from '../finance-search'
-import { DEFAULT_PAGE_SIZE } from '../hooks/usePaginatedFilter'
 import { DeskTable } from './DeskTable'
 import { Pagination } from './Pagination'
 
