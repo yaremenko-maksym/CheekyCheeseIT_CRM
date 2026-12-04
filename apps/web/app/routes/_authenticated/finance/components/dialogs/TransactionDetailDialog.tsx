@@ -20,6 +20,7 @@ import {
   Lock,
   Wallet,
   Receipt,
+  X,
 } from 'lucide-react'
 import type { TransactionDto } from '@crm/shared'
 import { cn } from '@/lib/utils'
@@ -521,9 +522,12 @@ export function TransactionDetailDialog({
 export function TransactionDetailPane({
   tx,
   actions,
+  onClose,
 }: {
   tx: TransactionDto
   actions?: (tx: TransactionDto) => ReactNode
+  /** The desktop panel (§3.3) closes; the tablet split pane has no close button. */
+  onClose?: () => void
 }) {
   const { t } = useLingui()
   const [attachOpen, setAttachOpen] = useState(false)
@@ -535,10 +539,22 @@ export function TransactionDetailPane({
       data-testid="transaction-detail-pane"
       className="flex min-h-full flex-col"
     >
-      <header className="sticky top-0 z-10 flex h-14 shrink-0 items-center border-b border-border bg-background px-4">
+      <header className="sticky top-0 z-10 flex h-14 shrink-0 items-center justify-between gap-2 border-b border-border bg-background px-4">
         <h2 id="transaction-detail-pane-title" className="text-base font-semibold">
           {t`Транзакція`}
         </h2>
+        {onClose ? (
+          <Button
+            variant="ghost"
+            size="icon"
+            className="size-8"
+            onClick={onClose}
+            aria-label={t`Закрити`}
+            data-testid="transaction-detail-pane-close"
+          >
+            <X aria-hidden="true" className="size-4" />
+          </Button>
+        ) : null}
       </header>
       <div className="flex-1 p-4">
         <TransactionDetailBody d={d} onAttach={() => setAttachOpen(true)} stacked />

@@ -21,6 +21,7 @@ import { api } from '@/lib/axios'
 import { financeApi } from './api'
 import { fmtAmount, STATUS_COLORS, STATUS_LABEL_MESSAGES, type ExchangeRates } from './constants'
 import { TransactionsTable } from './components/TransactionsTable'
+import { DeskDetailPanel, DOCK_QUERY } from './components/DeskDetailPanel'
 import { TransactionList } from './components/TransactionList'
 import { RowActionButtons, type RowActionHandlers } from './components/RowActionButtons'
 import { PANE_QUERY, useDeviceClass, useMediaQuery } from '@/hooks/use-device-class'
@@ -233,6 +234,18 @@ function FinancePage() {
   // Shell v2 §3: from 900 px the tablet shows the detail beside the list (ADMIN / SENIOR only).
   const wide = useMediaQuery(PANE_QUERY)
   const split = device === 'tablet' && wide
+  // §3.3 / OP-20: the desktop panel docks (non-modal) from 1440, else it is a modal overlay.
+  const docked = useMediaQuery(DOCK_QUERY)
+  const deskDetail = !touchList ? detailTx : null
+  // Docked `Esc` returns focus to the row (the overlay's Radix focus scope does it itself).
+  const closeDeskDetail = () => {
+    const id = detailTx?.id
+    setDetailTx(null)
+    if (id && docked)
+      requestAnimationFrame(() =>
+        document.querySelector<HTMLElement>(`tr[data-tx-id="${CSS.escape(id)}"]`)?.focus(),
+      )
+  }
 
   // Wraps every detail action so it first closes the detail (one modal at a time).
   const closeDetailThen = (handlers: RowActionHandlers): RowActionHandlers =>
@@ -561,163 +574,190 @@ function FinancePage() {
         </div>
       </StickyPageHeader>
 
-      {/* Split (≥ 900 tablet): each pane scrolls on its own, so the page column does not. */}
+      {/* Desktop ≥ 1440: the docked panel sits beside the page column and narrows it (§3.3). */}
       <div
-        className={
-          split
-            ? 'flex min-h-0 flex-1 flex-col'
-            : cn('flex-1 min-h-0 overflow-y-auto pt-4 pb-6', !touchList && 'px-6')
-        }
-        style={split ? undefined : { scrollbarGutter: 'stable' }}
+        className="flex min-h-0 flex-1"
+        onKeyDown={(e) => {
+          // Docked: focus stays in the table, so `Esc` on a row closes the panel too.
+          const target = e.target as HTMLElement
+          if (e.key !== 'Escape' || !deskDetail || !docked) return
+          if (!e.currentTarget.contains(target) || !target.matches('tr[data-tx-id]')) return
+          e.preventDefault()
+          closeDeskDetail()
+        }}
       >
-        <div className={split ? 'flex min-h-0 flex-1' : touchList ? 'space-y-3' : 'space-y-6'}>
-          {/* task-senior-settle-in-tx-row. The two senior-settlement cards
+        {/* Split (≥ 900 tablet): each pane scrolls on its own, so the page column does not. */}
+        <div
+          className={
+            split
+              ? 'flex min-h-0 min-w-0 flex-1 flex-col'
+              : cn('flex-1 min-h-0 min-w-0 overflow-y-auto pt-4 pb-6', !touchList && 'px-6')
+          }
+          style={split ? undefined : { scrollbarGutter: 'stable' }}
+        >
+          <div className={split ? 'flex min-h-0 flex-1' : touchList ? 'space-y-3' : 'space-y-6'}>
+            {/* task-senior-settle-in-tx-row. The two senior-settlement cards
           («Ожидают зачисления» + «Долги компании перед синьорами») were
           removed — they carried no info beyond what the transactions table
           already shows. The senior IOU is now paid straight from its
           SENIOR_PENDING_PAYOUT row in the table via the «Виплатити» button
           (ADMIN only), mirroring the salary pay flow. */}
 
-          {/* task-company-share-cta: first element, right above the list (spec §4.2). */}
-          {split || !seniorStrip ? null : touchList ? (
-            // Same 560 column and 16 px gutter as the list below it (§3.2 «SENIOR strip at 768»).
-            <div className="px-4 sm:max-w-[560px]">{seniorStrip}</div>
-          ) : (
-            seniorStrip
-          )}
+            {/* task-company-share-cta: first element, right above the list (spec §4.2). */}
+            {split || !seniorStrip ? null : touchList ? (
+              // Same 560 column and 16 px gutter as the list below it (§3.2 «SENIOR strip at 768»).
+              <div className="px-4 sm:max-w-[560px]">{seniorStrip}</div>
+            ) : (
+              seniorStrip
+            )}
 
-          {/* Transactions: phone / tablet list (§3.1, §3.2), desktop table (§3.3). */}
-          {split ? (
-            <TwoPane
-              list={
-                <div className="flex flex-col gap-3 pt-4">
-                  {seniorStrip ? <div className="px-4">{seniorStrip}</div> : null}
-                  {list}
-                </div>
-              }
-              detail={
-                detailTx ? (
-                  <TransactionDetailPane
-                    key={detailTx.id}
-                    tx={detailTx}
-                    actions={renderRowActions(rowActionHandlers)}
-                  />
-                ) : null
-              }
-              emptyDetail={
-                <div className="flex flex-col gap-1 px-6 py-10">
-                  <p className="text-base font-medium">{t`Оберіть транзакцію`}</p>
-                  <p className="text-sm text-muted-foreground">
-                    {t`Тут з’являться її деталі та дії.`}
-                  </p>
-                </div>
-              }
-            />
-          ) : touchList ? (
-            list
-          ) : (
-            <Card>
-              <CardContent className="p-0">
-                {(!pendingTransactions || showSkeleton) && (
-                  <TransactionsTable
-                    transactions={transactions}
-                    loading={pendingTransactions}
-                    role={role}
-                    rates={rates}
-                    currentUserId={userId}
-                    search={search}
-                    onSearchChange={onSearchChange}
-                    onValidate={setValidateTx}
-                    onEdit={setEditTx}
-                    onAdminEdit={setAdminEditTx}
-                    onDelete={setDeleteTx}
-                    onPaySalary={setPaySalaryTx}
-                    onAddSalaryPart={openSalaryPart}
-                    onSettleSeniorPayout={onSettleSeniorPayout}
-                    onOpenPayoutDetail={openPayoutDetail}
-                    {...(isSenior ? { onInitiatePayout: openPayoutDialogForTx } : {})}
-                    onConfirmPayout={setConfirmPayoutTx}
-                    onAttachReceipt={setAttachReceiptTx}
-                    onDetail={setDetailTx}
-                    {...(isAdmin ? { onRestore: setRestoreTx } : {})}
-                    {...(canSeeDeleted
-                      ? {
-                          showDeleted,
-                          onToggleShowDeleted: () =>
-                            onSearchChange(
-                              patchSearch(search, { deleted: showDeleted ? undefined : '1' }),
-                            ),
-                        }
-                      : {})}
-                  />
-                )}
-              </CardContent>
-            </Card>
-          )}
-
-          {/* Dialogs */}
-          <CreateTransactionDialog
-            open={showCreate}
-            onClose={closeCreate}
-            {...(salaryPartSource?.receiverId && salaryPartSource.salaryMonth
-              ? {
-                  salaryPrefill: {
-                    receiverId: salaryPartSource.receiverId,
-                    salaryMonth: salaryPartSource.salaryMonth,
-                    currency: resolveSalaryPrefillCurrency(salaryPartSource),
-                  },
+            {/* Transactions: phone / tablet list (§3.1, §3.2), desktop table (§3.3). */}
+            {split ? (
+              <TwoPane
+                list={
+                  <div className="flex flex-col gap-3 pt-4">
+                    {seniorStrip ? <div className="px-4">{seniorStrip}</div> : null}
+                    {list}
+                  </div>
                 }
-              : {})}
-          />
-          <ValidateDialog
-            tx={validateTx}
-            queue={validateQueue}
-            onClose={() => setValidateTx(null)}
-            onAdvance={(nextTx) => setValidateTx(nextTx)}
-          />
-          <EditSeniorIncomeDialog tx={editTx} onClose={() => setEditTx(null)} />
-          <AdminEditTransactionDialog tx={adminEditTx} onClose={() => setAdminEditTx(null)} />
-          <PaySalaryDialog tx={paySalaryTx} onClose={() => setPaySalaryTx(null)} />
-          {/* task-senior-settle-owner: senior IOU pay dialog (salary-style funding). */}
-          <SettleSeniorPayoutDialog tx={settleSeniorTx} onClose={() => setSettleSeniorTx(null)} />
-          {/* feat/finance-payout-flow (#7): batch-payout re-activated, now
+                detail={
+                  detailTx ? (
+                    <TransactionDetailPane
+                      key={detailTx.id}
+                      tx={detailTx}
+                      actions={renderRowActions(rowActionHandlers)}
+                    />
+                  ) : null
+                }
+                emptyDetail={
+                  <div className="flex flex-col gap-1 px-6 py-10">
+                    <p className="text-base font-medium">{t`Оберіть транзакцію`}</p>
+                    <p className="text-sm text-muted-foreground">
+                      {t`Тут з’являться її деталі та дії.`}
+                    </p>
+                  </div>
+                }
+              />
+            ) : touchList ? (
+              list
+            ) : (
+              <Card>
+                <CardContent className="p-0">
+                  {(!pendingTransactions || showSkeleton) && (
+                    <TransactionsTable
+                      transactions={transactions}
+                      loading={pendingTransactions}
+                      role={role}
+                      rates={rates}
+                      currentUserId={userId}
+                      search={search}
+                      onSearchChange={onSearchChange}
+                      onValidate={setValidateTx}
+                      onEdit={setEditTx}
+                      onAdminEdit={setAdminEditTx}
+                      onDelete={setDeleteTx}
+                      onPaySalary={setPaySalaryTx}
+                      onAddSalaryPart={openSalaryPart}
+                      onSettleSeniorPayout={onSettleSeniorPayout}
+                      onOpenPayoutDetail={openPayoutDetail}
+                      {...(isSenior ? { onInitiatePayout: openPayoutDialogForTx } : {})}
+                      onConfirmPayout={setConfirmPayoutTx}
+                      onAttachReceipt={setAttachReceiptTx}
+                      onDetail={setDetailTx}
+                      selectedId={deskDetail?.id ?? null}
+                      // Docked panel: ↑ / ↓ retarget it to the focused row (§3.3).
+                      onMove={(tx) => {
+                        if (docked && deskDetail) setDetailTx(tx)
+                      }}
+                      {...(isAdmin ? { onRestore: setRestoreTx } : {})}
+                      {...(canSeeDeleted
+                        ? {
+                            showDeleted,
+                            onToggleShowDeleted: () =>
+                              onSearchChange(
+                                patchSearch(search, { deleted: showDeleted ? undefined : '1' }),
+                              ),
+                          }
+                        : {})}
+                    />
+                  )}
+                </CardContent>
+              </Card>
+            )}
+
+            {/* Dialogs */}
+            <CreateTransactionDialog
+              open={showCreate}
+              onClose={closeCreate}
+              {...(salaryPartSource?.receiverId && salaryPartSource.salaryMonth
+                ? {
+                    salaryPrefill: {
+                      receiverId: salaryPartSource.receiverId,
+                      salaryMonth: salaryPartSource.salaryMonth,
+                      currency: resolveSalaryPrefillCurrency(salaryPartSource),
+                    },
+                  }
+                : {})}
+            />
+            <ValidateDialog
+              tx={validateTx}
+              queue={validateQueue}
+              onClose={() => setValidateTx(null)}
+              onAdvance={(nextTx) => setValidateTx(nextTx)}
+            />
+            <EditSeniorIncomeDialog tx={editTx} onClose={() => setEditTx(null)} />
+            <AdminEditTransactionDialog tx={adminEditTx} onClose={() => setAdminEditTx(null)} />
+            <PaySalaryDialog tx={paySalaryTx} onClose={() => setPaySalaryTx(null)} />
+            {/* task-senior-settle-owner: senior IOU pay dialog (salary-style funding). */}
+            <SettleSeniorPayoutDialog tx={settleSeniorTx} onClose={() => setSettleSeniorTx(null)} />
+            {/* feat/finance-payout-flow (#7): batch-payout re-activated, now
           via CompanySharePayoutModal (task-company-share-cta). SENIOR
           selects one or more VALIDATED SENIOR_INCOME rows → single payout. */}
-          <CompanySharePayoutModal
-            open={payoutDialogOpen}
-            onClose={() => {
-              setPayoutDialogOpen(false)
-              setPreselectedPayoutTxId(undefined)
-            }}
-            validatedTxs={validatedSeniorIncomes}
-            {...(preselectedPayoutTxId ? { preselectedTxIds: [preselectedPayoutTxId] } : {})}
-          />
-          <PayoutDetailDialog
-            open={!!payoutDetailId}
-            onClose={closePayoutDetail}
-            payoutId={payoutDetailId}
-          />
-          <ConfirmPayoutDialog tx={confirmPayoutTx} onClose={() => setConfirmPayoutTx(null)} />
-          <TransactionDetailDialog
-            tx={split ? null : detailTx}
-            onClose={() => setDetailTx(null)}
-            {...(touchList
-              ? {
-                  // §3.4: on phone and tablet the row's actions live in its detail. Opening an
-                  // action closes the detail so the two modals never stack.
-                  actions: renderRowActions(closeDetailThen(rowActionHandlers)),
-                }
-              : {})}
-          />
-          {/* task-receipts-frontend: row-icon attach/replace entry point. */}
-          <AttachReceiptSheet tx={attachReceiptTx} onClose={() => setAttachReceiptTx(null)} />
+            <CompanySharePayoutModal
+              open={payoutDialogOpen}
+              onClose={() => {
+                setPayoutDialogOpen(false)
+                setPreselectedPayoutTxId(undefined)
+              }}
+              validatedTxs={validatedSeniorIncomes}
+              {...(preselectedPayoutTxId ? { preselectedTxIds: [preselectedPayoutTxId] } : {})}
+            />
+            <PayoutDetailDialog
+              open={!!payoutDetailId}
+              onClose={closePayoutDetail}
+              payoutId={payoutDetailId}
+            />
+            <ConfirmPayoutDialog tx={confirmPayoutTx} onClose={() => setConfirmPayoutTx(null)} />
+            <TransactionDetailDialog
+              tx={touchList && !split ? detailTx : null}
+              onClose={() => setDetailTx(null)}
+              {...(touchList
+                ? {
+                    // §3.4: on phone and tablet the row's actions live in its detail. Opening an
+                    // action closes the detail so the two modals never stack.
+                    actions: renderRowActions(closeDetailThen(rowActionHandlers)),
+                  }
+                : {})}
+            />
+            {/* task-receipts-frontend: row-icon attach/replace entry point. */}
+            <AttachReceiptSheet tx={attachReceiptTx} onClose={() => setAttachReceiptTx(null)} />
 
-          {/* Delete confirmation — soft delete with a mandatory reason. */}
-          <DeleteTransactionDialog tx={deleteTx} onClose={() => setDeleteTx(null)} />
+            {/* Delete confirmation — soft delete with a mandatory reason. */}
+            <DeleteTransactionDialog tx={deleteTx} onClose={() => setDeleteTx(null)} />
 
-          {/* Restore — ADMIN-only; reason mandatory. */}
-          <RestoreTransactionDialog tx={restoreTx} onClose={() => setRestoreTx(null)} />
+            {/* Restore — ADMIN-only; reason mandatory. */}
+            <RestoreTransactionDialog tx={restoreTx} onClose={() => setRestoreTx(null)} />
+          </div>
         </div>
+        <DeskDetailPanel
+          tx={deskDetail}
+          docked={docked}
+          onClose={closeDeskDetail}
+          // Docked is not modal, so an action keeps it open; the overlay closes before its dialog.
+          actions={renderRowActions(
+            docked ? rowActionHandlers : closeDetailThen(rowActionHandlers),
+          )}
+        />
       </div>
     </div>
   )

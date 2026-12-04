@@ -1,0 +1,130 @@
+/**
+ * The desktop detail panel (§3.3, OP-20 / P4): docked and non-modal from 1440, a modal overlay
+ * with a scrim and focus trap at 1024–1439. Both carry the same pane, its actions footer and a
+ * close button; Esc closes both.
+ */
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { fireEvent, render, screen } from '@testing-library/react'
+import { beforeAll, describe, expect, it, vi } from 'vitest'
+import type { TransactionDto } from '@crm/shared'
+import { I18nTestProvider, loadCatalog } from '@/test/i18n'
+import { DeskDetailPanel, DOCK_QUERY } from '../DeskDetailPanel'
+
+beforeAll(async () => {
+  await loadCatalog('uk')
+})
+
+vi.mock('@/context/auth', () => ({
+  useAuth: () => ({ user: { id: 'viewer-id', role: 'ADMIN' } }),
+}))
+vi.mock('@tanstack/react-router', () => ({
+  Link: ({ children }: { children: React.ReactNode }) => <span>{children}</span>,
+}))
+
+const RATES = { usdUah: '41', usdtUah: '41', eurUah: '45', date: '2026-08-01' }
+const TX = {
+  id: '11111111-1111-4111-8111-111111111111',
+  type: 'EXPENSE',
+  status: 'PAID',
+  amount: '120.000000',
+  currency: 'USD',
+  senderId: null,
+  senderLabel: 'COMPANY',
+  senderName: null,
+  receiverId: null,
+  receiverLabel: 'Hosting',
+  receiverName: null,
+  projectId: null,
+  projectName: null,
+  payoutRequestId: null,
+  seniorSharePercent: null,
+  receiptDocumentId: null,
+  receiptExternalUrl: null,
+  txHash: null,
+  validatedBy: null,
+  validatedAt: null,
+  rejectionReason: null,
+  notes: null,
+  salaryMonth: null,
+  txDate: null,
+  createdBy: null,
+  createdAt: '2026-08-01T00:00:00.000Z',
+  updatedAt: '2026-08-01T00:00:00.000Z',
+} as unknown as TransactionDto
+
+vi.mock('@/lib/axios', () => ({
+  api: {
+    get: vi.fn((url: string) =>
+      Promise.resolve({ data: url.includes('exchange-rate') ? RATES : TX }),
+    ),
+  },
+}))
+
+function renderPanel(docked: boolean, onClose = vi.fn()) {
+  const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  render(
+    <QueryClientProvider client={qc}>
+      <I18nTestProvider>
+        <DeskDetailPanel
+          tx={TX}
+          docked={docked}
+          onClose={onClose}
+          actions={() => <button type="button">row-action</button>}
+        />
+      </I18nTestProvider>
+    </QueryClientProvider>,
+  )
+  return onClose
+}
+
+describe('DeskDetailPanel', () => {
+  it('docks from 1440 exactly (OP-20)', () => {
+    expect(DOCK_QUERY).toBe('(min-width: 1440px)')
+  })
+
+  it('docked: a non-modal aside with the pane, its actions and a close button', () => {
+    const onClose = renderPanel(true)
+    const aside = screen.getByTestId('finance-detail-docked')
+    expect(aside.tagName).toBe('ASIDE')
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(screen.getByTestId('transaction-detail-pane')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'row-action' })).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Закрити' }))
+    expect(onClose).toHaveBeenCalledTimes(1)
+  })
+
+  it('docked: Esc inside the panel closes it', () => {
+    const onClose = renderPanel(true)
+    fireEvent.keyDown(screen.getByRole('button', { name: 'row-action' }), { key: 'Escape' })
+    expect(onClose).toHaveBeenCalledTimes(1)
+  })
+
+  it('docked: other keys do not close it', () => {
+    const onClose = renderPanel(true)
+    fireEvent.keyDown(screen.getByRole('button', { name: 'row-action' }), { key: 'Enter' })
+    expect(onClose).not.toHaveBeenCalled()
+  })
+
+  it('overlay (1024–1439): a modal dialog with one close button; Esc closes it', () => {
+    const onClose = renderPanel(false)
+    const dialog = screen.getByRole('dialog')
+    expect(dialog).toHaveAttribute('data-testid', 'finance-detail-overlay')
+    expect(screen.queryByTestId('finance-detail-docked')).toBeNull()
+    expect(screen.getByTestId('transaction-detail-pane')).toBeInTheDocument()
+    expect(screen.getAllByRole('button', { name: 'Закрити' })).toHaveLength(1)
+    fireEvent.keyDown(dialog, { key: 'Escape' })
+    expect(onClose).toHaveBeenCalled()
+  })
+
+  it('renders nothing without a transaction', () => {
+    const qc = new QueryClient()
+    const { container } = render(
+      <QueryClientProvider client={qc}>
+        <I18nTestProvider>
+          <DeskDetailPanel tx={null} docked onClose={() => {}} />
+        </I18nTestProvider>
+      </QueryClientProvider>,
+    )
+    expect(container).toBeEmptyDOMElement()
+  })
+})
