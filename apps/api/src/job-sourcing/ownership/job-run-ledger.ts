@@ -1170,7 +1170,9 @@ export class JobRunLedger {
     const held = this.probeSpent(sql`last_attempt_at`)
     await tx.execute(
       // Stryker disable next-line StringLiteral: raw SQL text -- only a real Postgres can tell it apart; job-run-ledger.accounting.integration.spec.ts (half-open probe) runs it against one
-      sql`UPDATE job_sources SET next_attempt_at = ${next}, last_error_code = ${ending.errorCode},
+      sql`UPDATE job_sources SET next_attempt_at = ${next},
+            last_error_code = CASE WHEN consecutive_failures >= ${this.options.maxConsecutiveFailures}::int
+              THEN last_error_code ELSE ${ending.errorCode}::text END,
             cooldown_until = ${held},
             updated_at = clock_timestamp()
           WHERE id = ${id}::uuid`,

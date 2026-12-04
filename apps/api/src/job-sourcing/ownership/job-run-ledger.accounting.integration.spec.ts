@@ -335,7 +335,8 @@ describe.skipIf(!hasDatabaseUrl())(
           await ageAttempt(s, 25 * HOUR)
           const probe = await kit.claimOne(s)
           await ledger.finish(handleOf(probe), ending)
-          expect((await fx.sourceRow(s)).consecutive_failures).toBe(3)
+          const spent = await fx.sourceRow(s)
+          expect([spent.consecutive_failures, spent.last_error_code]).toEqual([3, 'PARSE_DRIFT'])
           // 50 h later on every clock: past the 24 h first-probe delay, inside 72 h.
           await ageSource(session.admin, s, 50 * HOUR)
           await ageAttempt(s, 50 * HOUR)
