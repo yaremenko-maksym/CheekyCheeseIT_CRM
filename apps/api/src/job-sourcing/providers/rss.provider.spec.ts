@@ -816,4 +816,64 @@ describe('U2: the feed`s envelope fingerprint reaches the context', () => {
     // its count (one item here). Tag `feed0003` + the first 56 hex of sha256 over the sorted names.
     expect(seen).toEqual(['feed0003c4d0015e796093052917862eb6631b4b8fda8a2d7bbc59a0d7ead36f'])
   })
+
+  it('an RSS feed: 0, 1 and 3 <item> records with differing optional tags give one fingerprint', async () => {
+    const bodies = [
+      rss(''),
+      rss(item('g1', 'https://jobs.example.com/1')),
+      rss(
+        item('g1', 'https://jobs.example.com/1'),
+        item('g2', 'https://jobs.example.com/2', '<category>Remote</category>'),
+        item(
+          'g3',
+          'https://jobs.example.com/3',
+          '<pubDate>Tue, 20 Oct 2026 09:00:00 GMT</pubDate>',
+        ),
+      ),
+    ]
+    const fingerprints: string[] = []
+    for (const bodyText of bodies) {
+      const f = fakeCollectionContext({ responses: [{ bodyText }], now: NOW })
+      const seen: string[] = []
+      f.ctx.observeEnvelope = (fp) => {
+        seen.push(fp)
+      }
+      await collectFeedPages(spec(), config(), f.ctx)
+      // Non-vacuous: each RSS body must have produced exactly one fingerprint before comparing.
+      expect(seen).toHaveLength(1)
+      fingerprints.push(seen[0] ?? '')
+    }
+    expect(fingerprints[0]).toMatch(/^feed0003[0-9a-f]{56}$/)
+    expect(new Set(fingerprints).size).toBe(1)
+  })
+
+  it('an Atom feed: 0, 1 and 3 <entry> records with differing optional tags give one fingerprint', async () => {
+    const atom = (...entries: string[]) =>
+      `<?xml version="1.0" encoding="utf-8"?><feed xmlns="http://www.w3.org/2005/Atom"><title>Jobs</title>${entries.join('')}</feed>`
+    const atomEntry = (id: string, extra = '') =>
+      `<entry><title>Engineer ${id}</title><id>${id}</id><link href="https://jobs.example.com/${id}"/><author><name>Acme</name></author>${extra}</entry>`
+    const bodies = [
+      atom(),
+      atom(atomEntry('a1')),
+      atom(
+        atomEntry('a1'),
+        atomEntry('a2', '<summary>Remote</summary>'),
+        atomEntry('a3', '<updated>2026-10-20T09:00:00Z</updated>'),
+      ),
+    ]
+    const fingerprints: string[] = []
+    for (const bodyText of bodies) {
+      const f = fakeCollectionContext({ responses: [{ bodyText }], now: NOW })
+      const seen: string[] = []
+      f.ctx.observeEnvelope = (fp) => {
+        seen.push(fp)
+      }
+      await collectFeedPages(spec(), config(), f.ctx)
+      // Non-vacuous: each Atom body must have produced exactly one fingerprint before comparing.
+      expect(seen).toHaveLength(1)
+      fingerprints.push(seen[0] ?? '')
+    }
+    expect(fingerprints[0]).toMatch(/^feed0003[0-9a-f]{56}$/)
+    expect(new Set(fingerprints).size).toBe(1)
+  })
 })

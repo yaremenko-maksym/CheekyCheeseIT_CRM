@@ -218,7 +218,7 @@ function feedPagedSpec<TConfig extends SourceConfigFields>(
     // is not refused at the 2 MiB transport default before it reaches the parser.
     requestMaxBytes: limits.maxBytes,
     decodeEnvelope: (bodyText): DecodedEnvelope<FeedDocument> => {
-      const document = decodeXmlBody(bodyText, limits, port, ['item'])
+      const document = decodeXmlBody(bodyText, limits, port, ['item', 'entry'])
       if (!document.ok) return document
       const feed = readFeed(document.value)
       return feed.ok
