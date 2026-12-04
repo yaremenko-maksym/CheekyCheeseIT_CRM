@@ -311,7 +311,7 @@ describe('три замороженных типа — реестр, не зам
       state: 'CAPPED',
     })
     expect(describeNotification('SOURCE_HEALTH_ALERT', bare, EN)).toBe(
-      'remotive_api — too many failures in a row, a reset is needed',
+      'remotive_api — too many failures in a row; an automatic retry follows unless access is refused; a reset retries now',
     )
   })
 
