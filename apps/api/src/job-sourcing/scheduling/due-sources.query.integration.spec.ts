@@ -39,6 +39,11 @@ interface Seed {
 const PAST = (): Date => new Date(Date.now() - 2 * HOUR)
 const FUTURE = (): Date => new Date(Date.now() + 5 * HOUR)
 const IN_MIN = (m: number): Date => new Date(Date.now() + m * 60_000)
+const capped = (failures: number, hoursAgo: number, lastErrorCode: string | null) => ({
+  consecutiveFailures: failures,
+  lastAttemptAt: new Date(Date.now() - hoursAgo * HOUR),
+  lastErrorCode,
+})
 
 const SEEDS: Seed[] = [
   { n: 1, label: 'due', type: 'REMOTEOK_API', row: {} },
@@ -56,6 +61,38 @@ const SEEDS: Seed[] = [
   { n: 13, label: 'two failures', type: 'REMOTEOK_API', row: { consecutiveFailures: 2 } },
   { n: 14, label: 'cadence in 5 min', type: 'REMOTEOK_API', row: { nextAttemptAt: IN_MIN(5) } },
   { n: 15, label: 'cadence in 15 min', type: 'REMOTEOK_API', row: { nextAttemptAt: IN_MIN(15) } },
+  // Half-open probe: capped rows, hours away from each probe boundary.
+  {
+    n: 16,
+    label: 'capped, attempt 30 h ago',
+    type: 'REMOTEOK_API',
+    row: capped(3, 30, 'UPSTREAM'),
+  },
+  { n: 17, label: 'capped, attempt 2 h ago', type: 'REMOTEOK_API', row: capped(3, 2, 'UPSTREAM') },
+  {
+    n: 18,
+    label: 'capped ACCESS_POLICY, attempt 100 h ago',
+    type: 'REMOTEOK_API',
+    row: capped(3, 100, 'ACCESS_POLICY'),
+  },
+  {
+    n: 19,
+    label: 'failed probe, attempt 30 h ago',
+    type: 'REMOTEOK_API',
+    row: capped(4, 30, null),
+  },
+  {
+    n: 20,
+    label: 'failed probe, attempt 80 h ago',
+    type: 'REMOTEOK_API',
+    row: capped(4, 80, null),
+  },
+  {
+    n: 21,
+    label: 'capped disabled, attempt 30 h ago',
+    type: 'REMOTEOK_API',
+    row: { ...capped(3, 30, 'UPSTREAM'), enabled: false },
+  },
 ]
 const IDS = SEEDS.map((s) => id(s.n))
 
@@ -156,13 +193,16 @@ describe.skipIf(!hasDatabaseUrl())('due query vs pure isDue over a seeded mix (T
   it('CR-M-2: the SQL pre-filter alone, scheduled, is exactly this literal list', async () => {
     // 1 due, 4 deadline-crossed (readiness is TypeScript, invisible to SQL), 12 cooldown over,
     // 13 two failures. Refused by SQL: 2 disabled, 3 cooling, 5 no manifest, 6 cap, 7 PAUSED,
-    // 8 RETIRED, 9 / 14 / 15 cadence ahead, 10 cadence NULL, 11 MANUAL-only.
-    expect(await sqlIds('SCHEDULED')).toEqual(ids(1, 4, 12, 13))
+    // 8 RETIRED, 9 / 14 / 15 cadence ahead, 10 cadence NULL, 11 MANUAL-only. Probes: 16 (cap,
+    // 30 h) and 20 (failed probe, 80 h) are due; 17 (2 h), 18 (ACCESS_POLICY), 19 (failed probe,
+    // 30 h < 72 h) and 21 (disabled) are not.
+    expect(await sqlIds('SCHEDULED')).toEqual(ids(1, 4, 12, 13, 16, 20))
   })
 
   it('CR-M-2: the SQL pre-filter alone, manual, is exactly this literal list', async () => {
     // The scheduled list plus every row only the cadence term (and the trigger policy) refused:
-    // 9, 14, 15 (cadence ahead), 10 (NULL), 11 (MANUAL-only). Still refused: 2, 3, 5, 6, 7, 8.
+    // 9, 14, 15 (cadence ahead), 10 (NULL), 11 (MANUAL-only). Still refused: 2, 3, 5, 6, 7, 8,
+    // and every capped row 16..21: a probe is automatic only.
     expect(await sqlIds('MANUAL')).toEqual(ids(1, 4, 9, 10, 11, 12, 13, 14, 15))
   })
 
@@ -195,7 +235,7 @@ describe.skipIf(!hasDatabaseUrl())('due query vs pure isDue over a seeded mix (T
   })
 
   it('a scheduled trigger selects exactly the due rows after readiness (a literal list)', async () => {
-    expect(await selected('SCHEDULED')).toEqual(ids(1, 12, 13))
+    expect(await selected('SCHEDULED')).toEqual(ids(1, 12, 13, 16, 20))
   })
 
   it('a manual trigger selects the same rows plus those only the cadence term refused (AC7)', async () => {
@@ -210,7 +250,7 @@ describe.skipIf(!hasDatabaseUrl())('due query vs pure isDue over a seeded mix (T
       .sort()
     // 14 is 5 min out: reached. 15 is 15 min out and 9 is 5 h out: not. Cooled-down (3) and
     // capped (6) rows stay out.
-    expect(withSlack).toEqual(ids(1, 4, 12, 13, 14))
+    expect(withSlack).toEqual(ids(1, 4, 12, 13, 14, 16, 20))
     await expect(
       findDueSources(db, 'SCHEDULED', { onlyIds: IDS, cadenceSlackMs: 6 * HOUR }),
     ).rejects.toThrow(RangeError)

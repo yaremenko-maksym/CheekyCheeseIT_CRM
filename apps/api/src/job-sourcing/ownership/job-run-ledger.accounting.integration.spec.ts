@@ -253,6 +253,180 @@ describe.skipIf(!hasDatabaseUrl())(
       })
     })
 
+    describe('half-open probe (owner 2026-12-04): a capped source is asked again', () => {
+      /** Move the probe clock: `last_attempt_at` back by `ms` (`ageSource` leaves it alone). */
+      const ageAttempt = async (s: string, ms: number) => {
+        await session.admin.query(
+          `UPDATE job_sources SET last_attempt_at = last_attempt_at - make_interval(secs => $2::double precision / 1000)
+            WHERE id = $1`,
+          [s, ms],
+        )
+      }
+      /** Three failed runs: the source sits at the cap with its cadence and cooldown passed. */
+      const capOut = async (code: 'PARSE_DRIFT' | 'ACCESS_POLICY') => {
+        const s = await kit.reporting()
+        for (let i = 0; i < 3; i += 1) {
+          const run = await kit.claimOne(s)
+          await ledger.finish(handleOf(run), { outcome: 'FAILED', errorCode: code })
+          await ageSource(session.admin, s, 48 * HOUR)
+        }
+        expect((await fx.sourceRow(s)).consecutive_failures).toBe(3)
+        return s
+      }
+
+      it('a failed probe keeps the cap and waits 72 h; a successful one clears it as the system', async () => {
+        const s = await capOut('PARSE_DRIFT')
+        expect(await kit.tryClaim(s)).toBeUndefined()
+        await ageAttempt(s, 23 * HOUR)
+        expect(await kit.tryClaim(s)).toBeUndefined()
+        await ageAttempt(s, 2 * HOUR)
+        // 25 h since the attempt that reached the cap: one probe run, an ordinary claim.
+        const probe = await kit.claimOne(s)
+        expect(await kit.tryClaim(s)).toBeUndefined()
+        await ledger.finish(handleOf(probe), { outcome: 'FAILED', errorCode: 'UPSTREAM' })
+        const failed = await fx.sourceRow(s)
+        expect([failed.consecutive_failures, failed.cooling]).toEqual([4, true])
+        await ageSource(session.admin, s, 48 * HOUR)
+        await ageAttempt(s, 25 * HOUR)
+        expect(await kit.tryClaim(s)).toBeUndefined()
+        await ageAttempt(s, 48 * HOUR)
+        // 73 h since the failed probe: the next probe.
+        const second = await kit.claimOne(s)
+        await ledger.finish(handleOf(second), { outcome: 'SUCCEEDED', errorCode: null })
+        const healed = await fx.sourceRow(s)
+        expect([healed.consecutive_failures, healed.cooling, healed.last_error_code]).toEqual([
+          0,
+          false,
+          null,
+        ])
+        const history = healed.admin_state_history as { kind: string; actor: string }[]
+        expect(history.map((h) => [h.kind, h.actor])).toEqual([['PROBE_RECOVERED', 'system']])
+        expect(history[0]).toMatchObject({ failures: 4 })
+      })
+
+      it('an ordinary success below the cap appends nothing to the history', async () => {
+        const s = await kit.reporting({ consecutiveFailures: 2 })
+        const run = await kit.claimOne(s)
+        await ledger.finish(handleOf(run), { outcome: 'SUCCEEDED', errorCode: null })
+        const row = await fx.sourceRow(s)
+        expect([row.consecutive_failures, row.admin_state_history]).toEqual([0, []])
+      })
+
+      it('a source capped on ACCESS_POLICY is never probed, by schedule or by hand', async () => {
+        const s = await capOut('ACCESS_POLICY')
+        await ageAttempt(s, 500 * HOUR)
+        // The scheduled claim and the manual claim must leave the source untouched: no run row,
+        // no moved clock. `writeRefusal` keeps last_error_code for any capped row, so the code
+        // alone cannot prove the due predicate skipped it.
+        const schedule = async () => {
+          const { rows } = await session.admin.query(
+            `SELECT s.last_attempt_at, s.cooldown_until, s.next_attempt_at,
+                    (SELECT count(*)::int FROM job_collection_runs r WHERE r.source_id = s.id) AS runs
+               FROM job_sources s WHERE s.id = $1`,
+            [s],
+          )
+          return rows[0]
+        }
+        const before = await schedule()
+        expect(before.runs).toBe(3)
+        expect(await kit.tryClaim(s)).toBeUndefined()
+        expect(await schedule()).toEqual(before)
+        expect(await kit.claimManual(s)).toEqual({ kind: 'REFUSED', reason: 'FAILURE_CAP' })
+        expect(await schedule()).toEqual(before)
+      })
+
+      it('a capped source is never probed by hand: the manual claim keeps FAILURE_CAP', async () => {
+        const s = await capOut('PARSE_DRIFT')
+        await ageAttempt(s, 100 * HOUR)
+        expect(await kit.claimManual(s)).toEqual({ kind: 'REFUSED', reason: 'FAILURE_CAP' })
+      })
+
+      it.each([
+        ['is cancelled (NEUTRAL)', { outcome: 'CANCELLED', errorCode: 'CANCELLED' }],
+        ['hits a cost stop (COST_STOP)', { outcome: 'PARTIAL', errorCode: 'COST_STOP' }],
+      ] as const)(
+        'a probe that %s is spent: the counter stays and the next probe waits 72 h',
+        async (_label, ending) => {
+          const s = await capOut('PARSE_DRIFT')
+          await ageAttempt(s, 25 * HOUR)
+          const probe = await kit.claimOne(s)
+          await ledger.finish(handleOf(probe), ending)
+          const spent = await fx.sourceRow(s)
+          expect([spent.consecutive_failures, spent.last_error_code]).toEqual([3, 'PARSE_DRIFT'])
+          // 50 h later on every clock: past the 24 h first-probe delay, inside 72 h.
+          await ageSource(session.admin, s, 50 * HOUR)
+          await ageAttempt(s, 50 * HOUR)
+          expect(await kit.tryClaim(s)).toBeUndefined()
+          await ageSource(session.admin, s, 25 * HOUR)
+          await ageAttempt(s, 25 * HOUR)
+          const next = await kit.claimOne(s)
+          await ledger.finish(handleOf(next), { outcome: 'CANCELLED', errorCode: 'CANCELLED' })
+        },
+      )
+
+      /** Drop the source's catalog entry: its next claim is refused MANIFEST_ENTRY_MISSING. */
+      const unlist = async (s: string) => {
+        const { rows } = await session.admin.query(
+          `SELECT manifest_id FROM job_sources WHERE id = $1`,
+          [s],
+        )
+        kit.catalog.entries.delete(rows[0].manifest_id as string)
+      }
+
+      it('a probe the claim gate refuses keeps its error code and waits 72 h, not the 6 h recheck', async () => {
+        const s = await capOut('PARSE_DRIFT')
+        await ageAttempt(s, 25 * HOUR)
+        await unlist(s)
+        expect(await kit.tryClaim(s)).toBeUndefined()
+        const refused = await fx.sourceRow(s)
+        expect([refused.consecutive_failures, refused.last_error_code]).toEqual([3, 'PARSE_DRIFT'])
+        expect(refused.cooldown_in_s).toBeGreaterThan(71 * 3600)
+        // Past the 6 h refusal recheck on every clock: still not due, so no churn.
+        await ageSource(session.admin, s, 7 * HOUR)
+        await ageAttempt(s, 7 * HOUR)
+        expect(await ledger.countDue({ onlyIds: [s] })).toBe(0)
+      })
+
+      it('a probe refused on a host gap keeps its error code and waits only for the gap, not 72 h', async () => {
+        const s = await capOut('PARSE_DRIFT')
+        await ageAttempt(s, 25 * HOUR)
+        const { rows } = await session.admin.query(
+          `SELECT host_key FROM job_sources WHERE id = $1`,
+          [s],
+        )
+        const host = rows[0].host_key as string
+        kit.catalog.policies.set(host, { rate: { perMinute: 1, perDay: 100 }, floorHours: 0 })
+        // another source of the host was claimed a moment ago: the host gap is open for 60 s
+        await session.admin.query(
+          `INSERT INTO job_source_hosts (host_key, last_claimed_at) VALUES ($1, clock_timestamp())
+             ON CONFLICT (host_key) DO UPDATE SET last_claimed_at = clock_timestamp()`,
+          [host],
+        )
+        const { refused } = await ledger.claimDue({
+          cycleId: await kit.scheduledCycle(),
+          owner: 'spec-worker',
+          limit: 1,
+          onlyIds: [s],
+        })
+        expect(refused).toEqual([{ sourceId: s, reason: 'HOST_RATE_GAP' }])
+        const row = await fx.sourceRow(s)
+        expect([row.consecutive_failures, row.last_error_code, row.cooling]).toEqual([
+          3,
+          'PARSE_DRIFT',
+          false,
+        ])
+        expect(row.next_in_s).toBeLessThan(120)
+      })
+
+      it('pinning: a source capped on ACCESS_POLICY is never picked, so a refusal never rewrites its code', async () => {
+        const s = await capOut('ACCESS_POLICY')
+        await ageAttempt(s, 500 * HOUR)
+        await unlist(s)
+        expect(await kit.tryClaim(s)).toBeUndefined()
+        expect((await fx.sourceRow(s)).last_error_code).toBe('ACCESS_POLICY')
+      })
+    })
+
     describe('AC 15: failure accounting, row by row', () => {
       it('a source whose own requests get 403 (ACCESS_POLICY) reaches the cap after 3 runs', async () => {
         const s = await kit.reporting()
