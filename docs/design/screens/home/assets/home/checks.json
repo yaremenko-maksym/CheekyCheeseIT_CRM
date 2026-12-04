@@ -1,266 +1,266 @@
 {
- "asserts": {
-  "fixtures": 8,
-  "frame": 32,
-  "frameFail": []
- },
- "strings": {
-  "frames": 58,
-  "checks": 464,
-  "fail": [],
-  "counts": {
-   "dot": 0,
-   "dash": 0,
-   "ellipsis": 0
+  "asserts": {
+    "fixtures": 8,
+    "frame": 32,
+    "frameFail": []
+  },
+  "strings": {
+    "frames": 58,
+    "checks": 464,
+    "fail": [],
+    "counts": {
+      "dot": 0,
+      "dash": 0,
+      "ellipsis": 0
+    }
+  },
+  "frames": [
+    {
+      "name": "admin-320",
+      "bad": []
+    },
+    {
+      "name": "admin-375",
+      "bad": []
+    },
+    {
+      "name": "admin-full-375",
+      "bad": []
+    },
+    {
+      "name": "admin-768",
+      "bad": []
+    },
+    {
+      "name": "admin-1024",
+      "bad": []
+    },
+    {
+      "name": "admin-1440",
+      "bad": []
+    },
+    {
+      "name": "admin-full-1440",
+      "bad": []
+    },
+    {
+      "name": "admin-loading-375",
+      "bad": []
+    },
+    {
+      "name": "admin-loading-1440",
+      "bad": []
+    },
+    {
+      "name": "admin-error-375",
+      "bad": []
+    },
+    {
+      "name": "admin-error-1440",
+      "bad": []
+    },
+    {
+      "name": "admin-offline-375",
+      "bad": []
+    },
+    {
+      "name": "admin-empty-375",
+      "bad": []
+    },
+    {
+      "name": "admin-empty-1440",
+      "bad": []
+    },
+    {
+      "name": "senior-320",
+      "bad": []
+    },
+    {
+      "name": "senior-375",
+      "bad": []
+    },
+    {
+      "name": "senior-full-375",
+      "bad": []
+    },
+    {
+      "name": "senior-768",
+      "bad": []
+    },
+    {
+      "name": "senior-1024",
+      "bad": []
+    },
+    {
+      "name": "senior-1440",
+      "bad": []
+    },
+    {
+      "name": "senior-full-1440",
+      "bad": []
+    },
+    {
+      "name": "senior-loading-375",
+      "bad": []
+    },
+    {
+      "name": "senior-loading-1440",
+      "bad": []
+    },
+    {
+      "name": "senior-error-375",
+      "bad": []
+    },
+    {
+      "name": "senior-error-1440",
+      "bad": []
+    },
+    {
+      "name": "senior-offline-375",
+      "bad": []
+    },
+    {
+      "name": "senior-empty-375",
+      "bad": []
+    },
+    {
+      "name": "senior-empty-1440",
+      "bad": []
+    },
+    {
+      "name": "hr-320",
+      "bad": []
+    },
+    {
+      "name": "hr-375",
+      "bad": []
+    },
+    {
+      "name": "hr-full-375",
+      "bad": []
+    },
+    {
+      "name": "hr-768",
+      "bad": []
+    },
+    {
+      "name": "hr-1024",
+      "bad": []
+    },
+    {
+      "name": "hr-1440",
+      "bad": []
+    },
+    {
+      "name": "hr-full-1440",
+      "bad": []
+    },
+    {
+      "name": "hr-loading-375",
+      "bad": []
+    },
+    {
+      "name": "hr-loading-1440",
+      "bad": []
+    },
+    {
+      "name": "hr-error-375",
+      "bad": []
+    },
+    {
+      "name": "hr-error-1440",
+      "bad": []
+    },
+    {
+      "name": "hr-offline-375",
+      "bad": []
+    },
+    {
+      "name": "drop-320",
+      "bad": []
+    },
+    {
+      "name": "drop-375",
+      "bad": []
+    },
+    {
+      "name": "drop-full-375",
+      "bad": []
+    },
+    {
+      "name": "drop-768",
+      "bad": []
+    },
+    {
+      "name": "drop-1024",
+      "bad": []
+    },
+    {
+      "name": "drop-1440",
+      "bad": []
+    },
+    {
+      "name": "drop-full-1440",
+      "bad": []
+    },
+    {
+      "name": "drop-loading-375",
+      "bad": []
+    },
+    {
+      "name": "drop-loading-1440",
+      "bad": []
+    },
+    {
+      "name": "drop-error-375",
+      "bad": []
+    },
+    {
+      "name": "drop-error-1440",
+      "bad": []
+    },
+    {
+      "name": "drop-offline-375",
+      "bad": []
+    },
+    {
+      "name": "drop-empty-375",
+      "bad": []
+    },
+    {
+      "name": "drop-empty-1440",
+      "bad": []
+    },
+    {
+      "name": "admin-confirm-375",
+      "bad": []
+    },
+    {
+      "name": "admin-confirm-1440",
+      "bad": []
+    },
+    {
+      "name": "senior-1280",
+      "bad": []
+    },
+    {
+      "name": "junior-pending-375",
+      "bad": []
+    }
+  ],
+  "measure": {
+    "checked": 58,
+    "overflow": 0,
+    "ellipsis": 0,
+    "clipped": 0,
+    "targets": 647,
+    "small": 0,
+    "rows": 397,
+    "offGrid": 0
+  },
+  "contrast": {
+    "pairs": 559,
+    "fail": 0,
+    "lowest": 5.78
   }
- },
- "frames": [
-  {
-   "name": "admin-320",
-   "bad": []
-  },
-  {
-   "name": "admin-375",
-   "bad": []
-  },
-  {
-   "name": "admin-full-375",
-   "bad": []
-  },
-  {
-   "name": "admin-768",
-   "bad": []
-  },
-  {
-   "name": "admin-1024",
-   "bad": []
-  },
-  {
-   "name": "admin-1440",
-   "bad": []
-  },
-  {
-   "name": "admin-full-1440",
-   "bad": []
-  },
-  {
-   "name": "admin-loading-375",
-   "bad": []
-  },
-  {
-   "name": "admin-loading-1440",
-   "bad": []
-  },
-  {
-   "name": "admin-error-375",
-   "bad": []
-  },
-  {
-   "name": "admin-error-1440",
-   "bad": []
-  },
-  {
-   "name": "admin-offline-375",
-   "bad": []
-  },
-  {
-   "name": "admin-empty-375",
-   "bad": []
-  },
-  {
-   "name": "admin-empty-1440",
-   "bad": []
-  },
-  {
-   "name": "senior-320",
-   "bad": []
-  },
-  {
-   "name": "senior-375",
-   "bad": []
-  },
-  {
-   "name": "senior-full-375",
-   "bad": []
-  },
-  {
-   "name": "senior-768",
-   "bad": []
-  },
-  {
-   "name": "senior-1024",
-   "bad": []
-  },
-  {
-   "name": "senior-1440",
-   "bad": []
-  },
-  {
-   "name": "senior-full-1440",
-   "bad": []
-  },
-  {
-   "name": "senior-loading-375",
-   "bad": []
-  },
-  {
-   "name": "senior-loading-1440",
-   "bad": []
-  },
-  {
-   "name": "senior-error-375",
-   "bad": []
-  },
-  {
-   "name": "senior-error-1440",
-   "bad": []
-  },
-  {
-   "name": "senior-offline-375",
-   "bad": []
-  },
-  {
-   "name": "senior-empty-375",
-   "bad": []
-  },
-  {
-   "name": "senior-empty-1440",
-   "bad": []
-  },
-  {
-   "name": "hr-320",
-   "bad": []
-  },
-  {
-   "name": "hr-375",
-   "bad": []
-  },
-  {
-   "name": "hr-full-375",
-   "bad": []
-  },
-  {
-   "name": "hr-768",
-   "bad": []
-  },
-  {
-   "name": "hr-1024",
-   "bad": []
-  },
-  {
-   "name": "hr-1440",
-   "bad": []
-  },
-  {
-   "name": "hr-full-1440",
-   "bad": []
-  },
-  {
-   "name": "hr-loading-375",
-   "bad": []
-  },
-  {
-   "name": "hr-loading-1440",
-   "bad": []
-  },
-  {
-   "name": "hr-error-375",
-   "bad": []
-  },
-  {
-   "name": "hr-error-1440",
-   "bad": []
-  },
-  {
-   "name": "hr-offline-375",
-   "bad": []
-  },
-  {
-   "name": "drop-320",
-   "bad": []
-  },
-  {
-   "name": "drop-375",
-   "bad": []
-  },
-  {
-   "name": "drop-full-375",
-   "bad": []
-  },
-  {
-   "name": "drop-768",
-   "bad": []
-  },
-  {
-   "name": "drop-1024",
-   "bad": []
-  },
-  {
-   "name": "drop-1440",
-   "bad": []
-  },
-  {
-   "name": "drop-full-1440",
-   "bad": []
-  },
-  {
-   "name": "drop-loading-375",
-   "bad": []
-  },
-  {
-   "name": "drop-loading-1440",
-   "bad": []
-  },
-  {
-   "name": "drop-error-375",
-   "bad": []
-  },
-  {
-   "name": "drop-error-1440",
-   "bad": []
-  },
-  {
-   "name": "drop-offline-375",
-   "bad": []
-  },
-  {
-   "name": "drop-empty-375",
-   "bad": []
-  },
-  {
-   "name": "drop-empty-1440",
-   "bad": []
-  },
-  {
-   "name": "admin-confirm-375",
-   "bad": []
-  },
-  {
-   "name": "admin-confirm-1440",
-   "bad": []
-  },
-  {
-   "name": "senior-1280",
-   "bad": []
-  },
-  {
-   "name": "junior-pending-375",
-   "bad": []
-  }
- ],
- "measure": {
-  "checked": 58,
-  "overflow": 0,
-  "ellipsis": 0,
-  "clipped": 0,
-  "targets": 647,
-  "small": 0,
-  "rows": 397,
-  "offGrid": 0
- },
- "contrast": {
-  "pairs": 559,
-  "fail": 0,
-  "lowest": 5.78
- }
 }
