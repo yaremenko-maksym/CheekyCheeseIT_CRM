@@ -1,0 +1,142 @@
+/**
+ * The phone / tablet swipe tile (§6.2, OP-19 / P5): touch only, reveals, never writes, and the
+ * «Видалити» label clears 4.5:1 on its tile.
+ */
+import { describe, expect, it, vi } from 'vitest'
+import { fireEvent, render, screen } from '@testing-library/react'
+import { Pencil, Trash2 } from 'lucide-react'
+import { SWIPE_TILE_TONE, SwipeRow, tileWidth, type SwipeTile } from '../SwipeRow'
+
+// OKLCH -> linear sRGB (Björn Ottosson's matrices), then the WCAG relative luminance.
+function oklchLuminance(l: number, c: number, hDeg: number): number {
+  const h = (hDeg * Math.PI) / 180
+  const a = c * Math.cos(h)
+  const b = c * Math.sin(h)
+  const l_ = (l + 0.3963377774 * a + 0.2158037573 * b) ** 3
+  const m_ = (l - 0.1055613458 * a - 0.0638541728 * b) ** 3
+  const s_ = (l - 0.0894841775 * a - 1.291485548 * b) ** 3
+  const clamp = (v: number) => Math.min(1, Math.max(0, v))
+  const r = clamp(4.0767416621 * l_ - 3.3077115913 * m_ + 0.2309699292 * s_)
+  const g = clamp(-1.2684380046 * l_ + 2.6097574011 * m_ - 0.3413193965 * s_)
+  const bl = clamp(-0.0041960863 * l_ - 0.7034186147 * m_ + 1.707614701 * s_)
+  return 0.2126 * r + 0.7152 * g + 0.0722 * bl
+}
+const contrast = (y1: number, y2: number) => (Math.max(y1, y2) + 0.05) / (Math.min(y1, y2) + 0.05)
+
+function tiles(): {
+  list: SwipeTile[]
+  edit: ReturnType<typeof vi.fn>
+  del: ReturnType<typeof vi.fn>
+} {
+  const edit = vi.fn()
+  const del = vi.fn()
+  return {
+    edit,
+    del,
+    list: [
+      { key: 'edit', label: 'Редагувати', icon: Pencil, tone: 'edit', run: edit },
+      { key: 'delete', label: 'Видалити', icon: Trash2, tone: 'del', run: del },
+    ],
+  }
+}
+
+function swipe(el: HTMLElement, from: number, to: number, pointerType = 'touch') {
+  fireEvent.pointerDown(el, { pointerType, clientX: from, clientY: 10 })
+  fireEvent.pointerMove(el, { pointerType, clientX: to, clientY: 12 })
+  fireEvent.pointerUp(el, { pointerType, clientX: to, clientY: 12 })
+}
+
+describe('SwipeRow', () => {
+  it('OP-19: the «Видалити» tile is white on oklch(0.55 0.19 25), at least 4.5:1', () => {
+    expect(SWIPE_TILE_TONE.del).toBe('bg-[oklch(0.55_0.19_25)] text-white')
+    const ratio = contrast(oklchLuminance(0.55, 0.19, 25), 1)
+    expect(ratio).toBeGreaterThanOrEqual(4.5)
+    // The foundation tile (white on --destructive) is the 3.58:1 the override replaces.
+    expect(SWIPE_TILE_TONE.del).not.toContain('bg-destructive')
+  })
+
+  it('a trailing touch swipe reveals the tiles; a tile runs its action and closes the row', () => {
+    const { list, del } = tiles()
+    const onRow = vi.fn()
+    render(
+      <SwipeRow tiles={list}>
+        <button type="button" onClick={onRow}>
+          row
+        </button>
+      </SwipeRow>,
+    )
+    const content = screen.getByTestId('swipe-row-content')
+    swipe(content, 300, 100)
+    expect(content).toHaveStyle({ transform: `translateX(-${tileWidth('Редагувати') + 84}px)` })
+    expect(screen.getByTestId('swipe-row')).toHaveAttribute('data-open', 'true')
+    fireEvent.click(screen.getByTestId('swipe-tile-delete'))
+    expect(del).toHaveBeenCalledTimes(1)
+    expect(content).toHaveStyle({ transform: 'translateX(-0px)' })
+    expect(onRow).not.toHaveBeenCalled()
+  })
+
+  it('a short swipe springs back; a tap on an open row closes it without opening the detail', () => {
+    const { list } = tiles()
+    const onRow = vi.fn()
+    render(
+      <SwipeRow tiles={list}>
+        <button type="button" onClick={onRow}>
+          row
+        </button>
+      </SwipeRow>,
+    )
+    const content = screen.getByTestId('swipe-row-content')
+    swipe(content, 300, 260)
+    expect(content).toHaveStyle({ transform: 'translateX(-0px)' })
+    swipe(content, 300, 50)
+    fireEvent.click(screen.getByRole('button', { name: 'row' }))
+    expect(onRow).not.toHaveBeenCalled()
+    expect(content).toHaveStyle({ transform: 'translateX(-168px)' })
+    fireEvent.click(screen.getByRole('button', { name: 'row' }))
+    expect(onRow).not.toHaveBeenCalled()
+    expect(content).toHaveStyle({ transform: 'translateX(-0px)' })
+    fireEvent.click(screen.getByRole('button', { name: 'row' }))
+    expect(onRow).toHaveBeenCalledTimes(1)
+  })
+
+  it('a mouse drag and a vertical scroll never move the row', () => {
+    const { list } = tiles()
+    render(
+      <SwipeRow tiles={list}>
+        <span>row</span>
+      </SwipeRow>,
+    )
+    const content = screen.getByTestId('swipe-row-content')
+    swipe(content, 300, 50, 'mouse')
+    expect(content).toHaveStyle({ transform: 'translateX(-0px)' })
+    fireEvent.pointerDown(content, { pointerType: 'touch', clientX: 300, clientY: 10 })
+    fireEvent.pointerMove(content, { pointerType: 'touch', clientX: 280, clientY: 200 })
+    fireEvent.pointerUp(content, { pointerType: 'touch', clientX: 280, clientY: 200 })
+    expect(content).toHaveStyle({ transform: 'translateX(-0px)' })
+  })
+
+  it('the tiles stay out of the tab order and the accessibility tree (SC 2.5.7: detail buttons)', () => {
+    render(
+      <SwipeRow tiles={tiles().list}>
+        <span>row</span>
+      </SwipeRow>,
+    )
+    expect(screen.queryByRole('button', { name: 'Видалити' })).not.toBeInTheDocument()
+    expect(screen.getByTestId('swipe-tile-delete')).toHaveAttribute('tabindex', '-1')
+  })
+
+  it('a row without tiles does not move at all (no wrapper)', () => {
+    render(
+      <SwipeRow tiles={[]}>
+        <span>row</span>
+      </SwipeRow>,
+    )
+    expect(screen.queryByTestId('swipe-row')).not.toBeInTheDocument()
+    expect(screen.getByText('row')).toBeInTheDocument()
+  })
+
+  it('long labels get the wide tile', () => {
+    expect(tileWidth('Сплатити компанії')).toBe(144)
+    expect(tileWidth('Видалити')).toBe(84)
+  })
+})

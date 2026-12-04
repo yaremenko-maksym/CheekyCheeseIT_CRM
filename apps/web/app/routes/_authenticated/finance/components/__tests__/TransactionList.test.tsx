@@ -5,6 +5,7 @@ import type { TransactionDto } from '@crm/shared'
 import { I18nTestProvider, loadCatalog } from '@/test/i18n'
 import type { FinanceSearch } from '../../finance-search'
 import { TransactionList, type TransactionListProps } from '../TransactionList'
+import type { RowActionHandlers } from '../RowActionButtons'
 
 beforeAll(async () => {
   await loadCatalog('uk')
@@ -169,5 +170,43 @@ describe('TransactionList — states', () => {
     expect(screen.getByText('Нічого не знайдено')).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: 'Скинути фільтри' }))
     expect(onSearchChange).toHaveBeenCalledWith({})
+  })
+})
+
+describe('TransactionList — swipe tiles (§6.2, OP-19)', () => {
+  function handlers(): RowActionHandlers {
+    return {
+      onValidate: vi.fn(),
+      onEdit: vi.fn(),
+      onAdminEdit: vi.fn(),
+      onDelete: vi.fn(),
+      onPaySalary: vi.fn(),
+      onAddSalaryPart: vi.fn(),
+      onSettleSeniorPayout: vi.fn(),
+      onOpenPayoutDetail: vi.fn(),
+      onConfirmPayout: vi.fn(),
+    }
+  }
+
+  it('ADMIN: a pending income swipes to its primary, then the row edit / delete gates', () => {
+    const h = handlers()
+    setup({ actionHandlers: h })
+    const row = screen.getAllByTestId('finance-list-row')[1]!
+    const keys = within(row)
+      .getAllByTestId(/^swipe-tile-/)
+      .map((el) => el.getAttribute('data-testid'))
+    expect(keys[0]).toBe('swipe-tile-validate')
+    fireEvent.click(within(row).getByTestId('swipe-tile-validate'))
+    expect(h.onValidate).toHaveBeenCalledWith(ROWS[1])
+  })
+
+  it('every tile is a detail action too: the tiles come only from the wired handlers', () => {
+    setup()
+    expect(screen.queryByTestId('swipe-row')).not.toBeInTheDocument()
+  })
+
+  it('HR rows have no action, so they do not swipe', () => {
+    setup({ role: 'HR', actionHandlers: handlers() })
+    expect(screen.queryByTestId('swipe-row')).not.toBeInTheDocument()
   })
 })

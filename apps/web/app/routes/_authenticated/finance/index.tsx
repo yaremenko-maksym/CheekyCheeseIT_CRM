@@ -528,6 +528,7 @@ function FinancePage() {
       onSearchChange={onSearchChange}
       onDetail={setDetailTx}
       selectedId={split ? (detailTx?.id ?? null) : null}
+      actionHandlers={rowActionHandlers}
     />
   )
 

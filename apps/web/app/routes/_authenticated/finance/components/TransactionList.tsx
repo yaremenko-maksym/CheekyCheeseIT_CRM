@@ -33,6 +33,8 @@ import {
 import { amountFigure, counterpartyTitle, dayKind, groupByDay } from '../list-view'
 import { displayCounterpartyLabel } from './counterparty-label'
 import { FinanceFilterSheet } from './FinanceFilterSheet'
+import { buildRowActionItems, type RowActionHandlers, type RowActionItem } from './RowActionButtons'
+import { SwipeRow, type SwipeTile } from './SwipeRow'
 
 // Module-level `msg` plurals, not the `plural()` macro (breaks under Stryker, see TxDateField).
 const ACTIVE_FILTERS = msg`Фільтри, активних: {count}`
@@ -59,6 +61,28 @@ export interface TransactionListProps {
   onDetail: (tx: TransactionDto) => void
   /** The selected row of the tablet pane (≥ 900): `bg-raised` + `aria-current`. */
   selectedId?: string | null
+  /** Row writes for the swipe tiles (§6.2); without them no row swipes. */
+  actionHandlers?: RowActionHandlers
+}
+
+/**
+ * §6.2 swipe tiles: the viewer's primary action for the row, then «Редагувати» + «Видалити» where
+ * the row allows them (the same §1.2 gates as the detail buttons, through `buildRowActionItems`).
+ */
+export function swipeTilesFor(items: RowActionItem[]): SwipeTile[] {
+  const primary = items.find((i) => i.kind === 'primary')
+  const tile = (i: RowActionItem, tone: SwipeTile['tone']): SwipeTile => ({
+    key: i.key,
+    label: i.label,
+    icon: i.icon,
+    tone,
+    run: i.run,
+  })
+  return [
+    ...(primary ? [tile(primary, 'primary')] : []),
+    ...items.filter((i) => i.key === 'edit').map((i) => tile(i, 'edit')),
+    ...items.filter((i) => i.key === 'delete').map((i) => tile(i, 'del')),
+  ]
 }
 
 function partiesLine(tx: TransactionDto, company: string): string {
@@ -97,6 +121,7 @@ export function TransactionList({
   onSearchChange,
   onDetail,
   selectedId = null,
+  actionHandlers,
 }: TransactionListProps) {
   const { t, i18n } = useLingui()
   const locale = useLocale()
@@ -215,31 +240,41 @@ export function TransactionList({
     const pill = <RowStatusPill tx={tx} />
     return (
       <li key={tx.id} data-testid="finance-list-row" className={cn(tx.deletedAt && 'opacity-60')}>
-        <ListRow
-          title={
-            <>
-              {counterpartyTitle(tx, role, currentUserId, company)}
-              <span className="sr-only">, {partiesLine(tx, company)}</span>
-            </>
+        <SwipeRow
+          tiles={
+            actionHandlers
+              ? swipeTilesFor(
+                  buildRowActionItems(tx, role, currentUserId, actionHandlers, (d) => i18n._(d)),
+                )
+              : []
           }
-          meta={
-            <span className={tone === 'positive' ? 'text-emerald-400' : undefined}>{figure}</span>
-          }
-          type={i18n._(TYPE_LABEL_MESSAGES[tx.type])}
-          project={tx.projectName ?? undefined}
-          trailing={
-            tx.deletedAt || tx.status !== 'PAID' || hasReceipt ? (
+        >
+          <ListRow
+            title={
               <>
-                {pill}
-                {hasReceipt ? (
-                  <Paperclip aria-label={t`Чек прикріплено`} className="size-4 self-center" />
-                ) : null}
+                {counterpartyTitle(tx, role, currentUserId, company)}
+                <span className="sr-only">, {partiesLine(tx, company)}</span>
               </>
-            ) : undefined
-          }
-          selected={selectedId === tx.id}
-          onPress={() => onDetail(tx)}
-        />
+            }
+            meta={
+              <span className={tone === 'positive' ? 'text-emerald-400' : undefined}>{figure}</span>
+            }
+            type={i18n._(TYPE_LABEL_MESSAGES[tx.type])}
+            project={tx.projectName ?? undefined}
+            trailing={
+              tx.deletedAt || tx.status !== 'PAID' || hasReceipt ? (
+                <>
+                  {pill}
+                  {hasReceipt ? (
+                    <Paperclip aria-label={t`Чек прикріплено`} className="size-4 self-center" />
+                  ) : null}
+                </>
+              ) : undefined
+            }
+            selected={selectedId === tx.id}
+            onPress={() => onDetail(tx)}
+          />
+        </SwipeRow>
       </li>
     )
   }
