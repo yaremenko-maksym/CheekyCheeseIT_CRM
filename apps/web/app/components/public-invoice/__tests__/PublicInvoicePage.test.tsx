@@ -77,7 +77,7 @@ describe('PublicInvoicePage — valid', () => {
     await screen.findByTestId('invoice-verify-success')
     expect(fetchMock).toHaveBeenCalledTimes(1)
     const [url, init] = fetchMock.mock.calls[0]!
-    expect(String(url)).toMatch(new RegExp(`/invoices/verify/${TX}$`))
+    expect(String(url)).toBe(`http://localhost:3001/api/invoices/verify/${TX}`)
     expect(init).toMatchObject({ method: 'GET', credentials: 'omit' })
   })
 
@@ -91,6 +91,8 @@ describe('PublicInvoicePage — valid', () => {
     )
     expect(screen.getByTestId('invoice-verify-amount')).toHaveTextContent(/USD/)
     expect(screen.getByText('Акт виконаних робіт (дохід сеньйора)')).toBeInTheDocument()
+    expect(screen.getByText('Тип')).toBeInTheDocument()
+    expect(screen.getByText('ID транзакції')).toBeInTheDocument()
     expect(screen.getByText(TX)).toBeInTheDocument()
     expect(screen.getByTestId('invoice-verify-signatures-count')).toHaveTextContent(
       'Підписи (2 з 2)',
@@ -383,5 +385,39 @@ describe('PublicInvoicePage — focus after retry', () => {
       expect(screen.getByTestId('invoice-verify-signatures-count')).toHaveTextContent('(1 з 2)'),
     )
     expect(share).toHaveFocus()
+  })
+})
+
+describe('PublicInvoicePage — table semantics and formats', () => {
+  it('keeps explicit table roles and column scope once CSS changes display', async () => {
+    fetchMock.mockResolvedValue(json(VALID))
+    renderPage()
+    const table = await screen.findByTestId('invoice-verify-signatures-table')
+    expect(table).toHaveAttribute('role', 'table')
+    const groups = within(table).getAllByRole('rowgroup')
+    expect(groups).toHaveLength(2)
+    for (const g of groups) expect(g).toHaveAttribute('role', 'rowgroup')
+    const rows = within(table).getAllByRole('row')
+    expect(rows).toHaveLength(3)
+    for (const r of rows) expect(r).toHaveAttribute('role', 'row')
+    for (const h of within(table).getAllByRole('columnheader')) {
+      expect(h).toHaveAttribute('role', 'columnheader')
+      expect(h).toHaveAttribute('scope', 'col')
+    }
+    const cells = within(table).getAllByRole('cell')
+    expect(cells).toHaveLength(8)
+    for (const c of cells) expect(c).toHaveAttribute('role', 'cell')
+  })
+
+  it('formats signing and check times with year and time of day', async () => {
+    fetchMock.mockResolvedValue(json(VALID))
+    renderPage()
+    const table = await screen.findByTestId('invoice-verify-signatures-table')
+    for (const time of within(table).getAllByText(/2026/)) {
+      expect(time).toHaveTextContent(/\d{1,2}:\d{2}/)
+    }
+    expect(screen.getByTestId('invoice-verify-checked-at')).toHaveTextContent(
+      new RegExp(`${new Date().getFullYear()}.*\\d{1,2}:\\d{2}`),
+    )
   })
 })
