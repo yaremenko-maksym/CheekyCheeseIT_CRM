@@ -1,4 +1,3 @@
-import { createHash } from 'node:crypto'
 import { describe, expect, it } from 'vitest'
 import { z } from 'zod'
 import { fakeCollectionContext } from '../../test/fake-collection-context'
@@ -813,17 +812,8 @@ describe('U2: the feed`s envelope fingerprint reaches the context', () => {
       seen.push(fp)
     }
     await collectFeedPages(spec(), config(), f.ctx)
-    const names = [
-      '@isPermaLink',
-      '@version',
-      'author',
-      'channel',
-      'guid',
-      'item',
-      'link',
-      'rss',
-      'title',
-    ]
-    expect(seen).toEqual([createHash('sha256').update(JSON.stringify(names)).digest('hex')])
+    // Names: @isPermaLink, @version, author, channel, guid, item, link, rss, title. One item is a lone child, so it is walked: its names are in the envelope (the documented
+    // single-record shortcut). Tag `feed0003` + the first 56 hex of sha256 over the sorted names.
+    expect(seen).toEqual(['feed0003e8d5a3e7d5dcc42c0a7992b49ae857fdcfee99b1edfc98f465b95001'])
   })
 })
