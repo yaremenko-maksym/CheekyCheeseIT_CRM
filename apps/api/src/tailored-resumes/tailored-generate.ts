@@ -23,7 +23,15 @@ import {
   type FailingItem,
   type TailoredDraft,
 } from './tailored-draft'
-import { COVER, gateDraft, NAMES_EMPLOYER, SKILLS, SUMMARY, type GateDeps } from './tailored-gates'
+import {
+  COVER,
+  employerMatcher,
+  gateDraft,
+  NAMES_EMPLOYER,
+  SKILLS,
+  SUMMARY,
+  type GateDeps,
+} from './tailored-gates'
 import { bodyPosting, fitTailor, redactRun, tailorFits, type PreparedRun } from './tailored-prepare'
 import { applyVerdicts, rescore, REVIEW_REWRITE_REASON, reviewBullets } from './tailored-review'
 import { TailoredRunFailure } from './tailored-run'
@@ -244,30 +252,46 @@ async function repair(
 }
 
 /**
- * The cover letter after the last repair: its failing sentences removed. When that removes more
- * than half of them, leaves under 100 words, or the body failed as a whole (empty, length), the
- * letter is regenerated once, in the last writer slot, and gated again; any failure then ends the
- * run with COVER_LETTER_UNGROUNDED. Only the reply's letter is used.
+ * `body` with its failing sentences removed, or undefined when that guts it: more than half of them
+ * removed, under 100 words left, the body failed as a whole (empty, length), or the removal joined
+ * the employer name across the sentences left ("Dr." and "Oetker", once apart).
+ */
+function withoutFailing(
+  body: string,
+  failures: readonly FailingItem[],
+  namesEmployer: (text: string) => boolean,
+): string | undefined {
+  const sentences = splitSentences(body)
+  const dropped = new Set(failures.map((f) => f.path))
+  const kept = sentences.filter((_, k) => !dropped.has(`${COVER}.${k}`))
+  const rest = kept.join(' ')
+  const gutted =
+    dropped.has(COVER) ||
+    (sentences.length - kept.length) * 2 > sentences.length ||
+    wordCount(rest) < COVER_MIN_WORDS ||
+    namesEmployer(rest)
+  return gutted ? undefined : rest
+}
+
+/**
+ * The cover letter after the last repair, `withoutFailing`. A gutted letter is regenerated once, in
+ * the last writer slot, and gated again; the regenerated letter is `withoutFailing` too, and only a
+ * gutted one ends the run with COVER_LETTER_UNGROUNDED. Only the reply's letter is used.
  */
 async function finalCover(
   w: Writer,
   draft: TailoredDraft,
   failures: readonly FailingItem[],
 ): Promise<string> {
-  const sentences = splitSentences(draft.coverBody)
-  const dropped = new Set(failures.map((f) => f.path))
-  const kept = sentences.filter((_, k) => !dropped.has(`${COVER}.${k}`))
-  const body = kept.join(' ')
-  const gutted =
-    dropped.has(COVER) ||
-    (sentences.length - kept.length) * 2 > sentences.length ||
-    wordCount(body) < COVER_MIN_WORDS
-  if (!gutted) return body
+  const namesEmployer = employerMatcher(w.run.posting.employerName)
+  const body = withoutFailing(draft.coverBody, failures, namesEmployer)
+  if (body !== undefined) return body
   const reply = await write(w, feedbackOf(new Map([[COVER, [...failures]]]), draft))
   const letter = cleaner(w.run.base.templateName)(reply.coverLetter)
   const gated = await gateDraft({ ...draft, coverBody: letter }, w.run, w.deps, new Set([COVER]))
-  if (!gated.gate.ok) throw new TailoredRunFailure('COVER_LETTER_UNGROUNDED', [gated.gate])
-  return letter
+  const kept = withoutFailing(letter, gated.failing, namesEmployer)
+  if (kept === undefined) throw new TailoredRunFailure('COVER_LETTER_UNGROUNDED', [gated.gate])
+  return kept
 }
 
 /**
@@ -392,7 +416,7 @@ export async function generateVerified(
     coverBody,
     verification: {
       // The gate reports the returned content, which passes by construction: every failing unit
-      // was reverted to the base or removed, or the regenerated letter passed (else the run threw).
+      // was reverted to the base or removed, in either letter (else the run threw).
       gates: [{ gate: 'content', ok: true, items: [] }],
       revertedPaths,
       keptFromBase: revertedPaths.length,

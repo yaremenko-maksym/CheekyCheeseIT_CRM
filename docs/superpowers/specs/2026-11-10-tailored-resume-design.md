@@ -231,7 +231,9 @@ text goes through gates 9–11 again (and the name/email scan of §3); nothing n
 offending summary falls back to the base summary, and an offending cover letter sentence is removed. Reverted base
 text is true by definition, so the resume always converges; any extra length from reverts is the layout gate's
 problem, not a content failure. If the cover letter loses more than half of its sentences, it is regenerated once from the
-corrected resume; still failing → the job fails with `COVER_LETTER_UNGROUNDED` rather than hand HR a gutted letter.
+corrected resume. The regenerated letter loses its offending sentences the same way (owner decision 2026-12-04); only
+when that guts it too (more than half removed, under 100 words, or a whole-letter failure) does the job fail with
+`COVER_LETTER_UNGROUNDED` rather than hand HR a gutted letter.
 HR sees "N items kept from the base resume". **[call]**
 
 **ATS gate (block):**
