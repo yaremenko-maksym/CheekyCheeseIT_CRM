@@ -21,9 +21,9 @@ scheduler gives it a **half-open probe**, and the sentences below that say a cap
 only through T9's reset are superseded. The rules, in `scheduling/due-policy.ts`, `scheduling/due-sources.query.ts`
 and `ownership/job-run-ledger.ts`:
 
-- **Timing.** The first probe is due 24 h after the attempt that capped the source (`consecutive_failures`
+- **Timing.** The first probe is due no earlier than 24 h after the attempt that capped the source (`consecutive_failures`
   equal to the cap, from `last_attempt_at`). A probe that fails raises the counter above the cap, and the
-  later probes come 72 h apart. No new column: the counter says which delay applies. A source with no
+  later probes come at least 72 h apart. No new column: the counter says which delay applies. A source with no
   `last_attempt_at` is never probed. The cadence and cooldown terms still apply, so a probe is due at the
   later of those clocks.
 - **Scheduled only.** A manual trigger keeps the strict cap (`consecutive_failures < cap`) and never probes.
@@ -31,10 +31,11 @@ and `ownership/job-run-ledger.ts`:
   bot challenge, robots) leaves the cap only through T9's ADMIN reset.
 - **A successful probe recovers the source.** The run resets `consecutive_failures` and `cooldown_until` as
   any success does, and appends a `PROBE_RECOVERED` element with actor `system` to `admin_state_history`.
-- **A probe with no verdict spends the probe window.** A `NEUTRAL` or `COST_STOP` ending, or a lasting claim
-  refusal, leaves the counter at the cap and moves `cooldown_until` to at least 72 h after the probe's claim (`last_attempt_at`) or, for a refusal, after the refusal itself (`probeSpent`), so the next
+- **A probe with no verdict spends the probe window.** A `NEUTRAL` or `COST_STOP` ending, or a
+  `RECHECK` claim refusal, leaves the counter at the cap and moves `cooldown_until` to at least 72 h after the probe's claim (`last_attempt_at`) or, for a refusal, after the refusal itself (`probeSpent`), so the next
   probe is 72 h later and not on the next handler or refusal recheck. A host-gap refusal is not lasting
-  and does not spend it.
+  and does not spend it. A `NOT_SCHEDULED` (`NEVER`) refusal clears `next_attempt_at` and leaves
+  `cooldown_until` as it was.
 - **A probe is an ordinary run**: same claim, gates, host slot and failure accounting. A failed probe is +1.
 
 Operator view: the half-open section of `docs/runbooks/vacancy-sourcing.md`.
@@ -958,7 +959,7 @@ Each is run against real Postgres, as `crm_app`.
       `CURSOR_CYCLE` after persisting one page, or that returns an unusable cursor on page 2
       (`PARSE_DRIFT`), reaches `MAX_CONSECUTIVE_FAILURES` after 3 runs. It is never re-claimed
       before its cadence, and the fixture server sees at most 3 runs' worth of requests until its first
-      half-open probe, 24 h after the capping attempt (amendment 2026-12-04).
+      half-open probe, no earlier than 24 h after the capping attempt (amendment 2026-12-04).
   13. **The claim gates (SR-H-5).** Each of these is refused, by `claimDue` and by `claimSource`
       alike, with the stated reason, and none consumes a slot:
       - a source with `admin_state` `PAUSED` or `RETIRED` and `enabled = true` is never claimed;
