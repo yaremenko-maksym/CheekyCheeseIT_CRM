@@ -60,6 +60,10 @@ export function DeskDetailPanel({ tx, docked, onClose, actions }: DeskDetailPane
         side="right"
         showCloseButton={false}
         data-testid="finance-detail-overlay"
+        // The caller refocuses the row on close: the row that opened it can re-render with a new
+        // tab stop, and Radix's own return target then lands on <body>.
+        data-close-autofocus="caller"
+        onCloseAutoFocus={(e) => e.preventDefault()}
         className="w-[420px] gap-0 overflow-y-auto p-0 sm:max-w-[420px]"
       >
         <SheetTitle className="sr-only">{t`Деталі транзакції`}</SheetTitle>

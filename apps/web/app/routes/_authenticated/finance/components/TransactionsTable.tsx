@@ -53,13 +53,17 @@ function FilterBar({
   const { t } = useLingui()
   const searchRef = useRef<HTMLInputElement>(null)
   useSearchShortcut(searchRef)
-  // §3.3: one row that never wraps; the search is 220 px, 300 px from 1280, gap 6 then 8 px.
+  // §3.3: one row that never wraps; search 220 px, 300 px once the toolbar is 960 px wide (a 1280
+  // viewport without the panel; a container query, so the docked panel narrows it back).
   return (
     <div
       data-testid="finance-toolbar"
-      className="flex flex-nowrap items-center gap-1.5 xl:gap-2 px-4 py-3 border-b border-border"
+      className="@container flex flex-nowrap items-center gap-1.5 xl:gap-2 px-4 py-3 border-b border-border"
     >
-      <div data-testid="finance-search-field" className="relative w-[220px] shrink-0 xl:w-[300px]">
+      <div
+        data-testid="finance-search-field"
+        className="relative w-[220px] shrink-0 @min-[960px]:w-[300px]"
+      >
         <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground pointer-events-none" />
         <Input
           ref={searchRef}
@@ -356,9 +360,16 @@ export function TransactionsTable({
                 )}
                 data-testid="finance-toggle-show-deleted"
                 aria-pressed={!!showDeleted}
+                aria-label={t`Показати видалені`}
               >
-                <Trash2 className="h-3 w-3" />
-                {t`Показати видалені`}
+                <Trash2 aria-hidden="true" className="h-3 w-3 shrink-0" />
+                {/* A narrow toolbar (docked panel) keeps one row: the label hides, the name stays. */}
+                <span
+                  data-testid="finance-toggle-show-deleted-label"
+                  className="hidden @min-[720px]:inline"
+                >
+                  {t`Показати видалені`}
+                </span>
               </button>
             )}
           </>

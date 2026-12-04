@@ -237,11 +237,11 @@ function FinancePage() {
   // §3.3 / OP-20: the desktop panel docks (non-modal) from 1440, else it is a modal overlay.
   const docked = useMediaQuery(DOCK_QUERY)
   const deskDetail = !touchList ? detailTx : null
-  // Docked `Esc` returns focus to the row (the overlay's Radix focus scope does it itself).
+  // Closing returns focus to the row, docked or overlay (§3.3).
   const closeDeskDetail = () => {
     const id = detailTx?.id
     setDetailTx(null)
-    if (id && docked)
+    if (id)
       requestAnimationFrame(() =>
         document.querySelector<HTMLElement>(`tr[data-tx-id="${CSS.escape(id)}"]`)?.focus(),
       )

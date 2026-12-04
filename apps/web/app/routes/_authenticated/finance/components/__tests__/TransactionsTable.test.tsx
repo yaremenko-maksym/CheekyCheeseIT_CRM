@@ -512,10 +512,21 @@ describe('TransactionsTable — desktop keys and toolbar (§3.3, §6.3)', () => 
     expect(onCreate).not.toHaveBeenCalled()
   })
 
-  it('the search is 220 px, 300 px from 1280, and the toolbar row never wraps', () => {
+  it('the deleted toggle keeps its name and drops its visible label in a narrow toolbar', () => {
+    renderTable(rows, { showDeleted: false, onToggleShowDeleted: vi.fn() })
+    const toggle = screen.getByRole('button', { name: 'Показати видалені' })
+    expect(toggle).toHaveAttribute('aria-label', 'Показати видалені')
+    expect(screen.getByTestId('finance-toggle-show-deleted-label')).toHaveClass(
+      'hidden',
+      '@min-[720px]:inline',
+    )
+    expect(screen.getByTestId('finance-toolbar')).toHaveClass('@container')
+  })
+
+  it('the search is 220 px, 300 px once the toolbar is 960 px wide (1280 viewport, no panel), and the toolbar row never wraps', () => {
     renderTable(rows)
     const field = screen.getByTestId('finance-search-field')
-    expect(field).toHaveClass('w-[220px]', 'xl:w-[300px]')
+    expect(field).toHaveClass('w-[220px]', '@min-[960px]:w-[300px]')
     const bar = screen.getByTestId('finance-toolbar')
     expect(bar).toHaveClass('flex-nowrap')
     expect(bar).not.toHaveClass('flex-wrap')

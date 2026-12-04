@@ -116,6 +116,12 @@ describe('DeskDetailPanel', () => {
     expect(onClose).toHaveBeenCalled()
   })
 
+  it('overlay: Radix does not move focus on close; the caller refocuses the row', () => {
+    renderPanel(false)
+    const dialog = screen.getByRole('dialog')
+    expect(dialog).toHaveAttribute('data-close-autofocus', 'caller')
+  })
+
   it('renders nothing without a transaction', () => {
     const qc = new QueryClient()
     const { container } = render(
