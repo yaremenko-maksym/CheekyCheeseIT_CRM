@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { msg } from '@lingui/core/macro'
-import { Search, X, Trash2 } from 'lucide-react'
+import { Check, Search, X, Trash2 } from 'lucide-react'
 import { Trans, useLingui } from '@lingui/react/macro'
 import { formatMonthLabel, type TransactionDto } from '@crm/shared'
 import { useLocale } from '@/lib/i18n'
@@ -13,6 +13,7 @@ import {
   Select,
   SelectContent,
   SelectItem,
+  SelectSeparator,
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select'
@@ -98,19 +99,27 @@ function FilterBar({
   )
 }
 
+const TOGGLE_VALUE = '__toggle'
+
 function FilterSelect({
   value,
   onChange,
   placeholder,
   options,
+  toggle,
 }: {
   value: string
   onChange: (v: string) => void
   placeholder: string
   options: { value: string; label: string }[]
+  /** A switch folded into the listbox (§3.3 docked panel); selecting it never changes `value`. */
+  toggle?: { label: string; pressed: boolean; onToggle: () => void } | undefined
 }) {
   return (
-    <Select value={value} onValueChange={onChange}>
+    <Select
+      value={value}
+      onValueChange={(v) => (v === TOGGLE_VALUE ? toggle?.onToggle() : onChange(v))}
+    >
       <SelectTrigger className="h-8 text-xs w-auto min-w-32 max-w-44">
         <SelectValue placeholder={placeholder} />
       </SelectTrigger>
@@ -121,6 +130,21 @@ function FilterSelect({
             {o.label}
           </SelectItem>
         ))}
+        {toggle && (
+          <>
+            <SelectSeparator />
+            <SelectItem value={TOGGLE_VALUE} data-testid="finance-status-show-deleted">
+              {toggle.label}
+              {toggle.pressed && (
+                <Check
+                  aria-hidden="true"
+                  data-testid="finance-status-deleted-check"
+                  className="absolute right-2 top-1/2 h-4 w-4 -translate-y-1/2"
+                />
+              )}
+            </SelectItem>
+          </>
+        )}
       </SelectContent>
     </Select>
   )
@@ -175,6 +199,7 @@ export function TransactionsTable({
   selectedId,
   onMove,
   onCreate,
+  foldDeleted,
 }: {
   transactions: TransactionDto[]
   loading: boolean
@@ -240,6 +265,8 @@ export function TransactionsTable({
   onMove?: (tx: TransactionDto) => void
   /** `C` opens create (§6.3); passed only when the viewer may create. */
   onCreate?: () => void
+  /** The docked panel is open: the deleted toggle moves into the status listbox (§3.3). */
+  foldDeleted?: boolean
 }) {
   const { t, i18n } = useLingui()
   const locale = useLocale()
@@ -312,6 +339,10 @@ export function TransactionsTable({
   // field clears itself (type="search").
   const canReset = hasActiveFilters(search) || search.sort !== undefined || search.dir !== undefined
   const onClear = () => onSearchChange(resetFilters(search))
+  const toggleDeleted = () => {
+    onToggleShowDeleted?.()
+    trackFeatureClick('finance-filter-change')
+  }
 
   // §3.3 / M22: the ADMIN preset hides under the phone chip's rule (any other filter, empty queue);
   // while on it stays, pressed, so one press clears it.
@@ -380,6 +411,11 @@ export function TransactionsTable({
               }}
               placeholder={t`Усі статуси`}
               options={STATUS_OPTIONS}
+              toggle={
+                foldDeleted && onToggleShowDeleted
+                  ? { label: t`Показати видалені`, pressed: !!showDeleted, onToggle: toggleDeleted }
+                  : undefined
+              }
             />
             {search.month && (
               <Button
@@ -397,13 +433,10 @@ export function TransactionsTable({
                 ADMIN (FinancePage passes the handler only for
                 those roles). Default OFF — matches the server's
                 default-hidden list; explicit toggle widens it. */}
-            {onToggleShowDeleted && (
+            {onToggleShowDeleted && !foldDeleted && (
               <button
                 type="button"
-                onClick={() => {
-                  onToggleShowDeleted()
-                  trackFeatureClick('finance-filter-change')
-                }}
+                onClick={toggleDeleted}
                 className={cn(
                   'inline-flex items-center gap-1 rounded-md border px-2.5 py-1 text-xs font-medium transition-colors h-8',
                   showDeleted

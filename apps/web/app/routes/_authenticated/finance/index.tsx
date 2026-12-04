@@ -676,6 +676,7 @@ function FinancePage() {
                       onDetail={setDetailTx}
                       {...(canCreate ? { onCreate: () => setShowCreate(true) } : {})}
                       selectedId={deskDetail?.id ?? null}
+                      foldDeleted={docked && !!deskDetail}
                       // Docked panel: ↑ / ↓ retarget it to the focused row (§3.3).
                       onMove={(tx) => {
                         if (docked && deskDetail) setDetailTx(tx)

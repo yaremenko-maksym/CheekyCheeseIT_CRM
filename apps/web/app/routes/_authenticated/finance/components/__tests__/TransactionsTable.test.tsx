@@ -613,3 +613,33 @@ describe('TransactionsTable — toolbar preset, count, month chip, pager (§3.3)
     ).toBeInTheDocument()
   })
 })
+
+describe('TransactionsTable — docked panel folds the deleted toggle into «Усі статуси» (§3.3)', () => {
+  const rows = [tx({ id: 'd1' })]
+
+  it('docked: no separate toggle; the status listbox carries «Показати видалені»', async () => {
+    const onToggle = vi.fn()
+    renderTable(rows, { foldDeleted: true, showDeleted: false, onToggleShowDeleted: onToggle })
+    expect(screen.queryByTestId('finance-toggle-show-deleted')).not.toBeInTheDocument()
+    await chooseOption(1, 'Показати видалені')
+    expect(onToggle).toHaveBeenCalledTimes(1)
+    expect(trackFeatureClick).toHaveBeenCalledWith('finance-filter-change')
+    // The status filter itself is untouched.
+    expect(screen.getAllByRole('combobox')[1]).toHaveTextContent('Усі статуси')
+  })
+
+  it('docked with deleted on: the item shows its check', async () => {
+    renderTable(rows, { foldDeleted: true, showDeleted: true, onToggleShowDeleted: vi.fn() })
+    await userEvent.click(screen.getAllByRole('combobox')[1]!)
+    const item = await screen.findByRole('option', { name: 'Показати видалені' })
+    expect(within(item).getByTestId('finance-status-deleted-check')).toBeInTheDocument()
+  })
+
+  it('not docked: the toggle stays a separate button and the listbox has no such item', async () => {
+    renderTable(rows, { showDeleted: false, onToggleShowDeleted: vi.fn() })
+    expect(screen.getByTestId('finance-toggle-show-deleted')).toBeInTheDocument()
+    await userEvent.click(screen.getAllByRole('combobox')[1]!)
+    await screen.findByRole('option', { name: 'Усі статуси' })
+    expect(screen.queryByRole('option', { name: 'Показати видалені' })).not.toBeInTheDocument()
+  })
+})
