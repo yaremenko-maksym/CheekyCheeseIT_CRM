@@ -110,33 +110,109 @@ const c = (k, tag = 'span', attrs = '') => {
 const fx = (t, attrs = '') => `<span data-fixture ${attrs}>${t}</span>`
 
 // ---------- Data (invented) ----------
-const STAGES = ['SUBMITTED', 'HR_SCREEN', 'ENGLISH_CHECK', 'TECH_INTERVIEW', 'FINAL_INTERVIEW', 'CLIENT_INTERVIEW', 'OFFER_RECEIVED', 'HIRED', 'REJECTED']
-const COUNT = { SUBMITTED: 3, HR_SCREEN: 4, ENGLISH_CHECK: 2, TECH_INTERVIEW: 5, FINAL_INTERVIEW: 1, CLIENT_INTERVIEW: 2, OFFER_RECEIVED: 1, HIRED: 6, REJECTED: 9 }
-const SENIOR_COUNT = { SUBMITTED: 1, HR_SCREEN: 1, ENGLISH_CHECK: 0, TECH_INTERVIEW: 2, FINAL_INTERVIEW: 0, CLIENT_INTERVIEW: 1, OFFER_RECEIVED: 0, HIRED: 2, REJECTED: 3 }
-const I = (company, senior, hr, date, stage, callUrl = false) => ({ company, senior, hr, date, stage, callUrl })
+const STAGES = [
+  'SUBMITTED',
+  'HR_SCREEN',
+  'ENGLISH_CHECK',
+  'TECH_INTERVIEW',
+  'FINAL_INTERVIEW',
+  'CLIENT_INTERVIEW',
+  'OFFER_RECEIVED',
+  'HIRED',
+  'REJECTED',
+]
+const COUNT = {
+  SUBMITTED: 3,
+  HR_SCREEN: 4,
+  ENGLISH_CHECK: 2,
+  TECH_INTERVIEW: 5,
+  FINAL_INTERVIEW: 1,
+  CLIENT_INTERVIEW: 2,
+  OFFER_RECEIVED: 1,
+  HIRED: 6,
+  REJECTED: 9,
+}
+const SENIOR_COUNT = {
+  SUBMITTED: 1,
+  HR_SCREEN: 1,
+  ENGLISH_CHECK: 0,
+  TECH_INTERVIEW: 2,
+  FINAL_INTERVIEW: 0,
+  CLIENT_INTERVIEW: 1,
+  OFFER_RECEIVED: 0,
+  HIRED: 2,
+  REJECTED: 3,
+}
+const I = (company, senior, hr, date, stage, callUrl = false) => ({
+  company,
+  senior,
+  hr,
+  date,
+  stage,
+  callUrl,
+})
 const ROWS = [
   I('Northwind Pay', 'Андрій Кравчук', 'Ірина Савчук', '18.11, 14:00', 'TECH_INTERVIEW', true),
-  I('Brightlane Learning, платформа онлайн-курсів для шкіл', 'Оксана Мельник', 'Ірина Савчук', '19.11, 11:30', 'TECH_INTERVIEW', true),
+  I(
+    'Brightlane Learning, платформа онлайн-курсів для шкіл',
+    'Оксана Мельник',
+    'Ірина Савчук',
+    '19.11, 11:30',
+    'TECH_INTERVIEW',
+    true,
+  ),
   I('Copperfield Retail', 'Віталій Бондар', 'Марта Гнатюк', '20.11, 16:00', 'TECH_INTERVIEW'),
   I('Bluefin Health', 'Андрій Кравчук', 'Марта Гнатюк', '21.11, 10:00', 'TECH_INTERVIEW', true),
   I('Kestrel Logistics', 'Оксана Мельник', 'Ірина Савчук', '24.11, 15:00', 'TECH_INTERVIEW'),
 ]
 const BOARD = {
-  SUBMITTED: [I('Harbor Analytics', 'Віталій Бондар', 'Ірина Савчук', '17.11', 'SUBMITTED'), I('Pinecrest Media', 'Оксана Мельник', 'Марта Гнатюк', '16.11', 'SUBMITTED')],
-  HR_SCREEN: [I('Bluefin Health', 'Андрій Кравчук', 'Марта Гнатюк', '15.11', 'HR_SCREEN', true), I('Arcadia Games', 'Віталій Бондар', 'Ірина Савчук', '14.11', 'HR_SCREEN')],
-  ENGLISH_CHECK: [I('Lumen Robotics', 'Оксана Мельник', 'Ірина Савчук', '13.11', 'ENGLISH_CHECK', true)],
+  SUBMITTED: [
+    I('Harbor Analytics', 'Віталій Бондар', 'Ірина Савчук', '17.11', 'SUBMITTED'),
+    I('Pinecrest Media', 'Оксана Мельник', 'Марта Гнатюк', '16.11', 'SUBMITTED'),
+  ],
+  HR_SCREEN: [
+    I('Bluefin Health', 'Андрій Кравчук', 'Марта Гнатюк', '15.11', 'HR_SCREEN', true),
+    I('Arcadia Games', 'Віталій Бондар', 'Ірина Савчук', '14.11', 'HR_SCREEN'),
+  ],
+  ENGLISH_CHECK: [
+    I('Lumen Robotics', 'Оксана Мельник', 'Ірина Савчук', '13.11', 'ENGLISH_CHECK', true),
+  ],
   TECH_INTERVIEW: ROWS.slice(0, 3),
-  FINAL_INTERVIEW: [I('Orchid Bank', 'Андрій Кравчук', 'Марта Гнатюк', '12.11', 'FINAL_INTERVIEW', true)],
-  CLIENT_INTERVIEW: [I('Silverline Travel', 'Віталій Бондар', 'Ірина Савчук', '11.11', 'CLIENT_INTERVIEW')],
-  OFFER_RECEIVED: [I('Quartz Insurance', 'Оксана Мельник', 'Марта Гнатюк', '10.11', 'OFFER_RECEIVED')],
+  FINAL_INTERVIEW: [
+    I('Orchid Bank', 'Андрій Кравчук', 'Марта Гнатюк', '12.11', 'FINAL_INTERVIEW', true),
+  ],
+  CLIENT_INTERVIEW: [
+    I('Silverline Travel', 'Віталій Бондар', 'Ірина Савчук', '11.11', 'CLIENT_INTERVIEW'),
+  ],
+  OFFER_RECEIVED: [
+    I('Quartz Insurance', 'Оксана Мельник', 'Марта Гнатюк', '10.11', 'OFFER_RECEIVED'),
+  ],
   HIRED: [I('Atlas Freight', 'Андрій Кравчук', 'Ірина Савчук', '01.11', 'HIRED')],
   REJECTED: [I('Nimbus Cloud', 'Віталій Бондар', 'Марта Гнатюк', '28.10', 'REJECTED')],
 }
 const DETAIL = ROWS[0]
 const RECS = [
-  { title: 'Northwind Pay, технічна співбесіда', date: '17.11.2026, 14:05', tr: 'trReady', an: 'anReady', match: 'Northwind Pay, Андрій Кравчук' },
-  { title: 'Співбесіда з HR, без назви', date: '16.11.2026, 11:32', tr: 'trReady', an: 'anWork', match: '' },
-  { title: 'Lumen Robotics, англійська', date: '13.11.2026, 09:58', tr: 'trWork', an: 'anWork', match: 'Lumen Robotics, Оксана Мельник' },
+  {
+    title: 'Northwind Pay, технічна співбесіда',
+    date: '17.11.2026, 14:05',
+    tr: 'trReady',
+    an: 'anReady',
+    match: 'Northwind Pay, Андрій Кравчук',
+  },
+  {
+    title: 'Співбесіда з HR, без назви',
+    date: '16.11.2026, 11:32',
+    tr: 'trReady',
+    an: 'anWork',
+    match: '',
+  },
+  {
+    title: 'Lumen Robotics, англійська',
+    date: '13.11.2026, 09:58',
+    tr: 'trWork',
+    an: 'anWork',
+    match: 'Lumen Robotics, Оксана Мельник',
+  },
 ]
 const ROLE = {
   ADMIN: { senior: true, del: true, unmatched: true, count: COUNT },
@@ -163,12 +239,12 @@ const I_CSS = `
 .iv .who>*{overflow-wrap:anywhere}
 .iv .cl{flex:none;margin-left:auto;display:inline-flex;align-items:center;gap:4px;color:var(--primary)}
 .iv>.act{grid-column:4;grid-row:1 / span 2;align-self:center;position:relative;z-index:1}
-.iv.rec{grid-template-columns:40px minmax(0,1fr) max-content}
+.iv.rec{grid-template-columns:40px minmax(0,1fr);padding-right:16px}
 .iv.rec>.dt{display:none}
-.iv.rec>.l2{grid-column:2 / 3;flex-direction:column;gap:2px}
-.iv.rec>.go{grid-column:3;grid-row:1 / span 2;align-self:center;position:relative;z-index:1;margin-right:12px}
+.iv.rec>.l2{grid-column:2;flex-direction:column;gap:2px}
+.iv.rec>.go{grid-column:2;grid-row:3;justify-self:start;margin-top:8px;position:relative;z-index:1}
 .narrow .iv{padding-left:12px;column-gap:10px;grid-template-columns:36px minmax(0,1fr) 88px 44px}
-.narrow .iv.rec{grid-template-columns:36px minmax(0,1fr) max-content}
+.narrow .iv.rec{grid-template-columns:36px minmax(0,1fr)}
 .narrow .iv>.th{width:36px;height:36px}
 .narrow .iv::after{left:58px}
 .sk{display:inline-block}
@@ -183,7 +259,7 @@ dl[data-keytrack]>.kv>dt{color:var(--muted-fg)}
 dl[data-keytrack]>.kv>dd{margin:0;overflow-wrap:anywhere}
 .clamp{max-height:66px;overflow:hidden;-webkit-mask-image:linear-gradient(to bottom,#000 55%,transparent);mask-image:linear-gradient(to bottom,#000 55%,transparent);font-size:15px;line-height:22px;margin:4px 0 0}
 .panelhead{display:flex;align-items:center;gap:8px;height:56px;padding:0 8px 0 20px;border-bottom:1px solid var(--border);flex:none}
-.board{display:flex;gap:12px;overflow-x:auto;min-height:0;flex:1;align-items:flex-start;padding-bottom:8px}
+.ivboard{display:flex;gap:12px;overflow-x:auto;min-height:0;flex:1;align-items:flex-start;padding-bottom:8px}
 .colm{flex:none;width:236px;display:flex;flex-direction:column;gap:8px;border-radius:var(--r-xl);background:var(--card);border:1px solid var(--border);padding:10px}
 .colm>.hd{display:flex;align-items:center;gap:8px;height:28px;padding:0 4px;font-size:13px;font-weight:600}
 .colm>.hd .n{color:var(--muted-fg);font-weight:400;font-variant-numeric:tabular-nums}
@@ -225,7 +301,12 @@ function toolbar(role) {
 }
 function listBody(state, role) {
   if (role === 'SENIOR_TEAMLESS')
-    return stateBlock({ ic: 'users', title: 'noTeamTitle', text: 'noTeamText', action: btn('noTeamAction', 'secondary', 'plus') })
+    return stateBlock({
+      ic: 'users',
+      title: 'noTeamTitle',
+      text: 'noTeamText',
+      action: btn('noTeamAction', 'secondary', 'plus'),
+    })
   const head = `${toolbar(role)}${stageChips(role, state === 'empty' ? 'FINAL_INTERVIEW' : 'TECH_INTERVIEW')}`
   const rows = role === 'SENIOR' ? ROWS.filter((x) => x.senior === 'Андрій Кравчук') : ROWS
   switch (state) {
@@ -245,11 +326,16 @@ function recRow(x, touch = true) {
   const match = x.match
     ? `<span class="row" style="gap:6px;flex-wrap:wrap"><span class="pill warn" style="height:20px;line-height:18px;font-size:12px;padding:0 6px;border-radius:6px">${c('maybe')}</span>${fx(x.match)}</span>`
     : `<span class="pill" style="height:20px;line-height:18px;font-size:12px;padding:0 6px;border-radius:6px;width:fit-content">${c('noMatch')}</span>`
-  return `<div class="iv rec" data-trow><span class="th" aria-hidden="true" style="color:var(--muted-fg)">${icon('mic', { size: 18 })}</span><span class="tt">${fx(x.title)}</span><span class="dt"></span><span class="l2">${fx(x.date, 'class="num"')}<span>${c(x.tr)}, ${c(x.an)}</span>${match}</span><button type="button" class="btn secondary go" style="min-height:${touch ? 44 : 32}px;padding:0 12px">${c('link')}</button></div>`
+  return `<div class="iv rec" data-trow><span class="th" aria-hidden="true" style="color:var(--muted-fg)">${icon('mic', { size: 18 })}</span><span class="tt">${fx(x.title)}</span><span class="dt"></span><span class="l2">${fx(x.date, 'class="num"')}<span class="row" style="gap:12px;flex-wrap:wrap">${c(x.tr)}${c(x.an)}</span>${match}</span><button type="button" class="btn secondary go" style="min-height:${touch ? 44 : 32}px;padding:0 12px">${c('link')}</button></div>`
 }
 function unmatchedBody(state, touch = true, desk = false) {
-  const lead = c('unLead', 'p', `class="t-foot muted" style="margin:0;padding:${desk ? '0' : '0 20px 12px'};max-width:560px"`)
-  if (state === 'empty') return `${lead}${stateBlock({ ic: 'mic-off', title: 'unEmptyTitle', text: 'unEmptyText' })}`
+  const lead = c(
+    'unLead',
+    'p',
+    `class="t-foot muted" style="margin:0;padding:${desk ? '0' : '0 20px 12px'};max-width:560px"`,
+  )
+  if (state === 'empty')
+    return `${lead}${stateBlock({ ic: 'mic-off', title: 'unEmptyTitle', text: 'unEmptyText' })}`
   return `${lead}<div data-list>${RECS.map((x) => recRow(x, touch)).join('')}</div>`
 }
 
@@ -260,11 +346,13 @@ function detailBody(role, touch) {
   const h = touch ? 44 : 36
   return `<div style="padding:4px 20px 0">${fx(DETAIL.company, 'role="heading" aria-level="2" class="t-head" style="display:block;overflow-wrap:anywhere"')}</div>
   <div class="row" style="gap:8px;padding:12px 20px 0">${btn('join', 'primary', 'video', h, 'flex:1;padding:0 8px')}${btn('edit', 'secondary', 'pencil', h, 'flex:none;padding:0 14px')}</div>
-  <div class="sec" style="padding-top:8px"><dl data-keytrack>${kv('kStage', `<button type="button" class="row" aria-haspopup="dialog" style="gap:6px;min-height:${touch ? 44 : 24}px;margin:${touch ? '-12px 0' : '0'};padding:0;border:0;background:none;color:var(--fg);font:inherit">${c('TECH_INTERVIEW')}${icon('chevron-down', { size: 16 })}</button>`)}${ROLE[role].senior ? kv('kSenior', fx(DETAIL.senior)) : ''}${kv('kHr', fx(DETAIL.hr))}${kv('kVacancy', `<a href="#vacancy" style="color:var(--primary);text-decoration:none;display:inline-block;min-height:${touch ? 20 : 24}px">${c('openVacancy')}</a>`)}${kv('kDomain', fx('FinTech'))}${kv('kStack', fx('Go, Kafka, PostgreSQL'))}${kv('kPay', fx('ФОП'))}${kv('kTeam', fx('12'))}${kv('kCreated', fx('14.11.2026', 'class="num"'))}</dl></div>
+  <div class="sec" style="padding-top:8px"><dl data-keytrack>${kv('kStage', `<button type="button" class="row" aria-haspopup="dialog" style="gap:6px;min-height:${touch ? 44 : 24}px;margin:${touch ? '-12px 0' : '0'};padding:0;border:0;background:none;color:var(--fg);font:inherit">${c('TECH_INTERVIEW')}${icon('chevron-down', { size: 16 })}</button>`)}${ROLE[role].senior ? kv('kSenior', fx(DETAIL.senior)) : ''}${kv('kHr', fx(DETAIL.hr))}${kv('kVacancy', `<a href="#vacancy" style="color:var(--primary);text-decoration:none;display:inline-flex;align-items:center;min-height:${touch ? 44 : 24}px;margin:${touch ? '-12px 0' : '0'}">${c('openVacancy')}</a>`)}${kv('kDomain', fx('FinTech'))}${kv('kStack', fx('Go, Kafka, PostgreSQL'))}${kv('kPay', fx('ФОП'))}${kv('kTeam', fx('12'))}${kv('kCreated', fx('14.11.2026', 'class="num"'))}</dl></div>
   <div class="sec">${secHead('notesSenior')}<p class="clamp">${fx('Попросили розповісти про ідемпотентність платежів і розібрати один інцидент. Наступний крок: лайв-кодинг на 60 хвилин, Go.')}</p><button type="button" class="btn ghost" style="padding:0;min-height:${h}px;color:var(--primary)">${c('readMore')}</button></div>`
 }
 const detailFoot = (role, touch) =>
-  ROLE[role].del ? `<div style="padding:8px 20px 12px;border-top:1px solid var(--border);flex:none">${btn('delete', 'ghost', 'trash-2', touch ? 44 : 36, 'color:var(--destructive);width:100%')}</div>` : ''
+  ROLE[role].del
+    ? `<div style="padding:8px 20px 12px;border-top:1px solid var(--border);flex:none">${btn('delete', 'ghost', 'trash-2', touch ? 44 : 36, 'color:var(--destructive);width:100%')}</div>`
+    : ''
 
 // ---------- Overlays ----------
 const scrim = '<div class="scrim" style="z-index:70"></div>'
@@ -300,7 +388,8 @@ function alertBox(w, { label, title, text, grid, yes, no, danger }) {
 }
 const fld = (k, inner, opt = false) =>
   `<div class="fld"><label>${c(k)}${opt ? ` ${c('optional', 'span', 'style="font-weight:400"')}` : ''}</label>${inner}<div class="slot"></div></div>`
-const pickBtn = (inner) => `<button type="button" class="input" aria-haspopup="listbox"><span class="grow" style="text-align:left">${inner}</span>${icon('chevron-down', { size: 18 })}</button>`
+const pickBtn = (inner) =>
+  `<button type="button" class="input" aria-haspopup="listbox"><span class="grow" style="text-align:left">${inner}</span>${icon('chevron-down', { size: 18 })}</button>`
 const formBody = (role) =>
   `<div class="col" style="gap:2px;padding-top:8px">${fld('fCompany', `<div class="input" role="textbox">${c('fCompanyPh', 'span', 'class="muted"')}</div>`)}${fld('fVacancy', `<div class="input" role="textbox">${fx('https://', 'class="muted"')}</div>`, true)}${ROLE[role].senior ? fld('fSenior', pickBtn(fx('Андрій Кравчук'))) : ''}${fld('fStage', pickBtn(c('SUBMITTED')))}</div>`
 
@@ -310,28 +399,91 @@ function overlayFor(ov, w, role) {
   const isPhone = w < 640
   const side = (p) => (modal || touch ? { overlay: scrim + p } : { side: p })
   if (ov === 'detail') {
-    if (isPhone) return { overlay: sheet(w, { label: DETAIL.company, bar: 'detailBar', inner: detailBody(role, true), foot: detailFoot(role, true) }), sel: 0 }
-    return { ...side(panel(w, { label: DETAIL.company, head: c('detailBar', 'div', 'class="grow t-head"'), inner: detailBody(role, touch), foot: detailFoot(role, touch), modal })), sel: 0 }
+    if (isPhone)
+      return {
+        overlay: sheet(w, {
+          label: DETAIL.company,
+          bar: 'detailBar',
+          inner: detailBody(role, true),
+          foot: detailFoot(role, true),
+        }),
+        sel: 0,
+      }
+    return {
+      ...side(
+        panel(w, {
+          label: DETAIL.company,
+          head: c('detailBar', 'div', 'class="grow t-head"'),
+          inner: detailBody(role, touch),
+          foot: detailFoot(role, touch),
+          modal,
+        }),
+      ),
+      sel: 0,
+    }
   }
   if (ov === 'create') {
-    const foot = (h, full) => `<div class="row" style="gap:8px;padding:12px 20px;${full ? '' : 'border-top:1px solid var(--border);justify-content:flex-end'}">${full ? '' : btn('cancel', 'secondary', '', h)}${btn('create', 'primary', '', h, full ? 'width:100%' : '')}</div>`
-    if (isPhone) return { overlay: sheet(w, { label: S.formTitle[0], bar: 'formTitle', lead: 'cancel', inner: formBody(role), foot: foot(48, true) }) }
-    return side(panel(w, { label: S.formTitle[0], head: c('formTitle', 'div', 'class="grow t-head"'), inner: formBody(role), foot: foot(touch ? 44 : 36, false), modal }))
+    const foot = (h, full) =>
+      `<div class="row" style="gap:8px;padding:12px 20px;${full ? '' : 'border-top:1px solid var(--border);justify-content:flex-end'}">${full ? '' : btn('cancel', 'secondary', '', h)}${btn('create', 'primary', '', h, full ? 'width:100%' : '')}</div>`
+    if (isPhone)
+      return {
+        overlay: sheet(w, {
+          label: S.formTitle[0],
+          bar: 'formTitle',
+          lead: 'cancel',
+          inner: formBody(role),
+          foot: foot(48, true),
+        }),
+      }
+    return side(
+      panel(w, {
+        label: S.formTitle[0],
+        head: c('formTitle', 'div', 'class="grow t-head"'),
+        inner: formBody(role),
+        foot: foot(touch ? 44 : 36, false),
+        modal,
+      }),
+    )
   }
   if (ov === 'move') {
     const inner = `${c('moveTitle', 'div', 'class="t-head" style="padding:0 20px 4px"')}${fx(ROWS[4].company, 'class="t-foot muted" style="display:block;padding:0 20px 8px"')}${moveList(touch)}`
     if (isPhone)
-      return { overlay: `<div class="scrim"></div><div class="sheet" data-ov role="dialog" aria-modal="true" aria-label="${S.moveTitle[0]}" style="display:flex;flex-direction:column;padding-top:20px">${inner}<div style="padding:12px 20px ${safeBottom(w) + 8}px"><button type="button" class="btn secondary" style="width:100%;font-weight:700">${c('cancel')}</button></div></div>` }
-    return { overlay: `${scrim}<div data-ov role="dialog" aria-modal="true" aria-label="${S.moveTitle[0]}" style="position:absolute;z-index:80;left:50%;top:50%;transform:translate(-50%,-50%);width:380px;padding:20px 0 16px;border-radius:16px;background:var(--popover);border:1px solid var(--border)">${inner}<div class="row" style="padding:12px 20px 0;justify-content:flex-end">${btn('cancel', 'secondary', '', touch ? 44 : 36)}</div></div>` }
+      return {
+        overlay: `<div class="scrim"></div><div class="sheet" data-ov role="dialog" aria-modal="true" aria-label="${S.moveTitle[0]}" style="display:flex;flex-direction:column;padding-top:20px">${inner}<div style="padding:12px 20px ${safeBottom(w) + 8}px"><button type="button" class="btn secondary" style="width:100%;font-weight:700">${c('cancel')}</button></div></div>`,
+      }
+    return {
+      overlay: `${scrim}<div data-ov role="dialog" aria-modal="true" aria-label="${S.moveTitle[0]}" style="position:absolute;z-index:80;left:50%;top:50%;transform:translate(-50%,-50%);width:380px;padding:20px 0 16px;border-radius:16px;background:var(--popover);border:1px solid var(--border)">${inner}<div class="row" style="padding:12px 20px 0;justify-content:flex-end">${btn('cancel', 'secondary', '', touch ? 44 : 36)}</div></div>`,
+    }
   }
   if (ov === 'undo') {
-    const pos = isPhone ? `left:12px;right:12px;bottom:${TABBAR_H + safeBottom(w) + 16}px` : `right:24px;bottom:24px;width:${touch ? 360 : 400}px`
+    const pos = isPhone
+      ? `left:12px;right:12px;bottom:${TABBAR_H + safeBottom(w) + 16}px`
+      : `right:24px;bottom:24px;width:${touch ? 360 : 400}px`
     return { overlay: undoToast(pos, touch ? 44 : 32) }
   }
   if (ov === 'hired')
-    return { overlay: alertBox(w, { label: S.hiredTitle[0], title: 'hiredTitle', text: 'hiredText', grid: `${kv('kCompany', fx('Atlas Freight'))}${kv('kSenior', fx('Андрій Кравчук'))}${kv('kStage', c('HIRED'))}`, yes: 'hiredYes', no: 'hiredNo' }) }
+    return {
+      overlay: alertBox(w, {
+        label: S.hiredTitle[0],
+        title: 'hiredTitle',
+        text: 'hiredText',
+        grid: `${kv('kCompany', fx('Atlas Freight'))}${kv('kSenior', fx('Андрій Кравчук'))}${kv('kStage', c('HIRED'))}`,
+        yes: 'hiredYes',
+        no: 'hiredNo',
+      }),
+    }
   if (ov === 'delete')
-    return { overlay: alertBox(w, { label: S.delTitle[0], title: 'delTitle', text: 'delText', grid: `${kv('kCompany', fx(DETAIL.company))}${kv('kSenior', fx(DETAIL.senior))}${kv('kStage', c(DETAIL.stage))}`, yes: 'deleteShort', no: 'cancel', danger: true }) }
+    return {
+      overlay: alertBox(w, {
+        label: S.delTitle[0],
+        title: 'delTitle',
+        text: 'delText',
+        grid: `${kv('kCompany', fx(DETAIL.company))}${kv('kSenior', fx(DETAIL.senior))}${kv('kStage', c(DETAIL.stage))}`,
+        yes: 'deleteShort',
+        no: 'cancel',
+        danger: true,
+      }),
+    }
   return {}
 }
 
@@ -350,7 +502,10 @@ function phoneList(w, h, role, state, overlay) {
     showFab: false,
     search: false,
   })
-  return html.replace(/<div class="t-large">([^<]*)<\/div>/, '<h1 class="t-large" style="margin:0">$1</h1>')
+  return html.replace(
+    /<div class="t-large">([^<]*)<\/div>/,
+    '<h1 class="t-large" style="margin:0">$1</h1>',
+  )
 }
 function phoneUnmatched(w, h, role, state, overlay) {
   const inner = `${topBar({ back: true, title: S.unTitle[0], search: false })}<div class="content"><div data-screen>${c('unTitle', 'h1', 'class="sr"')}${unmatchedBody(state)}</div><div style="height:${TABBAR_H + safeBottom(w) + 24}px"></div></div>${tabBar(role, '/interviews', { w })}`
@@ -359,7 +514,9 @@ function phoneUnmatched(w, h, role, state, overlay) {
 
 // ---------- Tablet ----------
 function railItems(role) {
-  const rest = GROUPS.flatMap((g) => g.items).filter((d) => allowed(role).includes(d) && !TABS[role].includes(d))
+  const rest = GROUPS.flatMap((g) => g.items).filter(
+    (d) => allowed(role).includes(d) && !TABS[role].includes(d),
+  )
   return [...TABS[role], ...rest]
 }
 function rail(role, h) {
@@ -392,7 +549,9 @@ function tabletFrame(w, h, { role, view, state, overlay }) {
 // ---------- Desktop: the board ----------
 function sidebar(role) {
   const ok = new Set(allowed(role))
-  const groups = GROUPS.map((g) => ({ ...g, items: g.items.filter((d) => ok.has(d)) })).filter((g) => g.items.length)
+  const groups = GROUPS.map((g) => ({ ...g, items: g.items.filter((d) => ok.has(d)) })).filter(
+    (g) => g.items.length,
+  )
   return `<nav aria-label="Основна навігація" class="col" style="width:248px;flex:none;border-right:1px solid var(--border);background:oklch(0.095 0.002 85);padding:12px 10px">
   <div class="row" style="gap:10px;height:40px;padding:0 6px">${brandMark(28)}<div class="grow"><div style="font-size:14px;font-weight:600;line-height:17px">Cheeky Cheese</div><div class="t-cap muted">CRM</div></div></div>
   <div class="row" style="gap:8px;height:36px;margin:12px 0 6px;padding:0 10px;border-radius:9px;background:var(--surface);border:1px solid var(--border);color:var(--muted-fg);font-size:13px">${icon('search', { size: 15 })}<span class="grow">Пошук або команда</span><span class="kbdkey">⌘K</span></div>
@@ -409,17 +568,19 @@ function sidebar(role) {
     .join('')}<div style="flex:1"></div></nav>`
 }
 function kcard(x, role, sel = false) {
-  return `<div class="kc" ${sel ? 'aria-current="true"' : ''}><a href="#detail">${fx(x.company)}</a><span class="m">${ROLE[role].senior ? fx(x.senior) : ''}${fx(`HR ${x.hr}`)}</span><span class="m">${fx(x.date, 'class="num"')}${x.callUrl ? `<span class="row" style="gap:4px;color:var(--primary)">${icon('video', { size: 12 })}${c('call')}</span>` : ''}</span></div>`
+  return `<div class="kc" ${sel ? 'aria-current="true"' : ''}><a href="#detail" data-hit="44">${fx(x.company)}</a><span class="m">${ROLE[role].senior ? fx(x.senior) : ''}${fx(`HR ${x.hr}`)}</span><span class="m">${fx(x.date, 'class="num"')}${x.callUrl ? `<span class="row" style="gap:4px;color:var(--primary)">${icon('video', { size: 12 })}${c('call')}</span>` : ''}</span></div>`
 }
-const skCard = () => `<div class="kc" aria-hidden="true"><span class="sk" style="width:140px;height:12px"></span><span class="sk" style="width:180px;height:10px"></span><span class="sk" style="width:60px;height:10px"></span></div>`
+const skCard = () =>
+  `<div class="kc" aria-hidden="true"><span class="sk" style="width:140px;height:12px"></span><span class="sk" style="width:180px;height:10px"></span><span class="sk" style="width:60px;height:10px"></span></div>`
 function board(role, state, sel) {
   const n = ROLE[role].count
   const cards = (k) => {
     if (state === 'loading') return [0, 1].map(skCard).join('')
-    const list = role === 'SENIOR' ? BOARD[k].filter((x) => x.senior === 'Андрій Кравчук') : BOARD[k]
+    const list =
+      role === 'SENIOR' ? BOARD[k].filter((x) => x.senior === 'Андрій Кравчук') : BOARD[k]
     return list.map((x, i) => kcard(x, role, sel && k === 'TECH_INTERVIEW' && i === 0)).join('')
   }
-  return `<div class="board" role="list" aria-label="${S.title[0]}" ${state === 'loading' ? `aria-busy="true"` : ''}>${STAGES.map((k) => `<section class="colm" role="listitem" aria-label="${S[k][0]}"><div class="hd">${c(k)}${fx(state === 'loading' ? '' : n[k], 'class="n"')}<span class="grow"></span></div>${cards(k)}</section>`).join('')}</div>`
+  return `<div class="ivboard" role="list" aria-label="${S.title[0]}" ${state === 'loading' ? `aria-busy="true"` : ''}>${STAGES.map((k) => `<section class="colm" role="listitem" aria-label="${S[k][0]}"><div class="hd">${c(k)}${fx(state === 'loading' ? '' : n[k], 'class="n"')}<span class="grow"></span></div>${cards(k)}</section>`).join('')}</div>`
 }
 function deskToolbar(role) {
   const r = ROLE[role]
@@ -431,9 +592,19 @@ function deskToolbar(role) {
 const card = (inner) =>
   `<div class="grow" style="min-height:0;overflow:hidden;border:1px solid var(--border);border-radius:var(--r-xl);background:var(--card)">${inner}</div>`
 function deskBody(view, state, role, sel) {
-  if (view === 'unmatched') return `${unmatchedBody(state, false, true).replace('<div data-list>', `<div class="grow" style="min-height:0;overflow:hidden;border:1px solid var(--border);border-radius:var(--r-xl);background:var(--card)"><div data-list>`)}${state === 'empty' ? '' : '</div>'}`
-  if (role === 'SENIOR_TEAMLESS') return card(stateBlock({ ic: 'users', title: 'noTeamTitle', text: 'noTeamText', action: btn('noTeamAction', 'secondary', 'plus', 36) }))
-  if (state === 'error') return `${deskToolbar(role)}${card(stateBlock({ ic: 'cloud-alert', tone: 'var(--destructive)', title: 'errorTitle', text: 'errorText', action: btn('retry', 'secondary', 'rotate-cw', 36), alert: true }))}`
+  if (view === 'unmatched')
+    return `${unmatchedBody(state, false, true).replace('<div data-list>', `<div class="grow" style="min-height:0;overflow:hidden;border:1px solid var(--border);border-radius:var(--r-xl);background:var(--card)"><div data-list>`)}${state === 'empty' ? '' : '</div>'}`
+  if (role === 'SENIOR_TEAMLESS')
+    return card(
+      stateBlock({
+        ic: 'users',
+        title: 'noTeamTitle',
+        text: 'noTeamText',
+        action: btn('noTeamAction', 'secondary', 'plus', 36),
+      }),
+    )
+  if (state === 'error')
+    return `${deskToolbar(role)}${card(stateBlock({ ic: 'cloud-alert', tone: 'var(--destructive)', title: 'errorTitle', text: 'errorText', action: btn('retry', 'secondary', 'rotate-cw', 36), alert: true }))}`
   return `${deskToolbar(role)}${board(role, state, sel)}`
 }
 function desktopFrame(w, h, { role, view, state, overlay = '', side = '', sel = false }) {
@@ -462,12 +633,34 @@ const wrap = (html, w) => page(`<style>${I_CSS}</style>${html}`, { width: w })
 function frameFor(base, w, h, { role = 'ADMIN', view = 'list', state = 'list', ov = '' } = {}) {
   const o = overlayFor(ov, w, role)
   let html
-  if (w < 640) html = view === 'unmatched' ? phoneUnmatched(w, h, role, state, o.overlay ?? '') : phoneList(w, h, role, state, o.overlay ?? '')
+  if (w < 640)
+    html =
+      view === 'unmatched'
+        ? phoneUnmatched(w, h, role, state, o.overlay ?? '')
+        : phoneList(w, h, role, state, o.overlay ?? '')
   else if (w < 1024) html = tabletFrame(w, h, { role, view, state, overlay: o.overlay ?? '' })
-  else html = desktopFrame(w, h, { role, view, state, overlay: o.overlay ?? '', side: o.side ?? '', sel: o.sel === 0 })
+  else
+    html = desktopFrame(w, h, {
+      role,
+      view,
+      state,
+      overlay: o.overlay ?? '',
+      side: o.side ?? '',
+      sel: o.sel === 0,
+    })
   if (w < 1024 && o.sel === 0)
-    html = html.replace('<div class="iv" data-trow>', '<div class="iv" data-trow aria-current="true" style="background:var(--raised);box-shadow:inset 2px 0 0 var(--primary)">')
-  return { name: `${base}-${w}`, base, width: w, height: h, html: wrap(html, w), forbid: FORBID[role] }
+    html = html.replace(
+      '<div class="iv" data-trow>',
+      '<div class="iv" data-trow aria-current="true" style="background:var(--raised);box-shadow:inset 2px 0 0 var(--primary)">',
+    )
+  return {
+    name: `${base}-${w}`,
+    base,
+    width: w,
+    height: h,
+    html: wrap(html, w),
+    forbid: FORBID[role],
+  }
 }
 const VARIANTS = [
   ['list', {}],
