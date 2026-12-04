@@ -30,7 +30,7 @@ export const strings = {
   stPending: ['Очікує валідації', 'Awaiting validation'],
   stValidated: ['Валідовано', 'Validated'],
   stDeleted: ['Видалено', 'Deleted'],
-  shown: ['Показано 50 з 620', 'Showing 50 of 620'],
+  shown: ['Показано 50 з\u00a0620', 'Showing 50 of 620'],
   showMore: ['Показати ще 50', 'Show 50 more'],
   loadingMore: ['Завантаження ще документів', 'Loading more documents'],
   emptyTitle: ['Ще немає документів', 'No documents yet'],
@@ -69,7 +69,7 @@ export const strings = {
   kFile: ['Файл', 'File'],
   kDeleted: ['Видалено', 'Deleted'],
   previewAlt: ['Попередній перегляд', 'Preview'],
-  newDoc: ['Новий документ', 'New document'],
+  newDoc: ['Новий файл', 'New file'],
   cancel: ['Скасувати', 'Cancel'],
   replace: ['Замінити', 'Replace'],
   addSubmit: ['Додати', 'Add'],
@@ -312,18 +312,21 @@ function previewBody(x = PREVIEW, role = 'ADMIN', w = 375) {
   <div class="pv" role="img" aria-label="${S.previewAlt[0]}: ${x.name}" style="height:${pvH}px">${[90, 70, 84, 60, 88, 76, 40].map((p) => `<i style="width:${p}%"></i>`).join('')}</div>
   <dl data-keytrack style="margin-top:8px">${kv('kCategory', c('catContract'))}${r.owner ? kv('kOwner', fx(x.own)) : ''}${kv('kUploader', fx('Віктор Кравець'))}${kv('kDate', fx('17.11.2026'))}${kv('kSize', fx(x.size))}${kv('kStatus', pill(x.st, ''))}${kv('kProject', fx('Альфа'))}</dl></div>`
 }
-const previewFooter = (role = 'ADMIN', touch = true) => {
+const previewFooter = (role = 'ADMIN', touch = true, phone = false) => {
   const h = touch ? 44 : 36
   const del = ROLE[role].del(PREVIEW)
-  return `<div class="row" style="gap:8px;padding:12px 20px;border-top:1px solid var(--border);flex:none"><button type="button" class="btn primary" style="min-height:${h}px">${icon('download', { size: 18 })}${c('download')}</button><button type="button" class="btn secondary" style="min-height:${h}px">${icon('external-link', { size: 18 })}${c('openTab')}</button><span class="grow"></span>${del ? `<button type="button" class="btn ghost" style="min-height:${h}px;color:var(--destructive)">${c('delete')}</button>` : ''}</div>`
+  // Every size: the two file actions share one row (equal widths); «Видалити» gets its own row under them,
+  // so no action is ever pushed off the 400 px panel or the 320 phone.
+  return `<div class="col" style="gap:4px;padding:12px 20px ${phone ? 4 : 12}px;border-top:1px solid var(--border);flex:none"><div class="row" style="gap:8px"><button type="button" class="btn primary grow" style="padding:0 8px;min-height:${h}px">${icon('download', { size: 18 })}${c('download')}</button><button type="button" class="btn secondary grow" style="padding:0 8px;min-height:${h}px">${icon('external-link', { size: 18 })}${c('openTab')}</button></div>${del ? `<button type="button" class="btn ghost" style="color:var(--destructive);min-height:${h}px">${c('delete')}</button>` : ''}</div>`
 }
-// Phone: the large ResponsiveSheet. «Закрити» sits in the leading slot, the title is the file name.
+// Phone: the large ResponsiveSheet. «Закрити» sits in the leading slot; the bar title is the category and the
+// file name is the body heading, so a long name wraps freely and is never clipped by the 52 px bar.
 const previewSheet = (w, role = 'ADMIN') =>
   `<div class="scrim"></div><div class="sheet" data-ov role="dialog" aria-modal="true" aria-label="${PREVIEW.name}" style="top:${w <= 320 ? 20 : 54}px;display:flex;flex-direction:column">
   <div class="grabber" aria-hidden="true"></div>
-  <div class="sheethead" style="--side:96px"><div class="a"><button type="button" class="btn ghost" style="padding:0 8px;font-weight:400">${c('close')}</button></div><div class="t">${fx(PREVIEW.name)}</div><div class="a r"></div></div>
-  <div style="flex:1;min-height:0;overflow:hidden">${previewBody(PREVIEW, role, w)}</div>
-  <div style="padding-bottom:${safeBottom(w)}px">${previewFooter(role)}</div></div>`
+  <div class="sheethead" style="--side:96px"><div class="a"><button type="button" class="btn ghost" style="padding:0 8px;font-weight:400">${c('close')}</button></div>${c('catContract', 'div', 'class="t"')}<div class="a r"></div></div>
+  <div style="flex:1;min-height:0;overflow:hidden">${fx(PREVIEW.name, 'role="heading" aria-level="2" class="t-head" style="display:block;padding:4px 20px 0;overflow-wrap:anywhere"')}${previewBody(PREVIEW, role, w)}</div>
+  <div style="padding-bottom:${safeBottom(w)}px">${previewFooter(role, true, true)}</div></div>`
 // Tablet / desktop: the side panel (400 at 640-1023, 420 at 1024-1439 modal, 480 at >= 1440 non-modal).
 const panelW = (w) => (w < 1024 ? 400 : w < 1440 ? 420 : 480)
 const previewPanel = (w, role = 'ADMIN') => {
@@ -356,7 +359,7 @@ function uploadBody(role = 'ADMIN') {
 const uploadSheet = (w, role = 'ADMIN') =>
   `<div class="scrim"></div><div class="sheet" data-ov role="dialog" aria-modal="true" aria-label="${S.newDoc[0]}" style="display:flex;flex-direction:column">
   <div class="grabber" aria-hidden="true"></div>
-  <div class="sheethead" style="--side:110px"><div class="a"><button type="button" class="btn ghost" style="padding:0 8px;font-weight:400">${c('cancel')}</button></div>${c('newDoc', 'div', 'class="t"')}<div class="a r"></div></div>
+  <div class="sheethead" style="--side:100px"><div class="a"><button type="button" class="btn ghost" style="padding:0 8px;font-weight:400">${c('cancel')}</button></div>${c('newDoc', 'div', 'class="t"')}<div class="a r"></div></div>
   ${uploadBody(role)}<div style="padding:8px 20px ${safeBottom(w) + 8}px"><button type="button" class="btn primary" style="width:100%">${c('addSubmit')}</button></div></div>`
 const uploadPanel = (w, role = 'ADMIN') => {
   const touch = w < 1024
@@ -409,6 +412,9 @@ function phoneFrame(w, h, { role = 'ADMIN', state = 'list', overlay = '' }) {
     body: `<div data-screen>${body(state, role)}</div>`,
     overlay: overlay + (ROLE[role].add ? addFab(w) : ''),
     showFab: false,
+    // The end-of-batch states are drawn scrolled to the list end: the bar shows the inline title.
+    scrolled: state.startsWith('long') ? (w <= 320 ? 300 : 250) : false,
+    search: false,
   })
   // The large title is the page h1 (one per frame).
   return html.replace(/<div class="t-large">([^<]*)<\/div>/, '<h1 class="t-large" style="margin:0">$1</h1>')
@@ -466,7 +472,7 @@ function deskToolbar({ role = 'ADMIN', q = '', cat = 'catAll', arch = false, cou
   const dd = (k, on = false) =>
     `<button type="button" class="row" aria-haspopup="listbox" style="gap:4px;height:32px;padding:0 10px;border-radius:8px;font-size:13px;white-space:nowrap;${on ? 'background:var(--yellow-subtle);border:1px solid oklch(0.32 0.06 85);color:var(--fg)' : 'background:none;border:1px solid var(--input-border);color:var(--muted-fg)'}">${c(k)}${icon('chevron-down', { size: 13 })}</button>`
   const tog = `<button type="button" aria-pressed="${arch}" class="row" style="gap:6px;height:32px;padding:0 10px;border-radius:8px;font-size:13px;${arch ? 'background:var(--yellow-subtle);border:1px solid oklch(0.32 0.06 85);color:var(--fg)' : 'background:none;border:1px solid var(--input-border);color:var(--muted-fg)'}">${icon('archive', { size: 14 })}${c('archive')}</button>`
-  return `<div class="row" style="gap:8px;flex:none;flex-wrap:wrap"><span class="row" role="searchbox" aria-label="${S.search[0]}" style="gap:8px;height:32px;width:260px;padding:0 10px;border-radius:8px;background:var(--surface);border:1px solid var(--input-border);color:var(--muted-fg);font-size:13px">${icon('search', { size: 14 })}${q ? fx(q, 'class="grow" style="color:var(--fg)"') : c('search', 'span', 'class="grow"')}<span class="kbdkey">/</span></span>${dd(cat, cat !== 'catAll')}${r.filterOwner ? dd('ownerAll') : ''}${r.archive ? tog : ''}<span class="grow"></span>${count ? c('shown', 'span', 'class="t-foot muted num" style="white-space:nowrap"') : ''}</div>`
+  return `<div class="row" style="gap:8px;flex:none;flex-wrap:wrap"><span class="row" role="searchbox" aria-label="${S.search[0]}" style="gap:8px;height:32px;width:260px;padding:0 10px;border-radius:8px;background:var(--surface);border:1px solid var(--input-border);color:var(--muted-fg);font-size:13px">${icon('search', { size: 14 })}${q ? fx(q, 'class="grow" style="color:var(--fg)"') : c('search', 'span', 'class="grow"')}<span class="kbdkey" data-foundation aria-hidden="true">/</span></span>${dd(cat, cat !== 'catAll')}${r.filterOwner ? dd('ownerAll') : ''}${r.archive ? tog : ''}<span class="grow"></span>${count ? c('shown', 'span', 'class="t-foot muted num" style="white-space:nowrap"') : ''}</div>`
 }
 function deskTable(rows, { role = 'ADMIN', w, panel = false, sel = -1, skeleton = false }) {
   const r = ROLE[role]
@@ -478,7 +484,7 @@ function deskTable(rows, { role = 'ADMIN', w, panel = false, sel = -1, skeleton 
     ...(wide ? [['colSize', 84]] : []),
     ['colStatus', 164],
   ]
-  const head = `<tr>${cols.map(([k]) => `<th scope="col">${c(k)}</th>`).join('')}<th scope="col" style="width:48px"><span class="sr">${S.actions[0]}</span></th></tr>`
+  const head = `<tr>${cols.map(([k]) => `<th scope="col">${c(k)}</th>`).join('')}<th scope="col" style="width:48px">${c('actions', 'span', 'class="sr"')}</th></tr>`
   const colg = `<colgroup>${cols.map(([, cw]) => `<col${cw === 'auto' ? '' : ` style="width:${cw}px"`}>`).join('')}<col style="width:48px"></colgroup>`
   const n = cols.length + 1
   const sk = (wd) => `<span class="sk" style="width:${wd}px;height:12px;vertical-align:middle"></span>`
