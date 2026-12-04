@@ -176,7 +176,10 @@ function modal(w, { id, title, body, actions }) {
   if (w < 640)
     return ov(
       `<div class="scrim" style="z-index:70"></div><div class="sheet" role="dialog" aria-modal="true" aria-labelledby="${id}" style="padding:0 16px ${safeBottom(w) + 16}px"><div class="grabber"></div><div class="sheethead" style="--side:44px"><span></span>${c(title, 'div', `class="t" id="${id}"`)}<span></span></div><div class="col" style="gap:16px;padding-top:8px">${body}<div class="col" style="gap:8px">${actions
-        .map(([k, cls, st = '']) => `<button type="button" class="btn ${cls}" style="${st};width:100%;min-height:50px">${c(k)}</button>`)
+        .map(
+          ([k, cls, st = '']) =>
+            `<button type="button" class="btn ${cls}" style="${st};width:100%;min-height:50px">${c(k)}</button>`,
+        )
         .join('')}</div></div></div>`,
     )
   const touch = touchOf(w)
@@ -210,7 +213,12 @@ function actionConfirm(w, { id, title, desc, action }) {
   )
 }
 const snack = (w, k) =>
-  ov(floatBox(w < 640 ? phoneFloat(w) : deskFloat(w), `${icon('check', { size: 18 })}${c(k, 'span', 'class="grow"')}`))
+  ov(
+    floatBox(
+      w < 640 ? phoneFloat(w) : deskFloat(w),
+      `${icon('check', { size: 18 })}${c(k, 'span', 'class="grow"')}`,
+    ),
+  )
 
 // ---------- Home ----------
 const HUB = [
@@ -257,7 +265,10 @@ function homeFrame(w, h) {
       body: `<div data-screen>${hubBody()}</div>`,
       showFab: false,
       search: false,
-    }).replace(/<div class="t-large">([^<]*)<\/div>/, '<h1 class="t-large" style="margin:0">$1</h1>')
+    }).replace(
+      /<div class="t-large">([^<]*)<\/div>/,
+      '<h1 class="t-large" style="margin:0">$1</h1>',
+    )
   return adminFrame(c, w, h, { active: 'contracts', head: h2('tabContracts'), body: outlet() })
 }
 
@@ -274,7 +285,9 @@ const intHead = (w) => `${h2('tabIntegrations')}${w >= 640 ? btn('addConnection'
 const intro = c('intIntro', 'p', 'class="t-foot muted" style="margin:0;max-width:560px"')
 const addTrailing = `<button type="button" class="iconbtn" aria-label="${S.addConnection[0]}">${icon('plus', { size: 22 })}</button>`
 const skCard = () =>
-  `<div class="card" aria-hidden="true"><div class="ch"><span class="col grow" style="gap:8px;padding-top:6px">${sk(180, 16)}${sk(96, 20)}</span></div><div class="cb">${[0, 1, 2, 3, 4]
+  `<div class="card" aria-hidden="true"><div class="ch"><span class="col grow" style="gap:8px;padding-top:6px">${sk(180, 16)}${sk(96, 20)}</span></div><div class="cb">${[
+    0, 1, 2, 3, 4,
+  ]
     .map(
       (i) =>
         `<div class="kv" style="display:grid;grid-template-columns:112px minmax(0,1fr);column-gap:16px;padding:12px 0;border-top:1px solid var(--separator)">${sk(80)}${sk([200, 120, 140, 140, 110][i])}</div>`,
@@ -298,14 +311,18 @@ function menu(w) {
     return ov(
       `<div class="scrim" style="z-index:70"></div><div class="sheet msheet" role="menu" aria-label="Дії з підключенням" style="padding-bottom:${safeBottom(w) + 8}px"><div class="grabber"></div>${fx(CONNS[0].name, 'class="t-foot muted" style="display:block;text-align:center;padding:4px 20px 12px"')}${items
         .map((k) => `<div role="menuitem">${c(k)}</div>`)
-        .join('')}<div role="menuitem" style="color:var(--destructive)">${c('actReset')}</div></div>`,
+        .join(
+          '',
+        )}<div role="menuitem" style="color:var(--destructive)">${c('actReset')}</div></div>`,
     )
   // Anchored under the first card's «…» button, trailing edge.
   const right = w < 1024 ? 16 + 16 + 8 : Math.max(24, w - 248 - 24 - 760) + 8
   return ov(
     `<div class="menu" role="menu" style="right:${right}px;top:${w < 1024 ? 330 : 300}px">${items
       .map((k, i) => `<div role="menuitem" class="${i === 0 ? 'on' : ''}">${c(k)}</div>`)
-      .join('')}<div style="height:1px;background:var(--separator);margin:4px 0"></div><div role="menuitem" style="color:var(--destructive)">${c('actReset')}</div></div>`,
+      .join(
+        '',
+      )}<div style="height:1px;background:var(--separator);margin:4px 0"></div><div role="menuitem" style="color:var(--destructive)">${c('actReset')}</div></div>`,
   )
 }
 function tokenDialog(w) {
@@ -327,7 +344,8 @@ function intFrame(w, h, state = 'ready', overlay = '') {
 function walletCard(state, w) {
   let addr
   if (state === 'loading') addr = `<span aria-hidden="true">${sk(320, 20)}</span>`
-  else if (state === 'empty') addr = c('noAddr', 'p', 'class="t-sub" style="margin:0;color:var(--warning)"')
+  else if (state === 'empty')
+    addr = c('noAddr', 'p', 'class="t-sub" style="margin:0;color:var(--warning)"')
   else
     addr = `<div class="col" style="gap:8px;min-width:0"><code data-wallet class="mono">${fx(ADDR)}</code><button type="button" class="btn secondary sm" style="align-self:flex-start;${touchOf(w) ? '' : 'min-height:28px;'}font-size:13px">${c('copyAddr')}</button></div>`
   return `<section class="card" aria-labelledby="wt"><div class="col" style="gap:16px;padding:16px">${c('walletTitle', 'h3', 'id="wt" class="t-head" style="margin:0"')}<div class="col" style="gap:6px">${c('currentAddr', 'div', 'class="t-foot muted"')}${addr}</div>${c('network', 'div', 'class="t-foot muted"')}<div>${btn('changeAddr', w, 'secondary', state === 'loading' ? 'aria-disabled="true"' : '')}</div></div></section>`
@@ -351,7 +369,15 @@ function walletFrame(w, h, state = 'ready', overlay = '') {
 }
 function changeForm(w) {
   const body = `${c('changeDesc', 'div', 'class="t-foot muted"')}<div class="col" style="gap:6px">${c('currentAddr', 'div', 'class="t-foot muted" style="font-weight:500"')}<code class="mono">${fx(ADDR)}</code></div><div class="field" data-field>${c('newAddr', 'label', 'for="na"')}<div class="input focus" id="na" role="textbox" style="height:auto;min-height:48px;padding:12px 14px">${fx(ADDR_NEW, 'class="mono grow"')}</div>${c('newAddrHint', 'div', 'id="na-h" class="t-foot muted"')}</div>`
-  return modal(w, { id: 'cw', title: 'changeTitle', body, actions: [['saveAddr', 'primary'], ['cancel', 'secondary']] })
+  return modal(w, {
+    id: 'cw',
+    title: 'changeTitle',
+    body,
+    actions: [
+      ['saveAddr', 'primary'],
+      ['cancel', 'secondary'],
+    ],
+  })
 }
 // Owner rule: a money destination change confirms with the «Було / Стане» grid (foundation moneyEditConfirm
 // geometry: record group, comparison grid, actions; groups 32 apart). Addresses in full, monospace, never cut.
@@ -383,7 +409,12 @@ const VARIANTS = {
   'integrations-menu': (w, h) => intFrame(w, h, 'ready', menu(w)),
   'integrations-token': (w, h) => intFrame(w, h, 'ready', tokenDialog(w)),
   'integrations-reset': (w, h) =>
-    intFrame(w, h, 'ready', actionConfirm(w, { id: 'rs', title: 'resetTitle', desc: 'resetDesc', action: 'actReset' })),
+    intFrame(
+      w,
+      h,
+      'ready',
+      actionConfirm(w, { id: 'rs', title: 'resetTitle', desc: 'resetDesc', action: 'actReset' }),
+    ),
   wallet: (w, h) => walletFrame(w, h),
   'wallet-loading': (w, h) => walletFrame(w, h, 'loading'),
   'wallet-empty': (w, h) => walletFrame(w, h, 'empty'),
@@ -393,6 +424,13 @@ const VARIANTS = {
 }
 export function frames() {
   return Object.entries(VARIANTS).flatMap(([base, f]) =>
-    SIZES.map(([w, h]) => ({ name: `${base}-${w}`, base, width: w, height: h, html: wrap(CSS, f(w, h), w), forbid: [] })),
+    SIZES.map(([w, h]) => ({
+      name: `${base}-${w}`,
+      base,
+      width: w,
+      height: h,
+      html: wrap(CSS, f(w, h), w),
+      forbid: [],
+    })),
   )
 }

@@ -68,5 +68,11 @@ export function adminFrame(
         body: `<div class="col" style="gap:16px;padding:16px;min-height:0;width:100%;box-sizing:border-box">${inner}</div>`,
         overlay,
       })
-    : desktopFrame(w, h, { title: LAYOUT_STRINGS.adminTitle[0], head: top, body: inner, overlay, maxW: 1080 })
+    : desktopFrame(w, h, {
+        title: LAYOUT_STRINGS.adminTitle[0],
+        head: top,
+        body: inner,
+        overlay,
+        maxW: 1080,
+      })
 }
