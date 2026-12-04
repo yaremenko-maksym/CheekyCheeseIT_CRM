@@ -183,7 +183,9 @@ type Decoded =
   | { readonly ok: false; readonly message: string }
 
 /**
- * The sitemap decode, with the envelope fingerprint of its declared records (`url`, `sitemap`).
+ * The sitemap decode, with its envelope fingerprint: the root and the names along it, with the record
+ * elements (`url`, `sitemap`) skipped, so it moves when the root changes (`urlset` to `sitemapindex`),
+ * not when the tags inside a record change.
  * The collector observes it for the first document of a run only (`collectSitemapJsonLd`); child sitemaps are not observed.
  */
 export function decodeSitemap(site: SitemapJsonLdSite, bodyText: string): Decoded {

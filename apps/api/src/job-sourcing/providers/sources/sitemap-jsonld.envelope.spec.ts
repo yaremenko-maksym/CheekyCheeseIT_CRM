@@ -106,6 +106,13 @@ describe('sitemap envelope observation (backlog from PR #1583)', () => {
     expect(batch.outcome).not.toBe('SUCCEEDED')
   })
 
+  it('observes a document that decodes but is not a urlset the site reads, though the run stops', async () => {
+    const indexBody = index(partOf(1))
+    const { observed, batch } = await run(SITE, [robots, { bodyText: indexBody }])
+    expect(observed).toEqual([fingerprintOf(SITE, indexBody)])
+    expect(batch.outcome).not.toBe('SUCCEEDED')
+  })
+
   it('observes nothing when the first document does not decode', async () => {
     const { observed, batch } = await run(SITE, [robots, { bodyText: '<not-xml' }])
     expect(observed).toEqual([])
