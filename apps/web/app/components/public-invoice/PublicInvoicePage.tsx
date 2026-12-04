@@ -91,7 +91,10 @@ const ROLE_LABEL = {
 const COLUMN = 'mx-auto w-[min(100%_-_32px,800px)] sm:w-[min(100%_-_64px,800px)] print:w-full'
 const FOCUS =
   'focus-visible:ring-0 focus-visible:ring-offset-0 focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-offset-[3px] focus-visible:outline-primary'
-const ACTION = cn('h-auto min-h-11 whitespace-normal px-2.5 py-2 text-[15px] leading-5', FOCUS)
+const ACTION = cn(
+  'h-auto min-h-11 whitespace-normal px-2.5 py-2 text-[15px] leading-5 font-semibold',
+  FOCUS,
+)
 const DOCUMENT = 'rounded-lg border border-border bg-card print:rounded-none print:border-0'
 const SECTION = 'border-t border-border p-4 sm:px-6 print:px-0'
 const H2 = 'mb-2 text-[17px] leading-[22px] font-semibold'
@@ -234,7 +237,7 @@ export function PublicInvoicePage({ transactionId }: { transactionId: string }) 
               </p>
               {failure !== 'unavailable' && (
                 <Button
-                  className={cn(ACTION, 'mt-3 px-4')}
+                  className={cn(ACTION, 'mt-3')}
                   aria-disabled={busy || undefined}
                   onClick={onRetry}
                 >
