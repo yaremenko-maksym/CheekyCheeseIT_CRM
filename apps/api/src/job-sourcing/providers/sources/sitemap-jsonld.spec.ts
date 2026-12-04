@@ -353,7 +353,7 @@ describe('limits', () => {
 })
 
 /** The fingerprint of the REAL sitemap decode (the record list lives there), not a local copy. */
-const sitemapFingerprint = (bodyText: string): string => {
+const sitemapFingerprint = (bodyText: string): string | undefined => {
   const decoded = decodeSitemap(SITE, bodyText)
   if (!decoded.ok) throw new Error(decoded.message)
   return decoded.fingerprint

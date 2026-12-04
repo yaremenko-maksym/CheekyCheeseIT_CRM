@@ -179,7 +179,7 @@ export function sitemapLimits(
 }
 
 type Decoded =
-  | { readonly ok: true; readonly root: XmlElementNode; readonly fingerprint: string }
+  | { readonly ok: true; readonly root: XmlElementNode; readonly fingerprint: string | undefined }
   | { readonly ok: false; readonly message: string }
 
 /** The sitemap decode, with the envelope fingerprint of its declared records (`url`, `sitemap`). */
