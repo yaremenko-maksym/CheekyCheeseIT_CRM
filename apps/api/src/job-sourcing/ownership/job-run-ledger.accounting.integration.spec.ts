@@ -324,6 +324,59 @@ describe.skipIf(!hasDatabaseUrl())(
         await ageAttempt(s, 100 * HOUR)
         expect(await kit.claimManual(s)).toEqual({ kind: 'REFUSED', reason: 'FAILURE_CAP' })
       })
+
+      it.each([
+        ['is cancelled (NEUTRAL)', { outcome: 'CANCELLED', errorCode: 'CANCELLED' }],
+        ['hits a cost stop (COST_STOP)', { outcome: 'PARTIAL', errorCode: 'COST_STOP' }],
+      ] as const)(
+        'a probe that %s is spent: the counter stays and the next probe waits 72 h',
+        async (_label, ending) => {
+          const s = await capOut('PARSE_DRIFT')
+          await ageAttempt(s, 25 * HOUR)
+          const probe = await kit.claimOne(s)
+          await ledger.finish(handleOf(probe), ending)
+          expect((await fx.sourceRow(s)).consecutive_failures).toBe(3)
+          // 50 h later on every clock: past the 24 h first-probe delay, inside 72 h.
+          await ageSource(session.admin, s, 50 * HOUR)
+          await ageAttempt(s, 50 * HOUR)
+          expect(await kit.tryClaim(s)).toBeUndefined()
+          await ageSource(session.admin, s, 25 * HOUR)
+          await ageAttempt(s, 25 * HOUR)
+          const next = await kit.claimOne(s)
+          await ledger.finish(handleOf(next), { outcome: 'CANCELLED', errorCode: 'CANCELLED' })
+        },
+      )
+
+      /** Drop the source's catalog entry: its next claim is refused MANIFEST_ENTRY_MISSING. */
+      const unlist = async (s: string) => {
+        const { rows } = await session.admin.query(
+          `SELECT manifest_id FROM job_sources WHERE id = $1`,
+          [s],
+        )
+        kit.catalog.entries.delete(rows[0].manifest_id as string)
+      }
+
+      it('a probe the claim gate refuses keeps its error code and waits 72 h, not the 6 h recheck', async () => {
+        const s = await capOut('PARSE_DRIFT')
+        await ageAttempt(s, 25 * HOUR)
+        await unlist(s)
+        expect(await kit.tryClaim(s)).toBeUndefined()
+        const refused = await fx.sourceRow(s)
+        expect([refused.consecutive_failures, refused.last_error_code]).toEqual([3, 'PARSE_DRIFT'])
+        expect(refused.cooldown_in_s).toBeGreaterThan(71 * 3600)
+        // Past the 6 h refusal recheck on every clock: still not due, so no churn.
+        await ageSource(session.admin, s, 7 * HOUR)
+        await ageAttempt(s, 7 * HOUR)
+        expect(await ledger.countDue({ onlyIds: [s] })).toBe(0)
+      })
+
+      it('pinning: a source capped on ACCESS_POLICY is never picked, so a refusal never rewrites its code', async () => {
+        const s = await capOut('ACCESS_POLICY')
+        await ageAttempt(s, 500 * HOUR)
+        await unlist(s)
+        expect(await kit.tryClaim(s)).toBeUndefined()
+        expect((await fx.sourceRow(s)).last_error_code).toBe('ACCESS_POLICY')
+      })
     })
 
     describe('AC 15: failure accounting, row by row', () => {
