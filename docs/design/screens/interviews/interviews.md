@@ -113,11 +113,18 @@ Heading = company (h2, wraps). Action row: «Приєднатися до дзв�
 
 - Stage list: nine rows, the current one marked «зараз» with a check. Picking another stage moves at once
   and shows the snackbar, except «Найнято».
-- Picking «Найнято» (any role, menu or desktop drop) first asks «Перемістити на стадію «Найнято»?»
+- Picking «Найнято» for a card with no linked project (`createdProjectId` is null; any role, menu or desktop
+  drop) first asks «Перемістити на стадію «Найнято»?»
   (`hired-confirm-*`): the text says a draft project and an approval request for the senior are created, the
   grid Компанія / Сеньйор / Стадія, «Перемістити» / «Скасувати». «Скасувати» (or a dropped card) returns the
   card to its stage; nothing is sent. No snackbar undo after the move: reverting the stage would leave the
   project and the approval behind.
+- A card that already has a linked project (`createdProjectId` set, e.g. HIRED → REJECTED → HIRED): `move()`
+  creates nothing (BIZ-07 is idempotent), so «Найнято» is an ordinary move: no confirm, the snackbar with
+  «Скасувати» (6 s).
+- A move out of «Найнято» is an ordinary move: `move()` only changes the stage; the linked project, its
+  members and the approval stay as they are, and `createdProjectId` stays set. Its «Скасувати» moves the card
+  back to «Найнято», which creates nothing (the project is already linked), so the undo is safe.
 - After the move, ADMIN and HR get today's prompt «Створити проєкт?» (`hired-*`) with the grid Компанія /
   Сеньйор / Стадія; «Так, перейти» opens the project flow (owned by the projects screen), «Ні» closes the
   prompt. The draft project and the approval already exist either way.
@@ -255,5 +262,6 @@ merged); when it lands, the board needs a MANAGER scope decision (§12).
 
 - One layout mounted per class: the board under `lg` is not rendered (no hidden board on the phone).
 - One query for the board; the phone list is a `select` by stage on the same key.
-- Stage moves: optimistic, snackbar undo calls the inverse move within 6 s. Not for «Найнято»: confirm first,
-  no optimistic move, no undo.
+- Stage moves: optimistic, snackbar undo calls the inverse move within 6 s. Not for the first move to
+  «Найнято» (`createdProjectId` null): confirm first, no optimistic move, no undo. A re-hire with a linked
+  project and a move out of «Найнято» keep the undo (§5).

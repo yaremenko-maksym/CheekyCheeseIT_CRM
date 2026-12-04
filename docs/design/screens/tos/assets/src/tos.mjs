@@ -51,8 +51,12 @@ export const strings = {
   willBe: ['Нова версія', 'New version'],
   preview: ['Попередній перегляд', 'Preview'],
   publish: ['Опублікувати', 'Publish'],
-  confirmTitle: ['Опублікувати нову версію умов?', 'Publish a new terms version?'],
-  confirmText: ['Користувачі побачать сповіщення.', 'Users will see a notification.'],
+  // today's confirm (tos.new.tsx), kept on every class: the version number and the re-accept warning
+  confirmTitle: ['Опублікувати нову версію умов (v4)?', 'Publish new Terms version (v4)?'],
+  confirmText: [
+    'Поточна версія умов буде деактивована (збережеться в історії). Усі користувачі мають прийняти нову версію умов використання заново.',
+    'The current Terms version will be deactivated (kept in history). All users will need to accept the new Terms of Service version again.',
+  ],
   kWas: ['Було', 'Was'],
   kWillBe: ['Стане', 'Will be'],
   kChanges: ['Зміни', 'Changes'],

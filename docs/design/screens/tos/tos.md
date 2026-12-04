@@ -33,8 +33,11 @@ A1 decisions taken by the designer (reversible within one PR), recorded for the 
   On the phone «Нова версія умов» is the «+» in the bar of the read view; `/admin/tos/new` is a stack screen
   with the same editor, «Опублікувати» and «Попередній перегляд» under it, and the same publish confirm as a
   bottom sheet.
-- A1-5. The publish confirm is a label/value grid (Було, Стане, Зміни) with «Показати зміни» for the diff;
-  today's text «Користувачі побачать сповіщення.» stays.
+- A1-5. The publish confirm is a label/value grid (Було, Стане, Зміни) with «Показати зміни» for the diff.
+  Today's title with the version number («Опублікувати нову версію умов (v{n})?») and today's description
+  (the current version is deactivated and kept in history; every user must accept the new version again)
+  stay word for word, on every device class. «Користувачі побачать сповіщення.» is today's success toast,
+  not the confirm text.
 - A1-6. The empty state splits today's one sentence into a title and a text, with «Створити першу версію».
 
 ## 1. Current (from the code)
@@ -105,45 +108,45 @@ editing, one confirm in front of publishing.
 
 ## 8. Strings (`uk` / `en`)
 
-| Key               | uk                                       | en                                            |
-| ----------------- | ---------------------------------------- | --------------------------------------------- |
-| `admin`           | Адмін                                    | Admin                                         |
-| `navLabel`        | Розділи адміністратора                   | Admin sections                                |
-| `tabContracts`    | Контракти                                | Contracts                                     |
-| `tabTos`          | Умови використання                       | Terms of use                                  |
-| `tabCompany`      | Компанія                                 | Company                                       |
-| `tabLoginAs`      | Увійти як                                | Log in as                                     |
-| `tabIntegrations` | Інтеграції                               | Integrations                                  |
-| `tabSources`      | Джерела                                  | Sources                                       |
-| `version`         | Версія                                   | Version                                       |
-| `stActive`        | Активна                                  | Active                                        |
-| `stArchive`       | Архів                                    | Archive                                       |
-| `published`       | Опубліковано                             | Published                                     |
-| `newVersion`      | Нова версія умов                         | New terms version                             |
-| `history`         | Історія версій                           | Version history                               |
-| `textLabel`       | Текст умов                               | Terms text                                    |
-| `archivedBanner`  | Ви переглядаєте архівну версію           | You are viewing an archived version           |
-| `toActive`        | До активної версії                       | Back to the active version                    |
-| `emptyTitle`      | Активної версії ще немає                 | No active version yet                         |
-| `emptyText`       | Створіть першу версію умов використання. | Create the first version of the terms of use. |
-| `firstVersion`    | Створити першу версію                    | Create the first version                      |
-| `errorTitle`      | Не вдалося завантажити умови             | Could not load the terms                      |
-| `errorText`       | Перевірте з’єднання і спробуйте ще раз.  | Check the connection and try again.           |
-| `retry`           | Спробувати ще                            | Try again                                     |
-| `loadingLabel`    | Завантаження                             | Loading                                       |
-| `back`            | Умови використання                       | Terms of use                                  |
-| `willBe`          | Нова версія                              | New version                                   |
-| `preview`         | Попередній перегляд                      | Preview                                       |
-| `publish`         | Опублікувати                             | Publish                                       |
-| `confirmTitle`    | Опублікувати нову версію умов?           | Publish a new terms version?                  |
-| `confirmText`     | Користувачі побачать сповіщення.         | Users will see a notification.                |
-| `kWas`            | Було                                     | Was                                           |
-| `kWillBe`         | Стане                                    | Will be                                       |
-| `kChanges`        | Зміни                                    | Changes                                       |
-| `showDiff`        | Показати зміни                           | Show changes                                  |
-| `cancel`          | Скасувати                                | Cancel                                        |
-| `close`           | Закрити                                  | Close                                         |
-| `publishedToast`  | Нову версію умов опубліковано            | New terms version published                   |
+| Key               | uk                                                                                                                                  | en                                                                                                                                     |
+| ----------------- | ----------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
+| `admin`           | Адмін                                                                                                                               | Admin                                                                                                                                  |
+| `navLabel`        | Розділи адміністратора                                                                                                              | Admin sections                                                                                                                         |
+| `tabContracts`    | Контракти                                                                                                                           | Contracts                                                                                                                              |
+| `tabTos`          | Умови використання                                                                                                                  | Terms of use                                                                                                                           |
+| `tabCompany`      | Компанія                                                                                                                            | Company                                                                                                                                |
+| `tabLoginAs`      | Увійти як                                                                                                                           | Log in as                                                                                                                              |
+| `tabIntegrations` | Інтеграції                                                                                                                          | Integrations                                                                                                                           |
+| `tabSources`      | Джерела                                                                                                                             | Sources                                                                                                                                |
+| `version`         | Версія                                                                                                                              | Version                                                                                                                                |
+| `stActive`        | Активна                                                                                                                             | Active                                                                                                                                 |
+| `stArchive`       | Архів                                                                                                                               | Archive                                                                                                                                |
+| `published`       | Опубліковано                                                                                                                        | Published                                                                                                                              |
+| `newVersion`      | Нова версія умов                                                                                                                    | New terms version                                                                                                                      |
+| `history`         | Історія версій                                                                                                                      | Version history                                                                                                                        |
+| `textLabel`       | Текст умов                                                                                                                          | Terms text                                                                                                                             |
+| `archivedBanner`  | Ви переглядаєте архівну версію                                                                                                      | You are viewing an archived version                                                                                                    |
+| `toActive`        | До активної версії                                                                                                                  | Back to the active version                                                                                                             |
+| `emptyTitle`      | Активної версії ще немає                                                                                                            | No active version yet                                                                                                                  |
+| `emptyText`       | Створіть першу версію умов використання.                                                                                            | Create the first version of the terms of use.                                                                                          |
+| `firstVersion`    | Створити першу версію                                                                                                               | Create the first version                                                                                                               |
+| `errorTitle`      | Не вдалося завантажити умови                                                                                                        | Could not load the terms                                                                                                               |
+| `errorText`       | Перевірте з’єднання і спробуйте ще раз.                                                                                             | Check the connection and try again.                                                                                                    |
+| `retry`           | Спробувати ще                                                                                                                       | Try again                                                                                                                              |
+| `loadingLabel`    | Завантаження                                                                                                                        | Loading                                                                                                                                |
+| `back`            | Умови використання                                                                                                                  | Terms of use                                                                                                                           |
+| `willBe`          | Нова версія                                                                                                                         | New version                                                                                                                            |
+| `preview`         | Попередній перегляд                                                                                                                 | Preview                                                                                                                                |
+| `publish`         | Опублікувати                                                                                                                        | Publish                                                                                                                                |
+| `confirmTitle`    | Опублікувати нову версію умов (v4)?                                                                                                 | Publish new Terms version (v4)?                                                                                                        |
+| `confirmText`     | Поточна версія умов буде деактивована (збережеться в історії). Усі користувачі мають прийняти нову версію умов використання заново. | The current Terms version will be deactivated (kept in history). All users will need to accept the new Terms of Service version again. |
+| `kWas`            | Було                                                                                                                                | Was                                                                                                                                    |
+| `kWillBe`         | Стане                                                                                                                               | Will be                                                                                                                                |
+| `kChanges`        | Зміни                                                                                                                               | Changes                                                                                                                                |
+| `showDiff`        | Показати зміни                                                                                                                      | Show changes                                                                                                                           |
+| `cancel`          | Скасувати                                                                                                                           | Cancel                                                                                                                                 |
+| `close`           | Закрити                                                                                                                             | Close                                                                                                                                  |
+| `publishedToast`  | Нову версію умов опубліковано                                                                                                       | New terms version published                                                                                                            |
 
 ## 9. Frame index and checks
 
