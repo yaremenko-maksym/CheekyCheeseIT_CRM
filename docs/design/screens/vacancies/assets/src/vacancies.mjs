@@ -128,6 +128,14 @@ export const strings = {
     'The vacancy will be deleted for good. This cannot be undone.',
   ],
   delVacancy: ['Вакансія', 'Vacancy'],
+  // publish confirm: there is no PUBLISHED -> DRAFT transition, so publish asks first and has no undo
+  pubTitle: ['Опублікувати вакансію?', 'Publish the vacancy?'],
+  pubText: [
+    'Вона зʼявиться на сайті. Повернути її в чернетку не вийде, її можна лише закрити.',
+    'It appears on the website. It cannot go back to a draft; it can only be closed.',
+  ],
+  pubWas: ['Було', 'Was'],
+  pubBecomes: ['Стане', 'Becomes'],
   delStatus: ['Статус', 'Status'],
   delApps: ['Відгуків', 'Applications'],
   delete: ['Видалити', 'Delete'],
@@ -470,6 +478,12 @@ const undoToast = (pos, b = 44) =>
     pos,
     `<span style="color:var(--positive);flex:none">${icon('circle-check', { size: 18 })}</span><span class="grow col" style="min-width:0" role="status">${c('closedToast')}${c('closedSub', 'span', 'class="t-foot muted"')}</span><button type="button" class="btn ghost" style="color:var(--primary);min-height:${b}px;padding:0 10px">${c('cancel')}</button><i style="position:absolute;left:0;bottom:0;height:2px;width:62%;background:var(--primary);opacity:0.7"></i>`,
   )
+const pubBody = () =>
+  `${c('pubTitle', 'div', 'class="t-head" style="padding:0 20px"')}${c('pubText', 'div', 'class="t-foot muted" style="padding:4px 20px 0"')}<dl data-keytrack style="padding:8px 20px">${kv('delVacancy', fx(DETAIL.title))}${kv('pubWas', pill('stDraft', ''))}${kv('pubBecomes', pill('stPublished', ''))}</dl>`
+const pubSheet = (w) =>
+  `<div class="scrim"></div><div class="sheet" data-ov role="alertdialog" aria-modal="true" aria-label="${S.pubTitle[0]}" style="display:flex;flex-direction:column;padding-top:20px">${pubBody()}<div class="col" style="gap:8px;padding:8px 20px ${safeBottom(w) + 8}px"><button type="button" class="btn primary">${c('publish')}</button><button type="button" class="btn secondary">${c('cancel')}</button></div></div>`
+const pubDialog = (touch) =>
+  `${scrim}<div data-ov role="alertdialog" aria-modal="true" aria-label="${S.pubTitle[0]}" style="position:absolute;z-index:80;left:50%;top:50%;transform:translate(-50%,-50%);width:440px;padding:20px 0 16px;border-radius:16px;background:var(--popover);border:1px solid var(--border)">${pubBody()}<div class="row" style="gap:8px;padding:8px 20px 0;justify-content:flex-end">${btn('cancel', 'secondary', '', touch ? 44 : 36)}${btn('publish', 'primary', '', touch ? 44 : 36)}</div></div>`
 const confirmBody = () =>
   `${c('delTitle', 'div', 'class="t-head" style="padding:0 20px"')}${c('delText', 'div', 'class="t-foot muted" style="padding:4px 20px 0"')}<dl data-keytrack style="padding:8px 20px">${kv('delVacancy', fx(DETAIL.title))}${kv('delStatus', pill(DETAIL.st, ''))}${kv('delApps', fx(DETAIL.apps, 'class="num"'))}</dl>`
 const confirmSheet = (w) =>
@@ -709,6 +723,7 @@ function overlayFor(ov, w) {
     return { overlay: undoToast(pos, touch ? 44 : 32) }
   }
   if (ov === 'confirm') return { overlay: isPhone ? confirmSheet(w) : confirmDialog(touch) }
+  if (ov === 'publish') return { overlay: isPhone ? pubSheet(w) : pubDialog(touch) }
   return {}
 }
 function frameFor(base, w, h, { role = 'ADMIN', view = 'list', state = 'list', ov = '' } = {}) {
@@ -748,11 +763,21 @@ const VARIANTS = [
   ['detail', { view: 'details' }],
   ['edit', { view: 'details', ov: 'edit' }],
   ['close-undo', { view: 'details', ov: 'undo' }],
+  ['publish-confirm', { view: 'details', ov: 'publish' }],
   ['delete-confirm', { view: 'details', ov: 'confirm' }],
   ['applications', { view: 'apps' }],
   ['applications-empty', { view: 'apps-empty' }],
   ['application', { view: 'apps', ov: 'app' }],
 ]
 export function frames() {
-  return VARIANTS.flatMap(([base, o]) => SIZES.map(([w, h]) => frameFor(base, w, h, o)))
+  return VARIANTS.flatMap(([base, o]) =>
+    SIZES.map(([w, h]) => {
+      // publish-confirm: the vacancy behind the confirm is still a draft
+      const st = DETAIL.st
+      if (o.ov === 'publish') DETAIL.st = 'stDraft'
+      const f = frameFor(base, w, h, o)
+      DETAIL.st = st
+      return f
+    }),
+  )
 }

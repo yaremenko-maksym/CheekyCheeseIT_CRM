@@ -23,7 +23,8 @@ A1 decisions taken by the designer (reversible within one PR), recorded for the 
   stage. Desktop keeps the board (nine columns, horizontal scroll inside the board, never the page).
 - A1-2. Moving an interview on phone and tablet goes through «Дії > Перемістити» (a stage list sheet / dialog);
   drag and drop stays desktop only. A move saves at once with a snackbar «Перенесено на стадію «Технічна»» and
-  «Скасувати» (6 s). Today the board saves on drop with a toast and no undo.
+  «Скасувати» (6 s). Today the board saves on drop with a toast and no undo. A move to «Найнято» is the
+  exception: it asks to confirm first and has no undo (§5), because it creates other records.
 - A1-3. The detail sheet becomes a read view with a «Стадія» row that opens the same stage list, a primary
   «Приєднатися до дзвінка» (when `callUrl` exists) and «Редагувати» (opens today's edit form). The unsaved
   changes dialog («Незбережені зміни») stays with the form.
@@ -45,6 +46,11 @@ A1 decisions taken by the designer (reversible within one PR), recorded for the 
   оплати, Розмір команди, Бенефіти, Корпоративна техніка, Перегляд зарплати, Нотатки сеньйора, Загальні
   нотатки; «Зберегти»; «Видалити співбесіду?»), `CreateInterviewDialog`, `CreateProjectFromHiredDialog`
   («Створити проєкт?»), `LinkRecordingDialog`, `RecordingDetailDialog`, `RejoinTeamDialog`.
+- **Move to HIRED** (`interviews.service.ts` `move()`, BIZ-07, `project-interview-seed.service.ts`): for any
+  role that may move, the move to HIRED creates a DRAFT project (rate 0) and opens a senior approval in the
+  same transaction (idempotent: a card that already has `created_project_id` creates nothing new). After the
+  move, ADMIN and HR also see the prompt «Створити проєкт?»; «Так, перейти» opens the project flow, «Ні»
+  closes the prompt. The project and the approval exist either way.
 - **Teamless SENIOR**: «У вас немає активної команди» + «Створити або обрати команду».
 - **Unmatched** (`unmatched.tsx`, ADMIN): lead text, recording rows with transcript and analysis status,
   «Можливий збіг» / «Збіг не знайдено», «Прив'язати»; empty «Неприв'язаних записів немає»; error with
@@ -52,15 +58,16 @@ A1 decisions taken by the designer (reversible within one PR), recorded for the 
 
 ### 1.2 RBAC (API guards and the web constants)
 
-| Action                              | ADMIN       | HR          | SENIOR              |
-| ----------------------------------- | ----------- | ----------- | ------------------- |
-| See the board                       | all seniors | all seniors | own interviews only |
-| Senior selector, «Профіль»          | yes         | yes         | no                  |
-| Create, edit, move (incl. terminal) | yes         | yes         | yes                 |
-| Drag on desktop                     | yes         | yes         | no (menu only)      |
-| Delete                              | yes         | yes         | no                  |
-| Create a project from «Найнято»     | yes         | yes         | no                  |
-| Unmatched recordings                | yes         | no          | no                  |
+| Action                                                      | ADMIN       | HR          | SENIOR              |
+| ----------------------------------------------------------- | ----------- | ----------- | ------------------- |
+| See the board                                               | all seniors | all seniors | own interviews only |
+| Senior selector, «Профіль»                                  | yes         | yes         | no                  |
+| Create, edit, move (incl. terminal)                         | yes         | yes         | yes                 |
+| Drag on desktop                                             | yes         | yes         | no (menu only)      |
+| Delete                                                      | yes         | yes         | no                  |
+| Move to «Найнято» (creates a draft project and an approval) | yes         | yes         | yes                 |
+| Prompt «Створити проєкт?» after «Найнято»                   | yes         | yes         | no                  |
+| Unmatched recordings                                        | yes         | no          | no                  |
 
 Masked keys (checked): HR never renders `unmatched`; SENIOR never renders `unmatched`, `seniorAll`, `profile`,
 `delete`, `kSenior`; the teamless SENIOR also never renders `add`.
@@ -105,9 +112,15 @@ Heading = company (h2, wraps). Action row: «Приєднатися до дзв�
 ## 5. Stage move and «Найнято»
 
 - Stage list: nine rows, the current one marked «зараз» with a check. Picking another stage moves at once
-  and shows the snackbar.
-- Moving to «Найнято» as ADMIN or HR asks «Створити проєкт?» with the grid Компанія / Сеньйор / Стадія;
-  «Так, перейти» opens the project creation flow (owned by the projects screen), «Ні» keeps the move only.
+  and shows the snackbar, except «Найнято».
+- Picking «Найнято» (any role, menu or desktop drop) first asks «Перемістити на стадію «Найнято»?»
+  (`hired-confirm-*`): the text says a draft project and an approval request for the senior are created, the
+  grid Компанія / Сеньйор / Стадія, «Перемістити» / «Скасувати». «Скасувати» (or a dropped card) returns the
+  card to its stage; nothing is sent. No snackbar undo after the move: reverting the stage would leave the
+  project and the approval behind.
+- After the move, ADMIN and HR get today's prompt «Створити проєкт?» (`hired-*`) with the grid Компанія /
+  Сеньйор / Стадія; «Так, перейти» opens the project flow (owned by the projects screen), «Ні» closes the
+  prompt. The draft project and the approval already exist either way.
 
 ## 6. Unmatched recordings (ADMIN)
 
@@ -141,103 +154,106 @@ merged); when it lands, the board needs a MANAGER scope decision (§12).
 
 ## 10. Strings (`uk` / `en`)
 
-| Key                | uk                                                                      | en                                                                 |
-| ------------------ | ----------------------------------------------------------------------- | ------------------------------------------------------------------ |
-| `title`            | Співбесіди                                                              | Interviews                                                         |
-| `add`              | Нова співбесіда                                                         | New interview                                                      |
-| `stageLabel`       | Стадія                                                                  | Stage                                                              |
-| `SUBMITTED`        | Надіслано                                                               | Submitted                                                          |
-| `HR_SCREEN`        | HR-скринінг                                                             | HR screen                                                          |
-| `ENGLISH_CHECK`    | Англійська                                                              | English                                                            |
-| `TECH_INTERVIEW`   | Технічна                                                                | Technical                                                          |
-| `FINAL_INTERVIEW`  | Фінальна                                                                | Final                                                              |
-| `CLIENT_INTERVIEW` | З клієнтом                                                              | Client                                                             |
-| `OFFER_RECEIVED`   | Оффер                                                                   | Offer                                                              |
-| `HIRED`            | Найнято                                                                 | Hired                                                              |
-| `REJECTED`         | Відмова                                                                 | Rejected                                                           |
-| `seniorAll`        | Сеньйор: усі                                                            | Senior: all                                                        |
-| `profile`          | Профіль                                                                 | Profile                                                            |
-| `unmatched`        | Неприв’язані записи                                                     | Unmatched recordings                                               |
-| `actions`          | Дії                                                                     | Actions                                                            |
-| `call`             | Дзвінок                                                                 | Call                                                               |
-| `move`             | Перемістити                                                             | Move                                                               |
-| `moveTitle`        | Перемістити на стадію                                                   | Move to stage                                                      |
-| `current`          | зараз                                                                   | now                                                                |
-| `cancel`           | Скасувати                                                               | Cancel                                                             |
-| `movedToast`       | Перенесено на стадію «Технічна»                                         | Moved to the «Technical» stage                                     |
-| `emptyTitle`       | На цій стадії немає співбесід                                           | No interviews at this stage                                        |
-| `emptyText`        | Співбесіда з’явиться тут, коли її перемістять на цю стадію.             | An interview appears here once it is moved to this stage.          |
-| `errorTitle`       | Не вдалося завантажити співбесіди                                       | Could not load interviews                                          |
-| `errorText`        | Перевірте з’єднання та спробуйте ще раз.                                | Check the connection and try again.                                |
-| `retry`            | Спробувати ще раз                                                       | Try again                                                          |
-| `loading`          | Завантаження співбесід                                                  | Loading interviews                                                 |
-| `noTeamTitle`      | У вас немає активної команди                                            | You have no active team                                            |
-| `noTeamText`       | Доступ до співбесід відкриється, щойно ви створите або оберете команду. | Interviews open once you create or choose a team.                  |
-| `noTeamAction`     | Створити або обрати команду                                             | Create or choose a team                                            |
-| `detailBar`        | Співбесіда                                                              | Interview                                                          |
-| `close`            | Закрити                                                                 | Close                                                              |
-| `kSenior`          | Сеньйор                                                                 | Senior                                                             |
-| `kHr`              | HR                                                                      | HR                                                                 |
-| `kStage`           | Стадія                                                                  | Stage                                                              |
-| `kVacancy`         | Вакансія                                                                | Vacancy                                                            |
-| `kDomain`          | Домен                                                                   | Domain                                                             |
-| `kStack`           | Стек технологій                                                         | Tech stack                                                         |
-| `kPay`             | Тип оплати                                                              | Payment type                                                       |
-| `kTeam`            | Розмір команди                                                          | Team size                                                          |
-| `kCreated`         | Створено                                                                | Created                                                            |
-| `openVacancy`      | Відкрити вакансію                                                       | Open vacancy                                                       |
-| `join`             | Приєднатися до дзвінка                                                  | Join the call                                                      |
-| `edit`             | Редагувати                                                              | Edit                                                               |
-| `notesSenior`      | Нотатки сеньйора                                                        | Senior notes                                                       |
-| `notesGeneral`     | Загальні нотатки                                                        | General notes                                                      |
-| `readMore`         | Читати повністю                                                         | Read in full                                                       |
-| `delete`           | Видалити співбесіду                                                     | Delete interview                                                   |
-| `delTitle`         | Видалити співбесіду?                                                    | Delete interview?                                                  |
-| `delText`          | Співбесіду буде видалено безповоротно.                                  | The interview will be deleted for good.                            |
-| `kCompany`         | Компанія                                                                | Company                                                            |
-| `deleteShort`      | Видалити                                                                | Delete                                                             |
-| `hiredTitle`       | Створити проєкт?                                                        | Create a project?                                                  |
-| `hiredText`        | Проєкт буде створено на основі цієї співбесіди.                         | The project will be created from this interview.                   |
-| `hiredYes`         | Так, перейти                                                            | Yes, continue                                                      |
-| `hiredNo`          | Ні                                                                      | No                                                                 |
-| `formTitle`        | Нова співбесіда                                                         | New interview                                                      |
-| `fCompany`         | Назва компанії                                                          | Company name                                                       |
-| `fCompanyPh`       | Наприклад, Northwind Pay                                                | For example, Northwind Pay                                         |
-| `fVacancy`         | Посилання на вакансію                                                   | Vacancy link                                                       |
-| `fSenior`          | Сеньйор                                                                 | Senior                                                             |
-| `fStage`           | Стадія                                                                  | Stage                                                              |
-| `optional`         | (необов’язково)                                                         | (optional)                                                         |
-| `create`           | Створити                                                                | Create                                                             |
-| `unTitle`          | Неприв’язані записи                                                     | Unmatched recordings                                               |
-| `unLead`           | Записи Meeting Recorder, для яких співбесіду потрібно обрати вручну.    | Meeting Recorder recordings that need an interview chosen by hand. |
-| `back`             | Співбесіди                                                              | Interviews                                                         |
-| `trReady`          | Транскрипт готовий                                                      | Transcript ready                                                   |
-| `trWork`           | Транскрипт обробляється                                                 | Transcript in progress                                             |
-| `anReady`          | Аналіз готовий                                                          | Analysis ready                                                     |
-| `anWork`           | Аналіз обробляється                                                     | Analysis in progress                                               |
-| `maybe`            | Можливий збіг                                                           | Possible match                                                     |
-| `noMatch`          | Збіг не знайдено                                                        | No match found                                                     |
-| `link`             | Прив’язати                                                              | Link                                                               |
-| `unEmptyTitle`     | Неприв’язаних записів немає                                             | No unmatched recordings                                            |
-| `unEmptyText`      | Кожен запис уже прив’язано до співбесіди.                               | Every recording is linked to an interview.                         |
+| Key                | uk                                                                                                       | en                                                                                                         |
+| ------------------ | -------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
+| `title`            | Співбесіди                                                                                               | Interviews                                                                                                 |
+| `add`              | Нова співбесіда                                                                                          | New interview                                                                                              |
+| `stageLabel`       | Стадія                                                                                                   | Stage                                                                                                      |
+| `SUBMITTED`        | Надіслано                                                                                                | Submitted                                                                                                  |
+| `HR_SCREEN`        | HR-скринінг                                                                                              | HR screen                                                                                                  |
+| `ENGLISH_CHECK`    | Англійська                                                                                               | English                                                                                                    |
+| `TECH_INTERVIEW`   | Технічна                                                                                                 | Technical                                                                                                  |
+| `FINAL_INTERVIEW`  | Фінальна                                                                                                 | Final                                                                                                      |
+| `CLIENT_INTERVIEW` | З клієнтом                                                                                               | Client                                                                                                     |
+| `OFFER_RECEIVED`   | Оффер                                                                                                    | Offer                                                                                                      |
+| `HIRED`            | Найнято                                                                                                  | Hired                                                                                                      |
+| `REJECTED`         | Відмова                                                                                                  | Rejected                                                                                                   |
+| `seniorAll`        | Сеньйор: усі                                                                                             | Senior: all                                                                                                |
+| `profile`          | Профіль                                                                                                  | Profile                                                                                                    |
+| `unmatched`        | Неприв’язані записи                                                                                      | Unmatched recordings                                                                                       |
+| `actions`          | Дії                                                                                                      | Actions                                                                                                    |
+| `call`             | Дзвінок                                                                                                  | Call                                                                                                       |
+| `move`             | Перемістити                                                                                              | Move                                                                                                       |
+| `moveTitle`        | Перемістити на стадію                                                                                    | Move to stage                                                                                              |
+| `current`          | зараз                                                                                                    | now                                                                                                        |
+| `cancel`           | Скасувати                                                                                                | Cancel                                                                                                     |
+| `movedToast`       | Перенесено на стадію «Технічна»                                                                          | Moved to the «Technical» stage                                                                             |
+| `emptyTitle`       | На цій стадії немає співбесід                                                                            | No interviews at this stage                                                                                |
+| `emptyText`        | Співбесіда з’явиться тут, коли її перемістять на цю стадію.                                              | An interview appears here once it is moved to this stage.                                                  |
+| `errorTitle`       | Не вдалося завантажити співбесіди                                                                        | Could not load interviews                                                                                  |
+| `errorText`        | Перевірте з’єднання та спробуйте ще раз.                                                                 | Check the connection and try again.                                                                        |
+| `retry`            | Спробувати ще раз                                                                                        | Try again                                                                                                  |
+| `loading`          | Завантаження співбесід                                                                                   | Loading interviews                                                                                         |
+| `noTeamTitle`      | У вас немає активної команди                                                                             | You have no active team                                                                                    |
+| `noTeamText`       | Доступ до співбесід відкриється, щойно ви створите або оберете команду.                                  | Interviews open once you create or choose a team.                                                          |
+| `noTeamAction`     | Створити або обрати команду                                                                              | Create or choose a team                                                                                    |
+| `detailBar`        | Співбесіда                                                                                               | Interview                                                                                                  |
+| `close`            | Закрити                                                                                                  | Close                                                                                                      |
+| `kSenior`          | Сеньйор                                                                                                  | Senior                                                                                                     |
+| `kHr`              | HR                                                                                                       | HR                                                                                                         |
+| `kStage`           | Стадія                                                                                                   | Stage                                                                                                      |
+| `kVacancy`         | Вакансія                                                                                                 | Vacancy                                                                                                    |
+| `kDomain`          | Домен                                                                                                    | Domain                                                                                                     |
+| `kStack`           | Стек технологій                                                                                          | Tech stack                                                                                                 |
+| `kPay`             | Тип оплати                                                                                               | Payment type                                                                                               |
+| `kTeam`            | Розмір команди                                                                                           | Team size                                                                                                  |
+| `kCreated`         | Створено                                                                                                 | Created                                                                                                    |
+| `openVacancy`      | Відкрити вакансію                                                                                        | Open vacancy                                                                                               |
+| `join`             | Приєднатися до дзвінка                                                                                   | Join the call                                                                                              |
+| `edit`             | Редагувати                                                                                               | Edit                                                                                                       |
+| `notesSenior`      | Нотатки сеньйора                                                                                         | Senior notes                                                                                               |
+| `notesGeneral`     | Загальні нотатки                                                                                         | General notes                                                                                              |
+| `readMore`         | Читати повністю                                                                                          | Read in full                                                                                               |
+| `delete`           | Видалити співбесіду                                                                                      | Delete interview                                                                                           |
+| `delTitle`         | Видалити співбесіду?                                                                                     | Delete interview?                                                                                          |
+| `delText`          | Співбесіду буде видалено безповоротно.                                                                   | The interview will be deleted for good.                                                                    |
+| `kCompany`         | Компанія                                                                                                 | Company                                                                                                    |
+| `deleteShort`      | Видалити                                                                                                 | Delete                                                                                                     |
+| `hiredTitle`       | Створити проєкт?                                                                                         | Create a project?                                                                                          |
+| `hiredText`        | Проєкт буде створено на основі цієї співбесіди.                                                          | The project will be created from this interview.                                                           |
+| `hiredYes`         | Так, перейти                                                                                             | Yes, continue                                                                                              |
+| `hiredNo`          | Ні                                                                                                       | No                                                                                                         |
+| `hcTitle`          | Перемістити на стадію «Найнято»?                                                                         | Move to the «Hired» stage?                                                                                 |
+| `hcText`           | Буде створено чернетку проєкту і запит на погодження для сеньйора. Скасувати цей перехід потім не вийде. | This creates a draft project and an approval request for the senior. The move cannot be undone afterwards. |
+| `hcYes`            | Перемістити                                                                                              | Move                                                                                                       |
+| `formTitle`        | Нова співбесіда                                                                                          | New interview                                                                                              |
+| `fCompany`         | Назва компанії                                                                                           | Company name                                                                                               |
+| `fCompanyPh`       | Наприклад, Northwind Pay                                                                                 | For example, Northwind Pay                                                                                 |
+| `fVacancy`         | Посилання на вакансію                                                                                    | Vacancy link                                                                                               |
+| `fSenior`          | Сеньйор                                                                                                  | Senior                                                                                                     |
+| `fStage`           | Стадія                                                                                                   | Stage                                                                                                      |
+| `optional`         | (необов’язково)                                                                                          | (optional)                                                                                                 |
+| `create`           | Створити                                                                                                 | Create                                                                                                     |
+| `unTitle`          | Неприв’язані записи                                                                                      | Unmatched recordings                                                                                       |
+| `unLead`           | Записи Meeting Recorder, для яких співбесіду потрібно обрати вручну.                                     | Meeting Recorder recordings that need an interview chosen by hand.                                         |
+| `back`             | Співбесіди                                                                                               | Interviews                                                                                                 |
+| `trReady`          | Транскрипт готовий                                                                                       | Transcript ready                                                                                           |
+| `trWork`           | Транскрипт обробляється                                                                                  | Transcript in progress                                                                                     |
+| `anReady`          | Аналіз готовий                                                                                           | Analysis ready                                                                                             |
+| `anWork`           | Аналіз обробляється                                                                                      | Analysis in progress                                                                                       |
+| `maybe`            | Можливий збіг                                                                                            | Possible match                                                                                             |
+| `noMatch`          | Збіг не знайдено                                                                                         | No match found                                                                                             |
+| `link`             | Прив’язати                                                                                               | Link                                                                                                       |
+| `unEmptyTitle`     | Неприв’язаних записів немає                                                                              | No unmatched recordings                                                                                    |
+| `unEmptyText`      | Кожен запис уже прив’язано до співбесіди.                                                                | Every recording is linked to an interview.                                                                 |
 
 ## 11. Frame index
 
-16 variants × 5 widths = 80 frames in `assets/interviews/`: `list`, `loading`, `empty-stage`, `error`,
-`detail`, `create`, `move`, `move-undo`, `hired`, `delete-confirm`, `hr`, `senior`, `senior-detail`,
+17 variants × 5 widths = 85 frames in `assets/interviews/`: `list`, `loading`, `empty-stage`, `error`,
+`detail`, `create`, `move`, `move-undo`, `hired-confirm`, `hired`, `delete-confirm`, `hr`, `senior`, `senior-detail`,
 `senior-no-team`, `unmatched`, `unmatched-empty`.
 
 ## 12. Open points (owner: money / RBAC / data)
 
 - MANAGER: the interviews API admits ADMIN, SENIOR, HR. When the MANAGER scope PRs land, decide what MANAGER
   sees. Recommendation: the HR variant scoped to the MANAGER's teams.
-- «Найнято» creates a project, and a project carries rates (money). The prompt only routes into the projects
-  flow and moves no money itself. Recommendation: keep it a prompt, with the money confirm living in the
-  project creation flow.
+- «Найнято» creates a DRAFT project (rate 0) and a senior approval at once, for every role that may move
+  (SENIOR included). Drawn as today plus a confirm before the move; no API change. The money confirm (rate,
+  share) stays in the project and approval flows. Recommendation: keep it so.
 
 ## 13. For the coder
 
 - One layout mounted per class: the board under `lg` is not rendered (no hidden board on the phone).
 - One query for the board; the phone list is a `select` by stage on the same key.
-- Stage moves: optimistic, snackbar undo calls the inverse move within 6 s.
-- `INDEX.md` still points at the removed `kanban.md`; Master updates the index.
+- Stage moves: optimistic, snackbar undo calls the inverse move within 6 s. Not for «Найнято»: confirm first,
+  no optimistic move, no undo.

@@ -73,6 +73,13 @@ export const strings = {
     'The project will be created from this interview.',
   ],
   hiredYes: ['Так, перейти', 'Yes, continue'],
+  // a move to HIRED creates a DRAFT project and a senior approval in one transaction: confirm first, no undo
+  hcTitle: ['Перемістити на стадію «Найнято»?', 'Move to the «Hired» stage?'],
+  hcText: [
+    'Буде створено чернетку проєкту і запит на погодження для сеньйора. Скасувати цей перехід потім не вийде.',
+    'This creates a draft project and an approval request for the senior. The move cannot be undone afterwards.',
+  ],
+  hcYes: ['Перемістити', 'Move'],
   hiredNo: ['Ні', 'No'],
   formTitle: ['Нова співбесіда', 'New interview'],
   fCompany: ['Назва компанії', 'Company name'],
@@ -461,6 +468,17 @@ function overlayFor(ov, w, role) {
       : `right:24px;bottom:24px;width:${touch ? 360 : 400}px`
     return { overlay: undoToast(pos, touch ? 44 : 32) }
   }
+  if (ov === 'hired-confirm')
+    return {
+      overlay: alertBox(w, {
+        label: S.hcTitle[0],
+        title: 'hcTitle',
+        text: 'hcText',
+        grid: `${kv('kCompany', fx('Atlas Freight'))}${kv('kSenior', fx('Андрій Кравчук'))}${kv('kStage', c('HIRED'))}`,
+        yes: 'hcYes',
+        no: 'cancel',
+      }),
+    }
   if (ov === 'hired')
     return {
       overlay: alertBox(w, {
@@ -671,6 +689,7 @@ const VARIANTS = [
   ['create', { ov: 'create' }],
   ['move', { ov: 'move' }],
   ['move-undo', { ov: 'undo' }],
+  ['hired-confirm', { ov: 'hired-confirm' }],
   ['hired', { ov: 'hired' }],
   ['delete-confirm', { ov: 'delete' }],
   ['hr', { role: 'HR' }],

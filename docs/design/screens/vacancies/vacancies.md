@@ -22,8 +22,9 @@ A1 decisions taken by the designer (reversible within one PR), recorded for the 
 - A1-2. The detail page drops the inline edit form. The `Деталі` tab is a read view (label/value grid);
   «Редагувати» opens the same form as «Нова вакансія» (the `VacancySheet` fields, already shared through
   `VacancyFormFields`). The form keeps its explicit «Зберегти»: it is a multi-field draft, not a single edit.
-- A1-3. Status changes («Опублікувати», «Закрити вакансію», «Відновити») save at once with a snackbar and
-  «Скасувати» (6 s). They move no money. Today «Закрити» runs without a confirm; nothing new is asked.
+- A1-3. «Закрити вакансію» and «Відновити» save at once with a snackbar and «Скасувати» (6 s): each has an
+  inverse transition (PUBLISHED → CLOSED, CLOSED → PUBLISHED). «Опублікувати» asks to confirm first and has no
+  undo: `VALID_TRANSITIONS` has no PUBLISHED → DRAFT, so an undo would answer 409 with the vacancy public.
 - A1-4. The phone status filter shortens nothing. Today the phone shows «Опубл.», «Черн.», «Закр.»; v2 uses one
   scrollable chip row with full labels and a separate count, so the labels never change per class.
 - A1-5. The application status (Новий / Переглянуто / Відмова) moves from the row's Select into the application
@@ -146,6 +147,9 @@ asks to confirm with a label/value grid (Кандидат, Отримано, Р�
 - «Видалити вакансію?»: phone action sheet, tablet/desktop dialog 440. Text «Вакансію буде видалено
   назавжди. Цю дію не можна скасувати.» plus the grid Вакансія / Статус / Відгуків. Buttons «Видалити»
   (destructive text) and «Скасувати» (bold).
+- «Опублікувати вакансію?» (`publish-confirm-*`): phone action sheet, tablet/desktop dialog 440. Text «Вона
+  зʼявиться на сайті. Повернути її в чернетку не вийде, її можна лише закрити.» plus the grid Вакансія / Було
+  (Чернетка) / Стане (Опублікована). Buttons «Опублікувати» (primary) and «Скасувати». No snackbar undo after.
 - «Вакансію закрито» + «Вона зникла із сайту» + «Скасувати», 6 s progress line, phone above the tab bar,
   tablet/desktop bottom-right. Never pushes content.
 
@@ -159,7 +163,7 @@ asks to confirm with a label/value grid (Кандидат, Отримано, Р�
 | Error          | `role=alert` block, «Спробувати ще раз» (new)         | same                    | `error-*`              |
 | Offline        | banner under the title, cached list                   | banner above the filter | `offline-*`            |
 | Apps empty     | «Поки немає відгуків», «На сайті»                     | same                    | `applications-empty-*` |
-| Success        | snackbar (close / publish / restore / status)         | same                    | `close-undo-*`         |
+| Success        | snackbar (close / restore)                            | same                    | `close-undo-*`         |
 
 The filter, the title block and the tabs never move between states (nothing jumps).
 
@@ -289,6 +293,10 @@ Every visible string of the frames; the checker (`strings.mjs`) compares this ta
 | `delTitle`        | Видалити вакансію?                                                                      | Delete vacancy?                                                                        |
 | `delText`         | Вакансію буде видалено назавжди. Цю дію не можна скасувати.                             | The vacancy will be deleted for good. This cannot be undone.                           |
 | `delVacancy`      | Вакансія                                                                                | Vacancy                                                                                |
+| `pubTitle`        | Опублікувати вакансію?                                                                  | Publish the vacancy?                                                                   |
+| `pubText`         | Вона зʼявиться на сайті. Повернути її в чернетку не вийде, її можна лише закрити.       | It appears on the website. It cannot go back to a draft; it can only be closed.        |
+| `pubWas`          | Було                                                                                    | Was                                                                                    |
+| `pubBecomes`      | Стане                                                                                   | Becomes                                                                                |
 | `delStatus`       | Статус                                                                                  | Status                                                                                 |
 | `delApps`         | Відгуків                                                                                | Applications                                                                           |
 | `delete`          | Видалити                                                                                | Delete                                                                                 |
@@ -296,9 +304,9 @@ Every visible string of the frames; the checker (`strings.mjs`) compares this ta
 
 ## 12. Frame index
 
-15 variants × 5 widths (320, 375, 768, 1024, 1440) = 75 frames in `assets/vacancies/`:
+16 variants × 5 widths (320, 375, 768, 1024, 1440) = 80 frames in `assets/vacancies/`:
 `list`, `loading`, `empty`, `filtered-empty`, `error`, `offline`, `create`, `hr`, `detail`, `edit`,
-`close-undo`, `delete-confirm`, `applications`, `applications-empty`, `application`.
+`close-undo`, `publish-confirm`, `delete-confirm`, `applications`, `applications-empty`, `application`.
 
 Checks (`node assets/src/render.mjs`): measure (overflow, off-grid rows, targets, wrapped controls, centred
 phone title), contrast, strings (table, unmapped copy, «·» «—» «…» over the whole page), asserts (one h1,
@@ -317,5 +325,6 @@ stable bars per width).
   query key `['vacancies']`, `select` per layout).
 - Reuse `VacancyFormFields`, `VacancySalaryFields`, `VacancyTranslationFields`, `VacancySeoFields` in the
   form sheet/panel; do not duplicate field JSX.
-- Status mutations: optimistic, snackbar with «Скасувати» calls the inverse PATCH within 6 s.
+- Close and restore: optimistic, snackbar with «Скасувати» calls the inverse PATCH within 6 s. Publish: confirm
+  first, then PATCH; no undo (no PUBLISHED → DRAFT transition).
 - New strings go through Lingui (`uk` + `en`).
