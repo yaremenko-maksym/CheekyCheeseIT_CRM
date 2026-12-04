@@ -1,0 +1,469 @@
+/**
+ * Public invoice verification — `/invoice/v/:transactionId` (design v2, Task 1.4).
+ * Spec: `docs/design/screens/public-invoice/public-invoice.md`.
+ *
+ * Reachable without authentication (the QR code on the signed PDF resolves
+ * here). Raw `fetch` with `credentials: 'omit'`, not the shared axios
+ * instance: that one carries credentials and a 401 → /login interceptor.
+ * The page renders only the public projection; `mixedCurrency` is stripped at
+ * parse time and never reaches the UI (open owner question, backlog item 83).
+ */
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
+import { useQuery } from '@tanstack/react-query'
+import {
+  CircleAlert,
+  CircleCheck,
+  FileSignature,
+  FileX,
+  Printer,
+  RotateCw,
+  Share2,
+  WifiOff,
+} from 'lucide-react'
+import { toast } from 'sonner'
+import { Trans, useLingui } from '@lingui/react/macro'
+import { i18n, type MessageDescriptor } from '@lingui/core'
+import { msg } from '@lingui/core/macro'
+import { formatDate, invoiceVerifyResponseSchema, type InvoiceVerifyResponse } from '@crm/shared'
+import { useLocale } from '@/lib/i18n'
+import { formatAmount } from '@/lib/format-amount'
+import { cn } from '@/lib/utils'
+import { BrandMark } from '@/components/brand-mark'
+import { Button } from '@/components/ui/button'
+import { Skeleton } from '@/components/ui/skeleton'
+import { canonicalVerifyUrl, shareVerifyUrl } from './share'
+
+// Dot access: bracket access to `import.meta.env.VITE_*` is not statically
+// foldable by Vite (task-telemetry-env-gate hotfix).
+const API_URL =
+  (typeof import.meta !== 'undefined' && import.meta.env
+    ? (import.meta.env.VITE_API_URL as string | undefined)
+    : undefined) ?? 'http://localhost:3001/api'
+
+const publicVerifySchema = invoiceVerifyResponseSchema.omit({ mixedCurrency: true })
+type PublicVerify = Omit<InvoiceVerifyResponse, 'mixedCurrency'>
+
+type VerifyFailure = 'unavailable' | 'network' | 'service'
+
+class VerifyError extends Error {
+  constructor(readonly kind: VerifyFailure) {
+    super(kind)
+  }
+}
+
+async function fetchVerify(transactionId: string): Promise<PublicVerify> {
+  let res: Response
+  try {
+    res = await fetch(`${API_URL}/invoices/verify/${encodeURIComponent(transactionId)}`, {
+      method: 'GET',
+      credentials: 'omit',
+    })
+  } catch {
+    throw new VerifyError('network')
+  }
+  // 400 malformed link and 404 (missing, unsigned, revoked) look the same to the reader.
+  if (res.status === 400 || res.status === 404) throw new VerifyError('unavailable')
+  if (!res.ok) throw new VerifyError('service')
+  const parsed = publicVerifySchema.safeParse(await res.json().catch(() => null))
+  if (!parsed.success) throw new VerifyError('service')
+  return parsed.data
+}
+
+// Labels with `context`: the same uk source carries a different en wording elsewhere in the CRM.
+const TYPE_LABEL = {
+  SENIOR_INCOME: msg({
+    message: 'Акт виконаних робіт (дохід сеньйора)',
+    context: 'public-invoice',
+  }),
+  SALARY: msg`Виплата зарплати`,
+} satisfies Record<PublicVerify['type'], MessageDescriptor>
+
+const STATUS_LABEL = {
+  PENDING: msg`Очікує підпису`,
+  SIGNED: msg`Підписано повністю`,
+} satisfies Record<PublicVerify['status'], MessageDescriptor>
+
+const ROLE_LABEL = {
+  COMPANY: msg`Компанія`,
+  COUNTERPARTY: msg`Контрагент`,
+} satisfies Record<PublicVerify['signatures'][number]['role'], MessageDescriptor>
+
+const COLUMN = 'mx-auto w-[min(100%_-_32px,800px)] sm:w-[min(100%_-_64px,800px)] print:w-full'
+const FOCUS =
+  'focus-visible:ring-0 focus-visible:ring-offset-0 focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-offset-[3px] focus-visible:outline-primary'
+const ACTION = cn('h-auto min-h-11 whitespace-normal px-2.5 py-2 text-[15px] leading-5', FOCUS)
+const DOCUMENT = 'rounded-lg border border-border bg-card print:rounded-none print:border-0'
+const SECTION = 'border-t border-border p-4 sm:px-6 print:px-0'
+const H2 = 'mb-2 text-[17px] leading-[22px] font-semibold'
+const FOOT = 'text-[13px] leading-[18px]'
+const SIG_GRID = 'sm:grid sm:grid-cols-[112px_minmax(0,1fr)_156px_100px] sm:gap-3'
+
+export function PublicInvoicePage({ transactionId }: { transactionId: string }) {
+  const { t } = useLingui()
+  const headingRef = useRef<HTMLHeadingElement>(null)
+  const retried = useRef(false)
+  const query = useQuery<PublicVerify, VerifyError>({
+    queryKey: ['invoice-verify', transactionId],
+    queryFn: () => fetchVerify(transactionId),
+    retry: false,
+    staleTime: 60_000,
+  })
+  // A retry of a never-successful query resets it to `pending`; keep the notice
+  // (and the focused Retry button) on screen until the retry settles.
+  const [retryingFrom, setRetryingFrom] = useState<VerifyFailure | null>(null)
+  const busy = query.isFetching
+  // A failure, including a background refresh, clears the rendered invoice.
+  const failure = query.isError ? query.error.kind : busy ? retryingFrom : null
+  const invoice = failure ? undefined : query.data
+  const loading = query.status === 'pending' && !failure
+
+  useEffect(() => {
+    if (invoice && retried.current) {
+      retried.current = false
+      headingRef.current?.focus()
+    }
+  }, [invoice])
+
+  const onRetry = () => {
+    if (busy || !failure) return
+    retried.current = true
+    setRetryingFrom(failure)
+    void query.refetch({ cancelRefetch: false }).finally(() => setRetryingFrom(null))
+  }
+
+  const onShare = async () => {
+    const url = canonicalVerifyUrl(window.location.origin, transactionId)
+    const outcome = await shareVerifyUrl(url, navigator)
+    if (outcome === 'copied') toast.success(t`Посилання скопійовано`)
+    if (outcome === 'failed')
+      toast.error(t`Не вдалося поділитися. Скопіюйте посилання з адресного рядка.`)
+  }
+
+  const notices: Record<VerifyFailure, { title: string; help: string; icon: ReactNode }> = {
+    unavailable: {
+      title: t`Рахунок недоступний`,
+      help: t`Перевірте посилання або QR-код. За потреби попросіть відправника надіслати актуальне посилання.`,
+      icon: <FileX aria-hidden className="mt-px size-5" />,
+    },
+    network: {
+      title: t`Немає з’єднання`,
+      help: t`Перевірте інтернет-з’єднання та спробуйте ще раз.`,
+      icon: <WifiOff aria-hidden className="mt-px size-5" />,
+    },
+    service: {
+      title: t`Не вдалося перевірити рахунок`,
+      help: t`Спробуйте ще раз пізніше.`,
+      icon: <CircleAlert aria-hidden className="mt-px size-5" />,
+    },
+  }
+  const announcement = loading ? t`Перевіряємо рахунок` : failure ? notices[failure].title : ''
+
+  return (
+    <div className="public-invoice min-h-dvh bg-background text-foreground">
+      <header className="border-b border-border bg-card print:border-0">
+        <div
+          className={cn(
+            COLUMN,
+            'grid min-h-14 grid-cols-[auto_minmax(0,1fr)_auto] items-center sm:min-h-16',
+          )}
+        >
+          <div className="flex items-center gap-2">
+            <BrandMark variant="flat" className="size-7 text-primary print:text-foreground" />
+            <span aria-hidden className="hidden text-[15px] leading-5 font-semibold sm:inline">
+              CheekyCheeseIT
+            </span>
+          </div>
+          <h1
+            ref={headingRef}
+            tabIndex={-1}
+            className="col-start-2 text-center text-[17px] leading-[22px] font-semibold outline-none sm:col-start-3 sm:text-end"
+          >
+            <Trans>Перевірка рахунку</Trans>
+          </h1>
+          <span aria-hidden className="w-7 sm:hidden" />
+        </div>
+      </header>
+
+      <p role="status" className="sr-only">
+        {announcement}
+      </p>
+
+      <main
+        className={cn(COLUMN, 'pt-6 pb-8 sm:py-8 print:pt-4 print:pb-0')}
+        aria-busy={loading || undefined}
+      >
+        <div
+          data-testid="invoice-verify-actions"
+          className={cn(
+            'mb-4 grid grid-cols-2 gap-2 sm:grid-cols-[156px_120px] sm:justify-end print:hidden',
+            !invoice && 'invisible',
+          )}
+          aria-hidden={!invoice || undefined}
+          inert={!invoice || undefined}
+        >
+          <Button className={ACTION} onClick={() => void onShare()}>
+            <Share2 aria-hidden />
+            <Trans>Поділитися</Trans>
+          </Button>
+          <Button variant="secondary" className={ACTION} onClick={() => window.print()}>
+            <Printer aria-hidden />
+            <Trans>Друк</Trans>
+          </Button>
+        </div>
+
+        {loading ? (
+          <LoadingDocument />
+        ) : failure ? (
+          <section
+            data-testid="invoice-verify-error"
+            className={cn(
+              DOCUMENT,
+              'grid grid-cols-[20px_minmax(0,1fr)] gap-3 p-4 sm:px-6 print:hidden',
+            )}
+          >
+            {notices[failure].icon}
+            <div className="min-w-0">
+              <h2
+                data-testid="invoice-verify-error-message"
+                className="text-[20px] leading-[26px] font-semibold tracking-[-0.01em]"
+              >
+                {notices[failure].title}
+              </h2>
+              <p className="mt-1 text-[15px] leading-5 text-muted-foreground">
+                {notices[failure].help}
+              </p>
+              {failure !== 'unavailable' && (
+                <Button
+                  className={cn(ACTION, 'mt-3 px-4')}
+                  aria-disabled={busy || undefined}
+                  onClick={onRetry}
+                >
+                  <RotateCw aria-hidden />
+                  <Trans context="public-invoice">Повторити</Trans>
+                </Button>
+              )}
+            </div>
+          </section>
+        ) : invoice ? (
+          <InvoiceDocument invoice={invoice} checkedAt={query.dataUpdatedAt} />
+        ) : null}
+      </main>
+    </div>
+  )
+}
+
+function InvoiceDocument({ invoice, checkedAt }: { invoice: PublicVerify; checkedAt: number }) {
+  const { t } = useLingui()
+  const locale = useLocale()
+  const detailsId = useId()
+  const signaturesId = useId()
+  const signed = invoice.status === 'SIGNED'
+  const checked = new Date(checkedAt)
+  const columns = [
+    t`Сторона`,
+    t({ message: 'Підписант', context: 'public-invoice' }),
+    t({ message: 'Дата підпису', context: 'public-invoice' }),
+    t`Хеш PDF (8)`,
+  ]
+
+  return (
+    <article
+      data-testid="invoice-verify-success"
+      className={cn(
+        DOCUMENT,
+        'motion-safe:animate-in motion-safe:fade-in-0 motion-safe:duration-200',
+      )}
+    >
+      <div className="grid min-h-[108px] content-center gap-3 p-4 break-inside-avoid sm:p-6 print:px-0">
+        <p
+          data-testid="invoice-verify-status-heading"
+          className={cn(
+            FOOT,
+            'inline-flex items-center gap-1.5 justify-self-start rounded-full bg-surface px-2 py-1 print:bg-transparent print:px-0',
+          )}
+        >
+          {signed ? (
+            <CircleCheck aria-hidden className="size-4 text-emerald-400 print:text-foreground" />
+          ) : (
+            <FileSignature aria-hidden className="size-4 text-muted-foreground" />
+          )}
+          {i18n._(STATUS_LABEL[invoice.status])}
+        </p>
+        <p className="flex min-h-[34px] flex-wrap items-baseline justify-between gap-x-2">
+          <span className="text-[15px] leading-5 text-muted-foreground">
+            <Trans>Сума</Trans>
+          </span>
+          <strong
+            data-testid="invoice-verify-amount"
+            className="ms-auto min-w-0 text-end text-[28px] leading-[34px] font-bold tracking-[-0.02em] tabular-nums [overflow-wrap:break-word]"
+          >
+            {formatAmount(invoice.amount, invoice.currency)}
+          </strong>
+        </p>
+      </div>
+
+      <section aria-labelledby={detailsId} className={SECTION}>
+        <h2 id={detailsId} className={H2}>
+          <Trans>Деталі рахунку</Trans>
+        </h2>
+        <dl className="divide-y divide-border text-[15px] leading-5">
+          <DetailRow label={t`Тип`}>{i18n._(TYPE_LABEL[invoice.type])}</DetailRow>
+          <DetailRow label={t`ID транзакції`}>
+            <code className="font-mono text-xs">{invoice.transactionId}</code>
+          </DetailRow>
+        </dl>
+      </section>
+
+      <section aria-labelledby={signaturesId} className={SECTION}>
+        <h2 id={signaturesId} data-testid="invoice-verify-signatures-count" className={H2}>
+          <Trans>Підписи ({invoice.signatures.length} з 2)</Trans>
+        </h2>
+        {invoice.signatures.length === 0 ? (
+          <p className="text-[15px] leading-5 text-muted-foreground">
+            <Trans>Підписів немає</Trans>
+          </p>
+        ) : (
+          // CSS changes the presentation only; explicit roles keep table semantics
+          // once `display` is no longer `table`.
+          <table
+            role="table"
+            aria-labelledby={signaturesId}
+            data-testid="invoice-verify-signatures-table"
+            className="block w-full text-[15px] leading-5"
+          >
+            <thead role="rowgroup" className="sr-only sm:not-sr-only sm:block">
+              <tr
+                role="row"
+                className={cn(FOOT, SIG_GRID, 'border-b border-border py-2 text-muted-foreground')}
+              >
+                {columns.map((label) => (
+                  <th
+                    key={label}
+                    role="columnheader"
+                    scope="col"
+                    className="text-start font-normal"
+                  >
+                    {label}
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody role="rowgroup" className="block divide-y divide-border">
+              {invoice.signatures.map((s, i) => (
+                <tr
+                  key={`${s.role}-${i}`}
+                  role="row"
+                  className={cn('grid gap-1.5 py-3 break-inside-avoid', SIG_GRID)}
+                >
+                  <SigCell label={columns[0]}>{i18n._(ROLE_LABEL[s.role])}</SigCell>
+                  <SigCell label={columns[1]}>{s.signerName}</SigCell>
+                  <SigCell label={columns[2]}>
+                    <time dateTime={s.signedAt} className={cn(FOOT, 'tabular-nums')}>
+                      {formatDate(s.signedAt, locale, 'dateTimeWithYear')}
+                    </time>
+                  </SigCell>
+                  <SigCell label={columns[3]}>
+                    <code className="font-mono text-xs">{s.pdfHashShort}</code>
+                  </SigCell>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+      </section>
+
+      <footer
+        className={cn(
+          FOOT,
+          'flex min-h-[52px] flex-wrap justify-between gap-x-4 gap-y-0.5 border-t border-border p-4 text-muted-foreground sm:px-6 print:px-0',
+        )}
+      >
+        <span>
+          <Trans>Перевірено системою CheekyCheeseIT CRM</Trans>
+        </span>
+        <time dateTime={checked.toISOString()} className="tabular-nums">
+          {formatDate(checked, locale, 'dateTimeWithYear')}
+        </time>
+      </footer>
+    </article>
+  )
+}
+
+function DetailRow({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <div className="grid min-h-[38px] grid-cols-[100px_minmax(0,1fr)] gap-3 py-2 break-inside-avoid sm:grid-cols-[148px_minmax(0,1fr)]">
+      <dt className="text-muted-foreground">{label}</dt>
+      <dd className="min-w-0 [overflow-wrap:anywhere]">{children}</dd>
+    </div>
+  )
+}
+
+function SigCell({ label, children }: { label: string | undefined; children: ReactNode }) {
+  return (
+    <td role="cell" className="grid grid-cols-[100px_minmax(0,1fr)] items-baseline gap-3 sm:block">
+      <span aria-hidden className={cn(FOOT, 'text-muted-foreground sm:hidden')}>
+        {label}
+      </span>
+      <span className="min-w-0 [overflow-wrap:anywhere]">{children}</span>
+    </td>
+  )
+}
+
+const SK = 'motion-reduce:animate-none'
+
+/** Neutral placeholders in the same tracks as the two-signature reference. */
+function LoadingDocument() {
+  const line = (w: string, h = 'h-3') => (
+    <Skeleton className={cn(SK, 'my-[3px] max-w-full', w, h)} />
+  )
+  return (
+    <article data-testid="invoice-verify-loading" aria-hidden className={DOCUMENT}>
+      <div className="grid min-h-[108px] content-center gap-3 p-4 sm:p-6">
+        {line('w-[136px]')}
+        <div className="flex min-h-[34px] items-center justify-between gap-2">
+          {line('w-11')}
+          {line('w-[156px]', 'h-6')}
+        </div>
+      </div>
+      <div className={SECTION}>
+        <div className="mb-2 flex min-h-[22px] items-center">{line('w-[126px]', 'h-4')}</div>
+        {[0, 1].map((k) => (
+          <div
+            key={k}
+            className="grid min-h-[38px] grid-cols-[100px_minmax(0,1fr)] gap-3 border-border py-2 not-first:border-t sm:grid-cols-[148px_minmax(0,1fr)]"
+          >
+            {line('w-[66px]')}
+            {line('w-[272px]', 'h-[34px] sm:h-3')}
+          </div>
+        ))}
+      </div>
+      <div className={SECTION}>
+        <div className="mb-2 flex min-h-[22px] items-center">{line('w-[122px]', 'h-4')}</div>
+        <div
+          className={cn(SIG_GRID, 'hidden min-h-[35px] items-center border-b border-border py-2')}
+        >
+          {[0, 1, 2, 3].map((k) => (
+            <span key={k}>{line('w-[62px]')}</span>
+          ))}
+        </div>
+        {[0, 1].map((k) => (
+          <div
+            key={k}
+            className={cn('grid gap-1.5 border-border py-3 not-first:border-t', SIG_GRID)}
+          >
+            {['w-[76px]', 'w-[132px]', 'w-[118px]', 'w-[58px]'].map((w) => (
+              <div key={w} className="grid grid-cols-[100px_minmax(0,1fr)] gap-3 sm:block">
+                <span className="sm:hidden">{line('w-16')}</span>
+                {line(w)}
+              </div>
+            ))}
+          </div>
+        ))}
+      </div>
+      <div className={cn(SECTION, 'flex min-h-[52px] flex-wrap justify-between gap-x-4')}>
+        {line('w-[210px]')}
+        {line('w-[126px]')}
+      </div>
+    </article>
+  )
+}

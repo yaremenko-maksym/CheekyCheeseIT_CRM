@@ -339,3 +339,34 @@ body:has([data-shell-tab-bar]) {
   --sheet-bottom: var(--modal-bottom);
   --sheet-safe-bottom: 0px;
 }
+
+/* Public invoice verification (Task 1.4): the printed recipient copy is light paper whatever
+   the screen theme. Aliases reuse the :root light palette above and stay scoped to the page;
+   `page: invoice` keeps the A4 rule off every other route. */
+@page invoice {
+  size: A4;
+  margin: 16mm;
+}
+
+@media print {
+  .public-invoice {
+    page: invoice;
+    --background: oklch(1 0 0);
+    --foreground: oklch(0.12 0 0);
+    --card: oklch(1 0 0);
+    --card-foreground: oklch(0.12 0 0);
+    --surface: oklch(0.95 0.008 85);
+    --muted-foreground: oklch(0.45 0 0);
+    --border: oklch(0.9 0 0);
+    min-height: 0;
+    color-scheme: light;
+  }
+
+  body:has(.public-invoice) {
+    background: oklch(1 0 0);
+  }
+
+  body:has(.public-invoice) [data-sonner-toaster] {
+    display: none;
+  }
+}
