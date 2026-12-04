@@ -125,3 +125,24 @@ export function deriveUsersList(
       return 0
     })
 }
+
+export type SearchMatchReason = { kind: 'telegram' | 'tech'; text: string }
+
+/**
+ * Spec §2.1 (M13): the reason line under the name when the query matched only a field the row
+ * does not show (Telegram, tech stack). Null when nothing matched or a shown field (name, email)
+ * already explains the match. Telegram wins when both hidden fields match.
+ */
+export function searchMatchReason(
+  u: { displayName: string; email: string; telegram: string | null; techStack: unknown },
+  query: string,
+): SearchMatchReason | null {
+  const q = query.trim().toLowerCase()
+  if (!q) return null
+  const has = (text: string | null | undefined) => !!text && text.toLowerCase().includes(q)
+  if (has(u.displayName) || has(u.email)) return null
+  if (has(u.telegram)) return { kind: 'telegram', text: u.telegram as string }
+  const tech = Array.isArray(u.techStack) ? u.techStack.join(', ') : null
+  if (has(tech)) return { kind: 'tech', text: tech as string }
+  return null
+}

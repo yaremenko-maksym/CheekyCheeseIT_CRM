@@ -1,5 +1,5 @@
 import { useRoutePending } from '@/hooks/use-route-pending'
-import { createFileRoute, useLocation } from '@tanstack/react-router'
+import { createFileRoute } from '@tanstack/react-router'
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { m } from 'motion/react'
 import { Archive, ArrowDown, ArrowUp, Plus, Search } from 'lucide-react'
@@ -67,14 +67,13 @@ function UsersPage() {
   const search = Route.useSearch()
   const navigate = Route.useNavigate()
 
-  const rawSearch = useLocation({ select: (l) => l.search as Record<string, unknown> })
-  const legacyLink = isLegacyArchivedLink(rawSearch)
-
   // Old links keep working: the validated search already says `status=archived`; rewriting it
-  // drops `archived` from the address bar without a history entry.
+  // drops `archived` from the address bar without a history entry. Read from `window.location`
+  // (the raw address), because the validated search no longer carries `archived`.
   useEffect(() => {
-    if (legacyLink) void navigate({ search: (prev) => prev, replace: true })
-  }, [legacyLink, navigate])
+    const raw = Object.fromEntries(new URLSearchParams(window.location.search))
+    if (isLegacyArchivedLink(raw)) void navigate({ search: (prev) => prev, replace: true })
+  }, [navigate])
 
   if (!me) return null
 
