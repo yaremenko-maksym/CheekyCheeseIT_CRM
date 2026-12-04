@@ -298,10 +298,10 @@ const VAC_CSS = `
 .chip{display:inline-flex;align-items:center;gap:6px;height:44px;padding:0 14px;border-radius:22px;font-size:15px;font-weight:500;white-space:nowrap;flex:none;background:var(--surface);color:var(--fg);border:1px solid var(--border)}
 .chip.on{background:var(--yellow-subtle);border-color:oklch(0.32 0.06 85)}
 .chip .n{color:var(--muted-fg);font-variant-numeric:tabular-nums}
-.tabs{display:flex;gap:4px;padding:3px;border-radius:12px;background:var(--surface);border:1px solid var(--border)}
-.tabs>[role=tab]{flex:1;height:44px;display:flex;align-items:center;justify-content:center;gap:6px;border-radius:9px;font-size:15px;font-weight:500;color:var(--muted-fg);white-space:nowrap}
-.tabs>[aria-selected=true]{background:var(--raised);color:var(--fg)}
-.tabs.d>[role=tab]{height:32px;font-size:14px;flex:none;padding:0 14px}
+.vtabs{display:flex;gap:4px;padding:3px;border-radius:12px;background:var(--surface);border:1px solid var(--border)}
+.vtabs>[role=tab]{flex:1;height:44px;display:flex;align-items:center;justify-content:center;gap:6px;border-radius:9px;font-size:15px;font-weight:500;color:var(--muted-fg);white-space:nowrap}
+.vtabs>[aria-selected=true]{background:var(--raised);color:var(--fg)}
+.vtabs.d>[role=tab]{height:32px;font-size:14px;flex:none;padding:0 14px}
 .sec{padding:16px 20px 4px}
 dl[data-keytrack]{margin:0}
 dl[data-keytrack]>.kv{display:grid;grid-template-columns:120px minmax(0,1fr);column-gap:16px;padding:10px 0;font-size:15px;line-height:20px;border-bottom:1px solid var(--separator)}
@@ -394,7 +394,7 @@ function detailHead(touch, desk = false) {
   <div class="row" style="gap:8px;margin-top:12px">${btn('edit', 'secondary', 'pencil', h, touch ? 'flex:1' : '')}${touch ? `<a href="#site" class="iconbtn" aria-label="${S.onSite[0]}" style="width:${h}px;height:${h}px;border:1px solid var(--input-border);border-radius:12px;color:var(--fg)">${icon('external-link', { size: 18 })}</a>` : btn('onSite', 'secondary', 'external-link', h)}<button type="button" class="iconbtn" aria-haspopup="menu" aria-label="${S.actions[0]}" style="width:${h}px;height:${h}px;border:1px solid var(--input-border);border-radius:12px">${icon('ellipsis', { size: 18 })}</button></div></div>`
 }
 function detailTabs(on, touch) {
-  return `<div class="tabs${touch ? '' : ' d'}" role="tablist" style="${touch ? 'margin:0 20px' : 'width:fit-content'}"><span role="tab" aria-selected="${on === 'details'}">${c('tabDetails')}</span><span role="tab" aria-selected="${on === 'apps'}">${c('tabApps')}${fx(DETAIL.apps, 'class="num muted"')}</span></div>`
+  return `<div class="vtabs${touch ? '' : ' d'}" role="tablist" style="${touch ? 'margin:0 20px' : 'width:fit-content'}"><span role="tab" aria-selected="${on === 'details'}">${c('tabDetails')}</span><span role="tab" aria-selected="${on === 'apps'}">${c('tabApps')}${fx(DETAIL.apps, 'class="num muted"')}</span></div>`
 }
 function detailsPanel(touch) {
   return `<div class="sec">${secHead('secMain')}<dl data-keytrack>${kv('kDomain', fx(DETAIL.domain))}${kv('kLevel', fx(DETAIL.level))}${kv('kEmployment', fx(DETAIL.emp))}${kv('kLocation', fx(DETAIL.loc))}${kv('kSalary', fx(DETAIL.salary, 'class="num"'))}${kv('kPublished', fx(DETAIL.pub, 'class="num"'))}${kv('kApps', fx(DETAIL.apps, 'class="num"'))}</dl></div>
@@ -422,7 +422,7 @@ function detailBody(tab, touch) {
 function appBody(touch) {
   const h = touch ? 44 : 36
   return `<div style="padding:4px 20px 0">${fx(APP.name, 'role="heading" aria-level="2" class="t-head" style="display:block;overflow-wrap:anywhere"')}</div>
-  <div style="padding:12px 20px 4px"><div class="tabs${touch ? '' : ' d'}" role="radiogroup" aria-label="${S.kStatus[0]}">${['stNew', 'stViewed', 'stRejected'].map((k) => `<span role="radio" aria-checked="${k === APP.st}" class="grow" style="height:${h}px;display:flex;align-items:center;justify-content:center;border-radius:9px;font-size:15px;font-weight:500;${k === APP.st ? 'background:var(--raised);color:var(--fg)' : 'color:var(--muted-fg)'}">${c(k)}</span>`).join('')}</div></div>
+  <div style="padding:12px 20px 4px"><div class="vtabs${touch ? '' : ' d'}" role="radiogroup" aria-label="${S.kStatus[0]}">${['stNew', 'stViewed', 'stRejected'].map((k) => `<span role="radio" aria-checked="${k === APP.st}" class="grow" style="height:${h}px;display:flex;align-items:center;justify-content:center;border-radius:9px;font-size:15px;font-weight:500;${k === APP.st ? 'background:var(--raised);color:var(--fg)' : 'color:var(--muted-fg)'}">${c(k)}</span>`).join('')}</div></div>
   <div class="sec" style="padding-top:8px"><dl data-keytrack>${kv('kEmail', fx(APP.email))}${kv('kTelegram', fx('@olena_hr'))}${kv('kLinkedin', fx('linkedin.com/in/olena-hrebeniuk'))}${kv('kGithub', fx('github.com/ohrebeniuk'))}${kv('kReceived', fx(APP.date, 'class="num"'))}</dl></div>
   <div class="sec">${secHead('cover')}<p class="clamp" style="margin:4px 0 0;max-height:66px">${fx('Добрий день! Шість років пишу на Go, останні три в процесингу платежів. Мені близька ваша вимога щодо тестів: у поточній команді я впровадила контрактні тести між сервісами.')}</p><button type="button" class="btn ghost" style="padding:0;min-height:${h}px;color:var(--primary)">${c('readMore')}</button></div>
   <div class="sec">${secHead('resume')}<div class="row" style="gap:8px;margin-top:6px">${btn('view', 'secondary', 'eye', h, 'flex:1;padding:0 8px')}${btn('download', 'secondary', 'download', h, 'flex:1;padding:0 8px')}</div></div>`
@@ -437,7 +437,7 @@ const input = (v, ph = false, cls = '') =>
 const picker = (v) =>
   `<button type="button" class="input" aria-haspopup="listbox"><span class="grow" style="text-align:left">${fx(v)}</span>${icon('chevron-down', { size: 18 })}</button>`
 function formBody(edit) {
-  const lv = `<div class="tabs" role="radiogroup" aria-label="${S.fLevel[0]}">${['lvSenior', 'lvLead'].map((k, i) => `<span role="radio" aria-checked="${i === 0}" class="grow" style="height:40px;display:flex;align-items:center;justify-content:center;border-radius:9px;font-size:15px;font-weight:500;${i === 0 ? 'background:var(--raised);color:var(--fg)' : 'color:var(--muted-fg)'}">${c(k)}</span>`).join('')}</div>`
+  const lv = `<div class="vtabs" role="radiogroup" aria-label="${S.fLevel[0]}">${['lvSenior', 'lvLead'].map((k, i) => `<span role="radio" aria-checked="${i === 0}" class="grow" style="height:40px;display:flex;align-items:center;justify-content:center;border-radius:9px;font-size:15px;font-weight:500;${i === 0 ? 'background:var(--raised);color:var(--fg)' : 'color:var(--muted-fg)'}">${c(k)}</span>`).join('')}</div>`
   return `<div class="col" style="gap:2px;padding-top:8px">${fld('fTitle', edit ? input(DETAIL.title) : input('fTitlePh', true))}${fld('fDomain', picker(edit ? DETAIL.domain : 'FinTech'))}${fld('fLevel', lv)}${fld('fEmployment', picker('Повна зайнятість'))}${fld('fLocation', edit ? input(DETAIL.loc) : input('Віддалено'))}
   ${fld('fSalary', `<div class="row" style="gap:8px"><div style="flex:1;min-width:0">${input(edit ? '5 000' : 'fSalaryFrom', !edit, 'num')}</div><div style="flex:1;min-width:0">${input(edit ? '6 500' : 'fSalaryTo', !edit, 'num')}</div><span class="pill" data-foundation style="flex:none;height:48px;padding:0 12px;border-radius:12px">USD</span></div>`, { opt: true })}
   ${fld('fText', input(edit ? 'Шукаємо інженера, який візьме на себе сервіс розрахунків' : '', false, 'ta'), { hint: 'fTextHint' })}
@@ -564,7 +564,7 @@ function deskFilter(
   counts = COUNTS,
   label = 'filterLabel',
 ) {
-  return `<div class="tabs d" role="radiogroup" aria-label="${S[label][0]}" style="width:fit-content">${keys.map((k) => `<span role="radio" aria-checked="${k === on}" style="height:32px;display:flex;align-items:center;gap:6px;padding:0 12px;border-radius:9px;font-size:14px;font-weight:500;white-space:nowrap;${k === on ? 'background:var(--raised);color:var(--fg)' : 'color:var(--muted-fg)'}">${c(k)}${fx(counts[k], 'class="num muted"')}</span>`).join('')}</div>`
+  return `<div class="vtabs d" role="radiogroup" aria-label="${S[label][0]}" style="width:fit-content">${keys.map((k) => `<span role="radio" aria-checked="${k === on}" style="height:32px;display:flex;align-items:center;gap:6px;padding:0 12px;border-radius:9px;font-size:14px;font-weight:500;white-space:nowrap;${k === on ? 'background:var(--raised);color:var(--fg)' : 'color:var(--muted-fg)'}">${c(k)}${fx(counts[k], 'class="num muted"')}</span>`).join('')}</div>`
 }
 const card = (inner) =>
   `<div class="grow" style="min-height:0;overflow:hidden;border:1px solid var(--border);border-radius:var(--r-xl);background:var(--card)">${inner}</div>`

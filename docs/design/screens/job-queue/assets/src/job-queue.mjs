@@ -44,10 +44,7 @@ export const strings = {
     'Vacancies from the sources that match your seniors’ stack appear here.',
   ],
   noMatchTitle: ['Нічого не знайдено', 'Nothing found'],
-  noMatchText: [
-    'Змініть пошук або скиньте фільтри.',
-    'Change the search or reset the filters.',
-  ],
+  noMatchText: ['Змініть пошук або скиньте фільтри.', 'Change the search or reset the filters.'],
   resetFilters: ['Скинути фільтри', 'Reset filters'],
   errorTitle: ['Не вдалося завантажити чергу', 'Could not load the queue'],
   errorText: ['Спробуйте ще раз.', 'Try again.'],
@@ -128,11 +125,57 @@ const J = (title, company, src, level, kw, match, also, age, more = {}) => ({
   ...more,
 })
 const ROWS = [
-  J('Senior Backend Engineer (Go, Kafka)', 'Northwind Pay', 'DOU', 'Senior', ['Go', 'Kafka', 'PostgreSQL', 'gRPC', 'Kubernetes'], 3, 2, '2 год тому'),
-  J('Lead Frontend Developer для платформи онлайн-курсів', 'Brightlane Learning', 'Djinni', 'Lead', ['React', 'TypeScript', 'Next.js'], 2, 0, 'вчора'),
-  J('Senior Data Engineer', 'Роботодавця не розкрито', 'LinkedIn', '', ['Python', 'Airflow', 'Spark', 'dbt'], 0, 1, '2 дні тому', { triage: true }),
-  J('Senior ML Engineer, рекомендаційні системи для маркетплейсу', 'Copperfield Retail', 'Work.ua', 'Senior', ['Python', 'PyTorch', 'MLOps', 'AWS', 'SQL', 'Docker'], 4, 0, '3 дні тому'),
-  J('Senior QA Automation Engineer', 'Bluefin Health', 'DOU', 'Senior', ['Playwright', 'TypeScript'], 1, 3, '5 днів тому'),
+  J(
+    'Senior Backend Engineer (Go, Kafka)',
+    'Northwind Pay',
+    'DOU',
+    'Senior',
+    ['Go', 'Kafka', 'PostgreSQL', 'gRPC', 'Kubernetes'],
+    3,
+    2,
+    '2 год тому',
+  ),
+  J(
+    'Lead Frontend Developer для платформи онлайн-курсів',
+    'Brightlane Learning',
+    'Djinni',
+    'Lead',
+    ['React', 'TypeScript', 'Next.js'],
+    2,
+    0,
+    'вчора',
+  ),
+  J(
+    'Senior Data Engineer',
+    'Роботодавця не розкрито',
+    'LinkedIn',
+    '',
+    ['Python', 'Airflow', 'Spark', 'dbt'],
+    0,
+    1,
+    '2 дні тому',
+    { triage: true },
+  ),
+  J(
+    'Senior ML Engineer, рекомендаційні системи для маркетплейсу',
+    'Copperfield Retail',
+    'Work.ua',
+    'Senior',
+    ['Python', 'PyTorch', 'MLOps', 'AWS', 'SQL', 'Docker'],
+    4,
+    0,
+    '3 дні тому',
+  ),
+  J(
+    'Senior QA Automation Engineer',
+    'Bluefin Health',
+    'DOU',
+    'Senior',
+    ['Playwright', 'TypeScript'],
+    1,
+    3,
+    '5 днів тому',
+  ),
 ]
 const SUB_ROWS = ROWS.slice(0, 2).map((x, i) => ({ ...x, sub: [1, 2][i] }))
 const HIDDEN_ROWS = [ROWS[2], ROWS[4]].map((x, i) => ({ ...x, hid: ['rSpam', 'rNotRelevant'][i] }))
@@ -143,7 +186,7 @@ const SENIORS = [
   { name: 'Оксана Мельник', kw: ['Go', 'gRPC'], st: 'submitted', date: '12.11.2026' },
   { name: 'Віталій Бондар', kw: ['Go', 'Kubernetes'], st: 'stop' },
 ]
-const SRC_IC = { DOU: 'globe', Djinni: 'briefcase', LinkedIn: 'linkedin', 'Work.ua': 'building-2' }
+const SRC_IC = { DOU: 'globe', Djinni: 'briefcase', LinkedIn: 'network', 'Work.ua': 'building-2' }
 
 // Chips that fit one line at this width; the rest go into «+N» (owner rule: one line plus «+N»).
 let CHIPS = 3
@@ -151,7 +194,10 @@ const ROLE = {
   ADMIN: { scope: 'matchStudio', reason: 'reasonStudio' },
   HR: { scope: 'matchTeam', reason: 'reasonTeam' },
 }
-const FORBID = { ADMIN: ['matchTeam', 'reasonTeam'], HR: ['matchStudio', 'reasonStudio', 'hideAll', 'assignTeam'] }
+const FORBID = {
+  ADMIN: ['matchTeam', 'reasonTeam'],
+  HR: ['matchStudio', 'reasonStudio', 'hideAll', 'assignTeam'],
+}
 
 const Q_CSS = `
 .jq{display:grid;grid-template-columns:40px minmax(0,1fr) 52px 44px;column-gap:12px;row-gap:4px;align-items:start;min-height:64px;padding:10px 4px 10px 16px;position:relative;background:var(--bg)}
@@ -170,7 +216,7 @@ const Q_CSS = `
 .narrow .jq>.th{width:36px;height:36px}
 .narrow .jq::after{left:58px}
 .swipe{position:relative;overflow:hidden}
-.swipe>.under{position:absolute;right:0;top:0;bottom:0;width:96px;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:2px;background:var(--destructive);color:oklch(0.98 0 0);font-size:13px;font-weight:600;border:0}
+.swipe>.under{position:absolute;right:0;top:0;bottom:0;width:96px;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:2px;background:var(--destructive);color:oklch(0.14 0.01 20);font-size:13px;font-weight:600;border:0}
 .swipe>.jq{transform:translateX(-96px)}
 .sk{display:inline-block}
 .srch{display:flex;align-items:center;gap:8px;height:44px;border-radius:12px;background:var(--surface);padding:0 12px;color:var(--muted-fg);font-size:16px}
@@ -248,7 +294,8 @@ const banner = (k, ic, tone, action = '') =>
 const footer = `<div role="status" aria-label="${S.loadingMore[0]}">${[0, 1].map(skRow).join('')}</div>`
 
 function listBody(state, role) {
-  const list = (rows, tab) => `<div data-list>${rows.map((x) => row(x, role, { tab })).join('')}</div>`
+  const list = (rows, tab) =>
+    `<div data-list>${rows.map((x) => row(x, role, { tab })).join('')}</div>`
   switch (state) {
     case 'loading':
       return `${tabs()}${toolbar()}<div role="status" aria-label="${S.loading[0]}">${[0, 1, 2, 3, 4].map(skRow).join('')}</div>`
@@ -269,7 +316,11 @@ function listBody(state, role) {
     case 'hidden':
       return `${tabs('tabHidden')}${toolbar()}${list(HIDDEN_ROWS, 'hidden')}`
     case 'swipe':
-      return `${tabs()}${toolbar()}<div data-list>${row(ROWS[0], role)}<div class="swipe"><button type="button" class="under">${icon('eye-off', { size: 20 })}${c('hide')}</button>${row(ROWS[1], role)}</div>${ROWS.slice(2).map((x) => row(x, role)).join('')}</div>`
+      return `${tabs()}${toolbar()}<div data-list>${row(ROWS[0], role)}<div class="swipe"><button type="button" class="under">${icon('eye-off', { size: 20 })}${c('hide')}</button>${row(ROWS[1], role)}</div>${ROWS.slice(
+        2,
+      )
+        .map((x) => row(x, role))
+        .join('')}</div>`
     case 'more':
       return `${tabs()}${toolbar()}${list(ROWS.slice(2), 'new')}${footer}`
     default:
@@ -303,7 +354,7 @@ function cardFoot(role, touch, phone = false) {
     role === 'ADMIN'
       ? `<button type="button" class="iconbtn" aria-haspopup="menu" aria-label="${S.actions[0]}" style="width:${h}px;height:${h}px;border:1px solid var(--input-border);border-radius:12px;flex:none">${icon('ellipsis', { size: 18 })}</button>`
       : ''
-  return `<div class="row" style="gap:8px;padding:12px 20px ${phone ? 4 : 12}px;border-top:1px solid var(--border);flex:none">${btn('openSource', 'primary', 'external-link', h, 'flex:1;padding:0 8px')}${btn('hide', 'secondary', 'eye-off', h, 'flex:none;padding:0 14px')}${more}</div>`
+  return `<div class="row" style="gap:8px;padding:12px 20px ${phone ? 4 : 12}px;border-top:1px solid var(--border);flex:none">${btn('openSource', 'primary', 'external-link', h, 'flex:1;padding:0 8px')}${phone ? `<button type="button" class="iconbtn" aria-label="${S.hide[0]}" style="width:${h}px;height:${h}px;border:1px solid var(--input-border);border-radius:12px;flex:none">${icon('eye-off', { size: 18 })}</button>` : btn('hide', 'secondary', 'eye-off', h, 'flex:none;padding:0 14px')}${more}</div>`
 }
 
 // ---------- Filters ----------
@@ -351,31 +402,72 @@ function overlayFor(ov, w, role) {
   const side = (p) => (modal || touch ? { overlay: scrim + p, sel: 0 } : { side: p, sel: 0 })
   if (ov === 'card') {
     if (isPhone)
-      return { overlay: sheet(w, { label: CARD.title, bar: 'cardBar', inner: cardBody(role, true), foot: cardFoot(role, true, true) }), sel: 0 }
-    return side(panel(w, { label: CARD.title, head: c('cardBar', 'div', 'class="grow t-head"'), inner: cardBody(role, touch), foot: cardFoot(role, touch), modal }))
+      return {
+        overlay: sheet(w, {
+          label: CARD.title,
+          bar: 'cardBar',
+          inner: cardBody(role, true),
+          foot: cardFoot(role, true, true),
+        }),
+        sel: 0,
+      }
+    return side(
+      panel(w, {
+        label: CARD.title,
+        head: c('cardBar', 'div', 'class="grow t-head"'),
+        inner: cardBody(role, touch),
+        foot: cardFoot(role, touch),
+        modal,
+      }),
+    )
   }
   if (ov === 'filters') {
     const foot = (h) =>
       `<div class="row" style="gap:8px;padding:12px 20px;border-top:1px solid var(--border)">${btn('resetFilters', 'secondary', '', h, 'flex:1')}${btn('apply', 'primary', '', h, 'flex:1')}</div>`
-    if (isPhone) return { overlay: sheet(w, { label: S.filtersTitle[0], bar: 'filtersTitle', lead: 'cancel', inner: filtersBody(), foot: foot(48) }) }
-    const p = panel(w, { label: S.filtersTitle[0], head: c('filtersTitle', 'div', 'class="grow t-head"'), inner: filtersBody(), foot: foot(touch ? 44 : 36), modal })
+    if (isPhone)
+      return {
+        overlay: sheet(w, {
+          label: S.filtersTitle[0],
+          bar: 'filtersTitle',
+          lead: 'cancel',
+          inner: filtersBody(),
+          foot: foot(48),
+        }),
+      }
+    const p = panel(w, {
+      label: S.filtersTitle[0],
+      head: c('filtersTitle', 'div', 'class="grow t-head"'),
+      inner: filtersBody(),
+      foot: foot(touch ? 44 : 36),
+      modal,
+    })
     return modal || touch ? { overlay: scrim + p } : { side: p }
   }
   if (ov === 'reasons') {
     const inner = `${c('reasonTitle', 'div', 'class="t-head" style="padding:0 20px 4px"')}${reasonList(role, touch)}`
     if (isPhone)
-      return { overlay: `<div class="scrim"></div><div class="sheet" data-ov role="dialog" aria-modal="true" aria-label="${S.reasonTitle[0]}" style="display:flex;flex-direction:column;padding-top:20px">${inner}<div style="padding:12px 20px ${safeBottom(w) + 8}px"><button type="button" class="btn secondary" style="width:100%;font-weight:700">${c('cancel')}</button></div></div>` }
-    return { overlay: `${scrim}<div data-ov role="dialog" aria-modal="true" aria-label="${S.reasonTitle[0]}" style="position:absolute;z-index:80;left:50%;top:50%;transform:translate(-50%,-50%);width:400px;padding:20px 0 16px;border-radius:16px;background:var(--popover);border:1px solid var(--border)">${inner}<div class="row" style="padding:12px 20px 0;justify-content:flex-end">${btn('cancel', 'secondary', '', touch ? 44 : 36)}</div></div>` }
+      return {
+        overlay: `<div class="scrim"></div><div class="sheet" data-ov role="dialog" aria-modal="true" aria-label="${S.reasonTitle[0]}" style="display:flex;flex-direction:column;padding-top:20px">${inner}<div style="padding:12px 20px ${safeBottom(w) + 8}px"><button type="button" class="btn secondary" style="width:100%;font-weight:700">${c('cancel')}</button></div></div>`,
+      }
+    return {
+      overlay: `${scrim}<div data-ov role="dialog" aria-modal="true" aria-label="${S.reasonTitle[0]}" style="position:absolute;z-index:80;left:50%;top:50%;transform:translate(-50%,-50%);width:400px;padding:20px 0 16px;border-radius:16px;background:var(--popover);border:1px solid var(--border)">${inner}<div class="row" style="padding:12px 20px 0;justify-content:flex-end">${btn('cancel', 'secondary', '', touch ? 44 : 36)}</div></div>`,
+    }
   }
   if (ov === 'undo') {
-    const pos = isPhone ? `left:12px;right:12px;bottom:${TABBAR_H + safeBottom(w) + 16}px` : `right:24px;bottom:24px;width:${touch ? 360 : 380}px`
+    const pos = isPhone
+      ? `left:12px;right:12px;bottom:${TABBAR_H + safeBottom(w) + 16}px`
+      : `right:24px;bottom:24px;width:${touch ? 360 : 380}px`
     return { overlay: undoToast(pos, touch ? 44 : 32) }
   }
   if (ov === 'hide-all') {
     const h = touch ? 44 : 36
     if (isPhone)
-      return { overlay: `<div class="scrim"></div><div class="sheet" data-ov role="alertdialog" aria-modal="true" aria-label="${S.hideAllTitle[0]}" style="display:flex;flex-direction:column;padding-top:20px">${confirmBody()}<div class="col" style="gap:8px;padding:8px 20px ${safeBottom(w) + 8}px"><button type="button" class="btn secondary" style="color:var(--destructive)">${c('hideAll')}</button><button type="button" class="btn secondary" style="font-weight:700">${c('keep')}</button></div></div>` }
-    return { overlay: `${scrim}<div data-ov role="alertdialog" aria-modal="true" aria-label="${S.hideAllTitle[0]}" style="position:absolute;z-index:80;left:50%;top:50%;transform:translate(-50%,-50%);width:440px;padding:20px 0 16px;border-radius:16px;background:var(--popover);border:1px solid var(--border)">${confirmBody()}<div class="row" style="gap:8px;padding:8px 20px 0;justify-content:flex-end">${btn('keep', 'secondary', '', h)}${btn('hideAll', 'secondary', '', h, 'color:var(--destructive)')}</div></div>` }
+      return {
+        overlay: `<div class="scrim"></div><div class="sheet" data-ov role="alertdialog" aria-modal="true" aria-label="${S.hideAllTitle[0]}" style="display:flex;flex-direction:column;padding-top:20px">${confirmBody()}<div class="col" style="gap:8px;padding:8px 20px ${safeBottom(w) + 8}px"><button type="button" class="btn secondary" style="color:var(--destructive)">${c('hideAll')}</button><button type="button" class="btn secondary" style="font-weight:700">${c('keep')}</button></div></div>`,
+      }
+    return {
+      overlay: `${scrim}<div data-ov role="alertdialog" aria-modal="true" aria-label="${S.hideAllTitle[0]}" style="position:absolute;z-index:80;left:50%;top:50%;transform:translate(-50%,-50%);width:440px;padding:20px 0 16px;border-radius:16px;background:var(--popover);border:1px solid var(--border)">${confirmBody()}<div class="row" style="gap:8px;padding:8px 20px 0;justify-content:flex-end">${btn('keep', 'secondary', '', h)}${btn('hideAll', 'secondary', '', h, 'color:var(--destructive)')}</div></div>`,
+    }
   }
   return {}
 }
@@ -393,12 +485,17 @@ function phoneFrame(w, h, role, state, overlay) {
     showFab: false,
     search: false,
   })
-  return html.replace(/<div class="t-large">([^<]*)<\/div>/, '<h1 class="t-large" style="margin:0">$1</h1>')
+  return html.replace(
+    /<div class="t-large">([^<]*)<\/div>/,
+    '<h1 class="t-large" style="margin:0">$1</h1>',
+  )
 }
 
 // ---------- Tablet ----------
 function railItems(role) {
-  const rest = GROUPS.flatMap((g) => g.items).filter((d) => allowed(role).includes(d) && !TABS[role].includes(d))
+  const rest = GROUPS.flatMap((g) => g.items).filter(
+    (d) => allowed(role).includes(d) && !TABS[role].includes(d),
+  )
   return [...TABS[role], ...rest]
 }
 function rail(role, h) {
@@ -429,7 +526,9 @@ function tabletFrame(w, h, { role, state, overlay }) {
 // ---------- Desktop ----------
 function sidebar(role) {
   const ok = new Set(allowed(role))
-  const groups = GROUPS.map((g) => ({ ...g, items: g.items.filter((d) => ok.has(d)) })).filter((g) => g.items.length)
+  const groups = GROUPS.map((g) => ({ ...g, items: g.items.filter((d) => ok.has(d)) })).filter(
+    (g) => g.items.length,
+  )
   return `<nav aria-label="Основна навігація" class="col" style="width:248px;flex:none;border-right:1px solid var(--border);background:oklch(0.095 0.002 85);padding:12px 10px">
   <div class="row" style="gap:10px;height:40px;padding:0 6px">${brandMark(28)}<div class="grow"><div style="font-size:14px;font-weight:600;line-height:17px">Cheeky Cheese</div><div class="t-cap muted">CRM</div></div></div>
   <div class="row" style="gap:8px;height:36px;margin:12px 0 6px;padding:0 10px;border-radius:9px;background:var(--surface);border:1px solid var(--border);color:var(--muted-fg);font-size:13px">${icon('search', { size: 15 })}<span class="grow">Пошук або команда</span><span class="kbdkey">⌘K</span></div>
@@ -455,10 +554,17 @@ const card = (inner) =>
 function qTable(rows, { role, w, tab = 'new', sel = -1, skeleton = false, panel = false }) {
   const r = ROLE[role]
   const wide = w - (panel ? panelW(w) : 0) >= 1180
-  const cols = [['colVacancy', 'auto'], ['colLevel', 84], ['colMatch', 72], ...(wide ? [['colSources', 88]] : []), ['colPublished', 120]]
+  const cols = [
+    ['colVacancy', 'auto'],
+    ['colLevel', 84],
+    ['colMatch', 72],
+    ...(wide ? [['colSources', 88]] : []),
+    ['colPublished', 120],
+  ]
   const head = `<tr>${cols.map(([k]) => `<th scope="col">${c(k)}</th>`).join('')}<th scope="col" style="width:48px">${c('actions', 'span', 'class="sr"')}</th></tr>`
   const colg = `<colgroup>${cols.map(([, cw]) => `<col${cw === 'auto' ? '' : ` style="width:${cw}px"`}>`).join('')}<col style="width:48px"></colgroup>`
-  const sk = (wd) => `<span class="sk" style="width:${wd}px;height:12px;vertical-align:middle"></span>`
+  const sk = (wd) =>
+    `<span class="sk" style="width:${wd}px;height:12px;vertical-align:middle"></span>`
   const tr = (x, i) =>
     skeleton
       ? `<tr data-trow aria-hidden="true"><td>${sk([280, 220, 250][i % 3])}<div style="margin-top:6px">${sk(160)}</div></td><td>${sk(50)}</td><td>${sk(20)}</td>${wide ? `<td>${sk(20)}</td>` : ''}<td>${sk(80)}</td><td></td></tr>`
@@ -468,7 +574,11 @@ function qTable(rows, { role, w, tab = 'new', sel = -1, skeleton = false, panel 
 }
 function deskBody(state, role, w, { sel = -1, panel = false } = {}) {
   const t = (rows, o = {}) => card(qTable(rows, { role, w, sel, panel, ...o }))
-  const tb = (o = {}) => deskToolbar({ ...o, tab: { submitted: 'tabSubmitted', hidden: 'tabHidden' }[state] ?? 'tabNew' })
+  const tb = (o = {}) =>
+    deskToolbar({
+      ...o,
+      tab: { submitted: 'tabSubmitted', hidden: 'tabHidden' }[state] ?? 'tabNew',
+    })
   switch (state) {
     case 'loading':
       return `${tb()}<div role="status" aria-label="${S.loading[0]}" class="grow col" style="min-height:0">${t([], { skeleton: true })}</div>`
@@ -518,8 +628,22 @@ function frameFor(base, w, h, { role = 'ADMIN', state = 'list', ov = '' } = {}) 
   let html
   if (w < 640) html = phoneFrame(w, h, role, state, o.overlay ?? '')
   else if (w < 1024) html = tabletFrame(w, h, { role, state, overlay: o.overlay ?? '' })
-  else html = desktopFrame(w, h, { role, state, overlay: o.overlay ?? '', side: o.side ?? '', sel: o.sel ?? -1 })
-  return { name: `${base}-${w}`, base, width: w, height: h, html: wrap(html, w), forbid: FORBID[role] }
+  else
+    html = desktopFrame(w, h, {
+      role,
+      state,
+      overlay: o.overlay ?? '',
+      side: o.side ?? '',
+      sel: o.sel ?? -1,
+    })
+  return {
+    name: `${base}-${w}`,
+    base,
+    width: w,
+    height: h,
+    html: wrap(html, w),
+    forbid: FORBID[role],
+  }
 }
 const VARIANTS = [
   ['list', {}],
