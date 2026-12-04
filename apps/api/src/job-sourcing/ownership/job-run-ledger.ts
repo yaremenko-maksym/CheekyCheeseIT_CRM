@@ -1100,8 +1100,17 @@ export class JobRunLedger {
     const cadence = slot === null ? sql`NULL::timestamptz` : sql`${slot.toISOString()}::timestamptz`
     const id = head.sourceId
     if (effect === 'SUCCESS') {
+      // A success at or above the cap is a half-open probe that recovered the source: the same
+      // clear as an ADMIN reset, recorded as a SYSTEM entry (appended in SQL, on the locked row;
+      // the right-hand `consecutive_failures` is the pre-update value).
+      const cap = this.options.maxConsecutiveFailures
       await tx.execute(
         sql`UPDATE job_sources SET consecutive_failures = 0, cooldown_until = NULL, next_attempt_at = ${cadence},
+              admin_state_history = CASE WHEN consecutive_failures >= ${cap}::int
+                THEN admin_state_history || jsonb_build_array(jsonb_build_object(
+                  'kind', 'PROBE_RECOVERED', 'actor', 'system', 'at', clock_timestamp(),
+                  'failures', consecutive_failures))
+                ELSE admin_state_history END,
               slowdown_level = ${level},
               last_success_at = clock_timestamp(),
               last_nonempty_at = CASE WHEN ${nonEmpty} THEN clock_timestamp() ELSE last_nonempty_at END,

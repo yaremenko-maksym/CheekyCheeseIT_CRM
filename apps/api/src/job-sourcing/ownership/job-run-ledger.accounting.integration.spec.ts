@@ -253,6 +253,79 @@ describe.skipIf(!hasDatabaseUrl())(
       })
     })
 
+    describe('half-open probe (owner 2026-12-04): a capped source is asked again', () => {
+      /** Move the probe clock: `last_attempt_at` back by `ms` (`ageSource` leaves it alone). */
+      const ageAttempt = async (s: string, ms: number) => {
+        await session.admin.query(
+          `UPDATE job_sources SET last_attempt_at = last_attempt_at - make_interval(secs => $2::double precision / 1000)
+            WHERE id = $1`,
+          [s, ms],
+        )
+      }
+      /** Three failed runs: the source sits at the cap with its cadence and cooldown passed. */
+      const capOut = async (code: 'PARSE_DRIFT' | 'ACCESS_POLICY') => {
+        const s = await kit.reporting()
+        for (let i = 0; i < 3; i += 1) {
+          const run = await kit.claimOne(s)
+          await ledger.finish(handleOf(run), { outcome: 'FAILED', errorCode: code })
+          await ageSource(session.admin, s, 48 * HOUR)
+        }
+        expect((await fx.sourceRow(s)).consecutive_failures).toBe(3)
+        return s
+      }
+
+      it('a failed probe keeps the cap and waits 72 h; a successful one clears it as the system', async () => {
+        const s = await capOut('PARSE_DRIFT')
+        expect(await kit.tryClaim(s)).toBeUndefined()
+        await ageAttempt(s, 23 * HOUR)
+        expect(await kit.tryClaim(s)).toBeUndefined()
+        await ageAttempt(s, 2 * HOUR)
+        // 25 h since the attempt that reached the cap: one probe run, an ordinary claim.
+        const probe = await kit.claimOne(s)
+        expect(await kit.tryClaim(s)).toBeUndefined()
+        await ledger.finish(handleOf(probe), { outcome: 'FAILED', errorCode: 'UPSTREAM' })
+        const failed = await fx.sourceRow(s)
+        expect([failed.consecutive_failures, failed.cooling]).toEqual([4, true])
+        await ageSource(session.admin, s, 48 * HOUR)
+        await ageAttempt(s, 25 * HOUR)
+        expect(await kit.tryClaim(s)).toBeUndefined()
+        await ageAttempt(s, 48 * HOUR)
+        // 73 h since the failed probe: the next probe.
+        const second = await kit.claimOne(s)
+        await ledger.finish(handleOf(second), { outcome: 'SUCCEEDED', errorCode: null })
+        const healed = await fx.sourceRow(s)
+        expect([healed.consecutive_failures, healed.cooling, healed.last_error_code]).toEqual([
+          0,
+          false,
+          null,
+        ])
+        const history = healed.admin_state_history as { kind: string; actor: string }[]
+        expect(history.map((h) => [h.kind, h.actor])).toEqual([['PROBE_RECOVERED', 'system']])
+        expect(history[0]).toMatchObject({ failures: 4 })
+      })
+
+      it('an ordinary success below the cap appends nothing to the history', async () => {
+        const s = await kit.reporting({ consecutiveFailures: 2 })
+        const run = await kit.claimOne(s)
+        await ledger.finish(handleOf(run), { outcome: 'SUCCEEDED', errorCode: null })
+        const row = await fx.sourceRow(s)
+        expect([row.consecutive_failures, row.admin_state_history]).toEqual([0, []])
+      })
+
+      it('a source capped on ACCESS_POLICY is never probed, by schedule or by hand', async () => {
+        const s = await capOut('ACCESS_POLICY')
+        await ageAttempt(s, 500 * HOUR)
+        expect(await kit.tryClaim(s)).toBeUndefined()
+        expect(await kit.claimManual(s)).toEqual({ kind: 'REFUSED', reason: 'FAILURE_CAP' })
+      })
+
+      it('a capped source is never probed by hand: the manual claim keeps FAILURE_CAP', async () => {
+        const s = await capOut('PARSE_DRIFT')
+        await ageAttempt(s, 100 * HOUR)
+        expect(await kit.claimManual(s)).toEqual({ kind: 'REFUSED', reason: 'FAILURE_CAP' })
+      })
+    })
+
     describe('AC 15: failure accounting, row by row', () => {
       it('a source whose own requests get 403 (ACCESS_POLICY) reaches the cap after 3 runs', async () => {
         const s = await kit.reporting()
