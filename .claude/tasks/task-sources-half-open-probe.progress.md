@@ -16,6 +16,12 @@ blast_radius:
 - Health: `atFailureCap` is `>= MAX_CONSECUTIVE_FAILURES`, so a counter of 4+ stays `CAPPED`; a
   source staying in a state writes no health event, so a failed probe does not re-alert.
 
+review_round_1 (R1-R3): `account()` NEUTRAL/COST_STOP write and `writeRefusal` gained the capped-row
+`probeSpent` cooldown (72 h) and the capped-row code keep; callers: the one `writeRefusal` site
+inside `claimDue` (scheduled and sweep claims). Specs: accounting integration +4 (spent probe x2, refused
+probe, ACCESS_POLICY pin). Rerun on `crm_qa_hop`: ownership/scheduling/admin/health integration 20
+files 320 passed; 10 neighbour integration files 170 passed; job-sourcing unit 316 files 12955 passed.
+
 non_regression: api unit suite 26095 passed; scratch DB `crm_qa_hop` integration specs:
 ownership/admin/scheduling/health 20 files 316 passed, plus 24 other files touching claims/the
 counter 422 passed.

@@ -64,5 +64,35 @@ mapping: deferred (owner 2026-12-04).
   there); the BLOCKED health state (admin state / readiness) is already refused earlier in `isDue`.
 - A1: the system record is a `PROBE_RECOVERED` entry, actor `system`, in `admin_state_history`,
   appended in the same locked-row SQL update as the success accounting (no new check-then-write).
-- A1: cooldown still applies to a probe (the backoff max is 24 h, so it never delays a probe in
-  practice with default options).
+- A1: cooldown still applies to a probe. The failure backoff max is 24 h, so after a FAILED probe it
+  never delays the next one with default options; after a spent probe (R1, R2 below) the cooldown is
+  the 72 h hold.
+- A1 (R1): a probe that ends without a verdict (NEUTRAL: cancel, page-cap PARTIAL; COST_STOP) leaves
+  the counter at the cap and sets `cooldown_until = GREATEST(cooldown_until, last_attempt_at + 72 h)`
+  in the same accounting UPDATE. No column, no counter bump (NEUTRAL never counts, and the
+  `PROBE_RECOVERED.failures` value stays honest). The cooldown, not `next_attempt_at`, because the
+  08:00 sweep drops the cadence term but keeps the cooldown term.
+- A1 (R2): a claim refusal of a capped row keeps `last_error_code` (any capped code, so an
+  `ACCESS_POLICY` one too), and a RECHECK-kind refusal sets `cooldown_until = GREATEST(cooldown_until,
+  now + 72 h)`. A host-timed (`UNTIL`) refusal is transient and only keeps the code; `NOT_SCHEDULED`
+  already writes `next_attempt_at = NULL`. Rows below the cap are written exactly as before.
+- A1 (R3): the first probe fires at the later of 24 h after the attempt that reached the cap,
+  `next_attempt_at` (not on the 08:00 sweep, which drops the cadence term) and the cooldown end.
+
+## Review round 1 (second-opinion 2026-12-04) — fix on branch feat/sources-half-open-probe (PR #1584)
+
+R1. A probe that ends NEUTRAL or COST_STOP (cancel, page-cap PARTIAL, cost stop) leaves
+    `consecutive_failures == cap`, so `probeDue` applies the 24 h first-probe delay again instead of
+    72 h. Make "a probe already ran" not depend on the counter alone (e.g. derive from the
+    PROBE history / last attempt while capped), or document and spec the chosen behaviour if a fix
+    needs a column. Prefer no new column.
+R2. A probe-due capped source that the claim gate refuses (READINESS_BLOCKED,
+    MANIFEST_ENTRY_MISSING) gets `last_error_code` overwritten by the refusal reason and is re-picked
+    every REFUSAL_RECHECK. Before this PR the cap kept such a row silent. Fix: a refused capped row
+    must not lose its real error code (in particular `ACCESS_POLICY` must never be overwritten into
+    a probe-eligible code), and it must not churn; spec it.
+R3. Docs only: the cadence term still gates a capped row, so the first probe fires at
+    `max(24 h after last attempt, next_attempt_at)`. Keep that (it bounds R2 churn); state it in the
+    runbook and the PR body instead of "24 h".
+Deferred to backlog (not this PR): the ADMIN sources page shows "capped" with no hint that a probe
+is scheduled; the stale ADR `docs/architecture/2026-10-24-job-source-run-ownership.md` (architect).
