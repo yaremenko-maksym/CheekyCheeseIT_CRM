@@ -125,7 +125,20 @@ export const strings = {
   ],
   save: ['Зберегти', 'Save'],
   cancel: ['Скасувати', 'Cancel'],
-  archivedToast: ['Проєкт архівовано', 'Project archived'],
+  // archive confirm (ADMIN): today's ArchiveConfirmDialog, restyled; no undo (members get detached)
+  archTitle: ['Архівувати проєкт', 'Archive the project'],
+  archText: [
+    'Проєкт піде в архів, від нього буде відвʼязано 2 активних джуніорів. Сеньйор і команда в архів не підуть. Фінансова історія (транзакції, рахунки) залишається доступною.',
+    'The project goes to the archive, and 2 active juniors get detached from it. The senior and the team stay. The financial history (transactions, invoices) stays available.',
+  ],
+  kProjectName: ['Проєкт', 'Project'],
+  kDetached: ['Відвʼяжуться', 'Get detached'],
+  archPending: [
+    'Незакриті транзакції, що чекають виплати (2). Вони залишаться в системі і підлягатимуть виплаті.',
+    'Open transactions awaiting payout (2). They stay in the system and will still be paid.',
+  ],
+  archType: ['Для підтвердження введіть назву проєкту', 'To confirm, type the project name'],
+  archiveAct2: ['Архівувати', 'Archive'],
   // create
   newTitle: ['Новий проєкт', 'New project'],
   fCompany: ['Компанія', 'Company'],
@@ -497,13 +510,15 @@ const rateSheet = (w) =>
   `<div class="scrim"></div><div class="sheet" data-ov role="alertdialog" aria-modal="true" aria-label="${S.rateTitle[0]}" style="display:flex;flex-direction:column;padding-top:20px">${rateBody()}<div class="col" style="gap:8px;padding:8px 20px ${safeBottom(w) + 8}px"><button type="button" class="btn primary">${c('save')}</button><button type="button" class="btn secondary">${c('cancel')}</button></div></div>`
 const rateDialog = (touch) =>
   `${scrim}<div data-ov role="alertdialog" aria-modal="true" aria-label="${S.rateTitle[0]}" style="position:absolute;z-index:80;left:50%;top:50%;transform:translate(-50%,-50%);width:440px;padding:20px 0 16px;border-radius:16px;background:var(--popover);border:1px solid var(--border)">${rateBody()}<div class="row" style="gap:8px;padding:12px 20px 0;justify-content:flex-end"><button type="button" class="btn secondary" style="min-height:${touch ? 44 : 36}px">${c('cancel')}</button><button type="button" class="btn primary" style="min-height:${touch ? 44 : 36}px">${c('save')}</button></div></div>`
-const floatBox = (pos, inner, h = 52) =>
-  `<div data-ov data-float class="row" style="position:absolute;z-index:80;gap:10px;min-height:${h}px;padding:4px 4px 4px 12px;border-radius:14px;background:oklch(0.2 0.006 85);border:1px solid oklch(0.28 0.006 85);box-shadow:0 10px 30px oklch(0 0 0 / 0.5);font-size:14px;line-height:18px;${pos}">${inner}</div>`
-const undoToast = (pos, btn = 44) =>
-  floatBox(
-    pos,
-    `<span style="color:var(--positive);flex:none">${icon('archive', { size: 18 })}</span><span class="grow col" style="min-width:0" role="status">${c('archivedToast')}${fx(PRJ.co, 'class="t-foot muted"')}</span><button type="button" class="btn ghost" style="color:var(--primary);min-height:${btn}px;padding:0 10px">${c('cancel')}</button><i style="position:absolute;left:0;bottom:0;height:2px;width:62%;background:var(--primary);opacity:0.7"></i>`,
-  )
+// Archive (ADMIN): today's confirm, restyled. Typed name, impact as a label/value grid, pending payouts.
+const archBody = () =>
+  `${c('archTitle', 'div', 'class="t-head" style="padding:0 20px"')}${c('archText', 'div', 'class="t-foot muted" style="padding:4px 20px 0"')}<dl data-keytrack style="padding:8px 20px 0">${kv('kProjectName', fx(PRJ.name))}${kv('kDetached', fx('Марко Тест, Ліна Приклад'))}</dl>
+  <div style="margin:8px 20px 0;padding:10px 12px;border-radius:12px;border:1px solid oklch(0.4 0.1 25 / 0.5);background:oklch(0.25 0.05 25 / 0.35)">${c('archPending', 'div', 'class="t-foot" style="font-weight:500"')}<div class="col" style="gap:4px;margin-top:6px">${['Виплата, Марко Тест', 'Виплата, Ліна Приклад'].map((n, i) => `<div class="row" style="gap:8px;font-size:14px">${fx(n, 'class="grow"')}${fx(['1 200 USD', '850 USD'][i], 'class="num" style="flex:none"')}</div>`).join('')}</div></div>
+  <div style="padding:12px 20px 4px">${c('archType', 'label', 'class="t-foot muted" for="arch-name" style="display:block;margin-bottom:6px"')}<div id="arch-name" role="textbox" aria-label="${S.archType[0]}" class="row" style="height:48px;padding:0 12px;border-radius:12px;background:var(--surface);border:1px solid var(--input-border);font-size:16px">${fx(PRJ.name)}</div></div>`
+const archSheet = (w) =>
+  `<div class="scrim"></div><div class="sheet" data-ov role="alertdialog" aria-modal="true" aria-label="${S.archTitle[0]}" style="display:flex;flex-direction:column;padding-top:20px">${archBody()}<div class="col" style="gap:8px;padding:8px 20px ${safeBottom(w) + 8}px"><button type="button" class="btn secondary" style="color:var(--destructive)">${c('archiveAct2')}</button><button type="button" class="btn secondary" style="font-weight:700">${c('cancel')}</button></div></div>`
+const archDialog = (touch) =>
+  `${scrim}<div data-ov role="alertdialog" aria-modal="true" aria-label="${S.archTitle[0]}" style="position:absolute;z-index:80;left:50%;top:50%;transform:translate(-50%,-50%);width:480px;padding:20px 0 16px;border-radius:16px;background:var(--popover);border:1px solid var(--border)">${archBody()}<div class="row" style="gap:8px;padding:12px 20px 0;justify-content:flex-end"><button type="button" class="btn secondary" style="min-height:${touch ? 44 : 36}px">${c('cancel')}</button><button type="button" class="btn secondary" style="min-height:${touch ? 44 : 36}px;color:var(--destructive)">${c('archiveAct2')}</button></div></div>`
 
 // ---------- Phone (< 640) ----------
 const addFab = (w) =>
@@ -697,10 +712,6 @@ const SIZES = [
   [1440, 900],
 ]
 const wrap = (html, w) => page(`<style>${CSS}</style>${html}`, { width: w })
-const phoneFloat = (w) =>
-  w < 360
-    ? `left:12px;right:12px;bottom:${TABBAR_H + safeBottom(w) + 16}px`
-    : `left:12px;right:12px;bottom:${TABBAR_H + safeBottom(w) + 16}px`
 function frameFor(
   base,
   w,
@@ -715,8 +726,8 @@ function frameFor(
         ? createSheet(w, role)
         : ov === 'rate'
           ? rateSheet(w)
-          : ov === 'undo'
-            ? undoToast(phoneFloat(w))
+          : ov === 'archive'
+            ? archSheet(w)
             : ''
     html = detail
       ? phoneDetail(w, h, { role, tab, overlay, o })
@@ -727,8 +738,8 @@ function frameFor(
         ? scrim + createPanel(w, role)
         : ov === 'rate'
           ? rateDialog(true)
-          : ov === 'undo'
-            ? undoToast('right:24px;bottom:24px;width:360px')
+          : ov === 'archive'
+            ? archDialog(true)
             : ''
     html = tabletFrame(w, h, { role, state, overlay, detail })
   } else {
@@ -736,11 +747,7 @@ function frameFor(
     const side = ov === 'create' ? createPanel(w, role) : ''
     const overlay =
       (side && modal ? scrim + side : '') +
-      (ov === 'rate'
-        ? rateDialog(false)
-        : ov === 'undo'
-          ? undoToast('right:24px;bottom:24px;width:380px', 32)
-          : '')
+      (ov === 'rate' ? rateDialog(false) : ov === 'archive' ? archDialog(false) : '')
     html = desktopFrame(w, h, { role, state, overlay, panel: side && !modal ? side : '', detail })
   }
   return {
@@ -766,7 +773,7 @@ const VARIANTS = [
   ['view-team', { tab: 'tTeam' }],
   ['view-finance', { tab: 'tFinance' }],
   ['view-rate-confirm', { tab: 'tOverview', ov: 'rate' }],
-  ['view-archived-undo', { tab: 'tOverview', ov: 'undo' }],
+  ['view-archive-confirm', { tab: 'tOverview', ov: 'archive' }],
   ['senior', { role: 'SENIOR' }],
   ['senior-teamless', { role: 'SENIOR', state: 'teamless' }],
   ['view-senior-proposal', { role: 'SENIOR', tab: 'tOverview', o: { proposal: true } }],

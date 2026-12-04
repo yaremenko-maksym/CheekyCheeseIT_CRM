@@ -88,6 +88,13 @@ export const strings = {
     'Файл зникне зі сховища. Відновити його не вийде.',
     'The file leaves storage. It cannot be restored.',
   ],
+  kProject: ['Проєкт', 'Project'],
+  archiveTitle: ['Перенести в архів?', 'Move to the archive?'],
+  archiveText: [
+    'Документ піде в архів. Повернути його може адмін.',
+    'The document goes to the archive. An admin can restore it.',
+  ],
+  archiveSubmit: ['Перенести в архів', 'Move to the archive'],
   colName: ['Назва', 'Name'],
   colOwner: ['Власник', 'Owner'],
   colDate: ['Дата', 'Date'],
@@ -455,25 +462,25 @@ const seg = (keys, on) =>
     .join('')}</div>`
 const pick = (v) =>
   `<div role="button" aria-haspopup="dialog" class="row" style="height:48px;padding:0 12px;border-radius:12px;background:var(--surface);border:1px solid var(--input-border);font-size:16px">${fx(v, 'class="grow"')}${icon('chevron-down', { size: 18 })}</div>`
-function uploadBody(role = 'ADMIN') {
+function uploadBody(role = 'ADMIN', cat = 'catResume') {
   const cats =
     role === 'JUNIOR' || role === 'HR'
       ? ['catResume', 'catScan']
       : ['catResume', 'catScan', 'catContract']
   const self = role === 'JUNIOR' || role === 'DROP'
-  return `<div class="row" style="gap:12px;margin:8px 20px 16px;padding:10px 4px 10px 12px;border-radius:12px;border:1px solid var(--border)">${thumb({ ic: 'file-text' })}<div class="grow col" style="min-width:0">${fx('Резюме, Ірина Тест.pdf', 'style="font-size:16px;line-height:22px;overflow-wrap:anywhere"')}${fx('1,2 МБ', 'class="t-foot muted"')}</div><button type="button" class="btn ghost" style="color:var(--primary);padding:0 10px">${c('replace')}</button></div>
-  ${field('kCategory', seg(cats, 'catResume'))}${self ? '' : field('kOwner', pick('Ірина Тест'), 'ownerHint')}`
+  return `<div class="row" style="gap:12px;margin:8px 20px 16px;padding:10px 4px 10px 12px;border-radius:12px;border:1px solid var(--border)">${thumb({ ic: 'file-text' })}<div class="grow col" style="min-width:0">${fx(cat === 'catContract' ? 'Договір, Ірина Тест.pdf' : 'Резюме, Ірина Тест.pdf', 'style="font-size:16px;line-height:22px;overflow-wrap:anywhere"')}${fx('1,2 МБ', 'class="t-foot muted"')}</div><button type="button" class="btn ghost" style="color:var(--primary);padding:0 10px">${c('replace')}</button></div>
+  ${field('kCategory', seg(cats, cat))}${cat === 'catContract' ? field('kProject', pick('Платформа курсів')) : ''}${self ? '' : field('kOwner', pick('Ірина Тест'), cat === 'catContract' ? '' : 'ownerHint')}`
 }
-const uploadSheet = (w, role = 'ADMIN') =>
+const uploadSheet = (w, role = 'ADMIN', cat) =>
   `<div class="scrim"></div><div class="sheet" data-ov role="dialog" aria-modal="true" aria-label="${S.newDoc[0]}" style="display:flex;flex-direction:column">
   <div class="grabber" aria-hidden="true"></div>
   <div class="sheethead" style="--side:100px"><div class="a"><button type="button" class="btn ghost" style="padding:0 8px;font-weight:400">${c('cancel')}</button></div>${c('newDoc', 'div', 'class="t"')}<div class="a r"></div></div>
-  ${uploadBody(role)}<div style="padding:8px 20px ${safeBottom(w) + 8}px"><button type="button" class="btn primary" style="width:100%">${c('addSubmit')}</button></div></div>`
-const uploadPanel = (w, role = 'ADMIN') => {
+  ${uploadBody(role, cat)}<div style="padding:8px 20px ${safeBottom(w) + 8}px"><button type="button" class="btn primary" style="width:100%">${c('addSubmit')}</button></div></div>`
+const uploadPanel = (w, role = 'ADMIN', cat) => {
   const touch = w < 1024
   return `<aside data-ov role="dialog" ${w < 1440 ? 'aria-modal="true"' : ''} aria-label="${S.newDoc[0]}" class="col" style="${w < 1440 ? 'position:absolute;right:0;top:0;bottom:0;z-index:75;box-shadow:-20px 0 60px oklch(0 0 0 / 0.5);' : 'flex:none;'}width:${panelW(w)}px;background:var(--popover);border-left:1px solid var(--border)">
   <div class="panelhead" data-panehead>${c('newDoc', 'div', 'class="grow t-head"')}<button type="button" class="iconbtn" aria-label="${S.close[0]}" style="width:${touch ? 44 : 36}px;height:${touch ? 44 : 36}px">${icon('x', { size: 18 })}</button></div>
-  <div style="flex:1;min-height:0;padding-top:8px">${uploadBody(role)}</div>
+  <div style="flex:1;min-height:0;padding-top:8px">${uploadBody(role, cat)}</div>
   <div class="row" style="gap:8px;padding:12px 20px;border-top:1px solid var(--border);justify-content:flex-end"><button type="button" class="btn secondary" style="min-height:${touch ? 44 : 36}px">${c('cancel')}</button><button type="button" class="btn primary" style="min-height:${touch ? 44 : 36}px">${c('addSubmit')}</button></div></aside>`
 }
 
@@ -500,12 +507,17 @@ const phoneFloat = (w) =>
     : `left:12px;right:80px;bottom:${TABBAR_H + safeBottom(w) + 16}px`
 
 // Hard delete (ADMIN, from the archive): a label/value grid, never a wall of text.
-const confirmBody = () =>
-  `${c('hardDeleteTitle', 'div', 'class="t-head" style="padding:0 20px"')}${c('hardDeleteText', 'div', 'class="t-foot muted" style="padding:4px 20px 0"')}<dl data-keytrack style="padding:8px 20px">${kv('kFile', fx(ARCHIVE_ROWS[0].name))}${kv('kOwner', fx(ARCHIVE_ROWS[0].own))}${kv('kDeleted', fx('18.11.2026'))}</dl>`
-const confirmSheet = (w) =>
-  `<div class="scrim"></div><div class="sheet" data-ov role="alertdialog" aria-modal="true" aria-label="${S.hardDeleteTitle[0]}" style="display:flex;flex-direction:column;padding-top:20px">${confirmBody()}<div class="col" style="gap:8px;padding:8px 20px ${safeBottom(w) + 8}px"><button type="button" class="btn secondary" style="color:var(--destructive)">${c('hardDelete')}</button><button type="button" class="btn secondary" style="font-weight:700">${c('cancel')}</button></div></div>`
-const confirmDialog = (touch) =>
-  `${scrim}<div data-ov role="alertdialog" aria-modal="true" aria-label="${S.hardDeleteTitle[0]}" style="position:absolute;z-index:80;left:50%;top:50%;transform:translate(-50%,-50%);width:440px;padding:20px 0 16px;border-radius:16px;background:var(--popover);border:1px solid var(--border)">${confirmBody()}<div class="row" style="gap:8px;padding:8px 20px 0;justify-content:flex-end"><button type="button" class="btn secondary" style="min-height:${touch ? 44 : 36}px">${c('cancel')}</button><button type="button" class="btn secondary" style="min-height:${touch ? 44 : 36}px;color:var(--destructive)">${c('hardDelete')}</button></div></div>`
+// soft: a non-ADMIN owner's delete (soft delete; only ADMIN can restore, so no undo): today's confirm.
+const CONFIRM = {
+  hard: { t: 'hardDeleteTitle', x: 'hardDeleteText', b: 'hardDelete' },
+  soft: { t: 'archiveTitle', x: 'archiveText', b: 'archiveSubmit' },
+}
+const confirmBody = (k = 'hard') =>
+  `${c(CONFIRM[k].t, 'div', 'class="t-head" style="padding:0 20px"')}${c(CONFIRM[k].x, 'div', 'class="t-foot muted" style="padding:4px 20px 0"')}<dl data-keytrack style="padding:8px 20px">${k === 'hard' ? `${kv('kFile', fx(ARCHIVE_ROWS[0].name))}${kv('kOwner', fx(ARCHIVE_ROWS[0].own))}${kv('kDeleted', fx('18.11.2026'))}` : `${kv('kFile', fx('Резюме, Ірина Тест.pdf'))}${kv('kCategory', c('catResume'))}`}</dl>`
+const confirmSheet = (w, k = 'hard') =>
+  `<div class="scrim"></div><div class="sheet" data-ov role="alertdialog" aria-modal="true" aria-label="${S[CONFIRM[k].t][0]}" style="display:flex;flex-direction:column;padding-top:20px">${confirmBody(k)}<div class="col" style="gap:8px;padding:8px 20px ${safeBottom(w) + 8}px"><button type="button" class="btn secondary" style="color:var(--destructive)">${c(CONFIRM[k].b)}</button><button type="button" class="btn secondary" style="font-weight:700">${c('cancel')}</button></div></div>`
+const confirmDialog = (touch, k = 'hard') =>
+  `${scrim}<div data-ov role="alertdialog" aria-modal="true" aria-label="${S[CONFIRM[k].t][0]}" style="position:absolute;z-index:80;left:50%;top:50%;transform:translate(-50%,-50%);width:440px;padding:20px 0 16px;border-radius:16px;background:var(--popover);border:1px solid var(--border)">${confirmBody(k)}<div class="row" style="gap:8px;padding:8px 20px 0;justify-content:flex-end"><button type="button" class="btn secondary" style="min-height:${touch ? 44 : 36}px">${c('cancel')}</button><button type="button" class="btn secondary" style="min-height:${touch ? 44 : 36}px;color:var(--destructive)">${c(CONFIRM[k].b)}</button></div></div>`
 
 // ---------- Phone (< 640): the foundation tab screen ----------
 const addFab = (w) =>
@@ -669,20 +681,20 @@ const SIZES = [
   [1440, 900],
 ]
 const wrap = (html, w) => page(`<style>${DOC_CSS}</style>${html}`, { width: w })
-function frameFor(base, w, h, { role = 'ADMIN', state = 'list', ov = '' } = {}) {
+function frameFor(base, w, h, { role = 'ADMIN', state = 'list', ov = '', cat, ck } = {}) {
   let html
   if (w < 640) {
     const overlay =
       ov === 'preview'
         ? previewSheet(w, role)
         : ov === 'upload'
-          ? uploadSheet(w, role)
+          ? uploadSheet(w, role, cat)
           : ov === 'pill'
             ? uploadPill(phoneFloat(w))
             : ov === 'undo'
               ? undoToast(phoneFloat(w))
               : ov === 'confirm'
-                ? confirmSheet(w)
+                ? confirmSheet(w, ck)
                 : ''
     html = phoneFrame(w, h, { role, state, overlay })
   } else if (w < 1024) {
@@ -690,19 +702,19 @@ function frameFor(base, w, h, { role = 'ADMIN', state = 'list', ov = '' } = {}) 
       ov === 'preview'
         ? scrim + previewPanel(w, role)
         : ov === 'upload'
-          ? scrim + uploadPanel(w, role)
+          ? scrim + uploadPanel(w, role, cat)
           : ov === 'pill'
             ? uploadPill('right:24px;bottom:24px;width:320px')
             : ov === 'undo'
               ? undoToast('right:24px;bottom:24px;width:360px')
               : ov === 'confirm'
-                ? confirmDialog(true)
+                ? confirmDialog(true, ck)
                 : ''
     html = tabletFrame(w, h, { role, state, overlay })
   } else {
     const modal = w < 1440
     const side =
-      ov === 'preview' ? previewPanel(w, role) : ov === 'upload' ? uploadPanel(w, role) : ''
+      ov === 'preview' ? previewPanel(w, role) : ov === 'upload' ? uploadPanel(w, role, cat) : ''
     const overlay =
       (side && modal ? scrim + side : '') +
       (ov === 'pill'
@@ -710,7 +722,7 @@ function frameFor(base, w, h, { role = 'ADMIN', state = 'list', ov = '' } = {}) 
         : ov === 'undo'
           ? undoToast('right:24px;bottom:24px;width:380px', 32)
           : ov === 'confirm'
-            ? confirmDialog(false)
+            ? confirmDialog(false, ck)
             : '')
     html = desktopFrame(w, h, { role, state, overlay, panel: side && !modal ? side : '' })
   }
@@ -734,12 +746,14 @@ const VARIANTS = [
   ['long-more', { state: 'long-end' }],
   ['preview', { ov: 'preview' }],
   ['upload', { ov: 'upload' }],
+  ['upload-contract', { ov: 'upload', cat: 'catContract' }],
   ['upload-pill', { ov: 'pill' }],
   ['delete-undo', { ov: 'undo' }],
   ['archive', { state: 'archive' }],
   ['hard-delete', { state: 'archive', ov: 'confirm' }],
   ['senior', { role: 'SENIOR' }],
   ['senior-preview', { role: 'SENIOR', ov: 'preview' }],
+  ['senior-delete', { role: 'SENIOR', ov: 'confirm', ck: 'soft' }],
   ['junior', { role: 'JUNIOR' }],
   ['junior-empty', { role: 'JUNIOR', state: 'empty' }],
   ['junior-upload', { role: 'JUNIOR', ov: 'upload' }],
