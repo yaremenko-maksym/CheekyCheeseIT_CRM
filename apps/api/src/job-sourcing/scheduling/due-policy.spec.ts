@@ -67,7 +67,7 @@ describe('isDue', () => {
     expect(isDue(dueRow(), ctx({ trigger: 'MANUAL' }))).toEqual({ due: true })
   })
 
-  it('AC6: the failure cap is 3 and a row at it is never due, by either trigger; one below is', () => {
+  it('AC6: the failure cap is 3 and a row at it (no probe due) is not due, by either trigger; one below is', () => {
     expect(MAX_CONSECUTIVE_FAILURES).toBe(3)
     expect(isDue(dueRow({ consecutiveFailures: 2 }), ctx())).toEqual({ due: true })
     for (const trigger of ['SCHEDULED', 'MANUAL'] as const) {

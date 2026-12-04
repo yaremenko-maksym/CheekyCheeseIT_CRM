@@ -1105,6 +1105,7 @@ export class JobRunLedger {
       // the right-hand `consecutive_failures` is the pre-update value).
       const cap = this.options.maxConsecutiveFailures
       await tx.execute(
+        // Stryker disable next-line StringLiteral: raw SQL text -- only a real Postgres can tell it apart; job-run-ledger.accounting.integration.spec.ts (half-open probe) runs it against one
         sql`UPDATE job_sources SET consecutive_failures = 0, cooldown_until = NULL, next_attempt_at = ${cadence},
               admin_state_history = CASE WHEN consecutive_failures >= ${cap}::int
                 THEN admin_state_history || jsonb_build_array(jsonb_build_object(

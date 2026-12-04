@@ -29,7 +29,7 @@ export const MAX_CONSECUTIVE_FAILURES = 3
  */
 export const PROBE_FIRST_DELAY_MS = 24 * 60 * 60 * 1000
 export const PROBE_REPEAT_DELAY_MS = 72 * 60 * 60 * 1000
-/** `last_error_code` that is never probed (`AUTH_PAUSE_CODE` in `ledger-policy.ts`). */
+/** `last_error_code` that is never probed; `AUTH_PAUSE_CODE` in `ledger-policy.ts` is this value. */
 export const PROBE_EXCLUDED_ERROR_CODE = 'ACCESS_POLICY'
 
 /** The ADR's ceiling for the failure cap: a caller may tighten the cap, never go above this. */
