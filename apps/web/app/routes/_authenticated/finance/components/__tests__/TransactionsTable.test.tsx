@@ -10,6 +10,7 @@ import {
   render as rtlRender,
   screen,
   within,
+  fireEvent,
   act,
   waitFor,
   type RenderResult,
@@ -669,5 +670,38 @@ describe('TransactionsTable — docked panel folds the deleted toggle into «У�
     await userEvent.click(screen.getAllByRole('combobox')[1]!)
     await screen.findByRole('option', { name: 'Усі статуси' })
     expect(screen.queryByRole('option', { name: 'Показати видалені' })).not.toBeInTheDocument()
+  })
+})
+
+describe('TransactionsTable — cached data and offline (§9.3)', () => {
+  afterEach(() => vi.restoreAllMocks())
+  const at = Date.parse('2026-12-05T09:32:00.000Z')
+  const rows = [tx({ id: 'a' }), tx({ id: 'b' })]
+
+  it('a failed refetch keeps the rows and adds the stamped alert', () => {
+    const onRetry = vi.fn()
+    renderTable(rows, { error: true, updatedAt: at, onRetry })
+    expect(rowOrder()).toHaveLength(2)
+    const alert = screen.getByTestId('finance-refetch-failed')
+    fireEvent.click(within(alert).getByRole('button', { name: 'Повторити' }))
+    expect(onRetry).toHaveBeenCalledTimes(1)
+  })
+
+  it('offline with cached rows: the offline notice, rows and their menus stay', () => {
+    vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false)
+    renderTable(rows, { updatedAt: at, onRetry: vi.fn() })
+    expect(screen.getByTestId('finance-offline-notice')).toBeInTheDocument()
+    expect(rowOrder()).toHaveLength(2)
+  })
+
+  it('without data: the full error instead of the empty state', () => {
+    renderTable([], { error: true, onRetry: vi.fn() })
+    expect(screen.getByText('Не вдалося завантажити транзакції')).toBeInTheDocument()
+  })
+
+  it('cold offline: its own state instead of the skeleton', () => {
+    vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false)
+    renderTable([], { loading: true, onRetry: vi.fn() })
+    expect(screen.getByTestId('finance-offline-cold')).toBeInTheDocument()
   })
 })

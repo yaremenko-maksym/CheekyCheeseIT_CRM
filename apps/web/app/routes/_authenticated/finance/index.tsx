@@ -677,6 +677,9 @@ function FinancePage() {
                     <TransactionsTable
                       transactions={transactions}
                       loading={pendingTransactions}
+                      error={txError}
+                      updatedAt={txUpdatedAt}
+                      onRetry={() => void refetchTx()}
                       role={role}
                       rates={rates}
                       currentUserId={userId}

@@ -31,6 +31,7 @@ import {
 } from '../finance-search'
 import { DeskTable } from './DeskTable'
 import { Pagination } from './Pagination'
+import { ColdOfflineState, LoadErrorState, StaleDataNotice, useOnline } from './ListStateNotices'
 
 // ── Shared UI primitives ───────────────────────────────────────────────────────
 
@@ -178,6 +179,9 @@ const SEARCH_DEBOUNCE_MS = 250
 export function TransactionsTable({
   transactions,
   loading,
+  error = false,
+  updatedAt = 0,
+  onRetry,
   role,
   rates,
   currentUserId,
@@ -205,6 +209,11 @@ export function TransactionsTable({
 }: {
   transactions: TransactionDto[]
   loading: boolean
+  /** §9.3: the list query failed (cached rows keep showing with a stamped notice). */
+  error?: boolean
+  /** `dataUpdatedAt` of the list query: the stamp of the §9.3 notices; 0 = nothing cached. */
+  updatedAt?: number
+  onRetry?: () => void
   role: string
   rates: ExchangeRates | undefined
   /** URL state of the list (§6.1): filters, search, sort, page. */
@@ -271,6 +280,7 @@ export function TransactionsTable({
   foldDeleted?: boolean
 }) {
   const { t, i18n } = useLingui()
+  const online = useOnline()
   const locale = useLocale()
   useShortcuts(
     onCreate ? [{ key: 'c', label: CREATE_KEY_LABEL, group: 'general', run: onCreate }] : [],
@@ -479,7 +489,22 @@ export function TransactionsTable({
           </span>
         }
       />
-      {loading ? (
+      {transactions.length > 0 && onRetry ? (
+        // §9.3: cached rows stay; one alert names the data's age (offline, or a failed refetch).
+        <div className="px-4 pt-2">
+          <StaleDataNotice
+            offline={!online}
+            failed={error && !loading}
+            updatedAt={updatedAt}
+            onRetry={onRetry}
+          />
+        </div>
+      ) : null}
+      {!online && !updatedAt && transactions.length === 0 && onRetry ? (
+        <ColdOfflineState onRetry={onRetry} />
+      ) : error && !loading && transactions.length === 0 && onRetry ? (
+        <LoadErrorState onRetry={onRetry} />
+      ) : loading ? (
         /* Skeleton rows inside table — thead stays, only data rows replaced */
         <div className="overflow-x-auto">
           <table className="w-full">
