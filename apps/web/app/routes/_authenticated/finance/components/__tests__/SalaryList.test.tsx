@@ -153,7 +153,7 @@ describe('SalaryList edges (mutation round 2)', () => {
 
   it('offline with rows but no stamp: the rows are still shown', () => {
     offline()
-    setup({ updatedAt: undefined })
+    setup()
     expect(screen.getAllByTestId('salary-list-row')).toHaveLength(2)
   })
 
