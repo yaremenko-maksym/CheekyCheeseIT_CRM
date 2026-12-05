@@ -2898,6 +2898,11 @@ msgstr "Виплати дропа бачить лише дроп"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
+msgid "api-error.FINANCE_DROP_PROJECT_ADMIN_INCOME_FORBIDDEN"
+msgstr "На проєкті з дропом дохід вносить дроп — тоді одразу враховується його частка"
+
+#. js-lingui-explicit-id
+#: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
 msgid "api-error.FINANCE_DROP_SHARE_NOT_VIA_COMPANY_ACCOUNT"
 msgstr "Частка дропа з цієї виплати не проходила через рахунок компанії — виберіть особистий рахунок адміністратора"
 
@@ -3045,6 +3050,11 @@ msgstr "Дата виплати не може бути раніше дати в�
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
 msgid "api-error.FINANCE_PAYOUT_DATE_BEFORE_OBLIGATION"
 msgstr "Дата виплати не може бути раніше дати виникнення зобов’язання"
+
+#. js-lingui-explicit-id
+#: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
+msgid "api-error.FINANCE_PAYOUT_MIXED_SHARE_CURRENCIES"
+msgstr "Доходи з різними відсотками часток і в різних валютах не можна виплатити разом — розділіть виплату за валютою"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
@@ -3935,6 +3945,11 @@ msgstr "Ви увійшли як інший співробітник — ріш�
 #: packages/shared/src/schemas/api-errors/auth-users-projects.ts
 msgid "api-error.PROJECT_HAS_ACTIVE_JUNIOR"
 msgstr "У проєкту вже є активний джуніор"
+
+#. js-lingui-explicit-id
+#: packages/shared/src/schemas/api-errors/auth-users-projects.ts
+msgid "api-error.PROJECT_MANAGER_OWNED_SENIOR_SHARE_FORBIDDEN"
+msgstr "На проєкті менеджера частка сеньйора завжди 0 — її не можна змінити"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/auth-users-projects.ts

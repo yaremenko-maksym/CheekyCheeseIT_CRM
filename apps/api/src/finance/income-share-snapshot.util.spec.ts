@@ -231,6 +231,17 @@ describe('groupBatchByShareSnapshot', () => {
   })
 })
 
+describe('groupBatchByShareSnapshot — senior sources', () => {
+  it.each(['PROJECT', 'TEAM', 'USER_DEFAULT'] as const)('keeps the senior source %s', (source) => {
+    const [g] = groupBatchByShareSnapshot(10, [row({ seniorSharePercentSource: source })])!
+    expect(g!.senior).toEqual({ value: 26, source })
+  })
+  it('maps an unknown senior source to null', () => {
+    const [g] = groupBatchByShareSnapshot(10, [row({ seniorSharePercentSource: 'BOGUS' })])!
+    expect(g!.senior).toEqual({ value: 26, source: null })
+  })
+})
+
 describe('mixesSharesAcrossCurrencies', () => {
   it('is false for one share pair across currencies', () => {
     expect(mixesSharesAcrossCurrencies([row(), row({ currency: 'UAH' })])).toBe(false)
@@ -249,6 +260,14 @@ describe('mixesSharesAcrossCurrencies', () => {
     expect(
       mixesSharesAcrossCurrencies([row(), row({ currency: 'EUR', dropSharePercent: 7 })]),
     ).toBe(true)
+  })
+  it('ignores an income with a drop% but no senior% snapshot', () => {
+    expect(
+      mixesSharesAcrossCurrencies([
+        row(),
+        row({ currency: 'UAH', seniorSharePercent: null, dropSharePercent: 9 }),
+      ]),
+    ).toBe(false)
   })
   it('ignores legacy incomes without snapshots', () => {
     expect(
