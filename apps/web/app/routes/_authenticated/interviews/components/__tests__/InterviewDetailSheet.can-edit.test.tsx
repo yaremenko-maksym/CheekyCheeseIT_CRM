@@ -6,6 +6,7 @@
  * no Save button: a 403 is never the only gate he meets.
  */
 import { render, screen } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import type { InterviewDto } from '@crm/shared'
@@ -24,6 +25,7 @@ vi.mock('@/lib/axios', () => ({
   api: { get: vi.fn().mockResolvedValue({ data: [] }), patch: vi.fn(), delete: vi.fn() },
 }))
 
+import { api } from '@/lib/axios'
 import { InterviewDetailSheet } from '../InterviewDetailSheet'
 
 const INTERVIEW = {
@@ -75,6 +77,21 @@ describe('InterviewDetailSheet — canEdit', () => {
     expect(screen.getByRole('combobox')).toBeDisabled()
     expect(screen.getByPlaceholderText('Довільні нотатки…')).toBeDisabled()
     expect(screen.queryByRole('button', { name: 'Зберегти' })).not.toBeInTheDocument()
+  })
+
+  it('Save stays disabled until a field changes, then sends the update', async () => {
+    vi.mocked(api.patch).mockReturnValue(new Promise(() => {}))
+    renderSheet()
+    const company = await screen.findByDisplayValue('Acme')
+    const save = screen.getByRole('button', { name: 'Зберегти' })
+    expect(save).toBeDisabled()
+    const user = userEvent.setup()
+    await user.type(company, ' Labs')
+    expect(save).toBeEnabled()
+    await user.click(save)
+    expect(api.patch).toHaveBeenCalledTimes(1)
+    // the request is still in flight: the button says so and stays locked
+    expect(await screen.findByRole('button', { name: 'Збереження…' })).toBeDisabled()
   })
 })
 

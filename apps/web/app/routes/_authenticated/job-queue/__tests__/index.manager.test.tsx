@@ -29,8 +29,12 @@ vi.mock('@tanstack/react-router', async (orig) => {
 vi.mock('@/lib/axios', () => ({ api: { get: vi.fn() } }))
 vi.mock('@/context/auth', () => ({ useAuth: vi.fn() }))
 vi.mock('@/context/onboarding', () => ({ useOnboardingGate: () => ({ isComplete: true }) }))
+const guard = vi.hoisted(() => ({ roles: [] as string[] }))
 vi.mock('@/hooks/use-role-guard', () => ({
-  useRoleGuard: () => ({ denied: false, isLoading: false }),
+  useRoleGuard: (roles: string[]) => {
+    guard.roles = roles
+    return { denied: false, isLoading: false }
+  },
 }))
 
 import { api } from '@/lib/axios'
@@ -101,12 +105,13 @@ function serve(role: string, teamsCall: () => Promise<unknown>) {
 function renderPage() {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   const Page = Route.options.component as React.ComponentType
-  return render(
+  render(
     <QueryClientProvider client={qc}>
       <Page />
     </QueryClientProvider>,
     { wrapper: I18nTestProvider },
   )
+  return qc
 }
 
 class NoObserver {
@@ -130,11 +135,16 @@ afterEach(() => {
 describe('/job-queue — MANAGER', () => {
   it('reads the queue of the teams he manages, though he is a member of none', async () => {
     serve('MANAGER', () => Promise.resolve({ data: [team('aaaa0001')] }))
-    renderPage()
+    const qc = renderPage()
+    expect(guard.roles).toContain('MANAGER')
     expect(await screen.findByTestId(`job-queue-row-${ITEM_ID}`)).toHaveTextContent(
       'Senior Go Engineer',
     )
     expect(screen.queryByTestId('job-queue-no-team')).toBeNull()
+    // his queue is cached under his own role, never shared with an HR session's
+    expect(
+      qc.getQueryCache().findAll({ queryKey: ['job-queue', MANAGER_ID, 'MANAGER'] }),
+    ).not.toHaveLength(0)
   })
 
   it('gets the external submission for a team with a senior, but no ADMIN surface', async () => {

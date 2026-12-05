@@ -449,7 +449,10 @@ export function UserProfileShell({ mode, userId, tab, onTabChange }: UserProfile
                   targetRole={profileUser.role}
                   canEdit={
                     viewer?.role === 'ADMIN' ||
-                    (viewer?.role === 'MANAGER' && permissions?.fields.contractWrite === true)
+                    (viewer?.role === 'MANAGER' &&
+                      // Stryker disable next-line OptionalChaining: equivalent — with no permissions
+                      // `visibleTabs` is empty, so this tab never renders and `?.` vs `.` is never observed.
+                      permissions?.fields.contractWrite === true)
                   }
                   canManageTemplates={viewer?.role === 'ADMIN'}
                   // the API refuses a MANAGER only another user's signed snapshot

@@ -270,6 +270,8 @@ export class UsersAccessService {
         (await this.managerReadableUserIds(viewer.id)).has(target.id)
       ) {
         tabs.push('overview', 'contract')
+        // Stryker disable next-line BooleanLiteral: equivalent — this scope only feeds the resume
+        // tab's 'read' check, and `canAccessResume` reads `exclusive` only for 'write'.
         managerResumeScope = { readable: true, exclusive: false }
         fields.contractWrite = await isExclusivelyMine(this.db, viewer.id, target.id)
         fields.techStack = targetHasTechStack

@@ -168,7 +168,11 @@ vi.mock('@tanstack/react-query', async (importOriginal) => {
 
 // ContractPdfPreview makes its own query — stub it so we don't need an iframe env.
 vi.mock('../ContractPdfPreview', () => ({
-  ContractPdfPreview: () => <div data-testid="contract-pdf-preview-stub">PDF Preview</div>,
+  ContractPdfPreview: ({ isDirty }: { isDirty: boolean }) => (
+    <div data-testid="contract-pdf-preview-stub" data-dirty={String(isDirty)}>
+      PDF Preview
+    </div>
+  ),
 }))
 
 describe('ContractTab read-only mode (canEdit=false)', () => {
@@ -430,7 +434,8 @@ describe('ContractTab — template link and signed preview gates', () => {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any -- test double, see identical note above
     vi.mocked(useQuery).mockReturnValueOnce(signed as any)
     renderWithProvider(<ContractTab userId="u" targetRole="JUNIOR" canEdit={false} />)
-    expect(screen.getByTestId('contract-pdf-preview-stub')).toBeInTheDocument()
+    // the read-only view has no editor, so its preview is never dirty
+    expect(screen.getByTestId('contract-pdf-preview-stub')).toHaveAttribute('data-dirty', 'false')
     expect(screen.queryByTestId('contract-signed-pdf-withheld')).not.toBeInTheDocument()
   })
 

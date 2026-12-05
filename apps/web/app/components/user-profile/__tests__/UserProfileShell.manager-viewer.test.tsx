@@ -18,11 +18,11 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import type { ActionKey, ViewPermissions } from '@crm/shared'
 import { loadCatalog, I18nTestProvider } from '@/test/i18n'
 
-const viewer = vi.hoisted(() => ({ role: 'MANAGER' }))
+const viewer = vi.hoisted(() => ({ role: 'MANAGER', signedOut: false }))
 
 vi.mock('@tanstack/react-router', () => ({ useNavigate: () => vi.fn() }))
 vi.mock('@/context/auth', () => ({
-  useAuth: () => ({ user: { id: 'viewer-1', role: viewer.role } }),
+  useAuth: () => ({ user: viewer.signedOut ? null : { id: 'viewer-1', role: viewer.role } }),
 }))
 vi.mock('@/context/onboarding', () => ({
   useOnboardingGate: () => ({
@@ -117,6 +117,7 @@ function renderView(tab: string) {
 
 beforeEach(async () => {
   viewer.role = 'MANAGER'
+  viewer.signedOut = false
   queryData = makeData([])
   await loadCatalog('uk')
 })
@@ -199,5 +200,24 @@ describe('UserProfileShell — a MANAGER on a foreign profile (item 7)', () => {
   it('the requisites tab renders in view mode (no edit form)', () => {
     renderView('requisites')
     expect(screen.getByTestId('stub-requisites')).toHaveAttribute('data-mode', 'view')
+  })
+})
+
+describe('UserProfileShell — before the session user is known', () => {
+  beforeEach(() => {
+    viewer.signedOut = true
+  })
+
+  it('the contract tab renders with no edit and no template link', () => {
+    renderView('contract')
+    const tab = screen.getByTestId('stub-contract')
+    expect(tab).toHaveAttribute('data-can-edit', 'false')
+    expect(tab).toHaveAttribute('data-templates', 'false')
+    expect(tab).toHaveAttribute('data-signed-pdf', 'true')
+  })
+
+  it('the resume tab renders', () => {
+    renderView('resume')
+    expect(screen.getByTestId('stub-resume')).toHaveAttribute('data-can-delete', 'true')
   })
 })

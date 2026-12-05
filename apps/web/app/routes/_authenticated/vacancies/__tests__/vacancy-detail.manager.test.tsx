@@ -13,12 +13,15 @@ import type { Vacancy, VacancyApplication } from '@crm/shared'
 import { I18nTestProvider, loadCatalog } from '@/test/i18n'
 
 const { viewer, navigateMock } = vi.hoisted(() => ({
-  viewer: { role: 'MANAGER' as string },
+  viewer: { role: 'MANAGER' as string, signedOut: false },
   navigateMock: vi.fn(),
 }))
 
 vi.mock('@/context/auth', () => ({
-  useAuth: () => ({ user: { id: 'viewer-1', role: viewer.role }, isLoading: false }),
+  useAuth: () => ({
+    user: viewer.signedOut ? null : { id: 'viewer-1', role: viewer.role },
+    isLoading: false,
+  }),
 }))
 
 vi.mock('@tanstack/react-router', async (orig) => {
@@ -95,6 +98,7 @@ function renderPage(role: string) {
 }
 
 beforeEach(async () => {
+  viewer.signedOut = false
   navigateMock.mockReset()
   await loadCatalog('uk')
 })
@@ -109,5 +113,15 @@ describe('/vacancies/$vacancyId — application delete follows the API', () => {
   it.each(['ADMIN', 'HR'])('%s keeps the delete', async (role) => {
     renderPage(role)
     expect(await screen.findByTestId('candidate')).toHaveAttribute('data-can-delete', 'true')
+  })
+})
+
+describe('/vacancies/$vacancyId — before the session user is known', () => {
+  it('renders without throwing and offers no application delete', () => {
+    viewer.signedOut = true
+    renderPage('MANAGER')
+    for (const card of screen.queryAllByTestId('candidate')) {
+      expect(card).toHaveAttribute('data-can-delete', 'false')
+    }
   })
 })

@@ -19,20 +19,25 @@ import { I18nTestProvider, loadCatalog } from '@/test/i18n'
 const OWN = '00000000-0000-4000-8000-0000000000a1'
 const SHARED = '00000000-0000-4000-8000-0000000000b1'
 
-const { viewer, board } = vi.hoisted(() => ({
-  viewer: { role: 'MANAGER' as string },
-  board: { seniorId: undefined as string | undefined },
+const { viewer, board, guard } = vi.hoisted(() => ({
+  viewer: { role: 'MANAGER' as string, signedOut: false },
+  // `seniors: null` keeps GET /interviews/seniors pending (no data yet)
+  board: { seniorId: undefined as string | undefined, seniors: null as unknown[] | null },
+  guard: { roles: [] as string[] },
 }))
 
 vi.mock('@/context/auth', () => ({
   useAuth: () => ({
-    user: { id: 'viewer-1', role: viewer.role, displayName: 'Viewer' },
+    user: viewer.signedOut ? null : { id: 'viewer-1', role: viewer.role, displayName: 'Viewer' },
     isLoading: false,
   }),
 }))
 
 vi.mock('@/hooks/use-role-guard', () => ({
-  useRoleGuard: () => ({ denied: false, isLoading: false }),
+  useRoleGuard: (roles: string[]) => {
+    guard.roles = roles
+    return { denied: false, isLoading: false }
+  },
 }))
 
 vi.mock('@/hooks/use-active-team', () => ({
@@ -127,7 +132,8 @@ function makeInterview(seniorId: string): InterviewDto {
 vi.mock('@/lib/axios', () => ({
   api: {
     get: vi.fn((url: string) => {
-      if (url === '/interviews/seniors') return Promise.resolve({ data: SENIORS })
+      if (url === '/interviews/seniors')
+        return board.seniors ? Promise.resolve({ data: board.seniors }) : new Promise(() => {})
       const seniorId = new URLSearchParams(url.split('?')[1]).get('seniorId')
       if (url.startsWith('/interviews?') && seniorId)
         return Promise.resolve({ data: [makeInterview(seniorId)] })
@@ -137,14 +143,21 @@ vi.mock('@/lib/axios', () => ({
   },
 }))
 
+import { api } from '@/lib/axios'
 import { Route } from '../index'
 
-function renderBoard(role: SessionUser['role'], seniorId?: string) {
+function renderBoard(
+  role: SessionUser['role'],
+  seniorId?: string,
+  cachedSeniors?: BoardSeniorDto[],
+) {
   viewer.role = role
   board.seniorId = seniorId
   const Page = (Route as unknown as { options: { component: React.ComponentType } }).options
     .component
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  // a list left in the cache by an earlier session in the same tab
+  if (cachedSeniors) qc.setQueryData(['interviews', 'seniors'], cachedSeniors)
   return render(
     <QueryClientProvider client={qc}>
       <Page />
@@ -162,6 +175,9 @@ const NEW_INTERVIEW = /Нова співбесіда/
 
 beforeEach(async () => {
   await loadCatalog('uk')
+  viewer.signedOut = false
+  board.seniors = SENIORS
+  vi.mocked(api.get).mockClear()
 })
 
 describe('/interviews — MANAGER on his exclusive senior', () => {
@@ -223,7 +239,9 @@ describe('/interviews — other roles keep their rights', () => {
     renderBoard('HR', SHARED)
     const sheet = await openCard('Shared Co')
     expect(screen.getByTestId('column-SUBMITTED')).toHaveAttribute('data-can-drag', 'true')
+    expect(screen.getByRole('combobox')).toHaveValue(SHARED)
     expect(sheet).toHaveAttribute('data-can-edit', 'true')
+    expect(sheet).toHaveAttribute('data-can-move', 'true')
     expect(sheet).toHaveAttribute('data-can-delete', 'true')
     expect(sheet).toHaveAttribute('data-can-create-project', 'true')
     expect(sheet).toHaveAttribute('data-can-view-recordings', 'true')
@@ -237,5 +255,60 @@ describe('/interviews — other roles keep their rights', () => {
     expect(sheet).toHaveAttribute('data-can-edit', 'true')
     expect(sheet).toHaveAttribute('data-can-move', 'true')
     expect(sheet).toHaveAttribute('data-can-delete', 'false')
+  })
+})
+
+describe('/interviews — the board picker and the seniors list per role', () => {
+  it('the role guard admits a MANAGER', () => {
+    renderBoard('MANAGER', OWN)
+    expect(guard.roles).toContain('MANAGER')
+  })
+
+  it('renders with no session user yet, without a picker', async () => {
+    viewer.signedOut = true
+    renderBoard('MANAGER')
+    await Promise.resolve()
+    expect(screen.queryByRole('combobox')).not.toBeInTheDocument()
+  })
+
+  it('ADMIN with seniors gets the picker, drag and move', async () => {
+    renderBoard('ADMIN', SHARED)
+    const sheet = await openCard('Shared Co')
+    expect(screen.getByRole('combobox')).toHaveValue(SHARED)
+    expect(screen.getByTestId('column-SUBMITTED')).toHaveAttribute('data-can-drag', 'true')
+    expect(sheet).toHaveAttribute('data-can-move', 'true')
+  })
+
+  it('ADMIN with an empty seniors list gets no picker', async () => {
+    board.seniors = []
+    renderBoard('ADMIN')
+    await vi.waitFor(() => expect(api.get).toHaveBeenCalledWith('/interviews/seniors'))
+    await Promise.resolve()
+    expect(screen.queryByRole('combobox')).not.toBeInTheDocument()
+  })
+
+  it('ADMIN gets no picker while the seniors list is still loading', async () => {
+    board.seniors = null
+    renderBoard('ADMIN')
+    await vi.waitFor(() => expect(api.get).toHaveBeenCalledWith('/interviews/seniors'))
+    expect(screen.queryByRole('combobox')).not.toBeInTheDocument()
+  })
+
+  it('HR with no seniors still gets the picker', async () => {
+    board.seniors = []
+    renderBoard('HR')
+    expect(await screen.findByRole('combobox')).toBeInTheDocument()
+  })
+
+  it('SENIOR never asks for the seniors list', async () => {
+    renderBoard('SENIOR')
+    expect(await screen.findByRole('button', { name: 'Shared Co' })).toBeInTheDocument()
+    expect(api.get).not.toHaveBeenCalledWith('/interviews/seniors')
+  })
+
+  it('SENIOR gets no picker, even from a list cached by an earlier session', async () => {
+    renderBoard('SENIOR', undefined, SENIORS)
+    expect(await screen.findByRole('button', { name: 'Shared Co' })).toBeInTheDocument()
+    expect(screen.queryByRole('combobox')).not.toBeInTheDocument()
   })
 })
