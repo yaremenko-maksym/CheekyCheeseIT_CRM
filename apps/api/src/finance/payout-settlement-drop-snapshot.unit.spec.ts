@@ -3,7 +3,7 @@
  * each cut from the incomes' own senior% / drop% snapshots when every income carries them, and
  * keeps the legacy sizing (live senior share, first income's drop%) for a batch with a legacy
  * income. A manager-owned project's incomes carry senior% 0, so the snapshot path books no senior
- * IOU for them; the legacy path keeps main's behaviour.
+ * IOU for them; the legacy path books none on a manager-owned project either (spec §4.7).
  */
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { MONEY_SCALE, roundShareAmount } from '@crm/shared'
@@ -100,6 +100,8 @@ describe('applyDropProjectPayout — cuts sized from the income snapshots (AC 4)
       },
       drop: { id: 'drop-1', shareSnapshot: { value: 10, source: 'PROJECT' } },
     })
+    // The snapshot path does no live senior-share read (it is needed only on the legacy path).
+    expect(resolveSeniorShareSnapshot).not.toHaveBeenCalled()
   })
 
   it('AC 2: the company keeps gross × (1 − senior% − drop%) = gross − the IOUs, money-exact', async () => {
@@ -252,17 +254,45 @@ describe('applyDropProjectPayout — manager-owned project (owner decision 2026-
     })
   })
 
-  it('legacy path keeps main: the live senior share, manager-owned or not', async () => {
-    const [call] = await pay(
+  it('legacy path: a manager-owned project books no senior IOU (senior% always 0)', async () => {
+    const calls = await pay(
       [income({ seniorSharePercent: null, seniorSharePercentSource: null })],
       '100',
       managerOwned(),
     )
+    expect(calls).toHaveLength(1)
+    expect(calls[0]!.senior).toBeNull()
+    expect(calls[0]!.drop).toMatchObject({
+      id: 'drop-1',
+      shareSnapshot: { value: 10, source: 'PROJECT' },
+    })
+  })
+
+  it('a mixed legacy + snapshot batch on a manager-owned project books no senior IOU', async () => {
+    // The first income carries a 26% senior snapshot: the null comes from the project, not the rows.
+    const calls = await pay(
+      [income(), income({ id: 'old', seniorSharePercent: null, seniorSharePercentSource: null })],
+      '2000',
+      managerOwned(),
+    )
+    expect(calls).toHaveLength(1)
+    expect(calls[0]).toMatchObject({
+      incomeAmount: 2000,
+      senior: null,
+      drop: { id: 'drop-1', shareSnapshot: { value: 10, source: 'PROJECT' } },
+    })
+  })
+
+  it('legacy path: a project whose manager is not its senior keeps the live senior share', async () => {
+    const [call] = await pay(
+      [income({ seniorSharePercent: null, seniorSharePercentSource: null })],
+      '100',
+      dbtx({ seniorId: 'senior-1', managerId: 'manager-9' }),
+    )
     expect(call!.senior).toEqual({
       id: 'senior-1',
-      role: 'MANAGER',
+      role: 'SENIOR',
       shareSnapshot: { value: 40, source: 'TEAM' },
     })
-    expect(call!.drop).toMatchObject({ shareSnapshot: { value: 10, source: 'PROJECT' } })
   })
 })

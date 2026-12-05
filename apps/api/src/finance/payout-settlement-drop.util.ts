@@ -12,6 +12,7 @@ import { resolveDropShare } from './drop-share-resolver'
 import { resolveSeniorShareSnapshot } from './senior-share-snapshot.util'
 import {
   groupBatchByShareSnapshot,
+  isManagerOwnedProject,
   mixesSharesAcrossCurrencies,
   type ShareGroup,
   type SnapshotIncomeRow,
@@ -88,17 +89,6 @@ export async function applyDropProjectPayout(
       : null
     if (!senior) throw apiError('FINANCE_SENIOR_NOT_FOUND_ON_DROP_PROJECT', HttpStatus.NOT_FOUND)
 
-    // task-team-senior-share-override. Resolve the senior share WITH its
-    // source (PROJECT / TEAM / USER_DEFAULT) so the SENIOR_PENDING_PAYOUT
-    // + obligation carry the same snapshot the money trail used — keeps the
-    // source badge consistent across the ledger. This reads team
-    // memberships on the base connection (committed data), safe mid-txn.
-    const seniorShareSnapshot = await resolveSeniorShareSnapshot(
-      db,
-      { seniorSharePercentOverride: primaryProject.seniorSharePercentOverride },
-      { id: senior.id, seniorSharePercent: senior.seniorSharePercent },
-    )
-
     const income = parseFloat(req.incomeAmount)
     // AC 2: the batch's latest income period, never the payment date. This branch needs
     // paidIncomeTxs[0] (primaryProject comes from it), so the batch is never empty here. The
@@ -161,6 +151,18 @@ export async function applyDropProjectPayout(
       return
     }
 
+    // task-team-senior-share-override. Resolve the senior share WITH its
+    // source (PROJECT / TEAM / USER_DEFAULT) so the SENIOR_PENDING_PAYOUT
+    // + obligation carry the same snapshot the money trail used — keeps the
+    // source badge consistent across the ledger. This reads team
+    // memberships on the base connection (committed data), safe mid-txn.
+    // PR 5b: read only on the legacy path; the snapshot path above sizes from the rows.
+    const seniorShareSnapshot = await resolveSeniorShareSnapshot(
+      db,
+      { seniorSharePercentOverride: primaryProject.seniorSharePercentOverride },
+      { id: senior.id, seniorSharePercent: senior.seniorSharePercent },
+    )
+
     // task-drop-share-override-and-receiver (Part A). Drop share for the
     // distribution comes from the per-income snapshot (deterministic —
     // matches what was stamped on the DROP_INCOME), falling back to the
@@ -216,11 +218,14 @@ export async function applyDropProjectPayout(
     // company IOU — task-drop-share-override-and-receiver D4); drop IOU has
     // no such skip (a drop is never an ADMIN — RBAC-distinct role).
     //
-    // PR 5b: a legacy batch keeps main's sizing exactly, manager-owned projects included.
+    // PR 5b / owner decision 2026-12-03 (spec §4.7): a legacy batch keeps main's sizing, except
+    // that a manager-owned project books no senior IOU (senior% always 0).
     await bookCompanyObligations(dbtx, {
       ...booking,
       incomeAmount: income,
-      senior: { id: senior.id, role: senior.role, shareSnapshot: seniorShareSnapshot },
+      senior: isManagerOwnedProject(primaryProject)
+        ? null
+        : { id: senior.id, role: senior.role, shareSnapshot: seniorShareSnapshot },
       drop: { id: dropUser.id, shareSnapshot: dropShareSnapshot },
     })
   }
