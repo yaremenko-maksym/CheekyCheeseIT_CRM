@@ -2973,11 +2973,6 @@ msgstr "Зобов’язання вже закрито або скасован�
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
-msgid "api-error.FINANCE_OBLIGATION_RETAINED_SHARE_NOT_PAYABLE"
-msgstr "Цю частку платник залишив собі під час виплати. Це лише облік, її не можна виплатити"
-
-#. js-lingui-explicit-id
-#: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
 msgid "api-error.FINANCE_OBLIGATION_AMOUNT_CHANGED"
 msgstr "Сума зобов’язання змінилася після завантаження — оновіть сторінку і повторіть закриття"
 
@@ -3000,6 +2995,11 @@ msgstr "Зобов’язання не знайдено"
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
 msgid "api-error.FINANCE_OBLIGATION_OVERPAID"
 msgstr "За цим зобов’язанням виплачено більше, ніж належало — переплату треба розібрати вручну"
+
+#. js-lingui-explicit-id
+#: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
+msgid "api-error.FINANCE_OBLIGATION_RETAINED_SHARE_NOT_PAYABLE"
+msgstr "Цю частку вже залишив собі дроп або сеньйор, який провів виплату. Платити нічого не потрібно: зобов’язання закрите."
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts

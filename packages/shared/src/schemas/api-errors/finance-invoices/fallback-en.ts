@@ -177,7 +177,7 @@ export const FINANCE_INVOICES_ERROR_FALLBACK_EN: Record<FinanceInvoicesErrorCode
   FINANCE_OBLIGATION_NOT_COMPANY_TYPE: "This isn't a company obligation",
   FINANCE_OBLIGATION_ALREADY_CLOSED: 'The obligation is already closed or cancelled',
   FINANCE_OBLIGATION_RETAINED_SHARE_NOT_PAYABLE:
-    'This share was kept by the payer at payout. It is a record only and cannot be paid',
+    'The drop or senior who made this payout already kept this share. Nothing to pay: the obligation is closed.',
   FINANCE_DROP_SHARE_NOT_VIA_COMPANY_ACCOUNT:
     "The drop's share from this payout didn't go through the company account — choose an admin's personal account",
   FINANCE_DROP_OBLIGATION_CORRUPTED_CURRENCY:

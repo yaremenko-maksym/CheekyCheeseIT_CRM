@@ -2973,11 +2973,6 @@ msgstr "The obligation is already closed or cancelled"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
-msgid "api-error.FINANCE_OBLIGATION_RETAINED_SHARE_NOT_PAYABLE"
-msgstr "This share was kept by the payer at payout. It is a record only and cannot be paid"
-
-#. js-lingui-explicit-id
-#: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
 msgid "api-error.FINANCE_OBLIGATION_AMOUNT_CHANGED"
 msgstr "The obligation amount changed after loading — refresh the page and try closing it again"
 
@@ -3000,6 +2995,11 @@ msgstr "Obligation not found"
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
 msgid "api-error.FINANCE_OBLIGATION_OVERPAID"
 msgstr "More has been paid on this obligation than was owed — the overpayment needs a manual review"
+
+#. js-lingui-explicit-id
+#: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
+msgid "api-error.FINANCE_OBLIGATION_RETAINED_SHARE_NOT_PAYABLE"
+msgstr "The drop or senior who made this payout already kept this share. Nothing to pay: the obligation is closed."
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
