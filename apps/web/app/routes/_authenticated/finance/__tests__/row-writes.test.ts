@@ -258,3 +258,22 @@ describe('row-writes store edges (mutation gate)', () => {
     expect(result.current.get('e1')?.phase).toBe('unknown')
   })
 })
+
+describe('SEC-FIN2-L-1 follow-up: nothing is stored after the user-switch purge', () => {
+  it('a write that ends after the purge (before the reload) leaves no marker in storage', async () => {
+    vi.resetModules()
+    const persister = await import('@/lib/persister')
+    const fresh = await import('../row-writes')
+    fresh.resetRowWrites()
+    let reject!: (e: unknown) => void
+    const p = fresh.trackRowWrite(
+      { id: 'late', status: 'PENDING', deletedAt: null },
+      () => new Promise((_, r) => (reject = r)),
+    )
+    await persister.purgePersistedBeforeReload()
+    reject(axiosErr(504))
+    await p.catch(() => undefined)
+    expect(localStorage.getItem(persister.ROW_WRITES_STORAGE_KEY)).toBeNull()
+    vi.resetModules()
+  })
+})

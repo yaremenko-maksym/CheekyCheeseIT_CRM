@@ -2,7 +2,7 @@ import { useSyncExternalStore } from 'react'
 import { msg } from '@lingui/core/macro'
 import { getAxiosStatus, parseApiErrorEnvelope } from '@/lib/axios-utils'
 import { i18n } from '@/lib/i18n'
-import { ROW_WRITES_STORAGE_KEY } from '@/lib/persister'
+import { ROW_WRITES_STORAGE_KEY, isPersistingStopped } from '@/lib/persister'
 
 /**
  * §9.2 row writes, «Optimism: None»: the row keeps its status while a write runs and shows
@@ -106,6 +106,8 @@ function readStored(): Map<string, RowWrite> {
  * unknown markers persist; a pending write does not outlive its tab.
  */
 function persist(changed: Iterable<string>) {
+  // A write that ends between the user-switch purge and the reload must not store its marker again.
+  if (isPersistingStopped()) return
   try {
     const stored = readStored()
     for (const id of changed) {

@@ -33,6 +33,9 @@ export const PURGE_BEFORE_RELOAD_MS = 1500
  */
 let persistingStopped = false
 
+/** True once a user-switch purge ran: no user-scoped storage may be written again on this page. */
+export const isPersistingStopped = (): boolean => persistingStopped
+
 /**
  * Stops persisting, then deletes the persisted copy before a hard reload (impersonation start /
  * stop, logout). No write lands after the delete: `PersistQueryClientProvider` exposes no unsubscribe, so
