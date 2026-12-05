@@ -33,7 +33,9 @@ const financeSearchSchema = z.object({
   month: z.string().regex(MONTH_RE).optional().catch(undefined),
   // The router parses `?deleted=1` to the number 1; a hand-written link may carry the string.
   deleted: z.coerce.string().pipe(z.literal('1')).optional().catch(undefined),
+  // Stryker disable next-line StringLiteral: 'date' is the default; output omits it whether it parses or is dropped ('amount' / 'description' are pinned by tests)
   sort: z.enum(['date', 'amount', 'description']).optional().catch(undefined),
+  // Stryker disable next-line StringLiteral: 'desc' is the default; output omits it whether it parses or is dropped ('asc' is pinned by tests)
   dir: z.enum(['asc', 'desc']).optional().catch(undefined),
   queue: z.literal('validate').optional().catch(undefined),
   page: z.coerce.number().int().min(1).optional().catch(undefined),
@@ -82,6 +84,7 @@ export type FinanceSearchPatch = { [K in keyof FinanceSearch]?: FinanceSearch[K]
 
 export function patchSearch(current: FinanceSearch, patch: FinanceSearchPatch): FinanceSearch {
   const keys = Object.keys(patch)
+  // Stryker disable next-line ConditionalExpression,StringLiteral: a non-empty patch of only `page` carries `page`, which the next line keeps anyway
   const resetsPage = keys.some((k) => k !== 'page')
   const merged: Record<string, unknown> = { ...current, ...patch }
   if (resetsPage && !('page' in patch)) delete merged['page']
@@ -226,6 +229,7 @@ export function applyFinanceSearch(
       total,
       page: 1,
       pageCount: 1,
+      // Stryker disable next-line ConditionalExpression: inside this branch the expression is always false, so `false` is equivalent (`true` is caught by tests)
       showPager: ctx.paged !== false && showPager,
     }
   }

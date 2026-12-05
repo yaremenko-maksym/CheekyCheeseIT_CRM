@@ -84,4 +84,142 @@ describe('usePayoutPaymentForm row writes (SOL5-M-2)', () => {
     expect(payPayoutRequest).not.toHaveBeenCalled()
     expect(result.current.payError).toBe('Недоступно: результат попередньої дії ще невідомий')
   })
+
+  it('a payout with no linked rows leaves no hold: an unknown pay does not refuse the next one', async () => {
+    getPayoutRequest.mockResolvedValue({ ...payout, transactions: undefined })
+    payPayoutRequest.mockRejectedValue(Object.assign(new Error('x'), { response: { status: 504 } }))
+    const { result, onAutoClose } = setup()
+    await waitFor(() => expect(result.current.payout).toBeDefined())
+    act(() => result.current.payMutation.mutate())
+    await waitFor(() => expect(onAutoClose).toHaveBeenCalledTimes(1))
+    act(() => result.current.payMutation.mutate())
+    await waitFor(() => expect(onAutoClose).toHaveBeenCalledTimes(2))
+    expect(payPayoutRequest).toHaveBeenCalledTimes(2)
+  })
+})
+
+const definite = () => Object.assign(new Error('x'), { response: { status: 400, data: {} } })
+
+describe('usePayoutPaymentForm payloads and outcomes', () => {
+  it('a real pay sends the trimmed hash and the date, nothing else', async () => {
+    payPayoutRequest.mockResolvedValue({})
+    const { result } = setup()
+    await waitFor(() => expect(result.current.payout).toBeDefined())
+    act(() => result.current.setTxHash('  0xabcdef1234  '))
+    act(() => result.current.payMutation.mutate())
+    await waitFor(() => expect(result.current.onChainStatus).toBe('confirmed'))
+    expect(payPayoutRequest.mock.calls[0]).toStrictEqual([
+      'payout-1',
+      { txHash: '0xabcdef1234', txDate: result.current.payoutDate },
+    ])
+  })
+
+  it('a simulated pay sends the simulate result and no empty hash', async () => {
+    payPayoutRequest.mockResolvedValue({})
+    const { result } = setup()
+    await waitFor(() => expect(result.current.payout).toBeDefined())
+    act(() => result.current.setSimulateMode('success'))
+    act(() => result.current.payMutation.mutate())
+    await waitFor(() => expect(payPayoutRequest).toHaveBeenCalled())
+    expect(payPayoutRequest.mock.calls[0]).toStrictEqual([
+      'payout-1',
+      { simulateResult: 'success', txDate: result.current.payoutDate },
+    ])
+  })
+
+  it('an unknown pay outcome returns the status to idle', async () => {
+    payPayoutRequest.mockRejectedValue(Object.assign(new Error('x'), { response: { status: 504 } }))
+    const { result, onAutoClose } = setup()
+    await waitFor(() => expect(result.current.payout).toBeDefined())
+    act(() => result.current.payMutation.mutate())
+    await waitFor(() => expect(onAutoClose).toHaveBeenCalled())
+    expect(result.current.onChainStatus).toBe('idle')
+  })
+
+  it('an unknown pay outcome without a close callback still settles the mutation', async () => {
+    payPayoutRequest.mockRejectedValue(Object.assign(new Error('x'), { response: { status: 504 } }))
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    const wrapper = ({ children }: { children: ReactNode }) => (
+      <QueryClientProvider client={qc}>
+        <I18nTestProvider>{children}</I18nTestProvider>
+      </QueryClientProvider>
+    )
+    const { result } = renderHook(() => usePayoutPaymentForm('payout-1', true), { wrapper })
+    await waitFor(() => expect(result.current.payout).toBeDefined())
+    act(() => result.current.payMutation.mutate())
+    await waitFor(() => expect(result.current.payMutation.isError).toBe(true))
+    expect(result.current.onChainStatus).toBe('idle')
+  })
+
+  it('a definite pay failure shows the error and keeps the dialog open', async () => {
+    payPayoutRequest.mockRejectedValue(definite())
+    const { result, onAutoClose } = setup()
+    await waitFor(() => expect(result.current.payout).toBeDefined())
+    act(() => result.current.payMutation.mutate())
+    await waitFor(() => expect(result.current.onChainStatus).toBe('rejected'))
+    expect(toast.error).toHaveBeenCalledWith('Не вдалося підтвердити оплату', expect.anything())
+    expect(onAutoClose).not.toHaveBeenCalled()
+  })
+
+  it('a manual confirm sends the method, the trimmed note and hash, and the date', async () => {
+    manualConfirmPayout.mockResolvedValue({})
+    const { result, onAutoClose } = setup()
+    await waitFor(() => expect(result.current.payout).toBeDefined())
+    act(() => {
+      result.current.setManualMethod('ADMIN_USDT')
+      result.current.setManualNote('  paid by hand  ')
+      result.current.setManualTxHash('  0xhash  ')
+    })
+    act(() => result.current.manualMutation.mutate())
+    await waitFor(() => expect(onAutoClose).toHaveBeenCalled())
+    expect(manualConfirmPayout.mock.calls[0]).toStrictEqual([
+      'payout-1',
+      { method: 'ADMIN_USDT', note: 'paid by hand', txHash: '0xhash', txDate: result.current.payoutDate },
+    ])
+  })
+
+  it('a cash manual confirm sends no hash; blank note and hash are left out', async () => {
+    manualConfirmPayout.mockResolvedValue({})
+    const { result, onAutoClose } = setup()
+    await waitFor(() => expect(result.current.payout).toBeDefined())
+    act(() => {
+      result.current.setManualMethod('CASH')
+      result.current.setManualTxHash('0xhash')
+    })
+    act(() => result.current.manualMutation.mutate())
+    await waitFor(() => expect(onAutoClose).toHaveBeenCalled())
+    expect(manualConfirmPayout.mock.calls[0]).toStrictEqual([
+      'payout-1',
+      { method: 'CASH', txDate: result.current.payoutDate },
+    ])
+    act(() => {
+      result.current.setManualMethod('ADMIN_USDT')
+      result.current.setManualNote('   ')
+      result.current.setManualTxHash('   ')
+    })
+    act(() => result.current.manualMutation.mutate())
+    await waitFor(() => expect(manualConfirmPayout).toHaveBeenCalledTimes(2))
+    expect(manualConfirmPayout.mock.calls[1]).toStrictEqual([
+      'payout-1',
+      { method: 'ADMIN_USDT', txDate: result.current.payoutDate },
+    ])
+  })
+
+  it('an unknown manual outcome closes without a toast; a definite one shows the error and stays', async () => {
+    manualConfirmPayout.mockRejectedValueOnce(
+      Object.assign(new Error('x'), { response: { status: 504 } }),
+    )
+    const { result, onAutoClose } = setup()
+    await waitFor(() => expect(result.current.payout).toBeDefined())
+    act(() => result.current.manualMutation.mutate())
+    await waitFor(() => expect(onAutoClose).toHaveBeenCalledTimes(1))
+    expect(toast.error).not.toHaveBeenCalled()
+    resetRowWrites()
+    manualConfirmPayout.mockRejectedValueOnce(definite())
+    act(() => result.current.manualMutation.mutate())
+    await waitFor(() =>
+      expect(toast.error).toHaveBeenCalledWith('Не вдалося підтвердити вручну', expect.anything()),
+    )
+    expect(onAutoClose).toHaveBeenCalledTimes(1)
+  })
 })

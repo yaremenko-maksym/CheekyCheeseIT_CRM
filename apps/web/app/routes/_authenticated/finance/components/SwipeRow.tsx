@@ -103,6 +103,7 @@ export function SwipeRow({ tiles, children }: { tiles: SwipeTile[]; children: Re
               aria-disabled={t.disabledReason ? true : undefined}
               style={{ width: tileWidth(t.label) }}
               className={cn(
+                // Stryker disable next-line StringLiteral: layout-only classes; jsdom computes no layout, the per-width fidelity review checks them
                 'flex h-full flex-col items-center justify-center gap-0.5 px-1 text-center text-xs leading-[14px] font-semibold',
                 SWIPE_TILE_TONE[t.tone],
                 t.disabledReason && 'opacity-50',

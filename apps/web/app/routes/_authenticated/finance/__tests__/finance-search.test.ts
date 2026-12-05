@@ -340,3 +340,95 @@ describe('DROP filters in the URL (SOL-M-4)', () => {
     expect(parseFinanceSearch({ income: 'PAID', period: 'week' })).toEqual({})
   })
 })
+
+describe('finance-search edges (mutation round 2)', () => {
+  const ctx = { role: 'ADMIN', rates: RATES, currentUserId: 'me', companyLabel: 'Рахунок компанії' }
+
+  it('an empty or all-default query parses to an object with no keys at all', () => {
+    expect(parseFinanceSearch({})).toStrictEqual({})
+    expect(parseFinanceSearch({ sort: 'date', dir: 'desc', page: 1 })).toStrictEqual({})
+  })
+
+  it('a month must be the whole value', () => {
+    expect(parseFinanceSearch({ month: '2026-11x' })).toStrictEqual({})
+    expect(parseFinanceSearch({ month: 'x2026-11' })).toStrictEqual({})
+  })
+
+  it('description sort survives the parse', () => {
+    expect(parseFinanceSearch({ sort: 'description' })).toStrictEqual({ sort: 'description' })
+  })
+
+  it('an empty patch keeps the page; a patch that sets the page with a filter keeps the new page', () => {
+    expect(patchSearch({ page: 3 }, {})).toStrictEqual({ page: 3 })
+    expect(patchSearch({ page: 2 }, { q: 'x', page: 4 })).toStrictEqual({ q: 'x', page: 4 })
+    expect(patchSearch({ page: 2 }, { page: 5 })).toStrictEqual({ page: 5 })
+  })
+
+  it('«Скинути» without a search leaves no keys', () => {
+    expect(resetFilters({ type: 'EXPENSE', page: 2 })).toStrictEqual({})
+  })
+
+  it('status, month and deleted each count as an active filter on their own', () => {
+    expect(hasActiveFilters({ status: 'PENDING' })).toBe(true)
+    expect(hasActiveFilters({ month: '2026-11' })).toBe(true)
+    expect(hasActiveFilters({ deleted: '1' })).toBe(true)
+    expect(hasActiveFilters({ sort: 'amount', page: 2 })).toBe(false)
+  })
+
+  it('with a month filter a row without a usable date is left out, not a crash', () => {
+    const rows = [tx({ txDate: null, createdAt: 'not a date' }), tx({})]
+    const view = applyFinanceSearch(rows, { month: '2026-11' }, ctx)
+    expect(view.rows.map((r) => r.id)).toEqual([rows[1]!.id])
+  })
+
+  it('no sort in the URL orders by date, newest first, not by title', () => {
+    const older = tx({ txDate: '2026-11-01T00:00:00.000Z', senderName: 'Аврора' })
+    const newer = tx({ txDate: '2026-11-09T00:00:00.000Z', senderName: 'Ярема' })
+    const view = applyFinanceSearch([older, newer], {}, ctx)
+    expect(view.rows.map((r) => r.id)).toEqual([newer.id, older.id])
+  })
+
+  it('equal amounts fall back to newest first even in ascending order', () => {
+    const older = tx({ txDate: '2026-11-01T00:00:00.000Z' })
+    const newer = tx({ txDate: '2026-11-09T00:00:00.000Z' })
+    const view = applyFinanceSearch([older, newer], { sort: 'amount', dir: 'asc' }, ctx)
+    expect(view.rows.map((r) => r.id)).toEqual([newer.id, older.id])
+  })
+
+  it('a broken EUR rate makes the stored amounts order the list, for every row alike', () => {
+    const uah = tx({ amount: '100', currency: 'UAH' })
+    const usd = tx({ amount: '50', currency: 'USD' })
+    const good = applyFinanceSearch([uah, usd], { sort: 'amount' }, ctx)
+    expect(good.rows.map((r) => r.id)).toEqual([usd.id, uah.id])
+    const broken = applyFinanceSearch(
+      [uah, usd],
+      { sort: 'amount' },
+      {
+        ...ctx,
+        rates: { ...RATES, eurUah: '0' },
+      },
+    )
+    expect(broken.rows.map((r) => r.id)).toEqual([uah.id, usd.id])
+  })
+
+  it('a broken UAH rate makes the stored amounts order the list', () => {
+    const uah = tx({ amount: '100', currency: 'UAH' })
+    const usd = tx({ amount: '50', currency: 'USD' })
+    const broken = applyFinanceSearch(
+      [uah, usd],
+      { sort: 'amount' },
+      {
+        ...ctx,
+        rates: { ...RATES, usdUah: '0' },
+      },
+    )
+    expect(broken.rows.map((r) => r.id)).toEqual([uah.id, usd.id])
+  })
+
+  it('the phone list never shows the pager, however many rows; a short paged list neither', () => {
+    const many = Array.from({ length: 60 }, () => tx({}))
+    expect(applyFinanceSearch(many, {}, { ...ctx, paged: false }).showPager).toBe(false)
+    expect(applyFinanceSearch(many.slice(0, 10), {}, ctx).showPager).toBe(false)
+    expect(applyFinanceSearch(many, {}, ctx).showPager).toBe(true)
+  })
+})

@@ -210,3 +210,162 @@ describe('SwipeRow', () => {
     expect(tileWidth('Видалити')).toBe(84)
   })
 })
+
+describe('SwipeRow gesture edges', () => {
+  // Two tiles: 84 + 84 = 168 px of tray; half of it is 84.
+  function mount(list = tiles().list) {
+    render(
+      <SwipeRow tiles={list}>
+        <span>row</span>
+      </SwipeRow>,
+    )
+    return {
+      content: screen.getByTestId('swipe-row-content'),
+      row: screen.getByTestId('swipe-row'),
+    }
+  }
+  const down = (el: HTMLElement, x: number, y: number, pointerType = 'touch') =>
+    fireEvent.pointerDown(el, { pointerType, clientX: x, clientY: y })
+  const move = (el: HTMLElement, x: number, y: number, pointerType = 'touch') =>
+    fireEvent.pointerMove(el, { pointerType, clientX: x, clientY: y })
+  const up = (el: HTMLElement) => fireEvent.pointerUp(el, { pointerType: 'touch' })
+  const shift = (el: HTMLElement) => el.style.transform
+
+  it('the spec tile tones (OP-19 TILE override) for the primary and edit tiles', () => {
+    expect(SWIPE_TILE_TONE.primary).toBe('bg-primary text-primary-foreground')
+    expect(SWIPE_TILE_TONE.edit).toBe('bg-[oklch(0.42_0.02_250)] text-foreground')
+  })
+
+  it('a 12-character label keeps the narrow tile; each tile is as wide as its label needs', () => {
+    expect(tileWidth('abcdefghijkl')).toBe(84)
+    expect(tileWidth('abcdefghijklm')).toBe(144)
+    mount([
+      { key: 'pay', label: 'Сплатити компанії', icon: Pencil, tone: 'primary', run: vi.fn() },
+      { key: 'edit', label: 'Редагувати', icon: Pencil, tone: 'edit', run: vi.fn() },
+    ])
+    expect(screen.getByTestId('swipe-tile-pay')).toHaveStyle({ width: '144px' })
+    expect(screen.getByTestId('swipe-tile-edit')).toHaveStyle({ width: '84px' })
+  })
+
+  it('a sideways travel up to the 8 px slop does not move the row; past it, it does', () => {
+    const { content } = mount()
+    down(content, 300, 100)
+    move(content, 296, 100)
+    expect(shift(content)).toBe('translateX(-0px)')
+    move(content, 292, 100)
+    expect(shift(content)).toBe('translateX(-0px)')
+    move(content, 291, 100)
+    expect(shift(content)).toBe('translateX(-9px)')
+  })
+
+  it('a horizontal swipe low on the screen is not read as a scroll', () => {
+    const { content, row } = mount()
+    down(content, 300, 400)
+    move(content, 200, 400)
+    up(content)
+    expect(row).toHaveAttribute('data-open', 'true')
+  })
+
+  it('a mostly-sideways move with some vertical travel still swipes', () => {
+    const { content, row } = mount()
+    down(content, 300, 100)
+    move(content, 270, 110) // dx 30, dy 10: past the slop both ways, sideways wins
+    expect(shift(content)).toBe('translateX(-30px)')
+    move(content, 200, 120)
+    up(content)
+    expect(row).toHaveAttribute('data-open', 'true')
+  })
+
+  it('an equal sideways and vertical move is a swipe, not a scroll', () => {
+    const { content } = mount()
+    down(content, 300, 100)
+    move(content, 280, 120)
+    expect(shift(content)).toBe('translateX(-20px)')
+  })
+
+  it('a small vertical wobble inside the slop does not cancel the swipe', () => {
+    const { content } = mount()
+    down(content, 300, 100)
+    move(content, 298, 108) // dy 8 > dx 2, but dy is still within the slop
+    move(content, 240, 108)
+    expect(shift(content)).toBe('translateX(-60px)')
+  })
+
+  it('a vertical scroll cancels the gesture: a later sideways move does nothing', () => {
+    const { content, row } = mount()
+    down(content, 300, 100)
+    move(content, 295, 130)
+    move(content, 200, 130)
+    expect(shift(content)).toBe('translateX(-0px)')
+    up(content)
+    expect(row).not.toHaveAttribute('data-open')
+  })
+
+  it('once moving, a vertical drift does not stop the swipe', () => {
+    const { content, row } = mount()
+    down(content, 300, 100)
+    move(content, 250, 100)
+    move(content, 230, 200)
+    expect(shift(content)).toBe('translateX(-70px)')
+    move(content, 150, 200)
+    up(content)
+    expect(row).toHaveAttribute('data-open', 'true')
+  })
+
+  it('a release exactly at half the tray stays closed', () => {
+    const { content, row } = mount()
+    down(content, 300, 100)
+    move(content, 216, 100)
+    up(content)
+    expect(row).not.toHaveAttribute('data-open')
+  })
+
+  it('a mouse pointer never moves the row and its release is harmless', () => {
+    const { content, row } = mount()
+    down(content, 300, 100, 'mouse')
+    move(content, 100, 100, 'mouse')
+    up(content)
+    expect(shift(content)).toBe('translateX(-0px)')
+    expect(row).not.toHaveAttribute('data-open')
+  })
+
+  it('another pointer during a drag drops it: the release does not open the row', () => {
+    const { content, row } = mount()
+    down(content, 300, 100)
+    move(content, 150, 100)
+    down(content, 10, 10, 'mouse')
+    up(content)
+    expect(row).not.toHaveAttribute('data-open')
+  })
+
+  it('a tap on an open row does not close it before its click; a second release keeps it open', () => {
+    const { content, row } = mount()
+    down(content, 300, 100)
+    move(content, 100, 100)
+    up(content)
+    expect(row).toHaveAttribute('data-open', 'true')
+    fireEvent.pointerCancel(content, { pointerType: 'touch' })
+    expect(row).toHaveAttribute('data-open', 'true')
+    down(content, 50, 100)
+    up(content)
+    expect(row).toHaveAttribute('data-open', 'true')
+  })
+
+  it('the row follows the finger without a transition, and animates when released', () => {
+    const { content } = mount()
+    expect(content).toHaveClass('touch-pan-y', 'transition-transform')
+    down(content, 300, 100)
+    move(content, 250, 100)
+    expect(content).not.toHaveClass('transition-transform')
+    up(content)
+    expect(content).toHaveClass('transition-transform')
+  })
+
+  it('a held tile is dimmed; an available one is not', () => {
+    const list = tiles().list
+    list[1] = { ...list[1]!, disabledReason: 'held' }
+    mount(list)
+    expect(screen.getByTestId('swipe-tile-delete')).toHaveClass('opacity-50')
+    expect(screen.getByTestId('swipe-tile-edit')).not.toHaveClass('opacity-50')
+  })
+})

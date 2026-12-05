@@ -123,6 +123,7 @@ export function buildRowActionItems(
   add(a.payPayout && !!payoutRequestId && !!h.onOpenPayoutDetail, {
     key: 'pay',
     label: tr(msg`Оплатити`),
+    // Stryker disable next-line StringLiteral: unreachable fallback, the gate above admits the item only with a payout request id
     run: () => h.onOpenPayoutDetail?.(payoutRequestId ?? ''),
     kind: 'primary',
     icon: Wallet,
@@ -297,6 +298,7 @@ export function RowActionMenu({
   return (
     <DropdownMenu
       modal={false}
+      // Stryker disable next-line ConditionalExpression: Radix treats `open: undefined` as uncontrolled, the same as no prop
       {...(open !== undefined ? { open } : {})}
       {...(onOpenChange ? { onOpenChange } : {})}
     >
