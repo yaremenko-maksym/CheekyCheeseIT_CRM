@@ -40,6 +40,13 @@ import type {
 import { ResumeVerificationService } from './resume-verification.service'
 import { stagedPdfKey, VerificationRunner } from './verification-runner'
 
+// The real pace sleeps 2 s between writer calls and 20 s before a retry; its timing is unit-tested
+// in model-retry.spec.ts. Here only the run logic matters, so the pace is instant but still retries.
+vi.mock('./model-retry', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('./model-retry')>()),
+  writerPace: () => ({ gap: () => Promise.resolve(), retryDelay: () => Promise.resolve(true) }),
+}))
+
 const OWNER_ID = 'a15e0000-0000-4000-8000-0000000000a1'
 const FOREIGN_ID = 'a15e0000-0000-4000-8000-0000000000a2'
 const HR_ID = 'a15e0000-0000-4000-8000-0000000000a3'
