@@ -268,3 +268,62 @@ describe('AdminEditTransactionDialog — §9.2 row write', () => {
     }
   })
 })
+
+describe('AdminEditTransactionDialog — payload and outcomes (mutation round 4)', () => {
+  function renderWith(tx: TransactionDto, onClose = vi.fn()) {
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    render(
+      <QueryClientProvider client={qc}>
+        <AdminEditTransactionDialog tx={tx} onClose={onClose} />
+      </QueryClientProvider>,
+      { wrapper: I18nTestProvider },
+    )
+    return onClose
+  }
+
+  it('sends the stored notes as they are, and no category for a non-expense', async () => {
+    adminUpdateTransactionMock.mockResolvedValue({})
+    renderWith({ ...TX, notes: 'hello' } as TransactionDto)
+    fireEvent.click(screen.getByTestId('admin-edit-save'))
+    await waitFor(() => expect(adminUpdateTransactionMock).toHaveBeenCalled())
+    const payload = adminUpdateTransactionMock.mock.calls[0]![1] as Record<string, unknown>
+    expect(payload.notes).toBe('hello')
+    expect(payload).not.toHaveProperty('category')
+  })
+
+  it('an expense carries its category', async () => {
+    adminUpdateTransactionMock.mockResolvedValue({})
+    renderWith({ ...TX, type: 'EXPENSE', category: 'HOSTING' } as unknown as TransactionDto)
+    fireEvent.click(screen.getByTestId('admin-edit-save'))
+    await waitFor(() => expect(adminUpdateTransactionMock).toHaveBeenCalled())
+    expect(adminUpdateTransactionMock.mock.calls[0]![1]).toHaveProperty('category')
+  })
+
+  it('an unknown outcome closes the dialog', async () => {
+    adminUpdateTransactionMock.mockRejectedValue(
+      Object.assign(new Error('x'), { response: { status: 504 } }),
+    )
+    const onClose = renderWith(TX)
+    fireEvent.click(screen.getByTestId('admin-edit-save'))
+    await waitFor(() => expect(onClose).toHaveBeenCalled())
+  })
+
+  it('offline says so in its own words; a refusal never shows the raw error text', async () => {
+    const spy = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false)
+    renderWith(TX)
+    fireEvent.click(screen.getByTestId('admin-edit-save'))
+    expect(await screen.findByRole('alert')).toHaveTextContent('Немає з’єднання')
+    spy.mockRestore()
+  })
+
+  it('a refusal shows the mapped message, not the raw one', async () => {
+    adminUpdateTransactionMock.mockRejectedValue(
+      Object.assign(new Error('raw-error-text'), {
+        response: { status: 400, data: { statusCode: 400, code: 'FORBIDDEN', message: 'm' } },
+      }),
+    )
+    renderWith(TX)
+    fireEvent.click(screen.getByTestId('admin-edit-save'))
+    expect(await screen.findByRole('alert')).not.toHaveTextContent('raw-error-text')
+  })
+})

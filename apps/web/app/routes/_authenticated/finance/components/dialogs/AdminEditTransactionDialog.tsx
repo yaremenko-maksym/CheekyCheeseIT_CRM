@@ -172,6 +172,7 @@ export function AdminEditTransactionDialog({
             receiptDocumentId: nextReceiptDocId,
             receiptExternalUrl: nextReceiptExternalUrl,
           }),
+          // Stryker disable next-line OptionalChaining: the save runs only with a transaction loaded
           ...(tx?.type === 'EXPENSE' && { category }),
           // Only when the operator changed it (SR-M-1) — see changedSalaryMonth.
           ...(changedMonth !== undefined && { salaryMonth: changedMonth }),

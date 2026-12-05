@@ -827,3 +827,57 @@ describe('CompanySharePayoutModal — double-submit guard (AC5)', () => {
     await screen.findByTestId('payout-detail-payable')
   })
 })
+
+describe('CompanySharePayoutModal — create outcomes (mutation round 4)', () => {
+  beforeEach(() => {
+    currentUser = { id: 'senior-1', role: 'SENIOR', seniorSharePercent: 26 }
+    createPayoutRequestMock.mockReset()
+    getPayoutRequestMock.mockReset()
+    resetRowWrites()
+  })
+
+  it('an unknown create outcome closes the modal', async () => {
+    createPayoutRequestMock.mockRejectedValue(
+      Object.assign(new Error('x'), { response: { status: 504 } }),
+    )
+    const onClose = vi.fn()
+    renderModal({ onClose, validatedTxs: [TX_A1], preselectedTxIds: [TX_A1.id] })
+    fireEvent.click(screen.getByTestId('company-share-create-payout'))
+    await waitFor(() => expect(onClose).toHaveBeenCalled())
+    expect(screen.queryByRole('alert')).toBeNull()
+  })
+
+  it('no alert before a failure; a definite failure shows its message', async () => {
+    createPayoutRequestMock.mockRejectedValue(
+      Object.assign(new Error('Заявку відхилено'), { response: { status: 400 } }),
+    )
+    renderModal({ validatedTxs: [TX_A1], preselectedTxIds: [TX_A1.id] })
+    expect(screen.queryByRole('alert')).toBeNull()
+    fireEvent.click(screen.getByTestId('company-share-create-payout'))
+    expect(await screen.findByRole('alert')).toHaveTextContent('Заявку відхилено')
+  })
+
+  it('«Оновити» on a held income refetches the transactions', async () => {
+    const tx = makeTx({ id: 'held-2', projectId: PROJECT_A, projectName: 'Project Alpha' })
+    await trackRowWrite(tx, () =>
+      Promise.reject(Object.assign(new Error('x'), { response: { status: 504 } })),
+    ).catch(() => undefined)
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    const spy = vi.spyOn(qc, 'invalidateQueries')
+    render(
+      <QueryClientProvider client={qc}>
+        <CompanySharePayoutModal
+          open
+          onClose={vi.fn()}
+          validatedTxs={[tx]}
+          preselectedTxIds={[tx.id]}
+        />
+      </QueryClientProvider>,
+      { wrapper: I18nTestProvider },
+    )
+    fireEvent.click(
+      within(screen.getByTestId('company-share-unknown')).getByRole('button', { name: 'Оновити' }),
+    )
+    expect(spy).toHaveBeenCalledWith({ queryKey: ['transactions'] })
+  })
+})
