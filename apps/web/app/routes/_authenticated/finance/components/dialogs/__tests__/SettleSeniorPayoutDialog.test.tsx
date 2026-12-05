@@ -387,7 +387,7 @@ describe('SettleSeniorPayoutDialog — reused for DROP_PENDING_PAYOUT (settle-dr
     expect(screen.getByText('Розрахунок за частку сеньйора')).toBeInTheDocument()
   })
 
-  it('shows an error toast with the API-derived message when settle rejects', async () => {
+  it('shows the API-derived message inline (role=alert), not a toast, when settle rejects (§9.2)', async () => {
     renderDialog(TX)
     // §9.2: a definite failure is a real 4xx; a response without a status is an unknown outcome.
     settleMock.mockRejectedValueOnce({
@@ -395,8 +395,9 @@ describe('SettleSeniorPayoutDialog — reused for DROP_PENDING_PAYOUT (settle-dr
     })
     await fillReceipt()
     fireEvent.click(screen.getByTestId('settle-senior-submit'))
-    await waitFor(() => expect(toast.error).toHaveBeenCalledTimes(1))
-    expect(toast.error).toHaveBeenCalledWith('Boom')
+    expect(await screen.findByTestId('settle-senior-error')).toHaveTextContent('Boom')
+    expect(screen.getByTestId('settle-senior-error')).toHaveAttribute('role', 'alert')
+    expect(toast.error).not.toHaveBeenCalled()
   })
 })
 

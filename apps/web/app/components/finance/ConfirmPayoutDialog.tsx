@@ -64,6 +64,7 @@ import { financeApi } from '@/routes/_authenticated/finance/api'
 import {
   OfflineWriteError,
   ROW_WRITE_NETWORK_MODE,
+  RowWriteHeldError,
   isUnknownOutcome,
   trackRowWrite,
 } from '@/routes/_authenticated/finance/row-writes'
@@ -89,6 +90,22 @@ type ConfirmPayoutDialogProps = {
   /** PAYOUT transaction being confirmed. `null` = dialog closed. */
   tx: TransactionDto | null
   onClose: () => void
+}
+
+/**
+ * §9.2 definite failure text: the offline text, else the backend `message` (printed verbatim, see
+ * COPY-M-fin-7 in the file docstring), else the fallback.
+ */
+function confirmErrorMessage(err: unknown, fallback: string): string {
+  if (err instanceof OfflineWriteError || err instanceof RowWriteHeldError) return err.message
+  if (err instanceof AxiosError) {
+    const backendMessage = (err.response?.data as { message?: string | string[] } | undefined)
+      ?.message
+    if (typeof backendMessage === 'string' && backendMessage.length > 0) return backendMessage
+    if (Array.isArray(backendMessage) && backendMessage.length > 0)
+      return backendMessage[0] ?? fallback
+  }
+  return fallback
 }
 
 export function ConfirmPayoutDialog({ tx, onClose }: ConfirmPayoutDialogProps) {
@@ -192,18 +209,7 @@ export function ConfirmPayoutDialog({ tx, onClose }: ConfirmPayoutDialogProps) {
         handleClose()
         return
       }
-      let message = t`Не вдалося підтвердити оплату`
-      if (err instanceof OfflineWriteError) message = err.message
-      if (err instanceof AxiosError) {
-        const data = err.response?.data as { message?: string | string[] } | undefined
-        const backendMessage = data?.message
-        if (typeof backendMessage === 'string' && backendMessage.length > 0) {
-          message = backendMessage
-        } else if (Array.isArray(backendMessage) && backendMessage.length > 0) {
-          message = backendMessage[0] ?? message
-        }
-      }
-      toast.error(message)
+      // A definite failure shows inline above the primary (§9.2), from `mutation.error` below.
     },
   })
 
@@ -440,6 +446,11 @@ export function ConfirmPayoutDialog({ tx, onClose }: ConfirmPayoutDialogProps) {
               {amountLabel}
             </div>
           </div>
+          {mutation.error && !isUnknownOutcome(mutation.error) ? (
+            <p role="alert" data-testid="confirm-payout-error" className="text-sm text-destructive">
+              {confirmErrorMessage(mutation.error, t`Не вдалося підтвердити оплату`)}
+            </p>
+          ) : null}
         </CrmDialogBody>
 
         <CrmDialogFooter>

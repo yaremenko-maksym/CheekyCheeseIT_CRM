@@ -404,7 +404,7 @@ export function SettleSeniorPayoutDialog({
         resetState()
         return
       }
-      toast.error(getApiErrorMessage(err))
+      // A definite failure shows inline (`settle-senior-error`, §9.2), not as a toast too.
     },
   })
 
@@ -692,7 +692,7 @@ export function SettleSeniorPayoutDialog({
           </div>
 
           {error && (
-            <p className="text-xs text-destructive" data-testid="settle-senior-error">
+            <p role="alert" className="text-xs text-destructive" data-testid="settle-senior-error">
               {error}
             </p>
           )}

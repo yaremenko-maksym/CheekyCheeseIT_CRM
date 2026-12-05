@@ -15,7 +15,7 @@
  * synchronously so we can assert which api method fires. Both api methods are
  * mocked.
  */
-import { describe, expect, it, vi, beforeEach, beforeAll } from 'vitest'
+import { afterEach, describe, expect, it, vi, beforeEach, beforeAll } from 'vitest'
 import {
   render as rtlRender,
   screen,
@@ -44,6 +44,7 @@ function render(ui: ReactElement): RenderResult {
 const invalidateQueriesMock = vi.fn()
 let capturedMutationFn: (() => Promise<unknown>) | undefined
 let capturedOnSuccess: (() => void) | undefined
+let mutationError: unknown = null
 
 vi.mock('@tanstack/react-query', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@tanstack/react-query')>()
@@ -66,7 +67,7 @@ vi.mock('@tanstack/react-query', async (importOriginal) => {
           void mutationFn()
         },
         isPending: false,
-        error: null,
+        error: mutationError,
       }
     },
   }
@@ -112,6 +113,8 @@ vi.mock('@/components/ui/date-picker', () => ({
 }))
 
 import { toast } from 'sonner'
+import { AxiosError } from 'axios'
+import { OfflineWriteError, UnknownOutcomeError } from '@/routes/_authenticated/finance/row-writes'
 import { ConfirmPayoutDialog } from '../ConfirmPayoutDialog'
 
 // ─── helpers ─────────────────────────────────────────────────────────────────
@@ -410,5 +413,34 @@ describe('ConfirmPayoutDialog', () => {
       )
       expect(screen.getByTitle('—')).toHaveTextContent('—')
     })
+  })
+})
+
+describe('ConfirmPayoutDialog — a definite failure is inline (§9.2, SOL3-M-8)', () => {
+  afterEach(() => {
+    mutationError = null
+  })
+
+  it('the backend message shows as role="alert" above the primary, not a toast', () => {
+    mutationError = Object.assign(new AxiosError('x'), {
+      response: { status: 400, data: { message: 'Вже підтверджено' } },
+    })
+    render(<ConfirmPayoutDialog tx={makeTx()} onClose={vi.fn()} />)
+    expect(screen.getByRole('alert')).toHaveTextContent('Вже підтверджено')
+    expect(toast.error).not.toHaveBeenCalled()
+  })
+
+  it('offline: the definite offline text', () => {
+    mutationError = new OfflineWriteError()
+    render(<ConfirmPayoutDialog tx={makeTx()} onClose={vi.fn()} />)
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      'Немає з’єднання. Нічого не змінено, дані у формі залишились.',
+    )
+  })
+
+  it('an unknown outcome shows nothing inline', () => {
+    mutationError = new UnknownOutcomeError(new Error('x'))
+    render(<ConfirmPayoutDialog tx={makeTx()} onClose={vi.fn()} />)
+    expect(screen.queryByRole('alert')).toBeNull()
   })
 })
