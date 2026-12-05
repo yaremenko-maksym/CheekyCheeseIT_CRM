@@ -171,7 +171,6 @@ export async function trackRowWrite<T>(
 ): Promise<T> {
   // One write may cover several rows (a payout request over many incomes): they share its life.
   const rows: readonly RowLike[] = Array.isArray(target) ? target : [target as RowLike]
-  // Stryker disable next-line ConditionalExpression,StringLiteral: the SSR guard; navigator always exists where Vitest (jsdom) and the app run
   if (typeof navigator !== 'undefined' && navigator.onLine === false) throw new OfflineWriteError()
   // SOL3-H-2: one write per row; a second one would overwrite the first's marker.
   for (const row of rows) {

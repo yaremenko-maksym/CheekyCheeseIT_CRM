@@ -358,3 +358,16 @@ function useRowWritesSnapshotValue() {
   const { result } = renderHook(() => useRowWritesSnapshot())
   return result.current
 }
+
+describe('trackRowWrite without a browser navigator (SSR)', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals()
+    resetRowWrites()
+  })
+  it('runs the write instead of throwing', async () => {
+    vi.stubGlobal('navigator', undefined)
+    await expect(
+      trackRowWrite({ id: 'ssr', status: 'PENDING', deletedAt: null }, () => Promise.resolve('ok')),
+    ).resolves.toBe('ok')
+  })
+})

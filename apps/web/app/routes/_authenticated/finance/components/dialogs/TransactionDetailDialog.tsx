@@ -601,7 +601,6 @@ function useTransactionDetail(tx: TransactionDto | null) {
     queryKey: ['exchange-rate', 'today'],
     queryFn: () => api.get<ExchangeRates>('/finance/exchange-rate').then((r) => r.data),
     enabled: !!tx,
-    // Stryker disable next-line ArithmeticOperator: a cache lifetime; no test runs long enough to tell an hour from a minute
     staleTime: 1000 * 60 * 60,
   })
 

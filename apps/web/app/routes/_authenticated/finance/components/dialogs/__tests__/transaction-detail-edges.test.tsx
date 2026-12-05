@@ -177,3 +177,27 @@ describe('TransactionDetailPane receipt', () => {
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
   })
 })
+
+describe('TransactionDetailDialog rates cache', () => {
+  afterEach(() => vi.useRealTimers())
+  it('the exchange rate stays fresh for an hour: a reopen two minutes later does not refetch it', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    const row = tx({})
+    serve(row)
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    const ui = (
+      <QueryClientProvider client={qc}>
+        <TransactionDetailDialog tx={row} onClose={vi.fn()} />
+      </QueryClientProvider>
+    )
+    const rateCalls = () => apiGet.mock.calls.filter(([u]) => u === '/finance/exchange-rate').length
+    const first = render(ui, { wrapper: I18nTestProvider })
+    await waitFor(() => expect(rateCalls()).toBe(1))
+    first.unmount()
+    vi.setSystemTime(Date.now() + 2 * 60 * 1000)
+    render(ui, { wrapper: I18nTestProvider })
+    await screen.findByRole('dialog')
+    await new Promise((r) => setTimeout(r, 30))
+    expect(rateCalls()).toBe(1)
+  })
+})
