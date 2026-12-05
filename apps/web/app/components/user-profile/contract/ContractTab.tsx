@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { AlertCircle, ExternalLink, FileText, Info } from 'lucide-react'
 import { Link } from '@tanstack/react-router'
 import { toast } from 'sonner'
@@ -48,6 +48,33 @@ const FROZEN_BANNERS: Partial<Record<EmployeeContractStatus, MessageDescriptor>>
   READY_TO_SIGN: msg`Контракт надіслано на підпис — редагування заблоковано, щоб внести правки, поверніть у чернетку`,
   SIGNED: msg`Контракт підписано — редагування заблоковано, повернення в чернетку скине підпис і онбординг`,
 } satisfies Partial<Record<EmployeeContractStatus, MessageDescriptor>>
+
+/** The neutral dashed state of the tab: no template, or no contract yet. */
+function ContractEmptyState({
+  testId,
+  title,
+  hint,
+  children,
+}: {
+  testId: string
+  title: ReactNode
+  hint: ReactNode
+  children?: ReactNode
+}) {
+  return (
+    <div
+      className="flex flex-col items-center justify-center gap-4 rounded-xl border border-dashed border-border py-16 text-center"
+      data-testid={testId}
+    >
+      <FileText className="h-10 w-10 text-muted-foreground/40" />
+      <div className="space-y-1">
+        <p className="text-sm font-medium">{title}</p>
+        <p className="text-xs text-muted-foreground">{hint}</p>
+      </div>
+      {children}
+    </div>
+  )
+}
 
 const DISCARDED_EDIT_MESSAGE = msg`Статус контракту змінився — ваші незбережені зміни скасовано`
 
@@ -182,23 +209,17 @@ export function ContractTab({
 
   if (isNoTemplate) {
     return (
-      <div
-        className="flex flex-col items-center justify-center gap-4 rounded-xl border border-dashed border-border py-16 text-center"
-        data-testid="contract-tab-no-template"
+      <ContractEmptyState
+        testId="contract-tab-no-template"
+        title={<Trans>Немає шаблону контракту для ролі «{roleLabel}»</Trans>}
+        hint={
+          canManageTemplates ? (
+            <Trans>Створіть шаблон контракту для цієї ролі, щоб сформувати контракт</Trans>
+          ) : (
+            <Trans>Попросіть адміністратора створити шаблон контракту для цієї ролі</Trans>
+          )
+        }
       >
-        <FileText className="h-10 w-10 text-muted-foreground/40" />
-        <div className="space-y-1">
-          <p className="text-sm font-medium">
-            <Trans>Немає шаблону контракту для ролі «{roleLabel}»</Trans>
-          </p>
-          <p className="text-xs text-muted-foreground">
-            {canManageTemplates ? (
-              <Trans>Створіть шаблон контракту для цієї ролі, щоб сформувати контракт</Trans>
-            ) : (
-              <Trans>Попросіть адміністратора створити шаблон контракту для цієї ролі</Trans>
-            )}
-          </p>
-        </div>
         {canManageTemplates && (
           <Button size="sm" variant="outline" asChild>
             <Link to="/admin/contracts" data-testid="contract-tab-template-link">
@@ -207,7 +228,7 @@ export function ContractTab({
             </Link>
           </Button>
         )}
-      </div>
+      </ContractEmptyState>
     )
   }
 
@@ -215,20 +236,11 @@ export function ContractTab({
   // for (a MANAGER on his own or a shared person's profile) — neutral, not the red panel below.
   if (getApiErrorCode(error) === 'EMPLOYEE_CONTRACT_NOT_FOUND') {
     return (
-      <div
-        className="flex flex-col items-center justify-center gap-4 rounded-xl border border-dashed border-border py-16 text-center"
-        data-testid="contract-tab-not-created"
-      >
-        <FileText className="h-10 w-10 text-muted-foreground/40" />
-        <div className="space-y-1">
-          <p className="text-sm font-medium">
-            <Trans>Контракту ще немає</Trans>
-          </p>
-          <p className="text-xs text-muted-foreground">
-            <Trans>Він з’явиться тут, щойно його сформують</Trans>
-          </p>
-        </div>
-      </div>
+      <ContractEmptyState
+        testId="contract-tab-not-created"
+        title={<Trans>Контракту ще немає</Trans>}
+        hint={<Trans>Він з’явиться тут, щойно його сформують</Trans>}
+      />
     )
   }
 
