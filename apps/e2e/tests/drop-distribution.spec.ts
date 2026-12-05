@@ -22,10 +22,10 @@
  *      payout_request + placeholder PAYOUT row (PENDING_PAYMENT).
  *   5. DROP pays the payout_request (simulate=success) → backend inserts:
  *        * PAYOUT (placeholder, mutated to PAID with payable=950)
- *        * DROP_PENDING_PAYOUT ($50, PENDING_PAYMENT, recipient = drop) —
- *          task-drop-share-pending-parity (2026-07-27): the drop's own
- *          slice is now a COMPANY debt requiring settle-with-receipt
- *          (same as the senior's), not an instant PAID PAYOUT_DROP.
+ *        * DROP_PENDING_PAYOUT ($50, recipient = drop) booked retained:
+ *          PAID with funding_source RETAINED — owner decision 2026-12-05
+ *          (PR #1594): the drop paid, so it already kept its own slice; the
+ *          IOU is a record only, never owed and never paid with money.
  *        * NO PAYOUT_ADMIN rows (removed — company account credited via PAYOUT)
  *   6. Assert via REST: 2 distribution rows (PAYOUT + DROP_PENDING_PAYOUT),
  *      PAYOUT_ADMIN count = 0 (regression canary for the split removal).

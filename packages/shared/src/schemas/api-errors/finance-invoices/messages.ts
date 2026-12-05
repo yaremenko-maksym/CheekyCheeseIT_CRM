@@ -541,7 +541,7 @@ export const FINANCE_INVOICES_ERROR_MESSAGES: Record<FinanceInvoicesErrorCode, M
     FINANCE_OBLIGATION_RETAINED_SHARE_NOT_PAYABLE: /* i18n */ {
       id: 'api-error.FINANCE_OBLIGATION_RETAINED_SHARE_NOT_PAYABLE',
       message:
-        'Цю частку вже залишив собі дроп або сеньйор, який провів виплату. Платити нічого не потрібно: зобов’язання закрите.',
+        'Цю частку вже залишив собі дроп або сеньйор, який провів виплату. Платити нічого не потрібно: зобов’язання закрите',
     },
     FINANCE_DROP_SHARE_NOT_VIA_COMPANY_ACCOUNT: /* i18n */ {
       id: 'api-error.FINANCE_DROP_SHARE_NOT_VIA_COMPANY_ACCOUNT',

@@ -107,6 +107,11 @@ export async function applyDropProjectPayout(
       // The payer (wallet owner) keeps its own share before paying: an IOU to it is retained.
       payerId: req.seniorId,
     }
+    // SR-H-1 / SO-3 (PR #1594): what the payer kept when it created the request (the amount
+    // createPayoutRequest stored). Its IOU is retained up to it on both paths; a larger IOU leaves
+    // its remainder open, as on main.
+    const keptMinor =
+      Math.round(income * MONEY_SCALE) - Math.round(parseFloat(req.payableAmount) * MONEY_SCALE)
 
     // Manager-role plan PR 5b (AC 4): when every income carries its senior% / drop%
     // snapshots, each cut is sized from the incomes' own snapshots — a share changed after
@@ -119,15 +124,19 @@ export async function applyDropProjectPayout(
     }
     const groups = groupBatchByShareSnapshot(income, paidIncomeTxs)
     if (groups) {
+      // One kept budget for the whole batch, spent group by group: the groups never retain more
+      // than the payer kept in total.
+      let keptLeftMinor = keptMinor
       for (const group of groups) {
         guardShareTotal(group, primaryProject, dropUser.id, senior.id)
         // A cut exists when the snapshot is positive or carries a source: a 0% override still
         // books its $0 IOU, as the legacy path and declareUsdtProjectIncome do. The senior cut
         // comes from the row snapshot only (a manager-owned project's incomes carry 0 / null);
         // the ADMIN check mirrors bookCompanyObligations.
-        await bookCompanyObligations(dbtx, {
+        const { retainedAmount } = await bookCompanyObligations(dbtx, {
           ...booking,
           incomeAmount: group.gross,
+          payerKeptAmount: keptLeftMinor / MONEY_SCALE,
           senior:
             hasCut(group.senior) && senior.role !== 'ADMIN'
               ? {
@@ -149,6 +158,7 @@ export async function applyDropProjectPayout(
               }
             : null,
         })
+        keptLeftMinor = Math.max(0, keptLeftMinor - Math.round(retainedAmount * MONEY_SCALE))
       }
       return
     }
@@ -225,13 +235,8 @@ export async function applyDropProjectPayout(
     await bookCompanyObligations(dbtx, {
       ...booking,
       incomeAmount: income,
-      // SR-H-1 (PR #1594): this path sizes the IOUs from the live share, which can differ from
-      // what the payer kept when it created the request. Retain only what was kept (the amount
-      // createPayoutRequest stored); a larger IOU leaves its remainder open, as on main.
-      payerKeptAmount:
-        (Math.round(income * MONEY_SCALE) -
-          Math.round(parseFloat(req.payableAmount) * MONEY_SCALE)) /
-        MONEY_SCALE,
+      // This path sizes the IOUs from the live share, which can differ from what was kept.
+      payerKeptAmount: keptMinor / MONEY_SCALE,
       senior: isManagerOwnedProject(primaryProject)
         ? null
         : { id: senior.id, role: senior.role, shareSnapshot: seniorShareSnapshot },

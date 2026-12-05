@@ -63,8 +63,9 @@ export async function bookCompanyObligations(
     // obligation CANCELLED. It is never owed and never paid with money.
     payerId?: string | null
     // SR-H-1 (PR #1594): what the payer actually kept (`incomeAmount - payableAmount` of its payout
-    // request). Passed by the legacy-sizing path only; the payer's IOU is retained up to it and the
-    // positive remainder stays an ordinary open IOU (`splitPayerIou`). Omitted = retain it whole.
+    // request; on the snapshot path, what is left of it after the earlier groups). The payer's IOU
+    // is retained up to it and the positive remainder stays an ordinary open IOU (`splitPayerIou`).
+    // Omitted = retain it whole.
     payerKeptAmount?: number | null
     senior?: {
       id: string
@@ -77,7 +78,14 @@ export async function bookCompanyObligations(
     } | null
     notePrefix?: string
   },
-): Promise<{ seniorAmount: number | null; dropAmount: number | null }> {
+): Promise<{ seniorAmount: number | null; dropAmount: number | null; retainedAmount: number }> {
+  // SO-4 (PR #1594): a split payer IOU books two rows; with a source income both would carry it and
+  // clash on `uq_transactions_source_income_drop_link`. No caller passes both: fail before any write.
+  if (params.payerId != null && params.incomeTransactionId != null) {
+    throw new Error(
+      'bookCompanyObligations: payerId and incomeTransactionId are mutually exclusive',
+    )
+  }
   const { incomeAmount, projectId, companyName, createdBy, payoutRequestId, senior, drop } = params
   const incomeTransactionId = params.incomeTransactionId ?? null
   const notePrefix = params.notePrefix ?? 'Company owes'
@@ -86,6 +94,7 @@ export async function bookCompanyObligations(
   const txDate = params.txDate ?? resolveTransactionDate(null)
   let seniorAmount: number | null = null
   let dropAmount: number | null = null
+  let retainedAmount = 0
 
   // One IOU row + its obligation. Retained parts are booked closed (PAID / 'RETAINED', obligation
   // CANCELLED): never owed, never paid with money.
@@ -133,6 +142,7 @@ export async function bookCompanyObligations(
       return
     }
     const { retained, open } = splitPayerIou(amount, params.payerKeptAmount)
+    retainedAmount += retained
     await bookIou(creditorId, retained, true, row)
     if (open > 0) await bookIou(creditorId, open, false, row)
   }
@@ -189,5 +199,5 @@ export async function bookCompanyObligations(
     })
   }
 
-  return { seniorAmount, dropAmount }
+  return { seniorAmount, dropAmount, retainedAmount }
 }

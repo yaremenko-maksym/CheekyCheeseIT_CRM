@@ -612,6 +612,64 @@ describe.skipIf(!hasDatabaseUrl())(
         expect(extra).toBeUndefined()
         expect(senior!.tx.status).toBe('PENDING_PAYMENT')
       })
+
+      // SO-1 / SO-3: per-income rounding in createPayoutRequest vs one rounding of the IOU leaves
+      // 0.000001 of noise (kept 5.2 / 1.0 vs IOU 5.200001 / 1.000001); it is retained, not left open.
+      it.each([
+        ['legacy', SENIOR, 10.000001, 'SENIOR_PENDING_PAYOUT', {}],
+        ['snapshot', DROP, 10.000006, 'DROP_PENDING_PAYOUT', { snapshot: true }],
+      ] as const)(
+        '%s batch, two incomes, share unchanged, rounding dust: a single retained row',
+        async (_path, payer, amount, type, opts) => {
+          const { payoutId, payable, income } = await payOwnIncome(payer, [amount, amount], opts)
+          const parts = await iouParts(payoutId, type)
+          expect(parts).toHaveLength(1)
+          expect(parts[0]!.tx).toMatchObject({ status: 'PAID', fundingSource: 'RETAINED' })
+          const keptMinor = Math.round(income * 1e6) - Math.round(payable * 1e6)
+          expect(Math.round(parseFloat(parts[0]!.tx.amount) * 1e6) - keptMinor).toBe(1)
+        },
+      )
+
+      it('SO-2: an OLD fully-open IOU of the payer beside a new retained row is still refused', async () => {
+        const { payoutId } = await payOwnIncome(DROP, 1000)
+        const [retained] = await iouParts(payoutId, 'DROP_PENDING_PAYOUT')
+        // An open IOU of the same payout / type / payer, booked in another transaction.
+        const [old] = await dbSvc.db
+          .insert(transactions)
+          .values({
+            ...retained!.tx,
+            id: undefined,
+            status: 'PENDING_PAYMENT',
+            fundingSource: null,
+            createdAt: undefined,
+            updatedAt: undefined,
+          })
+          .returning()
+        const [oldObligation] = await dbSvc.db
+          .insert(pendingObligations)
+          .values({
+            ...retained!.obligation,
+            id: undefined,
+            sourceTransactionId: old!.id,
+            status: 'PENDING',
+            createdAt: undefined,
+            updatedAt: undefined,
+          })
+          .returning()
+        await expectRefusedEverywhere(old!.id, oldObligation!.id)
+      })
+
+      it('soft delete: a deleted retained sibling no longer makes the open remainder payable', async () => {
+        const { payoutId } = await payOwnIncome(SENIOR, 1000, {
+          beforePay: () => setSeniorShare(40),
+        })
+        const [retained, open] = await iouParts(payoutId, 'SENIOR_PENDING_PAYOUT')
+        await dbSvc.db
+          .update(transactions)
+          .set({ deletedAt: new Date() })
+          .where(eq(transactions.id, retained!.tx.id))
+        await expectRefusedEverywhere(open!.tx.id, open!.obligation.id)
+      })
     })
   },
 )

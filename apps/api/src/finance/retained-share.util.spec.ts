@@ -84,7 +84,20 @@ describe('splitPayerIou', () => {
 
   it('works in minor units: no float drift on the remainder', () => {
     expect(splitPayerIou(0.3, 0.1)).toEqual({ retained: 0.1, open: 0.2 })
-    expect(splitPayerIou(333.333334, 333.333333)).toEqual({ retained: 333.333333, open: 0.000001 })
+    expect(splitPayerIou(333.343334, 333.333333)).toEqual({ retained: 333.333333, open: 0.010001 })
+  })
+
+  it('SO-1: kept short of the IOU by less than one cent (rounding dust): the whole IOU is retained', () => {
+    expect(splitPayerIou(333.333334, 333.333333)).toEqual({ retained: 333.333334, open: 0 })
+    expect(splitPayerIou(260.009999, 260)).toEqual({ retained: 260.009999, open: 0 })
+  })
+
+  it('SO-1: kept short by exactly one cent or more: the remainder stays open', () => {
+    expect(splitPayerIou(260.01, 260)).toEqual({ retained: 260, open: 0.01 })
+  })
+
+  it('SO-1: an IOU below one cent with nothing kept is retained whole, never left open as dust', () => {
+    expect(splitPayerIou(0.009999, 0)).toEqual({ retained: 0.009999, open: 0 })
   })
 })
 
@@ -153,7 +166,20 @@ describe('assertNotRetainedShareIou', () => {
       'drop',
       'RETAINED',
       'iou',
+      'iou',
     ])
+  })
+
+  it('SO-2 + soft delete: the sibling must be live and booked in the same transaction as the IOU', async () => {
+    const { handle, txFind } = db({ tx: openDropIou, payouts: dropPaid })
+    await expect(assertNotRetainedShareIou(handle, 'iou')).rejects.toEqual(refusal)
+    const siblingSql = dialect
+      .sqlToQuery((txFind.mock.calls[1]?.[0] as { where: SQL }).where)
+      .sql.replace(/\s+/g, ' ')
+    expect(siblingSql).toContain('"deleted_at" is null')
+    expect(siblingSql).toMatch(
+      /"created_at" = \(select created_at from "transactions" where id = \$\d+\)/,
+    )
   })
 
   it('passes the open remainder of a split payer IOU (a retained sibling exists)', async () => {

@@ -1,6 +1,6 @@
 import { MONEY_SCALE } from '@crm/shared'
 import { HttpStatus } from '@nestjs/common'
-import { and, eq, ne } from 'drizzle-orm'
+import { and, eq, isNull, ne, sql } from 'drizzle-orm'
 import type { NodePgDatabase } from 'drizzle-orm/node-postgres'
 import { apiError } from '../common/api-error'
 import * as schema from '../database/schema'
@@ -22,6 +22,9 @@ export const RETAINED_SHARE_FUNDING_SOURCE = 'RETAINED'
 
 const COMPANY_IOU_TYPES: readonly string[] = ['SENIOR_PENDING_PAYOUT', 'DROP_PENDING_PAYOUT']
 
+/** One cent of the IOU currency (USDT) in minor units; rounding noise is about 1 unit per income. */
+const RETAINED_DUST_TOLERANCE_MINOR = MONEY_SCALE / 100
+
 /** The one "retained" rule: the payer of the income is the user the share belongs to. */
 export function payerKeepsShare(
   payerId: string | null | undefined,
@@ -34,7 +37,10 @@ export function payerKeepsShare(
  * SR-H-1 (PR #1594): the payer's own IOU is retained only up to what the payer actually kept
  * (`payout_requests.incomeAmount - payableAmount`, the figure `createPayoutRequest` stored). On a
  * legacy batch the IOU is sized from the live share, so it can be larger: that positive remainder
- * stays an ordinary open IOU. `keptAmount` null = no cap (the snapshot path: kept == IOU).
+ * stays an ordinary open IOU. `keptAmount` null = no cap (retain the whole IOU).
+ *
+ * SO-1 (PR #1594): a shortfall under one cent is rounding dust, not a share change, and is
+ * retained with the rest (no payable 0.000001 IOU).
  */
 export function splitPayerIou(
   iouAmount: number,
@@ -42,7 +48,9 @@ export function splitPayerIou(
 ): { retained: number; open: number } {
   if (keptAmount == null) return { retained: iouAmount, open: 0 }
   const iouMinor = Math.round(iouAmount * MONEY_SCALE)
-  const retainedMinor = Math.max(0, Math.min(iouMinor, Math.round(keptAmount * MONEY_SCALE)))
+  const keptMinor = Math.round(keptAmount * MONEY_SCALE)
+  const retainedMinor =
+    iouMinor - keptMinor < RETAINED_DUST_TOLERANCE_MINOR ? iouMinor : Math.max(0, keptMinor)
   return { retained: retainedMinor / MONEY_SCALE, open: (iouMinor - retainedMinor) / MONEY_SCALE }
 }
 
@@ -104,12 +112,17 @@ export async function assertNotRetainedShareIou(
     // Stryker disable next-line ConditionalExpression,LogicalOperator: equivalent — the first two operands only narrow the types for the query: with no payout link no payout is read, and payerKeepsShare is false for an unknown payer or creditor.
     payoutRequestId && creditorId && payerKeepsShare(payout?.seniorId, creditorId)
       ? await db.query.transactions.findFirst({
+          // SO-2: `splitPayerIou` books the retained row and its remainder in one transaction, so
+          // they share `created_at` (Postgres now() = transaction start); an open IOU booked in any
+          // other transaction never matches. Compared in SQL: a JS Date would drop the microseconds.
           where: and(
             eq(transactions.payoutRequestId, payoutRequestId),
             eq(transactions.type, iou.type),
             eq(transactions.recipientId, creditorId),
             eq(transactions.fundingSource, RETAINED_SHARE_FUNDING_SOURCE),
             ne(transactions.id, sourceTransactionId),
+            isNull(transactions.deletedAt),
+            sql`${transactions.createdAt} = (select created_at from ${transactions} where id = ${sourceTransactionId})`,
           ),
           columns: { id: true },
         })

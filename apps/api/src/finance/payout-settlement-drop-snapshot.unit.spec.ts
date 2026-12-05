@@ -14,7 +14,13 @@ import { bookCompanyObligations } from './company-obligations.util'
 import { applyDropProjectPayout, type PaidIncomeTx } from './payout-settlement-drop.util'
 import { resolveSeniorShareSnapshot } from './senior-share-snapshot.util'
 
-vi.mock('./company-obligations.util', () => ({ bookCompanyObligations: vi.fn() }))
+vi.mock('./company-obligations.util', () => ({
+  bookCompanyObligations: vi.fn(async () => ({
+    seniorAmount: null,
+    dropAmount: null,
+    retainedAmount: 0,
+  })),
+}))
 vi.mock('./senior-share-snapshot.util', () => ({
   resolveSeniorShareSnapshot: vi.fn(async () => ({ value: 40, source: 'TEAM' })),
 }))
@@ -102,8 +108,44 @@ describe('applyDropProjectPayout — cuts sized from the income snapshots (AC 4)
     })
     // The snapshot path does no live senior-share read (it is needed only on the legacy path).
     expect(resolveSeniorShareSnapshot).not.toHaveBeenCalled()
-    // SR-H-1: kept == IOU here (both from the row snapshot), so no kept-amount cap is passed.
-    expect(call).not.toHaveProperty('payerKeptAmount')
+    // SO-3: the snapshot path passes what the payer kept too (income − payable), so it books
+    // "retained = what was kept" by the same rule as the legacy path.
+    expect(call!.payerKeptAmount).toBe(1000.01)
+  })
+
+  it('SO-3: a multi-group batch spends one kept budget across its groups, never more than was kept', async () => {
+    vi.mocked(bookCompanyObligations)
+      .mockResolvedValueOnce({ seniorAmount: 78, dropAmount: 30, retainedAmount: 30 })
+      .mockResolvedValueOnce({ seniorAmount: 210, dropAmount: 70, retainedAmount: 70.000001 })
+      .mockResolvedValueOnce({ seniorAmount: 0, dropAmount: 0, retainedAmount: 0 })
+    const batch = [
+      income({ id: 'a', amount: '300' }),
+      income({
+        id: 'b',
+        amount: '700',
+        seniorSharePercent: 30,
+        seniorSharePercentSource: 'PROJECT',
+      }),
+      income({ id: 'c', amount: '0', seniorSharePercent: 31, seniorSharePercentSource: 'PROJECT' }),
+    ]
+    await applyDropProjectPayout(
+      dbtx(),
+      {} as DatabaseService['db'],
+      // The drop paid: it kept 10% of 1000 = 100 (payable 900).
+      { incomeAmount: '1000', payableAmount: '900', seniorId: 'drop-1' },
+      batch,
+      { id: 'admin-1' } as SessionUser,
+      'req-1',
+      undefined,
+    )
+    const calls = vi.mocked(bookCompanyObligations).mock.calls.map((c) => c[1])
+    // 100 for the first group; 70 left after it retained 30; 0 (never negative) after the second
+    // retained a dust-sized 0.000001 over the budget.
+    expect(calls.map((c) => [c.payerId, c.payerKeptAmount])).toEqual([
+      ['drop-1', 100],
+      ['drop-1', 70],
+      ['drop-1', 0],
+    ])
   })
 
   it('AC 2: the company keeps gross × (1 − senior% − drop%) = gross − the IOUs, money-exact', async () => {
