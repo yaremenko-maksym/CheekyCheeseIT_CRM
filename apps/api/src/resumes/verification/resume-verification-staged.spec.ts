@@ -696,9 +696,12 @@ describe('the MANAGER write gate on confirm, staged edit and regenerate', () => 
     async (op) => {
       const { svc, log } = service(ops[op].results)
       const seen: number[] = []
-      const gate = vi.fn(async () => void seen.push(log.length))
+      const gate = vi.fn(async (_tx: unknown) => void seen.push(log.length))
       await ops[op].run(svc, gate as never)
       expect(gate).toHaveBeenCalledTimes(1)
+      // CR-L-R3-1 (PR #1580 round 3): the gate gets the transaction handle; the pool has `transaction`.
+      expect(gate.mock.calls[0]?.[0]).toMatchObject({ update: expect.any(Function) })
+      expect(gate.mock.calls[0]?.[0]).not.toHaveProperty('transaction')
       expect(seen).toEqual([ops[op].before])
       const after = log.slice(ops[op].before)
       expect(after.length).toBeGreaterThan(0)

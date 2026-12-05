@@ -288,10 +288,13 @@ describe('ResumeVerificationService.submit — the MANAGER write gate', () => {
     const queued = { ...ROW, verificationStatus: 'QUEUED', userId: 'u-1' }
     const { svc, log } = service([[queued]])
     const seen: number[] = []
-    const gate = vi.fn(async () => void seen.push(log.length))
+    const gate = vi.fn(async (_tx: unknown) => void seen.push(log.length))
     await svc.submit(ROW, 'Jane Doe', 'viewer-1', null, gate)
     expect(gate).toHaveBeenCalledTimes(1)
     expect(seen).toEqual([0])
+    // CR-L-R3-1 (PR #1580 round 3): the gate gets the transaction handle; the pool has `transaction`.
+    expect(gate.mock.calls[0]?.[0]).toMatchObject({ update: expect.any(Function) })
+    expect(gate.mock.calls[0]?.[0]).not.toHaveProperty('transaction')
     expect(log.map((q) => [q.op, q.inTransaction])).toEqual([['update', true]])
   })
 

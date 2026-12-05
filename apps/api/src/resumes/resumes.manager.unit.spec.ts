@@ -4,6 +4,7 @@ import { EMPTY_RESUME_CONTENT, EMPTY_RESUME_FACTS, type SessionUser } from '@crm
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { apiError } from '../common/api-error'
+import { seniorResumes } from '../database/schema'
 import { SeniorResumesService } from './resumes.service'
 import { ResumeVerificationService } from './verification/resume-verification.service'
 
@@ -226,6 +227,7 @@ describe('SeniorResumesService — MANAGER scope', () => {
     resolveManagerResumeScope.mockResolvedValue(MINE)
     const calls: string[] = []
     const inserted: unknown[] = []
+    const conflicts: unknown[] = []
     lockExclusiveForManager.mockImplementation(async (tx: unknown, actor: unknown, id: unknown) => {
       calls.push(actor === MANAGER && id === SENIOR && tx ? 'lock' : 'lock:?')
       return LOCKED_SENIOR
@@ -237,7 +239,10 @@ describe('SeniorResumesService — MANAGER scope', () => {
     const insert = () => {
       calls.push('insert')
       return {
-        values: (v: unknown) => (inserted.push(v), { onConflictDoNothing: async () => [] }),
+        values: (v: unknown) => (
+          inserted.push(v),
+          { onConflictDoNothing: async (c: unknown) => (conflicts.push(c), []) }
+        ),
       }
     }
     Object.assign(db, { insert })
@@ -258,6 +263,8 @@ describe('SeniorResumesService — MANAGER scope', () => {
     await rejection(svc.ingestText(MANAGER, SENIOR, 'text'))
     expect(calls).toEqual(['tx', 'lock', 'insert', 'tx', 'lock', 'update'])
     expect(inserted[0]).toMatchObject({ userId: SENIOR, templateName: 'classic' })
+    // A racing first write is skipped on the UNIQUE senior, never a second row (PR #1580 round 3).
+    expect(conflicts).toEqual([{ target: seniorResumes.userId }])
   })
 
   it('a dropped upload whose delete fails is logged as an orphan, never a 500 of its own', async () => {

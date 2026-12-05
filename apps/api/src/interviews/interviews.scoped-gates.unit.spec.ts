@@ -144,11 +144,11 @@ describe('InterviewsService.remove — role gate and board scope', () => {
       await svc.remove('int-1', viewer(role))
       expect(accessPolicy.assertManagerOwnsBoard).toHaveBeenCalledWith(viewer(role), IN_SCOPE)
       expect(compileWhere(deleted[0]).params).toEqual(['int-1'])
-      // CR-H-2 / CR-M-R2-1: the board, then the senior lock + re-check, inside the delete's
+      // CR-H-2 / SR-M-R3-1: the senior lock + re-check, then the board, inside the delete's
       // transaction, before the delete.
       expect(boardMock).toHaveBeenCalledWith(tx, IN_SCOPE)
       expect(lockMock).toHaveBeenCalledWith(tx, viewer(role), IN_SCOPE)
-      expect(calls).toEqual(['board', 'lock', 'delete'])
+      expect(calls).toEqual(['lock', 'board', 'delete'])
     },
   )
 
@@ -174,7 +174,7 @@ describe('InterviewsService.remove — role gate and board scope', () => {
   })
 })
 
-describe('CR-H-2 / CR-M-R2-1: every board write locks the board, then the senior, then writes', () => {
+describe('CR-H-2 / SR-M-R3-1: every board write locks the senior, then the board, then writes', () => {
   const MANAGER = viewer('MANAGER')
   const ops = (svc: InterviewsService, actor: SessionUser) => ({
     create: () => svc.create({ seniorId: IN_SCOPE } as never, actor),
@@ -182,11 +182,12 @@ describe('CR-H-2 / CR-M-R2-1: every board write locks the board, then the senior
     move: () => svc.move('int-1', { stage: 'HIRED', position: 0 } as never, actor),
     remove: () => svc.remove('int-1', actor),
   })
-  // The first write step of each op after the two locks (`create` reads `max(position)` first).
-  const firstWrite = { create: 'select', update: 'update', move: 'update', remove: 'delete' }
+  // The first step of each op after the two locks (`create` reads `max(position)` first, `update`
+  // re-reads the call key under the lock, S19-3).
+  const firstWrite = { create: 'select', update: 'select', move: 'update', remove: 'delete' }
 
   it.each(['create', 'update', 'move', 'remove'] as const)(
-    '%s: board lock, then the senior lock + re-check on the same tx, then the write',
+    '%s: the senior lock + re-check, then the board lock on the same tx, then the write',
     async (op) => {
       const { svc, calls, tx } = service({ interviewSeniorId: IN_SCOPE })
       await ops(svc, MANAGER)
@@ -196,12 +197,12 @@ describe('CR-H-2 / CR-M-R2-1: every board write locks the board, then the senior
         })
       expect(boardMock).toHaveBeenCalledWith(tx, IN_SCOPE)
       expect(lockMock).toHaveBeenCalledWith(tx, MANAGER, IN_SCOPE)
-      expect(calls).toEqual(['board', 'lock', firstWrite[op]])
+      expect(calls).toEqual(['lock', 'board', firstWrite[op]])
     },
   )
 
   it.each(['create', 'update', 'move', 'remove'] as const)(
-    '%s: a senior shared under the lock stops the write after the two locks',
+    '%s: a senior shared under the lock stops the write before the board lock',
     async (op) => {
       const { svc, calls } = service({ interviewSeniorId: IN_SCOPE })
       const refused = new ForbiddenException()
@@ -210,7 +211,7 @@ describe('CR-H-2 / CR-M-R2-1: every board write locks the board, then the senior
         throw refused
       })
       await expect(ops(svc, MANAGER)[op]()).rejects.toBe(refused)
-      expect(calls).toEqual(['board', 'lock'])
+      expect(calls).toEqual(['lock'])
     },
   )
 
@@ -233,7 +234,7 @@ describe('CR-H-2 / CR-M-R2-1: every board write locks the board, then the senior
         .catch((e: unknown) => e)
       expect((err as HttpException).getStatus()).toBe(status)
       expect(codeOf(err)).toBe(code)
-      expect(calls).toEqual(['board', 'lock'])
+      expect(calls).toEqual(['lock'])
     },
   )
 
@@ -244,8 +245,22 @@ describe('CR-H-2 / CR-M-R2-1: every board write locks the board, then the senior
       return { role: 'SENIOR', archivedAt: null }
     })
     await svc.remove('int-1', MANAGER)
-    expect(calls).toEqual(['board', 'lock', 'delete'])
+    expect(calls).toEqual(['lock', 'board', 'delete'])
   })
+
+  // S19-3: the card deleted between the pre-transaction read and the lock is a 404, never a
+  // silent success with an audit row for a card that no longer exists.
+  it.each(['ADMIN', 'MANAGER'])(
+    'update (%s): a card gone from the locked board is 404 INTERVIEW_NOT_FOUND, nothing read or written',
+    async (role) => {
+      const { svc, calls } = service({ interviewSeniorId: IN_SCOPE })
+      boardMock.mockImplementation(async () => (calls.push('board'), []))
+      const err = await svc.update('int-1', {} as never, viewer(role)).catch((e: unknown) => e)
+      expect((err as HttpException).getStatus()).toBe(404)
+      expect(codeOf(err)).toBe('INTERVIEW_NOT_FOUND')
+      expect(calls).toEqual(['lock', 'board'])
+    },
+  )
 })
 
 describe('InterviewsService.getHrSummary — role gate and scope', () => {

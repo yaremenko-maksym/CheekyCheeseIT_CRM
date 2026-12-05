@@ -285,9 +285,12 @@ describe('InterviewsService.move — concurrent-move serialisation (R5-L-5)', ()
     ])
     await result.moved
 
-    expect(result.events[0]).toBe('lock')
-    expect(result.events.filter((e) => e === 'lock').length).toBe(1)
-    const [lock] = result.lockQueries()
+    // SR-M-R3-1: the senior's users row first, then the board, both before any write.
+    expect(result.events.slice(0, 2)).toEqual(['lock', 'lock'])
+    expect(result.events.filter((e) => e === 'lock').length).toBe(2)
+    const [userLock, lock] = result.lockQueries()
+    expect(userLock?.sql).toMatch(/FROM users WHERE id = \$1::uuid FOR KEY SHARE/)
+    expect(userLock?.params).toEqual([SENIOR_ID])
     expect(lock?.sql).toMatch(
       /SELECT id, stage FROM interviews\s+WHERE senior_id = \$1::uuid\s+ORDER BY id\s+FOR NO KEY UPDATE/,
     )
@@ -306,7 +309,7 @@ describe('InterviewsService.move — concurrent-move serialisation (R5-L-5)', ()
       status: 404,
       response: { code: 'INTERVIEW_NOT_FOUND' },
     })
-    expect(result.events).toEqual(['lock'])
+    expect(result.events).toEqual(['lock', 'lock'])
   })
 
   it('moves the card when the route id is uppercase (SO6-1)', async () => {
@@ -382,7 +385,8 @@ describe('InterviewsService.create — position under the board lock (CR6-L-3)',
     const dialect = new PgDialect()
     return {
       events,
-      lock: dialect.sqlToQuery(lockQueries[0]!),
+      userLock: dialect.sqlToQuery(lockQueries[0]!),
+      lock: dialect.sqlToQuery(lockQueries[1]!),
       countSelect,
       countWhere: countWhere.map((w) => dialect.sqlToQuery(w)),
       inserted,
@@ -392,7 +396,8 @@ describe('InterviewsService.create — position under the board lock (CR6-L-3)',
   it('locks the senior board inside the transaction, then computes coalesce(max(position), -1) + 1 for the HR_SCREEN column (CR6-L-3, SO6-2)', async () => {
     const result = await runCreate([{ value: 2 }])
 
-    expect(result.events).toEqual(['lock', 'count', 'insert'])
+    expect(result.events).toEqual(['lock', 'lock', 'count', 'insert'])
+    expect(result.userLock.sql).toMatch(/FROM users WHERE id = \$1::uuid FOR KEY SHARE/)
     expect(result.lock.sql).toMatch(
       /FROM interviews\s+WHERE senior_id = \$1::uuid\s+ORDER BY id\s+FOR NO KEY UPDATE/,
     )
