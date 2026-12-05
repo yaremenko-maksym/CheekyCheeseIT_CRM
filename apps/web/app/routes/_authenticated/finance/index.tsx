@@ -102,6 +102,7 @@ function FinancePage() {
     (next: FinanceSearch) => {
       void navigate({ to: '/finance', search: next, replace: true })
     },
+    // Stryker disable next-line ArrayDeclaration: the router's navigate is stable, so a constant deps array keeps the same callback
     [navigate],
   )
   const role = user?.role ?? ''
@@ -275,6 +276,7 @@ function FinancePage() {
   // Closing returns focus to the row, docked or overlay (§3.3). SOL-M-7: when that row left
   // the results, the table's tab stop takes focus, else the toolbar search.
   const closeDeskDetail = () => {
+    // Stryker disable next-line OptionalChaining: closeDeskDetail is reachable only while the desk detail is open
     const id = detailTx?.id
     setDetailTx(null)
     focusAfterDeskDetail(id)
@@ -526,6 +528,7 @@ function FinancePage() {
       transactions={transactions}
       isLoading={txLoading}
       currentUserId={userId}
+      // Stryker disable next-line OptionalChaining: the strip renders only for a signed-in SENIOR, so `user` is set
       userSeniorSharePercent={user?.seniorSharePercent}
       onOpen={() => {
         setPreselectedPayoutTxId(undefined)
@@ -624,11 +627,15 @@ function FinancePage() {
         <div
           className={
             split
-              ? 'flex min-h-0 min-w-0 flex-1 flex-col'
-              : cn('flex-1 min-h-0 min-w-0 overflow-y-auto pt-4 pb-6', !touchList && 'px-6')
+              ? // Stryker disable next-line StringLiteral: layout-only classes; jsdom computes no layout, the per-width fidelity review checks them
+                'flex min-h-0 min-w-0 flex-1 flex-col'
+              : // Stryker disable next-line ConditionalExpression,LogicalOperator,BooleanLiteral,StringLiteral: layout-only classes; jsdom computes no layout, the per-width fidelity review checks them
+                cn('flex-1 min-h-0 min-w-0 overflow-y-auto pt-4 pb-6', !touchList && 'px-6')
           }
+          // Stryker disable next-line ObjectLiteral,StringLiteral: scrollbar gutter is layout; jsdom computes no layout
           style={split ? undefined : { scrollbarGutter: 'stable' }}
         >
+          {/* Stryker disable next-line StringLiteral: layout-only classes; jsdom computes no layout, the per-width fidelity review checks them */}
           <div className={split ? 'flex min-h-0 flex-1' : touchList ? 'space-y-3' : 'space-y-6'}>
             {/* task-senior-settle-in-tx-row. The two senior-settlement cards
           («Ожидают зачисления» + «Долги компании перед синьорами») were
