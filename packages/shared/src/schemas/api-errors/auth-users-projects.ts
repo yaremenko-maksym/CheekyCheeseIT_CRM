@@ -76,6 +76,7 @@ export const AUTH_USERS_PROJECTS_ERROR_CODES = [
   'MANAGER_DROP_ROLE_LIVE_TIES',
   'MANAGER_FIELD_FORBIDDEN',
   'MANAGER_OWN_SENIOR_SHARE_FORBIDDEN',
+  'PROJECT_MANAGER_OWNED_SENIOR_SHARE_FORBIDDEN',
   'MANAGER_PROJECT_OUT_OF_SCOPE',
   'MANAGER_ROLE_CHANGE_FORBIDDEN',
   'MANAGER_TEAM_OUT_OF_SCOPE',
@@ -182,6 +183,7 @@ export const AUTH_USERS_PROJECTS_ERROR_PARAMS = {
   MANAGER_DROP_ROLE_LIVE_TIES: [],
   MANAGER_FIELD_FORBIDDEN: [],
   MANAGER_OWN_SENIOR_SHARE_FORBIDDEN: [],
+  PROJECT_MANAGER_OWNED_SENIOR_SHARE_FORBIDDEN: [],
   MANAGER_PROJECT_OUT_OF_SCOPE: [],
   MANAGER_ROLE_CHANGE_FORBIDDEN: [],
   MANAGER_TEAM_OUT_OF_SCOPE: [],
@@ -483,6 +485,10 @@ export const AUTH_USERS_PROJECTS_ERROR_MESSAGES: Record<
     id: 'api-error.MANAGER_OWN_SENIOR_SHARE_FORBIDDEN',
     message: 'Пропозицію частки, зроблену для вас, розглядає адміністратор',
   },
+  PROJECT_MANAGER_OWNED_SENIOR_SHARE_FORBIDDEN: /* i18n */ {
+    id: 'api-error.PROJECT_MANAGER_OWNED_SENIOR_SHARE_FORBIDDEN',
+    message: 'На проєкті менеджера частка сеньйора завжди 0 — її не можна змінити',
+  },
   MANAGER_PROJECT_OUT_OF_SCOPE: /* i18n */ {
     id: 'api-error.MANAGER_PROJECT_OUT_OF_SCOPE',
     message: 'Це не ваш проєкт',
@@ -711,6 +717,8 @@ export const AUTH_USERS_PROJECTS_ERROR_FALLBACK_EN: Record<AuthUsersProjectsErro
   MANAGER_FIELD_FORBIDDEN: 'Only an administrator can change this field',
   MANAGER_CREATE_ROLE_FORBIDDEN: 'A manager can only create a senior, a junior or HR',
   MANAGER_OWN_SENIOR_SHARE_FORBIDDEN: 'An administrator handles a share proposal made for you',
+  PROJECT_MANAGER_OWNED_SENIOR_SHARE_FORBIDDEN:
+    "On a manager's own project the senior share is always 0 and cannot be changed",
   MANAGER_PROJECT_OUT_OF_SCOPE: "This isn't your project",
   MANAGER_USER_NOT_EXCLUSIVE:
     'This person also works outside your projects and teams — ask an administrator',

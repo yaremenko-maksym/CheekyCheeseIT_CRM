@@ -1,0 +1,168 @@
+import { MONEY_SCALE } from '@crm/shared'
+import type { DatabaseService } from '../database/database.service'
+import { resolveDropShare } from './drop-share-resolver'
+import { LEGACY_LAST_PERIOD_MONTH } from './period-month.util'
+import { resolveSeniorShareSnapshot } from './senior-share-snapshot.util'
+
+/**
+ * Manager-role plan PR 5b. Every income row of the new model (period after the cutoff) carries
+ * the senior and drop percents the company books from it, 0 when there is no such cut, so the
+ * drop payout can size each income's cut from the income itself.
+ */
+
+export type SeniorShareSource = 'PROJECT' | 'TEAM' | 'USER_DEFAULT'
+export type DropShareSource = 'PROJECT' | 'USER_DEFAULT'
+
+export interface SeniorCutSnapshot {
+  value: number
+  source: SeniorShareSource | null
+}
+export interface DropCutSnapshot {
+  value: number
+  source: DropShareSource | null
+}
+
+export const NO_SENIOR_CUT: SeniorCutSnapshot = { value: 0, source: null }
+export const NO_DROP_CUT: DropCutSnapshot = { value: 0, source: null }
+
+/** Owner decision 2026-12-03: a project whose senior is its manager. Senior% there is always 0. */
+export function isManagerOwnedProject(project: {
+  seniorId: string | null
+  managerId: string | null
+}): boolean {
+  return project.managerId !== null && project.seniorId === project.managerId
+}
+
+/** An income of this period carries the senior% / drop% snapshots (legacy rows are not backfilled). */
+export function carriesShareSnapshots(periodMonth: string): boolean {
+  // `YYYY-MM` compares lexically in calendar order.
+  return periodMonth > LEGACY_LAST_PERIOD_MONTH
+}
+
+/**
+ * The company owes the project's senior a cut only when the senior is not an ADMIN partner and
+ * the project is not manager-owned.
+ */
+export function owesSeniorCut(
+  project: { seniorId: string | null; managerId: string | null },
+  senior: { role: string },
+): boolean {
+  return senior.role !== 'ADMIN' && !isManagerOwnedProject(project)
+}
+
+/** The senior cut the company books from this project's income, 0 when it owes none. */
+export async function resolveSeniorCutSnapshot(
+  db: DatabaseService['db'],
+  project: {
+    seniorId: string | null
+    managerId: string | null
+    seniorSharePercentOverride: number | null
+  },
+  senior: { id: string; role: string; seniorSharePercent: number | null },
+): Promise<SeniorCutSnapshot> {
+  if (!owesSeniorCut(project, senior)) return NO_SENIOR_CUT
+  return resolveSeniorShareSnapshot(db, project, senior)
+}
+
+/** The drop cut booked from this project's income, 0 on a project without a drop. */
+export function resolveDropCutSnapshot(
+  project: { dropId: string | null; dropSharePercentOverride: number | null },
+  drop: { dropSharePercent: number | null } | null | undefined,
+): DropCutSnapshot {
+  if (!project.dropId || !drop) return NO_DROP_CUT
+  return resolveDropShare(project, drop)
+}
+
+/** One payout-batch slice whose incomes share the same senior% and drop% snapshots. */
+export interface ShareGroup {
+  gross: number
+  senior: SeniorCutSnapshot
+  drop: DropCutSnapshot
+}
+
+export interface SnapshotIncomeRow {
+  amount: string
+  currency: string
+  seniorSharePercent: number | null
+  seniorSharePercentSource: string | null
+  dropSharePercent: number | null
+  dropSharePercentSource: string | null
+}
+
+const isSeniorSource = (s: string | null): s is SeniorShareSource =>
+  s === 'PROJECT' || s === 'TEAM' || s === 'USER_DEFAULT'
+const isDropSource = (s: string | null): s is DropShareSource =>
+  s === 'PROJECT' || s === 'USER_DEFAULT'
+
+/** USD and USDT convert 1:1, so they count as one currency for a batch. */
+export function currencyClass(currency: string): string {
+  return currency === 'USD' ? 'USDT' : currency
+}
+
+/**
+ * AC 4: splits a payout batch's USDT gross (`incomeTotal`, the request's `incomeAmount`) into
+ * groups of incomes with the same senior% / drop% snapshots. Returns `null` when any income has
+ * no snapshot (a legacy row): the caller keeps the legacy sizing for the whole batch.
+ *
+ * One group takes the whole gross, so a uniform batch sizes exactly as before. Several groups
+ * split the gross in proportion to the incomes' own amounts; the payout request refuses a batch
+ * that mixes percents across currencies (FINANCE_PAYOUT_MIXED_SHARE_CURRENCIES), so the amounts
+ * are in one currency and the proportion is exact. The last group takes the rounding residual, so
+ * the groups always sum to `incomeTotal`.
+ */
+export function groupBatchByShareSnapshot(
+  incomeTotal: number,
+  rows: readonly SnapshotIncomeRow[],
+): ShareGroup[] | null {
+  if (rows.length === 0) return null
+  const groups = new Map<
+    string,
+    { weight: number; senior: SeniorCutSnapshot; drop: DropCutSnapshot }
+  >()
+  for (const row of rows) {
+    if (row.seniorSharePercent === null || row.dropSharePercent === null) return null
+    const senior: SeniorCutSnapshot = {
+      value: row.seniorSharePercent,
+      source: isSeniorSource(row.seniorSharePercentSource) ? row.seniorSharePercentSource : null,
+    }
+    const drop: DropCutSnapshot = {
+      value: row.dropSharePercent,
+      source: isDropSource(row.dropSharePercentSource) ? row.dropSharePercentSource : null,
+    }
+    const key = `${senior.value}|${senior.source}|${drop.value}|${drop.source}`
+    const weight = Math.round(parseFloat(row.amount) * MONEY_SCALE)
+    const group = groups.get(key)
+    if (group) group.weight += weight
+    else groups.set(key, { weight, senior, drop })
+  }
+  const list = [...groups.values()]
+  const totalScaled = Math.round(incomeTotal * MONEY_SCALE)
+  const totalWeight = list.reduce((sum, g) => sum + g.weight, 0)
+  let assigned = 0
+  return list.map((g, i) => {
+    const scaled =
+      i === list.length - 1
+        ? totalScaled - assigned
+        : totalWeight === 0
+          ? 0
+          : Math.round((totalScaled * g.weight) / totalWeight)
+    assigned += scaled
+    return { gross: scaled / MONEY_SCALE, senior: g.senior, drop: g.drop }
+  })
+}
+
+/**
+ * The payout request's guard for `groupBatchByShareSnapshot`: a batch whose incomes carry
+ * different senior% / drop% snapshots must be in one currency, because the request does not
+ * store the per-income exchange rate the payout would need to split it.
+ */
+export function mixesSharesAcrossCurrencies(rows: readonly SnapshotIncomeRow[]): boolean {
+  const pairs = new Set<string>()
+  const currencies = new Set<string>()
+  for (const row of rows) {
+    if (row.seniorSharePercent === null || row.dropSharePercent === null) continue
+    pairs.add(`${row.seniorSharePercent}|${row.dropSharePercent}`)
+    currencies.add(currencyClass(row.currency))
+  }
+  return pairs.size > 1 && currencies.size > 1
+}
