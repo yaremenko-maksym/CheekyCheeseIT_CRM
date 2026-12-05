@@ -1,6 +1,11 @@
 import { COMPANY_ACCOUNT_LABEL, roundShareAmount } from '@crm/shared'
 import { pendingObligations, transactions } from '../database/schema'
 import type { DrizzleTx } from '../database/types'
+import {
+  payerKeepsShare,
+  RETAINED_SHARE_FUNDING_SOURCE,
+  splitPayerIou,
+} from './retained-share.util'
 import { resolveTransactionDate } from './transaction-date.util'
 
 /**
@@ -52,6 +57,19 @@ export async function bookCompanyObligations(
     // reasoning (declareUsdtProjectIncome always passes it; the payout
     // cascade deliberately does not — no single source income to name).
     incomeTransactionId?: string | null
+    // Owner decision 2026-12-05: the user who paid the income to the company (the payout request's
+    // `seniorId`; the drop-payout cascade only). An IOU to that same user is for a share the payer
+    // already kept, so it is booked settled-by-retention: status PAID, funding_source 'RETAINED',
+    // obligation CANCELLED. It is never owed and never paid with money.
+    payerId?: string | null
+    // SR-H-1 (PR #1594): what the payer actually kept (`incomeAmount - payableAmount` of its payout
+    // request; on the snapshot path, what is left of it after the earlier groups). The payer's IOU
+    // is retained up to it and the positive remainder stays an ordinary open IOU (`splitPayerIou`).
+    // Omitted = retain it whole.
+    payerKeptAmount?: number | null
+    // SO-1 round 3 (PR #1594): true = the caller applied the one-cent dust tolerance once for its
+    // whole batch (`payerKeptBudgetMinor`), so this booking splits at `payerKeptAmount` exactly.
+    payerKeptExact?: boolean
     senior?: {
       id: string
       role: string
@@ -63,7 +81,14 @@ export async function bookCompanyObligations(
     } | null
     notePrefix?: string
   },
-): Promise<{ seniorAmount: number | null; dropAmount: number | null }> {
+): Promise<{ seniorAmount: number | null; dropAmount: number | null; retainedAmount: number }> {
+  // SO-4 (PR #1594): a split payer IOU books two rows; with a source income both would carry it and
+  // clash on `uq_transactions_source_income_drop_link`. No caller passes both: fail before any write.
+  if (params.payerId != null && params.incomeTransactionId != null) {
+    throw new Error(
+      'bookCompanyObligations: payerId and incomeTransactionId are mutually exclusive',
+    )
+  }
   const { incomeAmount, projectId, companyName, createdBy, payoutRequestId, senior, drop } = params
   const incomeTransactionId = params.incomeTransactionId ?? null
   const notePrefix = params.notePrefix ?? 'Company owes'
@@ -72,41 +97,34 @@ export async function bookCompanyObligations(
   const txDate = params.txDate ?? resolveTransactionDate(null)
   let seniorAmount: number | null = null
   let dropAmount: number | null = null
+  let retainedAmount = 0
 
-  // Senior IOU — never for an ADMIN partner.
-  if (senior && senior.role !== 'ADMIN') {
-    seniorAmount = roundShareAmount(incomeAmount, senior.shareSnapshot.value)
+  // One IOU row + its obligation. Retained parts are booked closed (PAID / 'RETAINED', obligation
+  // CANCELLED): never owed, never paid with money.
+  const bookIou = async (
+    creditorId: string,
+    amount: number,
+    retained: boolean,
+    row: Omit<typeof transactions.$inferInsert, 'status' | 'fundingSource' | 'amount'>,
+  ) => {
     const [pendingRow] = await dbtx
       .insert(transactions)
       .values({
-        type: 'SENIOR_PENDING_PAYOUT',
-        status: 'PENDING_PAYMENT',
-        amount: String(seniorAmount),
-        currency: 'USDT',
-        senderLabel: COMPANY_ACCOUNT_LABEL,
-        receiverId: senior.id,
-        recipientId: senior.id,
-        projectId,
-        payoutRequestId: payoutRequestId ?? null,
-        seniorSharePercent: senior.shareSnapshot.value,
-        seniorSharePercentSource: senior.shareSnapshot.source,
-        notes: `${notePrefix} — senior IOU (debtor=COMPANY)`,
-        createdBy,
-        sourceIncomeTransactionId: incomeTransactionId,
-        companyNameSnapshot: companyName,
-        txDate,
-        periodMonth: params.periodMonth,
+        ...row,
+        status: retained ? 'PAID' : 'PENDING_PAYMENT',
+        fundingSource: retained ? RETAINED_SHARE_FUNDING_SOURCE : null,
+        amount: String(amount),
       })
       .returning()
     if (pendingRow) {
       await dbtx.insert(pendingObligations).values({
-        creditorUserId: senior.id,
+        creditorUserId: creditorId,
         debtorType: 'COMPANY',
         debtorUserId: null,
         sourceTransactionId: pendingRow.id,
-        amount: String(seniorAmount),
+        amount: String(amount),
         currency: 'USDT',
-        status: 'PENDING',
+        status: retained ? 'CANCELLED' : 'PENDING',
         // task-settle-payout-link-lost (backlog 74/B-1): same payoutRequestId
         // the source IOU row gets — this column SURVIVES settleByCompany's
         // reset of `transactions.payoutRequestId` on the flip (see the column
@@ -116,55 +134,73 @@ export async function bookCompanyObligations(
       })
     }
   }
+  // The payer's own IOU is split into its retained part and an open remainder; any other is open.
+  const bookShare = async (
+    creditorId: string,
+    amount: number,
+    row: Omit<typeof transactions.$inferInsert, 'status' | 'fundingSource' | 'amount'>,
+  ) => {
+    if (!payerKeepsShare(params.payerId, creditorId)) {
+      await bookIou(creditorId, amount, false, row)
+      return
+    }
+    const { retained, open } = splitPayerIou(amount, params.payerKeptAmount, params.payerKeptExact)
+    retainedAmount += retained
+    await bookIou(creditorId, retained, true, row)
+    if (open > 0) await bookIou(creditorId, open, false, row)
+  }
+
+  // Senior IOU — never for an ADMIN partner.
+  if (senior && senior.role !== 'ADMIN') {
+    seniorAmount = roundShareAmount(incomeAmount, senior.shareSnapshot.value)
+    await bookShare(senior.id, seniorAmount, {
+      type: 'SENIOR_PENDING_PAYOUT',
+      currency: 'USDT',
+      senderLabel: COMPANY_ACCOUNT_LABEL,
+      receiverId: senior.id,
+      recipientId: senior.id,
+      projectId,
+      payoutRequestId: payoutRequestId ?? null,
+      seniorSharePercent: senior.shareSnapshot.value,
+      seniorSharePercentSource: senior.shareSnapshot.source,
+      notes: `${notePrefix} — senior IOU (debtor=COMPANY)`,
+      createdBy,
+      sourceIncomeTransactionId: incomeTransactionId,
+      companyNameSnapshot: companyName,
+      txDate,
+      periodMonth: params.periodMonth,
+    })
+  }
 
   // Drop IOU — only when the project has a drop bound.
   if (drop) {
     dropAmount = roundShareAmount(incomeAmount, drop.shareSnapshot.value)
-    const [pendingRow] = await dbtx
-      .insert(transactions)
-      .values({
-        type: 'DROP_PENDING_PAYOUT',
-        status: 'PENDING_PAYMENT',
-        amount: String(dropAmount),
-        currency: 'USDT',
-        senderLabel: COMPANY_ACCOUNT_LABEL,
-        receiverId: drop.id,
-        recipientId: drop.id,
-        projectId,
-        payoutRequestId: payoutRequestId ?? null,
-        // security-review PR #443 (MED-B): a positive, permanent origin
-        // marker — true ⟺ this call came from the drop-payout cascade
-        // (applyPayoutPaidCascade passes payoutRequestId; the admin-USDT
-        // declaration path, declareUsdtProjectIncome, never does). Captured
-        // HERE from the caller's intent, not derived later from
-        // payoutRequestId's live FK value — see the column comment in
-        // schema.ts for why that distinction matters (ON DELETE SET NULL).
-        dropCascadeOrigin: payoutRequestId != null,
-        dropSharePercent: drop.shareSnapshot.value,
-        dropSharePercentSource: drop.shareSnapshot.source,
-        notes: `${notePrefix} — drop IOU (debtor=COMPANY)`,
-        createdBy,
-        sourceIncomeTransactionId: incomeTransactionId,
-        companyNameSnapshot: companyName,
-        txDate,
-        periodMonth: params.periodMonth,
-      })
-      .returning()
-    if (pendingRow) {
-      await dbtx.insert(pendingObligations).values({
-        creditorUserId: drop.id,
-        debtorType: 'COMPANY',
-        debtorUserId: null,
-        sourceTransactionId: pendingRow.id,
-        amount: String(dropAmount),
-        currency: 'USDT',
-        status: 'PENDING',
-        // task-settle-payout-link-lost: see the matching comment on the
-        // senior branch above — same reasoning, same source value.
-        payoutRequestId: payoutRequestId ?? null,
-      })
-    }
+    await bookShare(drop.id, dropAmount, {
+      type: 'DROP_PENDING_PAYOUT',
+      currency: 'USDT',
+      senderLabel: COMPANY_ACCOUNT_LABEL,
+      receiverId: drop.id,
+      recipientId: drop.id,
+      projectId,
+      payoutRequestId: payoutRequestId ?? null,
+      // security-review PR #443 (MED-B): a positive, permanent origin
+      // marker — true ⟺ this call came from the drop-payout cascade
+      // (applyPayoutPaidCascade passes payoutRequestId; the admin-USDT
+      // declaration path, declareUsdtProjectIncome, never does). Captured
+      // HERE from the caller's intent, not derived later from
+      // payoutRequestId's live FK value — see the column comment in
+      // schema.ts for why that distinction matters (ON DELETE SET NULL).
+      dropCascadeOrigin: payoutRequestId != null,
+      dropSharePercent: drop.shareSnapshot.value,
+      dropSharePercentSource: drop.shareSnapshot.source,
+      notes: `${notePrefix} — drop IOU (debtor=COMPANY)`,
+      createdBy,
+      sourceIncomeTransactionId: incomeTransactionId,
+      companyNameSnapshot: companyName,
+      txDate,
+      periodMonth: params.periodMonth,
+    })
   }
 
-  return { seniorAmount, dropAmount }
+  return { seniorAmount, dropAmount, retainedAmount }
 }

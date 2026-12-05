@@ -6,8 +6,8 @@
  *   - senior 50% + drop 50% → remainder = $0, 0 PAYOUT_ADMIN rows.
  *     fix/payout-credits-company-account: the 50/50 partner split is removed.
  *     Only PAYOUT placeholder + DROP_PENDING_PAYOUT still created (the
- *     drop's slice is a COMPANY debt now — task-drop-share-pending-parity —
- *     not an instant PAYOUT_DROP); company account credited via
+ *     drop paid the payout and kept its slice, so the IOU is a retained
+ *     record — owner decision 2026-12-05 — not an instant PAYOUT_DROP); company account credited via
  *     PAYOUT.fundingSource='COMPANY_ACCOUNT'.
  *   - senior 60% + drop 50% → backend 400 BadRequest at pay-time
  *     ("Sum of senior+drop shares exceeds 100%"). The income lives PENDING /
@@ -127,10 +127,11 @@ test.describe('Drop distribution edge cases — real API (AC3)', () => {
       expect(payouts).toHaveLength(1)
       expect(parseFloat(payouts[0]!.amount)).toBeCloseTo(500, 2)
 
-      // DROP_PENDING_PAYOUT = 50% of income = 500 (task-drop-share-pending-parity:
-      // pending until settled, not an instant PAYOUT_DROP).
+      // DROP_PENDING_PAYOUT = 50% of income = 500. The DROP paid the payout and
+      // kept its share first, so the IOU is a record only (owner decision
+      // 2026-12-05): booked PAID, settled-by-retention, never paid with money.
       expect(dropPendings).toHaveLength(1)
-      expect(dropPendings[0]!.status).toBe('PENDING_PAYMENT')
+      expect(dropPendings[0]!.status).toBe('PAID')
       expect(parseFloat(dropPendings[0]!.amount)).toBeCloseTo(500, 2)
       expect(txs.filter((t) => t.type === 'PAYOUT_DROP')).toHaveLength(0)
 
@@ -316,10 +317,10 @@ test.describe('Drop distribution edge cases — real API (AC3)', () => {
       const dropPendings = txs.filter((t) => t.type === 'DROP_PENDING_PAYOUT')
       const payoutAdmins = txs.filter((t) => t.type === 'PAYOUT_ADMIN')
 
-      // DROP_PENDING_PAYOUT = $0 (drop kept 0% share) — still booked as a
-      // (zero-amount) COMPANY debt, pending settlement.
+      // DROP_PENDING_PAYOUT = $0 (drop kept 0% share) — still booked; the DROP
+      // paid the payout, so it is a retained record (PAID), never paid again.
       expect(dropPendings).toHaveLength(1)
-      expect(dropPendings[0]!.status).toBe('PENDING_PAYMENT')
+      expect(dropPendings[0]!.status).toBe('PAID')
       expect(parseFloat(dropPendings[0]!.amount)).toBeCloseTo(0, 2)
       expect(txs.filter((t) => t.type === 'PAYOUT_DROP')).toHaveLength(0)
 

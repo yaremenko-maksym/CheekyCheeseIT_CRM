@@ -13,8 +13,9 @@
  *   Project A — Phase 2 flow:
  *     DROP_INCOME → validate → payPayoutRequest (simulate=success) →
  *     assert 2 distribution rows (PAYOUT PAID @ $950, DROP_PENDING_PAYOUT
- *     PENDING_PAYMENT @ $50 — task-drop-share-pending-parity: no longer an
- *     instant PAYOUT_DROP), PAYOUT_ADMIN = 0 (removed by
+ *     PAID @ $50 — the DROP paid this payout and kept its 5% first, so the
+ *     IOU is a record only, booked settled-by-retention (owner decision
+ *     2026-12-05)), PAYOUT_ADMIN = 0 (removed by
  *     fix/payout-credits-company-account).
  *     Mirrors drop-distribution.spec.ts but re-runs the assertions here so
  *     any Phase 3 regression in the cascade surfaces in THIS spec too.
@@ -119,10 +120,12 @@ test.describe('Phase 2 distribution still works post-Phase 3 (AC6)', () => {
       expect(payoutA[0]!.status).toBe('PAID')
       expect(parseFloat(payoutA[0]!.amount)).toBeCloseTo(950, 2)
 
-      // DROP_PENDING_PAYOUT (1 row, PENDING_PAYMENT, $50 = drop's 5% share) —
-      // NOT yet credited; an ADMIN must settle it with a receipt.
+      // DROP_PENDING_PAYOUT (1 row, $50 = drop's 5% share). The DROP paid this
+      // payout and kept its 5% before paying (payable 950), so the IOU is a
+      // record only (owner decision 2026-12-05): booked PAID, settled-by-
+      // retention, never paid again with money.
       expect(dropPendingA).toHaveLength(1)
-      expect(dropPendingA[0]!.status).toBe('PENDING_PAYMENT')
+      expect(dropPendingA[0]!.status).toBe('PAID')
       expect(parseFloat(dropPendingA[0]!.amount)).toBeCloseTo(50, 2)
       expect(dropPendingA[0]!.recipientId).toBe(dropIdA)
       expect(txA.filter((t) => t.type === 'PAYOUT_DROP')).toHaveLength(0)

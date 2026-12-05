@@ -155,6 +155,8 @@ function build(opts: Opts = {}) {
         pendingObligations: { findFirst: vi.fn(async () => obligation) },
         transactions: { findFirst: vi.fn(async () => source) },
         projects: { findFirst: vi.fn(async () => null) },
+        // The payout was paid by someone else, so the IOU is not a retained share.
+        payoutRequests: { findFirst: vi.fn(async () => ({ seniorId: 'other-payer' })) },
         users: {
           findFirst: vi.fn(async () => ({ id: ADMIN_ID, role: 'ADMIN', displayName: 'Admin P' })),
         },

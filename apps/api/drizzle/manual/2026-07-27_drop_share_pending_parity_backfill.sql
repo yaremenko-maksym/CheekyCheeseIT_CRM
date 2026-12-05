@@ -2,6 +2,18 @@
 -- Drop-share pending-parity backfill — prod DATA-FIX (manual apply)
 -- =============================================================================
 --
+-- WARNING — SUPERSEDED for drop-paid and senior-paid payouts (PR #1594,
+-- owner decision 2026-12-05). Do NOT run this script after that PR is deployed
+-- against a payout_request whose payer (payout_requests.senior_id) is the drop
+-- or the senior the share belongs to. That payer kept its share before paying,
+-- so the share is booked as a retained record (status PAID,
+-- funding_source='RETAINED', obligation CANCELLED) and is never paid with
+-- money. This script turns such a share (a drop-paid PAYOUT_DROP, PAID) into
+-- a payable DROP_PENDING_PAYOUT (PENDING_PAYMENT) debt and invites a second
+-- payment. The retained-share rule
+-- (apps/api/src/finance/retained-share.util.ts) supersedes it. No logic below
+-- was changed.
+--
 -- Context
 -- -------
 -- task-drop-share-pending-parity (owner rule, 2026-07-27): a drop's share of

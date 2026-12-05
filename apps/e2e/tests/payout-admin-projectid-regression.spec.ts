@@ -142,12 +142,13 @@ test.describe('0 PAYOUT_ADMIN after payout — both cascade branches (Variant-A 
         'Drop-project payout must NOT produce PAYOUT_ADMIN rows (Variant-A split removal)',
       ).toHaveLength(0)
 
-      // Sanity: DROP_PENDING_PAYOUT still created (drop's share is intact,
-      // now pending settlement — task-drop-share-pending-parity — instead of
-      // an instant PAID PAYOUT_DROP).
+      // Sanity: DROP_PENDING_PAYOUT still created (drop's share is intact).
+      // The DROP paid this payout and kept its share before paying, so the IOU
+      // is a record only (owner decision 2026-12-05): booked PAID,
+      // settled-by-retention, never paid again with money.
       const dropPendings = projectTxs.filter((t) => t.type === 'DROP_PENDING_PAYOUT')
       expect(dropPendings).toHaveLength(1)
-      expect(dropPendings[0]!.status).toBe('PENDING_PAYMENT')
+      expect(dropPendings[0]!.status).toBe('PAID')
     } finally {
       await loginViaApi(page, SEED_ADMIN_EMAIL).catch(() => undefined)
       await cleanupDropViaAPI(page, dropId)

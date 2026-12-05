@@ -2998,6 +2998,11 @@ msgstr "За цим зобов’язанням виплачено більше,
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
+msgid "api-error.FINANCE_OBLIGATION_RETAINED_SHARE_NOT_PAYABLE"
+msgstr "Цю частку вже залишив собі дроп або сеньйор, який провів виплату. Платити нічого не потрібно: зобов’язання закрите"
+
+#. js-lingui-explicit-id
+#: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
 msgid "api-error.FINANCE_ONCHAIN_AMOUNT_MISMATCH"
 msgstr "Сума транзакції в мережі має точно збігатися із сумою виплати"
 

@@ -14,7 +14,13 @@ import { bookCompanyObligations } from './company-obligations.util'
 import { applyDropProjectPayout, type PaidIncomeTx } from './payout-settlement-drop.util'
 import { resolveSeniorShareSnapshot } from './senior-share-snapshot.util'
 
-vi.mock('./company-obligations.util', () => ({ bookCompanyObligations: vi.fn() }))
+vi.mock('./company-obligations.util', () => ({
+  bookCompanyObligations: vi.fn(async () => ({
+    seniorAmount: null,
+    dropAmount: null,
+    retainedAmount: 0,
+  })),
+}))
 vi.mock('./senior-share-snapshot.util', () => ({
   resolveSeniorShareSnapshot: vi.fn(async () => ({ value: 40, source: 'TEAM' })),
 }))
@@ -70,7 +76,7 @@ async function pay(
   await applyDropProjectPayout(
     tx,
     {} as DatabaseService['db'],
-    { incomeAmount },
+    { incomeAmount, payableAmount: '0', seniorId: null },
     incomes,
     { id: 'admin-1' } as SessionUser,
     'req-1',
@@ -102,6 +108,74 @@ describe('applyDropProjectPayout — cuts sized from the income snapshots (AC 4)
     })
     // The snapshot path does no live senior-share read (it is needed only on the legacy path).
     expect(resolveSeniorShareSnapshot).not.toHaveBeenCalled()
+    // SO-1 round 3: no payer here, so no payer IOU: the batch shortfall is nil (dust), no cap.
+    expect(call!.payerKeptAmount).toBeNull()
+  })
+
+  it('SO-3: a multi-group batch spends one kept budget across its groups, never more than was kept', async () => {
+    vi.mocked(bookCompanyObligations)
+      .mockResolvedValueOnce({ seniorAmount: 78, dropAmount: 30, retainedAmount: 30 })
+      .mockResolvedValueOnce({ seniorAmount: 210, dropAmount: 70, retainedAmount: 70.000001 })
+      .mockResolvedValueOnce({ seniorAmount: 0, dropAmount: 0, retainedAmount: 0 })
+    const batch = [
+      income({ id: 'a', amount: '300' }),
+      income({
+        id: 'b',
+        amount: '700',
+        seniorSharePercent: 30,
+        seniorSharePercentSource: 'PROJECT',
+      }),
+      income({ id: 'c', amount: '0', seniorSharePercent: 31, seniorSharePercentSource: 'PROJECT' }),
+    ]
+    await applyDropProjectPayout(
+      dbtx(),
+      {} as DatabaseService['db'],
+      // The drop paid: it kept 99.99 of its 100 IOU (payable 900.01), one cent short: not dust.
+      { incomeAmount: '1000', payableAmount: '900.01', seniorId: 'drop-1' },
+      batch,
+      { id: 'admin-1' } as SessionUser,
+      'req-1',
+      undefined,
+    )
+    const calls = vi.mocked(bookCompanyObligations).mock.calls.map((c) => c[1])
+    // 99.99 for the first group; 69.99 left after it retained 30; 0 (never negative) after the
+    // second retained more than was left. Every split is exact (the tolerance was applied once).
+    expect(calls.map((c) => [c.payerId, c.payerKeptAmount, c.payerKeptExact])).toEqual([
+      ['drop-1', 99.99, true],
+      ['drop-1', 69.99, true],
+      ['drop-1', 0, true],
+    ])
+  })
+
+  it('SO-1 round 3: a batch whose payer IOU total is within one cent of what was kept: no cap on any group', async () => {
+    const batch = [
+      income({ id: 'a', amount: '300' }),
+      income({ id: 'b', amount: '700', dropSharePercent: 20 }),
+    ]
+    // Drop IOUs 30 + 140 = 170; the drop kept 169.990001 (payable 830.009999): 0.009999 short.
+    await applyDropProjectPayout(
+      dbtx(),
+      {} as DatabaseService['db'],
+      { incomeAmount: '1000', payableAmount: '830.009999', seniorId: 'drop-1' },
+      batch,
+      { id: 'admin-1' } as SessionUser,
+      'req-1',
+      undefined,
+    )
+    const calls = vi.mocked(bookCompanyObligations).mock.calls.map((c) => c[1])
+    expect(calls.map((c) => c.payerKeptAmount)).toEqual([null, null])
+    vi.mocked(bookCompanyObligations).mockClear()
+    // Exactly one cent short is not dust: the budget is spent.
+    await applyDropProjectPayout(
+      dbtx(),
+      {} as DatabaseService['db'],
+      { incomeAmount: '1000', payableAmount: '830.01', seniorId: 'drop-1' },
+      batch,
+      { id: 'admin-1' } as SessionUser,
+      'req-1',
+      undefined,
+    )
+    expect(vi.mocked(bookCompanyObligations).mock.calls[0]?.[1].payerKeptAmount).toBe(169.99)
   })
 
   it('AC 2: the company keeps gross × (1 − senior% − drop%) = gross − the IOUs, money-exact', async () => {

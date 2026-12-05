@@ -1,6 +1,8 @@
+import { MONEY_SCALE, roundShareAmount } from '@crm/shared'
 import { describe, expect, it, vi } from 'vitest'
 import { bookCompanyObligations } from './company-obligations.util'
 import type { DrizzleTx } from '../database/types'
+import { convertToUsdtMinor } from './usdt-conversion.util'
 
 function stubTx() {
   const inserted: Array<Record<string, unknown>> = []
@@ -39,7 +41,7 @@ describe('bookCompanyObligations', () => {
       senior: { id: 's', role: 'SENIOR', shareSnapshot: { value: 33.333, source: 'TEAM' } },
       drop: { id: 'd', shareSnapshot: { value: 10, source: 'PROJECT' } },
     })
-    expect(r).toEqual({ seniorAmount: 33.333, dropAmount: 10 })
+    expect(r).toEqual({ seniorAmount: 33.333, dropAmount: 10, retainedAmount: 0 })
     expect(inserted).toHaveLength(4)
     expect(inserted[0]).toMatchObject({
       type: 'SENIOR_PENDING_PAYOUT',
@@ -98,7 +100,7 @@ describe('bookCompanyObligations', () => {
       senior: { id: 'a', role: 'ADMIN', shareSnapshot: { value: 50, source: 'USER_DEFAULT' } },
       drop: { id: 'd', shareSnapshot: { value: 10, source: 'USER_DEFAULT' } },
     })
-    expect(r).toEqual({ seniorAmount: null, dropAmount: 10 })
+    expect(r).toEqual({ seniorAmount: null, dropAmount: 10, retainedAmount: 0 })
     expect(inserted).toHaveLength(2)
     expect(inserted[0]).toMatchObject({
       dropCascadeOrigin: false,
@@ -178,7 +180,206 @@ describe('bookCompanyObligations', () => {
     expect(await bookCompanyObligations(tx, base)).toEqual({
       seniorAmount: null,
       dropAmount: null,
+      retainedAmount: 0,
     })
     expect(inserted).toHaveLength(0)
+  })
+})
+
+describe('bookCompanyObligations — retained share (owner decision 2026-12-05)', () => {
+  const ious = {
+    ...base,
+    payoutRequestId: 'pr1',
+    senior: { id: 's', role: 'SENIOR', shareSnapshot: { value: 26, source: 'USER_DEFAULT' } },
+    drop: { id: 'd', shareSnapshot: { value: 5, source: 'PROJECT' } },
+  } as const
+
+  it('the drop paid: its own IOU is booked settled-by-retention, the senior IOU stays open', async () => {
+    const { tx, inserted } = stubTx()
+    const r = await bookCompanyObligations(tx, { ...ious, payerId: 'd' })
+    expect(r).toEqual({ seniorAmount: 26, dropAmount: 5, retainedAmount: 5 })
+    expect(inserted[0]).toMatchObject({ status: 'PENDING_PAYMENT', fundingSource: null })
+    expect(inserted[1]).toMatchObject({ status: 'PENDING' })
+    expect(inserted[2]).toMatchObject({
+      type: 'DROP_PENDING_PAYOUT',
+      status: 'PAID',
+      fundingSource: 'RETAINED',
+      amount: '5',
+    })
+    expect(inserted[3]).toMatchObject({ creditorUserId: 'd', status: 'CANCELLED', amount: '5' })
+  })
+
+  it('the senior paid: its own IOU is booked settled-by-retention, the drop IOU stays open', async () => {
+    const { tx, inserted } = stubTx()
+    await bookCompanyObligations(tx, { ...ious, payerId: 's' })
+    expect(inserted[0]).toMatchObject({
+      type: 'SENIOR_PENDING_PAYOUT',
+      status: 'PAID',
+      fundingSource: 'RETAINED',
+    })
+    expect(inserted[1]).toMatchObject({ creditorUserId: 's', status: 'CANCELLED' })
+    expect(inserted[2]).toMatchObject({ status: 'PENDING_PAYMENT', fundingSource: null })
+    expect(inserted[3]).toMatchObject({ status: 'PENDING' })
+  })
+
+  it('SR-H-1: kept less than the IOU: the kept part is retained, the remainder is an open IOU', async () => {
+    const { tx, inserted } = stubTx()
+    // Senior IOU 26 (live share); the senior kept only 20 when it created the request.
+    const r = await bookCompanyObligations(tx, { ...ious, payerId: 's', payerKeptAmount: 20 })
+    expect(r).toEqual({ seniorAmount: 26, dropAmount: 5, retainedAmount: 20 })
+    expect(inserted.slice(0, 4)).toEqual([
+      expect.objectContaining({
+        type: 'SENIOR_PENDING_PAYOUT',
+        status: 'PAID',
+        fundingSource: 'RETAINED',
+        amount: '20',
+        recipientId: 's',
+        payoutRequestId: 'pr1',
+      }),
+      expect.objectContaining({ creditorUserId: 's', status: 'CANCELLED', amount: '20' }),
+      expect.objectContaining({
+        type: 'SENIOR_PENDING_PAYOUT',
+        status: 'PENDING_PAYMENT',
+        fundingSource: null,
+        amount: '6',
+        recipientId: 's',
+        payoutRequestId: 'pr1',
+        seniorSharePercent: 26,
+      }),
+      expect.objectContaining({
+        creditorUserId: 's',
+        debtorType: 'COMPANY',
+        status: 'PENDING',
+        amount: '6',
+        payoutRequestId: 'pr1',
+      }),
+    ])
+    // The other party's IOU is untouched by the cap.
+    expect(inserted.slice(4)).toEqual([
+      expect.objectContaining({
+        type: 'DROP_PENDING_PAYOUT',
+        status: 'PENDING_PAYMENT',
+        amount: '5',
+      }),
+      expect.objectContaining({ creditorUserId: 'd', status: 'PENDING', amount: '5' }),
+    ])
+  })
+
+  it('SR-H-1: kept equal to or more than the IOU: one retained row at the IOU amount, no remainder', async () => {
+    for (const kept of [5, 9]) {
+      const { tx, inserted } = stubTx()
+      await bookCompanyObligations(tx, { ...ious, payerId: 'd', payerKeptAmount: kept })
+      expect(inserted).toHaveLength(4)
+      expect(inserted[2]).toMatchObject({ status: 'PAID', fundingSource: 'RETAINED', amount: '5' })
+      expect(inserted[3]).toMatchObject({ status: 'CANCELLED', amount: '5' })
+    }
+  })
+
+  it('SR-H-1: kept nothing: a $0 retained marker row, then the whole IOU open', async () => {
+    const { tx, inserted } = stubTx()
+    await bookCompanyObligations(tx, { ...ious, payerId: 'd', payerKeptAmount: 0 })
+    expect(inserted.slice(2)).toEqual([
+      expect.objectContaining({ status: 'PAID', fundingSource: 'RETAINED', amount: '0' }),
+      expect.objectContaining({ status: 'CANCELLED', amount: '0' }),
+      expect.objectContaining({ status: 'PENDING_PAYMENT', fundingSource: null, amount: '5' }),
+      expect.objectContaining({ status: 'PENDING', amount: '5' }),
+    ])
+  })
+
+  it('a kept amount never caps an IOU to someone other than the payer', async () => {
+    const { tx, inserted } = stubTx()
+    await bookCompanyObligations(tx, { ...ious, payerKeptAmount: 1 })
+    expect(inserted.map((v) => v['amount'])).toEqual(['26', '26', '5', '5'])
+  })
+
+  it('no payer (admin USDT declaration): both IOUs stay open', async () => {
+    const { tx, inserted } = stubTx()
+    const r = await bookCompanyObligations(tx, ious)
+    expect(inserted.map((v) => v['status'])).toEqual([
+      'PENDING_PAYMENT',
+      'PENDING',
+      'PENDING_PAYMENT',
+      'PENDING',
+    ])
+    expect(r.retainedAmount).toBe(0)
+  })
+
+  // What createPayoutRequest stores as kept: per income, gross − round(gross × (100 − share%) / 100),
+  // converted to USDT minor units, summed. The IOU is rounded once on the batch gross.
+  const keptByRequest = (incomesMinor: number[], share: number, toUsdt = (m: number) => m) =>
+    incomesMinor.reduce(
+      (sum, m) => sum + toUsdt(m) - toUsdt(Math.round((m * (100 - share)) / 100)),
+      0,
+    ) / MONEY_SCALE
+  const senior26 = { id: 's', role: 'SENIOR', shareSnapshot: { value: 26, source: 'USER_DEFAULT' } }
+
+  async function bookPayerSenior(incomeAmount: number, payerKeptAmount: number, share = senior26) {
+    const { tx, inserted } = stubTx()
+    const r = await bookCompanyObligations(tx, {
+      ...base,
+      incomeAmount,
+      payoutRequestId: 'pr1',
+      payerId: 's',
+      payerKeptAmount,
+      senior: share,
+    })
+    return { r, inserted }
+  }
+
+  it('SO-1: two USDT incomes of 10.000001 at an unchanged 26%: a single retained row, no dust left open', async () => {
+    const kept = keptByRequest([10_000_001, 10_000_001], 26)
+    const iou = roundShareAmount(20.000002, 26)
+    expect(iou - kept).toBeGreaterThan(0) // the rounding noise this guards against is real
+    const { r, inserted } = await bookPayerSenior(20.000002, kept)
+    expect(inserted).toHaveLength(2)
+    expect(inserted[0]).toMatchObject({
+      status: 'PAID',
+      fundingSource: 'RETAINED',
+      amount: String(iou),
+    })
+    expect(inserted[1]).toMatchObject({ status: 'CANCELLED', amount: String(iou) })
+    expect(r.retainedAmount).toBe(iou)
+  })
+
+  it('SO-1: a UAH income of 40000.07 at an unchanged 26% (converted to USDT): a single retained row', async () => {
+    const rates = { usdUah: 41.2345, eurUah: 45 }
+    const toUsdt = (m: number) => convertToUsdtMinor(m, 'UAH', rates)
+    const gross = toUsdt(40_000_070_000) / MONEY_SCALE
+    const kept = keptByRequest([40_000_070_000], 26, toUsdt)
+    const iou = roundShareAmount(gross, 26)
+    expect(iou).not.toBe(kept) // per-income rounding before conversion leaves dust
+    const { inserted } = await bookPayerSenior(gross, kept)
+    expect(inserted).toHaveLength(2)
+    expect(inserted[0]).toMatchObject({
+      status: 'PAID',
+      fundingSource: 'RETAINED',
+      amount: String(iou),
+    })
+  })
+
+  it('SO-1: a real share change (26 -> 40 on $1000) still splits: 260 retained, 140 open', async () => {
+    const kept = keptByRequest([1_000_000_000], 26)
+    const { r, inserted } = await bookPayerSenior(1000, kept, {
+      ...senior26,
+      shareSnapshot: { value: 40, source: 'TEAM' },
+    })
+    expect(inserted.map((v) => [v['status'], v['amount']])).toEqual([
+      ['PAID', '260'],
+      ['CANCELLED', '260'],
+      ['PENDING_PAYMENT', '140'],
+      ['PENDING', '140'],
+    ])
+    expect(r.retainedAmount).toBe(260)
+  })
+
+  it('SO-4: a payer together with a source income is a programming error, thrown before any write', async () => {
+    const { tx, inserted } = stubTx()
+    await expect(
+      bookCompanyObligations(tx, { ...ious, payerId: 'd', incomeTransactionId: 'inc-1' }),
+    ).rejects.toThrow(/payerId.*incomeTransactionId/)
+    expect(inserted).toEqual([])
+    await expect(
+      bookCompanyObligations(tx, { ...ious, payerId: null, incomeTransactionId: 'inc-1' }),
+    ).resolves.toMatchObject({ retainedAmount: 0 })
   })
 })
