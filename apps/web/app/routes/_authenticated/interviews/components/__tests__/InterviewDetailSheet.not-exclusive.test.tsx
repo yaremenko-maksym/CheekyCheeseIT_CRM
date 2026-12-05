@@ -42,7 +42,20 @@ const refusal = (code: string) => ({
   response: { data: { statusCode: 403, code, message: 'refused' } },
 })
 
-function renderSheet() {
+const FILLED = {
+  ...INTERVIEW,
+  vacancyUrl: 'https://jobs.example/acme',
+  notesDomain: 'domain',
+  notesTechStack: 'stack',
+  notesTeamSize: 'team',
+  notesBenefits: 'benefits',
+  notesPaymentType: 'payment',
+  notesSalaryReview: 'review',
+  notesCorpTech: 'corp',
+  notesGeneral: 'general',
+} as unknown as InterviewDto
+
+function renderSheet(interview: InterviewDto = INTERVIEW) {
   const qc = new QueryClient({
     defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
   })
@@ -50,7 +63,7 @@ function renderSheet() {
   render(
     <QueryClientProvider client={qc}>
       <InterviewDetailSheet
-        interview={INTERVIEW}
+        interview={interview}
         open
         onClose={vi.fn()}
         onSaved={vi.fn()}
@@ -101,6 +114,31 @@ describe('InterviewDetailSheet — a refused write', () => {
     await waitFor(() => expect(invalidate).toHaveBeenCalledWith(SENIORS_KEY))
     expect(api.patch).toHaveBeenCalledTimes(1)
     expect(vi.mocked(api.patch).mock.calls[0]?.[0]).toBe(`/interviews/${INTERVIEW.id}`)
+  })
+
+  it('an accepted pre-move save sends the edited card, then moves', async () => {
+    vi.mocked(api.patch).mockResolvedValue({ data: FILLED })
+    renderSheet(FILLED)
+    const user = userEvent.setup()
+    await user.type(await screen.findByDisplayValue('Acme'), ' Labs ')
+    await user.click(screen.getByRole('button', { name: 'Відмова' }))
+    await waitFor(() => expect(api.patch).toHaveBeenCalledTimes(2))
+    expect(vi.mocked(api.patch).mock.calls[0]).toEqual([
+      `/interviews/${INTERVIEW.id}`,
+      {
+        companyName: 'Acme Labs',
+        vacancyUrl: 'https://jobs.example/acme',
+        notesDomain: 'domain',
+        notesTechStack: 'stack',
+        notesTeamSize: 'team',
+        notesBenefits: 'benefits',
+        notesPaymentType: 'payment',
+        notesSalaryReview: 'review',
+        notesCorpTech: 'corp',
+        notesGeneral: 'general',
+      },
+    ])
+    expect(vi.mocked(api.patch).mock.calls[1]?.[0]).toBe(`/interviews/${INTERVIEW.id}/move`)
   })
 
   it('a refused delete refetches the board selector', async () => {
