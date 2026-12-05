@@ -31,6 +31,7 @@ import type {
   VacancyEmploymentType,
 } from '@crm/shared'
 import { updateVacancySchema } from '@crm/shared'
+import { useAuth } from '@/context/auth'
 import { useRoleGuard } from '@/hooks/use-role-guard'
 import {
   useDeleteVacancy,
@@ -149,7 +150,10 @@ function valuesFromVacancy(vacancy: Vacancy): VacancyFormValues {
 function VacancyDetailPage() {
   const { t, i18n } = useLingui()
   const locale = useLocale()
-  const { denied } = useRoleGuard(['ADMIN', 'HR'])
+  const { denied } = useRoleGuard(['ADMIN', 'HR', 'MANAGER'])
+  const { user } = useAuth()
+  // deleting an application erases the resume file: the API keeps it ADMIN / HR (manager-role plan PR 3b)
+  const canDeleteApplications = user?.role === 'ADMIN' || user?.role === 'HR'
   const { vacancyId } = Route.useParams()
   const search = Route.useSearch()
 
@@ -625,6 +629,7 @@ function VacancyDetailPage() {
                   key={application.id}
                   vacancyId={vacancy.id}
                   application={application}
+                  canDelete={canDeleteApplications}
                 />
               ))}
             </div>
