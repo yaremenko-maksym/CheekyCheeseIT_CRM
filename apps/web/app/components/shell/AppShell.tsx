@@ -104,6 +104,7 @@ export function AppShell({
           {/* Hidden, not unmounted: a cancelled navigation returns to the page as it was. */}
           <div
             hidden={showSkeleton}
+            // Stryker disable next-line StringLiteral: the full-width suffix only adds layout classes; jsdom computes no layout (the capped width is pinned by tests)
             className={`mx-auto flex h-full w-full min-w-0 flex-col${fullWidth ? '' : ' max-w-6xl'}`}
             data-testid="app-page"
           >

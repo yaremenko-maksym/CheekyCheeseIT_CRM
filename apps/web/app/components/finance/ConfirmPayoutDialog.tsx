@@ -99,6 +99,7 @@ type ConfirmPayoutDialogProps = {
 function confirmErrorMessage(err: unknown, fallback: string): string {
   if (err instanceof OfflineWriteError || err instanceof RowWriteHeldError) return err.message
   if (err instanceof AxiosError) {
+    // Stryker disable next-line OptionalChaining: an axios error without a response is an unknown outcome, which closes the dialog before any text is built
     const backendMessage = (err.response?.data as { message?: string | string[] } | undefined)
       ?.message
     if (typeof backendMessage === 'string' && backendMessage.length > 0) return backendMessage
