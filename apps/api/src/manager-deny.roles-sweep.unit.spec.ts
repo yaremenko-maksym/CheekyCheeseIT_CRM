@@ -201,7 +201,8 @@ const UNGUARDED: Record<string, Why> = {
   'TeamsController.removeMember': 'SERVICE',
   'TeamsController.rotateSenior': 'SERVICE',
   'TeamsController.update': 'SERVICE',
-  // vacancies — 404 for anyone but ADMIN / HR
+  // vacancies — 404 for anyone but ADMIN / HR, and for a MANAGER outside the vacancies he
+  // created (PR 3b-1)
   'VacanciesController.getResumePreviewUrl': 'SERVICE',
 }
 
@@ -300,6 +301,10 @@ const unguarded = handlers.filter((h) => (rolesOf(h)?.length ?? 0) === 0)
  */
 const USER_WRITES =
   'exclusively his users — users.manager-writes.controller.unit.spec.ts + users.manager-writes.rbac.integration.spec.ts'
+const INTERVIEW_BOARDS =
+  'seniors he reads — interview-access-policy.manager.unit.spec.ts + interviews.manager-scope.rbac.integration.spec.ts'
+const VACANCIES_HIS =
+  'vacancies he created — applications.service.spec.ts + vacancies.service.spec.ts + vacancies.manager-scope.rbac.integration.spec.ts'
 const CONTRACT_WRITES =
   'exclusively his users — employee-contracts.manager-gates.spec.ts + contracts.manager-scope.rbac.integration.spec.ts'
 const JOB_SOURCING =
@@ -319,6 +324,22 @@ const ROLES_GRANTED: Record<string, string> = {
   'UsersController.setNote': USER_WRITES,
   'UsersController.archiveUser':
     'exclusively his, cascade in scope — users.manager-writes.controller.unit.spec.ts + users.manager-writes.rbac.integration.spec.ts',
+  // PR 3b-1 (hiring): the boards of the seniors he reads.
+  'InterviewsController.hrSummary': INTERVIEW_BOARDS,
+  'InterviewsController.boardSeniors': INTERVIEW_BOARDS,
+  'InterviewsController.findBySenior': INTERVIEW_BOARDS,
+  'InterviewsController.create': INTERVIEW_BOARDS,
+  'InterviewsController.update': INTERVIEW_BOARDS,
+  'InterviewsController.move': INTERVIEW_BOARDS,
+  'InterviewsController.remove': INTERVIEW_BOARDS,
+  // PR 3b-1 (hiring): vacancies he created. `removeApplication` (a file hard-delete) stays denied.
+  'VacanciesController.list': VACANCIES_HIS,
+  'VacanciesController.create': VACANCIES_HIS,
+  'VacanciesController.update': VACANCIES_HIS,
+  'VacanciesController.remove': VACANCIES_HIS,
+  'VacanciesController.listApplications': VACANCIES_HIS,
+  'VacanciesController.updateApplication': VACANCIES_HIS,
+  'VacanciesController.getResumeUrl': VACANCIES_HIS,
   'JobSourcingController.listSuggestions': JOB_SOURCING,
   'JobSourcingController.updateStatus': JOB_SOURCING,
   'JobSourcingController.openOpportunity': JOB_SOURCING,
@@ -355,10 +376,13 @@ describe('MANAGER default-deny — app-wide @Roles sweep (plan PR 2)', () => {
     expect(guarded.length).toBeGreaterThan(120)
   })
 
-  it('the @Roles sets that grant MANAGER are exactly the PR 3 grants', () => {
-    expect(guarded.filter((h) => rolesOf(h)!.includes('MANAGER')).map((h) => h.key)).toEqual(
-      Object.keys(ROLES_GRANTED),
-    )
+  it('the @Roles sets that grant MANAGER are exactly the PR 3 / PR 3b grants', () => {
+    expect(
+      guarded
+        .filter((h) => rolesOf(h)!.includes('MANAGER'))
+        .map((h) => h.key)
+        .sort(),
+    ).toEqual(Object.keys(ROLES_GRANTED).sort())
   })
 
   it('every @Roles set is enforced: RolesGuard is applied on the handler or its class', () => {

@@ -44,6 +44,7 @@ import { apiError } from '../common/api-error'
 import type { Env } from '../config/env'
 import { DatabaseService } from '../database/database.service'
 import { vacancies, vacancyApplications } from '../database/schema'
+import type { DrizzleTx } from '../database/types'
 import { careersUrl } from './careers-url'
 import { GoogleIndexingService } from './google-indexing.service'
 
@@ -59,6 +60,20 @@ const VALID_TRANSITIONS: Record<VacancyStatus, VacancyStatus[]> = {
   DRAFT: ['PUBLISHED'],
   PUBLISHED: ['CLOSED'],
   CLOSED: ['PUBLISHED'],
+}
+
+/** Roles that work vacancies in the CRM; a MANAGER only his own (`isVacancyInScope`). */
+export const VACANCY_STAFF_ROLES: ReadonlySet<string> = new Set(['ADMIN', 'HR', 'MANAGER'])
+
+/**
+ * Manager-role plan PR 3b: a vacancy is tied to no person or project, so a MANAGER's scope is the
+ * vacancies he created (restrictive reading, PR Assumptions). Every other role is not narrowed here.
+ */
+export function isVacancyInScope(
+  actor: Pick<SessionUser, 'id' | 'role'>,
+  row: Pick<VacancyRow, 'createdBy'>,
+): boolean {
+  return actor.role !== 'MANAGER' || row.createdBy === actor.id
 }
 
 @Injectable()
@@ -139,14 +154,18 @@ export class VacanciesService {
   // ---------------------------------------------------------------------------
 
   async listAdmin(actor: SessionUser): Promise<Vacancy[]> {
-    this.assertAdminOrHr(actor)
-    const rows = await this.db.db.select().from(vacancies).orderBy(desc(vacancies.createdAt))
+    this.assertAdminHrOrManager(actor)
+    const rows = await this.db.db
+      .select()
+      .from(vacancies)
+      .where(actor.role === 'MANAGER' ? eq(vacancies.createdBy, actor.id) : undefined)
+      .orderBy(desc(vacancies.createdAt))
     const counts = await this.applicationCounts()
     return rows.map((r) => this.mapVacancy(r, counts.get(r.id) ?? 0))
   }
 
   async create(actor: SessionUser, dto: CreateVacancy): Promise<Vacancy> {
-    this.assertAdminOrHr(actor)
+    this.assertAdminHrOrManager(actor)
     await this.assertSlugFree(dto.slug)
     // Defense-in-depth (AC1) — createVacancySchema already requires these 4
     // fields at the type/parse level; re-asserted here in case a caller ever
@@ -185,8 +204,7 @@ export class VacanciesService {
   }
 
   async update(actor: SessionUser, id: string, dto: UpdateVacancy): Promise<Vacancy> {
-    this.assertAdminOrHr(actor)
-    const row = await this.getRowOrThrow(id)
+    const row = await this.getScopedRowOrThrow(actor, id)
 
     if (dto.slug !== undefined && dto.slug !== row.slug) {
       await this.assertSlugFree(dto.slug)
@@ -281,17 +299,28 @@ export class VacanciesService {
    * history, cleaned only by the retention cron, never by a manual delete).
    */
   async remove(actor: SessionUser, id: string): Promise<void> {
-    this.assertAdminOrHr(actor)
-    const row = await this.getRowOrThrow(id)
-
-    if (row.status !== 'DRAFT' && row.status !== 'CLOSED') {
-      throw apiError('VACANCY_CLOSE_BEFORE_DELETE', HttpStatus.CONFLICT)
-    }
-    const count = await this.countApplicationsFor(id)
-    if (count > 0) {
-      throw apiError('VACANCY_HAS_APPLICATIONS', HttpStatus.CONFLICT)
-    }
-    await this.db.db.delete(vacancies).where(eq(vacancies.id, id))
+    await this.getScopedRowOrThrow(actor, id)
+    // PR #1580 round 1 (S7-7): the checks and the delete run under the vacancy row lock. An
+    // application insert takes the FK key-share lock on that row, so none can land between the
+    // count and the delete (the FK cascades: a late application would be deleted with it).
+    await this.db.db.transaction(async (tx) => {
+      const [row] = await tx
+        .select({ status: vacancies.status })
+        .from(vacancies)
+        .where(eq(vacancies.id, id))
+        .for('update')
+      if (!row) throw apiError('VACANCY_NOT_FOUND', HttpStatus.NOT_FOUND)
+      if (row.status !== 'DRAFT' && row.status !== 'CLOSED') {
+        throw apiError('VACANCY_CLOSE_BEFORE_DELETE', HttpStatus.CONFLICT)
+      }
+      if ((await this.countApplicationsFor(id, tx)) > 0) {
+        // A MANAGER deletes only a vacancy nobody applied to; one with candidates stays ADMIN / HR.
+        throw actor.role === 'MANAGER'
+          ? apiError('ADMIN_HR_ONLY', HttpStatus.FORBIDDEN)
+          : apiError('VACANCY_HAS_APPLICATIONS', HttpStatus.CONFLICT)
+      }
+      await tx.delete(vacancies).where(eq(vacancies.id, id))
+    })
   }
 
   /** Shared with ApplicationsService admin endpoints (applications list/update/delete/resume-url). */
@@ -301,12 +330,34 @@ export class VacanciesService {
     return row
   }
 
+  /**
+   * The staff gate plus the MANAGER row scope (manager-role plan PR 3b): a MANAGER works only the
+   * vacancies he created; another one answers the same 404 as a missing vacancy (PR #1580 round 1,
+   * S7-1 / S7-2), so the id of a vacancy he cannot work is not confirmed to exist.
+   */
+  async getScopedRowOrThrow(actor: SessionUser, id: string): Promise<VacancyRow> {
+    this.assertAdminHrOrManager(actor)
+    const row = await this.getRowOrThrow(id)
+    if (!isVacancyInScope(actor, row)) throw apiError('VACANCY_NOT_FOUND', HttpStatus.NOT_FOUND)
+    return row
+  }
+
+  /** For the hiding preview endpoint: the vacancy exists and the MANAGER created it. */
+  async isMine(actor: SessionUser, id: string): Promise<boolean> {
+    const row = await this.db.db.query.vacancies.findFirst({
+      where: eq(vacancies.id, id),
+      columns: { createdBy: true },
+    })
+    return row !== undefined && isVacancyInScope(actor, row)
+  }
+
   // ---------------------------------------------------------------------------
   // Internal helpers
   // ---------------------------------------------------------------------------
 
-  private assertAdminOrHr(actor: SessionUser): void {
-    if (actor.role !== 'ADMIN' && actor.role !== 'HR') {
+  /** ADMIN, HR and (PR 3b, scoped by `getScopedRowOrThrow`) MANAGER. */
+  private assertAdminHrOrManager(actor: SessionUser): void {
+    if (!VACANCY_STAFF_ROLES.has(actor.role)) {
       throw apiError('ADMIN_HR_ONLY', HttpStatus.FORBIDDEN)
     }
   }
@@ -380,8 +431,11 @@ export class VacanciesService {
     if (existing) throw apiError('VACANCY_SLUG_EXISTS', HttpStatus.CONFLICT, { slug })
   }
 
-  private async countApplicationsFor(vacancyId: string): Promise<number> {
-    const rows = await this.db.db
+  private async countApplicationsFor(
+    vacancyId: string,
+    conn: DatabaseService['db'] | DrizzleTx = this.db.db,
+  ): Promise<number> {
+    const rows = await conn
       .select({ count: sql<number>`count(*)::int` })
       .from(vacancyApplications)
       .where(eq(vacancyApplications.vacancyId, vacancyId))

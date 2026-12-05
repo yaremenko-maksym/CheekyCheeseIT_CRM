@@ -1,10 +1,3 @@
-import {
-  DEFAULT_RESUME_LAYOUT,
-  EMPTY_RESUME_CONTENT,
-  EMPTY_RESUME_FACTS,
-  EMPTY_RESUME_HEADER,
-  RESUME_TEMPLATE_NAMES,
-} from '@crm/shared'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { hasDatabaseUrl } from '../test/require-real-db'
 import { SENIOR_TECHNICAL_ROLES } from '../test/senior-technical-roles'
@@ -63,22 +56,38 @@ const IN_SCOPE_EXCEPT = {
   'UsersController.createDrop': 'PR 3 p2a grant: users.manager-drops.rbac.integration.spec.ts',
   'UsersController.archiveDrop': 'PR 3 p2a grant: users.manager-drops.rbac.integration.spec.ts',
   'SeniorResumesController.getStagedPdf': 'hides the row with 404 (deny spec)',
+  // PR #1580 grants: a MANAGER reads an in-scope senior's resume and writes an exclusively-his one.
+  // `remove` is not granted (CR-H-1) and stays in the sweep.
+  'SeniorResumesController.get':
+    'PR 3b-1 grant: resumes.manager-scope.rbac.integration.spec.ts "read" (in scope 200, foreign/owner 403)',
+  'SeniorResumesController.getSource':
+    'PR 3b-1 grant: resumes.manager-scope.rbac.integration.spec.ts "S20-3 getSource" (foreign/owner 403)',
+  'SeniorResumesController.getPdf':
+    'PR 3b-1 grant: resumes.manager-scope.rbac.integration.spec.ts "S20-3 getPdf" (foreign/owner 403)',
+  'SeniorResumesController.update':
+    'PR 3b-1 grant: resumes.manager-scope.rbac.integration.spec.ts "S20-3 update" (shared/foreign/owner 403, row untouched) + "CR-H-2" (shared under the lock -> 403)',
+  'SeniorResumesController.ingestText':
+    'PR 3b-1 grant: resumes.manager-scope.rbac.integration.spec.ts "S20-3 ingestText" (shared/foreign/owner 403, row untouched) + "CR-H-2" (shared under the lock -> 403)',
+  'SeniorResumesController.updateLayout':
+    'PR 3b-1 grant: resumes.manager-scope.rbac.integration.spec.ts "S20-3 updateLayout" (shared/foreign/owner 403, row untouched) + "CR-H-2" (shared under the lock -> 403)',
+  'SeniorResumesController.updateFacts':
+    'PR 3b-1 grant: resumes.manager-scope.rbac.integration.spec.ts "S20-3 updateFacts" (shared/foreign/owner 403, row untouched) + "CR-H-2" (shared under the lock -> 403)',
+  'SeniorResumesController.updateHeader':
+    'PR 3b-1 grant: resumes.manager-scope.rbac.integration.spec.ts "S20-3 updateHeader" (shared/foreign/owner 403, row untouched) + "CR-H-2" (shared under the lock -> 403)',
+  'SeniorResumesController.updateTemplate':
+    'PR 3b-1 grant: resumes.manager-scope.rbac.integration.spec.ts "write" (his 200, shared/foreign/owner 403) + "CR-H-2" (shared under the lock -> 403)',
+  'SeniorResumesController.submit':
+    'PR 3b-1 grant: resumes.manager-scope.rbac.integration.spec.ts "S20-3 submit" (shared/foreign/owner 403, row untouched)',
+  'SeniorResumesController.editStaged':
+    'PR 3b-1 grant: resumes.manager-scope.rbac.integration.spec.ts "S20-3 editStaged" (shared/foreign/owner 403, row untouched)',
+  'SeniorResumesController.regenerateStaged':
+    'PR 3b-1 grant: resumes.manager-scope.rbac.integration.spec.ts "S20-3 regenerateStaged" (shared/foreign/owner 403, row untouched)',
+  'SeniorResumesController.uploadSource':
+    'PR 3b-1 grant: resumes.manager-scope.rbac.integration.spec.ts "upload" (shared/foreign/owner 403)',
+  'SeniorResumesController.confirm':
+    'PR 3b-1 grant: resumes.manager-scope.rbac.integration.spec.ts "confirm" (shared/foreign/owner 403)',
   'UsersController.approveSeniorShareChange': 'answered by the senior himself (deny spec)',
   'UsersController.rejectSeniorShareChange': 'answered by the senior himself (deny spec)',
-}
-const RUN_ID = '00000000-0000-4000-8000-0000000000a7'
-const RESUME_BODIES = {
-  'SeniorResumesController.update': { content: EMPTY_RESUME_CONTENT },
-  'SeniorResumesController.ingestText': {
-    text: 'Senior engineer, ten years of TypeScript. '.repeat(3),
-  },
-  'SeniorResumesController.updateLayout': { layout: DEFAULT_RESUME_LAYOUT },
-  'SeniorResumesController.updateFacts': { facts: EMPTY_RESUME_FACTS },
-  'SeniorResumesController.updateHeader': { header: EMPTY_RESUME_HEADER },
-  'SeniorResumesController.confirm': { runId: RUN_ID, version: 0 },
-  'SeniorResumesController.editStaged': { runId: RUN_ID, path: 'summary', text: 'Edited text' },
-  'SeniorResumesController.regenerateStaged': { runId: RUN_ID, path: 'summary' },
-  'SeniorResumesController.updateTemplate': { templateName: RESUME_TEMPLATE_NAMES[0] },
 }
 
 const body = (local: string, over: Record<string, unknown> = {}) => ({
@@ -493,13 +502,13 @@ describe.skipIf(!hasDatabaseUrl())('users — MANAGER create over HTTP (PR 3)', 
       ],
       {
         except: IN_SCOPE_EXCEPT,
-        bodies: RESUME_BODIES,
         params: { id: SENIOR_A, userId: SENIOR_A },
       },
     )
     expect(unknownKeys).toEqual([])
     expect(failures).toEqual([])
-    expect(swept.length).toBe(29) // 37 before the eight PR 3 p2a grants
+    // 37 before the eight PR 3 p2a grants, 29 before the fourteen PR #1580 resume grants.
+    expect(swept.length).toBe(15)
     const { rows } = await q(`SELECT role::text AS role, archived_at FROM users WHERE id = $1`, [
       SENIOR_A,
     ])

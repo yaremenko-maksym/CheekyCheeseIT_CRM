@@ -4,6 +4,7 @@ import type { CreateProjectDto, SessionUser, UpdateProjectDto } from '@crm/share
 import { projectPaymentTypeSchema } from '@crm/shared'
 import { apiError } from '../common/api-error'
 import { isExclusivelyMine } from '../common/manager-scope'
+import { lockExclusiveForManager } from '../common/manager-write-lock'
 import type { DatabaseService } from '../database/database.service'
 import { projects, users, type User } from '../database/schema'
 import type { DrizzleTx } from '../database/types'
@@ -111,14 +112,7 @@ export async function lockProjectStaff(
   actor: Pick<SessionUser, 'id' | 'role'>,
 ): Promise<void> {
   if (actor.role === 'MANAGER') {
-    const [senior] = await tx
-      .select({ role: users.role, archivedAt: users.archivedAt })
-      .from(users)
-      .where(eq(users.id, seniorId))
-      .for('update')
-    if (!(await isExclusivelyMine({ db: tx }, actor.id, seniorId))) {
-      throw apiError('MANAGER_USER_NOT_EXCLUSIVE', HttpStatus.FORBIDDEN)
-    }
+    const senior = await lockExclusiveForManager(tx, actor, seniorId)
     // Round 7 (SO-R6-E2): the senior is still what create accepted before the transaction, and live.
     if (!senior) throw apiError('SENIOR_NOT_FOUND', HttpStatus.NOT_FOUND)
     if (senior.role !== 'SENIOR' && senior.role !== 'ADMIN')

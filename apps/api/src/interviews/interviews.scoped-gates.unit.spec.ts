@@ -1,0 +1,474 @@
+/**
+ * Manager-role plan PR 3b-1: the role gates and scope checks of `InterviewsService.create`,
+ * `remove` and `getHrSummary` for the scoped-board roles (HR, MANAGER). The real queries are pinned
+ * by `interviews.manager-scope.rbac.integration.spec.ts` and `hr-summary.integration.spec.ts`; these
+ * doubles let the mutation gate see the branches.
+ */
+import { ForbiddenException, HttpException } from '@nestjs/common'
+import { describe, expect, it, vi } from 'vitest'
+import type { SessionUser } from '@crm/shared'
+
+import { InterviewsService } from './interviews.service'
+import { lockExclusiveForManager } from '../common/manager-write-lock'
+import { lockSeniorBoard } from './senior-board-lock'
+import { compileWhere } from '../finance/__test-helpers__/drizzle-where-introspection'
+
+vi.mock('../common/manager-write-lock', () => ({ lockExclusiveForManager: vi.fn() }))
+const lockMock = vi.mocked(lockExclusiveForManager)
+vi.mock('./senior-board-lock', () => ({ lockSeniorBoard: vi.fn() }))
+const boardMock = vi.mocked(lockSeniorBoard)
+/** Stops a write right after the step under test, so the double needs no further query shape. */
+const STOP = new Error('stop after the step under test')
+
+const IN_SCOPE = 'b1000000-0000-4000-aa00-000000000001'
+const FOREIGN = 'b1000000-0000-4000-aa00-000000000002'
+const VIEWER_ID = 'c1000000-0000-4000-aa00-000000000009'
+
+function viewer(role: string): SessionUser {
+  return { id: VIEWER_ID, role } as unknown as SessionUser
+}
+
+function service(opts: { seniorIds?: string[]; interviewSeniorId?: string } = {}) {
+  const wheres: unknown[] = []
+  const select = vi.fn(() => ({
+    from: () => ({
+      where: (w: unknown) => {
+        wheres.push(w)
+        return Promise.resolve([{ openCount: 2, hiredThisMonthCount: 1, cnt: 3 }])
+      },
+    }),
+  }))
+  const deleted: unknown[] = []
+  const calls: string[] = []
+  lockMock.mockReset()
+  lockMock.mockImplementation(async () => (calls.push('lock'), undefined))
+  boardMock.mockReset()
+  boardMock.mockImplementation(async () => {
+    calls.push('board')
+    return [{ id: 'int-1', stage: 'HR_SCREEN' }]
+  })
+  const del = vi.fn(() => ({
+    where: (w: unknown) => (calls.push('delete'), deleted.push(w), Promise.resolve()),
+  }))
+  const update = vi.fn(() => {
+    calls.push('update')
+    throw STOP
+  })
+  // `create`'s first query after the locks (the `max(position)` read).
+  const txSelect = vi.fn(() => {
+    calls.push('select')
+    throw STOP
+  })
+  const tx = { delete: del, update, select: txSelect }
+  const transaction = vi.fn(async (fn: (t: unknown) => Promise<unknown>) => fn(tx))
+  const findFirst = vi
+    .fn()
+    .mockResolvedValue(
+      opts.interviewSeniorId ? { id: 'int-1', seniorId: opts.interviewSeniorId } : undefined,
+    )
+  const db = { db: { select, transaction, query: { interviews: { findFirst } } } }
+  const accessPolicy = {
+    assertSeniorHasActiveTeam: vi.fn().mockResolvedValue(undefined),
+    getAccessibleSeniorIds: vi.fn().mockResolvedValue(new Set(opts.seniorIds ?? [IN_SCOPE])),
+    assertManagerOwnsBoard: vi.fn().mockResolvedValue(undefined),
+    assertUpdateAccess: vi.fn().mockResolvedValue(undefined),
+  }
+  const svc = new InterviewsService(db as never, {} as never, accessPolicy as never)
+  return { svc, select, wheres, del, deleted, findFirst, accessPolicy, calls, tx }
+}
+
+const codeOf = (e: unknown) => ((e as HttpException).getResponse() as { code?: string }).code
+
+describe('InterviewsService.create — role gate and board scope', () => {
+  it.each(['JUNIOR', 'DROP'])('%s is refused at the gate (plain 403)', async (role) => {
+    const { svc, accessPolicy } = service()
+    const err = await svc
+      .create({ seniorId: IN_SCOPE } as never, viewer(role))
+      .catch((e: unknown) => e)
+    expect(err).toBeInstanceOf(ForbiddenException)
+    expect(accessPolicy.getAccessibleSeniorIds).not.toHaveBeenCalled()
+  })
+
+  it.each(['HR', 'MANAGER'])(
+    '%s on a senior outside the scope: 403 INTERVIEW_SENIOR_NOT_IN_YOUR_TEAMS, ownership never checked',
+    async (role) => {
+      const { svc, accessPolicy } = service()
+      const err = await svc
+        .create({ seniorId: FOREIGN } as never, viewer(role))
+        .catch((e: unknown) => e)
+      expect(err).toBeInstanceOf(HttpException)
+      expect((err as HttpException).getStatus()).toBe(403)
+      expect(codeOf(err)).toBe('INTERVIEW_SENIOR_NOT_IN_YOUR_TEAMS')
+      expect(accessPolicy.getAccessibleSeniorIds).toHaveBeenCalledWith(viewer(role))
+      expect(accessPolicy.assertManagerOwnsBoard).not.toHaveBeenCalled()
+    },
+  )
+})
+
+describe('InterviewsService.remove — role gate and board scope', () => {
+  it.each(['JUNIOR', 'SENIOR', 'DROP'])(
+    '%s is refused before any lookup (plain 403)',
+    async (role) => {
+      const { svc, findFirst, del } = service({ interviewSeniorId: IN_SCOPE })
+      await expect(svc.remove('int-1', viewer(role))).rejects.toBeInstanceOf(ForbiddenException)
+      expect(findFirst).not.toHaveBeenCalled()
+      expect(del).not.toHaveBeenCalled()
+    },
+  )
+
+  it('a missing card is 404 INTERVIEW_NOT_FOUND', async () => {
+    const { svc, del } = service()
+    const err = await svc.remove('int-1', viewer('MANAGER')).catch((e: unknown) => e)
+    expect((err as HttpException).getStatus()).toBe(404)
+    expect(codeOf(err)).toBe('INTERVIEW_NOT_FOUND')
+    expect(del).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    ['HR', 403, 'INTERVIEW_SENIOR_NOT_IN_YOUR_TEAMS'],
+    // S7-3: a MANAGER gets the same 404 as a missing id.
+    ['MANAGER', 404, 'INTERVIEW_NOT_FOUND'],
+  ])('%s: a card on a foreign senior is %i %s and kept', async (role, status, code) => {
+    const { svc, del, accessPolicy } = service({ interviewSeniorId: FOREIGN })
+    const err = await svc.remove('int-1', viewer(role)).catch((e: unknown) => e)
+    expect((err as HttpException).getStatus()).toBe(status)
+    expect(codeOf(err)).toBe(code)
+    expect(accessPolicy.assertManagerOwnsBoard).not.toHaveBeenCalled()
+    expect(del).not.toHaveBeenCalled()
+  })
+
+  it.each(['HR', 'MANAGER'])(
+    '%s: a card on a senior in scope is deleted after the ownership check',
+    async (role) => {
+      const { svc, deleted, accessPolicy, calls, tx } = service({ interviewSeniorId: IN_SCOPE })
+      await svc.remove('int-1', viewer(role))
+      expect(accessPolicy.assertManagerOwnsBoard).toHaveBeenCalledWith(viewer(role), IN_SCOPE)
+      expect(compileWhere(deleted[0]).params).toEqual(['int-1'])
+      // CR-H-2 / SR-M-R3-1: the senior lock + re-check, then the board, inside the delete's
+      // transaction, before the delete.
+      expect(boardMock).toHaveBeenCalledWith(tx, IN_SCOPE)
+      expect(lockMock).toHaveBeenCalledWith(tx, viewer(role), IN_SCOPE)
+      expect(calls).toEqual(['lock', 'board', 'delete'])
+    },
+  )
+
+  it('CR-H-2: a senior shared under the lock refuses the delete and keeps the card', async () => {
+    const { svc, del } = service({ interviewSeniorId: IN_SCOPE })
+    lockMock.mockRejectedValue(new ForbiddenException())
+    await expect(svc.remove('int-1', viewer('MANAGER'))).rejects.toBeInstanceOf(ForbiddenException)
+    expect(del).not.toHaveBeenCalled()
+  })
+
+  it('a refused ownership check keeps the card', async () => {
+    const { svc, del, accessPolicy } = service({ interviewSeniorId: IN_SCOPE })
+    accessPolicy.assertManagerOwnsBoard.mockRejectedValue(new ForbiddenException())
+    await expect(svc.remove('int-1', viewer('MANAGER'))).rejects.toBeInstanceOf(ForbiddenException)
+    expect(del).not.toHaveBeenCalled()
+  })
+
+  it('ADMIN deletes any card without a scope lookup', async () => {
+    const { svc, deleted, accessPolicy } = service({ interviewSeniorId: FOREIGN })
+    await svc.remove('int-1', viewer('ADMIN'))
+    expect(accessPolicy.getAccessibleSeniorIds).not.toHaveBeenCalled()
+    expect(deleted).toHaveLength(1)
+  })
+})
+
+describe('CR-H-2 / SR-M-R3-1: every board write locks the senior, then the board, then writes', () => {
+  const MANAGER = viewer('MANAGER')
+  const ops = (svc: InterviewsService, actor: SessionUser) => ({
+    create: () => svc.create({ seniorId: IN_SCOPE } as never, actor),
+    update: () => svc.update('int-1', {} as never, actor),
+    move: () => svc.move('int-1', { stage: 'HIRED', position: 0 } as never, actor),
+    remove: () => svc.remove('int-1', actor),
+  })
+  // The first step of each op after the two locks (`create` reads `max(position)` first, `update`
+  // re-reads the call key under the lock, S19-3).
+  const firstWrite = { create: 'select', update: 'select', move: 'update', remove: 'delete' }
+
+  it.each(['create', 'update', 'move', 'remove'] as const)(
+    '%s: the senior lock + re-check, then the board lock on the same tx, then the write',
+    async (op) => {
+      const { svc, calls, tx } = service({ interviewSeniorId: IN_SCOPE })
+      await ops(svc, MANAGER)
+        [op]()
+        .catch((e: unknown) => {
+          if (e !== STOP) throw e
+        })
+      expect(boardMock).toHaveBeenCalledWith(tx, IN_SCOPE)
+      expect(lockMock).toHaveBeenCalledWith(tx, MANAGER, IN_SCOPE)
+      expect(calls).toEqual(['lock', 'board', firstWrite[op]])
+    },
+  )
+
+  it.each(['create', 'update', 'move', 'remove'] as const)(
+    '%s: a senior shared under the lock stops the write before the board lock',
+    async (op) => {
+      const { svc, calls } = service({ interviewSeniorId: IN_SCOPE })
+      const refused = new ForbiddenException()
+      lockMock.mockImplementation(async () => {
+        calls.push('lock')
+        throw refused
+      })
+      await expect(ops(svc, MANAGER)[op]()).rejects.toBe(refused)
+      expect(calls).toEqual(['lock'])
+    },
+  )
+
+  // S18-2: the locked senior is re-validated as the pre-check admitted him (a SENIOR).
+  it.each([
+    ['create', 403, 'INTERVIEW_SENIOR_NOT_IN_YOUR_TEAMS'],
+    ['update', 404, 'INTERVIEW_NOT_FOUND'],
+    ['move', 404, 'INTERVIEW_NOT_FOUND'],
+    ['remove', 404, 'INTERVIEW_NOT_FOUND'],
+  ] as const)(
+    '%s: a senior whose role changed under the lock is %i %s, nothing written',
+    async (op, status, code) => {
+      const { svc, calls } = service({ interviewSeniorId: IN_SCOPE })
+      lockMock.mockImplementation(async () => {
+        calls.push('lock')
+        return { role: 'HR', archivedAt: null }
+      })
+      const err = await ops(svc, MANAGER)
+        [op]()
+        .catch((e: unknown) => e)
+      expect((err as HttpException).getStatus()).toBe(status)
+      expect(codeOf(err)).toBe(code)
+      expect(calls).toEqual(['lock'])
+    },
+  )
+
+  it('a locked senior who is still a SENIOR goes on to the write', async () => {
+    const { svc, calls } = service({ interviewSeniorId: IN_SCOPE })
+    lockMock.mockImplementation(async () => {
+      calls.push('lock')
+      return { role: 'SENIOR', archivedAt: null }
+    })
+    await svc.remove('int-1', MANAGER)
+    expect(calls).toEqual(['lock', 'board', 'delete'])
+  })
+
+  // S19-3: the card deleted between the pre-transaction read and the lock is a 404, never a
+  // silent success with an audit row for a card that no longer exists.
+  it.each(['ADMIN', 'MANAGER'])(
+    'update (%s): a card gone from the locked board is 404 INTERVIEW_NOT_FOUND, nothing read or written',
+    async (role) => {
+      const { svc, calls } = service({ interviewSeniorId: IN_SCOPE })
+      boardMock.mockImplementation(async () => (calls.push('board'), []))
+      const err = await svc.update('int-1', {} as never, viewer(role)).catch((e: unknown) => e)
+      expect((err as HttpException).getStatus()).toBe(404)
+      expect(codeOf(err)).toBe('INTERVIEW_NOT_FOUND')
+      expect(calls).toEqual(['lock', 'board'])
+    },
+  )
+})
+
+describe('InterviewsService.getHrSummary — role gate and scope', () => {
+  it.each(['JUNIOR', 'SENIOR', 'DROP'])(
+    '%s: 403 INTERVIEW_HR_SUMMARY_FORBIDDEN, no query',
+    async (role) => {
+      const { svc, select } = service()
+      const err = await svc.getHrSummary(viewer(role)).catch((e: unknown) => e)
+      expect((err as HttpException).getStatus()).toBe(403)
+      expect(codeOf(err)).toBe('INTERVIEW_HR_SUMMARY_FORBIDDEN')
+      expect(select).not.toHaveBeenCalled()
+    },
+  )
+
+  it('ADMIN: no scope filter on either count, no scope lookup', async () => {
+    const { svc, wheres, accessPolicy } = service()
+    expect(await svc.getHrSummary(viewer('ADMIN'))).toEqual({
+      openInterviews: 2,
+      hiredThisMonth: 1,
+      activeProjects: 3,
+    })
+    expect(accessPolicy.getAccessibleSeniorIds).not.toHaveBeenCalled()
+    expect(compileWhere(wheres[0]).params).toEqual([])
+    expect(wheres[1]).toBeUndefined()
+  })
+
+  it.each(['HR', 'MANAGER'])('%s with no seniors: all zero, no query', async (role) => {
+    const { svc, select } = service({ seniorIds: [] })
+    expect(await svc.getHrSummary(viewer(role))).toEqual({
+      openInterviews: 0,
+      hiredThisMonth: 0,
+      activeProjects: 0,
+    })
+    expect(select).not.toHaveBeenCalled()
+  })
+
+  it('HR: interviews and projects are scoped to its seniors', async () => {
+    const { svc, wheres } = service()
+    await svc.getHrSummary(viewer('HR'))
+    expect(compileWhere(wheres[0]).params).toEqual([IN_SCOPE])
+    const projects = compileWhere(wheres[1])
+    expect(projects.sql).toContain('"senior_id"')
+    expect(projects.params).toEqual([IN_SCOPE])
+  })
+
+  it('MANAGER: interviews of his seniors; projects he manages only', async () => {
+    const { svc, wheres } = service()
+    await svc.getHrSummary(viewer('MANAGER'))
+    expect(compileWhere(wheres[0]).params).toEqual([IN_SCOPE])
+    const projects = compileWhere(wheres[1])
+    expect(projects.sql).toContain('"manager_id"')
+    expect(projects.params).toEqual([VIEWER_ID])
+  })
+})
+
+// PR #1580 round 4, CR-H-R4-1 (the two S19-3 mutation survivors in `update`).
+describe('InterviewsService.update — the card and its call key are taken from under the lock', () => {
+  const OLD_URL = 'https://meet.example/old'
+  const NEW_URL = 'https://meet.example/new'
+
+  /**
+   * `tx.select(cols)` answers like Postgres: only the selected columns of the locked row. The
+   * pre-transaction read (`findFirst`) already carries the new URL, so only the locked re-read
+   * shows that the call key changes; the second `findFirst` (the result read) stops the call.
+   */
+  function updateService(
+    board: { id: string; stage: string }[],
+    locked: Record<string, unknown> | null = { callUrl: OLD_URL, scheduledAt: null },
+  ) {
+    const selected: Record<string, unknown>[] = []
+    const audits: Record<string, unknown>[] = []
+    const writes: Record<string, unknown>[] = []
+    lockMock.mockReset()
+    lockMock.mockResolvedValue(undefined)
+    boardMock.mockReset()
+    boardMock.mockResolvedValue(board)
+    const tx = {
+      select: vi.fn((cols: Record<string, unknown>) => {
+        selected.push(cols)
+        const rows = locked
+          ? [Object.fromEntries(Object.keys(cols).map((k) => [k, locked[k]]))]
+          : []
+        return { from: () => ({ where: () => Promise.resolve(rows) }) }
+      }),
+      update: vi.fn(() => ({
+        set: (data: Record<string, unknown>) => (
+          writes.push(data),
+          { where: () => Promise.resolve() }
+        ),
+      })),
+      insert: vi.fn(() => ({
+        values: (v: Record<string, unknown>) => (audits.push(v), Promise.resolve()),
+      })),
+    }
+    const findFirst = vi
+      .fn()
+      .mockResolvedValueOnce({
+        id: 'int-1',
+        seniorId: IN_SCOPE,
+        callUrl: NEW_URL,
+        scheduledAt: null,
+      })
+      .mockRejectedValueOnce(STOP)
+    const db = {
+      db: {
+        transaction: vi.fn(async (fn: (t: unknown) => Promise<unknown>) => fn(tx)),
+        query: { interviews: { findFirst } },
+      },
+    }
+    const accessPolicy = { assertUpdateAccess: vi.fn().mockResolvedValue(undefined) }
+    const svc = new InterviewsService(db as never, {} as never, accessPolicy as never)
+    return { svc, tx, selected, audits, writes }
+  }
+
+  it('a locked board that holds other cards but not this one is 404, nothing read or written', async () => {
+    const { svc, tx } = updateService([{ id: 'int-other', stage: 'HR_SCREEN' }])
+    const err = await svc
+      .update('int-1', { callUrl: NEW_URL } as never, viewer('ADMIN'))
+      .catch((e: unknown) => e)
+    expect((err as HttpException).getStatus()).toBe(404)
+    expect(codeOf(err)).toBe('INTERVIEW_NOT_FOUND')
+    expect(tx.select).not.toHaveBeenCalled()
+    expect(tx.update).not.toHaveBeenCalled()
+    expect(tx.insert).not.toHaveBeenCalled()
+  })
+
+  it('the call key read under the lock, not the stale pre-transaction one, decides the change and the audit "before"', async () => {
+    const { svc, selected, audits, writes } = updateService([{ id: 'int-1', stage: 'HR_SCREEN' }])
+    await expect(svc.update('int-1', { callUrl: NEW_URL } as never, viewer('ADMIN'))).rejects.toBe(
+      STOP,
+    )
+    expect(selected.map((cols) => Object.keys(cols).sort())).toEqual([['callUrl', 'scheduledAt']])
+    expect(writes).toHaveLength(1)
+    expect(writes[0]).toMatchObject({ callUrl: NEW_URL, matchKeyChangedAt: expect.any(Date) })
+    expect(audits).toEqual([
+      expect.objectContaining({
+        action: 'interview-call-changed',
+        interviewId: 'int-1',
+        metadata: {
+          before: { callUrl: OLD_URL, scheduledAt: null },
+          after: { callUrl: NEW_URL, scheduledAt: null },
+        },
+      }),
+    ])
+  })
+  const BOARD = [{ id: 'int-1', stage: 'HR_SCREEN' }]
+  const AT_OLD = new Date('2026-12-01T10:00:00.000Z')
+  const AT_NEW = new Date('2026-12-02T10:00:00.000Z')
+
+  it('the card gone by the locked re-read is 404, nothing written', async () => {
+    const { svc, writes, audits } = updateService(BOARD, null)
+    const err = await svc
+      .update('int-1', { callUrl: NEW_URL } as never, viewer('ADMIN'))
+      .catch((e: unknown) => e)
+    expect((err as HttpException).getStatus()).toBe(404)
+    expect(codeOf(err)).toBe('INTERVIEW_NOT_FOUND')
+    expect([writes, audits]).toEqual([[], []])
+  })
+
+  it.each([
+    ['the same call URL as the locked row', { callUrl: OLD_URL }],
+    ['no call key in the payload', { companyName: 'Renamed Co' }],
+    ['the same time as the locked row', { scheduledAt: AT_OLD.toISOString() }],
+  ])('%s: no call change, no matchKeyChangedAt, no audit', async (_name, dto) => {
+    const { svc, writes, audits } = updateService(BOARD, {
+      callUrl: OLD_URL,
+      scheduledAt: AT_OLD,
+    })
+    await expect(svc.update('int-1', dto as never, viewer('ADMIN'))).rejects.toBe(STOP)
+    expect(writes).toHaveLength(1)
+    expect(writes[0]).not.toHaveProperty('matchKeyChangedAt')
+    expect(audits).toEqual([])
+  })
+
+  it('only the time changes: the audit "after" keeps the locked URL and carries the new time', async () => {
+    const { svc, writes, audits } = updateService(BOARD, {
+      callUrl: OLD_URL,
+      scheduledAt: AT_OLD,
+    })
+    await expect(
+      svc.update('int-1', { scheduledAt: AT_NEW.toISOString() } as never, viewer('ADMIN')),
+    ).rejects.toBe(STOP)
+    expect(writes[0]).toMatchObject({ matchKeyChangedAt: expect.any(Date) })
+    expect(audits[0]?.['metadata']).toEqual({
+      before: { callUrl: OLD_URL, scheduledAt: AT_OLD.toISOString() },
+      after: { callUrl: OLD_URL, scheduledAt: AT_NEW.toISOString() },
+    })
+  })
+
+  it.each([
+    ['the time is cleared', AT_OLD, null],
+    ['a time is set on an unscheduled card', null, AT_NEW],
+  ])('%s: a call change against the locked time', async (_label, locked, next) => {
+    const { svc, writes, audits } = updateService(BOARD, {
+      callUrl: OLD_URL,
+      scheduledAt: locked,
+    })
+    await expect(
+      svc.update(
+        'int-1',
+        { scheduledAt: next === null ? null : next.toISOString() } as never,
+        viewer('ADMIN'),
+      ),
+    ).rejects.toBe(STOP)
+    expect(writes[0]).toMatchObject({ scheduledAt: next, matchKeyChangedAt: expect.any(Date) })
+    expect(audits[0]?.['metadata']).toEqual({
+      before: { callUrl: OLD_URL, scheduledAt: locked === null ? null : locked.toISOString() },
+      after: { callUrl: OLD_URL, scheduledAt: next === null ? null : next.toISOString() },
+    })
+  })
+})

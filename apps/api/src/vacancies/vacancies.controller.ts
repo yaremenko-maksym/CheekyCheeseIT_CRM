@@ -1,5 +1,6 @@
 /**
- * VacanciesController — /api/vacancies (ADMIN | HR only).
+ * VacanciesController — /api/vacancies (ADMIN | HR; MANAGER on the vacancies he created, PR 3b —
+ * never the application delete, which hard-deletes a candidate's file).
  *
  * Defense-in-depth RBAC: `@UseGuards(RolesGuard)` + `@Roles(...)` gate at the
  * HTTP boundary (403 before the handler runs), AND VacanciesService /
@@ -52,19 +53,19 @@ export class VacanciesController {
   ) {}
 
   @Get()
-  @Roles('ADMIN', 'HR')
+  @Roles('ADMIN', 'HR', 'MANAGER')
   list(@CurrentUser() actor: SessionUser) {
     return this.vacanciesService.listAdmin(actor)
   }
 
   @Post()
-  @Roles('ADMIN', 'HR')
+  @Roles('ADMIN', 'HR', 'MANAGER')
   create(@CurrentUser() actor: SessionUser, @Body() body: unknown) {
     return this.vacanciesService.create(actor, createVacancySchema.parse(body))
   }
 
   @Patch(':id')
-  @Roles('ADMIN', 'HR')
+  @Roles('ADMIN', 'HR', 'MANAGER')
   update(
     @CurrentUser() actor: SessionUser,
     @Param('id', ParseUUIDPipe) id: string,
@@ -74,20 +75,20 @@ export class VacanciesController {
   }
 
   @Delete(':id')
-  @Roles('ADMIN', 'HR')
+  @Roles('ADMIN', 'HR', 'MANAGER')
   @HttpCode(HttpStatus.NO_CONTENT)
   async remove(@CurrentUser() actor: SessionUser, @Param('id', ParseUUIDPipe) id: string) {
     await this.vacanciesService.remove(actor, id)
   }
 
   @Get(':id/applications')
-  @Roles('ADMIN', 'HR')
+  @Roles('ADMIN', 'HR', 'MANAGER')
   listApplications(@CurrentUser() actor: SessionUser, @Param('id', ParseUUIDPipe) id: string) {
     return this.applicationsService.list(actor, id)
   }
 
   @Patch(':id/applications/:appId')
-  @Roles('ADMIN', 'HR')
+  @Roles('ADMIN', 'HR', 'MANAGER')
   updateApplication(
     @CurrentUser() actor: SessionUser,
     @Param('id', ParseUUIDPipe) id: string,
@@ -99,6 +100,7 @@ export class VacanciesController {
   }
 
   @Delete(':id/applications/:appId')
+  // Hard-deletes the candidate's resume file — never MANAGER (manager-role plan Q-E).
   @Roles('ADMIN', 'HR')
   @HttpCode(HttpStatus.NO_CONTENT)
   async removeApplication(
@@ -110,7 +112,7 @@ export class VacanciesController {
   }
 
   @Get(':id/applications/:appId/resume-url')
-  @Roles('ADMIN', 'HR')
+  @Roles('ADMIN', 'HR', 'MANAGER')
   getResumeUrl(
     @CurrentUser() actor: SessionUser,
     @Param('id', ParseUUIDPipe) id: string,

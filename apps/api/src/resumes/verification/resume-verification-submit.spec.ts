@@ -280,3 +280,31 @@ describe('ResumeVerificationService.submit', () => {
     expect(runner.run).toHaveBeenCalledTimes(1)
   })
 })
+
+// PR #1580 round 2 (SR-M-R2-2): a MANAGER's write gate runs inside the queue write's transaction,
+// before its first query; a refused gate writes nothing.
+describe('ResumeVerificationService.submit — the MANAGER write gate', () => {
+  it('runs first inside the transaction, then the UPDATE on the same transaction', async () => {
+    const queued = { ...ROW, verificationStatus: 'QUEUED', userId: 'u-1' }
+    const { svc, log } = service([[queued]])
+    const seen: number[] = []
+    const gate = vi.fn(async (_tx: unknown) => void seen.push(log.length))
+    await svc.submit(ROW, 'Jane Doe', 'viewer-1', null, gate)
+    expect(gate).toHaveBeenCalledTimes(1)
+    expect(seen).toEqual([0])
+    // CR-L-R3-1 (PR #1580 round 3): the gate gets the transaction handle; the pool has `transaction`.
+    expect(gate.mock.calls[0]?.[0]).toMatchObject({ update: expect.any(Function) })
+    expect(gate.mock.calls[0]?.[0]).not.toHaveProperty('transaction')
+    expect(log.map((q) => [q.op, q.inTransaction])).toEqual([['update', true]])
+  })
+
+  it('a refused gate writes nothing and starts no run', async () => {
+    const { svc, log, runner } = service([])
+    const refused = new Error('MANAGER_USER_NOT_EXCLUSIVE')
+    await expect(
+      svc.submit(ROW, 'Jane Doe', 'viewer-1', null, () => Promise.reject(refused)),
+    ).rejects.toBe(refused)
+    expect(log).toEqual([])
+    expect(runner.run).not.toHaveBeenCalled()
+  })
+})
