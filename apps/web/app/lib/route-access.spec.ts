@@ -48,17 +48,54 @@ describe('route-access · resolveRoleHome', () => {
 })
 
 describe('route-access · MANAGER (manager-role plan PR 2 default-deny + PR 3 grants)', () => {
-  it('MANAGER reaches his self routes, /team, /projects and /routing only', () => {
+  it('MANAGER reaches his self routes, the PR 3 routes and the PR 3b modules only', () => {
     const allowed = ROUTE_ACCESS.filter((e) => e.roles.includes('MANAGER')).map((e) => e.prefix)
     expect([...allowed].sort()).toEqual(
-      ['/onboarding', '/pending', '/profile', '/projects', '/routing', '/team'].sort(),
+      [
+        '/documents',
+        '/interviews',
+        '/job-queue',
+        '/onboarding',
+        '/pending',
+        '/profile',
+        '/projects',
+        '/routing',
+        '/team',
+        '/vacancies',
+      ].sort(),
     )
     expect(isRouteAllowed('/team/t-1', 'MANAGER')).toBe(true)
     expect(isRouteAllowed('/projects/p-1', 'MANAGER')).toBe(true)
     // /routing is the deprecated redirect route (to /, then the role home): PR 3 grant.
     expect(isRouteAllowed('/routing', 'MANAGER')).toBe(true)
-    for (const path of ['/users', '/finance', '/project', '/stats']) {
+    // PR 3b: the modules whose API the 3b parts granted (#1580, #1579, #1581).
+    for (const path of [
+      '/interviews',
+      '/vacancies',
+      '/vacancies/v-1',
+      '/job-queue',
+      '/documents',
+    ]) {
+      expect(isRouteAllowed(path, 'MANAGER'), path).toBe(true)
+    }
+    for (const path of [
+      '/users',
+      '/finance',
+      '/project',
+      '/stats',
+      '/admin',
+      '/admin/contracts',
+      '/admin/job-sourcing',
+      '/legend',
+      '/interviews/unmatched',
+    ]) {
       expect(isRouteAllowed(path, 'MANAGER'), path).toBe(false)
+    }
+  })
+
+  it('the nav entries of the PR 3b modules list MANAGER', () => {
+    for (const prefix of ['/interviews', '/vacancies', '/job-queue', '/documents']) {
+      expect(navRolesFor(prefix), prefix).toContain('MANAGER')
     }
   })
 })
@@ -170,11 +207,12 @@ const EXPECTED_TABLE: ReadonlyArray<{ prefix: string; roles: Role[] }> = [
   { prefix: '/stats', roles: ['ADMIN'] },
   { prefix: '/team', roles: ['ADMIN', 'SENIOR', 'HR', 'DROP', 'MANAGER'] },
   { prefix: '/projects', roles: ['ADMIN', 'SENIOR', 'HR', 'MANAGER'] },
-  { prefix: '/interviews', roles: ['ADMIN', 'SENIOR', 'HR'] },
+  { prefix: '/interviews', roles: ['ADMIN', 'SENIOR', 'HR', 'MANAGER'] },
+  { prefix: '/interviews/unmatched', roles: ['ADMIN'] },
   { prefix: '/finance', roles: ['ADMIN', 'SENIOR', 'JUNIOR', 'HR', 'DROP'] },
-  { prefix: '/documents', roles: ['ADMIN', 'SENIOR', 'JUNIOR', 'HR', 'DROP'] },
-  { prefix: '/vacancies', roles: ['ADMIN', 'HR'] },
-  { prefix: '/job-queue', roles: ['ADMIN', 'HR'] },
+  { prefix: '/documents', roles: ['ADMIN', 'SENIOR', 'JUNIOR', 'HR', 'DROP', 'MANAGER'] },
+  { prefix: '/vacancies', roles: ['ADMIN', 'HR', 'MANAGER'] },
+  { prefix: '/job-queue', roles: ['ADMIN', 'HR', 'MANAGER'] },
   { prefix: '/profile', roles: ['ADMIN', 'SENIOR', 'JUNIOR', 'HR', 'DROP', 'MANAGER'] },
   { prefix: '/admin', roles: ['ADMIN'] },
   { prefix: '/onboarding', roles: ['ADMIN', 'SENIOR', 'JUNIOR', 'HR', 'DROP', 'MANAGER'] },
@@ -250,7 +288,7 @@ describe('route-access · navRolesFor (nav sync source-of-truth)', () => {
 
   // r5 Task 7.2: the external vacancy queue is ADMIN + HR only.
   it('/job-queue nav roles = ADMIN + HR, and only they may open it (or a sub-path)', () => {
-    expect(navRolesFor('/job-queue')).toEqual(['ADMIN', 'HR'])
+    expect(navRolesFor('/job-queue')).toEqual(['ADMIN', 'HR', 'MANAGER'])
     expect(isRouteAllowed('/job-queue', 'ADMIN')).toBe(true)
     expect(isRouteAllowed('/job-queue', 'HR')).toBe(true)
     for (const role of ['SENIOR', 'JUNIOR', 'DROP'] as const) {
