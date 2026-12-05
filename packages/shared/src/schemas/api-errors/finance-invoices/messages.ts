@@ -538,6 +538,11 @@ export const FINANCE_INVOICES_ERROR_MESSAGES: Record<FinanceInvoicesErrorCode, M
       id: 'api-error.FINANCE_OBLIGATION_ALREADY_CLOSED',
       message: 'Зобов’язання вже закрито або скасовано',
     },
+    FINANCE_OBLIGATION_RETAINED_SHARE_NOT_PAYABLE: /* i18n */ {
+      id: 'api-error.FINANCE_OBLIGATION_RETAINED_SHARE_NOT_PAYABLE',
+      message:
+        'Цю частку платник залишив собі під час виплати. Це лише облік, її не можна виплатити',
+    },
     FINANCE_DROP_SHARE_NOT_VIA_COMPANY_ACCOUNT: /* i18n */ {
       id: 'api-error.FINANCE_DROP_SHARE_NOT_VIA_COMPANY_ACCOUNT',
       message:

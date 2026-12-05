@@ -358,7 +358,7 @@ describe('AC 2: the company keeps gross × (1 − senior% − drop%), money-exac
     await applyDropProjectPayout(
       dbtx as never,
       {} as never,
-      { incomeAmount: String(row['amount']) },
+      { incomeAmount: String(row['amount']), seniorId: null },
       [{ ...row, id: 'inc-1', projectId: PROJECT_ID } as unknown as PaidIncomeTx],
       ADMIN,
       'req-1',

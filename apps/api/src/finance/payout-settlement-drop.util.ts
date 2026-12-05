@@ -43,7 +43,7 @@ export interface PaidIncomeTx extends SnapshotIncomeRow {
 export async function applyDropProjectPayout(
   dbtx: DrizzleTx,
   db: DatabaseService['db'],
-  req: { incomeAmount: string },
+  req: { incomeAmount: string; seniorId: string | null },
   paidIncomeTxs: PaidIncomeTx[],
   currentUser: SessionUser,
   requestId: string,
@@ -104,6 +104,8 @@ export async function applyDropProjectPayout(
       txDate: paymentTxDate,
       periodMonth,
       notePrefix: 'Drop payout',
+      // The payer (wallet owner) keeps its own share before paying: an IOU to it is retained.
+      payerId: req.seniorId,
     }
 
     // Manager-role plan PR 5b (AC 4): when every income carries its senior% / drop%

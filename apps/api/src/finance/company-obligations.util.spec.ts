@@ -182,3 +182,51 @@ describe('bookCompanyObligations', () => {
     expect(inserted).toHaveLength(0)
   })
 })
+
+describe('bookCompanyObligations — retained share (owner decision 2026-12-05)', () => {
+  const ious = {
+    ...base,
+    payoutRequestId: 'pr1',
+    senior: { id: 's', role: 'SENIOR', shareSnapshot: { value: 26, source: 'USER_DEFAULT' } },
+    drop: { id: 'd', shareSnapshot: { value: 5, source: 'PROJECT' } },
+  } as const
+
+  it('the drop paid: its own IOU is booked settled-by-retention, the senior IOU stays open', async () => {
+    const { tx, inserted } = stubTx()
+    const r = await bookCompanyObligations(tx, { ...ious, payerId: 'd' })
+    expect(r).toEqual({ seniorAmount: 26, dropAmount: 5 })
+    expect(inserted[0]).toMatchObject({ status: 'PENDING_PAYMENT', fundingSource: null })
+    expect(inserted[1]).toMatchObject({ status: 'PENDING' })
+    expect(inserted[2]).toMatchObject({
+      type: 'DROP_PENDING_PAYOUT',
+      status: 'PAID',
+      fundingSource: 'RETAINED',
+      amount: '5',
+    })
+    expect(inserted[3]).toMatchObject({ creditorUserId: 'd', status: 'CANCELLED', amount: '5' })
+  })
+
+  it('the senior paid: its own IOU is booked settled-by-retention, the drop IOU stays open', async () => {
+    const { tx, inserted } = stubTx()
+    await bookCompanyObligations(tx, { ...ious, payerId: 's' })
+    expect(inserted[0]).toMatchObject({
+      type: 'SENIOR_PENDING_PAYOUT',
+      status: 'PAID',
+      fundingSource: 'RETAINED',
+    })
+    expect(inserted[1]).toMatchObject({ creditorUserId: 's', status: 'CANCELLED' })
+    expect(inserted[2]).toMatchObject({ status: 'PENDING_PAYMENT', fundingSource: null })
+    expect(inserted[3]).toMatchObject({ status: 'PENDING' })
+  })
+
+  it('no payer (admin USDT declaration): both IOUs stay open', async () => {
+    const { tx, inserted } = stubTx()
+    await bookCompanyObligations(tx, ious)
+    expect(inserted.map((v) => v['status'])).toEqual([
+      'PENDING_PAYMENT',
+      'PENDING',
+      'PENDING_PAYMENT',
+      'PENDING',
+    ])
+  })
+})

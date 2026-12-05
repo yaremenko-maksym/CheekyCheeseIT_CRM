@@ -61,7 +61,7 @@ async function run(paymentTxDate: Date | undefined): Promise<string | undefined>
   await applyDropProjectPayout(
     dbtx(),
     {} as DatabaseService['db'],
-    { incomeAmount: '1000' },
+    { incomeAmount: '1000', seniorId: 'drop-1' },
     [income],
     { id: 'admin-1' } as SessionUser,
     'req-1',
@@ -95,5 +95,12 @@ describe('applyDropProjectPayout — IOU period', () => {
   it('no batch period and no payment date: the Kyiv month the IOU is booked in', async () => {
     vi.mocked(latestIncomePeriodMonth).mockReturnValueOnce(undefined)
     expect(await run(undefined)).toBe('2026-12')
+  })
+})
+
+describe('applyDropProjectPayout — retained share (owner decision 2026-12-05)', () => {
+  it("books with the payout request's payer, so an IOU to the payer is booked retained", async () => {
+    await run(undefined)
+    expect(vi.mocked(bookCompanyObligations).mock.calls[0]?.[1].payerId).toBe('drop-1')
   })
 })

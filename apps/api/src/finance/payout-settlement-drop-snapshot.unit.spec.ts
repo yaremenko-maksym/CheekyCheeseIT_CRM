@@ -70,7 +70,7 @@ async function pay(
   await applyDropProjectPayout(
     tx,
     {} as DatabaseService['db'],
-    { incomeAmount },
+    { incomeAmount, seniorId: null },
     incomes,
     { id: 'admin-1' } as SessionUser,
     'req-1',

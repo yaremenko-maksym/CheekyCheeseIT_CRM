@@ -12,6 +12,7 @@ import type { SessionUser } from '@crm/shared'
 import { KOSTYA_ID, MAKSYM_ID } from '@crm/shared'
 
 import { JwtAuthGuard } from '../auth/jwt.guard'
+import { RolesGuard } from '../common/guards/roles.guard'
 import { DatabaseService } from '../database/database.service'
 import {
   companyAccount,
@@ -312,9 +313,13 @@ describe.skipIf(!hasDatabaseUrl())(
     }
 
     beforeAll(async () => {
+      // The real RolesGuard; vitest emits no decorator metadata, so its Reflector is passed by hand.
       const moduleRef = await Test.createTestingModule({
         imports: [RetainedShareTestModule],
-      }).compile()
+      })
+        .overrideGuard(RolesGuard)
+        .useValue(new RolesGuard(new Reflector()))
+        .compile()
       app = moduleRef.createNestApplication<NestFastifyApplication>(new FastifyAdapter())
       await app.register(cookie, { secret: 'retained-share-iou-cookie-secret' })
       app.setGlobalPrefix('api')

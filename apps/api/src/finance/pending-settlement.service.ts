@@ -62,6 +62,7 @@ import {
 import { InvoicesService } from '../invoices/invoices.service'
 import { COMPANY_ACCOUNT_FUNDING_SOURCE } from './company-account-balance'
 import { settleObligationInTx } from './pending-settlement-tx.util'
+import { assertNotRetainedShareIou } from './retained-share.util'
 import { assertReceiptDocumentBindable } from './receipt.util'
 import { NbuCurrencyService } from './nbu-currency.service'
 import type { BalanceCurrency } from './balance.service'
@@ -224,6 +225,15 @@ export class PendingSettlementService {
       // Keep legacy 'DROP'-debt closeable through this endpoint so admins
       // can clean up pre-refactor rows the same way.
       throw apiError('FINANCE_OBLIGATION_NOT_COMPANY_TYPE', HttpStatus.BAD_REQUEST)
+    }
+    // Owner decision 2026-12-05: a share the payer kept is never paid with money, from any funding
+    // source. Before the status check, so a retained IOU always gets its own refusal.
+    if (obligation.sourceTransactionId) {
+      await assertNotRetainedShareIou(
+        this.db.db,
+        obligation.sourceTransactionId,
+        obligation.payoutRequestId,
+      )
     }
     // NOTE: this is only a fast-fail UX gate read OUTSIDE the transaction; it is
     // NOT the authority. The PENDING→PAID transition is decided atomically by the
@@ -729,6 +739,9 @@ export class PendingSettlementService {
     if (actor.role !== 'ADMIN') {
       throw apiError('FINANCE_COMPANY_OBLIGATION_CLOSE_FORBIDDEN', HttpStatus.FORBIDDEN)
     }
+
+    // A retained IOU's obligation is CANCELLED, so the lookup below would answer 404.
+    await assertNotRetainedShareIou(this.db.db, sourceTransactionId)
 
     // Find the single still-open obligation backing this SENIOR_PENDING_PAYOUT
     // row. Scoping to status=PENDING avoids re-resolving an already-closed

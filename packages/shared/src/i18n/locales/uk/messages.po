@@ -2973,6 +2973,11 @@ msgstr "Зобов’язання вже закрито або скасован�
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
+msgid "api-error.FINANCE_OBLIGATION_RETAINED_SHARE_NOT_PAYABLE"
+msgstr "Цю частку платник залишив собі під час виплати. Це лише облік, її не можна виплатити"
+
+#. js-lingui-explicit-id
+#: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
 msgid "api-error.FINANCE_OBLIGATION_AMOUNT_CHANGED"
 msgstr "Сума зобов’язання змінилася після завантаження — оновіть сторінку і повторіть закриття"
 
