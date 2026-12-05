@@ -174,6 +174,17 @@ describe('UserProfileShell — a MANAGER on a foreign profile (item 7)', () => {
     expect(tab).toHaveAttribute('data-signed-pdf', 'false')
   })
 
+  it('his own SIGNED contract PDF stays visible to him', () => {
+    queryData = { ...makeData([]), user: { ...makeData([]).user, id: 'viewer-1', role: 'MANAGER' } }
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <UserProfileShell mode="view" userId="viewer-1" tab="contract" onTabChange={vi.fn()} />
+      </QueryClientProvider>,
+      { wrapper: I18nTestProvider },
+    )
+    expect(screen.getByTestId('stub-contract')).toHaveAttribute('data-signed-pdf', 'true')
+  })
+
   it('the resume tab offers him no erase (the API refuses it)', () => {
     renderView('resume')
     expect(screen.getByTestId('stub-resume')).toHaveAttribute('data-can-delete', 'false')

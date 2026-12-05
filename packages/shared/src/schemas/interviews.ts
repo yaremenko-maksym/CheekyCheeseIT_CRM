@@ -273,6 +273,12 @@ export const boardSeniorSchema = z.object({
   displayName: z.string(),
   avatarUrl: z.string().url().nullable(),
   avatarDocumentId: z.string().uuid().nullable(),
+  /**
+   * Whether the viewer may write this board (create / move / delete). False only where a MANAGER
+   * shares the senior with another manager (the API answers 403 MANAGER_USER_NOT_EXCLUSIVE);
+   * every other role's writes stay gated by its own role rules.
+   */
+  canWrite: z.boolean(),
 })
 
 export type BoardSeniorDto = z.infer<typeof boardSeniorSchema>

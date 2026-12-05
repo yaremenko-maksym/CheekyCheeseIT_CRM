@@ -484,12 +484,13 @@ export class InterviewsService {
   }
 
   /** Allow-list mapper — id/displayName/avatar only, never email/techStack/finance. */
-  private mapBoardSenior(u: User): BoardSeniorDto {
+  private mapBoardSenior(u: User, canWrite = true): BoardSeniorDto {
     return {
       id: u.id,
       displayName: u.displayName,
       avatarUrl: u.avatarUrl ?? null,
       avatarDocumentId: u.avatarDocumentId ?? null,
+      canWrite,
     }
   }
 
@@ -549,7 +550,11 @@ export class InterviewsService {
       const rows = await this.db.db.query.users.findMany({
         where: and(inArray(users.id, accessibleSeniorIds), notArchived),
       })
-      return rows.map((u) => this.mapBoardSenior(u))
+      // shortcut: one exclusivity check per senior (a manager has a handful); batch it if that grows
+      const writable = await Promise.all(
+        rows.map((u) => this.accessPolicy.managerOwnsBoard(currentUser, u.id)),
+      )
+      return rows.map((u, i) => this.mapBoardSenior(u, writable[i] === true))
     }
 
     if (currentUser.role === 'ADMIN') {

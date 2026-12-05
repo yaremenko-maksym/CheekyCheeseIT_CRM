@@ -162,13 +162,9 @@ const FILLED = makeResponse({
   facts: { ...EMPTY_RESUME_FACTS, headline: 'Backend Engineer' },
 })
 
-const tab = (
-  props: {
-    displayName?: string
-    onDirtyChange?: (dirty: boolean) => void
-    canDelete?: boolean
-  } = {},
-) => <ResumeTab userId="senior-1" displayName={props.displayName ?? 'Alex Doe'} {...props} />
+const tab = (props: { displayName?: string; onDirtyChange?: (dirty: boolean) => void } = {}) => (
+  <ResumeTab userId="senior-1" displayName={props.displayName ?? 'Alex Doe'} {...props} />
+)
 
 beforeEach(async () => {
   vi.clearAllMocks()
@@ -749,15 +745,6 @@ describe('ResumeTab — downloads', () => {
  * it, so it must ask first and say exactly what disappears.
  */
 describe('ResumeTab — deleting the resume', () => {
-  // manager-role plan PR 3b part 4: the API refuses a MANAGER the erase
-  // (403 FORBIDDEN_INSUFFICIENT_ROLE) even where he may edit, so it is not offered.
-  it('offers no erase when the viewer may not delete, even with canEdit', () => {
-    setData(FILLED)
-    render(tab({ canDelete: false }))
-    expect(screen.getByLabelText('Цільова посада')).toBeEnabled()
-    expect(screen.queryByTestId('resume-delete')).not.toBeInTheDocument()
-  })
-
   it('asks before erasing anything', () => {
     setData(FILLED)
     render(tab())

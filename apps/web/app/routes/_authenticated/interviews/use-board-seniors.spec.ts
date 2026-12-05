@@ -35,6 +35,7 @@ const SENIOR: BoardSeniorDto = {
   displayName: 'Иван Синьор',
   avatarUrl: null,
   avatarDocumentId: null,
+  canWrite: true,
 }
 
 function makeWrapper(qc: QueryClient) {

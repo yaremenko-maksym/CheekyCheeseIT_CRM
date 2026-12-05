@@ -448,7 +448,7 @@ describe.skipIf(!hasDatabaseUrl())(
       const droppy = raw.find((r) => r['id'] === SENIOR_DROP.id)
       expect(droppy).toBeDefined()
       expect(Object.keys(droppy!).sort()).toEqual(
-        ['avatarDocumentId', 'avatarUrl', 'displayName', 'id'].sort(),
+        ['avatarDocumentId', 'avatarUrl', 'canWrite', 'displayName', 'id'].sort(),
       )
       for (const forbiddenField of [
         'email',

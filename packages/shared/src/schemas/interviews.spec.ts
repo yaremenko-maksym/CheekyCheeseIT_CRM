@@ -200,7 +200,13 @@ describe('boardSeniorSchema', () => {
     displayName: 'Иван Синьор',
     avatarUrl: 'https://example.com/avatar.png',
     avatarDocumentId: '22222222-2222-4222-8222-222222222222',
+    canWrite: true,
   }
+
+  it('requires the canWrite flag (a MANAGER board without it must not read as writable)', () => {
+    const { canWrite: _omit, ...withoutFlag } = VALID
+    expect(boardSeniorSchema.safeParse(withoutFlag).success).toBe(false)
+  })
 
   it('parses a full valid row and keeps every field intact', () => {
     // A round-trip equality check (not just `.not.toThrow()`) matters here:

@@ -150,6 +150,15 @@ describe.skipIf(!hasDatabaseUrl())('interviews — MANAGER in scope over HTTP (P
     expect(await ids(mgrB)).toEqual([SEN_B, SEN_SHARED].sort())
   })
 
+  it('board seniors: canWrite is true only on his exclusive senior, false on the shared one', async () => {
+    const res = await app.call(mgrA, 'GET', '/api/interviews/seniors')
+    expect(res.status).toBe(200)
+    const flags = Object.fromEntries(
+      (res.body as { id: string; canWrite: boolean }[]).map((s) => [s.id, s.canWrite]),
+    )
+    expect(flags).toEqual({ [SEN_A]: true, [SEN_SHARED]: false })
+  })
+
   it('board read: his seniors answer 200, another manager’s and the owner’s 403', async () => {
     const list = (who: Session, seniorId: string) =>
       app.call(who, 'GET', `/api/interviews?seniorId=${seniorId}`)

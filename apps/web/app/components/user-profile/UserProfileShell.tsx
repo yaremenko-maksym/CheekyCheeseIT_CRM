@@ -452,7 +452,8 @@ export function UserProfileShell({ mode, userId, tab, onTabChange }: UserProfile
                     (viewer?.role === 'MANAGER' && permissions?.fields.contractWrite === true)
                   }
                   canManageTemplates={viewer?.role === 'ADMIN'}
-                  canViewSignedPdf={viewer?.role !== 'MANAGER'}
+                  // the API refuses a MANAGER only another user's signed snapshot
+                  canViewSignedPdf={viewer?.role !== 'MANAGER' || viewer.id === profileUser.id}
                   onDirtyChange={handleContractDirtyChange}
                 />
               )}

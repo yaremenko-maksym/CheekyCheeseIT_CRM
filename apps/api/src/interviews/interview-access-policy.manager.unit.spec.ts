@@ -142,4 +142,22 @@ describe('InterviewAccessPolicyService — MANAGER', () => {
     }
     expect(isExclusivelyMine).not.toHaveBeenCalled()
   })
+
+  it.each([true, false])(
+    'managerOwnsBoard answers isExclusivelyMine (%s) for a MANAGER, with his id and the senior',
+    async (exclusive) => {
+      isExclusivelyMine.mockResolvedValue(exclusive)
+      const { policy } = makePolicy([])
+      await expect(policy.managerOwnsBoard(MANAGER, MY_SENIOR)).resolves.toBe(exclusive)
+      expect(isExclusivelyMine).toHaveBeenCalledWith(expect.anything(), MANAGER.id, MY_SENIOR)
+    },
+  )
+
+  it('managerOwnsBoard is true for every other role without a query', async () => {
+    const { policy } = makePolicy([])
+    for (const role of ['ADMIN', 'HR', 'SENIOR'] as const) {
+      await expect(policy.managerOwnsBoard({ ...MANAGER, role }, MY_SENIOR)).resolves.toBe(true)
+    }
+    expect(isExclusivelyMine).not.toHaveBeenCalled()
+  })
 })

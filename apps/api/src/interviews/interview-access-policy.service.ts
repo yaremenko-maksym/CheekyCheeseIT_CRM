@@ -76,10 +76,15 @@ export class InterviewAccessPolicyService {
    * shares with another manager's or the owner's project is read-only to him. No-op for others.
    */
   async assertManagerOwnsBoard(currentUser: SessionUser, seniorId: string): Promise<void> {
-    if (currentUser.role !== 'MANAGER') return
-    if (!(await isExclusivelyMine(this.db, currentUser.id, seniorId))) {
+    if (!(await this.managerOwnsBoard(currentUser, seniorId))) {
       throw apiError('MANAGER_USER_NOT_EXCLUSIVE', HttpStatus.FORBIDDEN)
     }
+  }
+
+  /** The predicate behind `assertManagerOwnsBoard`; true for every role but MANAGER. */
+  async managerOwnsBoard(currentUser: SessionUser, seniorId: string): Promise<boolean> {
+    if (currentUser.role !== 'MANAGER') return true
+    return isExclusivelyMine(this.db, currentUser.id, seniorId)
   }
 
   async assertUpdateAccess(

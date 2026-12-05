@@ -204,6 +204,7 @@ export async function mockProjectRoutes(page: Page, user: MockUser) {
       displayName: u.displayName,
       avatarUrl: u.avatarUrl,
       avatarDocumentId: u.avatarDocumentId,
+      canWrite: true,
     })
     if (user.role === 'ADMIN') {
       return jsonOk(r, ALL_USERS.filter((u) => u.role === 'SENIOR').map(toBoardSenior))
