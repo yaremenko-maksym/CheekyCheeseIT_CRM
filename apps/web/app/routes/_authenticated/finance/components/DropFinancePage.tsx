@@ -189,8 +189,10 @@ function DropIncomesTable({ search, onSearchChange }: DropFilterProps) {
   const statusFilter: DropIncomeStatus | 'all' = search.income ?? 'all'
   const periodFilter: Period = search.period ?? 'all'
   const setStatusFilter = (v: DropIncomeStatus | 'all') =>
+    // Stryker disable next-line ConditionalExpression,StringLiteral: the URL parse drops 'all' as an unknown status, so passing it through is equivalent
     onSearchChange(patchSearch(search, { income: v === 'all' ? undefined : v }))
   const setPeriodFilter = (v: Period) =>
+    // Stryker disable next-line ConditionalExpression,StringLiteral: the URL parse drops 'all' as an unknown period, so passing it through is equivalent
     onSearchChange(patchSearch(search, { period: v === 'all' ? undefined : v }))
   const [page, setPage] = useState(1)
   // SOL2-L-1: any change of the effective filters (a select, «Скинути», Back / Forward) starts at

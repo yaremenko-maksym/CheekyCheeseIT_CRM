@@ -158,3 +158,30 @@ describe('SOL3-M-6: the detail response settles the row marker too', () => {
     expect(screen.queryByTestId('row-write-unknown-banner')).toBeNull()
   })
 })
+
+describe('DeskDetailPanel overlay edges (mutation round 4)', () => {
+  it('the overlay is named and described for assistive tech', async () => {
+    renderPanel(false)
+    const dialog = await screen.findByRole('dialog', { name: 'Деталі транзакції' })
+    expect(dialog).toHaveAccessibleDescription(
+      'Повна інформація про фінансову транзакцію, статус і прикріплений чек.',
+    )
+  })
+
+  it('closing leaves focus to the caller, not to whatever had it before', async () => {
+    render(<button type="button">before</button>)
+    const before = screen.getByRole('button', { name: 'before' })
+    before.focus()
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    const view = render(
+      <QueryClientProvider client={qc}>
+        <I18nTestProvider>
+          <DeskDetailPanel tx={TX} docked={false} onClose={vi.fn()} />
+        </I18nTestProvider>
+      </QueryClientProvider>,
+    )
+    await screen.findByRole('dialog')
+    view.unmount()
+    expect(before).not.toHaveFocus()
+  })
+})
