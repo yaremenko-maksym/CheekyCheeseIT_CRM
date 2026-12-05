@@ -5,7 +5,7 @@
 import { useState, type ReactNode } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { render, screen, waitFor } from '@testing-library/react'
+import { act, render, screen } from '@testing-library/react'
 import settle from 'axios/unsafe/core/settle.js'
 import type { AxiosAdapter, AxiosResponse, InternalAxiosRequestConfig } from 'axios'
 import { api } from '@/lib/axios'
@@ -61,17 +61,25 @@ function open(scope: typeof MANAGER | typeof HR) {
   return { tailoredCalls }
 }
 
+// One wait window for both roles: the list rendered, then a few macrotasks flushed inside `act`
+// so every query the render scheduled reaches the adapter. HR proves the window is long enough.
+async function settleWindow() {
+  await screen.findAllByRole('listitem')
+  await act(async () => {
+    for (let i = 0; i < 5; i += 1) await new Promise((r) => setTimeout(r, 0))
+  })
+}
+
 describe('MatchedSeniors — the tailored batch read by role', () => {
-  it('MANAGER opens a card: no /tailored request', async () => {
-    const { tailoredCalls } = open(MANAGER)
-    await screen.findAllByRole('listitem')
-    // let any query the render scheduled reach the adapter before asserting the absence
-    await new Promise((r) => setTimeout(r, 0))
-    expect(tailoredCalls()).toHaveLength(0)
+  it('HR opens a card: one /tailored request within the window (the control for MANAGER)', async () => {
+    const { tailoredCalls } = open(HR)
+    await settleWindow()
+    expect(tailoredCalls()).toHaveLength(1)
   })
 
-  it('HR opens the same card: one /tailored request (the control the MANAGER case is measured against)', async () => {
-    const { tailoredCalls } = open(HR)
-    await waitFor(() => expect(tailoredCalls()).toHaveLength(1))
+  it('MANAGER opens the same card: no /tailored request within the same window', async () => {
+    const { tailoredCalls } = open(MANAGER)
+    await settleWindow()
+    expect(tailoredCalls()).toHaveLength(0)
   })
 })

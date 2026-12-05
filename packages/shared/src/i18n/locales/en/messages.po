@@ -13,10 +13,6 @@ msgstr ""
 "Language-Team: \n"
 "Plural-Forms: \n"
 
-#: apps/web/app/components/user-profile/contract/ContractTab.tsx
-msgid "Підписаний контракт може переглядати лише його користувач або адміністратор"
-msgstr "Only the contract's user or an administrator can view a signed contract."
-
 #: apps/web/app/components/archive/UserArchiveImpact.tsx
 msgid "Відновлення можливе — пара «{pairWord}+команда» повернеться, але проєкти відновлювати окремо."
 msgstr "Restoring is possible — the {pairWord} and their team will come back, but projects must be restored separately."
@@ -6073,6 +6069,10 @@ msgstr "Leave"
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/PaySalaryDialog.tsx
 msgid "Дата виплати"
 msgstr "Payout date"
+
+#: apps/web/app/components/user-profile/contract/ContractTab.tsx
+msgid "Підписаний контракт може переглядати лише його користувач або адміністратор"
+msgstr "Only the contract's user or an administrator can view a signed contract."
 
 #: apps/web/app/routes/_authenticated/admin/integrations.index.tsx
 msgid "Підключення створено, але секрет не вдалося зберегти"

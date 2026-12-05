@@ -408,12 +408,29 @@ describe('ContractTab — template link and signed preview gates', () => {
     expect(screen.queryByTestId('contract-tab-template-link')).not.toBeInTheDocument()
   })
 
-  it('shows the template link when the viewer manages templates', () => {
+  it('a viewer who does not manage templates is told to ask an administrator, with no link', () => {
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any -- test double, see identical note above
+    vi.mocked(useQuery).mockReturnValueOnce(noTemplate as any)
+    renderWithProvider(
+      <ContractTab userId="u" targetRole="JUNIOR" canEdit={true} canManageTemplates={false} />,
+    )
+    expect(screen.getByTestId('contract-tab-no-template')).toHaveTextContent(
+      'Попросіть адміністратора створити шаблон контракту для цієї ролі',
+    )
+    expect(screen.queryByText(/Створіть шаблон контракту/)).not.toBeInTheDocument()
+    expect(screen.queryByTestId('contract-tab-template-link')).not.toBeInTheDocument()
+  })
+
+  it('shows the create text and the template link when the viewer manages templates', () => {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any -- test double, see identical note above
     vi.mocked(useQuery).mockReturnValueOnce(noTemplate as any)
     renderWithProvider(
       <ContractTab userId="u" targetRole="JUNIOR" canEdit={true} canManageTemplates={true} />,
     )
+    expect(screen.getByTestId('contract-tab-no-template')).toHaveTextContent(
+      'Створіть шаблон контракту для цієї ролі, щоб сформувати контракт',
+    )
+    expect(screen.queryByText(/Попросіть адміністратора/)).not.toBeInTheDocument()
     expect(screen.getByTestId('contract-tab-template-link')).toBeInTheDocument()
   })
 
