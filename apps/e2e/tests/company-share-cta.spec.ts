@@ -18,7 +18,7 @@
  *     tablet (768), laptop (1024-1280), large (1440-1920).
  *   - A11y: focus moves into the step-2 container after the transition.
  */
-import { test, expect } from './fixtures'
+import { test, expect, openRowMenu } from './fixtures'
 import { USERS, PROJECTS, API_RE } from './fixtures'
 import { loadMessages, assertInCatalog } from '../fixtures/catalog'
 
@@ -284,6 +284,7 @@ test.describe('Company-share payout modal — two-step flow (AC3/AC4/AC6)', () =
 
     // The created payout is visible in the table as PENDING_PAYMENT with an
     // «Оплатити» pill — nothing was lost by closing mid-flow.
+    await openRowMenu(asSenior, 'cta-payout-row-1')
     await expect(asSenior.getByTestId(`row-pay-payout-cta-payout-row-1`)).toBeVisible()
     await expect(asSenior.getByTestId(`row-pay-payout-cta-payout-row-1`)).toContainText(
       assertInCatalog(uk, 'Оплатити'),

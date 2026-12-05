@@ -35,7 +35,7 @@
  * `expectConfirmedRow` need to flip too.
  */
 
-import { test, expect, REAL_API_BASE } from './fixtures'
+import { test, expect, openRowMenu, REAL_API_BASE } from './fixtures'
 import {
   SEED_ADMIN_EMAIL,
   SEED_EMAILS,
@@ -142,6 +142,7 @@ test.describe('Drop confirm-payout — manual confirmation happy path (AC2)', ()
       // DB, but the Phase 3 button has a unique `confirm-payout-button-<id>`
       // testid so we can target the PAYOUT row directly.
       await page.goto('/finance')
+      await openRowMenu(page, payoutTx.id)
       const confirmButton = page.getByTestId(`confirm-payout-button-${payoutTx.id}`)
       await expect(confirmButton).toBeVisible({ timeout: 15_000 })
       await confirmButton.click()
@@ -232,6 +233,7 @@ test.describe('Drop confirm-payout — manual confirmation happy path (AC2)', ()
       await expect(payoutRowAfter).toBeVisible()
       await expect(payoutRowAfter).toContainText(/Оплачено/i)
       // The Phase 3 button should be gone once the PAYOUT flipped to PAID.
+      await openRowMenu(page, payoutTx.id)
       await expect(page.getByTestId(`confirm-payout-button-${payoutTx.id}`)).toHaveCount(0)
 
       // New confirmed row visible in the table.

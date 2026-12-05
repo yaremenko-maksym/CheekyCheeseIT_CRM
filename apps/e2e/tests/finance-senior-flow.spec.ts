@@ -522,6 +522,7 @@ test.describe('SENIOR INCOME — шаг 3: повторная валидация
     await asSenior.goto('/finance')
 
     await expect(asSenior.getByTestId('tx-status-badge-pending_payment').first()).toBeVisible()
+    await openRowMenu(asSenior, payoutRow.id)
     await expect(asSenior.getByTestId(`row-pay-payout-${payoutRow.id}`)).toBeVisible()
     // Old batch header button is gone.
     await expect(asSenior.getByTestId('header-payout-button')).not.toBeVisible()
@@ -570,8 +571,10 @@ test.describe('SENIOR INCOME — шаг 4: «Выплата» появляетс
     await setupTransactionMocks(asSenior, incomeAfterValidate, [], [incomeAfterValidate, payoutRow])
     await asSenior.goto('/finance')
 
+    await openRowMenu(asSenior, payoutRow.id)
     await expect(asSenior.getByTestId(`row-pay-payout-${payoutRow.id}`)).toBeVisible()
     // SENIOR_INCOME row no longer carries any inline pay-out button.
+    await openRowMenu(asSenior, incomeAfterValidate.id)
     await expect(asSenior.getByTestId(`row-pay-payout-${incomeAfterValidate.id}`)).not.toBeVisible()
   })
 
@@ -622,6 +625,7 @@ test.describe('SENIOR INCOME — шаг 5: оплата выплаты (PayoutDe
     await setupTransactionMocks(asSenior, payoutRow, [], [payoutRow])
 
     await asSenior.goto('/finance')
+    await openRowMenu(asSenior, payoutRow.id)
     await asSenior.getByTestId(`row-pay-payout-${payoutRow.id}`).click()
 
     const dialog = asSenior.getByRole('dialog')
@@ -634,6 +638,7 @@ test.describe('SENIOR INCOME — шаг 5: оплата выплаты (PayoutDe
     await setupTransactionMocks(asSenior, payoutRow, [], [payoutRow])
 
     await asSenior.goto('/finance')
+    await openRowMenu(asSenior, payoutRow.id)
     await asSenior.getByTestId(`row-pay-payout-${payoutRow.id}`).click()
 
     const dialog = asSenior.getByRole('dialog')
@@ -661,6 +666,7 @@ test.describe('SENIOR INCOME — шаг 5: оплата выплаты (PayoutDe
     await setupTransactionMocks(asSenior, payoutRow, [], [payoutRow])
 
     await asSenior.goto('/finance')
+    await openRowMenu(asSenior, payoutRow.id)
     await asSenior.getByTestId(`row-pay-payout-${payoutRow.id}`).click()
 
     const dialog = asSenior.getByRole('dialog')
@@ -682,6 +688,7 @@ test.describe('SENIOR INCOME — шаг 5: оплата выплаты (PayoutDe
     await setupTransactionMocks(asSenior, payoutRow, [], [payoutRow])
 
     await asSenior.goto('/finance')
+    await openRowMenu(asSenior, payoutRow.id)
     await asSenior.getByTestId(`row-pay-payout-${payoutRow.id}`).click()
 
     const dialog = asSenior.getByRole('dialog')
@@ -1092,6 +1099,7 @@ test.describe('SENIOR INCOME — полный сквозной флоу', () => 
     // Old batch header button must not exist anymore.
     await expect(seniorPage.getByTestId('header-payout-button')).not.toBeVisible()
     // SENIOR opens the auto-created «Выплата» row via its inline pill.
+    await openRowMenu(seniorPage, payoutRow.id)
     await seniorPage.getByTestId(`row-pay-payout-${payoutRow.id}`).click()
     const detailDialog = seniorPage.getByRole('dialog')
     await expect(detailDialog).toBeVisible()

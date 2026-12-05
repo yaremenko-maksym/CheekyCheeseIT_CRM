@@ -106,7 +106,11 @@ export function RowStatusPill({ tx }: { tx: TransactionDto }) {
     )
   if (tx.status === 'PAID') return null
   return (
-    <span className={cn('rounded-full border px-2 text-xs leading-5', STATUS_COLORS[tx.status])}>
+    <span
+      className={cn('rounded-full border px-2 text-xs leading-5', STATUS_COLORS[tx.status])}
+      // The historical status-badge id the E2E specs read (TransactionRow kept it too).
+      data-testid={`tx-status-badge-${tx.status.toLowerCase()}`}
+    >
       {i18n._(STATUS_LABEL_MESSAGES[tx.status])}
     </span>
   )
