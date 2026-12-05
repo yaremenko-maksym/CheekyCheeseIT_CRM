@@ -130,6 +130,7 @@ function commit(next: Map<string, RowWrite>, changed: Iterable<string>) {
 
 function set(id: string, w: RowWrite | undefined) {
   const next = new Map(writes)
+  // Stryker disable next-line ConditionalExpression: `set` is only ever called with undefined (acknowledge), so `false` is equivalent; `true` is caught by the acknowledge test
   if (w) next.set(id, w)
   else next.delete(id)
   commit(next, [id])
@@ -170,6 +171,7 @@ export async function trackRowWrite<T>(
 ): Promise<T> {
   // One write may cover several rows (a payout request over many incomes): they share its life.
   const rows: readonly RowLike[] = Array.isArray(target) ? target : [target as RowLike]
+  // Stryker disable next-line ConditionalExpression,StringLiteral: the SSR guard; navigator always exists where Vitest (jsdom) and the app run
   if (typeof navigator !== 'undefined' && navigator.onLine === false) throw new OfflineWriteError()
   // SOL3-H-2: one write per row; a second one would overwrite the first's marker.
   for (const row of rows) {
@@ -228,6 +230,7 @@ export function settleRowWrites(rows: readonly RowLike[], fetchedAt: number): vo
 
 function subscribe(l: () => void) {
   listeners.add(l)
+  // Stryker disable next-line ArrowFunction: a listener left after unmount only re-reads a snapshot nobody renders; React does nothing with it
   return () => listeners.delete(l)
 }
 

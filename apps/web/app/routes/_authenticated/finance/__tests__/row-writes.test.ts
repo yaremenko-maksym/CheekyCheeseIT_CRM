@@ -1,9 +1,16 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, renderHook } from '@testing-library/react'
 import { getApiErrorMessage } from '@/lib/axios-utils'
+import { i18n } from '@/lib/i18n'
+import { ROW_WRITES_STORAGE_KEY } from '@/lib/persister'
 import {
+  HELD_PENDING,
+  HELD_UNKNOWN,
   OfflineWriteError,
   RowWriteHeldError,
+  UnknownOutcomeError,
+  loadRowWritesFromStorage,
+  useRowWrite,
   acknowledgeRowWrite,
   classifyWriteError,
   getRowWrite,
@@ -277,3 +284,77 @@ describe('SEC-FIN2-L-1 follow-up: nothing is stored after the user-switch purge'
     vi.resetModules()
   })
 })
+
+describe('row-writes edges (mutation round 2)', () => {
+  const row = (id: string, status = 'PENDING') => ({ id, status, deletedAt: null })
+  const unknownWrite = (id: string, status = 'PENDING') =>
+    trackRowWrite(row(id, status), () => Promise.reject(axiosErr(504))).catch(() => undefined)
+  beforeEach(() => resetRowWrites())
+  afterEach(() => resetRowWrites())
+
+  it('the error classes carry their names; a held error names its phase', () => {
+    expect(new OfflineWriteError().name).toBe('OfflineWriteError')
+    const unknown = new UnknownOutcomeError('cause')
+    expect(unknown.name).toBe('UnknownOutcomeError')
+    expect(unknown.message).toBe('unknown write outcome')
+    expect(new RowWriteHeldError('pending').name).toBe('RowWriteHeldError')
+    expect(new RowWriteHeldError('pending').message).toBe(i18n._(HELD_PENDING))
+    expect(new RowWriteHeldError('unknown').message).toBe(i18n._(HELD_UNKNOWN))
+  })
+
+  it('a malformed stored entry does not drop the valid ones', () => {
+    localStorage.setItem(
+      ROW_WRITES_STORAGE_KEY,
+      JSON.stringify([
+        5,
+        [7, { phase: 'unknown', prevKey: 'x' }],
+        ['ok', { phase: 'unknown', prevKey: 'PENDING|', at: 1 }],
+      ]),
+    )
+    loadRowWritesFromStorage()
+    expect(getRowWrite('ok')).toEqual({ phase: 'unknown', prevKey: 'PENDING|', at: 1 })
+    expect(getRowWrite(7 as unknown as string)).toBeUndefined()
+    expect([...useRowWritesSnapshotValue().keys()]).toEqual(['ok'])
+  })
+
+  it('a stored marker never replaces the one this tab already holds', async () => {
+    await unknownWrite('r1')
+    const held = getRowWrite('r1')
+    localStorage.setItem(
+      ROW_WRITES_STORAGE_KEY,
+      JSON.stringify([['r1', { phase: 'unknown', prevKey: 'OTHER|', at: 1 }]]),
+    )
+    loadRowWritesFromStorage()
+    expect(getRowWrite('r1')).toEqual(held)
+  })
+
+  it('acknowledging removes the marker from the store, not just its value', async () => {
+    await unknownWrite('r1')
+    const { result } = renderHook(() => useRowWritesSnapshot())
+    act(() => acknowledgeRowWrite('r1'))
+    expect(result.current.has('r1')).toBe(false)
+  })
+
+  it('reset notifies subscribers', async () => {
+    await unknownWrite('r1')
+    const { result } = renderHook(() => useRowWrite('r1'))
+    expect(result.current?.phase).toBe('unknown')
+    act(() => resetRowWrites())
+    expect(result.current).toBeUndefined()
+  })
+
+  it('acknowledging an unknown id and settling with nothing to end change nothing', async () => {
+    await unknownWrite('r1')
+    const { result } = renderHook(() => useRowWritesSnapshot())
+    const before = result.current
+    act(() => acknowledgeRowWrite('nope'))
+    act(() => settleRowWrites([row('r1')], Date.now() + 1000))
+    act(() => settleRowWrites([], Date.now() + 1000))
+    expect(result.current).toBe(before)
+  })
+})
+
+function useRowWritesSnapshotValue() {
+  const { result } = renderHook(() => useRowWritesSnapshot())
+  return result.current
+}
