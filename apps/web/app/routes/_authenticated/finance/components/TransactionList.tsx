@@ -43,6 +43,7 @@ import {
 import { amountFigure, counterpartyTitle, dayKind, groupByDay } from '../list-view'
 import { displayCounterpartyLabel } from './counterparty-label'
 import { FinanceFilterSheet } from './FinanceFilterSheet'
+import { ColdOfflineState, LoadErrorState, StaleDataNotice, useOnline } from './ListStateNotices'
 import { buildRowActionItems, type RowActionHandlers, type RowActionItem } from './RowActionButtons'
 import { SwipeRow, type SwipeTile } from './SwipeRow'
 
@@ -166,6 +167,7 @@ export function TransactionList({
 }: TransactionListProps) {
   const { t, i18n } = useLingui()
   useRowWritesSnapshot()
+  const online = useOnline()
   const locale = useLocale()
   const company = t`Рахунок компанії`
   const isAdmin = role === 'ADMIN'
@@ -322,13 +324,11 @@ export function TransactionList({
   }
 
   const card = LIST_CARD
-  const stamp = new Intl.DateTimeFormat(locale, { hour: '2-digit', minute: '2-digit' }).format(
-    // Cached rows always carry a `dataUpdatedAt`; 0 only reaches a caller that omits it.
-    updatedAt ?? 0,
-  )
-
   let body: React.ReactNode
-  if (loading) {
+  // §9.3 cold offline: nothing cached and no connection; a paused first load is not a skeleton.
+  if (!online && !updatedAt && transactions.length === 0) {
+    body = <ColdOfflineState onRetry={onRetry} />
+  } else if (loading) {
     body = (
       <div role="status" aria-label={t`Завантаження транзакцій`} className="px-4">
         <ul className={card}>
@@ -341,17 +341,7 @@ export function TransactionList({
       </div>
     )
   } else if (error && transactions.length === 0) {
-    body = (
-      <div role="alert" className="flex flex-col items-start gap-2 px-4 py-6">
-        <p className="text-base font-medium">{t`Не вдалося завантажити транзакції`}</p>
-        <p className="text-sm text-muted-foreground">
-          {t`Сервер не відповів. Нічого не змінено. Спробуйте ще раз.`}
-        </p>
-        <Button className="mt-2 h-11" onClick={onRetry}>
-          {t`Спробувати ще`}
-        </Button>
-      </div>
-    )
+    body = <LoadErrorState onRetry={onRetry} />
   } else if (view.total === 0) {
     body = narrowed ? (
       <div className="flex flex-col items-start gap-2 px-4 py-6">
@@ -518,17 +508,15 @@ export function TransactionList({
         ) : null}
       </div>
 
-      {error && !loading && transactions.length > 0 ? (
-        // §9.3: a failed refetch keeps every cached row; one alert names the data's age.
-        <div
-          role="alert"
-          data-testid="finance-refetch-failed"
-          className="mx-4 mb-2 flex items-center justify-between gap-3 rounded-lg border border-border bg-card px-3 py-2 text-sm"
-        >
-          <span>{t`Не вдалося оновити. Показано дані станом на ${stamp}.`}</span>
-          <Button variant="outline" className="h-11 shrink-0" onClick={onRetry}>
-            {t`Повторити`}
-          </Button>
+      {transactions.length > 0 ? (
+        // §9.3: cached rows stay; one alert names the data's age (offline, or a failed refetch).
+        <div className="mx-4">
+          <StaleDataNotice
+            offline={!online}
+            failed={!!error && !loading}
+            updatedAt={updatedAt ?? 0}
+            onRetry={onRetry}
+          />
         </div>
       ) : null}
       {body}

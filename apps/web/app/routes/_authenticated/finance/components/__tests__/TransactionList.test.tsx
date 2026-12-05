@@ -210,13 +210,45 @@ describe('TransactionList — swipe tiles (§6.2, OP-19)', () => {
   })
 })
 
+describe('TransactionList — offline (§9.3)', () => {
+  afterEach(() => vi.restoreAllMocks())
+  const offline = () => vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false)
+
+  it('with cached rows: rows stay, the stamped offline notice replaces the refetch alert', () => {
+    offline()
+    setup({ error: true, updatedAt: Date.parse('2026-12-01T09:32:00.000Z') })
+    expect(screen.getAllByTestId('finance-list-row')).toHaveLength(ROWS.length)
+    expect(screen.getByTestId('finance-offline-notice')).toHaveTextContent(
+      /^Немає з’єднання\. Показано дані станом на .+; збереження не пройде, введене залишиться у формі\.$/,
+    )
+    expect(screen.queryByTestId('finance-refetch-failed')).not.toBeInTheDocument()
+  })
+
+  it('cold offline: nothing cached, its own state instead of the skeleton or the error', () => {
+    offline()
+    const { onRetry } = setup({ transactions: [], loading: true })
+    expect(screen.getByTestId('finance-offline-cold')).toHaveTextContent('Немає з’єднання')
+    expect(screen.queryByText('Не вдалося завантажити транзакції')).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Спробувати ще' }))
+    expect(onRetry).toHaveBeenCalledTimes(1)
+  })
+
+  it('online with nothing cached keeps the skeleton', () => {
+    setup({ transactions: [], loading: true })
+    expect(screen.queryByTestId('finance-offline-cold')).not.toBeInTheDocument()
+  })
+})
+
 describe('TransactionList — refetch failed with cached rows (§9.3)', () => {
   it('keeps every row and adds one alert with the data stamp and «Повторити»', () => {
     const { onRetry } = setup({ error: true, updatedAt: Date.parse('2026-12-01T09:32:00.000Z') })
     expect(screen.getAllByTestId('finance-list-row')).toHaveLength(ROWS.length)
     const alert = screen.getByTestId('finance-refetch-failed')
     expect(alert).toHaveAttribute('role', 'alert')
-    expect(alert).toHaveTextContent(/^Не вдалося оновити\. Показано дані станом на \d{2}:\d{2}\./)
+    // §8 `{time}`: «14:32» today, «01.12, 14:32» on another day.
+    expect(alert).toHaveTextContent(
+      /^Не вдалося оновити\. Показано дані станом на (\d{2}\.\d{2}, )?\d{2}:\d{2}\./,
+    )
     fireEvent.click(within(alert).getByRole('button', { name: 'Повторити' }))
     expect(onRetry).toHaveBeenCalledTimes(1)
   })
