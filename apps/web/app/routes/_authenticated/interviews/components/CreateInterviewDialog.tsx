@@ -6,6 +6,7 @@ import type { CreateInterviewDto, InterviewDto } from '@crm/shared'
 import { createInterviewSchema } from '@crm/shared'
 import { api } from '@/lib/axios'
 import { cn } from '@/lib/utils'
+import { refreshBoardSeniorsOnNotExclusive } from '../use-board-seniors'
 import { Button } from '@/components/ui/button'
 import {
   Dialog,
@@ -43,6 +44,7 @@ export function CreateInterviewDialog({
   const createMutation = useMutation({
     mutationFn: (data: CreateInterviewDto) =>
       api.post<InterviewDto>('/interviews', data).then((r) => r.data),
+    onError: (error) => refreshBoardSeniorsOnNotExclusive(queryClient, error),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['interviews'] })
       form.reset()

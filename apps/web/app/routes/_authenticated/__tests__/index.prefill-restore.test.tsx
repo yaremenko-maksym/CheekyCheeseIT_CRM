@@ -65,6 +65,22 @@ describe('/ — a stashed external hand-off after login', () => {
     },
   )
 
+  it('S1: a MANAGER with a hand-off is not sent to his role home, only to the queue', () => {
+    sessionStorage.setItem(PREFILL_STASH_KEY, HASH)
+    auth.user = { role: 'MANAGER' }
+    render(<CrmDashboard />, { wrapper })
+    expect(mockNavigate).not.toHaveBeenCalledWith({ to: '/profile', replace: true })
+    expect(mockNavigate).toHaveBeenCalledTimes(1)
+    expect(mockNavigate).toHaveBeenCalledWith({ to: '/job-queue', replace: true })
+  })
+
+  it('a MANAGER with nothing stashed goes to his role home', () => {
+    auth.user = { role: 'MANAGER' }
+    render(<CrmDashboard />, { wrapper })
+    expect(mockNavigate).toHaveBeenCalledTimes(1)
+    expect(mockNavigate).toHaveBeenCalledWith({ to: '/profile', replace: true })
+  })
+
   it('another role stays and the hand-off is dropped', () => {
     sessionStorage.setItem(PREFILL_STASH_KEY, HASH)
     auth.user = { role: 'SENIOR' }

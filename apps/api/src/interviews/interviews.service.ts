@@ -484,7 +484,7 @@ export class InterviewsService {
   }
 
   /** Allow-list mapper — id/displayName/avatar only, never email/techStack/finance. */
-  private mapBoardSenior(u: User, canWrite = true): BoardSeniorDto {
+  private mapBoardSenior(u: User, canWrite: boolean): BoardSeniorDto {
     return {
       id: u.id,
       displayName: u.displayName,
@@ -526,7 +526,8 @@ export class InterviewsService {
         where: eq(users.id, currentUser.id),
       })
       if (!self) throw new ForbiddenException()
-      return [this.mapBoardSenior(self)]
+      // the web reads `canWrite` only for a MANAGER; a SENIOR's own write gate stays in `assertUpdateAccess`
+      return [this.mapBoardSenior(self, true)]
     }
 
     /**
@@ -550,18 +551,19 @@ export class InterviewsService {
       const rows = await this.db.db.query.users.findMany({
         where: and(inArray(users.id, accessibleSeniorIds), notArchived),
       })
-      // shortcut: one exclusivity check per senior (a manager has a handful); batch it if that grows
-      const writable = await Promise.all(
-        rows.map((u) => this.accessPolicy.managerOwnsBoard(currentUser, u.id)),
+      // HR writes every board in scope; a MANAGER only the exclusively-his ones (one batch).
+      const writable = await this.accessPolicy.ownedBoards(
+        currentUser,
+        rows.map((u) => u.id),
       )
-      return rows.map((u, i) => this.mapBoardSenior(u, writable[i] === true))
+      return rows.map((u) => this.mapBoardSenior(u, writable.has(u.id)))
     }
 
     if (currentUser.role === 'ADMIN') {
       const rows = await this.db.db.query.users.findMany({
         where: and(eq(users.role, 'SENIOR'), notArchived),
       })
-      return rows.map((u) => this.mapBoardSenior(u))
+      return rows.map((u) => this.mapBoardSenior(u, true))
     }
 
     throw new ForbiddenException()

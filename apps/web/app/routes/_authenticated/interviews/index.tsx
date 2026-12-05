@@ -34,7 +34,7 @@ import { InterviewCardStatic, KanbanColumn } from './components/KanbanColumn'
 import { InterviewDetailSheet } from './components/InterviewDetailSheet'
 import { CreateInterviewDialog } from './components/CreateInterviewDialog'
 import { CreateProjectFromHiredDialog } from './components/CreateProjectFromHiredDialog'
-import { useBoardSeniors } from './use-board-seniors'
+import { refreshBoardSeniorsOnNotExclusive, useBoardSeniors } from './use-board-seniors'
 
 // coordinateGetter for KeyboardSensor on the Kanban board.
 //
@@ -205,8 +205,9 @@ function InterviewsPage() {
       position: number
     }) =>
       api.patch<InterviewDto>(`/interviews/${id}/move`, { stage, position }).then((r) => r.data),
-    onError: () => {
+    onError: (error) => {
       queryClient.invalidateQueries({ queryKey: ['interviews', effectiveSeniorId] })
+      refreshBoardSeniorsOnNotExclusive(queryClient, error)
     },
     onSuccess: (updated, variables) => {
       queryClient.invalidateQueries({ queryKey: ['interviews', effectiveSeniorId] })

@@ -13,7 +13,12 @@ import { DatabaseService } from '../database/database.service'
 import { projectMembers, projects, teamMembers, teams, users } from '../database/schema'
 import * as schema from '../database/schema'
 import { hasDatabaseUrl } from '../test/require-real-db'
-import { getManagerScope, isExclusivelyMine, resolveTeamManagerId } from './manager-scope'
+import {
+  exclusivelyMineIds,
+  getManagerScope,
+  isExclusivelyMine,
+  resolveTeamManagerId,
+} from './manager-scope'
 
 const ns = (n: number) => `d1e2f3a4-b5c6-4d7e-8f00-${String(n).padStart(12, '0')}`
 
@@ -270,6 +275,32 @@ describe.skipIf(!hasDatabaseUrl())(
 
       it('MANAGER is never his own: himself → false', async () => {
         expect(await isExclusivelyMine(dbSvc, MGR_A, MGR_A)).toBe(false)
+      })
+    })
+
+    describe('exclusivelyMineIds (CR-M-1: the batched form)', () => {
+      it.each([
+        ['MGR_A', MGR_A],
+        ['MGR_B', MGR_B],
+        ['MGR_C', MGR_C],
+      ])(
+        '%s: the batch answers exactly what isExclusivelyMine answers per user',
+        async (_l, mgr) => {
+          const asked = [...allUserIds, ns(999)]
+          const perUser = new Set<string>()
+          for (const id of asked) if (await isExclusivelyMine(dbSvc, mgr, id)) perUser.add(id)
+          const batch = await exclusivelyMineIds(dbSvc, mgr, asked)
+          expect([...batch].sort()).toEqual([...perUser].sort())
+        },
+      )
+
+      it('own, shared and foreign seniors in one ask', async () => {
+        const batch = await exclusivelyMineIds(dbSvc, MGR_A, [
+          SENIOR_A,
+          SENIOR_SHARED,
+          SENIOR_OWNER,
+        ])
+        expect([...batch]).toEqual([SENIOR_A])
       })
     })
 

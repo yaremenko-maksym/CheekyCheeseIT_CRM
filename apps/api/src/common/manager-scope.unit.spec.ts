@@ -15,8 +15,10 @@ import { compileWhere } from '../finance/__test-helpers__/drizzle-where-introspe
 import {
   buildReadableUserIds,
   decideExclusive,
+  exclusivelyMineIds,
   getManagerProjectIds,
   getManagerScope,
+  groupTies,
   isExclusivelyMine,
   isLive,
   isPlaceableTarget,
@@ -290,6 +292,139 @@ describe('isExclusivelyMine — queries', () => {
     const { h, out } = run(target, { team: [{ managerId: MGR }] })
     expect(await out).toBe(false)
     expect(h.calls.map((c) => c.from)).toEqual(['users'])
+  })
+})
+
+describe('exclusivelyMineIds — batched queries (CR-M-1)', () => {
+  function run(
+    targets: unknown[],
+    ties: { team?: unknown[]; owned?: unknown[]; member?: unknown[] },
+    ids: string[] = ['u-1', 'u-2'],
+  ) {
+    const h = fakeDb((c) => {
+      if (c.from === 'users') return targets
+      if (c.from === 'team_members') return ties.team ?? []
+      if (c.from === 'projects') return ties.owned ?? []
+      if (c.from === 'project_members') return ties.member ?? []
+      return []
+    })
+    return { h, out: exclusivelyMineIds(h.db, MGR, ids) }
+  }
+
+  it('reads the targets once, then the three live tie kinds for the placeable ones', async () => {
+    const { h, out } = run(
+      [
+        { id: 'u-1', role: 'JUNIOR', createdById: null },
+        { id: 'u-2', role: 'SENIOR', createdById: null },
+        { id: 'u-adm', role: 'ADMIN', createdById: MGR },
+      ],
+      {
+        team: [{ userId: 'u-1', managerId: MGR }],
+        owned: [{ seniorId: 'u-2', dropId: 'u-1', managerId: MGR }],
+        member: [{ userId: 'u-2', managerId: MGR }],
+      },
+      ['u-1', 'u-2', 'u-adm'],
+    )
+    expect(await out).toEqual(new Set(['u-1', 'u-2']))
+
+    const [user] = byFrom(h.calls, 'users')
+    expect(user?.fields).toEqual(['id', 'role', 'createdById'])
+    expect(user?.where).toEqual({
+      sql: '"users"."id" in ($1, $2, $3)',
+      params: ['u-1', 'u-2', 'u-adm'],
+    })
+
+    const [team] = byFrom(h.calls, 'team_members', 'teams')
+    expect(team?.fields).toEqual(['userId', 'managerId'])
+    expect(team?.join?.on).toBe('"teams"."id" = "team_members"."team_id"')
+    expect(team?.where).toEqual({
+      sql: '("team_members"."user_id" in ($1, $2) and "team_members"."left_at" is null and "teams"."archived_at" is null)',
+      params: ['u-1', 'u-2'],
+    })
+
+    const [owned] = byFrom(h.calls, 'projects')
+    expect(owned?.fields).toEqual(['seniorId', 'dropId', 'managerId'])
+    expect(owned?.where).toEqual({
+      sql: '(("projects"."senior_id" in ($1, $2) or "projects"."drop_id" in ($3, $4)) and "projects"."archived_at" is null)',
+      params: ['u-1', 'u-2', 'u-1', 'u-2'],
+    })
+
+    const [member] = byFrom(h.calls, 'project_members', 'projects')
+    expect(member?.fields).toEqual(['userId', 'managerId'])
+    expect(member?.join?.on).toBe('"projects"."id" = "project_members"."project_id"')
+    expect(member?.where).toEqual({
+      sql: '("project_members"."user_id" in ($1, $2) and "project_members"."left_at" is null and "projects"."archived_at" is null)',
+      params: ['u-1', 'u-2'],
+    })
+  })
+
+  it('each user is decided on his own ties: a foreign tie (as senior or as drop) makes him not mine', async () => {
+    const targets = [
+      { id: 'u-1', role: 'SENIOR', createdById: null },
+      { id: 'u-2', role: 'JUNIOR', createdById: null },
+      { id: 'u-3', role: 'JUNIOR', createdById: null },
+    ]
+    const { out } = run(
+      targets,
+      {
+        team: [
+          { userId: 'u-1', managerId: MGR },
+          { userId: 'u-2', managerId: MGR },
+          { userId: 'u-3', managerId: MGR },
+        ],
+        owned: [
+          { seniorId: 'u-1', dropId: null, managerId: 'mgr-2' },
+          { seniorId: 'x', dropId: 'u-2', managerId: 'mgr-2' },
+        ],
+      },
+      ['u-1', 'u-2', 'u-3'],
+    )
+    expect(await out).toEqual(new Set(['u-3']))
+  })
+
+  it('no tie: his own creation only', async () => {
+    const { out } = run(
+      [
+        { id: 'u-1', role: 'SENIOR', createdById: MGR },
+        { id: 'u-2', role: 'SENIOR', createdById: 'mgr-2' },
+      ],
+      {},
+    )
+    expect(await out).toEqual(new Set(['u-1']))
+  })
+
+  it('an empty ask, or only ADMIN / MANAGER / unknown targets, reads no tie', async () => {
+    const empty = run([], {}, [])
+    expect(await empty.out).toEqual(new Set())
+    expect(empty.h.calls).toEqual([])
+
+    const unplaceable = run(
+      [
+        { id: 'u-1', role: 'ADMIN', createdById: MGR },
+        { id: 'u-2', role: 'MANAGER', createdById: MGR },
+      ],
+      { team: [{ userId: 'u-1', managerId: MGR }] },
+    )
+    expect(await unplaceable.out).toEqual(new Set())
+    expect(unplaceable.h.calls.map((c) => c.from)).toEqual(['users'])
+  })
+})
+
+describe('groupTies', () => {
+  it('groups tie rows per user and drops a row without a user', () => {
+    expect(
+      groupTies([
+        { userId: 'u-1', managerId: MGR },
+        { userId: null, managerId: MGR },
+        { userId: 'u-2', managerId: null },
+        { userId: 'u-1', managerId: 'mgr-2' },
+      ]),
+    ).toEqual(
+      new Map([
+        ['u-1', [{ managerId: MGR }, { managerId: 'mgr-2' }]],
+        ['u-2', [{ managerId: null }]],
+      ]),
+    )
   })
 })
 
