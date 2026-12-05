@@ -474,5 +474,32 @@ describe.skipIf(!hasDatabaseUrl())(
       expect(settled.obligation.status).toBe('PAID')
       expect(settled.created.find((c) => c.type === 'SENIOR_INCOME')?.amount).toBeDefined()
     })
+
+    it('a retained IOU cannot be reopened: delete and admin edit are refused, nothing changes', async () => {
+      const { payoutId } = await payOwnIncome(DROP, 1000)
+      const drop = await iou(payoutId, 'DROP_PENDING_PAYOUT')
+      await expect(
+        svc.adminDeleteTransaction(drop.tx.id, 'reopen attempt', ADMIN_MAKSYM),
+      ).rejects.toMatchObject({
+        response: expect.objectContaining({
+          code: 'FINANCE_DELETE_LINKED_TO_PAYOUT_REQUEST_FORBIDDEN',
+        }),
+      })
+      await expect(
+        svc.adminUpdateTransaction(drop.tx.id, { amount: 1 } as never, ADMIN_MAKSYM),
+      ).rejects.toMatchObject({
+        response: expect.objectContaining({
+          code: 'FINANCE_EDIT_LINKED_TO_PAYOUT_REQUEST_FORBIDDEN',
+        }),
+      })
+      expect(
+        await dbSvc.db.query.transactions.findFirst({ where: eq(transactions.id, drop.tx.id) }),
+      ).toEqual(drop.tx)
+      expect(
+        await dbSvc.db.query.pendingObligations.findFirst({
+          where: eq(pendingObligations.id, drop.obligation.id),
+        }),
+      ).toEqual(drop.obligation)
+    })
   },
 )
