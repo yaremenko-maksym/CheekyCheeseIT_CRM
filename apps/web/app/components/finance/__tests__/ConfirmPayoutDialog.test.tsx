@@ -45,6 +45,7 @@ const invalidateQueriesMock = vi.fn()
 let capturedMutationFn: (() => Promise<unknown>) | undefined
 let capturedOnSuccess: (() => void) | undefined
 let mutationError: unknown = null
+const resetMock = vi.fn()
 
 vi.mock('@tanstack/react-query', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@tanstack/react-query')>()
@@ -68,6 +69,7 @@ vi.mock('@tanstack/react-query', async (importOriginal) => {
         },
         isPending: false,
         error: mutationError,
+        reset: resetMock,
       }
     },
   }
@@ -442,5 +444,17 @@ describe('ConfirmPayoutDialog — a definite failure is inline (§9.2, SOL3-M-8)
     mutationError = new UnknownOutcomeError(new Error('x'))
     render(<ConfirmPayoutDialog tx={makeTx()} onClose={vi.fn()} />)
     expect(screen.queryByRole('alert')).toBeNull()
+  })
+})
+
+describe('ConfirmPayoutDialog — a failure does not follow to the next payout (SOL4-L-1)', () => {
+  it('the mutation is reset when the dialog closes or shows another row', () => {
+    const { rerender } = render(<ConfirmPayoutDialog tx={makeTx()} onClose={vi.fn()} />)
+    resetMock.mockClear()
+    rerender(<ConfirmPayoutDialog tx={null} onClose={vi.fn()} />)
+    expect(resetMock).toHaveBeenCalled()
+    resetMock.mockClear()
+    rerender(<ConfirmPayoutDialog tx={makeTx({ id: 'other-payout' })} onClose={vi.fn()} />)
+    expect(resetMock).toHaveBeenCalled()
   })
 })

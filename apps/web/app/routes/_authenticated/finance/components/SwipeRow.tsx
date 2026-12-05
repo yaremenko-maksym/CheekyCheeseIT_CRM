@@ -1,5 +1,6 @@
 import { useRef, useState, type MouseEvent, type PointerEvent, type ReactNode } from 'react'
 import type { LucideIcon } from 'lucide-react'
+import { toast } from 'sonner'
 import { cn } from '@/lib/utils'
 
 export type SwipeTileTone = 'primary' | 'edit' | 'del'
@@ -107,7 +108,12 @@ export function SwipeRow({ tiles, children }: { tiles: SwipeTile[]; children: Re
                 t.disabledReason && 'opacity-50',
               )}
               onClick={() => {
-                if (t.disabledReason) return
+                // SOL4-L-2: the tiles are aria-hidden; a tap on a held one says why (visible, and
+                // announced through the toaster's status region). The tray stays open.
+                if (t.disabledReason) {
+                  toast(t.disabledReason)
+                  return
+                }
                 setOpen(false)
                 t.run()
               }}

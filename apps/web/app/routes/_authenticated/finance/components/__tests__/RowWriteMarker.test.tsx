@@ -100,6 +100,41 @@ describe('money action while the outcome is unknown', () => {
     expect(onValidate).not.toHaveBeenCalled()
   })
 
+  it('SOL4-M-1: every write on the row is held with the same reason (delete, receipt, edit)', async () => {
+    await unknownFail()
+    const onDelete = vi.fn()
+    const onAttachReceipt = vi.fn()
+    const onAdminEdit = vi.fn()
+    const items = buildRowActionItems(
+      pendingIncome,
+      'ADMIN',
+      'me',
+      { onValidate: vi.fn(), onDelete, onAttachReceipt, onAdminEdit },
+      tr,
+    )
+    for (const key of ['delete', 'receipt', 'edit']) {
+      const item = items.find((i) => i.key === key)
+      expect(item?.disabledReason).toBe('Недоступно: результат попередньої дії ще невідомий')
+      item?.run()
+    }
+    expect(onDelete).not.toHaveBeenCalled()
+    expect(onAttachReceipt).not.toHaveBeenCalled()
+    expect(onAdminEdit).not.toHaveBeenCalled()
+  })
+
+  it('SOL4-M-1: adding a salary part (a new row, not a write on this one) is not held', async () => {
+    const salary = { ...pendingIncome, id: 'sal-1', type: 'SALARY' } as TransactionDto
+    await trackRowWrite(salary, () =>
+      Promise.reject(Object.assign(new Error('x'), { response: { status: 504 } })),
+    ).catch(() => undefined)
+    const onAddSalaryPart = vi.fn()
+    const items = buildRowActionItems(salary, 'ADMIN', 'me', { onAddSalaryPart }, tr)
+    const part = items.find((i) => i.key === 'part')
+    expect(part?.disabledReason).toBeUndefined()
+    part?.run()
+    expect(onAddSalaryPart).toHaveBeenCalledOnce()
+  })
+
   it('without a write the item runs as before', () => {
     const onValidate = vi.fn()
     const items = buildRowActionItems(pendingIncome, 'ADMIN', 'me', { onValidate }, tr)

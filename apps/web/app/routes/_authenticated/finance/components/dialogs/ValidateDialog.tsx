@@ -29,7 +29,12 @@ import {
 import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
 import { financeApi } from '../../api'
-import { ROW_WRITE_NETWORK_MODE, isUnknownOutcome, trackRowWrite } from '../../row-writes'
+import {
+  ROW_WRITE_NETWORK_MODE,
+  getRowWrite,
+  isUnknownOutcome,
+  trackRowWrite,
+} from '../../row-writes'
 import { ReceiptPanel } from './receipt-panel'
 import {
   fmtAmount,
@@ -102,7 +107,8 @@ export function ValidateDialog({
       onClose()
       return
     }
-    const nextTx = queue[currentIndex + 1]
+    // SOL4-M-2: skip a row whose write is pending or unknown (§9.2: it is held).
+    const nextTx = queue.slice(currentIndex + 1).find((q) => !getRowWrite(q.id))
     if (nextTx) {
       onAdvance(nextTx)
     } else {

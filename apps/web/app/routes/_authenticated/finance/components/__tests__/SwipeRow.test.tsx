@@ -5,6 +5,8 @@
 import { describe, expect, it, vi } from 'vitest'
 import { fireEvent, render, screen } from '@testing-library/react'
 import { Pencil, Trash2 } from 'lucide-react'
+vi.mock('sonner', () => ({ toast: vi.fn() }))
+import { toast } from 'sonner'
 import { SWIPE_TILE_TONE, SwipeRow, tileWidth, type SwipeTile } from '../SwipeRow'
 
 // OKLCH -> linear sRGB (Björn Ottosson's matrices), then the WCAG relative luminance.
@@ -97,6 +99,8 @@ describe('SwipeRow', () => {
     fireEvent.click(tile)
     expect(run).not.toHaveBeenCalled()
     expect(screen.getByTestId('swipe-row')).toHaveAttribute('data-open', 'true')
+    // SOL4-L-2: the reason is shown (and announced by the toaster)
+    expect(toast).toHaveBeenCalledWith('Недоступно: результат попередньої дії ще невідомий')
   })
 
   it('a short swipe springs back; a tap on an open row closes it without opening the detail', () => {

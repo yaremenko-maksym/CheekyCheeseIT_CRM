@@ -213,6 +213,12 @@ export function ConfirmPayoutDialog({ tx, onClose }: ConfirmPayoutDialogProps) {
     },
   })
 
+  // SOL4-L-1: a failure belongs to its payout; closing or switching rows clears it.
+  const { reset: resetMutation } = mutation
+  useEffect(() => {
+    resetMutation()
+  }, [tx?.id, resetMutation])
+
   function handleClose() {
     setRecipientAdminId('')
     setMethod('CRYPTO')

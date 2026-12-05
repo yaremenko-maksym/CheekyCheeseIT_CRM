@@ -85,14 +85,14 @@ export function buildRowActionItems(
   const items: RowActionItem[] = []
   const write = getRowWrite(id)
   // §9.2 P1: the money action and every duplicate of it (detail button, «…» item, swipe tile,
-  // key `A`) is held while a write on the row runs or its outcome is unknown.
+  // key `A`) is held while a write on the row runs or its outcome is unknown. SOL4-M-1: so is
+  // every other write on this row (delete, receipt, edit), which the one-write-per-row guard
+  // refuses anyway; only «Додати частину зарплати» (a new row) stays.
   const held = write ? tr(write.phase === 'unknown' ? HELD_UNKNOWN : HELD_PENDING) : undefined
   const add = (on: boolean, item: RowActionItem) => {
     if (!on) return
     items.push(
-      held && item.kind === 'primary'
-        ? { ...item, run: () => undefined, disabledReason: held }
-        : item,
+      held && item.key !== 'part' ? { ...item, run: () => undefined, disabledReason: held } : item,
     )
   }
 
