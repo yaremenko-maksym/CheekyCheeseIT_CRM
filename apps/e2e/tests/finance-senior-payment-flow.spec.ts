@@ -21,7 +21,16 @@
  * Why a dedicated file: keeps the regression suite isolated, so future
  * changes to the broader finance flow don't accidentally mask either bug.
  */
-import { test, expect, USERS, PROJECTS, mockAuthAs, API_GLOB, API_RE } from './fixtures'
+import {
+  test,
+  expect,
+  openRowMenu,
+  USERS,
+  PROJECTS,
+  mockAuthAs,
+  API_GLOB,
+  API_RE,
+} from './fixtures'
 import { loadMessages, assertInCatalog } from '../fixtures/catalog'
 
 const PROJECT_ID = PROJECTS[0]!.id
@@ -197,6 +206,7 @@ test.describe('SENIOR submits payment flow (regression for PR #56 Bug 1)', () =>
       asSenior.getByTestId(`row-pay-payout-${pendingPaymentIncome.id}`),
     ).not.toBeVisible()
     // No row-level «Выплатить» (pay-salary) pill anywhere either.
+    await openRowMenu(asSenior, pendingPaymentIncome.id)
     await expect(
       asSenior.getByTestId(`tx-row-pay-salary-${pendingPaymentIncome.id}`),
     ).not.toBeVisible()
@@ -228,6 +238,7 @@ test.describe('SENIOR submits payment flow (regression for PR #56 Bug 1)', () =>
     await expect(asSenior.getByTestId('tx-status-badge-pending').first()).toBeVisible()
     // SENIOR_INCOME row should not carry any pay-out pill while PENDING.
     await expect(asSenior.getByTestId(`row-pay-payout-${pendingTx.id}`)).not.toBeVisible()
+    await openRowMenu(asSenior, pendingTx.id)
     await expect(asSenior.getByTestId(`tx-row-pay-salary-${pendingTx.id}`)).not.toBeVisible()
   })
 
@@ -300,6 +311,7 @@ test.describe('SENIOR submits payment flow (regression for PR #56 Bug 1)', () =>
     await expect(asSenior.getByTestId('tx-status-badge-rejected').first()).toBeVisible()
     // Rejected rows must not surface any pay-related button.
     await expect(asSenior.getByTestId(`row-pay-payout-${rejected.id}`)).not.toBeVisible()
+    await openRowMenu(asSenior, rejected.id)
     await expect(asSenior.getByTestId(`tx-row-pay-salary-${rejected.id}`)).not.toBeVisible()
   })
 

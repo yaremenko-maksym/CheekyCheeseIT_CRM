@@ -18,7 +18,16 @@
  * Pattern: page.route() mocks (mirrors finance-senior-flow.spec.ts).
  */
 
-import { test, expect, USERS, PROJECTS, mockAuthAs, API_GLOB, API_RE } from './fixtures'
+import {
+  test,
+  expect,
+  openRowMenu,
+  USERS,
+  PROJECTS,
+  mockAuthAs,
+  API_GLOB,
+  API_RE,
+} from './fixtures'
 import { loadMessages, assertInCatalog } from '../fixtures/catalog'
 
 const PROJECT_ID = PROJECTS[0]!.id
@@ -148,6 +157,7 @@ test.describe('PR-3 receipt replace — AC1: SENIOR resubmit flow', () => {
     await page.waitForLoadState('networkidle')
 
     // Edit button visible for REJECTED SENIOR_INCOME tx belonging to this SENIOR
+    await openRowMenu(page, TX_ID)
     const editBtn = page.getByTestId(`tx-row-edit-${TX_ID}`)
     await expect(editBtn).toBeVisible()
     await editBtn.click()
@@ -185,6 +195,7 @@ test.describe('PR-3 receipt replace — AC2: edit locked on non-REJECTED tx', ()
     await page.waitForLoadState('networkidle')
 
     // Edit button must not exist for PENDING tx
+    await openRowMenu(page, TX_ID)
     await expect(page.getByTestId(`tx-row-edit-${TX_ID}`)).toHaveCount(0)
   })
 })
@@ -204,6 +215,7 @@ test.describe('PR-3 receipt replace — AC3: RBAC — только SENIOR-пол
     await page.waitForLoadState('networkidle')
 
     // ADMIN sees no edit button — only SENIOR-receiver can resubmit
+    await openRowMenu(page, TX_ID)
     await expect(page.getByTestId(`tx-row-edit-${TX_ID}`)).toHaveCount(0)
   })
 })
@@ -223,6 +235,7 @@ test.describe('PR-3 receipt replace — AC4: причина отклонения
     await page.goto('/finance')
     await page.waitForLoadState('networkidle')
 
+    await openRowMenu(page, TX_ID)
     await page.getByTestId(`tx-row-edit-${TX_ID}`).click()
 
     const dialog = page.getByRole('dialog')
@@ -247,6 +260,7 @@ test.describe('PR-3 receipt replace — AC5: кнопка Отмена закр�
     await page.goto('/finance')
     await page.waitForLoadState('networkidle')
 
+    await openRowMenu(page, TX_ID)
     await page.getByTestId(`tx-row-edit-${TX_ID}`).click()
     const dialog = page.getByRole('dialog')
     await expect(dialog).toBeVisible()

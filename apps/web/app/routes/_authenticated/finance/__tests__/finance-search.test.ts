@@ -233,6 +233,18 @@ describe('applyFinanceSearch', () => {
     ).toEqual([uah, usd])
   })
 
+  it('a zero usdUah sorts every row by the stored amount, not a UAH/USD mix (CR-FIN-M-2)', () => {
+    const uah = tx({ amount: '10000', currency: 'UAH' })
+    const usd = tx({ amount: '300', currency: 'USD' })
+    const eur = tx({ amount: '200', currency: 'EUR' })
+    const broken = { ...ctx, rates: { ...RATES, usdUah: '0' } }
+    expect(applyFinanceSearch([usd, eur, uah], { sort: 'amount' }, broken).rows).toEqual([
+      uah,
+      usd,
+      eur,
+    ])
+  })
+
   it('amount ties fall back to date desc', () => {
     const older = tx({ amount: '50', txDate: '2026-10-01T00:00:00.000Z' })
     const newer = tx({ amount: '50', txDate: '2026-11-01T00:00:00.000Z' })

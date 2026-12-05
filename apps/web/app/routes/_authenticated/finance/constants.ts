@@ -350,6 +350,18 @@ export function convertAmount(
 }
 
 /**
+ * `toUsd` that refuses a missing, zero or unparseable rate (and a non-finite amount):
+ * `null` instead of `Infinity` / `NaN`. The list's amount figure and its amount sort share it.
+ */
+export function safeToUsd(
+  amount: string | number,
+  currency: string,
+  rates: ExchangeRates | undefined,
+): number | null {
+  return convertAmount(amount, currency, 'USD', rates)
+}
+
+/**
  * USD-converted amount for the transaction table («$7 777,00»). USDT is
  * pegged 1:1 to USD so it passes through. Non-USD currencies convert via the
  * NBU rates; without rates loaded we fall back to the original-currency

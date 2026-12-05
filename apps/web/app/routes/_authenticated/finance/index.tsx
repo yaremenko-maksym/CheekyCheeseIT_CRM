@@ -52,6 +52,7 @@ import { DropFinancePage } from './components/DropFinancePage'
 import { ConfirmPayoutDialog } from '@/components/finance/ConfirmPayoutDialog'
 import { CompanySharePayoutStrip } from './components/CompanySharePayoutStrip'
 import { SalaryList } from './components/SalaryList'
+import { useListedDetail } from './use-listed-detail'
 
 export const Route = createFileRoute('/_authenticated/finance/')({
   component: FinancePage,
@@ -123,7 +124,6 @@ function FinancePage() {
   // dialog is currently open. Visible only to ADMIN (the row
   // button itself is hidden for other roles — see TransactionRow).
   const [confirmPayoutTx, setConfirmPayoutTx] = useState<TransactionDto | null>(null)
-  const [detailTx, setDetailTx] = useState<TransactionDto | null>(null)
   // task-receipts-frontend. Row-icon entry point — opens AttachReceiptSheet
   // for the clicked tx (attach if it has no receipt yet, replace otherwise).
   const [attachReceiptTx, setAttachReceiptTx] = useState<TransactionDto | null>(null)
@@ -186,6 +186,8 @@ function FinancePage() {
       financeApi.getTransactions(effectiveShowDeleted ? { includeDeleted: 'true' } : undefined),
     enabled: !isDrop,
   })
+  // CR-FIN-M-1: the detail keeps an id and reads the current row, so docked / split actions refresh it.
+  const [detailTx, setDetailTx] = useListedDetail(transactions, txLoading)
 
   const { data: rates } = useQuery<ExchangeRates>({
     queryKey: ['exchange-rate', 'today'],

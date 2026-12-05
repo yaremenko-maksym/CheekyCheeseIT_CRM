@@ -1,7 +1,7 @@
 import { COMPANY_ACCOUNT_LABEL, transactionBusinessDay, type TransactionDto } from '@crm/shared'
 import { formatAmount } from '@/lib/format-amount'
 import { displayCounterpartyLabel } from './components/counterparty-label'
-import { toUsd, type ExchangeRates } from './constants'
+import { safeToUsd, type ExchangeRates } from './constants'
 
 /** U+2212 and «+»: the glyph is spoken as a word («мінус» / «плюс»), never a hyphen-minus. */
 export type AmountSign = '−' | '+'
@@ -66,9 +66,14 @@ export function amountFigure(
   rates: ExchangeRates | undefined,
 ): AmountFigure {
   const sign = amountSign(tx, role, currentUserId)
-  const approx = !!rates && tx.currency !== 'USD' && tx.currency !== 'USDT'
+  // A missing or broken rate shows the stored currency (SOL-M-1), never «≈ +Infinity USD».
+  const usd =
+    tx.currency !== 'USD' && tx.currency !== 'USDT'
+      ? safeToUsd(tx.amount, tx.currency, rates)
+      : null
+  const approx = usd !== null
   const text = approx
-    ? `≈ ${sign}${formatAmount(toUsd(tx.amount, tx.currency, rates), 'USD')}`
+    ? `≈ ${sign}${formatAmount(usd, 'USD')}`
     : `${sign}${formatAmount(tx.amount, tx.currency)}`
   return { text, tone: amountTone(sign, tx), approx }
 }

@@ -10,7 +10,7 @@ import {
   transactionTypeSchema,
   type TransactionDto,
 } from '@crm/shared'
-import { toUsd, type ExchangeRates } from './constants'
+import { safeToUsd, type ExchangeRates } from './constants'
 import { counterpartyTitle } from './list-view'
 import { compareTxByDate } from './sort'
 
@@ -113,12 +113,17 @@ const ukCollator = new Intl.Collator('uk')
 
 /**
  * Amount by the displayed USD value (M6, behaviour change against the raw `parseFloat` order).
- * Without rates nothing is converted, so the stored amount orders the list (§6.2).
+ * Without usable rates nothing is converted, so the stored amount orders the list (§6.2).
  */
 function amountKey(tx: TransactionDto, rates: ExchangeRates | undefined): number {
-  if (!rates) return parseFloat(tx.amount)
-  const usd = toUsd(tx.amount, tx.currency, rates)
-  return Number.isFinite(usd) ? usd : parseFloat(tx.amount)
+  return (rates ? safeToUsd(tx.amount, tx.currency, rates) : null) ?? parseFloat(tx.amount)
+}
+
+/** Rates every currency can convert with; a zero or broken rate counts as none, for every row alike. */
+function usableRates(rates: ExchangeRates | undefined): ExchangeRates | undefined {
+  return rates && safeToUsd(1, 'UAH', rates) !== null && safeToUsd(1, 'EUR', rates) !== null
+    ? rates
+    : undefined
 }
 
 function comparator(
@@ -126,7 +131,7 @@ function comparator(
   dir: FinanceDir,
   ctx: FinanceListContext,
 ): (a: TransactionDto, b: TransactionDto) => number {
-  const { rates } = ctx
+  const rates = usableRates(ctx.rates)
   const title = (tx: TransactionDto) =>
     counterpartyTitle(tx, ctx.role, ctx.currentUserId, ctx.companyLabel)
   const mul = dir === 'asc' ? 1 : -1

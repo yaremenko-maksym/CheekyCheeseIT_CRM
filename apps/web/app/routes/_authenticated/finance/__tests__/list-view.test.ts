@@ -161,4 +161,14 @@ describe('amountFigure (§3.5, one figure for the list and the table)', () => {
     expect(f.approx).toBe(false)
     expect(f.text).toContain('4')
   })
+  it('a zero or unparseable rate keeps the stored currency, never Infinity / NaN (SOL-M-1)', () => {
+    for (const usdUah of ['0', 'abc']) {
+      const f = amountFigure(tx({ amount: '4000', currency: 'UAH' }), 'ADMIN', ME, {
+        ...RATES,
+        usdUah,
+      })
+      expect(f.approx).toBe(false)
+      expect(f.text).not.toMatch(/Infinity|NaN|≈/)
+    }
+  })
 })
