@@ -6,6 +6,7 @@ vi.mock('./senior-share-snapshot.util', () => ({
 }))
 
 import type { DatabaseService } from '../database/database.service'
+import { compileWhere } from './__test-helpers__/drizzle-where-introspection'
 import {
   NO_DROP_CUT,
   NO_SENIOR_CUT,
@@ -145,6 +146,9 @@ describe('readSeniorCutSnapshot', () => {
       source: 'USER_DEFAULT',
     })
     expect(resolveSeniorShareSnapshot).toHaveBeenCalledWith(d, project, senior)
+    const query = findFirst.mock.calls[0]?.[0] as { where: unknown; columns: unknown }
+    expect(compileWhere(query.where).params).toEqual(['s'])
+    expect(query.columns).toEqual({ id: true, role: true, seniorSharePercent: true })
   })
   it('is 0 for an ADMIN senior', async () => {
     const findFirst = vi.fn().mockResolvedValue({ id: 's', role: 'ADMIN', seniorSharePercent: 26 })
@@ -171,6 +175,9 @@ describe('readDropCutSnapshot', () => {
       readDropCutSnapshot(dbtx, { dropId: 'd', dropSharePercentOverride: null }),
     ).resolves.toEqual({ value: 4, source: 'USER_DEFAULT' })
     expect(findFirst).toHaveBeenCalledTimes(1)
+    const query = findFirst.mock.calls[0]?.[0] as { where: unknown; columns: unknown }
+    expect(compileWhere(query.where).params).toEqual(['d'])
+    expect(query.columns).toEqual({ dropSharePercent: true })
   })
   it('reads nothing on a project without a drop', async () => {
     const findFirst = vi.fn()

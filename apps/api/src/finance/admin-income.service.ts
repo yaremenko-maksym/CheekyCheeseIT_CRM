@@ -17,7 +17,7 @@ import { resolveSeniorShareSnapshot } from './senior-share-snapshot.util'
 import { backdateAuditRow } from './transaction-date-audit.util'
 import { resolveTransactionDateWithPolicy } from './transaction-date-policy'
 import { TransactionLifecycleService } from './transaction-lifecycle.service'
-import { periodMonthAtInsert, withPeriodMonth } from './period-month.util'
+import { kyivPeriodMonth, periodMonthAtInsert, withPeriodMonth } from './period-month.util'
 import { resolveManagerShareSnapshot } from './manager-share-snapshot.util'
 import {
   NO_DROP_CUT,
@@ -208,7 +208,7 @@ export class AdminIncomeService {
         // PR 5b (AC 1): the project's senior is the calling ADMIN and it has no drop (refused
         // above), so the company books no cut: both snapshots are 0 from the new period on.
         const shareSnapshots = await shareSnapshotColumns(
-          periodMonthAtInsert({ type: 'ADMIN_INCOME', txDate: dateDecision.txDate }),
+          kyivPeriodMonth(dateDecision.txDate),
           {},
           async () => ({ senior: NO_SENIOR_CUT, drop: NO_DROP_CUT }),
         )
@@ -421,17 +421,16 @@ export class AdminIncomeService {
       ? await this.db.db.query.users.findFirst({ where: eq(users.id, project.dropId) })
       : null
 
-    const seniorSnapshot = senior
-      ? await resolveSeniorShareSnapshot(
-          this.db.db,
-          { seniorSharePercentOverride: project.seniorSharePercentOverride },
-          { id: senior.id, seniorSharePercent: senior.seniorSharePercent },
-        )
-      : null
     // PR 5b: the senior cut the company owes (null when it owes none — an ADMIN senior, or a
     // manager-owned project, owner decision 2026-12-03).
     const seniorCut =
-      senior && seniorSnapshot && owesSeniorCut(project, senior) ? seniorSnapshot : null
+      senior && owesSeniorCut(project, senior)
+        ? await resolveSeniorShareSnapshot(
+            this.db.db,
+            { seniorSharePercentOverride: project.seniorSharePercentOverride },
+            { id: senior.id, seniorSharePercent: senior.seniorSharePercent },
+          )
+        : null
     const dropSnapshot = drop
       ? resolveDropShare(
           { dropSharePercentOverride: project.dropSharePercentOverride },
@@ -458,7 +457,7 @@ export class AdminIncomeService {
         const managerShare = await resolveManagerShareSnapshot(dbtx, project.id)
         // PR 5b (AC 1): the cuts this income books, snapshotted on the income itself.
         const shareSnapshots = await shareSnapshotColumns(
-          periodMonthAtInsert({ type: 'ADMIN_INCOME', txDate: dateDecision.txDate }),
+          kyivPeriodMonth(dateDecision.txDate),
           {},
           async () => ({ senior: seniorCut ?? NO_SENIOR_CUT, drop: dropSnapshot ?? NO_DROP_CUT }),
         )

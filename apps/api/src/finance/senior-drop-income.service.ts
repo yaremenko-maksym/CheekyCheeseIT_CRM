@@ -14,7 +14,7 @@ import { resolveDropShare } from './drop-share-resolver'
 import { resolveTransactionDateWithPolicy } from './transaction-date-policy'
 import { findActiveTeamsForUser } from './active-teams.util'
 import { assertReceiptDocumentBindable } from './receipt.util'
-import { periodMonthAtInsert, withPeriodMonth } from './period-month.util'
+import { kyivPeriodMonth, withPeriodMonth } from './period-month.util'
 import {
   NO_SENIOR_CUT,
   isManagerOwnedProject,
@@ -180,7 +180,7 @@ export class SeniorDropIncomeService {
         // (0 without a drop). Senior% is 0 on a manager-owned project (owner decision
         // 2026-12-03); a legacy period keeps writing only the senior%.
         const shareSnapshots = await shareSnapshotColumns(
-          periodMonthAtInsert({ type: 'SENIOR_INCOME', txDate }),
+          kyivPeriodMonth(txDate),
           { seniorSharePercent: resolved.value, seniorSharePercentSource: resolved.source },
           async () => ({
             senior: isManagerOwnedProject(project) ? NO_SENIOR_CUT : resolved,
@@ -366,7 +366,7 @@ export class SeniorDropIncomeService {
         // project (owner decision 2026-12-03). Read on the base connection, like the senior
         // share everywhere else (team memberships are committed data).
         const shareSnapshots = await shareSnapshotColumns(
-          periodMonthAtInsert({ type: 'DROP_INCOME', txDate }),
+          kyivPeriodMonth(txDate),
           { dropSharePercent: resolvedDrop.value, dropSharePercentSource: resolvedDrop.source },
           async () => ({
             senior: await readSeniorCutSnapshot(this.db.db, project),
