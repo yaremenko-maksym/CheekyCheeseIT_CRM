@@ -252,19 +252,40 @@ test.describe('AC3 — Manual payout confirmation: ADMIN only', () => {
   // One test per role, each requesting ONLY its own fixture. Requesting two role fixtures in a
   // single test instantiates both on the same `page` and the last `mockAuthAs` wins — a combined
   // JUNIOR/HR loop here ran as HR and asserted nothing about JUNIOR.
-  async function expectNoConfirmPayoutButton(page: Page) {
+  // SEC-FIN2-L-1/L-2: the list holds the payout row AND the viewer's own salary; the salary must
+  // render (the page really drew the list), and only then is the absence checked. HR / JUNIOR get
+  // the salary list, which has no row menu at all, so no menu and no confirm item can exist.
+  async function expectNoConfirmPayoutButton(page: Page, viewerId: string) {
     await mockPayoutDetailRoutes(page)
+    await page.route(new RegExp(`${API_RE}/transactions(\\?.*)?$`), (r) => {
+      if (r.request().method() !== 'GET') return r.fallback()
+      return jsonOk(r, [
+        makePayoutTxRow(),
+        makePayoutTxRow({
+          id: 'own-salary-p8',
+          type: 'SALARY',
+          status: 'PAID',
+          amount: '777.00',
+          currency: 'USD',
+          senderId: null,
+          receiverId: viewerId,
+          salaryMonth: '2026-05',
+          payoutRequestId: null,
+        }),
+      ])
+    })
     await page.goto('/finance')
-    await expect(page.getByTestId('finance-page')).toBeVisible()
+    await expect(page.getByText(/777[,.]00/).first()).toBeVisible()
+    await expect(page.getByTestId(`tx-row-menu-${PAYOUT_TX_ID}`)).toHaveCount(0)
     await expect(page.getByTestId(`confirm-payout-button-${PAYOUT_TX_ID}`)).toHaveCount(0)
   }
 
   test('JUNIOR does NOT see the confirm-payout button', async ({ asJunior }) => {
-    await expectNoConfirmPayoutButton(asJunior)
+    await expectNoConfirmPayoutButton(asJunior, USERS.junior.id)
   })
 
   test('HR does NOT see the confirm-payout button', async ({ asHr }) => {
-    await expectNoConfirmPayoutButton(asHr)
+    await expectNoConfirmPayoutButton(asHr, USERS.hr.id)
   })
 })
 

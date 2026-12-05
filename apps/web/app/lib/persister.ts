@@ -16,6 +16,12 @@ import { get, set, del } from 'idb-keyval'
 /** The one persisted key; every purge deletes exactly this (see KEY CONTRACT above). */
 export const PERSIST_KEY = 'crm-query-cache'
 
+/**
+ * The finance row-write markers (`routes/_authenticated/finance/row-writes.ts`): tx ids and states
+ * of one user's writes, so they go with the cache on every user switch (SEC-FIN2-L-1).
+ */
+export const ROW_WRITES_STORAGE_KEY = 'crm.finance.row-writes.v1'
+
 /** How long a reload waits for the persisted copy to go before it reloads anyway. */
 export const PURGE_BEFORE_RELOAD_MS = 1500
 
@@ -39,6 +45,11 @@ let persistingStopped = false
  */
 export function purgePersistedBeforeReload(): Promise<void> {
   persistingStopped = true
+  try {
+    localStorage.removeItem(ROW_WRITES_STORAGE_KEY)
+  } catch {
+    // storage disabled: nothing was stored either
+  }
   // cleared only once the delete succeeds; a failed or unfinished delete is retried on the next boot
   markPurgePending(true)
   let timer: ReturnType<typeof setTimeout> | undefined

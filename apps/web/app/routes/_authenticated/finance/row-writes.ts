@@ -2,6 +2,7 @@ import { useSyncExternalStore } from 'react'
 import { msg } from '@lingui/core/macro'
 import { getAxiosStatus, parseApiErrorEnvelope } from '@/lib/axios-utils'
 import { i18n } from '@/lib/i18n'
+import { ROW_WRITES_STORAGE_KEY } from '@/lib/persister'
 
 /**
  * §9.2 row writes, «Optimism: None»: the row keeps its status while a write runs and shows
@@ -23,7 +24,8 @@ interface RowLike {
   deletedAt?: string | null | undefined
 }
 
-const STORAGE_KEY = 'crm.finance.row-writes.v1'
+// Cleared with the query cache on logout, login-as, impersonation exit and a 401 (SEC-FIN2-L-1).
+const STORAGE_KEY = ROW_WRITES_STORAGE_KEY
 const GATEWAY_STATUSES = new Set([502, 504, 524])
 
 /** Offline before sending: a definite failure, nothing left the browser (§9.3). */
