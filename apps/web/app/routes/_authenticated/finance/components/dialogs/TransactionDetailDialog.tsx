@@ -462,7 +462,10 @@ export function TransactionDetailDialog({
   return (
     <>
       <Dialog open={!!tx} onOpenChange={(o) => !o && onClose()}>
-        <CrmDialogContent maxWidth={d.showReceiptPanel ? 'sm:max-w-5xl' : 'sm:max-w-lg'}>
+        <CrmDialogContent
+          // Stryker disable next-line StringLiteral: layout-only classes; jsdom computes no layout, the per-width fidelity review checks them
+          maxWidth={d.showReceiptPanel ? 'sm:max-w-5xl' : 'sm:max-w-lg'}
+        >
           <CrmDialogHeader>
             <DialogTitle className="flex items-center gap-2.5 text-base">
               {row && (
@@ -590,6 +593,7 @@ function useTransactionDetail(tx: TransactionDto | null) {
   // SOL3-M-6: «Оновити» re-reads the detail too; a fresh answer in another state ends the marker,
   // also for a row the list no longer returns (deleted with the switch off).
   useEffect(() => {
+    // Stryker disable next-line LogicalOperator: TanStack sets data and dataUpdatedAt together, so `||` takes the same branch
     if (detail && detailUpdatedAt) settleRowWrites([detail], detailUpdatedAt)
   }, [detail, detailUpdatedAt])
 
@@ -597,6 +601,7 @@ function useTransactionDetail(tx: TransactionDto | null) {
     queryKey: ['exchange-rate', 'today'],
     queryFn: () => api.get<ExchangeRates>('/finance/exchange-rate').then((r) => r.data),
     enabled: !!tx,
+    // Stryker disable next-line ArithmeticOperator: a cache lifetime; no test runs long enough to tell an hour from a minute
     staleTime: 1000 * 60 * 60,
   })
 
@@ -647,6 +652,7 @@ function useTransactionDetail(tx: TransactionDto | null) {
 function TransactionDetailBody({
   d,
   onAttach,
+  // Stryker disable next-line BooleanLiteral: `stacked` only drops the md two-column grid class; layout-only classes; jsdom computes no layout, the per-width fidelity review checks them
   stacked = false,
 }: {
   d: TransactionDetailState
@@ -688,7 +694,14 @@ function TransactionDetailBody({
   // info section on top — receipt slides below to keep the form-like
   // reading order natural on narrow screens.
   return (
-    <div className={cn('grid grid-cols-1 gap-6', !stacked && 'md:grid-cols-[40%_1fr]')}>
+    <div
+      className={cn(
+        // Stryker disable next-line StringLiteral: layout-only classes; jsdom computes no layout, the per-width fidelity review checks them
+        'grid grid-cols-1 gap-6',
+        // Stryker disable next-line StringLiteral,ConditionalExpression,LogicalOperator,BooleanLiteral: layout-only classes; jsdom computes no layout, the per-width fidelity review checks them
+        !stacked && 'md:grid-cols-[40%_1fr]',
+      )}
+    >
       <div className="space-y-0 min-w-0">
         {unknownBanner}
         {info}
@@ -747,6 +760,7 @@ function TransactionInfoBlock({
   const remainingToPay = settlement?.remaining ?? 0
   // SOL-M-2: the same signed, viewer-aware figure as the row (an expense keeps its «−»).
   const { user } = useAuth()
+  // Stryker disable next-line StringLiteral: amountSign only compares the role with 'ADMIN', so any other fallback string signs the same
   const figure = amountFigure(tx, user?.role ?? '', user?.id, rates)
 
   return (
