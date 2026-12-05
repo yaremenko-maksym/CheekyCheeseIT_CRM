@@ -57,6 +57,7 @@ const SEARCH_DEBOUNCE_MS = 250
 
 /** The grouped-rows card shared by the phone / tablet lists. */
 export const LIST_CARD =
+  // Stryker disable next-line StringLiteral: layout-only classes; jsdom computes no layout, the per-width fidelity review checks them
   'overflow-hidden rounded-2xl border border-border bg-surface [&>li+li]:border-t [&>li+li]:border-border/60'
 
 export interface TransactionListProps {
@@ -145,6 +146,7 @@ export function RowStatusPill({ tx }: { tx: TransactionDto }) {
   if (tx.status === 'PAID') return null
   return (
     <span
+      // Stryker disable next-line StringLiteral: pill shape classes only; jsdom computes no layout, the per-width fidelity review checks them
       className={cn('rounded-full border px-2 text-xs leading-5', STATUS_COLORS[tx.status])}
       // The historical status-badge id the E2E specs read (TransactionRow kept it too).
       data-testid={`tx-status-badge-${tx.status.toLowerCase()}`}
@@ -220,6 +222,7 @@ export function TransactionList({
   const sentinel = useRef<HTMLDivElement>(null)
   useEffect(() => {
     const node = sentinel.current
+    // Stryker disable next-line LogicalOperator: the sentinel exists exactly when there is more, so `!node && !hasMore` equals `!node || !hasMore`
     if (!node || !hasMore || typeof IntersectionObserver === 'undefined') return
     const io = new IntersectionObserver((entries) => {
       if (entries.some((e) => e.isIntersecting)) setLimit((n) => n + BATCH)
@@ -302,6 +305,7 @@ export function TransactionList({
       counterpartyTitle(tx, role, currentUserId, company),
       parties(tx, company).join(` ${t`до`} `),
       i18n._(TYPE_LABEL_MESSAGES[tx.type]),
+      // Stryker disable next-line Regex: «≈» only ever leads the figure and is followed by one space, so dropping the anchor or the `*` matches the same text
       figure.replace(/^≈\s*/, `${t`приблизно`} `),
       status,
     ]
@@ -390,11 +394,27 @@ export function TransactionList({
           groupByDay(shown).map((g) => (
             <section key={g.day} aria-label={dayLabel(g.day)}>
               <SectionHeader>{dayLabel(g.day)}</SectionHeader>
-              <ul className={cn(card, 'mx-4')}>{g.rows.map(renderRow)}</ul>
+              <ul
+                className={cn(
+                  card,
+                  // Stryker disable next-line StringLiteral: layout-only classes; jsdom computes no layout, the per-width fidelity review checks them
+                  'mx-4',
+                )}
+              >
+                {g.rows.map(renderRow)}
+              </ul>
             </section>
           ))
         ) : (
-          <ul className={cn(card, 'mx-4')}>{shown.map(renderRow)}</ul>
+          <ul
+            className={cn(
+              card,
+              // Stryker disable next-line StringLiteral: layout-only classes; jsdom computes no layout, the per-width fidelity review checks them
+              'mx-4',
+            )}
+          >
+            {shown.map(renderRow)}
+          </ul>
         )}
         {hasMore ? (
           <div ref={sentinel} aria-hidden="true" className="h-16" />
