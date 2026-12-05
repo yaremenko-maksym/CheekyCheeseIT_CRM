@@ -13,6 +13,10 @@ msgstr ""
 "Language-Team: \n"
 "Plural-Forms: \n"
 
+#: apps/web/app/components/user-profile/contract/ContractTab.tsx
+msgid "Підписаний контракт переглядає лише користувач, якому він належить, або адміністратор"
+msgstr "Підписаний контракт переглядає лише користувач, якому він належить, або адміністратор"
+
 #: apps/web/app/components/archive/UserArchiveImpact.tsx
 msgid "Відновлення можливе — пара «{pairWord}+команда» повернеться, але проєкти відновлювати окремо."
 msgstr "Відновлення можливе — пара «{pairWord}+команда» повернеться, але проєкти відновлювати окремо."
@@ -9663,6 +9667,10 @@ msgstr "Опис"
 msgid "Немає шаблону контракту для ролі «{roleLabel}»"
 msgstr "Немає шаблону контракту для ролі «{roleLabel}»"
 
+#: apps/web/app/components/user-profile/contract/ContractTab.tsx
+msgid "Попросіть адміністратора створити шаблон контракту для цієї ролі"
+msgstr "Попросіть адміністратора створити шаблон контракту для цієї ролі"
+
 #: apps/web/app/components/user-profile/resume/ResumeCompletenessPanel.tsx
 #: apps/web/app/components/user-profile/resume/ResumeFactsForm.tsx
 #: apps/web/app/components/user-profile/resume/ResumeLayoutPanel.tsx
@@ -11628,10 +11636,6 @@ msgstr "Значення за замовчуванням (необов’язк�
 #: apps/web/app/components/user-profile/resume/ResumeFactsJob.tsx
 msgid "Технології, місце роботи {position}"
 msgstr "Технології, місце роботи {position}"
-
-#: apps/web/app/components/user-profile/contract/ContractTab.tsx
-msgid "Підписаний контракт переглядає лише його власник або адміністратор"
-msgstr "Підписаний контракт переглядає лише його власник або адміністратор"
 
 #: apps/web/app/routes/_authenticated/projects/ProjectMemberDialogs.tsx
 #: apps/web/app/routes/_authenticated/projects/ProjectOverviewTab.tsx

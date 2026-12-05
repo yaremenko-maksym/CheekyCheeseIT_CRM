@@ -332,18 +332,23 @@ async function createOnboardedManager(
   return { id, email }
 }
 
-/** ADMIN session: a live, approved project of a seed senior, managed by `managerId`. Id recorded for cleanup. */
+/**
+ * ADMIN session: a live project managed by `managerId` — of a seed senior, approved; or of the given
+ * senior, left DRAFT (a draft is a tie too, owner Q1). Id recorded for cleanup.
+ */
 async function createManagedProject(
   page: Page,
   managerId: string,
   name: string,
   createdProjectIds: string[],
+  seniorEmail?: string,
 ): Promise<{ id: string; label: string }> {
   const companyName = `${name} Co`
   const { projectId } = await createSeniorProjectViaAPI(page, {
-    seniorEmail: SEED_EMAILS.seniorC,
+    seniorEmail: seniorEmail ?? SEED_EMAILS.seniorC,
     name,
     companyName,
+    skipApproval: seniorEmail !== undefined,
   })
   createdProjectIds.push(projectId)
   await expectOk(
@@ -362,11 +367,12 @@ async function createSeniorWithInterview(
   tag: string,
   createdUserIds: string[],
   createdInterviewIds: string[],
-): Promise<{ seniorId: string; name: string; companyName: string }> {
+): Promise<{ seniorId: string; email: string; name: string; companyName: string }> {
   const name = `E2E Mgr Senior ${tag}`
+  const email = `e2e-mgr-senior-${tag}@cheekycheese.dev`
   const res = await page.request.post(`${REAL_API_BASE}/api/users`, {
     data: {
-      email: `e2e-mgr-senior-${tag}@cheekycheese.dev`,
+      email,
       displayName: name,
       role: 'SENIOR',
       technicalRoles: ['BACKEND_ENGINEER'],
@@ -385,7 +391,7 @@ async function createSeniorWithInterview(
   })
   await expectOk(created, `create interview ${tag}`)
   createdInterviewIds.push(((await created.json()) as { id: string }).id)
-  return { seniorId, name, companyName }
+  return { seniorId, email, name, companyName }
 }
 
 test.describe('MANAGER role (PR 3): real API', () => {
@@ -496,7 +502,11 @@ test.describe('MANAGER role (PR 3): real API', () => {
         await expect(page.getByTestId('interviews-page')).toBeVisible({ timeout: 10_000 })
         const card = page.getByRole('button').filter({ hasText: boardA.companyName }).first()
         await expect(card).toBeVisible({ timeout: 10_000 })
-        await card.click({ force: true })
+        // his exclusive board offers the create button (the control for the shared board below)
+        await expect(
+          page.getByRole('button', { name: assertInCatalog(uk, 'Нова співбесіда') }),
+        ).toBeVisible()
+        await card.click()
         const sheet = page.getByTestId('interview-detail-sheet')
         await expect(sheet).toBeVisible({ timeout: 8_000 })
         // His exclusive senior's card is editable: the Save button is there (a shared board's is not).
@@ -520,9 +530,63 @@ test.describe('MANAGER role (PR 3): real API', () => {
         )
         expect(foreign.status()).toBe(403)
 
+        // S2: the board's own read must have answered (403) before its absence is read as a result.
+        const boardRead = page.waitForResponse(
+          (r) =>
+            new URL(r.url()).pathname === '/api/interviews' &&
+            new URL(r.url()).searchParams.get('seniorId') === boardB.seniorId,
+        )
         await page.goto(`/interviews?seniorId=${boardB.seniorId}`)
+        expect((await boardRead).status()).toBe(403)
         await expect(page.getByTestId('interviews-page')).toBeVisible({ timeout: 10_000 })
         await expect(page.getByText(boardB.companyName)).toHaveCount(0)
+      })
+
+      await test.step('S6: a senior shared with the other manager: his board is read-only', async () => {
+        const shared = await createSeniorWithInterview(
+          page,
+          `shared-${suffix}`,
+          createdUserIds,
+          createdInterviewIds,
+        )
+        // One live tie to each manager: the senior of a project of A and of a project of B.
+        await loginViaApi(page, SEED_ADMIN_EMAIL)
+        await createManagedProject(
+          page,
+          mgrA.id,
+          `Mgr A Shared ${suffix}`,
+          createdProjectIds,
+          shared.email,
+        )
+        await createManagedProject(
+          page,
+          mgrB.id,
+          `Mgr B Shared ${suffix}`,
+          createdProjectIds,
+          shared.email,
+        )
+        await loginViaApi(page, mgrA.email)
+
+        const boards = (await (
+          await page.request.get(`${REAL_API_BASE}/api/interviews/seniors`)
+        ).json()) as Array<{ id: string; canWrite: boolean }>
+        expect(boards.find((b) => b.id === shared.seniorId)?.canWrite).toBe(false)
+        expect(boards.find((b) => b.id === boardA.seniorId)?.canWrite).toBe(true)
+
+        await page.goto(`/interviews?seniorId=${shared.seniorId}`)
+        const card = page.getByRole('button').filter({ hasText: shared.companyName }).first()
+        await expect(card).toBeVisible({ timeout: 10_000 })
+        // the card rendered, so the absent create button is read from a loaded board
+        await expect(
+          page.getByRole('button', { name: assertInCatalog(uk, 'Нова співбесіда') }),
+        ).toHaveCount(0)
+        await card.click()
+        const sheet = page.getByTestId('interview-detail-sheet')
+        await expect(sheet).toBeVisible({ timeout: 8_000 })
+        await expect(
+          sheet.getByRole('button', { name: assertInCatalog(uk, 'Зберегти') }),
+        ).toHaveCount(0)
+        await page.keyboard.press('Escape')
       })
 
       await test.step('UI: /profile → he opens the contract of his junior', async () => {

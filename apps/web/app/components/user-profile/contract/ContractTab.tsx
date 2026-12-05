@@ -192,7 +192,11 @@ export function ContractTab({
             <Trans>Немає шаблону контракту для ролі «{roleLabel}»</Trans>
           </p>
           <p className="text-xs text-muted-foreground">
-            <Trans>Створіть шаблон контракту для цієї ролі, щоб сформувати контракт</Trans>
+            {canManageTemplates ? (
+              <Trans>Створіть шаблон контракту для цієї ролі, щоб сформувати контракт</Trans>
+            ) : (
+              <Trans>Попросіть адміністратора створити шаблон контракту для цієї ролі</Trans>
+            )}
           </p>
         </div>
         {canManageTemplates && (
@@ -240,7 +244,9 @@ export function ContractTab({
       className="flex items-center justify-center rounded-xl border border-dashed border-border p-6 text-center text-sm text-muted-foreground"
       data-testid="contract-signed-pdf-withheld"
     >
-      <Trans>Підписаний контракт переглядає лише його власник або адміністратор</Trans>
+      <Trans>
+        Підписаний контракт переглядає лише користувач, якому він належить, або адміністратор
+      </Trans>
     </div>
   )
 
