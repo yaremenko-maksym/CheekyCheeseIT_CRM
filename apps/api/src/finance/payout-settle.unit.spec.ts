@@ -1667,7 +1667,8 @@ describe('applyPayoutPaidCascade — drop-project IOU booking (amounts)', () => 
   const obligations = (h: H) => h.find('insert pending_obligations').map((e) => e.values!)
 
   it('books a senior IOU and a drop IOU on the GROSS income, with exact amounts / percents / sources / links', async () => {
-    const h = build(ioWorld())
+    // A third user pays, so neither share was kept at payout and both IOUs are owed.
+    const h = build({ ...ioWorld(), req: requestRow({ seniorId: OTHER_SENIOR.id }) })
     await h.svc.manualConfirmPayout(REQUEST_ID, 'COMPANY_ACCOUNT', ADMIN)
 
     const [seniorIou, dropIou] = iouRows(h)
@@ -1729,6 +1730,31 @@ describe('applyPayoutPaidCascade — drop-project IOU booking (amounts)', () => 
       },
     ])
   })
+
+  // Owner decision 2026-12-05: the payer kept its own share before paying the company, so the
+  // IOU for it is a record only — booked settled-by-retention, never open.
+  it.each([
+    ['the senior', 'senior-1', 0, 1],
+    ['the drop', 'drop-1', 1, 0],
+  ])(
+    '%s paid the payout: its own IOU is booked retained, the other stays owed',
+    async (_, payer, kept, owed) => {
+      const h = build({ ...ioWorld(), req: requestRow({ seniorId: payer }) })
+      await h.svc.manualConfirmPayout(REQUEST_ID, 'COMPANY_ACCOUNT', ADMIN)
+
+      const rows = iouRows(h)
+      const open = obligations(h)
+      expect(rows[kept]).toMatchObject({
+        recipientId: payer,
+        status: 'PAID',
+        fundingSource: 'RETAINED',
+      })
+      expect(open[kept]).toMatchObject({ creditorUserId: payer, status: 'CANCELLED' })
+      expect(open[kept]?.['closingTransactionId']).toBeUndefined()
+      expect(rows[owed]).toMatchObject({ status: 'PENDING_PAYMENT', fundingSource: null })
+      expect(open[owed]).toMatchObject({ status: 'PENDING' })
+    },
+  )
 
   it('IOUs are attributed to the acting user id (not the impersonator) and carry the payment date when one was chosen', async () => {
     const h = build(ioWorld())

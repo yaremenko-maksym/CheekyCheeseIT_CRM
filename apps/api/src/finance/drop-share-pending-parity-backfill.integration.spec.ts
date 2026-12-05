@@ -259,12 +259,16 @@ describe.skipIf(!hasDatabaseUrl())('drop-share-pending-parity backfill script (r
 
   /** Seed a historical Path-B row: a direct PAYOUT_DROP/PAID insert carrying a
    * real payout_request_id — exactly what `applyPayoutPaidCascade` used to
-   * write before this task's code fix. */
-  async function seedPathBRow(amount: string): Promise<{ txId: string; payoutRequestId: string }> {
+   * write before this task's code fix. `payer` is who paid the payout: the
+   * drop itself by default. */
+  async function seedPathBRow(
+    amount: string,
+    payer: SessionUser = DROP_A,
+  ): Promise<{ txId: string; payoutRequestId: string }> {
     const [pr] = await dbSvc.db
       .insert(payoutRequests)
       .values({
-        seniorId: DROP_A.id,
+        seniorId: payer.id,
         incomeAmount: amount,
         payableAmount: amount,
         contractAddress: '0x' + 'f'.repeat(40),
@@ -561,9 +565,11 @@ describe.skipIf(!hasDatabaseUrl())('drop-share-pending-parity backfill script (r
     expect(obligationsAfter[0]!.id).toBe(obligationsBefore[0]!.id)
   })
 
+  // A payout the project senior paid: the drop's share is owed for real, so
+  // its converted IOU settles. When the drop paid, see AC6-e2.
   it('AC6-e: round-trip equivalence — convert then settle via settleByCompany restores the EXACT pre-backfill drop balance', async () => {
     const before = await dropBalance()
-    const { txId: pathBId } = await seedPathBRow('120')
+    const { txId: pathBId } = await seedPathBRow('120', SENIOR)
 
     // Baseline: the historical PAYOUT_DROP/PAID row already counts as received.
     const baseline = await dropBalance()
@@ -599,6 +605,34 @@ describe.skipIf(!hasDatabaseUrl())('drop-share-pending-parity backfill script (r
     // Balance is back to EXACTLY the baseline — the round-trip is lossless.
     const afterSettle = await dropBalance()
     expect(afterSettle).toBeCloseTo(baseline, 6)
+  })
+
+  // Owner decision 2026-12-05: a drop that paid its own payout kept its share,
+  // so the IOU the backfill re-opened for it is a record only and is never paid.
+  it('AC6-e2: a converted row of a payout the drop paid itself cannot be settled', async () => {
+    const { txId: pathBId } = await seedPathBRow('120')
+    await runBackfill()
+    const afterBackfill = await dropBalance()
+    const obligation = await dbSvc.db.query.pendingObligations.findFirst({
+      where: and(
+        eq(pendingObligations.sourceTransactionId, pathBId),
+        eq(pendingObligations.status, 'PENDING'),
+      ),
+    })
+    expect(obligation).toBeTruthy()
+    await expect(
+      settleSvc.settleByCompany(obligation!.id, ADMIN, {
+        fundingSource: 'ADMIN_PERSONAL',
+        payerAdminId: ADMIN.id,
+        receiptExternalUrl: 'https://etherscan.io/tx/0xdsppbackfillretained01',
+      }),
+    ).rejects.toMatchObject({
+      response: expect.objectContaining({
+        code: 'FINANCE_OBLIGATION_RETAINED_SHARE_NOT_PAYABLE',
+        statusCode: 400,
+      }),
+    })
+    expect(await dropBalance()).toBeCloseTo(afterBackfill, 6)
   })
 
   it('AC6-verify: fail-loud when a target cannot get its paired obligation (receiver_id corrupted to NULL) — RAISE EXCEPTION rolls back the WHOLE conversion, including unrelated targets in the same run', async () => {

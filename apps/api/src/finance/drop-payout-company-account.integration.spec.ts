@@ -327,6 +327,49 @@ describe.skipIf(!hasDatabaseUrl())(
       return income!.id
     }
 
+    // Owner decision 2026-12-05: a drop that pays its own payout keeps its share,
+    // so its IOU is a record only and can never be settled. A drop IOU is owed
+    // for real when SOMEONE ELSE pays the drop project's income — here the
+    // project senior bundles its own SENIOR_INCOME on DROP_PROJECT_A. The
+    // settle-path guards on a drop obligation are proven on that IOU. The
+    // drop_cascade_origin guard (HIGH-1) still refuses COMPANY_ACCOUNT on it:
+    // that guard is unchanged by the retained-share fix.
+    async function seedSeniorIncomeOnDropProject(amount: string): Promise<string> {
+      await dbSvc.db
+        .insert(projects)
+        .values({
+          id: DROP_PROJECT_A,
+          name: 'DPCA Drop dd01',
+          companyName: 'DPCA DropCorp',
+          domain: 'fintech',
+          startDate: new Date('2025-01-01'),
+          seniorId: SENIOR.id,
+          dropId: DROP_A.id,
+          currency: 'USDT',
+          rate: 1000,
+        })
+        .onConflictDoNothing()
+      const [income] = await dbSvc.db
+        .insert(transactions)
+        .values(
+          withPeriodMonth({
+            type: 'SENIOR_INCOME',
+            status: 'VALIDATED',
+            amount,
+            currency: 'USDT',
+            senderLabel: 'DPCA DropCorp',
+            receiverId: SENIOR.id,
+            recipientId: SENIOR.id,
+            projectId: DROP_PROJECT_A,
+            seniorSharePercent: SENIOR_SHARE,
+            createdBy: SENIOR.id,
+            txDate: resolveTransactionDate(null),
+          }),
+        )
+        .returning()
+      return income!.id
+    }
+
     async function seedValidatedSeniorIncome(amount: string): Promise<string> {
       const [income] = await dbSvc.db
         .insert(transactions)
@@ -531,18 +574,26 @@ describe.skipIf(!hasDatabaseUrl())(
       expect(await rowsByType(pr.id, 'PAYOUT_ADMIN')).toHaveLength(0)
 
       // task-drop-share-pending-parity: the drop's slice is NOT an instant
-      // PAYOUT_DROP anymore — it is a PENDING_PAYMENT COMPANY debt, same shape
-      // as the senior's, until an ADMIN settles it with a receipt.
+      // PAYOUT_DROP. Owner decision 2026-12-05: the drop kept that slice before
+      // paying, so its IOU is a record only — booked settled-by-retention (PAID,
+      // funding RETAINED) with a CANCELLED obligation, never an open debt.
       expect(await rowsByType(pr.id, 'PAYOUT_DROP')).toHaveLength(0)
       const dropPendingRows = await rowsByType(pr.id, 'DROP_PENDING_PAYOUT')
       expect(dropPendingRows).toHaveLength(1)
       expect(parseFloat(dropPendingRows[0]!)).toBeCloseTo((I * DROP_SHARE) / 100, 6)
+      const dropIou = await dbSvc.db.query.transactions.findFirst({
+        where: and(
+          eq(transactions.payoutRequestId, pr.id),
+          eq(transactions.type, 'DROP_PENDING_PAYOUT'),
+        ),
+      })
+      expect(dropIou).toMatchObject({ status: 'PAID', fundingSource: 'RETAINED' })
 
       const dropObligations = await pendingObligationsFor(DROP_A.id)
       expect(dropObligations).toHaveLength(1)
       expect(parseFloat(dropObligations[0]!.amount)).toBeCloseTo((I * DROP_SHARE) / 100, 6)
       expect(dropObligations[0]!.debtorType).toBe('COMPANY')
-      expect(dropObligations[0]!.status).toBe('PENDING')
+      expect(dropObligations[0]!.status).toBe('CANCELLED')
 
       // Senior IOU row + obligation = I * s% = 260 (unchanged by this task).
       const expectedSenior = (I * SENIOR_SHARE) / 100
@@ -699,7 +750,9 @@ describe.skipIf(!hasDatabaseUrl())(
       })
       await svc.payPayoutRequest(pr.id, HASH, DROP_A)
 
-      // Settle BOTH obligations that arose from this one payout.
+      // Settle the senior's obligation. The drop's own share was kept at payout
+      // (owner decision 2026-12-05): its IOU is already booked settled-by-
+      // retention and cannot be settled, so the drop's row is that record.
       const [seniorObligation] = await pendingObligationsFor(SENIOR.id)
       const seniorObRow = await dbSvc.db.query.pendingObligations.findFirst({
         where: eq(pendingObligations.sourceTransactionId, seniorObligation!.sourceTransactionId),
@@ -708,15 +761,8 @@ describe.skipIf(!hasDatabaseUrl())(
       const seniorFlippedId = seniorSettled.created.find((c) => c.type === 'SENIOR_INCOME')!.id
 
       const [dropObligation] = await pendingObligationsFor(DROP_A.id)
-      const dropObRow = await dbSvc.db.query.pendingObligations.findFirst({
-        where: eq(pendingObligations.sourceTransactionId, dropObligation!.sourceTransactionId),
-      })
-      const dropSettled = await settleSvc.settleByCompany(dropObRow!.id, ADMIN_MAKSYM, {
-        fundingSource: 'ADMIN_PERSONAL',
-        payerAdminId: ADMIN_MAKSYM.id,
-        receiptExternalUrl: 'https://etherscan.io/tx/0xdropcompanyaccountmed1001',
-      })
-      const dropFlippedId = dropSettled.created.find((c) => c.type === 'PAYOUT_DROP')!.id
+      expect(dropObligation!.status).toBe('CANCELLED')
+      const dropFlippedId = dropObligation!.sourceTransactionId
 
       // DROP_A owns this payout (findPayoutRequest's isOwner branch), but is
       // NOT the creditor of the senior's obligation — must not see it.
@@ -813,8 +859,8 @@ describe.skipIf(!hasDatabaseUrl())(
     // an ADMIN_PERSONAL-funded drop settle (the money never sat in the pool).
     it('INV2b settleByCompany(drop, ADMIN_PERSONAL) → PAYOUT_DROP += I*d%; drop balance 0 before / +I*d% after; company balance unchanged', async () => {
       const I = 1000
-      const incomeId = await seedValidatedDropIncome(DROP_PROJECT_A, DROP_A, String(I))
-      const pr = await svc.createPayoutRequest([incomeId], DROP_A)
+      const incomeId = await seedSeniorIncomeOnDropProject(String(I))
+      const pr = await svc.createPayoutRequest([incomeId], SENIOR)
       const payable = parseFloat(pr.payableAmount)
       const HASH = '0x' + 'a'.repeat(64)
       verifyScript.set(HASH, {
@@ -824,7 +870,7 @@ describe.skipIf(!hasDatabaseUrl())(
         confirmations: THRESHOLD,
         amountUsdt: payable,
       })
-      await svc.payPayoutRequest(pr.id, HASH, DROP_A)
+      await svc.payPayoutRequest(pr.id, HASH, SENIOR)
 
       const dropShare = (I * DROP_SHARE) / 100
 
@@ -868,8 +914,8 @@ describe.skipIf(!hasDatabaseUrl())(
     // ── AC4: settling the drop obligation WITHOUT a receipt is rejected ────────
     it('AC4 settle drop obligation WITHOUT a receipt → BadRequest; obligation stays PENDING', async () => {
       const I = 1000
-      const incomeId = await seedValidatedDropIncome(DROP_PROJECT_A, DROP_A, String(I))
-      const pr = await svc.createPayoutRequest([incomeId], DROP_A)
+      const incomeId = await seedSeniorIncomeOnDropProject(String(I))
+      const pr = await svc.createPayoutRequest([incomeId], SENIOR)
       const payable = parseFloat(pr.payableAmount)
       const HASH = '0x' + 'b'.repeat(64)
       verifyScript.set(HASH, {
@@ -879,7 +925,7 @@ describe.skipIf(!hasDatabaseUrl())(
         confirmations: THRESHOLD,
         amountUsdt: payable,
       })
-      await svc.payPayoutRequest(pr.id, HASH, DROP_A)
+      await svc.payPayoutRequest(pr.id, HASH, SENIOR)
 
       const [dropObligation] = await pendingObligationsFor(DROP_A.id)
       const dropObRow = await dbSvc.db.query.pendingObligations.findFirst({
@@ -915,8 +961,8 @@ describe.skipIf(!hasDatabaseUrl())(
     it('HIGH-1 settle drop obligation (cascade origin) with COMPANY_ACCOUNT → 400; company balance unchanged; obligation stays PENDING', async () => {
       const I = 1000
       const before = await displayBalance()
-      const incomeId = await seedValidatedDropIncome(DROP_PROJECT_A, DROP_A, String(I))
-      const pr = await svc.createPayoutRequest([incomeId], DROP_A)
+      const incomeId = await seedSeniorIncomeOnDropProject(String(I))
+      const pr = await svc.createPayoutRequest([incomeId], SENIOR)
       const payable = parseFloat(pr.payableAmount)
       const HASH = '0x' + '9'.repeat(64)
       verifyScript.set(HASH, {
@@ -926,7 +972,7 @@ describe.skipIf(!hasDatabaseUrl())(
         confirmations: THRESHOLD,
         amountUsdt: payable,
       })
-      await svc.payPayoutRequest(pr.id, HASH, DROP_A)
+      await svc.payPayoutRequest(pr.id, HASH, SENIOR)
 
       const afterPayout = await displayBalance()
       const [dropObligation] = await pendingObligationsFor(DROP_A.id)
@@ -984,8 +1030,8 @@ describe.skipIf(!hasDatabaseUrl())(
     // the FK, so both predicates agree there).
     it('MED-1 settle rejected via drop_cascade_origin even after payout_request_id is nulled (simulates a future payout_requests cleanup, ON DELETE SET NULL)', async () => {
       const I = 1000
-      const incomeId = await seedValidatedDropIncome(DROP_PROJECT_A, DROP_A, String(I))
-      const pr = await svc.createPayoutRequest([incomeId], DROP_A)
+      const incomeId = await seedSeniorIncomeOnDropProject(String(I))
+      const pr = await svc.createPayoutRequest([incomeId], SENIOR)
       const payable = parseFloat(pr.payableAmount)
       const HASH = '0x' + '8'.repeat(64)
       verifyScript.set(HASH, {
@@ -995,7 +1041,7 @@ describe.skipIf(!hasDatabaseUrl())(
         confirmations: THRESHOLD,
         amountUsdt: payable,
       })
-      await svc.payPayoutRequest(pr.id, HASH, DROP_A)
+      await svc.payPayoutRequest(pr.id, HASH, SENIOR)
 
       const afterPayout = await displayBalance()
       const [dropObligation] = await pendingObligationsFor(DROP_A.id)
