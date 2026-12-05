@@ -442,7 +442,9 @@ export function UserProfileShell({ mode, userId, tab, onTabChange }: UserProfile
               {activeTab === 'requisites' && visibleTabs.includes('requisites') && (
                 <RequisitesTab user={profileUser} mode={mode} />
               )}
-              {activeTab === 'documents' && visibleTabs.includes('documents') && <DocumentsTab />}
+              {activeTab === 'documents' && visibleTabs.includes('documents') && viewer && (
+                <DocumentsTab userId={profileUser.id} viewer={viewer} />
+              )}
               {activeTab === 'contract' && visibleTabs.includes('contract') && (
                 <ContractTab
                   userId={profileUser.id}

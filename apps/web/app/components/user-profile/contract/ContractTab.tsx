@@ -211,6 +211,27 @@ export function ContractTab({
     )
   }
 
+  // QA-LOW-2 (#1593): no contract yet is a normal state for a viewer the API does not lazy-create it
+  // for (a MANAGER on his own or a shared person's profile) — neutral, not the red panel below.
+  if (getApiErrorCode(error) === 'EMPLOYEE_CONTRACT_NOT_FOUND') {
+    return (
+      <div
+        className="flex flex-col items-center justify-center gap-4 rounded-xl border border-dashed border-border py-16 text-center"
+        data-testid="contract-tab-not-created"
+      >
+        <FileText className="h-10 w-10 text-muted-foreground/40" />
+        <div className="space-y-1">
+          <p className="text-sm font-medium">
+            <Trans>Контракту ще немає</Trans>
+          </p>
+          <p className="text-xs text-muted-foreground">
+            <Trans>Він з’явиться тут, щойно його сформують</Trans>
+          </p>
+        </div>
+      </div>
+    )
+  }
+
   // ── Generic error ──────────────────────────────────────────────────────────
 
   if (error || !contract) {
