@@ -37,6 +37,7 @@ function viewer(role: SessionUser['role']): SessionUser {
     role,
     seniorSharePercent: 0,
     legalFullName: null,
+    locale: 'uk',
   }
 }
 
