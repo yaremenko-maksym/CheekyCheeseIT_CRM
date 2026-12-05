@@ -244,9 +244,7 @@ export function ContractTab({
       className="flex items-center justify-center rounded-xl border border-dashed border-border p-6 text-center text-sm text-muted-foreground"
       data-testid="contract-signed-pdf-withheld"
     >
-      <Trans>
-        Підписаний контракт переглядає лише користувач, якому він належить, або адміністратор
-      </Trans>
+      <Trans>Підписаний контракт може переглядати лише його користувач або адміністратор</Trans>
     </div>
   )
 

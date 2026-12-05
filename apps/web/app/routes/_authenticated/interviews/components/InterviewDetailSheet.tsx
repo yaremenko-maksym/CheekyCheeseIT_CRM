@@ -38,6 +38,7 @@ import {
 } from '../constants'
 import { RecordingDetailDialog } from './RecordingDetailDialog'
 import { RecordingSummarySection } from './RecordingSummarySection'
+import { refreshBoardSeniorsOnNotExclusive } from '../use-board-seniors'
 
 export function InterviewDetailSheet({
   interview,
@@ -92,6 +93,7 @@ export function InterviewDetailSheet({
         onClose()
       }
     },
+    onError: (error) => refreshBoardSeniorsOnNotExclusive(queryClient, error),
   })
 
   const moveMutation = useMutation({
@@ -107,22 +109,33 @@ export function InterviewDetailSheet({
         void queryClient.invalidateQueries({ queryKey: ['projects'] })
       }
     },
+    onError: (error) => refreshBoardSeniorsOnNotExclusive(queryClient, error),
   })
 
   async function handleMoveWithSave(stage: InterviewStage, position: number) {
     if (form.state.isDirty) {
-      await api.patch(`/interviews/${interview.id}`, {
-        companyName: form.state.values.companyName.trim() || undefined,
-        vacancyUrl: form.state.values.vacancyUrl || null,
-        notesDomain: form.state.values.notesDomain || null,
-        notesTechStack: form.state.values.notesTechStack || null,
-        notesTeamSize: form.state.values.notesTeamSize || null,
-        notesBenefits: form.state.values.notesBenefits || null,
-        notesPaymentType: form.state.values.notesPaymentType || null,
-        notesSalaryReview: form.state.values.notesSalaryReview || null,
-        notesCorpTech: form.state.values.notesCorpTech || null,
-        notesGeneral: form.state.values.notesGeneral || null,
-      })
+      // A refused pre-save stops the move, as before; the interceptor already logged it.
+      const saved = await api
+        .patch(`/interviews/${interview.id}`, {
+          companyName: form.state.values.companyName.trim() || undefined,
+          vacancyUrl: form.state.values.vacancyUrl || null,
+          notesDomain: form.state.values.notesDomain || null,
+          notesTechStack: form.state.values.notesTechStack || null,
+          notesTeamSize: form.state.values.notesTeamSize || null,
+          notesBenefits: form.state.values.notesBenefits || null,
+          notesPaymentType: form.state.values.notesPaymentType || null,
+          notesSalaryReview: form.state.values.notesSalaryReview || null,
+          notesCorpTech: form.state.values.notesCorpTech || null,
+          notesGeneral: form.state.values.notesGeneral || null,
+        })
+        .then(
+          () => true,
+          (error: unknown) => {
+            refreshBoardSeniorsOnNotExclusive(queryClient, error)
+            return false
+          },
+        )
+      if (!saved) return
     }
     moveMutation.mutate({ stage, position })
   }
@@ -133,6 +146,7 @@ export function InterviewDetailSheet({
       queryClient.invalidateQueries({ queryKey: ['interviews'] })
       onDeleted()
     },
+    onError: (error) => refreshBoardSeniorsOnNotExclusive(queryClient, error),
   })
 
   const isTerminal = TERMINAL_STAGES.includes(interview.stage)

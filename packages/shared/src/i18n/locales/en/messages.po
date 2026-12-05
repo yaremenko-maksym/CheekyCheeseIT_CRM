@@ -14,8 +14,8 @@ msgstr ""
 "Plural-Forms: \n"
 
 #: apps/web/app/components/user-profile/contract/ContractTab.tsx
-msgid "Підписаний контракт переглядає лише користувач, якому він належить, або адміністратор"
-msgstr "Only the user this contract belongs to or an administrator can view a signed contract"
+msgid "Підписаний контракт може переглядати лише його користувач або адміністратор"
+msgstr "Only the contract's user or an administrator can view a signed contract."
 
 #: apps/web/app/components/archive/UserArchiveImpact.tsx
 msgid "Відновлення можливе — пара «{pairWord}+команда» повернеться, але проєкти відновлювати окремо."

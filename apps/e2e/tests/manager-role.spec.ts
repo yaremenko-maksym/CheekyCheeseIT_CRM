@@ -502,6 +502,8 @@ test.describe('MANAGER role (PR 3): real API', () => {
         await expect(page.getByTestId('interviews-page')).toBeVisible({ timeout: 10_000 })
         const card = page.getByRole('button').filter({ hasText: boardA.companyName }).first()
         await expect(card).toBeVisible({ timeout: 10_000 })
+        // his exclusive board's card is draggable (the control for the shared board below)
+        await expect(card).toHaveAttribute('aria-roledescription', 'sortable')
         // his exclusive board offers the create button (the control for the shared board below)
         await expect(
           page.getByRole('button', { name: assertInCatalog(uk, 'Нова співбесіда') }),
@@ -573,10 +575,19 @@ test.describe('MANAGER role (PR 3): real API', () => {
         expect(boards.find((b) => b.id === shared.seniorId)?.canWrite).toBe(false)
         expect(boards.find((b) => b.id === boardA.seniorId)?.canWrite).toBe(true)
 
+        // `canWrite` comes from the board-senior list, not the board itself: wait for that list.
+        const seniorsRead = page.waitForResponse(
+          (r) => new URL(r.url()).pathname === '/api/interviews/seniors' && r.status() === 200,
+        )
         await page.goto(`/interviews?seniorId=${shared.seniorId}`)
+        await seniorsRead
+        // The selector holds this senior, so `canWrite` is already read when the absences below are.
+        await expect(page.getByTestId('interviews-page').locator('select')).toHaveValue(
+          shared.seniorId,
+        )
         const card = page.getByRole('button').filter({ hasText: shared.companyName }).first()
         await expect(card).toBeVisible({ timeout: 10_000 })
-        // the card rendered, so the absent create button is read from a loaded board
+        await expect(card).not.toHaveAttribute('aria-roledescription', 'sortable')
         await expect(
           page.getByRole('button', { name: assertInCatalog(uk, 'Нова співбесіда') }),
         ).toHaveCount(0)
