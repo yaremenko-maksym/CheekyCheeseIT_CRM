@@ -41,8 +41,11 @@ function shortDay(tx: TransactionDto): string {
 // Tracks (§3.3): Дата 72, Опис 340–420, Сума 168, Чек 56, Тип 96, Проєкт the rest (≥ 150), «…» 48.
 // The table container is a size container; a track shows only when the whole row of tracks to its
 // left plus itself fits (drop order: Проєкт, Тип, Чек), so surviving tracks keep their width.
+// Stryker disable next-line StringLiteral: container-query track visibility; jsdom computes no layout, the per-width fidelity review checks the drop order
 const SHOW_CHECK = 'hidden @min-[684px]:table-cell'
+// Stryker disable next-line StringLiteral: container-query track visibility; jsdom computes no layout, the per-width fidelity review checks the drop order
 const SHOW_TYPE = 'hidden @min-[780px]:table-cell'
+// Stryker disable next-line StringLiteral: container-query track visibility; jsdom computes no layout, the per-width fidelity review checks the drop order
 const SHOW_PROJECT = 'hidden @min-[930px]:table-cell'
 
 /**
@@ -78,11 +81,14 @@ export function DeskTable({
     rows[0]?.id
 
   const itemsOf = (tx: TransactionDto) =>
+    // Stryker disable next-line ArrowFunction: itemsOf feeds only `kind` / `key` checks and `run`; its labels are never shown
     buildRowActionItems(tx, role, currentUserId, handlers, (d) => i18n._(d))
   // `A` / `E` act on the row that holds focus; outside the table they do nothing.
   const focusedRow = () => {
     const active = document.activeElement
+    // Stryker disable next-line OptionalChaining: the shortcuts are registered from an effect, after the table ref is set
     if (!active || !tableRef.current?.contains(active)) return null
+    // Stryker disable next-line OptionalChaining: every focusable inside the table sits in a row (thead or tbody)
     const id = active.closest('tr')?.dataset.txId
     return rows.find((r) => r.id === id) ?? null
   }
@@ -118,6 +124,7 @@ export function DeskTable({
     const next = rows[from + step]
     if (!next) return
     setFocusedId(next.id)
+    // Stryker disable next-line OptionalChaining: every listed row registers its ref while mounted
     rowRefs.current.get(next.id)?.focus()
     onMove(next)
   }
@@ -145,6 +152,7 @@ export function DeskTable({
         aria-label={t`Сортування: ${label}`}
         onClick={() => onSort(key)}
         className={cn(
+          // Stryker disable next-line StringLiteral: layout-only classes; jsdom computes no layout, the per-width fidelity review checks them
           'inline-flex min-h-6 items-center gap-1 rounded-sm font-medium hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
           active && 'text-foreground',
         )}
@@ -157,11 +165,17 @@ export function DeskTable({
   const ariaSort = (key: FinanceSort) =>
     sort === key ? (dir === 'asc' ? 'ascending' : 'descending') : undefined
 
+  // Stryker disable next-line StringLiteral: layout-only classes; jsdom computes no layout, the per-width fidelity review checks them
   const th = 'h-9 px-3 text-left text-xs font-medium text-muted-foreground'
+  // Stryker disable next-line StringLiteral: layout-only classes; jsdom computes no layout, the per-width fidelity review checks them
   const td = 'px-3 py-2.5 align-top'
 
   return (
-    <div className="@container overflow-y-auto" style={{ scrollbarGutter: 'stable' }}>
+    <div
+      className="@container overflow-y-auto"
+      // Stryker disable next-line ObjectLiteral,StringLiteral: scrollbar gutter is layout; jsdom computes no layout
+      style={{ scrollbarGutter: 'stable' }}
+    >
       <table
         ref={tableRef}
         className="w-full table-fixed border-collapse text-sm"
@@ -169,11 +183,17 @@ export function DeskTable({
       >
         <thead className="sticky top-0 z-[1] bg-surface">
           <tr className="border-b border-border">
-            <th scope="col" className={cn(th, 'w-[72px]')} aria-sort={ariaSort('date')}>
+            <th
+              scope="col"
+              // Stryker disable next-line StringLiteral: layout-only classes; jsdom computes no layout, the per-width fidelity review checks them
+              className={cn(th, 'w-[72px]')}
+              aria-sort={ariaSort('date')}
+            >
               {header('date', t`Дата`)}
             </th>
             <th
               scope="col"
+              // Stryker disable next-line StringLiteral: layout-only classes; jsdom computes no layout, the per-width fidelity review checks them
               className={cn(th, '@min-[930px]:w-[clamp(340px,34cqw,420px)]')}
               aria-sort={ariaSort('description')}
             >
@@ -181,21 +201,38 @@ export function DeskTable({
             </th>
             <th
               scope="col"
+              // Stryker disable next-line StringLiteral: layout-only classes; jsdom computes no layout, the per-width fidelity review checks them
               className={cn(th, 'w-[168px] text-right')}
               aria-sort={ariaSort('amount')}
             >
               {header('amount', t`Сума`)}
             </th>
-            <th scope="col" className={cn(th, SHOW_CHECK, 'w-14')}>
+            <th
+              scope="col"
+              // Stryker disable next-line StringLiteral: layout-only classes; jsdom computes no layout, the per-width fidelity review checks them
+              className={cn(th, SHOW_CHECK, 'w-14')}
+            >
               {t`Чек`}
             </th>
-            <th scope="col" className={cn(th, SHOW_TYPE, 'w-24')}>
+            <th
+              scope="col"
+              // Stryker disable next-line StringLiteral: layout-only classes; jsdom computes no layout, the per-width fidelity review checks them
+              className={cn(th, SHOW_TYPE, 'w-24')}
+            >
               {t`Тип`}
             </th>
-            <th scope="col" className={cn(th, SHOW_PROJECT, 'min-w-[150px]')}>
+            <th
+              scope="col"
+              // Stryker disable next-line StringLiteral: layout-only classes; jsdom computes no layout, the per-width fidelity review checks them
+              className={cn(th, SHOW_PROJECT, 'min-w-[150px]')}
+            >
               {t`Проєкт`}
             </th>
-            <th scope="col" className={cn(th, 'w-12')}>
+            <th
+              scope="col"
+              // Stryker disable next-line StringLiteral: layout-only classes; jsdom computes no layout, the per-width fidelity review checks them
+              className={cn(th, 'w-12')}
+            >
               <span className="sr-only">{t`Дії`}</span>
             </th>
           </tr>
@@ -210,6 +247,7 @@ export function DeskTable({
               <tr
                 key={tx.id}
                 ref={(el) => {
+                  // Stryker disable next-line ConditionalExpression: storing null for an unmounted row only makes `?.focus()` skip it, as deleting does
                   if (el) rowRefs.current.set(tx.id, el)
                   else rowRefs.current.delete(tx.id)
                 }}
@@ -228,12 +266,18 @@ export function DeskTable({
                 }}
                 onKeyDown={(e) => onRowKeyDown(e, tx, i)}
                 className={cn(
+                  // Stryker disable next-line StringLiteral: layout-only classes; jsdom computes no layout, the per-width fidelity review checks them
                   'group cursor-pointer border-b border-border/60 transition-colors hover:bg-muted/30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring',
                   selected && 'bg-raised shadow-[inset_2px_0_0_var(--primary)] hover:bg-raised',
                   tx.deletedAt && 'opacity-60',
                 )}
               >
-                <td className={cn(td, 'tabular-nums text-muted-foreground')}>{shortDay(tx)}</td>
+                <td
+                  // Stryker disable next-line StringLiteral: layout-only classes; jsdom computes no layout, the per-width fidelity review checks them
+                  className={cn(td, 'tabular-nums text-muted-foreground')}
+                >
+                  {shortDay(tx)}
+                </td>
                 <td className={td}>
                   <div className="flex items-start justify-between gap-3">
                     <span className="min-w-0 break-words font-medium">
@@ -247,6 +291,7 @@ export function DeskTable({
                 <td
                   className={cn(
                     td,
+                    // Stryker disable next-line StringLiteral: layout-only classes; jsdom computes no layout, the per-width fidelity review checks them
                     'whitespace-nowrap text-right font-medium tabular-nums',
                     figure.tone === 'positive' && 'text-emerald-400',
                   )}
@@ -258,10 +303,16 @@ export function DeskTable({
                     <Paperclip aria-label={t`Чек прикріплено`} role="img" className="size-4" />
                   ) : null}
                 </td>
-                <td className={cn(td, SHOW_TYPE, 'text-muted-foreground')}>
+                <td
+                  // Stryker disable next-line StringLiteral: layout-only classes; jsdom computes no layout, the per-width fidelity review checks them
+                  className={cn(td, SHOW_TYPE, 'text-muted-foreground')}
+                >
                   {i18n._(TYPE_LABEL_MESSAGES[tx.type])}
                 </td>
-                <td className={cn(td, SHOW_PROJECT, 'text-muted-foreground')}>
+                <td
+                  // Stryker disable next-line StringLiteral: layout-only classes; jsdom computes no layout, the per-width fidelity review checks them
+                  className={cn(td, SHOW_PROJECT, 'text-muted-foreground')}
+                >
                   {tx.projectName ?? t`Без проєкту`}
                 </td>
                 <td className="px-2 py-1.5 text-right align-top">
@@ -274,6 +325,7 @@ export function DeskTable({
                     onOpenChange={(o) => setMenuId(o ? tx.id : null)}
                     {...handlers}
                     className={cn(
+                      // Stryker disable next-line StringLiteral: hover / focus / coarse-pointer visibility classes; jsdom applies no :hover or media queries
                       'opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 focus-visible:opacity-100 pointer-coarse:opacity-100 data-[state=open]:opacity-100',
                       selected && 'opacity-100',
                       // R3-05: a row with a primary action keeps «…» visible at ≥ 1440.
