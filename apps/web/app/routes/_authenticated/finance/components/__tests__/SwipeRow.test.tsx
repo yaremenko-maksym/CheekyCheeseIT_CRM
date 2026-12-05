@@ -321,10 +321,18 @@ describe('SwipeRow gesture edges', () => {
   })
 
   it('a mouse pointer never moves the row and its release is harmless', () => {
+    const errors: unknown[] = []
+    const onError = (e: ErrorEvent) => {
+      errors.push(e.error)
+      e.preventDefault()
+    }
+    window.addEventListener('error', onError)
     const { content, row } = mount()
     down(content, 300, 100, 'mouse')
     move(content, 100, 100, 'mouse')
     up(content)
+    window.removeEventListener('error', onError)
+    expect(errors).toEqual([])
     expect(shift(content)).toBe('translateX(-0px)')
     expect(row).not.toHaveAttribute('data-open')
   })

@@ -151,6 +151,21 @@ describe('usePayoutPaymentForm payloads and outcomes', () => {
     expect(result.current.onChainStatus).toBe('idle')
   })
 
+  it('an unknown manual outcome without a close callback still settles the mutation', async () => {
+    manualConfirmPayout.mockRejectedValue(Object.assign(new Error('x'), { response: { status: 504 } }))
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    const wrapper = ({ children }: { children: ReactNode }) => (
+      <QueryClientProvider client={qc}>
+        <I18nTestProvider>{children}</I18nTestProvider>
+      </QueryClientProvider>
+    )
+    const { result } = renderHook(() => usePayoutPaymentForm('payout-1', true), { wrapper })
+    await waitFor(() => expect(result.current.payout).toBeDefined())
+    act(() => result.current.manualMutation.mutate())
+    await waitFor(() => expect(result.current.manualMutation.isError).toBe(true))
+    expect(toast.error).not.toHaveBeenCalled()
+  })
+
   it('a definite pay failure shows the error and keeps the dialog open', async () => {
     payPayoutRequest.mockRejectedValue(definite())
     const { result, onAutoClose } = setup()

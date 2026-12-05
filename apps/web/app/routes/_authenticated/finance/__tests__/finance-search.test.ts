@@ -372,6 +372,7 @@ describe('finance-search edges (mutation round 2)', () => {
     expect(hasActiveFilters({ status: 'PENDING' })).toBe(true)
     expect(hasActiveFilters({ month: '2026-11' })).toBe(true)
     expect(hasActiveFilters({ deleted: '1' })).toBe(true)
+    expect(hasActiveFilters({ queue: 'validate' })).toBe(true)
     expect(hasActiveFilters({ sort: 'amount', page: 2 })).toBe(false)
   })
 
@@ -382,8 +383,8 @@ describe('finance-search edges (mutation round 2)', () => {
   })
 
   it('no sort in the URL orders by date, newest first, not by title', () => {
-    const older = tx({ txDate: '2026-11-01T00:00:00.000Z', senderName: 'Аврора' })
-    const newer = tx({ txDate: '2026-11-09T00:00:00.000Z', senderName: 'Ярема' })
+    const older = tx({ txDate: '2026-11-01T00:00:00.000Z', receiverName: 'Ярема' })
+    const newer = tx({ txDate: '2026-11-09T00:00:00.000Z', receiverName: 'Аврора' })
     const view = applyFinanceSearch([older, newer], {}, ctx)
     expect(view.rows.map((r) => r.id)).toEqual([newer.id, older.id])
   })

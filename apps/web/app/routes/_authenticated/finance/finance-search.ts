@@ -70,6 +70,7 @@ export function parseFinanceSearch(raw: Record<string, unknown>): FinanceSearch 
   if (parsed.sort !== undefined && parsed.sort !== 'date') out.sort = parsed.sort
   if (parsed.dir !== undefined && parsed.dir !== 'desc') out.dir = parsed.dir
   if (parsed.queue !== undefined) out.queue = parsed.queue
+  // Stryker disable next-line ConditionalExpression: `undefined > 1` is false, so dropping the undefined check changes nothing
   if (parsed.page !== undefined && parsed.page > 1) out.page = parsed.page
   if (parsed.income !== undefined) out.income = parsed.income
   if (parsed.period !== undefined) out.period = parsed.period
@@ -143,6 +144,7 @@ function amountKey(tx: TransactionDto, rates: ExchangeRates | undefined): number
 
 /** Rates every currency can convert with; a zero or broken rate counts as none, for every row alike. */
 function usableRates(rates: ExchangeRates | undefined): ExchangeRates | undefined {
+  // Stryker disable next-line ConditionalExpression,LogicalOperator,StringLiteral: EUR converts through usdUah, so the EUR check alone already fails on a missing or broken UAH rate; the rates and UAH checks are redundant and their mutants equivalent
   return rates && safeToUsd(1, 'UAH', rates) !== null && safeToUsd(1, 'EUR', rates) !== null
     ? rates
     : undefined
@@ -163,6 +165,7 @@ function comparator(
       ? (a: TransactionDto, b: TransactionDto) => amountKey(a, rates) - amountKey(b, rates)
       : (a: TransactionDto, b: TransactionDto) => ukCollator.compare(title(a), title(b))
   // Ties fall back to date:desc whatever the direction (§6.1).
+  // Stryker disable next-line StringLiteral: compareTxByDate reads any dir but 'asc' as descending
   return (a, b) => mul * primary(a, b) || compareTxByDate(a, b, 'desc')
 }
 

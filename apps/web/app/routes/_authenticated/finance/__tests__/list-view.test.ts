@@ -2,6 +2,7 @@
 import { describe, expect, it } from 'vitest'
 import type { TransactionDto } from '@crm/shared'
 import { COMPANY_ACCOUNT_LABEL } from '@crm/shared'
+import { formatAmount } from '@/lib/format-amount'
 import {
   amountFigure,
   amountSign,
@@ -235,7 +236,7 @@ describe('list-view edges (mutation round 2)', () => {
 
   it('a converted figure starts with «≈ » and the sign', () => {
     const fig = amountFigure(tx({ currency: 'UAH', amount: '400' }), 'ADMIN', ME, RATES)
-    expect(fig.text).toMatch(/^≈ −/)
+    expect(fig.text).toBe(`≈ −${formatAmount(10, 'USD')}`)
   })
 
   it('a row with no usable date groups under the empty day', () => {

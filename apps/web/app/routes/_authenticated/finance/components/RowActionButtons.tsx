@@ -217,7 +217,8 @@ export function RowActionButtons({ tx, role, currentUserId, ...h }: RowActionBut
           type="button"
           variant={
             item.kind === 'primary'
-              ? 'default'
+              ? // Stryker disable next-line StringLiteral: cva maps an empty variant to its default variant, 'default', so the two render the same
+                'default'
               : item.kind === 'destructive'
                 ? 'destructive'
                 : 'outline'
