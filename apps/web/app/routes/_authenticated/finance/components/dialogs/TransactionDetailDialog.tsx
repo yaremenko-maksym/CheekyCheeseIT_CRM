@@ -1,6 +1,7 @@
-import { useState, type ReactNode } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { RowWriteUnknownBanner } from '../RowWriteUnknownBanner'
+import { settleRowWrites } from '../../row-writes'
 import { Link } from '@tanstack/react-router'
 import { useLingui } from '@lingui/react/macro'
 import { formatDate, formatMonthLabel } from '@crm/shared'
@@ -576,12 +577,21 @@ type TransactionDetailState = ReturnType<typeof useTransactionDetail>
 function useTransactionDetail(tx: TransactionDto | null) {
   const { user } = useAuth()
   // Fetch fresh single transaction (includes payoutRequest details)
-  const { data: detail, isLoading } = useQuery({
+  const {
+    data: detail,
+    isLoading,
+    dataUpdatedAt: detailUpdatedAt,
+  } = useQuery({
     queryKey: ['transaction', tx?.id],
     queryFn: () => financeApi.getTransaction(tx!.id),
     enabled: !!tx,
     staleTime: 30_000,
   })
+  // SOL3-M-6: «Оновити» re-reads the detail too; a fresh answer in another state ends the marker,
+  // also for a row the list no longer returns (deleted with the switch off).
+  useEffect(() => {
+    if (detail && detailUpdatedAt) settleRowWrites([detail], detailUpdatedAt)
+  }, [detail, detailUpdatedAt])
 
   const { data: rates } = useQuery<ExchangeRates>({
     queryKey: ['exchange-rate', 'today'],

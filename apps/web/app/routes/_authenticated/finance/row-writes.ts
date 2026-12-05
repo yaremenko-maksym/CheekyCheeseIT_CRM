@@ -195,7 +195,7 @@ export function settleRowWrites(rows: readonly RowLike[], fetchedAt: number): vo
   const ended: string[] = []
   for (const row of rows) {
     const w = writes.get(row.id)
-    if (w?.phase === 'unknown' && fetchedAt > w.at && rowWriteKey(row) !== w.prevKey)
+    if (w?.phase === 'unknown' && fetchedAt >= w.at && rowWriteKey(row) !== w.prevKey)
       ended.push(row.id)
   }
   if (!ended.length) return

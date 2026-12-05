@@ -4,11 +4,12 @@
  * close button; Esc closes both.
  */
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { fireEvent, render, screen } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { beforeAll, describe, expect, it, vi } from 'vitest'
 import type { TransactionDto } from '@crm/shared'
 import { I18nTestProvider, loadCatalog } from '@/test/i18n'
 import { DeskDetailPanel, DOCK_QUERY } from '../DeskDetailPanel'
+import { getRowWrite, resetRowWrites, trackRowWrite } from '../../row-writes'
 
 beforeAll(async () => {
   await loadCatalog('uk')
@@ -141,5 +142,19 @@ describe('DeskDetailPanel', () => {
       </QueryClientProvider>,
     )
     expect(container).toBeEmptyDOMElement()
+  })
+})
+
+describe('SOL3-M-6: the detail response settles the row marker too', () => {
+  it('a fresh detail fetch with another status ends «Результат невідомий» and its banner', async () => {
+    resetRowWrites()
+    // the write started from PENDING; the server now answers PAID (the write landed)
+    await trackRowWrite({ ...TX, status: 'PENDING' }, () =>
+      Promise.reject(Object.assign(new Error('x'), { response: { status: 504 } })),
+    ).catch(() => undefined)
+    expect(getRowWrite(TX.id)?.phase).toBe('unknown')
+    renderPanel(true)
+    await waitFor(() => expect(getRowWrite(TX.id)).toBeUndefined())
+    expect(screen.queryByTestId('row-write-unknown-banner')).toBeNull()
   })
 })

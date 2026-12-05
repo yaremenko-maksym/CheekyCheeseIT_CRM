@@ -5,7 +5,7 @@ import { QueryClient, QueryClientProvider, onlineManager } from '@tanstack/react
 import type { ReactNode } from 'react'
 import type { TransactionDto } from '@crm/shared'
 import { I18nTestProvider, loadCatalog } from '@/test/i18n'
-import { getRowWrite, resetRowWrites } from '../../row-writes'
+import { getRowWrite, resetRowWrites, trackRowWrite } from '../../row-writes'
 
 const { deleteTransaction, restoreTransaction } = vi.hoisted(() => ({
   deleteTransaction: vi.fn(),
@@ -101,6 +101,21 @@ describe('DeleteTransactionDialog row write', () => {
     }
     await new Promise((r) => setTimeout(r, 20))
     expect(deleteTransaction).not.toHaveBeenCalled()
+  })
+})
+
+describe('SOL3-M-1 / M-2: a dialog opened for a held row (dashboard, validate queue)', () => {
+  it('refuses the submit with the hold reason and sends nothing', async () => {
+    await trackRowWrite(tx, () => Promise.reject(httpErr(504))).catch(() => undefined)
+    const onClose = vi.fn()
+    wrap(<DeleteTransactionDialog tx={tx} onClose={onClose} />)
+    submitDelete()
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Недоступно: результат попередньої дії ще невідомий',
+    )
+    expect(deleteTransaction).not.toHaveBeenCalled()
+    expect(onClose).not.toHaveBeenCalled()
+    expect(getRowWrite('tx-9')?.phase).toBe('unknown')
   })
 })
 
