@@ -10531,6 +10531,10 @@ msgstr "Note <0>(optional)</0>"
 msgid "Ще немає рахунків"
 msgstr "No invoices yet"
 
+#: apps/web/app/routes/_authenticated/job-queue/index.tsx
+msgid "Ви не керуєте жодною командою"
+msgstr "You don't manage any team"
+
 #: apps/web/app/routes/_authenticated/interviews/index.tsx
 msgid "Немає доступу до цього розділу — якщо він потрібен для роботи, напишіть адміністратору"
 msgstr "No access to this section — if you need it for work, contact an admin"
@@ -10884,6 +10888,10 @@ msgstr "/ month"
 #: apps/web/app/routes/_authenticated/interviews/constants.ts
 msgid "Найнято"
 msgstr "Hired"
+
+#: apps/web/app/routes/_authenticated/job-queue/index.tsx
+msgid "Черга з’явиться, коли адміністратор призначить вас менеджером команди."
+msgstr "The queue will appear once an administrator makes you a team manager."
 
 #: apps/web/app/components/user-profile/resume/ResumeVerificationPanel.tsx
 msgid "Потрібна повторна перевірка"
@@ -11620,6 +11628,10 @@ msgstr "Default value (optional)"
 #: apps/web/app/components/user-profile/resume/ResumeFactsJob.tsx
 msgid "Технології, місце роботи {position}"
 msgstr "Technologies, job {position}"
+
+#: apps/web/app/components/user-profile/contract/ContractTab.tsx
+msgid "Підписаний контракт переглядає лише його власник або адміністратор"
+msgstr "Only the owner or an administrator can view a signed contract"
 
 #: apps/web/app/routes/_authenticated/projects/ProjectMemberDialogs.tsx
 #: apps/web/app/routes/_authenticated/projects/ProjectOverviewTab.tsx
