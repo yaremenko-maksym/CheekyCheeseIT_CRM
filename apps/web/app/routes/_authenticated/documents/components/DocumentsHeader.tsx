@@ -35,6 +35,20 @@ export function DocumentsHeader({ viewer, categoryFilter, users }: HeaderProps) 
     staleTime: 5 * 60 * 1000,
   })
 
+  // Owner 2026-12-05: a MANAGER uploads only for the people exclusively his. The API narrows the
+  // list (`?writable=true`); his read scope (`users`) is wider and is never filtered here.
+  const isManager = viewer.role === 'MANAGER'
+  const { data: writableOwners } = useQuery<UserProfileDto[]>({
+    queryKey: ['users', { writable: true }],
+    queryFn: async () => {
+      const res = await api.get<UserProfileDto[]>('/users', { params: { writable: 'true' } })
+      return res.data
+    },
+    enabled: isManager,
+    staleTime: 5 * 60 * 1000,
+  })
+  const ownerChoices = isManager ? writableOwners : showOwnerFilter ? users : undefined
+
   const uploadableCats = UPLOADABLE_PER_ROLE[viewer.role] ?? []
   // The upload button is hidden when:
   //   - the role can't upload anything from this page, OR
@@ -43,6 +57,7 @@ export function DocumentsHeader({ viewer, categoryFilter, users }: HeaderProps) 
   //     managed in Profile/Project, not bulk-uploaded here).
   const canShowUploadButton =
     uploadableCats.length > 0 &&
+    (!isManager || (writableOwners?.length ?? 0) > 0) &&
     !isReceiptsFilter &&
     !isInvoicesFilter &&
     categoryFilter !== 'AVATAR' &&
@@ -87,15 +102,12 @@ export function DocumentsHeader({ viewer, categoryFilter, users }: HeaderProps) 
             id: p.id,
             label: `${p.companyName}${p.domain ? ' — ' + p.domain : ''}`,
           }))}
-          owners={
-            showOwnerFilter && users
-              ? users.map((u) => ({
-                  id: u.id,
-                  label: `${u.displayName} (${u.email})`,
-                }))
-              : undefined
-          }
-          defaultOwnerId={viewer.id}
+          owners={ownerChoices?.map((u) => ({
+            id: u.id,
+            label: `${u.displayName} (${u.email})`,
+          }))}
+          // The API refuses a MANAGER's own RESUME / SCAN: his default is his first person.
+          defaultOwnerId={isManager ? writableOwners?.[0]?.id : viewer.id}
         />
       ) : null}
     </>

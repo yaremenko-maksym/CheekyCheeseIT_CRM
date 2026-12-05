@@ -124,7 +124,7 @@ function DocumentsPageContent({ viewer }: { viewer: SessionUser }) {
   // AC2 — sort state (persists across grid/list toggle)
   const [sortKey, setSortKey] = useState<SortKey>(DEFAULT_SORT)
 
-  // Users for the owner filter — ADMIN/HR only.
+  // Users for the owner filter — ADMIN / HR / MANAGER (his read scope, from the API).
   const showOwnerFilter = canSeeOwnerFilter(viewer.role)
   const { data: users } = useQuery<UserProfileDto[]>({
     queryKey: ['users', { archived: false }],
