@@ -40,19 +40,7 @@ const MANAGER = {
 } as unknown as MockUser
 
 /** Every sidebar item outside his route map (`nav-sidebar.tsx` items). */
-const HIDDEN_NAV = [
-  '/',
-  '/project',
-  '/legend',
-  '/users',
-  '/admin',
-  '/finance',
-  '/stats',
-  '/interviews',
-  '/documents',
-  '/vacancies',
-  '/job-queue',
-] as const
+const HIDDEN_NAV = ['/', '/project', '/legend', '/users', '/admin', '/finance', '/stats'] as const
 
 async function mockNotOnboarded(page: Page): Promise<void> {
   await page.unroute(`${API_GLOB}/onboarding/status`)
@@ -148,8 +136,9 @@ test.describe('MANAGER role (PR 2)', () => {
     await expect(page).toHaveURL(/\/profile(\?|$)/, { timeout: 10_000 })
   })
 
-  // SPEC-M-1 + PR 3: the nav shows his self routes plus /projects and /team, and hides every other item.
-  test('onboarded: the nav shows /pending, /profile, /projects and /team, every other item is hidden', async ({
+  // SPEC-M-1 + PR 3 + PR 3b part 4: the nav shows his self routes, /projects, /team and the PR 3b
+  // modules (/interviews, /vacancies, /job-queue, /documents), and hides every other item.
+  test('onboarded: the nav shows his self routes, /projects, /team and the PR 3b modules, every other item is hidden', async ({
     page,
   }) => {
     // v2 shell (#1532): the desktop sidebar holds the group nav, and /profile is its footer user
@@ -160,7 +149,7 @@ test.describe('MANAGER role (PR 2)', () => {
     const sidebar = page.getByTestId('desktop-sidebar')
     const nav = sidebar.getByRole('navigation', { name: 'Основна навігація' })
     await expect(nav.locator('a[href="/pending"]')).toBeVisible({ timeout: 10_000 })
-    await expect(nav.getByRole('link')).toHaveCount(3)
+    await expect(nav.getByRole('link')).toHaveCount(7)
     await expect(sidebar.locator('a[href="/profile"]').first()).toBeVisible()
     for (const href of HIDDEN_NAV) {
       await expect(sidebar.locator(`a[href="${href}"]`), href).toHaveCount(0)
@@ -168,7 +157,18 @@ test.describe('MANAGER role (PR 2)', () => {
     const hrefs = await sidebar
       .locator('a')
       .evaluateAll((as) => as.map((a) => a.getAttribute('href')))
-    expect([...new Set(hrefs)].sort()).toEqual(['/pending', '/profile', '/projects', '/team'])
+    expect([...new Set(hrefs)].sort()).toEqual(
+      [
+        '/documents',
+        '/interviews',
+        '/job-queue',
+        '/pending',
+        '/profile',
+        '/projects',
+        '/team',
+        '/vacancies',
+      ].sort(),
+    )
   })
 
   // Manager-role plan PR 3 part 2b: a foreign profile opens for him (only a JUNIOR is held to his
@@ -353,8 +353,43 @@ async function createManagedProject(
   return { id: projectId, label: `${companyName} — ${name}` }
 }
 
+/**
+ * MANAGER session: a senior he creates (so exclusively his — his own new team) with one interview
+ * card on that senior's board. Ids recorded for cleanup. Boards exist only for SENIOR users.
+ */
+async function createSeniorWithInterview(
+  page: Page,
+  tag: string,
+  createdUserIds: string[],
+  createdInterviewIds: string[],
+): Promise<{ seniorId: string; name: string; companyName: string }> {
+  const name = `E2E Mgr Senior ${tag}`
+  const res = await page.request.post(`${REAL_API_BASE}/api/users`, {
+    data: {
+      email: `e2e-mgr-senior-${tag}@cheekycheese.dev`,
+      displayName: name,
+      role: 'SENIOR',
+      technicalRoles: ['BACKEND_ENGINEER'],
+      legalFullName: `E2E Senior Testovych ${tag}`,
+    },
+  })
+  await expectOk(res, `create senior ${tag}`)
+  const body = (await res.json()) as { id?: string; user?: { id: string } }
+  const seniorId = body.id ?? body.user?.id
+  if (!seniorId) throw new Error(`create senior ${tag}: no id in ${JSON.stringify(body)}`)
+  createdUserIds.push(seniorId)
+
+  const companyName = `E2E Interview Co ${tag}`
+  const created = await page.request.post(`${REAL_API_BASE}/api/interviews`, {
+    data: { seniorId, companyName },
+  })
+  await expectOk(created, `create interview ${tag}`)
+  createdInterviewIds.push(((await created.json()) as { id: string }).id)
+  return { seniorId, name, companyName }
+}
+
 test.describe('MANAGER role (PR 3): real API', () => {
-  test('he creates a junior into his project; the other manager project stays closed to him', async ({
+  test('he creates a junior into his project, opens his interview and contract; the other manager rows stay closed', async ({
     page,
   }) => {
     test.setTimeout(120_000)
@@ -364,6 +399,8 @@ test.describe('MANAGER role (PR 3): real API', () => {
     // Filled as each row is created; `finally` archives exactly what exists, even after a setup failure.
     const createdUserIds: string[] = []
     const createdProjectIds: string[] = []
+    const createdInterviewIds: string[] = []
+    let juniorId = ''
     let bodyFailed = false
 
     try {
@@ -381,6 +418,15 @@ test.describe('MANAGER role (PR 3): real API', () => {
         mgrB.id,
         `Mgr B Project ${suffix}`,
         createdProjectIds,
+      )
+
+      // PR 3b part 4: the other manager's senior and interview, made by him, exist before A looks.
+      await loginViaApi(page, mgrB.email)
+      const boardB = await createSeniorWithInterview(
+        page,
+        `b-${suffix}`,
+        createdUserIds,
+        createdInterviewIds,
       )
 
       await loginViaApi(page, mgrA.email)
@@ -411,7 +457,7 @@ test.describe('MANAGER role (PR 3): real API', () => {
         const createdRes = await created
         expect(createdRes.status()).toBe(201)
         const juniorBody = (await createdRes.json()) as { id?: string; user?: { id: string } }
-        const juniorId = juniorBody.id ?? juniorBody.user?.id
+        juniorId = juniorBody.id ?? juniorBody.user?.id ?? ''
         if (!juniorId) throw new Error(`create junior: no id in ${JSON.stringify(juniorBody)}`)
         createdUserIds.push(juniorId)
         await expect(dialog).toBeHidden()
@@ -436,6 +482,71 @@ test.describe('MANAGER role (PR 3): real API', () => {
         await expect(page.getByTestId('project-not-found')).toBeVisible({ timeout: 10_000 })
       })
 
+      // PR 3b part 4. A board belongs to a SENIOR, so "his" interview sits on the board of a senior he
+      // created (exclusively his); "his junior's" contract is the junior created above.
+      const boardA = await createSeniorWithInterview(
+        page,
+        `a-${suffix}`,
+        createdUserIds,
+        createdInterviewIds,
+      )
+
+      await test.step('UI: /interviews → he opens the interview on his senior board; the other manager senior is not offered', async () => {
+        await page.goto(`/interviews?seniorId=${boardA.seniorId}`)
+        await expect(page.getByTestId('interviews-page')).toBeVisible({ timeout: 10_000 })
+        const card = page.getByRole('button').filter({ hasText: boardA.companyName }).first()
+        await expect(card).toBeVisible({ timeout: 10_000 })
+        await card.click({ force: true })
+        const sheet = page.getByTestId('interview-detail-sheet')
+        await expect(sheet).toBeVisible({ timeout: 8_000 })
+        // His exclusive senior's card is editable: the Save button is there (a shared board's is not).
+        await expect(
+          sheet.getByRole('button', { name: assertInCatalog(uk, 'Зберегти') }),
+        ).toBeVisible()
+        await page.keyboard.press('Escape')
+
+        const seniors = (await (
+          await page.request.get(`${REAL_API_BASE}/api/interviews/seniors`)
+        ).json()) as Array<{ id: string }>
+        const ids = seniors.map((s) => s.id)
+        // His own senior is listed, so the absence below is read from a filled list.
+        expect(ids).toContain(boardA.seniorId)
+        expect(ids).not.toContain(boardB.seniorId)
+      })
+
+      await test.step('the other manager board: refused by the API, empty through a direct URL', async () => {
+        const foreign = await page.request.get(
+          `${REAL_API_BASE}/api/interviews?seniorId=${boardB.seniorId}`,
+        )
+        expect(foreign.status()).toBe(403)
+
+        await page.goto(`/interviews?seniorId=${boardB.seniorId}`)
+        await expect(page.getByTestId('interviews-page')).toBeVisible({ timeout: 10_000 })
+        await expect(page.getByText(boardB.companyName)).toHaveCount(0)
+      })
+
+      await test.step('UI: /profile → he opens the contract of his junior', async () => {
+        await expectOk(
+          await page.request.get(`${REAL_API_BASE}/api/users/${juniorId}/contract`),
+          'junior contract',
+        )
+        await page.goto(`/profile/${juniorId}?tab=contract`)
+        await expect(page.getByTestId('contract-status-badge')).toBeVisible({ timeout: 10_000 })
+      })
+
+      await test.step('the other manager person: contract refused by the API, no profile through a direct URL', async () => {
+        const foreign = await page.request.get(
+          `${REAL_API_BASE}/api/users/${boardB.seniorId}/contract`,
+        )
+        expect(foreign.status()).toBe(403)
+
+        await page.goto(`/profile/${boardB.seniorId}?tab=contract`)
+        await expect(
+          page.getByRole('heading', { name: assertInCatalog(uk, 'Немає доступу до профілю') }),
+        ).toBeVisible({ timeout: 10_000 })
+        await expect(page.getByTestId('contract-status-badge')).toHaveCount(0)
+      })
+
       await test.step('API: a role outside his §5 row is refused before anything is written', async () => {
         const res = await page.request.post(`${REAL_API_BASE}/api/users`, {
           data: {
@@ -458,6 +569,10 @@ test.describe('MANAGER role (PR 3): real API', () => {
       const failed: string[] = []
       try {
         await loginViaApi(page, SEED_ADMIN_EMAIL)
+        for (const id of createdInterviewIds) {
+          const res = await page.request.delete(`${REAL_API_BASE}/api/interviews/${id}`)
+          if (!res.ok()) failed.push(`interview ${id}: ${res.status()}`)
+        }
         for (const id of createdProjectIds) {
           const res = await page.request.delete(`${REAL_API_BASE}/api/projects/${id}`)
           if (!res.ok()) failed.push(`project ${id}: ${res.status()}`)
