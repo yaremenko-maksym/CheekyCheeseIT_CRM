@@ -48,6 +48,8 @@ describe('StaleDataNotice', () => {
       'Немає з’єднання. Показано дані станом на 14:32; збереження не пройде, введене залишиться у формі.',
     )
     expect(screen.queryByTestId('finance-refetch-failed')).toBeNull()
+    // §7 Live regions: the offline notice is a status, the refetch failure an alert.
+    expect(screen.getByTestId('finance-offline-notice')).toHaveAttribute('role', 'status')
   })
 })
 

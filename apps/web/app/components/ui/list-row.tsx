@@ -26,6 +26,8 @@ export interface ListRowProps {
   /** The one selection cue of the two-pane list (≥ 900 px): accent fill, leading bar, `aria-current`. */
   selected?: boolean
   onPress?: () => void
+  /** The interactive row's accessible name when its visual order is not the reading order. */
+  label?: string
   href?: string
   /** Typed for the call sites; the swipe gesture is not built in 0.11a. */
   swipeActions?: ListRowSwipeAction[]
@@ -143,6 +145,7 @@ export function ListRow({
   leading,
   selected = false,
   onPress,
+  label,
   href,
 }: ListRowProps) {
   const isMoneyRow = type != null
@@ -189,6 +192,7 @@ export function ListRow({
         type="button"
         data-slot="list-row"
         aria-current={ariaCurrent}
+        aria-label={label}
         onClick={onPress}
         className={interactiveClass}
       >

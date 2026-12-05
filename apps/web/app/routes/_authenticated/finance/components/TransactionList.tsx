@@ -99,12 +99,12 @@ export function swipeTilesFor(items: RowActionItem[]): SwipeTile[] {
   ]
 }
 
-function partiesLine(tx: TransactionDto, company: string): string {
+function parties(tx: TransactionDto, company: string): string[] {
   const label = (v: string | null | undefined) => displayCounterpartyLabel(v, company)
   const from = tx.senderName ?? label(tx.senderLabel) ?? tx.projectName
   const to = tx.receiverName ?? label(tx.receiverLabel)
   // A missing side is left out, never drawn as «—» (owner rule).
-  return [from, to].filter(Boolean).join(' → ')
+  return [from, to].filter((v): v is string => !!v)
 }
 
 /** «Видалено» on a deleted row, else the status on every non-`PAID` row; nothing on a paid one. */
@@ -125,7 +125,9 @@ export function RowStatusPill({ tx }: { tx: TransactionDto }) {
     )
   if (write?.phase === 'unknown')
     return (
+      // §7 Live regions: announced once, as an alert, when the marker appears.
       <span
+        role="alert"
         data-testid={`tx-row-write-unknown-${tx.id}`}
         className="inline-flex items-center gap-1 rounded-full border border-amber-500/40 px-2 text-xs leading-5 text-amber-300"
       >
@@ -285,6 +287,25 @@ export function TransactionList({
     const { text: figure, tone } = amountFigure(tx, role, currentUserId, rates)
     const hasReceipt = !!(tx.receiptDocumentId || tx.receiptExternalUrl)
     const pill = <RowStatusPill tx={tx} />
+    const write = getRowWrite(tx.id)
+    // §7 Structure: «title, direction, type, amount, status»; the arrow reads «до», «≈» reads
+    // «приблизно», and the status is named even where the pill is hidden (OP-7).
+    const status = write
+      ? write.phase === 'pending'
+        ? t`Зберігається…`
+        : t`Результат невідомий`
+      : tx.deletedAt
+        ? t`Видалено`
+        : i18n._(STATUS_LABEL_MESSAGES[tx.status])
+    const rowName = [
+      counterpartyTitle(tx, role, currentUserId, company),
+      parties(tx, company).join(` ${t`до`} `),
+      i18n._(TYPE_LABEL_MESSAGES[tx.type]),
+      figure.replace(/^≈\s*/, `${t`приблизно`} `),
+      status,
+    ]
+      .filter(Boolean)
+      .join(', ')
     return (
       <li key={tx.id} data-testid="finance-list-row" className={cn(tx.deletedAt && 'opacity-60')}>
         <SwipeRow
@@ -297,12 +318,8 @@ export function TransactionList({
           }
         >
           <ListRow
-            title={
-              <>
-                {counterpartyTitle(tx, role, currentUserId, company)}
-                <span className="sr-only">, {partiesLine(tx, company)}</span>
-              </>
-            }
+            title={counterpartyTitle(tx, role, currentUserId, company)}
+            label={rowName}
             meta={
               <span className={tone === 'positive' ? 'text-emerald-400' : undefined}>{figure}</span>
             }

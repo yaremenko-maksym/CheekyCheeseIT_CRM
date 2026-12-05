@@ -309,3 +309,31 @@ describe('TransactionList — a cached empty result (SOL3-L-2)', () => {
     expect(screen.queryByTestId('finance-offline-cold')).not.toBeInTheDocument()
   })
 })
+
+describe('TransactionList — row name (§7 Structure)', () => {
+  beforeEach(() => resetRowWrites())
+
+  it('reads title, direction with «до», type, amount, status, also for a PAID row (OP-7)', () => {
+    const paid = tx({
+      id: 'name-1',
+      type: 'EXPENSE',
+      status: 'PAID',
+      senderName: 'Північ',
+      receiverName: 'Хостинг',
+      receiptDocumentId: null,
+      receiptExternalUrl: null,
+    })
+    setup({ transactions: [paid] })
+    const row = within(screen.getByTestId('finance-list-row')).getAllByRole('button')[0]!
+    expect(row).toHaveAccessibleName(/^.+, Північ до Хостинг, Витрата, .+, Оплачено$/)
+    expect(row.getAttribute('aria-label')).not.toContain('→')
+  })
+
+  it('the write marker replaces the status in the name', () => {
+    const row1 = tx({ id: 'name-2', status: 'PENDING', type: 'EXPENSE' })
+    void trackRowWrite(row1, () => new Promise(() => undefined))
+    setup({ transactions: [row1] })
+    const row = within(screen.getByTestId('finance-list-row')).getAllByRole('button')[0]!
+    expect(row).toHaveAccessibleName(/, Зберігається…$/)
+  })
+})

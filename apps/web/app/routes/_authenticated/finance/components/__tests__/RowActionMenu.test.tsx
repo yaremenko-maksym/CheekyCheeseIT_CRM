@@ -52,7 +52,7 @@ async function openMenu(t: TransactionDto, role: string, h: RowActionHandlers, o
       <RowActionMenu tx={t} role={role} currentUserId="me" onOpen={onOpen} {...h} />
     </I18nTestProvider>,
   )
-  await user.click(screen.getByRole('button', { name: 'Дії з транзакцією' }))
+  await user.click(screen.getByRole('button', { name: 'Інші дії' }))
   return { user, onOpen }
 }
 
@@ -93,5 +93,16 @@ describe('RowActionMenu', () => {
   it('a row with no action of its own still offers «Відкрити» only', async () => {
     await openMenu(tx({}), 'SENIOR', handlers())
     expect(items()).toEqual(['Відкрити'])
+  })
+})
+
+describe('RowActionMenu names (§7 Names)', () => {
+  it('«…» is «Інші дії» with aria-haspopup="menu"; the menu is «Дії з транзакцією»', async () => {
+    await openMenu(tx({ type: 'SALARY', status: 'PENDING' }), 'ADMIN', handlers())
+    expect(screen.getByRole('button', { name: 'Інші дії' })).toHaveAttribute(
+      'aria-haspopup',
+      'menu',
+    )
+    expect(await screen.findByRole('menu', { name: 'Дії з транзакцією' })).toBeInTheDocument()
   })
 })

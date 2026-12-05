@@ -104,10 +104,10 @@ describe('DeskTable', () => {
     ).toBeInTheDocument()
   })
 
-  it('has no inline action: the only button in a row is «Дії з транзакцією»', () => {
+  it('has no inline action: the only button in a row is «Інші дії» (§7 Names)', () => {
     setup()
     const buttons = within(screen.getByTestId('tx-row-tx-1')).getAllByRole('button')
-    expect(buttons.map((b) => b.getAttribute('aria-label'))).toEqual(['Дії з транзакцією'])
+    expect(buttons.map((b) => b.getAttribute('aria-label'))).toEqual(['Інші дії'])
   })
 
   it('a header click sorts by that key', async () => {

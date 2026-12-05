@@ -305,7 +305,7 @@ export function RowActionMenu({
           type="button"
           variant="ghost"
           size="icon"
-          aria-label={t`Дії з транзакцією`}
+          aria-label={t`Інші дії`}
           data-testid={`tx-row-menu-${tx.id}`}
           className={cn('size-8 pointer-coarse:size-11', className)}
           onClick={(e) => e.stopPropagation()}
@@ -314,7 +314,14 @@ export function RowActionMenu({
           <MoreHorizontal aria-hidden="true" />
         </Button>
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="min-w-60" onClick={(e) => e.stopPropagation()}>
+      <DropdownMenuContent
+        align="end"
+        // Radix names the menu after its trigger («Інші дії»); §7 names the menu itself.
+        aria-labelledby={undefined}
+        aria-label={t`Дії з транзакцією`}
+        className="min-w-60"
+        onClick={(e) => e.stopPropagation()}
+      >
         {head.map((item) => row(item, item === firstPrimary ? 'A' : undefined))}
         <DropdownMenuItem data-testid={`tx-row-open-${tx.id}`} onSelect={() => onOpen(tx)}>
           <Eye aria-hidden="true" />

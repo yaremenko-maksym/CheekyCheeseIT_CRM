@@ -61,6 +61,8 @@ describe('RowStatusPill with a row write', () => {
     await unknownFail()
     wrap(<RowStatusPill tx={pendingIncome} />)
     expect(screen.getByTestId('tx-row-write-unknown-tx-1')).toHaveTextContent('Результат невідомий')
+    // §7 Live regions: announced as an alert
+    expect(screen.getByTestId('tx-row-write-unknown-tx-1')).toHaveAttribute('role', 'alert')
   })
 })
 

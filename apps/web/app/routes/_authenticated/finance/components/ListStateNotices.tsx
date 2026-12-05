@@ -57,7 +57,8 @@ export function StaleDataNotice({
     'mb-2 flex items-center justify-between gap-3 rounded-lg border border-border bg-card px-3 py-2 text-sm'
   if (offline)
     return (
-      <div role="alert" data-testid="finance-offline-notice" className={box}>
+      // §7 Live regions: the offline notice is a status (the refetch failure stays an alert).
+      <div role="status" data-testid="finance-offline-notice" className={box}>
         <span className="flex items-start gap-2">
           <WifiOff aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
           {t`Немає з’єднання. Показано дані станом на ${stamp}; збереження не пройде, введене залишиться у формі.`}
