@@ -64,7 +64,7 @@ export const FINANCE_INVOICES_ERROR_FALLBACK_EN: Record<FinanceInvoicesErrorCode
   FINANCE_DROP_PROJECT_ADMIN_INCOME_FORBIDDEN:
     'Income on a project with a drop is entered by the drop, so its share is booked with it — ask the drop to add it',
   FINANCE_PAYOUT_MIXED_SHARE_CURRENCIES:
-    "Incomes can't be paid out together when they differ in both share percentage and currency — split the payout by currency",
+    "Incomes with different share settings and in different currencies can't be paid out together — split the payout by currency",
   FINANCE_USDT_PROJECT_WRONG_INCOME_ROUTE:
     "Declare income on a USDT project as USDT income so the senior's and drop's shares are booked with it",
   FINANCE_USDT_INCOME_PROJECT_TYPE_MISMATCH: 'USDT income can only be declared for a USDT project',

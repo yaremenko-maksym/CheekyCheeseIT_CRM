@@ -3054,7 +3054,7 @@ msgstr "Дата виплати не може бути раніше дати в�
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
 msgid "api-error.FINANCE_PAYOUT_MIXED_SHARE_CURRENCIES"
-msgstr "Доходи з різними відсотками частки і в різних валютах не можна виплатити разом — розділіть виплату за валютою"
+msgstr "Доходи з різними налаштуваннями часток і в різних валютах не можна виплатити разом — розділіть виплату за валютою"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts

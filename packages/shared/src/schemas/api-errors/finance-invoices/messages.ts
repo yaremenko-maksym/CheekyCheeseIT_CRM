@@ -186,7 +186,7 @@ export const FINANCE_INVOICES_ERROR_MESSAGES: Record<FinanceInvoicesErrorCode, M
     FINANCE_PAYOUT_MIXED_SHARE_CURRENCIES: /* i18n */ {
       id: 'api-error.FINANCE_PAYOUT_MIXED_SHARE_CURRENCIES',
       message:
-        'Доходи з різними відсотками частки і в різних валютах не можна виплатити разом — розділіть виплату за валютою',
+        'Доходи з різними налаштуваннями часток і в різних валютах не можна виплатити разом — розділіть виплату за валютою',
     },
     FINANCE_USDT_PROJECT_WRONG_INCOME_ROUTE: /* i18n */ {
       id: 'api-error.FINANCE_USDT_PROJECT_WRONG_INCOME_ROUTE',

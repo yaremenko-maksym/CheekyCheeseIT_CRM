@@ -3054,7 +3054,7 @@ msgstr "The payout date can't be earlier than the obligation's creation date"
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
 msgid "api-error.FINANCE_PAYOUT_MIXED_SHARE_CURRENCIES"
-msgstr "Incomes can't be paid out together when they differ in both share percentage and currency — split the payout by currency"
+msgstr "Incomes with different share settings and in different currencies can't be paid out together — split the payout by currency"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
