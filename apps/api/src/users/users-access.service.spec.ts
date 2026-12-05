@@ -2,11 +2,15 @@ import { describe, expect, it, beforeEach, vi } from 'vitest'
 import type { SQL } from 'drizzle-orm'
 import { PgDialect } from 'drizzle-orm/pg-core'
 import { UsersAccessService } from './users-access.service'
-import { getManagerScope, isExclusivelyMine } from '../common/manager-scope'
+import { exclusivelyMineIds, getManagerScope, isExclusivelyMine } from '../common/manager-scope'
 import type { User } from '../database/schema'
 import type { Role } from '@crm/shared'
 
-vi.mock('../common/manager-scope', () => ({ getManagerScope: vi.fn(), isExclusivelyMine: vi.fn() }))
+vi.mock('../common/manager-scope', () => ({
+  exclusivelyMineIds: vi.fn(),
+  getManagerScope: vi.fn(),
+  isExclusivelyMine: vi.fn(),
+}))
 
 const makeUser = (overrides: Partial<User>): User =>
   ({
@@ -1220,5 +1224,19 @@ describe('UsersAccessService.managerReadableUserIds (manager-role plan PR 3)', (
     const db = { db: {} } as never
     expect(await new UsersAccessService(db).managerReadableUserIds('mgr-1')).toBe(readable)
     expect(getManagerScope).toHaveBeenCalledWith(db, 'mgr-1')
+  })
+})
+
+describe('UsersAccessService.managerWritableUserIds (owner 2026-12-05)', () => {
+  it('narrows his readable set to the users exclusively his', async () => {
+    const mine = new Set(['u-1'])
+    vi.mocked(getManagerScope).mockResolvedValue({
+      readableUserIds: new Set(['u-1', 'u-2']),
+    } as never)
+    vi.mocked(exclusivelyMineIds).mockResolvedValue(mine)
+    const db = { db: {} } as never
+    expect(await new UsersAccessService(db).managerWritableUserIds('mgr-1')).toBe(mine)
+    expect(getManagerScope).toHaveBeenCalledWith(db, 'mgr-1')
+    expect(exclusivelyMineIds).toHaveBeenCalledWith(db, 'mgr-1', ['u-1', 'u-2'])
   })
 })

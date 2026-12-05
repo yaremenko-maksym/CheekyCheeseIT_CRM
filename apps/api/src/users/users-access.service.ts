@@ -2,7 +2,7 @@ import { Injectable } from '@nestjs/common'
 import { and, eq, inArray, isNull, or } from 'drizzle-orm'
 import type { ActionKey, Role, TabKey, ViewPermissions } from '@crm/shared'
 import { getHrScope } from '../common/hr-access.service'
-import { getManagerScope, isExclusivelyMine } from '../common/manager-scope'
+import { exclusivelyMineIds, getManagerScope, isExclusivelyMine } from '../common/manager-scope'
 import { DatabaseService } from '../database/database.service'
 import { projectMembers, teamMembers, visibleProjects, type User } from '../database/schema'
 import { canAccessResume, type ManagerResumeScope } from '../resumes/resume-access'
@@ -37,6 +37,16 @@ export class UsersAccessService {
   /** Manager-role plan PR 3 (design §5): the people a MANAGER reads. */
   async managerReadableUserIds(managerId: string): Promise<Set<string>> {
     return (await getManagerScope(this.db, managerId)).readableUserIds
+  }
+
+  /**
+   * Owner 2026-12-05: the people a MANAGER writes for — his read scope narrowed to the users
+   * exclusively his, the same predicate as his user and document write gates (`isExclusivelyMine`).
+   */
+  async managerWritableUserIds(managerId: string): Promise<Set<string>> {
+    return exclusivelyMineIds(this.db, managerId, [
+      ...(await this.managerReadableUserIds(managerId)),
+    ])
   }
 
   /** Manager-role plan PR 3, part 2a: a MANAGER's user write gate (`manager-user-writes.ts`). */
