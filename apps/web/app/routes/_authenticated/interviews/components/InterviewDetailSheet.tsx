@@ -9,6 +9,8 @@ import { useLingui, Trans } from '@lingui/react/macro'
 import type { InterviewDto, InterviewStage } from '@crm/shared'
 import { updateInterviewSchema, IT_DOMAINS } from '@crm/shared'
 import { api } from '@/lib/axios'
+import { getApiErrorCode } from '@/lib/axios-utils'
+import { reportClientError, sanitizeErrorForReport } from '@/lib/telemetry/errors'
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
 import {
@@ -114,7 +116,7 @@ export function InterviewDetailSheet({
 
   async function handleMoveWithSave(stage: InterviewStage, position: number) {
     if (form.state.isDirty) {
-      // A refused pre-save stops the move, as before; the interceptor already logged it.
+      // Any failed pre-save stops the move. A refusal also refreshes the selector; other failures reach telemetry.
       const saved = await api
         .patch(`/interviews/${interview.id}`, {
           companyName: form.state.values.companyName.trim() || undefined,
@@ -132,6 +134,10 @@ export function InterviewDetailSheet({
           () => true,
           (error: unknown) => {
             refreshBoardSeniorsOnNotExclusive(queryClient, error)
+            if (getApiErrorCode(error) !== 'MANAGER_USER_NOT_EXCLUSIVE') {
+              const { message, stack } = sanitizeErrorForReport(error)
+              reportClientError(`Pre-move save failed: ${message}`, { stack })
+            }
             return false
           },
         )

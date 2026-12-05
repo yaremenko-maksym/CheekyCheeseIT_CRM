@@ -3,7 +3,7 @@
  * means the board selector's `canWrite` is stale, so the sheet refetches it. Any other failure
  * leaves it alone.
  */
-import { render, screen, waitFor, within } from '@testing-library/react'
+import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
@@ -23,7 +23,13 @@ vi.mock('@/lib/axios', () => ({
   api: { get: vi.fn().mockResolvedValue({ data: [] }), patch: vi.fn(), delete: vi.fn() },
 }))
 
+vi.mock('@/lib/telemetry/errors', async (orig) => ({
+  ...(await orig<typeof import('@/lib/telemetry/errors')>()),
+  reportClientError: vi.fn(),
+}))
+
 import { api } from '@/lib/axios'
+import { reportClientError } from '@/lib/telemetry/errors'
 import { InterviewDetailSheet } from '../InterviewDetailSheet'
 
 const INTERVIEW = {
@@ -82,6 +88,7 @@ beforeEach(async () => {
   await loadCatalog('uk')
   vi.mocked(api.patch).mockReset()
   vi.mocked(api.delete).mockReset()
+  vi.mocked(reportClientError).mockClear()
 })
 
 describe('InterviewDetailSheet — a refused write', () => {
@@ -112,8 +119,32 @@ describe('InterviewDetailSheet — a refused write', () => {
     await user.type(await screen.findByDisplayValue('Acme'), ' Labs')
     await user.click(screen.getByRole('button', { name: 'Відмова' }))
     await waitFor(() => expect(invalidate).toHaveBeenCalledWith(SENIORS_KEY))
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 0))
+    })
     expect(api.patch).toHaveBeenCalledTimes(1)
     expect(vi.mocked(api.patch).mock.calls[0]?.[0]).toBe(`/interviews/${INTERVIEW.id}`)
+    expect(reportClientError).not.toHaveBeenCalled()
+  })
+
+  it('a failed pre-move save that is not a refusal reports, sends no move, leaves the selector alone', async () => {
+    const boom = new Error('boom')
+    vi.mocked(api.patch).mockRejectedValueOnce(boom)
+    const invalidate = renderSheet()
+    const user = userEvent.setup()
+    await user.type(await screen.findByDisplayValue('Acme'), ' Labs')
+    await user.click(screen.getByRole('button', { name: 'Відмова' }))
+    await waitFor(() =>
+      expect(reportClientError).toHaveBeenCalledWith('Pre-move save failed: boom', {
+        stack: boom.stack,
+      }),
+    )
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 0))
+    })
+    expect(api.patch).toHaveBeenCalledTimes(1)
+    expect(vi.mocked(api.patch).mock.calls[0]?.[0]).toBe(`/interviews/${INTERVIEW.id}`)
+    expect(invalidate).not.toHaveBeenCalledWith(SENIORS_KEY)
   })
 
   it('an accepted pre-move save sends the edited card, then moves', async () => {
