@@ -635,8 +635,12 @@ function FinancePage() {
           // Stryker disable next-line ObjectLiteral,StringLiteral: scrollbar gutter is layout; jsdom computes no layout
           style={split ? undefined : { scrollbarGutter: 'stable' }}
         >
-          {/* Stryker disable next-line StringLiteral: layout-only classes; jsdom computes no layout, the per-width fidelity review checks them */}
-          <div className={split ? 'flex min-h-0 flex-1' : touchList ? 'space-y-3' : 'space-y-6'}>
+          <div
+            className={
+              // Stryker disable next-line StringLiteral: layout-only classes; jsdom computes no layout, the per-width fidelity review checks them
+              split ? 'flex min-h-0 flex-1' : touchList ? 'space-y-3' : 'space-y-6'
+            }
+          >
             {/* task-senior-settle-in-tx-row. The two senior-settlement cards
           («Ожидают зачисления» + «Долги компании перед синьорами») were
           removed — they carried no info beyond what the transactions table

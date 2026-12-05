@@ -182,6 +182,8 @@ describe('DeskDetailPanel overlay edges (mutation round 4)', () => {
     )
     await screen.findByRole('dialog')
     view.unmount()
+    // Radix returns focus on a timer after unmount.
+    await new Promise((r) => setTimeout(r, 20))
     expect(before).not.toHaveFocus()
   })
 })
