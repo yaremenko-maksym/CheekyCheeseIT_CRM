@@ -223,6 +223,7 @@ export function applyFinanceSearch(
     return true
   })
 
+  // Stryker disable next-line StringLiteral: any dir but 'asc' sorts descending, so the 'desc' fallback is equivalent (the 'date' fallback is pinned by the default-order test)
   const sorted = matching.sort(comparator(search.sort ?? 'date', search.dir ?? 'desc', ctx))
   const total = sorted.length
   const showPager = total > DEFAULT_PAGE_SIZE
