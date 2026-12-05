@@ -2899,7 +2899,7 @@ msgstr "Only a drop can see drop payouts"
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
 msgid "api-error.FINANCE_DROP_PROJECT_ADMIN_INCOME_FORBIDDEN"
-msgstr "On a project with a drop, the drop records the income so the drop's share is booked with it"
+msgstr "Income on a project with a drop is entered by the drop, so its share is booked with it — ask the drop to add it"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
@@ -3054,7 +3054,7 @@ msgstr "The payout date can't be earlier than the obligation's creation date"
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
 msgid "api-error.FINANCE_PAYOUT_MIXED_SHARE_CURRENCIES"
-msgstr "Incomes with different share percentages and different currencies cannot be paid out together — split the payout by currency"
+msgstr "Incomes can't be paid out together when they differ in both share percentage and currency — split the payout by currency"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts

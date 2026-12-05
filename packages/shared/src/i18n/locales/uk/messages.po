@@ -2899,7 +2899,7 @@ msgstr "Виплати дропа бачить лише дроп"
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
 msgid "api-error.FINANCE_DROP_PROJECT_ADMIN_INCOME_FORBIDDEN"
-msgstr "На проєкті з дропом дохід вносить дроп — тоді одразу враховується його частка"
+msgstr "Дохід на проєкті з дропом вносить сам дроп — так одразу нараховується його частка. Попросіть дропа додати його"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
@@ -3054,7 +3054,7 @@ msgstr "Дата виплати не може бути раніше дати в�
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
 msgid "api-error.FINANCE_PAYOUT_MIXED_SHARE_CURRENCIES"
-msgstr "Доходи з різними відсотками часток і в різних валютах не можна виплатити разом — розділіть виплату за валютою"
+msgstr "Доходи з різними відсотками частки і в різних валютах не можна виплатити разом — розділіть виплату за валютою"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
@@ -3949,7 +3949,7 @@ msgstr "У проєкту вже є активний джуніор"
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/auth-users-projects.ts
 msgid "api-error.PROJECT_MANAGER_OWNED_SENIOR_SHARE_FORBIDDEN"
-msgstr "На проєкті менеджера частка сеньйора завжди 0 — її не можна змінити"
+msgstr "На власному проєкті менеджера частка сеньйора завжди 0 — її не можна змінити"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/auth-users-projects.ts

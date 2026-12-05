@@ -487,7 +487,7 @@ export const AUTH_USERS_PROJECTS_ERROR_MESSAGES: Record<
   },
   PROJECT_MANAGER_OWNED_SENIOR_SHARE_FORBIDDEN: /* i18n */ {
     id: 'api-error.PROJECT_MANAGER_OWNED_SENIOR_SHARE_FORBIDDEN',
-    message: 'На проєкті менеджера частка сеньйора завжди 0 — її не можна змінити',
+    message: 'На власному проєкті менеджера частка сеньйора завжди 0 — її не можна змінити',
   },
   MANAGER_PROJECT_OUT_OF_SCOPE: /* i18n */ {
     id: 'api-error.MANAGER_PROJECT_OUT_OF_SCOPE',
