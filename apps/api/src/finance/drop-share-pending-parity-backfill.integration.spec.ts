@@ -32,6 +32,7 @@ import {
   stubDocuments,
   stubInvoices,
   TEST_OWN_USER_IDS,
+  TEST_OWN_USERS,
 } from '../test/drop-share-parity-fixtures'
 
 /**
