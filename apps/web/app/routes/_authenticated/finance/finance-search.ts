@@ -132,6 +132,7 @@ export function isValidateQueueRow(tx: Pick<TransactionDto, 'type' | 'status'>):
   return (tx.type === 'SENIOR_INCOME' || tx.type === 'DROP_INCOME') && tx.status === 'PENDING'
 }
 
+// Stryker disable next-line StringLiteral: `new Intl.Collator('')` throws RangeError at module load, so every importing spec fails to load; Vitest reports that as zero tests and Stryker as a zero-test survivor (re-run alone twice, 2026-12-05)
 const ukCollator = new Intl.Collator('uk')
 
 /**
