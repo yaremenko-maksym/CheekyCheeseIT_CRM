@@ -1,3 +1,5 @@
+import type { SQL } from 'drizzle-orm'
+import { PgDialect } from 'drizzle-orm/pg-core'
 import { describe, expect, it, vi } from 'vitest'
 import type { DatabaseService } from '../database/database.service'
 import {
@@ -5,6 +7,7 @@ import {
   isRetainedShareIou,
   payerKeepsShare,
   RETAINED_SHARE_FUNDING_SOURCE,
+  splitPayerIou,
 } from './retained-share.util'
 
 const CODE = 'FINANCE_OBLIGATION_RETAINED_SHARE_NOT_PAYABLE'
@@ -23,120 +26,265 @@ describe('payerKeepsShare', () => {
 })
 
 describe('isRetainedShareIou', () => {
-  const iou = (type: string, fundingSource: string | null = null) => ({
-    type,
-    recipientId: 'drop',
-    fundingSource,
-  })
+  const iou = (type: string, fundingSource: string | null = null) => ({ type, fundingSource })
 
   it('a row booked settled-by-retention is retained whatever the payer', () => {
     expect(RETAINED_SHARE_FUNDING_SOURCE).toBe('RETAINED')
-    expect(isRetainedShareIou(iou('DROP_PENDING_PAYOUT', 'RETAINED'), null)).toBe(true)
+    expect(isRetainedShareIou(iou('DROP_PENDING_PAYOUT', 'RETAINED'), 'drop', null, true)).toBe(
+      true,
+    )
   })
 
   it.each(['DROP_PENDING_PAYOUT', 'SENIOR_PENDING_PAYOUT'])(
     'an old open %s to the payer is retained; to anyone else it is not',
     (type) => {
-      expect(isRetainedShareIou(iou(type), 'drop')).toBe(true)
-      expect(isRetainedShareIou(iou(type), 'senior')).toBe(false)
-      expect(isRetainedShareIou(iou(type), null)).toBe(false)
+      expect(isRetainedShareIou(iou(type), 'drop', 'drop', false)).toBe(true)
+      expect(isRetainedShareIou(iou(type), 'drop', 'senior', false)).toBe(false)
+      expect(isRetainedShareIou(iou(type), 'drop', null, false)).toBe(false)
+    },
+  )
+
+  it.each(['DROP_PENDING_PAYOUT', 'SENIOR_PENDING_PAYOUT'])(
+    'an open %s to the payer next to a retained sibling is the payable remainder',
+    (type) => {
+      expect(isRetainedShareIou(iou(type), 'drop', 'drop', true)).toBe(false)
     },
   )
 
   it('a row of any other type is never retained by the payer rule', () => {
-    expect(isRetainedShareIou(iou('PAYOUT_DROP'), 'drop')).toBe(false)
-    expect(isRetainedShareIou(iou('SENIOR_INCOME', 'COMPANY_ACCOUNT'), 'drop')).toBe(false)
+    expect(isRetainedShareIou(iou('PAYOUT_DROP'), 'drop', 'drop', false)).toBe(false)
+    expect(isRetainedShareIou(iou('SENIOR_INCOME', 'COMPANY_ACCOUNT'), 'drop', 'drop', false)).toBe(
+      false,
+    )
+  })
+})
+
+describe('splitPayerIou', () => {
+  it('no kept amount (snapshot path): the whole IOU is retained', () => {
+    expect(splitPayerIou(400, null)).toEqual({ retained: 400, open: 0 })
+    expect(splitPayerIou(400, undefined)).toEqual({ retained: 400, open: 0 })
+  })
+
+  it('kept less than the IOU (legacy share raised 26 -> 40 on $1000): 260 retained, 140 open', () => {
+    expect(splitPayerIou(400, 260)).toEqual({ retained: 260, open: 140 })
+  })
+
+  it('kept equal to the IOU: one retained part, nothing open', () => {
+    expect(splitPayerIou(260, 260)).toEqual({ retained: 260, open: 0 })
+  })
+
+  it('kept more than the IOU (share lowered): retains only the IOU amount', () => {
+    expect(splitPayerIou(260, 400)).toEqual({ retained: 260, open: 0 })
+  })
+
+  it('kept nothing (or a negative figure): retains 0 and leaves the whole IOU open', () => {
+    expect(splitPayerIou(400, 0)).toEqual({ retained: 0, open: 400 })
+    expect(splitPayerIou(400, -5)).toEqual({ retained: 0, open: 400 })
+  })
+
+  it('works in minor units: no float drift on the remainder', () => {
+    expect(splitPayerIou(0.3, 0.1)).toEqual({ retained: 0.1, open: 0.2 })
+    expect(splitPayerIou(333.333334, 333.333333)).toEqual({ retained: 333.333333, open: 0.000001 })
   })
 })
 
 describe('assertNotRetainedShareIou', () => {
-  function db(
-    tx: Record<string, unknown> | undefined,
-    payout: Record<string, unknown> | undefined,
-  ) {
-    const payoutFind = vi.fn(async () => payout)
+  const dialect = new PgDialect()
+  const params = (where: SQL) => dialect.sqlToQuery(where).params
+
+  function db(opts: {
+    tx: Record<string, unknown> | undefined
+    obligation?: Record<string, unknown> | undefined
+    payouts?: Record<string, { seniorId: string }>
+    sibling?: boolean
+  }) {
+    const payoutFind = vi.fn(async ({ where }: { where: SQL }) => {
+      const [id] = params(where)
+      return opts.payouts?.[String(id)]
+    })
+    const obligationFind = vi.fn(async () => opts.obligation)
+    const txFind = vi.fn(async ({ columns }: { columns: Record<string, boolean> }) =>
+      'type' in columns ? opts.tx : opts.sibling ? { id: 'retained-part' } : undefined,
+    )
     return {
       handle: {
         query: {
-          transactions: { findFirst: vi.fn(async () => tx) },
+          transactions: { findFirst: txFind },
+          pendingObligations: { findFirst: obligationFind },
           payoutRequests: { findFirst: payoutFind },
         },
       } as unknown as DatabaseService['db'],
+      txFind,
+      obligationFind,
       payoutFind,
     }
   }
   const openDropIou = {
     type: 'DROP_PENDING_PAYOUT',
     recipientId: 'drop',
+    receiverId: 'drop',
     fundingSource: null,
     payoutRequestId: 'pr-tx',
   }
+  const dropPaid = { 'pr-tx': { seniorId: 'drop' }, 'pr-ob': { seniorId: 'drop' } }
   const refusal = expect.objectContaining({
     status: 400,
     response: expect.objectContaining({ code: CODE, statusCode: 400 }),
   })
 
-  it('refuses a row booked settled-by-retention without reading the payout', async () => {
-    const { handle } = db(
-      { ...openDropIou, fundingSource: 'RETAINED', payoutRequestId: null },
-      undefined,
-    )
+  it('refuses a row booked settled-by-retention', async () => {
+    const { handle } = db({
+      tx: { ...openDropIou, fundingSource: 'RETAINED', payoutRequestId: null },
+    })
     await expect(assertNotRetainedShareIou(handle, 'iou')).rejects.toEqual(refusal)
   })
 
-  it("refuses an old open IOU whose recipient paid the payout, via the obligation's link first", async () => {
-    const { handle, payoutFind } = db(openDropIou, { seniorId: 'drop' })
-    await expect(assertNotRetainedShareIou(handle, 'iou', 'pr-ob')).rejects.toEqual(refusal)
-    expect(payoutFind).toHaveBeenCalledTimes(1)
+  it('refuses an old open IOU whose creditor paid the payout (no retained sibling)', async () => {
+    const { handle, txFind } = db({
+      tx: openDropIou,
+      obligation: { creditorUserId: 'drop', payoutRequestId: 'pr-tx' },
+      payouts: dropPaid,
+    })
+    await expect(assertNotRetainedShareIou(handle, 'iou')).rejects.toEqual(refusal)
+    const siblingWhere = (txFind.mock.calls[1]?.[0] as { where: SQL }).where
+    expect(params(siblingWhere)).toEqual([
+      'pr-tx',
+      'DROP_PENDING_PAYOUT',
+      'drop',
+      'RETAINED',
+      'iou',
+    ])
+  })
+
+  it('passes the open remainder of a split payer IOU (a retained sibling exists)', async () => {
+    const { handle } = db({ tx: openDropIou, payouts: dropPaid, sibling: true })
+    await expect(assertNotRetainedShareIou(handle, 'iou')).resolves.toBeUndefined()
   })
 
   it('reads only the columns the predicate needs (no money fields, no PII)', async () => {
-    const { handle, payoutFind } = db(openDropIou, { seniorId: 'drop' })
-    await expect(assertNotRetainedShareIou(handle, 'iou', 'pr-ob')).rejects.toEqual(refusal)
-    expect(handle.query.transactions.findFirst).toHaveBeenCalledWith(
+    const { handle, txFind, obligationFind, payoutFind } = db({
+      tx: openDropIou,
+      payouts: dropPaid,
+    })
+    await expect(assertNotRetainedShareIou(handle, 'iou')).rejects.toEqual(refusal)
+    expect(txFind).toHaveBeenNthCalledWith(
+      1,
       expect.objectContaining({
-        columns: { type: true, recipientId: true, fundingSource: true, payoutRequestId: true },
+        columns: {
+          type: true,
+          recipientId: true,
+          receiverId: true,
+          fundingSource: true,
+          payoutRequestId: true,
+        },
       }),
     )
+    expect(txFind).toHaveBeenNthCalledWith(2, expect.objectContaining({ columns: { id: true } }))
+    expect(obligationFind).toHaveBeenCalledWith(
+      expect.objectContaining({ columns: { creditorUserId: true, payoutRequestId: true } }),
+    )
+    expect(params((obligationFind.mock.calls[0] as unknown as [{ where: SQL }])[0].where)).toEqual([
+      'iou',
+    ])
     expect(payoutFind).toHaveBeenCalledWith(
       expect.objectContaining({ columns: { seniorId: true } }),
     )
   })
 
-  it("uses the obligation's link when the IOU's own link was reset", async () => {
-    const { handle } = db({ ...openDropIou, payoutRequestId: null }, { seniorId: 'drop' })
-    await expect(assertNotRetainedShareIou(handle, 'iou', 'pr-ob')).rejects.toEqual(refusal)
-  })
-
-  it("falls back to the IOU's own payout link", async () => {
-    const { handle } = db(openDropIou, { seniorId: 'drop' })
+  it("payer: the IOU's own payout link first", async () => {
+    const { handle } = db({
+      tx: openDropIou,
+      obligation: { creditorUserId: 'drop', payoutRequestId: 'pr-ob' },
+      payouts: { 'pr-tx': { seniorId: 'drop' }, 'pr-ob': { seniorId: 'senior' } },
+    })
     await expect(assertNotRetainedShareIou(handle, 'iou')).rejects.toEqual(refusal)
   })
 
-  it('passes an IOU owed to someone other than the payer', async () => {
-    const { handle } = db(openDropIou, { seniorId: 'senior' })
-    await expect(assertNotRetainedShareIou(handle, 'iou')).resolves.toBeUndefined()
+  it("payer: the obligation's link when the IOU's own link was reset", async () => {
+    const { handle } = db({
+      tx: { ...openDropIou, payoutRequestId: null },
+      obligation: { creditorUserId: 'drop', payoutRequestId: 'pr-ob' },
+      payouts: dropPaid,
+    })
+    await expect(assertNotRetainedShareIou(handle, 'iou')).rejects.toEqual(refusal)
   })
 
-  it('passes when the payout link is gone (payer unknown) without reading a payout', async () => {
-    const { handle, payoutFind } = db(
-      { ...openDropIou, payoutRequestId: null },
-      { seniorId: 'drop' },
-    )
+  it("creditor: the obligation's creditor first, then the row's recipient, then its receiver", async () => {
+    const noIds = { ...openDropIou, recipientId: null, receiverId: null }
+    await expect(
+      assertNotRetainedShareIou(
+        db({
+          tx: noIds,
+          obligation: { creditorUserId: 'drop', payoutRequestId: null },
+          payouts: dropPaid,
+        }).handle,
+        'iou',
+      ),
+    ).rejects.toEqual(refusal)
+    await expect(
+      assertNotRetainedShareIou(
+        db({
+          tx: openDropIou,
+          obligation: { creditorUserId: 'senior', payoutRequestId: null },
+          payouts: dropPaid,
+        }).handle,
+        'iou',
+      ),
+    ).resolves.toBeUndefined()
+    await expect(
+      assertNotRetainedShareIou(
+        db({ tx: { ...openDropIou, receiverId: 'senior' }, payouts: dropPaid }).handle,
+        'iou',
+      ),
+    ).rejects.toEqual(refusal)
+    await expect(
+      assertNotRetainedShareIou(
+        db({ tx: { ...noIds, receiverId: 'drop' }, payouts: dropPaid }).handle,
+        'iou',
+      ),
+    ).rejects.toEqual(refusal)
+  })
+
+  it('passes an IOU owed to someone other than the payer, without a sibling read', async () => {
+    const { handle, txFind } = db({
+      tx: openDropIou,
+      payouts: { 'pr-tx': { seniorId: 'senior' } },
+    })
+    await expect(assertNotRetainedShareIou(handle, 'iou')).resolves.toBeUndefined()
+    expect(txFind).toHaveBeenCalledTimes(1)
+  })
+
+  it('fail-open: passes when no payout link is left (payer unknown) without reading a payout', async () => {
+    const { handle, payoutFind, txFind } = db({
+      tx: { ...openDropIou, payoutRequestId: null },
+      obligation: { creditorUserId: 'drop', payoutRequestId: null },
+      payouts: dropPaid,
+    })
     await expect(assertNotRetainedShareIou(handle, 'iou')).resolves.toBeUndefined()
     expect(payoutFind).not.toHaveBeenCalled()
+    expect(txFind).toHaveBeenCalledTimes(1)
+  })
+
+  it('passes when neither the obligation nor the row names a creditor', async () => {
+    const { handle, txFind } = db({
+      tx: { ...openDropIou, recipientId: null, receiverId: null },
+      payouts: dropPaid,
+    })
+    await expect(assertNotRetainedShareIou(handle, 'iou')).resolves.toBeUndefined()
+    expect(txFind).toHaveBeenCalledTimes(1)
   })
 
   it('passes an obligation without a source transaction without reading anything', async () => {
-    const { handle, payoutFind } = db(openDropIou, { seniorId: 'drop' })
-    await expect(assertNotRetainedShareIou(handle, null, 'pr-ob')).resolves.toBeUndefined()
-    expect(handle.query.transactions.findFirst).not.toHaveBeenCalled()
+    const { handle, txFind, payoutFind } = db({ tx: openDropIou, payouts: dropPaid })
+    await expect(assertNotRetainedShareIou(handle, null)).resolves.toBeUndefined()
+    expect(txFind).not.toHaveBeenCalled()
     expect(payoutFind).not.toHaveBeenCalled()
   })
 
   it('passes an unknown source transaction (the caller answers 404)', async () => {
-    const { handle, payoutFind } = db(undefined, { seniorId: 'drop' })
+    const { handle, payoutFind, obligationFind } = db({ tx: undefined, payouts: dropPaid })
     await expect(assertNotRetainedShareIou(handle, 'missing')).resolves.toBeUndefined()
+    expect(obligationFind).not.toHaveBeenCalled()
     expect(payoutFind).not.toHaveBeenCalled()
   })
 })

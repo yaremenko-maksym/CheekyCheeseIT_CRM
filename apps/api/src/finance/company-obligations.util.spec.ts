@@ -219,6 +219,76 @@ describe('bookCompanyObligations — retained share (owner decision 2026-12-05)'
     expect(inserted[3]).toMatchObject({ status: 'PENDING' })
   })
 
+  it('SR-H-1: kept less than the IOU: the kept part is retained, the remainder is an open IOU', async () => {
+    const { tx, inserted } = stubTx()
+    // Senior IOU 26 (live share); the senior kept only 20 when it created the request.
+    const r = await bookCompanyObligations(tx, { ...ious, payerId: 's', payerKeptAmount: 20 })
+    expect(r).toEqual({ seniorAmount: 26, dropAmount: 5 })
+    expect(inserted.slice(0, 4)).toEqual([
+      expect.objectContaining({
+        type: 'SENIOR_PENDING_PAYOUT',
+        status: 'PAID',
+        fundingSource: 'RETAINED',
+        amount: '20',
+        recipientId: 's',
+        payoutRequestId: 'pr1',
+      }),
+      expect.objectContaining({ creditorUserId: 's', status: 'CANCELLED', amount: '20' }),
+      expect.objectContaining({
+        type: 'SENIOR_PENDING_PAYOUT',
+        status: 'PENDING_PAYMENT',
+        fundingSource: null,
+        amount: '6',
+        recipientId: 's',
+        payoutRequestId: 'pr1',
+        seniorSharePercent: 26,
+      }),
+      expect.objectContaining({
+        creditorUserId: 's',
+        debtorType: 'COMPANY',
+        status: 'PENDING',
+        amount: '6',
+        payoutRequestId: 'pr1',
+      }),
+    ])
+    // The other party's IOU is untouched by the cap.
+    expect(inserted.slice(4)).toEqual([
+      expect.objectContaining({
+        type: 'DROP_PENDING_PAYOUT',
+        status: 'PENDING_PAYMENT',
+        amount: '5',
+      }),
+      expect.objectContaining({ creditorUserId: 'd', status: 'PENDING', amount: '5' }),
+    ])
+  })
+
+  it('SR-H-1: kept equal to or more than the IOU: one retained row at the IOU amount, no remainder', async () => {
+    for (const kept of [5, 9]) {
+      const { tx, inserted } = stubTx()
+      await bookCompanyObligations(tx, { ...ious, payerId: 'd', payerKeptAmount: kept })
+      expect(inserted).toHaveLength(4)
+      expect(inserted[2]).toMatchObject({ status: 'PAID', fundingSource: 'RETAINED', amount: '5' })
+      expect(inserted[3]).toMatchObject({ status: 'CANCELLED', amount: '5' })
+    }
+  })
+
+  it('SR-H-1: kept nothing: a $0 retained marker row, then the whole IOU open', async () => {
+    const { tx, inserted } = stubTx()
+    await bookCompanyObligations(tx, { ...ious, payerId: 'd', payerKeptAmount: 0 })
+    expect(inserted.slice(2)).toEqual([
+      expect.objectContaining({ status: 'PAID', fundingSource: 'RETAINED', amount: '0' }),
+      expect.objectContaining({ status: 'CANCELLED', amount: '0' }),
+      expect.objectContaining({ status: 'PENDING_PAYMENT', fundingSource: null, amount: '5' }),
+      expect.objectContaining({ status: 'PENDING', amount: '5' }),
+    ])
+  })
+
+  it('a kept amount never caps an IOU to someone other than the payer', async () => {
+    const { tx, inserted } = stubTx()
+    await bookCompanyObligations(tx, { ...ious, payerKeptAmount: 1 })
+    expect(inserted.map((v) => v['amount'])).toEqual(['26', '26', '5', '5'])
+  })
+
   it('no payer (admin USDT declaration): both IOUs stay open', async () => {
     const { tx, inserted } = stubTx()
     await bookCompanyObligations(tx, ious)

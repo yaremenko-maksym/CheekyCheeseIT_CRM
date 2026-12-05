@@ -524,6 +524,9 @@ function makeService(initial: Partial<MockState> = {}) {
       },
       transactions: {
         findFirst: vi.fn(async (args: unknown) => {
+          // The retained-share sibling read (`columns: { id }`): no split payer IOU here.
+          const columns = (args as { columns?: Record<string, boolean> }).columns
+          if (columns && Object.keys(columns).join() === 'id') return undefined
           const values = collectStringValues(args)
           for (const v of values) {
             if (state.sourceTxs.has(v)) {
@@ -706,11 +709,12 @@ describe('PendingSettlementService.settleByCompany', () => {
     let reads = 0
     query.findFirst = async (args: unknown) => {
       reads += 1
-      // 1st read = loadObligation (real); 2nd read = post-commit read-back (gone).
-      return reads === 1 ? baseFindFirst(args) : undefined
+      // 1st read = loadObligation, 2nd = the retained-share check (both real);
+      // 3rd = post-commit read-back (gone).
+      return reads <= 2 ? baseFindFirst(args) : undefined
     }
     const result = await svc.settleByCompany(OBLIGATION_COMPANY, settlerAdmin)
-    expect(reads).toBe(2)
+    expect(reads).toBe(3)
     expect(result.obligation.id).toBe(OBLIGATION_COMPANY)
     expect(result.obligation.status).toBe('PAID')
   })
@@ -2282,4 +2286,27 @@ describe('PendingSettlementService — retained-share IOU is never paid', () => 
     ).rejects.toMatchObject({ response: { code: CODE, statusCode: 400 } })
     expect(state.flips).toHaveLength(0)
   })
+
+  // The role check runs first: a non-ADMIN learns nothing about the IOU from the retained 400.
+  it.each([
+    ['DROP', dropUser],
+    ['SENIOR', seniorUser],
+    ['JUNIOR', juniorUser],
+  ])(
+    '%s calling either settle entry point on a retained IOU gets 403, not the retained 400',
+    async (_role, user) => {
+      const { svc, state } = makeService({
+        sourceTxs: retainedRow(),
+        obligations: new Map([[OBLIGATION_COMPANY, makeObligation({ status: 'CANCELLED' })]]),
+      })
+      const forbidden = {
+        response: { code: 'FINANCE_COMPANY_OBLIGATION_CLOSE_FORBIDDEN', statusCode: 403 },
+      }
+      await expect(svc.settleByCompany(OBLIGATION_COMPANY, user)).rejects.toMatchObject(forbidden)
+      await expect(svc.settleByCompanySourceTransaction(SOURCE_TX_ID, user)).rejects.toMatchObject(
+        forbidden,
+      )
+      expect(state.flips).toHaveLength(0)
+    },
+  )
 })

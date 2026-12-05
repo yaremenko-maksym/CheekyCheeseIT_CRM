@@ -70,7 +70,7 @@ async function pay(
   await applyDropProjectPayout(
     tx,
     {} as DatabaseService['db'],
-    { incomeAmount, seniorId: null },
+    { incomeAmount, payableAmount: '0', seniorId: null },
     incomes,
     { id: 'admin-1' } as SessionUser,
     'req-1',
@@ -102,6 +102,8 @@ describe('applyDropProjectPayout — cuts sized from the income snapshots (AC 4)
     })
     // The snapshot path does no live senior-share read (it is needed only on the legacy path).
     expect(resolveSeniorShareSnapshot).not.toHaveBeenCalled()
+    // SR-H-1: kept == IOU here (both from the row snapshot), so no kept-amount cap is passed.
+    expect(call).not.toHaveProperty('payerKeptAmount')
   })
 
   it('AC 2: the company keeps gross × (1 − senior% − drop%) = gross − the IOUs, money-exact', async () => {
