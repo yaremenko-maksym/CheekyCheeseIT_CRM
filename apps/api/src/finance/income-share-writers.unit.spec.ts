@@ -3,7 +3,9 @@
  * - AC 1: an income of a period after the cutoff carries `seniorSharePercent` and
  *   `dropSharePercent` (0 when there is no such cut); a legacy-period income keeps the columns
  *   its writer wrote before.
- * - AC 2: gross × (1 − senior% − drop%) = gross − the IOUs the path books (USDT path).
+ * - AC 2: gross × (1 − senior% − drop%) = gross − the IOUs, money-exact, for every writer: the
+ *   USDT path books them at declaration; a drop-project income books them at payout (sized by
+ *   applyDropProjectPayout from the stamped row); a non-drop income has no IOU path.
  * - AC 3: on a drop project, createAdminIncome refuses (it books no drop cut).
  * - Owner decision 2026-12-03: senior% is 0 on a manager-owned project.
  */
@@ -13,6 +15,7 @@ import type { SessionUser } from '@crm/shared'
 import { COMPANY_ACCOUNT_RECEIVER, MONEY_SCALE, roundShareAmount } from '@crm/shared'
 import { AdminIncomeService } from './admin-income.service'
 import { bookCompanyObligations } from './company-obligations.util'
+import { applyDropProjectPayout, type PaidIncomeTx } from './payout-settlement-drop.util'
 import { SeniorDropIncomeService } from './senior-drop-income.service'
 
 vi.mock('./manager-share-snapshot.util', () => ({
@@ -94,12 +97,12 @@ const lifecycle = { afterTransactionCreated: vi.fn(async () => undefined) }
 const RECEIPT = 'https://drive.google.com/file/d/1abc/view'
 const EXPLORER = `https://etherscan.io/tx/0x${'cd'.repeat(32)}`
 
-async function seniorIncome(p: Record<string, unknown>, users: unknown[]) {
+async function seniorIncome(p: Record<string, unknown>, users: unknown[], amount = 100) {
   const { db, inserted } = makeDb(p, users)
   await new SeniorDropIncomeService(db as never, lifecycle as never).createSeniorIncome(
     {
       projectId: PROJECT_ID,
-      amount: 100,
+      amount,
       currency: 'USD',
       idempotencyKey: KEY,
       receiptExternalUrl: RECEIPT,
@@ -109,12 +112,12 @@ async function seniorIncome(p: Record<string, unknown>, users: unknown[]) {
   return inserted[0]!
 }
 
-async function dropIncome(p: Record<string, unknown>, users: unknown[]) {
+async function dropIncome(p: Record<string, unknown>, users: unknown[], amount = 100) {
   const { db, inserted } = makeDb(p, users)
   await new SeniorDropIncomeService(db as never, lifecycle as never).createDropIncome(
     {
       projectId: PROJECT_ID,
-      amount: 100,
+      amount,
       currency: 'USD',
       idempotencyKey: KEY,
       receiptExternalUrl: RECEIPT,
@@ -124,10 +127,10 @@ async function dropIncome(p: Record<string, unknown>, users: unknown[]) {
   return inserted[0]!
 }
 
-async function adminIncome(p: Record<string, unknown>) {
+async function adminIncome(p: Record<string, unknown>, amount = 100) {
   const { db, inserted } = makeDb({ ...p, seniorId: ADMIN.id }, [])
   await new AdminIncomeService(db as never, {} as never, lifecycle as never).createAdminIncome(
-    { projectId: PROJECT_ID, amount: 100, currency: 'EUR', receiptExternalUrl: RECEIPT },
+    { projectId: PROJECT_ID, amount, currency: 'EUR', receiptExternalUrl: RECEIPT },
     ADMIN,
   )
   return inserted[0]!
@@ -333,5 +336,69 @@ describe('declareUsdtProjectIncome', () => {
     expect(row).not.toHaveProperty('seniorSharePercent')
     expect(row).not.toHaveProperty('dropSharePercent')
     expect(booked().senior).toBeNull()
+  })
+})
+
+describe('AC 2: the company keeps gross × (1 − senior% − drop%), money-exact, per writer', () => {
+  const GROSS = 1000.01
+  const scaled = (n: number) => Math.round(n * MONEY_SCALE)
+  const expected = (senior: number, drop: number) => scaled((GROSS * (100 - senior - drop)) / 100)
+
+  /** Pays the stamped row through the real drop-project payout and returns the company's take. */
+  async function companyTakeAtPayout(row: Record<string, unknown>, seniorRow: unknown) {
+    vi.mocked(bookCompanyObligations).mockClear()
+    const users = [DROP_ROW, seniorRow]
+    const dbtx = {
+      query: {
+        projects: { findFirst: vi.fn(async () => project()) },
+        users: { findFirst: vi.fn(async () => users.shift()) },
+      },
+    }
+    await applyDropProjectPayout(
+      dbtx as never,
+      {} as never,
+      { incomeAmount: String(row['amount']) },
+      [{ ...row, id: 'inc-1', projectId: PROJECT_ID } as unknown as PaidIncomeTx],
+      ADMIN,
+      'req-1',
+      undefined,
+    )
+    const call = booked()
+    const gross = call.incomeAmount
+    const ious =
+      roundShareAmount(gross, call.senior?.shareSnapshot.value ?? 0) +
+      roundShareAmount(gross, call.drop?.shareSnapshot.value ?? 0)
+    return scaled(gross) - scaled(ious)
+  }
+
+  it('createSeniorIncome on a drop project: the payout books 26% + 10% from the row', async () => {
+    const row = await seniorIncome(project(), [SENIOR_ROW, DROP_ROW], GROSS)
+    expect(await companyTakeAtPayout(row, SENIOR_ROW)).toBe(expected(26, 10))
+  })
+
+  it('createDropIncome: the payout books 10% + 26% from the row', async () => {
+    const row = await dropIncome(project(), [DROP_ROW, SENIOR_ROW], GROSS)
+    expect(await companyTakeAtPayout(row, SENIOR_ROW)).toBe(expected(26, 10))
+  })
+
+  it('createSeniorIncome on a non-drop project: drop% 0, the company keeps gross × (1 − 26%)', async () => {
+    const row = await seniorIncome(project({ dropId: null }), [SENIOR_ROW], GROSS)
+    expect(row).toMatchObject({ seniorSharePercent: 26, dropSharePercent: 0 })
+    // The payout request keeps the company share of each income in integer minor units
+    // (PayoutRequestService.createPayoutRequest; pinned there by its own AC 2 test).
+    const minor = Math.round(parseFloat(String(row['amount'])) * MONEY_SCALE)
+    const company = Math.round(
+      (minor *
+        (100 - (row['seniorSharePercent'] as number) - (row['dropSharePercent'] as number))) /
+        100,
+    )
+    expect(company).toBe(expected(26, 0))
+  })
+
+  it('createAdminIncome on a non-drop project: both cuts 0, no IOU, the company keeps gross', async () => {
+    const row = await adminIncome(project({ dropId: null }), GROSS)
+    expect(row).toMatchObject({ seniorSharePercent: 0, dropSharePercent: 0 })
+    expect(bookCompanyObligations).not.toHaveBeenCalled()
+    expect(scaled(parseFloat(String(row['amount'])))).toBe(expected(0, 0))
   })
 })

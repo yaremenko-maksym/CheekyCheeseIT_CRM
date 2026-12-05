@@ -379,4 +379,27 @@ describe('mixesSharesAcrossCurrencies', () => {
       ]),
     ).toBe(false)
   })
+  it('one legacy income keeps a mixed batch out of the guard, as it keeps it out of grouping', () => {
+    const rows = [
+      row(),
+      row({ currency: 'UAH', seniorSharePercent: 30 }),
+      row({ seniorSharePercent: null, dropSharePercent: null }),
+    ]
+    expect(mixesSharesAcrossCurrencies(rows)).toBe(false)
+    expect(groupBatchByShareSnapshot(300, rows)).toBeNull()
+  })
+  it('uses the grouping key: equal percents with different sources are two groups (CR-M-1)', () => {
+    const rows = [
+      row({ seniorSharePercentSource: 'PROJECT' }),
+      row({ currency: 'UAH', seniorSharePercentSource: 'TEAM' }),
+    ]
+    expect(groupBatchByShareSnapshot(300, rows)).toHaveLength(2)
+    expect(mixesSharesAcrossCurrencies(rows)).toBe(true)
+    const drops = [
+      row({ dropSharePercentSource: 'PROJECT' }),
+      row({ currency: 'EUR', dropSharePercentSource: 'USER_DEFAULT' }),
+    ]
+    expect(groupBatchByShareSnapshot(200, drops)).toHaveLength(2)
+    expect(mixesSharesAcrossCurrencies(drops)).toBe(true)
+  })
 })
