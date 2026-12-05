@@ -18,7 +18,12 @@ import {
   SelectValue,
 } from '@/components/ui/select'
 import { Skeleton } from '@/components/ui/skeleton'
-import { STATUS_LABEL_MESSAGES, TYPE_LABEL_MESSAGES, type ExchangeRates } from '../constants'
+import {
+  STATUS_LABEL_MESSAGES,
+  TYPE_LABEL_MESSAGES,
+  tValues,
+  type ExchangeRates,
+} from '../constants'
 import {
   applyFinanceSearch,
   DEFAULT_PAGE_SIZE,
@@ -80,7 +85,7 @@ function FilterBar({
           maxLength={200}
           enterKeyHint="search"
           className="pl-8 h-8 text-sm"
-          placeholder={t`Пошук…`}
+          placeholder={t`Пошук транзакцій`}
           value={search}
           onChange={(e) => onSearch(e.target.value)}
         />
@@ -279,7 +284,7 @@ export function TransactionsTable({
   /** The docked panel is open: the deleted toggle moves into the status listbox (§3.3). */
   foldDeleted?: boolean
 }) {
-  const { t, i18n } = useLingui()
+  const { t } = useLingui()
   const online = useOnline()
   // SOL3-L-2: a cached empty result is data too (`dataUpdatedAt` set), not «nothing loaded».
   const cached = !!updatedAt || transactions.length > 0
@@ -487,7 +492,7 @@ export function TransactionsTable({
               showPreset && view.showPager && 'sr-only @min-[960px]:not-sr-only',
             )}
           >
-            {narrowed ? t`${shown} з ${total}` : i18n._({ ...TX_COUNT, values: { count: total } })}
+            {narrowed ? t`${shown} з ${total}` : tValues(TX_COUNT, { count: total })}
           </span>
         }
       />

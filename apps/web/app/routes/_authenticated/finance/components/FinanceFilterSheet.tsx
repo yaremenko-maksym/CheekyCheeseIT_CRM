@@ -15,7 +15,7 @@ import {
 } from '@/components/ui/select'
 import { Switch } from '@/components/ui/switch'
 import { useLocale } from '@/lib/i18n'
-import { STATUS_LABEL_MESSAGES, TYPE_LABEL_MESSAGES } from '../constants'
+import { STATUS_LABEL_MESSAGES, TYPE_LABEL_MESSAGES, tValues } from '../constants'
 import { patchSearch, resetFilters, type FinanceSearch } from '../finance-search'
 
 // Module-level `msg` plural, not the `plural()` macro (breaks under Stryker, see TxDateField).
@@ -43,7 +43,7 @@ export function FinanceFilterSheet({
   onSearchChange,
   matchCount,
 }: FinanceFilterSheetProps) {
-  const { t, i18n } = useLingui()
+  const { t } = useLingui()
   const locale = useLocale()
   const typeOptions = useMemo(
     () =>
@@ -79,7 +79,7 @@ export function FinanceFilterSheet({
             {t`Скинути`}
           </Button>
           <Button className="h-11 flex-1" onClick={() => onOpenChange(false)}>
-            {i18n._({ ...SHOW_COUNT, values: { count: matchCount } })}
+            {tValues(SHOW_COUNT, { count: matchCount })}
           </Button>
         </div>
       }

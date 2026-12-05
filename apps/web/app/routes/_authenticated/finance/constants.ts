@@ -36,6 +36,15 @@ function activeLocale(): Locale {
  * is an api-error catalog entry (`CASCADE_LEDGER_FACT_ERROR_CODES`), read by
  * `cascadeBlockedReasonMessage()` below.
  */
+
+/**
+ * A plural / value message whose descriptor is extracted where it is declared. The id goes in as
+ * its own expression so `lingui extract` skips this call: it crashes on `i18n._({ ...d, values })`.
+ */
+export function tValues(d: MessageDescriptor, values: Record<string, string | number>): string {
+  return i18n._(d.id, values, d.message ? { message: d.message } : undefined)
+}
+
 export const CASCADE_BLOCKED_REASON_OWN_MESSAGES = {
   PAYOUT_FAMILY: msg`Це рядок виплати — сума підтверджена виконаним переказом, вона не редагується, виправляйте сторнувальною транзакцією`, // en: This is a payout row — the amount is confirmed by an executed transfer and is not editable, fix it with a reversing transaction
   LINKED_TO_PAYOUT_REQUEST: msg`Рядок включено до оформленої заявки на виплату — сума вже увійшла до розрахунку переказу, виправляйте сторнувальною транзакцією`, // en: The row is included in a submitted payout request — the amount is already part of the transfer calculation, fix it with a reversing transaction

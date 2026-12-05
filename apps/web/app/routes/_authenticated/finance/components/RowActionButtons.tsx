@@ -106,7 +106,7 @@ export function buildRowActionItems(
   })
   add(a.validate && !!h.onValidate, {
     key: 'validate',
-    label: tr(msg`Перевірити`),
+    label: tr(msg`Валідувати`),
     run: () => h.onValidate?.(tx),
     kind: 'primary',
     icon: CheckCircle2,

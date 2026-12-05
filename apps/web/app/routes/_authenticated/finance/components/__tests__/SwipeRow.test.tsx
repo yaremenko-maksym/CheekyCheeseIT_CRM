@@ -81,7 +81,7 @@ describe('SwipeRow', () => {
     const run = vi.fn()
     const held: SwipeTile = {
       key: 'validate',
-      label: 'Перевірити',
+      label: 'Валідувати',
       icon: Pencil,
       tone: 'primary',
       run,

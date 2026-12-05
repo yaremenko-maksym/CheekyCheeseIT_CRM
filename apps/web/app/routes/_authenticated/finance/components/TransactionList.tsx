@@ -31,6 +31,7 @@ import {
   STATUS_LABEL_MESSAGES,
   TYPE_LABEL_MESSAGES,
   type ExchangeRates,
+  tValues,
 } from '../constants'
 import {
   applyFinanceSearch,
@@ -470,9 +471,7 @@ export function TransactionList({
           <Button
             variant="outline"
             aria-label={
-              activeCount > 0
-                ? i18n._({ ...ACTIVE_FILTERS, values: { count: activeCount } })
-                : t`Фільтри`
+              activeCount > 0 ? tValues(ACTIVE_FILTERS, { count: activeCount }) : t`Фільтри`
             }
             onClick={() => setFiltersOpen(true)}
             className={iconChip}

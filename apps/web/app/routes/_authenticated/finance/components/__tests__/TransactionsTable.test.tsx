@@ -225,7 +225,7 @@ describe('TransactionsTable', () => {
 
   it('filters by search across sender/receiver/label/project names, case-insensitively', async () => {
     renderTable([a, b, c])
-    const input = screen.getByPlaceholderText('Пошук…')
+    const input = screen.getByPlaceholderText('Пошук транзакцій')
     await userEvent.type(input, 'ALICE')
     await expectRows(['a'])
     await userEvent.clear(input)
@@ -241,7 +241,7 @@ describe('TransactionsTable', () => {
 
   it('joins the searchable fields with exactly one space and skips empty ones', async () => {
     renderTable([a, b, c])
-    const input = screen.getByPlaceholderText('Пошук…')
+    const input = screen.getByPlaceholderText('Пошук транзакцій')
     // senderName + projectName of `a` are adjacent after empty fields are dropped.
     await userEvent.type(input, 'sender alpha')
     await expectRows(['a'])
@@ -255,7 +255,7 @@ describe('TransactionsTable', () => {
 
   it('keeps a trailing space typed before the debounce writes q', async () => {
     renderTable([a, b, c])
-    const input = screen.getByPlaceholderText('Пошук…')
+    const input = screen.getByPlaceholderText('Пошук транзакцій')
     await userEvent.type(input, 'sender ')
     // Wait past the debounce: q = 'sender' lands in the URL, the text keeps its space.
     await act(() => new Promise((r) => setTimeout(r, 300)))
@@ -267,7 +267,7 @@ describe('TransactionsTable', () => {
 
   it('resyncs the field when q changes from outside (the deep link)', () => {
     renderTable([a, b, c], { initialSearch: { q: 'bob' } })
-    expect(screen.getByPlaceholderText('Пошук…')).toHaveValue('bob')
+    expect(screen.getByPlaceholderText('Пошук транзакцій')).toHaveValue('bob')
     expect(rowOrder()).toEqual(['b'])
   })
 
@@ -310,7 +310,7 @@ describe('TransactionsTable', () => {
     await chooseOption(1, 'Підтверджено')
     expect(screen.getByRole('button', { name: /Скинути/ })).toBeInTheDocument()
     await userEvent.click(screen.getByRole('button', { name: /Скинути/ }))
-    await userEvent.type(screen.getByPlaceholderText('Пошук…'), 'x')
+    await userEvent.type(screen.getByPlaceholderText('Пошук транзакцій'), 'x')
     await waitFor(() => expect(screen.queryAllByTestId(/^row-/)).toHaveLength(0))
     expect(screen.queryByRole('button', { name: /Скинути/ })).not.toBeInTheDocument()
   })
@@ -320,7 +320,7 @@ describe('TransactionsTable', () => {
     expect(screen.queryAllByTestId(/^row-/)).toHaveLength(0)
     await userEvent.click(screen.getByRole('button', { name: /Скинути/ }))
     expect(rowOrder()).toEqual(['a'])
-    expect(screen.getByPlaceholderText('Пошук…')).toHaveValue('alice')
+    expect(screen.getByPlaceholderText('Пошук транзакцій')).toHaveValue('alice')
   })
 
   it('lists every type / status option plus the «all» entry under the placeholder', async () => {
