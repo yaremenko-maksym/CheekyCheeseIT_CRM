@@ -157,7 +157,15 @@ html,body{background:var(--bg);color:var(--fg);font-family:Inter,system-ui,sans-
 .btn.secondary{background:var(--secondary);color:var(--fg);border:1px solid var(--border)}
 .btn.ghost{color:var(--fg)}
 .btn.sm{min-height:32px;padding:0 12px;font-size:13px;border-radius:8px}
+/* owner R6: a leading icon carries its own inner whitespace, so its side is tighter and the label reads centred */
+.btn:has(> svg:first-child){padding-left:14px}
+.btn.sm:has(> svg:first-child){padding-left:9px}
 .btn.dis{opacity:0.45}
+/* owner R1: the one undo snackbar. Bottom centre on every width, 16 px gutters, max two lines, no icon, timer bar */
+.snack{position:absolute;left:16px;right:16px;margin:0 auto;max-width:480px;z-index:60;display:flex;align-items:center;gap:12px;min-height:52px;padding:4px 4px 4px 16px;border-radius:14px;background:oklch(0.2 0.006 85);border:1px solid oklch(0.28 0.006 85);box-shadow:0 10px 30px oklch(0 0 0 / 0.55);font-size:15px;line-height:20px;overflow:hidden}
+.snack .snack-msg{flex:1;min-width:0}
+.snack .snack-act{flex:none;color:var(--primary);padding:0 12px}
+.snack .snack-timer{position:absolute;left:0;bottom:0;height:2px;background:var(--primary);opacity:0.7}
 /* coarse pointer (phone, tablet, touch laptop): every control is a real 44 px target */
 .touch .btn.sm{min-height:44px}
 /* Key hints only under a fine pointer (F0-04): a touch device has no Esc, ⌘K or C to show. */
@@ -335,3 +343,11 @@ export const WALLETS = {
   trc20: ['TJ7m4Qx2VhNcR8sWpKe3LbYdA9fGuZt6Hq', 'TRC-20'],
   erc20: ['0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAeD', 'ERC-20'],
 }
+
+// Owner R1 (2026-12-05): the one undo snackbar for every screen. `msg` / `act` are the screen's own
+// string spans; `bottom` is the gap to the frame bottom (above the tab bar on a phone, 24 px on desktop).
+// A FAB on the same screen moves up to fabAboveSnack(bottom) while the snackbar shows.
+export const SNACK_H = 52
+export const snackbar = (msg, act, { bottom, timer = 0.62, btn = 44 }) =>
+  `<div data-ov data-float class="snack" role="status" style="bottom:${bottom}px"><span class="snack-msg">${msg}</span><button type="button" class="btn ghost snack-act" style="min-height:${btn}px">${act}</button><i class="snack-timer" style="width:${Math.round(timer * 100)}%"></i></div>`
+export const fabAboveSnack = (bottom) => bottom + SNACK_H + 8

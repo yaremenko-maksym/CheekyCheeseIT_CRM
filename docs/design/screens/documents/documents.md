@@ -102,7 +102,8 @@ modal over the scrim (`preview-768`, `upload-768`).
 - Sidebar (Робота › Документи active), header with the breadcrumb (`h1` «Документи»), the bell and the primary
   «Додати файл».
 - Toolbar (32 px controls): search with `/` hint, «Категорія: усі», «Власник: усі» (ADMIN, HR), «Архів» toggle
-  (ADMIN), «Спочатку нові»; the counter «Показано 50 з 620» on the right.
+  (ADMIN), «Спочатку нові». No counter in the toolbar: the range shows once, in the pager under the table
+  (owner R3).
 - Table, `table-layout: fixed`, one `tbody` per category with a group header row (label + full count):
   Назва (icon + name, wraps) | Власник 170 (ADMIN, SENIOR, HR) | Дата 76 | Розмір 84 (only when the table is
   ≥ 1180 px wide, so 1024 drops it) | Статус 164 | 48 px «…» column. Rows 40 px min, grow on wrap.
@@ -118,8 +119,14 @@ only the DOM is limited:
 2. A sentinel after the last row appends the next 50 when it comes within one viewport of the end
    (`IntersectionObserver`). While a batch mounts, the footer shows 3 skeleton rows (`role="status"`
    «Завантаження ще документів»), the size of real rows (`long-loading-*`).
-3. The footer always shows «Показано 50 з 620» (`role="status"`, updates per batch) and a «Показати ще 50»
-   button (`long-more-*`) for keyboard users and when the observer did not fire. At the end both go.
+3. Phone and tablet: the footer always shows «Показано 50 з 620» (`role="status"`, updates per batch) and a
+   «Показати ще 50» button (`long-more-*`) for keyboard users and when the observer did not fire. At the end
+   both go. The count shows only there, never also above the list.
+   3a. Desktop (≥ 1024, owner R3): standard pages of 50 instead of «Показати ще», as the finance list: under the
+   table, right-aligned, «З 1 до 50 із 620» (`role="status"`), «‹», page numbers (first pages, a gap, the last
+   page; the current one `aria-current="page"`), «›». Prev is disabled on page 1, next on the last page. The
+   pager hides while every row fits on one page. `long-loading-1024/1440` draw page 2, `long-more-1024/1440`
+   the last page; desktop has no batch skeleton (the rows are in memory, a page switch is instant).
 4. Search, category, owner and sort run over **all** rows in memory, then the result is batched the same way,
    so a search never says «not found» for a row that is only not rendered yet.
 5. Section headers show the full count of the section, not the rendered count.
@@ -160,33 +167,33 @@ only the DOM is limited:
 Every state is drawn at 320 / 375 / 768 / 1024 / 1440. The toolbar is the same in every state (nothing jumps);
 only the area under it changes.
 
-| State             | Frames                          | Notes                                                                                                                                                        |
-| ----------------- | ------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| loaded            | `list-*`                        | ADMIN                                                                                                                                                        |
-| loading           | `loading-*`                     | skeleton rows the size of real rows; the toolbar stays live                                                                                                  |
-| empty             | `empty-*`                       | «Ще немає документів» + what appears here; no button (the «+» / header button is it)                                                                         |
-| filtered-empty    | `filtered-empty-*`              | «Нічого не знайдено», the line naming the query and the category, «Скинути фільтри»                                                                          |
-| error             | `error-*`                       | `role="alert"`, «Повторити» re-reads only                                                                                                                    |
-| offline           | `offline-*`                     | banner in the foundation slot above the toolbar; cached rows stay                                                                                            |
-| batch loading     | `long-loading-*`                | §4                                                                                                                                                           |
-| batch end         | `long-more-*`                   | §4                                                                                                                                                           |
-| preview           | `preview-*`                     | §6                                                                                                                                                           |
-| upload form       | `upload-*`, `upload-contract-*` | §5                                                                                                                                                           |
-| upload in flight  | `upload-pill-*`                 | §5                                                                                                                                                           |
-| deleted with undo | `delete-undo-*`                 | ADMIN only: soft delete runs at once; snackbar «Документ видалено» + «Скасувати» for 6 s (the undo calls `POST /documents/:id/restore`, which is ADMIN-only) |
-| delete confirm    | `senior-delete-*`               | non-ADMIN owner: today's confirm «Перенести в архів?» as a label/value grid (Файл, Категорія); no undo, only ADMIN restores                                  |
-| archive (ADMIN)   | `archive-*`                     | «Архів» on; deleted rows with the «Видалено» pill; menu: Відновити, Видалити назавжди                                                                        |
-| hard delete       | `hard-delete-*`                 | the confirm is a label/value grid (Файл, Власник, Видалено); focus on «Скасувати»                                                                            |
+| State             | Frames                          | Notes                                                                                                                                                                                                                                                                                                                    |
+| ----------------- | ------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| loaded            | `list-*`                        | ADMIN                                                                                                                                                                                                                                                                                                                    |
+| loading           | `loading-*`                     | skeleton rows the size of real rows; the toolbar stays live                                                                                                                                                                                                                                                              |
+| empty             | `empty-*`                       | «Ще немає документів» + what appears here; no button (the «+» / header button is it)                                                                                                                                                                                                                                     |
+| filtered-empty    | `filtered-empty-*`              | «Нічого не знайдено», the line naming the query and the category, «Скинути фільтри»                                                                                                                                                                                                                                      |
+| error             | `error-*`                       | `role="alert"`, «Повторити» re-reads only                                                                                                                                                                                                                                                                                |
+| offline           | `offline-*`                     | banner in the foundation slot above the toolbar; cached rows stay                                                                                                                                                                                                                                                        |
+| batch loading     | `long-loading-*`                | §4                                                                                                                                                                                                                                                                                                                       |
+| batch end         | `long-more-*`                   | §4                                                                                                                                                                                                                                                                                                                       |
+| preview           | `preview-*`                     | §6                                                                                                                                                                                                                                                                                                                       |
+| upload form       | `upload-*`, `upload-contract-*` | §5                                                                                                                                                                                                                                                                                                                       |
+| upload in flight  | `upload-pill-*`                 | §5                                                                                                                                                                                                                                                                                                                       |
+| deleted with undo | `delete-undo-*`                 | ADMIN only: soft delete runs at once; the foundation snackbar (owner R1: one line «Документ видалено» + «Скасувати», no icon, bottom centre above the tab bar, 16 px gutters, the FAB moves up above it, no timeout while focused or hovered) for 6 s; the undo calls `POST /documents/:id/restore`, which is ADMIN-only |
+| delete confirm    | `senior-delete-*`               | non-ADMIN owner: today's confirm «Перенести в архів?» as a label/value grid (Файл, Категорія); no undo, only ADMIN restores                                                                                                                                                                                              |
+| archive (ADMIN)   | `archive-*`                     | «Архів» on; deleted rows with the «Видалено» pill; menu: Відновити, Видалити назавжди                                                                                                                                                                                                                                    |
+| hard delete       | `hard-delete-*`                 | the confirm is a label/value grid (Файл, Власник, Видалено); focus on «Скасувати»; centred on the screen on every width, the scrim covers the rail too (owner R2)                                                                                                                                                        |
 
 ## 8. Role variants
 
-| Variant | Frames                                            | What differs                                                                                                                              |
-| ------- | ------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
-| ADMIN   | every frame above                                 | all categories, owner filter, Архів, delete any, restore, hard delete                                                                     |
-| SENIOR  | `senior-*`, `senior-preview-*`, `senior-delete-*` | own contracts, receipts, invoices; any résumé and scan; no owner filter, no Архів; preview of another person's contract has no «Видалити» |
-| JUNIOR  | `junior-*`, `junior-empty-*`, `junior-upload-*`   | own documents only, no owner line, no Чеки; empty text names what an admin adds; upload Резюме, Скан, no Власник                          |
-| HR      | `hr-*`                                            | résumés and scans of anyone, team contracts; owner filter; no Чеки, Рахунки, no Архів                                                     |
-| DROP    | `drop-*`                                          | own documents only (the API forces it), no owner line, no owner filter                                                                    |
+| Variant | Frames                                            | What differs                                                                                                                                                                      |
+| ------- | ------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| ADMIN   | every frame above                                 | all categories, owner filter, Архів, delete any, restore, hard delete                                                                                                             |
+| SENIOR  | `senior-*`, `senior-preview-*`, `senior-delete-*` | own contracts, receipts, invoices; any résumé and scan; no owner filter, no Архів; preview of another person's résumé or scan has no «Видалити» (owner R15; visibility unchanged) |
+| JUNIOR  | `junior-*`, `junior-empty-*`, `junior-upload-*`   | own documents only, no owner line, no Чеки; empty text names what an admin adds; upload Резюме, Скан, no Власник                                                                  |
+| HR      | `hr-*`                                            | résumés and scans of anyone, team contracts; owner filter; no Чеки, Рахунки, no Архів                                                                                             |
+| DROP    | `drop-*`                                          | own documents only (the API forces it), no owner line, no owner filter                                                                                                            |
 
 `asserts.mjs` checks per frame that the keys a role must not see never render (`FORBID` in `documents.mjs`).
 
@@ -233,6 +240,12 @@ Placeholders: «Показано {shown} з {total}», «Показати ще {
 | `stDeleted`       | Видалено                                                                                            | Deleted                                                                                          |
 | `shown`           | Показано 50 з 620                                                                                   | Showing 50 of 620                                                                                |
 | `showMore`        | Показати ще 50                                                                                      | Show 50 more                                                                                     |
+| `shownPage`       | З 1 до 50 із 620                                                                                    | 1 to 50 of 620                                                                                   |
+| `pageRange`       | З 51 до 100 із 620                                                                                  | 51 to 100 of 620                                                                                 |
+| `pageRangeEnd`    | З 601 до 620 із 620                                                                                 | 601 to 620 of 620                                                                                |
+| `prevPage`        | Попередня сторінка                                                                                  | Previous page                                                                                    |
+| `nextPage`        | Наступна сторінка                                                                                   | Next page                                                                                        |
+| `pageN`           | Сторінка                                                                                            | Page                                                                                             |
 | `loadingMore`     | Завантаження ще документів                                                                          | Loading more documents                                                                           |
 | `emptyTitle`      | Ще немає документів                                                                                 | No documents yet                                                                                 |
 | `emptyText`       | Тут з’являться резюме, скани й договори, які ви додасте.                                            | Résumés, scans and contracts you add will appear here.                                           |
@@ -303,6 +316,17 @@ Run: `node docs/design/screens/documents/assets/src/render.mjs [filter]` (needs 
 - Q3 (capability). The legacy grid view (`?view=grid`) is dropped (A1-1). An old `?view=grid` link opens the
   list (the param is ignored). Recommendation: keep it dropped; the list row carries the same thumbnail and
   keeps one column track on every class.
+
+## 12a. Open work (not design)
+
+Owner answers of 2026-12-05. The mockups draw today's behaviour until these land:
+
+- Documents Q1 (API task): the owner wants a non-ADMIN owner's delete to run at once with a 6 s «Скасувати»
+  (the owner may restore their own document inside the undo window). Until that API exists the mockup keeps
+  today's confirm «Перенести в архів?» (`senior-delete-*`); only ADMIN gets the undo (`delete-undo-*`).
+- Documents Q2 (API task + RBAC, security review): a non-ADMIN owner may not delete a contract or an invoice
+  that ADMIN uploaded. The server refuses it and the UI hides «Видалити» on those rows and in their preview.
+  Until it lands the UI keeps today's rule (the owner sees «Видалити» on their own documents).
 
 ## 13. For the coder
 

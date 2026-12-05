@@ -1,6 +1,12 @@
 // Documents (Task 3.3) HTML prototypes on the foundation v2 tokens and helpers.
 // Every name, file and size below is invented: no real people, companies or documents.
-import { icon, page, safeBottom } from '../../../_foundation/assets/src/base.mjs'
+import {
+  icon,
+  page,
+  safeBottom,
+  snackbar,
+  fabAboveSnack,
+} from '../../../_foundation/assets/src/base.mjs'
 import { DEST, GROUPS, TABS, allowed } from '../../../_foundation/assets/src/nav.mjs'
 import { tabScreen, TABBAR_H } from '../../../_foundation/assets/src/mobile.mjs'
 import { brandMark } from '../../../_foundation/assets/src/tablet.mjs'
@@ -32,6 +38,12 @@ export const strings = {
   stValidated: ['Валідовано', 'Validated'],
   stDeleted: ['Видалено', 'Deleted'],
   shown: ['Показано 50 з\u00a0620', 'Showing 50 of 620'],
+  pageRange: ['З\u00a051 до 100 із 620', '51 to 100 of 620'],
+  pageRangeEnd: ['З\u00a0601 до 620 із 620', '601 to 620 of 620'],
+  shownPage: ['З\u00a01 до 50 із 620', '1 to 50 of 620'],
+  prevPage: ['Попередня сторінка', 'Previous page'],
+  nextPage: ['Наступна сторінка', 'Next page'],
+  pageN: ['Сторінка', 'Page'],
   showMore: ['Показати ще 50', 'Show 50 more'],
   loadingMore: ['Завантаження ще документів', 'Loading more documents'],
   emptyTitle: ['Ще немає документів', 'No documents yet'],
@@ -496,11 +508,10 @@ const uploadPill = (pos, btn = 44) =>
     pos,
     `<span role="progressbar" aria-label="${S.uploading[0]}: Резюме, Ірина Тест.pdf" aria-valuemin="0" aria-valuemax="100" aria-valuenow="62" style="display:grid;flex:none">${ring(62)}</span><span class="grow col" style="min-width:0">${c('uploading', 'span', 'class="muted t-foot"')}${fx('Резюме, Ірина Тест.pdf', 'style="overflow-wrap:anywhere"')}</span>${fx('62%', 'class="num" style="flex:none"')}<button type="button" class="iconbtn" style="width:${btn}px;height:${btn}px" aria-label="${S.uploading[0]}">${icon('chevron-up', { size: 18 })}</button>`,
   )
-const undoToast = (pos, btn = 44) =>
-  floatBox(
-    pos,
-    `<span style="color:var(--positive);flex:none">${icon('trash-2', { size: 18 })}</span><span class="grow col" style="min-width:0" role="status">${c('deletedToast')}${fx('Паспорт, сторінки 1 і 2.jpg', 'class="t-foot muted" style="overflow-wrap:anywhere"')}</span><button type="button" class="btn ghost" style="color:var(--primary);min-height:${btn}px;padding:0 10px">${c('cancel')}</button><i style="position:absolute;left:0;bottom:0;height:2px;width:62%;background:var(--primary);opacity:0.7"></i>`,
-  )
+// Owner R1: the foundation snackbar, bottom centre on every width; the file name is dropped (one line).
+const snackBottom = (w) => (w < 640 ? TABBAR_H + safeBottom(w) + 8 : 24)
+const undoToast = (w, btn = 44) =>
+  snackbar(c('deletedToast'), c('cancel'), { bottom: snackBottom(w), btn })
 const phoneFloat = (w) =>
   w < 360
     ? `left:12px;right:12px;bottom:${TABBAR_H + safeBottom(w) + 16 + 56 + 8}px`
@@ -520,9 +531,9 @@ const confirmDialog = (touch, k = 'hard') =>
   `${scrim}<div data-ov role="alertdialog" aria-modal="true" aria-label="${S[CONFIRM[k].t][0]}" style="position:absolute;z-index:80;left:50%;top:50%;transform:translate(-50%,-50%);width:440px;padding:20px 0 16px;border-radius:16px;background:var(--popover);border:1px solid var(--border)">${confirmBody(k)}<div class="row" style="gap:8px;padding:8px 20px 0;justify-content:flex-end"><button type="button" class="btn secondary" style="min-height:${touch ? 44 : 36}px">${c('cancel')}</button><button type="button" class="btn secondary" style="min-height:${touch ? 44 : 36}px;color:var(--destructive)">${c(CONFIRM[k].b)}</button></div></div>`
 
 // ---------- Phone (< 640): the foundation tab screen ----------
-const addFab = (w) =>
-  `<button type="button" class="fab" aria-label="${S.add[0]}" style="bottom:${TABBAR_H + safeBottom(w) + 16}px">${icon('plus', { size: 26, stroke: 2.4 })}</button>`
-function phoneFrame(w, h, { role = 'ADMIN', state = 'list', overlay = '' }) {
+const addFab = (w, snack = false) =>
+  `<button type="button" class="fab" aria-label="${S.add[0]}" style="bottom:${snack ? fabAboveSnack(snackBottom(w)) : TABBAR_H + safeBottom(w) + 16}px">${icon('plus', { size: 26, stroke: 2.4 })}</button>`
+function phoneFrame(w, h, { role = 'ADMIN', state = 'list', overlay = '', snack = false }) {
   const html = tabScreen({
     w,
     h,
@@ -530,7 +541,7 @@ function phoneFrame(w, h, { role = 'ADMIN', state = 'list', overlay = '' }) {
     active: '/documents',
     title: S.title[0],
     body: `<div data-screen>${body(state, role)}</div>`,
-    overlay: overlay + (ROLE[role].add ? addFab(w) : ''),
+    overlay: overlay + (ROLE[role].add ? addFab(w, snack) : ''),
     showFab: false,
     // The end-of-batch states are drawn scrolled to the list end: the bar shows the inline title.
     scrolled: state.startsWith('long') ? (w <= 320 ? 300 : 250) : false,
@@ -570,8 +581,8 @@ function tabletFrame(w, h, { role = 'ADMIN', state = 'list', overlay = '' }) {
   <div class="row grow" style="align-items:stretch;min-height:0;position:relative">${rail(role, h)}
   <section aria-label="${S.title[0]}" class="col grow" style="min-width:0">
   <div class="row" style="height:56px;padding:0 8px 0 16px;flex:none"><h1 class="grow t-title" style="margin:0">${S.title[0]}</h1><span class="iconbtn" aria-label="Сповіщення, 2 нові">${icon('bell', { size: 22 })}<i class="dot"></i></span></div>
-  <div data-screen style="flex:1;min-height:0;overflow:hidden;max-width:640px">${body(state, role)}</div></section>${overlay}</div>
-  <div class="homebar" style="width:180px"></div></div>`
+  <div data-screen style="flex:1;min-height:0;overflow:hidden;max-width:640px">${body(state, role)}</div></section></div>
+  <div class="homebar" style="width:180px"></div>${overlay}</div>`
 }
 
 // ---------- Desktop (>= 1024): sidebar + header + grouped table ----------
@@ -635,6 +646,15 @@ function deskTable(rows, { role = 'ADMIN', w, panel = false, sel = -1, skeleton 
         .join('')
   return `<table class="tbl" aria-label="${S.title[0]}" style="width:100%;table-layout:fixed;border-collapse:separate;border-spacing:0">${colg}<thead>${head}</thead>${groups}</table>`
 }
+// Owner R3: desktop pages, 50 rows each, as the finance list: range, prev, page numbers, next.
+const pager = (on, rangeKey) => {
+  const pb = (n) =>
+    `<button type="button" class="btn ${n === on ? 'primary' : 'secondary'} sm num" ${n === on ? 'aria-current="page"' : ''} aria-label="${S.pageN[0]} ${n}" style="min-width:32px;padding:0 8px">${fx(n)}</button>`
+  const nav = (k, ic, dis) =>
+    `<button type="button" class="btn secondary sm${dis ? ' dis' : ''}" ${dis ? 'aria-disabled="true"' : ''} aria-label="${S[k][0]}" style="width:32px;padding:0">${icon(ic, { size: 15 })}</button>`
+  const pages = on === 13 ? [1, 2, 3, 11, 12, 13] : [1, 2, 3, 4, 5, 13]
+  return `<nav aria-label="${S.pageN[0]}" class="row" data-pager style="gap:6px;justify-content:flex-end;flex:none;font-size:13px">${c(rangeKey, 'span', 'class="muted num" role="status" style="margin-right:6px;white-space:nowrap"')}${nav('prevPage', 'chevron-left', on === 1)}${pages.map((n, i) => (i && n - pages[i - 1] > 1 ? '<span aria-hidden="true" style="width:8px"></span>' : '') + pb(n)).join('')}${nav('nextPage', 'chevron-right', on === 13)}</nav>`
+}
 const card = (inner) =>
   `<div class="grow" style="min-height:0;overflow:hidden;border:1px solid var(--border);border-radius:var(--r-xl);background:var(--card)">${inner}</div>`
 function deskBody(state, role, w, panel) {
@@ -653,13 +673,13 @@ function deskBody(state, role, w, panel) {
     case 'offline':
       return `${offlineBanner.replace('margin:0 12px 8px', 'margin:0')}${deskToolbar({ role })}${t(r.rows)}`
     case 'long':
-      return `${deskToolbar({ role })}${card(`${deskTable(r.rows.slice(3, 6), { role, w, panel })}${footer(true)}`)}`
+      return `${deskToolbar({ role, count: false })}${card(deskTable(r.rows.slice(3, 6), { role, w, panel }))}${pager(2, 'pageRange')}`
     case 'long-end':
-      return `${deskToolbar({ role })}${card(`${deskTable(r.rows.slice(5), { role, w, panel })}${footer(false)}`)}`
+      return `${deskToolbar({ role, count: false })}${card(deskTable(r.rows.slice(5), { role, w, panel }))}${pager(13, 'pageRangeEnd')}`
     case 'archive':
       return `${deskToolbar({ role, arch: true, count: false })}${t(ARCHIVE_ROWS)}`
     default:
-      return `${deskToolbar({ role })}${t(r.rows, { sel: panel ? 0 : -1 })}`
+      return `${deskToolbar({ role, count: false })}${t(r.rows, { sel: panel ? 0 : -1 })}${role === 'ADMIN' ? pager(1, 'shownPage') : ''}`
   }
 }
 function desktopFrame(w, h, { role = 'ADMIN', state = 'list', overlay = '', panel = '' }) {
@@ -692,11 +712,11 @@ function frameFor(base, w, h, { role = 'ADMIN', state = 'list', ov = '', cat, ck
           : ov === 'pill'
             ? uploadPill(phoneFloat(w))
             : ov === 'undo'
-              ? undoToast(phoneFloat(w))
+              ? undoToast(w)
               : ov === 'confirm'
                 ? confirmSheet(w, ck)
                 : ''
-    html = phoneFrame(w, h, { role, state, overlay })
+    html = phoneFrame(w, h, { role, state, overlay, snack: ov === 'undo' })
   } else if (w < 1024) {
     const overlay =
       ov === 'preview'
@@ -706,7 +726,7 @@ function frameFor(base, w, h, { role = 'ADMIN', state = 'list', ov = '', cat, ck
           : ov === 'pill'
             ? uploadPill('right:24px;bottom:24px;width:320px')
             : ov === 'undo'
-              ? undoToast('right:24px;bottom:24px;width:360px')
+              ? undoToast(w)
               : ov === 'confirm'
                 ? confirmDialog(true, ck)
                 : ''
@@ -720,7 +740,7 @@ function frameFor(base, w, h, { role = 'ADMIN', state = 'list', ov = '', cat, ck
       (ov === 'pill'
         ? uploadPill('right:24px;bottom:24px;width:320px', 32)
         : ov === 'undo'
-          ? undoToast('right:24px;bottom:24px;width:380px', 32)
+          ? undoToast(w, 32)
           : ov === 'confirm'
             ? confirmDialog(false, ck)
             : '')
