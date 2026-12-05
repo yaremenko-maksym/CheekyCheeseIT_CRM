@@ -2,7 +2,14 @@
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import { act, fireEvent, render, renderHook, screen } from '@testing-library/react'
 import { I18nTestProvider, loadCatalog } from '@/test/i18n'
-import { ColdOfflineState, StaleDataNotice, dataStamp, useOnline } from '../ListStateNotices'
+import { renderToString } from 'react-dom/server'
+import {
+  ColdOfflineState,
+  LoadErrorState,
+  StaleDataNotice,
+  dataStamp,
+  useOnline,
+} from '../ListStateNotices'
 
 beforeAll(async () => {
   await loadCatalog('uk')
@@ -84,5 +91,38 @@ describe('useOnline', () => {
       window.dispatchEvent(new Event('online'))
     })
     expect(result.current).toBe(true)
+  })
+})
+
+describe('ListStateNotices edges (mutation round 2)', () => {
+  it('a single-digit day and month are zero-padded', () => {
+    const now = new Date(2026, 11, 5, 9, 0).getTime()
+    expect(dataStamp(new Date(2026, 0, 7, 9, 5).getTime(), 'uk', now)).toBe('07.01, 09:05')
+  })
+
+  it('useOnline stops listening on unmount', () => {
+    const remove = vi.spyOn(window, 'removeEventListener')
+    const { unmount } = renderHook(() => useOnline())
+    unmount()
+    const events = remove.mock.calls.map((c) => c[0])
+    expect(events).toContain('online')
+    expect(events).toContain('offline')
+  })
+
+  it('on the server the connection reads as online', () => {
+    function Probe() {
+      return <span>{String(useOnline())}</span>
+    }
+    expect(renderToString(<Probe />)).toBe('<span>true</span>')
+  })
+
+  it('the load error block says nothing changed and offers a retry', () => {
+    const onRetry = vi.fn()
+    wrap(<LoadErrorState onRetry={onRetry} />)
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      'Сервер не відповів. Нічого не змінено. Спробуйте ще раз.',
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'Спробувати ще' }))
+    expect(onRetry).toHaveBeenCalledTimes(1)
   })
 })

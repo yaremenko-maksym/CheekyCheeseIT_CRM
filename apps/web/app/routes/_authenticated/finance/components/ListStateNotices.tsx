@@ -53,6 +53,7 @@ export function StaleDataNotice({
   const locale = useLocale()
   if (!offline && !failed) return null
   const stamp = dataStamp(updatedAt, locale, now)
+  // Stryker disable next-line StringLiteral: layout-only classes; jsdom computes no layout, the per-width fidelity review checks them
   const box =
     'mb-2 flex items-center justify-between gap-3 rounded-lg border border-border bg-card px-3 py-2 text-sm'
   if (offline)

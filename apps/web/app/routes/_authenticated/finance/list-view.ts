@@ -52,7 +52,9 @@ export function counterpartyTitle(
   if (role !== 'ADMIN' && me && tx.receiverId === me) return sender ?? ''
   if (role !== 'ADMIN' && me && tx.senderId === me) return receiver ?? company
   // SOL-M-3: money arriving at the company account is titled by who paid (a senior's payout).
+  // Stryker disable next-line StringLiteral: neither '' nor any placeholder is in COMPANY_SIDE, so a missing label is never the company either way
   if (!tx.receiverId && !tx.receiverName && COMPANY_SIDE.has(tx.receiverLabel ?? ''))
+    // Stryker disable next-line StringLiteral: unreachable, the receiver label above is a company label, so `receiver` is never null here
     return sender ?? receiver ?? ''
   return receiver ?? sender ?? ''
 }

@@ -190,3 +190,55 @@ describe('amountFigure (§3.5, one figure for the list and the table)', () => {
     }
   })
 })
+
+describe('list-view edges (mutation round 2)', () => {
+  const RATES = { usdUah: '40', usdtUah: '40', eurUah: '44', date: '2026-11-15' }
+
+  it('ADMIN reads the company side even on a row they receive', () => {
+    expect(amountSign(tx({ type: 'SALARY', receiverId: ME }), 'ADMIN', ME)).toBe('−')
+  })
+
+  it('a person on neither side of an income row sees «+»', () => {
+    const row = tx({ type: 'SENIOR_INCOME', senderId: 'x', receiverId: 'y' })
+    expect(amountSign(row, 'SENIOR', ME)).toBe('+')
+  })
+
+  it('a person receiving a row with no sender at all gets an empty title', () => {
+    expect(counterpartyTitle(tx({ receiverId: ME }), 'SENIOR', ME, 'Co')).toBe('')
+  })
+
+  it('ADMIN as the sender is not titled like a person: the payer is shown', () => {
+    const row = tx({ senderId: ME, senderName: 'Bob' })
+    expect(counterpartyTitle(row, 'ADMIN', ME, 'Co')).toBe('Bob')
+  })
+
+  it('a person on neither side, with no receiver name: the sender titles the row', () => {
+    const row = tx({ senderId: 'x', receiverId: 'y', senderName: 'Anna' })
+    expect(counterpartyTitle(row, 'SENIOR', ME, 'Co')).toBe('Anna')
+  })
+
+  it('a named receiver beats the company brand label', () => {
+    const row = tx({ receiverName: 'Payee', receiverLabel: 'CheekyCheeseIT', senderName: 'Snr' })
+    expect(counterpartyTitle(row, 'ADMIN', ME, 'Co')).toBe('Payee')
+  })
+
+  it('a receiver id under the brand label is a person, not the company account', () => {
+    const row = tx({ receiverId: 'r', receiverLabel: 'CheekyCheeseIT', senderName: 'Snr' })
+    expect(counterpartyTitle(row, 'ADMIN', ME, 'Co')).toBe('CheekyCheeseIT')
+  })
+
+  it('USDT is shown as stored, never «≈»', () => {
+    const fig = amountFigure(tx({ currency: 'USDT', amount: '10' }), 'ADMIN', ME, RATES)
+    expect(fig.approx).toBe(false)
+    expect(fig.text.startsWith('≈')).toBe(false)
+  })
+
+  it('a converted figure starts with «≈ » and the sign', () => {
+    const fig = amountFigure(tx({ currency: 'UAH', amount: '400' }), 'ADMIN', ME, RATES)
+    expect(fig.text).toMatch(/^≈ −/)
+  })
+
+  it('a row with no usable date groups under the empty day', () => {
+    expect(groupByDay([tx({ txDate: null, createdAt: 'bad' })])[0]!.day).toBe('')
+  })
+})

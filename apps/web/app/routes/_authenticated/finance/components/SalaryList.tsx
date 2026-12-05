@@ -91,6 +91,7 @@ export function SalaryList({
                 tx.status !== 'PAID' ? (
                   <span
                     className={cn(
+                      // Stryker disable next-line StringLiteral: pill shape classes only; jsdom computes no layout, the per-width fidelity review checks them
                       'rounded-full border px-2 text-xs leading-5',
                       STATUS_COLORS[tx.status],
                     )}

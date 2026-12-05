@@ -139,3 +139,55 @@ describe('SalaryList — cold offline (§9.3)', () => {
     expect(screen.queryByText('Не вдалося завантажити виплати')).not.toBeInTheDocument()
   })
 })
+
+describe('SalaryList edges (mutation round 2)', () => {
+  afterEach(() => vi.restoreAllMocks())
+  const offline = () => vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false)
+
+  it('offline with a cached empty result: the stale notice and the empty state, not cold offline', () => {
+    offline()
+    setup({ rows: [], updatedAt: Date.now() })
+    expect(screen.getByText('Зарплат ще немає')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Спробувати ще' })).not.toBeInTheDocument()
+  })
+
+  it('offline with rows but no stamp: the rows are still shown', () => {
+    offline()
+    setup({ updatedAt: undefined })
+    expect(screen.getAllByTestId('salary-list-row')).toHaveLength(2)
+  })
+
+  it('a paid row shows its payment day as dd.MM in UTC', () => {
+    setup({ rows: [salary({ id: 'p', txDate: '2026-12-05T23:30:00.000Z' })] })
+    expect(screen.getByTestId('salary-list-row')).toHaveTextContent('05.12')
+  })
+
+  it('loading shows four skeleton rows', () => {
+    setup({ loading: true })
+    expect(within(screen.getByRole('status')).getAllByRole('listitem')).toHaveLength(4)
+  })
+
+  it('the load error says nothing changed', () => {
+    setup({ rows: [], error: true })
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      'Сервер не відповів. Нічого не змінено. Спробуйте ще раз.',
+    )
+  })
+
+  it('a salary without a month is titled «Без місяця»', () => {
+    setup({ rows: [salary({ id: 'n', salaryMonth: null })] })
+    expect(screen.getByTestId('salary-list-row')).toHaveTextContent('Без місяця')
+  })
+
+  it('cached rows online with no error show no stale notice', () => {
+    setup({ updatedAt: Date.now() })
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    expect(screen.queryByRole('status')).not.toBeInTheDocument()
+  })
+
+  it('a failed refetch names the age of the cached data', () => {
+    const at = new Date().setHours(9, 41, 0, 0)
+    setup({ updatedAt: at, error: true })
+    expect(screen.getByRole('alert')).toHaveTextContent('09:41')
+  })
+})
