@@ -1,6 +1,6 @@
 import { HttpStatus } from '@nestjs/common'
 import { eq } from 'drizzle-orm'
-import { MONEY_SCALE, type SessionUser } from '@crm/shared'
+import { MONEY_SCALE, roundShareAmount, type SessionUser } from '@crm/shared'
 import { apiError } from '../common/api-error'
 import type { DatabaseService } from '../database/database.service'
 import { projects, users } from '../database/schema'
@@ -9,6 +9,7 @@ import { bookCompanyObligations } from './company-obligations.util'
 import { computeDropDistribution } from './drop-distribution.util'
 import { kyivPeriodMonth, latestIncomePeriodMonth } from './period-month.util'
 import { resolveDropShare } from './drop-share-resolver'
+import { payerKeepsShare, payerKeptBudgetMinor } from './retained-share.util'
 import { resolveSeniorShareSnapshot } from './senior-share-snapshot.util'
 import {
   groupBatchByShareSnapshot,
@@ -124,19 +125,15 @@ export async function applyDropProjectPayout(
     }
     const groups = groupBatchByShareSnapshot(income, paidIncomeTxs)
     if (groups) {
-      // One kept budget for the whole batch, spent group by group: the groups never retain more
-      // than the payer kept in total.
-      let keptLeftMinor = keptMinor
-      for (const group of groups) {
+      // A cut exists when the snapshot is positive or carries a source: a 0% override still
+      // books its $0 IOU, as the legacy path and declareUsdtProjectIncome do. The senior cut
+      // comes from the row snapshot only (a manager-owned project's incomes carry 0 / null);
+      // the ADMIN check mirrors bookCompanyObligations.
+      const bookings = groups.map((group) => {
         guardShareTotal(group, primaryProject, dropUser.id, senior.id)
-        // A cut exists when the snapshot is positive or carries a source: a 0% override still
-        // books its $0 IOU, as the legacy path and declareUsdtProjectIncome do. The senior cut
-        // comes from the row snapshot only (a manager-owned project's incomes carry 0 / null);
-        // the ADMIN check mirrors bookCompanyObligations.
-        const { retainedAmount } = await bookCompanyObligations(dbtx, {
+        return {
           ...booking,
           incomeAmount: group.gross,
-          payerKeptAmount: keptLeftMinor / MONEY_SCALE,
           senior:
             hasCut(group.senior) && senior.role !== 'ADMIN'
               ? {
@@ -157,8 +154,23 @@ export async function applyDropProjectPayout(
                 },
               }
             : null,
+        }
+      })
+      // SO-1 round 3 (PR #1594): the one-cent dust tolerance is decided once for the whole batch,
+      // then one kept budget is spent group by group with exact splits: the groups never retain
+      // more than the payer kept in total, and what is left open never depends on the group order.
+      const totalIouMinor = bookings.reduce((sum, b) => sum + payerIouMinor(b), 0)
+      let keptLeftMinor = payerKeptBudgetMinor(totalIouMinor, keptMinor)
+      for (const groupBooking of bookings) {
+        const { retainedAmount } = await bookCompanyObligations(dbtx, {
+          ...groupBooking,
+          // null = dust: every group's payer IOU is retained whole
+          payerKeptAmount: keptLeftMinor == null ? null : keptLeftMinor / MONEY_SCALE,
+          payerKeptExact: true,
         })
-        keptLeftMinor = Math.max(0, keptLeftMinor - Math.round(retainedAmount * MONEY_SCALE))
+        if (keptLeftMinor != null) {
+          keptLeftMinor = Math.max(0, keptLeftMinor - Math.round(retainedAmount * MONEY_SCALE))
+        }
       }
       return
     }
@@ -246,6 +258,25 @@ export async function applyDropProjectPayout(
   // Senior-project branch: nothing else to write. The PAYOUT row (flipped
   // PAID + fundingSource credit marker in the caller) is the entire settlement —
   // no partner-split rows.
+}
+
+/**
+ * The payer's own IOU in one booking, in minor units, sized exactly as `bookCompanyObligations`
+ * sizes it (`roundShareAmount` of the booking's income on the cut's snapshot).
+ */
+function payerIouMinor(b: {
+  incomeAmount: number
+  payerId: string | null
+  senior: { id: string; shareSnapshot: { value: number } } | null
+  drop: { id: string; shareSnapshot: { value: number } } | null
+}): number {
+  return [b.senior, b.drop].reduce(
+    (sum, cut) =>
+      cut && payerKeepsShare(b.payerId, cut.id)
+        ? sum + Math.round(roundShareAmount(b.incomeAmount, cut.shareSnapshot.value) * MONEY_SCALE)
+        : sum,
+    0,
+  )
 }
 
 /** A snapshot cut is booked when it is positive or carries a source (a 0% override books $0). */

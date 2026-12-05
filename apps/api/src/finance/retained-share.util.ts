@@ -40,18 +40,32 @@ export function payerKeepsShare(
  * stays an ordinary open IOU. `keptAmount` null = no cap (retain the whole IOU).
  *
  * SO-1 (PR #1594): a shortfall under one cent is rounding dust, not a share change, and is
- * retained with the rest (no payable 0.000001 IOU).
+ * retained with the rest (no payable 0.000001 IOU). `exact` = the caller already applied that
+ * tolerance once for its whole batch (`payerKeptBudgetMinor`): split at the kept amount exactly.
  */
 export function splitPayerIou(
   iouAmount: number,
   keptAmount: number | null | undefined,
+  exact = false,
 ): { retained: number; open: number } {
   if (keptAmount == null) return { retained: iouAmount, open: 0 }
   const iouMinor = Math.round(iouAmount * MONEY_SCALE)
   const keptMinor = Math.round(keptAmount * MONEY_SCALE)
   const retainedMinor =
-    iouMinor - keptMinor < RETAINED_DUST_TOLERANCE_MINOR ? iouMinor : Math.max(0, keptMinor)
+    !exact && iouMinor - keptMinor < RETAINED_DUST_TOLERANCE_MINOR
+      ? iouMinor
+      : Math.min(iouMinor, Math.max(0, keptMinor))
   return { retained: retainedMinor / MONEY_SCALE, open: (iouMinor - retainedMinor) / MONEY_SCALE }
+}
+
+/**
+ * SO-1 round 3 (PR #1594): the one-cent dust tolerance, applied ONCE for a batch of IOU groups
+ * (total payer IOU `totalIouMinor`, total kept `keptMinor`). Null = the shortfall is dust: retain
+ * every group whole. Otherwise the kept budget (clamped at 0) to spend over the groups with exact
+ * splits, so the total left open is exactly total IOU − kept whatever the group order.
+ */
+export function payerKeptBudgetMinor(totalIouMinor: number, keptMinor: number): number | null {
+  return totalIouMinor - keptMinor < RETAINED_DUST_TOLERANCE_MINOR ? null : Math.max(0, keptMinor)
 }
 
 /**
@@ -111,9 +125,11 @@ export async function assertNotRetainedShareIou(
   const sibling =
     payout && payerKeepsShare(payout.seniorId, creditorId)
       ? await db.query.transactions.findFirst({
-          // SO-2: `splitPayerIou` books the retained row and its remainder in one transaction, so
-          // they share `created_at` (Postgres now() = transaction start); an open IOU booked in any
-          // other transaction never matches. Compared in SQL: a JS Date would drop the microseconds.
+          // SO-2: the remainder is tied to its retained sibling by an equal `created_at`. Invariant
+          // this relies on: `bookCompanyObligations` inserts the retained row and its remainder in
+          // the same DB transaction, and `created_at` defaults to now() = that transaction's start
+          // time; an open IOU booked in any other transaction never matches. Compared in SQL: a JS
+          // Date would drop the microseconds.
           where: and(
             eq(transactions.payoutRequestId, payout.id),
             eq(transactions.type, iou.type),
@@ -121,6 +137,8 @@ export async function assertNotRetainedShareIou(
             eq(transactions.recipientId, payout.seniorId),
             eq(transactions.fundingSource, RETAINED_SHARE_FUNDING_SOURCE),
             ne(transactions.id, sourceTransactionId),
+            // A soft-deleted retained row is not a sibling. The API refuses to delete a retained
+            // row, so this matters only after a manual DB edit.
             isNull(transactions.deletedAt),
             sql`${transactions.createdAt} = (select created_at from ${transactions} where id = ${sourceTransactionId})`,
           ),

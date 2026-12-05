@@ -1,11 +1,13 @@
 import type { SQL } from 'drizzle-orm'
 import { PgDialect } from 'drizzle-orm/pg-core'
+import { MONEY_SCALE } from '@crm/shared'
 import { describe, expect, it, vi } from 'vitest'
 import type { DatabaseService } from '../database/database.service'
 import {
   assertNotRetainedShareIou,
   isRetainedShareIou,
   payerKeepsShare,
+  payerKeptBudgetMinor,
   RETAINED_SHARE_FUNDING_SOURCE,
   splitPayerIou,
 } from './retained-share.util'
@@ -98,6 +100,45 @@ describe('splitPayerIou', () => {
 
   it('SO-1: an IOU below one cent with nothing kept is retained whole, never left open as dust', () => {
     expect(splitPayerIou(0.009999, 0)).toEqual({ retained: 0.009999, open: 0 })
+  })
+})
+
+describe('splitPayerIou — exact (the batch tolerance was already applied)', () => {
+  it('splits at the kept amount even when the shortfall is under one cent', () => {
+    expect(splitPayerIou(100, 99.995, true)).toEqual({ retained: 99.995, open: 0.005 })
+    expect(splitPayerIou(0.009999, 0, true)).toEqual({ retained: 0, open: 0.009999 })
+  })
+
+  it('still clamps: never more than the IOU, never negative', () => {
+    expect(splitPayerIou(260, 400, true)).toEqual({ retained: 260, open: 0 })
+    expect(splitPayerIou(260, 260, true)).toEqual({ retained: 260, open: 0 })
+    expect(splitPayerIou(400, -5, true)).toEqual({ retained: 0, open: 400 })
+  })
+
+  it('no kept amount: the whole IOU is retained', () => {
+    expect(splitPayerIou(400, null, true)).toEqual({ retained: 400, open: 0 })
+  })
+})
+
+describe('payerKeptBudgetMinor (SO-1 round 3: the dust tolerance once per batch)', () => {
+  const cent = MONEY_SCALE / 100
+  it('a shortfall under one cent is dust: null (retain every group whole)', () => {
+    expect(payerKeptBudgetMinor(100_004_000, 99_995_000)).toBeNull()
+    expect(payerKeptBudgetMinor(cent - 1, 0)).toBeNull()
+    expect(payerKeptBudgetMinor(100, 100)).toBeNull()
+  })
+
+  it('kept more than the IOU total: null (retain every group whole)', () => {
+    expect(payerKeptBudgetMinor(100, 500)).toBeNull()
+  })
+
+  it('a shortfall of exactly one cent or more: the kept budget to spend exactly', () => {
+    expect(payerKeptBudgetMinor(100_005_000, 99_995_000)).toBe(99_995_000)
+    expect(payerKeptBudgetMinor(cent, 0)).toBe(0)
+  })
+
+  it('a negative kept figure is clamped to a zero budget', () => {
+    expect(payerKeptBudgetMinor(400_000_000, -5)).toBe(0)
   })
 })
 

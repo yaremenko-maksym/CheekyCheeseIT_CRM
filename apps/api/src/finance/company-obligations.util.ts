@@ -67,6 +67,9 @@ export async function bookCompanyObligations(
     // is retained up to it and the positive remainder stays an ordinary open IOU (`splitPayerIou`).
     // Omitted = retain it whole.
     payerKeptAmount?: number | null
+    // SO-1 round 3 (PR #1594): true = the caller applied the one-cent dust tolerance once for its
+    // whole batch (`payerKeptBudgetMinor`), so this booking splits at `payerKeptAmount` exactly.
+    payerKeptExact?: boolean
     senior?: {
       id: string
       role: string
@@ -141,7 +144,7 @@ export async function bookCompanyObligations(
       await bookIou(creditorId, amount, false, row)
       return
     }
-    const { retained, open } = splitPayerIou(amount, params.payerKeptAmount)
+    const { retained, open } = splitPayerIou(amount, params.payerKeptAmount, params.payerKeptExact)
     retainedAmount += retained
     await bookIou(creditorId, retained, true, row)
     if (open > 0) await bookIou(creditorId, open, false, row)
