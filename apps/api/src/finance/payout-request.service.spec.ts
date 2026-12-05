@@ -74,7 +74,7 @@ function setup(opts: Setup = {}) {
   const updateSet = vi.fn(() => ({ where: updateWhere }))
   const update = vi.fn(() => ({ set: updateSet }))
   const companyAccountFindFirst = vi.fn(async () => (wallet ? { walletAddress: wallet } : null))
-  const projectsFindMany = vi.fn(async (_args: { where: unknown }) =>
+  const projectsFindMany = vi.fn(async (_args: { where: unknown; columns?: unknown }) =>
     (opts.dropProjects ?? []).map((id) => ({ id })),
   )
   const dbtx = {
@@ -435,6 +435,8 @@ describe('PayoutRequestService.createPayoutRequest', () => {
       const where = render(s.projectsFindMany.mock.calls[0]![0].where)
       expect(where.sql).toContain('"projects"."drop_id" is not null')
       expect(where.params).toEqual(['proj-1', 'proj-2'])
+      // Only the id is read: the guard needs a count, not project data.
+      expect(s.projectsFindMany.mock.calls[0]![0].columns).toEqual({ id: true })
     })
 
     it('accepts a SENIOR batch across non-drop projects in two currencies (SPEC-M-1)', async () => {
