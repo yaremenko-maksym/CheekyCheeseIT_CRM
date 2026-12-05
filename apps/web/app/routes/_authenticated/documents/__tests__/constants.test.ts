@@ -22,7 +22,8 @@ describe('TAB_VISIBILITY', () => {
       JUNIOR: ['RESUME', 'SCAN', 'CONTRACT', 'INVOICE'],
       HR: ['RESUME', 'SCAN', 'CONTRACT'],
       DROP: ['RESUME', 'SCAN', 'CONTRACT', 'RECEIPT', 'INVOICE'],
-      MANAGER: [],
+      // the categories the API reads him beyond his own rows (#1581); no RECEIPT / INVOICE tab
+      MANAGER: ['RESUME', 'SCAN', 'CONTRACT'],
     })
   })
 })
