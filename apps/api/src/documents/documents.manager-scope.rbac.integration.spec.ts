@@ -240,4 +240,21 @@ describe.skipIf(!hasDatabaseUrl())('documents — MANAGER scope over HTTP (PR 3b
     )
     expect(rows).toEqual([{ n: 8 }]) // the 7 live documents of USERS + DELETED_RES_A
   })
+
+  it('upload picker (owner 2026-12-05 (b)): `?writable=true` offers exactly the owners the gate accepts', async () => {
+    const res = await app.call(app.manager, 'GET', '/api/users?writable=true')
+    expect(res.status, JSON.stringify(res.body)).toBe(200)
+    const offered = ids(res.body)
+    expect(offered).toContain(JUN_A)
+    for (const id of [JUN_B, SEN_SHARED, app.admin.id, app.otherManager.id]) {
+      expect(offered, id).not.toContain(id)
+    }
+    // Every offered owner passes the upload gate, so the picker never offers a refused upload.
+    const db = { db: drizzle(app.pool, { schema }) } as unknown as DatabaseService
+    for (const id of offered) {
+      await expect(assertManagerMayUpload(db, app.manager.id, 'RESUME', id), id).resolves.toBe(
+        undefined,
+      )
+    }
+  })
 })

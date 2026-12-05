@@ -76,6 +76,7 @@ export class UsersController {
   async findAll(
     @CurrentUser() currentUser: SessionUser,
     @Query('archived') archivedParam?: string,
+    @Query('writable') writableParam?: string,
   ) {
     // Drop role - phase 1 (AC3, security): DROP must not enumerate users.
     // ADMIN/HR are the only callers that need the global directory listing —
@@ -92,11 +93,16 @@ export class UsersController {
     // E2E + clients still expecting only `true`/absent.
     const archived: boolean | 'all' = archivedParam === 'all' ? 'all' : archivedParam === 'true'
     if (isManager) {
-      const readable = await this.accessService.managerReadableUserIds(currentUser.id)
-      if (readable.size === 0) return []
+      // Owner 2026-12-05: `?writable=true` narrows the list to the users exclusively his — the
+      // owners his `/documents` upload accepts. ADMIN / HR ignore the flag.
+      const ids =
+        writableParam === 'true'
+          ? await this.accessService.managerWritableUserIds(currentUser.id)
+          : await this.accessService.managerReadableUserIds(currentUser.id)
+      if (ids.size === 0) return []
       // CR-H-2: the scope and the role filter run in SQL. The share and salary currency stay
       // ADMIN/HR list columns, as on the MANAGER profile card.
-      const scope = { ids: [...readable], roles: [...MANAGER_READABLE_TARGET_ROLES] }
+      const scope = { ids: [...ids], roles: [...MANAGER_READABLE_TARGET_ROLES] }
       return (await this.usersService.findAll({ archived, scope })).map(
         ({
           seniorSharePercent: _share,

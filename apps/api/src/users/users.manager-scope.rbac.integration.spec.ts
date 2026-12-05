@@ -471,7 +471,7 @@ describe.skipIf(!hasDatabaseUrl())('users — MANAGER create over HTTP (PR 3)', 
     }
     expect(view.user.id).toBe(SENIOR_A)
     // PR 3b part 4: the contract tab (#1581 read grant) and the resume tab (#1580) on a senior.
-    expect(view.permissions.tabs).toEqual(['overview', 'contract', 'resume'])
+    expect(view.permissions.tabs).toEqual(['overview', 'documents', 'contract', 'resume'])
     expect(view.permissions.actions).toEqual([])
     expect(view.user.legalFullName).toBe('Zqxlegal Sentinel')
     expect(view.user.registrationAddress).toBe('zqx-addr-sentinel')

@@ -105,8 +105,11 @@ describe('InterviewsService.create — role gate and board scope', () => {
   )
 })
 
+// Owner 2026-12-05 (decision (c) on #1593): interview delete is ADMIN-only for a MANAGER — his
+// board keeps create / update / move; the delete is refused before any lookup, so every id answers
+// the same 403 (no existence oracle). HR keeps its scoped delete (not part of the decision).
 describe('InterviewsService.remove — role gate and board scope', () => {
-  it.each(['JUNIOR', 'SENIOR', 'DROP'])(
+  it.each(['JUNIOR', 'SENIOR', 'DROP', 'MANAGER'])(
     '%s is refused before any lookup (plain 403)',
     async (role) => {
       const { svc, findFirst, del } = service({ interviewSeniorId: IN_SCOPE })
@@ -118,51 +121,45 @@ describe('InterviewsService.remove — role gate and board scope', () => {
 
   it('a missing card is 404 INTERVIEW_NOT_FOUND', async () => {
     const { svc, del } = service()
-    const err = await svc.remove('int-1', viewer('MANAGER')).catch((e: unknown) => e)
+    const err = await svc.remove('int-1', viewer('HR')).catch((e: unknown) => e)
     expect((err as HttpException).getStatus()).toBe(404)
     expect(codeOf(err)).toBe('INTERVIEW_NOT_FOUND')
     expect(del).not.toHaveBeenCalled()
   })
 
-  it.each([
-    ['HR', 403, 'INTERVIEW_SENIOR_NOT_IN_YOUR_TEAMS'],
-    // S7-3: a MANAGER gets the same 404 as a missing id.
-    ['MANAGER', 404, 'INTERVIEW_NOT_FOUND'],
-  ])('%s: a card on a foreign senior is %i %s and kept', async (role, status, code) => {
+  it('HR: a card on a foreign senior is 403 INTERVIEW_SENIOR_NOT_IN_YOUR_TEAMS and kept', async () => {
     const { svc, del, accessPolicy } = service({ interviewSeniorId: FOREIGN })
-    const err = await svc.remove('int-1', viewer(role)).catch((e: unknown) => e)
-    expect((err as HttpException).getStatus()).toBe(status)
-    expect(codeOf(err)).toBe(code)
+    const err = await svc.remove('int-1', viewer('HR')).catch((e: unknown) => e)
+    expect((err as HttpException).getStatus()).toBe(403)
+    expect(codeOf(err)).toBe('INTERVIEW_SENIOR_NOT_IN_YOUR_TEAMS')
     expect(accessPolicy.assertManagerOwnsBoard).not.toHaveBeenCalled()
     expect(del).not.toHaveBeenCalled()
   })
 
-  it.each(['HR', 'MANAGER'])(
-    '%s: a card on a senior in scope is deleted after the ownership check',
-    async (role) => {
-      const { svc, deleted, accessPolicy, calls, tx } = service({ interviewSeniorId: IN_SCOPE })
-      await svc.remove('int-1', viewer(role))
-      expect(accessPolicy.assertManagerOwnsBoard).toHaveBeenCalledWith(viewer(role), IN_SCOPE)
-      expect(compileWhere(deleted[0]).params).toEqual(['int-1'])
-      // CR-H-2 / SR-M-R3-1: the senior lock + re-check, then the board, inside the delete's
-      // transaction, before the delete.
-      expect(boardMock).toHaveBeenCalledWith(tx, IN_SCOPE)
-      expect(lockMock).toHaveBeenCalledWith(tx, viewer(role), IN_SCOPE)
-      expect(calls).toEqual(['lock', 'board', 'delete'])
-    },
-  )
+  it('HR: a card on a senior in scope is deleted after the ownership check', async () => {
+    const HR = viewer('HR')
+    const { svc, deleted, accessPolicy, calls, tx } = service({ interviewSeniorId: IN_SCOPE })
+    await svc.remove('int-1', HR)
+    expect(accessPolicy.assertManagerOwnsBoard).toHaveBeenCalledWith(HR, IN_SCOPE)
+    expect(compileWhere(deleted[0]).params).toEqual(['int-1'])
+    // CR-H-2 / SR-M-R3-1: the senior lock + re-check, then the board, inside the delete's
+    // transaction, before the delete.
+    expect(boardMock).toHaveBeenCalledWith(tx, IN_SCOPE)
+    expect(lockMock).toHaveBeenCalledWith(tx, HR, IN_SCOPE)
+    expect(calls).toEqual(['lock', 'board', 'delete'])
+  })
 
-  it('CR-H-2: a senior shared under the lock refuses the delete and keeps the card', async () => {
+  it('CR-H-2: a senior refused under the lock refuses the delete and keeps the card', async () => {
     const { svc, del } = service({ interviewSeniorId: IN_SCOPE })
     lockMock.mockRejectedValue(new ForbiddenException())
-    await expect(svc.remove('int-1', viewer('MANAGER'))).rejects.toBeInstanceOf(ForbiddenException)
+    await expect(svc.remove('int-1', viewer('HR'))).rejects.toBeInstanceOf(ForbiddenException)
     expect(del).not.toHaveBeenCalled()
   })
 
   it('a refused ownership check keeps the card', async () => {
     const { svc, del, accessPolicy } = service({ interviewSeniorId: IN_SCOPE })
     accessPolicy.assertManagerOwnsBoard.mockRejectedValue(new ForbiddenException())
-    await expect(svc.remove('int-1', viewer('MANAGER'))).rejects.toBeInstanceOf(ForbiddenException)
+    await expect(svc.remove('int-1', viewer('HR'))).rejects.toBeInstanceOf(ForbiddenException)
     expect(del).not.toHaveBeenCalled()
   })
 
@@ -180,7 +177,8 @@ describe('CR-H-2 / SR-M-R3-1: every board write locks the senior, then the board
     create: () => svc.create({ seniorId: IN_SCOPE } as never, actor),
     update: () => svc.update('int-1', {} as never, actor),
     move: () => svc.move('int-1', { stage: 'HIRED', position: 0 } as never, actor),
-    remove: () => svc.remove('int-1', actor),
+    // The delete is ADMIN / HR only (owner 2026-12-05): its lock order is pinned with HR.
+    remove: () => svc.remove('int-1', actor.role === 'MANAGER' ? viewer('HR') : actor),
   })
   // The first step of each op after the two locks (`create` reads `max(position)` first, `update`
   // re-reads the call key under the lock, S19-3).
@@ -196,7 +194,7 @@ describe('CR-H-2 / SR-M-R3-1: every board write locks the senior, then the board
           if (e !== STOP) throw e
         })
       expect(boardMock).toHaveBeenCalledWith(tx, IN_SCOPE)
-      expect(lockMock).toHaveBeenCalledWith(tx, MANAGER, IN_SCOPE)
+      expect(lockMock).toHaveBeenCalledWith(tx, op === 'remove' ? viewer('HR') : MANAGER, IN_SCOPE)
       expect(calls).toEqual(['lock', 'board', firstWrite[op]])
     },
   )
@@ -244,7 +242,7 @@ describe('CR-H-2 / SR-M-R3-1: every board write locks the senior, then the board
       calls.push('lock')
       return { role: 'SENIOR', archivedAt: null }
     })
-    await svc.remove('int-1', MANAGER)
+    await svc.remove('int-1', viewer('HR'))
     expect(calls).toEqual(['lock', 'board', 'delete'])
   })
 

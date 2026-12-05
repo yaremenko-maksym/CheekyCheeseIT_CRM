@@ -280,3 +280,41 @@ describe('DocumentsService — contract virtual entry PDF size (§7)', () => {
     expect(result[1]!.sizeBytes).toBe(0)
   })
 })
+
+// Owner 2026-12-05 (profile Documents tab, `?ownerId=<profile>`): an ADMIN's contract entries follow
+// the owner filter. Unit double for the mutation gate; documents-unified.integration.spec.ts (1b)
+// proves it against Postgres.
+describe('DocumentsService — contract virtual entries follow ?ownerId (ADMIN)', () => {
+  type Where = (
+    tbl: { status: string; userId: string },
+    ops: Record<'ne' | 'eq' | 'and', (...args: unknown[]) => unknown>,
+  ) => unknown
+  const ops = {
+    ne: (...a: unknown[]) => ['ne', ...a],
+    eq: (...a: unknown[]) => ['eq', ...a],
+    and: (...a: unknown[]) => ['and', ...a],
+  }
+  async function adminWhere(filters: { ownerId?: string }): Promise<unknown> {
+    const svc = makeService([])
+    await svc.list(ADMIN, filters)
+    const db = (
+      svc as unknown as {
+        db: { db: { query: { employeeContracts: { findMany: ReturnType<typeof vi.fn> } } } }
+      }
+    ).db
+    const where = db.db.query.employeeContracts.findMany.mock.calls[0]![0].where as Where
+    return where({ status: 'status', userId: 'userId' }, ops)
+  }
+
+  it('with ownerId: not cancelled AND that owner', async () => {
+    expect(await adminWhere({ ownerId: 'user-9' })).toEqual([
+      'and',
+      ['ne', 'status', 'CANCELLED'],
+      ['eq', 'userId', 'user-9'],
+    ])
+  })
+
+  it('without ownerId: every non-cancelled contract', async () => {
+    expect(await adminWhere({})).toEqual(['ne', 'status', 'CANCELLED'])
+  })
+})

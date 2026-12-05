@@ -331,7 +331,6 @@ const ROLES_GRANTED: Record<string, string> = {
   'InterviewsController.create': INTERVIEW_BOARDS,
   'InterviewsController.update': INTERVIEW_BOARDS,
   'InterviewsController.move': INTERVIEW_BOARDS,
-  'InterviewsController.remove': INTERVIEW_BOARDS,
   // PR 3b-1 (hiring): vacancies he created. `removeApplication` (a file hard-delete) stays denied.
   'VacanciesController.list': VACANCIES_HIS,
   'VacanciesController.create': VACANCIES_HIS,

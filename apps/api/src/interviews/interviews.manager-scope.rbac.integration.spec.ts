@@ -226,11 +226,6 @@ describe.skipIf(!hasDatabaseUrl())('interviews — MANAGER in scope over HTTP (P
         () =>
           app.call(mgrA, 'PATCH', `/api/interviews/${INT_A}/move`, { stage: 'HIRED', position: 0 }),
       ],
-      [
-        'remove',
-        'assertManagerOwnsBoard',
-        () => app.call(mgrA, 'DELETE', `/api/interviews/${INT_A}`),
-      ],
     ]
     try {
       for (const [name, method, write] of writes) {
@@ -320,24 +315,26 @@ describe.skipIf(!hasDatabaseUrl())('interviews — MANAGER in scope over HTTP (P
     expect(project.manager_id).toBe(mgrA.id)
   })
 
-  it('remove: a shared card is 403, a card he cannot read is the missing-id 404, both kept; his own card is deleted', async () => {
+  // Owner 2026-12-05 (decision (c) on #1593): interview delete is not a MANAGER write. Every id —
+  // his own card, a shared one, one he cannot read, a missing one — answers the same 403, and
+  // nothing is deleted.
+  it('remove: a MANAGER is refused on every card with the same 403, nothing deleted', async () => {
     const del = (who: Session, id: string) => app.call(who, 'DELETE', `/api/interviews/${id}`)
+    const cards = [INT_A, INT_SHARED, INT_B, INT_OWNER]
 
-    expect((await del(mgrA, INT_SHARED)).status).toBe(403)
-    await expectHiddenLikeMissing(del, [
-      [mgrA, INT_B],
-      [mgrA, INT_OWNER],
-      [mgrB, INT_A],
-    ])
-    for (const id of [INT_B, INT_SHARED, INT_OWNER]) {
-      expect(await companyOf(id)).toBe('Seed Co')
+    for (const [who, id] of [
+      ...cards.map((id) => [mgrA, id] as const),
+      [mgrB, INT_A] as const,
+      [mgrA, randomUUID()] as const,
+    ]) {
+      const res = (await del(who, id)) as { status: number; body: unknown }
+      expect(res.status, id).toBe(403)
+      expect(codeOf(res.body), id).toBe('FORBIDDEN_INSUFFICIENT_ROLE')
     }
-
-    const mine = (
-      await q(`SELECT id FROM interviews WHERE senior_id = $1 AND id <> $2`, [SEN_A, INT_A])
-    ).rows[0].id as string
-    expect([200, 204]).toContain((await del(mgrA, mine)).status)
-    expect(await companyOf(mine)).toBeUndefined()
+    // Still there (an earlier test may have renamed one, so only existence is asserted).
+    for (const id of cards) {
+      expect(await companyOf(id), id).toBeDefined()
+    }
   })
 
   /** The card a race write targets: any card of his senior, read before the write is sent. */
@@ -368,11 +365,7 @@ describe.skipIf(!hasDatabaseUrl())('interviews — MANAGER in scope over HTTP (P
         }),
       0,
     ],
-    [
-      'remove',
-      async () => app.call(mgrA, 'DELETE', `/api/interviews/${await anyCardOf(SEN_A)}`),
-      -1,
-    ],
+    // Owner 2026-12-05 (decision (c)): no MANAGER remove, so no remove row here.
   ] as const
 
   /**

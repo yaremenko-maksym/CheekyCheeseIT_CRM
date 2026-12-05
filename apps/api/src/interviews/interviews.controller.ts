@@ -152,7 +152,8 @@ export class InterviewsController {
   }
 
   @Delete(':id')
-  @Roles('ADMIN', 'HR', 'MANAGER')
+  // Owner 2026-12-05: no MANAGER delete; the gate lives in `InterviewsService.remove`.
+  @Roles('ADMIN', 'HR')
   remove(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() user: SessionUser) {
     this.assertNotDrop(user)
     return this.interviewsService.remove(id, user)

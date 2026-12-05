@@ -457,7 +457,12 @@ export class InterviewsService {
   }
 
   async remove(id: string, currentUser: SessionUser): Promise<void> {
-    if (currentUser.role !== 'ADMIN' && !hasScopedBoards(currentUser.role)) {
+    // Owner 2026-12-05 (decision (c) on #1593): a MANAGER never deletes a card — refused before
+    // any lookup, so every id answers the same 403. HR keeps its scoped delete.
+    if (
+      currentUser.role === 'MANAGER' ||
+      (currentUser.role !== 'ADMIN' && !hasScopedBoards(currentUser.role))
+    ) {
       throw new ForbiddenException()
     }
 

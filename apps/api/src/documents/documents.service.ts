@@ -547,7 +547,12 @@ export class DocumentsService {
     const contractRows = await this.db.db.query.employeeContracts.findMany({
       where: (tbl, { ne, eq: deq, and: dand }) => {
         const notCancelled = ne(tbl.status, 'CANCELLED')
-        if (isAdmin) return notCancelled
+        // Owner 2026-12-05 (profile Documents tab, `?ownerId=<profile>`): the owner filter narrows
+        // the contract entries as it does the files.
+        if (isAdmin)
+          return filters.ownerId
+            ? dand(notCancelled, deq(tbl.userId, filters.ownerId))
+            : notCancelled
         // Non-ADMIN: own contract + must be past DRAFT stage
         const notDraft = ne(tbl.status, 'DRAFT')
         return dand(notCancelled, notDraft, deq(tbl.userId, actor.id))
