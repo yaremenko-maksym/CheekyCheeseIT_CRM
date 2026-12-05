@@ -1,0 +1,473 @@
+import { Global, Module } from '@nestjs/common'
+import { APP_GUARD, Reflector } from '@nestjs/core'
+import { JwtModule, JwtService } from '@nestjs/jwt'
+import { FastifyAdapter, NestFastifyApplication } from '@nestjs/platform-fastify'
+import { Test } from '@nestjs/testing'
+import cookie from '@fastify/cookie'
+import { drizzle } from 'drizzle-orm/node-postgres'
+import { and, eq, inArray } from 'drizzle-orm'
+import { Pool } from 'pg'
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import type { SessionUser } from '@crm/shared'
+import { KOSTYA_ID, MAKSYM_ID } from '@crm/shared'
+
+import { JwtAuthGuard } from '../auth/jwt.guard'
+import { DatabaseService } from '../database/database.service'
+import {
+  companyAccount,
+  payoutRequests,
+  pendingObligations,
+  projects,
+  transactions,
+  users,
+} from '../database/schema'
+import * as schema from '../database/schema'
+import { hasDatabaseUrl } from '../test/require-real-db'
+import { computeCompanyAccountBalanceFromLedger } from './company-account-balance'
+import type { DepositVerification, EtherscanService } from './etherscan.service'
+import { sweepOrphanConsumedTxHashes } from './__test-helpers__/consumed-tx-hashes'
+import { withDerivedMinorUnits, type ScriptedVerification } from './__test-helpers__/etherscan-fake'
+import { makeTransactionsService } from './__test-helpers__/make-transactions-service'
+import type { NbuCurrencyService } from './nbu-currency.service'
+import { PendingSettlementController } from './pending-settlement.controller'
+import { PendingSettlementService } from './pending-settlement.service'
+import { withPeriodMonth } from './period-month.util'
+import { RETAINED_SHARE_FUNDING_SOURCE } from './retained-share.util'
+import { resolveTransactionDate } from './transaction-date.util'
+import { TransactionsService } from './transactions.service'
+
+/**
+ * Owner decision 2026-12-05 (PR #1592 follow-up) — REAL-DB + real-HTTP integration.
+ *
+ * The payer of a drop-project income keeps its own share before it transfers the rest to the
+ * company (`createPayoutRequest`: payable = gross × (1 − kept%)). The payout cascade still books an
+ * IOU for that same share. Such an IOU is a bookkeeping record only: booked settled-by-retention
+ * (status PAID, `funding_source = 'RETAINED'`, obligation CANCELLED), never counted as owed, and
+ * refused on every settle path — also for an old row booked before this fix (dynamic predicate:
+ * the IOU's recipient is the payer of its payout request). An IOU for a share the payer did NOT
+ * keep is unchanged.
+ */
+
+const CODE = 'FINANCE_OBLIGATION_RETAINED_SHARE_NOT_PAYABLE'
+const JWT_SECRET = 'retained-share-iou-integration-32chars'
+const WALLET = '0x' + '7'.repeat(40)
+const THRESHOLD = 12
+
+const SENIOR: SessionUser = {
+  id: 'cb7a0000-0000-4000-bb00-000000000001',
+  email: 'riou-senior@test.spec',
+  displayName: 'RIOU Senior',
+  avatarUrl: null,
+  role: 'SENIOR',
+  seniorSharePercent: 26,
+  legalFullName: null,
+}
+const DROP: SessionUser = {
+  ...SENIOR,
+  id: 'cb7a0000-0000-4000-bb00-000000000002',
+  email: 'riou-drop@test.spec',
+  displayName: 'RIOU Drop',
+  role: 'DROP',
+}
+const ADMIN_MAKSYM: SessionUser = {
+  ...SENIOR,
+  id: MAKSYM_ID,
+  email: 'riou-maksym@test.spec',
+  displayName: 'RIOU Maksym',
+  role: 'ADMIN',
+  seniorSharePercent: 0,
+}
+const ADMIN_KOSTYA: SessionUser = {
+  ...ADMIN_MAKSYM,
+  id: KOSTYA_ID,
+  email: 'riou-kostya@test.spec',
+  displayName: 'RIOU Kostya',
+}
+const OWN_USERS = [SENIOR, DROP]
+const OWN_USER_IDS = OWN_USERS.map((u) => u.id)
+const DROP_PROJECT = 'cb7a0000-0000-4000-dd00-000000000001'
+const ACCOUNT_ID = 'cb7a0000-0000-4000-cc00-000000000001'
+const DROP_SHARE = 5
+const SENIOR_SHARE = 26
+
+const verifyScript = new Map<string, ScriptedVerification>()
+const fakeEtherscan: Pick<EtherscanService, 'verifyDeposit'> = {
+  verifyDeposit: (txHash: string): Promise<DepositVerification> =>
+    Promise.resolve(withDerivedMinorUnits(verifyScript.get(txHash))),
+}
+const fakeNbu: Pick<NbuCurrencyService, 'getRates'> = {
+  getRates: () =>
+    Promise.resolve({ usdUah: '40.0000', usdtUah: '40.0000', eurUah: '44.0000', date: '20260620' }),
+}
+const stubInvoices = {
+  autoCreateForPayout: () => Promise.resolve(),
+  autoCreateForSeniorPayout: () => Promise.resolve(),
+  autoCreateForSalary: () => Promise.resolve(),
+} as never
+
+let _pool: Pool | null = null
+
+@Global()
+@Module({
+  providers: [
+    {
+      provide: DatabaseService,
+      useFactory: (): DatabaseService => {
+        _pool = new Pool({ connectionString: process.env['DATABASE_URL'] })
+        const instance = Object.create(DatabaseService.prototype) as DatabaseService
+        Object.assign(instance, { pool: _pool, db: drizzle(_pool, { schema }) })
+        Object.defineProperty(instance, 'onModuleInit', {
+          value: () => Promise.resolve(),
+          configurable: true,
+        })
+        Object.defineProperty(instance, 'onModuleDestroy', {
+          value: () => _pool?.end() ?? Promise.resolve(),
+          configurable: true,
+        })
+        return instance
+      },
+    },
+  ],
+  exports: [DatabaseService],
+})
+class TestDatabaseModule {}
+
+@Module({
+  imports: [TestDatabaseModule, JwtModule.register({ secret: JWT_SECRET })],
+  controllers: [PendingSettlementController],
+  providers: [
+    Reflector,
+    {
+      provide: TransactionsService,
+      useFactory: (db: DatabaseService) =>
+        makeTransactionsService({
+          db,
+          invoicesService: stubInvoices,
+          documentsService: {} as never,
+          nbuCurrencyService: fakeNbu as NbuCurrencyService,
+          etherscanService: fakeEtherscan as EtherscanService,
+        }),
+      inject: [DatabaseService],
+    },
+    {
+      provide: PendingSettlementService,
+      useFactory: (db: DatabaseService) =>
+        new PendingSettlementService(db, stubInvoices, fakeNbu as NbuCurrencyService),
+      inject: [DatabaseService],
+    },
+    {
+      provide: APP_GUARD,
+      useFactory: (jwtSvc: JwtService, reflector: Reflector) => new JwtAuthGuard(jwtSvc, reflector),
+      inject: [JwtService, Reflector],
+    },
+  ],
+})
+class RetainedShareTestModule {}
+
+const ADMIN_PERSONAL = (receipt: string) => ({
+  fundingSource: 'ADMIN_PERSONAL' as const,
+  payerAdminId: ADMIN_MAKSYM.id,
+  receiptExternalUrl: `https://etherscan.io/tx/0xriou${receipt}`,
+})
+const COMPANY_ACCOUNT = (receipt: string) => ({
+  fundingSource: 'COMPANY_ACCOUNT' as const,
+  receiptExternalUrl: `https://etherscan.io/tx/0xriou${receipt}`,
+})
+
+describe.skipIf(!hasDatabaseUrl())(
+  'retained-share IOU is a record only (real DB, real HTTP)',
+  () => {
+    let app: NestFastifyApplication
+    let jwt: JwtService
+    let dbSvc: DatabaseService
+    let svc: TransactionsService
+    let settleSvc: PendingSettlementService
+    let hashSeq = 0
+
+    async function clearLedger() {
+      const db = dbSvc.db
+      await db
+        .delete(pendingObligations)
+        .where(inArray(pendingObligations.creditorUserId, OWN_USER_IDS))
+      await db.delete(transactions).where(inArray(transactions.createdBy, OWN_USER_IDS))
+      await db.delete(transactions).where(inArray(transactions.receiverId, OWN_USER_IDS))
+      await db.delete(transactions).where(inArray(transactions.senderId, OWN_USER_IDS))
+      await db.delete(payoutRequests).where(inArray(payoutRequests.seniorId, OWN_USER_IDS))
+      await sweepOrphanConsumedTxHashes(dbSvc)
+    }
+
+    /** The payer bundles one VALIDATED income on the drop project and pays the company on-chain. */
+    async function payOwnIncome(
+      payer: SessionUser,
+      gross: number,
+    ): Promise<{ payoutId: string; payable: number }> {
+      const [income] = await dbSvc.db
+        .insert(transactions)
+        .values(
+          withPeriodMonth({
+            type: payer.role === 'DROP' ? 'DROP_INCOME' : 'SENIOR_INCOME',
+            status: 'VALIDATED',
+            amount: String(gross),
+            currency: 'USDT',
+            senderLabel: 'RIOU Corp',
+            receiverId: payer.id,
+            recipientId: payer.id,
+            projectId: DROP_PROJECT,
+            ...(payer.role === 'SENIOR' ? { seniorSharePercent: SENIOR_SHARE } : {}),
+            createdBy: payer.id,
+            txDate: resolveTransactionDate(null),
+          }),
+        )
+        .returning()
+      const pr = await svc.createPayoutRequest([income!.id], payer)
+      const payable = parseFloat(pr.payableAmount)
+      hashSeq += 1
+      const hash = '0x' + hashSeq.toString(16).padStart(64, 'a')
+      verifyScript.set(hash, {
+        found: true,
+        toMatches: true,
+        confirmed: true,
+        confirmations: THRESHOLD,
+        amountUsdt: payable,
+      })
+      await svc.payPayoutRequest(pr.id, hash, payer)
+      return { payoutId: pr.id, payable }
+    }
+
+    async function iou(payoutId: string, type: 'DROP_PENDING_PAYOUT' | 'SENIOR_PENDING_PAYOUT') {
+      const tx = await dbSvc.db.query.transactions.findFirst({
+        where: and(eq(transactions.payoutRequestId, payoutId), eq(transactions.type, type)),
+      })
+      expect(tx, `${type} booked for payout ${payoutId}`).toBeTruthy()
+      const obligation = await dbSvc.db.query.pendingObligations.findFirst({
+        where: eq(pendingObligations.sourceTransactionId, tx!.id),
+      })
+      expect(obligation, `obligation for ${type}`).toBeTruthy()
+      return { tx: tx!, obligation: obligation! }
+    }
+
+    /** Rewrites a retained IOU to the shape it had before this fix: open, unmarked. */
+    async function revertToLegacyShape(iouId: string) {
+      await dbSvc.db
+        .update(transactions)
+        .set({ status: 'PENDING_PAYMENT', fundingSource: null })
+        .where(eq(transactions.id, iouId))
+      await dbSvc.db
+        .update(pendingObligations)
+        .set({ status: 'PENDING' })
+        .where(eq(pendingObligations.sourceTransactionId, iouId))
+    }
+
+    const balance = () => computeCompanyAccountBalanceFromLedger(dbSvc.db)
+    const settleHttp = (iouId: string, body: object) =>
+      app.inject({
+        method: 'POST',
+        url: `/api/pending-settlements/by-source-transaction/${iouId}/settle-company`,
+        payload: body,
+        cookies: {
+          jwt: jwt.sign(
+            { id: ADMIN_MAKSYM.id, email: ADMIN_MAKSYM.email, role: 'ADMIN' },
+            { secret: JWT_SECRET },
+          ),
+        },
+      })
+
+    /** Every settle path refuses the IOU with the new code, and nothing changes. */
+    async function expectRefusedEverywhere(iouId: string, obligationId: string) {
+      const txBefore = await dbSvc.db.query.transactions.findFirst({
+        where: eq(transactions.id, iouId),
+      })
+      const obBefore = await dbSvc.db.query.pendingObligations.findFirst({
+        where: eq(pendingObligations.id, obligationId),
+      })
+      const balanceBefore = await balance()
+      const refusal = expect.objectContaining({
+        status: 400,
+        response: expect.objectContaining({ code: CODE }),
+      })
+      await expect(
+        settleSvc.settleByCompanySourceTransaction(iouId, ADMIN_MAKSYM, ADMIN_PERSONAL('ap')),
+      ).rejects.toEqual(refusal)
+      await expect(
+        settleSvc.settleByCompanySourceTransaction(iouId, ADMIN_MAKSYM, COMPANY_ACCOUNT('ca')),
+      ).rejects.toEqual(refusal)
+      await expect(
+        settleSvc.settleByCompany(obligationId, ADMIN_MAKSYM, ADMIN_PERSONAL('ob')),
+      ).rejects.toEqual(refusal)
+      await expect(settleSvc.settleByCompany(obligationId, ADMIN_MAKSYM)).rejects.toEqual(refusal)
+
+      const http = await settleHttp(iouId, ADMIN_PERSONAL('http'))
+      expect(http.statusCode).toBe(400)
+      expect(http.json()).toMatchObject({ code: CODE })
+
+      expect(
+        await dbSvc.db.query.transactions.findFirst({ where: eq(transactions.id, iouId) }),
+      ).toEqual(txBefore)
+      expect(
+        await dbSvc.db.query.pendingObligations.findFirst({
+          where: eq(pendingObligations.id, obligationId),
+        }),
+      ).toEqual(obBefore)
+      expect(await balance()).toBeCloseTo(balanceBefore, 6)
+    }
+
+    beforeAll(async () => {
+      const moduleRef = await Test.createTestingModule({
+        imports: [RetainedShareTestModule],
+      }).compile()
+      app = moduleRef.createNestApplication<NestFastifyApplication>(new FastifyAdapter())
+      await app.register(cookie, { secret: 'retained-share-iou-cookie-secret' })
+      app.setGlobalPrefix('api')
+      await app.init()
+      await app.getHttpAdapter().getInstance().ready()
+      jwt = moduleRef.get(JwtService)
+      dbSvc = app.get(DatabaseService)
+      svc = app.get(TransactionsService)
+      settleSvc = app.get(PendingSettlementService)
+
+      const db = dbSvc.db
+      await db.delete(projects).where(eq(projects.id, DROP_PROJECT))
+      await clearLedger()
+      await db.delete(users).where(inArray(users.id, OWN_USER_IDS))
+      await db
+        .insert(users)
+        .values(
+          [...OWN_USERS, ADMIN_MAKSYM, ADMIN_KOSTYA].map((u) => ({
+            id: u.id,
+            email: u.email,
+            displayName: u.displayName,
+            role: u.role,
+            seniorSharePercent: u.seniorSharePercent,
+            ...(u.role === 'DROP' ? { dropSharePercent: DROP_SHARE } : {}),
+            googleId: `test-google-${u.id}`,
+          })),
+        )
+        .onConflictDoNothing()
+      await db.insert(projects).values({
+        id: DROP_PROJECT,
+        name: 'RIOU Drop Project',
+        companyName: 'RIOU Corp',
+        domain: 'fintech',
+        startDate: new Date('2025-01-01'),
+        seniorId: SENIOR.id,
+        dropId: DROP.id,
+        currency: 'USDT',
+        rate: 1000,
+      })
+      const existing = await db.query.companyAccount.findFirst()
+      if (existing) {
+        await db
+          .update(companyAccount)
+          .set({ walletAddress: WALLET, confirmationThreshold: THRESHOLD })
+          .where(eq(companyAccount.id, existing.id))
+      } else {
+        await db.insert(companyAccount).values({
+          id: ACCOUNT_ID,
+          walletAddress: WALLET,
+          confirmationThreshold: THRESHOLD,
+          updatedBy: ADMIN_MAKSYM.id,
+        })
+      }
+    }, 30_000)
+
+    beforeEach(async () => {
+      await clearLedger()
+      verifyScript.clear()
+    })
+
+    afterAll(async () => {
+      try {
+        await clearLedger()
+        await dbSvc.db.delete(projects).where(eq(projects.id, DROP_PROJECT))
+        await dbSvc.db.delete(users).where(inArray(users.id, OWN_USER_IDS))
+      } finally {
+        await app?.close()
+      }
+    }, 15_000)
+
+    it('DROP pays its own income: the drop IOU is booked settled-by-retention and is not owed; the senior IOU stays open', async () => {
+      const gross = 1000
+      const before = await balance()
+      const { payoutId, payable } = await payOwnIncome(DROP, gross)
+
+      const drop = await iou(payoutId, 'DROP_PENDING_PAYOUT')
+      expect(drop.tx.status).toBe('PAID')
+      expect(drop.tx.fundingSource).toBe(RETAINED_SHARE_FUNDING_SOURCE)
+      expect(parseFloat(drop.tx.amount)).toBeCloseTo((gross * DROP_SHARE) / 100, 6)
+      expect(drop.tx.settledAmount).toBeNull()
+      expect(drop.obligation.status).toBe('CANCELLED')
+      expect(drop.obligation.closingTransactionId).toBeNull()
+
+      const senior = await iou(payoutId, 'SENIOR_PENDING_PAYOUT')
+      expect(senior.tx.status).toBe('PENDING_PAYMENT')
+      expect(senior.tx.fundingSource).toBeNull()
+      expect(senior.obligation.status).toBe('PENDING')
+
+      const self = await svc.getDropSelfSummary(DROP)
+      expect(self.pendingObligationAmount).toBe(0)
+      expect(self.balance).toBe(0)
+      // The retained IOU moves no money: the company holds the payable, nothing else.
+      expect(await balance()).toBeCloseTo(before + payable, 6)
+      const open = await settleSvc.listCompanyObligations(ADMIN_MAKSYM)
+      expect(open.map((o) => o.sourceTransactionId)).not.toContain(drop.tx.id)
+      expect(open.map((o) => o.sourceTransactionId)).toContain(senior.tx.id)
+    })
+
+    it('a retained drop IOU is refused on every settle path, for every funding source, and over HTTP', async () => {
+      const { payoutId } = await payOwnIncome(DROP, 1000)
+      const drop = await iou(payoutId, 'DROP_PENDING_PAYOUT')
+      await expectRefusedEverywhere(drop.tx.id, drop.obligation.id)
+      expect((await svc.getDropSelfSummary(DROP)).balance).toBe(0)
+    })
+
+    it('an OLD retained drop IOU (booked open before this fix) is refused too — no data migration needed', async () => {
+      const { payoutId } = await payOwnIncome(DROP, 1000)
+      const drop = await iou(payoutId, 'DROP_PENDING_PAYOUT')
+      await revertToLegacyShape(drop.tx.id)
+      await expectRefusedEverywhere(drop.tx.id, drop.obligation.id)
+      expect((await svc.getDropSelfSummary(DROP)).balance).toBe(0)
+    })
+
+    it('SENIOR pays its own income on a drop project: the senior IOU is retained and refused (new and old shape); the drop IOU stays payable', async () => {
+      const gross = 1000
+      const { payoutId, payable } = await payOwnIncome(SENIOR, gross)
+      expect(payable).toBeCloseTo(gross * (1 - SENIOR_SHARE / 100), 6)
+
+      const senior = await iou(payoutId, 'SENIOR_PENDING_PAYOUT')
+      expect(senior.tx.status).toBe('PAID')
+      expect(senior.tx.fundingSource).toBe(RETAINED_SHARE_FUNDING_SOURCE)
+      expect(senior.obligation.status).toBe('CANCELLED')
+      await expectRefusedEverywhere(senior.tx.id, senior.obligation.id)
+      await revertToLegacyShape(senior.tx.id)
+      await expectRefusedEverywhere(senior.tx.id, senior.obligation.id)
+
+      // The drop did not keep its share here (it went to the company), so its IOU is a real debt.
+      const drop = await iou(payoutId, 'DROP_PENDING_PAYOUT')
+      expect(drop.tx.status).toBe('PENDING_PAYMENT')
+      expect(drop.obligation.status).toBe('PENDING')
+      const res = await settleHttp(drop.tx.id, ADMIN_PERSONAL('dropok'))
+      expect(res.statusCode).toBe(201)
+      const settled = await dbSvc.db.query.transactions.findFirst({
+        where: eq(transactions.id, drop.tx.id),
+      })
+      expect(settled!.type).toBe('PAYOUT_DROP')
+      expect(settled!.status).toBe('PAID')
+      expect((await svc.getDropSelfSummary(DROP)).balance).toBeCloseTo(
+        (gross * DROP_SHARE) / 100,
+        6,
+      )
+    })
+
+    it('a non-retained senior IOU (DROP paid) still settles exactly as before', async () => {
+      const { payoutId } = await payOwnIncome(DROP, 1000)
+      const senior = await iou(payoutId, 'SENIOR_PENDING_PAYOUT')
+      const settled = await settleSvc.settleByCompany(
+        senior.obligation.id,
+        ADMIN_MAKSYM,
+        ADMIN_PERSONAL('snr'),
+      )
+      expect(settled.obligation.status).toBe('PAID')
+      expect(settled.created.find((c) => c.type === 'SENIOR_INCOME')?.amount).toBeDefined()
+    })
+  },
+)
