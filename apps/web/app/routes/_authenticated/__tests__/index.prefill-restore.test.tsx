@@ -81,6 +81,15 @@ describe('/ — a stashed external hand-off after login', () => {
     expect(mockNavigate).toHaveBeenCalledWith({ to: '/profile', replace: true })
   })
 
+  it('S1 is MANAGER-only: a JUNIOR with a stashed hand-off still goes to his role home, the hand-off dropped', () => {
+    sessionStorage.setItem(PREFILL_STASH_KEY, HASH)
+    auth.user = { role: 'JUNIOR' }
+    render(<CrmDashboard />, { wrapper })
+    expect(mockNavigate).toHaveBeenCalledTimes(1)
+    expect(mockNavigate).toHaveBeenCalledWith({ to: '/project', replace: true })
+    expect(hasStashedPrefill()).toBe(false)
+  })
+
   it('another role stays and the hand-off is dropped', () => {
     sessionStorage.setItem(PREFILL_STASH_KEY, HASH)
     auth.user = { role: 'SENIOR' }

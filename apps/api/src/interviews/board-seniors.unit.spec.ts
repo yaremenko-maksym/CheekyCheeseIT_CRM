@@ -382,6 +382,8 @@ describe('InterviewsService.getBoardSeniors', () => {
     const { service } = build({ allUsers: [self, SENIOR_ACTIVE] })
     const result = await service.getBoardSeniors(SENIOR)
     expect(result.map((r) => r.id)).toEqual([SENIOR.id])
+    // S3 (PR #1593): `canWrite` has no default; a SENIOR's own board reads as writable
+    expect(result[0]?.canWrite).toBe(true)
   })
 
   it('SENIOR: own user row not found → ForbiddenException (not an empty list)', async () => {
