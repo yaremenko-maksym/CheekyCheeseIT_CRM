@@ -101,4 +101,9 @@ describe('ValidateDialog', () => {
     expect(await screen.findByText(getApiErrorMessage(err))).toBeInTheDocument()
     expect(onClose).not.toHaveBeenCalled()
   })
+
+  it('a row outside the queue counts the whole queue as remaining', () => {
+    setup(row('x'))
+    expect(screen.getByTestId('validate-queue-remaining')).toHaveTextContent(/^3$/)
+  })
 })

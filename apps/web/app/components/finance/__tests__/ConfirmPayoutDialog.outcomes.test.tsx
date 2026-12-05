@@ -72,10 +72,11 @@ const axiosFail = (data: unknown) =>
 const FALLBACK = 'Не вдалося підтвердити оплату'
 
 describe('ConfirmPayoutDialog outcomes', () => {
-  it('shows the backend message verbatim', async () => {
+  it('shows the backend message verbatim and keeps the dialog', async () => {
     manualConfirmPayout.mockRejectedValue(axiosFail({ message: 'Вже підтверджено' }))
-    setup()
+    const onClose = setup()
     expect(await screen.findByTestId('confirm-payout-error')).toHaveTextContent('Вже підтверджено')
+    expect(onClose).not.toHaveBeenCalled()
   })
 
   it('an empty backend message falls back', async () => {
@@ -111,5 +112,31 @@ describe('ConfirmPayoutDialog outcomes', () => {
     const onClose = setup()
     await waitFor(() => expect(onClose).toHaveBeenCalled())
     expect(screen.queryByTestId('confirm-payout-error')).toBeNull()
+  })
+
+  it('a body without a message falls back', async () => {
+    manualConfirmPayout.mockRejectedValue(axiosFail({}))
+    setup()
+    expect(await screen.findByTestId('confirm-payout-error')).toHaveTextContent(FALLBACK)
+  })
+
+  it('an unknown outcome of a payout the dialog no longer shows does not close it', async () => {
+    let reject: (e: unknown) => void = () => {}
+    manualConfirmPayout.mockReturnValue(new Promise((_, r) => (reject = r)))
+    const onClose = vi.fn()
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    const ui = (t: TransactionDto) => (
+      <QueryClientProvider client={qc}>
+        <ConfirmPayoutDialog tx={t} onClose={onClose} />
+      </QueryClientProvider>
+    )
+    const view = render(ui(TX), { wrapper: I18nTestProvider })
+    fireEvent.click(screen.getByTestId('confirm-payout-method-company_account'))
+    fireEvent.click(screen.getByTestId('confirm-payout-submit'))
+    await waitFor(() => expect(manualConfirmPayout).toHaveBeenCalled())
+    view.rerender(ui({ ...TX, id: 'tx-2', payoutRequestId: 'pr-2' } as TransactionDto))
+    reject(Object.assign(new Error('x'), { response: { status: 504 } }))
+    await new Promise((r) => setTimeout(r, 30))
+    expect(onClose).not.toHaveBeenCalled()
   })
 })

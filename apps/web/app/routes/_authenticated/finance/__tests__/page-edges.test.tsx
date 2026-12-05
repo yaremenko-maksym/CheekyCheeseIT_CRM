@@ -82,12 +82,13 @@ function renderPage() {
   const Page = (Route as unknown as { options: { component: React.ComponentType } }).options
     .component
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
-  return render(
+  const view = render(
     <QueryClientProvider client={qc}>
       <Page />
     </QueryClientProvider>,
     { wrapper: I18nTestProvider },
   )
+  return { ...view, qc }
 }
 
 beforeEach(() => {
@@ -394,6 +395,63 @@ describe('/finance round-4 leftovers', () => {
     rows.push(tx({ id: 'a', ...OWN }))
     renderPage()
     await waitFor(() => expect(screen.getAllByTestId('company-share-cta-strip')).toHaveLength(1))
+  })
+})
+
+describe('/finance round-5 leftovers', () => {
+  it.each(['HR', 'JUNIOR'])(
+    '%s desktop: a salary row opens its detail and Esc closes it',
+    async (role) => {
+      viewer.role = role
+      rows.push(
+        tx({
+          id: 's',
+          type: 'SALARY',
+          status: 'PAID',
+          receiverId: 'viewer-1',
+          salaryMonth: '2026-11',
+        }),
+      )
+      renderPage()
+      fireEvent.click(await screen.findByRole('row', { name: /Відкрити транзакцію за 2026-11/ }))
+      const dialog = await screen.findByRole('dialog')
+      fireEvent.keyDown(dialog, { key: 'Escape' })
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    },
+  )
+
+  it('a docked row that leaves the list does not pull focus away from where the user is', async () => {
+    device.wide = true
+    rows.push(tx({ id: 'a' }), tx({ id: 'b', txDate: '2026-11-29T00:00:00.000Z' }))
+    const { qc } = renderPage()
+    fireEvent.click(await screen.findByTestId('tx-row-a'))
+    await screen.findByTestId('finance-detail-docked')
+    const box = screen.getByPlaceholderText('Пошук транзакцій')
+    box.focus()
+    rows.splice(0, 1)
+    await act(async () => {
+      await qc.invalidateQueries({ queryKey: ['transactions'] })
+    })
+    await waitFor(() => expect(screen.queryByTestId('finance-detail-docked')).toBeNull())
+    await act(async () => {
+      await new Promise((r) => requestAnimationFrame(() => r(null)))
+    })
+    expect(box).toHaveFocus()
+  })
+
+  it('a docked row that leaves the list while focus is on the page body refocuses the table', async () => {
+    device.wide = true
+    rows.push(tx({ id: 'a' }), tx({ id: 'b', txDate: '2026-11-29T00:00:00.000Z' }))
+    const { qc } = renderPage()
+    fireEvent.click(await screen.findByTestId('tx-row-a'))
+    await screen.findByTestId('finance-detail-docked')
+    // eslint-disable-next-line testing-library/no-node-access -- the test needs focus on the page body, and only the document can drop it
+    ;(document.activeElement as HTMLElement | null)?.blur()
+    rows.splice(0, 1)
+    await act(async () => {
+      await qc.invalidateQueries({ queryKey: ['transactions'] })
+    })
+    await waitFor(() => expect(screen.getByTestId('tx-row-b')).toHaveFocus())
   })
 })
 

@@ -138,6 +138,21 @@ describe.each([
       resetRowWrites()
     })
 
+    it('a definite failure keeps the dialog open', async () => {
+      resetRowWrites()
+      api.mockRejectedValueOnce(
+        Object.assign(new Error('x'), { response: { status: 400, data: { message: 'no' } } }),
+      )
+      const onClose = vi.fn()
+      renderWith(<Dialog tx={TX} onClose={onClose} />)
+      await userEvent.type(screen.getByTestId(input), 'because')
+      await userEvent.click(screen.getByTestId(confirm))
+      await waitFor(() => expect(api).toHaveBeenCalled())
+      await new Promise((r) => setTimeout(r, 20))
+      expect(onClose).not.toHaveBeenCalled()
+      resetRowWrites()
+    })
+
     it('cancel closes and clears the typed reason', async () => {
       const onClose = vi.fn()
       renderWith(<Dialog tx={TX} onClose={onClose} />)

@@ -255,7 +255,8 @@ export function AdminEditTransactionDialog({
   const error =
     !mutation.error || isUnknownOutcome(mutation.error)
       ? null
-      : mutation.error instanceof OfflineWriteError || mutation.error instanceof RowWriteHeldError
+      : // Stryker disable next-line ConditionalExpression,LogicalOperator: cascadeSaveErrorMessage returns `err.message` for a non-axios error, the same text this branch shows
+        mutation.error instanceof OfflineWriteError || mutation.error instanceof RowWriteHeldError
         ? mutation.error.message
         : cascadeSaveErrorMessage(mutation.error)
   // A 409 is rendered by the panel, in place, not duplicated as a red line.

@@ -641,6 +641,7 @@ function useTransactionDetail(tx: TransactionDto | null) {
     row,
     rates,
     isLoading,
+    // Stryker disable next-line BooleanLiteral: `detail` and `!!detail` have the same truthiness and the flag is only negated (the `!detail` mutant is killed by the loading test)
     detailReady: !!detail,
     showReceiptPanel,
     showAttachButton,

@@ -851,10 +851,12 @@ describe('CompanySharePayoutModal — create outcomes (mutation round 4)', () =>
     createPayoutRequestMock.mockRejectedValue(
       Object.assign(new Error('Заявку відхилено'), { response: { status: 400 } }),
     )
-    renderModal({ validatedTxs: [TX_A1], preselectedTxIds: [TX_A1.id] })
+    const onClose = vi.fn()
+    renderModal({ onClose, validatedTxs: [TX_A1], preselectedTxIds: [TX_A1.id] })
     expect(screen.queryByRole('alert')).toBeNull()
     fireEvent.click(screen.getByTestId('company-share-create-payout'))
     expect(await screen.findByRole('alert')).toHaveTextContent('Заявку відхилено')
+    expect(onClose).not.toHaveBeenCalled()
   })
 
   it('«Оновити» on a held income refetches the transactions', async () => {

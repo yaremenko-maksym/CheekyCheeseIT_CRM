@@ -103,6 +103,7 @@ function confirmErrorMessage(err: unknown, fallback: string): string {
     const backendMessage = (err.response?.data as { message?: string | string[] } | undefined)
       ?.message
     if (typeof backendMessage === 'string' && backendMessage.length > 0) return backendMessage
+    // Stryker disable next-line EqualityOperator,ConditionalExpression: an empty list reaches `backendMessage[0] ?? fallback`, the same fallback (a missing message is pinned by the no-message test)
     if (Array.isArray(backendMessage) && backendMessage.length > 0)
       return backendMessage[0] ?? fallback
   }

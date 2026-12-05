@@ -77,12 +77,14 @@ const detailCalls = () =>
 function renderDialog(row: TransactionDto) {
   serve(row)
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  const spy = vi.spyOn(qc, 'invalidateQueries')
   render(
     <QueryClientProvider client={qc}>
       <TransactionDetailDialog tx={row} onClose={vi.fn()} />
     </QueryClientProvider>,
     { wrapper: I18nTestProvider },
   )
+  return spy
 }
 
 describe('TransactionDetailDialog edges', () => {
@@ -100,6 +102,40 @@ describe('TransactionDetailDialog edges', () => {
     renderDialog(tx({ currency: 'UAH', amount: '400.000000' }))
     const dialog = await screen.findByRole('dialog')
     await waitFor(() => expect(dialog).toHaveTextContent('≈'))
+  })
+
+  it('«Оновити» on an unknown marker invalidates the list and this detail', async () => {
+    const row = tx({ id: 'u-2', status: 'PENDING', type: 'ADMIN_INCOME' })
+    await trackRowWrite(row, () =>
+      Promise.reject(Object.assign(new Error('x'), { response: { status: 504 } })),
+    ).catch(() => undefined)
+    const spy = renderDialog(row)
+    const dialog = await screen.findByRole('dialog')
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Оновити' }))
+    expect(spy).toHaveBeenCalledWith({ queryKey: ['transactions'] })
+    expect(spy).toHaveBeenCalledWith({ queryKey: ['transaction', 'u-2'] })
+  })
+
+  it('while the fresh detail loads, the type rows wait behind the skeleton', async () => {
+    const row = tx({})
+    serve(row)
+    apiGet.mockImplementation((url: string) =>
+      url === '/finance/exchange-rate' ? Promise.resolve({ data: RATES }) : new Promise(() => {}),
+    )
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    render(
+      <QueryClientProvider client={qc}>
+        <TransactionDetailDialog tx={row} onClose={vi.fn()} />
+      </QueryClientProvider>,
+      { wrapper: I18nTestProvider },
+    )
+    await screen.findByRole('dialog')
+    expect(screen.queryByText('Категорія')).toBeNull()
+  })
+
+  it('once the detail is loaded, the type rows show', async () => {
+    renderDialog(tx({}))
+    expect(await screen.findByText('Категорія')).toBeInTheDocument()
   })
 
   it('«Оновити» on an unknown marker re-reads the detail', async () => {

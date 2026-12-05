@@ -289,3 +289,34 @@ describe('AttachReceiptSheet — §9.2 row write', () => {
     expect(getRowWrite('tx-1')).toBeUndefined()
   })
 })
+
+describe('AttachReceiptSheet — unknown replace outcome (mutation round 5)', () => {
+  beforeEach(() => {
+    attachReceiptMock.mockReset()
+    resetRowWrites()
+  })
+
+  it('an unknown outcome of a confirmed replace closes the confirm and the sheet', async () => {
+    attachReceiptMock.mockRejectedValue(
+      Object.assign(new Error('x'), { response: { status: 504 } }),
+    )
+    const onClose = vi.fn()
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    render(
+      <I18nTestProvider>
+        <QueryClientProvider client={qc}>
+          <AttachReceiptSheet tx={EXISTING_RECEIPT_TX} onClose={onClose} />
+        </QueryClientProvider>
+      </I18nTestProvider>,
+    )
+    fireEvent.change(screen.getByTestId('receipt-input-url-field'), {
+      target: { value: 'https://etherscan.io/tx/0xnew' },
+    })
+    fireEvent.click(screen.getByTestId('attach-receipt-sheet-submit'))
+    fireEvent.click(screen.getByTestId('attach-receipt-confirm-submit'))
+    await waitFor(() => expect(onClose).toHaveBeenCalled())
+    await waitFor(() =>
+      expect(screen.queryByTestId('attach-receipt-confirm-replace')).not.toBeInTheDocument(),
+    )
+  })
+})
