@@ -56,6 +56,11 @@ export const BUSY_BACKOFF_MS = 9_000
  */
 export const MIN_BUSY_BACKOFF_MS = 3_000
 /**
+ * The longest in-call wait for a `largest`-preference call: prose writing, where a weaker model fails
+ * its gates, so waiting out a per-minute limit beats cascading.
+ */
+export const LARGEST_BUSY_WAIT_MS = 30_000
+/**
  * Requests of the sole vision route's own day a text call leaves to image calls: only that route can
  * read pages, so text calls stop taking it at this many requests left.
  */
@@ -541,7 +546,14 @@ export function createRouter(rawConfig: unknown, deps: RouterDeps): Router {
           const pause = Math.max(MIN_BUSY_BACKOFF_MS, r.retryAfterMs ?? BUSY_BACKOFF_MS)
           // Set before the wait, so an overlapping call does not hit the same provider meanwhile.
           if (r.status === 429 && ACCOUNT_RATE.has(p)) coolDown(p, ALL_MODELS, pause)
-          if (!waited && pause <= BUSY_BACKOFF_MS && now() + pause < hostedDeadline) {
+          // A wait over BUSY_BACKOFF_MS must leave the retry its whole timeout before the deadline.
+          const fits =
+            pause <= BUSY_BACKOFF_MS
+              ? now() + pause < hostedDeadline
+              : req.modelPreference === 'largest' &&
+                pause <= LARGEST_BUSY_WAIT_MS &&
+                now() + pause + route.timeoutMs < hostedDeadline
+          if (!waited && fits) {
             waited = true
             await sleep(pause, signal)
             continue

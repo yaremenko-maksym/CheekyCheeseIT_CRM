@@ -37,9 +37,11 @@ import { CurrentUser } from '../auth/current-user.decorator'
  *   test would have caught the regression immediately.
  *
  * WHAT it covers:
- *   1. All 6 EmployeeContractsController endpoints exist at /api/users/:id/contract*
+ *   1. The sentinel's EmployeeContractsController routes exist at /api/users/:id/contract*
+ *      (it mirrors 7 of the real controller's 8 routes; custom-values is not mirrored)
  *   2. Both OnboardingContractController endpoints exist at /api/onboarding/contract*
- *   3. Non-ADMIN users → 403 on all /api/users/:id/contract* endpoints (RolesGuard)
+ *   3. A non-owner, non-ADMIN caller → 403 on the sentinel /api/users/:id/contract* endpoints
+ *      (RolesGuard; MANAGER scope is covered by the manager-scope integration specs)
  *   4. Self un-onboarded SENIOR can reach /api/onboarding/contract (bypass works)
  *   5. Old double-prefixed paths /api/api/... → 404 (regression guard)
  *
@@ -92,13 +94,18 @@ const targetUserId = 'cccccccc-cccc-cccc-cccc-cccccccccccc'
 // service/DB injection is needed.
 // ---------------------------------------------------------------------------
 
-/** Mirrors EmployeeContractsController (@Controller('users') + @Roles('ADMIN')) */
+/**
+ * Mirrors EmployeeContractsController's routes (@Controller('users')). The real class is
+ * @Roles('ADMIN', 'MANAGER'); this sentinel keeps the ADMIN-only shape because MANAGER scope is
+ * covered by the manager-scope integration specs, not here.
+ */
 @Controller('users')
 @Roles('ADMIN')
 class SentinelEmployeeContractsController {
-  // task-drop-phase3-frontend UT finding 3a: owner-or-ADMIN (mirrors real controller).
+  // task-drop-phase3-frontend UT finding 3a: owner-or-ADMIN (sentinel; the real route also
+  // admits an in-scope MANAGER).
   @Get(':id/contract')
-  @Roles() // override class ADMIN-only — owner-or-ADMIN enforced below
+  @Roles() // override class roles — this sentinel enforces owner-or-ADMIN below
   get(@Param('id') id: string, @CurrentUser() viewer: SessionUser) {
     if (viewer.role !== 'ADMIN' && viewer.id !== id) {
       throw new ForbiddenException('Можно просмотреть только свой контракт')
@@ -127,7 +134,7 @@ class SentinelEmployeeContractsController {
   }
 
   @Get(':id/contract/pdf')
-  @Roles() // override class ADMIN-only — owner-or-ADMIN enforced in handler below
+  @Roles() // override class roles — this sentinel enforces owner-or-ADMIN in the handler
   @Header('Cache-Control', 'private, max-age=60')
   getPdf(
     @Param('id') id: string,
@@ -140,8 +147,9 @@ class SentinelEmployeeContractsController {
     void reply.header('Content-Type', 'application/pdf').send(Buffer.from('%PDF-1.4 stub'))
   }
 
-  // fix-round 2 (FM-5 gate): mirrors real getVariables — no @Roles() override,
-  // so class-level @Roles('ADMIN') applies. Unlike get()/getPdf() this endpoint
+  // fix-round 2 (FM-5 gate): mirrors the real getVariables route — no @Roles() override,
+  // so this sentinel's class-level @Roles('ADMIN') applies (the real class also admits
+  // an in-scope MANAGER). Unlike get()/getPdf() this endpoint
   // has NO owner-or-ADMIN exception — even the contract owner gets 403.
   @Get(':id/contract/variables')
   getVariables(@Param('id') id: string) {
@@ -339,10 +347,11 @@ describe('Contract controllers — real-route integration (double-prefix regress
   })
 
   // -------------------------------------------------------------------------
-  // 3. RBAC — non-ADMIN cannot access /api/users/:id/contract* (403)
+  // 3. RBAC — a non-owner, non-ADMIN caller (sentinel shape) cannot access /api/users/:id/contract* (403)
   // -------------------------------------------------------------------------
 
-  // task-drop-phase3-frontend UT finding 3a: GET /contract is now owner-or-ADMIN.
+  // task-drop-phase3-frontend UT finding 3a: GET /contract is owner-or-ADMIN (sentinel shape;
+  // the real route also admits an in-scope MANAGER).
   // SENIOR accessing a *different* user's contract → still 403 (ForbiddenException in handler).
   it('GET /api/users/:id/contract → 403 for SENIOR accessing another user (not owner, not ADMIN)', async () => {
     const res = await app.inject({
@@ -453,7 +462,8 @@ describe('Contract controllers — real-route integration (double-prefix regress
 
   // fix-round 2 (FM-5 gate): unlike GET .../contract, this endpoint has no
   // @Roles() override — even the contract OWNER (self) is not exempt from
-  // the class-level @Roles('ADMIN'). Pins that no owner-exception was added.
+  // the sentinel's class-level @Roles('ADMIN') (the real class also admits MANAGER).
+  // Pins that no owner-exception was added.
   it('GET /api/users/:id/contract/variables → 403 for SENIOR self (no owner exception on this endpoint)', async () => {
     const res = await app.inject({
       method: 'GET',

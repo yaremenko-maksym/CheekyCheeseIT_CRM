@@ -1,0 +1,95 @@
+import { and, eq, inArray, type SQL } from 'drizzle-orm'
+import type { DocumentCategory } from '@crm/shared'
+import { getManagerProjectIds, getManagerScope } from '../common/manager-scope'
+import type { DatabaseService } from '../database/database.service'
+import { documents, users } from '../database/schema'
+import { assertManagerMayWriteUser } from '../users/manager-user-writes'
+import { MANAGER_READABLE_TARGET_ROLES } from '../users/users-access.service'
+import { assertCanUpload } from './document-upload-rbac.util'
+
+/**
+ * Manager-role plan PR 3b, part 3 (owner answer Q-E, plan AC 1): the documents a MANAGER reaches
+ * beyond his own rows.
+ *
+ * - RESUME / SCAN: of a user in his read scope with a role he may read (SENIOR | JUNIOR | HR | DROP),
+ *   the same people his profile view reads.
+ * - CONTRACT (an uploaded project contract): of a live project he manages (`getManagerProjectIds`).
+ * - LOGO: read, as SENIOR and HR read it.
+ * - RECEIPT, AVATAR, INVOICE: his own rows only (the clauses every role has). The signed employee
+ *   contracts (virtual entries) stay his own: a stored snapshot carries payout requisites (PR body,
+ *   decision brief).
+ *
+ * Uploads: RESUME / SCAN for a user exclusively his (`isExclusivelyMine`, AC 4); every other upload
+ * follows the shared matrix, where a MANAGER uploads his own avatar only.
+ */
+export type ManagerDocumentScope = { userIds: string[]; projectIds: string[] }
+
+export async function getManagerDocumentScope(
+  db: DatabaseService,
+  managerId: string,
+): Promise<ManagerDocumentScope> {
+  const [{ readableUserIds }, projectIds] = await Promise.all([
+    getManagerScope(db, managerId),
+    getManagerProjectIds(db, managerId),
+  ])
+  if (readableUserIds.size === 0) return { userIds: [], projectIds }
+  const rows = await db.db
+    .select({ id: users.id, role: users.role })
+    .from(users)
+    .where(inArray(users.id, [...readableUserIds]))
+  const userIds = rows.filter((r) => MANAGER_READABLE_TARGET_ROLES.has(r.role)).map((r) => r.id)
+  return { userIds, projectIds }
+}
+
+/** The list clauses `buildVisibilityClause` adds for a MANAGER; an empty id list adds none. */
+export function managerVisibilityClauses(
+  scope: ManagerDocumentScope,
+  category?: DocumentCategory,
+): SQL[] {
+  const clauses: SQL[] = []
+  for (const personal of ['RESUME', 'SCAN'] as const) {
+    if ((!category || category === personal) && scope.userIds.length > 0) {
+      clauses.push(
+        and(eq(documents.category, personal), inArray(documents.ownerId, scope.userIds))!,
+      )
+    }
+  }
+  if ((!category || category === 'CONTRACT') && scope.projectIds.length > 0) {
+    clauses.push(
+      and(eq(documents.category, 'CONTRACT'), inArray(documents.projectId, scope.projectIds))!,
+    )
+  }
+  if (!category || category === 'LOGO') clauses.push(eq(documents.category, 'LOGO'))
+  return clauses
+}
+
+/** The by-id twin of `managerVisibilityClauses` (download, preview, thumbnail). */
+export function managerSeesDocument(
+  scope: ManagerDocumentScope,
+  doc: { category: DocumentCategory; ownerId: string; projectId: string | null },
+): boolean {
+  switch (doc.category) {
+    case 'RESUME':
+    case 'SCAN':
+      return scope.userIds.includes(doc.ownerId)
+    case 'CONTRACT':
+      return scope.projectIds.some((id) => id === doc.projectId)
+    case 'LOGO':
+      return true
+    default:
+      return false
+  }
+}
+
+/** Upload RBAC for a MANAGER; 403 when refused. */
+export async function assertManagerMayUpload(
+  db: DatabaseService,
+  managerId: string,
+  category: DocumentCategory,
+  ownerId: string,
+): Promise<void> {
+  if ((category === 'RESUME' || category === 'SCAN') && ownerId !== managerId) {
+    return assertManagerMayWriteUser(db, managerId, ownerId)
+  }
+  assertCanUpload('MANAGER', managerId, category, ownerId)
+}

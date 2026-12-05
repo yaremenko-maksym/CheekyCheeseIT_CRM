@@ -2,7 +2,14 @@ import type { JobSourceTriggerMode } from '@crm/shared'
 import { type SQL, eq, inArray, isNotNull, lt, or, sql } from 'drizzle-orm'
 import type { DatabaseService } from '../../database/database.service'
 import { type JobSource, jobSources } from '../../database/schema'
-import { MAX_CONSECUTIVE_FAILURES, isValidCadenceSlackMs, isValidFailureCap } from './due-policy'
+import {
+  MAX_CONSECUTIVE_FAILURES,
+  PROBE_EXCLUDED_ERROR_CODE,
+  PROBE_FIRST_DELAY_MS,
+  PROBE_REPEAT_DELAY_MS,
+  isValidCadenceSlackMs,
+  isValidFailureCap,
+} from './due-policy'
 import { hostOpenPredicate } from './host-state'
 
 /**
@@ -40,6 +47,20 @@ export interface DueQueryOptions {
   readonly sweepCycleId?: string
 }
 
+/**
+ * The cap term of an automatic trigger: under the cap, or due for a half-open probe (`probeDue` in
+ * `due-policy.ts`, the same rule): last error not `ACCESS_POLICY` (IS DISTINCT FROM, so a NULL code
+ * passes) and the probe delay -- 24 h at the cap, 72 h above it -- elapsed since a non-NULL
+ * `last_attempt_at`. A NULL `last_attempt_at` compares NULL: never probed.
+ */
+function capOrProbe(cap: number): SQL {
+  // The probe constants are module literals, inlined; only the caller's cap is a parameter.
+  const excluded = sql.raw(`'${PROBE_EXCLUDED_ERROR_CODE}'`)
+  const first = sql.raw(String(PROBE_FIRST_DELAY_MS))
+  const repeat = sql.raw(String(PROBE_REPEAT_DELAY_MS))
+  return sql`(${jobSources.consecutiveFailures} < ${cap}::int or (${jobSources.lastErrorCode} IS DISTINCT FROM ${excluded} and ${jobSources.lastAttemptAt} <= clock_timestamp() - (CASE WHEN ${jobSources.consecutiveFailures} > ${cap}::int THEN ${repeat} ELSE ${first} END) * interval '1 millisecond'))`
+}
+
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
 export function dueSourcesPredicate(
@@ -56,7 +77,7 @@ export function dueSourcesPredicate(
     isNotNull(jobSources.manifestId),
     // The trigger policy: `sourceAcceptsTrigger` as a column comparison.
     or(eq(jobSources.triggerMode, 'BOTH'), eq(jobSources.triggerMode, trigger)) as SQL,
-    lt(jobSources.consecutiveFailures, cap),
+    trigger === 'MANUAL' ? lt(jobSources.consecutiveFailures, cap) : capOrProbe(cap),
     or(
       sql`${jobSources.cooldownUntil} IS NULL`,
       sql`${jobSources.cooldownUntil} <= clock_timestamp()`,

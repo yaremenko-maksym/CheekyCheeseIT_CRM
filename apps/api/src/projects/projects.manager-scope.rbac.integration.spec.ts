@@ -382,11 +382,9 @@ describe.skipIf(!hasDatabaseUrl())('projects — MANAGER scope over HTTP (PR 3)'
       // credentials.manager-scope.rbac.integration.spec.ts
       ['ProjectsController', 'LegendsController'],
       {
-        except: GRANTED,
+        except: { ...GRANTED, ...LEGENDS_GRANTED },
         bodies: {
           'ProjectsController.update': { name: 'Manager renamed' },
-          'LegendsController.upsertLegend': { fullName: 'Manager legend' },
-          'LegendsController.addEntry': { text: 'Manager entry' },
         },
         params: { id: PROJ_A, projectId: PROJ_A, userId: SENIOR_A },
         afterManager: async () => {
@@ -397,7 +395,7 @@ describe.skipIf(!hasDatabaseUrl())('projects — MANAGER scope over HTTP (PR 3)'
     )
     expect(r.unknownKeys).toEqual([])
     expect(r.failures).toEqual([])
-    expect(r.swept.length).toBe(9)
+    expect(r.swept.length).toBe(6)
   })
 
   it('approvals on HIS OWN project stay with their approver: live ADMIN approvals → 404, still PENDING', async () => {
@@ -428,6 +426,14 @@ const APPROVER_ROUTES: [string, unknown][] = [
   ['senior-share/approve', {}],
   ['senior-share/reject', { reason: 'scope spec' }],
 ]
+
+/** PR 3b part 3 grants a MANAGER his project's legend (service-gated `canAccess`). */
+const LEGEND_GRANT = 'PR 3b-3 grant — legends.manager-scope.rbac.integration.spec.ts'
+const LEGENDS_GRANTED = {
+  'LegendsController.getLegend': LEGEND_GRANT,
+  'LegendsController.upsertLegend': LEGEND_GRANT,
+  'LegendsController.addEntry': LEGEND_GRANT,
+}
 
 /** The project handlers PR 3 grants a MANAGER; each is proved in scope and out of scope above. */
 const GRANTED = {

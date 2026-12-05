@@ -70,6 +70,8 @@ export interface XmlSourceSpec<TConfig extends SourceConfigFields, TItem> extend
 > {
   readonly configSchema: ZodType<TConfig>
   readonly limits?: Partial<XmlSourceLimits>
+  /** The record element names of the feed (matched by local name): kept out of the fingerprint. */
+  readonly recordElements: readonly string[]
 }
 
 /**
@@ -187,6 +189,7 @@ export function decodeXmlBody(
   bodyText: string,
   limits: XmlLimits,
   port: XmlPort,
+  recordElements: readonly string[],
 ): DecodedEnvelope<XmlDocument> {
   const body = UTF8_ENCODER.encode(bodyText)
   const bytes = new Uint8Array(UTF8_BOM.length + body.length)
@@ -200,7 +203,11 @@ export function decodeXmlBody(
     })
     const mojibake = mojibakeDrift(bodyText, document.declaredEncoding)
     if (mojibake !== null) return { ok: false, code: 'PARSE_DRIFT', message: mojibake }
-    return { ok: true, value: document, fingerprint: xmlEnvelopeFingerprint(document.root) }
+    return {
+      ok: true,
+      value: document,
+      fingerprint: xmlEnvelopeFingerprint(document.root, recordElements),
+    }
   } catch (error) {
     if (error instanceof XmlPortError) {
       return {
@@ -317,7 +324,7 @@ export function xmlPagedSpec<TConfig extends SourceConfigFields, TItem>(
     // The transport refuses at the same byte cap the parser holds, so a raised `maxBytes` is not
     // refused at the 2 MiB transport default before it reaches the parser. `feedPagedSpec` sets its own.
     requestMaxBytes: limits.maxBytes,
-    decodeEnvelope: (bodyText) => decodeXmlBody(bodyText, limits, port),
+    decodeEnvelope: (bodyText) => decodeXmlBody(bodyText, limits, port, spec.recordElements),
     pageRequest: (config, at): PageRequest => {
       const built = spec.pageRequest(config, at)
       return { ...built, request: honestRequest(built.request) }

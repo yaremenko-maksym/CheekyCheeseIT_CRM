@@ -157,7 +157,7 @@ describe('sitemapPartsOf: linear de-dup and a total order', () => {
     const xml = `<?xml version="1.0" encoding="UTF-8"?>\n<sitemapindex xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${locs
       .map((loc) => `<sitemap><loc>${loc}</loc></sitemap>`)
       .join('')}</sitemapindex>\n`
-    const decoded = decodeXmlBody(xml, LIMITS, xmlPort)
+    const decoded = decodeXmlBody(xml, LIMITS, xmlPort, ['url', 'sitemap'])
     if (!decoded.ok) throw new Error(decoded.message)
     return decoded.value.root
   }

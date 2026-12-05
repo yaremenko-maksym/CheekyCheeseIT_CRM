@@ -184,8 +184,8 @@ export const EMAIL_NOTIFICATION_MESSAGES = {
       'Джерело «{source}»: {state, select, ' +
       'FAILING {запити завершуються помилкою.} ' +
       'CAPPED {{hasCount, select, ' +
-      'yes {{failures, plural, one {# збій} few {# збої} many {# збоїв} other {# збою}} поспіль з {since}, потрібне скидання.} ' +
-      'other {забагато збоїв поспіль, потрібне скидання.}}} ' +
+      'yes {{failures, plural, one {# збій} few {# збої} many {# збоїв} other {# збою}} поспіль з {since}} ' +
+      'other {забагато збоїв поспіль}}; для джерела за розкладом автоматична повторна спроба відбудеться, якщо доступ не заборонено; скидання запускає її зараз.} ' +
       'BLOCKED {джерело заблоковане.} ' +
       'EMPTY {порожня відповідь.} ' +
       'PAUSED {хост на паузі через обмеження.} ' +
@@ -207,7 +207,7 @@ export const EMAIL_NOTIFICATION_MESSAGES = {
     id: 'email.notification.SOURCE_HEALTH_WEEKLY_REPORT.line.measured',
     message:
       '{source}: {state, select, ' +
-      'BLOCKED {заблоковане} CAPPED {потрібне скидання} PAUSED {на паузі} FAILING {збої} ' +
+      'BLOCKED {заблоковане} CAPPED {забагато збоїв} PAUSED {на паузі} FAILING {збої} ' +
       'EMPTY {порожня відповідь} DEGRADED {погіршене} SILENT {без нових вакансій} ' +
       'other {справне}}{hasChanges, select, yes {; змін стану — {transitions}} other {}}; ' +
       'запусків — {runs}; ' +
@@ -218,7 +218,7 @@ export const EMAIL_NOTIFICATION_MESSAGES = {
     id: 'email.notification.SOURCE_HEALTH_WEEKLY_REPORT.line.unmeasured',
     message:
       '{source}: {state, select, ' +
-      'BLOCKED {заблоковане} CAPPED {потрібне скидання} PAUSED {на паузі} FAILING {збої} ' +
+      'BLOCKED {заблоковане} CAPPED {забагато збоїв} PAUSED {на паузі} FAILING {збої} ' +
       'EMPTY {порожня відповідь} DEGRADED {погіршене} SILENT {без нових вакансій} ' +
       'other {справне}}{hasChanges, select, yes {; змін стану — {transitions}} other {}}; ' +
       'запусків — {runs}; ' +
