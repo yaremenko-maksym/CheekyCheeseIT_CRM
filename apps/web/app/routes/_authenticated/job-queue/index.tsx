@@ -1,5 +1,6 @@
 /**
- * /job-queue — r5 Task 7.2. The external vacancy queue (ADMIN | HR): status tabs with authorized
+ * /job-queue — r5 Task 7.2. The external vacancy queue (ADMIN | HR | MANAGER — a MANAGER, manager-role
+ * plan PR 3b, is scoped like an HR to the live teams he manages): status tabs with authorized
  * counts, search + bounded filters (URL state, applied explicitly), the infinite-scroll list,
  * the refresh / partial / access-lost notices. An HR reads all of their teams at once (no team
  * switch, task-hr-queue-all-teams). Opening a row writes
@@ -34,6 +35,7 @@ import {
   canonicalSeniorIds,
   useJobQueue,
   useJobQueueSeniorOptions,
+  type QueueRole,
   type QueueScopeSignature,
 } from '@/hooks/use-job-queue'
 import { Button } from '@/components/ui/button'
@@ -106,12 +108,18 @@ function compact<T extends object>(value: T): { [K in keyof T]?: Exclude<T[K], u
 }
 
 export function JobQueuePage() {
-  const { denied } = useRoleGuard(['ADMIN', 'HR'])
+  const { denied } = useRoleGuard(['ADMIN', 'HR', 'MANAGER'])
   const { user } = useAuth()
+  const isManager = user?.role === 'MANAGER'
   // a live team of either type (SENIOR or DROP) is a queue scope (owner decision 2026-11-24)
-  const { teams, isError: teamsFailed, refetch: refetchTeams } = useActiveTeams()
+  const member = useActiveTeams()
   // an ADMIN may register for any live team, not only the ones they belong to
-  const allTeams = useQuery({ ...TEAMS_QUERY, enabled: user?.role === 'ADMIN' }).data
+  const teamsQuery = useQuery({ ...TEAMS_QUERY, enabled: user?.role === 'ADMIN' || isManager })
+  const allTeams = teamsQuery.data
+  // a MANAGER is a member of no team: `GET /teams` answers him only the live teams he manages
+  const teams = isManager ? (allTeams?.filter((t) => !t.archivedAt) ?? null) : member.teams
+  const teamsFailed = isManager ? teamsQuery.isError : member.isError
+  const refetchTeams = isManager ? teamsQuery.refetch : member.refetch
   const search = Route.useSearch()
   // these buttons unmount on click, so focus parks here: the team-list retry (error block becomes
   // the skeleton) and the two refresh buttons (returnToTop)
@@ -120,12 +128,12 @@ export function JobQueuePage() {
   const [scrollRoot, setScrollRoot] = useState<HTMLDivElement | null>(null)
   const headingId = useId()
   // an HR without a team never mounts the queue, so a stashed hand-off would bounce `/` here forever
-  const noTeam = user?.role === 'HR' && teams?.length === 0
+  const noTeam = (user?.role === 'HR' || isManager) && teams?.length === 0
   useEffect(() => {
     if (noTeam) takeStashedPrefill()
   }, [noTeam])
 
-  if (denied || !user || (user.role !== 'ADMIN' && user.role !== 'HR')) return null
+  if (denied || !user || (user.role !== 'ADMIN' && user.role !== 'HR' && !isManager)) return null
 
   // the refresh buttons (list foot and top notice) unmount on click, and the list is replaced from the top
   const returnToTop = () => {
@@ -184,19 +192,32 @@ export function JobQueuePage() {
         data-testid="job-queue-no-team"
         className="rounded-lg border border-dashed px-4 py-10 text-center"
       >
-        <p className="font-medium">
-          <Trans>Вам не призначено жодної команди</Trans>
-        </p>
-        <p className="text-sm text-muted-foreground">
-          <Trans>Черга з’явиться, коли адміністратор додасть вас до команди.</Trans>
-        </p>
+        {isManager ? (
+          <>
+            <p className="font-medium">
+              <Trans>Ви не керуєте жодною командою</Trans>
+            </p>
+            <p className="text-sm text-muted-foreground">
+              <Trans>Черга з’явиться, коли адміністратор призначить вас менеджером команди.</Trans>
+            </p>
+          </>
+        ) : (
+          <>
+            <p className="font-medium">
+              <Trans>Вам не призначено жодної команди</Trans>
+            </p>
+            <p className="text-sm text-muted-foreground">
+              <Trans>Черга з’явиться, коли адміністратор додасть вас до команди.</Trans>
+            </p>
+          </>
+        )}
       </div>
     )
   } else {
-    // every own team at once: with no team id the server reads the union of the HR's teams
+    // every own team at once: with no team id the server reads the union of the HR's (MANAGER's) teams
     body = (
       <QueueBody
-        scope={{ actorId: user.id, role: 'HR', teamId: null }}
+        scope={{ actorId: user.id, role: isManager ? 'MANAGER' : 'HR', teamId: null }}
         search={search}
         // senior options lack team ids, so we filter by active SENIOR members already loaded in TeamDto.members
         submissionTeams={teams.filter((t) =>
@@ -248,7 +269,7 @@ function QueueBody({
   focusPark,
   onReturnToTop,
 }: {
-  scope: QueueScopeSignature & { role: 'ADMIN' | 'HR' }
+  scope: QueueScopeSignature & { role: QueueRole }
   search: QueueSearch
   submissionTeams: readonly TeamDto[]
   scrollRoot: HTMLElement | null

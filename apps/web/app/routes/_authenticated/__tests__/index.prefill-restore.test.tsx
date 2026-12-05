@@ -54,13 +54,16 @@ beforeEach(async () => {
 afterEach(() => sessionStorage.clear())
 
 describe('/ — a stashed external hand-off after login', () => {
-  it.each(['ADMIN', 'HR'])('%s is sent to the queue, with the hand-off kept for it', (role) => {
-    sessionStorage.setItem(PREFILL_STASH_KEY, HASH)
-    auth.user = { role }
-    render(<CrmDashboard />, { wrapper })
-    expect(mockNavigate).toHaveBeenCalledWith({ to: '/job-queue', replace: true })
-    expect(hasStashedPrefill()).toBe(true)
-  })
+  it.each(['ADMIN', 'HR', 'MANAGER'])(
+    '%s is sent to the queue, with the hand-off kept for it',
+    (role) => {
+      sessionStorage.setItem(PREFILL_STASH_KEY, HASH)
+      auth.user = { role }
+      render(<CrmDashboard />, { wrapper })
+      expect(mockNavigate).toHaveBeenCalledWith({ to: '/job-queue', replace: true })
+      expect(hasStashedPrefill()).toBe(true)
+    },
+  )
 
   it('another role stays and the hand-off is dropped', () => {
     sessionStorage.setItem(PREFILL_STASH_KEY, HASH)
