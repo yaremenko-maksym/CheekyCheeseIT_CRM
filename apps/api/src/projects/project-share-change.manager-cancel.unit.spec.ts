@@ -7,7 +7,7 @@
 import { HttpException } from '@nestjs/common'
 import { describe, expect, it, vi } from 'vitest'
 import type { SessionUser } from '@crm/shared'
-import { assertNotOwnSeniorShare } from './project-access.service'
+import { assertNotOwnSeniorShare, assertSeniorShareSettable } from './project-access.service'
 import { ProjectShareChangeService } from './project-share-change.service'
 
 const user = (role: SessionUser['role']) =>
@@ -136,7 +136,7 @@ describe('ProjectShareChangeService approve / reject — owner OQ-4', () => {
       expect(r.status).toBe(403)
       expect(r.body).toMatchObject({ code: 'MANAGER_OWN_SENIOR_SHARE_FORBIDDEN' })
       expect(transaction).not.toHaveBeenCalled()
-      expect(Object.keys(select.mock.calls[0]![0])).toEqual(['seniorId'])
+      expect(Object.keys(select.mock.calls[0]![0])).toEqual(['seniorId', 'managerId'])
     })
 
     it(`${name}: a MANAGER who is not the senior reaches the approver check`, async () => {
@@ -175,5 +175,68 @@ describe('assertNotOwnSeniorShare (owner OQ-4)', () => {
 
   it('only a MANAGER is refused: another role that is the senior passes', () => {
     expect(() => assertNotOwnSeniorShare({ seniorId: 'manager-1' }, user('SENIOR'))).not.toThrow()
+  })
+})
+
+describe('manager-owned project (owner decision 2026-12-03)', () => {
+  const OWNED = { seniorId: 'manager-1', managerId: 'manager-1' }
+  const CODE = 'PROJECT_MANAGER_OWNED_SENIOR_SHARE_FORBIDDEN'
+
+  it('approve: the MANAGER gets 400 with the manager-owned code, nothing written', async () => {
+    const { svc, transaction } = makeSvc([OWNED])
+    const r = await refusal(svc.approveSeniorShareChange('proj-1', user('MANAGER')))
+    expect(r.status).toBe(400)
+    expect(r.body).toMatchObject({ code: CODE })
+    expect(transaction).not.toHaveBeenCalled()
+  })
+
+  it('reject: the MANAGER keeps the OQ-4 refusal (reject is not a setter)', async () => {
+    const { svc } = makeSvc([OWNED])
+    const r = await refusal(svc.rejectSeniorShareChange('proj-1', 'no', user('MANAGER')))
+    expect(r.status).toBe(403)
+    expect(r.body).toMatchObject({ code: 'MANAGER_OWN_SENIOR_SHARE_FORBIDDEN' })
+  })
+
+  it('approve: re-checked under the row lock, so an ADMIN approver writes nothing', async () => {
+    const update = vi.fn()
+    const tx = {
+      select: () => ({
+        from: () => ({ where: () => ({ for: () => ({ limit: async () => [OWNED] }) }) }),
+      }),
+      update,
+    }
+    const approvals = { approveInTx: vi.fn(async () => undefined) }
+    const svc = new ProjectShareChangeService(
+      { db: { transaction: async (fn: (t: unknown) => Promise<unknown>) => fn(tx) } } as never,
+      approvals as never,
+      {} as never,
+      {} as never,
+      {} as never,
+    )
+    const r = await refusal(svc.approveSeniorShareChange('proj-1', user('ADMIN')))
+    expect(r.status).toBe(400)
+    expect(r.body).toMatchObject({ code: CODE })
+    expect(approvals.approveInTx).toHaveBeenCalledOnce()
+    expect(update).not.toHaveBeenCalled()
+  })
+
+  it('assertSeniorShareSettable refuses any role on a manager-owned project', () => {
+    for (const role of ['ADMIN', 'MANAGER'] as const) {
+      expect(() => assertSeniorShareSettable(OWNED, user(role))).toThrow(
+        expect.objectContaining({ status: 400, response: expect.objectContaining({ code: CODE }) }),
+      )
+    }
+  })
+
+  it('assertSeniorShareSettable passes an unmanaged or differently managed project', () => {
+    const admin = user('ADMIN')
+    expect(() => assertSeniorShareSettable({ seniorId: 's', managerId: null }, admin)).not.toThrow()
+    expect(() => assertSeniorShareSettable({ seniorId: 's', managerId: 'm' }, admin)).not.toThrow()
+  })
+
+  it('assertSeniorShareSettable keeps OQ-4 for a MANAGER senior of a foreign project', () => {
+    expect(() =>
+      assertSeniorShareSettable({ seniorId: 'manager-1', managerId: 'm' }, user('MANAGER')),
+    ).toThrow(expect.objectContaining({ status: 403 }))
   })
 })

@@ -43,6 +43,8 @@ describe('isManagerOwnedProject', () => {
     expect(isManagerOwnedProject({ seniorId: 's', managerId: 'm' })).toBe(false)
     expect(isManagerOwnedProject({ seniorId: 's', managerId: null })).toBe(false)
     expect(isManagerOwnedProject({ seniorId: null, managerId: null })).toBe(false)
+    // A row read without its senior / manager columns keeps the senior cut.
+    expect(isManagerOwnedProject({} as { seniorId: null; managerId: null })).toBe(false)
   })
 })
 

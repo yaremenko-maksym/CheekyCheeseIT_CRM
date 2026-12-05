@@ -32,7 +32,8 @@ export function isManagerOwnedProject(project: {
   seniorId: string | null
   managerId: string | null
 }): boolean {
-  return project.managerId !== null && project.seniorId === project.managerId
+  // typeof, not `!== null`: a row read without its managerId must not drop the senior cut.
+  return typeof project.managerId === 'string' && project.seniorId === project.managerId
 }
 
 /** An income of this period carries the senior% / drop% snapshots (legacy rows are not backfilled). */

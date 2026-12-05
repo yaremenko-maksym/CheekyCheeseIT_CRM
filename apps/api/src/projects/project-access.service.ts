@@ -7,6 +7,7 @@ import { getHrScope, hrScopeCoversProject, type HrScope } from '../common/hr-acc
 import { isExclusivelyMine } from '../common/manager-scope'
 import { DatabaseService } from '../database/database.service'
 import { projects } from '../database/schema'
+import { isManagerOwnedProject } from '../finance/income-share-snapshot.util'
 import type { ProjectWithRelations } from './project-map.util'
 
 /** `subjectType` the projects module registers its approvals under. */
@@ -43,6 +44,21 @@ export function assertNotOwnSeniorShare(
   if (user.role === 'MANAGER' && project.seniorId === user.id) {
     throw apiError('MANAGER_OWN_SENIOR_SHARE_FORBIDDEN', HttpStatus.FORBIDDEN)
   }
+}
+
+/**
+ * Owner decision 2026-12-03 (manager-role plan PR 5b): on a manager-owned project senior% is always
+ * 0, so nobody — ADMIN or MANAGER — sets, proposes or approves a senior share there. Checked before
+ * OQ-4 so the MANAGER sees the reason, not the generic own-share refusal.
+ */
+export function assertSeniorShareSettable(
+  project: { seniorId: string; managerId: string | null },
+  user: Pick<SessionUser, 'id' | 'role'>,
+): void {
+  if (isManagerOwnedProject(project)) {
+    throw apiError('PROJECT_MANAGER_OWNED_SENIOR_SHARE_FORBIDDEN', HttpStatus.BAD_REQUEST)
+  }
+  assertNotOwnSeniorShare(project, user)
 }
 
 /**

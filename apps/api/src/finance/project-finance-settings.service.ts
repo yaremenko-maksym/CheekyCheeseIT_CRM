@@ -2,7 +2,10 @@ import { ForbiddenException, HttpStatus, Injectable } from '@nestjs/common'
 import { eq } from 'drizzle-orm'
 import type { SessionUser } from '@crm/shared'
 import { apiError } from '../common/api-error'
-import { isManagersLiveProject } from '../projects/project-access.service'
+import {
+  assertSeniorShareSettable,
+  isManagersLiveProject,
+} from '../projects/project-access.service'
 import { DatabaseService } from '../database/database.service'
 import { projectFinanceSettings, projects } from '../database/schema'
 
@@ -54,6 +57,12 @@ export class ProjectFinanceSettingsService {
       where: eq(projects.id, projectId),
     })
     if (!project) throw apiError('PROJECT_NOT_FOUND', HttpStatus.NOT_FOUND)
+    // Owner decision 2026-12-03: no senior share on a manager-owned project. A form that re-sends
+    // the stored value (saving the junior salary) still passes.
+    const seniorOverride = data.seniorSharePercentOverride
+    if (seniorOverride !== undefined && seniorOverride !== project.seniorSharePercentOverride) {
+      assertSeniorShareSettable(project, currentUser)
+    }
 
     const fsValues = {
       seniorSharePercentOverride: data.seniorSharePercentOverride ?? null,

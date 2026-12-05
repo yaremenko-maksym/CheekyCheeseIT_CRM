@@ -25,7 +25,7 @@ import { resolveTeamManagerId } from '../common/manager-scope'
 import { DatabaseService } from '../database/database.service'
 import { projects, teamMembers, users, type Interview, type User } from '../database/schema'
 import {
-  assertNotOwnSeniorShare,
+  assertSeniorShareSettable,
   isManagersLiveProject,
   ProjectAccessService,
   PROJECT_APPROVAL_SUBJECT_TYPE,
@@ -595,7 +595,7 @@ export class ProjectsService {
       pickDropDefault(project.drop),
     )
     if (isSeniorOverrideChange(overrideEffective, project.seniorSharePercentOverride))
-      assertNotOwnSeniorShare(project, currentUser)
+      assertSeniorShareSettable(project, currentUser)
 
     // Validate the logo FK before applying (null clears the document path).
     if (data.logoDocumentId !== undefined) {
