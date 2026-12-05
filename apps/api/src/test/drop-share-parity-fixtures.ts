@@ -13,6 +13,7 @@ export const SENIOR: SessionUser = {
   role: 'SENIOR',
   seniorSharePercent: 26,
   legalFullName: null,
+  locale: 'uk',
 }
 export const DROP_A: SessionUser = {
   ...SENIOR,
