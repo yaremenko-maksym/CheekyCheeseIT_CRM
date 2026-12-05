@@ -40,7 +40,6 @@ import { Skeleton } from '@/components/ui/skeleton'
 import {
   fmtAmount,
   fmtRate,
-  fmtUsd,
   TYPE_LABEL_MESSAGES,
   TYPE_COLORS,
   STATUS_COLORS,
@@ -48,6 +47,7 @@ import {
   type ExchangeRates,
 } from '../../constants'
 import { financeApi } from '../../api'
+import { amountFigure } from '../../list-view'
 import { settlementSplit } from '../../cascade-preview'
 import { ReceiptPanel } from './receipt-panel'
 import { AttachReceiptSheet } from './AttachReceiptSheet'
@@ -715,6 +715,9 @@ function TransactionInfoBlock({
   // it alone leaves `number | null` inside the branch. Cross-currency (`null`)
   // and fully closed (`0`) mean the same thing here: no actionable remainder.
   const remainingToPay = settlement?.remaining ?? 0
+  // SOL-M-2: the same signed, viewer-aware figure as the row (an expense keeps its «−»).
+  const { user } = useAuth()
+  const figure = amountFigure(tx, user?.role ?? '', user?.id, rates)
 
   return (
     <>
@@ -726,8 +729,16 @@ function TransactionInfoBlock({
               source value (AC3). USD is the only currency whose source == the
               big figure, so it's the sole exclusion — USDT still shows
               «7 777,00 USDT» to make the currency explicit. */}
-          <p className="text-2xl font-bold tabular-nums">{fmtUsd(tx.amount, tx.currency, rates)}</p>
-          {tx.currency !== 'USD' && (
+          <p
+            className={cn(
+              'text-2xl font-bold tabular-nums',
+              figure.tone === 'positive' && 'text-emerald-400',
+            )}
+            data-testid="detail-amount"
+          >
+            {figure.text}
+          </p>
+          {figure.approx && (
             <p className="text-xs text-muted-foreground mt-0.5">
               {fmtAmount(tx.amount, tx.currency)}
             </p>
