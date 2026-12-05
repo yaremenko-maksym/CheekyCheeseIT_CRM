@@ -59,33 +59,33 @@ const IN_SCOPE_EXCEPT = {
   // PR #1580 grants: a MANAGER reads an in-scope senior's resume and writes an exclusively-his one.
   // `remove` is not granted (CR-H-1) and stays in the sweep.
   'SeniorResumesController.get':
-    'PR 3b-1 grant: resumes.manager-scope.rbac.integration.spec.ts (read)',
+    'PR 3b-1 grant: resumes.manager-scope.rbac.integration.spec.ts "read" (in scope 200, foreign/owner 403)',
   'SeniorResumesController.getSource':
-    'PR 3b-1 grant: resumes.manager-scope.rbac.integration.spec.ts (read gate) + resumes.manager.unit.spec.ts',
+    'PR 3b-1 grant: resumes.manager-scope.rbac.integration.spec.ts "S20-3 getSource" (foreign/owner 403)',
   'SeniorResumesController.getPdf':
-    'PR 3b-1 grant: resumes.manager-scope.rbac.integration.spec.ts (read gate) + resumes.manager.unit.spec.ts',
+    'PR 3b-1 grant: resumes.manager-scope.rbac.integration.spec.ts "S20-3 getPdf" (foreign/owner 403)',
   'SeniorResumesController.update':
-    'PR 3b-1 grant: resumes.manager-scope.rbac.integration.spec.ts (write) + resumes.manager.unit.spec.ts',
+    'PR 3b-1 grant: resumes.manager-scope.rbac.integration.spec.ts "S20-3 update" (shared/foreign/owner 403, row untouched) + "CR-H-2" (shared under the lock -> 403)',
   'SeniorResumesController.ingestText':
-    'PR 3b-1 grant: resumes.manager-scope.rbac.integration.spec.ts (write) + resumes.manager.unit.spec.ts',
+    'PR 3b-1 grant: resumes.manager-scope.rbac.integration.spec.ts "S20-3 ingestText" (shared/foreign/owner 403, row untouched) + "CR-H-2" (shared under the lock -> 403)',
   'SeniorResumesController.updateLayout':
-    'PR 3b-1 grant: resumes.manager-scope.rbac.integration.spec.ts (write) + resumes.manager.unit.spec.ts',
+    'PR 3b-1 grant: resumes.manager-scope.rbac.integration.spec.ts "S20-3 updateLayout" (shared/foreign/owner 403, row untouched) + "CR-H-2" (shared under the lock -> 403)',
   'SeniorResumesController.updateFacts':
-    'PR 3b-1 grant: resumes.manager-scope.rbac.integration.spec.ts (write) + resumes.manager.unit.spec.ts',
+    'PR 3b-1 grant: resumes.manager-scope.rbac.integration.spec.ts "S20-3 updateFacts" (shared/foreign/owner 403, row untouched) + "CR-H-2" (shared under the lock -> 403)',
   'SeniorResumesController.updateHeader':
-    'PR 3b-1 grant: resumes.manager-scope.rbac.integration.spec.ts (write) + resumes.manager.unit.spec.ts',
+    'PR 3b-1 grant: resumes.manager-scope.rbac.integration.spec.ts "S20-3 updateHeader" (shared/foreign/owner 403, row untouched) + "CR-H-2" (shared under the lock -> 403)',
   'SeniorResumesController.updateTemplate':
-    'PR 3b-1 grant: resumes.manager-scope.rbac.integration.spec.ts (write)',
+    'PR 3b-1 grant: resumes.manager-scope.rbac.integration.spec.ts "write" (his 200, shared/foreign/owner 403) + "CR-H-2" (shared under the lock -> 403)',
   'SeniorResumesController.submit':
-    'PR 3b-1 grant: resumes.manager-scope.rbac.integration.spec.ts (write) + resumes.manager.unit.spec.ts',
+    'PR 3b-1 grant: resumes.manager-scope.rbac.integration.spec.ts "S20-3 submit" (shared/foreign/owner 403, row untouched)',
   'SeniorResumesController.editStaged':
-    'PR 3b-1 grant: resumes.manager-scope.rbac.integration.spec.ts (write) + resumes.manager.unit.spec.ts',
+    'PR 3b-1 grant: resumes.manager-scope.rbac.integration.spec.ts "S20-3 editStaged" (shared/foreign/owner 403, row untouched)',
   'SeniorResumesController.regenerateStaged':
-    'PR 3b-1 grant: resumes.manager-scope.rbac.integration.spec.ts (write) + resumes.manager.unit.spec.ts',
+    'PR 3b-1 grant: resumes.manager-scope.rbac.integration.spec.ts "S20-3 regenerateStaged" (shared/foreign/owner 403, row untouched)',
   'SeniorResumesController.uploadSource':
-    'PR 3b-1 grant: resumes.manager-scope.rbac.integration.spec.ts (upload)',
+    'PR 3b-1 grant: resumes.manager-scope.rbac.integration.spec.ts "upload" (shared/foreign/owner 403)',
   'SeniorResumesController.confirm':
-    'PR 3b-1 grant: resumes.manager-scope.rbac.integration.spec.ts (confirm) + resumes.manager.unit.spec.ts',
+    'PR 3b-1 grant: resumes.manager-scope.rbac.integration.spec.ts "confirm" (shared/foreign/owner 403)',
   'UsersController.approveSeniorShareChange': 'answered by the senior himself (deny spec)',
   'UsersController.rejectSeniorShareChange': 'answered by the senior himself (deny spec)',
 }

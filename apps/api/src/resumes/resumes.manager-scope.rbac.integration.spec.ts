@@ -160,6 +160,59 @@ describe.skipIf(!hasDatabaseUrl())('resumes — MANAGER in scope over HTTP (PR 3
     }
   })
 
+  /**
+   * PR #1580 round 4 (S20-3): one HTTP deny row per granted handler, so the users-sweep exclusion
+   * reason that cites this spec names a request this spec really sends. Every body is valid, so
+   * the refusal is the access gate and not the controller's Zod parse.
+   */
+  const rowOf = async (seniorId: string) =>
+    (
+      await q(`SELECT row_to_json(r)::text AS row FROM senior_resumes r WHERE user_id = $1`, [
+        seniorId,
+      ])
+    ).rows[0]?.row as string | undefined
+  const GRANTED_WRITES: [string, HttpMethod, string, unknown][] = [
+    ['update', 'PUT', '', { content: EMPTY_RESUME_CONTENT }],
+    [
+      'ingestText',
+      'POST',
+      '/text',
+      { text: 'Deny text. '.repeat(RESUME_LIMITS.minExtractableChars) },
+    ],
+    ['updateLayout', 'PUT', '/layout', { layout: DEFAULT_RESUME_LAYOUT }],
+    ['updateFacts', 'PUT', '/facts', { facts: EMPTY_RESUME_FACTS }],
+    ['updateHeader', 'PUT', '/header', { header: EMPTY_RESUME_HEADER }],
+    ['submit', 'POST', '/submit', undefined],
+    ['editStaged', 'PUT', '/staged', { runId: RUN_ID, path: 'summary', text: 'Deny edit' }],
+    ['regenerateStaged', 'POST', '/staged/regenerate', { runId: RUN_ID, path: 'summary' }],
+  ]
+
+  it.each(GRANTED_WRITES)(
+    'S20-3 %s: a shared, foreign or owner senior is 403 RESUME_NO_ACCESS, the row untouched',
+    async (_name, method, path, body) => {
+      for (const seniorId of [SEN_SHARED, SEN_B, SEN_OWNER]) {
+        const before = await rowOf(seniorId)
+        const res = await app.call(mgrA, method, `${base(seniorId)}${path}`, body)
+        expect([seniorId, res.status, codeOf(res.body)]).toEqual([
+          seniorId,
+          403,
+          'RESUME_NO_ACCESS',
+        ])
+        expect(await rowOf(seniorId)).toBe(before)
+      }
+    },
+  )
+
+  it.each([
+    ['getSource', '/source'],
+    ['getPdf', '/pdf'],
+  ])('S20-3 %s: a foreign or owner senior is 403 RESUME_NO_ACCESS', async (_name, path) => {
+    for (const seniorId of [SEN_B, SEN_OWNER]) {
+      const res = await app.call(mgrA, 'GET', `${base(seniorId)}${path}`)
+      expect([seniorId, res.status, codeOf(res.body)]).toEqual([seniorId, 403, 'RESUME_NO_ACCESS'])
+    }
+  })
+
   it('staged PDF outside his scope answers the hiding 404', async () => {
     for (const seniorId of [SEN_B, SEN_OWNER]) {
       expect((await app.call(mgrA, 'GET', `${base(seniorId)}/staged-pdf`)).status).toBe(404)
