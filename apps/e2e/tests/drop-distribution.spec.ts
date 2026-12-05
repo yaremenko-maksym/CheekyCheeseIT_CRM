@@ -167,12 +167,12 @@ test.describe('Drop distribution math — real API (AC2)', () => {
       expect(payoutRows[0]!.status).toBe('PAID')
       expect(parseFloat(payoutRows[0]!.amount)).toBeCloseTo(950, 2)
 
-      // DROP_PENDING_PAYOUT (1 row, PENDING_PAYMENT, $50, receiver = drop).
-      // task-drop-share-pending-parity: the drop's slice now requires an
-      // ADMIN settle-with-receipt before it credits the drop —
-      // it is NOT an instant PAID PAYOUT_DROP anymore.
+      // DROP_PENDING_PAYOUT (1 row, $50, receiver = drop). The DROP paid this
+      // payout itself and kept its 5% before paying (payable 950), so the IOU
+      // is a record only (owner decision 2026-12-05): booked PAID,
+      // settled-by-retention, never paid again with money.
       expect(dropPendingRows).toHaveLength(1)
-      expect(dropPendingRows[0]!.status).toBe('PENDING_PAYMENT')
+      expect(dropPendingRows[0]!.status).toBe('PAID')
       expect(parseFloat(dropPendingRows[0]!.amount)).toBeCloseTo(50, 2)
       expect(dropPendingRows[0]!.receiverId).toBe(dropId)
       // Phase 2 introduces `recipientId` as the semantic alias for the
@@ -193,7 +193,7 @@ test.describe('Drop distribution math — real API (AC2)', () => {
       ).toHaveLength(0)
 
       // Conservation note: DROP_PENDING_PAYOUT ($50) = drop's 5% share,
-      // pending confirmation. The senior keeps $260 off-platform. The
+      // already kept by the drop (a record only). The senior keeps $260 off-platform. The
       // remaining $950 credits the company account via
       // PAYOUT.fundingSource='COMPANY_ACCOUNT' — no separate PAYOUT_ADMIN
       // distribution row is needed or emitted.
