@@ -90,6 +90,11 @@ describe('assertNotRetainedShareIou', () => {
     expect(payoutFind).toHaveBeenCalledTimes(1)
   })
 
+  it("uses the obligation's link when the IOU's own link was reset", async () => {
+    const { handle } = db({ ...openDropIou, payoutRequestId: null }, { seniorId: 'drop' })
+    await expect(assertNotRetainedShareIou(handle, 'iou', 'pr-ob')).rejects.toEqual(refusal)
+  })
+
   it("falls back to the IOU's own payout link", async () => {
     const { handle } = db(openDropIou, { seniorId: 'drop' })
     await expect(assertNotRetainedShareIou(handle, 'iou')).rejects.toEqual(refusal)
@@ -106,6 +111,13 @@ describe('assertNotRetainedShareIou', () => {
       { seniorId: 'drop' },
     )
     await expect(assertNotRetainedShareIou(handle, 'iou')).resolves.toBeUndefined()
+    expect(payoutFind).not.toHaveBeenCalled()
+  })
+
+  it('passes an obligation without a source transaction without reading anything', async () => {
+    const { handle, payoutFind } = db(openDropIou, { seniorId: 'drop' })
+    await expect(assertNotRetainedShareIou(handle, null, 'pr-ob')).resolves.toBeUndefined()
+    expect(handle.query.transactions.findFirst).not.toHaveBeenCalled()
     expect(payoutFind).not.toHaveBeenCalled()
   })
 

@@ -214,6 +214,11 @@ interface MockState {
    * comment at the write site (mkDbtx → applyObligationUpdate's caller).
    */
   lastObligationReturningArg?: unknown
+  /**
+   * Retained-share IOU (owner decision 2026-12-05): the payer (`payout_requests.senior_id`) of the
+   * IOU's payout request. Unset = the payout request is not found, so the IOU is not retained.
+   */
+  payoutPayer?: string | null
 }
 
 function makeService(initial: Partial<MockState> = {}) {
@@ -539,6 +544,11 @@ function makeService(initial: Partial<MockState> = {}) {
       },
       projects: {
         findFirst: vi.fn(async () => state.project ?? undefined),
+      },
+      payoutRequests: {
+        findFirst: vi.fn(async () =>
+          state.payoutPayer === undefined ? undefined : { seniorId: state.payoutPayer },
+        ),
       },
       users: {
         findFirst: vi.fn(async (args: unknown) => {
@@ -2217,5 +2227,59 @@ describe('settleByCompany — business-date upper bound (SR-809-M-2 / CR-809-H-1
     await expect(
       svc.settleByCompany(OBLIGATION_COMPANY, settlerAdmin, settleFunding(kyivToday())),
     ).resolves.toBeDefined()
+  })
+})
+
+// ── Retained-share IOU (owner decision 2026-12-05) ───────────────────────────
+// A payer that kept its own share before paying the company owes nothing and is
+// owed nothing for it: the IOU is a record only. Every settle path refuses it,
+// for a new row (funding_source RETAINED) and for an old open row whose recipient
+// is the payer of its payout request. Nothing is written.
+describe('PendingSettlementService — retained-share IOU is never paid', () => {
+  const CODE = 'FINANCE_OBLIGATION_RETAINED_SHARE_NOT_PAYABLE'
+  const retainedRow = () =>
+    new Map([[SOURCE_TX_ID, makeSourceTx({ status: 'PAID', fundingSource: 'RETAINED' })]])
+
+  it('settleByCompany refuses a row booked as retained, and writes nothing', async () => {
+    const { svc, state } = makeService({ sourceTxs: retainedRow() })
+    await expect(svc.settleByCompany(OBLIGATION_COMPANY, settlerAdmin)).rejects.toMatchObject({
+      response: { code: CODE, statusCode: 400 },
+    })
+    expect(state.flips).toHaveLength(0)
+    expect(state.updates).toHaveLength(0)
+  })
+
+  it('settleByCompany refuses an old open IOU whose recipient is the payout payer', async () => {
+    const { svc, state } = makeService({ payoutPayer: SENIOR_ID })
+    await expect(svc.settleByCompany(OBLIGATION_COMPANY, settlerAdmin)).rejects.toMatchObject({
+      response: { code: CODE, statusCode: 400 },
+    })
+    expect(state.flips).toHaveLength(0)
+    expect(state.obligations.get(OBLIGATION_COMPANY)?.status).toBe('PENDING')
+  })
+
+  it('settleByCompany still pays an IOU whose payout was paid by someone else', async () => {
+    const { svc } = makeService({ payoutPayer: '99999999-9999-4999-8999-999999999999' })
+    const result = await svc.settleByCompany(OBLIGATION_COMPANY, settlerAdmin)
+    expect(result.obligation.status).toBe('PAID')
+  })
+
+  it('settleByCompanySourceTransaction refuses a retained row with the code, not a 404', async () => {
+    const { svc, state } = makeService({
+      sourceTxs: retainedRow(),
+      obligations: new Map([[OBLIGATION_COMPANY, makeObligation({ status: 'CANCELLED' })]]),
+    })
+    await expect(
+      svc.settleByCompanySourceTransaction(SOURCE_TX_ID, settlerAdmin),
+    ).rejects.toMatchObject({ response: { code: CODE, statusCode: 400 } })
+    expect(state.flips).toHaveLength(0)
+  })
+
+  it('settleByCompanySourceTransaction refuses an old open IOU of the payout payer', async () => {
+    const { svc, state } = makeService({ payoutPayer: SENIOR_ID })
+    await expect(
+      svc.settleByCompanySourceTransaction(SOURCE_TX_ID, settlerAdmin),
+    ).rejects.toMatchObject({ response: { code: CODE, statusCode: 400 } })
+    expect(state.flips).toHaveLength(0)
   })
 })

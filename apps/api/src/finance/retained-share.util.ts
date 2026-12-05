@@ -49,9 +49,10 @@ export function isRetainedShareIou(
  */
 export async function assertNotRetainedShareIou(
   db: Db,
-  sourceTransactionId: string,
+  sourceTransactionId: string | null,
   obligationPayoutRequestId: string | null = null,
 ): Promise<void> {
+  if (!sourceTransactionId) return
   const iou = await db.query.transactions.findFirst({
     where: eq(transactions.id, sourceTransactionId),
     columns: { type: true, recipientId: true, fundingSource: true, payoutRequestId: true },
