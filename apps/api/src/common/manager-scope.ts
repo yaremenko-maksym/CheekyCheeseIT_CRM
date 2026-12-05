@@ -184,6 +184,71 @@ export async function isExclusivelyMine(
 }
 
 /**
+ * `isExclusivelyMine` for a set of users in four queries instead of four per user (CR-M-1 on PR
+ * #1593: the board selector). Same predicate; the write gates keep the single-user form.
+ */
+export async function exclusivelyMineIds(
+  db: ScopeDb,
+  managerId: string,
+  userIds: readonly string[],
+): Promise<Set<string>> {
+  if (userIds.length === 0) return new Set()
+  const targets = (
+    await db.db
+      .select({ id: users.id, role: users.role, createdById: users.createdById })
+      .from(users)
+      .where(inArray(users.id, [...userIds]))
+  ).filter((t) => isPlaceableTarget(t.role))
+  if (targets.length === 0) return new Set()
+  const ids = targets.map((t) => t.id)
+
+  const [teamTies, ownedProjects, memberProjects] = await Promise.all([
+    db.db
+      .select({ userId: teamMembers.userId, managerId: teams.managerId })
+      .from(teamMembers)
+      .innerJoin(teams, eq(teams.id, teamMembers.teamId))
+      .where(
+        and(inArray(teamMembers.userId, ids), isNull(teamMembers.leftAt), isNull(teams.archivedAt)),
+      ),
+    db.db
+      .select({
+        seniorId: projects.seniorId,
+        dropId: projects.dropId,
+        managerId: projects.managerId,
+      })
+      .from(projects)
+      .where(
+        and(
+          or(inArray(projects.seniorId, ids), inArray(projects.dropId, ids)),
+          isNull(projects.archivedAt),
+        ),
+      ),
+    db.db
+      .select({ userId: projectMembers.userId, managerId: projects.managerId })
+      .from(projectMembers)
+      .innerJoin(projects, eq(projects.id, projectMembers.projectId))
+      .where(
+        and(
+          inArray(projectMembers.userId, ids),
+          isNull(projectMembers.leftAt),
+          isNull(projects.archivedAt),
+        ),
+      ),
+  ])
+  const ties = groupTies([
+    ...teamTies,
+    ...ownedProjects.flatMap((p) => [
+      { userId: p.seniorId, managerId: p.managerId },
+      { userId: p.dropId, managerId: p.managerId },
+    ]),
+    ...memberProjects,
+  ])
+  return new Set(
+    targets.filter((t) => decideExclusive(managerId, t, ties.get(t.id) ?? [])).map((t) => t.id),
+  )
+}
+
+/**
  * Design §5 "Assignment": a new project of a team's senior / drop gets that team's manager. The
  * managers of the non-archived teams the senior and the drop are active members of; exactly one
  * distinct manager is the answer, none or two different ones give NULL (ADMIN assigns).
@@ -244,6 +309,18 @@ export function decideExclusive(
 ): boolean {
   if (ties.length === 0) return target.createdById === managerId
   return ties.every((t) => t.managerId === managerId)
+}
+
+/** Tie rows per user (a row without a user — a project with no drop — is dropped). */
+export function groupTies(
+  rows: readonly { userId: string | null; managerId: string | null }[],
+): Map<string, { managerId: string | null }[]> {
+  const byUser = new Map<string, { managerId: string | null }[]>()
+  for (const r of rows) {
+    if (r.userId === null) continue
+    byUser.set(r.userId, [...(byUser.get(r.userId) ?? []), { managerId: r.managerId }])
+  }
+  return byUser
 }
 
 /** Exactly one distinct manager is the answer; none or several give NULL (ADMIN assigns). */

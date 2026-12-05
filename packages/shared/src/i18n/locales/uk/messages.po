@@ -6085,6 +6085,10 @@ msgstr "Покинути"
 msgid "Дата виплати"
 msgstr "Дата виплати"
 
+#: apps/web/app/components/user-profile/contract/ContractTab.tsx
+msgid "Підписаний контракт може переглядати лише його користувач або адміністратор"
+msgstr "Підписаний контракт може переглядати лише його користувач або адміністратор"
+
 #: apps/web/app/routes/_authenticated/admin/integrations.index.tsx
 msgid "Підключення створено, але секрет не вдалося зберегти"
 msgstr "Підключення створено, але секрет не вдалося зберегти"
@@ -9678,6 +9682,10 @@ msgstr "Опис"
 msgid "Немає шаблону контракту для ролі «{roleLabel}»"
 msgstr "Немає шаблону контракту для ролі «{roleLabel}»"
 
+#: apps/web/app/components/user-profile/contract/ContractTab.tsx
+msgid "Попросіть адміністратора створити шаблон контракту для цієї ролі"
+msgstr "Попросіть адміністратора створити шаблон контракту для цієї ролі"
+
 #: apps/web/app/components/user-profile/resume/ResumeCompletenessPanel.tsx
 #: apps/web/app/components/user-profile/resume/ResumeFactsForm.tsx
 #: apps/web/app/components/user-profile/resume/ResumeLayoutPanel.tsx
@@ -10546,6 +10554,10 @@ msgstr "Примітка <0>(необов’язково)</0>"
 msgid "Ще немає рахунків"
 msgstr "Ще немає рахунків"
 
+#: apps/web/app/routes/_authenticated/job-queue/index.tsx
+msgid "Ви не керуєте жодною командою"
+msgstr "Ви не керуєте жодною командою"
+
 #: apps/web/app/routes/_authenticated/interviews/index.tsx
 msgid "Немає доступу до цього розділу — якщо він потрібен для роботи, напишіть адміністратору"
 msgstr "Немає доступу до цього розділу — якщо він потрібен для роботи, напишіть адміністратору"
@@ -10899,6 +10911,10 @@ msgstr "/ місяць"
 #: apps/web/app/routes/_authenticated/interviews/constants.ts
 msgid "Найнято"
 msgstr "Найнято"
+
+#: apps/web/app/routes/_authenticated/job-queue/index.tsx
+msgid "Черга з’явиться, коли адміністратор призначить вас менеджером команди."
+msgstr "Черга з’явиться, коли адміністратор призначить вас менеджером команди."
 
 #: apps/web/app/components/user-profile/resume/ResumeVerificationPanel.tsx
 msgid "Потрібна повторна перевірка"

@@ -77,7 +77,8 @@ describe('/vacancies — RBAC guard (AC2)', () => {
     expect(screen.queryByTestId('vacancies-page')).not.toBeInTheDocument()
   })
 
-  for (const role of ['ADMIN', 'HR']) {
+  // manager-role plan PR 3b: a MANAGER works the vacancies he created
+  for (const role of ['ADMIN', 'HR', 'MANAGER']) {
     it(`${role} → NOT redirected, page renders`, () => {
       viewerRole = role
       render(<VacanciesListPage />, { wrapper: I18nTestProvider })

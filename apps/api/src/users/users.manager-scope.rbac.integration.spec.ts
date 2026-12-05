@@ -452,7 +452,7 @@ describe.skipIf(!hasDatabaseUrl())('users — MANAGER create over HTTP (PR 3)', 
     }
   })
 
-  it('profile: a person in his scope opens the overview card with his note, address and legal name; no team tab', async () => {
+  it('profile: a person in his scope opens the overview, contract and resume tabs with his note, address and legal name; no team tab', async () => {
     // owner 2026-12-01 (review round 1 on PR #1559, SR-M-1 + the shared note): the legal name, the
     // registration address and the admin note are open; salary, requisites and googleId are not.
     await q(
@@ -470,13 +470,33 @@ describe.skipIf(!hasDatabaseUrl())('users — MANAGER create over HTTP (PR 3)', 
       data: { overview: { adminNote: unknown } }
     }
     expect(view.user.id).toBe(SENIOR_A)
-    expect(view.permissions.tabs).toEqual(['overview'])
+    // PR 3b part 4: the contract tab (#1581 read grant) and the resume tab (#1580) on a senior.
+    expect(view.permissions.tabs).toEqual(['overview', 'contract', 'resume'])
     expect(view.permissions.actions).toEqual([])
     expect(view.user.legalFullName).toBe('Zqxlegal Sentinel')
     expect(view.user.registrationAddress).toBe('zqx-addr-sentinel')
     expect(view.data.overview.adminNote).toBe('zqx-note-sentinel')
     const team = await app.call(app.manager, 'GET', `/api/users/${SENIOR_A}/team`)
     expect(deniedReason(team)).toBeNull()
+  })
+
+  it('profile: contractWrite is true on a senior exclusively his, false once the other manager team shares him', async () => {
+    const fieldsOf = async () => {
+      const res = await app.call(app.manager, 'GET', `/api/users/${SENIOR_A}`)
+      expect(res.status, JSON.stringify(res.body)).toBe(200)
+      return (res.body as { permissions: { tabs: string[]; fields: Record<string, unknown> } })
+        .permissions
+    }
+    expect((await fieldsOf()).fields.contractWrite).toBe(true)
+    await q(`INSERT INTO team_members (team_id, user_id) VALUES ($1, $2)`, [TEAM_B, SENIOR_A])
+    try {
+      const shared = await fieldsOf()
+      // Still readable through TEAM_A, so the contract tab stays; the editor does not.
+      expect(shared.tabs).toContain('contract')
+      expect(shared.fields.contractWrite).toBe(false)
+    } finally {
+      await q(`DELETE FROM team_members WHERE team_id = $1 AND user_id = $2`, [TEAM_B, SENIOR_A])
+    }
   })
 
   it('profile: the other manager people are refused; a tie-less user he created opens (owner Q7)', async () => {

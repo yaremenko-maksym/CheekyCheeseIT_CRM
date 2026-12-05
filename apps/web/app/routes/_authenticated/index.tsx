@@ -65,6 +65,8 @@ function CrmDashboard() {
   const leaves = user !== null && !DASHBOARD_ROLES.has(user.role)
 
   useEffect(() => {
+    // S1 (PR #1593): a MANAGER with a stashed bookmarklet hand-off goes to the queue (below), not home
+    if (user?.role === 'MANAGER' && hasStashedPrefill()) return
     if (user && leaves && mayLeave) {
       void navigate({ to: resolveRoleHome(user.role), replace: true })
     }
@@ -73,7 +75,7 @@ function CrmDashboard() {
   // Any other role cannot use it, so it is dropped rather than kept for the tab's lifetime.
   useEffect(() => {
     if (!user || !hasStashedPrefill()) return
-    if (user.role === 'ADMIN' || user.role === 'HR')
+    if (user.role === 'ADMIN' || user.role === 'HR' || user.role === 'MANAGER')
       void navigate({ to: '/job-queue', replace: true })
     else takeStashedPrefill()
   }, [user, navigate])

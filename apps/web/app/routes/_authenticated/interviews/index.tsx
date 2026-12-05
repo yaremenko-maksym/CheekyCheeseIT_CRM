@@ -34,7 +34,7 @@ import { InterviewCardStatic, KanbanColumn } from './components/KanbanColumn'
 import { InterviewDetailSheet } from './components/InterviewDetailSheet'
 import { CreateInterviewDialog } from './components/CreateInterviewDialog'
 import { CreateProjectFromHiredDialog } from './components/CreateProjectFromHiredDialog'
-import { useBoardSeniors } from './use-board-seniors'
+import { refreshBoardSeniorsOnNotExclusive, useBoardSeniors } from './use-board-seniors'
 
 // coordinateGetter for KeyboardSensor on the Kanban board.
 //
@@ -126,14 +126,14 @@ function InterviewsPage() {
   // Drop role - phase 1 fix (AC4): DROP must not access /interviews —
   // sidebar already hides the link, but a direct URL navigation should also
   // redirect away. Mirrors the guard pattern used by /projects.
-  useRoleGuard(['ADMIN', 'SENIOR', 'JUNIOR', 'HR'])
+  useRoleGuard(['ADMIN', 'SENIOR', 'JUNIOR', 'HR', 'MANAGER'])
   const { user } = useAuth()
   const queryClient = useQueryClient()
 
   const isAdmin = user?.role === 'ADMIN'
   const isHR = user?.role === 'HR'
   const isSenior = user?.role === 'SENIOR'
-  const canCreate = isAdmin || isHR || isSenior
+  const isManager = user?.role === 'MANAGER'
   const isJunior = user?.role === 'JUNIOR'
   // ADMIN and HR can create projects from hired candidates
   const canCreateProject = isAdmin || isHR
@@ -157,9 +157,16 @@ function InterviewsPage() {
   // the SAME team-scope function that gates GET /interviews, so a drop-team
   // HR sees exactly the boards they can actually open (see the hook's own
   // docblock for the divergence this replaces).
-  const { data: seniors = [] } = useBoardSeniors(isAdmin || isHR)
+  const { data: seniors = [] } = useBoardSeniors(isAdmin || isHR || isManager)
 
   const effectiveSeniorId = isSenior ? (user?.id ?? '') : (search.seniorId ?? seniors[0]?.id ?? '')
+  // manager-role plan PR 3b: a MANAGER writes only on a board whose senior is
+  // exclusively his — the API marks it per senior (`canWrite`) and refuses the rest.
+  const managerCanWrite =
+    isManager && seniors.find((s) => s.id === effectiveSeniorId)?.canWrite === true
+  const canCreate = isAdmin || isHR || isSenior || managerCanWrite
+  const canDrag = isAdmin || isHR || managerCanWrite
+  const canMove = isAdmin || isHR || isSenior || managerCanWrite
 
   const { data: interviewsList = [], isLoading } = useQuery<InterviewDto[]>({
     queryKey: ['interviews', effectiveSeniorId],
@@ -198,8 +205,9 @@ function InterviewsPage() {
       position: number
     }) =>
       api.patch<InterviewDto>(`/interviews/${id}/move`, { stage, position }).then((r) => r.data),
-    onError: () => {
+    onError: (error) => {
       queryClient.invalidateQueries({ queryKey: ['interviews', effectiveSeniorId] })
+      refreshBoardSeniorsOnNotExclusive(queryClient, error)
     },
     onSuccess: (updated, variables) => {
       queryClient.invalidateQueries({ queryKey: ['interviews', effectiveSeniorId] })
@@ -232,7 +240,7 @@ function InterviewsPage() {
     if (!draggedCard) return
 
     // Only admin/HR can move terminal cards
-    if (TERMINAL_STAGES.includes(draggedCard.stage) && !isAdmin && !isHR) return
+    if (TERMINAL_STAGES.includes(draggedCard.stage) && !isAdmin && !isHR && !managerCanWrite) return
 
     const overIsStage = (ACTIVE_STAGES as string[]).concat(TERMINAL_STAGES).includes(overId)
     let targetStage: InterviewStage
@@ -338,7 +346,7 @@ function InterviewsPage() {
         transition={{ duration: 0.3 }}
       >
         <div className="flex items-center gap-3 flex-wrap">
-          {((isAdmin && seniors.length > 0) || isHR) && (
+          {((isAdmin && seniors.length > 0) || isHR || isManager) && (
             <div className="flex items-center gap-2">
               <select
                 className="h-9 rounded-md border border-border bg-input px-3 text-sm focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
@@ -418,7 +426,7 @@ function InterviewsPage() {
                     stage={stage}
                     interviews={byStage[stage] ?? []}
                     onCardClick={setSelectedCard}
-                    canDrag={isAdmin || isHR}
+                    canDrag={canDrag}
                   />
                 </m.div>
               ))}
@@ -437,7 +445,7 @@ function InterviewsPage() {
                     stage={stage}
                     interviews={byStage[stage] ?? []}
                     onCardClick={setSelectedCard}
-                    canDrag={isAdmin || isHR}
+                    canDrag={canDrag}
                   />
                 </m.div>
               ))}
@@ -456,9 +464,11 @@ function InterviewsPage() {
           onClose={() => setSelectedCard(null)}
           onSaved={(updated) => setSelectedCard(updated)}
           onDeleted={() => setSelectedCard(null)}
+          canEdit={!isManager || managerCanWrite}
+          canViewRecordings={!isManager}
           canDelete={isAdmin || isHR}
-          canMove={isAdmin || isHR || isSenior}
-          canMoveTerminal={isAdmin || isHR || isSenior}
+          canMove={canMove}
+          canMoveTerminal={canMove}
           canCreateProject={canCreateProject}
         />
       )}
@@ -467,7 +477,7 @@ function InterviewsPage() {
         <CreateInterviewDialog
           open={createOpen}
           onClose={() => setCreateOpen(false)}
-          seniors={seniors}
+          seniors={isManager ? seniors.filter((s) => s.canWrite) : seniors}
           defaultSeniorId={isSenior ? (user?.id ?? '') : effectiveSeniorId}
           isSenior={isSenior}
         />

@@ -218,13 +218,14 @@ describe('InterviewsService.getBoardSeniors', () => {
   // ── AC3 — allow-list masking (both ADMIN and HR paths map through the
   //    same mapper, so proving it once on the richer ADMIN fixture is
   //    sufficient; the HR test below re-checks it on its own fixture too). ──
-  it('AC3: response DTO carries only id/displayName/avatarUrl/avatarDocumentId', async () => {
+  it('AC3: response DTO carries only id/displayName/avatarUrl/avatarDocumentId/canWrite', async () => {
     const { service } = build({ allUsers: [SENIOR_ACTIVE] })
     const [dto] = await service.getBoardSeniors(ADMIN)
     expect(dto).toBeDefined()
     expect(Object.keys(dto!).sort()).toEqual(
-      ['avatarDocumentId', 'avatarUrl', 'displayName', 'id'].sort(),
+      ['avatarDocumentId', 'avatarUrl', 'canWrite', 'displayName', 'id'].sort(),
     )
+    expect(dto!.canWrite).toBe(true)
     expect(dto).not.toHaveProperty('email')
     expect(dto).not.toHaveProperty('techStack')
     expect(dto).not.toHaveProperty('walletUsdtErc20')
@@ -381,6 +382,8 @@ describe('InterviewsService.getBoardSeniors', () => {
     const { service } = build({ allUsers: [self, SENIOR_ACTIVE] })
     const result = await service.getBoardSeniors(SENIOR)
     expect(result.map((r) => r.id)).toEqual([SENIOR.id])
+    // S3 (PR #1593): `canWrite` has no default; a SENIOR's own board reads as writable
+    expect(result[0]?.canWrite).toBe(true)
   })
 
   it('SENIOR: own user row not found → ForbiddenException (not an empty list)', async () => {

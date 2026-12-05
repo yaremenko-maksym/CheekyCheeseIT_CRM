@@ -73,7 +73,8 @@ function DocumentsPage() {
   // Drop role - phase 3 (UT finding 1): DROP now has a /documents page.
   // They see only their own docs (IDOR-scoped at service layer).
   // Sidebar link, route-access, and backend service all updated together.
-  useRoleGuard(['ADMIN', 'SENIOR', 'JUNIOR', 'HR', 'DROP'])
+  // MANAGER: manager-role plan PR 3b part 4 — the documents API grant is #1581
+  useRoleGuard(['ADMIN', 'SENIOR', 'JUNIOR', 'HR', 'DROP', 'MANAGER'])
   const { user } = useAuth()
   if (!user) return null
 

@@ -3,7 +3,7 @@ import type { SessionUser } from '@crm/shared'
 import { and, eq, inArray, isNull } from 'drizzle-orm'
 
 import { apiError } from '../common/api-error'
-import { getManagerScope, isExclusivelyMine } from '../common/manager-scope'
+import { exclusivelyMineIds, getManagerScope, isExclusivelyMine } from '../common/manager-scope'
 import { DatabaseService } from '../database/database.service'
 import { teamMembers, users, type Interview } from '../database/schema'
 
@@ -76,10 +76,21 @@ export class InterviewAccessPolicyService {
    * shares with another manager's or the owner's project is read-only to him. No-op for others.
    */
   async assertManagerOwnsBoard(currentUser: SessionUser, seniorId: string): Promise<void> {
-    if (currentUser.role !== 'MANAGER') return
-    if (!(await isExclusivelyMine(this.db, currentUser.id, seniorId))) {
+    if (!(await this.managerOwnsBoard(currentUser, seniorId))) {
       throw apiError('MANAGER_USER_NOT_EXCLUSIVE', HttpStatus.FORBIDDEN)
     }
+  }
+
+  /** The predicate behind `assertManagerOwnsBoard`; true for every role but MANAGER. */
+  async managerOwnsBoard(currentUser: SessionUser, seniorId: string): Promise<boolean> {
+    if (currentUser.role !== 'MANAGER') return true
+    return isExclusivelyMine(this.db, currentUser.id, seniorId)
+  }
+
+  /** `managerOwnsBoard` over a set of seniors in one batch (the board selector, CR-M-1). */
+  async ownedBoards(currentUser: SessionUser, seniorIds: readonly string[]): Promise<Set<string>> {
+    if (currentUser.role !== 'MANAGER') return new Set(seniorIds)
+    return exclusivelyMineIds(this.db, currentUser.id, seniorIds)
   }
 
   async assertUpdateAccess(

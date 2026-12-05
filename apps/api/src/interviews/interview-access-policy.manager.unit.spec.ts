@@ -10,11 +10,16 @@ import {
   outOfBoardError,
 } from './interview-access-policy.service'
 
-const { getManagerScope, isExclusivelyMine } = vi.hoisted(() => ({
+const { getManagerScope, isExclusivelyMine, exclusivelyMineIds } = vi.hoisted(() => ({
   getManagerScope: vi.fn(),
   isExclusivelyMine: vi.fn(),
+  exclusivelyMineIds: vi.fn(),
 }))
-vi.mock('../common/manager-scope', () => ({ getManagerScope, isExclusivelyMine }))
+vi.mock('../common/manager-scope', () => ({
+  getManagerScope,
+  isExclusivelyMine,
+  exclusivelyMineIds,
+}))
 
 /**
  * Manager-role plan PR 3b: a MANAGER's interview boards are the SENIOR users among the people he
@@ -64,6 +69,7 @@ describe('InterviewAccessPolicyService — MANAGER', () => {
   beforeEach(() => {
     getManagerScope.mockReset()
     isExclusivelyMine.mockReset()
+    exclusivelyMineIds.mockReset()
   })
 
   it('reads his seniors through getManagerScope, never the HR team-membership path', async () => {
@@ -141,5 +147,45 @@ describe('InterviewAccessPolicyService — MANAGER', () => {
       ).resolves.toBeUndefined()
     }
     expect(isExclusivelyMine).not.toHaveBeenCalled()
+  })
+
+  it.each([true, false])(
+    'managerOwnsBoard answers isExclusivelyMine (%s) for a MANAGER, with his id and the senior',
+    async (exclusive) => {
+      isExclusivelyMine.mockResolvedValue(exclusive)
+      const { policy } = makePolicy([])
+      await expect(policy.managerOwnsBoard(MANAGER, MY_SENIOR)).resolves.toBe(exclusive)
+      expect(isExclusivelyMine).toHaveBeenCalledWith(expect.anything(), MANAGER.id, MY_SENIOR)
+    },
+  )
+
+  it('managerOwnsBoard is true for every other role without a query', async () => {
+    const { policy } = makePolicy([])
+    for (const role of ['ADMIN', 'HR', 'SENIOR'] as const) {
+      await expect(policy.managerOwnsBoard({ ...MANAGER, role }, MY_SENIOR)).resolves.toBe(true)
+    }
+    expect(isExclusivelyMine).not.toHaveBeenCalled()
+  })
+
+  it('ownedBoards: a MANAGER gets the batch answer, with his id and the seniors', async () => {
+    exclusivelyMineIds.mockResolvedValue(new Set([MY_SENIOR]))
+    const { policy } = makePolicy([])
+    await expect(policy.ownedBoards(MANAGER, [MY_SENIOR, FOREIGN_SENIOR])).resolves.toEqual(
+      new Set([MY_SENIOR]),
+    )
+    expect(exclusivelyMineIds).toHaveBeenCalledWith(expect.anything(), MANAGER.id, [
+      MY_SENIOR,
+      FOREIGN_SENIOR,
+    ])
+  })
+
+  it('ownedBoards: every other role owns every board asked, without a query', async () => {
+    const { policy } = makePolicy([])
+    for (const role of ['ADMIN', 'HR', 'SENIOR'] as const) {
+      await expect(
+        policy.ownedBoards({ ...MANAGER, role }, [MY_SENIOR, FOREIGN_SENIOR]),
+      ).resolves.toEqual(new Set([MY_SENIOR, FOREIGN_SENIOR]))
+    }
+    expect(exclusivelyMineIds).not.toHaveBeenCalled()
   })
 })

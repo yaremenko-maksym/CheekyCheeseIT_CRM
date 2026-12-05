@@ -1,6 +1,9 @@
-import { useQuery } from '@tanstack/react-query'
+import { useQuery, type QueryClient } from '@tanstack/react-query'
 import type { BoardSeniorDto } from '@crm/shared'
 import { api } from '@/lib/axios'
+import { getApiErrorCode } from '@/lib/axios-utils'
+
+export const BOARD_SENIORS_QUERY_KEY = ['interviews', 'seniors'] as const
 
 /**
  * Board selector data source — `GET /interviews/seniors`
@@ -25,9 +28,18 @@ import { api } from '@/lib/axios'
  */
 export function useBoardSeniors(enabled: boolean) {
   return useQuery<BoardSeniorDto[]>({
-    queryKey: ['interviews', 'seniors'],
+    queryKey: BOARD_SENIORS_QUERY_KEY,
     queryFn: () => api.get<BoardSeniorDto[]>('/interviews/seniors').then((r) => r.data),
     enabled,
     staleTime: 5 * 60_000,
   })
+}
+
+/**
+ * S4 (PR #1593): a MANAGER's write refused with `MANAGER_USER_NOT_EXCLUSIVE` means the senior was
+ * shared since the selector loaded, so its cached `canWrite` is stale: refetch the selector.
+ */
+export function refreshBoardSeniorsOnNotExclusive(queryClient: QueryClient, error: unknown): void {
+  if (getApiErrorCode(error) === 'MANAGER_USER_NOT_EXCLUSIVE')
+    void queryClient.invalidateQueries({ queryKey: BOARD_SENIORS_QUERY_KEY })
 }

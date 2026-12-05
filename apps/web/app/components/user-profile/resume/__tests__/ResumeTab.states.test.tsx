@@ -320,3 +320,19 @@ describe('ResumeTab — the contact check reads the printed Telegram', () => {
     expect(screen.getByText(/Місце роботи 1 · Нотатки/)).toBeInTheDocument()
   })
 })
+
+// manager-role plan PR 3b part 4: the API refuses a MANAGER the erase
+// (403 FORBIDDEN_INSUFFICIENT_ROLE) even where he may edit, so it is not offered.
+describe('ResumeTab — the erase follows canDelete, not canEdit alone', () => {
+  it('an editor is offered the erase by default', () => {
+    setData(response())
+    render(tab())
+    expect(screen.getByTestId('resume-delete')).toBeInTheDocument()
+  })
+
+  it('an editor who may not delete is not offered the erase', () => {
+    setData(response())
+    render(<ResumeTab userId="senior-1" displayName="Alex Doe" canDelete={false} />)
+    expect(screen.queryByTestId('resume-delete')).not.toBeInTheDocument()
+  })
+})
