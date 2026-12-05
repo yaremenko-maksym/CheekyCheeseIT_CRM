@@ -1,0 +1,241 @@
+/**
+ * manager-role plan PR 3b part 4 — the /interviews board for a MANAGER.
+ *
+ * The API (`GET /interviews/seniors`) lists a manager's readable seniors and
+ * marks each one `canWrite` only when that senior is exclusively his. Every
+ * write control on the board follows that per-senior flag, so a manager never
+ * meets a button whose only gate is a 403.
+ *
+ * The board's child components are stubbed: these tests pin the props the
+ * page hands them per role, not the children's own rendering.
+ */
+import { render, screen, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import type { BoardSeniorDto, InterviewDto, SessionUser } from '@crm/shared'
+import { I18nTestProvider, loadCatalog } from '@/test/i18n'
+
+const OWN = '00000000-0000-4000-8000-0000000000a1'
+const SHARED = '00000000-0000-4000-8000-0000000000b1'
+
+const { viewer, board } = vi.hoisted(() => ({
+  viewer: { role: 'MANAGER' as string },
+  board: { seniorId: undefined as string | undefined },
+}))
+
+vi.mock('@/context/auth', () => ({
+  useAuth: () => ({
+    user: { id: 'viewer-1', role: viewer.role, displayName: 'Viewer' },
+    isLoading: false,
+  }),
+}))
+
+vi.mock('@/hooks/use-role-guard', () => ({
+  useRoleGuard: () => ({ denied: false, isLoading: false }),
+}))
+
+vi.mock('@/hooks/use-active-team', () => ({
+  useActiveTeam: () => ({ isTeamless: false, isLoading: false }),
+}))
+
+vi.mock('@tanstack/react-router', async (orig) => {
+  const real = await orig<typeof import('@tanstack/react-router')>()
+  return {
+    ...real,
+    useNavigate: () => vi.fn(),
+    Link: ({ children }: { children?: React.ReactNode }) => <a>{children}</a>,
+    createFileRoute: () => (options: unknown) => ({
+      options,
+      useSearch: () => ({ seniorId: board.seniorId }),
+    }),
+  }
+})
+
+vi.mock('../components/KanbanColumn', () => ({
+  KanbanColumn: ({
+    stage,
+    interviews,
+    onCardClick,
+    canDrag,
+  }: {
+    stage: string
+    interviews: InterviewDto[]
+    onCardClick: (i: InterviewDto) => void
+    canDrag: boolean
+  }) => (
+    <div data-testid={`column-${stage}`} data-can-drag={String(canDrag)}>
+      {interviews.map((i) => (
+        <button key={i.id} onClick={() => onCardClick(i)}>
+          {i.companyName}
+        </button>
+      ))}
+    </div>
+  ),
+  InterviewCardStatic: () => null,
+}))
+
+vi.mock('../components/InterviewDetailSheet', () => ({
+  InterviewDetailSheet: (p: Record<string, unknown>) => (
+    <div
+      data-testid="detail-sheet"
+      data-can-edit={String(p.canEdit)}
+      data-can-view-recordings={String(p.canViewRecordings)}
+      data-can-delete={String(p.canDelete)}
+      data-can-move={String(p.canMove)}
+      data-can-move-terminal={String(p.canMoveTerminal)}
+      data-can-create-project={String(p.canCreateProject)}
+    />
+  ),
+}))
+
+vi.mock('../components/CreateInterviewDialog', () => ({
+  CreateInterviewDialog: ({ seniors }: { seniors: { id: string; displayName: string }[] }) => (
+    <ul data-testid="create-dialog-seniors">
+      {seniors.map((s) => (
+        <li key={s.id}>{s.displayName}</li>
+      ))}
+    </ul>
+  ),
+}))
+
+vi.mock('../components/CreateProjectFromHiredDialog', () => ({
+  CreateProjectFromHiredDialog: () => null,
+}))
+
+const SENIORS: BoardSeniorDto[] = [
+  { id: OWN, displayName: 'Own Senior', avatarUrl: null, avatarDocumentId: null, canWrite: true },
+  {
+    id: SHARED,
+    displayName: 'Shared Senior',
+    avatarUrl: null,
+    avatarDocumentId: null,
+    canWrite: false,
+  },
+]
+
+function makeInterview(seniorId: string): InterviewDto {
+  return {
+    id: `00000000-0000-4000-8000-0000000000${seniorId === OWN ? 'c1' : 'c2'}`,
+    seniorId,
+    companyName: seniorId === OWN ? 'Own Co' : 'Shared Co',
+    stage: 'SUBMITTED',
+    position: 0,
+  } as InterviewDto
+}
+
+vi.mock('@/lib/axios', () => ({
+  api: {
+    get: vi.fn((url: string) => {
+      if (url === '/interviews/seniors') return Promise.resolve({ data: SENIORS })
+      const seniorId = new URLSearchParams(url.split('?')[1]).get('seniorId')
+      if (url.startsWith('/interviews?') && seniorId)
+        return Promise.resolve({ data: [makeInterview(seniorId)] })
+      return Promise.resolve({ data: [] })
+    }),
+    patch: vi.fn().mockResolvedValue({ data: {} }),
+  },
+}))
+
+import { Route } from '../index'
+
+function renderBoard(role: SessionUser['role'], seniorId?: string) {
+  viewer.role = role
+  board.seniorId = seniorId
+  const Page = (Route as unknown as { options: { component: React.ComponentType } }).options
+    .component
+  const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  return render(
+    <QueryClientProvider client={qc}>
+      <Page />
+    </QueryClientProvider>,
+    { wrapper: I18nTestProvider },
+  )
+}
+
+async function openCard(name: string) {
+  await userEvent.setup().click(await screen.findByRole('button', { name }))
+  return screen.getByTestId('detail-sheet')
+}
+
+const NEW_INTERVIEW = /Нова співбесіда/
+
+beforeEach(async () => {
+  await loadCatalog('uk')
+})
+
+describe('/interviews — MANAGER on his exclusive senior', () => {
+  it('gets the board selector, the create button and drag', async () => {
+    renderBoard('MANAGER', OWN)
+    expect(await screen.findByRole('button', { name: 'Own Co' })).toBeInTheDocument()
+    expect(screen.getByRole('combobox')).toHaveValue(OWN)
+    expect(screen.getByRole('button', { name: NEW_INTERVIEW })).toBeInTheDocument()
+    expect(screen.getByTestId('column-SUBMITTED')).toHaveAttribute('data-can-drag', 'true')
+  })
+
+  it('opens a card he may edit and move, but not delete or turn into a project', async () => {
+    renderBoard('MANAGER', OWN)
+    const sheet = await openCard('Own Co')
+    expect(sheet).toHaveAttribute('data-can-edit', 'true')
+    expect(sheet).toHaveAttribute('data-can-move', 'true')
+    expect(sheet).toHaveAttribute('data-can-move-terminal', 'true')
+    expect(sheet).toHaveAttribute('data-can-delete', 'false')
+    expect(sheet).toHaveAttribute('data-can-create-project', 'false')
+    // the recordings list API does not admit a MANAGER
+    expect(sheet).toHaveAttribute('data-can-view-recordings', 'false')
+  })
+
+  it('offers only his exclusive seniors in the create dialog', async () => {
+    renderBoard('MANAGER', OWN)
+    await userEvent.setup().click(await screen.findByRole('button', { name: NEW_INTERVIEW }))
+    const list = screen.getByTestId('create-dialog-seniors')
+    expect(within(list).getByText('Own Senior')).toBeInTheDocument()
+    expect(within(list).queryByText('Shared Senior')).not.toBeInTheDocument()
+  })
+})
+
+describe('/interviews — MANAGER on a shared senior (read-only)', () => {
+  it('sees the board but no create button and no drag', async () => {
+    renderBoard('MANAGER', SHARED)
+    expect(await screen.findByRole('button', { name: 'Shared Co' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: NEW_INTERVIEW })).not.toBeInTheDocument()
+    expect(screen.getByTestId('column-SUBMITTED')).toHaveAttribute('data-can-drag', 'false')
+  })
+
+  it('opens a card with every write control off', async () => {
+    renderBoard('MANAGER', SHARED)
+    const sheet = await openCard('Shared Co')
+    expect(sheet).toHaveAttribute('data-can-edit', 'false')
+    expect(sheet).toHaveAttribute('data-can-move', 'false')
+    expect(sheet).toHaveAttribute('data-can-move-terminal', 'false')
+    expect(sheet).toHaveAttribute('data-can-delete', 'false')
+  })
+
+  it('a missing senior in the list counts as read-only', async () => {
+    renderBoard('MANAGER', '00000000-0000-4000-8000-0000000000ff')
+    expect(await screen.findByRole('combobox')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: NEW_INTERVIEW })).not.toBeInTheDocument()
+  })
+})
+
+describe('/interviews — other roles keep their rights', () => {
+  it('HR keeps drag, delete and project creation', async () => {
+    renderBoard('HR', SHARED)
+    const sheet = await openCard('Shared Co')
+    expect(screen.getByTestId('column-SUBMITTED')).toHaveAttribute('data-can-drag', 'true')
+    expect(sheet).toHaveAttribute('data-can-edit', 'true')
+    expect(sheet).toHaveAttribute('data-can-delete', 'true')
+    expect(sheet).toHaveAttribute('data-can-create-project', 'true')
+    expect(sheet).toHaveAttribute('data-can-view-recordings', 'true')
+  })
+
+  it('SENIOR edits and moves his own board but neither drags nor deletes', async () => {
+    renderBoard('SENIOR')
+    const sheet = await openCard('Shared Co')
+    expect(screen.queryByRole('combobox')).not.toBeInTheDocument()
+    expect(screen.getByTestId('column-SUBMITTED')).toHaveAttribute('data-can-drag', 'false')
+    expect(sheet).toHaveAttribute('data-can-edit', 'true')
+    expect(sheet).toHaveAttribute('data-can-move', 'true')
+    expect(sheet).toHaveAttribute('data-can-delete', 'false')
+  })
+})

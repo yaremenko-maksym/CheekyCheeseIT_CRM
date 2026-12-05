@@ -45,6 +45,8 @@ export function InterviewDetailSheet({
   onClose,
   onSaved,
   onDeleted,
+  canEdit = true,
+  canViewRecordings = true,
   canDelete,
   canMove,
   canMoveTerminal,
@@ -55,6 +57,10 @@ export function InterviewDetailSheet({
   onClose: () => void
   onSaved: (updated: InterviewDto) => void
   onDeleted: () => void
+  /** false = read-only: fields locked, no Save (a MANAGER on a board that is not exclusively his). */
+  canEdit?: boolean
+  /** The recordings list API admits ADMIN / SENIOR / HR only; a MANAGER gets no section. */
+  canViewRecordings?: boolean
   canDelete: boolean
   canMove: boolean
   canMoveTerminal: boolean
@@ -280,7 +286,7 @@ export function InterviewDetailSheet({
 
           <div className="flex-1 overflow-y-auto px-px pb-px">
             <div className="flex flex-col gap-4">
-              <div className="space-y-3">
+              <fieldset disabled={!canEdit} className="space-y-3 min-w-0">
                 <h3 className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">
                   <Trans>Основне</Trans>
                 </h3>
@@ -300,7 +306,7 @@ export function InterviewDetailSheet({
                     .or(z.literal(''))}
                   inputType="url"
                 />
-              </div>
+              </fieldset>
 
               {canMove && (!isTerminal || canMoveTerminal) && (
                 <div className="space-y-2">
@@ -362,14 +368,16 @@ export function InterviewDetailSheet({
                 </div>
               )}
 
-              <RecordingSummarySection
-                interviewId={interview.id}
-                enabled={open}
-                headingRef={recordingsHeadingRef}
-                onOpenRecording={setRecordingId}
-              />
+              {canViewRecordings && (
+                <RecordingSummarySection
+                  interviewId={interview.id}
+                  enabled={open}
+                  headingRef={recordingsHeadingRef}
+                  onOpenRecording={setRecordingId}
+                />
+              )}
 
-              <div className="space-y-3">
+              <fieldset disabled={!canEdit} className="space-y-3 min-w-0">
                 <h3 className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">
                   <Trans>Нотатки сеньйора</Trans>
                 </h3>
@@ -437,23 +445,25 @@ export function InterviewDetailSheet({
                   schema={updateInterviewSchema.shape.notesGeneral.unwrap().unwrap()}
                   textarea
                 />
-              </div>
+              </fieldset>
             </div>
           </div>
 
           <div className="shrink-0 pt-3 border-t border-border">
             <div className="flex gap-2">
-              <form.Subscribe selector={(s) => s.isDirty}>
-                {(isDirty) => (
-                  <Button
-                    className="flex-1"
-                    onClick={() => void form.handleSubmit()}
-                    disabled={updateMutation.isPending || !isDirty}
-                  >
-                    {updateMutation.isPending ? t`Збереження…` : t`Зберегти`}
-                  </Button>
-                )}
-              </form.Subscribe>
+              {canEdit && (
+                <form.Subscribe selector={(s) => s.isDirty}>
+                  {(isDirty) => (
+                    <Button
+                      className="flex-1"
+                      onClick={() => void form.handleSubmit()}
+                      disabled={updateMutation.isPending || !isDirty}
+                    >
+                      {updateMutation.isPending ? t`Збереження…` : t`Зберегти`}
+                    </Button>
+                  )}
+                </form.Subscribe>
+              )}
               {canDelete && (
                 <Button
                   variant="outline"
