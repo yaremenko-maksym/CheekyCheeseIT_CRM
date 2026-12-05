@@ -40,8 +40,8 @@ const CrmDialogContent = React.forwardRef<
     <DialogPrimitive.Content
       ref={ref}
       className={cn(
-        'fixed left-[50%] top-[50%] z-50 flex flex-col w-full translate-x-[-50%] translate-y-[-50%]',
-        'max-h-[90dvh] border border-border bg-card shadow-xl duration-200',
+        'fixed left-[50%] top-[var(--modal-center-y)] z-50 flex flex-col w-full translate-x-[-50%] translate-y-[-50%]',
+        'max-h-[min(90dvh,calc(var(--modal-height)-1rem))] border border-border bg-card shadow-xl duration-200',
         'data-[state=open]:animate-in data-[state=closed]:animate-out',
         'data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0',
         'data-[state=closed]:zoom-out-95 data-[state=open]:zoom-in-95',
@@ -68,6 +68,7 @@ const CrmDialogContent = React.forwardRef<
         // fix-round 1 (SPEC-M-1: 23 test files / ~230 tests break when this
         // same source is wrapped as a hook instead).
         aria-label={i18n._(msg`Закрити`)}
+        data-testid="dialog-close"
         className="absolute right-3 top-3 flex h-6 w-6 items-center justify-center rounded-sm opacity-70 ring-offset-background transition-opacity hover:opacity-100 focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2 disabled:pointer-events-none data-[state=open]:bg-accent data-[state=open]:text-muted-foreground"
       >
         <X className="h-4 w-4 shrink-0" aria-hidden />

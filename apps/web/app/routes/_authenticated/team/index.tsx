@@ -1,3 +1,4 @@
+import { useRoutePending } from '@/hooks/use-route-pending'
 import { createFileRoute, Link, useNavigate } from '@tanstack/react-router'
 import { StickyPageHeader } from '@/components/crm/StickyPageHeader'
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
@@ -176,6 +177,8 @@ function TeamPage() {
   // count between renders ("Rendered fewer hooks than expected"). This
   // route is also gated at the layout level (see use-role-guard.ts), so
   // this remains defense-in-depth, not the only guard.
+  const { pending: routePending, showSkeleton } = useRoutePending(isLoading)
+
   if (denied) return null
 
   // ut-25 + ut-33 + ut-44: tabs for teams page — "All | Active | Archived"
@@ -300,14 +303,14 @@ function TeamPage() {
           <m.div
             className="flex flex-col gap-1.5"
             variants={container}
-            initial="hidden"
+            initial={false}
             animate="show"
           >
-            {isLoading &&
+            {showSkeleton &&
               Array.from({ length: 4 }).map((_, i) => (
                 <Skeleton key={i} className="h-14 rounded-lg" />
               ))}
-            {!isLoading && filteredTeams.length === 0 && (teams?.length ?? 0) > 0 && (
+            {!routePending && filteredTeams.length === 0 && (teams?.length ?? 0) > 0 && (
               <p className="py-8 text-center text-sm text-muted-foreground">
                 <Trans>Нічого не знайдено — скиньте фільтри</Trans>
               </p>

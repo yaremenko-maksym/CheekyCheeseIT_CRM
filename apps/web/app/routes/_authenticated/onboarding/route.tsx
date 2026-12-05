@@ -44,7 +44,7 @@ function OnboardingRoot() {
 
   if (authLoading || (user && statusLoading)) {
     return (
-      <div className="flex min-h-screen flex-col items-center justify-center bg-background">
+      <div className="flex min-h-dvh flex-col items-center justify-center bg-background">
         <Skeleton className="h-10 w-64 mb-4" />
         <Skeleton className="h-6 w-40" />
       </div>
@@ -55,7 +55,7 @@ function OnboardingRoot() {
 
   return (
     // Full-screen layout without sidebar — wizard card is centred
-    <div className="relative flex min-h-screen flex-col items-center justify-center bg-background px-4 py-12">
+    <div className="relative flex min-h-dvh flex-col items-center justify-center bg-background px-4 py-12">
       {/* Logout button — top-right corner, always accessible even without sidebar */}
       <div className="absolute right-4 top-4 flex items-center gap-2 sm:gap-3">
         <span

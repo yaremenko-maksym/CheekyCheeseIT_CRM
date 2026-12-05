@@ -108,7 +108,14 @@ describe('JobQueueCard', () => {
       '[overflow-wrap:anywhere]',
     )
     expect(within(dialog).getByRole('heading', { level: 2 })).not.toHaveClass('line-clamp-2')
-    expect(dialog).toHaveClass('inset-0', 'h-dvh', 'sm:h-auto', 'sm:max-w-2xl')
+    // below 640 px the panel spans the area between the safe-area top and the tab bar
+    expect(dialog).toHaveClass(
+      'inset-x-0',
+      'top-[var(--safe-top)]',
+      'bottom-[var(--modal-bottom)]',
+      'sm:h-auto',
+      'sm:max-w-2xl',
+    )
     // UX-L-3 / SPEC-L-3: the shadcn dialog's enter/exit set; the fade always (opacity only under
     // reduced motion), the zoom only when motion is safe
     expect(dialog).toHaveClass(

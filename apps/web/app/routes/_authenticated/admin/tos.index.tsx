@@ -1,3 +1,4 @@
+import { useRoutePending } from '@/hooks/use-route-pending'
 import { createFileRoute, Link } from '@tanstack/react-router'
 import { useQuery } from '@tanstack/react-query'
 import { api } from '@/lib/axios'
@@ -57,7 +58,10 @@ function TosEditorPage() {
   // Read-only preview state for history — currently viewed version
   const [previewVersion, setPreviewVersion] = useState<TosVersionRow | null>(null)
 
-  if (isLoading) {
+  const { pending, showSkeleton } = useRoutePending(isLoading)
+  if (pending && !showSkeleton) return <div className="min-h-40" aria-busy="true" />
+
+  if (pending) {
     return (
       <div className="space-y-4">
         <Skeleton className="h-8 w-48" />

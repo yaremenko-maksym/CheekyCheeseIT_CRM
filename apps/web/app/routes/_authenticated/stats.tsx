@@ -1,3 +1,4 @@
+import { useRoutePending } from '@/hooks/use-route-pending'
 import { createFileRoute, useNavigate } from '@tanstack/react-router'
 import { useQuery } from '@tanstack/react-query'
 import {
@@ -20,6 +21,7 @@ import { formatMonthLabel } from '@crm/shared'
 import { useAuth } from '@/context/auth'
 import { useLocale } from '@/lib/i18n'
 import { Skeleton } from '@/components/ui/skeleton'
+import { cn } from '@/lib/utils'
 import { financeApi } from './finance/api'
 import { StatCard } from './stats/components/StatCard'
 import { CompanyAndPartnersCard } from './stats/components/CompanyAndPartnersCard'
@@ -38,6 +40,22 @@ export { receiverStatus } from './stats/components/IncomeComplianceSection'
  * doc comment on `TYPE_LABEL_MESSAGES` in `finance/constants.ts` for why.
  */
 const AVG_MONTHS_SUFFIX_MESSAGE: MessageDescriptor = msg`за {count, plural, one {# місяць} few {# місяці} many {# місяців} other {# місяця}}`
+
+/** Card heights of the primary and secondary KPI grids, in card order (mobile, sm, lg). */
+const STATS_SKELETON_GRIDS = [
+  [
+    'h-[182px] sm:h-[118px]',
+    'h-[182px] sm:h-[118px]',
+    'h-[114px] sm:h-[98px] lg:h-[118px]',
+    'h-[114px] sm:h-[98px] lg:h-[118px]',
+  ],
+  [
+    'h-[182px] sm:h-[118px] lg:h-[134px]',
+    'h-[182px] sm:h-[118px] lg:h-[134px]',
+    'h-[166px] sm:h-[118px] lg:h-[134px]',
+    'h-[166px] sm:h-[118px] lg:h-[134px]',
+  ],
+]
 
 const FinanceChart = lazy(() =>
   import('@/components/stats/FinanceChart').then((m) => ({ default: m.FinanceChart })),
@@ -81,6 +99,7 @@ export function StatsPage() {
   // non-privileged viewer, which `computeExtraStats`'s ternary already covers.
   const extra = useMemo(() => (summary ? computeExtraStats(summary) : null), [summary])
 
+  const { pending, showSkeleton } = useRoutePending(isLoading)
   if (!user || !isAdmin) return null
 
   return (
@@ -96,11 +115,27 @@ export function StatsPage() {
               </h2>
             </div>
 
-            {isLoading ? (
-              <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
-                {Array.from({ length: 8 }).map((_, i) => (
-                  <Skeleton key={i} className="h-28 rounded-xl" />
+            {pending ? (
+              // The loaded layout's three blocks at its measured card heights, so nothing moves
+              // when the data lands. Reserved from the first frame (invisible), shimmering only
+              // past the pending delay. shortcut: heights measured on the uk copy at
+              // 375/768/1440; re-measure when the cards change (the stats redesign replaces this).
+              <div
+                className={cn('space-y-4', !showSkeleton && 'invisible')}
+                aria-hidden={!showSkeleton || undefined}
+                data-testid="stats-skeleton"
+              >
+                {STATS_SKELETON_GRIDS.map((cards, grid) => (
+                  <div key={grid} className="grid grid-cols-2 gap-4 lg:grid-cols-4">
+                    {cards.map((height, i) => (
+                      <Skeleton key={i} className={cn('rounded-xl', height)} />
+                    ))}
+                  </div>
                 ))}
+                <div className="grid gap-4 lg:grid-cols-3">
+                  <Skeleton className="h-[354px] rounded-xl lg:col-span-2 lg:h-[387px]" />
+                  <Skeleton className="h-[387px] rounded-xl" />
+                </div>
               </div>
             ) : summary ? (
               <>

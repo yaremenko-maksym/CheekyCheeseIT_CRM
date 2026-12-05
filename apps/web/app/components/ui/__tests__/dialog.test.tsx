@@ -49,7 +49,7 @@ describe('DialogContent', () => {
     expect(screen.getByRole('dialog')).toHaveClass(
       'fixed',
       'left-[50%]',
-      'top-[50%]',
+      'top-[var(--modal-center-y)]',
       'sm:rounded-xl',
     )
   })

@@ -1,3 +1,4 @@
+import { useRoutePending } from '@/hooks/use-route-pending'
 import { useMemo, useRef, useState } from 'react'
 import { createFileRoute, Link } from '@tanstack/react-router'
 import { ArrowLeft } from 'lucide-react'
@@ -20,6 +21,7 @@ function UnmatchedInterviewRecordingsPage() {
   const { t, i18n } = useLingui()
   const { denied, isLoading: roleLoading } = useRoleGuard(['ADMIN'])
   const recordingsQuery = useUnmatchedInterviewRecordings(!denied && !roleLoading)
+  const { pending, showSkeleton } = useRoutePending(recordingsQuery.isLoading)
   const [selectedRecording, setSelectedRecording] =
     useState<MeetingRecorderUnmatchedRecordingDto | null>(null)
   const headingRef = useRef<HTMLHeadingElement>(null)
@@ -68,7 +70,7 @@ function UnmatchedInterviewRecordingsPage() {
           </div>
         </div>
 
-        {recordingsQuery.isLoading ? (
+        {pending && !showSkeleton ? null : pending ? (
           <div className="space-y-2">
             {[0, 1, 2, 3].map((item) => (
               <Skeleton key={item} className="h-28 w-full md:h-20" />

@@ -1,3 +1,4 @@
+import { useRoutePending } from '@/hooks/use-route-pending'
 import { createFileRoute, Link } from '@tanstack/react-router'
 import { useQuery } from '@tanstack/react-query'
 import { Trans, useLingui } from '@lingui/react/macro'
@@ -41,7 +42,10 @@ function ContractsListPage() {
     }
   }
 
-  if (isLoading) {
+  const { pending, showSkeleton } = useRoutePending(isLoading)
+  if (pending && !showSkeleton) return <div className="min-h-40" aria-busy="true" />
+
+  if (pending) {
     return (
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
         {Array.from({ length: 5 }).map((_, i) => (

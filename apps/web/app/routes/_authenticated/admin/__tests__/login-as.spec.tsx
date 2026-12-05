@@ -3,6 +3,7 @@ import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { loadCatalog, I18nTestProvider } from '@/test/i18n'
+import { expectRoutePendingPhases } from '@/test/route-pending'
 
 /**
  * Unit tests for LoginAsPage (admin impersonation list).
@@ -167,6 +168,13 @@ beforeEach(async () => {
 })
 
 describe('LoginAsPage — user list (real fetchNonAdminUsers filtering)', () => {
+  it('shows no skeleton before the pending delay, then the skeleton while users load', async () => {
+    vi.mocked(api.get).mockReturnValue(new Promise(() => {}))
+    renderPage()
+    await expectRoutePendingPhases()
+    expect(screen.getByTestId('login-as-list')).toBeInTheDocument()
+  })
+
   it('L1/L2. excludes ADMIN and archived users, L6. shows the "N із M" count for the rest', async () => {
     vi.mocked(api.get).mockResolvedValue({
       data: [ADMIN_USER, SENIOR_USER, JUNIOR_USER, ARCHIVED_SENIOR],

@@ -1,3 +1,4 @@
+import type { ComponentProps } from 'react'
 import { ByDevice } from '@/hooks/use-device-class'
 import { Skeleton } from '@/components/ui/skeleton'
 import {
@@ -13,6 +14,16 @@ import {
 const TABS = 5
 const RAIL_ROWS = 6
 const SIDEBAR_ROWS = 8
+
+/** The generic page placeholder of the content area: the session load and a slow route change. */
+export function PageSkeleton(props: ComponentProps<'div'>) {
+  return (
+    <div className="mx-auto w-full max-w-6xl space-y-4 p-4 md:p-6 lg:p-8" {...props}>
+      <Skeleton className="h-8 w-48" />
+      <Skeleton className="h-64 rounded-2xl" />
+    </div>
+  )
+}
 
 /**
  * Drawn while the session loads (OD-4, shell-v2 «Shell states»): the v2 chrome of the device class
@@ -60,10 +71,7 @@ export function ShellLoading() {
       <div className="flex min-w-0 flex-1 flex-col">
         <ByDevice mobile={topBar('mobile')} desktop={topBar('wide')} />
         <div data-testid="loading-content" className={SHELL_CONTENT_CLASS}>
-          <div className="space-y-4 p-4 md:p-6 lg:p-8">
-            <Skeleton className="h-8 w-48" />
-            <Skeleton className="h-64 rounded-2xl" />
-          </div>
+          <PageSkeleton />
         </div>
       </div>
       <ByDevice

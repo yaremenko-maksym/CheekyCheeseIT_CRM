@@ -57,7 +57,14 @@ export function setViewport(width: number): void {
  */
 export function renderInRouter(
   ui: (outlet: ReactNode) => ReactNode,
-  opts: { paths: string[]; page?: (path: string) => ReactNode; entries: string[]; index?: number },
+  opts: {
+    paths: string[]
+    page?: (path: string) => ReactNode
+    entries: string[]
+    index?: number
+    /** Runs before a route loads; a slow one keeps the router navigation pending. */
+    beforeLoad?: (path: string) => Promise<void> | void
+  },
 ) {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   const rootRoute = createRootRoute({
@@ -73,6 +80,7 @@ export function renderInRouter(
     createRoute({
       getParentRoute: () => rootRoute,
       path,
+      beforeLoad: () => opts.beforeLoad?.(path),
       component: () => <>{opts.page ? opts.page(path) : <p>{path}</p>}</>,
     }),
   )

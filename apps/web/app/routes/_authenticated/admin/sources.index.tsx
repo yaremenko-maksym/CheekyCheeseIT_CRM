@@ -1,3 +1,4 @@
+import { useRoutePending } from '@/hooks/use-route-pending'
 import { useId } from 'react'
 import { createFileRoute, Link } from '@tanstack/react-router'
 import { ChevronRight } from 'lucide-react'
@@ -123,8 +124,10 @@ function SourcesHealthPage() {
   const { data, isLoading, isError, refetch } = useJobSourceHealth()
   const fresh = useFreshness()
 
+  const { pending, showSkeleton } = useRoutePending(isLoading)
+
   return (
-    <div className="flex max-w-3xl flex-col gap-4" data-testid="job-source-admin-list">
+    <div className="flex w-full max-w-3xl flex-col gap-4" data-testid="job-source-admin-list">
       <p className="text-sm text-muted-foreground">
         <Trans>
           Стан зовнішніх джерел вакансій: що зараз справне, наскільки свіжі дані та з якою
@@ -134,7 +137,7 @@ function SourcesHealthPage() {
 
       <AiLimitsNotice notice={data?.sourcingNotice} testId="job-source-admin-ai-limits" />
 
-      {isLoading && (
+      {showSkeleton && (
         <div className="space-y-2">
           {[0, 1, 2].map((i) => (
             <Skeleton key={i} className="h-16 w-full" />
@@ -142,7 +145,7 @@ function SourcesHealthPage() {
         </div>
       )}
 
-      {isError && !isLoading && (
+      {isError && !pending && (
         <div
           role="alert"
           className="flex flex-col items-start gap-2 rounded-lg border border-destructive/40 px-4 py-3 text-sm text-destructive"
@@ -157,7 +160,7 @@ function SourcesHealthPage() {
         </div>
       )}
 
-      {!isLoading && !isError && (
+      {!pending && !isError && (
         <div className="flex flex-col gap-2">
           {data?.items.map((source) => (
             <SourceRow key={source.id} source={source} fresh={fresh} />

@@ -8,7 +8,7 @@
  */
 import { act, render, screen, waitFor } from '@testing-library/react'
 import userEvent, { PointerEventsCheckLevel } from '@testing-library/user-event'
-import type { ComponentProps } from 'react'
+import type { ComponentProps, ReactNode } from 'react'
 import {
   afterEach,
   beforeAll,
@@ -231,5 +231,39 @@ describe('BottomSheet snap point', () => {
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
     view.rerender(sheet(true))
     await offset('400px')
+  })
+})
+
+// The scroll container's bottom padding: a footer owns the safe-area inset, a sheet without one
+// pads by it. happy-dom has no layout, so the class names are the observable contract.
+describe('BottomSheet content bottom padding', () => {
+  const SAFE_BOTTOM_PAD = 'pb-[max(1rem,var(--sheet-safe-bottom,env(safe-area-inset-bottom)))]'
+
+  async function renderContent(footer?: ReactNode) {
+    render(
+      <BottomSheet open onOpenChange={vi.fn()} title="T" dismissible footer={footer}>
+        <p>Body</p>
+      </BottomSheet>,
+      { wrapper: I18nTestProvider },
+    )
+    const dialog = await screen.findByRole('dialog')
+    // eslint-disable-next-line testing-library/no-node-access -- the scroll container has no role or test id; it is the dialog's descendant that carries the padding class
+    const content = dialog.querySelector<HTMLElement>('.overscroll-contain')
+    expect(content).not.toBeNull()
+    return content as HTMLElement
+  }
+
+  it('uses plain bottom padding when a footer is present', async () => {
+    const content = await renderContent(<button type="button">Save</button>)
+
+    expect(content).toHaveClass('pb-4')
+    expect(content).not.toHaveClass(SAFE_BOTTOM_PAD)
+  })
+
+  it('pads the bottom by the safe-area inset when there is no footer', async () => {
+    const content = await renderContent(undefined)
+
+    expect(content).toHaveClass(SAFE_BOTTOM_PAD)
+    expect(content).not.toHaveClass('pb-4')
   })
 })

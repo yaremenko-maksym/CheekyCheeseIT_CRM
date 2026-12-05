@@ -4,6 +4,7 @@ import type { ReactElement } from 'react'
 import type { InvoiceListItem } from '@crm/shared'
 import { loadCatalog, I18nTestProvider } from '@/test/i18n'
 import { InvoiceCard } from '../invoice-card'
+import { firstPaintOpacity } from '@/test/motion'
 
 beforeAll(async () => {
   await loadCatalog('uk')
@@ -26,6 +27,12 @@ const baseInvoice: InvoiceListItem = {
 }
 
 describe('InvoiceCard', () => {
+  it('paints at full opacity, with no entrance fade', () => {
+    render(<InvoiceCard invoice={baseInvoice} onOpen={vi.fn()} />)
+    const card = screen.getByTestId(`invoice-card-${baseInvoice.transactionId}`)
+    expect(firstPaintOpacity(card, 1)).toBe('1')
+  })
+
   it('renders the SENIOR payout type badge with the uk label', () => {
     render(<InvoiceCard invoice={baseInvoice} onOpen={vi.fn()} />)
     // task-i18n-stage3d-pr4: `getInvoiceTypeLabel` (legacy Russian export)

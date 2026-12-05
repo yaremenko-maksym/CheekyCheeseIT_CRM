@@ -4,7 +4,7 @@ export const SHELL_CONTENT_ID = 'app-content'
 // Chrome geometry shared by the loaded shell and the session-loading placeholder (`ShellLoading`), so
 // the chrome and the content offset are identical before and after the session resolves (OD-4).
 export const SHELL_CONTENT_CLASS =
-  'outline-none flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain bg-background pr-[var(--safe-right)] pl-[var(--safe-left)] sm:pl-0 pb-[calc(50px+16px+var(--safe-bottom))] sm:pb-[var(--safe-bottom)]'
+  'outline-none flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain bg-background pr-[var(--safe-right)] pl-[var(--safe-left)] sm:pl-0 pb-[calc(var(--mobile-tab-height)+16px+var(--safe-bottom))] sm:pb-[var(--safe-bottom)]'
 export const TOP_BAR_CLASS = {
   mobile:
     'relative flex items-center gap-2 border-b border-border/60 h-[calc(44px+var(--safe-top))] bg-card/95 px-1 pt-[var(--safe-top)] backdrop-blur-[20px] [@media(prefers-reduced-transparency:reduce)]:bg-card',

@@ -270,7 +270,7 @@ export const TransactionRow = forwardRef<HTMLTableRowElement, TransactionRowProp
     return (
       <m.tr
         ref={ref}
-        initial={{ opacity: 0, y: -4 }}
+        initial={false}
         // task-soft-delete-and-money-audit: a deleted row (visible only to
         // ADMIN via the «показать удалённые» toggle) is dimmed —
         // motion's `animate.opacity` is an inline style, so a Tailwind

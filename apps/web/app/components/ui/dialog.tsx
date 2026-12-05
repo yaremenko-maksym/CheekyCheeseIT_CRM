@@ -63,18 +63,27 @@ const DialogContent = React.forwardRef<
         <DialogPrimitive.Content
           ref={ref}
           className={cn(
-            'fixed left-[50%] top-[50%] z-50 grid w-full max-w-lg translate-x-[-50%] translate-y-[-50%] gap-4 border border-border bg-card p-6 shadow-xl duration-200 data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 data-[state=closed]:zoom-out-95 data-[state=open]:zoom-in-95 data-[state=closed]:slide-out-to-left-1/2 data-[state=closed]:slide-out-to-top-[48%] data-[state=open]:slide-in-from-left-1/2 data-[state=open]:slide-in-from-top-[48%] motion-reduce:data-[state=open]:animate-none motion-reduce:data-[state=closed]:animate-none sm:rounded-xl',
+            'fixed left-[50%] top-[var(--modal-center-y)] z-50 grid max-h-[calc(var(--modal-height)-1rem)] w-full grid-rows-[minmax(0,1fr)] max-w-lg translate-x-[-50%] translate-y-[-50%] gap-4 border border-border bg-card p-6 shadow-xl duration-200 data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 data-[state=closed]:zoom-out-95 data-[state=open]:zoom-in-95 data-[state=closed]:slide-out-to-left-1/2 data-[state=closed]:slide-out-to-top-[48%] data-[state=open]:slide-in-from-left-1/2 data-[state=open]:slide-in-from-top-[48%] motion-reduce:data-[state=open]:animate-none motion-reduce:data-[state=closed]:animate-none sm:rounded-xl',
             className,
           )}
           onOpenAutoFocus={captureOpener}
           onCloseAutoFocus={returnFocus}
           {...props}
         >
-          {children}
+          {/* The body scrolls, not the frame, so the absolute close control stays in view in a tall
+              dialog. It inherits the frame's layout (grid or a caller's flex column) so children
+              lay out as before; -m-1 p-1 keeps edge focus rings clear of the scroll clip. */}
+          <div
+            data-slot="dialog-body"
+            className="-m-1 min-h-0 overflow-y-auto p-1 [align-items:inherit] [display:inherit] [flex-direction:inherit] [gap:inherit] [justify-items:inherit]"
+          >
+            {children}
+          </div>
           {showCloseButton ? (
             // 44 px hit area, icon centred where the 24 px control used to sit.
             <DialogPrimitive.Close
               aria-label={t`Закрити`}
+              data-testid="dialog-close"
               className="absolute right-0.5 top-0.5 flex h-11 w-11 items-center justify-center rounded-sm opacity-70 ring-offset-background transition-opacity hover:opacity-100 focus:outline-none focus:ring-2 focus:ring-inset focus:ring-ring focus:ring-offset-2 disabled:pointer-events-none data-[state=open]:bg-accent data-[state=open]:text-muted-foreground"
             >
               <X className="h-4 w-4 shrink-0" aria-hidden />

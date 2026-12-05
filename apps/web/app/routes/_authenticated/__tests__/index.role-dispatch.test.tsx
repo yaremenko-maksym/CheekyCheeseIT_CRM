@@ -66,10 +66,11 @@ const EXPECTED: Record<SessionUser['role'], { testId: string; redirect: string |
 }
 
 describe('/ — role dispatch', () => {
-  it.each(Object.entries(EXPECTED))('%s', (role, { testId, redirect }) => {
+  it.each(Object.entries(EXPECTED))('%s', async (role, { testId, redirect }) => {
     auth.user = { role }
     render(<CrmDashboard />, { wrapper })
-    expect(screen.getByTestId(testId)).toBeInTheDocument()
+    // The loading skeleton appears only after the 180 ms route-pending delay (useRoutePending).
+    expect(await screen.findByTestId(testId)).toBeInTheDocument()
     expect(mockNavigate.mock.calls).toEqual(
       redirect === null ? [] : [[{ to: redirect, replace: true }]],
     )

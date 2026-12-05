@@ -89,7 +89,7 @@ export function ProjectOverviewTab({
 
   return (
     <>
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2 animate-in fade-in-0 slide-in-from-bottom-3 duration-300 delay-[80ms] fill-mode-backwards ease-out">
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
         {/* Details card */}
         <Card className="min-w-0 border-border/40">
           <CardHeader className="pb-3">

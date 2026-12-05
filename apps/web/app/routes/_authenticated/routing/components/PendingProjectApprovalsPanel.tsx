@@ -121,7 +121,7 @@ export function PendingProjectApprovalsPanel() {
   if (visiblePending.length === 0) return null
 
   return (
-    <m.div initial={card.hidden} animate={card.show}>
+    <m.div initial={false} animate={card.show}>
       <Card className="border-amber-500/20" data-testid="pending-project-approvals-panel">
         <CardHeader className="px-5 pb-2 pt-4">
           <div className="flex items-center gap-2">

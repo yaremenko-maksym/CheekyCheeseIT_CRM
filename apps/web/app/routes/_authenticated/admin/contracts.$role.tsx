@@ -1,3 +1,4 @@
+import { useRoutePending } from '@/hooks/use-route-pending'
 import { createFileRoute, useNavigate } from '@tanstack/react-router'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Trans, useLingui } from '@lingui/react/macro'
@@ -400,11 +401,15 @@ function ContractEditorPage() {
   // Revoke on unmount.
   useEffect(() => revokePdfUrl, [revokePdfUrl])
 
+  const { pending, showSkeleton } = useRoutePending(isLoading)
+
   if (!parsed.success) {
     return null
   }
 
-  if (isLoading) {
+  if (pending && !showSkeleton) return <div className="min-h-40" aria-busy="true" />
+
+  if (pending) {
     return (
       <div className="space-y-4">
         <Skeleton className="h-8 w-48" />
@@ -525,8 +530,7 @@ function ContractEditorPage() {
       {/* Preview modal — document-style render of the final template */}
       <Dialog open={showPreview} onOpenChange={setShowPreview}>
         <DialogContent
-          className="max-w-4xl w-full"
-          style={{ maxHeight: '90vh', display: 'flex', flexDirection: 'column' }}
+          className="flex max-h-[calc(var(--modal-height)-1rem)] w-full max-w-4xl flex-col"
           data-testid="preview-dialog"
         >
           <DialogHeader>

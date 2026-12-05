@@ -36,6 +36,7 @@ import { render, screen } from '@testing-library/react'
 import { describe, expect, it, vi, beforeEach } from 'vitest'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { loadCatalog, I18nTestProvider } from '@/test/i18n'
+import { expectRoutePendingPhases } from '@/test/route-pending'
 
 const mockNavigate = vi.fn()
 
@@ -67,17 +68,6 @@ vi.mock('@/context/auth', () => ({
 
 vi.mock('@/hooks/use-active-team', () => ({
   useActiveTeam: () => ({ team: null, isTeamless: false, isLoading: false }),
-}))
-
-vi.mock('motion/react', () => ({
-  m: {
-    div: ({
-      children,
-      ...props
-    }: React.HTMLAttributes<HTMLDivElement> & { children?: React.ReactNode }) => (
-      <div {...props}>{children}</div>
-    ),
-  },
 }))
 
 vi.mock('../components/KanbanColumn', () => ({
@@ -191,6 +181,30 @@ describe('/interviews — the job-sourcing entry point is gone (task-sources-07c
 
 // PR #1526 (ACCOUNTANT removal): the page guard admits exactly ADMIN, SENIOR,
 // JUNIOR and HR; DROP (and the retired ACCOUNTANT) are redirected away.
+describe('/interviews — loading and first paint', () => {
+  it('shows no skeleton before the pending delay, then the skeleton while interviews load', async () => {
+    // A SENIOR's board query starts at once (an ADMIN's waits for the seniors list).
+    vi.mocked(useAuth).mockReturnValue({
+      user: { id: 'senior-uuid-1', role: 'SENIOR' },
+      isLoading: false,
+    } as ReturnType<typeof useAuth>)
+    vi.mocked(api.get).mockReturnValue(new Promise(() => {}))
+    renderPage()
+    await expectRoutePendingPhases()
+    expect(screen.queryByTestId('kanban-column-stub')).toBeNull()
+  })
+
+  it('paints the header and the kanban board at full opacity, with no entrance fade', async () => {
+    renderPage()
+    const columns = await screen.findAllByTestId('kanban-column-stub')
+    for (const column of columns) expect(column.parentElement?.style.opacity).toBe('1')
+    expect(columns.at(0)?.parentElement?.parentElement?.style.opacity).toBe('1')
+    // The header bar: the «Нова співбесіда» button sits in its single row.
+    const create = screen.getByRole('button', { name: /Нова співбесіда/ })
+    expect(create.parentElement?.parentElement?.style.opacity).toBe('1')
+  })
+})
+
 describe('/interviews — route guard', () => {
   it.each(['ADMIN', 'SENIOR', 'JUNIOR', 'HR'] as const)('%s is admitted (no redirect)', (role) => {
     vi.mocked(useAuth).mockReturnValue({

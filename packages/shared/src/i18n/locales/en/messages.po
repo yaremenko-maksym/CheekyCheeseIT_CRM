@@ -5728,6 +5728,7 @@ msgid "Почніть вводити: React, Node.js…"
 msgstr "Start typing: React, Node.js…"
 
 #: apps/web/app/components/job-queue/JobQueueList.tsx
+#: apps/web/app/routes/_authenticated/documents/components/DocumentsListSection.tsx
 msgid "Показати ще"
 msgstr "Show more"
 

@@ -7,11 +7,13 @@
  * Data never arrives (`api.get` stays pending), so each page renders its
  * loading state; only the guard decision is under test here.
  */
-import { render } from '@testing-library/react'
+import { render, screen } from '@testing-library/react'
 import { describe, expect, it, vi, beforeEach } from 'vitest'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import type { SessionUser } from '@crm/shared'
 import { loadCatalog, I18nTestProvider } from '@/test/i18n'
+import { expectRoutePendingPhases, firstSkeletonBlock } from '@/test/route-pending'
+import { firstPaintOpacity } from '@/test/motion'
 
 const { navigateMock, viewer } = vi.hoisted(() => ({
   navigateMock: vi.fn(),
@@ -107,5 +109,35 @@ describe.each(PAGES)('$name — route guard', ({ route, allowed }) => {
   it.each(ALL_ROLES.filter((r) => !allowed.includes(r)))('redirects %s away', (role) => {
     renderPage(route, role)
     expect(navigateMock).toHaveBeenCalledWith(expect.objectContaining({ replace: true }))
+  })
+})
+
+describe.each(PAGES)('$name — loading', ({ route }) => {
+  it('shows no skeleton before the pending delay, then the skeleton while data loads', async () => {
+    renderPage(route, 'ADMIN')
+    await expectRoutePendingPhases()
+  })
+})
+
+// Legacy pages in the v2 shell drop their entrance fades: each motion wrapper paints its final
+// opacity on the first frame. Ancestor depths are each page's own markup.
+describe('legacy pages paint without an entrance fade', () => {
+  it('/users: the toolbar and the table', async () => {
+    renderPage(UsersRoute, 'ADMIN')
+    await expectRoutePendingPhases()
+    const search = screen.getByPlaceholderText('Пошук за ім’ям, email, Telegram, технологіями…')
+    expect(firstPaintOpacity(search, 4)).toBe('1')
+    expect(firstPaintOpacity(firstSkeletonBlock(), 5)).toBe('1')
+  })
+
+  it('/team: the list', async () => {
+    renderPage(TeamsRoute, 'ADMIN')
+    await expectRoutePendingPhases()
+    expect(firstPaintOpacity(firstSkeletonBlock(), 1)).toBe('1')
+  })
+
+  it('/documents: the ADMIN status filter', () => {
+    renderPage(DocumentsRoute, 'ADMIN')
+    expect(firstPaintOpacity(screen.getByTestId('documents-status-tabs'), 1)).toBe('1')
   })
 })

@@ -1,3 +1,4 @@
+import { useRoutePending } from '@/hooks/use-route-pending'
 import { createFileRoute } from '@tanstack/react-router'
 import { StickyPageHeader } from '@/components/crm/StickyPageHeader'
 import { useQuery } from '@tanstack/react-query'
@@ -229,6 +230,8 @@ function FinancePage() {
   // gated at the layout level (see use-role-guard.ts), so this is
   // defense-in-depth, not the only line standing between a denied viewer and
   // this page.
+  const { pending: pendingTransactions, showSkeleton } = useRoutePending(txLoading)
+
   if (denied) return null
 
   // Drop role - phase 2. DROP gets their own dedicated finance cabinet that
@@ -249,7 +252,7 @@ function FinancePage() {
           <div className="space-y-6">
             <Card>
               <CardContent className="p-0">
-                {txLoading ? (
+                {pendingTransactions && !showSkeleton ? null : pendingTransactions ? (
                   <div className="p-6 space-y-3">
                     {Array.from({ length: 3 }).map((_, i) => (
                       <Skeleton key={i} className="h-12 rounded-lg" />
@@ -332,7 +335,7 @@ function FinancePage() {
             <div className="space-y-6">
               <Card>
                 <CardContent className="p-0">
-                  {txLoading ? (
+                  {pendingTransactions && !showSkeleton ? null : pendingTransactions ? (
                     <div className="p-6 space-y-3">
                       {Array.from({ length: 3 }).map((_, i) => (
                         <Skeleton key={i} className="h-12 rounded-lg" />
@@ -508,33 +511,35 @@ function FinancePage() {
           {/* Transactions table */}
           <Card>
             <CardContent className="p-0">
-              <TransactionsTable
-                transactions={transactions}
-                loading={txLoading}
-                role={role}
-                rates={rates}
-                currentUserId={userId}
-                {...(deepLinkStatus ? { initialStatus: deepLinkStatus } : {})}
-                onValidate={setValidateTx}
-                onEdit={setEditTx}
-                onAdminEdit={setAdminEditTx}
-                onDelete={setDeleteTx}
-                onPaySalary={setPaySalaryTx}
-                onAddSalaryPart={openSalaryPart}
-                onSettleSeniorPayout={onSettleSeniorPayout}
-                onOpenPayoutDetail={openPayoutDetail}
-                {...(isSenior ? { onInitiatePayout: openPayoutDialogForTx } : {})}
-                onConfirmPayout={setConfirmPayoutTx}
-                onAttachReceipt={setAttachReceiptTx}
-                onDetail={setDetailTx}
-                {...(isAdmin ? { onRestore: setRestoreTx } : {})}
-                {...(canSeeDeleted
-                  ? {
-                      showDeleted,
-                      onToggleShowDeleted: () => setShowDeleted((v) => !v),
-                    }
-                  : {})}
-              />
+              {(!pendingTransactions || showSkeleton) && (
+                <TransactionsTable
+                  transactions={transactions}
+                  loading={pendingTransactions}
+                  role={role}
+                  rates={rates}
+                  currentUserId={userId}
+                  {...(deepLinkStatus ? { initialStatus: deepLinkStatus } : {})}
+                  onValidate={setValidateTx}
+                  onEdit={setEditTx}
+                  onAdminEdit={setAdminEditTx}
+                  onDelete={setDeleteTx}
+                  onPaySalary={setPaySalaryTx}
+                  onAddSalaryPart={openSalaryPart}
+                  onSettleSeniorPayout={onSettleSeniorPayout}
+                  onOpenPayoutDetail={openPayoutDetail}
+                  {...(isSenior ? { onInitiatePayout: openPayoutDialogForTx } : {})}
+                  onConfirmPayout={setConfirmPayoutTx}
+                  onAttachReceipt={setAttachReceiptTx}
+                  onDetail={setDetailTx}
+                  {...(isAdmin ? { onRestore: setRestoreTx } : {})}
+                  {...(canSeeDeleted
+                    ? {
+                        showDeleted,
+                        onToggleShowDeleted: () => setShowDeleted((v) => !v),
+                      }
+                    : {})}
+                />
+              )}
             </CardContent>
           </Card>
 

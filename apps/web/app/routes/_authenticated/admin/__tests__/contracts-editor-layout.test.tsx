@@ -26,6 +26,7 @@ import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi, beforeEach } from 'vitest'
 import type { CustomVariable } from '@crm/shared'
 import { loadCatalog, I18nTestProvider } from '@/test/i18n'
+import { expectRoutePendingPhases } from '@/test/route-pending'
 
 // ─── Mocks ────────────────────────────────────────────────────────────────────
 
@@ -280,6 +281,14 @@ describe('ContractEditorPage layout', () => {
     },
   )
 
+  it('shows no skeleton before the pending delay, then the skeleton while the template loads', async () => {
+    const { useQuery } = vi.mocked(await import('@tanstack/react-query'))
+    useQuery.mockReturnValue({ data: undefined, isLoading: true } as ReturnType<typeof useQuery>)
+    await renderContractEditor()
+    await expectRoutePendingPhases()
+    expect(screen.queryByTestId('contract-editor-wrapper')).not.toBeInTheDocument()
+  })
+
   it('renders full-width editor wrapper (not 2-column grid)', async () => {
     await renderContractEditor()
     await resolveFlushPromises()
@@ -522,6 +531,14 @@ describe('TosNewPage layout', () => {
       },
       isLoading: false,
     } as ReturnType<typeof useQuery>)
+  })
+
+  it('shows no skeleton before the pending delay, then the skeleton while the current ToS loads', async () => {
+    const { useQuery } = vi.mocked(await import('@tanstack/react-query'))
+    useQuery.mockReturnValue({ data: undefined, isLoading: true } as ReturnType<typeof useQuery>)
+    await renderTosPage()
+    await expectRoutePendingPhases()
+    expect(screen.queryByTestId('tos-editor-wrapper')).not.toBeInTheDocument()
   })
 
   it('renders full-width editor wrapper for ToS', async () => {

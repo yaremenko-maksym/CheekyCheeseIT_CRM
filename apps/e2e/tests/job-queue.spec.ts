@@ -456,7 +456,10 @@ test.describe('scenario 13 — mobile 375 px (mocked)', () => {
     expect(box).not.toBeNull()
     expect(box!.x).toBeLessThanOrEqual(0)
     expect(box!.width).toBeGreaterThanOrEqual(375)
-    expect(box!.height).toBeGreaterThanOrEqual(812 - 1)
+    // the card stops at the mobile tab bar's top edge (Task 0.13 sizing), not at the viewport bottom
+    const tabBar = await page.getByTestId('mobile-tab-bar').boundingBox()
+    expect(tabBar).not.toBeNull()
+    expect(Math.abs(box!.y + box!.height - tabBar!.y)).toBeLessThanOrEqual(1)
     expect(await noHorizontalScroll()).toBe(true)
     await expectMinTarget(page, `job-queue-submit-${MOCK_IDS.seniorA}`)
 
