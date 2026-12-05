@@ -22,7 +22,14 @@ import {
   DialogTitle,
 } from '@/components/ui/crm-dialog'
 import { financeApi } from '../../api'
-import { ROW_WRITE_NETWORK_MODE, isUnknownOutcome, trackRowWrite } from '../../row-writes'
+import {
+  ROW_WRITE_NETWORK_MODE,
+  acknowledgeRowWrite,
+  getRowWrite,
+  isUnknownOutcome,
+  trackRowWrite,
+  useRowWritesSnapshot,
+} from '../../row-writes'
 import { formatTxOrCreated } from '../../utils/tx-date'
 import { fmtAmount, STATUS_COLORS, STATUS_LABEL_MESSAGES } from '../../constants'
 import {
@@ -251,7 +258,11 @@ export function CompanySharePayoutModal({
     // §9.2: one request over every selected income; they share its pending / unknown life.
     mutationFn: () =>
       trackRowWrite(selectedTxs, () =>
-        financeApi.createPayoutRequest({ transactionIds: [...selected], txDate: payoutDate }),
+        financeApi.createPayoutRequest({
+          // SOL5-M-3: send exactly the guarded rows; a selected id a refetch dropped is not sent.
+          transactionIds: selectedTxs.map((tx) => tx.id),
+          txDate: payoutDate,
+        }),
       ),
     onError: (err) => {
       if (isUnknownOutcome(err)) handleClose()
@@ -327,6 +338,10 @@ export function CompanySharePayoutModal({
     })
   }
 
+  // SOL5-M-4: a request whose outcome is unknown holds its incomes; the dashboards that open this
+  // modal show no row marker, so the hold is named here, with «Оновити» / «Зрозуміло» (A-3).
+  useRowWritesSnapshot()
+  const heldUnknown = selectedTxs.filter((tx) => getRowWrite(tx.id)?.phase === 'unknown')
   const createError =
     createMutation.error instanceof Error && !isUnknownOutcome(createMutation.error)
       ? createMutation.error.message
@@ -638,6 +653,35 @@ export function CompanySharePayoutModal({
                     </div>
                   ))}
 
+                {heldUnknown.length > 0 && (
+                  <div
+                    role="alert"
+                    data-testid="company-share-unknown"
+                    className="flex flex-col gap-2 rounded-lg border border-amber-500/40 bg-amber-500/10 p-3 text-sm"
+                  >
+                    <p>{t`Невідомо, чи зміну збережено`}</p>
+                    <div className="flex gap-2">
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        className="h-11 sm:h-8"
+                        onClick={() => void qc.invalidateQueries({ queryKey: ['transactions'] })}
+                      >
+                        {t`Оновити`}
+                      </Button>
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="ghost"
+                        className="h-11 sm:h-8"
+                        onClick={() => heldUnknown.forEach((tx) => acknowledgeRowWrite(tx.id))}
+                      >
+                        {t`Зрозуміло`}
+                      </Button>
+                    </div>
+                  </div>
+                )}
                 {createError && (
                   <p role="alert" className="text-xs text-destructive">
                     {createError}

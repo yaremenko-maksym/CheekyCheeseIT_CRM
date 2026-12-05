@@ -44,6 +44,7 @@ function render(ui: ReactElement): RenderResult {
 const invalidateQueriesMock = vi.fn()
 let capturedMutationFn: (() => Promise<unknown>) | undefined
 let capturedOnSuccess: (() => void) | undefined
+let capturedOnSuccessArgs: ((data: unknown, txId: string) => void) | undefined
 let mutationError: unknown = null
 const resetMock = vi.fn()
 
@@ -61,6 +62,7 @@ vi.mock('@tanstack/react-query', async (importOriginal) => {
     }) => {
       capturedMutationFn = mutationFn
       capturedOnSuccess = onSuccess
+      capturedOnSuccessArgs = onSuccess as unknown as (data: unknown, txId: string) => void
       return {
         // mutate() runs the real mutationFn so the test can assert which api
         // method (confirmPayout vs manualConfirmPayout) gets called.
@@ -456,5 +458,18 @@ describe('ConfirmPayoutDialog — a failure does not follow to the next payout (
     resetMock.mockClear()
     rerender(<ConfirmPayoutDialog tx={makeTx({ id: 'other-payout' })} onClose={vi.fn()} />)
     expect(resetMock).toHaveBeenCalled()
+  })
+})
+
+describe('ConfirmPayoutDialog — a late result belongs to its own payout (SOL5-M-5)', () => {
+  it('a late success of the first payout does not close the dialog now showing another payout', () => {
+    const onClose = vi.fn()
+    const first = makeTx({ id: 'first-payout' })
+    const { rerender } = render(<ConfirmPayoutDialog tx={first} onClose={onClose} />)
+    rerender(<ConfirmPayoutDialog tx={makeTx({ id: 'second-payout' })} onClose={onClose} />)
+    capturedOnSuccessArgs?.(undefined, 'first-payout')
+    expect(onClose).not.toHaveBeenCalled()
+    capturedOnSuccessArgs?.(undefined, 'second-payout')
+    expect(onClose).toHaveBeenCalledTimes(1)
   })
 })

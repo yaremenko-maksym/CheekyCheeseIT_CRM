@@ -34,6 +34,7 @@ import {
   getRowWrite,
   isUnknownOutcome,
   trackRowWrite,
+  useRowWritesSnapshot,
 } from '../../row-writes'
 import { ReceiptPanel } from './receipt-panel'
 import {
@@ -96,7 +97,12 @@ export function ValidateDialog({
   /** Індекс поточної tx у черзі (або -1, якщо немає). */
   const currentIndex = tx ? queue.findIndex((q) => q.id === tx.id) : -1
   /** Скільки ще лишилось підтвердити (включно з поточною). */
-  const remainingCount = currentIndex >= 0 ? queue.length - currentIndex : queue.length
+  // SOL5-L-1: held rows are skipped when advancing (SOL4-M-2), so they are not counted either.
+  useRowWritesSnapshot()
+  const remainingCount =
+    currentIndex >= 0
+      ? 1 + queue.slice(currentIndex + 1).filter((q) => !getRowWrite(q.id)).length
+      : queue.length
 
   /** Після успішної дії — перейти до наступної або закрити. */
   const handleActionSuccess = () => {
@@ -164,7 +170,7 @@ export function ValidateDialog({
 
           <CrmDialogBody className="space-y-4 pb-4">
             {/* Queue progress indicator — shown when more than 1 tx in queue */}
-            {queue.length > 1 && (
+            {remainingCount > 1 && (
               <div
                 className="flex items-center gap-2 rounded-md border border-border bg-muted/30 px-3 py-2 text-xs text-muted-foreground"
                 data-testid="validate-queue-indicator"

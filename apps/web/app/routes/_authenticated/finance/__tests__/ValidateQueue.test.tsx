@@ -211,6 +211,28 @@ describe('ValidateDialog — queue behaviour (AC2)', () => {
     resetRowWrites()
   })
 
+  it('SOL5-L-1: the remaining count leaves out held rows', async () => {
+    const [tx1, tx2, tx3] = [makeTx('tx-1'), makeTx('tx-2'), makeTx('tx-3')]
+    resetRowWrites()
+    await trackRowWrite(tx2, () =>
+      Promise.reject(Object.assign(new Error('x'), { response: { status: 504 } })),
+    ).catch(() => undefined)
+    renderDialog({ tx: tx1, queue: [tx1, tx2, tx3] })
+    expect(screen.getByTestId('validate-queue-remaining')).toHaveTextContent('2')
+    resetRowWrites()
+  })
+
+  it('SOL5-L-1: with only held rows after this one, no queue is promised', async () => {
+    const [tx1, tx2] = [makeTx('tx-1'), makeTx('tx-2')]
+    resetRowWrites()
+    await trackRowWrite(tx2, () =>
+      Promise.reject(Object.assign(new Error('x'), { response: { status: 504 } })),
+    ).catch(() => undefined)
+    renderDialog({ tx: tx1, queue: [tx1, tx2] })
+    expect(screen.queryByTestId('validate-queue-indicator')).toBeNull()
+    resetRowWrites()
+  })
+
   it('SOL4-M-2: when only held rows remain, the dialog closes', async () => {
     const [tx1, tx2] = [makeTx('tx-1'), makeTx('tx-2')]
     resetRowWrites()

@@ -23,7 +23,7 @@
  * dialog's own static text (title, labels, method names, hints, the
  * NEVER-reached fallback) is translated.
  */
-import { useEffect, useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { AxiosError } from 'axios'
 import { ExternalLink, Coins, Banknote, Gem } from 'lucide-react'
@@ -135,10 +135,16 @@ export function ConfirmPayoutDialog({ tx, onClose }: ConfirmPayoutDialogProps) {
   // DTOs (`confirmPayout` → {payout, confirmed}; `manualConfirmPayout` →
   // PayoutRequestDto) and `onSuccess` ignores the payload, so we await + drop
   // the result to give `useMutation` a single, unambiguous mutationFn type.
+  // SOL5-M-5: a result closes the dialog only while it still shows the payout it was sent for;
+  // a late answer for a payout closed earlier must not close the one shown now.
+  const shownTxId = useRef<string | null>(null)
+  useEffect(() => {
+    shownTxId.current = tx?.id ?? null
+  }, [tx?.id])
   const mutation = useMutation({
     // SOL3-H-1: run even offline so `trackRowWrite` refuses; the default would queue it.
     networkMode: ROW_WRITE_NETWORK_MODE,
-    mutationFn: async (): Promise<void> => {
+    mutationFn: async (_txId: string): Promise<void> => {
       const trimmed = txHash.trim()
       // Compare on `method` directly (not the `isCompanyAccount` alias) so TS
       // narrows `method` to `PayoutMethod` in the else branch below.
@@ -185,7 +191,7 @@ export function ConfirmPayoutDialog({ tx, onClose }: ConfirmPayoutDialogProps) {
         }),
       )
     },
-    onSuccess: () => {
+    onSuccess: (_data, txId) => {
       toast.success(
         isCompanyAccount ? t`Оплату зараховано на рахунок компанії` : t`Оплату підтверджено`,
       )
@@ -194,9 +200,9 @@ export function ConfirmPayoutDialog({ tx, onClose }: ConfirmPayoutDialogProps) {
       // Company-account balance feeds the Statistics KPI — refresh it so the
       // balance reflects the new credit immediately.
       void qc.invalidateQueries({ queryKey: ['company-account'] })
-      handleClose()
+      if (txId === shownTxId.current) handleClose()
     },
-    onError: (err: unknown) => {
+    onError: (err: unknown, txId) => {
       // Surface backend message when available — covers 400 (wrong type /
       // already confirmed / unknown recipient / missing txHash for crypto),
       // 403 (RBAC). Falls back to the generic copy when the error has no
@@ -206,7 +212,7 @@ export function ConfirmPayoutDialog({ tx, onClose }: ConfirmPayoutDialogProps) {
       // response) is.
       // §9.2 unknown outcome: close without a toast; the row carries the marker.
       if (isUnknownOutcome(err)) {
-        handleClose()
+        if (txId === shownTxId.current) handleClose()
         return
       }
       // A definite failure shows inline above the primary (§9.2), from `mutation.error` below.
@@ -464,7 +470,7 @@ export function ConfirmPayoutDialog({ tx, onClose }: ConfirmPayoutDialogProps) {
             <Trans>Скасувати</Trans>
           </Button>
           <Button
-            onClick={() => mutation.mutate()}
+            onClick={() => tx && mutation.mutate(tx.id)}
             disabled={!canSubmit}
             data-testid="confirm-payout-submit"
             data-track="confirm-payout"

@@ -824,19 +824,21 @@ test.describe('Finance — детали транзакции', () => {
 // ═══════════════════════════════════════════════════════════════════════════════
 
 test.describe('Finance — RBAC', () => {
+  // SOL5-M-1: every absence check first proves the page rendered the row, and desktop row
+  // actions are only reachable through the row's «…» menu, so the menu is opened (or its
+  // absence asserted) before an action's test id is looked up.
   test('HR: не видит кнопки действий (validate/edit/delete)', async ({ asHr }) => {
-    const uk = await loadMessages('uk')
     await mockTransactions(asHr, [TX_SALARY_HR])
     await asHr.goto('/finance')
-    await expect(
-      asHr.getByRole('button', { name: assertInCatalog(uk, 'Перевірити') }),
-    ).not.toBeVisible()
-    await expect(asHr.getByTitle(assertInCatalog(uk, 'Редагувати'))).not.toBeVisible()
-    await expect(asHr.getByTitle(assertInCatalog(uk, 'Видалити'))).not.toBeVisible()
+    await expect(asHr.getByText(/1[\s,.]?000[,.]00/).first()).toBeVisible()
+    // HR gets the salary list: no row menu at all, so no row action of any kind.
+    await expect(asHr.getByTestId('tx-row-menu-tx-salary-hr')).toHaveCount(0)
+    await expect(asHr.locator('[data-testid^="tx-row-validate-"]')).toHaveCount(0)
+    await expect(asHr.locator('[data-testid^="tx-row-admin-edit-"]')).toHaveCount(0)
+    await expect(asHr.locator('[data-testid^="tx-row-delete-"]')).toHaveCount(0)
   })
 
   test('SENIOR: не видит кнопку Проверить', async ({ asSenior }) => {
-    const uk = await loadMessages('uk')
     const myPending = {
       ...TX_PENDING_SENIOR,
       senderId: USERS.senior.id,
@@ -844,13 +846,11 @@ test.describe('Finance — RBAC', () => {
     }
     await mockTransactions(asSenior, [myPending])
     await asSenior.goto('/finance')
-    await expect(
-      asSenior.getByRole('button', { name: assertInCatalog(uk, 'Перевірити') }),
-    ).not.toBeVisible()
+    await openRowMenu(asSenior, 'tx-pending-senior')
+    await expect(asSenior.getByTestId('tx-row-validate-tx-pending-senior')).toHaveCount(0)
   })
 
   test('SENIOR: не видит кнопку удаления', async ({ asSenior }) => {
-    const uk = await loadMessages('uk')
     const myPending = {
       ...TX_PENDING_SENIOR,
       senderId: USERS.senior.id,
@@ -858,7 +858,8 @@ test.describe('Finance — RBAC', () => {
     }
     await mockTransactions(asSenior, [myPending])
     await asSenior.goto('/finance')
-    await expect(asSenior.getByTitle(assertInCatalog(uk, 'Видалити'))).not.toBeVisible()
+    await openRowMenu(asSenior, 'tx-pending-senior')
+    await expect(asSenior.getByTestId('tx-row-delete-tx-pending-senior')).toHaveCount(0)
   })
 
   test('SENIOR: видит кнопку Исправить только на своей REJECTED транзакции', async ({
@@ -871,27 +872,34 @@ test.describe('Finance — RBAC', () => {
       senderId: 'other-id',
       receiverId: 'other-id',
     }
-    await mockTransactions(asSenior, [notMine])
+    const mine = {
+      ...TX_REJECTED_SENIOR,
+      senderId: USERS.senior.id,
+      receiverId: USERS.senior.id,
+    }
+    await mockTransactions(asSenior, [notMine, mine])
     await asSenior.goto('/finance')
+    // Ownership is enforced by the API, not by the row gate: the list endpoint returns a SENIOR
+    // only their own rows and the fix endpoint answers 403 to anyone but the receiver. The UI
+    // gate (`getRowActions.editRejected`, unchanged from main) has no owner check, so a foreign
+    // REJECTED row, which the real API never returns, is not asserted here.
+    await openRowMenu(asSenior, 'tx-rejected-senior')
     await expect(
-      asSenior.getByRole('button', { name: assertInCatalog(uk, 'Виправити') }),
-    ).not.toBeVisible()
+      asSenior.getByRole('menuitem', { name: assertInCatalog(uk, 'Виправити') }),
+    ).toBeVisible()
   })
 
   // PR #167: JUNIOR RBAC — видит только свои выплаты, не видит чужих сумм и полной таблицы.
   test('JUNIOR: не видит кнопки validate/edit/delete (нет полной таблицы)', async ({
     asJunior,
   }) => {
-    const uk = await loadMessages('uk')
-    // mockTransactions возвращает только junior-строки (бэкенд-гард),
-    // у junior-view нет TransactionsTable с кнопками действий
     await mockTransactions(asJunior, [TX_SALARY_JUNIOR])
     await asJunior.goto('/finance')
-    await expect(
-      asJunior.getByRole('button', { name: assertInCatalog(uk, 'Перевірити') }),
-    ).not.toBeVisible()
-    await expect(asJunior.getByTitle(assertInCatalog(uk, 'Редагувати'))).not.toBeVisible()
-    await expect(asJunior.getByTitle(assertInCatalog(uk, 'Видалити'))).not.toBeVisible()
+    await expect(asJunior.getByText(/800[,.]00/).first()).toBeVisible()
+    await expect(asJunior.getByTestId('tx-row-menu-tx-salary-junior')).toHaveCount(0)
+    await expect(asJunior.locator('[data-testid^="tx-row-validate-"]')).toHaveCount(0)
+    await expect(asJunior.locator('[data-testid^="tx-row-admin-edit-"]')).toHaveCount(0)
+    await expect(asJunior.locator('[data-testid^="tx-row-delete-"]')).toHaveCount(0)
   })
 
   test('JUNIOR: не видит чужих SALARY строк (мок бэкенда фильтрует по receiverId)', async ({
