@@ -28,11 +28,13 @@
  * two instances (mirrors `CreateTransactionDialog.usdt-income.test.tsx` /
  * `PaySalaryDialog.test.tsx`). Only the API boundary is mocked.
  */
+import { resetRowWrites } from '../../../row-writes'
 import { render, screen, fireEvent, waitFor, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi, beforeEach } from 'vitest'
 import userEvent from '@testing-library/user-event'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { loadCatalog, I18nTestProvider } from '@/test/i18n'
+import { getApiErrorMessage } from '@/lib/axios-utils'
 
 // task-drop-payout-currency: fixed NBU-rate fixture — both the dialog itself
 // (expectedAmount) and the inner AmountCurrencyInput fetch this same
@@ -989,5 +991,47 @@ describe('SettleSeniorPayoutDialog — drop payout currency (task-drop-payout-cu
     } finally {
       exchangeRateShouldFail = false
     }
+  })
+})
+
+describe('SettleSeniorPayoutDialog — outcomes (mutation round 4)', () => {
+  function renderWith(onClose = vi.fn()) {
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    render(
+      <I18nTestProvider>
+        <QueryClientProvider client={qc}>
+          <SettleSeniorPayoutDialog tx={TX as never} onClose={onClose} />
+        </QueryClientProvider>
+      </I18nTestProvider>,
+    )
+    return onClose
+  }
+  beforeEach(() => {
+    settleMock.mockReset()
+    resetRowWrites()
+  })
+
+  it('an unknown outcome closes the dialog', async () => {
+    settleMock.mockRejectedValue(Object.assign(new Error('x'), { response: { status: 504 } }))
+    const onClose = renderWith()
+    await fillReceipt()
+    fireEvent.click(screen.getByTestId('settle-senior-submit'))
+    await waitFor(() => expect(onClose).toHaveBeenCalled())
+  })
+
+  it('no error before a failure; a definite failure shows the resolved message', async () => {
+    const err = Object.assign(new Error('Сервер відмовив'), {
+      response: {
+        status: 400,
+        data: { statusCode: 400, code: 'GENERIC', message: 'Сервер відмовив' },
+      },
+    })
+    settleMock.mockRejectedValue(err)
+    const onClose = renderWith()
+    await fillReceipt()
+    expect(screen.queryByText(getApiErrorMessage(null))).toBeNull()
+    fireEvent.click(screen.getByTestId('settle-senior-submit'))
+    expect(await screen.findByText(getApiErrorMessage(err))).toBeInTheDocument()
+    expect(onClose).not.toHaveBeenCalled()
   })
 })

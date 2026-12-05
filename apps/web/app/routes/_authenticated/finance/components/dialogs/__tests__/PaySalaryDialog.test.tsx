@@ -25,6 +25,7 @@
  * two instances (mirrors `CreateTransactionDialog.usdt-income.test.tsx`).
  * Only the API boundary (`@/lib/axios` + `../../../api`) is mocked.
  */
+import { resetRowWrites } from '../../../row-writes'
 import { render, screen, fireEvent, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi, beforeEach } from 'vitest'
 import { loadCatalog, I18nTestProvider } from '@/test/i18n'
@@ -353,5 +354,59 @@ describe('PaySalaryDialog — account + currency selectors', () => {
     expect(paySalaryMock.mock.calls[0]?.[1]).toEqual(
       expect.objectContaining({ txDate: '2026-06-15' }),
     )
+  })
+})
+
+describe('PaySalaryDialog — notes and outcomes (mutation round 4)', () => {
+  function renderWith(onClose = vi.fn()) {
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    render(
+      <QueryClientProvider client={qc}>
+        <PaySalaryDialog tx={TX} onClose={onClose} />
+      </QueryClientProvider>,
+      { wrapper: I18nTestProvider },
+    )
+    return onClose
+  }
+  async function submit() {
+    await screen.findByTestId('pay-salary-account-company')
+    fireEvent.change(screen.getByTestId('receipt-input-url-field'), {
+      target: { value: 'https://etherscan.io/tx/0xabc' },
+    })
+    fireEvent.click(screen.getByTestId('pay-salary-submit'))
+  }
+  beforeEach(() => {
+    paySalaryMock.mockReset()
+    resetRowWrites()
+  })
+
+  it('no notes go as null', async () => {
+    paySalaryMock.mockResolvedValue({})
+    renderWith()
+    await submit()
+    await waitFor(() => expect(paySalaryMock).toHaveBeenCalledTimes(1))
+    expect((paySalaryMock.mock.calls[0] as [string, Record<string, unknown>])[1].notes).toBeNull()
+  })
+
+  it('an unknown outcome closes the dialog', async () => {
+    paySalaryMock.mockRejectedValue(Object.assign(new Error('x'), { response: { status: 504 } }))
+    const onClose = renderWith()
+    await submit()
+    await waitFor(() => expect(onClose).toHaveBeenCalled())
+  })
+
+  it('a definite failure shows its message and keeps the dialog', async () => {
+    paySalaryMock.mockRejectedValue(
+      Object.assign(new Error('Сервер відмовив'), {
+        response: {
+          status: 400,
+          data: { statusCode: 400, code: 'GENERIC', message: 'Сервер відмовив' },
+        },
+      }),
+    )
+    const onClose = renderWith()
+    await submit()
+    expect(await screen.findByText('Сервер відмовив')).toBeInTheDocument()
+    expect(onClose).not.toHaveBeenCalled()
   })
 })
