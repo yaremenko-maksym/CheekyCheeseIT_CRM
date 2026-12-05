@@ -19,6 +19,12 @@ import { resolveTransactionDateWithPolicy } from './transaction-date-policy'
 import { TransactionLifecycleService } from './transaction-lifecycle.service'
 import { periodMonthAtInsert, withPeriodMonth } from './period-month.util'
 import { resolveManagerShareSnapshot } from './manager-share-snapshot.util'
+import {
+  NO_DROP_CUT,
+  NO_SENIOR_CUT,
+  owesSeniorCut,
+  shareSnapshotColumns,
+} from './income-share-snapshot.util'
 
 /**
  * Admin income recording: the ADMIN_INCOME write paths (`createAdminIncome` for
@@ -130,6 +136,13 @@ export class AdminIncomeService {
     if (project.paymentType === 'USDT') {
       throw apiError('FINANCE_USDT_PROJECT_WRONG_INCOME_ROUTE', HttpStatus.BAD_REQUEST)
     }
+    // Manager-role plan PR 5b (AC 3): this path books no drop cut, so on a project with a
+    // drop it refuses — the drop declares the income (createDropIncome) and the drop's
+    // share is booked from it. Refused for every period, not only the new one: a backdated
+    // income without the drop's share is the same gap.
+    if (project.dropId) {
+      throw apiError('FINANCE_DROP_PROJECT_ADMIN_INCOME_FORBIDDEN', HttpStatus.BAD_REQUEST)
+    }
 
     // task-receipts-backend (review round 1, MED-2): defense-in-depth mandatory-
     // receipt re-check on the service, not only in Zod at the controller
@@ -192,6 +205,13 @@ export class AdminIncomeService {
       tx = await this.db.db.transaction(async (dbtx) => {
         // Manager-role plan PR 5a (AC 2): resolved on the insert's own transaction (#1578).
         const managerShare = await resolveManagerShareSnapshot(dbtx, project.id)
+        // PR 5b (AC 1): the project's senior is the calling ADMIN and it has no drop (refused
+        // above), so the company books no cut: both snapshots are 0 from the new period on.
+        const shareSnapshots = await shareSnapshotColumns(
+          periodMonthAtInsert({ type: 'ADMIN_INCOME', txDate: dateDecision.txDate }),
+          {},
+          async () => ({ senior: NO_SENIOR_CUT, drop: NO_DROP_CUT }),
+        )
         const [inserted] = await dbtx
           .insert(transactions)
           .values(
@@ -204,6 +224,7 @@ export class AdminIncomeService {
               senderLabel: project.companyName,
               receiverId,
               projectId: data.projectId,
+              ...shareSnapshots,
               ...managerShare,
               receiptDocumentId: data.receiptDocumentId ?? null,
               receiptExternalUrl: data.receiptExternalUrl ?? null,
@@ -407,6 +428,10 @@ export class AdminIncomeService {
           { id: senior.id, seniorSharePercent: senior.seniorSharePercent },
         )
       : null
+    // PR 5b: the senior cut the company owes (null when it owes none — an ADMIN senior, or a
+    // manager-owned project, owner decision 2026-12-03).
+    const seniorCut =
+      senior && seniorSnapshot && owesSeniorCut(project, senior) ? seniorSnapshot : null
     const dropSnapshot = drop
       ? resolveDropShare(
           { dropSharePercentOverride: project.dropSharePercentOverride },
@@ -431,6 +456,12 @@ export class AdminIncomeService {
       txId = await this.db.db.transaction(async (dbtx) => {
         // Manager-role plan PR 5a (AC 2): resolved on the insert's own transaction (#1578).
         const managerShare = await resolveManagerShareSnapshot(dbtx, project.id)
+        // PR 5b (AC 1): the cuts this income books, snapshotted on the income itself.
+        const shareSnapshots = await shareSnapshotColumns(
+          periodMonthAtInsert({ type: 'ADMIN_INCOME', txDate: dateDecision.txDate }),
+          {},
+          async () => ({ senior: seniorCut ?? NO_SENIOR_CUT, drop: dropSnapshot ?? NO_DROP_CUT }),
+        )
         const [tx] = await dbtx
           .insert(transactions)
           .values(
@@ -443,6 +474,7 @@ export class AdminIncomeService {
               senderLabel: project.companyName,
               receiverId,
               projectId: data.projectId,
+              ...shareSnapshots,
               ...managerShare,
               fundingSource,
               // PR #367 (MED-1): persist the key so uq_transactions_admin_income_
@@ -533,9 +565,11 @@ export class AdminIncomeService {
           // income already have a booked share?" without guessing by
           // project+amount+time.
           incomeTransactionId: tx!.id,
+          // PR 5b: a senior IOU only for the cut the company owes — none for an ADMIN
+          // senior or on a manager-owned project (owner decision 2026-12-03).
           senior:
-            senior && seniorSnapshot
-              ? { id: senior.id, role: senior.role, shareSnapshot: seniorSnapshot }
+            senior && seniorCut
+              ? { id: senior.id, role: senior.role, shareSnapshot: seniorCut }
               : null,
           drop: drop && dropSnapshot ? { id: drop.id, shareSnapshot: dropSnapshot } : null,
           notePrefix: 'USDT income',

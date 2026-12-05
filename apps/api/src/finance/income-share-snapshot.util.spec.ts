@@ -15,8 +15,11 @@ import {
   isManagerOwnedProject,
   mixesSharesAcrossCurrencies,
   owesSeniorCut,
+  readDropCutSnapshot,
+  readSeniorCutSnapshot,
   resolveDropCutSnapshot,
   resolveSeniorCutSnapshot,
+  shareSnapshotColumns,
   type SnapshotIncomeRow,
 } from './income-share-snapshot.util'
 
@@ -121,6 +124,90 @@ describe('resolveDropCutSnapshot', () => {
       value: 0,
       source: null,
     })
+  })
+})
+
+describe('readSeniorCutSnapshot', () => {
+  beforeEach(() => resolveSeniorShareSnapshot.mockReset())
+  const project = { seniorId: 's', managerId: null, seniorSharePercentOverride: null }
+  const dbWith = (findFirst: ReturnType<typeof vi.fn>) =>
+    ({ query: { users: { findFirst } } }) as unknown as DatabaseService['db']
+
+  it('reads the senior and resolves the cut the company owes', async () => {
+    const senior = { id: 's', role: 'SENIOR', seniorSharePercent: 26 }
+    const findFirst = vi.fn().mockResolvedValue(senior)
+    resolveSeniorShareSnapshot.mockResolvedValue({ value: 26, source: 'USER_DEFAULT' })
+    const d = dbWith(findFirst)
+    await expect(readSeniorCutSnapshot(d, project)).resolves.toEqual({
+      value: 26,
+      source: 'USER_DEFAULT',
+    })
+    expect(resolveSeniorShareSnapshot).toHaveBeenCalledWith(d, project, senior)
+  })
+  it('is 0 for an ADMIN senior', async () => {
+    const findFirst = vi.fn().mockResolvedValue({ id: 's', role: 'ADMIN', seniorSharePercent: 26 })
+    await expect(readSeniorCutSnapshot(dbWith(findFirst), project)).resolves.toEqual(NO_SENIOR_CUT)
+  })
+  it('is 0 when the senior row is gone', async () => {
+    const findFirst = vi.fn().mockResolvedValue(undefined)
+    await expect(readSeniorCutSnapshot(dbWith(findFirst), project)).resolves.toEqual(NO_SENIOR_CUT)
+  })
+  it('reads nothing on a project without a senior', async () => {
+    const findFirst = vi.fn()
+    await expect(
+      readSeniorCutSnapshot(dbWith(findFirst), { ...project, seniorId: null }),
+    ).resolves.toEqual(NO_SENIOR_CUT)
+    expect(findFirst).not.toHaveBeenCalled()
+  })
+})
+
+describe('readDropCutSnapshot', () => {
+  it('reads the drop row and resolves its share', async () => {
+    const findFirst = vi.fn().mockResolvedValue({ dropSharePercent: 4 })
+    const dbtx = { query: { users: { findFirst } } } as unknown as DatabaseService['db']
+    await expect(
+      readDropCutSnapshot(dbtx, { dropId: 'd', dropSharePercentOverride: null }),
+    ).resolves.toEqual({ value: 4, source: 'USER_DEFAULT' })
+    expect(findFirst).toHaveBeenCalledTimes(1)
+  })
+  it('reads nothing on a project without a drop', async () => {
+    const findFirst = vi.fn()
+    const dbtx = { query: { users: { findFirst } } } as unknown as DatabaseService['db']
+    await expect(
+      readDropCutSnapshot(dbtx, { dropId: null, dropSharePercentOverride: 9 }),
+    ).resolves.toEqual(NO_DROP_CUT)
+    expect(findFirst).not.toHaveBeenCalled()
+  })
+  it('is 0 when the drop row is gone', async () => {
+    const findFirst = vi.fn().mockResolvedValue(undefined)
+    const dbtx = { query: { users: { findFirst } } } as unknown as DatabaseService['db']
+    await expect(
+      readDropCutSnapshot(dbtx, { dropId: 'd', dropSharePercentOverride: 9 }),
+    ).resolves.toEqual(NO_DROP_CUT)
+  })
+})
+
+describe('shareSnapshotColumns', () => {
+  const cuts = async () => ({
+    senior: { value: 26, source: 'TEAM' as const },
+    drop: { value: 0, source: null },
+  })
+  it('writes both snapshots for a period after the cutoff', async () => {
+    await expect(shareSnapshotColumns('2026-12', { seniorSharePercent: 9 }, cuts)).resolves.toEqual(
+      {
+        seniorSharePercent: 26,
+        seniorSharePercentSource: 'TEAM',
+        dropSharePercent: 0,
+        dropSharePercentSource: null,
+      },
+    )
+  })
+  it('keeps the legacy columns and resolves nothing for a legacy period', async () => {
+    const resolve = vi.fn(cuts)
+    await expect(
+      shareSnapshotColumns('2026-11', { seniorSharePercent: 9 }, resolve),
+    ).resolves.toEqual({ seniorSharePercent: 9 })
+    expect(resolve).not.toHaveBeenCalled()
   })
 })
 

@@ -229,7 +229,8 @@ function build(patch: Partial<World> = {}) {
             if (name === 'transactions' && keys === 'id,txDate,createdAt') return world.payoutSource
             if (
               name === 'transactions' &&
-              keys === 'id,projectId,type,dropSharePercent,dropSharePercentSource,periodMonth'
+              keys ===
+                'id,projectId,type,amount,currency,seniorSharePercent,seniorSharePercentSource,dropSharePercent,dropSharePercentSource,periodMonth'
             )
               return world.incomes
             if (name === 'transactions' && keys === 'id') return world.existingPayout
@@ -385,6 +386,11 @@ function dropWorld(over: Partial<World> = {}, incomeOver: Row = {}): Partial<Wor
         id: 'inc-1',
         projectId: 'proj-1',
         type: 'DROP_INCOME',
+        amount: '1234.56',
+        currency: 'USDT',
+        // A legacy income (period 2026-11): no senior% snapshot, so the legacy sizing runs.
+        seniorSharePercent: null,
+        seniorSharePercentSource: null,
         dropSharePercent: 10,
         dropSharePercentSource: 'PROJECT',
         periodMonth: '2026-11',

@@ -10,18 +10,23 @@ import { computeDropDistribution } from './drop-distribution.util'
 import { kyivPeriodMonth, latestIncomePeriodMonth } from './period-month.util'
 import { resolveDropShare } from './drop-share-resolver'
 import { resolveSeniorShareSnapshot } from './senior-share-snapshot.util'
+import {
+  groupBatchByShareSnapshot,
+  isManagerOwnedProject,
+  owesSeniorCut,
+  type ShareGroup,
+  type SnapshotIncomeRow,
+} from './income-share-snapshot.util'
 
 // Drop-project branch of PayoutSettlementService.applyPayoutPaidCascade,
 // extracted VERBATIM (pure move). It runs INSIDE the caller's existing
 // `db.transaction` — `dbtx` is that transaction; no new transaction is opened.
 
 /** Linked income row shape the cascade re-fetches (only the fields read here). */
-export interface PaidIncomeTx {
+export interface PaidIncomeTx extends SnapshotIncomeRow {
   id: string
   projectId: string | null
   type: string
-  dropSharePercent: number | null
-  dropSharePercentSource: string | null
   periodMonth: string
 }
 
@@ -96,6 +101,60 @@ export async function applyDropProjectPayout(
     )
 
     const income = parseFloat(req.incomeAmount)
+    // AC 2: the batch's latest income period, never the payment date. This branch needs
+    // paidIncomeTxs[0] (primaryProject comes from it), so the batch is never empty here. The
+    // fallback is the Kyiv month of the IOU's own txDate: the payment date, or "now" when none
+    // is given (as bookCompanyObligations stamps it).
+    const periodMonth =
+      latestIncomePeriodMonth(paidIncomeTxs) ?? kyivPeriodMonth(paymentTxDate ?? new Date())
+    const booking = {
+      projectId: primaryProject.id,
+      companyName: primaryProject.companyName,
+      createdBy: currentUser.id,
+      payoutRequestId: requestId,
+      txDate: paymentTxDate,
+      periodMonth,
+      notePrefix: 'Drop payout',
+    }
+
+    // Manager-role plan PR 5b (AC 4): when every income carries its senior% / drop%
+    // snapshots, each cut is sized from the incomes' own snapshots — a share changed after
+    // the declaration does not re-price it, and a batch of incomes with different snapshots
+    // books one IOU pair per snapshot group. A batch with any legacy income (no snapshot)
+    // keeps the legacy sizing below for the whole batch.
+    const groups = groupBatchByShareSnapshot(income, paidIncomeTxs)
+    if (groups) {
+      for (const group of groups) {
+        guardShareTotal(group, primaryProject, dropUser.id, senior.id)
+        await bookCompanyObligations(dbtx, {
+          ...booking,
+          incomeAmount: group.gross,
+          senior:
+            group.senior.value > 0 && owesSeniorCut(primaryProject, senior)
+              ? {
+                  id: senior.id,
+                  role: senior.role,
+                  shareSnapshot: {
+                    value: group.senior.value,
+                    source: group.senior.source ?? 'USER_DEFAULT',
+                  },
+                }
+              : null,
+          drop:
+            group.drop.value > 0
+              ? {
+                  id: dropUser.id,
+                  shareSnapshot: {
+                    value: group.drop.value,
+                    source: group.drop.source ?? 'USER_DEFAULT',
+                  },
+                }
+              : null,
+        })
+      }
+      return
+    }
+
     // task-drop-share-override-and-receiver (Part A). Drop share for the
     // distribution comes from the per-income snapshot (deterministic —
     // matches what was stamped on the DROP_INCOME), falling back to the
@@ -150,25 +209,34 @@ export async function applyDropProjectPayout(
     // Senior IOU is skipped when the senior is an ADMIN (never owed via a
     // company IOU — task-drop-share-override-and-receiver D4); drop IOU has
     // no such skip (a drop is never an ADMIN — RBAC-distinct role).
+    //
+    // PR 5b / owner decision 2026-12-03: no senior IOU on a manager-owned project.
     await bookCompanyObligations(dbtx, {
+      ...booking,
       incomeAmount: income,
-      projectId: primaryProject.id,
-      companyName: primaryProject.companyName,
-      createdBy: currentUser.id,
-      payoutRequestId: requestId,
-      txDate: paymentTxDate,
-      // AC 2: the batch's latest income period, never the payment date. This branch needs
-      // paidIncomeTxs[0] (primaryProject comes from it), so the batch is never empty here. The
-      // fallback is the Kyiv month of the IOU's own txDate: the payment date, or "now" when none
-      // is given (as bookCompanyObligations stamps it).
-      periodMonth:
-        latestIncomePeriodMonth(paidIncomeTxs) ?? kyivPeriodMonth(paymentTxDate ?? new Date()),
-      senior: { id: senior.id, role: senior.role, shareSnapshot: seniorShareSnapshot },
+      senior: isManagerOwnedProject(primaryProject)
+        ? null
+        : { id: senior.id, role: senior.role, shareSnapshot: seniorShareSnapshot },
       drop: { id: dropUser.id, shareSnapshot: dropShareSnapshot },
-      notePrefix: 'Drop payout',
     })
   }
   // Senior-project branch: nothing else to write. The PAYOUT row (flipped
   // PAID + fundingSource credit marker in the caller) is the entire settlement —
   // no partner-split rows.
+}
+
+/** The legacy "senior% + drop% > 100" guard of `computeDropDistribution`, per snapshot group. */
+function guardShareTotal(
+  group: ShareGroup,
+  project: { id: string; dropId: string | null },
+  dropId: string,
+  seniorId: string,
+): void {
+  computeDropDistribution(
+    group.gross,
+    // Stryker disable next-line ObjectLiteral: equivalent — computeDropDistribution never reads its second parameter (named `_project`), so its contents are unobservable.
+    { id: project.id, dropId: project.dropId },
+    { id: dropId, dropSharePercent: group.drop.value },
+    { id: seniorId, seniorSharePercent: group.senior.value },
+  )
 }

@@ -1,5 +1,7 @@
 import { MONEY_SCALE } from '@crm/shared'
+import { eq } from 'drizzle-orm'
 import type { DatabaseService } from '../database/database.service'
+import { users } from '../database/schema'
 import { resolveDropShare } from './drop-share-resolver'
 import { LEGACY_LAST_PERIOD_MONTH } from './period-month.util'
 import { resolveSeniorShareSnapshot } from './senior-share-snapshot.util'
@@ -64,6 +66,24 @@ export async function resolveSeniorCutSnapshot(
   return resolveSeniorShareSnapshot(db, project, senior)
 }
 
+/** The project's senior cut, reading the senior row on `db`; 0 when the senior row is gone. */
+export async function readSeniorCutSnapshot(
+  db: DatabaseService['db'],
+  project: {
+    seniorId: string | null
+    managerId: string | null
+    seniorSharePercentOverride: number | null
+  },
+): Promise<SeniorCutSnapshot> {
+  if (!project.seniorId) return NO_SENIOR_CUT
+  const senior = await db.query.users.findFirst({
+    where: eq(users.id, project.seniorId),
+    columns: { id: true, role: true, seniorSharePercent: true },
+  })
+  if (!senior) return NO_SENIOR_CUT
+  return resolveSeniorCutSnapshot(db, project, senior)
+}
+
 /** The drop cut booked from this project's income, 0 on a project without a drop. */
 export function resolveDropCutSnapshot(
   project: { dropId: string | null; dropSharePercentOverride: number | null },
@@ -71,6 +91,46 @@ export function resolveDropCutSnapshot(
 ): DropCutSnapshot {
   if (!project.dropId || !drop) return NO_DROP_CUT
   return resolveDropShare(project, drop)
+}
+
+/** The project's drop cut, reading the drop row on `db`; 0 when the drop row is gone. */
+export async function readDropCutSnapshot(
+  db: DatabaseService['db'],
+  project: { dropId: string | null; dropSharePercentOverride: number | null },
+): Promise<DropCutSnapshot> {
+  if (!project.dropId) return NO_DROP_CUT
+  const drop = await db.query.users.findFirst({
+    where: eq(users.id, project.dropId),
+    columns: { dropSharePercent: true },
+  })
+  return resolveDropCutSnapshot(project, drop)
+}
+
+export interface ShareSnapshotColumns {
+  seniorSharePercent: number
+  seniorSharePercentSource: SeniorShareSource | null
+  dropSharePercent: number
+  dropSharePercentSource: DropShareSource | null
+}
+
+/**
+ * AC 1: the senior% / drop% columns of an income in `periodMonth`. A legacy period keeps the
+ * columns its writer wrote before (`legacy`) and `resolve` is not called, so a legacy write
+ * reads nothing new.
+ */
+export async function shareSnapshotColumns(
+  periodMonth: string,
+  legacy: Partial<ShareSnapshotColumns>,
+  resolve: () => Promise<{ senior: SeniorCutSnapshot; drop: DropCutSnapshot }>,
+): Promise<Partial<ShareSnapshotColumns>> {
+  if (!carriesShareSnapshots(periodMonth)) return legacy
+  const { senior, drop } = await resolve()
+  return {
+    seniorSharePercent: senior.value,
+    seniorSharePercentSource: senior.source,
+    dropSharePercent: drop.value,
+    dropSharePercentSource: drop.source,
+  }
 }
 
 /** One payout-batch slice whose incomes share the same senior% and drop% snapshots. */

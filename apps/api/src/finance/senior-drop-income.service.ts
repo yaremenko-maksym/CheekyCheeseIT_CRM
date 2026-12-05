@@ -14,7 +14,14 @@ import { resolveDropShare } from './drop-share-resolver'
 import { resolveTransactionDateWithPolicy } from './transaction-date-policy'
 import { findActiveTeamsForUser } from './active-teams.util'
 import { assertReceiptDocumentBindable } from './receipt.util'
-import { withPeriodMonth } from './period-month.util'
+import { periodMonthAtInsert, withPeriodMonth } from './period-month.util'
+import {
+  NO_SENIOR_CUT,
+  isManagerOwnedProject,
+  readDropCutSnapshot,
+  readSeniorCutSnapshot,
+  shareSnapshotColumns,
+} from './income-share-snapshot.util'
 import { resolveManagerShareSnapshot } from './manager-share-snapshot.util'
 
 /**
@@ -164,6 +171,22 @@ export class SeniorDropIncomeService {
       // transaction, so the project and manager rows are read inside it (#1578).
       ;[tx] = await this.db.db.transaction(async (dbtx) => {
         const managerShare = await resolveManagerShareSnapshot(dbtx, project.id)
+        // SR-809-H-1 / owner decision D-2 — see the txDate comment below.
+        const { txDate } = resolveTransactionDateWithPolicy(data.txDate, {
+          role: currentUser.role,
+          flow: 'EXECUTED',
+        })
+        // Manager-role plan PR 5b (AC 1): a new-period income also snapshots the drop%
+        // (0 without a drop). Senior% is 0 on a manager-owned project (owner decision
+        // 2026-12-03); a legacy period keeps writing only the senior%.
+        const shareSnapshots = await shareSnapshotColumns(
+          periodMonthAtInsert({ type: 'SENIOR_INCOME', txDate }),
+          { seniorSharePercent: resolved.value, seniorSharePercentSource: resolved.source },
+          async () => ({
+            senior: isManagerOwnedProject(project) ? NO_SENIOR_CUT : resolved,
+            drop: await readDropCutSnapshot(this.db.db, project),
+          }),
+        )
         return dbtx
           .insert(transactions)
           .values(
@@ -176,8 +199,7 @@ export class SeniorDropIncomeService {
               senderLabel: project.companyName,
               receiverId: currentUser.id,
               projectId: data.projectId,
-              seniorSharePercent: resolved.value,
-              seniorSharePercentSource: resolved.source,
+              ...shareSnapshots,
               ...managerShare,
               // backlog 73/A-3: persist the key so
               // uq_transactions_senior_income_idempotency_key enforces
@@ -199,10 +221,7 @@ export class SeniorDropIncomeService {
               // be consumed here. Same reasoning as `submitDeposit` and
               // `createPayoutRequest`: a parameter that cannot change any outcome
               // lies about what the code does.
-              txDate: resolveTransactionDateWithPolicy(data.txDate, {
-                role: currentUser.role,
-                flow: 'EXECUTED',
-              }).txDate,
+              txDate,
               createdBy: currentUser.id,
             }),
           )
@@ -337,6 +356,23 @@ export class SeniorDropIncomeService {
       // transaction, so the project and manager rows are read inside it (#1578).
       ;[tx] = await this.db.db.transaction(async (dbtx) => {
         const managerShare = await resolveManagerShareSnapshot(dbtx, project.id)
+        // SR-809-H-1 / owner decision D-2 — see the txDate comment below.
+        const { txDate } = resolveTransactionDateWithPolicy(data.txDate, {
+          role: currentUser.role,
+          flow: 'EXECUTED',
+        })
+        // Manager-role plan PR 5b (AC 1): a new-period income also snapshots the senior%
+        // the company owes the project's senior — 0 for an ADMIN senior or a manager-owned
+        // project (owner decision 2026-12-03). Read on the base connection, like the senior
+        // share everywhere else (team memberships are committed data).
+        const shareSnapshots = await shareSnapshotColumns(
+          periodMonthAtInsert({ type: 'DROP_INCOME', txDate }),
+          { dropSharePercent: resolvedDrop.value, dropSharePercentSource: resolvedDrop.source },
+          async () => ({
+            senior: await readSeniorCutSnapshot(this.db.db, project),
+            drop: resolvedDrop,
+          }),
+        )
         return dbtx
           .insert(transactions)
           .values(
@@ -350,8 +386,7 @@ export class SeniorDropIncomeService {
               receiverId: currentUser.id,
               recipientId: currentUser.id,
               projectId: data.projectId,
-              dropSharePercent: resolvedDrop.value,
-              dropSharePercentSource: resolvedDrop.source,
+              ...shareSnapshots,
               ...managerShare,
               // backlog 73/A-3: persist the key so
               // uq_transactions_drop_income_idempotency_key enforces
@@ -373,10 +408,7 @@ export class SeniorDropIncomeService {
               // be consumed here. Same reasoning as `submitDeposit` and
               // `createPayoutRequest`: a parameter that cannot change any outcome
               // lies about what the code does.
-              txDate: resolveTransactionDateWithPolicy(data.txDate, {
-                role: currentUser.role,
-                flow: 'EXECUTED',
-              }).txDate,
+              txDate,
               createdBy: currentUser.id,
             }),
           )
