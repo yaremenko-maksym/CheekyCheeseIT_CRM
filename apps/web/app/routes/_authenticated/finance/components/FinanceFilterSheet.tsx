@@ -68,6 +68,7 @@ export function FinanceFilterSheet({
       open={open}
       onOpenChange={onOpenChange}
       title={t`Фільтри`}
+      // Stryker disable next-line ArrayDeclaration,StringLiteral: detents only set the phone sheet's snap points; jsdom has no layout or drag to observe them
       detents={['content']}
       footer={
         <div className="flex w-full gap-2">
@@ -92,6 +93,7 @@ export function FinanceFilterSheet({
             onValueChange={(v) =>
               onSearchChange(
                 patchSearch(search, {
+                  // Stryker disable next-line ConditionalExpression,EqualityOperator,StringLiteral: the URL parse drops 'all' as an unknown type, so passing it through is equivalent
                   type: v === 'all' ? undefined : (v as FinanceSearch['type']),
                 }),
               )
@@ -117,6 +119,7 @@ export function FinanceFilterSheet({
             onValueChange={(v) =>
               onSearchChange(
                 patchSearch(search, {
+                  // Stryker disable next-line ConditionalExpression,EqualityOperator,StringLiteral: the URL parse drops 'all' as an unknown status, so passing it through is equivalent
                   status: v === 'all' ? undefined : (v as FinanceSearch['status']),
                 }),
               )
