@@ -8,6 +8,8 @@ import { expect, type Locator, type Page } from '@playwright/test'
  */
 export async function openRowMenu(page: Page, txId: string): Promise<void> {
   const trigger = page.getByTestId(`tx-row-menu-${txId}`)
+  // The table may still be loading on a busy stack: the same 15 s the specs give a first row.
+  await expect(trigger).toBeAttached({ timeout: 15_000 })
   if ((await trigger.getAttribute('aria-expanded')) !== 'true') await trigger.click()
   // «Відкрити» is in every row's menu, so it proves the menu is open.
   await expect(page.getByTestId(`tx-row-open-${txId}`)).toBeVisible()
