@@ -309,7 +309,7 @@ describe('DropFinancePage — labels with no prior assertion (mutation-gate cove
       data: { items: [makeIncome({ id: 'declared-1' })], total: 1, page: 1, limit: 20 },
       isLoading: false,
     })
-    renderPage({ income: 'VALIDATED', period: 'current' })
+    renderPage({ income: 'validated', period: 'current' })
     await user.click((await screen.findAllByText('Скинути фільтри'))[0]!)
     expect(screen.queryByText('Скинути фільтри')).not.toBeInTheDocument()
   })
