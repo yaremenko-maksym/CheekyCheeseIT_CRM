@@ -107,6 +107,7 @@ function FilterBar({
   )
 }
 
+// Stryker disable next-line StringLiteral: the item value and the check read the same constant, so any value behaves the same
 const TOGGLE_VALUE = '__toggle'
 
 function FilterSelect({
@@ -330,6 +331,7 @@ export function TransactionsTable({
   useEffect(() => {
     if (searchText.trim() === urlQ) return
     const id = setTimeout(
+      // Stryker disable next-line MethodExpression: the URL parse trims `q` again, so an untrimmed text sends the same query
       () => onSearchChange(patchSearch(search, { q: searchText.trim() || undefined })),
       SEARCH_DEBOUNCE_MS,
     )
