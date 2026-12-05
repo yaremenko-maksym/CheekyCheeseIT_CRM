@@ -112,9 +112,13 @@ describe('DocumentsTab — the person’s documents, read only', () => {
     expect(screen.queryByTestId('document-detail-delete')).not.toBeInTheDocument()
   })
 
-  it('no documents: the profile empty state', async () => {
-    useDocuments.mockReturnValue({ data: [], isLoading: false })
+  it.each([
+    ['an empty list', []],
+    ['no data yet', undefined],
+  ])('%s: the profile empty state, no card', async (_case, data) => {
+    useDocuments.mockReturnValue({ data, isLoading: false })
     renderTab(manager)
     expect(await screen.findByText('Тут з’являться документи профілю')).toBeInTheDocument()
+    expect(screen.queryByTestId('document-card')).not.toBeInTheDocument()
   })
 })

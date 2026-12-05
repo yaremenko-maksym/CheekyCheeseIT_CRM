@@ -107,6 +107,7 @@ export function DocumentsHeader({ viewer, categoryFilter, users }: HeaderProps) 
             label: `${u.displayName} (${u.email})`,
           }))}
           // The API refuses a MANAGER's own RESUME / SCAN: his default is his first person.
+          // Stryker disable next-line OptionalChaining: equivalent — for a MANAGER this dialog renders only once writableOwners has a first entry
           defaultOwnerId={isManager ? writableOwners?.[0]?.id : viewer.id}
         />
       ) : null}

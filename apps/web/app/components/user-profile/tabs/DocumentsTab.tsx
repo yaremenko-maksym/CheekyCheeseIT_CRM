@@ -20,6 +20,7 @@ interface DocumentsTabProps {
 export function DocumentsTab({ userId, viewer }: DocumentsTabProps) {
   const { data, isLoading } = useDocuments({ ownerId: userId, includeDeleted: false })
   const [detailDoc, setDetailDoc] = useState<Document | null>(null)
+  // Stryker disable next-line BooleanLiteral: equivalent — DocumentDetailDialog renders nothing while detailDoc is null, and a click sets both
   const [detailOpen, setDetailOpen] = useState(false)
 
   return (

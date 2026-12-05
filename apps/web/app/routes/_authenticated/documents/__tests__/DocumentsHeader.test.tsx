@@ -43,8 +43,9 @@ function viewer(role: SessionUser['role']): SessionUser {
 
 const person = (id: string) => ({ id, displayName: id, email: `${id}@test.spec` }) as UserProfileDto
 
-function renderHeader(node: ReactNode) {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+const newClient = () => new QueryClient({ defaultOptions: { queries: { retry: false } } })
+
+function renderHeader(node: ReactNode, client = newClient()) {
   return render(
     <QueryClientProvider client={client}>
       <I18nTestProvider>{node}</I18nTestProvider>
@@ -73,9 +74,29 @@ describe('DocumentsHeader — MANAGER upload owners', () => {
     expect(await screen.findByTestId('documents-upload-button')).toBeInTheDocument()
     expect(get).toHaveBeenCalledWith('/users', { params: { writable: 'true' } })
     const props = lastDialogProps()
-    expect(props?.owners?.map((o) => o.id)).toEqual(['mine-1', 'mine-2'])
+    expect(props?.owners).toEqual([
+      { id: 'mine-1', label: 'mine-1 (mine-1@test.spec)' },
+      { id: 'mine-2', label: 'mine-2 (mine-2@test.spec)' },
+    ])
     expect(props?.defaultOwnerId).toBe('mine-1')
     expect(props?.allowedCategories).toEqual(['RESUME', 'SCAN'])
+  })
+
+  it('caches the picker under its own key for 5 minutes: a reopened page does not refetch it', async () => {
+    const data = [person('mine-1')]
+    get.mockResolvedValue({ data })
+    const client = newClient()
+    const header = <DocumentsHeader viewer={viewer('MANAGER')} categoryFilter="ALL" users={[]} />
+    const first = renderHeader(header, client)
+    await screen.findByTestId('documents-upload-button')
+    expect(client.getQueryData(['users', { writable: true }])).toEqual(data)
+
+    // older than any shorter staleTime (0.3 ms, 83 ms) yet far inside 5 minutes
+    await new Promise((resolve) => setTimeout(resolve, 150))
+    first.unmount()
+    renderHeader(header, client)
+    await screen.findByTestId('documents-upload-button')
+    expect(get).toHaveBeenCalledTimes(1)
   })
 
   it('no person exclusively his: no upload button', async () => {
