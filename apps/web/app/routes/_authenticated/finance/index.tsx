@@ -70,6 +70,23 @@ export const Route = createFileRoute('/_authenticated/finance/')({
 
 // ── Main page ──────────────────────────────────────────────────────────────────
 
+/** SOL-M-7: focus the row, else the table's tab stop, else the toolbar search. */
+function focusAfterDeskDetail(id?: string | null) {
+  requestAnimationFrame(() => {
+    const target =
+      (id && document.querySelector<HTMLElement>(`tr[data-tx-id="${CSS.escape(id)}"]`)) ||
+      document.querySelector<HTMLElement>('tr[data-tx-id][tabindex="0"]') ||
+      document.querySelector<HTMLElement>('[data-testid="finance-search-field"] input')
+    target?.focus()
+  })
+}
+
+function focusAfterDroppedDetail() {
+  requestAnimationFrame(() => {
+    if (document.activeElement === document.body || !document.activeElement) focusAfterDeskDetail()
+  })
+}
+
 function FinancePage() {
   const { t, i18n } = useLingui()
   const locale = useLocale()
@@ -193,7 +210,9 @@ function FinancePage() {
     enabled: !isDrop,
   })
   // CR-FIN-M-1: the detail keeps an id and reads the current row, so docked / split actions refresh it.
-  const [detailTx, setDetailTx] = useListedDetail(transactions, txLoading)
+  // SOL2-M-2: a row that left the list (deleted from the panel) closes it with the same fallback,
+  // only when the unmount dropped focus to <body>.
+  const [detailTx, setDetailTx] = useListedDetail(transactions, txLoading, focusAfterDroppedDetail)
 
   const { data: rates } = useQuery<ExchangeRates>({
     queryKey: ['exchange-rate', 'today'],
@@ -253,13 +272,7 @@ function FinancePage() {
   const closeDeskDetail = () => {
     const id = detailTx?.id
     setDetailTx(null)
-    requestAnimationFrame(() => {
-      const target =
-        (id && document.querySelector<HTMLElement>(`tr[data-tx-id="${CSS.escape(id)}"]`)) ||
-        document.querySelector<HTMLElement>('tr[data-tx-id][tabindex="0"]') ||
-        document.querySelector<HTMLElement>('[data-testid="finance-search-field"] input')
-      target?.focus()
-    })
+    focusAfterDeskDetail(id)
   }
 
   // Wraps every detail action so it first closes the detail (one modal at a time).

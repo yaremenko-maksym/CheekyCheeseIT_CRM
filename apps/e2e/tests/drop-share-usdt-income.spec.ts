@@ -45,7 +45,7 @@
  * endpoint contract in isolation.
  */
 
-import { test, expect, openRowMenu } from './fixtures'
+import { test, expect, openRowMenu, openRowDetail, closeRowDetail } from './fixtures'
 import { loadMessages, assertInCatalog } from '../fixtures/catalog'
 import {
   SEED_ADMIN_EMAIL,
@@ -244,7 +244,12 @@ test.describe('Admin-USDT income declaration — happy path (Flow 1, AC1)', () =
 
       // The row (SAME testid, same id) now reads PAID and the «Выплатить»
       // action is gone — a repeat settle is impossible through the UI.
-      await expect(seniorRow).toContainText(assertInCatalog(uk, 'Оплачено'))
+      // A PAID row draws no status pill; the status reads in the detail.
+      await expect(seniorRow.getByTestId(/^tx-status-badge-/)).toHaveCount(0)
+      await expect(await openRowDetail(page, seniorPending!.id)).toContainText(
+        assertInCatalog(uk, 'Оплачено'),
+      )
+      await closeRowDetail(page)
       await openRowMenu(page, seniorPending!.id)
       await expect(
         page.getByTestId(`tx-row-settle-senior-payout-${seniorPending!.id}`),
@@ -292,7 +297,11 @@ test.describe('Admin-USDT income declaration — happy path (Flow 1, AC1)', () =
         'no lingering «Ожидает выплаты» phantom for the drop leg',
       ).toBe(false)
 
-      await expect(dropRow).toContainText(assertInCatalog(uk, 'Оплачено'))
+      await expect(dropRow.getByTestId(/^tx-status-badge-/)).toHaveCount(0)
+      await expect(await openRowDetail(page, dropPending!.id)).toContainText(
+        assertInCatalog(uk, 'Оплачено'),
+      )
+      await closeRowDetail(page)
       await openRowMenu(page, dropPending!.id)
       await expect(
         page.getByTestId(`tx-row-settle-senior-payout-${dropPending!.id}`),

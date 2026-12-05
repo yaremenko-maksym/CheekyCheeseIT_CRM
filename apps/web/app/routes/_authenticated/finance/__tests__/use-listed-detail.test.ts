@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { act, renderHook } from '@testing-library/react'
 import { useListedDetail } from '../use-listed-detail'
 
@@ -37,5 +37,20 @@ describe('useListedDetail', () => {
     rerender({ r: [], loading: true })
     rerender({ r: rows, loading: false })
     expect(result.current[0]?.id).toBe('a')
+  })
+
+  it('calls onGone once when the row leaves the list, never on an explicit close (SOL2-M-2)', () => {
+    const rows: Row[] = [{ id: 'a', status: 'PENDING' }]
+    const onGone = vi.fn()
+    const { result, rerender } = renderHook(({ r }) => useListedDetail(r, false, onGone), {
+      initialProps: { r: rows },
+    })
+    act(() => result.current[1](rows[0]!))
+    act(() => result.current[1](null))
+    expect(onGone).not.toHaveBeenCalled()
+    act(() => result.current[1](rows[0]!))
+    rerender({ r: [] })
+    rerender({ r: [] })
+    expect(onGone).toHaveBeenCalledTimes(1)
   })
 })

@@ -35,7 +35,7 @@
  * `expectConfirmedRow` need to flip too.
  */
 
-import { test, expect, openRowMenu, REAL_API_BASE } from './fixtures'
+import { test, expect, openRowMenu, openRowDetail, closeRowDetail, REAL_API_BASE } from './fixtures'
 import {
   SEED_ADMIN_EMAIL,
   SEED_EMAILS,
@@ -231,7 +231,10 @@ test.describe('Drop confirm-payout — manual confirmation happy path (AC2)', ()
       // ── UI assert: PAYOUT badge «Оплачено», new PAYOUT_CONFIRMED row ─
       const payoutRowAfter = page.getByTestId(`tx-row-${payoutTx.id}`)
       await expect(payoutRowAfter).toBeVisible()
-      await expect(payoutRowAfter).toContainText(/Оплачено/i)
+      // A PAID row draws no status pill; the status reads in the detail.
+      await expect(payoutRowAfter.getByTestId(/^tx-status-badge-/)).toHaveCount(0)
+      await expect(await openRowDetail(page, payoutTx.id)).toContainText(/Оплачено/i)
+      await closeRowDetail(page)
       // The Phase 3 button should be gone once the PAYOUT flipped to PAID.
       await openRowMenu(page, payoutTx.id)
       await expect(page.getByTestId(`confirm-payout-button-${payoutTx.id}`)).toHaveCount(0)

@@ -337,6 +337,31 @@ describe('DropFinancePage — labels with no prior assertion (mutation-gate cove
     expect(screen.getByText('Наступна')).toBeInTheDocument()
   })
 
+  it('a filter change through history (Back / Forward) starts again at page 1 (SOL2-L-1)', async () => {
+    const user = userEvent.setup()
+    useDropIncomesMock.mockReturnValue({
+      data: { items: [makeIncome({ id: 'declared-1' })], total: 25, page: 1, limit: 20 },
+      isLoading: false,
+    })
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    const wrapper = ({ children }: { children: ReactNode }) => (
+      <I18nTestProvider>
+        <QueryClientProvider client={qc}>{children}</QueryClientProvider>
+      </I18nTestProvider>
+    )
+    const { rerender } = render(
+      <DropFinancePage search={{ income: 'paid' }} onSearchChange={vi.fn()} />,
+      { wrapper },
+    )
+    await user.click(screen.getByRole('button', { name: 'Наступна' }))
+    expect(useDropIncomesMock).toHaveBeenLastCalledWith(expect.objectContaining({ page: 2 }))
+    // The URL changes from outside the page (browser history), not through its own select.
+    rerender(<DropFinancePage search={{ income: 'pending' }} onSearchChange={vi.fn()} />)
+    expect(useDropIncomesMock).toHaveBeenLastCalledWith(
+      expect.objectContaining({ status: 'pending', page: 1 }),
+    )
+  })
+
   it('both filter selects list every option with its localised text', async () => {
     const user = userEvent.setup()
     useDropIncomesMock.mockReturnValue({

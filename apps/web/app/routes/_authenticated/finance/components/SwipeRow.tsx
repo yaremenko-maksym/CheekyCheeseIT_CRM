@@ -74,9 +74,12 @@ export function SwipeRow({ tiles, children }: { tiles: SwipeTile[]; children: Re
   const onClickCapture = (e: MouseEvent) => {
     // The tap that ends a drag, or any tap on an open row, only closes it: never the detail.
     // A keyboard or assistive-tech activation (`detail` 0) is never the tap that ends a drag.
-    const dragged = e.detail > 0 && !!start.current?.moved
+    const pointer = e.detail > 0
+    const dragged = pointer && !!start.current?.moved
     start.current = null
-    if (dragged || open) {
+    // SOL2-L-2: the tiles are aria-hidden, so a keyboard / AT activation closes them and goes through.
+    if (open && !pointer) setOpen(false)
+    if (dragged || (open && pointer)) {
       e.preventDefault()
       e.stopPropagation()
       if (!dragged) setOpen(false)

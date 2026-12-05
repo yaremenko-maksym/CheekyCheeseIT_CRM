@@ -193,6 +193,14 @@ function DropIncomesTable({ search, onSearchChange }: DropFilterProps) {
   const setPeriodFilter = (v: Period) =>
     onSearchChange(patchSearch(search, { period: v === 'all' ? undefined : v }))
   const [page, setPage] = useState(1)
+  // SOL2-L-1: any change of the effective filters (a select, «Скинути», Back / Forward) starts at
+  // page 1, so a narrower filter never asks for a page past its end.
+  const filterKey = `${statusFilter}|${periodFilter}`
+  const [pageKey, setPageKey] = useState(filterKey)
+  if (pageKey !== filterKey) {
+    setPageKey(filterKey)
+    setPage(1)
+  }
   const PAGE_SIZE = 20
 
   const dates = periodToDates(periodFilter)
@@ -208,7 +216,6 @@ function DropIncomesTable({ search, onSearchChange }: DropFilterProps) {
 
   function resetFilters() {
     onSearchChange(patchSearch(search, { income: undefined, period: undefined }))
-    setPage(1)
   }
 
   const incomes: DropIncomeDto[] = data?.items ?? []
@@ -229,7 +236,6 @@ function DropIncomesTable({ search, onSearchChange }: DropFilterProps) {
               value={statusFilter}
               onValueChange={(v) => {
                 setStatusFilter(v as DropIncomeStatus | 'all')
-                setPage(1)
               }}
             >
               <SelectTrigger
@@ -256,7 +262,6 @@ function DropIncomesTable({ search, onSearchChange }: DropFilterProps) {
               value={periodFilter}
               onValueChange={(v) => {
                 setPeriodFilter(v as Period)
-                setPage(1)
               }}
             >
               <SelectTrigger

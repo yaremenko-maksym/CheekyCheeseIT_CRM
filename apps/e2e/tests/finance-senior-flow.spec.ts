@@ -15,6 +15,7 @@ import {
   test,
   expect,
   openRowMenu,
+  openRowDetail,
   USERS,
   PROJECTS,
   mockAuthAs,
@@ -389,9 +390,10 @@ test.describe('SENIOR INCOME — шаг 2а: отклонение транзак
     await asSenior.goto('/finance')
 
     await expect(asSenior.getByTestId('tx-status-badge-rejected').first()).toBeVisible()
-    // Rejection reason text comes from API data — text assertion stays as
-    // dynamic-data contract, but scoped to the row to avoid cross-row noise.
-    await expect(asSenior.getByTestId(`tx-row-${rejectedTx.id}`)).toContainText('Чек нечитаем')
+    // Rejection reason text comes from API data. The redesigned row keeps it out of the row text,
+    // so it is read in the row's detail.
+    const detail = await openRowDetail(asSenior, rejectedTx.id)
+    await expect(detail).toContainText('Чек нечитаем')
   })
 })
 

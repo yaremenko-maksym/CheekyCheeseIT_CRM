@@ -2,7 +2,7 @@
  * /finance on phone and tablet (§3.1, §3.4): the list replaces the table, and a row's gated
  * actions are reached from its detail, which closes before the action's dialog opens.
  */
-import { render, screen, waitFor, within, fireEvent } from '@testing-library/react'
+import { act, render, screen, waitFor, within, fireEvent } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import type { TransactionDto } from '@crm/shared'
@@ -39,7 +39,7 @@ vi.mock('@/lib/axios', () => ({
   api: {
     get: vi.fn((url: string) =>
       Promise.resolve({
-        data: url === '/transactions' ? rows : url.startsWith('/transactions/') ? rows[0] : [],
+        data: url === '/transactions' ? [...rows] : url.startsWith('/transactions/') ? rows[0] : [],
       }),
     ),
     post: vi.fn().mockResolvedValue({ data: {} }),
@@ -76,7 +76,7 @@ function renderPage() {
     </QueryClientProvider>
   )
   const result = render(ui(), { wrapper: I18nTestProvider })
-  return { ...result, rerenderPage: () => result.rerender(ui()) }
+  return { ...result, qc, rerenderPage: () => result.rerender(ui()) }
 }
 
 describe('/finance on touch classes', () => {
@@ -208,5 +208,22 @@ describe('/finance on touch classes', () => {
       expect(screen.queryByTestId('finance-detail-docked')).not.toBeInTheDocument(),
     )
     await waitFor(() => expect(screen.getByRole('searchbox')).toHaveFocus())
+  })
+
+  it('a selected row deleted from the docked panel moves focus to the next row, not <body> (SOL2-M-2)', async () => {
+    device.current = 'desktop'
+    device.wide = true
+    rows.push({ ...PENDING_INCOME, id: 'tx-2', txDate: '2026-11-29T00:00:00.000Z' })
+    const { qc } = renderPage()
+    const row = await screen.findByTestId('tx-row-tx-1')
+    fireEvent.click(row)
+    const panel = await screen.findByTestId('finance-detail-docked')
+    within(panel).getByRole('button', { name: 'Закрити' }).focus()
+    rows.splice(0, 1) // the server no longer lists tx-1
+    await act(() => qc.invalidateQueries({ queryKey: ['transactions'] }))
+    await waitFor(() =>
+      expect(screen.queryByTestId('finance-detail-docked')).not.toBeInTheDocument(),
+    )
+    await waitFor(() => expect(screen.getByTestId('tx-row-tx-2')).toHaveFocus())
   })
 })

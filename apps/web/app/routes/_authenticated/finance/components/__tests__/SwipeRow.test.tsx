@@ -93,7 +93,8 @@ describe('SwipeRow', () => {
     fireEvent.click(screen.getByRole('button', { name: 'row' }), { detail: 1 })
     expect(onRow).not.toHaveBeenCalled()
     expect(content).toHaveStyle({ transform: 'translateX(-168px)' })
-    fireEvent.click(screen.getByRole('button', { name: 'row' }))
+    // A tap (pointer click) on the open row only closes it.
+    fireEvent.click(screen.getByRole('button', { name: 'row' }), { detail: 1 })
     expect(onRow).not.toHaveBeenCalled()
     expect(content).toHaveStyle({ transform: 'translateX(-0px)' })
     fireEvent.click(screen.getByRole('button', { name: 'row' }))
@@ -119,6 +120,25 @@ describe('SwipeRow', () => {
     fireEvent.pointerDown(content, { pointerType: 'mouse', clientX: 10, clientY: 10 })
     fireEvent.click(row, { detail: 1 }) // a mouse on a hybrid device
     expect(onRow).toHaveBeenCalledTimes(2)
+  })
+
+  it('on an open row a keyboard / AT activation closes the tiles and goes through (SOL2-L-2)', () => {
+    const { list } = tiles()
+    const onRow = vi.fn()
+    render(
+      <SwipeRow tiles={list}>
+        <button type="button" onClick={onRow}>
+          row
+        </button>
+      </SwipeRow>,
+    )
+    const content = screen.getByTestId('swipe-row-content')
+    swipe(content, 300, 50)
+    fireEvent.click(screen.getByRole('button', { name: 'row' }), { detail: 1 }) // ends the drag
+    expect(screen.getByTestId('swipe-row')).toHaveAttribute('data-open', 'true')
+    fireEvent.click(screen.getByRole('button', { name: 'row' }), { detail: 0 })
+    expect(onRow).toHaveBeenCalledTimes(1)
+    expect(content).toHaveStyle({ transform: 'translateX(-0px)' })
   })
 
   it('a mouse drag and a vertical scroll never move the row', () => {
