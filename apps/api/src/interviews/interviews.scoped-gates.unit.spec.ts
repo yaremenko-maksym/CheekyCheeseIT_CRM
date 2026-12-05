@@ -315,3 +315,91 @@ describe('InterviewsService.getHrSummary — role gate and scope', () => {
     expect(projects.params).toEqual([VIEWER_ID])
   })
 })
+
+// PR #1580 round 4, CR-H-R4-1 (the two S19-3 mutation survivors in `update`).
+describe('InterviewsService.update — the card and its call key are taken from under the lock', () => {
+  const OLD_URL = 'https://meet.example/old'
+  const NEW_URL = 'https://meet.example/new'
+
+  /**
+   * `tx.select(cols)` answers like Postgres: only the selected columns of the locked row. The
+   * pre-transaction read (`findFirst`) already carries the new URL, so only the locked re-read
+   * shows that the call key changes; the second `findFirst` (the result read) stops the call.
+   */
+  function updateService(board: { id: string; stage: string }[]) {
+    const locked: Record<string, unknown> = { callUrl: OLD_URL, scheduledAt: null }
+    const selected: Record<string, unknown>[] = []
+    const audits: Record<string, unknown>[] = []
+    const writes: Record<string, unknown>[] = []
+    lockMock.mockReset()
+    lockMock.mockResolvedValue(undefined)
+    boardMock.mockReset()
+    boardMock.mockResolvedValue(board)
+    const tx = {
+      select: vi.fn((cols: Record<string, unknown>) => {
+        selected.push(cols)
+        const row = Object.fromEntries(Object.keys(cols).map((k) => [k, locked[k]]))
+        return { from: () => ({ where: () => Promise.resolve([row]) }) }
+      }),
+      update: vi.fn(() => ({
+        set: (data: Record<string, unknown>) => (
+          writes.push(data),
+          { where: () => Promise.resolve() }
+        ),
+      })),
+      insert: vi.fn(() => ({
+        values: (v: Record<string, unknown>) => (audits.push(v), Promise.resolve()),
+      })),
+    }
+    const findFirst = vi
+      .fn()
+      .mockResolvedValueOnce({
+        id: 'int-1',
+        seniorId: IN_SCOPE,
+        callUrl: NEW_URL,
+        scheduledAt: null,
+      })
+      .mockRejectedValueOnce(STOP)
+    const db = {
+      db: {
+        transaction: vi.fn(async (fn: (t: unknown) => Promise<unknown>) => fn(tx)),
+        query: { interviews: { findFirst } },
+      },
+    }
+    const accessPolicy = { assertUpdateAccess: vi.fn().mockResolvedValue(undefined) }
+    const svc = new InterviewsService(db as never, {} as never, accessPolicy as never)
+    return { svc, tx, selected, audits, writes }
+  }
+
+  it('a locked board that holds other cards but not this one is 404, nothing read or written', async () => {
+    const { svc, tx } = updateService([{ id: 'int-other', stage: 'HR_SCREEN' }])
+    const err = await svc
+      .update('int-1', { callUrl: NEW_URL } as never, viewer('ADMIN'))
+      .catch((e: unknown) => e)
+    expect((err as HttpException).getStatus()).toBe(404)
+    expect(codeOf(err)).toBe('INTERVIEW_NOT_FOUND')
+    expect(tx.select).not.toHaveBeenCalled()
+    expect(tx.update).not.toHaveBeenCalled()
+    expect(tx.insert).not.toHaveBeenCalled()
+  })
+
+  it('the call key read under the lock, not the stale pre-transaction one, decides the change and the audit "before"', async () => {
+    const { svc, selected, audits, writes } = updateService([{ id: 'int-1', stage: 'HR_SCREEN' }])
+    await expect(svc.update('int-1', { callUrl: NEW_URL } as never, viewer('ADMIN'))).rejects.toBe(
+      STOP,
+    )
+    expect(selected.map((cols) => Object.keys(cols).sort())).toEqual([['callUrl', 'scheduledAt']])
+    expect(writes).toHaveLength(1)
+    expect(writes[0]).toMatchObject({ callUrl: NEW_URL, matchKeyChangedAt: expect.any(Date) })
+    expect(audits).toEqual([
+      expect.objectContaining({
+        action: 'interview-call-changed',
+        interviewId: 'int-1',
+        metadata: {
+          before: { callUrl: OLD_URL, scheduledAt: null },
+          after: { callUrl: NEW_URL, scheduledAt: null },
+        },
+      }),
+    ])
+  })
+})
