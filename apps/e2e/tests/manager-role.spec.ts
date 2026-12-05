@@ -575,6 +575,18 @@ test.describe('MANAGER role (PR 3): real API', () => {
         expect(boards.find((b) => b.id === shared.seniorId)?.canWrite).toBe(false)
         expect(boards.find((b) => b.id === boardA.seniorId)?.canWrite).toBe(true)
 
+        // The board-senior list is persisted (`interviews` prefix) and fresh for 5 min, so the list
+        // read on the earlier step would come back without a request. Drop the persisted cache
+        // from a static page of the same origin (no app running to write it back).
+        await page.goto('/favicon.svg')
+        await page.evaluate(
+          () =>
+            new Promise<void>((resolve, reject) => {
+              const req = indexedDB.deleteDatabase('keyval-store')
+              req.onsuccess = () => resolve()
+              req.onerror = () => reject(req.error)
+            }),
+        )
         // `canWrite` comes from the board-senior list, not the board itself: wait for that list.
         const seniorsRead = page.waitForResponse(
           (r) => new URL(r.url()).pathname === '/api/interviews/seniors' && r.status() === 200,
