@@ -126,6 +126,7 @@ function FilterSelect({
   return (
     <Select
       value={value}
+      // Stryker disable next-line OptionalChaining: the toggle item is rendered only with `toggle`, so `?.` never meets undefined
       onValueChange={(v) => (v === TOGGLE_VALUE ? toggle?.onToggle() : onChange(v))}
     >
       <SelectTrigger className="h-8 text-xs w-auto min-w-32 max-w-44">
@@ -339,6 +340,7 @@ export function TransactionsTable({
   const sortDir: SortDir = search.dir ?? 'desc'
   const toggleSort = (key: FinanceSort) => {
     // Same header flips the direction; a new header starts at desc (§6.3).
+    // Stryker disable next-line StringLiteral: the URL parse drops an unknown dir and 'desc' is the default, so the last fallback is equivalent ('asc' is pinned by tests)
     const dir: SortDir = sortKey === key && sortDir === 'desc' ? 'asc' : 'desc'
     onSearchChange(patchSearch(search, { sort: key, dir }))
   }
@@ -359,6 +361,7 @@ export function TransactionsTable({
   const canReset = hasActiveFilters(search) || search.sort !== undefined || search.dir !== undefined
   const onClear = () => onSearchChange(resetFilters(search))
   const toggleDeleted = () => {
+    // Stryker disable next-line OptionalChaining: both callers (the toggle button and the folded item) exist only when the handler is passed
     onToggleShowDeleted?.()
     trackFeatureClick('finance-filter-change')
   }
@@ -394,6 +397,7 @@ export function TransactionsTable({
                   )
                 }
                 className={cn(
+                  // Stryker disable next-line StringLiteral: layout-only classes; jsdom computes no layout, the per-width fidelity review checks them
                   'h-8 shrink-0 gap-1.5 px-2.5 text-xs pointer-coarse:h-11',
                   search.queue && 'border-primary text-primary',
                 )}
@@ -405,10 +409,12 @@ export function TransactionsTable({
               </Button>
             )}
             <FilterSelect
+              // Stryker disable next-line StringLiteral: an empty value shows the placeholder, the same text as the «all» item
               value={search.type ?? 'all'}
               onChange={(v) => {
                 onSearchChange(
                   patchSearch(search, {
+                    // Stryker disable next-line ConditionalExpression,StringLiteral: the URL parse drops 'all' as an unknown type, so passing it through is equivalent
                     type: v === 'all' ? undefined : (v as FinanceSearch['type']),
                   }),
                 )
@@ -420,10 +426,12 @@ export function TransactionsTable({
               options={TYPE_OPTIONS}
             />
             <FilterSelect
+              // Stryker disable next-line StringLiteral: an empty value shows the placeholder, the same text as the «all» item
               value={search.status ?? 'all'}
               onChange={(v) => {
                 onSearchChange(
                   patchSearch(search, {
+                    // Stryker disable next-line ConditionalExpression,StringLiteral: the URL parse drops 'all' as an unknown status, so passing it through is equivalent
                     status: v === 'all' ? undefined : (v as FinanceSearch['status']),
                   }),
                 )
