@@ -1,5 +1,6 @@
 import { useState, type ReactNode } from 'react'
-import { useQuery } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { RowWriteUnknownBanner } from '../RowWriteUnknownBanner'
 import { Link } from '@tanstack/react-router'
 import { useLingui } from '@lingui/react/macro'
 import { formatDate, formatMonthLabel } from '@crm/shared'
@@ -644,8 +645,18 @@ function TransactionDetailBody({
   stacked?: boolean
 }) {
   const { t } = useLingui()
+  const qc = useQueryClient()
   const { row } = d
   if (!row) return <DetailSkeleton />
+  const unknownBanner = (
+    <RowWriteUnknownBanner
+      txId={row.id}
+      onRefresh={() => {
+        void qc.invalidateQueries({ queryKey: ['transactions'] })
+        void qc.invalidateQueries({ queryKey: ['transaction', row.id] })
+      }}
+    />
+  )
   const info = (
     <TransactionInfoBlock
       t={row}
@@ -655,14 +666,23 @@ function TransactionDetailBody({
       privileged={d.privileged}
     />
   )
-  if (!d.showReceiptPanel) return <div className="space-y-0">{info}</div>
+  if (!d.showReceiptPanel)
+    return (
+      <div className="space-y-0">
+        {unknownBanner}
+        {info}
+      </div>
+    )
   // Split view: info (≈40%) left, large receipt preview (≈60%) right.
   // On mobile (< md) the grid collapses to a single column with the
   // info section on top — receipt slides below to keep the form-like
   // reading order natural on narrow screens.
   return (
     <div className={cn('grid grid-cols-1 gap-6', !stacked && 'md:grid-cols-[40%_1fr]')}>
-      <div className="space-y-0 min-w-0">{info}</div>
+      <div className="space-y-0 min-w-0">
+        {unknownBanner}
+        {info}
+      </div>
       <div className="min-w-0 space-y-2">
         <ReceiptPanel tx={row} />
         {/* task-receipts-frontend: primary attach/replace entry point —

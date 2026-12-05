@@ -9,6 +9,7 @@ import { TYPE_LABEL_MESSAGES, type ExchangeRates } from '../constants'
 import type { FinanceDir, FinanceSort } from '../finance-search'
 import { amountFigure, counterpartyTitle } from '../list-view'
 import { buildRowActionItems, RowActionMenu, type RowActionHandlers } from './RowActionButtons'
+import { useRowWritesSnapshot } from '../row-writes'
 import { RowStatusPill } from './TransactionList'
 
 const PRIMARY_KEY_LABEL = msg`Основна дія транзакції`
@@ -64,6 +65,7 @@ export function DeskTable({
   onMove,
 }: DeskTableProps) {
   const { t, i18n } = useLingui()
+  useRowWritesSnapshot()
   const company = t`Рахунок компанії`
   const tableRef = useRef<HTMLTableElement>(null)
   const rowRefs = useRef(new Map<string, HTMLTableRowElement>())

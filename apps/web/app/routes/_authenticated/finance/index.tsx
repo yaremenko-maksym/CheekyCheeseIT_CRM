@@ -3,7 +3,7 @@ import { createFileRoute, useNavigate } from '@tanstack/react-router'
 import { StickyPageHeader } from '@/components/crm/StickyPageHeader'
 import { useQuery } from '@tanstack/react-query'
 import { Plus, Wallet } from 'lucide-react'
-import { useCallback, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Trans, useLingui } from '@lingui/react/macro'
 import type { TransactionDto } from '@crm/shared'
 import { formatMonthLabel } from '@crm/shared'
@@ -58,6 +58,7 @@ import { ConfirmPayoutDialog } from '@/components/finance/ConfirmPayoutDialog'
 import { CompanySharePayoutStrip } from './components/CompanySharePayoutStrip'
 import { SalaryList } from './components/SalaryList'
 import { useListedDetail } from './use-listed-detail'
+import { settleRowWrites } from './row-writes'
 
 export const Route = createFileRoute('/_authenticated/finance/')({
   component: FinancePage,
@@ -209,6 +210,10 @@ function FinancePage() {
       financeApi.getTransactions(effectiveShowDeleted ? { includeDeleted: 'true' } : undefined),
     enabled: !isDrop,
   })
+  // §9.2 «Marker ends»: a refetch that returns a row in another state ends its unknown marker.
+  useEffect(() => {
+    if (txUpdatedAt) settleRowWrites(transactions)
+  }, [transactions, txUpdatedAt])
   // CR-FIN-M-1: the detail keeps an id and reads the current row, so docked / split actions refresh it.
   // SOL2-M-2: a row that left the list (deleted from the panel) closes it with the same fallback,
   // only when the unmount dropped focus to <body>.

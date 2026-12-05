@@ -1,7 +1,16 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { msg } from '@lingui/core/macro'
 import { useLingui } from '@lingui/react/macro'
-import { ArrowDown, ArrowUp, Paperclip, Search, SlidersHorizontal, X } from 'lucide-react'
+import {
+  AlertTriangle,
+  ArrowDown,
+  ArrowUp,
+  Loader2,
+  Paperclip,
+  Search,
+  SlidersHorizontal,
+  X,
+} from 'lucide-react'
 import { formatMonthLabel, kyivToday, type TransactionDto } from '@crm/shared'
 import { Button } from '@/components/ui/button'
 import { ListRow } from '@/components/ui/list-row'
@@ -15,6 +24,7 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
 import { useLocale } from '@/lib/i18n'
+import { useRowWrite, useRowWritesSnapshot } from '../row-writes'
 import { cn } from '@/lib/utils'
 import {
   STATUS_COLORS,
@@ -98,6 +108,29 @@ function partiesLine(tx: TransactionDto, company: string): string {
 /** «Видалено» on a deleted row, else the status on every non-`PAID` row; nothing on a paid one. */
 export function RowStatusPill({ tx }: { tx: TransactionDto }) {
   const { t, i18n } = useLingui()
+  const write = useRowWrite(tx.id)
+  // §9.2 «Optimism: None»: the status slot carries the write's life, the row data stays as it was.
+  if (write?.phase === 'pending')
+    return (
+      <span
+        role="status"
+        data-testid={`tx-row-write-pending-${tx.id}`}
+        className="inline-flex items-center gap-1 text-xs leading-5 text-muted-foreground"
+      >
+        <Loader2 aria-hidden="true" className="size-3 animate-spin motion-reduce:animate-none" />
+        {t`Зберігається…`}
+      </span>
+    )
+  if (write?.phase === 'unknown')
+    return (
+      <span
+        data-testid={`tx-row-write-unknown-${tx.id}`}
+        className="inline-flex items-center gap-1 rounded-full border border-amber-500/40 px-2 text-xs leading-5 text-amber-300"
+      >
+        <AlertTriangle aria-hidden="true" className="size-3" />
+        {t`Результат невідомий`}
+      </span>
+    )
   if (tx.deletedAt)
     return (
       <span className="rounded-full border border-border px-2 text-xs leading-5 text-muted-foreground">
@@ -132,6 +165,7 @@ export function TransactionList({
   updatedAt,
 }: TransactionListProps) {
   const { t, i18n } = useLingui()
+  useRowWritesSnapshot()
   const locale = useLocale()
   const company = t`Рахунок компанії`
   const isAdmin = role === 'ADMIN'

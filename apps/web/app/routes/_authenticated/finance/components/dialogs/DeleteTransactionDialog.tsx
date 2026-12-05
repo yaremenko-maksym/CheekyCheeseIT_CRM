@@ -14,6 +14,8 @@ import {
   DialogDescription,
 } from '@/components/ui/crm-dialog'
 import { financeApi } from '../../api'
+import { isUnknownOutcome, trackRowWrite } from '../../row-writes'
+import { RowWriteAlert } from '../RowWriteAlert'
 import { fmtAmount, TYPE_LABEL_MESSAGES } from '../../constants'
 
 /**
@@ -37,8 +39,13 @@ export function DeleteTransactionDialog({
     setReason('')
   }
   const deleteMutation = useMutation({
+    // §9.2: `tx` is set while the dialog is open, the only time it can submit.
     mutationFn: ({ id, reason }: { id: string; reason: string }) =>
-      financeApi.deleteTransaction(id, reason),
+      trackRowWrite(tx!, () => financeApi.deleteTransaction(id, reason)),
+    // Unknown outcome: close without a toast; the row carries «Результат невідомий».
+    onError: (err) => {
+      if (isUnknownOutcome(err)) handleClose()
+    },
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: ['transactions'] })
       void qc.invalidateQueries({ queryKey: ['finance-summary'] })
@@ -107,6 +114,7 @@ export function DeleteTransactionDialog({
               </p>
             )}
           </div>
+          <RowWriteAlert error={deleteMutation.error} />
         </CrmDialogBody>
         <CrmDialogFooter>
           <Button variant="outline" size="sm" onClick={() => handleClose()}>

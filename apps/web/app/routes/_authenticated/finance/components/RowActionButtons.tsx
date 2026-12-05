@@ -27,6 +27,7 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { cn } from '@/lib/utils'
 import { getRowActions } from '../row-actions'
+import { getRowWrite, useRowWritesSnapshot } from '../row-writes'
 
 export interface RowActionHandlers {
   onValidate?: (tx: TransactionDto) => void
@@ -63,6 +64,8 @@ export type RowActionItem = {
   icon: LucideIcon
   /** The desktop row's historical test id, kept on the menu item for the E2E specs. */
   testId: string
+  /** §9.2: set while the row's write is pending or unknown; `run` is then a no-op. */
+  disabledReason?: string
 }
 
 /**
@@ -80,8 +83,23 @@ export function buildRowActionItems(
   const hasReceipt = !!(tx.receiptDocumentId || tx.receiptExternalUrl)
   const { id, payoutRequestId } = tx
   const items: RowActionItem[] = []
+  const write = getRowWrite(id)
+  // §9.2 P1: the money action and every duplicate of it (detail button, «…» item, swipe tile,
+  // key `A`) is held while a write on the row runs or its outcome is unknown.
+  const held = write
+    ? tr(
+        write.phase === 'unknown'
+          ? msg`Недоступно: результат попередньої дії ще невідомий`
+          : msg`Зберігається…`,
+      )
+    : undefined
   const add = (on: boolean, item: RowActionItem) => {
-    if (on) items.push(item)
+    if (!on) return
+    items.push(
+      held && item.kind === 'primary'
+        ? { ...item, run: () => undefined, disabledReason: held }
+        : item,
+    )
   }
 
   add(a.restore && !!h.onRestore, {
@@ -189,8 +207,10 @@ export function buildRowActionItems(
  */
 export function RowActionButtons({ tx, role, currentUserId, ...h }: RowActionButtonsProps) {
   const { i18n } = useLingui()
+  useRowWritesSnapshot()
   const items = buildRowActionItems(tx, role, currentUserId, h, (d) => i18n._(d))
   if (items.length === 0) return null
+  const held = items.find((i) => i.disabledReason)?.disabledReason
   return (
     <div
       data-testid="row-action-buttons"
@@ -207,13 +227,23 @@ export function RowActionButtons({ tx, role, currentUserId, ...h }: RowActionBut
                 ? 'destructive'
                 : 'outline'
           }
-          className="h-11 w-full sm:w-auto"
+          className="h-11 w-full sm:w-auto aria-disabled:opacity-50"
           data-testid={`row-action-${item.key}`}
           onClick={item.run}
+          aria-disabled={item.disabledReason ? true : undefined}
+          aria-describedby={item.disabledReason ? `row-action-held-${tx.id}` : undefined}
         >
           {item.label}
         </Button>
       ))}
+      {held ? (
+        <p
+          id={`row-action-held-${tx.id}`}
+          className="text-xs text-muted-foreground sm:basis-full sm:text-right"
+        >
+          {held}
+        </p>
+      ) : null}
     </div>
   )
 }
@@ -243,6 +273,7 @@ export function RowActionMenu({
   ...h
 }: RowActionMenuProps) {
   const { t, i18n } = useLingui()
+  useRowWritesSnapshot()
   const items = buildRowActionItems(tx, role, currentUserId, h, (d) => i18n._(d))
   const firstPrimary = items.find((i) => i.kind === 'primary')
   const head = items.filter((i) => i.kind === 'primary' || i.kind === 'secondary')
@@ -253,11 +284,18 @@ export function RowActionMenu({
       key={item.key}
       data-testid={item.testId}
       onSelect={item.run}
-      className={cn(item.kind === 'destructive' && 'text-destructive focus:text-destructive')}
+      aria-disabled={item.disabledReason ? true : undefined}
+      className={cn(
+        item.kind === 'destructive' && 'text-destructive focus:text-destructive',
+        item.disabledReason && 'items-start opacity-60',
+      )}
     >
       <item.icon aria-hidden="true" />
-      <span data-testid="row-menu-label">
+      <span data-testid="row-menu-label" className="flex flex-col">
         {item.kind === 'destructive' ? t`Видалити…` : item.label}
+        {item.disabledReason ? (
+          <span className="text-xs text-muted-foreground">{item.disabledReason}</span>
+        ) : null}
       </span>
       {hint ? <DropdownMenuShortcut>{hint}</DropdownMenuShortcut> : null}
     </DropdownMenuItem>

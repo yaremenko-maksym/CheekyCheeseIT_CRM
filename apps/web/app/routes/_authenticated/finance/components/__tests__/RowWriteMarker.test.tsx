@@ -1,0 +1,127 @@
+/** §9.2 row writes on the row: status-slot markers, money action blocked, detail banner. */
+import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { act, fireEvent, render, screen } from '@testing-library/react'
+import type { TransactionDto } from '@crm/shared'
+import type { MessageDescriptor } from '@lingui/core'
+import { i18n } from '@/lib/i18n'
+import { I18nTestProvider, loadCatalog } from '@/test/i18n'
+import { getRowWrite, resetRowWrites, trackRowWrite } from '../../row-writes'
+import { RowStatusPill, swipeTilesFor } from '../TransactionList'
+import { RowActionButtons, buildRowActionItems } from '../RowActionButtons'
+import { RowWriteUnknownBanner } from '../RowWriteUnknownBanner'
+
+beforeAll(async () => {
+  await loadCatalog('uk')
+})
+
+const pendingIncome = {
+  id: 'tx-1',
+  type: 'SENIOR_INCOME',
+  status: 'PENDING',
+  amount: '10',
+  currency: 'USD',
+  senderId: null,
+  receiverId: null,
+  payoutRequestId: null,
+  deletedAt: null,
+  createdBy: 'other',
+  receiptDocumentId: null,
+  receiptExternalUrl: null,
+} as unknown as TransactionDto
+
+const unknownFail = () =>
+  trackRowWrite(pendingIncome, () =>
+    Promise.reject(Object.assign(new Error('x'), { response: { status: 504 } })),
+  ).catch(() => undefined)
+
+const wrap = (ui: React.ReactNode) => render(<I18nTestProvider>{ui}</I18nTestProvider>)
+
+beforeEach(() => resetRowWrites())
+
+describe('RowStatusPill with a row write', () => {
+  it('shows the status when no write runs', () => {
+    wrap(<RowStatusPill tx={pendingIncome} />)
+    expect(screen.getByTestId('tx-status-badge-pending')).toBeInTheDocument()
+  })
+
+  it('shows «Зберігається…» while the write runs', async () => {
+    let resolve!: () => void
+    const p = trackRowWrite(pendingIncome, () => new Promise<void>((r) => (resolve = r)))
+    wrap(<RowStatusPill tx={pendingIncome} />)
+    expect(screen.getByTestId('tx-row-write-pending-tx-1')).toHaveTextContent('Зберігається…')
+    await act(async () => {
+      resolve()
+      await p
+    })
+    expect(screen.queryByTestId('tx-row-write-pending-tx-1')).toBeNull()
+    expect(screen.getByTestId('tx-status-badge-pending')).toBeInTheDocument()
+  })
+
+  it('shows «Результат невідомий» after an unknown outcome', async () => {
+    await unknownFail()
+    wrap(<RowStatusPill tx={pendingIncome} />)
+    expect(screen.getByTestId('tx-row-write-unknown-tx-1')).toHaveTextContent('Результат невідомий')
+  })
+})
+
+describe('money action while the outcome is unknown', () => {
+  const tr = (d: MessageDescriptor) => i18n._(d)
+
+  it('the primary item carries the reason and does not run', async () => {
+    await unknownFail()
+    const onValidate = vi.fn()
+    const items = buildRowActionItems(pendingIncome, 'ADMIN', 'me', { onValidate }, tr)
+    const primary = items.find((i) => i.kind === 'primary')
+    expect(primary?.disabledReason).toBe('Недоступно: результат попередньої дії ще невідомий')
+    primary?.run()
+    expect(onValidate).not.toHaveBeenCalled()
+    // the swipe tile is the same item: it does not run either
+    swipeTilesFor(items)[0]?.run()
+    expect(onValidate).not.toHaveBeenCalled()
+  })
+
+  it('the detail button is aria-disabled with the reason as its description', async () => {
+    await unknownFail()
+    const onValidate = vi.fn()
+    wrap(
+      <RowActionButtons
+        tx={pendingIncome}
+        role="ADMIN"
+        currentUserId="me"
+        onValidate={onValidate}
+      />,
+    )
+    const btn = screen.getByTestId('row-action-validate')
+    expect(btn).toHaveAttribute('aria-disabled', 'true')
+    expect(btn).toHaveAccessibleDescription('Недоступно: результат попередньої дії ще невідомий')
+    fireEvent.click(btn)
+    expect(onValidate).not.toHaveBeenCalled()
+  })
+
+  it('without a write the item runs as before', () => {
+    const onValidate = vi.fn()
+    const items = buildRowActionItems(pendingIncome, 'ADMIN', 'me', { onValidate }, tr)
+    expect(items[0]?.disabledReason).toBeUndefined()
+    items[0]?.run()
+    expect(onValidate).toHaveBeenCalledOnce()
+  })
+})
+
+describe('RowWriteUnknownBanner', () => {
+  it('renders nothing without an unknown outcome', () => {
+    wrap(<RowWriteUnknownBanner txId="tx-1" onRefresh={vi.fn()} />)
+    expect(screen.queryByTestId('row-write-unknown-banner')).toBeNull()
+  })
+
+  it('«Оновити» refetches, «Зрозуміло» ends the marker', async () => {
+    await unknownFail()
+    const onRefresh = vi.fn()
+    wrap(<RowWriteUnknownBanner txId="tx-1" onRefresh={onRefresh} />)
+    expect(screen.getByRole('alert')).toHaveTextContent('Невідомо, чи зміну збережено')
+    fireEvent.click(screen.getByRole('button', { name: 'Оновити' }))
+    expect(onRefresh).toHaveBeenCalledOnce()
+    fireEvent.click(screen.getByRole('button', { name: 'Зрозуміло' }))
+    expect(getRowWrite('tx-1')).toBeUndefined()
+    expect(screen.queryByTestId('row-write-unknown-banner')).toBeNull()
+  })
+})
