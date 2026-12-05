@@ -60,82 +60,83 @@ first child screen. The modals / sheets of each screen are added in step 1 of th
 
 ### Wave 1 — Finance
 
-| Surface                | File                                   | Artifact | Status    | Council |
-| ---------------------- | -------------------------------------- | -------- | --------- | ------- |
-| Finance (transactions) | `finance/index.tsx` (+ its components) | —        | `pending` | —       |
-| Public invoice         | `invoice.v.$transactionId.tsx`         | —        | `pending` | —       |
+| Surface                        | File                                   | Artifact                                                     | Status     | Council |
+| ------------------------------ | -------------------------------------- | ------------------------------------------------------------ | ---------- | ------- |
+| Finance (transactions)         | `finance/index.tsx` (+ its components) | `docs/design/screens/finance-list/finance-list.md`           | `captured` | —       |
+| Add / edit transaction (sheet) | finance dialogs (Task 1.3)             | `docs/design/screens/transaction-sheet/transaction-sheet.md` | `captured` | —       |
+| Public invoice                 | `invoice.v.$transactionId.tsx`         | `docs/design/screens/public-invoice/public-invoice.md`       | `captured` | —       |
 
 ### Wave 2 — People
 
-| Surface       | File                  | Artifact | Status    | Council |
-| ------------- | --------------------- | -------- | --------- | ------- |
-| Users         | `users/index.tsx`     | —        | `pending` | —       |
-| My profile    | `profile/index.tsx`   | —        | `pending` | —       |
-| Other profile | `profile/$userId.tsx` | —        | `pending` | —       |
-| Teams         | `team/index.tsx`      | —        | `pending` | —       |
-| Team detail   | `team/$teamId.tsx`    | —        | `pending` | —       |
+| Surface       | File                  | Artifact                                   | Status     | Council |
+| ------------- | --------------------- | ------------------------------------------ | ---------- | ------- |
+| Users         | `users/index.tsx`     | `docs/design/screens/users/users.md`       | `captured` | —       |
+| My profile    | `profile/index.tsx`   | `docs/design/screens/profiles/profiles.md` | `captured` | —       |
+| Other profile | `profile/$userId.tsx` | `docs/design/screens/profiles/profiles.md` | `captured` | —       |
+| Teams         | `team/index.tsx`      | `docs/design/screens/teams/teams.md`       | `captured` | —       |
+| Team detail   | `team/$teamId.tsx`    | `docs/design/screens/teams/teams.md`       | `captured` | —       |
 
 ### Wave 3 — Contracts & documents
 
-| Surface                       | File                        | Artifact | Status    | Council |
-| ----------------------------- | --------------------------- | -------- | --------- | ------- |
-| Admin layout + tab navigation | `admin/route.tsx`           | —        | `pending` | —       |
-| Contract templates            | `admin/contracts.index.tsx` | —        | `pending` | —       |
-| Contract editor (per role)    | `admin/contracts.$role.tsx` | —        | `pending` | —       |
-| Documents                     | `documents.tsx`             | —        | `pending` | —       |
-| Onboarding layout             | `onboarding/route.tsx`      | —        | `pending` | —       |
-| Onboarding contract flow      | `onboarding/index.tsx`      | —        | `pending` | —       |
-| ToS list                      | `admin/tos.index.tsx`       | —        | `pending` | —       |
-| New ToS                       | `admin/tos.new.tsx`         | —        | `pending` | —       |
+| Surface                       | File                        | Artifact                                           | Status     | Council |
+| ----------------------------- | --------------------------- | -------------------------------------------------- | ---------- | ------- |
+| Admin layout + tab navigation | `admin/route.tsx`           | `docs/design/screens/admin-layout/admin-layout.md` | `captured` | —       |
+| Contract templates            | `admin/contracts.index.tsx` | `docs/design/screens/contracts/contracts.md`       | `captured` | —       |
+| Contract editor (per role)    | `admin/contracts.$role.tsx` | `docs/design/screens/contracts/contracts.md`       | `captured` | —       |
+| Documents                     | `documents.tsx`             | `docs/design/screens/documents/documents.md`       | `captured` | —       |
+| Onboarding layout             | `onboarding/route.tsx`      | `docs/design/screens/onboarding/onboarding.md`     | `captured` | —       |
+| Onboarding contract flow      | `onboarding/index.tsx`      | `docs/design/screens/onboarding/onboarding.md`     | `captured` | —       |
+| ToS list                      | `admin/tos.index.tsx`       | `docs/design/screens/tos/tos.md`                   | `captured` | —       |
+| New ToS                       | `admin/tos.new.tsx`         | `docs/design/screens/tos/tos.md`                   | `captured` | —       |
 
 ### Wave 4 — Stats & home
 
-| Surface                             | File                       | Artifact | Status    | Council |
-| ----------------------------------- | -------------------------- | -------- | --------- | ------- |
-| Stats (partner balance, net profit) | `stats.tsx`                | —        | `pending` | —       |
-| Home (role dashboards)              | `_authenticated/index.tsx` | —        | `pending` | —       |
-| Routing (redirect to `/`)           | `routing.tsx`              | —        | `pending` | —       |
+| Surface                             | File                       | Artifact                             | Status     | Council |
+| ----------------------------------- | -------------------------- | ------------------------------------ | ---------- | ------- |
+| Stats (partner balance, net profit) | `stats.tsx`                | `docs/design/screens/stats/stats.md` | `captured` | —       |
+| Home (role dashboards)              | `_authenticated/index.tsx` | `docs/design/screens/home/home.md`   | `captured` | —       |
+| Routing (redirect to `/`)           | `routing.tsx`              | `docs/design/screens/home/home.md`   | `captured` | —       |
 
 ### Wave 5 — Projects & work
 
-| Surface         | File                      | Artifact | Status    | Council |
-| --------------- | ------------------------- | -------- | --------- | ------- |
-| Projects layout | `projects.tsx`            | —        | `pending` | —       |
-| Projects list   | `projects/index.tsx`      | —        | `pending` | —       |
-| Project detail  | `projects/$projectId.tsx` | —        | `pending` | —       |
-| My project      | `project.tsx`             | —        | `pending` | —       |
-| Legend          | `legend.tsx`              | —        | `pending` | —       |
-| Pending         | `pending/index.tsx`       | —        | `pending` | —       |
+| Surface         | File                      | Artifact                                       | Status     | Council |
+| --------------- | ------------------------- | ---------------------------------------------- | ---------- | ------- |
+| Projects layout | `projects.tsx`            | `docs/design/screens/projects/projects.md`     | `captured` | —       |
+| Projects list   | `projects/index.tsx`      | `docs/design/screens/projects/projects.md`     | `captured` | —       |
+| Project detail  | `projects/$projectId.tsx` | `docs/design/screens/projects/projects.md`     | `captured` | —       |
+| My project      | `project.tsx`             | `docs/design/screens/my-project/my-project.md` | `captured` | —       |
+| Legend          | `legend.tsx`              | `docs/design/screens/my-project/my-project.md` | `captured` | —       |
+| Pending         | `pending/index.tsx`       | `docs/design/screens/pending/pending.md`       | `captured` | —       |
 
 ### Wave 6 — Recruiting
 
-| Surface              | File                       | Artifact | Status    | Council |
-| -------------------- | -------------------------- | -------- | --------- | ------- |
-| Vacancies            | `vacancies/index.tsx`      | —        | `pending` | —       |
-| Vacancy detail       | `vacancies/$vacancyId.tsx` | —        | `pending` | —       |
-| External job queue   | `job-queue/index.tsx`      | —        | `pending` | —       |
-| Interviews (kanban)  | `interviews/index.tsx`     | —        | `pending` | —       |
-| Unmatched interviews | `interviews/unmatched.tsx` | —        | `pending` | —       |
+| Surface              | File                       | Artifact                                       | Status     | Council |
+| -------------------- | -------------------------- | ---------------------------------------------- | ---------- | ------- |
+| Vacancies            | `vacancies/index.tsx`      | `docs/design/screens/vacancies/vacancies.md`   | `captured` | —       |
+| Vacancy detail       | `vacancies/$vacancyId.tsx` | `docs/design/screens/vacancies/vacancies.md`   | `captured` | —       |
+| External job queue   | `job-queue/index.tsx`      | `docs/design/screens/job-queue/job-queue.md`   | `captured` | —       |
+| Interviews (kanban)  | `interviews/index.tsx`     | `docs/design/screens/interviews/interviews.md` | `captured` | —       |
+| Unmatched interviews | `interviews/unmatched.tsx` | `docs/design/screens/interviews/interviews.md` | `captured` | —       |
 
 ### Wave 7 — Admin
 
-| Surface        | File                           | Artifact | Status    | Council |
-| -------------- | ------------------------------ | -------- | --------- | ------- |
-| Admin home     | `admin/index.tsx`              | —        | `pending` | —       |
-| Integrations   | `admin/integrations.index.tsx` | —        | `pending` | —       |
-| Login as       | `admin/login-as.tsx`           | —        | `pending` | —       |
-| Sources        | `admin/sources.index.tsx`      | —        | `pending` | —       |
-| Source detail  | `admin/sources.$sourceId.tsx`  | —        | `pending` | —       |
-| Company wallet | `admin/wallet.index.tsx`       | —        | `pending` | —       |
+| Surface        | File                           | Artifact                                       | Status     | Council |
+| -------------- | ------------------------------ | ---------------------------------------------- | ---------- | ------- |
+| Admin home     | `admin/index.tsx`              | `docs/design/screens/admin-home/admin-home.md` | `captured` | —       |
+| Integrations   | `admin/integrations.index.tsx` | `docs/design/screens/admin-home/admin-home.md` | `captured` | —       |
+| Login as       | `admin/login-as.tsx`           | `docs/design/screens/login-as/login-as.md`     | `captured` | —       |
+| Sources        | `admin/sources.index.tsx`      | `docs/design/screens/sources/sources.md`       | `captured` | —       |
+| Source detail  | `admin/sources.$sourceId.tsx`  | `docs/design/screens/sources/sources.md`       | `captured` | —       |
+| Company wallet | `admin/wallet.index.tsx`       | `docs/design/screens/admin-home/admin-home.md` | `captured` | —       |
 
 ### Wave 8 — Auth, system, final pass
 
-| Surface                         | File                                    | Artifact | Status    | Council |
-| ------------------------------- | --------------------------------------- | -------- | --------- | ------- |
-| Login                           | `login.tsx`                             | —        | `pending` | —       |
-| 404                             | `apps/web/app/components/not-found.tsx` | —        | `pending` | —       |
-| Error boundaries / empty states | route error boundaries                  | —        | `pending` | —       |
-| Whole-app consistency council   | —                                       | —        | `pending` | —       |
+| Surface                         | File                                    | Artifact                               | Status     | Council |
+| ------------------------------- | --------------------------------------- | -------------------------------------- | ---------- | ------- |
+| Login                           | `login.tsx`                             | `docs/design/screens/login/login.md`   | `captured` | —       |
+| 404                             | `apps/web/app/components/not-found.tsx` | `docs/design/screens/system/system.md` | `captured` | —       |
+| Error boundaries / empty states | route error boundaries                  | `docs/design/screens/system/system.md` | `captured` | —       |
+| Whole-app consistency council   | —                                       | —                                      | `pending`  | —       |
 
 ---
 
@@ -186,12 +187,12 @@ Direction source: `docs/design/foundation.md`. Artifacts: `docs/design/screens/_
 Source: `apps/web/app/routes/_authenticated/interviews/`. The functional reference (faithful screenshots of the real
 screen) is already captured in `assets/` — used as a functionality checklist for the brief, NOT as the output.
 
-| Surface (route/modal)             | File                               | Artifact                                                      | Status     |
-| --------------------------------- | ---------------------------------- | ------------------------------------------------------------- | ---------- |
-| Kanban board (`/interviews`)      | `index.tsx` + `KanbanColumn.tsx`   | `docs/design/screens/interviews/kanban.md`                    | `approved` |
-| Archive                           | — (component removed 2026-11-14)   | `docs/design/screens/interviews/archive.md`                   | `pending`  |
-| Interview detail (sheet)          | `InterviewDetailSheet.tsx`         | `docs/design/screens/interviews/interview-detail.md`          | `pending`  |
-| Create interview (modal)          | `CreateInterviewDialog.tsx`        | `docs/design/screens/interviews/create-interview.md`          | `pending`  |
-| Create project from hired (modal) | `CreateProjectFromHiredDialog.tsx` | `docs/design/screens/interviews/create-project-from-hired.md` | `pending`  |
+| Surface (route/modal)             | File                               | Artifact                                                                                     | Status     |
+| --------------------------------- | ---------------------------------- | -------------------------------------------------------------------------------------------- | ---------- |
+| Kanban board (`/interviews`)      | `index.tsx` + `KanbanColumn.tsx`   | removed 2026-12-04, replaced by the v2 design `docs/design/screens/interviews/interviews.md` | `approved` |
+| Archive                           | — (component removed 2026-11-14)   | removed 2026-12-04, replaced by the v2 design `docs/design/screens/interviews/interviews.md` | `pending`  |
+| Interview detail (sheet)          | `InterviewDetailSheet.tsx`         | removed 2026-12-04, replaced by the v2 design `docs/design/screens/interviews/interviews.md` | `pending`  |
+| Create interview (modal)          | `CreateInterviewDialog.tsx`        | removed 2026-12-04, replaced by the v2 design `docs/design/screens/interviews/interviews.md` | `pending`  |
+| Create project from hired (modal) | `CreateProjectFromHiredDialog.tsx` | removed 2026-12-04, replaced by the v2 design `docs/design/screens/interviews/interviews.md` | `pending`  |
 
 <!-- Domains 2–8 are added as sections as each phase approaches (domain by domain). -->
