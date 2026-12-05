@@ -152,8 +152,9 @@ test.describe('DROP role — end-to-end journey', () => {
         'no PAYOUT_DROP should exist for a retained drop share',
       ).toBe(false)
 
-      // Step 8: ADMIN settles BOTH COMPANY debts via the by-source-transaction
-      // endpoint (this is what the finance-page SettleSeniorPayoutDialog calls).
+      // Step 8: ADMIN settles the senior's COMPANY debt via the by-source-transaction
+      // endpoint (this is what the finance-page SettleSeniorPayoutDialog calls); the
+      // same call on the drop's retained IOU is refused (a record only).
       const senior = await findUserByEmailViaApi(page, SEED_EMAILS.seniorA)
       expect(senior).toBeTruthy()
 
