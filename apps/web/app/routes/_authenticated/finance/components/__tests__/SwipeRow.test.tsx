@@ -75,6 +75,30 @@ describe('SwipeRow', () => {
     expect(onRow).not.toHaveBeenCalled()
   })
 
+  it('SOL3-L-1: a held money tile shows it is held, keeps the tray open and runs nothing', () => {
+    const run = vi.fn()
+    const held: SwipeTile = {
+      key: 'validate',
+      label: 'Перевірити',
+      icon: Pencil,
+      tone: 'primary',
+      run,
+      disabledReason: 'Недоступно: результат попередньої дії ще невідомий',
+    }
+    render(
+      <SwipeRow tiles={[held]}>
+        <button type="button">row</button>
+      </SwipeRow>,
+    )
+    const content = screen.getByTestId('swipe-row-content')
+    swipe(content, 300, 100)
+    const tile = screen.getByTestId('swipe-tile-validate')
+    expect(tile).toHaveAttribute('aria-disabled', 'true')
+    fireEvent.click(tile)
+    expect(run).not.toHaveBeenCalled()
+    expect(screen.getByTestId('swipe-row')).toHaveAttribute('data-open', 'true')
+  })
+
   it('a short swipe springs back; a tap on an open row closes it without opening the detail', () => {
     const { list } = tiles()
     const onRow = vi.fn()

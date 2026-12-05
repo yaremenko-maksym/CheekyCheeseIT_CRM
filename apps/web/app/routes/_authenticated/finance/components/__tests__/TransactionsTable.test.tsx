@@ -705,3 +705,22 @@ describe('TransactionsTable — cached data and offline (§9.3)', () => {
     expect(screen.getByTestId('finance-offline-cold')).toBeInTheDocument()
   })
 })
+
+describe('TransactionsTable — a cached empty result (SOL3-L-2)', () => {
+  afterEach(() => vi.restoreAllMocks())
+  it('a failed refetch over an empty cached list: the stamped alert, not the full error', () => {
+    renderTable([], {
+      error: true,
+      updatedAt: Date.parse('2026-12-05T09:32:00.000Z'),
+      onRetry: vi.fn(),
+    })
+    expect(screen.getByTestId('finance-refetch-failed')).toBeInTheDocument()
+    expect(screen.queryByText('Не вдалося завантажити транзакції')).not.toBeInTheDocument()
+  })
+  it('offline over an empty cached list: the offline notice, not the cold state', () => {
+    vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false)
+    renderTable([], { updatedAt: Date.parse('2026-12-05T09:32:00.000Z'), onRetry: vi.fn() })
+    expect(screen.getByTestId('finance-offline-notice')).toBeInTheDocument()
+    expect(screen.queryByTestId('finance-offline-cold')).not.toBeInTheDocument()
+  })
+})

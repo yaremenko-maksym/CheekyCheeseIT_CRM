@@ -76,7 +76,9 @@ describe('money action while the outcome is unknown', () => {
     primary?.run()
     expect(onValidate).not.toHaveBeenCalled()
     // the swipe tile is the same item: it does not run either
-    swipeTilesFor(items)[0]?.run()
+    const [tile] = swipeTilesFor(items)
+    expect(tile?.disabledReason).toBe('Недоступно: результат попередньої дії ще невідомий')
+    tile?.run()
     expect(onValidate).not.toHaveBeenCalled()
   })
 

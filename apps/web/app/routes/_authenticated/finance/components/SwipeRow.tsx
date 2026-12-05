@@ -20,6 +20,8 @@ export interface SwipeTile {
   icon: LucideIcon
   tone: SwipeTileTone
   run: () => void
+  /** §9.2: the row's money action is held; the tile is dimmed and a tap keeps the tray open. */
+  disabledReason?: string
 }
 
 /** Long labels («Сплатити компанії») get the wide tile, as in `swipe-senior-375`. */
@@ -97,12 +99,15 @@ export function SwipeRow({ tiles, children }: { tiles: SwipeTile[]; children: Re
               type="button"
               tabIndex={-1}
               data-testid={`swipe-tile-${t.key}`}
+              aria-disabled={t.disabledReason ? true : undefined}
               style={{ width: tileWidth(t.label) }}
               className={cn(
                 'flex h-full flex-col items-center justify-center gap-0.5 px-1 text-center text-xs leading-[14px] font-semibold',
                 SWIPE_TILE_TONE[t.tone],
+                t.disabledReason && 'opacity-50',
               )}
               onClick={() => {
+                if (t.disabledReason) return
                 setOpen(false)
                 t.run()
               }}

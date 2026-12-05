@@ -281,6 +281,8 @@ export function TransactionsTable({
 }) {
   const { t, i18n } = useLingui()
   const online = useOnline()
+  // SOL3-L-2: a cached empty result is data too (`dataUpdatedAt` set), not «nothing loaded».
+  const cached = !!updatedAt || transactions.length > 0
   const locale = useLocale()
   useShortcuts(
     onCreate ? [{ key: 'c', label: CREATE_KEY_LABEL, group: 'general', run: onCreate }] : [],
@@ -489,7 +491,7 @@ export function TransactionsTable({
           </span>
         }
       />
-      {transactions.length > 0 && onRetry ? (
+      {cached && onRetry ? (
         // §9.3: cached rows stay; one alert names the data's age (offline, or a failed refetch).
         <div className="px-4 pt-2">
           <StaleDataNotice
@@ -500,9 +502,9 @@ export function TransactionsTable({
           />
         </div>
       ) : null}
-      {!online && !updatedAt && transactions.length === 0 && onRetry ? (
+      {!online && !cached && onRetry ? (
         <ColdOfflineState onRetry={onRetry} />
-      ) : error && !loading && transactions.length === 0 && onRetry ? (
+      ) : error && !loading && !cached && onRetry ? (
         <LoadErrorState onRetry={onRetry} />
       ) : loading ? (
         /* Skeleton rows inside table — thead stays, only data rows replaced */

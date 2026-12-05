@@ -24,7 +24,7 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
 import { useLocale } from '@/lib/i18n'
-import { useRowWrite, useRowWritesSnapshot } from '../row-writes'
+import { getRowWrite, useRowWrite, useRowWritesSnapshot } from '../row-writes'
 import { cn } from '@/lib/utils'
 import {
   STATUS_COLORS,
@@ -90,6 +90,7 @@ export function swipeTilesFor(items: RowActionItem[]): SwipeTile[] {
     icon: i.icon,
     tone,
     run: i.run,
+    ...(i.disabledReason ? { disabledReason: i.disabledReason } : {}),
   })
   return [
     ...(primary ? [tile(primary, 'primary')] : []),
@@ -226,7 +227,9 @@ export function TransactionList({
 
   const filtered = hasActiveFilters(search)
   const narrowed = filtered || !!search.q
-  const hasData = !loading && !(error && transactions.length === 0)
+  // SOL3-L-2: a cached empty result is data too (`dataUpdatedAt` set), not «nothing loaded».
+  const cached = !!updatedAt || transactions.length > 0
+  const hasData = !loading && !(error && !cached)
   const activeCount = [
     search.type,
     search.status,
@@ -306,7 +309,8 @@ export function TransactionList({
             type={i18n._(TYPE_LABEL_MESSAGES[tx.type])}
             project={tx.projectName ?? undefined}
             trailing={
-              tx.deletedAt || tx.status !== 'PAID' || hasReceipt ? (
+              // SOL3-M-7: a write marker needs the slot on a paid row too.
+              tx.deletedAt || tx.status !== 'PAID' || hasReceipt || getRowWrite(tx.id) ? (
                 <>
                   {pill}
                   {hasReceipt ? (
@@ -326,7 +330,7 @@ export function TransactionList({
   const card = LIST_CARD
   let body: React.ReactNode
   // §9.3 cold offline: nothing cached and no connection; a paused first load is not a skeleton.
-  if (!online && !updatedAt && transactions.length === 0) {
+  if (!online && !cached) {
     body = <ColdOfflineState onRetry={onRetry} />
   } else if (loading) {
     body = (
@@ -340,7 +344,7 @@ export function TransactionList({
         </ul>
       </div>
     )
-  } else if (error && transactions.length === 0) {
+  } else if (error && !cached) {
     body = <LoadErrorState onRetry={onRetry} />
   } else if (view.total === 0) {
     body = narrowed ? (
@@ -508,7 +512,7 @@ export function TransactionList({
         ) : null}
       </div>
 
-      {transactions.length > 0 ? (
+      {cached ? (
         // §9.3: cached rows stay; one alert names the data's age (offline, or a failed refetch).
         <div className="mx-4">
           <StaleDataNotice

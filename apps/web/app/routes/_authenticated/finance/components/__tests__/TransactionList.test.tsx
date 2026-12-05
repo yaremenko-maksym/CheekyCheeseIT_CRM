@@ -5,6 +5,7 @@ import type { TransactionDto } from '@crm/shared'
 import { I18nTestProvider, loadCatalog } from '@/test/i18n'
 import type { FinanceSearch } from '../../finance-search'
 import { TransactionList, type TransactionListProps } from '../TransactionList'
+import { resetRowWrites, trackRowWrite } from '../../row-writes'
 import type { RowActionHandlers } from '../RowActionButtons'
 
 beforeAll(async () => {
@@ -262,5 +263,49 @@ describe('TransactionList — refetch failed with cached rows (§9.3)', () => {
     setup({ error: true, transactions: [] })
     expect(screen.queryByTestId('finance-refetch-failed')).not.toBeInTheDocument()
     expect(screen.getByRole('alert')).toHaveTextContent('Не вдалося завантажити транзакції')
+  })
+})
+
+describe('TransactionList — row write marker on a paid row (SOL3-M-7)', () => {
+  beforeEach(() => resetRowWrites())
+  afterEach(() => resetRowWrites())
+
+  it('a PAID row without a receipt still shows «Зберігається…» while its delete runs', () => {
+    const paid = tx({
+      id: 'paid-1',
+      status: 'PAID',
+      receiptDocumentId: null,
+      receiptExternalUrl: null,
+    })
+    void trackRowWrite(paid, () => new Promise(() => undefined))
+    setup({ transactions: [paid] })
+    expect(screen.getByTestId('tx-row-write-pending-paid-1')).toHaveTextContent('Зберігається…')
+  })
+
+  it('without a write a PAID row without a receipt keeps an empty status slot', () => {
+    const paid = tx({
+      id: 'paid-2',
+      status: 'PAID',
+      receiptDocumentId: null,
+      receiptExternalUrl: null,
+    })
+    setup({ transactions: [paid] })
+    expect(screen.queryByTestId('tx-row-write-pending-paid-2')).not.toBeInTheDocument()
+    expect(screen.queryByTestId(/^tx-status-badge-/)).not.toBeInTheDocument()
+  })
+})
+
+describe('TransactionList — a cached empty result (SOL3-L-2)', () => {
+  afterEach(() => vi.restoreAllMocks())
+  it('a failed refetch over an empty cached list: the stamped alert, not the full error', () => {
+    setup({ error: true, transactions: [], updatedAt: Date.parse('2026-12-05T09:32:00.000Z') })
+    expect(screen.getByTestId('finance-refetch-failed')).toBeInTheDocument()
+    expect(screen.queryByText('Не вдалося завантажити транзакції')).not.toBeInTheDocument()
+  })
+  it('offline over an empty cached list: the offline notice, not the cold state', () => {
+    vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false)
+    setup({ transactions: [], updatedAt: Date.parse('2026-12-05T09:32:00.000Z') })
+    expect(screen.getByTestId('finance-offline-notice')).toBeInTheDocument()
+    expect(screen.queryByTestId('finance-offline-cold')).not.toBeInTheDocument()
   })
 })
