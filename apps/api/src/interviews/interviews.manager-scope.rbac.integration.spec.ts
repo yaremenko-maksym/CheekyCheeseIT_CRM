@@ -1,4 +1,8 @@
+import { randomUUID } from 'node:crypto'
+import { drizzle } from 'drizzle-orm/node-postgres'
+import type { PoolClient } from 'pg'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
+import { createSubmittedInterviewCard } from '../job-sourcing/queue/senior-interview-card'
 import { hasDatabaseUrl } from '../test/require-real-db'
 import type { InterviewAccessPolicyService } from './interview-access-policy.service'
 import { requireCompiled } from '../test/__test-helpers__/compiled-api'
@@ -37,6 +41,8 @@ const INT_B = nsId(NS, 41)
 const INT_SHARED = nsId(NS, 42)
 const INT_OWNER = nsId(NS, 43)
 const DOMAIN = '@minterviews.spec'
+/** Opportunities the queue-path race rows submit, one per row (the card is unique per pair). */
+const OPPORTUNITIES: string[] = []
 
 describe.skipIf(!hasDatabaseUrl())('interviews — MANAGER in scope over HTTP (PR 3b-1)', () => {
   let app: ManagerDenyApp
@@ -75,6 +81,7 @@ describe.skipIf(!hasDatabaseUrl())('interviews — MANAGER in scope over HTTP (P
       )
     ).rows.map((r: { id: string }) => r.id)
     await q(`DELETE FROM interviews WHERE senior_id = ANY($1::uuid[])`, [SENIORS])
+    await q(`DELETE FROM job_opportunities WHERE id = ANY($1::uuid[])`, [OPPORTUNITIES])
     // The HIRED project waits for its senior's approval (approver = the senior).
     await q(`DELETE FROM approvals WHERE approver_user_id = ANY($1::uuid[])`, [SENIORS])
     const projects = [PROJ_A, ...created]
@@ -363,12 +370,21 @@ describe.skipIf(!hasDatabaseUrl())('interviews — MANAGER in scope over HTTP (P
    * Runs one MANAGER write while `held` (an open transaction that has already taken `first`) sits
    * in his way, waits until his request is seen blocked on `held`, then lets `held` take the
    * board, insert a card and commit. Both must land: a lock-order inversion shows as 40P01 on
-   * `held` or a 500 on his request.
+   * `held` or a 500 on his request. `rest` is that second step; the default drives it with raw SQL.
    */
   async function assertBothCommitAgainstHeld(
     first: string,
     write: () => Promise<{ status: number; body: unknown }>,
     delta: number,
+    rest: (held: PoolClient) => Promise<void> = async (held) => {
+      await held.query(
+        `SELECT id FROM interviews WHERE senior_id = $1 ORDER BY id FOR NO KEY UPDATE`,
+        [SEN_A],
+      )
+      await held.query(`INSERT INTO interviews (senior_id, company_name) VALUES ($1, 'Held Co')`, [
+        SEN_A,
+      ])
+    },
   ): Promise<void> {
     const before = await interviewCount(SEN_A)
     const held = await app.pool.connect()
@@ -390,13 +406,7 @@ describe.skipIf(!hasDatabaseUrl())('interviews — MANAGER in scope over HTTP (P
       }
       expect(blocked, 'his write never reached a lock held by the other writer').toBe(true)
       // The other writer goes on: the senior's whole board, then its card insert.
-      await held.query(
-        `SELECT id FROM interviews WHERE senior_id = $1 ORDER BY id FOR NO KEY UPDATE`,
-        [SEN_A],
-      )
-      await held.query(`INSERT INTO interviews (senior_id, company_name) VALUES ($1, 'Held Co')`, [
-        SEN_A,
-      ])
+      await rest(held)
       await held.query('COMMIT')
       const res = await pending
       expect(res.status, JSON.stringify(res.body)).toBeLessThan(300)
@@ -438,6 +448,39 @@ describe.skipIf(!hasDatabaseUrl())('interviews — MANAGER in scope over HTTP (P
         `SELECT 1 FROM users WHERE id = $1 AND archived_at IS NULL FOR SHARE`,
         write,
         delta,
+      )
+    },
+  )
+
+  /**
+   * PR #1580 round 4, S20-2: the same race with the queue's own code on the other side. After the
+   * `FOR SHARE` row lock `assertSeniorEligible` takes (its query; the function itself needs the
+   * queue's scope service), the held transaction runs the real `createSubmittedInterviewCard`,
+   * which takes the board through the real `lockSeniorBoard` and inserts the SUBMITTED card. The
+   * rows above drive that step with raw SQL; this one pins that the production code keeps the order.
+   */
+  it.each(RACE_WRITES)(
+    'deadlock: his %s waits behind the real queue card path (createSubmittedInterviewCard), and both commit',
+    async (_name, write, delta) => {
+      const opportunityId = randomUUID()
+      OPPORTUNITIES.push(opportunityId)
+      await q(
+        `INSERT INTO job_opportunities (id, title, title_key) VALUES ($1, 'Race role', 'race role')`,
+        [opportunityId],
+      )
+      await assertBothCommitAgainstHeld(
+        `SELECT 1 FROM users WHERE id = $1 AND archived_at IS NULL FOR SHARE`,
+        write,
+        delta,
+        async (held) => {
+          const cardId = await createSubmittedInterviewCard(drizzle(held), {
+            opportunityId,
+            seniorId: SEN_A,
+            actorId: mgrA.id,
+            actorIsHr: false,
+          })
+          expect(cardId).not.toBeNull()
+        },
       )
     },
   )
