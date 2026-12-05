@@ -310,6 +310,7 @@ function FinancePage() {
             loading={pendingTransactions}
             error={txError}
             onRetry={() => void refetchTx()}
+            updatedAt={txUpdatedAt}
             onDetail={setDetailTx}
             showProject={isJunior}
           />

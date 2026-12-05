@@ -7,6 +7,7 @@ import { formatAmount } from '@/lib/format-amount'
 import { useLocale } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
 import { STATUS_COLORS, STATUS_LABEL_MESSAGES, TYPE_LABEL_MESSAGES } from '../constants'
+import { ColdOfflineState, useOnline } from './ListStateNotices'
 import { LIST_CARD } from './TransactionList'
 
 export interface SalaryListProps {
@@ -16,6 +17,8 @@ export interface SalaryListProps {
   /** The first load failed and nothing is cached. */
   error: boolean
   onRetry: () => void
+  /** `dataUpdatedAt` of the list query; 0 / absent = nothing cached (§9.3 cold offline). */
+  updatedAt?: number
   onDetail: (tx: TransactionDto) => void
   /** JUNIOR names the project on line 2; HR does not (§5). */
   showProject: boolean
@@ -27,10 +30,12 @@ export function SalaryList({
   loading,
   error,
   onRetry,
+  updatedAt,
   onDetail,
   showProject,
 }: SalaryListProps) {
   const { t, i18n } = useLingui()
+  const online = useOnline()
   const locale = useLocale()
   const paidOn = new Intl.DateTimeFormat(locale, {
     day: '2-digit',
@@ -39,7 +44,10 @@ export function SalaryList({
   })
 
   let body: React.ReactNode
-  if (loading) {
+  // §9.3 cold offline: nothing cached and no connection; a paused first load is not a skeleton.
+  if (!online && !updatedAt && rows.length === 0) {
+    body = <ColdOfflineState onRetry={onRetry} />
+  } else if (loading) {
     body = (
       <div role="status" aria-label={t`Завантаження виплат`}>
         <ul className={LIST_CARD}>

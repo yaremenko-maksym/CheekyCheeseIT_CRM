@@ -1,5 +1,5 @@
 /** HR / JUNIOR salary list on phone and tablet (§5, §4 rows «HR / JUNIOR loading / error / empty»). */
-import { beforeAll, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import { fireEvent, render, screen, within } from '@testing-library/react'
 import type { TransactionDto } from '@crm/shared'
 import { I18nTestProvider, loadCatalog } from '@/test/i18n'
@@ -109,5 +109,22 @@ describe('SalaryList', () => {
     expect(screen.getByRole('status', { name: 'Завантаження виплат' })).toBeInTheDocument()
     expect(screen.queryByRole('searchbox')).toBeNull()
     expect(screen.queryByTestId('salary-list-row')).toBeNull()
+  })
+})
+
+describe('SalaryList — cold offline (§9.3)', () => {
+  afterEach(() => vi.restoreAllMocks())
+
+  it('offline with nothing cached: its own state instead of the skeleton', () => {
+    vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false)
+    setup({ rows: [], loading: true })
+    expect(screen.getByTestId('finance-offline-cold')).toHaveTextContent('Немає з’єднання')
+    expect(screen.queryByText('Не вдалося завантажити виплати')).not.toBeInTheDocument()
+  })
+
+  it('offline with cached rows: the rows stay', () => {
+    vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false)
+    setup({ updatedAt: Date.parse('2026-12-05T09:32:00.000Z') })
+    expect(screen.queryByTestId('finance-offline-cold')).not.toBeInTheDocument()
   })
 })
