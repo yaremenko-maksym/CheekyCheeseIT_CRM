@@ -158,6 +158,7 @@ export function DeskTable({
         )}
       >
         {label}
+        {/* Stryker disable next-line StringLiteral: the icon size is layout; jsdom computes none (the dimmed 'opacity-50' state is pinned by tests) */}
         <Icon aria-hidden="true" className={cn('size-3', !active && 'opacity-50')} />
       </button>
     )
