@@ -1115,7 +1115,8 @@ describe('UsersAccessService.getViewPermissions — every role (manager-role pla
     HR: ['overview', 'projects', 'team', 'requisites', 'documents', 'finance'],
     JUNIOR: ['overview', 'requisites'],
     DROP: ['overview', 'requisites'],
-    MANAGER: ['overview', 'requisites'],
+    // QA-LOW-3 (#1593): his own contract tab — `assertMayReadUserContract` already passes self.
+    MANAGER: ['overview', 'requisites', 'contract'],
   }
   it.each(Object.entries(SELF_TABS))(
     'SELF — %s sees exactly its allow-listed tabs',
@@ -1142,12 +1143,13 @@ describe('UsersAccessService.getViewPermissions — every role (manager-role pla
 
   // manager-role plan PR 3 (design §5 "See users"): a person in his scope opens the overview
   // card — no action, no money field. PR 3b part 4: plus the contract tab (#1581 read grant) and,
-  // on a SENIOR, the resume tab (#1580: read = a senior he reads).
+  // on a SENIOR, the resume tab (#1580: read = a senior he reads). Owner 2026-12-05: plus the
+  // read-only documents tab (the list endpoint already scopes his reads).
   it.each([
-    ['SENIOR', ['overview', 'contract', 'resume']],
-    ['HR', ['overview', 'contract']],
-    ['JUNIOR', ['overview', 'contract']],
-    ['DROP', ['overview', 'contract']],
+    ['SENIOR', ['overview', 'documents', 'contract', 'resume']],
+    ['HR', ['overview', 'documents', 'contract']],
+    ['JUNIOR', ['overview', 'documents', 'contract']],
+    ['DROP', ['overview', 'documents', 'contract']],
   ] as const)(
     'MANAGER viewing a %s in his scope gets the overview card, his note, address and legal name',
     async (targetRole, tabs) => {
