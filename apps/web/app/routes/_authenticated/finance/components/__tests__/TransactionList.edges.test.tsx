@@ -215,10 +215,11 @@ describe('TransactionList batches (R3-07)', () => {
 })
 
 describe('TransactionList chips and buttons', () => {
-  const chips = () => screen.queryAllByRole('button', { name: /^Прибрати фільтр: / })
+  const chips = () => screen.queryAllByRole('button', { name: /^Прибрати фільтр/ })
 
   it('no filter: the filters button is «Фільтри» with no badge', () => {
     setup()
+    expect(chips()).toHaveLength(0)
     const btn = screen.getByRole('button', { name: 'Фільтри' })
     expect(btn.textContent).toBe('')
     expect(btn).toHaveClass('size-11')
@@ -426,6 +427,27 @@ describe('TransactionList rows', () => {
 })
 
 describe('TransactionList states (edges)', () => {
+  it('a browser without IntersectionObserver still shows the first batch', () => {
+    vi.stubGlobal('IntersectionObserver', undefined)
+    setup({ transactions: many(60) })
+    expect(rows()).toHaveLength(50)
+  })
+
+  it('a day of another year carries the year', () => {
+    setup({ transactions: [tx({ id: 'y', txDate: '2024-03-05T00:00:00.000Z' })] })
+    expect(screen.getByRole('heading', { level: 2 })).toHaveTextContent('2024')
+  })
+
+  it('a row with no parties at all starts its name with the type', () => {
+    setup({ transactions: [tx({ id: 'n', receiverLabel: null, projectName: null })] })
+    expect(rowName()).toMatch(/^Витрата, /)
+  })
+
+  it('a deleted row is named «Видалено»', () => {
+    setup({ transactions: [tx({ id: 'd', deletedAt: '2026-12-01T10:00:00.000Z' })] })
+    expect(rowName()).toMatch(/, Видалено$/)
+  })
+
   it('loading shows six skeleton rows', () => {
     setup({ loading: true, transactions: [] })
     expect(

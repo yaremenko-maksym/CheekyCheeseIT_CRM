@@ -190,6 +190,7 @@ export function TransactionList({
   useEffect(() => {
     if (searchText.trim() === urlQ) return
     const id = setTimeout(
+      // Stryker disable next-line MethodExpression: the URL parse trims `q` again, so an untrimmed text sends the same query
       () => onSearchChange(patchSearch(search, { q: searchText.trim() || undefined })),
       SEARCH_DEBOUNCE_MS,
     )
@@ -250,26 +251,31 @@ export function TransactionList({
     remove: Partial<Record<keyof FinanceSearch, undefined>>
   }[] = []
   if (search.queue)
+    // Stryker disable next-line StringLiteral: React-key only; the keys stay distinct, so no render changes (the label literal on the line is pinned by tests)
     chips.push({ key: 'queue', label: t`Можна валідувати`, remove: { queue: undefined } })
   if (search.type)
     chips.push({
+      // Stryker disable next-line StringLiteral: React-key only; the keys stay distinct, so no render changes (the label literal on the line is pinned by tests)
       key: 'type',
       label: t`Тип: ${i18n._(TYPE_LABEL_MESSAGES[search.type])}`,
       remove: { type: undefined },
     })
   if (search.status)
     chips.push({
+      // Stryker disable next-line StringLiteral: React-key only; the keys stay distinct, so no render changes (the label literal on the line is pinned by tests)
       key: 'status',
       label: t`Статус: ${i18n._(STATUS_LABEL_MESSAGES[search.status])}`,
       remove: { status: undefined },
     })
   if (search.month)
     chips.push({
+      // Stryker disable next-line StringLiteral: React-key only; the keys stay distinct, so no render changes (the label literal on the line is pinned by tests)
       key: 'month',
       label: formatMonthLabel(search.month, locale),
       remove: { month: undefined },
     })
   if (search.deleted)
+    // Stryker disable next-line StringLiteral: React-key only; the keys stay distinct, so no render changes (the label literal on the line is pinned by tests)
     chips.push({ key: 'deleted', label: t`З видаленими`, remove: { deleted: undefined } })
 
   const sortValue = `${search.sort ?? 'date'}:${search.dir ?? 'desc'}`
