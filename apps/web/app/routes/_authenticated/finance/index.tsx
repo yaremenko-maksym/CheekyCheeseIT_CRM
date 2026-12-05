@@ -578,6 +578,8 @@ function FinancePage() {
                   setPayoutDialogOpen(true)
                 }}
                 data-testid="finance-initiate-payout-button"
+                // §7 Targets: 44 px buttons on phone and tablet.
+                className={touchList ? 'h-11' : undefined}
               >
                 <Wallet className="h-4 w-4 mr-1" />
                 {t`Виплатити (${validatedSeniorIncomes.length})`}
@@ -587,6 +589,7 @@ function FinancePage() {
               <Button
                 onClick={() => setShowCreate(true)}
                 data-testid="finance-create-transaction-button"
+                className={touchList ? 'h-11 min-w-11' : undefined}
                 aria-label={t`Нова транзакція`}
                 aria-keyshortcuts={touchList ? undefined : 'C'}
               >

@@ -95,6 +95,15 @@ describe('/finance on touch classes', () => {
     expect(screen.queryByRole('table')).not.toBeInTheDocument()
   })
 
+  it('§7 Targets: on phone the header create button is 44 px (h-11)', async () => {
+    device.current = 'mobile'
+    renderPage()
+    expect(await screen.findByTestId('finance-create-transaction-button')).toHaveClass(
+      'h-11',
+      'min-w-11',
+    )
+  })
+
   it('desktop keeps the table', async () => {
     device.current = 'desktop'
     renderPage()
