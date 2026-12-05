@@ -161,6 +161,26 @@ export function currencyClass(currency: string): string {
 }
 
 /**
+ * The row's snapshot pair and its group key, `null` for a legacy row. The one key builder of
+ * `groupBatchByShareSnapshot` and `mixesSharesAcrossCurrencies`, so the guard and the grouping
+ * always agree on what one group is (values and sources).
+ */
+function rowShareSnapshot(
+  row: SnapshotIncomeRow,
+): { key: string; senior: SeniorCutSnapshot; drop: DropCutSnapshot } | null {
+  if (row.seniorSharePercent === null || row.dropSharePercent === null) return null
+  const senior: SeniorCutSnapshot = {
+    value: row.seniorSharePercent,
+    source: isSeniorSource(row.seniorSharePercentSource) ? row.seniorSharePercentSource : null,
+  }
+  const drop: DropCutSnapshot = {
+    value: row.dropSharePercent,
+    source: isDropSource(row.dropSharePercentSource) ? row.dropSharePercentSource : null,
+  }
+  return { key: `${senior.value}|${senior.source}|${drop.value}|${drop.source}`, senior, drop }
+}
+
+/**
  * AC 4: splits a payout batch's USDT gross (`incomeTotal`, the request's `incomeAmount`) into
  * groups of incomes with the same senior% / drop% snapshots. Returns `null` when any income has
  * no snapshot (a legacy row): the caller keeps the legacy sizing for the whole batch.
@@ -181,20 +201,12 @@ export function groupBatchByShareSnapshot(
     { weight: number; senior: SeniorCutSnapshot; drop: DropCutSnapshot }
   >()
   for (const row of rows) {
-    if (row.seniorSharePercent === null || row.dropSharePercent === null) return null
-    const senior: SeniorCutSnapshot = {
-      value: row.seniorSharePercent,
-      source: isSeniorSource(row.seniorSharePercentSource) ? row.seniorSharePercentSource : null,
-    }
-    const drop: DropCutSnapshot = {
-      value: row.dropSharePercent,
-      source: isDropSource(row.dropSharePercentSource) ? row.dropSharePercentSource : null,
-    }
-    const key = `${senior.value}|${senior.source}|${drop.value}|${drop.source}`
+    const snapshot = rowShareSnapshot(row)
+    if (!snapshot) return null
     const weight = Math.round(parseFloat(row.amount) * MONEY_SCALE)
-    const group = groups.get(key)
+    const group = groups.get(snapshot.key)
     if (group) group.weight += weight
-    else groups.set(key, { weight, senior, drop })
+    else groups.set(snapshot.key, { weight, senior: snapshot.senior, drop: snapshot.drop })
   }
   const list = [...groups.values()]
   const totalScaled = Math.round(incomeTotal * MONEY_SCALE)
@@ -213,17 +225,18 @@ export function groupBatchByShareSnapshot(
 }
 
 /**
- * The payout request's guard for `groupBatchByShareSnapshot`: a batch whose incomes carry
- * different senior% / drop% snapshots must be in one currency, because the request does not
- * store the per-income exchange rate the payout would need to split it.
+ * The guard for `groupBatchByShareSnapshot`: a batch it would split into several groups must be
+ * in one currency, because the request does not store the per-income exchange rate the payout
+ * would need to split it. A batch with a legacy row is never grouped, so it is never refused.
  */
 export function mixesSharesAcrossCurrencies(rows: readonly SnapshotIncomeRow[]): boolean {
-  const pairs = new Set<string>()
+  const groups = new Set<string>()
   const currencies = new Set<string>()
   for (const row of rows) {
-    if (row.seniorSharePercent === null || row.dropSharePercent === null) continue
-    pairs.add(`${row.seniorSharePercent}|${row.dropSharePercent}`)
+    const snapshot = rowShareSnapshot(row)
+    if (!snapshot) return false
+    groups.add(snapshot.key)
     currencies.add(currencyClass(row.currency))
   }
-  return pairs.size > 1 && currencies.size > 1
+  return groups.size > 1 && currencies.size > 1
 }

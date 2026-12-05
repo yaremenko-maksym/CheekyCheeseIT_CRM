@@ -594,8 +594,15 @@ export class ProjectsService {
       data.dropSharePercentOverride,
       pickDropDefault(project.drop),
     )
+    // The manager-owned check reads the post-update manager: one PATCH may set both (S5).
     if (isSeniorOverrideChange(overrideEffective, project.seniorSharePercentOverride))
-      assertSeniorShareSettable(project, currentUser)
+      assertSeniorShareSettable(
+        {
+          seniorId: project.seniorId,
+          managerId: managerId !== undefined ? managerId : project.managerId,
+        },
+        currentUser,
+      )
 
     // Validate the logo FK before applying (null clears the document path).
     if (data.logoDocumentId !== undefined) {

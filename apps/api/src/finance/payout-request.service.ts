@@ -1,9 +1,10 @@
 import { ForbiddenException, HttpStatus, Injectable } from '@nestjs/common'
-import { and, eq, inArray, isNull } from 'drizzle-orm'
+import { and, eq, inArray, isNotNull, isNull } from 'drizzle-orm'
 import type { SessionUser } from '@crm/shared'
 import { apiError } from '../common/api-error'
 import { DatabaseService } from '../database/database.service'
-import { payoutRequests, transactions, users } from '../database/schema'
+import { payoutRequests, projects, transactions, users } from '../database/schema'
+import type { DrizzleTx } from '../database/types'
 import { DEFAULT_DROP_SHARE_PERCENT } from './drop-share-resolver'
 import { DEFAULT_SENIOR_SHARE_PERCENT } from './drop-distribution.util'
 import { NbuCurrencyService } from './nbu-currency.service'
@@ -13,6 +14,20 @@ import { formatTransactionBusinessDate, sourceBusinessDay } from './transaction-
 import { convertToUsdtMinor } from './usdt-conversion.util'
 import { kyivPeriodMonth, latestIncomePeriodMonth } from './period-month.util'
 import { mixesSharesAcrossCurrencies } from './income-share-snapshot.util'
+
+/** Manager-role plan PR 5b: does any income of the batch belong to a project with a drop? */
+async function touchesDropProject(
+  dbtx: DrizzleTx,
+  rows: ReadonlyArray<{ projectId: string | null }>,
+): Promise<boolean> {
+  const ids = [...new Set(rows.flatMap((r) => (r.projectId ? [r.projectId] : [])))]
+  if (ids.length === 0) return false
+  const withDrop = await dbtx.query.projects.findMany({
+    where: and(inArray(projects.id, ids), isNotNull(projects.dropId)),
+    columns: { id: true },
+  })
+  return withDrop.length > 0
+}
 
 /**
  * Payout-request creation: bundles a SENIOR's / DROP's own VALIDATED incomes
@@ -165,10 +180,12 @@ export class PayoutRequestService {
         }
       }
 
-      // Manager-role plan PR 5b (AC 4): the pay cascade splits a batch with different
+      // Manager-role plan PR 5b (AC 4): the drop payout splits a batch with different
       // senior% / drop% snapshots by the incomes' own amounts. The request keeps no per-income
-      // exchange rate, so such a batch must be in one currency.
-      if (mixesSharesAcrossCurrencies(lockedRows)) {
+      // exchange rate, so such a batch must be in one currency. Only a batch the drop payout
+      // sizes is refused: the payout takes any linked income's project as primary (no order),
+      // so a batch touching any drop project counts. The payout re-checks it.
+      if (mixesSharesAcrossCurrencies(lockedRows) && (await touchesDropProject(dbtx, lockedRows))) {
         throw apiError('FINANCE_PAYOUT_MIXED_SHARE_CURRENCIES', HttpStatus.BAD_REQUEST)
       }
 

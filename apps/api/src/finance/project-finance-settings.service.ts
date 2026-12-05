@@ -58,9 +58,9 @@ export class ProjectFinanceSettingsService {
     })
     if (!project) throw apiError('PROJECT_NOT_FOUND', HttpStatus.NOT_FOUND)
     // Owner decision 2026-12-03: no senior share on a manager-owned project. A form that re-sends
-    // the stored value (saving the junior salary) still passes.
-    const seniorOverride = data.seniorSharePercentOverride
-    if (seniorOverride !== undefined && seniorOverride !== project.seniorSharePercentOverride) {
+    // the stored value (saving the junior salary) still passes. The upsert replaces the settings
+    // row, so an omitted override writes null: that is a change too (CR-M-2).
+    if ((data.seniorSharePercentOverride ?? null) !== project.seniorSharePercentOverride) {
       assertSeniorShareSettable(project, currentUser)
     }
 

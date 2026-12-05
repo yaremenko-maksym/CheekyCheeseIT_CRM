@@ -12,9 +12,7 @@ import { resolveDropShare } from './drop-share-resolver'
 import { resolveSeniorShareSnapshot } from './senior-share-snapshot.util'
 import {
   groupBatchByShareSnapshot,
-  isManagerOwnedProject,
   mixesSharesAcrossCurrencies,
-  owesSeniorCut,
   type ShareGroup,
   type SnapshotIncomeRow,
 } from './income-share-snapshot.util'
@@ -131,11 +129,15 @@ export async function applyDropProjectPayout(
     if (groups) {
       for (const group of groups) {
         guardShareTotal(group, primaryProject, dropUser.id, senior.id)
+        // A cut exists when the snapshot is positive or carries a source: a 0% override still
+        // books its $0 IOU, as the legacy path and declareUsdtProjectIncome do. The senior cut
+        // comes from the row snapshot only (a manager-owned project's incomes carry 0 / null);
+        // the ADMIN check mirrors bookCompanyObligations.
         await bookCompanyObligations(dbtx, {
           ...booking,
           incomeAmount: group.gross,
           senior:
-            group.senior.value > 0 && owesSeniorCut(primaryProject, senior)
+            hasCut(group.senior) && senior.role !== 'ADMIN'
               ? {
                   id: senior.id,
                   role: senior.role,
@@ -145,16 +147,15 @@ export async function applyDropProjectPayout(
                   },
                 }
               : null,
-          drop:
-            group.drop.value > 0
-              ? {
-                  id: dropUser.id,
-                  shareSnapshot: {
-                    value: group.drop.value,
-                    source: group.drop.source ?? 'USER_DEFAULT',
-                  },
-                }
-              : null,
+          drop: hasCut(group.drop)
+            ? {
+                id: dropUser.id,
+                shareSnapshot: {
+                  value: group.drop.value,
+                  source: group.drop.source ?? 'USER_DEFAULT',
+                },
+              }
+            : null,
         })
       }
       return
@@ -215,19 +216,22 @@ export async function applyDropProjectPayout(
     // company IOU — task-drop-share-override-and-receiver D4); drop IOU has
     // no such skip (a drop is never an ADMIN — RBAC-distinct role).
     //
-    // PR 5b / owner decision 2026-12-03: no senior IOU on a manager-owned project.
+    // PR 5b: a legacy batch keeps main's sizing exactly, manager-owned projects included.
     await bookCompanyObligations(dbtx, {
       ...booking,
       incomeAmount: income,
-      senior: isManagerOwnedProject(primaryProject)
-        ? null
-        : { id: senior.id, role: senior.role, shareSnapshot: seniorShareSnapshot },
+      senior: { id: senior.id, role: senior.role, shareSnapshot: seniorShareSnapshot },
       drop: { id: dropUser.id, shareSnapshot: dropShareSnapshot },
     })
   }
   // Senior-project branch: nothing else to write. The PAYOUT row (flipped
   // PAID + fundingSource credit marker in the caller) is the entire settlement —
   // no partner-split rows.
+}
+
+/** A snapshot cut is booked when it is positive or carries a source (a 0% override books $0). */
+function hasCut(cut: { value: number; source: string | null }): boolean {
+  return cut.value > 0 || cut.source !== null
 }
 
 /** The legacy "senior% + drop% > 100" guard of `computeDropDistribution`, per snapshot group. */

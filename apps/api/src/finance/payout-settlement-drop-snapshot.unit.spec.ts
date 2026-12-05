@@ -2,7 +2,8 @@
  * Manager-role plan PR 5b (AC 2, AC 4, owner decision 2026-12-03): the drop-project payout sizes
  * each cut from the incomes' own senior% / drop% snapshots when every income carries them, and
  * keeps the legacy sizing (live senior share, first income's drop%) for a batch with a legacy
- * income. A manager-owned project books no senior IOU on either path.
+ * income. A manager-owned project's incomes carry senior% 0, so the snapshot path books no senior
+ * IOU for them; the legacy path keeps main's behaviour.
  */
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { MONEY_SCALE, roundShareAmount } from '@crm/shared'
@@ -134,7 +135,26 @@ describe('applyDropProjectPayout — cuts sized from the income snapshots (AC 4)
     expect(calls.reduce((s, c) => s + scaled(c.incomeAmount), 0)).toBe(scaled(1000))
   })
 
-  it('a 0 snapshot books no IOU for that cut', async () => {
+  it('a 0% snapshot with a source books the $0 IOUs, as the legacy path does (CR-H-1)', async () => {
+    const [call] = await pay(
+      [
+        income({
+          seniorSharePercent: 0,
+          seniorSharePercentSource: 'PROJECT',
+          dropSharePercent: 0,
+          dropSharePercentSource: 'PROJECT',
+        }),
+      ],
+      '50',
+    )
+    expect(call).toMatchObject({
+      incomeAmount: 50,
+      senior: { id: 'senior-1', shareSnapshot: { value: 0, source: 'PROJECT' } },
+      drop: { id: 'drop-1', shareSnapshot: { value: 0, source: 'PROJECT' } },
+    })
+  })
+
+  it('a 0 snapshot without a source (no cut) books no IOU for that cut', async () => {
     const [call] = await pay(
       [
         income({
@@ -194,24 +214,55 @@ describe('applyDropProjectPayout — legacy batch keeps the legacy sizing', () =
     })
     expect(resolveSeniorShareSnapshot).toHaveBeenCalled()
   })
+
+  it('a mixed-currency batch with a legacy income is not refused: it is never grouped', async () => {
+    const calls = await pay(
+      [
+        income({ id: 'a' }),
+        income({ id: 'b', currency: 'EUR', seniorSharePercent: 30 }),
+        income({ id: 'old', seniorSharePercent: null, seniorSharePercentSource: null }),
+      ],
+      '300',
+    )
+    expect(calls).toHaveLength(1)
+    expect(calls[0]).toMatchObject({ incomeAmount: 300 })
+  })
 })
 
 describe('applyDropProjectPayout — manager-owned project (owner decision 2026-12-03)', () => {
   const managerOwned = () => dbtx({ seniorId: 'senior-1', managerId: 'senior-1' }, 'MANAGER')
 
-  it('books no senior IOU on the snapshot path, whatever the snapshot says', async () => {
-    const [call] = await pay([income()], '100', managerOwned())
+  it('snapshot path: the 0 / null senior snapshot its incomes carry books no senior IOU', async () => {
+    const [call] = await pay(
+      [income({ seniorSharePercent: 0, seniorSharePercentSource: null })],
+      '100',
+      managerOwned(),
+    )
     expect(call!.senior).toBeNull()
-    expect(call!.drop).toMatchObject({ shareSnapshot: { value: 10 } })
+    expect(call!.drop).toMatchObject({ shareSnapshot: { value: 10, source: 'PROJECT' } })
   })
 
-  it('books no senior IOU on the legacy path', async () => {
+  it('snapshot path: sizes from the row snapshot only, never the live manager-owned state', async () => {
+    // An income stamped before the project turned manager-owned keeps the cut it was declared with.
+    const [call] = await pay([income()], '100', managerOwned())
+    expect(call!.senior).toEqual({
+      id: 'senior-1',
+      role: 'MANAGER',
+      shareSnapshot: { value: 26, source: 'USER_DEFAULT' },
+    })
+  })
+
+  it('legacy path keeps main: the live senior share, manager-owned or not', async () => {
     const [call] = await pay(
       [income({ seniorSharePercent: null, seniorSharePercentSource: null })],
       '100',
       managerOwned(),
     )
-    expect(call!.senior).toBeNull()
+    expect(call!.senior).toEqual({
+      id: 'senior-1',
+      role: 'MANAGER',
+      shareSnapshot: { value: 40, source: 'TEAM' },
+    })
     expect(call!.drop).toMatchObject({ shareSnapshot: { value: 10, source: 'PROJECT' } })
   })
 })
