@@ -89,7 +89,8 @@ describe('SwipeRow', () => {
     swipe(content, 300, 260)
     expect(content).toHaveStyle({ transform: 'translateX(-0px)' })
     swipe(content, 300, 50)
-    fireEvent.click(screen.getByRole('button', { name: 'row' }))
+    // The tap that ends the drag is a pointer click (`detail` 1).
+    fireEvent.click(screen.getByRole('button', { name: 'row' }), { detail: 1 })
     expect(onRow).not.toHaveBeenCalled()
     expect(content).toHaveStyle({ transform: 'translateX(-168px)' })
     fireEvent.click(screen.getByRole('button', { name: 'row' }))
@@ -97,6 +98,27 @@ describe('SwipeRow', () => {
     expect(content).toHaveStyle({ transform: 'translateX(-0px)' })
     fireEvent.click(screen.getByRole('button', { name: 'row' }))
     expect(onRow).toHaveBeenCalledTimes(1)
+  })
+
+  it('after a drag, a keyboard or mouse activation is not swallowed (CR-FIN4-L-1)', () => {
+    const { list } = tiles()
+    const onRow = vi.fn()
+    render(
+      <SwipeRow tiles={list}>
+        <button type="button" onClick={onRow}>
+          row
+        </button>
+      </SwipeRow>,
+    )
+    const content = screen.getByTestId('swipe-row-content')
+    const row = screen.getByRole('button', { name: 'row' })
+    swipe(content, 300, 260) // moved, springs back, no click follows
+    fireEvent.click(row, { detail: 0 }) // Enter / a screen-reader activation
+    expect(onRow).toHaveBeenCalledTimes(1)
+    swipe(content, 300, 260)
+    fireEvent.pointerDown(content, { pointerType: 'mouse', clientX: 10, clientY: 10 })
+    fireEvent.click(row, { detail: 1 }) // a mouse on a hybrid device
+    expect(onRow).toHaveBeenCalledTimes(2)
   })
 
   it('a mouse drag and a vertical scroll never move the row', () => {

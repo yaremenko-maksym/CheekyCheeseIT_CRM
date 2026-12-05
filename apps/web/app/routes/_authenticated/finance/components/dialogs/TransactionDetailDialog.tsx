@@ -138,7 +138,7 @@ function TxHashLink({ hash }: { hash: string }) {
       rel="noopener noreferrer"
       className="inline-flex items-center gap-1.5 text-primary hover:underline underline-offset-2 font-mono text-xs break-all"
     >
-      {hash.length > 20 ? `${hash.slice(0, 10)}…${hash.slice(-8)}` : hash}
+      {hash}
       <ExternalLink className="h-3 w-3 shrink-0" />
     </a>
   )
@@ -729,13 +729,8 @@ function TransactionInfoBlock({
               source value (AC3). USD is the only currency whose source == the
               big figure, so it's the sole exclusion — USDT still shows
               «7 777,00 USDT» to make the currency explicit. */}
-          <p
-            className={cn(
-              'text-2xl font-bold tabular-nums',
-              figure.tone === 'positive' && 'text-emerald-400',
-            )}
-            data-testid="detail-amount"
-          >
+          {/* §3.5: the hero carries the row's sign in the default ink on every row. */}
+          <p className="text-2xl font-bold tabular-nums" data-testid="detail-amount">
             {figure.text}
           </p>
           {figure.approx && (
@@ -853,7 +848,7 @@ function TransactionInfoBlock({
       {/* Direction summary footer */}
       <div className="pt-3 mt-1 border-t border-border flex items-center gap-2 text-xs text-muted-foreground">
         <ArrowRight className="h-3 w-3 shrink-0" />
-        <span>{t`ID: ${tx.id.slice(0, 8)}…`}</span>
+        <span className="break-all">{t`ID: ${tx.id}`}</span>
       </div>
     </>
   )

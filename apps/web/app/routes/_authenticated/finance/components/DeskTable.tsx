@@ -34,7 +34,7 @@ export interface DeskTableProps {
 /** `dd.MM` of the Kyiv business day; the year lives in the panel. */
 function shortDay(tx: TransactionDto): string {
   const day = transactionBusinessDay(tx.txDate, tx.createdAt)
-  return day ? `${day.slice(8, 10)}.${day.slice(5, 7)}` : '—'
+  return day ? `${day.slice(8, 10)}.${day.slice(5, 7)}` : ''
 }
 
 // Tracks (§3.3): Дата 72, Опис 340–420, Сума 168, Чек 56, Тип 96, Проєкт the rest (≥ 150), «…» 48.

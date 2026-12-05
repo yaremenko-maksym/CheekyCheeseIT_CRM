@@ -96,7 +96,7 @@ export function CompanySharePayoutStrip({
       </p>
       <p className="text-sm text-muted-foreground lg:col-start-2 lg:row-start-2 lg:text-xs">
         {isMixedCurrency ? (
-          <Trans>Кілька валют — точна сума у вікні</Trans>
+          <Trans>Кілька валют. Точна сума у вікні оплати</Trans>
         ) : (
           <Trans>За валідованими доходами, які ще не включено в заявку на виплату</Trans>
         )}

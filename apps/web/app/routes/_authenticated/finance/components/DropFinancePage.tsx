@@ -18,6 +18,7 @@ import type { MessageDescriptor } from '@lingui/core'
 import { formatNumber } from '@crm/shared'
 import { formatTxOrCreated } from '../utils/tx-date'
 import { periodToDates, type Period } from '../utils/period'
+import { patchSearch, type FinanceSearch } from '../finance-search'
 import { useLocale } from '@/lib/i18n'
 import type { DropIncomeDto, DropIncomeStatus, DropPaymentDto, Locale } from '@crm/shared'
 import { Badge } from '@/components/ui/badge'
@@ -176,11 +177,21 @@ function PaymentStatusBadge({ status }: { status: DropPaymentStatus }) {
 
 // ── DropIncomesTable ───────────────────────────────────────────────────────────
 
-function DropIncomesTable() {
+type DropFilterProps = {
+  /** URL state of `/finance` (SOL-M-4): `income` and `period` survive links and reloads. */
+  search: FinanceSearch
+  onSearchChange: (next: FinanceSearch) => void
+}
+
+function DropIncomesTable({ search, onSearchChange }: DropFilterProps) {
   const { t, i18n } = useLingui()
   const locale = useLocale()
-  const [statusFilter, setStatusFilter] = useState<DropIncomeStatus | 'all'>('all')
-  const [periodFilter, setPeriodFilter] = useState<Period>('all')
+  const statusFilter: DropIncomeStatus | 'all' = search.income ?? 'all'
+  const periodFilter: Period = search.period ?? 'all'
+  const setStatusFilter = (v: DropIncomeStatus | 'all') =>
+    onSearchChange(patchSearch(search, { income: v === 'all' ? undefined : v }))
+  const setPeriodFilter = (v: Period) =>
+    onSearchChange(patchSearch(search, { period: v === 'all' ? undefined : v }))
   const [page, setPage] = useState(1)
   const PAGE_SIZE = 20
 
@@ -196,8 +207,7 @@ function DropIncomesTable() {
   const hasFilters = statusFilter !== 'all' || periodFilter !== 'all'
 
   function resetFilters() {
-    setStatusFilter('all')
-    setPeriodFilter('all')
+    onSearchChange(patchSearch(search, { income: undefined, period: undefined }))
     setPage(1)
   }
 
@@ -462,7 +472,7 @@ function DropPaymentsHistory({
 
 // ── DropFinancePage (main export) ──────────────────────────────────────────────
 
-export function DropFinancePage() {
+export function DropFinancePage({ search, onSearchChange }: DropFilterProps) {
   const { t } = useLingui()
   const qc = useQueryClient()
   const { data: summary, isLoading: summaryLoading, isError: summaryError } = useDropSummary()
@@ -498,7 +508,7 @@ export function DropFinancePage() {
       />
 
       {/* Incomes table with filters + pagination */}
-      <DropIncomesTable />
+      <DropIncomesTable search={search} onSearchChange={onSearchChange} />
 
       {/* Payments history */}
       <DropPaymentsHistory payments={payments} isLoading={paymentsLoading} />

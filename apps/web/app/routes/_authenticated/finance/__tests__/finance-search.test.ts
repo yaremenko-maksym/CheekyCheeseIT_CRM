@@ -2,12 +2,14 @@ import { describe, expect, it } from 'vitest'
 import type { TransactionDto } from '@crm/shared'
 import {
   applyFinanceSearch,
+  hasActiveFilters,
   clearForEmptyState,
   isValidateQueueRow,
   parseFinanceSearch,
   patchSearch,
   resetFilters,
   type FinanceSearch,
+  roleEffectiveSearch,
 } from '../finance-search'
 import type { ExchangeRates } from '../constants'
 
@@ -313,5 +315,28 @@ describe('applyFinanceSearch', () => {
       const r = applyFinanceSearch(many(120), { page: 2 }, { ...ctx, paged: false })
       expect(r.rows).toHaveLength(120)
     })
+  })
+})
+
+describe('roleEffectiveSearch (SOL-M-5)', () => {
+  const deep = { deleted: '1', queue: 'validate', status: 'PENDING', q: 'x' } as const
+  it('drops the ADMIN-only deleted and queue for any other role', () => {
+    expect(roleEffectiveSearch(deep, 'SENIOR')).toEqual({ status: 'PENDING', q: 'x' })
+    expect(
+      hasActiveFilters(roleEffectiveSearch({ deleted: '1', queue: 'validate' }, 'SENIOR')),
+    ).toBe(false)
+  })
+  it('keeps them for ADMIN', () => {
+    expect(roleEffectiveSearch(deep, 'ADMIN')).toEqual(deep)
+  })
+})
+
+describe('DROP filters in the URL (SOL-M-4)', () => {
+  it('parses income and period, drops invalid values', () => {
+    expect(parseFinanceSearch({ income: 'paid', period: 'prev' })).toEqual({
+      income: 'paid',
+      period: 'prev',
+    })
+    expect(parseFinanceSearch({ income: 'PAID', period: 'week' })).toEqual({})
   })
 })

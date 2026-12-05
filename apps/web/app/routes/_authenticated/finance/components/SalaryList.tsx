@@ -71,7 +71,7 @@ export function SalaryList({
         {rows.map((tx) => (
           <li key={tx.id} data-testid="salary-list-row">
             <ListRow
-              title={tx.salaryMonth ? formatMonthLabel(tx.salaryMonth, locale) : '—'}
+              title={tx.salaryMonth ? formatMonthLabel(tx.salaryMonth, locale) : t`Без місяця`}
               meta={
                 <span className="text-emerald-400">{`+${formatAmount(tx.amount, tx.currency)}`}</span>
               }

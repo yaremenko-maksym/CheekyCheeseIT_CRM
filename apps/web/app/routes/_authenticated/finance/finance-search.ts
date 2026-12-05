@@ -5,9 +5,11 @@
  */
 import { z } from 'zod'
 import {
+  dropIncomeStatusSchema,
   transactionBusinessDay,
   transactionStatusSchema,
   transactionTypeSchema,
+  type DropIncomeStatus,
   type TransactionDto,
 } from '@crm/shared'
 import { safeToUsd, type ExchangeRates } from './constants'
@@ -35,6 +37,9 @@ const financeSearchSchema = z.object({
   dir: z.enum(['asc', 'desc']).optional().catch(undefined),
   queue: z.literal('validate').optional().catch(undefined),
   page: z.coerce.number().int().min(1).optional().catch(undefined),
+  // DROP cabinet filters (SOL-M-4): its own income status enum and a period preset.
+  income: dropIncomeStatusSchema.optional().catch(undefined),
+  period: z.enum(['current', 'prev', '3m']).optional().catch(undefined),
 })
 
 export type FinanceSearch = {
@@ -47,6 +52,8 @@ export type FinanceSearch = {
   dir?: FinanceDir
   queue?: 'validate'
   page?: number
+  income?: DropIncomeStatus
+  period?: 'current' | 'prev' | '3m'
 }
 
 /** `validateSearch` for `/finance`. Defaults are omitted so the URL stays short. */
@@ -62,6 +69,8 @@ export function parseFinanceSearch(raw: Record<string, unknown>): FinanceSearch 
   if (parsed.dir !== undefined && parsed.dir !== 'desc') out.dir = parsed.dir
   if (parsed.queue !== undefined) out.queue = parsed.queue
   if (parsed.page !== undefined && parsed.page > 1) out.page = parsed.page
+  if (parsed.income !== undefined) out.income = parsed.income
+  if (parsed.period !== undefined) out.period = parsed.period
   return out
 }
 
@@ -91,6 +100,16 @@ export function resetFilters(search: FinanceSearch): FinanceSearch {
 export function clearForEmptyState(search: FinanceSearch): FinanceSearch {
   const { q: _q, ...rest } = search
   return hasActiveFilters(search) ? {} : rest
+}
+
+/**
+ * SOL-M-5: the URL state this role can use. `deleted` and `queue` are ADMIN-only (the API and the
+ * list ignore them for anyone else), so a deep link carrying them draws no chip, count or empty state.
+ */
+export function roleEffectiveSearch(search: FinanceSearch, role: string): FinanceSearch {
+  if (role === 'ADMIN') return search
+  const { deleted: _deleted, queue: _queue, ...rest } = search
+  return rest
 }
 
 /** Filters that «Скинути» clears (not `q`, not sort / dir / page). */

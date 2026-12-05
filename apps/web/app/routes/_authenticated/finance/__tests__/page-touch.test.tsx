@@ -8,10 +8,11 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import type { TransactionDto } from '@crm/shared'
 import { loadCatalog, I18nTestProvider } from '@/test/i18n'
 
-const { device, viewer, rows } = vi.hoisted(() => ({
+const { device, viewer, rows, url } = vi.hoisted(() => ({
   device: { current: 'mobile' as 'mobile' | 'tablet' | 'desktop', wide: false },
   viewer: { role: 'ADMIN' },
   rows: [] as unknown[],
+  url: { search: {} as Record<string, unknown> },
 }))
 
 vi.mock('@/hooks/use-device-class', async (orig) => ({
@@ -31,7 +32,7 @@ vi.mock('@tanstack/react-router', async (orig) => ({
   ...(await orig<typeof import('@tanstack/react-router')>()),
   useNavigate: () => vi.fn(),
   Link: ({ children }: { children?: React.ReactNode }) => <a>{children}</a>,
-  createFileRoute: () => (options: unknown) => ({ options, useSearch: () => ({}) }),
+  createFileRoute: () => (options: unknown) => ({ options, useSearch: () => url.search }),
 }))
 
 vi.mock('@/lib/axios', () => ({
@@ -69,12 +70,13 @@ function renderPage() {
   const Page = (Route as unknown as { options: { component: React.ComponentType } }).options
     .component
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
-  return render(
+  const ui = () => (
     <QueryClientProvider client={qc}>
       <Page />
-    </QueryClientProvider>,
-    { wrapper: I18nTestProvider },
+    </QueryClientProvider>
   )
+  const result = render(ui(), { wrapper: I18nTestProvider })
+  return { ...result, rerenderPage: () => result.rerender(ui()) }
 }
 
 describe('/finance on touch classes', () => {
@@ -83,6 +85,7 @@ describe('/finance on touch classes', () => {
     rows.splice(0, rows.length, PENDING_INCOME)
     viewer.role = 'ADMIN'
     device.wide = false
+    url.search = {}
   })
 
   it.each(['mobile', 'tablet'] as const)('%s mounts the list, not the table', async (cls) => {
@@ -175,4 +178,35 @@ describe('/finance on touch classes', () => {
       expect(screen.queryByRole('table')).not.toBeInTheDocument()
     },
   )
+
+  it('desktop docked: Esc on the focused row closes the panel, the row keeps focus (SOL-M-6)', async () => {
+    device.current = 'desktop'
+    device.wide = true
+    renderPage()
+    const row = await screen.findByTestId('tx-row-tx-1')
+    row.focus()
+    fireEvent.keyDown(row, { key: 'Enter' })
+    expect(await screen.findByTestId('finance-detail-docked')).toBeInTheDocument()
+    fireEvent.keyDown(row, { key: 'Escape' })
+    await waitFor(() =>
+      expect(screen.queryByTestId('finance-detail-docked')).not.toBeInTheDocument(),
+    )
+    await waitFor(() => expect(screen.getByTestId('tx-row-tx-1')).toHaveFocus())
+  })
+
+  it('closing after the row left the results focuses the toolbar search (SOL-M-7)', async () => {
+    device.current = 'desktop'
+    device.wide = true
+    const { rerenderPage } = renderPage()
+    fireEvent.click(await screen.findByTestId('tx-row-tx-1'))
+    const panel = await screen.findByTestId('finance-detail-docked')
+    url.search = { q: 'нічого такого немає' }
+    rerenderPage()
+    await waitFor(() => expect(screen.queryByTestId('tx-row-tx-1')).not.toBeInTheDocument())
+    fireEvent.click(within(panel).getByRole('button', { name: 'Закрити' }))
+    await waitFor(() =>
+      expect(screen.queryByTestId('finance-detail-docked')).not.toBeInTheDocument(),
+    )
+    await waitFor(() => expect(screen.getByRole('searchbox')).toHaveFocus())
+  })
 })

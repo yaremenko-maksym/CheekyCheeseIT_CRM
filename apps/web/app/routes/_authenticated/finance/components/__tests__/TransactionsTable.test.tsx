@@ -539,14 +539,12 @@ describe('TransactionsTable — toolbar preset, count, month chip, pager (§3.3)
 
   it('ADMIN sees the «Очікує валідації n» preset; it narrows to the queue and toggles back', async () => {
     renderTable([queueRow, other])
-    const preset = screen.getByRole('button', {
-      name: 'Показати транзакції, які можна валідувати: 1',
-    })
+    const preset = screen.getByRole('button', { name: 'Очікує валідації: 1' })
     expect(preset).toHaveAttribute('aria-pressed', 'false')
     expect(preset).toHaveTextContent('Очікує валідації1')
     await userEvent.click(preset)
     expect(rowOrder()).toEqual(['q1'])
-    const on = screen.getByRole('button', { name: 'Показати транзакції, які можна валідувати: 1' })
+    const on = screen.getByRole('button', { name: 'Очікує валідації: 1' })
     expect(on).toHaveAttribute('aria-pressed', 'true')
     await userEvent.click(on)
     expect(rowOrder()).toEqual(['q1', 'o1'])
@@ -575,9 +573,25 @@ describe('TransactionsTable — toolbar preset, count, month chip, pager (§3.3)
     expect(screen.getByTestId('finance-count')).toHaveTextContent('1 з 2')
   })
 
-  it('while the preset shows the count leaves a toolbar under 960 px', () => {
+  it('with the preset and no pager the count stays visible, so a total always shows (CR-FIN4-M-2)', () => {
     renderTable([queueRow, other])
-    expect(screen.getByTestId('finance-count')).toHaveClass('hidden', '@min-[960px]:inline')
+    const count = screen.getByTestId('finance-count')
+    expect(count).not.toHaveClass('hidden')
+    expect(count).not.toHaveClass('sr-only')
+  })
+
+  it('with the preset and the pager the count is sr-only under 960 px, still a live region', () => {
+    const many = [queueRow, ...Array.from({ length: 51 }, (_, i) => tx({ id: `p${i}` }))]
+    renderTable(many)
+    const count = screen.getByTestId('finance-count')
+    expect(count).toHaveClass('sr-only', '@min-[960px]:not-sr-only')
+    expect(count).not.toHaveClass('hidden')
+    expect(count).toHaveAttribute('aria-live', 'polite')
+  })
+
+  it('the search box takes at most 200 characters, the URL limit of `q` (CR-FIN-L-2)', () => {
+    renderTable([other])
+    expect(screen.getByRole('searchbox')).toHaveAttribute('maxLength', '200')
   })
 
   it('the month chip shows only with `month` and one press removes it', async () => {
@@ -608,9 +622,23 @@ describe('TransactionsTable — toolbar preset, count, month chip, pager (§3.3)
     ).toEqual(['Попередня сторінка', 'Наступна сторінка'])
     expect(within(pager).getByRole('button', { name: 'Попередня сторінка' })).toBeDisabled()
     await userEvent.click(within(pager).getByRole('button', { name: 'Наступна сторінка' }))
+    const last = screen.getByTestId('finance-pager')
+    expect(within(last).getByText('З 51 до 51 із 51')).toBeInTheDocument()
+    // CR-FIN4-L-2: the last page disables «Наступна сторінка».
+    expect(within(last).getByRole('button', { name: 'Наступна сторінка' })).toBeDisabled()
+  })
+
+  it('the page resets to 1 when the sort or a filter changes (CR-FIN4-L-2)', async () => {
+    const many = Array.from({ length: 51 }, (_, i) => tx({ id: `g${i}` }))
+    renderTable(many, { role: 'SENIOR', initialSearch: { page: 2 } })
     expect(
       within(screen.getByTestId('finance-pager')).getByText('З 51 до 51 із 51'),
     ).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Сума' }))
+    expect(
+      within(screen.getByTestId('finance-pager')).getByText('З 1 до 50 із 51'),
+    ).toBeInTheDocument()
+    // Any filter key resets the page the same way: `patchSearch` (finance-search.test).
   })
 })
 

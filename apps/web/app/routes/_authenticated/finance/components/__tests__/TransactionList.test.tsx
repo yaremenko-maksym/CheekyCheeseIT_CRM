@@ -114,9 +114,8 @@ describe('TransactionList — rows and day groups', () => {
 describe('TransactionList — chip row', () => {
   it('ADMIN with no filter: the preset chip counts the validate queue and sets it', () => {
     const { onSearchChange } = setup()
-    const preset = screen.getByRole('button', {
-      name: 'Показати транзакції, які можна валідувати: 1',
-    })
+    // WCAG 2.5.3: the name starts with the visible label.
+    const preset = screen.getByRole('button', { name: /^Очікує валідації: 1$/ })
     fireEvent.click(preset)
     expect(onSearchChange).toHaveBeenCalledWith({ queue: 'validate' })
   })

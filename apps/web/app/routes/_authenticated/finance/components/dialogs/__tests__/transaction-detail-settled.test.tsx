@@ -611,10 +611,11 @@ describe('TransactionDetailDialog — split-view attach button, footer, and rema
     expect(await screen.findByText('Курс (USD)')).toBeInTheDocument()
   })
 
-  it('the footer ID line shows the first 8 characters of the tx id, not the full id', async () => {
+  it('the footer ID line shows the full tx id, wrapping, with no «…» cut (SOL-L-1)', async () => {
     renderDetail(TX, 'ADMIN')
-    expect(await screen.findByText(`ID: ${TX.id.slice(0, 8)}…`)).toBeInTheDocument()
-    expect(screen.queryByText(`ID: ${TX.id}…`)).not.toBeInTheDocument()
+    const line = await screen.findByText(`ID: ${TX.id}`)
+    expect(line).toHaveClass('break-all')
+    expect(screen.queryByText(/…/)).not.toBeInTheDocument()
   })
 
   it('cancelling the AttachReceiptSheet actually closes it (onClose is wired, not a no-op)', async () => {

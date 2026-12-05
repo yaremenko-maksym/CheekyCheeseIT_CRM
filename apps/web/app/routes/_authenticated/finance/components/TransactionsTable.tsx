@@ -75,6 +75,8 @@ function FilterBar({
         <Input
           ref={searchRef}
           type="search"
+          // `q` is capped at 200 by the URL schema; a longer text would never filter (CR-FIN-L-2).
+          maxLength={200}
           enterKeyHint="search"
           className="pl-8 h-8 text-sm"
           placeholder={t`Пошук…`}
@@ -367,7 +369,8 @@ export function TransactionsTable({
                 variant="outline"
                 data-testid="finance-preset-queue"
                 aria-pressed={search.queue !== undefined}
-                aria-label={t`Показати транзакції, які можна валідувати: ${queueCount}`}
+                // WCAG 2.5.3: the accessible name starts with the visible label.
+                aria-label={t`Очікує валідації: ${queueCount}`}
                 onClick={() =>
                   onSearchChange(
                     patchSearch(search, { queue: search.queue ? undefined : 'validate' }),
@@ -467,8 +470,9 @@ export function TransactionsTable({
             aria-live="polite"
             className={cn(
               'ml-auto shrink-0 whitespace-nowrap pl-2 text-sm text-muted-foreground tabular-nums',
-              // §3.3: below 1280 (a 960 px toolbar) the preset takes the count's room; the pager keeps the total.
-              showPreset && 'hidden @min-[960px]:inline',
+              // §3.3: below a 960 px toolbar the preset takes the count's room and the pager shows the
+              // total. The count stays a live region (sr-only), and stays visible with no pager.
+              showPreset && view.showPager && 'sr-only @min-[960px]:not-sr-only',
             )}
           >
             {narrowed ? t`${shown} з ${total}` : i18n._({ ...TX_COUNT, values: { count: total } })}

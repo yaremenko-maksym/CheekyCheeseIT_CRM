@@ -121,9 +121,27 @@ describe('counterpartyTitle (§3.5, the «Опис» cell and sort=description)'
         ME,
         CO,
       ),
-    ).toBe(CO)
+    ).toBe('Клієнт')
     expect(counterpartyTitle(tx({ senderName: 'Олег' }), 'ADMIN', ME, CO)).toBe('Олег')
-    expect(counterpartyTitle(tx({}), 'ADMIN', ME, CO)).toBe('—')
+    expect(counterpartyTitle(tx({}), 'ADMIN', ME, CO)).toBe('')
+  })
+
+  it('ADMIN: money arriving at the company account is titled by the payer (SOL-M-3)', () => {
+    const payout = tx({
+      type: 'PAYOUT',
+      senderId: 'senior-1',
+      senderName: 'Олег',
+      receiverLabel: 'CheekyCheeseIT',
+    })
+    expect(counterpartyTitle(payout, 'ADMIN', ME, CO)).toBe('Олег')
+    // The company paying out keeps the receiver.
+    const salary = tx({
+      type: 'SALARY',
+      senderLabel: COMPANY_ACCOUNT_LABEL,
+      receiverName: 'Ірина',
+      receiverId: 'hr-1',
+    })
+    expect(counterpartyTitle(salary, 'ADMIN', ME, CO)).toBe('Ірина')
   })
 
   it('a person sees the other side of their own row', () => {

@@ -7,6 +7,9 @@ import { safeToUsd, type ExchangeRates } from './constants'
 export type AmountSign = '−' | '+'
 
 /** Types the company account pays out of, whatever their labels say (§3.5 table). */
+// The company account as a receiver: the code, or the brand the API writes on a payout request.
+const COMPANY_SIDE = new Set([COMPANY_ACCOUNT_LABEL, 'CheekyCheeseIT'])
+
 const COMPANY_PAYS = new Set<TransactionDto['type']>([
   'EXPENSE',
   'SALARY',
@@ -46,9 +49,12 @@ export function counterpartyTitle(
   const label = (v: string | null | undefined) => displayCounterpartyLabel(v, company)
   const sender = tx.senderName ?? label(tx.senderLabel) ?? tx.projectName
   const receiver = tx.receiverName ?? label(tx.receiverLabel)
-  if (role !== 'ADMIN' && me && tx.receiverId === me) return sender ?? '—'
+  if (role !== 'ADMIN' && me && tx.receiverId === me) return sender ?? ''
   if (role !== 'ADMIN' && me && tx.senderId === me) return receiver ?? company
-  return receiver ?? sender ?? '—'
+  // SOL-M-3: money arriving at the company account is titled by who paid (a senior's payout).
+  if (!tx.receiverId && !tx.receiverName && COMPANY_SIDE.has(tx.receiverLabel ?? ''))
+    return sender ?? receiver ?? ''
+  return receiver ?? sender ?? ''
 }
 
 /** R4-09: «+» takes the positive ink only on a live row; a rejected or deleted row keeps the default. */

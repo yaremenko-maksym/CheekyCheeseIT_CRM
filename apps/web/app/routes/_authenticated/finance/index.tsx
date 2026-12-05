@@ -15,7 +15,7 @@ import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
 import { Skeleton } from '@/components/ui/skeleton'
-import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
+import { TooltipProvider } from '@/components/ui/tooltip'
 
 import { api } from '@/lib/axios'
 import { financeApi } from './api'
@@ -26,7 +26,12 @@ import { TransactionList } from './components/TransactionList'
 import { RowActionButtons, type RowActionHandlers } from './components/RowActionButtons'
 import { PANE_QUERY, useDeviceClass, useMediaQuery } from '@/hooks/use-device-class'
 import { TwoPane } from '@/components/ui/two-pane'
-import { parseFinanceSearch, patchSearch, type FinanceSearch } from './finance-search'
+import {
+  parseFinanceSearch,
+  patchSearch,
+  roleEffectiveSearch,
+  type FinanceSearch,
+} from './finance-search'
 import { CreateTransactionDialog } from './components/dialogs/CreateTransactionDialog'
 import { resolveSalaryPrefillCurrency } from './components/dialogs/create-transaction/shared'
 import { ValidateDialog } from './components/dialogs/ValidateDialog'
@@ -73,7 +78,7 @@ function FinancePage() {
   // Filters live in the URL (§6.1). useSearch / useNavigate are hook-order-safe (called
   // before the early returns below). Every change writes with `replace`, so Back leaves the
   // screen instead of stepping through filter history.
-  const search = Route.useSearch()
+  const urlSearch = Route.useSearch()
   const navigate = useNavigate()
   const onSearchChange = useCallback(
     (next: FinanceSearch) => {
@@ -83,6 +88,7 @@ function FinancePage() {
   )
   const role = user?.role ?? ''
   const userId = user?.id ?? ''
+  const search = useMemo(() => roleEffectiveSearch(urlSearch, role), [urlSearch, role])
 
   const isAdmin = role === 'ADMIN'
   const isSenior = role === 'SENIOR'
@@ -242,14 +248,18 @@ function FinancePage() {
   // §3.3 / OP-20: the desktop panel docks (non-modal) from 1440, else it is a modal overlay.
   const docked = useMediaQuery(DOCK_QUERY)
   const deskDetail = !touchList ? detailTx : null
-  // Closing returns focus to the row, docked or overlay (§3.3).
+  // Closing returns focus to the row, docked or overlay (§3.3). SOL-M-7: when that row left
+  // the results, the table's tab stop takes focus, else the toolbar search.
   const closeDeskDetail = () => {
     const id = detailTx?.id
     setDetailTx(null)
-    if (id)
-      requestAnimationFrame(() =>
-        document.querySelector<HTMLElement>(`tr[data-tx-id="${CSS.escape(id)}"]`)?.focus(),
-      )
+    requestAnimationFrame(() => {
+      const target =
+        (id && document.querySelector<HTMLElement>(`tr[data-tx-id="${CSS.escape(id)}"]`)) ||
+        document.querySelector<HTMLElement>('tr[data-tx-id][tabindex="0"]') ||
+        document.querySelector<HTMLElement>('[data-testid="finance-search-field"] input')
+      target?.focus()
+    })
   }
 
   // Wraps every detail action so it first closes the detail (one modal at a time).
@@ -270,7 +280,7 @@ function FinancePage() {
   // shows only their own incomes/payments via self-scoped API endpoints.
   // Must return BEFORE loading transactions — DROP doesn't use the shared
   // transactions query (different data shape + API path).
-  if (isDrop) return <DropFinancePage />
+  if (isDrop) return <DropFinancePage search={urlSearch} onSearchChange={onSearchChange} />
 
   // HR / JUNIOR on phone and tablet: one salary card, one pane at every tablet width (§3.2, §5).
   if ((isHr || isJunior) && touchList) {
@@ -450,23 +460,10 @@ function FinancePage() {
                                 className="py-3 px-4 text-xs font-mono text-muted-foreground"
                                 onClick={(e) => e.stopPropagation()}
                               >
+                                {/* SOL-L-1: the hash in full, wrapping; no «…» cut. */}
                                 {salaryTx.txHash ? (
-                                  <Tooltip>
-                                    <TooltipTrigger asChild>
-                                      <span className="cursor-default underline decoration-dotted underline-offset-2">
-                                        {salaryTx.txHash.slice(0, 14)}…
-                                      </span>
-                                    </TooltipTrigger>
-                                    <TooltipContent
-                                      side="top"
-                                      className="max-w-xs break-all font-mono"
-                                    >
-                                      {salaryTx.txHash}
-                                    </TooltipContent>
-                                  </Tooltip>
-                                ) : (
-                                  '—'
-                                )}
+                                  <span className="break-all">{salaryTx.txHash}</span>
+                                ) : null}
                               </td>
                             </tr>
                           ))}

@@ -45,8 +45,11 @@ export function SwipeRow({ tiles, children }: { tiles: SwipeTile[]; children: Re
   const offset = drag ?? (open ? width : 0)
 
   const onPointerDown = (e: PointerEvent) => {
-    if (e.pointerType !== 'touch') return
-    start.current = { x: e.clientX, y: e.clientY, base: open ? width : 0, moved: false }
+    // Any other pointer clears a finished drag, so its click is never swallowed (CR-FIN4-L-1).
+    start.current =
+      e.pointerType === 'touch'
+        ? { x: e.clientX, y: e.clientY, base: open ? width : 0, moved: false }
+        : null
   }
   const onPointerMove = (e: PointerEvent) => {
     const s = start.current
@@ -70,12 +73,14 @@ export function SwipeRow({ tiles, children }: { tiles: SwipeTile[]; children: Re
   }
   const onClickCapture = (e: MouseEvent) => {
     // The tap that ends a drag, or any tap on an open row, only closes it: never the detail.
-    if (start.current?.moved || open) {
+    // A keyboard or assistive-tech activation (`detail` 0) is never the tap that ends a drag.
+    const dragged = e.detail > 0 && !!start.current?.moved
+    start.current = null
+    if (dragged || open) {
       e.preventDefault()
       e.stopPropagation()
-      if (!start.current?.moved) setOpen(false)
+      if (!dragged) setOpen(false)
     }
-    start.current = null
   }
 
   return (

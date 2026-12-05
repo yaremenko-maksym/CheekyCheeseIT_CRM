@@ -137,8 +137,9 @@ export function FinanceFilterSheet({
         </div>
         {monthLabel ? (
           <div className="flex min-h-11 items-center justify-between gap-2">
-            <span className="text-sm">
-              {t`Місяць`} · {monthLabel}
+            <span className="flex gap-2 text-sm">
+              <span className="text-muted-foreground">{t`Місяць`}</span>
+              <span>{monthLabel}</span>
             </span>
             <Button
               variant="ghost"

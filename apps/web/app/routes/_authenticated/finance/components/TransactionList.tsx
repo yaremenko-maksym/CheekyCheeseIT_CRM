@@ -89,9 +89,10 @@ export function swipeTilesFor(items: RowActionItem[]): SwipeTile[] {
 
 function partiesLine(tx: TransactionDto, company: string): string {
   const label = (v: string | null | undefined) => displayCounterpartyLabel(v, company)
-  const from = tx.senderName ?? label(tx.senderLabel) ?? tx.projectName ?? '—'
-  const to = tx.receiverName ?? label(tx.receiverLabel) ?? '—'
-  return `${from} → ${to}`
+  const from = tx.senderName ?? label(tx.senderLabel) ?? tx.projectName
+  const to = tx.receiverName ?? label(tx.receiverLabel)
+  // A missing side is left out, never drawn as «—» (owner rule).
+  return [from, to].filter(Boolean).join(' → ')
 }
 
 /** «Видалено» on a deleted row, else the status on every non-`PAID` row; nothing on a paid one. */
@@ -369,6 +370,7 @@ export function TransactionList({
           />
           <input
             type="search"
+            maxLength={200}
             enterKeyHint="search"
             aria-label={t`Пошук транзакцій`}
             placeholder={t`Пошук транзакцій`}
@@ -405,7 +407,7 @@ export function TransactionList({
             {isAdmin && !filtered && hasData && queueCount > 0 ? (
               <Button
                 variant="outline"
-                aria-label={t`Показати транзакції, які можна валідувати: ${queueCount}`}
+                aria-label={`${i18n._(STATUS_LABEL_MESSAGES.PENDING)}: ${queueCount}`}
                 onClick={() => onSearchChange(patchSearch(search, { queue: 'validate' }))}
                 className="h-11 shrink-0 rounded-full bg-surface px-4"
               >
