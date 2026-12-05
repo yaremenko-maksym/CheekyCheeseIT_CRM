@@ -22,6 +22,7 @@ import {
   DialogTitle,
 } from '@/components/ui/crm-dialog'
 import { financeApi } from '../../api'
+import { ROW_WRITE_NETWORK_MODE, isUnknownOutcome, trackRowWrite } from '../../row-writes'
 import { formatTxOrCreated } from '../../utils/tx-date'
 import { fmtAmount, STATUS_COLORS, STATUS_LABEL_MESSAGES } from '../../constants'
 import {
@@ -245,8 +246,16 @@ export function CompanySharePayoutModal({
   })
 
   const createMutation = useMutation({
+    // SOL3-H-1: run even offline so `trackRowWrite` refuses; the default would queue it.
+    networkMode: ROW_WRITE_NETWORK_MODE,
+    // §9.2: one request over every selected income; they share its pending / unknown life.
     mutationFn: () =>
-      financeApi.createPayoutRequest({ transactionIds: [...selected], txDate: payoutDate }),
+      trackRowWrite(selectedTxs, () =>
+        financeApi.createPayoutRequest({ transactionIds: [...selected], txDate: payoutDate }),
+      ),
+    onError: (err) => {
+      if (isUnknownOutcome(err)) handleClose()
+    },
     onSuccess: (payout) => {
       // Seed the cache with the mutation response so step 2 renders
       // instantly (no skeleton flash) while staying independently
@@ -318,7 +327,10 @@ export function CompanySharePayoutModal({
     })
   }
 
-  const createError = createMutation.error instanceof Error ? createMutation.error.message : null
+  const createError =
+    createMutation.error instanceof Error && !isUnknownOutcome(createMutation.error)
+      ? createMutation.error.message
+      : null
 
   const isPaid = paymentState.isPaid
   // `PayoutRequestDto.status` is its OWN 'PENDING' | 'PAID' enum — distinct
@@ -626,7 +638,11 @@ export function CompanySharePayoutModal({
                     </div>
                   ))}
 
-                {createError && <p className="text-xs text-destructive">{createError}</p>}
+                {createError && (
+                  <p role="alert" className="text-xs text-destructive">
+                    {createError}
+                  </p>
+                )}
               </div>
             </CrmDialogBody>
 

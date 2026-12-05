@@ -50,6 +50,7 @@ vi.mock('@/components/ui/date-picker', () => ({
 }))
 
 import { AdminEditTransactionDialog } from '../AdminEditTransactionDialog'
+import { getRowWrite, resetRowWrites } from '../../../row-writes'
 
 const TX = {
   id: 'tx-date-1',
@@ -68,6 +69,8 @@ const TX = {
 } as unknown as TransactionDto
 
 beforeEach(async () => {
+  // §9.2 markers live in a module store; a never-settling save must not hold the next test's row.
+  resetRowWrites()
   await loadCatalog('uk')
   adminUpdateTransactionMock.mockReset()
   getEditCascadePreviewMock.mockReset()
@@ -239,5 +242,29 @@ describe('AdminEditTransactionDialog — follow-ups', () => {
     renderDialog({ ...TX, isDateLocked: false } as TransactionDto)
     expect(screen.getByTestId('admin-edit-tx-date')).not.toBeDisabled()
     expect(screen.queryByTestId('admin-edit-tx-date-locked-note')).toBeNull()
+  })
+})
+
+describe('AdminEditTransactionDialog — §9.2 row write', () => {
+  it('an unknown outcome closes without an alert and marks the row', async () => {
+    adminUpdateTransactionMock.mockRejectedValueOnce(
+      Object.assign(new Error('x'), { isAxiosError: true, response: { status: 502 } }),
+    )
+    renderDialog(TX)
+    fireEvent.click(screen.getByTestId('admin-edit-save'))
+    await waitFor(() => expect(getRowWrite(TX.id)?.phase).toBe('unknown'))
+    expect(screen.queryByRole('alert')).toBeNull()
+  })
+
+  it('offline: nothing is sent, the definite offline text shows inline', async () => {
+    vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false)
+    try {
+      renderDialog(TX)
+      fireEvent.click(screen.getByTestId('admin-edit-save'))
+      expect(await screen.findByRole('alert')).toHaveTextContent('Немає з’єднання')
+      expect(adminUpdateTransactionMock).not.toHaveBeenCalled()
+    } finally {
+      vi.restoreAllMocks()
+    }
   })
 })

@@ -160,23 +160,41 @@ export function resetRowWrites(): void {
  * failure rethrows the original error (the dialog keeps its values and shows the alert); an
  * unknown one rejects with `UnknownOutcomeError` and leaves the row marker.
  */
-export async function trackRowWrite<T>(row: RowLike, run: () => Promise<T>): Promise<T> {
+export async function trackRowWrite<T>(
+  target: RowLike | readonly RowLike[],
+  run: () => Promise<T>,
+): Promise<T> {
+  // One write may cover several rows (a payout request over many incomes): they share its life.
+  const rows: readonly RowLike[] = Array.isArray(target) ? target : [target as RowLike]
   if (typeof navigator !== 'undefined' && navigator.onLine === false) throw new OfflineWriteError()
   // SOL3-H-2: one write per row; a second one would overwrite the first's marker.
-  const held = writes.get(row.id)
-  if (held) throw new RowWriteHeldError(held.phase)
-  const prevKey = rowWriteKey(row)
-  set(row.id, { phase: 'pending', prevKey, at: Date.now() })
+  for (const row of rows) {
+    const held = writes.get(row.id)
+    if (held) throw new RowWriteHeldError(held.phase)
+  }
+  const mark = (phase: RowWritePhase | undefined) => {
+    const next = new Map(writes)
+    const at = Date.now()
+    for (const row of rows) {
+      if (phase) next.set(row.id, { phase, prevKey: rowWriteKey(row), at })
+      else next.delete(row.id)
+    }
+    commit(
+      next,
+      rows.map((r) => r.id),
+    )
+  }
+  mark('pending')
   try {
     const result = await run()
-    set(row.id, undefined)
+    mark(undefined)
     return result
   } catch (err) {
     if (classifyWriteError(err) === 'unknown') {
-      set(row.id, { phase: 'unknown', prevKey, at: Date.now() })
+      mark('unknown')
       throw new UnknownOutcomeError(err)
     }
-    set(row.id, undefined)
+    mark(undefined)
     throw err
   }
 }

@@ -7,7 +7,7 @@ import { formatAmount } from '@/lib/format-amount'
 import { useLocale } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
 import { STATUS_COLORS, STATUS_LABEL_MESSAGES, TYPE_LABEL_MESSAGES } from '../constants'
-import { ColdOfflineState, useOnline } from './ListStateNotices'
+import { ColdOfflineState, StaleDataNotice, useOnline } from './ListStateNotices'
 import { LIST_CARD } from './TransactionList'
 
 export interface SalaryListProps {
@@ -36,6 +36,8 @@ export function SalaryList({
 }: SalaryListProps) {
   const { t, i18n } = useLingui()
   const online = useOnline()
+  // A cached empty result is data too (`dataUpdatedAt` set), as on the main list (SOL3-L-2).
+  const cached = !!updatedAt || rows.length > 0
   const locale = useLocale()
   const paidOn = new Intl.DateTimeFormat(locale, {
     day: '2-digit',
@@ -45,7 +47,7 @@ export function SalaryList({
 
   let body: React.ReactNode
   // §9.3 cold offline: nothing cached and no connection; a paused first load is not a skeleton.
-  if (!online && !updatedAt && rows.length === 0) {
+  if (!online && !cached) {
     body = <ColdOfflineState onRetry={onRetry} />
   } else if (loading) {
     body = (
@@ -59,7 +61,7 @@ export function SalaryList({
         </ul>
       </div>
     )
-  } else if (error && rows.length === 0) {
+  } else if (error && !cached) {
     body = (
       <div role="alert" className="flex flex-col items-start gap-2 py-6">
         <p className="text-base font-medium">{t`Не вдалося завантажити виплати`}</p>
@@ -111,6 +113,15 @@ export function SalaryList({
 
   return (
     <div data-testid="salary-list" className="flex w-full flex-col px-4 pb-4 sm:max-w-[560px]">
+      {cached ? (
+        // §9.3 over cached rows: offline, or a failed refetch, names the data's age.
+        <StaleDataNotice
+          offline={!online}
+          failed={error && !loading}
+          updatedAt={updatedAt ?? 0}
+          onRetry={onRetry}
+        />
+      ) : null}
       {body}
     </div>
   )

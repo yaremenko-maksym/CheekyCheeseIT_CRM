@@ -115,6 +115,31 @@ describe('SOL3-H-2: one write per row', () => {
   })
 })
 
+describe('a write over several rows (company share payout)', () => {
+  const a = { id: 'r1', status: 'VALIDATED', deletedAt: null }
+  const b = { id: 'r2', status: 'VALIDATED', deletedAt: null }
+  beforeEach(() => resetRowWrites())
+
+  it('marks every row pending, then unknown together', async () => {
+    let reject!: (e: unknown) => void
+    const p = trackRowWrite([a, b], () => new Promise((_, r) => (reject = r)))
+    expect(getRowWrite('r1')?.phase).toBe('pending')
+    expect(getRowWrite('r2')?.phase).toBe('pending')
+    reject(axiosErr(504))
+    await p.catch(() => undefined)
+    expect(getRowWrite('r1')?.phase).toBe('unknown')
+    expect(getRowWrite('r2')?.phase).toBe('unknown')
+  })
+
+  it('is refused when any row is held; nothing is marked anew', async () => {
+    await trackRowWrite(b, () => Promise.reject(axiosErr(504))).catch(() => undefined)
+    const run = vi.fn(() => Promise.resolve())
+    await expect(trackRowWrite([a, b], run)).rejects.toBeInstanceOf(RowWriteHeldError)
+    expect(run).not.toHaveBeenCalled()
+    expect(getRowWrite('r1')).toBeUndefined()
+  })
+})
+
 describe('marker end (§9.2 «Marker ends»)', () => {
   const tx = { id: 't1', status: 'PENDING', deletedAt: null }
   beforeEach(async () => {

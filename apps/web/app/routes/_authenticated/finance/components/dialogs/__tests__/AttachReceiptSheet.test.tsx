@@ -47,6 +47,7 @@ vi.mock('../../../api', () => ({
   },
 }))
 
+import { getRowWrite, resetRowWrites } from '../../../row-writes'
 import { AttachReceiptSheet } from '../AttachReceiptSheet'
 import type { TransactionDto } from '@crm/shared'
 
@@ -238,5 +239,53 @@ describe('AttachReceiptSheet — Escape closes (focus-restore is a Radix primiti
     expect(screen.getByTestId('attach-receipt-sheet')).toBeInTheDocument()
     fireEvent.keyDown(document, { key: 'Escape', code: 'Escape' })
     expect(screen.queryByTestId('attach-receipt-sheet')).not.toBeInTheDocument()
+  })
+})
+
+describe('AttachReceiptSheet — §9.2 row write', () => {
+  beforeEach(() => {
+    attachReceiptMock.mockReset()
+    resetRowWrites()
+  })
+
+  function submitUrl(onClose = vi.fn()) {
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    render(
+      <I18nTestProvider>
+        <QueryClientProvider client={qc}>
+          <AttachReceiptSheet tx={NO_RECEIPT_TX} onClose={onClose} />
+        </QueryClientProvider>
+      </I18nTestProvider>,
+    )
+    fireEvent.click(screen.getByTestId('receipt-input-mode-url'))
+    fireEvent.change(screen.getByTestId('receipt-input-url-field'), {
+      target: { value: 'https://example.com/receipt.png' },
+    })
+    fireEvent.click(screen.getByTestId('attach-receipt-sheet-submit'))
+    return onClose
+  }
+
+  it('an unknown outcome closes the sheet without an alert and marks the row', async () => {
+    attachReceiptMock.mockRejectedValue(
+      Object.assign(new Error('x'), { response: { status: 504 } }),
+    )
+    const onClose = submitUrl()
+    await waitFor(() => expect(onClose).toHaveBeenCalled())
+    expect(screen.queryByTestId('attach-receipt-sheet-error')).toBeNull()
+    expect(getRowWrite('tx-1')?.phase).toBe('unknown')
+  })
+
+  it('a definite failure stays open with an inline role="alert"', async () => {
+    attachReceiptMock.mockRejectedValue(
+      Object.assign(new Error('x'), {
+        response: { status: 400, data: { message: 'Погане посилання' } },
+      }),
+    )
+    const onClose = submitUrl()
+    const alert = await screen.findByTestId('attach-receipt-sheet-error')
+    expect(alert).toHaveAttribute('role', 'alert')
+    expect(alert).toHaveTextContent('Погане посилання')
+    expect(onClose).not.toHaveBeenCalled()
+    expect(getRowWrite('tx-1')).toBeUndefined()
   })
 })

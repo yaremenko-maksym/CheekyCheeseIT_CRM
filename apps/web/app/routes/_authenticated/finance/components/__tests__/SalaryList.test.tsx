@@ -122,9 +122,20 @@ describe('SalaryList — cold offline (§9.3)', () => {
     expect(screen.queryByText('Не вдалося завантажити виплати')).not.toBeInTheDocument()
   })
 
-  it('offline with cached rows: the rows stay', () => {
+  it('offline with cached rows: the rows stay under the stamped offline notice', () => {
     vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false)
     setup({ updatedAt: Date.parse('2026-12-05T09:32:00.000Z') })
     expect(screen.queryByTestId('finance-offline-cold')).not.toBeInTheDocument()
+    expect(screen.getByTestId('finance-offline-notice')).toHaveTextContent(
+      /^Немає з’єднання\. Показано дані станом на .+; збереження не пройде, введене залишиться у формі\.$/,
+    )
+  })
+
+  it('a failed refetch over cached rows: the stamped alert with «Повторити», not the full error', () => {
+    const { onRetry } = setup({ error: true, updatedAt: Date.parse('2026-12-05T09:32:00.000Z') })
+    const alert = screen.getByTestId('finance-refetch-failed')
+    fireEvent.click(within(alert).getByRole('button', { name: 'Повторити' }))
+    expect(onRetry).toHaveBeenCalledTimes(1)
+    expect(screen.queryByText('Не вдалося завантажити виплати')).not.toBeInTheDocument()
   })
 })
