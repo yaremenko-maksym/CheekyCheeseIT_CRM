@@ -113,7 +113,8 @@ describe('assertNotRetainedShareIou', () => {
   }) {
     const payoutFind = vi.fn(async ({ where }: { where: SQL }) => {
       const [id] = params(where)
-      return opts.payouts?.[String(id)]
+      const payout = opts.payouts?.[String(id)]
+      return payout && { id, ...payout }
     })
     const obligationFind = vi.fn(async () => opts.obligation)
     const txFind = vi.fn(async ({ columns }: { columns: Record<string, boolean> }) =>
@@ -213,7 +214,7 @@ describe('assertNotRetainedShareIou', () => {
       'iou',
     ])
     expect(payoutFind).toHaveBeenCalledWith(
-      expect.objectContaining({ columns: { seniorId: true } }),
+      expect.objectContaining({ columns: { id: true, seniorId: true } }),
     )
   })
 

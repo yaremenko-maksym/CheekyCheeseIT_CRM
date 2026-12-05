@@ -105,20 +105,20 @@ export async function assertNotRetainedShareIou(
   const payout = payoutRequestId
     ? await db.query.payoutRequests.findFirst({
         where: eq(payoutRequests.id, payoutRequestId),
-        columns: { seniorId: true },
+        columns: { id: true, seniorId: true },
       })
     : undefined
   const sibling =
-    // Stryker disable next-line ConditionalExpression,LogicalOperator: equivalent — the first two operands only narrow the types for the query: with no payout link no payout is read, and payerKeepsShare is false for an unknown payer or creditor.
-    payoutRequestId && creditorId && payerKeepsShare(payout?.seniorId, creditorId)
+    payout && payerKeepsShare(payout.seniorId, creditorId)
       ? await db.query.transactions.findFirst({
           // SO-2: `splitPayerIou` books the retained row and its remainder in one transaction, so
           // they share `created_at` (Postgres now() = transaction start); an open IOU booked in any
           // other transaction never matches. Compared in SQL: a JS Date would drop the microseconds.
           where: and(
-            eq(transactions.payoutRequestId, payoutRequestId),
+            eq(transactions.payoutRequestId, payout.id),
             eq(transactions.type, iou.type),
-            eq(transactions.recipientId, creditorId),
+            // the payer is the creditor here (`payerKeepsShare`)
+            eq(transactions.recipientId, payout.seniorId),
             eq(transactions.fundingSource, RETAINED_SHARE_FUNDING_SOURCE),
             ne(transactions.id, sourceTransactionId),
             isNull(transactions.deletedAt),
