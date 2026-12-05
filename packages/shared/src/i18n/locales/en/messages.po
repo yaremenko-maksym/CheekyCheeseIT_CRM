@@ -2898,6 +2898,11 @@ msgstr "Only a drop can see drop payouts"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
+msgid "api-error.FINANCE_DROP_PROJECT_ADMIN_INCOME_FORBIDDEN"
+msgstr "Income on a project with a drop is entered by the drop, so its share is booked with it — ask the drop to add it"
+
+#. js-lingui-explicit-id
+#: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
 msgid "api-error.FINANCE_DROP_SHARE_NOT_VIA_COMPANY_ACCOUNT"
 msgstr "The drop's share from this payout didn't go through the company account — choose an admin's personal account"
 
@@ -3045,6 +3050,11 @@ msgstr "The payout date can't be earlier than the selected income date"
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
 msgid "api-error.FINANCE_PAYOUT_DATE_BEFORE_OBLIGATION"
 msgstr "The payout date can't be earlier than the obligation's creation date"
+
+#. js-lingui-explicit-id
+#: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
+msgid "api-error.FINANCE_PAYOUT_MIXED_SHARE_CURRENCIES"
+msgstr "Incomes with different share settings and in different currencies can't be paid out together — split the payout by currency"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
@@ -3935,6 +3945,11 @@ msgstr "You're signed in as another employee — only they can decide on the pro
 #: packages/shared/src/schemas/api-errors/auth-users-projects.ts
 msgid "api-error.PROJECT_HAS_ACTIVE_JUNIOR"
 msgstr "The project already has an active junior member"
+
+#. js-lingui-explicit-id
+#: packages/shared/src/schemas/api-errors/auth-users-projects.ts
+msgid "api-error.PROJECT_MANAGER_OWNED_SENIOR_SHARE_FORBIDDEN"
+msgstr "On a manager's own project the senior share is always 0 and cannot be changed"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/auth-users-projects.ts

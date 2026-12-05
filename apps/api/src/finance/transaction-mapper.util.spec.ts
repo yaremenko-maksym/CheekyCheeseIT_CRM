@@ -239,3 +239,20 @@ describe('mapTx — isDateLocked (UX-M-2): real value for ADMIN only', () => {
     },
   )
 })
+
+describe('mapTx — senior% snapshot only on rows where it is the row share (PR 5b)', () => {
+  it.each(['DROP_INCOME', 'ADMIN_INCOME'] as const)(
+    '%s keeps its payout-only senior snapshot out of the DTO',
+    (type) => {
+      const dto = mapTx(makeTx({ type }), viewer('ADMIN'))
+      expect(dto.seniorSharePercent).toBeNull()
+      expect(dto.seniorSharePercentSource).toBeNull()
+    },
+  )
+
+  it.each(['SENIOR_INCOME', 'PAYOUT'] as const)('%s still exposes it', (type) => {
+    const dto = mapTx(makeTx({ type }), viewer('ADMIN'))
+    expect(dto.seniorSharePercent).toBe(30)
+    expect(dto.seniorSharePercentSource).toBe('TEAM')
+  })
+})

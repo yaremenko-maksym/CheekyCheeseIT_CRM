@@ -21,11 +21,15 @@ function user(role: SessionUser['role']): SessionUser {
 }
 
 function makeDb(opts: {
-  project?: { status: string } | undefined
+  project?: Record<string, unknown> | undefined
   existing?: unknown
   readBack?: unknown
 }) {
-  const projectsFindFirst = vi.fn(async () => opts.project)
+  const projectsFindFirst = vi.fn(async () =>
+    opts.project
+      ? { seniorId: 'sen-1', managerId: null, seniorSharePercentOverride: null, ...opts.project }
+      : undefined,
+  )
   const readBackFindFirst = vi.fn(async () => opts.readBack ?? null)
   const txFindFirst = vi.fn(async () => opts.existing)
   const setCalls: Array<{ table: string; values: unknown }> = []
@@ -192,5 +196,65 @@ describe('ProjectFinanceSettingsService lookups are scoped by a where clause', (
       const arg = (fn.mock.calls[0] as unknown as [{ where?: unknown }])[0]
       expect(arg.where).toBeDefined()
     }
+  })
+})
+
+describe('upsertProjectFinanceSettings — manager-owned project (owner decision 2026-12-03)', () => {
+  const OWNED = { status: 'ACTIVE', seniorId: 'mgr-1', managerId: 'mgr-1' }
+
+  it('a new senior override is refused with 400 and nothing is written', async () => {
+    const { db, transaction } = makeDb({ project: OWNED })
+    const svc = new ProjectFinanceSettingsService(db as never)
+    await expect(
+      svc.upsertProjectFinanceSettings('p1', { seniorSharePercentOverride: 40 }, user('ADMIN')),
+    ).rejects.toMatchObject({
+      status: 400,
+      response: { code: 'PROJECT_MANAGER_OWNED_SENIOR_SHARE_FORBIDDEN' },
+    })
+    expect(transaction).not.toHaveBeenCalled()
+  })
+
+  it('re-sending the stored override or omitting it still saves the junior salary', async () => {
+    for (const data of [{ seniorSharePercentOverride: null }, {}]) {
+      const { db, transaction } = makeDb({ project: OWNED, existing: { projectId: 'p1' } })
+      const svc = new ProjectFinanceSettingsService(db as never)
+      await svc.upsertProjectFinanceSettings(
+        'p1',
+        { ...data, juniorSalaryOverride: 500 },
+        user('ADMIN'),
+      )
+      expect(transaction).toHaveBeenCalledOnce()
+    }
+  })
+
+  it('with a stored override, omitting it would write null: refused like any change (CR-M-2)', async () => {
+    const stored = { ...OWNED, seniorSharePercentOverride: 30 }
+    const omitted = makeDb({ project: stored })
+    await expect(
+      new ProjectFinanceSettingsService(omitted.db as never).upsertProjectFinanceSettings(
+        'p1',
+        { juniorSalaryOverride: 500 },
+        user('ADMIN'),
+      ),
+    ).rejects.toMatchObject({
+      status: 400,
+      response: { code: 'PROJECT_MANAGER_OWNED_SENIOR_SHARE_FORBIDDEN' },
+    })
+    expect(omitted.transaction).not.toHaveBeenCalled()
+
+    const resent = makeDb({ project: stored })
+    await new ProjectFinanceSettingsService(resent.db as never).upsertProjectFinanceSettings(
+      'p1',
+      { seniorSharePercentOverride: 30, juniorSalaryOverride: 500 },
+      user('ADMIN'),
+    )
+    expect(resent.transaction).toHaveBeenCalledOnce()
+  })
+
+  it('a project that is not manager-owned takes the override', async () => {
+    const { db, transaction } = makeDb({ project: { ...OWNED, managerId: 'mgr-2' } })
+    const svc = new ProjectFinanceSettingsService(db as never)
+    await svc.upsertProjectFinanceSettings('p1', { seniorSharePercentOverride: 40 }, user('ADMIN'))
+    expect(transaction).toHaveBeenCalledOnce()
   })
 })

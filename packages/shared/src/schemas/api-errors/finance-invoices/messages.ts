@@ -178,6 +178,16 @@ export const FINANCE_INVOICES_ERROR_MESSAGES: Record<FinanceInvoicesErrorCode, M
       id: 'api-error.FINANCE_INCOME_RECEIVER_MUST_BE_ACTIVE_ADMIN',
       message: 'Отримувач має бути активним адміністратором',
     },
+    FINANCE_DROP_PROJECT_ADMIN_INCOME_FORBIDDEN: /* i18n */ {
+      id: 'api-error.FINANCE_DROP_PROJECT_ADMIN_INCOME_FORBIDDEN',
+      message:
+        'Дохід на проєкті з дропом вносить сам дроп — так одразу нараховується його частка. Попросіть дропа додати його',
+    },
+    FINANCE_PAYOUT_MIXED_SHARE_CURRENCIES: /* i18n */ {
+      id: 'api-error.FINANCE_PAYOUT_MIXED_SHARE_CURRENCIES',
+      message:
+        'Доходи з різними налаштуваннями часток і в різних валютах не можна виплатити разом — розділіть виплату за валютою',
+    },
     FINANCE_USDT_PROJECT_WRONG_INCOME_ROUTE: /* i18n */ {
       id: 'api-error.FINANCE_USDT_PROJECT_WRONG_INCOME_ROUTE',
       message:

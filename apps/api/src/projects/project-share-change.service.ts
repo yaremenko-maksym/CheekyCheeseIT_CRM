@@ -11,6 +11,7 @@ import { NotificationsService } from '../notifications/notifications.service'
 import {
   PROJECT_SENIOR_SHARE_SUBJECT_TYPE,
   assertNotOwnSeniorShare,
+  assertSeniorShareSettable,
   isManagersLiveProject,
 } from './project-access.service'
 import { ProjectAuditLogService } from './project-audit-log.service'
@@ -178,7 +179,7 @@ export class ProjectShareChangeService {
       // `ImpersonationBanner`'s «Вы вошли как …» — see the users-half twin.
       throw apiError('SHARE_APPROVE_IMPERSONATION_FORBIDDEN', HttpStatus.FORBIDDEN)
     }
-    await this.assertNotManagersOwnShare(id, currentUser)
+    await this.assertNotManagersOwnShare(id, currentUser, true)
     await this.db.db.transaction(async (tx) => {
       await this.approvals.approveInTx(tx, {
         subjectType: ProjectShareChangeService.SENIOR_SHARE_SUBJECT_TYPE,
@@ -196,6 +197,9 @@ export class ProjectShareChangeService {
       // deleted in the instant between that check and this re-select could
       // reach here), but still user-facing text if it ever fires.
       if (!row) throw apiError('PROJECT_NOT_FOUND', HttpStatus.NOT_FOUND)
+      // Owner decision 2026-12-03: re-checked under the row lock, so a project that became
+      // manager-owned after the pre-check never takes a senior share; the throw rolls back approveInTx.
+      assertSeniorShareSettable(row, currentUser)
       // `row.pendingSeniorSharePercentOverride` is read as-is (including
       // `null`, a legitimate "clear the override" outcome) — safe to trust
       // here because `approveInTx` above already threw for "no live PENDING
@@ -261,15 +265,23 @@ export class ProjectShareChangeService {
   /**
    * Owner OQ-4 on approve / reject: a MANAGER approver is refused when he is the project senior (the
    * proposal is for himself). A missing project falls through to the approver check (its 404).
+   * On approve a manager-owned project is refused first with its own code (owner decision
+   * 2026-12-03); reject stays allowed so the proposal can be closed.
    */
-  private async assertNotManagersOwnShare(id: string, currentUser: SessionUser): Promise<void> {
+  private async assertNotManagersOwnShare(
+    id: string,
+    currentUser: SessionUser,
+    approving = false,
+  ): Promise<void> {
     if (currentUser.role !== 'MANAGER') return
     const [row] = await this.db.db
-      .select({ seniorId: projects.seniorId })
+      .select({ seniorId: projects.seniorId, managerId: projects.managerId })
       .from(projects)
       .where(eq(projects.id, id))
       .limit(1)
-    if (row) assertNotOwnSeniorShare(row, currentUser)
+    if (!row) return
+    if (approving) assertSeniorShareSettable(row, currentUser)
+    else assertNotOwnSeniorShare(row, currentUser)
   }
 
   /**

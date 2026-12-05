@@ -149,7 +149,8 @@ const WRITERS = [
     name: 'createAdminIncome',
     type: 'ADMIN_INCOME',
     run: async (p: Record<string, unknown>) => {
-      const { db, inserted } = makeDb({ ...p, seniorId: ADMIN.id }, undefined)
+      // PR 5b (AC 3): createAdminIncome refuses a project with a drop.
+      const { db, inserted } = makeDb({ ...p, seniorId: ADMIN.id, dropId: null }, undefined)
       const svc = new AdminIncomeService(db as never, {} as never, lifecycle as never)
       await svc.createAdminIncome(
         { projectId: PROJECT_ID, amount: 100, currency: 'EUR', receiptExternalUrl: RECEIPT },

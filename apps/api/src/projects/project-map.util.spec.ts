@@ -311,6 +311,12 @@ describe('mapProjectToDto', () => {
     expect(dto.effectiveSeniorShareSource).toBe('USER_DEFAULT')
   })
 
+  it('senior share: a manager-owned project shows 0 with no source, whatever the override', () => {
+    const dto = map(fixture({ seniorSharePercentOverride: 35, managerId: 'sen1' }), 'ADMIN')
+    expect(dto.effectiveSeniorSharePercent).toBe(0)
+    expect(dto.effectiveSeniorShareSource).toBeNull()
+  })
+
   it('senior share: a single team override applies; map without entry or undefined map does not', () => {
     const p = fixture({ seniorSharePercentOverride: null })
     const withTeam = mapProjectToDto(

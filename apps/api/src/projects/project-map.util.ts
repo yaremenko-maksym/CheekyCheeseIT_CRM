@@ -1,5 +1,6 @@
 import type { PendingSeniorShare, SessionUser } from '@crm/shared'
 import { resolveDropShare, DEFAULT_DROP_SHARE_PERCENT } from '../finance/drop-share-resolver'
+import { isManagerOwnedProject } from '../finance/income-share-snapshot.util'
 import { resolveSeniorShare } from '../finance/senior-share-resolver'
 import type { Legend, Project, ProjectMember, User } from '../database/schema'
 import { canSeePendingSeniorShare } from './project-visibility.util'
@@ -73,7 +74,10 @@ export function mapProjectToDto(
   const senior = project.senior
   let effectiveSeniorSharePercent: number | null = null
   let effectiveSeniorShareSource: 'PROJECT' | 'TEAM' | 'USER_DEFAULT' | null = null
-  if (senior) {
+  // Owner decision 2026-12-03: a manager-owned project stamps senior% 0 on every income.
+  if (senior && isManagerOwnedProject(project)) {
+    effectiveSeniorSharePercent = 0
+  } else if (senior) {
     // Stryker disable next-line ArrayDeclaration: equivalent mutant — `resolveSeniorShare` keeps only team elements whose `seniorSharePercentOverride` is non-null; Stryker's canned replacement (a bare string) has no such property, so it is filtered out exactly like `[]`.
     const applicableTeams = teamOverridesBySeniorId?.get(senior.id) ?? []
     const resolved = resolveSeniorShare(

@@ -31,7 +31,8 @@ const PROJ_OWNER = nsId(NS, 32)
 const PROJ_A_ARCHIVED = nsId(NS, 33)
 const PROJ_A_DRAFT = nsId(NS, 34)
 const PROJ_B_REJECTED = nsId(NS, 35)
-const PROJ_A_SELF = nsId(NS, 36) // manager A is both its manager and its senior (owner OQ-4)
+const PROJ_A_SELF = nsId(NS, 36) // manager A is both its manager and its senior (manager-owned)
+const PROJ_A_SENIOR = nsId(NS, 37) // manager A is its senior, manager B its manager (owner OQ-4)
 const USERS = [SENIOR_A, HR_A, SENIOR_B, SENIOR_OWNER, DROP_MINE, DROP_SHARED]
 const TEAMS = [TEAM_A, TEAM_B, TEAM_OWNER]
 const PROJECTS = [
@@ -42,6 +43,7 @@ const PROJECTS = [
   PROJ_A_DRAFT,
   PROJ_B_REJECTED,
   PROJ_A_SELF,
+  PROJ_A_SENIOR,
 ]
 const CREATED_NAME = 'Writes spec created by manager (OQ-3)'
 
@@ -143,6 +145,7 @@ describe.skipIf(!hasDatabaseUrl())('projects + teams — MANAGER writes over HTT
     await project(PROJ_A_DRAFT, SENIOR_A, mgrA.id)
     await project(PROJ_B_REJECTED, SENIOR_B, mgrB.id)
     await project(PROJ_A_SELF, mgrA.id, mgrA.id)
+    await project(PROJ_A_SENIOR, mgrA.id, mgrB.id)
     await q(`UPDATE projects SET status = 'DRAFT' WHERE id = $1`, [PROJ_A_DRAFT])
     await q(`UPDATE projects SET status = 'REJECTED' WHERE id = $1`, [PROJ_B_REJECTED])
   }, 300_000)
@@ -399,61 +402,70 @@ describe.skipIf(!hasDatabaseUrl())('projects + teams — MANAGER writes over HTT
     })
   })
 
+  // Owner OQ-4 on a project that is NOT manager-owned: manager A is its senior, manager B manages
+  // it. Manager A's own PATCH of its share is unreachable over HTTP: a MANAGER writes only the
+  // projects he manages, and a project he manages and is the senior of is manager-owned (below).
   describe('owner OQ-4: a MANAGER never acts on a senior-share proposal for himself', () => {
-    const pending = () => col('projects', PROJ_A_SELF, 'pending_senior_share_percent_override')
+    const pending = () => col('projects', PROJ_A_SENIOR, 'pending_senior_share_percent_override')
     const liveApprovers = async () =>
       (
         await q(
           `SELECT approver_user_id FROM approvals WHERE subject_id = $1 AND subject_type = 'PROJECT_SENIOR_SHARE' AND decided_at IS NULL AND superseded_at IS NULL`,
-          [PROJ_A_SELF],
+          [PROJ_A_SENIOR],
         )
       ).rows.map((r: { approver_user_id: string }) => r.approver_user_id)
 
-    it('his share change on a project where he is the senior: 403, nothing written', async () => {
-      const name = await col('projects', PROJ_A_SELF, 'name')
-      const res = await app.call(mgrA, 'PATCH', `/api/projects/${PROJ_A_SELF}`, {
-        name: 'Self renamed',
-        seniorSharePercentOverride: 30,
-      })
-      expect(res.status).toBe(403)
-      expect(codeOf(res.body)).toBe('MANAGER_OWN_SENIOR_SHARE_FORBIDDEN')
-      expect(await col('projects', PROJ_A_SELF, 'name')).toBe(name)
-      expect(await pending()).toBeNull()
-      expect(await liveApprovers()).toEqual([])
-    })
-
     it('ADMIN proposes; he may not approve, reject or withdraw it; ADMIN withdraws it', async () => {
-      const proposed = await app.call(app.admin, 'PATCH', `/api/projects/${PROJ_A_SELF}`, {
+      const proposed = await app.call(app.admin, 'PATCH', `/api/projects/${PROJ_A_SENIOR}`, {
         seniorSharePercentOverride: 30,
       })
       expect(proposed.status, JSON.stringify(proposed.body)).toBe(200)
       expect(await pending()).toBe(30)
       expect(await liveApprovers()).toEqual([mgrA.id])
-      for (const [action, payload] of [
-        ['approve', undefined],
-        ['reject', { reason: 'Not for me to decide' }],
-        ['cancel', undefined],
+      for (const [action, payload, code] of [
+        ['approve', undefined, 'MANAGER_OWN_SENIOR_SHARE_FORBIDDEN'],
+        ['reject', { reason: 'Not for me to decide' }, 'MANAGER_OWN_SENIOR_SHARE_FORBIDDEN'],
+        // withdrawing needs the project in his manager scope first
+        ['cancel', undefined, 'MANAGER_PROJECT_OUT_OF_SCOPE'],
       ] as const) {
         const res = await app.call(
           mgrA,
           'POST',
-          `/api/projects/${PROJ_A_SELF}/senior-share/${action}`,
+          `/api/projects/${PROJ_A_SENIOR}/senior-share/${action}`,
           payload,
         )
         expect(res.status, action).toBe(403)
-        expect(codeOf(res.body), action).toBe('MANAGER_OWN_SENIOR_SHARE_FORBIDDEN')
+        expect(codeOf(res.body), action).toBe(code)
         expect(await pending(), action).toBe(30)
         expect(await liveApprovers(), action).toEqual([mgrA.id])
       }
-      expect(await col('projects', PROJ_A_SELF, 'senior_share_percent_override')).toBeNull()
+      expect(await col('projects', PROJ_A_SENIOR, 'senior_share_percent_override')).toBeNull()
       const withdrawn = await app.call(
         app.admin,
         'POST',
-        `/api/projects/${PROJ_A_SELF}/senior-share/cancel`,
+        `/api/projects/${PROJ_A_SENIOR}/senior-share/cancel`,
       )
       expect(withdrawn.status, JSON.stringify(withdrawn.body)).toBe(201)
       expect(await pending()).toBeNull()
       expect(await liveApprovers()).toEqual([])
+    })
+  })
+
+  describe('owner decision 2026-12-03: no senior share on a manager-owned project', () => {
+    it.each([
+      ['the MANAGER', () => mgrA],
+      ['an ADMIN', () => app.admin],
+    ])('%s setting a senior override: 400, nothing written', async (_, who) => {
+      const name = await col('projects', PROJ_A_SELF, 'name')
+      const res = await app.call(who(), 'PATCH', `/api/projects/${PROJ_A_SELF}`, {
+        name: 'Self renamed',
+        seniorSharePercentOverride: 30,
+      })
+      expect(res.status).toBe(400)
+      expect(codeOf(res.body)).toBe('PROJECT_MANAGER_OWNED_SENIOR_SHARE_FORBIDDEN')
+      expect(await col('projects', PROJ_A_SELF, 'name')).toBe(name)
+      expect(await col('projects', PROJ_A_SELF, 'pending_senior_share_percent_override')).toBeNull()
+      expect(await col('projects', PROJ_A_SELF, 'senior_share_percent_override')).toBeNull()
     })
   })
 
