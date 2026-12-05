@@ -31,6 +31,7 @@ import { AmountCurrencyInput } from '@/components/ui/amount-currency-input'
 import { api } from '@/lib/axios'
 import { parseStrictAmount } from '@/lib/utils'
 import { financeApi } from '../../api'
+import { isUnknownOutcome, trackRowWrite } from '../../row-writes'
 import { formatTxOrCreated } from '../../utils/tx-date'
 import { convertAmount, fmtAmount, type ExchangeRates } from '../../constants'
 import { FundingSourceFields, COMPANY_ACCOUNT_VALUE, type Currency } from './FundingSourceFields'
@@ -167,16 +168,25 @@ export function PaySalaryDialog({
       // task-salary-pay-amount: `paidAmount` is the figure that lands on the row
       // (the FACT of the payment); the backend snapshots the obligation it
       // settles into originalAmount / originalCurrency / exchangeRate.
-      return financeApi.paySalary(tx!.id, {
-        fundingSource: isCompany ? 'COMPANY_ACCOUNT' : 'ADMIN_PERSONAL',
-        ...(isCompany ? {} : { payerAdminId: account }),
-        currency: effectiveCurrency,
-        paidAmount: parsedPaidAmount,
-        txDate: payoutDate,
-        receiptDocumentId,
-        receiptExternalUrl,
-        notes: notes || null,
-      })
+      return trackRowWrite(tx!, () =>
+        financeApi.paySalary(tx!.id, {
+          fundingSource: isCompany ? 'COMPANY_ACCOUNT' : 'ADMIN_PERSONAL',
+          ...(isCompany ? {} : { payerAdminId: account }),
+          currency: effectiveCurrency,
+          paidAmount: parsedPaidAmount,
+          txDate: payoutDate,
+          receiptDocumentId,
+          receiptExternalUrl,
+          notes: notes || null,
+        }),
+      )
+    },
+    // §9.2 unknown outcome: close without a toast; the row carries the marker.
+    onError: (err) => {
+      if (isUnknownOutcome(err)) {
+        onClose()
+        resetState()
+      }
     },
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: ['transactions'] })
@@ -240,7 +250,10 @@ export function PaySalaryDialog({
     mutation.mutate()
   }
 
-  const error = mutation.error instanceof Error ? mutation.error.message : null
+  const error =
+    mutation.error instanceof Error && !isUnknownOutcome(mutation.error)
+      ? mutation.error.message
+      : null
 
   if (!tx) return null
 

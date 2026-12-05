@@ -389,8 +389,9 @@ describe('SettleSeniorPayoutDialog — reused for DROP_PENDING_PAYOUT (settle-dr
 
   it('shows an error toast with the API-derived message when settle rejects', async () => {
     renderDialog(TX)
+    // §9.2: a definite failure is a real 4xx; a response without a status is an unknown outcome.
     settleMock.mockRejectedValueOnce({
-      response: { data: { message: 'Boom' } },
+      response: { status: 400, data: { message: 'Boom' } },
     })
     await fillReceipt()
     fireEvent.click(screen.getByTestId('settle-senior-submit'))

@@ -61,6 +61,11 @@ import {
 import { cn } from '@/lib/utils'
 import { useLocale } from '@/lib/i18n'
 import { financeApi } from '@/routes/_authenticated/finance/api'
+import {
+  OfflineWriteError,
+  isUnknownOutcome,
+  trackRowWrite,
+} from '@/routes/_authenticated/finance/row-writes'
 import { fmtAmount } from '@/routes/_authenticated/finance/constants'
 import { displayCounterpartyLabel } from '@/routes/_authenticated/finance/components/counterparty-label'
 
@@ -132,11 +137,14 @@ export function ConfirmPayoutDialog({ tx, onClose }: ConfirmPayoutDialogProps) {
         if (!tx || !tx.payoutRequestId) {
           throw new Error('Payout is not linked to a payout request — cannot confirm')
         }
-        await financeApi.manualConfirmPayout(tx.payoutRequestId, {
-          method: 'COMPANY_ACCOUNT',
-          ...(trimmed.length > 0 ? { txHash: trimmed } : {}),
-          txDate: payoutDate,
-        })
+        const payoutRequestId = tx.payoutRequestId
+        await trackRowWrite(tx, () =>
+          financeApi.manualConfirmPayout(payoutRequestId, {
+            method: 'COMPANY_ACCOUNT',
+            ...(trimmed.length > 0 ? { txHash: trimmed } : {}),
+            txDate: payoutDate,
+          }),
+        )
         return
       }
       // Legacy CRYPTO/CASH branch — credits the chosen admin partner.
@@ -147,12 +155,15 @@ export function ConfirmPayoutDialog({ tx, onClose }: ConfirmPayoutDialogProps) {
       if (!tx) {
         throw new Error('No transaction selected')
       }
-      await financeApi.confirmPayout(tx.id, {
-        recipientAdminId,
-        method,
-        ...(method === 'CRYPTO' ? { txHash: trimmed } : {}),
-        txDate: payoutDate,
-      })
+      const row = tx
+      await trackRowWrite(row, () =>
+        financeApi.confirmPayout(row.id, {
+          recipientAdminId,
+          method,
+          ...(method === 'CRYPTO' ? { txHash: trimmed } : {}),
+          txDate: payoutDate,
+        }),
+      )
     },
     onSuccess: () => {
       toast.success(
@@ -173,7 +184,13 @@ export function ConfirmPayoutDialog({ tx, onClose }: ConfirmPayoutDialogProps) {
       // backend-supplied `message` below is printed VERBATIM and is NOT
       // translated by this PR — only the fallback (never a real backend
       // response) is.
+      // §9.2 unknown outcome: close without a toast; the row carries the marker.
+      if (isUnknownOutcome(err)) {
+        handleClose()
+        return
+      }
       let message = t`Не вдалося підтвердити оплату`
+      if (err instanceof OfflineWriteError) message = err.message
       if (err instanceof AxiosError) {
         const data = err.response?.data as { message?: string | string[] } | undefined
         const backendMessage = data?.message

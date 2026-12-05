@@ -22,6 +22,7 @@ import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
 import { AmountCurrencyInput, type Currency } from '@/components/ui/amount-currency-input'
 import { financeApi } from '../../api'
+import { isUnknownOutcome, trackRowWrite } from '../../row-writes'
 import {
   ReceiptInput,
   receiptStateFromDocument,
@@ -90,15 +91,21 @@ export function EditSeniorIncomeDialog({
       const receiptUnchanged =
         nextReceiptDocId === (tx?.receiptDocumentId ?? null) &&
         nextReceiptExternalUrl === (tx?.receiptExternalUrl ?? null)
-      return financeApi.updateSeniorIncome(tx!.id, {
-        amount: amt,
-        currency,
-        ...(!receiptUnchanged && {
-          receiptDocumentId: nextReceiptDocId,
-          receiptExternalUrl: nextReceiptExternalUrl,
+      return trackRowWrite(tx!, () =>
+        financeApi.updateSeniorIncome(tx!.id, {
+          amount: amt,
+          currency,
+          ...(!receiptUnchanged && {
+            receiptDocumentId: nextReceiptDocId,
+            receiptExternalUrl: nextReceiptExternalUrl,
+          }),
+          notes: notes || null,
         }),
-        notes: notes || null,
-      })
+      )
+    },
+    // §9.2 unknown outcome: close without a toast; the row carries the marker.
+    onError: (err) => {
+      if (isUnknownOutcome(err)) onClose()
     },
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: ['transactions'] })
@@ -111,7 +118,8 @@ export function EditSeniorIncomeDialog({
   // above (falls through to its own `.message`, already localised via
   // `i18n._`) and a real axios failure (status-based resolution) — no raw
   // `.message` of an UNKNOWN shape ever reaches the screen.
-  const error = mutation.error ? getApiErrorMessage(mutation.error) : null
+  const error =
+    mutation.error && !isUnknownOutcome(mutation.error) ? getApiErrorMessage(mutation.error) : null
 
   if (!tx) return null
 

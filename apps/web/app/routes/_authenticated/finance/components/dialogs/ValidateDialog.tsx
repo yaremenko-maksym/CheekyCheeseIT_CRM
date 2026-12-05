@@ -29,6 +29,7 @@ import {
 import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
 import { financeApi } from '../../api'
+import { isUnknownOutcome, trackRowWrite } from '../../row-writes'
 import { ReceiptPanel } from './receipt-panel'
 import {
   fmtAmount,
@@ -111,7 +112,13 @@ export function ValidateDialog({
 
   const mutation = useMutation({
     mutationFn: ({ action }: { action: 'validate' | 'reject' }) =>
-      financeApi.validateTransaction(tx!.id, { action, rejectionReason: reason || null }),
+      trackRowWrite(tx!, () =>
+        financeApi.validateTransaction(tx!.id, { action, rejectionReason: reason || null }),
+      ),
+    // §9.2 unknown outcome: close without a toast; the row carries the marker.
+    onError: (err) => {
+      if (isUnknownOutcome(err)) handleDialogClose()
+    },
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: ['transactions'] })
       void qc.invalidateQueries({ queryKey: ['finance-summary'] })
@@ -122,7 +129,8 @@ export function ValidateDialog({
   // COPY-H-fin-3: never the raw `.message` of an unknown error — status-based
   // resolution through the SAME resolver every other finance screen uses
   // (`getApiErrorMessage`; see `axios-utils.spec.ts` for its contract).
-  const error = mutation.error ? getApiErrorMessage(mutation.error) : null
+  const error =
+    mutation.error && !isUnknownOutcome(mutation.error) ? getApiErrorMessage(mutation.error) : null
 
   if (!tx) return null
 
