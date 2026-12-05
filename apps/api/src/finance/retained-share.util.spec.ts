@@ -90,6 +90,19 @@ describe('assertNotRetainedShareIou', () => {
     expect(payoutFind).toHaveBeenCalledTimes(1)
   })
 
+  it('reads only the columns the predicate needs (no money fields, no PII)', async () => {
+    const { handle, payoutFind } = db(openDropIou, { seniorId: 'drop' })
+    await expect(assertNotRetainedShareIou(handle, 'iou', 'pr-ob')).rejects.toEqual(refusal)
+    expect(handle.query.transactions.findFirst).toHaveBeenCalledWith(
+      expect.objectContaining({
+        columns: { type: true, recipientId: true, fundingSource: true, payoutRequestId: true },
+      }),
+    )
+    expect(payoutFind).toHaveBeenCalledWith(
+      expect.objectContaining({ columns: { seniorId: true } }),
+    )
+  })
+
   it("uses the obligation's link when the IOU's own link was reset", async () => {
     const { handle } = db({ ...openDropIou, payoutRequestId: null }, { seniorId: 'drop' })
     await expect(assertNotRetainedShareIou(handle, 'iou', 'pr-ob')).rejects.toEqual(refusal)
