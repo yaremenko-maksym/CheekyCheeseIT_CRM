@@ -259,6 +259,8 @@ describe.skipIf(!hasDatabaseUrl())('Income share snapshots per writer (real DB, 
       dropSharePercent: DROP_SHARE,
       dropSharePercentSource: 'USER_DEFAULT',
     })
+    expect(tx).toMatchObject({ seniorSharePercent: 26, seniorSharePercentSource: 'USER_DEFAULT' })
+    expect(tx).not.toHaveProperty('dropSharePercent')
   })
 
   it('DROP_INCOME stores the drop% and the senior% the company owes', async () => {
@@ -269,6 +271,8 @@ describe.skipIf(!hasDatabaseUrl())('Income share snapshots per writer (real DB, 
       dropSharePercent: DROP_SHARE,
       dropSharePercentSource: 'USER_DEFAULT',
     })
+    // The DROP reads his own row: the senior's % stays out of his DTO, as before this PR.
+    expect(tx).toMatchObject({ seniorSharePercent: null, seniorSharePercentSource: null })
   })
 
   it('DROP_INCOME on a manager-owned project stores senior% 0', async () => {
