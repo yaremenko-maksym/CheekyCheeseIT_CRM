@@ -228,11 +228,7 @@ export class PendingSettlementService {
     }
     // Owner decision 2026-12-05: a share the payer kept is never paid with money, from any funding
     // source. Before the status check, so a retained IOU always gets its own refusal.
-    await assertNotRetainedShareIou(
-      this.db.db,
-      obligation.sourceTransactionId,
-      obligation.payoutRequestId,
-    )
+    await assertNotRetainedShareIou(this.db.db, obligation.sourceTransactionId)
     // NOTE: this is only a fast-fail UX gate read OUTSIDE the transaction; it is
     // NOT the authority. The PENDING→PAID transition is decided atomically by the
     // conditional UPDATE inside the transaction below (see SECURITY note), which

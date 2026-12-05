@@ -1,6 +1,6 @@
 import { HttpStatus } from '@nestjs/common'
 import { eq } from 'drizzle-orm'
-import type { SessionUser } from '@crm/shared'
+import { MONEY_SCALE, type SessionUser } from '@crm/shared'
 import { apiError } from '../common/api-error'
 import type { DatabaseService } from '../database/database.service'
 import { projects, users } from '../database/schema'
@@ -43,7 +43,7 @@ export interface PaidIncomeTx extends SnapshotIncomeRow {
 export async function applyDropProjectPayout(
   dbtx: DrizzleTx,
   db: DatabaseService['db'],
-  req: { incomeAmount: string; seniorId: string | null },
+  req: { incomeAmount: string; payableAmount: string; seniorId: string | null },
   paidIncomeTxs: PaidIncomeTx[],
   currentUser: SessionUser,
   requestId: string,
@@ -225,6 +225,13 @@ export async function applyDropProjectPayout(
     await bookCompanyObligations(dbtx, {
       ...booking,
       incomeAmount: income,
+      // SR-H-1 (PR #1594): this path sizes the IOUs from the live share, which can differ from
+      // what the payer kept when it created the request. Retain only what was kept (the amount
+      // createPayoutRequest stored); a larger IOU leaves its remainder open, as on main.
+      payerKeptAmount:
+        (Math.round(income * MONEY_SCALE) -
+          Math.round(parseFloat(req.payableAmount) * MONEY_SCALE)) /
+        MONEY_SCALE,
       senior: isManagerOwnedProject(primaryProject)
         ? null
         : { id: senior.id, role: senior.role, shareSnapshot: seniorShareSnapshot },

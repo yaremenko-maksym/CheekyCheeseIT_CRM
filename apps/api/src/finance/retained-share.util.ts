@@ -1,9 +1,10 @@
+import { MONEY_SCALE } from '@crm/shared'
 import { HttpStatus } from '@nestjs/common'
-import { eq } from 'drizzle-orm'
+import { and, eq, ne } from 'drizzle-orm'
 import type { NodePgDatabase } from 'drizzle-orm/node-postgres'
 import { apiError } from '../common/api-error'
 import * as schema from '../database/schema'
-import { payoutRequests, transactions } from '../database/schema'
+import { payoutRequests, pendingObligations, transactions } from '../database/schema'
 
 type Db = NodePgDatabase<typeof schema>
 
@@ -30,42 +31,89 @@ export function payerKeepsShare(
 }
 
 /**
- * True for an IOU booked settled-by-retention (new rows), and for an OLD IOU booked open before
- * this fix whose recipient is the payer of its payout request. Dynamic, so no data migration.
+ * SR-H-1 (PR #1594): the payer's own IOU is retained only up to what the payer actually kept
+ * (`payout_requests.incomeAmount - payableAmount`, the figure `createPayoutRequest` stored). On a
+ * legacy batch the IOU is sized from the live share, so it can be larger: that positive remainder
+ * stays an ordinary open IOU. `keptAmount` null = no cap (the snapshot path: kept == IOU).
  */
-export function isRetainedShareIou(
-  iou: { type: string; recipientId: string | null; fundingSource: string | null },
-  payerId: string | null | undefined,
-): boolean {
-  if (iou.fundingSource === RETAINED_SHARE_FUNDING_SOURCE) return true
-  return COMPANY_IOU_TYPES.includes(iou.type) && payerKeepsShare(payerId, iou.recipientId)
+export function splitPayerIou(
+  iouAmount: number,
+  keptAmount: number | null | undefined,
+): { retained: number; open: number } {
+  if (keptAmount == null) return { retained: iouAmount, open: 0 }
+  const iouMinor = Math.round(iouAmount * MONEY_SCALE)
+  const retainedMinor = Math.max(0, Math.min(iouMinor, Math.round(keptAmount * MONEY_SCALE)))
+  return { retained: retainedMinor / MONEY_SCALE, open: (iouMinor - retainedMinor) / MONEY_SCALE }
 }
 
 /**
- * Refuses to settle a retained-share IOU. `obligationPayoutRequestId` is the obligation's own copy
- * of the payout link, which survives the reset of `transactions.payout_request_id`. When neither
- * link is left (the payout request was deleted: FK ON DELETE SET NULL), the payer is unknown and
- * the IOU keeps today's behaviour.
+ * True for an IOU booked settled-by-retention (new rows), and for an OLD IOU booked open before
+ * this fix whose creditor is the payer of its payout request. Dynamic, so no data migration. An open
+ * IOU to the payer next to a retained sibling is the remainder `splitPayerIou` left open: payable.
+ */
+export function isRetainedShareIou(
+  iou: { type: string; fundingSource: string | null },
+  creditorId: string | null | undefined,
+  payerId: string | null | undefined,
+  hasRetainedSibling: boolean,
+): boolean {
+  if (iou.fundingSource === RETAINED_SHARE_FUNDING_SOURCE) return true
+  return (
+    COMPANY_IOU_TYPES.includes(iou.type) &&
+    payerKeepsShare(payerId, creditorId) &&
+    !hasRetainedSibling
+  )
+}
+
+/**
+ * Refuses to settle a retained-share IOU. The creditor is the obligation's, then the IOU row's
+ * recipient / receiver; the payout link is the IOU row's, then the obligation's own copy (it
+ * survives the settle reset of `transactions.payout_request_id`). Fail-open: when no payout link is
+ * left (the payout request was deleted: FK ON DELETE SET NULL), the payer is unknown and the IOU
+ * keeps today's behaviour.
  */
 export async function assertNotRetainedShareIou(
   db: Db,
   sourceTransactionId: string | null,
-  obligationPayoutRequestId: string | null = null,
 ): Promise<void> {
   if (!sourceTransactionId) return
   const iou = await db.query.transactions.findFirst({
     where: eq(transactions.id, sourceTransactionId),
-    columns: { type: true, recipientId: true, fundingSource: true, payoutRequestId: true },
+    columns: {
+      type: true,
+      recipientId: true,
+      receiverId: true,
+      fundingSource: true,
+      payoutRequestId: true,
+    },
   })
   if (!iou) return
-  const payoutRequestId = obligationPayoutRequestId ?? iou.payoutRequestId
+  const obligation = await db.query.pendingObligations.findFirst({
+    where: eq(pendingObligations.sourceTransactionId, sourceTransactionId),
+    columns: { creditorUserId: true, payoutRequestId: true },
+  })
+  const creditorId = obligation?.creditorUserId ?? iou.recipientId ?? iou.receiverId
+  const payoutRequestId = iou.payoutRequestId ?? obligation?.payoutRequestId ?? null
   const payout = payoutRequestId
     ? await db.query.payoutRequests.findFirst({
         where: eq(payoutRequests.id, payoutRequestId),
         columns: { seniorId: true },
       })
     : undefined
-  if (isRetainedShareIou(iou, payout?.seniorId)) {
+  const sibling =
+    payoutRequestId && creditorId && payerKeepsShare(payout?.seniorId, creditorId)
+      ? await db.query.transactions.findFirst({
+          where: and(
+            eq(transactions.payoutRequestId, payoutRequestId),
+            eq(transactions.type, iou.type),
+            eq(transactions.recipientId, creditorId),
+            eq(transactions.fundingSource, RETAINED_SHARE_FUNDING_SOURCE),
+            ne(transactions.id, sourceTransactionId),
+          ),
+          columns: { id: true },
+        })
+      : undefined
+  if (isRetainedShareIou(iou, creditorId, payout?.seniorId, sibling != null)) {
     throw apiError('FINANCE_OBLIGATION_RETAINED_SHARE_NOT_PAYABLE', HttpStatus.BAD_REQUEST)
   }
 }
