@@ -449,4 +449,26 @@ describe('InterviewsService.update — the card and its call key are taken from 
       after: { callUrl: OLD_URL, scheduledAt: AT_NEW.toISOString() },
     })
   })
+
+  it.each([
+    ['the time is cleared', AT_OLD, null],
+    ['a time is set on an unscheduled card', null, AT_NEW],
+  ])('%s: a call change against the locked time', async (_label, locked, next) => {
+    const { svc, writes, audits } = updateService(BOARD, {
+      callUrl: OLD_URL,
+      scheduledAt: locked,
+    })
+    await expect(
+      svc.update(
+        'int-1',
+        { scheduledAt: next === null ? null : next.toISOString() } as never,
+        viewer('ADMIN'),
+      ),
+    ).rejects.toBe(STOP)
+    expect(writes[0]).toMatchObject({ scheduledAt: next, matchKeyChangedAt: expect.any(Date) })
+    expect(audits[0]?.['metadata']).toEqual({
+      before: { callUrl: OLD_URL, scheduledAt: locked === null ? null : locked.toISOString() },
+      after: { callUrl: OLD_URL, scheduledAt: next === null ? null : next.toISOString() },
+    })
+  })
 })
