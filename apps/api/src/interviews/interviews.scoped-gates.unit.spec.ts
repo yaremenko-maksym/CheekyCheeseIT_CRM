@@ -326,8 +326,10 @@ describe('InterviewsService.update — the card and its call key are taken from 
    * pre-transaction read (`findFirst`) already carries the new URL, so only the locked re-read
    * shows that the call key changes; the second `findFirst` (the result read) stops the call.
    */
-  function updateService(board: { id: string; stage: string }[]) {
-    const locked: Record<string, unknown> = { callUrl: OLD_URL, scheduledAt: null }
+  function updateService(
+    board: { id: string; stage: string }[],
+    locked: Record<string, unknown> | null = { callUrl: OLD_URL, scheduledAt: null },
+  ) {
     const selected: Record<string, unknown>[] = []
     const audits: Record<string, unknown>[] = []
     const writes: Record<string, unknown>[] = []
@@ -338,8 +340,10 @@ describe('InterviewsService.update — the card and its call key are taken from 
     const tx = {
       select: vi.fn((cols: Record<string, unknown>) => {
         selected.push(cols)
-        const row = Object.fromEntries(Object.keys(cols).map((k) => [k, locked[k]]))
-        return { from: () => ({ where: () => Promise.resolve([row]) }) }
+        const rows = locked
+          ? [Object.fromEntries(Object.keys(cols).map((k) => [k, locked[k]]))]
+          : []
+        return { from: () => ({ where: () => Promise.resolve(rows) }) }
       }),
       update: vi.fn(() => ({
         set: (data: Record<string, unknown>) => (
@@ -401,5 +405,48 @@ describe('InterviewsService.update — the card and its call key are taken from 
         },
       }),
     ])
+  })
+  const BOARD = [{ id: 'int-1', stage: 'HR_SCREEN' }]
+  const AT_OLD = new Date('2026-12-01T10:00:00.000Z')
+  const AT_NEW = new Date('2026-12-02T10:00:00.000Z')
+
+  it('the card gone by the locked re-read is 404, nothing written', async () => {
+    const { svc, writes, audits } = updateService(BOARD, null)
+    const err = await svc
+      .update('int-1', { callUrl: NEW_URL } as never, viewer('ADMIN'))
+      .catch((e: unknown) => e)
+    expect((err as HttpException).getStatus()).toBe(404)
+    expect(codeOf(err)).toBe('INTERVIEW_NOT_FOUND')
+    expect([writes, audits]).toEqual([[], []])
+  })
+
+  it.each([
+    ['the same call URL as the locked row', { callUrl: OLD_URL }],
+    ['no call key in the payload', { companyName: 'Renamed Co' }],
+    ['the same time as the locked row', { scheduledAt: AT_OLD.toISOString() }],
+  ])('%s: no call change, no matchKeyChangedAt, no audit', async (_name, dto) => {
+    const { svc, writes, audits } = updateService(BOARD, {
+      callUrl: OLD_URL,
+      scheduledAt: AT_OLD,
+    })
+    await expect(svc.update('int-1', dto as never, viewer('ADMIN'))).rejects.toBe(STOP)
+    expect(writes).toHaveLength(1)
+    expect(writes[0]).not.toHaveProperty('matchKeyChangedAt')
+    expect(audits).toEqual([])
+  })
+
+  it('only the time changes: the audit "after" keeps the locked URL and carries the new time', async () => {
+    const { svc, writes, audits } = updateService(BOARD, {
+      callUrl: OLD_URL,
+      scheduledAt: AT_OLD,
+    })
+    await expect(
+      svc.update('int-1', { scheduledAt: AT_NEW.toISOString() } as never, viewer('ADMIN')),
+    ).rejects.toBe(STOP)
+    expect(writes[0]).toMatchObject({ matchKeyChangedAt: expect.any(Date) })
+    expect(audits[0]?.['metadata']).toEqual({
+      before: { callUrl: OLD_URL, scheduledAt: AT_OLD.toISOString() },
+      after: { callUrl: OLD_URL, scheduledAt: AT_NEW.toISOString() },
+    })
   })
 })
