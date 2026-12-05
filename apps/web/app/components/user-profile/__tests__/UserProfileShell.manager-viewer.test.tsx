@@ -59,8 +59,27 @@ vi.mock('../tabs/RequisitesTab', () => ({
   ),
 }))
 vi.mock('../contract/ContractTab', () => ({
-  ContractTab: ({ canEdit }: { canEdit?: boolean }) => (
-    <div data-testid="stub-contract" data-can-edit={String(canEdit)} />
+  ContractTab: ({
+    canEdit,
+    canManageTemplates,
+    canViewSignedPdf,
+  }: {
+    canEdit?: boolean
+    canManageTemplates?: boolean
+    canViewSignedPdf?: boolean
+  }) => (
+    <div
+      data-testid="stub-contract"
+      data-can-edit={String(canEdit)}
+      data-templates={String(canManageTemplates)}
+      data-signed-pdf={String(canViewSignedPdf)}
+    />
+  ),
+}))
+
+vi.mock('../resume/ResumeTab', () => ({
+  ResumeTab: ({ canDelete }: { canDelete?: boolean }) => (
+    <div data-testid="stub-resume" data-can-delete={String(canDelete)} />
   ),
 }))
 
@@ -82,7 +101,7 @@ import { UserProfileShell } from '../UserProfileShell'
 function makeData(actions: ActionKey[]): NonNullable<typeof queryData> {
   return {
     user: { id: 'target-1', role: 'SENIOR', avatarDocumentId: null, avatarUrl: null },
-    permissions: { tabs: ['overview', 'requisites', 'contract'], actions, fields: {} },
+    permissions: { tabs: ['overview', 'requisites', 'contract', 'resume'], actions, fields: {} },
     data: {},
   }
 }
@@ -123,7 +142,47 @@ describe('UserProfileShell — a MANAGER on a foreign profile (item 7)', () => {
   it('the contract tab stays editable for an ADMIN viewer', () => {
     viewer.role = 'ADMIN'
     renderView('contract')
+    const tab = screen.getByTestId('stub-contract')
+    expect(tab).toHaveAttribute('data-can-edit', 'true')
+    expect(tab).toHaveAttribute('data-templates', 'true')
+    expect(tab).toHaveAttribute('data-signed-pdf', 'true')
+  })
+
+  it('the contract tab is editable for him when the API grants contractWrite (his own person)', () => {
+    queryData = {
+      ...makeData([]),
+      permissions: { ...makeData([]).permissions, fields: { contractWrite: true } },
+    }
+    renderView('contract')
     expect(screen.getByTestId('stub-contract')).toHaveAttribute('data-can-edit', 'true')
+  })
+
+  it('a contractWrite flag does not make a non-MANAGER viewer an editor', () => {
+    viewer.role = 'SENIOR'
+    queryData = {
+      ...makeData([]),
+      permissions: { ...makeData([]).permissions, fields: { contractWrite: true } },
+    }
+    renderView('contract')
+    expect(screen.getByTestId('stub-contract')).toHaveAttribute('data-can-edit', 'false')
+  })
+
+  it('no template link and no signed PDF for him', () => {
+    renderView('contract')
+    const tab = screen.getByTestId('stub-contract')
+    expect(tab).toHaveAttribute('data-templates', 'false')
+    expect(tab).toHaveAttribute('data-signed-pdf', 'false')
+  })
+
+  it('the resume tab offers him no erase (the API refuses it)', () => {
+    renderView('resume')
+    expect(screen.getByTestId('stub-resume')).toHaveAttribute('data-can-delete', 'false')
+  })
+
+  it('the resume tab keeps the erase for an ADMIN viewer', () => {
+    viewer.role = 'ADMIN'
+    renderView('resume')
+    expect(screen.getByTestId('stub-resume')).toHaveAttribute('data-can-delete', 'true')
   })
 
   it('the requisites tab renders in view mode (no edit form)', () => {

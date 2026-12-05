@@ -452,7 +452,7 @@ describe.skipIf(!hasDatabaseUrl())('users — MANAGER create over HTTP (PR 3)', 
     }
   })
 
-  it('profile: a person in his scope opens the overview card with his note, address and legal name; no team tab', async () => {
+  it('profile: a person in his scope opens the overview, contract and resume tabs with his note, address and legal name; no team tab', async () => {
     // owner 2026-12-01 (review round 1 on PR #1559, SR-M-1 + the shared note): the legal name, the
     // registration address and the admin note are open; salary, requisites and googleId are not.
     await q(
@@ -470,7 +470,8 @@ describe.skipIf(!hasDatabaseUrl())('users — MANAGER create over HTTP (PR 3)', 
       data: { overview: { adminNote: unknown } }
     }
     expect(view.user.id).toBe(SENIOR_A)
-    expect(view.permissions.tabs).toEqual(['overview'])
+    // PR 3b part 4: the contract tab (#1581 read grant) and the resume tab (#1580) on a senior.
+    expect(view.permissions.tabs).toEqual(['overview', 'contract', 'resume'])
     expect(view.permissions.actions).toEqual([])
     expect(view.user.legalFullName).toBe('Zqxlegal Sentinel')
     expect(view.user.registrationAddress).toBe('zqx-addr-sentinel')

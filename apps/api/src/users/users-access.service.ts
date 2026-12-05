@@ -2,10 +2,10 @@ import { Injectable } from '@nestjs/common'
 import { and, eq, inArray, isNull, or } from 'drizzle-orm'
 import type { ActionKey, Role, TabKey, ViewPermissions } from '@crm/shared'
 import { getHrScope } from '../common/hr-access.service'
-import { getManagerScope } from '../common/manager-scope'
+import { getManagerScope, isExclusivelyMine } from '../common/manager-scope'
 import { DatabaseService } from '../database/database.service'
 import { projectMembers, teamMembers, visibleProjects, type User } from '../database/schema'
-import { canAccessResume } from '../resumes/resume-access'
+import { canAccessResume, type ManagerResumeScope } from '../resumes/resume-access'
 import { assertArchiveCascadeInScope, assertManagerMayWriteUser } from './manager-user-writes'
 
 /**
@@ -15,8 +15,8 @@ import { assertArchiveCascadeInScope, assertManagerMayWriteUser } from './manage
  * allows). `canAccessResume` takes a `SessionUser`-shaped viewer; a `User` row
  * carries the same `id`/`role`, which is all the predicate reads.
  */
-function canSeeResumeTab(viewer: User, target: User): boolean {
-  return canAccessResume({ id: viewer.id, role: viewer.role }, target.id, 'read')
+function canSeeResumeTab(viewer: User, target: User, managerScope?: ManagerResumeScope): boolean {
+  return canAccessResume({ id: viewer.id, role: viewer.role }, target.id, 'read', managerScope)
 }
 
 /**
@@ -65,6 +65,8 @@ export class UsersAccessService {
     const tabs: TabKey[] = []
     const actions: ActionKey[] = []
     const fields: Record<string, boolean> = {}
+    // A MANAGER's standing towards the target, set by his branch for the resume-tab line below.
+    let managerResumeScope: ManagerResumeScope | undefined
 
     const targetIsSalaryRole = target.role === 'JUNIOR' || target.role === 'HR'
     // Drop role - phase 1: DROP also has a share (drop_share_percent default 5).
@@ -259,11 +261,17 @@ export class UsersAccessService {
       // The read scope is wider than the write scope: he writes only users who are exclusively his
       // (`assertManagerMayWriteUser`). The projects / team / finance / requisites / documents tabs
       // and the personal address stay closed.
+      // PR 3b part 4: the contract tab (read = `assertMayReadUserContract`, the same scope and
+      // roles as this branch); `contractWrite` mirrors `assertMayWriteUserContract` (a user
+      // exclusively his). The resume tab follows the line below with `readable` (#1580: read = a
+      // senior he reads; writes come from the resume response's own `canEdit`).
       if (
         MANAGER_READABLE_TARGET_ROLES.has(target.role) &&
         (await this.managerReadableUserIds(viewer.id)).has(target.id)
       ) {
-        tabs.push('overview')
+        tabs.push('overview', 'contract')
+        managerResumeScope = { readable: true, exclusive: false }
+        fields.contractWrite = await isExclusivelyMine(this.db, viewer.id, target.id)
         fields.techStack = targetHasTechStack
         fields.registrationDate = true
         fields.realContacts = true
@@ -320,7 +328,9 @@ export class UsersAccessService {
     // first time — an RBAC regression smuggled in by a resume feature. The
     // resume ENDPOINTS still follow the §4 table as written (HR may read any
     // senior's resume); this line only governs which cards show the tab.
-    if (targetIsSenior && tabs.length > 0 && canSeeResumeTab(viewer, target)) tabs.push('resume')
+    if (targetIsSenior && tabs.length > 0 && canSeeResumeTab(viewer, target, managerResumeScope)) {
+      tabs.push('resume')
+    }
 
     return { tabs, actions, fields }
   }

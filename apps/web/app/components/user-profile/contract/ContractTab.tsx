@@ -62,6 +62,13 @@ export interface ContractTabProps {
    * Defaults to false for safety — callers must explicitly pass true for ADMIN.
    */
   canEdit?: boolean
+  /** Whether the viewer may open the template admin (/admin/contracts). ADMIN only; off by default. */
+  canManageTemplates?: boolean
+  /**
+   * Whether the viewer may load a SIGNED contract's PDF. The API refuses a MANAGER another user's
+   * signed snapshot (403 CONTRACT_VIEW_SELF_ONLY), so the shell turns this off for him.
+   */
+  canViewSignedPdf?: boolean
   /** Called whenever the editor dirty state changes — used by parent for tab-change guard. */
   onDirtyChange?: (dirty: boolean) => void
 }
@@ -72,6 +79,8 @@ export function ContractTab({
   userId,
   targetRole,
   canEdit = false,
+  canManageTemplates = false,
+  canViewSignedPdf = true,
   onDirtyChange,
 }: ContractTabProps) {
   const { t, i18n } = useLingui()
@@ -186,12 +195,14 @@ export function ContractTab({
             <Trans>Створіть шаблон контракту для цієї ролі, щоб сформувати контракт</Trans>
           </p>
         </div>
-        <Button size="sm" variant="outline" asChild>
-          <Link to="/admin/contracts" data-testid="contract-tab-template-link">
-            <ExternalLink className="mr-1.5 h-3.5 w-3.5" />
-            <Trans>Перейти до шаблонів</Trans>
-          </Link>
-        </Button>
+        {canManageTemplates && (
+          <Button size="sm" variant="outline" asChild>
+            <Link to="/admin/contracts" data-testid="contract-tab-template-link">
+              <ExternalLink className="mr-1.5 h-3.5 w-3.5" />
+              <Trans>Перейти до шаблонів</Trans>
+            </Link>
+          </Button>
+        )}
       </div>
     )
   }
@@ -223,6 +234,16 @@ export function ContractTab({
     )
   }
 
+  const signedPdfWithheld = contract.status === 'SIGNED' && !canViewSignedPdf
+  const withheldNotice = (
+    <div
+      className="flex items-center justify-center rounded-xl border border-dashed border-border p-6 text-center text-sm text-muted-foreground"
+      data-testid="contract-signed-pdf-withheld"
+    >
+      <Trans>Підписаний контракт переглядає лише його власник або адміністратор</Trans>
+    </div>
+  )
+
   // ── Read-only view (non-ADMIN: DROP self-view and other viewers) ─────────────
   // Non-ADMIN callers see status header + PDF preview only.
   // ContractEditor / ContractActionBar / ContractFillForm are hidden to avoid
@@ -242,7 +263,11 @@ export function ContractTab({
         </div>
 
         {/* PDF preview — the only affordance available to non-ADMIN viewers */}
-        <ContractPdfPreview userId={userId} isDirty={false} data-testid="contract-pdf-preview" />
+        {signedPdfWithheld ? (
+          withheldNotice
+        ) : (
+          <ContractPdfPreview userId={userId} isDirty={false} data-testid="contract-pdf-preview" />
+        )}
       </div>
     )
   }
@@ -318,7 +343,11 @@ export function ContractTab({
         />
 
         {/* Right: PDF preview */}
-        <ContractPdfPreview userId={userId} isDirty={isDirty} />
+        {signedPdfWithheld ? (
+          withheldNotice
+        ) : (
+          <ContractPdfPreview userId={userId} isDirty={isDirty} />
+        )}
       </div>
 
       {/* Action bar */}

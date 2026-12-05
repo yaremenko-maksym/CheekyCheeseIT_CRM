@@ -447,7 +447,12 @@ export function UserProfileShell({ mode, userId, tab, onTabChange }: UserProfile
                 <ContractTab
                   userId={profileUser.id}
                   targetRole={profileUser.role}
-                  canEdit={viewer?.role === 'ADMIN'}
+                  canEdit={
+                    viewer?.role === 'ADMIN' ||
+                    (viewer?.role === 'MANAGER' && permissions?.fields.contractWrite === true)
+                  }
+                  canManageTemplates={viewer?.role === 'ADMIN'}
+                  canViewSignedPdf={viewer?.role !== 'MANAGER'}
                   onDirtyChange={handleContractDirtyChange}
                 />
               )}
@@ -457,6 +462,7 @@ export function UserProfileShell({ mode, userId, tab, onTabChange }: UserProfile
                   displayName={profileUser.displayName}
                   telegram={profileUser.telegram}
                   onDirtyChange={handleResumeDirtyChange}
+                  canDelete={viewer?.role !== 'MANAGER'}
                 />
               )}
               {
