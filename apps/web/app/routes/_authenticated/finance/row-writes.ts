@@ -18,7 +18,7 @@ export interface RowWrite {
 interface RowLike {
   id: string
   status: string
-  deletedAt?: string | null
+  deletedAt?: string | null | undefined
 }
 
 const STORAGE_KEY = 'crm.finance.row-writes.v1'
