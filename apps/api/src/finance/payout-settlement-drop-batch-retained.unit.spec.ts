@@ -90,6 +90,10 @@ async function payAsDrop(incomes: PaidIncomeTx[], incomeAmount: string, payableA
     open: sum('PENDING_PAYMENT'),
     openRows: dropRows.filter((v) => v['status'] === 'PENDING_PAYMENT').length,
     retainedRows: dropRows.filter((v) => v['fundingSource'] === 'RETAINED').length,
+    // The senior is not the payer: its IOU is never retained, whatever the drop kept.
+    seniorRetainedRows: inserted.filter(
+      (v) => v['type'] === 'SENIOR_PENDING_PAYOUT' && v['fundingSource'] === 'RETAINED',
+    ).length,
   }
 }
 
@@ -114,7 +118,13 @@ describe('applyDropProjectPayout — the dust tolerance once per batch (SO-1 rou
     const tinier = income({ id: 'b', amount: '0.008', dropSharePercent: 50 })
     for (const batch of bothOrders(big, tinier)) {
       const r = await payAsDrop(batch, '1000.008', '900.013')
-      expect(r).toEqual({ retained: 100.004, open: 0, openRows: 0, retainedRows: 2 })
+      expect(r).toEqual({
+        retained: 100.004,
+        open: 0,
+        openRows: 0,
+        retainedRows: 2,
+        seniorRetainedRows: 0,
+      })
     }
   })
 
@@ -123,7 +133,7 @@ describe('applyDropProjectPayout — the dust tolerance once per batch (SO-1 rou
     const half = income({ id: 'b', amount: '100', dropSharePercent: 50 })
     for (const batch of bothOrders(big, half)) {
       const r = await payAsDrop(batch, '1100', '1000.005')
-      expect(r).toMatchObject({ retained: 99.995, open: 50.005 })
+      expect(r).toMatchObject({ retained: 99.995, open: 50.005, seniorRetainedRows: 0 })
       // Each group keeps its retained marker row (the open remainder needs its sibling).
       expect(r.retainedRows).toBe(2)
     }
@@ -137,6 +147,12 @@ describe('applyDropProjectPayout — the dust tolerance once per batch (SO-1 rou
       dropSharePercent: null,
     })
     const r = await payAsDrop([legacy], '1000', '740')
-    expect(r).toEqual({ retained: 260, open: 140, openRows: 1, retainedRows: 1 })
+    expect(r).toEqual({
+      retained: 260,
+      open: 140,
+      openRows: 1,
+      retainedRows: 1,
+      seniorRetainedRows: 0,
+    })
   })
 })
