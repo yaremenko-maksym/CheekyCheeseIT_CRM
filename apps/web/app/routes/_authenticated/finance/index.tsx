@@ -212,7 +212,7 @@ function FinancePage() {
   })
   // §9.2 «Marker ends»: a refetch that returns a row in another state ends its unknown marker.
   useEffect(() => {
-    if (txUpdatedAt) settleRowWrites(transactions)
+    if (txUpdatedAt) settleRowWrites(transactions, txUpdatedAt)
   }, [transactions, txUpdatedAt])
   // CR-FIN-M-1: the detail keeps an id and reads the current row, so docked / split actions refresh it.
   // SOL2-M-2: a row that left the list (deleted from the panel) closes it with the same fallback,

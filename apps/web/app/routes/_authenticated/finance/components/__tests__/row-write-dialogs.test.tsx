@@ -1,7 +1,7 @@
 /** §9.2 dialog side of a row write: definite failure keeps the dialog, unknown closes it. */
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { QueryClient, QueryClientProvider, onlineManager } from '@tanstack/react-query'
 import type { ReactNode } from 'react'
 import type { TransactionDto } from '@crm/shared'
 import { I18nTestProvider, loadCatalog } from '@/test/i18n'
@@ -86,6 +86,21 @@ describe('DeleteTransactionDialog row write', () => {
     )
     expect(deleteTransaction).not.toHaveBeenCalled()
     vi.restoreAllMocks()
+  })
+  it('SOL3-H-1: offline as TanStack sees it, the write is refused and never replayed on reconnect', async () => {
+    vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false)
+    onlineManager.setOnline(false)
+    try {
+      deleteTransaction.mockResolvedValue({})
+      wrap(<DeleteTransactionDialog tx={tx} onClose={vi.fn()} />)
+      submitDelete()
+      expect(await screen.findByRole('alert')).toHaveTextContent('Немає з’єднання')
+    } finally {
+      vi.restoreAllMocks()
+      onlineManager.setOnline(true)
+    }
+    await new Promise((r) => setTimeout(r, 20))
+    expect(deleteTransaction).not.toHaveBeenCalled()
   })
 })
 

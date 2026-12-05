@@ -63,6 +63,7 @@ import { useLocale } from '@/lib/i18n'
 import { financeApi } from '@/routes/_authenticated/finance/api'
 import {
   OfflineWriteError,
+  ROW_WRITE_NETWORK_MODE,
   isUnknownOutcome,
   trackRowWrite,
 } from '@/routes/_authenticated/finance/row-writes'
@@ -118,6 +119,8 @@ export function ConfirmPayoutDialog({ tx, onClose }: ConfirmPayoutDialogProps) {
   // PayoutRequestDto) and `onSuccess` ignores the payload, so we await + drop
   // the result to give `useMutation` a single, unambiguous mutationFn type.
   const mutation = useMutation({
+    // SOL3-H-1: run even offline so `trackRowWrite` refuses; the default would queue it.
+    networkMode: ROW_WRITE_NETWORK_MODE,
     mutationFn: async (): Promise<void> => {
       const trimmed = txHash.trim()
       // Compare on `method` directly (not the `isCompanyAccount` alias) so TS

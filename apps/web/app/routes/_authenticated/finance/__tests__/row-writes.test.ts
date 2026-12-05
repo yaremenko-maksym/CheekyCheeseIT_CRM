@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { getApiErrorMessage } from '@/lib/axios-utils'
 import {
   OfflineWriteError,
+  RowWriteHeldError,
   acknowledgeRowWrite,
   classifyWriteError,
   getRowWrite,
@@ -86,6 +87,34 @@ describe('trackRowWrite', () => {
   })
 })
 
+describe('SOL3-H-2: one write per row', () => {
+  const tx = { id: 't1', status: 'PENDING', deletedAt: null }
+  beforeEach(() => resetRowWrites())
+
+  it('refuses a second write while the first is pending; the first keeps its marker', async () => {
+    let resolve!: () => void
+    const first = trackRowWrite(tx, () => new Promise<void>((r) => (resolve = r)))
+    const run = vi.fn(() => Promise.resolve())
+    const err = await trackRowWrite(tx, run).catch((e: unknown) => e)
+    expect(run).not.toHaveBeenCalled()
+    expect(err).toBeInstanceOf(RowWriteHeldError)
+    expect(classifyWriteError(err)).toBe('definite')
+    expect(getRowWrite('t1')?.phase).toBe('pending')
+    resolve()
+    await first
+    expect(getRowWrite('t1')).toBeUndefined()
+  })
+
+  it('refuses a write while the outcome is unknown, with the §9.2 reason', async () => {
+    await trackRowWrite(tx, () => Promise.reject(axiosErr(504))).catch(() => undefined)
+    const run = vi.fn(() => Promise.resolve())
+    const err = await trackRowWrite(tx, run).catch((e: unknown) => e)
+    expect(run).not.toHaveBeenCalled()
+    expect(getApiErrorMessage(err)).toBe('Недоступно: результат попередньої дії ще невідомий')
+    expect(getRowWrite('t1')?.phase).toBe('unknown')
+  })
+})
+
 describe('marker end (§9.2 «Marker ends»)', () => {
   const tx = { id: 't1', status: 'PENDING', deletedAt: null }
   beforeEach(async () => {
@@ -94,20 +123,35 @@ describe('marker end (§9.2 «Marker ends»)', () => {
   })
 
   it('a refetch with the same status keeps the marker', () => {
-    settleRowWrites([tx])
+    settleRowWrites([tx], Date.now() + 1)
     expect(getRowWrite('t1')?.phase).toBe('unknown')
   })
   it('a refetch with another status ends it', () => {
-    settleRowWrites([{ ...tx, status: 'VALIDATED' }])
+    settleRowWrites([{ ...tx, status: 'VALIDATED' }], Date.now() + 1)
     expect(getRowWrite('t1')).toBeUndefined()
   })
   it('a delete that landed (deletedAt set) ends it', () => {
-    settleRowWrites([{ ...tx, deletedAt: '2026-12-05T10:00:00Z' }])
+    settleRowWrites([{ ...tx, deletedAt: '2026-12-05T10:00:00Z' }], Date.now() + 1)
     expect(getRowWrite('t1')).toBeUndefined()
   })
   it('a row missing from the refetch keeps it (another filter may hide it)', () => {
-    settleRowWrites([])
+    settleRowWrites([], Date.now() + 1)
     expect(getRowWrite('t1')?.phase).toBe('unknown')
+  })
+  it('SOL3-M-3: data fetched before the marker (hydrated / other-filter cache) never ends it', () => {
+    settleRowWrites([{ ...tx, status: 'VALIDATED' }], getRowWrite('t1')!.at - 1)
+    expect(getRowWrite('t1')?.phase).toBe('unknown')
+  })
+  it("SOL3-M-5: another tab's marker in storage survives this tab's change", () => {
+    const KEY = 'crm.finance.row-writes.v1'
+    const stored = JSON.parse(localStorage.getItem(KEY) ?? '[]') as unknown[]
+    localStorage.setItem(
+      KEY,
+      JSON.stringify([...stored, ['t2', { phase: 'unknown', prevKey: 'PAID|', at: 1 }]]),
+    )
+    acknowledgeRowWrite('t1')
+    const after = JSON.parse(localStorage.getItem(KEY) ?? '[]') as [string, unknown][]
+    expect(after.map(([id]) => id)).toEqual(['t2'])
   })
   it('«Зрозуміло» ends it', () => {
     acknowledgeRowWrite('t1')

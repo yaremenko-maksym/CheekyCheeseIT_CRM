@@ -29,7 +29,7 @@ import {
 import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
 import { financeApi } from '../../api'
-import { isUnknownOutcome, trackRowWrite } from '../../row-writes'
+import { ROW_WRITE_NETWORK_MODE, isUnknownOutcome, trackRowWrite } from '../../row-writes'
 import { ReceiptPanel } from './receipt-panel'
 import {
   fmtAmount,
@@ -111,6 +111,8 @@ export function ValidateDialog({
   }
 
   const mutation = useMutation({
+    // SOL3-H-1: run even offline so `trackRowWrite` refuses; the default would queue it.
+    networkMode: ROW_WRITE_NETWORK_MODE,
     mutationFn: ({ action }: { action: 'validate' | 'reject' }) =>
       trackRowWrite(tx!, () =>
         financeApi.validateTransaction(tx!.id, { action, rejectionReason: reason || null }),

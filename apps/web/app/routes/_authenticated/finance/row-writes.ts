@@ -13,6 +13,8 @@ export type RowWritePhase = 'pending' | 'unknown'
 export interface RowWrite {
   phase: RowWritePhase
   prevKey: string
+  /** When the marker was set: only list data fetched after it may end it (SOL3-M-3). */
+  at: number
 }
 
 interface RowLike {
@@ -40,6 +42,18 @@ export class UnknownOutcomeError extends Error {
   }
 }
 
+/** The §9.2 hold reasons: the row's money action, and a second write on the same row. */
+export const HELD_PENDING = msg`Зберігається…`
+export const HELD_UNKNOWN = msg`Недоступно: результат попередньої дії ще невідомий`
+
+/** A second write on a row whose first write is pending or unknown: refused, nothing is sent. */
+export class RowWriteHeldError extends Error {
+  constructor(phase: RowWritePhase) {
+    super(i18n._(phase === 'unknown' ? HELD_UNKNOWN : HELD_PENDING))
+    this.name = 'RowWriteHeldError'
+  }
+}
+
 export const isUnknownOutcome = (err: unknown): err is UnknownOutcomeError =>
   err instanceof UnknownOutcomeError
 
@@ -48,31 +62,65 @@ export const isUnknownOutcome = (err: unknown): err is UnknownOutcomeError =>
  * gateway status (502 / 504 / 524), a 5xx without the envelope, no response after sending.
  */
 export function classifyWriteError(err: unknown): 'definite' | 'unknown' {
-  if (err instanceof OfflineWriteError) return 'definite'
+  if (err instanceof OfflineWriteError || err instanceof RowWriteHeldError) return 'definite'
   const status = getAxiosStatus(err)
   if (status === undefined || GATEWAY_STATUSES.has(status)) return 'unknown'
   if (status >= 500) return parseApiErrorEnvelope(err) ? 'definite' : 'unknown'
   return 'definite'
 }
 
+/**
+ * Every tracked row-write mutation sets this. TanStack's default `'online'` pauses a mutation while
+ * offline before `mutationFn` runs and sends it on reconnect; §9.2 forbids that replay.
+ */
+export const ROW_WRITE_NETWORK_MODE = 'always' as const
+
 export const rowWriteKey = (row: RowLike): string => `${row.status}|${row.deletedAt ? 'd' : ''}`
 
 let writes = new Map<string, RowWrite>()
 const listeners = new Set<() => void>()
 
-function persist() {
+function readStored(): Map<string, RowWrite> {
+  const out = new Map<string, RowWrite>()
+  const raw = localStorage.getItem(STORAGE_KEY)
+  const parsed: unknown = raw ? JSON.parse(raw) : []
+  if (!Array.isArray(parsed)) return out
+  for (const entry of parsed) {
+    if (!Array.isArray(entry)) continue
+    const [id, w] = entry as [unknown, Partial<RowWrite> | null]
+    if (typeof id === 'string' && w?.phase === 'unknown' && typeof w.prevKey === 'string')
+      out.set(id, {
+        phase: 'unknown',
+        prevKey: w.prevKey,
+        // an entry without a time waits for a fetch made after this load
+        at: typeof w.at === 'number' ? w.at : Date.now(),
+      })
+  }
+  return out
+}
+
+/**
+ * Read-modify-write of the changed ids only, so another tab's markers survive (SOL3-M-5). Only
+ * unknown markers persist; a pending write does not outlive its tab.
+ */
+function persist(changed: Iterable<string>) {
   try {
-    const unknown = [...writes].filter(([, w]) => w.phase === 'unknown')
-    if (unknown.length) localStorage.setItem(STORAGE_KEY, JSON.stringify(unknown))
+    const stored = readStored()
+    for (const id of changed) {
+      const w = writes.get(id)
+      if (w?.phase === 'unknown') stored.set(id, w)
+      else stored.delete(id)
+    }
+    if (stored.size) localStorage.setItem(STORAGE_KEY, JSON.stringify([...stored]))
     else localStorage.removeItem(STORAGE_KEY)
   } catch {
-    // storage blocked: the marker lives for this tab only
+    // storage blocked or unreadable: the marker lives for this tab only
   }
 }
 
-function commit(next: Map<string, RowWrite>) {
+function commit(next: Map<string, RowWrite>, changed: Iterable<string>) {
   writes = next
-  persist()
+  persist(changed)
   listeners.forEach((l) => l())
 }
 
@@ -80,21 +128,13 @@ function set(id: string, w: RowWrite | undefined) {
   const next = new Map(writes)
   if (w) next.set(id, w)
   else next.delete(id)
-  commit(next)
+  commit(next, [id])
 }
 
 export function loadRowWritesFromStorage(): void {
   try {
-    const raw = localStorage.getItem(STORAGE_KEY)
-    const parsed: unknown = raw ? JSON.parse(raw) : []
-    if (!Array.isArray(parsed)) return
     const next = new Map(writes)
-    for (const entry of parsed) {
-      if (!Array.isArray(entry)) continue
-      const [id, w] = entry as [unknown, Partial<RowWrite> | null]
-      if (typeof id === 'string' && w?.phase === 'unknown' && typeof w.prevKey === 'string')
-        next.set(id, { phase: 'unknown', prevKey: w.prevKey })
-    }
+    for (const [id, w] of readStored()) if (!next.has(id)) next.set(id, w)
     writes = next
     listeners.forEach((l) => l())
   } catch {
@@ -106,7 +146,13 @@ export const getRowWrite = (id: string): RowWrite | undefined => writes.get(id)
 
 /** Test seam: forget every marker (memory and storage). */
 export function resetRowWrites(): void {
-  commit(new Map())
+  writes = new Map()
+  try {
+    localStorage.removeItem(STORAGE_KEY)
+  } catch {
+    // storage blocked
+  }
+  listeners.forEach((l) => l())
 }
 
 /**
@@ -116,15 +162,18 @@ export function resetRowWrites(): void {
  */
 export async function trackRowWrite<T>(row: RowLike, run: () => Promise<T>): Promise<T> {
   if (typeof navigator !== 'undefined' && navigator.onLine === false) throw new OfflineWriteError()
+  // SOL3-H-2: one write per row; a second one would overwrite the first's marker.
+  const held = writes.get(row.id)
+  if (held) throw new RowWriteHeldError(held.phase)
   const prevKey = rowWriteKey(row)
-  set(row.id, { phase: 'pending', prevKey })
+  set(row.id, { phase: 'pending', prevKey, at: Date.now() })
   try {
     const result = await run()
     set(row.id, undefined)
     return result
   } catch (err) {
     if (classifyWriteError(err) === 'unknown') {
-      set(row.id, { phase: 'unknown', prevKey })
+      set(row.id, { phase: 'unknown', prevKey, at: Date.now() })
       throw new UnknownOutcomeError(err)
     }
     set(row.id, undefined)
@@ -137,17 +186,22 @@ export function acknowledgeRowWrite(id: string): void {
   if (writes.has(id)) set(id, undefined)
 }
 
-/** A refetch that returns a row in another state than before the write ends its marker. */
-export function settleRowWrites(rows: readonly RowLike[]): void {
-  let next: Map<string, RowWrite> | null = null
+/**
+ * A response fetched after the marker was set (`fetchedAt` = the query's `dataUpdatedAt`) that
+ * returns the row in another state than before the write ends its marker. Older data (a hydrated
+ * cache, another filter's cache) never does (SOL3-M-3).
+ */
+export function settleRowWrites(rows: readonly RowLike[], fetchedAt: number): void {
+  const ended: string[] = []
   for (const row of rows) {
     const w = writes.get(row.id)
-    if (w?.phase === 'unknown' && rowWriteKey(row) !== w.prevKey) {
-      next ??= new Map(writes)
-      next.delete(row.id)
-    }
+    if (w?.phase === 'unknown' && fetchedAt > w.at && rowWriteKey(row) !== w.prevKey)
+      ended.push(row.id)
   }
-  if (next) commit(next)
+  if (!ended.length) return
+  const next = new Map(writes)
+  for (const id of ended) next.delete(id)
+  commit(next, ended)
 }
 
 function subscribe(l: () => void) {

@@ -22,7 +22,7 @@ import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
 import { AmountCurrencyInput, type Currency } from '@/components/ui/amount-currency-input'
 import { financeApi } from '../../api'
-import { isUnknownOutcome, trackRowWrite } from '../../row-writes'
+import { ROW_WRITE_NETWORK_MODE, isUnknownOutcome, trackRowWrite } from '../../row-writes'
 import {
   ReceiptInput,
   receiptStateFromDocument,
@@ -77,6 +77,8 @@ export function EditSeniorIncomeDialog({
   const _myProjects = projects.filter((p) => p.seniorId === user?.id)
 
   const mutation = useMutation({
+    // SOL3-H-1: run even offline so `trackRowWrite` refuses; the default would queue it.
+    networkMode: ROW_WRITE_NETWORK_MODE,
     mutationFn: () => {
       const amt = parseStrictAmount(amount)
       if (isNaN(amt) || amt <= 0) throw new Error(i18n._(INVALID_AMOUNT_MESSAGE))

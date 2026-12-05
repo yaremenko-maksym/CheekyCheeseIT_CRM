@@ -27,7 +27,7 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { cn } from '@/lib/utils'
 import { getRowActions } from '../row-actions'
-import { getRowWrite, useRowWritesSnapshot } from '../row-writes'
+import { HELD_PENDING, HELD_UNKNOWN, getRowWrite, useRowWritesSnapshot } from '../row-writes'
 
 export interface RowActionHandlers {
   onValidate?: (tx: TransactionDto) => void
@@ -86,13 +86,7 @@ export function buildRowActionItems(
   const write = getRowWrite(id)
   // §9.2 P1: the money action and every duplicate of it (detail button, «…» item, swipe tile,
   // key `A`) is held while a write on the row runs or its outcome is unknown.
-  const held = write
-    ? tr(
-        write.phase === 'unknown'
-          ? msg`Недоступно: результат попередньої дії ще невідомий`
-          : msg`Зберігається…`,
-      )
-    : undefined
+  const held = write ? tr(write.phase === 'unknown' ? HELD_UNKNOWN : HELD_PENDING) : undefined
   const add = (on: boolean, item: RowActionItem) => {
     if (!on) return
     items.push(
