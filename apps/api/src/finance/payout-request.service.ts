@@ -12,6 +12,7 @@ import { resolveTransactionDateWithPolicy } from './transaction-date-policy'
 import { formatTransactionBusinessDate, sourceBusinessDay } from './transaction-date.util'
 import { convertToUsdtMinor } from './usdt-conversion.util'
 import { kyivPeriodMonth, latestIncomePeriodMonth } from './period-month.util'
+import { mixesSharesAcrossCurrencies } from './income-share-snapshot.util'
 
 /**
  * Payout-request creation: bundles a SENIOR's / DROP's own VALIDATED incomes
@@ -162,6 +163,13 @@ export class PayoutRequestService {
         if (distinctProjects.size > 1) {
           throw apiError('FINANCE_PAYOUT_SINGLE_PROJECT_ONLY', HttpStatus.BAD_REQUEST)
         }
+      }
+
+      // Manager-role plan PR 5b (AC 4): the pay cascade splits a batch with different
+      // senior% / drop% snapshots by the incomes' own amounts. The request keeps no per-income
+      // exchange rate, so such a batch must be in one currency.
+      if (mixesSharesAcrossCurrencies(lockedRows)) {
+        throw apiError('FINANCE_PAYOUT_MIXED_SHARE_CURRENCIES', HttpStatus.BAD_REQUEST)
       }
 
       // ── Phase 8 v2 — recipient = the COMPANY USDT wallet.

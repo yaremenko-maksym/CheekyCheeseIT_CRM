@@ -409,6 +409,31 @@ describe('PayoutRequestService.createPayoutRequest', () => {
     expect(senior.payoutValues).toHaveBeenCalledWith(expect.objectContaining({ projectId: 'p1' }))
   })
 
+  // Manager-role plan PR 5b (AC 4): the pay cascade splits a mixed-% batch by native amounts.
+  it('refuses a batch with different share snapshots in different currencies', async () => {
+    const snap = { seniorSharePercent: 26, dropSharePercent: 10 }
+    const mixed = setup({
+      rows: [
+        income({ id: 'a', ...snap }),
+        income({ id: 'b', ...snap, seniorSharePercent: 30, currency: 'EUR' }),
+      ],
+    })
+    expect(await codeOf(mixed.svc.createPayoutRequest(['a', 'b'], user('SENIOR')))).toBe(
+      'FINANCE_PAYOUT_MIXED_SHARE_CURRENCIES',
+    )
+    expect(mixed.insert).not.toHaveBeenCalled()
+
+    // Different snapshots in one currency class (USD = USDT) are allowed.
+    const oneCurrency = setup({
+      rows: [
+        income({ id: 'a', ...snap }),
+        income({ id: 'b', ...snap, seniorSharePercent: 30, currency: 'USD' }),
+      ],
+    })
+    await oneCurrency.svc.createPayoutRequest(['a', 'b'], user('SENIOR'))
+    expect(oneCurrency.insert).toHaveBeenCalled()
+  })
+
   it('refuses when the company wallet is missing or blank', async () => {
     for (const wallet of [null, '']) {
       const s = setup({ wallet })

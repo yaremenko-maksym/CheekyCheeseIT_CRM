@@ -13,6 +13,7 @@ import { resolveSeniorShareSnapshot } from './senior-share-snapshot.util'
 import {
   groupBatchByShareSnapshot,
   isManagerOwnedProject,
+  mixesSharesAcrossCurrencies,
   owesSeniorCut,
   type ShareGroup,
   type SnapshotIncomeRow,
@@ -122,6 +123,10 @@ export async function applyDropProjectPayout(
     // the declaration does not re-price it, and a batch of incomes with different snapshots
     // books one IOU pair per snapshot group. A batch with any legacy income (no snapshot)
     // keeps the legacy sizing below for the whole batch.
+    // Defense in depth: the payout request already refuses such a batch.
+    if (mixesSharesAcrossCurrencies(paidIncomeTxs)) {
+      throw apiError('FINANCE_PAYOUT_MIXED_SHARE_CURRENCIES', HttpStatus.BAD_REQUEST)
+    }
     const groups = groupBatchByShareSnapshot(income, paidIncomeTxs)
     if (groups) {
       for (const group of groups) {

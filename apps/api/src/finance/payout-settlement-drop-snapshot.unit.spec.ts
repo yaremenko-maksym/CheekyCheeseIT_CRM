@@ -164,6 +164,16 @@ describe('applyDropProjectPayout — cuts sized from the income snapshots (AC 4)
     expect(call!.drop).not.toBeNull()
   })
 
+  it('refuses a mixed-% batch across currencies and books nothing', async () => {
+    await expect(
+      pay(
+        [income({ id: 'a' }), income({ id: 'b', currency: 'EUR', seniorSharePercent: 30 })],
+        '100',
+      ),
+    ).rejects.toMatchObject({ response: { code: 'FINANCE_PAYOUT_MIXED_SHARE_CURRENCIES' } })
+    expect(bookCompanyObligations).not.toHaveBeenCalled()
+  })
+
   it('keeps the senior% + drop% > 100 guard per group', async () => {
     await expect(pay([income({ seniorSharePercent: 95 })], '50')).rejects.toThrow()
     expect(bookCompanyObligations).not.toHaveBeenCalled()
