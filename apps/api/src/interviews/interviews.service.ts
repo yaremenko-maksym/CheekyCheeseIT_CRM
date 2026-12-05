@@ -31,11 +31,12 @@ import { lockExclusiveForManager } from '../common/manager-write-lock'
 import { lockSeniorBoard, type LockedBoardCard } from './senior-board-lock'
 
 /**
- * PR #1580 round 2 (CR-M-R2-1): the one lock order of every board writer. The senior's cards first
- * (`lockSeniorBoard`), then, for a MANAGER, the senior's `users` row `FOR UPDATE` with the exclusivity
- * re-check (`lockExclusiveForManager`). The other writers (HR / SENIOR / ADMIN create, the sourcing
- * queue card, the HIRED seed) reach the same `users` row second too, through the card insert's FK
- * `KEY SHARE`, so no two board writers wait on each other in opposite orders.
+ * PR #1580 round 3 (SR-M-R3-1): the one lock order of every board writer is the senior's `users`
+ * row first, then the board, then the rows written. For a MANAGER the row is taken `FOR UPDATE`
+ * with the exclusivity re-check (`lockExclusiveForManager`); `lockSeniorBoard` then takes it
+ * `FOR KEY SHARE` (already held) and the cards. Every other writer (HR / SENIOR / ADMIN here, the
+ * sourcing queue's `FOR SHARE` in `assertSeniorEligible`) also holds the row before the board, so
+ * no two board writers wait on each other in opposite orders.
  * S18-2: the locked senior must still be a SENIOR, as `getManagerSeniorIds` admitted him; otherwise
  * the caller's own pre-check refusal.
  */
@@ -45,10 +46,9 @@ async function lockBoardForWrite(
   seniorId: string,
   refusal: () => Error,
 ): Promise<LockedBoardCard[]> {
-  const cards = await lockSeniorBoard(tx, seniorId)
   const senior = await lockExclusiveForManager(tx, actor, seniorId)
   if (senior !== undefined && senior.role !== 'SENIOR') throw refusal()
-  return cards
+  return lockSeniorBoard(tx, seniorId)
 }
 
 const notInYourTeams = () => apiError('INTERVIEW_SENIOR_NOT_IN_YOUR_TEAMS', HttpStatus.FORBIDDEN)
@@ -194,7 +194,7 @@ export class InterviewsService {
     const created = await this.db.db.transaction(async (tx) => {
       // CR6-L-3: the position is computed under the same board lock `move` takes, so a create
       // racing a move reads the move's committed renumbering instead of a stale column.
-      // CR-H-2 / CR-M-R2-1: then a MANAGER's senior is locked and re-checked (`lockBoardForWrite`).
+      // CR-H-2 / SR-M-R3-1: a MANAGER's senior is locked and re-checked first (`lockBoardForWrite`).
       await lockBoardForWrite(tx, currentUser, seniorId, notInYourTeams)
       // SO6-2: Position = coalesce(max(position), -1) + 1 for HR_SCREEN cards of this senior.
       // `count()` produces duplicate positions when cards were removed without renumbering.
@@ -282,22 +282,33 @@ export class InterviewsService {
     if (dto.notesCorpTech !== undefined) updateData.notesCorpTech = dto.notesCorpTech ?? null
     if (dto.notesGeneral !== undefined) updateData.notesGeneral = dto.notesGeneral ?? null
 
-    const callChanged =
-      (updateData.callUrl !== undefined && updateData.callUrl !== interview.callUrl) ||
-      (updateData.scheduledAt !== undefined &&
-        updateData.scheduledAt?.getTime() !== interview.scheduledAt?.getTime())
-
-    if (callChanged) updateData.matchKeyChangedAt = new Date()
-
     await this.db.db.transaction(async (tx) => {
-      // CR-H-2 / CR-M-R2-1: the board, then a MANAGER's senior, still exclusively his.
-      await lockBoardForWrite(tx, currentUser, interview.seniorId, interviewNotFound)
-      await tx.update(interviews).set(updateData).where(eq(interviews.id, id))
+      // CR-H-2 / SR-M-R3-1: a MANAGER's senior, still exclusively his, then the board.
+      const lockedCards = await lockBoardForWrite(
+        tx,
+        currentUser,
+        interview.seniorId,
+        interviewNotFound,
+      )
+      // S19-3: the card was deleted between the read above and the lock: no write, no audit.
+      if (!lockedCards.some((card) => card.id === interview.id)) throw interviewNotFound()
+      // S19-3: the call key is re-read under the lock; the pre-transaction one may be stale.
+      const [before] = await tx
+        .select({ callUrl: interviews.callUrl, scheduledAt: interviews.scheduledAt })
+        .from(interviews)
+        .where(eq(interviews.id, interview.id))
+      if (!before) throw interviewNotFound()
+      const callChanged =
+        (updateData.callUrl !== undefined && updateData.callUrl !== before.callUrl) ||
+        (updateData.scheduledAt !== undefined &&
+          updateData.scheduledAt?.getTime() !== before.scheduledAt?.getTime())
+      const data = callChanged ? { ...updateData, matchKeyChangedAt: new Date() } : updateData
+      await tx.update(interviews).set(data).where(eq(interviews.id, interview.id))
       if (callChanged) {
-        await this.auditCallChange(tx, id, currentUser, interview, {
-          callUrl: updateData.callUrl === undefined ? interview.callUrl : updateData.callUrl,
+        await this.auditCallChange(tx, interview.id, currentUser, before, {
+          callUrl: updateData.callUrl === undefined ? before.callUrl : updateData.callUrl,
           scheduledAt:
-            updateData.scheduledAt === undefined ? interview.scheduledAt : updateData.scheduledAt,
+            updateData.scheduledAt === undefined ? before.scheduledAt : updateData.scheduledAt,
         })
       }
     })
@@ -356,7 +367,7 @@ export class InterviewsService {
       // R5-L-5 / CR6-L-1: serialise every position writer on one senior's board; why the
       // whole board and not the target column is on `lockSeniorBoard`. The stage is re-read
       // under the lock, the pre-transaction one may be stale.
-      // CR-H-2 / CR-M-R2-1: then a MANAGER's senior row; it covers the HIRED seed too.
+      // CR-H-2 / SR-M-R3-1: a MANAGER's senior row first, then the board; it covers the HIRED seed too.
       const lockedCards = await lockBoardForWrite(
         tx,
         currentUser,
@@ -466,7 +477,7 @@ export class InterviewsService {
     }
 
     await this.db.db.transaction(async (tx) => {
-      // CR-H-2 / CR-M-R2-1: the board, then a MANAGER's senior, still exclusively his.
+      // CR-H-2 / SR-M-R3-1: a MANAGER's senior, still exclusively his, then the board.
       await lockBoardForWrite(tx, currentUser, interview.seniorId, interviewNotFound)
       await tx.delete(interviews).where(eq(interviews.id, id))
     })
