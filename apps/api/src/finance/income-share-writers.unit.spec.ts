@@ -15,6 +15,7 @@ import type { SessionUser } from '@crm/shared'
 import { COMPANY_ACCOUNT_RECEIVER, MONEY_SCALE, roundShareAmount } from '@crm/shared'
 import { AdminIncomeService } from './admin-income.service'
 import { bookCompanyObligations } from './company-obligations.util'
+import { PayoutRequestService } from './payout-request.service'
 import { applyDropProjectPayout, type PaidIncomeTx } from './payout-settlement-drop.util'
 import { SeniorDropIncomeService } from './senior-drop-income.service'
 
@@ -371,6 +372,33 @@ describe('AC 2: the company keeps gross × (1 − senior% − drop%), money-exac
     return scaled(gross) - scaled(ious)
   }
 
+  /** Bundles the stamped row through the real createPayoutRequest; returns its `payableAmount`. */
+  async function payableAtPayoutRequest(row: Record<string, unknown>): Promise<unknown> {
+    const locked = { createdAt: NEW_PERIOD, ...row, id: 'inc-1', status: 'VALIDATED' }
+    const requestValues = vi.fn((_values: Record<string, unknown>) => ({
+      returning: async () => [{ id: 'req-1' }],
+    }))
+    const dbtx = {
+      select: () => ({ from: () => ({ where: () => ({ for: async () => [locked] }) }) }),
+      insert: vi
+        .fn()
+        .mockReturnValueOnce({ values: requestValues })
+        .mockReturnValue({ values: async () => [] }),
+      update: () => ({ set: () => ({ where: async () => [] }) }),
+      query: {
+        companyAccount: { findFirst: async () => ({ walletAddress: '0xCompany' }) },
+        projects: { findMany: async () => [] },
+      },
+    }
+    const db = { db: { transaction: async (fn: (tx: unknown) => unknown) => fn(dbtx) } }
+    await new PayoutRequestService(
+      db as never,
+      { findPayoutRequest: async () => ({ id: 'req-1' }) } as never,
+      { getRates: async () => ({ usdUah: '40', eurUah: '44' }) } as never,
+    ).createPayoutRequest(['inc-1'], SENIOR)
+    return requestValues.mock.calls[0]![0]['payableAmount']
+  }
+
   it('createSeniorIncome on a drop project: the payout books 26% + 10% from the row', async () => {
     const row = await seniorIncome(project(), [SENIOR_ROW, DROP_ROW], GROSS)
     expect(await companyTakeAtPayout(row, SENIOR_ROW)).toBe(expected(26, 10))
@@ -381,24 +409,24 @@ describe('AC 2: the company keeps gross × (1 − senior% − drop%), money-exac
     expect(await companyTakeAtPayout(row, SENIOR_ROW)).toBe(expected(26, 10))
   })
 
-  it('createSeniorIncome on a non-drop project: drop% 0, the company keeps gross × (1 − 26%)', async () => {
-    const row = await seniorIncome(project({ dropId: null }), [SENIOR_ROW], GROSS)
-    expect(row).toMatchObject({ seniorSharePercent: 26, dropSharePercent: 0 })
-    // The payout request keeps the company share of each income in integer minor units
-    // (PayoutRequestService.createPayoutRequest; pinned there by its own AC 2 test).
-    const minor = Math.round(parseFloat(String(row['amount'])) * MONEY_SCALE)
-    const company = Math.round(
-      (minor *
-        (100 - (row['seniorSharePercent'] as number) - (row['dropSharePercent'] as number))) /
-        100,
+  it('createSeniorIncome on a non-drop project: drop% 0, the company keeps gross × (1 − 30%)', async () => {
+    // 30, not the 26 default: the payable must come from the row snapshot, not a fallback.
+    const row = await seniorIncome(
+      project({ dropId: null }),
+      [{ ...SENIOR_ROW, seniorSharePercent: 30 }],
+      GROSS,
     )
-    expect(company).toBe(expected(26, 0))
+    expect(row).toMatchObject({ seniorSharePercent: 30, dropSharePercent: 0 })
+    // 1000.01 × 0.70 = 700.007, as the real createPayoutRequest prices the stamped row.
+    expect(await payableAtPayoutRequest(row)).toBe('700.007000')
+    expect(scaled(700.007)).toBe(expected(30, 0))
   })
 
   it('createAdminIncome on a non-drop project: both cuts 0, no IOU, the company keeps gross', async () => {
     const row = await adminIncome(project({ dropId: null }), GROSS)
     expect(row).toMatchObject({ seniorSharePercent: 0, dropSharePercent: 0 })
     expect(bookCompanyObligations).not.toHaveBeenCalled()
-    expect(scaled(parseFloat(String(row['amount'])))).toBe(expected(0, 0))
+    // The writer records the whole declared gross as the company's income.
+    expect(Number(row['amount'])).toBe(1000.01)
   })
 })

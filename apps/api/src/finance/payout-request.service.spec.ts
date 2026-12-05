@@ -480,15 +480,17 @@ describe('PayoutRequestService.createPayoutRequest', () => {
   })
 
   // AC 2 (SPEC-M-3): a SENIOR_INCOME on a project without a drop, as createSeniorIncome stamps it
-  // (senior% 26, drop% 0), pays the company gross × (1 − senior% − drop%), money-exact.
+  // (senior% 30, drop% 0), pays the company gross × (1 − senior% − drop%), money-exact. 30, not
+  // the 26 default (DEFAULT_SENIOR_SHARE_PERCENT, also the caller's own share): the payable must
+  // come from the row snapshot.
   it('AC 2: a non-drop SENIOR_INCOME pays the company gross × (1 − senior%)', async () => {
     const s = setup({
-      rows: [income({ amount: '1000.01', seniorSharePercent: 26, dropSharePercent: 0 })],
+      rows: [income({ amount: '1000.01', seniorSharePercent: 30, dropSharePercent: 0 })],
     })
     await s.svc.createPayoutRequest(['tx-1'], user('SENIOR'))
     const values = s.requestValues.mock.calls[0] as unknown as [Record<string, string>]
-    expect(values[0]).toMatchObject({ incomeAmount: '1000.010000', payableAmount: '740.007400' })
-    expect(Math.round(1000.01 * 1e6 * (1 - 0.26 - 0))).toBe(740_007_400)
+    // 1000.01 × (1 − 0.30 − 0) = 700.007
+    expect(values[0]).toMatchObject({ incomeAmount: '1000.010000', payableAmount: '700.007000' })
   })
 
   it('refuses when the company wallet is missing or blank', async () => {
