@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { act, renderHook } from '@testing-library/react'
 import { getApiErrorMessage } from '@/lib/axios-utils'
 import {
   OfflineWriteError,
@@ -11,6 +12,7 @@ import {
   rowWriteKey,
   settleRowWrites,
   trackRowWrite,
+  useRowWritesSnapshot,
 } from '../row-writes'
 
 const axiosErr = (status?: number, data?: unknown, code?: string) =>
@@ -187,5 +189,72 @@ describe('marker end (§9.2 «Marker ends»)', () => {
     const fresh = await import('../row-writes')
     expect(fresh.getRowWrite('t1')).toMatchObject({ phase: 'unknown', prevKey: 'PENDING|' })
     fresh.resetRowWrites()
+  })
+})
+
+describe('row-writes store edges (mutation gate)', () => {
+  const KEY = 'crm.finance.row-writes.v1'
+  const tx = { id: 'e1', status: 'PENDING', deletedAt: null }
+  beforeEach(() => resetRowWrites())
+
+  it('a reload keeps only well-formed unknown markers; a missing time waits for a fresh fetch', async () => {
+    const before = Date.now()
+    localStorage.setItem(
+      KEY,
+      JSON.stringify([
+        ['a', { phase: 'unknown', prevKey: 'PENDING|', at: 5 }],
+        ['b', { phase: 'pending', prevKey: 'PENDING|', at: 5 }],
+        [1, { phase: 'unknown', prevKey: 'PENDING|', at: 5 }],
+        ['c', { phase: 'unknown', at: 5 }],
+        ['e', null],
+        'junk',
+        ['d', { phase: 'unknown', prevKey: 'PAID|' }],
+      ]),
+    )
+    vi.resetModules()
+    const fresh = await import('../row-writes')
+    expect(fresh.getRowWrite('a')).toEqual({ phase: 'unknown', prevKey: 'PENDING|', at: 5 })
+    for (const id of ['b', 'c', 'e']) expect(fresh.getRowWrite(id)).toBeUndefined()
+    expect(fresh.getRowWrite('d')?.at).toBeGreaterThanOrEqual(before)
+    fresh.resetRowWrites()
+  })
+
+  it('a non-array storage value loads nothing', async () => {
+    localStorage.setItem(KEY, JSON.stringify({ a: 1 }))
+    vi.resetModules()
+    const fresh = await import('../row-writes')
+    expect(fresh.getRowWrite('a')).toBeUndefined()
+    fresh.resetRowWrites()
+  })
+
+  it('a fetch at the very millisecond the marker was set may end it', async () => {
+    await trackRowWrite(tx, () => Promise.reject(axiosErr(504))).catch(() => undefined)
+    settleRowWrites([{ ...tx, status: 'VALIDATED' }], getRowWrite('e1')!.at)
+    expect(getRowWrite('e1')).toBeUndefined()
+  })
+
+  it('the last marker cleared removes the storage key (no empty list left behind)', async () => {
+    await trackRowWrite(tx, () => Promise.reject(axiosErr(504))).catch(() => undefined)
+    expect(localStorage.getItem(KEY)).not.toBeNull()
+    acknowledgeRowWrite('e1')
+    expect(localStorage.getItem(KEY)).toBeNull()
+  })
+
+  it('nothing to end or acknowledge notifies no subscriber', async () => {
+    const { result } = renderHook(() => useRowWritesSnapshot())
+    const first = result.current
+    settleRowWrites([{ ...tx, status: 'VALIDATED' }], Date.now())
+    acknowledgeRowWrite('nope')
+    expect(result.current).toBe(first)
+  })
+
+  it('useRowWritesSnapshot re-renders with a new snapshot when a marker changes', async () => {
+    const { result } = renderHook(() => useRowWritesSnapshot())
+    const first = result.current
+    await act(async () => {
+      await trackRowWrite(tx, () => Promise.reject(axiosErr(504))).catch(() => undefined)
+    })
+    expect(result.current).not.toBe(first)
+    expect(result.current.get('e1')?.phase).toBe('unknown')
   })
 })
