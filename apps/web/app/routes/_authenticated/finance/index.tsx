@@ -75,9 +75,11 @@ export const Route = createFileRoute('/_authenticated/finance/')({
 function focusAfterDeskDetail(id?: string | null) {
   requestAnimationFrame(() => {
     const target =
+      // Stryker disable next-line ConditionalExpression: opening the detail focuses its row, so that row is also the table's tab stop the next query finds
       (id && document.querySelector<HTMLElement>(`tr[data-tx-id="${CSS.escape(id)}"]`)) ||
       document.querySelector<HTMLElement>('tr[data-tx-id][tabindex="0"]') ||
       document.querySelector<HTMLElement>('[data-testid="finance-search-field"] input')
+    // Stryker disable next-line OptionalChaining: the toolbar search is always mounted, so a target is always found
     target?.focus()
   })
 }
@@ -213,6 +215,7 @@ function FinancePage() {
   })
   // §9.2 «Marker ends»: a refetch that returns a row in another state ends its unknown marker.
   useEffect(() => {
+    // Stryker disable next-line ConditionalExpression: with no fetch yet (0) no marker set at a positive time can end, so settling is a no-op
     if (txUpdatedAt) settleRowWrites(transactions, txUpdatedAt)
   }, [transactions, txUpdatedAt])
   // CR-FIN-M-1: the detail keeps an id and reads the current row, so docked / split actions refresh it.

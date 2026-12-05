@@ -367,6 +367,7 @@ export function safeToUsd(
   currency: string,
   rates: ExchangeRates | undefined,
 ): number | null {
+  // Stryker disable next-line StringLiteral: fromUsd returns the dollar amount for any target that is not UAH / EUR, so an empty target converts the same
   return convertAmount(amount, currency, 'USD', rates)
 }
 

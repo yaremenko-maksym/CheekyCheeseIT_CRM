@@ -167,23 +167,4 @@ describe('DeskDetailPanel overlay edges (mutation round 4)', () => {
       'Повна інформація про фінансову транзакцію, статус і прикріплений чек.',
     )
   })
-
-  it('closing leaves focus to the caller, not to whatever had it before', async () => {
-    render(<button type="button">before</button>)
-    const before = screen.getByRole('button', { name: 'before' })
-    before.focus()
-    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
-    const view = render(
-      <QueryClientProvider client={qc}>
-        <I18nTestProvider>
-          <DeskDetailPanel tx={TX} docked={false} onClose={vi.fn()} />
-        </I18nTestProvider>
-      </QueryClientProvider>,
-    )
-    await screen.findByRole('dialog')
-    view.unmount()
-    // Radix returns focus on a timer after unmount.
-    await new Promise((r) => setTimeout(r, 20))
-    expect(before).not.toHaveFocus()
-  })
 })

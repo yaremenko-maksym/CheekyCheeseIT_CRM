@@ -35,7 +35,11 @@ vi.mock('@tanstack/react-router', async (orig) => ({
 }))
 const apiGet = vi.hoisted(() => vi.fn())
 vi.mock('@/lib/axios', () => ({
-  api: { get: apiGet, post: vi.fn().mockResolvedValue({ data: {} }) },
+  api: {
+    get: apiGet,
+    post: vi.fn().mockResolvedValue({ data: {} }),
+    patch: vi.fn().mockResolvedValue({ data: {} }),
+  },
 }))
 
 import { Route } from '../index'
@@ -104,6 +108,13 @@ beforeEach(() => {
   })
 })
 
+const OWN = {
+  type: 'SENIOR_INCOME',
+  status: 'VALIDATED',
+  createdBy: 'viewer-1',
+  receiverId: 'viewer-1',
+  projectId: 'p1',
+}
 const listCalls = () => apiGet.mock.calls.filter(([u]) => u === '/transactions').length
 
 describe('/finance route options', () => {
@@ -312,6 +323,77 @@ describe('/finance docked Esc and the split pane', () => {
     rows.push(tx({}))
     renderPage()
     expect(await screen.findByText('Тут з’являться її деталі та дії.')).toBeInTheDocument()
+  })
+})
+
+describe('/finance round-4 leftovers', () => {
+  it('docked width without an open panel keeps the deleted toggle and ignores ↓', async () => {
+    device.wide = true
+    rows.push(tx({ id: 'a' }), tx({ id: 'b', txDate: '2026-11-29T00:00:00.000Z' }))
+    renderPage()
+    expect(await screen.findByTestId('finance-toggle-show-deleted')).toBeInTheDocument()
+    fireEvent.keyDown(screen.getByTestId('tx-row-a'), { key: 'ArrowDown' })
+    expect(screen.queryByTestId('finance-detail-docked')).toBeNull()
+  })
+
+  it('phone: the row detail closes on Esc', async () => {
+    device.current = 'mobile'
+    rows.push(tx({}))
+    renderPage()
+    fireEvent.click(
+      within(await screen.findByTestId('finance-list-row')).getAllByRole('button')[0]!,
+    )
+    const dialog = await screen.findByRole('dialog')
+    fireEvent.keyDown(dialog, { key: 'Escape' })
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+  })
+
+  it('SENIOR «Виплатити» on one row preselects only that income', async () => {
+    viewer.role = 'SENIOR'
+    rows.push(tx({ id: 'a', ...OWN }), tx({ id: 'b', ...OWN, txDate: '2026-11-29T00:00:00.000Z' }))
+    const user = userEvent.setup()
+    renderPage()
+    await user.click(await screen.findByTestId('tx-row-menu-b'))
+    await user.click(await screen.findByTestId('tx-row-initiate-payout-b'))
+    expect(await screen.findByTestId('company-share-income-checkbox-b')).toBeChecked()
+    expect(screen.getByTestId('company-share-income-checkbox-a')).not.toBeChecked()
+  })
+
+  it('a validation advances the dialog to the next queued row', async () => {
+    rows.push(
+      tx({ id: 'a', type: 'SENIOR_INCOME', status: 'PENDING', projectName: 'Перший' }),
+      tx({
+        id: 'b',
+        type: 'SENIOR_INCOME',
+        status: 'PENDING',
+        projectName: 'Другий',
+        txDate: '2026-11-29T00:00:00.000Z',
+      }),
+    )
+    const user = userEvent.setup()
+    renderPage()
+    await user.click(await screen.findByTestId('tx-row-menu-a'))
+    await user.click(await screen.findByTestId('tx-row-validate-a'))
+    const dialog = await screen.findByTestId('validate-transaction-dialog')
+    expect(dialog).toHaveTextContent('Перший')
+    await user.click(screen.getByTestId('validate-transaction-confirm'))
+    await user.click(await screen.findByTestId('validate-confirm-ok'))
+    await waitFor(() =>
+      expect(screen.getByTestId('validate-transaction-dialog')).toHaveTextContent('Другий'),
+    )
+  })
+
+  it.each([
+    ['desktop', false],
+    ['mobile', false],
+    ['tablet', true],
+  ] as const)('SENIOR %s: the company-share strip shows exactly once', async (cls, wide) => {
+    viewer.role = 'SENIOR'
+    device.current = cls
+    device.wide = wide
+    rows.push(tx({ id: 'a', ...OWN }))
+    renderPage()
+    await waitFor(() => expect(screen.getAllByTestId('company-share-cta-strip')).toHaveLength(1))
   })
 })
 

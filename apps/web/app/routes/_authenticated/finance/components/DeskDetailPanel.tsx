@@ -63,6 +63,7 @@ export function DeskDetailPanel({ tx, docked, onClose, actions }: DeskDetailPane
         // The caller refocuses the row on close: the row that opened it can re-render with a new
         // tab stop, and Radix's own return target then lands on <body>.
         data-close-autofocus="caller"
+        // Stryker disable next-line ArrowFunction: Radix's focus return on close is not observable in jsdom; a focus-return test passed with and without preventDefault (2026-12-05). The live §7 focus check covers it
         onCloseAutoFocus={(e) => e.preventDefault()}
         className="w-[420px] gap-0 overflow-y-auto p-0 sm:max-w-[420px]"
         // §3.3 detail-1024: the scrim dims the table, it does not blur it.
