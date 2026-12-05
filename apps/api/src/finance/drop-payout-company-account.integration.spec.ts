@@ -1147,7 +1147,7 @@ describe.skipIf(!hasDatabaseUrl())(
           amount: '1000',
           currency: 'USDT',
           senderLabel: 'MED-2 test funding',
-          createdBy: ADMIN_MAKSYM.id,
+          createdBy: SENIOR.id,
           txDate: resolveTransactionDate(null),
         }),
       )
