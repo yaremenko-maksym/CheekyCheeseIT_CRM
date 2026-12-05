@@ -7,7 +7,7 @@ import cookie from '@fastify/cookie'
 import { drizzle } from 'drizzle-orm/node-postgres'
 import { and, eq, inArray } from 'drizzle-orm'
 import { Pool } from 'pg'
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import type { SessionUser } from '@crm/shared'
 import { KOSTYA_ID, MAKSYM_ID } from '@crm/shared'
 
@@ -197,30 +197,44 @@ describe.skipIf(!hasDatabaseUrl())(
       await sweepOrphanConsumedTxHashes(dbSvc)
     }
 
-    /** The payer bundles one VALIDATED income on the drop project and pays the company on-chain. */
+    /**
+     * The payer bundles VALIDATED incomes on the drop project and pays the company on-chain. An
+     * income without both share snapshots is a legacy row (the payout sizes from the live shares);
+     * `snapshot` stamps both. `beforePay` runs between the request and the payment.
+     */
     async function payOwnIncome(
       payer: SessionUser,
-      gross: number,
-    ): Promise<{ payoutId: string; payable: number }> {
-      const [income] = await dbSvc.db
+      gross: number | number[],
+      opts: { snapshot?: boolean; beforePay?: () => Promise<unknown> } = {},
+    ): Promise<{ payoutId: string; payable: number; income: number }> {
+      const incomes = await dbSvc.db
         .insert(transactions)
         .values(
-          withPeriodMonth({
-            type: payer.role === 'DROP' ? 'DROP_INCOME' : 'SENIOR_INCOME',
-            status: 'VALIDATED',
-            amount: String(gross),
-            currency: 'USDT',
-            senderLabel: 'RIOU Corp',
-            receiverId: payer.id,
-            recipientId: payer.id,
-            projectId: DROP_PROJECT,
-            ...(payer.role === 'SENIOR' ? { seniorSharePercent: SENIOR_SHARE } : {}),
-            createdBy: payer.id,
-            txDate: resolveTransactionDate(null),
-          }),
+          (Array.isArray(gross) ? gross : [gross]).map((amount) =>
+            withPeriodMonth({
+              type: payer.role === 'DROP' ? 'DROP_INCOME' : 'SENIOR_INCOME',
+              status: 'VALIDATED',
+              amount: String(amount),
+              currency: 'USDT',
+              senderLabel: 'RIOU Corp',
+              receiverId: payer.id,
+              recipientId: payer.id,
+              projectId: DROP_PROJECT,
+              ...(payer.role === 'SENIOR' || opts.snapshot
+                ? { seniorSharePercent: SENIOR_SHARE }
+                : {}),
+              ...(opts.snapshot ? { dropSharePercent: DROP_SHARE } : {}),
+              createdBy: payer.id,
+              txDate: resolveTransactionDate(null),
+            }),
+          ),
         )
         .returning()
-      const pr = await svc.createPayoutRequest([income!.id], payer)
+      const pr = await svc.createPayoutRequest(
+        incomes.map((i) => i.id),
+        payer,
+      )
+      await opts.beforePay?.()
       const payable = parseFloat(pr.payableAmount)
       hashSeq += 1
       const hash = '0x' + hashSeq.toString(16).padStart(64, 'a')
@@ -232,8 +246,36 @@ describe.skipIf(!hasDatabaseUrl())(
         amountUsdt: payable,
       })
       await svc.payPayoutRequest(pr.id, hash, payer)
-      return { payoutId: pr.id, payable }
+      return { payoutId: pr.id, payable, income: parseFloat(pr.incomeAmount) }
     }
+
+    /** Every IOU of one type booked for a payout, retained part first. */
+    async function iouParts(
+      payoutId: string,
+      type: 'DROP_PENDING_PAYOUT' | 'SENIOR_PENDING_PAYOUT',
+    ) {
+      const rows = await dbSvc.db.query.transactions.findMany({
+        where: and(eq(transactions.payoutRequestId, payoutId), eq(transactions.type, type)),
+      })
+      const parts = await Promise.all(
+        rows.map(async (tx) => ({
+          tx,
+          obligation: (await dbSvc.db.query.pendingObligations.findFirst({
+            where: eq(pendingObligations.sourceTransactionId, tx.id),
+          }))!,
+        })),
+      )
+      return parts.sort((a, b) =>
+        a.tx.fundingSource === RETAINED_SHARE_FUNDING_SOURCE
+          ? -1
+          : b.tx.fundingSource === RETAINED_SHARE_FUNDING_SOURCE
+            ? 1
+            : 0,
+      )
+    }
+
+    const setSeniorShare = (percent: number) =>
+      dbSvc.db.update(users).set({ seniorSharePercent: percent }).where(eq(users.id, SENIOR.id))
 
     async function iou(payoutId: string, type: 'DROP_PENDING_PAYOUT' | 'SENIOR_PENDING_PAYOUT') {
       const tx = await dbSvc.db.query.transactions.findFirst({
@@ -500,6 +542,76 @@ describe.skipIf(!hasDatabaseUrl())(
           where: eq(pendingObligations.id, drop.obligation.id),
         }),
       ).toEqual(drop.obligation)
+    })
+
+    describe('SR-H-1: the payer retains only what it kept', () => {
+      afterEach(() => setSeniorShare(SENIOR_SHARE))
+
+      it('legacy batch, senior share raised 26 -> 40 before the payment on $1000: 260 retained, 140 open and payable', async () => {
+        const { payoutId, payable } = await payOwnIncome(SENIOR, 1000, {
+          beforePay: () => setSeniorShare(40),
+        })
+        expect(payable).toBeCloseTo(740, 6)
+        const [retained, open, extra] = await iouParts(payoutId, 'SENIOR_PENDING_PAYOUT')
+        expect(extra).toBeUndefined()
+        expect(retained!.tx).toMatchObject({ status: 'PAID', fundingSource: 'RETAINED' })
+        expect(parseFloat(retained!.tx.amount)).toBeCloseTo(260, 6)
+        expect(retained!.obligation.status).toBe('CANCELLED')
+        expect(open!.tx).toMatchObject({ status: 'PENDING_PAYMENT', fundingSource: null })
+        expect(parseFloat(open!.tx.amount)).toBeCloseTo(140, 6)
+        expect(open!.obligation.status).toBe('PENDING')
+        expect(parseFloat(open!.obligation.amount)).toBeCloseTo(140, 6)
+
+        const listed = (await settleSvc.listCompanyObligations(ADMIN_MAKSYM)).map(
+          (o) => o.sourceTransactionId,
+        )
+        expect(listed).toContain(open!.tx.id)
+        expect(listed).not.toContain(retained!.tx.id)
+        await expectRefusedEverywhere(retained!.tx.id, retained!.obligation.id)
+
+        const res = await settleHttp(open!.tx.id, ADMIN_PERSONAL('remainder'))
+        expect(res.statusCode).toBe(201)
+        const settled = await dbSvc.db.query.transactions.findFirst({
+          where: eq(transactions.id, open!.tx.id),
+        })
+        expect(settled!.status).toBe('PAID')
+        expect(parseFloat(settled!.amount)).toBeCloseTo(140, 6)
+      })
+
+      it('legacy batch, senior share lowered 26 -> 10: retains only the $100 IOU, nothing open', async () => {
+        const { payoutId } = await payOwnIncome(SENIOR, 1000, {
+          beforePay: () => setSeniorShare(10),
+        })
+        const parts = await iouParts(payoutId, 'SENIOR_PENDING_PAYOUT')
+        expect(parts).toHaveLength(1)
+        expect(parts[0]!.tx).toMatchObject({ status: 'PAID', fundingSource: 'RETAINED' })
+        expect(parseFloat(parts[0]!.tx.amount)).toBeCloseTo(100, 6)
+      })
+
+      it('legacy batch, share unchanged: a single retained row for the whole kept share', async () => {
+        const { payoutId, payable, income } = await payOwnIncome(SENIOR, 1000)
+        const parts = await iouParts(payoutId, 'SENIOR_PENDING_PAYOUT')
+        expect(parts).toHaveLength(1)
+        expect(parts[0]!.tx).toMatchObject({ status: 'PAID', fundingSource: 'RETAINED' })
+        expect(parseFloat(parts[0]!.tx.amount)).toBeCloseTo(income - payable, 6)
+      })
+
+      it('snapshot batch (two incomes, odd amounts): kept == IOU, one retained row per group, nothing open', async () => {
+        const { payoutId, payable, income } = await payOwnIncome(DROP, [333.333333, 666.666667], {
+          snapshot: true,
+        })
+        const parts = await iouParts(payoutId, 'DROP_PENDING_PAYOUT')
+        expect(parts).toHaveLength(1)
+        expect(parts[0]!.tx).toMatchObject({ status: 'PAID', fundingSource: 'RETAINED' })
+        expect(parts[0]!.obligation.status).toBe('CANCELLED')
+        expect(Math.round(parseFloat(parts[0]!.tx.amount) * 1e6)).toBe(
+          Math.round(income * 1e6) - Math.round(payable * 1e6),
+        )
+        // The drop's own share is not in the senior's IOU, which stays a real debt.
+        const [senior, extra] = await iouParts(payoutId, 'SENIOR_PENDING_PAYOUT')
+        expect(extra).toBeUndefined()
+        expect(senior!.tx.status).toBe('PENDING_PAYMENT')
+      })
     })
   },
 )

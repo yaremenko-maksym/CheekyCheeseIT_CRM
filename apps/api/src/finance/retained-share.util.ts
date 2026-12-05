@@ -101,6 +101,7 @@ export async function assertNotRetainedShareIou(
       })
     : undefined
   const sibling =
+    // Stryker disable next-line ConditionalExpression,LogicalOperator: equivalent — the first two operands only narrow the types for the query: with no payout link no payout is read, and payerKeepsShare is false for an unknown payer or creditor.
     payoutRequestId && creditorId && payerKeepsShare(payout?.seniorId, creditorId)
       ? await db.query.transactions.findFirst({
           where: and(
