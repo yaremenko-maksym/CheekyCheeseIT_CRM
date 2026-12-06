@@ -207,16 +207,16 @@ function refineExpenseScope(
   },
   ctx: z.RefinementCtx,
 ): void {
-  const scope = d.expenseScope ?? 'GENERAL'
-  const wantsProject = scope === 'PROJECT'
-  const wantsManager = scope === 'MANAGER_SETTLEMENT'
+  // An absent scope is GENERAL: it wants neither field.
+  const wantsProject = d.expenseScope === 'PROJECT'
+  const wantsManager = d.expenseScope === 'MANAGER_SETTLEMENT'
   if (wantsProject !== (d.projectId !== undefined)) {
     ctx.addIssue({
       code: 'custom',
       path: ['projectId'],
       message: wantsProject
         ? 'PROJECT scope requires projectId'
-        : `${scope} scope takes no projectId`,
+        : 'Only PROJECT scope takes projectId',
     })
   }
   if (wantsManager !== (d.managerId !== undefined)) {
@@ -225,7 +225,7 @@ function refineExpenseScope(
       path: ['managerId'],
       message: wantsManager
         ? 'MANAGER_SETTLEMENT scope requires managerId'
-        : `${scope} scope takes no managerId`,
+        : 'Only MANAGER_SETTLEMENT scope takes managerId',
     })
   }
 }

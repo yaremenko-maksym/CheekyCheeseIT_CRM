@@ -19,6 +19,12 @@ const BASE = {
 const parses = (extra: Record<string, unknown>) =>
   createExpenseSchema.safeParse({ ...BASE, ...extra }).success
 
+/** The scope issues of a refused payload, as `code path: message`. */
+const scopeIssues = (extra: Record<string, unknown>) => {
+  const r = createExpenseSchema.safeParse({ ...BASE, ...extra })
+  return r.success ? [] : r.error.issues.map((i) => `${i.code} ${i.path.join('.')}: ${i.message}`)
+}
+
 describe('expense enums', () => {
   it('expenseCategorySchema', () => {
     expect(expenseCategorySchema.options).toEqual([
@@ -78,6 +84,21 @@ describe('createExpenseSchema — scope', () => {
     ).toBe(false)
   })
 
+  it('names the field and the rule it broke', () => {
+    expect(scopeIssues({ expenseScope: 'PROJECT' })).toEqual([
+      'custom projectId: PROJECT scope requires projectId',
+    ])
+    expect(scopeIssues({ projectId: PROJECT })).toEqual([
+      'custom projectId: Only PROJECT scope takes projectId',
+    ])
+    expect(scopeIssues({ expenseScope: 'MANAGER_SETTLEMENT' })).toEqual([
+      'custom managerId: MANAGER_SETTLEMENT scope requires managerId',
+    ])
+    expect(scopeIssues({ expenseScope: 'GENERAL', managerId: MANAGER })).toEqual([
+      'custom managerId: Only MANAGER_SETTLEMENT scope takes managerId',
+    ])
+  })
+
   it('refuses a non-uuid project or manager', () => {
     expect(parses({ expenseScope: 'PROJECT', projectId: 'p1' })).toBe(false)
     expect(parses({ expenseScope: 'MANAGER_SETTLEMENT', managerId: 'm1' })).toBe(false)
@@ -93,8 +114,15 @@ describe('transactionManagerAttributionBodySchema', () => {
     expect(ok({ managerId: MANAGER, managerSharePercent: null })).toBe(true)
   })
 
-  it('refuses a percent without a manager', () => {
-    expect(ok({ managerId: null, managerSharePercent: 10 })).toBe(false)
+  it('refuses a percent without a manager, naming the percent', () => {
+    const r = transactionManagerAttributionBodySchema.safeParse({
+      managerId: null,
+      managerSharePercent: 10,
+    })
+    expect(r.success).toBe(false)
+    expect(r.error?.issues.map((i) => `${i.path.join('.')}: ${i.message}`)).toEqual([
+      'managerSharePercent: A percent requires a manager',
+    ])
   })
 
   it('bounds the percent to a whole 0-100', () => {
