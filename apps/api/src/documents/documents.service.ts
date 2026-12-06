@@ -538,6 +538,8 @@ export class DocumentsService {
     }
 
     const isAdmin = actor.role === 'ADMIN'
+    // A non-ADMIN sees only his own contract, so another owner's list carries none (#1595 CR-H-1).
+    if (!isAdmin && filters.ownerId && filters.ownerId !== actor.id) return []
 
     // Fetch employee_contracts scoped by RBAC:
     //   ADMIN — all non-CANCELLED (DRAFT + READY_TO_SIGN + SIGNED)

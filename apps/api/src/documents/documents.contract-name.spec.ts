@@ -318,3 +318,55 @@ describe('DocumentsService — contract virtual entries follow ?ownerId (ADMIN)'
     expect(await adminWhere({})).toEqual(['ne', 'status', 'CANCELLED'])
   })
 })
+
+// #1595 CR-H-1: a non-ADMIN viewer's own contract never appears in another owner's list (profile
+// Documents tab / `/documents` owner filter). documents.manager-scope.rbac.integration.spec.ts and
+// documents-unified.integration.spec.ts prove it against Postgres.
+describe('DocumentsService — non-ADMIN contract entry vs ?ownerId', () => {
+  const MANAGER: SessionUser = {
+    id: 'manager-uuid-0001',
+    role: 'MANAGER',
+    displayName: 'Manager',
+    email: 'manager@example.com',
+  }
+  const HR: SessionUser = {
+    id: 'hr-uuid-0001',
+    role: 'HR',
+    displayName: 'Hr',
+    email: 'hr@example.com',
+  }
+  type Entries = (actor: SessionUser, filters: { ownerId?: string }) => Promise<unknown[]>
+
+  async function entriesFor(actor: SessionUser, filters: { ownerId?: string }) {
+    const svc = makeService([
+      makeContractRow({ id: 'own', userId: actor.id, status: 'READY_TO_SIGN' }),
+    ])
+    const build = (svc as unknown as { buildContractVirtualEntries: Entries })
+      .buildContractVirtualEntries
+    const result = await build.call(svc, actor, filters)
+    const findMany = (
+      svc as unknown as {
+        db: { db: { query: { employeeContracts: { findMany: ReturnType<typeof vi.fn> } } } }
+      }
+    ).db.db.query.employeeContracts.findMany
+    return { result, findMany }
+  }
+
+  for (const actor of [MANAGER, HR]) {
+    it(`${actor.role} with another owner's ?ownerId: no contract entry, no contract query`, async () => {
+      const { result, findMany } = await entriesFor(actor, { ownerId: 'junior-uuid-0001' })
+      expect(result).toEqual([])
+      expect(findMany).not.toHaveBeenCalled()
+    })
+
+    it(`${actor.role} with own ?ownerId: own contract entry`, async () => {
+      const { result } = await entriesFor(actor, { ownerId: actor.id })
+      expect(result).toHaveLength(1)
+    })
+
+    it(`${actor.role} without ?ownerId: own contract entry`, async () => {
+      const { result } = await entriesFor(actor, {})
+      expect(result).toHaveLength(1)
+    })
+  }
+})

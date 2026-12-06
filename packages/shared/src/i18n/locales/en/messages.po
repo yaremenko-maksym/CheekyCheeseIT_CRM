@@ -73,7 +73,7 @@ msgstr "Edit project settings: rate, currency, domain, and share settings."
 
 #: apps/web/app/components/user-profile/contract/ContractTab.tsx
 msgid "Він з’явиться тут, щойно його сформують"
-msgstr "It will show up here once it is drawn up"
+msgstr "It will appear here once it is drawn up"
 
 #: apps/web/app/components/user-profile/tabs/OverviewTab.tsx
 #: apps/web/app/components/users/user-dialog/RolesSection.tsx
