@@ -1,0 +1,154 @@
+import { PgDialect } from 'drizzle-orm/pg-core'
+import { describe, expect, it, vi } from 'vitest'
+
+import type { DatabaseService } from '../database/database.service'
+import {
+  PROFIT_CLASS_SQL,
+  managerEarnedSql,
+  projectNetProfitSql,
+  readManagerEarned,
+  readProjectNetProfit,
+} from './profit-layer-sql'
+
+/**
+ * Manager-role plan PR 6: the SQL text of the profit-layer read. The real sums are proven on a
+ * scratch DB by `profit-layer.integration.spec.ts`; the mutation gate cannot run that spec, so
+ * this one pins each clause of the generated SQL (expected fragments written out by hand).
+ */
+
+const dialect = new PgDialect()
+const render = (q: Parameters<PgDialect['sqlToQuery']>[0]) => dialect.sqlToQuery(q)
+const squash = (s: string) => s.replace(/\s+/g, ' ').trim()
+
+describe('PROFIT_CLASS_SQL — mirrors classifyRow', () => {
+  const text = squash(render(PROFIT_CLASS_SQL).sql)
+
+  it('checks the closing-obligation link first', () => {
+    expect(
+      text.startsWith(
+        "CASE WHEN EXISTS (SELECT 1 FROM pending_obligations po WHERE po.closing_transaction_id = t.id) THEN 'CASH'",
+      ),
+    ).toBe(true)
+  })
+
+  it('lists the income types', () => {
+    expect(text).toContain(
+      "WHEN t.type::text IN ('ADMIN_INCOME', 'SENIOR_INCOME', 'DROP_INCOME', 'ADMIN_INCOME_CASH', 'ADMIN_INCOME_CRYPTO') THEN 'PROFIT_INCOME'",
+    )
+  })
+
+  it('classifies EXPENSE by scope, no scope -> NEVER', () => {
+    expect(text).toContain(
+      "WHEN t.type::text IN ('EXPENSE') THEN CASE t.expense_scope::text WHEN 'PROJECT' THEN 'PROFIT_EXPENSE' WHEN 'GENERAL' THEN 'NEVER' WHEN 'MANAGER_SETTLEMENT' THEN 'SETTLEMENT_EXPENSE' ELSE 'NEVER' END",
+    )
+  })
+
+  it('classifies SALARY by receiver role or manager snapshot', () => {
+    expect(text).toContain(
+      "WHEN t.type::text IN ('SALARY') THEN CASE WHEN r.role::text = 'JUNIOR' OR t.manager_id IS NOT NULL THEN 'PROFIT_SALARY' ELSE 'NEVER' END",
+    )
+  })
+
+  it('lists the cash types and ends in NEVER', () => {
+    expect(text).toContain(
+      "WHEN t.type::text IN ('ADMIN_TRANSFER', 'PAYOUT', 'PAYOUT_DROP', 'PAYOUT_CONFIRMED', 'SENIOR_PENDING_PAYOUT', 'SENIOR_PAID', 'DROP_PENDING_PAYOUT') THEN 'CASH'",
+    )
+    expect(text.endsWith("ELSE 'NEVER' END")).toBe(true)
+  })
+})
+
+describe('managerEarnedSql', () => {
+  const all = render(managerEarnedSql({}))
+  const text = squash(all.sql)
+
+  it('reads live rows of the new model only', () => {
+    expect(text).toContain(
+      'FROM transactions t LEFT JOIN users r ON r.id = t.receiver_id WHERE t.deleted_at IS NULL',
+    )
+    expect(text).toContain("AND t.period_month > '2026-11'")
+  })
+
+  it('keeps the earned classes with the accepted statuses; a junior salary also when PENDING', () => {
+    expect(text).toContain(
+      "WHERE cls IN ('PROFIT_INCOME', 'PROFIT_EXPENSE', 'PROFIT_SALARY', 'SETTLEMENT_EXPENSE')",
+    )
+    expect(text).toContain(
+      "AND (status::text IN ('VALIDATED', 'PENDING_PAYMENT', 'PAID') OR (cls = 'PROFIT_SALARY' AND status::text = 'PENDING'))",
+    )
+  })
+
+  it('drops an income without both share snapshots', () => {
+    expect(text).toContain(
+      "AND (cls <> 'PROFIT_INCOME' OR (senior_share_percent IS NOT NULL AND drop_share_percent IS NOT NULL))",
+    )
+  })
+
+  it('signs each class: company take for income, minus the obligation for a salary, minus the amount else', () => {
+    expect(text).toContain(
+      "CASE cls WHEN 'PROFIT_INCOME' THEN amount * (100 - senior_share_percent - drop_share_percent) * 0.01 WHEN 'PROFIT_SALARY' THEN -COALESCE(original_amount, amount) ELSE -amount END AS effect",
+    )
+    expect(text).toContain(
+      "CASE WHEN cls = 'PROFIT_SALARY' THEN COALESCE(original_currency, currency) ELSE currency END AS effect_currency",
+    )
+  })
+
+  it('sums effect × the row manager share, exact, per manager / period / currency', () => {
+    expect(text).toContain(
+      'SELECT manager_id, period_month, effect_currency, trim_scale(SUM(effect * manager_share_percent * 0.01))::text AS earned FROM counted WHERE manager_id IS NOT NULL AND manager_share_percent IS NOT NULL',
+    )
+    expect(text.endsWith('GROUP BY 1, 2, 3 ORDER BY 1, 2, 3')).toBe(true)
+    expect(all.params).toEqual([])
+  })
+
+  it('filters one manager by a bound parameter', () => {
+    const one = render(managerEarnedSql({ managerId: 'mgr-1' }))
+    expect(squash(one.sql)).toContain(
+      'AND manager_share_percent IS NOT NULL AND manager_id = $1 GROUP BY',
+    )
+    expect(one.params).toEqual(['mgr-1'])
+  })
+})
+
+describe('projectNetProfitSql', () => {
+  const text = squash(render(projectNetProfitSql({})).sql)
+
+  it('sums income and project expense only (no salary, no settlement), per project / period / currency', () => {
+    expect(text).toContain(
+      "SELECT project_id, period_month, effect_currency, trim_scale(SUM(effect))::text AS net_profit FROM counted WHERE cls IN ('PROFIT_INCOME', 'PROFIT_EXPENSE') AND project_id IS NOT NULL",
+    )
+    expect(text.endsWith('GROUP BY 1, 2, 3 ORDER BY 1, 2, 3')).toBe(true)
+  })
+
+  it('filters one project by a bound parameter', () => {
+    const one = render(projectNetProfitSql({ projectId: 'prj-1' }))
+    expect(squash(one.sql)).toContain('AND project_id IS NOT NULL AND project_id = $1 GROUP BY')
+    expect(one.params).toEqual(['prj-1'])
+  })
+})
+
+describe('readers map the rows', () => {
+  const fakeDb = (rows: Record<string, unknown>[]) => {
+    const execute = vi.fn().mockResolvedValue({ rows })
+    return { db: { execute } as unknown as DatabaseService['db'], execute }
+  }
+
+  it('readManagerEarned', async () => {
+    const { db, execute } = fakeDb([
+      { manager_id: 'm', period_month: '2026-12', effect_currency: 'USD', earned: '-12.5' },
+    ])
+    await expect(readManagerEarned(db, { managerId: 'm' })).resolves.toEqual([
+      { managerId: 'm', periodMonth: '2026-12', currency: 'USD', earned: '-12.5' },
+    ])
+    expect(render(execute.mock.calls[0][0]).params).toEqual(['m'])
+  })
+
+  it('readProjectNetProfit', async () => {
+    const { db, execute } = fakeDb([
+      { project_id: 'p', period_month: '2027-01', effect_currency: 'UAH', net_profit: '100' },
+    ])
+    await expect(readProjectNetProfit(db, {})).resolves.toEqual([
+      { projectId: 'p', periodMonth: '2027-01', currency: 'UAH', netProfit: '100' },
+    ])
+    expect(render(execute.mock.calls[0][0]).sql).toContain('AS net_profit')
+  })
+})

@@ -8,6 +8,7 @@ import {
   type ProfitClass,
   type ProfitRowFacts,
   type TransactionType,
+  typesWithRule,
 } from './profit-layer'
 
 /**
@@ -58,6 +59,18 @@ describe('PROFIT_TYPE_RULE — exhaustive over transaction_type (AC 4)', () => {
   it('maps EXPENSE and SALARY to their row-level rules', () => {
     expect(PROFIT_TYPE_RULE.EXPENSE).toBe('BY_EXPENSE_SCOPE')
     expect(PROFIT_TYPE_RULE.SALARY).toBe('BY_SALARY_RECEIVER')
+  })
+
+  it('typesWithRule lists the types of one rule, in enum order', () => {
+    expect(typesWithRule('PROFIT_INCOME')).toEqual([
+      'ADMIN_INCOME',
+      'SENIOR_INCOME',
+      'DROP_INCOME',
+      'ADMIN_INCOME_CASH',
+      'ADMIN_INCOME_CRYPTO',
+    ])
+    expect(typesWithRule('BY_EXPENSE_SCOPE')).toEqual(['EXPENSE'])
+    expect(typesWithRule('PROFIT_SALARY')).toEqual([])
   })
 })
 

@@ -71,9 +71,9 @@ export interface ProfitRowFacts {
   closesObligation: boolean
 }
 
-/** The types whose rule is a fixed class, for the SQL builder. */
-export function typesWithClass(cls: ProfitClass): TransactionType[] {
-  return transactionTypeEnum.enumValues.filter((type) => PROFIT_TYPE_RULE[type] === cls)
+/** The types that carry a rule, for the SQL builder. */
+export function typesWithRule(rule: ProfitTypeRule): TransactionType[] {
+  return transactionTypeEnum.enumValues.filter((type) => PROFIT_TYPE_RULE[type] === rule)
 }
 
 /**

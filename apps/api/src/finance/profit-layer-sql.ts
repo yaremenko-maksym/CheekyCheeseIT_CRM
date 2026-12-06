@@ -1,0 +1,142 @@
+import { sql, type SQL } from 'drizzle-orm'
+
+import type { DatabaseService } from '../database/database.service'
+import type { currencyEnum } from '../database/schema'
+import { ACCEPTED_TX_STATUSES } from './accepted-tx-status'
+import { LEGACY_LAST_PERIOD_MONTH } from './period-month.util'
+import {
+  EARNED_CLASSES,
+  EXPENSE_SCOPE_CLASS,
+  typesWithRule,
+  type ProfitClass,
+  type ProfitTypeRule,
+} from './profit-layer'
+
+/**
+ * Manager-role plan PR 6 (design §4.2, §4.6): the read of the profit layer. One statement per
+ * call, no locks; everything below is built from the constants of `profit-layer.ts`, so the SQL
+ * and `classifyRow` / `isProfitRowCounted` cannot drift apart without a test noticing.
+ *
+ * Money is summed in Postgres `numeric`, never a JS number: shares multiply by `0.01` (exact in
+ * `numeric`, unlike a division whose scale Postgres picks), and the result comes back as text.
+ * Rows are grouped by currency and never converted: per-row historical NBU conversion is PR 8.
+ *
+ * Signs: every amount is stored positive. An income adds the company take
+ * `gross × (100 − senior% − drop%) %`; a project expense, a junior salary and a manager-settlement
+ * expense subtract their amount (a salary its obligation, `original_amount` once paid in another
+ * currency). `earned` = Σ effect × the row's `managerSharePercent` %; a negative month stays
+ * negative (no floor).
+ */
+
+type Currency = (typeof currencyEnum.enumValues)[number]
+
+// Every value quoted below is a compile-time constant of this module, never input.
+const quote = (value: string): string => `'${value}'`
+const inList = (values: readonly string[]): string => values.map(quote).join(', ')
+const typeIn = (rule: ProfitTypeRule): string => `t.type::text IN (${inList(typesWithRule(rule))})`
+
+const expenseScopeCase = Object.entries(EXPENSE_SCOPE_CLASS)
+  .map(([scope, cls]) => `WHEN ${quote(scope)} THEN ${quote(cls)}`)
+  .join(' ')
+
+const PROFIT_CLASS_TEXT = `CASE
+  WHEN EXISTS (SELECT 1 FROM pending_obligations po WHERE po.closing_transaction_id = t.id) THEN 'CASH'
+  WHEN ${typeIn('PROFIT_INCOME')} THEN 'PROFIT_INCOME'
+  WHEN ${typeIn('BY_EXPENSE_SCOPE')} THEN CASE t.expense_scope::text ${expenseScopeCase} ELSE 'NEVER' END
+  WHEN ${typeIn('BY_SALARY_RECEIVER')} THEN CASE WHEN r.role::text = 'JUNIOR' OR t.manager_id IS NOT NULL THEN 'PROFIT_SALARY' ELSE 'NEVER' END
+  WHEN ${typeIn('CASH')} THEN 'CASH'
+  ELSE 'NEVER' END`
+
+/** `classifyRow` in SQL, over `transactions t LEFT JOIN users r ON r.id = t.receiver_id`. */
+export const PROFIT_CLASS_SQL: SQL = sql.raw(PROFIT_CLASS_TEXT)
+
+const PROJECT_CLASSES: readonly ProfitClass[] = ['PROFIT_INCOME', 'PROFIT_EXPENSE']
+
+/** The counted rows of the layer with their signed effect (`isProfitRowCounted` in SQL). */
+const COUNTED_CTE = sql.raw(`WITH classified AS (
+  SELECT t.manager_id, t.manager_share_percent, t.project_id, t.period_month, t.status,
+    t.amount, t.currency, t.original_amount, t.original_currency,
+    t.senior_share_percent, t.drop_share_percent,
+    ${PROFIT_CLASS_TEXT} AS cls
+  FROM transactions t LEFT JOIN users r ON r.id = t.receiver_id
+  WHERE t.deleted_at IS NULL
+    AND t.period_month > ${quote(LEGACY_LAST_PERIOD_MONTH)}
+), counted AS (
+  SELECT cls, manager_id, manager_share_percent, project_id, period_month,
+    CASE cls
+      WHEN 'PROFIT_INCOME' THEN amount * (100 - senior_share_percent - drop_share_percent) * 0.01
+      WHEN 'PROFIT_SALARY' THEN -COALESCE(original_amount, amount)
+      ELSE -amount END AS effect,
+    CASE WHEN cls = 'PROFIT_SALARY' THEN COALESCE(original_currency, currency) ELSE currency END AS effect_currency
+  FROM classified
+  WHERE cls IN (${inList(EARNED_CLASSES)})
+    AND (status::text IN (${inList(ACCEPTED_TX_STATUSES)}) OR (cls = 'PROFIT_SALARY' AND status::text = 'PENDING'))
+    AND (cls <> 'PROFIT_INCOME' OR (senior_share_percent IS NOT NULL AND drop_share_percent IS NOT NULL))
+)`)
+
+const GROUPED = sql.raw('GROUP BY 1, 2, 3 ORDER BY 1, 2, 3')
+
+/** `earned` (profit part) per manager per period per currency (AC 3). */
+export function managerEarnedSql(filter: { managerId?: string }): SQL {
+  const one = filter.managerId === undefined ? sql`` : sql` AND manager_id = ${filter.managerId}`
+  return sql`${COUNTED_CTE}
+SELECT manager_id, period_month, effect_currency,
+  trim_scale(SUM(effect * manager_share_percent * 0.01))::text AS earned
+FROM counted
+WHERE manager_id IS NOT NULL AND manager_share_percent IS NOT NULL${one}
+${GROUPED}`
+}
+
+/** Net profit per project per period per currency, for reports. A junior salary belongs to a
+ * manager, not a project (design §4.4), and a settlement expense to a manager: neither is here. */
+export function projectNetProfitSql(filter: { projectId?: string }): SQL {
+  const one = filter.projectId === undefined ? sql`` : sql` AND project_id = ${filter.projectId}`
+  return sql`${COUNTED_CTE}
+SELECT project_id, period_month, effect_currency, trim_scale(SUM(effect))::text AS net_profit
+FROM counted
+WHERE cls IN (${sql.raw(inList(PROJECT_CLASSES))}) AND project_id IS NOT NULL${one}
+${GROUPED}`
+}
+
+export interface ManagerEarnedRow {
+  managerId: string
+  periodMonth: string
+  currency: Currency
+  /** Exact decimal as text; negative when costs exceed the company take. */
+  earned: string
+}
+
+export interface ProjectNetProfitRow {
+  projectId: string
+  periodMonth: string
+  currency: Currency
+  netProfit: string
+}
+
+type Db = Pick<DatabaseService['db'], 'execute'>
+
+export async function readManagerEarned(
+  db: Db,
+  filter: { managerId?: string },
+): Promise<ManagerEarnedRow[]> {
+  const { rows } = await db.execute(managerEarnedSql(filter))
+  return rows.map((row) => ({
+    managerId: row.manager_id as string,
+    periodMonth: row.period_month as string,
+    currency: row.effect_currency as Currency,
+    earned: row.earned as string,
+  }))
+}
+
+export async function readProjectNetProfit(
+  db: Db,
+  filter: { projectId?: string },
+): Promise<ProjectNetProfitRow[]> {
+  const { rows } = await db.execute(projectNetProfitSql(filter))
+  return rows.map((row) => ({
+    projectId: row.project_id as string,
+    periodMonth: row.period_month as string,
+    currency: row.effect_currency as Currency,
+    netProfit: row.net_profit as string,
+  }))
+}
