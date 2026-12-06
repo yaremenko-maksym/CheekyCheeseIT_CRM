@@ -15,6 +15,7 @@ import {
   CircleCheck,
   FileSignature,
   FileX,
+  LoaderCircle,
   Printer,
   RotateCw,
   Share2,
@@ -124,6 +125,7 @@ const C = {
   noticeTitle: 'text-[20px] leading-[26px] font-semibold tracking-[-0.01em]',
   noticeHelp: 'mt-1 text-[15px] leading-5 text-muted-foreground',
   retry: 'mt-3',
+  spin: 'animate-spin motion-reduce:animate-none',
   enter: 'motion-safe:animate-in motion-safe:fade-in-0 motion-safe:duration-200',
   summary: 'grid min-h-[108px] content-center gap-3 p-4 break-inside-avoid sm:p-6 print:px-0',
   pill: 'inline-flex items-center gap-1.5 justify-self-start rounded-full bg-surface px-2 py-1 print:bg-transparent print:px-0',
@@ -210,17 +212,19 @@ export function PublicInvoicePage({ transactionId }: { transactionId: string }) 
       icon: <WifiOff aria-hidden className={C.noticeIcon} />,
     },
     service: {
-      title: t`Не вдалося перевірити рахунок`,
+      title: t`Сервіс перевірки тимчасово недоступний`,
       help: t`Спробуйте ще раз пізніше.`,
       icon: <CircleAlert aria-hidden className={C.noticeIcon} />,
     },
   }
   // Stryker disable next-line all: a Lingui macro needs a literal argument.
   const retryLabel = t({ message: 'Повторити', context: 'public-invoice' })
-  const announcement = loading ? t`Перевіряємо рахунок` : failure ? notices[failure].title : ''
+  // A pending Retry keeps its label; the -ing word goes only to the status region.
+  const announcement =
+    loading || (failure && busy) ? t`Перевіряємо рахунок` : failure ? notices[failure].title : ''
 
   return (
-    <div className={C.page}>
+    <div data-testid="invoice-verify-page" className={C.page}>
       <header className={C.header}>
         <div className={cn(COLUMN, C.bar)}>
           <div className={C.brand}>
@@ -271,9 +275,18 @@ export function PublicInvoicePage({ transactionId }: { transactionId: string }) 
                 <Button
                   className={cn(ACTION, C.retry)}
                   aria-disabled={busy || undefined}
+                  aria-busy={busy || undefined}
                   onClick={onRetry}
                 >
-                  <RotateCw aria-hidden />
+                  {busy ? (
+                    <LoaderCircle
+                      aria-hidden
+                      data-testid="invoice-verify-retry-spinner"
+                      className={C.spin}
+                    />
+                  ) : (
+                    <RotateCw aria-hidden />
+                  )}
                   {retryLabel}
                 </Button>
               )}
@@ -299,7 +312,7 @@ function InvoiceDocument({ invoice, checkedAt }: { invoice: PublicVerify; checke
     t`Сторона`,
     t({ message: 'Підписант', context: 'public-invoice' }),
     t({ message: 'Дата підпису', context: 'public-invoice' }),
-    t`Хеш PDF (8)`,
+    t`Хеш PDF`,
   ]
   // Stryker restore all
 
