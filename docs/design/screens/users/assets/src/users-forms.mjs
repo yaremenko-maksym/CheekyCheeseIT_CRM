@@ -134,7 +134,7 @@ const techField = (tags = ['React', 'TypeScript']) =>
     .map((t) => `<span class="pill" style="height:28px;font-size:14px">${t}</span>`)
     .join(
       '',
-    )}<span class="ph" style="font-size:16px">Почніть вводити: React, Node.js…</span></div></div>`
+    )}<span class="ph" style="font-size:16px">Почніть вводити: React, Node.js</span></div></div>`
 
 const hrField = `<div class="field"><label>HR</label>${personChips(['Ірина Мельник'])}<button type="button" class="btn ghost" style="justify-content:flex-start;height:44px;padding:0;color:var(--primary);font-weight:500">${icon('plus', { size: 18 })}Додати HR</button></div>`
 const channel = (locked) =>
@@ -395,7 +395,7 @@ export function stepContract({ saving = false, failed = false, alert = '' } = {}
   const text = `<p style="margin:0 0 10px;font-weight:600">ДОГОВІР ПРО НАДАННЯ ПОСЛУГ № ${tok('number')}</p>
   <p style="margin:0 0 10px">${tok('city')}, ${tok('date')}</p>
   <p style="margin:0 0 10px">Фізична особа-підприємець ${tok('legalName')}, що зареєстрована за адресою ${tok('registrationAddress')}, надалі «Виконавець», з однієї сторони, та Замовник, з іншої сторони, уклали цей договір про таке.</p>
-  <p style="margin:0">1. Предмет договору. Виконавець надає послуги з розробки програмного забезпечення…</p>`
+  <p style="margin:0">1. Предмет договору. Виконавець надає послуги з розробки програмного забезпечення.</p>`
   // R4-23: neutral icon — a green check would read as «signed» while the contract is only a draft
   const head = `<div class="row" style="gap:10px;padding:2px 0 6px"><span style="color:var(--muted-fg)">${icon('file-text', { size: 20 })}</span><div class="t-head">Контракт</div></div>`
   return `${head}${failed ? contractFailAlert : alert}<div class="field"><label for="ce">Текст контракту</label><div id="ce" role="textbox" aria-multiline="true"${saving ? ' aria-readonly="true"' : ''} style="padding:12px 14px;border-radius:12px;background:${saving ? 'var(--bg)' : 'var(--surface)'};border:1px solid var(--input-border);font-size:15px;line-height:22px;max-height:320px;overflow:hidden${saving ? ';color:var(--muted-fg)' : ''}">${text}</div><div class="hint">Поля в {{дужках}} заповняться з профілю користувача.</div></div>

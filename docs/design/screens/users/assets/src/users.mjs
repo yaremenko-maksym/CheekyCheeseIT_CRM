@@ -249,13 +249,14 @@ export function userRow(
   // R6-35 / R4-11: an optimistic restore shows a spinner in the trailing slot until the server answers
   const slot = busy
     ? '<span role="status" aria-label="Відновлюємо" style="width:44px;height:44px;margin-right:4px;display:grid;place-items:center;flex:none"><span style="width:18px;height:18px;border-radius:9px;border:2px solid var(--input-border);border-top-color:var(--primary)"></span></span>'
-    : !trigger
-      ? ''
-      : hasActions(x)
-        ? x.archived
-          ? restoreBtn(x)
-          : moreBtn(x)
-        : '<span aria-hidden="true" style="width:48px;flex:none"></span>'
+    : // SOL-D-7: an archived row shows «Відновити» on every class, the phone list included.
+      x.archived && hasActions(x)
+      ? restoreBtn(x)
+      : !trigger
+        ? ''
+        : hasActions(x)
+          ? moreBtn(x)
+          : '<span aria-hidden="true" style="width:48px;flex:none"></span>'
   const row = `<div class="lrow two" data-row${x === LONG ? ' data-atypical' : ''} style="padding:0;gap:0;--inset:64px;background:${bg}${swipe ? ';transform:translateX(-176px)' : ''}">
   <a href="#" aria-label="${label}"${selected ? ' aria-current="true"' : ''} style="flex:1;min-width:0;display:grid;grid-template-columns:${added ? '36px minmax(0,1fr) auto auto' : PHONE_TRACKS};column-gap:8px;align-items:start;padding:12px ${trigger ? 4 : 16}px 12px 16px;color:inherit;text-decoration:none;min-height:64px">
   <span data-track="avatar" style="grid-row:span 2">${avatar(x, 36)}</span><span data-track="name" class="t-body trunc" style="grid-column:${x.self ? 2 : '2/4'};font-weight:500;${x.archived ? 'color:var(--muted-fg)' : ''}">${x.name}</span>${x.self ? `<span data-track="self" style="display:flex">${youPill}</span>` : ''}${added ? `<span data-track="added" data-edge="end" class="t-cap muted num" style="text-align:right;white-space:nowrap">${time}</span>` : ''}
