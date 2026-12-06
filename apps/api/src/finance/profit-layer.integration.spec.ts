@@ -66,22 +66,38 @@ const income = { seniorSharePercent: 26, dropSharePercent: 0 }
 const adminIncome = { seniorSharePercent: 0, dropSharePercent: 10 }
 const JANUARY = { periodMonth: '2027-01', txDate: new Date('2027-01-12T12:00:00Z') }
 
-// Counted, December 2026 USD — earned 370 + 90 − 50 − 150 − 20 = 240.
+// Counted, December 2026 USD — earned 370 + 90 + 37 − 50 − 20 = 427.
 const COUNTED_DEC: Row[] = [
   // 1000 × (100 − 26)% = 740 company take; × 50% = 370.
   row('21', { type: 'SENIOR_INCOME', amount: '1000', receiverId: SENIOR, ...income }),
   // 200 × (100 − 0 − 10)% = 180; × 50% = 90.
   row('22', { type: 'ADMIN_INCOME', amount: '200', ...adminIncome }),
   row('23', { type: 'EXPENSE', amount: '100', expenseScope: 'PROJECT' }),
-  // A junior salary counts when booked (PENDING, design §4.2): −300 × 50%.
-  row('24', { type: 'SALARY', amount: '300', status: 'PENDING', receiverId: JUNIOR }),
   // A manager-settlement expense is charged to earned (design §4.6); never to a project.
   row('25', { type: 'EXPENSE', amount: '40', expenseScope: 'MANAGER_SETTLEMENT' }),
+  // PENDING_PAYMENT (linked to a payout request) is still accepted: 100 × 74% = 74; × 50% = 37.
+  row('26', { type: 'SENIOR_INCOME', amount: '100', status: 'PENDING_PAYMENT', ...income }),
+]
+
+// Counted for the project only: an income with no manager snapshot. 200 × 90% = 180 on P1.
+const PROJECT_ONLY_DEC: Row[] = [
+  row('27', {
+    type: 'ADMIN_INCOME',
+    amount: '200',
+    ...adminIncome,
+    managerId: null,
+    managerSharePercent: null,
+  }),
 ]
 
 // December 2026 rows that must change nothing, though each carries MANAGER at 50% on P1.
 const CLOSING_ROW = id('33')
+// The production shape of a settle-in-place (pending-settlement-tx.util.ts): the IOU row itself
+// flips to SENIOR_INCOME with null share snapshots and is both source and closing row.
+const FLIPPED_IOU_ROW = id('47')
 const EXCLUDED_DEC: Row[] = [
+  // Owner decision D1 (2026-12-06): a junior salary counts once accepted, not while PENDING.
+  row('24', { type: 'SALARY', amount: '300', status: 'PENDING', receiverId: JUNIOR }),
   // Cash: the senior IOU of income 21, and a payout.
   row('31', { type: 'SENIOR_PENDING_PAYOUT', amount: '260', receiverId: SENIOR }),
   row('32', { type: 'PAYOUT', amount: '100', receiverId: SENIOR }),
@@ -113,6 +129,24 @@ const EXCLUDED_DEC: Row[] = [
   row('41', { type: 'DROP_INCOME', amount: '100', seniorSharePercent: 0, dropSharePercent: null }),
   row('42', { type: 'SENIOR_INCOME', amount: '100', status: 'PENDING', ...income }),
   row('43', { type: 'DIVIDEND_TO_ADMIN', amount: '100' }),
+  // No current writer sets these statuses; a row that holds one is not accepted.
+  row('44', { type: 'SENIOR_INCOME', amount: '100', status: 'LOCKED', ...income }),
+  row('45', { type: 'SENIOR_INCOME', amount: '100', status: 'PENDING_CASH_CONFIRM', ...income }),
+  // A junior salary without a manager snapshot is a profit row of nobody's earned.
+  row('46', {
+    type: 'SALARY',
+    amount: '300',
+    receiverId: JUNIOR,
+    managerId: null,
+    managerSharePercent: null,
+  }),
+  row('47', {
+    type: 'SENIOR_INCOME',
+    amount: '260',
+    receiverId: SENIOR,
+    seniorSharePercent: null,
+    dropSharePercent: null,
+  }),
 ]
 
 const COUNTED_OTHER: Row[] = [
@@ -143,7 +177,7 @@ const COUNTED_OTHER: Row[] = [
   row('71', { type: 'ADMIN_INCOME', amount: '1000', projectId: P2, managerId: MANAGER_2 }),
 ]
 
-const ALL_ROWS = [...COUNTED_DEC, ...EXCLUDED_DEC, ...COUNTED_OTHER].map((r) =>
+const ALL_ROWS = [...COUNTED_DEC, ...PROJECT_ONLY_DEC, ...EXCLUDED_DEC, ...COUNTED_OTHER].map((r) =>
   // The fixtures above spell only the snapshots that matter; every other income gets full ones.
   r.type === 'ADMIN_INCOME' && r.seniorSharePercent === undefined ? { ...r, ...adminIncome } : r,
 )
@@ -195,16 +229,19 @@ describe.skipIf(!hasDatabaseUrl())('Profit layer read (real DB, PR 6)', () => {
     })
     await db.insert(projects).values([project(P1, MANAGER), project(P2, MANAGER_2)])
     await db.insert(transactions).values(ALL_ROWS)
-    // Income 21's senior IOU, settled in place by row 33 (pending-settlement-tx.util.ts).
-    await db.insert(pendingObligations).values({
+    const settled = (source: string, closing: string): typeof pendingObligations.$inferInsert => ({
       creditorUserId: SENIOR,
       debtorType: 'ADMIN',
-      sourceTransactionId: id('21'),
-      closingTransactionId: CLOSING_ROW,
+      sourceTransactionId: source,
+      closingTransactionId: closing,
       amount: '260',
       currency: 'USD',
       status: 'PAID',
     })
+    // Income 21's senior IOU closed by row 33, and the production shape: row 47 closes itself.
+    await db
+      .insert(pendingObligations)
+      .values([settled(id('21'), CLOSING_ROW), settled(FLIPPED_IOU_ROW, FLIPPED_IOU_ROW)])
   }, 30_000)
 
   afterAll(async () => {
@@ -231,7 +268,7 @@ describe.skipIf(!hasDatabaseUrl())('Profit layer read (real DB, PR 6)', () => {
         expenseScope: r.expense_scope as ExpenseScope | null,
         receiverRole: receiverId === null ? null : ROLE_OF[receiverId],
         managerId: r.manager_id as string | null,
-        closesObligation: r.id === CLOSING_ROW,
+        closesObligation: r.id === CLOSING_ROW || r.id === FLIPPED_IOU_ROW,
       })
       expect({ id: r.id, cls: r.cls }).toEqual({ id: r.id, cls: expected })
     }
@@ -241,7 +278,7 @@ describe.skipIf(!hasDatabaseUrl())('Profit layer read (real DB, PR 6)', () => {
     expect(await readManagerEarned(db, { managerId: MANAGER })).toEqual([
       // Currency sorts in enum order (USDT, USD, EUR, UAH).
       { managerId: MANAGER, periodMonth: '2026-12', currency: 'USDT', earned: '3.30000033' },
-      { managerId: MANAGER, periodMonth: '2026-12', currency: 'USD', earned: '240' },
+      { managerId: MANAGER, periodMonth: '2026-12', currency: 'USD', earned: '427' },
       { managerId: MANAGER, periodMonth: '2027-01', currency: 'USD', earned: '-313' },
     ])
   })
@@ -256,9 +293,10 @@ describe.skipIf(!hasDatabaseUrl())('Profit layer read (real DB, PR 6)', () => {
   })
 
   it('nets a project: income and project expense only, no salary, no settlement', async () => {
+    // December USD: 740 + 180 + 74 + 180 (row 27, no manager) − 100 = 1074.
     expect(await readProjectNetProfit(db, { projectId: P1 })).toEqual([
       { projectId: P1, periodMonth: '2026-12', currency: 'USDT', netProfit: '10.000001' },
-      { projectId: P1, periodMonth: '2026-12', currency: 'USD', netProfit: '820' },
+      { projectId: P1, periodMonth: '2026-12', currency: 'USD', netProfit: '1074' },
       { projectId: P1, periodMonth: '2027-01', currency: 'USD', netProfit: '-426' },
     ])
   })
