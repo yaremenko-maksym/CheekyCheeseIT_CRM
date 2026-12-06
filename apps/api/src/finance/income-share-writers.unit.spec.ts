@@ -28,7 +28,11 @@ vi.mock('./onchain-tx', async (importOriginal) => ({
 }))
 vi.mock('./receipt.util', () => ({ assertReceiptDocumentBindable: vi.fn(async () => undefined) }))
 vi.mock('./company-obligations.util', () => ({
-  bookCompanyObligations: vi.fn(async () => undefined),
+  bookCompanyObligations: vi.fn(async () => ({
+    seniorAmount: null,
+    dropAmount: null,
+    retainedAmount: 0,
+  })),
 }))
 
 const PROJECT_ID = 'f0000000-0000-4000-8000-000000000002'
@@ -358,7 +362,7 @@ describe('AC 2: the company keeps gross × (1 − senior% − drop%), money-exac
     await applyDropProjectPayout(
       dbtx as never,
       {} as never,
-      { incomeAmount: String(row['amount']) },
+      { incomeAmount: String(row['amount']), seniorId: null },
       [{ ...row, id: 'inc-1', projectId: PROJECT_ID } as unknown as PaidIncomeTx],
       ADMIN,
       'req-1',
