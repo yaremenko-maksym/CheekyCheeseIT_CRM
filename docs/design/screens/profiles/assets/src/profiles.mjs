@@ -2,7 +2,13 @@
 // One generator for the whole frame matrix. Built from the Foundation v2 primitives at 6b6c6dcf4: phone chrome,
 // top bar, tab bar, tablet rail, desktop sidebar, the record-detail section anatomy (detail.mjs), the money-edit
 // confirm (money-form.mjs), the offline banner. Sample data is invented.
-import { icon, page, phone, safeBottom } from '../../../_foundation/assets/src/base.mjs'
+import {
+  icon,
+  page,
+  phone,
+  safeBottom,
+  snackbar as snack,
+} from '../../../_foundation/assets/src/base.mjs'
 import { TABBAR_H, tabBar, topBar } from '../../../_foundation/assets/src/mobile.mjs'
 import { offlineBanner } from '../../../_foundation/assets/src/mobile-overlays.mjs'
 import { moneyEditConfirm } from '../../../_foundation/assets/src/money-form.mjs'
@@ -635,8 +641,11 @@ function floatPos(w) {
     ? `left:12px;right:12px;bottom:${TABBAR_H + safeBottom(w) + 16}px`
     : `right:24px;bottom:${isWide(w) ? 24 : 40}px;width:380px`
 }
+// Owner R1: the foundation snackbar (one line, no icon, bottom centre on every width, 16 px gutters).
 function snackbar(w) {
-  return `<div data-ov class="toast" role="status" data-snackbar="6000" style="position:absolute;${floatPos(w)};z-index:44;min-height:56px;overflow:hidden;display:flex;align-items:center;gap:12px;padding:0 8px 0 14px"><span style="color:var(--positive);display:grid">${icon('circle-check', { size: 20 })}</span><span class="grow t-sub">${c('savedPhone')}</span><button type="button" class="btn ghost" style="color:var(--primary);min-height:44px;padding:0 10px;font-size:15px">${c('undo')}</button><i style="position:absolute;left:0;bottom:0;height:2px;width:62%;background:var(--primary);opacity:0.7"></i></div>`
+  return snack(c('savedPhone'), c('undo'), {
+    bottom: isPhone(w) ? TABBAR_H + safeBottom(w) + 8 : 24,
+  })
 }
 // The upload pill (foundation §11 pill geometry): one button, icon + title + muted meta, accent action last.
 function uploadPill(w, kind) {

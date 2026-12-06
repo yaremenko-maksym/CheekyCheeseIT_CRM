@@ -124,6 +124,11 @@ The contract editor (fill form, PDF preview, action bar), the resume intake, ver
 
 ## Open questions
 
+> **Owner 2026-12-05: the three points below are CONFIRMED as drawn** (section-level edit, money through «Було /
+> Стане»; the note and project passwords save at once with «Скасувати»). Security review at implementation. Undo
+> only where an endpoint can undo for that role (design rule); the coder checks each endpoint before drawing «Скасувати».
+> Snackbars follow the foundation snackbar (owner R1: one line, no icon, bottom centre, 16 px gutters).
+
 - **Admin «Редагувати» sheet.** Today ADMIN edits name, role, salary and requisites in one `UserDialog`. Recommendation: section-level «Змінити» opening the matching group of that dialog, with money groups going through the confirm; role stays in «Інші дії». Needs the owner's OK because it changes where the role change lives.
 - **Admin note class.** Treated as non-money (saves at once with undo). Recommendation: keep.
 - **Project passwords edit (HR, ADMIN on a JUNIOR).** Treated as non-money with undo. A password is a credential, not money; recommendation: keep, and the undo restores the previous secret server-side only.
