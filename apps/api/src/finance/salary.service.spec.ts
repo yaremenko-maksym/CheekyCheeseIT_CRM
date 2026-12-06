@@ -82,7 +82,7 @@ describe('SalaryService.resolveHrAccountantSalaryReceivers', () => {
   })
 })
 
-describe('SalaryService.resolveJuniorSalaryReceivers', () => {
+describe('SalaryService.resolveJuniorSalaryPopulation (receivers)', () => {
   const junior = (over: Row = {}) => ({
     id: 'jr-1',
     email: 'jr@x.io',
@@ -109,7 +109,7 @@ describe('SalaryService.resolveJuniorSalaryReceivers', () => {
         },
       ],
     })
-    expect(await svc.resolveJuniorSalaryReceivers()).toEqual([
+    expect((await svc.resolveJuniorSalaryPopulation()).receivers).toEqual([
       {
         id: 'jr-1',
         email: 'jr@x.io',
@@ -133,7 +133,7 @@ describe('SalaryService.resolveJuniorSalaryReceivers', () => {
         { user: junior({ id: 'jr-4' }), project: null },
       ],
     })
-    expect(await svc.resolveJuniorSalaryReceivers()).toEqual([])
+    expect((await svc.resolveJuniorSalaryPopulation()).receivers).toEqual([])
   })
 
   it('counts a junior on two projects once — the first membership wins', async () => {
@@ -143,7 +143,7 @@ describe('SalaryService.resolveJuniorSalaryReceivers', () => {
         { user: junior(), project: project({ id: 'p-2', name: 'Beta' }) },
       ],
     })
-    const out = await svc.resolveJuniorSalaryReceivers()
+    const out = (await svc.resolveJuniorSalaryPopulation()).receivers
     expect(out.map((r) => r.projectId)).toEqual(['p-1'])
   })
 
@@ -159,7 +159,7 @@ describe('SalaryService.resolveJuniorSalaryReceivers', () => {
         { user: junior(), project: project({ id: 'p-2', ...override('450') }) },
       ],
     })
-    const out = await svc.resolveJuniorSalaryReceivers()
+    const out = (await svc.resolveJuniorSalaryPopulation()).receivers
     expect(out.map((r) => [r.monthlySalary, r.salaryOverrideConflict])).toEqual([['450.00', false]])
   })
 
@@ -170,7 +170,7 @@ describe('SalaryService.resolveJuniorSalaryReceivers', () => {
         { user: junior(), project: project({ id: 'p-2', ...override(null) }) },
       ],
     })
-    const out = await svc.resolveJuniorSalaryReceivers()
+    const out = (await svc.resolveJuniorSalaryPopulation()).receivers
     expect(out.map((r) => [r.monthlySalary, r.salaryOverrideConflict, r.projectId])).toEqual([
       ['300.00', true, 'p-1'],
     ])
@@ -183,7 +183,7 @@ describe('SalaryService.resolveJuniorSalaryReceivers', () => {
         { user: junior(), project: project({ id: 'p-2', status: 'DRAFT', ...override('9') }) },
       ],
     })
-    const out = await svc.resolveJuniorSalaryReceivers()
+    const out = (await svc.resolveJuniorSalaryPopulation()).receivers
     expect(out.map((r) => [r.monthlySalary, r.salaryOverrideConflict])).toEqual([['450.00', false]])
   })
 
@@ -197,7 +197,7 @@ describe('SalaryService.resolveJuniorSalaryReceivers', () => {
         },
       ],
     })
-    expect(await svc.resolveJuniorSalaryReceivers()).toEqual([])
+    expect((await svc.resolveJuniorSalaryPopulation()).receivers).toEqual([])
   })
 
   it('keeps the order of first appearance across juniors', async () => {
@@ -208,7 +208,7 @@ describe('SalaryService.resolveJuniorSalaryReceivers', () => {
         { user: junior({ id: 'jr-b' }), project: project({ id: 'p-2' }) },
       ],
     })
-    const out = await svc.resolveJuniorSalaryReceivers()
+    const out = (await svc.resolveJuniorSalaryPopulation()).receivers
     expect(out.map((r) => r.id)).toEqual(['jr-b', 'jr-a'])
   })
 })
@@ -352,7 +352,7 @@ describe('SalaryService.resolveSalaryMonthGap', () => {
           { user: jrNoSalary, project: activeProject('p-b', second) },
         ],
       })
-      expect(await svc.resolveJuniorSalaryReceivers()).toEqual([])
+      expect((await svc.resolveJuniorSalaryPopulation()).receivers).toEqual([])
       expect(await svc.resolveSalaryMonthGap('2026-12')).toEqual({
         month: '2026-12',
         missing: [missingSalaryEntry],
@@ -367,9 +367,9 @@ describe('SalaryService.resolveSalaryMonthGap', () => {
         { user: jrNoSalary, project: activeProject('p-b', '800') },
       ],
     })
-    expect((await svc.resolveJuniorSalaryReceivers()).map((r) => r.monthlySalary)).toEqual([
-      '800.00',
-    ])
+    expect(
+      (await svc.resolveJuniorSalaryPopulation()).receivers.map((r) => r.monthlySalary),
+    ).toEqual(['800.00'])
     expect(await svc.resolveSalaryMonthGap('2026-12')).toEqual({
       month: '2026-12',
       missing: [{ ...missingSalaryEntry, expectedAmount: 800, reason: null }],

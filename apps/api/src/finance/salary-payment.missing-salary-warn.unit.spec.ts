@@ -41,10 +41,10 @@ describe('SalaryPaymentService.createMonthlySalaries — junior without a salary
     await h.svc.createMonthlySalaries('2026-12')
     expect(warnSpy.mock.calls).toEqual([
       [
-        'createMonthlySalaries: no SALARY row for junior jr-1 month=2026-12 — MISSING_MONTHLY_SALARY',
+        'createMonthlySalaries: no resolvable monthly salary for junior jr-1 month=2026-12 — MISSING_MONTHLY_SALARY',
       ],
       [
-        'createMonthlySalaries: no SALARY row for junior jr-2 month=2026-12 — MISSING_MONTHLY_SALARY',
+        'createMonthlySalaries: no resolvable monthly salary for junior jr-2 month=2026-12 — MISSING_MONTHLY_SALARY',
       ],
     ])
     expect(h.transaction).not.toHaveBeenCalled()

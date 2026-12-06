@@ -186,7 +186,7 @@ describe('createMonthlySalaries — MED-1: an archived JUNIOR gets no salary eit
     return {
       leftAt: null,
       user,
-      // SR-H-1 (task-project-draft-status): `resolveJuniorSalaryReceivers`
+      // SR-H-1 (task-project-draft-status): `resolveJuniorSalaryPopulation`
       // now also skips a non-ACTIVE project — this file tests the
       // ARCHIVAL axis specifically, so every fixture here means "a
       // confirmed, ordinary project" unless a test overrides it.

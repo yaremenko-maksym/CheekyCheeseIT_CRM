@@ -75,7 +75,7 @@ export class CredentialsService {
 
     // SR-M-1 (security-review round 3, task-project-draft-status): a JUNIOR
     // seated on a DRAFT/REJECTED project (ProjectsService.addMember does not
-    // gate on status — see resolveJuniorSalaryReceivers's SR-H-1 comment for
+    // gate on status — see resolveJuniorSalaryPopulation's SR-H-1 comment for
     // why the fix lives elsewhere, not there) must not see its credentials —
     // the project card itself already 404s that same JUNIOR
     // (ProjectsService.assertAccess), so this endpoint gave a different

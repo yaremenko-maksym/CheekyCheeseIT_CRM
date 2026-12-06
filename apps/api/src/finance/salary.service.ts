@@ -230,8 +230,10 @@ export class SalaryService {
   }
 
   /**
-   * JUNIORs on an active project membership — salary = project override ??
-   * user default.
+   * The cron's junior population, split: `receivers` the cron accrues, `withoutSalary` the ones
+   * it must not (no resolvable amount) and the gap report must still list. One read, so the two
+   * lists can never disagree about who is an active junior. JUNIORs on an active membership of an
+   * ACTIVE project; the amount follows the AC 2 rule (`resolveJuniorSalaryAmount`).
    *
    * task-salary-company-account: the LOCKED-until-validated-income mechanic is
    * GONE — juniors always get a PENDING salary regardless of whether the
@@ -275,15 +277,6 @@ export class SalaryService {
    * check below rather than living in the query. `project.status` is read
    * off the SAME already-fetched `with: { project }` relation this resolver
    * already loads — no extra query.
-   */
-  async resolveJuniorSalaryReceivers(): Promise<JuniorSalaryReceiver[]> {
-    return (await this.resolveJuniorSalaryPopulation()).receivers
-  }
-
-  /**
-   * The cron's junior population, split: `receivers` the cron accrues, `withoutSalary` the ones
-   * it must not (no resolvable amount) and the gap report must still list. One read, so the two
-   * lists can never disagree about who is an active junior.
    */
   async resolveJuniorSalaryPopulation(): Promise<{
     receivers: JuniorSalaryReceiver[]

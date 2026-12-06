@@ -21,20 +21,6 @@ export type ManagerShareResnapshot = {
   audit: { before: ManagerShareSnapshot; after: ManagerShareSnapshot }
 }
 
-/**
- * Manager-role plan PR 5a, AC 4: an ADMIN edit re-snapshots the manager share only when it moves
- * an income row to another project or moves its `periodMonth` across the cutoff; every other edit
- * keeps the stored snapshot (AC 3: a reassignment or a changed percent never rewrites a row by
- * itself). Returns `null` when nothing is re-snapshotted. The new snapshot is resolved from the
- * project as it is now, on `conn`: the edit's own transaction (CR-L-2 / SR-L-1, #1578).
- *
- * No edit path changes `projectId` today; `projectId` is accepted so the rule has one home when
- * one does. The PR 7a clause (the income's IOU and cash rows) is not handled here.
- *
- * PR 5c: a PROJECT-scope EXPENSE follows the same project rule. A SALARY moved across the cutoff
- * is re-derived from the junior's projects for its (new) salary month. A MANAGER_SETTLEMENT keeps
- * the manager ADMIN set on it; GENERAL and legacy expenses carry none.
- */
 type ResnapshotRow = {
   type: string
   projectId: string | null
@@ -60,6 +46,20 @@ export function managerShareResnapshotApplies(
   return projectMoved || change.periodMonthMoved
 }
 
+/**
+ * Manager-role plan PR 5a, AC 4: an ADMIN edit re-snapshots the manager share only when it moves
+ * an income row to another project or moves its `periodMonth` across the cutoff; every other edit
+ * keeps the stored snapshot (AC 3: a reassignment or a changed percent never rewrites a row by
+ * itself). Returns `null` when nothing is re-snapshotted. The new snapshot is resolved from the
+ * project as it is now, on `conn`: the edit's own transaction (CR-L-2 / SR-L-1, #1578).
+ *
+ * No edit path changes `projectId` today; `projectId` is accepted so the rule has one home when
+ * one does. The PR 7a clause (the income's IOU and cash rows) is not handled here.
+ *
+ * PR 5c: a PROJECT-scope EXPENSE follows the same project rule. A SALARY moved across the cutoff
+ * is re-derived from the junior's projects for its (new) salary month. A MANAGER_SETTLEMENT keeps
+ * the manager ADMIN set on it; GENERAL and legacy expenses carry none.
+ */
 export async function resnapshotManagerShare(
   conn: DrizzleTx,
   row: ResnapshotRow & {

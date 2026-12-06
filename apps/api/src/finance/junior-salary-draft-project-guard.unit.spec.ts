@@ -2,7 +2,7 @@
  * security-review round 3 (SR-H-1, task-project-draft-status). `assertProjectActive`
  * (Д2) sits on the 4 income-CREATION entry points in transactions.service.ts —
  * it does NOT sit on the monthly salary cron, which mints money by a completely
- * different path: `resolveJuniorSalaryReceivers` walks `project_members` through
+ * different path: `resolveJuniorSalaryPopulation` walks `project_members` through
  * a relational `with: { project }` and never asked the project's own status.
  *
  * The path is reachable end to end: `ProjectsService.addMember` does not check
@@ -14,12 +14,12 @@
  *
  * Same fix location as the precedent this file's sibling
  * (`salary-archived-receiver.unit.spec.ts`) already established for the
- * archived-junior case: the check belongs in `resolveJuniorSalaryReceivers`'s
+ * archived-junior case: the check belongs in `resolveJuniorSalaryPopulation`'s
  * LOOP (Drizzle's relational query API cannot filter `project_members` parent
  * rows by the related `project.status` column), not in `addMember` — see that
  * file's MED-1 section + this fix's own comment in transactions.service.ts.
  *
- * `resolveJuniorSalaryReceivers` is private — exercised indirectly through
+ * `resolveJuniorSalaryPopulation` is exercised here indirectly, through
  * `createMonthlySalaries`, the SAME real entry point security-review used to
  * prove the gap (mocks only the DB driver, never the service under test).
  */

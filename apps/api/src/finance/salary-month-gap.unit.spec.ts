@@ -261,7 +261,7 @@ function juniorMember(
   user: AnyRow,
   project: AnyRow = { id: 'proj-1', name: 'Proj One', financeSettings: null },
 ): AnyRow {
-  // SR-H-1 (task-project-draft-status): `resolveJuniorSalaryReceivers` now
+  // SR-H-1 (task-project-draft-status): `resolveJuniorSalaryPopulation` now
   // skips a membership whose project is not ACTIVE. Every fixture in this
   // file predates that check and means "a confirmed, ordinary project" —
   // defaulting `status` here (merged so an explicit caller override, e.g. a
@@ -785,7 +785,7 @@ describe('getSalaryMonthGapReport — AC5: exactly the configured-and-missing, n
   // mutation-gate: pins the JUNIOR resolver's relational-query SHAPE itself —
   // a stub that ignores `findMany`'s arguments and returns canned rows
   // regardless cannot tell an emptied `with` from the real one.
-  it('resolveJuniorSalaryReceivers requests the isNull(leftAt) filter and the user+project(+financeSettings) relational shape', async () => {
+  it('resolveJuniorSalaryPopulation requests the isNull(leftAt) filter and the user+project(+financeSettings) relational shape', async () => {
     const { svc, getProjectMembersArgs } = makeService({ activeMembers: [] })
     await svc.getSalaryMonthGapReport(user('ADMIN'), MONTH)
     const args = getProjectMembersArgs()

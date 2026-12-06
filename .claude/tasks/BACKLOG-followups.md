@@ -9128,9 +9128,10 @@ Two related gaps from the same review:
   whether the amount should read the month's memberships too.
 - A junior who switches projects mid-month with two different managers gets an empty manager snapshot (mixed
   managers); ADMIN sets it through the row edit. Option: prefer the project still open at month end.
-  **Verify:** a decision is recorded (ADR or backlog note); if built, a unit test attributes a past month to the
-  manager of that month after the manager changed, a test pins which memberships the amount reads, and a test pins
-  the mid-month switch case.
+
+**Verify:** a decision is recorded (ADR or backlog note); if built, a unit test attributes a past month to the
+manager of that month after the manager changed, a test pins which memberships the amount reads, and a test pins
+the mid-month switch case.
 
 Sources: PR #1598 review round 1, task-1598-fix2 item 2; round 2 SPEC-L-6, SO2-4.
 

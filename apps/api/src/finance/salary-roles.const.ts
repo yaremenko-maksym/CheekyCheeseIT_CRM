@@ -3,7 +3,7 @@ import type { SessionUser } from '@crm/shared'
 /**
  * Roles the monthly SALARY cron (`createMonthlySalaries`) actually processes
  * — mirrors exactly what `resolveHrAccountantSalaryReceivers` /
- * `resolveJuniorSalaryReceivers` target, kept as an explicit named set (not
+ * `resolveJuniorSalaryPopulation` target, kept as an explicit named set (not
  * re-derived from those two methods' names) so both the E-5 gap report and
  * the E-6 `mySalaryState` computation in `getSeniorSummary` can ask "is this
  * role one the cron ever accrues to" without a role-by-role reimplementation.
@@ -21,7 +21,7 @@ import type { SessionUser } from '@crm/shared'
  * through that call site alone (all 4 mutants survived). A direct
  * membership test on the export is the only way to pin the invariant the
  * docblock above already claims ("mirrors exactly what
- * resolveHrAccountantSalaryReceivers / resolveJuniorSalaryReceivers
+ * resolveHrAccountantSalaryReceivers / resolveJuniorSalaryPopulation
  * target").
  */
 export const CRON_ELIGIBLE_SALARY_ROLES: ReadonlySet<SessionUser['role']> = new Set([

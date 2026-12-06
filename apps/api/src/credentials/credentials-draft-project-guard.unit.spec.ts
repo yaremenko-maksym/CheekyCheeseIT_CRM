@@ -2,7 +2,7 @@
  * security-review round 3 (SR-M-1, task-project-draft-status).
  * `CredentialsService.assertAccess` did not check `project.status` — a
  * JUNIOR seated on a DRAFT/REJECTED project (`ProjectsService.addMember`
- * does not gate on status either — see `resolveJuniorSalaryReceivers`'s
+ * does not gate on status either — see `resolveJuniorSalaryPopulation`'s
  * SR-H-1 comment in transactions.service.ts for why the fix lives in the
  * resolver, not there) could see and reveal that project's credentials even
  * though the project's own card already 404s that same JUNIOR

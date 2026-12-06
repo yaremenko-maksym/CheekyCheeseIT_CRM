@@ -457,16 +457,17 @@ export type PaySalaryDto = z.infer<typeof paySalarySchema>
 //
 // `createMonthlySalaries` (the monthly cron) is the ONLY thing that mints
 // PENDING SALARY rows for HR / ACCOUNTANT (unconditionally, if `monthlySalary`
-// is set) and JUNIOR (via an active project membership, project override ??
-// user default). It always targets "the previous calendar month, right now" —
+// is set) and JUNIOR (via an active membership of an ACTIVE project; amount per
+// the AC 2 rule: `monthlySalary`, unless every active project carries the same
+// `juniorSalaryOverride`). It always targets "the previous calendar month, right now" —
 // there was no way to see a month it silently missed (cron didn't fire, died
 // mid-run, or ran before someone's `monthlySalary` was configured) until this
-// report existed. See the E-5 module comment on
-// `TransactionsService.resolveHrAccountantSalaryReceivers` /
-// `resolveJuniorSalaryReceivers` for why the report's population is drawn
-// from the EXACT SAME query the cron uses (not a hand-duplicated one) — that
-// is what makes "missing" here mean the same thing "missing" means to the
-// cron, not a second, possibly-drifted opinion. For the same reason the
+// report existed. The report's population comes from the same resolvers the
+// cron reads (`SalaryService.resolveHrAccountantSalaryReceivers` /
+// `resolveJuniorSalaryPopulation`), not a hand-duplicated query, so the two
+// cannot drift on who is eligible. It is a superset of what the cron accrues:
+// it also lists juniors with no resolvable amount (reason
+// `MISSING_MONTHLY_SALARY`), whom the cron never accrues. For the same reason the
 // report's DEFAULT month (when `?month` is omitted) is the PREVIOUS calendar
 // month — the one the cron itself would just have targeted — computed by the
 // SAME `previousSalaryMonthKey()` resolver `SalaryCronService` uses
@@ -488,8 +489,8 @@ export const salaryMonthGapQuerySchema = z.object({
 export type SalaryMonthGapQuery = z.infer<typeof salaryMonthGapQuerySchema>
 
 // One person the cron SHOULD have accrued a SALARY for this month but did
-// not. `expectedAmount` mirrors the cron's own resolution (project override
-// ?? user default for JUNIOR; `monthlySalary` for HR/ACCOUNTANT) — always USD
+// not. `expectedAmount` mirrors the cron's own resolution (the AC 2 rule for
+// JUNIOR; `monthlySalary` for HR/ACCOUNTANT) — always USD
 // (the cron never writes any other currency for these rows). `projectId` /
 // `projectName` are set for JUNIOR only (the accrual is per active
 // membership); null for HR/ACCOUNTANT.
