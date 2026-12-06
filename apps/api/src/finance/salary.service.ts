@@ -268,7 +268,8 @@ export class SalaryService {
    * REJECTED) project, and until this check existed this resolver minted
    * them a fresh PENDING salary every month regardless, bypassing
    * `assertProjectActive` entirely (that guard only sits on the 4
-   * income-CREATION entry points in this file — the salary cron is a 5th
+   * income-CREATION entry points in `admin-income.service.ts` and
+   * `senior-drop-income.service.ts` — the salary cron is a 5th
    * door with no fetch+check call site to fuse it into). Per the SAME
    * precedent as the archival check three paragraphs up: the fix belongs in
    * THIS resolver's loop, not in `addMember` — Drizzle's relational API
@@ -313,8 +314,9 @@ export class SalaryService {
       // SR-H-1 — see the method comment: a DRAFT (never agreed) or REJECTED
       // (explicitly declined) project must not mint money, same Д2 rule
       // `assertProjectActive` enforces on the 4 income-creation entry
-      // points. `project.status` comes off the relation already loaded
-      // above — no extra fetch.
+      // points (`admin-income.service.ts`, `senior-drop-income.service.ts`).
+      // `project.status` comes off the relation already loaded above — no
+      // extra fetch.
       if (project.status !== 'ACTIVE') continue
       const entry = byJunior.get(user.id) ?? { user, projects: [] }
       entry.projects.push(project)

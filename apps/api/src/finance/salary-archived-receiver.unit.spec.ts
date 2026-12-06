@@ -12,7 +12,7 @@
  *   was one ordinary ADMIN click.
  *
  * THE RULE BEING ENFORCED (kept verbatim-equivalent to the block above
- * `if (receiver.archivedAt)` in transactions.service.ts — if you change one,
+ * `if (receiver.archivedAt)` in transaction-entry.service.ts — if you change one,
  * change both, because the two drifting apart IS the defect this task spent two
  * review rounds correcting):
  *   the question is whether the write CREATES an entitlement not yet EARNED, or
