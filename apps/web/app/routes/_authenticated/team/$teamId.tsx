@@ -292,7 +292,7 @@ function TeamDetailPage() {
   }
 
   return (
-    <div className="flex flex-col h-full">
+    <div className="flex flex-col h-full" data-testid="team-detail-page">
       <m.div
         className="flex-1 min-h-0 overflow-y-auto space-y-6 px-6 pt-4 pb-6"
         variants={container}

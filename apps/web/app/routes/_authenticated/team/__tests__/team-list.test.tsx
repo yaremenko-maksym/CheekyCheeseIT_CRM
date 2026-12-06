@@ -203,8 +203,11 @@ describe('/team — skeleton and rows are exclusive', () => {
       await tick(ROUTE_PENDING_MINIMUM - 1)
       expect(skeletonOnScreen()).toBe(true)
       expect(screen.queryByText('Команд поки немає')).toBeNull()
+      // The filter bar stays for the whole hold, so the layout does not shift under the skeleton.
+      expect(screen.getByPlaceholderText('Пошук за назвою…')).toBeInTheDocument()
       await tick(1)
       expect(skeletonOnScreen()).toBe(false)
+      expect(screen.queryByPlaceholderText('Пошук за назвою…')).toBeNull()
       expect(screen.getByText('Команд поки немає')).toBeInTheDocument()
     } finally {
       vi.useRealTimers()

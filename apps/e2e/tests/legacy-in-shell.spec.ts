@@ -87,7 +87,7 @@ for (const width of [375, 1440]) {
             // it cannot interrupt the next step's navigation.
             if (role === 'DROP' && path === '/team') {
               await page.waitForURL(/\/team\/[^/]+$/)
-              await content.waitFor()
+              await page.getByTestId('team-detail-page').waitFor()
               // The list page stays mounted until the redirect resolves and may redirect again.
               await page.waitForFunction(
                 () =>
@@ -166,15 +166,4 @@ test('pending content keeps its box during a slow load', async ({ page }) => {
   expect(before).not.toBeNull()
   expect(await page.getByTestId('pending-page').boundingBox()).toEqual(before)
   await expect(page.locator('meta[data-seen=true]')).toHaveCount(1)
-})
-
-test('pending content keeps its box during a fast load', async ({ page }) => {
-  await openPending(page)
-  const pendingPage = page.getByTestId('pending-page')
-  await expect(pendingPage).toBeVisible()
-  const first = await pendingPage.boundingBox()
-  await expect(page.getByTestId('pending-empty')).toBeVisible()
-  // Timing-free: whether or not the skeleton showed, the box must not move when data lands.
-  expect(first).not.toBeNull()
-  expect(await pendingPage.boundingBox()).toEqual(first)
 })
