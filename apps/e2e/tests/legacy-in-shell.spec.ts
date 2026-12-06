@@ -83,9 +83,10 @@ for (const width of [375, 1440]) {
             )
             const content = page.getByTestId('app-content')
             await expect(content.locator(':scope > *').first()).toBeVisible({ timeout: 20_000 })
-            // DROP /team redirects to its own team once the data lands; wait for that redirect so
-            // it cannot interrupt the next step's navigation.
-            if (role === 'DROP' && path === '/team') {
+            // A SENIOR or DROP with a single team is redirected from /team to it once the data lands;
+            // wait for that redirect so it cannot interrupt the next step's navigation (JUNIOR's
+            // seed has no single team, so it stays on the list).
+            if ((role === 'DROP' || role === 'SENIOR') && path === '/team') {
               await page.waitForURL(/\/team\/[^/]+$/)
               await page.getByTestId('team-detail-page').waitFor()
               // The list page stays mounted until the redirect resolves and may redirect again.
