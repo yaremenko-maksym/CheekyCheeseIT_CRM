@@ -113,6 +113,15 @@ focus is on «Не зараз» and Enter does not sign in. When and why it show
 
 ---
 
+### 2.x Dialog footers (owner 2026-12-06)
+
+Tablet and desktop: a dialog or confirm with two footer buttons splits the footer into two equal halves
+(IBM Carbon): the secondary or dismiss action on the left, the primary on the right, labels centred (they may
+wrap). One button keeps its natural width, right-aligned. The phone (bottom sheet) keeps the buttons stacked
+full width, primary on top. The rule lives once in the foundation (`base.mjs`, split-footer rule); the render
+also fails when any child of a dialog, sheet or popover sits outside the container's padding box
+(`_foundation/assets/src/overlay-fit.mjs`).
+
 ## 3. Lists
 
 **List row** (`listrow-variants-375`): 56 px single-line / 64 px minimum with a meta line (it grows when the meta wraps, §12.0), inset separator at 16.

@@ -164,6 +164,14 @@ html,body{background:var(--bg);color:var(--fg);font-family:Inter,system-ui,sans-
 /* owner R2: on a tablet the overlay layer starts under the 24 px status bar (anchored menus and panels keep that
    origin); a centred dialog moves up by half the bar, so it is centred on the whole screen */
 .device > .row.grow :is([style*="top:50%"], .dlg):is([role=dialog], [role=alertdialog], .dlg){top:calc(50% - 12px)!important}
+/* Owner 2026-12-06 (Carbon split footer): from 640 px, a centred dialog's footer of exactly two buttons splits into
+   two equal halves (secondary / dismiss left, primary right, labels centred, never wrapped: both columns take the width of the longer label, so a dialog too narrow for
+   that fails the overlay-fit check and is widened). One button keeps
+   its natural width, right-aligned. Phone sheets keep stacked full-width buttons (below 640 nothing changes). */
+@media (min-width:640px){
+:is([role=dialog],[role=alertdialog]):is(.dlg,[style*="top:50%"]) .row:has(> .btn + .btn):not(:has(> .btn + .btn + .btn)):not(:has(> :not(.btn))){display:grid!important;grid-template-columns:1fr 1fr;justify-content:stretch!important}
+:is([role=dialog],[role=alertdialog]):is(.dlg,[style*="top:50%"]) .row:has(> .btn + .btn):not(:has(> .btn + .btn + .btn)):not(:has(> :not(.btn))) > .btn{width:auto!important;white-space:nowrap;justify-content:center}
+}
 /* owner R1: the one undo snackbar. Bottom centre on every width, 16 px gutters, one line, no icon, timer bar; exactly SNACK_H (52 px) tall, border included */
 .snack{position:absolute;left:16px;right:16px;margin:0 auto;max-width:480px;z-index:60;display:flex;align-items:center;gap:12px;box-sizing:border-box;height:52px;padding:0 4px 0 16px;border-radius:14px;background:oklch(0.2 0.006 85);border:1px solid oklch(0.28 0.006 85);box-shadow:0 10px 30px oklch(0 0 0 / 0.55);font-size:15px;line-height:20px;overflow:hidden}
 .snack .snack-msg{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
