@@ -128,7 +128,7 @@ function confirm(w, pending = false) {
   const go = `<span class="row" style="gap:8px;justify-content:center">${pending ? spin : ''}${c('enter')}</span>`
   const live = pending ? c('entering', 'span', 'class="sr" role="status"') : ''
   const off = pending ? ' dis' : ''
-  const dis = pending ? 'aria-disabled="true"' : ''
+  const dis = pending ? 'aria-disabled="true" aria-busy="true"' : ''
   const desc = c('confirmDesc', 'div', 'id="la-d" class="t-foot muted"')
   if (w < 640)
     return ov(
