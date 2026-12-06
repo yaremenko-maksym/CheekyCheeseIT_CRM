@@ -401,7 +401,7 @@ function compareConfirm(w) {
   const body = `<div class="col" style="gap:32px">${record}${grid}${actions}</div>`
   return ov(
     wide
-      ? `<div class="scrim" style="z-index:80"></div><div role="alertdialog" aria-modal="true" aria-labelledby="me-t" class="dlg">${body}</div>`
+      ? `<div class="scrim" style="z-index:80"></div><div role="alertdialog" aria-modal="true" aria-labelledby="me-t" class="dlg" style="width:min(520px, calc(100% - 48px))">${body}</div>`
       : `<div class="scrim" style="z-index:76"></div><div role="alertdialog" aria-modal="true" aria-labelledby="me-t" style="position:absolute;left:8px;right:8px;bottom:${safeBottom(w) + 8}px;z-index:77;background:var(--popover);border:1px solid var(--border);border-radius:16px;padding:20px 16px 16px">${body}</div>`,
   )
 }
