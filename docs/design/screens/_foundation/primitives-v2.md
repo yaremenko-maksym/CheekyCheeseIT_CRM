@@ -114,6 +114,14 @@ focus is on «Не зараз» and Enter does not sign in. When and why it show
 
 ---
 
+### 2.y Pending buttons (Master A1 2026-12-06, owner R13 pattern)
+
+A pending button never changes its label. While the request runs it keeps its label, shows a spinner inside, is
+`aria-disabled="true"` + `aria-busy="true"` (activation is blocked in code) and keeps its width; its accessible
+name stays the label. The «-ing» word («Зберігаємо», «Створюємо», …) lives only in a separate `role="status"`
+live region, without «…». A pending line that is not a button keeps its word, without «…», beside a spinner.
+Helper: `pendingBtn()` in `base.mjs`.
+
 ### 2.x Dialog footers (owner 2026-12-06)
 
 Tablet and desktop: a dialog or confirm with two footer buttons splits the footer into two equal halves

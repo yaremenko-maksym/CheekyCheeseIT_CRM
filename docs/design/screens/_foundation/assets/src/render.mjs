@@ -60,12 +60,17 @@ const fitBad = []
 const dotBad = []
 const glyphs = (page) =>
   page.evaluate(() => {
-    // Visible text only: captions, hidden layers (a stacked label) and screen-reader-only text are not drawn.
-    const skip = (n) =>
-      !n.parentElement ||
-      n.parentElement.closest('[data-note],.cap,.label-note,.board > h2,script,style,.sr') ||
-      getComputedStyle(n.parentElement).visibility === 'hidden' ||
-      !n.parentElement.getClientRects().length
+    // Visible text only (SOL-F-1): a text node counts when it paints a box of its own (Range rects, so text under
+    // display:contents counts); captions, hidden layers and screen-reader-only text do not.
+    const skip = (n) => {
+      const el = n.parentElement
+      if (!el || el.closest('[data-note],.cap,.label-note,.board > h2,script,style,.sr'))
+        return true
+      if (getComputedStyle(el).visibility === 'hidden') return true
+      const r = document.createRange()
+      r.selectNodeContents(n)
+      return ![...r.getClientRects()].some((x) => x.width > 0 && x.height > 0)
+    }
     const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT)
     const out = { dot: 0, dash: 0, ell: [] }
     for (let t = w.nextNode(); t; t = w.nextNode()) {
@@ -75,8 +80,25 @@ const glyphs = (page) =>
       out.dash += v.split('—').length - 1
       if (v.includes('…')) out.ell.push(v.trim().slice(0, 40))
     }
+    // An ellipsis the browser paints: text-overflow:ellipsis on a box whose content overflows it.
+    for (const el of document.querySelectorAll('body *')) {
+      const cs = getComputedStyle(el)
+      if (cs.textOverflow !== 'ellipsis' || el.closest('[data-note],.cap,.label-note')) continue
+      if (el.scrollWidth > el.clientWidth + 1)
+        out.ell.push(`(painted) ${el.textContent.trim().slice(0, 40)}`)
+    }
     return out
   })
+// Self-test (SOL-F-1): text under display:contents and an ellipsis painted by text-overflow are both caught.
+{
+  const t = await browser.newPage()
+  await t.setContent(
+    '<div><span style="display:contents">Зберігаємо…</span></div><div style="width:40px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">Довгий текст рядка</div>',
+  )
+  const g = await glyphs(t)
+  if (g.ell.length !== 2) throw new Error(`glyph self-test failed: ${JSON.stringify(g.ell)}`)
+  await t.close()
+}
 for (const f of frames) {
   const page = await browser.newPage({
     viewport: { width: f.w, height: f.h },

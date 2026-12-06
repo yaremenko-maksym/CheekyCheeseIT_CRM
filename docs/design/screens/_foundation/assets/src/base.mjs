@@ -330,7 +330,9 @@ export const btnStack = (labels, on = 0, { cls = 'primary', style = '' } = {}) =
 // always as wide as «spinner + label»). The «-ing» word is only the screen-reader status, without «…».
 export const SPINNER = `<span aria-hidden="true" style="width:16px;height:16px;border-radius:8px;border:2px solid color-mix(in oklch, currentColor 30%, transparent);border-top-color:currentColor;flex:none;box-sizing:border-box"></span>`
 export const pendingBtn = (label, status, pending = false, { cls = 'primary', style = '' } = {}) =>
-  `<button type="button" class="btn ${cls}${pending ? ' dis' : ''}" ${pending ? 'aria-disabled="true"' : ''} style="${style}"><span class="stk" style="display:grid"><span style="grid-area:1/1;text-align:center;${pending ? 'visibility:hidden' : ''}" ${pending ? 'aria-hidden="true"' : ''}>${label}</span><span class="row" style="grid-area:1/1;gap:8px;justify-content:center;${pending ? '' : 'visibility:hidden'}" aria-hidden="true">${SPINNER}${label}</span></span>${pending ? `<span class="sr" role="status">${status}</span>` : ''}</button>`
+  // SOL-F-2: the accessible name stays the label (the drawn layer); pending adds aria-disabled + aria-busy, and the
+  // «-ing» word goes to a separate live region after the button, never into its name. Activation is blocked in code.
+  `<button type="button" class="btn ${cls}${pending ? ' dis' : ''}" ${pending ? 'aria-disabled="true" aria-busy="true"' : ''} style="${style}"><span class="stk" style="display:grid"><span style="grid-area:1/1;text-align:center;${pending ? 'visibility:hidden' : ''}" ${pending ? 'aria-hidden="true"' : ''}>${label}</span><span class="row" style="grid-area:1/1;gap:8px;justify-content:center;${pending ? '' : 'visibility:hidden'}" ${pending ? '' : 'aria-hidden="true"'}>${SPINNER}${label}</span></span></button>${pending ? `<span class="sr" role="status">${status}</span>` : ''}`
 
 // OD-3: the track guides drawn over a frame (documentation, [data-note]): for every [data-grid] container, the
 // tracks of its first [data-row] as tinted columns with their names. The layout under them is untouched.
