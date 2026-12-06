@@ -1,6 +1,6 @@
 // Job queue (Task 6.2) HTML prototypes on the foundation v2 tokens and helpers: the external vacancy queue.
 
-import { icon, page, phone, safeBottom } from '../../../_foundation/assets/src/base.mjs'
+import { icon, page, phone, safeBottom, snackbar } from '../../../_foundation/assets/src/base.mjs'
 import { DEST, GROUPS, TABS, allowed } from '../../../_foundation/assets/src/nav.mjs'
 import { tabScreen, TABBAR_H } from '../../../_foundation/assets/src/mobile.mjs'
 import { brandMark } from '../../../_foundation/assets/src/tablet.mjs'
@@ -369,14 +369,15 @@ function filtersBody() {
 
 // ---------- Hide: reason picker, undo, hide for everyone ----------
 const reasonList = (role, touch) =>
-  `${c(ROLE[role].reason, 'div', 'class="t-foot muted" style="padding:0 20px 8px"')}<div class="col" style="padding:0 12px">${['rNotRelevant', 'rSpam', 'rDeadLink'].map((k) => `<button type="button" class="row" style="min-height:${touch ? 48 : 36}px;gap:12px;padding:0 8px;border:0;background:none;color:var(--fg);font:inherit;font-size:16px;border-bottom:1px solid var(--separator)">${c(k, 'span', 'class="grow" style="text-align:left"')}${icon('chevron-right', { size: 16 })}</button>`).join('')}</div>`
+  `${c(ROLE[role].reason, 'div', 'class="t-foot muted" style="padding:0 20px 8px"')}<div class="col" style="padding:0 12px"><div role="radiogroup" aria-label="${S.reasonTitle[0]}">${['rNotRelevant', 'rSpam', 'rDeadLink'].map((k, i) => `<div role="radio" aria-checked="${i === 0}" tabindex="${i === 0 ? 0 : -1}" class="row" style="min-height:${touch ? 48 : 36}px;gap:12px;padding:0 8px;color:var(--fg);font-size:16px;border-bottom:1px solid var(--separator)"><span aria-hidden="true" style="flex:none;width:20px;height:20px;border-radius:10px;border:2px solid ${i === 0 ? 'var(--primary)' : 'var(--input-border)'};display:grid;place-items:center">${i === 0 ? '<i style="width:10px;height:10px;border-radius:5px;background:var(--primary)"></i>' : ''}</span>${c(k, 'span', 'class="grow"')}</div>`).join('')}</div></div>`
 const floatBox = (pos, inner, h = 52) =>
   `<div data-ov data-float class="row" style="position:absolute;z-index:80;gap:10px;min-height:${h}px;padding:4px 4px 4px 12px;border-radius:14px;background:oklch(0.2 0.006 85);border:1px solid oklch(0.28 0.006 85);box-shadow:0 10px 30px oklch(0 0 0 / 0.5);font-size:14px;line-height:18px;${pos}">${inner}</div>`
-const undoToast = (pos, b = 44) =>
-  floatBox(
-    pos,
-    `<span style="color:var(--positive);flex:none">${icon('eye-off', { size: 18 })}</span><span class="grow col" style="min-width:0" role="status">${c('hiddenToast')}${fx(ROWS[1].title, 'class="t-foot muted" style="overflow-wrap:anywhere"')}</span><button type="button" class="btn ghost" style="color:var(--primary);min-height:${b}px;padding:0 10px">${c('cancel')}</button><i style="position:absolute;left:0;bottom:0;height:2px;width:62%;background:var(--primary);opacity:0.7"></i>`,
-  )
+// Owner R1: the foundation snackbar, one line, no icon; bottom centre on every width.
+const undoToast = (w, b = 44) =>
+  snackbar(c('hiddenToast'), c('cancel'), {
+    bottom: w < 640 ? TABBAR_H + safeBottom(w) + 8 : 24,
+    btn: b,
+  })
 const confirmBody = () =>
   `${c('hideAllTitle', 'div', 'class="t-head" style="padding:0 20px"')}${c('hideAllText', 'div', 'class="t-foot muted" style="padding:4px 20px 0"')}<dl data-keytrack style="padding:8px 20px">${kv('kVacancy', fx(CARD.title))}${kv('kCompany', fx(CARD.company))}${kv('kReason', c('rSpam'))}</dl>`
 
@@ -447,17 +448,14 @@ function overlayFor(ov, w, role) {
     const inner = `${c('reasonTitle', 'div', 'class="t-head" style="padding:0 20px 4px"')}${reasonList(role, touch)}`
     if (isPhone)
       return {
-        overlay: `<div class="scrim"></div><div class="sheet" data-ov role="dialog" aria-modal="true" aria-label="${S.reasonTitle[0]}" style="display:flex;flex-direction:column;padding-top:20px">${inner}<div style="padding:12px 20px ${safeBottom(w) + 8}px"><button type="button" class="btn secondary" style="width:100%;font-weight:700">${c('cancel')}</button></div></div>`,
+        overlay: `<div class="scrim"></div><div class="sheet" data-ov role="dialog" aria-modal="true" aria-label="${S.reasonTitle[0]}" style="display:flex;flex-direction:column;padding-top:20px">${inner}<div class="col" style="gap:8px;padding:12px 20px ${safeBottom(w) + 8}px"><button type="button" class="btn primary" style="width:100%">${c('hide')}</button><button type="button" class="btn secondary" style="width:100%;font-weight:700">${c('cancel')}</button></div></div>`,
       }
     return {
-      overlay: `${scrim}<div data-ov role="dialog" aria-modal="true" aria-label="${S.reasonTitle[0]}" style="position:absolute;z-index:80;left:50%;top:50%;transform:translate(-50%,-50%);width:400px;padding:20px 0 16px;border-radius:16px;background:var(--popover);border:1px solid var(--border)">${inner}<div class="row" style="padding:12px 20px 0;justify-content:flex-end">${btn('cancel', 'secondary', '', touch ? 44 : 36)}</div></div>`,
+      overlay: `${scrim}<div data-ov role="dialog" aria-modal="true" aria-label="${S.reasonTitle[0]}" style="position:absolute;z-index:80;left:50%;top:50%;transform:translate(-50%,-50%);width:400px;padding:20px 0 16px;border-radius:16px;background:var(--popover);border:1px solid var(--border)">${inner}<div class="row" style="gap:8px;padding:12px 20px 0;justify-content:flex-end">${btn('cancel', 'secondary', '', touch ? 44 : 36)}${btn('hide', 'primary', '', touch ? 44 : 36)}</div></div>`,
     }
   }
   if (ov === 'undo') {
-    const pos = isPhone
-      ? `left:12px;right:12px;bottom:${TABBAR_H + safeBottom(w) + 16}px`
-      : `right:24px;bottom:24px;width:${touch ? 360 : 380}px`
-    return { overlay: undoToast(pos, touch ? 44 : 32) }
+    return { overlay: undoToast(w, touch ? 44 : 32) }
   }
   if (ov === 'hide-all') {
     const h = touch ? 44 : 36
@@ -519,8 +517,8 @@ function tabletFrame(w, h, { role, state, overlay }) {
   <div class="row grow" style="align-items:stretch;min-height:0;position:relative">${rail(role, h)}
   <section aria-label="${S.title[0]}" class="col grow" style="min-width:0">
   <div class="row" style="height:56px;padding:0 8px 0 16px;flex:none"><h1 class="grow t-title" style="margin:0">${S.title[0]}</h1><span class="iconbtn" aria-label="Сповіщення, 2 нові">${icon('bell', { size: 22 })}<i class="dot"></i></span></div>
-  <div data-screen style="flex:1;min-height:0;overflow:hidden;max-width:640px">${listBody(state, role)}</div></section>${overlay}</div>
-  <div class="homebar" style="width:180px"></div></div>`
+  <div data-screen style="flex:1;min-height:0;overflow:hidden;max-width:640px">${listBody(state, role)}</div></section></div>
+  <div class="homebar" style="width:180px"></div>${overlay}</div>`
 }
 
 // ---------- Desktop ----------

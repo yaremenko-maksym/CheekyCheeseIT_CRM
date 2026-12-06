@@ -112,10 +112,14 @@ their v1 behaviour and sit between the grid and «Збіг стеку».
 ## 5. Hide flow
 
 1. Swipe / «Дії» / card «Приховати» opens «Чому приховати?» with the scope line («Буде приховано для вашої
-   команди» for HR, «Буде приховано для всієї студії» for ADMIN in the studio scope) and three reasons (48 px rows).
-2. A reason hides the row at once; the list closes the gap.
-3. Snackbar «Вакансію приховано» + the title + «Скасувати», 6 s progress line, above the tab bar on the phone,
-   bottom-right on tablet and desktop. «Скасувати» calls `undo`.
+   команди» for HR, «Буде приховано для всієї студії» for ADMIN in the studio scope) and three reasons as
+   radio options (48 px rows, the first one preselected; no chevrons: a chevron promises more, owner R10).
+   The phone sheet ends with «Приховати» (primary) and «Скасувати», both full width; the tablet and desktop
+   dialog ends with «Скасувати» left of «Приховати», right-aligned.
+2. «Приховати» hides the row at once; the list closes the gap.
+3. The foundation snackbar (owner R1): one line «Вакансію приховано» + «Скасувати», 6 s progress line, bottom
+   centre on every width (above the tab bar on the phone, 16 px gutters), no icon, no timeout while focused or
+   hovered. «Скасувати» calls `undo`.
 4. ADMIN «Приховати для всіх» (suppress, studio-wide) asks to confirm with a grid (Вакансія, Компанія,
    Причина); buttons «Приховати для всіх» (destructive text) and «Не приховувати» (bold).
 
