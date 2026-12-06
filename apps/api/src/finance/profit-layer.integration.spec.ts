@@ -159,6 +159,23 @@ const COUNTED_OTHER: Row[] = [
     seniorSharePercent: 0,
     dropSharePercent: 0,
   }),
+  // The widest scale `earned` reaches (amount scale 6, two `× 0.01`): EUR 10.000001 × 74% =
+  // 7.40000074 company take (8 decimals, the project figure); × 33% = 2.4420002442 (10 decimals).
+  row('52', {
+    type: 'SENIOR_INCOME',
+    amount: '10.000001',
+    currency: 'EUR',
+    managerSharePercent: 33,
+    ...income,
+  }),
+  // A manager share of 0%: counted, contributes 0 (MANAGER stays 427 in December USD). On P2.
+  row('53', {
+    type: 'SENIOR_INCOME',
+    amount: '1000',
+    projectId: P2,
+    managerSharePercent: 0,
+    ...income,
+  }),
   // January 2027, a negative month: −100 − 250 + 37 = −313.
   // A 200 USD salary obligation paid as 8000 UAH counts as the obligation, in USD.
   row('61', {
@@ -279,6 +296,7 @@ describe.skipIf(!hasDatabaseUrl())('Profit layer read (real DB, PR 6)', () => {
       // Currency sorts in enum order (USDT, USD, EUR, UAH).
       { managerId: MANAGER, periodMonth: '2026-12', currency: 'USDT', earned: '3.30000033' },
       { managerId: MANAGER, periodMonth: '2026-12', currency: 'USD', earned: '427' },
+      { managerId: MANAGER, periodMonth: '2026-12', currency: 'EUR', earned: '2.4420002442' },
       { managerId: MANAGER, periodMonth: '2027-01', currency: 'USD', earned: '-313' },
     ])
   })
@@ -289,7 +307,7 @@ describe.skipIf(!hasDatabaseUrl())('Profit layer read (real DB, PR 6)', () => {
     ])
     const all = await readManagerEarned(db, {})
     const own = all.filter((r) => r.managerId === MANAGER || r.managerId === MANAGER_2)
-    expect(own).toHaveLength(4)
+    expect(own).toHaveLength(5)
   })
 
   it('nets a project: income and project expense only, no salary, no settlement', async () => {
@@ -297,6 +315,7 @@ describe.skipIf(!hasDatabaseUrl())('Profit layer read (real DB, PR 6)', () => {
     expect(await readProjectNetProfit(db, { projectId: P1 })).toEqual([
       { projectId: P1, periodMonth: '2026-12', currency: 'USDT', netProfit: '10.000001' },
       { projectId: P1, periodMonth: '2026-12', currency: 'USD', netProfit: '1074' },
+      { projectId: P1, periodMonth: '2026-12', currency: 'EUR', netProfit: '7.40000074' },
       { projectId: P1, periodMonth: '2027-01', currency: 'USD', netProfit: '-426' },
     ])
   })

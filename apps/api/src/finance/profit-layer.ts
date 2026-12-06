@@ -125,7 +125,8 @@ export interface ProfitCountFacts {
  * A row counts when it is of an `earned` class, `isProfitCountable` (accepted, not soft-deleted;
  * a PENDING junior salary waits for acceptance, owner decision D1 2026-12-06), of the new model's
  * period, an income with both share snapshots (a missing one is never read as 0%), and carries a
- * manager with a share. Project net profit drops only the last condition.
+ * manager with a share. Project net profit (`projectNetProfitSql`) drops the manager conditions
+ * and keeps only `PROFIT_INCOME` / `PROFIT_EXPENSE` rows that carry a project.
  */
 export function isProfitRowCounted(cls: ProfitClass, row: ProfitCountFacts): boolean {
   if (!EARNED_CLASSES.includes(cls) || !isProfitCountable(row)) return false

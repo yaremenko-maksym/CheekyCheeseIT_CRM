@@ -79,7 +79,11 @@ describe('managerEarnedSql', () => {
     expect(text()).toContain(
       "AND status::text IN ('VALIDATED', 'PENDING_PAYMENT', 'PAID') AND (cls <> 'PROFIT_INCOME'",
     )
-    expect(text()).not.toContain("'PENDING')")
+    // D1: the status filter is exactly the accepted list, and no bare 'PENDING' token is anywhere
+    // in the query ('PENDING_PAYMENT' and the PENDING_* type names are other tokens).
+    const statusLists = [...text().matchAll(/status::text IN \(([^)]*)\)/g)].map((m) => m[1])
+    expect(statusLists).toStrictEqual(["'VALIDATED', 'PENDING_PAYMENT', 'PAID'"])
+    expect(text()).not.toMatch(/'PENDING'/)
   })
 
   it('drops an income without both share snapshots', () => {

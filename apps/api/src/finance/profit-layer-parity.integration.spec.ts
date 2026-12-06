@@ -94,6 +94,8 @@ const FLIPPED_IOU = row({
 const INCOME_FOR_CLOSING = row({ type: 'SENIOR_INCOME', amount: '1000', receiverId: SENIOR })
 const CLOSING = row({ type: 'SENIOR_INCOME', amount: '260', receiverId: SENIOR })
 const CLOSING_IDS = new Set([FLIPPED_IOU.id, CLOSING.id])
+// A manager share of 0% is a share, not a missing one: the row counts and contributes 0.
+const ZERO_SHARE = row({ type: 'SENIOR_INCOME', receiverId: SENIOR, managerSharePercent: 0 })
 
 const ROWS: Row[] = [
   ...transactionTypeEnum.enumValues.map((type) => row({ type })),
@@ -124,6 +126,7 @@ const ROWS: Row[] = [
   FLIPPED_IOU,
   INCOME_FOR_CLOSING,
   CLOSING,
+  ZERO_SHARE,
 ]
 const ROW_IDS = ROWS.map((r) => r.id)
 const idList = () =>
@@ -254,6 +257,7 @@ describe.skipIf(!hasDatabaseUrl())('Profit layer SQL <-> TS parity (real DB, PR 
       SELECT e.id FROM (${earnedRowIdsSql()}) e WHERE e.id IN (${idList()}) ORDER BY e.id`)
     const tsIds = rows.filter((r) => r.tsCounted).map((r) => r.id)
     expect(sqlRows.map((r) => r.id as string)).toEqual(tsIds)
+    expect(tsIds).toContain(ZERO_SHARE.id)
     // Both sides discriminate: some rows count, most do not.
     expect(tsIds.length).toBeGreaterThan(10)
     expect(tsIds.length).toBeLessThan(ROWS.length / 2)

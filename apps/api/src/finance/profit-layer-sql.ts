@@ -115,8 +115,11 @@ ${GROUPED}`
 
 /**
  * One manager's `earned` for one period in one currency. The figure is per currency and
- * unconverted (per-row historical NBU conversion is PR 8) and unrounded (exact `numeric`, up to 8
- * decimals). A consumer converts per row first, then rounds once at the aggregate it shows or pays.
+ * unconverted (per-row historical NBU conversion is PR 8) and unrounded (exact `numeric`, trailing
+ * zeros trimmed). Scales: `amount` is `numeric(18,6)` and every share an integer, so each `× 0.01`
+ * adds 2 decimals: an income effect has up to 8, a cost effect 6; `earned` has up to 10 when an
+ * income is in the sum, 8 otherwise; project net profit up to 8. A consumer converts per row
+ * first, then rounds once at the aggregate it shows or pays.
  */
 export interface ManagerEarnedRow {
   managerId: string
