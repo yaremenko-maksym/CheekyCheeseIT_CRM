@@ -141,8 +141,8 @@ describe.skipIf(!hasDatabaseUrl())('projects — MANAGER scope over HTTP (PR 3)'
     await project(PROJ_A_X, SENIOR_X, mgrA.id)
     const tx = (id: string, type: string, projectId: string, party: string) =>
       q(
-        `INSERT INTO transactions (id, type, status, amount, currency, tx_date, created_by, project_id, sender_id, notes, tx_hash)
-         VALUES ($1, $2::transaction_type, 'VALIDATED', 100, 'USD', now(), $3, $4, $5, 'private note', '0xspec')`,
+        `INSERT INTO transactions (id, type, status, amount, currency, tx_date, period_month, created_by, project_id, sender_id, notes, tx_hash)
+         VALUES ($1, $2::transaction_type, 'VALIDATED', 100, 'USD', now(), to_char(now() AT TIME ZONE 'Europe/Kyiv', 'YYYY-MM'), $3, $4, $5, 'private note', '0xspec')`,
         [id, type, app.admin.id, projectId, party],
       )
     await tx(TX_A_INCOME, 'SENIOR_INCOME', PROJ_A, SENIOR_A)
@@ -378,15 +378,13 @@ describe.skipIf(!hasDatabaseUrl())('projects — MANAGER scope over HTTP (PR 3)'
   it('sweep on HIS OWN active project: every handler outside the PR 3 grants still refuses', async () => {
     const r = await sweepManagerDeny(
       app,
-      ['ProjectsController', 'CredentialsController', 'LegendsController'],
+      // CredentialsController: granted on his project in PR 3 p2a item 3, proved in
+      // credentials.manager-scope.rbac.integration.spec.ts
+      ['ProjectsController', 'LegendsController'],
       {
-        except: GRANTED,
+        except: { ...GRANTED, ...LEGENDS_GRANTED },
         bodies: {
           'ProjectsController.update': { name: 'Manager renamed' },
-          'CredentialsController.create': { label: 'Manager', password: 'manager-secret' },
-          'CredentialsController.update': { label: 'Manager renamed' },
-          'LegendsController.upsertLegend': { fullName: 'Manager legend' },
-          'LegendsController.addEntry': { text: 'Manager entry' },
         },
         params: { id: PROJ_A, projectId: PROJ_A, userId: SENIOR_A },
         afterManager: async () => {
@@ -397,7 +395,7 @@ describe.skipIf(!hasDatabaseUrl())('projects — MANAGER scope over HTTP (PR 3)'
     )
     expect(r.unknownKeys).toEqual([])
     expect(r.failures).toEqual([])
-    expect(r.swept.length).toBeGreaterThan(15)
+    expect(r.swept.length).toBe(6)
   })
 
   it('approvals on HIS OWN project stay with their approver: live ADMIN approvals → 404, still PENDING', async () => {
@@ -429,11 +427,21 @@ const APPROVER_ROUTES: [string, unknown][] = [
   ['senior-share/reject', { reason: 'scope spec' }],
 ]
 
+/** PR 3b part 3 grants a MANAGER his project's legend (service-gated `canAccess`). */
+const LEGEND_GRANT = 'PR 3b-3 grant — legends.manager-scope.rbac.integration.spec.ts'
+const LEGENDS_GRANTED = {
+  'LegendsController.getLegend': LEGEND_GRANT,
+  'LegendsController.upsertLegend': LEGEND_GRANT,
+  'LegendsController.addEntry': LEGEND_GRANT,
+}
+
 /** The project handlers PR 3 grants a MANAGER; each is proved in scope and out of scope above. */
 const GRANTED = {
   'ProjectsController.findAll': 'list — scoped to his projects (test "list")',
   'ProjectsController.findOne': 'read — his project 200, others refused (test "read")',
   'ProjectsController.create': 'create — managerId = me (tests "create")',
+  'ProjectsController.update':
+    'edit — PR 3 p2a, projects.manager-writes.rbac.integration.spec.ts "MANAGER project edit"',
   'ProjectsController.addMember': 'staffing — in scope 201, out of scope 403',
   'ProjectsController.removeMember': 'staffing — in scope 200, out of scope 403',
   'ProjectsController.approveDraft': 'approver-only — test "approvals on HIS OWN project"',
@@ -442,4 +450,6 @@ const GRANTED = {
     'approver-only — test "approvals on HIS OWN project"',
   'ProjectsController.rejectSeniorShareChange':
     'approver-only — test "approvals on HIS OWN project"',
+  'ProjectsController.cancelSeniorShareChange':
+    'withdraw — PR 3 p2a item 4, projects.manager-writes.rbac.integration.spec.ts',
 }

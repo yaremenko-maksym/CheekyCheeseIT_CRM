@@ -11,6 +11,7 @@ import { TransactionsService } from './transactions.service'
 import { makeTransactionsService } from './__test-helpers__/make-transactions-service'
 import { transactionAuditLog, transactions, users } from '../database/schema'
 import * as schema from '../database/schema'
+import { withPeriodMonth } from './period-month.util'
 
 /**
  * PR #1213 (SPEC-M-1 / AC4) — the ADMIN business-date edit against real Postgres.
@@ -199,15 +200,17 @@ describe.skipIf(!HAS_DB_URL)(
     ): Promise<string> {
       const [r] = await dbSvc.db
         .insert(transactions)
-        .values({
-          type: 'EXPENSE',
-          status: 'PAID',
-          amount: '100.000000',
-          currency: 'USD',
-          txDate: noonUtc(STORED_DAY),
-          createdBy: ADMIN.id,
-          ...over,
-        })
+        .values(
+          withPeriodMonth({
+            type: 'EXPENSE',
+            status: 'PAID',
+            amount: '100.000000',
+            currency: 'USD',
+            txDate: noonUtc(STORED_DAY),
+            createdBy: ADMIN.id,
+            ...over,
+          }),
+        )
         .returning({ id: transactions.id })
       return r!.id
     }

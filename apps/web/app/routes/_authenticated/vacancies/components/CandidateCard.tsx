@@ -47,9 +47,11 @@ import { ResumePreviewDialog } from './ResumePreviewDialog'
 interface CandidateCardProps {
   vacancyId: string
   application: VacancyApplication
+  /** false hides the delete button: the API deletes an application for ADMIN / HR only. */
+  canDelete?: boolean
 }
 
-export function CandidateCard({ vacancyId, application }: CandidateCardProps) {
+export function CandidateCard({ vacancyId, application, canDelete = true }: CandidateCardProps) {
   const { t, i18n } = useLingui()
   const locale = useLocale()
   const [coverLetterOpen, setCoverLetterOpen] = useState(false)
@@ -261,45 +263,47 @@ export function CandidateCard({ vacancyId, application }: CandidateCardProps) {
             </span>
           )}
 
-          <AlertDialog>
-            <AlertDialogTrigger asChild>
-              <Button
-                size="sm"
-                variant="ghost"
-                className="text-muted-foreground hover:text-destructive"
-                aria-label={t`Видалити відгук`}
-                data-testid={`candidate-delete-${application.id}`}
-              >
-                <Trash2 className="h-3.5 w-3.5" />
-              </Button>
-            </AlertDialogTrigger>
-            <AlertDialogContent>
-              <AlertDialogHeader>
-                <AlertDialogTitle>
-                  <Trans>Видалити відгук?</Trans>
-                </AlertDialogTitle>
-                <AlertDialogDescription>
-                  <Trans>
-                    Відгук кандидата {application.fullName} буде видалено. Завантажений файл резюме
-                    також буде видалено з сервера. Цю дію не можна скасувати.
-                  </Trans>
-                </AlertDialogDescription>
-              </AlertDialogHeader>
-              <AlertDialogFooter>
-                <AlertDialogCancel>
-                  <Trans>Скасувати</Trans>
-                </AlertDialogCancel>
-                <AlertDialogAction
-                  className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
-                  onClick={() => deleteApplication.mutate(application.id)}
-                  disabled={deleteApplication.isPending}
-                  data-testid={`candidate-delete-confirm-${application.id}`}
+          {canDelete && (
+            <AlertDialog>
+              <AlertDialogTrigger asChild>
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  className="text-muted-foreground hover:text-destructive"
+                  aria-label={t`Видалити відгук`}
+                  data-testid={`candidate-delete-${application.id}`}
                 >
-                  <Trans>Видалити</Trans>
-                </AlertDialogAction>
-              </AlertDialogFooter>
-            </AlertDialogContent>
-          </AlertDialog>
+                  <Trash2 className="h-3.5 w-3.5" />
+                </Button>
+              </AlertDialogTrigger>
+              <AlertDialogContent>
+                <AlertDialogHeader>
+                  <AlertDialogTitle>
+                    <Trans>Видалити відгук?</Trans>
+                  </AlertDialogTitle>
+                  <AlertDialogDescription>
+                    <Trans>
+                      Відгук кандидата {application.fullName} буде видалено. Завантажений файл
+                      резюме також буде видалено з сервера. Цю дію не можна скасувати.
+                    </Trans>
+                  </AlertDialogDescription>
+                </AlertDialogHeader>
+                <AlertDialogFooter>
+                  <AlertDialogCancel>
+                    <Trans>Скасувати</Trans>
+                  </AlertDialogCancel>
+                  <AlertDialogAction
+                    className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+                    onClick={() => deleteApplication.mutate(application.id)}
+                    disabled={deleteApplication.isPending}
+                    data-testid={`candidate-delete-confirm-${application.id}`}
+                  >
+                    <Trans>Видалити</Trans>
+                  </AlertDialogAction>
+                </AlertDialogFooter>
+              </AlertDialogContent>
+            </AlertDialog>
+          )}
         </div>
 
         {/* task-i18n-stage3c-pr2 (COPY-H-1, fix-round B) — two variants,

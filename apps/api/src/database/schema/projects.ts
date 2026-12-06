@@ -72,6 +72,9 @@ export const projects = pgTable('projects', {
   // existing transactions.service.ts finance flow keeps reading the same
   // effective value.
   seniorSharePercentOverride: integer('senior_share_percent_override'),
+  // Manager-role plan PR 5a: overrides every other level of the manager's share on this project
+  // (0-100, nullable = no override). ADMIN-only setter.
+  managerSharePercentOverride: integer('manager_share_percent_override'),
   // task-pending-share (position 5, design spec §4.3). A proposed NEW value
   // for the column immediately above, while the project's SENIOR has not yet
   // confirmed it (`approvals`, subjectType 'PROJECT_SENIOR_SHARE', subjectId

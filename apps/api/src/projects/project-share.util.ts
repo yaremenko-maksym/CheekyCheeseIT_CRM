@@ -12,7 +12,7 @@ import { resolveSeniorShare } from '../finance/senior-share-resolver'
 export function pickSeniorDefault(
   senior: { seniorSharePercent: number | null } | null | undefined,
 ): number {
-  return senior?.seniorSharePercent ?? 26
+  return senior?.seniorSharePercent ?? 40
 }
 
 /** Effective drop default used for implicit-null detection in `update`. */

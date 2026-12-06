@@ -20,11 +20,15 @@ const assertBindableMock = vi.hoisted(() => vi.fn())
 const lockMock = vi.hoisted(() => vi.fn())
 const balanceMock = vi.hoisted(() => vi.fn())
 const txDateMock = vi.hoisted(() => vi.fn())
+const attributionMock = vi.hoisted(() => vi.fn())
 
 vi.mock('./receipt.util', () => ({ assertReceiptDocumentBindable: assertBindableMock }))
 vi.mock('./company-account-balance', () => ({
   lockCompanyAccount: lockMock,
   computeCompanyAccountBalanceFromLedger: balanceMock,
+}))
+vi.mock('./junior-salary-attribution.util', () => ({
+  resolveJuniorSalaryAttribution: attributionMock,
 }))
 vi.mock('./transaction-date.util', async (importOriginal) => ({
   ...(await importOriginal<typeof import('./transaction-date.util')>()),
@@ -86,7 +90,7 @@ interface Harness {
     assertSalaryReceiverNotArchived: ReturnType<typeof vi.fn>
     salaryReceiverNotArchivedFilter: ReturnType<typeof vi.fn>
     resolveHrAccountantSalaryReceivers: ReturnType<typeof vi.fn>
-    resolveJuniorSalaryReceivers: ReturnType<typeof vi.fn>
+    resolveJuniorSalaryPopulation: ReturnType<typeof vi.fn>
     resolveSalaryMonthGap: ReturnType<typeof vi.fn>
   }
   lifecycle: {
@@ -233,7 +237,10 @@ function make(
     assertSalaryReceiverNotArchived: vi.fn(async () => undefined),
     salaryReceiverNotArchivedFilter: vi.fn(() => NOT_ARCHIVED),
     resolveHrAccountantSalaryReceivers: vi.fn(async () => opts.hr ?? []),
-    resolveJuniorSalaryReceivers: vi.fn(async () => opts.junior ?? []),
+    resolveJuniorSalaryPopulation: vi.fn(async () => ({
+      receivers: opts.junior ?? [],
+      withoutSalary: [],
+    })),
     resolveSalaryMonthGap: vi.fn(async (month: string) => ({ month, gap: true })),
   }
   const lifecycle = {
@@ -268,6 +275,12 @@ beforeEach(() => {
   balanceMock.mockResolvedValue(1000)
   txDateMock.mockReset()
   txDateMock.mockReturnValue(TX_DATE)
+  attributionMock.mockReset()
+  attributionMock.mockImplementation(async (_conn: unknown, receiverId: string) =>
+    receiverId.startsWith('jr')
+      ? { managerId: 'mgr-1', managerSharePercent: 15, managerSharePercentSource: 'USER_DEFAULT' }
+      : { managerId: null, managerSharePercent: null, managerSharePercentSource: null },
+  )
   errorSpy = vi.spyOn(Logger.prototype, 'error').mockImplementation(() => undefined)
 })
 
@@ -865,7 +878,15 @@ describe('SalaryPaymentService.backfillSalaryMonth', () => {
 
 describe('SalaryPaymentService.createMonthlySalaries', () => {
   const hr = [{ id: 'hr-1', email: 'hr@x', monthlySalary: '300' }]
-  const jr = [{ id: 'jr-1', email: 'jr@x', monthlySalary: '120', projectId: 'proj-1' }]
+  const jr = [
+    {
+      id: 'jr-1',
+      email: 'jr@x',
+      monthlySalary: '120',
+      projectId: 'proj-1',
+      salaryOverrideConflict: true,
+    },
+  ]
 
   it('cron path: logs and stops when no ADMIN exists', async () => {
     const h = make({ hr, admin: undefined })
@@ -874,7 +895,7 @@ describe('SalaryPaymentService.createMonthlySalaries', () => {
       'createMonthlySalaries: no ADMIN user found — cannot create salary reminders (skipping)',
     )
     expect(h.transaction).not.toHaveBeenCalled()
-    expect(h.salary.resolveJuniorSalaryReceivers).not.toHaveBeenCalled()
+    expect(h.salary.resolveJuniorSalaryPopulation).not.toHaveBeenCalled()
   })
 
   it('cron path: attributes to any admin, mints PENDING rows and passes a null actor to the hook', async () => {
@@ -911,6 +932,12 @@ describe('SalaryPaymentService.createMonthlySalaries', () => {
         fundingSource: null,
         createdBy: 'some-admin',
         txDate: kyivDay,
+        // PR 5c: HR is never attributed and never carries the AC 2 flag.
+        managerId: null,
+        managerSharePercent: null,
+        managerSharePercentSource: null,
+        salaryOverrideConflict: null,
+        periodMonth: '2026-10',
       },
       {
         type: 'SALARY',
@@ -926,6 +953,11 @@ describe('SalaryPaymentService.createMonthlySalaries', () => {
         fundingSource: null,
         createdBy: 'some-admin',
         txDate: kyivDay,
+        managerId: 'mgr-1',
+        managerSharePercent: 15,
+        managerSharePercentSource: 'USER_DEFAULT',
+        salaryOverrideConflict: true,
+        periodMonth: '2026-10',
       },
     ])
     expect(h.lifecycle.afterTransactionCreated).toHaveBeenNthCalledWith(
@@ -940,6 +972,21 @@ describe('SalaryPaymentService.createMonthlySalaries', () => {
       { type: 'SALARY', amount: '120', currency: 'USD' },
       null,
     )
+  })
+
+  it('PR 5c: reads the attribution on the insert transaction, for the cron month', async () => {
+    const h = make({ admin: { id: 'a' }, hr, junior: jr, insertedSalaryIds: ['s1', 's2'] })
+    await h.svc.createMonthlySalaries('2026-12')
+    expect(attributionMock.mock.calls).toEqual([
+      [h.dbtx, 'hr-1', '2026-12'],
+      [h.dbtx, 'jr-1', '2026-12'],
+    ])
+  })
+
+  it('PR 5c: no attribution read for a month already claimed', async () => {
+    const h = make({ admin: { id: 'a' }, hr, claims: [[]] })
+    await h.svc.createMonthlySalaries('2026-12')
+    expect(attributionMock).not.toHaveBeenCalled()
   })
 
   it('attributes to the real operator when an actor is passed (and never looks up an admin)', async () => {

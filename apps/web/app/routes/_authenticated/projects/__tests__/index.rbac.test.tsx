@@ -171,6 +171,38 @@ describe('/projects — «Тип оплати» in the create form', () => {
   })
 })
 
+describe('/projects — senior share of a drop-project in the create form', () => {
+  const DROP = {
+    id: '00000000-0000-4000-8000-0000000000d1',
+    role: 'DROP',
+    displayName: 'Dmytro',
+    email: 'd@x.io',
+    archivedAt: null,
+  }
+
+  async function openCreateWithDrop() {
+    const user = userEvent.setup()
+    await screen.findByTestId(cardA)
+    await user.click(screen.getAllByRole('button', { name: /Новий проєкт/ })[0]!)
+    await user.selectOptions(await screen.findByTestId('create-project-drop-select'), DROP.id)
+    return screen.findByTestId('create-project-senior-share-section')
+  }
+
+  it.each(['ADMIN', 'MANAGER'] as const)('%s gets the editable slider at 20', async (role) => {
+    renderPage(role, [...SENIORS, DROP])
+    await openCreateWithDrop()
+    expect(screen.getByTestId('create-project-senior-share')).toHaveValue(20)
+    expect(screen.queryByTestId('create-project-senior-share-readonly')).not.toBeInTheDocument()
+  })
+
+  it('HR sees the read-only 20% hint and no slider', async () => {
+    renderPage('HR', [...SENIORS, DROP])
+    await openCreateWithDrop()
+    expect(screen.getByTestId('create-project-senior-share-readonly')).toHaveTextContent('20%')
+    expect(screen.queryByTestId('create-project-senior-share')).not.toBeInTheDocument()
+  })
+})
+
 describe('/projects — no session yet', () => {
   it('renders without a create action or an owner filter', () => {
     renderPage(null)

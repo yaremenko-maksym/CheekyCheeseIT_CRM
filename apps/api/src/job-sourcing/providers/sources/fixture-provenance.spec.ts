@@ -234,6 +234,18 @@ const isPlaceholder = (hit: string) => /^redacted@example\.invalid$/i.test(hit)
 
 const ALLOWED_HITS: Array<{ file: string; reason: string; hits: string[] }> = [
   {
+    file: 'findwork/jobs-smoke.json',
+    reason:
+      "two third-party employers' anti-phishing notices naming their mail DOMAINS, no mailbox (Maven Clinic as text; Airbnb as a bare @ before a linked domain)",
+    hits: ['@mavenclinic.com', '@'],
+  },
+  {
+    file: 'web3career/api-v1-smoke.json',
+    reason:
+      "a third-party employer's anti-phishing notice naming its mail domain as a bare @ before bold markup (Tether), no mailbox",
+    hits: ['@'],
+  },
+  {
     file: 'workingnomads/terms.html.txt',
     reason:
       'the published role mailboxes of a third-party terms page, kept as evidence of a verdict',
@@ -419,6 +431,11 @@ const ALLOWED_HITS: Array<{ file: string; reason: string; hits: string[] }> = [
   },
   {
     file: 'trim-keyed-captures.mjs',
+    reason: 'the regex source of the redaction',
+    hits: ['+@'],
+  },
+  {
+    file: 'trim-captures-2026-11-29.mjs',
     reason: 'the regex source of the redaction',
     hits: ['+@'],
   },

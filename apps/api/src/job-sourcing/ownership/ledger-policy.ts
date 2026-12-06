@@ -4,6 +4,7 @@ import type { RegisteredAdapter } from '../registry/registered-adapter'
 import {
   MAX_CONSECUTIVE_FAILURES,
   MAX_CONSECUTIVE_FAILURES_CEILING,
+  PROBE_EXCLUDED_ERROR_CODE,
 } from '../scheduling/due-policy'
 import { MAX_SLOWDOWN_LEVEL, nextSlot } from '../scheduling/next-slot'
 import type { LedgerCatalogEntry } from './ledger-catalog'
@@ -83,7 +84,7 @@ export function claimGate(input: GateInput): ClaimRefusal | null {
 export type EnableRefusal = 'NOT_READY' | 'AUTH_PAUSED'
 
 /** A1k: the `last_error_code` of a provider's access refusal (auth / entitlement / policy). */
-export const AUTH_PAUSE_CODE = 'ACCESS_POLICY'
+export const AUTH_PAUSE_CODE = PROBE_EXCLUDED_ERROR_CODE
 
 /**
  * r5 Task 6.5: switching a source on never grants readiness and never clears an access refusal

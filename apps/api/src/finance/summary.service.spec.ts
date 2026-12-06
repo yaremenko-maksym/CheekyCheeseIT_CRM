@@ -789,16 +789,16 @@ describe('SummaryService.getSeniorSummary — figures', () => {
     expect(compileWhere(cap.salaryWhere).params).toContain('2026-01')
   })
 
-  it('share % falls back selfUser -> session user -> 26 default', async () => {
+  it('share % falls back selfUser -> session user -> 40 default', async () => {
     const project = { id: 'p1', name: 'A', companyName: 'C', seniorSharePercentOverride: null }
     const shareOf = async (selfUser: Row | undefined, sessionShare: number | undefined) => {
       const { svc } = makeDb({ selfUser, projects: [project] })
       const u = { ...user('SENIOR'), seniorSharePercent: sessionShare } as unknown as SessionUser
       return (await svc.getSeniorSummary(u)).activeProjects.items[0]!.sharePercent
     }
-    expect(await shareOf({ seniorSharePercent: 40 }, 33)).toBe(40)
+    expect(await shareOf({ seniorSharePercent: 37 }, 33)).toBe(37)
     expect(await shareOf(undefined, 33)).toBe(33)
-    expect(await shareOf(undefined, undefined)).toBe(26)
+    expect(await shareOf(undefined, undefined)).toBe(40)
   })
 
   it('a null-snapshot income uses the resolved default share in its sum', async () => {

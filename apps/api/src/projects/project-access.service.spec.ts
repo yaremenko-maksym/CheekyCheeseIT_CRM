@@ -1,7 +1,7 @@
 import { ForbiddenException, HttpStatus } from '@nestjs/common'
 import { describe, expect, it, vi } from 'vitest'
 import type { SessionUser } from '@crm/shared'
-import { ProjectAccessService } from './project-access.service'
+import { isManagersLiveProject, ProjectAccessService } from './project-access.service'
 import type { ProjectWithRelations } from './project-map.util'
 
 function user(role: SessionUser['role'], id = 'u-1'): SessionUser {
@@ -333,4 +333,83 @@ describe('ProjectAccessService.assertManagerMayOpen (SPEC-L-4)', () => {
       await expect(svc.assertManagerMayOpen('p-1', user('MANAGER', 'm-1'))).resolves.toBeUndefined()
     },
   )
+})
+
+describe('ProjectAccessService.assertManagerProjectNotArchived (owner Q1)', () => {
+  const svc = new ProjectAccessService({} as never, {} as never)
+  const ARCHIVED = new Date('2026-01-02T03:04:05.000Z')
+  const refusal = (fn: () => void) => {
+    try {
+      fn()
+    } catch (e) {
+      const err = e as { getStatus: () => number; getResponse: () => { code?: unknown } }
+      return { status: err.getStatus(), code: err.getResponse().code }
+    }
+    return null
+  }
+
+  it('MANAGER on his own archived project: 400 PROJECT_ALREADY_ARCHIVED', () => {
+    expect(
+      refusal(() =>
+        svc.assertManagerProjectNotArchived(
+          { managerId: 'm-1', archivedAt: ARCHIVED },
+          user('MANAGER', 'm-1'),
+        ),
+      ),
+    ).toEqual({ status: HttpStatus.BAD_REQUEST, code: 'PROJECT_ALREADY_ARCHIVED' })
+  })
+
+  it('MANAGER on his own live project: passes', () => {
+    expect(
+      refusal(() =>
+        svc.assertManagerProjectNotArchived(
+          { managerId: 'm-1', archivedAt: null },
+          user('MANAGER', 'm-1'),
+        ),
+      ),
+    ).toBeNull()
+  })
+
+  it('MANAGER on a foreign archived project: left to assertAccess', () => {
+    expect(
+      refusal(() =>
+        svc.assertManagerProjectNotArchived(
+          { managerId: 'm-2', archivedAt: ARCHIVED },
+          user('MANAGER', 'm-1'),
+        ),
+      ),
+    ).toBeNull()
+  })
+
+  it.each(['ADMIN', 'HR'] as const)('%s: no-op even on an archived project', (role) => {
+    expect(
+      refusal(() =>
+        svc.assertManagerProjectNotArchived(
+          { managerId: 'm-1', archivedAt: ARCHIVED },
+          user(role, 'm-1'),
+        ),
+      ),
+    ).toBeNull()
+  })
+})
+
+describe('isManagersLiveProject (manager-role plan PR 3, owner Q1 / Q2)', () => {
+  const ARCHIVED = new Date('2026-01-02T03:04:05.000Z')
+  it('true only for a MANAGER on his own non-archived project', () => {
+    expect(
+      isManagersLiveProject({ managerId: 'm-1', archivedAt: null }, user('MANAGER', 'm-1')),
+    ).toBe(true)
+    expect(
+      isManagersLiveProject({ managerId: 'm-2', archivedAt: null }, user('MANAGER', 'm-1')),
+    ).toBe(false)
+    expect(
+      isManagersLiveProject({ managerId: null, archivedAt: null }, user('MANAGER', 'm-1')),
+    ).toBe(false)
+    expect(
+      isManagersLiveProject({ managerId: 'm-1', archivedAt: ARCHIVED }, user('MANAGER', 'm-1')),
+    ).toBe(false)
+    expect(
+      isManagersLiveProject({ managerId: 'm-1', archivedAt: null }, user('ADMIN', 'm-1')),
+    ).toBe(false)
+  })
 })

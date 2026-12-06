@@ -62,8 +62,9 @@ export const TAB_VISIBILITY: Record<Role, DocumentCategory[]> = {
   // Drop role - phase 1 (backend): documents UX for DROP ships in a later
   // phase. Mirror the SENIOR set so the page renders without runtime crash.
   DROP: ['RESUME', 'SCAN', 'CONTRACT', 'RECEIPT', 'INVOICE'],
-  // MANAGER default-deny (manager-role plan PR 2): the documents grant lands in PR 3b.
-  MANAGER: [],
+  // Manager-role plan PR 3b (#1581): the API reads a MANAGER the RESUME / SCAN of his readable
+  // people and the CONTRACT of his projects; his own RECEIPT / INVOICE stay off this page.
+  MANAGER: ['RESUME', 'SCAN', 'CONTRACT'],
 }
 
 /**
@@ -77,11 +78,14 @@ export const UPLOADABLE_PER_ROLE: Record<Role, DocumentCategory[]> = {
   HR: ['RESUME', 'SCAN'],
   // Drop role - phase 1 (backend): drop document UX ships in a later phase.
   DROP: ['RESUME', 'SCAN', 'CONTRACT'],
-  MANAGER: [],
+  // Owner 2026-12-05: RESUME / SCAN for a person exclusively his — the header picks the owner from
+  // the API `?writable=true` list. The API refuses his own RESUME / SCAN (shared matrix).
+  MANAGER: ['RESUME', 'SCAN'],
 }
 
 export function canSeeOwnerFilter(role: Role): boolean {
-  return role === 'ADMIN' || role === 'HR'
+  // MANAGER: GET /users answers his read scope only, and the API list never widens on an owner filter.
+  return role === 'ADMIN' || role === 'HR' || role === 'MANAGER'
 }
 
 /**

@@ -79,8 +79,13 @@ export class ProjectInterviewSeedService {
         logoExternalUrl: null,
         startDate: new Date(),
         seniorId: interview.seniorId,
-        // Manager-role plan PR 3 (AC 6): the manager of the senior's team, as `create()` does.
-        managerId: await resolveTeamManagerId(conn, [interview.seniorId]),
+        // Manager-role plan PR 3 (AC 6), as `create()` does: a MANAGER's hire is his project
+        // (design §5 "a project he creates gets managerId = me", PR 3b); anyone else's gets the
+        // manager of the senior's team.
+        managerId:
+          currentUser.role === 'MANAGER'
+            ? currentUser.id
+            : await resolveTeamManagerId(conn, [interview.seniorId]),
         rate: 0,
         currency: 'USDT',
         techStack: interview.notesTechStack ?? null,

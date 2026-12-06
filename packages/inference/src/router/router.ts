@@ -56,6 +56,11 @@ export const BUSY_BACKOFF_MS = 9_000
  */
 export const MIN_BUSY_BACKOFF_MS = 3_000
 /**
+ * The longest in-call wait for a `largest`-preference call: prose writing, where a weaker model fails
+ * its gates, so waiting out a per-minute limit beats cascading.
+ */
+export const LARGEST_BUSY_WAIT_MS = 30_000
+/**
  * Requests of the sole vision route's own day a text call leaves to image calls: only that route can
  * read pages, so text calls stop taking it at this many requests left.
  */
@@ -199,6 +204,13 @@ const NEXT_ROUTE = new Set<AttemptCode>([
   'CAP',
   'BUDGET',
 ])
+
+/**
+ * The rank of an id with no size token in the largest order: the hosted proprietary models (Gemini)
+ * carry none. Under the 120b class (owner decision 2026-11-11: gpt-oss-120b first, Gemini after),
+ * over the mid-size and small open models; ranked 0, Gemini went after a 1.7b model.
+ */
+export const UNSIZED_MODEL_B = 100
 
 /**
  * Parameter count in billions read from a model id (R15): `70b` 70, `1.5b` 1.5, `8x7b` 56; in
@@ -534,7 +546,14 @@ export function createRouter(rawConfig: unknown, deps: RouterDeps): Router {
           const pause = Math.max(MIN_BUSY_BACKOFF_MS, r.retryAfterMs ?? BUSY_BACKOFF_MS)
           // Set before the wait, so an overlapping call does not hit the same provider meanwhile.
           if (r.status === 429 && ACCOUNT_RATE.has(p)) coolDown(p, ALL_MODELS, pause)
-          if (!waited && pause <= BUSY_BACKOFF_MS && now() + pause < hostedDeadline) {
+          // A wait over BUSY_BACKOFF_MS must leave the retry its whole timeout before the deadline.
+          const fits =
+            pause <= BUSY_BACKOFF_MS
+              ? now() + pause < hostedDeadline
+              : req.modelPreference === 'largest' &&
+                pause <= LARGEST_BUSY_WAIT_MS &&
+                now() + pause + route.timeoutMs < hostedDeadline
+          if (!waited && fits) {
             waited = true
             await sleep(pause, signal)
             continue
@@ -599,7 +618,7 @@ export function createRouter(rawConfig: unknown, deps: RouterDeps): Router {
     let pairs: { route: HostedRouteConfig; model: string }[]
     if (req.modelPreference === 'largest') {
       // R15: largest first across routes, no rotation; a stable sort keeps ties in today's order.
-      const size = (m: string) => modelSizeB(m) ?? 0
+      const size = (m: string) => modelSizeB(m) ?? UNSIZED_MODEL_B
       pairs = pairsOf(candidates).sort((a, b) => size(b.model) - size(a.model))
     } else {
       // ---- rotation (§5.2 item 3) ----

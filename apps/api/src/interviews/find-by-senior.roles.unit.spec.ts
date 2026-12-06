@@ -24,6 +24,7 @@ const READS_FOREIGN_BOARD: Record<Role, boolean> = {
   HR: false,
   JUNIOR: false,
   DROP: false,
+  // PR 3b: MANAGER reads the boards of the seniors he reads; this senior is not one of them.
   MANAGER: false,
 }
 
@@ -42,7 +43,7 @@ function service() {
     getAccessibleSeniorIds: vi.fn().mockResolvedValue(new Set<string>()),
   }
   const svc = new InterviewsService(db as never, {} as never, accessPolicy as never)
-  return { svc, findMany }
+  return { svc, findMany, accessPolicy }
 }
 
 function viewer(role: string): SessionUser {
@@ -86,14 +87,18 @@ describe('InterviewsService.findBySenior — every role (exhaustive, deny tail)'
     expect(findMany).not.toHaveBeenCalled()
   })
 
-  it('a MANAGER is refused before any query, with or without a senior id', async () => {
+  it('a MANAGER (PR 3b): a senior outside his scope 403s, no id 403s, the board is never queried', async () => {
     for (const id of [SENIOR_ID, undefined]) {
       const { svc, findMany } = service()
-      await expect(svc.findBySenior(id, viewer('MANAGER'))).rejects.toMatchObject({
-        status: 403,
-        response: { code: 'FORBIDDEN_INSUFFICIENT_ROLE' },
-      })
+      await expect(svc.findBySenior(id, viewer('MANAGER'))).rejects.toMatchObject({ status: 403 })
       expect(findMany).not.toHaveBeenCalled()
     }
+  })
+
+  it('a MANAGER (PR 3b) reads the board of a senior in his scope', async () => {
+    const { svc, findMany, accessPolicy } = service()
+    accessPolicy.getAccessibleSeniorIds.mockResolvedValue(new Set([SENIOR_ID]))
+    await svc.findBySenior(SENIOR_ID, viewer('MANAGER'))
+    expect(compileWhere(findMany.mock.calls[0]?.[0]?.where).params).toEqual([SENIOR_ID])
   })
 })

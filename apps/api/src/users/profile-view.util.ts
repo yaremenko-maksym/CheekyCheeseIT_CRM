@@ -45,9 +45,9 @@ export function computePendingSeniorShare(
 // Field visibility matrix (viewer → target):
 //   email / phone / telegram (realContacts) — hidden when fields.realContacts=false
 //     (e.g. JUNIOR viewing SENIOR/DROP: legend persona boundary)
-//   adminNote                               — ADMIN only (fields.adminNote), never self
-//   registrationAddress (fopPii)            — ADMIN + self (fields.fopPii)
-//   legalFullName                           — ADMIN + self (fields.legalName)
+//   adminNote                               — ADMIN, and a MANAGER for users in his scope (fields.adminNote), never self
+//   registrationAddress (fopPii)            — ADMIN + self, and a MANAGER for users in his scope (fields.fopPii)
+//   legalFullName                           — ADMIN + self, and a MANAGER for users in his scope (fields.legalName)
 //   monthlySalary                           — fields.salary
 //   seniorSharePercent / dropSharePercent   — fields.share
 //   paymentMethod / wallet* / bankUah*      — fields.requisites
@@ -72,13 +72,31 @@ export function computePendingSeniorShare(
 export type FilteredUser = Omit<
   User,
   // createdById: manager-role plan PR 3, a scope input for the server, not part of the profile.
-  'email' | 'googleId' | 'pendingSeniorSharePercent' | 'locale' | 'createdById'
+  // managerSharePercent: manager-role plan PR 5a, finance data read only through the ADMIN
+  // manager-share setter's response; the profile view does not carry it.
+  | 'email'
+  | 'googleId'
+  | 'pendingSeniorSharePercent'
+  | 'locale'
+  | 'createdById'
+  | 'managerSharePercent'
 > & {
   email: string | null
   personalEmail: string | null
   personalEmailCanLogin: boolean | null
   personalContactVisible: boolean
   pendingSeniorShare: PendingSeniorShare | null
+}
+
+/**
+ * #1578 SR-H-1: drops the ADMIN-only manager share from a whole `users` row that a non-ADMIN
+ * response returns as-is (HR create, `PATCH /users/me`, `PATCH /users/me/requisites`).
+ */
+export function withoutManagerShare<T extends { managerSharePercent: unknown }>(
+  row: T,
+): Omit<T, 'managerSharePercent'> {
+  const { managerSharePercent: _adminOnly, ...rest } = row
+  return rest
 }
 
 export function projectProfileUser(
@@ -130,13 +148,13 @@ export function projectProfileUser(
     // know `personalContact` is the flag that governs these two).
     personalContactVisible: permissions.fields.personalContact ?? false,
 
-    // Admin-only internal note (never visible to subject or non-ADMIN)
+    // Internal note: ADMIN, and a MANAGER for users in his scope (never visible to the subject)
     adminNote: permissions.fields.adminNote ? (target.adminNote ?? null) : null,
 
-    // FOP PII: registrationAddress — ADMIN + self only
+    // FOP PII: registrationAddress — ADMIN + self, and a MANAGER for users in his scope
     registrationAddress: permissions.fields.fopPii ? (target.registrationAddress ?? null) : null,
 
-    // Passport PII — ADMIN + self only
+    // Passport PII — ADMIN + self, and a MANAGER for users in his scope
     legalFullName: permissions.fields.legalName ? (target.legalFullName ?? null) : null,
 
     // Financial fields — gated by role-based flags

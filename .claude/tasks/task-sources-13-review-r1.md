@@ -1,3 +1,6 @@
+> Superseded history (closed task); not a template. Current reviewer output formats:
+> .claude/agents/contracts.md §4.
+
 # Review round 1 — PR #1444 (branch `feat/sources-sitemap-trio-3`, head 6fb39b422, base `main` @ e7e4bfb02)
 
 READ-ONLY. Do not edit, create or commit any file in any checkout. Do not post to GitHub: return your review text.
@@ -35,7 +38,7 @@ have no ATS link (AC3 partial); JustJoin.it reads 20 details per run against ~11
 
 code-reviewer: `Verdict: APPROVE` or `Verdict: BLOCK`
 security-reviewer: `Security Review: APPROVE` or `Security Review: BLOCK`
-spec-reviewer: `Spec Review: PASS` or `Spec Review: FAIL`
+spec-reviewer: `Spec Review: PASS | ISSUES | BLOCK`
 
 Then `Findings: H=<n> M=<n> L=<n> (<total>)`, then one line per finding:
 `<id> | <H/M/L> | <path>:<symbol or line> | <problem> | <smallest fix>`. Real problems only, no style nits, no praise.

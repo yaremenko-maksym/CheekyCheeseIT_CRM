@@ -13,11 +13,28 @@ import type { ActivationFacts } from '../registry/activation'
  */
 
 /**
- * Consecutive failed runs after which a source is never due again, until an ADMIN resets it (T9).
+ * Consecutive failed runs after which a source is capped: never due by hand, and due on a schedule
+ * only as a half-open probe (below), until a run succeeds or an ADMIN resets it (T9).
  * The ADR fixes it at 3 with a ceiling of 5. Defined ONCE, here: T3's failure accounting counts
  * toward it and imports this constant.
  */
 export const MAX_CONSECUTIVE_FAILURES = 3
+
+/**
+ * Half-open probe (owner 2026-12-04): a capped source is due for one SCHEDULED run once this long
+ * has passed since its last attempt. The counter tells which delay applies, so no column is needed:
+ * at the cap it is the first probe (24 h); above the cap a probe already failed (72 h, the ceiling).
+ * A probe spent without a verdict (a NEUTRAL / COST_STOP ending, a lasting claim refusal) leaves the
+ * counter at the cap, so the ledger holds the next one off through `cooldown_until` (72 h; the
+ * cooldown term of this predicate applies to every automatic path). The cadence term still applies
+ * too: the first probe is due at the later of these clocks and `next_attempt_at`.
+ * A source whose last error is `ACCESS_POLICY` (401/403/451, a bot challenge, robots) is never
+ * probed: only an ADMIN reset clears that. A probe is an ordinary run, nothing more.
+ */
+export const PROBE_FIRST_DELAY_MS = 24 * 60 * 60 * 1000
+export const PROBE_REPEAT_DELAY_MS = 72 * 60 * 60 * 1000
+/** `last_error_code` that is never probed; `AUTH_PAUSE_CODE` in `ledger-policy.ts` is this value. */
+export const PROBE_EXCLUDED_ERROR_CODE = 'ACCESS_POLICY'
 
 /** The ADR's ceiling for the failure cap: a caller may tighten the cap, never go above this. */
 export const MAX_CONSECUTIVE_FAILURES_CEILING = 5
@@ -86,6 +103,9 @@ export interface DueRow {
   readonly nextAttemptAt: Date | null
   readonly cooldownUntil: Date | null
   readonly consecutiveFailures: number
+  /** When the last run was claimed. The probe clock; NULL = never attempted = never probed. */
+  readonly lastAttemptAt: Date | null
+  readonly lastErrorCode: string | null
 }
 
 /**
@@ -167,6 +187,7 @@ function inputsValid(row: DueRow, ctx: DueContext): boolean {
   if (!Number.isInteger(row.consecutiveFailures) || row.consecutiveFailures < 0) return false
   if (row.cooldownUntil !== null && !validDate(row.cooldownUntil)) return false
   if (row.nextAttemptAt !== null && !validDate(row.nextAttemptAt)) return false
+  if (row.lastAttemptAt !== null && !validDate(row.lastAttemptAt)) return false
   if (ctx.cadenceSlackMs !== undefined && !isValidCadenceSlackMs(ctx.cadenceSlackMs)) return false
   if (ctx.maxConsecutiveFailures !== undefined && !isValidFailureCap(ctx.maxConsecutiveFailures)) {
     return false
@@ -175,11 +196,24 @@ function inputsValid(row: DueRow, ctx: DueContext): boolean {
 }
 
 /**
+ * Whether a CAPPED row is due for a half-open probe: an automatic trigger, a last error other than
+ * `ACCESS_POLICY`, and the probe delay elapsed since the last attempt. It replaces the cap term
+ * only; every later term of `isDue` still applies. Mirrored in SQL by `dueSourcesPredicate`.
+ */
+function probeDue(row: DueRow, cap: number, ctx: DueContext): boolean {
+  if (ctx.trigger === 'MANUAL') return false
+  if (row.lastErrorCode === PROBE_EXCLUDED_ERROR_CODE || row.lastAttemptAt === null) return false
+  const delay = row.consecutiveFailures > cap ? PROBE_REPEAT_DELAY_MS : PROBE_FIRST_DELAY_MS
+  return ctx.now.getTime() - row.lastAttemptAt.getTime() >= delay
+}
+
+/**
  * Is this source due, and if not, why not.
  *
  * Terms, all required: `enabled` (administrative permission, nothing more); `admin_state` ACTIVE
  * (PAUSED and RETIRED are never due); a manifest entry; the trigger policy; activation facts that
- * amount to ACTIVATABLE at the clock; under the failure cap; not cooling down; and the inputs of T3
+ * amount to ACTIVATABLE at the clock; under the failure cap (or due for a half-open probe,
+ * `probeDue`); not cooling down; and the inputs of T3
  * and T8 (cost, host pause, already running). Then the CADENCE term -- `next_attempt_at <= now (+
  * slack)` -- which a MANUAL trigger skips and which is the only thing it skips: a manual run is due
  * exactly when the scheduled predicate minus the cadence term is true. A NULL `next_attempt_at` is
@@ -201,7 +235,7 @@ export function isDue(row: DueRow, ctx: DueContext): DueVerdict {
   if (!sourceAcceptsTrigger(row.triggerMode, ctx.trigger)) return refuse('TRIGGER_MODE')
   if (!factsActivate(ctx.readiness)) return refuse('READINESS_BLOCKED')
   const cap = ctx.maxConsecutiveFailures ?? MAX_CONSECUTIVE_FAILURES
-  if (row.consecutiveFailures >= cap) return refuse('FAILURE_CAP')
+  if (row.consecutiveFailures >= cap && !probeDue(row, cap, ctx)) return refuse('FAILURE_CAP')
   if (row.cooldownUntil !== null && row.cooldownUntil.getTime() > ctx.now.getTime()) {
     return refuse('COOLING_DOWN')
   }

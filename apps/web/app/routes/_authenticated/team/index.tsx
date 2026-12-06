@@ -33,6 +33,7 @@ import {
 import { Skeleton } from '@/components/ui/skeleton'
 import { fetchProjects } from './team-detail/api'
 import { HrCreateSeniorDialog } from './team-list/components/HrCreateSeniorDialog'
+import { UserDialog } from '@/components/users/UserDialog'
 
 const teamSearchSchema = z.object({
   archived: z.boolean().optional(),
@@ -74,6 +75,8 @@ function TeamPage() {
 
   const isHr = user?.role === 'HR'
   const isAdmin = user?.role === 'ADMIN'
+  // Manager-role plan PR 3: MANAGER has no `/users` screen, so he creates his people from here.
+  const isManager = user?.role === 'MANAGER'
 
   // ut-44: tri-state filter — local ALL/ACTIVE plus URL-driven ARCHIVED.
   const [teamFilter, setTeamFilter] = useState<'ALL' | 'ACTIVE'>('ACTIVE')
@@ -120,6 +123,7 @@ function TeamPage() {
 
   // HR: create senior dialog
   const [showCreateSenior, setShowCreateSenior] = useState(false)
+  const [showCreateUser, setShowCreateUser] = useState(false)
 
   // ut-39a: edit + add-member dialogs removed from list page — those flows
   // now live on the team detail page header.
@@ -215,6 +219,17 @@ function TeamPage() {
               <Button onClick={() => setShowCreateSenior(true)} size="sm" className="gap-1.5">
                 <Plus className="h-4 w-4" />
                 <Trans>Створити сеньйора</Trans>
+              </Button>
+            )}
+            {isManager && (
+              <Button
+                onClick={() => setShowCreateUser(true)}
+                size="sm"
+                className="gap-1.5"
+                data-testid="team-create-user-button"
+              >
+                <Plus className="h-4 w-4" />
+                <Trans>Додати користувача</Trans>
               </Button>
             )}
           </div>
@@ -449,6 +464,11 @@ function TeamPage() {
               onClose={() => setShowCreateSenior(false)}
               hrUserId={user.id}
             />
+          )}
+
+          {/* MANAGER: create user (mounted only while open, so each open starts clean) */}
+          {isManager && showCreateUser && (
+            <UserDialog mode="create" open onClose={() => setShowCreateUser(false)} />
           )}
 
           {/* ut-39a: Edit + Add member + Unarchive flows live on the team detail

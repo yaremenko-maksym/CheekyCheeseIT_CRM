@@ -63,8 +63,11 @@ vi.mock('drizzle-orm', async (importOriginal) => {
     inArray: (col: unknown, vals: unknown[]) => ({
       __predicate: (row: Record<string, unknown>) => vals.includes(row[resolveKey(col)]),
     }),
-    and: (...exprs: Array<{ __predicate: (r: Record<string, unknown>) => boolean }>) => ({
-      __predicate: (row: Record<string, unknown>) => exprs.every((e) => e.__predicate(row)),
+    // A raw `sql` fragment has no predicate here (the drop-member lock of `archiveDropTeam`, round 5
+    // on PR #1559): it matches every row, so that lock reads every DROP user and the result is unused.
+    and: (...exprs: Array<{ __predicate?: (r: Record<string, unknown>) => boolean }>) => ({
+      __predicate: (row: Record<string, unknown>) =>
+        exprs.every((e) => e.__predicate?.(row) ?? true),
     }),
   }
 })
@@ -254,7 +257,7 @@ describe('TeamsService.archive', () => {
     const team = makeActiveTeam()
     const { service, usersService } = buildService({ team })
     await service.archive('team-1', adminUser)
-    expect(usersService.archive).toHaveBeenCalledWith('senior-1', adminUser.id)
+    expect(usersService.archive).toHaveBeenCalledWith('senior-1', adminUser.id, adminUser)
   })
 
   it('throws ForbiddenException for non-ADMIN', async () => {

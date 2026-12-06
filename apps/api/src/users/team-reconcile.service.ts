@@ -1,9 +1,13 @@
-import { Inject, Injectable, forwardRef } from '@nestjs/common'
+import { HttpStatus, Inject, Injectable, forwardRef } from '@nestjs/common'
 import { and, eq, isNull } from 'drizzle-orm'
+import { apiError } from '../common/api-error'
 import { teamMembers, teams, users, type User } from '../database/schema'
 import type { DrizzleTx } from '../database/types'
 import { TeamAuditLogService } from '../teams/team-audit-log.service'
+import { assertManagerOwnsTeam } from '../teams/team-access.util'
+import type { WriteActor } from './manager-user-writes'
 import { assertTeamStaffRoles } from './team-staff.util'
+import { seniorEditTeamId } from './team-lookup.util'
 
 /**
  * Team-composition reconcile for a SENIOR's team, extracted from UsersService
@@ -28,21 +32,25 @@ export class TeamReconcileService {
     seniorId: string,
     value: string | null,
     actorId: string | null,
+    actor: WriteActor,
   ): Promise<void> {
-    const seniorMembership = await tx
-      .select()
-      .from(teamMembers)
-      .where(and(eq(teamMembers.userId, seniorId), isNull(teamMembers.leftAt)))
-      .then((rows) => rows[0])
-    if (!seniorMembership) return
-    const teamId = seniorMembership.teamId
+    // Review rounds 2-3 on PR #1559 (SO-3, SO-R2-5): his regular team first; a drop-team-only
+    // senior writes to his drop team, as on main, instead of a silent success.
+    const teamId = await seniorEditTeamId(tx, seniorId)
+    if (!teamId) return
 
+    // Round 6 (SO-R5-5): read under a row lock, so the owner check holds until the write. The user
+    // row is updated earlier in the same transaction, so the order (user, then team) holds.
     const team = await tx
       .select()
       .from(teams)
       .where(eq(teams.id, teamId))
+      .for('update')
       .then((rows) => rows[0])
     if (!team) return
+    // Round 4 (SR-R4-M-1): a MANAGER writes only the channel of a live team of his. Checked before
+    // the no-change return, so the answer never tells him whether he guessed another team's value.
+    assertManagerOwnsTeam(team, actor)
 
     const previous = team.telegramChannel ?? null
     const next = value ?? null
@@ -80,16 +88,25 @@ export class TeamReconcileService {
     seniorId: string,
     data: { hrIds?: string[] | undefined },
     actorId: string | null,
+    actor: WriteActor,
   ): Promise<void> {
-    // Resolve the senior's team via team_members (teams has no seniorId column —
-    // a SENIOR is always team_member of exactly one team by business invariant).
-    const seniorMembership = await tx
-      .select()
-      .from(teamMembers)
-      .where(and(eq(teamMembers.userId, seniorId), isNull(teamMembers.leftAt)))
-      .then((rows) => rows[0])
-    if (!seniorMembership) return
-    const teamId = seniorMembership.teamId
+    // Resolve the senior's team via team_members (teams has no seniorId column). He can also sit on
+    // a drop team: the same lookup as the telegram write (review round 3 on PR #1559, SO-R2-3).
+    const teamId = await seniorEditTeamId(tx, seniorId)
+    if (!teamId) return
+    // Round 6 (SO-R5-5) and round 7 (SO-R6-E3): the team row is locked before the membership writes,
+    // for every actor (the caller updated the user row first, so the order is user, then team).
+    const [team] = await tx
+      .select({ managerId: teams.managerId, archivedAt: teams.archivedAt })
+      .from(teams)
+      .where(eq(teams.id, teamId))
+      .for('update')
+    // Round 5 (SO-R4-9): the MANAGER team scope of the telegram write, here too. Defence in depth: a
+    // MANAGER cannot send `hrIds` today (`MANAGER_EDITABLE_USER_FIELDS`). A team gone is refused.
+    if (actor.role === 'MANAGER') {
+      if (!team) throw apiError('MANAGER_TEAM_OUT_OF_SCOPE', HttpStatus.FORBIDDEN)
+      assertManagerOwnsTeam(team, actor)
+    }
 
     const activeMembers: Array<{ userId: string; id: string; role: User['role'] }> = await tx
       .select({

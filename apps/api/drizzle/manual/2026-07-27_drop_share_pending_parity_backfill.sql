@@ -2,6 +2,18 @@
 -- Drop-share pending-parity backfill — prod DATA-FIX (manual apply)
 -- =============================================================================
 --
+-- WARNING — SUPERSEDED for drop-paid and senior-paid payouts (PR #1594,
+-- owner decision 2026-12-05). Do NOT run this script after that PR is deployed
+-- against a payout_request whose payer (payout_requests.senior_id) is the drop
+-- or the senior the share belongs to. That payer kept its share before paying,
+-- so the share is booked as a retained record (status PAID,
+-- funding_source='RETAINED', obligation CANCELLED) and is never paid with
+-- money. This script turns such a share (a drop-paid PAYOUT_DROP, PAID) into
+-- a payable DROP_PENDING_PAYOUT (PENDING_PAYMENT) debt and invites a second
+-- payment. The retained-share rule
+-- (apps/api/src/finance/retained-share.util.ts) supersedes it. No logic below
+-- was changed.
+--
 -- Context
 -- -------
 -- task-drop-share-pending-parity (owner rule, 2026-07-27): a drop's share of
@@ -225,6 +237,9 @@ END $$;
 CREATE TABLE IF NOT EXISTS _drop_share_pending_parity_backup_20260727 (
   LIKE transactions INCLUDING ALL
 );
+-- A backup table created before transactions.period_month existed lacks it (the CREATE above
+-- is skipped when the table exists), so the INSERT below would fail 42703 on a re-run.
+ALTER TABLE _drop_share_pending_parity_backup_20260727 ADD COLUMN IF NOT EXISTS period_month varchar(7);
 
 INSERT INTO _drop_share_pending_parity_backup_20260727 (
   id, type, status, amount, currency, sender_id, sender_label, receiver_id,
@@ -233,7 +248,11 @@ INSERT INTO _drop_share_pending_parity_backup_20260727 (
   receipt_document_id, receipt_external_url, invoice_document_id, tx_hash,
   validated_by, validated_at, rejection_reason, notes, salary_month, tx_date,
   created_by, created_at, updated_at, funding_source, idempotency_key,
-  drop_share_percent, drop_share_percent_source
+  drop_share_percent, drop_share_percent_source,
+  -- period_month: a fresh `LIKE ... INCLUDING ALL` table copies its NOT NULL (since
+  -- 2026-12-03_transactions_period_month_not_null.sql); an older table gets it from the
+  -- ALTER above, nullable. Either way the backup carries it.
+  period_month
 )
 SELECT
   t.id, t.type, t.status, t.amount, t.currency, t.sender_id, t.sender_label,
@@ -243,7 +262,8 @@ SELECT
   t.receipt_external_url, t.invoice_document_id, t.tx_hash, t.validated_by,
   t.validated_at, t.rejection_reason, t.notes, t.salary_month, t.tx_date,
   t.created_by, t.created_at, t.updated_at, t.funding_source,
-  t.idempotency_key, t.drop_share_percent, t.drop_share_percent_source
+  t.idempotency_key, t.drop_share_percent, t.drop_share_percent_source,
+  t.period_month
 FROM transactions t
 JOIN _dspp_targets tgt ON tgt.id = t.id
 WHERE NOT EXISTS (

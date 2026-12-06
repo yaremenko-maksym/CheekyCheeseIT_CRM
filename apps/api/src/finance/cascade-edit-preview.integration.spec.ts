@@ -29,6 +29,7 @@ import {
 import * as schema from '../database/schema'
 import { assertRealDbSchema, hasDatabaseUrl } from '../test/require-real-db'
 import { resolveTransactionDate } from './transaction-date.util'
+import { withPeriodMonth } from './period-month.util'
 
 /**
  * task-cascade-resolver-preview (task 2 of the paid-transaction-edit-cascade
@@ -292,15 +293,17 @@ describe.skipIf(!hasDatabaseUrl())(
 
     beforeEach(async () => {
       await clearLedger()
-      await dbSvc.db.insert(transactions).values({
-        type: 'COMPANY_DEPOSIT',
-        status: 'PAID',
-        amount: '100000',
-        currency: 'USDT',
-        senderLabel: DEPOSIT_LABEL,
-        createdBy: MAKSYM_ID,
-        txDate: resolveTransactionDate(null),
-      })
+      await dbSvc.db.insert(transactions).values(
+        withPeriodMonth({
+          type: 'COMPANY_DEPOSIT',
+          status: 'PAID',
+          amount: '100000',
+          currency: 'USDT',
+          senderLabel: DEPOSIT_LABEL,
+          createdBy: MAKSYM_ID,
+          txDate: resolveTransactionDate(null),
+        }),
+      )
     })
 
     afterAll(async () => {
@@ -670,16 +673,18 @@ describe.skipIf(!hasDatabaseUrl())(
     it('PAYOUT-family row → editable false, blockedReason PAYOUT_FAMILY (does not throw)', async () => {
       const [row] = await dbSvc.db
         .insert(transactions)
-        .values({
-          type: 'PAYOUT',
-          status: 'PAID',
-          amount: '100',
-          currency: 'USDT',
-          senderId: SENIOR.id,
-          fundingSource: 'COMPANY_ACCOUNT',
-          createdBy: MAKSYM_ID,
-          txDate: resolveTransactionDate(null),
-        })
+        .values(
+          withPeriodMonth({
+            type: 'PAYOUT',
+            status: 'PAID',
+            amount: '100',
+            currency: 'USDT',
+            senderId: SENIOR.id,
+            fundingSource: 'COMPANY_ACCOUNT',
+            createdBy: MAKSYM_ID,
+            txDate: resolveTransactionDate(null),
+          }),
+        )
         .returning()
 
       const plan = await svc.getEditCascadePreview(row!.id, 200, ADMIN_MAKSYM)
@@ -704,16 +709,18 @@ describe.skipIf(!hasDatabaseUrl())(
         .returning()
       const [row] = await dbSvc.db
         .insert(transactions)
-        .values({
-          type: 'SENIOR_INCOME',
-          status: 'VALIDATED',
-          amount: '740',
-          currency: 'USDT',
-          receiverId: SENIOR.id,
-          payoutRequestId: payoutRequest!.id,
-          createdBy: MAKSYM_ID,
-          txDate: resolveTransactionDate(null),
-        })
+        .values(
+          withPeriodMonth({
+            type: 'SENIOR_INCOME',
+            status: 'VALIDATED',
+            amount: '740',
+            currency: 'USDT',
+            receiverId: SENIOR.id,
+            payoutRequestId: payoutRequest!.id,
+            createdBy: MAKSYM_ID,
+            txDate: resolveTransactionDate(null),
+          }),
+        )
         .returning()
 
       const plan = await svc.getEditCascadePreview(row!.id, 800, ADMIN_MAKSYM)

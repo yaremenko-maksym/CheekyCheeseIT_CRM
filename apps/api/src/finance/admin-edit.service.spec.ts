@@ -82,6 +82,12 @@ function makeCtx(opts: { row?: Record<string, unknown> | undefined; noRow?: bool
   const findFirst = vi.fn(async (_args?: unknown) => row)
 
   const dbtx = {
+    // PR #1598 CR-L-1: a cutoff move re-reads the row's manager share under `FOR UPDATE`.
+    select: vi.fn(() => ({
+      from: () => ({
+        where: () => ({ for: () => ({ limit: async () => (row ? [row] : []) }) }),
+      }),
+    })),
     update: vi.fn((t: unknown) => ({
       set: (set: Record<string, unknown>) => ({
         where: (where: unknown) => {
@@ -708,5 +714,59 @@ describe('AdminEditService.adminUpdateTransaction — business date', () => {
       ctx.svc.adminUpdateTransaction(TX_ID, { txDate: '2026-10-25' }, { ...ADMIN, role: 'SENIOR' }),
     ).rejects.toBeInstanceOf(ForbiddenException)
     expect(ctx.findFirst).not.toHaveBeenCalled()
+  })
+})
+
+// manager-role plan PR 4 (AC 3): an ADMIN edit moves periodMonth only across the 2026-11 cutoff.
+describe('AdminEditService.adminUpdateTransaction — periodMonth across the cutoff', () => {
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date('2026-12-05T10:00:00.000Z'))
+  })
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  const edit = async (row: Record<string, unknown>, data: Record<string, unknown>) => {
+    const ctx = makeCtx({ row })
+    await ctx.svc.adminUpdateTransaction(TX_ID, data, ADMIN)
+    return txUpdate(ctx).set
+  }
+
+  it('a November date moved into December is re-stamped 2026-12', async () => {
+    const set = await edit(
+      { txDate: new Date('2026-11-25T00:00:00.000Z') },
+      { txDate: '2026-12-02' },
+    )
+    expect(set.periodMonth).toBe('2026-12')
+  })
+
+  it('a December date moved back into November is re-stamped 2026-11', async () => {
+    const set = await edit(
+      { txDate: new Date('2026-12-02T00:00:00.000Z') },
+      { txDate: '2026-11-28' },
+    )
+    expect(set.periodMonth).toBe('2026-11')
+  })
+
+  it('a date edit on one side of the cutoff keeps the period (a November IOU settled in December)', async () => {
+    const set = await edit(
+      { txDate: new Date('2026-12-02T00:00:00.000Z'), periodMonth: '2026-11' },
+      { txDate: '2026-12-03' },
+    )
+    expect(set).not.toHaveProperty('periodMonth')
+  })
+
+  it('an edit without a date or salary month change writes no period', async () => {
+    const set = await edit({ txDate: new Date('2026-11-25T00:00:00.000Z') }, { notes: 'n' })
+    expect(set).not.toHaveProperty('periodMonth')
+  })
+
+  it('SALARY: a salaryMonth edit across the cutoff re-stamps it', async () => {
+    const set = await edit(
+      { type: 'SALARY', status: 'PENDING', salaryMonth: '2026-11' },
+      { salaryMonth: '2026-12' },
+    )
+    expect(set.periodMonth).toBe('2026-12')
   })
 })

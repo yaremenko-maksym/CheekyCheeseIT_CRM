@@ -1,5 +1,6 @@
 import type { PendingSeniorShare, SessionUser } from '@crm/shared'
 import { resolveDropShare, DEFAULT_DROP_SHARE_PERCENT } from '../finance/drop-share-resolver'
+import { isManagerOwnedProject } from '../finance/income-share-snapshot.util'
 import { resolveSeniorShare } from '../finance/senior-share-resolver'
 import type { Legend, Project, ProjectMember, User } from '../database/schema'
 import { canSeePendingSeniorShare } from './project-visibility.util'
@@ -73,7 +74,10 @@ export function mapProjectToDto(
   const senior = project.senior
   let effectiveSeniorSharePercent: number | null = null
   let effectiveSeniorShareSource: 'PROJECT' | 'TEAM' | 'USER_DEFAULT' | null = null
-  if (senior) {
+  // Owner decision 2026-12-03: a manager-owned project stamps senior% 0 on every income.
+  if (senior && isManagerOwnedProject(project)) {
+    effectiveSeniorSharePercent = 0
+  } else if (senior) {
     // Stryker disable next-line ArrayDeclaration: equivalent mutant — `resolveSeniorShare` keeps only team elements whose `seniorSharePercentOverride` is non-null; Stryker's canned replacement (a bare string) has no such property, so it is filtered out exactly like `[]`.
     const applicableTeams = teamOverridesBySeniorId?.get(senior.id) ?? []
     const resolved = resolveSeniorShare(
@@ -186,10 +190,10 @@ export function mapProjectToDto(
     seniorSharePercentOverride: isJuniorViewer
       ? null
       : (project.seniorSharePercentOverride ?? null),
-    // Computed default for UI hints — falls back to 26 when senior is
+    // Computed default for UI hints — falls back to 40 when senior is
     // unreachable (e.g. soft-deleted) so the front-end never sees `null`.
     // Masked for JUNIOR (they should not see the default either).
-    seniorSharePercentDefault: isJuniorViewer ? 0 : (project.senior?.seniorSharePercent ?? 26),
+    seniorSharePercentDefault: isJuniorViewer ? 0 : (project.senior?.seniorSharePercent ?? 40),
     // task-team-senior-share-override. Pre-resolved effective share for
     // the project's senior. Masked for JUNIOR.
     effectiveSeniorSharePercent: isJuniorViewer ? null : effectiveSeniorSharePercent,

@@ -4,7 +4,7 @@ import { drizzle } from 'drizzle-orm/node-postgres'
 import { and, eq, inArray } from 'drizzle-orm'
 import { Pool } from 'pg'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
-import type { SessionUser } from '@crm/shared'
+import { kyivToday, type SessionUser } from '@crm/shared'
 
 import { DatabaseService } from '../database/database.service'
 import { PendingSettlementService } from './pending-settlement.service'
@@ -19,6 +19,8 @@ import {
 import * as schema from '../database/schema'
 import { hasDatabaseUrl } from '../test/require-real-db'
 import { resolveTransactionDate } from './transaction-date.util'
+import { kyivPeriodMonth } from './period-month.util'
+import { withPeriodMonth } from './period-month.util'
 
 /**
  * task-senior-settle-owner — REAL-DB integration proving the owner / funding
@@ -169,20 +171,22 @@ describe.skipIf(!hasDatabaseUrl())(
         .delete(transactions)
         .where(and(eq(transactions.type, 'SENIOR_INCOME'), eq(transactions.receiverId, SENIOR.id)))
 
-      await dbSvc.db.insert(transactions).values({
-        id: SOURCE_TX_ID,
-        type: 'SENIOR_PENDING_PAYOUT',
-        status: 'PENDING_PAYMENT',
-        amount: SENIOR_SHARE,
-        currency: 'USDT',
-        senderId: null,
-        senderLabel: 'COMPANY',
-        receiverId: SENIOR.id,
-        recipientId: SENIOR.id,
-        projectId: PROJECT_ID,
-        createdBy: ADMIN.id,
-        txDate: resolveTransactionDate(null),
-      })
+      await dbSvc.db.insert(transactions).values(
+        withPeriodMonth({
+          id: SOURCE_TX_ID,
+          type: 'SENIOR_PENDING_PAYOUT',
+          status: 'PENDING_PAYMENT',
+          amount: SENIOR_SHARE,
+          currency: 'USDT',
+          senderId: null,
+          senderLabel: 'COMPANY',
+          receiverId: SENIOR.id,
+          recipientId: SENIOR.id,
+          projectId: PROJECT_ID,
+          createdBy: ADMIN.id,
+          txDate: resolveTransactionDate(null),
+        }),
+      )
       await dbSvc.db.insert(pendingObligations).values({
         id: OBLIGATION_ID,
         creditorUserId: SENIOR.id,
@@ -209,22 +213,24 @@ describe.skipIf(!hasDatabaseUrl())(
         .delete(transactions)
         .where(and(eq(transactions.type, 'PAYOUT_DROP'), eq(transactions.receiverId, DROP.id)))
 
-      await dbSvc.db.insert(transactions).values({
-        id: DROP_SOURCE_TX_ID,
-        type: 'DROP_PENDING_PAYOUT',
-        status: 'PENDING_PAYMENT',
-        amount: DROP_SHARE,
-        currency: 'USDT',
-        senderId: null,
-        senderLabel: 'COMPANY',
-        receiverId: DROP.id,
-        recipientId: DROP.id,
-        projectId: PROJECT_ID,
-        dropSharePercent: 10,
-        dropSharePercentSource: 'USER_DEFAULT',
-        createdBy: ADMIN.id,
-        txDate: resolveTransactionDate(null),
-      })
+      await dbSvc.db.insert(transactions).values(
+        withPeriodMonth({
+          id: DROP_SOURCE_TX_ID,
+          type: 'DROP_PENDING_PAYOUT',
+          status: 'PENDING_PAYMENT',
+          amount: DROP_SHARE,
+          currency: 'USDT',
+          senderId: null,
+          senderLabel: 'COMPANY',
+          receiverId: DROP.id,
+          recipientId: DROP.id,
+          projectId: PROJECT_ID,
+          dropSharePercent: 10,
+          dropSharePercentSource: 'USER_DEFAULT',
+          createdBy: ADMIN.id,
+          txDate: resolveTransactionDate(null),
+        }),
+      )
       await dbSvc.db.insert(pendingObligations).values({
         id: DROP_OBLIGATION_ID,
         creditorUserId: DROP.id,
@@ -310,15 +316,17 @@ describe.skipIf(!hasDatabaseUrl())(
         })
       }
       await db.delete(transactions).where(eq(transactions.id, DEPOSIT_ID))
-      await db.insert(transactions).values({
-        id: DEPOSIT_ID,
-        type: 'COMPANY_DEPOSIT',
-        status: 'PAID',
-        amount: '100000',
-        currency: 'USDT',
-        createdBy: ADMIN.id,
-        txDate: resolveTransactionDate(null),
-      })
+      await db.insert(transactions).values(
+        withPeriodMonth({
+          id: DEPOSIT_ID,
+          type: 'COMPANY_DEPOSIT',
+          status: 'PAID',
+          amount: '100000',
+          currency: 'USDT',
+          createdBy: ADMIN.id,
+          txDate: resolveTransactionDate(null),
+        }),
+      )
     }, 30_000)
 
     beforeEach(async () => {
@@ -369,6 +377,29 @@ describe.skipIf(!hasDatabaseUrl())(
 
       // The ledger SSOT debited the company by exactly the senior share.
       expect(await gateBalance()).toBeCloseTo(before - parseFloat(SENIOR_SHARE), 6)
+    })
+
+    it('manager-role PR 4: a November IOU settled in place later keeps period_month 2026-11', async () => {
+      await dbSvc.db
+        .update(transactions)
+        .set({ txDate: new Date('2026-11-20T00:00:00Z'), periodMonth: '2026-11' })
+        .where(eq(transactions.id, SOURCE_TX_ID))
+
+      // Settled as of today (always after November 2026): the row's date moves, its period not.
+      await settleSvc.settleByCompanySourceTransaction(SOURCE_TX_ID, ADMIN, {
+        fundingSource: 'COMPANY_ACCOUNT',
+        currency: 'USDT',
+        txDate: kyivToday(),
+        ...EXPLORER_RECEIPT,
+      })
+
+      const row = await dbSvc.db.query.transactions.findFirst({
+        where: eq(transactions.id, SOURCE_TX_ID),
+      })
+      expect(row!.type).toBe('SENIOR_INCOME')
+      expect(row!.status).toBe('PAID')
+      expect(kyivPeriodMonth(row!.txDate) > '2026-11').toBe(true)
+      expect(row!.periodMonth).toBe('2026-11')
     })
 
     it('ADMIN_PERSONAL → senderId=payer, NO company marker, company balance UNCHANGED', async () => {

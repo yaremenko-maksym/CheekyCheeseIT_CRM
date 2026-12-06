@@ -17,9 +17,7 @@ import type { DrizzleTx } from '../database/types'
 import { assertEmailAvailable, writeUserEmailOrConflict } from './user-emails.util'
 import { loadUserById } from './user-read.util'
 import { resolveArchivedFilter, withActiveProjectFlag } from './users-list.util'
-import { updateUserRow } from './user-write.util'
 import { assertAvatarDocument } from './user-avatar.util'
-import { type EntitlementSnapshot } from './archived-entitlement'
 import { TeamAuditLogService } from '../teams/team-audit-log.service'
 import { TeamsService } from '../teams/teams.service'
 import { ProjectAuditLogService } from '../projects/project-audit-log.service'
@@ -27,17 +25,10 @@ import { TosService } from '../tos/tos.service'
 import { ApprovalsService } from '../approvals/approvals.service'
 import type { Locale, TechnicalRole } from '@crm/shared'
 import { NotificationsService } from '../notifications/notifications.service'
-import { markSeniorDirty, markUserEditDirty } from '../job-sourcing/dirty-producers'
+import { markSeniorDirty } from '../job-sourcing/dirty-producers'
 import { markResumeRecheckNeeded } from '../resumes/verification/recheck-flag'
 import { AuditLogService } from './audit-log.service'
-import {
-  assertAdminTargetEditableForRoleChange,
-  assertAssignableRole,
-  assertAssignableRoleOnChange,
-  assertSeniorOnlyRoles,
-  assertSeniorRoleFloor,
-  rolesChanged,
-} from './role-guards.util'
+import { assertSeniorOnlyRoles, assertSeniorRoleFloor, rolesChanged } from './role-guards.util'
 import { UsersAccessService } from './users-access.service'
 import { UserProfileService } from './user-profile.service'
 import { SeniorShareChangeService } from './senior-share-change.service'
@@ -46,8 +37,13 @@ import { TeamReconcileService } from './team-reconcile.service'
 import { TeamMembersPreviewService, type TeamMemberPreview } from './team-members-preview.service'
 import { DropCreationService, type CreateDropInput } from './drop-creation.service'
 import { UserCreationService, type CreateUserInput } from './user-creation.service'
-import { AdminUserUpdateService, type AdminUpdateUserInput } from './admin-user-update.service'
+import {
+  AdminUserUpdateService,
+  type AdminUpdateUserInput,
+  type RequisitesInput,
+} from './admin-user-update.service'
 import { SalaryService } from './salary.service'
+import { type WriteActor } from './manager-user-writes'
 import { RejoinTeamService } from './rejoin-team.service'
 import { PersonalEmailInviteService } from './personal-email-invite.service'
 import { PersonalEmailInviteMailerService } from './personal-email-invite-mailer.service'
@@ -505,9 +501,10 @@ export class UsersService {
   adminUpdateUser(
     id: string,
     data: AdminUpdateUserInput,
-    actorId: string | null = null,
+    actorId: string | null,
+    actor: WriteActor,
   ): Promise<User> {
-    return this.adminUserUpdate.adminUpdateUser(id, data, actorId)
+    return this.adminUserUpdate.adminUpdateUser(id, data, actorId, actor)
   }
 
   async updateProfile(
@@ -584,84 +581,12 @@ export class UsersService {
     })
   }
 
-  async updateRequisites(
-    id: string,
-    data: {
-      paymentMethod: 'USDT_ERC20' | 'BANK_UAH_FOP'
-      walletUsdtErc20?: string
-      walletUsdtLabel?: string | null
-      bankUahRecipient?: string
-      bankUahIban?: string
-      bankUahRnokpp?: string
-      bankUahBankName?: string | null
-    },
-  ): Promise<User> {
-    const set: Record<string, unknown> = {
-      paymentMethod: data.paymentMethod,
-      updatedAt: new Date(),
-    }
-    if (data.paymentMethod === 'USDT_ERC20') {
-      set.walletUsdtErc20 = data.walletUsdtErc20 ?? null
-      set.walletUsdtLabel = data.walletUsdtLabel ?? null
-      set.bankUahRecipient = null
-      set.bankUahIban = null
-      set.bankUahRnokpp = null
-      set.bankUahBankName = null
-    } else {
-      set.bankUahRecipient = data.bankUahRecipient ?? null
-      set.bankUahIban = data.bankUahIban ?? null
-      set.bankUahRnokpp = data.bankUahRnokpp ?? null
-      set.bankUahBankName = data.bankUahBankName ?? null
-      set.walletUsdtErc20 = null
-      set.walletUsdtLabel = null
-    }
-    const rows = await this.db.db.update(users).set(set).where(eq(users.id, id)).returning()
-    const updated = rows[0]
-    if (!updated) throw apiError('USER_NOT_FOUND', HttpStatus.NOT_FOUND)
-    return updated
+  updateRequisites(id: string, data: RequisitesInput): Promise<User> {
+    return this.adminUserUpdate.updateRequisites(id, data)
   }
 
-  /** Thin delegate over the shared writer; see `updateUserRow` in `user-write.util.ts`. */
-  private updateUserRow(
-    db: DatabaseService['db'] | DrizzleTx,
-    id: string,
-    existing: EntitlementSnapshot,
-    set: Record<string, unknown>,
-  ): Promise<User> {
-    return updateUserRow(db, id, existing, set)
-  }
-
-  async changeRole(id: string, role: User['role'], actorId: string): Promise<User> {
-    // SEC-03 (MED): privilege-escalation guards. These mirror the protections in
-    // adminUpdateUser and createUser so that the lightweight PATCH /:id/role
-    // endpoint cannot be used to bypass them.
-
-    // (1)+(2) ADMIN pool fixed; DROP only via POST /users/drops.
-    assertAssignableRole(role)
-
-    const existing = await this.findById(id)
-    if (!existing) throw apiError('USER_NOT_FOUND', HttpStatus.NOT_FOUND)
-
-    // (3)+(4) ADMIN targets are never editable here (another ADMIN / self-demotion).
-    assertAdminTargetEditableForRoleChange(existing, actorId)
-    // A MANAGER's own role is frozen too (into MANAGER is refused above).
-    assertAssignableRoleOnChange(role, existing.role)
-
-    // SENIOR role floor — only when the user BECOMES a SENIOR here, against the stored roles.
-    if (existing.role !== 'SENIOR') assertSeniorRoleFloor(role, existing.technicalRoles)
-
-    // (5) task-archived-user-completeness (AC2): an archived user's role is
-    // frozen. Guards (1)–(4) are about privilege; this one is about money —
-    // the role is half of what the salary cron reads to mint a new PENDING
-    // salary, so flipping a dismissed employee back to JUNIOR/HR re-opens an
-    // accrual they cannot earn. Enforced in `updateUserRow`, not inline, so
-    // `PATCH /:id` (adminUpdateUser) cannot disagree with `PATCH /:id/role`.
-    const set = { role, updatedAt: new Date() }
-    return this.db.db.transaction(async (tx) => {
-      const updated = await this.updateUserRow(tx, id, existing, set)
-      await markUserEditDirty(tx, id, existing, set) // r5 4.6 S5: in the write's tx
-      return updated
-    })
+  changeRole(id: string, role: User['role'], actorId: string, actor: WriteActor): Promise<User> {
+    return this.adminUserUpdate.changeRole(id, role, actorId, actor)
   }
 
   changeSalary(
@@ -671,25 +596,19 @@ export class UsersService {
       salaryCurrency?: 'USDT' | 'USD' | 'EUR' | 'UAH'
       seniorSharePercent?: number
     },
-    // Optional: only consulted (and required) when `data.seniorSharePercent` is present.
-    actorId?: string,
+    // Only consulted (and required) when `data.seniorSharePercent` is present.
+    actorId: string | undefined,
+    actor: WriteActor,
   ): Promise<User> {
-    return this.salary.changeSalary(id, data, actorId)
+    return this.salary.changeSalary(id, data, actorId, actor)
   }
 
-  async setAdminNote(id: string, note: string | null): Promise<User> {
-    const rows = await this.db.db
-      .update(users)
-      .set({ adminNote: note, updatedAt: new Date() })
-      .where(eq(users.id, id))
-      .returning()
-    const updated = rows[0]
-    if (!updated) throw apiError('USER_NOT_FOUND', HttpStatus.NOT_FOUND)
-    return updated
+  setAdminNote(id: string, note: string | null, actor: WriteActor): Promise<User> {
+    return this.adminUserUpdate.setAdminNote(id, note, actor)
   }
 
-  archive(id: string, actorId: string | null = null): Promise<User> {
-    return this.archiveSvc.archive(id, actorId)
+  archive(id: string, actorId: string | null, actor: WriteActor): Promise<User> {
+    return this.archiveSvc.archive(id, actorId, actor)
   }
 
   unarchive(id: string, actorId: string | null = null): Promise<User> {
@@ -772,7 +691,7 @@ export class UsersService {
 
   /**
    * Create a DROP user atomically with its mandatory drop-team.
-   * RBAC: ADMIN only (enforced in controller layer; defensive guard here).
+   * RBAC: ADMIN or MANAGER (route `@Roles('ADMIN', 'MANAGER')`; the role check is in `DropCreationService.createDrop`).
    *
    * Returns the created user + the team id so the UI can navigate to it.
    */

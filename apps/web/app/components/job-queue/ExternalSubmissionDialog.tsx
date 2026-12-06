@@ -36,6 +36,7 @@ import {
   useCreateManualJobQueueCard,
   useParseExternalVacancy,
   usePickExternalBlocks,
+  type QueueRole,
   type QueueScopeSignature,
 } from '@/hooks/use-job-queue'
 import { useSeniorResume } from '@/hooks/use-senior-resume'
@@ -93,7 +94,7 @@ export function ExternalSubmissionDialog({
 }: {
   open: boolean
   onOpenChange: (open: boolean) => void
-  scope: QueueScopeSignature & { role: 'ADMIN' | 'HR' }
+  scope: QueueScopeSignature & { role: QueueRole }
   teams: readonly TeamDto[]
   seniorId?: string | undefined
   prefill?: ExternalVacancyPrefill | null
@@ -127,7 +128,7 @@ function ExternalSubmissionForm({
   onSubmitted,
   onOpenCard,
 }: {
-  scope: QueueScopeSignature & { role: 'ADMIN' | 'HR' }
+  scope: QueueScopeSignature & { role: QueueRole }
   teams: readonly TeamDto[]
   initialSeniorId: string | undefined
   prefill: ExternalVacancyPrefill | null

@@ -71,6 +71,10 @@ msgstr "Ручне підтвердження"
 msgid "Редагування параметрів проєкту: ставка, валюта, домен і налаштування частки."
 msgstr "Редагування параметрів проєкту: ставка, валюта, домен і налаштування частки."
 
+#: apps/web/app/components/user-profile/contract/ContractTab.tsx
+msgid "Він з’явиться тут, щойно його сформують"
+msgstr "Він з’явиться тут, щойно його сформують"
+
 #: apps/web/app/components/user-profile/tabs/OverviewTab.tsx
 #: apps/web/app/components/users/user-dialog/RolesSection.tsx
 msgid "Технічні ролі"
@@ -1875,6 +1879,7 @@ msgid "аватар"
 msgstr "аватар"
 
 #: apps/web/app/components/users/user-dialog/useUserDialogMutations.ts
+#: apps/web/app/components/users/user-dialog/useUserDialogMutations.ts
 msgid "Сеньйора додано до команди дропа"
 msgstr "Сеньйора додано до команди дропа"
 
@@ -2897,6 +2902,11 @@ msgstr "Виплати дропа бачить лише дроп"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
+msgid "api-error.FINANCE_DROP_PROJECT_ADMIN_INCOME_FORBIDDEN"
+msgstr "Дохід на проєкті з дропом вносить сам дроп — так одразу нараховується його частка. Попросіть дропа додати його"
+
+#. js-lingui-explicit-id
+#: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
 msgid "api-error.FINANCE_DROP_SHARE_NOT_VIA_COMPANY_ACCOUNT"
 msgstr "Частка дропа з цієї виплати не проходила через рахунок компанії — виберіть особистий рахунок адміністратора"
 
@@ -2992,6 +3002,11 @@ msgstr "За цим зобов’язанням виплачено більше,
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
+msgid "api-error.FINANCE_OBLIGATION_RETAINED_SHARE_NOT_PAYABLE"
+msgstr "Цю частку вже залишив собі дроп або сеньйор, який провів виплату. Платити нічого не потрібно: зобов’язання закрите"
+
+#. js-lingui-explicit-id
+#: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
 msgid "api-error.FINANCE_ONCHAIN_AMOUNT_MISMATCH"
 msgstr "Сума транзакції в мережі має точно збігатися із сумою виплати"
 
@@ -3044,6 +3059,11 @@ msgstr "Дата виплати не може бути раніше дати в�
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
 msgid "api-error.FINANCE_PAYOUT_DATE_BEFORE_OBLIGATION"
 msgstr "Дата виплати не може бути раніше дати виникнення зобов’язання"
+
+#. js-lingui-explicit-id
+#: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
+msgid "api-error.FINANCE_PAYOUT_MIXED_SHARE_CURRENCIES"
+msgstr "Доходи з різними налаштуваннями часток і в різних валютах не можна виплатити разом — розділіть виплату за валютою"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
@@ -3452,6 +3472,11 @@ msgstr "HR може приєднати сеньйора лише до своєї
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/auth-users-projects.ts
+msgid "api-error.HR_MANAGER_ID_NEW_TEAM_ONLY"
+msgstr "Менеджера можна обрати лише для нової команди"
+
+#. js-lingui-explicit-id
+#: packages/shared/src/schemas/api-errors/auth-users-projects.ts
 msgid "api-error.HR_REQUIRED_MINIMUM_ONE"
 msgstr "Потрібен щонайменше один HR"
 
@@ -3782,8 +3807,38 @@ msgstr "Цей документ належить іншому проєкту"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/auth-users-projects.ts
+msgid "api-error.MANAGER_ARCHIVE_OUT_OF_SCOPE"
+msgstr "Архівування зачепить проєкти або команди поза вашою зоною — зверніться до адміністратора"
+
+#. js-lingui-explicit-id
+#: packages/shared/src/schemas/api-errors/auth-users-projects.ts
+msgid "api-error.MANAGER_ASSIGN_ADMIN_ONLY"
+msgstr "Менеджера проєкту чи команди призначає лише адміністратор"
+
+#. js-lingui-explicit-id
+#: packages/shared/src/schemas/api-errors/auth-users-projects.ts
+msgid "api-error.MANAGER_ASSIGN_NOT_A_MANAGER"
+msgstr "Обрана людина не є активним менеджером"
+
+#. js-lingui-explicit-id
+#: packages/shared/src/schemas/api-errors/auth-users-projects.ts
 msgid "api-error.MANAGER_CREATE_ROLE_FORBIDDEN"
 msgstr "Менеджер може створити лише сеньйора, джуніора або HR"
+
+#. js-lingui-explicit-id
+#: packages/shared/src/schemas/api-errors/auth-users-projects.ts
+msgid "api-error.MANAGER_DROP_ROLE_LIVE_TIES"
+msgstr "Дроп ще прив’язаний до проєкту або команди дропа — роль змінить адміністратор"
+
+#. js-lingui-explicit-id
+#: packages/shared/src/schemas/api-errors/auth-users-projects.ts
+msgid "api-error.MANAGER_FIELD_FORBIDDEN"
+msgstr "Це поле може змінити лише адміністратор"
+
+#. js-lingui-explicit-id
+#: packages/shared/src/schemas/api-errors/auth-users-projects.ts
+msgid "api-error.MANAGER_OWN_SENIOR_SHARE_FORBIDDEN"
+msgstr "Пропозицію частки, зроблену для вас, розглядає адміністратор"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/auth-users-projects.ts
@@ -3899,6 +3954,11 @@ msgstr "Ви увійшли як інший співробітник — ріш�
 #: packages/shared/src/schemas/api-errors/auth-users-projects.ts
 msgid "api-error.PROJECT_HAS_ACTIVE_JUNIOR"
 msgstr "У проєкту вже є активний джуніор"
+
+#. js-lingui-explicit-id
+#: packages/shared/src/schemas/api-errors/auth-users-projects.ts
+msgid "api-error.PROJECT_MANAGER_OWNED_SENIOR_SHARE_FORBIDDEN"
+msgstr "На власному проєкті менеджера частка сеньйора завжди 0 — її не можна змінити"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/auth-users-projects.ts
@@ -4297,6 +4357,11 @@ msgstr "Команду вже заархівовано"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/documents-contracts-notifications.ts
+msgid "api-error.TEAM_ALREADY_HAS_DROP"
+msgstr "У команді вже є дроп"
+
+#. js-lingui-explicit-id
+#: packages/shared/src/schemas/api-errors/documents-contracts-notifications.ts
 msgid "api-error.TEAM_ALREADY_HAS_SENIOR"
 msgstr "У команді вже є сеньйор"
 
@@ -4304,6 +4369,11 @@ msgstr "У команді вже є сеньйор"
 #: packages/shared/src/schemas/api-errors/documents-contracts-notifications.ts
 msgid "api-error.TEAM_CANNOT_REMOVE_SENIOR"
 msgstr "Прибрати сеньйора з команди не можна — видаліть саму команду"
+
+#. js-lingui-explicit-id
+#: packages/shared/src/schemas/api-errors/documents-contracts-notifications.ts
+msgid "api-error.TEAM_DROP_ON_OTHER_DROP_TEAM"
+msgstr "Цей дроп уже входить до іншої команди дропа"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/documents-contracts-notifications.ts
@@ -6025,6 +6095,10 @@ msgstr "Покинути"
 msgid "Дата виплати"
 msgstr "Дата виплати"
 
+#: apps/web/app/components/user-profile/contract/ContractTab.tsx
+msgid "Підписаний контракт може переглядати лише його користувач або адміністратор"
+msgstr "Підписаний контракт може переглядати лише його користувач або адміністратор"
+
 #: apps/web/app/routes/_authenticated/admin/integrations.index.tsx
 msgid "Підключення створено, але секрет не вдалося зберегти"
 msgstr "Підключення створено, але секрет не вдалося зберегти"
@@ -6250,7 +6324,7 @@ msgstr "Деталі — у CRM."
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/notification-email-registry.ts
 msgid "email.notification.SOURCE_HEALTH_ALERT.line"
-msgstr "Джерело «{source}»: {state, select, FAILING {запити завершуються помилкою.} CAPPED {{hasCount, select, yes {{failures, plural, one {# збій} few {# збої} many {# збоїв} other {# збою}} поспіль з {since}, потрібне скидання.} other {забагато збоїв поспіль, потрібне скидання.}}} BLOCKED {джерело заблоковане.} EMPTY {порожня відповідь.} PAUSED {хост на паузі через обмеження.} other {{reason, select, PAYLOAD_GROWTH {розмір відповідей різко зріс або наближається до ліміту.} other {змінився формат відповіді.}}}}"
+msgstr "Джерело «{source}»: {state, select, FAILING {запити завершуються помилкою.} CAPPED {{hasCount, select, yes {{failures, plural, one {# збій} few {# збої} many {# збоїв} other {# збою}} поспіль з {since}} other {забагато збоїв поспіль}}; для джерела за розкладом автоматична повторна спроба відбудеться, якщо доступ не заборонено; скидання запускає її зараз.} BLOCKED {джерело заблоковане.} EMPTY {порожня відповідь.} PAUSED {хост на паузі через обмеження.} other {{reason, select, PAYLOAD_GROWTH {розмір відповідей різко зріс або наближається до ліміту.} other {змінився формат відповіді.}}}}"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/notification-email-registry.ts
@@ -6265,12 +6339,12 @@ msgstr "Тиждень з {weekStart}."
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/notification-email-registry.ts
 msgid "email.notification.SOURCE_HEALTH_WEEKLY_REPORT.line.measured"
-msgstr "{source}: {state, select, BLOCKED {заблоковане} CAPPED {потрібне скидання} PAUSED {на паузі} FAILING {збої} EMPTY {порожня відповідь} DEGRADED {погіршене} SILENT {без нових вакансій} other {справне}}{hasChanges, select, yes {; змін стану — {transitions}} other {}}; запусків — {runs}; свіжість: медіана {p50} хв, 90-й перцентиль {p90} хв; запитів — {requests}; отримано — {megabytes} МБ."
+msgstr "{source}: {state, select, BLOCKED {заблоковане} CAPPED {забагато збоїв} PAUSED {на паузі} FAILING {збої} EMPTY {порожня відповідь} DEGRADED {погіршене} SILENT {без нових вакансій} other {справне}}{hasChanges, select, yes {; змін стану — {transitions}} other {}}; запусків — {runs}; свіжість: медіана {p50} хв, 90-й перцентиль {p90} хв; запитів — {requests}; отримано — {megabytes} МБ."
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/notification-email-registry.ts
 msgid "email.notification.SOURCE_HEALTH_WEEKLY_REPORT.line.unmeasured"
-msgstr "{source}: {state, select, BLOCKED {заблоковане} CAPPED {потрібне скидання} PAUSED {на паузі} FAILING {збої} EMPTY {порожня відповідь} DEGRADED {погіршене} SILENT {без нових вакансій} other {справне}}{hasChanges, select, yes {; змін стану — {transitions}} other {}}; запусків — {runs}; свіжість не вимірюється; запитів — {requests}; отримано — {megabytes} МБ."
+msgstr "{source}: {state, select, BLOCKED {заблоковане} CAPPED {забагато збоїв} PAUSED {на паузі} FAILING {збої} EMPTY {порожня відповідь} DEGRADED {погіршене} SILENT {без нових вакансій} other {справне}}{hasChanges, select, yes {; змін стану — {transitions}} other {}}; запусків — {runs}; свіжість не вимірюється; запитів — {requests}; отримано — {megabytes} МБ."
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/notification-email-registry.ts
@@ -6908,10 +6982,6 @@ msgstr "Додати особистий email"
 msgid "Нарахування"
 msgstr "Нарахування"
 
-#: apps/web/app/components/user-profile/tabs/DocumentsTab.tsx
-msgid "Додати документ"
-msgstr "Додати документ"
-
 #: apps/web/app/components/job-queue/JobQueueCard.tsx
 msgid "Форма співпраці: <0>Не вказано</0>"
 msgstr "Форма співпраці: <0>Не вказано</0>"
@@ -7179,6 +7249,7 @@ msgstr "Кінець"
 msgid "Резюме не вміщується у 2 сторінки або остання сторінка майже порожня. Скоротіть нотатки або змініть щільність в оформленні."
 msgstr "Резюме не вміщується у 2 сторінки або остання сторінка майже порожня. Скоротіть нотатки або змініть щільність в оформленні."
 
+#: apps/web/app/components/users/user-dialog/useUserDialogMutations.ts
 #: apps/web/app/components/users/user-dialog/WizardStep3.tsx
 msgid "Користувача створено"
 msgstr "Користувача створено"
@@ -8519,6 +8590,10 @@ msgstr "Не вдалося змінити дропа"
 msgid "Наприклад: помилково створена транзакція"
 msgstr "Наприклад: помилково створена транзакція"
 
+#: apps/web/app/routes/_authenticated/team/team-detail/components/EditTeamDialog.tsx
+msgid "Не задано — діє частка сеньйора за замовчуванням (40%, якщо не змінювали). Пересуньте повзунок, щоб задати частку для команди."
+msgstr "Не задано — діє частка сеньйора за замовчуванням (40%, якщо не змінювали). Пересуньте повзунок, щоб задати частку для команди."
+
 #. placeholder {0}: run.received ?? 0
 #. placeholder {1}: run.created ?? 0
 #. placeholder {2}: run.invalid ?? 0
@@ -9617,6 +9692,10 @@ msgstr "Опис"
 msgid "Немає шаблону контракту для ролі «{roleLabel}»"
 msgstr "Немає шаблону контракту для ролі «{roleLabel}»"
 
+#: apps/web/app/components/user-profile/contract/ContractTab.tsx
+msgid "Попросіть адміністратора створити шаблон контракту для цієї ролі"
+msgstr "Попросіть адміністратора створити шаблон контракту для цієї ролі"
+
 #: apps/web/app/components/user-profile/resume/ResumeCompletenessPanel.tsx
 #: apps/web/app/components/user-profile/resume/ResumeFactsForm.tsx
 #: apps/web/app/components/user-profile/resume/ResumeLayoutPanel.tsx
@@ -10306,7 +10385,7 @@ msgstr "Пропозиція щодо частки"
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/notification-registry/messages.ts
 msgid "notification.SOURCE_HEALTH_ALERT.detail"
-msgstr "{source} — {state, select, FAILING {запити завершуються помилкою} CAPPED {{hasCount, select, yes {{failures, plural, one {# збій} few {# збої} many {# збоїв} other {# збою}} поспіль з {since}, потрібне скидання} other {забагато збоїв поспіль, потрібне скидання}}} BLOCKED {джерело заблоковане} EMPTY {порожня відповідь} PAUSED {хост на паузі через обмеження} other {{reason, select, PAYLOAD_GROWTH {розмір відповідей різко зріс або наближається до ліміту} other {змінився формат відповіді}}}}"
+msgstr "{source} — {state, select, FAILING {запити завершуються помилкою} CAPPED {{hasCount, select, yes {{failures, plural, one {# збій} few {# збої} many {# збоїв} other {# збою}} поспіль з {since}} other {забагато збоїв поспіль}}; скидання запускає повтор зараз} BLOCKED {джерело заблоковане} EMPTY {порожня відповідь} PAUSED {хост на паузі через обмеження} other {{reason, select, PAYLOAD_GROWTH {розмір відповідей різко зріс або наближається до ліміту} other {змінився формат відповіді}}}}"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/notification-registry/messages.ts
@@ -10484,6 +10563,10 @@ msgstr "Примітка <0>(необов’язково)</0>"
 #: apps/web/app/routes/_authenticated/documents/components/DocumentsListSection.tsx
 msgid "Ще немає рахунків"
 msgstr "Ще немає рахунків"
+
+#: apps/web/app/routes/_authenticated/job-queue/index.tsx
+msgid "Ви не керуєте жодною командою"
+msgstr "Ви не керуєте жодною командою"
 
 #: apps/web/app/routes/_authenticated/interviews/index.tsx
 msgid "Немає доступу до цього розділу — якщо він потрібен для роботи, напишіть адміністратору"
@@ -10839,6 +10922,10 @@ msgstr "/ місяць"
 msgid "Найнято"
 msgstr "Найнято"
 
+#: apps/web/app/routes/_authenticated/job-queue/index.tsx
+msgid "Черга з’явиться, коли адміністратор призначить вас менеджером команди."
+msgstr "Черга з’явиться, коли адміністратор призначить вас менеджером команди."
+
 #: apps/web/app/components/user-profile/resume/ResumeVerificationPanel.tsx
 msgid "Потрібна повторна перевірка"
 msgstr "Потрібна повторна перевірка"
@@ -11110,6 +11197,10 @@ msgstr "Посилання не працює. Відкрийте посилан�
 #: apps/web/app/components/job-queue/JobQueueRow.tsx
 msgid "Компанію не вказано"
 msgstr "Компанію не вказано"
+
+#: apps/web/app/routes/_authenticated/projects/components/ProjectCreateDialog.tsx
+msgid "Для проєкту з дропом частка сеньйора за замовчуванням — {dropSeniorPct}%."
+msgstr "Для проєкту з дропом частка сеньйора за замовчуванням — {dropSeniorPct}%."
 
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/create-transaction/ExistingSalaryParts.tsx
 msgid "Внесено вручну"
@@ -11714,6 +11805,7 @@ msgid "Видалення…"
 msgstr "Видалення…"
 
 #: apps/web/app/components/users/user-dialog/FinanceSection.tsx
+#: apps/web/app/routes/_authenticated/projects/components/ProjectCreateDialog.tsx
 #: apps/web/app/routes/_authenticated/projects/ProjectEditFields.tsx
 #: apps/web/app/routes/_authenticated/team/team-list/components/HrCreateSeniorDialog.tsx
 msgid "Частка сеньйора (%)"
@@ -11744,6 +11836,7 @@ msgstr "немає перевіреного зразка відповіді"
 msgid "Немає доходу"
 msgstr "Немає доходу"
 
+#: apps/web/app/routes/_authenticated/team/index.tsx
 #: apps/web/app/routes/_authenticated/users/index.tsx
 msgid "Додати користувача"
 msgstr "Додати користувача"
@@ -11765,6 +11858,10 @@ msgstr "Не готове до роботи"
 #: apps/web/app/components/user-profile/tabs/InterviewsTab.tsx
 msgid "Відкрити дошку"
 msgstr "Відкрити дошку"
+
+#: apps/web/app/components/user-profile/contract/ContractTab.tsx
+msgid "Контракту ще немає"
+msgstr "Контракту ще немає"
 
 #: apps/web/app/components/user-profile/tabs/OverviewTab.tsx
 #: apps/web/app/routes/_authenticated/team/team-detail/components/RotateSeniorDialog.tsx
@@ -14608,10 +14705,6 @@ msgstr "Додати ({0})"
 #: apps/web/app/routes/_authenticated/interviews/components/InterviewDetailSheet.tsx
 msgid "Створити проєкт?"
 msgstr "Створити проєкт?"
-
-#: apps/web/app/routes/_authenticated/team/team-detail/components/EditTeamDialog.tsx
-msgid "Не задано — діє частка сеньйора за замовчуванням (26%, якщо не змінювали). Пересуньте повзунок, щоб задати частку для команди."
-msgstr "Не задано — діє частка сеньйора за замовчуванням (26%, якщо не змінювали). Пересуньте повзунок, щоб задати частку для команди."
 
 #: apps/web/app/components/user-profile/resume/ResumeConfirmStep.tsx
 msgid "Згенеровано"

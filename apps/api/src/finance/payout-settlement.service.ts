@@ -629,6 +629,12 @@ export class PayoutSettlementService {
             id: transactions.id,
             projectId: transactions.projectId,
             type: transactions.type,
+            // manager-role plan PR 5b (AC 4): each income's own amount and share
+            // snapshots, so the drop payout sizes every cut from the income itself.
+            amount: transactions.amount,
+            currency: transactions.currency,
+            seniorSharePercent: transactions.seniorSharePercent,
+            seniorSharePercentSource: transactions.seniorSharePercentSource,
             // task-drop-share-override-and-receiver (Part A). Per-income drop
             // share snapshot — used below so the distribution matches what was
             // stamped on the DROP_INCOME at creation time (deterministic).
@@ -638,6 +644,8 @@ export class PayoutSettlementService {
             // below carries the SAME {value, source} pair bookCompanyObligations
             // expects (mirrors declareUsdtProjectIncome's dropSnapshot shape).
             dropSharePercentSource: transactions.dropSharePercentSource,
+            // manager-role plan PR 4 (AC 2): drop IOUs take the batch's latest income period.
+            periodMonth: transactions.periodMonth,
           })
           .from(transactions)
           .where(

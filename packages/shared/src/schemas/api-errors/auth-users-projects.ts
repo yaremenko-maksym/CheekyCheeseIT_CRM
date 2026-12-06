@@ -50,6 +50,7 @@ export const AUTH_USERS_PROJECTS_ERROR_CODES = [
   'GOOGLE_ACCOUNT_MISMATCH',
   'GOOGLE_CREDENTIAL_INVALID',
   'HR_JOIN_OWN_DROP_TEAM_ONLY',
+  'HR_MANAGER_ID_NEW_TEAM_ONLY',
   'HR_REQUIRED_MINIMUM_ONE',
   'HR_SENIOR_ONLY_CREATION',
   'HR_TEAM_SELF_ONLY',
@@ -68,7 +69,14 @@ export const AUTH_USERS_PROJECTS_ERROR_CODES = [
   'LOGO_DOCUMENT_NOT_FOUND',
   'LOGO_DOCUMENT_WRONG_CATEGORY',
   'LOGO_DOCUMENT_WRONG_PROJECT',
+  'MANAGER_ARCHIVE_OUT_OF_SCOPE',
+  'MANAGER_ASSIGN_ADMIN_ONLY',
+  'MANAGER_ASSIGN_NOT_A_MANAGER',
   'MANAGER_CREATE_ROLE_FORBIDDEN',
+  'MANAGER_DROP_ROLE_LIVE_TIES',
+  'MANAGER_FIELD_FORBIDDEN',
+  'MANAGER_OWN_SENIOR_SHARE_FORBIDDEN',
+  'PROJECT_MANAGER_OWNED_SENIOR_SHARE_FORBIDDEN',
   'MANAGER_PROJECT_OUT_OF_SCOPE',
   'MANAGER_ROLE_CHANGE_FORBIDDEN',
   'MANAGER_TEAM_OUT_OF_SCOPE',
@@ -149,6 +157,7 @@ export const AUTH_USERS_PROJECTS_ERROR_PARAMS = {
   GOOGLE_ACCOUNT_MISMATCH: [],
   GOOGLE_CREDENTIAL_INVALID: [],
   HR_JOIN_OWN_DROP_TEAM_ONLY: [],
+  HR_MANAGER_ID_NEW_TEAM_ONLY: [],
   HR_REQUIRED_MINIMUM_ONE: [],
   HR_SENIOR_ONLY_CREATION: [],
   HR_TEAM_SELF_ONLY: [],
@@ -167,7 +176,14 @@ export const AUTH_USERS_PROJECTS_ERROR_PARAMS = {
   LOGO_DOCUMENT_NOT_FOUND: [],
   LOGO_DOCUMENT_WRONG_CATEGORY: [],
   LOGO_DOCUMENT_WRONG_PROJECT: [],
+  MANAGER_ARCHIVE_OUT_OF_SCOPE: [],
+  MANAGER_ASSIGN_ADMIN_ONLY: [],
+  MANAGER_ASSIGN_NOT_A_MANAGER: [],
   MANAGER_CREATE_ROLE_FORBIDDEN: [],
+  MANAGER_DROP_ROLE_LIVE_TIES: [],
+  MANAGER_FIELD_FORBIDDEN: [],
+  MANAGER_OWN_SENIOR_SHARE_FORBIDDEN: [],
+  PROJECT_MANAGER_OWNED_SENIOR_SHARE_FORBIDDEN: [],
   MANAGER_PROJECT_OUT_OF_SCOPE: [],
   MANAGER_ROLE_CHANGE_FORBIDDEN: [],
   MANAGER_TEAM_OUT_OF_SCOPE: [],
@@ -364,6 +380,10 @@ export const AUTH_USERS_PROJECTS_ERROR_MESSAGES: Record<
     id: 'api-error.HR_JOIN_OWN_DROP_TEAM_ONLY',
     message: 'HR може приєднати сеньйора лише до своєї команди дропа',
   },
+  HR_MANAGER_ID_NEW_TEAM_ONLY: /* i18n */ {
+    id: 'api-error.HR_MANAGER_ID_NEW_TEAM_ONLY',
+    message: 'Менеджера можна обрати лише для нової команди',
+  },
   HR_REQUIRED_MINIMUM_ONE: /* i18n */ {
     id: 'api-error.HR_REQUIRED_MINIMUM_ONE',
     message: 'Потрібен щонайменше один HR',
@@ -436,9 +456,38 @@ export const AUTH_USERS_PROJECTS_ERROR_MESSAGES: Record<
     id: 'api-error.LOGO_DOCUMENT_WRONG_PROJECT',
     message: 'Цей документ належить іншому проєкту',
   },
+  MANAGER_ARCHIVE_OUT_OF_SCOPE: /* i18n */ {
+    id: 'api-error.MANAGER_ARCHIVE_OUT_OF_SCOPE',
+    message:
+      'Архівування зачепить проєкти або команди поза вашою зоною — зверніться до адміністратора',
+  },
+  MANAGER_ASSIGN_ADMIN_ONLY: /* i18n */ {
+    id: 'api-error.MANAGER_ASSIGN_ADMIN_ONLY',
+    message: 'Менеджера проєкту чи команди призначає лише адміністратор',
+  },
+  MANAGER_ASSIGN_NOT_A_MANAGER: /* i18n */ {
+    id: 'api-error.MANAGER_ASSIGN_NOT_A_MANAGER',
+    message: 'Обрана людина не є активним менеджером',
+  },
+  MANAGER_DROP_ROLE_LIVE_TIES: /* i18n */ {
+    id: 'api-error.MANAGER_DROP_ROLE_LIVE_TIES',
+    message: 'Дроп ще прив’язаний до проєкту або команди дропа — роль змінить адміністратор',
+  },
+  MANAGER_FIELD_FORBIDDEN: /* i18n */ {
+    id: 'api-error.MANAGER_FIELD_FORBIDDEN',
+    message: 'Це поле може змінити лише адміністратор',
+  },
   MANAGER_CREATE_ROLE_FORBIDDEN: /* i18n */ {
     id: 'api-error.MANAGER_CREATE_ROLE_FORBIDDEN',
     message: 'Менеджер може створити лише сеньйора, джуніора або HR',
+  },
+  MANAGER_OWN_SENIOR_SHARE_FORBIDDEN: /* i18n */ {
+    id: 'api-error.MANAGER_OWN_SENIOR_SHARE_FORBIDDEN',
+    message: 'Пропозицію частки, зроблену для вас, розглядає адміністратор',
+  },
+  PROJECT_MANAGER_OWNED_SENIOR_SHARE_FORBIDDEN: /* i18n */ {
+    id: 'api-error.PROJECT_MANAGER_OWNED_SENIOR_SHARE_FORBIDDEN',
+    message: 'На власному проєкті менеджера частка сеньйора завжди 0 — її не можна змінити',
   },
   MANAGER_PROJECT_OUT_OF_SCOPE: /* i18n */ {
     id: 'api-error.MANAGER_PROJECT_OUT_OF_SCOPE',
@@ -638,6 +687,7 @@ export const AUTH_USERS_PROJECTS_ERROR_FALLBACK_EN: Record<AuthUsersProjectsErro
   GOOGLE_ACCOUNT_MISMATCH: 'This email is already linked to a different Google account',
   GOOGLE_CREDENTIAL_INVALID: "Couldn't verify your Google sign-in. Try again",
   HR_JOIN_OWN_DROP_TEAM_ONLY: 'HR can only add a senior to their own drop team',
+  HR_MANAGER_ID_NEW_TEAM_ONLY: 'A manager can only be chosen for a new team',
   HR_REQUIRED_MINIMUM_ONE: 'At least one HR is required',
   HR_SENIOR_ONLY_CREATION: 'HR can only create seniors',
   HR_TEAM_SELF_ONLY: 'HR can only add themselves as the HR of the new team',
@@ -658,7 +708,17 @@ export const AUTH_USERS_PROJECTS_ERROR_FALLBACK_EN: Record<AuthUsersProjectsErro
   LOGO_DOCUMENT_NOT_FOUND: 'The logo document was not found',
   LOGO_DOCUMENT_WRONG_CATEGORY: 'This document is not a logo',
   LOGO_DOCUMENT_WRONG_PROJECT: 'This document belongs to another project',
+  MANAGER_ARCHIVE_OUT_OF_SCOPE:
+    'Archiving would also touch projects or teams outside your scope — ask an administrator',
+  MANAGER_ASSIGN_ADMIN_ONLY: 'Only an administrator can assign the manager of a project or team',
+  MANAGER_ASSIGN_NOT_A_MANAGER: 'The selected person is not an active manager',
+  MANAGER_DROP_ROLE_LIVE_TIES:
+    'The drop is still tied to a project or a drop team — an administrator changes the role',
+  MANAGER_FIELD_FORBIDDEN: 'Only an administrator can change this field',
   MANAGER_CREATE_ROLE_FORBIDDEN: 'A manager can only create a senior, a junior or HR',
+  MANAGER_OWN_SENIOR_SHARE_FORBIDDEN: 'An administrator handles a share proposal made for you',
+  PROJECT_MANAGER_OWNED_SENIOR_SHARE_FORBIDDEN:
+    "On a manager's own project the senior share is always 0 and cannot be changed",
   MANAGER_PROJECT_OUT_OF_SCOPE: "This isn't your project",
   MANAGER_USER_NOT_EXCLUSIVE:
     'This person also works outside your projects and teams — ask an administrator',

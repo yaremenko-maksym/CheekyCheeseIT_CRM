@@ -81,9 +81,9 @@ interface CompanyObligationDto {
  *
  * The pay step books:
  *   - SENIOR_PENDING_PAYOUT (PENDING_PAYMENT) — the COMPANY debt obligation source tx
- *   - DROP_PENDING_PAYOUT (PENDING_PAYMENT) — the drop's OWN COMPANY debt
- *     (task-drop-share-pending-parity, 2026-07-27 — no longer an instant PAID
- *     PAYOUT_DROP)
+ *   - DROP_PENDING_PAYOUT (PAID, funding_source RETAINED) — a record of the
+ *     share the DROP kept before paying; never paid with money (owner decision
+ *     2026-12-05)
  *   - DROP_INCOME (PAID)
  *
  * Returns dropId, projectId, incomeTxId, seniorId so callers can probe

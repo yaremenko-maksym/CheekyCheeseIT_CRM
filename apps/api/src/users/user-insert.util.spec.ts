@@ -15,6 +15,7 @@ describe('buildCreateUserInsertValues', () => {
       techStack: null,
       technicalRoles: [],
       locale: 'en',
+      seniorSharePercent: 40,
     })
   })
 
@@ -34,13 +35,17 @@ describe('buildCreateUserInsertValues', () => {
     expect(v).toMatchObject({ telegram: '@a', phone: '+1', avatarUrl: 'u', techStack: ['ts'] })
   })
 
-  it('seniorSharePercent: 0 is kept (only undefined skipped)', () => {
+  it('seniorSharePercent: 0 and an explicit value are kept as sent', () => {
     expect(
       buildCreateUserInsertValues({ ...baseUser, seniorSharePercent: 0 }, 'uk'),
     ).toHaveProperty('seniorSharePercent', 0)
     expect(
-      buildCreateUserInsertValues({ ...baseUser, seniorSharePercent: 40 }, 'uk'),
-    ).toHaveProperty('seniorSharePercent', 40)
+      buildCreateUserInsertValues({ ...baseUser, seniorSharePercent: 33 }, 'uk'),
+    ).toHaveProperty('seniorSharePercent', 33)
+  })
+
+  it('seniorSharePercent omitted -> the app default 40 (the DB column default stays 26)', () => {
+    expect(buildCreateUserInsertValues(baseUser, 'uk')).toHaveProperty('seniorSharePercent', 40)
   })
 
   it('monthlySalary: stringified, 0 kept, null/undefined skipped', () => {
@@ -63,6 +68,16 @@ describe('buildCreateUserInsertValues', () => {
       buildCreateUserInsertValues({ ...baseUser, salaryCurrency: 'EUR' }, 'uk'),
     ).toHaveProperty('salaryCurrency', 'EUR')
     expect(buildCreateUserInsertValues(baseUser, 'uk')).not.toHaveProperty('salaryCurrency')
+  })
+
+  it('registrationAddress trimmed; blank or null skipped (owner 2026-12-01, SR-M-1)', () => {
+    expect(
+      buildCreateUserInsertValues({ ...baseUser, registrationAddress: '  Kyiv 1  ' }, 'uk'),
+    ).toHaveProperty('registrationAddress', 'Kyiv 1')
+    for (const registrationAddress of ['  ', null])
+      expect(
+        buildCreateUserInsertValues({ ...baseUser, registrationAddress }, 'uk'),
+      ).not.toHaveProperty('registrationAddress')
   })
 
   it('legalFullName trimmed; blank skipped', () => {

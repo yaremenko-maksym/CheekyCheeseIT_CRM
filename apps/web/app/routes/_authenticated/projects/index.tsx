@@ -126,6 +126,8 @@ function ProjectsPage() {
   // task-drop-share-override-and-receiver (Surface C). Field-scoped RBAC for
   // the "Тип оплаты" Select — same rule as the edit form's `canEditOverride`.
   const canEditPaymentType = user?.role === 'ADMIN'
+  // Mirrors `assertWriteFinanceFieldsAllowed`: only ADMIN / MANAGER may send the senior share at create.
+  const canEditSeniorShare = user?.role === 'ADMIN' || user?.role === 'MANAGER'
   const isSenior = user?.role === 'SENIOR'
 
   // task-project-status-filter-ui (design spec §2 table). ADMIN gets all
@@ -270,6 +272,7 @@ function ProjectsPage() {
 
   const { createForm, createMutation } = useCreateProjectForm({
     canEditPaymentType,
+    canEditSeniorShare,
     setShowCreate,
   })
 
@@ -700,6 +703,7 @@ function ProjectsPage() {
             createForm={createForm}
             createMutation={createMutation}
             canEditPaymentType={canEditPaymentType}
+            canEditSeniorShare={canEditSeniorShare}
             seniorUsers={seniorUsers}
             dropUsers={dropUsers}
           />

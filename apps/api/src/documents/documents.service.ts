@@ -63,6 +63,11 @@ import { apiError } from '../common/api-error'
 import { sanitizeFilename, thumbnailKeyFor } from './document-key.util'
 import { deriveStatusBadge, mapContractVirtualEntry, mapDocument } from './document-mapping.util'
 import { assertCanUpload } from './document-upload-rbac.util'
+import {
+  assertManagerMayUpload,
+  getManagerDocumentScope,
+  managerSeesDocument,
+} from './document-manager-access.util'
 
 /** What the controller hands us after parsing the multipart request. */
 export interface UploadFileInput {
@@ -118,7 +123,11 @@ export class DocumentsService {
     const ownerId = meta.ownerId ?? actor.id
 
     // ---- 4. RBAC: can `actor` upload `category` for `ownerId`? ----
-    assertCanUpload(actor.role, actor.id, meta.category, ownerId)
+    if (actor.role === 'MANAGER') {
+      await assertManagerMayUpload(this.db, actor.id, meta.category, ownerId)
+    } else {
+      assertCanUpload(actor.role, actor.id, meta.category, ownerId)
+    }
 
     // ---- 5. CONTRACT requires projectId (Zod already enforced this; double-check defensively) ----
     if (meta.category === 'CONTRACT' && !meta.projectId) {
@@ -491,7 +500,8 @@ export class DocumentsService {
     // PR-2: append employee_contracts as virtual entries.
     // RBAC: ADMIN sees all users' contracts; non-ADMIN sees only own.
     // CANCELLED contracts are hidden per spec.
-    const contractEntries = await this.buildContractVirtualEntries(actor, filters)
+    // effectiveFilters: a DROP's foreign ?ownerId is already self, so his own contract stays listed.
+    const contractEntries = await this.buildContractVirtualEntries(actor, effectiveFilters)
 
     return [...fileEntries, ...contractEntries]
   }
@@ -529,6 +539,8 @@ export class DocumentsService {
     }
 
     const isAdmin = actor.role === 'ADMIN'
+    // A non-ADMIN sees only his own contract, so another owner's list carries none (#1595 CR-H-1).
+    if (!isAdmin && filters.ownerId && filters.ownerId !== actor.id) return []
 
     // Fetch employee_contracts scoped by RBAC:
     //   ADMIN — all non-CANCELLED (DRAFT + READY_TO_SIGN + SIGNED)
@@ -538,7 +550,12 @@ export class DocumentsService {
     const contractRows = await this.db.db.query.employeeContracts.findMany({
       where: (tbl, { ne, eq: deq, and: dand }) => {
         const notCancelled = ne(tbl.status, 'CANCELLED')
-        if (isAdmin) return notCancelled
+        // Owner 2026-12-05 (profile Documents tab, `?ownerId=<profile>`): the owner filter narrows
+        // the contract entries as it does the files.
+        if (isAdmin)
+          return filters.ownerId
+            ? dand(notCancelled, deq(tbl.userId, filters.ownerId))
+            : notCancelled
         // Non-ADMIN: own contract + must be past DRAFT stage
         const notDraft = ne(tbl.status, 'DRAFT')
         return dand(notCancelled, notDraft, deq(tbl.userId, actor.id))
@@ -717,6 +734,14 @@ export class DocumentsService {
 
     // LOGO read for HR/SENIOR.
     if ((actor.role === 'HR' || actor.role === 'SENIOR') && doc.category === 'LOGO') {
+      return doc
+    }
+
+    // Manager-role plan PR 3b: the by-id twin of his list clauses; a refusal hides existence too.
+    if (
+      actor.role === 'MANAGER' &&
+      managerSeesDocument(await getManagerDocumentScope(this.db, actor.id), doc)
+    ) {
       return doc
     }
 

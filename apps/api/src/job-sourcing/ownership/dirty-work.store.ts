@@ -504,6 +504,23 @@ export async function currentDerivedVersion(
  * producer's transaction. The advisory lock makes `max + 1` safe under READ COMMITTED: a second
  * producer of the same entity waits for the first to commit and then sees its row, so two writes
  * never share a version and an `ON CONFLICT` can never swallow the later one.
+ *
+ * Lock order (review rounds 7, 9 and 10 on PR #1559, SR-R7-L-1, R9-M-1, SR-R10-M-1): a transaction
+ * that also locks or writes `users` / `teams` / `projects` / membership rows takes its row locks
+ * first, then calls this after every row write of the transaction, notifications included (an
+ * insert's FK takes KEY SHARE on the referenced user row, and a notification insert locks each
+ * recipient's user row). Only an audit row, which references the actor, or a write to a row this
+ * transaction already holds FOR UPDATE (no new lock; `UserArchiveService.archiveDrop` updates the
+ * drop's user row after the mark), may follow. The advisory
+ * lock taken here is held until commit, so a producer that took it before a row could deadlock
+ * against another path that holds the row and wants the same senior's lock. Callers that follow
+ * this order: `TeamsService.archiveDropTeam` (the drop's user row and the team row are locked up
+ * front; then the senior detach, drop projects, drop user, team row; then this lock),
+ * `UserArchiveService.archive` / `unarchive` and `ProjectArchiveService.unarchive` (cascade),
+ * `addTeamMember` in `team-membership.util.ts` (on a DROP team the user rows first, senior before
+ * drop, then the team row (round 11, SR-R11-M-1); on an ADMIN/HR add the team row is taken FOR KEY
+ * SHARE by the membership write's FK, not FOR UPDATE; then the membership row, notifications, then
+ * this lock).
  */
 export async function enqueueDerivedDirty(
   tx: SqlExecutor,

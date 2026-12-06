@@ -49,6 +49,8 @@ interface Setup {
   wallet?: string | null
   rate?: { usdUah: string; eurUah: string; stale?: boolean; rateDate?: string }
   dropUser?: { dropSharePercent: number | null } | null
+  /** Projects of the batch that have a drop (PR 5b mixed-currency guard). */
+  dropProjects?: string[]
 }
 
 function setup(opts: Setup = {}) {
@@ -72,11 +74,17 @@ function setup(opts: Setup = {}) {
   const updateSet = vi.fn(() => ({ where: updateWhere }))
   const update = vi.fn(() => ({ set: updateSet }))
   const companyAccountFindFirst = vi.fn(async () => (wallet ? { walletAddress: wallet } : null))
+  const projectsFindMany = vi.fn(async (_args: { where: unknown; columns?: unknown }) =>
+    (opts.dropProjects ?? []).map((id) => ({ id })),
+  )
   const dbtx = {
     select,
     insert,
     update,
-    query: { companyAccount: { findFirst: companyAccountFindFirst } },
+    query: {
+      companyAccount: { findFirst: companyAccountFindFirst },
+      projects: { findMany: projectsFindMany },
+    },
   }
 
   const userFindFirst = vi.fn(async (_args: { where: unknown }) => opts.dropUser ?? null)
@@ -105,6 +113,7 @@ function setup(opts: Setup = {}) {
     getRates,
     findPayoutRequest,
     companyAccountFindFirst,
+    projectsFindMany,
   }
 }
 
@@ -152,7 +161,10 @@ describe('PayoutRequestService.createPayoutRequest', () => {
   it('SENIOR happy path: shares, writes and read-back', async () => {
     vi.useFakeTimers()
     vi.setSystemTime(new Date('2026-03-25T12:00:00.000Z'))
-    const s = setup({ rows: [income({ amount: '1000', seniorSharePercent: 26 })] })
+    // A stored period unlike its txDate month: the PAYOUT copies the income's period (AC 2).
+    const s = setup({
+      rows: [income({ amount: '1000', seniorSharePercent: 26, periodMonth: '2026-02' })],
+    })
     const out = await s.svc.createPayoutRequest(['tx-1'], user('SENIOR', 'sen-1'), '2026-03-20')
 
     expect(out).toEqual({ id: 'read-back' })
@@ -184,11 +196,22 @@ describe('PayoutRequestService.createPayoutRequest', () => {
       payoutRequestId: 'new-req',
       projectId: 'proj-1',
       txDate: new Date('2026-03-20T00:00:00.000Z'),
+      periodMonth: '2026-02',
       createdBy: 'sen-1',
     })
   })
 
-  it('SENIOR without a snapshot falls back to the 26% default', async () => {
+  it('an empty batch (a direct call past the DTO) stamps the PAYOUT with its own Kyiv month', async () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(new Date('2026-03-25T12:00:00.000Z'))
+    const s = setup({ rows: [] })
+    await s.svc.createPayoutRequest([], user('SENIOR', 'sen-1'), '2026-03-20')
+    expect(s.payoutValues).toHaveBeenCalledWith(
+      expect.objectContaining({ periodMonth: '2026-03', payoutRequestId: 'new-req' }),
+    )
+  })
+
+  it('SENIOR without a snapshot keeps the legacy 26%, not the 40% user default', async () => {
     const s = setup({ rows: [income({ seniorSharePercent: null })] })
     await s.svc.createPayoutRequest(['tx-1'], user('SENIOR'))
     expect(s.requestValues).toHaveBeenCalledWith(
@@ -393,6 +416,81 @@ describe('PayoutRequestService.createPayoutRequest', () => {
     })
     await senior.svc.createPayoutRequest(['a', 'b'], user('SENIOR'))
     expect(senior.payoutValues).toHaveBeenCalledWith(expect.objectContaining({ projectId: 'p1' }))
+  })
+
+  // Manager-role plan PR 5b (AC 4): the drop payout splits a mixed-% batch by native amounts.
+  describe('mixed share snapshots across currencies (PR 5b)', () => {
+    const snap = { seniorSharePercent: 26, dropSharePercent: 10 }
+    const mixedRows = (currency = 'EUR') => [
+      income({ id: 'a', ...snap, projectId: 'proj-1' }),
+      income({ id: 'b', ...snap, seniorSharePercent: 30, currency, projectId: 'proj-2' }),
+    ]
+
+    it('refuses a batch the drop payout would split, when it touches a drop project', async () => {
+      const s = setup({ rows: mixedRows(), dropProjects: ['proj-2'] })
+      expect(await codeOf(s.svc.createPayoutRequest(['a', 'b'], user('SENIOR')))).toBe(
+        'FINANCE_PAYOUT_MIXED_SHARE_CURRENCIES',
+      )
+      expect(s.insert).not.toHaveBeenCalled()
+      const where = render(s.projectsFindMany.mock.calls[0]![0].where)
+      expect(where.sql).toContain('"projects"."drop_id" is not null')
+      expect(where.params).toEqual(['proj-1', 'proj-2'])
+      // Only the id is read: the guard needs a count, not project data.
+      expect(s.projectsFindMany.mock.calls[0]![0].columns).toEqual({ id: true })
+    })
+
+    it('accepts a SENIOR batch across non-drop projects in two currencies (SPEC-M-1)', async () => {
+      const s = setup({ rows: mixedRows() })
+      await s.svc.createPayoutRequest(['a', 'b'], user('SENIOR'))
+      expect(s.projectsFindMany).toHaveBeenCalledOnce()
+      expect(s.insert).toHaveBeenCalled()
+    })
+
+    it('one currency class (USD = USDT) is never refused and reads no project', async () => {
+      const s = setup({ rows: mixedRows('USD'), dropProjects: ['proj-2'] })
+      await s.svc.createPayoutRequest(['a', 'b'], user('SENIOR'))
+      expect(s.projectsFindMany).not.toHaveBeenCalled()
+      expect(s.insert).toHaveBeenCalled()
+    })
+
+    it('incomes without a project read no project and are not refused', async () => {
+      const rows = mixedRows().map((r) => ({ ...r, projectId: null }))
+      const s = setup({ rows, dropProjects: ['proj-2'] })
+      await s.svc.createPayoutRequest(['a', 'b'], user('SENIOR'))
+      expect(s.projectsFindMany).not.toHaveBeenCalled()
+      expect(s.insert).toHaveBeenCalled()
+    })
+
+    it('equal percents with different sources across currencies are two groups (CR-M-1)', async () => {
+      const rows = [
+        income({ id: 'a', ...snap, seniorSharePercentSource: 'PROJECT', projectId: 'proj-1' }),
+        income({
+          id: 'b',
+          ...snap,
+          seniorSharePercentSource: 'TEAM',
+          currency: 'UAH',
+          projectId: 'proj-1',
+        }),
+      ]
+      const s = setup({ rows, dropProjects: ['proj-1'] })
+      expect(await codeOf(s.svc.createPayoutRequest(['a', 'b'], user('SENIOR')))).toBe(
+        'FINANCE_PAYOUT_MIXED_SHARE_CURRENCIES',
+      )
+    })
+  })
+
+  // AC 2 (SPEC-M-3): a SENIOR_INCOME on a project without a drop, as createSeniorIncome stamps it
+  // (senior% 30, drop% 0), pays the company gross × (1 − senior% − drop%), money-exact. 30, not
+  // the legacy 26 fallback (LEGACY_SNAPSHOT_SENIOR_SHARE_PERCENT, also the caller's own share): the payable must
+  // come from the row snapshot.
+  it('AC 2: a non-drop SENIOR_INCOME pays the company gross × (1 − senior%)', async () => {
+    const s = setup({
+      rows: [income({ amount: '1000.01', seniorSharePercent: 30, dropSharePercent: 0 })],
+    })
+    await s.svc.createPayoutRequest(['tx-1'], user('SENIOR'))
+    const values = s.requestValues.mock.calls[0] as unknown as [Record<string, string>]
+    // 1000.01 × (1 − 0.30 − 0) = 700.007
+    expect(values[0]).toMatchObject({ incomeAmount: '1000.010000', payableAmount: '700.007000' })
   })
 
   it('refuses when the company wallet is missing or blank', async () => {

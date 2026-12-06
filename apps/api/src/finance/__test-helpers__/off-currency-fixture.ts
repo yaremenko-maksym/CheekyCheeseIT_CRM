@@ -44,6 +44,7 @@ import type { Pool } from 'pg'
 import { COMPANY_ACCOUNT_LOCK_KEY } from '../company-account-balance'
 import { transactions } from '../../database/schema'
 import * as schema from '../../database/schema'
+import { withPeriodMonth } from '../period-month.util'
 
 type Db = ReturnType<typeof drizzle<typeof schema>>
 
@@ -95,14 +96,16 @@ const TEST_FIXTURE_NOTES_PREFIX =
 export async function withIsolatedOffCurrencyRow(
   pool: Pool,
   db: Db,
-  rowValues: typeof transactions.$inferInsert & { id: string },
+  rowValues: Omit<typeof transactions.$inferInsert, 'periodMonth'> & { id: string },
   run: () => Promise<void>,
   onReleasing?: () => void,
 ): Promise<void> {
   const lockClient = await pool.connect()
   try {
     await lockClient.query('SELECT pg_advisory_lock($1)', [COMPANY_ACCOUNT_LOCK_KEY.toString()])
-    await db.insert(transactions).values({ ...rowValues, notes: TEST_FIXTURE_NOTES_PREFIX })
+    await db
+      .insert(transactions)
+      .values({ ...withPeriodMonth(rowValues), notes: TEST_FIXTURE_NOTES_PREFIX })
     await run()
   } finally {
     await db.delete(transactions).where(eq(transactions.id, rowValues.id))

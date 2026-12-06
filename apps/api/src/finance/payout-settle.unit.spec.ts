@@ -229,7 +229,8 @@ function build(patch: Partial<World> = {}) {
             if (name === 'transactions' && keys === 'id,txDate,createdAt') return world.payoutSource
             if (
               name === 'transactions' &&
-              keys === 'id,projectId,type,dropSharePercent,dropSharePercentSource'
+              keys ===
+                'id,projectId,type,amount,currency,seniorSharePercent,seniorSharePercentSource,dropSharePercent,dropSharePercentSource,periodMonth'
             )
               return world.incomes
             if (name === 'transactions' && keys === 'id') return world.existingPayout
@@ -385,8 +386,15 @@ function dropWorld(over: Partial<World> = {}, incomeOver: Row = {}): Partial<Wor
         id: 'inc-1',
         projectId: 'proj-1',
         type: 'DROP_INCOME',
+        amount: '1234.56',
+        currency: 'USDT',
+        // A legacy income (period 2026-11): no senior% snapshot, so the legacy sizing runs.
+        seniorSharePercent: null,
+        seniorSharePercentSource: null,
         dropSharePercent: 10,
         dropSharePercentSource: 'PROJECT',
+        periodMonth: '2026-11',
+        txDate: new Date('2026-11-20T00:00:00Z'),
         ...incomeOver,
       },
     ],
@@ -1659,7 +1667,8 @@ describe('applyPayoutPaidCascade — drop-project IOU booking (amounts)', () => 
   const obligations = (h: H) => h.find('insert pending_obligations').map((e) => e.values!)
 
   it('books a senior IOU and a drop IOU on the GROSS income, with exact amounts / percents / sources / links', async () => {
-    const h = build(ioWorld())
+    // A third user pays, so neither share was kept at payout and both IOUs are owed.
+    const h = build({ ...ioWorld(), req: requestRow({ seniorId: OTHER_SENIOR.id }) })
     await h.svc.manualConfirmPayout(REQUEST_ID, 'COMPANY_ACCOUNT', ADMIN)
 
     const [seniorIou, dropIou] = iouRows(h)
@@ -1678,6 +1687,7 @@ describe('applyPayoutPaidCascade — drop-project IOU booking (amounts)', () => 
       createdBy: ADMIN.id,
       sourceIncomeTransactionId: null,
       companyNameSnapshot: 'Acme',
+      periodMonth: '2026-11',
     })
     expect(dropIou).toMatchObject({
       type: 'DROP_PENDING_PAYOUT',
@@ -1694,6 +1704,7 @@ describe('applyPayoutPaidCascade — drop-project IOU booking (amounts)', () => 
       notes: 'Drop payout — drop IOU (debtor=COMPANY)',
       createdBy: ADMIN.id,
       companyNameSnapshot: 'Acme',
+      periodMonth: '2026-11',
     })
 
     expect(obligations(h)).toEqual([
@@ -1719,6 +1730,31 @@ describe('applyPayoutPaidCascade — drop-project IOU booking (amounts)', () => 
       },
     ])
   })
+
+  // Owner decision 2026-12-05: the payer kept its own share before paying the company, so the
+  // IOU for it is a record only — booked settled-by-retention, never open.
+  it.each([
+    ['the senior', 'senior-1', 0, 1],
+    ['the drop', 'drop-1', 1, 0],
+  ])(
+    '%s paid the payout: its own IOU is booked retained, the other stays owed',
+    async (_, payer, kept, owed) => {
+      const h = build({ ...ioWorld(), req: requestRow({ seniorId: payer }) })
+      await h.svc.manualConfirmPayout(REQUEST_ID, 'COMPANY_ACCOUNT', ADMIN)
+
+      const rows = iouRows(h)
+      const open = obligations(h)
+      expect(rows[kept]).toMatchObject({
+        recipientId: payer,
+        status: 'PAID',
+        fundingSource: 'RETAINED',
+      })
+      expect(open[kept]).toMatchObject({ creditorUserId: payer, status: 'CANCELLED' })
+      expect(open[kept]?.['closingTransactionId']).toBeUndefined()
+      expect(rows[owed]).toMatchObject({ status: 'PENDING_PAYMENT', fundingSource: null })
+      expect(open[owed]).toMatchObject({ status: 'PENDING' })
+    },
+  )
 
   it('IOUs are attributed to the acting user id (not the impersonator) and carry the payment date when one was chosen', async () => {
     const h = build(ioWorld())
@@ -1781,11 +1817,35 @@ describe('applyPayoutPaidCascade — drop-project IOU booking (amounts)', () => 
           type: 'DROP_INCOME',
           dropSharePercent: 30,
           dropSharePercentSource: 'PROJECT',
+          periodMonth: '2026-10',
+          txDate: new Date('2026-10-05T00:00:00Z'),
         },
       ],
     })
     await h.svc.manualConfirmPayout(REQUEST_ID, 'COMPANY_ACCOUNT', ADMIN)
     expect(iouRows(h)[1]).toMatchObject({ dropSharePercent: 10 })
+  })
+
+  // AC 2: both IOUs take the batch's latest income period, never the payment date.
+  it('IOUs carry the latest income period of the batch, not the payment date', async () => {
+    const base = dropWorld({}, { periodMonth: '2026-10', txDate: new Date('2026-10-05T00:00:00Z') })
+    const h = build({
+      ...base,
+      incomes: [
+        ...(base.incomes as Row[]),
+        {
+          id: 'inc-2',
+          projectId: 'proj-1',
+          type: 'DROP_INCOME',
+          dropSharePercent: 10,
+          dropSharePercentSource: 'PROJECT',
+          periodMonth: '2026-11',
+          txDate: new Date('2026-11-30T21:30:00Z'),
+        },
+      ],
+    })
+    await h.svc.manualConfirmPayout(REQUEST_ID, 'COMPANY_ACCOUNT', ADMIN, { txDate: '2026-06-10' })
+    expect(iouRows(h).map((r) => r['periodMonth'])).toEqual(['2026-11', '2026-11'])
   })
 
   it('legacy income with no snapshot: project override wins and is tagged PROJECT', async () => {

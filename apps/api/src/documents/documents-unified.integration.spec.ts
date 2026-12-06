@@ -28,6 +28,7 @@ import {
 import * as schema from '../database/schema'
 import { hasDatabaseUrl } from '../test/require-real-db'
 import { resolveTransactionDate } from '../finance/transaction-date.util'
+import { withPeriodMonth } from '../finance/period-month.util'
 
 /**
  * PR-2 unified documents list — real backend integration spec.
@@ -360,18 +361,20 @@ describe.skipIf(!hasDatabaseUrl())('PR-2 documents unified list — real backend
     // 4. Transaction for INVOICE doc
     await db
       .insert(transactions)
-      .values({
-        id: TX_INVOICE_ID,
-        type: 'SENIOR_INCOME',
-        status: 'VALIDATED',
-        amount: '5000',
-        currency: 'USD',
-        senderId: ARTEM.id,
-        receiverId: ADMIN.id,
-        invoiceDocumentId: DOC_INVOICE_ID,
-        createdBy: ADMIN.id,
-        txDate: resolveTransactionDate(null),
-      })
+      .values(
+        withPeriodMonth({
+          id: TX_INVOICE_ID,
+          type: 'SENIOR_INCOME',
+          status: 'VALIDATED',
+          amount: '5000',
+          currency: 'USD',
+          senderId: ARTEM.id,
+          receiverId: ADMIN.id,
+          invoiceDocumentId: DOC_INVOICE_ID,
+          createdBy: ADMIN.id,
+          txDate: resolveTransactionDate(null),
+        }),
+      )
       .onConflictDoNothing()
 
     // 5. COMPANY signature only — INVOICE badge should be 'ready' (missing COUNTERPARTY)
@@ -392,18 +395,20 @@ describe.skipIf(!hasDatabaseUrl())('PR-2 documents unified list — real backend
     // 6. Transaction for RECEIPT doc — status VALIDATED
     await db
       .insert(transactions)
-      .values({
-        id: TX_RECEIPT_ID,
-        type: 'SENIOR_INCOME',
-        status: 'VALIDATED',
-        amount: '1000',
-        currency: 'USD',
-        senderId: DMYTRO.id,
-        receiverId: ADMIN.id,
-        receiptDocumentId: DOC_RECEIPT_ID,
-        createdBy: ADMIN.id,
-        txDate: resolveTransactionDate(null),
-      })
+      .values(
+        withPeriodMonth({
+          id: TX_RECEIPT_ID,
+          type: 'SENIOR_INCOME',
+          status: 'VALIDATED',
+          amount: '1000',
+          currency: 'USD',
+          senderId: DMYTRO.id,
+          receiverId: ADMIN.id,
+          receiptDocumentId: DOC_RECEIPT_ID,
+          createdBy: ADMIN.id,
+          txDate: resolveTransactionDate(null),
+        }),
+      )
       .onConflictDoNothing()
   }, 30_000)
 
@@ -452,6 +457,25 @@ describe.skipIf(!hasDatabaseUrl())('PR-2 documents unified list — real backend
       expect(entry.statusBadge?.kind).toBe('contract')
       expect(['draft', 'ready', 'signed']).toContain(entry.statusBadge?.state)
     }
+  })
+
+  // ── 1b. ?ownerId narrows the contract entries too ─────────────────────────
+  // Owner 2026-12-05 (profile Documents tab): the tab lists `?ownerId=<profile>`; an ADMIN must
+  // get that person's contract only, not every employee's.
+
+  it('1b. ADMIN with ?ownerId: the employee_contract entries are that owner only', async () => {
+    const res = await app.inject({
+      method: 'GET',
+      url: `/api/documents?ownerId=${ARTEM.id}`,
+      cookies: { jwt: tokenFor(ADMIN) },
+    })
+
+    expect(res.statusCode).toBe(200)
+    const contractEntries = (res.json() as DocumentDto[]).filter(
+      (d) => d.source === 'employee_contract',
+    )
+    expect(contractEntries.length).toBeGreaterThan(0)
+    expect(contractEntries.every((d) => d.ownerId === ARTEM.id)).toBe(true)
   })
 
   // ── 2. SENIOR sees only own employee_contract ─────────────────────────────
@@ -985,6 +1009,8 @@ describe.skipIf(!hasDatabaseUrl())(
       const ownResume = body.find((d) => d.id === DROP_OWN_RESUME_ID)
       expect(ownResume).toBeDefined()
       expect(ownResume!.ownerId).toBe(DROP_ACTOR.id)
+      // #1595: the overwritten ownerId is self, so his own contract entry stays listed.
+      expect(body.find((d) => d.id === DROP_OWN_CONTRACT_ID)).toBeDefined()
 
       // Sanity: at least one entry returned (proves we self-scoped, not zeroed out).
       expect(body.length).toBeGreaterThan(0)

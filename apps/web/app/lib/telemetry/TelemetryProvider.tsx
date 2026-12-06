@@ -28,6 +28,7 @@ import type { ReactNode } from 'react'
 import { TelemetryErrorBoundary } from './ErrorBoundary'
 import { useClickDelegation } from './use-click-delegation'
 import { useGlobalErrorHandlers } from './use-global-error-handlers'
+import { useMainThreadStall } from './use-main-thread-stall'
 import { useRouteTelemetry } from './use-route-telemetry'
 import { useVisibilityFlush } from './use-visibility-flush'
 
@@ -36,5 +37,6 @@ export function TelemetryProvider({ children }: { children: ReactNode }) {
   useRouteTelemetry()
   useClickDelegation()
   useVisibilityFlush()
+  useMainThreadStall()
   return <TelemetryErrorBoundary>{children}</TelemetryErrorBoundary>
 }

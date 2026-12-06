@@ -295,6 +295,23 @@ describe('detectFormatDrift', () => {
     expect(detectFormatDrift(snap(runs))).toEqual([])
   })
 
+  it('XML envelope (feed0003): the first new XML fingerprint after a legacy one is silent; two new ones that differ still fire', () => {
+    // Literal fingerprints: `feed0003` + 56 hex (XML envelope), against a legacy (untagged) one.
+    const xmlA = `feed0003${'1'.repeat(56)}`
+    const xmlB = `feed0003${'2'.repeat(56)}`
+    const day = (n: number) => new Date(NOW.getTime() - n * DAY_MS)
+    const firstAfterDeploy = [
+      run({ startedAt: NOW, envelopeFingerprint: xmlA }),
+      run({ startedAt: day(1), envelopeFingerprint: 'a'.repeat(64) }),
+    ]
+    expect(detectFormatDrift(snap(firstAfterDeploy))).toEqual([])
+    const realChange = [
+      run({ startedAt: NOW, envelopeFingerprint: xmlB }),
+      run({ startedAt: day(1), envelopeFingerprint: xmlA }),
+    ]
+    expect(detectFormatDrift(snap(realChange))).toContain('SCHEMA_DRIFT')
+  })
+
   it('compares only fingerprints of the same algorithm: the first top-level run after a legacy one is silent (no deploy burst)', () => {
     // Literal JSON top-level fingerprints (tag `feed0002`) against a legacy (untagged) one.
     const newA = `feed0002${'1'.repeat(56)}`
@@ -369,6 +386,34 @@ describe('detectSlowdownGrowth', () => {
     const at = [run({ startedAt: NOW, endedAt: new Date(NOW.getTime() + 3_000) }), ...base]
     expect(detectSlowdownGrowth(snap(over))).toContain('SLOW')
     expect(detectSlowdownGrowth(snap(at))).not.toContain('SLOW')
+  })
+
+  it('a history of fast 304 runs does not make a normal 200 run SLOW (304s are not the baseline)', () => {
+    // Ten 1 ms 304s and two 2 s 200s. Counting the 304s the median is 1 ms and the 2 s 200 looks
+    // slow; excluded, the 200 baseline is 2 s and the latest 2 s run is not over 3x.
+    const fast304 = daily(10).map((r) => ({
+      ...r,
+      lastHttpStatus: 304,
+      bytesRead: 0,
+      endedAt: new Date(r.startedAt.getTime() + 1),
+    }))
+    const normal200 = daily(2).map((r) => ({
+      ...r,
+      endedAt: new Date(r.startedAt.getTime() + 2_000),
+    }))
+    const latest = run({ startedAt: NOW, endedAt: new Date(NOW.getTime() + 2_000) })
+    expect(detectSlowdownGrowth(snap([latest, ...normal200, ...fast304]))).not.toContain('SLOW')
+  })
+
+  it('a latest 304 run never raises SLOW, however long it took', () => {
+    const base = steady()
+    const notModified = run({
+      startedAt: NOW,
+      endedAt: new Date(NOW.getTime() + 60_000),
+      lastHttpStatus: 304,
+      bytesRead: 0,
+    })
+    expect(detectSlowdownGrowth(snap([notModified, ...base]))).not.toContain('SLOW')
   })
 
   it('reports PAYLOAD_GROWTH when the latest bytes are over 3x the median, not at 3x', () => {

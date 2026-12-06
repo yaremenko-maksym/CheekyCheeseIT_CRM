@@ -1,112 +1,31 @@
 import { ForbiddenException } from '@nestjs/common'
-import { PgDialect } from 'drizzle-orm/pg-core'
 import type { SQL } from 'drizzle-orm'
 import { describe, expect, it, vi } from 'vitest'
 import type { Role, SessionUser } from '@crm/shared'
-import { teamMembers } from '../database/schema'
+import { isExclusivelyMine } from '../common/manager-scope'
+import { projectMembers, teamMembers, teams, users } from '../database/schema'
 import { markSeniorDirty } from '../job-sourcing/dirty-producers'
-import { MEMBER_ROLES } from './team-access.util'
 import {
-  MEMBER_TARGET_ROLES,
-  addTeamMember,
-  removeTeamMember,
-  type TeamMembershipDeps,
-} from './team-membership.util'
+  LEFT,
+  type M,
+  admin,
+  dropTeam,
+  makeDeps,
+  manager,
+  refusal,
+  render,
+  team,
+} from '../test/__test-helpers__/team-membership-deps'
+import { MEMBER_ROLES } from './team-access.util'
+import { MEMBER_TARGET_ROLES, addTeamMember, removeTeamMember } from './team-membership.util'
 // r5 4.6 S5: the roster dirty producers are proven in job-sourcing; here they are inert.
 vi.mock('../job-sourcing/dirty-producers')
+// manager-role plan PR 3 p2a: the "exclusively his" query is proven in common/manager-scope.
+vi.mock('../common/manager-scope', () => ({ isExclusivelyMine: vi.fn() }))
 
-const dialect = new PgDialect()
-const render = (cond: SQL) => dialect.sqlToQuery(cond)
-
-const admin = { id: 'admin-1', role: 'ADMIN' } as unknown as SessionUser
 const hr = { id: 'hr-1', role: 'HR' } as unknown as SessionUser
 const senior = { id: 'sen-1', role: 'SENIOR' } as unknown as SessionUser
 const WITH = { members: { with: { user: true } } }
-
-interface M {
-  userId: string
-  role: string | null
-  leftAt?: Date | null
-  id?: string
-}
-const LEFT = new Date('2026-01-02T03:04:05.000Z')
-
-function team(rows: M[], name = 'Team A') {
-  return {
-    id: 'T1',
-    name,
-    members: rows.map((r) => ({
-      id: r.id ?? `row-${r.userId}`,
-      userId: r.userId,
-      leftAt: r.leftAt ?? null,
-      user: r.role === null ? null : { id: r.userId, role: r.role },
-    })),
-  }
-}
-
-function makeDeps(opts: {
-  team?: unknown
-  user?: unknown
-  existing?: unknown
-  projects?: unknown[]
-}) {
-  const teamsFind = vi.fn().mockResolvedValue(opts.team)
-  const usersFind = vi.fn().mockResolvedValue(opts.user)
-  const membersFind = vi.fn().mockResolvedValue(opts.existing)
-  const updates: Array<{ table: unknown; set: unknown; where: SQL }> = []
-  const inserts: Array<{ table: unknown; values: unknown }> = []
-  const tx = {
-    marker: 'tx',
-    update: (table: unknown) => ({
-      set: (set: unknown) => ({
-        where: async (where: SQL) => {
-          updates.push({ table, set, where })
-        },
-      }),
-    }),
-    insert: (table: unknown) => ({
-      values: async (values: unknown) => {
-        inserts.push({ table, values })
-      },
-    }),
-  }
-  const transaction = vi.fn(async (cb: (t: unknown) => Promise<unknown>) => cb(tx))
-  const sp = { marker: 'sp' }
-  const emitInTx = vi.fn(async (_tx: unknown, cb: (s: unknown) => Promise<void>) => cb(sp))
-  const createManyInTx = vi.fn().mockResolvedValue(undefined)
-  const record = vi.fn().mockResolvedValue(undefined)
-  const fetchAllProjects = vi.fn().mockResolvedValue(opts.projects ?? [])
-  const deps = {
-    db: {
-      query: {
-        teams: { findFirst: teamsFind },
-        users: { findFirst: usersFind },
-        teamMembers: { findFirst: membersFind },
-      },
-      transaction,
-    },
-    teamAuditLogService: { record },
-    notifications: { emitInTx, createManyInTx },
-    fetchAllProjects,
-  } as unknown as TeamMembershipDeps
-  return {
-    deps,
-    teamsFind,
-    usersFind,
-    membersFind,
-    updates,
-    inserts,
-    transaction,
-    tx,
-    sp,
-    emitInTx,
-    createManyInTx,
-    record,
-    fetchAllProjects,
-  }
-}
-
-const refusal = (status: number, code: string) => ({ status, response: { code } })
 
 describe('addTeamMember', () => {
   it('rejects a non-ADMIN/HR caller before touching the db', async () => {
@@ -181,6 +100,373 @@ describe('addTeamMember', () => {
   it.each(Object.entries(ADD_BY_ADMIN))('ADMIN adds a %s target: %s', async (role, want) => {
     expect(await addAs(role)).toBe(want)
   })
+  // SR-R10-M-1: the senior's advisory lock (dirty mark) comes after the membership write AND the
+  // notification insert (which locks each recipient's user row), never before either.
+  it.each([
+    ['a fresh member', { existing: undefined }],
+    ['a reactivated member', { existing: { id: 'row-u1', userId: 'u1', leftAt: LEFT } }],
+  ])('marks the senior dirty last, after write and notify (%s)', async (_name, extra) => {
+    vi.mocked(markSeniorDirty).mockClear()
+    const m = makeDeps({
+      team: team([]),
+      user: { id: 'u1', role: 'SENIOR', displayName: 'U' },
+      ...extra,
+    })
+    const insert = vi.fn(m.tx.insert)
+    const update = vi.fn(m.tx.update)
+    Object.assign(m.tx, { insert, update })
+    await addTeamMember(m.deps, 'T1', 'u1', admin)
+    const write = [...insert.mock.invocationCallOrder, ...update.mock.invocationCallOrder]
+    // SO-R11-L-1: the notification insert itself (`createManyInTx`, inside the `emitInTx` callback).
+    const notified = m.createManyInTx.mock.invocationCallOrder
+    const marked = vi.mocked(markSeniorDirty).mock.invocationCallOrder
+    expect(write).toHaveLength(1)
+    expect(notified).toHaveLength(1)
+    expect(marked).toHaveLength(1)
+    expect(write[0]!).toBeLessThan(notified[0]!)
+    expect(notified[0]!).toBeLessThan(marked[0]!)
+  })
+
+  // Security review on PR 3 p2a: one regular team per SENIOR holds on this path too, for every
+  // actor; review round 1 (CR-H-1): DROP teams are not counted, as on main.
+  it('400 TEAM_SENIOR_ALREADY_ON_ANOTHER_TEAM: a senior active on another regular team', async () => {
+    const m = makeDeps({
+      team: team([]),
+      user: { id: 'u1', role: 'SENIOR', displayName: 'U' },
+      activeRows: [{ id: 'row-elsewhere' }],
+    })
+    await expect(addTeamMember(m.deps, 'T1', 'u1', admin)).rejects.toMatchObject(
+      refusal(400, 'TEAM_SENIOR_ALREADY_ON_ANOTHER_TEAM'),
+    )
+    expect(m.transaction).not.toHaveBeenCalled()
+    const q = render(m.activeWhere[0]!)
+    expect(q.sql).toBe(
+      '(("team_members"."user_id" = $1 and "team_members"."left_at" is null) and "teams"."type" <> $2)',
+    )
+    expect(q.params).toEqual(['u1', 'DROP'])
+    expect(m.joins).toHaveLength(1)
+    expect(m.joins[0]!.table).toBe(teams)
+    expect(render(m.joins[0]!.on).sql).toBe('"teams"."id" = "team_members"."team_id"')
+  })
+
+  it('a DROP target team: no one-active-team check, the senior is added (main behaviour)', async () => {
+    const m = makeDeps({
+      team: { ...team([]), type: 'DROP' },
+      user: { id: 'u1', role: 'SENIOR', displayName: 'U' },
+      activeRows: [{ id: 'row-elsewhere' }],
+    })
+    await addTeamMember(m.deps, 'T1', 'u1', admin)
+    expect(m.select).not.toHaveBeenCalled()
+    expect(m.transaction).toHaveBeenCalledTimes(1)
+  })
+
+  it('the one-active-team check runs for a SENIOR only', async () => {
+    const m = makeDeps({
+      team: team([]),
+      user: { id: 'u1', role: 'JUNIOR', displayName: 'U' },
+      activeRows: [{ id: 'row-elsewhere' }],
+    })
+    await addTeamMember(m.deps, 'T1', 'u1', admin)
+    expect(m.select).not.toHaveBeenCalled()
+    expect(m.transaction).toHaveBeenCalledTimes(1)
+  })
+
+  describe('MANAGER (manager-role plan PR 3 p2a, design §5)', () => {
+    const mine = () => team([], 'Team A', 'mgr-1')
+    // Round 6 (SO-R5-1/2): the user row, then his live team row, locked inside the transaction.
+    // Round 7 (CR7-L-1): the user row lock reads the role, still the one read before the transaction.
+    const LIVE_TEAM = { archivedAt: null, managerId: 'mgr-1', type: 'SENIOR' }
+    // Round 8 (SO-R7-E1, CR8-M-1): then the team's active members, read under the team lock.
+    const locked = (role = 'JUNIOR', t: unknown = LIVE_TEAM, members: unknown[] = []) => [
+      [{ role }],
+      [t],
+      members,
+    ]
+    const addAsManager = async (
+      role: string,
+      exclusive = true,
+      t: unknown = mine(),
+      txRows: unknown[][] = locked(role),
+    ) => {
+      vi.mocked(isExclusivelyMine).mockReset().mockResolvedValue(exclusive)
+      const m = makeDeps({ team: t, user: { id: 'u1', role, displayName: 'U' }, txRows })
+      const out = await addTeamMember(m.deps, 'T1', 'u1', manager).then(
+        () => 'ADDED',
+        (e: { status?: number; response?: { code?: string } }) => `${e.status} ${e.response?.code}`,
+      )
+      return { out, m }
+    }
+
+    it('adds a JUNIOR / HR / SENIOR exclusively his to his live team', async () => {
+      for (const role of ['JUNIOR', 'HR', 'SENIOR']) {
+        const { out, m } = await addAsManager(role)
+        expect(out, role).toBe('ADDED')
+        expect(m.transaction).toHaveBeenCalledTimes(1)
+        expect(vi.mocked(isExclusivelyMine).mock.calls).toEqual([
+          [{ db: m.deps.db }, 'mgr-1', 'u1'],
+          [{ db: m.tx }, 'mgr-1', 'u1'],
+        ])
+        const [userLock, teamLock, ...rest] = m.txSelects
+        expect(userLock).toMatchObject({
+          fields: ['role'],
+          table: users,
+          lock: 'update',
+        })
+        expect(render(userLock!.where!)).toMatchObject({ sql: '"users"."id" = $1', params: ['u1'] })
+        expect(teamLock).toMatchObject({
+          fields: ['archivedAt', 'managerId', 'type'],
+          table: teams,
+          lock: 'update',
+        })
+        expect(render(teamLock!.where!)).toMatchObject({ sql: '"teams"."id" = $1', params: ['T1'] })
+        // Round 7: under the locks a SENIOR is re-checked for another regular team (SO-R6-E1), a
+        // JUNIOR for an active project (SO-R6-F1).
+        const recheck = { SENIOR: [teamMembers], JUNIOR: [projectMembers] }[role] ?? []
+        expect(rest.map((r) => r.table)).toEqual([teamMembers, ...recheck])
+        const [members] = rest
+        expect(members).toMatchObject({ fields: ['userId', 'role'], join: users })
+        expect(render(members!.where!)).toMatchObject({
+          sql: '("team_members"."team_id" = $1 and "team_members"."left_at" is null)',
+          params: ['T1'],
+        })
+      }
+    })
+
+    // Round 7 (CR7-L-1): the role every check above used is the one read under the user row lock.
+    it.each([
+      ['the role changed', '409 FINANCE_ROW_STATE_CHANGED_WHILE_EDITING', [[{ role: 'HR' }]]],
+      ['the user row is gone', '404 USER_NOT_FOUND', [[]]],
+    ])('under the user lock %s: %s, nothing written', async (_l, want, txRows) => {
+      const { out, m } = await addAsManager('JUNIOR', true, mine(), [...txRows, [LIVE_TEAM]])
+      expect(out).toBe(want)
+      expect(m.inserts).toHaveLength(0)
+      expect(m.updates).toHaveLength(0)
+      expect(m.createManyInTx).not.toHaveBeenCalled()
+    })
+
+    // Round 7 (SO-R6-E1): two concurrent adds of one senior to two regular teams of his serialise on
+    // the user row lock; the second sees the first membership and is refused.
+    it('a SENIOR whose regular membership appeared before the lock: 400, nothing written', async () => {
+      const { out, m } = await addAsManager('SENIOR', true, mine(), [
+        ...locked('SENIOR'),
+        [{ id: 'row-elsewhere' }],
+      ])
+      expect(out).toBe('400 TEAM_SENIOR_ALREADY_ON_ANOTHER_TEAM')
+      const check = m.txSelects[3]!
+      expect(check).toMatchObject({ table: teamMembers, join: teams })
+      expect(render(check.where!)).toMatchObject({
+        sql: '(("team_members"."user_id" = $1 and "team_members"."left_at" is null) and "teams"."type" <> $2)',
+        params: ['u1', 'DROP'],
+      })
+      expect(m.inserts).toHaveLength(0)
+      expect(m.createManyInTx).not.toHaveBeenCalled()
+    })
+
+    // Round 7 (SO-R6-F1): a JUNIOR put on a project between the pre-check and the lock is refused.
+    it('a JUNIOR whose active project appeared before the lock: 400, nothing written', async () => {
+      const { out, m } = await addAsManager('JUNIOR', true, mine(), [...locked(), [{ id: 'pm-1' }]])
+      expect(out).toBe('400 JUNIOR_ALREADY_ON_ANOTHER_PROJECT')
+      const check = m.txSelects[3]!
+      expect(check).toMatchObject({ table: projectMembers, fields: ['id'] })
+      expect(render(check.where!)).toMatchObject({
+        sql: '("project_members"."user_id" = $1 and "project_members"."left_at" is null)',
+        params: ['u1'],
+      })
+      expect(m.inserts).toHaveLength(0)
+      expect(m.createManyInTx).not.toHaveBeenCalled()
+    })
+
+    // Round 11 (SR-R11-M-1): on a DROP team the senior's row, then the team's drop row, then the
+    // team row; then insert, notify and mark. No regular-team re-check under the locks.
+    it('a SENIOR added to his DROP team: senior, drop, team locks, then write, notify, mark', async () => {
+      vi.mocked(markSeniorDirty).mockClear()
+      vi.mocked(isExclusivelyMine).mockReset().mockResolvedValue(true)
+      const m = makeDeps({
+        team: dropTeam([], 'mgr-1'),
+        user: { id: 'u1', role: 'SENIOR', displayName: 'U' },
+        txRows: [
+          [{ role: 'SENIOR' }],
+          [{ id: 'd0' }],
+          [{ ...LIVE_TEAM, type: 'DROP' }],
+          [],
+          [{ id: 'row-elsewhere' }],
+        ],
+      })
+      const insert = vi.fn(m.tx.insert)
+      Object.assign(m.tx, { insert })
+      const out = await addTeamMember(m.deps, 'T1', 'u1', manager).then(
+        () => 'ADDED',
+        (e: { status?: number; response?: { code?: string } }) => `${e.status} ${e.response?.code}`,
+      )
+      expect(out).toBe('ADDED')
+      const [own, drop, lockedTeam] = m.txSelects
+      expect(m.txSelects).toHaveLength(4)
+      expect(own).toMatchObject({ table: users, lock: 'update' })
+      expect(drop).toMatchObject({
+        table: users,
+        join: teamMembers,
+        fields: ['id'],
+        lock: 'update',
+        lockOf: users,
+      })
+      expect(render(drop!.where!).params).toEqual(['T1', 'DROP'])
+      expect(lockedTeam).toMatchObject({ table: teams, lock: 'update' })
+      expect(m.inserts).toHaveLength(1)
+      const order = [
+        ...m.tx.select.mock.invocationCallOrder,
+        insert.mock.invocationCallOrder[0]!,
+        m.createManyInTx.mock.invocationCallOrder[0]!,
+        vi.mocked(markSeniorDirty).mock.invocationCallOrder[0]!,
+      ]
+      expect(order).toHaveLength(7)
+      expect(order).toEqual([...order].sort((a, b) => a - b))
+    })
+
+    // Round 8 (SO-R7-E1, CR8-M-1): two concurrent adds to one team serialise on the team lock; the
+    // second sees the first's row among the team's active members and is refused.
+    it.each([
+      [
+        'SENIOR',
+        'another senior',
+        [{ userId: 'sen-2', role: 'SENIOR' }],
+        '400 TEAM_ALREADY_HAS_SENIOR',
+      ],
+      ['JUNIOR', 'his own row', [{ userId: 'u1', role: 'JUNIOR' }], '400 TEAM_USER_ALREADY_MEMBER'],
+      ['HR', 'his own row', [{ userId: 'u1', role: 'HR' }], '400 TEAM_USER_ALREADY_MEMBER'],
+    ])(
+      'a %s add when %s appeared before the team lock: %s, nothing written',
+      async (role, _l, rows, want) => {
+        const { out, m } = await addAsManager(role, true, mine(), locked(role, LIVE_TEAM, rows))
+        expect(out).toBe(want)
+        expect(m.txSelects).toHaveLength(3)
+        expect(m.inserts).toHaveLength(0)
+        expect(m.updates).toHaveLength(0)
+        expect(m.createManyInTx).not.toHaveBeenCalled()
+      },
+    )
+
+    // SO-R9-M1: an uppercase body uuid must match the lowercase uuid Postgres returns for the member.
+    it('an uppercase userId already active on the team: 400 TEAM_USER_ALREADY_MEMBER, nothing written', async () => {
+      const m = makeDeps({
+        team: mine(),
+        user: { id: 'u1', role: 'JUNIOR', displayName: 'U' },
+        txRows: locked('JUNIOR', LIVE_TEAM, [{ userId: 'u1', role: 'JUNIOR' }]),
+      })
+      vi.mocked(isExclusivelyMine).mockReset().mockResolvedValue(true)
+      await expect(addTeamMember(m.deps, 'T1', 'U1', manager)).rejects.toMatchObject(
+        refusal(400, 'TEAM_USER_ALREADY_MEMBER'),
+      )
+      expect(m.txSelects).toHaveLength(3)
+      expect(m.inserts).toHaveLength(0)
+      expect(m.updates).toHaveLength(0)
+      expect(m.createManyInTx).not.toHaveBeenCalled()
+    })
+
+    it('another senior on the team does not block a JUNIOR / HR add under the lock', async () => {
+      for (const role of ['JUNIOR', 'HR']) {
+        const senior = [{ userId: 'sen-2', role: 'SENIOR' }]
+        const { out } = await addAsManager(role, true, mine(), locked(role, LIVE_TEAM, senior))
+        expect(out, role).toBe('ADDED')
+      }
+    })
+
+    it('an active non-senior member does not block a SENIOR add under the lock', async () => {
+      const hrRow = [{ userId: 'hr-2', role: 'HR' }]
+      const { out } = await addAsManager('SENIOR', true, mine(), locked('SENIOR', LIVE_TEAM, hrRow))
+      expect(out).toBe('ADDED')
+    })
+
+    // Round 6 (SO-R5-1/2): what was checked before the transaction may have changed by the lock.
+    it.each([
+      ['the team row is gone', '404 TEAM_NOT_FOUND', locked().slice(0, 1).concat([[]])],
+      [
+        'the team went to another manager',
+        '403 MANAGER_TEAM_OUT_OF_SCOPE',
+        locked('JUNIOR', { ...LIVE_TEAM, managerId: 'mgr-2' }),
+      ],
+      [
+        'the team was archived',
+        '403 MANAGER_TEAM_OUT_OF_SCOPE',
+        locked('JUNIOR', { ...LIVE_TEAM, archivedAt: LEFT }),
+      ],
+    ])('under the locks %s: %s, nothing written', async (_l, want, txRows) => {
+      const { out, m } = await addAsManager('JUNIOR', true, mine(), txRows)
+      expect(out).toBe(want)
+      expect(m.inserts).toHaveLength(0)
+      expect(m.createManyInTx).not.toHaveBeenCalled()
+    })
+
+    it.each([
+      ['a fresh add', undefined],
+      ['a reactivation', { id: 'row-u1', leftAt: LEFT }],
+    ])(
+      '%s of a user tied elsewhere by the lock: 403 MANAGER_USER_NOT_EXCLUSIVE, nothing written',
+      async (_l, existing) => {
+        const m = makeDeps({
+          team: mine(),
+          user: { id: 'u1', role: 'JUNIOR', displayName: 'U' },
+          txRows: locked(),
+          existing,
+        })
+        // Exclusive when asked before the transaction, no longer when asked under the locks.
+        vi.mocked(isExclusivelyMine)
+          .mockReset()
+          .mockImplementation(async (h) => h.db !== m.tx)
+        await expect(addTeamMember(m.deps, 'T1', 'u1', manager)).rejects.toMatchObject(
+          refusal(403, 'MANAGER_USER_NOT_EXCLUSIVE'),
+        )
+        expect(vi.mocked(isExclusivelyMine)).toHaveBeenLastCalledWith({ db: m.tx }, 'mgr-1', 'u1')
+        expect(m.inserts).toHaveLength(0)
+        expect(m.updates).toHaveLength(0)
+        expect(m.createManyInTx).not.toHaveBeenCalled()
+      },
+    )
+
+    it('a user not exclusively his: 403 MANAGER_USER_NOT_EXCLUSIVE, nothing written', async () => {
+      const { out, m } = await addAsManager('JUNIOR', false)
+      expect(out).toBe('403 MANAGER_USER_NOT_EXCLUSIVE')
+      expect(m.transaction).not.toHaveBeenCalled()
+    })
+
+    it('a MANAGER: ADMIN only, asked before exclusivity', async () => {
+      expect((await addAsManager('MANAGER')).out).toBe('403 TEAM_ADD_MANAGER_ADMIN_ONLY')
+      expect(vi.mocked(isExclusivelyMine)).not.toHaveBeenCalled()
+    })
+
+    it('a DROP (owner 2026-12-01, OQ-7): added when exclusively his, else 403', async () => {
+      const mine = await addAsManager('DROP')
+      expect(mine.out).toBe('ADDED')
+      expect(mine.m.select).not.toHaveBeenCalled()
+      const foreign = await addAsManager('DROP', false)
+      expect(foreign.out).toBe('403 MANAGER_USER_NOT_EXCLUSIVE')
+      expect(foreign.m.transaction).not.toHaveBeenCalled()
+    })
+
+    it('a team not his, or his archived one: 403 MANAGER_TEAM_OUT_OF_SCOPE before the user lookup', async () => {
+      const archived = { ...mine(), archivedAt: LEFT }
+      for (const t of [team([], 'Team B', 'mgr-2'), team([]), archived]) {
+        const { out, m } = await addAsManager('JUNIOR', true, t)
+        expect(out).toBe('403 MANAGER_TEAM_OUT_OF_SCOPE')
+        expect(m.usersFind).not.toHaveBeenCalled()
+      }
+    })
+
+    it('removes a member of his live team; a team not his is refused, nothing written', async () => {
+      const rows: M[] = [
+        { userId: 'u1', role: 'JUNIOR' },
+        { userId: 'hr-1', role: 'HR' },
+      ]
+      const ok = makeDeps({ team: team(rows, 'Team A', 'mgr-1') })
+      await removeTeamMember(ok.deps, 'T1', 'u1', manager)
+      expect(ok.transaction).toHaveBeenCalledTimes(1)
+      const foreign = makeDeps({ team: team(rows, 'Team B', 'mgr-2') })
+      await expect(removeTeamMember(foreign.deps, 'T1', 'u1', manager)).rejects.toMatchObject(
+        refusal(403, 'MANAGER_TEAM_OUT_OF_SCOPE'),
+      )
+      expect(foreign.transaction).not.toHaveBeenCalled()
+    })
+  })
+
   // CR2-M-1: the target set is the access set plus MANAGER, exactly; one cannot drift alone.
   it('member targets = roles membership grants access to, plus MANAGER', () => {
     expect([...MEMBER_TARGET_ROLES].sort()).toEqual([...MEMBER_ROLES, 'MANAGER'].sort())

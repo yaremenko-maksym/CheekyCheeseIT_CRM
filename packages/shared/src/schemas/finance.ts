@@ -10,6 +10,9 @@ export {
   payoutRequestStatusSchema,
   seniorSharePercentSourceSchema,
   dropSharePercentSourceSchema,
+  managerSharePercentSourceSchema,
+  expenseCategorySchema,
+  expenseScopeSchema,
   COMPANY_ACCOUNT_LABEL,
   salaryFundingSourceSchema,
   COMPANY_ACCOUNT_RECEIVER,
@@ -25,6 +28,9 @@ export type {
   PayoutRequestStatus,
   SeniorSharePercentSource,
   DropSharePercentSource,
+  ManagerSharePercentSource,
+  ExpenseCategory,
+  ExpenseScope,
   SalaryFundingSource,
   ManualPayoutMethod,
   SalaryOrigin,
@@ -79,6 +85,7 @@ export {
   adminUpdateTransactionSchema,
   paySalarySchema,
   salaryMonthGapQuerySchema,
+  salaryMonthGapReasonSchema,
   salaryMonthGapReceiverSchema,
   salaryMonthGapReportSchema,
   salaryMonthBackfillSchema,
@@ -102,6 +109,7 @@ export type {
   AdminUpdateTransactionDto,
   PaySalaryDto,
   SalaryMonthGapQuery,
+  SalaryMonthGapReason,
   SalaryMonthGapReceiverDto,
   SalaryMonthGapReportDto,
   SalaryMonthBackfillDto,
@@ -218,3 +226,13 @@ export type {
   DepositStatusDto,
   CreateDividendDto,
 } from './finance/company-account'
+export {
+  managerSharePercentBodySchema,
+  managerSharePercentResponseSchema,
+  transactionManagerAttributionBodySchema,
+} from './finance/manager-share'
+export type {
+  ManagerSharePercentBody,
+  ManagerSharePercentResponse,
+  TransactionManagerAttributionBody,
+} from './finance/manager-share'

@@ -61,6 +61,9 @@ export interface QueueScopeSignature {
   teamId: string | null
 }
 
+/** The roles the queue API admits (`JOB_QUEUE_ROLES`); the UI branches only on ADMIN vs the rest. */
+export type QueueRole = 'ADMIN' | 'HR' | 'MANAGER'
+
 export type QueueFilters = Partial<
   Pick<
     JobQueueListQuery,

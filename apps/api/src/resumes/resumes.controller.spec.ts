@@ -20,7 +20,12 @@ import {
   resumeContentDisposition,
   SeniorResumesController,
 } from './resumes.controller'
-import { sanitizeFileName } from './resumes.service'
+import { sanitizeFileName } from './resume-sanitize'
+import { canAccessResume } from './resume-access'
+
+/** The service's `canWrite` for a non-MANAGER is the pure rule; the MANAGER scope has its own spec. */
+const canWriteAsRule = () =>
+  vi.fn(async (user: SessionUser, userId: string) => canAccessResume(user, userId, 'write'))
 
 describe('sanitizeFileName', () => {
   it('keeps an ordinary name, Cyrillic included', () => {
@@ -204,7 +209,10 @@ describe('uploadSource refuses a caller without write rights BEFORE reading the 
     toBuffer: async () => Buffer.from('%PDF-1.4 x'),
   }
   const setup = () => {
-    const service = { uploadSource: vi.fn(async (..._args: unknown[]) => 'queued') }
+    const service = {
+      uploadSource: vi.fn(async (..._args: unknown[]) => 'queued'),
+      canWrite: canWriteAsRule(),
+    }
     const parts = vi.fn(async function* () {
       yield filePart
     })
@@ -218,6 +226,23 @@ describe('uploadSource refuses a caller without write rights BEFORE reading the 
       controller: new SeniorResumesController(service as never),
     }
   }
+
+  it('a MANAGER the service refuses gets 403 and the multipart reader is never called', async () => {
+    const { service, parts, isMultipart, req, controller } = setup()
+    service.canWrite.mockResolvedValueOnce(false)
+    const manager = {
+      id: 'a15e0000-0000-4000-8000-0000000000c4',
+      email: 'm@unit.spec',
+      role: 'MANAGER',
+    }
+    await expect(
+      controller.uploadSource(OWNER, req as never, manager as SessionUser),
+    ).rejects.toMatchObject({ status: 403, response: { code: 'RESUME_NO_ACCESS' } })
+    expect(service.canWrite).toHaveBeenCalledWith(manager, OWNER)
+    expect(isMultipart).not.toHaveBeenCalled()
+    expect(parts).not.toHaveBeenCalled()
+    expect(service.uploadSource).not.toHaveBeenCalled()
+  })
 
   it.each([
     ['a SENIOR on their own resume', { id: OWNER, email: 's@unit.spec', role: 'SENIOR' }],
@@ -305,7 +330,10 @@ describe('uploadSource refuses a malformed upload by code (backlog 443)', () => 
   const OWNER = 'a15e0000-0000-4000-8000-0000000000b2'
   const hr = { id: 'a15e0000-0000-4000-8000-0000000000c4', email: 'hr@unit.spec', role: 'HR' }
   const upload = (parts: unknown[], multipart = true) => {
-    const service = { uploadSource: vi.fn(async (..._args: unknown[]) => 'queued') }
+    const service = {
+      uploadSource: vi.fn(async (..._args: unknown[]) => 'queued'),
+      canWrite: canWriteAsRule(),
+    }
     const partsSpy = vi.fn(async function* () {
       yield* parts
     })
@@ -441,7 +469,10 @@ describe('uploadSource refuses a malformed upload by code (backlog 443)', () => 
       code: 'FST_REQ_FILE_TOO_LARGE',
       statusCode: 413,
     })
-    const service = { uploadSource: vi.fn(async (..._args: unknown[]) => 'queued') }
+    const service = {
+      uploadSource: vi.fn(async (..._args: unknown[]) => 'queued'),
+      canWrite: canWriteAsRule(),
+    }
     const req = {
       isMultipart: () => true,
       parts: vi.fn(async function* () {
@@ -468,7 +499,10 @@ describe('uploadSource refuses a malformed upload by code (backlog 443)', () => 
     'the multipart iterator rejecting with %s is 413 RESUME_UPLOAD_TOO_MANY_PARTS',
     async (code) => {
       const limit = Object.assign(new Error('reach limit'), { code, statusCode: 413 })
-      const service = { uploadSource: vi.fn(async (..._args: unknown[]) => 'queued') }
+      const service = {
+        uploadSource: vi.fn(async (..._args: unknown[]) => 'queued'),
+        canWrite: canWriteAsRule(),
+      }
       const req = {
         isMultipart: () => true,
         parts: vi.fn(async function* () {

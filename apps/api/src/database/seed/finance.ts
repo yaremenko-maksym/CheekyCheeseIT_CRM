@@ -2,6 +2,7 @@ import * as schema from '../schema'
 import { MAKSYM_ID, OLEKSIY_ID, SOFIA_ID, YURIY_ID, LENA_ID, ARTEM_ID, NAZAR_ID } from './ids'
 import { d } from './shared'
 import type { SeedCtxWithProjects } from './shared'
+import { withPeriodMonth } from '../../finance/period-month.util'
 
 export async function seedFinance({ db, projects }: SeedCtxWithProjects): Promise<void> {
   const { proj1Id, proj2Id, proj4Id, proj6Id } = projects
@@ -437,9 +438,13 @@ export async function seedFinance({ db, projects }: SeedCtxWithProjects): Promis
     },
   ]
 
-  await db
-    .insert(schema.transactions)
-    .values([...txRows, ...expenseRows, ...juniorSalaryRows] as schema.NewTransaction[])
+  await db.insert(schema.transactions).values(
+    // manager-role plan PR 4: seed rows take the insert-time period rule (AC 1). Seeded
+    // payout rows are dev data, so the batch rule (AC 2) is not modelled here.
+    ([...txRows, ...expenseRows, ...juniorSalaryRows] as schema.NewTransaction[]).map((row) =>
+      withPeriodMonth(row),
+    ),
+  )
   console.log(
     `  ✓ ${txRows.length + expenseRows.length + juniorSalaryRows.length} transactions inserted`,
   )

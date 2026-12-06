@@ -62,9 +62,17 @@ export interface ResumeTabProps {
   telegram?: string | null | undefined
   /** Bubbles unsaved-edit state to UserProfileShell's tab-switch guard. */
   onDirtyChange?: (dirty: boolean) => void
+  /** Whether the viewer may erase the resume. The API refuses a MANAGER (403), so the shell turns it off for him. */
+  canDelete?: boolean
 }
 
-export function ResumeTab({ userId, displayName, telegram, onDirtyChange }: ResumeTabProps) {
+export function ResumeTab({
+  userId,
+  displayName,
+  telegram,
+  onDirtyChange,
+  canDelete = true,
+}: ResumeTabProps) {
   const { t } = useLingui()
   const { data, isLoading, isError } = useSeniorResume(userId)
   const saveFacts = useSaveResumeFacts(userId)
@@ -185,7 +193,7 @@ export function ResumeTab({ userId, displayName, telegram, onDirtyChange }: Resu
             </a>
           </Button>
         )}
-        {canEdit && (
+        {canEdit && canDelete && (
           <Button
             variant="outline"
             onClick={() => setConfirmDelete(true)}

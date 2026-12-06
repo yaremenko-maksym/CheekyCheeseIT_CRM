@@ -224,6 +224,8 @@ describe.skipIf(!hasDatabaseUrl())(
       // The backfill ran on production BEFORE that constraint, against a nullable column, so
       // this scratch database is put back into that historical shape to replay it faithfully.
       await pool.query('ALTER TABLE transactions ALTER COLUMN tx_date DROP NOT NULL')
+      // period_month did not exist then either; nullable is the closest shape (PR 4b made it NOT NULL).
+      await pool.query('ALTER TABLE transactions ALTER COLUMN period_month DROP NOT NULL')
 
       const instance = Object.create(DatabaseService.prototype) as DatabaseService
       Object.assign(instance, { pool, db })

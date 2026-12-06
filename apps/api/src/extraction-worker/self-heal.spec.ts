@@ -214,3 +214,269 @@ describe('scheduleSelfHeal — the worker owns the §3.4 timers', () => {
     w.heal.stop()
   })
 })
+
+const OR_BAD = 'particle-ai/particle-1:free'
+const OR_SMALL = 'liquid/lfm-3-1.7b:free'
+const HOUR = 60 * 60 * 1000
+const orAttempt = (model: string, code: string): RouterEvent =>
+  ({
+    type: 'ATTEMPT',
+    route: 'openrouter',
+    model,
+    code,
+    inputChars: 1,
+    latencyMs: 1,
+  }) as RouterEvent
+const retired = (route: 'openrouter' | 'groq', model: string): RouterEvent => ({
+  type: 'RETIRED',
+  route,
+  model,
+})
+
+/** A world with a settable clock and a heal job that stays running until `finish()`. */
+function healWorld(failHeal = false) {
+  let nowMs = 0
+  let finish: () => void = () => undefined
+  const healCalls: { provider: string; deps: ModelRefreshDeps }[] = []
+  const heal = vi.fn((deps: ModelRefreshDeps, provider: 'openrouter') => {
+    healCalls.push({ provider, deps })
+    if (failHeal) return Promise.reject(new Error('KEY-MARKER'))
+    return new Promise<unknown>((r) => {
+      finish = () => r(undefined)
+    })
+  })
+  const seen: ModelRefreshDeps[] = []
+  const job = vi.fn((deps: ModelRefreshDeps) => {
+    seen.push(deps)
+    return Promise.resolve(DONE)
+  })
+  const log = vi.fn()
+  const self = scheduleSelfHeal({
+    config: CONFIG,
+    state: {} as ModelRefreshDeps['state'],
+    ownCap: {} as ModelRefreshDeps['ownCap'],
+    managedModels: () => Promise.resolve([]),
+    listPath: tmpListPath(),
+    log,
+    now: () => nowMs,
+    jobs: { startup: job, daily: job, chain: job, heal },
+  })
+  return {
+    self,
+    heal,
+    healCalls,
+    seen,
+    log,
+    finish: async () => {
+      finish()
+      await vi.advanceTimersByTimeAsync(0)
+    },
+    at: (ms: number) => {
+      nowMs = ms
+    },
+  }
+}
+
+describe('scheduleSelfHeal — heal on error (OpenRouter)', () => {
+  it('a RETIRED event triggers one OpenRouter refresh that excludes the model', () => {
+    const w = healWorld()
+    w.self.record(retired('openrouter', OR_BAD))
+    expect(w.heal).toHaveBeenCalledTimes(1)
+    expect(w.healCalls[0]!.provider).toBe('openrouter')
+    const deps = w.healCalls[0]!.deps
+    expect(deps.excluded?.('openrouter', OR_BAD)).toBe(true)
+    expect(deps.excluded?.('openrouter', OR_SMALL)).toBe(false)
+    expect(deps.excluded?.('groq', OR_BAD)).toBe(false)
+    expect(w.log).toHaveBeenCalledWith({
+      event: 'REFRESH',
+      type: 'MODEL_EXCLUDED',
+      provider: 'openrouter',
+      model: OR_BAD,
+      reason: 'RETIRED',
+    })
+    w.self.stop()
+  })
+
+  it('three INVALID_OUTPUT attempts in a row trigger it; two do not', async () => {
+    const w = healWorld()
+    w.self.record(orAttempt(OR_SMALL, 'INVALID_OUTPUT'))
+    w.self.record(orAttempt(OR_SMALL, 'INVALID_OUTPUT'))
+    expect(w.heal).not.toHaveBeenCalled()
+    expect(w.seen[0]!.excluded?.('openrouter', OR_SMALL)).toBe(false)
+    w.self.record(orAttempt(OR_SMALL, 'INVALID_OUTPUT'))
+    expect(w.heal).toHaveBeenCalledTimes(1)
+    expect(w.healCalls[0]!.deps.excluded?.('openrouter', OR_SMALL)).toBe(true)
+    expect(w.log).toHaveBeenCalledWith({
+      event: 'REFRESH',
+      type: 'MODEL_EXCLUDED',
+      provider: 'openrouter',
+      model: OR_SMALL,
+      reason: 'INVALID_OUTPUT',
+    })
+    // The run restarts after a trigger: one more invalid answer, past the debounce, is not three.
+    await w.finish()
+    w.at(HOUR)
+    w.self.record(orAttempt(OR_SMALL, 'INVALID_OUTPUT'))
+    expect(w.heal).toHaveBeenCalledTimes(1)
+    w.self.stop()
+  })
+
+  it('an OK in between resets the run; other codes and other models do not count', () => {
+    const w = healWorld()
+    w.self.record(orAttempt(OR_SMALL, 'INVALID_OUTPUT'))
+    w.self.record(orAttempt(OR_SMALL, 'INVALID_OUTPUT'))
+    w.self.record(orAttempt(OR_SMALL, 'OK'))
+    w.self.record(orAttempt(OR_SMALL, 'INVALID_OUTPUT'))
+    w.self.record(orAttempt(OR_SMALL, 'BUSY'))
+    w.self.record(orAttempt(OR_BAD, 'INVALID_OUTPUT'))
+    w.self.record(orAttempt(OR_SMALL, 'INVALID_OUTPUT'))
+    expect(w.heal).not.toHaveBeenCalled()
+    w.self.record(orAttempt(OR_SMALL, 'INVALID_OUTPUT'))
+    expect(w.heal).toHaveBeenCalledTimes(1)
+    w.self.stop()
+  })
+
+  it('a model is logged as excluded once', () => {
+    const w = healWorld()
+    w.self.record(retired('openrouter', OR_BAD))
+    w.self.record(retired('openrouter', OR_BAD))
+    const excludedLogs = w.log.mock.calls.filter(
+      ([line]: [{ type?: string }]) => line.type === 'MODEL_EXCLUDED',
+    )
+    expect(excludedLogs).toHaveLength(1)
+    w.self.stop()
+  })
+
+  it('debounce: a second trigger while running, or within the hour, starts no refresh', async () => {
+    const w = healWorld()
+    w.self.record(retired('openrouter', OR_BAD))
+    w.self.record(retired('openrouter', 'other/model-70b:free'))
+    expect(w.heal).toHaveBeenCalledTimes(1)
+    await w.finish()
+    w.at(HOUR - 1)
+    w.self.record(retired('openrouter', 'third/model-70b:free'))
+    expect(w.heal).toHaveBeenCalledTimes(1)
+    // A model seen broken during the debounce still leaves the next refresh.
+    w.at(HOUR)
+    w.self.record(retired('openrouter', 'fourth/model-70b:free'))
+    expect(w.heal).toHaveBeenCalledTimes(2)
+    const deps = w.healCalls[1]!.deps
+    expect(deps.excluded?.('openrouter', 'third/model-70b:free')).toBe(true)
+    expect(deps.excluded?.('openrouter', OR_BAD)).toBe(true)
+    w.self.stop()
+  })
+
+  it('a trigger inside the hour defers one refresh to its end, without a new trigger', async () => {
+    const w = healWorld()
+    w.self.record(retired('openrouter', OR_BAD))
+    await w.finish()
+    w.at(HOUR - 10)
+    w.self.record(retired('openrouter', 'other/model-70b:free'))
+    w.self.record(retired('openrouter', 'third/model-70b:free'))
+    await vi.advanceTimersByTimeAsync(9)
+    expect(w.heal).toHaveBeenCalledTimes(1)
+    w.at(HOUR)
+    await vi.advanceTimersByTimeAsync(1)
+    expect(w.heal).toHaveBeenCalledTimes(2)
+    expect(w.healCalls[1]!.deps.excluded?.('openrouter', 'third/model-70b:free')).toBe(true)
+    await w.finish()
+    await vi.advanceTimersByTimeAsync(2 * HOUR)
+    expect(w.heal).toHaveBeenCalledTimes(2)
+    w.self.stop()
+  })
+
+  it('a trigger during a run defers one refresh; stop cancels a deferred one', async () => {
+    const w = healWorld()
+    w.self.record(retired('openrouter', OR_BAD))
+    w.self.record(retired('openrouter', 'other/model-70b:free'))
+    await w.finish()
+    w.at(HOUR)
+    await vi.advanceTimersByTimeAsync(HOUR)
+    expect(w.heal).toHaveBeenCalledTimes(2)
+    await w.finish()
+    w.at(HOUR + 1)
+    w.self.record(retired('openrouter', 'third/model-70b:free'))
+    w.self.stop()
+    w.at(3 * HOUR)
+    await vi.advanceTimersByTimeAsync(2 * HOUR)
+    expect(w.heal).toHaveBeenCalledTimes(2)
+  })
+
+  it('after stop, neither a finishing run nor a late trigger starts a heal (CR-M-1)', async () => {
+    const w = healWorld()
+    w.self.record(retired('openrouter', OR_BAD))
+    w.at(HOUR)
+    w.self.record(retired('openrouter', 'other/model-70b:free'))
+    w.self.stop()
+    await w.finish()
+    w.self.record(retired('openrouter', 'third/model-70b:free'))
+    await vi.advanceTimersByTimeAsync(2 * HOUR)
+    expect(w.heal).toHaveBeenCalledTimes(1)
+  })
+
+  it('a run that ends with no trigger behind it schedules nothing, even past the hour', async () => {
+    const w = healWorld()
+    w.self.record(retired('openrouter', OR_BAD))
+    await vi.advanceTimersByTimeAsync(0)
+    w.at(2 * HOUR)
+    await w.finish()
+    await vi.advanceTimersByTimeAsync(2 * HOUR)
+    expect(w.heal).toHaveBeenCalledTimes(1)
+    w.self.stop()
+  })
+
+  it('a running refresh blocks a trigger at the hour; it heals as soon as that run ends', async () => {
+    const w = healWorld()
+    w.self.record(retired('openrouter', OR_BAD))
+    w.at(HOUR)
+    w.self.record(retired('openrouter', 'other/model-70b:free'))
+    // No 0 ms retry while the run lasts (it would spin): the backstop timer waits a full window.
+    await vi.advanceTimersByTimeAsync(HOUR - 1)
+    expect(w.heal).toHaveBeenCalledTimes(1)
+    await w.finish()
+    expect(w.heal).toHaveBeenCalledTimes(2)
+    expect(w.healCalls[1]!.deps.excluded?.('openrouter', 'other/model-70b:free')).toBe(true)
+    w.self.record(retired('openrouter', 'third/model-70b:free'))
+    expect(w.heal).toHaveBeenCalledTimes(2)
+    await w.finish()
+    await vi.advanceTimersByTimeAsync(1)
+    expect(w.heal).toHaveBeenCalledTimes(2)
+    w.self.stop()
+  })
+
+  it('other providers are ignored: no refresh, no exclusion', () => {
+    const w = healWorld()
+    w.self.record(retired('groq', 'openai/gpt-oss-20b'))
+    w.self.record({ type: 'PROVIDER_DISABLED', route: 'openrouter', code: 'AUTH' })
+    for (let i = 0; i < 3; i++) {
+      w.self.record(attempt('groq', 'openai/gpt-oss-20b', 'INVALID_OUTPUT'))
+    }
+    expect(w.heal).not.toHaveBeenCalled()
+    expect(w.seen[0]!.excluded?.('groq', 'openai/gpt-oss-20b')).toBe(false)
+    w.self.stop()
+  })
+
+  it('the daily job gets the same exclusion, so it cannot re-add the model', async () => {
+    const w = healWorld()
+    w.self.record(retired('openrouter', OR_BAD))
+    await vi.advanceTimersByTimeAsync(DAILY_REFRESH_INTERVAL_MS)
+    expect(w.seen.at(-1)!.excluded?.('openrouter', OR_BAD)).toBe(true)
+    w.self.stop()
+  })
+
+  it('a failed heal refresh logs without the error and frees the provider', async () => {
+    const w = healWorld(true)
+    w.self.record(retired('openrouter', OR_BAD))
+    await vi.advanceTimersByTimeAsync(0)
+    expect(w.log).toHaveBeenCalledWith({
+      event: 'REFRESH',
+      type: 'MODEL_REFRESH_FAILED',
+      job: 'heal',
+    })
+    expect(JSON.stringify(w.log.mock.calls)).not.toContain('KEY-MARKER')
+    w.at(HOUR)
+    w.self.record(retired('openrouter', 'other/model-70b:free'))
+    expect(w.heal).toHaveBeenCalledTimes(2)
+    w.self.stop()
+  })
+})

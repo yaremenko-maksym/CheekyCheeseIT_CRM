@@ -15,10 +15,12 @@
  *   6. ADMIN validates → payout_request created.
  *   7. DROP pays payout_request → cascade emits:
  *        SENIOR_PENDING_PAYOUT (PENDING_PAYMENT) — COMPANY debt
- *        DROP_PENDING_PAYOUT (PENDING_PAYMENT) — COMPANY debt (task-drop-share-pending-parity)
+ *        DROP_PENDING_PAYOUT (PAID) — a record of the share the DROP kept
+ *          before paying (owner decision 2026-12-05: never paid with money)
  *        DROP_INCOME (PAID)
- *   8. ADMIN settles BOTH the senior + drop COMPANY debts via the
- *      by-source-transaction endpoint → SENIOR_INCOME + PAYOUT_DROP inserted in place.
+ *   8. ADMIN settles the senior COMPANY debt via the by-source-transaction
+ *      endpoint → SENIOR_INCOME in place; the same call on the drop's
+ *      retained IOU is refused (400 FINANCE_OBLIGATION_RETAINED_SHARE_NOT_PAYABLE).
  *   9. ADMIN cleanup-archives the DROP → all related projects archived.
  *
  * Real-API. Backend must be running at http://localhost:3001 (override via
@@ -34,8 +36,9 @@
  * task-drop-share-pending-parity (2026-07-27): the drop's own slice used to
  * post directly as a PAID `PAYOUT_DROP` from the pay cascade (bypassing the
  * owner's "pending until confirmed with a receipt" rule). It now books a
- * `DROP_PENDING_PAYOUT` COMPANY debt — same shape as the senior's — and is
- * closed by the SAME settle endpoint used below for the senior debt.
+ * `DROP_PENDING_PAYOUT` COMPANY debt. When the DROP itself pays the payout it
+ * keeps that slice first, so the IOU is booked settled-by-retention (PAID)
+ * and every settle path refuses it (owner decision 2026-12-05).
  */
 
 import { test, expect, REAL_API_BASE } from './fixtures'
@@ -120,9 +123,8 @@ test.describe('DROP role — end-to-end journey', () => {
         prId = created.payoutRequestId
       }
 
-      // Step 7: DROP pays → cascade emits SENIOR_PENDING_PAYOUT + DROP_PENDING_PAYOUT
-      // (task-drop-share-pending-parity: the drop's own slice is no longer an
-      // instant PAID PAYOUT_DROP — it is a COMPANY debt now, same as the senior's).
+      // Step 7: DROP pays → cascade emits SENIOR_PENDING_PAYOUT (open) + a
+      // DROP_PENDING_PAYOUT record of the share the DROP kept (retained, PAID).
       await loginViaApi(page, dropEmail)
       await payPayoutRequestViaAPI(page, prId!)
 
@@ -131,28 +133,28 @@ test.describe('DROP role — end-to-end journey', () => {
       const projectTxs = await listTransactionsByProjectViaAPI(page, projectId)
 
       const dropPending = projectTxs.find(
-        (t) => t.type === 'DROP_PENDING_PAYOUT' && t.status === 'PENDING_PAYMENT',
+        (t) => t.type === 'DROP_PENDING_PAYOUT' && t.status === 'PAID',
       )
       const pendingPayout = projectTxs.find(
         (t) => t.type === 'SENIOR_PENDING_PAYOUT' && t.status === 'PENDING_PAYMENT',
       )
       expect(
         dropPending,
-        'pay cascade should emit DROP_PENDING_PAYOUT (PENDING_PAYMENT)',
+        'pay cascade should book the retained DROP_PENDING_PAYOUT as PAID',
       ).toBeTruthy()
       expect(
         pendingPayout,
         'pay cascade should emit SENIOR_PENDING_PAYOUT (PENDING_PAYMENT)',
       ).toBeTruthy()
-      // Not yet credited — the drop's balance only moves once ADMIN
-      // confirms the payout with a receipt (settle step below).
+      // No money moves to the drop: it already holds its share.
       expect(
         projectTxs.some((t) => t.type === 'PAYOUT_DROP'),
-        'no PAYOUT_DROP should exist before the drop obligation is settled',
+        'no PAYOUT_DROP should exist for a retained drop share',
       ).toBe(false)
 
-      // Step 8: ADMIN settles BOTH COMPANY debts via the by-source-transaction
-      // endpoint (this is what the finance-page SettleSeniorPayoutDialog calls).
+      // Step 8: ADMIN settles the senior's COMPANY debt via the by-source-transaction
+      // endpoint (this is what the finance-page SettleSeniorPayoutDialog calls); the
+      // same call on the drop's retained IOU is refused (a record only).
       const senior = await findUserByEmailViaApi(page, SEED_EMAILS.seniorA)
       expect(senior).toBeTruthy()
 
@@ -172,8 +174,7 @@ test.describe('DROP role — end-to-end journey', () => {
       )
       expect(settleRes.status()).toBeLessThan(400)
 
-      // task-drop-share-pending-parity: settle the drop's own COMPANY debt the
-      // same way — flips DROP_PENDING_PAYOUT → PAYOUT_DROP (PAID) in place.
+      // The drop's retained IOU is a record only: the same settle call is refused.
       const dropSourceTxId = dropPending!.id
       const settleDropRes = await page.request.post(
         `${REAL_API}/pending-settlements/by-source-transaction/${dropSourceTxId}/settle-company`,
@@ -186,9 +187,12 @@ test.describe('DROP role — end-to-end journey', () => {
           },
         },
       )
-      expect(settleDropRes.status()).toBeLessThan(400)
+      expect(settleDropRes.status()).toBe(400)
+      expect(((await settleDropRes.json()) as { code?: string }).code).toBe(
+        'FINANCE_OBLIGATION_RETAINED_SHARE_NOT_PAYABLE',
+      )
 
-      // After settle: SENIOR_INCOME (PAID) + PAYOUT_DROP (PAID) appear on the project.
+      // After settle: SENIOR_INCOME (PAID) appears; no PAYOUT_DROP (the drop was never paid twice).
       const afterTxs = await listTransactionsByProjectViaAPI(page, projectId)
       const seniorIncomes = afterTxs.filter(
         (t) => t.type === 'SENIOR_INCOME' && t.status === 'PAID' && t.receiverId === senior!.id,
@@ -200,10 +204,7 @@ test.describe('DROP role — end-to-end journey', () => {
       const payoutDropRows = afterTxs.filter(
         (t) => t.type === 'PAYOUT_DROP' && t.status === 'PAID' && t.receiverId === dropId,
       )
-      expect(
-        payoutDropRows.length,
-        'settle should flip the drop IOU into exactly one PAYOUT_DROP',
-      ).toBeGreaterThanOrEqual(1)
+      expect(payoutDropRows, 'a retained drop share is never paid with money').toHaveLength(0)
 
       // Obligation is gone from /company list — match by sourceTransactionId (precise)
       // since seniorA may have other pending obligations from parallel test runs.
@@ -218,7 +219,7 @@ test.describe('DROP role — end-to-end journey', () => {
       ).toBeFalsy()
       expect(
         companyList.find((o) => o.sourceTransactionId === dropSourceTxId),
-        'drop obligation should be removed from /company after settle',
+        'the retained drop obligation is never listed as open',
       ).toBeFalsy()
     } finally {
       // Step 9: cleanup (archive-cascades team + projects).

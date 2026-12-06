@@ -214,6 +214,11 @@ interface MockState {
    * comment at the write site (mkDbtx → applyObligationUpdate's caller).
    */
   lastObligationReturningArg?: unknown
+  /**
+   * Retained-share IOU (owner decision 2026-12-05): the payer (`payout_requests.senior_id`) of the
+   * IOU's payout request. Unset = the payout request is not found, so the IOU is not retained.
+   */
+  payoutPayer?: string | null
 }
 
 function makeService(initial: Partial<MockState> = {}) {
@@ -519,6 +524,9 @@ function makeService(initial: Partial<MockState> = {}) {
       },
       transactions: {
         findFirst: vi.fn(async (args: unknown) => {
+          // The retained-share sibling read (`columns: { id }`): no split payer IOU here.
+          const columns = (args as { columns?: Record<string, boolean> }).columns
+          if (columns && Object.keys(columns).join() === 'id') return undefined
           const values = collectStringValues(args)
           for (const v of values) {
             if (state.sourceTxs.has(v)) {
@@ -539,6 +547,11 @@ function makeService(initial: Partial<MockState> = {}) {
       },
       projects: {
         findFirst: vi.fn(async () => state.project ?? undefined),
+      },
+      payoutRequests: {
+        findFirst: vi.fn(async () =>
+          state.payoutPayer === undefined ? undefined : { seniorId: state.payoutPayer },
+        ),
       },
       users: {
         findFirst: vi.fn(async (args: unknown) => {
@@ -626,6 +639,8 @@ describe('PendingSettlementService.settleByCompany', () => {
     // The pre-existing `amount` column is left completely untouched too —
     // same invariant, the mirror of the DROP-side assertion elsewhere.
     expect('amount' in flips[0]!).toBe(false)
+    // manager-role plan PR 4 (AC 3): settling in place keeps the IOU's period.
+    expect('periodMonth' in flips[0]!).toBe(false)
     // Mutation gate (i18n stage 4 Task 2): pins the ledger note text — a
     // deliberate direct-uk literal, NOT routed through the api-errors
     // catalog (Task 2 plan Step 7: internal bookkeeping text, not a
@@ -694,11 +709,13 @@ describe('PendingSettlementService.settleByCompany', () => {
     let reads = 0
     query.findFirst = async (args: unknown) => {
       reads += 1
-      // 1st read = loadObligation (real); 2nd read = post-commit read-back (gone).
-      return reads === 1 ? baseFindFirst(args) : undefined
+      // 1st read = loadObligation, 2nd = the retained-share check, 3rd = the
+      // payer check of the HIGH-1 lift (all real); 4th = post-commit
+      // read-back (gone).
+      return reads <= 3 ? baseFindFirst(args) : undefined
     }
     const result = await svc.settleByCompany(OBLIGATION_COMPANY, settlerAdmin)
-    expect(reads).toBe(2)
+    expect(reads).toBe(4)
     expect(result.obligation.id).toBe(OBLIGATION_COMPANY)
     expect(result.obligation.status).toBe('PAID')
   })
@@ -2216,4 +2233,81 @@ describe('settleByCompany — business-date upper bound (SR-809-M-2 / CR-809-H-1
       svc.settleByCompany(OBLIGATION_COMPANY, settlerAdmin, settleFunding(kyivToday())),
     ).resolves.toBeDefined()
   })
+})
+
+// ── Retained-share IOU (owner decision 2026-12-05) ───────────────────────────
+// A payer that kept its own share before paying the company owes nothing and is
+// owed nothing for it: the IOU is a record only. Every settle path refuses it,
+// for a new row (funding_source RETAINED) and for an old open row whose recipient
+// is the payer of its payout request. Nothing is written.
+describe('PendingSettlementService — retained-share IOU is never paid', () => {
+  const CODE = 'FINANCE_OBLIGATION_RETAINED_SHARE_NOT_PAYABLE'
+  const retainedRow = () =>
+    new Map([[SOURCE_TX_ID, makeSourceTx({ status: 'PAID', fundingSource: 'RETAINED' })]])
+
+  it('settleByCompany refuses a row booked as retained, and writes nothing', async () => {
+    const { svc, state } = makeService({ sourceTxs: retainedRow() })
+    await expect(svc.settleByCompany(OBLIGATION_COMPANY, settlerAdmin)).rejects.toMatchObject({
+      response: { code: CODE, statusCode: 400 },
+    })
+    expect(state.flips).toHaveLength(0)
+    expect(state.updates).toHaveLength(0)
+  })
+
+  it('settleByCompany refuses an old open IOU whose recipient is the payout payer', async () => {
+    const { svc, state } = makeService({ payoutPayer: SENIOR_ID })
+    await expect(svc.settleByCompany(OBLIGATION_COMPANY, settlerAdmin)).rejects.toMatchObject({
+      response: { code: CODE, statusCode: 400 },
+    })
+    expect(state.flips).toHaveLength(0)
+    expect(state.obligations.get(OBLIGATION_COMPANY)?.status).toBe('PENDING')
+  })
+
+  it('settleByCompany still pays an IOU whose payout was paid by someone else', async () => {
+    const { svc } = makeService({ payoutPayer: '99999999-9999-4999-8999-999999999999' })
+    const result = await svc.settleByCompany(OBLIGATION_COMPANY, settlerAdmin)
+    expect(result.obligation.status).toBe('PAID')
+  })
+
+  it('settleByCompanySourceTransaction refuses a retained row with the code, not a 404', async () => {
+    const { svc, state } = makeService({
+      sourceTxs: retainedRow(),
+      obligations: new Map([[OBLIGATION_COMPANY, makeObligation({ status: 'CANCELLED' })]]),
+    })
+    await expect(
+      svc.settleByCompanySourceTransaction(SOURCE_TX_ID, settlerAdmin),
+    ).rejects.toMatchObject({ response: { code: CODE, statusCode: 400 } })
+    expect(state.flips).toHaveLength(0)
+  })
+
+  it('settleByCompanySourceTransaction refuses an old open IOU of the payout payer', async () => {
+    const { svc, state } = makeService({ payoutPayer: SENIOR_ID })
+    await expect(
+      svc.settleByCompanySourceTransaction(SOURCE_TX_ID, settlerAdmin),
+    ).rejects.toMatchObject({ response: { code: CODE, statusCode: 400 } })
+    expect(state.flips).toHaveLength(0)
+  })
+
+  // The role check runs first: a non-ADMIN learns nothing about the IOU from the retained 400.
+  it.each([
+    ['DROP', dropUser],
+    ['SENIOR', seniorUser],
+    ['JUNIOR', juniorUser],
+  ])(
+    '%s calling either settle entry point on a retained IOU gets 403, not the retained 400',
+    async (_role, user) => {
+      const { svc, state } = makeService({
+        sourceTxs: retainedRow(),
+        obligations: new Map([[OBLIGATION_COMPANY, makeObligation({ status: 'CANCELLED' })]]),
+      })
+      const forbidden = {
+        response: { code: 'FINANCE_COMPANY_OBLIGATION_CLOSE_FORBIDDEN', statusCode: 403 },
+      }
+      await expect(svc.settleByCompany(OBLIGATION_COMPANY, user)).rejects.toMatchObject(forbidden)
+      await expect(svc.settleByCompanySourceTransaction(SOURCE_TX_ID, user)).rejects.toMatchObject(
+        forbidden,
+      )
+      expect(state.flips).toHaveLength(0)
+    },
+  )
 })

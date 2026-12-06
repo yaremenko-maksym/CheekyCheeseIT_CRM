@@ -2,6 +2,10 @@ import { ForbiddenException, HttpStatus, Injectable } from '@nestjs/common'
 import { eq } from 'drizzle-orm'
 import type { SessionUser } from '@crm/shared'
 import { apiError } from '../common/api-error'
+import {
+  assertSeniorShareSettable,
+  isManagersLiveProject,
+} from '../projects/project-access.service'
 import { DatabaseService } from '../database/database.service'
 import { projectFinanceSettings, projects } from '../database/schema'
 
@@ -16,7 +20,16 @@ export class ProjectFinanceSettingsService {
   constructor(private db: DatabaseService) {}
 
   async getProjectFinanceSettings(projectId: string, currentUser: SessionUser) {
-    if (currentUser.role !== 'ADMIN') {
+    // Manager-role design §5 "Finance views: his rows": a MANAGER reads the settings of his live
+    // project. The upsert stays ADMIN only (owner question: it writes the senior share directly).
+    if (currentUser.role === 'MANAGER') {
+      const [row] = await this.db.db
+        .select({ managerId: projects.managerId, archivedAt: projects.archivedAt })
+        .from(projects)
+        .where(eq(projects.id, projectId))
+        .limit(1)
+      if (!row || !isManagersLiveProject(row, currentUser)) throw new ForbiddenException()
+    } else if (currentUser.role !== 'ADMIN') {
       throw new ForbiddenException()
     }
 
@@ -44,6 +57,12 @@ export class ProjectFinanceSettingsService {
       where: eq(projects.id, projectId),
     })
     if (!project) throw apiError('PROJECT_NOT_FOUND', HttpStatus.NOT_FOUND)
+    // Owner decision 2026-12-03: no senior share on a manager-owned project. A form that re-sends
+    // the stored value (saving the junior salary) still passes. The upsert replaces the settings
+    // row, so an omitted override writes null: that is a change too (CR-M-2).
+    if ((data.seniorSharePercentOverride ?? null) !== project.seniorSharePercentOverride) {
+      assertSeniorShareSettable(project, currentUser)
+    }
 
     const fsValues = {
       seniorSharePercentOverride: data.seniorSharePercentOverride ?? null,

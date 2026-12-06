@@ -725,6 +725,34 @@ describe('generateVerified: cover letter', () => {
     expect(g.verification.gates).toEqual([{ gate: 'content', ok: true, items: [] }])
   })
 
+  it('a regenerated letter losing 1 of 5 sentences keeps the rest, no failure', async () => {
+    const letter = cover(kafka(5), kafka(5), kafka(5), ok(55), ok(55))
+    const again = cover(ok(26), ok(26), kafka(10), ok(26), ok(26))
+    const h = harness({ replies: (n) => reply({ coverLetter: n < 3 ? letter : again }) })
+    const g = await generateVerified(prepared, analysis, h.deps)
+    expect(h.tailor).toHaveBeenCalledTimes(4)
+    expect(g.coverBody).toBe(cover(ok(26), ok(26), ok(26), ok(26)))
+    expect(g.verification.gates).toEqual([{ gate: 'content', ok: true, items: [] }])
+  })
+
+  it('a removal that joins the employer name across sentences regenerates the letter', async () => {
+    // "Acme." ends a grounded sentence; only the removal puts "Labs" right after it.
+    const labs = { ...prepared, posting: { ...prepared.posting, employerName: 'Acme. Labs' } }
+    const letter = cover(ok(42), kafka(10), `Labs ${words(40)}.`, ok(30))
+    const h = harness({ replies: (n) => reply({ coverLetter: n < 3 ? letter : ok(105) }) })
+    const g = await generateVerified(labs, analysis, h.deps)
+    expect(h.tailor).toHaveBeenCalledTimes(4)
+    expect(g.coverBody).toBe(ok(105))
+  })
+
+  it('a regenerated letter under 100 words after the removal → COVER_LETTER_UNGROUNDED', async () => {
+    const letter = cover(kafka(5), kafka(5), kafka(5), ok(55), ok(55))
+    const again = cover(ok(30), ok(30), ok(30), kafka(10))
+    const h = harness({ replies: (n) => reply({ coverLetter: n < 3 ? letter : again }) })
+    const e = await fail(generateVerified(prepared, analysis, h.deps))
+    expect(e).toMatchObject({ code: 'COVER_LETTER_UNGROUNDED' })
+  })
+
   it('cover loses exactly half its sentences with 100+ words left → removed, no regeneration', async () => {
     const h = harness({
       replies: [reply({ coverLetter: cover(ok(55), kafka(5), ok(55), kafka(5)) })],

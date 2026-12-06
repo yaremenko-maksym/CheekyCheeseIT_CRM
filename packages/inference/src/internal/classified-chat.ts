@@ -298,6 +298,23 @@ function namesModel(model: string, text: string | undefined): boolean {
   return code === 'model_not_found' || (message !== undefined && namesWholeId(message, model))
 }
 
+/** OpenRouter's 404 once a model's free variant is withdrawn (prod 2026-12-02). */
+const OPENROUTER_FREE_WITHDRAWN = /\bunavailable for free\b/i
+/**
+ * An OpenRouter 404 for a withdrawn free variant names the paid slug (the id without `:free`), not
+ * the requested id, or only says the model is unavailable for free. A message naming any other
+ * `lab/model` slug never retires this one.
+ */
+function namesWithdrawnFreeModel(model: string, text: string | undefined): boolean {
+  const message = openRouterError(text)?.message
+  if (message === undefined) return false
+  return (
+    // Stryker disable next-line Regex: a valid OpenRouter id holds `:free` only at its end (OPENROUTER_FREE_MODEL_PATTERN), so the unanchored match is the same match
+    namesWholeId(message, model.replace(/:free$/, '')) ||
+    (OPENROUTER_FREE_WITHDRAWN.test(message) && !message.includes('/'))
+  )
+}
+
 function classifyFailure(
   opts: ClassifiedChatOptions,
   r: Extract<BoundedResult, { kind: 'transport' }>,
@@ -327,6 +344,9 @@ function classifyFailure(
         return { ok: false, code: 'FLAG_REJECTED' }
       }
       if (namesModel(opts.model, r.text)) return { ok: false, code: 'RETIRED' }
+      if (opts.provider === 'openrouter' && namesWithdrawnFreeModel(opts.model, r.text)) {
+        return { ok: false, code: 'RETIRED' }
+      }
       break
     // Gone: only Cloudflare's documented "Model deprecated" retires; any other 410 is TRANSPORT.
     case 410:

@@ -16,6 +16,16 @@ import type { SessionUser } from '@crm/shared'
 import { COMPANY_ACCOUNT_RECEIVER } from '@crm/shared'
 import { AdminIncomeService } from './admin-income.service'
 
+// The manager share snapshot (PR 5a) is pinned by `manager-share-writers.unit.spec.ts` and
+// `manager-share-snapshot.util.spec.ts`; stubbed here so this double needs no manager rows.
+vi.mock('./manager-share-snapshot.util', () => ({
+  resolveManagerShareSnapshot: vi.fn(async () => ({
+    managerId: null,
+    managerSharePercent: null,
+    managerSharePercentSource: null,
+  })),
+}))
+
 const consumeTxHashMock = vi.hoisted(() => vi.fn())
 const assertBindableMock = vi.hoisted(() => vi.fn())
 const bookObligationsMock = vi.hoisted(() => vi.fn())
@@ -714,9 +724,15 @@ describe('AdminIncomeService.declareUsdtProjectIncome', () => {
         { ...base, txDate: '2020-01-15', backdateReason: 'historical ledger import' },
         ADMIN,
       )
-      const [, params] = bookObligationsMock.mock.calls[0] as unknown as [unknown, { txDate: Date }]
+      const [, params] = bookObligationsMock.mock.calls[0] as unknown as [
+        unknown,
+        { txDate: Date; periodMonth: string },
+      ]
       expect(params.txDate).toBe(h.inserted[0]!['txDate'])
       expect((params.txDate as Date).toISOString().slice(0, 10)).toBe('2020-01-15')
+      // manager-role plan PR 4 (AC 1): the IOUs take the income row's own period.
+      expect(h.inserted[0]!['periodMonth']).toBe('2020-01')
+      expect(params.periodMonth).toBe('2020-01')
       // SR-809-L-3: and the reason that made this backdate legal is on the trail.
       expect(h.auditInserts).toEqual([
         {

@@ -76,7 +76,8 @@ const PAGES: { name: string; route: unknown; allowed: Role[] }[] = [
   {
     name: '/documents',
     route: DocumentsRoute,
-    allowed: ['ADMIN', 'SENIOR', 'JUNIOR', 'HR', 'DROP'],
+    // MANAGER: manager-role plan PR 3b part 4 (the documents API grant is #1581)
+    allowed: ['ADMIN', 'SENIOR', 'JUNIOR', 'HR', 'DROP', 'MANAGER'],
   },
   {
     name: '/projects/$projectId',

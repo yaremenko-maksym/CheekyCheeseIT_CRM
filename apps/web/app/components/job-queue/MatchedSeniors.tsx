@@ -368,11 +368,12 @@ export function MatchedSeniors({
   const admin = scope.role === 'ADMIN'
   const seniors = [...card.seniors.items, ...(more.data?.pages.flatMap((page) => page.items) ?? [])]
   const stopListed = card.stopListedSeniorCount
-  // D10: one batch status read per card for every listed senior; a 404 (flag off) yields no rows
+  // D10: one batch status read per card for every listed senior; a 404 (flag off) yields no rows.
+  // SPEC-M-2: the read is ADMIN/HR-only, so a MANAGER asks for no senior and fires no request.
   const tailored = useTailoredRows(
     scope,
     card.opportunityId,
-    seniors.map((s) => s.seniorId),
+    scope.role === 'MANAGER' ? [] : seniors.map((s) => s.seniorId),
   )
   useOpenForDetail(
     card.opportunityId,

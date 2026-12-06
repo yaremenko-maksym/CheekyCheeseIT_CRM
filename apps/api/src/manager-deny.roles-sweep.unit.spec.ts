@@ -201,7 +201,8 @@ const UNGUARDED: Record<string, Why> = {
   'TeamsController.removeMember': 'SERVICE',
   'TeamsController.rotateSenior': 'SERVICE',
   'TeamsController.update': 'SERVICE',
-  // vacancies — 404 for anyone but ADMIN / HR
+  // vacancies — 404 for anyone but ADMIN / HR, and for a MANAGER outside the vacancies he
+  // created (PR 3b-1)
   'VacanciesController.getResumePreviewUrl': 'SERVICE',
 }
 
@@ -298,9 +299,73 @@ const unguarded = handlers.filter((h) => (rolesOf(h)?.length ?? 0) === 0)
  * Manager-role plan PR 3 (design §5): the handlers whose `@Roles` names MANAGER, each with the
  * spec that proves its service-side scope. The guard lets him through; the service narrows him.
  */
+const USER_WRITES =
+  'exclusively his users — users.manager-writes.controller.unit.spec.ts + users.manager-writes.rbac.integration.spec.ts'
+const INTERVIEW_BOARDS =
+  'seniors he reads — interview-access-policy.manager.unit.spec.ts + interviews.manager-scope.rbac.integration.spec.ts'
+const VACANCIES_HIS =
+  'vacancies he created — applications.service.spec.ts + vacancies.service.spec.ts + vacancies.manager-scope.rbac.integration.spec.ts'
+const CONTRACT_WRITES =
+  'exclusively his users — employee-contracts.manager-gates.spec.ts + contracts.manager-scope.rbac.integration.spec.ts'
+const JOB_SOURCING =
+  'seniors he reads (403), opportunities of a senior he reads (404) — job-sourcing.roles.unit.spec.ts + job-sourcing.manager-scope.rbac.integration.spec.ts'
+const JOB_QUEUE =
+  'the live teams he manages, never STUDIO (404 outside) — queue-scope.service.spec.ts + job-sourcing.manager-scope.rbac.integration.spec.ts'
 const ROLES_GRANTED: Record<string, string> = {
   'UsersController.createUser':
     'SENIOR/JUNIOR/HR in scope — create-user.manager.unit.spec.ts + users.manager-scope.rbac.integration.spec.ts',
+  'UsersController.createDrop':
+    'his HRs only, no requisites — drop-creation.manager.unit.spec.ts + users.manager-drops.rbac.integration.spec.ts',
+  'UsersController.archiveDrop':
+    'cascade in scope — users.manager-writes.controller.unit.spec.ts + users.manager-drops.rbac.integration.spec.ts',
+  'UsersController.updateUser': USER_WRITES,
+  'UsersController.changeRole': USER_WRITES,
+  'UsersController.changeSalary': USER_WRITES,
+  'UsersController.setNote': USER_WRITES,
+  'UsersController.archiveUser':
+    'exclusively his, cascade in scope — users.manager-writes.controller.unit.spec.ts + users.manager-writes.rbac.integration.spec.ts',
+  // PR 3b-1 (hiring): the boards of the seniors he reads.
+  'InterviewsController.hrSummary': INTERVIEW_BOARDS,
+  'InterviewsController.boardSeniors': INTERVIEW_BOARDS,
+  'InterviewsController.findBySenior': INTERVIEW_BOARDS,
+  'InterviewsController.create': INTERVIEW_BOARDS,
+  'InterviewsController.update': INTERVIEW_BOARDS,
+  'InterviewsController.move': INTERVIEW_BOARDS,
+  // PR 3b-1 (hiring): vacancies he created. `removeApplication` (a file hard-delete) stays denied.
+  'VacanciesController.list': VACANCIES_HIS,
+  'VacanciesController.create': VACANCIES_HIS,
+  'VacanciesController.update': VACANCIES_HIS,
+  'VacanciesController.remove': VACANCIES_HIS,
+  'VacanciesController.listApplications': VACANCIES_HIS,
+  'VacanciesController.updateApplication': VACANCIES_HIS,
+  'VacanciesController.getResumeUrl': VACANCIES_HIS,
+  'JobSourcingController.listSuggestions': JOB_SOURCING,
+  'JobSourcingController.updateStatus': JOB_SOURCING,
+  'JobSourcingController.openOpportunity': JOB_SOURCING,
+  'JobSourcingController.listExclusions': JOB_SOURCING,
+  'JobSourcingController.createExclusion': JOB_SOURCING,
+  'JobSourcingController.deleteExclusion': JOB_SOURCING,
+  'JobQueueController.createManualCard': JOB_QUEUE,
+  'JobQueueController.parseManual': JOB_QUEUE,
+  'JobQueueController.pickManual': JOB_QUEUE,
+  'JobQueueController.list': JOB_QUEUE,
+  'JobQueueController.seniorOptions': JOB_QUEUE,
+  'JobQueueController.card': JOB_QUEUE,
+  'JobQueueController.sources': JOB_QUEUE,
+  'JobQueueController.seniors': JOB_QUEUE,
+  'JobQueueController.submit': JOB_QUEUE,
+  'JobQueueController.cancel': JOB_QUEUE,
+  'JobQueueController.dismiss': JOB_QUEUE,
+  'JobQueueController.undo': JOB_QUEUE,
+  'JobQueueController.opened': JOB_QUEUE,
+  // Manager-role plan PR 3b, part 3: employee contracts (write = exclusively his, read = his read scope).
+  'EmployeeContractsController.update': CONTRACT_WRITES,
+  'EmployeeContractsController.markReady': CONTRACT_WRITES,
+  'EmployeeContractsController.revert': CONTRACT_WRITES,
+  'EmployeeContractsController.reset': CONTRACT_WRITES,
+  'EmployeeContractsController.updateCustomValues': CONTRACT_WRITES,
+  'EmployeeContractsController.getVariables':
+    'his read scope — employee-contracts.manager-gates.spec.ts + contracts.manager-scope.rbac.integration.spec.ts',
 }
 
 describe('MANAGER default-deny — app-wide @Roles sweep (plan PR 2)', () => {
@@ -310,10 +375,13 @@ describe('MANAGER default-deny — app-wide @Roles sweep (plan PR 2)', () => {
     expect(guarded.length).toBeGreaterThan(120)
   })
 
-  it('the @Roles sets that grant MANAGER are exactly the PR 3 grants', () => {
-    expect(guarded.filter((h) => rolesOf(h)!.includes('MANAGER')).map((h) => h.key)).toEqual(
-      Object.keys(ROLES_GRANTED),
-    )
+  it('the @Roles sets that grant MANAGER are exactly the PR 3 / PR 3b grants', () => {
+    expect(
+      guarded
+        .filter((h) => rolesOf(h)!.includes('MANAGER'))
+        .map((h) => h.key)
+        .sort(),
+    ).toEqual(Object.keys(ROLES_GRANTED).sort())
   })
 
   it('every @Roles set is enforced: RolesGuard is applied on the handler or its class', () => {

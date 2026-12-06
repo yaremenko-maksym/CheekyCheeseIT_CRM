@@ -41,6 +41,20 @@ export const interviewStageEnum = pgEnum('interview_stage', [
   'ARCHIVED',
 ])
 
+// Manager-role plan PR 5c (§4.5): category and scope of an EXPENSE row written after the columns
+// existed. Mirrors `expenseCategorySchema` / `expenseScopeSchema` in @crm/shared.
+export const expenseCategoryEnum = pgEnum('expense_category', [
+  'CURRENCY_CONVERSION',
+  'TRANSFER_FEE',
+  'TAX',
+  'OTHER',
+])
+export const expenseScopeEnum = pgEnum('expense_scope', [
+  'PROJECT',
+  'GENERAL',
+  'MANAGER_SETTLEMENT',
+])
+
 export const transactionTypeEnum = pgEnum('transaction_type', [
   'ADMIN_INCOME', // Admin income from own project — no validation needed
   'SENIOR_INCOME', // Senior income from project — requires validation flow
@@ -343,6 +357,8 @@ export const telemetryEventTypeEnum = pgEnum('telemetry_event_type', [
   'feature_click',
   'form_abandon',
   'form_submit',
+  // ADD VALUE in drizzle/manual/2026-12-02_telemetry_main_thread_stall.sql
+  'main_thread_stall',
 ])
 
 // task-csp-reports-and-flip — Часть A. Latest occurrence's disposition on an

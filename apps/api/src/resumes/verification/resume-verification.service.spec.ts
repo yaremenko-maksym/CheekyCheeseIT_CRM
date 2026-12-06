@@ -7,8 +7,8 @@ import {
   isVerificationBusy,
   lookWriteGuard,
   notVerificationBusy,
-  pickTemplateName,
 } from './resume-verification.service'
+import { pickTemplateName } from './template-name'
 
 // sha256(id) mod 4, computed once by hand: ...01 -> 2, ...02 -> 0, ...11 -> 3, ...12 -> 1.
 const ID_MOD_2 = '7b3d91c4-2e5f-4a00-aa00-000000000001'

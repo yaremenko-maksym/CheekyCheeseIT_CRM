@@ -404,9 +404,18 @@ describe('ProjectsService.create — seniorApprovalPending/dropApprovalPending c
           users: { findFirst: usersFindFirst },
           projects: { findFirst: async () => created },
           teamMembers: { findFirst: async () => null, findMany: teamMembersFindMany },
+          // A drop-project gets the 20% senior override at create, mirrored to finance settings.
+          projectFinanceSettings: { findFirst: async () => undefined },
         },
+        insert: () => ({ values: async () => undefined }),
         transaction: async <T>(fn: (tx: unknown) => Promise<T>): Promise<T> => {
           const tx = {
+            // Round 4 on PR #1559 (SR-R4-L-1): the drop is locked and re-checked in the tx.
+            select: () => ({
+              from: () => ({
+                where: () => ({ for: async () => [{ role: 'DROP', archivedAt: null }] }),
+              }),
+            }),
             insert: (_table: unknown) => ({
               values: (_v: Record<string, unknown>) => ({
                 returning: () => Promise.resolve([{ id: PROJECT_ID }]),

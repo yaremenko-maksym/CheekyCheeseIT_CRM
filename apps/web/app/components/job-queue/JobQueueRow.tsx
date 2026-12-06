@@ -10,6 +10,7 @@ import {
   type JobSourceType,
 } from '@crm/shared'
 import { useLocale } from '@/lib/i18n'
+import type { QueueRole } from '@/hooks/use-job-queue'
 import { formatSalary } from './salary-format'
 
 /* Product names, deliberately not translated. */
@@ -95,7 +96,7 @@ export function JobQueueRow({
   item: JobQueueListItemDto
   tab: JobQueueTab
   /** ADMIN sees studio-wide counts, HR sees its team's (spec §4.3). */
-  role: 'ADMIN' | 'HR'
+  role: QueueRole
   /** `newTab`: Ctrl/Cmd-, Shift- or middle-click — HR opens several cards side by side. */
   onOpen: (opportunityId: string, newTab?: true) => void
 }) {

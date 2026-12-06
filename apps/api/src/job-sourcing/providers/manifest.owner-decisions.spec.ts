@@ -589,6 +589,22 @@ describe('SmartRecruiters and Workable carry their decisions', () => {
     expect(t.payloadVerified).toBe(false)
   })
 
+  it('ADZUNA_API declares its 2026-11-29 smoke capture, so a sentinel in its place raises NO_API_CAPTURE', () => {
+    // Declaring nothing asks for no payload at all: the same swap would then raise only NO_CAPTURE.
+    // The held status is lifted in this build only, so the blocker list fits the reason bound.
+    const root = fixtureCopy()
+    const path = join(root, 'adzuna', 'search-smoke.provenance.json')
+    const o = JSON.parse(readFileSync(path, 'utf8')) as Record<string, unknown>
+    writeFileSync(path, `${JSON.stringify({ ...o, httpStatus: 0 }, null, 2)}\n`)
+    const lifted = withStatus({ blocked: false, reason: 'lifted for this test' })
+    const t = typeOf(build('ADZUNA_API', lifted, root)(), 'ADZUNA_API')
+    expect(t.blockers).toContainEqual({
+      code: 'NO_API_CAPTURE',
+      detail: 'none of search-smoke.json is a real capture of the API payload',
+    })
+    expect(t.payloadVerified).toBe(false)
+  })
+
   it('NO_API_CAPTURE: any ONE of several declared payload files clears it, and the detail names them all', () => {
     const declared = (names: string[]) => (d: TypeDefinition) => ({ ...d, payloadFixtures: names })
     const none = typeOf(
@@ -940,7 +956,7 @@ describe('owner decision 2026-11-20: Next Level Jobs (sources-12)', () => {
 })
 
 describe('owner decision 2026-11-20: the sources-13 trio and Dice (SEC-L-1, PR #1444, sources-14)', () => {
-  it('exactly the trio and Dice carry an ACCEPT_PROHIBITED_RISK decision', () => {
+  it('exactly the trio, Dice and LaraJobs carry an ACCEPT_PROHIBITED_RISK decision', () => {
     const prohibitedRisk = MANIFEST_DEFINITIONS.filter((def) =>
       (def.ownerDecisions ?? []).some((d) => d.decision === 'ACCEPT_PROHIBITED_RISK'),
     ).map((def) => def.type)
@@ -948,6 +964,7 @@ describe('owner decision 2026-11-20: the sources-13 trio and Dice (SEC-L-1, PR #
       'DICE_HTML',
       'JUSTJOIN_HTML',
       'LANDINGJOBS_HTML',
+      'LARAJOBS_RSS',
       'THEHUB_HTML',
     ])
   })

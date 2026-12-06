@@ -44,7 +44,7 @@ export function FinanceSection({ form, isCreate, editingUser }: FinanceSectionPr
               }}
             >
               {(field) => {
-                const val = field.state.value ?? (isCreate ? NEW_SENIOR_SHARE_PERCENT : 26)
+                const val = field.state.value ?? NEW_SENIOR_SHARE_PERCENT
                 const err = field.state.meta.isTouched ? field.state.meta.errors[0] : undefined
                 return (
                   <Field label={t`Частка сеньйора (%)`} error={err} required={isCreate}>

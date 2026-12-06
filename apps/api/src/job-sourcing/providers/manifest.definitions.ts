@@ -35,6 +35,7 @@ import {
   WORKABLE_OWNER_DECISION,
   WORKINGNOMADS_OWNER_DECISION,
   HELLOWORLD_OWNER_DECISION,
+  LARAJOBS_OWNER_DECISION,
   GERMANTECHJOBS_OWNER_DECISION,
 } from './owner-decisions'
 import {
@@ -1074,13 +1075,14 @@ export const MANIFEST_DEFINITIONS: readonly TypeDefinition[] = [
     provider: 'LaraJobs',
     disposition: REPORTING,
     fixtureDir: 'larajobs',
+    ownerDecisions: [LARAJOBS_OWNER_DECISION],
     auth: 'NONE',
     attribution: 'NONE_RECORDED',
     endpointVariant: 'rss',
     scopeKind: 'FEED_WINDOW',
     hostKey: () => 'larajobs.com',
-    // Daily, the cadence of the other RSS boards (no measured cadence for this feed).
-    fetchProfile: DAILY,
+    // Every 4 h: /rss holds ~5 h of postings (50 items), so a daily run misses most (owner, 2026-12-02).
+    fetchProfile: { intervalMinutes: 4 * 60, offIntervalMinutes: null, window: null },
     // Stryker disable next-line ObjectLiteral: manifest.ts reads an absent configVersion as 1, so {} is the same entry
     entries: [fresh('larajobs.rss.feed', {}, { configVersion: 1 })],
   },
@@ -1310,7 +1312,7 @@ export const MANIFEST_DEFINITIONS: readonly TypeDefinition[] = [
     quota: ADZUNA_ACCOUNT,
     // One request a page, declared at the `maxPages` ceiling (default 1), as JobTech's is.
     requestsPerRun: ADZUNA_MAX_PAGES_CEILING,
-    payloadFixtures: ['search-example.json'],
+    payloadFixtures: ['search-smoke.json'],
     fetchProfile: DAILY,
     entries: [
       fresh('adzuna.api.it-jobs-pl', { country: 'pl' }),

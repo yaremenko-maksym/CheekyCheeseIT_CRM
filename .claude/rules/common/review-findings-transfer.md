@@ -11,7 +11,7 @@
 
 The review → fix-task channel had no gate and rested on attentiveness; it failed (PR #504).
 
-The rule "all H/M/L findings are resolved before merge" (`contracts.md`) covers the _result_; this file covers the _channel_ — a lost finding is not in the list that gets reconciled.
+The rule "all H/M/L findings are resolved before merge" (`contracts.md` §4; "resolved" includes `Accepted (stop rule)` + a backlog item, §4.2) covers the _result_; this file covers the _channel_ — a lost finding is not in the list that gets reconciled.
 
 ---
 
@@ -44,6 +44,24 @@ exactly the channel for which the rule was created.
 | `manual-qa`          | `QA-`   | the report's severity table            |
 | `copy-reviewer`      | `COPY-` | `Copy Review: PASS \| ISSUES \| BLOCK` |
 
+A concurrency (race) finding carries a tag after its identifier, on the finding line:
+
+```
+CR-L-2 [CONC writer=ADMIN impact=none conf=MED]
+SR-H-1 [CONC writer=SENIOR impact=rbac conf=HIGH]
+```
+
+`writer` = the role of the concurrent writer the race needs (`ADMIN` means the ADMIN role only);
+`impact` = `none | data | rbac | money`; `conf` = the reviewer's confidence, `HIGH | MED | LOW`. For a
+`[CONC]` finding `<SEV>` follows impact, and every one is posted whatever its confidence. A
+stop-rule-eligible one (severity L, `writer=ADMIN`, `impact=none`) never counts toward
+`Verdict: BLOCK`, whatever its `conf=`; any other counts only at `conf=HIGH` (`contracts.md` §4.2). An `impact=none` finding whose effect still rates above L
+(e.g. a user-visible 500) carries that higher severity and is not stop-rule eligible. The
+`Findings:` control line carries bare identifiers, never the tag, so its count stays arithmetic.
+Master applies the stop rule only on the originating reviewer's tag, copied verbatim into the ledger
+finding row (on any mismatch the review body wins); only a second-opinion finding gets its tag from
+Master after verification (`contracts.md` §4.2).
+
 The identifier is set **at the moment of writing the review** — not retroactively during transfer.
 Otherwise the same person who loses a finding is the one numbering it.
 
@@ -66,6 +84,7 @@ In the report and in the PR body — a line for **each** identifier, including r
 CR-H-1  done   — <what was done>
 CR-H-2  done   — <what was done>
 CR-M-1  not done — <reason: not reproducible / out of scope / separate task #N>
+CR-L-2  not done — Accepted (stop rule), backlog <ref>
 ```
 
 "Did not do it, because…" is a valid answer. The absence of a line is not.
@@ -90,5 +109,5 @@ A mismatch is not "probably a trifle" but an unclosed finding until proof to the
 
 - `.claude/rules/common/agent-isolation.md` — an adjacent channel without a gate (the same family of defects).
 - `.claude/skills/code-review-discipline/SKILL.md` §7 — how to number when writing a review.
-- `.claude/agents/contracts.md` §4 — aggregate verdict; "all H/M/L closed before merge" (the result, not the channel).
+- `.claude/agents/contracts.md` §4 — aggregate verdict; "all H/M/L closed before merge" (the result, not the channel); §4.2 — fix-round convergence and the stop rule.
 - `.claude/rules/common/verification-integrity.md` — the `Findings: … (N)` line as a checkable assertion.

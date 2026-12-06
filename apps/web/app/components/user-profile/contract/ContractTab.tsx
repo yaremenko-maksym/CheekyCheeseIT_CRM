@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { AlertCircle, ExternalLink, FileText, Info } from 'lucide-react'
 import { Link } from '@tanstack/react-router'
 import { toast } from 'sonner'
@@ -49,6 +49,33 @@ const FROZEN_BANNERS: Partial<Record<EmployeeContractStatus, MessageDescriptor>>
   SIGNED: msg`Контракт підписано — редагування заблоковано, повернення в чернетку скине підпис і онбординг`,
 } satisfies Partial<Record<EmployeeContractStatus, MessageDescriptor>>
 
+/** The neutral dashed state of the tab: no template, or no contract yet. */
+function ContractEmptyState({
+  testId,
+  title,
+  hint,
+  children,
+}: {
+  testId: string
+  title: ReactNode
+  hint: ReactNode
+  children?: ReactNode
+}) {
+  return (
+    <div
+      className="flex flex-col items-center justify-center gap-4 rounded-xl border border-dashed border-border py-16 text-center"
+      data-testid={testId}
+    >
+      <FileText className="h-10 w-10 text-muted-foreground/40" />
+      <div className="space-y-1">
+        <p className="text-sm font-medium">{title}</p>
+        <p className="text-xs text-muted-foreground">{hint}</p>
+      </div>
+      {children}
+    </div>
+  )
+}
+
 const DISCARDED_EDIT_MESSAGE = msg`Статус контракту змінився — ваші незбережені зміни скасовано`
 
 // ─── Props ────────────────────────────────────────────────────────────────────
@@ -62,6 +89,13 @@ export interface ContractTabProps {
    * Defaults to false for safety — callers must explicitly pass true for ADMIN.
    */
   canEdit?: boolean
+  /** Whether the viewer may open the template admin (/admin/contracts). ADMIN only; off by default. */
+  canManageTemplates?: boolean
+  /**
+   * Whether the viewer may load a SIGNED contract's PDF. The API refuses a MANAGER another user's
+   * signed snapshot (403 CONTRACT_VIEW_SELF_ONLY), so the shell turns this off for him.
+   */
+  canViewSignedPdf?: boolean
   /** Called whenever the editor dirty state changes — used by parent for tab-change guard. */
   onDirtyChange?: (dirty: boolean) => void
 }
@@ -72,6 +106,8 @@ export function ContractTab({
   userId,
   targetRole,
   canEdit = false,
+  canManageTemplates = false,
+  canViewSignedPdf = true,
   onDirtyChange,
 }: ContractTabProps) {
   const { t, i18n } = useLingui()
@@ -173,26 +209,38 @@ export function ContractTab({
 
   if (isNoTemplate) {
     return (
-      <div
-        className="flex flex-col items-center justify-center gap-4 rounded-xl border border-dashed border-border py-16 text-center"
-        data-testid="contract-tab-no-template"
-      >
-        <FileText className="h-10 w-10 text-muted-foreground/40" />
-        <div className="space-y-1">
-          <p className="text-sm font-medium">
-            <Trans>Немає шаблону контракту для ролі «{roleLabel}»</Trans>
-          </p>
-          <p className="text-xs text-muted-foreground">
+      <ContractEmptyState
+        testId="contract-tab-no-template"
+        title={<Trans>Немає шаблону контракту для ролі «{roleLabel}»</Trans>}
+        hint={
+          canManageTemplates ? (
             <Trans>Створіть шаблон контракту для цієї ролі, щоб сформувати контракт</Trans>
-          </p>
-        </div>
-        <Button size="sm" variant="outline" asChild>
-          <Link to="/admin/contracts" data-testid="contract-tab-template-link">
-            <ExternalLink className="mr-1.5 h-3.5 w-3.5" />
-            <Trans>Перейти до шаблонів</Trans>
-          </Link>
-        </Button>
-      </div>
+          ) : (
+            <Trans>Попросіть адміністратора створити шаблон контракту для цієї ролі</Trans>
+          )
+        }
+      >
+        {canManageTemplates && (
+          <Button size="sm" variant="outline" asChild>
+            <Link to="/admin/contracts" data-testid="contract-tab-template-link">
+              <ExternalLink className="mr-1.5 h-3.5 w-3.5" />
+              <Trans>Перейти до шаблонів</Trans>
+            </Link>
+          </Button>
+        )}
+      </ContractEmptyState>
+    )
+  }
+
+  // QA-LOW-2 (#1593): no contract yet is a normal state for a viewer the API does not lazy-create it
+  // for (a MANAGER on his own or a shared person's profile) — neutral, not the red panel below.
+  if (getApiErrorCode(error) === 'EMPLOYEE_CONTRACT_NOT_FOUND') {
+    return (
+      <ContractEmptyState
+        testId="contract-tab-not-created"
+        title={<Trans>Контракту ще немає</Trans>}
+        hint={<Trans>Він з’явиться тут, щойно його сформують</Trans>}
+      />
     )
   }
 
@@ -223,6 +271,16 @@ export function ContractTab({
     )
   }
 
+  const signedPdfWithheld = contract.status === 'SIGNED' && !canViewSignedPdf
+  const withheldNotice = (
+    <div
+      className="flex items-center justify-center rounded-xl border border-dashed border-border p-6 text-center text-sm text-muted-foreground"
+      data-testid="contract-signed-pdf-withheld"
+    >
+      <Trans>Підписаний контракт може переглядати лише його користувач або адміністратор</Trans>
+    </div>
+  )
+
   // ── Read-only view (non-ADMIN: DROP self-view and other viewers) ─────────────
   // Non-ADMIN callers see status header + PDF preview only.
   // ContractEditor / ContractActionBar / ContractFillForm are hidden to avoid
@@ -242,7 +300,11 @@ export function ContractTab({
         </div>
 
         {/* PDF preview — the only affordance available to non-ADMIN viewers */}
-        <ContractPdfPreview userId={userId} isDirty={false} data-testid="contract-pdf-preview" />
+        {signedPdfWithheld ? (
+          withheldNotice
+        ) : (
+          <ContractPdfPreview userId={userId} isDirty={false} data-testid="contract-pdf-preview" />
+        )}
       </div>
     )
   }
@@ -318,7 +380,11 @@ export function ContractTab({
         />
 
         {/* Right: PDF preview */}
-        <ContractPdfPreview userId={userId} isDirty={isDirty} />
+        {signedPdfWithheld ? (
+          withheldNotice
+        ) : (
+          <ContractPdfPreview userId={userId} isDirty={isDirty} />
+        )}
       </div>
 
       {/* Action bar */}

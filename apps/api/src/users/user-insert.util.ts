@@ -1,5 +1,6 @@
 import type { Locale } from '@crm/shared'
 import type { users } from '../database/schema'
+import { DEFAULT_SENIOR_SHARE_PERCENT } from '../finance/drop-distribution.util'
 
 /**
  * Pure insert-values builders extracted from `UsersService.createUser` and
@@ -51,6 +52,8 @@ export interface CreateUserInsertInput extends PaymentRequisitesInput {
   monthlySalary?: number | null
   salaryCurrency?: 'USDT' | 'USD' | 'EUR' | 'UAH'
   legalFullName?: string
+  /** Owner 2026-12-01 (review round 1 on PR #1559, SR-M-1): the MANAGER create path sets it. */
+  registrationAddress?: string | null
 }
 
 /** Insert payload for `createUser`; `locale` is resolved by the caller. */
@@ -74,11 +77,13 @@ export function buildCreateUserInsertValues(
     // default) so the returned row reflects the value callers expect back.
     locale,
   }
-  if (data.seniorSharePercent !== undefined)
-    insertValues.seniorSharePercent = data.seniorSharePercent
+  // The DB column default stays 26 on purpose (no prod DDL); the app gives a new user 40.
+  insertValues.seniorSharePercent = data.seniorSharePercent ?? DEFAULT_SENIOR_SHARE_PERCENT
   if (data.monthlySalary != null) insertValues.monthlySalary = String(data.monthlySalary)
   if (data.salaryCurrency) insertValues.salaryCurrency = data.salaryCurrency
   if (data.legalFullName?.trim()) insertValues.legalFullName = data.legalFullName.trim()
+  if (data.registrationAddress?.trim())
+    insertValues.registrationAddress = data.registrationAddress.trim()
 
   applyPaymentRequisites(insertValues, data)
   return insertValues
@@ -108,6 +113,7 @@ export function buildDropInsertValues(data: DropInsertInput): UserInsert {
     avatarUrl: data.avatarUrl ?? null,
     techStack: data.techStack ?? null,
     dropSharePercent: data.dropSharePercent ?? 5,
+    // No seniorSharePercent: a DROP is never a senior, so the DB default 26 is never read for it.
   }
   // Contract data — persist the legal ФИО / registration address so the
   // drop's MSA contract renders them. Trim + only set when non-blank.

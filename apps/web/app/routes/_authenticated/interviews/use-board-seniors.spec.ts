@@ -28,13 +28,14 @@ const { getMock } = vi.hoisted(() => ({
 }))
 vi.mock('@/lib/axios', () => ({ api: { get: getMock } }))
 
-import { useBoardSeniors } from './use-board-seniors'
+import { refreshBoardSeniorsOnNotExclusive, useBoardSeniors } from './use-board-seniors'
 
 const SENIOR: BoardSeniorDto = {
   id: '11111111-1111-4111-8111-111111111111',
   displayName: 'Иван Синьор',
   avatarUrl: null,
   avatarDocumentId: null,
+  canWrite: true,
 }
 
 function makeWrapper(qc: QueryClient) {
@@ -94,5 +95,29 @@ describe('useBoardSeniors', () => {
     // gets caught.
     await Promise.resolve()
     expect(getMock).not.toHaveBeenCalled()
+  })
+})
+
+describe('refreshBoardSeniorsOnNotExclusive (S4)', () => {
+  const refusal = (code: string) => ({
+    response: { data: { statusCode: 403, code, message: 'refused' } },
+  })
+
+  it('MANAGER_USER_NOT_EXCLUSIVE refetches the selector (its canWrite is stale)', () => {
+    const qc = new QueryClient()
+    const invalidate = vi.spyOn(qc, 'invalidateQueries')
+    refreshBoardSeniorsOnNotExclusive(qc, refusal('MANAGER_USER_NOT_EXCLUSIVE'))
+    expect(invalidate).toHaveBeenCalledTimes(1)
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: ['interviews', 'seniors'] })
+  })
+
+  it.each([
+    ['another API refusal', refusal('INTERVIEW_NOT_FOUND')],
+    ['a network error without an envelope', new Error('Network Error')],
+  ])('%s leaves the selector cache alone', (_l, error) => {
+    const qc = new QueryClient()
+    const invalidate = vi.spyOn(qc, 'invalidateQueries')
+    refreshBoardSeniorsOnNotExclusive(qc, error)
+    expect(invalidate).not.toHaveBeenCalled()
   })
 })

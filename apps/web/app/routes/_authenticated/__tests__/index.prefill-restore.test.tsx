@@ -54,12 +54,40 @@ beforeEach(async () => {
 afterEach(() => sessionStorage.clear())
 
 describe('/ — a stashed external hand-off after login', () => {
-  it.each(['ADMIN', 'HR'])('%s is sent to the queue, with the hand-off kept for it', (role) => {
+  it.each(['ADMIN', 'HR', 'MANAGER'])(
+    '%s is sent to the queue, with the hand-off kept for it',
+    (role) => {
+      sessionStorage.setItem(PREFILL_STASH_KEY, HASH)
+      auth.user = { role }
+      render(<CrmDashboard />, { wrapper })
+      expect(mockNavigate).toHaveBeenCalledWith({ to: '/job-queue', replace: true })
+      expect(hasStashedPrefill()).toBe(true)
+    },
+  )
+
+  it('S1: a MANAGER with a hand-off is not sent to his role home, only to the queue', () => {
     sessionStorage.setItem(PREFILL_STASH_KEY, HASH)
-    auth.user = { role }
+    auth.user = { role: 'MANAGER' }
     render(<CrmDashboard />, { wrapper })
+    expect(mockNavigate).not.toHaveBeenCalledWith({ to: '/profile', replace: true })
+    expect(mockNavigate).toHaveBeenCalledTimes(1)
     expect(mockNavigate).toHaveBeenCalledWith({ to: '/job-queue', replace: true })
-    expect(hasStashedPrefill()).toBe(true)
+  })
+
+  it('a MANAGER with nothing stashed goes to his role home', () => {
+    auth.user = { role: 'MANAGER' }
+    render(<CrmDashboard />, { wrapper })
+    expect(mockNavigate).toHaveBeenCalledTimes(1)
+    expect(mockNavigate).toHaveBeenCalledWith({ to: '/profile', replace: true })
+  })
+
+  it('S1 is MANAGER-only: a JUNIOR with a stashed hand-off still goes to his role home, the hand-off dropped', () => {
+    sessionStorage.setItem(PREFILL_STASH_KEY, HASH)
+    auth.user = { role: 'JUNIOR' }
+    render(<CrmDashboard />, { wrapper })
+    expect(mockNavigate).toHaveBeenCalledTimes(1)
+    expect(mockNavigate).toHaveBeenCalledWith({ to: '/project', replace: true })
+    expect(hasStashedPrefill()).toBe(false)
   })
 
   it('another role stays and the hand-off is dropped', () => {

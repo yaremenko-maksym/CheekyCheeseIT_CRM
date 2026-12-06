@@ -20,6 +20,7 @@ import { transactions, users } from '../database/schema'
 import * as schema from '../database/schema'
 import { hasDatabaseUrl } from '../test/require-real-db'
 import { resolveTransactionDate } from './transaction-date.util'
+import { withPeriodMonth } from './period-month.util'
 
 /**
  * task-accountant-stats — GET /api/finance/summary real-backend RBAC integration
@@ -269,17 +270,19 @@ describe.skipIf(!hasDatabaseUrl())(
         )
         .onConflictDoNothing()
 
-      await db.insert(transactions).values({
-        id: TX_INCOME,
-        type: 'ADMIN_INCOME',
-        status: 'PAID',
-        amount: '1000',
-        currency: 'USDT',
-        receiverId: ADMIN.id,
-        createdAt: new Date(),
-        createdBy: ADMIN.id,
-        txDate: resolveTransactionDate(null),
-      })
+      await db.insert(transactions).values(
+        withPeriodMonth({
+          id: TX_INCOME,
+          type: 'ADMIN_INCOME',
+          status: 'PAID',
+          amount: '1000',
+          currency: 'USDT',
+          receiverId: ADMIN.id,
+          createdAt: new Date(),
+          createdBy: ADMIN.id,
+          txDate: resolveTransactionDate(null),
+        }),
+      )
     }, 30_000)
 
     afterAll(async () => {

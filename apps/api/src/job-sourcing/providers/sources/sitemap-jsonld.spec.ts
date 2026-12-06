@@ -5,6 +5,7 @@ import type { JsonLdJobPosting } from '../../structuring/json-ld'
 import {
   canonicalUrlOf,
   collectSitemapJsonLd,
+  decodeSitemap,
   lastmodCreatedAtMs,
   MAX_SITEMAP_PARTS,
   oneAtsHostedJob,
@@ -348,5 +349,38 @@ describe('limits', () => {
       maxWallClockMs: 7,
       maxElements: 9,
     })
+  })
+})
+
+/** The fingerprint of the REAL sitemap decode (the record list lives there), not a local copy. */
+const sitemapFingerprint = (bodyText: string): string | undefined => {
+  const decoded = decodeSitemap(SITE, bodyText)
+  if (!decoded.ok) throw new Error(decoded.message)
+  return decoded.fingerprint
+}
+
+describe('the envelope fingerprint pins the sitemap record elements', () => {
+  it('a <urlset>: 1 and 3 <url> records with differing optional tags give one fingerprint', () => {
+    const withChangefreq =
+      '<url><loc>https://justjoin.it/job-offer/c</loc><changefreq>daily</changefreq></url>'
+    const fingerprints = [
+      sitemapFingerprint(urlset(job('a'))),
+      sitemapFingerprint(urlset(job('a'), job('b', '2026-11-20'), withChangefreq)),
+    ]
+    expect(fingerprints[0]).toMatch(/^feed0003[0-9a-f]{56}$/)
+    expect(new Set(fingerprints).size).toBe(1)
+  })
+
+  it('a <sitemapindex>: 1 and 3 <sitemap> records with differing optional tags give one fingerprint', () => {
+    const entry = (n: number, lastmod: string) =>
+      `<sitemap><loc>${part(n)}</loc><lastmod>${lastmod}</lastmod></sitemap>`
+    const fingerprints = [
+      sitemapFingerprint(index(part(0))),
+      sitemapFingerprint(
+        `<?xml version="1.0"?><sitemapindex xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${entry(0, '2026-11-20')}${entry(1, '2026-11-21')}${entry(2, '2026-11-22')}</sitemapindex>`,
+      ),
+    ]
+    expect(fingerprints[0]).toMatch(/^feed0003[0-9a-f]{56}$/)
+    expect(new Set(fingerprints).size).toBe(1)
   })
 })

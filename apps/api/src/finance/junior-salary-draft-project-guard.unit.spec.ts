@@ -1,8 +1,9 @@
 /**
  * security-review round 3 (SR-H-1, task-project-draft-status). `assertProjectActive`
- * (Д2) sits on the 4 income-CREATION entry points in transactions.service.ts —
- * it does NOT sit on the monthly salary cron, which mints money by a completely
- * different path: `resolveJuniorSalaryReceivers` walks `project_members` through
+ * (Д2) sits on the 4 income-CREATION entry points in admin-income.service.ts and
+ * senior-drop-income.service.ts — it does NOT sit on the monthly salary cron,
+ * which mints money by a completely different path:
+ * `resolveJuniorSalaryPopulation` walks `project_members` through
  * a relational `with: { project }` and never asked the project's own status.
  *
  * The path is reachable end to end: `ProjectsService.addMember` does not check
@@ -14,12 +15,12 @@
  *
  * Same fix location as the precedent this file's sibling
  * (`salary-archived-receiver.unit.spec.ts`) already established for the
- * archived-junior case: the check belongs in `resolveJuniorSalaryReceivers`'s
+ * archived-junior case: the check belongs in `resolveJuniorSalaryPopulation`'s
  * LOOP (Drizzle's relational query API cannot filter `project_members` parent
  * rows by the related `project.status` column), not in `addMember` — see that
- * file's MED-1 section + this fix's own comment in transactions.service.ts.
+ * file's MED-1 section + this fix's own comment in salary.service.ts.
  *
- * `resolveJuniorSalaryReceivers` is private — exercised indirectly through
+ * `resolveJuniorSalaryPopulation` is exercised here indirectly, through
  * `createMonthlySalaries`, the SAME real entry point security-review used to
  * prove the gap (mocks only the DB driver, never the service under test).
  */
@@ -27,6 +28,17 @@ import { describe, expect, it, vi } from 'vitest'
 
 import { salaryMonthInitializations, transactions } from '../database/schema'
 import { makeTransactionsService } from './__test-helpers__/make-transactions-service'
+
+// Manager-role plan PR 5c: the junior manager snapshot reads tables this fake db does not
+// model; it is pinned in junior-salary-attribution.util.spec.ts, so a no-manager double here.
+vi.mock('./junior-salary-attribution.util', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('./junior-salary-attribution.util')>()),
+  resolveJuniorSalaryAttribution: vi.fn().mockResolvedValue({
+    managerId: null,
+    managerSharePercent: null,
+    managerSharePercentSource: null,
+  }),
+}))
 
 function makeCronService(members: unknown[]) {
   const insertedValues: Record<string, unknown>[] = []

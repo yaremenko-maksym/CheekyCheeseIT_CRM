@@ -29,9 +29,32 @@ describe('salaryMonthGapReceiverSchema', () => {
       expectedAmount: 1500,
       projectId: null,
       projectName: null,
+      reason: null,
       ...overrides,
     }
   }
+
+  // Manager-role plan PR 5c, owner decision 2026-12-06: a junior with no resolvable salary is
+  // listed with no amount and the reason, never with a guessed amount.
+  it('parses a JUNIOR entry with no amount and reason MISSING_MONTHLY_SALARY', () => {
+    expect(
+      receiverParses(
+        receiver({
+          role: 'JUNIOR',
+          projectId: PROJECT_ID,
+          projectName: 'Proj One',
+          expectedAmount: null,
+          reason: 'MISSING_MONTHLY_SALARY',
+        }),
+      ),
+    ).toBe(true)
+  })
+
+  it('rejects an unknown reason and an absent reason key', () => {
+    expect(receiverParses(receiver({ reason: 'OTHER' }))).toBe(false)
+    const { reason: _omitted, ...withoutReason } = receiver()
+    expect(receiverParses(withoutReason)).toBe(false)
+  })
 
   it('parses a valid HR entry (projectId/projectName null)', () => {
     expect(receiverParses(receiver())).toBe(true)
@@ -132,6 +155,7 @@ describe('salaryMonthGapReportSchema — month format', () => {
           expectedAmount: 1500,
           projectId: null,
           projectName: null,
+          reason: null,
         },
       ],
     })

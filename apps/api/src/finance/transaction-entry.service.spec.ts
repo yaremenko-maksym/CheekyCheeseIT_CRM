@@ -21,11 +21,19 @@ const assertBindableMock = vi.hoisted(() => vi.fn())
 const lockMock = vi.hoisted(() => vi.fn())
 const balanceMock = vi.hoisted(() => vi.fn())
 const txDateMock = vi.hoisted(() => vi.fn())
+const expenseAttributionMock = vi.hoisted(() => vi.fn())
+const salaryAttributionMock = vi.hoisted(() => vi.fn())
 
 vi.mock('./receipt.util', () => ({ assertReceiptDocumentBindable: assertBindableMock }))
 vi.mock('./company-account-balance', () => ({
   lockCompanyAccount: lockMock,
   computeCompanyAccountBalanceFromLedger: balanceMock,
+}))
+vi.mock('./expense-attribution.util', () => ({
+  resolveExpenseAttribution: expenseAttributionMock,
+}))
+vi.mock('./junior-salary-attribution.util', () => ({
+  resolveJuniorSalaryAttribution: salaryAttributionMock,
 }))
 vi.mock('./transaction-date.util', async (importOriginal) => ({
   ...(await importOriginal<typeof import('./transaction-date.util')>()),
@@ -59,6 +67,13 @@ const TX_DATE = new Date('2026-10-01T10:00:00.000Z')
 const HASH = '0x' + 'ab'.repeat(32)
 const EXPLORER_URL = `https://etherscan.io/tx/${HASH}`
 const KEY = 'a1a2a3a4-0000-4000-8000-000000000001'
+const NO_MANAGER = { managerId: null, managerSharePercent: null, managerSharePercentSource: null }
+const GENERAL_ATTRIBUTION = { expenseScope: 'GENERAL', projectId: null, ...NO_MANAGER }
+const SALARY_ATTRIBUTION = {
+  managerId: 'mgr-1',
+  managerSharePercent: 15,
+  managerSharePercentSource: 'USER_DEFAULT',
+}
 
 interface Harness {
   svc: TransactionEntryService
@@ -172,6 +187,10 @@ beforeEach(() => {
   balanceMock.mockResolvedValue(1000)
   txDateMock.mockReset()
   txDateMock.mockReturnValue(TX_DATE)
+  expenseAttributionMock.mockReset()
+  expenseAttributionMock.mockResolvedValue(GENERAL_ATTRIBUTION)
+  salaryAttributionMock.mockReset()
+  salaryAttributionMock.mockResolvedValue(SALARY_ATTRIBUTION)
 })
 
 describe('TransactionEntryService.createExpense', () => {
@@ -205,8 +224,10 @@ describe('TransactionEntryService.createExpense', () => {
     const res = await h.svc.createExpense({ ...base, notes: 'n1', txDate: '2026-10-01' }, ADMIN)
 
     expect(res).toEqual({ id: 'new-tx-id' })
-    expect(h.transaction).not.toHaveBeenCalled()
+    // PR 5c: the attribution is read on the insert's own transaction; no company lock.
+    expect(h.transaction).toHaveBeenCalledTimes(1)
     expect(lockMock).not.toHaveBeenCalled()
+    expect(expenseAttributionMock).toHaveBeenCalledWith(h.dbtx, {})
     expect(txDateMock).toHaveBeenCalledWith('2026-10-01')
     const expected = {
       type: 'EXPENSE',
@@ -215,22 +236,28 @@ describe('TransactionEntryService.createExpense', () => {
       currency: 'EUR',
       senderId: ADMIN.id,
       senderLabel: null,
+      // AC 5: the free-text category still lands in receiverLabel.
       receiverLabel: 'Hosting',
       notes: 'n1',
       receiptDocumentId: null,
       receiptExternalUrl: 'https://x.io/r',
       fundingSource: null,
       txDate: TX_DATE,
+      periodMonth: '2026-10', // AC 1: Kyiv month of txDate
       createdBy: ADMIN.id,
+      // PR 5c, AC 4: an absent category is OTHER; the scope and snapshot come from the util.
+      expenseCategory: 'OTHER',
+      ...GENERAL_ATTRIBUTION,
     }
-    expect(h.inserted).toEqual([{ id: 'new-tx-id', ...expected }])
+    expect(h.inserted).toEqual([])
+    expect(h.txInserted).toEqual([{ id: 'new-tx-id', ...expected }])
     expect(h.lifecycle.afterTransactionCreated).toHaveBeenCalledWith('new-tx-id', expected, ADMIN)
   })
 
   it('absent notes become null', async () => {
     const h = make()
     await h.svc.createExpense(base, ADMIN)
-    expect(h.inserted[0]).toMatchObject({
+    expect(h.txInserted[0]).toMatchObject({
       senderId: ADMIN.id,
       createdBy: ADMIN.id,
       notes: null,
@@ -240,8 +267,8 @@ describe('TransactionEntryService.createExpense', () => {
   it('treats ADMIN_PERSONAL funding like the legacy path', async () => {
     const h = make()
     await h.svc.createExpense({ ...base, fundingSource: 'ADMIN_PERSONAL' }, ADMIN)
-    expect(h.transaction).not.toHaveBeenCalled()
-    expect(h.inserted[0]).toMatchObject({
+    expect(lockMock).not.toHaveBeenCalled()
+    expect(h.txInserted[0]).toMatchObject({
       currency: 'EUR',
       senderId: ADMIN.id,
       senderLabel: null,
@@ -256,7 +283,7 @@ describe('TransactionEntryService.createExpense', () => {
       ADMIN,
     )
     expect(assertBindableMock).toHaveBeenCalledWith(h.db.db, 'doc-1', ADMIN)
-    expect(h.inserted[0]).toMatchObject({ receiptDocumentId: 'doc-1', receiptExternalUrl: null })
+    expect(h.txInserted[0]).toMatchObject({ receiptDocumentId: 'doc-1', receiptExternalUrl: null })
   })
 
   it('does not run the document-binding check when no document is attached', async () => {
@@ -294,6 +321,11 @@ describe('TransactionEntryService.createExpense', () => {
       return 50
     })
 
+    expenseAttributionMock.mockImplementation(async () => {
+      order.push('attribution')
+      return GENERAL_ATTRIBUTION
+    })
+
     const res = await h.svc.createExpense(
       {
         amount: 50,
@@ -306,7 +338,8 @@ describe('TransactionEntryService.createExpense', () => {
     )
 
     expect(res).toEqual({ id: 'new-tx-id' })
-    expect(order).toEqual(['lock', 'balance'])
+    // PR 5c lock order: the company-account lock first, then the attribution reads.
+    expect(order).toEqual(['lock', 'balance', 'attribution'])
     expect(lockMock).toHaveBeenCalledWith(h.dbtx)
     expect(balanceMock).toHaveBeenCalledWith(h.dbtx)
     expect(h.inserted).toHaveLength(0)
@@ -358,6 +391,7 @@ describe('TransactionEntryService.createExpense', () => {
     })
     expect(h.txInserted).toHaveLength(0)
     expect(h.lifecycle.afterTransactionCreated).not.toHaveBeenCalled()
+    expect(expenseAttributionMock).not.toHaveBeenCalled()
   })
 })
 
@@ -477,11 +511,15 @@ describe('TransactionEntryService.createSalary', () => {
       notes: 'part 1',
       fundingSource: null,
       txDate: TX_DATE,
+      periodMonth: '2026-09', // AC 1: SALARY takes salaryMonth, not the October txDate
       createdBy: ADMIN.id,
+      // PR 5c, AC 1: the junior attribution, read on the insert's transaction.
+      ...SALARY_ATTRIBUTION,
     }
     // SR-795-M-1: the row is written inside the transaction that claims the
     // month marker, so it lands in the in-transaction insert log.
     expect(h.txInserted).toEqual([{ id: 'new-tx-id', ...expected }])
+    expect(salaryAttributionMock).toHaveBeenCalledWith(h.dbtx, 'recv-1', '2026-09')
     expect(h.lifecycle.afterTransactionCreated).toHaveBeenCalledWith(
       'new-tx-id',
       { id: 'new-tx-id', ...expected },
@@ -738,6 +776,7 @@ describe('TransactionEntryService.createAdminTransfer', () => {
       receiptExternalUrl: EXPLORER_URL,
       notes: 'settle',
       txDate: TX_DATE,
+      periodMonth: '2026-10',
       createdBy: ADMIN.id,
     }
     expect(h.inserted).toEqual([expected])

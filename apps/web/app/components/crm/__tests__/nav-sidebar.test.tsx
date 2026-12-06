@@ -315,14 +315,24 @@ describe('NAV_ITEMS — label + route target, per role (MUT-1)', () => {
   // manager-role plan PR 2 + PR 3: MANAGER's route map is /profile, /onboarding, /pending, /team
   // and /projects, so the menu shows no other item and no role-specific nav testid.
   // v2 shell: the profile is the footer user row, outside the group nav.
-  it('MANAGER sees his self routes, the team and the projects', async () => {
+  it('MANAGER sees his self routes, the team, the projects and the PR 3b modules', async () => {
     renderSidebar({ user: { ...seniorUser, role: 'MANAGER' } })
     const nav = await screen.findByRole('navigation')
     const hrefs = within(nav)
       .getAllByRole('link')
       .map((a) => a.getAttribute('href'))
       .sort()
-    expect(hrefs).toEqual(['/pending', '/projects', '/team'])
+    expect(hrefs).toEqual(
+      [
+        '/documents',
+        '/interviews',
+        '/job-queue',
+        '/pending',
+        '/projects',
+        '/team',
+        '/vacancies',
+      ].sort(),
+    )
     expect(screen.getByRole('link', { name: /Senior/ })).toHaveAttribute('href', '/profile')
     expect(nav).not.toHaveAttribute('data-testid')
   })

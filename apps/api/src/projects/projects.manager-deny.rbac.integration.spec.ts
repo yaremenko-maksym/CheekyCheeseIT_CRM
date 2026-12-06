@@ -177,6 +177,8 @@ describe.skipIf(!hasDatabaseUrl())('projects / teams — MANAGER deny over HTTP'
       'ProjectsController.findOne',
       'ProjectsController.rejectDraft',
       'ProjectsController.rejectSeniorShareChange',
+      // PR 3 p2a: a MANAGER may edit his own project, so a foreign draft hides as findOne does
+      'ProjectsController.update',
     ])
   })
 

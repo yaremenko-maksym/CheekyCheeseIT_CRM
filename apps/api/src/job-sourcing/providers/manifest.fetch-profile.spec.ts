@@ -132,7 +132,8 @@ const EXPECTED: Record<string, unknown> = {
   'solidjobs.rss.job-offers': daily(1440),
   'berlinstartupjobs.rss.engineering': daily(1440),
   'helloworld.rss.feed': daily(1440),
-  'larajobs.rss.feed': daily(1440),
+  // Owner, 2026-12-02: /rss holds ~5 h of postings, so every 4 h (the source was daily).
+  'larajobs.rss.feed': { intervalMinutes: 240, offIntervalMinutes: null, window: null },
   // Task sources-15 (owner, 2026-11-21): the four Kyiv slots of the HTML cron.
   'justjoin.sitemap.jobs': htmlSlots,
   'nofluff.listing.it': htmlSlots,

@@ -7,6 +7,9 @@ import type { UsersService } from '../users/users.service'
 import { ProjectArchiveService } from './project-archive.service'
 import type { ProjectAuditLogService } from './project-audit-log.service'
 import type { ProjectReadService } from './project-read.service'
+import { markSeniorDirty } from '../job-sourcing/dirty-producers'
+
+vi.mock('../job-sourcing/dirty-producers')
 
 const admin: SessionUser = {
   id: 'admin-1',
@@ -256,6 +259,7 @@ describe('ProjectArchiveService.unarchive', () => {
   })
 
   it('cascade with archived senior pair-unarchives inside the same tx, attributed to the real operator', async () => {
+    vi.mocked(markSeniorDirty).mockClear()
     const h = makeHarness([
       [project],
       [senior({ archivedAt: new Date() })],
@@ -267,6 +271,11 @@ describe('ProjectArchiveService.unarchive', () => {
     expect(h.unarchivePairTx).toHaveBeenCalledWith(h.tx, 's1', 'real-admin')
     expect(h.rec.updates).toHaveLength(1)
     expect(h.record).toHaveBeenCalledTimes(1)
+    // R9-M-1: the senior's dirty mark (advisory lock) comes after the project row and audit writes.
+    expect(vi.mocked(markSeniorDirty)).toHaveBeenCalledWith(h.tx, 's1', 'senior.unarchive')
+    expect(vi.mocked(markSeniorDirty).mock.invocationCallOrder[0]!).toBeGreaterThan(
+      h.record.mock.invocationCallOrder[0]!,
+    )
   })
 
   it('cascade=true with an active senior does not pair-unarchive (archived team only)', async () => {
@@ -276,8 +285,10 @@ describe('ProjectArchiveService.unarchive', () => {
       [{ teamId: 't1' }],
       [{ id: 't1', name: 'Team', archivedAt: new Date() }],
     ])
+    vi.mocked(markSeniorDirty).mockClear()
     await h.service.unarchive('p1', admin, true)
     expect(h.unarchivePairTx).not.toHaveBeenCalled()
+    expect(markSeniorDirty).not.toHaveBeenCalled()
     expect(h.rec.updates).toHaveLength(1)
   })
 

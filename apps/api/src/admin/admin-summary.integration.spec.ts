@@ -20,6 +20,7 @@ import { UsersService } from '../users/users.service'
 import { AdminController } from './admin.controller'
 import { AdminSummaryService } from './admin-summary.service'
 import { hasDatabaseUrl } from '../test/require-real-db'
+import { withPeriodMonth } from '../finance/period-month.util'
 
 /**
  * ADMIN dashboard — admin-summary real-backend integration spec (real Postgres,
@@ -348,7 +349,7 @@ describe.skipIf(!hasDatabaseUrl())(
       // TX_INCOME_THIS_MONTH (ADMIN_INCOME, this month, PROJ_ACTIVE) makes the
       // active project "paid this month" → must NOT count in projectsUnpaidThisMonth.
       await db.insert(transactions).values([
-        {
+        withPeriodMonth({
           id: TX_PENDING,
           type: 'SENIOR_INCOME',
           status: 'PENDING',
@@ -359,8 +360,8 @@ describe.skipIf(!hasDatabaseUrl())(
           txDate: thisMonth,
           createdAt: thisMonth,
           createdBy: SENIOR.id,
-        },
-        {
+        }),
+        withPeriodMonth({
           id: TX_PENDING_PAYMENT,
           type: 'PAYOUT',
           status: 'PENDING_PAYMENT',
@@ -371,8 +372,8 @@ describe.skipIf(!hasDatabaseUrl())(
           txDate: thisMonth,
           createdAt: thisMonth,
           createdBy: SENIOR.id,
-        },
-        {
+        }),
+        withPeriodMonth({
           id: TX_PAID,
           type: 'ADMIN_INCOME',
           status: 'PAID',
@@ -383,8 +384,8 @@ describe.skipIf(!hasDatabaseUrl())(
           txDate: thisMonth,
           createdAt: thisMonth,
           createdBy: ADMIN.id,
-        },
-        {
+        }),
+        withPeriodMonth({
           id: TX_VALIDATED,
           type: 'SENIOR_INCOME',
           status: 'VALIDATED',
@@ -395,8 +396,8 @@ describe.skipIf(!hasDatabaseUrl())(
           txDate: thisMonth,
           createdAt: thisMonth,
           createdBy: SENIOR.id,
-        },
-        {
+        }),
+        withPeriodMonth({
           id: TX_INCOME_THIS_MONTH,
           type: 'ADMIN_INCOME',
           status: 'PAID',
@@ -407,10 +408,10 @@ describe.skipIf(!hasDatabaseUrl())(
           txDate: thisMonth,
           createdAt: thisMonth,
           createdBy: ADMIN.id,
-        },
+        }),
         // Active rows in each non-USDT DB currency — they MUST appear in the feed
         // carrying their REAL currency (no payment-rail mapping).
-        {
+        withPeriodMonth({
           id: TX_PENDING_USD,
           type: 'SENIOR_INCOME',
           status: 'PENDING',
@@ -421,8 +422,8 @@ describe.skipIf(!hasDatabaseUrl())(
           txDate: thisMonth,
           createdAt: thisMonth,
           createdBy: SENIOR.id,
-        },
-        {
+        }),
+        withPeriodMonth({
           id: TX_PENDING_EUR,
           type: 'SENIOR_INCOME',
           status: 'PENDING',
@@ -433,8 +434,8 @@ describe.skipIf(!hasDatabaseUrl())(
           txDate: thisMonth,
           createdAt: thisMonth,
           createdBy: SENIOR.id,
-        },
-        {
+        }),
+        withPeriodMonth({
           id: TX_PENDING_UAH,
           type: 'SENIOR_INCOME',
           status: 'PENDING',
@@ -445,11 +446,11 @@ describe.skipIf(!hasDatabaseUrl())(
           txDate: thisMonth,
           createdAt: thisMonth,
           createdBy: SENIOR.id,
-        },
+        }),
         // DROP_INCOME: client company → drop. senderLabel = client name (no
         // senderId), receiverId = the drop. Surfaces the new receiverId +
         // resolved receiverName + projectId so the feed can render the participant.
-        {
+        withPeriodMonth({
           id: TX_DROP_INCOME,
           type: 'DROP_INCOME',
           status: 'PENDING',
@@ -463,11 +464,11 @@ describe.skipIf(!hasDatabaseUrl())(
           txDate: thisMonth,
           createdAt: thisMonth,
           createdBy: DROP.id,
-        },
+        }),
         // SPEC-M-1 (security-review round 2): a historical PENDING row on the
         // ARCHIVED project — legitimate (the engagement finished, the row is
         // still owed/actionable) and its name must keep showing.
-        {
+        withPeriodMonth({
           id: TX_ON_ARCHIVED_PROJECT,
           type: 'SENIOR_INCOME',
           status: 'PENDING',
@@ -478,12 +479,12 @@ describe.skipIf(!hasDatabaseUrl())(
           txDate: thisMonth,
           createdAt: thisMonth,
           createdBy: SENIOR.id,
-        },
+        }),
         // SPEC-M-1: the negative control — same shape, DRAFT project. Could
         // not exist through the real API (Д2), seeded directly so the VIEW's
         // own `status = 'ACTIVE'` filter is what is under test here, not the
         // app-level guard (that is SR-H-4, proven end-to-end in apps/e2e).
-        {
+        withPeriodMonth({
           id: TX_ON_DRAFT_PROJECT,
           type: 'SENIOR_INCOME',
           status: 'PENDING',
@@ -494,7 +495,7 @@ describe.skipIf(!hasDatabaseUrl())(
           txDate: thisMonth,
           createdAt: thisMonth,
           createdBy: SENIOR.id,
-        },
+        }),
       ])
     }, 30_000)
 

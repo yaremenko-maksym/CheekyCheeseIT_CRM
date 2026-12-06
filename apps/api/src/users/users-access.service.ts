@@ -2,10 +2,11 @@ import { Injectable } from '@nestjs/common'
 import { and, eq, inArray, isNull, or } from 'drizzle-orm'
 import type { ActionKey, Role, TabKey, ViewPermissions } from '@crm/shared'
 import { getHrScope } from '../common/hr-access.service'
-import { getManagerScope } from '../common/manager-scope'
+import { exclusivelyMineIds, getManagerScope, isExclusivelyMine } from '../common/manager-scope'
 import { DatabaseService } from '../database/database.service'
 import { projectMembers, teamMembers, visibleProjects, type User } from '../database/schema'
-import { canAccessResume } from '../resumes/resume-access'
+import { canAccessResume, type ManagerResumeScope } from '../resumes/resume-access'
+import { assertArchiveCascadeInScope, assertManagerMayWriteUser } from './manager-user-writes'
 
 /**
  * task-resume-base §4 — who gets the resume TAB on a senior's card. Delegates
@@ -14,8 +15,8 @@ import { canAccessResume } from '../resumes/resume-access'
  * allows). `canAccessResume` takes a `SessionUser`-shaped viewer; a `User` row
  * carries the same `id`/`role`, which is all the predicate reads.
  */
-function canSeeResumeTab(viewer: User, target: User): boolean {
-  return canAccessResume({ id: viewer.id, role: viewer.role }, target.id, 'read')
+function canSeeResumeTab(viewer: User, target: User, managerScope?: ManagerResumeScope): boolean {
+  return canAccessResume({ id: viewer.id, role: viewer.role }, target.id, 'read', managerScope)
 }
 
 /**
@@ -38,6 +39,26 @@ export class UsersAccessService {
     return (await getManagerScope(this.db, managerId)).readableUserIds
   }
 
+  /**
+   * Owner 2026-12-05: the people a MANAGER writes for — his read scope narrowed to the users
+   * exclusively his, the same predicate as his user and document write gates (`isExclusivelyMine`).
+   */
+  async managerWritableUserIds(managerId: string): Promise<Set<string>> {
+    return exclusivelyMineIds(this.db, managerId, [
+      ...(await this.managerReadableUserIds(managerId)),
+    ])
+  }
+
+  /** Manager-role plan PR 3, part 2a: a MANAGER's user write gate (`manager-user-writes.ts`). */
+  async assertManagerMayWriteUser(managerId: string, userId: string): Promise<void> {
+    await assertManagerMayWriteUser(this.db, managerId, userId)
+  }
+
+  /** Manager-role plan PR 3, part 2a (AC 5): a MANAGER's archive gate (`manager-user-writes.ts`). */
+  async assertArchiveCascadeInScope(managerId: string, userId: string): Promise<void> {
+    await assertArchiveCascadeInScope(this.db, managerId, userId)
+  }
+
   async getViewPermissions(viewer: User, target: User): Promise<ViewPermissions> {
     const isSelf = viewer.id === target.id
     const isAdmin = viewer.role === 'ADMIN'
@@ -54,6 +75,8 @@ export class UsersAccessService {
     const tabs: TabKey[] = []
     const actions: ActionKey[] = []
     const fields: Record<string, boolean> = {}
+    // A MANAGER's standing towards the target, set by his branch for the resume-tab line below.
+    let managerResumeScope: ManagerResumeScope | undefined
 
     const targetIsSalaryRole = target.role === 'JUNIOR' || target.role === 'HR'
     // Drop role - phase 1: DROP also has a share (drop_share_percent default 5).
@@ -158,8 +181,9 @@ export class UsersAccessService {
         tabs.push('finance')
       } else if (isManager) {
         // manager-role plan PR 2 (AC 2): a MANAGER's own `/profile` is a self endpoint —
-        // overview + requisites only, like JUNIOR/DROP. Later PRs grant his project tabs.
-        tabs.push('overview', 'requisites')
+        // overview + requisites, like JUNIOR/DROP. QA-LOW-3 (#1593): plus his own contract, read
+        // only (`assertMayReadUserContract` passes self; `contractWrite` stays unset).
+        tabs.push('overview', 'requisites', 'contract')
       }
       // Any other self-viewing role gets no
       // self-view tab: an allowlist, not a fall-through to the SENIOR/HR surface.
@@ -242,19 +266,36 @@ export class UsersAccessService {
       }
       // target.role === 'JUNIOR': intentionally fall through with no tabs (403 at route level).
     } else if (isManager) {
-      // manager-role plan PR 3 (design §5 "See users": people in scope, read). The overview card
-      // only: the projects / team / finance / requisites / documents tabs and the admin note,
-      // FOP PII, legal name and personal address stay closed until the owner grants them.
+      // manager-role plan PR 3 (design §5 "See users": people in scope, read). The overview card;
+      // owner 2026-12-01 (review round 1 on PR #1559, SR-M-1 + the shared note): plus the
+      // registration address, the legal name and the admin note of every user in his read scope.
+      // The read scope is wider than the write scope: he writes only users who are exclusively his
+      // (`assertManagerMayWriteUser`). The projects / team / finance / requisites tabs and the
+      // personal address stay closed.
+      // PR 3b part 4: the contract tab (read = `assertMayReadUserContract`, the same scope and
+      // roles as this branch); `contractWrite` mirrors `assertMayWriteUserContract` (a user
+      // exclusively his). The resume tab follows the line below with `readable` (#1580: read = a
+      // senior he reads; writes come from the resume response's own `canEdit`).
       if (
         MANAGER_READABLE_TARGET_ROLES.has(target.role) &&
         (await this.managerReadableUserIds(viewer.id)).has(target.id)
       ) {
-        tabs.push('overview')
+        // Owner 2026-12-05: the documents tab, read only — the list scopes his reads
+        // (`managerVisibilityClauses`); delete stays owner-or-ADMIN in the service.
+        tabs.push('overview', 'documents', 'contract')
+        managerResumeScope = {
+          readable: true,
+          // Stryker disable next-line BooleanLiteral: equivalent — this scope only feeds the resume
+          // tab's 'read' check, and `canAccessResume` reads `exclusive` only for 'write'.
+          exclusive: false,
+        }
+        fields.contractWrite = await isExclusivelyMine(this.db, viewer.id, target.id)
         fields.techStack = targetHasTechStack
         fields.registrationDate = true
         fields.realContacts = true
-        fields.adminNote = false
-        fields.fopPii = false
+        fields.adminNote = true
+        fields.fopPii = true
+        fields.legalName = true
       }
     } else if (isJunior && targetIsLegendSubject) {
       // JUNIOR can view the legend of the SENIOR or DROP associated with their active project.
@@ -305,7 +346,9 @@ export class UsersAccessService {
     // first time — an RBAC regression smuggled in by a resume feature. The
     // resume ENDPOINTS still follow the §4 table as written (HR may read any
     // senior's resume); this line only governs which cards show the tab.
-    if (targetIsSenior && tabs.length > 0 && canSeeResumeTab(viewer, target)) tabs.push('resume')
+    if (targetIsSenior && tabs.length > 0 && canSeeResumeTab(viewer, target, managerResumeScope)) {
+      tabs.push('resume')
+    }
 
     return { tabs, actions, fields }
   }

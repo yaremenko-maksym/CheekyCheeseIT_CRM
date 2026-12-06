@@ -19,15 +19,18 @@ const MIXED_CURRENCY_PLACEHOLDER = msg`3+ валюти — точна сума �
  * of assuming `seniorSharePercent` like the old `PayoutDialog.tsx` did.
  *
  * Default share fallbacks mirror the backend:
- *   - SENIOR: `users.seniorSharePercent` default is 26 (see
- *     `packages/shared/src/schemas/users.ts`).
+ *   - SENIOR: a legacy row without a snapshot is paid at 26% server-side
+ *     (`LEGACY_SNAPSHOT_SENIOR_SHARE_PERCENT` in
+ *     `apps/api/src/finance/drop-distribution.util.ts`). It stays 26 even
+ *     though the `users.seniorSharePercent` default is now 40: moving it would
+ *     re-price income already earned.
  *   - DROP: `DEFAULT_DROP_SHARE_PERCENT` = 5
  *     (`apps/api/src/finance/drop-share-resolver.ts`). The frontend
  *     `SessionUser` does not carry `dropSharePercent`, so a DROP caller falls
  *     back to this constant when a legacy row has no per-tx snapshot.
  */
 
-export const DEFAULT_SENIOR_SHARE_PERCENT = 26
+export const LEGACY_SNAPSHOT_SENIOR_SHARE_PERCENT = 26
 export const DEFAULT_DROP_SHARE_PERCENT_FALLBACK = 5
 
 /**
@@ -128,7 +131,7 @@ export function resolveSharePercent(
   const fallback =
     tx.type === 'DROP_INCOME'
       ? DEFAULT_DROP_SHARE_PERCENT_FALLBACK
-      : (userSeniorSharePercent ?? DEFAULT_SENIOR_SHARE_PERCENT)
+      : (userSeniorSharePercent ?? LEGACY_SNAPSHOT_SENIOR_SHARE_PERCENT)
   return { sharePercent: fallback, isApproximate: true }
 }
 

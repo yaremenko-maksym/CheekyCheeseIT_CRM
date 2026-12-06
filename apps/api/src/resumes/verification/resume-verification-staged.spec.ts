@@ -11,11 +11,8 @@ import { describe, expect, it, vi } from 'vitest'
 import { EMPTY_RESUME_HEADER, RESUME_LIMITS, type ResumeContent } from '@crm/shared'
 import type { SeniorResume } from '../../database/schema'
 import { fakeRunDb } from '../../test/fake-run-db'
-import {
-  editPathCap,
-  isRegeneratePath,
-  ResumeVerificationService,
-} from './resume-verification.service'
+import { ResumeVerificationService } from './resume-verification.service'
+import { editPathCap, isRegeneratePath } from './staged-paths'
 import { markSeniorResumeDirty } from '../../job-sourcing/dirty-producers'
 import { CLEARED_STAGED } from './verification-runner'
 import { renderOwnerKey } from './run-columns'
@@ -665,4 +662,61 @@ describe('a staged run snapshots the result it replaces (FR-A-2)', () => {
     await svc.regenerateStagedField(row, { runId: RUN, path: 'summary' })
     expect(log[0]?.set?.['stagedPrevious']).toEqual(SNAPSHOT)
   })
+})
+
+// PR #1580 round 2 (SR-M-R2-2): a MANAGER's write gate runs inside each write's transaction, before
+// its first query there; a refused gate writes nothing. The gate records how many queries ran before it.
+describe('the MANAGER write gate on confirm, staged edit and regenerate', () => {
+  const EDIT = { runId: RUN, path: 'summary', text: 'Backend engineer, payments.' }
+  const ops = {
+    // Confirm: the owner (FOR SHARE) and the live key (FOR UPDATE) are read inside the transaction.
+    confirm: {
+      results: [OWNER, [{ key: null }], [ROW]],
+      before: 0,
+      run: (svc: ResumeVerificationService, gate: never) =>
+        svc.confirm(ROW, { runId: RUN, version: 7 }, HR1, 'fp', OWNER_REF, gate),
+    },
+    // A staged edit reads the owner's contacts on the pool first (two queries), then writes.
+    edit: {
+      results: [OWNER, [], [ROW]],
+      before: 2,
+      run: (svc: ResumeVerificationService, gate: never) =>
+        svc.editStagedField(ROW, EDIT, HR1, gate),
+    },
+    regenerate: {
+      results: [[ROW]],
+      before: 0,
+      run: (svc: ResumeVerificationService, gate: never) =>
+        svc.regenerateStagedField(ROW, { runId: RUN, path: 'summary' }, gate),
+    },
+  }
+
+  it.each(Object.keys(ops) as (keyof typeof ops)[])(
+    '%s: the gate runs once, then every later query is on the transaction',
+    async (op) => {
+      const { svc, log } = service(ops[op].results)
+      const seen: number[] = []
+      const gate = vi.fn(async (_tx: unknown) => void seen.push(log.length))
+      await ops[op].run(svc, gate as never)
+      expect(gate).toHaveBeenCalledTimes(1)
+      // CR-L-R3-1 (PR #1580 round 3): the gate gets the transaction handle; the pool has `transaction`.
+      expect(gate.mock.calls[0]?.[0]).toMatchObject({ update: expect.any(Function) })
+      expect(gate.mock.calls[0]?.[0]).not.toHaveProperty('transaction')
+      expect(seen).toEqual([ops[op].before])
+      const after = log.slice(ops[op].before)
+      expect(after.length).toBeGreaterThan(0)
+      expect(after.every((q) => q.inTransaction)).toBe(true)
+    },
+  )
+
+  it.each(Object.keys(ops) as (keyof typeof ops)[])(
+    '%s: a refused gate writes nothing and starts no run',
+    async (op) => {
+      const { svc, log, runner } = service(ops[op].results)
+      const refused = new Error('MANAGER_USER_NOT_EXCLUSIVE')
+      await expect(ops[op].run(svc, (() => Promise.reject(refused)) as never)).rejects.toBe(refused)
+      expect(log.filter((q) => q.op === 'update')).toEqual([])
+      expect(runner.run).not.toHaveBeenCalled()
+    },
+  )
 })

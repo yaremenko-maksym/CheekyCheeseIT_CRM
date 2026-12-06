@@ -64,7 +64,8 @@
 #     runner script. `bash -n` and shellcheck apply to it; the runner's ambient
 #     environment does not.
 #   * drone-ssh prepends `export` lines for the variables named in the step's
-#     `envs:` list (IMAGE_TAG, GH_ACTOR, GHCR_TOKEN, CRM_CSP_MODE). A variable
+#     `envs:` list (IMAGE_TAG, GH_ACTOR, GHCR_TOKEN, CRM_CSP_MODE,
+#     DEPLOY_IS_ROLLBACK). A variable
 #     newly used here must be added to BOTH that step's `env:` block and its
 #     `envs:` list in deploy.yml, or it arrives unset and `set -u` kills the
 #     deploy. That coupling is the one thing this split made easier to overlook.
@@ -96,6 +97,19 @@ cd /opt/crm
 # `if: always()`) to read — never a leftover from a PREVIOUS run's numbers
 # misattributed to this one.
 : > /opt/crm/.last-ddl-summary.txt
+
+# DEPLOY_IS_ROLLBACK: "true" on a workflow_dispatch with image_tag set (a rollback that
+# redeploys an existing image), "false" otherwise. A one-time step that must run only
+# under a forward deploy (the retained IOU close, PR #1596) reads it. Checked here, before
+# any change, so a missing or malformed value refuses the deploy instead of dying under
+# `set -u` after the container swap.
+case "${DEPLOY_IS_ROLLBACK:-}" in
+  true | false) ;;
+  *)
+    echo "ERROR: DEPLOY_IS_ROLLBACK must be 'true' or 'false', got '${DEPLOY_IS_ROLLBACK:-<unset>}' — add it to the SSH step's env: block and envs: list in deploy.yml."
+    exit 1
+    ;;
+esac
 
 echo "==> Logging in to GHCR"
 echo "$GHCR_TOKEN" | docker login ghcr.io -u "$GH_ACTOR" --password-stdin
@@ -2952,6 +2966,133 @@ docker compose \
   < "$MANAGER_SCOPE_COLUMNS_FILE"
 echo "==> manager scope columns applied successfully"
 
+# Source: apps/api/drizzle/manual/2026-12-02_telemetry_main_thread_stall.sql
+# Adds the `main_thread_stall` label to the `telemetry_event_type` enum, one statement only
+# (ALTER TYPE ... ADD VALUE IF NOT EXISTS). MUST precede the container swap: the new API
+# inserts a telemetry batch in ONE statement, so a single row with an unknown label fails the
+# whole batch. Its own transaction (same as the role manager step): ADD VALUE runs inside a
+# transaction block on Postgres >= 12, and nothing in the file uses the new label before commit.
+# Creates no relation, grants nothing. Idempotent: a replay is a no-op.
+TELEMETRY_MAIN_THREAD_STALL_FILE="/opt/crm/apps/api/drizzle/manual/2026-12-02_telemetry_main_thread_stall.sql"
+
+if [ ! -f "$TELEMETRY_MAIN_THREAD_STALL_FILE" ]; then
+  echo "ERROR: DDL file not found at $TELEMETRY_MAIN_THREAD_STALL_FILE — scp-action may have flattened the tree."
+  ls -la /opt/crm/apps/api/drizzle/manual/ 2>/dev/null || true
+  exit 1
+fi
+
+echo "==> Applying telemetry main thread stall (one transaction, idempotent) — user=${PGUSER} db=${PGDB}"
+docker compose \
+  -f docker-compose.prod.yml \
+  -f docker-compose.ghcr.yml \
+  --env-file .env.production \
+  exec -T postgres \
+  psql -U "$PGUSER" -d "$PGDB" -v ON_ERROR_STOP=1 --single-transaction \
+  < "$TELEMETRY_MAIN_THREAD_STALL_FILE"
+echo "==> telemetry main thread stall applied successfully"
+
+# Source: apps/api/drizzle/manual/2026-12-02_transactions_period_month.sql
+# Adds the nullable transactions.period_month (manager-role plan PR 4), re-creates the
+# `SELECT *` view non_deleted_transactions so it carries the column (each only on the first
+# apply, while its relation lacks period_month: a replay takes no ACCESS EXCLUSIVE lock and
+# leaves the view alone), backfills every row still
+# NULL and fails loud (count only) if one is left. MUST precede the container swap: the new API
+# writes the column on every transaction insert. One transaction (the backfill and its guard
+# commit together or not at all). Idempotent: every UPDATE is WHERE period_month IS NULL, so a
+# replay only stamps rows an old image wrote since the last deploy.
+TRANSACTIONS_PERIOD_MONTH_FILE="/opt/crm/apps/api/drizzle/manual/2026-12-02_transactions_period_month.sql"
+
+if [ ! -f "$TRANSACTIONS_PERIOD_MONTH_FILE" ]; then
+  echo "ERROR: DDL file not found at $TRANSACTIONS_PERIOD_MONTH_FILE — scp-action may have flattened the tree."
+  ls -la /opt/crm/apps/api/drizzle/manual/ 2>/dev/null || true
+  exit 1
+fi
+
+echo "==> Applying transactions period month (one transaction, idempotent) — user=${PGUSER} db=${PGDB}"
+docker compose \
+  -f docker-compose.prod.yml \
+  -f docker-compose.ghcr.yml \
+  --env-file .env.production \
+  exec -T postgres \
+  psql -U "$PGUSER" -d "$PGDB" -v ON_ERROR_STOP=1 --single-transaction \
+  < "$TRANSACTIONS_PERIOD_MONTH_FILE"
+echo "==> transactions period month applied successfully"
+
+# Source: apps/api/drizzle/manual/2026-12-03_transactions_period_month_not_null.sql
+# Sets transactions.period_month NOT NULL (manager-role plan PR 4b). MUST follow the period
+# month step right above (its replay stamps rows an old image wrote) and precede the container
+# swap. Fails loud (count only) on any NULL row; lock_timeout 10s bounds the one ACCESS
+# EXCLUSIVE lock of the first apply. Idempotent: once NOT NULL, a replay prints a NOTICE and
+# takes no table lock. One transaction (SET LOCAL lock_timeout needs it).
+TRANSACTIONS_PERIOD_MONTH_NOT_NULL_FILE="/opt/crm/apps/api/drizzle/manual/2026-12-03_transactions_period_month_not_null.sql"
+
+if [ ! -f "$TRANSACTIONS_PERIOD_MONTH_NOT_NULL_FILE" ]; then
+  echo "ERROR: DDL file not found at $TRANSACTIONS_PERIOD_MONTH_NOT_NULL_FILE — scp-action may have flattened the tree."
+  ls -la /opt/crm/apps/api/drizzle/manual/ 2>/dev/null || true
+  exit 1
+fi
+
+echo "==> Applying transactions period month NOT NULL (one transaction, idempotent) — user=${PGUSER} db=${PGDB}"
+docker compose \
+  -f docker-compose.prod.yml \
+  -f docker-compose.ghcr.yml \
+  --env-file .env.production \
+  exec -T postgres \
+  psql -U "$PGUSER" -d "$PGDB" -v ON_ERROR_STOP=1 --single-transaction \
+  < "$TRANSACTIONS_PERIOD_MONTH_NOT_NULL_FILE"
+echo "==> transactions period month NOT NULL applied successfully"
+
+# Source: apps/api/drizzle/manual/2026-12-03_manager_share_snapshot.sql
+# Adds the nullable manager share columns (users.manager_share_percent, teams/projects
+# manager_share_percent_override, transactions.manager_id / manager_share_percent /
+# manager_share_percent_source; manager-role plan PR 5a) and re-creates the `SELECT *` views
+# visible_projects, confirmed_projects and non_deleted_transactions with them. No backfill.
+# MUST precede the container swap: the new API reads and writes these columns. One
+# transaction. Idempotent: every step runs only while its object is missing, so a replay takes
+# no lock and changes nothing; fails loud naming any column still missing.
+MANAGER_SHARE_SNAPSHOT_FILE="/opt/crm/apps/api/drizzle/manual/2026-12-03_manager_share_snapshot.sql"
+
+if [ ! -f "$MANAGER_SHARE_SNAPSHOT_FILE" ]; then
+  echo "ERROR: DDL file not found at $MANAGER_SHARE_SNAPSHOT_FILE — scp-action may have flattened the tree."
+  ls -la /opt/crm/apps/api/drizzle/manual/ 2>/dev/null || true
+  exit 1
+fi
+
+echo "==> Applying manager share snapshot (one transaction, idempotent) — user=${PGUSER} db=${PGDB}"
+docker compose \
+  -f docker-compose.prod.yml \
+  -f docker-compose.ghcr.yml \
+  --env-file .env.production \
+  exec -T postgres \
+  psql -U "$PGUSER" -d "$PGDB" -v ON_ERROR_STOP=1 --single-transaction \
+  < "$MANAGER_SHARE_SNAPSHOT_FILE"
+echo "==> manager share snapshot applied successfully"
+
+# Source: apps/api/drizzle/manual/2026-12-06_expense_attribution.sql
+# Creates the enum types expense_category and expense_scope and adds the nullable columns
+# transactions.expense_category / expense_scope / salary_override_conflict (manager-role plan
+# PR 5c), then re-creates the `SELECT *` view non_deleted_transactions with them. No backfill.
+# MUST follow the manager share snapshot step and precede the container swap: the new API reads
+# and writes these columns. One transaction. Idempotent: every step runs only while its object is
+# missing, so a replay takes no lock and changes nothing; fails loud naming anything still missing.
+EXPENSE_ATTRIBUTION_FILE="/opt/crm/apps/api/drizzle/manual/2026-12-06_expense_attribution.sql"
+
+if [ ! -f "$EXPENSE_ATTRIBUTION_FILE" ]; then
+  echo "ERROR: DDL file not found at $EXPENSE_ATTRIBUTION_FILE — scp-action may have flattened the tree."
+  ls -la /opt/crm/apps/api/drizzle/manual/ 2>/dev/null || true
+  exit 1
+fi
+
+echo "==> Applying expense attribution (one transaction, idempotent) — user=${PGUSER} db=${PGDB}"
+docker compose \
+  -f docker-compose.prod.yml \
+  -f docker-compose.ghcr.yml \
+  --env-file .env.production \
+  exec -T postgres \
+  psql -U "$PGUSER" -d "$PGDB" -v ON_ERROR_STOP=1 --single-transaction \
+  < "$EXPENSE_ATTRIBUTION_FILE"
+echo "==> expense attribution applied successfully"
+
 # Source: apps/api/drizzle/manual/2026-11-28_nbu_daily_rates.sql
 # Creates nbu_daily_rates (class A; the official NBU rate of one past day, no personal data).
 # MUST precede the grants file: its grant names the table unconditionally and fails 42P01 on a
@@ -2976,13 +3117,45 @@ docker compose \
   < "$NBU_DAILY_RATES_FILE"
 echo "==> NBU daily rates applied successfully"
 
+# Source: apps/api/drizzle/manual/2026-12-06_retained_iou_close_backup.sql
+# Creates _retained_iou_close_backup_20261206 (class E: ids and the prior funding_source of the
+# IOUs the one-time retained IOU close changes; no grant to the app role). MUST precede the grants
+# file (GRANTS-AFTER-CREATORS): the close itself runs after the container swap and creates no
+# relation. Depends on nothing. One transaction (SET LOCAL lock_timeout). Idempotent
+# (CREATE TABLE IF NOT EXISTS). De-wire with the close file after the prod run.
+# Runs on a ROLLBACK deploy too, unlike the close: it never writes the run marker (the close
+# does), and 2026-10-18_db_privileges_check.sql classifies the table and fails part 1 on a
+# classified relation that does not exist. A rollback target is always at or after this
+# wiring (the hard-required preflight refuses an older one), so its privileges check names it.
+# VERBOSITY=terse (SR low / SO R5 of PR #1596): an error keeps its primary line but drops
+# DETAIL / CONTEXT, which can carry row values (`Key (obligation_id)=(<uuid>)`) into the
+# public Actions log. ON_ERROR_STOP still makes any error fatal.
+RETAINED_IOU_CLOSE_BACKUP_FILE="/opt/crm/apps/api/drizzle/manual/2026-12-06_retained_iou_close_backup.sql"
+
+if [ ! -f "$RETAINED_IOU_CLOSE_BACKUP_FILE" ]; then
+  echo "ERROR: DDL file not found at $RETAINED_IOU_CLOSE_BACKUP_FILE — scp-action may have flattened the tree."
+  ls -la /opt/crm/apps/api/drizzle/manual/ 2>/dev/null || true
+  exit 1
+fi
+
+echo "==> Applying retained IOU close backup table (one transaction, idempotent) — user=${PGUSER} db=${PGDB}"
+docker compose \
+  -f docker-compose.prod.yml \
+  -f docker-compose.ghcr.yml \
+  --env-file .env.production \
+  exec -T postgres \
+  psql -U "$PGUSER" -d "$PGDB" -v ON_ERROR_STOP=1 -v VERBOSITY=terse --single-transaction \
+  < "$RETAINED_IOU_CLOSE_BACKUP_FILE"
+echo "==> retained IOU close backup table applied successfully"
+
 # ── database privilege grants (r5 Task 1.3c) ──
 # INVARIANT: every file in this script that creates a table, view or sequence is applied
 # BEFORE this one. The multipart-salary PREPARE file (the last relation-creating file
 # that used to sit after this point: it creates salary_month_initializations) was moved
 # up in front of the job opportunities store block for exactly that reason; the store
 # DDL and its indexes file precede this block. Files applied later are the activate file (it
-# runs after the container swap by design; creates no relations) and the drop_cascade_origin
+# runs after the container swap by design; creates no relations), the one-time retained IOU
+# close (after the swap; creates no relations: its backup table file is applied above) and the drop_cascade_origin
 # marker SECOND PASS, a re-run of a file whose first application, and so its
 # CREATE TABLE IF NOT EXISTS, is far above this block. The grants
 # file names tables explicitly and fails on a missing one, so a fresh database ends the
@@ -3719,6 +3892,50 @@ else
   echo "==> drop_cascade_origin marker SECOND PASS applied successfully"
 fi
 
+# ── retained-share IOU close, ONE-TIME data-fix (owner decision 2026-12-05, after #1594) ──
+# Source: apps/api/drizzle/manual/2026-12-06_retained_iou_close.sql
+# Closes the open company IOUs booked before #1594 for a share the payer already kept
+# (transaction PAID + funding_source RETAINED, obligation CANCELLED). MUST follow the container
+# swap and the post-activation health check: the #1594 API is live, so no such row can be booked
+# again. Creates NO relation: it writes into _retained_iou_close_backup_20261206 (class E, created
+# before the grants by 2026-12-06_retained_iou_close_backup.sql) and fails loud without it; the
+# table comment is the run marker. One DO block = one transaction; lock_timeout 5s; fail-loud
+# count checks roll everything back. Runs once: later deploys print "already applied, skipped".
+# Output is aggregate counts only. De-wire into KNOWN_NOT_WIRED after the prod run.
+# SKIPPED on a rollback deploy (CR-M-2 / SO-2 of PR #1596) so a rollback never runs a one-time
+# data change: a rollback restores a known state, it does not move data forward. No psql call
+# means no run marker, so the next forward deploy runs the close. The first layer is the
+# hard-required rollback preflight in deploy.yml: it refuses a rollback target older than this
+# wiring, so a rollback image always has the #1594 API; this skip is the second layer. The
+# NOTICE / summary lines are also appended to /opt/crm/.last-ddl-summary.txt (job summary);
+# `set -o pipefail` (top of file) keeps a psql failure fatal through the tee. VERBOSITY=terse:
+# an error keeps its primary line, DETAIL / CONTEXT (row values) stay out of the public log.
+RETAINED_IOU_CLOSE_FILE="/opt/crm/apps/api/drizzle/manual/2026-12-06_retained_iou_close.sql"
+
+if [ "$DEPLOY_IS_ROLLBACK" = "true" ]; then
+  echo "::notice::retained IOU close SKIPPED: rollback deploy (image_tag=${IMAGE_TAG}); run marker not set, the next forward deploy runs it."
+  echo "=== retained IOU close — SKIPPED (rollback deploy; run marker not set) ===" >> /opt/crm/.last-ddl-summary.txt
+else
+  if [ ! -f "$RETAINED_IOU_CLOSE_FILE" ]; then
+    echo "ERROR: data-fix file not found at $RETAINED_IOU_CLOSE_FILE — scp-action may have flattened the tree."
+    ls -la /opt/crm/apps/api/drizzle/manual/ 2>/dev/null || true
+    exit 1
+  fi
+
+  echo "==> Applying retained IOU close (one-time data-fix, one transaction) — user=${PGUSER} db=${PGDB}"
+  {
+    echo "=== retained IOU close, one-time data-fix (2026-12-06_retained_iou_close.sql) ==="
+    docker compose \
+      -f docker-compose.prod.yml \
+      -f docker-compose.ghcr.yml \
+      --env-file .env.production \
+      exec -T postgres \
+      psql -U "$PGUSER" -d "$PGDB" -v ON_ERROR_STOP=1 -v VERBOSITY=terse --single-transaction \
+      < "$RETAINED_IOU_CLOSE_FILE" 2>&1
+  } | tee -a /opt/crm/.last-ddl-summary.txt
+  echo "==> retained IOU close applied successfully"
+fi
+
 # ── job_opportunities role_status distribution (read-only, SR-L-2 of PR #1389) ──
 # WHY THIS IS IN THE DEPLOY LOG: role_status is derived, and bumping
 # ROLE_CLASSIFIER_VERSION (apps/api/src/job-sourcing/funnel/role-classifier.ts)
@@ -3765,9 +3982,9 @@ docker compose \
   || echo "::warning::role_status distribution query failed — read-only diagnostic, the deploy continues"
 
 # ── database privileges catalog check, FINAL RUN (r5 Task 1.3c) — LAST database step ──
-# Two files are applied after the first run: the multipart-salary activate file (it must
-# follow the container swap) and the drop_cascade_origin marker SECOND PASS (a
-# post-cutover sweep) just above. This run is placed after the second pass, so nothing is
+# Three files are applied after the first run: the multipart-salary activate file (it must
+# follow the container swap), the drop_cascade_origin marker SECOND PASS (a
+# post-cutover sweep) and the one-time retained IOU close, just above. This run is placed after the second pass, so nothing is
 # applied after the gate and the end state of the deploy is what gets validated.
 # check-prod-ddl-wiring.py enforces this (CHECK-LAST): it fails if any file psql applies
 # comes after the last run of the check.

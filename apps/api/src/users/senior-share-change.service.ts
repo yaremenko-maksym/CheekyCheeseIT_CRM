@@ -8,6 +8,7 @@ import type { DrizzleTx } from '../database/types'
 import { ApprovalsService } from '../approvals/approvals.service'
 import { NotificationsService } from '../notifications/notifications.service'
 import { ARCHIVED_ENTITLEMENT_CODE, changedEntitlementFields } from './archived-entitlement'
+import { assertManagerMayWriteUser } from './manager-user-writes'
 import { loadUserById } from './user-read.util'
 import { updateUserRow } from './user-write.util'
 import { UserProfileService, SENIOR_SHARE_SUBJECT_TYPE } from './user-profile.service'
@@ -200,7 +201,11 @@ export class SeniorShareChangeService {
   }
 
   async cancelSeniorShareChange(id: string, currentUser: SessionUser) {
-    if (currentUser.role !== 'ADMIN') {
+    // Manager-role design §5 "Senior share change: in scope, as today": a MANAGER proposes a share
+    // change on a user exclusively his (`changeSalary`), so he may withdraw it there too.
+    if (currentUser.role === 'MANAGER') {
+      await assertManagerMayWriteUser(this.db, currentUser.id, id)
+    } else if (currentUser.role !== 'ADMIN') {
       // task-648-fix-round-1 (COPY-H-1): user-facing text is Russian
       // (russian-language.md) — this exception's message reaches the caller
       // verbatim through `getApiErrorMessage`'s backend-message priority.

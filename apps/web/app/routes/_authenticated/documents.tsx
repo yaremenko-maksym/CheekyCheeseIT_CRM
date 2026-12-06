@@ -73,7 +73,8 @@ function DocumentsPage() {
   // Drop role - phase 3 (UT finding 1): DROP now has a /documents page.
   // They see only their own docs (IDOR-scoped at service layer).
   // Sidebar link, route-access, and backend service all updated together.
-  useRoleGuard(['ADMIN', 'SENIOR', 'JUNIOR', 'HR', 'DROP'])
+  // MANAGER: manager-role plan PR 3b part 4 — the documents API grant is #1581
+  useRoleGuard(['ADMIN', 'SENIOR', 'JUNIOR', 'HR', 'DROP', 'MANAGER'])
   const { user } = useAuth()
   if (!user) return null
 
@@ -123,7 +124,7 @@ function DocumentsPageContent({ viewer }: { viewer: SessionUser }) {
   // AC2 — sort state (persists across grid/list toggle)
   const [sortKey, setSortKey] = useState<SortKey>(DEFAULT_SORT)
 
-  // Users for the owner filter — ADMIN/HR only.
+  // Users for the owner filter — ADMIN / HR / MANAGER (his read scope, from the API).
   const showOwnerFilter = canSeeOwnerFilter(viewer.role)
   const { data: users } = useQuery<UserProfileDto[]>({
     queryKey: ['users', { archived: false }],

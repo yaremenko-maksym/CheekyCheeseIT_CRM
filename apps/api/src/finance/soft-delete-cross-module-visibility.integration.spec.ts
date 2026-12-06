@@ -70,6 +70,7 @@ import { withDerivedMinorUnits, type ScriptedVerification } from './__test-helpe
 import { InvoicesService } from '../invoices/invoices.service'
 import { hasDatabaseUrl } from '../test/require-real-db'
 import { resolveTransactionDate } from './transaction-date.util'
+import { withPeriodMonth } from './period-month.util'
 
 const ADMIN_1: SessionUser = {
   id: 'ad200000-0000-4000-aa00-000000000001',
@@ -198,52 +199,58 @@ describe.skipIf(!hasDatabaseUrl())(
       // PAYOUT_CONFIRMED rows outright), so SALARY is the only type reachable
       // through the real delete path where a privileged viewer is also the
       // counterparty.
-      await db.insert(transactions).values({
-        id: PRIVILEGED_SALARY_TX_ID,
-        type: 'SALARY',
-        status: 'PAID',
-        amount: '1000',
-        currency: 'USD',
-        receiverId: ADMIN_1.id,
-        invoiceDocumentId: PRIVILEGED_SALARY_DOC_ID,
-        salaryMonth: '2026-08',
-        createdBy: ADMIN_1.id,
-        txDate: resolveTransactionDate(null),
-      })
+      await db.insert(transactions).values(
+        withPeriodMonth({
+          id: PRIVILEGED_SALARY_TX_ID,
+          type: 'SALARY',
+          status: 'PAID',
+          amount: '1000',
+          currency: 'USD',
+          receiverId: ADMIN_1.id,
+          invoiceDocumentId: PRIVILEGED_SALARY_DOC_ID,
+          salaryMonth: '2026-08',
+          createdBy: ADMIN_1.id,
+          txDate: resolveTransactionDate(null),
+        }),
+      )
 
       // A PAID SENIOR_INCOME with an invoice already generated (auto-create
       // normally does this; hand-seeding the FK is equivalent for this spec's
       // purpose — the point under test is the READ path after deletion, not
       // the generation trigger, which has its own coverage elsewhere).
-      await db.insert(transactions).values({
-        id: SENIOR_INCOME_TX_ID,
-        type: 'SENIOR_INCOME',
-        status: 'PAID',
-        amount: '500',
-        currency: 'USDT',
-        senderLabel: 'Client Co',
-        receiverId: SENIOR_1.id,
-        invoiceDocumentId: INVOICE_DOC_ID,
-        createdBy: ADMIN_1.id,
-        txDate: resolveTransactionDate(null),
-      })
+      await db.insert(transactions).values(
+        withPeriodMonth({
+          id: SENIOR_INCOME_TX_ID,
+          type: 'SENIOR_INCOME',
+          status: 'PAID',
+          amount: '500',
+          currency: 'USDT',
+          senderLabel: 'Client Co',
+          receiverId: SENIOR_1.id,
+          invoiceDocumentId: INVOICE_DOC_ID,
+          createdBy: ADMIN_1.id,
+          txDate: resolveTransactionDate(null),
+        }),
+      )
 
       // A PENDING COMPANY_DEPOSIT owned by SENIOR_1. `txHash` is deliberately
       // NOT in `verifyScript` — every `getDepositStatus` poll in this file
       // resolves it as "not found / not confirmed", so it never auto-flips to
       // PAID out from under the soft-delete assertions.
-      await db.insert(transactions).values({
-        id: DEPOSIT_TX_ID,
-        type: 'COMPANY_DEPOSIT',
-        status: 'PENDING',
-        amount: '0',
-        currency: 'USDT',
-        senderId: SENIOR_1.id,
-        senderLabel: SENIOR_1.displayName,
-        txHash: DEPOSIT_HASH,
-        createdBy: SENIOR_1.id,
-        txDate: resolveTransactionDate(null),
-      })
+      await db.insert(transactions).values(
+        withPeriodMonth({
+          id: DEPOSIT_TX_ID,
+          type: 'COMPANY_DEPOSIT',
+          status: 'PENDING',
+          amount: '0',
+          currency: 'USDT',
+          senderId: SENIOR_1.id,
+          senderLabel: SENIOR_1.displayName,
+          txHash: DEPOSIT_HASH,
+          createdBy: SENIOR_1.id,
+          txDate: resolveTransactionDate(null),
+        }),
+      )
 
       const existingAccount = await db.query.companyAccount.findFirst()
       if (existingAccount) {

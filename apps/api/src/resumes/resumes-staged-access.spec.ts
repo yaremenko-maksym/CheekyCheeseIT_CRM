@@ -265,6 +265,7 @@ describe('SeniorResumesService — Task 15 allowed paths', () => {
         // the profile the run redacted, so a profile edit under a header override is stale
         profile: expect.objectContaining({ displayName: 'Jane Doe', email: rendered?.email }),
       }),
+      undefined, // the MANAGER write gate: none for HR
     )
   })
 
@@ -415,7 +416,7 @@ describe('SeniorResumesService — updateHeader (PUT header)', () => {
       verification as never,
     )
     const inner = svc as unknown as Record<string, unknown>
-    inner['assertAccess'] = vi.fn(async () => profile)
+    inner['assertAccess'] = vi.fn(async () => ({ target: profile }))
     inner['ensureRow'] = vi.fn(async () => existing)
     const enqueueRender = vi.fn(async () => undefined)
     inner['enqueueRender'] = enqueueRender

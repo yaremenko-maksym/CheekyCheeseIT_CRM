@@ -16,7 +16,8 @@ export type Role = SessionUser['role']
 
 // MANAGER (manager-role plan PR 2) is default-deny: he is listed only where ALL_ROLES is used, i.e.
 // his self routes /profile, /onboarding and /pending. Each later grant adds him to its own entry:
-// PR 3 opens /team and /projects (his teams and projects, scoped by the API).
+// PR 3 opens /team and /projects (his teams and projects, scoped by the API) and /routing; PR 3b
+// opens /interviews, /vacancies, /job-queue and /documents (API scope: #1580, #1579, #1581).
 const ALL_ROLES: readonly Role[] = ['ADMIN', 'SENIOR', 'JUNIOR', 'HR', 'DROP', 'MANAGER']
 
 /**
@@ -64,8 +65,9 @@ export const ROUTE_ACCESS: ReadonlyArray<{ prefix: string; roles: readonly Role[
   { prefix: '/project', roles: ['JUNIOR'] },
   { prefix: '/legend', roles: ['JUNIOR'] },
 
-  // DROP hub redirect (старый URL — редирект на /) — только DROP.
-  { prefix: '/routing', roles: ['DROP'] },
+  // Deprecated DROP hub URL: the route only redirects to `/`, which sends each role to its home and
+  // makes no API call. MANAGER (manager-role plan PR 3) is granted it per the RBAC audit.
+  { prefix: '/routing', roles: ['DROP', 'MANAGER'] },
 
   // Дашборд консолидирован на корень `/` (index.tsx): он рендерит роль-зависимый
   // контент (DROP → платёжный хаб, HR → рекрутинг-хаб, ADMIN/
@@ -88,22 +90,24 @@ export const ROUTE_ACCESS: ReadonlyArray<{ prefix: string; roles: readonly Role[
   { prefix: '/projects', roles: ['ADMIN', 'SENIOR', 'HR', 'MANAGER'] },
 
   // Собеседования — ADMIN/SENIOR/HR.
-  { prefix: '/interviews', roles: ['ADMIN', 'SENIOR', 'HR'] },
+  { prefix: '/interviews', roles: ['ADMIN', 'SENIOR', 'HR', 'MANAGER'] },
+  // The unmatched-recordings inbox is ADMIN only (its page guard and the recorder API).
+  { prefix: '/interviews/unmatched', roles: ['ADMIN'] },
 
   // Финансы — все роли. (Счёт компании теперь карточка на этой странице для
   // ADMIN, отдельного роута нет — Phase 8 v2.)
   { prefix: '/finance', roles: ['ADMIN', 'SENIOR', 'JUNIOR', 'HR', 'DROP'] },
 
   // Документы — все роли включая DROP (DROP видит свою страницу документов, не профиль-таб).
-  { prefix: '/documents', roles: ['ADMIN', 'SENIOR', 'JUNIOR', 'HR', 'DROP'] },
+  { prefix: '/documents', roles: ['ADMIN', 'SENIOR', 'JUNIOR', 'HR', 'DROP', 'MANAGER'] },
 
   // Вакансии (task-crm-vacancies-ui) — публичный канал найма новых SENIOR'ов,
   // управляют ADMIN/HR (backend RolesGuard уже гейтит /api/vacancies так же).
-  { prefix: '/vacancies', roles: ['ADMIN', 'HR'] },
+  { prefix: '/vacancies', roles: ['ADMIN', 'HR', 'MANAGER'] },
 
   // r5 Task 7.2 — external vacancy queue: HR works it, ADMIN supervises
   // (backend `/api/job-queue` RolesGuard gates the same two roles).
-  { prefix: '/job-queue', roles: ['ADMIN', 'HR'] },
+  { prefix: '/job-queue', roles: ['ADMIN', 'HR', 'MANAGER'] },
 
   // Профиль (свой + чужой $userId) — все роли (RBAC видимости решается на backend).
   { prefix: '/profile', roles: ALL_ROLES },

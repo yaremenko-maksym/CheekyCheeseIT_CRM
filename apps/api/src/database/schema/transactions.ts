@@ -19,7 +19,13 @@ import {
 } from 'drizzle-orm/pg-core'
 import { salaryOriginSchema, type SalaryOrigin } from '@crm/shared'
 import { documents, invoiceSignatures } from './documents'
-import { currencyEnum, transactionStatusEnum, transactionTypeEnum } from './enums'
+import {
+  currencyEnum,
+  expenseCategoryEnum,
+  expenseScopeEnum,
+  transactionStatusEnum,
+  transactionTypeEnum,
+} from './enums'
 import { payoutRequests } from './finance'
 import { projects } from './projects'
 import { users } from './users'
@@ -208,6 +214,22 @@ export const transactions = pgTable(
     // Nullable to keep legacy rows (pre-task) renderable as-is. The hierarchy
     // resolved here is: project override → team override → user default.
     seniorSharePercentSource: varchar('senior_share_percent_source', { length: 16 }),
+    // Manager-role plan PR 5a: snapshot of the project's manager and their share at income insert
+    // (`finance/manager-share-snapshot.util`). Never recomputed on read; only an ADMIN edit across
+    // the period cutoff (or of the project) re-snapshots. All three null on rows with no manager,
+    // on non-income rows and on every row written before the columns existed (no backfill).
+    managerId: uuid('manager_id').references(() => users.id, { onDelete: 'set null' }),
+    managerSharePercent: integer('manager_share_percent'),
+    // One of 'PROJECT' | 'TEAM' | 'USER_DEFAULT' | 'ADMIN' (`managerSharePercentSourceSchema`).
+    // PR 5c: SALARY rows of a junior and PROJECT / MANAGER_SETTLEMENT expenses also carry the three.
+    managerSharePercentSource: varchar('manager_share_percent_source', { length: 16 }),
+    // Manager-role plan PR 5c (§4.5): category and scope of an EXPENSE row. Null on every row
+    // written before the columns existed (legacy rows keep their category in `receiverLabel`).
+    expenseCategory: expenseCategoryEnum('expense_category'),
+    expenseScope: expenseScopeEnum('expense_scope'),
+    // PR 5c (AC 2): true on a junior SALARY row whose active projects carry differing
+    // `juniorSalaryOverride` values; the row was written with `monthlySalary` and needs ADMIN.
+    salaryOverrideConflict: boolean('salary_override_conflict'),
     // task-drop-share-override-and-receiver (Part A). Snapshot of the DROP share
     // percent at DROP_INCOME / DROP_PENDING_PAYOUT creation time — makes the
     // distribution deterministic (changing users.dropSharePercent later does not
@@ -490,6 +512,12 @@ export const transactions = pgTable(
     // (drizzle/manual/2026-10-27_transactions_tx_date_not_null.sql); every insert path sets it,
     // via `resolveTransactionDate` when the caller gives none.
     txDate: timestamp('tx_date', { withTimezone: true }).notNull(),
+    // Profit / cash period, `YYYY-MM` in Europe/Kyiv (manager-role design §4.1). Written once at
+    // insert by `finance/period-month.util`; a settlement or a date edit never moves it, only an
+    // ADMIN edit across the 2026-11 / 2026-12 cutoff does. Added and backfilled by
+    // 2026-12-02_transactions_period_month.sql; NOT NULL since
+    // 2026-12-03_transactions_period_month_not_null.sql (plan PR 4b).
+    periodMonth: varchar('period_month', { length: 7 }).notNull(),
     createdBy: uuid('created_by')
       .notNull()
       .references(() => users.id, { onDelete: 'cascade' }),

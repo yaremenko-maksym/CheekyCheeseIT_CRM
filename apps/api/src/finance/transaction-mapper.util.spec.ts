@@ -1,5 +1,5 @@
 import type { SessionUser } from '@crm/shared'
-import { mapTx, type TxWithRelations } from './transaction-mapper.util'
+import { mapTx, mapTxForManager, type TxWithRelations } from './transaction-mapper.util'
 
 const ADMIN_ID = 'admin-1'
 const EMP_ID = 'emp-1'
@@ -238,4 +238,61 @@ describe('mapTx — isDateLocked (UX-M-2): real value for ADMIN only', () => {
       expect(mapTx(tx, viewer(role)).isDateLocked).toBe(false)
     },
   )
+})
+
+describe('mapTx — senior% snapshot only on rows where it is the row share (PR 5b)', () => {
+  it.each(['DROP_INCOME', 'ADMIN_INCOME'] as const)(
+    '%s keeps its payout-only senior snapshot out of the DTO',
+    (type) => {
+      const dto = mapTx(makeTx({ type }), viewer('ADMIN'))
+      expect(dto.seniorSharePercent).toBeNull()
+      expect(dto.seniorSharePercentSource).toBeNull()
+    },
+  )
+
+  it.each(['SENIOR_INCOME', 'PAYOUT'] as const)('%s still exposes it', (type) => {
+    const dto = mapTx(makeTx({ type }), viewer('ADMIN'))
+    expect(dto.seniorSharePercent).toBe(30)
+    expect(dto.seniorSharePercentSource).toBe('TEAM')
+  })
+})
+
+describe('mapTx — PR 5c expense category/scope and salary override flag: ADMIN only', () => {
+  const attributed = {
+    type: 'EXPENSE',
+    expenseCategory: 'TAX',
+    expenseScope: 'MANAGER_SETTLEMENT',
+    salaryOverrideConflict: true,
+  }
+
+  it('exposes the three fields to ADMIN', () => {
+    const dto = mapTx(makeTx(attributed as never), viewer('ADMIN'))
+    expect(dto.expenseCategory).toBe('TAX')
+    expect(dto.expenseScope).toBe('MANAGER_SETTLEMENT')
+    expect(dto.salaryOverrideConflict).toBe(true)
+  })
+
+  it('reads a legacy row without the columns as null for ADMIN', () => {
+    const dto = mapTx(makeTx(), viewer('ADMIN'))
+    expect(dto.expenseCategory).toBeNull()
+    expect(dto.expenseScope).toBeNull()
+    expect(dto.salaryOverrideConflict).toBeNull()
+  })
+
+  it.each(['ACCOUNTANT', 'SENIOR', 'JUNIOR', 'HR', 'DROP', 'MANAGER'] as SessionUser['role'][])(
+    'nulls all three for %s',
+    (role) => {
+      const dto = mapTx(makeTx(attributed as never), viewer(role))
+      expect(dto.expenseCategory).toBeNull()
+      expect(dto.expenseScope).toBeNull()
+      expect(dto.salaryOverrideConflict).toBeNull()
+    },
+  )
+
+  it('nulls all three in the MANAGER allowlist projection', () => {
+    const dto = mapTxForManager(makeTx(attributed as never), viewer('MANAGER'))
+    expect(dto.expenseCategory).toBeNull()
+    expect(dto.expenseScope).toBeNull()
+    expect(dto.salaryOverrideConflict).toBeNull()
+  })
 })

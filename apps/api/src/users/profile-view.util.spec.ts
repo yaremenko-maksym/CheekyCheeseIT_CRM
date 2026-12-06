@@ -1,7 +1,11 @@
 import { describe, expect, it } from 'vitest'
 import type { ViewPermissions } from '@crm/shared'
 import type { User } from '../database/schema'
-import { computePendingSeniorShare, projectProfileUser } from './profile-view.util'
+import {
+  computePendingSeniorShare,
+  projectProfileUser,
+  withoutManagerShare,
+} from './profile-view.util'
 
 const target = {
   id: 'u-1',
@@ -281,5 +285,20 @@ describe('projectProfileUser', () => {
   it('passes pendingSeniorShare through unchanged (gating is the caller’s)', () => {
     expect(projectProfileUser(full, perms({}), undefined, pending).pendingSeniorShare).toBe(pending)
     expect(projectProfileUser(full, perms({}), undefined, null).pendingSeniorShare).toBeNull()
+  })
+
+  it('never carries the manager share, even when the target holds one (#1578 SR-H-1)', () => {
+    const manager = { ...full, role: 'MANAGER', managerSharePercent: 30 } as unknown as User
+    expect('managerSharePercent' in projectProfileUser(manager, perms(allOn), row, null)).toBe(
+      false,
+    )
+  })
+})
+
+describe('withoutManagerShare (#1578 SR-H-1)', () => {
+  it('drops the manager share and keeps every other field of the row', () => {
+    const out = withoutManagerShare({ id: 'u-1', displayName: 'Persona', managerSharePercent: 30 })
+    expect(out).toEqual({ id: 'u-1', displayName: 'Persona' })
+    expect('managerSharePercent' in out).toBe(false)
   })
 })

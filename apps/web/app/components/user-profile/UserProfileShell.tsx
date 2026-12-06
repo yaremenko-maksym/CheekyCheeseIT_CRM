@@ -451,12 +451,23 @@ export function UserProfileShell({ mode, userId, tab, onTabChange }: UserProfile
               {activeTab === 'requisites' && visibleTabs.includes('requisites') && (
                 <RequisitesTab user={profileUser} mode={mode} />
               )}
-              {activeTab === 'documents' && visibleTabs.includes('documents') && <DocumentsTab />}
+              {activeTab === 'documents' && visibleTabs.includes('documents') && viewer && (
+                <DocumentsTab userId={profileUser.id} viewer={viewer} />
+              )}
               {activeTab === 'contract' && visibleTabs.includes('contract') && (
                 <ContractTab
                   userId={profileUser.id}
                   targetRole={profileUser.role}
-                  canEdit={viewer?.role === 'ADMIN'}
+                  canEdit={
+                    viewer?.role === 'ADMIN' ||
+                    (viewer?.role === 'MANAGER' &&
+                      // Stryker disable next-line OptionalChaining: equivalent — with no permissions
+                      // `visibleTabs` is empty, so this tab never renders and `?.` vs `.` is never observed.
+                      permissions?.fields.contractWrite === true)
+                  }
+                  canManageTemplates={viewer?.role === 'ADMIN'}
+                  // the API refuses a MANAGER only another user's signed snapshot
+                  canViewSignedPdf={viewer?.role !== 'MANAGER' || viewer.id === profileUser.id}
                   onDirtyChange={handleContractDirtyChange}
                 />
               )}
@@ -466,6 +477,7 @@ export function UserProfileShell({ mode, userId, tab, onTabChange }: UserProfile
                   displayName={profileUser.displayName}
                   telegram={profileUser.telegram}
                   onDirtyChange={handleResumeDirtyChange}
+                  canDelete={viewer?.role !== 'MANAGER'}
                 />
               )}
               {

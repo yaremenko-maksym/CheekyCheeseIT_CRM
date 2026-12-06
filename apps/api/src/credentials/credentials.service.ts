@@ -10,6 +10,7 @@ import type {
 import { projectCredentialSchema } from '@crm/shared'
 import { apiError } from '../common/api-error'
 import { getHrScope, HrAccessService, hrScopeCoversProject } from '../common/hr-access.service'
+import { isManagersLiveProject } from '../projects/project-access.service'
 import { CredentialsCryptoService } from './credentials-crypto.service'
 import { DatabaseService } from '../database/database.service'
 import { projectCredentials, projectMembers, projects } from '../database/schema'
@@ -19,6 +20,8 @@ type ProjectRow = {
   seniorId: string | null
   dropId: string | null
   status: ProjectStatus
+  managerId: string | null
+  archivedAt: Date | null
 }
 
 /**
@@ -60,6 +63,8 @@ export class CredentialsService {
         seniorId: projects.seniorId,
         dropId: projects.dropId,
         status: projects.status,
+        managerId: projects.managerId,
+        archivedAt: projects.archivedAt,
       })
       .from(projects)
       .where(eq(projects.id, projectId))
@@ -70,7 +75,7 @@ export class CredentialsService {
 
     // SR-M-1 (security-review round 3, task-project-draft-status): a JUNIOR
     // seated on a DRAFT/REJECTED project (ProjectsService.addMember does not
-    // gate on status — see resolveJuniorSalaryReceivers's SR-H-1 comment for
+    // gate on status — see resolveJuniorSalaryPopulation's SR-H-1 comment for
     // why the fix lives elsewhere, not there) must not see its credentials —
     // the project card itself already 404s that same JUNIOR
     // (ProjectsService.assertAccess), so this endpoint gave a different
@@ -82,7 +87,12 @@ export class CredentialsService {
     // ahead of it only changes JUNIOR/HR from 403 to 404 on a non-ACTIVE
     // project, the SAME existence-oracle shape `assertAccess` uses
     // elsewhere for a non-invited viewer.
-    if (viewer.role !== 'ADMIN' && project.status !== 'ACTIVE') {
+    // Owner Q2: a MANAGER's own DRAFT / REJECTED project is in his scope, as on the project page.
+    if (
+      viewer.role !== 'ADMIN' &&
+      project.status !== 'ACTIVE' &&
+      !isManagersLiveProject(project, viewer)
+    ) {
       throw apiError('PROJECT_NOT_FOUND', HttpStatus.NOT_FOUND)
     }
 
@@ -99,6 +109,9 @@ export class CredentialsService {
    */
   private async canAccess(viewer: SessionUser, project: ProjectRow): Promise<boolean> {
     if (viewer.role === 'ADMIN') return true
+
+    // Manager-role plan PR 3 (design §5 "Projects: credentials — in scope"): his live project only.
+    if (isManagersLiveProject(project, viewer)) return true
 
     if (viewer.role === 'JUNIOR') return this.juniorIsActiveMember(viewer.id, project.id)
 
@@ -333,7 +346,7 @@ export class CredentialsService {
     // JUNIOR incl. self, and anything else) get 403 BEFORE any DB
     // read. This avoids leaking membership-shaped timing and keeps the cheap
     // authorization decision ahead of the SELECT.
-    if (viewer.role !== 'ADMIN' && viewer.role !== 'HR') {
+    if (viewer.role !== 'ADMIN' && viewer.role !== 'HR' && viewer.role !== 'MANAGER') {
       throw apiError('CREDENTIALS_USER_FORBIDDEN', HttpStatus.FORBIDDEN)
     }
 
@@ -343,6 +356,8 @@ export class CredentialsService {
         projectId: projectMembers.projectId,
         seniorId: projects.seniorId,
         dropId: projects.dropId,
+        managerId: projects.managerId,
+        archivedAt: projects.archivedAt,
       })
       .from(projectMembers)
       .innerJoin(projects, eq(projectMembers.projectId, projects.id))
@@ -352,11 +367,13 @@ export class CredentialsService {
       return memberships.map((m) => m.projectId)
     }
 
-    // viewer.role === 'HR': sees the credentials only for those of the target's
-    // projects whose SENIOR or DROP shares an active team with this HR.
-    const scope = await getHrScope(this.db, viewer.id)
+    // MANAGER: only those of the target's projects that are his live ones (design §5), per project.
+    // HR: only those whose SENIOR or DROP shares an active team with this HR.
+    const hrScope = viewer.role === 'HR' ? await getHrScope(this.db, viewer.id) : null
     const allowedProjectIds = memberships
-      .filter((m) => hrScopeCoversProject(scope, m))
+      .filter((m) =>
+        hrScope ? hrScopeCoversProject(hrScope, m) : isManagersLiveProject(m, viewer),
+      )
       .map((m) => m.projectId)
     if (allowedProjectIds.length === 0) {
       throw apiError('CREDENTIALS_USER_FORBIDDEN', HttpStatus.FORBIDDEN)

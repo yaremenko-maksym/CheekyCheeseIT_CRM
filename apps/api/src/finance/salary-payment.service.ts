@@ -22,6 +22,7 @@ import {
   lockCompanyAccount,
 } from './company-account-balance'
 import { isStorableExchangeRate } from './exchange-rate.util'
+import { resolveJuniorSalaryAttribution } from './junior-salary-attribution.util'
 import { assertReceiptDocumentBindable } from './receipt.util'
 import { isAutomaticSalaryComponent } from './salary-origin'
 import { SalaryService } from './salary.service'
@@ -32,6 +33,7 @@ import {
 } from './transaction-date.util'
 import { TransactionLifecycleService } from './transaction-lifecycle.service'
 import { assertTransactionWritable } from './transaction-visibility.util'
+import { withPeriodMonth } from './period-month.util'
 
 /**
  * Salary payment and accrual: the manual PENDING to PAID pay flow, the monthly
@@ -534,6 +536,8 @@ export class SalaryPaymentService {
       receiverId: string
       amount: string
       projectId?: string
+      /** PR 5c, AC 2: juniors only; HR rows carry no flag (null). */
+      salaryOverrideConflict?: boolean
     }): Promise<string | null> =>
       this.db.db.transaction(async (dbtx) => {
         // Claim the month's automatic component, independently of the salary
@@ -570,24 +574,31 @@ export class SalaryPaymentService {
         })
         if (existingAutomatic) return null
 
+        // PR 5c, AC 1: the junior's manager at their user default, read on this transaction;
+        // HR and every legacy month get the empty snapshot.
+        const attribution = await resolveJuniorSalaryAttribution(dbtx, values.receiverId, month)
         const [inserted] = await dbtx
           .insert(transactions)
-          .values({
-            type: 'SALARY',
-            status: 'PENDING',
-            amount: values.amount,
-            currency: 'USD',
-            senderId: null,
-            senderLabel: 'CheekyCheeseIT',
-            receiverId: values.receiverId,
-            ...(values.projectId ? { projectId: values.projectId } : {}),
-            salaryMonth: month,
-            salaryOrigin: 'CRON',
-            fundingSource: null,
-            createdBy: actorId,
-            // SR-H-1 (PR #1158): never NULL — the Kyiv business day of the cron run.
-            txDate: resolveTransactionDate(null),
-          })
+          .values(
+            withPeriodMonth({
+              type: 'SALARY',
+              status: 'PENDING',
+              amount: values.amount,
+              currency: 'USD',
+              senderId: null,
+              senderLabel: 'CheekyCheeseIT',
+              receiverId: values.receiverId,
+              ...(values.projectId ? { projectId: values.projectId } : {}),
+              salaryMonth: month,
+              salaryOrigin: 'CRON',
+              fundingSource: null,
+              createdBy: actorId,
+              // SR-H-1 (PR #1158): never NULL — the Kyiv business day of the cron run.
+              txDate: resolveTransactionDate(null),
+              ...attribution,
+              salaryOverrideConflict: values.salaryOverrideConflict ?? null,
+            }),
+          )
           .returning({ id: transactions.id })
         return inserted?.id ?? null
       })
@@ -622,7 +633,17 @@ export class SalaryPaymentService {
     }
 
     // Create PENDING salary for JUNIORs on active projects.
-    const juniorReceivers = await this.salaryService.resolveJuniorSalaryReceivers()
+    const { receivers: juniorReceivers, withoutSalary } =
+      await this.salaryService.resolveJuniorSalaryPopulation()
+    // SO2-1 / SR-L-3 (PR #1598): a junior with no resolvable amount gets no row (owner decision
+    // 2026-12-06). The gap report lists them, but no web screen reads it yet (backlog 504), so
+    // the skip is logged too. Ids only: logs are not a PII sink.
+    // Repeats on every run (cron and each ADMIN backfill) by design: it reads no salary rows.
+    for (const jr of withoutSalary) {
+      this.logger.warn(
+        `createMonthlySalaries: no resolvable monthly salary for junior ${jr.id} month=${month} — MISSING_MONTHLY_SALARY`,
+      )
+    }
 
     const juniorFailures: string[] = []
     for (const jr of juniorReceivers) {
@@ -631,6 +652,7 @@ export class SalaryPaymentService {
           receiverId: jr.id,
           amount: jr.monthlySalary,
           projectId: jr.projectId,
+          salaryOverrideConflict: jr.salaryOverrideConflict,
         })
         if (insertedId) {
           await this.lifecycle.afterTransactionCreated(
@@ -657,13 +679,15 @@ export class SalaryPaymentService {
 
   /**
    * POST /api/finance/salary-month-backfill — ADMIN only. Dozapolnenie: closes
-   * this month's gap for whoever `resolveSalaryMonthGap` (== the cron's own
-   * eligibility) says is missing, by re-invoking `createMonthlySalaries` for
+   * this month's gap for whoever `resolveSalaryMonthGap` says is missing and the
+   * cron can accrue, by re-invoking `createMonthlySalaries` for
    * the EXACT SAME month — no separate insert logic, so the idempotency
    * guarantee (initialization marker + ON CONFLICT DO NOTHING) is inherited verbatim,
    * not re-implemented. Returns the POST-backfill gap so the caller sees
    * immediately whether anything is still missing (e.g. a per-employee DB
-   * error the cron's own try/catch already logged).
+   * error the cron's own try/catch already logged). A junior with reason
+   * `MISSING_MONTHLY_SALARY` stays in `missing` after a backfill: the cron
+   * never accrues a row without an amount (PR 5c owner decision).
    */
   async backfillSalaryMonth(
     currentUser: SessionUser,

@@ -22,6 +22,7 @@ import { transactions, users } from '../database/schema'
 import * as schema from '../database/schema'
 import { hasDatabaseUrl } from '../test/require-real-db'
 import { resolveTransactionDate } from './transaction-date.util'
+import { withPeriodMonth } from './period-month.util'
 
 /**
  * #254 review LOW fix (FM-5 guard-test gate) — REAL-controller RBAC integration
@@ -274,16 +275,18 @@ describe.skipIf(!hasDatabaseUrl())(
       const salaryMonth = `${year}-${String(monthNum).padStart(2, '0')}`
       const [tx] = await dbSvc.db
         .insert(transactions)
-        .values({
-          type: 'SALARY',
-          status: 'PENDING',
-          amount: '500',
-          currency: 'USDT',
-          receiverId: JUNIOR.id,
-          createdBy: ADMIN.id,
-          salaryMonth,
-          txDate: resolveTransactionDate(null),
-        })
+        .values(
+          withPeriodMonth({
+            type: 'SALARY',
+            status: 'PENDING',
+            amount: '500',
+            currency: 'USDT',
+            receiverId: JUNIOR.id,
+            createdBy: ADMIN.id,
+            salaryMonth,
+            txDate: resolveTransactionDate(null),
+          }),
+        )
         .returning()
       return tx!.id
     }

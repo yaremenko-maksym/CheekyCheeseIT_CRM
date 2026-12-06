@@ -102,6 +102,10 @@ export const users = pgTable(
     // For DROP: percentage the drop keeps from project income (0-100, default 5).
     // Nullable for non-DROP roles. Drop role - phase 1.
     dropSharePercent: integer('drop_share_percent').default(5),
+    // Manager-role plan PR 5a: a MANAGER's default share of a project's profit (0-100). Nullable,
+    // no default and no backfill: unset means "not configured", and the income snapshot then
+    // records the manager with a null percent. Written only by the ADMIN manager-share setter.
+    managerSharePercent: integer('manager_share_percent'),
     // For JUNIOR/HR: fixed monthly salary (currency set separately)
     monthlySalary: numeric('monthly_salary', { precision: 10, scale: 2 }),
     salaryCurrency: currencyEnum('salary_currency').default('USD'),
@@ -308,6 +312,9 @@ export const teams = pgTable('teams', {
   // SENIOR_INCOME / DROP_INCOME creation time, so historical rows keep
   // their value after edits.
   seniorSharePercentOverride: integer('senior_share_percent_override'),
+  // Manager-role plan PR 5a: overrides the manager's default share for projects of this team's
+  // members (0-100, nullable = no override). ADMIN-only setter.
+  managerSharePercentOverride: integer('manager_share_percent_override'),
   // Soft delete (archived teams hidden from main UI, restorable)
   archivedAt: timestamp('archived_at', { withTimezone: true }),
   createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),

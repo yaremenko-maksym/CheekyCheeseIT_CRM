@@ -32,6 +32,7 @@ import { hasDatabaseUrl } from '../test/require-real-db'
 import { ZodExceptionFilter } from '../zod-exception.filter'
 import { previousSalaryMonthKey } from './salary-month.util'
 import { resolveTransactionDate } from './transaction-date.util'
+import { withPeriodMonth } from './period-month.util'
 
 /**
  * Salary-month gap report + backfill — task-salary-month-gap-and-status (E-5)
@@ -409,37 +410,41 @@ describe.skipIf(!hasDatabaseUrl())(
       ])
 
       // ── Seed an EXISTING SALARY row for HR_COVERED, target month ─────────
-      await db.insert(transactions).values({
-        id: TX_HR_COVERED_SALARY,
-        type: 'SALARY',
-        status: 'PENDING',
-        amount: '1600',
-        currency: 'USD',
-        senderId: null,
-        senderLabel: 'CheekyCheeseIT',
-        receiverId: HR_COVERED.id,
-        salaryMonth: TARGET_MONTH,
-        createdBy: ADMIN.id,
-        txDate: resolveTransactionDate(null),
-      })
+      await db.insert(transactions).values(
+        withPeriodMonth({
+          id: TX_HR_COVERED_SALARY,
+          type: 'SALARY',
+          status: 'PENDING',
+          amount: '1600',
+          currency: 'USD',
+          senderId: null,
+          senderLabel: 'CheekyCheeseIT',
+          receiverId: HR_COVERED.id,
+          salaryMonth: TARGET_MONTH,
+          createdBy: ADMIN.id,
+          txDate: resolveTransactionDate(null),
+        }),
+      )
 
       // ── security-review MED-1: a SALARY row for HR_SOFT_DELETED, then
       // soft-deleted — the receiver must still be excluded from `missing`
       // (backfill cannot actually create a replacement; see the unique
       // index's own comment on why it has no `deleted_at` term).
-      await db.insert(transactions).values({
-        id: TX_HR_SOFT_DELETED_SALARY,
-        type: 'SALARY',
-        status: 'PENDING',
-        amount: '1700',
-        currency: 'USD',
-        senderId: null,
-        senderLabel: 'CheekyCheeseIT',
-        receiverId: HR_SOFT_DELETED.id,
-        salaryMonth: TARGET_MONTH,
-        createdBy: ADMIN.id,
-        txDate: resolveTransactionDate(null),
-      })
+      await db.insert(transactions).values(
+        withPeriodMonth({
+          id: TX_HR_SOFT_DELETED_SALARY,
+          type: 'SALARY',
+          status: 'PENDING',
+          amount: '1700',
+          currency: 'USD',
+          senderId: null,
+          senderLabel: 'CheekyCheeseIT',
+          receiverId: HR_SOFT_DELETED.id,
+          salaryMonth: TARGET_MONTH,
+          createdBy: ADMIN.id,
+          txDate: resolveTransactionDate(null),
+        }),
+      )
       await db
         .update(transactions)
         .set({ deletedAt: new Date() })
@@ -611,10 +616,12 @@ describe.skipIf(!hasDatabaseUrl())(
 
       // security-review MED-2: JUNIOR_MULTI_PROJECT sits on TWO active
       // projects (overrides 1234 and 5678) — must appear EXACTLY ONCE, not
-      // twice, and with ONE of the two amounts (never their sum, 6912).
+      // twice, and never their sum (6912). Manager-role plan PR 5c (AC 2): the
+      // two overrides differ, so the amount is the user's monthlySalary (900),
+      // not whichever override the first membership carried.
       const multiEntries = body.missing.filter((m) => m.userId === JUNIOR_MULTI_PROJECT.id)
       expect(multiEntries).toHaveLength(1)
-      expect([1234, 5678]).toContain(multiEntries[0]?.expectedAmount)
+      expect(multiEntries[0]?.expectedAmount).toBe(900)
     })
 
     // security-review HIGH-2: real end-to-end proof that the DEFAULT (no

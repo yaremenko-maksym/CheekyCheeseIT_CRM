@@ -33,7 +33,7 @@ type StatusFilter = 'ALL' | VacancyStatus
 // `ProjectEditFields` in `projects/$projectId.tsx`.
 export function VacanciesListPage() {
   const { t } = useLingui()
-  const { denied } = useRoleGuard(['ADMIN', 'HR'])
+  const { denied } = useRoleGuard(['ADMIN', 'HR', 'MANAGER'])
 
   const { data: vacancies, isLoading } = useVacancies()
   const [filter, setFilter] = useState<StatusFilter>('ALL')

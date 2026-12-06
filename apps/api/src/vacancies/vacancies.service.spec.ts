@@ -157,12 +157,13 @@ function makeHarness(opts: {
   let insertedRow: VacancyRow | null = null
   let updatedRow: VacancyRow | null = null
   let deletedId: string | null = null
+  let lastFound: VacancyRow | undefined
 
   const db = {
     db: {
       query: {
         vacancies: {
-          findFirst: async (_args: unknown) => findFirstQueue.shift(),
+          findFirst: async (_args: unknown) => (lastFound = findFirstQueue.shift()),
           findMany: async (_args: unknown) => relatedRows,
         },
       },
@@ -186,6 +187,8 @@ function makeHarness(opts: {
               // listPublic(): select().from(vacancies).where(...).orderBy(...).
               where: (_pred: unknown) => ({
                 orderBy: async (_o: unknown) => listRows,
+                // remove(): the row lock re-reads the row the scoped pre-read found.
+                for: async (_mode: string) => (lastFound ? [lastFound] : []),
               }),
             }
           }
@@ -243,6 +246,8 @@ function makeHarness(opts: {
           return undefined
         },
       }),
+      // remove() runs its lock, count and delete in one transaction on this same double.
+      transaction: async <T>(fn: (tx: unknown) => Promise<T>) => fn(db.db),
     },
   }
 

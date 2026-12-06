@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { roleSchema } from './users'
+import { MAX_HR_IDS, roleSchema } from './users'
 import { technicalRoleSchema } from './technical-roles'
 
 export const teamMemberSchema = z.object({
@@ -105,7 +105,7 @@ export const teamAuditLogListSchema = z.object({
 export const createTeamSchema = z.object({
   name: z.string().min(1).max(255),
   seniorId: z.string().uuid(),
-  hrIds: z.array(z.string().uuid()).min(1),
+  hrIds: z.array(z.string().uuid()).min(1).max(MAX_HR_IDS),
   accountantId: z.string().uuid().nullable(),
   telegramChannel: teamTelegramChannelSchema,
 })
@@ -127,6 +127,8 @@ export const updateTeamSchema = z.object({
    * RBAC: ADMIN + HR (HR only when owner of the team) per task AC3.
    */
   seniorSharePercentOverride: z.number().int().min(0).max(100).nullable().optional(),
+  /** Manager-role plan PR 3 (SPEC-M-1, AC 4): ADMIN only; null clears. The service refuses everyone else. */
+  managerId: z.string().uuid().nullable().optional(),
 })
 
 export const addTeamMemberSchema = z.object({

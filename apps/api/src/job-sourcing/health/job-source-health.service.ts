@@ -29,6 +29,7 @@ import {
 import { MAX_CONSECUTIVE_FAILURES } from '../scheduling/due-policy'
 import { classifyHealth } from './classify-health'
 import { runDetectors } from './detectors'
+import { alertStateOf, type StateRef } from './health-alert-policy'
 import { SourceHealthAlertService } from './source-health-alert.service'
 import {
   declaredCapBytesFor,
@@ -47,6 +48,14 @@ const ERROR_SAMPLE_MAX = 500
 export interface DetectorPassResult {
   readonly sources: number
   readonly eventsWritten: number
+}
+
+/** A source's latest TRANSITION: the state it is in, and the event that put it there. */
+interface LatestState {
+  readonly toState: string | null
+  readonly reasonCode: string | null
+  readonly eventId: string
+  readonly at: Date
 }
 
 @Injectable()
@@ -156,11 +165,17 @@ export class JobSourceHealthService {
     // the newest — served by the `(source_id, at DESC)` index, so the read does not grow with the
     // append-only log's row count. `latestStates` is pinned by the integration spec (a source with
     // many events yields a single current-state row).
-    const latestBySource = new Map<string, { toState: string | null; reasonCode: string | null }>()
+    const latestBySource = new Map<string, LatestState>()
     for (const t of await this.latestStates(sourceIds)) {
-      latestBySource.set(t.sourceId, { toState: t.toState, reasonCode: t.reasonCode })
+      latestBySource.set(t.sourceId, {
+        toState: t.toState,
+        reasonCode: t.reasonCode,
+        eventId: t.eventId,
+        at: t.at,
+      })
     }
 
+    const alerts = this.alerts
     let eventsWritten = 0
     for (const source of sources) {
       const runs = runsBySource.get(source.id) ?? []
@@ -184,8 +199,33 @@ export class JobSourceHealthService {
       const verdict = classifyHealth(facts)
       const prev = latestBySource.get(source.id)
       const prevState = prev?.toState ?? null
-      const prevReason = prev?.reasonCode ?? null
-      if (verdict.state === prevState && verdict.reasonCode === prevReason) continue
+      if (
+        prev !== undefined &&
+        verdict.state === prev.toState &&
+        verdict.reasonCode === prev.reasonCode
+      ) {
+        // An unchanged state writes no event, so the second consecutive failure of a FAILING streak
+        // would never alert from the log. It alerts here, keyed on the FAILING event it belongs to:
+        // the repeat passes at the same count find that dedupe key and send nothing.
+        const streak: StateRef = {
+          state: verdict.state,
+          reason: verdict.reasonCode,
+          failures: source.consecutiveFailures,
+        }
+        if (alerts !== undefined && alertStateOf(streak) === 'FAILING') {
+          await db.transaction((tx) =>
+            alerts.alertOnTransition(tx, {
+              eventId: prev.eventId,
+              at: prev.at,
+              sourceId: source.id,
+              sourceName: source.manifestId ?? source.type,
+              to: streak,
+              since: null,
+            }),
+          )
+        }
+        continue
+      }
 
       const latestRun = runs[0]
       const firstBad = firstBadRunId(runs)
@@ -224,8 +264,11 @@ export class JobSourceHealthService {
           at: event.at,
           sourceId: source.id,
           sourceName: source.manifestId ?? source.type,
-          to: { state: verdict.state, reason: verdict.reasonCode },
-          failures: source.consecutiveFailures,
+          to: {
+            state: verdict.state,
+            reason: verdict.reasonCode,
+            failures: source.consecutiveFailures,
+          },
           since: runs.find((r) => r.runId === firstBad)?.startedAt ?? null,
         })
       })
@@ -242,10 +285,12 @@ export class JobSourceHealthService {
    */
   private async latestStates(
     sourceIds: readonly string[],
-  ): Promise<{ sourceId: string; toState: string | null; reasonCode: string | null }[]> {
+  ): Promise<(LatestState & { sourceId: string })[]> {
     return this.database.db
       .selectDistinctOn([jobSourceHealthEvents.sourceId], {
         sourceId: jobSourceHealthEvents.sourceId,
+        eventId: jobSourceHealthEvents.id,
+        at: jobSourceHealthEvents.at,
         toState: jobSourceHealthEvents.toState,
         reasonCode: jobSourceHealthEvents.reasonCode,
       })

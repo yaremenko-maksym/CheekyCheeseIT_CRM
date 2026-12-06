@@ -75,12 +75,16 @@ function makeApplication(overrides: Partial<VacancyApplication> = {}): VacancyAp
   }
 }
 
-function renderCard(application: VacancyApplication) {
+function renderCard(application: VacancyApplication, canDelete?: boolean) {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   return render(
     <I18nTestProvider>
       <QueryClientProvider client={qc}>
-        <CandidateCard vacancyId="vac-1" application={application} />
+        <CandidateCard
+          vacancyId="vac-1"
+          application={application}
+          {...(canDelete === undefined ? {} : { canDelete })}
+        />
       </QueryClientProvider>
     </I18nTestProvider>,
   )
@@ -301,6 +305,12 @@ describe('CandidateCard — delete button accessible name (CI-MUT, fix-round A)'
   it('the delete icon button is named "Видалити відгук" for assistive tech', () => {
     renderCard(makeApplication())
     expect(screen.getByRole('button', { name: 'Видалити відгук' })).toBeInTheDocument()
+  })
+
+  // manager-role plan PR 3b: deleting an application is ADMIN / HR only (it erases the resume file)
+  it('canDelete=false hides the delete button', () => {
+    renderCard(makeApplication(), false)
+    expect(screen.queryByRole('button', { name: 'Видалити відгук' })).not.toBeInTheDocument()
   })
 })
 

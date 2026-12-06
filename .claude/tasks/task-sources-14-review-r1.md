@@ -1,3 +1,6 @@
+> Superseded history (closed task); not a template. Current reviewer output formats:
+> .claude/agents/contracts.md §4.
+
 # Review round 1 — PR #1445 (branch `feat/sources-dice-nofluff`, head 422daa5e6, base `main` @ 4c1d2bc1f)
 
 READ-ONLY. Do not edit, create or commit any file in any checkout. Do not post to GitHub: return your review text.
@@ -36,7 +39,7 @@ adapter); `jsonLdDates` duplicates dates mapping that main does inline in `mapSi
 
 code-reviewer: `Verdict: APPROVE` or `Verdict: BLOCK`
 security-reviewer: `Security Review: APPROVE` or `Security Review: BLOCK`
-spec-reviewer: `Spec Review: PASS` or `Spec Review: FAIL`
+spec-reviewer: `Spec Review: PASS | ISSUES | BLOCK`
 
 Then `Findings: H=<n> M=<n> L=<n> (<total>)`, then one line per finding:
 `<id> | <H/M/L> | <path>:<symbol or line> | <problem> | <smallest fix>`. Real problems only, no style nits, no praise.

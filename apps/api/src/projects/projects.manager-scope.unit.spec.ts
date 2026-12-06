@@ -201,8 +201,13 @@ function listedProject(id: string, managerId: string | null) {
   }
 }
 
-function buildProjects(opts: { list?: unknown[] } = {}) {
+function buildProjects(
+  opts: { list?: unknown[]; lockedDrop?: Record<string, unknown>; manager?: boolean } = {},
+) {
   let capturedValues: Record<string, unknown> | undefined
+  const lockedReads: unknown[] = []
+  let capturedMirror: Record<string, unknown> | undefined
+  let txHandle: unknown
   const db = {
     db: {
       query: {
@@ -212,7 +217,13 @@ function buildProjects(opts: { list?: unknown[] } = {}) {
           findFirst: async () => ({ ...listedProject('proj-new', null), status: 'DRAFT' }),
         },
         teamMembers: { findFirst: async () => null, findMany: async () => [] },
+        projectFinanceSettings: { findFirst: async () => undefined },
       },
+      insert: () => ({
+        values: async (values: Record<string, unknown>) => {
+          capturedMirror = values
+        },
+      }),
       select: () => ({
         from: () => ({
           where: () => Promise.resolve([]),
@@ -220,14 +231,30 @@ function buildProjects(opts: { list?: unknown[] } = {}) {
         }),
       }),
       transaction: async <T>(fn: (tx: unknown) => Promise<T>): Promise<T> =>
-        fn({
-          insert: () => ({
-            values: (values: Record<string, unknown>) => {
-              capturedValues = values
-              return { returning: async () => [{ id: 'proj-new', ...values }] }
-            },
+        fn(
+          (txHandle = {
+            // Round 5 (item 8): the drop row `lockActiveDrop` reads FOR UPDATE inside the create.
+            select: (fields: unknown) => ({
+              from: () => ({
+                where: () => ({
+                  for: async (mode: unknown) => {
+                    lockedReads.push([fields, mode])
+                    // Round 7 (SO-R6-E2): a MANAGER's create locks the senior row first, live.
+                    if (opts.manager && lockedReads.length === 1)
+                      return [{ role: 'SENIOR', archivedAt: null }]
+                    return opts.lockedDrop ? [opts.lockedDrop] : []
+                  },
+                }),
+              }),
+            }),
+            insert: () => ({
+              values: (values: Record<string, unknown>) => {
+                capturedValues = values
+                return { returning: async () => [{ id: 'proj-new', ...values }] }
+              },
+            }),
           }),
-        }),
+        ),
     },
   }
   const approvals = {
@@ -235,6 +262,7 @@ function buildProjects(opts: { list?: unknown[] } = {}) {
     isApprover: vi.fn(async () => false),
     listSubjectIdsForApprover: vi.fn(async () => new Set<string>()),
     getPendingApproverIds: vi.fn(async () => new Map<string, Set<string>>()),
+    getRejectionReasons: vi.fn(async () => new Map<string, string>()),
     getStatus: vi.fn(async () => 'NONE' as const),
   }
   const service = new ProjectsService(
@@ -245,7 +273,15 @@ function buildProjects(opts: { list?: unknown[] } = {}) {
     approvals as never,
     makeNotificationsStub(),
   )
-  return { service, db, values: () => capturedValues }
+  return {
+    service,
+    db,
+    approvals,
+    values: () => capturedValues,
+    mirror: () => capturedMirror,
+    lockedReads,
+    tx: () => txHandle,
+  }
 }
 
 describe('ProjectsService.findAll — MANAGER', () => {
@@ -275,6 +311,61 @@ describe('ProjectsService.findAll — MANAGER', () => {
   })
 })
 
+describe('owner Q2: his own DRAFT / REJECTED project joins his read scope', () => {
+  it.each(['DRAFT', 'REJECTED'])(
+    'assertAccess: his live %s project passes, no approvals lookup',
+    async (status) => {
+      const { svc } = accessService()
+      const approver = (svc as unknown as { approvals: { isApprover: ReturnType<typeof vi.fn> } })
+        .approvals.isApprover
+      await expect(
+        svc.assertAccess(activeProject(MGR, { status }), session('MANAGER', MGR)),
+      ).resolves.toBeUndefined()
+      expect(approver).not.toHaveBeenCalled()
+    },
+  )
+
+  it.each([
+    ['foreign', OTHER_MGR, null],
+    ['unmanaged', null, null],
+    ['his archived', MGR, new Date('2026-11-01')],
+  ])(
+    'assertAccess: a %s DRAFT project is 404 PROJECT_NOT_FOUND',
+    async (_l, managerId, archivedAt) => {
+      const { svc } = accessService()
+      await expect(
+        svc.assertAccess(
+          activeProject(managerId, { status: 'DRAFT', archivedAt }),
+          session('MANAGER', MGR),
+        ),
+      ).rejects.toMatchObject({ status: 404, response: { code: 'PROJECT_NOT_FOUND' } })
+    },
+  )
+
+  it('findAll: lists his DRAFT and REJECTED projects, never a foreign draft, and asks no approvals', async () => {
+    const { service, approvals } = buildProjects({
+      list: [
+        listedProject('mine', MGR),
+        { ...listedProject('mine-draft', MGR), status: 'DRAFT' },
+        { ...listedProject('mine-rejected', MGR), status: 'REJECTED' },
+        { ...listedProject('theirs-draft', OTHER_MGR), status: 'DRAFT' },
+      ],
+    })
+    const res = (await service.findAll(session('MANAGER', MGR))) as { id: string }[]
+    expect(res.map((p) => p.id)).toEqual(['mine', 'mine-draft', 'mine-rejected'])
+    expect(approvals.listSubjectIdsForApprover).not.toHaveBeenCalled()
+  })
+
+  it('findAll: an HR still gets the draft pre-filter', async () => {
+    const { service, approvals } = buildProjects({
+      list: [{ ...listedProject('draft', null), status: 'DRAFT' }],
+    })
+    const res = (await service.findAll(session('HR', 'hr-1'))) as { id: string }[]
+    expect(res).toEqual([])
+    expect(approvals.listSubjectIdsForApprover).toHaveBeenCalledOnce()
+  })
+})
+
 const DTO: CreateProjectDto = {
   name: 'Proj',
   companyName: 'Co',
@@ -289,10 +380,17 @@ describe('ProjectsService.create — manager assignment (AC 6)', () => {
   it('a MANAGER: the staffing check runs on the senior, managerId = me, no team lookup', async () => {
     vi.mocked(isExclusivelyMine).mockReset().mockResolvedValue(true)
     vi.mocked(resolveTeamManagerId).mockReset().mockResolvedValue(OTHER_MGR)
-    const { service, values } = buildProjects()
+    const h = buildProjects({ manager: true })
+    const { service, values } = h
     await service.create(DTO, session('MANAGER', MGR))
+    // Round 6 (SO-R5-E2): once before the transaction, once on it under the senior's row lock.
     expect(vi.mocked(isExclusivelyMine).mock.calls.map((c) => c.slice(1))).toEqual([
       [MGR, SENIOR_ID],
+      [MGR, SENIOR_ID],
+    ])
+    expect(vi.mocked(isExclusivelyMine).mock.calls[1]?.[0]).toEqual({ db: h.tx() })
+    expect(h.lockedReads).toEqual([
+      [{ role: expect.anything(), archivedAt: expect.anything() }, 'update'],
     ])
     expect(values()).toMatchObject({ managerId: MGR })
     expect(resolveTeamManagerId).not.toHaveBeenCalled()
@@ -308,6 +406,32 @@ describe('ProjectsService.create — manager assignment (AC 6)', () => {
     expect(values()).toBeUndefined()
   })
 
+  // Review round 2 on PR #1559 (SO-4): the staffing check runs before any lookup, so an id outside
+  // his scope is a 403 and never tells him whether the user exists (404) or is not a senior (400).
+  it.each([
+    ['an unknown senior id', { seniorId: 'ghost-1' }, ['ghost-1']],
+    ['a drop id that is no DROP', { dropId: 'not-a-drop' }, [SENIOR_ID, 'not-a-drop']],
+  ] as const)(
+    'a MANAGER with %s outside his scope → 403 before any lookup',
+    async (_l, patch, ids) => {
+      vi.mocked(isExclusivelyMine)
+        .mockReset()
+        .mockImplementation(async (_db, _mgr, id) => id === SENIOR_ID)
+      const { service, db, values } = buildProjects()
+      const findUser = vi.fn(async () => undefined)
+      db.db.query.users.findFirst = findUser as never
+      await expect(
+        service.create({ ...DTO, ...patch }, session('MANAGER', MGR)),
+      ).rejects.toMatchObject({
+        status: 403,
+        response: { code: 'MANAGER_USER_NOT_EXCLUSIVE' },
+      })
+      expect(vi.mocked(isExclusivelyMine).mock.calls.map((c) => c[2])).toEqual(ids)
+      expect(findUser).not.toHaveBeenCalled()
+      expect(values()).toBeUndefined()
+    },
+  )
+
   it('the ADMIN: managerId = the manager of the senior / drop team', async () => {
     vi.mocked(isExclusivelyMine).mockReset()
     vi.mocked(resolveTeamManagerId).mockReset().mockResolvedValue(MGR)
@@ -318,6 +442,111 @@ describe('ProjectsService.create — manager assignment (AC 6)', () => {
     expect(isExclusivelyMine).not.toHaveBeenCalled()
   })
 
+  it('owner OQ-3: a MANAGER sets the senior and drop share at create, as the ADMIN does', async () => {
+    vi.mocked(isExclusivelyMine).mockReset().mockResolvedValue(true)
+    const { service, values, mirror } = buildProjects({ manager: true })
+    await service.create(
+      { ...DTO, seniorSharePercentOverride: 35, dropSharePercentOverride: 7 },
+      session('MANAGER', MGR),
+    )
+    expect(values()).toMatchObject({ seniorSharePercentOverride: 35, dropSharePercentOverride: 7 })
+    expect(mirror()).toMatchObject({ seniorSharePercentOverride: 35, updatedBy: MGR })
+  })
+
+  it('owner OQ-2: a MANAGER create with paymentType → 403, nothing inserted', async () => {
+    vi.mocked(isExclusivelyMine).mockReset().mockResolvedValue(true)
+    const { service, values } = buildProjects()
+    await expect(
+      service.create({ ...DTO, paymentType: 'USDT' }, session('MANAGER', MGR)),
+    ).rejects.toMatchObject({ status: 403, response: { code: 'PAYMENT_TYPE_CHANGE_FORBIDDEN' } })
+    expect(values()).toBeUndefined()
+  })
+
+  it('an HR create with a share override is still refused', async () => {
+    const { service, values } = buildProjects()
+    await expect(
+      service.create({ ...DTO, seniorSharePercentOverride: 35 }, session('HR', 'hr-1')),
+    ).rejects.toMatchObject({ status: 403, response: { code: 'SENIOR_SHARE_OVERRIDE_FORBIDDEN' } })
+    expect(values()).toBeUndefined()
+  })
+
+  // Review round 5 on PR #1559 (item 8): the drop is re-read under a row lock inside the create's
+  // transaction. A drop archived or moved out of the DROP role after the lookup before it is
+  // refused there: no project row and no approval.
+  const DROP_ID = 'drop-1'
+  const liveDrop = { id: DROP_ID, role: 'DROP', archivedAt: null }
+  const usersInOrder = (h: ReturnType<typeof buildProjects>) => {
+    h.db.db.query.users.findFirst = vi
+      .fn()
+      .mockResolvedValueOnce({ id: SENIOR_ID, role: 'SENIOR', archivedAt: null })
+      .mockResolvedValueOnce(liveDrop) as never
+  }
+
+  it.each([
+    ['archived', { role: 'DROP', archivedAt: new Date('2026-02-01') }, 'DROP_ARCHIVED'],
+    ['no longer a DROP', { role: 'JUNIOR', archivedAt: null }, 'USER_NOT_DROP'],
+  ] as const)(
+    'a drop %s by the time of the lock → 400, no project, no approval',
+    async (_l, locked, code) => {
+      vi.mocked(resolveTeamManagerId).mockReset().mockResolvedValue(null)
+      const h = buildProjects({ lockedDrop: locked })
+      usersInOrder(h)
+      await expect(
+        h.service.create({ ...DTO, dropId: DROP_ID }, session('ADMIN', 'admin-1')),
+      ).rejects.toMatchObject({ status: 400, response: { code } })
+      expect(h.lockedReads).toEqual([
+        [{ role: expect.anything(), archivedAt: expect.anything() }, 'update'],
+      ])
+      expect(h.values()).toBeUndefined()
+      expect(h.approvals.proposeInTx).not.toHaveBeenCalled()
+    },
+  )
+
+  it('a drop still active under the lock: the project is inserted and both approve', async () => {
+    vi.mocked(resolveTeamManagerId).mockReset().mockResolvedValue(null)
+    const h = buildProjects({ lockedDrop: { role: 'DROP', archivedAt: null } })
+    usersInOrder(h)
+    await h.service.create({ ...DTO, dropId: DROP_ID }, session('ADMIN', 'admin-1'))
+    expect(h.lockedReads).toHaveLength(1)
+    expect(h.values()).toMatchObject({ dropId: DROP_ID })
+    expect(h.approvals.proposeInTx).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({ approverUserIds: [SENIOR_ID, DROP_ID] }),
+    )
+  })
+
+  // Review round 6 on PR #1559 (SO-R5-E2, SO-R5-E4): staff exclusively his at the pre-check but no
+  // longer under the row lock inside the transaction is refused there: no project, no approval.
+  it.each([
+    ['senior', null, SENIOR_ID, [{ role: expect.anything(), archivedAt: expect.anything() }]],
+    [
+      'drop',
+      DROP_ID,
+      DROP_ID,
+      [
+        { role: expect.anything(), archivedAt: expect.anything() },
+        { role: expect.anything(), archivedAt: expect.anything() },
+      ],
+    ],
+  ] as const)(
+    'a MANAGER whose %s stops being exclusively his under the lock → 403, no project, no approval',
+    async (_l, dropId, lostId, locks) => {
+      vi.mocked(resolveTeamManagerId).mockReset()
+      const h = buildProjects({ lockedDrop: { role: 'DROP', archivedAt: null }, manager: true })
+      vi.mocked(isExclusivelyMine)
+        .mockReset()
+        .mockImplementation(async (handle, _mgr, id) => handle.db !== h.tx() || id !== lostId)
+      if (dropId) usersInOrder(h)
+      await expect(
+        h.service.create({ ...DTO, dropId }, session('MANAGER', MGR)),
+      ).rejects.toMatchObject({ status: 403, response: { code: 'MANAGER_USER_NOT_EXCLUSIVE' } })
+      expect(h.lockedReads.map((r) => (r as unknown[])[0])).toEqual(locks)
+      expect(vi.mocked(isExclusivelyMine).mock.calls.at(-1)).toEqual([{ db: h.tx() }, MGR, lostId])
+      expect(h.values()).toBeUndefined()
+      expect(h.approvals.proposeInTx).not.toHaveBeenCalled()
+    },
+  )
+
   it.each(['SENIOR', 'JUNIOR', 'DROP', 'ACCOUNTANT'] as const)(
     'a %s cannot create',
     async (role) => {
@@ -326,4 +555,76 @@ describe('ProjectsService.create — manager assignment (AC 6)', () => {
       expect(values()).toBeUndefined()
     },
   )
+})
+
+// Owner decision 2026-12-06: a drop-project starts with a 20% senior share unless the creator sends
+// one. Literal 20 (not the constant) so a changed constant fails here.
+describe('ProjectsService.create — drop-project senior share default', () => {
+  const DROP_ID = 'drop-1'
+  const withDrop = () => {
+    vi.mocked(resolveTeamManagerId).mockReset().mockResolvedValue(null)
+    const h = buildProjects({ lockedDrop: { role: 'DROP', archivedAt: null } })
+    h.db.db.query.users.findFirst = vi
+      .fn()
+      .mockResolvedValueOnce({ id: SENIOR_ID, role: 'SENIOR', archivedAt: null })
+      .mockResolvedValueOnce({ id: DROP_ID, role: 'DROP', archivedAt: null }) as never
+    return h
+  }
+
+  it('a drop and no override → stores 20 and mirrors it to finance settings', async () => {
+    const h = withDrop()
+    await h.service.create({ ...DTO, dropId: DROP_ID }, session('ADMIN', 'admin-1'))
+    expect(h.values()).toMatchObject({ dropId: DROP_ID, seniorSharePercentOverride: 20 })
+    expect(h.mirror()).toMatchObject({ seniorSharePercentOverride: 20 })
+  })
+
+  it('no drop and no override → null, no mirror (regular project unchanged)', async () => {
+    vi.mocked(resolveTeamManagerId).mockReset().mockResolvedValue(null)
+    const h = buildProjects()
+    await h.service.create(DTO, session('ADMIN', 'admin-1'))
+    expect(h.values()).toMatchObject({ seniorSharePercentOverride: null })
+    expect(h.mirror()).toBeUndefined()
+  })
+
+  it.each([
+    ['33', 33],
+    ['null', null],
+  ] as const)('a drop and an explicit %s override → the explicit value wins', async (_l, v) => {
+    const h = withDrop()
+    await h.service.create(
+      { ...DTO, dropId: DROP_ID, seniorSharePercentOverride: v },
+      session('ADMIN', 'admin-1'),
+    )
+    expect(h.values()).toMatchObject({ seniorSharePercentOverride: v })
+  })
+
+  it.each([
+    ['with a drop', true],
+    ['without a drop', false],
+  ] as const)(
+    'an explicit null override %s still mirrors null to finance settings',
+    async (_l, drop) => {
+      vi.mocked(resolveTeamManagerId).mockReset().mockResolvedValue(null)
+      const h = drop ? withDrop() : buildProjects()
+      await h.service.create(
+        { ...DTO, ...(drop ? { dropId: DROP_ID } : {}), seniorSharePercentOverride: null },
+        session('ADMIN', 'admin-1'),
+      )
+      expect(h.values()).toMatchObject({ seniorSharePercentOverride: null })
+      expect(h.mirror()).toMatchObject({ seniorSharePercentOverride: null })
+    },
+  )
+
+  it('an HR create with a drop (no override sent) gets 20 and no 403', async () => {
+    const spy = vi
+      .spyOn(ProjectAccessService.prototype, 'assertHrCanManageProject')
+      .mockResolvedValue(undefined)
+    try {
+      const h = withDrop()
+      await h.service.create({ ...DTO, dropId: DROP_ID }, session('HR', 'hr-1'))
+      expect(h.values()).toMatchObject({ seniorSharePercentOverride: 20 })
+    } finally {
+      spy.mockRestore()
+    }
+  })
 })

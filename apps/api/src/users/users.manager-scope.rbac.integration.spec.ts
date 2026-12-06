@@ -1,10 +1,3 @@
-import {
-  DEFAULT_RESUME_LAYOUT,
-  EMPTY_RESUME_CONTENT,
-  EMPTY_RESUME_FACTS,
-  EMPTY_RESUME_HEADER,
-  RESUME_TEMPLATE_NAMES,
-} from '@crm/shared'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { hasDatabaseUrl } from '../test/require-real-db'
 import { SENIOR_TECHNICAL_ROLES } from '../test/senior-technical-roles'
@@ -14,6 +7,7 @@ import {
   nsId,
   sweepManagerDeny,
   type ManagerDenyApp,
+  type Session,
 } from '../test/__test-helpers__/manager-deny-app'
 
 /**
@@ -52,29 +46,55 @@ const IN_SCOPE_EXCEPT = {
   'UsersController.getProfile': 'PR 3 grant: the overview card — proved above',
   'UsersController.findAll': 'PR 3 grant: people in scope — proved above',
   'UsersController.createUser': 'PR 3 grant: scoped create — proved above',
+  'UsersController.updateUser': 'PR 3 p2a grant: users.manager-writes.rbac.integration.spec.ts',
+  'UsersController.changeRole': 'PR 3 p2a grant: users.manager-writes.rbac.integration.spec.ts',
+  'UsersController.changeSalary': 'PR 3 p2a grant: users.manager-writes.rbac.integration.spec.ts',
+  'UsersController.cancelSeniorShareChange':
+    'PR 3 p2a item 4: users.manager-writes.rbac.integration.spec.ts',
+  'UsersController.setNote': 'PR 3 p2a grant: users.manager-writes.rbac.integration.spec.ts',
+  'UsersController.archiveUser': 'PR 3 p2a grant: users.manager-writes.rbac.integration.spec.ts',
+  'UsersController.createDrop': 'PR 3 p2a grant: users.manager-drops.rbac.integration.spec.ts',
+  'UsersController.archiveDrop': 'PR 3 p2a grant: users.manager-drops.rbac.integration.spec.ts',
   'SeniorResumesController.getStagedPdf': 'hides the row with 404 (deny spec)',
+  // PR #1580 grants: a MANAGER reads an in-scope senior's resume and writes an exclusively-his one.
+  // `remove` is not granted (CR-H-1) and stays in the sweep.
+  'SeniorResumesController.get':
+    'PR 3b-1 grant: resumes.manager-scope.rbac.integration.spec.ts "read" (in scope 200, foreign/owner 403)',
+  'SeniorResumesController.getSource':
+    'PR 3b-1 grant: resumes.manager-scope.rbac.integration.spec.ts "S20-3 getSource" (foreign/owner 403)',
+  'SeniorResumesController.getPdf':
+    'PR 3b-1 grant: resumes.manager-scope.rbac.integration.spec.ts "S20-3 getPdf" (foreign/owner 403)',
+  'SeniorResumesController.update':
+    'PR 3b-1 grant: resumes.manager-scope.rbac.integration.spec.ts "S20-3 update" (shared/foreign/owner 403, row untouched) + "CR-H-2" (shared under the lock -> 403)',
+  'SeniorResumesController.ingestText':
+    'PR 3b-1 grant: resumes.manager-scope.rbac.integration.spec.ts "S20-3 ingestText" (shared/foreign/owner 403, row untouched) + "CR-H-2" (shared under the lock -> 403)',
+  'SeniorResumesController.updateLayout':
+    'PR 3b-1 grant: resumes.manager-scope.rbac.integration.spec.ts "S20-3 updateLayout" (shared/foreign/owner 403, row untouched) + "CR-H-2" (shared under the lock -> 403)',
+  'SeniorResumesController.updateFacts':
+    'PR 3b-1 grant: resumes.manager-scope.rbac.integration.spec.ts "S20-3 updateFacts" (shared/foreign/owner 403, row untouched) + "CR-H-2" (shared under the lock -> 403)',
+  'SeniorResumesController.updateHeader':
+    'PR 3b-1 grant: resumes.manager-scope.rbac.integration.spec.ts "S20-3 updateHeader" (shared/foreign/owner 403, row untouched) + "CR-H-2" (shared under the lock -> 403)',
+  'SeniorResumesController.updateTemplate':
+    'PR 3b-1 grant: resumes.manager-scope.rbac.integration.spec.ts "write" (his 200, shared/foreign/owner 403) + "CR-H-2" (shared under the lock -> 403)',
+  'SeniorResumesController.submit':
+    'PR 3b-1 grant: resumes.manager-scope.rbac.integration.spec.ts "S20-3 submit" (shared/foreign/owner 403, row untouched)',
+  'SeniorResumesController.editStaged':
+    'PR 3b-1 grant: resumes.manager-scope.rbac.integration.spec.ts "S20-3 editStaged" (shared/foreign/owner 403, row untouched)',
+  'SeniorResumesController.regenerateStaged':
+    'PR 3b-1 grant: resumes.manager-scope.rbac.integration.spec.ts "S20-3 regenerateStaged" (shared/foreign/owner 403, row untouched)',
+  'SeniorResumesController.uploadSource':
+    'PR 3b-1 grant: resumes.manager-scope.rbac.integration.spec.ts "upload" (shared/foreign/owner 403)',
+  'SeniorResumesController.confirm':
+    'PR 3b-1 grant: resumes.manager-scope.rbac.integration.spec.ts "confirm" (shared/foreign/owner 403)',
   'UsersController.approveSeniorShareChange': 'answered by the senior himself (deny spec)',
   'UsersController.rejectSeniorShareChange': 'answered by the senior himself (deny spec)',
-}
-const RUN_ID = '00000000-0000-4000-8000-0000000000a7'
-const RESUME_BODIES = {
-  'SeniorResumesController.update': { content: EMPTY_RESUME_CONTENT },
-  'SeniorResumesController.ingestText': {
-    text: 'Senior engineer, ten years of TypeScript. '.repeat(3),
-  },
-  'SeniorResumesController.updateLayout': { layout: DEFAULT_RESUME_LAYOUT },
-  'SeniorResumesController.updateFacts': { facts: EMPTY_RESUME_FACTS },
-  'SeniorResumesController.updateHeader': { header: EMPTY_RESUME_HEADER },
-  'SeniorResumesController.confirm': { runId: RUN_ID, version: 0 },
-  'SeniorResumesController.editStaged': { runId: RUN_ID, path: 'summary', text: 'Edited text' },
-  'SeniorResumesController.regenerateStaged': { runId: RUN_ID, path: 'summary' },
-  'SeniorResumesController.updateTemplate': { templateName: RESUME_TEMPLATE_NAMES[0] },
 }
 
 const body = (local: string, over: Record<string, unknown> = {}) => ({
   email: `${local}${DOMAIN}`,
   displayName: `Created ${local}`,
   role: 'JUNIOR',
+  legalFullName: 'Шевченко Тарас Григорович',
   ...over,
 })
 const seniorBody = (local: string, over: Record<string, unknown> = {}) =>
@@ -127,6 +147,8 @@ describe.skipIf(!hasDatabaseUrl())('users — MANAGER create over HTTP (PR 3)', 
     await q(`DELETE FROM team_members WHERE team_id = ANY($1::uuid[])`, [TEAMS])
     await q(`DELETE FROM teams WHERE id = ANY($1::uuid[])`, [TEAMS])
     await q(`DELETE FROM senior_resumes WHERE user_id = ANY($1::uuid[])`, [USERS])
+    await q(`DELETE FROM tos_acceptances WHERE user_id = $1`, [HR_A])
+    await q(`DELETE FROM employee_contracts WHERE user_id = $1`, [HR_A])
     await q(`DELETE FROM users WHERE id = ANY($1::uuid[])`, [USERS])
   }
 
@@ -172,6 +194,17 @@ describe.skipIf(!hasDatabaseUrl())('users — MANAGER create over HTTP (PR 3)', 
        VALUES ($1, 'Create A', 'Scope Co', 'Other', now(), $3, 1000, 'ACTIVE', $4),
               ($2, 'Create B', 'Scope Co', 'Other', now(), $5, 1000, 'ACTIVE', $6)`,
       [PROJ_A, PROJ_B, SENIOR_A, app.manager.id, SENIOR_B, app.otherManager.id],
+    )
+    // the HR session passes the onboarding guard the same way the managers do
+    await q(
+      `INSERT INTO employee_contracts (user_id, source_template_id, body_markdown, status, created_by_user_id)
+       VALUES ($1, $2, 'scope spec', 'SIGNED', $3)`,
+      [HR_A, nsId(NS, 3), app.admin.id],
+    )
+    await q(
+      `INSERT INTO tos_acceptances (user_id, tos_version_id)
+       SELECT $1, id FROM tos_versions WHERE is_active ON CONFLICT DO NOTHING`,
+      [HR_A],
     )
     // a resume with a staged PDF, so a resume handler cannot 404 on a missing row first
     await q(
@@ -290,6 +323,30 @@ describe.skipIf(!hasDatabaseUrl())('users — MANAGER create over HTTP (PR 3)', 
     expect(await userByEmail('senior-drop-b')).toBeUndefined()
   })
 
+  it('SPEC-L-5: an HR sends managerId with JOIN_DROP_TEAM → 400 HR_MANAGER_ID_NEW_TEAM_ONLY, nothing written', async () => {
+    const hr: Session = { id: HR_A, email: `${HR_A}@scope.spec`, role: 'HR' }
+    const before = await q(`SELECT manager_id FROM teams WHERE id = $1`, [TEAM_DROP_B])
+    const res = await app.call(
+      hr,
+      'POST',
+      '/api/users',
+      seniorBody('hr-mgr-drop', {
+        teamMode: 'JOIN_DROP_TEAM',
+        dropTeamId: TEAM_DROP_B,
+        managerId: app.manager.id,
+        hrIds: [HR_A],
+      }),
+    )
+    expect(res.status, JSON.stringify(res.body)).toBe(400)
+    expect((res.body as { code?: string }).code).toBe('HR_MANAGER_ID_NEW_TEAM_ONLY')
+    expect(await userByEmail('hr-mgr-drop')).toBeUndefined()
+    expect((await q(`SELECT manager_id FROM teams WHERE id = $1`, [TEAM_DROP_B])).rows).toEqual(
+      before.rows,
+    )
+    const members = await q(`SELECT 1 FROM team_members WHERE team_id = $1`, [TEAM_DROP_B])
+    expect(members.rowCount).toBe(0)
+  })
+
   it('a senior with an HR who is not exclusively his → 403, no user', async () => {
     const res = await app.call(
       app.manager,
@@ -308,6 +365,16 @@ describe.skipIf(!hasDatabaseUrl())('users — MANAGER create over HTTP (PR 3)', 
     expect(deniedReason(res)).toBeNull()
     expect(JSON.stringify(res.body)).toContain('MANAGER_CREATE_ROLE_FORBIDDEN')
     expect(await userByEmail(local)).toBeUndefined()
+  })
+
+  it('no legal full name → 400, as on the ADMIN path, no user', async () => {
+    const res = await app.call(app.manager, 'POST', '/api/users', {
+      ...body('no-legal'),
+      legalFullName: undefined,
+    })
+    expect(res.status).toBe(400)
+    expect(JSON.stringify(res.body)).toContain('LEGAL_FULL_NAME_REQUIRED_FOR_CONTRACT')
+    expect(await userByEmail('no-legal')).toBeUndefined()
   })
 
   it('payout requisites and the personal address in the body are not stored', async () => {
@@ -374,7 +441,8 @@ describe.skipIf(!hasDatabaseUrl())('users — MANAGER create over HTTP (PR 3)', 
   it('list: each manager sees the people in his scope only', async () => {
     const juniorA = (await userByEmail('junior-a'))!.id
     const seniorNew = (await userByEmail('senior-new'))!.id
-    expect(await listed(app.manager)).toEqual([SENIOR_A, HR_A, juniorA, seniorNew].sort())
+    const hrNew = (await userByEmail('hr-new'))!.id // owner Q7: tie-less, created by him
+    expect(await listed(app.manager)).toEqual([SENIOR_A, HR_A, juniorA, seniorNew, hrNew].sort())
     expect(await listed(app.otherManager)).toEqual([SENIOR_B, HR_B].sort())
     const res = await app.call(app.manager, 'GET', '/api/users')
     const row = (res.body as Record<string, unknown>[]).find((u) => u.id === SENIOR_A)
@@ -384,36 +452,63 @@ describe.skipIf(!hasDatabaseUrl())('users — MANAGER create over HTTP (PR 3)', 
     }
   })
 
-  it('profile: a person in his scope opens the overview card only; no team tab', async () => {
+  it('profile: a person in his scope opens the overview, contract and resume tabs with his note, address and legal name; no team tab', async () => {
+    // owner 2026-12-01 (review round 1 on PR #1559, SR-M-1 + the shared note): the legal name, the
+    // registration address and the admin note are open; salary, requisites and googleId are not.
     await q(
-      `UPDATE users SET legal_full_name = 'Zqxlegal Sentinel', admin_note = 'zqx-note-sentinel', registration_address = 'zqx-addr-sentinel', monthly_salary = 98765.43 WHERE id = $1`,
+      `UPDATE users SET legal_full_name = 'Zqxlegal Sentinel', admin_note = 'zqx-note-sentinel', registration_address = 'zqx-addr-sentinel', monthly_salary = 98765.43, wallet_usdt_erc20 = '0x00000000000000000000000000000000000abcde', bank_uah_iban = 'UA903052992990004149123456789', bank_uah_rnokpp = '5550001112', google_id = 'zqx-google-sentinel' WHERE id = $1`,
       [SENIOR_A],
     )
     const res = await app.call(app.manager, 'GET', `/api/users/${SENIOR_A}`)
     expect(res.status, JSON.stringify(res.body)).toBe(200)
     const raw = JSON.stringify(res.body)
-    for (const secret of ['Zqxlegal Sentinel', 'zqx-note-sentinel', 'zqx-addr-sentinel', '98765'])
+    for (const secret of ['98765', 'abcde', '4149123456789', '5550001112', 'zqx-google-sentinel'])
       expect(raw).not.toContain(secret)
     const view = res.body as {
-      user: { id: string; legalFullName?: unknown }
+      user: { id: string; legalFullName?: unknown; registrationAddress?: unknown }
       permissions: { tabs: string[]; actions: string[] }
       data: { overview: { adminNote: unknown } }
     }
     expect(view.user.id).toBe(SENIOR_A)
-    expect(view.permissions.tabs).toEqual(['overview'])
+    // PR 3b part 4: the contract tab (#1581 read grant) and the resume tab (#1580) on a senior.
+    expect(view.permissions.tabs).toEqual(['overview', 'documents', 'contract', 'resume'])
     expect(view.permissions.actions).toEqual([])
-    expect(view.user.legalFullName ?? null).toBeNull()
-    expect(view.data.overview.adminNote).toBeNull()
+    expect(view.user.legalFullName).toBe('Zqxlegal Sentinel')
+    expect(view.user.registrationAddress).toBe('zqx-addr-sentinel')
+    expect(view.data.overview.adminNote).toBe('zqx-note-sentinel')
     const team = await app.call(app.manager, 'GET', `/api/users/${SENIOR_A}/team`)
     expect(deniedReason(team)).toBeNull()
   })
 
-  it('profile: the other manager people and a tie-less user he created are refused', async () => {
-    const tieless = (await userByEmail('hr-new'))!.id
-    for (const id of [SENIOR_B, HR_B, tieless]) {
+  it('profile: contractWrite is true on a senior exclusively his, false once the other manager team shares him', async () => {
+    const fieldsOf = async () => {
+      const res = await app.call(app.manager, 'GET', `/api/users/${SENIOR_A}`)
+      expect(res.status, JSON.stringify(res.body)).toBe(200)
+      return (res.body as { permissions: { tabs: string[]; fields: Record<string, unknown> } })
+        .permissions
+    }
+    expect((await fieldsOf()).fields.contractWrite).toBe(true)
+    await q(`INSERT INTO team_members (team_id, user_id) VALUES ($1, $2)`, [TEAM_B, SENIOR_A])
+    try {
+      const shared = await fieldsOf()
+      // Still readable through TEAM_A, so the contract tab stays; the editor does not.
+      expect(shared.tabs).toContain('contract')
+      expect(shared.fields.contractWrite).toBe(false)
+    } finally {
+      await q(`DELETE FROM team_members WHERE team_id = $1 AND user_id = $2`, [TEAM_B, SENIOR_A])
+    }
+  })
+
+  it('profile: the other manager people are refused; a tie-less user he created opens (owner Q7)', async () => {
+    for (const id of [SENIOR_B, HR_B]) {
       const res = await app.call(app.manager, 'GET', `/api/users/${id}`)
       expect(deniedReason(res), id).toBeNull()
     }
+    const tieless = (await userByEmail('hr-new'))!.id
+    const res = await app.call(app.manager, 'GET', `/api/users/${tieless}`)
+    expect(res.status, JSON.stringify(res.body)).toBe(200)
+    const other = await app.call(app.otherManager, 'GET', `/api/users/${tieless}`)
+    expect(deniedReason(other)).toBeNull()
   })
 
   it('sweep on a senior IN his scope: every other users / credentials / resume handler refuses', async () => {
@@ -427,13 +522,13 @@ describe.skipIf(!hasDatabaseUrl())('users — MANAGER create over HTTP (PR 3)', 
       ],
       {
         except: IN_SCOPE_EXCEPT,
-        bodies: RESUME_BODIES,
         params: { id: SENIOR_A, userId: SENIOR_A },
       },
     )
     expect(unknownKeys).toEqual([])
     expect(failures).toEqual([])
-    expect(swept.length).toBeGreaterThan(35)
+    // 37 before the eight PR 3 p2a grants, 29 before the fourteen PR #1580 resume grants.
+    expect(swept.length).toBe(15)
     const { rows } = await q(`SELECT role::text AS role, archived_at FROM users WHERE id = $1`, [
       SENIOR_A,
     ])

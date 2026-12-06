@@ -119,6 +119,40 @@ export const dropSharePercentSourceSchema = z.enum(['PROJECT', 'USER_DEFAULT'])
 export type DropSharePercentSource = z.infer<typeof dropSharePercentSourceSchema>
 
 /**
+ * Manager-role plan PR 5a. Provenance of the manager share percent snapshotted on an income
+ * transaction (`transactions.manager_share_percent_source`). Same hierarchy as the senior share:
+ *   - `'PROJECT'`      — `projects.managerSharePercentOverride` was set.
+ *   - `'TEAM'`         — exactly one live team of the project's senior / drop, managed by the
+ *                        project's manager, carries `teams.managerSharePercentOverride`.
+ *   - `'USER_DEFAULT'` — fell back to the manager's `users.managerSharePercent`.
+ *   - `'ADMIN'`        — set by ADMIN on the row itself (PR 5c row-level edit of a SALARY or a
+ *                        manager settlement expense).
+ *
+ * Null on a row with no manager, with no percent configured at any level, and on every row
+ * written before the column existed (no backfill).
+ */
+export const managerSharePercentSourceSchema = z.enum(['PROJECT', 'TEAM', 'USER_DEFAULT', 'ADMIN'])
+export type ManagerSharePercentSource = z.infer<typeof managerSharePercentSourceSchema>
+
+/**
+ * Manager-role plan PR 5c (§4.5). The category of an EXPENSE row written after the column existed
+ * (`transactions.expense_category`). Legacy rows keep their free-text category in `receiver_label`.
+ */
+export const expenseCategorySchema = z.enum(['CURRENCY_CONVERSION', 'TRANSFER_FEE', 'TAX', 'OTHER'])
+export type ExpenseCategory = z.infer<typeof expenseCategorySchema>
+
+/**
+ * Manager-role plan PR 5c (§4.5). Who an EXPENSE row is charged to (`transactions.expense_scope`):
+ *   - `'GENERAL'`            — the company; no project, no manager; owner only.
+ *   - `'PROJECT'`            — one project (its net profit); manager share snapshotted from it.
+ *   - `'MANAGER_SETTLEMENT'` — a conversion / fee / tax paid to settle with one manager; no project;
+ *                              snapshots that manager's user default percent.
+ * Null on every row written before the column existed.
+ */
+export const expenseScopeSchema = z.enum(['PROJECT', 'GENERAL', 'MANAGER_SETTLEMENT'])
+export type ExpenseScope = z.infer<typeof expenseScopeSchema>
+
+/**
  * server-text PR3 — the stable CODE stored in `transactions.sender_label` /
  * `receiver_label` when the shared company account is the party (settle-by-
  * company, COMPANY_DEPOSIT, DIVIDEND_TO_ADMIN, company-funded EXPENSE/SALARY).

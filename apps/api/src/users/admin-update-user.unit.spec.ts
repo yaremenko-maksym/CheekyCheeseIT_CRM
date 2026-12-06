@@ -23,6 +23,9 @@ import { getTableName, type SQL } from 'drizzle-orm'
 import { UsersService } from './users.service'
 import { markUserEditDirty } from '../job-sourcing/dirty-producers'
 
+// PR #1559 round 2 (item 7): the MANAGER-gated writes take a required actor.
+const ADMIN_ACTOR = { id: 'test-admin-actor', role: 'ADMIN' } as const
+
 // Backlog 442: the resume re-check flag has its own real-DB spec (resume-recheck-flag.integration.spec).
 vi.mock('../resumes/verification/recheck-flag', () => ({
   markResumeRecheckNeeded: vi.fn().mockResolvedValue(undefined),
@@ -211,7 +214,7 @@ const edit = (
   h: ReturnType<typeof makeHarness>,
   data: AdminUpdateInput,
   ...rest: [actorId?: string | null]
-) => h.service.adminUpdateUser('target-1', data, ...rest)
+) => h.service.adminUpdateUser('target-1', data, rest[0] ?? null, ADMIN_ACTOR)
 
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date'] })
@@ -1099,6 +1102,7 @@ describe('UsersService.adminUpdateUser — SENIOR team composition + team telegr
       'target-1',
       { hrIds: ['hr-1', 'hr-2'], accountantId: undefined },
       'admin-1',
+      ADMIN_ACTOR,
     )
     expect(h.updateSeniorTeamTelegramChannelTx).not.toHaveBeenCalled()
   })
@@ -1111,6 +1115,7 @@ describe('UsersService.adminUpdateUser — SENIOR team composition + team telegr
       'target-1',
       { hrIds: [], accountantId: undefined },
       'admin-1',
+      ADMIN_ACTOR,
     )
   })
 
@@ -1153,6 +1158,7 @@ describe('UsersService.adminUpdateUser — SENIOR team composition + team telegr
       'target-1',
       '@team',
       'admin-1',
+      ADMIN_ACTOR, // round 4 (SR-R4-M-1): the actor reaches the team scope check
     )
     expect(h.reconcileSeniorTeamTx).not.toHaveBeenCalled()
     const h2 = makeHarness(senior())
@@ -1162,6 +1168,7 @@ describe('UsersService.adminUpdateUser — SENIOR team composition + team telegr
       'target-1',
       null,
       'admin-1',
+      ADMIN_ACTOR, // round 4 (SR-R4-M-1): the actor reaches the team scope check
     )
   })
 
@@ -1218,5 +1225,31 @@ describe('UsersService.adminUpdateUser — technical roles (senior roles PR 2)',
     const h = makeHarness({ existing: makeUser({ role: 'SENIOR' }) })
     await expect(edit(h, { displayName: 'New' }, 'admin-1')).resolves.toBeDefined()
     expect(userUpdateSet(h.log)).not.toHaveProperty('technicalRoles')
+  })
+})
+
+// Review round 7 on PR #1559 (SR-R7-L-1): user rows, then team rows, then the advisory lock the
+// dirty mark takes. `archiveDropTeam` locks a team row and then that lock; the reverse here could
+// deadlock against it. The mark still runs on the edit's own transaction, before it commits.
+describe('UsersService.adminUpdateUser — lock order', () => {
+  it('a SENIOR edit: the team writes come before the dirty mark, on the same tx', async () => {
+    const h = makeHarness({
+      existing: makeUser({ role: 'SENIOR' }),
+      updated: [makeUser({ role: 'SENIOR' })],
+    })
+    vi.mocked(markUserEditDirty).mockImplementationOnce(async (...args: unknown[]) => {
+      h.log.push({ op: 'dirty', args })
+    })
+    await edit(h, { hrIds: ['hr-1'], teamTelegramChannel: '@t' }, 'admin-1')
+    const order = ops(h.log).filter((op) =>
+      ['update', 'reconcile', 'telegram', 'dirty', 'tx-end'].includes(op as string),
+    )
+    expect(order).toEqual(['update', 'reconcile', 'telegram', 'dirty', 'tx-end'])
+    expect(h.log.find((e) => e.op === 'dirty')!.args).toEqual([
+      h.tx,
+      'target-1',
+      expect.anything(),
+      expect.anything(),
+    ])
   })
 })

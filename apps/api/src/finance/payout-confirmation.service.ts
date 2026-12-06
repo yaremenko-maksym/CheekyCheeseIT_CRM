@@ -365,6 +365,8 @@ export class PayoutConfirmationService {
         recipientId: recipient.id,
         projectId: payoutTx.projectId,
         payoutRequestId: payoutTx.payoutRequestId,
+        // AC 2: the batch's latest income period, stamped on the PAYOUT at request time.
+        periodMonth: payoutTx.periodMonth,
         txHash: recordedTxHash,
         notes: confirmationNote,
         txDate: confirmationTxDate,

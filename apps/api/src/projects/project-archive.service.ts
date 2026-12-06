@@ -11,6 +11,7 @@ import type { ArchiveImpact, SessionUser } from '@crm/shared'
 import { apiError } from '../common/api-error'
 import { DatabaseService } from '../database/database.service'
 import { projectMembers, projects, teamMembers, teams, users } from '../database/schema'
+import { markSeniorDirty } from '../job-sourcing/dirty-producers'
 import { UsersService } from '../users/users.service'
 import { ProjectAuditLogService } from './project-audit-log.service'
 import { ProjectReadService } from './project-read.service'
@@ -172,6 +173,11 @@ export class ProjectArchiveService {
         },
         tx,
       )
+
+      // R9-M-1: the senior's dirty mark (advisory lock) after the project row and audit writes above.
+      if (cascade && senior?.archivedAt) {
+        await markSeniorDirty(tx, senior.id, 'senior.unarchive')
+      }
 
       // project_members.leftAt intentionally NOT restored.
       return this.read.findOne(id, currentUser)

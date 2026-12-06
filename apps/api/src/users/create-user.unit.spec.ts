@@ -229,6 +229,7 @@ describe('UsersService.createUser — users insert payload', () => {
       techStack: null,
       technicalRoles: [],
       locale: 'uk',
+      seniorSharePercent: 40,
       createdById: 'admin-1',
     })
   })
@@ -300,6 +301,7 @@ describe('UsersService.createUser — users insert payload', () => {
       techStack: null,
       technicalRoles: [],
       locale: 'uk',
+      seniorSharePercent: 40,
       createdById: 'admin-1',
       paymentMethod: 'BANK_UAH_FOP',
       bankUahRecipient: 'ФОП Іваненко',
@@ -348,13 +350,13 @@ describe('UsersService.createUser — users insert payload', () => {
     expect(v.monthlySalary).toBe('0')
   })
 
-  it('monthlySalary null / salaryCurrency / seniorSharePercent omitted -> columns absent', async () => {
+  it('monthlySalary null / salaryCurrency omitted -> columns absent; seniorSharePercent omitted -> app default 40', async () => {
     const h = makeHarness()
     await h.service.createUser(baseInput({ monthlySalary: null }))
     const v = usersInsertValues(h.log)
     expect(v).not.toHaveProperty('monthlySalary')
     expect(v).not.toHaveProperty('salaryCurrency')
-    expect(v).not.toHaveProperty('seniorSharePercent')
+    expect(v.seniorSharePercent).toBe(40)
     expect(v).not.toHaveProperty('legalFullName')
   })
 
@@ -394,6 +396,7 @@ describe('UsersService.createUser — transactional write, audit, invite', () =>
           techStack: null,
           technicalRoles: [],
           locale: 'uk',
+          seniorSharePercent: 40,
           createdById: 'admin-1',
         },
       },

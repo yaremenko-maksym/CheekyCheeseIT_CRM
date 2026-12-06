@@ -19,7 +19,7 @@
  *   - layout / template on DRAFT / FAILED → written, `version` bumped.
  */
 import { BadRequestException, HttpStatus, Injectable, Logger } from '@nestjs/common'
-import { createHash, randomUUID } from 'node:crypto'
+import { randomUUID } from 'node:crypto'
 import {
   and,
   eq,
@@ -37,8 +37,6 @@ import type { PgUpdateSetSource } from 'drizzle-orm/pg-core'
 import {
   DEFAULT_RESUME_LAYOUT,
   EMPTY_RESUME_CONTENT,
-  RESUME_LIMITS,
-  RESUME_TEMPLATE_NAMES,
   checkResumeCompleteness,
   resolveResumeHeader,
   isLatinScript,
@@ -63,8 +61,11 @@ import { describeDbError } from '../../database/pg-errors'
 import { markSeniorResumeDirty } from '../../job-sourcing/dirty-producers'
 import { S3Service } from '../../documents/s3.service'
 import { seniorResumes, teamMembers, users, type SeniorResume } from '../../database/schema'
+import { gatedWrite, type ResumeWriteGate } from '../manager-resume-scope'
 import { resolveTemplateName } from '../resume-typst.service'
 import { hasContact } from './content-gates'
+import { editPathCap, isRegeneratePath, withText } from './staged-paths'
+import { pickTemplateName } from './template-name'
 import { contentToFacts } from './derive-content'
 import {
   CLEARED_RUN,
@@ -81,7 +82,6 @@ import {
   CLEARED_STAGED,
   deleteStagedQuietly,
   loadOwnerContacts,
-  regenerateTarget,
   stagedPdfKey,
   VERIFICATION_DEADLINE_MS,
   VerificationRunner,
@@ -103,38 +103,6 @@ type VerificationDtoFields = Pick<
   | 'staged'
   | 'verificationBusy'
 >
-
-/**
- * An edit path (P10): `summary` or `experience.<i>.bullets.<j>`, in bounds of `content`. Returns
- * the text cap of that path (P8), or `null` when the path names no staged text. Indexes are
- * canonical (no leading zero): the path is stored as sent in `staged_edited_paths`, and every
- * consumer (render-gates `covers`, the regenerate prefix filter, the report) matches it exactly.
- */
-export function editPathCap(path: string, content: ResumeContent): number | null {
-  if (path === 'summary') return RESUME_LIMITS.summary
-  const bullet = /^experience\.(0|[1-9]\d*)\.bullets\.(0|[1-9]\d*)$/u.exec(path)
-  if (!bullet) return null
-  const bullets = content.experience[Number(bullet[1])]?.bullets
-  return bullets !== undefined && Number(bullet[2]) < bullets.length ? RESUME_LIMITS.bullet : null
-}
-
-/** A regenerate path (P10): `summary` or `experience.<i>.bullets`, in bounds of `content`. */
-export function isRegeneratePath(path: string, content: ResumeContent): boolean {
-  const target = regenerateTarget(path)
-  return target === 'summary' || (target !== null && target < content.experience.length)
-}
-
-/** `content` with the text at a valid edit path replaced. */
-function withText(content: ResumeContent, path: string, text: string): ResumeContent {
-  if (path === 'summary') return { ...content, summary: text }
-  const [, i, , j] = path.split('.').map(Number)
-  return {
-    ...content,
-    experience: content.experience.map((item, at) =>
-      at === i ? { ...item, bullets: item.bullets.map((b, k) => (k === j ? text : b)) } : item,
-    ),
-  }
-}
 
 /** True while a run owns the row: every write answers 409 then. */
 export function isVerificationBusy(
@@ -198,26 +166,6 @@ export function draftReset() {
   }
 }
 
-/**
- * The template for a new resume: the catalog name least used among the
- * senior's team members, ties broken by `sha256(userId) mod 4` (spec §6) —
- * the walk starts at that catalog index, so neighbours differ deterministically.
- */
-export function pickTemplateName(
-  counts: Partial<Record<ResumeTemplateName, number>>,
-  userId: string,
-): ResumeTemplateName {
-  const hash = createHash('sha256').update(userId).digest('hex')
-  const start = Number(BigInt(`0x${hash}`) % BigInt(RESUME_TEMPLATE_NAMES.length))
-  const order = [
-    ...RESUME_TEMPLATE_NAMES.slice(start),
-    // Stryker disable next-line MethodExpression: equivalent — only the first least-used name is read, and a whole catalog after the tail repeats names already met
-    ...RESUME_TEMPLATE_NAMES.slice(0, start),
-  ]
-  const least = Math.min(...order.map((name) => counts[name] ?? 0))
-  return order.find((name) => (counts[name] ?? 0) === least) ?? 'classic'
-}
-
 @Injectable()
 export class ResumeVerificationService {
   private readonly logger = new Logger(ResumeVerificationService.name)
@@ -229,10 +177,16 @@ export class ResumeVerificationService {
   ) {}
 
   /** PUT facts: bump `version`, DRAFT, staged cleared; also disowns an extraction in flight. */
-  async saveFacts(row: SeniorResume, facts: ResumeFacts, viewerId: string): Promise<SeniorResume> {
+  async saveFacts(
+    row: SeniorResume,
+    facts: ResumeFacts,
+    viewerId: string,
+    gate?: ResumeWriteGate,
+  ): Promise<SeniorResume> {
     const validated = resumeFactsSchema.parse(facts)
     // Senior roles PR 4: new facts are new resume skills; the dirty row commits with them.
     const [updated] = await this.db.db.transaction(async (tx) => {
+      await gate?.(tx)
       const rows = await tx
         .update(seniorResumes)
         .set({
@@ -260,13 +214,23 @@ export class ResumeVerificationService {
   }
 
   /** PUT template — the status rule for a look change, see `writeLook`. */
-  setTemplate(row: SeniorResume, name: ResumeTemplateName, viewerId: string) {
-    return this.writeLook(row, { templateName: name }, viewerId)
+  setTemplate(
+    row: SeniorResume,
+    name: ResumeTemplateName,
+    viewerId: string,
+    gate?: ResumeWriteGate,
+  ) {
+    return this.writeLook(row, { templateName: name }, viewerId, gate)
   }
 
   /** PUT layout — the status rule for a look change, see `writeLook`. */
-  setLayout(row: SeniorResume, layout: ResumeLayoutOptions, viewerId: string) {
-    return this.writeLook(row, { layout: normalizeResumeLayout(layout) }, viewerId)
+  setLayout(
+    row: SeniorResume,
+    layout: ResumeLayoutOptions,
+    viewerId: string,
+    gate?: ResumeWriteGate,
+  ) {
+    return this.writeLook(row, { layout: normalizeResumeLayout(layout) }, viewerId, gate)
   }
 
   /**
@@ -278,6 +242,7 @@ export class ResumeVerificationService {
     row: SeniorResume,
     look: { layout?: ResumeLayoutOptions; templateName?: ResumeTemplateName },
     viewerId: string,
+    gate?: ResumeWriteGate,
   ): Promise<SeniorResume> {
     const stamp = { updatedByUserId: viewerId, updatedAt: new Date() }
     // SO20-2 [owner 2026-11-14]: a catalog pick makes the catalog template active in every status,
@@ -313,15 +278,17 @@ export class ResumeVerificationService {
       set = { ...look, ...source, version: sql`${seniorResumes.version} + 1`, ...stamp }
     }
 
-    const [updated] = await this.db.db
-      .update(seniorResumes)
-      .set(set)
-      .where(
-        verified
-          ? and(lookWriteGuard(row), notInArray(seniorResumes.status, EXTRACTION_BUSY))
-          : lookWriteGuard(row),
-      )
-      .returning()
+    const [updated] = await gatedWrite(this.db, gate, (conn) =>
+      conn
+        .update(seniorResumes)
+        .set(set)
+        .where(
+          verified
+            ? and(lookWriteGuard(row), notInArray(seniorResumes.status, EXTRACTION_BUSY))
+            : lookWriteGuard(row),
+        )
+        .returning(),
+    )
     if (!updated) return this.resolveMiss(row.id)
     if (row.verificationStatus === 'AWAITING_CONFIRM') {
       await this.deleteStagedObject(row.stagedPdfS3Key)
@@ -485,6 +452,7 @@ export class ResumeVerificationService {
     displayName: string,
     viewerId: string,
     telegram: string | null = null,
+    gate?: ResumeWriteGate,
   ): Promise<SeniorResume> {
     if (row.templateSource !== null) {
       throw apiError('RESUME_CUSTOM_TEMPLATE', HttpStatus.UNPROCESSABLE_ENTITY)
@@ -504,6 +472,7 @@ export class ResumeVerificationService {
     // Senior roles PR 4: this write can adopt a legacy row's mapped facts (a facts write), so it
     // commits with the roster dirty row.
     const [updated] = await this.db.db.transaction(async (tx) => {
+      await gate?.(tx)
       const rows = await tx
         .update(seniorResumes)
         .set({
@@ -563,6 +532,7 @@ export class ResumeVerificationService {
     viewerId: string,
     pdfFingerprint: string,
     owner: Parameters<typeof renderOwnerKey>[0],
+    gate?: ResumeWriteGate,
   ): Promise<SeniorResume> {
     this.assertNoExtraction(row)
     // The fingerprint was taken from this read, so it must be the staged result being confirmed.
@@ -575,6 +545,8 @@ export class ResumeVerificationService {
     }
     const now = new Date()
     const result = await this.db.db.transaction(async (tx) => {
+      // PR 3b round 1: a MANAGER's lock on the same users row comes first, so the order holds.
+      await gate?.(tx)
       // Backlog 442: the owner again, under FOR SHARE, so an identity edit cannot commit between
       // this check and the UPDATE (its locked read is FOR NO KEY UPDATE: they conflict). Users first,
       // then the resume: the order of `markResumeRecheckNeeded`, so the two never deadlock.
@@ -661,6 +633,7 @@ export class ResumeVerificationService {
     row: SeniorResume,
     input: EditStagedFieldInput,
     viewerId: string,
+    gate?: ResumeWriteGate,
   ): Promise<SeniorResume> {
     const staged = this.stagedOf(row, input.runId)
     // A path that names no text has no room: any text is over it.
@@ -681,10 +654,17 @@ export class ResumeVerificationService {
       })
     }
     const edited = this.editedPathsOf(row).filter((e) => e.path !== input.path)
-    return this.startStagedRun(row, input.runId, 'staged-edit', input.path, {
-      stagedContent: withText(staged, input.path, input.text),
-      stagedEditedPaths: [...edited, { path: input.path, userId: viewerId }],
-    })
+    return this.startStagedRun(
+      row,
+      input.runId,
+      'staged-edit',
+      input.path,
+      {
+        stagedContent: withText(staged, input.path, input.text),
+        stagedEditedPaths: [...edited, { path: input.path, userId: viewerId }],
+      },
+      gate,
+    )
   }
 
   /**
@@ -695,14 +675,22 @@ export class ResumeVerificationService {
   async regenerateStagedField(
     row: SeniorResume,
     input: RegenerateStagedFieldInput,
+    gate?: ResumeWriteGate,
   ): Promise<SeniorResume> {
     const staged = this.stagedOf(row, input.runId)
     if (!isRegeneratePath(input.path, staged)) throw new BadRequestException()
-    return this.startStagedRun(row, input.runId, 'item', input.path, {
-      stagedEditedPaths: this.editedPathsOf(row).filter(
-        (e) => e.path !== input.path && !e.path.startsWith(`${input.path}.`),
-      ),
-    })
+    return this.startStagedRun(
+      row,
+      input.runId,
+      'item',
+      input.path,
+      {
+        stagedEditedPaths: this.editedPathsOf(row).filter(
+          (e) => e.path !== input.path && !e.path.startsWith(`${input.path}.`),
+        ),
+      },
+      gate,
+    )
   }
 
   /**
@@ -746,33 +734,36 @@ export class ResumeVerificationService {
     kind: 'staged-edit' | 'item',
     path: string,
     staged: PgUpdateSetSource<typeof seniorResumes>,
+    gate?: ResumeWriteGate,
   ): Promise<SeniorResume> {
     const runId = randomUUID()
-    const [updated] = await this.db.db
-      .update(seniorResumes)
-      .set({
-        ...staged,
-        // The result this run replaces, kept for an infra failure (FR-A-2). The read matches the
-        // row: staged columns change only with the run id this UPDATE matches.
-        stagedPrevious: stagedSnapshot(row),
-        verificationStatus: 'QUEUED',
-        verificationRunId: runId,
-        verificationKind: kind,
-        verificationTargetPath: path,
-        verificationBaseVersion: sql`${seniorResumes.version}`,
-        verificationQueuedAt: new Date(),
-        verificationStartedAt: null,
-        verificationErrorCode: null,
-      })
-      .where(
-        and(
-          eq(seniorResumes.id, row.id),
-          eq(seniorResumes.verificationRunId, seenRunId),
-          eq(seniorResumes.verificationStatus, 'AWAITING_CONFIRM'),
-          notInArray(seniorResumes.status, EXTRACTION_BUSY),
-        ),
-      )
-      .returning()
+    const [updated] = await gatedWrite(this.db, gate, (conn) =>
+      conn
+        .update(seniorResumes)
+        .set({
+          ...staged,
+          // The result this run replaces, kept for an infra failure (FR-A-2). The read matches the
+          // row: staged columns change only with the run id this UPDATE matches.
+          stagedPrevious: stagedSnapshot(row),
+          verificationStatus: 'QUEUED',
+          verificationRunId: runId,
+          verificationKind: kind,
+          verificationTargetPath: path,
+          verificationBaseVersion: sql`${seniorResumes.version}`,
+          verificationQueuedAt: new Date(),
+          verificationStartedAt: null,
+          verificationErrorCode: null,
+        })
+        .where(
+          and(
+            eq(seniorResumes.id, row.id),
+            eq(seniorResumes.verificationRunId, seenRunId),
+            eq(seniorResumes.verificationStatus, 'AWAITING_CONFIRM'),
+            notInArray(seniorResumes.status, EXTRACTION_BUSY),
+          ),
+        )
+        .returning(),
+    )
     if (!updated) throw apiError('RESUME_CONFIRM_STALE', HttpStatus.CONFLICT)
     void this.runner.run(row.id, runId)
     return updated

@@ -149,9 +149,10 @@ export async function createDropProjectViaAPI(
     rate: opts.rate ?? 5000,
     currency: opts.currency ?? 'USDT',
     startDate: opts.startDate ?? new Date().toISOString(),
-    ...(opts.seniorSharePercentOverride !== undefined && {
-      seniorSharePercentOverride: opts.seniorSharePercentOverride,
-    }),
+    // Absent -> explicit null: the API now gives a drop-project 20% when the key is
+    // missing, and every caller here expects the senior's user-level share.
+    seniorSharePercentOverride:
+      opts.seniorSharePercentOverride === undefined ? null : opts.seniorSharePercentOverride,
     ...(opts.paymentType !== undefined && { paymentType: opts.paymentType }),
     ...(opts.dropSharePercentOverride !== undefined && {
       dropSharePercentOverride: opts.dropSharePercentOverride,

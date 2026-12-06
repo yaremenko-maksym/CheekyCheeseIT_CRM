@@ -1,0 +1,40 @@
+-- =============================================================================
+-- Telemetry — `main_thread_stall` UX-event kind
+-- =============================================================================
+--
+-- APPLY:
+--   psql -v ON_ERROR_STOP=1 --single-transaction < <this file>
+--
+-- Context
+-- -------
+-- The web client now reports main-thread stalls: a heartbeat timer that fires
+-- late by a gap >= 1000 ms is sent as a `main_thread_stall` event to
+-- POST /api/telemetry/events (route = pathname, duration_ms = the gap, no PII).
+-- Trigger: an iOS report of the whole UI freezing after a receipt upload in the
+-- create-transaction dialog; there was no client-side signal to measure it.
+--
+-- This migration adds ONE label to the existing `telemetry_event_type` enum.
+-- Nothing else changes shape.
+--
+-- Why a top-level `ALTER TYPE`, not inside a `DO $$` block
+-- ----------------------------------------------------------------------------
+-- Postgres refuses `ALTER TYPE … ADD VALUE` from a function or procedural
+-- block. `ADD VALUE IF NOT EXISTS` makes the statement itself idempotent.
+--
+-- Ordering vs the image
+-- ---------------------
+-- Must be applied BEFORE the API image that accepts `main_thread_stall`
+-- serves traffic: `TelemetryEventsService` inserts a batch in ONE statement,
+-- so a single row with an unknown label fails the whole batch.
+--
+-- How to apply
+-- ------------
+--   docker compose -f docker-compose.prod.yml exec -T postgres psql \
+--     -U "$POSTGRES_USER" -d "$POSTGRES_DB" -v ON_ERROR_STOP=1 --single-transaction \
+--     < apps/api/drizzle/manual/2026-12-02_telemetry_main_thread_stall.sql
+--
+-- Rollback: not needed. An unused enum label is harmless; Postgres cannot
+-- drop a single label without recreating the type.
+-- =============================================================================
+
+ALTER TYPE telemetry_event_type ADD VALUE IF NOT EXISTS 'main_thread_stall';

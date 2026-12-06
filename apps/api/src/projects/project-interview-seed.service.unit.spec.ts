@@ -112,6 +112,15 @@ describe('ProjectInterviewSeedService', () => {
     expect(inserted[0]).toMatchObject({ managerId: 'mgr-1' })
   })
 
+  it('PR 3b-1: a MANAGER hire is his project; the team-manager lookup is skipped', async () => {
+    vi.mocked(resolveTeamManagerId).mockClear()
+    const { seed, inserted } = makeSeed()
+    const manager = { id: 'mgr-self', role: 'MANAGER' } as unknown as SessionUser
+    await seed.createFromInterview(interview, manager)
+    expect(inserted[0]).toMatchObject({ managerId: 'mgr-self' })
+    expect(resolveTeamManagerId).not.toHaveBeenCalled()
+  })
+
   it('copies every interview note onto the project', async () => {
     const { seed, inserted } = makeSeed()
     const full = {

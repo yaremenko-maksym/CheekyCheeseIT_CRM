@@ -38,8 +38,9 @@ import { hasDatabaseUrl } from '../test/require-real-db'
  *         the unified project pool is not narrowed to the caller's own — ADR
  *         D3 / AC11).
  *   AC3 — the non-USDT route (`createAdminIncome`) books NO obligation at
- *         all, even when the project has a drop bound (that drop declares
- *         their own DROP_INCOME separately — booking here would double it).
+ *         all. Since manager-role PR 5b it refuses a project with a drop bound
+ *         outright, in every period (FINANCE_DROP_PROJECT_ADMIN_INCOME_FORBIDDEN):
+ *         that drop declares their own DROP_INCOME, and this route books no drop cut.
  *   AC6 (PRIMARY TEST OF THE TASK) — the amount the web banner PREDICTS
  *         (`roundShareAmount`, `@crm/shared` — the exact same import the
  *         component uses, not a re-derivation) equals the amount the server
@@ -93,8 +94,7 @@ const ADMIN_OWN_USDT_PROJECT = 'be550000-0000-4000-bb00-000000000001'
 // by MAKSYM only because the unified pool includes ANY USDT project (ADR D3),
 // not just the caller's own. BOTH senior and drop IOUs are expected.
 const THIRD_PARTY_USDT_PROJECT = 'be550000-0000-4000-bb00-000000000002'
-// ADMIN_OWN_FOP_PROJECT: non-USDT, but STILL has a drop bound — proves AC3
-// (createAdminIncome books nothing) is not vacuously true for lack of a drop.
+// ADMIN_OWN_FOP_PROJECT: non-USDT, with a drop bound — createAdminIncome refuses it (AC3, PR 5b).
 const ADMIN_OWN_FOP_PROJECT = 'be550000-0000-4000-bb00-000000000003'
 const MY_PROJECT_IDS = [ADMIN_OWN_USDT_PROJECT, THIRD_PARTY_USDT_PROJECT, ADMIN_OWN_FOP_PROJECT]
 
@@ -399,18 +399,27 @@ describe.skipIf(!hasDatabaseUrl())(
       expect(parseFloat(dropObls[0]!.amount)).toBe(predictedDrop)
     })
 
-    // ── AC3: non-USDT project books NOTHING, even with a drop bound ────────────
-    it('AC3: createAdminIncome on a non-USDT project books NO obligation — even though the project has a drop bound', async () => {
-      const income = await svc.createAdminIncome(
-        {
-          projectId: ADMIN_OWN_FOP_PROJECT,
-          amount: 500,
-          currency: 'USD',
-          receiptExternalUrl: 'https://example.com/receipt.png',
-        },
-        ADMIN_MAKSYM,
-      )
-      expect(income.type).toBe('ADMIN_INCOME')
+    // ── AC3: a project with a drop bound is refused, nothing is written ──────
+    it('AC3: createAdminIncome on a project with a drop bound is refused; no income, no obligation', async () => {
+      await expect(
+        svc.createAdminIncome(
+          {
+            projectId: ADMIN_OWN_FOP_PROJECT,
+            amount: 500,
+            currency: 'USD',
+            receiptExternalUrl: 'https://example.com/receipt.png',
+          },
+          ADMIN_MAKSYM,
+        ),
+      ).rejects.toMatchObject({
+        status: 400,
+        response: expect.objectContaining({ code: 'FINANCE_DROP_PROJECT_ADMIN_INCOME_FORBIDDEN' }),
+      })
+      const written = await dbSvc.db
+        .select({ id: transactions.id })
+        .from(transactions)
+        .where(eq(transactions.projectId, ADMIN_OWN_FOP_PROJECT))
+      expect(written).toHaveLength(0)
       expect(await obligationsFor(DROP.id)).toHaveLength(0)
       expect(await obligationsFor(MAKSYM_ID)).toHaveLength(0)
     })

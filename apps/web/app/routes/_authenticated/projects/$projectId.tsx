@@ -171,7 +171,7 @@ function ProjectDetailPage() {
               <PendingShareApprovalBanner
                 projectId={project.id}
                 currentPercent={
-                  project.seniorSharePercentOverride ?? project.seniorSharePercentDefault ?? 26
+                  project.seniorSharePercentOverride ?? project.seniorSharePercentDefault ?? 40
                 }
                 pending={project.pendingSeniorShare}
               />

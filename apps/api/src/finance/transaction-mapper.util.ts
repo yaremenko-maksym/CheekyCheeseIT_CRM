@@ -25,6 +25,7 @@ export type TxWithRelations = Transaction & {
  * identity-redaction surface of the finance module.
  */
 export function mapTx(tx: TxWithRelations, viewer: SessionUser) {
+  const hidesSeniorSnapshot = tx.type === 'DROP_INCOME' || tx.type === 'ADMIN_INCOME'
   // Only ADMIN may see the real identity of an internal company
   // party. All other roles get the brand + null id (RBAC, not CSS-hiding).
   const privileged = viewer.role === 'ADMIN'
@@ -89,15 +90,20 @@ export function mapTx(tx: TxWithRelations, viewer: SessionUser) {
     // FK-dependent approximation from payoutRequestId.
     dropCascadeOrigin: tx.dropCascadeOrigin,
     payoutRequest: tx.payoutRequest ?? null,
-    seniorSharePercent: tx.seniorSharePercent,
+    // Manager-role plan PR 5b: DROP_INCOME / ADMIN_INCOME rows now keep a senior% snapshot for the
+    // payout. It is not their own share (the web reads this field as the row's share), so the DTO
+    // keeps them null as before.
+    seniorSharePercent: hidesSeniorSnapshot ? null : tx.seniorSharePercent,
     // task-team-senior-share-override. Snapshot source of the % above.
     // Legacy rows (created before column existed) return null and the UI
     // hides the source badge.
-    seniorSharePercentSource: ((
-      tx as Transaction & {
-        seniorSharePercentSource?: string | null
-      }
-    ).seniorSharePercentSource ?? null) as 'PROJECT' | 'TEAM' | 'USER_DEFAULT' | null,
+    seniorSharePercentSource: hidesSeniorSnapshot
+      ? null
+      : (((
+          tx as Transaction & {
+            seniorSharePercentSource?: string | null
+          }
+        ).seniorSharePercentSource ?? null) as 'PROJECT' | 'TEAM' | 'USER_DEFAULT' | null),
     receiptDocumentId: tx.receiptDocumentId,
     receiptExternalUrl: tx.receiptExternalUrl,
     txHash: tx.txHash,
@@ -160,6 +166,12 @@ export function mapTx(tx: TxWithRelations, viewer: SessionUser) {
     deletedAt: tx.deletedAt ? tx.deletedAt.toISOString() : null,
     deletedBy: tx.deletedBy ?? null,
     deletionReason: tx.deletionReason ?? null,
+    // Manager-role plan PR 5c (AC 2, AC 4). ADMIN only, null for every other viewer: the expense
+    // classification and the salary override conflict flag are management data. A MANAGER also
+    // gets null through the `mapTxForManager` allowlist.
+    expenseCategory: privileged ? (tx.expenseCategory ?? null) : null,
+    expenseScope: privileged ? (tx.expenseScope ?? null) : null,
+    salaryOverrideConflict: privileged ? (tx.salaryOverrideConflict ?? null) : null,
   }
 }
 

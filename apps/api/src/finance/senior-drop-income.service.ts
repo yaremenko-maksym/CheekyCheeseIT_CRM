@@ -14,6 +14,15 @@ import { resolveDropShare } from './drop-share-resolver'
 import { resolveTransactionDateWithPolicy } from './transaction-date-policy'
 import { findActiveTeamsForUser } from './active-teams.util'
 import { assertReceiptDocumentBindable } from './receipt.util'
+import { kyivPeriodMonth, withPeriodMonth } from './period-month.util'
+import {
+  NO_SENIOR_CUT,
+  isManagerOwnedProject,
+  readDropCutSnapshot,
+  readSeniorCutSnapshot,
+  shareSnapshotColumns,
+} from './income-share-snapshot.util'
+import { resolveManagerShareSnapshot } from './manager-share-snapshot.util'
 
 /**
  * Self-declared income creation: `createSeniorIncome` (SENIOR_INCOME) and
@@ -130,7 +139,7 @@ export class SeniorDropIncomeService {
     //     ↓  (null)
     //   exactly-one active team.seniorSharePercentOverride for this senior
     //     ↓  (null / ambiguous)
-    //   users.seniorSharePercent (fallback 26)
+    //   users.seniorSharePercent (fallback 40)
     //
     // The legacy `projectFinanceSettings.seniorSharePercentOverride` mirror
     // is preserved for back-compat — the projects module keeps both columns
@@ -158,46 +167,66 @@ export class SeniorDropIncomeService {
 
     let tx: typeof transactions.$inferSelect | undefined
     try {
-      ;[tx] = await this.db.db
-        .insert(transactions)
-        .values({
-          type: 'SENIOR_INCOME',
-          status: 'PENDING',
-          amount: String(data.amount),
-          currency: data.currency as 'USDT' | 'USD' | 'EUR' | 'UAH',
-          senderId: null,
-          senderLabel: project.companyName,
-          receiverId: currentUser.id,
-          projectId: data.projectId,
-          seniorSharePercent: resolved.value,
-          seniorSharePercentSource: resolved.source,
-          // backlog 73/A-3: persist the key so
-          // uq_transactions_senior_income_idempotency_key enforces
-          // single-income-per-key as a DB-level backstop for concurrent
-          // submits that slip past the early-SELECT above.
-          idempotencyKey: data.idempotencyKey,
-          receiptDocumentId: data.receiptDocumentId ?? null,
-          receiptExternalUrl: data.receiptExternalUrl ?? null,
-          notes: data.notes ?? null,
-          // SR-809-H-1 / owner decision D-2: ONE server-side policy decides
-          // whether this date is allowed at all. EXECUTED — an income records
-          // money already received, so it may be backdated inside the window
-          // but never moved into the future. Scenario 1 of the finding is a
-          // SENIOR declaring a missed month late: that is now refused past the
-          // window instead of silently restating a reported month.
-          // No `backdateReason` is passed ON PURPOSE (security-review LOW): this
-          // endpoint is self-service, so the actor is SENIOR or DROP, and neither
-          // is exempt from the backdating window under D-2 — a reason could never
-          // be consumed here. Same reasoning as `submitDeposit` and
-          // `createPayoutRequest`: a parameter that cannot change any outcome
-          // lies about what the code does.
-          txDate: resolveTransactionDateWithPolicy(data.txDate, {
-            role: currentUser.role,
-            flow: 'EXECUTED',
-          }).txDate,
-          createdBy: currentUser.id,
+      // Manager-role plan PR 5a (AC 2): the manager share is resolved on the insert's own
+      // transaction, so the project and manager rows are read inside it (#1578).
+      ;[tx] = await this.db.db.transaction(async (dbtx) => {
+        const managerShare = await resolveManagerShareSnapshot(dbtx, project.id)
+        // SR-809-H-1 / owner decision D-2 — see the txDate comment below.
+        const { txDate } = resolveTransactionDateWithPolicy(data.txDate, {
+          role: currentUser.role,
+          flow: 'EXECUTED',
         })
-        .returning()
+        // Manager-role plan PR 5b (AC 1): a new-period income also snapshots the drop%
+        // (0 without a drop). Senior% is 0 on a manager-owned project (owner decision
+        // 2026-12-03); a legacy period keeps writing only the senior%.
+        const shareSnapshots = await shareSnapshotColumns(
+          kyivPeriodMonth(txDate),
+          { seniorSharePercent: resolved.value, seniorSharePercentSource: resolved.source },
+          async () => ({
+            senior: isManagerOwnedProject(project) ? NO_SENIOR_CUT : resolved,
+            drop: await readDropCutSnapshot(this.db.db, project),
+          }),
+        )
+        return dbtx
+          .insert(transactions)
+          .values(
+            withPeriodMonth({
+              type: 'SENIOR_INCOME',
+              status: 'PENDING',
+              amount: String(data.amount),
+              currency: data.currency as 'USDT' | 'USD' | 'EUR' | 'UAH',
+              senderId: null,
+              senderLabel: project.companyName,
+              receiverId: currentUser.id,
+              projectId: data.projectId,
+              ...shareSnapshots,
+              ...managerShare,
+              // backlog 73/A-3: persist the key so
+              // uq_transactions_senior_income_idempotency_key enforces
+              // single-income-per-key as a DB-level backstop for concurrent
+              // submits that slip past the early-SELECT above.
+              idempotencyKey: data.idempotencyKey,
+              receiptDocumentId: data.receiptDocumentId ?? null,
+              receiptExternalUrl: data.receiptExternalUrl ?? null,
+              notes: data.notes ?? null,
+              // SR-809-H-1 / owner decision D-2: ONE server-side policy decides
+              // whether this date is allowed at all. EXECUTED — an income records
+              // money already received, so it may be backdated inside the window
+              // but never moved into the future. Scenario 1 of the finding is a
+              // SENIOR declaring a missed month late: that is now refused past the
+              // window instead of silently restating a reported month.
+              // No `backdateReason` is passed ON PURPOSE (security-review LOW): this
+              // endpoint is self-service, so the actor is SENIOR or DROP, and neither
+              // is exempt from the backdating window under D-2 — a reason could never
+              // be consumed here. Same reasoning as `submitDeposit` and
+              // `createPayoutRequest`: a parameter that cannot change any outcome
+              // lies about what the code does.
+              txDate,
+              createdBy: currentUser.id,
+            }),
+          )
+          .returning()
+      })
     } catch (err) {
       // backlog 73/A-3 race: two concurrent submits with the SAME key both
       // miss the early-SELECT (it runs outside any lock); A commits, B's
@@ -323,47 +352,68 @@ export class SeniorDropIncomeService {
 
     let tx: typeof transactions.$inferSelect | undefined
     try {
-      ;[tx] = await this.db.db
-        .insert(transactions)
-        .values({
-          type: 'DROP_INCOME',
-          status: 'PENDING',
-          amount: String(data.amount),
-          currency: data.currency as 'USDT' | 'USD' | 'EUR' | 'UAH',
-          senderId: null,
-          senderLabel: project.companyName,
-          receiverId: currentUser.id,
-          recipientId: currentUser.id,
-          projectId: data.projectId,
-          dropSharePercent: resolvedDrop.value,
-          dropSharePercentSource: resolvedDrop.source,
-          // backlog 73/A-3: persist the key so
-          // uq_transactions_drop_income_idempotency_key enforces
-          // single-income-per-key as a DB-level backstop for concurrent
-          // submits that slip past the early-SELECT above.
-          idempotencyKey: data.idempotencyKey,
-          receiptDocumentId: data.receiptDocumentId ?? null,
-          receiptExternalUrl: data.receiptExternalUrl ?? null,
-          notes: data.notes ?? null,
-          // SR-809-H-1 / owner decision D-2: ONE server-side policy decides
-          // whether this date is allowed at all. EXECUTED — an income records
-          // money already received, so it may be backdated inside the window
-          // but never moved into the future. Scenario 1 of the finding is a
-          // SENIOR declaring a missed month late: that is now refused past the
-          // window instead of silently restating a reported month.
-          // No `backdateReason` is passed ON PURPOSE (security-review LOW): this
-          // endpoint is self-service, so the actor is SENIOR or DROP, and neither
-          // is exempt from the backdating window under D-2 — a reason could never
-          // be consumed here. Same reasoning as `submitDeposit` and
-          // `createPayoutRequest`: a parameter that cannot change any outcome
-          // lies about what the code does.
-          txDate: resolveTransactionDateWithPolicy(data.txDate, {
-            role: currentUser.role,
-            flow: 'EXECUTED',
-          }).txDate,
-          createdBy: currentUser.id,
+      // Manager-role plan PR 5a (AC 2): the manager share is resolved on the insert's own
+      // transaction, so the project and manager rows are read inside it (#1578).
+      ;[tx] = await this.db.db.transaction(async (dbtx) => {
+        const managerShare = await resolveManagerShareSnapshot(dbtx, project.id)
+        // SR-809-H-1 / owner decision D-2 — see the txDate comment below.
+        const { txDate } = resolveTransactionDateWithPolicy(data.txDate, {
+          role: currentUser.role,
+          flow: 'EXECUTED',
         })
-        .returning()
+        // Manager-role plan PR 5b (AC 1): a new-period income also snapshots the senior%
+        // the company owes the project's senior — 0 for an ADMIN senior or a manager-owned
+        // project (owner decision 2026-12-03). Read on the base connection, like the senior
+        // share everywhere else (team memberships are committed data).
+        const shareSnapshots = await shareSnapshotColumns(
+          kyivPeriodMonth(txDate),
+          { dropSharePercent: resolvedDrop.value, dropSharePercentSource: resolvedDrop.source },
+          async () => ({
+            senior: await readSeniorCutSnapshot(this.db.db, project),
+            drop: resolvedDrop,
+          }),
+        )
+        return dbtx
+          .insert(transactions)
+          .values(
+            withPeriodMonth({
+              type: 'DROP_INCOME',
+              status: 'PENDING',
+              amount: String(data.amount),
+              currency: data.currency as 'USDT' | 'USD' | 'EUR' | 'UAH',
+              senderId: null,
+              senderLabel: project.companyName,
+              receiverId: currentUser.id,
+              recipientId: currentUser.id,
+              projectId: data.projectId,
+              ...shareSnapshots,
+              ...managerShare,
+              // backlog 73/A-3: persist the key so
+              // uq_transactions_drop_income_idempotency_key enforces
+              // single-income-per-key as a DB-level backstop for concurrent
+              // submits that slip past the early-SELECT above.
+              idempotencyKey: data.idempotencyKey,
+              receiptDocumentId: data.receiptDocumentId ?? null,
+              receiptExternalUrl: data.receiptExternalUrl ?? null,
+              notes: data.notes ?? null,
+              // SR-809-H-1 / owner decision D-2: ONE server-side policy decides
+              // whether this date is allowed at all. EXECUTED — an income records
+              // money already received, so it may be backdated inside the window
+              // but never moved into the future. Scenario 1 of the finding is a
+              // SENIOR declaring a missed month late: that is now refused past the
+              // window instead of silently restating a reported month.
+              // No `backdateReason` is passed ON PURPOSE (security-review LOW): this
+              // endpoint is self-service, so the actor is SENIOR or DROP, and neither
+              // is exempt from the backdating window under D-2 — a reason could never
+              // be consumed here. Same reasoning as `submitDeposit` and
+              // `createPayoutRequest`: a parameter that cannot change any outcome
+              // lies about what the code does.
+              txDate,
+              createdBy: currentUser.id,
+            }),
+          )
+          .returning()
+      })
     } catch (err) {
       // backlog 73/A-3 race: same shape as createSeniorIncome's own catch —
       // match on the CONSTRAINT NAME so an unrelated collision on this table

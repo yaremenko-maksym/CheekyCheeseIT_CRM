@@ -1,4 +1,4 @@
-import { and, eq, inArray, isNotNull, isNull, or } from 'drizzle-orm'
+import { and, eq, inArray, isNotNull, isNull, notExists, or } from 'drizzle-orm'
 import type { DatabaseService } from '../database/database.service'
 import type { DrizzleTx } from '../database/types'
 import { projectMembers, projects, teamMembers, teams, users } from '../database/schema'
@@ -10,7 +10,12 @@ import { projectMembers, projects, teamMembers, teams, users } from '../database
  * = me`), plus the senior, the drop and the active members of my non-archived projects
  * (`projects.managerId = me`; owner Q1: archived ones are out of scope, drafts included). Himself
  * excluded. His own `team_members` row grants nothing (`TEAMMATE_ROLES` excludes MANAGER).
+ * Owner Q7 (2026-11-30): plus the users he created (`createdById = me`) who have no tie at all —
+ * the same "no tie" `isExclusivelyMine` uses, so whom he reads matches whom he writes.
  */
+/** A database handle or a transaction (review round 1 on PR #1559: the checks also run in a tx). */
+export type ScopeDb = { db: DatabaseService['db'] | DrizzleTx }
+
 export type ManagerScope = {
   readableUserIds: Set<string>
 }
@@ -38,7 +43,7 @@ export async function getManagerScope(
   const liveTeamIds = myTeams.filter(isLive).map((t) => t.id)
   const liveProjectIds = liveProjects.map((p) => p.id)
 
-  const [teamRows, memberRows] = await Promise.all([
+  const [teamRows, memberRows, createdRows] = await Promise.all([
     liveTeamIds.length
       ? db.db
           .select({ userId: teamMembers.userId })
@@ -53,10 +58,64 @@ export async function getManagerScope(
             and(inArray(projectMembers.projectId, liveProjectIds), isNull(projectMembers.leftAt)),
           )
       : Promise.resolve([]),
+    createdUntiedUsers(db, managerId),
   ])
   return {
-    readableUserIds: buildReadableUserIds(managerId, liveProjects, [...teamRows, ...memberRows]),
+    readableUserIds: buildReadableUserIds(managerId, liveProjects, [
+      ...teamRows,
+      ...memberRows,
+      ...createdRows,
+    ]),
   }
+}
+
+/** Owner Q7: users he created with no active tie (no live team, no live project as senior / drop / member). */
+function createdUntiedUsers(db: DatabaseService, managerId: string): Promise<{ userId: string }[]> {
+  return db.db
+    .select({ userId: users.id })
+    .from(users)
+    .where(
+      and(
+        eq(users.createdById, managerId),
+        notExists(
+          db.db
+            .select()
+            .from(teamMembers)
+            .innerJoin(teams, eq(teams.id, teamMembers.teamId))
+            .where(
+              and(
+                eq(teamMembers.userId, users.id),
+                isNull(teamMembers.leftAt),
+                isNull(teams.archivedAt),
+              ),
+            ),
+        ),
+        notExists(
+          db.db
+            .select()
+            .from(projects)
+            .where(
+              and(
+                or(eq(projects.seniorId, users.id), eq(projects.dropId, users.id)),
+                isNull(projects.archivedAt),
+              ),
+            ),
+        ),
+        notExists(
+          db.db
+            .select()
+            .from(projectMembers)
+            .innerJoin(projects, eq(projects.id, projectMembers.projectId))
+            .where(
+              and(
+                eq(projectMembers.userId, users.id),
+                isNull(projectMembers.leftAt),
+                isNull(projects.archivedAt),
+              ),
+            ),
+        ),
+      ),
+    )
 }
 
 /**
@@ -81,7 +140,7 @@ export async function getManagerProjectIds(
  * MANAGER target is never mine.
  */
 export async function isExclusivelyMine(
-  db: DatabaseService,
+  db: ScopeDb,
   managerId: string,
   userId: string,
 ): Promise<boolean> {
@@ -122,6 +181,71 @@ export async function isExclusivelyMine(
       ),
   ])
   return decideExclusive(managerId, target, [...teamTies, ...ownedProjects, ...memberProjects])
+}
+
+/**
+ * `isExclusivelyMine` for a set of users in four queries instead of four per user (CR-M-1 on PR
+ * #1593: the board selector). Same predicate; the write gates keep the single-user form.
+ */
+export async function exclusivelyMineIds(
+  db: ScopeDb,
+  managerId: string,
+  userIds: readonly string[],
+): Promise<Set<string>> {
+  if (userIds.length === 0) return new Set()
+  const targets = (
+    await db.db
+      .select({ id: users.id, role: users.role, createdById: users.createdById })
+      .from(users)
+      .where(inArray(users.id, [...userIds]))
+  ).filter((t) => isPlaceableTarget(t.role))
+  if (targets.length === 0) return new Set()
+  const ids = targets.map((t) => t.id)
+
+  const [teamTies, ownedProjects, memberProjects] = await Promise.all([
+    db.db
+      .select({ userId: teamMembers.userId, managerId: teams.managerId })
+      .from(teamMembers)
+      .innerJoin(teams, eq(teams.id, teamMembers.teamId))
+      .where(
+        and(inArray(teamMembers.userId, ids), isNull(teamMembers.leftAt), isNull(teams.archivedAt)),
+      ),
+    db.db
+      .select({
+        seniorId: projects.seniorId,
+        dropId: projects.dropId,
+        managerId: projects.managerId,
+      })
+      .from(projects)
+      .where(
+        and(
+          or(inArray(projects.seniorId, ids), inArray(projects.dropId, ids)),
+          isNull(projects.archivedAt),
+        ),
+      ),
+    db.db
+      .select({ userId: projectMembers.userId, managerId: projects.managerId })
+      .from(projectMembers)
+      .innerJoin(projects, eq(projects.id, projectMembers.projectId))
+      .where(
+        and(
+          inArray(projectMembers.userId, ids),
+          isNull(projectMembers.leftAt),
+          isNull(projects.archivedAt),
+        ),
+      ),
+  ])
+  const ties = groupTies([
+    ...teamTies,
+    ...ownedProjects.flatMap((p) => [
+      { userId: p.seniorId, managerId: p.managerId },
+      { userId: p.dropId, managerId: p.managerId },
+    ]),
+    ...memberProjects,
+  ])
+  return new Set(
+    targets.filter((t) => decideExclusive(managerId, t, ties.get(t.id) ?? [])).map((t) => t.id),
+  )
 }
 
 /**
@@ -185,6 +309,18 @@ export function decideExclusive(
 ): boolean {
   if (ties.length === 0) return target.createdById === managerId
   return ties.every((t) => t.managerId === managerId)
+}
+
+/** Tie rows per user (a row without a user — a project with no drop — is dropped). */
+export function groupTies(
+  rows: readonly { userId: string | null; managerId: string | null }[],
+): Map<string, { managerId: string | null }[]> {
+  const byUser = new Map<string, { managerId: string | null }[]>()
+  for (const r of rows) {
+    if (r.userId === null) continue
+    byUser.set(r.userId, [...(byUser.get(r.userId) ?? []), { managerId: r.managerId }])
+  }
+  return byUser
 }
 
 /** Exactly one distinct manager is the answer; none or several give NULL (ADMIN assigns). */

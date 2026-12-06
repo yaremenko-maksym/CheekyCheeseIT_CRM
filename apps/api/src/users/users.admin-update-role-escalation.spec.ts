@@ -25,6 +25,9 @@ import type { UsersAccessService } from './users-access.service'
 import { UsersService } from './users.service'
 import { makeNotificationsStub } from '../notifications/__test-helpers__/notifications-stub'
 
+// PR #1559 round 2 (item 7): the MANAGER-gated writes take a required actor.
+const ADMIN_ACTOR = { id: 'test-admin-actor', role: 'ADMIN' } as const
+
 // Backlog 442: the resume re-check flag has its own real-DB spec (resume-recheck-flag.integration.spec).
 vi.mock('../resumes/verification/recheck-flag', () => ({
   markResumeRecheckNeeded: vi.fn().mockResolvedValue(undefined),
@@ -151,7 +154,7 @@ describe('UsersService.adminUpdateUser — MED: role-escalation guard bypass (PA
     const service = makeUsersService(db)
 
     await expect(
-      service.adminUpdateUser(SENIOR_ID, { role: 'ADMIN' }, ADMIN_ID),
+      service.adminUpdateUser(SENIOR_ID, { role: 'ADMIN' }, ADMIN_ID, ADMIN_ACTOR),
     ).rejects.toMatchObject({
       response: expect.objectContaining({ code: 'ADMIN_ROLE_ASSIGNMENT_FORBIDDEN' }),
     })
@@ -164,7 +167,7 @@ describe('UsersService.adminUpdateUser — MED: role-escalation guard bypass (PA
     const service = makeUsersService(db)
 
     await expect(
-      service.adminUpdateUser(SENIOR_ID, { role: 'DROP' }, ADMIN_ID),
+      service.adminUpdateUser(SENIOR_ID, { role: 'DROP' }, ADMIN_ID, ADMIN_ACTOR),
     ).rejects.toMatchObject({
       response: expect.objectContaining({ code: 'DROP_ROLE_CHANGE_VIA_DEDICATED_ENDPOINT' }),
     })
@@ -183,6 +186,7 @@ describe('UsersService.adminUpdateUser — MED: role-escalation guard bypass (PA
       ADMIN_ID,
       { role: 'ADMIN', displayName: 'New Name' },
       ADMIN_ID,
+      ADMIN_ACTOR,
     )
     expect(result.displayName).toBe('New Name')
   })
@@ -199,6 +203,7 @@ describe('UsersService.adminUpdateUser — MED: role-escalation guard bypass (PA
       juniorId,
       { role: 'SENIOR', technicalRoles: ['BACKEND_ENGINEER'] },
       ADMIN_ID,
+      ADMIN_ACTOR,
     )
     expect(result.role).toBe('SENIOR')
   })

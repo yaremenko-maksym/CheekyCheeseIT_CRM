@@ -2,12 +2,14 @@ import { HttpStatus } from '@nestjs/common'
 import { and, eq } from 'drizzle-orm'
 import { apiError } from '../common/api-error'
 import type { DatabaseService } from '../database/database.service'
-import { userEmails, type User } from '../database/schema'
+import { userEmails, users, type User } from '../database/schema'
 import { markUserEditDirty } from '../job-sourcing/dirty-producers'
 import type { DrizzleTx } from '../database/types'
 import { assertEmailAvailable } from './user-emails.util'
 import {
+  assertAdminTargetEditableForRoleChange,
   assertAdminTargetEditableForUpdate,
+  assertAssignableRole,
   assertAssignableRoleOnChange,
   assertSeniorOnlyRoles,
   assertSeniorRoleFloor,
@@ -16,6 +18,12 @@ import {
 import { buildAdminUserUpdateSet } from './user-update.util'
 import { assertAvatarDocument } from './user-avatar.util'
 import { updateUserRow } from './user-write.util'
+import {
+  assertActorMayWriteUser,
+  assertManagerDropRoleChange,
+  lockAndAssertActorMayWriteUser,
+  type WriteActor,
+} from './manager-user-writes'
 import { markResumeRecheckNeeded } from '../resumes/verification/recheck-flag'
 
 type AppRole = 'ADMIN' | 'SENIOR' | 'JUNIOR' | 'HR' | 'DROP' | 'MANAGER'
@@ -55,6 +63,17 @@ export interface AdminUpdateUserInput {
   registrationAddress?: string | null | undefined
 }
 
+/** `PATCH /users/me/requisites` (and the ADMIN requisites edit): one payout method at a time. */
+export interface RequisitesInput {
+  paymentMethod: 'USDT_ERC20' | 'BANK_UAH_FOP'
+  walletUsdtErc20?: string
+  walletUsdtLabel?: string | null
+  bankUahRecipient?: string
+  bankUahIban?: string
+  bankUahRnokpp?: string
+  bankUahBankName?: string | null
+}
+
 /**
  * Helpers SHARED with other `UsersService` writers (`createUser`, `createDrop`) or owned by sibling
  * collaborators. They stay implemented once and are passed in as bound callbacks.
@@ -78,12 +97,14 @@ export interface AdminUserUpdateHelpers {
     seniorId: string,
     data: { hrIds?: string[] | undefined },
     actorId: string | null,
+    actor: WriteActor,
   ): Promise<void>
   updateSeniorTeamTelegramChannelTx(
     tx: DrizzleTx,
     seniorId: string,
     value: string | null,
     actorId: string | null,
+    actor: WriteActor,
   ): Promise<void>
 }
 
@@ -91,6 +112,8 @@ export interface AdminUserUpdateHelpers {
  * Admin edit of a user (`PATCH /users/:id`), extracted verbatim from `UsersService.adminUpdateUser`.
  * Behavior-preserving leaf move: guard order, the single transaction and its write order
  * (users row -> share proposal -> WORK email -> team reconcile -> telegram channel) are unchanged.
+ * `changeRole`, `setAdminNote` and `updateRequisites` moved here verbatim from `UsersService` too
+ * (review round 2 on PR #1559, CR2-M-1: the facade stays under 800 lines).
  */
 export class AdminUserUpdateService {
   constructor(
@@ -101,8 +124,11 @@ export class AdminUserUpdateService {
   async adminUpdateUser(
     id: string,
     data: AdminUpdateUserInput,
-    actorId: string | null = null,
+    actorId: string | null,
+    actor: WriteActor,
   ): Promise<User> {
+    // Review round 1 on PR #1559 (CR-M-2): the MANAGER scope gate, also here in the service.
+    await assertActorMayWriteUser(this.db, actor, id)
     // ut-10/11: ADMIN protection. Fetch the existing row first so we can apply
     // role-aware guards before any UPDATE statement.
     const existing = await this.helpers.findById(id)
@@ -184,6 +210,13 @@ export class AdminUserUpdateService {
     // saved but team comms lost) would leave inconsistent state on the
     // critical comms field — atomicity matters here.
     const updated = await this.db.db.transaction(async (tx) => {
+      // Review round 2 on PR #1559 (SR-L-1): the MANAGER gate again, under the row lock.
+      const lockedRole = await lockAndAssertActorMayWriteUser(tx, actor, id)
+      // Round 6 (SO-R5-6): the role read under the lock is the one every check above used.
+      assertRoleUnchangedUnderLock(lockedRole, existing.role)
+      // Review round 3 on PR #1559 (SR-L-5): the drop role-change gate reads under the same lock,
+      // from the role read under it (round 4, SO-R3-2).
+      await assertManagerDropRoleChange({ db: tx }, actor, id, lockedRole, data.role)
       // task-archived-user-completeness (AC2): routed through `updateUserRow`
       // so this endpoint refuses exactly what `PATCH /:id/role` refuses. Note
       // it refuses on an ACTUAL change only — an admin fixing an archived
@@ -193,7 +226,6 @@ export class AdminUserUpdateService {
       // Backlog 442: before the UPDATE, so its locked read sees the values this write replaces.
       await markResumeRecheckNeeded(tx, id, set)
       const u = await updateUserRow(tx, id, existing, set)
-      await markUserEditDirty(tx, id, existing, set)
 
       // task-pending-share (position 5): a requested base-share change opens
       // a proposal instead of writing `seniorSharePercent` directly — see
@@ -239,6 +271,7 @@ export class AdminUserUpdateService {
             hrIds: data.hrIds,
           },
           actorId,
+          actor,
         )
       }
 
@@ -249,12 +282,113 @@ export class AdminUserUpdateService {
           u.id,
           data.teamTelegramChannel,
           actorId,
+          actor,
         )
       }
 
+      // Round 7 (SR-R7-L-1): last, after the team writes, so the order is user, team, advisory lock.
+      await markUserEditDirty(tx, id, existing, set)
       return u
     })
 
     return updated
+  }
+
+  async updateRequisites(id: string, data: RequisitesInput): Promise<User> {
+    const set: Record<string, unknown> = {
+      paymentMethod: data.paymentMethod,
+      updatedAt: new Date(),
+    }
+    if (data.paymentMethod === 'USDT_ERC20') {
+      set.walletUsdtErc20 = data.walletUsdtErc20 ?? null
+      set.walletUsdtLabel = data.walletUsdtLabel ?? null
+      set.bankUahRecipient = null
+      set.bankUahIban = null
+      set.bankUahRnokpp = null
+      set.bankUahBankName = null
+    } else {
+      set.bankUahRecipient = data.bankUahRecipient ?? null
+      set.bankUahIban = data.bankUahIban ?? null
+      set.bankUahRnokpp = data.bankUahRnokpp ?? null
+      set.bankUahBankName = data.bankUahBankName ?? null
+      set.walletUsdtErc20 = null
+      set.walletUsdtLabel = null
+    }
+    const rows = await this.db.db.update(users).set(set).where(eq(users.id, id)).returning()
+    const updated = rows[0]
+    if (!updated) throw apiError('USER_NOT_FOUND', HttpStatus.NOT_FOUND)
+    return updated
+  }
+
+  async changeRole(
+    id: string,
+    role: User['role'],
+    actorId: string,
+    actor: WriteActor,
+  ): Promise<User> {
+    // SEC-03 (MED): privilege-escalation guards. These mirror the protections in
+    // adminUpdateUser and createUser so that the lightweight PATCH /:id/role
+    // endpoint cannot be used to bypass them.
+
+    // (1)+(2) ADMIN pool fixed; DROP only via POST /users/drops.
+    assertAssignableRole(role)
+    // Review round 1 on PR #1559 (CR-M-2): the MANAGER scope gate, also here in the service.
+    await assertActorMayWriteUser(this.db, actor, id)
+
+    const existing = await this.helpers.findById(id)
+    if (!existing) throw apiError('USER_NOT_FOUND', HttpStatus.NOT_FOUND)
+
+    // (3)+(4) ADMIN targets are never editable here (another ADMIN / self-demotion).
+    assertAdminTargetEditableForRoleChange(existing, actorId)
+    // A MANAGER's own role is frozen too (into MANAGER is refused above).
+    assertAssignableRoleOnChange(role, existing.role)
+
+    // SENIOR role floor — only when the user BECOMES a SENIOR here, against the stored roles.
+    if (existing.role !== 'SENIOR') assertSeniorRoleFloor(role, existing.technicalRoles)
+
+    // (5) task-archived-user-completeness (AC2): an archived user's role is
+    // frozen. Guards (1)–(4) are about privilege; this one is about money —
+    // the role is half of what the salary cron reads to mint a new PENDING
+    // salary, so flipping a dismissed employee back to JUNIOR/HR re-opens an
+    // accrual they cannot earn. Enforced in `updateUserRow`, not inline, so
+    // `PATCH /:id` (adminUpdateUser) cannot disagree with `PATCH /:id/role`.
+    const set = { role, updatedAt: new Date() }
+    return this.db.db.transaction(async (tx) => {
+      const lockedRole = await lockAndAssertActorMayWriteUser(tx, actor, id) // SR-L-1, under the lock
+      assertRoleUnchangedUnderLock(lockedRole, existing.role) // SO-R5-6
+      await assertManagerDropRoleChange({ db: tx }, actor, id, lockedRole, role) // SR-L-5, SO-R3-2
+      const updated = await updateUserRow(tx, id, existing, set)
+      await markUserEditDirty(tx, id, existing, set) // r5 4.6 S5: in the write's tx
+      return updated
+    })
+  }
+
+  async setAdminNote(id: string, note: string | null, actor: WriteActor): Promise<User> {
+    await assertActorMayWriteUser(this.db, actor, id)
+    return this.db.db.transaction(async (tx) => {
+      await lockAndAssertActorMayWriteUser(tx, actor, id) // SR-L-1: the MANAGER gate, under the lock
+      const rows = await tx
+        .update(users)
+        .set({ adminNote: note, updatedAt: new Date() })
+        .where(eq(users.id, id))
+        .returning()
+      const updated = rows[0]
+      if (!updated) throw apiError('USER_NOT_FOUND', HttpStatus.NOT_FOUND)
+      return updated
+    })
+  }
+}
+
+/**
+ * Review round 6 on PR #1559 (SO-R5-6): a MANAGER write locks the user row and reads his role under
+ * the lock (`lockedRole`; `undefined` for other actors, who take no lock there). A role changed since
+ * `existing` was read makes the checks made on `existing.role` stale: refuse, the caller retries.
+ */
+function assertRoleUnchangedUnderLock(
+  lockedRole: User['role'] | undefined,
+  role: User['role'],
+): void {
+  if (lockedRole !== undefined && lockedRole !== role) {
+    throw apiError('FINANCE_ROW_STATE_CHANGED_WHILE_EDITING', HttpStatus.CONFLICT)
   }
 }

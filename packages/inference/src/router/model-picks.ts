@@ -1,5 +1,6 @@
 import { isValidProviderModelId } from '../internal/model-id'
 import { MANAGED_LIST_TARGET } from './managed-models'
+import { modelSizeB } from './router'
 import {
   BUSY_DEAD_DAYS,
   PROMOTION_STREAK,
@@ -11,6 +12,13 @@ import {
 /** The floor of a managed model's context window; a model under it cannot take a chunk (§3.4). */
 // shortcut: fixed floor, tie to local chunk size when 5.4c-6 lands
 export const MIN_MANAGED_CONTEXT = 16_000
+
+/**
+ * The smallest OpenRouter model (billions of parameters, read from its id) the daily pick may add:
+ * a 1.7B free model failed every real call with `INVALID_OUTPUT` (prod 2026-12-02). An id with no
+ * size token stays allowed; a model already on the list is not removed by this floor.
+ */
+export const MIN_OPENROUTER_ADD_B = 10
 
 export type ModelVerdict = 'alive' | 'dead' | 'transient' | 'unknown'
 
@@ -260,7 +268,11 @@ export function pickListedModels(args: {
       (m) =>
         m.context !== undefined &&
         !currentIds.has(m.id) &&
-        isValidProviderModelId(args.provider, m.id),
+        isValidProviderModelId(args.provider, m.id) &&
+        !(
+          args.provider === 'openrouter' &&
+          (modelSizeB(m.id) ?? MIN_OPENROUTER_ADD_B) < MIN_OPENROUTER_ADD_B
+        ),
     )
     .sort((a, b) => b.context! - a.context!)
   return [...kept, ...(addition === undefined ? [] : [addition.id])].slice(0, MANAGED_LIST_TARGET)

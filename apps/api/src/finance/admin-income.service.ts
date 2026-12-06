@@ -17,6 +17,14 @@ import { resolveSeniorShareSnapshot } from './senior-share-snapshot.util'
 import { backdateAuditRow } from './transaction-date-audit.util'
 import { resolveTransactionDateWithPolicy } from './transaction-date-policy'
 import { TransactionLifecycleService } from './transaction-lifecycle.service'
+import { kyivPeriodMonth, periodMonthAtInsert, withPeriodMonth } from './period-month.util'
+import { resolveManagerShareSnapshot } from './manager-share-snapshot.util'
+import {
+  NO_DROP_CUT,
+  NO_SENIOR_CUT,
+  owesSeniorCut,
+  shareSnapshotColumns,
+} from './income-share-snapshot.util'
 
 /**
  * Admin income recording: the ADMIN_INCOME write paths (`createAdminIncome` for
@@ -128,6 +136,13 @@ export class AdminIncomeService {
     if (project.paymentType === 'USDT') {
       throw apiError('FINANCE_USDT_PROJECT_WRONG_INCOME_ROUTE', HttpStatus.BAD_REQUEST)
     }
+    // Manager-role plan PR 5b (AC 3): this path books no drop cut, so on a project with a
+    // drop it refuses — the drop declares the income (createDropIncome) and the drop's
+    // share is booked from it. Refused for every period, not only the new one: a backdated
+    // income without the drop's share is the same gap.
+    if (project.dropId) {
+      throw apiError('FINANCE_DROP_PROJECT_ADMIN_INCOME_FORBIDDEN', HttpStatus.BAD_REQUEST)
+    }
 
     // task-receipts-backend (review round 1, MED-2): defense-in-depth mandatory-
     // receipt re-check on the service, not only in Zod at the controller
@@ -188,25 +203,38 @@ export class AdminIncomeService {
     let tx: typeof transactions.$inferSelect
     try {
       tx = await this.db.db.transaction(async (dbtx) => {
+        // Manager-role plan PR 5a (AC 2): resolved on the insert's own transaction (#1578).
+        const managerShare = await resolveManagerShareSnapshot(dbtx, project.id)
+        // PR 5b (AC 1): the project's senior is the calling ADMIN and it has no drop (refused
+        // above), so the company books no cut: both snapshots are 0 from the new period on.
+        const shareSnapshots = await shareSnapshotColumns(
+          kyivPeriodMonth(dateDecision.txDate),
+          {},
+          async () => ({ senior: NO_SENIOR_CUT, drop: NO_DROP_CUT }),
+        )
         const [inserted] = await dbtx
           .insert(transactions)
-          .values({
-            type: 'ADMIN_INCOME',
-            status: 'PAID',
-            amount: String(data.amount),
-            currency,
-            senderId: null,
-            senderLabel: project.companyName,
-            receiverId,
-            projectId: data.projectId,
-            receiptDocumentId: data.receiptDocumentId ?? null,
-            receiptExternalUrl: data.receiptExternalUrl ?? null,
-            txHash: onChainTxHash,
-            notes: data.notes ?? null,
-            fundingSource,
-            txDate: dateDecision.txDate,
-            createdBy: currentUser.id,
-          })
+          .values(
+            withPeriodMonth({
+              type: 'ADMIN_INCOME',
+              status: 'PAID',
+              amount: String(data.amount),
+              currency,
+              senderId: null,
+              senderLabel: project.companyName,
+              receiverId,
+              projectId: data.projectId,
+              ...shareSnapshots,
+              ...managerShare,
+              receiptDocumentId: data.receiptDocumentId ?? null,
+              receiptExternalUrl: data.receiptExternalUrl ?? null,
+              txHash: onChainTxHash,
+              notes: data.notes ?? null,
+              fundingSource,
+              txDate: dateDecision.txDate,
+              createdBy: currentUser.id,
+            }),
+          )
           .returning()
 
         // SR-809-L-3 / D-2: the justification for an out-of-window backdate is
@@ -393,13 +421,16 @@ export class AdminIncomeService {
       ? await this.db.db.query.users.findFirst({ where: eq(users.id, project.dropId) })
       : null
 
-    const seniorSnapshot = senior
-      ? await resolveSeniorShareSnapshot(
-          this.db.db,
-          { seniorSharePercentOverride: project.seniorSharePercentOverride },
-          { id: senior.id, seniorSharePercent: senior.seniorSharePercent },
-        )
-      : null
+    // PR 5b: the senior cut the company owes (null when it owes none — an ADMIN senior, or a
+    // manager-owned project, owner decision 2026-12-03).
+    const seniorCut =
+      senior && owesSeniorCut(project, senior)
+        ? await resolveSeniorShareSnapshot(
+            this.db.db,
+            { seniorSharePercentOverride: project.seniorSharePercentOverride },
+            { id: senior.id, seniorSharePercent: senior.seniorSharePercent },
+          )
+        : null
     const dropSnapshot = drop
       ? resolveDropShare(
           { dropSharePercentOverride: project.dropSharePercentOverride },
@@ -422,34 +453,46 @@ export class AdminIncomeService {
     let txId: string
     try {
       txId = await this.db.db.transaction(async (dbtx) => {
+        // Manager-role plan PR 5a (AC 2): resolved on the insert's own transaction (#1578).
+        const managerShare = await resolveManagerShareSnapshot(dbtx, project.id)
+        // PR 5b (AC 1): the cuts this income books, snapshotted on the income itself.
+        const shareSnapshots = await shareSnapshotColumns(
+          kyivPeriodMonth(dateDecision.txDate),
+          {},
+          async () => ({ senior: seniorCut ?? NO_SENIOR_CUT, drop: dropSnapshot ?? NO_DROP_CUT }),
+        )
         const [tx] = await dbtx
           .insert(transactions)
-          .values({
-            type: 'ADMIN_INCOME',
-            status: 'PAID',
-            amount: String(data.amount),
-            currency: 'USDT',
-            senderId: null,
-            senderLabel: project.companyName,
-            receiverId,
-            projectId: data.projectId,
-            fundingSource,
-            // PR #367 (MED-1): persist the key so uq_transactions_admin_income_
-            // idempotency_key enforces single-income-per-key as a DB-level backstop
-            // for concurrent submits that slip past the early-SELECT above.
-            idempotencyKey: data.idempotencyKey,
-            // task-receipts-backend (#4): explorer link (USDT). USDT is
-            // explorer-only, so receiptDocumentId is always null here.
-            receiptDocumentId: data.receiptDocumentId ?? null,
-            receiptExternalUrl: data.receiptExternalUrl ?? null,
-            // The explorer link is the on-chain evidence for this income; record
-            // the hash it points at (MED-1) so the row is attributable and the
-            // registry claim below has a visible counterpart on the ledger.
-            txHash: extractOnChainTxHash(data.receiptExternalUrl) ?? null,
-            notes: data.notes ?? null,
-            txDate: dateDecision.txDate,
-            createdBy: currentUser.id,
-          })
+          .values(
+            withPeriodMonth({
+              type: 'ADMIN_INCOME',
+              status: 'PAID',
+              amount: String(data.amount),
+              currency: 'USDT',
+              senderId: null,
+              senderLabel: project.companyName,
+              receiverId,
+              projectId: data.projectId,
+              ...shareSnapshots,
+              ...managerShare,
+              fundingSource,
+              // PR #367 (MED-1): persist the key so uq_transactions_admin_income_
+              // idempotency_key enforces single-income-per-key as a DB-level backstop
+              // for concurrent submits that slip past the early-SELECT above.
+              idempotencyKey: data.idempotencyKey,
+              // task-receipts-backend (#4): explorer link (USDT). USDT is
+              // explorer-only, so receiptDocumentId is always null here.
+              receiptDocumentId: data.receiptDocumentId ?? null,
+              receiptExternalUrl: data.receiptExternalUrl ?? null,
+              // The explorer link is the on-chain evidence for this income; record
+              // the hash it points at (MED-1) so the row is attributable and the
+              // registry claim below has a visible counterpart on the ledger.
+              txHash: extractOnChainTxHash(data.receiptExternalUrl) ?? null,
+              notes: data.notes ?? null,
+              txDate: dateDecision.txDate,
+              createdBy: currentUser.id,
+            }),
+          )
           .returning()
 
         // SR-809-L-3 / D-2 — same rule as createAdminIncome above: the
@@ -513,15 +556,19 @@ export class AdminIncomeService {
           companyName: project.companyName,
           createdBy: currentUser.id,
           txDate: tx!.txDate,
+          // manager-role plan PR 4: the IOUs share this income's period.
+          periodMonth: periodMonthAtInsert(tx!),
           // task-admin-income-drop-backfill: this row's own id — the ONE call
           // site that always knows its source income (it just inserted it, in
           // this same db transaction). Lets a future query answer "does this
           // income already have a booked share?" without guessing by
           // project+amount+time.
           incomeTransactionId: tx!.id,
+          // PR 5b: a senior IOU only for the cut the company owes — none for an ADMIN
+          // senior or on a manager-owned project (owner decision 2026-12-03).
           senior:
-            senior && seniorSnapshot
-              ? { id: senior.id, role: senior.role, shareSnapshot: seniorSnapshot }
+            senior && seniorCut
+              ? { id: senior.id, role: senior.role, shareSnapshot: seniorCut }
               : null,
           drop: drop && dropSnapshot ? { id: drop.id, shareSnapshot: dropSnapshot } : null,
           notePrefix: 'USDT income',

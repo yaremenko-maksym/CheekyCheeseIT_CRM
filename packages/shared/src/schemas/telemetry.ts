@@ -33,6 +33,8 @@ export const telemetryEventTypeSchema = z.enum([
   'feature_click',
   'form_abandon',
   'form_submit',
+  // durationMs = the gap between two main-thread heartbeats (>= 1000 ms); no PII.
+  'main_thread_stall',
 ])
 export type TelemetryEventType = z.infer<typeof telemetryEventTypeSchema>
 
@@ -76,7 +78,8 @@ export const telemetryEventSchema = z.object({
   event: telemetryEventTypeSchema,
   route: z.string().min(1).max(500),
   target: z.string().max(200).optional(),
-  durationMs: z.number().int().min(0).optional(),
+  // int4 column: one over-range row would fail the whole insert batch.
+  durationMs: z.number().int().min(0).max(2_147_483_647).optional(),
 })
 export type TelemetryEventDto = z.infer<typeof telemetryEventSchema>
 

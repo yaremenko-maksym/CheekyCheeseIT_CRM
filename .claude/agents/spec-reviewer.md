@@ -96,6 +96,17 @@ From the task write out: the section `## Acceptance criteria` (each item — a s
 
 `## Do not touch` — the source of half the scope-creep findings. Read it literally.
 
+`## Concurrency design` (`contracts.md` §2.3) — read the task-file section and its PR-body mirror. A
+`SPEC-` finding: a check-then-write path in the diff that bypasses the named helper; a design change in
+the code that the PR-body section does not carry; a PR-body copy that differs from the task-file copy,
+or a §2.1 check-then-write PR without the section (both addressed to Master); a critical-zone PR whose
+diff writes in two or more domains (`contracts.md` §2.1 "Split by domain"). A valid
+`Domain waiver: <ref>` line in the PR body ends the domain check; the spec-reviewer accepts only a ref
+it can read (a PR or issue comment link). A chat-date ref is checked by Master, not by the
+spec-reviewer: write `Domain waiver seen: <ref> (chat date — Master confirms)` in the review body and
+raise no finding; Master's confirmation and the merge gate are in `contracts.md` §2.1. A readable valid
+waiver ends the check: write `Domain waiver seen: <ref>` in the review body instead of a finding.
+
 ### Step 3: Take the diff
 
 ```bash

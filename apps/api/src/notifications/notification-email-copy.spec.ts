@@ -586,12 +586,14 @@ describe.each(LOCALES)('%s: ветки, которых в таблице эта�
     const bare = { ...capped, data: { sourceName: 'remotive_api', state: 'CAPPED' } }
     const want = {
       uk: {
-        counted: 'Джерело «remotive_api»: 5 збоїв поспіль з 28 жовтня, потрібне скидання.',
-        bare: 'Джерело «remotive_api»: забагато збоїв поспіль, потрібне скидання.',
+        counted:
+          'Джерело «remotive_api»: 5 збоїв поспіль з 28 жовтня; для джерела за розкладом автоматична повторна спроба відбудеться, якщо доступ не заборонено; скидання запускає її зараз.',
+        bare: 'Джерело «remotive_api»: забагато збоїв поспіль; для джерела за розкладом автоматична повторна спроба відбудеться, якщо доступ не заборонено; скидання запускає її зараз.',
       },
       en: {
-        counted: 'Source “remotive_api”: 5 failures in a row since October 28, a reset is needed.',
-        bare: 'Source “remotive_api”: too many failures in a row, a reset is needed.',
+        counted:
+          'Source “remotive_api”: 5 failures in a row since October 28; an automatic retry follows for a scheduled source unless access is refused; a reset retries now.',
+        bare: 'Source “remotive_api”: too many failures in a row; an automatic retry follows for a scheduled source unless access is refused; a reset retries now.',
       },
     }[locale]
     expect(renderWith(capped, locale).text.split('\n')[0]).toBe(want.counted)

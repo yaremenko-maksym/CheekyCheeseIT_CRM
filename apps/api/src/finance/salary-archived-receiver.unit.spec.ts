@@ -12,7 +12,7 @@
  *   was one ordinary ADMIN click.
  *
  * THE RULE BEING ENFORCED (kept verbatim-equivalent to the block above
- * `if (receiver.archivedAt)` in transactions.service.ts — if you change one,
+ * `if (receiver.archivedAt)` in transaction-entry.service.ts — if you change one,
  * change both, because the two drifting apart IS the defect this task spent two
  * review rounds correcting):
  *   the question is whether the write CREATES an entitlement not yet EARNED, or
@@ -55,6 +55,17 @@ import type { SessionUser } from '@crm/shared'
 import { compileWhere } from './__test-helpers__/drizzle-where-introspection'
 import { makeTransactionsService } from './__test-helpers__/make-transactions-service'
 import { salaryMonthInitializations, transactions } from '../database/schema'
+
+// Manager-role plan PR 5c: the junior manager snapshot reads tables this fake db does not
+// model; it is pinned in junior-salary-attribution.util.spec.ts, so a no-manager double here.
+vi.mock('./junior-salary-attribution.util', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('./junior-salary-attribution.util')>()),
+  resolveJuniorSalaryAttribution: vi.fn().mockResolvedValue({
+    managerId: null,
+    managerSharePercent: null,
+    managerSharePercentSource: null,
+  }),
+}))
 
 const ADMIN_USER: SessionUser = {
   id: 'admin-1',
@@ -175,7 +186,7 @@ describe('createMonthlySalaries — MED-1: an archived JUNIOR gets no salary eit
     return {
       leftAt: null,
       user,
-      // SR-H-1 (task-project-draft-status): `resolveJuniorSalaryReceivers`
+      // SR-H-1 (task-project-draft-status): `resolveJuniorSalaryPopulation`
       // now also skips a non-ACTIVE project — this file tests the
       // ARCHIVAL axis specifically, so every fixture here means "a
       // confirmed, ordinary project" unless a test overrides it.

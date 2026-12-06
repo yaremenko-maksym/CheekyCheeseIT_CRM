@@ -1284,6 +1284,13 @@ PINNED_SINGLE_TX_FILES = {
     "2026-11-28_role_type_drop_accountant.sql",
     "2026-11-29_role_manager.sql",
     "2026-11-30_manager_scope_columns.sql",
+    "2026-12-02_telemetry_main_thread_stall.sql",
+    "2026-12-02_transactions_period_month.sql",
+    "2026-12-03_transactions_period_month_not_null.sql",
+    "2026-12-03_manager_share_snapshot.sql",
+    "2026-12-06_retained_iou_close_backup.sql",
+    "2026-12-06_retained_iou_close.sql",
+    "2026-12-06_expense_attribution.sql",
 }
 
 

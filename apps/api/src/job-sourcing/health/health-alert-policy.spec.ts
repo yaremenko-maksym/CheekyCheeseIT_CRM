@@ -2,13 +2,21 @@ import { describe, expect, it } from 'vitest'
 import {
   alertStateOf,
   emailBudgetLeft,
+  FAILURE_STREAK_ALERT_THRESHOLD,
   isAlertEntry,
   MAX_ALERT_EMAILS_PER_KYIV_DAY,
 } from './health-alert-policy'
 
 describe('alertStateOf (ADR section 11: which states alert)', () => {
-  it.each(['FAILING', 'CAPPED', 'BLOCKED', 'EMPTY', 'PAUSED'])('%s alerts', (state) => {
+  it.each(['CAPPED', 'BLOCKED', 'EMPTY', 'PAUSED'])('%s alerts', (state) => {
     expect(alertStateOf({ state, reason: null })).toBe(state)
+  })
+
+  it('FAILING alerts only at the second consecutive failure: one failure is noise, the streak is the signal', () => {
+    expect(FAILURE_STREAK_ALERT_THRESHOLD).toBe(2)
+    expect(alertStateOf({ state: 'FAILING', reason: null, failures: 1 })).toBeNull()
+    expect(alertStateOf({ state: 'FAILING', reason: null, failures: 2 })).toBe('FAILING')
+    expect(alertStateOf({ state: 'FAILING', reason: null })).toBeNull()
   })
 
   it('DEGRADED alerts only with SCHEMA_DRIFT or PAYLOAD_GROWTH', () => {
@@ -28,10 +36,51 @@ describe('alertStateOf (ADR section 11: which states alert)', () => {
 })
 
 describe('isAlertEntry (one alert per transition)', () => {
-  it('HEALTHY to FAILING enters FAILING', () => {
+  it('HEALTHY to FAILING at the second consecutive failure enters FAILING', () => {
     expect(
-      isAlertEntry({ state: 'HEALTHY', reason: null }, { state: 'FAILING', reason: null }),
+      isAlertEntry(
+        { state: 'HEALTHY', reason: null },
+        { state: 'FAILING', reason: null, failures: 2 },
+      ),
     ).toBe('FAILING')
+  })
+
+  it('HEALTHY to FAILING on a single failure is not an entry; recovery then one failure stays silent', () => {
+    const failingOnce = { state: 'FAILING', reason: null, failures: 1 }
+    expect(isAlertEntry({ state: 'HEALTHY', reason: null }, failingOnce)).toBeNull()
+    expect(
+      isAlertEntry(
+        { state: 'FAILING', reason: null, failures: 2 },
+        { state: 'HEALTHY', reason: null },
+      ),
+    ).toBeNull()
+  })
+
+  it('FAILING(1) to FAILING(2) enters: the streak reached the threshold with no new state', () => {
+    expect(
+      isAlertEntry(
+        { state: 'FAILING', reason: null, failures: 1 },
+        { state: 'FAILING', reason: null, failures: 2 },
+      ),
+    ).toBe('FAILING')
+  })
+
+  it('FAILING(1) to FAILING(2) with a new reason enters: the reason flip is the second failure', () => {
+    expect(
+      isAlertEntry(
+        { state: 'FAILING', reason: null, failures: 1 },
+        { state: 'FAILING', reason: 'ACCESS_CHANGED', failures: 2 },
+      ),
+    ).toBe('FAILING')
+  })
+
+  it('FAILING(2) to FAILING(3) is CAPPED, not a second FAILING alert', () => {
+    expect(
+      isAlertEntry(
+        { state: 'FAILING', reason: null, failures: 2 },
+        { state: 'CAPPED', reason: null, failures: 3 },
+      ),
+    ).toBe('CAPPED')
   })
 
   it('the very first event straight into a bad state is an entry', () => {

@@ -2,8 +2,8 @@
  * manager-role plan PR 2 (SPEC-H-2): the first gate of every public `JobSourcingService` method,
  * for every role. It used to be a deny-list (`role === 'SENIOR'` refused, every other role went
  * on), so a MANAGER, JUNIOR or DROP passed this first gate (what a later check then did with him
- * varies by method; the controller's `@Roles` refuses all three). It is now an allow-list: ADMIN
- * and HR pass, every other role (including one no branch names) is refused before any row is read. `Record<Role, …>` makes a new
+ * varies by method; the controller's `@Roles` refuses all three). It is now an allow-list: ADMIN,
+ * HR and (manager-role plan PR 3b) MANAGER pass, every other role (including one no branch names) is refused before any row is read. `Record<Role, …>` makes a new
  * role fail typecheck until its row is written.
  */
 import { HttpException } from '@nestjs/common'
@@ -25,7 +25,8 @@ const PASSES_GATE: Record<Role, boolean> = {
   SENIOR: false,
   JUNIOR: false,
   DROP: false,
-  MANAGER: false,
+  // PR 3b: a MANAGER passes the role gate; his per-senior scope is checked next (`managerReadsAnyOf`).
+  MANAGER: true,
 }
 
 /** Any read past the gate throws this, so "passed the gate" is visible without a database. */

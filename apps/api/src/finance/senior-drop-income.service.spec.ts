@@ -127,18 +127,19 @@ function build(opts: { project?: unknown; user?: unknown; teams?: unknown }): Ha
   })
   const values = vi.fn(() => ({ returning }))
   const insert = vi.fn(() => ({ values }))
-  const db = {
-    db: {
-      query: {
-        transactions: { findFirst: txFindFirst },
-        projects: { findFirst: projectsFindFirst },
-        users: { findFirst: usersFindFirst },
-        documents: { findFirst: documentsFindFirst },
-        teamMembers: { findMany: teamMembersFindMany },
-      },
-      insert,
+  const conn = {
+    query: {
+      transactions: { findFirst: txFindFirst },
+      projects: { findFirst: projectsFindFirst },
+      users: { findFirst: usersFindFirst },
+      documents: { findFirst: documentsFindFirst },
+      teamMembers: { findMany: teamMembersFindMany },
     },
-  } as never
+    insert,
+    // The insert runs in its own transaction (#1578); the double hands the same executor in.
+    transaction: vi.fn(async (cb: (tx: unknown) => unknown) => cb(conn)),
+  }
+  const db = { db: conn } as never
   const afterCreated = vi.fn(async () => {
     order.push('lifecycle')
   })
@@ -273,7 +274,9 @@ describe.each(KINDS)('$name — shared guards and write path', (k) => {
 
     await call(h, k, payload())
 
-    expect(h.projectsFindFirst).toHaveBeenCalledTimes(1)
+    // Twice: the guard read, then the manager share snapshot's own read inside the insert's
+    // transaction (#1578).
+    expect(h.projectsFindFirst).toHaveBeenCalledTimes(2)
     expect(h.insert).toHaveBeenCalledTimes(1)
   })
 
@@ -687,11 +690,15 @@ describe('createSeniorIncome — specifics', () => {
       projectId: 'proj-s',
       seniorSharePercent: 31,
       seniorSharePercentSource: 'USER_DEFAULT',
+      managerId: null,
+      managerSharePercent: null,
+      managerSharePercentSource: null,
       idempotencyKey: KEY,
       receiptDocumentId: null,
       receiptExternalUrl: URL_OK,
       notes: 'n1',
       txDate: NOW,
+      periodMonth: '2026-03',
       createdBy: SENIOR_ID,
     })
   })
@@ -767,7 +774,7 @@ describe('createSeniorIncome — specifics', () => {
     expect(h.usersFindFirst).not.toHaveBeenCalled()
   })
 
-  // Share-percent snapshot hierarchy: project override → exactly-one team override → user default (26)
+  // Share-percent snapshot hierarchy: project override → exactly-one team override → user default (40)
   describe('senior share snapshot', () => {
     const team = (id: string, ov: number | null, archivedAt: Date | null = null) => ({
       team: { id, seniorSharePercentOverride: ov, archivedAt },
@@ -845,14 +852,14 @@ describe('createSeniorIncome — specifics', () => {
       expect(row['seniorSharePercentSource']).toBe('USER_DEFAULT')
     })
 
-    it('user default null → falls back to 26', async () => {
+    it('user default null → falls back to 40', async () => {
       expect(await shareOf({ user: { ...SENIOR_USER, seniorSharePercent: null } })).toEqual({
-        value: 26,
+        value: 40,
         source: 'USER_DEFAULT',
       })
     })
 
-    it('user default of 0 is kept (not replaced by 26)', async () => {
+    it('user default of 0 is kept (not replaced by 40)', async () => {
       expect(await shareOf({ user: { ...SENIOR_USER, seniorSharePercent: 0 } })).toEqual({
         value: 0,
         source: 'USER_DEFAULT',
@@ -917,11 +924,15 @@ describe('createDropIncome — specifics', () => {
       projectId: 'proj-d',
       dropSharePercent: 12,
       dropSharePercentSource: 'USER_DEFAULT',
+      managerId: null,
+      managerSharePercent: null,
+      managerSharePercentSource: null,
       idempotencyKey: KEY,
       receiptDocumentId: null,
       receiptExternalUrl: URL_OK,
       notes: 'dn',
       txDate: NOW,
+      periodMonth: '2026-03',
       createdBy: DROP_ID,
     })
   })

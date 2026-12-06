@@ -191,6 +191,19 @@ describe('UserProfileShell — TAB_LABELS resolve to the exact uk catalog text',
   })
 })
 
+// Owner 2026-12-05 (MANAGER documents): the Documents tab body renders only while it is the active tab
+describe('UserProfileShell — Documents tab body', () => {
+  it.each([
+    ['documents', true],
+    ['overview', false],
+  ] as const)('active tab %s: the Documents body is shown = %s', (tab, shown) => {
+    queryData = makeData('JUNIOR', ['overview', 'documents'])
+    renderShell(tab)
+    expect(screen.queryByTestId('stub-documents') !== null).toBe(shown)
+    expect(screen.queryByTestId('stub-overview') !== null).toBe(!shown)
+  })
+})
+
 describe('UserProfileShell — dirty-guard title interpolates the LEAVING tab’s own label', () => {
   it('leaving a dirty "contract" tab shows the guard titled with "Контракт", not a blank/generic string', async () => {
     const onTabChange = vi.fn()

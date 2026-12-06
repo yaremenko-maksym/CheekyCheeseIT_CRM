@@ -80,11 +80,13 @@ export const JOB_QUEUE_THROTTLE = {
  * `JobQueueActionsService` (Task 6.3).
  *
  * The guard chain: the global `JwtAuthGuard` answers a missing or invalid session with a 401; the
- * `RolesGuard` here refuses every role outside ADMIN / HR with a 403 before a service runs. The
+ * `RolesGuard` here refuses every role outside ADMIN / HR / MANAGER with a 403 before a service
+ * runs (a MANAGER, manager-role plan PR 3b, is scoped like an HR to the live teams he manages; the
+ * studio-wide triage, suppress and recompute writes stay ADMIN only). The
  * scope itself (which team, which opportunity) is resolved per request INSIDE the services
  * (`JobQueueScopeService.resolve`), never here: a NONE scope, a foreign team and a missing
  * opportunity are all the same `JOB_OPPORTUNITY_NOT_FOUND` 404. The `teamId` each request carries
- * (query or body; absent = an ADMIN's studio scope, an HR's first team) is validated by the wire
+ * (query or body; absent = an ADMIN's studio scope, an HR's or a MANAGER's teams) is validated by the wire
  * schemas below and authorized by `resolve`.
  *
  * Every id goes through `ParseUUIDPipe`, every query string and body through its `@crm/shared`
@@ -140,7 +142,7 @@ export class JobQueueController {
    * no clash with the two-segment `:id` writes.
    */
   @Post('manual')
-  @Roles('ADMIN', 'HR')
+  @Roles('ADMIN', 'HR', 'MANAGER')
   @RelaxableThrottle(JOB_QUEUE_THROTTLE.MANUAL)
   @HttpCode(201)
   async createManualCard(@Body() body: unknown, @CurrentUser() user: SessionUser) {
@@ -156,7 +158,7 @@ export class JobQueueController {
    * Declared before every `:id` route; the service re-checks the role before any model call.
    */
   @Post('manual/parse')
-  @Roles('ADMIN', 'HR')
+  @Roles('ADMIN', 'HR', 'MANAGER')
   @RelaxableThrottle(JOB_QUEUE_THROTTLE.PARSE)
   @HttpCode(200)
   async parseManual(@Body() body: unknown, @CurrentUser() user: SessionUser) {
@@ -170,7 +172,7 @@ export class JobQueueController {
    * stored. Before every `:id` route; the service re-checks the role before any model call.
    */
   @Post('manual/pick')
-  @Roles('ADMIN', 'HR')
+  @Roles('ADMIN', 'HR', 'MANAGER')
   @RelaxableThrottle(JOB_QUEUE_THROTTLE.PARSE)
   @HttpCode(200)
   async pickManual(@Body() body: unknown, @CurrentUser() user: SessionUser) {
@@ -210,7 +212,7 @@ export class JobQueueController {
   }
 
   @Get()
-  @Roles('ADMIN', 'HR')
+  @Roles('ADMIN', 'HR', 'MANAGER')
   @RelaxableThrottle(JOB_QUEUE_THROTTLE.LIST)
   async list(@Query() query: unknown, @CurrentUser() user: SessionUser) {
     const parsed = jobQueueListQuerySchema.parse(query)
@@ -219,7 +221,7 @@ export class JobQueueController {
 
   /** Declared before `:id`, which would otherwise answer a 400 on the literal segment. */
   @Get('seniors')
-  @Roles('ADMIN', 'HR')
+  @Roles('ADMIN', 'HR', 'MANAGER')
   @RelaxableThrottle(JOB_QUEUE_THROTTLE.CONTINUATION)
   async seniorOptions(@Query() query: unknown, @CurrentUser() user: SessionUser) {
     const parsed = cardQuerySchema.parse(query)
@@ -227,7 +229,7 @@ export class JobQueueController {
   }
 
   @Get(':id')
-  @Roles('ADMIN', 'HR')
+  @Roles('ADMIN', 'HR', 'MANAGER')
   @RelaxableThrottle(JOB_QUEUE_THROTTLE.CARD)
   async card(
     @Param('id', ParseUUIDPipe) id: string,
@@ -239,7 +241,7 @@ export class JobQueueController {
   }
 
   @Get(':id/sources')
-  @Roles('ADMIN', 'HR')
+  @Roles('ADMIN', 'HR', 'MANAGER')
   @RelaxableThrottle(JOB_QUEUE_THROTTLE.CONTINUATION)
   async sources(
     @Param('id', ParseUUIDPipe) id: string,
@@ -251,7 +253,7 @@ export class JobQueueController {
   }
 
   @Get(':id/seniors')
-  @Roles('ADMIN', 'HR')
+  @Roles('ADMIN', 'HR', 'MANAGER')
   @RelaxableThrottle(JOB_QUEUE_THROTTLE.CONTINUATION)
   async seniors(
     @Param('id', ParseUUIDPipe) id: string,
@@ -264,7 +266,7 @@ export class JobQueueController {
 
   /** «Записати подачу»: records one senior as submitted. It sends nothing to anyone. */
   @Post(':id/submissions')
-  @Roles('ADMIN', 'HR')
+  @Roles('ADMIN', 'HR', 'MANAGER')
   @RelaxableThrottle(JOB_QUEUE_THROTTLE.SUBMIT)
   async submit(
     @Param('id', ParseUUIDPipe) id: string,
@@ -276,7 +278,7 @@ export class JobQueueController {
   }
 
   @Post(':id/submissions/:submissionId/cancel')
-  @Roles('ADMIN', 'HR')
+  @Roles('ADMIN', 'HR', 'MANAGER')
   @RelaxableThrottle(JOB_QUEUE_THROTTLE.CANCEL)
   @HttpCode(200)
   async cancel(
@@ -292,7 +294,7 @@ export class JobQueueController {
   }
 
   @Post(':id/dismiss')
-  @Roles('ADMIN', 'HR')
+  @Roles('ADMIN', 'HR', 'MANAGER')
   @RelaxableThrottle(JOB_QUEUE_THROTTLE.DISMISS)
   @HttpCode(200)
   async dismiss(
@@ -305,7 +307,7 @@ export class JobQueueController {
   }
 
   @Post(':id/undo')
-  @Roles('ADMIN', 'HR')
+  @Roles('ADMIN', 'HR', 'MANAGER')
   @RelaxableThrottle(JOB_QUEUE_THROTTLE.UNDO)
   @HttpCode(200)
   async undo(
@@ -319,7 +321,7 @@ export class JobQueueController {
 
   /** Click telemetry: 204, and the client never waits on it to navigate. */
   @Post(':id/opened')
-  @Roles('ADMIN', 'HR')
+  @Roles('ADMIN', 'HR', 'MANAGER')
   @RelaxableThrottle(JOB_QUEUE_THROTTLE.OPENED)
   @HttpCode(204)
   async opened(

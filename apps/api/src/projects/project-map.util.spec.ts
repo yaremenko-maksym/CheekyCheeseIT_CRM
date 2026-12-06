@@ -268,10 +268,10 @@ describe('mapProjectToDto', () => {
     expect(dto.dropId).toBeNull()
   })
 
-  it('no senior: seniorName is empty string, default share 26, no effective share', () => {
+  it('no senior: seniorName is empty string, default share 40, no effective share', () => {
     const dto = map(fixture({ senior: null, seniorSharePercentOverride: null }), 'ADMIN')
     expect(dto.seniorName).toBe('')
-    expect(dto.seniorSharePercentDefault).toBe(26)
+    expect(dto.seniorSharePercentDefault).toBe(40)
     expect(dto.effectiveSeniorSharePercent).toBeNull()
     expect(dto.effectiveSeniorShareSource).toBeNull()
   })
@@ -309,6 +309,12 @@ describe('mapProjectToDto', () => {
     const dto = map(fixture({ seniorSharePercentOverride: null }), 'ADMIN')
     expect(dto.effectiveSeniorSharePercent).toBe(40)
     expect(dto.effectiveSeniorShareSource).toBe('USER_DEFAULT')
+  })
+
+  it('senior share: a manager-owned project shows 0 with no source, whatever the override', () => {
+    const dto = map(fixture({ seniorSharePercentOverride: 35, managerId: 'sen1' }), 'ADMIN')
+    expect(dto.effectiveSeniorSharePercent).toBe(0)
+    expect(dto.effectiveSeniorShareSource).toBeNull()
   })
 
   it('senior share: a single team override applies; map without entry or undefined map does not', () => {

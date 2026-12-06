@@ -69,12 +69,37 @@ export interface LiveSeniorVersion {
 export const STUDIO_SCOPE: JobQueueScope = { kind: 'STUDIO' }
 export const NONE_SCOPE: JobQueueScope = { kind: 'NONE' }
 
-/** The roles that may use the queue at all. Every other role is a 403, not an empty scope. */
-export const JOB_QUEUE_ROLES = ['ADMIN', 'HR'] as const
+/**
+ * The roles that may use the queue at all. Every other role is a 403, not an empty scope.
+ * Manager-role plan PR 3b: a MANAGER works like an HR, scoped to the live teams he manages
+ * (`teams.manager_id`), never STUDIO.
+ */
+export const JOB_QUEUE_ROLES = ['ADMIN', 'HR', 'MANAGER'] as const
 export type JobQueueRole = (typeof JOB_QUEUE_ROLES)[number]
 
 export function isJobQueueRole(role: string): role is JobQueueRole {
   return (JOB_QUEUE_ROLES as readonly string[]).includes(role)
+}
+
+/** A queue role that works inside its own teams (TEAM, a TEAMS union or NONE), never STUDIO. */
+export function isTeamScopedRole(role: string): boolean {
+  return role === 'HR' || role === 'MANAGER'
+}
+
+/**
+ * The row that ties a team-scoped writer to the write's team, `FOR SHARE` so it cannot change under
+ * the write: an HR's active membership; a MANAGER's own team (`teams.manager_id`, manager-role plan
+ * PR 3b — a membership row of his grants nothing). No row: the write answers 404.
+ */
+export function actorTeamTie(actor: { id: string; role: string }, teamId: string | null): SQL {
+  if (actor.role === 'MANAGER')
+    return sql`SELECT id FROM teams
+                WHERE id = ${teamId}::uuid AND manager_id = ${actor.id}::uuid
+                  FOR SHARE`
+  return sql`SELECT id FROM team_members
+              WHERE team_id = ${teamId}::uuid AND user_id = ${actor.id}::uuid
+                AND left_at IS NULL
+                FOR SHARE`
 }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i

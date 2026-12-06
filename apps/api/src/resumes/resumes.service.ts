@@ -21,12 +21,10 @@ import { HttpStatus, Injectable, Logger } from '@nestjs/common'
 import { randomUUID } from 'node:crypto'
 import { and, asc, eq, lt, sql } from 'drizzle-orm'
 import {
-  DEFAULT_RESUME_LAYOUT,
   EMPTY_RESUME_CONTENT,
   RESUME_LIMITS,
   RESUME_SOURCE_MAX_BYTES,
   encodeResumeMessage,
-  normalizeResumeLayout,
   parseResumeHeader,
   resolveResumeHeader,
   resumeContentSchema,
@@ -51,7 +49,20 @@ import { isS3NoSuchKey } from '../documents/s3-not-found.util'
 import { markSeniorResumeDirty } from '../job-sourcing/dirty-producers'
 import { isTailoredActive } from '../tailored-resumes/tailored-run'
 import { ResumeAiService } from './resume-ai.service'
-import { canAccessResume, canConfirmResume, type ResumeAccessMode } from './resume-access'
+import {
+  canAccessResume,
+  canConfirmResume,
+  type ManagerResumeScope,
+  type ResumeAccessMode,
+} from './resume-access'
+import {
+  canWriteResume,
+  gatedWrite,
+  resolveManagerResumeScope,
+  resumeRights,
+  resumeWriteGate,
+  type ResumeWriteGate,
+} from './manager-resume-scope'
 import { apiError } from '../common/api-error'
 import {
   ResumeVerificationService,
@@ -75,6 +86,12 @@ import {
   ResumeTextExtractionService,
 } from './resume-text-extraction.service'
 import { detectResumeSourceMime } from './resume-source.util'
+import {
+  describeLoadFailure,
+  safeResumeContent,
+  safeResumeLayout,
+  sanitizeFileName,
+} from './resume-sanitize'
 import { headerFromUpload, ownHeaderOverrides } from './resume-header-extraction'
 
 /**
@@ -83,6 +100,13 @@ import { headerFromUpload, ownHeaderOverrides } from './resume-header-extraction
  * whatever the row points at, so losing three in a row means a genuine storm,
  * not a race.
  */
+/** What `assertAccess` hands a request (CR-M-1): the target, the MANAGER scope, the write gate. */
+type ResumeAccess = {
+  target: User
+  scope?: ManagerResumeScope | undefined
+  gate?: ResumeWriteGate | undefined
+}
+
 const DELETE_RACE_ATTEMPTS = 3
 
 /**
@@ -165,17 +189,25 @@ export class SeniorResumesService {
   private async assertAccess(
     viewer: SessionUser,
     targetUserId: string,
-    mode: ResumeAccessMode,
-  ): Promise<User> {
-    if (!canAccessResume(viewer, targetUserId, mode)) {
-      throw noAccess()
-    }
+    // Stryker disable next-line StringLiteral: equivalent — canAccessResume reads every mode but 'read' as a write: '' refuses a SENIOR and asks exclusivity of a MANAGER as 'write' does; ADMIN/HR ignore it
+    mode: ResumeAccessMode = 'write',
+    refusal: () => Error = noAccess,
+  ): Promise<ResumeAccess> {
+    // CR-M-1: the MANAGER scope is resolved once per request and handed to the response.
+    const scope = await resolveManagerResumeScope(this.db, viewer, targetUserId)
+    if (mode === 'confirm' && !canConfirmResume(viewer, scope)) throw refusal()
+    if (!canAccessResume(viewer, targetUserId, mode, scope)) throw refusal()
     const target = await this.db.db.query.users.findFirst({
       where: (tbl, { eq: equals }) => equals(tbl.id, targetUserId),
     })
     if (!target) throw apiError('USER_NOT_FOUND', HttpStatus.NOT_FOUND)
     if (target.role !== 'SENIOR') throw apiError('RESUME_SENIOR_ONLY', HttpStatus.NOT_FOUND)
-    return target as User
+    return { target: target as User, scope, gate: resumeWriteGate(viewer, targetUserId) }
+  }
+
+  /** The controller's upload pre-check (SR-L-4), `canWriteResume`. */
+  canWrite(viewer: SessionUser, targetUserId: string): Promise<boolean> {
+    return canWriteResume(this.db, viewer, targetUserId)
   }
 
   // ==========================================================================
@@ -189,12 +221,10 @@ export class SeniorResumesService {
    * the upload button (see the response schema's doc).
    */
   async getForUser(viewer: SessionUser, targetUserId: string): Promise<SeniorResumeResponse> {
-    await this.assertAccess(viewer, targetUserId, 'read')
+    const { scope } = await this.assertAccess(viewer, targetUserId, 'read')
     const row = await this.findRow(targetUserId)
-    if (!row) {
-      return this.emptyResponse(viewer, targetUserId)
-    }
-    return this.toResponse(row, viewer)
+    if (!row) return this.emptyResponse(viewer, targetUserId, scope)
+    return this.toResponse(row, viewer, scope)
   }
 
   /** Presigned download of the ORIGINAL uploaded file (never public). */
@@ -241,7 +271,7 @@ export class SeniorResumesService {
     | { ready: true; pdfBuffer: Buffer; displayName: string }
     | { ready: false; status: 'QUEUED' | 'RUNNING' | 'FAILED'; message: string | null }
   > {
-    const target = await this.assertAccess(viewer, targetUserId, 'read')
+    const { target } = await this.assertAccess(viewer, targetUserId, 'read')
     const row = await this.findRow(targetUserId)
     if (!row) throw noResume()
 
@@ -296,8 +326,7 @@ export class SeniorResumesService {
     viewer: SessionUser,
     targetUserId: string,
   ): Promise<{ pdfBuffer: Buffer; displayName: string }> {
-    if (!canAccessResume(viewer, targetUserId, 'read')) throw noResume()
-    const target = await this.assertAccess(viewer, targetUserId, 'read')
+    const { target } = await this.assertAccess(viewer, targetUserId, 'read', noResume)
     const row = await this.findRow(targetUserId)
     if (!row?.stagedPdfS3Key) throw noResume()
     const pdfBuffer = await this.s3.getObject(row.stagedPdfS3Key).catch((error: unknown) => {
@@ -322,14 +351,15 @@ export class SeniorResumesService {
     targetUserId: string,
     content: ResumeContent,
   ): Promise<SeniorResumeResponse> {
-    const target = await this.assertAccess(viewer, targetUserId, 'write')
+    const { target, scope, gate } = await this.assertAccess(viewer, targetUserId)
     // Re-validate server-side: never persist client-shaped JSON unchecked.
     const validated = resumeContentSchema.parse(content)
-    const existing = await this.ensureRow(targetUserId)
+    const existing = await this.ensureRow(targetUserId, gate)
 
     // Senior roles PR 4: the resume skills feed the matching profile, so the write commits with
     // its roster dirty row.
     const [updated] = await this.db.db.transaction(async (tx) => {
+      await gate?.(tx)
       const rows = await tx
         .update(seniorResumes)
         .set({
@@ -366,7 +396,7 @@ export class SeniorResumesService {
     // The data changed, so the PDF is stale. Queued, never rendered here: the
     // save must not wait on a typesetter (task §2, "рендер вне пути запроса").
     await this.enqueueRender(updated.id, target)
-    return this.toResponse(updated, viewer)
+    return this.toResponse(updated, viewer, scope)
   }
 
   /**
@@ -378,7 +408,7 @@ export class SeniorResumesService {
     targetUserId: string,
     file: ResumeSourceFile,
   ): Promise<SeniorResumeResponse> {
-    await this.assertAccess(viewer, targetUserId, 'write')
+    const { scope, gate } = await this.assertAccess(viewer, targetUserId)
 
     if (file.buffer.length === 0)
       throw apiError('RESUME_FILE_EMPTY', HttpStatus.UNSUPPORTED_MEDIA_TYPE)
@@ -396,43 +426,48 @@ export class SeniorResumesService {
       throw apiError('RESUME_FILE_UNSUPPORTED', HttpStatus.UNSUPPORTED_MEDIA_TYPE)
     }
 
-    const row = await this.ensureRow(targetUserId)
+    const row = await this.ensureRow(targetUserId, gate)
     // P5: refuse at the start, before paying for the upload; the WHERE below re-checks.
     if (isVerificationBusy(row)) throw apiError('RESUME_VERIFICATION_BUSY', HttpStatus.CONFLICT)
     const key = `senior-resumes/${targetUserId}/${row.id}-${Date.now()}`
     await this.s3.upload(key, file.buffer, detected, 'RESUME')
 
     const previousKey = row.sourceS3Key
-    const [queued] = await this.db.db
-      .update(seniorResumes)
-      .set({
-        sourceS3Key: key,
-        sourceFileName: sanitizeFileName(file.originalname),
-        sourceFileSizeBytes: file.buffer.length,
-        sourceMimeType: detected,
-        status: 'QUEUED',
-        errorCode: null,
-        errorMessage: null,
-        quotaResetsAt: null,
-        extractionStartedAt: null,
-        // Re-arming the queue from ANY state (including RUNNING) is deliberate
-        // — the newest upload is what the user wants — but it must also DISOWN
-        // whatever is still running, or the older run finishes second and wins,
-        // writing the contents of the file we are about to delete.
-        extractionRunId: null,
-        updatedByUserId: viewer.id,
-        updatedAt: new Date(),
-      })
-      .where(and(eq(seniorResumes.id, row.id), notVerificationBusy()))
-      .returning()
+    // Nothing points at the object if the write below is refused or misses (a MANAGER lock refused
+    // because the senior was shared meanwhile, too): a failed delete is an orphan to log, never a 500.
+    const dropUpload = () =>
+      this.s3
+        .delete(key)
+        .catch(() => this.logger.warn(`Unreferenced resume source not deleted: ${key}`))
+    const [queued] = await gatedWrite(this.db, gate, (conn) =>
+      conn
+        .update(seniorResumes)
+        .set({
+          sourceS3Key: key,
+          sourceFileName: sanitizeFileName(file.originalname),
+          sourceFileSizeBytes: file.buffer.length,
+          sourceMimeType: detected,
+          status: 'QUEUED',
+          errorCode: null,
+          errorMessage: null,
+          quotaResetsAt: null,
+          extractionStartedAt: null,
+          // Re-arming the queue from ANY state (including RUNNING) is deliberate
+          // — the newest upload is what the user wants — but it must also DISOWN
+          // whatever is still running, or the older run finishes second and wins,
+          // writing the contents of the file we are about to delete.
+          extractionRunId: null,
+          updatedByUserId: viewer.id,
+          updatedAt: new Date(),
+        })
+        .where(and(eq(seniorResumes.id, row.id), notVerificationBusy()))
+        .returning(),
+    ).catch(async (error: unknown) => {
+      await dropUpload()
+      throw error
+    })
     if (!queued) {
-      // Nothing points at the object we just stored. A failed delete leaves an
-      // orphan to log, never a 500 in place of the 409.
-      try {
-        await this.s3.delete(key)
-      } catch {
-        this.logger.warn(`Unreferenced resume source not deleted: ${key}`)
-      }
+      await dropUpload()
       return this.verification.resolveMiss(row.id)
     }
 
@@ -447,7 +482,7 @@ export class SeniorResumesService {
     }
 
     this.startExtraction(row.id, () => this.extraction.extract(file.buffer, detected))
-    return this.toResponse(queued, viewer)
+    return this.toResponse(queued, viewer, scope)
   }
 
   /**
@@ -460,28 +495,30 @@ export class SeniorResumesService {
     targetUserId: string,
     text: string,
   ): Promise<SeniorResumeResponse> {
-    await this.assertAccess(viewer, targetUserId, 'write')
-    const row = await this.ensureRow(targetUserId)
+    const { scope, gate } = await this.assertAccess(viewer, targetUserId)
+    const row = await this.ensureRow(targetUserId, gate)
 
-    const [queued] = await this.db.db
-      .update(seniorResumes)
-      .set({
-        status: 'QUEUED',
-        errorCode: null,
-        errorMessage: null,
-        quotaResetsAt: null,
-        extractionStartedAt: null,
-        // Same reason as in `uploadSource`: supersede, and disown what ran.
-        extractionRunId: null,
-        updatedByUserId: viewer.id,
-        updatedAt: new Date(),
-      })
-      .where(and(eq(seniorResumes.id, row.id), notVerificationBusy()))
-      .returning()
+    const [queued] = await gatedWrite(this.db, gate, (conn) =>
+      conn
+        .update(seniorResumes)
+        .set({
+          status: 'QUEUED',
+          errorCode: null,
+          errorMessage: null,
+          quotaResetsAt: null,
+          extractionStartedAt: null,
+          // Same reason as in `uploadSource`: supersede, and disown what ran.
+          extractionRunId: null,
+          updatedByUserId: viewer.id,
+          updatedAt: new Date(),
+        })
+        .where(and(eq(seniorResumes.id, row.id), notVerificationBusy()))
+        .returning(),
+    )
     if (!queued) return this.verification.resolveMiss(row.id)
 
     this.startExtraction(row.id, () => Promise.resolve(text))
-    return this.toResponse(queued, viewer)
+    return this.toResponse(queued, viewer, scope)
   }
 
   /**
@@ -519,7 +556,11 @@ export class SeniorResumesService {
    * lands straight back on the empty state.
    */
   async deleteResume(viewer: SessionUser, targetUserId: string): Promise<SeniorResumeResponse> {
-    await this.assertAccess(viewer, targetUserId, 'write')
+    // CR-H-1: erasing a resume stays ADMIN / HR (as deleting an application), before any lookup.
+    if (viewer.role === 'MANAGER') {
+      throw apiError('FORBIDDEN_INSUFFICIENT_ROLE', HttpStatus.FORBIDDEN)
+    }
+    const { scope } = await this.assertAccess(viewer, targetUserId)
 
     for (let attempt = 0; attempt < DELETE_RACE_ATTEMPTS; attempt += 1) {
       const row = await this.findRow(targetUserId)
@@ -605,7 +646,7 @@ export class SeniorResumesService {
         await this.deleteUnder(row.id, renderedPdfPrefix(row.userId, row.id))
         await this.deleteUnder(row.id, stagedPdfPrefix(row.id))
         this.logger.log(`Resume of ${targetUserId} deleted by ${viewer.id}`)
-        return this.emptyResponse(viewer, targetUserId)
+        return this.emptyResponse(viewer, targetUserId, scope)
       }
 
       // The row changed between the read and the delete — almost certainly a
@@ -992,8 +1033,8 @@ export class SeniorResumesService {
       displayName: owner.displayName,
       email: owner.email,
       ...headerContacts(owner),
-      content: this.safeContent(row.content),
-      layout: this.safeLayout(row.layout),
+      content: safeResumeContent(row.content, this.logger),
+      layout: safeResumeLayout(row.layout),
       templateName: resolveTemplateName(row.templateName),
       templateSource: row.templateSource,
     }
@@ -1254,10 +1295,10 @@ export class SeniorResumesService {
     targetUserId: string,
     layout: ResumeLayoutOptions,
   ): Promise<SeniorResumeResponse> {
-    const target = await this.assertAccess(viewer, targetUserId, 'write')
-    const existing = await this.ensureRow(targetUserId)
-    const updated = await this.verification.setLayout(existing, layout, viewer.id)
-    return this.afterLookWrite(updated, target, viewer)
+    const { target, scope, gate } = await this.assertAccess(viewer, targetUserId)
+    const existing = await this.ensureRow(targetUserId, gate)
+    const updated = await this.verification.setLayout(existing, layout, viewer.id, gate)
+    return this.afterLookWrite(updated, target, viewer, scope)
   }
 
   /** PUT facts — RBAC here, the status rule in the verification service. */
@@ -1266,24 +1307,27 @@ export class SeniorResumesService {
     targetUserId: string,
     facts: ResumeFacts,
   ): Promise<SeniorResumeResponse> {
-    // Stryker disable next-line StringLiteral: equivalent — any mode but 'read' refuses a SENIOR, and ADMIN/HR ignore it
-    await this.assertAccess(viewer, targetUserId, 'write')
-    const existing = await this.ensureRow(targetUserId)
+    const { scope, gate } = await this.assertAccess(viewer, targetUserId)
+    const existing = await this.ensureRow(targetUserId, gate)
     // Facts are not render input: the live PDF stays current.
-    return this.toResponse(await this.verification.saveFacts(existing, facts, viewer.id), viewer)
+    const saved = await this.verification.saveFacts(existing, facts, viewer.id, gate)
+    return this.toResponse(saved, viewer, scope)
   }
 
   /** POST submit — queue the check run; the owner's name and Telegram feed the completeness check. */
   async submit(viewer: SessionUser, targetUserId: string): Promise<SeniorResumeResponse> {
-    // Stryker disable next-line StringLiteral: equivalent — any mode but 'read' refuses a SENIOR, and ADMIN/HR ignore it
-    const target = await this.assertAccess(viewer, targetUserId, 'write')
-    const existing = await this.ensureRow(targetUserId)
+    const { target, scope, gate } = await this.assertAccess(viewer, targetUserId)
+    const existing = await this.ensureRow(targetUserId, gate)
     // The completeness check reads the name and Telegram the PDF prints (HR's header override).
-    const header = resolveResumeHeader(target, existing.header)
-    return this.toResponse(
-      await this.verification.submit(existing, header.displayName, viewer.id, header.telegram),
-      viewer,
+    const { displayName, telegram } = resolveResumeHeader(target, existing.header)
+    const submitted = await this.verification.submit(
+      existing,
+      displayName,
+      viewer.id,
+      telegram,
+      gate,
     )
+    return this.toResponse(submitted, viewer, scope)
   }
 
   /**
@@ -1295,9 +1339,7 @@ export class SeniorResumesService {
     targetUserId: string,
     input: ConfirmResumeInput,
   ): Promise<SeniorResumeResponse> {
-    if (!canConfirmResume(viewer)) throw noAccess()
-    // Stryker disable next-line StringLiteral: equivalent — any mode but 'read' refuses a SENIOR, and ADMIN/HR ignore it
-    const target = await this.assertAccess(viewer, targetUserId, 'write')
+    const { target, scope, gate } = await this.assertAccess(viewer, targetUserId, 'confirm')
     const existing = await this.existingRow(targetUserId)
     const promoted: SeniorResume = {
       ...existing,
@@ -1309,10 +1351,15 @@ export class SeniorResumesService {
     // The owner key is taken over the header the staged PDF prints (overrides applied) and the
     // profile values the run redacted.
     const owner = { ...resolveResumeHeader(target, existing.header), profile: target }
-    return this.toResponse(
-      await this.verification.confirm(existing, input, viewer.id, fingerprint, owner),
-      viewer,
+    const confirmed = await this.verification.confirm(
+      existing,
+      input,
+      viewer.id,
+      fingerprint,
+      owner,
+      gate,
     )
+    return this.toResponse(confirmed, viewer, scope)
   }
 
   /** PUT staged — one staged text rewritten by a person, then a staged-edit run (write rule). */
@@ -1321,13 +1368,10 @@ export class SeniorResumesService {
     targetUserId: string,
     input: EditStagedFieldInput,
   ): Promise<SeniorResumeResponse> {
-    // Stryker disable next-line StringLiteral: equivalent — any mode but 'read' refuses a SENIOR, and ADMIN/HR ignore it
-    await this.assertAccess(viewer, targetUserId, 'write')
+    const { scope, gate } = await this.assertAccess(viewer, targetUserId)
     const existing = await this.existingRow(targetUserId)
-    return this.toResponse(
-      await this.verification.editStagedField(existing, input, viewer.id),
-      viewer,
-    )
+    const edited = await this.verification.editStagedField(existing, input, viewer.id, gate)
+    return this.toResponse(edited, viewer, scope)
   }
 
   /** POST staged/regenerate — an item run for one staged path (write rule). */
@@ -1336,10 +1380,10 @@ export class SeniorResumesService {
     targetUserId: string,
     input: RegenerateStagedFieldInput,
   ): Promise<SeniorResumeResponse> {
-    // Stryker disable next-line StringLiteral: equivalent — any mode but 'read' refuses a SENIOR, and ADMIN/HR ignore it
-    await this.assertAccess(viewer, targetUserId, 'write')
+    const { scope, gate } = await this.assertAccess(viewer, targetUserId)
     const existing = await this.existingRow(targetUserId)
-    return this.toResponse(await this.verification.regenerateStagedField(existing, input), viewer)
+    const queued = await this.verification.regenerateStagedField(existing, input, gate)
+    return this.toResponse(queued, viewer, scope)
   }
 
   /** PUT template — same status rule as a layout write. */
@@ -1348,11 +1392,10 @@ export class SeniorResumesService {
     targetUserId: string,
     name: ResumeTemplateName,
   ): Promise<SeniorResumeResponse> {
-    // Stryker disable next-line StringLiteral: equivalent — any mode but 'read' refuses a SENIOR, and ADMIN/HR ignore it
-    const target = await this.assertAccess(viewer, targetUserId, 'write')
-    const existing = await this.ensureRow(targetUserId)
-    const updated = await this.verification.setTemplate(existing, name, viewer.id)
-    return this.afterLookWrite(updated, target, viewer)
+    const { target, scope, gate } = await this.assertAccess(viewer, targetUserId)
+    const existing = await this.ensureRow(targetUserId, gate)
+    const updated = await this.verification.setTemplate(existing, name, viewer.id, gate)
+    return this.afterLookWrite(updated, target, viewer, scope)
   }
 
   /**
@@ -1366,25 +1409,26 @@ export class SeniorResumesService {
     targetUserId: string,
     header: ResumeHeaderOverrides,
   ): Promise<SeniorResumeResponse> {
-    // Stryker disable next-line StringLiteral: equivalent — any mode but 'read' refuses a SENIOR, and ADMIN/HR ignore it
-    const target = await this.assertAccess(viewer, targetUserId, 'write')
-    const existing = await this.ensureRow(targetUserId)
+    const { target, scope, gate } = await this.assertAccess(viewer, targetUserId)
+    const existing = await this.ensureRow(targetUserId, gate)
     const awaiting = existing.verificationStatus === 'AWAITING_CONFIRM'
-    const [updated] = await this.db.db
-      .update(seniorResumes)
-      .set({
-        header: ownHeaderOverrides(header, target),
-        ...(awaiting ? draftReset() : {}),
-        updatedByUserId: viewer.id,
-        updatedAt: new Date(),
-      })
-      // The status CAS: `awaiting` chose the DRAFT reset, so a row that moved since is a miss.
-      .where(lookWriteGuard(existing))
-      .returning()
+    const [updated] = await gatedWrite(this.db, gate, (conn) =>
+      conn
+        .update(seniorResumes)
+        .set({
+          header: ownHeaderOverrides(header, target),
+          ...(awaiting ? draftReset() : {}),
+          updatedByUserId: viewer.id,
+          updatedAt: new Date(),
+        })
+        // The status CAS: `awaiting` chose the DRAFT reset, so a row that moved since is a miss.
+        .where(lookWriteGuard(existing))
+        .returning(),
+    )
     if (!updated) return this.verification.resolveMiss(existing.id)
     if (awaiting) await this.verification.deleteStagedObject(existing.stagedPdfS3Key)
     await this.enqueueRender(updated.id, target)
-    return this.toResponse(updated, viewer)
+    return this.toResponse(updated, viewer, scope)
   }
 
   /** A VERIFIED row kept its live look (a template run started): nothing to render. */
@@ -1392,9 +1436,10 @@ export class SeniorResumesService {
     updated: SeniorResume,
     target: ResumeOwner,
     viewer: SessionUser,
+    scope: ManagerResumeScope | undefined,
   ): Promise<SeniorResumeResponse> {
     if (updated.verificationStatus !== 'VERIFIED') await this.enqueueRender(updated.id, target)
-    return this.toResponse(updated, viewer)
+    return this.toResponse(updated, viewer, scope)
   }
 
   /**
@@ -1437,25 +1482,28 @@ export class SeniorResumesService {
    * the loser's INSERT is skipped by `onConflictDoNothing` and it simply re-reads
    * the winner's row — no duplicate, no 500.
    */
-  private async ensureRow(targetUserId: string): Promise<SeniorResume> {
+  private async ensureRow(targetUserId: string, gate?: ResumeWriteGate): Promise<SeniorResume> {
     const existing = await this.findRow(targetUserId)
     if (existing) return existing
 
-    await this.db.db
-      .insert(seniorResumes)
-      .values({
-        userId: targetUserId,
-        content: EMPTY_RESUME_CONTENT,
-        templateName: await this.verification.templateForNewResume(targetUserId),
-      })
-      .onConflictDoNothing({ target: seniorResumes.userId })
+    const templateName = await this.verification.templateForNewResume(targetUserId)
+    await gatedWrite(this.db, gate, (conn) =>
+      conn
+        .insert(seniorResumes)
+        .values({ userId: targetUserId, content: EMPTY_RESUME_CONTENT, templateName })
+        .onConflictDoNothing({ target: seniorResumes.userId }),
+    )
 
     const created = await this.findRow(targetUserId)
     if (!created) throw apiError('RESUME_CREATE_FAILED', HttpStatus.NOT_FOUND)
     return created
   }
 
-  private async toResponse(row: SeniorResume, viewer: SessionUser): Promise<SeniorResumeResponse> {
+  private async toResponse(
+    row: SeniorResume,
+    viewer: SessionUser,
+    scope: ManagerResumeScope | undefined,
+  ): Promise<SeniorResumeResponse> {
     const editor = row.updatedByUserId
       ? await this.db.db.query.users.findFirst({
           where: (tbl, { eq: equals }) => equals(tbl.id, row.updatedByUserId as string),
@@ -1463,14 +1511,14 @@ export class SeniorResumesService {
         })
       : undefined
 
-    const layout = this.safeLayout(row.layout)
+    const layout = safeResumeLayout(row.layout)
     const owner = await this.ownerFor(row.userId)
 
     return {
       resume: {
         id: row.id,
         userId: row.userId,
-        content: this.safeContent(row.content),
+        content: safeResumeContent(row.content, this.logger),
         status: row.status,
         errorCode: (row.errorCode as SeniorResumeDto['errorCode']) ?? null,
         errorMessage: row.errorMessage,
@@ -1505,70 +1553,15 @@ export class SeniorResumesService {
         headerDefaults: owner,
       },
       // Server-computed, never echoed from the client.
-      canEdit: canAccessResume(viewer, row.userId, 'write'),
-      canConfirm: canConfirmResume(viewer),
+      ...resumeRights(viewer, row.userId, scope),
     }
   }
 
-  private emptyResponse(viewer: SessionUser, targetUserId: string): SeniorResumeResponse {
-    return {
-      resume: null,
-      canEdit: canAccessResume(viewer, targetUserId, 'write'),
-      canConfirm: canConfirmResume(viewer),
-    }
+  private emptyResponse(
+    viewer: SessionUser,
+    targetUserId: string,
+    scope: ManagerResumeScope | undefined,
+  ): SeniorResumeResponse {
+    return { resume: null, ...resumeRights(viewer, targetUserId, scope) }
   }
-
-  /**
-   * Validate the layout on the way out, exactly as `safeContent` does.
-   *
-   * A stored layout can be stale (a section added to the enum after it was
-   * written) or hand-edited, and the renderer must never receive a list it has
-   * to defend itself against. `normalizeResumeLayout` makes it total.
-   */
-  private safeLayout(raw: unknown): ResumeLayoutOptions {
-    return normalizeResumeLayout(raw ?? DEFAULT_RESUME_LAYOUT)
-  }
-
-  /**
-   * Validate on the way OUT too. The column is JSONB written by this service,
-   * but a hand-edited row, a restored backup or a future migration could put
-   * something else there — and this content is rendered in a browser and drawn
-   * into a PDF. Falling back to empty content beats shipping unvalidated JSON.
-   */
-  private safeContent(raw: unknown): ResumeContent {
-    const parsed = resumeContentSchema.safeParse(raw)
-    if (parsed.success) return parsed.data
-    this.logger.warn('Stored resume content failed validation — serving empty content')
-    return EMPTY_RESUME_CONTENT
-  }
-}
-
-/**
- * Turn a "could not get the text" throw into (code, message) SAFE TO DISPLAY.
- *
- * `errorMessage` reaches the resume panel, so only messages this codebase
- * wrote may land there. `ResumeFileUnreadableError` carries exactly those — a
- * resume error code encoded by `encodeResumeMessage` (backlog 443), which the
- * web turns into the catalog line. Everything else is a storage client or a parser talking to itself:
- * bucket names, key paths, endpoint hosts, stack-shaped internals. Those are
- * logged, never shown.
- */
-function describeLoadFailure(err: unknown): [ResumeFailureCode, string] {
-  if (err instanceof ResumeFileUnreadableError) return ['UNREADABLE_FILE', err.message]
-  return ['MODEL_ERROR', encodeResumeMessage('RESUME_SOURCE_LOAD_FAILED')]
-}
-
-/**
- * Keep a display filename safe and bounded: no path separators (so it can
- * never be read as a path), no control characters, capped length. This is what
- * ends up in `Content-Disposition` via `S3Service` (which does its own quoting
- * on top).
- */
-export function sanitizeFileName(raw: string): string {
-  const base = raw.split(/[\\/]/).pop() ?? 'resume'
-  const cleaned = Array.from(base)
-    .filter((ch) => ch.charCodeAt(0) > 0x1f && ch.charCodeAt(0) !== 0x7f)
-    .join('')
-    .trim()
-  return (cleaned === '' ? 'resume' : cleaned).slice(0, 180)
 }

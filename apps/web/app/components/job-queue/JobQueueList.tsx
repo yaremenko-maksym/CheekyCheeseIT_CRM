@@ -6,13 +6,14 @@ import type { MessageDescriptor } from '@lingui/core'
 import type { JobQueueListItemDto, JobQueueTab } from '@crm/shared'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
+import type { QueueRole } from '@/hooks/use-job-queue'
 import { JobQueueRow } from './JobQueueRow'
 
 export interface JobQueueListProps {
   items: JobQueueListItemDto[] | undefined
   status: 'pending' | 'error' | 'success'
   tab: JobQueueTab
-  role: 'ADMIN' | 'HR'
+  role: QueueRole
   /** The authorized count of the current tab (server `counts[tab]`). */
   total: number
   /** A search / filter group is applied — an empty page then means "nothing matched", not "empty queue". */

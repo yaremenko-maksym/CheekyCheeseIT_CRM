@@ -1,0 +1,293 @@
+/**
+ * Manager-role plan PR 5a (AC 3, AC 4) at the AdminEditService seam: an ADMIN edit that moves an
+ * income across the 2026-11 cutoff re-snapshots the manager share from its project as it is now
+ * and journals old and new; every other edit leaves the stored snapshot alone. The rule itself is
+ * pinned by `manager-share-resnapshot.util.spec.ts`; this file pins the wiring (the UPDATE patch,
+ * the journal metadata, and that nothing is read when nothing moves).
+ */
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { SessionUser } from '@crm/shared'
+import { pendingObligations, transactions } from '../database/schema'
+import { AdminEditService } from './admin-edit.service'
+
+vi.mock('./onchain-tx', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('./onchain-tx')>()),
+  consumeTxHash: vi.fn(async () => ({ reclaimedAfterRelease: false })),
+}))
+const juniorAttributionMock = vi.hoisted(() => vi.fn())
+vi.mock('./junior-salary-attribution.util', () => ({
+  resolveJuniorSalaryAttribution: juniorAttributionMock,
+}))
+// The salary-month marker move has its own specs; this file pins only the manager snapshot.
+vi.mock('./admin-edit-salary-month.helper', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('./admin-edit-salary-month.helper')>()),
+  migrateSalaryMonthMarker: vi.fn(async () => undefined),
+}))
+vi.mock('./receipt.util', () => ({ assertReceiptDocumentBindable: vi.fn(async () => undefined) }))
+
+const ADMIN: SessionUser = {
+  id: 'admin-caller',
+  role: 'ADMIN',
+  displayName: 'Admin Caller',
+  email: 'admin@x.com',
+  avatarUrl: null,
+  seniorSharePercent: 0,
+  legalFullName: null,
+}
+const TX_ID = 'tx-1'
+const PROJECT_ID = 'e0000000-0000-4000-8000-000000000001'
+const OLD_MANAGER = 'e0000000-0000-4000-8000-000000000002'
+const NEW_MANAGER = 'e0000000-0000-4000-8000-000000000003'
+
+const STORED = {
+  managerId: OLD_MANAGER,
+  managerSharePercent: 30,
+  managerSharePercentSource: 'PROJECT',
+}
+const CURRENT = {
+  managerId: NEW_MANAGER,
+  managerSharePercent: 40,
+  managerSharePercentSource: 'PROJECT',
+}
+
+function makeCtx(row: Record<string, unknown>, locked?: Record<string, unknown>) {
+  const tx = {
+    id: TX_ID,
+    type: 'ADMIN_INCOME',
+    status: 'PAID',
+    amount: '100.000000',
+    currency: 'USDT',
+    receiverLabel: null,
+    receiverId: null,
+    receiptDocumentId: null,
+    receiptExternalUrl: null,
+    salaryMonth: null,
+    salaryOrigin: null,
+    settledAmount: null,
+    deletedAt: null,
+    payoutRequestId: null,
+    projectId: PROJECT_ID,
+    ...STORED,
+    txDate: new Date('2026-11-25T00:00:00.000Z'),
+    createdAt: new Date('2026-11-25T08:00:00.000Z'),
+    ...row,
+  }
+  const updates: Record<string, unknown>[] = []
+  const inserts: Record<string, unknown>[] = []
+  // The write order inside the edit transaction: which table each UPDATE hits, and the row lock.
+  const ops: string[] = []
+  const lockModes: string[] = []
+  // The columns the locked re-read selects (the snapshot it replaces).
+  const selected: string[][] = []
+  // CR-L-1 / SR-L-1: the snapshot columns as they are under the row lock (default: as read).
+  const lockedRow = locked ?? {
+    managerId: tx.managerId,
+    managerSharePercent: tx.managerSharePercent,
+    managerSharePercentSource: tx.managerSharePercentSource,
+  }
+  const projectsFindFirst = vi.fn(async () => ({
+    id: PROJECT_ID,
+    managerId: NEW_MANAGER,
+    managerSharePercentOverride: 40,
+    seniorId: null,
+    dropId: null,
+  }))
+  const dbtx = {
+    // CR-L-2 / SR-L-1 (#1578): the re-snapshot reads the project and the manager on the edit's
+    // own transaction; the base connection below has no such tables to read.
+    query: {
+      projects: { findFirst: projectsFindFirst },
+      users: {
+        findFirst: vi.fn(async () => ({
+          managerSharePercent: 15,
+          archivedAt: null,
+          role: 'MANAGER',
+        })),
+      },
+      teamMembers: { findMany: vi.fn(async () => []) },
+    },
+    select: vi.fn((projection: Record<string, unknown>) => {
+      selected.push(Object.keys(projection))
+      return {
+        from: () => ({
+          where: () => ({
+            for: (mode: string) => {
+              lockModes.push(mode)
+              ops.push('lock')
+              return { limit: async () => [lockedRow] }
+            },
+          }),
+        }),
+      }
+    }),
+    update: vi.fn((table: unknown) => ({
+      set: (set: Record<string, unknown>) => ({
+        where: () => {
+          ops.push(
+            table === transactions
+              ? 'update:transactions'
+              : table === pendingObligations
+                ? 'update:pending_obligations'
+                : 'update:other',
+          )
+          updates.push(set)
+          const rows = [{ id: TX_ID }]
+          return Object.assign(Promise.resolve(rows), { returning: () => Promise.resolve(rows) })
+        },
+      }),
+    })),
+    insert: vi.fn(() => ({
+      values: (values: Record<string, unknown>) => {
+        inserts.push(values)
+        return Promise.resolve([{ id: 'x' }])
+      },
+    })),
+  }
+  const db = {
+    db: {
+      query: {
+        transactions: { findFirst: vi.fn(async () => tx) },
+      },
+      transaction: vi.fn(async (cb: (t: typeof dbtx) => Promise<unknown>) => cb(dbtx)),
+      insert: dbtx.insert,
+    },
+  }
+  const onChainClaim = {
+    resolveReceiptHashTransition: vi.fn(async () => ({
+      txHashPatch: {},
+      claimHash: null,
+      staleClaim: false,
+    })),
+    recordReclaimAfterRelease: vi.fn(async () => undefined),
+    recordReceiptClaimDivergence: vi.fn(async () => undefined),
+  }
+  const invoices = {
+    voidAndReissueInvoiceForAmountEdit: vi.fn(async () => 'NOT_NEEDED'),
+    reissueSalaryInvoiceIfVoided: vi.fn(async () => 'NOT_NEEDED'),
+    canRepairSalaryInvoice: vi.fn(async () => false),
+  }
+  const svc = new AdminEditService(
+    db as never,
+    onChainClaim as never,
+    {} as never,
+    invoices as never,
+  )
+  const journal = () =>
+    inserts
+      .filter((v) => v.action === 'AMOUNT_OR_RECEIVER_CHANGE')
+      .map((v) => v.metadata as Record<string, unknown>)
+  return { svc, updates, journal, projectsFindFirst, ops, lockModes, selected }
+}
+
+describe('AdminEditService.adminUpdateTransaction — manager share snapshot (PR 5a)', () => {
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date('2026-12-05T10:00:00.000Z'))
+  })
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  it.each([
+    { type: 'ADMIN_INCOME', status: 'PAID' },
+    { type: 'SENIOR_INCOME', status: 'PENDING' },
+    { type: 'DROP_INCOME', status: 'PENDING' },
+  ])('a $type moved across the cutoff is re-snapshotted and journalled', async (row) => {
+    const ctx = makeCtx(row)
+    await ctx.svc.adminUpdateTransaction(TX_ID, { txDate: '2026-12-02' }, ADMIN)
+    expect(ctx.updates[0]).toMatchObject({ periodMonth: '2026-12', ...CURRENT })
+    const [metadata] = ctx.journal()
+    expect(metadata!.managerShare).toEqual({ before: STORED, after: CURRENT })
+    expect(ctx.projectsFindFirst).toHaveBeenCalledTimes(1)
+  })
+
+  it('a date edit on one side of the cutoff keeps the stored snapshot and reads no project', async () => {
+    const ctx = makeCtx({ txDate: new Date('2026-12-02T00:00:00.000Z') })
+    await ctx.svc.adminUpdateTransaction(TX_ID, { txDate: '2026-12-03' }, ADMIN)
+    const set = ctx.updates[0]!
+    expect(set).not.toHaveProperty('managerId')
+    expect(set).not.toHaveProperty('managerSharePercent')
+    expect(set).not.toHaveProperty('managerSharePercentSource')
+    expect(ctx.journal()[0]).not.toHaveProperty('managerShare')
+    expect(ctx.projectsFindFirst).not.toHaveBeenCalled()
+    expect(ctx.lockModes).toEqual([])
+  })
+
+  // CR-L-1 / SR-L-1 / SO1-6 (PR #1598 round 1): the re-snapshot overwrites the row's attribution,
+  // so it reads the attribution it replaces under the row lock, never from the pre-transaction
+  // read. A concurrent ADMIN row edit that committed in between is the audit `before`.
+  it('a cutoff move locks the row and journals the attribution read under the lock', async () => {
+    const ADMIN_SET = {
+      managerId: 'e0000000-0000-4000-8000-000000000009',
+      managerSharePercent: 12,
+      managerSharePercentSource: 'ADMIN',
+    }
+    const ctx = makeCtx({ type: 'SENIOR_INCOME', status: 'PENDING' }, ADMIN_SET)
+    await ctx.svc.adminUpdateTransaction(TX_ID, { txDate: '2026-12-02' }, ADMIN)
+    expect(ctx.lockModes).toEqual(['update'])
+    expect(ctx.selected).toEqual([
+      ['managerId', 'managerSharePercent', 'managerSharePercentSource'],
+    ])
+    expect(ctx.journal()[0]!.managerShare).toEqual({ before: ADMIN_SET, after: CURRENT })
+    expect(ctx.updates.at(-1)).toMatchObject({ periodMonth: '2026-12', ...CURRENT })
+  })
+
+  // Lock order: the edit's `pending_obligations` UPDATE, then the `transactions` row lock, then
+  // the `transactions` UPDATE: the order `settleByCompany` and the edit cascade take.
+  it('the row lock comes after the obligation update and before the row update', async () => {
+    const ctx = makeCtx({ type: 'SENIOR_INCOME', status: 'PENDING' })
+    await ctx.svc.adminUpdateTransaction(TX_ID, { txDate: '2026-12-02', amount: 90 }, ADMIN)
+    expect(ctx.ops).toEqual(['update:pending_obligations', 'lock', 'update:transactions'])
+  })
+
+  it('a non-date edit keeps the stored snapshot', async () => {
+    const ctx = makeCtx({})
+    await ctx.svc.adminUpdateTransaction(TX_ID, { notes: 'n' }, ADMIN)
+    expect(ctx.updates[0]).not.toHaveProperty('managerId')
+    expect(ctx.journal()).toEqual([])
+    expect(ctx.projectsFindFirst).not.toHaveBeenCalled()
+    expect(ctx.lockModes).toEqual([])
+  })
+
+  it('an EXPENSE moved across the cutoff gets no manager share', async () => {
+    const ctx = makeCtx({ type: 'EXPENSE', status: 'PENDING', projectId: null })
+    await ctx.svc.adminUpdateTransaction(TX_ID, { txDate: '2026-12-02' }, ADMIN)
+    expect(ctx.updates[0]).toMatchObject({ periodMonth: '2026-12' })
+    expect(ctx.updates[0]).not.toHaveProperty('managerId')
+    expect(ctx.journal()[0]).not.toHaveProperty('managerShare')
+    expect(ctx.projectsFindFirst).not.toHaveBeenCalled()
+    // SO2-5 (PR #1598): a type the re-snapshot ignores takes no row lock.
+    expect(ctx.lockModes).toEqual([])
+  })
+
+  // Manager-role plan PR 5c, AC 4.
+  it('a PROJECT expense moved across the cutoff is re-snapshotted from its project', async () => {
+    const ctx = makeCtx({ type: 'EXPENSE', status: 'PENDING', expenseScope: 'PROJECT' })
+    await ctx.svc.adminUpdateTransaction(TX_ID, { txDate: '2026-12-02' }, ADMIN)
+    expect(ctx.updates[0]).toMatchObject({ periodMonth: '2026-12', ...CURRENT })
+    expect(ctx.journal()[0]!.managerShare).toEqual({ before: STORED, after: CURRENT })
+    expect(ctx.lockModes).toEqual(['update'])
+  })
+
+  // Manager-role plan PR 5c, AC 1: the junior attribution for the EDITED salary month.
+  it('a SALARY whose month moves across the cutoff is re-derived for the new month', async () => {
+    const JUNIOR = 'e0000000-0000-4000-8000-000000000004'
+    const JUNIOR_SNAPSHOT = {
+      managerId: NEW_MANAGER,
+      managerSharePercent: 20,
+      managerSharePercentSource: 'USER_DEFAULT',
+    }
+    juniorAttributionMock.mockResolvedValue(JUNIOR_SNAPSHOT)
+    const ctx = makeCtx({
+      type: 'SALARY',
+      status: 'PENDING',
+      projectId: null,
+      receiverId: JUNIOR,
+      salaryMonth: '2026-11',
+    })
+    await ctx.svc.adminUpdateTransaction(TX_ID, { salaryMonth: '2026-12' }, ADMIN)
+    expect(juniorAttributionMock).toHaveBeenCalledWith(expect.anything(), JUNIOR, '2026-12')
+    expect(ctx.updates[0]).toMatchObject({ periodMonth: '2026-12', ...JUNIOR_SNAPSHOT })
+    expect(ctx.lockModes).toEqual(['update'])
+  })
+})

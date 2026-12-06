@@ -22,7 +22,8 @@ describe('TAB_VISIBILITY', () => {
       JUNIOR: ['RESUME', 'SCAN', 'CONTRACT', 'INVOICE'],
       HR: ['RESUME', 'SCAN', 'CONTRACT'],
       DROP: ['RESUME', 'SCAN', 'CONTRACT', 'RECEIPT', 'INVOICE'],
-      MANAGER: [],
+      // the categories the API reads him beyond his own rows (#1581); no RECEIPT / INVOICE tab
+      MANAGER: ['RESUME', 'SCAN', 'CONTRACT'],
     })
   })
 })
@@ -35,20 +36,20 @@ describe('UPLOADABLE_PER_ROLE', () => {
       JUNIOR: ['RESUME', 'SCAN'],
       HR: ['RESUME', 'SCAN'],
       DROP: ['RESUME', 'SCAN', 'CONTRACT'],
-      MANAGER: [],
+      MANAGER: ['RESUME', 'SCAN'],
     })
   })
 })
 
 describe('canSeeOwnerFilter', () => {
-  // Exhaustive over Role: a new role fails to compile here until it is placed (MANAGER: default deny).
+  // Exhaustive over Role: a new role fails to compile here until it is placed.
   const EXPECTED: Record<Role, boolean> = {
     ADMIN: true,
     HR: true,
     SENIOR: false,
     JUNIOR: false,
     DROP: false,
-    MANAGER: false,
+    MANAGER: true,
   }
   it.each(Object.entries(EXPECTED) as [Role, boolean][])('%s -> %s', (role, expected) => {
     expect(canSeeOwnerFilter(role)).toBe(expected)

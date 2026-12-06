@@ -22,6 +22,18 @@ import {
 import * as schema from '../database/schema'
 import { hasDatabaseUrl } from '../test/require-real-db'
 import { resolveTransactionDate } from './transaction-date.util'
+import { withPeriodMonth } from './period-month.util'
+import {
+  ADMIN,
+  DROP_A,
+  fakeNbu,
+  PROJECT_ID,
+  SENIOR,
+  stubDocuments,
+  stubInvoices,
+  TEST_OWN_USER_IDS,
+  TEST_OWN_USERS,
+} from '../test/drop-share-parity-fixtures'
 
 /**
  * task-drop-share-pending-parity — REAL-DB integration for the manual backfill
@@ -113,50 +125,6 @@ const PRECOUNT_SQL = readFileSync(
   join(__dirname, '../../drizzle/manual/2026-07-27_drop_share_pending_parity_precount.sql'),
   'utf-8',
 )
-
-const SENIOR: SessionUser = {
-  id: 'ce550000-0000-4000-bb00-000000000001',
-  email: 'dspp-senior@test.spec',
-  displayName: 'DSPP Senior',
-  avatarUrl: null,
-  role: 'SENIOR',
-  seniorSharePercent: 26,
-  legalFullName: null,
-}
-const DROP_A: SessionUser = {
-  ...SENIOR,
-  id: 'ce550000-0000-4000-bb00-000000000002',
-  email: 'dspp-drop-a@test.spec',
-  displayName: 'DSPP Drop A',
-  role: 'DROP',
-}
-const ADMIN: SessionUser = {
-  ...SENIOR,
-  id: 'ce550000-0000-4000-bb00-000000000005',
-  email: 'dspp-admin@test.spec',
-  displayName: 'DSPP Admin',
-  role: 'ADMIN',
-  seniorSharePercent: 0,
-}
-
-const TEST_OWN_USERS = [SENIOR, DROP_A, ADMIN]
-const TEST_OWN_USER_IDS = TEST_OWN_USERS.map((u) => u.id)
-const PROJECT_ID = 'ce550000-0000-4000-dd00-000000000001'
-
-const stubInvoices = {
-  autoCreateForPayout: () => Promise.resolve(),
-  autoCreateForSeniorPayout: () => Promise.resolve(),
-  autoCreateForSalary: () => Promise.resolve(),
-} as never
-const stubDocuments = {} as never
-
-// task-drop-payout-currency: PendingSettlementService now takes an
-// NbuCurrencyService. Every settle in this spec stays in the obligation's own
-// currency (USDT), which short-circuits before `getRates` is ever called.
-const fakeNbu = {
-  getRates: () =>
-    Promise.resolve({ usdUah: '41.50', usdtUah: '41.50', eurUah: '44.80', date: '20260703' }),
-} as never
 
 let _pool: Pool | null = null
 
@@ -258,12 +226,16 @@ describe.skipIf(!hasDatabaseUrl())('drop-share-pending-parity backfill script (r
 
   /** Seed a historical Path-B row: a direct PAYOUT_DROP/PAID insert carrying a
    * real payout_request_id — exactly what `applyPayoutPaidCascade` used to
-   * write before this task's code fix. */
-  async function seedPathBRow(amount: string): Promise<{ txId: string; payoutRequestId: string }> {
+   * write before this task's code fix. `payer` is who paid the payout: the
+   * drop itself by default. */
+  async function seedPathBRow(
+    amount: string,
+    payer: SessionUser = DROP_A,
+  ): Promise<{ txId: string; payoutRequestId: string }> {
     const [pr] = await dbSvc.db
       .insert(payoutRequests)
       .values({
-        seniorId: DROP_A.id,
+        seniorId: payer.id,
         incomeAmount: amount,
         payableAmount: amount,
         contractAddress: '0x' + 'f'.repeat(40),
@@ -272,21 +244,23 @@ describe.skipIf(!hasDatabaseUrl())('drop-share-pending-parity backfill script (r
       .returning()
     const [tx] = await dbSvc.db
       .insert(transactions)
-      .values({
-        type: 'PAYOUT_DROP',
-        status: 'PAID',
-        amount,
-        currency: 'USDT',
-        senderId: null,
-        senderLabel: 'COMPANY',
-        receiverId: DROP_A.id,
-        recipientId: DROP_A.id,
-        projectId: PROJECT_ID,
-        payoutRequestId: pr!.id,
-        txHash: '0x' + 'a'.repeat(64),
-        createdBy: DROP_A.id,
-        txDate: resolveTransactionDate(null),
-      })
+      .values(
+        withPeriodMonth({
+          type: 'PAYOUT_DROP',
+          status: 'PAID',
+          amount,
+          currency: 'USDT',
+          senderId: null,
+          senderLabel: 'COMPANY',
+          receiverId: DROP_A.id,
+          recipientId: DROP_A.id,
+          projectId: PROJECT_ID,
+          payoutRequestId: pr!.id,
+          txHash: '0x' + 'a'.repeat(64),
+          createdBy: DROP_A.id,
+          txDate: resolveTransactionDate(null),
+        }),
+      )
       .returning()
     return { txId: tx!.id, payoutRequestId: pr!.id }
   }
@@ -297,25 +271,27 @@ describe.skipIf(!hasDatabaseUrl())('drop-share-pending-parity backfill script (r
   async function seedLegacyClosedRow(amount: string): Promise<{ txId: string }> {
     const [tx] = await dbSvc.db
       .insert(transactions)
-      .values({
-        type: 'PAYOUT_DROP',
-        status: 'PAID',
-        amount,
-        currency: 'USDT',
-        senderId: null,
-        senderLabel: 'COMPANY',
-        receiverId: DROP_A.id,
-        recipientId: DROP_A.id,
-        projectId: PROJECT_ID,
-        payoutRequestId: null,
-        // Explicit `false` — a legacy-closed row is DEFINITIVELY non-cascade
-        // (round 3, LOW: the column is nullable/no-default, so an omitted
-        // value here would be NULL = "unknown", not the same as "verified
-        // safe"; this seed represents a row we KNOW is safe).
-        dropCascadeOrigin: false,
-        createdBy: ADMIN.id,
-        txDate: resolveTransactionDate(null),
-      })
+      .values(
+        withPeriodMonth({
+          type: 'PAYOUT_DROP',
+          status: 'PAID',
+          amount,
+          currency: 'USDT',
+          senderId: null,
+          senderLabel: 'COMPANY',
+          receiverId: DROP_A.id,
+          recipientId: DROP_A.id,
+          projectId: PROJECT_ID,
+          payoutRequestId: null,
+          // Explicit `false` — a legacy-closed row is DEFINITIVELY non-cascade
+          // (round 3, LOW: the column is nullable/no-default, so an omitted
+          // value here would be NULL = "unknown", not the same as "verified
+          // safe"; this seed represents a row we KNOW is safe).
+          dropCascadeOrigin: false,
+          createdBy: ADMIN.id,
+          txDate: resolveTransactionDate(null),
+        }),
+      )
       .returning()
     return { txId: tx!.id }
   }
@@ -337,20 +313,22 @@ describe.skipIf(!hasDatabaseUrl())('drop-share-pending-parity backfill script (r
       .returning()
     const [tx] = await dbSvc.db
       .insert(transactions)
-      .values({
-        type: 'PAYOUT_DROP',
-        status: 'PAID',
-        amount,
-        currency: 'USDT',
-        senderId: DROP_A.id,
-        senderLabel: 'DPCA Self Loop',
-        receiverId: DROP_A.id,
-        recipientId: DROP_A.id,
-        projectId: PROJECT_ID,
-        payoutRequestId: pr!.id,
-        createdBy: DROP_A.id,
-        txDate: resolveTransactionDate(null),
-      })
+      .values(
+        withPeriodMonth({
+          type: 'PAYOUT_DROP',
+          status: 'PAID',
+          amount,
+          currency: 'USDT',
+          senderId: DROP_A.id,
+          senderLabel: 'DPCA Self Loop',
+          receiverId: DROP_A.id,
+          recipientId: DROP_A.id,
+          projectId: PROJECT_ID,
+          payoutRequestId: pr!.id,
+          createdBy: DROP_A.id,
+          txDate: resolveTransactionDate(null),
+        }),
+      )
       .returning()
     return { txId: tx!.id }
   }
@@ -554,9 +532,11 @@ describe.skipIf(!hasDatabaseUrl())('drop-share-pending-parity backfill script (r
     expect(obligationsAfter[0]!.id).toBe(obligationsBefore[0]!.id)
   })
 
+  // A payout the project senior paid: the drop's share is owed for real, so
+  // its converted IOU settles. When the drop paid, see AC6-e2.
   it('AC6-e: round-trip equivalence — convert then settle via settleByCompany restores the EXACT pre-backfill drop balance', async () => {
     const before = await dropBalance()
-    const { txId: pathBId } = await seedPathBRow('120')
+    const { txId: pathBId } = await seedPathBRow('120', SENIOR)
 
     // Baseline: the historical PAYOUT_DROP/PAID row already counts as received.
     const baseline = await dropBalance()
@@ -592,6 +572,34 @@ describe.skipIf(!hasDatabaseUrl())('drop-share-pending-parity backfill script (r
     // Balance is back to EXACTLY the baseline — the round-trip is lossless.
     const afterSettle = await dropBalance()
     expect(afterSettle).toBeCloseTo(baseline, 6)
+  })
+
+  // Owner decision 2026-12-05: a drop that paid its own payout kept its share,
+  // so the IOU the backfill re-opened for it is a record only and is never paid.
+  it('AC6-e2: a converted row of a payout the drop paid itself cannot be settled', async () => {
+    const { txId: pathBId } = await seedPathBRow('120')
+    await runBackfill()
+    const afterBackfill = await dropBalance()
+    const obligation = await dbSvc.db.query.pendingObligations.findFirst({
+      where: and(
+        eq(pendingObligations.sourceTransactionId, pathBId),
+        eq(pendingObligations.status, 'PENDING'),
+      ),
+    })
+    expect(obligation).toBeTruthy()
+    await expect(
+      settleSvc.settleByCompany(obligation!.id, ADMIN, {
+        fundingSource: 'ADMIN_PERSONAL',
+        payerAdminId: ADMIN.id,
+        receiptExternalUrl: 'https://etherscan.io/tx/0xdsppbackfillretained01',
+      }),
+    ).rejects.toMatchObject({
+      response: expect.objectContaining({
+        code: 'FINANCE_OBLIGATION_RETAINED_SHARE_NOT_PAYABLE',
+        statusCode: 400,
+      }),
+    })
+    expect(await dropBalance()).toBeCloseTo(afterBackfill, 6)
   })
 
   it('AC6-verify: fail-loud when a target cannot get its paired obligation (receiver_id corrupted to NULL) — RAISE EXCEPTION rolls back the WHOLE conversion, including unrelated targets in the same run', async () => {
@@ -728,5 +736,54 @@ describe.skipIf(!hasDatabaseUrl())('drop-share-pending-parity backfill script (r
       where: eq(transactions.id, pathBId),
     })
     expect(converted!.type).toBe('DROP_PENDING_PAYOUT')
+  })
+
+  it('S1-1 (PR #1577): a backup table created on a schema before period_month still takes a re-run', async () => {
+    // Make sure the backup table exists, then strip it back to the pre-PR-4 shape: on prod it
+    // was created long before transactions.period_month, and CREATE TABLE IF NOT EXISTS skips.
+    await runBackfill()
+    // Snapshot the column (values + nullability) so the finally restores it exactly: earlier
+    // cases' backup rows may outlive their source transactions, so no join can refill them.
+    const before = await _pool!.query<{ id: string; period_month: string | null }>(
+      `SELECT id, period_month FROM _drop_share_pending_parity_backup_20260727`,
+    )
+    const wasNotNull = await _pool!.query(
+      `SELECT 1 FROM information_schema.columns
+        WHERE table_schema = current_schema()
+          AND table_name = '_drop_share_pending_parity_backup_20260727'
+          AND column_name = 'period_month' AND is_nullable = 'NO'`,
+    )
+    await _pool!.query(
+      `ALTER TABLE _drop_share_pending_parity_backup_20260727 DROP COLUMN IF EXISTS period_month`,
+    )
+    try {
+      const { txId: pathBId } = await seedPathBRow('17')
+
+      await runBackfill()
+
+      const backupRow = await _pool!.query<{ period_month: string | null }>(
+        `SELECT period_month FROM _drop_share_pending_parity_backup_20260727 WHERE id = $1`,
+        [pathBId],
+      )
+      expect(backupRow.rowCount).toBe(1)
+      expect(backupRow.rows[0]!.period_month).toMatch(/^\d{4}-\d{2}$/)
+    } finally {
+      // The backup table persists across runs: put the column back as it was (a fresh
+      // `LIKE transactions INCLUDING ALL` copy has it NOT NULL), even when the case failed.
+      await _pool!.query(
+        `ALTER TABLE _drop_share_pending_parity_backup_20260727 ADD COLUMN IF NOT EXISTS period_month varchar(7)`,
+      )
+      await _pool!.query(
+        `UPDATE _drop_share_pending_parity_backup_20260727 b SET period_month = s.period_month
+           FROM unnest($1::uuid[], $2::varchar[]) AS s(id, period_month)
+          WHERE b.id = s.id AND b.period_month IS NULL`,
+        [before.rows.map((r) => r.id), before.rows.map((r) => r.period_month)],
+      )
+      if (wasNotNull.rowCount === 1) {
+        await _pool!.query(
+          `ALTER TABLE _drop_share_pending_parity_backup_20260727 ALTER COLUMN period_month SET NOT NULL`,
+        )
+      }
+    }
   })
 })

@@ -26,10 +26,11 @@ import {
  * Adzuna (`GET https://api.adzuna.com/v1/api/jobs/{country}/search/{page}`), the aggregator's
  * documented search API (developer.adzuna.com, read 2026-11-29).
  *
- * STATUS: KEY-GATED and NOT VERIFIED against a real response. No key is provisioned, so the only
- * fixture is a hand-written unit example from the documentation (`__fixtures__/adzuna`), which the
- * manifest reads as NO_CAPTURE: the source stays BLOCKED until the owner's controlled smoke replaces
- * the example with a capture. See `ADZUNA_SOURCE_STATUS`.
+ * STATUS: KEY-GATED, payload VERIFIED by the controlled authenticated smoke of 2026-11-29 from the
+ * production server (`__fixtures__/adzuna/search-smoke.json`: a numeric-string `id`, an https
+ * `redirect_url`, ISO-8601 `created` with `Z`, `count` present). HELD BLOCKED by
+ * `ADZUNA_SOURCE_STATUS`: the terms page read the same day limits a commercial organisation to a
+ * 14-day trial and then requires a licence agreement, which is an open owner decision.
  *
  * - AUTH is two query parameters, `app_id` and `app_key` (ADZUNA_APP_ID / ADZUNA_APP_KEY), the only
  *   documented way. Every `FetchRequest.url` is therefore a credential, as with Jooble: both values
@@ -54,10 +55,10 @@ import {
  */
 
 export const ADZUNA_SOURCE_STATUS = {
-  blocked: false,
+  blocked: true,
   permission: 'KEY_REQUIRED',
   reason:
-    'runs only with the Adzuna app id and key (ADZUNA_APP_ID, ADZUNA_APP_KEY); the payload is NOT verified: the fixture is a unit example written from the documentation, no capture exists yet',
+    'the controlled authenticated smoke of 2026-11-29 from the production server verified the field names and the date format (status 200), but the terms read the same day permit a commercial organisation a 14 day trial and then require a licence agreement; held blocked until the owner decides (runs only with ADZUNA_APP_ID, ADZUNA_APP_KEY)',
 } as const
 
 export const ADZUNA_ADAPTER_VERSION = 'adzuna-1'

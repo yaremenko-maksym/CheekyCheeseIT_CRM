@@ -168,7 +168,11 @@ vi.mock('@tanstack/react-query', async (importOriginal) => {
 
 // ContractPdfPreview makes its own query — stub it so we don't need an iframe env.
 vi.mock('../ContractPdfPreview', () => ({
-  ContractPdfPreview: () => <div data-testid="contract-pdf-preview-stub">PDF Preview</div>,
+  ContractPdfPreview: ({ isDirty }: { isDirty: boolean }) => (
+    <div data-testid="contract-pdf-preview-stub" data-dirty={String(isDirty)}>
+      PDF Preview
+    </div>
+  ),
 }))
 
 describe('ContractTab read-only mode (canEdit=false)', () => {
@@ -200,6 +204,32 @@ describe('ContractTab read-only mode (canEdit=false)', () => {
 // `mockReturnValueOnce` overrides the module-level mock above so each case
 // controls its own `error` shape without fighting the other describe
 // blocks' hoisted `vi.mock` factories.
+
+// QA-LOW-2 (#1593): a person with no contract yet is a normal state for a viewer who cannot create
+// it (a MANAGER, his own or a shared person's profile): neutral empty state, not the red panel.
+describe('ContractTab — no contract yet (EMPLOYEE_CONTRACT_NOT_FOUND)', () => {
+  it('shows the neutral not-created state, not the error panel', () => {
+    vi.mocked(useQuery).mockReturnValueOnce({
+      data: undefined,
+      isLoading: false,
+      error: {
+        response: {
+          status: 404,
+          data: {
+            statusCode: 404,
+            code: 'EMPLOYEE_CONTRACT_NOT_FOUND',
+            message: 'No active employee contract found for this user',
+          },
+        },
+      },
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any -- test double, see the no-template test below
+    } as any)
+    renderWithProvider(<ContractTab userId="senior-uuid" targetRole="SENIOR" canEdit={false} />)
+    expect(screen.getByTestId('contract-tab-not-created')).toBeInTheDocument()
+    expect(screen.getByText('Контракту ще немає')).toBeInTheDocument()
+    expect(screen.queryByTestId('contract-tab-error')).not.toBeInTheDocument()
+  })
+})
 
 describe('ContractTab — isNoTemplate via API error envelope code', () => {
   it('shows the no-template empty state for a real envelope with CONTRACT_TEMPLATE_MISSING', () => {
@@ -367,5 +397,95 @@ describe('ContractTab — SR-L-1: generic error renders the Ukrainian catalog te
     const errorEl = screen.getByTestId('contract-tab-error')
     expect(errorEl).toHaveTextContent(i18n._(API_ERROR_MESSAGES.TOS_ACCEPT_IMPERSONATION))
     expect(errorEl).not.toHaveTextContent('Accepting the terms is not allowed while impersonating')
+  })
+})
+
+// ─── manager-role plan PR 3b part 4 — what a MANAGER viewer must not be offered ──
+// The template link leads to /admin/contracts (ADMIN only), and the API refuses a
+// MANAGER the SIGNED snapshot PDF (403 CONTRACT_VIEW_SELF_ONLY): neither may be the
+// only gate he meets, so the shell turns both off for him.
+describe('ContractTab — template link and signed preview gates', () => {
+  const noTemplate = {
+    data: undefined,
+    isLoading: false,
+    error: {
+      response: {
+        status: 404,
+        data: {
+          statusCode: 404,
+          code: 'CONTRACT_TEMPLATE_MISSING',
+          params: { role: 'JUNIOR' },
+          message: 'No active contract template for role JUNIOR',
+        },
+      },
+    },
+  }
+  const signed = {
+    data: { id: 'contract-uuid', status: 'SIGNED', bodyMarkdown: '# C', customValues: {} },
+    isLoading: false,
+    error: null,
+  }
+
+  it('hides the template link by default', () => {
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any -- test double, see identical note above
+    vi.mocked(useQuery).mockReturnValueOnce(noTemplate as any)
+    renderWithProvider(<ContractTab userId="u" targetRole="JUNIOR" canEdit={true} />)
+    expect(screen.getByTestId('contract-tab-no-template')).toBeInTheDocument()
+    expect(screen.queryByTestId('contract-tab-template-link')).not.toBeInTheDocument()
+  })
+
+  it('a viewer who does not manage templates is told to ask an administrator, with no link', () => {
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any -- test double, see identical note above
+    vi.mocked(useQuery).mockReturnValueOnce(noTemplate as any)
+    renderWithProvider(
+      <ContractTab userId="u" targetRole="JUNIOR" canEdit={true} canManageTemplates={false} />,
+    )
+    expect(screen.getByTestId('contract-tab-no-template')).toHaveTextContent(
+      'Попросіть адміністратора створити шаблон контракту для цієї ролі',
+    )
+    expect(screen.queryByText(/Створіть шаблон контракту/)).not.toBeInTheDocument()
+    expect(screen.queryByTestId('contract-tab-template-link')).not.toBeInTheDocument()
+  })
+
+  it('shows the create text and the template link when the viewer manages templates', () => {
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any -- test double, see identical note above
+    vi.mocked(useQuery).mockReturnValueOnce(noTemplate as any)
+    renderWithProvider(
+      <ContractTab userId="u" targetRole="JUNIOR" canEdit={true} canManageTemplates={true} />,
+    )
+    expect(screen.getByTestId('contract-tab-no-template')).toHaveTextContent(
+      'Створіть шаблон контракту для цієї ролі, щоб сформувати контракт',
+    )
+    expect(screen.queryByText(/Попросіть адміністратора/)).not.toBeInTheDocument()
+    expect(screen.getByTestId('contract-tab-template-link')).toBeInTheDocument()
+  })
+
+  it.each([true, false])(
+    'canEdit=%s: a SIGNED contract shows a notice instead of the PDF when the signed PDF is withheld',
+    (canEdit) => {
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any -- test double, see identical note above
+      vi.mocked(useQuery).mockReturnValueOnce(signed as any)
+      renderWithProvider(
+        <ContractTab userId="u" targetRole="JUNIOR" canEdit={canEdit} canViewSignedPdf={false} />,
+      )
+      expect(screen.getByTestId('contract-signed-pdf-withheld')).toBeInTheDocument()
+      expect(screen.queryByTestId('contract-pdf-preview-stub')).not.toBeInTheDocument()
+    },
+  )
+
+  it('a SIGNED contract shows the PDF by default', () => {
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any -- test double, see identical note above
+    vi.mocked(useQuery).mockReturnValueOnce(signed as any)
+    renderWithProvider(<ContractTab userId="u" targetRole="JUNIOR" canEdit={false} />)
+    // the read-only view has no editor, so its preview is never dirty
+    expect(screen.getByTestId('contract-pdf-preview-stub')).toHaveAttribute('data-dirty', 'false')
+    expect(screen.queryByTestId('contract-signed-pdf-withheld')).not.toBeInTheDocument()
+  })
+
+  it('a non-SIGNED contract keeps the PDF when the signed PDF is withheld', () => {
+    renderWithProvider(
+      <ContractTab userId="u" targetRole="JUNIOR" canEdit={false} canViewSignedPdf={false} />,
+    )
+    expect(screen.getByTestId('contract-pdf-preview-stub')).toBeInTheDocument()
   })
 })

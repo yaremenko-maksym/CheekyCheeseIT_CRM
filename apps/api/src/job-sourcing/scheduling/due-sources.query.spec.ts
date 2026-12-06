@@ -23,11 +23,19 @@ describe('dueSourcesPredicate, the sweep variant (U3, rendered)', () => {
     expect(sql).not.toContain('"next_attempt_at" <= clock_timestamp()')
     expect(sql).toContain('"job_sources"."next_attempt_at" IS NOT NULL')
     expect(sql).toMatch(
-      /NOT EXISTS \(SELECT 1 FROM job_collection_runs sr WHERE sr\.source_id = "job_sources"\."id" AND sr\.cycle_id = \$6::uuid\)\)$/,
+      /NOT EXISTS \(SELECT 1 FROM job_collection_runs sr WHERE sr\.source_id = "job_sources"\."id" AND sr\.cycle_id = \$7::uuid\)\)$/,
     )
     expect(sql).toContain('"job_sources"."cooldown_until" <= clock_timestamp()')
     expect(sql).toContain('"job_sources"."consecutive_failures" < $')
-    expect(params).toEqual([true, 'ACTIVE', 'BOTH', 'SCHEDULED', MAX_CONSECUTIVE_FAILURES, CYCLE])
+    expect(params).toEqual([
+      true,
+      'ACTIVE',
+      'BOTH',
+      'SCHEDULED',
+      MAX_CONSECUTIVE_FAILURES,
+      MAX_CONSECUTIVE_FAILURES,
+      CYCLE,
+    ])
     // the scheduled predicate's other terms are all still there
     const scheduled = render('SCHEDULED').sql
     const head = scheduled.slice(0, scheduled.indexOf(' and "job_sources"."next_attempt_at"'))
@@ -56,7 +64,7 @@ describe('dueSourcesPredicate (rendered)', () => {
       /^\("job_sources"\."enabled" = \$1 and "job_sources"\."admin_state" = \$2 and "job_sources"\."manifest_id" is not null and \(/,
     )
     expect(sql).toMatch(
-      / and "job_sources"\."next_attempt_at" <= clock_timestamp\(\) \+ \$6 \* interval '1 millisecond'\)$/,
+      / and "job_sources"\."next_attempt_at" <= clock_timestamp\(\) \+ \$7 \* interval '1 millisecond'\)$/,
     )
     expect(sql).toContain('"job_sources"."enabled" = $')
     expect(sql).toContain('"job_sources"."admin_state" = $')
@@ -66,7 +74,15 @@ describe('dueSourcesPredicate (rendered)', () => {
     expect(sql).toContain('"job_sources"."cooldown_until" IS NULL')
     expect(sql).toContain('"job_sources"."cooldown_until" <= clock_timestamp()')
     expect(sql).toContain('"job_sources"."next_attempt_at" <= clock_timestamp() + $')
-    expect(params).toEqual([true, 'ACTIVE', 'BOTH', 'SCHEDULED', MAX_CONSECUTIVE_FAILURES, 0])
+    expect(params).toEqual([
+      true,
+      'ACTIVE',
+      'BOTH',
+      'SCHEDULED',
+      MAX_CONSECUTIVE_FAILURES,
+      MAX_CONSECUTIVE_FAILURES,
+      0,
+    ])
   })
 
   it('a manual predicate drops the cadence term and only that term', () => {
@@ -77,12 +93,13 @@ describe('dueSourcesPredicate (rendered)', () => {
     expect(manual.sql).toContain('"job_sources"."consecutive_failures" < $')
     expect(manual.sql).toContain('"job_sources"."admin_state" = $')
     expect(manual.params).toEqual([true, 'ACTIVE', 'BOTH', 'MANUAL', MAX_CONSECUTIVE_FAILURES])
-    expect(scheduled.params.length - manual.params.length).toBe(1)
+    // The cadence slack, and the probe's second use of the cap.
+    expect(scheduled.params.length - manual.params.length).toBe(2)
   })
 
   it('the slack and the failure ceiling are parameters, applied to their own terms', () => {
     const { params } = render('SCHEDULED', { cadenceSlackMs: 600_000, maxConsecutiveFailures: 5 })
-    expect(params).toEqual([true, 'ACTIVE', 'BOTH', 'SCHEDULED', 5, 600_000])
+    expect(params).toEqual([true, 'ACTIVE', 'BOTH', 'SCHEDULED', 5, 5, 600_000])
   })
 
   it('SR-M-3: a cap above the ceiling, a slack above its maximum or a NaN throws instead of widening', () => {
@@ -121,6 +138,20 @@ describe('dueSourcesPredicate (rendered)', () => {
     expect(term).toContain('AND NOT EXISTS (SELECT 1 FROM job_source_hosts h')
     // The manual predicate ends with it: the cadence term is the only one a manual run drops.
     expect(render('MANUAL').sql.endsWith(`${term})`)).toBe(true)
+  })
+
+  it('half-open probe: an automatic trigger relaxes the cap term, a manual one keeps it strict', () => {
+    const probe =
+      `"job_sources"."last_error_code" IS DISTINCT FROM 'ACCESS_POLICY' and "job_sources"."last_attempt_at" <= clock_timestamp() - ` +
+      `(CASE WHEN "job_sources"."consecutive_failures" > $6::int THEN 259200000 ELSE 86400000 END) * interval '1 millisecond'`
+    const scheduled = render('SCHEDULED').sql
+    expect(scheduled).toContain(`("job_sources"."consecutive_failures" < $5::int or (${probe}))`)
+    expect(
+      render('SCHEDULED', { sweepCycleId: '0b4f6b1e-5a5e-4d4e-9a3c-1f2e3d4c5b6a' }).sql,
+    ).toContain(probe)
+    const manual = render('MANUAL').sql
+    expect(manual).not.toContain('last_attempt_at')
+    expect(manual).toContain('"job_sources"."consecutive_failures" < $5 and')
   })
 
   it('never reads the stored readiness column', () => {
@@ -174,6 +205,7 @@ describe('findDueSources (the one query, against a recording db)', () => {
       'ACTIVE',
       'BOTH',
       'SCHEDULED',
+      MAX_CONSECUTIVE_FAILURES,
       MAX_CONSECUTIVE_FAILURES,
       0,
       'a',
