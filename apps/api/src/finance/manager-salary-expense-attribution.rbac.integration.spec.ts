@@ -192,9 +192,10 @@ describe.skipIf(!hasDatabaseUrl())('PR 5c — salary and expense attribution ove
       [PROJECT_ID, JUNIOR_NOSAL_DIFF_ID, PROJECT_B_ID, JUNIOR_NOSAL_PARTIAL_ID, PROJECT_C_ID],
     )
     await q(
-      `INSERT INTO transactions (id, type, status, amount, tx_date, period_month, created_by, receiver_id, project_id)
-       VALUES ($1, 'SENIOR_INCOME', 'VALIDATED', 100, now(), to_char(now() AT TIME ZONE 'Europe/Kyiv', 'YYYY-MM'), $2, $2, $3)`,
-      [INCOME_TX_ID, SENIOR_ID, PROJECT_ID],
+      // PR 7a: a MANAGER reads money by the row's manager snapshot, which the income writer stamps.
+      `INSERT INTO transactions (id, type, status, amount, tx_date, period_month, created_by, receiver_id, project_id, manager_id)
+       VALUES ($1, 'SENIOR_INCOME', 'VALIDATED', 100, now(), to_char(now() AT TIME ZONE 'Europe/Kyiv', 'YYYY-MM'), $2, $2, $3, $4)`,
+      [INCOME_TX_ID, SENIOR_ID, PROJECT_ID, app.manager.id],
     )
   }, 300_000)
 
@@ -343,22 +344,37 @@ describe.skipIf(!hasDatabaseUrl())('PR 5c — salary and expense attribution ove
     })
   })
 
-  it('a MANAGER sees his project income, never an expense of any scope (list and detail)', async () => {
-    const expenseIds = await Promise.all(
+  // PR 7a (AC 4) supersedes the PR 5c "no expense at all" rule: an expense carrying his snapshot
+  // (scope PROJECT or MANAGER_SETTLEMENT) is part of his money and reaches him stripped; a GENERAL
+  // expense never does.
+  it('a MANAGER sees his project income and his snapshot expenses stripped, never a GENERAL expense (list and detail)', async () => {
+    const [generalId, projectId, settlementId] = await Promise.all(
       ['pm5c-general', 'pm5c-project', 'pm5c-settlement'].map(expenseIdByNote),
     )
-    expect(expenseIds.every(Boolean)).toBe(true)
-    const ids = (r: { body: unknown }) => (r.body as Array<{ id: string }>).map((t) => t.id)
+    expect([generalId, projectId, settlementId].every(Boolean)).toBe(true)
+    const rows = (r: { body: unknown }) =>
+      r.body as Array<{ id: string; expenseCategory: string | null }>
 
     const list = await app.call(app.manager, 'GET', '/api/transactions')
     expect(list.status).toBe(200)
     // control: the list is not empty for a reason unrelated to the scope
-    expect(ids(list)).toContain(INCOME_TX_ID)
-    for (const id of expenseIds) expect(ids(list)).not.toContain(id)
+    expect(rows(list).map((t) => t.id)).toContain(INCOME_TX_ID)
+    expect(rows(list).map((t) => t.id)).not.toContain(generalId)
+    for (const id of [projectId, settlementId]) {
+      const row = rows(list).find((t) => t.id === id)
+      expect(row, id!).toBeDefined()
+      expect(row!.expenseCategory).toBeNull()
+    }
 
-    for (const id of expenseIds) {
+    expect(
+      deniedReason(await app.call(app.manager, 'GET', `/api/transactions/${generalId}`)),
+    ).toBeNull()
+    for (const id of [projectId, settlementId]) {
       const detail = await app.call(app.manager, 'GET', `/api/transactions/${id}`)
-      expect(deniedReason(detail)).toBeNull()
+      expect(detail.status).toBe(200)
+      expect((detail.body as { expenseCategory: string | null }).expenseCategory).toBeNull()
+    }
+    for (const id of [generalId, projectId, settlementId]) {
       // ADMIN control: the row exists and carries the ADMIN-only classification
       const admin = await app.call(app.admin, 'GET', `/api/transactions/${id}`)
       expect(admin.status).toBe(200)

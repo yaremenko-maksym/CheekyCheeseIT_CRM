@@ -159,9 +159,10 @@ describe.skipIf(!hasDatabaseUrl())('finance — MANAGER deny over HTTP', () => {
       [OWN_PROJECT_ID, OWN_SENIOR_ID, app.manager.id],
     )
     await app.pool.query(
-      `INSERT INTO transactions (id, type, status, amount, tx_date, period_month, created_by, receiver_id, project_id)
-       VALUES ($1, 'SENIOR_INCOME', 'VALIDATED', 100, now(), to_char(now() AT TIME ZONE 'Europe/Kyiv', 'YYYY-MM'), $2, $2, $3)`,
-      [OWN_TX_ID, OWN_SENIOR_ID, OWN_PROJECT_ID],
+      // PR 7a: a MANAGER reads money by the row's manager snapshot, which the income writer stamps.
+      `INSERT INTO transactions (id, type, status, amount, tx_date, period_month, created_by, receiver_id, project_id, manager_id)
+       VALUES ($1, 'SENIOR_INCOME', 'VALIDATED', 100, now(), to_char(now() AT TIME ZONE 'Europe/Kyiv', 'YYYY-MM'), $2, $2, $3, $4)`,
+      [OWN_TX_ID, OWN_SENIOR_ID, OWN_PROJECT_ID, app.manager.id],
     )
     const ids = (r: { body: unknown }) => (r.body as Array<{ id: string }>).map((t) => t.id)
 
