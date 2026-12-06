@@ -23,8 +23,10 @@ Wallet is money: security-reviewer at implementation.
   button inside the field at the trailing edge (input group, `aria-label` «Копіювати» / «Копіювати адресу»).
   After a copy the icon turns to a check and the line under the field says «Скопійовано» (`role="status"`);
   the line keeps its height before and after, so nothing moves. No separate «Копіювати» button under a field.
-- Owner R11: the header «Додати підключення» shows only when the list has items; the empty state keeps its
-  own «Додати підключення» and the header has none (`integrations-empty`).
+- Owner R11: the header «Додати підключення» shows only when the list has items (not while loading, empty or
+  in error); the empty state keeps its own «Додати підключення» (`integrations-empty`).
+- The copied state is drawn for each field: webhook (`integrations-copied`), media token
+  (`integrations-token-copied`), wallet address (`wallet-copied`).
 - A2 (owner, see §12): the wallet address change gains a «Було / Стане» confirm step after «Зберегти
   адресу». The owner rule asks for it on every money destination change; today the dialog saves at once.
 
@@ -94,11 +96,11 @@ Sidebar + header crumb «Система > Адмін»; the 40 px strip; the 760
 
 ## 7. States (matrix)
 
-| View         | Frames                                                                                 |
-| ------------ | -------------------------------------------------------------------------------------- |
-| Home         | `home` (phone hub; wide = the redirect target)                                         |
-| Integrations | `integrations`, `-loading`, `-empty`, `-error`, `-copied`, `-menu`, `-token`, `-reset` |
-| Wallet       | `wallet`, `-loading`, `-empty`, `-change`, `-confirm`, `-saved`                        |
+| View         | Frames                                                                                                  |
+| ------------ | ------------------------------------------------------------------------------------------------------- |
+| Home         | `home` (phone hub; wide = the redirect target)                                                          |
+| Integrations | `integrations`, `-loading`, `-empty`, `-error`, `-copied`, `-menu`, `-token`, `-token-copied`, `-reset` |
+| Wallet       | `wallet`, `-copied`, `-loading`, `-empty`, `-change`, `-confirm`, `-saved`                              |
 
 Loading skeletons have the size of the loaded card (5 key rows; address line; 220 px textarea). Offline
 uses the foundation shell banner; not drawn per view. The snackbar floats (never pushes content).

@@ -290,7 +290,7 @@ function connCard(conn, w, { copied = false } = {}) {
 }
 // Owner R11: the header «Додати підключення» shows only when the list has items; empty keeps its own button.
 const intHead = (w, state) =>
-  `${h2('tabIntegrations')}${w >= 640 && state !== 'empty' ? btn('addConnection', w) : ''}`
+  `${h2('tabIntegrations')}${w >= 640 && state === 'ready' ? btn('addConnection', w) : ''}`
 const intro = c('intIntro', 'p', 'class="t-foot muted" style="margin:0;max-width:560px"')
 const addTrailing = `<button type="button" class="iconbtn" aria-label="${S.addConnection[0]}">${icon('plus', { size: 22 })}</button>`
 const skCard = () =>
@@ -327,15 +327,15 @@ function menu(w) {
   // Anchored under the first card's «…» button, trailing edge.
   const right = w < 1024 ? 16 + 16 + 8 : Math.max(24, w - 248 - 24 - 760) + 8
   return ov(
-    `<div class="menu" role="menu" style="right:${right}px;top:${w < 1024 ? 330 : 300}px">${items
+    `<div class="menu" role="menu" style="right:${right}px;top:${w < 1024 ? 266 : 252}px">${items
       .map((k, i) => `<div role="menuitem" class="${i === 0 ? 'on' : ''}">${c(k)}</div>`)
       .join(
         '',
       )}<div style="height:1px;background:var(--separator);margin:4px 0"></div><div role="menuitem" style="color:var(--destructive)">${c('actReset')}</div></div>`,
   )
 }
-function tokenDialog(w) {
-  const body = `${c('tokenDesc', 'div', 'class="t-foot muted"')}<div class="col" style="gap:8px">${fx(CONNS[0].name, 'class="t-sub" style="font-weight:600"')}${copyField(w, TOKEN)}</div>`
+function tokenDialog(w, copied = false) {
+  const body = `${c('tokenDesc', 'div', 'class="t-foot muted"')}<div class="col" style="gap:8px">${fx(CONNS[0].name, 'class="t-sub" style="font-weight:600"')}${copyField(w, TOKEN, { copied })}</div>`
   return modal(w, { id: 'tk', title: 'tokenTitle', body, actions: [['done', 'primary']] })
 }
 function intFrame(w, h, state = 'ready', overlay = '') {
@@ -350,12 +350,12 @@ function intFrame(w, h, state = 'ready', overlay = '') {
 }
 
 // ---------- Wallet ----------
-function walletCard(state, w) {
+function walletCard(state, w, copied = false) {
   let addr
   if (state === 'loading') addr = `<span aria-hidden="true">${sk(320, 20)}</span>`
   else if (state === 'empty')
     addr = c('noAddr', 'p', 'class="t-sub" style="margin:0;color:var(--warning)"')
-  else addr = copyField(w, ADDR, { label: 'copyAddr', attrs: 'data-wallet' })
+  else addr = copyField(w, ADDR, { label: 'copyAddr', attrs: 'data-wallet', copied })
   return `<section class="card" aria-labelledby="wt"><div class="col" style="gap:16px;padding:16px">${c('walletTitle', 'h3', 'id="wt" class="t-head" style="margin:0"')}<div class="col" style="gap:6px">${c('currentAddr', 'div', 'class="t-foot muted"')}${addr}</div>${c('network', 'div', 'class="t-foot muted"')}<div>${btn('changeAddr', w, 'secondary', state === 'loading' ? 'aria-disabled="true"' : '')}</div></div></section>`
 }
 function reqCard(state, w) {
@@ -366,12 +366,12 @@ function reqCard(state, w) {
   const count = `${REQ.join('\n').length} / 10000`
   return `<section class="card" aria-labelledby="rt"><div class="col" style="gap:12px;padding:16px">${c('reqTitle', 'h3', 'id="rt" class="t-head" style="margin:0"')}${c('reqHint', 'p', 'class="t-foot muted" style="margin:0;max-width:640px"')}${area}<div class="row" style="gap:12px;justify-content:space-between">${fx(count, 'class="t-foot muted num"')}<span class="btn primary ${touchOf(w) ? '' : 'sm'} dis" role="button" aria-disabled="true" style="${touchOf(w) ? '' : 'min-height:32px'}"><span style="display:grid">${c('save', 'span', 'style="grid-area:1/1"')}${c('saving', 'span', 'style="grid-area:1/1;visibility:hidden" aria-hidden="true"')}</span></span></div></div></section>`
 }
-function walletFrame(w, h, state = 'ready', overlay = '') {
+function walletFrame(w, h, state = 'ready', overlay = '', copied = false) {
   return adminFrame(c, w, h, {
     active: 'wallet',
     head: h2('tabCompany'),
     phoneTitle: c('tabCompany'),
-    body: `<div class="col" style="gap:12px;max-width:760px">${walletCard(state, w)}${reqCard(state, w)}</div>`,
+    body: `<div class="col" style="gap:12px;max-width:760px">${walletCard(state, w, copied)}${reqCard(state, w)}</div>`,
     overlay,
   })
 }
@@ -416,6 +416,7 @@ const VARIANTS = {
   'integrations-copied': (w, h) => intFrame(w, h, 'ready', 'copied'),
   'integrations-menu': (w, h) => intFrame(w, h, 'ready', menu(w)),
   'integrations-token': (w, h) => intFrame(w, h, 'ready', tokenDialog(w)),
+  'integrations-token-copied': (w, h) => intFrame(w, h, 'ready', tokenDialog(w, true)),
   'integrations-reset': (w, h) =>
     intFrame(
       w,
@@ -424,6 +425,7 @@ const VARIANTS = {
       actionConfirm(w, { id: 'rs', title: 'resetTitle', desc: 'resetDesc', action: 'actReset' }),
     ),
   wallet: (w, h) => walletFrame(w, h),
+  'wallet-copied': (w, h) => walletFrame(w, h, 'ready', '', true),
   'wallet-loading': (w, h) => walletFrame(w, h, 'loading'),
   'wallet-empty': (w, h) => walletFrame(w, h, 'empty'),
   'wallet-change': (w, h) => walletFrame(w, h, 'ready', changeForm(w)),
