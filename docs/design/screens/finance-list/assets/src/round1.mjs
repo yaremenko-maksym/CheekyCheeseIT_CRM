@@ -312,7 +312,7 @@ const pendingM = (w, h) =>
     overlay: paySheet(w, h, {
       body: payBody,
       above: `<p class="t-foot muted" role="status" style="margin:12px 16px 0">${PENDING_NOTE}</p>`,
-      primary: `<span class="btn primary" aria-disabled="true" style="width:100%;opacity:0.7">${icon('loader-circle', { size: 18 })}Зберігаємо…</span>`,
+      primary: `<span class="btn primary" aria-disabled="true" style="width:100%;opacity:0.7">${icon('loader-circle', { size: 18 })}Зберегти<span class="sr" role="status">Зберігаємо</span></span>`,
     }),
   })
 export const FAILED_TITLE = 'Не вдалося розрахуватися'
@@ -573,7 +573,7 @@ const unavailableM = (w, h) =>
 // ['transaction', id] (main `AttachReceiptSheet`).
 const receiptRow = (state) =>
   ({
-    pending: `<div class="lrow" role="status" style="min-height:52px">${icon('loader-circle', { size: 18 })}<span class="grow t-body">Завантажуємо чек… 62%</span></div>`,
+    pending: `<div class="lrow" role="status" style="min-height:52px">${icon('loader-circle', { size: 18 })}<span class="grow t-body">Завантажуємо чек 62%</span></div>`,
     failed: `<div class="lrow" role="alert" style="min-height:52px;color:var(--destructive)">${icon('circle-x', { size: 18 })}<span class="grow t-body">Чек не збережено</span><span class="btn sm secondary" style="height:44px;padding:0 14px;color:var(--fg)">Спробувати ще раз</span></div>`,
     unknown: `<div class="lrow" role="status" style="min-height:52px;color:var(--warning)">${icon('circle-alert', { size: 18 })}<span class="grow t-body">Невідомо, чи чек збережено</span><span class="btn sm secondary" style="height:44px;padding:0 14px;color:var(--fg)">Оновити</span></div>`,
   })[state]

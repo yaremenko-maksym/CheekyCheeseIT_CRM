@@ -357,7 +357,7 @@ const SMALL =
   'height:auto;min-height:20px;white-space:normal;line-height:15px;padding:2px 7px;font-size:11px'
 // Row-write markers (§9.2): pending while the server has not answered, unknown until a refetch settles it.
 export const MARK = {
-  pending: `<span class="pill" role="status" style="${SMALL};color:var(--info);border-color:oklch(0.38 0.07 250);background:oklch(0.2 0.035 250);gap:5px"><span class="spin" aria-hidden="true" style="display:inline-block;width:10px;height:10px;border-radius:50%;border:1.6px solid currentColor;border-right-color:transparent"></span>Зберігається…</span>`,
+  pending: `<span class="pill" role="status" style="${SMALL};color:var(--info);border-color:oklch(0.38 0.07 250);background:oklch(0.2 0.035 250);gap:5px"><span class="spin" aria-hidden="true" style="display:inline-block;width:10px;height:10px;border-radius:50%;border:1.6px solid currentColor;border-right-color:transparent"></span>Зберігається</span>`,
   unknown: `<span class="pill warn" role="status" style="${SMALL};gap:4px">${icon('circle-alert', { size: 12, stroke: 2.2 })}Результат невідомий</span>`,
   left: '<span class="t-foot muted">Не відповідає фільтру</span>',
   // R4-03: a definite failure after the container closed; the result pill reopens the dialog.
