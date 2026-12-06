@@ -757,8 +757,9 @@ compose version, and `ps -ef` during the apply showing no `SCRAM-SHA-256`.
 **What it does.** `2026-12-06_retained_iou_close.sql` (row 66a) closes the open company IOUs booked
 before #1594 for a share the payer already kept: it gives each one the shape a new row gets (transaction
 `PAID` + `funding_source = 'RETAINED'`, obligation `CANCELLED`). It closes an IOU only when it is
-untouched by money, in USDT, and the payer's IOUs of that payout request match the kept amount within
-one cent. Everything else is left alone and counted. Its backup table `_retained_iou_close_backup_20261206`
+untouched by money, in USDT, and the payer's IOUs of that payout request match the kept amount. The
+match rule: the sum of the payer's clean IOUs on one payout request vs what the payer kept, within
+±1 cent inclusive (a difference of exactly 0.01 still closes). Everything else is left alone and counted. Its backup table `_retained_iou_close_backup_20261206`
 is created by `2026-12-06_retained_iou_close_backup.sql` (row 60td) before the grants.
 
 **When it runs.** In `scripts/devops/deploy-stack-on-vps.sh`, after the container swap and the health
@@ -770,9 +771,12 @@ mismatch) rolls everything back and fails the deploy, so retry the deploy.
 - **Already applied.** The run marker is the comment on the backup table, written in the same
   transaction as the close (even when nothing is closed). Every later deploy prints the "already applied"
   line below and changes nothing.
-- **Rollback deploy** (`workflow_dispatch` with `image_tag` set). deploy.yml passes
+- **Rollback deploy** (`workflow_dispatch` with `image_tag` set). A rollback never runs a one-time data
+  change: it restores a known state, it does not move data forward. deploy.yml passes
   `DEPLOY_IS_ROLLBACK=true` to the VPS script, which does not call psql for the close, so the marker is
-  not set and the next forward deploy runs it. The deploy log shows:
+  not set and the next forward deploy runs it. The first layer is the hard-required rollback preflight:
+  it refuses a rollback target older than this wiring, so a rollback image always has the #1594 API.
+  The skip is the second layer. The deploy log shows:
   `::notice::retained IOU close SKIPPED: rollback deploy (image_tag=<tag>); run marker not set, the next forward deploy runs it.`
   The backup table file still runs on a rollback: it never sets the marker, and the privileges check
   fails on a classified table that does not exist.
@@ -790,8 +794,14 @@ Every later run:
 NOTICE:  retained iou close: prior_run=true; already applied, skipped (closable_now=<n>)
 ```
 
-`closable_now` above 0 on a later run means an IOU in the closable shape was booked after the close ran
-(for example by an older image after a rollback). Raise it with Master; the close will not run again.
+`closable_now` above 0 on a later run is a real signal, never noise: an open IOU is now in the closable
+shape although the close already ran. Either the live API still books the pre-#1594 shape (a #1594
+regression), or a row the first run left became closable later. The close will not run again. Run the
+read-only listing below, then raise it with Master with the count only (no ids in a PR or a log).
+
+Errors print in psql terse mode (`-v VERBOSITY=terse`): the primary error line only. `DETAIL` and
+`CONTEXT`, which can carry row values, stay out of the deploy log and the summary. A failure still
+fails the deploy.
 
 **Where the summary lands.** The same lines (under a `=== retained IOU close … ===` header, or the
 `SKIPPED` line on a rollback) are appended to `/opt/crm/.last-ddl-summary.txt` and shown in the deploy
@@ -816,7 +826,9 @@ One line per transaction. Zero lines means there is nothing to decide. The `reas
 - `MONEY_TOUCHED`: an open IOU the settle already wrote on (for example settled, then reopened); not closed.
 - `CURRENCY_MISMATCH`: an open, untouched IOU not in USDT (the kept amount is USDT); not closed.
 - `SIBLING_NOT_CLOSABLE`: clean itself, but another payer IOU of the same payout request is money touched or not in USDT; not closed.
-- `KEPT_MISMATCH`: the payer's clean IOUs of the payout request do not add up to the kept amount within one cent; not closed.
+- `KEPT_MISMATCH`: the sum of the payer's clean IOUs of the payout request differs from the kept amount by more than one cent (±0.01 inclusive still closes); not closed. Also an amount mismatch (obligation vs transaction): the IOU's obligation amount differs from its transaction amount, so the IOU is not clean.
+- `LEGACY_PRE_MARKERS`: the IOU was booked before the money markers existed, so the SQL cannot prove it was never paid with money; never closed.
+- `UNLINKED_PAID_SIBLING`: the payer has a payer IOU paid with money that has no payout link, so it cannot be matched to a payout request; none of that payer's IOUs is closed.
 - `PAYER_UNRESOLVED`: an open company IOU with no payout link, so the payer is unknown; never touched.
 
 Recover or write off is the owner's per-row decision.

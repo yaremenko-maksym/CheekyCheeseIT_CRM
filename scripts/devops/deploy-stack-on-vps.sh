@@ -3102,6 +3102,9 @@ echo "==> NBU daily rates applied successfully"
 # does), and 2026-10-18_db_privileges_check.sql classifies the table and fails part 1 on a
 # classified relation that does not exist. A rollback target is always at or after this
 # wiring (the hard-required preflight refuses an older one), so its privileges check names it.
+# VERBOSITY=terse (SR low / SO R5 of PR #1596): an error keeps its primary line but drops
+# DETAIL / CONTEXT, which can carry row values (`Key (obligation_id)=(<uuid>)`) into the
+# public Actions log. ON_ERROR_STOP still makes any error fatal.
 RETAINED_IOU_CLOSE_BACKUP_FILE="/opt/crm/apps/api/drizzle/manual/2026-12-06_retained_iou_close_backup.sql"
 
 if [ ! -f "$RETAINED_IOU_CLOSE_BACKUP_FILE" ]; then
@@ -3116,7 +3119,7 @@ docker compose \
   -f docker-compose.ghcr.yml \
   --env-file .env.production \
   exec -T postgres \
-  psql -U "$PGUSER" -d "$PGDB" -v ON_ERROR_STOP=1 --single-transaction \
+  psql -U "$PGUSER" -d "$PGDB" -v ON_ERROR_STOP=1 -v VERBOSITY=terse --single-transaction \
   < "$RETAINED_IOU_CLOSE_BACKUP_FILE"
 echo "==> retained IOU close backup table applied successfully"
 
@@ -3874,11 +3877,14 @@ fi
 # table comment is the run marker. One DO block = one transaction; lock_timeout 5s; fail-loud
 # count checks roll everything back. Runs once: later deploys print "already applied, skipped".
 # Output is aggregate counts only. De-wire into KNOWN_NOT_WIRED after the prod run.
-# SKIPPED on a rollback deploy (CR-M-2 / SO-2 of PR #1596): a rollback runs an older image, so
-# "the #1594 API is live" is not guaranteed; no psql call means no run marker, and the next
-# forward deploy runs the close. The NOTICE / summary lines are also appended to
-# /opt/crm/.last-ddl-summary.txt (job summary); `set -o pipefail` (top of file) keeps a psql
-# failure fatal through the tee.
+# SKIPPED on a rollback deploy (CR-M-2 / SO-2 of PR #1596) so a rollback never runs a one-time
+# data change: a rollback restores a known state, it does not move data forward. No psql call
+# means no run marker, so the next forward deploy runs the close. The first layer is the
+# hard-required rollback preflight in deploy.yml: it refuses a rollback target older than this
+# wiring, so a rollback image always has the #1594 API; this skip is the second layer. The
+# NOTICE / summary lines are also appended to /opt/crm/.last-ddl-summary.txt (job summary);
+# `set -o pipefail` (top of file) keeps a psql failure fatal through the tee. VERBOSITY=terse:
+# an error keeps its primary line, DETAIL / CONTEXT (row values) stay out of the public log.
 RETAINED_IOU_CLOSE_FILE="/opt/crm/apps/api/drizzle/manual/2026-12-06_retained_iou_close.sql"
 
 if [ "$DEPLOY_IS_ROLLBACK" = "true" ]; then
@@ -3899,7 +3905,7 @@ else
       -f docker-compose.ghcr.yml \
       --env-file .env.production \
       exec -T postgres \
-      psql -U "$PGUSER" -d "$PGDB" -v ON_ERROR_STOP=1 --single-transaction \
+      psql -U "$PGUSER" -d "$PGDB" -v ON_ERROR_STOP=1 -v VERBOSITY=terse --single-transaction \
       < "$RETAINED_IOU_CLOSE_FILE" 2>&1
   } | tee -a /opt/crm/.last-ddl-summary.txt
   echo "==> retained IOU close applied successfully"
