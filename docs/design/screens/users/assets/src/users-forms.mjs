@@ -411,24 +411,25 @@ export function actions({
   back = false,
   primary = 'Далі',
   pending = false,
+  status = 'Зберігаємо', // SOL-F: a pending button never changes its label; the -ing word is the SR status
   secondary = '',
   secondaryOff = false,
   stack = false,
 } = {}) {
-  const p = `<span class="btn primary${pending ? ' pend' : ''}" role="button"${pending ? ' aria-disabled="true"' : ''} style="${stack ? 'width:100%' : 'flex:2;min-width:0'}">${pending ? spin : ''}${primary}</span>`
+  const p = `<span class="btn primary${pending ? ' pend' : ''}" role="button"${pending ? ' aria-disabled="true" aria-busy="true"' : ''} style="${stack ? 'width:100%' : 'flex:2;min-width:0'}">${pending ? spin : ''}${primary}</span>`
   const b = back
     ? `<span class="btn secondary" role="button" style="${stack ? 'width:100%' : 'flex:1;min-width:0'}"${pending ? ' aria-disabled="true"' : ''}>Назад</span>`
     : ''
   const s = secondary
     ? `<span class="btn ghost" role="button"${secondaryOff ? ' aria-disabled="true"' : ''} style="width:100%;height:44px;margin-top:4px;font-size:15px;font-weight:500${secondaryOff ? ';opacity:0.45' : ''}">${secondary}</span>`
     : ''
-  const status = pending
-    ? `<span role="status" style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)">${primary}</span>`
+  const live = pending
+    ? `<span role="status" style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)">${status}</span>`
     : ''
   // Stack (320): the primary on top, «Назад» under it, both full width — a long label never truncates.
   return stack
-    ? `<div class="col" style="gap:8px">${p}${b}</div>${s}${status}`
-    : `<div class="row" style="gap:8px">${b}${p}</div>${s}${status}`
+    ? `<div class="col" style="gap:8px">${p}${b}</div>${s}${live}`
+    : `<div class="row" style="gap:8px">${b}${p}</div>${s}${live}`
 }
 
 // ---------- edit (§2.9, §2.10) ----------
@@ -692,7 +693,7 @@ export function archiveBody({
 /** R4-23: white label on the filled destructive button needs 4.5:1; the text token --destructive gives 3.57:1, so the fill is a darker red. */
 export const DESTRUCTIVE_FILL = 'var(--destructive-solid)'
 export const archiveBtn = (armed = false, pending = false, label = 'Архівувати') =>
-  `<span class="btn${pending ? ' pend' : ''}" role="button"${armed && !pending ? '' : ' aria-disabled="true"'} style="width:100%;background:${DESTRUCTIVE_FILL};color:#fff;${armed ? '' : 'opacity:0.45'}">${pending ? spin.replace('var(--primary-fg)', '#fff') : icon('archive', { size: 18 })}${pending ? 'Архівуємо' : label}</span>${pending ? '<span role="status" style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)">Архівуємо</span>' : ''}`
+  `<span class="btn${pending ? ' pend' : ''}" role="button"${armed && !pending ? '' : ' aria-disabled="true"'} style="width:100%;background:${DESTRUCTIVE_FILL};color:#fff;${armed ? '' : 'opacity:0.45'}">${pending ? spin.replace('var(--primary-fg)', '#fff') : icon('archive', { size: 18 })}${label}</span>${pending ? '<span role="status" style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)">Архівуємо</span>' : ''}`
 
 /** R6-08: offline before the list ever loaded — nothing cached, so no stale list; shared by phone, tablet and desktop. */
 export const offlineColdBlock = (h = 44, fs = 16) =>

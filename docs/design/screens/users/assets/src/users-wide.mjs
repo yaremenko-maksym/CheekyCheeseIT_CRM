@@ -364,7 +364,7 @@ const archiveDialog = ({
   const spin = `<span aria-hidden="true" style="width:14px;height:14px;border-radius:7px;border:2px solid oklch(0 0 0 / 0.25);border-top-color:#fff"></span>`
   const primary = unknown
     ? `<span class="btn sm primary" style="height:${hgt}px;font-size:${fs}px">Перевірити</span>`
-    : `<span class="btn sm" style="height:${hgt}px;font-size:${fs}px;background:${F.DESTRUCTIVE_FILL};color:#fff;${on && !pending ? '' : 'opacity:0.45'}"${on && !pending ? '' : ' aria-disabled="true"'}>${pending ? spin : icon('archive', { size: 15 })}${pending ? 'Архівуємо' : 'Архівувати'}</span>`
+    : `<span class="btn sm" style="height:${hgt}px;font-size:${fs}px;background:${F.DESTRUCTIVE_FILL};color:#fff;${on && !pending ? '' : 'opacity:0.45'}"${on && !pending ? '' : ' aria-disabled="true"'}>${pending ? spin : icon('archive', { size: 15 })}Архівувати</span>${pending ? '<span class="sr-only" role="status">Архівуємо</span>' : ''}`
   return dialog(
     520,
     `<div id="dg-t" class="t-head">Архівувати користувача</div><div class="${touch ? '' : 'dpanel'}" style="margin-top:12px">${touch ? '' : PANEL_CSS}${F.archiveBody({ typed, impact, pending, failed, unknown }).replace('id="ar-d"', 'id="dg-d"')}</div>
@@ -665,7 +665,12 @@ export function wideFrames() {
         lead: 'Закрити',
         step: 3,
         body: F.ro(F.stepPay('SENIOR', { filled: true })),
-        foot: touchFoot({ back: true, primary: 'Створюємо', pending: true }),
+        foot: touchFoot({
+          back: true,
+          primary: 'Створити дропа',
+          pending: true,
+          status: 'Створюємо',
+        }),
       }),
     }),
     tab('create-error-768', {
@@ -888,7 +893,12 @@ export function wideFrames() {
     deskPanelFrame('create-pending-1440', {
       step: 3,
       body: `${F.ro(F.stepPay('SENIOR', { filled: true }))}<span class="sr-only" role="status">Створюємо користувача</span>`,
-      foot: dFoot({ back: true, primary: 'Створюємо', pending: true, cancel: 'Закрити' }).replace(
+      foot: dFoot({
+        back: true,
+        primary: 'Створити дропа',
+        pending: true,
+        cancel: 'Закрити',
+      }).replace(
         '<span class="btn sm secondary" style="height:36px;font-size:14px">Назад',
         '<span class="btn sm secondary" aria-disabled="true" style="height:36px;font-size:14px;opacity:0.45">Назад',
       ),
