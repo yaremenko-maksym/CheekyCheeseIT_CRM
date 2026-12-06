@@ -533,16 +533,18 @@ describe('«транзакция добавлена» — системное с�
   ) {
     const internals = (h.svc as unknown as { salaryService: object }).salaryService as unknown as {
       resolveHrAccountantSalaryReceivers: () => Promise<unknown[]>
-      resolveJuniorSalaryReceivers: () => Promise<unknown[]>
+      resolveJuniorSalaryPopulation: () => Promise<{ receivers: unknown[]; withoutSalary: [] }>
     }
     vi.spyOn(internals, 'resolveHrAccountantSalaryReceivers').mockResolvedValue([
       { id: 'hr-1', email: 'hr@example.com', monthlySalary: '1000.00' },
     ])
-    vi.spyOn(internals, 'resolveJuniorSalaryReceivers').mockResolvedValue(
-      opts.juniors === true
-        ? [{ id: 'junior-1', email: 'jr@example.com', monthlySalary: '500.00', projectId: 'p-1' }]
-        : [],
-    )
+    vi.spyOn(internals, 'resolveJuniorSalaryPopulation').mockResolvedValue({
+      receivers:
+        opts.juniors === true
+          ? [{ id: 'junior-1', email: 'jr@example.com', monthlySalary: '500.00', projectId: 'p-1' }]
+          : [],
+      withoutSalary: [],
+    })
 
     const db = (h.svc as unknown as { db: { db: Record<string, unknown> } }).db.db
     // Резервный админ — тот, кого крон записывает в `createdBy`.

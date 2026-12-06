@@ -39,7 +39,10 @@ import { backdateAuditRow } from './transaction-date-audit.util'
 import { formatTransactionBusinessDate } from './transaction-date.util'
 import { assertTransactionWritable } from './transaction-visibility.util'
 import { periodMonthEditPatch } from './period-month.util'
-import { resnapshotManagerShare } from './manager-share-resnapshot.util'
+import {
+  managerShareResnapshotApplies,
+  resnapshotManagerShare,
+} from './manager-share-resnapshot.util'
 
 /**
  * ADMIN edit of any non-payout transaction: BIZ-18 guards, the paid-amount edit
@@ -430,16 +433,6 @@ export class AdminEditService {
             )
         }
 
-        // security-review PR #456 (MED-1, delete↔write TOCTOU): `tx` was read
-        // before this transaction opened; re-assert `deleted_at IS NULL`
-        // inside the write itself so a concurrent delete cannot land between
-        // the pre-check and this UPDATE.
-        //
-        // SR-795-M-4 (PR #868): a salary-month correction also migrates
-        // cron-marker ownership below, decided from `tx.salaryMonth` /
-        // `tx.salaryOrigin` read before this transaction opened. Bind the exact
-        // source month and origin observed; NULL is meaningful for legacy
-        // automatic rows, hence IS NOT DISTINCT FROM rather than `=`.
         // Manager-role plan PR 5a (AC 4): an income moved across the cutoff is re-snapshotted
         // from its project as it is now; any other edit keeps the stored manager share (AC 3).
         // Resolved on this transaction, so the project and manager rows are read inside it (#1578).
@@ -448,8 +441,9 @@ export class AdminEditService {
         // transaction opened): a concurrent ADMIN row edit is serialized and is the audit
         // `before`. The lock sits here, after the `pending_obligations` UPDATE above and right
         // before the `transactions` UPDATE: the order `settleByCompany` and the cascade take.
+        // SO2-5: taken only when the re-snapshot applies; a type it ignores needs no lock.
         const periodMonthMoved = periodPatch.periodMonth !== undefined
-        const lockedShare = periodMonthMoved
+        const lockedShare = managerShareResnapshotApplies(tx, { periodMonthMoved })
           ? (
               await dbtx
                 .select({
@@ -468,6 +462,16 @@ export class AdminEditService {
           { ...tx, ...lockedShare },
           { periodMonthMoved, salaryMonth: data.salaryMonth },
         )
+        // security-review PR #456 (MED-1, delete↔write TOCTOU): `tx` was read
+        // before this transaction opened; re-assert `deleted_at IS NULL`
+        // inside the write itself so a concurrent delete cannot land between
+        // the pre-check and this UPDATE.
+        //
+        // SR-795-M-4 (PR #868): a salary-month correction also migrates
+        // cron-marker ownership below, decided from `tx.salaryMonth` /
+        // `tx.salaryOrigin` read before this transaction opened. Bind the exact
+        // source month and origin observed; NULL is meaningful for legacy
+        // automatic rows, hence IS NOT DISTINCT FROM rather than `=`.
         const sourceMonthSnapshotPredicates =
           salaryMonthChanged && tx.type === 'SALARY'
             ? [

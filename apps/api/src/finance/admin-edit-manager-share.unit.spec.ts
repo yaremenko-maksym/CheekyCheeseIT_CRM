@@ -256,6 +256,8 @@ describe('AdminEditService.adminUpdateTransaction — manager share snapshot (PR
     expect(ctx.updates[0]).not.toHaveProperty('managerId')
     expect(ctx.journal()[0]).not.toHaveProperty('managerShare')
     expect(ctx.projectsFindFirst).not.toHaveBeenCalled()
+    // SO2-5 (PR #1598): a type the re-snapshot ignores takes no row lock.
+    expect(ctx.lockModes).toEqual([])
   })
 
   // Manager-role plan PR 5c, AC 4.
@@ -264,6 +266,7 @@ describe('AdminEditService.adminUpdateTransaction — manager share snapshot (PR
     await ctx.svc.adminUpdateTransaction(TX_ID, { txDate: '2026-12-02' }, ADMIN)
     expect(ctx.updates[0]).toMatchObject({ periodMonth: '2026-12', ...CURRENT })
     expect(ctx.journal()[0]!.managerShare).toEqual({ before: STORED, after: CURRENT })
+    expect(ctx.lockModes).toEqual(['update'])
   })
 
   // Manager-role plan PR 5c, AC 1: the junior attribution for the EDITED salary month.
@@ -285,5 +288,6 @@ describe('AdminEditService.adminUpdateTransaction — manager share snapshot (PR
     await ctx.svc.adminUpdateTransaction(TX_ID, { salaryMonth: '2026-12' }, ADMIN)
     expect(juniorAttributionMock).toHaveBeenCalledWith(expect.anything(), JUNIOR, '2026-12')
     expect(ctx.updates[0]).toMatchObject({ periodMonth: '2026-12', ...JUNIOR_SNAPSHOT })
+    expect(ctx.lockModes).toEqual(['update'])
   })
 })

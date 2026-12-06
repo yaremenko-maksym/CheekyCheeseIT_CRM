@@ -90,7 +90,7 @@ interface Harness {
     assertSalaryReceiverNotArchived: ReturnType<typeof vi.fn>
     salaryReceiverNotArchivedFilter: ReturnType<typeof vi.fn>
     resolveHrAccountantSalaryReceivers: ReturnType<typeof vi.fn>
-    resolveJuniorSalaryReceivers: ReturnType<typeof vi.fn>
+    resolveJuniorSalaryPopulation: ReturnType<typeof vi.fn>
     resolveSalaryMonthGap: ReturnType<typeof vi.fn>
   }
   lifecycle: {
@@ -237,7 +237,10 @@ function make(
     assertSalaryReceiverNotArchived: vi.fn(async () => undefined),
     salaryReceiverNotArchivedFilter: vi.fn(() => NOT_ARCHIVED),
     resolveHrAccountantSalaryReceivers: vi.fn(async () => opts.hr ?? []),
-    resolveJuniorSalaryReceivers: vi.fn(async () => opts.junior ?? []),
+    resolveJuniorSalaryPopulation: vi.fn(async () => ({
+      receivers: opts.junior ?? [],
+      withoutSalary: [],
+    })),
     resolveSalaryMonthGap: vi.fn(async (month: string) => ({ month, gap: true })),
   }
   const lifecycle = {
@@ -892,7 +895,7 @@ describe('SalaryPaymentService.createMonthlySalaries', () => {
       'createMonthlySalaries: no ADMIN user found — cannot create salary reminders (skipping)',
     )
     expect(h.transaction).not.toHaveBeenCalled()
-    expect(h.salary.resolveJuniorSalaryReceivers).not.toHaveBeenCalled()
+    expect(h.salary.resolveJuniorSalaryPopulation).not.toHaveBeenCalled()
   })
 
   it('cron path: attributes to any admin, mints PENDING rows and passes a null actor to the hook', async () => {

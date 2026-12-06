@@ -42,8 +42,9 @@ export type JuniorSalaryReceiver = {
 /**
  * Manager-role plan PR 5c, owner decision 2026-12-06 ("every junior MUST have a salary field"):
  * a junior the AC 2 rule resolves no amount for — no `monthlySalary` and no override shared by
- * every active project. Never accrued (no guessed amount); the gap report lists them with reason
- * `MISSING_MONTHLY_SALARY`, so the missing figure always reaches ADMIN.
+ * every active project. Never accrued (no guessed amount): the cron logs a warning per junior and
+ * the gap report API lists them with reason `MISSING_MONTHLY_SALARY`. No web screen reads that
+ * report yet (backlog 504); requiring the salary field is the root fix (backlog 506).
  */
 export type JuniorWithoutSalary = Pick<
   JuniorSalaryReceiver,
@@ -357,10 +358,12 @@ export class SalaryService {
 
   /**
    * task-salary-month-gap-and-status (E-5) — «who was the cron supposed to
-   * accrue this month, and didn't». Pure read: resolves the SAME two
-   * populations `createMonthlySalaries` targets (see the resolvers above),
-   * then subtracts whoever already has an automatic/legacy salary component
-   * or a durable initialization marker for `month`.
+   * accrue this month, and didn't». Pure read: resolves the two populations
+   * `createMonthlySalaries` reads (see the resolvers above), then subtracts
+   * whoever already has an automatic/legacy salary component or a durable
+   * initialization marker for `month`. It also lists the juniors the cron never
+   * accrues (`MISSING_MONTHLY_SALARY`, PR 5c owner decision), so for them
+   * `missing` stays non-empty after a backfill until a salary is set.
    * No RBAC here — both public callers below gate first, this is shared,
    * unauthenticated-by-itself plumbing.
    */

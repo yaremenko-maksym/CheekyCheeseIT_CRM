@@ -633,7 +633,16 @@ export class SalaryPaymentService {
     }
 
     // Create PENDING salary for JUNIORs on active projects.
-    const juniorReceivers = await this.salaryService.resolveJuniorSalaryReceivers()
+    const { receivers: juniorReceivers, withoutSalary } =
+      await this.salaryService.resolveJuniorSalaryPopulation()
+    // SO2-1 / SR-L-3 (PR #1598): a junior with no resolvable amount gets no row (owner decision
+    // 2026-12-06). The gap report lists them, but no web screen reads it yet (backlog 504), so
+    // the skip is logged too. Ids only: logs are not a PII sink.
+    for (const jr of withoutSalary) {
+      this.logger.warn(
+        `createMonthlySalaries: no SALARY row for junior ${jr.id} month=${month} — MISSING_MONTHLY_SALARY`,
+      )
+    }
 
     const juniorFailures: string[] = []
     for (const jr of juniorReceivers) {
@@ -669,13 +678,15 @@ export class SalaryPaymentService {
 
   /**
    * POST /api/finance/salary-month-backfill — ADMIN only. Dozapolnenie: closes
-   * this month's gap for whoever `resolveSalaryMonthGap` (== the cron's own
-   * eligibility) says is missing, by re-invoking `createMonthlySalaries` for
+   * this month's gap for whoever `resolveSalaryMonthGap` says is missing and the
+   * cron can accrue, by re-invoking `createMonthlySalaries` for
    * the EXACT SAME month — no separate insert logic, so the idempotency
    * guarantee (initialization marker + ON CONFLICT DO NOTHING) is inherited verbatim,
    * not re-implemented. Returns the POST-backfill gap so the caller sees
    * immediately whether anything is still missing (e.g. a per-employee DB
-   * error the cron's own try/catch already logged).
+   * error the cron's own try/catch already logged). A junior with reason
+   * `MISSING_MONTHLY_SALARY` stays in `missing` after a backfill: the cron
+   * never accrues a row without an amount (PR 5c owner decision).
    */
   async backfillSalaryMonth(
     currentUser: SessionUser,
