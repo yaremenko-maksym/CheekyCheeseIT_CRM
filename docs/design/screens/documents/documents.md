@@ -187,13 +187,13 @@ only the area under it changes.
 
 ## 8. Role variants
 
-| Variant | Frames                                            | What differs                                                                                                                                                                      |
-| ------- | ------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| ADMIN   | every frame above                                 | all categories, owner filter, Архів, delete any, restore, hard delete                                                                                                             |
-| SENIOR  | `senior-*`, `senior-preview-*`, `senior-delete-*` | own contracts, receipts, invoices; any résumé and scan; no owner filter, no Архів; preview of another person's résumé or scan has no «Видалити» (owner R15; visibility unchanged) |
-| JUNIOR  | `junior-*`, `junior-empty-*`, `junior-upload-*`   | own documents only, no owner line, no Чеки; empty text names what an admin adds; upload Резюме, Скан, no Власник                                                                  |
-| HR      | `hr-*`                                            | résumés and scans of anyone, team contracts; owner filter; no Чеки, Рахунки, no Архів                                                                                             |
-| DROP    | `drop-*`                                          | own documents only (the API forces it), no owner line, no owner filter                                                                                                            |
+| Variant | Frames                                            | What differs                                                                                                                                                                                                                                            |
+| ------- | ------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| ADMIN   | every frame above                                 | all categories, owner filter, Архів, delete any, restore, hard delete                                                                                                                                                                                   |
+| SENIOR  | `senior-*`, `senior-preview-*`, `senior-delete-*` | own contracts, receipts, invoices; any résumé and scan; no owner filter, no Архів; `senior-preview` draws another person's scan (Марта Демо's passport); preview of another person's résumé or scan has no «Видалити» (owner R15; visibility unchanged) |
+| JUNIOR  | `junior-*`, `junior-empty-*`, `junior-upload-*`   | own documents only, no owner line, no Чеки; empty text names what an admin adds; upload Резюме, Скан, no Власник                                                                                                                                        |
+| HR      | `hr-*`                                            | résumés and scans of anyone, team contracts; owner filter; no Чеки, Рахунки, no Архів                                                                                                                                                                   |
+| DROP    | `drop-*`                                          | own documents only (the API forces it), no owner line, no owner filter                                                                                                                                                                                  |
 
 `asserts.mjs` checks per frame that the keys a role must not see never render (`FORBID` in `documents.mjs`).
 

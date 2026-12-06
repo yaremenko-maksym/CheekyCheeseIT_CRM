@@ -428,37 +428,43 @@ function body(state, role = 'ADMIN') {
 
 // ---------- Overlays ----------
 const PREVIEW = ADMIN_ROWS[0]
+// SOL-D-3 / R15: SENIOR previews another person's scan (any résumé and scan is visible), never another
+// person's contract; it is not theirs, so the footer has no «Видалити».
+const SENIOR_PREVIEW = ADMIN_ROWS.find((x) => x.sec === 'secScan')
+const previewOf = (role) => (role === 'SENIOR' ? SENIOR_PREVIEW : PREVIEW)
+const catOf = (x) => x.sec.replace('sec', 'cat')
 const kv = (k, v) => `<div class="kv">${c(k, 'dt')}<dd>${v}</dd></div>`
 function previewBody(x = PREVIEW, role = 'ADMIN', w = 375) {
   const r = ROLE[role]
   const pvH = w < 640 ? (w <= 320 ? 200 : 260) : 300
   return `<div style="padding:16px 20px">
   <div class="pv" role="img" aria-label="${S.previewAlt[0]}: ${x.name}" style="height:${pvH}px">${[90, 70, 84, 60, 88, 76, 40].map((p) => `<i style="width:${p}%"></i>`).join('')}</div>
-  <dl data-keytrack style="margin-top:8px">${kv('kCategory', c('catContract'))}${r.owner ? kv('kOwner', fx(x.own)) : ''}${kv('kUploader', fx('Віктор Кравець'))}${kv('kDate', fx('17.11.2026'))}${kv('kSize', fx(x.size))}${kv('kStatus', pill(x.st, ''))}${kv('kProject', fx('Альфа'))}</dl></div>`
+  <dl data-keytrack style="margin-top:8px">${kv('kCategory', c(catOf(x)))}${r.owner ? kv('kOwner', fx(x.own)) : ''}${kv('kUploader', fx('Віктор Кравець'))}${kv('kDate', fx(`${x.date}.2026`))}${kv('kSize', fx(x.size))}${x.st ? kv('kStatus', pill(x.st, '')) : ''}${x.sec === 'secContract' ? kv('kProject', fx('Альфа')) : ''}</dl></div>`
 }
 const previewFooter = (role = 'ADMIN', touch = true, phone = false) => {
   const h = touch ? 44 : 36
-  const del = ROLE[role].del(PREVIEW)
+  const del = ROLE[role].del(previewOf(role))
   // Every size: the two file actions share one row (equal widths); «Видалити» gets its own row under them,
   // so no action is ever pushed off the 400 px panel or the 320 phone.
   return `<div class="col" style="gap:4px;padding:12px 20px ${phone ? 4 : 12}px;border-top:1px solid var(--border);flex:none"><div class="row" style="gap:8px"><button type="button" class="btn primary grow" style="padding:0 8px;min-height:${h}px">${icon('download', { size: 18 })}${c('download')}</button><button type="button" class="btn secondary grow" style="padding:0 8px;min-height:${h}px">${icon('external-link', { size: 18 })}${c('openTab')}</button></div>${del ? `<button type="button" class="btn ghost" style="color:var(--destructive);min-height:${h}px">${c('delete')}</button>` : ''}</div>`
 }
 // Phone: the large ResponsiveSheet. «Закрити» sits in the leading slot; the bar title is the category and the
 // file name is the body heading, so a long name wraps freely and is never clipped by the 52 px bar.
-const previewSheet = (w, role = 'ADMIN') =>
-  `<div class="scrim"></div><div class="sheet" data-ov role="dialog" aria-modal="true" aria-label="${PREVIEW.name}" style="top:${w <= 320 ? 20 : 54}px;display:flex;flex-direction:column">
+const previewSheet = (w, role = 'ADMIN', P = previewOf(role)) =>
+  `<div class="scrim"></div><div class="sheet" data-ov role="dialog" aria-modal="true" aria-label="${P.name}" style="top:${w <= 320 ? 20 : 54}px;display:flex;flex-direction:column">
   <div class="grabber" aria-hidden="true"></div>
-  <div class="sheethead" style="--side:96px"><div class="a"><button type="button" class="btn ghost" style="padding:0 8px;font-weight:400">${c('close')}</button></div>${c('catContract', 'div', 'class="t"')}<div class="a r"></div></div>
-  <div style="flex:1;min-height:0;overflow:hidden">${fx(PREVIEW.name, 'role="heading" aria-level="2" class="t-head" style="display:block;padding:4px 20px 0;overflow-wrap:anywhere"')}${previewBody(PREVIEW, role, w)}</div>
+  <div class="sheethead" style="--side:96px"><div class="a"><button type="button" class="btn ghost" style="padding:0 8px;font-weight:400">${c('close')}</button></div>${c(catOf(P), 'div', 'class="t"')}<div class="a r"></div></div>
+  <div style="flex:1;min-height:0;overflow:hidden">${fx(P.name, 'role="heading" aria-level="2" class="t-head" style="display:block;padding:4px 20px 0;overflow-wrap:anywhere"')}${previewBody(P, role, w)}</div>
   <div style="padding-bottom:${safeBottom(w)}px">${previewFooter(role, true, true)}</div></div>`
 // Tablet / desktop: the side panel (400 at 640-1023, 420 at 1024-1439 modal, 480 at >= 1440 non-modal).
 const panelW = (w) => (w < 1024 ? 400 : w < 1440 ? 420 : 480)
 const previewPanel = (w, role = 'ADMIN') => {
   const modal = w < 1440
   const touch = w < 1024
-  return `<aside data-ov role="dialog" ${modal ? 'aria-modal="true"' : ''} aria-label="${PREVIEW.name}" class="col" style="${modal ? 'position:absolute;right:0;top:0;bottom:0;z-index:75;box-shadow:-20px 0 60px oklch(0 0 0 / 0.5);' : 'flex:none;'}width:${panelW(w)}px;background:var(--popover);border-left:1px solid var(--border)">
-  <div class="panelhead" data-panehead><div class="grow t-head">${fx(PREVIEW.name)}</div><button type="button" class="iconbtn" aria-label="${S.close[0]}" style="width:${touch ? 44 : 36}px;height:${touch ? 44 : 36}px">${icon('x', { size: 18 })}</button></div>
-  <div style="flex:1;min-height:0;overflow:hidden">${previewBody(PREVIEW, role, w)}</div>${previewFooter(role, touch)}</aside>`
+  const P = previewOf(role)
+  return `<aside data-ov role="dialog" ${modal ? 'aria-modal="true"' : ''} aria-label="${P.name}" class="col" style="${modal ? 'position:absolute;right:0;top:0;bottom:0;z-index:75;box-shadow:-20px 0 60px oklch(0 0 0 / 0.5);' : 'flex:none;'}width:${panelW(w)}px;background:var(--popover);border-left:1px solid var(--border)">
+  <div class="panelhead" data-panehead><div class="grow t-head">${fx(P.name)}</div><button type="button" class="iconbtn" aria-label="${S.close[0]}" style="width:${touch ? 44 : 36}px;height:${touch ? 44 : 36}px">${icon('x', { size: 18 })}</button></div>
+  <div style="flex:1;min-height:0;overflow:hidden">${previewBody(P, role, w)}</div>${previewFooter(role, touch)}</aside>`
 }
 const scrim = '<div class="scrim" style="z-index:70"></div>'
 
@@ -581,8 +587,8 @@ function tabletFrame(w, h, { role = 'ADMIN', state = 'list', overlay = '' }) {
   <div class="row grow" style="align-items:stretch;min-height:0;position:relative">${rail(role, h)}
   <section aria-label="${S.title[0]}" class="col grow" style="min-width:0">
   <div class="row" style="height:56px;padding:0 8px 0 16px;flex:none"><h1 class="grow t-title" style="margin:0">${S.title[0]}</h1><span class="iconbtn" aria-label="Сповіщення, 2 нові">${icon('bell', { size: 22 })}<i class="dot"></i></span></div>
-  <div data-screen style="flex:1;min-height:0;overflow:hidden;max-width:640px">${body(state, role)}</div></section></div>
-  <div class="homebar" style="width:180px"></div>${overlay}</div>`
+  <div data-screen style="flex:1;min-height:0;overflow:hidden;max-width:640px">${body(state, role)}</div></section>${overlay}</div>
+  <div class="homebar" style="width:180px"></div></div>`
 }
 
 // ---------- Desktop (>= 1024): sidebar + header + grouped table ----------
@@ -679,7 +685,14 @@ function deskBody(state, role, w, panel) {
     case 'archive':
       return `${deskToolbar({ role, arch: true, count: false })}${t(ARCHIVE_ROWS)}`
     default:
-      return `${deskToolbar({ role, count: false })}${t(r.rows, { sel: panel ? 0 : -1 })}${role === 'ADMIN' ? pager(1, 'shownPage') : ''}`
+      return `${deskToolbar({ role, count: false })}${t(r.rows, {
+        sel: panel
+          ? Math.max(
+              0,
+              r.rows.findIndex((x) => x.name === previewOf(role).name),
+            )
+          : -1,
+      })}${role === 'ADMIN' ? pager(1, 'shownPage') : ''}`
   }
 }
 function desktopFrame(w, h, { role = 'ADMIN', state = 'list', overlay = '', panel = '' }) {
