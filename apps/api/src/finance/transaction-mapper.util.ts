@@ -179,8 +179,6 @@ export function mapTx(tx: TxWithRelations, viewer: SessionUser) {
  * Owner Q3 (2026-11-30, PR #1551 item 11): the transaction types a MANAGER reads on his own projects —
  * the project income only. Allowlist, fail closed: a type added later stays hidden until named here.
  */
-export const MANAGER_PROJECT_TX_TYPES = ['SENIOR_INCOME', 'DROP_INCOME'] as const
-
 /**
  * A MANAGER is never a party of his project's income rows. Allowlist projection (security-review
  * pattern 3): every key of the full DTO starts as null and only the fields named below are copied

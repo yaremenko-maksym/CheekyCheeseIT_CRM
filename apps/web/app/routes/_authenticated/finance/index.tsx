@@ -81,7 +81,9 @@ export const Route = createFileRoute('/_authenticated/finance/')({
 function FinancePage() {
   const { t, i18n } = useLingui()
   const locale = useLocale()
-  const { denied } = useRoleGuard(['ADMIN', 'SENIOR', 'HR', 'DROP', 'JUNIOR'])
+  // Manager-role plan PR 7a (item 9): a MANAGER reads the list the API scopes to him
+  // (`managerMoneyScope`), parties stripped; he gets no create or row action.
+  const { denied } = useRoleGuard(['ADMIN', 'SENIOR', 'HR', 'DROP', 'JUNIOR', 'MANAGER'])
   const { user } = useAuth()
   // Deep-link status filter (?status=PENDING).
   // useSearch is hook-order-safe (called before the early returns below).

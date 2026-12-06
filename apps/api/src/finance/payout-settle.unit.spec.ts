@@ -230,7 +230,7 @@ function build(patch: Partial<World> = {}) {
             if (
               name === 'transactions' &&
               keys ===
-                'id,projectId,type,amount,currency,seniorSharePercent,seniorSharePercentSource,dropSharePercent,dropSharePercentSource,periodMonth'
+                'id,projectId,type,amount,currency,seniorSharePercent,seniorSharePercentSource,dropSharePercent,dropSharePercentSource,periodMonth,managerId,managerSharePercent,managerSharePercentSource'
             )
               return world.incomes
             if (name === 'transactions' && keys === 'id') return world.existingPayout

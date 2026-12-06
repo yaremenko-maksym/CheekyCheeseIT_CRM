@@ -53,6 +53,7 @@ describe('route-access · MANAGER (manager-role plan PR 2 default-deny + PR 3 gr
     expect([...allowed].sort()).toEqual(
       [
         '/documents',
+        '/finance',
         '/interviews',
         '/job-queue',
         '/onboarding',
@@ -75,12 +76,13 @@ describe('route-access · MANAGER (manager-role plan PR 2 default-deny + PR 3 gr
       '/vacancies/v-1',
       '/job-queue',
       '/documents',
+      // Manager-role plan PR 7a (item 9): his scoped money list.
+      '/finance',
     ]) {
       expect(isRouteAllowed(path, 'MANAGER'), path).toBe(true)
     }
     for (const path of [
       '/users',
-      '/finance',
       '/project',
       '/stats',
       '/admin',
@@ -209,7 +211,7 @@ const EXPECTED_TABLE: ReadonlyArray<{ prefix: string; roles: Role[] }> = [
   { prefix: '/projects', roles: ['ADMIN', 'SENIOR', 'HR', 'MANAGER'] },
   { prefix: '/interviews', roles: ['ADMIN', 'SENIOR', 'HR', 'MANAGER'] },
   { prefix: '/interviews/unmatched', roles: ['ADMIN'] },
-  { prefix: '/finance', roles: ['ADMIN', 'SENIOR', 'JUNIOR', 'HR', 'DROP'] },
+  { prefix: '/finance', roles: ['ADMIN', 'SENIOR', 'JUNIOR', 'HR', 'DROP', 'MANAGER'] },
   { prefix: '/documents', roles: ['ADMIN', 'SENIOR', 'JUNIOR', 'HR', 'DROP', 'MANAGER'] },
   { prefix: '/vacancies', roles: ['ADMIN', 'HR', 'MANAGER'] },
   { prefix: '/job-queue', roles: ['ADMIN', 'HR', 'MANAGER'] },

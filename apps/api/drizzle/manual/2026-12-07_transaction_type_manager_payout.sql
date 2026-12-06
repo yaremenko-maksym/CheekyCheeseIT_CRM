@@ -7,8 +7,7 @@
 --   psql -v ON_ERROR_STOP=1 --single-transaction < <this file>
 --
 -- ORDER
---   After 2026-12-06_retained_iou_close.sql (the last file before it in the deploy list).
---   Before the container swap: the API of PR 7a names MANAGER_PAYOUT in the company-account
+--   Right after 2026-12-06_expense_attribution.sql, before the container swap: the API of PR 7a names MANAGER_PAYOUT in the company-account
 --   ledger SUM, and Postgres refuses a comparison with a label the type does not have.
 --
 -- WHY THIS FILE HOLDS ONE STATEMENT

@@ -43,6 +43,11 @@ import {
   managerShareResnapshotApplies,
   resnapshotManagerShare,
 } from './manager-share-resnapshot.util'
+import {
+  hasIncomeCashRows,
+  lockIncomeCashRowsForResnapshot,
+  resnapshotIncomeCashRows,
+} from './income-cash-resnapshot.util'
 
 /**
  * ADMIN edit of any non-payout transaction: BIZ-18 guards, the paid-amount edit
@@ -442,26 +447,40 @@ export class AdminEditService {
         // `before`. The lock sits here, after the `pending_obligations` UPDATE above and right
         // before the `transactions` UPDATE: the order `settleByCompany` and the cascade take.
         // SO2-5: taken only when the re-snapshot applies; a type it ignores needs no lock.
+        // PR 7a (AC 6): before that lock, the income's unsettled IOUs are locked (obligation, then
+        // row: the same order) so they take the new snapshot with it; a settled one refuses the
+        // edit. `null`: the edited row is itself an IOU, which keeps its income's snapshot.
         const periodMonthMoved = periodPatch.periodMonth !== undefined
-        const lockedShare = managerShareResnapshotApplies(tx, { periodMonthMoved })
-          ? (
-              await dbtx
-                .select({
-                  managerId: transactions.managerId,
-                  managerSharePercent: transactions.managerSharePercent,
-                  managerSharePercentSource: transactions.managerSharePercentSource,
-                })
-                .from(transactions)
-                .where(eq(transactions.id, id))
-                .for('update')
-                .limit(1)
-            )[0]
-          : undefined
-        const managerShare = await resnapshotManagerShare(
-          dbtx,
-          { ...tx, ...lockedShare },
-          { periodMonthMoved, salaryMonth: data.salaryMonth },
-        )
+        const resnapshotApplies = managerShareResnapshotApplies(tx, { periodMonthMoved })
+        const cashRowIds =
+          resnapshotApplies && hasIncomeCashRows(tx.type)
+            ? await lockIncomeCashRowsForResnapshot(dbtx, id)
+            : []
+        const lockedShare =
+          resnapshotApplies && cashRowIds
+            ? (
+                await dbtx
+                  .select({
+                    managerId: transactions.managerId,
+                    managerSharePercent: transactions.managerSharePercent,
+                    managerSharePercentSource: transactions.managerSharePercentSource,
+                  })
+                  .from(transactions)
+                  .where(eq(transactions.id, id))
+                  .for('update')
+                  .limit(1)
+              )[0]
+            : undefined
+        const managerShare = cashRowIds
+          ? await resnapshotManagerShare(
+              dbtx,
+              { ...tx, ...lockedShare },
+              { periodMonthMoved, salaryMonth: data.salaryMonth },
+            )
+          : null
+        if (managerShare && cashRowIds?.length) {
+          await resnapshotIncomeCashRows(dbtx, cashRowIds, managerShare.patch)
+        }
         // security-review PR #456 (MED-1, delete↔write TOCTOU): `tx` was read
         // before this transaction opened; re-assert `deleted_at IS NULL`
         // inside the write itself so a concurrent delete cannot land between

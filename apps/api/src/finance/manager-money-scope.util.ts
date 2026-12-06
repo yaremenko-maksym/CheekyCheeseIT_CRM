@@ -1,0 +1,48 @@
+import { and, eq, gt, inArray, ne, or, sql, type SQL } from 'drizzle-orm'
+
+import { projects, transactions, transactionTypeEnum } from '../database/schema'
+import { LEGACY_LAST_PERIOD_MONTH } from './period-month.util'
+import { PROFIT_TYPE_RULE, typesWithRule } from './profit-layer'
+
+/**
+ * Manager-role plan PR 7a (design §5 "Money", §4.4a): the transactions a MANAGER reads. One SQL
+ * predicate for the list, the single read and a user's money rows, so the three cannot drift.
+ *
+ * A row is his only when its stored period is after the cutoff and either
+ *   - it carries his manager snapshot and is of a type that is ever profit or cash (an EXPENSE
+ *     only with a project or settlement scope), or
+ *   - he is its sender or receiver and it is cash (his own payouts, IOUs and transfers).
+ * Everything else is hidden: rows up to `LEGACY_LAST_PERIOD_MONTH` (his ADMIN-era rows too),
+ * dividends, company deposits, general expenses, HR salaries he paid and other managers' rows.
+ * A row of an archived project stays hidden too (owner Q1: his archived project is out of his
+ * scope), whichever branch would show it.
+ * Both type lists come from `PROFIT_TYPE_RULE`: a type added later stays hidden until it is
+ * classified, and a NEVER type is hidden by construction.
+ */
+export const MANAGER_SNAPSHOT_READ_TYPES = transactionTypeEnum.enumValues.filter(
+  (type) => PROFIT_TYPE_RULE[type] !== 'NEVER',
+)
+export const MANAGER_PARTY_READ_TYPES = typesWithRule('CASH')
+/** The expense scopes whose rows carry a manager's profit (design §4.5); GENERAL never does. */
+export const MANAGER_READ_EXPENSE_SCOPES = ['PROJECT', 'MANAGER_SETTLEMENT'] as const
+
+export function managerMoneyScope(managerId: string): SQL {
+  return and(
+    gt(transactions.periodMonth, LEGACY_LAST_PERIOD_MONTH),
+    sql`not exists (select 1 from ${projects} where ${projects.id} = ${transactions.projectId} and ${projects.archivedAt} is not null)`,
+    or(
+      and(
+        eq(transactions.managerId, managerId),
+        inArray(transactions.type, MANAGER_SNAPSHOT_READ_TYPES),
+        or(
+          ne(transactions.type, 'EXPENSE'),
+          inArray(transactions.expenseScope, [...MANAGER_READ_EXPENSE_SCOPES]),
+        ),
+      ),
+      and(
+        or(eq(transactions.senderId, managerId), eq(transactions.receiverId, managerId)),
+        inArray(transactions.type, MANAGER_PARTY_READ_TYPES),
+      ),
+    ),
+  ) as SQL
+}

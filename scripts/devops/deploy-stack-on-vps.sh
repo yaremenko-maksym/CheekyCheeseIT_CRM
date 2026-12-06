@@ -3093,6 +3093,29 @@ docker compose \
   < "$EXPENSE_ATTRIBUTION_FILE"
 echo "==> expense attribution applied successfully"
 
+# Source: apps/api/drizzle/manual/2026-12-07_transaction_type_manager_payout.sql
+# Adds the label MANAGER_PAYOUT to the type transaction_type (manager-role plan PR 7a). MUST
+# precede the container swap: the new API names it in the company-account ledger SUM, and
+# Postgres refuses a comparison with a label the type lacks. One statement, one transaction
+# (the label is usable once it commits); lock_timeout 10s. Idempotent (ADD VALUE IF NOT EXISTS).
+MANAGER_PAYOUT_TYPE_FILE="/opt/crm/apps/api/drizzle/manual/2026-12-07_transaction_type_manager_payout.sql"
+
+if [ ! -f "$MANAGER_PAYOUT_TYPE_FILE" ]; then
+  echo "ERROR: DDL file not found at $MANAGER_PAYOUT_TYPE_FILE — scp-action may have flattened the tree."
+  ls -la /opt/crm/apps/api/drizzle/manual/ 2>/dev/null || true
+  exit 1
+fi
+
+echo "==> Applying MANAGER_PAYOUT enum label (one transaction, idempotent) — user=${PGUSER} db=${PGDB}"
+docker compose \
+  -f docker-compose.prod.yml \
+  -f docker-compose.ghcr.yml \
+  --env-file .env.production \
+  exec -T postgres \
+  psql -U "$PGUSER" -d "$PGDB" -v ON_ERROR_STOP=1 --single-transaction \
+  < "$MANAGER_PAYOUT_TYPE_FILE"
+echo "==> MANAGER_PAYOUT enum label applied successfully"
+
 # Source: apps/api/drizzle/manual/2026-11-28_nbu_daily_rates.sql
 # Creates nbu_daily_rates (class A; the official NBU rate of one past day, no personal data).
 # MUST precede the grants file: its grant names the table unconditionally and fails 42P01 on a
@@ -3934,6 +3957,42 @@ else
       < "$RETAINED_IOU_CLOSE_FILE" 2>&1
   } | tee -a /opt/crm/.last-ddl-summary.txt
   echo "==> retained IOU close applied successfully"
+fi
+
+# ── cash manager snapshot backfill, ONE-TIME data-fix (manager-role plan PR 7a) ──
+# Source: apps/api/drizzle/manual/2026-12-07_cash_manager_snapshot_backfill.sql
+# Copies the income's manager snapshot onto the IOU and cash rows of a period after 2026-11
+# written before PR 7a (through the income, or through the payout batch), only where
+# manager_id IS NULL. MUST follow the container swap and the post-activation health check: the
+# PR 7a API is live, so every row written from then on carries its snapshot. Creates no relation.
+# One DO block = one transaction; lock_timeout 5s; a row holding a manager other than its income
+# or batch gives raises and rolls everything back. Idempotent: a replay writes nothing new and
+# prints zero counts. Output is aggregate counts only. SKIPPED on a rollback deploy, like the
+# retained IOU close above. De-wire into KNOWN_NOT_WIRED after the prod run.
+CASH_MANAGER_BACKFILL_FILE="/opt/crm/apps/api/drizzle/manual/2026-12-07_cash_manager_snapshot_backfill.sql"
+
+if [ "$DEPLOY_IS_ROLLBACK" = "true" ]; then
+  echo "::notice::cash manager snapshot backfill SKIPPED: rollback deploy (image_tag=${IMAGE_TAG})."
+  echo "=== cash manager snapshot backfill — SKIPPED (rollback deploy) ===" >> /opt/crm/.last-ddl-summary.txt
+else
+  if [ ! -f "$CASH_MANAGER_BACKFILL_FILE" ]; then
+    echo "ERROR: data-fix file not found at $CASH_MANAGER_BACKFILL_FILE — scp-action may have flattened the tree."
+    ls -la /opt/crm/apps/api/drizzle/manual/ 2>/dev/null || true
+    exit 1
+  fi
+
+  echo "==> Applying cash manager snapshot backfill (one-time data-fix, one transaction) — user=${PGUSER} db=${PGDB}"
+  {
+    echo "=== cash manager snapshot backfill, one-time data-fix (2026-12-07_cash_manager_snapshot_backfill.sql) ==="
+    docker compose \
+      -f docker-compose.prod.yml \
+      -f docker-compose.ghcr.yml \
+      --env-file .env.production \
+      exec -T postgres \
+      psql -U "$PGUSER" -d "$PGDB" -v ON_ERROR_STOP=1 -v VERBOSITY=terse --single-transaction \
+      < "$CASH_MANAGER_BACKFILL_FILE" 2>&1
+  } | tee -a /opt/crm/.last-ddl-summary.txt
+  echo "==> cash manager snapshot backfill applied successfully"
 fi
 
 # ── job_opportunities role_status distribution (read-only, SR-L-2 of PR #1389) ──

@@ -33,11 +33,11 @@ import {
  */
 
 describe('AC5: computeCompanyAccountBalanceFromLedger — currency=USDT guard on all sumAmount calls', () => {
-  it('queries 10 ledger terms (9 SUMs + the C-3 off-currency existence check)', async () => {
+  it('queries 11 ledger terms (10 SUMs + the C-3 off-currency existence check)', async () => {
     let callCount = 0
-    // 10th slot (index 9) feeds the C-3 assertNoOffCurrencyCompanyRows COUNT(*)
+    // 11th slot (index 10) feeds the C-3 assertNoOffCurrencyCompanyRows COUNT(*)
     // query — '0' means "no off-currency rows found", so it does not throw.
-    const totals = ['1000', '500', '300', '200', '400', '150', '80', '60', '25', '0']
+    const totals = ['1000', '500', '300', '200', '400', '150', '80', '60', '25', '10', '0']
 
     const select = vi.fn(() => ({
       from: () => ({
@@ -50,14 +50,15 @@ describe('AC5: computeCompanyAccountBalanceFromLedger — currency=USDT guard on
 
     // 9 SUM terms: deposits, payouts(COMPANY), adminIncome(COMPANY), dividends,
     // salary(COMPANY), expense(COMPANY), seniorPayout(COMPANY), dropPayout(COMPANY),
-    // revertedSettled(*_PENDING_PAYOUT + COMPANY) + 1 C-3 off-currency check = 10.
-    expect(callCount).toBe(10)
+    // revertedSettled(*_PENDING_PAYOUT + COMPANY), managerPayout(COMPANY, PR 7a)
+    // + 1 C-3 off-currency check = 11.
+    expect(callCount).toBe(11)
   })
 
-  it('each of the 9 SUM WHERE clauses includes a USDT currency predicate', async () => {
+  it('each of the 10 SUM WHERE clauses includes a USDT currency predicate', async () => {
     const capturedClauses: unknown[] = []
     let callCount = 0
-    const totals = ['1000', '500', '300', '200', '400', '150', '80', '60', '25', '0']
+    const totals = ['1000', '500', '300', '200', '400', '150', '80', '60', '25', '10', '0']
 
     const select = vi.fn(() => ({
       from: () => ({
@@ -73,22 +74,22 @@ describe('AC5: computeCompanyAccountBalanceFromLedger — currency=USDT guard on
 
     // util.inspect() deep-serialises Drizzle SQL AST without hitting JSON circular refs.
     // Each SQL eq(..., 'USDT') call stores 'USDT' as a SQL parameter value inside the
-    // AST — inspect renders it as the string "USDT". Only the FIRST 9 clauses are the
-    // currency-guarded SUM terms; the 10th (index 9) is the C-3 off-currency check,
+    // AST — inspect renders it as the string "USDT". Only the FIRST 10 clauses are the
+    // currency-guarded SUM terms; the 11th (index 10) is the C-3 off-currency check,
     // which deliberately does NOT filter on 'USDT' (it is looking FOR non-USDT rows)
     // — excluded from this loop.
-    for (let i = 0; i < 9; i++) {
+    for (let i = 0; i < 10; i++) {
       const clauseStr = inspect(capturedClauses[i], { depth: 20 })
       expect(clauseStr, `WHERE clause #${i} must include a 'USDT' predicate`).toContain("'USDT'")
     }
   })
 
-  it('arithmetic is correct with the 9-term formula', async () => {
+  it('arithmetic is correct with the 10-term formula', async () => {
     let call = 0
     // deposits=1000, payouts=500, adminIncome=300, dividends=200, salary=400,
-    // expense=150, seniorPayout=80, dropPayout=60, revertedSettled=25
-    // balance = 1000 + 500 + 300 − 200 − 400 − 150 − 80 − 60 − 25 = 885
-    const totals = ['1000', '500', '300', '200', '400', '150', '80', '60', '25']
+    // expense=150, seniorPayout=80, dropPayout=60, revertedSettled=25, managerPayout=10
+    // balance = 1000 + 500 + 300 − 200 − 400 − 150 − 80 − 60 − 25 − 10 = 875
+    const totals = ['1000', '500', '300', '200', '400', '150', '80', '60', '25', '10']
 
     const select = vi.fn(() => ({
       from: () => ({
@@ -98,7 +99,7 @@ describe('AC5: computeCompanyAccountBalanceFromLedger — currency=USDT guard on
     const db = { select } as unknown as DatabaseService['db']
 
     const balance = await computeCompanyAccountBalanceFromLedger(db)
-    expect(balance).toBeCloseTo(885, 2)
+    expect(balance).toBeCloseTo(875, 2)
   })
 })
 
@@ -206,9 +207,9 @@ describe('task-cascade-apply: the 9th SUM term asks the right question', () => {
  * or every mutant inside `assertNoOffCurrencyCompanyRows` is invisible to it.
  */
 describe('C-3: assertNoOffCurrencyCompanyRows (last query, mocked db)', () => {
-  // 9 SUM terms all zero (irrelevant to this guard) + a controllable 10th
+  // 10 SUM terms all zero (irrelevant to this guard) + a controllable 11th
   // (the off-currency COUNT(*) check) whose row/total we vary per test.
-  const GUARD_QUERY_INDEX = 9
+  const GUARD_QUERY_INDEX = 10
   function makeDb(guardRows: Array<{ total: string }>) {
     let callCount = 0
     let guardProjection: unknown
@@ -423,14 +424,14 @@ describe('SEC-1: gate throws / display degrades — localization of the off-curr
   })
 
   it('the DISPLAY path (computeCompanyAccountBalanceForDisplay) does NOT throw on the same condition — degrades instead, with a best-effort balance', async () => {
-    // sumTotal=100 on every one of the 9 terms → 3 credit terms − 6 debit
-    // terms = 300 − 600 = −300. A non-zero, non-default figure — proves the
+    // sumTotal=100 on every one of the 10 terms → 3 credit terms − 7 debit
+    // terms = 300 − 700 = −400. A non-zero, non-default figure — proves the
     // degraded `balance` is a REAL recomputation, not a hardcoded 0/null.
     const db = makeDb('4', '100')
     const reading = await computeCompanyAccountBalanceForDisplay(db)
     expect(reading.reliable).toBe(false)
     expect(reading.offCurrencyCount).toBe(4)
-    expect(reading.balance).toBe(-300)
+    expect(reading.balance).toBe(-400)
   })
 
   it('the DISPLAY path stays reliable and returns the real balance on a clean ledger', async () => {
@@ -462,7 +463,7 @@ describe('SEC-1: gate throws / display degrades — localization of the off-curr
         where: () => {
           if (!firstCycleDone) {
             callsInFirstCycle++
-            if (callsInFirstCycle === 9) firstCycleDone = true
+            if (callsInFirstCycle === 10) firstCycleDone = true
             return Promise.reject(new Error('connection terminated unexpectedly'))
           }
           return Promise.resolve([{ total: '0' }])
@@ -473,10 +474,10 @@ describe('SEC-1: gate throws / display degrades — localization of the off-curr
     await expect(computeCompanyAccountBalanceForDisplay(db)).rejects.toThrow(
       /connection terminated unexpectedly/,
     )
-    // Exactly the 9-term sum ran once — the off-currency guard's final query
+    // Exactly the 10-term sum ran once — the off-currency guard's final query
     // never fires (the Promise.all already rejected) AND, crucially, the
     // best-effort recompute never fires either (that would add MORE calls).
-    expect(select).toHaveBeenCalledTimes(9)
+    expect(select).toHaveBeenCalledTimes(10)
   })
 
   it('CompanyAccountOffCurrencyError carries a named, distinguishable .name (not the default "Error")', () => {

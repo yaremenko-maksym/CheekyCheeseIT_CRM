@@ -1,7 +1,6 @@
 import { Injectable, forwardRef, Inject, Optional } from '@nestjs/common'
 
-import { and, desc, inArray, isNull, sql } from 'drizzle-orm'
-import { getManagerProjectIds } from '../common/manager-scope'
+import { and, desc, isNull, sql } from 'drizzle-orm'
 import type {
   SessionUser,
   DropIncomesQuery,
@@ -52,12 +51,8 @@ import { roundShareAmount } from '@crm/shared'
 // file's old local-export surface — same binding as the @crm/shared import
 // above, not a second implementation.
 export { roundShareAmount }
-import {
-  MANAGER_PROJECT_TX_TYPES,
-  mapTx,
-  mapTxForManager,
-  type TxWithRelations,
-} from './transaction-mapper.util'
+import { managerMoneyScope } from './manager-money-scope.util'
+import { mapTx, mapTxForManager, type TxWithRelations } from './transaction-mapper.util'
 import { loadTransactionForViewer } from './transaction-read.util'
 import {
   computeDropDistribution as computeDropDistributionImpl,
@@ -316,24 +311,23 @@ export class TransactionsService {
        * filter only ever WIDENS the query, never narrows RBAC).
        */
       includeDeleted?: boolean
+      /**
+       * Manager-role plan PR 7a: the rows this user is the sender or receiver of. Set only by the
+       * server (`UsersController.getUserTransactions`), never from a query string: for a MANAGER
+       * the counterparties are stripped, so the client cannot filter on them (item 12).
+       */
+      partyUserId?: string
     },
   ) {
     const privileged = currentUser.role === 'ADMIN'
     const showDeleted = privileged && filters?.includeDeleted === true
-    // Owner Q3 (2026-11-30): a MANAGER reads the finance of his own projects, scoped in SQL.
-    const managerProjectIds =
-      currentUser.role === 'MANAGER' ? await getManagerProjectIds(this.db, currentUser.id) : null
-    if (managerProjectIds?.length === 0) return []
+    // Manager-role plan PR 7a (AC 4, AC 5; design §5 "Money"): a MANAGER reads by the row's own
+    // manager snapshot and his own cash rows, scoped in SQL, never by the projects he manages now.
+    const isManager = currentUser.role === 'MANAGER'
 
     const allTxs = (await this.db.db.query.transactions.findMany({
-      ...(managerProjectIds
-        ? {
-            where: and(
-              isNull(transactions.deletedAt),
-              inArray(transactions.projectId, managerProjectIds),
-              inArray(transactions.type, [...MANAGER_PROJECT_TX_TYPES]),
-            ),
-          }
+      ...(isManager
+        ? { where: and(isNull(transactions.deletedAt), managerMoneyScope(currentUser.id)) }
         : showDeleted
           ? {}
           : { where: isNull(transactions.deletedAt) }),
@@ -423,7 +417,7 @@ export class TransactionsService {
           tx.type !== 'PAYOUT_CONFIRMED',
       )
     } else if (currentUser.role === 'MANAGER') {
-      // The WHERE above already holds him to his projects' income rows (allowlist).
+      // The WHERE above already holds him to `managerMoneyScope` (allowlist).
     } else if (currentUser.role !== 'ADMIN') {
       // Allowlist, not fall-through: ADMIN sees all; a role without a branch
       // above sees nothing.
@@ -435,14 +429,19 @@ export class TransactionsService {
     if (filters?.status) result = result.filter((tx) => tx.status === filters.status)
     if (filters?.projectId) result = result.filter((tx) => tx.projectId === filters.projectId)
     // Item 11/12: the counterparties are stripped from a MANAGER's rows, so he cannot filter on them.
-    if (filters?.seniorId && !managerProjectIds) {
+    if (filters?.seniorId && !isManager) {
       result = result.filter(
         (tx) => tx.senderId === filters.seniorId || tx.receiverId === filters.seniorId,
       )
     }
+    if (filters?.partyUserId) {
+      result = result.filter(
+        (tx) => tx.senderId === filters.partyUserId || tx.receiverId === filters.partyUserId,
+      )
+    }
     if (filters?.month) result = result.filter((tx) => tx.salaryMonth === filters.month)
 
-    if (managerProjectIds) return result.map((tx) => mapTxForManager(tx, currentUser))
+    if (isManager) return result.map((tx) => mapTxForManager(tx, currentUser))
     return result.map((tx) => mapTx(tx, currentUser))
   }
 

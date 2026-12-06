@@ -24,6 +24,15 @@ vi.mock('./admin-edit-salary-month.helper', async (importOriginal) => ({
   migrateSalaryMonthMarker: vi.fn(async () => undefined),
 }))
 vi.mock('./receipt.util', () => ({ assertReceiptDocumentBindable: vi.fn(async () => undefined) }))
+// Manager-role plan PR 7a (AC 6): the income's IOU cascade has its own spec
+// (`income-cash-resnapshot.util.spec.ts`); this file pins only where the edit calls it.
+const cashLockMock = vi.hoisted(() => vi.fn(async (): Promise<string[] | null> => []))
+const cashWriteMock = vi.hoisted(() => vi.fn(async () => undefined))
+vi.mock('./income-cash-resnapshot.util', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('./income-cash-resnapshot.util')>()),
+  lockIncomeCashRowsForResnapshot: cashLockMock,
+  resnapshotIncomeCashRows: cashWriteMock,
+}))
 
 const ADMIN: SessionUser = {
   id: 'admin-caller',
@@ -289,5 +298,78 @@ describe('AdminEditService.adminUpdateTransaction — manager share snapshot (PR
     expect(juniorAttributionMock).toHaveBeenCalledWith(expect.anything(), JUNIOR, '2026-12')
     expect(ctx.updates[0]).toMatchObject({ periodMonth: '2026-12', ...JUNIOR_SNAPSHOT })
     expect(ctx.lockModes).toEqual(['update'])
+  })
+})
+
+describe('AdminEditService.adminUpdateTransaction — income IOU re-snapshot cascade (PR 7a, AC 6)', () => {
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date('2026-12-05T10:00:00.000Z'))
+    cashLockMock.mockClear()
+    cashWriteMock.mockClear()
+  })
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  it('a cutoff move locks the income IOUs before the row and writes them the new snapshot', async () => {
+    const ctx = makeCtx({})
+    cashLockMock.mockImplementationOnce(async () => {
+      ctx.ops.push('lock:cash')
+      return ['iou-1', 'iou-2']
+    })
+    await ctx.svc.adminUpdateTransaction(TX_ID, { txDate: '2026-12-02' }, ADMIN)
+    expect(cashLockMock).toHaveBeenCalledWith(expect.anything(), TX_ID)
+    expect(ctx.ops).toEqual(['lock:cash', 'lock', 'update:transactions'])
+    expect(cashWriteMock).toHaveBeenCalledWith(
+      expect.anything(),
+      ['iou-1', 'iou-2'],
+      expect.objectContaining(CURRENT),
+    )
+    expect(ctx.updates[0]).toMatchObject({ periodMonth: '2026-12', ...CURRENT })
+  })
+
+  it('an edited row that is itself an IOU keeps its income snapshot', async () => {
+    cashLockMock.mockResolvedValueOnce(null)
+    const ctx = makeCtx({})
+    await ctx.svc.adminUpdateTransaction(TX_ID, { txDate: '2026-12-02' }, ADMIN)
+    expect(ctx.updates[0]).toMatchObject({ periodMonth: '2026-12' })
+    expect(ctx.updates[0]).not.toHaveProperty('managerId')
+    expect(ctx.lockModes).toEqual([])
+    expect(ctx.projectsFindFirst).not.toHaveBeenCalled()
+    expect(cashWriteMock).not.toHaveBeenCalled()
+    expect(ctx.journal()[0]).not.toHaveProperty('managerShare')
+  })
+
+  it('a date edit on one side of the cutoff touches no IOU', async () => {
+    const ctx = makeCtx({ txDate: new Date('2026-12-02T00:00:00.000Z') })
+    await ctx.svc.adminUpdateTransaction(TX_ID, { txDate: '2026-12-03' }, ADMIN)
+    expect(cashLockMock).not.toHaveBeenCalled()
+    expect(cashWriteMock).not.toHaveBeenCalled()
+  })
+
+  it('a SALARY re-snapshot takes no IOU lock (no IOU ever points at a salary)', async () => {
+    juniorAttributionMock.mockResolvedValue(CURRENT)
+    const ctx = makeCtx({
+      type: 'SALARY',
+      status: 'PENDING',
+      projectId: null,
+      receiverId: 'e0000000-0000-4000-8000-000000000004',
+      salaryMonth: '2026-11',
+    })
+    await ctx.svc.adminUpdateTransaction(TX_ID, { salaryMonth: '2026-12' }, ADMIN)
+    expect(cashLockMock).not.toHaveBeenCalled()
+    expect(cashWriteMock).not.toHaveBeenCalled()
+    expect(ctx.updates[0]).toMatchObject({ periodMonth: '2026-12', ...CURRENT })
+  })
+
+  it('a settled IOU refuses the edit before anything is written', async () => {
+    cashLockMock.mockRejectedValueOnce(new Error('FINANCE_EDIT_INCOME_CASH_SETTLED'))
+    const ctx = makeCtx({})
+    await expect(
+      ctx.svc.adminUpdateTransaction(TX_ID, { txDate: '2026-12-02' }, ADMIN),
+    ).rejects.toThrow('FINANCE_EDIT_INCOME_CASH_SETTLED')
+    expect(ctx.updates).toEqual([])
+    expect(cashWriteMock).not.toHaveBeenCalled()
   })
 })

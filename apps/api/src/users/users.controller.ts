@@ -458,11 +458,20 @@ export class UsersController {
   }
 
   @Get(':id/transactions')
-  @Roles('ADMIN')
+  @Roles('ADMIN', 'MANAGER')
   async getUserTransactions(
     @Param('id', ParseUUIDPipe) id: string,
     @CurrentUser() currentUser: SessionUser,
   ) {
+    // PR 7a (AC 5): a MANAGER reads himself or his people scope, inside his money scope (findAll).
+    if (currentUser.role === 'MANAGER') {
+      const readable =
+        id === currentUser.id ||
+        (await this.accessService.managerReadableUserIds(currentUser.id)).has(id)
+      if (!readable) throw new ForbiddenException()
+      if (!this.transactionsService) return []
+      return this.transactionsService.findAll(currentUser, { partyUserId: id })
+    }
     // Defense-in-depth: also assert role explicitly here so removing/reordering
     // guards or decorators cannot accidentally expose this endpoint.
     if (currentUser.role !== 'ADMIN') {

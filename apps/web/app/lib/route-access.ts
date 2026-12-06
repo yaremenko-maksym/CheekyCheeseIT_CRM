@@ -96,7 +96,7 @@ export const ROUTE_ACCESS: ReadonlyArray<{ prefix: string; roles: readonly Role[
 
   // Финансы — все роли. (Счёт компании теперь карточка на этой странице для
   // ADMIN, отдельного роута нет — Phase 8 v2.)
-  { prefix: '/finance', roles: ['ADMIN', 'SENIOR', 'JUNIOR', 'HR', 'DROP'] },
+  { prefix: '/finance', roles: ['ADMIN', 'SENIOR', 'JUNIOR', 'HR', 'DROP', 'MANAGER'] },
 
   // Документы — все роли включая DROP (DROP видит свою страницу документов, не профиль-таб).
   { prefix: '/documents', roles: ['ADMIN', 'SENIOR', 'JUNIOR', 'HR', 'DROP', 'MANAGER'] },
