@@ -679,12 +679,14 @@ rather than trust the numbers, they shift whenever a file is added above):
 | 60tbf    | `2026-12-03_transactions_period_month_not_null.sql`    | Sets `transactions.period_month` NOT NULL (manager-role plan PR 4b). Permanent, idempotent: a three-way guard on `information_schema.columns` raises when the column is missing, prints a NOTICE and takes no table lock when it is already NOT NULL, and otherwise raises with the NULL-row count (count only) before the `SET NOT NULL`. `lock_timeout` 10s bounds the one ACCESS EXCLUSIVE lock of the first apply. Right after 60tbe (whose replay stamps old-image rows) and before the swap. The view `non_deleted_transactions` needs nothing (a view column carries no NOT NULL). Rollback: `ALTER TABLE transactions ALTER COLUMN period_month DROP NOT NULL`; needed only before running an image below PR 4, whose transaction inserts omit the column.                                                                                                                                                                                                                                                                                                    |
 | 60tbg    | `2026-12-03_manager_share_snapshot.sql`                | Adds nullable `users.manager_share_percent`, `teams.manager_share_percent_override`, `projects.manager_share_percent_override` and the income snapshot `transactions.manager_id` (FK `users`, `ON DELETE SET NULL`) / `manager_share_percent` / `manager_share_percent_source` (manager-role plan PR 5a), and re-creates the `SELECT *` views `visible_projects`, `confirmed_projects` and `non_deleted_transactions` with them. No backfill. Each step runs only while its object is missing; raises naming any column still missing. Right after 60tbf and before the swap: the new API reads and writes the columns. Rollback: leave the columns (nullable, unread below PR 5a); dropping them needs the three views dropped first and the 2026-11-30 + 2026-08-03 views + 61 grants re-applied.                                                                                                                                                                                                                                                                   |
 | 60tc     | `2026-11-28_nbu_daily_rates.sql`                       | Creates `nbu_daily_rates` (class A, the official NBU USD/UAH and EUR/UAH rate of one past day, no personal data); before the grants (unconditional grant, else 42P01). Until applied the API prices past days at the live rate with `stale=true`. Rollback: none needed; by hand `DROP TABLE IF EXISTS nbu_daily_rates;` (loses only cached rates). One transaction                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
+| 60td     | `2026-12-06_retained_iou_close_backup.sql`             | Creates `_retained_iou_close_backup_20261206` (class E: ids and the prior `funding_source` of the IOUs 66a closes; no app grant); before the grants. Idempotent, one transaction. Runs on a rollback deploy too (it never sets 66a's marker; the privileges check fails on a missing classified table). Rollback: none needed (an empty table; never drop it after 66a ran: it is 66a's rollback source). De-wire with 66a after the prod run                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
 | 61       | `2026-10-18_db_grants.sql`                             | After EVERY file that creates a table, view or sequence                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
 | 62       | `2026-10-17_job_opportunities_store_indexes.sql`       | Indexes only, creates no relation                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
 | 62a      | `2026-11-02_job_dirty_work_pending_partial.sql`        | `CREATE INDEX CONCURRENTLY`, so NOT one transaction; creates no relation. Sweeps + refuses an INVALID index (§9)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
 | 62b      | `2026-11-03_job_dirty_work_partition_partial.sql`      | `CREATE INDEX CONCURRENTLY`, so NOT one transaction; creates no relation. Sweeps + refuses an INVALID index (§9)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
 | 65       | `2026-10-18_db_privileges_check.sql`                   | First run: before the container swap, so a drift fails while the old API serves                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
 | 66       | `2026-10-04_multiple_salary_transactions_activate.sql` | Breaking half, must follow the swap and the health gate; creates no relation                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
+| 66a      | `2026-12-06_retained_iou_close.sql`                    | ONE-TIME data-fix (owner decision 2026-12-05, after #1594): closes the open company IOUs booked before #1594 for a share the payer kept (tx PAID + `RETAINED`, obligation CANCELLED). After the swap and the health gate (the #1594 API is live); creates no relation. One transaction, fail-loud counts; the backup table comment is the run marker, so later deploys print `already applied`. Skipped on a rollback deploy (no marker set). Details: §5.2. Data rollback SQL: the file header. De-wire with 60td into `KNOWN_NOT_WIRED` after the prod run                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
 | (end)    | `2026-10-18_db_privileges_check.sql` (second run)      | The last database step, after the post-cutover `drop_cascade_origin` marker re-run, so the END state is what is validated                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
 
 **The one-time `2026-10-25_tx_date_kyiv_backfill.sql` (backlog 338) is no longer in this order.** It was applied
@@ -749,6 +751,123 @@ query; it keeps the fail-before-swap property that a single end-of-script check 
 
 To confirm at rollout rather than assume: `docker compose exec -e NAME` pass-through on the VPS's
 compose version, and `ps -ef` during the apply showing no `SCRAM-SHA-256`.
+
+### 5.2 One-time retained IOU close (PR #1596): runs once, skipped on a rollback
+
+**What it does.** `2026-12-06_retained_iou_close.sql` (row 66a) closes the open company IOUs booked
+before #1594 for a share the payer already kept: it gives each one the shape a new row gets (transaction
+`PAID` + `funding_source = 'RETAINED'`, obligation `CANCELLED`). It closes an IOU only when it is
+clean: open, untouched by money, not legacy, in USDT, and its obligation amount equals its transaction
+amount (`pending_obligations.amount = transactions.amount`). "Legacy" means booked
+(`transactions.created_at`) before the constant `markers_live_from` = 2026-08-23 00:00 UTC: the money
+markers reached prod with PR #599 on 2026-08-22, so an earlier payment may have left no trace. The match
+rule, per payout request: every payer IOU of the request that is open or money touched must be clean,
+and the SUM of those clean IOUs must match what the payer kept within one cent in both directions,
+inclusive (`abs(sum - kept) <= 0.01`; a difference of exactly 0.01 still closes). A payer with a
+money-touched company IOU that has no payout link gets none of its IOUs closed. Everything else is left
+alone and counted. Its backup table `_retained_iou_close_backup_20261206` is created by
+`2026-12-06_retained_iou_close_backup.sql` (row 60td) before the grants.
+
+**When it runs.** In `scripts/devops/deploy-stack-on-vps.sh`, after the container swap and the health
+gate, before the final privileges check. One transaction with `lock_timeout` 5 s. On a first run it locks
+the rows it reads in the live API's order: obligations first (`ORDER BY id FOR UPDATE`), then
+transactions (`ORDER BY id FOR UPDATE`), in two statements — the same order as `settleObligationInTx`
+and the edit cascade (obligations, then transactions, each by id). That ordering is checked by review,
+not by a test; the only executed lock test is the `lock_timeout` failure (55P03) while a live
+transaction holds a row the close reads. Any failure (a lock wait over 5 s, a count mismatch) rolls everything back and fails the
+deploy, so retry the deploy.
+
+**When it is skipped.**
+
+- **Already applied.** The run marker is the comment on the backup table, written in the same
+  transaction as the close (even when nothing is closed). Every later deploy prints the "already applied"
+  line below and changes nothing.
+- **Rollback deploy** (`workflow_dispatch` with `image_tag` set). A rollback never runs a one-time data
+  change: it restores a known state, it does not move data forward. deploy.yml passes
+  `DEPLOY_IS_ROLLBACK=true` to the VPS script, which does not call psql for the close, so the marker is
+  not set and the next forward deploy runs it. The first layer is the hard-required rollback preflight:
+  it refuses a rollback target older than this wiring, so a rollback image always has the #1594 API.
+  The skip is the second layer. The deploy log shows:
+  `::notice::retained IOU close SKIPPED: rollback deploy (image_tag=<tag>); run marker not set, the next forward deploy runs it.`
+  The backup table file still runs on a rollback: it never sets the marker, and the privileges check
+  fails on a classified table that does not exist.
+
+**Expected deploy-log lines.** First run (two lines):
+
+```
+NOTICE:  retained iou close: prior_run=false
+NOTICE:  retained iou close: candidates=<n> closed=<n> left_money_touched=<n> left_legacy_pre_markers=<n> left_currency_mismatch=<n> left_obligation_amount_mismatch=<n> left_unlinked_paid_sibling=<n> left_sibling_not_closable=<n> left_kept_mismatch=<n> open_payer_unresolved=<n>
+```
+
+Every later run:
+
+```
+NOTICE:  retained iou close: prior_run=true; already applied, skipped (closable_now=<n>)
+```
+
+`closable_now` above 0 on a later run is a real signal, never noise: an open IOU is now in the closable
+shape although the close already ran. Either the live API still books the pre-#1594 shape (a #1594
+regression), or a row the first run left became closable later. The close will not run again. Run the
+read-only listing below, then raise it with Master with the count only (no ids in a PR or a log).
+
+Errors print in psql terse mode (`-v VERBOSITY=terse`): the primary error line only. `DETAIL` and
+`CONTEXT`, which can carry row values, stay out of the deploy log and the summary. A failure still
+fails the deploy.
+
+**Where the summary lands.** The same lines (under a `=== retained IOU close … ===` header, or the
+`SKIPPED` line on a rollback) are appended to `/opt/crm/.last-ddl-summary.txt` and shown in the deploy
+job summary by the "Publish drop-share-pending-parity DDL summary to job summary" step. Counts only.
+
+**The read-only listing (owner).** `apps/api/drizzle/manual-private/2026-12-06_retained_iou_listing.sql`
+lists what the close left and every kept share that was also paid with money. It is never wired into a
+deploy or CI: its output has ids and amounts, so it stays in the owner chat, never in a PR or a log.
+It opens `BEGIN TRANSACTION READ ONLY` and ends with `ROLLBACK`. From a checkout of `main`, owner only:
+
+```bash
+# 1. Confirm the database first.
+ssh crm-vps 'cd /opt/crm && docker compose -f docker-compose.prod.yml -f docker-compose.ghcr.yml --env-file .env.production exec -T postgres psql -U crm_user -d crm_db -c "SELECT current_database();"'
+# 2. Run the listing (the file goes over stdin; nothing is copied to the VPS).
+ssh crm-vps 'cd /opt/crm && docker compose -f docker-compose.prod.yml -f docker-compose.ghcr.yml --env-file .env.production exec -T postgres psql -U crm_user -d crm_db -v ON_ERROR_STOP=1' \
+  < apps/api/drizzle/manual-private/2026-12-06_retained_iou_listing.sql
+```
+
+One line per transaction. Zero lines means there is nothing to decide. The `reason` column (one per
+transaction; for a payer IOU, the first that matches, in this order, wins — the same order as the
+close's `left_*` counts):
+
+- `PAID_TWICE`: the payer kept the share and was also paid it with money (the IOU was settled).
+- `MONEY_TOUCHED`: an open IOU the settle already wrote on (for example settled, then reopened); not closed.
+- `LEGACY_PRE_MARKERS`: an open, untouched IOU booked before `markers_live_from` (2026-08-23 00:00 UTC), so the SQL cannot prove it was never paid with money; not closed.
+- `CURRENCY_MISMATCH`: an open, untouched IOU not in USDT (the kept amount is USDT); not closed.
+- `OBLIGATION_AMOUNT_MISMATCH`: an open, untouched USDT IOU whose obligation amount differs from its transaction amount; not closed.
+- `UNLINKED_PAID_SIBLING`: the payer has a money-touched company IOU with no payout link (open or not, for example settled before the link existed), so the sibling rule cannot see it; none of that payer's IOUs is closed.
+- `SIBLING_NOT_CLOSABLE`: clean itself, but another payer IOU of the same payout request is not clean (money touched, legacy, another currency, amount mismatch); not closed.
+- `KEPT_MISMATCH`: the sum of the payer's clean IOUs of the payout request differs from the kept amount by more than one cent (±0.01 inclusive still closes); not closed.
+
+Two more reasons are not part of the ordered chain: each is its own branch of the listing, on company
+IOUs with no payout link. The close counts `PAYER_UNRESOLVED` as `open_payer_unresolved` (not a `left_*`
+count); `UNLINKED_PAID` has no count in the close. `open_payer_unresolved` in the close NOTICE uses the
+same condition as the listing's `PAYER_UNRESOLVED` branch (no payout link, IOU open: obligation
+`PENDING`, transaction `PENDING_PAYMENT`, type `DROP_PENDING_PAYOUT` or `SENIOR_PENDING_PAYOUT`). "Open"
+means exactly that everywhere in this section.
+
+- `PAYER_UNRESOLVED`: an open company IOU with no payout link, so the payer is unknown; the close never
+  writes it. When its money was touched (for example settled, then reopened), it can also be the row
+  that blocks a close behind an `UNLINKED_PAID_SIBLING` line.
+- `UNLINKED_PAID`: a company IOU with no payout link, no longer open, whose money was touched, of a
+  creditor who, as a payer, has an `UNLINKED_PAID_SIBLING` line: the row that blocks that close. Listing only, the
+  close never writes it. An open one is `PAYER_UNRESOLVED` instead; one of a creditor with no
+  `UNLINKED_PAID_SIBLING` line blocks nothing and is not listed.
+
+Recover or write off is the owner's per-row decision.
+
+**Data rollback.** The SQL is in the header of `2026-12-06_retained_iou_close.sql`, between
+`ROLLBACK SQL (begin)` and `ROLLBACK SQL (end)`. It restores only rows still in the shape the close
+wrote, from the backup table. De-wire the close step first. Never drop the backup table: it is the
+rollback source.
+
+**After the prod run.** De-wire both files into `KNOWN_NOT_WIRED` (and out of the SCP steps and both
+hard-required lists), as was done for `2026-10-25_tx_date_kyiv_backfill.sql` above.
 
 ---
 
@@ -1176,6 +1295,8 @@ CORRESPONDS to the requested image tag. The practical consequence:
     apps/api/drizzle/manual/2026-12-03_transactions_period_month_not_null.sql \
     apps/api/drizzle/manual/2026-12-03_manager_share_snapshot.sql \
     apps/api/drizzle/manual/2026-11-28_nbu_daily_rates.sql \
+    apps/api/drizzle/manual/2026-12-06_retained_iou_close_backup.sql \
+    apps/api/drizzle/manual/2026-12-06_retained_iou_close.sql \
     scripts/devops/check-security-headers.sh \
     scripts/devops/check-nginx-perimeter.sh \
     scripts/devops/pg-backup.sh \

@@ -707,6 +707,8 @@ jobs:
             apps/api/drizzle/manual/2026-12-03_transactions_period_month_not_null.sql \
             apps/api/drizzle/manual/2026-12-03_manager_share_snapshot.sql \
             apps/api/drizzle/manual/2026-11-28_nbu_daily_rates.sql \
+            apps/api/drizzle/manual/2026-12-06_retained_iou_close_backup.sql \
+            apps/api/drizzle/manual/2026-12-06_retained_iou_close.sql \
             scripts/devops/check-security-headers.sh \
             scripts/devops/check-nginx-perimeter.sh \
             scripts/devops/pg-backup.sh \
@@ -3398,6 +3400,38 @@ jobs:
           # apps/api/drizzle/manual/2026-12-03_manager_share_snapshot.sql
           #   -> /opt/crm/apps/api/drizzle/manual/2026-12-03_manager_share_snapshot.sql
 
+      # One-time data-fix (owner decision 2026-12-05, follow-up of #1594): closes the open
+      # retained-share IOUs booked before #1594. Two files, like the multipart-salary pair: the
+      # backup file creates the (class E) backup table BEFORE the grants; the close file runs AFTER
+      # the container swap and the post-activation health check, so the #1594 API (which never books
+      # such a row again) is live. Runs once: the backup table comment is the marker; later runs
+      # print "already applied". De-wire both into KNOWN_NOT_WIRED after the prod run.
+      - name: Copy retained IOU close backup DDL via SCP
+        uses: appleboy/scp-action@v0.1.7
+        with:
+          host: ${{ secrets.VPS_HOST }}
+          # Host-key pinning: see the comment on 'Write .env.production via SSH' in deploy.yml.
+          fingerprint: SHA256:aUhFBjtfQIpwUlMUA9Z5oKWXn8cIEdedrqt2eHNnGzo
+          username: ${{ secrets.VPS_USER }}
+          key: ${{ secrets.VPS_SSH_KEY }}
+          source: 'apps/api/drizzle/manual/2026-12-06_retained_iou_close_backup.sql'
+          target: '/opt/crm'
+          # apps/api/drizzle/manual/2026-12-06_retained_iou_close_backup.sql
+          #   -> /opt/crm/apps/api/drizzle/manual/2026-12-06_retained_iou_close_backup.sql
+
+      - name: Copy retained IOU close data-fix via SCP
+        uses: appleboy/scp-action@v0.1.7
+        with:
+          host: ${{ secrets.VPS_HOST }}
+          # Host-key pinning: see the comment on 'Write .env.production via SSH' in deploy.yml.
+          fingerprint: SHA256:aUhFBjtfQIpwUlMUA9Z5oKWXn8cIEdedrqt2eHNnGzo
+          username: ${{ secrets.VPS_USER }}
+          key: ${{ secrets.VPS_SSH_KEY }}
+          source: 'apps/api/drizzle/manual/2026-12-06_retained_iou_close.sql'
+          target: '/opt/crm'
+          # apps/api/drizzle/manual/2026-12-06_retained_iou_close.sql
+          #   -> /opt/crm/apps/api/drizzle/manual/2026-12-06_retained_iou_close.sql
+
       # Multipart salary changes one invariant in two deploy phases. The prepare
       # migration is backward-compatible with the currently-running API; the
       # activate migration removes the old salary uniqueness only after the new
@@ -3583,13 +3617,18 @@ jobs:
           # string, see the write-env job's header comment). Single source
           # of truth: this workflow's top-level `env:` block.
           CRM_CSP_MODE: ${{ env.CRM_CSP_MODE }}
+          # 'true' on a rollback dispatch (image_tag set, the same test as the
+          # build/rollback steps above), else 'false'. The VPS script refuses
+          # any other value up front and skips the one-time retained IOU close
+          # on 'true' (PR #1596, CR-M-2).
+          DEPLOY_IS_ROLLBACK: ${{ inputs.image_tag != '' && 'true' || 'false' }}
         with:
           host: ${{ secrets.VPS_HOST }}
           # Host-key pinning: see the comment on 'Write .env.production via SSH' in deploy.yml.
           fingerprint: SHA256:aUhFBjtfQIpwUlMUA9Z5oKWXn8cIEdedrqt2eHNnGzo
           username: ${{ secrets.VPS_USER }}
           key: ${{ secrets.VPS_SSH_KEY }}
-          envs: IMAGE_TAG,GH_ACTOR,GHCR_TOKEN,CRM_CSP_MODE
+          envs: IMAGE_TAG,GH_ACTOR,GHCR_TOKEN,CRM_CSP_MODE,DEPLOY_IS_ROLLBACK
           # 30m replaces the 10 m default: each CIC lock wait is capped at 5 min, but a build waits once per older
           # transaction, so only statement_timeout (30min per build) caps a build's waits. A cut step's build may run
           # on in the background; once it has ended, the next deploy's sweep drops and rebuilds an INVALID index.
@@ -3725,6 +3764,9 @@ jobs:
             echo "is merged (unconditional). The pre-count doubles as a standing tripwire — see"
             echo "\`scripts/devops/drop-share-pending-parity-backfill-runbook.md\` for why the"
             echo "one-time historical backfill step was de-wired 2026-08-01."
+            echo ""
+            echo "Also here while it is wired: the one-time retained IOU close (PR #1596) —"
+            echo "counts only; see docs/runbooks/deployment.md row 66a."
             echo ""
             echo '```'
             printf '%s\n' "$DDL_SUMMARY"
