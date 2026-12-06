@@ -9145,3 +9145,23 @@ one helper module. No behaviour change; the case count stays the same.
 unchanged before and after the split.
 
 Sources: PR #1598 review round 2 (SO2-7).
+
+## 509. Surface the rows the profit layer drops by its guards (2026-12-06)
+
+**Open (medium, Coder).** The profit-layer read (`readManagerEarned`, `readProjectNetProfit`, row rule
+`isProfitRowCounted`) silently drops a post-cutoff row of an earned class when a snapshot it needs is missing:
+
+- an income without `seniorSharePercent` or `dropSharePercent` (out of `earned` and out of project net profit
+  too, so a legacy-shaped income written after the `2026-12` cutoff by a writer that did not snapshot shares
+  leaves the project figure as well);
+- a row with `managerId` set but `managerSharePercent` null, or a profit row with no manager at all (out of
+  every manager's `earned`; a project row still counts in project net profit).
+
+Nothing reports these rows, so a manager's figure can be low without a trace. Add a read that counts (and
+lists, for ADMIN) such rows per manager / project / period, so the PR 7b balance screen and the PR 9 partner
+accounts can warn next to the figure.
+**Verify:** on a scratch DB, a post-cutoff accepted income with a null drop share, and a project expense with a
+manager but no manager share, each appear in the new read and in neither `readManagerEarned` sum; a fully
+snapshotted row does not appear.
+
+Sources: PR #1600 review round 1 (SO1-2, SPEC-L-3); manager-role plan PR 6.
