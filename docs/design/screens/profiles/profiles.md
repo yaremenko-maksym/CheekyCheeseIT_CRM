@@ -133,6 +133,19 @@ The contract editor (fill form, PDF preview, action bar), the resume intake, ver
 - **Admin note class.** Treated as non-money (saves at once with undo). Recommendation: keep.
 - **Project passwords edit (HR, ADMIN on a JUNIOR).** Treated as non-money with undo. A password is a credential, not money; recommendation: keep, and the undo restores the previous secret server-side only.
 
+### Dialog footers (owner 2026-12-06)
+
+Tablet and desktop: a dialog or confirm with two footer buttons splits the footer into two equal halves
+(IBM Carbon): the secondary or dismiss action on the left, the primary on the right, labels centred (they may
+wrap). One button keeps its natural width, right-aligned. The phone (bottom sheet) keeps the buttons stacked
+full width, primary on top. The rule lives once in the foundation (`base.mjs`, split-footer rule); the render
+also fails when any child of a dialog, sheet or popover sits outside the container's padding box
+(`_foundation/assets/src/overlay-fit.mjs`).
+
+Open: `avatar-sheet` (tablet dialog) has three footer actions («Вибрати зображення», «Повернути стандартний»,
+«Скасувати»). The Carbon rule moves the third to a text link in the body; not changed here, listed for the owner.
+`confirm-salary-768` / `confirm-requisites-768`: the two buttons now fit as halves of the 440 px dialog.
+
 ## Strings
 
 Translate via Lingui in implementation. Names, emails, dates and amounts are data.
