@@ -157,4 +157,4 @@ Files: `assets/pending/<frame>-<width>.png` (50 frames).
 
 - Q1 (money). Confirming a share proposal from the inbox row without a second dialog (A1-3). Recommendation:
   keep one tap, because the row already shows «Було / Стане»; the alternative is a confirm sheet repeating the
-  same grid.
+  same grid. **Owner 2026-12-05: one tap, as today**, with the snackbar after (`senior-confirmed`).
