@@ -169,6 +169,49 @@ describe('/team — nothing-found hint', () => {
   })
 })
 
+describe('/team — skeleton and rows are exclusive', () => {
+  const slowLoad = async (data: TeamDto[]) => {
+    let land = (_: { data: unknown }) => {}
+    teamsReply.current = new Promise((resolve) => {
+      land = resolve
+    })
+    renderPage()
+    await tick(ROUTE_PENDING_DELAY)
+    expect(skeletonOnScreen()).toBe(true)
+    await act(async () => land({ data }))
+  }
+
+  it('data landing during the skeleton hold renders no team row until the skeleton leaves', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance', 'Date'] })
+    try {
+      await slowLoad([TEAM])
+      await tick(ROUTE_PENDING_MINIMUM - 1)
+      expect(skeletonOnScreen()).toBe(true)
+      expect(screen.queryByText('Alpha')).toBeNull()
+      await tick(1)
+      expect(skeletonOnScreen()).toBe(false)
+      expect(screen.getByText('Alpha')).toBeInTheDocument()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('an empty list shows its empty state only after the skeleton leaves', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance', 'Date'] })
+    try {
+      await slowLoad([])
+      await tick(ROUTE_PENDING_MINIMUM - 1)
+      expect(skeletonOnScreen()).toBe(true)
+      expect(screen.queryByText('Команд поки немає')).toBeNull()
+      await tick(1)
+      expect(skeletonOnScreen()).toBe(false)
+      expect(screen.getByText('Команд поки немає')).toBeInTheDocument()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+})
+
 describe('/team/$teamId — after loading', () => {
   it('a team that cannot be loaded leaves the skeleton for the not-found state', async () => {
     const failed = Promise.reject(new Error('404'))

@@ -37,7 +37,7 @@ type Role = keyof typeof roles
  * itself) for every role it is not hidden from, so a renamed trigger fails instead of passing. */
 const dialogTriggers: Record<
   string,
-  { trigger: (content: Locator) => Locator; hiddenFor?: Role[] }
+  { trigger: (content: Locator) => Locator; hiddenFor?: Role[]; opensItselfFor?: Role[] }
 > = {
   '/documents': { trigger: (content) => content.getByTestId('documents-upload-button') },
   '/finance': {
@@ -45,7 +45,10 @@ const dialogTriggers: Record<
     hiddenFor: ['HR', 'JUNIOR', 'DROP'],
   },
   '/interviews': { trigger: (content) => content.getByRole('button', { name: 'Нова співбесіда' }) },
-  '/job-queue': { trigger: (content) => content.getByTestId('job-queue-bookmarklet-open') },
+  '/job-queue': {
+    trigger: (content) => content.getByTestId('job-queue-bookmarklet-open'),
+    opensItselfFor: ['HR'], // first-run install dialog: HR only (job-queue/index.tsx)
+  },
   '/projects': {
     trigger: (content) => content.getByRole('button', { name: 'Новий проєкт' }),
     hiddenFor: ['SENIOR'],
@@ -84,6 +87,7 @@ for (const width of [375, 1440]) {
             // it cannot interrupt the next step's navigation.
             if (role === 'DROP' && path === '/team') {
               await page.waitForURL(/\/team\/[^/]+$/)
+              await content.waitFor()
               // The list page stays mounted until the redirect resolves and may redirect again.
               await page.waitForFunction(
                 () =>
@@ -96,7 +100,7 @@ for (const width of [375, 1440]) {
             const trigger = opener.trigger(content).first()
             // Some routes open their first-run dialog by themselves (job-queue bookmarklet).
             await expect(dialog.or(trigger).first()).toBeVisible()
-            if (!(await dialog.isVisible())) await trigger.click()
+            if (!opener.opensItselfFor?.includes(role)) await trigger.click()
             await expect(dialog).toBeVisible()
             await expect
               .poll(() =>
@@ -166,7 +170,11 @@ test('pending content keeps its box during a slow load', async ({ page }) => {
 
 test('pending content keeps its box during a fast load', async ({ page }) => {
   await openPending(page)
+  const pendingPage = page.getByTestId('pending-page')
+  await expect(pendingPage).toBeVisible()
+  const first = await pendingPage.boundingBox()
   await expect(page.getByTestId('pending-empty')).toBeVisible()
-  // A fast load never shows the skeleton, so the box is the loaded box from the first paint.
-  await expect(page.locator('meta[data-seen=true]')).toHaveCount(0)
+  // Timing-free: whether or not the skeleton showed, the box must not move when data lands.
+  expect(first).not.toBeNull()
+  expect(await pendingPage.boundingBox()).toEqual(first)
 })

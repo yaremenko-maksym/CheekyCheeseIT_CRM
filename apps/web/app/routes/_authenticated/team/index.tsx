@@ -284,7 +284,7 @@ function TeamPage() {
         style={{ scrollbarGutter: 'stable' }}
       >
         <div className="space-y-6">
-          {!isLoading && teams && teams.length === 0 && (
+          {!routePending && teams && teams.length === 0 && (
             <div className="flex flex-col items-center justify-center rounded-xl border border-dashed border-border py-24 text-center">
               <Users className="h-10 w-10 text-muted-foreground/30" />
               <p className="mt-4 text-sm font-medium">
@@ -315,7 +315,7 @@ function TeamPage() {
                 <Trans>Нічого не знайдено — скиньте фільтри</Trans>
               </p>
             )}
-            {filteredTeams.map((team) => {
+            {(routePending ? [] : filteredTeams).map((team) => {
               // ut-39a: per-card management controls removed — all team CRUD is
               // performed from the detail page header. No need for per-team
               // RBAC computation here.
