@@ -163,7 +163,6 @@ const TOT = {
 TOT.net = TOT.income - TOT.expenses - TOT.salaries
 const LAST = MONTHLY.at(-1)
 const BEST = MONTHLY.reduce((a, r) => (r.income > a.income ? r : a))
-const AVG = Math.round((TOT.income / MONTHLY.length) * 100) / 100
 const margin = Math.round((LAST.profit / LAST.income) * 1000) / 10
 if (
   `${margin}`.replace('.', ',') !== '33,2' ||
@@ -283,12 +282,18 @@ const ALLTIME = (empty) => [
   ['kSalaries', fx(money(empty ? 0 : TOT.salaries))],
   ['kNet', fx(money(empty ? 0 : TOT.net))],
 ]
-const MONTHS_KPI = () => [
-  ['kLastIncome', fx(money(LAST.income)), fx(LAST.label)],
-  ['kLastProfit', fx(signed(LAST.profit)), c('marginSub')],
-  ['kAvg', fx(money(AVG)), c('avgSub')],
-  ['kBest', fx(money(BEST.income)), fx(BEST.label)],
-]
+// Owner 2026-12-05 (stats Q2): «Місяці» follows the chart period (client-side over the same months).
+const MONTHS_KPI = (period = 1) => {
+  const rows = period === 2 ? MONTHLY : MONTHLY.slice(-12)
+  const best = rows.reduce((a, r) => (r.income > a.income ? r : a))
+  const avg = Math.round((sum(rows, 'income') / rows.length) * 100) / 100
+  return [
+    ['kLastIncome', fx(money(LAST.income)), fx(LAST.label)],
+    ['kLastProfit', fx(signed(LAST.profit)), c('marginSub')],
+    ['kAvg', fx(money(avg)), c(period === 2 ? 'forPeriodAll' : 'forPeriod12')],
+    ['kBest', fx(money(best.income)), fx(best.label)],
+  ]
+}
 
 // Net-profit bars on CHART_THEME: --chart-1 for profit, hatched --chart-1 for a loss; a selected bar keeps
 // full ink with a 2 px ring, the others dim to 45 % (foundation netBars, fed by this screen's months).
@@ -511,7 +516,7 @@ function content(cls, W, o) {
     ? `<div style="display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr);gap:16px;align-items:start">${chart}${partners}</div>`
     : `${chart}${partners}`
   const html = col(
-    `${state === 'offline' ? offlineBanner : ''}${kpiGroup('allTime', ALLTIME(false), cls)}${pair}${kpiGroup('months', MONTHS_KPI(), cls)}${complianceSec(cls, { state: comp, open })}`,
+    `${state === 'offline' ? offlineBanner : ''}${kpiGroup('allTime', ALLTIME(false), cls)}${pair}${kpiGroup('months', MONTHS_KPI(period), cls)}${complianceSec(cls, { state: comp, open })}`,
   )
   // Skeleton: the same blocks at the same size; placeholders carry no readable text (skipped by the copy checks).
   return state === 'loading'

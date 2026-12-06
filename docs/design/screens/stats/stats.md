@@ -19,8 +19,9 @@
 - A1: the period control (6 months, 12 months, all) slices `summary.monthly` on the client. It drives the
   chart and its headline only. No request changes and no new aggregate: the server already returns every month.
 - A1: the all-time KPI group keeps today's meaning (all time, server totals); it does not follow the period.
-  The second KPI group keeps today's client-side figures from `computeExtraStats` (last month, average over all
-  months, best month). Re-scoping them to the period is an open point (§12).
+  The second KPI group «Місяці» (owner 2026-12-05, Q2: yes) follows the chart period: the average and the best
+  month are computed client-side over the same months the chart shows (caption «за 12 місяців» / «за 14
+  місяців»); last month stays the last month. No API change.
 - A1: the chart mode switch (income / profit / expenses / salaries) stays, as in the legacy `FinanceChart`:
   a segmented control «Показник графіка» (Дохід, Прибуток, Витрати, Зарплати) above the headline. The
   headline, the bars and the legend follow the metric; the drill-down still shows all four figures of the
@@ -238,6 +239,8 @@ no-break space before the currency.
    its own task, then link the month grid to it.
 2. Period-scoped KPIs: should «Місяці» (average, best month) follow the period? Recommendation: yes for the
    average and the best month (client-side over the returned months, no new endpoint), keep «За весь час» as is.
+   **Owner 2026-12-05: yes**, drawn (`overview` 12 months, `period-all` 14 months). Q1 and Q3: not now
+   (separate tasks after the redesign).
 3. Project or partner filter on the chart (foundation sample draws «Проєкт: Альфа»): `GET /finance/summary`
    takes no filter. Recommendation: not now; it needs a new aggregate endpoint under spec §4.6 and a
    security review.
