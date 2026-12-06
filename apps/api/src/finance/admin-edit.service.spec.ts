@@ -82,6 +82,12 @@ function makeCtx(opts: { row?: Record<string, unknown> | undefined; noRow?: bool
   const findFirst = vi.fn(async (_args?: unknown) => row)
 
   const dbtx = {
+    // PR #1598 CR-L-1: a cutoff move re-reads the row's manager share under `FOR UPDATE`.
+    select: vi.fn(() => ({
+      from: () => ({
+        where: () => ({ for: () => ({ limit: async () => (row ? [row] : []) }) }),
+      }),
+    })),
     update: vi.fn((t: unknown) => ({
       set: (set: Record<string, unknown>) => ({
         where: (where: unknown) => {

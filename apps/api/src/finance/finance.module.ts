@@ -40,6 +40,8 @@ import {
 import { TransactionLifecycleService } from './transaction-lifecycle.service'
 import { TransactionsService } from './transactions.service'
 import { TransactionTrashService } from './transaction-trash.service'
+import { TransactionManagerAttributionController } from './transaction-manager-attribution.controller'
+import { TransactionManagerAttributionService } from './transaction-manager-attribution.service'
 
 @Module({
   imports: [
@@ -104,6 +106,8 @@ import { TransactionTrashService } from './transaction-trash.service'
     PendingSettlementService,
     // task-company-account-backend: shared company USDT account.
     CompanyAccountService,
+    // Manager-role plan PR 5c: row-level manager attribution of a SALARY / settlement row.
+    TransactionManagerAttributionService,
   ],
   controllers: [
     TransactionsController,
@@ -117,6 +121,8 @@ import { TransactionTrashService } from './transaction-trash.service'
     PendingSettlementController,
     // task-company-account-backend: /api/company-account/*
     CompanyAccountController,
+    // Manager-role plan PR 5c: PATCH /api/transactions/:id/manager-attribution
+    TransactionManagerAttributionController,
   ],
   exports: [TransactionsService, BalanceService, PendingSettlementService, CompanyAccountService],
 })

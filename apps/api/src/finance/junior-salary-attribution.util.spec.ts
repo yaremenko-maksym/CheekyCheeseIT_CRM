@@ -6,6 +6,7 @@ import { describe, expect, it, vi } from 'vitest'
 import type { DrizzleTx } from '../database/types'
 import {
   juniorSalaryManagerId,
+  membershipCoversMonth,
   resolveJuniorSalaryAmount,
   resolveJuniorSalaryAttribution,
 } from './junior-salary-attribution.util'
@@ -104,7 +105,48 @@ describe('resolveJuniorSalaryAmount', () => {
   })
 })
 
-type Membership = { project: { status: string; managerId: string | null } | null }
+// SPEC-M-3 / CR-L-2 (PR #1598 round 1): a membership counts for the salary month it overlaps.
+// Kyiv is UTC+2 in winter: 2026-11-30T22:30Z is 2026-12-01 00:30 Kyiv.
+describe('membershipCoversMonth', () => {
+  const at = (iso: string) => new Date(iso)
+  it('an open membership that started in or before the month covers it', () => {
+    expect(
+      membershipCoversMonth({ joinedAt: at('2026-12-31T21:00:00Z'), leftAt: null }, '2026-12'),
+    ).toBe(true)
+    expect(
+      membershipCoversMonth({ joinedAt: at('2026-01-10T00:00:00Z'), leftAt: null }, '2026-12'),
+    ).toBe(true)
+  })
+
+  it('a membership that starts after the month (Kyiv) does not cover it', () => {
+    // 2026-12-31T22:30Z is 2027-01-01 00:30 Kyiv
+    expect(
+      membershipCoversMonth({ joinedAt: at('2026-12-31T22:30:00Z'), leftAt: null }, '2026-12'),
+    ).toBe(false)
+  })
+
+  it('a membership that ended inside the month covers it, even on its first Kyiv minute', () => {
+    const joinedAt = at('2026-01-10T00:00:00Z')
+    expect(membershipCoversMonth({ joinedAt, leftAt: at('2026-11-30T22:30:00Z') }, '2026-12')).toBe(
+      true,
+    )
+    expect(membershipCoversMonth({ joinedAt, leftAt: at('2026-12-15T00:00:00Z') }, '2026-12')).toBe(
+      true,
+    )
+  })
+
+  it('a membership that ended before the month (Kyiv) does not cover it', () => {
+    // 2026-11-30T21:30Z is 2026-11-30 23:30 Kyiv
+    const joinedAt = at('2026-01-10T00:00:00Z')
+    expect(membershipCoversMonth({ joinedAt, leftAt: at('2026-11-30T21:30:00Z') }, '2026-12')).toBe(
+      false,
+    )
+  })
+})
+
+type Span = { joinedAt: Date; leftAt: Date | null }
+type Membership = Span & { project: { status: string; managerId: string | null } | null }
+const OPEN_SINCE_JANUARY: Span = { joinedAt: new Date('2026-01-10T00:00:00Z'), leftAt: null }
 type ManagerRow = { managerSharePercent: number | null; archivedAt: Date | null; role: string }
 
 function fakeDb(opts: { role?: string; memberships?: Membership[]; manager?: ManagerRow }) {
@@ -128,7 +170,12 @@ const manager = (managerSharePercent: number | null, over: Partial<ManagerRow> =
   role: 'MANAGER',
   ...over,
 })
-const on = (managerId: string | null, status = 'ACTIVE'): Membership => ({
+const on = (
+  managerId: string | null,
+  status = 'ACTIVE',
+  span = OPEN_SINCE_JANUARY,
+): Membership => ({
+  ...span,
   project: { status, managerId },
 })
 
@@ -155,7 +202,7 @@ describe('resolveJuniorSalaryAttribution', () => {
     })
   })
 
-  it('reads the receiver, the live memberships and the manager on the given connection', async () => {
+  it('reads the receiver, every membership with its dates and the manager on the given connection', async () => {
     const { db, usersFindFirst, membersFindMany } = fakeDb({
       role: 'JUNIOR',
       memberships: [on(MANAGER)],
@@ -168,7 +215,7 @@ describe('resolveJuniorSalaryAttribution', () => {
     })
     expect(membersFindMany).toHaveBeenCalledWith({
       where: expect.anything(),
-      columns: {},
+      columns: { joinedAt: true, leftAt: true },
       with: { project: { columns: { status: true, managerId: true } } },
     })
     expect(usersFindFirst).toHaveBeenNthCalledWith(2, {
@@ -195,10 +242,50 @@ describe('resolveJuniorSalaryAttribution', () => {
   it('a membership whose project is gone counts as no project', async () => {
     const { db } = fakeDb({
       role: 'JUNIOR',
-      memberships: [{ project: null }, on(MANAGER)],
+      memberships: [{ ...OPEN_SINCE_JANUARY, project: null }, on(MANAGER)],
       manager: manager(15),
     })
     expect(await resolveJuniorSalaryAttribution(db, JUNIOR, '2026-12')).toMatchObject({
+      managerId: MANAGER,
+    })
+  })
+
+  // SPEC-M-3 / CR-L-2: the projects the junior was on in the salary month, not today.
+  it('a membership outside the salary month is ignored; one that ended inside it counts', async () => {
+    const endedBefore = {
+      joinedAt: new Date('2026-01-10T00:00:00Z'),
+      leftAt: new Date('2026-11-20T00:00:00Z'),
+    }
+    const startsAfter = { joinedAt: new Date('2027-01-05T00:00:00Z'), leftAt: null }
+    const endedInside = {
+      joinedAt: new Date('2026-01-10T00:00:00Z'),
+      leftAt: new Date('2026-12-20T00:00:00Z'),
+    }
+    const outside = fakeDb({
+      role: 'JUNIOR',
+      memberships: [
+        on(MANAGER),
+        on(OTHER, 'ACTIVE', endedBefore),
+        on(OTHER, 'ACTIVE', startsAfter),
+      ],
+      manager: manager(15),
+    })
+    expect(await resolveJuniorSalaryAttribution(outside.db, JUNIOR, '2026-12')).toMatchObject({
+      managerId: MANAGER,
+    })
+    const inside = fakeDb({
+      role: 'JUNIOR',
+      memberships: [on(MANAGER), on(OTHER, 'ACTIVE', endedInside)],
+      manager: manager(15),
+    })
+    expect(await resolveJuniorSalaryAttribution(inside.db, JUNIOR, '2026-12')).toEqual(NONE)
+    // the same left membership is outside a later month
+    const later = fakeDb({
+      role: 'JUNIOR',
+      memberships: [on(MANAGER), on(OTHER, 'ACTIVE', endedInside)],
+      manager: manager(15),
+    })
+    expect(await resolveJuniorSalaryAttribution(later.db, JUNIOR, '2027-01')).toMatchObject({
       managerId: MANAGER,
     })
   })

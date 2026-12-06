@@ -31,8 +31,12 @@ const JUNIOR_ID = nsId(NS, 0x11)
 const JUNIOR_CONFLICT_ID = nsId(NS, 0x12)
 const HR_ID = nsId(NS, 0x13)
 const DROP_ID = nsId(NS, 0x14)
+// Owner decision 2026-12-06: juniors with no monthlySalary and no single override amount.
+const JUNIOR_NOSAL_DIFF_ID = nsId(NS, 0x15)
+const JUNIOR_NOSAL_PARTIAL_ID = nsId(NS, 0x16)
 const PROJECT_ID = nsId(NS, 0x20)
 const PROJECT_B_ID = nsId(NS, 0x21)
+const PROJECT_C_ID = nsId(NS, 0x22)
 const INCOME_TX_ID = nsId(NS, 0x30)
 // Far-future months: no live cron data collides, and cleanup is safe by month alone.
 const MANUAL_MONTH = '2099-08'
@@ -73,7 +77,14 @@ describe.skipIf(!hasDatabaseUrl())('PR 5c — salary and expense attribution ove
     const args = [
       app.admin.id,
       [MANUAL_MONTH, CRON_MONTH],
-      [JUNIOR_ID, JUNIOR_CONFLICT_ID, HR_ID, SENIOR_ID],
+      [
+        JUNIOR_ID,
+        JUNIOR_CONFLICT_ID,
+        HR_ID,
+        SENIOR_ID,
+        JUNIOR_NOSAL_DIFF_ID,
+        JUNIOR_NOSAL_PARTIAL_ID,
+      ],
     ]
     await q(
       `DELETE FROM transaction_audit_log WHERE target_id IN (SELECT id FROM transactions WHERE ${scope})`,
@@ -88,21 +99,41 @@ describe.skipIf(!hasDatabaseUrl())('PR 5c — salary and expense attribution ove
       args,
     )
     await q(`DELETE FROM notifications WHERE user_id = ANY($1::uuid[])`, [
-      [JUNIOR_ID, JUNIOR_CONFLICT_ID, HR_ID, SENIOR_ID, DROP_ID, app.manager.id, app.admin.id],
+      [
+        JUNIOR_ID,
+        JUNIOR_CONFLICT_ID,
+        HR_ID,
+        SENIOR_ID,
+        DROP_ID,
+        JUNIOR_NOSAL_DIFF_ID,
+        JUNIOR_NOSAL_PARTIAL_ID,
+        app.manager.id,
+        app.admin.id,
+      ],
     ])
     await q(`DELETE FROM transactions WHERE ${scope}`, args)
     await q(`DELETE FROM salary_month_initializations WHERE salary_month = ANY($1::text[])`, [
       [MANUAL_MONTH, CRON_MONTH],
     ])
     await q(`DELETE FROM project_members WHERE project_id = ANY($1::uuid[])`, [
-      [PROJECT_ID, PROJECT_B_ID],
+      [PROJECT_ID, PROJECT_B_ID, PROJECT_C_ID],
     ])
     await q(`DELETE FROM project_finance_settings WHERE project_id = ANY($1::uuid[])`, [
-      [PROJECT_ID, PROJECT_B_ID],
+      [PROJECT_ID, PROJECT_B_ID, PROJECT_C_ID],
     ])
-    await q(`DELETE FROM projects WHERE id = ANY($1::uuid[])`, [[PROJECT_ID, PROJECT_B_ID]])
+    await q(`DELETE FROM projects WHERE id = ANY($1::uuid[])`, [
+      [PROJECT_ID, PROJECT_B_ID, PROJECT_C_ID],
+    ])
     await q(`DELETE FROM users WHERE id = ANY($1::uuid[])`, [
-      [JUNIOR_ID, JUNIOR_CONFLICT_ID, HR_ID, SENIOR_ID, DROP_ID],
+      [
+        JUNIOR_ID,
+        JUNIOR_CONFLICT_ID,
+        HR_ID,
+        SENIOR_ID,
+        DROP_ID,
+        JUNIOR_NOSAL_DIFF_ID,
+        JUNIOR_NOSAL_PARTIAL_ID,
+      ],
     ])
   }
 
@@ -120,6 +151,8 @@ describe.skipIf(!hasDatabaseUrl())('PR 5c — salary and expense attribution ove
       [JUNIOR_CONFLICT_ID, conflictJunior, 'JUNIOR', '1100'],
       [HR_ID, hr.email, 'HR', '500'],
       [DROP_ID, drop.email, 'DROP', null],
+      [JUNIOR_NOSAL_DIFF_ID, `junior3-${NS}@pm5c.spec`, 'JUNIOR', null],
+      [JUNIOR_NOSAL_PARTIAL_ID, `junior4-${NS}@pm5c.spec`, 'JUNIOR', null],
     ] as const) {
       await q(
         `INSERT INTO users (id, email, display_name, role, monthly_salary)
@@ -131,10 +164,11 @@ describe.skipIf(!hasDatabaseUrl())('PR 5c — salary and expense attribution ove
       app.manager.id,
       MANAGER_PERCENT,
     ])
-    // Two ACTIVE projects of the same manager with differing junior overrides.
+    // Three ACTIVE projects of the same manager: differing junior overrides, and one with none.
     for (const [id, override] of [
       [PROJECT_ID, '900'],
       [PROJECT_B_ID, '950'],
+      [PROJECT_C_ID, null],
     ] as const) {
       await q(
         `INSERT INTO projects (id, name, company_name, domain, start_date, senior_id, rate, status, manager_id)
@@ -150,6 +184,12 @@ describe.skipIf(!hasDatabaseUrl())('PR 5c — salary and expense attribution ove
     await q(
       `INSERT INTO project_members (project_id, user_id) VALUES ($1, $2), ($1, $3), ($4, $3)`,
       [PROJECT_ID, JUNIOR_ID, JUNIOR_CONFLICT_ID, PROJECT_B_ID],
+    )
+    // No monthlySalary: NOSAL_DIFF on two projects with differing overrides, NOSAL_PARTIAL on
+    // one project with an override and one without.
+    await q(
+      `INSERT INTO project_members (project_id, user_id) VALUES ($1, $2), ($3, $2), ($1, $4), ($5, $4)`,
+      [PROJECT_ID, JUNIOR_NOSAL_DIFF_ID, PROJECT_B_ID, JUNIOR_NOSAL_PARTIAL_ID, PROJECT_C_ID],
     )
     await q(
       `INSERT INTO transactions (id, type, status, amount, tx_date, period_month, created_by, receiver_id, project_id)
@@ -226,6 +266,37 @@ describe.skipIf(!hasDatabaseUrl())('PR 5c — salary and expense attribution ove
       manager_share_percent: null,
       manager_share_percent_source: null,
     })
+  })
+
+  it('a junior with no resolvable salary: no SALARY row, listed in the gap with the reason', async () => {
+    // Owner decision 2026-12-06: no guessed amount, and the junior stays visible in the gap.
+    // Runs after the cron test above, which booked CRON_MONTH for everyone else.
+    const nosal = [JUNIOR_NOSAL_DIFF_ID, JUNIOR_NOSAL_PARTIAL_ID]
+    expect(
+      await q(
+        `SELECT id FROM transactions
+         WHERE type = 'SALARY' AND salary_month = $1 AND receiver_id = ANY($2::uuid[])`,
+        [CRON_MONTH, nosal],
+      ),
+    ).toEqual([])
+    const res = await app.call(
+      app.admin,
+      'GET',
+      `/api/finance/salary-month-gap?month=${CRON_MONTH}`,
+    )
+    expect(res.status, JSON.stringify(res.body)).toBe(200)
+    const missing = (res.body as { missing: Array<Record<string, unknown>> }).missing
+    for (const userId of nosal) {
+      expect(missing.find((m) => m.userId === userId)).toMatchObject({
+        role: 'JUNIOR',
+        expectedAmount: null,
+        reason: 'MISSING_MONTHLY_SALARY',
+      })
+    }
+    // the accrued juniors are not in the gap
+    expect(
+      missing.filter((m) => m.userId === JUNIOR_ID || m.userId === JUNIOR_CONFLICT_ID),
+    ).toEqual([])
   })
 
   it('each expense scope writes its own snapshot', async () => {
@@ -307,6 +378,21 @@ describe.skipIf(!hasDatabaseUrl())('PR 5c — salary and expense attribution ove
       const res = await app.call(who, 'PATCH', url, body)
       expect(res.status, `${who.role}: ${JSON.stringify(res.body)}`).toBe(403)
     }
+    // ACCOUNTANT left the DB role enum (PR 1d), and the JWT guard re-hydrates the role from
+    // `users`, so no HTTP session can carry it. A stale session that reaches the service body
+    // is refused there, against the real row.
+    const { TransactionManagerAttributionService } = requireCompiled<{
+      TransactionManagerAttributionService: abstract new (...a: never[]) => {
+        setAttribution(actor: Session, id: string, body: unknown): Promise<unknown>
+      }
+    }>('finance/transaction-manager-attribution.service')
+    await expect(
+      app
+        .get(TransactionManagerAttributionService)
+        .setAttribution({ ...senior, role: 'ACCOUNTANT' as Session['role'] }, salary!.id, body),
+    ).rejects.toMatchObject({
+      response: { code: 'FORBIDDEN_INSUFFICIENT_ROLE', statusCode: 403 },
+    })
     // the onboarded MANAGER is refused by the role gate itself, not by onboarding
     expect(deniedReason(await app.call(app.manager, 'PATCH', url, body))).toBeNull()
     expect(await snapshot(salary!.id)).toMatchObject({ manager_id: app.manager.id })

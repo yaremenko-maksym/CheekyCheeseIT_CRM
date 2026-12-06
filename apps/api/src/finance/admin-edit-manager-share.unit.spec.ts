@@ -7,6 +7,7 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { SessionUser } from '@crm/shared'
+import { pendingObligations, transactions } from '../database/schema'
 import { AdminEditService } from './admin-edit.service'
 
 vi.mock('./onchain-tx', async (importOriginal) => ({
@@ -49,7 +50,7 @@ const CURRENT = {
   managerSharePercentSource: 'PROJECT',
 }
 
-function makeCtx(row: Record<string, unknown>) {
+function makeCtx(row: Record<string, unknown>, locked?: Record<string, unknown>) {
   const tx = {
     id: TX_ID,
     type: 'ADMIN_INCOME',
@@ -73,6 +74,15 @@ function makeCtx(row: Record<string, unknown>) {
   }
   const updates: Record<string, unknown>[] = []
   const inserts: Record<string, unknown>[] = []
+  // The write order inside the edit transaction: which table each UPDATE hits, and the row lock.
+  const ops: string[] = []
+  const lockModes: string[] = []
+  // CR-L-1 / SR-L-1: the snapshot columns as they are under the row lock (default: as read).
+  const lockedRow = locked ?? {
+    managerId: tx.managerId,
+    managerSharePercent: tx.managerSharePercent,
+    managerSharePercentSource: tx.managerSharePercentSource,
+  }
   const projectsFindFirst = vi.fn(async () => ({
     id: PROJECT_ID,
     managerId: NEW_MANAGER,
@@ -94,9 +104,27 @@ function makeCtx(row: Record<string, unknown>) {
       },
       teamMembers: { findMany: vi.fn(async () => []) },
     },
-    update: vi.fn(() => ({
+    select: vi.fn(() => ({
+      from: () => ({
+        where: () => ({
+          for: (mode: string) => {
+            lockModes.push(mode)
+            ops.push('lock')
+            return { limit: async () => [lockedRow] }
+          },
+        }),
+      }),
+    })),
+    update: vi.fn((table: unknown) => ({
       set: (set: Record<string, unknown>) => ({
         where: () => {
+          ops.push(
+            table === transactions
+              ? 'update:transactions'
+              : table === pendingObligations
+                ? 'update:pending_obligations'
+                : 'update:other',
+          )
           updates.push(set)
           const rows = [{ id: TX_ID }]
           return Object.assign(Promise.resolve(rows), { returning: () => Promise.resolve(rows) })
@@ -143,7 +171,7 @@ function makeCtx(row: Record<string, unknown>) {
     inserts
       .filter((v) => v.action === 'AMOUNT_OR_RECEIVER_CHANGE')
       .map((v) => v.metadata as Record<string, unknown>)
-  return { svc, updates, journal, projectsFindFirst }
+  return { svc, updates, journal, projectsFindFirst, ops, lockModes }
 }
 
 describe('AdminEditService.adminUpdateTransaction — manager share snapshot (PR 5a)', () => {
@@ -177,6 +205,31 @@ describe('AdminEditService.adminUpdateTransaction — manager share snapshot (PR
     expect(set).not.toHaveProperty('managerSharePercentSource')
     expect(ctx.journal()[0]).not.toHaveProperty('managerShare')
     expect(ctx.projectsFindFirst).not.toHaveBeenCalled()
+    expect(ctx.lockModes).toEqual([])
+  })
+
+  // CR-L-1 / SR-L-1 / SO1-6 (PR #1598 round 1): the re-snapshot overwrites the row's attribution,
+  // so it reads the attribution it replaces under the row lock, never from the pre-transaction
+  // read. A concurrent ADMIN row edit that committed in between is the audit `before`.
+  it('a cutoff move locks the row and journals the attribution read under the lock', async () => {
+    const ADMIN_SET = {
+      managerId: 'e0000000-0000-4000-8000-000000000009',
+      managerSharePercent: 12,
+      managerSharePercentSource: 'ADMIN',
+    }
+    const ctx = makeCtx({ type: 'SENIOR_INCOME', status: 'PENDING' }, ADMIN_SET)
+    await ctx.svc.adminUpdateTransaction(TX_ID, { txDate: '2026-12-02' }, ADMIN)
+    expect(ctx.lockModes).toEqual(['update'])
+    expect(ctx.journal()[0]!.managerShare).toEqual({ before: ADMIN_SET, after: CURRENT })
+    expect(ctx.updates.at(-1)).toMatchObject({ periodMonth: '2026-12', ...CURRENT })
+  })
+
+  // Lock order: the edit's `pending_obligations` UPDATE, then the `transactions` row lock, then
+  // the `transactions` UPDATE: the order `settleByCompany` and the edit cascade take.
+  it('the row lock comes after the obligation update and before the row update', async () => {
+    const ctx = makeCtx({ type: 'SENIOR_INCOME', status: 'PENDING' })
+    await ctx.svc.adminUpdateTransaction(TX_ID, { txDate: '2026-12-02', amount: 90 }, ADMIN)
+    expect(ctx.ops).toEqual(['update:pending_obligations', 'lock', 'update:transactions'])
   })
 
   it('a non-date edit keeps the stored snapshot', async () => {
@@ -185,6 +238,7 @@ describe('AdminEditService.adminUpdateTransaction — manager share snapshot (PR
     expect(ctx.updates[0]).not.toHaveProperty('managerId')
     expect(ctx.journal()).toEqual([])
     expect(ctx.projectsFindFirst).not.toHaveBeenCalled()
+    expect(ctx.lockModes).toEqual([])
   })
 
   it('an EXPENSE moved across the cutoff gets no manager share', async () => {

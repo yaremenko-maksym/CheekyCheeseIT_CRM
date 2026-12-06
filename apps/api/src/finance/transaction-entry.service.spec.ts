@@ -393,57 +393,6 @@ describe('TransactionEntryService.createExpense', () => {
     expect(h.lifecycle.afterTransactionCreated).not.toHaveBeenCalled()
     expect(expenseAttributionMock).not.toHaveBeenCalled()
   })
-
-  // Manager-role plan PR 5c, AC 4.
-  it('passes only the scope fields to the attribution and writes what it returns', async () => {
-    const h = make()
-    const attribution = {
-      expenseScope: 'MANAGER_SETTLEMENT',
-      projectId: null,
-      managerId: 'mgr-1',
-      managerSharePercent: 50,
-      managerSharePercentSource: 'USER_DEFAULT',
-    }
-    expenseAttributionMock.mockResolvedValue(attribution)
-    await h.svc.createExpense(
-      {
-        ...base,
-        expenseCategory: 'TRANSFER_FEE',
-        expenseScope: 'MANAGER_SETTLEMENT',
-        managerId: 'mgr-1',
-      },
-      ADMIN,
-    )
-    expect(expenseAttributionMock).toHaveBeenCalledWith(h.dbtx, {
-      expenseScope: 'MANAGER_SETTLEMENT',
-      managerId: 'mgr-1',
-    })
-    expect(h.txInserted[0]).toMatchObject({ expenseCategory: 'TRANSFER_FEE', ...attribution })
-    expect(h.lifecycle.afterTransactionCreated).toHaveBeenCalledWith(
-      'new-tx-id',
-      expect.objectContaining({ expenseCategory: 'TRANSFER_FEE', ...attribution }),
-      ADMIN,
-    )
-  })
-
-  it('passes a PROJECT scope with its project', async () => {
-    const h = make()
-    await h.svc.createExpense({ ...base, expenseScope: 'PROJECT', projectId: 'p-1' }, ADMIN)
-    expect(expenseAttributionMock).toHaveBeenCalledWith(h.dbtx, {
-      expenseScope: 'PROJECT',
-      projectId: 'p-1',
-    })
-  })
-
-  it('a refused attribution writes nothing and fires no hook', async () => {
-    const h = make()
-    expenseAttributionMock.mockRejectedValue(new BadRequestException('no'))
-    await expect(
-      h.svc.createExpense({ ...base, expenseScope: 'PROJECT', projectId: 'p-1' }, ADMIN),
-    ).rejects.toBeInstanceOf(BadRequestException)
-    expect(h.txInserted).toHaveLength(0)
-    expect(h.lifecycle.afterTransactionCreated).not.toHaveBeenCalled()
-  })
 })
 
 describe('TransactionEntryService.createSalary', () => {

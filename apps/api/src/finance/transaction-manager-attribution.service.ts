@@ -9,8 +9,8 @@ import { apiError } from '../common/api-error'
 import { isAssignableManager } from '../common/manager-assign'
 import { DatabaseService } from '../database/database.service'
 import { transactionAuditLog, transactions, users } from '../database/schema'
-import type { ManagerShareSnapshot } from '../finance/manager-share-snapshot.util'
-import { LEGACY_LAST_PERIOD_MONTH } from '../finance/period-month.util'
+import type { ManagerShareSnapshot } from './manager-share-snapshot.util'
+import { LEGACY_LAST_PERIOD_MONTH } from './period-month.util'
 
 export type TransactionManagerAttribution = ManagerShareSnapshot & { id: string }
 

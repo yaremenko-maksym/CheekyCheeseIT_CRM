@@ -1,10 +1,10 @@
-import { and, eq, isNull } from 'drizzle-orm'
+import { eq } from 'drizzle-orm'
 import { projectMembers, users } from '../database/schema'
 import type { DrizzleTx } from '../database/types'
 import { NO_MANAGER } from './manager-share-snapshot.util'
 import type { ManagerShareSnapshot } from './manager-share-snapshot.util'
 import { resolveManagerShare } from './manager-share-resolver'
-import { LEGACY_LAST_PERIOD_MONTH } from './period-month.util'
+import { kyivPeriodMonth, LEGACY_LAST_PERIOD_MONTH } from './period-month.util'
 
 /**
  * Manager-role plan PR 5c, AC 1: the one manager a junior's salary belongs to — the manager of
@@ -18,6 +18,19 @@ export function juniorSalaryManagerId(
   const managerIds = new Set(projects.flatMap((p) => (p?.status === 'ACTIVE' ? [p.managerId] : [])))
   const [only] = managerIds
   return managerIds.size === 1 ? (only ?? null) : null
+}
+
+/**
+ * SPEC-M-3 / CR-L-2 (PR #1598): a membership counts for a salary month it overlaps, in Kyiv
+ * months: it started in or before the month and is open or ended in or after it. A junior who
+ * left a project during the month still counts it for that month.
+ */
+export function membershipCoversMonth(
+  membership: { joinedAt: Date; leftAt: Date | null },
+  salaryMonth: string,
+): boolean {
+  if (kyivPeriodMonth(membership.joinedAt) > salaryMonth) return false
+  return membership.leftAt === null || kyivPeriodMonth(membership.leftAt) >= salaryMonth
 }
 
 /**
@@ -53,12 +66,16 @@ export async function resolveJuniorSalaryAttribution(
   })
   if (receiver?.role !== 'JUNIOR') return NO_MANAGER
 
+  // Every membership, filtered to the salary month (SPEC-M-3). The project's status and manager
+  // carry no history, so they are read as they are now (backlog: membership/manager history).
   const memberships = await conn.query.projectMembers.findMany({
-    where: and(eq(projectMembers.userId, receiverId), isNull(projectMembers.leftAt)),
-    columns: {},
+    where: eq(projectMembers.userId, receiverId),
+    columns: { joinedAt: true, leftAt: true },
     with: { project: { columns: { status: true, managerId: true } } },
   })
-  const managerId = juniorSalaryManagerId(memberships.map((m) => m.project))
+  const managerId = juniorSalaryManagerId(
+    memberships.filter((m) => membershipCoversMonth(m, salaryMonth)).map((m) => m.project),
+  )
   if (!managerId) return NO_MANAGER
 
   const manager = await conn.query.users.findFirst({
