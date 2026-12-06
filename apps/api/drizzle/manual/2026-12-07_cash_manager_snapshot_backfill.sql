@@ -39,7 +39,9 @@
 --   the `transactions` rows it updates and reads `pending_obligations` without a lock, so it
 --   waits in no cycle against a settlement (obligation, then its IOU).
 --   Fail-loud: RAISE EXCEPTION (everything rolls back) when, after the update, a row of either
---   set holds a manager other than the one its income or batch gives.
+--   set holds a snapshot other than the one its income or batch gives: `manager_id`,
+--   `manager_share_percent` or `manager_share_percent_source` (each compared IS DISTINCT FROM the
+--   same source the UPDATE used).
 --
 -- IDEMPOTENT
 --   Only `manager_id IS NULL` rows are written, with the value their income or batch gives; a
@@ -131,7 +133,8 @@ BEGIN
   )
   SELECT count(*) INTO n_via_batch FROM updated;
 
-  -- Verify: every row of both sets now holds the manager its income or batch gives.
+  -- Verify: every row of both sets now holds the snapshot its income or batch gives, all three
+  -- columns (SO1-5), each against the same source the UPDATE above used.
   WITH bm AS (
     SELECT i.payout_request_id AS request_id,
            (array_agg(i.manager_id))[1] AS manager_id,
@@ -176,17 +179,21 @@ BEGIN
          AND i.manager_id IS NOT NULL
          AND t.type IN ('SENIOR_PENDING_PAYOUT', 'DROP_PENDING_PAYOUT', 'SENIOR_INCOME', 'PAYOUT_DROP')
          AND EXISTS (SELECT 1 FROM pending_obligations o WHERE o.source_transaction_id = t.id)
-         AND t.manager_id IS DISTINCT FROM i.manager_id
+         AND (t.manager_id IS DISTINCT FROM i.manager_id
+              OR t.manager_share_percent IS DISTINCT FROM i.manager_share_percent
+              OR t.manager_share_percent_source IS DISTINCT FROM i.manager_share_percent_source)
       UNION ALL
       SELECT t.id
         FROM transactions t
         JOIN br r ON r.id = t.id
        WHERE t.manager_id IS DISTINCT FROM r.manager_id
+          OR t.manager_share_percent IS DISTINCT FROM r.manager_share_percent
+          OR t.manager_share_percent_source IS DISTINCT FROM r.manager_share_percent_source
     ) m;
 
   RAISE NOTICE 'cash manager backfill: via_income=% via_batch=% mismatched=%',
     n_via_income, n_via_batch, n_mismatched;
   IF n_mismatched > 0 THEN
-    RAISE EXCEPTION 'cash manager backfill: % row(s) hold a manager other than their income or batch gives; rolled back, nothing changed', n_mismatched;
+    RAISE EXCEPTION 'cash manager backfill: % row(s) hold a snapshot other than their income or batch gives; rolled back, nothing changed', n_mismatched;
   END IF;
 END $$;

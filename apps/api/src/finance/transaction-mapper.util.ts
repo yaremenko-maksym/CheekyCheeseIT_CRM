@@ -176,11 +176,8 @@ export function mapTx(tx: TxWithRelations, viewer: SessionUser) {
 }
 
 /**
- * Owner Q3 (2026-11-30, PR #1551 item 11): the transaction types a MANAGER reads on his own projects —
- * the project income only. Allowlist, fail closed: a type added later stays hidden until named here.
- */
-/**
- * A MANAGER is never a party of his project's income rows. Allowlist projection (security-review
+ * Every row a MANAGER reads (`managerMoneyScope`: rows with his snapshot, and his own party cash
+ * rows) reaches him stripped of counterparties. Allowlist projection (security-review
  * pattern 3): every key of the full DTO starts as null and only the fields named below are copied
  * back — the amount, its denomination, the status, the project and the dates. A field added to
  * `mapTx` later reaches him as null until it is named here. Keys stay present because the web
