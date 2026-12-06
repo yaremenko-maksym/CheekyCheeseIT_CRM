@@ -155,6 +155,7 @@ export const TYPE_LABEL_MESSAGES = {
   DIVIDEND_TAX: msg`Податок на дивіденди`, // en: Dividend tax
   COMPANY_DEPOSIT: msg`Поповнення рахунку компанії`, // en: Company account deposit
   DROP_PENDING_PAYOUT: msg`Очікуваний розрахунок із дропом`, // en: Pending drop settlement
+  MANAGER_PAYOUT: msg`Виплата менеджеру`, // en: Manager payout
 } satisfies Record<TransactionType, MessageDescriptor>
 
 /**
@@ -222,6 +223,7 @@ export const TYPE_COLORS: Record<TransactionType, string> = {
   // DROP_INCOME) so drop-obligation rows are visually grouped with other drop
   // flows. Placeholder until the frontend task polishes the UI.
   DROP_PENDING_PAYOUT: 'bg-teal-500/15 text-teal-300 border-teal-500/30',
+  MANAGER_PAYOUT: 'bg-violet-500/15 text-violet-300 border-violet-500/30',
 }
 
 /**

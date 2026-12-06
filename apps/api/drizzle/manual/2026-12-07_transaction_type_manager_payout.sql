@@ -1,0 +1,33 @@
+-- =============================================================================
+-- Add MANAGER_PAYOUT: one new label on the `transaction_type` type
+-- (manager-role plan PR 7a, design §4.5)
+-- =============================================================================
+--
+-- APPLY:
+--   psql -v ON_ERROR_STOP=1 --single-transaction < <this file>
+--
+-- ORDER
+--   After 2026-12-06_retained_iou_close.sql (the last file before it in the deploy list).
+--   Before the container swap: the API of PR 7a names MANAGER_PAYOUT in the company-account
+--   ledger SUM, and Postgres refuses a comparison with a label the type does not have.
+--
+-- WHY THIS FILE HOLDS ONE STATEMENT
+--   The deploy applies each manual file with --single-transaction, and a value added by
+--   `ALTER TYPE ... ADD VALUE` cannot be used before that transaction commits. Nothing else may
+--   go in this file (the `SET LOCAL` below changes no data).
+--
+-- LOCKS
+--   `ADD VALUE` takes a brief lock on the type. `lock_timeout` (10s, transaction-local) makes a
+--   blocked deploy fail loudly instead of queueing every writer behind it; re-run the deploy.
+--
+-- IDEMPOTENT
+--   `IF NOT EXISTS`: the replay on every later deploy is a no-op.
+--
+-- ROLLBACK
+--   Postgres cannot drop an enum label in place. Leave the label (an API rolled back below PR 7a
+--   still runs while no row holds MANAGER_PAYOUT), or rebuild the type without it the way
+--   2026-11-28_role_type_drop_accountant.sql rebuilds `role`, after removing every such row.
+-- =============================================================================
+
+SET LOCAL lock_timeout = '10s';
+ALTER TYPE transaction_type ADD VALUE IF NOT EXISTS 'MANAGER_PAYOUT';

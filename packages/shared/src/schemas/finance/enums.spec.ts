@@ -49,6 +49,7 @@ describe('finance enums — exact members, in declaration order', () => {
       'DIVIDEND_TAX',
       'COMPANY_DEPOSIT',
       'DROP_PENDING_PAYOUT',
+      'MANAGER_PAYOUT',
     ])
   })
 

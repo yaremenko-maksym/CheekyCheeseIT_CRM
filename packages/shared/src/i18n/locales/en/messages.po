@@ -13396,6 +13396,10 @@ msgstr "Senior:"
 msgid "Рік"
 msgstr "Year"
 
+#: apps/web/app/routes/_authenticated/finance/constants.ts
+msgid "Виплата менеджеру"
+msgstr "Manager payout"
+
 #: apps/web/app/components/job-queue/TailoredResumeControls.tsx
 msgid "Перевіряємо факти…"
 msgstr "Checking the facts…"

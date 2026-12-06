@@ -112,6 +112,9 @@ export const transactionTypeEnum = pgEnum('transaction_type', [
   // settleByCompany → PAYOUT_DROP. Must stay LAST for a clean additive
   // ALTER TYPE ... ADD VALUE.
   'DROP_PENDING_PAYOUT',
+  // Manager-role plan PR 7a (design §4.5): an ordinary transfer that pays a manager, not a dividend.
+  // Added by its own file (`2026-12-07_transaction_type_manager_payout.sql`, `ADD VALUE`).
+  'MANAGER_PAYOUT',
 ])
 
 // task-drop-share-override-and-receiver (D1). Project payment type — migrated
