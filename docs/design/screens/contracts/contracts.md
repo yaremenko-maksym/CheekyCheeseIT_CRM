@@ -115,6 +115,18 @@ enabled; publishing offline fails into the inline error (foundation rule).
 - Targets: 44 px touch, 32–36 px desktop; the variable rows 52 px touch, 44 px desktop.
 - The confirm is an `alertdialog`; focus starts on «Скасувати» on desktop, on the sheet title on phone.
 
+### Dialog footers (owner 2026-12-06)
+
+Tablet and desktop: a dialog or confirm with two footer buttons splits the footer into two equal halves
+(IBM Carbon): the secondary or dismiss action on the left, the primary on the right, labels centred (they may
+wrap). One button keeps its natural width, right-aligned. The phone (bottom sheet) keeps the buttons stacked
+full width, primary on top. The rule lives once in the foundation (`base.mjs`, split-footer rule); the render
+also fails when any child of a dialog, sheet or popover sits outside the container's padding box
+(`_foundation/assets/src/overlay-fit.mjs`).
+
+Open: `publish-confirm` has three footer actions («Показати зміни», «Скасувати», «Опублікувати»). The Carbon rule
+moves the third to a text link in the body; not changed here, listed for the owner. The pair stays as drawn.
+
 ## 8. Strings (`uk` / `en`)
 
 The template body is not product copy and is not translated here. Fixture lines are neutral placeholders.
