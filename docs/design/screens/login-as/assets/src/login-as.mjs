@@ -55,7 +55,9 @@ const CSS = `
 .card{border:1px solid var(--border);border-radius:var(--r-xl);background:var(--card);overflow:hidden}
 .urow{display:grid;grid-template-columns:36px minmax(0,1fr) 96px 104px;column-gap:12px;align-items:center;min-height:60px;padding:8px 12px 8px 16px;border-top:1px solid var(--separator)}
 .urow:first-child{border-top:0}
-.urow.ph{grid-template-columns:36px minmax(0,1fr) 88px;align-items:start;padding:12px 12px 12px 16px}
+.urow.ph{grid-template-columns:36px minmax(0,1fr) 88px;align-items:center;padding:12px 12px 12px 16px}
+/* owner R14: on the phone the email stays on one line and is cut with an ellipsis (full text stays in the DOM) */
+.urow.ph .em{overflow-wrap:normal;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .av{width:36px;height:36px;border-radius:18px;display:grid;place-items:center;font-size:13px;font-weight:600;background:var(--raised);color:var(--fg)}
 .urow .nm{font-size:15px;line-height:20px;font-weight:500;overflow-wrap:anywhere}
 .urow .em{font-size:13px;line-height:18px;color:var(--muted-fg);overflow-wrap:anywhere}
@@ -84,10 +86,11 @@ const count = (n) =>
 function row([name, email, role], w, i) {
   const phone = w < 640
   const pill = c(role, 'span', 'class="pill"')
-  const label = phone ? 'enter' : 'enterAs'
+  // Owner R13: a specific verb that reads finished, «Увійти»; the aria-label names the person.
+  const label = 'enter'
   const b = `<button type="button" class="btn secondary sm" aria-label="${S.enterAs[0]} ${name}" style="width:100%;${touchOf(w) ? '' : 'min-height:32px'}">${c(label)}</button>`
   if (phone)
-    return `<div class="urow ph" data-trow><span class="av" aria-hidden="true">${fx(initials(name))}</span><div class="col" style="gap:2px;min-width:0">${fx(name, 'class="nm"')}${fx(email.replace(/([._@])/g, '$1<wbr>'), 'class="em"')}<div style="margin-top:6px">${pill}</div></div><div>${b}</div></div>`
+    return `<div class="urow ph" data-trow><span class="av" aria-hidden="true">${fx(initials(name))}</span><div class="col" style="gap:2px;min-width:0">${fx(name, 'class="nm"')}${fx(email, 'class="em"')}<div style="margin-top:4px">${pill}</div></div><div>${b}</div></div>`
   return `<div class="urow" data-trow><span class="av" aria-hidden="true">${fx(initials(name))}</span><div class="col" style="gap:2px;min-width:0">${fx(name, 'class="nm"')}${fx(email.replace(/([._@])/g, '$1<wbr>'), 'class="em"')}</div><div>${pill}</div><div>${b}</div></div>`
 }
 const skRow = (w, i) => {
@@ -119,7 +122,7 @@ function body(state, w) {
 function confirm(w, pending = false) {
   const name = USERS[0][0]
   const title = `${c('confirmTitle')} ${fx(`«${name}»?`)}`
-  const go = `<span style="display:grid">${c('enterAs', 'span', `style="grid-area:1/1;${pending ? 'visibility:hidden' : ''}"`)}${c('entering', 'span', `style="grid-area:1/1;${pending ? '' : 'visibility:hidden'}"`)}</span>`
+  const go = `<span style="display:grid">${c('enter', 'span', `style="grid-area:1/1;${pending ? 'visibility:hidden' : ''}"`)}${c('entering', 'span', `style="grid-area:1/1;${pending ? '' : 'visibility:hidden'}"`)}</span>`
   const dis = pending ? 'aria-disabled="true"' : ''
   const desc = c('confirmDesc', 'div', 'id="la-d" class="t-foot muted"')
   if (w < 640)

@@ -15,8 +15,14 @@ after success and the «Ви увійшли як» banner stay exactly as today.
 - A1: the search placeholder «Пошук за іменем, email, telegram…» becomes «Ім'я, email або telegram»,
   and the pending label «Входимо…» becomes «Входимо» (owner rule: no «…» in UI). The confirm text keeps
   its meaning with a full stop in place of the dash (owner rule: no «—»). Copy only; no behaviour change.
-- A1: the row button reads «Увійти як» at ≥ 640 and «Увійти» on the phone, as today; its accessible
-  name is «Увійти як {name}» on every class.
+- Owner R13: the row button and the confirm's primary button read «Увійти» on every class (a specific
+  verb; «Увійти як» alone reads unfinished, and the dialog title already names the person). The accessible
+  name of a row button is «Увійти як {name}». «Входимо» shows only while the request runs (`pending`), in
+  the same button width. Today's code shows «Увійти як» at ≥ 640: a copy change for the coder.
+- Owner R14: on the phone the email stays on one line, cut with an ellipsis (the full email stays in the
+  DOM for screen readers); this is the owner's explicit exception to the no-truncation rule for this row.
+  The role pill sits under the email, on the same left edge, in every row (a pill after a wrapping name
+  would float); «Увійти» is vertically centred in the row.
 
 ## 1. Current (from the code)
 
@@ -44,9 +50,9 @@ after success and the «Ви увійшли як» banner stay exactly as today.
 ## 2. Design direction
 
 One list card in the 760 px content column. Every row sits on one track set: avatar 36 | name + email |
-role pill 96 | button 104 (desktop). On the phone the pill moves under the email and the button keeps an
-88 px track, so names and pills align in every row and the button never moves. Emails wrap at safe
-points (after `.`, `_`, `@`), never truncated.
+role pill 96 | button 104 (desktop). On the phone the pill sits under the email (owner R14) and the button keeps an
+88 px track, so names and pills align in every row and the button never moves. From 640 up emails wrap at
+safe points (after `.`, `_`, `@`), never truncated; on the phone they stay on one line (owner R14).
 
 ## 3. Layout per class
 
