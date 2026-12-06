@@ -87,7 +87,8 @@ drawn as placeholders with a masked tail (`https://api.example.test/hooks/mr/•
 ### 3.2 Tablet (640 to 1023): `*-768`
 
 Rail + one pane; h1 «Адмін», the 48 px strip, the section head row (h2 + action), the cards. Dialogs are
-centred 440 px.
+centred 440 px; the wallet «Було / Стане» confirm is 520 px so its two equal footer halves fit
+(owner 2026-12-06).
 
 ### 3.3 Desktop (≥ 1024): `*-1024`, `*-1440`
 
