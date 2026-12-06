@@ -10,6 +10,7 @@ import {
   payerKeepsShare,
   payerKeptBudgetMinor,
   RETAINED_SHARE_FUNDING_SOURCE,
+  SENIOR_PAID_LIFT_CUTOFF,
   splitPayerIou,
 } from './retained-share.util'
 
@@ -150,7 +151,7 @@ describe('assertNotRetainedShareIou', () => {
   function db(opts: {
     tx: Record<string, unknown> | undefined
     obligation?: Record<string, unknown> | undefined
-    payouts?: Record<string, { seniorId: string }>
+    payouts?: Record<string, { seniorId: string; createdAt?: unknown }>
     sibling?: boolean
     linkedIncomeTypes?: string[]
   }) {
@@ -261,7 +262,7 @@ describe('assertNotRetainedShareIou', () => {
       'iou',
     ])
     expect(payoutFind).toHaveBeenCalledWith(
-      expect.objectContaining({ columns: { id: true, seniorId: true } }),
+      expect.objectContaining({ columns: { id: true, seniorId: true, createdAt: true } }),
     )
   })
 
@@ -364,7 +365,11 @@ describe('assertNotRetainedShareIou', () => {
 
   // Owner decision 2026-12-05: the HIGH-1 lift needs POSITIVE proof (fail-closed).
   describe('isSeniorPaidIou', () => {
-    const seniorPaid = { 'pr-tx': { seniorId: 'senior' }, 'pr-ob': { seniorId: 'senior' } }
+    const afterCutoff = new Date('2026-12-01T00:00:00Z')
+    const seniorPaid = {
+      'pr-tx': { seniorId: 'senior', createdAt: afterCutoff },
+      'pr-ob': { seniorId: 'senior', createdAt: afterCutoff },
+    }
     const dropObligation = { creditorUserId: 'drop', payoutRequestId: 'pr-tx' }
 
     it('true when a senior paid the payout of a drop IOU, reading the batch of that payout', async () => {
@@ -399,10 +404,44 @@ describe('assertNotRetainedShareIou', () => {
       const { handle } = db({
         tx: { ...openDropIou, payoutRequestId: null },
         obligation: { creditorUserId: 'drop', payoutRequestId: 'pr-ob' },
-        payouts: { 'pr-ob': { seniorId: 'senior' } },
+        payouts: { 'pr-ob': { seniorId: 'senior', createdAt: afterCutoff } },
       })
       await expect(isSeniorPaidIou(handle, 'iou')).resolves.toBe(true)
     })
+
+    // SR-M-1 (owner decision 2026-12-06): the lift is fail-closed by the payout's creation date.
+    it('the cutoff is 2026-11-01T00:00:00Z', () => {
+      expect(SENIOR_PAID_LIFT_CUTOFF.toISOString()).toBe('2026-11-01T00:00:00.000Z')
+    })
+
+    it('true for a payout created exactly at the cutoff', async () => {
+      const { handle } = db({
+        tx: openDropIou,
+        obligation: dropObligation,
+        payouts: { 'pr-tx': { seniorId: 'senior', createdAt: new Date(SENIOR_PAID_LIFT_CUTOFF) } },
+      })
+      await expect(isSeniorPaidIou(handle, 'iou')).resolves.toBe(true)
+    })
+
+    it.each([
+      ['created 1 ms before the cutoff', new Date(SENIOR_PAID_LIFT_CUTOFF.getTime() - 1)],
+      ['created long before the cutoff (legacy batch)', new Date('2026-07-27T00:00:00Z')],
+      ['with a null creation date', null],
+      ['with no creation date read', undefined],
+      ['with an invalid creation date', new Date('not a date')],
+      ['with a creation date that is not a Date', '2026-12-01T00:00:00Z'],
+    ])(
+      'false, without reading the batch, for a senior-paid payout %s',
+      async (_label, createdAt) => {
+        const { handle, linkedFind } = db({
+          tx: openDropIou,
+          obligation: dropObligation,
+          payouts: { 'pr-tx': { seniorId: 'senior', createdAt } },
+        })
+        await expect(isSeniorPaidIou(handle, 'iou')).resolves.toBe(false)
+        expect(linkedFind).not.toHaveBeenCalled()
+      },
+    )
 
     it('false when the drop paid its own payout, without reading the batch', async () => {
       const { handle, linkedFind } = db({

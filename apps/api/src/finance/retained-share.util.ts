@@ -114,11 +114,14 @@ async function resolveIouPayer(db: Db, sourceTransactionId: string) {
   const payout = payoutRequestId
     ? await db.query.payoutRequests.findFirst({
         where: eq(payoutRequests.id, payoutRequestId),
-        columns: { id: true, seniorId: true },
+        columns: { id: true, seniorId: true, createdAt: true },
       })
     : undefined
   return { iou, creditorId, payout }
 }
+
+// SR-M-1 (owner decision 2026-12-06): git history before 2026-10-31 is one squashed commit, so the DROP_INCOME batch rule is provable in deployed code only from here on.
+export const SENIOR_PAID_LIFT_CUTOFF = new Date('2026-11-01T00:00:00Z')
 
 /**
  * Owner decision 2026-12-05 (follow-up to PR #1594, HIGH-1 of PR #443): true only on positive proof
@@ -129,6 +132,8 @@ async function resolveIouPayer(db: Db, sourceTransactionId: string) {
  * `SENIOR_INCOME`. A DROP-paid payout stays false even when the creditor is another user (a project
  * whose drop changed), because a DROP payer kept the drop share. Fail-closed, unlike the retained
  * check: no IOU, no creditor, no payout link left, no payer recorded or no senior income linked = false.
+ * SR-M-1 (owner decision 2026-12-06): a payout created before `SENIOR_PAID_LIFT_CUTOFF`, or with no
+ * readable creation date, = false: an older batch cannot prove who paid.
  */
 export async function isSeniorPaidIou(
   db: Db,
@@ -139,6 +144,10 @@ export async function isSeniorPaidIou(
   const payout = resolved?.payout
   const creditorId = resolved?.creditorId
   if (!payout?.seniorId || !creditorId || payerKeepsShare(payout.seniorId, creditorId)) return false
+  const createdAt: unknown = payout.createdAt
+  const createdAfterCutoff =
+    createdAt instanceof Date && createdAt.getTime() >= SENIOR_PAID_LIFT_CUTOFF.getTime()
+  if (!createdAfterCutoff) return false
   const linked = await db.query.transactions.findMany({
     where: eq(transactions.payoutRequestId, payout.id),
     columns: { type: true },

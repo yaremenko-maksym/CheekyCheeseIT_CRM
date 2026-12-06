@@ -147,6 +147,8 @@ interface World {
   payoutPayerId?: string | null
   /** Types of the rows linked to the payout request (default: a senior batch). */
   linkedIncomeTypes?: string[]
+  /** `payout_requests.created_at` (default: after `SENIOR_PAID_LIFT_CUTOFF`). */
+  payoutCreatedAt?: Date
 }
 
 function makeService(initial: Partial<World> = {}) {
@@ -264,7 +266,11 @@ function makeService(initial: Partial<World> = {}) {
         findFirst: vi.fn(async () =>
           world.payoutPayerId === undefined
             ? undefined
-            : { id: PAYOUT_REQUEST_ID, seniorId: world.payoutPayerId },
+            : {
+                id: PAYOUT_REQUEST_ID,
+                seniorId: world.payoutPayerId,
+                createdAt: world.payoutCreatedAt ?? new Date('2026-12-01T00:00:00Z'),
+              },
         ),
       },
       users: {
@@ -1079,6 +1085,20 @@ describe('L2 HIGH-1 guard — a cascade-originated drop obligation never debits 
     const t = makeService({ ...paidBy('another-drop'), linkedIncomeTypes: ['DROP_INCOME'] })
     await blocked(t, COMPANY_FUNDING)
     expect(t.flips).toHaveLength(0)
+  })
+
+  it('senior-paid payout created before the SR-M-1 cutoff: still refused, fail-closed', async () => {
+    const t = makeService({
+      ...paidBy(SENIOR_ID),
+      payoutCreatedAt: new Date('2026-10-31T23:59:59.999Z'),
+    })
+    await blocked(t, COMPANY_FUNDING)
+    const legacyDefault = makeService({
+      ...paidBy(SENIOR_ID),
+      payoutCreatedAt: new Date('2026-07-27T00:00:00Z'),
+    })
+    await blocked(legacyDefault)
+    expect([...t.flips, ...legacyDefault.flips]).toHaveLength(0)
   })
 
   it('payer unknown (payout row gone, or no payer recorded): still refused, fail-closed', async () => {

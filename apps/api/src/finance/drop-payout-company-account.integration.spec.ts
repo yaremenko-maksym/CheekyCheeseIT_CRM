@@ -29,6 +29,7 @@ import { hasDatabaseUrl } from '../test/require-real-db'
 import { sweepOrphanConsumedTxHashes } from './__test-helpers__/consumed-tx-hashes'
 import { resolveTransactionDate } from './transaction-date.util'
 import { withPeriodMonth } from './period-month.util'
+import { SENIOR_PAID_LIFT_CUTOFF } from './retained-share.util'
 
 /**
  * task-drop-payout-company-account — REAL-DB integration proving the new DROP
@@ -1049,6 +1050,53 @@ describe.skipIf(!hasDatabaseUrl())(
         ).rejects.toMatchObject({ status: 403 })
       }
       expect(await displayBalance()).toBeCloseTo(afterPayout, 6)
+    })
+
+    // ── SR-M-1 (owner decision 2026-12-06): the lift applies only to a payout
+    // created on or after SENIOR_PAID_LIFT_CUTOFF. An otherwise senior-paid drop
+    // obligation whose payout predates it keeps the HIGH-1 refusal on both
+    // entry points, and no money moves.
+    it('SR-M-1: a senior-paid drop obligation whose payout predates the cutoff stays refused from COMPANY_ACCOUNT; balance unchanged; obligation PENDING', async () => {
+      const { row } = await seniorPaidDropObligation(1000, '4')
+      const payoutRequestId = row.payoutRequestId!
+      expect(payoutRequestId).toBeTruthy()
+      const preCutoff = new Date(SENIOR_PAID_LIFT_CUTOFF.getTime() - 1)
+      await dbSvc.db
+        .update(payoutRequests)
+        .set({ createdAt: preCutoff })
+        .where(eq(payoutRequests.id, payoutRequestId))
+      const backdated = await dbSvc.db.query.payoutRequests.findFirst({
+        where: eq(payoutRequests.id, payoutRequestId),
+      })
+      expect(backdated!.createdAt.getTime()).toBe(preCutoff.getTime())
+      const afterPayout = await displayBalance()
+
+      const refusal = {
+        response: expect.objectContaining({
+          code: 'FINANCE_DROP_SHARE_NOT_VIA_COMPANY_ACCOUNT',
+          statusCode: 400,
+        }),
+      }
+      await expect(
+        settleSvc.settleByCompany(row.id, ADMIN_MAKSYM, {
+          fundingSource: 'COMPANY_ACCOUNT',
+          receiptExternalUrl: 'https://etherscan.io/tx/0xdropcompanyaccountsrm1001',
+        }),
+      ).rejects.toMatchObject(refusal)
+      await expect(settleSvc.settleByCompany(row.id, ADMIN_MAKSYM)).rejects.toMatchObject(refusal)
+      await expect(
+        settleSvc.settleByCompanySourceTransaction(row.sourceTransactionId, ADMIN_MAKSYM, {
+          fundingSource: 'COMPANY_ACCOUNT',
+          receiptExternalUrl: 'https://etherscan.io/tx/0xdropcompanyaccountsrm1002',
+        }),
+      ).rejects.toMatchObject(refusal)
+
+      expect(await displayBalance()).toBeCloseTo(afterPayout, 6)
+      expect(await displayBalance()).toBeCloseTo(await gateBalance(), 6)
+      const stillPending = await dbSvc.db.query.pendingObligations.findFirst({
+        where: eq(pendingObligations.id, row.id),
+      })
+      expect(stillPending!.status).toBe('PENDING')
     })
 
     // ── MED-1 (security-review PR #443, round 3): the guard must survive the
