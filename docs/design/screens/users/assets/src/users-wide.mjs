@@ -1,5 +1,11 @@
 // Users screen — tablet (640–1023) and desktop (≥ 1024) frames. Same data and form bodies as the phone.
-import { icon, page, segmented } from '../../../_foundation/assets/src/base.mjs'
+import {
+  icon,
+  page,
+  segmented,
+  snackbar,
+  pendingBtn,
+} from '../../../_foundation/assets/src/base.mjs'
 import { searchField } from '../../../_foundation/assets/src/mobile.mjs'
 import { desktop } from '../../../_foundation/assets/src/desktop.mjs'
 import { DEST, allowed } from '../../../_foundation/assets/src/nav.mjs'
@@ -99,10 +105,14 @@ function rowActions(x, { shown = false, touch = false } = {}) {
   if (x.otherAdmin) return `<span aria-hidden="true" style="display:block;height:${s}px"></span>`
   const btn = (ic, label, extra = '') =>
     `<button type="button" class="iconbtn" aria-label="${label}" ${extra} style="width:${s}px;height:${s}px;color:var(--muted-fg)">${icon(ic, { size: 16 })}</button>`
+  // Owner 2026-12-05: an archived row offers only «Відновити» (as the code today); the «⋯» slot stays empty.
   const set = x.archived
     ? btn('archive-restore', `Відновити з архіву ${x.name}`)
     : btn('pencil', `Редагувати ${x.name}`)
-  return `<span class="row" style="gap:2px;justify-content:flex-end;${shown || touch ? '' : 'opacity:0'}">${set}${btn('ellipsis', `Дії: ${x.name}`, 'aria-haspopup="menu"')}</span>`
+  const more = x.archived
+    ? `<span aria-hidden="true" style="width:${s}px;height:${s}px"></span>`
+    : btn('ellipsis', `Дії: ${x.name}`, 'aria-haspopup="menu"')
+  return `<span class="row" style="gap:2px;justify-content:flex-end;${shown || touch ? '' : 'opacity:0'}">${set}${more}</span>`
 }
 
 const SORTABLE = ['Користувач', 'Роль', 'Додано'] // today's sort keys: name / role / date added
@@ -258,7 +268,7 @@ function toolbar(
     : ''
   // w = the width of the content column; the search narrows with it (180 / 240 / 300)
   const searchW = w < 680 ? 180 : w < 900 ? 240 : 300
-  return `<div class="row" style="gap:8px"><span class="row dsearch" style="gap:8px;height:${hgt}px;width:${searchW}px;padding:0 10px;border-radius:8px;background:var(--surface);border:1px solid var(--input-border);color:${q ? 'var(--fg)' : 'var(--muted-fg)'};font-size:${touch ? 16 : 13}px">${icon('search', { size: 14 })}<span class="grow trunc">${q || (touch || searchW < 300 ? 'Ім’я, email…' : 'Ім’я, email, Telegram…')}</span>${q ? icon('x', { size: 14 }) : touch ? '' : kbd('/')}</span>${tabs}${roleChip}${sortBtn}<span class="grow"></span><span class="t-foot muted num" role="status" style="white-space:nowrap">${count}</span></div>`
+  return `<div class="row" style="gap:8px"><span class="row dsearch" style="gap:8px;height:${hgt}px;width:${searchW}px;padding:0 10px;border-radius:8px;background:var(--surface);border:1px solid var(--input-border);color:${q ? 'var(--fg)' : 'var(--muted-fg)'};font-size:${touch ? 16 : 13}px">${icon('search', { size: 14 })}<span class="grow trunc">${q || (touch || searchW < 300 ? 'Ім’я, email' : 'Ім’я, email, Telegram')}</span>${q ? icon('x', { size: 14 }) : touch ? '' : kbd('/')}</span>${tabs}${roleChip}${sortBtn}<span class="grow"></span><span class="t-foot muted num" role="status" style="white-space:nowrap">${count}</span></div>`
 }
 const card = (inner) =>
   `<div class="grow" style="min-height:0;overflow:hidden;border:1px solid var(--border);border-radius:var(--r-xl);background:var(--card)">${inner}</div>`
@@ -320,11 +330,12 @@ const dFoot = ({
   back = false,
   primary = 'Далі',
   pending = false,
+  status = 'Зберігаємо',
   secondary = '',
   cancel = 'Скасувати',
   hint = true, // the ⌘↵ hint is dropped when the primary label is long (still works)
 } = {}) =>
-  `<div class="row" style="gap:8px;justify-content:flex-end">${back ? '<span class="btn sm secondary" style="height:36px;font-size:14px">Назад</span><span class="grow"></span>' : ''}${secondary ? `<span class="btn sm secondary" style="height:36px;font-size:14px;padding:0 14px">${secondary}</span>` : cancel ? `<span class="btn sm ghost" style="height:36px;font-size:14px">${cancel}</span>` : ''}<span class="btn sm primary${pending ? ' pend' : ''}" style="height:36px;font-size:14px;padding:0 14px"${pending ? ' aria-disabled="true"' : ''}>${pending ? '<span aria-hidden="true" style="width:14px;height:14px;border-radius:7px;border:2px solid oklch(0 0 0 / 0.25);border-top-color:var(--primary-fg)"></span>' : ''}${primary}${pending || !hint ? '' : kbd('⌘↵', true)}</span></div>`
+  `<div class="row" style="gap:8px;justify-content:flex-end">${back ? '<span class="btn sm secondary" style="height:36px;font-size:14px">Назад</span><span class="grow"></span>' : ''}${secondary ? `<span class="btn sm secondary" style="height:36px;font-size:14px;padding:0 14px">${secondary}</span>` : cancel ? `<span class="btn sm ghost" style="height:36px;font-size:14px">${cancel}</span>` : ''}${pending ? pendingBtn(primary, status, true, { cls: 'sm primary', style: 'height:36px;font-size:14px;padding:0 14px' }) : `<span class="btn sm primary" style="height:36px;font-size:14px;padding:0 14px">${primary}${hint ? kbd('⌘↵', true) : ''}</span>`}</div>`
 
 const deskPanel = (w, o) => panel(w >= 1440 ? 480 : 420, { modal: w < 1440, ...o })
 
@@ -360,7 +371,7 @@ const archiveDialog = ({
   const spin = `<span aria-hidden="true" style="width:14px;height:14px;border-radius:7px;border:2px solid oklch(0 0 0 / 0.25);border-top-color:#fff"></span>`
   const primary = unknown
     ? `<span class="btn sm primary" style="height:${hgt}px;font-size:${fs}px">Перевірити</span>`
-    : `<span class="btn sm" style="height:${hgt}px;font-size:${fs}px;background:${F.DESTRUCTIVE_FILL};color:#fff;${on && !pending ? '' : 'opacity:0.45'}"${on && !pending ? '' : ' aria-disabled="true"'}>${pending ? spin : icon('archive', { size: 15 })}${pending ? 'Архівуємо…' : 'Архівувати'}</span>`
+    : `<span class="btn sm" role="button" style="height:${hgt}px;font-size:${fs}px;background:${F.DESTRUCTIVE_FILL};color:#fff;${on && !pending ? '' : 'opacity:0.45'}"${on && !pending ? '' : ' aria-disabled="true"'}${pending ? ' aria-busy="true"' : ''}>${pending ? spin : icon('archive', { size: 15 })}Архівувати</span>${pending ? '<span class="sr-only" role="status">Архівуємо</span>' : ''}`
   return dialog(
     520,
     `<div id="dg-t" class="t-head">Архівувати користувача</div><div class="${touch ? '' : 'dpanel'}" style="margin-top:12px">${touch ? '' : PANEL_CSS}${F.archiveBody({ typed, impact, pending, failed, unknown }).replace('id="ar-d"', 'id="dg-d"')}</div>
@@ -378,7 +389,7 @@ const emailDialog = () =>
 /** N5: the undo toast (placement: R4-09). */
 /** R4-09: foundation placement — bottom-right, 24 px from the edges, 420 px wide (tablet and desktop). */
 const undoToast = ({ touch = false } = {}) =>
-  `<div class="toast" role="status" style="left:auto;right:24px;width:420px;bottom:24px;overflow:hidden"><span class="grow">Архівовано: ${F.PLAIN_NAME}</span><span role="button" style="height:${touch ? 44 : 36}px;padding:0 12px;display:flex;align-items:center;font-weight:600;color:var(--primary)">Відновити</span><i aria-hidden="true" style="position:absolute;left:0;bottom:0;height:2px;width:62%;background:var(--primary)"></i></div>`
+  snackbar(`Архівовано: ${F.PLAIN_NAME}`, 'Відновити', { bottom: 24, btn: touch ? 44 : 36 })
 
 /** A banner inside the desktop card column: no side margin; ≥ 640 anatomy (actions right), 36 px buttons. */
 const deskBanner = (html) =>
@@ -395,7 +406,7 @@ function rowMenu(top, right, { self = false, touch = false } = {}) {
   const it = (ic, t, { danger = false, off = '' } = {}) =>
     `<div role="menuitem"${off ? ' aria-disabled="true"' : ''} class="row" style="gap:10px;height:${hgt}px;padding:0 12px;font-size:${touch ? 16 : 14}px;${danger ? 'color:var(--destructive)' : ''}"><span class="row grow" style="gap:10px;${off ? 'opacity:0.5' : ''}">${icon(ic, { size: 16 })}<span class="grow">${t}</span></span>${off ? `<span class="t-cap" style="color:var(--muted-fg)">${off}</span>` : ''}</div>`
   return `<div role="menu" aria-label="Дії з користувачем" style="position:absolute;top:${top}px;right:${right}px;width:${self ? 320 : touch ? 280 : 240}px;z-index:40;background:var(--popover);border:1px solid var(--border);border-radius:12px;box-shadow:0 20px 50px oklch(0 0 0 / 0.6);padding:4px 0">
-  ${it('user-round', 'Відкрити профіль')}${it('pencil', 'Редагувати')}<div style="height:1px;background:var(--separator);margin:4px 0"></div>${self ? it('archive', 'Архівувати…', { danger: true, off: 'Не можна архівувати себе' }) : it('archive', 'Архівувати…', { danger: true })}</div>`
+  ${it('user-round', 'Відкрити профіль')}${it('pencil', 'Редагувати')}<div style="height:1px;background:var(--separator);margin:4px 0"></div>${self ? it('archive', 'Архівувати', { danger: true, off: 'Не можна архівувати себе' }) : it('archive', 'Архівувати', { danger: true })}</div>`
 }
 
 // ---------- tablet ----------
@@ -413,7 +424,7 @@ const tabList = (
 ) =>
   `<section aria-label="Користувачі" class="col" style="${w >= 900 ? 'width:360px;flex:none;border-right:1px solid var(--border)' : 'flex:1;min-width:0'}">
   <div class="row" style="height:56px;padding:0 8px 0 16px"><div class="grow t-title">Користувачі</div><span class="iconbtn" aria-label="Сповіщення, 2 нові">${icon('bell', { size: 22 })}<i class="dot"></i></span></div>
-  <div style="flex:1;min-height:0;overflow:hidden">${banner}${searchField('Ім’я, email, Telegram…')}${
+  <div style="flex:1;min-height:0;overflow:hidden">${banner}${searchField('Ім’я, email, Telegram')}${
     w >= 900
       ? filterRow(seg, role)
           .replace('overflow-x:auto', 'flex-wrap:wrap;overflow:visible')
@@ -661,7 +672,12 @@ export function wideFrames() {
         lead: 'Закрити',
         step: 3,
         body: F.ro(F.stepPay('SENIOR', { filled: true })),
-        foot: touchFoot({ back: true, primary: 'Створюємо…', pending: true }),
+        foot: touchFoot({
+          back: true,
+          primary: 'Створити користувача',
+          pending: true,
+          status: 'Створюємо',
+        }),
       }),
     }),
     tab('create-error-768', {
@@ -883,8 +899,14 @@ export function wideFrames() {
     // N3: while the POST is in flight fields are read-only, «Створити» and «Назад» are aria-disabled, ✕ / Esc stay enabled
     deskPanelFrame('create-pending-1440', {
       step: 3,
-      body: `${F.ro(F.stepPay('SENIOR', { filled: true }))}<span class="sr-only" role="status">Створюємо користувача…</span>`,
-      foot: dFoot({ back: true, primary: 'Створюємо…', pending: true, cancel: 'Закрити' }).replace(
+      body: F.ro(F.stepPay('SENIOR', { filled: true })),
+      foot: dFoot({
+        back: true,
+        primary: 'Створити користувача',
+        pending: true,
+        status: 'Створюємо користувача',
+        cancel: 'Закрити',
+      }).replace(
         '<span class="btn sm secondary" style="height:36px;font-size:14px">Назад',
         '<span class="btn sm secondary" aria-disabled="true" style="height:36px;font-size:14px;opacity:0.45">Назад',
       ),

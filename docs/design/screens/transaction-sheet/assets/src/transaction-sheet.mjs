@@ -7,7 +7,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
 const F = join(dirname(fileURLToPath(import.meta.url)), '../../../_foundation/assets/src')
 const imp = (f) => import(pathToFileURL(join(F, f)).href)
 
-const { icon, page, field, segmented, safeBottom } = await imp('base.mjs')
+const { icon, page, field, segmented, safeBottom, pendingBtn } = await imp('base.mjs')
 const { tabScreen, financeBody, txnRow, TXNS, searchField, chips, txnList } =
   await imp('mobile.mjs')
 const { sheet, safeTop, closeBtn } = await imp('mobile-overlays.mjs')
@@ -319,7 +319,7 @@ function adminEditFields(c) {
       id: 'en',
       label: 'Опис',
       value: c.note ?? '',
-      ph: 'Додаткова інформація…',
+      ph: 'Додаткова інформація',
     }),
     'en',
   )
@@ -410,8 +410,12 @@ const spinner = `<span style="display:grid;animation:none">${icon('loader-circle
 export const FOOT = {
   save: (fine, label = 'Зберегти') =>
     `<span class="btn primary" role="button" style="width:100%">${label}${fine ? kbd('⌘↵', true) : ''}</span>`,
-  inflight: (label = 'Зберігаємо…') =>
-    `<span class="btn primary" role="button" aria-disabled="true" aria-describedby="if-st" style="width:100%">${spinner}${label}</span><span id="if-st" role="status" style="${SR}">Зберігаємо</span>`,
+  // SOL-F-5: a pending button never changes its label; the caller passes the label the button had (foundation
+  // pendingBtn: spinner inside, aria-disabled + aria-busy, «Зберігаємо» in a separate live region).
+  inflight: (label) => {
+    if (!label) throw new Error("FOOT.inflight: pass the button's own label")
+    return pendingBtn(label, 'Зберігаємо', true, { style: 'width:100%' })
+  },
   // R4-01: the foundation signs the amount (8.2); the screen passes nothing, so it is signed once.
   armed: () => armedBtn({ cur: 'USD' }),
   retry: () => primaryBtn('Повторити збереження', 'rotate-cw') + discardBtn,

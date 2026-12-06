@@ -134,7 +134,7 @@ const techField = (tags = ['React', 'TypeScript']) =>
     .map((t) => `<span class="pill" style="height:28px;font-size:14px">${t}</span>`)
     .join(
       '',
-    )}<span class="ph" style="font-size:16px">Почніть вводити: React, Node.js…</span></div></div>`
+    )}<span class="ph" style="font-size:16px">Почніть вводити: React, Node.js</span></div></div>`
 
 const hrField = `<div class="field"><label>HR</label>${personChips(['Ірина Мельник'])}<button type="button" class="btn ghost" style="justify-content:flex-start;height:44px;padding:0;color:var(--primary);font-weight:500">${icon('plus', { size: 18 })}Додати HR</button></div>`
 const channel = (locked) =>
@@ -218,7 +218,7 @@ const walletFields = (wallet = '') => [
     id: 'uw',
     label: 'Гаманець USDT (ERC-20)',
     value: wallet,
-    ph: '0x…',
+    ph: '0x',
     attrs: 'autocapitalize="none" autocorrect="off" spellcheck="false"',
   }),
   field({ id: 'uwl', label: 'Мітка гаманця (необов’язково)', ph: 'Наприклад, основний' }),
@@ -395,7 +395,7 @@ export function stepContract({ saving = false, failed = false, alert = '' } = {}
   const text = `<p style="margin:0 0 10px;font-weight:600">ДОГОВІР ПРО НАДАННЯ ПОСЛУГ № ${tok('number')}</p>
   <p style="margin:0 0 10px">${tok('city')}, ${tok('date')}</p>
   <p style="margin:0 0 10px">Фізична особа-підприємець ${tok('legalName')}, що зареєстрована за адресою ${tok('registrationAddress')}, надалі «Виконавець», з однієї сторони, та Замовник, з іншої сторони, уклали цей договір про таке.</p>
-  <p style="margin:0">1. Предмет договору. Виконавець надає послуги з розробки програмного забезпечення…</p>`
+  <p style="margin:0">1. Предмет договору. Виконавець надає послуги з розробки програмного забезпечення.</p>`
   // R4-23: neutral icon — a green check would read as «signed» while the contract is only a draft
   const head = `<div class="row" style="gap:10px;padding:2px 0 6px"><span style="color:var(--muted-fg)">${icon('file-text', { size: 20 })}</span><div class="t-head">Контракт</div></div>`
   return `${head}${failed ? contractFailAlert : alert}<div class="field"><label for="ce">Текст контракту</label><div id="ce" role="textbox" aria-multiline="true"${saving ? ' aria-readonly="true"' : ''} style="padding:12px 14px;border-radius:12px;background:${saving ? 'var(--bg)' : 'var(--surface)'};border:1px solid var(--input-border);font-size:15px;line-height:22px;max-height:320px;overflow:hidden${saving ? ';color:var(--muted-fg)' : ''}">${text}</div><div class="hint">Поля в {{дужках}} заповняться з профілю користувача.</div></div>
@@ -411,31 +411,32 @@ export function actions({
   back = false,
   primary = 'Далі',
   pending = false,
+  status = 'Зберігаємо', // SOL-F: a pending button never changes its label; the -ing word is the SR status
   secondary = '',
   secondaryOff = false,
   stack = false,
 } = {}) {
-  const p = `<span class="btn primary${pending ? ' pend' : ''}" role="button"${pending ? ' aria-disabled="true"' : ''} style="${stack ? 'width:100%' : 'flex:2;min-width:0'}">${pending ? spin : ''}${primary}</span>`
+  const p = `<span class="btn primary${pending ? ' pend' : ''}" role="button"${pending ? ' aria-disabled="true" aria-busy="true"' : ''} style="${stack ? 'width:100%' : 'flex:2;min-width:0'}">${pending ? spin : ''}${primary}</span>`
   const b = back
     ? `<span class="btn secondary" role="button" style="${stack ? 'width:100%' : 'flex:1;min-width:0'}"${pending ? ' aria-disabled="true"' : ''}>Назад</span>`
     : ''
   const s = secondary
     ? `<span class="btn ghost" role="button"${secondaryOff ? ' aria-disabled="true"' : ''} style="width:100%;height:44px;margin-top:4px;font-size:15px;font-weight:500${secondaryOff ? ';opacity:0.45' : ''}">${secondary}</span>`
     : ''
-  const status = pending
-    ? `<span role="status" style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)">${primary}</span>`
+  const live = pending
+    ? `<span role="status" style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)">${status}</span>`
     : ''
   // Stack (320): the primary on top, «Назад» under it, both full width — a long label never truncates.
   return stack
-    ? `<div class="col" style="gap:8px">${p}${b}</div>${s}${status}`
-    : `<div class="row" style="gap:8px">${b}${p}</div>${s}${status}`
+    ? `<div class="col" style="gap:8px">${p}${b}</div>${s}${live}`
+    : `<div class="row" style="gap:8px">${b}${p}</div>${s}${live}`
 }
 
 // ---------- edit (§2.9, §2.10) ----------
 const sk = (h = 48) => `<div class="sk" style="height:${h}px;border-radius:12px"></div>`
 const skField = (l) => `<div class="field"><label>${l}</label>${sk()}</div>`
 const loadingLine = () =>
-  `<div role="status" class="row t-foot muted" style="gap:8px">${spin.replace('var(--primary-fg)', 'var(--muted-fg)').replace('oklch(0 0 0 / 0.25)', 'var(--border)')}Завантажуємо профіль…</div>`
+  `<div role="status" class="row t-foot muted" style="gap:8px">${spin.replace('var(--primary-fg)', 'var(--muted-fg)').replace('oklch(0 0 0 / 0.25)', 'var(--border)')}Завантажуємо профіль</div>`
 export const editFailAlert = errAlert(
   'Не вдалося зберегти зміни',
   'Дані залишилися у формі, спробуйте ще раз.',
@@ -692,7 +693,7 @@ export function archiveBody({
 /** R4-23: white label on the filled destructive button needs 4.5:1; the text token --destructive gives 3.57:1, so the fill is a darker red. */
 export const DESTRUCTIVE_FILL = 'var(--destructive-solid)'
 export const archiveBtn = (armed = false, pending = false, label = 'Архівувати') =>
-  `<span class="btn${pending ? ' pend' : ''}" role="button"${armed && !pending ? '' : ' aria-disabled="true"'} style="width:100%;background:${DESTRUCTIVE_FILL};color:#fff;${armed ? '' : 'opacity:0.45'}">${pending ? spin.replace('var(--primary-fg)', '#fff') : icon('archive', { size: 18 })}${pending ? 'Архівуємо…' : label}</span>${pending ? '<span role="status" style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)">Архівуємо…</span>' : ''}`
+  `<span class="btn${pending ? ' pend' : ''}" role="button"${armed && !pending ? '' : ' aria-disabled="true"'}${pending ? ' aria-busy="true"' : ''} style="width:100%;background:${DESTRUCTIVE_FILL};color:#fff;${armed ? '' : 'opacity:0.45'}">${pending ? spin.replace('var(--primary-fg)', '#fff') : icon('archive', { size: 18 })}${label}</span>${pending ? '<span role="status" style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)">Архівуємо</span>' : ''}`
 
 /** R6-08: offline before the list ever loaded — nothing cached, so no stale list; shared by phone, tablet and desktop. */
 export const offlineColdBlock = (h = 44, fs = 16) =>

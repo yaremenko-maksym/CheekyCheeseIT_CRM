@@ -7,6 +7,7 @@ import {
   field,
   segmented,
   safeBottom,
+  snackbar,
 } from '../../../_foundation/assets/src/base.mjs'
 import {
   tabScreen,
@@ -202,6 +203,9 @@ const avatar = (x, size = 40) =>
   `<div class="lead av" aria-hidden="true" style="width:${size}px;height:${size}px;border-radius:${size / 2}px${x.archived ? ';background:var(--surface);color:var(--muted-fg)' : ''}">${x.i}</div>`
 /** Another ADMIN's row has no actions (as today); every other row has the 44 px «⋯» (M10). */
 const hasActions = (x) => x.self || x.role !== 'ADMIN'
+// SOL-D-7 / owner 2026-12-05: an archived row's one action is visible on the row itself: «Відновити».
+const restoreBtn = (x) =>
+  `<button type="button" aria-label="Відновити з архіву ${x.name}" style="appearance:none;border:0;background:none;color:var(--primary);width:44px;height:44px;margin-right:4px;border-radius:22px;display:grid;place-items:center;flex:none">${icon('archive-restore', { size: 20 })}</button>`
 export const moreBtn = (x, focus = false) =>
   `<button type="button" aria-label="Дії: ${x.name}" aria-haspopup="dialog" style="appearance:none;border:0;background:none;color:var(--muted-fg);width:44px;height:44px;margin-right:4px;border-radius:22px;display:grid;place-items:center;flex:none${focus ? ';box-shadow:0 0 0 2px var(--bg),0 0 0 4px var(--primary)' : ''}">${icon('ellipsis', { size: 20 })}</button>`
 
@@ -244,12 +248,15 @@ export function userRow(
       : 'var(--card)'
   // R6-35 / R4-11: an optimistic restore shows a spinner in the trailing slot until the server answers
   const slot = busy
-    ? '<span role="status" aria-label="Відновлюємо…" style="width:44px;height:44px;margin-right:4px;display:grid;place-items:center;flex:none"><span style="width:18px;height:18px;border-radius:9px;border:2px solid var(--input-border);border-top-color:var(--primary)"></span></span>'
-    : !trigger
-      ? ''
-      : hasActions(x)
-        ? moreBtn(x)
-        : '<span aria-hidden="true" style="width:48px;flex:none"></span>'
+    ? '<span role="status" aria-label="Відновлюємо" style="width:44px;height:44px;margin-right:4px;display:grid;place-items:center;flex:none"><span style="width:18px;height:18px;border-radius:9px;border:2px solid var(--input-border);border-top-color:var(--primary)"></span></span>'
+    : // SOL-D-7: an archived row shows «Відновити» on every class, the phone list included.
+      x.archived && hasActions(x)
+      ? restoreBtn(x)
+      : !trigger
+        ? ''
+        : hasActions(x)
+          ? moreBtn(x)
+          : '<span aria-hidden="true" style="width:48px;flex:none"></span>'
   const row = `<div class="lrow two" data-row${x === LONG ? ' data-atypical' : ''} style="padding:0;gap:0;--inset:64px;background:${bg}${swipe ? ';transform:translateX(-176px)' : ''}">
   <a href="#" aria-label="${label}"${selected ? ' aria-current="true"' : ''} style="flex:1;min-width:0;display:grid;grid-template-columns:${added ? '36px minmax(0,1fr) auto auto' : PHONE_TRACKS};column-gap:8px;align-items:start;padding:12px ${trigger ? 4 : 16}px 12px 16px;color:inherit;text-decoration:none;min-height:64px">
   <span data-track="avatar" style="grid-row:span 2">${avatar(x, 36)}</span><span data-track="name" class="t-body trunc" style="grid-column:${x.self ? 2 : '2/4'};font-weight:500;${x.archived ? 'color:var(--muted-fg)' : ''}">${x.name}</span>${x.self ? `<span data-track="self" style="display:flex">${youPill}</span>` : ''}${added ? `<span data-track="added" data-edge="end" class="t-cap muted num" style="text-align:right;white-space:nowrap">${time}</span>` : ''}
@@ -318,7 +325,7 @@ export function stateBlock({ title, text, action = '', role = '' }) {
   return `<div ${role ? `role="${role}"` : ''} class="col" style="align-items:flex-start;text-align:left;gap:8px;padding:12px 16px;min-height:64px"><div class="t-head">${title}</div>${text ? `<div class="t-foot muted">${text}</div>` : ''}${action ? `<div style="margin-top:8px">${action}</div>` : ''}</div>`
 }
 const resetBtn = `<span class="btn secondary" role="button">${icon('rotate-ccw', { size: 18 })}Скинути фільтри</span>`
-const SEARCH_PH = 'Ім’я, email, Telegram…'
+const SEARCH_PH = 'Ім’я, email, Telegram'
 /** Relative created time → age in days, for the «Додано» order (fixtures carry relative strings only). */
 const ageDays = (s) => {
   if (s === 'щойно') return 0
@@ -457,16 +464,15 @@ export const RELOAD_NOTE =
 /** N5: the undo toast (left of the FAB, above the tab bar). */
 // R7-08 / R7-09: the foundation undo toast with «Архівовано: {name}», 6 s and the progress line; left of the FAB,
 // and below 360 full width (12 px insets) above the FAB. The action stays «Відновити» (open point 24).
-export const undoToast = (w) => {
-  const bottom = TABBAR_H + safeBottom(w) + 16 + (w < 360 ? 64 : 0)
-  return `<style>.device:has(.archive-undo) .content{margin-bottom:${bottom + 68}px;overflow:auto;scrollbar-width:none}</style><div class="toast archive-undo" role="status" style="left:12px;right:${w < 360 ? 12 : 80}px;bottom:${bottom}px;padding-left:16px;overflow:hidden"><span class="grow">Архівовано: ${F.PLAIN_NAME}</span><span role="button" style="height:44px;min-width:44px;padding:0 12px;display:flex;align-items:center;font-weight:600;color:var(--primary)">Відновити</span><i aria-hidden="true" style="position:absolute;left:0;bottom:0;height:2px;width:62%;background:var(--primary)"></i></div>`
-}
+// Owner R1: the foundation snackbar (bottom centre, 16 px gutters, the FAB moves up above it).
+export const undoToast = (w) =>
+  snackbar(`Архівовано: ${F.PLAIN_NAME}`, 'Відновити', { bottom: TABBAR_H + safeBottom(w) + 8 })
 
 const swipeCell = (bg, ic, t, extra = '') =>
   `<div class="col" style="width:88px;height:100%;background:${bg};justify-content:center;align-items:center;gap:3px;font-size:12px;font-weight:600;text-align:center;${extra}">${ic ? icon(ic, { size: 18 }) : ''}${t}</div>`
-/** Swipe left (a shortcut; «⋯» is the visible path): active «Змінити» + «Архівувати», archived «Змінити» + «Відновити», self «Змінити» + a muted reason. */
+/** Swipe left (a shortcut; «⋯» is the visible path): active «Змінити» + «Архівувати», archived only «Відновити» (owner 2026-12-05), self «Змінити» + a muted reason. */
 const swipeActions = (kind = 'active') =>
-  `<div class="row" style="position:absolute;right:0;top:0;bottom:0" aria-hidden="true">${swipeCell('oklch(0.42 0.02 250)', 'pencil', 'Змінити')}${
+  `<div class="row" style="position:absolute;right:0;top:0;bottom:0" aria-hidden="true">${kind === 'archived' ? '' : swipeCell('oklch(0.42 0.02 250)', 'pencil', 'Змінити')}${
     kind === 'archived'
       ? swipeCell('oklch(0.42 0.08 150)', 'archive-restore', 'Відновити')
       : kind === 'self'
@@ -549,7 +555,7 @@ function rowActionsSheet(w, x) {
     `<button type="button" style="appearance:none;margin:0;border:0;border-top:1px solid var(--separator);background:none;font:inherit;width:100%;height:56px;display:flex;align-items:center;justify-content:center;gap:8px;font-size:17px;color:${ink}">${icon(ic, { size: 18 })}${t}</button>`
   return `<div class="scrim" style="z-index:70"></div><div role="dialog" aria-modal="true" aria-label="Дії з користувачем" style="position:absolute;left:8px;right:8px;bottom:${safeBottom(w) + 8}px;z-index:75;display:grid;gap:8px">
   <div style="background:var(--popover);border-radius:14px;border:1px solid var(--border);overflow:hidden;text-align:center"><div style="padding:14px 20px 12px"><div class="t-foot muted">Дії з користувачем</div><div class="t-sub" style="font-weight:600;margin-top:2px">${x.name}</div></div>
-  ${item('user-round', 'Відкрити профіль', 'var(--primary)')}${item('pencil', 'Редагувати', 'var(--primary)')}${item('archive', 'Архівувати користувача', 'var(--destructive)')}</div>
+  ${x.archived ? item('archive-restore', 'Відновити з архіву', 'var(--primary)') : `${item('user-round', 'Відкрити профіль', 'var(--primary)')}${item('pencil', 'Редагувати', 'var(--primary)')}${item('archive', 'Архівувати користувача', 'var(--destructive)')}`}</div>
   <button type="button" data-initial-focus style="appearance:none;margin:0;border:1px solid var(--border);background:var(--popover);border-radius:14px;font:inherit;width:100%;height:56px;font-size:17px;font-weight:600;color:var(--fg)">Скасувати</button></div>`
 }
 
@@ -564,8 +570,8 @@ function editSheet(w, h, o = {}) {
   const state = o.loading ? 'loading' : (o.state ?? '')
   const blocked = state === 'loading' || state === 'loadFailed'
   const pending = state === 'pending'
-  const primary = pending ? 'Зберігаємо…' : state === 'unknown' ? 'Спробувати ще раз' : 'Зберегти'
-  const bar = `<span class="btn primary${pending ? ' pend' : ''}" role="button"${blocked || pending ? ' aria-disabled="true"' : ''} style="width:100%${blocked ? ';opacity:0.5' : ''}">${pending ? F.spin : ''}${primary}</span>${pending ? '<span role="status" style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)">Зберігаємо…</span>' : ''}`
+  const primary = state === 'unknown' ? 'Спробувати ще раз' : 'Зберегти' // a pending button keeps its label
+  const bar = `<span class="btn primary${pending ? ' pend' : ''}" role="button"${blocked || pending ? ' aria-disabled="true"' : ''}${pending ? ' aria-busy="true"' : ''} style="width:100%${blocked ? ';opacity:0.5' : ''}">${pending ? F.spin : ''}${primary}</span>${pending ? '<span role="status" style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)">Зберігаємо</span>' : ''}`
   const isEnd =
     o.end ?? ['loading', 'loadFailed', 'failed', 'unknown', 'reopened', 'conflict'].includes(state)
   return formSheet(w, h, {
@@ -879,7 +885,7 @@ function mobileFrames() {
       leadText: 'Закрити',
       step: 3,
       body: F.ro(F.stepPay('SENIOR', { filled: true })),
-      bar: F.actions({ ...back, primary: 'Створюємо…', pending: true }),
+      bar: F.actions({ ...back, primary: CREATE, pending: true, status: 'Створюємо' }),
     }),
     create('create-error-375', {
       leadText: 'Закрити',
@@ -965,7 +971,7 @@ function mobileFrames() {
       leadText: 'Закрити',
       body: F.ro(F.stepContract({ saving: true })),
       bar: F.actions({
-        primary: 'Зберігаємо…',
+        primary: READY,
         pending: true,
         secondary: DRAFT,
         secondaryOff: true,
@@ -1081,7 +1087,7 @@ function mobileFrames() {
       w,
       h,
       usersScreen(w, h, {
-        body: `${pendingItem('Зберігаємо зміни: Олег Ткач…')}${listBody({ rows: USERS.slice(0, 3) })}`,
+        body: `${pendingItem('Зберігаємо зміни: Олег Ткач')}${listBody({ rows: USERS.slice(0, 3) })}`,
         overlay: successSnackbar(w, `Користувача ${F.NEW.email} створено`, 'Відкрити профіль'),
       }),
     ),

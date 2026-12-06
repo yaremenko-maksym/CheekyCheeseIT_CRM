@@ -27,6 +27,7 @@ import {
   txCount,
   signed,
   MINUS,
+  CAP,
 } from './finance-list.mjs'
 
 // ---------- Shared pieces ----------
@@ -48,6 +49,12 @@ export const dNotice = (text, opts) =>
 export const dCard = (inner) =>
   `<div class="grow col" style="min-height:0;border:1px solid var(--border);border-radius:var(--r-xl);background:var(--card);align-items:center">${inner}</div>`
 
+// Owner R7 pattern (as home): an empty list is a centred block in its card: icon above the title, one short
+// line, one button. Used by the tablet and desktop empty frames (A-12); other states keep stateBlock.
+const emptyCentre = ({ ic, title, text, action }) =>
+  `<div class="col" style="flex:1;width:100%;align-items:center;justify-content:center;text-align:center;gap:8px;padding:48px 24px"><span style="color:var(--muted-fg);display:grid">${icon(ic, { size: 28 })}</span><div class="t-head" style="margin-top:4px">${title}</div><div class="t-foot muted" style="max-width:360px">${text}</div><div style="margin-top:12px">${action}</div></div>`
+const EMPTY_TEXT = 'Тут з’являться доходи, витрати й перекази.'
+
 export function stateBlock({ ic, tone = 'var(--muted-fg)', title, text, action = '', role = '' }) {
   return `<div ${role ? `role="${role}"` : ''} class="row" style="width:100%;gap:12px;align-items:flex-start;padding:16px"><span style="color:${tone};display:grid;flex:none">${icon(ic, { size: 18 })}</span><div class="col grow" style="gap:8px;min-width:0"><div class="t-head">${title}</div>${text ? `<div class="t-foot muted">${text}</div>` : ''}${action ? `<div class="row" style="gap:8px;flex-wrap:wrap">${action}</div>` : ''}</div></div>`
 }
@@ -58,6 +65,10 @@ const createKinds = ['Додати витрату', 'Додати дохід', '
       `<button type="button" class="btn sm secondary" style="min-height:44px">${label}</button>`,
   )
   .join('')
+// SOL-D-16 (Master A1, 2026-12-06): while the list is empty on tablet and desktop the shell's create entry hides
+// and the empty state carries ONE add control. ADMIN creates several kinds, so it is «Нова транзакція», which
+// opens the same kind chooser as the shell button (a role that creates only income gets «Додати дохід»).
+const oneAdd = `<button type="button" class="btn primary" style="min-height:44px">${icon('plus', { size: 16, stroke: 2.4 })}Нова транзакція</button>`
 
 const EMPTY = {
   ic: 'receipt',
@@ -97,11 +108,23 @@ const emptyM = (w, h) =>
   phoneTab(w, h, {
     body: `${searchAndFilters({ preset: 0 })}${stateBlock({ ...EMPTY, action: createKinds })}`,
   })
+// Owner 2026-12-05 (R7 on finance): while the list is empty there is ONE add control, the empty state's own
+// buttons; the shell's «Нова транзакція» (header button, rail «+») hides.
+const emptyT = (w, h) =>
+  tabletFrame({
+    w,
+    h,
+    canCreate: false,
+    body: CAP(
+      `${searchAndFilters({ preset: 0 })}<div class="col" style="min-height:640px;border:1px solid var(--border);border-radius:var(--r-xl);background:var(--card);margin:0 16px">${emptyCentre({ ...EMPTY, text: EMPTY_TEXT, action: oneAdd })}</div>`,
+    ),
+  })
 const emptyD = (w, h) =>
   desktopFrame({
     w,
     h,
-    body: `${toolbar({ w, deleted: false, preset: 0, count: '0 транзакцій' })}${dCard(stateBlock({ ...EMPTY, action: createKinds }))}`,
+    actions: '',
+    body: `${toolbar({ w, deleted: false, preset: 0, count: '0 транзакцій' })}${dCard(emptyCentre({ ...EMPTY, text: EMPTY_TEXT, action: oneAdd }))}`,
   })
 
 // ---------- Filtered to nothing ----------
@@ -435,6 +458,8 @@ export function stateFrames() {
   return [
     ...pair('loading', loadingM, loadingD),
     ...pair('empty', emptyM, emptyD),
+    M('empty-768', 768, 1024, emptyT(768, 1024)),
+    D('empty-1024', 1024, 768, emptyD(1024, 768)),
     ...pair('filtered', filteredM, filteredD),
     M('filtered-320', 320, 568, filtered320(320, 568)),
     ...pair('error', errorM, errorD),

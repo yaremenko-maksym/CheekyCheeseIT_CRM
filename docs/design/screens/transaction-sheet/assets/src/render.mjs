@@ -12,6 +12,9 @@ import { dirname, join } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { createRequire } from 'node:module'
 import { execFileSync } from 'node:child_process'
+import { overlayFit } from '../../../_foundation/assets/src/overlay-fit.mjs'
+let overlays = 0
+const fitBad = []
 
 const here = dirname(fileURLToPath(import.meta.url))
 const PW =
@@ -89,6 +92,10 @@ for (const f of list) {
   writeFileSync(htmlPath, selfContained(f.html))
   await page.goto(pathToFileURL(htmlPath).href, { waitUntil: 'load' })
   await page.evaluate(() => document.fonts.ready)
+  // Owner 2026-12-06: no child of a dialog, sheet or popover outside its padding box.
+  const fit = await overlayFit(page)
+  overlays += fit.inspected
+  if (fit.offenders.length) fitBad.push(`${f.name}: ${fit.offenders.join('; ')}`)
   const png = join(outDir, `${f.name}.png`)
   await page.screenshot({ path: png })
   await quantise(png)
@@ -98,3 +105,9 @@ for (const f of list) {
 }
 await browser.close()
 console.log(`rendered ${n} of ${list.length} frames`)
+// Overlay fit: fail on any offender, and on a full run that inspected no overlay at all.
+console.log(
+  `overlay fit: ${overlays} overlays inspected, ${fitBad.length} frames with a child outside`,
+)
+if (fitBad.length) throw new Error(`overlay fit:\n- ${fitBad.join('\n- ')}`)
+if (!filter && overlays === 0) throw new Error('overlay fit: no dialog, sheet or popover inspected')

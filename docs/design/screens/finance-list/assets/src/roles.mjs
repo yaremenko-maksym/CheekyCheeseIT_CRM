@@ -154,7 +154,7 @@ export const rowMenuHtml = ({ coarse = true } = {}) => {
   const item = (ic, t, k, extra = '') =>
     `<div role="menuitem" tabindex="-1" class="row" style="gap:10px;height:${itemH}px;padding:0 12px;border-radius:8px;font-size:${coarse ? 15 : 13}px;${extra}">${icon(ic, { size: 16 })}<span class="grow">${t}</span>${k && !coarse ? `<span class="kbdkey">${k}</span>` : ''}</div>`
   const place = `<script>(()=>{const t=document.querySelector('[data-menu-trigger]'),m=document.querySelector('[data-anchored-menu]');if(!t||!m)return;const d=m.offsetParent.getBoundingClientRect(),r=t.getBoundingClientRect(),below=r.bottom+4+m.offsetHeight<=d.bottom-8;m.style.right=(d.right-r.right)+'px';m.style.top=(below?r.bottom+4:r.top-4-m.offsetHeight)-d.top+'px'})()</script>`
-  return `<div role="menu" data-anchored-menu aria-label="Дії з транзакцією" style="position:absolute;width:${coarse ? 290 : 260}px;z-index:40;background:var(--popover);border:1px solid var(--border);border-radius:12px;box-shadow:0 20px 50px oklch(0 0 0 / 0.6);padding:4px">${ROW_MENU.map(([ic, t, k], i) => item(ic, t, k, i === 0 ? 'background:var(--raised)' : '')).join('')}<div role="separator" style="height:1px;background:var(--separator);margin:4px 0"></div>${item('trash-2', 'Видалити…', '', 'color:var(--destructive)')}</div>${place}`
+  return `<div role="menu" data-anchored-menu aria-label="Дії з транзакцією" style="position:absolute;width:${coarse ? 290 : 260}px;z-index:40;background:var(--popover);border:1px solid var(--border);border-radius:12px;box-shadow:0 20px 50px oklch(0 0 0 / 0.6);padding:4px">${ROW_MENU.map(([ic, t, k], i) => item(ic, t, k, i === 0 ? 'background:var(--raised)' : '')).join('')}<div role="separator" style="height:1px;background:var(--separator);margin:4px 0"></div>${item('trash-2', 'Видалити', '', 'color:var(--destructive)')}</div>${place}`
 }
 // R2-30, R1-10: the tablet row menu — the anchored dropdown on the row's «…», 44 px items, no scrim
 // (a non-modal popover: focus moves into the menu, Esc / outside press / Back close it and focus
@@ -185,7 +185,7 @@ export const rowMenuD = (w, h, { coarse = false } = {}) => {
     )
     .join(
       '',
-    )}<div style="height:1px;background:var(--separator);margin:4px 0"></div><div role="menuitem" class="row" style="gap:10px;height:${itemH}px;padding:0 10px;border-radius:8px;font-size:${coarse ? 15 : 13}px;color:var(--destructive)">${icon('trash-2', { size: 15 })}<span class="grow">Видалити…</span></div></div>`
+    )}<div style="height:1px;background:var(--separator);margin:4px 0"></div><div role="menuitem" class="row" style="gap:10px;height:${itemH}px;padding:0 10px;border-radius:8px;font-size:${coarse ? 15 : 13}px;color:var(--destructive)">${icon('trash-2', { size: 15 })}<span class="grow">Видалити</span></div></div>`
   const touch = (html) =>
     coarse
       ? html.replaceAll('height:32px', 'height:44px').replaceAll('width:32px', 'width:44px')
@@ -213,7 +213,8 @@ const senAct = (r) =>
     ? 'Сплатити компанії'
     : r.type === 'PAYOUT' && r.st === 'PENDING_PAYMENT'
       ? 'Оплатити'
-      : r.st === 'REJECTED'
+      : // Owner 2026-12-05: «Виправити» only for the receiver of a REJECTED senior income (editRejected).
+        r.type === 'SENIOR_INCOME' && r.st === 'REJECTED' && r.to === SEN_ME
         ? 'Виправити'
         : undefined
 export const SEN = PAGE.filter((r) => r.from === SEN_ME || r.to === SEN_ME).map((r) => ({

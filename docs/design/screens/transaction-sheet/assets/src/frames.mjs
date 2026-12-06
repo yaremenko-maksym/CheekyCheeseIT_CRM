@@ -83,7 +83,7 @@ const OPT_ROW = {
 const signed = (html) => html.replace(/(?<![−+])1 250,50 USD/g, '−1 250,50 USD')
 // Status in --muted-fg (the meta line), never a dimmed row.
 const optimisticRow = (x, opt = {}) =>
-  txnRow({ ...x, tag: 'Зберігаємо…' }, opt).replace(
+  txnRow({ ...x, tag: 'Зберігаємо' }, opt).replace(
     'class="lrow two txn"',
     'class="lrow two txn" aria-busy="true"',
   )
@@ -226,7 +226,7 @@ function closedState(step, w, extra = null, additionalResult = '') {
           true,
           '−1 250,50 USD',
           false,
-          step === 'saving' ? 'Зберігаємо…' : undefined,
+          step === 'saving' ? 'Зберігаємо' : undefined,
         ],
         ...T.ROWS,
       ]
@@ -486,7 +486,7 @@ function kindPicker(w, h) {
 function cascade({ blocked = false, mode = '' } = {}) {
   const head = `<div class="row" style="min-height:40px;padding:0 14px"><span class="t-over">Що зміниться</span></div>`
   if (mode === 'loading')
-    return `<div class="group" style="margin:0" aria-busy="true">${head}<div role="status" class="row t-foot muted" style="gap:8px;padding:10px 14px;border-top:1px solid var(--separator)">${icon('loader-circle', { size: 16 })}Перераховуємо пов’язані виплати…</div>${[0, 1, 2].map(() => `<div class="col" style="gap:6px;padding:10px 14px;border-top:1px solid var(--separator)">${T.sk(180, 12)}${T.sk(140, 12)}</div>`).join('')}</div>`
+    return `<div class="group" style="margin:0" aria-busy="true">${head}<div role="status" class="row t-foot muted" style="gap:8px;padding:10px 14px;border-top:1px solid var(--separator)">${icon('loader-circle', { size: 16 })}Перераховуємо пов’язані виплати</div>${[0, 1, 2].map(() => `<div class="col" style="gap:6px;padding:10px 14px;border-top:1px solid var(--separator)">${T.sk(180, 12)}${T.sk(140, 12)}</div>`).join('')}</div>`
   if (mode === 'error')
     return `<div class="group" style="margin:0">${head}<div role="alert" id="pv-e" class="row" style="gap:8px;padding:8px 8px 8px 14px;border-top:1px solid var(--separator)"><span style="color:var(--destructive);display:grid">${icon('circle-alert', { size: 16 })}</span><span class="grow t-foot">Перегляд недоступний. Спробуйте ще раз</span><span class="btn sm secondary" role="button" style="height:44px">${icon('rotate-cw', { size: 16 })}Повторити</span></div></div>`
   const stale =
@@ -560,8 +560,8 @@ const EDIT_ROW = {
 // The row marker per edit step (M24): busy while a request or a refetch runs; the amount stays the server's
 // last known value until the outcome is known.
 const MARK = {
-  saving: ['Зберігається…', false, true],
-  unknown: ['Перевіряємо…', true, true],
+  saving: ['Зберігається', false, true],
+  unknown: ['Перевіряємо', true, true],
   failed: ['Зміни не збережено', true, false],
   check: ['Перевірте транзакцію', true, false],
   'refetch-failed': ['Перевірте транзакцію', true, false],
@@ -582,7 +582,7 @@ const markedRow = (step, opt = {}) => {
 }
 // Edit pills that are not the foundation's two (saved, unknown): the foundation pill, retitled.
 const EDIT_PILL = {
-  saving: ['inflight', 'Зберігаємо зміни…', 'Зберігаємо зміни'],
+  saving: ['inflight', 'Зберігаємо зміни', 'Зберігаємо зміни'],
   failed: ['failed', 'Зміни не збережено', 'Зміни не збережено'],
   check: ['unknown', 'Перевірте транзакцію', 'Перевірте транзакцію'],
   'refetch-failed': ['unknown', 'Не вдалося перевірити', 'Не вдалося перевірити зміни'],
@@ -855,7 +855,7 @@ export function frames() {
       receipt: 'done',
       lead: 'Закрити',
       locked: true,
-      footer: FOOT.inflight(),
+      footer: FOOT.inflight('Зберегти'),
     }),
   )
   f.push(...listFrames())
@@ -1136,7 +1136,7 @@ export function frames() {
       ...ADMIN_EDIT,
       lead: 'Закрити',
       locked: true,
-      footer: FOOT.inflight(),
+      footer: FOOT.inflight('Зберегти зміни'),
     }),
   )
   // Senior edit = today's EditSeniorIncomeDialog: the rejection panel, the project as text, amount +
@@ -1156,7 +1156,7 @@ export function frames() {
     ),
     kindFields: `<div class="col" style="gap:4px"><span class="t-foot muted">Проєкт</span><span style="font-size:15px;font-weight:500">Проєкт «Альфа»</span></div>`,
     hideDefaults: true,
-    after: T.field({ id: 'sn', label: 'Примітки', value: '', ph: 'Додаткова інформація…' }),
+    after: T.field({ id: 'sn', label: 'Примітки', value: '', ph: 'Додаткова інформація' }),
     footer: (fine) => FOOT.save(fine, 'Зберегти й надіслати'),
   }
   f.push(...at('senior-edit-rejected', [375, 768, 1440], seniorEdit))

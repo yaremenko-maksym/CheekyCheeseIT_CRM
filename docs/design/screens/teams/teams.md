@@ -115,6 +115,11 @@ count «3 команди» (`role="status"`, never wraps).
 
 ### Member row and presence (owner 2026-11-30)
 
+> **Owner 2026-12-05: presence NOT NOW.** No `users.last_active_at`, nothing new recorded. The mockups draw the
+> member row without the presence track (36 avatar | name | [«⋯» 48]); the rules below are kept for a later
+> separate task, if the owner asks for it.
+> `asserts.mjs` now checks the opposite: no member row draws a presence track or an activity word (312 rows).
+
 The users list row anatomy (users screen, PR #1392: avatar 36, the name wrapping, the role on its own line, the
 email under it) is reused unchanged and gets one more track:
 
@@ -153,17 +158,17 @@ both are hard to reverse (access is cut, a senior is detached), not because they
 
 ## States
 
-| State             | Frames                           | Rule                                                                                                                |
-| ----------------- | -------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
-| Loading list      | `state-list-loading-*`           | skeleton rows the exact size of a team row (84) / table row (52); `aria-busy`, «Завантажуємо команди» for readers   |
-| Loading team      | `state-detail-loading-*`         | skeleton identity and key rows on the same tracks                                                                   |
-| Empty (first run) | `state-list-empty-*` (HR)        | «Команд поки немає» + role hint (HR: create a senior; ADMIN: teams appear with a senior), left-aligned, not centred |
-| Filtered empty    | `state-no-results-*`             | «Нічого не знайдено», «Змініть запит або скиньте фільтр.», «Скинути»                                                |
-| Archive tab empty | not drawn                        | «В архіві немає команд», the same block                                                                             |
-| Error             | `state-list-error-*`             | `role="alert"`, «Спробувати ще раз»                                                                                 |
-| Team not found    | `state-not-found-*`              | «Команду не знайдено», «До списку команд»                                                                           |
-| Offline           | `state-offline-*`                | the foundation offline banner above the tools; content never moves                                                  |
-| Success           | `flow-saved-*`, `flow-removed-*` | snackbar over the content (never pushes it), 6 s with «Скасувати»                                                   |
+| State             | Frames                           | Rule                                                                                                                            |
+| ----------------- | -------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| Loading list      | `state-list-loading-*`           | skeleton rows the exact size of a team row (84) / table row (52); `aria-busy`, «Завантажуємо команди» for readers               |
+| Loading team      | `state-detail-loading-*`         | skeleton identity and key rows on the same tracks                                                                               |
+| Empty (first run) | `state-list-empty-*` (HR)        | «Команд поки немає» + role hint (HR: create a senior; ADMIN: teams appear with a senior), left-aligned, not centred             |
+| Filtered empty    | `state-no-results-*`             | «Нічого не знайдено», «Змініть запит або скиньте фільтр.», «Скинути»                                                            |
+| Archive tab empty | not drawn                        | «В архіві немає команд», the same block                                                                                         |
+| Error             | `state-list-error-*`             | `role="alert"`, «Спробувати ще раз»                                                                                             |
+| Team not found    | `state-not-found-*`              | «Команду не знайдено», «До списку команд»                                                                                       |
+| Offline           | `state-offline-*`                | the foundation offline banner above the tools; content never moves                                                              |
+| Success           | `flow-saved-*`, `flow-removed-*` | the foundation snackbar (owner R1: one line, no icon, bottom centre, 16 px gutters), never pushes content, 6 s with «Скасувати» |
 
 ## Components and token map
 
@@ -199,7 +204,7 @@ Widths: 320, 375, 768 (one-pane tablet), 960 (two-pane tablet), 1024, 1440. 26 b
 
 ## Open questions
 
-1. **Presence data (data, A2).** No member presence exists in the API. Recommendation: a `users.last_active_at`
+1. **Presence data (data, A2). Owner 2026-12-05: not now; the column is hidden (open work, not design).** No member presence exists in the API. Recommendation: a `users.last_active_at`
    column touched by the JWT guard at most once a minute per user, returned on team members only; «Онлайн» when
    under 5 minutes. Who sees it: everyone who sees the row today (no new audience). Until it ships, the track shows
    nothing and keeps its width, so the rows do not change when it lands.
@@ -207,6 +212,15 @@ Widths: 320, 375, 768 (one-pane tablet), 960 (two-pane tablet), 1024, 1440. 26 b
    scope PRs land, the list and the team need a MANAGER variant here (likely the HR one without «Створити сеньйора»).
 3. **JUNIOR on `/team` (RBAC).** The route map shuts JUNIOR out while `findAll` still answers them. Recommendation:
    keep the route closed (unchanged); no JUNIOR frame drawn.
+
+### Dialog footers (owner 2026-12-06)
+
+Tablet and desktop: a dialog or confirm with two footer buttons splits the footer into two equal halves
+(IBM Carbon): the secondary or dismiss action on the left, the primary on the right, labels centred, never
+wrapped (both halves take the width of the longer label; a dialog too narrow for that is widened). One button keeps its natural width, right-aligned. The phone (bottom sheet) keeps the buttons stacked
+full width, primary on top. The rule lives once in the foundation (`base.mjs`, split-footer rule); the render
+also fails when any child of a dialog, sheet or popover sits outside the container's padding box
+(`_foundation/assets/src/overlay-fit.mjs`).
 
 ## Strings
 

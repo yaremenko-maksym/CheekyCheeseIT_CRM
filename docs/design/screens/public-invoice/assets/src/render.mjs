@@ -4,6 +4,7 @@ import { dirname, join } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { frames } from './check-frames.mjs'
 import { measure } from './measure.mjs'
+import { overlayFit } from '../../../_foundation/assets/src/overlay-fit.mjs'
 import { checkContrast } from './contrast.mjs'
 import { checkStrings, checkTable } from './strings.mjs'
 import { assertFixture, assertFrame, assertStable } from './asserts.mjs'
@@ -26,6 +27,7 @@ const outDir = join(here, '../public-invoice')
 const filter = process.argv[2]
 const selected = frames().filter((frame) => !filter || frame.name.includes(filter))
 if (selected.length === 0) throw new Error(`No frames matched: ${filter}`)
+let overlays = 0
 const spec = readFileSync(join(here, '../../public-invoice.md'), 'utf8')
 const tableCount = checkTable(spec)
 const fixtureCount = assertFixture()
@@ -48,6 +50,10 @@ try {
     })
     if (!hasInter) throw new Error(`Foundation Inter font did not load: ${frame.name}`)
     geometry.set(frame.name, await measure(page, frame))
+    // Owner 2026-12-06: no child of a dialog, sheet or popover outside its padding box (none drawn here).
+    const fit = await overlayFit(page)
+    overlays += fit.inspected
+    if (fit.offenders.length) throw new Error(`overlay fit: ${fit.offenders.join('; ')}`)
     contrast.push(...(await checkContrast(page)))
     const copy = await checkStrings(page, frame)
     strings += copy.count
@@ -72,7 +78,7 @@ try {
     `rendered ${selected.length}; measure ${geometry.size} frames / ${offGrid} off-grid rows; ` +
       `contrast ${contrast.length} checks / ${Math.min(...contrast).toFixed(2)}:1 minimum; ` +
       `strings ${tableCount} bilingual rows / ${strings} visible segments / ${JSON.stringify(glyphs)}; ` +
-      `asserts ${selected.length} frames / ${stableCount} stability comparisons / ${fixtureCount} signature fixtures / ${print} single-page PDFs`,
+      `asserts ${selected.length} frames / ${stableCount} stability comparisons / ${fixtureCount} signature fixtures / ${print} single-page PDFs; overlay fit ${overlays} overlays / 0 outside`,
   )
 } finally {
   await browser.close()

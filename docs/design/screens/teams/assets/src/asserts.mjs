@@ -10,32 +10,27 @@ export async function assertFrame(page, frame) {
     assert(!present.includes(k), `${frame.name}: masked key rendered: ${k}`)
   const h1 = await page.locator('h1').count()
   assert.equal(h1, 1, `${frame.name}: one h1`)
-  // Presence (owner 2026-11-30): in every member list the presence value sits on ONE column track (same left and
-  // right edge in every row) and on the name's first line, never under it; it is words, not a bare dot.
-  const lists = await page.evaluate(() =>
-    [...document.querySelectorAll('[data-members]')].map((g) =>
-      [...g.querySelectorAll('[data-track=presence]')].map((p) => {
-        const r = p.getBoundingClientRect()
-        const n = p.parentElement.querySelector('[data-track=name]').getBoundingClientRect()
-        return [
-          Math.round(r.x),
-          Math.round(r.right),
-          Math.round(r.top - n.top),
-          p.textContent.trim().length,
-        ]
-      }),
-    ),
+  // Presence (owner 2026-12-05: not now): no member row draws a presence track, a status dot or an activity
+  // word. Counts the member rows it looked at, so a frame without member lists is visible as 0, not a pass.
+  const rows = await page.evaluate(() =>
+    [...document.querySelectorAll('[data-members] [data-trow]')].map((r) => [
+      r.querySelectorAll('[data-track=presence]').length,
+      /Онлайн|тому|Учора/.test(r.textContent),
+    ]),
   )
-  let presence = 0
-  for (const rows of lists)
-    for (const [x, right, dy, len] of rows) {
-      assert.equal(x, rows[0][0], `${frame.name}: presence off its track`)
-      assert.equal(right, rows[0][1], `${frame.name}: presence end edge moved`)
-      assert.equal(dy, 0, `${frame.name}: presence not on the name line`)
-      assert(len > 0, `${frame.name}: presence without words`)
-      presence++
-    }
-  counts.presence += presence
+  // SOL-D-20: the inspected rows must be every member row the frame draws (role track = member anatomy), so a
+  // renamed selector fails here instead of passing with zero rows.
+  const drawn = await page.locator('[data-trow]:has([data-track=role])').count()
+  assert.equal(
+    rows.length,
+    drawn,
+    `${frame.name}: member rows inspected ${rows.length} of ${drawn}`,
+  )
+  for (const [tracks, word] of rows) {
+    assert.equal(tracks, 0, `${frame.name}: presence track drawn`)
+    assert(!word, `${frame.name}: presence word drawn`)
+  }
+  counts.presence += rows.length
   return frame.forbid.length
 }
 

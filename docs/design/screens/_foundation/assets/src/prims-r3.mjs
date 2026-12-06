@@ -70,6 +70,7 @@ const PILL = {
   armed: () => [
     RING,
     `Збережеться −${NB(AMOUNT)} USD`,
+    // « · » is the separator token: uiText() draws it as a gap (OD-1), never as a visible «·».
     '62% · Відкрити чернетку',
     'oklch(0.42 0.09 85)',
     `Збережеться −${AMOUNT} USD після завантаження чека, 62%. Відкрити чернетку`,

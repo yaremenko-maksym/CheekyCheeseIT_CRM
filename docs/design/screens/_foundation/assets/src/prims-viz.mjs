@@ -468,7 +468,7 @@ export function uploadStates(w, h) {
   const inner = `${topBar({ back: true, title: 'Чеки', bell: false, search: false })}<div class="content">
   <div class="sechead"><span class="t-over">Стани завантаження</span></div><div class="group">
   ${row('receipt-office.jpg', 'Завантаження · 62% · 0,9 з 1,4 МБ', `<span class="row" style="gap:6px">${ring(62)}<span class="iconbtn" aria-label="Скасувати завантаження">${icon('x', { size: 18 })}</span></span>`)}
-  ${row('receipt-taxi.jpg', 'Стискаємо фото…', `<span class="row" style="gap:6px">${ring(8)}<span class="iconbtn" aria-label="Скасувати завантаження">${icon('x', { size: 18 })}</span></span>`)}
+  ${row('receipt-taxi.jpg', 'Стискаємо фото', `<span class="row" style="gap:6px">${ring(8)}<span class="iconbtn" aria-label="Скасувати завантаження">${icon('x', { size: 18 })}</span></span>`)}
   ${row('receipt-hosting.pdf', 'Завантажено · 220 КБ', `<span role="img" aria-label="Готово" style="color:var(--positive);display:grid">${icon('circle-check', { size: 22 })}</span>`)}
   ${row('receipt-monitor.jpg', 'Файл більший за 10 МБ', '', 'color:var(--destructive)', act('Інший файл'))}
   ${row('receipt-stationery.jpg', 'Зв’язок перервано на 45%', '', 'color:var(--destructive)', act('Повторити', 'rotate-cw'))}</div>
@@ -765,7 +765,7 @@ export function transitions() {
   const popBox = (s) =>
     box(
       `${rail}<div class="grow" style="position:relative;padding-top:8px">${lines(7, 2)}<div style="position:absolute;right:10px;top:${s ? 66 : 70}px;width:90px;height:60px;opacity:${s ? 1 : 0};border-radius:8px;background:var(--popover);border:1px solid var(--border)"></div></div>`,
-      s ? '200 мс · фокус на першому пункті' : '0 мс · дотик по «…»',
+      s ? '200 мс · фокус на першому пункті' : '0 мс · дотик по меню «Дії»',
     )
   return `<div class="board" style="width:900px;gap:28px">
   <h2>Переходи між сторінками · мобільні</h2>

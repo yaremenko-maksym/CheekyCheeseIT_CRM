@@ -124,9 +124,27 @@ The contract editor (fill form, PDF preview, action bar), the resume intake, ver
 
 ## Open questions
 
+> **Owner 2026-12-05: the three points below are CONFIRMED as drawn** (section-level edit, money through «Було /
+> Стане»; the note and project passwords save at once with «Скасувати»). Security review at implementation. Undo
+> only where an endpoint can undo for that role (design rule); the coder checks each endpoint before drawing «Скасувати».
+> Snackbars follow the foundation snackbar (owner R1: one line, no icon, bottom centre, 16 px gutters).
+
 - **Admin «Редагувати» sheet.** Today ADMIN edits name, role, salary and requisites in one `UserDialog`. Recommendation: section-level «Змінити» opening the matching group of that dialog, with money groups going through the confirm; role stays in «Інші дії». Needs the owner's OK because it changes where the role change lives.
 - **Admin note class.** Treated as non-money (saves at once with undo). Recommendation: keep.
 - **Project passwords edit (HR, ADMIN on a JUNIOR).** Treated as non-money with undo. A password is a credential, not money; recommendation: keep, and the undo restores the previous secret server-side only.
+
+### Dialog footers (owner 2026-12-06)
+
+Tablet and desktop: a dialog or confirm with two footer buttons splits the footer into two equal halves
+(IBM Carbon): the secondary or dismiss action on the left, the primary on the right, labels centred, never
+wrapped (both halves take the width of the longer label; a dialog too narrow for that is widened). One button keeps its natural width, right-aligned. The phone (bottom sheet) keeps the buttons stacked
+full width, primary on top. The rule lives once in the foundation (`base.mjs`, split-footer rule); the render
+also fails when any child of a dialog, sheet or popover sits outside the container's padding box
+(`_foundation/assets/src/overlay-fit.mjs`).
+
+Owner 2026-12-06: kept as drawn (exception). `avatar-sheet` (tablet dialog) keeps its three stacked full-width
+actions («Вибрати зображення», «Повернути стандартний», «Скасувати»); the 50/50 footer rule does not apply to it.
+`confirm-salary-768` / `confirm-requisites-768`: the two buttons fit as halves of the 520 px dialog.
 
 ## Strings
 

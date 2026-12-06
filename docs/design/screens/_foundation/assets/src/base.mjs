@@ -157,7 +157,27 @@ html,body{background:var(--bg);color:var(--fg);font-family:Inter,system-ui,sans-
 .btn.secondary{background:var(--secondary);color:var(--fg);border:1px solid var(--border)}
 .btn.ghost{color:var(--fg)}
 .btn.sm{min-height:32px;padding:0 12px;font-size:13px;border-radius:8px}
+/* owner R6: a leading icon carries its own inner whitespace, so its side is tighter and the label reads centred */
+.btn:has(> svg:first-child){padding-left:14px}
+.btn.sm:has(> svg:first-child){padding-left:9px}
 .btn.dis{opacity:0.45}
+/* owner R2: on a tablet the overlay layer starts under the 24 px status bar (anchored menus and panels keep that
+   origin); a centred dialog moves up by half the bar, so it is centred on the whole screen */
+.device > .row.grow :is([style*="top:50%"], .dlg):is([role=dialog], [role=alertdialog], .dlg){top:calc(50% - 12px)!important}
+/* Owner 2026-12-06 (Carbon split footer): from 640 px, a dialog's footer of exactly two buttons (centred or pinned, e.g. above a keyboard; not a phone
+   sheet, not a side panel) splits into
+   two equal halves (secondary / dismiss left, primary right, labels centred, never wrapped: both columns take the width of the longer label, so a dialog too narrow for
+   that fails the overlay-fit check and is widened). One button keeps
+   its natural width, right-aligned. Phone sheets keep stacked full-width buttons (below 640 nothing changes). */
+@media (min-width:640px){
+:is([role=dialog],[role=alertdialog]):not(.sheet):not(aside) .row:has(> .btn + .btn):not(:has(> .btn + .btn + .btn)):not(:has(> :not(.btn))){display:grid!important;grid-template-columns:1fr 1fr;justify-content:stretch!important}
+:is([role=dialog],[role=alertdialog]):not(.sheet):not(aside) .row:has(> .btn + .btn):not(:has(> .btn + .btn + .btn)):not(:has(> :not(.btn))) > .btn{width:auto!important;white-space:nowrap;justify-content:center}
+}
+/* owner R1: the one undo snackbar. Bottom centre on every width, 16 px gutters, one line, no icon, timer bar; exactly SNACK_H (52 px) tall, border included */
+.snack{position:absolute;left:16px;right:16px;margin:0 auto;max-width:480px;z-index:60;display:flex;align-items:center;gap:12px;box-sizing:border-box;height:52px;padding:0 4px 0 16px;border-radius:14px;background:oklch(0.2 0.006 85);border:1px solid oklch(0.28 0.006 85);box-shadow:0 10px 30px oklch(0 0 0 / 0.55);font-size:15px;line-height:20px;overflow:hidden}
+.snack .snack-msg{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.snack .snack-act{flex:none;color:var(--primary);padding:0 12px}
+.snack .snack-timer{position:absolute;left:0;bottom:0;height:2px;background:var(--primary);opacity:0.7}
 /* coarse pointer (phone, tablet, touch laptop): every control is a real 44 px target */
 .touch .btn.sm{min-height:44px}
 /* Key hints only under a fine pointer (F0-04): a touch device has no Esc, ⌘K or C to show. */
@@ -305,6 +325,15 @@ export const btnStack = (labels, on = 0, { cls = 'primary', style = '' } = {}) =
     )
     .join('')}</span></button>`
 
+// Master A1 2026-12-06 (owner R13 pattern, no «…» in UI): a pending button keeps its label, shows a spinner
+// inside and is disabled; its width never changes (idle and pending layers share one grid cell, so the button is
+// always as wide as «spinner + label»). The «-ing» word is only the screen-reader status, without «…».
+export const SPINNER = `<span aria-hidden="true" style="width:16px;height:16px;border-radius:8px;border:2px solid color-mix(in oklch, currentColor 30%, transparent);border-top-color:currentColor;flex:none;box-sizing:border-box"></span>`
+export const pendingBtn = (label, status, pending = false, { cls = 'primary', style = '' } = {}) =>
+  // SOL-F-2: the accessible name stays the label (the drawn layer); pending adds aria-disabled + aria-busy, and the
+  // «-ing» word goes to a separate live region after the button, never into its name. Activation is blocked in code.
+  `<button type="button" class="btn ${cls}${pending ? ' dis' : ''}" ${pending ? 'aria-disabled="true" aria-busy="true"' : ''} style="${style}"><span class="stk" style="display:grid"><span style="grid-area:1/1;text-align:center;${pending ? 'visibility:hidden' : ''}" ${pending ? 'aria-hidden="true"' : ''}>${label}</span><span class="row" style="grid-area:1/1;gap:8px;justify-content:center;${pending ? '' : 'visibility:hidden'}" ${pending ? '' : 'aria-hidden="true"'}>${SPINNER}${label}</span></span></button>${pending ? `<span class="sr" role="status">${status}</span>` : ''}`
+
 // OD-3: the track guides drawn over a frame (documentation, [data-note]): for every [data-grid] container, the
 // tracks of its first [data-row] as tinted columns with their names. The layout under them is untouched.
 export const GUIDES = `<script>addEventListener('load',()=>{for(const g of document.querySelectorAll('[data-grid]')){const row=g.querySelector('[data-row]');if(!row)continue;const gb=g.getBoundingClientRect();const hs=[...g.querySelectorAll('thead th')].map(h=>h.textContent.trim()||'дії');const ts=row.matches('tr')?[...row.children].map((c,i)=>(c.dataset.track=c.dataset.track||hs[i],c)):[...row.querySelectorAll('[data-track]')];for(const t of ts){const r=t.getBoundingClientRect();const d=document.createElement('div');d.setAttribute('data-note','');d.setAttribute('aria-hidden','true');d.style.cssText='position:fixed;pointer-events:none;z-index:30;left:'+r.left+'px;width:'+Math.max(r.width,2)+'px;top:'+gb.top+'px;height:'+gb.height+'px;background:oklch(0.84 0.183 85.3 / 0.10);border-left:1px solid oklch(0.84 0.183 85.3 / 0.7);border-right:1px dashed oklch(0.84 0.183 85.3 / 0.4)';const l=document.createElement('span');l.textContent=t.dataset.track+' '+Math.round(r.width);l.style.cssText='position:absolute;top:2px;left:2px;font:600 10px/12px Inter;color:var(--primary-fg);background:var(--primary);padding:1px 4px;border-radius:3px;white-space:nowrap';d.append(l);document.body.append(d)}}})</script>`
@@ -335,3 +364,14 @@ export const WALLETS = {
   trc20: ['TJ7m4Qx2VhNcR8sWpKe3LbYdA9fGuZt6Hq', 'TRC-20'],
   erc20: ['0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAeD', 'ERC-20'],
 }
+
+// Owner R1 (2026-12-05): the one undo snackbar for every screen. `msg` / `act` are the screen's own
+// string spans; `bottom` is the gap to the frame bottom (above the tab bar on a phone, 24 px on desktop).
+// A FAB on the same screen moves up to fabAboveSnack(bottom) while the snackbar shows.
+export const SNACK_H = 52
+// The message is one line (cut with an ellipsis, R1 allows it), so the snackbar is always SNACK_H tall.
+// Nothing sits under it: the scroll area ends 8 px above it (a real list scrolls; the frame clips there).
+const SNACK_CLEAR = `<script>addEventListener('load',()=>document.fonts.ready.then(()=>{const s=document.querySelector('.snack');if(!s)return;const t=s.getBoundingClientRect().top-8;for(const d of document.querySelectorAll('[data-screen],.content')){const r=d.getBoundingClientRect();if(r.bottom>t&&r.top<t)d.style.clipPath='inset(0 0 '+Math.ceil(r.bottom-t)+'px 0)'}}))</script>`
+export const snackbar = (msg, act, { bottom, timer = 0.62, btn = 44 }) =>
+  `<style>.device:has(.snack) .fab{bottom:${fabAboveSnack(bottom)}px!important}</style>${SNACK_CLEAR}<div data-ov data-float class="snack" role="status" style="bottom:${bottom}px"><span class="snack-msg">${msg}</span><button type="button" class="btn ghost snack-act" style="min-height:${btn}px">${act}</button><i class="snack-timer" style="width:${Math.round(timer * 100)}%"></i></div>`
+export const fabAboveSnack = (bottom) => bottom + SNACK_H + 8

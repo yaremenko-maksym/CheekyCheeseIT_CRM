@@ -696,7 +696,7 @@ function pillOf(w, kind, amount, pos) {
   if (kind === 'inflight')
     return pillBox(
       w,
-      `<span style="color:var(--primary);display:grid">${icon('loader-circle', { size: 24 })}</span>${pillText(`Зберігаємо −${AMOUNT} USD…`, 'Відкрити')}`,
+      `<span style="color:var(--primary);display:grid">${icon('loader-circle', { size: 24 })}</span>${pillText(`Зберігаємо −${AMOUNT} USD`, 'Відкрити')}`,
       `Зберігаємо −${AMOUNT} USD. Відкрити`,
       undefined,
       false,
@@ -952,7 +952,7 @@ export function actionConfirm(
  * (OD-3): the record (title, the date as a muted caption), the comparison grid (muted label left, amount right,
  * tabular; «Було» muted and struck through, «Стане» larger and bold, optional signed «Різниця»), then the actions.
  * Inside a group the rows are 8 apart (the baseline-aligned grid measures 13 between boxes); between groups 32. Left-aligned on every class (OD-5). Phone: a bottom card
- * over the edit sheet, actions stacked full width; ≥ 640: a 400 px centred dialog, actions on the trailing edge.
+ * over the edit sheet, actions stacked full width; ≥ 640: a 520 px centred dialog (the footer halves fit «Повернутися до форми» at touch size), actions on the trailing edge.
  */
 export function moneyEditConfirm(
   w,
@@ -973,13 +973,14 @@ export function moneyEditConfirm(
   const record = `<div data-fgroup class="col" style="gap:2px"><div id="me-t" class="t-head">${title}</div><div class="t-foot muted num">${date}</div></div>`
   const bh = touch ? 'min-height:44px' : 'min-height:36px;font-size:14px'
   const actions = wide
-    ? `<div data-fgroup class="row" style="gap:8px;justify-content:flex-end"><button type="button" class="btn secondary" style="${bh}">Повернутися до форми</button><button type="button" class="btn primary" style="${bh}">Зберегти зміну</button></div>`
+    ? // Owner 2026-12-06: the footer splits into two equal halves (base.mjs Carbon split-footer rule).
+      `<div data-fgroup class="row" style="gap:8px;justify-content:flex-end"><button type="button" class="btn secondary" style="${bh}">Повернутися до форми</button><button type="button" class="btn primary" style="${bh}">Зберегти зміну</button></div>`
     : `<div data-fgroup class="col" style="gap:8px"><button type="button" class="btn primary" style="width:100%;min-height:50px">Зберегти зміну</button><button type="button" class="btn secondary" style="width:100%;min-height:50px">Повернутися до форми</button></div>`
   const body = `<div data-form class="col" style="gap:32px">${record}${grid}${actions}</div>`
   const label = `aria-labelledby="me-t" aria-describedby="me-d"`
   const sr = `<span id="me-d" style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap">Змінити суму?</span>`
   return wide
-    ? `<div class="scrim" style="z-index:80"></div><div role="alertdialog" aria-modal="true" ${label} style="position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:400px;z-index:90;background:var(--popover);border:1px solid oklch(0.28 0.006 85);border-radius:16px;box-shadow:0 30px 80px oklch(0 0 0 / 0.7);padding:24px">${sr}${body}</div>`
+    ? `<div class="scrim" style="z-index:80"></div><div role="alertdialog" aria-modal="true" ${label} style="position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:min(520px, calc(100% - 48px));box-sizing:border-box;z-index:90;background:var(--popover);border:1px solid oklch(0.28 0.006 85);border-radius:16px;box-shadow:0 30px 80px oklch(0 0 0 / 0.7);padding:24px">${sr}${body}</div>`
     : `<div class="scrim" style="z-index:76"></div><div role="alertdialog" aria-modal="true" ${label} style="position:absolute;left:8px;right:8px;bottom:${safeBottom(w) + 8}px;z-index:77;background:var(--popover);border:1px solid var(--border);border-radius:16px;padding:20px 16px 16px">${sr}${body}</div>`
 }
 // A 320 (SE) device has no home bar: the overlay then goes last inside the device.
@@ -1075,7 +1076,7 @@ export const DRAFT = {
   inflight: {
     kind: 'inflight',
     amount: AMOUNT,
-    state: 'Зберігаємо… · Витрата',
+    state: 'Зберігаємо · Витрата',
     ic: 'loader-circle',
   },
   failed2: { kind: 'failed', amount: '86,40', state: 'Не збережено · 14:05 · Витрата' },

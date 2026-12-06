@@ -1,7 +1,7 @@
 // Finance list (Task 1.2), council rounds 1 and 2: the frames the rounds added (month filter, row
 // writes, cached refetch failure, tablet two panes and side panels, coarse pointer, end of list,
 // desktop detail) and `assertFixtures()`, which fails the render when a fixture stops adding up (M17, P3, P7).
-import { icon, safeBottom } from '../../../_foundation/assets/src/base.mjs'
+import { icon, safeBottom, pendingBtn } from '../../../_foundation/assets/src/base.mjs'
 import { TABBAR_H, dockH } from '../../../_foundation/assets/src/mobile.mjs'
 import { sheet, closeBtn } from '../../../_foundation/assets/src/mobile-overlays.mjs'
 import { moneyEditConfirm as structuredMoneyEdit } from '../../../_foundation/assets/src/money-form.mjs'
@@ -312,7 +312,8 @@ const pendingM = (w, h) =>
     overlay: paySheet(w, h, {
       body: payBody,
       above: `<p class="t-foot muted" role="status" style="margin:12px 16px 0">${PENDING_NOTE}</p>`,
-      primary: `<span class="btn primary" aria-disabled="true" style="width:100%;opacity:0.7">${icon('loader-circle', { size: 18 })}Зберігаємо…</span>`,
+      // SOL-F-3: a pending button never changes its label (foundation pendingBtn).
+      primary: pendingBtn('Розрахуватися', 'Зберігаємо', true, { style: 'width:100%' }),
     }),
   })
 export const FAILED_TITLE = 'Не вдалося розрахуватися'
@@ -573,7 +574,7 @@ const unavailableM = (w, h) =>
 // ['transaction', id] (main `AttachReceiptSheet`).
 const receiptRow = (state) =>
   ({
-    pending: `<div class="lrow" role="status" style="min-height:52px">${icon('loader-circle', { size: 18 })}<span class="grow t-body">Завантажуємо чек… 62%</span></div>`,
+    pending: `<div class="lrow" role="status" style="min-height:52px">${icon('loader-circle', { size: 18 })}<span class="grow t-body">Завантажуємо чек 62%</span></div>`,
     failed: `<div class="lrow" role="alert" style="min-height:52px;color:var(--destructive)">${icon('circle-x', { size: 18 })}<span class="grow t-body">Чек не збережено</span><span class="btn sm secondary" style="height:44px;padding:0 14px;color:var(--fg)">Спробувати ще раз</span></div>`,
     unknown: `<div class="lrow" role="status" style="min-height:52px;color:var(--warning)">${icon('circle-alert', { size: 18 })}<span class="grow t-body">Невідомо, чи чек збережено</span><span class="btn sm secondary" style="height:44px;padding:0 14px;color:var(--fg)">Оновити</span></div>`,
   })[state]

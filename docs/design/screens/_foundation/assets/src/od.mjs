@@ -8,7 +8,7 @@
 //                        on desktop), never a wrapping staircase.
 //   od-button-stack-*    OD-4: a button sized by all its labels.
 //   detail-panel-1440    OD-5: the detail pattern as the desktop panel beside the table.
-import { icon, page, GUIDES, btnStack, phone, field } from './base.mjs'
+import { icon, page, GUIDES, pendingBtn, phone, field } from './base.mjs'
 import { topBar } from './mobile.mjs'
 import { tabScreen, txnList, txnRow, txnRowSkeleton, searchField, chips, TXNS } from './mobile.mjs'
 import { tablet, txnPane } from './tablet.mjs'
@@ -73,7 +73,7 @@ function stateMsg(k, { touch = true, role = 'ADMIN' } = {}) {
       'circle-alert',
       'Не вдалося завантажити транзакції',
       'Перевірте з’єднання. Дані на сервері не змінено.',
-      `<div style="margin-top:12px">${btnStack(['Повторити', 'Повторюємо…'], 0, { cls: 'secondary sm', style: touch ? 'font-size:15px;padding:0 14px' : 'font-size:13px' })}</div>`,
+      `<div style="margin-top:12px">${pendingBtn('Повторити', 'Повторюємо', false, { cls: 'secondary sm', style: touch ? 'font-size:15px;padding:0 14px' : 'font-size:13px' })}</div>`,
     ],
   }
   return M[k]
@@ -205,7 +205,7 @@ function payerDesktop() {
 // ---- OD-4: a button keeps its width for all its labels -----------------------------------------------------
 function buttonStack() {
   const cell = (on, cap) =>
-    `<div class="col" style="gap:8px;align-items:flex-start"><span class="t-cap muted" data-note>${cap}</span>${btnStack(['Зберегти', 'Зберігаємо…'], on, { style: 'height:36px;font-size:14px;padding:0 14px;border-radius:9px' })}</div>`
+    `<div class="col" style="gap:8px;align-items:flex-start"><span class="t-cap muted" data-note>${cap}</span>${pendingBtn('Зберегти', 'Зберігаємо', on === 1, { style: 'height:36px;font-size:14px;padding:0 14px;border-radius:9px' })}</div>`
   return `<div class="device" style="width:640px;height:200px;padding:32px;flex-direction:row;gap:48px">${cell(0, 'Готово до збереження')}${cell(1, 'Збереження триває')}</div>`
 }
 
@@ -221,7 +221,7 @@ function formPair(error) {
   return phone({
     w: 375,
     h: 812,
-    inner: `${topBar({ back: true, title: 'Новий користувач', bell: false, search: false })}<div class="content col" style="padding:16px;gap:12px">${f}</div><div style="position:absolute;left:0;right:0;bottom:0;padding:8px 16px 42px;background:var(--popover);border-top:1px solid var(--border)">${btnStack(['Додати', 'Додаємо…'], 0, { style: 'width:100%;min-height:48px' })}</div>`,
+    inner: `${topBar({ back: true, title: 'Новий користувач', bell: false, search: false })}<div class="content col" style="padding:16px;gap:12px">${f}</div><div style="position:absolute;left:0;right:0;bottom:0;padding:8px 16px 42px;background:var(--popover);border-top:1px solid var(--border)">${pendingBtn('Додати', 'Додаємо', false, { style: 'width:100%;min-height:48px' })}</div>`,
   })
 }
 
