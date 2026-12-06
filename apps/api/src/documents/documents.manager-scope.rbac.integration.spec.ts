@@ -238,6 +238,8 @@ describe.skipIf(!hasDatabaseUrl())('documents — MANAGER scope over HTTP (PR 3b
       ['RESUME', JUN_B, 'MANAGER_USER_NOT_EXCLUSIVE'],
       ['SCAN', SEN_SHARED, 'MANAGER_USER_NOT_EXCLUSIVE'],
       ['SCAN', app.admin.id, 'MANAGER_USER_NOT_EXCLUSIVE'],
+      // #1595 SO-1: no such user gets the same 403 as a stranger (no existence oracle)
+      ['RESUME', nsId(NS, 99), 'MANAGER_USER_NOT_EXCLUSIVE'],
       ['CONTRACT', SEN_SHARED, 'DOCUMENT_UPLOAD_CONTRACT_RESTRICTED'],
       ['RECEIPT', JUN_A, 'DOCUMENT_UPLOAD_CATEGORY_FORBIDDEN'],
     ] as const) {
@@ -272,6 +274,35 @@ describe.skipIf(!hasDatabaseUrl())('documents — MANAGER scope over HTTP (PR 3b
         undefined,
       )
     }
+  })
+
+  it('#1595 SO-3: among his readable users, the gate accepts exactly the owners `?writable=true` offers', async () => {
+    const offered = ids((await app.call(app.manager, 'GET', '/api/users?writable=true')).body)
+    const res = await app.call(app.manager, 'GET', '/api/users')
+    expect(res.status, JSON.stringify(res.body)).toBe(200)
+    const readable = ids(res.body)
+    // not vacuous: one readable user he may upload for, one he may not
+    expect(readable).toEqual(expect.arrayContaining([JUN_A, SEN_SHARED]))
+    const db = { db: drizzle(app.pool, { schema }) } as unknown as DatabaseService
+    const accepted: string[] = []
+    const refusals: unknown[] = []
+    for (const id of readable) {
+      const refusal = await assertManagerMayUpload(db, app.manager.id, 'RESUME', id).then(
+        () => null,
+        (err: unknown) => err,
+      )
+      if (refusal === null) accepted.push(id)
+      else refusals.push(refusal)
+    }
+    // only the gate's own refusal counts as "refused"; anything else fails the test
+    for (const refusal of refusals) {
+      expect(refusal).toMatchObject({
+        response: expect.objectContaining({ code: 'MANAGER_USER_NOT_EXCLUSIVE', statusCode: 403 }),
+      })
+    }
+    expect(accepted).toContain(JUN_A)
+    expect(accepted).not.toContain(SEN_SHARED)
+    expect([...accepted].sort()).toEqual([...offered].sort())
   })
 
   it("#1595 CR-H-1: another owner's list never carries the viewer's own contract (MANAGER, HR)", async () => {
