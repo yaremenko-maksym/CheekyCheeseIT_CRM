@@ -213,7 +213,8 @@ const senAct = (r) =>
     ? 'Сплатити компанії'
     : r.type === 'PAYOUT' && r.st === 'PENDING_PAYMENT'
       ? 'Оплатити'
-      : r.st === 'REJECTED'
+      : // Owner 2026-12-05: «Виправити» only for the receiver of a REJECTED senior income (editRejected).
+        r.type === 'SENIOR_INCOME' && r.st === 'REJECTED' && r.to === SEN_ME
         ? 'Виправити'
         : undefined
 export const SEN = PAGE.filter((r) => r.from === SEN_ME || r.to === SEN_ME).map((r) => ({

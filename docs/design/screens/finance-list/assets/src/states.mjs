@@ -27,6 +27,7 @@ import {
   txCount,
   signed,
   MINUS,
+  CAP,
 } from './finance-list.mjs'
 
 // ---------- Shared pieces ----------
@@ -97,10 +98,20 @@ const emptyM = (w, h) =>
   phoneTab(w, h, {
     body: `${searchAndFilters({ preset: 0 })}${stateBlock({ ...EMPTY, action: createKinds })}`,
   })
+// Owner 2026-12-05 (R7 on finance): while the list is empty there is ONE add control, the empty state's own
+// buttons; the shell's «Нова транзакція» (header button, rail «+») hides.
+const emptyT = (w, h) =>
+  tabletFrame({
+    w,
+    h,
+    canCreate: false,
+    body: CAP(`${searchAndFilters({ preset: 0 })}${stateBlock({ ...EMPTY, action: createKinds })}`),
+  })
 const emptyD = (w, h) =>
   desktopFrame({
     w,
     h,
+    actions: '',
     body: `${toolbar({ w, deleted: false, preset: 0, count: '0 транзакцій' })}${dCard(stateBlock({ ...EMPTY, action: createKinds }))}`,
   })
 
@@ -435,6 +446,7 @@ export function stateFrames() {
   return [
     ...pair('loading', loadingM, loadingD),
     ...pair('empty', emptyM, emptyD),
+    M('empty-768', 768, 1024, emptyT(768, 1024)),
     ...pair('filtered', filteredM, filteredD),
     M('filtered-320', 320, 568, filtered320(320, 568)),
     ...pair('error', errorM, errorD),
