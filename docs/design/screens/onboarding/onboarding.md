@@ -174,7 +174,8 @@ None: the flow is the same for every role.
 - Q1. The contract checkbox label today is «Умови персонального контракту прочитано — підтверджую». The
   no-dash rule needs a rewrite; the frames show «Умови персонального контракту прочитано, підтверджую».
   This is the acknowledgement the signer gives, so the wording is the owner's (and legal's) call.
-  Recommendation: the comma version, meaning unchanged.
+  Recommendation: the comma version, meaning unchanged. **Owner 2026-12-05: yes**, the comma version (only
+  «—» becomes a comma); `en` keeps the same meaning. Today's label lives in `SignContractStep.tsx`.
 - Q2. `en` versions of both checkbox labels («I have read the terms of my personal contract and confirm
   them», «I accept the Terms of use») are new acceptance text in English. Recommendation: legal review before
   they ship.
