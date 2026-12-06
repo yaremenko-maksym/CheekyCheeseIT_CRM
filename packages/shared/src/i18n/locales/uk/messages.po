@@ -8589,6 +8589,10 @@ msgstr "Не вдалося змінити дропа"
 msgid "Наприклад: помилково створена транзакція"
 msgstr "Наприклад: помилково створена транзакція"
 
+#: apps/web/app/routes/_authenticated/team/team-detail/components/EditTeamDialog.tsx
+msgid "Не задано — діє частка сеньйора за замовчуванням (40%, якщо не змінювали). Пересуньте повзунок, щоб задати частку для команди."
+msgstr "Не задано — діє частка сеньйора за замовчуванням (40%, якщо не змінювали). Пересуньте повзунок, щоб задати частку для команди."
+
 #. placeholder {0}: run.received ?? 0
 #. placeholder {1}: run.created ?? 0
 #. placeholder {2}: run.invalid ?? 0
@@ -11193,6 +11197,10 @@ msgstr "Посилання не працює. Відкрийте посилан�
 msgid "Компанію не вказано"
 msgstr "Компанію не вказано"
 
+#: apps/web/app/routes/_authenticated/projects/components/ProjectCreateDialog.tsx
+msgid "Для проєкту з дропом частка сеньйора за замовчуванням — {dropSeniorPct}%."
+msgstr "Для проєкту з дропом частка сеньйора за замовчуванням — {dropSeniorPct}%."
+
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/create-transaction/ExistingSalaryParts.tsx
 msgid "Внесено вручну"
 msgstr "Внесено вручну"
@@ -11796,6 +11804,7 @@ msgid "Видалення…"
 msgstr "Видалення…"
 
 #: apps/web/app/components/users/user-dialog/FinanceSection.tsx
+#: apps/web/app/routes/_authenticated/projects/components/ProjectCreateDialog.tsx
 #: apps/web/app/routes/_authenticated/projects/ProjectEditFields.tsx
 #: apps/web/app/routes/_authenticated/team/team-list/components/HrCreateSeniorDialog.tsx
 msgid "Частка сеньйора (%)"
@@ -14695,10 +14704,6 @@ msgstr "Додати ({0})"
 #: apps/web/app/routes/_authenticated/interviews/components/InterviewDetailSheet.tsx
 msgid "Створити проєкт?"
 msgstr "Створити проєкт?"
-
-#: apps/web/app/routes/_authenticated/team/team-detail/components/EditTeamDialog.tsx
-msgid "Не задано — діє частка сеньйора за замовчуванням (26%, якщо не змінювали). Пересуньте повзунок, щоб задати частку для команди."
-msgstr "Не задано — діє частка сеньйора за замовчуванням (26%, якщо не змінювали). Пересуньте повзунок, щоб задати частку для команди."
 
 #: apps/web/app/components/user-profile/resume/ResumeConfirmStep.tsx
 msgid "Згенеровано"
