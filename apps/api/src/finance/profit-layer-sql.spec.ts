@@ -58,46 +58,48 @@ describe('PROFIT_CLASS_SQL — mirrors classifyRow', () => {
 })
 
 describe('managerEarnedSql', () => {
-  const all = render(managerEarnedSql({}))
-  const text = squash(all.sql)
+  // Built inside each test: a mutant that breaks the builder must fail a test, not the collection.
+  const all = () => render(managerEarnedSql({}))
+  const text = () => squash(all().sql)
 
   it('reads live rows of the new model only', () => {
-    expect(text).toContain(
+    expect(text()).toContain(
       'FROM transactions t LEFT JOIN users r ON r.id = t.receiver_id WHERE t.deleted_at IS NULL',
     )
-    expect(text).toContain("AND t.period_month > '2026-11'")
+    expect(text()).toContain("AND t.period_month > '2026-11'")
   })
 
   it('keeps the earned classes with the accepted statuses; a junior salary also when PENDING', () => {
-    expect(text).toContain(
+    expect(text()).toContain(
       "WHERE cls IN ('PROFIT_INCOME', 'PROFIT_EXPENSE', 'PROFIT_SALARY', 'SETTLEMENT_EXPENSE')",
     )
-    expect(text).toContain(
+    expect(text()).toContain(
       "AND (status::text IN ('VALIDATED', 'PENDING_PAYMENT', 'PAID') OR (cls = 'PROFIT_SALARY' AND status::text = 'PENDING'))",
     )
   })
 
   it('drops an income without both share snapshots', () => {
-    expect(text).toContain(
+    expect(text()).toContain(
       "AND (cls <> 'PROFIT_INCOME' OR (senior_share_percent IS NOT NULL AND drop_share_percent IS NOT NULL))",
     )
   })
 
   it('signs each class: company take for income, minus the obligation for a salary, minus the amount else', () => {
-    expect(text).toContain(
+    expect(text()).toContain(
       "CASE cls WHEN 'PROFIT_INCOME' THEN amount * (100 - senior_share_percent - drop_share_percent) * 0.01 WHEN 'PROFIT_SALARY' THEN -COALESCE(original_amount, amount) ELSE -amount END AS effect",
     )
-    expect(text).toContain(
+    expect(text()).toContain(
       "CASE WHEN cls = 'PROFIT_SALARY' THEN COALESCE(original_currency, currency) ELSE currency END AS effect_currency",
     )
   })
 
   it('sums effect × the row manager share, exact, per manager / period / currency', () => {
-    expect(text).toContain(
+    expect(text()).toContain(
       'SELECT manager_id, period_month, effect_currency, trim_scale(SUM(effect * manager_share_percent * 0.01))::text AS earned FROM counted WHERE manager_id IS NOT NULL AND manager_share_percent IS NOT NULL',
     )
-    expect(text.endsWith('GROUP BY 1, 2, 3 ORDER BY 1, 2, 3')).toBe(true)
-    expect(all.params).toEqual([])
+    expect(text().endsWith('GROUP BY 1, 2, 3 ORDER BY 1, 2, 3')).toBe(true)
+    expect(all().params).toStrictEqual([])
+    expect(text()).toContain('manager_share_percent IS NOT NULL GROUP BY 1, 2, 3')
   })
 
   it('filters one manager by a bound parameter', () => {
@@ -110,13 +112,16 @@ describe('managerEarnedSql', () => {
 })
 
 describe('projectNetProfitSql', () => {
-  const text = squash(render(projectNetProfitSql({})).sql)
+  const all = () => render(projectNetProfitSql({}))
+  const text = () => squash(all().sql)
 
   it('sums income and project expense only (no salary, no settlement), per project / period / currency', () => {
-    expect(text).toContain(
+    expect(text()).toContain(
       "SELECT project_id, period_month, effect_currency, trim_scale(SUM(effect))::text AS net_profit FROM counted WHERE cls IN ('PROFIT_INCOME', 'PROFIT_EXPENSE') AND project_id IS NOT NULL",
     )
-    expect(text.endsWith('GROUP BY 1, 2, 3 ORDER BY 1, 2, 3')).toBe(true)
+    expect(text().endsWith('GROUP BY 1, 2, 3 ORDER BY 1, 2, 3')).toBe(true)
+    expect(text()).toContain('AND project_id IS NOT NULL GROUP BY 1, 2, 3')
+    expect(all().params).toStrictEqual([])
   })
 
   it('filters one project by a bound parameter', () => {
