@@ -36,6 +36,12 @@ const C_INC = nsId(NS, 50) // cascade: an income moved across the cutoff
 const C_IOU = nsId(NS, 51) // its unsettled IOU
 const S_INC = nsId(NS, 52) // refusal: an income whose IOU is settled
 const S_IOU = nsId(NS, 53)
+const T_MGR_PAY_OLD = nsId(NS, 42) // his own MANAGER_PAYOUT at 2026-11 (receiver): hidden
+const T_SENT_OLD = nsId(NS, 43) // an ADMIN_TRANSFER he sent at 2026-11: hidden
+const R_INC = nsId(NS, 54) // record-only rewrite: an income whose IOU is retained (no money)
+const R_IOU = nsId(NS, 55)
+const X_INC = nsId(NS, 56) // record-only rewrite: an income whose IOU's obligation is cancelled
+const X_IOU = nsId(NS, 57)
 const USERS = [SENIOR_A, JUNIOR_S]
 const PROJECTS = [PROJ_A, PROJ_B, PROJ_A_ARCH]
 const TXS = [
@@ -55,6 +61,12 @@ const TXS = [
   C_IOU,
   S_INC,
   S_IOU,
+  T_MGR_PAY_OLD,
+  T_SENT_OLD,
+  R_INC,
+  R_IOU,
+  X_INC,
+  X_IOU,
 ]
 const A_SEES = [T_A_INC, T_REASSIGNED, T_PEXP, T_MGR_PAY, T_IOU]
 
@@ -121,15 +133,16 @@ describe.skipIf(!hasDatabaseUrl())('MANAGER money read scope + IOU cascade (PR 7
         receiver?: string | null
         scope?: string | null
         source?: string | null
+        funding?: string | null
       } = {},
     ) => {
       const month = o.month ?? '2026-12'
       return q(
         `INSERT INTO transactions (id, type, status, amount, currency, tx_date, period_month, created_by,
            project_id, sender_id, receiver_id, expense_scope, source_income_transaction_id,
-           manager_id, manager_share_percent, manager_share_percent_source)
+           manager_id, manager_share_percent, manager_share_percent_source, funding_source)
          VALUES ($1, $2::transaction_type, $3::transaction_status, 100, 'USDT', $4::date, $5, $6,
-           $7, $8, $9, $10::expense_scope, $11, $12, $13, $14)`,
+           $7, $8, $9, $10::expense_scope, $11, $12, $13, $14, $15)`,
         [
           id,
           type,
@@ -145,6 +158,7 @@ describe.skipIf(!hasDatabaseUrl())('MANAGER money read scope + IOU cascade (PR 7
           o.manager ?? null,
           o.manager ? 30 : null,
           o.manager ? 'PROJECT' : null,
+          o.funding ?? null,
         ],
       )
     }
@@ -164,6 +178,20 @@ describe.skipIf(!hasDatabaseUrl())('MANAGER money read scope + IOU cascade (PR 7
       month: '2026-11',
       status: 'PENDING_PAYMENT',
     })
+    // SPEC-L-1: party cash of his on the legacy side of the cutoff (no snapshot, read by party).
+    await tx(T_MGR_PAY_OLD, 'MANAGER_PAYOUT', {
+      project: null,
+      status: 'PAID',
+      month: '2026-11',
+      receiver: mgrA.id,
+    })
+    await tx(T_SENT_OLD, 'ADMIN_TRANSFER', {
+      project: null,
+      status: 'PAID',
+      month: '2026-11',
+      sender: mgrA.id,
+      receiver: SENIOR_A,
+    })
     // The cascade pair and the refusal pair: legacy incomes (no snapshot) with one IOU each.
     await tx(C_INC, 'ADMIN_INCOME', { month: '2026-11' })
     await tx(C_IOU, 'SENIOR_PENDING_PAYOUT', {
@@ -179,10 +207,28 @@ describe.skipIf(!hasDatabaseUrl())('MANAGER money read scope + IOU cascade (PR 7
       source: S_INC,
       receiver: SENIOR_A,
     })
+    // CR-M-2 / SO1-4: IOUs no money ever closed. A retained share is booked PAID / 'RETAINED'
+    // with its obligation CANCELLED; the other is open with a cancelled obligation.
+    await tx(R_INC, 'ADMIN_INCOME', { month: '2026-11' })
+    await tx(R_IOU, 'SENIOR_PENDING_PAYOUT', {
+      month: '2026-11',
+      status: 'PAID',
+      funding: 'RETAINED',
+      source: R_INC,
+      receiver: SENIOR_A,
+    })
+    await tx(X_INC, 'ADMIN_INCOME', { month: '2026-11' })
+    await tx(X_IOU, 'SENIOR_PENDING_PAYOUT', {
+      month: '2026-11',
+      status: 'PENDING_PAYMENT',
+      source: X_INC,
+      receiver: SENIOR_A,
+    })
     await q(
       `INSERT INTO pending_obligations (creditor_user_id, debtor_type, source_transaction_id, amount, status)
-       VALUES ($1, 'COMPANY', $2, 100, 'PENDING'), ($1, 'COMPANY', $3, 100, 'PAID')`,
-      [SENIOR_A, C_IOU, S_IOU],
+       VALUES ($1, 'COMPANY', $2, 100, 'PENDING'), ($1, 'COMPANY', $3, 100, 'PAID'),
+              ($1, 'COMPANY', $4, 100, 'CANCELLED'), ($1, 'COMPANY', $5, 100, 'CANCELLED')`,
+      [SENIOR_A, C_IOU, S_IOU, R_IOU, X_IOU],
     )
   }, 300_000)
 
@@ -206,7 +252,17 @@ describe.skipIf(!hasDatabaseUrl())('MANAGER money read scope + IOU cascade (PR 7
   })
 
   it('AC 4: the single read refuses every row outside his scope; the ADMIN control reads them', async () => {
-    const hidden = [T_B_INC, T_A_OLD, T_A_ARCH, T_DIV, T_GEN, T_DEPOSIT, T_IOU_OLD]
+    const hidden = [
+      T_B_INC,
+      T_A_OLD,
+      T_A_ARCH,
+      T_DIV,
+      T_GEN,
+      T_DEPOSIT,
+      T_IOU_OLD,
+      T_MGR_PAY_OLD,
+      T_SENT_OLD,
+    ]
     for (const id of hidden) {
       expect((await app.call(mgrA, 'GET', `/api/transactions/${id}`)).status, id).toBe(403)
       expect((await app.call(app.admin, 'GET', `/api/transactions/${id}`)).status, id).toBe(200)
@@ -215,6 +271,21 @@ describe.skipIf(!hasDatabaseUrl())('MANAGER money read scope + IOU cascade (PR 7
     expect(mine.status).toBe(200)
     // a counterparty stays stripped on his own row
     expect(mine.body).toMatchObject({ id: T_A_INC, senderId: null })
+  })
+
+  // SPEC-L-1: the cutoff binds his own party cash too (receiver and sender), not only the
+  // snapshot rows. Out of scope answers 403 on the single read, like every row above.
+  it('AC 1 / AC 5: his own party cash at 2026-11 never appears: list, detail, his user list', async () => {
+    const list = await app.call(mgrA, 'GET', '/api/transactions')
+    expect(list.status).toBe(200)
+    expect(ids(list.body)).not.toContain(T_MGR_PAY_OLD)
+    expect(ids(list.body)).not.toContain(T_SENT_OLD)
+    for (const id of [T_MGR_PAY_OLD, T_SENT_OLD]) {
+      expect((await app.call(mgrA, 'GET', `/api/transactions/${id}`)).status, id).toBe(403)
+    }
+    const own = await app.call(mgrA, 'GET', `/api/users/${mgrA.id}/transactions`)
+    expect(own.status).toBe(200)
+    expect(ids(own.body)).toEqual([T_MGR_PAY])
   })
 
   it('AC 5: /users/:id/transactions — his own cash only; a user of his people scope is 403 (no counterparty oracle)', async () => {
@@ -255,7 +326,28 @@ describe.skipIf(!hasDatabaseUrl())('MANAGER money read scope + IOU cascade (PR 7
     )
     const byId = Object.fromEntries(rows.rows.map((r: { id: string }) => [r.id, r]))
     expect(byId[C_INC]).toMatchObject({ period_month: '2026-12', manager_id: mgrA.id })
-    expect(byId[C_IOU]).toMatchObject({ manager_id: mgrA.id })
+    // SO1-1: the IOU moves to the income's period with its snapshot ...
+    expect(byId[C_IOU]).toMatchObject({ period_month: '2026-12', manager_id: mgrA.id })
+    // ... so manager A now reads it through `managerMoneyScope`; manager B still does not.
+    const list = await app.call(mgrA, 'GET', '/api/transactions')
+    expect(ids(list.body)).toContain(C_IOU)
+    expect((await app.call(mgrA, 'GET', `/api/transactions/${C_IOU}`)).status).toBe(200)
+    expect((await app.call(mgrB, 'GET', `/api/transactions/${C_IOU}`)).status).toBe(403)
+  })
+
+  it('AC 6: IOUs no money closed (retained share, cancelled obligation) are rewritten, not refused', async () => {
+    for (const [inc, iou] of [
+      [R_INC, R_IOU],
+      [X_INC, X_IOU],
+    ] as const) {
+      const res = await app.call(app.admin, 'PATCH', `/api/transactions/${inc}/admin-edit`, {
+        txDate: '2026-12-02',
+      })
+      expect(res.status, JSON.stringify(res.body)).toBe(200)
+      const row = await q(`SELECT period_month, manager_id FROM transactions WHERE id = $1`, [iou])
+      expect(row.rows[0], iou).toMatchObject({ period_month: '2026-12', manager_id: mgrA.id })
+      expect((await app.call(mgrA, 'GET', `/api/transactions/${iou}`)).status, iou).toBe(200)
+    }
   })
 
   it('AC 6: a settled IOU refuses the edit (400) and nothing is written', async () => {
