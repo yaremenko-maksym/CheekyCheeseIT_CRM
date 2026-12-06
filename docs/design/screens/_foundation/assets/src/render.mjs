@@ -7,6 +7,7 @@ import { dirname, join } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { createRequire } from 'node:module'
 import { execFileSync } from 'node:child_process'
+import { overlayFit } from './overlay-fit.mjs'
 
 const here = dirname(fileURLToPath(import.meta.url))
 // playwright comes from apps/e2e (through @playwright/test); the repo root is six levels up from here.
@@ -40,7 +41,39 @@ if (!frames.length) {
   process.exit(1)
 }
 const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH }) // unset = the bundled browser
+// Self-test: overlay fit must catch a button hanging below and one running past the right edge of a dialog.
+{
+  const t = await browser.newPage()
+  await t.setContent(
+    '<div role="dialog" style="position:absolute;left:0;top:0;width:200px;height:100px"><button style="display:block;width:50px;height:40px;margin-top:90px">a</button><button style="display:block;width:260px;height:20px">b</button></div>',
+  )
+  const r = (await overlayFit(t)).offenders.join(' ')
+  if (!/bottom/.test(r) || !/right/.test(r)) throw new Error(`overlay fit self-test failed: ${r}`)
+  await t.close()
+}
 let n = 0
+// SOL-E-1 / SOL-E-10: the foundation frames run the same overlay-fit check as the screens, plus the owner's glyph
+// rule on visible text («·» and «—» fail; «…» is counted and listed). Captions ([data-note], .cap, .label-note)
+// document the frames and are not UI text.
+let overlays = 0
+const fitBad = []
+const dotBad = []
+const ellipsis = []
+const glyphs = (page) =>
+  page.evaluate(() => {
+    const skip = (n) =>
+      n.parentElement?.closest('[data-note],.cap,.label-note,.board > h2,script,style')
+    const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT)
+    const out = { dot: 0, dash: 0, ell: [] }
+    for (let t = w.nextNode(); t; t = w.nextNode()) {
+      if (skip(t)) continue
+      const v = t.textContent
+      out.dot += v.split('·').length - 1
+      out.dash += v.split('—').length - 1
+      if (v.includes('…')) out.ell.push(v.trim().slice(0, 40))
+    }
+    return out
+  })
 for (const f of frames) {
   const page = await browser.newPage({
     viewport: { width: f.w, height: f.h },
@@ -50,6 +83,12 @@ for (const f of frames) {
   writeFileSync(htmlPath, f.html)
   await page.goto(`file://${htmlPath}`, { waitUntil: 'networkidle' })
   await page.evaluate(() => document.fonts.ready)
+  const fit = await overlayFit(page)
+  overlays += fit.inspected
+  if (fit.offenders.length) fitBad.push(`${f.name}: ${fit.offenders.join('; ')}`)
+  const g = await glyphs(page)
+  if (g.dot || g.dash) dotBad.push(`${f.name}: «·» ${g.dot}, «—» ${g.dash}`)
+  for (const e of g.ell) ellipsis.push(`${f.name}: ${e}`)
   const png = join(outDir, `${f.name}.png`)
   await page.screenshot({ path: png, fullPage: Boolean(f.full) })
   // Lossy palette quantisation keeps dark UI crisp and the file small.
@@ -76,3 +115,11 @@ for (const f of frames) {
 }
 await browser.close()
 console.log(`rendered ${n} of ${frames.length} frames`)
+console.log(
+  `overlay fit: ${overlays} overlays inspected, ${fitBad.length} frames with a child outside; ` +
+    `glyphs: ${dotBad.length} frames with «·» or «—», ${ellipsis.length} «…» (listed, pre-existing)`,
+)
+for (const e of ellipsis) console.log(`  «…» ${e}`)
+if (fitBad.length) throw new Error(`overlay fit:\n- ${fitBad.join('\n- ')}`)
+if (dotBad.length) throw new Error(`forbidden glyphs:\n- ${dotBad.join('\n- ')}`)
+if (!filter && overlays === 0) throw new Error('overlay fit: no dialog, sheet or popover inspected')

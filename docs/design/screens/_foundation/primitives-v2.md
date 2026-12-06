@@ -103,7 +103,8 @@ drafts start, where the pill lives and where «Перевірити список
 «Money drafts per size». Shortcut hints («Esc», «⌘↵») show **only
 under `(pointer: fine)`**: the 1024 / 1440 panels have them, the touch tablet does not. **Modality by width.** At ≥ 1440 the edit / create panel is **non-modal**: no `aria-modal`, no focus trap, no scrim, and the table beside it stays interactive. Clicking another row while the panel is dirty runs «Вийти без збереження?» first (§4); a clean panel swaps its content to the new row. Esc closes the panel only when focus is inside it. Below 1440 the panel is modal: focus trap, scrim, Esc closes. (Council R12 proposed a modal panel at every width; rejected, because the ≥ 1440 layout exists to keep the table usable beside the form.)
 
-**Confirm dialog** (`sheet-confirm-dialog-1024`): 440 px centred alert dialog; initial focus on
+**Confirm dialog** (`sheet-confirm-dialog-1024`): 440 px centred alert dialog (wider when the two equal footer
+halves need it, see Dialog footers); initial focus on
 «Скасувати»; Enter does not trigger the destructive action.
 
 **Session alert** (`alert-session-expired-375`): the action sheet built the same way, «Увійти знову» and
@@ -122,8 +123,9 @@ full width, primary on top. The rule lives once in the foundation (`base.mjs`, s
 also fails when any child of a dialog, sheet or popover sits outside the container's padding box
 (`_foundation/assets/src/overlay-fit.mjs`).
 
-Exceptions, owner 2026-12-06: kept as drawn (exception): contracts `publish-confirm` (link «Показати зміни» +
-«Скасувати» / «Опублікувати» in one row) and profiles `avatar-sheet` (three stacked full-width buttons).
+Exceptions, owner 2026-12-06: kept as drawn (exception): contracts `publish-confirm` and tos `publish-confirm` (link
+«Показати зміни» + «Скасувати» / «Опублікувати» in one row) and profiles `avatar-sheet` (three stacked full-width
+buttons). The rule also applies to a dialog pinned above the keyboard (users `archive-confirm-keyboard-768`).
 
 ## 3. Lists
 
@@ -222,8 +224,8 @@ text», «the wraps look ugly»).** It binds every list, table and confirm; foun
   the muted label left («Було», «Стане», optional «Різниця»), the amount right-aligned and tabular; «Було» is
   muted and struck through, «Стане» is 20/24 600, «Різниця» is the signed difference, muted. The actions: on the
   phone a bottom card with «Зберегти зміну» (primary) over «Повернутися до форми», full width; at ≥ 640 a
-  400 px centred dialog over the edit panel (which already shows the new amount), the actions on the trailing
-  edge, the primary last. Rows inside a group are 8 apart; groups are 32 apart. Left-aligned on every class
+  520 px centred dialog over the edit panel (which already shows the new amount), the two actions as equal halves
+  of the footer (owner 2026-12-06), «Повернутися до форми» left, the primary right. Rows inside a group are 8 apart; groups are 32 apart. Left-aligned on every class
   (OD-5). The description for assistive tech is «Змінити суму?». Assert: `geometry.mjs` `proximity`.
 - **Data chips in list and table rows** (skills and similar; `listrow-data-chips-768`): rows never grow because
   chips wrap. In a row the chips take ONE line: as many as fit, then a «+N» chip whose accessible name and
@@ -316,8 +318,8 @@ error «Додайте чек: файл або посилання» (USDT: «Д�
   every field as an input (`sheet-large-375`, `sheet-panel-1024`, `sheet-panel-1440`).
 - **Money edits (owner decision 2026-11-30, A3; R12-14):** when an edit to a saved money record changes the
   **amount** or the **destination** (the payee, the receiver or the wallet), the save asks first, in the confirm of
-  the structured money-edit confirm of §3 «Owner look 2026-11-30» (a bottom card < 640, a 400 px centred dialog
-  ≥ 640): the record (title, the date as a muted caption), the comparison grid «Було» (struck through) / «Стане» /
+  the structured money-edit confirm of §3 «Owner look 2026-11-30» (a bottom card < 640, a 520 px centred dialog
+  ≥ 640, the two actions as equal halves): the record (title, the date as a muted caption), the comparison grid «Було» (struck through) / «Стане» /
   «Різниця», then «Зберегти зміну» (the primary) and «Повернутися до форми», which returns to the form with the
   input kept (`sheet-confirm-money-edit-375`, `confirm-money-edit-768`, `confirm-money-edit-1440`). An edit of any other field (Опис, Проєкт, Дата)
   saves at once with the success snackbar and «Скасувати» (6 s).
@@ -961,7 +963,8 @@ One container on every class: a `role="alertdialog"` with `aria-modal="true"`, n
   check dialog with focus on the button that opened the confirm (`confirm-recreate-768`,
   `confirm-recreate-1440`). The session alert is the one exception: it may sit over two layers, and its
   scrim covers the whole viewport, a non-modal panel included.
-- **Every alert dialog (R3-02, R3-10):** ≥ 640 one width, 440 px; its `--scrim` covers the whole
+- **Every alert dialog (R3-02, R3-10):** ≥ 640 one width, 440 px (owner 2026-12-06: wider where the two equal
+  footer halves need it; the money confirm is 520 px); its `--scrim` covers the whole
   viewport, the sidebar, rail and a non-modal panel included, and **stacks above every panel, modal or
   not** (R4-02: the alert's scrim is the layer right under the dialog, above a modal panel's own scrim
   and the panel; `measure.mjs` `scrim` asserts on every frame and class that nothing but the dialog

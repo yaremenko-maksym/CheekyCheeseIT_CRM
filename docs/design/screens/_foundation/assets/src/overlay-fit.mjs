@@ -1,6 +1,9 @@
 // Owner 2026-12-06 (profiles confirm-salary-768): no child box of a dialog, sheet or popover may sit outside
-// its container's padding box. Checked horizontally and at the top (a sheet may scroll at the bottom).
-// Content inside an inner box that clips or scrolls horizontally (a chip row) is that box's business.
+// its container's padding box, on any edge.
+// - Bottom: a container that does not scroll is checked at its bottom edge; one that clips or scrolls
+//   vertically is checked against its scroll box (its content may continue below, it scrolls).
+// - An inner box that clips or scrolls on one axis hides its children's overflow on that axis only, so only that
+//   axis is skipped for them; the clipping box itself is still checked against the container.
 export const OVERLAY_SEL =
   '[role=dialog],[role=alertdialog],[role=menu],[role=listbox],.sheet,.dlg,.menu'
 
@@ -13,6 +16,7 @@ export async function overlayFit(page) {
         .trim()
         .replace(/\s+/g, ' ')
         .slice(0, 40)
+    const clips = (v) => v !== 'visible'
     for (const c of document.querySelectorAll(sel)) {
       const cs = getComputedStyle(c)
       const r = c.getBoundingClientRect()
@@ -21,18 +25,29 @@ export async function overlayFit(page) {
       const L = r.left + parseFloat(cs.borderLeftWidth) - 1
       const R = r.right - parseFloat(cs.borderRightWidth) + 1
       const T = r.top + parseFloat(cs.borderTopWidth) - 1
+      const B = clips(cs.overflowY)
+        ? r.top + parseFloat(cs.borderTopWidth) + c.scrollHeight + 1
+        : r.bottom - parseFloat(cs.borderBottomWidth) + 1
       for (const d of c.querySelectorAll('*')) {
         const b = d.getBoundingClientRect()
         if (b.width <= 1 || b.height <= 1) continue
         const ds = getComputedStyle(d)
         if (ds.visibility === 'hidden' || ds.position === 'fixed') continue
-        let clipped = false
-        for (let a = d.parentElement; a && a !== c; a = a.parentElement)
-          if (getComputedStyle(a).overflowX !== 'visible') clipped = true
-        if (clipped) continue
-        if (b.left < L || b.right > R || b.top < T)
+        let clipX = false
+        let clipY = false
+        for (let a = d.parentElement; a && a !== c; a = a.parentElement) {
+          const as = getComputedStyle(a)
+          if (clips(as.overflowX)) clipX = true
+          if (clips(as.overflowY)) clipY = true
+        }
+        const out = []
+        if (!clipX && b.left < L) out.push(`left ${Math.round(b.left - L)}`)
+        if (!clipX && b.right > R) out.push(`right ${Math.round(R - b.right)}`)
+        if (!clipY && b.top < T) out.push(`top ${Math.round(b.top - T)}`)
+        if (!clipY && b.bottom > B) out.push(`bottom ${Math.round(B - b.bottom)}`)
+        if (out.length)
           offenders.push(
-            `«${label(c)}» > ${d.tagName.toLowerCase()} «${label(d)}» ${Math.round(Math.min(b.left - L, R - b.right, b.top - T))}px`,
+            `«${label(c)}» > ${d.tagName.toLowerCase()} «${label(d)}» ${out.join(', ')}px`,
           )
       }
     }

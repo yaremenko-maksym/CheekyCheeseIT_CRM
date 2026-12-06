@@ -70,14 +70,15 @@ const PILL = {
   armed: () => [
     RING,
     `Збережеться −${NB(AMOUNT)} USD`,
-    '62% · Відкрити чернетку',
+    // SOL-E-10: no «·» in UI text; the two parts are separated by space, as the phone pill does.
+    '62%<span style="margin-left:10px">Відкрити чернетку</span>',
     'oklch(0.42 0.09 85)',
     `Збережеться −${AMOUNT} USD після завантаження чека, 62%. Відкрити чернетку`,
   ],
   failed: () => [
     `<span style="color:var(--destructive);display:grid">${icon('circle-alert', { size: 22 })}</span>`,
     `Не збережено −${NB(AMOUNT)} USD`,
-    `${SENT_AT} · Відкрити`,
+    `${SENT_AT}<span style="margin-left:10px">Відкрити</span>`,
     'oklch(0.42 0.12 22)',
     `Не збережено −${AMOUNT} USD, о ${SENT_AT}. Відкрити`,
   ],
