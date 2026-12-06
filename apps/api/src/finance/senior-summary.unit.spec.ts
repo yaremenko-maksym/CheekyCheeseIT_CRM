@@ -688,7 +688,7 @@ describe('getSeniorSummary — mySalaryState / mySalaryStatus mapping', () => {
 // of its 3 literals, changed nothing the tests above could observe (all 4
 // mutants survived). Pinned directly here instead — the exact membership
 // the const's own docblock claims ("mirrors exactly what
-// resolveHrAccountantSalaryReceivers / resolveJuniorSalaryReceivers
+// resolveHrAccountantSalaryReceivers / resolveJuniorSalaryPopulation
 // target").
 describe('CRON_ELIGIBLE_SALARY_ROLES — exact membership (pinned directly, not through a caller)', () => {
   it('contains exactly HR, JUNIOR — the roles createMonthlySalaries actually accrues to', () => {

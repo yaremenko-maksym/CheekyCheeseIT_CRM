@@ -51,6 +51,17 @@ import { makeTransactionsService } from './__test-helpers__/make-transactions-se
 import { compileWhere } from './__test-helpers__/drizzle-where-introspection'
 import { salaryMonthInitializations, transactions } from '../database/schema'
 
+// Manager-role plan PR 5c: the junior manager snapshot reads tables this fake db does not
+// model; it is pinned in junior-salary-attribution.util.spec.ts, so a no-manager double here.
+vi.mock('./junior-salary-attribution.util', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('./junior-salary-attribution.util')>()),
+  resolveJuniorSalaryAttribution: vi.fn().mockResolvedValue({
+    managerId: null,
+    managerSharePercent: null,
+    managerSharePercentSource: null,
+  }),
+}))
+
 function user(role: SessionUser['role'], id = `${role.toLowerCase()}-1`): SessionUser {
   return {
     id,
@@ -250,7 +261,7 @@ function juniorMember(
   user: AnyRow,
   project: AnyRow = { id: 'proj-1', name: 'Proj One', financeSettings: null },
 ): AnyRow {
-  // SR-H-1 (task-project-draft-status): `resolveJuniorSalaryReceivers` now
+  // SR-H-1 (task-project-draft-status): `resolveJuniorSalaryPopulation` now
   // skips a membership whose project is not ACTIVE. Every fixture in this
   // file predates that check and means "a confirmed, ordinary project" —
   // defaulting `status` here (merged so an explicit caller override, e.g. a
@@ -586,6 +597,7 @@ describe('getSalaryMonthGapReport — AC5: exactly the configured-and-missing, n
         expectedAmount: 900,
         projectId: 'proj-1',
         projectName: 'Proj One',
+        reason: null,
       },
     ])
   })
@@ -619,7 +631,7 @@ describe('getSalaryMonthGapReport — AC5: exactly the configured-and-missing, n
   // `seenReceiverIds.has(user.id)` to `false` (never skip an already-seen
   // receiver) survived every unit test in this file. Pinned directly here:
   // a JUNIOR on TWO active project memberships must appear exactly ONCE in
-  // `missing`, carrying the FIRST membership's resolved amount — matching
+  // `missing`, carrying ONE resolved amount (PR 5c AC 2) — matching
   // what the unique index would let the cron actually write (measured +21%
   // inflation on real data before this fix).
   it('MED-2: a JUNIOR on TWO active project memberships is counted exactly ONCE, not twice', async () => {
@@ -648,9 +660,10 @@ describe('getSalaryMonthGapReport — AC5: exactly the configured-and-missing, n
     const report = await svc.getSalaryMonthGapReport(user('ADMIN'), MONTH)
     const entries = report.missing.filter((m) => m.userId === 'jr-multi')
     expect(entries).toHaveLength(1)
-    // First membership in iteration order wins — 1234 (proj-multi-a), never
-    // 5678 (the second) and never their sum (6912).
-    expect(entries[0]?.expectedAmount).toBe(1234)
+    // Manager-role plan PR 5c, AC 2: the overrides differ, so the amount is the
+    // junior's monthlySalary (900) — never 1234 / 5678 alone and never their sum.
+    // The project stays the first membership in iteration order.
+    expect(entries[0]?.expectedAmount).toBe(900)
     expect(entries[0]?.projectId).toBe('proj-multi-a')
   })
 
@@ -668,7 +681,10 @@ describe('getSalaryMonthGapReport — AC5: exactly the configured-and-missing, n
     expect(report.missing).toHaveLength(0)
   })
 
-  it('a JUNIOR with no resolved salary (no override, no user default) is NEVER missing', async () => {
+  // Owner decision 2026-12-06 (PR 5c, SPEC-H-1 / SR-H-1): flipped. Before, a junior with no
+  // override and no user default was skipped silently; now no row is written and the junior is
+  // listed with no amount and reason MISSING_MONTHLY_SALARY ("every junior MUST have a salary").
+  it('a JUNIOR with no resolved salary (no override, no user default) is missing with reason MISSING_MONTHLY_SALARY', async () => {
     const jr = {
       id: 'jr-nosalary',
       email: 'jr-nosalary@test.spec',
@@ -679,7 +695,17 @@ describe('getSalaryMonthGapReport — AC5: exactly the configured-and-missing, n
     }
     const { svc } = makeService({ activeMembers: [juniorMember(jr)] })
     const report = await svc.getSalaryMonthGapReport(user('ADMIN'), MONTH)
-    expect(report.missing).toHaveLength(0)
+    expect(report.missing).toEqual([
+      {
+        userId: 'jr-nosalary',
+        displayName: 'Junior NoSalary',
+        role: 'JUNIOR',
+        expectedAmount: null,
+        projectId: 'proj-1',
+        projectName: 'Proj One',
+        reason: 'MISSING_MONTHLY_SALARY',
+      },
+    ])
   })
 
   it('a non-JUNIOR on a project membership (e.g. SENIOR) is NEVER counted here', async () => {
@@ -759,7 +785,7 @@ describe('getSalaryMonthGapReport — AC5: exactly the configured-and-missing, n
   // mutation-gate: pins the JUNIOR resolver's relational-query SHAPE itself —
   // a stub that ignores `findMany`'s arguments and returns canned rows
   // regardless cannot tell an emptied `with` from the real one.
-  it('resolveJuniorSalaryReceivers requests the isNull(leftAt) filter and the user+project(+financeSettings) relational shape', async () => {
+  it('resolveJuniorSalaryPopulation requests the isNull(leftAt) filter and the user+project(+financeSettings) relational shape', async () => {
     const { svc, getProjectMembersArgs } = makeService({ activeMembers: [] })
     await svc.getSalaryMonthGapReport(user('ADMIN'), MONTH)
     const args = getProjectMembersArgs()
@@ -843,6 +869,48 @@ describe('backfillSalaryMonth — re-invokes the idempotent cron insert, then re
       amount: '1500',
     })
     expect(result.month).toBe(MONTH)
+  })
+
+  // Owner decision 2026-12-06 (PR 5c, SPEC-H-1 / SR-H-1 / SO1-1): no guessed amount. A junior
+  // with no monthlySalary and differing overrides gets no SALARY row and no marker (a marker
+  // alone would drop them from the report), and stays in the post-backfill gap with the reason.
+  it('a junior with no resolvable salary gets no row and no marker, and stays in the gap', async () => {
+    const jr = {
+      id: 'jr-nosal',
+      email: 'jr-nosal@test.spec',
+      displayName: 'Junior NoSal',
+      role: 'JUNIOR',
+      monthlySalary: null,
+      archivedAt: null,
+    }
+    const { svc, insertedValues, getMarkerConflictArgs } = makeService({
+      activeMembers: [
+        juniorMember(jr, {
+          id: 'proj-a',
+          name: 'A',
+          financeSettings: { juniorSalaryOverride: '800' },
+        }),
+        juniorMember(jr, {
+          id: 'proj-b',
+          name: 'B',
+          financeSettings: { juniorSalaryOverride: '900' },
+        }),
+      ],
+    })
+    const result = await svc.backfillSalaryMonth(user('ADMIN'), MONTH)
+    expect(insertedValues).toEqual([])
+    expect(getMarkerConflictArgs()).toBeUndefined()
+    expect(result.missing).toEqual([
+      {
+        userId: 'jr-nosal',
+        displayName: 'Junior NoSal',
+        role: 'JUNIOR',
+        expectedAmount: null,
+        projectId: 'proj-a',
+        projectName: 'A',
+        reason: 'MISSING_MONTHLY_SALARY',
+      },
+    ])
   })
 
   it('claims the cron marker and queries/inserts with the exact idempotency contract', async () => {

@@ -1,6 +1,8 @@
 import { z } from 'zod'
 import {
   dropSharePercentSourceSchema,
+  expenseCategorySchema,
+  expenseScopeSchema,
   payoutRequestStatusSchema,
   seniorSharePercentSourceSchema,
   transactionStatusSchema,
@@ -264,6 +266,18 @@ export const transactionSchema = z.object({
   deletedBy: z.string().uuid().nullable().optional(),
   /** Mandatory at delete time (see `deleteTransactionSchema`) — never blank on a deleted row. */
   deletionReason: z.string().nullable().optional(),
+  /**
+   * Manager-role plan PR 5c (AC 4). The expense classification and scope. ADMIN only: the API
+   * returns null to every other viewer. Null on a non-expense row read by ADMIN as well.
+   * `.optional()` keeps pre-existing fixtures valid.
+   */
+  expenseCategory: expenseCategorySchema.nullable().optional(),
+  expenseScope: expenseScopeSchema.nullable().optional(),
+  /**
+   * Manager-role plan PR 5c (AC 2). `true` on a junior SALARY whose active projects carried
+   * differing salary overrides, so the amount fell back to the monthly salary. ADMIN only.
+   */
+  salaryOverrideConflict: z.boolean().nullable().optional(),
 })
 export type TransactionDto = z.infer<typeof transactionSchema>
 

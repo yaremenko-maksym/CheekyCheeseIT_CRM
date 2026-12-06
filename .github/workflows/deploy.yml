@@ -706,6 +706,7 @@ jobs:
             apps/api/drizzle/manual/2026-12-02_transactions_period_month.sql \
             apps/api/drizzle/manual/2026-12-03_transactions_period_month_not_null.sql \
             apps/api/drizzle/manual/2026-12-03_manager_share_snapshot.sql \
+            apps/api/drizzle/manual/2026-12-06_expense_attribution.sql \
             apps/api/drizzle/manual/2026-11-28_nbu_daily_rates.sql \
             apps/api/drizzle/manual/2026-12-06_retained_iou_close_backup.sql \
             apps/api/drizzle/manual/2026-12-06_retained_iou_close.sql \
@@ -3399,6 +3400,23 @@ jobs:
           target: '/opt/crm'
           # apps/api/drizzle/manual/2026-12-03_manager_share_snapshot.sql
           #   -> /opt/crm/apps/api/drizzle/manual/2026-12-03_manager_share_snapshot.sql
+
+      # Expense attribution DDL (manager-role plan PR 5c): the expense_category / expense_scope
+      # enum types and the nullable transactions columns expense_category, expense_scope and
+      # salary_override_conflict. Applied after the manager share snapshot step and before the
+      # container swap: the new API reads and writes these columns.
+      - name: Copy expense attribution DDL via SCP
+        uses: appleboy/scp-action@v0.1.7
+        with:
+          host: ${{ secrets.VPS_HOST }}
+          # Host-key pinning: see the comment on 'Write .env.production via SSH' in deploy.yml.
+          fingerprint: SHA256:aUhFBjtfQIpwUlMUA9Z5oKWXn8cIEdedrqt2eHNnGzo
+          username: ${{ secrets.VPS_USER }}
+          key: ${{ secrets.VPS_SSH_KEY }}
+          source: 'apps/api/drizzle/manual/2026-12-06_expense_attribution.sql'
+          target: '/opt/crm'
+          # apps/api/drizzle/manual/2026-12-06_expense_attribution.sql
+          #   -> /opt/crm/apps/api/drizzle/manual/2026-12-06_expense_attribution.sql
 
       # One-time data-fix (owner decision 2026-12-05, follow-up of #1594): closes the open
       # retained-share IOUs booked before #1594. Two files, like the multipart-salary pair: the

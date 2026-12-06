@@ -1,6 +1,12 @@
 import { z } from 'zod'
 import { withMoneyFloor } from '../money'
-import { COMPANY_ACCOUNT_RECEIVER, salaryFundingSourceSchema, salaryOriginSchema } from './enums'
+import {
+  COMPANY_ACCOUNT_RECEIVER,
+  expenseCategorySchema,
+  expenseScopeSchema,
+  salaryFundingSourceSchema,
+  salaryOriginSchema,
+} from './enums'
 import {
   MAX_TRANSACTION_AMOUNT,
   mandatoryReceiptRefine,
@@ -189,6 +195,41 @@ export const updateDropIncomeSchema = z
   .refine(receiptXor, receiptXorMessage)
 export type UpdateDropIncomeDto = z.infer<typeof updateDropIncomeSchema>
 
+/**
+ * Manager-role plan PR 5c, §4.5 table: GENERAL (or no scope) carries neither a project nor a
+ * manager, PROJECT carries a project only, MANAGER_SETTLEMENT carries a manager only.
+ */
+function refineExpenseScope(
+  d: {
+    expenseScope?: string | undefined
+    projectId?: string | undefined
+    managerId?: string | undefined
+  },
+  ctx: z.RefinementCtx,
+): void {
+  // An absent scope is GENERAL: it wants neither field.
+  const wantsProject = d.expenseScope === 'PROJECT'
+  const wantsManager = d.expenseScope === 'MANAGER_SETTLEMENT'
+  if (wantsProject !== (d.projectId !== undefined)) {
+    ctx.addIssue({
+      code: 'custom',
+      path: ['projectId'],
+      message: wantsProject
+        ? 'PROJECT scope requires projectId'
+        : 'Only PROJECT scope takes projectId',
+    })
+  }
+  if (wantsManager !== (d.managerId !== undefined)) {
+    ctx.addIssue({
+      code: 'custom',
+      path: ['managerId'],
+      message: wantsManager
+        ? 'MANAGER_SETTLEMENT scope requires managerId'
+        : 'Only MANAGER_SETTLEMENT scope takes managerId',
+    })
+  }
+}
+
 // EXPENSE — admin declares a company expense.
 // task-salary-company-account: optional `fundingSource` — when COMPANY_ACCOUNT
 // the expense is paid OUT of the shared company USDT account (debits its
@@ -206,8 +247,15 @@ export const createExpenseSchema = z
     // Reuse salaryFundingSourceSchema — only COMPANY_ACCOUNT is meaningful here.
     // Optional → legacy expense (no company routing, no balance impact).
     fundingSource: salaryFundingSourceSchema.optional(),
+    // Manager-role plan PR 5c (§4.5). Optional so the form that sends neither keeps working:
+    // an absent scope is GENERAL (owner only) and an absent category is OTHER.
+    expenseCategory: expenseCategorySchema.optional(),
+    expenseScope: expenseScopeSchema.optional(),
+    projectId: z.string().uuid().optional(),
+    managerId: z.string().uuid().optional(),
   })
   .superRefine(refineCompanyAccountUsdt)
+  .superRefine(refineExpenseScope)
   // task-receipts-backend: receipt MANDATORY. Effective currency = USDT when
   // funded from the company account (USDT-only) → explorer-only; else the input
   // currency → file/url.
@@ -409,16 +457,17 @@ export type PaySalaryDto = z.infer<typeof paySalarySchema>
 //
 // `createMonthlySalaries` (the monthly cron) is the ONLY thing that mints
 // PENDING SALARY rows for HR / ACCOUNTANT (unconditionally, if `monthlySalary`
-// is set) and JUNIOR (via an active project membership, project override ??
-// user default). It always targets "the previous calendar month, right now" —
+// is set) and JUNIOR (via an active membership of an ACTIVE project; amount per
+// the AC 2 rule: `monthlySalary`, unless every active project carries the same
+// `juniorSalaryOverride`). It always targets "the previous calendar month, right now" —
 // there was no way to see a month it silently missed (cron didn't fire, died
 // mid-run, or ran before someone's `monthlySalary` was configured) until this
-// report existed. See the E-5 module comment on
-// `TransactionsService.resolveHrAccountantSalaryReceivers` /
-// `resolveJuniorSalaryReceivers` for why the report's population is drawn
-// from the EXACT SAME query the cron uses (not a hand-duplicated one) — that
-// is what makes "missing" here mean the same thing "missing" means to the
-// cron, not a second, possibly-drifted opinion. For the same reason the
+// report existed. The report's population comes from the same resolvers the
+// cron reads (`SalaryService.resolveHrAccountantSalaryReceivers` /
+// `resolveJuniorSalaryPopulation`), not a hand-duplicated query, so the two
+// cannot drift on who is eligible. It is a superset of what the cron accrues:
+// it also lists juniors with no resolvable amount (reason
+// `MISSING_MONTHLY_SALARY`), whom the cron never accrues. For the same reason the
 // report's DEFAULT month (when `?month` is omitted) is the PREVIOUS calendar
 // month — the one the cron itself would just have targeted — computed by the
 // SAME `previousSalaryMonthKey()` resolver `SalaryCronService` uses
@@ -440,18 +489,25 @@ export const salaryMonthGapQuerySchema = z.object({
 export type SalaryMonthGapQuery = z.infer<typeof salaryMonthGapQuerySchema>
 
 // One person the cron SHOULD have accrued a SALARY for this month but did
-// not. `expectedAmount` mirrors the cron's own resolution (project override
-// ?? user default for JUNIOR; `monthlySalary` for HR/ACCOUNTANT) — always USD
+// not. `expectedAmount` mirrors the cron's own resolution (the AC 2 rule for
+// JUNIOR; `monthlySalary` for HR/ACCOUNTANT) — always USD
 // (the cron never writes any other currency for these rows). `projectId` /
 // `projectName` are set for JUNIOR only (the accrual is per active
 // membership); null for HR/ACCOUNTANT.
+// Manager-role plan PR 5c, owner decision 2026-12-06 ("every junior MUST have a salary"): a
+// JUNIOR the AC 2 rule resolves no amount for (no `monthlySalary`, no override shared by every
+// active project) gets no SALARY row and is listed here with `expectedAmount: null` and reason
+// `MISSING_MONTHLY_SALARY` — never a guessed amount. `reason` is null on every other entry.
+export const salaryMonthGapReasonSchema = z.enum(['MISSING_MONTHLY_SALARY'])
+export type SalaryMonthGapReason = z.infer<typeof salaryMonthGapReasonSchema>
 export const salaryMonthGapReceiverSchema = z.object({
   userId: z.string().uuid(),
   displayName: z.string(),
   role: z.enum(['HR', 'JUNIOR']),
-  expectedAmount: z.number(),
+  expectedAmount: z.number().nullable(),
   projectId: z.string().uuid().nullable(),
   projectName: z.string().nullable(),
+  reason: salaryMonthGapReasonSchema.nullable(),
 })
 export type SalaryMonthGapReceiverDto = z.infer<typeof salaryMonthGapReceiverSchema>
 

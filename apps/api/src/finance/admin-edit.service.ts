@@ -39,7 +39,10 @@ import { backdateAuditRow } from './transaction-date-audit.util'
 import { formatTransactionBusinessDate } from './transaction-date.util'
 import { assertTransactionWritable } from './transaction-visibility.util'
 import { periodMonthEditPatch } from './period-month.util'
-import { resnapshotManagerShare } from './manager-share-resnapshot.util'
+import {
+  managerShareResnapshotApplies,
+  resnapshotManagerShare,
+} from './manager-share-resnapshot.util'
 
 /**
  * ADMIN edit of any non-payout transaction: BIZ-18 guards, the paid-amount edit
@@ -340,12 +343,6 @@ export class AdminEditService {
 
     try {
       cascadeApplied = await this.db.db.transaction(async (dbtx) => {
-        // Manager-role plan PR 5a (AC 4): an income moved across the cutoff is re-snapshotted
-        // from its project as it is now; any other edit keeps the stored manager share (AC 3).
-        // Resolved on this transaction, so the project and manager rows are read inside it (#1578).
-        const managerShare = await resnapshotManagerShare(dbtx, tx, {
-          periodMonthMoved: periodPatch.periodMonth !== undefined,
-        })
         let applied: { changedDerivativeIds: string[] } | undefined
         // task-paid-salary-amount-edit — what the plan (built on the LOCKED
         // snapshot) says about the edited salary's payment fact. Read by the
@@ -355,7 +352,7 @@ export class AdminEditService {
         // task-cascade-apply (task 3, AC2/AC3/AC4-AC7). Runs before anything is
         // written and takes every row lock the rest of this callback needs, in
         // the one order that does not invert `settleByCompany`'s (the manager
-        // share re-snapshot above only reads, it locks no row), and it refuses
+        // share re-snapshot below locks only the source row, after this), and it refuses
         // BEFORE anything is written.
         if (isCascadeEdit) {
           const snapshot = await this.editCascade.loadCascadeSnapshot(dbtx, id, { forUpdate: true })
@@ -436,6 +433,35 @@ export class AdminEditService {
             )
         }
 
+        // Manager-role plan PR 5a (AC 4): an income moved across the cutoff is re-snapshotted
+        // from its project as it is now; any other edit keeps the stored manager share (AC 3).
+        // Resolved on this transaction, so the project and manager rows are read inside it (#1578).
+        // CR-L-1 / SR-L-1 (PR #1598): the re-snapshot overwrites the attribution, so the one it
+        // replaces is re-read under the row lock, never taken from `tx` (read before this
+        // transaction opened): a concurrent ADMIN row edit is serialized and is the audit
+        // `before`. The lock sits here, after the `pending_obligations` UPDATE above and right
+        // before the `transactions` UPDATE: the order `settleByCompany` and the cascade take.
+        // SO2-5: taken only when the re-snapshot applies; a type it ignores needs no lock.
+        const periodMonthMoved = periodPatch.periodMonth !== undefined
+        const lockedShare = managerShareResnapshotApplies(tx, { periodMonthMoved })
+          ? (
+              await dbtx
+                .select({
+                  managerId: transactions.managerId,
+                  managerSharePercent: transactions.managerSharePercent,
+                  managerSharePercentSource: transactions.managerSharePercentSource,
+                })
+                .from(transactions)
+                .where(eq(transactions.id, id))
+                .for('update')
+                .limit(1)
+            )[0]
+          : undefined
+        const managerShare = await resnapshotManagerShare(
+          dbtx,
+          { ...tx, ...lockedShare },
+          { periodMonthMoved, salaryMonth: data.salaryMonth },
+        )
         // security-review PR #456 (MED-1, delete↔write TOCTOU): `tx` was read
         // before this transaction opened; re-assert `deleted_at IS NULL`
         // inside the write itself so a concurrent delete cannot land between

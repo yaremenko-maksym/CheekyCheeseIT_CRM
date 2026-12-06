@@ -616,10 +616,12 @@ describe.skipIf(!hasDatabaseUrl())(
 
       // security-review MED-2: JUNIOR_MULTI_PROJECT sits on TWO active
       // projects (overrides 1234 and 5678) — must appear EXACTLY ONCE, not
-      // twice, and with ONE of the two amounts (never their sum, 6912).
+      // twice, and never their sum (6912). Manager-role plan PR 5c (AC 2): the
+      // two overrides differ, so the amount is the user's monthlySalary (900),
+      // not whichever override the first membership carried.
       const multiEntries = body.missing.filter((m) => m.userId === JUNIOR_MULTI_PROJECT.id)
       expect(multiEntries).toHaveLength(1)
-      expect([1234, 5678]).toContain(multiEntries[0]?.expectedAmount)
+      expect(multiEntries[0]?.expectedAmount).toBe(900)
     })
 
     // security-review HIGH-2: real end-to-end proof that the DEFAULT (no

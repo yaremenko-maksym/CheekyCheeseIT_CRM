@@ -166,6 +166,12 @@ export function mapTx(tx: TxWithRelations, viewer: SessionUser) {
     deletedAt: tx.deletedAt ? tx.deletedAt.toISOString() : null,
     deletedBy: tx.deletedBy ?? null,
     deletionReason: tx.deletionReason ?? null,
+    // Manager-role plan PR 5c (AC 2, AC 4). ADMIN only, null for every other viewer: the expense
+    // classification and the salary override conflict flag are management data. A MANAGER also
+    // gets null through the `mapTxForManager` allowlist.
+    expenseCategory: privileged ? (tx.expenseCategory ?? null) : null,
+    expenseScope: privileged ? (tx.expenseScope ?? null) : null,
+    salaryOverrideConflict: privileged ? (tx.salaryOverrideConflict ?? null) : null,
   }
 }
 

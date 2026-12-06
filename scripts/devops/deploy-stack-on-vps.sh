@@ -3068,6 +3068,31 @@ docker compose \
   < "$MANAGER_SHARE_SNAPSHOT_FILE"
 echo "==> manager share snapshot applied successfully"
 
+# Source: apps/api/drizzle/manual/2026-12-06_expense_attribution.sql
+# Creates the enum types expense_category and expense_scope and adds the nullable columns
+# transactions.expense_category / expense_scope / salary_override_conflict (manager-role plan
+# PR 5c), then re-creates the `SELECT *` view non_deleted_transactions with them. No backfill.
+# MUST follow the manager share snapshot step and precede the container swap: the new API reads
+# and writes these columns. One transaction. Idempotent: every step runs only while its object is
+# missing, so a replay takes no lock and changes nothing; fails loud naming anything still missing.
+EXPENSE_ATTRIBUTION_FILE="/opt/crm/apps/api/drizzle/manual/2026-12-06_expense_attribution.sql"
+
+if [ ! -f "$EXPENSE_ATTRIBUTION_FILE" ]; then
+  echo "ERROR: DDL file not found at $EXPENSE_ATTRIBUTION_FILE — scp-action may have flattened the tree."
+  ls -la /opt/crm/apps/api/drizzle/manual/ 2>/dev/null || true
+  exit 1
+fi
+
+echo "==> Applying expense attribution (one transaction, idempotent) — user=${PGUSER} db=${PGDB}"
+docker compose \
+  -f docker-compose.prod.yml \
+  -f docker-compose.ghcr.yml \
+  --env-file .env.production \
+  exec -T postgres \
+  psql -U "$PGUSER" -d "$PGDB" -v ON_ERROR_STOP=1 --single-transaction \
+  < "$EXPENSE_ATTRIBUTION_FILE"
+echo "==> expense attribution applied successfully"
+
 # Source: apps/api/drizzle/manual/2026-11-28_nbu_daily_rates.sql
 # Creates nbu_daily_rates (class A; the official NBU rate of one past day, no personal data).
 # MUST precede the grants file: its grant names the table unconditionally and fails 42P01 on a

@@ -101,6 +101,9 @@ describe('TransactionsService.findAll — MANAGER (owner Q3)', () => {
       deletedAt: null,
       deletedBy: '00000000-0000-4000-8000-000000000008',
       deletionReason: 'r2',
+      expenseCategory: 'TAX',
+      expenseScope: 'GENERAL',
+      salaryOverrideConflict: true,
     }
     const { svc } = setup([row])
     const [dto] = await svc.findAll(manager)
@@ -147,6 +150,9 @@ describe('TransactionsService.findAll — MANAGER (owner Q3)', () => {
       deletedAt: null,
       deletedBy: null,
       deletionReason: null,
+      expenseCategory: null,
+      expenseScope: null,
+      salaryOverrideConflict: null,
     })
   })
 

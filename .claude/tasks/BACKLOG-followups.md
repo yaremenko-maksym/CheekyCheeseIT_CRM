@@ -9065,3 +9065,83 @@ not refused at the API; decide whether it should be (with the archived-user refu
 **Verify:** (a) the comment names both branches; (b) a decision is recorded, and if refused, a unit test pins it.
 
 Sources: PR #1559 review rounds 9 and 13.
+
+## 504. Web UI for manager salary-expense attribution (2026-12-06)
+
+**Open (low, Coder).** PR #1598 ships the API only. The web app needs: (a) the scope and category selectors on
+the company expense form (today a missing scope books GENERAL and a missing category OTHER), (b) the
+`salary_override_conflict` flag on a junior SALARY row (the junior's active projects carry differing salary
+overrides), shown to ADMIN only, (c) the ADMIN row-edit control that calls the transaction manager-attribution
+endpoint, and (d) a NEW ADMIN view for the salary-month gap report (`GET /api/finance/salary-month-gap`, the
+backfill action): no web code calls that endpoint today, so this is a new screen, not a column on an existing
+one. It lists each missing receiver, including the `MISSING_MONTHLY_SALARY` reason with a null expected amount.
+Mixed managers set no flag (the snapshot stays empty); a manager-conflict indicator would be new work, not part
+of this item. Until (d) ships, a junior without a salary is visible only through that API and the cron's warning
+log line.
+**Verify:** each of (a)-(d) is reachable in the UI for ADMIN and hidden for other roles; the conflict flag in (b)
+appears for a SALARY row with `salary_override_conflict` true; an E2E or component test pins the gap view and
+its reason display.
+
+Sources: PR #1598 review round 1 (SPEC-M findings), task-1598-fix2; round 2 (SO2-2, SPEC-L-4, CR2-L-2).
+
+## 505. CD-1 / CD-2: reads outside the salary attribution transaction or lock order (2026-12-06)
+
+**Open (low, Coder).** Junior salary attribution reads project memberships and the project manager inside the
+salary insert transaction without locking them. Memberships are written by ADMIN, HR and MANAGER through the
+project-members service, and the project manager by the project service; a write that commits between the
+read and the insert changes nothing already booked but can attribute that month's salary to the previous
+manager. Decide whether the read takes a share lock on the membership rows, or the race is accepted and
+documented.
+CD-2 (same PR, same window): the salary cron reads the amount (`monthlySalary`, project salary overrides) before
+the per-receiver insert transaction and the attribution inside it. A salary or override change that commits in
+between books the old amount with the current attribution. The window is one cron run and ADMIN can correct the
+row. Decide whether the amount is re-read inside the insert transaction, or the window is accepted.
+**Verify:** a decision is recorded for CD-1 and CD-2; if locked, a unit test pins the lock and the concurrency
+design names every membership writer; if the amount moves inside the transaction, a unit test pins that read.
+
+Sources: PR #1598 review round 1 (CD-1 in Concurrency design), task-1598-fix2 item 6; round 2 SR-L-4 (CD-2).
+
+## 506. Make monthlySalary required for JUNIOR (2026-12-06)
+
+**Open (medium, Coder).** Owner decision (A3, 2026-12-06): every junior must have a monthly salary. PR #1598
+only stops accruing a guessed amount and lists such juniors in the salary-month gap report with reason
+`MISSING_MONTHLY_SALARY`. This item is the root fix. A separate PR makes the field required: Zod validation on
+create, on role change to JUNIOR, and on update (clearing monthlySalary on a JUNIOR), a data check for existing
+juniors without a salary, and the UI form change.
+**Verify:** creating a JUNIOR, switching a user to JUNIOR, or updating a JUNIOR to clear monthlySalary is refused
+with a typed error (unit + integration 400); the gap report has no `MISSING_MONTHLY_SALARY` rows on a clean seed.
+
+Sources: owner decision 2026-12-06 in task-1598-fix2; PR #1598; round 2 SPEC-L-5.
+
+## 507. History for project memberships and the project manager (2026-12-06)
+
+**Open (low, Coder/Architect).** Salary attribution for a past month filters memberships by their join and
+leave dates, but project status and the project manager have no history: a re-run or a late salary for an
+old month uses the current project manager and status. Decide whether to keep a manager/status history table
+(or snapshot on membership change) so attribution for a past month uses the values of that month.
+Two related gaps from the same review:
+
+- The salary amount, the accrued population and the `MISSING_MONTHLY_SALARY` list use the junior's CURRENT
+  memberships (open, no leave date), while the manager snapshot uses the memberships covering the salary month.
+  A junior who leaves one of two projects during the month is paid from the remaining project's override, while
+  the snapshot still sees both. Main computed the amount the same way, so this is not a regression. Decide
+  whether the amount should read the month's memberships too.
+- A junior who switches projects mid-month with two different managers gets an empty manager snapshot (mixed
+  managers); ADMIN sets it through the row edit. Option: prefer the project still open at month end.
+
+**Verify:** a decision is recorded (ADR or backlog note); if built, a unit test attributes a past month to the
+manager of that month after the manager changed, a test pins which memberships the amount reads, and a test pins
+the mid-month switch case.
+
+Sources: PR #1598 review round 1, task-1598-fix2 item 2; round 2 SPEC-L-6, SO2-4.
+
+## 508. Split three oversized finance unit specs (2026-12-06)
+
+**Open (low, Coder).** `salary-month-gap.unit.spec.ts`, `salary-payment.service.spec.ts` and
+`salary-archived-receiver.unit.spec.ts` were already over 800 lines on main and grew in PR #1598. Split each by
+behaviour into sibling specs (for example by the method or the rule under test), keeping the shared harness in
+one helper module. No behaviour change; the case count stays the same.
+**Verify:** each of the three files and every new sibling is at or under 800 lines; the unit suite case count is
+unchanged before and after the split.
+
+Sources: PR #1598 review round 2 (SO2-7).
