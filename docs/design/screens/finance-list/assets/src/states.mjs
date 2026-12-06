@@ -49,6 +49,12 @@ export const dNotice = (text, opts) =>
 export const dCard = (inner) =>
   `<div class="grow col" style="min-height:0;border:1px solid var(--border);border-radius:var(--r-xl);background:var(--card);align-items:center">${inner}</div>`
 
+// Owner R7 pattern (as home): an empty list is a centred block in its card: icon above the title, one short
+// line, one button. Used by the tablet and desktop empty frames (A-12); other states keep stateBlock.
+const emptyCentre = ({ ic, title, text, action }) =>
+  `<div class="col" style="flex:1;width:100%;align-items:center;justify-content:center;text-align:center;gap:8px;padding:48px 24px"><span style="color:var(--muted-fg);display:grid">${icon(ic, { size: 28 })}</span><div class="t-head" style="margin-top:4px">${title}</div><div class="t-foot muted" style="max-width:360px">${text}</div><div style="margin-top:12px">${action}</div></div>`
+const EMPTY_TEXT = 'Тут з’являться доходи, витрати й перекази.'
+
 export function stateBlock({ ic, tone = 'var(--muted-fg)', title, text, action = '', role = '' }) {
   return `<div ${role ? `role="${role}"` : ''} class="row" style="width:100%;gap:12px;align-items:flex-start;padding:16px"><span style="color:${tone};display:grid;flex:none">${icon(ic, { size: 18 })}</span><div class="col grow" style="gap:8px;min-width:0"><div class="t-head">${title}</div>${text ? `<div class="t-foot muted">${text}</div>` : ''}${action ? `<div class="row" style="gap:8px;flex-wrap:wrap">${action}</div>` : ''}</div></div>`
 }
@@ -109,14 +115,16 @@ const emptyT = (w, h) =>
     w,
     h,
     canCreate: false,
-    body: CAP(`${searchAndFilters({ preset: 0 })}${stateBlock({ ...EMPTY, action: oneAdd })}`),
+    body: CAP(
+      `${searchAndFilters({ preset: 0 })}<div class="col" style="min-height:640px;border:1px solid var(--border);border-radius:var(--r-xl);background:var(--card);margin:0 16px">${emptyCentre({ ...EMPTY, text: EMPTY_TEXT, action: oneAdd })}</div>`,
+    ),
   })
 const emptyD = (w, h) =>
   desktopFrame({
     w,
     h,
     actions: '',
-    body: `${toolbar({ w, deleted: false, preset: 0, count: '0 транзакцій' })}${dCard(stateBlock({ ...EMPTY, action: oneAdd }))}`,
+    body: `${toolbar({ w, deleted: false, preset: 0, count: '0 транзакцій' })}${dCard(emptyCentre({ ...EMPTY, text: EMPTY_TEXT, action: oneAdd }))}`,
   })
 
 // ---------- Filtered to nothing ----------
@@ -451,6 +459,7 @@ export function stateFrames() {
     ...pair('loading', loadingM, loadingD),
     ...pair('empty', emptyM, emptyD),
     M('empty-768', 768, 1024, emptyT(768, 1024)),
+    D('empty-1024', 1024, 768, emptyD(1024, 768)),
     ...pair('filtered', filteredM, filteredD),
     M('filtered-320', 320, 568, filtered320(320, 568)),
     ...pair('error', errorM, errorD),
