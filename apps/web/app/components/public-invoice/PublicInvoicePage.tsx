@@ -435,11 +435,19 @@ function SigCell({ label, children }: { label: string | undefined; children: Rea
   )
 }
 
+function LoadingDocument() {
+  return (
+    <article data-testid="invoice-verify-loading" aria-hidden className={DOCUMENT}>
+      <LoadingBody />
+    </article>
+  )
+}
+
+// Stryker disable all: aria-hidden loading placeholders (no test id, no text, no behaviour), visual only; covered by the loading screenshots against the frames.
 const SK = 'motion-reduce:animate-none'
 
 /** Neutral placeholders in the same tracks and row heights as the two-signature reference. */
-function LoadingDocument() {
-  // Stryker disable all: aria-hidden loading placeholder below the test id, visual only; covered by the loading screenshots.
+function LoadingBody() {
   const line = (w: string, h = 'h-3') => (
     <Skeleton className={cn(SK, 'my-[3px] max-w-full', w, h)} />
   )
@@ -452,10 +460,8 @@ function LoadingDocument() {
       {line(w, h)}
     </div>
   )
-  // Stryker restore all
   return (
-    <article data-testid="invoice-verify-loading" aria-hidden className={DOCUMENT}>
-      {/* Stryker disable all: aria-hidden loading placeholder, visual only; covered by the loading screenshots. */}
+    <>
       <div className={C.summary}>
         <div className={C.pill}>{line('w-[136px]')}</div>
         <div className="flex min-h-[34px] items-baseline justify-between gap-2">
@@ -500,7 +506,7 @@ function LoadingDocument() {
         {line('w-[210px]')}
         {line('w-[126px]')}
       </div>
-      {/* Stryker restore all */}
-    </article>
+    </>
   )
 }
+// Stryker restore all
