@@ -164,8 +164,8 @@ html,body{background:var(--bg);color:var(--fg);font-family:Inter,system-ui,sans-
 /* owner R2: on a tablet the overlay layer starts under the 24 px status bar (anchored menus and panels keep that
    origin); a centred dialog moves up by half the bar, so it is centred on the whole screen */
 .device > .row.grow :is([style*="top:50%"], .dlg):is([role=dialog], [role=alertdialog], .dlg){top:calc(50% - 12px)!important}
-/* owner R1: the one undo snackbar. Bottom centre on every width, 16 px gutters, max two lines, no icon, timer bar */
-.snack{position:absolute;left:16px;right:16px;margin:0 auto;max-width:480px;z-index:60;display:flex;align-items:center;gap:12px;min-height:52px;padding:4px 4px 4px 16px;border-radius:14px;background:oklch(0.2 0.006 85);border:1px solid oklch(0.28 0.006 85);box-shadow:0 10px 30px oklch(0 0 0 / 0.55);font-size:15px;line-height:20px;overflow:hidden}
+/* owner R1: the one undo snackbar. Bottom centre on every width, 16 px gutters, one line, no icon, timer bar; exactly SNACK_H (52 px) tall, border included */
+.snack{position:absolute;left:16px;right:16px;margin:0 auto;max-width:480px;z-index:60;display:flex;align-items:center;gap:12px;box-sizing:border-box;height:52px;padding:0 4px 0 16px;border-radius:14px;background:oklch(0.2 0.006 85);border:1px solid oklch(0.28 0.006 85);box-shadow:0 10px 30px oklch(0 0 0 / 0.55);font-size:15px;line-height:20px;overflow:hidden}
 .snack .snack-msg{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .snack .snack-act{flex:none;color:var(--primary);padding:0 12px}
 .snack .snack-timer{position:absolute;left:0;bottom:0;height:2px;background:var(--primary);opacity:0.7}
@@ -349,12 +349,11 @@ export const WALLETS = {
 
 // Owner R1 (2026-12-05): the one undo snackbar for every screen. `msg` / `act` are the screen's own
 // string spans; `bottom` is the gap to the frame bottom (above the tab bar on a phone, 24 px on desktop).
-// A FAB on the same screen moves up to fabAboveSnack(bottom) while the snackbar shows. With act = '' it is a
-// plain success line (no action, no timer bar).
+// A FAB on the same screen moves up to fabAboveSnack(bottom) while the snackbar shows.
 export const SNACK_H = 52
 // The message is one line (cut with an ellipsis, R1 allows it), so the snackbar is always SNACK_H tall.
 // Nothing sits under it: the scroll area ends 8 px above it (a real list scrolls; the frame clips there).
 const SNACK_CLEAR = `<script>addEventListener('load',()=>document.fonts.ready.then(()=>{const s=document.querySelector('.snack');if(!s)return;const t=s.getBoundingClientRect().top-8;for(const d of document.querySelectorAll('[data-screen],.content')){const r=d.getBoundingClientRect();if(r.bottom>t&&r.top<t)d.style.clipPath='inset(0 0 '+Math.ceil(r.bottom-t)+'px 0)'}}))</script>`
 export const snackbar = (msg, act, { bottom, timer = 0.62, btn = 44 }) =>
-  `<style>.device:has(.snack) .fab{bottom:${fabAboveSnack(bottom)}px!important}</style>${SNACK_CLEAR}<div data-ov data-float class="snack" role="status" style="bottom:${bottom}px"><span class="snack-msg">${msg}</span>${act ? `<button type="button" class="btn ghost snack-act" style="min-height:${btn}px">${act}</button><i class="snack-timer" style="width:${Math.round(timer * 100)}%"></i>` : ''}</div>`
+  `<style>.device:has(.snack) .fab{bottom:${fabAboveSnack(bottom)}px!important}</style>${SNACK_CLEAR}<div data-ov data-float class="snack" role="status" style="bottom:${bottom}px"><span class="snack-msg">${msg}</span><button type="button" class="btn ghost snack-act" style="min-height:${btn}px">${act}</button><i class="snack-timer" style="width:${Math.round(timer * 100)}%"></i></div>`
 export const fabAboveSnack = (bottom) => bottom + SNACK_H + 8

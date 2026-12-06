@@ -20,7 +20,7 @@ import {
   earnings,
   errorCard,
   offlineStrip,
-  confirmedSnack,
+  confirmedToast,
 } from './blocks.mjs'
 
 const TITLE = 'Дашборд'
@@ -227,7 +227,7 @@ export function frames() {
       'drop-confirmed-375',
       375,
       812,
-      phoneFrame('DROP', { state: 'confirmed', overlay: confirmedSnack(50 + 34 + 8) }),
+      phoneFrame('DROP', { state: 'confirmed', overlay: confirmedToast(true, 50 + 34 + 16) }),
     ),
   )
   out.push(
@@ -235,7 +235,7 @@ export function frames() {
       'drop-confirmed-1440',
       1440,
       900,
-      deskFrame('DROP', { state: 'confirmed', overlay: confirmedSnack(24) }),
+      deskFrame('DROP', { state: 'confirmed', overlay: confirmedToast(false, 24) }),
       {
         dpr: 1,
       },

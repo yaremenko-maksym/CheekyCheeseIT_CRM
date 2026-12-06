@@ -249,7 +249,7 @@ approvals key / value grid; «Частка: 10%» → «Частка 10 %».
   client; the key fact large: «Ваша частка» as a «Було / Стане» pair (8 % struck, 10 %), because the card
   itself is the confirm (owner 2026-12-05, one click); then a label/value grid (Пропонує, Сеньйор); actions
   right-aligned at the bottom, «Відхилити» left of «Підтвердити» (primary). After «Підтвердити» the card leaves
-  and a success snackbar «Частку підтверджено» shows (no undo; `drop-confirmed-375`, `drop-confirmed-1440`).
+  and a success toast «Частку підтверджено» shows in today's toast style (owner 2026-12-06: only undo uses the shared snackbar; no undo; `drop-confirmed-375`, `drop-confirmed-1440`).
 - R7, empty states: a centred block (one line of text, one button) inside the card. On the phone the FAB is
   hidden while the list is empty, so only the empty state's «Додати дохід» offers the action and nothing
   overlaps the card.
