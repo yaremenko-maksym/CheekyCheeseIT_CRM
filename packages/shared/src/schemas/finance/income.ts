@@ -493,13 +493,20 @@ export type SalaryMonthGapQuery = z.infer<typeof salaryMonthGapQuerySchema>
 // (the cron never writes any other currency for these rows). `projectId` /
 // `projectName` are set for JUNIOR only (the accrual is per active
 // membership); null for HR/ACCOUNTANT.
+// Manager-role plan PR 5c, owner decision 2026-12-06 ("every junior MUST have a salary"): a
+// JUNIOR the AC 2 rule resolves no amount for (no `monthlySalary`, no override shared by every
+// active project) gets no SALARY row and is listed here with `expectedAmount: null` and reason
+// `MISSING_MONTHLY_SALARY` — never a guessed amount. `reason` is null on every other entry.
+export const salaryMonthGapReasonSchema = z.enum(['MISSING_MONTHLY_SALARY'])
+export type SalaryMonthGapReason = z.infer<typeof salaryMonthGapReasonSchema>
 export const salaryMonthGapReceiverSchema = z.object({
   userId: z.string().uuid(),
   displayName: z.string(),
   role: z.enum(['HR', 'JUNIOR']),
-  expectedAmount: z.number(),
+  expectedAmount: z.number().nullable(),
   projectId: z.string().uuid().nullable(),
   projectName: z.string().nullable(),
+  reason: salaryMonthGapReasonSchema.nullable(),
 })
 export type SalaryMonthGapReceiverDto = z.infer<typeof salaryMonthGapReceiverSchema>
 

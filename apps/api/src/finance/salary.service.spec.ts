@@ -187,7 +187,7 @@ describe('SalaryService.resolveJuniorSalaryReceivers', () => {
     expect(out.map((r) => [r.monthlySalary, r.salaryOverrideConflict])).toEqual([['450.00', false]])
   })
 
-  it('differing overrides and no monthlySalary -> no receiver (nothing to write)', async () => {
+  it('differing overrides and no monthlySalary -> no receiver (no guessed amount)', async () => {
     const { svc } = makeService({
       members: [
         { user: junior({ monthlySalary: null }), project: project(override('450.00')) },
@@ -296,6 +296,7 @@ describe('SalaryService.resolveSalaryMonthGap', () => {
           expectedAmount: 200.5,
           projectId: null,
           projectName: null,
+          reason: null,
         },
         {
           userId: 'jr-1',
@@ -304,9 +305,83 @@ describe('SalaryService.resolveSalaryMonthGap', () => {
           expectedAmount: 50,
           projectId: 'p-1',
           projectName: 'Alpha',
+          reason: null,
         },
       ],
     })
+  })
+
+  // Manager-role plan PR 5c, owner decision 2026-12-06 ("every junior MUST have a salary field",
+  // SPEC-H-1 / SR-H-1 / SO1-1): a junior the AC 2 rule finds no amount for is never accrued and
+  // never silent — listed with no amount and reason MISSING_MONTHLY_SALARY.
+  const jrNoSalary = {
+    id: 'jr-9',
+    email: 'n',
+    displayName: 'N',
+    role: 'JUNIOR',
+    archivedAt: null,
+    monthlySalary: null,
+  }
+  const activeProject = (id: string, juniorSalaryOverride: string | null) => ({
+    id,
+    name: `Name ${id}`,
+    status: 'ACTIVE',
+    financeSettings: { juniorSalaryOverride },
+  })
+  const missingSalaryEntry = {
+    userId: 'jr-9',
+    displayName: 'N',
+    role: 'JUNIOR',
+    expectedAmount: null,
+    projectId: 'p-a',
+    projectName: 'Name p-a',
+    reason: 'MISSING_MONTHLY_SALARY',
+  }
+
+  it.each([
+    ['differing overrides', '800.00', '900.00'],
+    ['a partial override', '800.00', null],
+    ['a partial override, unset project first', null, '800.00'],
+    ['no override at all', null, null],
+  ])(
+    'no monthlySalary and %s -> listed with reason MISSING_MONTHLY_SALARY, never accrued',
+    async (_case, first, second) => {
+      const { svc } = makeService({
+        members: [
+          { user: jrNoSalary, project: activeProject('p-a', first) },
+          { user: jrNoSalary, project: activeProject('p-b', second) },
+        ],
+      })
+      expect(await svc.resolveJuniorSalaryReceivers()).toEqual([])
+      expect(await svc.resolveSalaryMonthGap('2026-12')).toEqual({
+        month: '2026-12',
+        missing: [missingSalaryEntry],
+      })
+    },
+  )
+
+  it('no monthlySalary but every active project agrees -> accrued at the override, reason null', async () => {
+    const { svc } = makeService({
+      members: [
+        { user: jrNoSalary, project: activeProject('p-a', '800.00') },
+        { user: jrNoSalary, project: activeProject('p-b', '800') },
+      ],
+    })
+    expect((await svc.resolveJuniorSalaryReceivers()).map((r) => r.monthlySalary)).toEqual([
+      '800.00',
+    ])
+    expect(await svc.resolveSalaryMonthGap('2026-12')).toEqual({
+      month: '2026-12',
+      missing: [{ ...missingSalaryEntry, expectedAmount: 800, reason: null }],
+    })
+  })
+
+  it('a salary-less junior with a marker (a manual part this month) is not missing', async () => {
+    const { svc } = makeService({
+      members: [{ user: jrNoSalary, project: activeProject('p-a', null) }],
+      markerReceiverIds: ['jr-9'],
+    })
+    expect(await svc.resolveSalaryMonthGap('2026-12')).toEqual({ month: '2026-12', missing: [] })
   })
 })
 

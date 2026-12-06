@@ -40,6 +40,17 @@ export type JuniorSalaryReceiver = {
 }
 
 /**
+ * Manager-role plan PR 5c, owner decision 2026-12-06 ("every junior MUST have a salary field"):
+ * a junior the AC 2 rule resolves no amount for — no `monthlySalary` and no override shared by
+ * every active project. Never accrued (no guessed amount); the gap report lists them with reason
+ * `MISSING_MONTHLY_SALARY`, so the missing figure always reaches ADMIN.
+ */
+export type JuniorWithoutSalary = Pick<
+  JuniorSalaryReceiver,
+  'id' | 'displayName' | 'projectId' | 'projectName'
+>
+
+/**
  * Salary logic that depends on the database ONLY (no shared TransactionsService
  * helpers): receiver resolution for the monthly cron, the archived-receiver
  * money-safety guard, and the month-gap report. Extracted from
@@ -265,6 +276,18 @@ export class SalaryService {
    * already loads — no extra query.
    */
   async resolveJuniorSalaryReceivers(): Promise<JuniorSalaryReceiver[]> {
+    return (await this.resolveJuniorSalaryPopulation()).receivers
+  }
+
+  /**
+   * The cron's junior population, split: `receivers` the cron accrues, `withoutSalary` the ones
+   * it must not (no resolvable amount) and the gap report must still list. One read, so the two
+   * lists can never disagree about who is an active junior.
+   */
+  async resolveJuniorSalaryPopulation(): Promise<{
+    receivers: JuniorSalaryReceiver[]
+    withoutSalary: JuniorWithoutSalary[]
+  }> {
     const activeMembers = await this.db.db.query.projectMembers.findMany({
       where: isNull(projectMembers.leftAt),
       with: {
@@ -305,26 +328,31 @@ export class SalaryService {
     }
 
     const receivers: JuniorSalaryReceiver[] = []
+    const withoutSalary: JuniorWithoutSalary[] = []
     for (const { user, projects: active } of byJunior.values()) {
       const { amount, conflict } = resolveJuniorSalaryAmount(
         user.monthlySalary,
         active.map((p) => p.financeSettings?.juniorSalaryOverride ?? null),
       )
-      // shortcut: differing overrides with no monthlySalary write nothing (as no salary did
-      // before); the gap report does not list the junior either. Owner decision brief, PR 5c.
-      if (!amount) continue
       const [first] = active
+      const project = { projectId: first!.id, projectName: first!.name }
+      // Owner decision 2026-12-06: no amount -> no row, but listed by the gap report. Before
+      // PR 5c the cron took the first active membership with a value (`override ?? monthlySalary`)
+      // and paid that project's override; a junior with neither was skipped silently.
+      if (!amount) {
+        withoutSalary.push({ id: user.id, displayName: user.displayName, ...project })
+        continue
+      }
       receivers.push({
         id: user.id,
         email: user.email,
         displayName: user.displayName,
         monthlySalary: String(amount),
-        projectId: first!.id,
-        projectName: first!.name,
+        ...project,
         salaryOverrideConflict: conflict,
       })
     }
-    return receivers
+    return { receivers, withoutSalary }
   }
 
   /**
@@ -339,7 +367,7 @@ export class SalaryService {
   async resolveSalaryMonthGap(month: string): Promise<SalaryMonthGapReportDto> {
     const [hrAccountant, juniors] = await Promise.all([
       this.resolveHrAccountantSalaryReceivers(),
-      this.resolveJuniorSalaryReceivers(),
+      this.resolveJuniorSalaryPopulation(),
     ])
 
     const expected: SalaryMonthGapReceiverDto[] = [
@@ -350,14 +378,26 @@ export class SalaryService {
         expectedAmount: Number(r.monthlySalary),
         projectId: null,
         projectName: null,
+        reason: null,
       })),
-      ...juniors.map((r) => ({
+      ...juniors.receivers.map((r) => ({
         userId: r.id,
         displayName: r.displayName,
         role: 'JUNIOR' as const,
         expectedAmount: Number(r.monthlySalary),
         projectId: r.projectId,
         projectName: r.projectName,
+        reason: null,
+      })),
+      // Owner decision 2026-12-06: listed with no amount, never a guessed one.
+      ...juniors.withoutSalary.map((r) => ({
+        userId: r.id,
+        displayName: r.displayName,
+        role: 'JUNIOR' as const,
+        expectedAmount: null,
+        projectId: r.projectId,
+        projectName: r.projectName,
+        reason: 'MISSING_MONTHLY_SALARY' as const,
       })),
     ]
 
