@@ -275,7 +275,7 @@ function DocumentsPageContent({ viewer }: { viewer: SessionUser }) {
             Non-admin roles only ever see active docs; toggle hidden for them. */}
         {isAdmin && (
           <m.div
-            initial={{ opacity: 0, y: 8 }}
+            initial={false}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.28, delay: 0.05 }}
             className="flex items-center"

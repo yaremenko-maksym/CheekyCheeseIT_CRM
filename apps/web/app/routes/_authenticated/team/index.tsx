@@ -1,3 +1,4 @@
+import { useRoutePending } from '@/hooks/use-route-pending'
 import { createFileRoute, Link, useNavigate } from '@tanstack/react-router'
 import { StickyPageHeader } from '@/components/crm/StickyPageHeader'
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
@@ -176,6 +177,8 @@ function TeamPage() {
   // count between renders ("Rendered fewer hooks than expected"). This
   // route is also gated at the layout level (see use-role-guard.ts), so
   // this remains defense-in-depth, not the only guard.
+  const { pending: routePending, showSkeleton } = useRoutePending(isLoading)
+
   if (denied) return null
 
   // ut-25 + ut-33 + ut-44: tabs for teams page — "All | Active | Archived"
@@ -249,7 +252,7 @@ function TeamPage() {
           />
         )}
 
-        {(isLoading || (teams && teams.length > 0)) && (
+        {(routePending || (teams && teams.length > 0)) && (
           <div className="flex gap-2">
             <div className="relative flex-1">
               <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
@@ -281,7 +284,7 @@ function TeamPage() {
         style={{ scrollbarGutter: 'stable' }}
       >
         <div className="space-y-6">
-          {!isLoading && teams && teams.length === 0 && (
+          {!routePending && teams && teams.length === 0 && (
             <div className="flex flex-col items-center justify-center rounded-xl border border-dashed border-border py-24 text-center">
               <Users className="h-10 w-10 text-muted-foreground/30" />
               <p className="mt-4 text-sm font-medium">
@@ -300,19 +303,19 @@ function TeamPage() {
           <m.div
             className="flex flex-col gap-1.5"
             variants={container}
-            initial="hidden"
+            initial={false}
             animate="show"
           >
-            {isLoading &&
+            {showSkeleton &&
               Array.from({ length: 4 }).map((_, i) => (
                 <Skeleton key={i} className="h-14 rounded-lg" />
               ))}
-            {!isLoading && filteredTeams.length === 0 && (teams?.length ?? 0) > 0 && (
+            {!routePending && filteredTeams.length === 0 && (teams?.length ?? 0) > 0 && (
               <p className="py-8 text-center text-sm text-muted-foreground">
                 <Trans>Нічого не знайдено — скиньте фільтри</Trans>
               </p>
             )}
-            {filteredTeams.map((team) => {
+            {(routePending ? [] : filteredTeams).map((team) => {
               // ut-39a: per-card management controls removed — all team CRUD is
               // performed from the detail page header. No need for per-team
               // RBAC computation here.

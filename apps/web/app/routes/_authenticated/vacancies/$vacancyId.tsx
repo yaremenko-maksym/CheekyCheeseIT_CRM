@@ -1,3 +1,4 @@
+import { useRoutePending } from '@/hooks/use-route-pending'
 /**
  * /vacancies/$vacancyId — task-crm-vacancies-ui §4.3. Detail page: header
  * (back link, title, status badge, status/site actions), tag row, tabs
@@ -254,9 +255,13 @@ function VacancyDetailPage() {
   // hooks than expected"). This route is also gated at the layout level
   // (see use-role-guard.ts), so this remains defense-in-depth, not the
   // only guard.
+  const { pending, showSkeleton } = useRoutePending(isLoading)
+
   if (denied) return null
 
-  if (isLoading) {
+  if (pending && !showSkeleton) return <div className="h-full" aria-busy="true" />
+
+  if (pending) {
     return (
       <div className="flex-1 min-h-0 overflow-y-auto space-y-6 px-6 pt-4 pb-6">
         <div className="flex items-center gap-3">

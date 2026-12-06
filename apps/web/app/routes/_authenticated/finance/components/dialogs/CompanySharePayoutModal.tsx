@@ -378,7 +378,7 @@ export function CompanySharePayoutModal({
     >
       <CrmDialogContent
         maxWidth="sm:max-w-lg"
-        className="max-h-[100dvh] sm:max-h-[90dvh]"
+        className="max-h-[min(90dvh,calc(var(--modal-height)-1rem))]"
         data-testid="company-share-payout-modal"
       >
         <CrmDialogHeader>

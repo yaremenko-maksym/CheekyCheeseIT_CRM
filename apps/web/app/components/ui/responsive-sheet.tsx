@@ -114,7 +114,7 @@ export function ResponsiveSheet({
           <DialogContent
             data-presentation="center"
             showCloseButton={dismissible}
-            className="flex max-h-[calc(100dvh-2rem)] flex-col"
+            className="flex max-h-[calc(var(--modal-height)-2rem)] flex-col"
           >
             {/* pr-8 keeps a long title clear of the absolutely placed close control. */}
             <DialogHeader className="pr-8">

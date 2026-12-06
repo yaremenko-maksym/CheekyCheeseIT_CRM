@@ -13,6 +13,7 @@ import userEvent from '@testing-library/user-event'
 import type { ReactElement } from 'react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { loadCatalog, I18nTestProvider } from '@/test/i18n'
+import { expectRoutePendingPhases } from '@/test/route-pending'
 
 function render(ui: ReactElement, options?: RenderOptions) {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
@@ -90,6 +91,14 @@ const ARCHIVED_VERSION_1 = {
 
 beforeEach(() => {
   apiGetMock.mockReset()
+})
+
+describe('TosEditorPage — loading', () => {
+  it('shows no skeleton before the pending delay, then the skeleton while versions load', async () => {
+    apiGetMock.mockReturnValue(new Promise(() => {}))
+    render(<TosEditorPage />)
+    await expectRoutePendingPhases()
+  })
 })
 
 describe('TosEditorPage — active version header (MUT-1: date-fns format call)', () => {

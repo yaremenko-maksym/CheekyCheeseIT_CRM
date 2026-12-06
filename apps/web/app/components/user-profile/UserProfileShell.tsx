@@ -1,3 +1,4 @@
+import { useRoutePending } from '@/hooks/use-route-pending'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useNavigate } from '@tanstack/react-router'
 import { StickyPageHeader } from '@/components/crm/StickyPageHeader'
@@ -138,7 +139,8 @@ export function UserProfileShell({ mode, userId, tab, onTabChange }: UserProfile
     }
   }, [shouldRedirectDrop, navigate])
 
-  if (!isLoading && (isError || !data)) {
+  const { pending, showSkeleton } = useRoutePending(isLoading)
+  if (!pending && (isError || !data)) {
     // DROP viewer + 403 → redirect (effect above). Render nothing while it
     // fires so the "Нет доступа" screen never flashes for a DROP. Other roles
     // keep the access-denied / not-found message unchanged.
@@ -248,7 +250,9 @@ export function UserProfileShell({ mode, userId, tab, onTabChange }: UserProfile
     <div className="flex flex-col h-full min-h-0">
       <StickyPageHeader>
         {/* Header: skeleton avatar+name while loading, real header when data arrives */}
-        {isLoading ? (
+        {pending && !showSkeleton ? (
+          <div aria-hidden className="h-16" />
+        ) : pending ? (
           <div className="flex items-center gap-3">
             <Skeleton className="h-16 w-16 rounded-full shrink-0" />
             <div className="space-y-1.5">
@@ -275,7 +279,9 @@ export function UserProfileShell({ mode, userId, tab, onTabChange }: UserProfile
         ) : null}
 
         {/* Tab bar: skeleton pills while loading, real tabs when data arrives */}
-        {isLoading ? (
+        {pending && !showSkeleton ? (
+          <div aria-hidden className="h-8" />
+        ) : pending ? (
           <div className="flex gap-2">
             {Array.from({ length: 3 }).map((_, i) => (
               <Skeleton key={i} className="h-8 w-20 rounded-full" />
@@ -384,18 +390,21 @@ export function UserProfileShell({ mode, userId, tab, onTabChange }: UserProfile
         </AlertDialogContent>
       </AlertDialog>
 
-      {!isLoading && visibleTabs.length === 0 && mode === 'view' && (
-        <div
-          className="mt-4 rounded-lg border border-border bg-muted/40 px-6 py-10 text-center"
-          data-testid="profile-no-access"
-        >
-          <p className="text-sm text-muted-foreground">
-            <Trans>
-              Немає доступу до профілю — якщо він потрібен для роботи, напишіть адміністратору
-            </Trans>
-          </p>
-        </div>
-      )}
+      {!pending &&
+        visibleTabs.length === 0 &&
+        // Stryker disable next-line ConditionalExpression: `mode === 'view'` -> true is equivalent (a loaded own profile always lists the notifications tab, so zero tabs is reachable only in view mode)
+        mode === 'view' && (
+          <div
+            className="mt-4 rounded-lg border border-border bg-muted/40 px-6 py-10 text-center"
+            data-testid="profile-no-access"
+          >
+            <p className="text-sm text-muted-foreground">
+              <Trans>
+                Немає доступу до профілю — якщо він потрібен для роботи, напишіть адміністратору
+              </Trans>
+            </p>
+          </div>
+        )}
 
       {/* Content area: skeleton while loading, real tabs when data arrives.
           task-border-reset-and-profile-shell (2026-08-16, defect б):
@@ -412,7 +421,7 @@ export function UserProfileShell({ mode, userId, tab, onTabChange }: UserProfile
           (1232px→1152px) and 1920 substantially (1712px→1152px) — verified
           via computed layout at all four widths. */}
       <div className="flex-1 min-h-0 overflow-y-auto pt-4 pb-6 min-w-0 px-6 max-w-6xl">
-        {isLoading ? (
+        {pending && !showSkeleton ? null : pending ? (
           <Skeleton className="h-64 w-full" />
         ) : (
           visibleTabs.length > 0 &&

@@ -1,0 +1,233 @@
+/**
+ * /team list through the REAL page (boundaries mocked: auth, router, axios — as in
+ * page-guards.rbac.test.tsx): the "nothing found" hint shows only for a loaded list that a
+ * search narrowed to zero, never while the teams are still pending.
+ */
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import type { TeamDto } from '@crm/shared'
+import { loadCatalog, I18nTestProvider } from '@/test/i18n'
+import { expectRoutePendingPhases, skeletonOnScreen } from '@/test/route-pending'
+import { ROUTE_PENDING_DELAY, ROUTE_PENDING_MINIMUM } from '@/hooks/use-route-pending'
+
+vi.mock('@/context/auth', () => ({
+  useAuth: () => ({
+    user: { id: 'viewer-1', role: 'ADMIN', displayName: 'Viewer' },
+    isLoading: false,
+  }),
+}))
+
+vi.mock('@tanstack/react-router', async (orig) => {
+  const real = await orig<typeof import('@tanstack/react-router')>()
+  return {
+    ...real,
+    useNavigate: () => vi.fn(),
+    Link: ({ children }: { children?: React.ReactNode }) => <a>{children}</a>,
+    createFileRoute: () => (options: unknown) => ({
+      options,
+      useSearch: () => ({}),
+      useParams: () => ({ teamId: TEAM_ID }),
+      useNavigate: () => vi.fn(),
+    }),
+  }
+})
+
+const TEAM_ID = '5d0c2c7e-0000-4000-8000-000000000001'
+
+const { teamsReply } = vi.hoisted(() => ({
+  teamsReply: { current: null as Promise<{ data: unknown }> | null },
+}))
+vi.mock('@/lib/axios', () => ({
+  api: {
+    get: vi.fn((url: string) =>
+      url.startsWith('/teams') && teamsReply.current
+        ? teamsReply.current
+        : Promise.resolve({ data: [] }),
+    ),
+    post: vi.fn(() => new Promise(() => {})),
+    patch: vi.fn(() => new Promise(() => {})),
+    delete: vi.fn(() => new Promise(() => {})),
+  },
+}))
+
+import { Route as TeamsRoute } from '../index'
+import { Route as TeamDetailRoute } from '../$teamId'
+
+const TEAM = {
+  id: TEAM_ID,
+  name: 'Alpha',
+  type: 'SENIOR',
+  createdAt: '2026-01-01T00:00:00.000Z',
+  updatedAt: '2026-01-01T00:00:00.000Z',
+  archivedAt: null,
+  members: [],
+} as unknown as TeamDto
+
+const tick = (ms: number) =>
+  act(async () => {
+    await vi.advanceTimersByTimeAsync(ms)
+  })
+
+const NOTHING_FOUND = 'Нічого не знайдено — скиньте фільтри'
+
+// The page's default (active) teams query; tests wait on its status instead of sleeping.
+const TEAMS_KEY = ['teams', { archived: 'active' }] as const
+
+function renderPage(route: unknown = TeamsRoute) {
+  const Page = (route as unknown as { options: { component: React.ComponentType } }).options
+    .component
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  const utils = render(
+    <QueryClientProvider client={client}>
+      <Page />
+    </QueryClientProvider>,
+    { wrapper: I18nTestProvider },
+  )
+  return { ...utils, client }
+}
+
+beforeEach(async () => {
+  teamsReply.current = Promise.resolve({ data: [TEAM] })
+  await loadCatalog('uk')
+})
+
+describe('/team — nothing-found hint', () => {
+  it('no teams at all: a search shows no hint (the list is empty, not filtered)', async () => {
+    teamsReply.current = Promise.resolve({ data: [] })
+    const { client } = renderPage()
+    const search = await screen.findByPlaceholderText('Пошук за назвою…')
+    await waitFor(() => expect(client.getQueryState(TEAMS_KEY)?.status).toBe('success'))
+    fireEvent.change(search, { target: { value: 'zzz' } })
+    expect(screen.queryByText(NOTHING_FOUND)).toBeNull()
+  })
+
+  it('a failed teams request shows no hint and does not break the page', async () => {
+    const failed = Promise.reject(new Error('500'))
+    failed.catch(() => {})
+    teamsReply.current = failed
+    const { client, container } = renderPage()
+    const search = await screen.findByPlaceholderText('Пошук за назвою…')
+    await waitFor(() => expect(client.getQueryState(TEAMS_KEY)?.status).toBe('error'))
+    fireEvent.change(search, { target: { value: 'zzz' } })
+    expect(screen.queryByText(NOTHING_FOUND)).toBeNull()
+    // React 19 does not rethrow a render error into the test; it unmounts the tree. A non-empty
+    // container is what proves the page survived `teams` being undefined after the failure.
+    expect(container).not.toBeEmptyDOMElement()
+  })
+
+  it('a loaded list with matches shows no hint', async () => {
+    renderPage()
+    expect(await screen.findByText('Alpha')).toBeInTheDocument()
+    expect(screen.queryByText(NOTHING_FOUND)).toBeNull()
+  })
+
+  it('a loaded non-empty list does not show the no-teams empty state', async () => {
+    renderPage()
+    await screen.findByText('Alpha')
+    expect(screen.queryByText('Команд поки немає')).toBeNull()
+  })
+
+  it('a search that matches no team shows the hint', async () => {
+    renderPage()
+    await screen.findByText('Alpha')
+    fireEvent.change(screen.getByPlaceholderText('Пошук за назвою…'), {
+      target: { value: 'zzz' },
+    })
+    expect(screen.getByText(NOTHING_FOUND)).toBeInTheDocument()
+  })
+
+  it('while the teams load, a search shows no hint', async () => {
+    teamsReply.current = new Promise(() => {})
+    renderPage()
+    await expectRoutePendingPhases()
+    fireEvent.change(screen.getByPlaceholderText('Пошук за назвою…'), {
+      target: { value: 'zzz' },
+    })
+    expect(screen.queryByText(NOTHING_FOUND)).toBeNull()
+  })
+
+  it('a slow load that lands with no match keeps the skeleton its minimum time before the hint', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance', 'Date'] })
+    try {
+      let land = (_: { data: unknown }) => {}
+      teamsReply.current = new Promise((resolve) => {
+        land = resolve
+      })
+      renderPage()
+      await tick(ROUTE_PENDING_DELAY)
+      expect(skeletonOnScreen()).toBe(true)
+      fireEvent.change(screen.getByPlaceholderText('Пошук за назвою…'), {
+        target: { value: 'zzz' },
+      })
+      await act(async () => land({ data: [TEAM] }))
+      // One tick before the minimum-duration deadline: the skeleton holds, no hint yet.
+      await tick(ROUTE_PENDING_MINIMUM - 1)
+      expect(skeletonOnScreen()).toBe(true)
+      expect(screen.queryByText(NOTHING_FOUND)).toBeNull()
+      // At the deadline the skeleton leaves and the hint replaces it.
+      await tick(1)
+      expect(skeletonOnScreen()).toBe(false)
+      expect(screen.getByText(NOTHING_FOUND)).toBeInTheDocument()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+})
+
+describe('/team — skeleton and rows are exclusive', () => {
+  const slowLoad = async (data: TeamDto[]) => {
+    let land = (_: { data: unknown }) => {}
+    teamsReply.current = new Promise((resolve) => {
+      land = resolve
+    })
+    renderPage()
+    await tick(ROUTE_PENDING_DELAY)
+    expect(skeletonOnScreen()).toBe(true)
+    await act(async () => land({ data }))
+  }
+
+  it('data landing during the skeleton hold renders no team row until the skeleton leaves', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance', 'Date'] })
+    try {
+      await slowLoad([TEAM])
+      await tick(ROUTE_PENDING_MINIMUM - 1)
+      expect(skeletonOnScreen()).toBe(true)
+      expect(screen.queryByText('Alpha')).toBeNull()
+      await tick(1)
+      expect(skeletonOnScreen()).toBe(false)
+      expect(screen.getByText('Alpha')).toBeInTheDocument()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('an empty list shows its empty state only after the skeleton leaves', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance', 'Date'] })
+    try {
+      await slowLoad([])
+      await tick(ROUTE_PENDING_MINIMUM - 1)
+      expect(skeletonOnScreen()).toBe(true)
+      expect(screen.queryByText('Команд поки немає')).toBeNull()
+      // The filter bar stays for the whole hold, so the layout does not shift under the skeleton.
+      expect(screen.getByPlaceholderText('Пошук за назвою…')).toBeInTheDocument()
+      await tick(1)
+      expect(skeletonOnScreen()).toBe(false)
+      expect(screen.queryByPlaceholderText('Пошук за назвою…')).toBeNull()
+      expect(screen.getByText('Команд поки немає')).toBeInTheDocument()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+})
+
+describe('/team/$teamId — after loading', () => {
+  it('a team that cannot be loaded leaves the skeleton for the not-found state', async () => {
+    const failed = Promise.reject(new Error('404'))
+    failed.catch(() => {})
+    teamsReply.current = failed
+    renderPage(TeamDetailRoute)
+    expect(await screen.findByTestId('team-not-found')).toBeInTheDocument()
+    expect(skeletonOnScreen()).toBe(false)
+  })
+})

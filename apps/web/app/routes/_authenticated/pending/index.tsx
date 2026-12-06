@@ -1,3 +1,4 @@
+import { useRoutePending } from '@/hooks/use-route-pending'
 /**
  * /pending — «Ждут решения» (task-pending-screen, позиция 7c). Design spec:
  * docs/design/pending-screen.md (Tier 1, `design-gate: degraded` — static
@@ -16,7 +17,7 @@ import { useLingui } from '@lingui/react/macro'
 import { createFileRoute } from '@tanstack/react-router'
 import { Briefcase, DollarSign, FileSignature, HelpCircle, Inbox } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import { Skeleton } from '@/components/ui/skeleton'
+import { ListSkeleton } from '@/components/ui/skeletons'
 import { PendingKindSection } from '@/components/pending/PendingKindSection'
 import type { PendingZone } from '@/components/pending/PendingItemRow'
 import type { PendingItemKind, PendingItemOrUnknown } from '@crm/shared'
@@ -105,6 +106,7 @@ export function focusSelectorsAfterActing(
 export function PendingPage() {
   const { t, i18n } = useLingui()
   const { mine, proposedByMe, isLoading, isError, dataUpdatedAt, refetch } = usePendingItems()
+  const { pending, showSkeleton } = useRoutePending(isLoading)
 
   // Local-dismiss on `onActed`, pruned on every fresh fetch — same pattern
   // (and same reasoning) as PendingProjectApprovalsPanel's `dismissedIds`:
@@ -152,14 +154,23 @@ export function PendingPage() {
     setFocusSelectors(null)
   }, [focusSelectors])
 
-  if (isLoading) {
+  if (pending) {
     return (
-      <div data-testid="pending-page" tabIndex={-1} className="flex h-full flex-col">
-        <div className="flex-1 space-y-2 overflow-y-auto px-4 py-5 md:px-6 md:py-6 lg:max-w-6xl lg:px-8">
-          <Skeleton className="h-16 rounded-md" data-testid="pending-loading" />
-          <Skeleton className="h-16 rounded-md" />
-          <Skeleton className="h-16 rounded-md" />
-        </div>
+      <div
+        data-testid="pending-page"
+        tabIndex={-1}
+        className="flex h-full flex-col"
+        aria-busy="true"
+      >
+        {showSkeleton && (
+          <div
+            className="flex-1 space-y-2 overflow-y-auto px-4 py-5 md:px-6 md:py-6 lg:px-8"
+            aria-hidden="true"
+            data-testid="pending-loading"
+          >
+            <ListSkeleton />
+          </div>
+        )}
       </div>
     )
   }
@@ -195,7 +206,7 @@ export function PendingPage() {
 
   return (
     <div data-testid="pending-page" tabIndex={-1} className="flex h-full flex-col">
-      <div className="flex-1 overflow-y-auto px-4 py-5 md:px-6 md:py-6 lg:max-w-6xl lg:px-8">
+      <div className="flex-1 overflow-y-auto px-4 py-5 md:px-6 md:py-6 lg:px-8">
         {isEmpty ? (
           <div
             className="flex h-full flex-col items-center justify-center gap-1 text-center"

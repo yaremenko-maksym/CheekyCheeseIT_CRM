@@ -1,3 +1,4 @@
+import { useRoutePending } from '@/hooks/use-route-pending'
 import { createFileRoute } from '@tanstack/react-router'
 import { useForm } from '@tanstack/react-form'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
@@ -225,9 +226,13 @@ function TeamDetailPage() {
   // as the earlier crash on /team/$teamId. This
   // route is also gated at the layout level (see use-role-guard.ts), so
   // this remains defense-in-depth, not the only guard.
+  const { pending, showSkeleton } = useRoutePending(isLoading)
+
   if (denied) return null
 
-  if (isLoading) {
+  if (pending && !showSkeleton) return <div className="h-full" aria-busy="true" />
+
+  if (pending) {
     return <TeamLoadingSkeleton />
   }
 
@@ -287,11 +292,11 @@ function TeamDetailPage() {
   }
 
   return (
-    <div className="flex flex-col h-full">
+    <div className="flex flex-col h-full" data-testid="team-detail-page">
       <m.div
         className="flex-1 min-h-0 overflow-y-auto space-y-6 px-6 pt-4 pb-6"
         variants={container}
-        initial="hidden"
+        initial={false}
         animate="show"
       >
         {/* Header */}

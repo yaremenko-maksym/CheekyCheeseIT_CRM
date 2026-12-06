@@ -35,6 +35,13 @@ function renderBlock(stats: SeniorEarningsStatsDto) {
   )
 }
 
+describe('EarningsStatsBlock — first paint', () => {
+  it('paints at full opacity, with no entrance fade', () => {
+    renderBlock(baseStats([{ month: '2026-05', amount: 100 }]))
+    expect(screen.getByTestId('earnings-stats-grid').parentElement?.style.opacity).toBe('1')
+  })
+})
+
 describe('EarningsStatsBlock — "Цей місяць" month-label suffix (MUT-1)', () => {
   it('appends the formatted month/year when monthlyHistory has at least one entry', () => {
     renderBlock(baseStats([{ month: '2026-05', amount: 100 }]))

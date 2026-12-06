@@ -170,11 +170,13 @@ beforeEach(async () => {
 // ── Tests ───────────────────────────────────────────────────────────────────
 
 describe('DropDashboard', () => {
-  it('renders loading skeletons while fetching', () => {
+  it('renders loading skeletons while fetching', async () => {
     useDropSummaryMock.mockReturnValue({ data: undefined, isLoading: true, isError: false })
     useDropProjectsMock.mockReturnValue({ data: undefined, isLoading: true })
     renderDashboard()
-    expect(screen.getByTestId('drop-kpi-loading')).toBeInTheDocument()
+    // A fast load must not flash the skeleton: nothing shows before the pending delay.
+    expect(screen.queryByTestId('drop-kpi-loading')).not.toBeInTheDocument()
+    expect(await screen.findByTestId('drop-kpi-loading')).toBeInTheDocument()
     expect(screen.queryByTestId('drop-kpi-grid')).not.toBeInTheDocument()
     // task-drop-sees-own-obligations, security-review round 2 (mutation-gate
     // closure): the loading grid was widened from 3 to 4 skeletons when the
@@ -211,6 +213,11 @@ describe('DropDashboard', () => {
         isError: false,
       })
       useDropProjectsMock.mockReturnValue({ data: makeDropProjects(), isLoading: false })
+    })
+
+    it('paints the KPI grid at full opacity, with no entrance fade', () => {
+      renderDashboard()
+      expect(screen.getByTestId('drop-kpi-grid').style.opacity).toBe('1')
     })
 
     it('renders 4 KPI cards in senior-style grid', () => {

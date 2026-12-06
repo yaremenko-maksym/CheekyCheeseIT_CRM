@@ -1,3 +1,4 @@
+import { useRoutePending } from '@/hooks/use-route-pending'
 /**
  * /project — JUNIOR hub «Мой проект» (round 4 redesign)
  *
@@ -138,9 +139,13 @@ function JuniorProjectHub() {
   const activeProject = projects?.[activeIdx] ?? null
   const projectId = activeProject?.id
 
+  const { pending, showSkeleton } = useRoutePending(projectsLoading)
+
   if (denied) return null
 
-  if (projectsLoading) {
+  if (pending && !showSkeleton) return <div className="h-full" aria-busy="true" />
+
+  if (pending) {
     return (
       <div className="flex flex-col h-full" data-testid="junior-hub">
         <div className="flex-1 min-h-0 overflow-y-auto px-6 pt-4 pb-6">
@@ -269,7 +274,7 @@ function HubCards({ project, projectId }: { project: ProjectDto; projectId: stri
     <m.div
       className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4"
       variants={container}
-      initial="hidden"
+      initial={false}
       animate="show"
       data-testid="junior-hub-bento"
     >

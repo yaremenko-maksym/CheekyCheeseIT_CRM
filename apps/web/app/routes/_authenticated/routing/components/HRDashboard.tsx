@@ -5,6 +5,7 @@ import { Card, CardContent } from '@/components/ui/card'
 import { Skeleton } from '@/components/ui/skeleton'
 import { KpiCard } from '@/routes/_authenticated/finance/components/KpiCards'
 import { useHrSummary } from '@/hooks/use-hr-summary'
+import { useRoutePending } from '@/hooks/use-route-pending'
 
 /**
  * HRDashboard — рекрутинг хаб-дашборд для роли HR (и ADMIN, который видит ту же
@@ -30,12 +31,13 @@ const card = {
 
 export function HRDashboard() {
   const { data: summary, isLoading, isError } = useHrSummary()
+  const { pending, showSkeleton } = useRoutePending(isLoading)
   const { t } = useLingui()
 
   return (
     <div className="flex-1 min-h-0 overflow-y-auto px-6 py-4">
       <div data-testid="hr-dashboard-hub" className="space-y-6">
-        {isLoading ? (
+        {pending && !showSkeleton ? null : pending ? (
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3" data-testid="hr-kpi-loading">
             {Array.from({ length: 3 }).map((_, i) => (
               <Skeleton key={i} className="h-28 w-full rounded-lg" />
@@ -58,7 +60,7 @@ export function HRDashboard() {
             <m.div
               className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3"
               variants={container}
-              initial="hidden"
+              initial={false}
               animate="show"
               data-testid="hr-kpi-grid"
             >

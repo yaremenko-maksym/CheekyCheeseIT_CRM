@@ -1,3 +1,4 @@
+import { useRoutePending } from '@/hooks/use-route-pending'
 import { createFileRoute, useNavigate } from '@tanstack/react-router'
 import { StickyPageHeader } from '@/components/crm/StickyPageHeader'
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
@@ -325,9 +326,13 @@ function ProjectsPage() {
   // change the hook count between renders ("Rendered fewer hooks than
   // expected"). This route is also gated at the layout level (see
   // use-role-guard.ts), so this remains defense-in-depth, not the only guard.
+  const { pending, showSkeleton } = useRoutePending(isLoading)
+
   if (denied) return null
 
-  if (isLoading) {
+  if (pending && !showSkeleton) return <div className="h-full" aria-busy="true" />
+
+  if (pending) {
     return (
       <div className="space-y-6">
         <div className="flex items-center justify-between">
@@ -670,7 +675,7 @@ function ProjectsPage() {
                           key={project.id}
                           variants={item}
                           layout="position"
-                          initial={{ opacity: 0, y: -6 }}
+                          initial={false}
                           animate={{ opacity: 1, y: 0 }}
                           exit={{ opacity: 0 }}
                           transition={{ duration: 0.08, ease: 'easeOut' }}

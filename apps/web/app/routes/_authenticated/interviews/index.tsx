@@ -1,3 +1,4 @@
+import { useRoutePending } from '@/hooks/use-route-pending'
 import { createFileRoute, Link, useNavigate } from '@tanstack/react-router'
 import {
   DndContext,
@@ -296,6 +297,7 @@ function InterviewsPage() {
 
   // Drop role - phase 1 (AC7): teamless SENIOR empty state. Hook order
   // is stable — `useActiveTeam` always runs; the gate just toggles render.
+  const { pending: routePending, showSkeleton } = useRoutePending(isLoading)
   const { isTeamless: isTeamlessSenior, isLoading: isTeamLoading } = useActiveTeam()
   const [rejoinDialogOpen, setRejoinDialogOpen] = useState(false)
 
@@ -341,7 +343,7 @@ function InterviewsPage() {
     <div className="flex flex-col h-full min-h-0 overflow-hidden" data-testid="interviews-page">
       <m.div
         className="px-6 pt-4 mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between shrink-0"
-        initial={{ opacity: 0, y: -12 }}
+        initial={false}
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.3 }}
       >
@@ -390,7 +392,7 @@ function InterviewsPage() {
       </m.div>
 
       <div className="flex flex-1 min-h-0 overflow-x-auto overflow-y-hidden pb-6">
-        {isLoading ? (
+        {routePending && !showSkeleton ? null : routePending ? (
           <div className="flex gap-3 px-6">
             {ACTIVE_STAGES.map((s) => (
               <div key={s} className="flex flex-col min-w-44 w-44 shrink-0 gap-2">
@@ -410,7 +412,7 @@ function InterviewsPage() {
           >
             <m.div
               className="flex gap-3 items-stretch h-full px-6"
-              initial={{ opacity: 0 }}
+              initial={false}
               animate={{ opacity: 1 }}
               transition={{ duration: 0.4, delay: 0.1 }}
             >
@@ -418,7 +420,7 @@ function InterviewsPage() {
                 <m.div
                   key={stage}
                   className="h-full"
-                  initial={{ opacity: 0, y: 16 }}
+                  initial={false}
                   animate={{ opacity: 1, y: 0 }}
                   transition={{ duration: 0.3, delay: idx * 0.05 }}
                 >
@@ -437,7 +439,7 @@ function InterviewsPage() {
                 <m.div
                   key={stage}
                   className="h-full"
-                  initial={{ opacity: 0, y: 16 }}
+                  initial={false}
                   animate={{ opacity: 1, y: 0 }}
                   transition={{ duration: 0.3, delay: (ACTIVE_STAGES.length + idx) * 0.05 }}
                 >

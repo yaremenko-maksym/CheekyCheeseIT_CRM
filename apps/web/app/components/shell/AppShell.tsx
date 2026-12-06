@@ -1,9 +1,12 @@
 import { useState, type ReactNode } from 'react'
+import { useRouterState } from '@tanstack/react-router'
 import type { SessionUser } from '@crm/shared'
+import { useRoutePending } from '@/hooks/use-route-pending'
 import { ByDevice, useDeviceClass } from '@/hooks/use-device-class'
 import { useStandalone } from '@/hooks/use-standalone'
 import { NavSidebar } from '@/components/crm/nav-sidebar'
 import { MobileTabBar } from './MobileTabBar'
+import { PageSkeleton } from './ShellLoading'
 import { TabletRail } from './TabletRail'
 import { TopBar, type TopBarSlots } from './TopBar'
 import { SHELL_CONTENT_CLASS, SHELL_CONTENT_ID, readCollapsed, writeCollapsed } from './shell-ids'
@@ -35,6 +38,16 @@ export function AppShell({
   const standalone = useStandalone()
   useEdgeSwipeBack(standalone && device === 'mobile')
   const [collapsed, setCollapsed] = useState(readCollapsed)
+  // A page change waiting on the router (session check, loaders) keeps the old match rendered
+  // while the top bar already names the new page: past the pending delay the content area shows
+  // the generic skeleton instead. Search-only changes keep their page.
+  const changingPage = useRouterState({
+    select: (s) =>
+      s.location.pathname !== s.resolvedLocation?.pathname &&
+      // Stryker disable next-line ConditionalExpression: outside 'pending' the router has already set resolvedLocation to location (one batch on resolve), so the pathnames only differ while pending
+      s.status === 'pending',
+  })
+  const { showSkeleton } = useRoutePending(changingPage)
 
   const toggleCollapsed = () =>
     setCollapsed((prev) => {
@@ -75,10 +88,19 @@ export function AppShell({
           data-testid="app-content"
           // Programmatic focus target (a dismissed toast returns focus here), never a Tab stop.
           tabIndex={-1}
+          aria-busy={changingPage || undefined}
           className={SHELL_CONTENT_CLASS}
           style={{ scrollbarGutter: 'stable' }}
         >
-          {children}
+          {showSkeleton ? <PageSkeleton data-testid="route-pending-skeleton" /> : null}
+          {/* Hidden, not unmounted: a cancelled navigation returns to the page as it was. */}
+          <div
+            hidden={showSkeleton}
+            className="mx-auto flex h-full w-full min-w-0 max-w-6xl flex-col"
+            data-testid="app-page"
+          >
+            {children}
+          </div>
         </main>
       </div>
       <ByDevice

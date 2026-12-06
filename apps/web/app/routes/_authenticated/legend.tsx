@@ -1,3 +1,4 @@
+import { useRoutePending } from '@/hooks/use-route-pending'
 import { createFileRoute, useNavigate } from '@tanstack/react-router'
 import { PageHeader } from '@/components/crm/StickyPageHeader'
 import { m } from 'motion/react'
@@ -60,9 +61,11 @@ function LegendPage() {
 
   const { data: legend, isLoading: legendLoading } = useLegend(projectId, !denied && !!projectId)
 
-  if (denied) return null
+  const { pending, showSkeleton } = useRoutePending(
+    projectsLoading || (!!projectId && legendLoading),
+  )
 
-  const isLoading = projectsLoading || (!!projectId && legendLoading)
+  if (denied) return null
 
   return (
     <div className="flex flex-col h-full" data-testid="legend-page">
@@ -81,7 +84,7 @@ function LegendPage() {
 
       <div className="flex-1 min-h-0 overflow-y-auto px-6 pt-4 pb-6">
         <div className="space-y-6">
-          {isLoading && (
+          {pending && showSkeleton && (
             <div className="space-y-4">
               <Skeleton className="h-40 w-full rounded-lg" />
               <Skeleton className="h-40 w-full rounded-lg" />
@@ -89,15 +92,15 @@ function LegendPage() {
             </div>
           )}
 
-          {!isLoading && !projectId && (
+          {!pending && !projectId && (
             <div className="flex flex-col items-center justify-center py-16 text-muted-foreground">
               <BookOpen className="h-10 w-10 mb-3 opacity-40" />
               <p className="text-sm">{t`Вас ще не додали до проєкту.`}</p>
             </div>
           )}
 
-          {!isLoading && projectId && (
-            <m.div className="space-y-4" variants={container} initial="hidden" animate="show">
+          {!pending && projectId && (
+            <m.div className="space-y-4" variants={container} initial={false} animate="show">
               {/* Desktop ≥1024px: persona | cover story in 2-column grid (spec §4.2) */}
               <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
                 <m.div variants={card}>

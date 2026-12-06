@@ -1,3 +1,4 @@
+import { useRoutePending } from '@/hooks/use-route-pending'
 import { useState } from 'react'
 import { createFileRoute, Link } from '@tanstack/react-router'
 import { useForm } from '@tanstack/react-form'
@@ -211,8 +212,10 @@ function SourceDetailPage() {
   const { stateLabel, reasonLabel, profileSummaryText } = useSourceHealthLabels()
   const fmt = useDateTime()
 
+  const { pending, showSkeleton } = useRoutePending(isLoading)
+
   return (
-    <div className="flex max-w-3xl flex-col gap-5" data-testid="job-source-detail">
+    <div className="flex w-full max-w-3xl flex-col gap-5" data-testid="job-source-detail">
       <Link
         to="/admin/sources"
         data-testid="back-button"
@@ -222,7 +225,7 @@ function SourceDetailPage() {
         <Trans>Усі джерела</Trans>
       </Link>
 
-      {isLoading && (
+      {pending && showSkeleton && (
         <div className="space-y-3">
           <Skeleton className="h-8 w-56" />
           <Skeleton className="h-24 w-full" />
@@ -230,13 +233,13 @@ function SourceDetailPage() {
         </div>
       )}
 
-      {isError && !isLoading && (
+      {isError && !pending && (
         <p role="alert" className="text-sm text-destructive" data-testid="job-source-detail-error">
           <Trans>Не вдалося завантажити джерело.</Trans>
         </p>
       )}
 
-      {!isLoading && !isError && data && (
+      {!pending && !isError && data && (
         <>
           <header className="flex flex-col gap-2">
             <div className="flex flex-wrap items-center gap-2">

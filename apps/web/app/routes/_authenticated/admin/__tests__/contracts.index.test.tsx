@@ -6,14 +6,16 @@
 import { render, screen } from '@testing-library/react'
 import { describe, expect, it, vi, beforeEach } from 'vitest'
 import { loadCatalog, I18nTestProvider } from '@/test/i18n'
+import { expectRoutePendingPhases } from '@/test/route-pending'
 
 vi.mock('@tanstack/react-router', () => ({
   Link: ({ children }: { children?: React.ReactNode }) => <a>{children}</a>,
   createFileRoute: () => (options: unknown) => ({ options }),
 }))
 
+let query: { data: unknown; isLoading: boolean } = { data: [], isLoading: false }
 vi.mock('@tanstack/react-query', () => ({
-  useQuery: () => ({ data: [], isLoading: false }),
+  useQuery: () => query,
 }))
 
 vi.mock('@/lib/axios', () => ({ api: { get: vi.fn() } }))
@@ -28,7 +30,15 @@ function renderPage() {
 
 describe('/admin/contracts — template cards', () => {
   beforeEach(async () => {
+    query = { data: [], isLoading: false }
     await loadCatalog('uk')
+  })
+
+  it('shows no skeleton before the pending delay, then the skeleton while templates load', async () => {
+    query = { data: undefined, isLoading: true }
+    renderPage()
+    await expectRoutePendingPhases()
+    expect(screen.queryByTestId(/^contract-template-card-/)).toBeNull()
   })
 
   it('renders exactly the HR, SENIOR, JUNIOR, DROP and MANAGER cards, in that order', () => {

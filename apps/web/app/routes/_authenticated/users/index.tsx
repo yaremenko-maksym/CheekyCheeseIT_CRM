@@ -1,3 +1,4 @@
+import { useRoutePending } from '@/hooks/use-route-pending'
 import { createFileRoute } from '@tanstack/react-router'
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { m } from 'motion/react'
@@ -200,6 +201,7 @@ function UsersPageContent({
     { value: 'role', label: t`За роллю` },
     { value: 'createdAt', label: t`За датою додавання` },
   ]
+  const { pending: routePending, showSkeleton } = useRoutePending(isLoading)
   const hasActiveFilters = searchQuery.trim() !== '' || roleFilter !== 'ALL'
 
   return (
@@ -261,7 +263,7 @@ function UsersPageContent({
               Same shape as projects + team toolbars (Search input, per-page
               filters, sort dropdown + direction toggle button). */}
           <m.div
-            initial={{ opacity: 0, y: 8 }}
+            initial={false}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.28, delay: 0.05 }}
           >
@@ -334,7 +336,7 @@ function UsersPageContent({
 
           {/* Table (sort header + rows) */}
           <m.div
-            initial={{ opacity: 0 }}
+            initial={false}
             animate={{ opacity: 1 }}
             transition={{ duration: 0.28, delay: 0.1 }}
           >
@@ -343,7 +345,7 @@ function UsersPageContent({
                 {/* ut-19: column headers removed — rows are self-describing
                     (avatar / name+email, role badge, date). Sort controls
                     stay in the filter bar above. */}
-                {isLoading ? (
+                {routePending && !showSkeleton ? null : routePending ? (
                   <div className="space-y-2">
                     {Array.from({ length: 6 }).map((_, i) => (
                       <div
@@ -379,7 +381,7 @@ function UsersPageContent({
                     {filtered.map((u) => (
                       <m.div
                         key={u.id}
-                        initial={{ opacity: 0, y: -6 }}
+                        initial={false}
                         animate={{ opacity: 1, y: 0 }}
                         transition={{ duration: 0.08, ease: 'easeOut' }}
                       >

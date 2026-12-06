@@ -215,7 +215,8 @@ export function BottomSheet({
       <Drawer.VirtualKeyboardProvider>
         <Drawer.Portal>
           <Drawer.Backdrop className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm transition-opacity duration-300 data-[ending-style]:opacity-0 data-[starting-style]:opacity-0 motion-reduce:transition-none" />
-          <Drawer.Viewport className="fixed inset-0 z-50 flex items-end">
+          {/* Ends above the mobile tab bar when the shell shows one (--sheet-bottom, globals.css). */}
+          <Drawer.Viewport className="fixed inset-x-0 top-0 bottom-[var(--sheet-bottom,0px)] z-50 flex items-end">
             <Drawer.Popup
               data-presentation="bottom"
               data-state={
@@ -226,8 +227,9 @@ export function BottomSheet({
               }
               className={cn(
                 // Stryker disable next-line StringLiteral: pure layout and surface (flex/width/radius/colour); happy-dom computes no layout, so no test can tell these classes apart from none.
-                'flex max-h-[calc(100dvh-env(safe-area-inset-top)-0.5rem)] w-full flex-col rounded-t-xl border-t border-border bg-card text-card-foreground shadow-xl outline-none',
-                snapPoints && 'h-[calc(100dvh-env(safe-area-inset-top)-0.5rem)]',
+                'flex max-h-[calc(100dvh-env(safe-area-inset-top)-0.5rem-var(--sheet-bottom,0px))] w-full flex-col rounded-t-xl border-t border-border bg-card text-card-foreground shadow-xl outline-none',
+                snapPoints &&
+                  'h-[calc(100dvh-env(safe-area-inset-top)-0.5rem-var(--sheet-bottom,0px))]',
                 // Stryker disable next-line StringLiteral: visual position only; Base UI resolves the snap offset itself (asserted through --drawer-snap-point-offset), happy-dom applies no transform.
                 '[transform:translateY(calc(var(--drawer-snap-point-offset,0px)_+_var(--drawer-swipe-movement-y,0px)))]',
                 // A fixed-height sheet slides down by the snap offset; the same padding keeps the footer
@@ -268,8 +270,9 @@ export function BottomSheet({
                   className={cn(
                     // Stryker disable next-line StringLiteral: pure layout (scroll container sizing and padding); happy-dom computes no layout or overflow.
                     'min-h-0 flex-1 overflow-y-auto overscroll-contain px-4',
-                    // Stryker disable next-line StringLiteral: bottom padding only (safe-area inset without a footer); happy-dom has no safe-area or layout.
-                    footer ? 'pb-4' : 'pb-[max(1rem,env(safe-area-inset-bottom))]',
+                    footer
+                      ? 'pb-4'
+                      : 'pb-[max(1rem,var(--sheet-safe-bottom,env(safe-area-inset-bottom)))]',
                   )}
                 >
                   {children}
@@ -277,7 +280,7 @@ export function BottomSheet({
                 {footer ? (
                   <div
                     data-slot="sheet-footer"
-                    className="shrink-0 border-t border-border bg-card px-4 pt-3 pb-[calc(0.75rem+max(env(safe-area-inset-bottom),var(--drawer-keyboard-inset,0px)))]"
+                    className="shrink-0 border-t border-border bg-card px-4 pt-3 pb-[calc(0.75rem+max(var(--sheet-safe-bottom,env(safe-area-inset-bottom)),calc(var(--drawer-keyboard-inset,0px)-var(--sheet-bottom,0px))))]"
                   >
                     {footer}
                   </div>

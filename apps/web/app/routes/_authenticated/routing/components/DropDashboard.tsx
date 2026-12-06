@@ -1,3 +1,4 @@
+import { useRoutePending } from '@/hooks/use-route-pending'
 import { useMemo, useState } from 'react'
 import { m } from 'motion/react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
@@ -137,6 +138,7 @@ export function DropDashboard() {
   }
 
   const isLoading = summaryLoading || projectsLoading
+  const { pending, showSkeleton } = useRoutePending(isLoading)
   const isError = summaryError
   // Destructured to a plain identifier (not `summary.pendingObligationCount`
   // inline) so Lingui's `plural()` macro extracts the SAME ICU placeholder
@@ -147,7 +149,7 @@ export function DropDashboard() {
   return (
     <div className="flex-1 min-h-0 overflow-y-auto px-6 py-4">
       <div data-testid="drop-dashboard-hub" className="space-y-6">
-        {isLoading ? (
+        {pending && !showSkeleton ? null : pending ? (
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4" data-testid="drop-kpi-loading">
             {Array.from({ length: 4 }).map((_, i) => (
               <Skeleton
@@ -178,7 +180,7 @@ export function DropDashboard() {
             <m.div
               className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4"
               variants={container}
-              initial="hidden"
+              initial={false}
               animate="show"
               data-testid="drop-kpi-grid"
             >

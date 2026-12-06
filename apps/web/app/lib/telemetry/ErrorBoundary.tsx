@@ -54,7 +54,7 @@ export class TelemetryErrorBoundary extends Component<
   render(): ReactNode {
     if (!this.state.hasError) return this.props.children
     return (
-      <div className="flex min-h-screen flex-col items-center justify-center gap-4 bg-background px-4 text-center">
+      <div className="flex min-h-dvh flex-col items-center justify-center gap-4 bg-background px-4 text-center">
         <p className="text-lg font-semibold text-foreground">
           <Trans>Щось пішло не так</Trans>
         </p>

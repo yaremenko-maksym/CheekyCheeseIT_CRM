@@ -48,8 +48,8 @@ describe('SheetContent', () => {
     { side: undefined, edge: 'right-0' },
     { side: 'right', edge: 'right-0' },
     { side: 'left', edge: 'left-0' },
-    { side: 'top', edge: 'top-0' },
-    { side: 'bottom', edge: 'bottom-0' },
+    { side: 'top', edge: 'top-[var(--safe-top)]' },
+    { side: 'bottom', edge: 'bottom-[var(--modal-bottom)]' },
   ] as const)('anchors to the $edge edge (side $side)', ({ side, edge }) => {
     expect(renderSheet(side)).toHaveClass(edge)
   })

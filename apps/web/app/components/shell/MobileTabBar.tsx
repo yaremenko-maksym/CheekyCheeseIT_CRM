@@ -44,12 +44,17 @@ export function MobileTabBar({ user, quickAdd, uploads, avatarEnabled }: MobileT
   return (
     <>
       {quickAdd || uploads ? (
-        <div className="pointer-events-none fixed inset-x-0 bottom-[calc(50px+var(--safe-bottom)+16px)] z-40 [&>*]:pointer-events-auto">
+        <div className="pointer-events-none fixed inset-x-0 bottom-[calc(var(--mobile-tab-height)+var(--safe-bottom)+16px)] z-40 [&>*]:pointer-events-auto">
           {uploads}
           {quickAdd}
         </div>
       ) : null}
-      <nav aria-label={t`Основна навігація`} data-testid="mobile-tab-bar" className={TAB_BAR_CLASS}>
+      <nav
+        aria-label={t`Основна навігація`}
+        data-testid="mobile-tab-bar"
+        data-shell-tab-bar=""
+        className={TAB_BAR_CLASS}
+      >
         <ul className={TAB_BAR_ROW_CLASS}>
           {tabs.map((item) => {
             const label = i18n._(item.label)
