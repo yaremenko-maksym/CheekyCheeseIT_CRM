@@ -166,6 +166,7 @@ export function PublicInvoicePage({ transactionId }: { transactionId: string }) 
     retry: false,
     staleTime: 60_000,
     // 'online' (the default) pauses a request made offline: a retry would then show the skeleton until reconnection.
+    // Stryker disable next-line StringLiteral: query-core's canFetch() pauses only for the exact value 'online', so an empty string behaves as 'always' (equivalent mutant); the offline tests kill the removal of the option.
     networkMode: 'always',
   })
   // A retry of a never-successful query resets it to `pending`; keep the notice
