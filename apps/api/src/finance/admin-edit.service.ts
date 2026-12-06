@@ -449,18 +449,20 @@ export class AdminEditService {
         // `before`. The lock sits here, after the `pending_obligations` UPDATE above and right
         // before the `transactions` UPDATE: the order `settleByCompany` and the cascade take.
         const periodMonthMoved = periodPatch.periodMonth !== undefined
-        const [lockedShare] = periodMonthMoved
-          ? await dbtx
-              .select({
-                managerId: transactions.managerId,
-                managerSharePercent: transactions.managerSharePercent,
-                managerSharePercentSource: transactions.managerSharePercentSource,
-              })
-              .from(transactions)
-              .where(eq(transactions.id, id))
-              .for('update')
-              .limit(1)
-          : []
+        const lockedShare = periodMonthMoved
+          ? (
+              await dbtx
+                .select({
+                  managerId: transactions.managerId,
+                  managerSharePercent: transactions.managerSharePercent,
+                  managerSharePercentSource: transactions.managerSharePercentSource,
+                })
+                .from(transactions)
+                .where(eq(transactions.id, id))
+                .for('update')
+                .limit(1)
+            )[0]
+          : undefined
         const managerShare = await resnapshotManagerShare(
           dbtx,
           { ...tx, ...lockedShare },

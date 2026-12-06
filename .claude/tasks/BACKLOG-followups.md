@@ -9065,3 +9065,49 @@ not refused at the API; decide whether it should be (with the archived-user refu
 **Verify:** (a) the comment names both branches; (b) a decision is recorded, and if refused, a unit test pins it.
 
 Sources: PR #1559 review rounds 9 and 13.
+
+## 504. Web UI for manager salary-expense attribution (2026-12-06)
+
+**Open (low, Coder).** PR #1598 ships the API only. The web app needs: (a) the scope and category selectors on
+the company expense form (today a missing scope books GENERAL and a missing category OTHER), (b) a visible flag when the attribution resolver saw conflicting
+managers for a junior, (c) the ADMIN row-edit control that calls the transaction manager-attribution endpoint,
+and (d) the salary-month gap report showing the `MISSING_MONTHLY_SALARY` reason with a null expected amount.
+**Verify:** each of (a)-(d) is reachable in the UI for ADMIN and hidden for other roles; an E2E or component
+test pins the gap reason display.
+
+Sources: PR #1598 review round 1 (SPEC-M findings), task-1598-fix2.
+
+## 505. CD-1: project-membership writers outside the attribution lock order (2026-12-06)
+
+**Open (low, Coder).** Junior salary attribution reads project memberships and the project manager inside the
+salary insert transaction without locking them. Memberships are written by ADMIN, HR and MANAGER through the
+project-members service, and the project manager by the project service; a write that commits between the
+read and the insert changes nothing already booked but can attribute that month's salary to the previous
+manager. Decide whether the read takes a share lock on the membership rows, or the race is accepted and
+documented.
+**Verify:** a decision is recorded; if locked, a unit test pins the lock and the concurrency design names every
+membership writer.
+
+Sources: PR #1598 review round 1 (CD-1 in Concurrency design), task-1598-fix2 item 6.
+
+## 506. Make monthlySalary required for JUNIOR (2026-12-06)
+
+**Open (medium, Coder).** Owner decision (A3, 2026-12-06): every junior must have a monthly salary. PR #1598
+only stops accruing a guessed amount and lists such juniors in the salary-month gap report with reason
+`MISSING_MONTHLY_SALARY`. A separate PR makes the field required: Zod validation on create and role change to
+JUNIOR, a data check for existing juniors without a salary, and the UI form change.
+**Verify:** creating or switching a user to JUNIOR without monthlySalary is refused with a typed error (unit +
+integration 400); the gap report has no `MISSING_MONTHLY_SALARY` rows on a clean seed.
+
+Sources: owner decision 2026-12-06 in task-1598-fix2; PR #1598.
+
+## 507. History for project memberships and the project manager (2026-12-06)
+
+**Open (low, Coder/Architect).** Salary attribution for a past month filters memberships by their join and
+leave dates, but project status and the project manager have no history: a re-run or a late salary for an
+old month uses the current project manager and status. Decide whether to keep a manager/status history table
+(or snapshot on membership change) so attribution for a past month uses the values of that month.
+**Verify:** a decision is recorded (ADR or backlog note); if built, a unit test attributes a past month to the
+manager of that month after the manager changed.
+
+Sources: PR #1598 review round 1, task-1598-fix2 item 2.

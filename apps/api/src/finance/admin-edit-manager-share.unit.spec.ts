@@ -77,6 +77,8 @@ function makeCtx(row: Record<string, unknown>, locked?: Record<string, unknown>)
   // The write order inside the edit transaction: which table each UPDATE hits, and the row lock.
   const ops: string[] = []
   const lockModes: string[] = []
+  // The columns the locked re-read selects (the snapshot it replaces).
+  const selected: string[][] = []
   // CR-L-1 / SR-L-1: the snapshot columns as they are under the row lock (default: as read).
   const lockedRow = locked ?? {
     managerId: tx.managerId,
@@ -104,17 +106,20 @@ function makeCtx(row: Record<string, unknown>, locked?: Record<string, unknown>)
       },
       teamMembers: { findMany: vi.fn(async () => []) },
     },
-    select: vi.fn(() => ({
-      from: () => ({
-        where: () => ({
-          for: (mode: string) => {
-            lockModes.push(mode)
-            ops.push('lock')
-            return { limit: async () => [lockedRow] }
-          },
+    select: vi.fn((projection: Record<string, unknown>) => {
+      selected.push(Object.keys(projection))
+      return {
+        from: () => ({
+          where: () => ({
+            for: (mode: string) => {
+              lockModes.push(mode)
+              ops.push('lock')
+              return { limit: async () => [lockedRow] }
+            },
+          }),
         }),
-      }),
-    })),
+      }
+    }),
     update: vi.fn((table: unknown) => ({
       set: (set: Record<string, unknown>) => ({
         where: () => {
@@ -171,7 +176,7 @@ function makeCtx(row: Record<string, unknown>, locked?: Record<string, unknown>)
     inserts
       .filter((v) => v.action === 'AMOUNT_OR_RECEIVER_CHANGE')
       .map((v) => v.metadata as Record<string, unknown>)
-  return { svc, updates, journal, projectsFindFirst, ops, lockModes }
+  return { svc, updates, journal, projectsFindFirst, ops, lockModes, selected }
 }
 
 describe('AdminEditService.adminUpdateTransaction — manager share snapshot (PR 5a)', () => {
@@ -220,6 +225,9 @@ describe('AdminEditService.adminUpdateTransaction — manager share snapshot (PR
     const ctx = makeCtx({ type: 'SENIOR_INCOME', status: 'PENDING' }, ADMIN_SET)
     await ctx.svc.adminUpdateTransaction(TX_ID, { txDate: '2026-12-02' }, ADMIN)
     expect(ctx.lockModes).toEqual(['update'])
+    expect(ctx.selected).toEqual([
+      ['managerId', 'managerSharePercent', 'managerSharePercentSource'],
+    ])
     expect(ctx.journal()[0]!.managerShare).toEqual({ before: ADMIN_SET, after: CURRENT })
     expect(ctx.updates.at(-1)).toMatchObject({ periodMonth: '2026-12', ...CURRENT })
   })
