@@ -855,7 +855,7 @@ export function frames() {
       receipt: 'done',
       lead: 'Закрити',
       locked: true,
-      footer: FOOT.inflight(),
+      footer: FOOT.inflight('Зберегти'),
     }),
   )
   f.push(...listFrames())
@@ -1136,7 +1136,7 @@ export function frames() {
       ...ADMIN_EDIT,
       lead: 'Закрити',
       locked: true,
-      footer: FOOT.inflight(),
+      footer: FOOT.inflight('Зберегти зміни'),
     }),
   )
   // Senior edit = today's EditSeniorIncomeDialog: the rejection panel, the project as text, amount +
