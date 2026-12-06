@@ -84,6 +84,8 @@ const glyphs = (page) =>
     for (const el of document.querySelectorAll('body *')) {
       const cs = getComputedStyle(el)
       if (cs.textOverflow !== 'ellipsis' || el.closest('[data-note],.cap,.label-note')) continue
+      // SOL-G-6: painted only when the box is visible and clips horizontally (and its content overflows it).
+      if (cs.visibility !== 'visible' || !['hidden', 'clip'].includes(cs.overflowX)) continue
       if (el.scrollWidth > el.clientWidth + 1)
         out.ell.push(`(painted) ${el.textContent.trim().slice(0, 40)}`)
     }
@@ -93,7 +95,9 @@ const glyphs = (page) =>
 {
   const t = await browser.newPage()
   await t.setContent(
-    '<div><span style="display:contents">Зберігаємо…</span></div><div style="width:40px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">Довгий текст рядка</div>',
+    '<div><span style="display:contents">Зберігаємо…</span></div><div style="width:40px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">Довгий текст рядка</div>' +
+      // negative cases: a visible-overflow box and a hidden box paint no ellipsis
+      '<div style="width:40px;white-space:nowrap;text-overflow:ellipsis">Довгий текст рядка</div><div style="width:40px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;visibility:hidden">Довгий текст рядка</div>',
   )
   const g = await glyphs(t)
   if (g.ell.length !== 2) throw new Error(`glyph self-test failed: ${JSON.stringify(g.ell)}`)
