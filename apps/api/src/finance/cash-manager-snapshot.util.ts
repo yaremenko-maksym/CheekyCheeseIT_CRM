@@ -72,15 +72,18 @@ export function assertBatchOnOneSideOfCutoff(incomes: readonly { periodMonth: st
 
 /**
  * AC 3 (design §4.4a): who may write cash for a batch. ADMIN always; a MANAGER only when every
- * income in the batch carries his own row snapshot (never the project's current manager); anyone
- * else never. PR 7b wires it into the MANAGER
- * cash write paths and gives its refusal an error code.
+ * income in the batch is after the cutoff and carries his own row snapshot (never the project's
+ * current manager): the same batch `batchManagerSnapshot` names him on (CR-M-1). A pre-cutoff or
+ * mixed batch is ADMIN only; anyone else never. PR 7b wires it into the MANAGER cash write paths
+ * and gives its refusal an error code.
  */
 export function canWriteBatchCash(
   viewer: { id: string; role: string },
-  incomes: readonly { managerId: string | null }[],
+  incomes: readonly { managerId: string | null; periodMonth: string }[],
 ): boolean {
   if (viewer.role === 'ADMIN') return true
   if (viewer.role !== 'MANAGER' || incomes.length === 0) return false
-  return incomes.every((income) => income.managerId === viewer.id)
+  return incomes.every(
+    (income) => income.managerId === viewer.id && income.periodMonth > LEGACY_LAST_PERIOD_MONTH,
+  )
 }

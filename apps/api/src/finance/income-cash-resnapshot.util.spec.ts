@@ -85,7 +85,7 @@ describe('lockIncomeCashRowsForResnapshot (AC 6)', () => {
       { table: pendingObligations, fields: ['id'] },
       { table: transactions, fields: ['id'] },
       { table: pendingObligations, fields: ['status'], lock: 'update' },
-      { table: transactions, fields: ['status'], lock: 'update' },
+      { table: transactions, fields: ['status', 'fundingSource'], lock: 'update' },
     ])
   })
 
@@ -94,16 +94,55 @@ describe('lockIncomeCashRowsForResnapshot (AC 6)', () => {
       [],
       [{ id: 'iou-1' }, { id: 'iou-2' }],
       [{ status: 'PENDING' }, { status: 'PENDING' }],
-      [{ status: 'PENDING_PAYMENT' }, { status: 'PAID' }],
+      [
+        { status: 'PENDING_PAYMENT', fundingSource: null },
+        { status: 'PAID', fundingSource: null },
+      ],
     ])
     const error = await lockIncomeCashRowsForResnapshot(dbtx, 'tx').catch((e: unknown) => e)
     expect(codeOf(error).code).toBe('FINANCE_EDIT_INCOME_CASH_SETTLED')
   })
 
+  // CR-M-2 / SO1-4: only money that really moved freezes an IOU. A retained-share IOU is booked
+  // closed (PAID / 'RETAINED', obligation CANCELLED) and a cancelled obligation was never paid:
+  // both are record only, so they take the new snapshot like a pending one.
   it.each([
-    ['a PAID obligation', [{ status: 'PAID' }], [{ status: 'PENDING_PAYMENT' }]],
-    ['a CANCELLED obligation', [{ status: 'CANCELLED' }], [{ status: 'PENDING_PAYMENT' }]],
-    ['an IOU row already PAID', [{ status: 'PENDING' }], [{ status: 'PAID' }]],
+    [
+      'a pending IOU',
+      [{ status: 'PENDING' }],
+      [{ status: 'PENDING_PAYMENT', fundingSource: null }],
+    ],
+    [
+      'a retained-share IOU (record only)',
+      [{ status: 'CANCELLED' }],
+      [{ status: 'PAID', fundingSource: 'RETAINED' }],
+    ],
+    [
+      'a cancelled obligation',
+      [{ status: 'CANCELLED' }],
+      [{ status: 'PENDING_PAYMENT', fundingSource: null }],
+    ],
+  ])('rewrites %s (no money moved)', async (_label, obligations, rows) => {
+    const { dbtx } = makeDbtx([[], [{ id: 'iou-1' }], obligations, rows])
+    await expect(lockIncomeCashRowsForResnapshot(dbtx, 'tx')).resolves.toEqual(['iou-1'])
+  })
+
+  it.each([
+    [
+      'a PAID obligation',
+      [{ status: 'PAID' }],
+      [{ status: 'PENDING_PAYMENT', fundingSource: null }],
+    ],
+    [
+      'an IOU row settled from the company wallet',
+      [{ status: 'PENDING' }],
+      [{ status: 'PAID', fundingSource: 'COMPANY_ACCOUNT' }],
+    ],
+    [
+      'an IOU row settled by a partner (no funding marker)',
+      [{ status: 'PENDING' }],
+      [{ status: 'PAID', fundingSource: null }],
+    ],
   ])(
     'refuses with 400 FINANCE_EDIT_INCOME_CASH_SETTLED on %s',
     async (_label, obligations, rows) => {
@@ -118,7 +157,10 @@ describe('lockIncomeCashRowsForResnapshot (AC 6)', () => {
       [],
       [{ id: 'iou-1' }, { id: 'iou-2' }],
       [{ status: 'PENDING' }, { status: 'PAID' }],
-      [{ status: 'PENDING_PAYMENT' }, { status: 'PENDING_PAYMENT' }],
+      [
+        { status: 'PENDING_PAYMENT', fundingSource: null },
+        { status: 'PENDING_PAYMENT', fundingSource: null },
+      ],
     ])
     const error = await lockIncomeCashRowsForResnapshot(dbtx, 'tx').catch((e: unknown) => e)
     expect(codeOf(error).code).toBe('FINANCE_EDIT_INCOME_CASH_SETTLED')
@@ -151,8 +193,22 @@ describe('resnapshotIncomeCashRows (AC 6)', () => {
       managerSharePercentSource: 'USER_DEFAULT',
     })
     expect(sets[0]!.updatedAt).toBeInstanceOf(Date)
+    expect(sets[0]).not.toHaveProperty('periodMonth')
     // only the locked IOU rows
     expect(compileWhere(updateWheres[0]).params).toEqual(['iou-1', 'iou-2'])
+  })
+
+  // SO1-1: an IOU's period is its income's (`periodMonthAtInsert` at booking), so a period move
+  // of the income moves its IOUs too, or the manager never sees them.
+  it('moves the period with the income when the edit moved it', async () => {
+    const { dbtx, sets } = makeDbtx([])
+    await resnapshotIncomeCashRows(
+      dbtx,
+      ['iou-1'],
+      { managerId: 'm', managerSharePercent: 25, managerSharePercentSource: 'USER_DEFAULT' },
+      '2026-12',
+    )
+    expect(sets[0]).toMatchObject({ managerId: 'm', periodMonth: '2026-12' })
   })
 })
 

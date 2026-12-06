@@ -312,7 +312,7 @@ describe('AdminEditService.adminUpdateTransaction — income IOU re-snapshot cas
     vi.useRealTimers()
   })
 
-  it('a cutoff move locks the income IOUs before the row and writes them the new snapshot', async () => {
+  it('a cutoff move locks the income IOUs before the row and writes them the new snapshot and period', async () => {
     const ctx = makeCtx({})
     cashLockMock.mockImplementationOnce(async () => {
       ctx.ops.push('lock:cash')
@@ -325,6 +325,7 @@ describe('AdminEditService.adminUpdateTransaction — income IOU re-snapshot cas
       expect.anything(),
       ['iou-1', 'iou-2'],
       expect.objectContaining(CURRENT),
+      '2026-12',
     )
     expect(ctx.updates[0]).toMatchObject({ periodMonth: '2026-12', ...CURRENT })
   })

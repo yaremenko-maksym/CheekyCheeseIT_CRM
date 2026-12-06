@@ -447,9 +447,11 @@ export class AdminEditService {
         // `before`. The lock sits here, after the `pending_obligations` UPDATE above and right
         // before the `transactions` UPDATE: the order `settleByCompany` and the cascade take.
         // SO2-5: taken only when the re-snapshot applies; a type it ignores needs no lock.
-        // PR 7a (AC 6): before that lock, the income's unsettled IOUs are locked (obligation, then
-        // row: the same order) so they take the new snapshot with it; a settled one refuses the
-        // edit. `null`: the edited row is itself an IOU, which keeps its income's snapshot.
+        // PR 7a (AC 6): before that lock, the income's IOUs are locked (obligation, then row: the
+        // same order) so they take the new snapshot and period with it; one closed by real money
+        // refuses the edit. `null`: the edited row is itself an IOU, which keeps its income's
+        // snapshot. On a cascade edit the income row is already locked above; still no cycle,
+        // because settle never locks the source income.
         const periodMonthMoved = periodPatch.periodMonth !== undefined
         const resnapshotApplies = managerShareResnapshotApplies(tx, { periodMonthMoved })
         const cashRowIds =
@@ -480,7 +482,12 @@ export class AdminEditService {
           : null
         // Stryker disable next-line OptionalChaining: `managerShare` is resolved only when `cashRowIds` is set, so this `?.` never short-circuits; it exists for the type checker
         if (managerShare && cashRowIds?.length) {
-          await resnapshotIncomeCashRows(dbtx, cashRowIds, managerShare.patch)
+          await resnapshotIncomeCashRows(
+            dbtx,
+            cashRowIds,
+            managerShare.patch,
+            periodPatch.periodMonth,
+          )
         }
         // security-review PR #456 (MED-1, delete↔write TOCTOU): `tx` was read
         // before this transaction opened; re-assert `deleted_at IS NULL`

@@ -114,19 +114,35 @@ describe('assertBatchOnOneSideOfCutoff (AC 2)', () => {
 describe('canWriteBatchCash (AC 3)', () => {
   const admin = { id: 'admin', role: 'ADMIN' }
   const manager = { id: M1, role: 'MANAGER' }
+  const mine = { managerId: M1, periodMonth: '2026-12' }
 
-  it('ADMIN always', () => {
-    expect(canWriteBatchCash(admin, [{ managerId: M2 }, { managerId: null }])).toBe(true)
+  it('ADMIN always, a batch of the old model included', () => {
+    expect(
+      canWriteBatchCash(admin, [
+        { managerId: M2, periodMonth: '2026-12' },
+        { managerId: null, periodMonth: '2026-11' },
+      ]),
+    ).toBe(true)
     expect(canWriteBatchCash(admin, [])).toBe(true)
   })
 
-  it('MANAGER when every income carries his own snapshot', () => {
-    expect(canWriteBatchCash(manager, [{ managerId: M1 }, { managerId: M1 }])).toBe(true)
+  it('MANAGER when every income is after the cutoff and carries his own snapshot', () => {
+    expect(canWriteBatchCash(manager, [mine, { ...mine, periodMonth: '2027-01' }])).toBe(true)
   })
 
   it('MANAGER not when one income is another manager’s or has none', () => {
-    expect(canWriteBatchCash(manager, [{ managerId: M1 }, { managerId: M2 }])).toBe(false)
-    expect(canWriteBatchCash(manager, [{ managerId: M1 }, { managerId: null }])).toBe(false)
+    expect(canWriteBatchCash(manager, [mine, { ...mine, managerId: M2 }])).toBe(false)
+    expect(canWriteBatchCash(manager, [mine, { ...mine, managerId: null }])).toBe(false)
+  })
+
+  // CR-M-1: a batch of the old model has no manager (`batchManagerSnapshot`), so it is ADMIN
+  // only, even when every income carries his snapshot.
+  it('MANAGER not for a pre-cutoff batch (2026-11), even with his snapshot', () => {
+    expect(canWriteBatchCash(manager, [{ ...mine, periodMonth: '2026-11' }])).toBe(false)
+  })
+
+  it('MANAGER not for a batch mixing 2026-11 and 2026-12', () => {
+    expect(canWriteBatchCash(manager, [mine, { ...mine, periodMonth: '2026-11' }])).toBe(false)
   })
 
   it('MANAGER not for an empty batch', () => {
@@ -135,7 +151,7 @@ describe('canWriteBatchCash (AC 3)', () => {
 
   it('no other role, even with a matching id', () => {
     for (const role of ['SENIOR', 'JUNIOR', 'HR', 'DROP']) {
-      expect(canWriteBatchCash({ id: M1, role }, [{ managerId: M1 }])).toBe(false)
+      expect(canWriteBatchCash({ id: M1, role }, [mine])).toBe(false)
     }
   })
 })

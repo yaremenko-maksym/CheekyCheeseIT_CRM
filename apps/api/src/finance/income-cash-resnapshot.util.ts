@@ -5,6 +5,7 @@ import { apiError } from '../common/api-error'
 import { pendingObligations, transactions } from '../database/schema'
 import type { DrizzleTx } from '../database/types'
 import type { CashManagerSnapshot } from './cash-manager-snapshot.util'
+import { RETAINED_SHARE_FUNDING_SOURCE } from './retained-share.util'
 
 /**
  * The income types `bookCompanyObligations` books IOUs for (`sourceIncomeTransactionId`).
@@ -23,8 +24,11 @@ export function hasIncomeCashRows(type: string): boolean {
 /**
  * Manager-role plan PR 7a, AC 6 (PR 5a AC 4): when an ADMIN edit re-snapshots an income's manager,
  * the IOUs booked from that income (`sourceIncomeTransactionId`, the admin USDT declaration) take
- * the same snapshot in the same transaction. They must all be unsettled: a settled IOU is history,
- * so the edit is refused instead (400) and nothing is written.
+ * the same snapshot in the same transaction. An IOU that real money closed is history, so the edit
+ * is refused instead (400) and nothing is written: its obligation is `PAID` (a settle or a payout
+ * closed it), or the row itself is `PAID` by anything but retention. Record-only rows take the new
+ * snapshot like a pending one: a retained-share IOU (booked `PAID` / funding source `RETAINED`,
+ * obligation `CANCELLED`, never paid with money) and a `CANCELLED` obligation (CR-M-2 / SO1-4).
  *
  * Returns the ids to rewrite, or `null` when the edited row is itself an IOU (some
  * `pending_obligations` row points at it, e.g. a SENIOR_PENDING_PAYOUT settled in place into a
@@ -34,9 +38,11 @@ export function hasIncomeCashRows(type: string): boolean {
  * Only `sourceIncomeTransactionId` links an editable income to cash rows: an income in a payout
  * request (`payoutRequestId`) cannot be edited at all (`FINANCE_EDIT_LINKED_TO_PAYOUT_REQUEST_FORBIDDEN`).
  *
- * Locks: `pending_obligations` of the IOUs first, then the IOU rows, both before the caller locks
- * the income row: the order `settleByCompany` takes (obligation, then its IOU), so the two never
- * wait on each other in a cycle. Call it before the income's own row lock.
+ * Locks: `pending_obligations` of the IOUs first, then the IOU rows: the order `settleByCompany`
+ * takes (obligation, then its IOU), and settle never locks the source income, so the two never
+ * wait on each other in a cycle. Where the income's own row lock sits depends on the edit path:
+ * a cascade edit already holds it (`loadCascadeSnapshot` with `forUpdate`), a plain edit takes it
+ * right after this call (`AdminEditService`, the `lockedShare` select). Either order is safe.
  */
 export async function lockIncomeCashRowsForResnapshot(
   dbtx: DrizzleTx,
@@ -62,22 +68,27 @@ export async function lockIncomeCashRowsForResnapshot(
     .where(inArray(pendingObligations.sourceTransactionId, ids))
     .for('update')
   const rows = await dbtx
-    .select({ status: transactions.status })
+    .select({ status: transactions.status, fundingSource: transactions.fundingSource })
     .from(transactions)
     .where(inArray(transactions.id, ids))
     .for('update')
-  const settled =
-    obligations.some((row) => row.status !== 'PENDING') ||
-    rows.some((row) => row.status !== 'PENDING_PAYMENT')
-  if (settled) throw apiError('FINANCE_EDIT_INCOME_CASH_SETTLED', HttpStatus.BAD_REQUEST)
+  const moneyMoved =
+    obligations.some((row) => row.status === 'PAID') ||
+    rows.some((row) => row.status === 'PAID' && row.fundingSource !== RETAINED_SHARE_FUNDING_SOURCE)
+  if (moneyMoved) throw apiError('FINANCE_EDIT_INCOME_CASH_SETTLED', HttpStatus.BAD_REQUEST)
   return ids
 }
 
-/** Writes the income's new snapshot onto the rows `lockIncomeCashRowsForResnapshot` locked. */
+/**
+ * Writes the income's new snapshot onto the rows `lockIncomeCashRowsForResnapshot` locked, and its
+ * new period when the edit moved it (SO1-1): an IOU's period is its income's (`periodMonthAtInsert`
+ * at booking), so a manager who sees the income after the move sees its IOUs too.
+ */
 export async function resnapshotIncomeCashRows(
   dbtx: DrizzleTx,
   ids: readonly string[],
   snapshot: CashManagerSnapshot,
+  periodMonth?: string,
 ): Promise<void> {
   if (ids.length === 0) return
   await dbtx
@@ -86,6 +97,7 @@ export async function resnapshotIncomeCashRows(
       managerId: snapshot.managerId,
       managerSharePercent: snapshot.managerSharePercent,
       managerSharePercentSource: snapshot.managerSharePercentSource,
+      ...(periodMonth && { periodMonth }),
       updatedAt: new Date(),
     })
     .where(inArray(transactions.id, [...ids]))
