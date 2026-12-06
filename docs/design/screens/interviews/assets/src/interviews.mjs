@@ -562,8 +562,8 @@ function tabletFrame(w, h, { role, view, state, overlay }) {
   <div class="row" style="height:24px;padding:0 20px;justify-content:space-between;font-size:13px;font-weight:600;flex:none"><span>9:41 вт 17 лист.</span><span class="row" style="gap:6px">${icon('wifi', { size: 14, stroke: 2.2 })}100%</span></div>
   <div class="row grow" style="align-items:stretch;min-height:0;position:relative">${rail(role, h)}
   <section aria-label="${S.title[0]}" class="col grow" style="min-width:0">${head}
-  <div data-screen style="flex:1;min-height:0;overflow:hidden;max-width:640px">${un ? unmatchedBody(state) : listBody(state, role)}</div></section></div>
-  <div class="homebar" style="width:180px"></div>${overlay}</div>`
+  <div data-screen style="flex:1;min-height:0;overflow:hidden;max-width:640px">${un ? unmatchedBody(state) : listBody(state, role)}</div></section>${overlay}</div>
+  <div class="homebar" style="width:180px"></div></div>`
 }
 
 // ---------- Desktop: the board ----------
