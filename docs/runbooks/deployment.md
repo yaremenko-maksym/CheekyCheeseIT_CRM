@@ -847,7 +847,9 @@ close's `left_*` counts):
 Two more reasons are not part of the ordered chain: each is its own branch of the listing, on company
 IOUs with no payout link. The close counts `PAYER_UNRESOLVED` as `open_payer_unresolved` (not a `left_*`
 count); `UNLINKED_PAID` has no count in the close. `open_payer_unresolved` in the close NOTICE uses the
-same condition as the listing's `PAYER_UNRESOLVED` branch (no payout link, obligation open).
+same condition as the listing's `PAYER_UNRESOLVED` branch (no payout link, IOU open: obligation
+`PENDING`, transaction `PENDING_PAYMENT`, type `DROP_PENDING_PAYOUT` or `SENIOR_PENDING_PAYOUT`). "Open"
+means exactly that everywhere in this section.
 
 - `PAYER_UNRESOLVED`: an open company IOU with no payout link, so the payer is unknown; the close never
   writes it. When its money was touched (for example settled, then reopened), it can also be the row
