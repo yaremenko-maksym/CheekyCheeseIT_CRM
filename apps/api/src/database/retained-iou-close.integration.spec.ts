@@ -4,6 +4,7 @@
  * what it leaves (and of shares already paid twice). Run against REAL Postgres.
  *
  * Runs the ACTUAL files, not a paraphrase:
+ *   - drizzle/manual/2026-12-06_retained_iou_close_backup.sql   (creates the backup table, pre-grants)
  *   - drizzle/manual/2026-12-06_retained_iou_close.sql          (the data fix, wired into deploy)
  *   - drizzle/manual-private/2026-12-06_retained_iou_listing.sql (owner-run, read only, never wired)
  *
@@ -26,6 +27,10 @@ import * as schema from './schema'
 import { hasDatabaseUrl } from '../test/require-real-db'
 
 const FIX_PATH = path.resolve(__dirname, '../../drizzle/manual/2026-12-06_retained_iou_close.sql')
+const PREPARE_PATH = path.resolve(
+  __dirname,
+  '../../drizzle/manual/2026-12-06_retained_iou_close_backup.sql',
+)
 const LISTING_PATH = path.resolve(
   __dirname,
   '../../drizzle/manual-private/2026-12-06_retained_iou_listing.sql',
@@ -64,6 +69,9 @@ describe.skipIf(!hasDatabaseUrl())(
     let pool: Pool
     let scratchName: string
     let fixSql: string
+    let prepareSql: string
+    let noPrepareError: unknown
+    let prepareTwice: unknown
     let listingSql: string
     /** label -> { tx, ob } ids */
     const rows = new Map<string, { tx: string; ob: string }>()
@@ -308,8 +316,19 @@ describe.skipIf(!hasDatabaseUrl())(
       })
 
       fixSql = readFileSync(FIX_PATH, 'utf-8')
+      prepareSql = readFileSync(PREPARE_PATH, 'utf-8')
       listingSql = readFileSync(LISTING_PATH, 'utf-8')
       before = await snapshot()
+      // The close file never creates its backup table: without the prepare file it fails loud.
+      noPrepareError = await apply(fixSql).then(
+        () => null,
+        (e: unknown) => e,
+      )
+      await apply(prepareSql)
+      prepareTwice = await apply(prepareSql).then(
+        () => null,
+        (e: unknown) => e,
+      )
       firstRun = (await apply(fixSql)).notices
     }, 60_000)
 
@@ -322,6 +341,20 @@ describe.skipIf(!hasDatabaseUrl())(
         }
         await adminPool?.end()
       }
+    })
+
+    it('refuses to run (and writes nothing) before the prepare file created the backup table', () => {
+      expect(String((noPrepareError as Error | null)?.message)).toContain(
+        'retained iou close: backup table _retained_iou_close_backup_20261206 is missing',
+      )
+    })
+
+    it('the prepare file is idempotent; the close run marks the backup table', async () => {
+      expect(prepareTwice).toBeNull()
+      const marker = await pool.query<{ c: string | null }>(
+        `SELECT obj_description('public.${BACKUP_TABLE}'::regclass, 'pg_class') AS c`,
+      )
+      expect(marker.rows[0]!.c).not.toBeNull() // set by the close run in beforeAll
     })
 
     it('prints aggregate counts only on the first run', () => {
@@ -371,6 +404,30 @@ describe.skipIf(!hasDatabaseUrl())(
         'retained iou close: prior_run=true; already applied, skipped (closable_now=0)',
       ])
       expect(await snapshot()).toEqual(mid)
+    })
+
+    it('marks the run even when nothing is closed, so a later run never closes rows', async () => {
+      const client = await pool.connect()
+      const notices: string[] = []
+      const onNotice = (m: { message?: string }) => notices.push(m.message ?? '')
+      client.on('notice', onNotice)
+      try {
+        await client.query('BEGIN')
+        await client.query(`COMMENT ON TABLE public.${BACKUP_TABLE} IS NULL`)
+        await client.query(`DELETE FROM public.${BACKUP_TABLE}`)
+        await client.query(`UPDATE transactions SET deleted_at = now() WHERE deleted_at IS NULL`)
+        await client.query(fixSql)
+        await client.query(fixSql)
+        expect(notices).toEqual([
+          'retained iou close: prior_run=false',
+          'retained iou close: candidates=0 closed=0 left_kept_mismatch=0 open_payer_unresolved=0',
+          'retained iou close: prior_run=true; already applied, skipped (closable_now=0)',
+        ])
+      } finally {
+        await client.query('ROLLBACK')
+        client.off('notice', onNotice)
+        client.release()
+      }
     })
 
     it('the read-only listing returns the kept mismatch, the unresolved payer and the double payment', async () => {

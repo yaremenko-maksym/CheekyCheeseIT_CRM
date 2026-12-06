@@ -3078,13 +3078,38 @@ docker compose \
   < "$NBU_DAILY_RATES_FILE"
 echo "==> NBU daily rates applied successfully"
 
+# Source: apps/api/drizzle/manual/2026-12-06_retained_iou_close_backup.sql
+# Creates _retained_iou_close_backup_20261206 (class E: ids and the prior funding_source of the
+# IOUs the one-time retained IOU close changes; no grant to the app role). MUST precede the grants
+# file (GRANTS-AFTER-CREATORS): the close itself runs after the container swap and creates no
+# relation. Depends on nothing. One transaction (SET LOCAL lock_timeout). Idempotent
+# (CREATE TABLE IF NOT EXISTS). De-wire with the close file after the prod run.
+RETAINED_IOU_CLOSE_BACKUP_FILE="/opt/crm/apps/api/drizzle/manual/2026-12-06_retained_iou_close_backup.sql"
+
+if [ ! -f "$RETAINED_IOU_CLOSE_BACKUP_FILE" ]; then
+  echo "ERROR: DDL file not found at $RETAINED_IOU_CLOSE_BACKUP_FILE — scp-action may have flattened the tree."
+  ls -la /opt/crm/apps/api/drizzle/manual/ 2>/dev/null || true
+  exit 1
+fi
+
+echo "==> Applying retained IOU close backup table (one transaction, idempotent) — user=${PGUSER} db=${PGDB}"
+docker compose \
+  -f docker-compose.prod.yml \
+  -f docker-compose.ghcr.yml \
+  --env-file .env.production \
+  exec -T postgres \
+  psql -U "$PGUSER" -d "$PGDB" -v ON_ERROR_STOP=1 --single-transaction \
+  < "$RETAINED_IOU_CLOSE_BACKUP_FILE"
+echo "==> retained IOU close backup table applied successfully"
+
 # ── database privilege grants (r5 Task 1.3c) ──
 # INVARIANT: every file in this script that creates a table, view or sequence is applied
 # BEFORE this one. The multipart-salary PREPARE file (the last relation-creating file
 # that used to sit after this point: it creates salary_month_initializations) was moved
 # up in front of the job opportunities store block for exactly that reason; the store
 # DDL and its indexes file precede this block. Files applied later are the activate file (it
-# runs after the container swap by design; creates no relations) and the drop_cascade_origin
+# runs after the container swap by design; creates no relations), the one-time retained IOU
+# close (after the swap; creates no relations: its backup table file is applied above) and the drop_cascade_origin
 # marker SECOND PASS, a re-run of a file whose first application, and so its
 # CREATE TABLE IF NOT EXISTS, is far above this block. The grants
 # file names tables explicitly and fails on a missing one, so a fresh database ends the
@@ -3821,6 +3846,34 @@ else
   echo "==> drop_cascade_origin marker SECOND PASS applied successfully"
 fi
 
+# ── retained-share IOU close, ONE-TIME data-fix (owner decision 2026-12-05, after #1594) ──
+# Source: apps/api/drizzle/manual/2026-12-06_retained_iou_close.sql
+# Closes the open company IOUs booked before #1594 for a share the payer already kept
+# (transaction PAID + funding_source RETAINED, obligation CANCELLED). MUST follow the container
+# swap and the post-activation health check: the #1594 API is live, so no such row can be booked
+# again. Creates NO relation: it writes into _retained_iou_close_backup_20261206 (class E, created
+# before the grants by 2026-12-06_retained_iou_close_backup.sql) and fails loud without it; the
+# table comment is the run marker. One DO block = one transaction; lock_timeout 5s; fail-loud
+# count checks roll everything back. Runs once: later deploys print "already applied, skipped".
+# Output is aggregate counts only. De-wire into KNOWN_NOT_WIRED after the prod run.
+RETAINED_IOU_CLOSE_FILE="/opt/crm/apps/api/drizzle/manual/2026-12-06_retained_iou_close.sql"
+
+if [ ! -f "$RETAINED_IOU_CLOSE_FILE" ]; then
+  echo "ERROR: data-fix file not found at $RETAINED_IOU_CLOSE_FILE — scp-action may have flattened the tree."
+  ls -la /opt/crm/apps/api/drizzle/manual/ 2>/dev/null || true
+  exit 1
+fi
+
+echo "==> Applying retained IOU close (one-time data-fix, one transaction) — user=${PGUSER} db=${PGDB}"
+docker compose \
+  -f docker-compose.prod.yml \
+  -f docker-compose.ghcr.yml \
+  --env-file .env.production \
+  exec -T postgres \
+  psql -U "$PGUSER" -d "$PGDB" -v ON_ERROR_STOP=1 --single-transaction \
+  < "$RETAINED_IOU_CLOSE_FILE"
+echo "==> retained IOU close applied successfully"
+
 # ── job_opportunities role_status distribution (read-only, SR-L-2 of PR #1389) ──
 # WHY THIS IS IN THE DEPLOY LOG: role_status is derived, and bumping
 # ROLE_CLASSIFIER_VERSION (apps/api/src/job-sourcing/funnel/role-classifier.ts)
@@ -3867,9 +3920,9 @@ docker compose \
   || echo "::warning::role_status distribution query failed — read-only diagnostic, the deploy continues"
 
 # ── database privileges catalog check, FINAL RUN (r5 Task 1.3c) — LAST database step ──
-# Two files are applied after the first run: the multipart-salary activate file (it must
-# follow the container swap) and the drop_cascade_origin marker SECOND PASS (a
-# post-cutover sweep) just above. This run is placed after the second pass, so nothing is
+# Three files are applied after the first run: the multipart-salary activate file (it must
+# follow the container swap), the drop_cascade_origin marker SECOND PASS (a
+# post-cutover sweep) and the one-time retained IOU close, just above. This run is placed after the second pass, so nothing is
 # applied after the gate and the end state of the deploy is what gets validated.
 # check-prod-ddl-wiring.py enforces this (CHECK-LAST): it fails if any file psql applies
 # comes after the last run of the check.

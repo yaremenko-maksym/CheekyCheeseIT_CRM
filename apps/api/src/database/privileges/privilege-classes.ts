@@ -364,8 +364,8 @@ export const MANUAL_DDL_RELATIONS: Record<string, { file: string | null; why: st
     why: 'Row backup taken before the drop-share parity backfill.',
   },
   _retained_iou_close_backup_20261206: {
-    file: 'drizzle/manual/2026-12-06_retained_iou_close.sql',
-    why: 'Ids (and prior funding_source) of the retained-share IOUs the one-time close changed; the run marker and the rollback reads it.',
+    file: 'drizzle/manual/2026-12-06_retained_iou_close_backup.sql',
+    why: 'Ids (and prior funding_source) of the retained-share IOUs the one-time close (2026-12-06_retained_iou_close.sql) changed; its table comment is the run marker, and the rollback reads it.',
   },
   _settle_phantom_backup_20260715: {
     file: 'drizzle/manual/2026-07-15_settle_phantom_cleanup.sql (and …_auto.sql)',

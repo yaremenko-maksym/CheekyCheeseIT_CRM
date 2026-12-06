@@ -707,6 +707,8 @@ jobs:
             apps/api/drizzle/manual/2026-12-03_transactions_period_month_not_null.sql \
             apps/api/drizzle/manual/2026-12-03_manager_share_snapshot.sql \
             apps/api/drizzle/manual/2026-11-28_nbu_daily_rates.sql \
+            apps/api/drizzle/manual/2026-12-06_retained_iou_close_backup.sql \
+            apps/api/drizzle/manual/2026-12-06_retained_iou_close.sql \
             scripts/devops/check-security-headers.sh \
             scripts/devops/check-nginx-perimeter.sh \
             scripts/devops/pg-backup.sh \
@@ -3397,6 +3399,38 @@ jobs:
           target: '/opt/crm'
           # apps/api/drizzle/manual/2026-12-03_manager_share_snapshot.sql
           #   -> /opt/crm/apps/api/drizzle/manual/2026-12-03_manager_share_snapshot.sql
+
+      # One-time data-fix (owner decision 2026-12-05, follow-up of #1594): closes the open
+      # retained-share IOUs booked before #1594. Two files, like the multipart-salary pair: the
+      # backup file creates the (class E) backup table BEFORE the grants; the close file runs AFTER
+      # the container swap and the post-activation health check, so the #1594 API (which never books
+      # such a row again) is live. Runs once: the backup table comment is the marker; later runs
+      # print "already applied". De-wire both into KNOWN_NOT_WIRED after the prod run.
+      - name: Copy retained IOU close backup DDL via SCP
+        uses: appleboy/scp-action@v0.1.7
+        with:
+          host: ${{ secrets.VPS_HOST }}
+          # Host-key pinning: see the comment on 'Write .env.production via SSH' in deploy.yml.
+          fingerprint: SHA256:aUhFBjtfQIpwUlMUA9Z5oKWXn8cIEdedrqt2eHNnGzo
+          username: ${{ secrets.VPS_USER }}
+          key: ${{ secrets.VPS_SSH_KEY }}
+          source: 'apps/api/drizzle/manual/2026-12-06_retained_iou_close_backup.sql'
+          target: '/opt/crm'
+          # apps/api/drizzle/manual/2026-12-06_retained_iou_close_backup.sql
+          #   -> /opt/crm/apps/api/drizzle/manual/2026-12-06_retained_iou_close_backup.sql
+
+      - name: Copy retained IOU close data-fix via SCP
+        uses: appleboy/scp-action@v0.1.7
+        with:
+          host: ${{ secrets.VPS_HOST }}
+          # Host-key pinning: see the comment on 'Write .env.production via SSH' in deploy.yml.
+          fingerprint: SHA256:aUhFBjtfQIpwUlMUA9Z5oKWXn8cIEdedrqt2eHNnGzo
+          username: ${{ secrets.VPS_USER }}
+          key: ${{ secrets.VPS_SSH_KEY }}
+          source: 'apps/api/drizzle/manual/2026-12-06_retained_iou_close.sql'
+          target: '/opt/crm'
+          # apps/api/drizzle/manual/2026-12-06_retained_iou_close.sql
+          #   -> /opt/crm/apps/api/drizzle/manual/2026-12-06_retained_iou_close.sql
 
       # Multipart salary changes one invariant in two deploy phases. The prepare
       # migration is backward-compatible with the currently-running API; the
