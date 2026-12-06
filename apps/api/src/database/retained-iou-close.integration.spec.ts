@@ -49,14 +49,24 @@ const PAYER_B = 'cb7b0000-0000-4000-8000-0000000000a2'
 const PAYER_C = 'cb7b0000-0000-4000-8000-0000000000a3'
 const PAYER_D = 'cb7b0000-0000-4000-8000-0000000000a4'
 const SENIOR_S = 'cb7b0000-0000-4000-8000-0000000000a5'
+const PAYER_E = 'cb7b0000-0000-4000-8000-0000000000a6'
 
 const IOU_TYPE = { drop: 'DROP_PENDING_PAYOUT', senior: 'SENIOR_PENDING_PAYOUT' } as const
-const CLOSED = ['closed', 'closed-dust']
+const CLOSED = [
+  'closed',
+  'closed-dust',
+  'closed-plus-cent',
+  'closed-minus-cent',
+  'sum-half-1',
+  'sum-half-2',
+]
 
 interface IouSeed {
   type: string
   creditor: string
   amount: string
+  /** pending_obligations.amount, when it must differ from the transaction amount. */
+  obAmount?: string
   /** transactions.payout_request_id (the settle path resets it; the obligation keeps its own). */
   txPayout: string | null
   /** pending_obligations.payout_request_id */
@@ -93,6 +103,7 @@ describe.skipIf(!hasDatabaseUrl())(
     let prepareTwice: unknown
     let listingSql: string
     let forced: { error: unknown; backupRows: number; marker: unknown; snap: Row }
+    let locked: { error: unknown; backupRows: number; marker: unknown; snap: Row }
     /** label -> { tx, ob } ids */
     const rows = new Map<string, { tx: string; ob: string }>()
 
@@ -132,7 +143,7 @@ describe.skipIf(!hasDatabaseUrl())(
         [
           s.creditor,
           tx.rows[0]!.id,
-          s.amount,
+          s.obAmount ?? s.amount,
           s.obStatus ?? 'PENDING',
           s.obPayout,
           s.currency ?? 'USDT',
@@ -280,6 +291,7 @@ describe.skipIf(!hasDatabaseUrl())(
         [PAYER_C, 'DROP'],
         [PAYER_D, 'DROP'],
         [SENIOR_S, 'SENIOR'],
+        [PAYER_E, 'DROP'],
       ] as const) {
         await pool.query(
           `INSERT INTO users (id, email, display_name, role, google_id) VALUES ($1, $2, $3, $4, $5)`,
@@ -401,6 +413,40 @@ describe.skipIf(!hasDatabaseUrl())(
         [PAYER_A, rows.get('pair')!.tx, pr12],
       )
 
+      // 12. SO R3: the one-cent match is inclusive. kept 26: 26.01 and 25.99 CLOSE; 26.011 and
+      //     25.989 (scale 6 allows them) are KEPT_MISMATCH.
+      const cents: [string, string][] = [
+        ['closed-plus-cent', '26.01'],
+        ['closed-minus-cent', '25.99'],
+        ['over-cent', '26.011'],
+        ['under-cent', '25.989'],
+      ]
+      for (const [label, amount] of cents) {
+        await insertIou(label, drop(PAYER_A, amount, await insertPayout(PAYER_A, '100', '74')))
+      }
+
+      // 13. SPEC-M-3: two clean IOUs of 13 on one payout request, kept 26: the SUM matches, both
+      //     CLOSE.
+      const pr14 = await insertPayout(PAYER_A, '100', '74')
+      await insertIou('sum-half-1', drop(PAYER_A, '13', pr14))
+      await insertIou('sum-half-2', drop(PAYER_A, '13', pr14))
+
+      // 14. SO R6: transaction 26 = kept, but its obligation says 20: OBLIGATION_AMOUNT_MISMATCH.
+      const pr15 = await insertPayout(PAYER_A, '100', '74')
+      await insertIou('ob-amount', drop(PAYER_A, '26', pr15, { obAmount: '20' }))
+
+      // 15. SR-M-5: booked on 2026-08-22, before the settled-amount markers were live (a payment
+      //     then left no trace): LEGACY_PRE_MARKERS, even though it matches kept.
+      const pr16 = await insertPayout(PAYER_A, '100', '74')
+      await insertIou('legacy', drop(PAYER_A, '26', pr16, { createdAt: '2026-08-22T20:00:00Z' }))
+
+      // 16. CR-L-1: payer E has an IOU with no payout link the REAL settle paid (settled before
+      //     the link existed), so E's clean IOU that matches kept is UNLINKED_PAID_SIBLING.
+      await insertIou('unlinked-paid', drop(PAYER_E, '10', null))
+      await settle('unlinked-paid', '10')
+      const pr17 = await insertPayout(PAYER_E, '100', '74')
+      await insertIou('unlinked-sibling', drop(PAYER_E, '26', pr17))
+
       fixSql = readFileSync(FIX_PATH, 'utf-8')
       prepareSql = readFileSync(PREPARE_PATH, 'utf-8')
       listingSql = readFileSync(LISTING_PATH, 'utf-8')
@@ -430,8 +476,8 @@ describe.skipIf(!hasDatabaseUrl())(
       )
       await pool.query(`DROP TRIGGER riou_skip_update ON transactions`)
       await pool.query(`DROP FUNCTION riou_skip_update()`)
-      forced = {
-        error: forcedError,
+      const failedRun = async (error: unknown) => ({
+        error,
         backupRows: Number(
           (await pool.query<{ n: string }>(`SELECT count(*) AS n FROM ${BACKUP_TABLE}`)).rows[0]!.n,
         ),
@@ -441,10 +487,30 @@ describe.skipIf(!hasDatabaseUrl())(
           )
         ).rows[0]!.c,
         snap: await snapshot(),
+      })
+      forced = await failedRun(forcedError)
+
+      // SO R2: another connection holds a row lock on a row the close reads but never writes (the
+      // paid sibling's transaction). The first run must fail on lock_timeout (the file's own 5 s)
+      // in its lock statement, before any write.
+      const holder = await pool.connect()
+      try {
+        await holder.query('BEGIN')
+        await holder.query(`SELECT 1 FROM transactions WHERE id = $1 FOR UPDATE`, [
+          rows.get('sibling-paid')!.tx,
+        ])
+        const lockedError = await apply(fixSql).then(
+          () => null,
+          (e: unknown) => e,
+        )
+        await holder.query('ROLLBACK')
+        locked = await failedRun(lockedError)
+      } finally {
+        holder.release()
       }
 
       firstRun = (await apply(fixSql)).notices
-    }, 60_000)
+    }, 90_000)
 
     afterAll(async () => {
       try {
@@ -465,11 +531,18 @@ describe.skipIf(!hasDatabaseUrl())(
 
     it('rolls back everything when an UPDATE count disagrees with the selected set', () => {
       expect(String((forced.error as Error | null)?.message)).toContain(
-        'retained iou close: counts disagree (selected=2, backed_up=2, obligations_updated=2, transactions_updated=0)',
+        'retained iou close: counts disagree (selected=6, backed_up=6, obligations_updated=6, transactions_updated=0)',
       )
       expect(forced.backupRows).toBe(0)
       expect(forced.marker).toBeNull()
       expect(forced.snap).toEqual(before)
+    })
+
+    it('fails on lock_timeout (55P03) and writes nothing while a live transaction holds a row it reads', () => {
+      expect((locked.error as { code?: string } | null)?.code).toBe('55P03')
+      expect(locked.backupRows).toBe(0)
+      expect(locked.marker).toBeNull()
+      expect(locked.snap).toEqual(before)
     })
 
     it('the prepare file is idempotent; the close run marks the backup table', async () => {
@@ -483,7 +556,7 @@ describe.skipIf(!hasDatabaseUrl())(
     it('prints aggregate counts only on the first run', () => {
       expect(firstRun).toEqual([
         'retained iou close: prior_run=false',
-        'retained iou close: candidates=8 closed=2 left_money_touched=2 left_currency_mismatch=1 left_sibling_not_closable=1 left_kept_mismatch=2 open_payer_unresolved=2',
+        'retained iou close: candidates=17 closed=6 left_money_touched=2 left_legacy_pre_markers=1 left_currency_mismatch=1 left_obligation_amount_mismatch=1 left_unlinked_paid_sibling=1 left_sibling_not_closable=1 left_kept_mismatch=4 open_payer_unresolved=2',
       ])
     })
 
@@ -516,7 +589,7 @@ describe.skipIf(!hasDatabaseUrl())(
       const after = await snapshot()
       const closed = new Set(CLOSED.flatMap((l) => Object.values(rows.get(l)!)))
       const untouched = Object.keys(before).filter((id) => !closed.has(id))
-      expect(untouched.length).toBe(Object.keys(before).length - 4)
+      expect(untouched.length).toBe(Object.keys(before).length - 2 * CLOSED.length)
       for (const id of untouched) expect(after[id]).toEqual(before[id])
     })
 
@@ -551,6 +624,52 @@ describe.skipIf(!hasDatabaseUrl())(
       expect(await snapshot()).toEqual(mid)
     })
 
+    it('a later run counts a newly closable IOU (closable_now=1) and writes nothing', async () => {
+      const client = await pool.connect()
+      const notices: string[] = []
+      const onNotice = (m: { message?: string }) => notices.push(m.message ?? '')
+      client.on('notice', onNotice)
+      try {
+        await client.query('BEGIN')
+        const pr = await client.query<{ id: string }>(
+          `INSERT INTO payout_requests (senior_id, income_amount, payable_amount, contract_address, status)
+           VALUES ($1, '100', '74', $2, 'PAID') RETURNING id`,
+          [PAYER_A, '0x' + '7'.repeat(40)],
+        )
+        const tx = await client.query<{ id: string }>(
+          `INSERT INTO transactions
+             (type, status, amount, currency, tx_date, period_month, created_by, created_at,
+              recipient_id, receiver_id, payout_request_id)
+           VALUES ('DROP_PENDING_PAYOUT', 'PENDING_PAYMENT', '26', 'USDT', '2026-11-10T10:00:00Z',
+                   '2026-11', $1, '2026-11-10T10:00:00Z', $2, $2, $3)
+           RETURNING id`,
+          [ADMIN_ID, PAYER_A, pr.rows[0]!.id],
+        )
+        await client.query(
+          `INSERT INTO pending_obligations
+             (creditor_user_id, debtor_type, source_transaction_id, amount, currency, status, payout_request_id)
+           VALUES ($1, 'COMPANY', $2, '26', 'USDT', 'PENDING', $3)`,
+          [PAYER_A, tx.rows[0]!.id, pr.rows[0]!.id],
+        )
+        const mid = await snapshot(client)
+        const backupBefore = await client.query(
+          `SELECT * FROM ${BACKUP_TABLE} ORDER BY obligation_id`,
+        )
+        await client.query(fixSql)
+        expect(notices).toEqual([
+          'retained iou close: prior_run=true; already applied, skipped (closable_now=1)',
+        ])
+        expect(await snapshot(client)).toEqual(mid)
+        expect(
+          (await client.query(`SELECT * FROM ${BACKUP_TABLE} ORDER BY obligation_id`)).rows,
+        ).toEqual(backupBefore.rows)
+      } finally {
+        await client.query('ROLLBACK')
+        client.off('notice', onNotice)
+        client.release()
+      }
+    })
+
     it('marks the run even when nothing is closed, so a later run never closes rows', async () => {
       const client = await pool.connect()
       const notices: string[] = []
@@ -565,7 +684,7 @@ describe.skipIf(!hasDatabaseUrl())(
         await client.query(fixSql)
         expect(notices).toEqual([
           'retained iou close: prior_run=false',
-          'retained iou close: candidates=0 closed=0 left_money_touched=0 left_currency_mismatch=0 left_sibling_not_closable=0 left_kept_mismatch=0 open_payer_unresolved=0',
+          'retained iou close: candidates=0 closed=0 left_money_touched=0 left_legacy_pre_markers=0 left_currency_mismatch=0 left_obligation_amount_mismatch=0 left_unlinked_paid_sibling=0 left_sibling_not_closable=0 left_kept_mismatch=0 open_payer_unresolved=0',
           'retained iou close: prior_run=true; already applied, skipped (closable_now=0)',
         ])
       } finally {
@@ -584,15 +703,20 @@ describe.skipIf(!hasDatabaseUrl())(
           .map((r) => r.obligation_id)
           .sort()
       const ob = (...labels: string[]) => labels.map((l) => rows.get(l)!.ob).sort()
-      expect(byReason('KEPT_MISMATCH')).toEqual(ob('kept-mismatch', 'under-kept'))
+      expect(byReason('KEPT_MISMATCH')).toEqual(
+        ob('kept-mismatch', 'under-kept', 'over-cent', 'under-cent'),
+      )
+      expect(byReason('LEGACY_PRE_MARKERS')).toEqual(ob('legacy'))
+      expect(byReason('OBLIGATION_AMOUNT_MISMATCH')).toEqual(ob('ob-amount'))
+      expect(byReason('UNLINKED_PAID_SIBLING')).toEqual(ob('unlinked-sibling'))
       expect(byReason('PAYER_UNRESOLVED')).toEqual(ob('unresolved', 'unresolved-eur'))
       expect(byReason('PAID_TWICE')).toEqual(ob('paid-twice', 'sibling-paid'))
       expect(listed.map((r) => r.obligation_id)).not.toContain(rows.get('split-paid-remainder')!.ob)
       expect(byReason('MONEY_TOUCHED')).toEqual(ob('reopened', 'pair'))
       expect(byReason('CURRENCY_MISMATCH')).toEqual(ob('currency'))
       expect(byReason('SIBLING_NOT_CLOSABLE')).toEqual(ob('sibling-clean'))
-      expect(listed).toHaveLength(10)
-      expect(new Set(listed.map((r) => r.transaction_id)).size).toBe(10)
+      expect(listed).toHaveLength(15)
+      expect(new Set(listed.map((r) => r.transaction_id)).size).toBe(15)
       const closed = ob(...CLOSED)
       expect(listed.filter((r) => closed.includes(r.obligation_id as string))).toEqual([])
       expect(await snapshot()).toEqual(mid)
@@ -603,7 +727,16 @@ describe.skipIf(!hasDatabaseUrl())(
       const line = (label: string) => listed.find((r) => r.transaction_id === rows.get(label)!.tx)!
       expect(Number(line('pair').payer_iou_total)).toBe(26)
       expect(Number(line('pair').reason_total_amount)).toBe(52) // reopened 26 + pair 26
-      expect(Number(line('kept-mismatch').reason_total_amount)).toBe(46) // 26 + 20
+      expect(line('kept-mismatch')).toMatchObject({ reason_rows: '4' })
+      expect(Number(line('kept-mismatch').reason_total_amount)).toBe(98) // 26 + 20 + 26.011 + 25.989
+      for (const [label, total] of [
+        ['legacy', 26],
+        ['ob-amount', 26],
+        ['unlinked-sibling', 26],
+      ] as const) {
+        expect(line(label)).toMatchObject({ currency: 'USDT', reason_rows: '1' })
+        expect(Number(line(label).reason_total_amount)).toBe(total)
+      }
       expect(line('unresolved')).toMatchObject({ currency: 'USDT', reason_rows: '1' })
       expect(Number(line('unresolved').reason_total_amount)).toBe(26)
       expect(line('unresolved-eur')).toMatchObject({ currency: 'EUR', reason_rows: '1' })
