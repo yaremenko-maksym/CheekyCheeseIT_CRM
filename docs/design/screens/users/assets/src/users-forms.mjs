@@ -693,7 +693,7 @@ export function archiveBody({
 /** R4-23: white label on the filled destructive button needs 4.5:1; the text token --destructive gives 3.57:1, so the fill is a darker red. */
 export const DESTRUCTIVE_FILL = 'var(--destructive-solid)'
 export const archiveBtn = (armed = false, pending = false, label = 'Архівувати') =>
-  `<span class="btn${pending ? ' pend' : ''}" role="button"${armed && !pending ? '' : ' aria-disabled="true"'} style="width:100%;background:${DESTRUCTIVE_FILL};color:#fff;${armed ? '' : 'opacity:0.45'}">${pending ? spin.replace('var(--primary-fg)', '#fff') : icon('archive', { size: 18 })}${label}</span>${pending ? '<span role="status" style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)">Архівуємо</span>' : ''}`
+  `<span class="btn${pending ? ' pend' : ''}" role="button"${armed && !pending ? '' : ' aria-disabled="true"'}${pending ? ' aria-busy="true"' : ''} style="width:100%;background:${DESTRUCTIVE_FILL};color:#fff;${armed ? '' : 'opacity:0.45'}">${pending ? spin.replace('var(--primary-fg)', '#fff') : icon('archive', { size: 18 })}${label}</span>${pending ? '<span role="status" style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)">Архівуємо</span>' : ''}`
 
 /** R6-08: offline before the list ever loaded — nothing cached, so no stale list; shared by phone, tablet and desktop. */
 export const offlineColdBlock = (h = 44, fs = 16) =>

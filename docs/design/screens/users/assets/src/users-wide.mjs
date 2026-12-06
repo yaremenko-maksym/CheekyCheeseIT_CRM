@@ -1,5 +1,11 @@
 // Users screen — tablet (640–1023) and desktop (≥ 1024) frames. Same data and form bodies as the phone.
-import { icon, page, segmented, snackbar } from '../../../_foundation/assets/src/base.mjs'
+import {
+  icon,
+  page,
+  segmented,
+  snackbar,
+  pendingBtn,
+} from '../../../_foundation/assets/src/base.mjs'
 import { searchField } from '../../../_foundation/assets/src/mobile.mjs'
 import { desktop } from '../../../_foundation/assets/src/desktop.mjs'
 import { DEST, allowed } from '../../../_foundation/assets/src/nav.mjs'
@@ -324,11 +330,12 @@ const dFoot = ({
   back = false,
   primary = 'Далі',
   pending = false,
+  status = 'Зберігаємо',
   secondary = '',
   cancel = 'Скасувати',
   hint = true, // the ⌘↵ hint is dropped when the primary label is long (still works)
 } = {}) =>
-  `<div class="row" style="gap:8px;justify-content:flex-end">${back ? '<span class="btn sm secondary" style="height:36px;font-size:14px">Назад</span><span class="grow"></span>' : ''}${secondary ? `<span class="btn sm secondary" style="height:36px;font-size:14px;padding:0 14px">${secondary}</span>` : cancel ? `<span class="btn sm ghost" style="height:36px;font-size:14px">${cancel}</span>` : ''}<span class="btn sm primary${pending ? ' pend' : ''}" style="height:36px;font-size:14px;padding:0 14px"${pending ? ' aria-disabled="true"' : ''}>${pending ? '<span aria-hidden="true" style="width:14px;height:14px;border-radius:7px;border:2px solid oklch(0 0 0 / 0.25);border-top-color:var(--primary-fg)"></span>' : ''}${primary}${pending || !hint ? '' : kbd('⌘↵', true)}</span></div>`
+  `<div class="row" style="gap:8px;justify-content:flex-end">${back ? '<span class="btn sm secondary" style="height:36px;font-size:14px">Назад</span><span class="grow"></span>' : ''}${secondary ? `<span class="btn sm secondary" style="height:36px;font-size:14px;padding:0 14px">${secondary}</span>` : cancel ? `<span class="btn sm ghost" style="height:36px;font-size:14px">${cancel}</span>` : ''}${pending ? pendingBtn(primary, status, true, { cls: 'sm primary', style: 'height:36px;font-size:14px;padding:0 14px' }) : `<span class="btn sm primary" style="height:36px;font-size:14px;padding:0 14px">${primary}${hint ? kbd('⌘↵', true) : ''}</span>`}</div>`
 
 const deskPanel = (w, o) => panel(w >= 1440 ? 480 : 420, { modal: w < 1440, ...o })
 
@@ -364,7 +371,7 @@ const archiveDialog = ({
   const spin = `<span aria-hidden="true" style="width:14px;height:14px;border-radius:7px;border:2px solid oklch(0 0 0 / 0.25);border-top-color:#fff"></span>`
   const primary = unknown
     ? `<span class="btn sm primary" style="height:${hgt}px;font-size:${fs}px">Перевірити</span>`
-    : `<span class="btn sm" style="height:${hgt}px;font-size:${fs}px;background:${F.DESTRUCTIVE_FILL};color:#fff;${on && !pending ? '' : 'opacity:0.45'}"${on && !pending ? '' : ' aria-disabled="true"'}>${pending ? spin : icon('archive', { size: 15 })}Архівувати</span>${pending ? '<span class="sr-only" role="status">Архівуємо</span>' : ''}`
+    : `<span class="btn sm" role="button" style="height:${hgt}px;font-size:${fs}px;background:${F.DESTRUCTIVE_FILL};color:#fff;${on && !pending ? '' : 'opacity:0.45'}"${on && !pending ? '' : ' aria-disabled="true"'}${pending ? ' aria-busy="true"' : ''}>${pending ? spin : icon('archive', { size: 15 })}Архівувати</span>${pending ? '<span class="sr-only" role="status">Архівуємо</span>' : ''}`
   return dialog(
     520,
     `<div id="dg-t" class="t-head">Архівувати користувача</div><div class="${touch ? '' : 'dpanel'}" style="margin-top:12px">${touch ? '' : PANEL_CSS}${F.archiveBody({ typed, impact, pending, failed, unknown }).replace('id="ar-d"', 'id="dg-d"')}</div>
@@ -667,7 +674,7 @@ export function wideFrames() {
         body: F.ro(F.stepPay('SENIOR', { filled: true })),
         foot: touchFoot({
           back: true,
-          primary: 'Створити дропа',
+          primary: 'Створити користувача',
           pending: true,
           status: 'Створюємо',
         }),
@@ -892,11 +899,12 @@ export function wideFrames() {
     // N3: while the POST is in flight fields are read-only, «Створити» and «Назад» are aria-disabled, ✕ / Esc stay enabled
     deskPanelFrame('create-pending-1440', {
       step: 3,
-      body: `${F.ro(F.stepPay('SENIOR', { filled: true }))}<span class="sr-only" role="status">Створюємо користувача</span>`,
+      body: F.ro(F.stepPay('SENIOR', { filled: true })),
       foot: dFoot({
         back: true,
-        primary: 'Створити дропа',
+        primary: 'Створити користувача',
         pending: true,
+        status: 'Створюємо користувача',
         cancel: 'Закрити',
       }).replace(
         '<span class="btn sm secondary" style="height:36px;font-size:14px">Назад',

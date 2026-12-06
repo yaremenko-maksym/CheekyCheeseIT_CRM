@@ -571,7 +571,7 @@ function editSheet(w, h, o = {}) {
   const blocked = state === 'loading' || state === 'loadFailed'
   const pending = state === 'pending'
   const primary = state === 'unknown' ? 'Спробувати ще раз' : 'Зберегти' // a pending button keeps its label
-  const bar = `<span class="btn primary${pending ? ' pend' : ''}" role="button"${blocked || pending ? ' aria-disabled="true"' : ''} style="width:100%${blocked ? ';opacity:0.5' : ''}">${pending ? F.spin : ''}${primary}</span>${pending ? '<span role="status" style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)">Зберігаємо</span>' : ''}`
+  const bar = `<span class="btn primary${pending ? ' pend' : ''}" role="button"${blocked || pending ? ' aria-disabled="true"' : ''}${pending ? ' aria-busy="true"' : ''} style="width:100%${blocked ? ';opacity:0.5' : ''}">${pending ? F.spin : ''}${primary}</span>${pending ? '<span role="status" style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)">Зберігаємо</span>' : ''}`
   const isEnd =
     o.end ?? ['loading', 'loadFailed', 'failed', 'unknown', 'reopened', 'conflict'].includes(state)
   return formSheet(w, h, {
@@ -885,7 +885,7 @@ function mobileFrames() {
       leadText: 'Закрити',
       step: 3,
       body: F.ro(F.stepPay('SENIOR', { filled: true })),
-      bar: F.actions({ ...back, primary: 'Створити дропа', pending: true, status: 'Створюємо' }),
+      bar: F.actions({ ...back, primary: CREATE, pending: true, status: 'Створюємо' }),
     }),
     create('create-error-375', {
       leadText: 'Закрити',
