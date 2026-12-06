@@ -51,7 +51,7 @@ describe('resolveCompanyDebit', () => {
   const base = {
     isDropObligation: false,
     sourceDropCascadeOrigin: null,
-    sourcePaidByNonCreditor: false,
+    sourceSeniorPaid: false,
   }
 
   it('no funding: COMPANY debt defaults to company account, DROP debt does not', () => {
@@ -101,7 +101,7 @@ describe('resolveCompanyDebit', () => {
               funding,
               isDropObligation: true,
               sourceDropCascadeOrigin: origin,
-              sourcePaidByNonCreditor: false,
+              sourceSeniorPaid: false,
             }),
           ).code,
         ).toBe('FINANCE_DROP_SHARE_NOT_VIA_COMPANY_ACCOUNT')
@@ -116,7 +116,7 @@ describe('resolveCompanyDebit', () => {
         funding: undefined,
         isDropObligation: true,
         sourceDropCascadeOrigin: false,
-        sourcePaidByNonCreditor: false,
+        sourceSeniorPaid: false,
       }).debitsCompanyAccount,
     ).toBe(true)
     expect(
@@ -125,7 +125,7 @@ describe('resolveCompanyDebit', () => {
         funding: undefined,
         isDropObligation: false,
         sourceDropCascadeOrigin: true,
-        sourcePaidByNonCreditor: false,
+        sourceSeniorPaid: false,
       }).debitsCompanyAccount,
     ).toBe(true)
     expect(
@@ -134,7 +134,7 @@ describe('resolveCompanyDebit', () => {
         funding: { fundingSource: 'ADMIN_PERSONAL' },
         isDropObligation: true,
         sourceDropCascadeOrigin: true,
-        sourcePaidByNonCreditor: false,
+        sourceSeniorPaid: false,
       }).debitsCompanyAccount,
     ).toBe(false)
     expect(
@@ -143,7 +143,7 @@ describe('resolveCompanyDebit', () => {
         funding: undefined,
         isDropObligation: true,
         sourceDropCascadeOrigin: true,
-        sourcePaidByNonCreditor: false,
+        sourceSeniorPaid: false,
       }).debitsCompanyAccount,
     ).toBe(false)
   })
@@ -158,7 +158,7 @@ describe('resolveCompanyDebit', () => {
             funding,
             isDropObligation: true,
             sourceDropCascadeOrigin: origin,
-            sourcePaidByNonCreditor: true,
+            sourceSeniorPaid: true,
           }),
         ).toEqual({ useCompanyAccount: true, debitsCompanyAccount: true })
       }

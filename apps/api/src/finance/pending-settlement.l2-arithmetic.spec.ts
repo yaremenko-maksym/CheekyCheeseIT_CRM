@@ -145,6 +145,8 @@ interface World {
   companyBalance: string
   /** `payout_requests.seniorId` of the IOU's payout request; undefined = no such row. */
   payoutPayerId?: string | null
+  /** Types of the rows linked to the payout request (default: a senior batch). */
+  linkedIncomeTypes?: string[]
 }
 
 function makeService(initial: Partial<World> = {}) {
@@ -251,7 +253,12 @@ function makeService(initial: Partial<World> = {}) {
           ...(world.staleLoadAmount !== undefined ? { amount: world.staleLoadAmount } : {}),
         })),
       },
-      transactions: { findFirst: vi.fn(async () => world.sourceTx) },
+      transactions: {
+        findFirst: vi.fn(async () => world.sourceTx),
+        findMany: vi.fn(async () =>
+          (world.linkedIncomeTypes ?? ['SENIOR_INCOME']).map((type) => ({ type })),
+        ),
+      },
       projects: { findFirst: vi.fn(async () => null) },
       payoutRequests: {
         findFirst: vi.fn(async () =>
@@ -1064,6 +1071,12 @@ describe('L2 HIGH-1 guard — a cascade-originated drop obligation never debits 
 
   it('drop-paid (open remainder next to a retained sibling): company funding is still refused', async () => {
     const t = makeService(paidBy(DROP_ID))
+    await blocked(t, COMPANY_FUNDING)
+    expect(t.flips).toHaveLength(0)
+  })
+
+  it('DROP-paid batch owed to another drop (the project drop changed): still refused', async () => {
+    const t = makeService({ ...paidBy('another-drop'), linkedIncomeTypes: ['DROP_INCOME'] })
     await blocked(t, COMPANY_FUNDING)
     expect(t.flips).toHaveLength(0)
   })

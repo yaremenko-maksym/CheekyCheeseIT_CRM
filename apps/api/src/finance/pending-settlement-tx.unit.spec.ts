@@ -153,7 +153,11 @@ function build(opts: Opts = {}) {
     db: {
       query: {
         pendingObligations: { findFirst: vi.fn(async () => obligation) },
-        transactions: { findFirst: vi.fn(async () => source) },
+        transactions: {
+          findFirst: vi.fn(async () => source),
+          // No senior batch linked: the HIGH-1 lift (isSeniorPaidIou) stays off here.
+          findMany: vi.fn(async () => []),
+        },
         projects: { findFirst: vi.fn(async () => null) },
         // The payout was paid by someone else, so the IOU is not a retained share.
         payoutRequests: { findFirst: vi.fn(async () => ({ seniorId: 'other-payer' })) },

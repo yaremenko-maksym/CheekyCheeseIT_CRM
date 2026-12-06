@@ -48,8 +48,8 @@ export function resolveCompanyDebit(args: {
   funding: { fundingSource: 'COMPANY_ACCOUNT' | 'ADMIN_PERSONAL' } | undefined
   isDropObligation: boolean
   sourceDropCascadeOrigin: boolean | null
-  /** The IOU's payout was paid by a user other than its creditor (see the guard below). */
-  sourcePaidByNonCreditor: boolean
+  /** The IOU's payout was paid by a senior who is not its creditor (see the guard below). */
+  sourceSeniorPaid: boolean
 }): { useCompanyAccount: boolean; debitsCompanyAccount: boolean } {
   const { funding, isDropObligation, sourceDropCascadeOrigin } = args
   // task-senior-settle-owner: the senior IOU is now paid via the SAME funding
@@ -120,14 +120,14 @@ export function resolveCompanyDebit(args: {
   // holds only when the DROP paid the payout. When a SENIOR paid it, the payer
   // kept only its own share, so the drop's share reached the company account
   // inside `payable` and the drop IOU is a real company debt: it may be paid
-  // from COMPANY_ACCOUNT. `sourcePaidByNonCreditor` is true only on positive
-  // proof from stored data (`isPaidByNonCreditor`, retained-share.util.ts);
+  // from COMPANY_ACCOUNT. `sourceSeniorPaid` is true only on positive
+  // proof from stored data (`isSeniorPaidIou`, retained-share.util.ts);
   // an unknown payer stays refused.
   if (
     isDropObligation &&
     sourceDropCascadeOrigin !== false &&
     debitsCompanyAccount &&
-    !args.sourcePaidByNonCreditor
+    !args.sourceSeniorPaid
   ) {
     throw apiError('FINANCE_DROP_SHARE_NOT_VIA_COMPANY_ACCOUNT', HttpStatus.BAD_REQUEST)
   }

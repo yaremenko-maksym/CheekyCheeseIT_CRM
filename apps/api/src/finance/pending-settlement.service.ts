@@ -62,7 +62,7 @@ import {
 import { InvoicesService } from '../invoices/invoices.service'
 import { COMPANY_ACCOUNT_FUNDING_SOURCE } from './company-account-balance'
 import { settleObligationInTx } from './pending-settlement-tx.util'
-import { assertNotRetainedShareIou, isPaidByNonCreditor } from './retained-share.util'
+import { assertNotRetainedShareIou, isSeniorPaidIou } from './retained-share.util'
 import { assertReceiptDocumentBindable } from './receipt.util'
 import { NbuCurrencyService } from './nbu-currency.service'
 import type { BalanceCurrency } from './balance.service'
@@ -319,10 +319,7 @@ export class PendingSettlementService {
       isDropObligation,
       sourceDropCascadeOrigin,
       // Owner decision 2026-12-05: lifts the HIGH-1 guard for a senior-paid payout.
-      sourcePaidByNonCreditor: await isPaidByNonCreditor(
-        this.db.db,
-        obligation.sourceTransactionId,
-      ),
+      sourceSeniorPaid: await isSeniorPaidIou(this.db.db, obligation.sourceTransactionId),
     })
 
     let senderId: string | null = null

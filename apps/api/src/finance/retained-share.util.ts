@@ -122,20 +122,31 @@ async function resolveIouPayer(db: Db, sourceTransactionId: string) {
 
 /**
  * Owner decision 2026-12-05 (follow-up to PR #1594, HIGH-1 of PR #443): true only on positive proof
- * that the IOU's payout request was paid by a user other than the IOU's creditor (a senior paid a
- * drop project). That payer kept only its own share (`createPayoutRequest`), so the creditor's share
- * reached the company account inside the payout's payable. Fail-closed, unlike the retained check:
- * no IOU, no creditor, no payout link left or no payer recorded = false.
+ * that the IOU's payout request was paid by a senior who is not the IOU's creditor. A senior payer
+ * kept only its own share (`createPayoutRequest` sizes `payable` from `seniorSharePercent` for every
+ * non-DROP caller), so the creditor's share reached the company account inside the payable. The
+ * payer kind is read from the stored batch: a DROP caller can link only `DROP_INCOME`, a senior only
+ * `SENIOR_INCOME`. A DROP-paid payout stays false even when the creditor is another user (a project
+ * whose drop changed), because a DROP payer kept the drop share. Fail-closed, unlike the retained
+ * check: no IOU, no creditor, no payout link left, no payer recorded or no senior income linked = false.
  */
-export async function isPaidByNonCreditor(
+export async function isSeniorPaidIou(
   db: Db,
   sourceTransactionId: string | null,
 ): Promise<boolean> {
   if (!sourceTransactionId) return false
   const resolved = await resolveIouPayer(db, sourceTransactionId)
-  const payerId = resolved?.payout?.seniorId
+  const payout = resolved?.payout
   const creditorId = resolved?.creditorId
-  return payerId != null && creditorId != null && !payerKeepsShare(payerId, creditorId)
+  if (!payout?.seniorId || !creditorId || payerKeepsShare(payout.seniorId, creditorId)) return false
+  const linked = await db.query.transactions.findMany({
+    where: eq(transactions.payoutRequestId, payout.id),
+    columns: { type: true },
+  })
+  return (
+    linked.some((row) => row.type === 'SENIOR_INCOME') &&
+    linked.every((row) => row.type !== 'DROP_INCOME')
+  )
 }
 
 /**

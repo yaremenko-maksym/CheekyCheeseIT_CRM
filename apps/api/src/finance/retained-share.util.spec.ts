@@ -5,7 +5,7 @@ import { describe, expect, it, vi } from 'vitest'
 import type { DatabaseService } from '../database/database.service'
 import {
   assertNotRetainedShareIou,
-  isPaidByNonCreditor,
+  isSeniorPaidIou,
   isRetainedShareIou,
   payerKeepsShare,
   payerKeptBudgetMinor,
@@ -152,6 +152,7 @@ describe('assertNotRetainedShareIou', () => {
     obligation?: Record<string, unknown> | undefined
     payouts?: Record<string, { seniorId: string }>
     sibling?: boolean
+    linkedIncomeTypes?: string[]
   }) {
     const payoutFind = vi.fn(async ({ where }: { where: SQL }) => {
       const [id] = params(where)
@@ -162,10 +163,13 @@ describe('assertNotRetainedShareIou', () => {
     const txFind = vi.fn(async ({ columns }: { columns: Record<string, boolean> }) =>
       'type' in columns ? opts.tx : opts.sibling ? { id: 'retained-part' } : undefined,
     )
+    const linkedFind = vi.fn(async () =>
+      (opts.linkedIncomeTypes ?? ['SENIOR_INCOME']).map((type) => ({ type })),
+    )
     return {
       handle: {
         query: {
-          transactions: { findFirst: txFind },
+          transactions: { findFirst: txFind, findMany: linkedFind },
           pendingObligations: { findFirst: obligationFind },
           payoutRequests: { findFirst: payoutFind },
         },
@@ -173,6 +177,7 @@ describe('assertNotRetainedShareIou', () => {
       txFind,
       obligationFind,
       payoutFind,
+      linkedFind,
     }
   }
   const openDropIou = {
@@ -358,13 +363,36 @@ describe('assertNotRetainedShareIou', () => {
   })
 
   // Owner decision 2026-12-05: the HIGH-1 lift needs POSITIVE proof (fail-closed).
-  describe('isPaidByNonCreditor', () => {
+  describe('isSeniorPaidIou', () => {
     const seniorPaid = { 'pr-tx': { seniorId: 'senior' }, 'pr-ob': { seniorId: 'senior' } }
     const dropObligation = { creditorUserId: 'drop', payoutRequestId: 'pr-tx' }
 
-    it('true when a senior paid the payout of a drop IOU', async () => {
-      const { handle } = db({ tx: openDropIou, obligation: dropObligation, payouts: seniorPaid })
-      await expect(isPaidByNonCreditor(handle, 'iou')).resolves.toBe(true)
+    it('true when a senior paid the payout of a drop IOU, reading the batch of that payout', async () => {
+      const { handle, linkedFind } = db({
+        tx: openDropIou,
+        obligation: dropObligation,
+        payouts: seniorPaid,
+        linkedIncomeTypes: ['SENIOR_INCOME', 'DROP_PENDING_PAYOUT'],
+      })
+      await expect(isSeniorPaidIou(handle, 'iou')).resolves.toBe(true)
+      const { where, columns } = linkedFind.mock.calls[0]![0] as { where: SQL; columns: unknown }
+      expect(params(where)).toEqual(['pr-tx'])
+      expect(columns).toEqual({ type: true })
+    })
+
+    it.each([
+      ['a DROP batch whose creditor is another drop (the project drop changed)', ['DROP_INCOME']],
+      ['a batch mixing drop and senior incomes', ['SENIOR_INCOME', 'DROP_INCOME']],
+      ['a payout with no senior income linked', ['DROP_PENDING_PAYOUT']],
+      ['a payout with nothing linked', []],
+    ])('false for %s', async (_label, linkedIncomeTypes) => {
+      const { handle } = db({
+        tx: openDropIou,
+        obligation: dropObligation,
+        payouts: seniorPaid,
+        linkedIncomeTypes,
+      })
+      await expect(isSeniorPaidIou(handle, 'iou')).resolves.toBe(false)
     })
 
     it('true via the obligation copy of the payout link (the settle reset nulls the row link)', async () => {
@@ -373,12 +401,17 @@ describe('assertNotRetainedShareIou', () => {
         obligation: { creditorUserId: 'drop', payoutRequestId: 'pr-ob' },
         payouts: { 'pr-ob': { seniorId: 'senior' } },
       })
-      await expect(isPaidByNonCreditor(handle, 'iou')).resolves.toBe(true)
+      await expect(isSeniorPaidIou(handle, 'iou')).resolves.toBe(true)
     })
 
-    it('false when the drop paid its own payout', async () => {
-      const { handle } = db({ tx: openDropIou, obligation: dropObligation, payouts: dropPaid })
-      await expect(isPaidByNonCreditor(handle, 'iou')).resolves.toBe(false)
+    it('false when the drop paid its own payout, without reading the batch', async () => {
+      const { handle, linkedFind } = db({
+        tx: openDropIou,
+        obligation: dropObligation,
+        payouts: dropPaid,
+      })
+      await expect(isSeniorPaidIou(handle, 'iou')).resolves.toBe(false)
+      expect(linkedFind).not.toHaveBeenCalled()
     })
 
     it('false when the obligation creditor is the payer, whatever the row recipient', async () => {
@@ -387,7 +420,7 @@ describe('assertNotRetainedShareIou', () => {
         obligation: { creditorUserId: 'senior', payoutRequestId: 'pr-tx' },
         payouts: seniorPaid,
       })
-      await expect(isPaidByNonCreditor(handle, 'iou')).resolves.toBe(false)
+      await expect(isSeniorPaidIou(handle, 'iou')).resolves.toBe(false)
     })
 
     it('false when no payout link is left (payer unknown), without reading a payout', async () => {
@@ -396,13 +429,13 @@ describe('assertNotRetainedShareIou', () => {
         obligation: { creditorUserId: 'drop', payoutRequestId: null },
         payouts: seniorPaid,
       })
-      await expect(isPaidByNonCreditor(handle, 'iou')).resolves.toBe(false)
+      await expect(isSeniorPaidIou(handle, 'iou')).resolves.toBe(false)
       expect(payoutFind).not.toHaveBeenCalled()
     })
 
     it('false when the linked payout request no longer exists', async () => {
       const { handle } = db({ tx: openDropIou, obligation: dropObligation, payouts: {} })
-      await expect(isPaidByNonCreditor(handle, 'iou')).resolves.toBe(false)
+      await expect(isSeniorPaidIou(handle, 'iou')).resolves.toBe(false)
     })
 
     it('false when the payout request records no payer', async () => {
@@ -411,7 +444,7 @@ describe('assertNotRetainedShareIou', () => {
         obligation: dropObligation,
         payouts: { 'pr-tx': { seniorId: null as unknown as string } },
       })
-      await expect(isPaidByNonCreditor(handle, 'iou')).resolves.toBe(false)
+      await expect(isSeniorPaidIou(handle, 'iou')).resolves.toBe(false)
     })
 
     it('false when no creditor is named anywhere', async () => {
@@ -419,13 +452,13 @@ describe('assertNotRetainedShareIou', () => {
         tx: { ...openDropIou, recipientId: null, receiverId: null },
         payouts: seniorPaid,
       })
-      await expect(isPaidByNonCreditor(handle, 'iou')).resolves.toBe(false)
+      await expect(isSeniorPaidIou(handle, 'iou')).resolves.toBe(false)
     })
 
     it('false for an unknown source transaction or none, reading no payout', async () => {
       const { handle, payoutFind, txFind } = db({ tx: undefined, payouts: seniorPaid })
-      await expect(isPaidByNonCreditor(handle, 'missing')).resolves.toBe(false)
-      await expect(isPaidByNonCreditor(handle, null)).resolves.toBe(false)
+      await expect(isSeniorPaidIou(handle, 'missing')).resolves.toBe(false)
+      await expect(isSeniorPaidIou(handle, null)).resolves.toBe(false)
       expect(txFind).toHaveBeenCalledTimes(1)
       expect(payoutFind).not.toHaveBeenCalled()
     })
