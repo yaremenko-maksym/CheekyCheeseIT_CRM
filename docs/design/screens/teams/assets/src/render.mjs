@@ -75,7 +75,7 @@ try {
     `rendered ${selected.length}; measure ${geometry.size} frames / ${offGrid} off-grid rows / ${targets} targets sized; ` +
       `contrast ${contrast.length} checks / ${Math.min(...contrast).toFixed(2)}:1 minimum; ` +
       `strings ${tableCount} bilingual rows / ${strings} visible segments / ${JSON.stringify(glyphs)}; ` +
-      `asserts ${selected.length} frames / ${masked} masked-key checks / ${counts.presence} presence-track checks / ${stableCount} stability comparisons`,
+      `asserts ${selected.length} frames / ${masked} masked-key checks / ${counts.presence} member rows without presence / ${stableCount} stability comparisons`,
   )
 } finally {
   await browser.close()

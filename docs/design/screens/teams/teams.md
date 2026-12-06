@@ -118,6 +118,7 @@ count «3 команди» (`role="status"`, never wraps).
 > **Owner 2026-12-05: presence NOT NOW.** No `users.last_active_at`, nothing new recorded. The mockups draw the
 > member row without the presence track (36 avatar | name | [«⋯» 48]); the rules below are kept for a later
 > separate task, if the owner asks for it.
+> `asserts.mjs` now checks the opposite: no member row draws a presence track or an activity word (312 rows).
 
 The users list row anatomy (users screen, PR #1392: avatar 36, the name wrapping, the role on its own line, the
 email under it) is reused unchanged and gets one more track:
