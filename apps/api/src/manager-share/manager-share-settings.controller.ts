@@ -5,6 +5,7 @@ import { Roles } from '../common/decorators/roles.decorator'
 import { RolesGuard } from '../common/guards/roles.guard'
 import { AdminWriteThrottle } from '../config/throttle-decorators'
 import { ManagerShareSettingsService } from './manager-share-settings.service'
+import { TransactionManagerAttributionService } from './transaction-manager-attribution.service'
 
 /**
  * Manager-role plan PR 5a, item 5: ADMIN-only setters of the manager share levels. Every route
@@ -14,7 +15,10 @@ import { ManagerShareSettingsService } from './manager-share-settings.service'
 @Controller()
 @UseGuards(RolesGuard)
 export class ManagerShareSettingsController {
-  constructor(private readonly service: ManagerShareSettingsService) {}
+  constructor(
+    private readonly service: ManagerShareSettingsService,
+    private readonly attribution: TransactionManagerAttributionService,
+  ) {}
 
   @Patch('users/:id/manager-share')
   @Roles('ADMIN')
@@ -47,5 +51,20 @@ export class ManagerShareSettingsController {
     @Body() body: unknown,
   ) {
     return this.service.setProjectOverride(currentUser, id, body)
+  }
+
+  /**
+   * Manager-role plan PR 5c: the manager attribution of one junior SALARY or MANAGER_SETTLEMENT
+   * expense row. Body: `transactionManagerAttributionBodySchema`.
+   */
+  @Patch('transactions/:id/manager-attribution')
+  @Roles('ADMIN')
+  @AdminWriteThrottle()
+  setTransactionAttribution(
+    @CurrentUser() currentUser: SessionUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() body: unknown,
+  ) {
+    return this.attribution.setAttribution(currentUser, id, body)
   }
 }
