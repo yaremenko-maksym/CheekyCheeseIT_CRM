@@ -19,7 +19,12 @@ Wallet is money: security-reviewer at implementation.
   On the phone `/admin` is the hub of the layout (a grouped list of the six sections).
 - A1: the integrations and wallet bodies sit in one 760 px content column on desktop; the section head
   row (h2 + primary action) is capped to the same column, so the action sits over the cards it acts on.
-- A1: «Скопійовано» is the copy button's second label in one grid cell (OD-4: the button keeps one width).
+- Owner R12: the webhook URL, the media token and the wallet address are read-only fields with the copy icon
+  button inside the field at the trailing edge (input group, `aria-label` «Копіювати» / «Копіювати адресу»).
+  After a copy the icon turns to a check and the line under the field says «Скопійовано» (`role="status"`);
+  the line keeps its height before and after, so nothing moves. No separate «Копіювати» button under a field.
+- Owner R11: the header «Додати підключення» shows only when the list has items; the empty state keeps its
+  own «Додати підключення» and the header has none (`integrations-empty`).
 - A2 (owner, see §12): the wallet address change gains a «Було / Стане» confirm step after «Зберегти
   адресу». The owner rule asks for it on every money destination change; today the dialog saves at once.
 
@@ -195,7 +200,8 @@ Regenerate: `PLAYWRIGHT_MODULE=… LUCIDE_ICONS_DIR=… node assets/src/render.m
 
 1. Wallet address change confirm. Recommendation: add the «Було / Стане» step (`wallet-confirm`) after
    «Зберегти адресу»; the address on both lines in full. This adds one step and changes no rule about
-   who may change or see the address.
+   who may change or see the address. **Owner 2026-12-05: yes, add it** (drawn as `wallet-confirm`; who
+   can see or change the address stays the same).
 2. Requisites save. Today an explicit «Зберегти» (not save-on-edit with «Скасувати»); kept, because the
    block is appended to every new contract. Recommendation: keep.
 

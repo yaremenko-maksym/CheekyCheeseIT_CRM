@@ -272,16 +272,25 @@ function homeFrame(w, h) {
   return adminFrame(c, w, h, { active: 'contracts', head: h2('tabContracts'), body: outlet() })
 }
 
+// Owner R12: a read-only field with the copy icon button inside it (input group). After a copy the icon turns
+// to a check and the line under the field says «Скопійовано»; the line keeps its height, so nothing moves.
+function copyField(w, value, { copied = false, label = 'copyWebhook', attrs = '' } = {}) {
+  const t = touchOf(w)
+  return `<div class="col" style="gap:4px;min-width:0;align-self:stretch"><div class="row" style="gap:4px;align-items:flex-start;padding:2px 2px 2px 12px;border-radius:var(--r-lg);border:1px solid var(--border);background:var(--surface);min-width:0"><code ${attrs} class="mono grow" style="display:block;min-width:0;padding:${t ? 12 : 8}px 0;overflow-wrap:anywhere">${fx(value)}</code><button type="button" class="iconbtn" aria-label="${S[copied ? 'copied' : label][0]}" style="flex:none;width:${t ? 44 : 32}px;height:${t ? 44 : 32}px;color:${copied ? 'var(--positive)' : 'var(--muted-fg)'}">${icon(copied ? 'check' : 'copy', { size: 16 })}</button></div>${c('copied', 'span', `role="status" class="t-foot" style="color:var(--positive);${copied ? '' : 'visibility:hidden'}"`)}</div>`
+}
+
 // ---------- Integrations ----------
 function connCard(conn, w, { copied = false } = {}) {
   const dateOr = (d) => (d ? fx(d, 'class="num"') : c('never', 'span', 'class="muted"'))
   const withDate = (k, d) =>
     `<span class="col" style="gap:2px">${c(k)}${d ? `<span class="t-foot muted">${c('updated')} ${fx(d, 'class="num"')}</span>` : ''}</span>`
-  const hook = `<span class="col" style="gap:8px;align-items:flex-start">${fx(HOOK, 'class="mono"')}<button type="button" class="btn secondary sm" style="${touchOf(w) ? '' : 'min-height:28px;'}font-size:13px"><span style="display:grid">${c('copyWebhook', 'span', `style="grid-area:1/1;${copied ? 'visibility:hidden' : ''}"`)}${c('copied', 'span', `style="grid-area:1/1;${copied ? '' : 'visibility:hidden'}"`)}</span></button></span>`
+  const hook = copyField(w, HOOK, { copied })
   return `<article class="card" aria-label="${conn.name}"><div class="ch"><div class="col grow" style="gap:6px;min-width:0;padding-top:${touchOf(w) ? 10 : 4}px">${fx(conn.name, 'role="heading" aria-level="3" class="t-head" style="display:block"')}${c(conn.st[0], 'span', `class="pill ${conn.st[1]}" style="align-self:flex-start"`)}</div>${iconBtn('ellipsis', 'Дії з підключенням', w)}</div>
   <div class="cb"><dl data-keytrack>${kv(c, 'kWebhook', hook)}${kv(c, 'kSecret', withDate(conn.secret, conn.secretAt))}${kv(c, 'kLastCheck', dateOr(conn.check))}${kv(c, 'kLastEvent', dateOr(conn.event))}${kv(c, 'kMediaToken', withDate(conn.token, conn.tokenAt))}</dl></div></article>`
 }
-const intHead = (w) => `${h2('tabIntegrations')}${w >= 640 ? btn('addConnection', w) : ''}`
+// Owner R11: the header «Додати підключення» shows only when the list has items; empty keeps its own button.
+const intHead = (w, state) =>
+  `${h2('tabIntegrations')}${w >= 640 && state !== 'empty' ? btn('addConnection', w) : ''}`
 const intro = c('intIntro', 'p', 'class="t-foot muted" style="margin:0;max-width:560px"')
 const addTrailing = `<button type="button" class="iconbtn" aria-label="${S.addConnection[0]}">${icon('plus', { size: 22 })}</button>`
 const skCard = () =>
@@ -326,13 +335,13 @@ function menu(w) {
   )
 }
 function tokenDialog(w) {
-  const body = `${c('tokenDesc', 'div', 'class="t-foot muted"')}<div class="col" style="gap:8px">${fx(CONNS[0].name, 'class="t-sub" style="font-weight:600"')}<div class="row" style="gap:8px;align-items:flex-start;padding:10px 12px;border-radius:var(--r-lg);border:1px solid var(--border);background:var(--surface)">${fx(TOKEN, 'class="mono grow"')}</div><button type="button" class="btn secondary sm" style="align-self:flex-start;font-size:13px">${c('copyWebhook')}</button></div>`
+  const body = `${c('tokenDesc', 'div', 'class="t-foot muted"')}<div class="col" style="gap:8px">${fx(CONNS[0].name, 'class="t-sub" style="font-weight:600"')}${copyField(w, TOKEN)}</div>`
   return modal(w, { id: 'tk', title: 'tokenTitle', body, actions: [['done', 'primary']] })
 }
 function intFrame(w, h, state = 'ready', overlay = '') {
   return adminFrame(c, w, h, {
     active: 'integrations',
-    head: intHead(w),
+    head: intHead(w, state),
     phoneTitle: c('tabIntegrations'),
     trailing: state === 'empty' ? '' : addTrailing,
     body: intBody(state, w, { copied: overlay === 'copied' }),
@@ -346,8 +355,7 @@ function walletCard(state, w) {
   if (state === 'loading') addr = `<span aria-hidden="true">${sk(320, 20)}</span>`
   else if (state === 'empty')
     addr = c('noAddr', 'p', 'class="t-sub" style="margin:0;color:var(--warning)"')
-  else
-    addr = `<div class="col" style="gap:8px;min-width:0"><code data-wallet class="mono">${fx(ADDR)}</code><button type="button" class="btn secondary sm" style="align-self:flex-start;${touchOf(w) ? '' : 'min-height:28px;'}font-size:13px">${c('copyAddr')}</button></div>`
+  else addr = copyField(w, ADDR, { label: 'copyAddr', attrs: 'data-wallet' })
   return `<section class="card" aria-labelledby="wt"><div class="col" style="gap:16px;padding:16px">${c('walletTitle', 'h3', 'id="wt" class="t-head" style="margin:0"')}<div class="col" style="gap:6px">${c('currentAddr', 'div', 'class="t-foot muted"')}${addr}</div>${c('network', 'div', 'class="t-foot muted"')}<div>${btn('changeAddr', w, 'secondary', state === 'loading' ? 'aria-disabled="true"' : '')}</div></div></section>`
 }
 function reqCard(state, w) {
