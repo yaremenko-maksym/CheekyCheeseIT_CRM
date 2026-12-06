@@ -345,6 +345,7 @@ export class AdminEditService {
         // Resolved on this transaction, so the project and manager rows are read inside it (#1578).
         const managerShare = await resnapshotManagerShare(dbtx, tx, {
           periodMonthMoved: periodPatch.periodMonth !== undefined,
+          salaryMonth: data.salaryMonth,
         })
         let applied: { changedDerivativeIds: string[] } | undefined
         // task-paid-salary-amount-edit — what the plan (built on the LOCKED

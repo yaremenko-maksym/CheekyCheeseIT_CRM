@@ -13,6 +13,15 @@ vi.mock('./onchain-tx', async (importOriginal) => ({
   ...(await importOriginal<typeof import('./onchain-tx')>()),
   consumeTxHash: vi.fn(async () => ({ reclaimedAfterRelease: false })),
 }))
+const juniorAttributionMock = vi.hoisted(() => vi.fn())
+vi.mock('./junior-salary-attribution.util', () => ({
+  resolveJuniorSalaryAttribution: juniorAttributionMock,
+}))
+// The salary-month marker move has its own specs; this file pins only the manager snapshot.
+vi.mock('./admin-edit-salary-month.helper', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('./admin-edit-salary-month.helper')>()),
+  migrateSalaryMonthMarker: vi.fn(async () => undefined),
+}))
 vi.mock('./receipt.util', () => ({ assertReceiptDocumentBindable: vi.fn(async () => undefined) }))
 
 const ADMIN: SessionUser = {
@@ -185,5 +194,34 @@ describe('AdminEditService.adminUpdateTransaction — manager share snapshot (PR
     expect(ctx.updates[0]).not.toHaveProperty('managerId')
     expect(ctx.journal()[0]).not.toHaveProperty('managerShare')
     expect(ctx.projectsFindFirst).not.toHaveBeenCalled()
+  })
+
+  // Manager-role plan PR 5c, AC 4.
+  it('a PROJECT expense moved across the cutoff is re-snapshotted from its project', async () => {
+    const ctx = makeCtx({ type: 'EXPENSE', status: 'PENDING', expenseScope: 'PROJECT' })
+    await ctx.svc.adminUpdateTransaction(TX_ID, { txDate: '2026-12-02' }, ADMIN)
+    expect(ctx.updates[0]).toMatchObject({ periodMonth: '2026-12', ...CURRENT })
+    expect(ctx.journal()[0]!.managerShare).toEqual({ before: STORED, after: CURRENT })
+  })
+
+  // Manager-role plan PR 5c, AC 1: the junior attribution for the EDITED salary month.
+  it('a SALARY whose month moves across the cutoff is re-derived for the new month', async () => {
+    const JUNIOR = 'e0000000-0000-4000-8000-000000000004'
+    const JUNIOR_SNAPSHOT = {
+      managerId: NEW_MANAGER,
+      managerSharePercent: 20,
+      managerSharePercentSource: 'USER_DEFAULT',
+    }
+    juniorAttributionMock.mockResolvedValue(JUNIOR_SNAPSHOT)
+    const ctx = makeCtx({
+      type: 'SALARY',
+      status: 'PENDING',
+      projectId: null,
+      receiverId: JUNIOR,
+      salaryMonth: '2026-11',
+    })
+    await ctx.svc.adminUpdateTransaction(TX_ID, { salaryMonth: '2026-12' }, ADMIN)
+    expect(juniorAttributionMock).toHaveBeenCalledWith(expect.anything(), JUNIOR, '2026-12')
+    expect(ctx.updates[0]).toMatchObject({ periodMonth: '2026-12', ...JUNIOR_SNAPSHOT })
   })
 })

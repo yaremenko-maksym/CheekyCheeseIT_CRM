@@ -1,6 +1,14 @@
-import { describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { DrizzleTx } from '../database/types'
 import { resnapshotManagerShare } from './manager-share-resnapshot.util'
+
+const juniorAttributionMock = vi.hoisted(() => vi.fn())
+vi.mock('./junior-salary-attribution.util', () => ({
+  resolveJuniorSalaryAttribution: juniorAttributionMock,
+}))
+beforeEach(() => {
+  juniorAttributionMock.mockReset()
+})
 
 const OLD_MANAGER = 'd0000000-0000-4000-8000-000000000001'
 const NEW_MANAGER = 'd0000000-0000-4000-8000-000000000002'
@@ -76,19 +84,105 @@ describe('resnapshotManagerShare', () => {
     expect(projectsFindFirst).not.toHaveBeenCalled()
   })
 
-  it.each(['EXPENSE', 'SALARY', 'SENIOR_PENDING_PAYOUT', 'PAYOUT'])(
-    'a %s row is never re-snapshotted, even across the cutoff',
-    async (type) => {
+  it.each([
+    ['SENIOR_PENDING_PAYOUT', null],
+    ['PAYOUT', null],
+    // PR 5c: a settlement keeps the manager ADMIN chose; GENERAL and legacy expenses have none.
+    ['EXPENSE', 'MANAGER_SETTLEMENT'],
+    ['EXPENSE', 'GENERAL'],
+    ['EXPENSE', null],
+  ])('a %s row (scope %s) is never re-snapshotted, even across the cutoff', async (type, scope) => {
+    const { db, projectsFindFirst } = fakeDb(currentProject)
+    await expect(
+      resnapshotManagerShare(db, row({ type, expenseScope: scope }), {
+        projectId: OTHER_PROJECT,
+        periodMonthMoved: true,
+      }),
+    ).resolves.toBeNull()
+    expect(projectsFindFirst).not.toHaveBeenCalled()
+    expect(juniorAttributionMock).not.toHaveBeenCalled()
+  })
+
+  // Manager-role plan PR 5c, AC 4: a PROJECT expense follows its project like an income.
+  it('a PROJECT expense moved across the cutoff is re-snapshotted from its project', async () => {
+    const { db, projectsFindFirst } = fakeDb(currentProject)
+    const result = await resnapshotManagerShare(
+      db,
+      row({ type: 'EXPENSE', expenseScope: 'PROJECT' }),
+      { periodMonthMoved: true },
+    )
+    expect(result).toEqual({ patch: NEW_SNAPSHOT, audit: { before: stored, after: NEW_SNAPSHOT } })
+    expect(projectsFindFirst).toHaveBeenCalledTimes(1)
+  })
+
+  it('a PROJECT expense edited inside one side of the cutoff keeps its snapshot', async () => {
+    const { db, projectsFindFirst } = fakeDb(currentProject)
+    await expect(
+      resnapshotManagerShare(db, row({ type: 'EXPENSE', expenseScope: 'PROJECT' }), {
+        periodMonthMoved: false,
+      }),
+    ).resolves.toBeNull()
+    expect(projectsFindFirst).not.toHaveBeenCalled()
+  })
+
+  // Manager-role plan PR 5c, AC 1: a SALARY is re-derived from the junior's projects for its
+  // new salary month (a legacy month gives the util's empty snapshot).
+  describe('SALARY', () => {
+    const JUNIOR = 'd0000000-0000-4000-8000-000000000006'
+    const salary = (over: Partial<Parameters<typeof resnapshotManagerShare>[1]> = {}) =>
+      row({ type: 'SALARY', projectId: null, receiverId: JUNIOR, salaryMonth: '2026-11', ...over })
+    const JUNIOR_SNAPSHOT = {
+      managerId: NEW_MANAGER,
+      managerSharePercent: 20,
+      managerSharePercentSource: 'USER_DEFAULT',
+    }
+
+    it('moved across the cutoff: re-derived for the NEW salary month', async () => {
       const { db, projectsFindFirst } = fakeDb(currentProject)
+      juniorAttributionMock.mockResolvedValue(JUNIOR_SNAPSHOT)
       await expect(
-        resnapshotManagerShare(db, row({ type }), {
-          projectId: OTHER_PROJECT,
-          periodMonthMoved: true,
-        }),
-      ).resolves.toBeNull()
+        resnapshotManagerShare(db, salary(), { periodMonthMoved: true, salaryMonth: '2026-12' }),
+      ).resolves.toEqual({
+        patch: JUNIOR_SNAPSHOT,
+        audit: { before: stored, after: JUNIOR_SNAPSHOT },
+      })
+      expect(juniorAttributionMock).toHaveBeenCalledWith(db, JUNIOR, '2026-12')
       expect(projectsFindFirst).not.toHaveBeenCalled()
-    },
-  )
+    })
+
+    it('a move driven by txDate keeps the stored salary month', async () => {
+      const { db } = fakeDb(currentProject)
+      juniorAttributionMock.mockResolvedValue(JUNIOR_SNAPSHOT)
+      await resnapshotManagerShare(db, salary({ salaryMonth: '2026-12' }), {
+        periodMonthMoved: true,
+      })
+      expect(juniorAttributionMock).toHaveBeenCalledWith(db, JUNIOR, '2026-12')
+    })
+
+    it('not moved: keeps the snapshot and reads nothing', async () => {
+      const { db } = fakeDb(currentProject)
+      await expect(
+        resnapshotManagerShare(db, salary(), { periodMonthMoved: false, salaryMonth: '2027-01' }),
+      ).resolves.toBeNull()
+      expect(juniorAttributionMock).not.toHaveBeenCalled()
+    })
+
+    it.each([
+      ['no receiver', { receiverId: null }],
+      ['no salary month', { salaryMonth: null }],
+    ])('%s: the snapshot is cleared, nothing read', async (_label, over) => {
+      const { db } = fakeDb(currentProject)
+      const cleared = {
+        managerId: null,
+        managerSharePercent: null,
+        managerSharePercentSource: null,
+      }
+      await expect(
+        resnapshotManagerShare(db, salary(over), { periodMonthMoved: true }),
+      ).resolves.toEqual({ patch: cleared, audit: { before: stored, after: cleared } })
+      expect(juniorAttributionMock).not.toHaveBeenCalled()
+    })
+  })
 
   it('a move to another project re-snapshots from the new project', async () => {
     const { db, projectsFindFirst } = fakeDb({ ...currentProject, id: OTHER_PROJECT })
