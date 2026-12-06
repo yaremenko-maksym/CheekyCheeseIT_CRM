@@ -900,6 +900,15 @@ receipt note), `--scrim`, radii `--r-sheet` / `--r-lg` / `--r-md`.
   in words.
 - Contrast: body text on `--popover` ≥ 4.5:1; the `0,00` placeholder is a placeholder, not content.
 
+### Dialog footers (owner 2026-12-06)
+
+Tablet and desktop: a dialog or confirm with two footer buttons splits the footer into two equal halves
+(IBM Carbon): the secondary or dismiss action on the left, the primary on the right, labels centred (they may
+wrap). One button keeps its natural width, right-aligned. The phone (bottom sheet) keeps the buttons stacked
+full width, primary on top. The rule lives once in the foundation (`base.mjs`, split-footer rule); the render
+also fails when any child of a dialog, sheet or popover sits outside the container's padding box
+(`_foundation/assets/src/overlay-fit.mjs`).
+
 ## Strings (uk / en)
 
 Every string a frame shows, in three tables by source. Not strings: fixture values (names, amounts,
