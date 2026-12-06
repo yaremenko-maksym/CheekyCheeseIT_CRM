@@ -68,7 +68,7 @@ export const FINANCE_INVOICES_ERROR_FALLBACK_EN: Record<FinanceInvoicesErrorCode
   FINANCE_PAYOUT_MIXED_CUTOFF_PERIODS:
     "Income from November 2026 or earlier can't be paid out together with income from December 2026 or later — split the payout",
   FINANCE_EDIT_INCOME_CASH_SETTLED:
-    "The company's obligations for this income are already closed — the income date can't be moved across the November / December 2026 boundary",
+    "Payments have already been made against the company's obligations for this income — the income date can't be moved across the November / December 2026 boundary",
   FINANCE_USDT_PROJECT_WRONG_INCOME_ROUTE:
     "Declare income on a USDT project as USDT income so the senior's and drop's shares are booked with it",
   FINANCE_USDT_INCOME_PROJECT_TYPE_MISMATCH: 'USDT income can only be declared for a USDT project',

@@ -196,7 +196,7 @@ export const FINANCE_INVOICES_ERROR_MESSAGES: Record<FinanceInvoicesErrorCode, M
     FINANCE_EDIT_INCOME_CASH_SETTLED: /* i18n */ {
       id: 'api-error.FINANCE_EDIT_INCOME_CASH_SETTLED',
       message:
-        'Зобов’язання компанії за цим доходом уже закриті — дату доходу не можна перенести через межу листопада й грудня 2026 року',
+        'За зобов’язаннями компанії з цього доходу вже були виплати — дату доходу не можна перенести через межу листопада й грудня 2026 року',
     },
     FINANCE_USDT_PROJECT_WRONG_INCOME_ROUTE: /* i18n */ {
       id: 'api-error.FINANCE_USDT_PROJECT_WRONG_INCOME_ROUTE',
