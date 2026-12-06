@@ -4,6 +4,7 @@ import { dirname, join } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { frames } from './check-frames.mjs'
 import { measure } from './measure.mjs'
+import { overlayFit } from '../../../_foundation/assets/src/overlay-fit.mjs'
 import { checkContrast } from './contrast.mjs'
 import { checkStrings, checkTable } from './strings.mjs'
 import { assertFrame, assertStable, counts } from './asserts.mjs'
@@ -35,6 +36,7 @@ const contrast = []
 let strings = 0
 let masked = 0
 let targets = 0
+let overlays = 0
 const glyphs = { '·': 0, '—': 0, '…': 0 }
 mkdirSync(outDir, { recursive: true })
 const browser = await chromium.launch()
@@ -53,6 +55,10 @@ try {
       })
       if (!hasInter) throw new Error(`Foundation Inter font did not load: ${frame.name}`)
       const g = await measure(page, frame)
+      // Owner 2026-12-06: no child of a dialog, sheet or popover outside its padding box.
+      const fit = await overlayFit(page)
+      overlays += fit.inspected
+      if (fit.offenders.length) throw new Error(`overlay fit: ${fit.offenders.join('; ')}`)
       geometry.set(frame.name, g)
       targets += g.targets
       contrast.push(...(await checkContrast(page)))
@@ -68,6 +74,8 @@ try {
       )
     }
   }
+  if (!filter && overlays === 0)
+    throw new Error('overlay fit: no dialog, sheet or popover inspected')
   if (failures.length) throw new Error(`${failures.length} failing frames:\n${failures.join('\n')}`)
   if (!filter && counts.presence === 0) throw new Error('no member rows inspected')
   const stableCount = filter ? 0 : assertStable(geometry)
@@ -76,7 +84,7 @@ try {
     `rendered ${selected.length}; measure ${geometry.size} frames / ${offGrid} off-grid rows / ${targets} targets sized; ` +
       `contrast ${contrast.length} checks / ${Math.min(...contrast).toFixed(2)}:1 minimum; ` +
       `strings ${tableCount} bilingual rows / ${strings} visible segments / ${JSON.stringify(glyphs)}; ` +
-      `asserts ${selected.length} frames / ${masked} masked-key checks / ${counts.presence} member rows without presence / ${stableCount} stability comparisons`,
+      `asserts ${selected.length} frames / ${masked} masked-key checks / ${counts.presence} member rows without presence / ${stableCount} stability comparisons; overlay fit ${overlays} overlays / 0 outside`,
   )
 } finally {
   await browser.close()
