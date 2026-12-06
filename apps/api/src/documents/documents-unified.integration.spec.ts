@@ -1009,6 +1009,8 @@ describe.skipIf(!hasDatabaseUrl())(
       const ownResume = body.find((d) => d.id === DROP_OWN_RESUME_ID)
       expect(ownResume).toBeDefined()
       expect(ownResume!.ownerId).toBe(DROP_ACTOR.id)
+      // #1595: the overwritten ownerId is self, so his own contract entry stays listed.
+      expect(body.find((d) => d.id === DROP_OWN_CONTRACT_ID)).toBeDefined()
 
       // Sanity: at least one entry returned (proves we self-scoped, not zeroed out).
       expect(body.length).toBeGreaterThan(0)

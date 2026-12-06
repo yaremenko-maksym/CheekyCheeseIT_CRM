@@ -500,7 +500,8 @@ export class DocumentsService {
     // PR-2: append employee_contracts as virtual entries.
     // RBAC: ADMIN sees all users' contracts; non-ADMIN sees only own.
     // CANCELLED contracts are hidden per spec.
-    const contractEntries = await this.buildContractVirtualEntries(actor, filters)
+    // effectiveFilters: a DROP's foreign ?ownerId is already self, so his own contract stays listed.
+    const contractEntries = await this.buildContractVirtualEntries(actor, effectiveFilters)
 
     return [...fileEntries, ...contractEntries]
   }
