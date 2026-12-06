@@ -56,8 +56,10 @@
 --     CURRENCY_MISMATCH          not in USDT.
 --     OBLIGATION_AMOUNT_MISMATCH obligation amount differs from the transaction amount.
 --     UNLINKED_PAID_SIBLING      the payer (the creditor) has a money-touched company IOU of the four
---                                types with no payout link (settled before the link existed): the
---                                sibling rule cannot see it, so none of that payer's IOUs is closed.
+--                                types with no payout link, open or not (e.g. settled before the
+--                                link existed, or settled and then reopened; an open one is listed
+--                                as PAYER_UNRESOLVED): the sibling rule cannot see it, so none of
+--                                that payer's IOUs is closed.
 --     SIBLING_NOT_CLOSABLE       clean itself, but another payer IOU of the same payout request is not.
 --     KEPT_MISMATCH              the clean IOUs of the payout request do not add up to kept.
 --   An open IOU without a payout link (payer unknown) is never touched; it is counted and listed.
@@ -202,8 +204,8 @@ BEGIN
        AND t.deleted_at IS NULL
        AND t.funding_source IS DISTINCT FROM 'RETAINED'
   ), unlinked_paid AS (
-    -- CR-L-1: creditors with a money-touched IOU the payout link cannot place (settled before the
-    -- link existed): none of their IOUs is provably unpaid.
+    -- CR-L-1: creditors with a money-touched IOU the payout link cannot place, open or not (settled
+    -- before the link existed, or settled and then reopened): none of their IOUs is provably unpaid.
     SELECT DISTINCT creditor_id FROM iou_row WHERE payout_request_id IS NULL AND money_touched
   ), payer_iou AS (
     SELECT DISTINCT ON (i.transaction_id) i.*

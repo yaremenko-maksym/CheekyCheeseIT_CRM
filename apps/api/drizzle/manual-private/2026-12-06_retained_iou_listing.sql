@@ -35,7 +35,9 @@ BEGIN TRANSACTION READ ONLY;
 --   OBLIGATION_AMOUNT_MISMATCH an open, untouched USDT payer IOU whose obligation amount differs
 --                        from its transaction amount: not closed.
 --   UNLINKED_PAID_SIBLING an open, otherwise clean payer IOU whose payer has a money-touched company
---                        IOU without a payout link (settled before the link existed): not closed.
+--                        IOU without a payout link, open or not (e.g. settled before the link
+--                        existed, or settled and then reopened; an open one is listed as
+--                        PAYER_UNRESOLVED): not closed.
 --   SIBLING_NOT_CLOSABLE an open, clean payer IOU whose payout request has another payer IOU that
 --                        is not clean (money touched, legacy, other currency, amount mismatch).
 --   KEPT_MISMATCH        an open, clean payer IOU on a payout request where the payer's IOUs do not
