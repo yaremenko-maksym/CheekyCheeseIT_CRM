@@ -1,7 +1,8 @@
 import type { ExpenseScope, Role } from '@crm/shared'
 
 import { transactionTypeEnum } from '../database/schema'
-import { TX_STATUS_ACCEPTED, type TransactionStatus } from './accepted-tx-status'
+import { isProfitCountable, type TransactionStatus } from './accepted-tx-status'
+import { LEGACY_LAST_PERIOD_MONTH } from './period-month.util'
 
 /**
  * Manager-role plan PR 6 (design §4.2): which transactions make up the profit layer. Income,
@@ -104,16 +105,36 @@ export const EARNED_CLASSES: readonly ProfitClass[] = [
   'SETTLEMENT_EXPENSE',
 ]
 
+/** What `isProfitRowCounted` reads from one transaction row. */
+export interface ProfitCountFacts {
+  status: TransactionStatus
+  deletedAt: Date | null
+  /** `YYYY-MM`; rows up to `LEGACY_LAST_PERIOD_MONTH` belong to the old model. */
+  periodMonth: string
+  managerId: string | null
+  managerSharePercent: number | null
+  seniorSharePercent: number | null
+  dropSharePercent: number | null
+}
+
 /**
- * A row of an `earned` class counts while it is accepted and not soft-deleted
- * (`TX_STATUS_ACCEPTED`, the set behind `isProfitCountable`). A junior salary also counts while
- * PENDING: the salary cron and `createSalary` book it PENDING until paid, and design §4.2 counts
- * it when booked, not when paid.
+ * The TS twin of the row set that `managerEarnedSql` sums (`earnedRowIdsSql` in
+ * `profit-layer-sql.ts`). The SQL is authoritative for sums; this predicate is pinned to it row by
+ * row by the parity case in `profit-layer-parity.integration.spec.ts`.
+ *
+ * A row counts when it is of an `earned` class, `isProfitCountable` (accepted, not soft-deleted;
+ * a PENDING junior salary waits for acceptance, owner decision D1 2026-12-06), of the new model's
+ * period, an income with both share snapshots (a missing one is never read as 0%), and carries a
+ * manager with a share. Project net profit drops only the last condition.
  */
-export function isProfitRowCounted(
-  cls: ProfitClass,
-  row: { status: TransactionStatus; deletedAt: Date | null },
-): boolean {
-  if (!EARNED_CLASSES.includes(cls) || row.deletedAt !== null) return false
-  return TX_STATUS_ACCEPTED[row.status] || (cls === 'PROFIT_SALARY' && row.status === 'PENDING')
+export function isProfitRowCounted(cls: ProfitClass, row: ProfitCountFacts): boolean {
+  if (!EARNED_CLASSES.includes(cls) || !isProfitCountable(row)) return false
+  if (row.periodMonth <= LEGACY_LAST_PERIOD_MONTH) return false
+  if (
+    cls === 'PROFIT_INCOME' &&
+    (row.seniorSharePercent === null || row.dropSharePercent === null)
+  ) {
+    return false
+  }
+  return row.managerId !== null && row.managerSharePercent !== null
 }

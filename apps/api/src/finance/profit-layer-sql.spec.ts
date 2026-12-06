@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from 'vitest'
 import type { DatabaseService } from '../database/database.service'
 import {
   PROFIT_CLASS_SQL,
+  earnedRowIdsSql,
   managerEarnedSql,
   projectNetProfitSql,
   readManagerEarned,
@@ -23,10 +24,10 @@ const squash = (s: string) => s.replace(/\s+/g, ' ').trim()
 describe('PROFIT_CLASS_SQL — mirrors classifyRow', () => {
   const text = squash(render(PROFIT_CLASS_SQL).sql)
 
-  it('checks the closing-obligation link first', () => {
+  it('checks the closing-obligation link first, as one uncorrelated (hashed) set', () => {
     expect(
       text.startsWith(
-        "CASE WHEN EXISTS (SELECT 1 FROM pending_obligations po WHERE po.closing_transaction_id = t.id) THEN 'CASH'",
+        "CASE WHEN t.id IN (SELECT closing_transaction_id FROM pending_obligations WHERE closing_transaction_id IS NOT NULL) THEN 'CASH'",
       ),
     ).toBe(true)
   })
@@ -63,19 +64,22 @@ describe('managerEarnedSql', () => {
   const text = () => squash(all().sql)
 
   it('reads live rows of the new model only', () => {
+    expect(text()).toContain('WITH classified AS ( SELECT t.id, t.manager_id,')
+    expect(text()).toContain('), counted AS ( SELECT id, cls, manager_id,')
     expect(text()).toContain(
       'FROM transactions t LEFT JOIN users r ON r.id = t.receiver_id WHERE t.deleted_at IS NULL',
     )
     expect(text()).toContain("AND t.period_month > '2026-11'")
   })
 
-  it('keeps the earned classes with the accepted statuses; a junior salary also when PENDING', () => {
+  it('keeps the earned classes with the accepted statuses only, a PENDING salary too (D1)', () => {
     expect(text()).toContain(
       "WHERE cls IN ('PROFIT_INCOME', 'PROFIT_EXPENSE', 'PROFIT_SALARY', 'SETTLEMENT_EXPENSE')",
     )
     expect(text()).toContain(
-      "AND (status::text IN ('VALIDATED', 'PENDING_PAYMENT', 'PAID') OR (cls = 'PROFIT_SALARY' AND status::text = 'PENDING'))",
+      "AND status::text IN ('VALIDATED', 'PENDING_PAYMENT', 'PAID') AND (cls <> 'PROFIT_INCOME'",
     )
+    expect(text()).not.toContain("'PENDING')")
   })
 
   it('drops an income without both share snapshots', () => {
@@ -108,6 +112,21 @@ describe('managerEarnedSql', () => {
       'AND manager_share_percent IS NOT NULL AND manager_id = $1 GROUP BY',
     )
     expect(one.params).toEqual(['mgr-1'])
+  })
+})
+
+describe('earnedRowIdsSql — the row set `earned` sums (parity with isProfitRowCounted)', () => {
+  it('selects the counted ids under the same manager guards as managerEarnedSql', () => {
+    const q = render(earnedRowIdsSql())
+    const text = squash(q.sql)
+    expect(text.startsWith('WITH classified AS ( SELECT t.id,')).toBe(true)
+    expect(
+      text.endsWith(
+        ') SELECT id FROM counted WHERE manager_id IS NOT NULL AND manager_share_percent IS NOT NULL',
+      ),
+    ).toBe(true)
+    expect(text).toContain("AND status::text IN ('VALIDATED', 'PENDING_PAYMENT', 'PAID')")
+    expect(q.params).toStrictEqual([])
   })
 })
 

@@ -1,11 +1,13 @@
 import { describe, expect, it } from 'vitest'
 
-import { transactionTypeEnum } from '../database/schema'
+import { expenseScopeEnum, transactionTypeEnum } from '../database/schema'
 import {
+  EXPENSE_SCOPE_CLASS,
   PROFIT_TYPE_RULE,
   classifyRow,
   isProfitRowCounted,
   type ProfitClass,
+  type ProfitCountFacts,
   type ProfitRowFacts,
   type TransactionType,
   typesWithRule,
@@ -99,6 +101,10 @@ describe('classifyRow — a row that closes an obligation is cash, whatever its 
 })
 
 describe('classifyRow — EXPENSE by scope (AC 2)', () => {
+  it('EXPENSE_SCOPE_CLASS has exactly one entry per expense_scope value', () => {
+    expect(Object.keys(EXPENSE_SCOPE_CLASS).sort()).toEqual([...expenseScopeEnum.enumValues].sort())
+  })
+
   it.each([
     ['PROJECT', 'PROFIT_EXPENSE'],
     ['GENERAL', 'NEVER'],
@@ -141,32 +147,79 @@ describe('classifyRow — SALARY by receiver (AC 2)', () => {
   })
 })
 
-describe('isProfitRowCounted — accepted / not soft-deleted (AC 3, AC 6)', () => {
-  const live = null
+describe('isProfitRowCounted — the rows `earned` sums (AC 3, AC 6, owner decision D1)', () => {
   const deleted = new Date('2026-12-10T00:00:00Z')
+  // A live PAID December row with every snapshot: counted for each earned class.
+  const counted = (extra: Partial<ProfitCountFacts> = {}): ProfitCountFacts => ({
+    status: 'PAID',
+    deletedAt: null,
+    periodMonth: '2026-12',
+    managerId: 'm',
+    managerSharePercent: 50,
+    seniorSharePercent: 26,
+    dropSharePercent: 0,
+    ...extra,
+  })
 
   it.each([
-    ['PROFIT_INCOME', 'VALIDATED', live, true],
-    ['PROFIT_INCOME', 'PENDING_PAYMENT', live, true],
-    ['PROFIT_INCOME', 'PAID', live, true],
-    ['PROFIT_INCOME', 'PENDING', live, false],
-    ['PROFIT_INCOME', 'REJECTED', live, false],
-    ['PROFIT_INCOME', 'LOCKED', live, false],
-    ['PROFIT_INCOME', 'PENDING_CASH_CONFIRM', live, false],
-    ['PROFIT_INCOME', 'PAID', deleted, false],
-    ['PROFIT_EXPENSE', 'PAID', live, true],
-    ['PROFIT_EXPENSE', 'PENDING', live, false],
-    ['SETTLEMENT_EXPENSE', 'PAID', live, true],
-    ['SETTLEMENT_EXPENSE', 'PENDING', live, false],
-    ['SETTLEMENT_EXPENSE', 'PAID', deleted, false],
-    // Design §4.2: a junior salary counts when booked, not when paid.
-    ['PROFIT_SALARY', 'PENDING', live, true],
-    ['PROFIT_SALARY', 'PAID', live, true],
-    ['PROFIT_SALARY', 'PENDING', deleted, false],
-    ['PROFIT_SALARY', 'REJECTED', live, false],
-    ['CASH', 'PAID', live, false],
-    ['NEVER', 'PAID', live, false],
-  ] as const)('%s %s deleted=%s -> %s', (cls, status, deletedAt, expected) => {
-    expect(isProfitRowCounted(cls, { status, deletedAt })).toBe(expected)
+    ['PROFIT_INCOME', 'VALIDATED', true],
+    ['PROFIT_INCOME', 'PENDING_PAYMENT', true],
+    ['PROFIT_INCOME', 'PAID', true],
+    ['PROFIT_INCOME', 'PENDING', false],
+    ['PROFIT_INCOME', 'REJECTED', false],
+    ['PROFIT_INCOME', 'LOCKED', false],
+    ['PROFIT_INCOME', 'PENDING_CASH_CONFIRM', false],
+    ['PROFIT_EXPENSE', 'PAID', true],
+    ['PROFIT_EXPENSE', 'PENDING', false],
+    ['SETTLEMENT_EXPENSE', 'PAID', true],
+    ['SETTLEMENT_EXPENSE', 'PENDING', false],
+    // Owner decision D1 (2026-12-06): a junior salary counts once accepted, never while PENDING.
+    ['PROFIT_SALARY', 'PENDING', false],
+    ['PROFIT_SALARY', 'VALIDATED', true],
+    ['PROFIT_SALARY', 'PAID', true],
+    ['PROFIT_SALARY', 'REJECTED', false],
+    ['CASH', 'PAID', false],
+    ['NEVER', 'PAID', false],
+  ] as const)('%s %s -> %s', (cls, status, expected) => {
+    expect(isProfitRowCounted(cls, counted({ status }))).toBe(expected)
   })
+
+  it.each(['PROFIT_INCOME', 'PROFIT_EXPENSE', 'PROFIT_SALARY', 'SETTLEMENT_EXPENSE'] as const)(
+    '%s soft-deleted -> false',
+    (cls) => {
+      expect(isProfitRowCounted(cls, counted({ deletedAt: deleted }))).toBe(false)
+    },
+  )
+
+  it('keeps the legacy period out: 2026-11 no, 2026-12 yes', () => {
+    expect(isProfitRowCounted('PROFIT_EXPENSE', counted({ periodMonth: '2026-11' }))).toBe(false)
+    expect(isProfitRowCounted('PROFIT_EXPENSE', counted({ periodMonth: '2026-12' }))).toBe(true)
+    expect(isProfitRowCounted('PROFIT_EXPENSE', counted({ periodMonth: '2027-01' }))).toBe(true)
+  })
+
+  it('drops an income without either share snapshot, never reading it as 0%', () => {
+    expect(isProfitRowCounted('PROFIT_INCOME', counted({ seniorSharePercent: null }))).toBe(false)
+    expect(isProfitRowCounted('PROFIT_INCOME', counted({ dropSharePercent: null }))).toBe(false)
+    expect(
+      isProfitRowCounted('PROFIT_INCOME', counted({ seniorSharePercent: 0, dropSharePercent: 0 })),
+    ).toBe(true)
+  })
+
+  it.each(['PROFIT_EXPENSE', 'PROFIT_SALARY', 'SETTLEMENT_EXPENSE'] as const)(
+    '%s needs no share snapshots',
+    (cls) => {
+      expect(
+        isProfitRowCounted(cls, counted({ seniorSharePercent: null, dropSharePercent: null })),
+      ).toBe(true)
+    },
+  )
+
+  it.each(['PROFIT_INCOME', 'PROFIT_EXPENSE', 'PROFIT_SALARY', 'SETTLEMENT_EXPENSE'] as const)(
+    '%s needs the manager and the manager share',
+    (cls) => {
+      expect(isProfitRowCounted(cls, counted({ managerId: null }))).toBe(false)
+      expect(isProfitRowCounted(cls, counted({ managerSharePercent: null }))).toBe(false)
+      expect(isProfitRowCounted(cls, counted({ managerSharePercent: 0 }))).toBe(true)
+    },
+  )
 })

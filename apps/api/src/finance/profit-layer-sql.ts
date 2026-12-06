@@ -14,8 +14,10 @@ import {
 
 /**
  * Manager-role plan PR 6 (design §4.2, §4.6): the read of the profit layer. One statement per
- * call, no locks; everything below is built from the constants of `profit-layer.ts`, so the SQL
- * and `classifyRow` / `isProfitRowCounted` cannot drift apart without a test noticing.
+ * call, no locks; everything below is built from the constants of `profit-layer.ts`. The SQL is
+ * authoritative for sums. `classifyRow` and `isProfitRowCounted` are its TS twins, pinned to it row
+ * by row by `profit-layer-parity.integration.spec.ts`; the SQL text is pinned by
+ * `profit-layer-sql.spec.ts`.
  *
  * Money is summed in Postgres `numeric`, never a JS number: shares multiply by `0.01` (exact in
  * `numeric`, unlike a division whose scale Postgres picks), and the result comes back as text.
@@ -30,7 +32,8 @@ import {
 
 type Currency = (typeof currencyEnum.enumValues)[number]
 
-// Every value quoted below is a compile-time constant of this module, never input.
+// Constants only: every value quoted below is a compile-time constant of this module or an enum
+// value, never input, so it does no escaping. Caller input goes through bound `sql` parameters.
 const quote = (value: string): string => `'${value}'`
 const inList = (values: readonly string[]): string => values.map(quote).join(', ')
 const typeIn = (rule: ProfitTypeRule): string => `t.type::text IN (${inList(typesWithRule(rule))})`
@@ -40,7 +43,7 @@ const expenseScopeCase = Object.entries(EXPENSE_SCOPE_CLASS)
   .join(' ')
 
 const PROFIT_CLASS_TEXT = `CASE
-  WHEN EXISTS (SELECT 1 FROM pending_obligations po WHERE po.closing_transaction_id = t.id) THEN 'CASH'
+  WHEN t.id IN (SELECT closing_transaction_id FROM pending_obligations WHERE closing_transaction_id IS NOT NULL) THEN 'CASH'
   WHEN ${typeIn('PROFIT_INCOME')} THEN 'PROFIT_INCOME'
   WHEN ${typeIn('BY_EXPENSE_SCOPE')} THEN CASE t.expense_scope::text ${expenseScopeCase} ELSE 'NEVER' END
   WHEN ${typeIn('BY_SALARY_RECEIVER')} THEN CASE WHEN r.role::text = 'JUNIOR' OR t.manager_id IS NOT NULL THEN 'PROFIT_SALARY' ELSE 'NEVER' END
@@ -52,9 +55,12 @@ export const PROFIT_CLASS_SQL: SQL = sql.raw(PROFIT_CLASS_TEXT)
 
 const PROJECT_CLASSES: readonly ProfitClass[] = ['PROFIT_INCOME', 'PROFIT_EXPENSE']
 
-/** The counted rows of the layer with their signed effect (`isProfitRowCounted` in SQL). */
-const COUNTED_CTE = sql.raw(`WITH classified AS (
-  SELECT t.manager_id, t.manager_share_percent, t.project_id, t.period_month, t.status,
+/**
+ * The counted rows of the layer with their signed effect. With `EARNED_ROW_FILTER` on top this is
+ * the row set of `isProfitRowCounted`; project net profit reads it without that filter.
+ */
+const COUNTED_CTE_TEXT = `WITH classified AS (
+  SELECT t.id, t.manager_id, t.manager_share_percent, t.project_id, t.period_month, t.status,
     t.amount, t.currency, t.original_amount, t.original_currency,
     t.senior_share_percent, t.drop_share_percent,
     ${PROFIT_CLASS_TEXT} AS cls
@@ -62,7 +68,7 @@ const COUNTED_CTE = sql.raw(`WITH classified AS (
   WHERE t.deleted_at IS NULL
     AND t.period_month > ${quote(LEGACY_LAST_PERIOD_MONTH)}
 ), counted AS (
-  SELECT cls, manager_id, manager_share_percent, project_id, period_month,
+  SELECT id, cls, manager_id, manager_share_percent, project_id, period_month,
     CASE cls
       WHEN 'PROFIT_INCOME' THEN amount * (100 - senior_share_percent - drop_share_percent) * 0.01
       WHEN 'PROFIT_SALARY' THEN -COALESCE(original_amount, amount)
@@ -70,9 +76,18 @@ const COUNTED_CTE = sql.raw(`WITH classified AS (
     CASE WHEN cls = 'PROFIT_SALARY' THEN COALESCE(original_currency, currency) ELSE currency END AS effect_currency
   FROM classified
   WHERE cls IN (${inList(EARNED_CLASSES)})
-    AND (status::text IN (${inList(ACCEPTED_TX_STATUSES)}) OR (cls = 'PROFIT_SALARY' AND status::text = 'PENDING'))
+    AND status::text IN (${inList(ACCEPTED_TX_STATUSES)})
     AND (cls <> 'PROFIT_INCOME' OR (senior_share_percent IS NOT NULL AND drop_share_percent IS NOT NULL))
-)`)
+)`
+const COUNTED_CTE = sql.raw(COUNTED_CTE_TEXT)
+
+/** A row of `counted` that belongs to a manager's `earned`. */
+const EARNED_ROW_FILTER = 'manager_id IS NOT NULL AND manager_share_percent IS NOT NULL'
+
+/** The ids of the rows `managerEarnedSql` sums: the SQL side of the `isProfitRowCounted` parity. */
+export function earnedRowIdsSql(): SQL {
+  return sql.raw(`${COUNTED_CTE_TEXT}\nSELECT id FROM counted WHERE ${EARNED_ROW_FILTER}`)
+}
 
 const GROUPED = sql.raw('GROUP BY 1, 2, 3 ORDER BY 1, 2, 3')
 
@@ -83,7 +98,7 @@ export function managerEarnedSql(filter: { managerId?: string }): SQL {
 SELECT manager_id, period_month, effect_currency,
   trim_scale(SUM(effect * manager_share_percent * 0.01))::text AS earned
 FROM counted
-WHERE manager_id IS NOT NULL AND manager_share_percent IS NOT NULL${one}
+WHERE ${sql.raw(EARNED_ROW_FILTER)}${one}
 ${GROUPED}`
 }
 
@@ -98,6 +113,11 @@ WHERE cls IN (${sql.raw(inList(PROJECT_CLASSES))}) AND project_id IS NOT NULL${o
 ${GROUPED}`
 }
 
+/**
+ * One manager's `earned` for one period in one currency. The figure is per currency and
+ * unconverted (per-row historical NBU conversion is PR 8) and unrounded (exact `numeric`, up to 8
+ * decimals). A consumer converts per row first, then rounds once at the aggregate it shows or pays.
+ */
 export interface ManagerEarnedRow {
   managerId: string
   periodMonth: string
