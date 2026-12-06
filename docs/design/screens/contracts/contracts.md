@@ -191,7 +191,8 @@ The template body is not product copy and is not translated here. Fixture lines 
 
 - Q1 (data). Phone «Змінні» → «Опублікувати» publishes a new template version (there are no drafts today), so
   a phone edit of a custom variable's default value changes what the next signers get. Recommendation: allow
-  it, through the same confirm as desktop. Alternative: the phone sheet saves nothing and only shows values.
+  it, through the same confirm as desktop. **Owner 2026-12-05: allowed.** The phone publishes through the
+  same publish confirm as desktop (`publish-confirm-320/375`), as drawn.
 - Q2 (data). The confirm text says signed contracts stay as they are and the new version applies to the next
   signings. That matches the versioned template model; confirm before the copy-review gate.
 
