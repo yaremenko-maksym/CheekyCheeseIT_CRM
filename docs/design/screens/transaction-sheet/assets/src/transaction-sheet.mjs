@@ -319,7 +319,7 @@ function adminEditFields(c) {
       id: 'en',
       label: 'Опис',
       value: c.note ?? '',
-      ph: 'Додаткова інформація…',
+      ph: 'Додаткова інформація',
     }),
     'en',
   )
@@ -410,7 +410,8 @@ const spinner = `<span style="display:grid;animation:none">${icon('loader-circle
 export const FOOT = {
   save: (fine, label = 'Зберегти') =>
     `<span class="btn primary" role="button" style="width:100%">${label}${fine ? kbd('⌘↵', true) : ''}</span>`,
-  inflight: (label = 'Зберігаємо…') =>
+  // Master A1 2026-12-06 (R13 pattern): the button keeps «Зберегти», spinner inside, disabled; «Зберігаємо» is the SR status.
+  inflight: (label = 'Зберегти') =>
     `<span class="btn primary" role="button" aria-disabled="true" aria-describedby="if-st" style="width:100%">${spinner}${label}</span><span id="if-st" role="status" style="${SR}">Зберігаємо</span>`,
   // R4-01: the foundation signs the amount (8.2); the screen passes nothing, so it is signed once.
   armed: () => armedBtn({ cur: 'USD' }),
