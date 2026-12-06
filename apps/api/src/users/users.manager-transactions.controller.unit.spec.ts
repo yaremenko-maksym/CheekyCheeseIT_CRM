@@ -1,8 +1,9 @@
 /**
- * Manager-role plan PR 7a (AC 5): `GET /users/:id/transactions` for a MANAGER. He reads the money
- * rows of himself or of a user in his people scope, and the service holds them to his money scope
- * (`managerMoneyScope`); anyone else is 403 before the service is called. The ADMIN path is
- * unchanged. Over HTTP: `manager-money-read.rbac.integration.spec.ts`.
+ * Manager-role plan PR 7a (AC 5): `GET /users/:id/transactions` for a MANAGER. He reads only his
+ * own money rows, held to his money scope (`managerMoneyScope`) by the service. Any other id is 403
+ * before the service is called: a party filter on another user would be a counterparty oracle
+ * (his rows are stripped of counterparties). The ADMIN path is unchanged. Over HTTP:
+ * `manager-money-read.rbac.integration.spec.ts`.
  */
 import type { SessionUser } from '@crm/shared'
 import { ForbiddenException } from '@nestjs/common'
@@ -32,16 +33,17 @@ const controller = new UsersController(
 beforeEach(() => vi.clearAllMocks())
 
 describe('UsersController.getUserTransactions — MANAGER (PR 7a)', () => {
-  it('a user in his people scope: his money rows with that party, from the scoped service', async () => {
-    expect(await controller.getUserTransactions('junior-1', MANAGER)).toBe(ROWS)
-    expect(access.managerReadableUserIds).toHaveBeenCalledWith('mgr-1')
-    expect(tx.findAll).toHaveBeenCalledWith(MANAGER, { partyUserId: 'junior-1' })
-  })
-
-  it('himself: no people-scope read needed', async () => {
+  it('himself: his own money rows from the scoped service, no people-scope read', async () => {
     expect(await controller.getUserTransactions('mgr-1', MANAGER)).toBe(ROWS)
     expect(access.managerReadableUserIds).not.toHaveBeenCalled()
     expect(tx.findAll).toHaveBeenCalledWith(MANAGER, { partyUserId: 'mgr-1' })
+  })
+
+  it('a user in his people scope is still 403 (no counterparty oracle)', async () => {
+    await expect(controller.getUserTransactions('junior-1', MANAGER)).rejects.toBeInstanceOf(
+      ForbiddenException,
+    )
+    expect(tx.findAll).not.toHaveBeenCalled()
   })
 
   it('a user outside his scope is 403 and the service is never called', async () => {

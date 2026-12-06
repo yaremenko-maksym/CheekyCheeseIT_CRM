@@ -178,20 +178,31 @@ describe('TransactionsService.findAll — MANAGER (PR 7a money scope)', () => {
     expect(dto?.notes).toBe('mine')
   })
 
-  // `UsersController.getUserTransactions`: the server-set party filter narrows any viewer's rows.
+  // `UsersController.getUserTransactions`: the server-set party filter narrows a viewer's rows.
   it('a partyUserId filter keeps only the rows that user sends or receives', async () => {
     const rows = [
       { ...tx('t-a', 'SALARY', 'p-1'), receiverId: 'jun-a' },
       { ...tx('t-b', 'SALARY', 'p-1'), receiverId: 'jun-b' },
       { ...tx('t-c', 'PAYOUT', 'p-1'), senderId: 'jun-a' },
     ]
-    for (const viewer of [manager, { ...manager, role: 'ADMIN' } as SessionUser]) {
-      const { svc } = setup(rows)
-      expect((await svc.findAll(viewer, { partyUserId: 'jun-a' })).map((t) => t.id)).toEqual([
-        't-a',
-        't-c',
-      ])
-    }
+    const admin = { ...manager, role: 'ADMIN' } as SessionUser
+    expect(
+      (await setup(rows).svc.findAll(admin, { partyUserId: 'jun-a' })).map((t) => t.id),
+    ).toEqual(['t-a', 't-c'])
+    const own = rows.map((r) => ({
+      ...r,
+      receiverId: r.receiverId === 'jun-a' ? 'mgr-1' : r.receiverId,
+      senderId: r.senderId === 'jun-a' ? 'mgr-1' : r.senderId,
+    }))
+    expect(
+      (await setup(own).svc.findAll(manager, { partyUserId: 'mgr-1' })).map((t) => t.id),
+    ).toEqual(['t-a', 't-c'])
+  })
+
+  // Security fix: his rows carry no counterparties, so a party filter on anyone else is an oracle.
+  it('a MANAGER partyUserId filter on another user returns nothing', async () => {
+    const rows = [{ ...tx('t-a', 'SALARY', 'p-1'), receiverId: 'jun-a' }]
+    expect(await setup(rows).svc.findAll(manager, { partyUserId: 'jun-a' })).toEqual([])
   })
 
   it('other roles never get the manager money scope', async () => {

@@ -29,7 +29,9 @@ export const MANAGER_READ_EXPENSE_SCOPES = ['PROJECT', 'MANAGER_SETTLEMENT'] as 
 export function managerMoneyScope(managerId: string): SQL {
   return and(
     gt(transactions.periodMonth, LEGACY_LAST_PERIOD_MONTH),
-    sql`not exists (select 1 from ${projects} where ${projects.id} = ${transactions.projectId} and ${projects.archivedAt} is not null)`,
+    // Raw alias, not `${projects.id}`: a relational `findMany` renders every column object with
+    // the root table alias, so `projects.archived_at` would become `transactions.archived_at`.
+    sql`not exists (select 1 from ${projects} ap where ap.id = ${transactions.projectId} and ap.archived_at is not null)`,
     or(
       and(
         eq(transactions.managerId, managerId),

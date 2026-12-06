@@ -325,6 +325,7 @@ describe('NAV_ITEMS — label + route target, per role (MUT-1)', () => {
     expect(hrefs).toEqual(
       [
         '/documents',
+        '/finance',
         '/interviews',
         '/job-queue',
         '/pending',

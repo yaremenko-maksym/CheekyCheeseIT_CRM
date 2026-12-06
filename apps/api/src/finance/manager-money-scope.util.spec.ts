@@ -32,7 +32,11 @@ describe('managerMoneyScope', () => {
 
   it('keeps only rows after the cutoff and never a row of an archived project', () => {
     expect(sql).toMatch(/"period_month" > \$1/)
-    expect(sql).toMatch(/not exists \(select 1 from "projects" where .*"archived_at" is not null\)/)
+    // The aliased form survives a relational findMany, which renames every column object to the
+    // root alias (the integration spec caught `transactions.archived_at`).
+    expect(sql).toContain(
+      'not exists (select 1 from "projects" ap where ap.id = "transactions"."project_id" and ap.archived_at is not null)',
+    )
   })
 
   it('reads a row by its manager snapshot, never by the project he manages now', () => {

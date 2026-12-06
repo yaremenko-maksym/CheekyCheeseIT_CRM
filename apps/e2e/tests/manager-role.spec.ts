@@ -41,7 +41,7 @@ const MANAGER = {
 } as unknown as MockUser
 
 /** Every sidebar item outside his route map (`nav-sidebar.tsx` items). */
-const HIDDEN_NAV = ['/', '/project', '/legend', '/users', '/admin', '/finance', '/stats'] as const
+const HIDDEN_NAV = ['/', '/project', '/legend', '/users', '/admin', '/stats'] as const
 
 async function mockNotOnboarded(page: Page): Promise<void> {
   await page.unroute(`${API_GLOB}/onboarding/status`)
@@ -137,9 +137,9 @@ test.describe('MANAGER role (PR 2)', () => {
     await expect(page).toHaveURL(/\/profile(\?|$)/, { timeout: 10_000 })
   })
 
-  // SPEC-M-1 + PR 3 + PR 3b part 4: the nav shows his self routes, /projects, /team and the PR 3b
-  // modules (/interviews, /vacancies, /job-queue, /documents), and hides every other item.
-  test('onboarded: the nav shows his self routes, /projects, /team and the PR 3b modules, every other item is hidden', async ({
+  // SPEC-M-1 + PR 3 + PR 3b part 4 + PR 7a: the nav shows his self routes, /projects, /team, the
+  // PR 3b modules (/interviews, /vacancies, /job-queue, /documents) and /finance, and hides the rest.
+  test('onboarded: the nav shows his self routes, /projects, /team, the PR 3b modules and /finance, every other item is hidden', async ({
     page,
   }) => {
     // v2 shell (#1532): the desktop sidebar holds the group nav, and /profile is its footer user
@@ -150,7 +150,7 @@ test.describe('MANAGER role (PR 2)', () => {
     const sidebar = page.getByTestId('desktop-sidebar')
     const nav = sidebar.getByRole('navigation', { name: 'Основна навігація' })
     await expect(nav.locator('a[href="/pending"]')).toBeVisible({ timeout: 10_000 })
-    await expect(nav.getByRole('link')).toHaveCount(7)
+    await expect(nav.getByRole('link')).toHaveCount(8)
     await expect(sidebar.locator('a[href="/profile"]').first()).toBeVisible()
     for (const href of HIDDEN_NAV) {
       await expect(sidebar.locator(`a[href="${href}"]`), href).toHaveCount(0)
@@ -161,6 +161,7 @@ test.describe('MANAGER role (PR 2)', () => {
     expect([...new Set(hrefs)].sort()).toEqual(
       [
         '/documents',
+        '/finance',
         '/interviews',
         '/job-queue',
         '/pending',
@@ -170,6 +171,41 @@ test.describe('MANAGER role (PR 2)', () => {
         '/vacancies',
       ].sort(),
     )
+  })
+
+  // Manager-role plan PR 7a (AC 5): /finance opens for him with the list the API scopes and strips
+  // (`managerMoneyScope`, proved by `manager-money-read.rbac.integration.spec.ts`); he gets no
+  // create button.
+  test('onboarded: /finance opens with his scoped rows and no create button', async ({ page }) => {
+    await mockAuthAs(page, MANAGER)
+    const row = {
+      id: 'tx-manager-scope-1',
+      type: 'SENIOR_INCOME',
+      status: 'VALIDATED',
+      amount: '1000.000000',
+      currency: 'USDT',
+      senderId: null,
+      senderLabel: null,
+      senderName: null,
+      receiverId: null,
+      receiverLabel: null,
+      receiverName: null,
+      projectId: PROJECTS[0]!.id,
+      projectName: PROJECTS[0]!.name,
+      payoutRequestId: null,
+      receiptUrl: null,
+      notes: null,
+      txDate: '2026-12-02T00:00:00.000Z',
+      createdAt: '2026-12-02T00:00:00.000Z',
+      updatedAt: '2026-12-02T00:00:00.000Z',
+    }
+    await page.route(new RegExp(`${API_RE}/transactions(\\?.*)?$`), (r) =>
+      r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify([row]) }),
+    )
+    await page.goto('/finance')
+    await expect(page).toHaveURL(/\/finance(\?|$)/, { timeout: 10_000 })
+    await expect(page.getByTestId(`tx-row-${row.id}`)).toBeVisible({ timeout: 10_000 })
+    await expect(page.getByTestId('finance-create-transaction-button')).toHaveCount(0)
   })
 
   // Manager-role plan PR 3 part 2b: a foreign profile opens for him (only a JUNIOR is held to his

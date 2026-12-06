@@ -139,16 +139,23 @@ describe.skipIf(!hasDatabaseUrl())('projects — MANAGER scope over HTTP (PR 3)'
     await project(PROJ_A_ARCHIVED, SENIOR_A, mgrA.id)
     await q(`UPDATE projects SET archived_at = now() WHERE id = $1`, [PROJ_A_ARCHIVED])
     await project(PROJ_A_X, SENIOR_X, mgrA.id)
-    const tx = (id: string, type: string, projectId: string, party: string) =>
+    // PR 7a: a MANAGER reads money by the row's manager snapshot, so the incomes carry it.
+    const tx = (
+      id: string,
+      type: string,
+      projectId: string,
+      party: string,
+      managerId: string | null,
+    ) =>
       q(
-        `INSERT INTO transactions (id, type, status, amount, currency, tx_date, period_month, created_by, project_id, sender_id, notes, tx_hash)
-         VALUES ($1, $2::transaction_type, 'VALIDATED', 100, 'USD', now(), to_char(now() AT TIME ZONE 'Europe/Kyiv', 'YYYY-MM'), $3, $4, $5, 'private note', '0xspec')`,
-        [id, type, app.admin.id, projectId, party],
+        `INSERT INTO transactions (id, type, status, amount, currency, tx_date, period_month, created_by, project_id, sender_id, notes, tx_hash, manager_id)
+         VALUES ($1, $2::transaction_type, 'VALIDATED', 100, 'USD', now(), to_char(now() AT TIME ZONE 'Europe/Kyiv', 'YYYY-MM'), $3, $4, $5, 'private note', '0xspec', $6)`,
+        [id, type, app.admin.id, projectId, party, managerId],
       )
-    await tx(TX_A_INCOME, 'SENIOR_INCOME', PROJ_A, SENIOR_A)
-    await tx(TX_A_SALARY, 'SALARY', PROJ_A, HR_A)
-    await tx(TX_B_INCOME, 'SENIOR_INCOME', PROJ_B, SENIOR_B)
-    await tx(TX_A_ARCH_INCOME, 'SENIOR_INCOME', PROJ_A_ARCHIVED, SENIOR_A)
+    await tx(TX_A_INCOME, 'SENIOR_INCOME', PROJ_A, SENIOR_A, mgrA.id)
+    await tx(TX_A_SALARY, 'SALARY', PROJ_A, HR_A, null)
+    await tx(TX_B_INCOME, 'SENIOR_INCOME', PROJ_B, SENIOR_B, mgrB.id)
+    await tx(TX_A_ARCH_INCOME, 'SENIOR_INCOME', PROJ_A_ARCHIVED, SENIOR_A, mgrA.id)
   }, 300_000)
 
   afterAll(async () => {

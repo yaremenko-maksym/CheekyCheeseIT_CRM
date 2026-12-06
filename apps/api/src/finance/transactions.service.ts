@@ -435,6 +435,8 @@ export class TransactionsService {
       )
     }
     if (filters?.partyUserId) {
+      // A MANAGER may filter only on himself: on anyone else it is a counterparty oracle.
+      if (isManager && filters.partyUserId !== currentUser.id) return []
       result = result.filter(
         (tx) => tx.senderId === filters.partyUserId || tx.receiverId === filters.partyUserId,
       )

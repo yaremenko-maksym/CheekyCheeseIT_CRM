@@ -463,12 +463,9 @@ export class UsersController {
     @Param('id', ParseUUIDPipe) id: string,
     @CurrentUser() currentUser: SessionUser,
   ) {
-    // PR 7a (AC 5): a MANAGER reads himself or his people scope, inside his money scope (findAll).
+    // PR 7a (AC 5): a MANAGER reads only himself (a party filter on others is a counterparty oracle).
     if (currentUser.role === 'MANAGER') {
-      const readable =
-        id === currentUser.id ||
-        (await this.accessService.managerReadableUserIds(currentUser.id)).has(id)
-      if (!readable) throw new ForbiddenException()
+      if (id !== currentUser.id) throw new ForbiddenException()
       if (!this.transactionsService) return []
       return this.transactionsService.findAll(currentUser, { partyUserId: id })
     }
