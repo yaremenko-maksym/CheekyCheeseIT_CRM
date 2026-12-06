@@ -324,6 +324,9 @@ const ROLES_GRANTED: Record<string, string> = {
   'UsersController.setNote': USER_WRITES,
   'UsersController.archiveUser':
     'exclusively his, cascade in scope — users.manager-writes.controller.unit.spec.ts + users.manager-writes.rbac.integration.spec.ts',
+  // Manager-role plan PR 7a (AC 5): his own money rows only, any other id 403.
+  'UsersController.getUserTransactions':
+    'himself only, rows in managerMoneyScope — users.manager-transactions.controller.unit.spec.ts + manager-money-read.rbac.integration.spec.ts',
   // PR 3b-1 (hiring): the boards of the seniors he reads.
   'InterviewsController.hrSummary': INTERVIEW_BOARDS,
   'InterviewsController.boardSeniors': INTERVIEW_BOARDS,
