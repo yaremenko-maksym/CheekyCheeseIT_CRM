@@ -128,15 +128,16 @@ function confirm(w, pending = false) {
   const go = `<span class="row" style="gap:8px;justify-content:center">${pending ? spin : ''}${c('enter')}</span>`
   const live = pending ? c('entering', 'span', 'class="sr" role="status"') : ''
   const off = pending ? ' dis' : ''
-  const dis = pending ? 'aria-disabled="true" aria-busy="true"' : ''
+  const dis = pending ? 'aria-disabled="true"' : ''
+  const busy = pending ? 'aria-disabled="true" aria-busy="true"' : '' // only «Увійти» is busy
   const desc = c('confirmDesc', 'div', 'id="la-d" class="t-foot muted"')
   if (w < 640)
     return ov(
-      `<div class="scrim" style="z-index:70"></div><div class="sheet" role="dialog" aria-modal="true" aria-labelledby="la-t" aria-describedby="la-d" style="padding:0 16px ${safeBottom(w) + 16}px"><div class="grabber"></div><div class="col" style="gap:16px;padding-top:12px"><div id="la-t" class="t-head">${title}</div>${desc}${live}<div class="col" style="gap:8px"><button type="button" class="btn primary${off}" ${dis} style="width:100%;min-height:50px">${go}</button><button type="button" class="btn secondary${off}" ${dis} style="width:100%;min-height:50px">${c('cancel')}</button></div></div></div>`,
+      `<div class="scrim" style="z-index:70"></div><div class="sheet" role="dialog" aria-modal="true" aria-labelledby="la-t" aria-describedby="la-d" style="padding:0 16px ${safeBottom(w) + 16}px"><div class="grabber"></div><div class="col" style="gap:16px;padding-top:12px"><div id="la-t" class="t-head">${title}</div>${desc}${live}<div class="col" style="gap:8px"><button type="button" class="btn primary${off}" ${busy} style="width:100%;min-height:50px">${go}</button><button type="button" class="btn secondary${off}" ${dis} style="width:100%;min-height:50px">${c('cancel')}</button></div></div></div>`,
     )
   const bh = touchOf(w) ? 'min-height:44px' : 'min-height:36px;font-size:14px'
   return ov(
-    `<div class="scrim" style="z-index:80"></div><div class="dlg" role="dialog" aria-modal="true" aria-labelledby="la-t" aria-describedby="la-d"><div class="col" style="gap:20px"><div id="la-t" class="t-head">${title}</div>${desc}${live}<div class="row" style="gap:8px;justify-content:flex-end"><button type="button" class="btn secondary${off}" ${dis} style="${bh}">${c('cancel')}</button><button type="button" class="btn primary${off}" ${dis} style="${bh};width:136px">${go}</button></div></div></div>`,
+    `<div class="scrim" style="z-index:80"></div><div class="dlg" role="dialog" aria-modal="true" aria-labelledby="la-t" aria-describedby="la-d"><div class="col" style="gap:20px"><div id="la-t" class="t-head">${title}</div>${desc}${live}<div class="row" style="gap:8px;justify-content:flex-end"><button type="button" class="btn secondary${off}" ${dis} style="${bh}">${c('cancel')}</button><button type="button" class="btn primary${off}" ${busy} style="${bh};width:136px">${go}</button></div></div></div>`,
   )
 }
 const failed = (w) =>
