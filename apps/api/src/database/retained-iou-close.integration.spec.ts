@@ -395,6 +395,8 @@ describe.skipIf(!hasDatabaseUrl())(
       const listed = await listing()
       const allowed = new Set([
         'reason',
+        'reason_rows',
+        'reason_total_amount',
         'obligation_id',
         'transaction_id',
         'payout_request_id',
@@ -407,6 +409,13 @@ describe.skipIf(!hasDatabaseUrl())(
         'created_at',
       ])
       for (const key of Object.keys(listed[0]!)) expect(allowed.has(key)).toBe(true)
+      // per-reason aggregates ride on every line (window sums)
+      const mismatch = listed.find((r) => r.reason === 'KEPT_MISMATCH') as unknown as {
+        reason_rows: string
+        reason_total_amount: string
+      }
+      expect(Number(mismatch.reason_rows)).toBe(1)
+      expect(Number(mismatch.reason_total_amount)).toBe(26)
     })
   },
 )

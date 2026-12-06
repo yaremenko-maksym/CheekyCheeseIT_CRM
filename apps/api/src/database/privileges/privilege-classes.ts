@@ -305,6 +305,7 @@ export const PRIVILEGE_CLASSES: Record<PrivilegeClass, readonly string[]> = {
   // why it is class E, and why it is OPTIONAL.
   E: [
     '_drop_share_pending_parity_backup_20260727',
+    '_retained_iou_close_backup_20261206',
     '_settle_phantom_backup_20260715',
     '_tx_date_kyiv_backfill_backup_20261025',
     'drop_cascade_origin_marker_state',
@@ -361,6 +362,10 @@ export const MANUAL_DDL_RELATIONS: Record<string, { file: string | null; why: st
   _drop_share_pending_parity_backup_20260727: {
     file: 'drizzle/manual/2026-07-27_drop_share_pending_parity_backfill.sql',
     why: 'Row backup taken before the drop-share parity backfill.',
+  },
+  _retained_iou_close_backup_20261206: {
+    file: 'drizzle/manual/2026-12-06_retained_iou_close.sql',
+    why: 'Ids (and prior funding_source) of the retained-share IOUs the one-time close changed; the run marker and the rollback reads it.',
   },
   _settle_phantom_backup_20260715: {
     file: 'drizzle/manual/2026-07-15_settle_phantom_cleanup.sql (and …_auto.sql)',

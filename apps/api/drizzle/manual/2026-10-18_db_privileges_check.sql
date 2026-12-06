@@ -135,6 +135,7 @@ BEGIN
     ('document_access_log', 'A-log-prunable', false),
     ('job_queue_actions', 'B', false),
     ('_drop_share_pending_parity_backup_20260727', 'E', true),
+    ('_retained_iou_close_backup_20261206', 'E', true),
     ('_settle_phantom_backup_20260715', 'E', true),
     ('_tx_date_kyiv_backfill_backup_20261025', 'E', true),
     ('drop_cascade_origin_marker_state', 'E', true),
@@ -266,6 +267,7 @@ BEGIN
     ('document_access_log', 'A-log-prunable', false),
     ('job_queue_actions', 'B', false),
     ('_drop_share_pending_parity_backup_20260727', 'E', true),
+    ('_retained_iou_close_backup_20261206', 'E', true),
     ('_settle_phantom_backup_20260715', 'E', true),
     ('_tx_date_kyiv_backfill_backup_20261025', 'E', true),
     ('drop_cascade_origin_marker_state', 'E', true),
@@ -566,6 +568,7 @@ BEGIN
     ('document_access_log', 'A-log-prunable', false),
     ('job_queue_actions', 'B', false),
     ('_drop_share_pending_parity_backup_20260727', 'E', true),
+    ('_retained_iou_close_backup_20261206', 'E', true),
     ('_settle_phantom_backup_20260715', 'E', true),
     ('_tx_date_kyiv_backfill_backup_20261025', 'E', true),
     ('drop_cascade_origin_marker_state', 'E', true),
@@ -778,6 +781,7 @@ BEGIN
     ('document_access_log', 'A-log-prunable', false),
     ('job_queue_actions', 'B', false),
     ('_drop_share_pending_parity_backup_20260727', 'E', true),
+    ('_retained_iou_close_backup_20261206', 'E', true),
     ('_settle_phantom_backup_20260715', 'E', true),
     ('_tx_date_kyiv_backfill_backup_20261025', 'E', true),
     ('drop_cascade_origin_marker_state', 'E', true),
@@ -1143,7 +1147,7 @@ $check$;
 DO $ok$
 BEGIN
   RAISE NOTICE 'db-privileges check passed: % relations classified, roles %, %, %',
-    91, 'crm_app', 'crm_collector', 'crm_retention_owner';
+    92, 'crm_app', 'crm_collector', 'crm_retention_owner';
 END
 $ok$;
 
