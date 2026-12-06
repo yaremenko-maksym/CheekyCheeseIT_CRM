@@ -505,6 +505,50 @@ describe.skipIf(!hasDatabaseUrl())(
       )
     })
 
+    it('HIGH-1 lift over HTTP: a senior-paid drop IOU settles from the company account; the company pays exactly the drop share', async () => {
+      const gross = 1000
+      const dropShare = (gross * DROP_SHARE) / 100
+      const { payoutId } = await payOwnIncome(SENIOR, gross)
+      const drop = await iou(payoutId, 'DROP_PENDING_PAYOUT')
+      const before = await balance()
+      const res = await settleHttp(drop.tx.id, COMPANY_ACCOUNT('dropca'))
+      expect(res.statusCode).toBe(201)
+      expect(await balance()).toBeCloseTo(before - dropShare, 6)
+      const settled = await dbSvc.db.query.transactions.findFirst({
+        where: eq(transactions.id, drop.tx.id),
+      })
+      expect(settled).toMatchObject({
+        type: 'PAYOUT_DROP',
+        status: 'PAID',
+        fundingSource: 'COMPANY_ACCOUNT',
+      })
+      expect((await svc.getDropSelfSummary(DROP)).balance).toBeCloseTo(dropShare, 6)
+      // No double booking: the flipped row is no longer an open IOU, so a repeat is refused.
+      const again = await settleHttp(drop.tx.id, COMPANY_ACCOUNT('dropca2'))
+      expect(again.statusCode).toBe(404)
+      expect(await balance()).toBeCloseTo(before - dropShare, 6)
+    })
+
+    it('a DROP-paid batch owed to another user (the project drop changed before the payment): the drop IOU is still refused from the company account', async () => {
+      const setProjectDrop = (dropId: string) =>
+        dbSvc.db.update(projects).set({ dropId }).where(eq(projects.id, DROP_PROJECT))
+      try {
+        const { payoutId } = await payOwnIncome(DROP, 1000, {
+          beforePay: () => setProjectDrop(SENIOR.id),
+        })
+        const owed = await iou(payoutId, 'DROP_PENDING_PAYOUT')
+        expect(owed.obligation.creditorUserId).toBe(SENIOR.id)
+        expect(owed.obligation.status).toBe('PENDING')
+        const before = await balance()
+        const res = await settleHttp(owed.tx.id, COMPANY_ACCOUNT('reassigned'))
+        expect(res.statusCode).toBe(400)
+        expect(res.json()).toMatchObject({ code: 'FINANCE_DROP_SHARE_NOT_VIA_COMPANY_ACCOUNT' })
+        expect(await balance()).toBeCloseTo(before, 6)
+      } finally {
+        await setProjectDrop(DROP.id)
+      }
+    })
+
     it('a non-retained senior IOU (DROP paid) still settles exactly as before', async () => {
       const { payoutId } = await payOwnIncome(DROP, 1000)
       const senior = await iou(payoutId, 'SENIOR_PENDING_PAYOUT')
@@ -576,6 +620,32 @@ describe.skipIf(!hasDatabaseUrl())(
         })
         expect(settled!.status).toBe('PAID')
         expect(parseFloat(settled!.amount)).toBeCloseTo(140, 6)
+      })
+
+      // HIGH-1 lift (owner decision 2026-12-05) covers senior-paid payouts only: the open remainder
+      // of a DROP-paid payout keeps the cascade-origin refusal from the company account.
+      it('legacy batch, drop share raised 5 -> 15 before the payment: the open drop remainder is still refused from the company account', async () => {
+        const setDropShare = (percent: number) =>
+          dbSvc.db.update(users).set({ dropSharePercent: percent }).where(eq(users.id, DROP.id))
+        try {
+          const { payoutId } = await payOwnIncome(DROP, 1000, { beforePay: () => setDropShare(15) })
+          const [retained, open, extra] = await iouParts(payoutId, 'DROP_PENDING_PAYOUT')
+          expect(extra).toBeUndefined()
+          expect(parseFloat(retained!.tx.amount)).toBeCloseTo(50, 6)
+          expect(parseFloat(open!.tx.amount)).toBeCloseTo(100, 6)
+          await expect(
+            settleSvc.settleByCompany(open!.obligation.id, ADMIN_MAKSYM, COMPANY_ACCOUNT('rmd1')),
+          ).rejects.toMatchObject({
+            response: expect.objectContaining({
+              code: 'FINANCE_DROP_SHARE_NOT_VIA_COMPANY_ACCOUNT',
+              statusCode: 400,
+            }),
+          })
+          const res = await settleHttp(open!.tx.id, ADMIN_PERSONAL('rmd2'))
+          expect(res.statusCode).toBe(201)
+        } finally {
+          await setDropShare(DROP_SHARE)
+        }
       })
 
       it('legacy batch, senior share lowered 26 -> 10: retains only the $100 IOU, nothing open', async () => {

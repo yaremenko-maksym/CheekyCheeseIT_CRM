@@ -88,17 +88,12 @@ export function isRetainedShareIou(
 }
 
 /**
- * Refuses to settle a retained-share IOU. The creditor is the obligation's, then the IOU row's
- * recipient / receiver; the payout link is the IOU row's, then the obligation's own copy (it
- * survives the settle reset of `transactions.payout_request_id`). Fail-open: when no payout link is
- * left (the payout request was deleted: FK ON DELETE SET NULL), the payer is unknown and the IOU
- * keeps today's behaviour.
+ * The IOU row, its creditor and the payer of its payout request. The creditor is the obligation's,
+ * then the IOU row's recipient / receiver; the payout link is the IOU row's, then the obligation's
+ * own copy (it survives the settle reset of `transactions.payout_request_id`). `payout` is undefined
+ * when no payout link is left (the payout request was deleted: FK ON DELETE SET NULL); null = no IOU.
  */
-export async function assertNotRetainedShareIou(
-  db: Db,
-  sourceTransactionId: string | null,
-): Promise<void> {
-  if (!sourceTransactionId) return
+async function resolveIouPayer(db: Db, sourceTransactionId: string) {
   const iou = await db.query.transactions.findFirst({
     where: eq(transactions.id, sourceTransactionId),
     columns: {
@@ -109,7 +104,7 @@ export async function assertNotRetainedShareIou(
       payoutRequestId: true,
     },
   })
-  if (!iou) return
+  if (!iou) return null
   const obligation = await db.query.pendingObligations.findFirst({
     where: eq(pendingObligations.sourceTransactionId, sourceTransactionId),
     columns: { creditorUserId: true, payoutRequestId: true },
@@ -119,9 +114,62 @@ export async function assertNotRetainedShareIou(
   const payout = payoutRequestId
     ? await db.query.payoutRequests.findFirst({
         where: eq(payoutRequests.id, payoutRequestId),
-        columns: { id: true, seniorId: true },
+        columns: { id: true, seniorId: true, createdAt: true },
       })
     : undefined
+  return { iou, creditorId, payout }
+}
+
+// SR-M-1 (owner decision 2026-12-06): git history before 2026-10-31 is one squashed commit, so the DROP_INCOME batch rule is provable in deployed code only from here on.
+export const SENIOR_PAID_LIFT_CUTOFF = new Date('2026-11-01T00:00:00Z')
+
+/**
+ * Owner decision 2026-12-05 (follow-up to PR #1594, HIGH-1 of PR #443): true only on positive proof
+ * that the IOU's payout request was paid by a senior who is not the IOU's creditor. A senior payer
+ * kept only its own share (`createPayoutRequest` sizes `payable` from `seniorSharePercent` for every
+ * non-DROP caller), so the creditor's share reached the company account inside the payable. The
+ * payer kind is read from the stored batch: a DROP caller can link only `DROP_INCOME`, a senior only
+ * `SENIOR_INCOME`. A DROP-paid payout stays false even when the creditor is another user (a project
+ * whose drop changed), because a DROP payer kept the drop share. Fail-closed, unlike the retained
+ * check: no IOU, no creditor, no payout link left, no payer recorded or no senior income linked = false.
+ * SR-M-1 (owner decision 2026-12-06): a payout created before `SENIOR_PAID_LIFT_CUTOFF`, or with no
+ * readable creation date, = false: an older batch cannot prove who paid.
+ */
+export async function isSeniorPaidIou(
+  db: Db,
+  sourceTransactionId: string | null,
+): Promise<boolean> {
+  if (!sourceTransactionId) return false
+  const resolved = await resolveIouPayer(db, sourceTransactionId)
+  const payout = resolved?.payout
+  const creditorId = resolved?.creditorId
+  if (!payout?.seniorId || !creditorId || payerKeepsShare(payout.seniorId, creditorId)) return false
+  const createdAt: unknown = payout.createdAt
+  const createdAfterCutoff =
+    createdAt instanceof Date && createdAt.getTime() >= SENIOR_PAID_LIFT_CUTOFF.getTime()
+  if (!createdAfterCutoff) return false
+  const linked = await db.query.transactions.findMany({
+    where: eq(transactions.payoutRequestId, payout.id),
+    columns: { type: true },
+  })
+  return (
+    linked.some((row) => row.type === 'SENIOR_INCOME') &&
+    linked.every((row) => row.type !== 'DROP_INCOME')
+  )
+}
+
+/**
+ * Refuses to settle a retained-share IOU (payer and creditor resolved by `resolveIouPayer`).
+ * Fail-open: when no payout link is left, the payer is unknown and the IOU keeps today's behaviour.
+ */
+export async function assertNotRetainedShareIou(
+  db: Db,
+  sourceTransactionId: string | null,
+): Promise<void> {
+  if (!sourceTransactionId) return
+  const resolved = await resolveIouPayer(db, sourceTransactionId)
+  if (!resolved) return
+  const { iou, creditorId, payout } = resolved
   const sibling =
     payout && payerKeepsShare(payout.seniorId, creditorId)
       ? await db.query.transactions.findFirst({
