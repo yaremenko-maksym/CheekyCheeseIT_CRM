@@ -1,7 +1,7 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { QueryClient, QueryClientProvider, onlineManager } from '@tanstack/react-query'
 import { Toaster, toast } from 'sonner'
 import type { InvoiceVerifyResponse } from '@crm/shared'
 import { I18nTestProvider, loadCatalog } from '@/test/i18n'
@@ -248,13 +248,23 @@ describe('PublicInvoicePage — details', () => {
     expect(screen.getByTestId('invoice-verify-checked-at')).toHaveTextContent(year)
   })
 
-  it('shows the pending label without the signed icon', async () => {
+  it('a not fully signed invoice names the awaited party and makes no verified claim', async () => {
     fetchMock.mockResolvedValue(json({ ...VALID, status: 'PENDING' }))
     renderPage()
     expect(await screen.findByTestId('invoice-verify-status-heading')).toHaveTextContent(
-      'Очікує підпису',
+      /^Очікує підпису контрагента$/,
     )
     expect(screen.queryByTestId('invoice-verify-icon-signed')).not.toBeInTheDocument()
+    expect(screen.getByText('Дані з CheekyCheeseIT CRM')).toBeInTheDocument()
+    expect(screen.queryByText(/Перевірено системою/)).not.toBeInTheDocument()
+    expect(screen.getByTestId('invoice-verify-checked-at')).toHaveTextContent(/\d{1,2}:\d{2}/)
+  })
+
+  it('a fully signed invoice keeps the verified line and no data-only line', async () => {
+    fetchMock.mockResolvedValue(json(VALID))
+    renderPage()
+    expect(await screen.findByText('Перевірено системою CheekyCheeseIT CRM')).toBeInTheDocument()
+    expect(screen.queryByText(/Дані з CheekyCheeseIT CRM/)).not.toBeInTheDocument()
   })
 
   it('shows the signed icon for a signed invoice', async () => {
@@ -506,17 +516,118 @@ describe('PublicInvoicePage — en catalog', () => {
         .map((h) => h.textContent),
     ).toEqual(['Party', 'Signer', 'Signed on', 'PDF hash'])
     expect(within(table).getByText('Counterparty')).toBeInTheDocument()
-    // The page root only: sonner keeps toasts of earlier tests in a global store.
     expect(screen.getByTestId('invoice-verify-page').textContent).not.toMatch(/[а-яіїєґ]/i)
   })
 
+  const noCyrillic = () =>
+    // The page root only: sonner keeps toasts of earlier tests in a global store.
+    expect(screen.getByTestId('invoice-verify-page').textContent).not.toMatch(/[а-яіїєґ]/i)
+
+  it('a not fully signed invoice reads in English', async () => {
+    fetchMock.mockResolvedValue(json({ ...VALID, status: 'PENDING' }))
+    renderPage()
+    expect(await screen.findByTestId('invoice-verify-status-heading')).toHaveTextContent(
+      /^Awaiting the counterparty’s signature$/,
+    )
+    expect(screen.getByText('Data from CheekyCheeseIT CRM')).toBeInTheDocument()
+    expect(screen.queryByText(/Verified by/)).not.toBeInTheDocument()
+    noCyrillic()
+  })
+
+  it('loading announces in English', () => {
+    fetchMock.mockReturnValue(new Promise(() => {}))
+    renderPage()
+    expect(screen.getByRole('status')).toHaveTextContent(/^Verifying invoice$/)
+    noCyrillic()
+  })
+
+  it('an unavailable link reads in English and offers no retry', async () => {
+    fetchMock.mockResolvedValue(json({}, 404))
+    renderPage()
+    expect(await screen.findByTestId('invoice-verify-error-message')).toHaveTextContent(
+      /^Invoice unavailable$/,
+    )
+    expect(
+      screen.getByText('Check the link or QR code. If needed, ask the sender for a current link.'),
+    ).toBeInTheDocument()
+    expect(screen.getByRole('status')).toHaveTextContent(/^Invoice unavailable$/)
+    expect(screen.queryByRole('button', { name: 'Try again' })).not.toBeInTheDocument()
+    noCyrillic()
+  })
+
   it.each([
-    [() => Promise.reject(new TypeError('Failed to fetch')), 'No connection'],
-    [() => Promise.resolve(json({}, 500)), 'The verification service is temporarily unavailable'],
-  ])('failure %# reads in English with a Try again button', async (impl, title) => {
-    fetchMock.mockImplementation(impl)
+    [
+      () => Promise.reject(new TypeError('Failed to fetch')),
+      'No connection',
+      'Check your internet connection and try again.',
+    ],
+    [
+      () => Promise.resolve(json({}, 500)),
+      'The verification service is temporarily unavailable',
+      'Try again later.',
+    ],
+  ])('failure %# reads in English, also while Try again is pending', async (impl, title, help) => {
+    const user = userEvent.setup()
+    fetchMock.mockImplementationOnce(impl)
+    fetchMock.mockReturnValueOnce(new Promise(() => {}))
     renderPage()
     expect(await screen.findByTestId('invoice-verify-error-message')).toHaveTextContent(title)
-    expect(screen.getByRole('button', { name: 'Try again' })).toBeInTheDocument()
+    expect(screen.getByText(help)).toBeInTheDocument()
+    expect(screen.getByRole('status')).toHaveTextContent(title)
+    noCyrillic()
+    const retry = screen.getByRole('button', { name: 'Try again' })
+    await user.click(retry)
+    expect(retry).toHaveAttribute('aria-busy', 'true')
+    expect(retry).toHaveAccessibleName('Try again')
+    expect(screen.getByRole('status')).toHaveTextContent(/^Verifying invoice$/)
+    noCyrillic()
+  })
+})
+
+describe('PublicInvoicePage — offline', () => {
+  afterEach(() => {
+    onlineManager.setOnline(true)
+  })
+
+  it('a first load while offline ends in the network notice, not an endless skeleton', async () => {
+    onlineManager.setOnline(false)
+    fetchMock.mockRejectedValue(new TypeError('Failed to fetch'))
+    renderPage()
+    expect(await screen.findByTestId('invoice-verify-error-message')).toHaveTextContent(
+      'Немає з’єднання',
+    )
+    expect(screen.queryByTestId('invoice-verify-loading')).not.toBeInTheDocument()
+  })
+
+  it('a retry while offline fails again: the button and its focus stay', async () => {
+    const user = userEvent.setup()
+    fetchMock.mockRejectedValue(new TypeError('Failed to fetch'))
+    renderPage()
+    const retry = await screen.findByRole('button', { name: 'Повторити' })
+    onlineManager.setOnline(false)
+    await user.click(retry)
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2))
+    await waitFor(() => expect(retry).not.toHaveAttribute('aria-busy'))
+    expect(screen.getByTestId('invoice-verify-error-message')).toHaveTextContent('Немає з’єднання')
+    expect(screen.queryByTestId('invoice-verify-loading')).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Повторити' })).toBe(retry)
+    expect(retry).toHaveFocus()
+  })
+})
+
+describe('PublicInvoicePage — focus after a failed retry', () => {
+  it('a later background refresh that succeeds does not move focus to the heading', async () => {
+    const user = userEvent.setup()
+    fetchMock.mockRejectedValueOnce(new TypeError('Failed to fetch'))
+    fetchMock.mockRejectedValueOnce(new TypeError('Failed to fetch'))
+    fetchMock.mockResolvedValueOnce(json(VALID))
+    const { client } = renderPage()
+    const retry = await screen.findByRole('button', { name: 'Повторити' })
+    await user.click(retry)
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2))
+    await waitFor(() => expect(retry).not.toHaveAttribute('aria-busy'))
+    await client.refetchQueries({ queryKey: ['invoice-verify', TX] })
+    await screen.findByTestId('invoice-verify-success')
+    expect(screen.getByRole('heading', { level: 1 })).not.toHaveFocus()
   })
 })

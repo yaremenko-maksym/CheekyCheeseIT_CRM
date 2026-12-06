@@ -5565,6 +5565,10 @@ msgstr "Нотатку не можна редагувати — вона зал�
 msgid "Класичний"
 msgstr "Класичний"
 
+#: apps/web/app/components/public-invoice/PublicInvoicePage.tsx
+msgid "Дані з CheekyCheeseIT CRM"
+msgstr "Дані з CheekyCheeseIT CRM"
+
 #: apps/web/app/routes/_authenticated/projects/components/ProjectCreateDialog.tsx
 msgid "— виберіть сеньйора —"
 msgstr "— виберіть сеньйора —"
@@ -9912,7 +9916,6 @@ msgstr "Остання спроба: {lastAttempt}"
 #: apps/web/app/components/invoices/invoice-card.tsx
 #: apps/web/app/components/invoices/invoice-detail-dialog.tsx
 #: apps/web/app/components/invoices/invoice-detail-dialog.tsx
-#: apps/web/app/components/public-invoice/PublicInvoicePage.tsx
 msgid "Очікує підпису"
 msgstr "Очікує підпису"
 
@@ -10922,6 +10925,10 @@ msgstr "Ім’я в резюме не латиницею"
 #: apps/web/app/routes/_authenticated/admin/tos.index.tsx
 msgid "До активної версії"
 msgstr "До активної версії"
+
+#: apps/web/app/components/public-invoice/PublicInvoicePage.tsx
+msgid "Очікує підпису контрагента"
+msgstr "Очікує підпису контрагента"
 
 #: apps/web/app/components/public-invoice/PublicInvoicePage.tsx
 msgid "Підписано повністю"

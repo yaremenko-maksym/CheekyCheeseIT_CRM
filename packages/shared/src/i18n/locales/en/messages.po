@@ -5565,6 +5565,10 @@ msgstr "A note can't be edited — it stays in the source's history. Record a pr
 msgid "Класичний"
 msgstr "Classic"
 
+#: apps/web/app/components/public-invoice/PublicInvoicePage.tsx
+msgid "Дані з CheekyCheeseIT CRM"
+msgstr "Data from CheekyCheeseIT CRM"
+
 #: apps/web/app/routes/_authenticated/projects/components/ProjectCreateDialog.tsx
 msgid "— виберіть сеньйора —"
 msgstr "— select a senior —"
@@ -9912,7 +9916,6 @@ msgstr "Last attempt: {lastAttempt}"
 #: apps/web/app/components/invoices/invoice-card.tsx
 #: apps/web/app/components/invoices/invoice-detail-dialog.tsx
 #: apps/web/app/components/invoices/invoice-detail-dialog.tsx
-#: apps/web/app/components/public-invoice/PublicInvoicePage.tsx
 msgid "Очікує підпису"
 msgstr "Awaiting signature"
 
@@ -10922,6 +10925,10 @@ msgstr "The name on the resume is not in Latin script"
 #: apps/web/app/routes/_authenticated/admin/tos.index.tsx
 msgid "До активної версії"
 msgstr "Back to active version"
+
+#: apps/web/app/components/public-invoice/PublicInvoicePage.tsx
+msgid "Очікує підпису контрагента"
+msgstr "Awaiting the counterparty’s signature"
 
 #: apps/web/app/components/public-invoice/PublicInvoicePage.tsx
 msgid "Підписано повністю"
