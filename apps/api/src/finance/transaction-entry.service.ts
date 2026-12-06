@@ -117,9 +117,9 @@ export class TransactionEntryService {
 
     // Only the scope fields reach the attribution; it re-checks they match the scope.
     const scopeInput = {
-      ...(data.expenseScope !== undefined && { expenseScope: data.expenseScope }),
-      ...(data.projectId !== undefined && { projectId: data.projectId }),
-      ...(data.managerId !== undefined && { managerId: data.managerId }),
+      expenseScope: data.expenseScope,
+      projectId: data.projectId,
+      managerId: data.managerId,
     }
 
     // MED-1 (TOCTOU): for a company-funded expense the gate-read and the debit

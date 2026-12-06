@@ -79,6 +79,14 @@ describe.skipIf(!hasDatabaseUrl())('PR 5c — salary and expense attribution ove
       `DELETE FROM transaction_audit_log WHERE target_id IN (SELECT id FROM transactions WHERE ${scope})`,
       args,
     )
+    // The cron run books SALARY for every salaried seed user too; their TRANSACTION_ADDED
+    // notifications (and queued e-mails, by cascade) must go with those rows, or the shared
+    // outbox leaks into the next spec that drains it.
+    await q(
+      `DELETE FROM notifications WHERE subject_type = 'TRANSACTION'
+         AND subject_id IN (SELECT id FROM transactions WHERE ${scope})`,
+      args,
+    )
     await q(`DELETE FROM notifications WHERE user_id = ANY($1::uuid[])`, [
       [JUNIOR_ID, JUNIOR_CONFLICT_ID, HR_ID, SENIOR_ID, DROP_ID, app.manager.id, app.admin.id],
     ])

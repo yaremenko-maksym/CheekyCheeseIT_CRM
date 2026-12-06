@@ -64,6 +64,7 @@ export async function resolveExpenseAttribution(
     const resolved = resolveManagerShare({
       project: { managerId: input.managerId, managerSharePercentOverride: null },
       manager: manager ?? null,
+      // Stryker disable next-line ArrayDeclaration: equivalent — resolveManagerShare reads only `managerSharePercentOverride` of a team, absent on any injected element.
       teams: [],
     })
     return {

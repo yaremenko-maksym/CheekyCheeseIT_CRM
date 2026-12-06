@@ -91,6 +91,8 @@ describe('resnapshotManagerShare', () => {
     ['EXPENSE', 'MANAGER_SETTLEMENT'],
     ['EXPENSE', 'GENERAL'],
     ['EXPENSE', null],
+    // The PROJECT scope re-snapshots an EXPENSE only, never another type that carries it.
+    ['PAYOUT', 'PROJECT'],
   ])('a %s row (scope %s) is never re-snapshotted, even across the cutoff', async (type, scope) => {
     const { db, projectsFindFirst } = fakeDb(currentProject)
     await expect(

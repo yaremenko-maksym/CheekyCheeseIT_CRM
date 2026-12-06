@@ -138,6 +138,7 @@ describe('TransactionManagerAttributionService.setAttribution — the write', ()
     }
     expect(res).toEqual({ id: TX_ID, ...after })
     expect(h.events).toEqual(['lock', 'reread', 'manager', 'update', 'audit'])
+    expect(h.select).toHaveBeenCalledWith({ id: transactions.id })
     expect(h.from).toHaveBeenCalledWith(transactions)
     expect(h.forLock).toHaveBeenCalledWith('update')
     expect(h.txFindFirst).toHaveBeenCalledWith({
@@ -228,6 +229,26 @@ describe('TransactionManagerAttributionService.setAttribution — the write', ()
     })
     expect(h.update).not.toHaveBeenCalled()
     expect(h.insert).not.toHaveBeenCalled()
+  })
+
+  // One field differing is a change: each half of the `unchanged` check is load-bearing.
+  it.each([
+    ['another manager at the same percent', { managerId: OLD_MANAGER, managerSharePercent: 40 }],
+    ['the same manager at another percent', { managerId: NEW_MANAGER, managerSharePercent: 41 }],
+  ])('%s is written and audited', async (_label, body) => {
+    const h = setup({
+      ...settlement,
+      managerId: NEW_MANAGER,
+      managerSharePercent: 40,
+      managerSharePercentSource: 'ADMIN',
+    })
+    await h.service.setAttribution(actor(), TX_ID, body)
+    expect(h.set).toHaveBeenCalledWith({
+      ...body,
+      managerSharePercentSource: 'ADMIN',
+      updatedAt: expect.any(Date),
+    })
+    expect(h.values).toHaveBeenCalledTimes(1)
   })
 
   it('the same manager and percent from a USER_DEFAULT snapshot is re-sourced to ADMIN', async () => {
@@ -321,6 +342,21 @@ describe('assertAttributionEditable', () => {
     ['a PROJECT expense', { ...settlement, expenseScope: 'PROJECT' }],
     ['a legacy expense', { ...settlement, expenseScope: null }],
     ['an income', { ...settlement, type: 'SENIOR_INCOME', expenseScope: null }],
+    // Only the type tells these apart from an editable row: a junior receiver on a non-SALARY,
+    // and the settlement scope on a non-EXPENSE.
+    [
+      'a pending non-SALARY row of a junior after the cutoff',
+      { ...juniorSalary, type: 'SENIOR_INCOME' },
+    ],
+    [
+      'a non-EXPENSE row carrying the settlement scope',
+      {
+        ...juniorSalary,
+        type: 'SENIOR_INCOME',
+        receiver: { role: 'HR' },
+        expenseScope: 'MANAGER_SETTLEMENT',
+      },
+    ],
   ])('%s is refused', (_label, row) => {
     const err = verdict(row)
     expect(err).toBeInstanceOf(BadRequestException)

@@ -58,6 +58,7 @@ export async function resolveJuniorSalaryAttribution(
     with: { project: { columns: { status: true, managerId: true } } },
   })
   const managerId = juniorSalaryManagerId(
+    // Stryker disable next-line ArrayDeclaration: equivalent — a non-project element has no `status`, so juniorSalaryManagerId's ACTIVE filter drops it.
     memberships.flatMap((m) => (m.project ? [m.project] : [])),
   )
   if (!managerId) return NO_MANAGER
@@ -69,6 +70,7 @@ export async function resolveJuniorSalaryAttribution(
   const resolved = resolveManagerShare({
     project: { managerId, managerSharePercentOverride: null },
     manager: manager ?? null,
+    // Stryker disable next-line ArrayDeclaration: equivalent — resolveManagerShare reads only `managerSharePercentOverride` of a team, absent on any injected element.
     teams: [],
   })
   return {

@@ -85,6 +85,13 @@ describe('resolveJuniorSalaryAmount', () => {
     })
   })
 
+  it('a zero override next to none still differs: "no override" is not the number 0', () => {
+    expect(resolveJuniorSalaryAmount('1000', [null, '0'])).toEqual({
+      amount: '1000',
+      conflict: true,
+    })
+  })
+
   it('differing overrides and no monthlySalary -> no amount, still flagged', () => {
     expect(resolveJuniorSalaryAmount(null, ['800', '900'])).toEqual({
       amount: null,
