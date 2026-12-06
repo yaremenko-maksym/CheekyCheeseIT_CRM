@@ -832,7 +832,8 @@ ssh crm-vps 'cd /opt/crm && docker compose -f docker-compose.prod.yml -f docker-
 ```
 
 One line per transaction. Zero lines means there is nothing to decide. The `reason` column (one per
-transaction; the first that matches, in this order, wins — the same order as the close's `left_*` counts):
+transaction; for a payer IOU, the first that matches, in this order, wins — the same order as the
+close's `left_*` counts):
 
 - `PAID_TWICE`: the payer kept the share and was also paid it with money (the IOU was settled).
 - `MONEY_TOUCHED`: an open IOU the settle already wrote on (for example settled, then reopened); not closed.
@@ -840,10 +841,17 @@ transaction; the first that matches, in this order, wins — the same order as t
 - `CURRENCY_MISMATCH`: an open, untouched IOU not in USDT (the kept amount is USDT); not closed.
 - `OBLIGATION_AMOUNT_MISMATCH`: an open, untouched USDT IOU whose obligation amount differs from its transaction amount; not closed.
 - `UNLINKED_PAID_SIBLING`: the payer has a money-touched company IOU with no payout link (settled before the link existed), so the sibling rule cannot see it; none of that payer's IOUs is closed.
-- `UNLINKED_PAID`: a money-touched company IOU with no payout link — the row that makes its payer's IOUs `UNLINKED_PAID_SIBLING`; listing only, the close never writes it.
 - `SIBLING_NOT_CLOSABLE`: clean itself, but another payer IOU of the same payout request is not clean (money touched, legacy, another currency, amount mismatch); not closed.
 - `KEPT_MISMATCH`: the sum of the payer's clean IOUs of the payout request differs from the kept amount by more than one cent (±0.01 inclusive still closes); not closed.
+
+Two more reasons are not part of the ordered chain: each is its own branch of the listing, on company
+IOUs with no payout link, and the close has no `left_*` count for either.
+
 - `PAYER_UNRESOLVED`: an open company IOU with no payout link, so the payer is unknown; never touched.
+- `UNLINKED_PAID`: a company IOU with no payout link, no longer open, whose money was touched, of a
+  creditor who, as a payer, has an `UNLINKED_PAID_SIBLING` line: the row that blocks that close. Listing only, the
+  close never writes it. An open one is `PAYER_UNRESOLVED` instead; one of a creditor with no
+  `UNLINKED_PAID_SIBLING` line blocks nothing and is not listed.
 
 Recover or write off is the owner's per-row decision.
 
