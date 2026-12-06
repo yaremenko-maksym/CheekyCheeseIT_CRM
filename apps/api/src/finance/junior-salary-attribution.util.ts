@@ -12,9 +12,10 @@ import { LEGACY_LAST_PERIOD_MONTH } from './period-month.util'
  * a managed one, is "mixed": no manager (owner-only until ADMIN sets it on the row).
  */
 export function juniorSalaryManagerId(
-  projects: readonly { status: string; managerId: string | null }[],
+  // A membership whose project is gone (null) counts as no project.
+  projects: readonly ({ status: string; managerId: string | null } | null)[],
 ): string | null {
-  const managerIds = new Set(projects.filter((p) => p.status === 'ACTIVE').map((p) => p.managerId))
+  const managerIds = new Set(projects.flatMap((p) => (p?.status === 'ACTIVE' ? [p.managerId] : [])))
   const [only] = managerIds
   return managerIds.size === 1 ? (only ?? null) : null
 }
@@ -57,10 +58,7 @@ export async function resolveJuniorSalaryAttribution(
     columns: {},
     with: { project: { columns: { status: true, managerId: true } } },
   })
-  const managerId = juniorSalaryManagerId(
-    // Stryker disable next-line ArrayDeclaration: equivalent — a non-project element has no `status`, so juniorSalaryManagerId's ACTIVE filter drops it.
-    memberships.flatMap((m) => (m.project ? [m.project] : [])),
-  )
+  const managerId = juniorSalaryManagerId(memberships.map((m) => m.project))
   if (!managerId) return NO_MANAGER
 
   const manager = await conn.query.users.findFirst({
