@@ -228,21 +228,21 @@ route, so "chart follows the filter" does not apply (OP-2).
 
 The "Primary" column is the action a swipe reveals and the desktop row shows inline (M10).
 
-| Action (today → drawn)            | Shown when                                                                     | Opens                        | Primary for                 |
-| --------------------------------- | ------------------------------------------------------------------------------ | ---------------------------- | --------------------------- |
-| «Перевірити» → «Валідувати» (M15) | ADMIN · `SENIOR_INCOME` · `PENDING`                                            | `ValidateDialog`             | ADMIN                       |
-| «Виплатити»                       | SENIOR · own `SENIOR_INCOME` · `VALIDATED` · no payout request yet             | payout initiation            | SENIOR                      |
-| «Оплатити»                        | SENIOR · `PAYOUT` · `PENDING_PAYMENT` · sender = self                          | `PayoutDetailDialog`         | SENIOR                      |
-| «Підтвердити оплату»              | ADMIN · `PAYOUT` · `PENDING_PAYMENT`                                           | `ConfirmPayoutDialog`        | ADMIN                       |
-| «Виправити»                       | SENIOR · `SENIOR_INCOME` · `REJECTED`                                          | `EditSeniorIncomeDialog`     | SENIOR                      |
-| «Розрахуватися» (salary)          | ADMIN · `SALARY` · `PENDING`                                                   | `PaySalaryDialog`            | ADMIN                       |
-| «Додати частину зарплати»         | ADMIN · `SALARY`                                                               | salary-part flow             | ADMIN (salary rows)         |
-| «Розрахуватися» (settlement)      | ADMIN · `SENIOR_PENDING_PAYOUT` / `DROP_PENDING_PAYOUT` · `PENDING_PAYMENT`    | `SettleSeniorPayoutDialog`   | ADMIN                       |
-| «Редагувати» (icon)               | ADMIN · not `PAYOUT`/`PAYOUT_ADMIN` · (`PENDING_PAYMENT` or no payout request) | `AdminEditTransactionDialog` | ADMIN, when no other action |
-| «Видалити» (icon)                 | same predicate as «Редагувати»                                                 | `DeleteTransactionDialog`    | — (menu / swipe second)     |
-| «Відновити»                       | ADMIN · deleted row                                                            | `RestoreTransactionDialog`   | ADMIN (deleted rows)        |
-| «Прикріпити чек» / «Замінити чек» | `canAttachReceipt` (`receipt-permissions.ts`)                                  | `AttachReceiptSheet`         | —                           |
-| Row click / tap / `Enter`         | everyone                                                                       | `TransactionDetailDialog`    | —                           |
+| Action (today → drawn)            | Shown when                                                                                                                                                                 | Opens                        | Primary for                 |
+| --------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------- | --------------------------- |
+| «Перевірити» → «Валідувати» (M15) | ADMIN · `SENIOR_INCOME` · `PENDING`                                                                                                                                        | `ValidateDialog`             | ADMIN                       |
+| «Виплатити»                       | SENIOR · own `SENIOR_INCOME` · `VALIDATED` · no payout request yet                                                                                                         | payout initiation            | SENIOR                      |
+| «Оплатити»                        | SENIOR · `PAYOUT` · `PENDING_PAYMENT` · sender = self                                                                                                                      | `PayoutDetailDialog`         | SENIOR                      |
+| «Підтвердити оплату»              | ADMIN · `PAYOUT` · `PENDING_PAYMENT`                                                                                                                                       | `ConfirmPayoutDialog`        | ADMIN                       |
+| «Виправити»                       | SENIOR · `SENIOR_INCOME` · `REJECTED` · receiver is the viewer (owner 2026-12-05: `receiverId === current user` added to `editRejected` in `getRowActions`; API unchanged) | `EditSeniorIncomeDialog`     | SENIOR                      |
+| «Розрахуватися» (salary)          | ADMIN · `SALARY` · `PENDING`                                                                                                                                               | `PaySalaryDialog`            | ADMIN                       |
+| «Додати частину зарплати»         | ADMIN · `SALARY`                                                                                                                                                           | salary-part flow             | ADMIN (salary rows)         |
+| «Розрахуватися» (settlement)      | ADMIN · `SENIOR_PENDING_PAYOUT` / `DROP_PENDING_PAYOUT` · `PENDING_PAYMENT`                                                                                                | `SettleSeniorPayoutDialog`   | ADMIN                       |
+| «Редагувати» (icon)               | ADMIN · not `PAYOUT`/`PAYOUT_ADMIN` · (`PENDING_PAYMENT` or no payout request)                                                                                             | `AdminEditTransactionDialog` | ADMIN, when no other action |
+| «Видалити» (icon)                 | same predicate as «Редагувати»                                                                                                                                             | `DeleteTransactionDialog`    | — (menu / swipe second)     |
+| «Відновити»                       | ADMIN · deleted row                                                                                                                                                        | `RestoreTransactionDialog`   | ADMIN (deleted rows)        |
+| «Прикріпити чек» / «Замінити чек» | `canAttachReceipt` (`receipt-permissions.ts`)                                                                                                                              | `AttachReceiptSheet`         | —                           |
+| Row click / tap / `Enter`         | everyone                                                                                                                                                                   | `TransactionDetailDialog`    | —                           |
 
 Row facts shown today (`TransactionRow`): type badge (`TYPE_COLORS`, `TYPE_LABEL_MESSAGES`), payer →
 receiver (`FromTo`, an `ArrowRight` between the parties), the amount (USD conversion first, the
