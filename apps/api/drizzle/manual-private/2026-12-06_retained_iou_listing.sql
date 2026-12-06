@@ -42,6 +42,10 @@ BEGIN TRANSACTION READ ONLY;
 --                        add up to income_amount - payable_amount within one cent inclusive.
 --   PAYER_UNRESOLVED     an open company IOU with no payout link (payout request deleted, or booked
 --                        outside a payout): the payer is unknown, the settle gate fails open on it.
+--   UNLINKED_PAID        a company IOU with no payout link, no longer open, whose money was touched,
+--                        of a creditor who has a line UNLINKED_PAID_SIBLING above: the row that
+--                        blocks that close. An open one is PAYER_UNRESOLVED instead; one of a
+--                        creditor with no UNLINKED_PAID_SIBLING line blocks nothing and is not listed.
 --
 -- One result set, one line per transaction. payer_iou_total is the payout request's sum of open or
 -- money-touched payer IOUs in that line's currency. reason_rows / reason_total_amount are window
@@ -133,6 +137,13 @@ WITH markers AS (
     JOIN payout_check c USING (payout_request_id)
     JOIN payout_total pt USING (payout_request_id, currency)
    WHERE i.is_open OR (i.money_touched AND i.kept_amount > 0)
+), unlinked_iou AS (
+  -- One line per transaction, the PENDING obligation preferred (as payer_iou): a transaction with an
+  -- open obligation is PAYER_UNRESOLVED, never also UNLINKED_PAID.
+  SELECT DISTINCT ON (transaction_id) *
+    FROM iou_row
+   WHERE payout_request_id IS NULL
+   ORDER BY transaction_id, ob_pending DESC, obligation_id
 ), listing AS (
 SELECT reason, obligation_id, transaction_id, payout_request_id, type, amount, currency,
        settled_amount, payer_iou_total, kept_amount, tx_date, created_at
@@ -143,6 +154,12 @@ SELECT 'PAYER_UNRESOLVED', obligation_id, transaction_id, NULL::uuid, type, amou
        settled_amount, NULL::numeric, NULL::numeric, tx_date, created_at
   FROM iou_row
  WHERE payout_request_id IS NULL AND is_open
+UNION ALL
+SELECT 'UNLINKED_PAID', obligation_id, transaction_id, NULL::uuid, type, amount, currency,
+       settled_amount, NULL::numeric, NULL::numeric, tx_date, created_at
+  FROM unlinked_iou
+ WHERE money_touched AND NOT is_open
+   AND creditor_id IN (SELECT payer_id FROM classified WHERE reason = 'UNLINKED_PAID_SIBLING')
 )
 SELECT reason,
        count(*) OVER (PARTITION BY reason, currency) AS reason_rows,

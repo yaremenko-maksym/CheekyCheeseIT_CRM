@@ -50,6 +50,7 @@ const PAYER_C = 'cb7b0000-0000-4000-8000-0000000000a3'
 const PAYER_D = 'cb7b0000-0000-4000-8000-0000000000a4'
 const SENIOR_S = 'cb7b0000-0000-4000-8000-0000000000a5'
 const PAYER_E = 'cb7b0000-0000-4000-8000-0000000000a6'
+const PAYER_F = 'cb7b0000-0000-4000-8000-0000000000a7'
 
 const IOU_TYPE = { drop: 'DROP_PENDING_PAYOUT', senior: 'SENIOR_PENDING_PAYOUT' } as const
 const CLOSED = [
@@ -104,6 +105,10 @@ describe.skipIf(!hasDatabaseUrl())(
     let listingSql: string
     let forced: { error: unknown; backupRows: number; marker: unknown; snap: Row }
     let locked: { error: unknown; backupRows: number; marker: unknown; snap: Row }
+    const drifted = new Map<
+      string,
+      { error: unknown; backupRows: number; marker: unknown; snap: Row }
+    >()
     /** label -> { tx, ob } ids */
     const rows = new Map<string, { tx: string; ob: string }>()
 
@@ -292,6 +297,7 @@ describe.skipIf(!hasDatabaseUrl())(
         [PAYER_D, 'DROP'],
         [SENIOR_S, 'SENIOR'],
         [PAYER_E, 'DROP'],
+        [PAYER_F, 'DROP'],
       ] as const) {
         await pool.query(
           `INSERT INTO users (id, email, display_name, role, google_id) VALUES ($1, $2, $3, $4, $5)`,
@@ -447,6 +453,11 @@ describe.skipIf(!hasDatabaseUrl())(
       const pr17 = await insertPayout(PAYER_E, '100', '74')
       await insertIou('unlinked-sibling', drop(PAYER_E, '26', pr17))
 
+      // 17. S3-1: payer F has an unlinked paid IOU and no payer IOU it could block, so the listing
+      //     leaves it out (UNLINKED_PAID lists only the rows behind an UNLINKED_PAID_SIBLING line).
+      await insertIou('unlinked-paid-alone', drop(PAYER_F, '7', null))
+      await settle('unlinked-paid-alone', '7')
+
       fixSql = readFileSync(FIX_PATH, 'utf-8')
       prepareSql = readFileSync(PREPARE_PATH, 'utf-8')
       listingSql = readFileSync(LISTING_PATH, 'utf-8')
@@ -489,6 +500,38 @@ describe.skipIf(!hasDatabaseUrl())(
         snap: await snapshot(),
       })
       forced = await failedRun(forcedError)
+
+      // S3-2: a money marker appears on a selected row between the backup INSERT and the UPDATEs
+      // (a trigger on the backup table, same transaction). Each UPDATE must re-check it, skip the
+      // row, and so fail the count check; without the re-check the run would commit.
+      for (const [name, driftSql] of [
+        [
+          'settled_currency',
+          `UPDATE transactions SET settled_currency = 'USDT' WHERE id = NEW.transaction_id`,
+        ],
+        ['type', `UPDATE transactions SET type = 'PAYOUT_DROP' WHERE id = NEW.transaction_id`],
+        [
+          'paid_obligation',
+          `INSERT INTO pending_obligations
+             (creditor_user_id, debtor_type, source_transaction_id, amount, currency, status, payout_request_id)
+           SELECT creditor_user_id, debtor_type, source_transaction_id, amount, currency, 'PAID', payout_request_id
+             FROM pending_obligations WHERE id = NEW.obligation_id`,
+        ],
+      ] as const) {
+        await pool.query(
+          `CREATE FUNCTION riou_drift() RETURNS trigger LANGUAGE plpgsql AS $f$ BEGIN ${driftSql}; RETURN NEW; END $f$`,
+        )
+        await pool.query(
+          `CREATE TRIGGER riou_drift AFTER INSERT ON ${BACKUP_TABLE} FOR EACH ROW EXECUTE FUNCTION riou_drift()`,
+        )
+        const driftError = await apply(fixSql).then(
+          () => null,
+          (e: unknown) => e,
+        )
+        await pool.query(`DROP TRIGGER riou_drift ON ${BACKUP_TABLE}`)
+        await pool.query(`DROP FUNCTION riou_drift()`)
+        drifted.set(name, await failedRun(driftError))
+      }
 
       // SO R2: another connection holds a row lock on a row the close reads but never writes (the
       // paid sibling's transaction). The first run must fail on lock_timeout (the file's own 5 s)
@@ -536,6 +579,22 @@ describe.skipIf(!hasDatabaseUrl())(
       expect(forced.backupRows).toBe(0)
       expect(forced.marker).toBeNull()
       expect(forced.snap).toEqual(before)
+    })
+
+    it('every UPDATE re-checks the selected shape: a marker appearing mid-run fails the count check', () => {
+      for (const [name, counts] of [
+        ['settled_currency', 'obligations_updated=6, transactions_updated=0'],
+        ['type', 'obligations_updated=6, transactions_updated=0'],
+        ['paid_obligation', 'obligations_updated=0, transactions_updated=6'],
+      ] as const) {
+        const run = drifted.get(name)!
+        expect(String((run.error as Error | null)?.message), name).toContain(
+          `retained iou close: counts disagree (selected=6, backed_up=6, ${counts})`,
+        )
+        expect(run.backupRows, name).toBe(0)
+        expect(run.marker, name).toBeNull()
+        expect(run.snap, name).toEqual(before)
+      }
     })
 
     it('fails on lock_timeout (55P03) and writes nothing while a live transaction holds a row it reads', () => {
@@ -715,8 +774,10 @@ describe.skipIf(!hasDatabaseUrl())(
       expect(byReason('MONEY_TOUCHED')).toEqual(ob('reopened', 'pair'))
       expect(byReason('CURRENCY_MISMATCH')).toEqual(ob('currency'))
       expect(byReason('SIBLING_NOT_CLOSABLE')).toEqual(ob('sibling-clean'))
-      expect(listed).toHaveLength(15)
-      expect(new Set(listed.map((r) => r.transaction_id)).size).toBe(15)
+      expect(byReason('UNLINKED_PAID')).toEqual(ob('unlinked-paid'))
+      expect(listed.map((r) => r.transaction_id)).not.toContain(rows.get('unlinked-paid-alone')!.tx)
+      expect(listed).toHaveLength(16)
+      expect(new Set(listed.map((r) => r.transaction_id)).size).toBe(16)
       const closed = ob(...CLOSED)
       expect(listed.filter((r) => closed.includes(r.obligation_id as string))).toEqual([])
       expect(await snapshot()).toEqual(mid)
@@ -733,6 +794,7 @@ describe.skipIf(!hasDatabaseUrl())(
         ['legacy', 26],
         ['ob-amount', 26],
         ['unlinked-sibling', 26],
+        ['unlinked-paid', 10],
       ] as const) {
         expect(line(label)).toMatchObject({ currency: 'USDT', reason_rows: '1' })
         expect(Number(line(label).reason_total_amount)).toBe(total)

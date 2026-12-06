@@ -83,7 +83,9 @@
 --   - Fail-loud: RAISE EXCEPTION (everything rolls back) unless the backup table holds exactly the
 --     selected set (counted over the whole table, so a stray row fails the run), and the obligations
 --     updated and the transactions updated each equal the selected set. Every UPDATE re-checks the
---     shape it selected (status, not soft-deleted, no money marker).
+--     shape it selected: the obligations UPDATE — PENDING, its transaction not soft-deleted, no PAID
+--     obligation on the same transaction; the transactions UPDATE — PENDING_PAYMENT, IOU type, not
+--     soft-deleted, no money marker (funding_source, settled_amount, settled_currency).
 --   - Runs once: the run marker is the COMMENT on the backup table, written in the same transaction
 --     even when nothing is closed. If it is set, the file prints one NOTICE and changes nothing (a
 --     second run is not an error). No CREATE of any relation here: the backup table comes from
@@ -278,16 +280,20 @@ BEGIN
    WHERE o.id = ANY (ob_ids)
      AND o.status = 'PENDING'
      AND EXISTS (SELECT 1 FROM public.transactions t
-                  WHERE t.id = o.source_transaction_id AND t.deleted_at IS NULL);
+                  WHERE t.id = o.source_transaction_id AND t.deleted_at IS NULL)
+     AND NOT EXISTS (SELECT 1 FROM public.pending_obligations p2
+                      WHERE p2.source_transaction_id = o.source_transaction_id AND p2.status = 'PAID');
   GET DIAGNOSTICS n_obligations = ROW_COUNT;
 
   UPDATE public.transactions
      SET status = 'PAID', funding_source = 'RETAINED', updated_at = now()
    WHERE id = ANY (tx_ids)
      AND status = 'PENDING_PAYMENT'
+     AND type IN ('DROP_PENDING_PAYOUT', 'SENIOR_PENDING_PAYOUT')
      AND deleted_at IS NULL
      AND funding_source IS NULL
-     AND COALESCE(settled_amount, 0) = 0;
+     AND COALESCE(settled_amount, 0) = 0
+     AND settled_currency IS NULL;
   GET DIAGNOSTICS n_transactions = ROW_COUNT;
 
   COMMENT ON TABLE public._retained_iou_close_backup_20261206 IS
