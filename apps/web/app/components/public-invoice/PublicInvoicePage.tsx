@@ -13,7 +13,7 @@ import { useQuery } from '@tanstack/react-query'
 import {
   CircleAlert,
   CircleCheck,
-  FileSignature,
+  Clock,
   FileX,
   LoaderCircle,
   Printer,
@@ -83,7 +83,7 @@ const TYPE_LABEL = {
 // Stryker restore all
 
 const STATUS_LABEL = {
-  PENDING: msg`Очікує підпису`,
+  PENDING: msg`Очікує підпису контрагента`,
   SIGNED: msg`Підписано повністю`,
 } satisfies Record<PublicVerify['status'], MessageDescriptor>
 
@@ -165,6 +165,8 @@ export function PublicInvoicePage({ transactionId }: { transactionId: string }) 
     queryFn: () => fetchVerify(transactionId),
     retry: false,
     staleTime: 60_000,
+    // 'online' (the default) pauses a request made offline: a retry would then show the skeleton until reconnection.
+    networkMode: 'always',
   })
   // A retry of a never-successful query resets it to `pending`; keep the notice
   // (and the focused Retry button) on screen until the retry settles.
@@ -189,7 +191,11 @@ export function PublicInvoicePage({ transactionId }: { transactionId: string }) 
     retried.current = true
     setRetryingFrom(failure)
     // Stryker disable next-line ObjectLiteral,BooleanLiteral: the guard above already blocks a second call while busy.
-    void query.refetch({ cancelRefetch: false }).finally(() => setRetryingFrom(null))
+    void query.refetch({ cancelRefetch: false }).then((result) => {
+      // A failed retry moves no focus, now or on a later background refresh.
+      if (result.isError) retried.current = false
+      setRetryingFrom(null)
+    })
   }
 
   const onShare = async () => {
@@ -327,7 +333,7 @@ function InvoiceDocument({ invoice, checkedAt }: { invoice: PublicVerify; checke
               className={C.iconSigned}
             />
           ) : (
-            <FileSignature aria-hidden className={C.iconPending} />
+            <Clock aria-hidden className={C.iconPending} />
           )}
           {i18n._(STATUS_LABEL[invoice.status])}
         </p>
@@ -401,7 +407,11 @@ function InvoiceDocument({ invoice, checkedAt }: { invoice: PublicVerify; checke
 
       <footer className={cn(FOOT, C.footer)}>
         <span>
-          <Trans>Перевірено системою CheekyCheeseIT CRM</Trans>
+          {signed ? (
+            <Trans>Перевірено системою CheekyCheeseIT CRM</Trans>
+          ) : (
+            <Trans>Дані з CheekyCheeseIT CRM</Trans>
+          )}
         </span>
         <time
           dateTime={checked.toISOString()}
