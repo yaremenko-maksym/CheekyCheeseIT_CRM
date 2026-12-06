@@ -39,6 +39,7 @@ const DROP_ID = '33333333-3333-4333-8333-333333333333'
 const SENIOR_ID = '44444444-4444-4444-8444-444444444444'
 const OBLIGATION_ID = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb'
 const SOURCE_TX_ID = 'dddddddd-dddd-4ddd-8ddd-dddddddddddd'
+const PAYOUT_REQUEST_ID = 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee'
 const ADMIN_A_ID = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'
 const ADMIN_B_ID = 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee'
 
@@ -142,6 +143,8 @@ interface World {
   /** What `loadObligation` returns as amount, when it must differ from the committed one. */
   staleLoadAmount?: string
   companyBalance: string
+  /** `payout_requests.seniorId` of the IOU's payout request; undefined = no such row. */
+  payoutPayerId?: string | null
 }
 
 function makeService(initial: Partial<World> = {}) {
@@ -250,6 +253,13 @@ function makeService(initial: Partial<World> = {}) {
       },
       transactions: { findFirst: vi.fn(async () => world.sourceTx) },
       projects: { findFirst: vi.fn(async () => null) },
+      payoutRequests: {
+        findFirst: vi.fn(async () =>
+          world.payoutPayerId === undefined
+            ? undefined
+            : { id: PAYOUT_REQUEST_ID, seniorId: world.payoutPayerId },
+        ),
+      },
       users: {
         findFirst: vi.fn(async (args: unknown) => {
           const values = collectStrings(args)
@@ -1017,6 +1027,63 @@ describe('L2 HIGH-1 guard — a cascade-originated drop obligation never debits 
       await t.svc.settleByCompany(OBLIGATION_ID, settlerAdmin)
       expect(t.status()).toBe('PAID')
     }
+  })
+
+  // Owner decision 2026-12-05 (follow-up to PR #1594): a SENIOR paid the drop
+  // project, so the drop's share reached the company account inside `payable`.
+  const paidBy = (payer: string | null | undefined, origin: boolean | null = true) => ({
+    ...dropWorld({}, { dropCascadeOrigin: origin, payoutRequestId: PAYOUT_REQUEST_ID }),
+    payoutPayerId: payer,
+  })
+
+  for (const origin of [true, null] as const) {
+    it(`senior-paid, origin=${String(origin)}: company funding (default and explicit) debits the company account`, async () => {
+      const t = makeService(paidBy(SENIOR_ID, origin))
+      await t.svc.settleByCompany(OBLIGATION_ID, settlerAdmin)
+      expect(t.status()).toBe('PAID')
+      expect(t.row()['type']).toBe('PAYOUT_DROP')
+      expect(t.row()['fundingSource']).toBe('COMPANY_ACCOUNT')
+      expect(t.lock).toHaveBeenCalledTimes(1)
+      expect(t.flips).toHaveLength(1)
+
+      const explicit = makeService(paidBy(SENIOR_ID, origin))
+      await explicit.svc.settleByCompany(OBLIGATION_ID, settlerAdmin, COMPANY_FUNDING)
+      expect(explicit.row()['fundingSource']).toBe('COMPANY_ACCOUNT')
+      expect(explicit.lock).toHaveBeenCalledTimes(1)
+    })
+  }
+
+  it('senior-paid: the insufficient-funds gate still applies to the lifted case', async () => {
+    const t = makeService({ ...paidBy(SENIOR_ID), companyBalance: '10' })
+    await expect(
+      t.svc.settleByCompany(OBLIGATION_ID, settlerAdmin, COMPANY_FUNDING),
+    ).rejects.toMatchObject({
+      response: { code: 'FINANCE_COMPANY_ACCOUNT_INSUFFICIENT_FUNDS', statusCode: 400 },
+    })
+  })
+
+  it('drop-paid (open remainder next to a retained sibling): company funding is still refused', async () => {
+    const t = makeService(paidBy(DROP_ID))
+    await blocked(t, COMPANY_FUNDING)
+    expect(t.flips).toHaveLength(0)
+  })
+
+  it('payer unknown (payout row gone, or no payer recorded): still refused, fail-closed', async () => {
+    const gone = makeService(paidBy(undefined))
+    await blocked(gone, COMPANY_FUNDING)
+    const noPayer = makeService(paidBy(null))
+    await blocked(noPayer)
+    expect([...gone.flips, ...noPayer.flips]).toHaveLength(0)
+  })
+
+  it('senior-paid: a non-ADMIN gets 403 before any 400', async () => {
+    const t = makeService(paidBy(SENIOR_ID))
+    await expect(
+      t.svc.settleByCompany(OBLIGATION_ID, { ...settlerAdmin, role: 'HR' }, COMPANY_FUNDING),
+    ).rejects.toMatchObject({
+      response: { code: 'FINANCE_COMPANY_OBLIGATION_CLOSE_FORBIDDEN', statusCode: 403 },
+    })
+    expect(t.status()).toBe('PENDING')
   })
 })
 
