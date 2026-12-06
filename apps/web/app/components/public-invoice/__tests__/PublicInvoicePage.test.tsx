@@ -134,6 +134,8 @@ describe('PublicInvoicePage — loading', () => {
     renderPage()
     expect(screen.getByRole('status')).toHaveTextContent('Перевіряємо рахунок')
     expect(screen.getByRole('main')).toHaveAttribute('aria-busy', 'true')
+    // The placeholder is on screen and hidden from assistive technology.
+    expect(screen.getByTestId('invoice-verify-loading')).toHaveAttribute('aria-hidden', 'true')
     expect(screen.queryByRole('button', { name: 'Поділитися' })).not.toBeInTheDocument()
     expect(screen.getByTestId('invoice-verify-actions')).toHaveAttribute('inert')
   })
