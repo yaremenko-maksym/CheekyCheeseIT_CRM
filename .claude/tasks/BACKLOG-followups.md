@@ -9165,3 +9165,16 @@ manager but no manager share, each appear in the new read and in neither `readMa
 snapshotted row does not appear.
 
 Sources: PR #1600 review round 1 (SO1-2, SPEC-L-3); manager-role plan PR 6.
+
+## 510. Split company-account.service.spec.ts and payout-settlement.service.ts (2026-12-06)
+
+**Open (low, Coder).** Two finance files are over 800 lines on main. `company-account.service.spec.ts` is a unit
+spec that no backlog item covers. `payout-settlement.service.ts` is a production file already named in item 379; it
+needs a seam chosen by a person (`decomposing-large-code`) because it is on the settlement path. PR #1601 moved the
+paid-income column map out of the service instead of growing it, and did not split either file. Split the spec by
+behaviour into sibling specs with a shared harness module; split the service along the seam item 379 chooses. No
+behaviour change.
+**Verify:** both files and every new sibling are at or under 800 lines; the unit suite case count is unchanged before
+and after the split.
+
+Sources: PR #1601 review round 1 (SPEC-L-4); item 379.
