@@ -110,8 +110,8 @@ JUNIOR only. No other role reaches these routes; no MANAGER variant is needed.
 ### Dialog footers (owner 2026-12-06)
 
 Tablet and desktop: a dialog or confirm with two footer buttons splits the footer into two equal halves
-(IBM Carbon): the secondary or dismiss action on the left, the primary on the right, labels centred (they may
-wrap). One button keeps its natural width, right-aligned. The phone (bottom sheet) keeps the buttons stacked
+(IBM Carbon): the secondary or dismiss action on the left, the primary on the right, labels centred, never
+wrapped (both halves take the width of the longer label; a dialog too narrow for that is widened). One button keeps its natural width, right-aligned. The phone (bottom sheet) keeps the buttons stacked
 full width, primary on top. The rule lives once in the foundation (`base.mjs`, split-footer rule); the render
 also fails when any child of a dialog, sheet or popover sits outside the container's padding box
 (`_foundation/assets/src/overlay-fit.mjs`).

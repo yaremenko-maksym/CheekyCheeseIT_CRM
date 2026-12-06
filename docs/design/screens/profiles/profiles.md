@@ -136,15 +136,15 @@ The contract editor (fill form, PDF preview, action bar), the resume intake, ver
 ### Dialog footers (owner 2026-12-06)
 
 Tablet and desktop: a dialog or confirm with two footer buttons splits the footer into two equal halves
-(IBM Carbon): the secondary or dismiss action on the left, the primary on the right, labels centred (they may
-wrap). One button keeps its natural width, right-aligned. The phone (bottom sheet) keeps the buttons stacked
+(IBM Carbon): the secondary or dismiss action on the left, the primary on the right, labels centred, never
+wrapped (both halves take the width of the longer label; a dialog too narrow for that is widened). One button keeps its natural width, right-aligned. The phone (bottom sheet) keeps the buttons stacked
 full width, primary on top. The rule lives once in the foundation (`base.mjs`, split-footer rule); the render
 also fails when any child of a dialog, sheet or popover sits outside the container's padding box
 (`_foundation/assets/src/overlay-fit.mjs`).
 
-Open: `avatar-sheet` (tablet dialog) has three footer actions («Вибрати зображення», «Повернути стандартний»,
-«Скасувати»). The Carbon rule moves the third to a text link in the body; not changed here, listed for the owner.
-`confirm-salary-768` / `confirm-requisites-768`: the two buttons now fit as halves of the 440 px dialog.
+Owner 2026-12-06: kept as drawn (exception). `avatar-sheet` (tablet dialog) keeps its three stacked full-width
+actions («Вибрати зображення», «Повернути стандартний», «Скасувати»); the 50/50 footer rule does not apply to it.
+`confirm-salary-768` / `confirm-requisites-768`: the two buttons fit as halves of the 520 px dialog.
 
 ## Strings
 
