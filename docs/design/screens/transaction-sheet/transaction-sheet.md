@@ -595,8 +595,8 @@ changed amount or destination opens `edit-confirm-money-*` before sending. It is
 confirm (`moneyEditConfirm()`, owner look 2026-11-30: the old stacked lines were "just a wall of text"), three
 proximity groups 32 apart, rows inside a group 8 apart: the record (title, the date as a muted caption); a
 right-aligned tabular grid «Було» (muted, struck through), «Стане» (larger, bold), «Різниця» (signed); then the
-actions. Phone: a bottom card over the sheet, actions stacked full width; ≥ 640: a 400 px centred dialog, actions
-on the trailing edge (44 px under a coarse pointer, 36 px under a fine one). For a destination change,
+actions. Phone: a bottom card over the sheet, actions stacked full width; ≥ 640: a 520 px centred dialog, the two
+actions as equal halves of the footer (owner 2026-12-06; 44 px under a coarse pointer, 36 px under a fine one). For a destination change,
 show both destination values and the full stored address and network when the destination is a wallet.
 «Зберегти зміну» sends once. «Повернутися до форми», Esc or system Back close only the confirm, keep
 the entered data and return focus to Save. Description, project, date and other non-money changes save
@@ -1542,7 +1542,7 @@ nowrap, the toast-stack cross-reference, the panel width, the `sechead` trailing
 
 - `edit-confirm-money-320/375/768/1024/1440` draw the foundation's `moneyEditConfirm()`: the record
   (title, the date as a muted caption), the right-aligned tabular «Було» / «Стане» / «Різниця» grid,
-  then the actions, groups 32 apart and rows 8 apart. Phone: a bottom card; ≥ 640: the 400 px dialog
+  then the actions, groups 32 apart and rows 8 apart. Phone: a bottom card; ≥ 640: the 520 px dialog, equal footer halves
   (44 px buttons below 1024, 36 px at 1440). «Змінити суму?» is now the dialog's screen-reader
   description, so its strings row is marked (SR).
 - List rows behind sheets come from the foundation `txnRow()`: the status pill ends on the amount's
