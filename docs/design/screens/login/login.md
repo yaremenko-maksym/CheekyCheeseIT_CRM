@@ -124,7 +124,8 @@ design adds no hint or fallback copy: see §9.
    the page needs one line under the link (for example «Якщо вхід не завершився, відкрийте CRM у Safari»).
    Recommendation: run the device test first and draw the line only if it fails; it is not drawn now.
 2. The merged `unauthorized` / `account_disabled` text loses the hint «access closed» for a former employee.
-   Recommendation: accept; the administrator knows the reason, and the page should not confirm an account.
+   Recommendation: accept; the administrator knows the reason, and the page should not confirm an account. **Owner
+   2026-12-05: accepted**, one text; security-reviewer and copy-reviewer at implementation.
 
 ## 10. Frame index and checks
 
