@@ -364,7 +364,7 @@ function reqCard(state, w) {
       ? `<span class="sk" aria-hidden="true" style="display:block;width:100%;height:220px;border-radius:var(--r-lg)"></span>`
       : `<div class="area" role="textbox" aria-multiline="true" aria-labelledby="rt">${REQ.map((l) => `<div>${fx(l)}</div>`).join('')}</div>`
   const count = `${REQ.join('\n').length} / 10000`
-  return `<section class="card" aria-labelledby="rt"><div class="col" style="gap:12px;padding:16px">${c('reqTitle', 'h3', 'id="rt" class="t-head" style="margin:0"')}${c('reqHint', 'p', 'class="t-foot muted" style="margin:0;max-width:640px"')}${area}<div class="row" style="gap:12px;justify-content:space-between">${fx(count, 'class="t-foot muted num"')}<span class="btn primary ${touchOf(w) ? '' : 'sm'} dis" role="button" aria-disabled="true" style="${touchOf(w) ? '' : 'min-height:32px'}"><span style="display:grid">${c('save', 'span', 'style="grid-area:1/1"')}${c('saving', 'span', 'style="grid-area:1/1;visibility:hidden" aria-hidden="true"')}</span></span></div></div></section>`
+  return `<section class="card" aria-labelledby="rt"><div class="col" style="gap:12px;padding:16px">${c('reqTitle', 'h3', 'id="rt" class="t-head" style="margin:0"')}${c('reqHint', 'p', 'class="t-foot muted" style="margin:0;max-width:640px"')}${area}<div class="row" style="gap:12px;justify-content:space-between">${fx(count, 'class="t-foot muted num"')}<span class="btn primary ${touchOf(w) ? '' : 'sm'} dis" role="button" aria-disabled="true" style="${touchOf(w) ? '' : 'min-height:32px'}">${c('save')}</span></div></div></section>`
 }
 function walletFrame(w, h, state = 'ready', overlay = '', copied = false) {
   return adminFrame(c, w, h, {

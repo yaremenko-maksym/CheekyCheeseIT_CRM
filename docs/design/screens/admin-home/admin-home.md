@@ -51,7 +51,7 @@ Wallet is money: security-reviewer at implementation.
     copy icon button, or «Адресу не налаштовано»; «Мережа: Ethereum ERC-20»; «Змінити адресу» opens
     `ChangeWalletAddressDialog`;
   - card «Реквізити компанії»: the Markdown hint, a textarea, a counter `n / 10000`
-    (`COMPANY_REQUISITES_MAX`), «Зберегти» disabled while pristine, too long or saving; toast
+    (`COMPANY_REQUISITES_MAX`), «Зберегти» disabled while pristine, too long or saving (while saving it keeps «Зберегти» with a spinner, `aria-busy`; «Збереження» is the screen-reader status: a pending button never changes its label); toast
     «Реквізити збережено».
   - `ChangeWalletAddressDialog`: «Поточна адреса» (read only), «Нова адреса (ERC-20)» with the hint
     «Ethereum ERC-20, починається з 0x, 42 символи», «Скасувати», «Зберегти адресу»; toast «Адресу
