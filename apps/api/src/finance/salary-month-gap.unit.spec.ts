@@ -51,6 +51,17 @@ import { makeTransactionsService } from './__test-helpers__/make-transactions-se
 import { compileWhere } from './__test-helpers__/drizzle-where-introspection'
 import { salaryMonthInitializations, transactions } from '../database/schema'
 
+// Manager-role plan PR 5c: the junior manager snapshot reads tables this fake db does not
+// model; it is pinned in junior-salary-attribution.util.spec.ts, so a no-manager double here.
+vi.mock('./junior-salary-attribution.util', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('./junior-salary-attribution.util')>()),
+  resolveJuniorSalaryAttribution: vi.fn().mockResolvedValue({
+    managerId: null,
+    managerSharePercent: null,
+    managerSharePercentSource: null,
+  }),
+}))
+
 function user(role: SessionUser['role'], id = `${role.toLowerCase()}-1`): SessionUser {
   return {
     id,

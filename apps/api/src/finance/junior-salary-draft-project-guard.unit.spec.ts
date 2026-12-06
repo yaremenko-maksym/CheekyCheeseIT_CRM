@@ -28,6 +28,17 @@ import { describe, expect, it, vi } from 'vitest'
 import { salaryMonthInitializations, transactions } from '../database/schema'
 import { makeTransactionsService } from './__test-helpers__/make-transactions-service'
 
+// Manager-role plan PR 5c: the junior manager snapshot reads tables this fake db does not
+// model; it is pinned in junior-salary-attribution.util.spec.ts, so a no-manager double here.
+vi.mock('./junior-salary-attribution.util', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('./junior-salary-attribution.util')>()),
+  resolveJuniorSalaryAttribution: vi.fn().mockResolvedValue({
+    managerId: null,
+    managerSharePercent: null,
+    managerSharePercentSource: null,
+  }),
+}))
+
 function makeCronService(members: unknown[]) {
   const insertedValues: Record<string, unknown>[] = []
   let txId = 0
