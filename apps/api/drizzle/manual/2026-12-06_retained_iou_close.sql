@@ -10,19 +10,40 @@
 -- (FINANCE_OBLIGATION_RETAINED_SHARE_NOT_PAYABLE) but display and totals count them as owed. This
 -- file gives each of them the shape a new row gets.
 --
--- WHICH ROWS (mirrors `assertNotRetainedShareIou` in apps/api/src/finance/retained-share.util.ts):
---   - a company IOU: type DROP_PENDING_PAYOUT / SENIOR_PENDING_PAYOUT, debtor COMPANY, not
---     soft-deleted, not already RETAINED, transaction PENDING_PAYMENT and obligation PENDING;
---   - payout link = the IOU row's, then the obligation's own copy; creditor = the obligation's,
---     then the IOU row's recipient / receiver; the payer of that payout request is the creditor;
---   - NO retained sibling: an open IOU next to a RETAINED row of the same payout request, type and
---     recipient with an equal created_at is the payable remainder of a split (SO-2). Skipped.
---   - the payer's kept amount equals the IOU within one cent. Compared per payout request, as the
---     runtime does per batch: the sum of the payer's non-retained IOUs on that payout request
---     (obligation PENDING or PAID) against income_amount - payable_amount, |difference| < 0.01.
---     A payout request that fails the check keeps ALL its open IOUs as they are; the read-only
---     listing (drizzle/manual-private/2026-12-06_retained_iou_listing.sql) shows them.
---   An IOU without a payout link (payer unknown) is never touched; it is counted and listed.
+-- OWNER DECISION 2026-12-06 (A3, chat) — THE CLOSE RULE. Close a payer IOU only when its UNPAID
+-- amount matches what the payer kept within one cent in BOTH directions (|IOU - kept| < 0.01).
+-- This is deliberately stricter than the runtime `splitPayerIou` (retained-share.util.ts), which
+-- only tolerates an IOU up to one cent ABOVE kept. Never touch anything else: an IOU partly or
+-- fully paid with money, an IOU in another currency, an amount mismatch. Those go to the read-only
+-- listing (drizzle/manual-private/2026-12-06_retained_iou_listing.sql) for the owner's per-row
+-- decision.
+--
+-- WHICH ROWS
+--   A "payer IOU": a company IOU row (debtor COMPANY, not soft-deleted, not RETAINED) of type
+--   DROP_PENDING_PAYOUT / SENIOR_PENDING_PAYOUT, or of the type the settle flips it to
+--   (PAYOUT_DROP / SENIOR_INCOME, `settleObligationInTx` in
+--   apps/api/src/finance/pending-settlement-tx.util.ts); payout link = the IOU row's, then the
+--   obligation's own copy (settle resets the row's link to NULL, the obligation keeps it);
+--   creditor = the obligation's, then the row's recipient / receiver; the creditor is the payer of
+--   that payout request; NO retained sibling (`assertNotRetainedShareIou`: same payout request,
+--   same IOU type, same recipient, RETAINED, equal created_at). One line per transaction: a
+--   transaction with a PAID and a PENDING obligation (allowed by uq_pending_obligations_source_pending)
+--   is one IOU, the PENDING obligation preferred.
+--   An "open" payer IOU: IOU type, transaction PENDING_PAYMENT, obligation PENDING.
+--   "Money touched": the settle wrote on it at some point — a flipped type, a funding_source, a
+--   non-zero settled_amount, a settled_currency, or a PAID obligation on the same transaction. A
+--   settle reopened by the income-edit revert (edit-cascade-apply.util.ts) keeps settled_amount,
+--   settled_currency and funding_source, so a reopened IOU stays money touched.
+--   Kept currency: USDT. payout_requests has no currency column; createPayoutRequest
+--   (payout-request.service.ts) converts every batch to USDT, so income_amount / payable_amount are
+--   USDT. The IOU's transaction currency and obligation currency must both be USDT.
+--   CLOSED: an open payer IOU that is not money touched, in USDT, on a payout request where EVERY
+--   payer IOU that is open or money touched is such a clean open IOU, and their sum matches kept
+--   within one cent (compared per payout request, as the runtime does per batch).
+--   LEFT (counted here, listed by the listing): MONEY_TOUCHED, CURRENCY_MISMATCH, SIBLING_NOT_CLOSABLE
+--   (clean itself, but another payer IOU of the same payout request is money touched or in another
+--   currency), KEPT_MISMATCH (the clean IOUs of the payout request do not add up to kept).
+--   An open IOU without a payout link (payer unknown) is never touched; it is counted and listed.
 --
 -- RUN AFTER the #1594 API is live (deploy-stack-on-vps.sh applies it after the container swap):
 -- the new API never books an open IOU to the payer without a retained sibling, so nothing this file
@@ -33,12 +54,12 @@
 --   - The whole file is ONE DO block: one transaction under any invocation (psql -f, psql
 --     --single-transaction, node-pg). lock_timeout 5s: a lock held by the live API fails the step
 --     (55P03) instead of queueing; nothing is written, retry the deploy.
---   - Fail-loud: RAISE EXCEPTION (everything rolls back) unless the rows updated in
---     pending_obligations and in transactions both equal the selected set, and the selected set plus
---     the kept mismatches equals the candidates.
---   - One snapshot: the rows to close and every count the check compares are read by ONE query;
---     the writes then target exactly those ids, so a row the live API touches in between makes the
---     check fail (rollback) instead of being closed on a stale read.
+--   - Row locks: on a first run, every payer-IOU-shaped transaction and its obligations are locked
+--     FOR UPDATE before the match is computed, so the live API cannot settle, edit or delete a row
+--     between the read and the write. A later run (marker set) takes no row lock.
+--   - Fail-loud: RAISE EXCEPTION (everything rolls back) unless the rows backed up, the obligations
+--     updated and the transactions updated each equal the selected set. Every UPDATE re-checks the
+--     shape it selected (status, not soft-deleted, no money marker).
 --   - Runs once: the run marker is the COMMENT on the backup table, written in the same transaction
 --     even when nothing is closed. If it is set, the file prints one NOTICE and changes nothing (a
 --     second run is not an error). No CREATE of any relation here: the backup table comes from
@@ -48,12 +69,13 @@
 --
 -- Expected deploy-log lines (first run, then every later run):
 --   NOTICE:  retained iou close: prior_run=false
---   NOTICE:  retained iou close: candidates=<n> closed=<n> left_kept_mismatch=<n> open_payer_unresolved=<n>
---   NOTICE:  retained iou close: prior_run=true; already applied, skipped (closable_now=0)
+--   NOTICE:  retained iou close: candidates=<n> closed=<n> left_money_touched=<n> left_currency_mismatch=<n> left_sibling_not_closable=<n> left_kept_mismatch=<n> open_payer_unresolved=<n>
+--   NOTICE:  retained iou close: prior_run=true; already applied, skipped (closable_now=<n>)
 --
 -- RECOVERY: public._retained_iou_close_backup_20261206 keeps every closed obligation id, its IOU
 -- transaction id and the funding_source it had. Nothing drops it (privilege class E). ROLLBACK
--- (only rows still in the shape this file wrote):
+-- (only rows still in the shape this file wrote; the integration spec runs these lines verbatim):
+-- ROLLBACK SQL (begin)
 --   UPDATE public.pending_obligations o SET status = 'PENDING', updated_at = now()
 --     FROM public._retained_iou_close_backup_20261206 b
 --    WHERE o.id = b.obligation_id AND o.status = 'CANCELLED';
@@ -61,6 +83,7 @@
 --      SET status = 'PENDING_PAYMENT', funding_source = b.prior_funding_source, updated_at = now()
 --     FROM public._retained_iou_close_backup_20261206 b
 --    WHERE t.id = b.transaction_id AND t.status = 'PAID' AND t.funding_source = 'RETAINED';
+-- ROLLBACK SQL (end)
 -- De-wire this file's deploy step BEFORE the rollback; the marker (the table comment) stays, so a
 -- wired file would only print "already applied".
 -- =============================================================================
@@ -71,6 +94,9 @@ DECLARE
   prior_run boolean;
   n_candidates bigint;
   n_selected bigint;
+  n_money_touched bigint;
+  n_currency bigint;
+  n_sibling bigint;
   n_mismatch bigint;
   n_unresolved bigint;
   n_inserted bigint;
@@ -87,23 +113,41 @@ BEGIN
   END IF;
   prior_run := obj_description(backup, 'pg_class') IS NOT NULL;
 
-  -- ONE query: every company IOU whose payer is its creditor and that is not the remainder of a
-  -- split; the payout requests where those IOUs add up to what the payer kept (within one cent);
-  -- the counts and the ids to close.
+  -- Lock every row the match below reads (a superset: all company IOU rows of the four types and
+  -- their obligations) in its own statement; FOR UPDATE cannot share a level with the aggregates.
+  IF NOT prior_run THEN
+    PERFORM 1
+       FROM public.transactions t
+       JOIN public.pending_obligations po ON po.source_transaction_id = t.id
+      WHERE po.debtor_type = 'COMPANY'
+        AND t.type IN ('DROP_PENDING_PAYOUT', 'SENIOR_PENDING_PAYOUT', 'PAYOUT_DROP', 'SENIOR_INCOME')
+        AND t.deleted_at IS NULL
+        FOR UPDATE OF t, po;
+  END IF;
+
+  -- ONE query: every payer IOU (one line per transaction), its verdict, the counts and the ids.
   WITH payer_iou AS (
-    SELECT po.id AS obligation_id,
+    SELECT DISTINCT ON (t.id)
+           po.id AS obligation_id,
            t.id AS transaction_id,
            t.funding_source::text AS prior_funding_source,
            pr.id AS payout_request_id,
            t.amount,
            pr.income_amount - pr.payable_amount AS kept_amount,
-           (po.status = 'PENDING' AND t.status = 'PENDING_PAYMENT') AS is_open,
-           po.status AS obligation_status
+           (po.status = 'PENDING' AND t.status = 'PENDING_PAYMENT'
+             AND t.type IN ('DROP_PENDING_PAYOUT', 'SENIOR_PENDING_PAYOUT')) AS is_open,
+           (t.type IN ('PAYOUT_DROP', 'SENIOR_INCOME')
+             OR t.funding_source IS NOT NULL
+             OR COALESCE(t.settled_amount, 0) <> 0
+             OR t.settled_currency IS NOT NULL
+             OR EXISTS (SELECT 1 FROM public.pending_obligations p2
+                         WHERE p2.source_transaction_id = t.id AND p2.status = 'PAID')) AS money_touched,
+           (t.currency = 'USDT' AND po.currency = 'USDT') AS in_kept_currency
       FROM public.pending_obligations po
       JOIN public.transactions t ON t.id = po.source_transaction_id
       JOIN public.payout_requests pr ON pr.id = COALESCE(t.payout_request_id, po.payout_request_id)
      WHERE po.debtor_type = 'COMPANY'
-       AND t.type IN ('DROP_PENDING_PAYOUT', 'SENIOR_PENDING_PAYOUT')
+       AND t.type IN ('DROP_PENDING_PAYOUT', 'SENIOR_PENDING_PAYOUT', 'PAYOUT_DROP', 'SENIOR_INCOME')
        AND t.deleted_at IS NULL
        AND t.funding_source IS DISTINCT FROM 'RETAINED'
        AND pr.senior_id = COALESCE(po.creditor_user_id, t.recipient_id, t.receiver_id)
@@ -111,30 +155,46 @@ BEGIN
              SELECT 1
                FROM public.transactions s
               WHERE s.payout_request_id = pr.id
-                AND s.type = t.type
+                AND s.type::text = CASE t.type::text
+                                     WHEN 'PAYOUT_DROP' THEN 'DROP_PENDING_PAYOUT'
+                                     WHEN 'SENIOR_INCOME' THEN 'SENIOR_PENDING_PAYOUT'
+                                     ELSE t.type::text END
                 AND s.recipient_id = pr.senior_id
                 AND s.funding_source = 'RETAINED'
                 AND s.id <> t.id
                 AND s.deleted_at IS NULL
                 AND s.created_at = t.created_at)
-  ), kept_match AS (
-    SELECT payout_request_id
+     ORDER BY t.id, (po.status = 'PENDING') DESC, po.id
+  ), payout_check AS (
+    -- Written-off rows (CANCELLED, no money) are not part of the kept share; every other payer
+    -- IOU of the payout request is, and all of them must be clean open USDT IOUs.
+    SELECT payout_request_id,
+           bool_and(is_open AND NOT money_touched AND in_kept_currency) AS all_clean,
+           abs(sum(amount) - min(kept_amount)) < 0.01 AS kept_matches
       FROM payer_iou
-     WHERE obligation_status IN ('PENDING', 'PAID')
-     GROUP BY payout_request_id, kept_amount
-    HAVING abs(sum(amount) - kept_amount) < 0.01
+     WHERE is_open OR money_touched
+     GROUP BY payout_request_id
   ), classified AS (
-    SELECT i.*, (m.payout_request_id IS NOT NULL) AS matched
-      FROM payer_iou i LEFT JOIN kept_match m USING (payout_request_id)
+    SELECT i.*,
+           CASE WHEN i.money_touched THEN 'MONEY_TOUCHED'
+                WHEN NOT i.in_kept_currency THEN 'CURRENCY_MISMATCH'
+                WHEN NOT c.all_clean THEN 'SIBLING_NOT_CLOSABLE'
+                WHEN NOT c.kept_matches THEN 'KEPT_MISMATCH'
+                ELSE 'CLOSE' END AS verdict
+      FROM payer_iou i JOIN payout_check c USING (payout_request_id)
      WHERE i.is_open
   )
   SELECT count(*),
-         count(*) FILTER (WHERE matched),
-         count(*) FILTER (WHERE NOT matched),
-         COALESCE(array_agg(obligation_id ORDER BY obligation_id) FILTER (WHERE matched), '{}'),
-         COALESCE(array_agg(transaction_id ORDER BY obligation_id) FILTER (WHERE matched), '{}'),
-         COALESCE(array_agg(prior_funding_source ORDER BY obligation_id) FILTER (WHERE matched), '{}')
-    INTO n_candidates, n_selected, n_mismatch, ob_ids, tx_ids, prior_sources
+         count(*) FILTER (WHERE verdict = 'CLOSE'),
+         count(*) FILTER (WHERE verdict = 'MONEY_TOUCHED'),
+         count(*) FILTER (WHERE verdict = 'CURRENCY_MISMATCH'),
+         count(*) FILTER (WHERE verdict = 'SIBLING_NOT_CLOSABLE'),
+         count(*) FILTER (WHERE verdict = 'KEPT_MISMATCH'),
+         COALESCE(array_agg(obligation_id ORDER BY obligation_id) FILTER (WHERE verdict = 'CLOSE'), '{}'),
+         COALESCE(array_agg(transaction_id ORDER BY obligation_id) FILTER (WHERE verdict = 'CLOSE'), '{}'),
+         COALESCE(array_agg(prior_funding_source ORDER BY obligation_id) FILTER (WHERE verdict = 'CLOSE'), '{}')
+    INTO n_candidates, n_selected, n_money_touched, n_currency, n_sibling, n_mismatch,
+         ob_ids, tx_ids, prior_sources
     FROM classified;
 
   IF prior_run THEN
@@ -160,26 +220,32 @@ BEGIN
   SELECT o, t, f FROM unnest(ob_ids, tx_ids, prior_sources) AS u(o, t, f);
   GET DIAGNOSTICS n_inserted = ROW_COUNT;
 
-  UPDATE public.pending_obligations
+  UPDATE public.pending_obligations o
      SET status = 'CANCELLED', updated_at = now()
-   WHERE id = ANY (ob_ids) AND status = 'PENDING';
+   WHERE o.id = ANY (ob_ids)
+     AND o.status = 'PENDING'
+     AND EXISTS (SELECT 1 FROM public.transactions t
+                  WHERE t.id = o.source_transaction_id AND t.deleted_at IS NULL);
   GET DIAGNOSTICS n_obligations = ROW_COUNT;
 
   UPDATE public.transactions
      SET status = 'PAID', funding_source = 'RETAINED', updated_at = now()
-   WHERE id = ANY (tx_ids) AND status = 'PENDING_PAYMENT';
+   WHERE id = ANY (tx_ids)
+     AND status = 'PENDING_PAYMENT'
+     AND deleted_at IS NULL
+     AND funding_source IS NULL
+     AND COALESCE(settled_amount, 0) = 0;
   GET DIAGNOSTICS n_transactions = ROW_COUNT;
 
   COMMENT ON TABLE public._retained_iou_close_backup_20261206 IS
     'Run marker of 2026-12-06_retained_iou_close.sql: applied. Rows = the IOUs it closed.';
 
-  RAISE NOTICE 'retained iou close: candidates=% closed=% left_kept_mismatch=% open_payer_unresolved=%',
-    n_candidates, n_selected, n_mismatch, n_unresolved;
+  RAISE NOTICE 'retained iou close: candidates=% closed=% left_money_touched=% left_currency_mismatch=% left_sibling_not_closable=% left_kept_mismatch=% open_payer_unresolved=%',
+    n_candidates, n_selected, n_money_touched, n_currency, n_sibling, n_mismatch, n_unresolved;
 
-  IF n_inserted <> n_selected OR n_obligations <> n_selected OR n_transactions <> n_selected
-     OR n_selected + n_mismatch <> n_candidates THEN
-    RAISE EXCEPTION 'retained iou close: counts disagree (selected=%, backed_up=%, obligations_updated=%, transactions_updated=%, candidates=%, kept_mismatch=%); rolled back, nothing written',
-      n_selected, n_inserted, n_obligations, n_transactions, n_candidates, n_mismatch;
+  IF n_inserted <> n_selected OR n_obligations <> n_selected OR n_transactions <> n_selected THEN
+    RAISE EXCEPTION 'retained iou close: counts disagree (selected=%, backed_up=%, obligations_updated=%, transactions_updated=%); rolled back, nothing written',
+      n_selected, n_inserted, n_obligations, n_transactions;
   END IF;
 END
 $$;
