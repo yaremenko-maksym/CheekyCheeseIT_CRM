@@ -88,7 +88,10 @@ function buildCreateHarness(dropId?: string) {
             startDate: new Date(),
           }),
         },
+        // A drop-project gets the 20% senior override at create, mirrored to finance settings.
+        projectFinanceSettings: { findFirst: async () => undefined },
       },
+      insert: () => ({ values: async () => undefined }),
       transaction: async <T>(fn: (tx: unknown) => Promise<T>): Promise<T> =>
         fn({
           // Round 4 on PR #1559 (SR-R4-L-1): the drop is locked and re-checked in the tx.

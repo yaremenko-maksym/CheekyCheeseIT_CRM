@@ -219,7 +219,7 @@ describe('ProjectsService.update — owner OQ-4: no senior-share change for hims
   it('a MANAGER who is the senior of a project he does not manage: 403, nothing written', async () => {
     const h = harness(NEW_MGR, MGR)
     await expect(
-      h.svc.update('p-1', { name: 'X', seniorSharePercentOverride: 40 }, who(MGR, 'MANAGER')),
+      h.svc.update('p-1', { name: 'X', seniorSharePercentOverride: 35 }, who(MGR, 'MANAGER')),
     ).rejects.toMatchObject({
       status: 403,
       response: { code: 'MANAGER_OWN_SENIOR_SHARE_FORBIDDEN' },
@@ -237,13 +237,13 @@ describe('ProjectsService.update — owner OQ-4: no senior-share change for hims
 
   it('a MANAGER who is not the senior opens the proposal', async () => {
     const h = harness(MGR)
-    await h.svc.update('p-1', { seniorSharePercentOverride: 40 }, who(MGR, 'MANAGER'))
+    await h.svc.update('p-1', { seniorSharePercentOverride: 35 }, who(MGR, 'MANAGER'))
     expect(h.shareChange.proposeSeniorShareChange).toHaveBeenCalledOnce()
   })
 
   it('an ADMIN proposes on a project whose senior is a manager of another project', async () => {
     const h = harness(NEW_MGR, MGR)
-    await h.svc.update('p-1', { seniorSharePercentOverride: 40 }, who('admin-1', 'ADMIN'))
+    await h.svc.update('p-1', { seniorSharePercentOverride: 35 }, who('admin-1', 'ADMIN'))
     expect(h.shareChange.proposeSeniorShareChange).toHaveBeenCalledOnce()
   })
 })
@@ -255,7 +255,7 @@ describe('ProjectsService.update — manager-owned project (owner decision 2026-
   ])('%s cannot set a senior override: 400, nothing written, no proposal', async (_, user) => {
     const h = harness(MGR, MGR)
     await expect(
-      h.svc.update('p-1', { name: 'X', seniorSharePercentOverride: 40 }, user),
+      h.svc.update('p-1', { name: 'X', seniorSharePercentOverride: 35 }, user),
     ).rejects.toMatchObject({
       status: 400,
       response: { code: 'PROJECT_MANAGER_OWNED_SENIOR_SHARE_FORBIDDEN' },
@@ -269,7 +269,7 @@ describe('ProjectsService.update — manager-owned project (owner decision 2026-
     await expect(
       h.svc.update(
         'p-1',
-        { managerId: MGR, seniorSharePercentOverride: 40 },
+        { managerId: MGR, seniorSharePercentOverride: 35 },
         who('admin-1', 'ADMIN'),
       ),
     ).rejects.toMatchObject({
@@ -284,7 +284,7 @@ describe('ProjectsService.update — manager-owned project (owner decision 2026-
     const h = harness(MGR, MGR)
     await h.svc.update(
       'p-1',
-      { managerId: null, seniorSharePercentOverride: 40 },
+      { managerId: null, seniorSharePercentOverride: 35 },
       who('admin-1', 'ADMIN'),
     )
     expect(h.shareChange.proposeSeniorShareChange).toHaveBeenCalledOnce()
