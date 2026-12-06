@@ -359,6 +359,11 @@ describe('ProjectCreateDialog + useCreateProjectForm', () => {
     })
     expect(screen.getByTestId('create-project-senior-share')).toHaveValue(20)
     expect(
+      within(screen.getByTestId('create-project-senior-share-section')).getByText(
+        'Частка сеньйора (%)',
+      ),
+    ).toBeInTheDocument()
+    expect(
       screen.getByText('Для проєкту з дропом частка сеньйора за замовчуванням — 20%.'),
     ).toBeInTheDocument()
     const body = await submitAndGetBody()
@@ -370,9 +375,18 @@ describe('ProjectCreateDialog + useCreateProjectForm', () => {
     mount({ dropUsers: DROPS })
     fillRequired()
     setValue('dropId', DROP_ID)
-    setValue('seniorSharePercentOverride', 25)
+    fireEvent.change(screen.getByTestId('create-project-senior-share'), {
+      target: { value: '25' },
+    })
+    expect(screen.getByTestId('create-project-senior-share')).toHaveValue(25)
     const body = await submitAndGetBody()
     expect(body.seniorSharePercentOverride).toBe(25)
+  })
+
+  it('a whitespace-only dropId shows no senior share section', () => {
+    mount({ dropUsers: DROPS })
+    setValue('dropId', '   ')
+    expect(screen.queryByTestId('create-project-senior-share-section')).toBeNull()
   })
 
   it('without a drop sends no senior share override', async () => {
