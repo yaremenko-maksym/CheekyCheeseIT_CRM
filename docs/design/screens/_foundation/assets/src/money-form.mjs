@@ -696,7 +696,7 @@ function pillOf(w, kind, amount, pos) {
   if (kind === 'inflight')
     return pillBox(
       w,
-      `<span style="color:var(--primary);display:grid">${icon('loader-circle', { size: 24 })}</span>${pillText(`Зберігаємо −${AMOUNT} USD…`, 'Відкрити')}`,
+      `<span style="color:var(--primary);display:grid">${icon('loader-circle', { size: 24 })}</span>${pillText(`Зберігаємо −${AMOUNT} USD`, 'Відкрити')}`,
       `Зберігаємо −${AMOUNT} USD. Відкрити`,
       undefined,
       false,
@@ -1076,7 +1076,7 @@ export const DRAFT = {
   inflight: {
     kind: 'inflight',
     amount: AMOUNT,
-    state: 'Зберігаємо… · Витрата',
+    state: 'Зберігаємо · Витрата',
     ic: 'loader-circle',
   },
   failed2: { kind: 'failed', amount: '86,40', state: 'Не збережено · 14:05 · Витрата' },

@@ -325,6 +325,13 @@ export const btnStack = (labels, on = 0, { cls = 'primary', style = '' } = {}) =
     )
     .join('')}</span></button>`
 
+// Master A1 2026-12-06 (owner R13 pattern, no «…» in UI): a pending button keeps its label, shows a spinner
+// inside and is disabled; its width never changes (idle and pending layers share one grid cell, so the button is
+// always as wide as «spinner + label»). The «-ing» word is only the screen-reader status, without «…».
+export const SPINNER = `<span aria-hidden="true" style="width:16px;height:16px;border-radius:8px;border:2px solid color-mix(in oklch, currentColor 30%, transparent);border-top-color:currentColor;flex:none;box-sizing:border-box"></span>`
+export const pendingBtn = (label, status, pending = false, { cls = 'primary', style = '' } = {}) =>
+  `<button type="button" class="btn ${cls}${pending ? ' dis' : ''}" ${pending ? 'aria-disabled="true"' : ''} style="${style}"><span class="stk" style="display:grid"><span style="grid-area:1/1;text-align:center;${pending ? 'visibility:hidden' : ''}" ${pending ? 'aria-hidden="true"' : ''}>${label}</span><span class="row" style="grid-area:1/1;gap:8px;justify-content:center;${pending ? '' : 'visibility:hidden'}" aria-hidden="true">${SPINNER}${label}</span></span>${pending ? `<span class="sr" role="status">${status}</span>` : ''}</button>`
+
 // OD-3: the track guides drawn over a frame (documentation, [data-note]): for every [data-grid] container, the
 // tracks of its first [data-row] as tinted columns with their names. The layout under them is untouched.
 export const GUIDES = `<script>addEventListener('load',()=>{for(const g of document.querySelectorAll('[data-grid]')){const row=g.querySelector('[data-row]');if(!row)continue;const gb=g.getBoundingClientRect();const hs=[...g.querySelectorAll('thead th')].map(h=>h.textContent.trim()||'дії');const ts=row.matches('tr')?[...row.children].map((c,i)=>(c.dataset.track=c.dataset.track||hs[i],c)):[...row.querySelectorAll('[data-track]')];for(const t of ts){const r=t.getBoundingClientRect();const d=document.createElement('div');d.setAttribute('data-note','');d.setAttribute('aria-hidden','true');d.style.cssText='position:fixed;pointer-events:none;z-index:30;left:'+r.left+'px;width:'+Math.max(r.width,2)+'px;top:'+gb.top+'px;height:'+gb.height+'px;background:oklch(0.84 0.183 85.3 / 0.10);border-left:1px solid oklch(0.84 0.183 85.3 / 0.7);border-right:1px dashed oklch(0.84 0.183 85.3 / 0.4)';const l=document.createElement('span');l.textContent=t.dataset.track+' '+Math.round(r.width);l.style.cssText='position:absolute;top:2px;left:2px;font:600 10px/12px Inter;color:var(--primary-fg);background:var(--primary);padding:1px 4px;border-radius:3px;white-space:nowrap';d.append(l);document.body.append(d)}}})</script>`

@@ -25,7 +25,7 @@ export function listrowTablet() {
     'class="lrow two txn pressed"',
   )
   const one = `<div style="width:688px">${cap('Одна панель · від 640 до 899 · 688 px')}<div class="group" style="margin:0">${txnRow(TXNS[0], { menu: true })}${pressed}${txnRow(TXNS[2], { menu: true })}</div>
-  <div class="t-cap muted" style="margin-top:8px">натиснутий · очікує; «…» 44 px: меню дій рядка; без обраного рядка</div></div>`
+  <div class="t-cap muted" data-note style="margin-top:8px">натиснутий · очікує; кнопка меню 44 px: меню дій рядка; без обраного рядка</div></div>`
   const two = `<div style="width:688px">${cap('Повна ширина · налаштування')}<div class="group" style="margin:0">${navRow('languages', 'Мова', '<span class="muted t-sub">Українська</span>')}${navRow('bell', 'Сповіщення', toggle(true, 'Сповіщення'))}${navRow('shield', 'Безпека')}</div>
   <div class="t-cap muted" style="margin-top:8px">висоти як на мобільному: 56 / 64, ціль ≥ 44</div></div>`
   return board(

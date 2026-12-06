@@ -137,7 +137,7 @@ tab bar holds **4 destinations + «Ще»**. «Ще» holds everything else, gro
   any field edit, or replacing / removing the receipt. While armed the leading control reads **«Згорнути»**: it closes the sheet and the save stays
   armed (a drag down and a scrim tap do the same); the global upload pill then carries «Збережеться −1 250,50 USD» / «62%», «Відкрити чернетку» (`primitives-v2/upload-pill-armed-375`). At 100% exactly one
   request is sent, so a form without an idempotency key still sends exactly once; while it is **in
-  flight** the pill reads «Зберігаємо −1 250,50 USD…». A success is the snackbar «Збережено −1 250,50 USD» / «Відкрити» (6 s); only an unresolved result **stays in the slot, keyed by its write id, until tapped**
+  flight** the pill reads «Зберігаємо −1 250,50 USD» (the spinner says it runs; owner rule: no «…»). A success is the snackbar «Збережено −1 250,50 USD» / «Відкрити» (6 s); only an unresolved result **stays in the slot, keyed by its write id, until tapped**
   («Не збережено −1 250,50 USD» / «14:32», «Відкрити»; «Результат невідомий» / «−1 250,50 USD», «14:32», «Відкрити»,
   `primitives-v2/upload-pill-unknown-375`); no sheet opens by itself. **Several drafts, one model**
   (foundation §11 is the single source): one pill slot shows the highest state, **unknown > failed >

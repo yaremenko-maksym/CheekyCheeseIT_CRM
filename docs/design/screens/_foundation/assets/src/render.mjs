@@ -53,16 +53,19 @@ const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PAT
 }
 let n = 0
 // SOL-E-1 / SOL-E-10: the foundation frames run the same overlay-fit check as the screens, plus the owner's glyph
-// rule on visible text («·» and «—» fail; «…» is counted and listed). Captions ([data-note], .cap, .label-note)
+// rule on visible text (a visible «·», «—» or «…» fails the render). Captions ([data-note], .cap, .label-note)
 // document the frames and are not UI text.
 let overlays = 0
 const fitBad = []
 const dotBad = []
-const ellipsis = []
 const glyphs = (page) =>
   page.evaluate(() => {
+    // Visible text only: captions, hidden layers (a stacked label) and screen-reader-only text are not drawn.
     const skip = (n) =>
-      n.parentElement?.closest('[data-note],.cap,.label-note,.board > h2,script,style')
+      !n.parentElement ||
+      n.parentElement.closest('[data-note],.cap,.label-note,.board > h2,script,style,.sr') ||
+      getComputedStyle(n.parentElement).visibility === 'hidden' ||
+      !n.parentElement.getClientRects().length
     const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT)
     const out = { dot: 0, dash: 0, ell: [] }
     for (let t = w.nextNode(); t; t = w.nextNode()) {
@@ -87,8 +90,8 @@ for (const f of frames) {
   overlays += fit.inspected
   if (fit.offenders.length) fitBad.push(`${f.name}: ${fit.offenders.join('; ')}`)
   const g = await glyphs(page)
-  if (g.dot || g.dash) dotBad.push(`${f.name}: «·» ${g.dot}, «—» ${g.dash}`)
-  for (const e of g.ell) ellipsis.push(`${f.name}: ${e}`)
+  if (g.dot || g.dash || g.ell.length)
+    dotBad.push(`${f.name}: «·» ${g.dot}, «—» ${g.dash}, «…» ${g.ell.join(' | ')}`)
   const png = join(outDir, `${f.name}.png`)
   await page.screenshot({ path: png, fullPage: Boolean(f.full) })
   // Lossy palette quantisation keeps dark UI crisp and the file small.
@@ -117,9 +120,8 @@ await browser.close()
 console.log(`rendered ${n} of ${frames.length} frames`)
 console.log(
   `overlay fit: ${overlays} overlays inspected, ${fitBad.length} frames with a child outside; ` +
-    `glyphs: ${dotBad.length} frames with «·» or «—», ${ellipsis.length} «…» (listed, pre-existing)`,
+    `glyphs: ${dotBad.length} frames with a visible «·», «—» or «…»`,
 )
-for (const e of ellipsis) console.log(`  «…» ${e}`)
 if (fitBad.length) throw new Error(`overlay fit:\n- ${fitBad.join('\n- ')}`)
 if (dotBad.length) throw new Error(`forbidden glyphs:\n- ${dotBad.join('\n- ')}`)
 if (!filter && overlays === 0) throw new Error('overlay fit: no dialog, sheet or popover inspected')
