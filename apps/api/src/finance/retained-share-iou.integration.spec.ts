@@ -578,6 +578,32 @@ describe.skipIf(!hasDatabaseUrl())(
         expect(parseFloat(settled!.amount)).toBeCloseTo(140, 6)
       })
 
+      // HIGH-1 lift (owner decision 2026-12-05) covers senior-paid payouts only: the open remainder
+      // of a DROP-paid payout keeps the cascade-origin refusal from the company account.
+      it('legacy batch, drop share raised 5 -> 15 before the payment: the open drop remainder is still refused from the company account', async () => {
+        const setDropShare = (percent: number) =>
+          dbSvc.db.update(users).set({ dropSharePercent: percent }).where(eq(users.id, DROP.id))
+        try {
+          const { payoutId } = await payOwnIncome(DROP, 1000, { beforePay: () => setDropShare(15) })
+          const [retained, open, extra] = await iouParts(payoutId, 'DROP_PENDING_PAYOUT')
+          expect(extra).toBeUndefined()
+          expect(parseFloat(retained!.tx.amount)).toBeCloseTo(50, 6)
+          expect(parseFloat(open!.tx.amount)).toBeCloseTo(100, 6)
+          await expect(
+            settleSvc.settleByCompany(open!.obligation.id, ADMIN_MAKSYM, COMPANY_ACCOUNT('rmd1')),
+          ).rejects.toMatchObject({
+            response: expect.objectContaining({
+              code: 'FINANCE_DROP_SHARE_NOT_VIA_COMPANY_ACCOUNT',
+              statusCode: 400,
+            }),
+          })
+          const res = await settleHttp(open!.tx.id, ADMIN_PERSONAL('rmd2'))
+          expect(res.statusCode).toBe(201)
+        } finally {
+          await setDropShare(DROP_SHARE)
+        }
+      })
+
       it('legacy batch, senior share lowered 26 -> 10: retains only the $100 IOU, nothing open', async () => {
         const { payoutId } = await payOwnIncome(SENIOR, 1000, {
           beforePay: () => setSeniorShare(10),
