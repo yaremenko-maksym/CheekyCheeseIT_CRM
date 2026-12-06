@@ -2923,7 +2923,7 @@ msgstr "Only drop income can be edited"
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
 msgid "api-error.FINANCE_EDIT_INCOME_CASH_SETTLED"
-msgstr "The company's obligations for this income are already closed — the income can't be moved to another project or month"
+msgstr "The company's obligations for this income are already closed — the income date can't be moved across the November / December 2026 boundary"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts

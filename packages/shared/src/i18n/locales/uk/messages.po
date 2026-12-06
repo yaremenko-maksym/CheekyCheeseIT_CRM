@@ -2923,7 +2923,7 @@ msgstr "Редагувати можна лише дохід дропа"
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
 msgid "api-error.FINANCE_EDIT_INCOME_CASH_SETTLED"
-msgstr "Зобов’язання компанії за цим доходом уже закриті — дохід не можна перенести на інший проєкт чи в інший місяць"
+msgstr "Зобов’язання компанії за цим доходом уже закриті — дату доходу не можна перенести через межу листопада й грудня 2026 року"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
