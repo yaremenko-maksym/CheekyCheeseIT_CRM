@@ -16,8 +16,8 @@ after success and the «Ви увійшли як» banner stay exactly as today.
   and the pending label «Входимо…» becomes «Входимо» (owner rule: no «…» in UI). The confirm text keeps
   its meaning with a full stop in place of the dash (owner rule: no «—»). Copy only; no behaviour change.
 - Owner R13 (the confirm, #874 #875 #906): the confirm's primary button reads «Увійти» on every class (a
-  specific verb; the dialog title already names the person); «Входимо» shows only while the request runs
-  (`pending`), in the same button width. The list row keeps today's labels: «Увійти» on the phone, «Увійти як»
+  specific verb; the dialog title already names the person); while the request runs the button keeps «Увійти», shows a spinner inside and is disabled, «Скасувати» is
+  disabled too, and the width does not change; «Входимо» is only the screen-reader status text (Master A1, 2026-12-06). The list row keeps today's labels: «Увійти» on the phone, «Увійти як»
   from 640; the accessible name of a row button is «Увійти як {name}».
 - Owner R14: on the phone the email stays on one line, cut with an ellipsis (the full email stays in the
   DOM for screen readers); this is the owner's explicit exception to the no-truncation rule for this row.
@@ -64,15 +64,15 @@ safe points (after `.`, `_`, `@`), never truncated; on the phone they stay on on
 
 ## 7. States (matrix)
 
-| Frame      | What                                                                       |
-| ---------- | -------------------------------------------------------------------------- |
-| `list`     | six users, counter «14 із 14»                                              |
-| `loading`  | five skeleton rows with the exact row tracks; counter skeleton             |
-| `filtered` | query «ткачук», one row, «1 із 14»                                         |
-| `empty`    | query without match, «Користувачів не знайдено»                            |
-| `confirm`  | the confirm (sheet on the phone, dialog on wide)                           |
-| `pending`  | the confirm with «Входимо» in the same button width, both actions disabled |
-| `error`    | the floating error snackbar «Не вдалося увійти: {message}»                 |
+| Frame      | What                                                                                                                                                                                                                  |
+| ---------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `list`     | six users, counter «14 із 14»                                                                                                                                                                                         |
+| `loading`  | five skeleton rows with the exact row tracks; counter skeleton                                                                                                                                                        |
+| `filtered` | query «ткачук», one row, «1 із 14»                                                                                                                                                                                    |
+| `empty`    | query without match, «Користувачів не знайдено»                                                                                                                                                                       |
+| `confirm`  | the confirm (sheet on the phone, dialog on wide)                                                                                                                                                                      |
+| `pending`  | Master A1 (R13, #906): the button keeps «Увійти», shows a spinner inside and is disabled; «Скасувати» is disabled too; the button width does not change. «Входимо» is only the screen-reader status (`role="status"`) |
+| `error`    | the floating error snackbar «Не вдалося увійти: {message}»                                                                                                                                                            |
 
 Offline: the shell banner; the row buttons stay as today.
 
@@ -86,6 +86,15 @@ Offline: the shell banner; the row buttons stay as today.
 - Row buttons: «Увійти як {name}» as the accessible name. Targets ≥ 44 px under 1024 and ≥ 24 px above.
 - The confirm is a modal dialog with `aria-labelledby` / `aria-describedby`; focus order as today; the
   pending state keeps focus inside and ignores outside clicks.
+
+### Dialog footers (owner 2026-12-06)
+
+Tablet and desktop: a dialog or confirm with two footer buttons splits the footer into two equal halves
+(IBM Carbon): the secondary or dismiss action on the left, the primary on the right, labels centred (they may
+wrap). One button keeps its natural width, right-aligned. The phone (bottom sheet) keeps the buttons stacked
+full width, primary on top. The rule lives once in the foundation (`base.mjs`, split-footer rule); the render
+also fails when any child of a dialog, sheet or popover sits outside the container's padding box
+(`_foundation/assets/src/overlay-fit.mjs`).
 
 ## 10. Strings (`uk` / `en`)
 
