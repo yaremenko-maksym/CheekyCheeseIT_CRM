@@ -15,8 +15,8 @@
  * shared `assertNotLiveDb` guard. The dataset is exactly the rows below, so every count is exact.
  *
  * Run (NEVER against crm_db; DATABASE_URL inline):
- *   DATABASE_URL=postgresql://crm_user:password@localhost:5432/crm_qa_<scratch> \
- *     pnpm --filter @crm/api test -- retained-iou-close.integration
+ *   DATABASE_URL=postgresql://crm_user:password@localhost:5432/<scratch base db> \
+ *     pnpm --filter @crm/api exec vitest run retained-iou-close.integration.spec
  */
 import { randomBytes } from 'node:crypto'
 import { readFileSync } from 'node:fs'
@@ -169,10 +169,12 @@ describe.skipIf(!hasDatabaseUrl())(
     }
 
     /**
-     * Reopen a settled drop IOU exactly as the income-edit revert does (the `isSettled` branch of
-     * apps/api/src/finance/edit-cascade-apply.util.ts): obligation back to PENDING with the new
-     * debt, row back to DROP_PENDING_PAYOUT / PENDING_PAYMENT, the fx triplet cleared; the
-     * accumulator, receipt, payer, date and currency (settled_amount, funding_source, ...) kept.
+     * Reopen a settled drop IOU with the column writes of the income-edit revert (the `isSettled`
+     * branch of apps/api/src/finance/edit-cascade-apply.util.ts): obligation back to PENDING with
+     * the new debt, row back to DROP_PENDING_PAYOUT / PENDING_PAYMENT with the share percent, the
+     * fx triplet cleared; the accumulator, receipt, payer, date and currency (settled_amount,
+     * funding_source, ...) kept. Omitted, as irrelevant to the close: the `notes` text and the
+     * CASCADE_REOPEN audit row.
      */
     async function revertReopen(label: string, newAmount: string) {
       const ids = rows.get(label)!
@@ -325,6 +327,22 @@ describe.skipIf(!hasDatabaseUrl())(
         }),
       )
       await insertIou('split-remainder', drop(PAYER_B, '6', pr2, { createdAt: splitAt }))
+      // 2b. The same split, remainder then paid by the REAL settle (type flips to PAYOUT_DROP,
+      //     row link reset): the retained sibling still matches through the type mapping, so the
+      //     paid remainder is never a payer IOU and never listed as PAID_TWICE.
+      const pr13 = await insertPayout(PAYER_B, '100', '80')
+      const splitPaidAt = '2026-12-06T09:30:00.654321Z'
+      await insertIou(
+        'split-paid-retained',
+        drop(PAYER_B, '20', pr13, {
+          txStatus: 'PAID',
+          obStatus: 'CANCELLED',
+          fundingSource: 'RETAINED',
+          createdAt: splitPaidAt,
+        }),
+      )
+      await insertIou('split-paid-remainder', drop(PAYER_B, '6', pr13, { createdAt: splitPaidAt }))
+      await settle('split-paid-remainder', '6')
 
       // 3. Open IOU of another payer's payout whose creditor is not the payer: untouched.
       const pr3 = await insertPayout(PAYER_C, '100', '74')
@@ -569,6 +587,7 @@ describe.skipIf(!hasDatabaseUrl())(
       expect(byReason('KEPT_MISMATCH')).toEqual(ob('kept-mismatch', 'under-kept'))
       expect(byReason('PAYER_UNRESOLVED')).toEqual(ob('unresolved', 'unresolved-eur'))
       expect(byReason('PAID_TWICE')).toEqual(ob('paid-twice', 'sibling-paid'))
+      expect(listed.map((r) => r.obligation_id)).not.toContain(rows.get('split-paid-remainder')!.ob)
       expect(byReason('MONEY_TOUCHED')).toEqual(ob('reopened', 'pair'))
       expect(byReason('CURRENCY_MISMATCH')).toEqual(ob('currency'))
       expect(byReason('SIBLING_NOT_CLOSABLE')).toEqual(ob('sibling-clean'))
