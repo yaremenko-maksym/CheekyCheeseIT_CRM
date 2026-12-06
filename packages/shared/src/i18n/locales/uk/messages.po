@@ -1733,10 +1733,6 @@ msgstr "Очікує"
 msgid "Виключити"
 msgstr "Виключити"
 
-#: apps/web/app/components/public-invoice/PublicInvoicePage.tsx
-msgid "Хеш PDF (8)"
-msgstr "Хеш PDF (8)"
-
 #: apps/web/app/components/users/user-dialog/PaymentRequisitesSection.tsx
 msgid "Банк (необов’язково)"
 msgstr "Банк (необов’язково)"
@@ -6567,6 +6563,10 @@ msgstr "HR не призначений"
 msgid "Розподіл доходу (приклад {0})"
 msgstr "Розподіл доходу (приклад {0})"
 
+#: apps/web/app/components/public-invoice/PublicInvoicePage.tsx
+msgid "Хеш PDF"
+msgstr "Хеш PDF"
+
 #: apps/web/app/components/user-profile/resume/ResumeIntake.tsx
 msgid "Резюме ще не заповнено"
 msgstr "Резюме ще не заповнено"
@@ -6883,10 +6883,6 @@ msgstr "Створити сеньйора"
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/CascadeImpactPanel.tsx
 msgid "Оновити перегляд"
 msgstr "Оновити перегляд"
-
-#: apps/web/app/components/public-invoice/PublicInvoicePage.tsx
-msgid "Не вдалося перевірити рахунок"
-msgstr "Не вдалося перевірити рахунок"
 
 #: apps/web/app/routes/_authenticated/finance/components/TransactionsTable.tsx
 msgid "Показати видалені"
@@ -10034,6 +10030,10 @@ msgstr "Заблоковано"
 #: apps/web/app/components/job-queue/JobQueueCard.tsx
 msgid "Форма співпраці: <0>Трудовий договір</0>"
 msgstr "Форма співпраці: <0>Трудовий договір</0>"
+
+#: apps/web/app/components/public-invoice/PublicInvoicePage.tsx
+msgid "Сервіс перевірки тимчасово недоступний"
+msgstr "Сервіс перевірки тимчасово недоступний"
 
 #. placeholder {0}: impact.projectsCount ?? 0
 #: apps/web/app/components/archive/UserArchiveImpact.tsx

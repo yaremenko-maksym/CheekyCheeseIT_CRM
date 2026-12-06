@@ -1,4 +1,4 @@
-import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
@@ -158,7 +158,7 @@ describe('PublicInvoicePage — failures', () => {
     fetchMock.mockResolvedValue(json({ message: 'secret backend text' }, status))
     renderPage()
     expect(await screen.findByTestId('invoice-verify-error-message')).toHaveTextContent(
-      'Не вдалося перевірити рахунок',
+      'Сервіс перевірки тимчасово недоступний',
     )
     expect(screen.getByRole('button', { name: 'Повторити' })).toBeInTheDocument()
     expect(screen.queryByText(/secret backend text/)).not.toBeInTheDocument()
@@ -168,7 +168,7 @@ describe('PublicInvoicePage — failures', () => {
     fetchMock.mockResolvedValue(json({ transactionId: TX, amount: 'oops' }))
     renderPage()
     expect(await screen.findByTestId('invoice-verify-error-message')).toHaveTextContent(
-      'Не вдалося перевірити рахунок',
+      'Сервіс перевірки тимчасово недоступний',
     )
   })
 
@@ -186,6 +186,11 @@ describe('PublicInvoicePage — failures', () => {
     await user.click(retry)
     expect(fetchMock).toHaveBeenCalledTimes(2)
     expect(retry).toHaveAttribute('aria-disabled', 'true')
+    // Pending button rule: the label stays, a spinner shows inside, the -ing word is only in the status region.
+    expect(retry).toHaveAttribute('aria-busy', 'true')
+    expect(retry).toHaveAccessibleName('Повторити')
+    expect(within(retry).getByTestId('invoice-verify-retry-spinner')).toHaveClass('animate-spin')
+    expect(screen.getByRole('status')).toHaveTextContent('Перевіряємо рахунок')
     resolve(json(VALID))
     await screen.findByTestId('invoice-verify-success')
     expect(screen.getByRole('heading', { level: 1 })).toHaveFocus()
@@ -275,7 +280,7 @@ describe('PublicInvoicePage — details', () => {
     fetchMock.mockResolvedValue(json(VALID, 503))
     renderPage()
     expect(await screen.findByTestId('invoice-verify-error-message')).toHaveTextContent(
-      'Не вдалося перевірити рахунок',
+      'Сервіс перевірки тимчасово недоступний',
     )
   })
 
@@ -283,7 +288,7 @@ describe('PublicInvoicePage — details', () => {
     fetchMock.mockResolvedValue(new Response('<html>', { status: 200 }))
     renderPage()
     expect(await screen.findByTestId('invoice-verify-error-message')).toHaveTextContent(
-      'Не вдалося перевірити рахунок',
+      'Сервіс перевірки тимчасово недоступний',
     )
   })
 
@@ -329,7 +334,11 @@ describe('PublicInvoicePage — failure copy and retry state', () => {
     expect(
       await screen.findByText('Перевірте інтернет-з’єднання та спробуйте ще раз.'),
     ).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Повторити' })).not.toHaveAttribute('aria-disabled')
+    const retry = screen.getByRole('button', { name: 'Повторити' })
+    expect(retry).not.toHaveAttribute('aria-disabled')
+    expect(retry).not.toHaveAttribute('aria-busy')
+    expect(within(retry).queryByTestId('invoice-verify-retry-spinner')).not.toBeInTheDocument()
+    expect(screen.getByRole('status')).toHaveTextContent('Немає з’єднання')
   })
 
   it('a background refresh after a recovered retry keeps the invoice on screen', async () => {
@@ -443,5 +452,69 @@ describe('PublicInvoicePage — API base URL', () => {
     } finally {
       vi.unstubAllEnvs()
     }
+  })
+})
+
+describe('PublicInvoicePage — column labels', () => {
+  it('names the four signature columns without the hash length', async () => {
+    fetchMock.mockResolvedValue(json(VALID))
+    renderPage()
+    const table = await screen.findByTestId('invoice-verify-signatures-table')
+    expect(
+      within(table)
+        .getAllByRole('columnheader')
+        .map((h) => h.textContent),
+    ).toEqual(['Сторона', 'Підписант', 'Дата підпису', 'Хеш PDF'])
+  })
+})
+
+// FID-H-1: every visible string of the page reaches the reader in en.
+describe('PublicInvoicePage — en catalog', () => {
+  beforeAll(async () => {
+    await loadCatalog('en')
+  })
+  afterAll(async () => {
+    await loadCatalog('uk')
+  })
+
+  it('renders the signed invoice in English only', async () => {
+    fetchMock.mockResolvedValue(json(VALID))
+    renderPage()
+    const doc = await screen.findByTestId('invoice-verify-success')
+    expect(screen.getByRole('heading', { level: 1, name: 'Invoice verification' })).toBeVisible()
+    expect(screen.getByRole('button', { name: 'Share' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Print' })).toBeInTheDocument()
+    expect(screen.getByTestId('invoice-verify-status-heading')).toHaveTextContent('Fully signed')
+    for (const text of [
+      'Amount',
+      'Invoice details',
+      'Type',
+      'Work completion act (senior income)',
+      'Transaction ID',
+      'Verified by CheekyCheeseIT CRM',
+    ])
+      expect(within(doc).getByText(text)).toBeInTheDocument()
+    expect(screen.getByTestId('invoice-verify-signatures-count')).toHaveTextContent(
+      'Signatures (2 of 2)',
+    )
+    const table = screen.getByTestId('invoice-verify-signatures-table')
+    expect(
+      within(table)
+        .getAllByRole('columnheader')
+        .map((h) => h.textContent),
+    ).toEqual(['Party', 'Signer', 'Signed on', 'PDF hash'])
+    expect(within(table).getByText('Counterparty')).toBeInTheDocument()
+    // The page root only: sonner keeps toasts of earlier tests in a global store.
+    expect(screen.getByTestId('invoice-verify-page').textContent).not.toMatch(/[а-яіїєґ]/i)
+  })
+
+  it.each([
+    [() => Promise.reject(new TypeError('Failed to fetch')), 'No connection'],
+    [() => Promise.resolve(json({}, 500)), 'The verification service is temporarily unavailable'],
+  ])('failure %# reads in English with a Try again button', async (impl, title) => {
+    fetchMock.mockImplementation(impl)
+    renderPage()
+    expect(await screen.findByTestId('invoice-verify-error-message')).toHaveTextContent(title)
+    expect(screen.getByRole('button', { name: 'Try again' })).toBeInTheDocument()
   })
 })

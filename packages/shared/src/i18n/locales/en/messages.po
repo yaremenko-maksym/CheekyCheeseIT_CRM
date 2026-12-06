@@ -1733,10 +1733,6 @@ msgstr "Pending"
 msgid "Виключити"
 msgstr "Remove"
 
-#: apps/web/app/components/public-invoice/PublicInvoicePage.tsx
-msgid "Хеш PDF (8)"
-msgstr "PDF hash (8)"
-
 #: apps/web/app/components/users/user-dialog/PaymentRequisitesSection.tsx
 msgid "Банк (необов’язково)"
 msgstr "Bank (optional)"
@@ -6567,6 +6563,10 @@ msgstr "No HR assigned"
 msgid "Розподіл доходу (приклад {0})"
 msgstr "Income distribution (example {0})"
 
+#: apps/web/app/components/public-invoice/PublicInvoicePage.tsx
+msgid "Хеш PDF"
+msgstr "PDF hash"
+
 #: apps/web/app/components/user-profile/resume/ResumeIntake.tsx
 msgid "Резюме ще не заповнено"
 msgstr "The resume is not filled in yet"
@@ -6883,10 +6883,6 @@ msgstr "Create senior"
 #: apps/web/app/routes/_authenticated/finance/components/dialogs/CascadeImpactPanel.tsx
 msgid "Оновити перегляд"
 msgstr "Refresh preview"
-
-#: apps/web/app/components/public-invoice/PublicInvoicePage.tsx
-msgid "Не вдалося перевірити рахунок"
-msgstr "Could not verify the invoice"
 
 #: apps/web/app/routes/_authenticated/finance/components/TransactionsTable.tsx
 msgid "Показати видалені"
@@ -10035,6 +10031,10 @@ msgstr "Blocked"
 msgid "Форма співпраці: <0>Трудовий договір</0>"
 msgstr "Contract type: <0>Employment contract</0>"
 
+#: apps/web/app/components/public-invoice/PublicInvoicePage.tsx
+msgid "Сервіс перевірки тимчасово недоступний"
+msgstr "The verification service is temporarily unavailable"
+
 #. placeholder {0}: impact.projectsCount ?? 0
 #: apps/web/app/components/archive/UserArchiveImpact.tsx
 msgid "В архів піде профіль <0>{entityName}</0> разом з усіма проєктами ({0, plural, one {# проєкт} few {# проєкти} many {# проєктів} other {# проєкту}}{namesSuffix}). Вхід у CRM для цього акаунта буде закрито."
@@ -10157,7 +10157,7 @@ msgstr "The form contains errors"
 
 #: apps/web/app/components/public-invoice/PublicInvoicePage.tsx
 msgid "Немає з’єднання"
-msgstr "Connection unavailable"
+msgstr "No connection"
 
 #: apps/web/app/routes/_authenticated/interviews/components/LinkRecordingDialog.tsx
 msgid "Прив'язати запис до співбесіди"
@@ -14403,7 +14403,7 @@ msgstr "An income entry counts once it is «validated» or «paid» for the curr
 #: apps/web/app/components/public-invoice/PublicInvoicePage.tsx
 msgctxt "public-invoice"
 msgid "Дата підпису"
-msgstr "Signed at"
+msgstr "Signed on"
 
 #: apps/web/app/components/users/user-dialog/ContractDataSection.tsx
 msgid "Юридичне ПІБ"
