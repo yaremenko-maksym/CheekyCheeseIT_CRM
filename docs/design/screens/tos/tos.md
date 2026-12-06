@@ -106,6 +106,12 @@ editing, one confirm in front of publishing.
 - The read view is an `article` labelled «Текст умов»; the editor has the same label.
 - Banner `role="status"`; confirm `alertdialog`; targets 44 px touch, 32–36 px desktop.
 
+### Dialog footers (owner 2026-12-06)
+
+Tablet and desktop dialogs with two footer buttons split the footer into two equal halves (foundation
+`base.mjs` split-footer rule). Owner 2026-12-06: kept as drawn (exception): `publish-confirm` keeps «Показати
+зміни» as a link-style action left of «Скасувати» / «Опублікувати» in one row, as contracts `publish-confirm`.
+
 ## 8. Strings (`uk` / `en`)
 
 | Key               | uk                                                                                                                                  | en                                                                                                                                     |
