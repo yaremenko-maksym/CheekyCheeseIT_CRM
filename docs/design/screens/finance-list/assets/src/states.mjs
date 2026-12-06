@@ -59,6 +59,10 @@ const createKinds = ['Додати витрату', 'Додати дохід', '
       `<button type="button" class="btn sm secondary" style="min-height:44px">${label}</button>`,
   )
   .join('')
+// SOL-D-16 (Master A1, 2026-12-06): while the list is empty on tablet and desktop the shell's create entry hides
+// and the empty state carries ONE add control. ADMIN creates several kinds, so it is «Нова транзакція», which
+// opens the same kind chooser as the shell button (a role that creates only income gets «Додати дохід»).
+const oneAdd = `<button type="button" class="btn primary" style="min-height:44px">${icon('plus', { size: 16, stroke: 2.4 })}Нова транзакція</button>`
 
 const EMPTY = {
   ic: 'receipt',
@@ -105,14 +109,14 @@ const emptyT = (w, h) =>
     w,
     h,
     canCreate: false,
-    body: CAP(`${searchAndFilters({ preset: 0 })}${stateBlock({ ...EMPTY, action: createKinds })}`),
+    body: CAP(`${searchAndFilters({ preset: 0 })}${stateBlock({ ...EMPTY, action: oneAdd })}`),
   })
 const emptyD = (w, h) =>
   desktopFrame({
     w,
     h,
     actions: '',
-    body: `${toolbar({ w, deleted: false, preset: 0, count: '0 транзакцій' })}${dCard(stateBlock({ ...EMPTY, action: createKinds }))}`,
+    body: `${toolbar({ w, deleted: false, preset: 0, count: '0 транзакцій' })}${dCard(stateBlock({ ...EMPTY, action: oneAdd }))}`,
   })
 
 // ---------- Filtered to nothing ----------
