@@ -313,8 +313,9 @@ export const TransactionRow = forwardRef<HTMLTableRowElement, TransactionRowProp
           {/* QA-LOW-3: a MANAGER's rows arrive with every party stripped (owner Q3), so the
               sender -> receiver pair would read "<project> → —"; the project link below is the cell. */}
           {role !== 'MANAGER' && <FromTo tx={tx} />}
-          {/* Show project link below for all relevant types */}
-          {tx.projectName && tx.projectId && tx.type !== 'ADMIN_INCOME' && (
+          {/* Project link below the pair. ADMIN_INCOME's pair already names the project, so it is
+              skipped there — except for a MANAGER, who has no pair (PR #1601 QA-LOW-1). */}
+          {tx.projectName && tx.projectId && (tx.type !== 'ADMIN_INCOME' || role === 'MANAGER') && (
             <Link
               to="/projects/$projectId"
               params={{ projectId: tx.projectId }}

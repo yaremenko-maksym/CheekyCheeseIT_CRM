@@ -518,6 +518,7 @@ function FinancePage() {
                   transactions={transactions}
                   loading={pendingTransactions}
                   role={role}
+                  canCreate={canCreate}
                   rates={rates}
                   currentUserId={userId}
                   {...(deepLinkStatus ? { initialStatus: deepLinkStatus } : {})}

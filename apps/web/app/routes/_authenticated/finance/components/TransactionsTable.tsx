@@ -131,7 +131,7 @@ function FilterSelect({
   )
 }
 
-function EmptyState({ filtered }: { filtered: boolean }) {
+function EmptyState({ filtered, canCreate }: { filtered: boolean; canCreate: boolean }) {
   return (
     <div className="py-14 text-center text-sm text-muted-foreground">
       {filtered ? (
@@ -139,6 +139,9 @@ function EmptyState({ filtered }: { filtered: boolean }) {
         // established for the filtered-empty state — one situation, one text,
         // not a second phrasing of "nothing here".
         <Trans>Нічого не знайдено — скиньте фільтри</Trans>
+      ) : !canCreate ? (
+        // PR #1601 QA-MED-1: no «Нова транзакція» button for this viewer, so no pointer to it.
+        <Trans>Транзакцій поки немає</Trans>
       ) : (
         // COPY-M-fin-6: names the reason (nothing recorded yet) AND the next
         // step (the button that fixes it), quoting the SAME label the
@@ -157,6 +160,7 @@ export function TransactionsTable({
   transactions,
   loading,
   role,
+  canCreate,
   rates,
   currentUserId,
   initialStatus,
@@ -179,6 +183,8 @@ export function TransactionsTable({
   transactions: TransactionDto[]
   loading: boolean
   role: string
+  /** The viewer has the «Нова транзакція» action — same capability that renders the page's button. */
+  canCreate: boolean
   rates: ExchangeRates | undefined
   /**
    * Deep-link initial status filter (e.g. a link →
@@ -428,7 +434,7 @@ export function TransactionsTable({
           </table>
         </div>
       ) : paged.length === 0 ? (
-        <EmptyState filtered={hasActive} />
+        <EmptyState filtered={hasActive} canCreate={canCreate} />
       ) : (
         <div className="overflow-x-auto">
           <table className="w-full">

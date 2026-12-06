@@ -191,12 +191,12 @@ export const FINANCE_INVOICES_ERROR_MESSAGES: Record<FinanceInvoicesErrorCode, M
     FINANCE_PAYOUT_MIXED_CUTOFF_PERIODS: /* i18n */ {
       id: 'api-error.FINANCE_PAYOUT_MIXED_CUTOFF_PERIODS',
       message:
-        'Доходи за листопад 2026 і раніше не можна виплатити разом із доходами за грудень 2026 і пізніше — розділіть виплату',
+        'Доходи за листопад 2026 року й раніше не можна виплатити разом із доходами за грудень 2026 року й пізніше — розділіть виплату',
     },
     FINANCE_EDIT_INCOME_CASH_SETTLED: /* i18n */ {
       id: 'api-error.FINANCE_EDIT_INCOME_CASH_SETTLED',
       message:
-        'Зобов’язання компанії за цим доходом уже закриті, тому це редагування не може змінити його менеджера',
+        'Зобов’язання компанії за цим доходом уже закриті — дохід не можна перенести на інший проєкт чи в інший місяць',
     },
     FINANCE_USDT_PROJECT_WRONG_INCOME_ROUTE: /* i18n */ {
       id: 'api-error.FINANCE_USDT_PROJECT_WRONG_INCOME_ROUTE',

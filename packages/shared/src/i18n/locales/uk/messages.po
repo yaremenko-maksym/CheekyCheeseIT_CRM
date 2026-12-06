@@ -2923,7 +2923,7 @@ msgstr "Редагувати можна лише дохід дропа"
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
 msgid "api-error.FINANCE_EDIT_INCOME_CASH_SETTLED"
-msgstr "Зобов’язання компанії за цим доходом уже закриті, тому це редагування не може змінити його менеджера"
+msgstr "Зобов’язання компанії за цим доходом уже закриті — дохід не можна перенести на інший проєкт чи в інший місяць"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
@@ -3068,7 +3068,7 @@ msgstr "Дата виплати не може бути раніше дати в�
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
 msgid "api-error.FINANCE_PAYOUT_MIXED_CUTOFF_PERIODS"
-msgstr "Доходи за листопад 2026 і раніше не можна виплатити разом із доходами за грудень 2026 і пізніше — розділіть виплату"
+msgstr "Доходи за листопад 2026 року й раніше не можна виплатити разом із доходами за грудень 2026 року й пізніше — розділіть виплату"
 
 #. js-lingui-explicit-id
 #: packages/shared/src/schemas/api-errors/finance-invoices/messages.ts
@@ -12648,6 +12648,7 @@ msgid "Не вдалося перейменувати підключення"
 msgstr "Не вдалося перейменувати підключення"
 
 #: apps/web/app/components/user-profile/tabs/FinanceTab.tsx
+#: apps/web/app/routes/_authenticated/finance/components/TransactionsTable.tsx
 msgid "Транзакцій поки немає"
 msgstr "Транзакцій поки немає"
 

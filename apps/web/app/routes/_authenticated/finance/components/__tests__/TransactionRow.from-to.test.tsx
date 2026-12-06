@@ -389,4 +389,21 @@ describe('TransactionRow — MANAGER parties cell (QA-LOW-3)', () => {
     // eslint-disable-next-line testing-library/no-container, testing-library/no-node-access
     expect(container.querySelector('.lucide-arrow-right')).not.toBeNull()
   })
+
+  // PR #1601 QA-LOW-1: on ADMIN_INCOME the party pair carries the project for other roles, so the
+  // link below is skipped for them; a MANAGER has no party pair, so the link is his only project cue.
+  const adminIncome = { ...stripped, type: 'ADMIN_INCOME' as const }
+
+  it('MANAGER: an ADMIN_INCOME row shows the project link', () => {
+    renderRow(adminIncome, 'MANAGER')
+    expect(screen.getByRole('link', { name: 'Acme' })).toHaveAttribute(
+      'href',
+      '/projects/88888888-8888-4888-8888-888888888888',
+    )
+  })
+
+  it('ADMIN: an ADMIN_INCOME row still has no project link under the party pair', () => {
+    renderRow(adminIncome, 'ADMIN')
+    expect(screen.queryByRole('link', { name: 'Acme' })).not.toBeInTheDocument()
+  })
 })
