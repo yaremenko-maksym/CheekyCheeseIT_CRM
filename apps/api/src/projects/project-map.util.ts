@@ -190,10 +190,10 @@ export function mapProjectToDto(
     seniorSharePercentOverride: isJuniorViewer
       ? null
       : (project.seniorSharePercentOverride ?? null),
-    // Computed default for UI hints — falls back to 26 when senior is
+    // Computed default for UI hints — falls back to 40 when senior is
     // unreachable (e.g. soft-deleted) so the front-end never sees `null`.
     // Masked for JUNIOR (they should not see the default either).
-    seniorSharePercentDefault: isJuniorViewer ? 0 : (project.senior?.seniorSharePercent ?? 26),
+    seniorSharePercentDefault: isJuniorViewer ? 0 : (project.senior?.seniorSharePercent ?? 40),
     // task-team-senior-share-override. Pre-resolved effective share for
     // the project's senior. Masked for JUNIOR.
     effectiveSeniorSharePercent: isJuniorViewer ? null : effectiveSeniorSharePercent,
