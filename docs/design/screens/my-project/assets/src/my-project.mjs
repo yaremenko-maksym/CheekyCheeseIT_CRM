@@ -3,7 +3,13 @@
 // (project-map.util.ts: name, company, domain, logo, start date, the legend persona instead of the real
 // senior; hr-contact: display name, telegram, phone; the JUNIOR's own salary and payouts; project passwords
 // read-only). Every name, number and text below is invented.
-import { icon, page, safeBottom } from '../../../_foundation/assets/src/base.mjs'
+import {
+  icon,
+  page,
+  safeBottom,
+  segmented,
+  snackbar,
+} from '../../../_foundation/assets/src/base.mjs'
 import { DEST, GROUPS, TABS, allowed } from '../../../_foundation/assets/src/nav.mjs'
 import { tabScreen, TABBAR_H } from '../../../_foundation/assets/src/mobile.mjs'
 import { brandMark } from '../../../_foundation/assets/src/tablet.mjs'
@@ -262,7 +268,11 @@ function projectBody(state, w) {
   const right = `${salary()}${payouts()}${passwords(desk, state === 'copied' ? 0 : -1)}`
   const pick =
     state === 'switch'
-      ? `<div><span class="chip" role="button" aria-haspopup="listbox" aria-label="${S.pickLabel[0]}">${fx('Альфа Ритейл')}${icon('chevron-down', { size: 15 })}</span></div>`
+      ? // Owner R9: 2 to 4 projects are a segmented control (a dropdown only above 4; hidden with one).
+        segmented([fx('Альфа Ритейл'), fx('Бета Маркет')], 0, { fit: w >= 640 }).replace(
+          'role="radiogroup"',
+          `role="radiogroup" aria-label="${S.pickLabel[0]}"`,
+        )
       : ''
   return `<div class="col" style="gap:12px">${pick}${identity()}${state === 'offline' ? offlineBanner : ''}${two ? `<div style="display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px;align-items:start"><div class="col" style="gap:12px">${left}</div><div class="col" style="gap:12px">${right}</div></div>` : `${left}${right}`}</div>`
 }
@@ -332,6 +342,12 @@ const formPanel = (w, kind) => {
   <div class="row" style="gap:8px;padding:12px 20px;border-top:1px solid var(--border);justify-content:flex-end"><button type="button" class="btn secondary" style="min-height:${touch ? 44 : 36}px">${c('cancel')}</button><button type="button" class="btn primary" style="min-height:${touch ? 44 : 36}px">${c('save')}</button></div></aside>`
 }
 // undo: persona and cover story saves are a PUT; «Скасувати» saves the previous value again within 6 s.
+// Owner R1: the undo case is the foundation snackbar (one line, no icon, bottom centre on every width).
+const undoSnack = (w, btn = 44) =>
+  snackbar(c('savedToast'), c('cancel'), {
+    bottom: w < 640 ? TABBAR_H + safeBottom(w) + 8 : 24,
+    btn,
+  })
 const toast = (pos, k, ic, btn = 44, undo = false) =>
   `<div data-ov data-float class="row" role="status" style="position:absolute;z-index:80;gap:10px;min-height:52px;padding:4px 16px 4px 12px;border-radius:14px;background:oklch(0.2 0.006 85);border:1px solid oklch(0.28 0.006 85);box-shadow:0 10px 30px oklch(0 0 0 / 0.5);font-size:14px;line-height:18px;${pos}"><span style="color:var(--positive);flex:none">${icon(ic, { size: 18 })}</span>${c(k, 'span', 'class="grow"')}${undo ? `<button type="button" class="btn ghost" style="color:var(--primary);min-height:${btn}px;padding:0 10px;margin-right:-12px">${c('cancel')}</button><i style="position:absolute;left:0;bottom:0;height:2px;width:62%;background:var(--primary);opacity:0.7"></i>` : ''}</div>`
 
@@ -377,8 +393,8 @@ function tabletFrame(w, h, { view, state, overlay }) {
   <div class="row grow" style="align-items:stretch;min-height:0;position:relative">${rail(ROLE, h)}
   <section aria-label="${title}" class="col grow" style="min-width:0">
   <div class="row" style="height:56px;padding:0 8px 0 16px;flex:none"><h1 class="grow t-title" style="margin:0">${title}</h1><span class="iconbtn" aria-label="Сповіщення, 2 нові">${icon('bell', { size: 22 })}<i class="dot"></i></span></div>
-  <div data-screen style="flex:1;min-height:0;overflow:hidden;max-width:680px;padding:0 16px 16px">${inner}</div></section>${overlay}</div>
-  <div class="homebar" style="width:180px"></div></div>`
+  <div data-screen style="flex:1;min-height:0;overflow:hidden;max-width:680px;padding:0 16px 16px">${inner}</div></section></div>
+  <div class="homebar" style="width:180px"></div>${overlay}</div>`
 }
 function desktopFrame(w, h, { view, state, overlay, panel }) {
   const title = view === 'legend' ? S.legendTitle[0] : S.title[0]
@@ -409,7 +425,7 @@ function frameFor(base, w, h, { view = 'project', state = 'ok', ov = '' }) {
         : ov === 'copied'
           ? toast(pos, 'copied', 'check')
           : ov === 'saved'
-            ? toast(pos, 'savedToast', 'check', 44, true)
+            ? undoSnack(w)
             : ov === 'saved-first'
               ? toast(pos, 'savedToast', 'check')
               : ov === 'entry-confirm'
@@ -424,7 +440,7 @@ function frameFor(base, w, h, { view = 'project', state = 'ok', ov = '' }) {
         : ov === 'copied'
           ? toast(pos, 'copied', 'check')
           : ov === 'saved'
-            ? toast(pos, 'savedToast', 'check', 44, true)
+            ? undoSnack(w)
             : ov === 'saved-first'
               ? toast(pos, 'savedToast', 'check')
               : ov === 'entry-confirm'
@@ -440,7 +456,7 @@ function frameFor(base, w, h, { view = 'project', state = 'ok', ov = '' }) {
       (ov === 'copied'
         ? toast(pos, 'copied', 'check')
         : ov === 'saved'
-          ? toast(pos, 'savedToast', 'check', 32, true)
+          ? undoSnack(w, 32)
           : ov === 'saved-first'
             ? toast(pos, 'savedToast', 'check', 32)
             : ov === 'entry-confirm'

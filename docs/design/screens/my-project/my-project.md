@@ -76,24 +76,26 @@ into «about the project» left and «mine» right. The legend is a dossier: two
   one line), copy shows the snackbar «Пароль скопійовано». The cooldown text «Доступно через {n}с» replaces
   the masked value while it runs.
 - Payout rows: date | amount (tabular, right) | status pill, one track per column.
-- Project picker: a chip above the identity block, only with two or more projects (`project-switch`).
+- Project picker (owner R9): with 2 to 4 projects a segmented control above the identity block (full width
+  on the phone, fit-content from 640), a dropdown only above 4 projects, hidden with one project
+  (`project-switch` draws two).
 
 ## 5. States (matrix)
 
-| State         | Frame                                     | Notes                                                       |
-| ------------- | ----------------------------------------- | ----------------------------------------------------------- |
-| filled        | `view-project`, `legend`                  |                                                             |
-| loading       | `project-loading`                         | skeleton cards the size of the real ones                    |
-| none          | `project-none`                            | «Вас ще не додали до проєкту»                               |
-| error         | `project-error`                           | `role="alert"`, «Повторити»                                 |
-| offline       | `view-project-offline`                    | banner under the identity block; passwords unavailable      |
-| picker        | `project-switch`                          | two or more projects                                        |
-| copied        | `view-project-copied`                     | value shown, snackbar                                       |
-| empty         | `legend-empty`                            | persona, cover story and log empty                          |
-| forms         | `legend-persona-edit`, `legend-new-entry` |                                                             |
-| entry confirm | `legend-entry-confirm`                    | confirm before an append-only entry; no undo                |
-| first save    | `legend-saved-first`                      | plain success snackbar, no «Скасувати» (nothing to restore) |
-| saved         | `legend-saved`                            | snackbar with «Скасувати» (6 s), progress line              |
+| State         | Frame                                     | Notes                                                                                                                       |
+| ------------- | ----------------------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
+| filled        | `view-project`, `legend`                  |                                                                                                                             |
+| loading       | `project-loading`                         | skeleton cards the size of the real ones                                                                                    |
+| none          | `project-none`                            | «Вас ще не додали до проєкту»                                                                                               |
+| error         | `project-error`                           | `role="alert"`, «Повторити»                                                                                                 |
+| offline       | `view-project-offline`                    | banner under the identity block; passwords unavailable                                                                      |
+| picker        | `project-switch`                          | 2 to 4 projects: segmented control; above 4: dropdown                                                                       |
+| copied        | `view-project-copied`                     | value shown, snackbar                                                                                                       |
+| empty         | `legend-empty`                            | persona, cover story and log empty                                                                                          |
+| forms         | `legend-persona-edit`, `legend-new-entry` |                                                                                                                             |
+| entry confirm | `legend-entry-confirm`                    | confirm before an append-only entry; no undo                                                                                |
+| first save    | `legend-saved-first`                      | plain success snackbar, no «Скасувати» (nothing to restore)                                                                 |
+| saved         | `legend-saved`                            | the foundation snackbar (owner R1): one line «Персону збережено» + «Скасувати» (6 s), no icon, bottom centre, progress line |
 
 ## 6. Role variants
 
