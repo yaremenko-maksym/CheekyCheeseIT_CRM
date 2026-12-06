@@ -150,6 +150,15 @@ wording, no ADMIN menu, no «Приховати для всіх»); `hr-no-team`
 - Snackbar `role=status`, error `role=alert`, suppress confirm `role=alertdialog`.
 - Targets ≥ 44 px under 1024, ≥ 24 px on desktop (measured).
 
+### Dialog footers (owner 2026-12-06)
+
+Tablet and desktop: a dialog or confirm with two footer buttons splits the footer into two equal halves
+(IBM Carbon): the secondary or dismiss action on the left, the primary on the right, labels centred (they may
+wrap). One button keeps its natural width, right-aligned. The phone (bottom sheet) keeps the buttons stacked
+full width, primary on top. The rule lives once in the foundation (`base.mjs`, split-footer rule); the render
+also fails when any child of a dialog, sheet or popover sits outside the container's padding box
+(`_foundation/assets/src/overlay-fit.mjs`).
+
 ## 9. Strings (`uk` / `en`)
 
 | Key             | uk                                                                           | en                                                                     |

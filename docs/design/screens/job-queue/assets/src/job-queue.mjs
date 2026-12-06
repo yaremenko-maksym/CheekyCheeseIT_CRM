@@ -354,7 +354,9 @@ function cardFoot(role, touch, phone = false) {
     role === 'ADMIN'
       ? `<button type="button" class="iconbtn" aria-haspopup="menu" aria-label="${S.actions[0]}" style="width:${h}px;height:${h}px;border:1px solid var(--input-border);border-radius:12px;flex:none">${icon('ellipsis', { size: 18 })}</button>`
       : ''
-  return `<div class="row" style="gap:8px;padding:12px 20px ${phone ? 4 : 12}px;border-top:1px solid var(--border);flex:none">${btn('openSource', 'primary', 'external-link', h, 'flex:1;padding:0 8px')}${phone ? `<button type="button" class="iconbtn" aria-label="${S.hide[0]}" style="width:${h}px;height:${h}px;border:1px solid var(--input-border);border-radius:12px;flex:none">${icon('eye-off', { size: 18 })}</button>` : btn('hide', 'secondary', 'eye-off', h, 'flex:none;padding:0 14px')}${more}</div>`
+  // Owner 2026-12-06 (overlay fit): the actions wrap instead of running past the panel edge; the primary
+  // takes the first line full width when the row is too narrow.
+  return `<div class="row" style="gap:8px;padding:12px 20px ${phone ? 4 : 12}px;border-top:1px solid var(--border);flex:none;flex-wrap:wrap;justify-content:flex-end">${btn('openSource', 'primary', 'external-link', h, 'flex:1 0 200px;padding:0 8px')}${phone ? `<button type="button" class="iconbtn" aria-label="${S.hide[0]}" style="width:${h}px;height:${h}px;border:1px solid var(--input-border);border-radius:12px;flex:none">${icon('eye-off', { size: 18 })}</button>` : btn('hide', 'secondary', 'eye-off', h, 'flex:none;padding:0 14px')}${more}</div>`
 }
 
 // ---------- Filters ----------
@@ -424,7 +426,7 @@ function overlayFor(ov, w, role) {
   }
   if (ov === 'filters') {
     const foot = (h) =>
-      `<div class="row" style="gap:8px;padding:12px 20px;border-top:1px solid var(--border)">${btn('resetFilters', 'secondary', '', h, 'flex:1')}${btn('apply', 'primary', '', h, 'flex:1')}</div>`
+      `<div class="row" style="gap:8px;padding:12px 20px;border-top:1px solid var(--border);flex-wrap:wrap-reverse">${btn('resetFilters', 'secondary', '', h, 'flex:1 0 auto')}${btn('apply', 'primary', '', h, 'flex:1 0 auto')}</div>`
     if (isPhone)
       return {
         overlay: sheet(w, {
