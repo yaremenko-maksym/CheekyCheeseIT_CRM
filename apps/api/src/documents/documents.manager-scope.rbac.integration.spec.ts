@@ -25,9 +25,11 @@ const NS = 'b3b30004-0004'
 const JUN_A = nsId(NS, 10)
 const JUN_B = nsId(NS, 11)
 const SEN_SHARED = nsId(NS, 12)
+/** #1595 CR-H-1: an onboarded HR (signed contract), so a list can carry his own contract entry. */
+const HR = nsId(NS, 13)
 const PROJ_A = nsId(NS, 30)
 const PROJ_B = nsId(NS, 31)
-const USERS = [JUN_A, JUN_B, SEN_SHARED]
+const USERS = [JUN_A, JUN_B, SEN_SHARED, HR]
 const DOC = {
   RES_A: nsId(NS, 100),
   SCAN_SHARED: nsId(NS, 101),
@@ -61,6 +63,8 @@ describe.skipIf(!hasDatabaseUrl())('documents — MANAGER scope over HTTP (PR 3b
     await q(`DELETE FROM document_access_log WHERE target_id = ANY($1::uuid[])`, [docs])
     await q(`DELETE FROM documents WHERE id = ANY($1::uuid[])`, [docs])
     await q(`DELETE FROM projects WHERE id = ANY($1::uuid[])`, [[PROJ_A, PROJ_B]])
+    await q(`DELETE FROM tos_acceptances WHERE user_id = $1`, [HR])
+    await q(`DELETE FROM employee_contracts WHERE user_id = $1`, [HR])
     await q(`DELETE FROM users WHERE id = ANY($1::uuid[])`, [USERS])
   }
 
@@ -71,8 +75,20 @@ describe.skipIf(!hasDatabaseUrl())('documents — MANAGER scope over HTTP (PR 3b
       `INSERT INTO users (id, email, display_name, role, created_by_id) VALUES
          ($1::uuid, $1::text || '@documents.spec', 'Documents spec junior A', 'JUNIOR', $4),
          ($2::uuid, $2::text || '@documents.spec', 'Documents spec junior B', 'JUNIOR', $5),
-         ($3::uuid, $3::text || '@documents.spec', 'Documents spec shared senior', 'SENIOR', NULL)`,
-      [JUN_A, JUN_B, SEN_SHARED, app.manager.id, app.otherManager.id],
+         ($3::uuid, $3::text || '@documents.spec', 'Documents spec shared senior', 'SENIOR', NULL),
+         ($6::uuid, $6::text || '@documents.spec', 'Documents spec HR', 'HR', NULL)`,
+      [JUN_A, JUN_B, SEN_SHARED, app.manager.id, app.otherManager.id, HR],
+    )
+    // the HR session passes the onboarding guard the way the managers do (signed contract + ToS)
+    await q(
+      `INSERT INTO employee_contracts (user_id, source_template_id, body_markdown, status, created_by_user_id)
+       VALUES ($1, $2, 'documents scope spec', 'SIGNED', $3)`,
+      [HR, nsId(NS, 3), app.admin.id],
+    )
+    await q(
+      `INSERT INTO tos_acceptances (user_id, tos_version_id)
+       SELECT $1, id FROM tos_versions WHERE is_active ON CONFLICT DO NOTHING`,
+      [HR],
     )
     await q(
       `INSERT INTO projects (id, name, company_name, domain, start_date, senior_id, rate, status, manager_id)
@@ -222,6 +238,8 @@ describe.skipIf(!hasDatabaseUrl())('documents — MANAGER scope over HTTP (PR 3b
       ['RESUME', JUN_B, 'MANAGER_USER_NOT_EXCLUSIVE'],
       ['SCAN', SEN_SHARED, 'MANAGER_USER_NOT_EXCLUSIVE'],
       ['SCAN', app.admin.id, 'MANAGER_USER_NOT_EXCLUSIVE'],
+      // #1595 SO-1: no such user gets the same 403 as a stranger (no existence oracle)
+      ['RESUME', nsId(NS, 99), 'MANAGER_USER_NOT_EXCLUSIVE'],
       ['CONTRACT', SEN_SHARED, 'DOCUMENT_UPLOAD_CONTRACT_RESTRICTED'],
       ['RECEIPT', JUN_A, 'DOCUMENT_UPLOAD_CATEGORY_FORBIDDEN'],
     ] as const) {
@@ -239,5 +257,69 @@ describe.skipIf(!hasDatabaseUrl())('documents — MANAGER scope over HTTP (PR 3b
       [USERS],
     )
     expect(rows).toEqual([{ n: 8 }]) // the 7 live documents of USERS + DELETED_RES_A
+  })
+
+  it('upload picker (owner 2026-12-05 (b)): `?writable=true` offers exactly the owners the gate accepts', async () => {
+    const res = await app.call(app.manager, 'GET', '/api/users?writable=true')
+    expect(res.status, JSON.stringify(res.body)).toBe(200)
+    const offered = ids(res.body)
+    expect(offered).toContain(JUN_A)
+    for (const id of [JUN_B, SEN_SHARED, app.admin.id, app.otherManager.id]) {
+      expect(offered, id).not.toContain(id)
+    }
+    // Every offered owner passes the upload gate, so the picker never offers a refused upload.
+    const db = { db: drizzle(app.pool, { schema }) } as unknown as DatabaseService
+    for (const id of offered) {
+      await expect(assertManagerMayUpload(db, app.manager.id, 'RESUME', id), id).resolves.toBe(
+        undefined,
+      )
+    }
+  })
+
+  it('#1595 SO-3: among his readable users, the gate accepts exactly the owners `?writable=true` offers', async () => {
+    const offered = ids((await app.call(app.manager, 'GET', '/api/users?writable=true')).body)
+    const res = await app.call(app.manager, 'GET', '/api/users')
+    expect(res.status, JSON.stringify(res.body)).toBe(200)
+    const readable = ids(res.body)
+    // not vacuous: one readable user he may upload for, one he may not
+    expect(readable).toEqual(expect.arrayContaining([JUN_A, SEN_SHARED]))
+    const db = { db: drizzle(app.pool, { schema }) } as unknown as DatabaseService
+    const accepted: string[] = []
+    const refusals: unknown[] = []
+    for (const id of readable) {
+      const refusal = await assertManagerMayUpload(db, app.manager.id, 'RESUME', id).then(
+        () => null,
+        (err: unknown) => err,
+      )
+      if (refusal === null) accepted.push(id)
+      else refusals.push(refusal)
+    }
+    // only the gate's own refusal counts as "refused"; anything else fails the test
+    for (const refusal of refusals) {
+      expect(refusal).toMatchObject({
+        response: expect.objectContaining({ code: 'MANAGER_USER_NOT_EXCLUSIVE', statusCode: 403 }),
+      })
+    }
+    expect(accepted).toContain(JUN_A)
+    expect(accepted).not.toContain(SEN_SHARED)
+    expect([...accepted].sort()).toEqual([...offered].sort())
+  })
+
+  it("#1595 CR-H-1: another owner's list never carries the viewer's own contract (MANAGER, HR)", async () => {
+    const hr: Session = { id: HR, email: `${HR}@documents.spec`, role: 'HR' }
+    for (const who of [app.manager, hr]) {
+      const contractOwners = async (query: string) => {
+        const res = await app.call(who, 'GET', `/api/documents${query}`)
+        expect(res.status, JSON.stringify(res.body)).toBe(200)
+        return (res.body as { source: string; ownerId: string }[])
+          .filter((d) => d.source === 'employee_contract')
+          .map((d) => d.ownerId)
+      }
+      // the profile Documents tab of an in-scope junior / the `/documents` owner filter
+      expect(await contractOwners(`?ownerId=${JUN_A}`), who.role).toEqual([])
+      // his own profile, and the unfiltered list, still show his own signed contract
+      expect(await contractOwners(`?ownerId=${who.id}`), who.role).toEqual([who.id])
+      expect(await contractOwners(''), who.role).toEqual([who.id])
+    }
   })
 })

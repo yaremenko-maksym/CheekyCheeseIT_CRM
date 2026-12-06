@@ -1,5 +1,7 @@
+import { HttpStatus } from '@nestjs/common'
 import { and, eq, inArray, type SQL } from 'drizzle-orm'
 import type { DocumentCategory } from '@crm/shared'
+import { apiError } from '../common/api-error'
 import { getManagerProjectIds, getManagerScope } from '../common/manager-scope'
 import type { DatabaseService } from '../database/database.service'
 import { documents, users } from '../database/schema'
@@ -19,8 +21,9 @@ import { assertCanUpload } from './document-upload-rbac.util'
  *   contracts (virtual entries) stay his own: a stored snapshot carries payout requisites (PR body,
  *   decision brief).
  *
- * Uploads: RESUME / SCAN for a user exclusively his (`isExclusivelyMine`, AC 4); every other upload
- * follows the shared matrix, where a MANAGER uploads his own avatar only.
+ * Uploads: RESUME / SCAN for a user exclusively his (`isExclusivelyMine`, AC 4) whose role he reads
+ * (#1595 SO-1: never a document he could not see afterwards); every other upload follows the shared
+ * matrix, where a MANAGER uploads his own avatar only.
  */
 export type ManagerDocumentScope = { userIds: string[]; projectIds: string[] }
 
@@ -89,7 +92,17 @@ export async function assertManagerMayUpload(
   ownerId: string,
 ): Promise<void> {
   if ((category === 'RESUME' || category === 'SCAN') && ownerId !== managerId) {
-    return assertManagerMayWriteUser(db, managerId, ownerId)
+    await assertManagerMayWriteUser(db, managerId, ownerId)
+    // #1595 SO-1: default-deny for a placeable role he cannot read (none in the role enum today, a
+    // future role); the same 403 as a stranger, so a refusal here is no existence oracle.
+    const [owner] = await db.db
+      .select({ role: users.role })
+      .from(users)
+      .where(eq(users.id, ownerId))
+    if (!owner || !MANAGER_READABLE_TARGET_ROLES.has(owner.role)) {
+      throw apiError('MANAGER_USER_NOT_EXCLUSIVE', HttpStatus.FORBIDDEN)
+    }
+    return
   }
   assertCanUpload('MANAGER', managerId, category, ownerId)
 }

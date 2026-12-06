@@ -2,11 +2,15 @@ import { describe, expect, it, beforeEach, vi } from 'vitest'
 import type { SQL } from 'drizzle-orm'
 import { PgDialect } from 'drizzle-orm/pg-core'
 import { UsersAccessService } from './users-access.service'
-import { getManagerScope, isExclusivelyMine } from '../common/manager-scope'
+import { exclusivelyMineIds, getManagerScope, isExclusivelyMine } from '../common/manager-scope'
 import type { User } from '../database/schema'
 import type { Role } from '@crm/shared'
 
-vi.mock('../common/manager-scope', () => ({ getManagerScope: vi.fn(), isExclusivelyMine: vi.fn() }))
+vi.mock('../common/manager-scope', () => ({
+  exclusivelyMineIds: vi.fn(),
+  getManagerScope: vi.fn(),
+  isExclusivelyMine: vi.fn(),
+}))
 
 const makeUser = (overrides: Partial<User>): User =>
   ({
@@ -1115,7 +1119,8 @@ describe('UsersAccessService.getViewPermissions — every role (manager-role pla
     HR: ['overview', 'projects', 'team', 'requisites', 'documents', 'finance'],
     JUNIOR: ['overview', 'requisites'],
     DROP: ['overview', 'requisites'],
-    MANAGER: ['overview', 'requisites'],
+    // QA-LOW-3 (#1593): his own contract tab — `assertMayReadUserContract` already passes self.
+    MANAGER: ['overview', 'requisites', 'contract'],
   }
   it.each(Object.entries(SELF_TABS))(
     'SELF — %s sees exactly its allow-listed tabs',
@@ -1142,12 +1147,13 @@ describe('UsersAccessService.getViewPermissions — every role (manager-role pla
 
   // manager-role plan PR 3 (design §5 "See users"): a person in his scope opens the overview
   // card — no action, no money field. PR 3b part 4: plus the contract tab (#1581 read grant) and,
-  // on a SENIOR, the resume tab (#1580: read = a senior he reads).
+  // on a SENIOR, the resume tab (#1580: read = a senior he reads). Owner 2026-12-05: plus the
+  // read-only documents tab (the list endpoint already scopes his reads).
   it.each([
-    ['SENIOR', ['overview', 'contract', 'resume']],
-    ['HR', ['overview', 'contract']],
-    ['JUNIOR', ['overview', 'contract']],
-    ['DROP', ['overview', 'contract']],
+    ['SENIOR', ['overview', 'documents', 'contract', 'resume']],
+    ['HR', ['overview', 'documents', 'contract']],
+    ['JUNIOR', ['overview', 'documents', 'contract']],
+    ['DROP', ['overview', 'documents', 'contract']],
   ] as const)(
     'MANAGER viewing a %s in his scope gets the overview card, his note, address and legal name',
     async (targetRole, tabs) => {
@@ -1218,5 +1224,19 @@ describe('UsersAccessService.managerReadableUserIds (manager-role plan PR 3)', (
     const db = { db: {} } as never
     expect(await new UsersAccessService(db).managerReadableUserIds('mgr-1')).toBe(readable)
     expect(getManagerScope).toHaveBeenCalledWith(db, 'mgr-1')
+  })
+})
+
+describe('UsersAccessService.managerWritableUserIds (owner 2026-12-05)', () => {
+  it('narrows his readable set to the users exclusively his', async () => {
+    const mine = new Set(['u-1'])
+    vi.mocked(getManagerScope).mockResolvedValue({
+      readableUserIds: new Set(['u-1', 'u-2']),
+    } as never)
+    vi.mocked(exclusivelyMineIds).mockResolvedValue(mine)
+    const db = { db: {} } as never
+    expect(await new UsersAccessService(db).managerWritableUserIds('mgr-1')).toBe(mine)
+    expect(getManagerScope).toHaveBeenCalledWith(db, 'mgr-1')
+    expect(exclusivelyMineIds).toHaveBeenCalledWith(db, 'mgr-1', ['u-1', 'u-2'])
   })
 })

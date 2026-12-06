@@ -130,6 +130,60 @@ describe('UsersController.findAll — MANAGER', () => {
   })
 })
 
+// Owner 2026-12-05 (MANAGER documents follow-up of #1593): `?writable=true` narrows a MANAGER's
+// list to the users exclusively his — the owners `/documents` upload accepts for him. The narrowing
+// runs in the API (SQL scope), never as a client filter over his wider read scope.
+describe('UsersController.findAll — MANAGER, writable=true', () => {
+  const findAll = vi.fn(() => Promise.resolve([{ id: 'mine-1', role: 'JUNIOR' }]))
+  const findAllIncludingAdmin = vi.fn(() => Promise.resolve([{ id: 'any', role: 'ADMIN' }]))
+  const managerReadableUserIds = vi.fn(() => Promise.resolve(new Set(['mine-1', 'shared-2'])))
+  const managerWritableUserIds = vi.fn(() => Promise.resolve(new Set(['mine-1'])))
+  const controller = new UsersController(
+    { findAll, findAllIncludingAdmin } as unknown as UsersService,
+    {} as unknown as AuditLogService,
+    { managerReadableUserIds, managerWritableUserIds } as unknown as UsersAccessService,
+  )
+
+  beforeEach(() => {
+    findAll.mockClear()
+    findAllIncludingAdmin.mockClear()
+    managerReadableUserIds.mockClear()
+    managerWritableUserIds.mockClear()
+  })
+
+  it('scopes the SQL to his exclusive ids, not his read scope', async () => {
+    const manager = persona('MANAGER')
+    expect(await controller.findAll(manager, undefined, 'true')).toEqual([
+      { id: 'mine-1', role: 'JUNIOR' },
+    ])
+    expect(managerWritableUserIds).toHaveBeenCalledWith(manager.id)
+    expect(managerReadableUserIds).not.toHaveBeenCalled()
+    expect(findAll).toHaveBeenCalledWith({
+      archived: false,
+      scope: { ids: ['mine-1'], roles: ['SENIOR', 'JUNIOR', 'HR', 'DROP'] },
+    })
+  })
+
+  it('no exclusive user answers [] without a users query', async () => {
+    managerWritableUserIds.mockResolvedValueOnce(new Set())
+    expect(await controller.findAll(persona('MANAGER'), undefined, 'true')).toEqual([])
+    expect(findAll).not.toHaveBeenCalled()
+  })
+
+  it('any other value keeps his read scope', async () => {
+    await controller.findAll(persona('MANAGER'), undefined, 'false')
+    expect(managerReadableUserIds).toHaveBeenCalledTimes(1)
+    expect(managerWritableUserIds).not.toHaveBeenCalled()
+  })
+
+  it('ADMIN ignores the flag: the full directory, no manager scope asked', async () => {
+    expect(await controller.findAll(persona('ADMIN'), undefined, 'true')).toEqual([
+      { id: 'any', role: 'ADMIN' },
+    ])
+    expect(managerWritableUserIds).not.toHaveBeenCalled()
+  })
+})
+
 describe('UsersService.findAll — the WHERE it sends (CR-H-2)', () => {
   function run(filter: Parameters<UsersService['findAll']>[0]) {
     const wheres: unknown[] = []

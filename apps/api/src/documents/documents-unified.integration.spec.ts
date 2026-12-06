@@ -459,6 +459,25 @@ describe.skipIf(!hasDatabaseUrl())('PR-2 documents unified list — real backend
     }
   })
 
+  // ── 1b. ?ownerId narrows the contract entries too ─────────────────────────
+  // Owner 2026-12-05 (profile Documents tab): the tab lists `?ownerId=<profile>`; an ADMIN must
+  // get that person's contract only, not every employee's.
+
+  it('1b. ADMIN with ?ownerId: the employee_contract entries are that owner only', async () => {
+    const res = await app.inject({
+      method: 'GET',
+      url: `/api/documents?ownerId=${ARTEM.id}`,
+      cookies: { jwt: tokenFor(ADMIN) },
+    })
+
+    expect(res.statusCode).toBe(200)
+    const contractEntries = (res.json() as DocumentDto[]).filter(
+      (d) => d.source === 'employee_contract',
+    )
+    expect(contractEntries.length).toBeGreaterThan(0)
+    expect(contractEntries.every((d) => d.ownerId === ARTEM.id)).toBe(true)
+  })
+
   // ── 2. SENIOR sees only own employee_contract ─────────────────────────────
 
   it('2. SENIOR (ARTEM): GET /api/documents — contract virtual entry = own only, status=signed', async () => {
@@ -990,6 +1009,8 @@ describe.skipIf(!hasDatabaseUrl())(
       const ownResume = body.find((d) => d.id === DROP_OWN_RESUME_ID)
       expect(ownResume).toBeDefined()
       expect(ownResume!.ownerId).toBe(DROP_ACTOR.id)
+      // #1595: the overwritten ownerId is self, so his own contract entry stays listed.
+      expect(body.find((d) => d.id === DROP_OWN_CONTRACT_ID)).toBeDefined()
 
       // Sanity: at least one entry returned (proves we self-scoped, not zeroed out).
       expect(body.length).toBeGreaterThan(0)

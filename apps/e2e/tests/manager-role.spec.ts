@@ -29,6 +29,7 @@ import {
   signContractAndAcceptTosViaAPI,
 } from './fixtures'
 import { loadMessages, assertInCatalog } from '../fixtures/catalog'
+import { buildMinimalPdf } from '../fixtures/minimal-pdf'
 import type { MockUser } from './fixtures/mock-data'
 
 const MANAGER = {
@@ -406,6 +407,7 @@ test.describe('MANAGER role (PR 3): real API', () => {
     const createdUserIds: string[] = []
     const createdProjectIds: string[] = []
     const createdInterviewIds: string[] = []
+    const createdDocumentIds: string[] = []
     let juniorId = ''
     let bodyFailed = false
 
@@ -621,6 +623,60 @@ test.describe('MANAGER role (PR 3): real API', () => {
         await expect(page.getByTestId('contract-status-badge')).toBeVisible({ timeout: 10_000 })
       })
 
+      // Owner 2026-12-05 (a): the profile Documents tab of his person opens, read only.
+      await test.step('UI: /profile → the Documents tab of his junior lists from the API, with no upload', async () => {
+        const listed = page.waitForResponse(
+          (r) =>
+            new URL(r.url()).pathname === '/api/documents' &&
+            new URL(r.url()).searchParams.get('ownerId') === juniorId,
+        )
+        await page.goto(`/profile/${juniorId}?tab=documents`)
+        expect((await listed).status()).toBe(200)
+        const tab = page.getByTestId('profile-documents-tab')
+        await expect(tab).toBeVisible({ timeout: 10_000 })
+        await expect(tab.getByRole('button', { name: /додати документ/i })).toHaveCount(0)
+      })
+
+      // Owner 2026-12-05 (b): the upload picker is his own people, and the gate agrees with it.
+      await test.step('API: the upload picker offers his junior, whose upload is accepted, not the other manager person, whose upload is refused', async () => {
+        const res = await page.request.get(`${REAL_API_BASE}/api/users?writable=true`)
+        await expectOk(res, 'writable users')
+        const offered = ((await res.json()) as Array<{ id: string }>).map((u) => u.id)
+        expect(offered).toContain(juniorId)
+        expect(offered).not.toContain(boardB.seniorId)
+
+        // #1595 S-2: the upload for his own junior is accepted and lands in that junior's list.
+        const accepted = await page.request.post(`${REAL_API_BASE}/api/documents`, {
+          multipart: {
+            category: 'RESUME',
+            ownerId: juniorId,
+            file: { name: 'cv.pdf', mimeType: 'application/pdf', buffer: buildMinimalPdf() },
+          },
+        })
+        await expectOk(accepted, 'upload for his junior')
+        const docId = ((await accepted.json()) as { id: string }).id
+        createdDocumentIds.push(docId)
+        const list = await page.request.get(`${REAL_API_BASE}/api/documents?ownerId=${juniorId}`)
+        await expectOk(list, 'junior documents')
+        expect(((await list.json()) as Array<{ id: string }>).map((d) => d.id)).toContain(docId)
+
+        const refused = await page.request.post(`${REAL_API_BASE}/api/documents`, {
+          multipart: {
+            category: 'RESUME',
+            ownerId: boardB.seniorId,
+            file: {
+              name: 'cv.pdf',
+              mimeType: 'application/pdf',
+              buffer: Buffer.from('%PDF-1.4 manager e2e'),
+            },
+          },
+        })
+        expect(refused.status()).toBe(403)
+        expect(((await refused.json()) as { code?: string }).code).toBe(
+          'MANAGER_USER_NOT_EXCLUSIVE',
+        )
+      })
+
       await test.step('the other manager person: contract refused by the API, no profile through a direct URL', async () => {
         const foreign = await page.request.get(
           `${REAL_API_BASE}/api/users/${boardB.seniorId}/contract`,
@@ -656,6 +712,13 @@ test.describe('MANAGER role (PR 3): real API', () => {
       const failed: string[] = []
       try {
         await loginViaApi(page, SEED_ADMIN_EMAIL)
+        // a document goes to the trash first; the hard delete then removes the row and its file
+        for (const id of createdDocumentIds) {
+          const soft = await page.request.delete(`${REAL_API_BASE}/api/documents/${id}`)
+          const hard = await page.request.delete(`${REAL_API_BASE}/api/documents/${id}/hard`)
+          if (!soft.ok() || !hard.ok())
+            failed.push(`document ${id}: ${soft.status()}/${hard.status()}`)
+        }
         for (const id of createdInterviewIds) {
           const res = await page.request.delete(`${REAL_API_BASE}/api/interviews/${id}`)
           if (!res.ok()) failed.push(`interview ${id}: ${res.status()}`)

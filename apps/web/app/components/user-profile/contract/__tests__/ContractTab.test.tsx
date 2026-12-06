@@ -205,6 +205,32 @@ describe('ContractTab read-only mode (canEdit=false)', () => {
 // controls its own `error` shape without fighting the other describe
 // blocks' hoisted `vi.mock` factories.
 
+// QA-LOW-2 (#1593): a person with no contract yet is a normal state for a viewer who cannot create
+// it (a MANAGER, his own or a shared person's profile): neutral empty state, not the red panel.
+describe('ContractTab — no contract yet (EMPLOYEE_CONTRACT_NOT_FOUND)', () => {
+  it('shows the neutral not-created state, not the error panel', () => {
+    vi.mocked(useQuery).mockReturnValueOnce({
+      data: undefined,
+      isLoading: false,
+      error: {
+        response: {
+          status: 404,
+          data: {
+            statusCode: 404,
+            code: 'EMPLOYEE_CONTRACT_NOT_FOUND',
+            message: 'No active employee contract found for this user',
+          },
+        },
+      },
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any -- test double, see the no-template test below
+    } as any)
+    renderWithProvider(<ContractTab userId="senior-uuid" targetRole="SENIOR" canEdit={false} />)
+    expect(screen.getByTestId('contract-tab-not-created')).toBeInTheDocument()
+    expect(screen.getByText('Контракту ще немає')).toBeInTheDocument()
+    expect(screen.queryByTestId('contract-tab-error')).not.toBeInTheDocument()
+  })
+})
+
 describe('ContractTab — isNoTemplate via API error envelope code', () => {
   it('shows the no-template empty state for a real envelope with CONTRACT_TEMPLATE_MISSING', () => {
     vi.mocked(useQuery).mockReturnValueOnce({

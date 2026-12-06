@@ -152,20 +152,45 @@ describe('assertManagerMayUpload', () => {
   const refused = new Error('not exclusive')
 
   it.each(['RESUME', 'SCAN'] as const)(
-    '%s for another user asks the exclusively-mine gate',
+    '%s for another user of a role he reads asks the exclusively-mine gate',
     async (category) => {
       writes.assertManagerMayWriteUser.mockResolvedValue(undefined)
-      await expect(assertManagerMayUpload({} as never, MGR, category, 'u-1')).resolves.toBe(
+      const { db, select, chain } = makeDb([{ id: 'u-1', role: 'JUNIOR' }])
+      await expect(assertManagerMayUpload(db as never, MGR, category, 'u-1')).resolves.toBe(
         undefined,
       )
-      expect(writes.assertManagerMayWriteUser).toHaveBeenCalledWith({}, MGR, 'u-1')
+      expect(writes.assertManagerMayWriteUser).toHaveBeenCalledWith(db, MGR, 'u-1')
+      expect(select).toHaveBeenCalledWith({ role: expect.anything() })
+      expect(render(chain.where.mock.calls[0]![0] as SQL).params).toEqual(['u-1'])
     },
   )
 
   it('a refused gate is his refusal', async () => {
     writes.assertManagerMayWriteUser.mockRejectedValue(refused)
-    await expect(assertManagerMayUpload({} as never, MGR, 'RESUME', 'u-1')).rejects.toBe(refused)
+    const { db } = makeDb([{ id: 'u-1', role: 'JUNIOR' }])
+    await expect(assertManagerMayUpload(db as never, MGR, 'RESUME', 'u-1')).rejects.toBe(refused)
   })
+
+  // #1595 SO-1: the exclusively-mine gate passes, but he could not read the document afterwards.
+  it.each([
+    ['RESUME', [{ id: 'u-1', role: 'ADMIN' }]],
+    ['SCAN', [{ id: 'u-1', role: 'ACCOUNTANT' }]],
+    ['RESUME', []],
+  ] as const)(
+    '%s for an owner he may not read (%j) is refused like a stranger',
+    async (category, rows) => {
+      writes.assertManagerMayWriteUser.mockResolvedValue(undefined)
+      const { db } = makeDb([...rows])
+      await expect(assertManagerMayUpload(db as never, MGR, category, 'u-1')).rejects.toMatchObject(
+        {
+          response: expect.objectContaining({
+            code: 'MANAGER_USER_NOT_EXCLUSIVE',
+            statusCode: 403,
+          }),
+        },
+      )
+    },
+  )
 
   it('his own avatar passes the upload matrix', async () => {
     await expect(assertManagerMayUpload({} as never, MGR, 'AVATAR', MGR)).resolves.toBe(undefined)
