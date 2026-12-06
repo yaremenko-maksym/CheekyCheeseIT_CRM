@@ -393,8 +393,8 @@ function tabletFrame(w, h, { view, state, overlay }) {
   <div class="row grow" style="align-items:stretch;min-height:0;position:relative">${rail(ROLE, h)}
   <section aria-label="${title}" class="col grow" style="min-width:0">
   <div class="row" style="height:56px;padding:0 8px 0 16px;flex:none"><h1 class="grow t-title" style="margin:0">${title}</h1><span class="iconbtn" aria-label="Сповіщення, 2 нові">${icon('bell', { size: 22 })}<i class="dot"></i></span></div>
-  <div data-screen style="flex:1;min-height:0;overflow:hidden;max-width:680px;padding:0 16px 16px">${inner}</div></section></div>
-  <div class="homebar" style="width:180px"></div>${overlay}</div>`
+  <div data-screen style="flex:1;min-height:0;overflow:hidden;max-width:680px;padding:0 16px 16px">${inner}</div></section>${overlay}</div>
+  <div class="homebar" style="width:180px"></div></div>`
 }
 function desktopFrame(w, h, { view, state, overlay, panel }) {
   const title = view === 'legend' ? S.legendTitle[0] : S.title[0]
