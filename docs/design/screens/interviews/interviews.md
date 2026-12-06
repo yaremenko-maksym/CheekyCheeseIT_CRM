@@ -160,6 +160,15 @@ merged); when it lands, the board needs a MANAGER scope decision (§12).
 - Snackbar `role=status`; error `role=alert`; delete confirm `role=alertdialog`.
 - Targets ≥ 44 px under 1024 (the whole row is the link), ≥ 24 px on desktop (the whole card is the link).
 
+### Dialog footers (owner 2026-12-06)
+
+Tablet and desktop: a dialog or confirm with two footer buttons splits the footer into two equal halves
+(IBM Carbon): the secondary or dismiss action on the left, the primary on the right, labels centred (they may
+wrap). One button keeps its natural width, right-aligned. The phone (bottom sheet) keeps the buttons stacked
+full width, primary on top. The rule lives once in the foundation (`base.mjs`, split-footer rule); the render
+also fails when any child of a dialog, sheet or popover sits outside the container's padding box
+(`_foundation/assets/src/overlay-fit.mjs`).
+
 ## 10. Strings (`uk` / `en`)
 
 | Key                | uk                                                                                                       | en                                                                                                         |
