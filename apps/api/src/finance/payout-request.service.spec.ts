@@ -211,7 +211,7 @@ describe('PayoutRequestService.createPayoutRequest', () => {
     )
   })
 
-  it('SENIOR without a snapshot falls back to the 26% default', async () => {
+  it('SENIOR without a snapshot keeps the legacy 26%, not the 40% user default', async () => {
     const s = setup({ rows: [income({ seniorSharePercent: null })] })
     await s.svc.createPayoutRequest(['tx-1'], user('SENIOR'))
     expect(s.requestValues).toHaveBeenCalledWith(
@@ -481,7 +481,7 @@ describe('PayoutRequestService.createPayoutRequest', () => {
 
   // AC 2 (SPEC-M-3): a SENIOR_INCOME on a project without a drop, as createSeniorIncome stamps it
   // (senior% 30, drop% 0), pays the company gross × (1 − senior% − drop%), money-exact. 30, not
-  // the 26 default (DEFAULT_SENIOR_SHARE_PERCENT, also the caller's own share): the payable must
+  // the legacy 26 fallback (LEGACY_SNAPSHOT_SENIOR_SHARE_PERCENT, also the caller's own share): the payable must
   // come from the row snapshot.
   it('AC 2: a non-drop SENIOR_INCOME pays the company gross × (1 − senior%)', async () => {
     const s = setup({

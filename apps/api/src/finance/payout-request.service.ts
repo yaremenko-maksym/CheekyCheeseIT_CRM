@@ -6,7 +6,7 @@ import { DatabaseService } from '../database/database.service'
 import { payoutRequests, projects, transactions, users } from '../database/schema'
 import type { DrizzleTx } from '../database/types'
 import { DEFAULT_DROP_SHARE_PERCENT } from './drop-share-resolver'
-import { DEFAULT_SENIOR_SHARE_PERCENT } from './drop-distribution.util'
+import { LEGACY_SNAPSHOT_SENIOR_SHARE_PERCENT } from './drop-distribution.util'
 import { NbuCurrencyService } from './nbu-currency.service'
 import { PayoutRequestReadService } from './payout-request-read.service'
 import { resolveTransactionDateWithPolicy } from './transaction-date-policy'
@@ -265,7 +265,7 @@ export class PayoutRequestService {
         // on the company account, then re-distributed to the senior on settle).
         const sharePercent = isDrop
           ? (tx.dropSharePercent ?? dropSharePercentFallback)
-          : (tx.seniorSharePercent ?? DEFAULT_SENIOR_SHARE_PERCENT)
+          : (tx.seniorSharePercent ?? LEGACY_SNAPSHOT_SENIOR_SHARE_PERCENT)
         // company's share = 1 - keptShare/100; integer arithmetic on the
         // scaled amount avoids per-iteration float drift.
         const companyShareMinor = Math.round((amountMinor * (100 - sharePercent)) / 100)

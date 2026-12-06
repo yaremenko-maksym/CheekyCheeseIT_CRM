@@ -113,7 +113,7 @@ export function ProjectShareInfo({
   const { t } = useLingui()
   const overrideRaw = project.seniorSharePercentOverride
   const hasOverride = overrideRaw !== null && overrideRaw !== undefined
-  const fallback = project.seniorSharePercentDefault ?? 26
+  const fallback = project.seniorSharePercentDefault ?? 40
   const effective = hasOverride ? overrideRaw : fallback
   const pending = project.pendingSeniorShare ?? null
   const audience = pendingShareAudience(viewerId, pending)

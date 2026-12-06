@@ -2,7 +2,7 @@ import { useLingui } from '@lingui/react/macro'
 import { i18n } from '@lingui/core'
 import type { FieldApi } from '@tanstack/react-form'
 import type { ItDomain } from '@crm/shared'
-import { createProjectSchema, IT_DOMAINS } from '@crm/shared'
+import { createProjectSchema, DROP_PROJECT_SENIOR_SHARE_PERCENT, IT_DOMAINS } from '@crm/shared'
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
 import {
@@ -16,6 +16,7 @@ import {
 } from '@/components/ui/crm-dialog'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import { ShareSlider } from '@/components/ui/share-slider'
 import { ImageUploadField } from '@/components/ui/image-upload-field'
 import { AmountCurrencyInput, type Currency } from '@/components/ui/amount-currency-input'
 import {
@@ -65,6 +66,8 @@ interface ProjectCreateDialogProps {
   createForm: ReturnType<typeof useCreateProjectForm>['createForm']
   createMutation: ReturnType<typeof useCreateProjectForm>['createMutation']
   canEditPaymentType: boolean
+  /** ADMIN / MANAGER: may set the senior share of a drop-project at create. */
+  canEditSeniorShare: boolean
   seniorUsers: OptionUser[]
   dropUsers: OptionUser[]
 }
@@ -75,10 +78,12 @@ export function ProjectCreateDialog({
   createForm,
   createMutation,
   canEditPaymentType,
+  canEditSeniorShare,
   seniorUsers,
   dropUsers,
 }: ProjectCreateDialogProps) {
   const { t } = useLingui()
+  const dropSeniorPct = DROP_PROJECT_SENIOR_SHARE_PERCENT
   return (
     <Dialog
       open={showCreate}
@@ -265,6 +270,43 @@ export function ProjectCreateDialog({
                 )}
               </createForm.Field>
             )}
+
+            {/* Owner decision 2026-12-06: a drop-project's senior share defaults to 20%.
+                Field-scoped RBAC mirrors the backend: only ADMIN / MANAGER may send the
+                override; anyone else sees the default read-only and the server applies it. */}
+            <createForm.Subscribe selector={(s: { values: { dropId: string } }) => s.values.dropId}>
+              {(dropId: string) =>
+                dropId.trim() ? (
+                  <div className="space-y-1.5" data-testid="create-project-senior-share-section">
+                    <Label>{t`Частка сеньйора (%)`}</Label>
+                    {canEditSeniorShare ? (
+                      <createForm.Field name="seniorSharePercentOverride">
+                        {(field: AnyField) => (
+                          <ShareSlider
+                            value={field.state.value as number}
+                            min={0}
+                            max={100}
+                            onChange={(v) => field.handleChange(v)}
+                            onBlur={field.handleBlur}
+                            inputTestId="create-project-senior-share"
+                          />
+                        )}
+                      </createForm.Field>
+                    ) : (
+                      <p
+                        className="text-sm font-medium tabular-nums"
+                        data-testid="create-project-senior-share-readonly"
+                      >
+                        {dropSeniorPct}%
+                      </p>
+                    )}
+                    <p className="text-xs text-muted-foreground">
+                      {t`Для проєкту з дропом частка сеньйора за замовчуванням — ${dropSeniorPct}%.`}
+                    </p>
+                  </div>
+                ) : null
+              }
+            </createForm.Subscribe>
 
             <createForm.Subscribe
               selector={(s: { values: { rate: number; currency: string } }) => ({

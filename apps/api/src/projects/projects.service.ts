@@ -15,7 +15,11 @@ import type {
   SessionUser,
   UpdateProjectDto,
 } from '@crm/shared'
-import { NOTIFICATION_TITLES, projectPaymentTypeSchema } from '@crm/shared'
+import {
+  DROP_PROJECT_SENIOR_SHARE_PERCENT,
+  NOTIFICATION_TITLES,
+  projectPaymentTypeSchema,
+} from '@crm/shared'
 import { apiError } from '../common/api-error'
 import { NotificationsService } from '../notifications/notifications.service'
 import { ApprovalsService } from '../approvals/approvals.service'
@@ -313,9 +317,6 @@ export class ProjectsService {
       )
     }
 
-    const override =
-      data.seniorSharePercentOverride === undefined ? null : data.seniorSharePercentOverride
-
     // task-drop-share-override-and-receiver (D6). Per-project drop override,
     // stored raw (mirrors the senior override at create time — implicit-null
     // reset only applies on update). null = use the drop's global default.
@@ -334,6 +335,16 @@ export class ProjectsService {
     // `undefined`/`null` = regular senior-project (no drop). Reject any other
     // role to keep the FK invariant (`projects.dropId` → users WHERE role=DROP).
     const resolvedDropId = await resolveActiveDropId(this.db.db, data.dropId)
+
+    // Owner decision 2026-12-06: a drop-project without an explicit senior share starts at
+    // DROP_PROJECT_SENIOR_SHARE_PERCENT. Applied after the finance-field gate, so an HR create
+    // (which may not send the key) still gets it. An explicit value, null included, wins.
+    const override =
+      data.seniorSharePercentOverride !== undefined
+        ? data.seniorSharePercentOverride
+        : resolvedDropId
+          ? DROP_PROJECT_SENIOR_SHARE_PERCENT
+          : null
 
     // A MANAGER's project is his; any other creator's project gets the manager of the senior's /
     // drop's team (none or two different ones: NULL, ADMIN assigns).
@@ -445,7 +456,7 @@ export class ProjectsService {
     // Mirror to project_finance_settings so the existing
     // transactions.service.ts SENIOR_INCOME calc keeps reading the same
     // effective value via `project.financeSettings.seniorSharePercentOverride`.
-    if (project && data.seniorSharePercentOverride !== undefined) {
+    if (project && (data.seniorSharePercentOverride !== undefined || override !== null)) {
       await this.shareChange.syncFinanceSettingsOverride(project.id, override, currentUser.id)
     }
 

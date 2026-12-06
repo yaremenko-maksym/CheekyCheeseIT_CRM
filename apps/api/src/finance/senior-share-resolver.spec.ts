@@ -116,13 +116,13 @@ describe('resolveSeniorShare', () => {
     expect(result.source).toBe('USER_DEFAULT')
   })
 
-  it('falls back to 26 when senior.seniorSharePercent is null', () => {
+  it('falls back to 40 when senior.seniorSharePercent is null', () => {
     const result = resolveSeniorShare(
       { seniorSharePercentOverride: null },
       { seniorSharePercent: null },
       [],
     )
-    expect(result.value).toBe(26)
+    expect(result.value).toBe(40)
     expect(result.source).toBe('USER_DEFAULT')
   })
 })

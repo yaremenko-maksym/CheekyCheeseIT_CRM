@@ -31,9 +31,11 @@ let dialogOpen = true
 
 function Harness({
   canEditPaymentType,
+  canEditSeniorShare,
   dropUsers,
 }: {
   canEditPaymentType: boolean
+  canEditSeniorShare: boolean
   dropUsers: { id: string; displayName: string }[]
 }) {
   const [showCreate, setShow] = useState(true)
@@ -43,6 +45,7 @@ function Harness({
   }
   const { createForm, createMutation } = useCreateProjectForm({
     canEditPaymentType,
+    canEditSeniorShare,
     setShowCreate,
   })
   formHandle = createForm
@@ -53,13 +56,20 @@ function Harness({
       createForm={createForm}
       createMutation={createMutation}
       canEditPaymentType={canEditPaymentType}
+      canEditSeniorShare={canEditSeniorShare}
       seniorUsers={SENIORS}
       dropUsers={dropUsers}
     />
   )
 }
 
-function mount(opts: { canEditPaymentType?: boolean; dropUsers?: typeof DROPS } = {}) {
+function mount(
+  opts: {
+    canEditPaymentType?: boolean
+    canEditSeniorShare?: boolean
+    dropUsers?: typeof DROPS
+  } = {},
+) {
   const qc = new QueryClient({ defaultOptions: { mutations: { retry: false } } })
   const invalidate = vi.spyOn(qc, 'invalidateQueries')
   render(
@@ -67,6 +77,7 @@ function mount(opts: { canEditPaymentType?: boolean; dropUsers?: typeof DROPS } 
       <I18nTestProvider>
         <Harness
           canEditPaymentType={opts.canEditPaymentType ?? true}
+          canEditSeniorShare={opts.canEditSeniorShare ?? true}
           dropUsers={opts.dropUsers ?? []}
         />
       </I18nTestProvider>
@@ -336,6 +347,64 @@ describe('ProjectCreateDialog + useCreateProjectForm', () => {
     setValue('dropId', '   ')
     const body = await submitAndGetBody()
     expect('dropId' in body).toBe(false)
+  })
+
+  // Owner decision 2026-12-06: a drop-project's senior share defaults to 20%.
+  it('a chosen drop shows the senior share at 20 and sends it as the override', async () => {
+    mount({ dropUsers: DROPS })
+    fillRequired()
+    expect(screen.queryByTestId('create-project-senior-share')).toBeNull()
+    fireEvent.change(screen.getByTestId('create-project-drop-select'), {
+      target: { value: DROP_ID },
+    })
+    expect(screen.getByTestId('create-project-senior-share')).toHaveValue(20)
+    expect(
+      within(screen.getByTestId('create-project-senior-share-section')).getByText(
+        'Частка сеньйора (%)',
+      ),
+    ).toBeInTheDocument()
+    expect(
+      screen.getByText('Для проєкту з дропом частка сеньйора за замовчуванням — 20%.'),
+    ).toBeInTheDocument()
+    const body = await submitAndGetBody()
+    expect(body.dropId).toBe(DROP_ID)
+    expect(body.seniorSharePercentOverride).toBe(20)
+  })
+
+  it('sends the senior share the creator moved the slider to', async () => {
+    mount({ dropUsers: DROPS })
+    fillRequired()
+    setValue('dropId', DROP_ID)
+    fireEvent.change(screen.getByTestId('create-project-senior-share'), {
+      target: { value: '25' },
+    })
+    expect(screen.getByTestId('create-project-senior-share')).toHaveValue(25)
+    const body = await submitAndGetBody()
+    expect(body.seniorSharePercentOverride).toBe(25)
+  })
+
+  it('a whitespace-only dropId shows no senior share section', () => {
+    mount({ dropUsers: DROPS })
+    setValue('dropId', '   ')
+    expect(screen.queryByTestId('create-project-senior-share-section')).toBeNull()
+  })
+
+  it('without a drop sends no senior share override', async () => {
+    mount({ dropUsers: DROPS })
+    fillRequired()
+    const body = await submitAndGetBody()
+    expect('seniorSharePercentOverride' in body).toBe(false)
+  })
+
+  it('a viewer who may not set the share sees 20% read-only and sends no override', async () => {
+    mount({ dropUsers: DROPS, canEditSeniorShare: false })
+    fillRequired()
+    setValue('dropId', DROP_ID)
+    expect(screen.queryByTestId('create-project-senior-share')).toBeNull()
+    expect(screen.getByTestId('create-project-senior-share-readonly')).toHaveTextContent('20%')
+    const body = await submitAndGetBody()
+    expect(body.dropId).toBe(DROP_ID)
+    expect('seniorSharePercentOverride' in body).toBe(false)
   })
 
   it('has no drop select when there are no drop users', () => {

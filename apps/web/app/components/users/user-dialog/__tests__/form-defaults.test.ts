@@ -142,8 +142,8 @@ describe('buildUserDialogDefaults', () => {
       displayName: 'Bob',
       role: 'JUNIOR',
       paymentMethod: 'BANK_UAH_FOP',
-      // Edit of an existing user: the old 26 fallback is untouched, never the new-senior 40.
-      seniorSharePercent: 26,
+      // Edit of an existing user with no stored share: the user-level fallback is 40 (owner 2026-12-06).
+      seniorSharePercent: 40,
     })
   })
 

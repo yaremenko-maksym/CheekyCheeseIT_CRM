@@ -81,6 +81,8 @@ test.describe('Drop-project create — UI flow (AC5)', () => {
       const dropSelect = dialog.getByTestId('create-project-drop-select')
       await expect(dropSelect).toBeVisible({ timeout: 5_000 })
       await dropSelect.selectOption(dropId)
+      // A drop-project's senior share defaults to 20% in the create form (owner 2026-12-06).
+      await expect(dialog.getByTestId('create-project-senior-share')).toHaveValue('20')
 
       // Rate — keep currency as default USDT, just type the rate.
       // The AmountCurrencyInput uses placeholder="5000" — find by placeholder.
@@ -117,11 +119,11 @@ test.describe('Drop-project create — UI flow (AC5)', () => {
       const breakdown = page.getByTestId('project-drop-distribution')
       await expect(breakdown).toBeVisible({ timeout: 10_000 })
 
-      // Spec §8.1 canonical: senior 26%, drop 5%, partners 50-50 of $345 each
-      // on a $1000 income. Senior share defaults to 26 from the seed.
-      await expect(breakdown.getByTestId('dist-senior-share')).toContainText('$260')
+      // On a $1000 income: the drop-project senior override 20% -> $200, drop 5% -> $50,
+      // partners split the remaining $750 -> $375 each.
+      await expect(breakdown.getByTestId('dist-senior-share')).toContainText('$200')
       await expect(breakdown.getByTestId('dist-drop-share')).toContainText('$50')
-      await expect(breakdown.getByTestId('dist-partner-share')).toContainText('$345')
+      await expect(breakdown.getByTestId('dist-partner-share')).toContainText('$375')
 
       // Backend sanity (REST) — drop id matches.
       const projectRes = await page.request.get(`${REAL_API}/projects/${created.id}`)
