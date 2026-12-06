@@ -771,8 +771,10 @@ alone and counted. Its backup table `_retained_iou_close_backup_20261206` is cre
 **When it runs.** In `scripts/devops/deploy-stack-on-vps.sh`, after the container swap and the health
 gate, before the final privileges check. One transaction with `lock_timeout` 5 s. On a first run it locks
 the rows it reads in the live API's order: obligations first (`ORDER BY id FOR UPDATE`), then
-transactions (`ORDER BY id FOR UPDATE`), in two statements, so it cannot deadlock with a settle or an
-edit cascade. Any failure (a lock wait over 5 s, a count mismatch) rolls everything back and fails the
+transactions (`ORDER BY id FOR UPDATE`), in two statements — the same order as `settleObligationInTx`
+and the edit cascade (obligations, then transactions, each by id). That ordering is checked by review,
+not by a test; the only executed lock test is the `lock_timeout` failure (55P03) while a live
+transaction holds a row the close reads. Any failure (a lock wait over 5 s, a count mismatch) rolls everything back and fails the
 deploy, so retry the deploy.
 
 **When it is skipped.**
@@ -838,6 +840,7 @@ transaction; the first that matches, in this order, wins — the same order as t
 - `CURRENCY_MISMATCH`: an open, untouched IOU not in USDT (the kept amount is USDT); not closed.
 - `OBLIGATION_AMOUNT_MISMATCH`: an open, untouched USDT IOU whose obligation amount differs from its transaction amount; not closed.
 - `UNLINKED_PAID_SIBLING`: the payer has a money-touched company IOU with no payout link (settled before the link existed), so the sibling rule cannot see it; none of that payer's IOUs is closed.
+- `UNLINKED_PAID`: a money-touched company IOU with no payout link — the row that makes its payer's IOUs `UNLINKED_PAID_SIBLING`; listing only, the close never writes it.
 - `SIBLING_NOT_CLOSABLE`: clean itself, but another payer IOU of the same payout request is not clean (money touched, legacy, another currency, amount mismatch); not closed.
 - `KEPT_MISMATCH`: the sum of the payer's clean IOUs of the payout request differs from the kept amount by more than one cent (±0.01 inclusive still closes); not closed.
 - `PAYER_UNRESOLVED`: an open company IOU with no payout link, so the payer is unknown; never touched.
