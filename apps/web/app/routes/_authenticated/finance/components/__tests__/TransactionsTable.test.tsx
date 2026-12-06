@@ -439,6 +439,7 @@ describe('TransactionsTable', () => {
       transactions: [a],
       loading: false,
       role: 'ADMIN',
+      canCreate: true,
       rates: undefined,
       onDetail: noop,
       ...handlers,

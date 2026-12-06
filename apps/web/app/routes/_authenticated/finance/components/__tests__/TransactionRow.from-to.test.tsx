@@ -395,15 +395,15 @@ describe('TransactionRow — MANAGER parties cell (QA-LOW-3)', () => {
   const adminIncome = { ...stripped, type: 'ADMIN_INCOME' as const }
 
   it('MANAGER: an ADMIN_INCOME row shows the project link', () => {
-    renderRow(adminIncome, 'MANAGER')
-    expect(screen.getByRole('link', { name: 'Acme' })).toHaveAttribute(
-      'href',
-      '/projects/88888888-8888-4888-8888-888888888888',
-    )
+    const { container } = renderRow(adminIncome, 'MANAGER')
+    // The mocked router Link renders a bare <a> carrying `to`, not `href`.
+    // eslint-disable-next-line testing-library/no-container, testing-library/no-node-access
+    expect(container.querySelector('a[to="/projects/$projectId"]')).toHaveTextContent('Acme')
   })
 
   it('ADMIN: an ADMIN_INCOME row still has no project link under the party pair', () => {
-    renderRow(adminIncome, 'ADMIN')
-    expect(screen.queryByRole('link', { name: 'Acme' })).not.toBeInTheDocument()
+    const { container } = renderRow(adminIncome, 'ADMIN')
+    // eslint-disable-next-line testing-library/no-container, testing-library/no-node-access
+    expect(container.querySelector('a[to="/projects/$projectId"]')).toBeNull()
   })
 })

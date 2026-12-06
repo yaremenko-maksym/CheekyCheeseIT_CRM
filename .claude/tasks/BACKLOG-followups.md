@@ -9178,3 +9178,25 @@ behaviour change.
 and after the split.
 
 Sources: PR #1601 review round 1 (SPEC-L-4); item 379.
+
+## 511. `GET /transactions/:id` with a non-UUID id answers 500 instead of 400 (2026-12-06)
+
+**Open (low, Coder).** A request for a single transaction whose id is not a UUID answers 500 for every role (QA
+measured it as ADMIN and MANAGER); the cause is not yet traced. The id is a path parameter at a trust boundary: validate
+it as a UUID before the read (the way other `:id` routes parse their params) and answer 400 with the shared
+validation error envelope.
+**Verify:** `GET /transactions/not-a-uuid` answers 400 for ADMIN and for MANAGER; a well-formed unknown UUID still
+answers 404; a unit test covers the parse.
+
+Sources: PR #1601 QA review round 3 (pre-existing, both roles).
+
+## 512. `/finance` touch targets under 44 px at 390 px width (2026-12-06)
+
+**Open (low, Coder + ui-ux-designer).** On a 390 px viewport the `/finance` filter buttons are 32 px high and the
+project links under the party cell are 16 px high, below the 44 px mobile target of `responsive-design.md`. The
+defect is the same for every role. Raise the hit area on mobile (padding or a larger hit box, not a larger font)
+without changing the laptop and large layouts.
+**Verify:** at 390 px every `/finance` filter button and project link has a hit area of at least 44 × 44 px
+(Playwright bounding box); at 1440 px the table layout is unchanged.
+
+Sources: PR #1601 QA review round 3 (pre-existing).
