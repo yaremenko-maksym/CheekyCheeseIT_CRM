@@ -15,10 +15,11 @@ import {
 const MGR = 'mgr-1'
 
 describe('managerMoneyScope', () => {
-  const { sql, params } = compileWhere(managerMoneyScope(MGR))
+  // Compiled inside each test: a describe-level call runs at collection, outside per-test coverage.
+  const compiled = () => compileWhere(managerMoneyScope(MGR))
 
   it('binds the cutoff, his id for the snapshot and both party columns, and the type lists', () => {
-    expect(params).toEqual([
+    expect(compiled().params).toEqual([
       '2026-11',
       MGR,
       ...MANAGER_SNAPSHOT_READ_TYPES,
@@ -31,6 +32,7 @@ describe('managerMoneyScope', () => {
   })
 
   it('keeps only rows after the cutoff and never a row of an archived project', () => {
+    const { sql } = compiled()
     expect(sql).toMatch(/"period_month" > \$1/)
     // The aliased form survives a relational findMany, which renames every column object to the
     // root alias (the integration spec caught `transactions.archived_at`).
@@ -40,15 +42,18 @@ describe('managerMoneyScope', () => {
   })
 
   it('reads a row by its manager snapshot, never by the project he manages now', () => {
+    const { sql } = compiled()
     expect(sql).toMatch(/"manager_id" = \$2/)
     expect(sql).not.toMatch(/"projects"\."manager_id"/)
   })
 
   it('an EXPENSE only with a project or settlement scope', () => {
+    const { sql } = compiled()
     expect(sql).toMatch(/"type" <> \$\d+ or "transactions"\."expense_scope" in/)
   })
 
   it('his own rows by sender or receiver', () => {
+    const { sql } = compiled()
     expect(sql).toMatch(/"sender_id" = \$\d+ or "transactions"\."receiver_id" = \$\d+/)
   })
 })

@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 
 import type { DrizzleTx } from '../database/types'
 import { pendingObligations, transactions } from '../database/schema'
+import { compileWhere } from './__test-helpers__/drizzle-where-introspection'
 import {
   hasIncomeCashRows,
   lockIncomeCashRowsForResnapshot,
@@ -13,11 +14,14 @@ import {
  * the linked IOU ids, the IOUs' obligations (locked), the IOU rows (locked).
  */
 function makeDbtx(answers: unknown[][]) {
-  const calls: { table: unknown; lock?: string }[] = []
+  const calls: { table: unknown; fields: string[]; lock?: string }[] = []
   let call = 0
-  const select = vi.fn(() => ({
+  const select = vi.fn((shape: Record<string, unknown>) => ({
     from: (table: unknown) => {
-      const entry: { table: unknown; lock?: string } = { table }
+      const entry: { table: unknown; fields: string[]; lock?: string } = {
+        table,
+        fields: Object.keys(shape),
+      }
       calls.push(entry)
       const rows = answers[call++] ?? []
       const result = Object.assign(Promise.resolve(rows), {
@@ -31,15 +35,24 @@ function makeDbtx(answers: unknown[][]) {
     },
   }))
   const sets: Record<string, unknown>[] = []
+  const updateWheres: unknown[] = []
   const update = vi.fn((table: unknown) => ({
     set: (set: Record<string, unknown>) => ({
-      where: () => {
+      where: (where: unknown) => {
+        updateWheres.push(where)
         sets.push({ table, ...set })
         return Promise.resolve([])
       },
     }),
   }))
-  return { dbtx: { select, update } as unknown as DrizzleTx, calls, sets, select, update }
+  return {
+    dbtx: { select, update } as unknown as DrizzleTx,
+    calls,
+    sets,
+    updateWheres,
+    select,
+    update,
+  }
 }
 
 function codeOf(error: unknown): { status: number; code: string } {
@@ -51,7 +64,7 @@ describe('lockIncomeCashRowsForResnapshot (AC 6)', () => {
   it('returns null and locks nothing when the edited row is itself an IOU', async () => {
     const { dbtx, calls } = makeDbtx([[{ id: 'obligation-of-the-row' }]])
     await expect(lockIncomeCashRowsForResnapshot(dbtx, 'tx')).resolves.toBeNull()
-    expect(calls).toEqual([{ table: pendingObligations }])
+    expect(calls).toEqual([{ table: pendingObligations, fields: ['id'] }])
   })
 
   it('an income with no IOUs: nothing to rewrite, nothing locked', async () => {
@@ -69,11 +82,22 @@ describe('lockIncomeCashRowsForResnapshot (AC 6)', () => {
     ])
     await expect(lockIncomeCashRowsForResnapshot(dbtx, 'tx')).resolves.toEqual(['iou-1', 'iou-2'])
     expect(calls).toEqual([
-      { table: pendingObligations },
-      { table: transactions },
-      { table: pendingObligations, lock: 'update' },
-      { table: transactions, lock: 'update' },
+      { table: pendingObligations, fields: ['id'] },
+      { table: transactions, fields: ['id'] },
+      { table: pendingObligations, fields: ['status'], lock: 'update' },
+      { table: transactions, fields: ['status'], lock: 'update' },
     ])
+  })
+
+  it('one IOU row already PAID among unpaid ones is enough to refuse', async () => {
+    const { dbtx } = makeDbtx([
+      [],
+      [{ id: 'iou-1' }, { id: 'iou-2' }],
+      [{ status: 'PENDING' }, { status: 'PENDING' }],
+      [{ status: 'PENDING_PAYMENT' }, { status: 'PAID' }],
+    ])
+    const error = await lockIncomeCashRowsForResnapshot(dbtx, 'tx').catch((e: unknown) => e)
+    expect(codeOf(error).code).toBe('FINANCE_EDIT_INCOME_CASH_SETTLED')
   })
 
   it.each([
@@ -113,8 +137,8 @@ describe('resnapshotIncomeCashRows (AC 6)', () => {
   })
 
   it('writes the three snapshot columns onto the transactions rows', async () => {
-    const { dbtx, sets } = makeDbtx([])
-    await resnapshotIncomeCashRows(dbtx, ['iou-1'], {
+    const { dbtx, sets, updateWheres } = makeDbtx([])
+    await resnapshotIncomeCashRows(dbtx, ['iou-1', 'iou-2'], {
       managerId: 'm',
       managerSharePercent: 25,
       managerSharePercentSource: 'USER_DEFAULT',
@@ -127,6 +151,8 @@ describe('resnapshotIncomeCashRows (AC 6)', () => {
       managerSharePercentSource: 'USER_DEFAULT',
     })
     expect(sets[0]!.updatedAt).toBeInstanceOf(Date)
+    // only the locked IOU rows
+    expect(compileWhere(updateWheres[0]).params).toEqual(['iou-1', 'iou-2'])
   })
 })
 

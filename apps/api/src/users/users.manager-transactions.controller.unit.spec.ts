@@ -39,6 +39,16 @@ describe('UsersController.getUserTransactions — MANAGER (PR 7a)', () => {
     expect(tx.findAll).toHaveBeenCalledWith(MANAGER, { partyUserId: 'mgr-1' })
   })
 
+  it('himself, with no transactions service wired: an empty list, never a crash', async () => {
+    const bare = new UsersController(
+      {} as unknown as UsersService,
+      {} as unknown as AuditLogService,
+      access as unknown as UsersAccessService,
+      {} as unknown as PersonalEmailInviteMailerService,
+    )
+    await expect(bare.getUserTransactions('mgr-1', MANAGER)).resolves.toEqual([])
+  })
+
   it('a user in his people scope is still 403 (no counterparty oracle)', async () => {
     await expect(controller.getUserTransactions('junior-1', MANAGER)).rejects.toBeInstanceOf(
       ForbiddenException,

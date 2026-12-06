@@ -69,7 +69,7 @@ describe('/finance — route guard', () => {
     navigateMock.mockReset()
   })
 
-  it.each<SessionUser['role']>(['ADMIN', 'SENIOR', 'HR', 'DROP', 'JUNIOR'])(
+  it.each<SessionUser['role']>(['ADMIN', 'SENIOR', 'HR', 'DROP', 'JUNIOR', 'MANAGER'])(
     '%s is admitted (no redirect)',
     (role) => {
       renderPage(role)
@@ -89,11 +89,14 @@ describe('/finance — «Нова транзакція» visibility', () => {
     expect(await screen.findByTestId(CREATE)).toBeInTheDocument()
   })
 
-  it('JUNIOR does not see the create button', async () => {
-    renderPage('JUNIOR')
-    await waitFor(() => expect(screen.getByTestId('finance-page')).toBeInTheDocument())
-    expect(screen.queryByTestId(CREATE)).not.toBeInTheDocument()
-  })
+  it.each<SessionUser['role']>(['JUNIOR', 'MANAGER'])(
+    '%s does not see the create button',
+    async (role) => {
+      renderPage(role)
+      await waitFor(() => expect(screen.getByTestId('finance-page')).toBeInTheDocument())
+      expect(screen.queryByTestId(CREATE)).not.toBeInTheDocument()
+    },
+  )
 
   // No user yet: the guard does not deny (nothing to check), so the shared
   // table renders, and it must not offer a create action to nobody.

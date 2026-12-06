@@ -478,6 +478,7 @@ export class AdminEditService {
               { periodMonthMoved, salaryMonth: data.salaryMonth },
             )
           : null
+        // Stryker disable next-line OptionalChaining: `managerShare` is resolved only when `cashRowIds` is set, so this `?.` never short-circuits; it exists for the type checker
         if (managerShare && cashRowIds?.length) {
           await resnapshotIncomeCashRows(dbtx, cashRowIds, managerShare.patch)
         }

@@ -48,7 +48,7 @@ function row(over: Record<string, unknown> = {}) {
 function stubDb(txRow: unknown, inScope = true) {
   const findFirst = vi.fn().mockResolvedValueOnce(txRow)
   const wheres: unknown[] = []
-  const select = vi.fn(() => ({
+  const select = vi.fn((_shape: Record<string, unknown>) => ({
     from: () => ({
       where: (where: unknown) => {
         wheres.push(where)
@@ -78,9 +78,10 @@ describe('loadTransactionForViewer — MANAGER', () => {
   )
 
   it('asks exactly "this row, inside his money scope"', async () => {
-    const { db, wheres } = stubDb(row())
+    const { db, wheres, select } = stubDb(row())
     await loadTransactionForViewer(db, 'tx-1', manager)
     expect(wheres).toHaveLength(1)
+    expect(Object.keys(select.mock.calls[0]![0])).toEqual(['id'])
     expect(compileWhere(wheres[0])).toEqual(
       compileWhere(and(eq(transactions.id, 'tx-1'), managerMoneyScope('mgr-1'))),
     )
