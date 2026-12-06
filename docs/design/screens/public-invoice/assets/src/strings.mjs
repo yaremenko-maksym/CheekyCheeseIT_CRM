@@ -42,13 +42,12 @@ export async function checkStrings(page, { lang }) {
     Object.values(counts).every((count) => count === 0),
     JSON.stringify(counts),
   )
+  // SOL-D-21: the expected «{count}» is the number of signature rows the frame draws, not the heading's own number.
+  const drawn = String(await page.locator('.signature').count())
   for (const [key, text] of items) {
     assert.equal(
       text,
-      strings[key]?.[lang === 'uk' ? 0 : 1].replace(
-        '{count}',
-        text.includes('(1 ') || text.includes('(1 of') ? '1' : '2',
-      ),
+      strings[key]?.[lang === 'uk' ? 0 : 1].replace('{count}', drawn),
       `Unmapped copy: ${text}`,
     )
     assert(!/[ыэъё]/i.test(text), `Unexpected copy: ${text}`)
