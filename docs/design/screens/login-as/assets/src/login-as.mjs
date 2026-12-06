@@ -86,8 +86,8 @@ const count = (n) =>
 function row([name, email, role], w, i) {
   const phone = w < 640
   const pill = c(role, 'span', 'class="pill"')
-  // Owner R13: a specific verb that reads finished, «Увійти»; the aria-label names the person.
-  const label = 'enter'
+  // R13 covers the confirm button only; the row keeps today's labels (phone «Увійти», wider «Увійти як»).
+  const label = phone ? 'enter' : 'enterAs'
   const b = `<button type="button" class="btn secondary sm" aria-label="${S.enterAs[0]} ${name}" style="width:100%;${touchOf(w) ? '' : 'min-height:32px'}">${c(label)}</button>`
   if (phone)
     return `<div class="urow ph" data-trow><span class="av" aria-hidden="true">${fx(initials(name))}</span><div class="col" style="gap:2px;min-width:0">${fx(name, 'class="nm"')}${fx(email, 'class="em"')}<div style="margin-top:4px">${pill}</div></div><div>${b}</div></div>`

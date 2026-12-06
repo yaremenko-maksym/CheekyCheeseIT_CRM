@@ -127,8 +127,8 @@ export function tabletFrame(
   <div class="row grow" style="align-items:stretch;min-height:0;position:relative">${rail(role, h, active)}
   <section aria-label="${title}" class="col grow" style="min-width:0;flex:1 1 0">
   <div class="row" style="height:56px;padding:0 8px 0 16px;flex:none"><h1 class="grow t-title" style="margin:0">${title}</h1><button type="button" class="iconbtn" aria-label="Сповіщення, 2 нові">${icon('bell', { size: 22 })}<i class="dot"></i></button></div>
-  ${head}<div data-screen class="col" style="flex:1;min-height:0;overflow:hidden;align-self:stretch;max-width:${maxW}">${body}</div></section></div>
-  <div class="homebar" style="width:180px"></div>${overlay}</div>`
+  ${head}<div data-screen class="col" style="flex:1;min-height:0;overflow:hidden;align-self:stretch;max-width:${maxW}">${body}</div></section>${overlay}</div>
+  <div class="homebar" style="width:180px"></div></div>`
 }
 
 // ---------- Desktop (>= 1024): sidebar + header ----------

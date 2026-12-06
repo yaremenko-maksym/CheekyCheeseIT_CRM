@@ -15,10 +15,10 @@ after success and the «Ви увійшли як» banner stay exactly as today.
 - A1: the search placeholder «Пошук за іменем, email, telegram…» becomes «Ім'я, email або telegram»,
   and the pending label «Входимо…» becomes «Входимо» (owner rule: no «…» in UI). The confirm text keeps
   its meaning with a full stop in place of the dash (owner rule: no «—»). Copy only; no behaviour change.
-- Owner R13: the row button and the confirm's primary button read «Увійти» on every class (a specific
-  verb; «Увійти як» alone reads unfinished, and the dialog title already names the person). The accessible
-  name of a row button is «Увійти як {name}». «Входимо» shows only while the request runs (`pending`), in
-  the same button width. Today's code shows «Увійти як» at ≥ 640: a copy change for the coder.
+- Owner R13 (the confirm, #874 #875 #906): the confirm's primary button reads «Увійти» on every class (a
+  specific verb; the dialog title already names the person); «Входимо» shows only while the request runs
+  (`pending`), in the same button width. The list row keeps today's labels: «Увійти» on the phone, «Увійти як»
+  from 640; the accessible name of a row button is «Увійти як {name}».
 - Owner R14: on the phone the email stays on one line, cut with an ellipsis (the full email stays in the
   DOM for screen readers); this is the owner's explicit exception to the no-truncation rule for this row.
   The role pill sits under the email, on the same left edge, in every row (a pill after a wrapping name
