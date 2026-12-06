@@ -112,8 +112,8 @@ project (§4.4), so they show on the manager's report, not on a project line.
   snapshotted on each `DROP_INCOME` at declaration can differ from the IOUs after a share change or in a mixed-%
   batch. Rule: the drop payout sizes each income's cut from that income row's own snapshots, so row and IOU agree;
   a test with a share change between declaration and payout.
-- Junior salary and project expense rows count when booked (not when paid), with the same accepted /
-  not-deleted rule.
+- Project expense rows count when booked (not when paid); a junior salary row counts only once accepted, never
+  while `PENDING` (owner decision D1, 2026-12-06). Both follow the same accepted / not-deleted rule.
 - Rows that never enter the profit layer: dividends, `DIVIDEND_TAX`, `COMPANY_DEPOSIT`, HR salaries, general
   expenses, manager-settlement expenses (§4.5, charged directly in §4.6), legacy `PAYOUT_ADMIN`.
 
