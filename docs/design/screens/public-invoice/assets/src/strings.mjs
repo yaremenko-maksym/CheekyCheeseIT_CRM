@@ -2,8 +2,18 @@ import assert from 'node:assert/strict'
 import { strings } from './public-invoice.mjs'
 
 export function checkTable(markdown) {
+  // Prettier pads table cells, so compare trimmed cells, not the raw line.
+  const rows = markdown.split('\n').map((l) =>
+    l
+      .split('|')
+      .slice(1, -1)
+      .map((c) => c.trim()),
+  )
   for (const [key, [uk, en]] of Object.entries(strings)) {
-    assert(markdown.includes(`| \`${key}\` | ${uk} | ${en} |`), `Missing Strings row: ${key}`)
+    assert(
+      rows.some((c) => c[0] === `\`${key}\`` && c[1] === uk && c[2] === en),
+      `Missing Strings row: ${key}`,
+    )
   }
   return Object.keys(strings).length
 }

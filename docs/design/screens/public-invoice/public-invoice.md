@@ -49,7 +49,7 @@ One public document tree and one query across breakpoints. CSS changes the signa
 | `valid`, `valid-salary`       | Signed status, amount/currency, type, full ID, signature count and rows, system attribution and check time. Keep the time of the successful check stable across the interaction and in print. The status describes the API result. It makes no byte-level claim about a PDF the recipient has outside this page. |
 | `loading`                     | Matching geometry with neutral skeletons. Keep actions invisible and inert. Announce the loading message once and mark the result region busy.                                                                                                                                                                   |
 | `unavailable`                 | Generic response for 400 malformed link or 404, including missing, unsigned and revoked. No amount, signature fields, check time or actions. Advise checking the link or asking its sender for a current link.                                                                                                   |
-| `network`                     | Same surface for offline or a failed connection. Offer an in-place Retry with no automatic request loop.                                                                                                                                                                                                         |
+| `network`                     | Немає з’єднання                                                                                                                                                                                                                                                                                                  | No connection |
 | `service-error`               | For other unsuccessful statuses or unusable response data, show a localized generic failure and Retry. Insufficient legacy payout data may stay unavailable after retry. Keep backend messages and response data out of the notice.                                                                              |
 | `share-copied`, `share-error` | Overlay feedback in the foundation toast slot and keep the document and action surface stable.                                                                                                                                                                                                                   |
 | `print-a4`                    | Print the same successful document with print styles. Use `@page` A4 and 16 mm margins. Print from the existing successful view without a second API request.                                                                                                                                                    |
@@ -88,6 +88,15 @@ Every name resolves to a PNG in `assets/public-invoice/`.
 
 Run `node assets/src/render.mjs` from this directory with workspace dependencies installed. The same generator supports a frame-name substring argument. It runs geometry, contrast, visible-copy and fixture checks and renders each A4 reference to a one-page PDF in memory. The two signatures in the sample are company and counterparty, with invented counterparty details, hash, ID, dates and amount. The specimen times use a reader in Kyiv. The live route keeps the reader-local behavior of the existing date formatter.
 
+## Owner decisions (2026-12-05)
+
+- Type: «Акт виконаних робіт (дохід сеньйора)» stays as is.
+- Footer by status: «Перевірено системою CheekyCheeseIT CRM» (`checked`) only when the invoice is fully signed;
+  while a signature is still awaited the footer reads «Дані з CheekyCheeseIT CRM» (`checkedPending`) with the same
+  time stamp. The frames draw the fully signed invoice only, so `checkedPending` has no frame.
+- Small strings accepted: «Хеш PDF» (no «(8)»), en «No connection», en «Signed on», and a clearer service error
+  «Сервіс перевірки тимчасово недоступний». The copy-reviewer checks the final strings in code.
+
 ## Open questions
 
 - **Mixed currency and public amounts.** The API flag is already returned and unused in the current UI. Keep it out of the design until the existing product/legal decision (backlog item 83) settles how a legacy mixed-currency payout should be described.
@@ -110,11 +119,12 @@ Translate via Lingui in implementation. Locale-format amounts and dates using th
 | `signatures`      | Підписи ({count} з 2)                                                                           | Signatures ({count} of 2)                                                |
 | `party`           | Сторона                                                                                         | Party                                                                    |
 | `signer`          | Підписант                                                                                       | Signer                                                                   |
-| `signed`          | Дата підпису                                                                                    | Signed at                                                                |
-| `hash`            | Хеш PDF (8)                                                                                     | PDF hash (8)                                                             |
+| `signed`          | Дата підпису                                                                                    | Signed on                                                                |
+| `hash`            | Хеш PDF                                                                                         | PDF hash                                                                 |
 | `company`         | Компанія                                                                                        | Company                                                                  |
 | `counterparty`    | Контрагент                                                                                      | Counterparty                                                             |
 | `checked`         | Перевірено системою CheekyCheeseIT CRM                                                          | Verified by CheekyCheeseIT CRM                                           |
+| `checkedPending`  | Дані з CheekyCheeseIT CRM                                                                       | Data from CheekyCheeseIT CRM                                             |
 | `share`           | Поділитися                                                                                      | Share                                                                    |
 | `print`           | Друк                                                                                            | Print                                                                    |
 | `loading`         | Перевіряємо рахунок                                                                             | Verifying invoice                                                        |
@@ -122,7 +132,7 @@ Translate via Lingui in implementation. Locale-format amounts and dates using th
 | `unavailableHelp` | Перевірте посилання або QR-код. За потреби попросіть відправника надіслати актуальне посилання. | Check the link or QR code. If needed, ask the sender for a current link. |
 | `network`         | Немає з’єднання                                                                                 | Connection unavailable                                                   |
 | `networkHelp`     | Перевірте інтернет-з’єднання та спробуйте ще раз.                                               | Check your internet connection and try again.                            |
-| `serviceError`    | Не вдалося перевірити рахунок                                                                   | Could not verify the invoice                                             |
+| `serviceError`    | Сервіс перевірки тимчасово недоступний                                                          | The verification service is temporarily unavailable                      |
 | `serviceHelp`     | Спробуйте ще раз пізніше.                                                                       | Try again later.                                                         |
 | `retry`           | Повторити                                                                                       | Try again                                                                |
 | `copied`          | Посилання скопійовано                                                                           | Link copied                                                              |
