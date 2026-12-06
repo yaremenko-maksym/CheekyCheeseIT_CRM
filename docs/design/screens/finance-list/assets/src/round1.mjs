@@ -1,7 +1,7 @@
 // Finance list (Task 1.2), council rounds 1 and 2: the frames the rounds added (month filter, row
 // writes, cached refetch failure, tablet two panes and side panels, coarse pointer, end of list,
 // desktop detail) and `assertFixtures()`, which fails the render when a fixture stops adding up (M17, P3, P7).
-import { icon, safeBottom } from '../../../_foundation/assets/src/base.mjs'
+import { icon, safeBottom, pendingBtn } from '../../../_foundation/assets/src/base.mjs'
 import { TABBAR_H, dockH } from '../../../_foundation/assets/src/mobile.mjs'
 import { sheet, closeBtn } from '../../../_foundation/assets/src/mobile-overlays.mjs'
 import { moneyEditConfirm as structuredMoneyEdit } from '../../../_foundation/assets/src/money-form.mjs'
@@ -312,7 +312,8 @@ const pendingM = (w, h) =>
     overlay: paySheet(w, h, {
       body: payBody,
       above: `<p class="t-foot muted" role="status" style="margin:12px 16px 0">${PENDING_NOTE}</p>`,
-      primary: `<span class="btn primary" aria-disabled="true" style="width:100%;opacity:0.7">${icon('loader-circle', { size: 18 })}Зберегти<span class="sr" role="status">Зберігаємо</span></span>`,
+      // SOL-F-3: a pending button never changes its label (foundation pendingBtn).
+      primary: pendingBtn('Розрахуватися', 'Зберігаємо', true, { style: 'width:100%' }),
     }),
   })
 export const FAILED_TITLE = 'Не вдалося розрахуватися'
