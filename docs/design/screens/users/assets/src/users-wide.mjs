@@ -262,7 +262,7 @@ function toolbar(
     : ''
   // w = the width of the content column; the search narrows with it (180 / 240 / 300)
   const searchW = w < 680 ? 180 : w < 900 ? 240 : 300
-  return `<div class="row" style="gap:8px"><span class="row dsearch" style="gap:8px;height:${hgt}px;width:${searchW}px;padding:0 10px;border-radius:8px;background:var(--surface);border:1px solid var(--input-border);color:${q ? 'var(--fg)' : 'var(--muted-fg)'};font-size:${touch ? 16 : 13}px">${icon('search', { size: 14 })}<span class="grow trunc">${q || (touch || searchW < 300 ? 'Ім’я, email…' : 'Ім’я, email, Telegram…')}</span>${q ? icon('x', { size: 14 }) : touch ? '' : kbd('/')}</span>${tabs}${roleChip}${sortBtn}<span class="grow"></span><span class="t-foot muted num" role="status" style="white-space:nowrap">${count}</span></div>`
+  return `<div class="row" style="gap:8px"><span class="row dsearch" style="gap:8px;height:${hgt}px;width:${searchW}px;padding:0 10px;border-radius:8px;background:var(--surface);border:1px solid var(--input-border);color:${q ? 'var(--fg)' : 'var(--muted-fg)'};font-size:${touch ? 16 : 13}px">${icon('search', { size: 14 })}<span class="grow trunc">${q || (touch || searchW < 300 ? 'Ім’я, email' : 'Ім’я, email, Telegram')}</span>${q ? icon('x', { size: 14 }) : touch ? '' : kbd('/')}</span>${tabs}${roleChip}${sortBtn}<span class="grow"></span><span class="t-foot muted num" role="status" style="white-space:nowrap">${count}</span></div>`
 }
 const card = (inner) =>
   `<div class="grow" style="min-height:0;overflow:hidden;border:1px solid var(--border);border-radius:var(--r-xl);background:var(--card)">${inner}</div>`
@@ -364,7 +364,7 @@ const archiveDialog = ({
   const spin = `<span aria-hidden="true" style="width:14px;height:14px;border-radius:7px;border:2px solid oklch(0 0 0 / 0.25);border-top-color:#fff"></span>`
   const primary = unknown
     ? `<span class="btn sm primary" style="height:${hgt}px;font-size:${fs}px">Перевірити</span>`
-    : `<span class="btn sm" style="height:${hgt}px;font-size:${fs}px;background:${F.DESTRUCTIVE_FILL};color:#fff;${on && !pending ? '' : 'opacity:0.45'}"${on && !pending ? '' : ' aria-disabled="true"'}>${pending ? spin : icon('archive', { size: 15 })}${pending ? 'Архівуємо…' : 'Архівувати'}</span>`
+    : `<span class="btn sm" style="height:${hgt}px;font-size:${fs}px;background:${F.DESTRUCTIVE_FILL};color:#fff;${on && !pending ? '' : 'opacity:0.45'}"${on && !pending ? '' : ' aria-disabled="true"'}>${pending ? spin : icon('archive', { size: 15 })}${pending ? 'Архівуємо' : 'Архівувати'}</span>`
   return dialog(
     520,
     `<div id="dg-t" class="t-head">Архівувати користувача</div><div class="${touch ? '' : 'dpanel'}" style="margin-top:12px">${touch ? '' : PANEL_CSS}${F.archiveBody({ typed, impact, pending, failed, unknown }).replace('id="ar-d"', 'id="dg-d"')}</div>
@@ -399,7 +399,7 @@ function rowMenu(top, right, { self = false, touch = false } = {}) {
   const it = (ic, t, { danger = false, off = '' } = {}) =>
     `<div role="menuitem"${off ? ' aria-disabled="true"' : ''} class="row" style="gap:10px;height:${hgt}px;padding:0 12px;font-size:${touch ? 16 : 14}px;${danger ? 'color:var(--destructive)' : ''}"><span class="row grow" style="gap:10px;${off ? 'opacity:0.5' : ''}">${icon(ic, { size: 16 })}<span class="grow">${t}</span></span>${off ? `<span class="t-cap" style="color:var(--muted-fg)">${off}</span>` : ''}</div>`
   return `<div role="menu" aria-label="Дії з користувачем" style="position:absolute;top:${top}px;right:${right}px;width:${self ? 320 : touch ? 280 : 240}px;z-index:40;background:var(--popover);border:1px solid var(--border);border-radius:12px;box-shadow:0 20px 50px oklch(0 0 0 / 0.6);padding:4px 0">
-  ${it('user-round', 'Відкрити профіль')}${it('pencil', 'Редагувати')}<div style="height:1px;background:var(--separator);margin:4px 0"></div>${self ? it('archive', 'Архівувати…', { danger: true, off: 'Не можна архівувати себе' }) : it('archive', 'Архівувати…', { danger: true })}</div>`
+  ${it('user-round', 'Відкрити профіль')}${it('pencil', 'Редагувати')}<div style="height:1px;background:var(--separator);margin:4px 0"></div>${self ? it('archive', 'Архівувати', { danger: true, off: 'Не можна архівувати себе' }) : it('archive', 'Архівувати', { danger: true })}</div>`
 }
 
 // ---------- tablet ----------
@@ -417,7 +417,7 @@ const tabList = (
 ) =>
   `<section aria-label="Користувачі" class="col" style="${w >= 900 ? 'width:360px;flex:none;border-right:1px solid var(--border)' : 'flex:1;min-width:0'}">
   <div class="row" style="height:56px;padding:0 8px 0 16px"><div class="grow t-title">Користувачі</div><span class="iconbtn" aria-label="Сповіщення, 2 нові">${icon('bell', { size: 22 })}<i class="dot"></i></span></div>
-  <div style="flex:1;min-height:0;overflow:hidden">${banner}${searchField('Ім’я, email, Telegram…')}${
+  <div style="flex:1;min-height:0;overflow:hidden">${banner}${searchField('Ім’я, email, Telegram')}${
     w >= 900
       ? filterRow(seg, role)
           .replace('overflow-x:auto', 'flex-wrap:wrap;overflow:visible')
@@ -665,7 +665,7 @@ export function wideFrames() {
         lead: 'Закрити',
         step: 3,
         body: F.ro(F.stepPay('SENIOR', { filled: true })),
-        foot: touchFoot({ back: true, primary: 'Створюємо…', pending: true }),
+        foot: touchFoot({ back: true, primary: 'Створюємо', pending: true }),
       }),
     }),
     tab('create-error-768', {
@@ -887,8 +887,8 @@ export function wideFrames() {
     // N3: while the POST is in flight fields are read-only, «Створити» and «Назад» are aria-disabled, ✕ / Esc stay enabled
     deskPanelFrame('create-pending-1440', {
       step: 3,
-      body: `${F.ro(F.stepPay('SENIOR', { filled: true }))}<span class="sr-only" role="status">Створюємо користувача…</span>`,
-      foot: dFoot({ back: true, primary: 'Створюємо…', pending: true, cancel: 'Закрити' }).replace(
+      body: `${F.ro(F.stepPay('SENIOR', { filled: true }))}<span class="sr-only" role="status">Створюємо користувача</span>`,
+      foot: dFoot({ back: true, primary: 'Створюємо', pending: true, cancel: 'Закрити' }).replace(
         '<span class="btn sm secondary" style="height:36px;font-size:14px">Назад',
         '<span class="btn sm secondary" aria-disabled="true" style="height:36px;font-size:14px;opacity:0.45">Назад',
       ),

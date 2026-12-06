@@ -203,6 +203,9 @@ const avatar = (x, size = 40) =>
   `<div class="lead av" aria-hidden="true" style="width:${size}px;height:${size}px;border-radius:${size / 2}px${x.archived ? ';background:var(--surface);color:var(--muted-fg)' : ''}">${x.i}</div>`
 /** Another ADMIN's row has no actions (as today); every other row has the 44 px «⋯» (M10). */
 const hasActions = (x) => x.self || x.role !== 'ADMIN'
+// SOL-D-7 / owner 2026-12-05: an archived row's one action is visible on the row itself: «Відновити».
+const restoreBtn = (x) =>
+  `<button type="button" aria-label="Відновити з архіву ${x.name}" style="appearance:none;border:0;background:none;color:var(--primary);width:44px;height:44px;margin-right:4px;border-radius:22px;display:grid;place-items:center;flex:none">${icon('archive-restore', { size: 20 })}</button>`
 export const moreBtn = (x, focus = false) =>
   `<button type="button" aria-label="Дії: ${x.name}" aria-haspopup="dialog" style="appearance:none;border:0;background:none;color:var(--muted-fg);width:44px;height:44px;margin-right:4px;border-radius:22px;display:grid;place-items:center;flex:none${focus ? ';box-shadow:0 0 0 2px var(--bg),0 0 0 4px var(--primary)' : ''}">${icon('ellipsis', { size: 20 })}</button>`
 
@@ -245,11 +248,13 @@ export function userRow(
       : 'var(--card)'
   // R6-35 / R4-11: an optimistic restore shows a spinner in the trailing slot until the server answers
   const slot = busy
-    ? '<span role="status" aria-label="Відновлюємо…" style="width:44px;height:44px;margin-right:4px;display:grid;place-items:center;flex:none"><span style="width:18px;height:18px;border-radius:9px;border:2px solid var(--input-border);border-top-color:var(--primary)"></span></span>'
+    ? '<span role="status" aria-label="Відновлюємо" style="width:44px;height:44px;margin-right:4px;display:grid;place-items:center;flex:none"><span style="width:18px;height:18px;border-radius:9px;border:2px solid var(--input-border);border-top-color:var(--primary)"></span></span>'
     : !trigger
       ? ''
       : hasActions(x)
-        ? moreBtn(x)
+        ? x.archived
+          ? restoreBtn(x)
+          : moreBtn(x)
         : '<span aria-hidden="true" style="width:48px;flex:none"></span>'
   const row = `<div class="lrow two" data-row${x === LONG ? ' data-atypical' : ''} style="padding:0;gap:0;--inset:64px;background:${bg}${swipe ? ';transform:translateX(-176px)' : ''}">
   <a href="#" aria-label="${label}"${selected ? ' aria-current="true"' : ''} style="flex:1;min-width:0;display:grid;grid-template-columns:${added ? '36px minmax(0,1fr) auto auto' : PHONE_TRACKS};column-gap:8px;align-items:start;padding:12px ${trigger ? 4 : 16}px 12px 16px;color:inherit;text-decoration:none;min-height:64px">
@@ -319,7 +324,7 @@ export function stateBlock({ title, text, action = '', role = '' }) {
   return `<div ${role ? `role="${role}"` : ''} class="col" style="align-items:flex-start;text-align:left;gap:8px;padding:12px 16px;min-height:64px"><div class="t-head">${title}</div>${text ? `<div class="t-foot muted">${text}</div>` : ''}${action ? `<div style="margin-top:8px">${action}</div>` : ''}</div>`
 }
 const resetBtn = `<span class="btn secondary" role="button">${icon('rotate-ccw', { size: 18 })}Скинути фільтри</span>`
-const SEARCH_PH = 'Ім’я, email, Telegram…'
+const SEARCH_PH = 'Ім’я, email, Telegram'
 /** Relative created time → age in days, for the «Додано» order (fixtures carry relative strings only). */
 const ageDays = (s) => {
   if (s === 'щойно') return 0
@@ -564,8 +569,8 @@ function editSheet(w, h, o = {}) {
   const state = o.loading ? 'loading' : (o.state ?? '')
   const blocked = state === 'loading' || state === 'loadFailed'
   const pending = state === 'pending'
-  const primary = pending ? 'Зберігаємо…' : state === 'unknown' ? 'Спробувати ще раз' : 'Зберегти'
-  const bar = `<span class="btn primary${pending ? ' pend' : ''}" role="button"${blocked || pending ? ' aria-disabled="true"' : ''} style="width:100%${blocked ? ';opacity:0.5' : ''}">${pending ? F.spin : ''}${primary}</span>${pending ? '<span role="status" style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)">Зберігаємо…</span>' : ''}`
+  const primary = pending ? 'Зберігаємо' : state === 'unknown' ? 'Спробувати ще раз' : 'Зберегти'
+  const bar = `<span class="btn primary${pending ? ' pend' : ''}" role="button"${blocked || pending ? ' aria-disabled="true"' : ''} style="width:100%${blocked ? ';opacity:0.5' : ''}">${pending ? F.spin : ''}${primary}</span>${pending ? '<span role="status" style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)">Зберігаємо</span>' : ''}`
   const isEnd =
     o.end ?? ['loading', 'loadFailed', 'failed', 'unknown', 'reopened', 'conflict'].includes(state)
   return formSheet(w, h, {
@@ -879,7 +884,7 @@ function mobileFrames() {
       leadText: 'Закрити',
       step: 3,
       body: F.ro(F.stepPay('SENIOR', { filled: true })),
-      bar: F.actions({ ...back, primary: 'Створюємо…', pending: true }),
+      bar: F.actions({ ...back, primary: 'Створюємо', pending: true }),
     }),
     create('create-error-375', {
       leadText: 'Закрити',
@@ -965,7 +970,7 @@ function mobileFrames() {
       leadText: 'Закрити',
       body: F.ro(F.stepContract({ saving: true })),
       bar: F.actions({
-        primary: 'Зберігаємо…',
+        primary: 'Зберігаємо',
         pending: true,
         secondary: DRAFT,
         secondaryOff: true,
@@ -1081,7 +1086,7 @@ function mobileFrames() {
       w,
       h,
       usersScreen(w, h, {
-        body: `${pendingItem('Зберігаємо зміни: Олег Ткач…')}${listBody({ rows: USERS.slice(0, 3) })}`,
+        body: `${pendingItem('Зберігаємо зміни: Олег Ткач')}${listBody({ rows: USERS.slice(0, 3) })}`,
         overlay: successSnackbar(w, `Користувача ${F.NEW.email} створено`, 'Відкрити профіль'),
       }),
     ),

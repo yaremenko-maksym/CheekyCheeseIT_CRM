@@ -218,7 +218,7 @@ const walletFields = (wallet = '') => [
     id: 'uw',
     label: 'Гаманець USDT (ERC-20)',
     value: wallet,
-    ph: '0x…',
+    ph: '0x',
     attrs: 'autocapitalize="none" autocorrect="off" spellcheck="false"',
   }),
   field({ id: 'uwl', label: 'Мітка гаманця (необов’язково)', ph: 'Наприклад, основний' }),
@@ -435,7 +435,7 @@ export function actions({
 const sk = (h = 48) => `<div class="sk" style="height:${h}px;border-radius:12px"></div>`
 const skField = (l) => `<div class="field"><label>${l}</label>${sk()}</div>`
 const loadingLine = () =>
-  `<div role="status" class="row t-foot muted" style="gap:8px">${spin.replace('var(--primary-fg)', 'var(--muted-fg)').replace('oklch(0 0 0 / 0.25)', 'var(--border)')}Завантажуємо профіль…</div>`
+  `<div role="status" class="row t-foot muted" style="gap:8px">${spin.replace('var(--primary-fg)', 'var(--muted-fg)').replace('oklch(0 0 0 / 0.25)', 'var(--border)')}Завантажуємо профіль</div>`
 export const editFailAlert = errAlert(
   'Не вдалося зберегти зміни',
   'Дані залишилися у формі, спробуйте ще раз.',
@@ -692,7 +692,7 @@ export function archiveBody({
 /** R4-23: white label on the filled destructive button needs 4.5:1; the text token --destructive gives 3.57:1, so the fill is a darker red. */
 export const DESTRUCTIVE_FILL = 'var(--destructive-solid)'
 export const archiveBtn = (armed = false, pending = false, label = 'Архівувати') =>
-  `<span class="btn${pending ? ' pend' : ''}" role="button"${armed && !pending ? '' : ' aria-disabled="true"'} style="width:100%;background:${DESTRUCTIVE_FILL};color:#fff;${armed ? '' : 'opacity:0.45'}">${pending ? spin.replace('var(--primary-fg)', '#fff') : icon('archive', { size: 18 })}${pending ? 'Архівуємо…' : label}</span>${pending ? '<span role="status" style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)">Архівуємо…</span>' : ''}`
+  `<span class="btn${pending ? ' pend' : ''}" role="button"${armed && !pending ? '' : ' aria-disabled="true"'} style="width:100%;background:${DESTRUCTIVE_FILL};color:#fff;${armed ? '' : 'opacity:0.45'}">${pending ? spin.replace('var(--primary-fg)', '#fff') : icon('archive', { size: 18 })}${pending ? 'Архівуємо' : label}</span>${pending ? '<span role="status" style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)">Архівуємо</span>' : ''}`
 
 /** R6-08: offline before the list ever loaded — nothing cached, so no stale list; shared by phone, tablet and desktop. */
 export const offlineColdBlock = (h = 44, fs = 16) =>
