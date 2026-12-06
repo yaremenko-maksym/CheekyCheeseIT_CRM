@@ -757,14 +757,23 @@ compose version, and `ps -ef` during the apply showing no `SCRAM-SHA-256`.
 **What it does.** `2026-12-06_retained_iou_close.sql` (row 66a) closes the open company IOUs booked
 before #1594 for a share the payer already kept: it gives each one the shape a new row gets (transaction
 `PAID` + `funding_source = 'RETAINED'`, obligation `CANCELLED`). It closes an IOU only when it is
-untouched by money, in USDT, and the payer's IOUs of that payout request match the kept amount. The
-match rule: the sum of the payer's clean IOUs on one payout request vs what the payer kept, within
-±1 cent inclusive (a difference of exactly 0.01 still closes). Everything else is left alone and counted. Its backup table `_retained_iou_close_backup_20261206`
-is created by `2026-12-06_retained_iou_close_backup.sql` (row 60td) before the grants.
+clean: open, untouched by money, not legacy, in USDT, and its obligation amount equals its transaction
+amount (`pending_obligations.amount = transactions.amount`). "Legacy" means booked
+(`transactions.created_at`) before the constant `markers_live_from` = 2026-08-23 00:00 UTC: the money
+markers reached prod with PR #599 on 2026-08-22, so an earlier payment may have left no trace. The match
+rule, per payout request: every payer IOU of the request that is open or money touched must be clean,
+and the SUM of those clean IOUs must match what the payer kept within one cent in both directions,
+inclusive (`abs(sum - kept) <= 0.01`; a difference of exactly 0.01 still closes). A payer with a
+money-touched company IOU that has no payout link gets none of its IOUs closed. Everything else is left
+alone and counted. Its backup table `_retained_iou_close_backup_20261206` is created by
+`2026-12-06_retained_iou_close_backup.sql` (row 60td) before the grants.
 
 **When it runs.** In `scripts/devops/deploy-stack-on-vps.sh`, after the container swap and the health
-gate, before the final privileges check. One transaction; any failure (a lock wait over 5 s, a count
-mismatch) rolls everything back and fails the deploy, so retry the deploy.
+gate, before the final privileges check. One transaction with `lock_timeout` 5 s. On a first run it locks
+the rows it reads in the live API's order: obligations first (`ORDER BY id FOR UPDATE`), then
+transactions (`ORDER BY id FOR UPDATE`), in two statements, so it cannot deadlock with a settle or an
+edit cascade. Any failure (a lock wait over 5 s, a count mismatch) rolls everything back and fails the
+deploy, so retry the deploy.
 
 **When it is skipped.**
 
@@ -785,7 +794,7 @@ mismatch) rolls everything back and fails the deploy, so retry the deploy.
 
 ```
 NOTICE:  retained iou close: prior_run=false
-NOTICE:  retained iou close: candidates=<n> closed=<n> left_money_touched=<n> left_currency_mismatch=<n> left_sibling_not_closable=<n> left_kept_mismatch=<n> open_payer_unresolved=<n>
+NOTICE:  retained iou close: candidates=<n> closed=<n> left_money_touched=<n> left_legacy_pre_markers=<n> left_currency_mismatch=<n> left_obligation_amount_mismatch=<n> left_unlinked_paid_sibling=<n> left_sibling_not_closable=<n> left_kept_mismatch=<n> open_payer_unresolved=<n>
 ```
 
 Every later run:
@@ -820,15 +829,17 @@ ssh crm-vps 'cd /opt/crm && docker compose -f docker-compose.prod.yml -f docker-
   < apps/api/drizzle/manual-private/2026-12-06_retained_iou_listing.sql
 ```
 
-One line per transaction. Zero lines means there is nothing to decide. The `reason` column:
+One line per transaction. Zero lines means there is nothing to decide. The `reason` column (one per
+transaction; the first that matches, in this order, wins — the same order as the close's `left_*` counts):
 
 - `PAID_TWICE`: the payer kept the share and was also paid it with money (the IOU was settled).
 - `MONEY_TOUCHED`: an open IOU the settle already wrote on (for example settled, then reopened); not closed.
+- `LEGACY_PRE_MARKERS`: an open, untouched IOU booked before `markers_live_from` (2026-08-23 00:00 UTC), so the SQL cannot prove it was never paid with money; not closed.
 - `CURRENCY_MISMATCH`: an open, untouched IOU not in USDT (the kept amount is USDT); not closed.
-- `SIBLING_NOT_CLOSABLE`: clean itself, but another payer IOU of the same payout request is money touched or not in USDT; not closed.
-- `KEPT_MISMATCH`: the sum of the payer's clean IOUs of the payout request differs from the kept amount by more than one cent (±0.01 inclusive still closes); not closed. Also an amount mismatch (obligation vs transaction): the IOU's obligation amount differs from its transaction amount, so the IOU is not clean.
-- `LEGACY_PRE_MARKERS`: the IOU was booked before the money markers existed, so the SQL cannot prove it was never paid with money; never closed.
-- `UNLINKED_PAID_SIBLING`: the payer has a payer IOU paid with money that has no payout link, so it cannot be matched to a payout request; none of that payer's IOUs is closed.
+- `OBLIGATION_AMOUNT_MISMATCH`: an open, untouched USDT IOU whose obligation amount differs from its transaction amount; not closed.
+- `UNLINKED_PAID_SIBLING`: the payer has a money-touched company IOU with no payout link (settled before the link existed), so the sibling rule cannot see it; none of that payer's IOUs is closed.
+- `SIBLING_NOT_CLOSABLE`: clean itself, but another payer IOU of the same payout request is not clean (money touched, legacy, another currency, amount mismatch); not closed.
+- `KEPT_MISMATCH`: the sum of the payer's clean IOUs of the payout request differs from the kept amount by more than one cent (±0.01 inclusive still closes); not closed.
 - `PAYER_UNRESOLVED`: an open company IOU with no payout link, so the payer is unknown; never touched.
 
 Recover or write off is the owner's per-row decision.
