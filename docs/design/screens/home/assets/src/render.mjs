@@ -278,7 +278,11 @@ for (const f of list) {
   console.log(`${f.name}${bad.length ? `  !! ${bad.join('; ')}` : ''}`)
 }
 await browser.close()
-writeFileSync(join(outDir, 'checks.json'), JSON.stringify({ asserts, strings, ...report }, null, 1))
+// 2-space indent + final newline: the form prettier keeps, so a render never breaks `check-formatting`.
+writeFileSync(
+  join(outDir, 'checks.json'),
+  `${JSON.stringify({ asserts, strings, ...report }, null, 2)}\n`,
+)
 const m = report.measure
 console.log(
   `asserts: fixtures ${asserts.fixtures} checks, frame ${asserts.frame} checks, ${asserts.frameFail.length} failures ${asserts.frameFail.join(' | ')}`,
