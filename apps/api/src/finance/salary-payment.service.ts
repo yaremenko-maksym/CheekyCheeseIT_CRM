@@ -22,6 +22,7 @@ import {
   lockCompanyAccount,
 } from './company-account-balance'
 import { isStorableExchangeRate } from './exchange-rate.util'
+import { resolveJuniorSalaryAttribution } from './junior-salary-attribution.util'
 import { assertReceiptDocumentBindable } from './receipt.util'
 import { isAutomaticSalaryComponent } from './salary-origin'
 import { SalaryService } from './salary.service'
@@ -535,6 +536,8 @@ export class SalaryPaymentService {
       receiverId: string
       amount: string
       projectId?: string
+      /** PR 5c, AC 2: juniors only; HR rows carry no flag (null). */
+      salaryOverrideConflict?: boolean
     }): Promise<string | null> =>
       this.db.db.transaction(async (dbtx) => {
         // Claim the month's automatic component, independently of the salary
@@ -571,6 +574,9 @@ export class SalaryPaymentService {
         })
         if (existingAutomatic) return null
 
+        // PR 5c, AC 1: the junior's manager at their user default, read on this transaction;
+        // HR and every legacy month get the empty snapshot.
+        const attribution = await resolveJuniorSalaryAttribution(dbtx, values.receiverId, month)
         const [inserted] = await dbtx
           .insert(transactions)
           .values(
@@ -589,6 +595,8 @@ export class SalaryPaymentService {
               createdBy: actorId,
               // SR-H-1 (PR #1158): never NULL — the Kyiv business day of the cron run.
               txDate: resolveTransactionDate(null),
+              ...attribution,
+              salaryOverrideConflict: values.salaryOverrideConflict ?? null,
             }),
           )
           .returning({ id: transactions.id })
@@ -634,6 +642,7 @@ export class SalaryPaymentService {
           receiverId: jr.id,
           amount: jr.monthlySalary,
           projectId: jr.projectId,
+          salaryOverrideConflict: jr.salaryOverrideConflict,
         })
         if (insertedId) {
           await this.lifecycle.afterTransactionCreated(

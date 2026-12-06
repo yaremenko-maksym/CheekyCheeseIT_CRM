@@ -23,8 +23,21 @@ import {
   users,
 } from '../database/schema'
 import type { DrizzleTx } from '../database/types'
+import { resolveJuniorSalaryAmount } from './junior-salary-attribution.util'
 import { previousSalaryMonthKey } from './salary-month.util'
 import { isAutomaticSalaryComponent } from './salary-origin'
+
+/** One junior the monthly cron accrues a salary for. */
+export type JuniorSalaryReceiver = {
+  id: string
+  email: string
+  displayName: string
+  monthlySalary: string
+  projectId: string
+  projectName: string
+  /** PR 5c, AC 2: the active projects carry differing `juniorSalaryOverride`s. */
+  salaryOverrideConflict: boolean
+}
 
 /**
  * Salary logic that depends on the database ONLY (no shared TransactionsService
@@ -251,16 +264,7 @@ export class SalaryService {
    * off the SAME already-fetched `with: { project }` relation this resolver
    * already loads — no extra query.
    */
-  async resolveJuniorSalaryReceivers(): Promise<
-    Array<{
-      id: string
-      email: string
-      displayName: string
-      monthlySalary: string
-      projectId: string
-      projectName: string
-    }>
-  > {
+  async resolveJuniorSalaryReceivers(): Promise<JuniorSalaryReceiver[]> {
     const activeMembers = await this.db.db.query.projectMembers.findMany({
       where: isNull(projectMembers.leftAt),
       with: {
@@ -269,39 +273,22 @@ export class SalaryService {
       },
     })
 
-    const receivers: Array<{
-      id: string
-      email: string
-      displayName: string
-      monthlySalary: string
-      projectId: string
-      projectName: string
-    }> = []
-    // security-review MED-2: a junior on MULTIPLE active projects used to
-    // push ONE receiver entry PER MEMBERSHIP, each carrying the FULL resolved
-    // amount — harmless for `createMonthlySalaries`'s actual INSERT loop
-    // (the unique index + ON CONFLICT DO NOTHING already lets only the FIRST
-    // attempt for a given receiver+month succeed, so the real DB state was
-    // never double-booked), but the E-5 gap report SUMS `expectedAmount`
-    // across every entry it is handed — a junior on 2 projects inflated the
-    // reported total by their FULL salary a second time (measured on real
-    // data: +21%). Track which receivers already have an entry and skip
-    // their later memberships — preserving the SAME "first membership in
-    // iteration order wins" semantics the DB constraint already enforces for
-    // actual inserts, so this list and what the cron would actually WRITE
-    // agree on both WHO and HOW MUCH.
-    const seenReceiverIds = new Set<string>()
+    type ActiveProject = typeof projects.$inferSelect & {
+      financeSettings: typeof projectFinanceSettings.$inferSelect | null
+    }
+    // security-review MED-2: one entry per junior, never one per membership — the E-5 gap
+    // report SUMS `expectedAmount` across the entries it is handed, so a junior on 2 projects
+    // listed twice inflated the reported total by a full salary (measured on real data: +21%).
+    // Manager-role plan PR 5c, AC 2: the amount now reads EVERY active project of the junior
+    // (`resolveJuniorSalaryAmount`), so memberships are grouped per junior first; `projectId` /
+    // `projectName` stay the first membership's, in iteration order, as before.
+    const byJunior = new Map<
+      string,
+      { user: typeof users.$inferSelect; projects: ActiveProject[] }
+    >()
     for (const member of activeMembers) {
       const user = (member as typeof member & { user: typeof users.$inferSelect | null }).user
-      const project = (
-        member as typeof member & {
-          project:
-            | (typeof projects.$inferSelect & {
-                financeSettings: typeof projectFinanceSettings.$inferSelect | null
-              })
-            | null
-        }
-      ).project
+      const project = (member as typeof member & { project: ActiveProject | null }).project
 
       // `user.archivedAt` — see the method comment: a dismissed junior whose
       // membership was re-opened must not be accrued a new salary.
@@ -312,20 +299,29 @@ export class SalaryService {
       // points. `project.status` comes off the relation already loaded
       // above — no extra fetch.
       if (project.status !== 'ACTIVE') continue
-      if (seenReceiverIds.has(user.id)) continue
+      const entry = byJunior.get(user.id) ?? { user, projects: [] }
+      entry.projects.push(project)
+      byJunior.set(user.id, entry)
+    }
 
-      // Resolve salary: project override → user default
-      const salaryAmount = project.financeSettings?.juniorSalaryOverride ?? user.monthlySalary
-      if (!salaryAmount) continue
-
-      seenReceiverIds.add(user.id)
+    const receivers: JuniorSalaryReceiver[] = []
+    for (const { user, projects: active } of byJunior.values()) {
+      const { amount, conflict } = resolveJuniorSalaryAmount(
+        user.monthlySalary,
+        active.map((p) => p.financeSettings?.juniorSalaryOverride ?? null),
+      )
+      // shortcut: differing overrides with no monthlySalary write nothing (as no salary did
+      // before); the gap report does not list the junior either. Owner decision brief, PR 5c.
+      if (!amount) continue
+      const [first] = active
       receivers.push({
         id: user.id,
         email: user.email,
         displayName: user.displayName,
-        monthlySalary: String(salaryAmount),
-        projectId: project.id,
-        projectName: project.name,
+        monthlySalary: String(amount),
+        projectId: first!.id,
+        projectName: first!.name,
+        salaryOverrideConflict: conflict,
       })
     }
     return receivers

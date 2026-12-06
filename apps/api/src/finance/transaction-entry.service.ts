@@ -1,6 +1,6 @@
 import { BadRequestException, ForbiddenException, HttpStatus, Injectable } from '@nestjs/common'
 import { and, eq } from 'drizzle-orm'
-import type { SessionUser } from '@crm/shared'
+import type { ExpenseCategory, ExpenseScope, SessionUser } from '@crm/shared'
 import {
   COMPANY_ACCOUNT_LABEL,
   receiptMandatoryError,
@@ -16,6 +16,8 @@ import {
   computeCompanyAccountBalanceFromLedger,
   lockCompanyAccount,
 } from './company-account-balance'
+import { resolveExpenseAttribution } from './expense-attribution.util'
+import { resolveJuniorSalaryAttribution } from './junior-salary-attribution.util'
 import { assertReceiptDocumentBindable } from './receipt.util'
 import {
   assertSalaryCreationIntent,
@@ -53,6 +55,11 @@ export class TransactionEntryService {
       // COMPANY_ACCOUNT is meaningful (ADMIN_PERSONAL is implicit/legacy when
       // absent). Absent → legacy expense (no balance impact, currency as given).
       fundingSource?: 'COMPANY_ACCOUNT' | 'ADMIN_PERSONAL' | undefined
+      // Manager-role plan PR 5c, AC 4 (design §4.5). Absent scope = GENERAL, absent category = OTHER.
+      expenseCategory?: ExpenseCategory | undefined
+      expenseScope?: ExpenseScope | undefined
+      projectId?: string | undefined
+      managerId?: string | undefined
     },
     currentUser: SessionUser,
   ) {
@@ -108,30 +115,40 @@ export class TransactionEntryService {
       createdBy: currentUser.id,
     })
 
+    // Only the scope fields reach the attribution; it re-checks they match the scope.
+    const scopeInput = {
+      ...(data.expenseScope !== undefined && { expenseScope: data.expenseScope }),
+      ...(data.projectId !== undefined && { projectId: data.projectId }),
+      ...(data.managerId !== undefined && { managerId: data.managerId }),
+    }
+
     // MED-1 (TOCTOU): for a company-funded expense the gate-read and the debit
     // write MUST be serialized — otherwise two concurrent expenses both read the
     // same balance, both pass the gate, and the account goes negative. Wrap
     // gate+write in one transaction and acquire the company-account advisory lock
     // FIRST; the second concurrent debit blocks, re-reads the reduced balance and
     // correctly fails. Legacy (non-company) expenses have no balance impact → no
-    // lock needed.
-    let txId: string
-    if (isCompanyFunded) {
-      txId = await this.db.db.transaction(async (dbtx) => {
+    // lock, but PR 5c reads the attribution on the insert's own transaction, so
+    // both paths run in one. Lock order: company-account lock, then plain reads.
+    const { txId, row } = await this.db.db.transaction(async (dbtx) => {
+      if (isCompanyFunded) {
         await lockCompanyAccount(dbtx)
         const companyBalance = await computeCompanyAccountBalanceFromLedger(dbtx ?? this.db.db)
         if (companyBalance < data.amount) {
           throw apiError('FINANCE_COMPANY_ACCOUNT_INSUFFICIENT_FUNDS', HttpStatus.BAD_REQUEST)
         }
-        const [tx] = await dbtx.insert(transactions).values(values).returning()
-        return tx!.id
-      })
-    } else {
-      const [tx] = await this.db.db.insert(transactions).values(values).returning()
-      txId = tx!.id
-    }
+      }
+      const attribution = await resolveExpenseAttribution(dbtx, scopeInput)
+      const expenseRow = {
+        ...values,
+        expenseCategory: data.expenseCategory ?? ('OTHER' as const),
+        ...attribution,
+      }
+      const [tx] = await dbtx.insert(transactions).values(expenseRow).returning()
+      return { txId: tx!.id, row: expenseRow }
+    })
 
-    await this.lifecycle.afterTransactionCreated(txId, values, currentUser)
+    await this.lifecycle.afterTransactionCreated(txId, row, currentUser)
     return { id: txId }
   }
 
@@ -311,6 +328,12 @@ export class TransactionEntryService {
 
         // An already-claimed month is the normal multipart case (cron ran, or
         // this is the second part): nothing to do, the part is still recorded.
+        // PR 5c, AC 1: the junior's manager snapshot for that salary month (none for HR).
+        const attribution = await resolveJuniorSalaryAttribution(
+          dbtx,
+          data.receiverId,
+          data.salaryMonth,
+        )
         const [created] = await dbtx
           .insert(transactions)
           .values(
@@ -330,6 +353,7 @@ export class TransactionEntryService {
               fundingSource: null,
               txDate: resolveTransactionDate(data.txDate),
               createdBy: currentUser.id,
+              ...attribution,
             }),
           )
           .returning()

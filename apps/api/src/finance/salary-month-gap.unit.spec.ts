@@ -619,7 +619,7 @@ describe('getSalaryMonthGapReport — AC5: exactly the configured-and-missing, n
   // `seenReceiverIds.has(user.id)` to `false` (never skip an already-seen
   // receiver) survived every unit test in this file. Pinned directly here:
   // a JUNIOR on TWO active project memberships must appear exactly ONCE in
-  // `missing`, carrying the FIRST membership's resolved amount — matching
+  // `missing`, carrying ONE resolved amount (PR 5c AC 2) — matching
   // what the unique index would let the cron actually write (measured +21%
   // inflation on real data before this fix).
   it('MED-2: a JUNIOR on TWO active project memberships is counted exactly ONCE, not twice', async () => {
@@ -648,9 +648,10 @@ describe('getSalaryMonthGapReport — AC5: exactly the configured-and-missing, n
     const report = await svc.getSalaryMonthGapReport(user('ADMIN'), MONTH)
     const entries = report.missing.filter((m) => m.userId === 'jr-multi')
     expect(entries).toHaveLength(1)
-    // First membership in iteration order wins — 1234 (proj-multi-a), never
-    // 5678 (the second) and never their sum (6912).
-    expect(entries[0]?.expectedAmount).toBe(1234)
+    // Manager-role plan PR 5c, AC 2: the overrides differ, so the amount is the
+    // junior's monthlySalary (900) — never 1234 / 5678 alone and never their sum.
+    // The project stays the first membership in iteration order.
+    expect(entries[0]?.expectedAmount).toBe(900)
     expect(entries[0]?.projectId).toBe('proj-multi-a')
   })
 
