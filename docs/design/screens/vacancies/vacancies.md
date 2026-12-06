@@ -150,8 +150,7 @@ asks to confirm with a label/value grid (Кандидат, Отримано, Р�
 - «Опублікувати вакансію?» (`publish-confirm-*`): phone action sheet, tablet/desktop dialog 440. Text «Вона
   зʼявиться на сайті. Повернути її в чернетку не вийде, її можна лише закрити.» plus the grid Вакансія / Було
   (Чернетка) / Стане (Опублікована). Buttons «Опублікувати» (primary) and «Скасувати». No snackbar undo after.
-- «Вакансію закрито» + «Вона зникла із сайту» + «Скасувати», 6 s progress line, phone above the tab bar,
-  tablet/desktop bottom-right. Never pushes content.
+- «Вакансію закрито» + «Скасувати», 6 s progress line (owner R1: the foundation snackbar, one line, no icon, bottom centre on every width with 16 px gutters, above the tab bar on the phone; the FAB moves up above it; no timeout while focused or hovered). «Вона зникла із сайту» is no longer shown (two lines at most). Never pushes content.
 
 ## 8. States (matrix)
 

@@ -1,6 +1,13 @@
 // Vacancies (Task 6.1) HTML prototypes on the foundation v2 tokens and helpers: list + vacancy detail.
 
-import { icon, page, phone, safeBottom } from '../../../_foundation/assets/src/base.mjs'
+import {
+  icon,
+  page,
+  phone,
+  safeBottom,
+  snackbar,
+  fabAboveSnack,
+} from '../../../_foundation/assets/src/base.mjs'
 import { DEST, GROUPS, TABS, allowed } from '../../../_foundation/assets/src/nav.mjs'
 import { tabScreen, tabBar, topBar, TABBAR_H } from '../../../_foundation/assets/src/mobile.mjs'
 import { brandMark } from '../../../_foundation/assets/src/tablet.mjs'
@@ -471,13 +478,10 @@ const formFoot = (edit, touch, phone = false) =>
     ? `<div style="padding:8px 20px 8px">${btn(edit ? 'save' : 'createDraft', 'primary', '', 48, 'width:100%')}</div>`
     : `<div class="row" style="gap:8px;padding:12px 20px;border-top:1px solid var(--border);justify-content:flex-end">${btn('cancel', 'secondary', '', touch ? 44 : 36)}${btn(edit ? 'save' : 'createDraft', 'primary', '', touch ? 44 : 36)}</div>`
 
-const floatBox = (pos, inner, h = 52) =>
-  `<div data-ov data-float class="row" style="position:absolute;z-index:80;gap:10px;min-height:${h}px;padding:4px 4px 4px 12px;border-radius:14px;background:oklch(0.2 0.006 85);border:1px solid oklch(0.28 0.006 85);box-shadow:0 10px 30px oklch(0 0 0 / 0.5);font-size:14px;line-height:18px;${pos}">${inner}</div>`
-const undoToast = (pos, b = 44) =>
-  floatBox(
-    pos,
-    `<span style="color:var(--positive);flex:none">${icon('circle-check', { size: 18 })}</span><span class="grow col" style="min-width:0" role="status">${c('closedToast')}${c('closedSub', 'span', 'class="t-foot muted"')}</span><button type="button" class="btn ghost" style="color:var(--primary);min-height:${b}px;padding:0 10px">${c('cancel')}</button><i style="position:absolute;left:0;bottom:0;height:2px;width:62%;background:var(--primary);opacity:0.7"></i>`,
-  )
+// Owner R1: the foundation snackbar, one line, no icon; bottom centre on every width.
+const snackBottom = (w) => (w < 640 ? TABBAR_H + safeBottom(w) + 8 : 24)
+const undoToast = (w, b = 44) =>
+  snackbar(c('closedToast'), c('cancel'), { bottom: snackBottom(w), btn: b })
 const pubBody = () =>
   `${c('pubTitle', 'div', 'class="t-head" style="padding:0 20px"')}${c('pubText', 'div', 'class="t-foot muted" style="padding:4px 20px 0"')}<dl data-keytrack style="padding:8px 20px">${kv('delVacancy', fx(DETAIL.title))}${kv('pubWas', pill('stDraft', ''))}${kv('pubBecomes', pill('stPublished', ''))}</dl>`
 const pubSheet = (w) =>
@@ -492,8 +496,8 @@ const confirmDialog = (touch) =>
   `${scrim}<div data-ov role="alertdialog" aria-modal="true" aria-label="${S.delTitle[0]}" style="position:absolute;z-index:80;left:50%;top:50%;transform:translate(-50%,-50%);width:440px;padding:20px 0 16px;border-radius:16px;background:var(--popover);border:1px solid var(--border)">${confirmBody()}<div class="row" style="gap:8px;padding:8px 20px 0;justify-content:flex-end">${btn('cancel', 'secondary', '', touch ? 44 : 36)}${btn('delete', 'secondary', '', touch ? 44 : 36, 'color:var(--destructive)')}</div></div>`
 
 // ---------- Phone (< 640) ----------
-const addFab = (w) =>
-  `<button type="button" class="fab" aria-label="${S.add[0]}" style="bottom:${TABBAR_H + safeBottom(w) + 16}px">${icon('plus', { size: 26, stroke: 2.4 })}</button>`
+const addFab = (w, snack = false) =>
+  `<button type="button" class="fab" aria-label="${S.add[0]}" style="bottom:${snack ? fabAboveSnack(snackBottom(w)) : TABBAR_H + safeBottom(w) + 16}px">${icon('plus', { size: 26, stroke: 2.4 })}</button>`
 function phoneList(w, h, role, state, overlay) {
   const html = tabScreen({
     w,
@@ -502,7 +506,7 @@ function phoneList(w, h, role, state, overlay) {
     active: '/vacancies',
     title: S.title[0],
     body: `<div data-screen>${listBody(state)}</div>`,
-    overlay: overlay + addFab(w),
+    overlay: overlay + addFab(w, overlay.includes('class="snack"')),
     showFab: false,
     search: false,
   })
@@ -547,8 +551,8 @@ function tabletFrame(w, h, { role, view, state, overlay }) {
   <div class="row" style="height:24px;padding:0 20px;justify-content:space-between;font-size:13px;font-weight:600;flex:none"><span>9:41 вт 17 лист.</span><span class="row" style="gap:6px">${icon('wifi', { size: 14, stroke: 2.2 })}100%</span></div>
   <div class="row grow" style="align-items:stretch;min-height:0;position:relative">${rail(role, h)}
   <section aria-label="${S.title[0]}" class="col grow" style="min-width:0">${head}
-  <div data-screen style="flex:1;min-height:0;overflow:hidden;max-width:640px">${detail ? detailBody(view, true) : listBody(state)}</div></section>${overlay}</div>
-  <div class="homebar" style="width:180px"></div></div>`
+  <div data-screen style="flex:1;min-height:0;overflow:hidden;max-width:640px">${detail ? detailBody(view, true) : listBody(state)}</div></section></div>
+  <div class="homebar" style="width:180px"></div>${overlay}</div>`
 }
 
 // ---------- Desktop (>= 1024): sidebar + header + table / detail ----------
@@ -717,10 +721,7 @@ function overlayFor(ov, w) {
     return modal || touch ? { overlay: scrim + p, sel: 0 } : { side: p, sel: 0 }
   }
   if (ov === 'undo') {
-    const pos = isPhone
-      ? `left:12px;right:12px;bottom:${TABBAR_H + safeBottom(w) + 16}px`
-      : `right:24px;bottom:24px;width:${touch ? 360 : 380}px`
-    return { overlay: undoToast(pos, touch ? 44 : 32) }
+    return { overlay: undoToast(w, touch ? 44 : 32) }
   }
   if (ov === 'confirm') return { overlay: isPhone ? confirmSheet(w) : confirmDialog(touch) }
   if (ov === 'publish') return { overlay: isPhone ? pubSheet(w) : pubDialog(touch) }
