@@ -78,14 +78,21 @@ describe('lockIncomeCashRowsForResnapshot (AC 6)', () => {
       [],
       [{ id: 'iou-1' }, { id: 'iou-2' }],
       [{ status: 'PENDING' }, { status: 'PENDING' }],
-      [{ status: 'PENDING_PAYMENT' }, { status: 'PENDING_PAYMENT' }],
+      [
+        { status: 'PENDING_PAYMENT', fundingSource: null, settledAmount: null },
+        { status: 'PENDING_PAYMENT', fundingSource: null, settledAmount: null },
+      ],
     ])
     await expect(lockIncomeCashRowsForResnapshot(dbtx, 'tx')).resolves.toEqual(['iou-1', 'iou-2'])
     expect(calls).toEqual([
       { table: pendingObligations, fields: ['id'] },
       { table: transactions, fields: ['id'] },
       { table: pendingObligations, fields: ['status'], lock: 'update' },
-      { table: transactions, fields: ['status', 'fundingSource'], lock: 'update' },
+      {
+        table: transactions,
+        fields: ['status', 'fundingSource', 'settledAmount'],
+        lock: 'update',
+      },
     ])
   })
 
@@ -95,8 +102,8 @@ describe('lockIncomeCashRowsForResnapshot (AC 6)', () => {
       [{ id: 'iou-1' }, { id: 'iou-2' }],
       [{ status: 'PENDING' }, { status: 'PENDING' }],
       [
-        { status: 'PENDING_PAYMENT', fundingSource: null },
-        { status: 'PAID', fundingSource: null },
+        { status: 'PENDING_PAYMENT', fundingSource: null, settledAmount: null },
+        { status: 'PAID', fundingSource: null, settledAmount: null },
       ],
     ])
     const error = await lockIncomeCashRowsForResnapshot(dbtx, 'tx').catch((e: unknown) => e)
@@ -110,17 +117,17 @@ describe('lockIncomeCashRowsForResnapshot (AC 6)', () => {
     [
       'a pending IOU',
       [{ status: 'PENDING' }],
-      [{ status: 'PENDING_PAYMENT', fundingSource: null }],
+      [{ status: 'PENDING_PAYMENT', fundingSource: null, settledAmount: null }],
     ],
     [
       'a retained-share IOU (record only)',
       [{ status: 'CANCELLED' }],
-      [{ status: 'PAID', fundingSource: 'RETAINED' }],
+      [{ status: 'PAID', fundingSource: 'RETAINED', settledAmount: null }],
     ],
     [
       'a cancelled obligation',
       [{ status: 'CANCELLED' }],
-      [{ status: 'PENDING_PAYMENT', fundingSource: null }],
+      [{ status: 'PENDING_PAYMENT', fundingSource: null, settledAmount: null }],
     ],
   ])('rewrites %s (no money moved)', async (_label, obligations, rows) => {
     const { dbtx } = makeDbtx([[], [{ id: 'iou-1' }], obligations, rows])
@@ -131,17 +138,29 @@ describe('lockIncomeCashRowsForResnapshot (AC 6)', () => {
     [
       'a PAID obligation',
       [{ status: 'PAID' }],
-      [{ status: 'PENDING_PAYMENT', fundingSource: null }],
+      [{ status: 'PENDING_PAYMENT', fundingSource: null, settledAmount: null }],
     ],
     [
       'an IOU row settled from the company wallet',
       [{ status: 'PENDING' }],
-      [{ status: 'PAID', fundingSource: 'COMPANY_ACCOUNT' }],
+      [{ status: 'PAID', fundingSource: 'COMPANY_ACCOUNT', settledAmount: '40.000000' }],
     ],
     [
       'an IOU row settled by a partner (no funding marker)',
       [{ status: 'PENDING' }],
-      [{ status: 'PAID', fundingSource: null }],
+      [{ status: 'PAID', fundingSource: null, settledAmount: null }],
+    ],
+    // SR-M-1 / CR-M-5 / SPEC-M-2 / SO2-1: the edit-cascade revert reopens a settled IOU (row
+    // PENDING_PAYMENT, obligation PENDING) but keeps its `settled_amount`: money still moved.
+    [
+      'an IOU reopened by the edit cascade (settled_amount kept, statuses pending)',
+      [{ status: 'PENDING' }],
+      [{ status: 'PENDING_PAYMENT', fundingSource: 'COMPANY_ACCOUNT', settledAmount: '40.000000' }],
+    ],
+    [
+      'a RETAINED row that carries a settled_amount',
+      [{ status: 'CANCELLED' }],
+      [{ status: 'PAID', fundingSource: 'RETAINED', settledAmount: '40.000000' }],
     ],
   ])(
     'refuses with 400 FINANCE_EDIT_INCOME_CASH_SETTLED on %s',
@@ -158,8 +177,8 @@ describe('lockIncomeCashRowsForResnapshot (AC 6)', () => {
       [{ id: 'iou-1' }, { id: 'iou-2' }],
       [{ status: 'PENDING' }, { status: 'PAID' }],
       [
-        { status: 'PENDING_PAYMENT', fundingSource: null },
-        { status: 'PENDING_PAYMENT', fundingSource: null },
+        { status: 'PENDING_PAYMENT', fundingSource: null, settledAmount: null },
+        { status: 'PENDING_PAYMENT', fundingSource: null, settledAmount: null },
       ],
     ])
     const error = await lockIncomeCashRowsForResnapshot(dbtx, 'tx').catch((e: unknown) => e)

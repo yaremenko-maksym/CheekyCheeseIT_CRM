@@ -42,6 +42,8 @@ const R_INC = nsId(NS, 54) // record-only rewrite: an income whose IOU is retain
 const R_IOU = nsId(NS, 55)
 const X_INC = nsId(NS, 56) // record-only rewrite: an income whose IOU's obligation is cancelled
 const X_IOU = nsId(NS, 57)
+const P_INC = nsId(NS, 58) // SR-M-1: a PAID income whose IOU a real settle closed
+const P_IOU = nsId(NS, 59)
 const USERS = [SENIOR_A, JUNIOR_S]
 const PROJECTS = [PROJ_A, PROJ_B, PROJ_A_ARCH]
 const TXS = [
@@ -67,6 +69,8 @@ const TXS = [
   R_IOU,
   X_INC,
   X_IOU,
+  P_INC,
+  P_IOU,
 ]
 const A_SEES = [T_A_INC, T_REASSIGNED, T_PEXP, T_MGR_PAY, T_IOU]
 
@@ -230,6 +234,24 @@ describe.skipIf(!hasDatabaseUrl())('MANAGER money read scope + IOU cascade (PR 7
               ($1, 'COMPANY', $4, 100, 'CANCELLED'), ($1, 'COMPANY', $5, 100, 'CANCELLED')`,
       [SENIOR_A, C_IOU, S_IOU, R_IOU, X_IOU],
     )
+    // SR-M-1 / SO2-1: a PAID income (cascade-eligible) with an open 40 % IOU, settled in the test.
+    await tx(P_INC, 'ADMIN_INCOME', { month: '2026-11', status: 'PAID' })
+    await tx(P_IOU, 'SENIOR_PENDING_PAYOUT', {
+      month: '2026-11',
+      status: 'PENDING_PAYMENT',
+      source: P_INC,
+      receiver: SENIOR_A,
+    })
+    await q(
+      `UPDATE transactions SET amount = 40, senior_share_percent = 40, senior_share_percent_source = 'PROJECT'
+        WHERE id = $1`,
+      [P_IOU],
+    )
+    await q(
+      `INSERT INTO pending_obligations (creditor_user_id, debtor_type, source_transaction_id, amount, status)
+       VALUES ($1, 'COMPANY', $2, 40, 'PENDING')`,
+      [SENIOR_A, P_IOU],
+    )
   }, 300_000)
 
   afterAll(async () => {
@@ -363,5 +385,53 @@ describe.skipIf(!hasDatabaseUrl())('MANAGER money read scope + IOU cascade (PR 7
     for (const r of rows.rows as { period_month: string; manager_id: string | null }[]) {
       expect(r).toMatchObject({ period_month: '2026-11', manager_id: null })
     }
+  })
+
+  it('AC 6 / SR-M-1: an IOU the cascade reopens keeps its settled_amount, so ONE PATCH raising the amount and moving the date refuses and rolls back', async () => {
+    const settle = await app.call(
+      app.admin,
+      'POST',
+      `/api/pending-settlements/by-source-transaction/${P_IOU}/settle-company`,
+      {
+        fundingSource: 'ADMIN_PERSONAL',
+        payerAdminId: app.admin.id,
+        receiptExternalUrl: 'https://etherscan.io/tx/0xmoneyspecsrm1',
+      },
+    )
+    expect(settle.status, JSON.stringify(settle.body)).toBe(201)
+    const snapshot = async () =>
+      (
+        await q(
+          `SELECT t.id, t.type, t.status, t.amount, t.tx_date::text, t.period_month, t.manager_id,
+                  t.settled_amount, t.funding_source, o.status AS ob_status, o.amount AS ob_amount
+             FROM transactions t LEFT JOIN pending_obligations o ON o.source_transaction_id = t.id
+            WHERE t.id = ANY($1::uuid[]) ORDER BY t.id`,
+          [[P_INC, P_IOU]],
+        )
+      ).rows
+    const before = await snapshot()
+    expect(before.find((r: { id: string }) => r.id === P_IOU)).toMatchObject({
+      status: 'PAID',
+      ob_status: 'PAID',
+      settled_amount: '40.000000',
+    })
+    const preview = await app.call(
+      app.admin,
+      'GET',
+      `/api/transactions/${P_INC}/edit-preview?amount=300`,
+    )
+    expect(preview.status, JSON.stringify(preview.body)).toBe(200)
+    const version = (preview.body as { version: string | null }).version
+    expect(version).toBeTruthy()
+
+    const res = await app.call(app.admin, 'PATCH', `/api/transactions/${P_INC}/admin-edit`, {
+      amount: 300,
+      txDate: '2026-12-02',
+      cascadeVersion: version,
+    })
+    expect(res.status, JSON.stringify(res.body)).toBe(400)
+    expect(JSON.stringify(res.body)).toContain('FINANCE_EDIT_INCOME_CASH_SETTLED')
+    // The cascade's reopen ran first in the same transaction: all of it rolled back.
+    expect(await snapshot()).toEqual(before)
   })
 })

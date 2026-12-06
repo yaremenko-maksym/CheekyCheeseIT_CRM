@@ -24,11 +24,15 @@ export function hasIncomeCashRows(type: string): boolean {
 /**
  * Manager-role plan PR 7a, AC 6 (PR 5a AC 4): when an ADMIN edit re-snapshots an income's manager,
  * the IOUs booked from that income (`sourceIncomeTransactionId`, the admin USDT declaration) take
- * the same snapshot in the same transaction. An IOU that real money closed is history, so the edit
- * is refused instead (400) and nothing is written: its obligation is `PAID` (a settle or a payout
- * closed it), or the row itself is `PAID` by anything but retention. Record-only rows take the new
- * snapshot like a pending one: a retained-share IOU (booked `PAID` / funding source `RETAINED`,
- * obligation `CANCELLED`, never paid with money) and a `CANCELLED` obligation (CR-M-2 / SO1-4).
+ * the same snapshot in the same transaction. An IOU that real money touched is history, so the
+ * edit is refused instead (400) and nothing is written: its obligation is `PAID` (a settle or a
+ * payout closed it), the row itself is `PAID` by anything but retention, or the row carries a
+ * `settled_amount` (SR-M-1 / SO2-1): the edit-cascade revert reopens a settled IOU to
+ * `PENDING_PAYMENT` / obligation `PENDING` but keeps that settle accumulator, so statuses alone
+ * would read it as unpaid. Record-only rows take the new snapshot like a pending one: a
+ * retained-share IOU (booked `PAID` / funding source `RETAINED`, obligation `CANCELLED`, never paid
+ * with money, `settled_amount` null: neither the booking nor the prod retained close writes it) and
+ * a `CANCELLED` obligation (CR-M-2 / SO1-4).
  *
  * Returns the ids to rewrite, or `null` when the edited row is itself an IOU (some
  * `pending_obligations` row points at it, e.g. a SENIOR_PENDING_PAYOUT settled in place into a
@@ -68,13 +72,21 @@ export async function lockIncomeCashRowsForResnapshot(
     .where(inArray(pendingObligations.sourceTransactionId, ids))
     .for('update')
   const rows = await dbtx
-    .select({ status: transactions.status, fundingSource: transactions.fundingSource })
+    .select({
+      status: transactions.status,
+      fundingSource: transactions.fundingSource,
+      settledAmount: transactions.settledAmount,
+    })
     .from(transactions)
     .where(inArray(transactions.id, ids))
     .for('update')
   const moneyMoved =
     obligations.some((row) => row.status === 'PAID') ||
-    rows.some((row) => row.status === 'PAID' && row.fundingSource !== RETAINED_SHARE_FUNDING_SOURCE)
+    rows.some(
+      (row) =>
+        row.settledAmount !== null ||
+        (row.status === 'PAID' && row.fundingSource !== RETAINED_SHARE_FUNDING_SOURCE),
+    )
   if (moneyMoved) throw apiError('FINANCE_EDIT_INCOME_CASH_SETTLED', HttpStatus.BAD_REQUEST)
   return ids
 }

@@ -47,8 +47,17 @@
 --   Only `manager_id IS NULL` rows are written, with the value their income or batch gives; a
 --   replay finds nothing to write (or the same rows whose batch has no manager) and prints zeros.
 --
+-- DIAGNOSTIC (read-only, SO2-2; repairs nothing)
+--   `period_side_mismatch` counts IOU rows no money touched (no PAID obligation, no
+--   `settled_amount`, not PAID except by retention: the rule `lockIncomeCashRowsForResnapshot`
+--   applies) whose `period_month` sits on the other side of the cutoff than their source income's.
+--   Before PR 7a an ADMIN edit that moved an income across the cutoff left its IOUs' period behind,
+--   and both sets above skip such a row. A non-zero prod count is a separate, owner-approved
+--   repair; this file never writes those rows and never fails on them.
+--
 -- OUTPUT: aggregate counts only, no row values.
 --   NOTICE:  cash manager backfill: via_income=<n> via_batch=<n> mismatched=0
+--   NOTICE:  cash manager backfill diagnostic: period_side_mismatch=<n> (not repaired)
 --
 -- ROLLBACK
 --   Not needed for the API (a row with a snapshot is read the same by an older API, which ignores
@@ -61,6 +70,7 @@ DECLARE
   n_via_income integer;
   n_via_batch integer;
   n_mismatched integer;
+  n_period_side integer;
 BEGIN
   PERFORM set_config('lock_timeout', '5s', true);
 
@@ -196,4 +206,17 @@ BEGIN
   IF n_mismatched > 0 THEN
     RAISE EXCEPTION 'cash manager backfill: % row(s) hold a snapshot other than their income or batch gives; rolled back, nothing changed', n_mismatched;
   END IF;
+
+  -- Diagnostic (SO2-2): read-only, a count only, never a failure.
+  SELECT count(*) INTO n_period_side
+    FROM transactions t
+    JOIN transactions i ON i.id = t.source_income_transaction_id
+   WHERE t.deleted_at IS NULL
+     AND EXISTS (SELECT 1 FROM pending_obligations o WHERE o.source_transaction_id = t.id)
+     AND NOT EXISTS (SELECT 1 FROM pending_obligations o
+                      WHERE o.source_transaction_id = t.id AND o.status = 'PAID')
+     AND t.settled_amount IS NULL
+     AND (t.status <> 'PAID' OR t.funding_source IS NOT DISTINCT FROM 'RETAINED')
+     AND (t.period_month > '2026-11') IS DISTINCT FROM (i.period_month > '2026-11');
+  RAISE NOTICE 'cash manager backfill diagnostic: period_side_mismatch=% (not repaired)', n_period_side;
 END $$;
