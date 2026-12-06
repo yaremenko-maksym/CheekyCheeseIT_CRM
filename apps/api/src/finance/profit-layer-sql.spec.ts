@@ -52,7 +52,7 @@ describe('PROFIT_CLASS_SQL — mirrors classifyRow', () => {
 
   it('lists the cash types and ends in NEVER', () => {
     expect(text).toContain(
-      "WHEN t.type::text IN ('ADMIN_TRANSFER', 'PAYOUT', 'PAYOUT_DROP', 'PAYOUT_CONFIRMED', 'SENIOR_PENDING_PAYOUT', 'SENIOR_PAID', 'DROP_PENDING_PAYOUT') THEN 'CASH'",
+      "WHEN t.type::text IN ('ADMIN_TRANSFER', 'PAYOUT', 'PAYOUT_DROP', 'PAYOUT_CONFIRMED', 'SENIOR_PENDING_PAYOUT', 'SENIOR_PAID', 'DROP_PENDING_PAYOUT', 'MANAGER_PAYOUT') THEN 'CASH'",
     )
     expect(text.endsWith("ELSE 'NEVER' END")).toBe(true)
   })
