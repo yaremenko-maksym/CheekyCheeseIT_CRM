@@ -78,19 +78,16 @@ export const KPI = {
 
 // ---------- Money rows (foundation txnRow: title + amount on line 1, type + status on line 2) ----------
 // Row actions are secondary: the screen keeps one primary (the shell's «+» / the share strip). Stable widths (OD-4).
-const actBtn = (label) =>
-  `<button type="button" class="btn secondary sm" style="min-width:${label.length > 12 ? 196 : 132}px">${icon(label === 'Створити виплату' ? 'hand-coins' : 'wallet', { size: 15 })}${label}</button>`
+// Owner R4: the action sits in one fixed trailing column on every row (a button wide, «…» on the phone),
+// never stacked under the name; rows without an action keep the empty column, so amounts stay on one edge.
+const actBtn = (label, t) =>
+  `<button type="button" class="btn secondary sm act-wide" style="width:188px">${icon(label === 'Створити виплату' ? 'hand-coins' : 'wallet', { size: 15 })}${label}</button><button type="button" class="iconbtn act-narrow" aria-haspopup="menu" aria-label="Дії: ${t}" style="width:44px;height:44px">${icon('ellipsis', { size: 20 })}</button>`
 // txnRow hides the project when it draws an action; home keeps it (legacy «Учасник / Проєкт»), so the action
 // goes into the same grid slot (row 3, text column) after the row is built.
 const withAction = (html, a) =>
-  a
-    ? html.replace(
-        /<\/div>$/,
-        `<span data-slot="action" style="grid-column:2 / 4;grid-row:3;margin-top:6px">${a}</span></div>`,
-      )
-    : html
+  a ? html.replace(/<\/div>$/, `<span data-slot="action" class="rowact">${a}</span></div>`) : html
 const row = (r, { showProj = true } = {}) =>
-  withAction(rowBase(r, showProj), r.act ? actBtn(r.act) : '')
+  withAction(rowBase(r, showProj), r.act ? actBtn(r.act, r.t) : '')
 const rowBase = (r, showProj) =>
   txnRow({
     t: r.t,
@@ -109,8 +106,9 @@ export function txList({ title, rows, showProj = true, empty = null, toolbar = '
   return `<section aria-label="${title}">${h2(title, toolbar)}${body}</section>`
 }
 
+// Owner R7: an empty state is a centred block (one line of text, one button); the FAB hides meanwhile.
 const emptyLine = (text, action = '') =>
-  `<div class="col" style="gap:12px;align-items:flex-start"><div class="t-body muted">${text}</div>${action}</div>`
+  `<div class="col" style="gap:14px;align-items:center;text-align:center;padding:12px 0"><div class="t-body muted" style="max-width:420px">${text}</div>${action}</div>`
 
 export const ADMIN_LIST = ({ empty = false } = {}) =>
   txList({
@@ -138,9 +136,12 @@ export const DROP_LIST = (o) => inProgress(DROP_ROWS, o)
 // ---------- «Очікують вашого рішення»: project share approvals (GET /api/pending) ----------
 export function approvals(list = APPROVALS) {
   if (!list.length) return ''
+  // Owner R5: project + client on line 1, the one key fact large, the rest a label/value grid, actions
+  // right-aligned at the bottom («Відхилити» left of «Підтвердити»). Labels carry kv-l / kv-v, so the
+  // skeleton paints them as bars too (owner R8: never real labels over bars).
   const item = (x) =>
-    `<div class="lrow" data-row style="flex-direction:column;align-items:stretch;gap:10px;padding:12px 16px"><div class="col" style="gap:2px"><div class="t-body" style="font-weight:600">Проєкт «${x.project}»</div><div class="t-foot muted">${x.company}</div></div><div data-kv style="display:grid;grid-template-columns:max-content minmax(0,1fr);column-gap:16px;row-gap:4px" class="t-foot"><span class="muted">Пропонує</span><span>${x.proposer}</span><span class="muted">Ваша частка</span><span class="num" style="font-weight:600">${x.share} %</span><span class="muted">Сеньйор</span><span>${x.senior}</span></div><div class="row" style="gap:8px;flex-wrap:wrap"><button type="button" class="btn secondary sm" style="min-width:132px">${icon('check', { size: 15 })}Підтвердити</button><button type="button" class="btn secondary sm" style="min-width:120px">Відхилити</button></div></div>`
-  return `<section aria-label="Очікують вашого рішення"><div class="row" style="height:24px;gap:6px;margin-bottom:8px;color:var(--warning)">${icon('clock', { size: 14 })}<h2 class="t-over" style="margin:0;color:var(--warning)">Очікують вашого рішення</h2></div><div class="group" style="${GROUP_ST};border-color:oklch(0.38 0.07 55)">${list.map(item).join('')}</div></section>`
+    `<div class="lrow" data-row style="flex-direction:column;align-items:stretch;gap:12px;padding:14px 16px"><div class="row" style="gap:4px 10px;flex-wrap:wrap;align-items:baseline"><span class="t-body" style="font-weight:600">Проєкт «${x.project}»</span><span class="t-foot muted">${x.company}</span></div><div class="col" style="gap:2px"><span class="t-foot muted kv-l">Ваша частка</span><span class="kpi-v num" style="font-size:22px;line-height:28px;font-weight:650;align-self:flex-start">${x.share} %</span></div><dl data-kv class="t-foot" style="margin:0;display:grid;grid-template-columns:max-content minmax(0,1fr);column-gap:16px;row-gap:6px"><dt class="muted kv-l">Пропонує</dt><dd class="kv-v" style="margin:0">${x.proposer}</dd><dt class="muted kv-l">Сеньйор</dt><dd class="kv-v" style="margin:0">${x.senior}</dd></dl><div class="row" style="gap:8px;justify-content:flex-end"><button type="button" class="btn secondary sm" style="width:120px">Відхилити</button><button type="button" class="btn primary sm" style="width:140px">${icon('check', { size: 15 })}Підтвердити</button></div></div>`
+  return `<section aria-label="Очікують вашого рішення"><div class="row" style="height:24px;gap:6px;margin-bottom:12px;color:var(--warning)">${icon('clock', { size: 14 })}<h2 class="t-over" style="margin:0;color:var(--warning)">Очікують вашого рішення</h2></div><div class="group" style="${GROUP_ST};border-color:oklch(0.38 0.07 55)">${list.map(item).join('')}</div></section>`
 }
 export const DROP_APPROVALS_BLOCK = () => approvals(DROP_APPROVALS)
 

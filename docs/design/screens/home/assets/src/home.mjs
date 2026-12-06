@@ -88,6 +88,8 @@ export function phoneFrame(
       active: '/',
       title: TITLE,
       overlay,
+      // Owner R7: the empty state's own «Додати дохід» is the one add control; no FAB beside it.
+      showFab: state !== 'empty',
       body: wrapPhone(loading ? skel(inner) : inner, m),
     }),
   )
@@ -171,7 +173,9 @@ const juniorPending = (w, h) =>
 
 // ---------- Frame list ----------
 // Home lists carry longer type labels («Виплата сеньйору»): from 552 px the type track is 128, one track for every row.
-const HOME_CSS = '@container (min-width:552px){.txn .typ{width:128px}}'
+const HOME_CSS =
+  '.txnlist .txn{grid-template-columns:var(--lead,36px) minmax(0,1fr) max-content 44px}.txn .rowact{grid-column:4;grid-row:1 / span 2;align-self:center;justify-self:end;display:grid}.txn .act-wide{display:none}' +
+  '@container (min-width:552px){.txn .typ{width:128px}.txnlist .txn{grid-template-columns:var(--lead,36px) minmax(0,1fr) max-content 188px}.txn .act-wide{display:inline-flex}.txn .act-narrow{display:none}}'
 const TALL = 3000
 const F = (name, w, h, html, o = {}) => ({
   name,

@@ -131,6 +131,6 @@ export function tablet({
       list.replace(/style="width:\d+px;flex:none;/, 'style="flex:1;min-width:0;')
   return `<div class="device touch" style="width:${w}px;height:${h}px">
   <div class="row" style="height:24px;padding:0 20px;justify-content:space-between;font-size:13px;font-weight:600;flex:none"><span>9:41 вт 11 лист.</span><span class="row" style="gap:6px">${icon('wifi', { size: 14, stroke: 2.2 })}100%</span></div>
-  <div class="row grow" style="align-items:stretch;min-height:0;position:relative">${rail(role, active, h, more)}${listHtml}${twoPane ? detail || detailPane() : ''}${more ? morePanel(role, h, more === 'end') : ''}${overlay}</div>
-  <div class="homebar" style="width:180px"></div></div>`
+  <div class="row grow" style="align-items:stretch;min-height:0;position:relative">${rail(role, active, h, more)}${listHtml}${twoPane ? detail || detailPane() : ''}${more ? morePanel(role, h, more === 'end') : ''}</div>
+  <div class="homebar" style="width:180px"></div>${overlay}</div>`
 }

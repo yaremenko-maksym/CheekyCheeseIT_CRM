@@ -235,6 +235,22 @@ Filtered-empty does not apply (home has no filters).
 Legacy strings replaced: «Всього зароблено · за весь час» → earnings.total; «Ваша частка: 18% · сеньйор: X» → the
 approvals key / value grid; «Частка: 10%» → «Частка 10 %».
 
+### 2.x Owner review 2026-12-05 (R4, R5, R7, R8)
+
+- R4, row actions: «Виплатити», «Підтвердити оплату», «Створити виплату», «Оплатити» sit in one fixed trailing
+  column of the money row (after the amount and status), the same column on every row; rows without an action
+  keep the empty column, so amounts and pills end on one edge. From a 552 px list width the column is 188 px
+  and holds the button; below it the column is 44 px and holds «…» (the menu with the same action, the row
+  stays tappable). Never a button stacked under the name.
+- R5, «Очікують вашого рішення»: the section heading sits 12 px clear of the card. Card: line 1 project +
+  client; the key fact large («Ваша частка» 10 %); then a label/value grid (Пропонує, Сеньйор); actions
+  right-aligned at the bottom, «Відхилити» left of «Підтвердити» (primary). «Підтвердити» stays one click.
+- R7, empty states: a centred block (one line of text, one button) inside the card. On the phone the FAB is
+  hidden while the list is empty, so only the empty state's «Додати дохід» offers the action and nothing
+  overlaps the card.
+- R8, skeletons: the decision card's labels carry the skeleton classes, so the loading state paints labels
+  and values as bars in the same grid; no real text over bars.
+
 ## 3. Components (our stack)
 
 | Visual block          | Component                                                     | New?                        |
@@ -265,9 +281,9 @@ first opaque background, WCAG AA).
 
 1. **Project share «Підтвердити» without a confirm (RBAC / money).** Accepting a share sets where money goes.
    Recommendation: keep it immediate (as today) with a snackbar, because the admin can still change the share;
-   reject already asks for a reason.
+   reject already asks for a reason. **Owner 2026-12-05: one click, as today**, snackbar after.
 2. **MANAGER home (RBAC).** Not drawn; MANAGER leaves for `/profile` today. Recommendation: decide after the MANAGER
-   scope PRs merge; this spec reserves a row in §2.1.
+   scope PRs merge; this spec reserves a row in §2.1. **Owner 2026-12-05: after the MANAGER scope PRs merge.**
 
 ## 6. Frame index (`assets/home/`)
 
