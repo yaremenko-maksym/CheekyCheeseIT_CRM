@@ -4,7 +4,14 @@
 // record-detail key track (detail.mjs KEY), the money-edit confirm (money-form.mjs), the offline banner.
 // Member rows keep the users list row anatomy (users screen, PR #1392): 36 px avatar, name, role line, email line.
 // Sample data is invented.
-import { field, icon, page, phone, safeBottom } from '../../../_foundation/assets/src/base.mjs'
+import {
+  field,
+  icon,
+  page,
+  phone,
+  safeBottom,
+  snackbar as snack,
+} from '../../../_foundation/assets/src/base.mjs'
 import { TABBAR_H, tabBar, topBar } from '../../../_foundation/assets/src/mobile.mjs'
 import { offlineBanner } from '../../../_foundation/assets/src/mobile-overlays.mjs'
 import { moneyEditConfirm } from '../../../_foundation/assets/src/money-form.mjs'
@@ -342,28 +349,15 @@ const membersCount = (t) =>
   d(plural(t.members.length, ['учасник', 'учасники', 'учасників']), ' class="num"')
 
 /**
- * Presence: one fixed track on line 1 of every member row (never a dot on its own, never a line under the name).
- * «Онлайн» = a 8 px `--positive` dot + the word; otherwise the last activity as words («25 хв тому», «Учора»,
- * «12 листопада»). The accessible name says «Активність: …». The track is right-aligned on its end edge.
- */
-function presence(x) {
-  const on = x.seen === 'online'
-  const inner = on
-    ? `<span class="row" style="gap:6px;justify-content:flex-end"><i aria-hidden="true" style="width:8px;height:8px;border-radius:4px;background:var(--positive);flex:none"></i>${c('online', ' style="color:var(--fg)"')}</span>`
-    : d(x.seen, ' class="num"')
-  return `<span data-track="presence" data-edge="end" class="t-foot muted" style="text-align:right;white-space:nowrap;line-height:24px">${inner}</span>`
-}
-
-/**
- * Member row: the users list row anatomy (avatar 36, name, role on its own line, email) plus the presence track.
- * Tracks: 36 | name (flexible, wraps, never cut) | presence 104 | [actions 48 on >= 640 when the viewer manages].
+ * Member row: the users list row anatomy (avatar 36, name, role on its own line, email) (no presence track: owner 2026-12-05).
+ * Tracks: 36 | name (flexible, wraps, never cut) | [actions 48 on >= 640 when the viewer manages].
  * Every row of one list carries the same children, so every value sits on the same x (measure: data-trow).
  */
-const PRESENCE_W = 104
 function memberRow(key, V, { trigger = false, self = false, lastHr = false } = {}) {
   const x = P[key]
   const tag = V.links ? 'a' : 'div'
-  const label = `${x.name}, ${strings[ROLE_KEY[x.role]][0]}, ${strings.presenceHead[0]}: ${x.seen === 'online' ? strings.online[0] : x.seen}`
+  // Owner 2026-12-05 (teams Q5): no presence until a separate task adds users.last_active_at; nothing is drawn.
+  const label = `${x.name}, ${strings[ROLE_KEY[x.role]][0]}`
   const you = self
     ? `<span class="pill y" style="height:20px;font-size:11px;font-weight:600;padding:0 6px;margin-left:6px;vertical-align:2px">${c('you')}</span>`
     : ''
@@ -381,8 +375,8 @@ function memberRow(key, V, { trigger = false, self = false, lastHr = false } = {
       : '<span aria-hidden="true" style="width:48px;flex:none"></span>'
     : ''
   // The whole row is the link (users anatomy, R2-30); «⋯» is a sibling in a reserved 48 px slot, never nested.
-  const tracks = `36px minmax(0,1fr) ${PRESENCE_W}px`
-  return `<div class="lrow" data-trow style="display:flex;align-items:stretch;padding:0;gap:0;--inset:60px"><${tag}${tag === 'a' ? ' href="#"' : ''} aria-label="${label}" style="flex:1;min-width:0;display:grid;grid-template-columns:${tracks};column-gap:8px;align-items:start;padding:12px ${trigger ? 4 : 16}px 12px 16px;min-height:64px;color:inherit;text-decoration:none"><span data-track="avatar" style="grid-row:span 3">${avatar(x.i, 36)}</span><span class="t-body" data-track="name" style="font-weight:500;line-height:24px;min-width:0;overflow-wrap:anywhere">${d(x.name)}${you}</span>${presence(x)}<span class="t-foot muted" data-track="role" style="grid-column:2/-1;font-weight:500">${c(ROLE_KEY[x.role])}</span><span class="t-foot muted" data-track="mail" style="grid-column:2/-1;overflow-wrap:anywhere">${d(x.mail.replace('@', '<wbr>@'))}</span></${tag}>${slot}</div>`
+  const tracks = '36px minmax(0,1fr)'
+  return `<div class="lrow" data-trow style="display:flex;align-items:stretch;padding:0;gap:0;--inset:60px"><${tag}${tag === 'a' ? ' href="#"' : ''} aria-label="${label}" style="flex:1;min-width:0;display:grid;grid-template-columns:${tracks};column-gap:8px;align-items:start;padding:12px ${trigger ? 4 : 16}px 12px 16px;min-height:64px;color:inherit;text-decoration:none"><span data-track="avatar" style="grid-row:span 3">${avatar(x.i, 36)}</span><span class="t-body" data-track="name" style="font-weight:500;line-height:24px;min-width:0;overflow-wrap:anywhere">${d(x.name)}${you}</span><span class="t-foot muted" data-track="role" style="grid-column:2/-1;font-weight:500">${c(ROLE_KEY[x.role])}</span><span class="t-foot muted" data-track="mail" style="grid-column:2/-1;overflow-wrap:anywhere">${d(x.mail.replace('@', '<wbr>@'))}</span></${tag}>${slot}</div>`
 }
 
 /**
@@ -758,13 +752,9 @@ function screen(w, h, V, kind, s) {
 }
 
 // ---------- Overlays ----------
-function floatPos(w) {
-  return isPhone(w)
-    ? `left:12px;right:12px;bottom:${TABBAR_H + safeBottom(w) + 16}px`
-    : `right:24px;bottom:${isWide(w) ? 24 : 40}px;width:380px`
-}
+// Owner R1: the foundation snackbar (one line, no icon, bottom centre on every width, 16 px gutters).
 function snackbar(w, k) {
-  return `<div data-ov class="toast" role="status" data-snackbar="6000" style="position:absolute;${floatPos(w)};z-index:44;min-height:56px;overflow:hidden;display:flex;align-items:center;gap:12px;padding:0 8px 0 14px"><span style="color:var(--positive);display:grid">${icon('circle-check', { size: 20 })}</span><span class="grow t-sub">${c(k)}</span><button type="button" class="btn ghost" style="color:var(--primary);min-height:44px;padding:0 10px;font-size:15px">${c('undo')}</button><i style="position:absolute;left:0;bottom:0;height:2px;width:62%;background:var(--primary);opacity:0.7"></i></div>`
+  return snack(c(k), c('undo'), { bottom: isPhone(w) ? TABBAR_H + safeBottom(w) + 8 : 24 })
 }
 /** Phone: a bottom sheet; tablet and desktop: a centred dialog, 480 wide. Footer: «Скасувати» + the action. */
 function sheet(w, titleKey, body, doKey, { danger = false, help = '' } = {}) {
