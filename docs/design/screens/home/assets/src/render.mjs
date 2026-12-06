@@ -229,6 +229,7 @@ const report = {
   contrast: { pairs: 0, fail: 0, lowest: 99 },
 }
 const list = all.filter((f) => !filter || f.name.includes(filter))
+if (list.length === 0) throw new Error(`No frames matched: ${filter}`)
 for (const f of list) {
   const ctx = await browser.newContext({
     viewport: { width: f.w, height: f.h },
@@ -291,3 +292,20 @@ console.log(
 console.log(
   `contrast: ${report.contrast.pairs} pairs, ${report.contrast.fail} below AA, lowest ${report.contrast.lowest}:1`,
 )
+// SOL-D-11: a recorded failure is a failed run, not a line in a report.
+const failed =
+  asserts.frameFail.length +
+  strings.fail.length +
+  strings.counts.dot +
+  strings.counts.dash +
+  strings.counts.ellipsis +
+  m.overflow +
+  m.ellipsis +
+  m.clipped +
+  m.small +
+  m.offGrid +
+  report.contrast.fail
+if (failed) {
+  console.error(`FAIL: ${failed} recorded failures`)
+  process.exitCode = 1
+}

@@ -210,6 +210,9 @@ Filtered-empty does not apply (home has no filters).
 | earnings.projects             | Мої проєкти                                                               | My projects                                                       |
 | earnings.share                | Ваша частка                                                               | Your share                                                        |
 | approvals.title               | Очікують вашого рішення                                                   | Awaiting your decision                                            |
+| approvals.was                 | Було                                                                      | Was                                                               |
+| approvals.next                | Стане                                                                     | Becomes                                                           |
+| approvals.confirmed           | Частку підтверджено                                                       | Share confirmed                                                   |
 | approvals.project             | Проєкт «{name}»                                                           | Project «{name}»                                                  |
 | approvals.proposer            | Пропонує                                                                  | Proposed by                                                       |
 | approvals.share               | Ваша частка                                                               | Your share                                                        |
@@ -243,8 +246,10 @@ approvals key / value grid; «Частка: 10%» → «Частка 10 %».
   and holds the button; below it the column is 44 px and holds «…» (the menu with the same action, the row
   stays tappable). Never a button stacked under the name.
 - R5, «Очікують вашого рішення»: the section heading sits 12 px clear of the card. Card: line 1 project +
-  client; the key fact large («Ваша частка» 10 %); then a label/value grid (Пропонує, Сеньйор); actions
-  right-aligned at the bottom, «Відхилити» left of «Підтвердити» (primary). «Підтвердити» stays one click.
+  client; the key fact large: «Ваша частка» as a «Було / Стане» pair (8 % struck, 10 %), because the card
+  itself is the confirm (owner 2026-12-05, one click); then a label/value grid (Пропонує, Сеньйор); actions
+  right-aligned at the bottom, «Відхилити» left of «Підтвердити» (primary). After «Підтвердити» the card leaves
+  and a success snackbar «Частку підтверджено» shows (no undo; `drop-confirmed-375`, `drop-confirmed-1440`).
 - R7, empty states: a centred block (one line of text, one button) inside the card. On the phone the FAB is
   hidden while the list is empty, so only the empty state's «Додати дохід» offers the action and nothing
   overlaps the card.
@@ -300,6 +305,7 @@ Per role (`admin`, `senior`, `hr`, `drop`):
 | `<role>-error-375`, `-1440`   |                | error card with «Повторити»                  |
 | `<role>-offline-375`          |                | cached blocks under the offline strip        |
 | `<role>-empty-375`, `-1440`   |                | no rows (not HR: HR has no list)             |
+| `drop-confirmed-375`, `-1440` |                | share confirmed: card gone, success snackbar |
 
 Extra: `senior-1280` (two-column split), `admin-confirm-375` (sheet), `admin-confirm-1440` (dialog),
 `junior-pending-375`. Check counters: `assets/home/checks.json`.

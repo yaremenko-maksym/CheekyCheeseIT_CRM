@@ -349,11 +349,12 @@ export const WALLETS = {
 
 // Owner R1 (2026-12-05): the one undo snackbar for every screen. `msg` / `act` are the screen's own
 // string spans; `bottom` is the gap to the frame bottom (above the tab bar on a phone, 24 px on desktop).
-// A FAB on the same screen moves up to fabAboveSnack(bottom) while the snackbar shows.
+// A FAB on the same screen moves up to fabAboveSnack(bottom) while the snackbar shows. With act = '' it is a
+// plain success line (no action, no timer bar).
 export const SNACK_H = 52
 // The message is one line (cut with an ellipsis, R1 allows it), so the snackbar is always SNACK_H tall.
 // Nothing sits under it: the scroll area ends 8 px above it (a real list scrolls; the frame clips there).
-const SNACK_CLEAR = `<script>addEventListener('load',()=>{const s=document.querySelector('.snack');if(!s)return;const t=s.getBoundingClientRect().top-8;for(const d of document.querySelectorAll('[data-screen],.content')){const r=d.getBoundingClientRect();if(r.bottom>t&&r.top<t)d.style.clipPath='inset(0 0 '+Math.ceil(r.bottom-t)+'px 0)'}})</script>`
+const SNACK_CLEAR = `<script>addEventListener('load',()=>document.fonts.ready.then(()=>{const s=document.querySelector('.snack');if(!s)return;const t=s.getBoundingClientRect().top-8;for(const d of document.querySelectorAll('[data-screen],.content')){const r=d.getBoundingClientRect();if(r.bottom>t&&r.top<t)d.style.clipPath='inset(0 0 '+Math.ceil(r.bottom-t)+'px 0)'}}))</script>`
 export const snackbar = (msg, act, { bottom, timer = 0.62, btn = 44 }) =>
-  `<style>.device:has(.snack) .fab{bottom:${fabAboveSnack(bottom)}px!important}</style>${SNACK_CLEAR}<div data-ov data-float class="snack" role="status" style="bottom:${bottom}px"><span class="snack-msg">${msg}</span><button type="button" class="btn ghost snack-act" style="min-height:${btn}px">${act}</button><i class="snack-timer" style="width:${Math.round(timer * 100)}%"></i></div>`
+  `<style>.device:has(.snack) .fab{bottom:${fabAboveSnack(bottom)}px!important}</style>${SNACK_CLEAR}<div data-ov data-float class="snack" role="status" style="bottom:${bottom}px"><span class="snack-msg">${msg}</span>${act ? `<button type="button" class="btn ghost snack-act" style="min-height:${btn}px">${act}</button><i class="snack-timer" style="width:${Math.round(timer * 100)}%"></i>` : ''}</div>`
 export const fabAboveSnack = (bottom) => bottom + SNACK_H + 8

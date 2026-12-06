@@ -5,8 +5,8 @@
   "frameFail": []
  },
  "strings": {
-  "frames": 58,
-  "checks": 464,
+  "frames": 60,
+  "checks": 480,
   "fail": [],
   "counts": {
    "dot": 0,
@@ -240,6 +240,14 @@
    "bad": []
   },
   {
+   "name": "drop-confirmed-375",
+   "bad": []
+  },
+  {
+   "name": "drop-confirmed-1440",
+   "bad": []
+  },
+  {
    "name": "senior-1280",
    "bad": []
   },
@@ -249,17 +257,17 @@
   }
  ],
  "measure": {
-  "checked": 58,
+  "checked": 60,
   "overflow": 0,
   "ellipsis": 0,
   "clipped": 0,
-  "targets": 649,
+  "targets": 670,
   "small": 0,
-  "rows": 397,
+  "rows": 417,
   "offGrid": 0
  },
  "contrast": {
-  "pairs": 554,
+  "pairs": 578,
   "fail": 0,
   "lowest": 5.78
  }

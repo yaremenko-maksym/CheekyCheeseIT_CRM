@@ -20,6 +20,7 @@ import {
   earnings,
   errorCard,
   offlineStrip,
+  confirmedSnack,
 } from './blocks.mjs'
 
 const TITLE = 'Дашборд'
@@ -55,7 +56,9 @@ function body(role, { state = 'ok', cls = 'phone', W = 343, split = false } = {}
   let blocks
   if (role === 'ADMIN') blocks = [K(4), ADMIN_LIST({ empty })]
   if (role === 'HR') blocks = [K(3)]
-  if (role === 'DROP') blocks = [K(4), empty ? '' : DROP_APPROVALS_BLOCK(), DROP_LIST({ empty })]
+  const done = state === 'confirmed'
+  if (role === 'DROP')
+    blocks = [K(4), empty || done ? '' : DROP_APPROVALS_BLOCK(), DROP_LIST({ empty })]
   if (role === 'SENIOR') {
     const list = SENIOR_LIST({ empty })
     const earn = earnings({ W: split ? 400 : W })
@@ -218,6 +221,25 @@ export function frames() {
     F('admin-confirm-1440', 1440, 900, deskFrame('ADMIN', { overlay: confirmDialog() }), {
       dpr: 1,
     }),
+  )
+  out.push(
+    F(
+      'drop-confirmed-375',
+      375,
+      812,
+      phoneFrame('DROP', { state: 'confirmed', overlay: confirmedSnack(50 + 34 + 8) }),
+    ),
+  )
+  out.push(
+    F(
+      'drop-confirmed-1440',
+      1440,
+      900,
+      deskFrame('DROP', { state: 'confirmed', overlay: confirmedSnack(24) }),
+      {
+        dpr: 1,
+      },
+    ),
   )
   out.push(F('senior-1280', 1280, 800, deskFrame('SENIOR', { w: 1280, h: 800 }), { dpr: 1 }))
   out.push(F('junior-pending-375', 375, 812, juniorPending(375, 812)))

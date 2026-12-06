@@ -1,5 +1,5 @@
 // Home blocks: one function per block, the same markup on every class; the class only changes columns.
-import { icon } from '../../../_foundation/assets/src/base.mjs'
+import { icon, snackbar } from '../../../_foundation/assets/src/base.mjs'
 import { txnRow } from '../../../_foundation/assets/src/mobile.mjs'
 import { stateBlock } from '../../../_foundation/assets/src/mobile-overlays.mjs'
 import {
@@ -136,11 +136,12 @@ export const DROP_LIST = (o) => inProgress(DROP_ROWS, o)
 // ---------- «Очікують вашого рішення»: project share approvals (GET /api/pending) ----------
 export function approvals(list = APPROVALS) {
   if (!list.length) return ''
-  // Owner R5: project + client on line 1, the one key fact large, the rest a label/value grid, actions
+  // Owner R5 + pending Q1: project + client on line 1, the key fact large as «Було / Стане» (the row is the
+  // confirm, one click), the rest a label/value grid, actions
   // right-aligned at the bottom («Відхилити» left of «Підтвердити»). Labels carry kv-l / kv-v, so the
   // skeleton paints them as bars too (owner R8: never real labels over bars).
   const item = (x) =>
-    `<div class="lrow" data-row style="flex-direction:column;align-items:stretch;gap:12px;padding:14px 16px"><div class="row" style="gap:4px 10px;flex-wrap:wrap;align-items:baseline"><span class="t-body" style="font-weight:600">Проєкт «${x.project}»</span><span class="t-foot muted">${x.company}</span></div><div class="col" style="gap:2px"><span class="t-foot muted kv-l">Ваша частка</span><span class="kpi-v num" style="font-size:22px;line-height:28px;font-weight:650;align-self:flex-start">${x.share} %</span></div><dl data-kv class="t-foot" style="margin:0;display:grid;grid-template-columns:max-content minmax(0,1fr);column-gap:16px;row-gap:6px"><dt class="muted kv-l">Пропонує</dt><dd class="kv-v" style="margin:0">${x.proposer}</dd><dt class="muted kv-l">Сеньйор</dt><dd class="kv-v" style="margin:0">${x.senior}</dd></dl><div class="row" style="gap:8px;justify-content:flex-end"><button type="button" class="btn secondary sm" style="width:120px">Відхилити</button><button type="button" class="btn primary sm" style="width:140px">${icon('check', { size: 15 })}Підтвердити</button></div></div>`
+    `<div class="lrow" data-row style="flex-direction:column;align-items:stretch;gap:12px;padding:14px 16px"><div class="row" style="gap:4px 10px;flex-wrap:wrap;align-items:baseline"><span class="t-body" style="font-weight:600">Проєкт «${x.project}»</span><span class="t-foot muted">${x.company}</span></div><div class="col" style="gap:6px"><span class="t-foot muted kv-l">Ваша частка</span><dl data-compare style="margin:0;display:grid;grid-template-columns:max-content max-content;column-gap:24px;row-gap:2px"><dt class="t-foot muted kv-l">Було</dt><dt class="t-foot muted kv-l">Стане</dt><dd class="kpi-v num muted" style="margin:0;font-size:22px;line-height:28px;font-weight:500"><s>${x.was} %</s></dd><dd class="kpi-v num" style="margin:0;font-size:22px;line-height:28px;font-weight:650">${x.share} %</dd></dl></div><dl data-kv class="t-foot" style="margin:0;display:grid;grid-template-columns:max-content minmax(0,1fr);column-gap:16px;row-gap:6px"><dt class="muted kv-l">Пропонує</dt><dd class="kv-v" style="margin:0">${x.proposer}</dd><dt class="muted kv-l">Сеньйор</dt><dd class="kv-v" style="margin:0">${x.senior}</dd></dl><div class="row" style="gap:8px;justify-content:flex-end"><button type="button" class="btn secondary sm" style="width:120px">Відхилити</button><button type="button" class="btn primary sm" style="width:140px">${icon('check', { size: 15 })}Підтвердити</button></div></div>`
   return `<section aria-label="Очікують вашого рішення"><div class="row" style="height:24px;gap:6px;margin-bottom:12px;color:var(--warning)">${icon('clock', { size: 14 })}<h2 class="t-over" style="margin:0;color:var(--warning)">Очікують вашого рішення</h2></div><div class="group" style="${GROUP_ST};border-color:oklch(0.38 0.07 55)">${list.map(item).join('')}</div></section>`
 }
 export const DROP_APPROVALS_BLOCK = () => approvals(DROP_APPROVALS)
@@ -196,3 +197,12 @@ export const errorCard = ({ touch = true, offline = false } = {}) =>
 
 export const offlineStrip = () =>
   `<div role="status" class="row t-foot" style="gap:8px;padding:10px 12px;border-radius:12px;background:var(--surface);border:1px solid var(--border)">${icon('wifi-off', { size: 16 })}<span class="grow">Немає з’єднання. Показано дані на 14:32.</span></div>`
+
+// Owner 2026-12-05 (share proposal): after the one-click «Підтвердити» the card leaves and a success snackbar
+// says so (no undo: the admin can still change the share). Placement as the foundation snackbar (R1).
+export const confirmedSnack = (bottom) =>
+  snackbar(
+    `<span class="row" style="gap:12px"><span style="color:var(--positive);display:grid;flex:none">${icon('check', { size: 18 })}</span>Частку підтверджено</span>`,
+    '',
+    { bottom },
+  )
