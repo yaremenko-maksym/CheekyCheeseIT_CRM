@@ -122,6 +122,12 @@ describe('/team — nothing-found hint', () => {
     expect(screen.queryByText(NOTHING_FOUND)).toBeNull()
   })
 
+  it('a loaded non-empty list does not show the no-teams empty state', async () => {
+    renderPage()
+    await screen.findByText('Alpha')
+    expect(screen.queryByText('Команд поки немає')).toBeNull()
+  })
+
   it('a search that matches no team shows the hint', async () => {
     renderPage()
     await screen.findByText('Alpha')
