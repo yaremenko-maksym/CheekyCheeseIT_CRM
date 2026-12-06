@@ -9084,7 +9084,7 @@ its reason display.
 
 Sources: PR #1598 review round 1 (SPEC-M findings), task-1598-fix2; round 2 (SO2-2, SPEC-L-4, CR2-L-2).
 
-## 505. CD-1: project-membership writers outside the attribution lock order (2026-12-06)
+## 505. CD-1 / CD-2: reads outside the salary attribution transaction or lock order (2026-12-06)
 
 **Open (low, Coder).** Junior salary attribution reads project memberships and the project manager inside the
 salary insert transaction without locking them. Memberships are written by ADMIN, HR and MANAGER through the
@@ -9092,10 +9092,14 @@ project-members service, and the project manager by the project service; a write
 read and the insert changes nothing already booked but can attribute that month's salary to the previous
 manager. Decide whether the read takes a share lock on the membership rows, or the race is accepted and
 documented.
-**Verify:** a decision is recorded; if locked, a unit test pins the lock and the concurrency design names every
-membership writer.
+CD-2 (same PR, same window): the salary cron reads the amount (`monthlySalary`, project salary overrides) before
+the per-receiver insert transaction and the attribution inside it. A salary or override change that commits in
+between books the old amount with the current attribution. The window is one cron run and ADMIN can correct the
+row. Decide whether the amount is re-read inside the insert transaction, or the window is accepted.
+**Verify:** a decision is recorded for CD-1 and CD-2; if locked, a unit test pins the lock and the concurrency
+design names every membership writer; if the amount moves inside the transaction, a unit test pins that read.
 
-Sources: PR #1598 review round 1 (CD-1 in Concurrency design), task-1598-fix2 item 6.
+Sources: PR #1598 review round 1 (CD-1 in Concurrency design), task-1598-fix2 item 6; round 2 SR-L-4 (CD-2).
 
 ## 506. Make monthlySalary required for JUNIOR (2026-12-06)
 

@@ -83,8 +83,8 @@ export async function resnapshotManagerShare(
         ? await resolveJuniorSalaryAttribution(conn, row.receiverId, salaryMonth)
         : NO_MANAGER
   } else {
-    const projectMoved = change.projectId !== undefined && change.projectId !== row.projectId
-    const projectId = projectMoved ? change.projectId : row.projectId
+    // `managerShareResnapshotApplies` passed: the edited project when one is given, else the row's.
+    const projectId = change.projectId !== undefined ? change.projectId : row.projectId
     after = await resolveManagerShareSnapshot(conn, projectId ?? null)
   }
   // The column is a varchar; a value outside the enum is recorded as unknown, never cast.
