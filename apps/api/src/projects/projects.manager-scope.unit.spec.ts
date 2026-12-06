@@ -598,6 +598,23 @@ describe('ProjectsService.create — drop-project senior share default', () => {
     expect(h.values()).toMatchObject({ seniorSharePercentOverride: v })
   })
 
+  it.each([
+    ['with a drop', true],
+    ['without a drop', false],
+  ] as const)(
+    'an explicit null override %s still mirrors null to finance settings',
+    async (_l, drop) => {
+      vi.mocked(resolveTeamManagerId).mockReset().mockResolvedValue(null)
+      const h = drop ? withDrop() : buildProjects()
+      await h.service.create(
+        { ...DTO, ...(drop ? { dropId: DROP_ID } : {}), seniorSharePercentOverride: null },
+        session('ADMIN', 'admin-1'),
+      )
+      expect(h.values()).toMatchObject({ seniorSharePercentOverride: null })
+      expect(h.mirror()).toMatchObject({ seniorSharePercentOverride: null })
+    },
+  )
+
   it('an HR create with a drop (no override sent) gets 20 and no 403', async () => {
     const spy = vi
       .spyOn(ProjectAccessService.prototype, 'assertHrCanManageProject')
