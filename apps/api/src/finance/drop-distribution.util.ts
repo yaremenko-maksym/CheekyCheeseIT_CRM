@@ -35,7 +35,7 @@ export const LEGACY_SNAPSHOT_SENIOR_SHARE_PERCENT = 26
  *   - project — drop-project row (must have `dropId !== null` — caller
  *     verifies before invoking). Reserved for future per-project overrides.
  *   - drop — DROP user row (read `dropSharePercent`, default 5).
- *   - senior — SENIOR user row (read `seniorSharePercent`, default 40).
+ *   - senior — SENIOR user row (read `seniorSharePercent`, app default 40, DB column default 26).
  *
  * Errors:
  *   - Throws `BadRequestException` if senior + drop percents exceed 100.

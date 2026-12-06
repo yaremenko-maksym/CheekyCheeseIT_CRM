@@ -25,8 +25,9 @@ export type ResolverProject = {
 
 /**
  * Senior-shaped input the resolver consults when no override applies.
- * `seniorSharePercent` is the user-level default (non-null in DB by virtue
- * of a NOT NULL + DEFAULT 40 column; falls back to 40 here defensively).
+ * `seniorSharePercent` is the user-level default (non-null in DB (NOT NULL
+ * column, DB default 26; the app inserts 40 for new users); falls back to 40
+ * here defensively).
  */
 export type ResolverSenior = {
   seniorSharePercent: number | null | undefined
