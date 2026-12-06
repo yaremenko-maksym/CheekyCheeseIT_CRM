@@ -556,3 +556,58 @@ describe('ProjectsService.create — manager assignment (AC 6)', () => {
     },
   )
 })
+
+// Owner decision 2026-12-06: a drop-project starts with a 20% senior share unless the creator sends
+// one. Literal 20 (not the constant) so a changed constant fails here.
+describe('ProjectsService.create — drop-project senior share default', () => {
+  const DROP_ID = 'drop-1'
+  const withDrop = () => {
+    vi.mocked(resolveTeamManagerId).mockReset().mockResolvedValue(null)
+    const h = buildProjects({ lockedDrop: { role: 'DROP', archivedAt: null } })
+    h.db.db.query.users.findFirst = vi
+      .fn()
+      .mockResolvedValueOnce({ id: SENIOR_ID, role: 'SENIOR', archivedAt: null })
+      .mockResolvedValueOnce({ id: DROP_ID, role: 'DROP', archivedAt: null }) as never
+    return h
+  }
+
+  it('a drop and no override → stores 20 and mirrors it to finance settings', async () => {
+    const h = withDrop()
+    await h.service.create({ ...DTO, dropId: DROP_ID }, session('ADMIN', 'admin-1'))
+    expect(h.values()).toMatchObject({ dropId: DROP_ID, seniorSharePercentOverride: 20 })
+    expect(h.mirror()).toMatchObject({ seniorSharePercentOverride: 20 })
+  })
+
+  it('no drop and no override → null, no mirror (regular project unchanged)', async () => {
+    vi.mocked(resolveTeamManagerId).mockReset().mockResolvedValue(null)
+    const h = buildProjects()
+    await h.service.create(DTO, session('ADMIN', 'admin-1'))
+    expect(h.values()).toMatchObject({ seniorSharePercentOverride: null })
+    expect(h.mirror()).toBeUndefined()
+  })
+
+  it.each([
+    ['33', 33],
+    ['null', null],
+  ] as const)('a drop and an explicit %s override → the explicit value wins', async (_l, v) => {
+    const h = withDrop()
+    await h.service.create(
+      { ...DTO, dropId: DROP_ID, seniorSharePercentOverride: v },
+      session('ADMIN', 'admin-1'),
+    )
+    expect(h.values()).toMatchObject({ seniorSharePercentOverride: v })
+  })
+
+  it('an HR create with a drop (no override sent) gets 20 and no 403', async () => {
+    const spy = vi
+      .spyOn(ProjectAccessService.prototype, 'assertHrCanManageProject')
+      .mockResolvedValue(undefined)
+    try {
+      const h = withDrop()
+      await h.service.create({ ...DTO, dropId: DROP_ID }, session('HR', 'hr-1'))
+      expect(h.values()).toMatchObject({ seniorSharePercentOverride: 20 })
+    } finally {
+      spy.mockRestore()
+    }
+  })
+})

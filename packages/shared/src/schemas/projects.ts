@@ -498,6 +498,13 @@ export const cascadeRequiredErrorSchema = z.object({
   ),
 })
 
+/**
+ * Senior share % a drop-project gets at create when the client sends no
+ * `seniorSharePercentOverride` (owner decision 2026-12-06). Regular projects keep
+ * the senior's own `users.seniorSharePercent`.
+ */
+export const DROP_PROJECT_SENIOR_SHARE_PERCENT = 20
+
 export const createProjectSchema = z
   .object({
     name: z.string().min(1).max(255),
@@ -516,8 +523,9 @@ export const createProjectSchema = z
     dropId: z.string().uuid().nullable().optional(),
     rate: z.number().int().positive(),
     currency: currencySchema,
-    // Optional at create time; only ADMIN/ACCOUNTANT may pass this — service
-    // throws ForbiddenException for HR/SENIOR/JUNIOR.
+    // Optional at create time; only ADMIN/MANAGER may pass this — service
+    // throws ForbiddenException for other roles. Absent on a drop-project →
+    // DROP_PROJECT_SENIOR_SHARE_PERCENT; an explicit value (incl. null) wins.
     seniorSharePercentOverride: z.number().int().min(0).max(100).nullable().optional(),
     // task-drop-share-override-and-receiver (Part A). Per-project DROP share %
     // override. Same field-scoped RBAC as seniorSharePercentOverride (only
