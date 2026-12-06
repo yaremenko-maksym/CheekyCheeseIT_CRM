@@ -58,13 +58,17 @@ function body(role, { state = 'ok', cls = 'phone', W = 343, split = false } = {}
   if (role === 'HR') blocks = [K(3)]
   const done = state === 'confirmed'
   if (role === 'DROP')
-    blocks = [K(4), empty || done ? '' : DROP_APPROVALS_BLOCK(), DROP_LIST({ empty })]
+    blocks = [
+      K(4),
+      empty || done ? '' : DROP_APPROVALS_BLOCK({ cls, cols: cols(4) }),
+      DROP_LIST({ empty }),
+    ]
   if (role === 'SENIOR') {
     const list = SENIOR_LIST({ empty })
     const earn = earnings({ W: split ? 400 : W })
     blocks = [
       empty ? '' : shareStrip(),
-      empty ? '' : approvals(),
+      empty ? '' : approvals(undefined, { cls, cols: cols(3) }),
       K(3),
       split
         ? `<div style="display:grid;grid-template-columns:minmax(0,1fr) 400px;gap:16px;align-items:start">${list}${earn}</div>`

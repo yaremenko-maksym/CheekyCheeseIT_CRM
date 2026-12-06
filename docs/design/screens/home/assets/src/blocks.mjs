@@ -134,17 +134,44 @@ export const SENIOR_LIST = (o) => inProgress(SENIOR_ROWS, o)
 export const DROP_LIST = (o) => inProgress(DROP_ROWS, o)
 
 // ---------- «Очікують вашого рішення»: project share approvals (GET /api/pending) ----------
-export function approvals(list = APPROVALS) {
+export function approvals(list = APPROVALS, { cls = 'phone', cols = 3 } = {}) {
   if (!list.length) return ''
-  // Owner R5 + pending Q1: project + client on line 1, the key fact large as «Було / Стане» (the row is the
-  // confirm, one click), the rest a label/value grid, actions
-  // right-aligned at the bottom («Відхилити» left of «Підтвердити»). Labels carry kv-l / kv-v, so the
-  // skeleton paints them as bars too (owner R8: never real labels over bars).
-  const item = (x) =>
-    `<div class="lrow" data-row style="flex-direction:column;align-items:stretch;gap:12px;padding:14px 16px"><div class="row" style="gap:4px 10px;flex-wrap:wrap;align-items:baseline"><span class="t-body" style="font-weight:600">Проєкт «${x.project}»</span><span class="t-foot muted">${x.company}</span></div><div class="col" style="gap:6px"><span class="t-foot muted kv-l">Ваша частка</span><dl data-compare class="row" style="margin:0;gap:24px;align-items:flex-start"><div class="col" style="gap:2px"><dt class="t-foot muted kv-l">Було</dt><dd class="kpi-v num muted" style="margin:0;font-size:22px;line-height:28px;font-weight:500"><s>${x.was} %</s></dd></div><div class="col" style="gap:2px"><dt class="t-foot muted kv-l">Стане</dt><dd class="kpi-v num" style="margin:0;font-size:22px;line-height:28px;font-weight:650">${x.share} %</dd></div></dl></div><dl data-kv class="t-foot" style="margin:0;display:grid;grid-template-columns:max-content minmax(0,1fr);column-gap:16px;row-gap:6px"><dt class="muted kv-l">Пропонує</dt><dd class="kv-v" style="margin:0">${x.proposer}</dd><dt class="muted kv-l">Сеньйор</dt><dd class="kv-v" style="margin:0">${x.senior}</dd></dl><div class="row" style="gap:8px;justify-content:flex-end"><button type="button" class="btn secondary sm" style="width:120px">Відхилити</button><button type="button" class="btn primary sm" style="width:140px">${icon('check', { size: 15 })}Підтвердити</button></div></div>`
-  return `<section aria-label="Очікують вашого рішення"><div class="row" style="height:24px;gap:6px;margin-bottom:12px;color:var(--warning)">${icon('clock', { size: 14 })}<h2 class="t-over" style="margin:0;color:var(--warning)">Очікують вашого рішення</h2></div><div class="group" style="${GROUP_ST};border-color:oklch(0.38 0.07 55)">${list.map(item).join('')}</div></section>`
+  // Owner R5 + pending Q1: project + client, the key fact large as «Було / Стане» (the card is the confirm, one
+  // click), «Пропонує» / «Сеньйор» as a label/value grid, «Відхилити» left of «Підтвердити». Labels carry
+  // kv-l / kv-v, so the skeleton paints them as bars too (owner R8). Owner 2026-12-06 («where is the grid»):
+  // desktop puts the three parts on the «Зведення» column grid; tablet two columns + an equal-halves action row.
+  const head = (x) =>
+    `<div class="row" style="gap:4px 10px;flex-wrap:wrap;align-items:baseline"><span class="t-body" style="font-weight:600">Проєкт «${x.project}»</span><span class="t-foot muted">${x.company}</span></div>`
+  const kv = (x) =>
+    `<dl data-kv class="t-foot" style="margin:0;display:grid;grid-template-columns:max-content minmax(0,1fr);column-gap:16px;row-gap:6px"><dt class="muted kv-l">Пропонує</dt><dd class="kv-v" style="margin:0">${x.proposer}</dd><dt class="muted kv-l">Сеньйор</dt><dd class="kv-v" style="margin:0">${x.senior}</dd></dl>`
+  const share = (x) =>
+    `<div class="col" style="gap:6px"><span class="t-foot muted kv-l">Ваша частка</span><dl data-compare class="row" style="margin:0;gap:24px;align-items:flex-start"><div class="col" style="gap:2px"><dt class="t-foot muted kv-l">Було</dt><dd class="kpi-v num muted" style="margin:0;font-size:22px;line-height:28px;font-weight:500"><s>${x.was} %</s></dd></div><div class="col" style="gap:2px"><dt class="t-foot muted kv-l">Стане</dt><dd class="kpi-v num" style="margin:0;font-size:22px;line-height:28px;font-weight:650">${x.share} %</dd></div></dl></div>`
+  const reject = (w = 'width:120px') =>
+    `<button type="button" class="btn secondary sm" style="${w}">Відхилити</button>`
+  const confirm = (w = 'width:140px') =>
+    `<button type="button" class="btn primary sm" style="${w}">${icon('check', { size: 15 })}Підтвердити</button>`
+  let item
+  let wrap = `${GROUP_ST};border-color:oklch(0.38 0.07 55)`
+  if (cls === 'desk') {
+    // The «Зведення» grid: the same width, the same tracks, the same 12 px gap; a cell is inset like a tile
+    // (1 px border + 16 px padding), and the card's border is drawn inside its box, so the tracks match exactly.
+    wrap =
+      'margin:0;border:0;border-radius:var(--r-xl);box-shadow:inset 0 0 0 1px oklch(0.38 0.07 55);overflow:hidden'
+    item = (x) =>
+      `<div data-row data-dcard style="display:grid;grid-template-columns:repeat(${cols},minmax(0,1fr));column-gap:12px;align-items:center"><div data-dcol="0" class="col" style="gap:10px;padding:16px 17px">${head(x)}${kv(x)}</div><div data-dcol="1" style="padding:16px 17px">${share(x)}</div><div data-dcol="2" data-dend class="row" style="grid-column:3 / -1;gap:8px;justify-content:flex-end;padding:16px 17px">${reject()}${confirm()}</div></div>`
+  } else if (cls === 'tablet') {
+    // Tablet: the «Зведення» tracks (2 or 3); the info takes all but the last, «Було / Стане» the last; the actions
+    // are two equal halves across the card (the dialog footer rule).
+    wrap =
+      'margin:0;border:0;border-radius:var(--r-xl);box-shadow:inset 0 0 0 1px oklch(0.38 0.07 55);overflow:hidden'
+    item = (x) =>
+      `<div data-row data-dcard style="display:grid;grid-template-columns:repeat(${cols},minmax(0,1fr));column-gap:12px;align-items:start"><div data-dcol="0" class="col" style="grid-column:1 / span ${cols - 1};gap:10px;padding:16px 17px 12px">${head(x)}${kv(x)}</div><div data-dcol="${cols - 1}" style="padding:16px 17px 12px">${share(x)}</div><div data-dcol="0" data-dend style="grid-column:1 / -1;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;padding:4px 17px 16px">${reject('width:100%')}${confirm('width:100%')}</div></div>`
+  } else
+    item = (x) =>
+      `<div class="lrow" data-row style="flex-direction:column;align-items:stretch;gap:12px;padding:14px 16px">${head(x)}${share(x)}${kv(x)}<div class="row" style="gap:8px;justify-content:flex-end">${reject()}${confirm()}</div></div>`
+  return `<section aria-label="Очікують вашого рішення"><div class="row" style="height:24px;gap:6px;margin-bottom:12px;color:var(--warning)">${icon('clock', { size: 14 })}<h2 class="t-over" style="margin:0;color:var(--warning)">Очікують вашого рішення</h2></div><div class="group" style="${wrap}">${list.map(item).join('')}</div></section>`
 }
-export const DROP_APPROVALS_BLOCK = () => approvals(DROP_APPROVALS)
+export const DROP_APPROVALS_BLOCK = (o) => approvals(DROP_APPROVALS, o)
 
 // ---------- SENIOR: company share strip (CompanySharePayoutStrip) ----------
 export const shareStrip = () =>

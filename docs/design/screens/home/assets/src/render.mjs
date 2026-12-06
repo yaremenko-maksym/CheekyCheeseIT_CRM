@@ -132,6 +132,32 @@ function inPage(coarse) {
         `${(el.getAttribute('aria-label') || el.textContent).trim().slice(0, 24)} ${Math.round(r.width)}x${Math.round(r.height)}`,
       )
   }
+  // Owner 2026-12-06 («where is the grid»): from 640 (tablet 2 × 2, desktop 3 or 4 tracks) the decision card's cells sit on the «Зведення» tracks:
+  // each cell starts where the tile of its column starts, and the actions end where the last tile ends.
+  if (innerWidth >= 640) {
+    const tiles = [...document.querySelectorAll('section[aria-label="Зведення"] [data-tile]')].map(
+      (t) => t.getBoundingClientRect(),
+    )
+    for (const card of document.querySelectorAll('[data-dcard]')) {
+      if (!tiles.length) {
+        out.offGrid.push('decision card without a summary grid to align to')
+        continue
+      }
+      for (const cell of card.querySelectorAll('[data-dcol]')) {
+        const r = cell.getBoundingClientRect()
+        const t = tiles[+cell.dataset.dcol]
+        out.rows++
+        if (!t || Math.abs(r.left - t.left) > 1)
+          out.offGrid.push(
+            `decision card col ${cell.dataset.dcol} at ${Math.round(r.left)}, tile at ${t ? Math.round(t.left) : '?'}`,
+          )
+        if (cell.hasAttribute('data-dend') && Math.abs(r.right - tiles.at(-1).right) > 1)
+          out.offGrid.push(
+            `decision card actions end ${Math.round(r.right)}, last tile ends ${Math.round(tiles.at(-1).right)}`,
+          )
+      }
+    }
+  }
   // One grid: in each list, every amount ends on one x and every status pill ends on one x.
   for (const list of document.querySelectorAll('[data-grid]')) {
     const edges = (q) =>
