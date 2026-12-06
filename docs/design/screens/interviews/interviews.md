@@ -23,7 +23,7 @@ A1 decisions taken by the designer (reversible within one PR), recorded for the 
   stage. Desktop keeps the board (nine columns, horizontal scroll inside the board, never the page).
 - A1-2. Moving an interview on phone and tablet goes through «Дії > Перемістити» (a stage list sheet / dialog);
   drag and drop stays desktop only. A move saves at once with a snackbar «Перенесено на стадію «Технічна»» and
-  «Скасувати» (6 s). Today the board saves on drop with a toast and no undo. The first move to «Найнято»
+  «Скасувати» (6 s) (owner R1: the foundation snackbar, one line, no icon, bottom centre on every width with 16 px gutters, above the tab bar on the phone; the FAB moves up above it; no timeout while focused or hovered). Today the board saves on drop with a toast and no undo. The first move to «Найнято»
   (the card has no linked project) is the exception: it asks to confirm first and has no undo (§5), because
   it creates other records.
 - A1-3. The detail sheet becomes a read view with a «Стадія» row that opens the same stage list, a primary

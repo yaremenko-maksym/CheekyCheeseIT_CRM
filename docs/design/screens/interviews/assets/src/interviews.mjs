@@ -1,7 +1,14 @@
 // Interviews (Task 6.3) HTML prototypes on the foundation v2 tokens and helpers: a stage-segmented list on
 // phone and tablet, the board on desktop, and the unmatched recordings page.
 
-import { icon, page, phone, safeBottom } from '../../../_foundation/assets/src/base.mjs'
+import {
+  icon,
+  page,
+  phone,
+  safeBottom,
+  snackbar,
+  fabAboveSnack,
+} from '../../../_foundation/assets/src/base.mjs'
 import { DEST, GROUPS, TABS, allowed } from '../../../_foundation/assets/src/nav.mjs'
 import { tabScreen, tabBar, topBar, TABBAR_H } from '../../../_foundation/assets/src/mobile.mjs'
 import { brandMark } from '../../../_foundation/assets/src/tablet.mjs'
@@ -378,13 +385,10 @@ function panel(w, { label, head, inner, foot = '', modal }) {
 }
 const moveList = (touch) =>
   `<div role="radiogroup" aria-label="${S.moveTitle[0]}" class="col" style="padding:0 12px">${STAGES.map((k) => `<span role="radio" aria-checked="${k === 'TECH_INTERVIEW'}" class="row" style="min-height:${touch ? 44 : 32}px;gap:12px;padding:0 8px;border-bottom:1px solid var(--separator);font-size:${touch ? 16 : 14}px">${c(k, 'span', 'class="grow"')}${k === 'TECH_INTERVIEW' ? `${c('current', 'span', 'class="t-foot muted"')}<span style="color:var(--primary)">${icon('check', { size: 18 })}</span>` : ''}</span>`).join('')}</div>`
-const floatBox = (pos, inner, h = 52) =>
-  `<div data-ov data-float class="row" style="position:absolute;z-index:80;gap:10px;min-height:${h}px;padding:4px 4px 4px 12px;border-radius:14px;background:oklch(0.2 0.006 85);border:1px solid oklch(0.28 0.006 85);box-shadow:0 10px 30px oklch(0 0 0 / 0.5);font-size:14px;line-height:18px;${pos}">${inner}</div>`
-const undoToast = (pos, b = 44) =>
-  floatBox(
-    pos,
-    `<span style="color:var(--positive);flex:none">${icon('arrow-right-left', { size: 18 })}</span><span class="grow col" style="min-width:0" role="status">${c('movedToast')}${fx(ROWS[4].company, 'class="t-foot muted"')}</span><button type="button" class="btn ghost" style="color:var(--primary);min-height:${b}px;padding:0 10px">${c('cancel')}</button><i style="position:absolute;left:0;bottom:0;height:2px;width:62%;background:var(--primary);opacity:0.7"></i>`,
-  )
+// Owner R1: the foundation snackbar, one line, no icon; bottom centre on every width.
+const snackBottom = (w) => (w < 640 ? TABBAR_H + safeBottom(w) + 8 : 24)
+const undoToast = (w, b = 44) =>
+  snackbar(c('movedToast'), c('cancel'), { bottom: snackBottom(w), btn: b })
 function alertBox(w, { label, title, text, grid, yes, no, danger }) {
   const touch = w < 1024
   const h = touch ? 44 : 36
@@ -463,10 +467,7 @@ function overlayFor(ov, w, role) {
     }
   }
   if (ov === 'undo') {
-    const pos = isPhone
-      ? `left:12px;right:12px;bottom:${TABBAR_H + safeBottom(w) + 16}px`
-      : `right:24px;bottom:24px;width:${touch ? 360 : 400}px`
-    return { overlay: undoToast(pos, touch ? 44 : 32) }
+    return { overlay: undoToast(w, touch ? 44 : 32) }
   }
   if (ov === 'hired-confirm')
     return {
@@ -506,8 +507,8 @@ function overlayFor(ov, w, role) {
 }
 
 // ---------- Phone ----------
-const addFab = (w) =>
-  `<button type="button" class="fab" aria-label="${S.add[0]}" style="bottom:${TABBAR_H + safeBottom(w) + 16}px">${icon('plus', { size: 26, stroke: 2.4 })}</button>`
+const addFab = (w, snack = false) =>
+  `<button type="button" class="fab" aria-label="${S.add[0]}" style="bottom:${snack ? fabAboveSnack(snackBottom(w)) : TABBAR_H + safeBottom(w) + 16}px">${icon('plus', { size: 26, stroke: 2.4 })}</button>`
 function phoneList(w, h, role, state, overlay) {
   const html = tabScreen({
     w,
@@ -516,7 +517,8 @@ function phoneList(w, h, role, state, overlay) {
     active: '/interviews',
     title: S.title[0],
     body: `<div data-screen>${listBody(state, role)}</div>`,
-    overlay: overlay + (role === 'SENIOR_TEAMLESS' ? '' : addFab(w)),
+    overlay:
+      overlay + (role === 'SENIOR_TEAMLESS' ? '' : addFab(w, overlay.includes('class="snack"'))),
     showFab: false,
     search: false,
   })
@@ -560,8 +562,8 @@ function tabletFrame(w, h, { role, view, state, overlay }) {
   <div class="row" style="height:24px;padding:0 20px;justify-content:space-between;font-size:13px;font-weight:600;flex:none"><span>9:41 вт 17 лист.</span><span class="row" style="gap:6px">${icon('wifi', { size: 14, stroke: 2.2 })}100%</span></div>
   <div class="row grow" style="align-items:stretch;min-height:0;position:relative">${rail(role, h)}
   <section aria-label="${S.title[0]}" class="col grow" style="min-width:0">${head}
-  <div data-screen style="flex:1;min-height:0;overflow:hidden;max-width:640px">${un ? unmatchedBody(state) : listBody(state, role)}</div></section>${overlay}</div>
-  <div class="homebar" style="width:180px"></div></div>`
+  <div data-screen style="flex:1;min-height:0;overflow:hidden;max-width:640px">${un ? unmatchedBody(state) : listBody(state, role)}</div></section></div>
+  <div class="homebar" style="width:180px"></div>${overlay}</div>`
 }
 
 // ---------- Desktop: the board ----------
