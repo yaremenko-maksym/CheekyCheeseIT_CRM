@@ -840,14 +840,18 @@ close's `left_*` counts):
 - `LEGACY_PRE_MARKERS`: an open, untouched IOU booked before `markers_live_from` (2026-08-23 00:00 UTC), so the SQL cannot prove it was never paid with money; not closed.
 - `CURRENCY_MISMATCH`: an open, untouched IOU not in USDT (the kept amount is USDT); not closed.
 - `OBLIGATION_AMOUNT_MISMATCH`: an open, untouched USDT IOU whose obligation amount differs from its transaction amount; not closed.
-- `UNLINKED_PAID_SIBLING`: the payer has a money-touched company IOU with no payout link (settled before the link existed), so the sibling rule cannot see it; none of that payer's IOUs is closed.
+- `UNLINKED_PAID_SIBLING`: the payer has a money-touched company IOU with no payout link (open or not, for example settled before the link existed), so the sibling rule cannot see it; none of that payer's IOUs is closed.
 - `SIBLING_NOT_CLOSABLE`: clean itself, but another payer IOU of the same payout request is not clean (money touched, legacy, another currency, amount mismatch); not closed.
 - `KEPT_MISMATCH`: the sum of the payer's clean IOUs of the payout request differs from the kept amount by more than one cent (±0.01 inclusive still closes); not closed.
 
 Two more reasons are not part of the ordered chain: each is its own branch of the listing, on company
-IOUs with no payout link, and the close has no `left_*` count for either.
+IOUs with no payout link. The close counts `PAYER_UNRESOLVED` as `open_payer_unresolved` (not a `left_*`
+count); `UNLINKED_PAID` has no count in the close. `open_payer_unresolved` in the close NOTICE uses the
+same condition as the listing's `PAYER_UNRESOLVED` branch (no payout link, obligation open).
 
-- `PAYER_UNRESOLVED`: an open company IOU with no payout link, so the payer is unknown; never touched.
+- `PAYER_UNRESOLVED`: an open company IOU with no payout link, so the payer is unknown; the close never
+  writes it. When its money was touched (for example settled, then reopened), it can also be the row
+  that blocks a close behind an `UNLINKED_PAID_SIBLING` line.
 - `UNLINKED_PAID`: a company IOU with no payout link, no longer open, whose money was touched, of a
   creditor who, as a payer, has an `UNLINKED_PAID_SIBLING` line: the row that blocks that close. Listing only, the
   close never writes it. An open one is `PAYER_UNRESOLVED` instead; one of a creditor with no
