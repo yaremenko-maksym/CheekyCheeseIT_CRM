@@ -505,6 +505,50 @@ describe.skipIf(!hasDatabaseUrl())(
       )
     })
 
+    it('HIGH-1 lift over HTTP: a senior-paid drop IOU settles from the company account; the company pays exactly the drop share', async () => {
+      const gross = 1000
+      const dropShare = (gross * DROP_SHARE) / 100
+      const { payoutId } = await payOwnIncome(SENIOR, gross)
+      const drop = await iou(payoutId, 'DROP_PENDING_PAYOUT')
+      const before = await balance()
+      const res = await settleHttp(drop.tx.id, COMPANY_ACCOUNT('dropca'))
+      expect(res.statusCode).toBe(201)
+      expect(await balance()).toBeCloseTo(before - dropShare, 6)
+      const settled = await dbSvc.db.query.transactions.findFirst({
+        where: eq(transactions.id, drop.tx.id),
+      })
+      expect(settled).toMatchObject({
+        type: 'PAYOUT_DROP',
+        status: 'PAID',
+        fundingSource: 'COMPANY_ACCOUNT',
+      })
+      expect((await svc.getDropSelfSummary(DROP)).balance).toBeCloseTo(dropShare, 6)
+      // No double booking: the flipped row is no longer an open IOU, so a repeat is refused.
+      const again = await settleHttp(drop.tx.id, COMPANY_ACCOUNT('dropca2'))
+      expect(again.statusCode).toBe(404)
+      expect(await balance()).toBeCloseTo(before - dropShare, 6)
+    })
+
+    it('a DROP-paid batch owed to another user (the project drop changed before the payment): the drop IOU is still refused from the company account', async () => {
+      const setProjectDrop = (dropId: string) =>
+        dbSvc.db.update(projects).set({ dropId }).where(eq(projects.id, DROP_PROJECT))
+      try {
+        const { payoutId } = await payOwnIncome(DROP, 1000, {
+          beforePay: () => setProjectDrop(SENIOR.id),
+        })
+        const owed = await iou(payoutId, 'DROP_PENDING_PAYOUT')
+        expect(owed.obligation.creditorUserId).toBe(SENIOR.id)
+        expect(owed.obligation.status).toBe('PENDING')
+        const before = await balance()
+        const res = await settleHttp(owed.tx.id, COMPANY_ACCOUNT('reassigned'))
+        expect(res.statusCode).toBe(400)
+        expect(res.json()).toMatchObject({ code: 'FINANCE_DROP_SHARE_NOT_VIA_COMPANY_ACCOUNT' })
+        expect(await balance()).toBeCloseTo(before, 6)
+      } finally {
+        await setProjectDrop(DROP.id)
+      }
+    })
+
     it('a non-retained senior IOU (DROP paid) still settles exactly as before', async () => {
       const { payoutId } = await payOwnIncome(DROP, 1000)
       const senior = await iou(payoutId, 'SENIOR_PENDING_PAYOUT')
