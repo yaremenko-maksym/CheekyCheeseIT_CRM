@@ -686,6 +686,15 @@ closes the panel / dialog (focus inside), arrow keys move through the «⋯» me
 - Name wraps to two lines under 640 (foundation), then truncates; the full name is in the link's
   accessible name. At 1024 the truncated email has a `title` and the full value in the accessible name.
 
+### Dialog footers (owner 2026-12-06)
+
+Tablet and desktop: a dialog or confirm with two footer buttons splits the footer into two equal halves
+(IBM Carbon): the secondary or dismiss action on the left, the primary on the right, labels centred (they may
+wrap). One button keeps its natural width, right-aligned. The phone (bottom sheet) keeps the buttons stacked
+full width, primary on top. The rule lives once in the foundation (`base.mjs`, split-footer rule); the render
+also fails when any child of a dialog, sheet or popover sits outside the container's padding box
+(`_foundation/assets/src/overlay-fit.mjs`).
+
 ### 2.8 Strings (uk → en)
 
 Existing strings keep their catalog msgids (en from `packages/shared/src/i18n/locales/en/messages.po`).
