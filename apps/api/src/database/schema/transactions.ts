@@ -19,7 +19,13 @@ import {
 } from 'drizzle-orm/pg-core'
 import { salaryOriginSchema, type SalaryOrigin } from '@crm/shared'
 import { documents, invoiceSignatures } from './documents'
-import { currencyEnum, transactionStatusEnum, transactionTypeEnum } from './enums'
+import {
+  currencyEnum,
+  expenseCategoryEnum,
+  expenseScopeEnum,
+  transactionStatusEnum,
+  transactionTypeEnum,
+} from './enums'
 import { payoutRequests } from './finance'
 import { projects } from './projects'
 import { users } from './users'
@@ -214,8 +220,16 @@ export const transactions = pgTable(
     // on non-income rows and on every row written before the columns existed (no backfill).
     managerId: uuid('manager_id').references(() => users.id, { onDelete: 'set null' }),
     managerSharePercent: integer('manager_share_percent'),
-    // One of 'PROJECT' | 'TEAM' | 'USER_DEFAULT' (`managerSharePercentSourceSchema`).
+    // One of 'PROJECT' | 'TEAM' | 'USER_DEFAULT' | 'ADMIN' (`managerSharePercentSourceSchema`).
+    // PR 5c: SALARY rows of a junior and PROJECT / MANAGER_SETTLEMENT expenses also carry the three.
     managerSharePercentSource: varchar('manager_share_percent_source', { length: 16 }),
+    // Manager-role plan PR 5c (§4.5): category and scope of an EXPENSE row. Null on every row
+    // written before the columns existed (legacy rows keep their category in `receiverLabel`).
+    expenseCategory: expenseCategoryEnum('expense_category'),
+    expenseScope: expenseScopeEnum('expense_scope'),
+    // PR 5c (AC 2): true on a junior SALARY row whose active projects carry differing
+    // `juniorSalaryOverride` values; the row was written with `monthlySalary` and needs ADMIN.
+    salaryOverrideConflict: boolean('salary_override_conflict'),
     // task-drop-share-override-and-receiver (Part A). Snapshot of the DROP share
     // percent at DROP_INCOME / DROP_PENDING_PAYOUT creation time — makes the
     // distribution deterministic (changing users.dropSharePercent later does not

@@ -77,7 +77,12 @@ describe('finance enums — exact members, in declaration order', () => {
   })
 
   it('managerSharePercentSourceSchema', () => {
-    expect(managerSharePercentSourceSchema.options).toEqual(['PROJECT', 'TEAM', 'USER_DEFAULT'])
+    expect(managerSharePercentSourceSchema.options).toEqual([
+      'PROJECT',
+      'TEAM',
+      'USER_DEFAULT',
+      'ADMIN',
+    ])
   })
 
   it('companyDepositStatusSchema', () => {

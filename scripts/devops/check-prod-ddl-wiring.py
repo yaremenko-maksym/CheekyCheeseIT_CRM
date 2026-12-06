@@ -1290,6 +1290,7 @@ PINNED_SINGLE_TX_FILES = {
     "2026-12-03_manager_share_snapshot.sql",
     "2026-12-06_retained_iou_close_backup.sql",
     "2026-12-06_retained_iou_close.sql",
+    "2026-12-06_expense_attribution.sql",
 }
 
 

@@ -1,6 +1,12 @@
 import { z } from 'zod'
 import { withMoneyFloor } from '../money'
-import { COMPANY_ACCOUNT_RECEIVER, salaryFundingSourceSchema, salaryOriginSchema } from './enums'
+import {
+  COMPANY_ACCOUNT_RECEIVER,
+  expenseCategorySchema,
+  expenseScopeSchema,
+  salaryFundingSourceSchema,
+  salaryOriginSchema,
+} from './enums'
 import {
   MAX_TRANSACTION_AMOUNT,
   mandatoryReceiptRefine,
@@ -189,6 +195,41 @@ export const updateDropIncomeSchema = z
   .refine(receiptXor, receiptXorMessage)
 export type UpdateDropIncomeDto = z.infer<typeof updateDropIncomeSchema>
 
+/**
+ * Manager-role plan PR 5c, §4.5 table: GENERAL (or no scope) carries neither a project nor a
+ * manager, PROJECT carries a project only, MANAGER_SETTLEMENT carries a manager only.
+ */
+function refineExpenseScope(
+  d: {
+    expenseScope?: string | undefined
+    projectId?: string | undefined
+    managerId?: string | undefined
+  },
+  ctx: z.RefinementCtx,
+): void {
+  const scope = d.expenseScope ?? 'GENERAL'
+  const wantsProject = scope === 'PROJECT'
+  const wantsManager = scope === 'MANAGER_SETTLEMENT'
+  if (wantsProject !== (d.projectId !== undefined)) {
+    ctx.addIssue({
+      code: 'custom',
+      path: ['projectId'],
+      message: wantsProject
+        ? 'PROJECT scope requires projectId'
+        : `${scope} scope takes no projectId`,
+    })
+  }
+  if (wantsManager !== (d.managerId !== undefined)) {
+    ctx.addIssue({
+      code: 'custom',
+      path: ['managerId'],
+      message: wantsManager
+        ? 'MANAGER_SETTLEMENT scope requires managerId'
+        : `${scope} scope takes no managerId`,
+    })
+  }
+}
+
 // EXPENSE — admin declares a company expense.
 // task-salary-company-account: optional `fundingSource` — when COMPANY_ACCOUNT
 // the expense is paid OUT of the shared company USDT account (debits its
@@ -206,8 +247,15 @@ export const createExpenseSchema = z
     // Reuse salaryFundingSourceSchema — only COMPANY_ACCOUNT is meaningful here.
     // Optional → legacy expense (no company routing, no balance impact).
     fundingSource: salaryFundingSourceSchema.optional(),
+    // Manager-role plan PR 5c (§4.5). Optional so the form that sends neither keeps working:
+    // an absent scope is GENERAL (owner only) and an absent category is OTHER.
+    expenseCategory: expenseCategorySchema.optional(),
+    expenseScope: expenseScopeSchema.optional(),
+    projectId: z.string().uuid().optional(),
+    managerId: z.string().uuid().optional(),
   })
   .superRefine(refineCompanyAccountUsdt)
+  .superRefine(refineExpenseScope)
   // task-receipts-backend: receipt MANDATORY. Effective currency = USDT when
   // funded from the company account (USDT-only) → explorer-only; else the input
   // currency → file/url.
