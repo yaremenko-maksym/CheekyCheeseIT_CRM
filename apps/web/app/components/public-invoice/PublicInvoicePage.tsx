@@ -37,7 +37,7 @@ import { canonicalVerifyUrl, shareVerifyUrl } from './share'
 // Dot access: bracket access to `import.meta.env.VITE_*` is not statically
 // foldable by Vite (task-telemetry-env-gate hotfix).
 const API_URL =
-  // Stryker disable next-line ConditionalExpression,LogicalOperator,StringLiteral: `import.meta.env` always exists under Vite and Vitest, so the guard (and its `typeof` comparison) is always true.
+  // Stryker disable next-line ConditionalExpression,LogicalOperator,StringLiteral: `import.meta.env` always exists under Vite and Vitest, so the guard (and its `typeof` comparison) is always true and its `true` variants are equivalent. The `false` variants are not equivalent: the `VITE_API_URL` test kills them, and they sit on this line only because the suppression is per line.
   (typeof import.meta !== 'undefined' && import.meta.env
     ? (import.meta.env.VITE_API_URL as string | undefined)
     : undefined) ?? 'http://localhost:3001/api'
@@ -97,7 +97,7 @@ const COLUMN = 'mx-auto w-[min(100%_-_32px,800px)] sm:w-[min(100%_-_64px,800px)]
 const FOCUS =
   'focus-visible:ring-0 focus-visible:ring-offset-0 focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-offset-[3px] focus-visible:outline-primary'
 const ACTION = cn(
-  'h-auto min-h-11 whitespace-normal px-2.5 py-2 text-[15px] leading-5 font-semibold',
+  'h-auto min-h-11 rounded-[12px] py-2 shadow-none ps-3.5 pe-2.5 text-base leading-5 font-semibold whitespace-normal',
   FOCUS,
 )
 const DOCUMENT = 'rounded-lg border border-border bg-card print:rounded-none print:border-0'
@@ -135,8 +135,8 @@ const C = {
   muted15: 'text-[15px] leading-5 text-muted-foreground',
   amount:
     'ms-auto min-w-0 text-end text-[28px] leading-[34px] font-bold tracking-[-0.02em] tabular-nums [overflow-wrap:break-word]',
-  dl: 'divide-y divide-border text-[15px] leading-5',
-  mono: 'font-mono text-xs',
+  dl: 'text-[15px] leading-5',
+  mono: 'font-mono text-[12px]',
   table: 'block w-full text-[15px] leading-5',
   thead: 'sr-only sm:not-sr-only sm:block',
   headRow: 'border-b border-border py-2 text-muted-foreground',
@@ -147,7 +147,7 @@ const C = {
   footer:
     'flex min-h-[52px] flex-wrap justify-between gap-x-4 gap-y-0.5 border-t border-border p-4 text-muted-foreground sm:px-6 print:px-0',
   detailRow:
-    'grid min-h-[38px] grid-cols-[100px_minmax(0,1fr)] gap-3 py-2 break-inside-avoid sm:grid-cols-[148px_minmax(0,1fr)]',
+    'grid min-h-[38px] grid-cols-[100px_minmax(0,1fr)] gap-3 border-border py-2 break-inside-avoid not-first:border-t sm:grid-cols-[148px_minmax(0,1fr)]',
   muted: 'text-muted-foreground',
   wrap: 'min-w-0 [overflow-wrap:anywhere]',
   cell: 'grid grid-cols-[100px_minmax(0,1fr)] items-baseline gap-3 sm:block',
@@ -435,37 +435,43 @@ function SigCell({ label, children }: { label: string | undefined; children: Rea
   )
 }
 
-// Stryker disable all: aria-hidden loading placeholder, visual only; covered by the loading screenshots.
 const SK = 'motion-reduce:animate-none'
 
-/** Neutral placeholders in the same tracks as the two-signature reference. */
+/** Neutral placeholders in the same tracks and row heights as the two-signature reference. */
 function LoadingDocument() {
+  // Stryker disable all: aria-hidden loading placeholder below the test id, visual only; covered by the loading screenshots.
   const line = (w: string, h = 'h-3') => (
     <Skeleton className={cn(SK, 'my-[3px] max-w-full', w, h)} />
   )
+  const heading = (w: string) => (
+    <div className="mb-2 flex min-h-[22px] items-center">{line(w, 'h-4')}</div>
+  )
+  const detail = (cls: string, w: string, h: string) => (
+    <div className={cn(C.detailRow, cls)}>
+      {line('w-[66px]')}
+      {line(w, h)}
+    </div>
+  )
+  // Stryker restore all
   return (
     <article data-testid="invoice-verify-loading" aria-hidden className={DOCUMENT}>
-      <div className="grid min-h-[108px] content-center gap-3 p-4 sm:p-6">
-        {line('w-[136px]')}
-        <div className="flex min-h-[34px] items-center justify-between gap-2">
+      {/* Stryker disable all: aria-hidden loading placeholder, visual only; covered by the loading screenshots. */}
+      <div className={C.summary}>
+        <div className={C.pill}>{line('w-[136px]')}</div>
+        <div className="flex min-h-[34px] items-baseline justify-between gap-2">
           {line('w-11')}
           {line('w-[156px]', 'h-6')}
         </div>
       </div>
       <div className={SECTION}>
-        <div className="mb-2 flex min-h-[22px] items-center">{line('w-[126px]', 'h-4')}</div>
-        {[0, 1].map((k) => (
-          <div
-            key={k}
-            className="grid min-h-[38px] grid-cols-[100px_minmax(0,1fr)] gap-3 border-border py-2 not-first:border-t sm:grid-cols-[148px_minmax(0,1fr)]"
-          >
-            {line('w-[66px]')}
-            {line('w-[272px]', 'h-[34px] sm:h-3')}
-          </div>
-        ))}
+        {heading('w-[126px]')}
+        <div>
+          {detail('max-[351px]:min-h-[76px]', 'w-[272px]', 'h-[34px] sm:h-3')}
+          {detail('min-h-[59px] sm:min-h-[38px]', 'w-[262px]', 'h-7 sm:h-3')}
+        </div>
       </div>
       <div className={SECTION}>
-        <div className="mb-2 flex min-h-[22px] items-center">{line('w-[122px]', 'h-4')}</div>
+        {heading('w-[122px]')}
         <div
           className={cn(SIG_GRID, 'hidden min-h-[35px] items-center border-b border-border py-2')}
         >
@@ -473,13 +479,16 @@ function LoadingDocument() {
             <span key={k}>{line('w-[62px]')}</span>
           ))}
         </div>
-        {[0, 1].map((k) => (
-          <div
-            key={k}
-            className={cn('grid gap-1.5 border-border py-3 not-first:border-t', SIG_GRID)}
-          >
+        {[
+          'min-h-[123px] max-[351px]:min-h-[143px] sm:min-h-[45px]',
+          'min-h-[124px] border-t border-border max-[351px]:min-h-[144px] sm:min-h-[46px]',
+        ].map((cls) => (
+          <div key={cls} className={cn('grid content-start gap-1.5 py-3', cls, SIG_GRID)}>
             {['w-[76px]', 'w-[132px]', 'w-[118px]', 'w-[58px]'].map((w) => (
-              <div key={w} className="grid grid-cols-[100px_minmax(0,1fr)] gap-3 sm:block">
+              <div
+                key={w}
+                className="grid min-h-5 grid-cols-[100px_minmax(0,1fr)] gap-3 max-[351px]:min-h-[25px] sm:block"
+              >
                 <span className="sm:hidden">{line('w-16')}</span>
                 {line(w)}
               </div>
@@ -487,11 +496,11 @@ function LoadingDocument() {
           </div>
         ))}
       </div>
-      <div className={cn(SECTION, 'flex min-h-[52px] flex-wrap justify-between gap-x-4')}>
+      <div className={cn(C.footer, 'max-[351px]:min-h-[89px] max-[351px]:content-start')}>
         {line('w-[210px]')}
         {line('w-[126px]')}
       </div>
+      {/* Stryker restore all */}
     </article>
   )
 }
-// Stryker restore all
